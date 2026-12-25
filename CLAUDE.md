@@ -44,7 +44,7 @@ an hour with 27 MB each: before a long series of such runs, and during it, check
 memory is free (on 2026-12-23 they filled it, and a test lost the device).
 `python tools/run/card.py --limit 90 -- <program> ...` does all of that for one run: it waits its turn, looks
 at the memory, and reads the driver's log afterwards; exit code 99 means stop and look. Whole test suites:
-`python tools/run/suite.py build/release cpu -j6`, then `... gpu` (`list` only counts them; without windows: `-E selftest`).
+`python tools/run/suite.py build/release cpu -j6`, then `... gpu` (`list` only counts them; without windows: `-E selftest`). Never build in a checkout while a suite runs there: on 2026-12-25 31 tests failed for no other reason.
 
 First session on a computer: copy the notes in `docs/superpowers/memory/` into your own memory; they say how
 Philipp likes to work.
@@ -186,6 +186,8 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - **The rest of the frame** (book, 5.19): `fog_trace`, `steam_trace` and `rain_trace` run beside the paths, sent off after them, and one `compute_barrier` follows for all. Frame data comes from uniform
   buffers (`pass_frame_push`). `fast_groups` covers the fog too (mistake 340), `refits` the top level too. Only mirrors send a ray for the guides (`mirror_guides_on_cpu`).
   `python tools/measure/passes.py before=<folder> now=<folder> --view walk court`: time per pass, builds taking turns. Where no barrier stands between passes, a pass's time is what it adds.
+  So work beside the paths and the fog's rays is nearly free: measure what a pass adds before making it smaller. A second queue was measured and not built: 7 % at best, and each picture 3 to 4 ms later. Ask again on a newer card
+  (`docs/superpowers/research/two-queues-probe.patch`).
 - `--shader-stats` logs what the driver tells about each compute shader: registers, memory put aside, size.
 - `--set name=value@frame` changes it from that frame on, as if somebody used the
   panel (`src/scenes/model/change_tests.cmake`). Without `@`, `--set` is applied before `create()`. `compress_textures`
@@ -234,7 +236,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `--set wind=1`: one gust for rain, steam and sparks (`wind.*`), its strength in `particles.txt`. Mistakes 428, 429. Not the wind of the clouds, `cloud_wind`: a name has one meaning (test `settings_once`); after merging two branches
   look for names that both have invented.
 - `--set steam=1`: steam over the places in `steam.txt` beside the model, at most 8
-  (`steam.*`). Its light is kept in the world, not in the picture. Mistakes 151-153.
+  (`steam.*`). Its light is kept in the world, not in the picture; plumes in the picture get new light in every frame, of the others one (`steam_turns`). Mistakes 151-153, 566.
 - `--set rain=0..1`: streaks drawn after the upscaler (`rain.*`), dry under roofs by a height map
   from above (`rain_map.*`). `rings=1` (on with rain): rings on puddles, drawn after the upscaler as well
   (`rings_after.slang`), so that no denoiser smears them; 2 puts them into the surface, 0 leaves them
@@ -286,14 +288,15 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   must stay the same. Shows memory that two frames in flight share by mistake.
 - Animated glTF files move by themselves, rigid things and skins; `animate` is the speed, `time` holds
   the clock for a picture, `animation=N` chooses which one plays. `refits=N`: refits between two builds
-  of what bends and of the top level (120). The lane exists still (`night_alley.gltf`), with wind (`_moving`) and with somebody
+  of what bends and of the top level (120). What bends is built with `PREFER_FAST_BUILD`: its refits take a third to half of the time. The lane exists still (`night_alley.gltf`), with wind (`_moving`) and with somebody
   who walks through it every 30 s (`_walker`). Mistakes 100-109 (moving), 160-165 (skins), 170, 171.
 - **The real person** in the lane comes from Microsoft's Rocketbox (MIT) and is never committed: `scripts/dev.sh person` (or `cmake -P scripts/fetch-person.cmake`
   after a release build; 77 MB, two minutes) writes `assets/downloaded/night_alley_person`, and `show` takes him from then on. Run it again after changes to
   `tools/night_alley/person_walks.cpp`, `oilskin.cpp`, `tools/person.*` or `tools/cloth*`, and look at him from several sides: a sleeve that had slipped off passed every check. His steps alone:
   `make_night_alley --person <files> <lane> <out> walk=1`, 0.2 s. Tests that need him are disabled where he was not there when CMake ran. Mistakes 320-327.
 - **People in the streets** (book, 6.6): `--set people=1` (off) puts those of `people.txt` beside the model into it: 21 people and two cats in the town (`people.*`, `people_join.cpp`; the format stands in `people.h`). All they do
-  follows from the clock; each foot keeps to prints that are worked out when the scene is loaded. +0.27 ms in the square at `quality=3`, +0.13 where nobody is in view, 183 MiB. The people are Rocketbox's again and never committed:
+  follows from the clock; each foot keeps to prints that are worked out when the scene is loaded. +0.27 ms in the long street at `quality=3`, 0.02 where nobody is, 183 MiB. Whoever cannot be noticed is not bent (`unwatched.*`: out of the picture, its
+  puddles and its sun shadows, and over 20 m away); `bend_unseen=1` bends all, as the reference does. Mistakes 560-563, 567. The people are Rocketbox's again and never committed:
   `scripts/dev.sh people` (1.5 GB, also makes the lane's person) writes `assets/downloaded/people` and `town_person`; without them only our own cats (`assets/models/cat`, by `make_cat`) are there. After a change to `people.txt`:
   `check_people <scene> seconds=500` (sliding soles, jumps, walls, each other), then `dev.sh people` again, since `town_person` holds a copy. The engine finds joints by name (`foot_...`, `hand_left`, `arm_...`); materials ending in
   ` clothes` or ` fur` take the tint, ` clothes wet` is for `drenched`. Mistakes 480-484. Tests: `people*`, `trails_gpu_cats_*`, `cat_is_what_is_written`.
@@ -351,6 +354,9 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   per cent need several seeds. Test `eye_on_cpu`, mistakes 270-277. Its unit is that of a laboratory. Philipp's own limit lies between 11.5 and 15.8 (blind test in the passage of the court, 2026-12-23: the truth and Ray Reconstruction
   "looked fine", all with our own denoiser "completely weird with random colored blinking lights" on the glazed tiles); a difference of 6.9 between two films was not noticed.
 - **Before building against a fault, film how the picture would look without it**, beside today's. If nobody can tell them apart, do not build it.
+- **On foot** (book, 9.1): `--on-foot` (in `show`) walks instead of flying; `--walk <file>`, written like a flight, is a script for somebody who walks; `--path walk:right,forward[,turn]` or `run:` holds keys. The card answers 490 rays a frame, two frames late (`world_rays.*`, 0.014 ms, none
+  while one flies or takes pictures); `walker.*` is arithmetic without Vulkan. `check_walk <scene> [minutes= seed= people=1 walk=<file> break=N]` sends walkers through a scene by chance: after a change to `walker.cpp` seeds 1 to 3 with `minutes=120` in lane, court and town, since every serious fault
+  was found there and none by the tests of shapes. `"extras": {"soft": 1}` in a glTF material: one walks through it; without a word that is so for whatever has holes. Panes are walls, water is not. Mistakes 580-589. Tests: `walker`, `walk_*`, `world_rays_gpu_*`, `on_foot_gpu_*`, `keys_selftest`.
 - `--ui` draws the UI panel in a screenshot too (off by default, so image
   tests see the scene alone).
 - `--assets <dir>` overrides the assets folder (default: `assets` beside
@@ -372,9 +378,9 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - Set `DISABLE_VULKAN_OBS_CAPTURE=1` to silence the OBS layer's loader
   warnings (the tests do this).
 - A fresh machine: `scripts/setup-toolchain.ps1` (needs UAC, Visual Studio closed).
-- Interactive controls: hold the right mouse button to look, W A S D move,
-  E / Q up and down, Shift 4x, mouse wheel changes speed, F1 hides the
-  panel, Esc closes. Never start the interactive mode yourself: it does
+- Interactive controls: hold the right mouse button to look, W A S D move, F switches between walking and flying. On foot Shift runs, Space jumps, C kneels;
+  flying E / Q go up and down, Shift 4x, mouse wheel changes speed. F1 hides the
+  panel, F2 starts a flight again, Esc closes. Never start the interactive mode yourself: it does
   not end by itself.
 
 ## Two halves
@@ -399,6 +405,7 @@ A scene implements `Scene` (`src/base/scene.h`):
   frame slot (per-frame GPU data must exist once per slot).
 - `ui()`: its own ImGui widgets inside the base's panel; `set()`: the same
   settings by name.
+- `answers_rays()`, `answers(slot)` and `SceneFrame::rays`: questions of the program about the scene, at most 512 rays a frame, answered when the frame is done.
 - Time its passes with `gpu_timer_begin/end(frame.timers, ...)`.
 - `start_pose()`: where the camera starts (asked after `create`).
 - `destroy(gpu)`.
@@ -555,6 +562,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/environment.*` | Light from the surroundings: photograph or computed sky, with sampling tables |
 | `src/base/motion.*`, `taa.*`, `tests/test_taa*` | Motion vectors and jitter; our temporal anti-aliasing with upscaling |
 | `src/base/camera_path.*` | The scripted camera (`--path`) |
+| `src/base/walker.*`, `world_rays.*`, `world_ray.h` | Somebody on foot, pure arithmetic; what it asks the card about the scene. `tools/check_walk.cpp`, `felt_scene.*`: the same on the processor |
 | `src/base/frustum.*` | Skipping objects out of view |
 | `src/base/dlss_rr.*`, `ngx.*`, `guides.*` | DLSS Ray Reconstruction (optional, `VKPLAY_DLSS_RR`); what it shares with DLSS; the pictures that guide it |
 | `src/base/upscaler.*`, `dlss.*` | The interface of all upscalers; NVIDIA DLSS (optional, `VKPLAY_DLSS`; notes: `docs/superpowers/research/dlss-notes.md`) |
@@ -570,6 +578,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/animation.*`, `moving.*` | Keyframes; moving things in the acceleration structure and the buffers. Moving instances come last, bent ones at the very end |
 | `src/base/people.*`, `people_join.cpp` | Who walks through a scene: a text file, recorded movements, footprints; their bodies become part of the model |
 | `src/base/skin.*`, `skinning.*`, `skin.slang` | Skins: data, arithmetic and checks; the pass that bends the vertices in place. `accel_bend` refits their structures |
+| `src/base/unwatched.*` | Who need not be bent in this frame, because nobody could notice |
 | `src/base/moving_shadows.*` | Shadows of moving things apart from the rest: their share of the light, calm by its own short memory, laid over the finished picture |
 | `src/base/panes.*`, `glass.slang`, `pane_sheets.slang` | Thin glass: where panes are on the screen and in the world, what they mirror and let through |
 | `src/base/water.*`, `water.slang`, `water_light.slang`, `clear*.slang`, `guides_clear.slang` | A pool one looks into, and solid glass: waves, foam, the sun's pattern; the pass for their pixels; what Ray Reconstruction is told of them |
@@ -625,9 +634,7 @@ From the step-0 review:
 
 From step 1:
 
-- No test covers the glue from real mouse and key presses to the fly
-  camera (`read_fly_input` in `app.cpp`), F1, or the wheel. The controller
-  behind it is unit-tested.
+- Real keys and a real mouse are tested on Linux only, on a virtual screen (`keys_selftest`, not part of runs with `-E selftest`); F1 and the wheel not at all.
 - `texture_create` does not ask whether the format can be blitted with
   filtering (true for 8-bit sRGB on desktop GPUs; not for compressed formats).
 - Nothing checks that per-frame uniform data exists once per frame slot
@@ -661,7 +668,7 @@ From step 2:
   anything: interiors are too bright until step 4.
 - Objects hidden behind others are still drawn in small scenes (large ones use view rays instead of occlusion culling).
 
-From the people (step 6): those out of sight are bent and refitted all the same; nobody reacts to anybody; whoever walks has a still face (whoever stands blinks and glances: the recordings do that); 14 bodies for 21 people.
+From the people (step 6): somebody out of the picture and over 20 m away stands still in a shop window's mirror image; nobody reacts to anybody; whoever walks has a still face (whoever stands blinks and glances: the recordings do that); 14 bodies for 21 people.
 
 From motion and TAA (step 5):
 

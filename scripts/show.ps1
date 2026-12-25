@@ -11,8 +11,9 @@
 #                                    the square, down the long street and back over the roofs
 #   scripts/show.ps1 land            a walk through a meadow in the wind, with woods, hills and a hamlet; made at the
 #                                    first start, which takes half a minute more
-# Hold the right mouse button to look, W A S D to move: that ends the flight,
-# F2 starts it again. Esc closes. Further words go to vkplay as they are, for
+# Hold the right mouse button to look, W A S D to walk, Shift to run, Space to
+# jump, C to kneel: that ends a flight, F2 starts it again. F switches between
+# walking and flying. Esc closes. Further words go to vkplay as they are, for
 # example: scripts/show.ps1 lane --set upscaler=2
 param([ValidateSet("lane", "dry", "dusk", "flight", "still", "court", "court-dusk", "town", "land")][string]$Scene = "lane", [Parameter(ValueFromRemainingArguments)][string[]]$More)
 $ErrorActionPreference = "Stop"
@@ -26,7 +27,7 @@ if (Test-Path (Join-Path $root "build/release/unfinished")) {
 
 # One path per pixel, cleaned up and enlarged by Ray Reconstruction. Without
 # DLSS the program takes our own denoiser and says so.
-$options = @("--set", "renderer=2", "--set", "upscaler=3", "--set", "quality=3", "--size", "1920x1080")
+$options = @("--set", "renderer=2", "--set", "upscaler=3", "--set", "quality=3", "--size", "1920x1080", "--on-foot")
 if ($Scene -eq "land") {
     # An afternoon in June. This scene is not in Git: it is made here, at first and whenever its program has changed.
     $folder = Join-Path $root "assets/made/land"

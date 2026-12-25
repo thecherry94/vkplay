@@ -236,9 +236,11 @@ void materials(bool of_a_tree)
 {
     constexpr vec3 kThroughLeaves = {1.4f, 1.15f, 0.5f};     // yellower than what they throw back
     ModelFile& f = file();
-    f.porosity["bark"] = 0.8f, f.porosity["soil"] = f.porosity["track"] = 1, f.porosity["rock"] = 0.4f;
+    f.soft = {"meadow", "leaves", "far leaves", "twigs", "water"};          // somebody on foot goes through them, and wades
+    f.porosity["bark"] = f.porosity["twigs"] = 0.8f, f.porosity["soil"] = f.porosity["track"] = 1, f.porosity["rock"] = 0.4f;
     // None of it counts for the map that says where rain falls: looked at one by one, 600 million triangles would take minutes.
     for (Material m : {Material{.name = "bark", .base = "land_bark.jpg", .normal = "land_bark_n.png", .orm = "land_bark_orm.jpg"},
+                       {.name = "twigs", .base = "land_bark.jpg", .normal = "land_bark_n.png", .orm = "land_bark_orm.jpg"},
                        {.name = "birch bark", .roughness = 0.8f, .base = "land_birch.jpg"},
                        {.name = "leaves", .roughness = 0.46f, .base = "land_leaves.jpg", .both_sides = true, .leaf = 0.55f, .leaf_tint = kThroughLeaves},
                        {.name = "far leaves", .roughness = 0.85f, .base = "land_leaves.jpg", .both_sides = true, .leaf = 0.55f, .leaf_tint = kThroughLeaves},

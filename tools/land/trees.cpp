@@ -405,10 +405,8 @@ MeshData foliage(const Tree& t, const Detail& detail)
 
 std::vector<Part> tree_parts(const Tree& t, const Detail& detail)
 {
-    // The young twigs of a birch are brown.
-    const bool two = std::string(t.kind.bark) != "bark";
-    std::vector<Part> parts = {{t.kind.bark, wood_between(t, detail, two ? 0.018f : 0, 1e9f)}, {detail.from_afar ? "far leaves" : "leaves", foliage(t, detail)}};
-    if (two) parts.push_back({"bark", wood_between(t, detail, 0, 0.018f)});
+    // Twigs, less than 3.6 cm thick, are brown on a birch as well, and nobody is held up by them.
+    std::vector<Part> parts = {{t.kind.bark, wood_between(t, detail, 0.018f, 1e9f)}, {detail.from_afar ? "far leaves" : "leaves", foliage(t, detail)}, {"twigs", wood_between(t, detail, 0, 0.018f)}};
     std::erase_if(parts, [](const Part& p) { return p.mesh.indices.empty(); });
     return parts;
 }

@@ -125,7 +125,7 @@ void ui_begin_panel(Ui& ui, const UiStats& stats)
     // Exactly what --camera takes, so a view found by flying can be
     // reproduced in a screenshot.
     ImGui::Text("--camera %s", stats.camera.c_str());
-    ImGui::Text("fly speed %.1f m/s   (F1 hides this)", stats.fly_speed);
+    ImGui::Text("%s   (F1 hides this)", stats.moving.c_str());
     ImGui::Separator();
 }
 

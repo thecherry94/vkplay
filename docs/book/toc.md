@@ -122,3 +122,9 @@
 2. [Where the land ends](08-sky/02-where-the-land-ends.md)
 3. [Clouds in the picture of the sky](08-sky/03-clouds-in-the-picture-of-the-sky.md)
 4. [Air before the hills](08-sky/04-air-before-the-hills.md)
+
+## Part 9 — In the world
+
+{{figure: figures/09-on-foot.png}}
+
+1. [On foot](09-in-the-world/01-on-foot.md)

@@ -48,6 +48,7 @@ struct MaterialData {
     // guess; and the size in metres of stones that stick out of a film of water, too fine for its textures.
     float porosity = 0.0f, grain = 0.0f;
     bool sheltered = false;                   // "sheltered": 1: rain never gets to it, wherever it goes: a face under a hood
+    bool soft = false;                        // "soft": 1: a body goes through (walker.h): leaves, a curtain; without a word, whatever has holes
     bool alpha_mask = false;                  // pixels with alpha below the cutoff are holes
     float alpha_cutoff = 0.5f;
     bool double_sided = false;

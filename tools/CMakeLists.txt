@@ -122,6 +122,12 @@ add_test(NAME ray_scene COMMAND test_ray_scene ${CMAKE_SOURCE_DIR}/assets/models
 set_tests_properties(ray_scene PROPERTIES TIMEOUT 120)
 
 # A picture of any glTF file without a GPU, for building scenes.
+add_executable(check_walk check_walk.cpp felt_scene.cpp ray_scene.cpp)
+target_link_libraries(check_walk PRIVATE vkplay_base)
+add_executable(test_world_rays tests/test_world_rays.cpp felt_scene.cpp ray_scene.cpp)
+target_link_libraries(test_world_rays PRIVATE vkplay_base)
+add_dependencies(test_world_rays base_shaders)
+
 add_executable(preview_model preview_model.cpp ray_scene.cpp)
 target_link_libraries(preview_model PRIVATE vkplay_base)
 

@@ -70,13 +70,15 @@ void ModelFile::material(const Material& m)
     std::string s = std::format("{}\n    {{\"name\": \"{}\", ", material_count ? "," : "", m.name);
     if (m.holes) s += "\"alphaMode\": \"MASK\", \"alphaCutoff\": 0.5, ";
     if (m.both_sides) s += "\"doubleSided\": true, ";
+    std::string more;
     if (!porosity.empty()) {
         const auto known = porosity.find(m.name);
-        s += std::format("\"extras\": {{\"porosity\": {:.4g}", known == porosity.end() ? 0.0f : known->second);
-        if (const auto stones = grain.find(m.name); stones != grain.end()) s += std::format(", \"grain\": {:.4g}", stones->second);
-        if (m.sheltered) s += ", \"sheltered\": 1";
-        s += "}, ";
+        more += std::format(", \"porosity\": {:.4g}", known == porosity.end() ? 0.0f : known->second);
+        if (const auto stones = grain.find(m.name); stones != grain.end()) more += std::format(", \"grain\": {:.4g}", stones->second);
+        if (m.sheltered) more += ", \"sheltered\": 1";
     }
+    if (soft.contains(m.name)) more += ", \"soft\": 1";
+    if (!more.empty()) s += "\"extras\": {" + more.substr(2) + "}, ";
     const float strength = std::max({m.emissive.x, m.emissive.y, m.emissive.z});
     if (strength > 0) {
         const vec3 factor = m.emissive / strength;

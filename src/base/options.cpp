@@ -142,13 +142,18 @@ ParseResult parse_options(std::span<const char* const> args)
             if (!parse_camera_path(v, path)) {
                 result.error = "invalid --path value '" + std::string(v) +
                                "' (expected move:x,y,z or turn:degrees or orbit:degrees[,distance], each per frame, "
-                               "or cut:frame,x,y,z,yaw,pitch)";
+                               "or cut:frame,x,y,z,yaw,pitch, or walk:right,forward[,degrees] or run: with keys from -1 to 1)";
                 return result;
             }
             o.path = v;
         } else if (arg == "--flight") {
             if (!value(v)) return result;
             o.flight = v;
+        } else if (arg == "--walk") {
+            if (!value(v)) return result;
+            o.walk = v;
+        } else if (arg == "--on-foot") {
+            o.on_foot = true;
         } else if (arg == "--gpu") {
             if (!value(v)) return result;
             o.gpu = v;
@@ -186,6 +191,8 @@ ParseResult parse_options(std::span<const char* const> args)
         result.error = "--path needs --screenshot or --benchmark";
     } else if (!o.flight.empty() && (!o.path.empty() || o.selftest || o.pace_frames > 0)) {
         result.error = "--flight cannot be combined with --path, --selftest or --pace";
+    } else if (!o.walk.empty() && (!o.flight.empty() || !o.path.empty() || o.selftest || o.pace_frames > 0)) {
+        result.error = "--walk cannot be combined with --flight, --path, --selftest or --pace";
     } else if (o.record > 0 && o.screenshot_path.empty()) {
         result.error = "--record needs --screenshot";
     } else if (o.late && o.screenshot_path.empty()) {
@@ -204,7 +211,8 @@ const char* usage_text()
            "\n"
            "  --pace <n>           open a window, turn the camera for n frames, report how evenly\n"
            "                       they reached the screen, exit\n"
-           "  --trace <file>       write what mouse and keys delivered in each frame, as CSV\n"
+           "  --trace <file>       write what mouse and keys delivered in each frame, and where the camera\n"
+           "                       was, as CSV; without a window for whoever goes on foot\n"
            "  --present <mode>     fifo, mailbox or immediate: how frames wait for the display\n"
            "  --scene <name>       which scene to show (default: the first one listed below)\n"
            "  --model <file>       show this glTF file (.gltf or .glb); implies --scene model\n"
@@ -251,10 +259,15 @@ const char* usage_text()
            "  --flight <file>      fly the camera along the places in this file, one per line: seconds\n"
            "                       x y z yaw pitch. In a window it repeats until a key or the right\n"
            "                       mouse button takes over; F2 starts it again\n"
+           "  --walk <file>        the same file, but somebody walks there on foot: along walls and up\n"
+           "                       kerbs, at the height of his eyes, whatever height the file says\n"
+           "  --on-foot            in a window: walk instead of flying, also after a flight. F switches\n"
            "  --path <rule>        move the camera by the same amount in every frame of a screenshot\n"
            "                       or benchmark: move:x,y,z (metres), turn:degrees,\n"
            "                       orbit:degrees[,distance] around a point that far ahead (default 5);\n"
-           "                       or cut:frame,x,y,z,yaw,pitch: jump there in that frame\n"
+           "                       or cut:frame,x,y,z,yaw,pitch: jump there in that frame;\n"
+           "                       or walk:right,forward[,degrees], run:...: on foot, with these keys\n"
+           "                       held (-1 to 1), turning by so many degrees per frame\n"
            "  --ui                 draw the UI panel in screenshot mode too\n"
            "  --assets <dir>       folder with textures and models (default: 'assets' beside the\n"
            "                       executable, then the one in the source tree)\n"
@@ -271,6 +284,10 @@ const char* usage_text()
            "                       code 3); or run out of GPU memory in frames 3 to 5 (exit code 1);\n"
            "                       or resize the window while it says what it is waiting for\n"
            "  --help               show this text\n"
+           "\n"
+           "Keys in a window: hold the right mouse button to look; W A S D move, Shift is faster, Esc\n"
+           "closes, F1 hides the panel. F switches between flying and walking. Flying: E and Q go up\n"
+           "and down, the mouse wheel changes the speed. On foot: Space jumps, C kneels.\n"
            "\n"
            "Exit codes: 0 ok, 1 runtime failure, 2 bad command line, 3 validation errors.\n";
 }

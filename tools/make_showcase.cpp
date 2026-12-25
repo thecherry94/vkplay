@@ -1255,6 +1255,8 @@ int main(int argc, char** argv)
     std::filesystem::create_directories(dir / "textures", ec);
     if (argc == 3 && !write_showcase_textures(argv[2], dir / "textures")) return 1;
 
+    // Whoever walks there goes through these; the leaves of the vine have holes and are soft without a word.
+    g_file.soft = {"stem", "petal", "leaf yellow", "leaf half yellow", "cloth saffron", "cloth ochre", "cloth red", "cloth plum", "cloth blue", "cloth green", "cloth plain", "cloth tied"};
     all_materials();
     const float half = 0.2f;
     outer_wall("left wall, court", -4.5f, 1.27f, at(kLeft - half, 0, 0) * turn_y(90), "limewash", "limewash blue", false);
