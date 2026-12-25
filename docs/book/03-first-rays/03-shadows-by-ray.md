@@ -89,7 +89,8 @@ for a random number v from 0 to 1 the distance from the centre is √v times
 the radius, because the outer rings are larger. The numbers come from a
 sequence that fills the square evenly (Roberts' R2), shifted differently for
 each pixel. By default our sun has no size and one ray is enough; up to 64
-can be set.
+can be set. (Where a [time of day](../08-sky/01-the-colour-of-the-hour.md) is
+given, the sun has at least its real size.)
 
 **Not too much at once.** Windows resets the graphics driver when the GPU
 cannot be interrupted for about two seconds. The image is therefore lit in
@@ -151,8 +152,8 @@ The search structures for Sponza's 262 267 triangles:
 | RTX 2000 Ada | 17.53 MiB | 7.83 MiB | 17 to 20 ms |
 | Intel Arc Pro | 35.22 MiB | 10.63 MiB | 40.2 s the first time, 2.3 s the second |
 
-The Intel driver probably compiles its own building programs at first use.
-That is a guess.
+Why the first time takes so long on the Intel GPU is discussed in [Acceleration
+structures](01-acceleration-structures.md#what-went-wrong).
 
 ## What went wrong
 
@@ -175,8 +176,8 @@ Two faults were in the renderer after all, and no test found either:
   Self-Intersection", Ray Tracing Gems, chapter 6, 2019
 - Martin Roberts, "The Unreasonable Effectiveness of Quasirandom
   Sequences", 2018, the R2 sequence
-- Microsoft, "Timeout detection and recovery (TDR)", Windows driver
-  documentation
+- Microsoft, "Timeout detection and recovery (TDR)":
+  <https://learn.microsoft.com/en-us/windows-hardware/drivers/display/timeout-detection-and-recovery>
 - Vulkan specification, chapter "Ray Traversal", and the extension
   `VK_KHR_ray_query`
 - Haines and Akenine-Möller (editors), Ray Tracing Gems, 2019, free online

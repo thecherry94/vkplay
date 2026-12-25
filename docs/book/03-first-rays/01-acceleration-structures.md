@@ -4,7 +4,7 @@
 
 The rasterizer goes from triangles to pixels. A shadow needs the opposite
 question: is there anything between this point and the sun? Asking every
-triangle is hopeless. Our small test scene has 13,844 of them, and a
+triangle is hopeless. Our small test scene has 13 844 of them, and a
 picture of 1920 × 1080 has two million pixels.
 
 ## The idea
@@ -39,7 +39,7 @@ drawn, once per corner or once per covered pixel. A **compute shader** runs
 without drawing: the program asks for a number of runs, each run learns its
 own number and uses it to decide what to work on, say one pixel or one ray.
 There is no fixed output either; it reads and writes buffers and images as
-it likes. The runs come in groups of a size written in the shader. Groups
+it likes. Asking for such runs is called a *dispatch*. The runs come in groups of a size written in the shader. Groups
 of 8 × 8, one run per pixel, cover a picture of 1920 × 1080 with 240 × 135
 groups. The test of this chapter sends its rays from a compute shader, and
 from the [next chapter](02-g-buffer.md) on all light is calculated in one.
@@ -51,18 +51,24 @@ instance buffer. Adding the part gives the entry that was hit, which
 says where the triangle's indices and vertices start and which material
 it has. The instance number has 24 bits, a limit that is checked.
 
+The hit also says where in the triangle it lies: how much the second and the
+third corner weigh there, the first having the rest. These are its *barycentric
+coordinates*. With them the shader blends normals and texture coordinates of the
+three corners, which the rasterizer used to do for us.
+
 **Holes.** A leaf is a square with a picture of a leaf. Solid parts are
 marked *opaque* and the hardware settles them alone. For the others the
 search stops and the shader looks at the picture. A pixel knows how
 coarse a texture to read by comparing with its neighbours; a ray has none,
 so the finest [level](../01-interactive-core/06-textures-and-mipmaps.md) is read.
+([Faster paths](../05-real-time/02-faster-paths.md) finds a way to a coarser one.)
 
 **Transforms.** Vulkan wants three rows of four numbers, GLM stores four
 columns. The hardware moves the ray into the object's space, so it needs
 the inverse of the transform. An object squashed to a plane has none, and
 Vulkan forbids it. Such objects get a structure of their own, with the
 vertices already in world coordinates and a transform that does nothing.
-The same is done for nearly flat ones, thinner than about 1 : 7,000.
+The same is done for nearly flat ones, thinner than about 1 : 7000.
 
 **Front and back** are decided in the object's own space. A mirroring
 transform therefore changes nothing: "front" is always the side that the
@@ -87,6 +93,10 @@ and may overlap in time. Each needs its own piece of working memory.
 Pieces are handed out until 64 MiB are used, then a barrier lets the next
 batch use the same memory again.
 
+**Built once.** Nothing moves in this part, so all of this happens while the
+scene is loaded. What changes when something does move is told in [Things that
+move](../06-moving-worlds/01-things-that-move.md).
+
 ## In our code
 
 Describing the triangles:
@@ -109,7 +119,9 @@ Looking before leaping:
 
 {{code: src/base/accel_plan.cpp#problems}}
 
-Tracing, and the test for holes:
+Tracing, and the test for holes. (`kinds` and the masks above tell solid things
+from [glass](../05-real-time/15-glass.md), which came later. Why the search
+counts its stops is told [below](#what-went-wrong).)
 
 {{code: src/base/shaders/raytrace.slang#trace}}
 
@@ -136,7 +148,7 @@ scene there is an awkward one: a mesh of five parts, two of them with
 different holes, placed turned, mirrored, squashed, sheared, flattened, nearly
 flattened and mirrored, and shrunk to nothing.
 
-On both GPUs none of 112,586 rays was wrong. A ray that passes within 0.03 mm
+On both GPUs none of 112 586 rays was wrong. A ray that passes within 0.03 mm
 of an edge, or meets a hole's border, may rightly be seen either way; these
 are left out, 0.88 % of the rays in the first scene and 1.39 % in the second.
 The test fails above 3 %. The rays were later split into portions (see [What
@@ -203,4 +215,5 @@ to 38 ms.
 
 - Vulkan specification, chapters "Acceleration Structures" and "Ray Traversal"
 - Khronos, "Ray Tracing In Vulkan": <https://www.khronos.org/blog/ray-tracing-in-vulkan>
-- Tomas Möller and Ben Trumbore, "Fast, Minimum Storage Ray/Triangle Intersection", 1997
+- Tomas Möller and Ben Trumbore, "Fast, Minimum Storage Ray/Triangle Intersection", 1997: the
+  test of one triangle, which the hardware does for us

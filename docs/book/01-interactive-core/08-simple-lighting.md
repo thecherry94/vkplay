@@ -45,7 +45,9 @@ pixel: visible as dull bands in the middle of each triangle.
 
 **Normals are transformed with the object.** Here by the upper 3×3 of
 the object's matrix, which is correct as long as objects are only moved,
-rotated and scaled evenly. Uneven scaling needs the inverse transpose.
+rotated and scaled evenly. Uneven scaling needs another matrix, the inverse
+transpose, or its [more robust
+relative](../02-real-scenes/06-one-table-for-all-textures.md#what-went-wrong).
 
 **All of it in linear light.** The texture is decoded on read, the
 target encodes on write; the multiplication in between is on real

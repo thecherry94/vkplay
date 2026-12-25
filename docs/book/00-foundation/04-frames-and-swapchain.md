@@ -59,7 +59,8 @@ the image a screenshot reads.
    ago has finished).
 2. Acquire a swapchain image; the slot's *acquired* semaphore will signal
    when it is really ours.
-3. Reset the fence and the command pool, record the frame.
+3. Reset the fence and the command pool, from which the slot's command
+   buffer takes its memory, and record the frame.
 4. Submit: wait for *acquired*, signal the image's *present-ready*
    semaphore, signal the fence when done.
 5. Present, waiting for *present-ready*.
@@ -84,8 +85,11 @@ flight may still use its images.
 created for it. The presenter stays "stale" and the loop waits for events
 instead of spinning.
 
-**Present mode** is FIFO (vsync): always available, no tearing, and the
-frame rate is capped at the display's. To measure performance we [leave the
+**Present mode** is FIFO, better known as vsync: finished pictures wait in line,
+and the display takes one at each refresh. It is always available, never shows
+half of one picture and half of the next, and the
+frame rate is capped at the display's. (`--present mailbox` or `immediate`
+asks for another one, where the driver has it.) To measure performance we [leave the
 window out](../02-real-scenes/01-without-a-window.md) instead.
 
 **Formats.** The swapchain prefers an 8-bit sRGB format so that the copy
@@ -97,7 +101,8 @@ What each frame in flight owns:
 
 {{code: src/base/presenter.h#frame-slot}}
 
-One frame, start to finish:
+One frame, start to finish. The first of the three functions was added
+later and is explained in [Even motion](../02-real-scenes/08-even-motion.md):
 
 {{code: src/base/presenter.cpp#frame}}
 
@@ -131,8 +136,9 @@ mode:
 opens a visible window, shows 30 frames, hides the UI panel for 30 more
 (a later addition, see [the chapter on the
 panel](../01-interactive-core/09-debug-ui.md#what-went-wrong)), resizes to 800×600,
-then to 1600×900, minimises for half a second, restores, and closes. It
-fails if the script gets stuck, if fewer than 150 frames were shown, or
+then to 1600×900, minimises for half a second, restores, and closes. (Under
+Wayland on Linux a program cannot bring its minimised window back, so there it
+does not minimise.) It fails if the script gets stuck, if fewer than 150 frames were shown, or
 if validation reported anything. The script:
 
 {{file: src/base/selftest.cpp}}
