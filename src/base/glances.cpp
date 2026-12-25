@@ -84,14 +84,15 @@ void look(const Face& face, const Glance& glance, double time, std::vector<glm::
     const vec3 neck = place(worlds[face.head]);
     for (uint32_t i = face.head; i < face.end; ++i) if (i == face.head || face.on_head[i - face.head]) turn_around(neck, head * glm::inverse(before), worlds[i]);
 
-    // The eyes make up for the rest, also while the head is still on its way: so the look rests on the visitor.
+    // The eyes make up for the rest, while the head is on its way there and also on its way back: first they rest on the visitor, and then on
+    // whatever they would be looking at without them.
     for (size_t e = 0; e < 2; ++e) {
         const Face::Eye& eye = face.eyes[e];
         const vec3 centre = place(worlds[eye.ball]);
         const vec2 recorded = eye_direction(face, e, worlds);
-        vec2 wanted = direction(glm::inverse(head) * (visitor - centre));
-        wanted *= std::min(1.0f, kEyesTurn / std::max(glm::length(wanted), 1e-6f));
-        const vec2 now = glm::mix(recorded, wanted, share(0, jump_takes(glm::distance(recorded, wanted))));
+        const auto within = [](vec2 to) { return to * std::min(1.0f, kEyesTurn / std::max(glm::length(to), 1e-6f)); };
+        const vec2 wanted = within(direction(glm::inverse(head) * (visitor - centre))), own = within(direction(glm::inverse(head) * before * turn(recorded) * kAhead));
+        const vec2 now = glm::mix(own, wanted, share(0, jump_takes(glm::distance(own, wanted))));
         turn_around(centre, head * turn(now) * glm::inverse(head * turn(recorded)), worlds[eye.ball]);
         if (mistake == kBreakLidsStay) continue;
         // Lids slide over the ball with it: the upper one nearly as far, unless it is closed at this moment.

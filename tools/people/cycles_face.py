@@ -33,10 +33,11 @@ TOWN = ROOT / "assets/models/town"
 SIZE, SAMPLES = (1920, 1080), 1024
 CROP = (480, 400)                       # pixels around the face
 
-# Who stands where: body, movement and its second, place and yaw of the feet; camera (as our --camera); exposure in stops; hour of
-# the day, or None for our night. The coordinates are ours: y up.
+# Who stands where: body, movement and its second, place and yaw of the feet; camera (as our --camera); exposure in stops; the sun, its height and
+# where it stands (degrees, clockwise from our -z), or None for our night. The coordinates are ours: y up. The places are those of tools/films/faces.py.
 CLIPS = {
     "B": ("woman_boots", "idle_look_around_01", 0.4, (14.15, 0.112, -21.14), 45, (13.05, 1.72, -22.05, -130, -1), 1.5, None),
+    "C": ("woman_boots", "idle_look_around_01", 0.4, (39.3, 0, -82.0), 0, (38.35, 1.66, -83.15, -140, -1), -0.8, (9.5, 182)),
 }
 
 
@@ -107,13 +108,13 @@ def simple_glass():
         tree.links.new(mix.outputs[0], output.inputs["Surface"])
 
 
-def surroundings(hour):
+def surroundings(sun):
     world = bpy.data.worlds.new("sky")
     bpy.context.scene.world = world
     world.use_nodes = True
     tree = world.node_tree
     back = next(n for n in tree.nodes if n.type == "BACKGROUND")
-    if hour is None:
+    if sun is None:
         picture = tree.nodes.new("ShaderNodeTexEnvironment")
         picture.image = bpy.data.images.load(str(TOWN / "town_sky.hdr"))
         where, turn = tree.nodes.new("ShaderNodeTexCoord"), tree.nodes.new("ShaderNodeMapping")
@@ -122,7 +123,10 @@ def surroundings(hour):
         tree.links.new(turn.outputs[0], picture.inputs[0])
         tree.links.new(picture.outputs[0], back.inputs[0])
         return
-    raise SystemExit("days are not written yet")
+    sky = tree.nodes.new("ShaderNodeTexSky")
+    sky.sky_type = "MULTIPLE_SCATTERING"
+    sky.sun_elevation, sky.sun_rotation = (math.radians(v) for v in sun)
+    tree.links.new(sky.outputs[0], back.inputs[0])
 
 
 # ---- The face --------------------------------------------------------------------------
@@ -141,8 +145,7 @@ def eyeballs(mesh, rig):
         # The ball that fits best: |p|^2 = 2 p.c + (r^2 - |c|^2).
         x = np.linalg.lstsq(np.c_[2 * at, np.ones(len(at))], (at ** 2).sum(1), rcond=None)[0]
         centre, radius = x[:3], math.sqrt(x[3] + x[:3] @ x[:3])
-        # The shell is open behind, so its middle lies in front of the centre.
-        ahead = Vector((0, -1, 0))                                     # as it was made, everybody looks along -y
+        ahead = Vector((0, 1, 0))                                      # as it was made, everybody looks along -z, which is y here
         bone = next(b for b in rig.pose.bones if b.name in mesh.vertex_groups and b.name.split(".")[0] == name)
         now = rig.matrix_world @ bone.matrix @ bone.bone.matrix_local.inverted() @ rig.matrix_world.inverted() @ mesh.matrix_world
         out.append((now @ Vector(centre), radius, (now.to_3x3() @ ahead).normalized()))
@@ -270,7 +273,7 @@ def main():
     asked = dict(w.split("=", 1) for w in words[1:])
     out = Path(words[0]).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    body, movement, second, place, yaw, camera, stops, hour = CLIPS[asked.get("clip", "B")]
+    body, movement, second, place, yaw, camera, stops, sun = CLIPS[asked.get("clip", "B")]
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
@@ -279,7 +282,7 @@ def main():
         if (p := principled(material)) and p.inputs["Emission Strength"].default_value > 0:
             material.cycles.emission_sampling = "FRONT"
     simple_glass()
-    surroundings(hour)
+    surroundings(sun)
     mesh, rig = one_person(body, movement)
     decode_colors()
     stand = bpy.data.objects.new("stand", None)

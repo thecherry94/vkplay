@@ -147,6 +147,9 @@ static void test_passing(uint32_t mistake, bool& noticed)
         CHECK(glm::distance(first->visitor, vec3(0, 1.64f, -0.08f)) < kNotices);
         CHECK(met->time - first->time < 0.1);
         CHECK(lasts > 0.7 && lasts < 1.85);
+        // Then they look ahead again at once, although the head takes its time to come back.
+        const Moment& after = *(last - 11);
+        CHECK(after.time > last->time && glm::length(after.head) > 15 && glm::length(after.head + after.eye) < 1.5f);
     }
     const bool head_later = head->time - first->time > 0.2 && head->time - first->time < 0.45;
     noticed = !past || !head_later || jerk(film) > 0.6f || most_eye > kEyesTurn + 0.1f || most_head > glm::length(vec2(kHeadTurns, kHeadNods));

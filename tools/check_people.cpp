@@ -93,6 +93,7 @@ void check_faces(const ModelData& model, double seconds, uint32_t mistake)
         float widest_open = 0, least_open = 99, eyes = 0, eyes_at_visitor = 0, jerk = 0;
         int looks = 0;
         bool looked = false;
+        float aside = 0;               // degrees between the recorded direction of the head and the visitor, while the look rests there
         glm::vec3 recorded[2] = {}, turned[2] = {};      // where the head looked in the last two pictures, without the visitor and with them
     };
     std::vector<Watched> all;
@@ -129,10 +130,12 @@ void check_faces(const ModelData& model, double seconds, uint32_t mistake)
             const vec3 pupil = worlds[face.eyes[0].ball][3];
             const vec3 recorded = head_axis({0, 0, -1});
             const auto angle = static_cast<float>(t * 0.93);
-            glances_step(w.glances, t, pupil + vec3(1.5f * std::sin(angle), 0, 1.5f * std::cos(angle)), worlds, mistake);
+            const vec3 visitor(std::sin(angle), 0, std::cos(angle));
+            glances_step(w.glances, t, pupil + 1.5f * visitor, worlds, mistake);
             for (size_t e = 0; e < 2; ++e) w.eyes_at_visitor = std::max(w.eyes_at_visitor, glm::length(eye_direction(face, e, worlds)));
             const bool looks = t < w.glances.each[0].until;
             w.looks += looks && !w.looked, w.looked = looks;
+            if (looks) w.aside = std::max(w.aside, glm::degrees(std::acos(std::clamp(glm::dot(recorded, visitor), -1.0f, 1.0f))));
             const vec3 turned = head_axis({0, 0, -1});
             const auto jerk = [](vec3 now, const vec3(&ago)[2]) { return glm::degrees(glm::length(now - 2.0f * ago[0] + ago[1])); };
             if (t > 2 * kEvery) w.jerk = std::max(w.jerk, jerk(turned, w.turned) - jerk(recorded, w.recorded));
@@ -142,7 +145,7 @@ void check_faces(const ModelData& model, double seconds, uint32_t mistake)
     for (const Watched& w : all) {
         const double often = 60 * static_cast<double>(w.blinks.size()) / seconds;
         expect(often >= 8 && often <= 32 && w.eyes < kEyesTurn, std::format("{:<8} {:4.1f} blinks a minute, lids {:.1f} mm apart at most and {:.1f} at least, eyes turn by {:.0f} degrees at most", w.person->name, often, w.widest_open, w.least_open, w.eyes));
-        expect(w.looks > 0 && w.eyes_at_visitor < kEyesTurn + 0.1f && w.jerk < 0.8f, std::format("{:<8} looks at a visitor {} times, by {:.0f} degrees at most, which jerks the head by {:.2f} degrees a picture more than recorded", w.person->name, w.looks, w.eyes_at_visitor, w.jerk));
+        expect(w.looks > 0 && w.eyes_at_visitor < kEyesTurn + 0.1f && w.jerk < 0.8f && w.aside < kLosesWithin + 15, std::format("{:<8} looks at a visitor {} times, until {:.0f} degrees to the side; the eyes turn by {:.0f} at most, and the head jerks by {:.2f} degrees a picture more than recorded", w.person->name, w.looks, w.aside, w.eyes_at_visitor, w.jerk));
     }
     // Of ten blinks of somebody, less than one happens by chance within a tenth of a second of one of somebody else.
     for (size_t a = 0; a < all.size(); ++a) for (size_t b = 0; b < all.size(); ++b) {

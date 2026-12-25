@@ -1,7 +1,7 @@
 """Films of people at one to two metres, to judge faces by: 10 seconds each, 1920x1080, as fast as life.
 
     python3 tools/films/faces.py film today                          all four clips, into out/faces/<clip>_today.mp4
-    python3 tools/films/faces.py film alive A B -- people=1 glance=1     two of them, with other settings
+    python3 tools/films/faces.py film looks A B -- glances=1@240     two of them, with other settings (this one from the 240th picture on)
     python3 tools/films/faces.py film old A --program build/before/vkplay
     python3 tools/films/faces.py blind A today alive                 the same films without names, and key.txt
 
@@ -10,7 +10,9 @@
     C  a passer-by at half past five, with the low sun behind him
     D  the passer-by of A, while somebody walks beside him and looks at him all the time
 
-Beside each film lies <clip>_<name>.png: twelve moments of the middle of the picture, pixel for pixel, for whoever cannot see films.
+Beside each film lies <clip>_<name>.png: twelve moments of the middle of the picture, pixel for pixel (--moments picks others).
+
+A number after a name, "@240", counts pictures from 0.75 seconds before the clip begins.
 
 Runs on Linux, outside of the container: scripts/dev.sh draws and waits for its turn on the card, ffmpeg makes the films. Needs a
 release build and the people (scripts/dev.sh people).
@@ -82,7 +84,7 @@ def flight(keys, file):
     file.write_text("".join(lines))
 
 
-def film(clip, name, quality, more, program):
+def film(clip, name, quality, more, program, moments):
     (words, settings), clock, keys = CLIPS[clip]
     folder = OUT / f"frames_{clip}_{name}"
     shutil.rmtree(folder, ignore_errors=True)
@@ -102,16 +104,16 @@ def film(clip, name, quality, more, program):
     subprocess.run(["nice", "ffmpeg", "-y", "-loglevel", "error", "-threads", "3", "-framerate", str(FPS), "-start_number", str(first), "-i", str(folder / "f_%04d.ppm"),
                     "-vf", "format=yuv420p", "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-maxrate", "20M", "-bufsize", "20M", "-colorspace", "bt709",
                     "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", str(target)], check=True)
-    sheet(folder, first, OUT / f"{clip}_{name}.png")
+    sheet(folder, first, OUT / f"{clip}_{name}.png", moments)
     shutil.rmtree(folder)
     print(f"{target}: {target.stat().st_size / 1e6:.1f} MB", flush=True)
 
 
-def sheet(folder, first, target, wide=360, high=300):
+def sheet(folder, first, target, moments, wide=360, high=300):
     from PIL import Image
-    picture = Image.new("RGB", (4 * wide, 3 * high))
-    for i in range(12):
-        frame = Image.open(folder / f"f_{first + 25 + 50 * i:04d}.ppm")
+    picture = Image.new("RGB", (4 * wide, math.ceil(len(moments) / 4) * high))
+    for i, second in enumerate(moments):
+        frame = Image.open(folder / f"f_{first + round(second * FPS):04d}.ppm")
         left, top = (frame.width - wide) // 2, (frame.height - high) // 2
         picture.paste(frame.crop((left, top, left + wide, top + high)), (i % 4 * wide, i // 4 * high))
     picture.save(target)
@@ -136,12 +138,14 @@ def main():
     parser.add_argument("names", nargs="+", help="film: name of the films, then the clips; blind: clip, then names")
     parser.add_argument("--quality", type=int, default=3)
     parser.add_argument("--program", help="another vkplay than that of build/linux-release, such as build/before/vkplay")
+    parser.add_argument("--moments", help="seconds for the pictures beside the film, such as 0.5,2.3,4,5.1")
     asked = parser.parse_args(words)
     OUT.mkdir(parents=True, exist_ok=True)
     if asked.what == "blind":
         return blind(asked.names[0], asked.names[1:])
+    moments = [float(m) for m in asked.moments.split(",")] if asked.moments else [(25 + 50 * i) / FPS for i in range(12)]
     for clip in asked.names[1:] or CLIPS:
-        film(clip, asked.names[0], asked.quality, more, asked.program)
+        film(clip, asked.names[0], asked.quality, more, asked.program, moments)
 
 
 if __name__ == "__main__":
