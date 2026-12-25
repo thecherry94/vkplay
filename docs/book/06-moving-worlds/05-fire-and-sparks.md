@@ -334,7 +334,7 @@ there, and for the fine noise only where that can still change the answer. It is
 do, and it was 0.69. When four pixels shared their work it was 0.28 there, and 0.09 from where it had been measured first.
 
 **Rays that were not to blame.** The first version with rays at the edges was right and took 0.63 ms close by, instead of 0.28. We thought of the rays, and made them fewer. That brought 0.15. Then we measured, with one part switched off at a time: without any rays it still took 0.44. A pixel at an edge
-did its 24 steps alone, and since a GPU works on 32 pixels at once, the other 31 waited for it. When no pixel took more steps than its neighbours, it was 0.31.
+did its 24 steps alone, and since a GPU works on [32 pixels at once](../05-real-time/23-how-a-gpu-runs-a-shader.md#the-details), the other 31 waited for it. When no pixel took more steps than its neighbours, it was 0.31.
 
 **A grid on a distant fire.** From three metres the flames were smooth, from six they had a grid of dots, two pixels wide. There the round flank of the vat was taken for one long edge. Between its nearest and farthest depth lay a few centimetres, less than from one step to the next, so it was luck
 how much light fell between them. We had looked at one distance only. Now a slope is no edge.

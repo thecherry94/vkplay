@@ -35,16 +35,16 @@ cannot record it before the GPU has finished frame 0. And a picture is
 seen a good while after it was recorded; [Even
 motion](../02-real-scenes/08-even-motion.md) comes back to that.
 
-Three kinds of object order the work:
+Two kinds of object order the work:
 
 - A **fence** lets the CPU wait for the GPU: "frame slot 0 is finished,
   its command buffer may be reused".
 - A **semaphore** orders GPU work against other GPU or window-system
   work: "do not write to the swapchain image before it has really been
   acquired", "do not present before rendering has finished".
-- A **barrier** inside a command buffer orders uses of one image and
-  changes its [layout](03-first-triangle.md#the-details): "the copy out of this image must finish before it
-  is drawn into again".
+
+What the GPU does within a frame has to be ordered as well, by barriers. They have
+the [next chapter](06-synchronisation.md) to themselves.
 
 The scene does not draw into the swapchain image. It draws into our own
 offscreen image, which is then scaled onto the swapchain image. That

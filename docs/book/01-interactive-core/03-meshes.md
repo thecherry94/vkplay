@@ -61,7 +61,7 @@ cannot write directly. The data is written to a temporary *staging*
 buffer in CPU-visible memory and copied across by a GPU command; the
 program waits for that copy and frees the staging buffer. For three meshes the
 waiting does not matter. The data of whole scenes goes through one staging
-buffer that is used in turns ({{file: src/base/upload.h}}).
+buffer that is [used in turns](../02-real-scenes/11-lean-scene-data.md#uploads).
 
 **32-bit indices** throughout. 16-bit ones save memory for small meshes
 but cap a mesh at 65 536 vertices.

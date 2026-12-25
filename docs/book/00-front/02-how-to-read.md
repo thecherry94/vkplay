@@ -49,6 +49,7 @@ what every picture needs: the window, the GPU, files, tests, later the
 light. A *scene* (`src/scenes`) is what is drawn with it. There are three.
 `triangle` belongs to part 0 and `shapes` to part 1. `model` shows any 3D
 model from a file and is the one that everything from part 2 on is about.
+Which file does what is on [A map of the program](03-a-map-of-the-program.md).
 
 ## How a chapter is built
 
@@ -72,8 +73,8 @@ missing.
 
 If a chapter's *Details* become too much, go on to *Checking it* and come back
 later. From part 4 on there is more mathematics everywhere. Before that, three
-chapters are clearly harder than their neighbours: [Frames and
-the swapchain](../00-foundation/04-frames-and-swapchain.md), [Physically based
+chapters are clearly harder than their neighbours:
+[Synchronisation](../00-foundation/06-synchronisation.md), [Physically based
 materials](../02-real-scenes/02-physically-based-materials.md) and
 [Acceleration structures](../03-first-rays/01-acceleration-structures.md).
 Nobody understands synchronisation on the first reading.

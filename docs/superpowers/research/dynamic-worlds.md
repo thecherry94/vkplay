@@ -18,7 +18,7 @@ brackets point to the list of sources at the end.
 6. **Do not build on cluster structures yet.** Vulkan has them from NVIDIA only. Keep them possible by hiding "how an object got its BLAS" and "which
    triangle was hit" behind one function each.
 7. **First GPU-driven step: `vkCmdDrawIndexedIndirectCount` with two-pass Hi-Z.** It works everywhere. Mesh shaders come with clusters, once triangles
-   are the measured problem. Today they are not: a leaner depth pass gained nothing in Sponza (`lean-data.md`) [O].
+   are the measured problem. Today they are not: a leaner depth pass gained nothing in Sponza (the book, "Lean scene data") [O].
 
 One correction to the task: we build one BLAS per **mesh**, with its primitives as geometries, not one per primitive (`accel_plan.cpp`) [O]. That is
 what AMD recommends [R3]. Keep it.

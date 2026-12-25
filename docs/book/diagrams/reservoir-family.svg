@@ -1,0 +1,299 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 272">
+<path class="line thin light" d="M85 68L85 30"/>
+<path class="line thin light" d="M85 68L100 30"/>
+<path class="line thin light" d="M85 68L115 30"/>
+<path class="line thin light" d="M100 68L70 30"/>
+<path class="line thin light" d="M100 68L100 30"/>
+<path class="line thin light" d="M145 68L145 30"/>
+<path class="line thin light" d="M145 68L205 30"/>
+<path class="line thin normal" d="M160 68L160 30"/>
+<path class="line thin normal" d="M160 68L190 30"/>
+<path class="line thin normal" d="M160 68L220 30"/>
+<path class="line thin normal" d="M175 68L115 30"/>
+<path class="line thin normal" d="M175 68L145 30"/>
+<path class="line thin normal" d="M175 68L175 30"/>
+<path class="line thin normal" d="M190 68L190 30"/>
+<path class="line thin normal" d="M190 68L220 30"/>
+<path class="line thin normal" d="M190 68L250 30"/>
+<path class="line thin normal" d="M205 68L190 30"/>
+<path class="line thin normal" d="M205 68L205 30"/>
+<path class="line thin normal" d="M205 68L265 30"/>
+<path class="line thin normal" d="M220 68L220 30"/>
+<path class="line thin normal" d="M220 68L235 30"/>
+<path class="line thin normal" d="M220 68L265 30"/>
+<path class="line thin normal" d="M235 68L190 30"/>
+<path class="line thin normal" d="M235 68L205 30"/>
+<path class="line thin normal" d="M235 68L235 30"/>
+<path class="line thin normal" d="M250 68L205 30"/>
+<path class="line thin normal" d="M250 68L235 30"/>
+<path class="line thin normal" d="M250 68L250 30"/>
+<path class="line thin normal" d="M265 68L250 30"/>
+<path class="line thin normal" d="M265 68L265 30"/>
+<path class="line thin normal" d="M265 68L325 30"/>
+<path class="line thin normal" d="M280 68L220 30"/>
+<path class="line thin normal" d="M280 68L250 30"/>
+<path class="line thin normal" d="M280 68L280 30"/>
+<path class="line thin normal" d="M295 68L235 30"/>
+<path class="line thin normal" d="M295 68L250 30"/>
+<path class="line thin normal" d="M295 68L295 30"/>
+<path class="line thin normal" d="M310 68L295 30"/>
+<path class="line thin normal" d="M310 68L310 30"/>
+<path class="line thin normal" d="M310 68L355 30"/>
+<path class="line thin normal" d="M325 68L265 30"/>
+<path class="line thin normal" d="M325 68L295 30"/>
+<path class="line thin normal" d="M325 68L325 30"/>
+<path class="line thin view" d="M340 68L325 30"/>
+<path class="line thin view" d="M340 68L340 30"/>
+<path class="line thin view" d="M340 68L400 30"/>
+<path class="line thin view" d="M385 68L340 30"/>
+<path class="line thin view" d="M385 68L385 30"/>
+<path class="line thin view" d="M385 68L415 30"/>
+<path class="line thin light" d="M145 106L85 68"/>
+<path class="line thin light" d="M145 106L100 68"/>
+<path class="line thin light" d="M145 106L145 68"/>
+<path class="line thin normal" d="M175 106L160 68"/>
+<path class="line thin normal" d="M175 106L175 68"/>
+<path class="line thin normal" d="M175 106L235 68"/>
+<path class="line thin normal" d="M190 106L190 68"/>
+<path class="line thin normal" d="M190 106L205 68"/>
+<path class="line thin normal" d="M190 106L250 68"/>
+<path class="line thin normal" d="M205 106L205 68"/>
+<path class="line thin normal" d="M205 106L235 68"/>
+<path class="line thin normal" d="M205 106L250 68"/>
+<path class="line thin normal" d="M220 106L160 68"/>
+<path class="line thin normal" d="M220 106L220 68"/>
+<path class="line thin normal" d="M235 106L190 68"/>
+<path class="line thin normal" d="M235 106L235 68"/>
+<path class="line thin normal" d="M235 106L280 68"/>
+<path class="line thin normal" d="M250 106L250 68"/>
+<path class="line thin normal" d="M250 106L310 68"/>
+<path class="line thin normal" d="M265 106L250 68"/>
+<path class="line thin normal" d="M265 106L265 68"/>
+<path class="line thin normal" d="M265 106L280 68"/>
+<path class="line thin normal" d="M280 106L280 68"/>
+<path class="line thin normal" d="M280 106L295 68"/>
+<path class="line thin normal" d="M280 106L325 68"/>
+<path class="line thin view" d="M295 106L295 68"/>
+<path class="line thin view" d="M295 106L340 68"/>
+<path class="line thin view" d="M325 106L295 68"/>
+<path class="line thin view" d="M325 106L325 68"/>
+<path class="line thin view" d="M325 106L385 68"/>
+<path class="line thin light" d="M145 144L145 106"/>
+<path class="line thin light" d="M175 144L175 106"/>
+<path class="line thin light" d="M175 144L190 106"/>
+<path class="line thin normal" d="M190 144L190 106"/>
+<path class="line thin normal" d="M190 144L205 106"/>
+<path class="line thin normal" d="M190 144L235 106"/>
+<path class="line thin normal" d="M220 144L220 106"/>
+<path class="line thin normal" d="M220 144L250 106"/>
+<path class="line thin normal" d="M235 144L175 106"/>
+<path class="line thin normal" d="M235 144L235 106"/>
+<path class="line thin normal" d="M235 144L280 106"/>
+<path class="line thin view" d="M250 144L190 106"/>
+<path class="line thin view" d="M250 144L250 106"/>
+<path class="line thin view" d="M250 144L295 106"/>
+<path class="line thin normal" d="M265 144L250 106"/>
+<path class="line thin normal" d="M265 144L265 106"/>
+<path class="line thin view" d="M280 144L250 106"/>
+<path class="line thin view" d="M280 144L280 106"/>
+<path class="line thin view" d="M280 144L325 106"/>
+<path class="line thin light" d="M175 182L145 144"/>
+<path class="line thin light" d="M175 182L175 144"/>
+<path class="line thin light" d="M175 182L235 144"/>
+<path class="line thin view" d="M190 182L190 144"/>
+<path class="line thin view" d="M190 182L250 144"/>
+<path class="line thin normal" d="M220 182L220 144"/>
+<path class="line thin normal" d="M220 182L235 144"/>
+<path class="line thin normal" d="M220 182L265 144"/>
+<path class="line thin light" d="M235 182L190 144"/>
+<path class="line thin light" d="M235 182L220 144"/>
+<path class="line thin light" d="M235 182L235 144"/>
+<path class="line thin view" d="M265 182L220 144"/>
+<path class="line thin view" d="M265 182L265 144"/>
+<path class="line thin view" d="M265 182L280 144"/>
+<path class="line thin view" d="M220 220L190 182"/>
+<path class="line thin view" d="M220 220L220 182"/>
+<path class="line thin view" d="M220 220L265 182"/>
+<path class="line thin light" d="M235 220L175 182"/>
+<path class="line thin light" d="M235 220L220 182"/>
+<path class="line thin light" d="M235 220L235 182"/>
+<circle class="solid faint" cx="10" cy="30" r="2"/>
+<circle class="solid faint" cx="25" cy="30" r="2"/>
+<circle class="solid faint" cx="40" cy="30" r="2"/>
+<circle class="solid faint" cx="55" cy="30" r="2"/>
+<circle class="solid light" cx="70" cy="30" r="4.5"/>
+<circle class="solid light" cx="85" cy="30" r="4.5"/>
+<circle class="solid light" cx="100" cy="30" r="4.5"/>
+<circle class="solid normal" cx="115" cy="30" r="4.5"/>
+<circle class="solid faint" cx="130" cy="30" r="2"/>
+<circle class="solid normal" cx="145" cy="30" r="4.5"/>
+<circle class="solid normal" cx="160" cy="30" r="4.5"/>
+<circle class="solid normal" cx="175" cy="30" r="4.5"/>
+<circle class="solid normal" cx="190" cy="30" r="4.5"/>
+<circle class="solid normal" cx="205" cy="30" r="4.5"/>
+<circle class="solid normal" cx="220" cy="30" r="4.5"/>
+<circle class="solid normal" cx="235" cy="30" r="4.5"/>
+<circle class="solid normal" cx="250" cy="30" r="4.5"/>
+<circle class="solid normal" cx="265" cy="30" r="4.5"/>
+<circle class="solid normal" cx="280" cy="30" r="4.5"/>
+<circle class="solid normal" cx="295" cy="30" r="4.5"/>
+<circle class="solid normal" cx="310" cy="30" r="4.5"/>
+<circle class="solid normal" cx="325" cy="30" r="4.5"/>
+<circle class="solid view" cx="340" cy="30" r="4.5"/>
+<circle class="solid normal" cx="355" cy="30" r="4.5"/>
+<circle class="solid faint" cx="370" cy="30" r="2"/>
+<circle class="solid view" cx="385" cy="30" r="4.5"/>
+<circle class="solid view" cx="400" cy="30" r="4.5"/>
+<circle class="solid view" cx="415" cy="30" r="4.5"/>
+<circle class="solid faint" cx="430" cy="30" r="2"/>
+<circle class="solid faint" cx="10" cy="68" r="2"/>
+<circle class="solid faint" cx="25" cy="68" r="2"/>
+<circle class="solid faint" cx="40" cy="68" r="2"/>
+<circle class="solid faint" cx="55" cy="68" r="2"/>
+<circle class="solid faint" cx="70" cy="68" r="2"/>
+<circle class="solid light" cx="85" cy="68" r="4.5"/>
+<circle class="solid light" cx="100" cy="68" r="4.5"/>
+<circle class="solid faint" cx="115" cy="68" r="2"/>
+<circle class="solid faint" cx="130" cy="68" r="2"/>
+<circle class="solid light" cx="145" cy="68" r="4.5"/>
+<circle class="solid normal" cx="160" cy="68" r="4.5"/>
+<circle class="solid normal" cx="175" cy="68" r="4.5"/>
+<circle class="solid normal" cx="190" cy="68" r="4.5"/>
+<circle class="solid normal" cx="205" cy="68" r="4.5"/>
+<circle class="solid normal" cx="220" cy="68" r="4.5"/>
+<circle class="solid normal" cx="235" cy="68" r="4.5"/>
+<circle class="solid normal" cx="250" cy="68" r="4.5"/>
+<circle class="solid normal" cx="265" cy="68" r="4.5"/>
+<circle class="solid normal" cx="280" cy="68" r="4.5"/>
+<circle class="solid normal" cx="295" cy="68" r="4.5"/>
+<circle class="solid normal" cx="310" cy="68" r="4.5"/>
+<circle class="solid normal" cx="325" cy="68" r="4.5"/>
+<circle class="solid view" cx="340" cy="68" r="4.5"/>
+<circle class="solid faint" cx="355" cy="68" r="2"/>
+<circle class="solid faint" cx="370" cy="68" r="2"/>
+<circle class="solid view" cx="385" cy="68" r="4.5"/>
+<circle class="solid faint" cx="400" cy="68" r="2"/>
+<circle class="solid faint" cx="415" cy="68" r="2"/>
+<circle class="solid faint" cx="430" cy="68" r="2"/>
+<circle class="solid faint" cx="10" cy="106" r="2"/>
+<circle class="solid faint" cx="25" cy="106" r="2"/>
+<circle class="solid faint" cx="40" cy="106" r="2"/>
+<circle class="solid faint" cx="55" cy="106" r="2"/>
+<circle class="solid faint" cx="70" cy="106" r="2"/>
+<circle class="solid faint" cx="85" cy="106" r="2"/>
+<circle class="solid faint" cx="100" cy="106" r="2"/>
+<circle class="solid faint" cx="115" cy="106" r="2"/>
+<circle class="solid faint" cx="130" cy="106" r="2"/>
+<circle class="solid light" cx="145" cy="106" r="4.5"/>
+<circle class="solid faint" cx="160" cy="106" r="2"/>
+<circle class="solid normal" cx="175" cy="106" r="4.5"/>
+<circle class="solid normal" cx="190" cy="106" r="4.5"/>
+<circle class="solid normal" cx="205" cy="106" r="4.5"/>
+<circle class="solid normal" cx="220" cy="106" r="4.5"/>
+<circle class="solid normal" cx="235" cy="106" r="4.5"/>
+<circle class="solid normal" cx="250" cy="106" r="4.5"/>
+<circle class="solid normal" cx="265" cy="106" r="4.5"/>
+<circle class="solid normal" cx="280" cy="106" r="4.5"/>
+<circle class="solid view" cx="295" cy="106" r="4.5"/>
+<circle class="solid faint" cx="310" cy="106" r="2"/>
+<circle class="solid view" cx="325" cy="106" r="4.5"/>
+<circle class="solid faint" cx="340" cy="106" r="2"/>
+<circle class="solid faint" cx="355" cy="106" r="2"/>
+<circle class="solid faint" cx="370" cy="106" r="2"/>
+<circle class="solid faint" cx="385" cy="106" r="2"/>
+<circle class="solid faint" cx="400" cy="106" r="2"/>
+<circle class="solid faint" cx="415" cy="106" r="2"/>
+<circle class="solid faint" cx="430" cy="106" r="2"/>
+<circle class="solid faint" cx="10" cy="144" r="2"/>
+<circle class="solid faint" cx="25" cy="144" r="2"/>
+<circle class="solid faint" cx="40" cy="144" r="2"/>
+<circle class="solid faint" cx="55" cy="144" r="2"/>
+<circle class="solid faint" cx="70" cy="144" r="2"/>
+<circle class="solid faint" cx="85" cy="144" r="2"/>
+<circle class="solid faint" cx="100" cy="144" r="2"/>
+<circle class="solid faint" cx="115" cy="144" r="2"/>
+<circle class="solid faint" cx="130" cy="144" r="2"/>
+<circle class="solid light" cx="145" cy="144" r="4.5"/>
+<circle class="solid faint" cx="160" cy="144" r="2"/>
+<circle class="solid light" cx="175" cy="144" r="4.5"/>
+<circle class="solid normal" cx="190" cy="144" r="4.5"/>
+<circle class="solid faint" cx="205" cy="144" r="2"/>
+<circle class="solid normal" cx="220" cy="144" r="4.5"/>
+<circle class="solid normal" cx="235" cy="144" r="4.5"/>
+<circle class="solid view" cx="250" cy="144" r="4.5"/>
+<circle class="solid normal" cx="265" cy="144" r="4.5"/>
+<circle class="solid view" cx="280" cy="144" r="4.5"/>
+<circle class="solid faint" cx="295" cy="144" r="2"/>
+<circle class="solid faint" cx="310" cy="144" r="2"/>
+<circle class="solid faint" cx="325" cy="144" r="2"/>
+<circle class="solid faint" cx="340" cy="144" r="2"/>
+<circle class="solid faint" cx="355" cy="144" r="2"/>
+<circle class="solid faint" cx="370" cy="144" r="2"/>
+<circle class="solid faint" cx="385" cy="144" r="2"/>
+<circle class="solid faint" cx="400" cy="144" r="2"/>
+<circle class="solid faint" cx="415" cy="144" r="2"/>
+<circle class="solid faint" cx="430" cy="144" r="2"/>
+<circle class="solid faint" cx="10" cy="182" r="2"/>
+<circle class="solid faint" cx="25" cy="182" r="2"/>
+<circle class="solid faint" cx="40" cy="182" r="2"/>
+<circle class="solid faint" cx="55" cy="182" r="2"/>
+<circle class="solid faint" cx="70" cy="182" r="2"/>
+<circle class="solid faint" cx="85" cy="182" r="2"/>
+<circle class="solid faint" cx="100" cy="182" r="2"/>
+<circle class="solid faint" cx="115" cy="182" r="2"/>
+<circle class="solid faint" cx="130" cy="182" r="2"/>
+<circle class="solid faint" cx="145" cy="182" r="2"/>
+<circle class="solid faint" cx="160" cy="182" r="2"/>
+<circle class="solid light" cx="175" cy="182" r="4.5"/>
+<circle class="solid view" cx="190" cy="182" r="4.5"/>
+<circle class="solid faint" cx="205" cy="182" r="2"/>
+<circle class="solid normal" cx="220" cy="182" r="4.5"/>
+<circle class="solid light" cx="235" cy="182" r="4.5"/>
+<circle class="solid faint" cx="250" cy="182" r="2"/>
+<circle class="solid view" cx="265" cy="182" r="4.5"/>
+<circle class="solid faint" cx="280" cy="182" r="2"/>
+<circle class="solid faint" cx="295" cy="182" r="2"/>
+<circle class="solid faint" cx="310" cy="182" r="2"/>
+<circle class="solid faint" cx="325" cy="182" r="2"/>
+<circle class="solid faint" cx="340" cy="182" r="2"/>
+<circle class="solid faint" cx="355" cy="182" r="2"/>
+<circle class="solid faint" cx="370" cy="182" r="2"/>
+<circle class="solid faint" cx="385" cy="182" r="2"/>
+<circle class="solid faint" cx="400" cy="182" r="2"/>
+<circle class="solid faint" cx="415" cy="182" r="2"/>
+<circle class="solid faint" cx="430" cy="182" r="2"/>
+<circle class="solid faint" cx="10" cy="220" r="2"/>
+<circle class="solid faint" cx="25" cy="220" r="2"/>
+<circle class="solid faint" cx="40" cy="220" r="2"/>
+<circle class="solid faint" cx="55" cy="220" r="2"/>
+<circle class="solid faint" cx="70" cy="220" r="2"/>
+<circle class="solid faint" cx="85" cy="220" r="2"/>
+<circle class="solid faint" cx="100" cy="220" r="2"/>
+<circle class="solid faint" cx="115" cy="220" r="2"/>
+<circle class="solid faint" cx="130" cy="220" r="2"/>
+<circle class="solid faint" cx="145" cy="220" r="2"/>
+<circle class="solid faint" cx="160" cy="220" r="2"/>
+<circle class="solid faint" cx="175" cy="220" r="2"/>
+<circle class="solid faint" cx="190" cy="220" r="2"/>
+<circle class="solid faint" cx="205" cy="220" r="2"/>
+<circle class="solid view" cx="220" cy="220" r="4.5"/>
+<circle class="solid light" cx="235" cy="220" r="4.5"/>
+<circle class="solid faint" cx="250" cy="220" r="2"/>
+<circle class="solid faint" cx="265" cy="220" r="2"/>
+<circle class="solid faint" cx="280" cy="220" r="2"/>
+<circle class="solid faint" cx="295" cy="220" r="2"/>
+<circle class="solid faint" cx="310" cy="220" r="2"/>
+<circle class="solid faint" cx="325" cy="220" r="2"/>
+<circle class="solid faint" cx="340" cy="220" r="2"/>
+<circle class="solid faint" cx="355" cy="220" r="2"/>
+<circle class="solid faint" cx="370" cy="220" r="2"/>
+<circle class="solid faint" cx="385" cy="220" r="2"/>
+<circle class="solid faint" cx="400" cy="220" r="2"/>
+<circle class="solid faint" cx="415" cy="220" r="2"/>
+<circle class="solid faint" cx="430" cy="220" r="2"/>
+<text class="small quiet" x="0" y="14">5 frames ago</text>
+<text class="small quiet" x="0" y="244">now</text>
+<text class="small view end" x="212" y="244">one pixel</text>
+<text class="small light" x="243" y="244">its neighbour</text>
+<text class="small normal end" x="440" y="14">green: ancestors of both</text>
+</svg>

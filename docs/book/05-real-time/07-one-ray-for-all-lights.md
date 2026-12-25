@@ -33,8 +33,8 @@ offered first, fewer looks are enough.
 **End what is not worth following.** A path that has touched dark surfaces carries little
 light, and chance may end it before it costs more rays.
 
-**Remember less.** While a ray is on its way, the shader keeps everything it will need afterwards. Beyond a certain
-amount that takes more time than the ray itself. What a path need not carry along, it does not carry.
+**Remember less.** While a ray is on its way, the shader keeps everything it will need afterwards, and [that costs time](23-how-a-gpu-runs-a-shader.md#the-details).
+What a path need not carry along, it does not carry.
 
 ## The details
 
@@ -88,18 +88,15 @@ on, as in [Faster paths](02-faster-paths.md). The usual rule lets a path live on
 equal to its share of the light, so a path that carries a fifth survives in one of five
 cases and is then worth five times as much. For a sum of thousands of samples that is a good trade.
 Here one sample per pixel goes into a filter, and what is rare and strong becomes a patch
-that [swims](04-denoising.md#checking-it). So a path lives on with *twice* its share, at most with
+that [swims](24-judging-moving-pictures.md#the-details). So a path lives on with *twice* its share, at most with
 certainty.
 
 **Less to remember.** In the reference path tracer [small groups](02-faster-paths.md#the-details) of 32 threads were
-a fifth faster, because the driver no longer had to put numbers aside in memory at every ray. In real time they alone brought nothing. This
+a fifth faster, because the driver no longer had to put numbers aside at every ray. In real time they alone brought nothing. This
 shader remembers more than the registers of any group hold: in groups of either size each thread got 128
 registers and put 196 bytes aside. So it has to remember less. But what, and where?
 
-A number is worked out in one place and needed in another, and in between it takes up a register. The driver
-hands out as many as the worst place in the whole program needs. That place can be found without a graphics
-card: go through the compiled shader backwards and note at every step what is still asked for.
-`tools/measure/live.py` does that, and gives the line of the source. In our shader the worst place was not
+What counts is the [worst place in the whole program](23-how-a-gpu-runs-a-shader.md#the-details), and `tools/measure/live.py` finds it, with the line of the source. In our shader it was not
 a ray at all. It was where a later surface chooses a lamp, with 724 bytes. During the rays it was 464 at most.
 
 Four things could go:
@@ -112,9 +109,8 @@ Four things could go:
 - *Reading twice.* The surface that the pixel shows is needed before the path, and after it for the lamps. It was kept all the time.
   Now it is read from the G-buffer once more, five texels. And what a [mirror](08-mirrors.md) shows is
   written to its images before the path that lights it, not after.
-- *What all threads share.* Camera, sun, sky, the addresses of all tables: the same for the whole frame, and
-  yet every thread held its own copy of each number it had read, because they lay behind an address. A [uniform
-  buffer](../01-interactive-core/07-binding-data.md) lies so close to the arithmetic that a thread can read it again whenever it likes.
+- *What all threads share.* Camera, sun, sky, the addresses of all tables lay behind an address, so every thread held its own copy of
+  each number it had read. Now they come from a [uniform buffer](23-how-a-gpu-runs-a-shader.md#the-details).
 
 What this brought is [below](#checking-it), and it did not come step by step.
 
@@ -182,7 +178,7 @@ does not pay the paths that live on for those that ended.
 ### Fewer rays, more noise
 
 The next four tables were made on the CPU (`realtime_on_cpu --noise`), so
-their [swim](04-denoising.md#checking-it) is that of noise alone, after our own filter. Three
+their [swim](24-judging-moving-pictures.md#the-details) is that of noise alone, after our own filter. Three
 views from the passage:
 
 | | rays per pixel | swim |
@@ -302,9 +298,8 @@ Each part that is on pays in one of the two places at least. Micromaps would sav
 where they do. We leave them off all the same: they cost 11 to 16 % in Sponza, and seconds while loading.
 
 **Less to remember, step by step.** The same card, size and pass. Each per cent is the
-median of three to six runs, each against the old version in the same round. "Aside" is what the driver puts into memory, per thread. "Bundles" is
-calculated, as in [Faster paths](02-faster-paths.md#checking-it): so many bundles of 32 threads have room on a core at once, by its registers and by
-its 48 KB of shared memory, whichever is less.
+median of three to six runs, each against the old version in the same round. "Aside" is what the driver puts into shared memory, per thread. "Bundles" is
+calculated: so many [have room on a core](23-how-a-gpu-runs-a-shader.md#the-details) at once.
 
 | Each with all before it | Lane: aside | bundles | time | Court: aside | bundles | time |
 |---|---|---|---|---|---|---|
@@ -405,7 +400,7 @@ with a single kind of light nobody has to share, so nothing can go wrong.
 as an occasion to hand out 96 instead of 128, and put 156 bytes aside after all. The lane went back to the old speed. In groups of 32 it
 keeps 128, for reasons it does not tell. That is why small groups are on in real time now, and why each step has to be measured and not only counted.
 
-**An array nobody uses, again.** What had been [the proof](02-faster-paths.md#checking-it) for the path tracer does nothing here. With 2 and 4 KB the driver still puts 196 bytes
+**An array nobody uses, again.** What had been [the proof](23-how-a-gpu-runs-a-shader.md#checking-it) for the path tracer does nothing here. With 2 and 4 KB the driver still puts 196 bytes
 aside, 0 to 4 % slower. With 8 KB it hands out 168 registers and still puts 172 aside, 7.2 % slower in the court and 11.5 % in the lane.
 
 **Small things that brought nothing.** The compiler's `-O3` instead of its usual level: 3 % slower in the lane, 1 % in the court. Weighing the four

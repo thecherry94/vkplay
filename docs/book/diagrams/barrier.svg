@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 292">
+<text class="small strong" x="0" y="15">nothing between them</text>
+<text class="small quiet" x="0" y="41">vertex shader</text>
+<text class="small quiet" x="0" y="66">fragment shader</text>
+<text class="small quiet" x="0" y="91">colour output</text>
+<text class="small quiet" x="0" y="116">copy</text>
+<rect class="wash view" x="112" y="26" width="27.2" height="20"/>
+<rect class="line thin view" x="112" y="26" width="27.2" height="20"/>
+<text class="small strong middle view" x="125.6" y="41">1</text>
+<rect class="wash view" x="130.1" y="51" width="81.5" height="20"/>
+<rect class="line thin view" x="130.1" y="51" width="81.5" height="20"/>
+<text class="small strong middle view" x="170.9" y="66">1</text>
+<rect class="wash view" x="148.2" y="76" width="81.5" height="20"/>
+<rect class="line thin view" x="148.2" y="76" width="81.5" height="20"/>
+<text class="small strong middle view" x="189" y="91">1</text>
+<rect class="wash view" x="121.1" y="101" width="72.4" height="20"/>
+<rect class="line thin view" x="121.1" y="101" width="72.4" height="20"/>
+<text class="small strong middle view" x="157.3" y="116">1</text>
+<text class="small" x="201.5" y="116">copies what is not there yet</text>
+<text class="small strong" x="0" y="155">a barrier before the copy, and one after it</text>
+<text class="small quiet" x="0" y="181">vertex shader</text>
+<text class="small quiet" x="0" y="206">fragment shader</text>
+<text class="small quiet" x="0" y="231">colour output</text>
+<text class="small quiet" x="0" y="256">copy</text>
+<rect class="wash view" x="112" y="166" width="27.2" height="20"/>
+<rect class="line thin view" x="112" y="166" width="27.2" height="20"/>
+<text class="small strong middle view" x="125.6" y="181">1</text>
+<rect class="wash view" x="130.1" y="191" width="81.5" height="20"/>
+<rect class="line thin view" x="130.1" y="191" width="81.5" height="20"/>
+<text class="small strong middle view" x="170.9" y="206">1</text>
+<rect class="wash view" x="148.2" y="216" width="81.5" height="20"/>
+<rect class="line thin view" x="148.2" y="216" width="81.5" height="20"/>
+<text class="small strong middle view" x="189" y="231">1</text>
+<rect class="wash view" x="247.8" y="241" width="72.4" height="20"/>
+<rect class="line thin view" x="247.8" y="241" width="72.4" height="20"/>
+<text class="small strong middle view" x="284.1" y="256">1</text>
+<rect class="wash light" x="211.6" y="166" width="27.2" height="20"/>
+<rect class="line thin light" x="211.6" y="166" width="27.2" height="20"/>
+<text class="small strong middle light" x="225.2" y="181">2</text>
+<rect class="wash light" x="229.7" y="191" width="81.5" height="20"/>
+<rect class="line thin light" x="229.7" y="191" width="81.5" height="20"/>
+<text class="small strong middle light" x="270.5" y="206">2</text>
+<rect class="wash light" x="338.4" y="216" width="81.5" height="20"/>
+<rect class="line thin light" x="338.4" y="216" width="81.5" height="20"/>
+<text class="small strong middle light" x="379.1" y="231">2</text>
+<rect class="solid quiet" x="229.7" y="213" width="18.1" height="51"/>
+<rect class="solid quiet" x="320.3" y="213" width="18.1" height="51"/>
+<text class="small quiet end" x="438" y="286">time →</text>
+</svg>

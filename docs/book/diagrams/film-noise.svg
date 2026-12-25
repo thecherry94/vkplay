@@ -1,0 +1,348 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 474">
+<text class="strong view" x="0" y="14">what swim counts</text>
+<text class="small quiet" x="0" y="36">times a second</text>
+<text class="small quiet end" x="440" y="36">share of the number</text>
+<text class="small quiet end" x="52" y="59">0–1</text>
+<circle class="solid light" cx="69" cy="54" r="3.5"/>
+<circle class="solid light" cx="91" cy="54" r="4.6"/>
+<circle class="solid light" cx="113" cy="54" r="7.7"/>
+<circle class="solid light" cx="135" cy="54" r="7.7"/>
+<circle class="solid light" cx="157" cy="54" r="9.4"/>
+<circle class="solid light" cx="179" cy="54" r="7.2"/>
+<rect class="solid view" x="190" y="44" width="22" height="20" opacity="0.01"/>
+<circle class="solid light" cx="201" cy="54" r="7.2"/>
+<rect class="solid view" x="212" y="44" width="22" height="20" opacity="0.01"/>
+<circle class="solid light" cx="223" cy="54" r="5"/>
+<rect class="solid view" x="234" y="44" width="22" height="20" opacity="0.02"/>
+<circle class="solid light" cx="245" cy="54" r="4.8"/>
+<rect class="solid view" x="256" y="44" width="22" height="20" opacity="0.02"/>
+<circle class="solid light" cx="267" cy="54" r="3.4"/>
+<rect class="solid view" x="278" y="44" width="22" height="20" opacity="0.02"/>
+<circle class="solid light" cx="289" cy="54" r="2.9"/>
+<rect class="solid view" x="300" y="44" width="22" height="20" opacity="0.02"/>
+<circle class="solid light" cx="311" cy="54" r="1.8"/>
+<rect class="solid view" x="322" y="44" width="22" height="20" opacity="0.02"/>
+<circle class="solid light" cx="333" cy="54" r="2.2"/>
+<text class="small end" x="440" y="59">11 %</text>
+<text class="small quiet end" x="52" y="79">1–2</text>
+<circle class="solid light" cx="69" cy="74" r="2.1"/>
+<circle class="solid light" cx="91" cy="74" r="2.5"/>
+<circle class="solid light" cx="113" cy="74" r="4.1"/>
+<circle class="solid light" cx="135" cy="74" r="4"/>
+<rect class="solid view" x="146" y="64" width="22" height="20" opacity="0.01"/>
+<circle class="solid light" cx="157" cy="74" r="4.6"/>
+<rect class="solid view" x="168" y="64" width="22" height="20" opacity="0.03"/>
+<circle class="solid light" cx="179" cy="74" r="3.5"/>
+<rect class="solid view" x="190" y="64" width="22" height="20" opacity="0.04"/>
+<circle class="solid light" cx="201" cy="74" r="3.5"/>
+<rect class="solid view" x="212" y="64" width="22" height="20" opacity="0.04"/>
+<circle class="solid light" cx="223" cy="74" r="2.4"/>
+<rect class="solid view" x="234" y="64" width="22" height="20" opacity="0.05"/>
+<circle class="solid light" cx="245" cy="74" r="2.2"/>
+<rect class="solid view" x="256" y="64" width="22" height="20" opacity="0.05"/>
+<circle class="solid light" cx="267" cy="74" r="1.5"/>
+<rect class="solid view" x="278" y="64" width="22" height="20" opacity="0.05"/>
+<circle class="solid light" cx="289" cy="74" r="1.5"/>
+<rect class="solid view" x="300" y="64" width="22" height="20" opacity="0.05"/>
+<circle class="solid light" cx="311" cy="74" r="0.8"/>
+<rect class="solid view" x="322" y="64" width="22" height="20" opacity="0.05"/>
+<circle class="solid light" cx="333" cy="74" r="0.8"/>
+<text class="small end" x="440" y="79">14 %</text>
+<text class="small quiet end" x="52" y="99">2–3</text>
+<circle class="solid light" cx="69" cy="94" r="1.5"/>
+<circle class="solid light" cx="91" cy="94" r="1.7"/>
+<circle class="solid light" cx="113" cy="94" r="2.7"/>
+<circle class="solid light" cx="135" cy="94" r="2.4"/>
+<rect class="solid view" x="146" y="84" width="22" height="20" opacity="0.02"/>
+<circle class="solid light" cx="157" cy="94" r="2.7"/>
+<rect class="solid view" x="168" y="84" width="22" height="20" opacity="0.04"/>
+<circle class="solid light" cx="179" cy="94" r="2"/>
+<rect class="solid view" x="190" y="84" width="22" height="20" opacity="0.06"/>
+<circle class="solid light" cx="201" cy="94" r="1.8"/>
+<rect class="solid view" x="212" y="84" width="22" height="20" opacity="0.07"/>
+<circle class="solid light" cx="223" cy="94" r="1.2"/>
+<rect class="solid view" x="234" y="84" width="22" height="20" opacity="0.08"/>
+<circle class="solid light" cx="245" cy="94" r="1.1"/>
+<rect class="solid view" x="256" y="84" width="22" height="20" opacity="0.08"/>
+<circle class="solid light" cx="267" cy="94" r="0.7"/>
+<rect class="solid view" x="278" y="84" width="22" height="20" opacity="0.08"/>
+<circle class="solid light" cx="289" cy="94" r="0.6"/>
+<rect class="solid view" x="300" y="84" width="22" height="20" opacity="0.08"/>
+<rect class="solid view" x="322" y="84" width="22" height="20" opacity="0.08"/>
+<text class="small end" x="440" y="99">9 %</text>
+<text class="small quiet end" x="52" y="119">3–5</text>
+<circle class="solid light" cx="69" cy="114" r="1.6"/>
+<circle class="solid light" cx="91" cy="114" r="1.6"/>
+<rect class="solid view" x="102" y="104" width="22" height="20" opacity="0.01"/>
+<circle class="solid light" cx="113" cy="114" r="2.3"/>
+<circle class="solid light" cx="135" cy="114" r="2"/>
+<rect class="solid view" x="146" y="104" width="22" height="20" opacity="0.03"/>
+<circle class="solid light" cx="157" cy="114" r="2.2"/>
+<rect class="solid view" x="168" y="104" width="22" height="20" opacity="0.07"/>
+<circle class="solid light" cx="179" cy="114" r="1.6"/>
+<rect class="solid view" x="190" y="104" width="22" height="20" opacity="0.10"/>
+<circle class="solid light" cx="201" cy="114" r="1.5"/>
+<rect class="solid view" x="212" y="104" width="22" height="20" opacity="0.11"/>
+<circle class="solid light" cx="223" cy="114" r="1"/>
+<rect class="solid view" x="234" y="104" width="22" height="20" opacity="0.12"/>
+<circle class="solid light" cx="245" cy="114" r="0.9"/>
+<rect class="solid view" x="256" y="104" width="22" height="20" opacity="0.13"/>
+<circle class="solid light" cx="267" cy="114" r="0.6"/>
+<rect class="solid view" x="278" y="104" width="22" height="20" opacity="0.13"/>
+<rect class="solid view" x="300" y="104" width="22" height="20" opacity="0.13"/>
+<rect class="solid view" x="322" y="104" width="22" height="20" opacity="0.13"/>
+<text class="small end" x="440" y="119">14 %</text>
+<text class="small quiet end" x="52" y="139">5–10</text>
+<circle class="solid light" cx="69" cy="134" r="1.7"/>
+<rect class="solid view" x="80" y="124" width="22" height="20" opacity="0.01"/>
+<circle class="solid light" cx="91" cy="134" r="1.4"/>
+<rect class="solid view" x="102" y="124" width="22" height="20" opacity="0.03"/>
+<circle class="solid light" cx="113" cy="134" r="1.8"/>
+<rect class="solid view" x="124" y="124" width="22" height="20" opacity="0.02"/>
+<circle class="solid light" cx="135" cy="134" r="1.4"/>
+<rect class="solid view" x="146" y="124" width="22" height="20" opacity="0.06"/>
+<circle class="solid light" cx="157" cy="134" r="1.5"/>
+<rect class="solid view" x="168" y="124" width="22" height="20" opacity="0.13"/>
+<circle class="solid light" cx="179" cy="134" r="1"/>
+<rect class="solid view" x="190" y="124" width="22" height="20" opacity="0.18"/>
+<circle class="solid light" cx="201" cy="134" r="0.9"/>
+<rect class="solid view" x="212" y="124" width="22" height="20" opacity="0.21"/>
+<circle class="solid light" cx="223" cy="134" r="0.6"/>
+<rect class="solid view" x="234" y="124" width="22" height="20" opacity="0.22"/>
+<circle class="solid light" cx="245" cy="134" r="0.6"/>
+<rect class="solid view" x="256" y="124" width="22" height="20" opacity="0.23"/>
+<rect class="solid view" x="278" y="124" width="22" height="20" opacity="0.23"/>
+<rect class="solid view" x="300" y="124" width="22" height="20" opacity="0.24"/>
+<rect class="solid view" x="322" y="124" width="22" height="20" opacity="0.24"/>
+<text class="small end" x="440" y="139">16 %</text>
+<text class="small quiet end" x="52" y="159">10–20</text>
+<rect class="solid view" x="58" y="144" width="22" height="20" opacity="0.01"/>
+<circle class="solid light" cx="69" cy="154" r="2"/>
+<rect class="solid view" x="80" y="144" width="22" height="20" opacity="0.02"/>
+<circle class="solid light" cx="91" cy="154" r="1.2"/>
+<rect class="solid view" x="102" y="144" width="22" height="20" opacity="0.05"/>
+<circle class="solid light" cx="113" cy="154" r="1.3"/>
+<rect class="solid view" x="124" y="144" width="22" height="20" opacity="0.03"/>
+<circle class="solid light" cx="135" cy="154" r="0.9"/>
+<rect class="solid view" x="146" y="144" width="22" height="20" opacity="0.11"/>
+<circle class="solid light" cx="157" cy="154" r="0.9"/>
+<rect class="solid view" x="168" y="144" width="22" height="20" opacity="0.24"/>
+<circle class="solid light" cx="179" cy="154" r="0.6"/>
+<rect class="solid view" x="190" y="144" width="22" height="20" opacity="0.33"/>
+<rect class="solid view" x="212" y="144" width="22" height="20" opacity="0.38"/>
+<rect class="solid view" x="234" y="144" width="22" height="20" opacity="0.41"/>
+<rect class="solid view" x="256" y="144" width="22" height="20" opacity="0.43"/>
+<rect class="solid view" x="278" y="144" width="22" height="20" opacity="0.43"/>
+<rect class="solid view" x="300" y="144" width="22" height="20" opacity="0.44"/>
+<rect class="solid view" x="322" y="144" width="22" height="20" opacity="0.44"/>
+<text class="small end" x="440" y="159">18 %</text>
+<text class="small quiet end" x="52" y="179">20–30</text>
+<rect class="solid view" x="58" y="164" width="22" height="20" opacity="0.02"/>
+<circle class="solid light" cx="69" cy="174" r="2.2"/>
+<rect class="solid view" x="80" y="164" width="22" height="20" opacity="0.03"/>
+<circle class="solid light" cx="91" cy="174" r="1.2"/>
+<rect class="solid view" x="102" y="164" width="22" height="20" opacity="0.07"/>
+<circle class="solid light" cx="113" cy="174" r="1.1"/>
+<rect class="solid view" x="124" y="164" width="22" height="20" opacity="0.05"/>
+<circle class="solid light" cx="135" cy="174" r="0.8"/>
+<rect class="solid view" x="146" y="164" width="22" height="20" opacity="0.15"/>
+<circle class="solid light" cx="157" cy="174" r="0.7"/>
+<rect class="solid view" x="168" y="164" width="22" height="20" opacity="0.33"/>
+<rect class="solid view" x="190" y="164" width="22" height="20" opacity="0.45"/>
+<rect class="solid view" x="212" y="164" width="22" height="20" opacity="0.52"/>
+<rect class="solid view" x="234" y="164" width="22" height="20" opacity="0.56"/>
+<rect class="solid view" x="256" y="164" width="22" height="20" opacity="0.58"/>
+<rect class="solid view" x="278" y="164" width="22" height="20" opacity="0.59"/>
+<rect class="solid view" x="300" y="164" width="22" height="20" opacity="0.60"/>
+<rect class="solid view" x="322" y="164" width="22" height="20" opacity="0.60"/>
+<text class="small end" x="440" y="179">18 %</text>
+<rect class="line thin quiet" x="58" y="44" width="286" height="140"/>
+<text class="small quiet middle" x="58" y="201">2</text>
+<text class="small quiet middle" x="102" y="201">4</text>
+<text class="small quiet middle" x="146" y="201">8</text>
+<text class="small quiet middle" x="190" y="201">16</text>
+<text class="small quiet middle" x="234" y="201">32</text>
+<text class="small quiet middle" x="278" y="201">64</text>
+<text class="small quiet middle" x="322" y="201">128</text>
+<text class="strong view" x="0" y="238">what an eye sees</text>
+<text class="small quiet" x="0" y="260">times a second</text>
+<text class="small quiet end" x="440" y="260">share of the number</text>
+<text class="small quiet end" x="52" y="283">0–1</text>
+<rect class="solid view" x="58" y="268" width="22" height="20" opacity="0.05"/>
+<circle class="solid light" cx="69" cy="278" r="3.5"/>
+<rect class="solid view" x="80" y="268" width="22" height="20" opacity="0.11"/>
+<circle class="solid light" cx="91" cy="278" r="4.6"/>
+<rect class="solid view" x="102" y="268" width="22" height="20" opacity="0.21"/>
+<circle class="solid light" cx="113" cy="278" r="7.7"/>
+<rect class="solid view" x="124" y="268" width="22" height="20" opacity="0.34"/>
+<circle class="solid light" cx="135" cy="278" r="7.7"/>
+<rect class="solid view" x="146" y="268" width="22" height="20" opacity="0.48"/>
+<circle class="solid light" cx="157" cy="278" r="9.4"/>
+<rect class="solid view" x="168" y="268" width="22" height="20" opacity="0.58"/>
+<circle class="solid light" cx="179" cy="278" r="7.2"/>
+<rect class="solid view" x="190" y="268" width="22" height="20" opacity="0.60"/>
+<circle class="solid light" cx="201" cy="278" r="7.2"/>
+<rect class="solid view" x="212" y="268" width="22" height="20" opacity="0.53"/>
+<circle class="solid light" cx="223" cy="278" r="5"/>
+<rect class="solid view" x="234" y="268" width="22" height="20" opacity="0.41"/>
+<circle class="solid light" cx="245" cy="278" r="4.8"/>
+<rect class="solid view" x="256" y="268" width="22" height="20" opacity="0.28"/>
+<circle class="solid light" cx="267" cy="278" r="3.4"/>
+<rect class="solid view" x="278" y="268" width="22" height="20" opacity="0.19"/>
+<circle class="solid light" cx="289" cy="278" r="2.9"/>
+<rect class="solid view" x="300" y="268" width="22" height="20" opacity="0.14"/>
+<circle class="solid light" cx="311" cy="278" r="1.8"/>
+<rect class="solid view" x="322" y="268" width="22" height="20" opacity="0.14"/>
+<circle class="solid light" cx="333" cy="278" r="2.2"/>
+<text class="small end" x="440" y="283">75 %</text>
+<text class="small quiet end" x="52" y="303">1–2</text>
+<rect class="solid view" x="58" y="288" width="22" height="20" opacity="0.05"/>
+<circle class="solid light" cx="69" cy="298" r="2.1"/>
+<rect class="solid view" x="80" y="288" width="22" height="20" opacity="0.11"/>
+<circle class="solid light" cx="91" cy="298" r="2.5"/>
+<rect class="solid view" x="102" y="288" width="22" height="20" opacity="0.20"/>
+<circle class="solid light" cx="113" cy="298" r="4.1"/>
+<rect class="solid view" x="124" y="288" width="22" height="20" opacity="0.32"/>
+<circle class="solid light" cx="135" cy="298" r="4"/>
+<rect class="solid view" x="146" y="288" width="22" height="20" opacity="0.45"/>
+<circle class="solid light" cx="157" cy="298" r="4.6"/>
+<rect class="solid view" x="168" y="288" width="22" height="20" opacity="0.55"/>
+<circle class="solid light" cx="179" cy="298" r="3.5"/>
+<rect class="solid view" x="190" y="288" width="22" height="20" opacity="0.57"/>
+<circle class="solid light" cx="201" cy="298" r="3.5"/>
+<rect class="solid view" x="212" y="288" width="22" height="20" opacity="0.51"/>
+<circle class="solid light" cx="223" cy="298" r="2.4"/>
+<rect class="solid view" x="234" y="288" width="22" height="20" opacity="0.41"/>
+<circle class="solid light" cx="245" cy="298" r="2.2"/>
+<rect class="solid view" x="256" y="288" width="22" height="20" opacity="0.30"/>
+<circle class="solid light" cx="267" cy="298" r="1.5"/>
+<rect class="solid view" x="278" y="288" width="22" height="20" opacity="0.22"/>
+<circle class="solid light" cx="289" cy="298" r="1.5"/>
+<rect class="solid view" x="300" y="288" width="22" height="20" opacity="0.17"/>
+<circle class="solid light" cx="311" cy="298" r="0.8"/>
+<rect class="solid view" x="322" y="288" width="22" height="20" opacity="0.17"/>
+<circle class="solid light" cx="333" cy="298" r="0.8"/>
+<text class="small end" x="440" y="303">16 %</text>
+<text class="small quiet end" x="52" y="323">2–3</text>
+<rect class="solid view" x="58" y="308" width="22" height="20" opacity="0.05"/>
+<circle class="solid light" cx="69" cy="318" r="1.5"/>
+<rect class="solid view" x="80" y="308" width="22" height="20" opacity="0.10"/>
+<circle class="solid light" cx="91" cy="318" r="1.7"/>
+<rect class="solid view" x="102" y="308" width="22" height="20" opacity="0.19"/>
+<circle class="solid light" cx="113" cy="318" r="2.7"/>
+<rect class="solid view" x="124" y="308" width="22" height="20" opacity="0.30"/>
+<circle class="solid light" cx="135" cy="318" r="2.4"/>
+<rect class="solid view" x="146" y="308" width="22" height="20" opacity="0.43"/>
+<circle class="solid light" cx="157" cy="318" r="2.7"/>
+<rect class="solid view" x="168" y="308" width="22" height="20" opacity="0.52"/>
+<circle class="solid light" cx="179" cy="318" r="2"/>
+<rect class="solid view" x="190" y="308" width="22" height="20" opacity="0.55"/>
+<circle class="solid light" cx="201" cy="318" r="1.8"/>
+<rect class="solid view" x="212" y="308" width="22" height="20" opacity="0.51"/>
+<circle class="solid light" cx="223" cy="318" r="1.2"/>
+<rect class="solid view" x="234" y="308" width="22" height="20" opacity="0.43"/>
+<circle class="solid light" cx="245" cy="318" r="1.1"/>
+<rect class="solid view" x="256" y="308" width="22" height="20" opacity="0.34"/>
+<circle class="solid light" cx="267" cy="318" r="0.7"/>
+<rect class="solid view" x="278" y="308" width="22" height="20" opacity="0.27"/>
+<circle class="solid light" cx="289" cy="318" r="0.6"/>
+<rect class="solid view" x="300" y="308" width="22" height="20" opacity="0.23"/>
+<rect class="solid view" x="322" y="308" width="22" height="20" opacity="0.22"/>
+<text class="small end" x="440" y="323">5 %</text>
+<text class="small quiet end" x="52" y="343">3–5</text>
+<rect class="solid view" x="58" y="328" width="22" height="20" opacity="0.05"/>
+<circle class="solid light" cx="69" cy="338" r="1.6"/>
+<rect class="solid view" x="80" y="328" width="22" height="20" opacity="0.10"/>
+<circle class="solid light" cx="91" cy="338" r="1.6"/>
+<rect class="solid view" x="102" y="328" width="22" height="20" opacity="0.17"/>
+<circle class="solid light" cx="113" cy="338" r="2.3"/>
+<rect class="solid view" x="124" y="328" width="22" height="20" opacity="0.28"/>
+<circle class="solid light" cx="135" cy="338" r="2"/>
+<rect class="solid view" x="146" y="328" width="22" height="20" opacity="0.39"/>
+<circle class="solid light" cx="157" cy="338" r="2.2"/>
+<rect class="solid view" x="168" y="328" width="22" height="20" opacity="0.48"/>
+<circle class="solid light" cx="179" cy="338" r="1.6"/>
+<rect class="solid view" x="190" y="328" width="22" height="20" opacity="0.51"/>
+<circle class="solid light" cx="201" cy="338" r="1.5"/>
+<rect class="solid view" x="212" y="328" width="22" height="20" opacity="0.49"/>
+<circle class="solid light" cx="223" cy="338" r="1"/>
+<rect class="solid view" x="234" y="328" width="22" height="20" opacity="0.44"/>
+<circle class="solid light" cx="245" cy="338" r="0.9"/>
+<rect class="solid view" x="256" y="328" width="22" height="20" opacity="0.37"/>
+<circle class="solid light" cx="267" cy="338" r="0.6"/>
+<rect class="solid view" x="278" y="328" width="22" height="20" opacity="0.32"/>
+<rect class="solid view" x="300" y="328" width="22" height="20" opacity="0.29"/>
+<rect class="solid view" x="322" y="328" width="22" height="20" opacity="0.29"/>
+<text class="small end" x="440" y="343">3 %</text>
+<text class="small quiet end" x="52" y="363">5–10</text>
+<rect class="solid view" x="58" y="348" width="22" height="20" opacity="0.04"/>
+<circle class="solid light" cx="69" cy="358" r="1.7"/>
+<rect class="solid view" x="80" y="348" width="22" height="20" opacity="0.08"/>
+<circle class="solid light" cx="91" cy="358" r="1.4"/>
+<rect class="solid view" x="102" y="348" width="22" height="20" opacity="0.13"/>
+<circle class="solid light" cx="113" cy="358" r="1.8"/>
+<rect class="solid view" x="124" y="348" width="22" height="20" opacity="0.20"/>
+<circle class="solid light" cx="135" cy="358" r="1.4"/>
+<rect class="solid view" x="146" y="348" width="22" height="20" opacity="0.27"/>
+<circle class="solid light" cx="157" cy="358" r="1.5"/>
+<rect class="solid view" x="168" y="348" width="22" height="20" opacity="0.34"/>
+<circle class="solid light" cx="179" cy="358" r="1"/>
+<rect class="solid view" x="190" y="348" width="22" height="20" opacity="0.37"/>
+<circle class="solid light" cx="201" cy="358" r="0.9"/>
+<rect class="solid view" x="212" y="348" width="22" height="20" opacity="0.38"/>
+<circle class="solid light" cx="223" cy="358" r="0.6"/>
+<rect class="solid view" x="234" y="348" width="22" height="20" opacity="0.37"/>
+<circle class="solid light" cx="245" cy="358" r="0.6"/>
+<rect class="solid view" x="256" y="348" width="22" height="20" opacity="0.35"/>
+<rect class="solid view" x="278" y="348" width="22" height="20" opacity="0.33"/>
+<rect class="solid view" x="300" y="348" width="22" height="20" opacity="0.31"/>
+<rect class="solid view" x="322" y="348" width="22" height="20" opacity="0.31"/>
+<text class="small end" x="440" y="363">1 %</text>
+<text class="small quiet end" x="52" y="383">10–20</text>
+<rect class="solid view" x="58" y="368" width="22" height="20" opacity="0.02"/>
+<circle class="solid light" cx="69" cy="378" r="2"/>
+<rect class="solid view" x="80" y="368" width="22" height="20" opacity="0.03"/>
+<circle class="solid light" cx="91" cy="378" r="1.2"/>
+<rect class="solid view" x="102" y="368" width="22" height="20" opacity="0.05"/>
+<circle class="solid light" cx="113" cy="378" r="1.3"/>
+<rect class="solid view" x="124" y="368" width="22" height="20" opacity="0.07"/>
+<circle class="solid light" cx="135" cy="378" r="0.9"/>
+<rect class="solid view" x="146" y="368" width="22" height="20" opacity="0.10"/>
+<circle class="solid light" cx="157" cy="378" r="0.9"/>
+<rect class="solid view" x="168" y="368" width="22" height="20" opacity="0.12"/>
+<circle class="solid light" cx="179" cy="378" r="0.6"/>
+<rect class="solid view" x="190" y="368" width="22" height="20" opacity="0.14"/>
+<rect class="solid view" x="212" y="368" width="22" height="20" opacity="0.15"/>
+<rect class="solid view" x="234" y="368" width="22" height="20" opacity="0.16"/>
+<rect class="solid view" x="256" y="368" width="22" height="20" opacity="0.16"/>
+<rect class="solid view" x="278" y="368" width="22" height="20" opacity="0.16"/>
+<rect class="solid view" x="300" y="368" width="22" height="20" opacity="0.16"/>
+<rect class="solid view" x="322" y="368" width="22" height="20" opacity="0.16"/>
+<text class="small end" x="440" y="383">0 %</text>
+<text class="small quiet end" x="52" y="403">20–30</text>
+<circle class="solid light" cx="69" cy="398" r="2.2"/>
+<circle class="solid light" cx="91" cy="398" r="1.2"/>
+<circle class="solid light" cx="113" cy="398" r="1.1"/>
+<rect class="solid view" x="124" y="388" width="22" height="20" opacity="0.02"/>
+<circle class="solid light" cx="135" cy="398" r="0.8"/>
+<rect class="solid view" x="146" y="388" width="22" height="20" opacity="0.02"/>
+<circle class="solid light" cx="157" cy="398" r="0.7"/>
+<rect class="solid view" x="168" y="388" width="22" height="20" opacity="0.03"/>
+<rect class="solid view" x="190" y="388" width="22" height="20" opacity="0.04"/>
+<rect class="solid view" x="212" y="388" width="22" height="20" opacity="0.04"/>
+<rect class="solid view" x="234" y="388" width="22" height="20" opacity="0.04"/>
+<rect class="solid view" x="256" y="388" width="22" height="20" opacity="0.04"/>
+<rect class="solid view" x="278" y="388" width="22" height="20" opacity="0.04"/>
+<rect class="solid view" x="300" y="388" width="22" height="20" opacity="0.04"/>
+<rect class="solid view" x="322" y="388" width="22" height="20" opacity="0.04"/>
+<text class="small end" x="440" y="403">0 %</text>
+<rect class="line thin quiet" x="58" y="268" width="286" height="140"/>
+<text class="small quiet middle" x="58" y="425">2</text>
+<text class="small quiet middle" x="102" y="425">4</text>
+<text class="small quiet middle" x="146" y="425">8</text>
+<text class="small quiet middle" x="190" y="425">16</text>
+<text class="small quiet middle" x="234" y="425">32</text>
+<text class="small quiet middle" x="278" y="425">64</text>
+<text class="small quiet middle" x="322" y="425">128</text>
+<text class="small quiet end" x="344" y="466">pixels from one crest to the next</text>
+</svg>

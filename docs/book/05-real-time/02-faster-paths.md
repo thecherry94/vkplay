@@ -96,17 +96,11 @@ RTX 40 series (Ada) can do it. Older ones offer the same extension, but there th
 driver looks the two bits up with a piece of shader of its own. That is no faster
 than asking ours.
 
-**Small groups.** A compute shader runs in groups, and ours were 8x8 pixels, one thread for each. A GPU
-consists of many cores, and a core of NVIDIA's runs 32 threads in step, a *bundle* (NVIDIA says warp). So a group of 64
-is two bundles. They are allowed to wait for each other and to share memory, and so both
-have to be on the same core at the same time. That seems to be why the driver is
-careful with registers there: our path shader gets 96 per thread in a group of 64,
-and 125 in a group of 32.
-
-A path has much to remember while a ray is on its way: where it is, what it has
+**Small groups.** Our groups were 8x8 pixels, two [bundles](23-how-a-gpu-runs-a-shader.md) of 32 threads that must lie on
+one core together. The driver gives the path shader 96 registers per thread in such a group, and 125 in a group of
+32. A path has much to remember while a ray is on its way: where it is, what it has
 gathered, how wide its cone is, its random numbers, the lamp it has just chosen. What
-has no register is put aside in memory before the ray and fetched afterwards. The driver tells how
-much memory that takes: 6912 bytes for each group of 64 in the dyer's
+has no register is [put aside](23-how-a-gpu-runs-a-shader.md#the-details) before the ray and fetched afterwards: 6912 bytes for each group of 64 in the dyer's
 court, 5376 in Sponza, which has no lamps, and none at all for a group of 32. The
 picture is the same bit for bit, because no thread here ever asks its neighbour.
 
@@ -270,36 +264,8 @@ is off. It stayed as a switch, because a denoiser may judge noise differently
 from a variance. It does: with one path per pixel in real time, early roulette
 is on, [in a gentler form](07-one-ray-for-all-lights.md#the-details).
 
-**Why small groups are faster.** `--shader-stats` writes into the log what the
-driver tells about each compute shader (`VK_KHR_pipeline_executable_properties`):
-
-{{code: src/base/shader_stats.cpp#stats}}
-
-That small groups are faster does not prove that the memory is the reason. So we gave
-the shader a second reason to run out of memory: an array of shared memory that nobody
-uses. If it gets large, the driver no longer puts anything aside, also in a group of
-64. The dyer's court on the RTX 3080, `fast`, quickest of 180 frames:
-
-| Group | Array nobody uses | Registers | Put aside | Time |
-|----|----|----|----|----|
-| 8x8 | none | 96 | 6912 bytes | 9.5 ms |
-| 8x8 | 256 bytes to 4 KB, five sizes | 96 | 5888 to 6400 bytes | 9.3 to 9.5 ms |
-| 8x8 | 8 KB | 128 | nothing | 8.0 ms |
-| 8x4 | none | 125 | nothing | 7.5 ms |
-| 8x4 | 256 bytes to 2 KB, four sizes | 128 | nothing | 7.6 ms |
-| 8x4 | 4 KB | 128 | nothing | 8.2 ms |
-| 8x4 | 8 KB | 139 | nothing | 10.2 ms |
-
-The third row is the proof: the same groups, the same work, a larger demand on memory, and
-yet it is faster by a sixth, because nothing is put aside. The last two rows show the opposite force. By
-NVIDIA's [description of the chip](https://www.nvidia.com/content/PDF/nvidia-ampere-ga-102-gpu-architecture-whitepaper-v2.1.pdf)
-a core has 256 KB of registers, enough for 16 bundles with 125 to 128 registers a thread, and
-48 KB of shared memory beside graphics. Arrays of 4 and 8 KB leave room for 12 and 6 bundles, and with
-fewer paths on their way the core waits more often. This part is a calculation that fits, not a measurement: we have not counted bundles.
-
-Groups of another shape settle the rest. 4x8 is as fast as 8x4, 16x4 and 16x8
-as slow as 8x8, and 4x4, half a bundle, is slow again, since half of every bundle has nothing to do.
-And how much work lies between two rays does not matter: whether a surface looks at 1, 4, 8 or 16 points on lamps before
+**Why small groups are faster.** Because nothing is put aside. [How a GPU runs a shader](23-how-a-gpu-runs-a-shader.md#checking-it) has the proof,
+with an array that nobody uses. How much work lies between two rays does not matter: whether a surface looks at 1, 4, 8 or 16 points on lamps before
 it chooses, small groups save 20 to 21 %. Only without lamps it is 7 %: then one ray less has to
 be sent, and nothing remembered for it.
 
@@ -414,9 +380,7 @@ nearly kept the switch on because of it.
 
 - NVIDIA, [Opacity Micro-Map SDK, integration guide](https://github.com/NVIDIA-RTX/OMM/blob/main/docs/integration_guide.md),
   on what cards before Ada do with micromaps
-- Vulkan specification: `VK_NV_ray_tracing_invocation_reorder` and `VK_KHR_pipeline_executable_properties`
-- NVIDIA, [How to Improve CUDA Kernel Performance with Shared Memory Register Spilling](https://developer.nvidia.com/blog/how-to-improve-cuda-kernel-performance-with-shared-memory-register-spilling/):
-  the same way to put things aside, in CUDA, and that fewer groups fit then
+- Vulkan specification: `VK_NV_ray_tracing_invocation_reorder`
 - T. Akenine-Möller and others, *Improved Shader and Texture Level of Detail
   Using Ray Cones*, Journal of Computer Graphics Techniques, 2021
 - NVIDIA on path tracing in *Indiana Jones and the Great Circle*:

@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 540">
+<rect class="solid paper" x="60" y="2" width="320" height="44" rx="4"/>
+<rect class="wash quiet" x="60" y="2" width="320" height="44" rx="4"/>
+<rect class="line quiet" x="60" y="2" width="320" height="44" rx="4"/>
+<text class="strong middle" x="220" y="20">main.cpp</text>
+<text class="small middle" x="220" y="38">reads the options, finds the scene</text>
+<path class="line" d="M220 46L220 57"/>
+<path class="solid" d="M220 66L216.2 57L223.8 57Z"/>
+<rect class="solid paper" x="60" y="68" width="320" height="44" rx="4"/>
+<rect class="wash view" x="60" y="68" width="320" height="44" rx="4"/>
+<rect class="line view" x="60" y="68" width="320" height="44" rx="4"/>
+<text class="strong middle" x="220" y="86">app.cpp</text>
+<text class="small middle" x="220" y="104">opens GPU and window, lets the scene load</text>
+<rect class="line thin dash quiet" x="1" y="130" width="438" height="408" rx="6"/>
+<text class="small quiet middle" x="220" y="147">in every frame</text>
+<path class="line" d="M150 112L121.7 147"/>
+<path class="solid" d="M116 154L118.7 144.6L124.6 149.4Z"/>
+<path class="line" d="M290 112L318.3 147"/>
+<path class="solid" d="M324 154L315.4 149.4L321.3 144.6Z"/>
+<rect class="solid paper" x="12" y="156" width="204" height="44" rx="4"/>
+<rect class="wash view" x="12" y="156" width="204" height="44" rx="4"/>
+<rect class="line view" x="12" y="156" width="204" height="44" rx="4"/>
+<text class="strong middle" x="114" y="174">presenter.cpp</text>
+<text class="small middle" x="114" y="192">a window</text>
+<rect class="solid paper" x="224" y="156" width="204" height="44" rx="4"/>
+<rect class="wash view" x="224" y="156" width="204" height="44" rx="4"/>
+<rect class="line view" x="224" y="156" width="204" height="44" rx="4"/>
+<text class="strong middle" x="326" y="174">headless.cpp</text>
+<text class="small middle" x="326" y="192">no window</text>
+<path class="line" d="M116 200L142.2 215.4"/>
+<path class="solid" d="M150 220L140.3 218.7L144.2 212.2Z"/>
+<path class="line" d="M324 200L297.8 215.4"/>
+<path class="solid" d="M290 220L295.8 212.2L299.7 218.7Z"/>
+<rect class="solid paper" x="60" y="222" width="320" height="44" rx="4"/>
+<rect class="wash view" x="60" y="222" width="320" height="44" rx="4"/>
+<rect class="line view" x="60" y="222" width="320" height="44" rx="4"/>
+<text class="strong middle" x="220" y="240">app.cpp, record_frame</text>
+<text class="small middle" x="220" y="258">camera, image, panel; asks the scene to draw</text>
+<path class="line" d="M220 266L220 277"/>
+<path class="solid" d="M220 286L216.2 277L223.8 277Z"/>
+<rect class="solid paper" x="12" y="288" width="416" height="44" rx="4"/>
+<rect class="wash light" x="12" y="288" width="416" height="44" rx="4"/>
+<rect class="line light" x="12" y="288" width="416" height="44" rx="4"/>
+<text class="strong middle" x="220" y="306">triangle, shapes or model: _scene.cpp</text>
+<text class="small middle" x="220" y="324">records what is to be drawn</text>
+<path class="line quiet" d="M116 332L116 343"/>
+<path class="solid quiet" d="M116 352L112.2 343L119.8 343Z"/>
+<path class="line quiet" d="M324 332L324 343"/>
+<path class="solid quiet" d="M324 352L320.2 343L327.8 343Z"/>
+<rect class="solid paper" x="12" y="354" width="204" height="44" rx="4"/>
+<rect class="wash view" x="12" y="354" width="204" height="44" rx="4"/>
+<rect class="line view" x="12" y="354" width="204" height="44" rx="4"/>
+<text class="strong middle" x="114" y="372">src/base/*.cpp</text>
+<text class="small middle" x="114" y="390">one module for each task</text>
+<rect class="solid paper" x="224" y="354" width="204" height="44" rx="4"/>
+<rect class="wash light" x="224" y="354" width="204" height="44" rx="4"/>
+<rect class="line light" x="224" y="354" width="204" height="44" rx="4"/>
+<text class="strong middle" x="326" y="372">*.slang</text>
+<text class="small middle" x="326" y="390">what the GPU calculates</text>
+<path class="line" d="M116 398L142.2 413.4"/>
+<path class="solid" d="M150 418L140.3 416.7L144.2 410.2Z"/>
+<path class="line" d="M324 398L297.8 413.4"/>
+<path class="solid" d="M290 418L295.8 410.2L299.7 416.7Z"/>
+<rect class="solid paper" x="60" y="420" width="320" height="44" rx="4"/>
+<rect class="wash view" x="60" y="420" width="320" height="44" rx="4"/>
+<rect class="line view" x="60" y="420" width="320" height="44" rx="4"/>
+<text class="strong middle" x="220" y="438">display_image.cpp</text>
+<text class="small middle" x="220" y="456">the finished picture</text>
+<path class="line" d="M150 464L123.8 479.4"/>
+<path class="solid" d="M116 484L121.8 476.2L125.7 482.7Z"/>
+<path class="line" d="M290 464L316.2 479.4"/>
+<path class="solid" d="M324 484L314.3 482.7L318.2 476.2Z"/>
+<rect class="solid paper" x="12" y="486" width="204" height="44" rx="4"/>
+<rect class="wash view" x="12" y="486" width="204" height="44" rx="4"/>
+<rect class="line view" x="12" y="486" width="204" height="44" rx="4"/>
+<text class="strong middle" x="114" y="504">presenter.cpp</text>
+<text class="small middle" x="114" y="522">to the window</text>
+<rect class="solid paper" x="224" y="486" width="204" height="44" rx="4"/>
+<rect class="wash view" x="224" y="486" width="204" height="44" rx="4"/>
+<rect class="line view" x="224" y="486" width="204" height="44" rx="4"/>
+<text class="strong middle" x="326" y="504">image_io.cpp</text>
+<text class="small middle" x="326" y="522">into a file, after the last</text>
+</svg>

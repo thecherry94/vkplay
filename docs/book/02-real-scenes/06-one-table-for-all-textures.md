@@ -37,8 +37,7 @@ move](../06-moving-worlds/02-the-past-of-moving-things.md).)
 **Vertices are fetched by the shader.** No vertex buffer is bound; the
 vertex shader reads vertex number *id* from its address. Ray tracing
 will read the same data the same way when it needs the normal at a hit. It also
-means that a vertex may be packed as we like. `load_vertex` unpacks position,
-normal, tangent and texture coordinate from 24 bytes instead of 48.
+means that a vertex may be [packed as we like](11-lean-scene-data.md): `load_vertex` unpacks it from 24 bytes instead of 48.
 
 **State that varies per object** is set while drawing instead of
 baked into more pipelines: whether back faces are skipped (sheets such as

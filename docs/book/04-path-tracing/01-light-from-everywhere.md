@@ -31,6 +31,17 @@ long as everything that shines has some chance. Choosing well only makes the
 result settle sooner. What has not settled yet is seen as *noise*: neighbouring
 pixels have tried different directions and come out differently bright.
 
+{{diagram: diagrams/chosen-directions.svg}}
+
+An invented sky, seen from the side, with a sun that is about thirty times as
+bright as the rest. The bars show how bright the sky is where. On the left,
+twelve directions chosen evenly. Half of all such dozens miss the sun, as this one does,
+and find on average 37 % of the light. If one of the twelve hits it, they find
+132 %. No dozen is right, only the mean of very many. On the right the same twelve random
+numbers choose by brightness. Six of them go to the sun, on average it is almost eight. Each of these counts for
+less, and any dozen comes close. The last line is the typical error of a single sample, as a multiple of
+the right answer.
+
 ## The details
 
 **Which way is where.** The picture is twice as wide as high. The top edge
