@@ -32,7 +32,7 @@ What is missing is not in the paint but on it.
 
 **What the weather takes.** The binder of old paint crumbles, and its pigment lies bare as a white powder: *chalk*. A film of it over a
 tenth of a red wall is enough to bring its purity from 0.96 down to 0.87. Wood goes grey by itself. So we take a share of the colour away, after its picture has been read,
-since in wood and brick the colour is in the picture. In photographs of old streets the large faces are grey, cream and beige, but vending machines, awnings
+since in wood and brick the colour is in the picture. In five photographs of such streets that we looked at, the large faces are grey, cream and beige, but vending machines, awnings
 and scooters are as bright as ever. So cedar and sheet iron lose 45 % of their colour, plaster 30, and what a factory has painted 10.
 
 **No two houses are of the same year.** Each thing takes a number from the place where it stands. It is 0.70 to 1.20 times as old as its material says, and its

@@ -365,10 +365,10 @@ void test_looks()
 
     // Near, far and after a bounce the same light comes back.
     for (const auto& [number, color, porosity, name] : {std::tuple{wall, ochre, 0.9f, "plaster"}, {door, red, 0.0f, "enamel"}}) {
-        const Mean close = over_wall(seen(ages), number, color, porosity, 0.0005f), far = over_wall(seen(ages), number, color, porosity, 1.0f), later = over_wall(seen(ages), number, color, porosity, 0.0005f, kBounced);
-        const double a = brightness(far.color) / brightness(close.color) - 1, b = brightness(later.color) / brightness(close.color) - 1;
+        const Mean close = over_wall(seen(ages), number, color, porosity, 0.0005f), distant = over_wall(seen(ages), number, color, porosity, 1.0f), later = over_wall(seen(ages), number, color, porosity, 0.0005f, kBounced);
+        const double a = brightness(distant.color) / brightness(close.color) - 1, b = brightness(later.color) / brightness(close.color) - 1;
         expect(std::abs(a) < 0.015 && std::abs(b) < 0.015, text("%s: from afar %+.2f %% light, after a bounce %+.2f %%", name, 100 * a, 100 * b));
-        expect(close.spread > (porosity > 0 ? 0.02 : 0.007) && far.spread < 0.002, text("%s: spots of %.1f %% close by, %.2f %% from afar", name, 100 * close.spread, 100 * far.spread));
+        expect(close.spread > (porosity > 0 ? 0.02 : 0.007) && distant.spread < 0.002, text("%s: spots of %.1f %% close by, %.2f %% from afar", name, 100 * close.spread, 100 * distant.spread));
     }
     const Mean fine = over_wall(seen(ages, kDirtTooFine), wall, ochre, 0.9f, 1.0f);
     expect(fine.spread > 0.02, text("725: patterns finer than a pixel are drawn: %.1f %% spots from afar", 100 * fine.spread));

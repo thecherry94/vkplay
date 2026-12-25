@@ -248,9 +248,9 @@ std::vector<AgeMark> marks_of(const ModelData& data, uint32_t mistake)
         for (uint32_t i = 0; i < mesh.mark_count; ++i) {
             const MeshMark& m = data.marks[mesh.first_mark + i];
             const glm::vec3 at = node.world * glm::vec4(m.at, 1);
-            const float luck = own_number(at, 1), far = own_number(at, 2);
+            const float luck = own_number(at, 1), long_ones = own_number(at, 2);
             const float strength = mistake == kBreakAllSameAge ? 0.75f : luck < 0.25f ? 0.15f : 0.40f + 0.75f * (luck - 0.25f);
-            AgeMark mark = {.at = at, .half_wide = m.half_wide * glm::length(turn[0]), .way = way / glm::length(way), .length = m.length * glm::length(turn[1]) * (mistake == kBreakAllSameAge ? 0.75f : 0.45f + 0.55f * far)};
+            AgeMark mark = {.at = at, .half_wide = m.half_wide * glm::length(turn[0]), .way = way / glm::length(way), .length = m.length * glm::length(turn[1]) * (mistake == kBreakAllSameAge ? 0.75f : 0.45f + 0.55f * long_ones)};
             mark.more = in_bits(strength) | in_bits(m.rust) << 8 | static_cast<uint32_t>(own_number(at, 3) * 65535.0f) << 16;
             const float all = mark.at.x + mark.at.y + mark.at.z + mark.half_wide + mark.length;
             if (std::isfinite(all) && mark.half_wide > 0 && mark.length > 0 && glm::length(mark.at) < 1e5f) marks.push_back(mark);
