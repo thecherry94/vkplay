@@ -73,6 +73,7 @@
 5. [Judging moving pictures](05-real-time/24-judging-moving-pictures.md)
 5. [A network that removes noise](05-real-time/05-ray-reconstruction.md)
 6. [Choosing lamps](05-real-time/06-choosing-lamps.md)
+7. [Reservoirs](05-real-time/25-reservoirs.md)
 7. [One ray for all lights](05-real-time/07-one-ray-for-all-lights.md)
 8. [Looking through mirrors](05-real-time/08-mirrors.md)
 9. [Through the lens](05-real-time/09-through-the-lens.md)

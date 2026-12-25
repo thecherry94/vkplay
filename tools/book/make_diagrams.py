@@ -12,8 +12,11 @@ Diagrams that only arrange words may be written by hand; the rules for both
 are in docs/book/README.md.
 """
 import math
+import random
 import re
 from pathlib import Path
+
+import reservoirs
 
 WIDTH = 440
 FACTS = {}          # name -> value, for the text of the book
@@ -1192,6 +1195,67 @@ def lamp_angles():
         factor = distance ** 2 / math.cos(math.radians(turned))
         d.text(x, 16, name, "small strong middle")
         d.text(x, floor + 18, f"density × {factor:.0f}", "small middle")
+    return d
+
+
+def reservoir_family():
+    """From whom two neighbours have their samples, if each pixel asks its own past and two pixels beside it in every frame."""
+    d = Drawing(272)
+    columns, frames, reach, step, row = 29, 6, 4, 15.0, 38
+    draw = random.Random(4).random
+    asked = [[[i, *(min(max(i + int(draw() * (2 * reach + 1)) - reach, 0), columns - 1) for _ in range(2))] for i in range(columns)] for _ in range(frames)]
+    x, y = (lambda i: 10 + i * step), (lambda f: 30 + f * row)
+    mine = {side: [set() for _ in range(frames)] for side in "ab"}
+    first = columns // 2
+    mine["a"][-1], mine["b"][-1] = {first}, {first + 1}
+    for family in mine.values():
+        for f in range(frames - 1, 0, -1):
+            for i in family[f]:
+                family[f - 1] |= set(asked[f][i])
+    who = lambda f, i: ("normal" if i in mine["b"][f] else "view") if i in mine["a"][f] else "light" if i in mine["b"][f] else None
+    for f in range(1, frames):
+        for i in range(columns):
+            if who(f, i):
+                for source in sorted(set(asked[f][i])):
+                    d.line(x(i), y(f), x(source), y(f - 1), f"line thin {who(f, i)}")
+    for f in range(frames):
+        for i in range(columns):
+            if who(f, i):
+                d.dot(x(i), y(f), 4.5, f"solid {who(f, i)}")
+            else:
+                d.dot(x(i), y(f), 2, "solid faint")
+    d.text(0, 14, f"{frames - 1} frames ago", "small quiet")
+    d.text(0, y(frames - 1) + 24, "now", "small quiet")
+    left, right = x(first), x(first + 1)
+    d.text(left - 8, y(frames - 1) + 24, "one pixel", "small view end")
+    d.text(right + 8, y(frames - 1) + 24, "its neighbour", "small light")
+    d.text(440, 14, "green: ancestors of both", "small normal end")
+    a, b = mine["a"][0], mine["b"][0]
+    FACTS["reservoir-family: ancestors in the first frame, of the one, of the other, of both"] = (len(a), len(b), len(a & b))
+    return d
+
+
+def reservoir_floor():
+    """The floor of reservoirs.py as two ways to choose a lamp show it, in one frame and as a mean of 32."""
+    floor = reservoirs.Floor(1)
+    d = Drawing(454)
+    x = lambda i: 6 + i * 428 / (reservoirs.PIXELS - 1)
+    tall, most = 74, 3.2 * floor.mean
+    top = 22
+    for words, how, color in (("each pixel looks at 4 lamps", {}, "view"), ("and at its past and 4 neighbours", {"cap": 20, "neighbours": 4}, "light")):
+        shown = reservoirs.film(floor, 32, **how)
+        d.text(0, top - 8, words, f"strong {color}")
+        for name, picture in (("one frame", shown[-1]), ("mean of 32 frames", [sum(v) / len(shown) for v in zip(*shown)])):
+            y = lambda v: top + tall - min(v, most) / most * tall
+            d.line(6, top + tall, 434, top + tall, "line thin faint")
+            d.path([(x(i), y(v)) for i, v in enumerate(floor.truth)], "line thin quiet")
+            d.path([(x(i), y(v)) for i, v in enumerate(picture)], f"line {color}")
+            d.text(434, top + 8, name, "small quiet end")
+            off = lambda n: 100 * math.sqrt(sum((sum(picture[i + k] - floor.truth[i + k] for k in range(n)) / n / floor.mean) ** 2 for i in range(0, len(picture), n)) / (len(picture) / n))
+            FACTS[f"reservoir-floor: {words}, {name}: pixels and blocks of 16 are off by, per cent"] = (round(off(1)), round(off(16)))
+            top += tall + 20
+        top += 28
+    d.text(434, 446, "12.8 metres of floor; thin: the truth", "small quiet end")
     return d
 
 
@@ -2398,7 +2462,7 @@ DIAGRAMS = {
     "core-bundles": core_bundles, "one-of-32": one_of_32,
     "path-times": path_times, "frame-side-by-side": frame_side_by_side, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles,
     "region-spread": region_spread, "eye-speeds": eye_speeds, "film-noise": film_noise,
-    "path-rays": path_rays,
+    "path-rays": path_rays, "reservoir-family": reservoir_family, "reservoir-floor": reservoir_floor,
     "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "pane": pane, "sheet": sheet, "rain-rooms": rain_rooms,
     "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend, "bent-way": bent_way, "footfalls": footfalls,
     "shadow-split": shadow_split, "shadow-way": shadow_way,

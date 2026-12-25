@@ -112,8 +112,8 @@ count the lamp it hits, although nothing is reflected there any more.
 
 **With one path per pixel** the same list serves the real-time paths
 ([One path per pixel](03-real-time-paths.md)). The surface in the pixel looked
-at eight candidates when the numbers below were measured (four are enough today, the [next
-chapter](07-one-ray-for-all-lights.md) says why), each later surface at one, and each sends one
+at eight candidates when the numbers below were measured (four are enough today, [One ray for
+all lights](07-one-ray-for-all-lights.md) says why), each later surface at one, and each sends one
 ray. Two things are new. The lamp's light must be split into the diffuse and the
 specular picture, each with its own part of the material formula, because the
 filter treats them apart. And a path must know how many candidates the
@@ -218,7 +218,7 @@ The picture is the same bit for bit, with the same 6.23 rays.
 
 On the GPU a look at a lamp is dearer: in real
 time each candidate costs about 0.2 ms, and the whole pass "paths" went from 6.2 to 11.1 ms in
-the passage. What to do about that fills the [next chapter](07-one-ray-for-all-lights.md).
+the passage. What to do about that fills a chapter of its own, [One ray for all lights](07-one-ray-for-all-lights.md).
 
 The reference path tracer pays even more, because its paths touch up to eight surfaces and each looks for a lamp.
 One sample per pixel at 1280×720 in the passage, time of its pass in ms:
@@ -259,7 +259,7 @@ neon sign, lanterns and coals.
 ### What would perfect light bring?
 
 After this, the next step seemed clear:
-**reservoirs** (the method is called ReSTIR, and RIS is its first building block), which pass good
+[reservoirs](25-reservoirs.md) (the method is called ReSTIR, and RIS is its first building block), which pass good
 samples on from frame to frame and from pixel to pixel. They are a lot of work and would cost about a millisecond. Before
 building something that makes light calmer, one can find out what calmer light is
 worth: take it from a computer that has time. The CPU version of the renderer
