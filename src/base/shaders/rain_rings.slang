@@ -13,7 +13,7 @@ public static const float WATER_SQUARE = 0.42;
 public static const uint DROPS = 3;
 static const float LIVES = 0.8, SPREADS = 0.22;
 static const float WAVE = 0.034, BAND = 0.032;      // length of its waves; half the width of the ring
-static const float STEEP = 0.16;                    // slope of a fresh ring's waves
+static const float STEEP = 0.07;                    // slope of a fresh ring's waves: twice that, and they are bright wires
 public static const float kWaterRoughness = 0.1;    // smoother than this and level: water. kMirrorRoughness in mirrors.slang
 
 static const uint kRingsStand = 204, kRingsUnderRoofs = 205, kRingsOfOwnSquare = 209;      // deliberate mistakes

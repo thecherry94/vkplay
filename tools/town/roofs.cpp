@@ -5,8 +5,15 @@
 
 #include <cmath>
 #include <format>
+#include <utility>
 
 namespace town {
+
+// Nobody comes close to what lies on a roof: there round things keep the sides they are given.
+struct AsAsked {
+    float before = std::exchange(g_round_within, 0.0f);
+    ~AsAsked() { g_round_within = before; }
+};
 
 float tile_roof_height(float depth) { return (depth / 2 + 0.55f) * 0.46f; }
 
@@ -60,6 +67,7 @@ int tile_slope(float width, float depth, int tint)
 
 int tile_ridge(float width, float depth, int tint)      // round tiles on flat ones, an end piece like a wave, the gables below
 {
+    const AsAsked as_asked;
     const std::string name = std::format("tile ridge {:.1f} x {:.1f}", width, depth);
     return in_tint(name, once(name, [&](Parts& parts) {
         const Gable g(width, depth);
@@ -82,6 +90,7 @@ vec2 on_roof_size(OnRoof what)
 
 int on_roof(OnRoof what, int variant)
 {
+    const AsAsked as_asked;
     static constexpr const char* names[] = {"tank", "cisterns", "stair house", "antenna", "dish", "vents", "coolers", "washing", "garden", "shed", "skylight", "billboard", "pipes", "terrace"};
     static constexpr int variants[] = {6, 1, 6, 3, 1, 2, 1, 3, 3, 4, 1, 4, 1, 3};      // of each: no more than one can tell apart
     variant %= variants[static_cast<size_t>(what)];

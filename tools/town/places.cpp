@@ -224,7 +224,7 @@ int deck()                              // girders of steel with stiffeners, a s
     return once("deck", [](Parts& p) {
         for (float z : {-3.0f, -1.1f, 1.1f, 3.0f}) {
             put(p, "stair paint", cuboid({kDeck, 0.90f, 0.04f}), at(0, -0.50f, z));
-            for (float y : {-0.97f, -0.03f}) put(p, "stair paint", cuboid({kDeck, 0.05f, 0.34f}), at(0, y, z));
+            for (float y : {-0.97f, -0.03f}) put(p, "stair paint", cuboid({kDeck - 0.002f, 0.05f, 0.34f}), at(0, y, z));
             for (int i = 0; std::abs(z) > 2 && i < 12; ++i) put(p, "stair paint", cuboid({0.025f, 0.89f, 0.15f}), at(-kDeck / 2 + 0.5f + static_cast<float>(i), -0.50f, z + (z > 0 ? 0.09f : -0.09f)));
         }
         put(p, "concrete", cuboid({kDeck, 0.28f, 7.6f}, 2.4f), at(0, 0.145f, 0));

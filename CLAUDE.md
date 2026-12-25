@@ -223,6 +223,11 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `--set bloom` (share of all light, 0.05), `bloom_width`, `auto_exposure` (0/1),
   `exposure_strength`; `night` (0/1) with `clouds`, `city`, `city_azimuth`, `stars`, `moon`.
   Mistakes 110-119.
+- **Tone by area** (book, "Tone by area"): `--set local_tone=0..0.65` (off; 0.5 in `show`): sky and meadow, lamp and wall come closer to each other, what is in them keeps its contrast (`local_tone.*`, a local Laplacian filter at a quarter of the size). How bright
+  the picture is as a whole is decided by the exposure alone: the filter takes its middle from what that has measured (`exposure_eye`), so the exposure looks even with `auto_exposure=0`. 0.08 ms, 0.15 where it was off. Mistakes 660-671. Tests: `local_tone_on_cpu`,
+  `gpu_local_tone`, `lens_gpu_local*`. `camera_on_cpu <light.pfm> --local 0.5 --tonemapper 4` develops a saved picture anew, without a card.
+- `tonemapper=4`: the curve of Gran Turismo 7 (`gt7_tone.slang`, MIT). Neutral, our default, and warm take grey out of dim places and so nearly double their saturation: half of "all in one brown" by night. Judge colours at night with 4 as well. Which is to be the default Philipp says after
+  walking around; do not ask before.
 - **A time of day** (book, part "The sky"): `--set time_of_day=0..24` (off without it): sun, sky, the land below the horizon and the exposure follow from what air does to sunlight, in all renderers; a photograph (`--environment`) wins over it.
   `day_speed` (times faster than a real day; another speed counts from then on), `latitude`, `day_of_year`, `north`, `haze`. `time=<seconds>` holds clock and clouds; otherwise the reference starts again in every frame. Mistakes 401-406.
   With it `clouds=0..1` (share of the sky; rain brings at least 0.8), `cloud_wind`, `cloud_wind_from`, `cloud_height`: a map of the sky that is made anew in 256 frames, lights the scene, stands in puddles and covers the sun
@@ -584,6 +589,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `tests/references/` | Its committed pictures; made by `scripts/make-references.cmake` |
 | `src/base/light_list.*`, `lights.slang` | Everything that glows, tables to choose from it, regions |
 | `src/base/bloom.*`, `auto_exposure.*`, `night_sky.*` | The glow of a lens, an eye that adapts, a calculated night |
+| `src/base/local_tone.*`, `gt7_tone.slang` | Tone by area: a sky and a meadow in one picture; a curve for the last step |
 | `src/base/air.*`, `day_sky.*`, `clouds.*`, `tools/sky/` | What air does to sunlight; the sky of an hour with sun, moon and land; clouds; the programs its numbers come from |
 | `src/base/fog.*`, `fog_medium.slang`, `fog_lamps.slang` | Fog lit by sun, sky and lamps |
 | `src/base/animation.*`, `moving.*` | Keyframes; moving things in the acceleration structure and the buffers. Moving instances come last, bent ones at the very end |

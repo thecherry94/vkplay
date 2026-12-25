@@ -80,7 +80,7 @@ file(MAKE_DIRECTORY ${TEST_OUT}/runs/town)
 add_test(NAME town_scene COMMAND check_town ${town}/town.gltf WORKING_DIRECTORY ${TEST_OUT}/runs/town)
 set_tests_properties(town_scene PROPERTIES TIMEOUT 300)
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
-    foreach(damage texture lamp inside_out coplanar leak blocked twins flicker heavy)
+    foreach(damage texture lamp inside_out coplanar leak blocked twins flicker heavy lids)
         add_test(NAME town_check_catches_${damage} COMMAND check_town ${town}/town.gltf --catch ${damage} WORKING_DIRECTORY ${TEST_OUT}/runs/town)
         set_tests_properties(town_check_catches_${damage} PROPERTIES TIMEOUT 300)
     endforeach()
@@ -133,6 +133,10 @@ endforeach()
 add_executable(test_cloth tests/test_cloth.cpp cloth.cpp cloth_joints.cpp)
 target_link_libraries(test_cloth PRIVATE vkplay_base)
 add_test(NAME cloth COMMAND test_cloth)
+# The raincoat that is cut from it (night_alley/oilskin.h).
+add_executable(test_oilskin tests/test_oilskin.cpp night_alley/oilskin.cpp night_alley/common.cpp model_file.cpp mesh_builder.cpp paint.cpp)
+target_link_libraries(test_oilskin PRIVATE vkplay_base stb)
+add_test(NAME oilskin COMMAND test_oilskin ${TEST_OUT}/oilskin)
 add_executable(test_person tests/test_person.cpp person.cpp mesh_builder.cpp)
 target_link_libraries(test_person PRIVATE vkplay_base ufbx)
 # Finding hair in a photograph of a head (people/hair.h).
@@ -171,7 +175,7 @@ set_tests_properties(showcase_leaves showcase_leaves_catches_aside PROPERTIES TI
 # The check itself, on a scene damaged on purpose. In release builds only:
 # unoptimised, each run takes about a minute.
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
-    foreach(damage leak crack inside_out coplanar texture linen mosaic polished rows sunk)
+    foreach(damage leak crack inside_out coplanar texture linen mosaic polished rows sunk lids)
         add_test(NAME showcase_check_catches_${damage}
             COMMAND check_showcase ${showcase}/showcase.gltf ${showcase}/poses.txt --catch ${damage} WORKING_DIRECTORY ${TEST_OUT}/runs/showcase)
     endforeach()
@@ -186,11 +190,11 @@ add_test(NAME night_alley_walks COMMAND check_night_alley ${alley}/night_alley_w
 add_test(NAME night_alley_moves COMMAND check_night_alley ${alley}/night_alley_moving.gltf moves WORKING_DIRECTORY ${TEST_OUT}/runs/night_alley)
 set_tests_properties(night_alley_scene night_alley_moves night_alley_walks PROPERTIES TIMEOUT 300)
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
-    foreach(damage leak inside_out coplanar texture lamp water crowd)
+    foreach(damage leak inside_out coplanar texture lamp water crowd lids)
         add_test(NAME night_alley_check_catches_${damage}
             COMMAND check_night_alley ${alley}/night_alley.gltf ${alley}/poses.txt --catch ${damage} WORKING_DIRECTORY ${TEST_OUT}/runs/night_alley)
     endforeach()
-    foreach(damage knees slide detour early)
+    foreach(damage knees slide detour early ghost)
         add_test(NAME night_alley_walks_catches_${damage}
             COMMAND check_night_alley ${alley}/night_alley_walker.gltf walks --catch ${damage} WORKING_DIRECTORY ${TEST_OUT}/runs/night_alley)
     endforeach()

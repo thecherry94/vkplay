@@ -73,7 +73,7 @@ ground in that direction 2.3 m ahead, and 24 mm at 5 m.
 
 **Lamps are triangles.** Everything that glows is made of triangles the renderer has
 to choose among. A neon sign needs 1400 to 2500, a lit window two, and all of them
-together 9090. What counts besides their number is their size. A bare tube
+together 11 158. What counts besides their number is their size. A bare tube
 close to a wall lights a narrow strip of it extremely brightly; one path per
 pixel hits or misses it, and the wall [swims](../05-real-time/06-judging-moving-pictures.md#the-details). A frosted cover gives 70 % of the
 light from more than twice the area, which is easier to find ([measured below](#checking-it)):
@@ -212,6 +212,10 @@ still is red.
 
 **14 302 glowing triangles.** The first version had that many. The tiny buttons of the
 vending machine alone had 2916 of them, because each was a box with rounded edges.
+
+**Lanterns with fourteen corners.** Then we were too thrifty. A paper lantern is 33 cm wide, and it had fourteen sides, because each of its triangles is a lamp. Whoever stood before the food cart, three metres away, could count them. How many sides are enough is a matter of arithmetic: a circle of
+radius *r* drawn with *n* sides is nowhere further off than r · (1 − cos(180° / n)). For a lantern with fourteen that is 4 mm, more than a pixel at three metres; with 24 it is 1.4 mm, less than half of one. The programs that make the lane and the town now give everything they turn, pots, poles, dials and drums, as many sides as that asks for: 1.5 mm in the
+lane, 2.5 in the town, whose files must stay below 30 MB. What lies on roofs keeps what it had, and so does everything thinner than 12 cm. The lane got 1 % more triangles, and 23 % more of them glow.
 
 **A dark corner.** The first pictures had the red sign, the puddle, and around them
 nothing. The eye forgives darkness in the middle of a picture sooner than at its

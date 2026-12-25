@@ -1,6 +1,6 @@
 # Downloads the person who walks through the night lane, and turns him into the lane's file. Without this the lane shows
 # the figure of our own (assets/models/night_alley/night_alley_walker.gltf).
-#   cmake -P scripts/fetch-person.cmake                     after a release build; 77 MB, then some minutes of work
+#   cmake -P scripts/fetch-person.cmake                     after a release build; 77 MB, then about seven minutes of work: his coat falls as cloth
 #   cmake -DONLY_FETCH=1 -P scripts/fetch-person.cmake      only the download
 # He comes from the Microsoft Rocketbox Avatar Library (Male_Adult_03 and a recorded walk), under the MIT licence, which is
 # fetched along with him: https://github.com/microsoft/Microsoft-Rocketbox, read on 2026-12-23. All of it goes into

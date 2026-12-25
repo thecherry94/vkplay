@@ -42,6 +42,18 @@ through has the picture of the base colour, times a tint. A leaf needs no second
 **Where a pixel keeps it.** The [G-buffer](../03-first-rays/02-g-buffer.md) had no room for a share and a tint. It did not need any: they belong to the material, and all pixels of a leaf have the same one. So only the number of the material is kept. The HDR image has four numbers for each pixel, three for the light and one that is 1 on all solid things. Clear glass writes
 its material there as a number above one. A leaf writes its own below zero. Then whoever lights the pixel looks it up. {{code: src/base/shaders/leaves.slang#leaf-mark}}
 
+**Umbrellas are leaves.** So are awnings, washing on a line, the cloths in a doorway. A dyed cloth is a thin layer of threads that throw light about, and some of it comes out on the far side in the colour of the dye. Nothing new had to be built for that. The programs that
+write our scenes give their cloth a share, from 0.35 for an umbrella down to 0.25 for an awning, and its own colour as the tint. For whoever looks at it from the side of the light it should stay as it was, so its colour is raised by what gets away. {{code: tools/model_file.cpp#thin-cloth}}
+
+{{figure: figures/05-umbrellas.png}}
+
+    vkplay --model assets/models/night_alley/night_alley_walker.gltf --camera 0.3,1.5,-3.6,8,24 --size 1920x1080
+        --set time_of_day=17.5 --set day_speed=0 --set north=100 --set clouds=0.35 --set exposure=0.8 --set auto_exposure=1 --set exposure_strength=0.5
+        --set renderer=2 --set upscaler=3 --set quality=3 --set bloom=0.05 --frames 90
+    (below; and above it with the file as it was before; both cut out)
+
+What must not do it is anything with something behind it that swallows the light: a raincoat with somebody in it, trousers, wool on a hook, a tarpaulin over a crate. The checks of all three scenes ask for both.
+
 **Who does not have leaves does not pay.** The path shader is made twice, with leaves and without. In a scene without them the pictures are the same bit for bit.
 
 ## In our code
@@ -70,6 +82,8 @@ The [reference on the processor](../04-path-tracing/03-proving-it-right.md) does
 | 538 | what is bare has a skin after all | `..._538` |
 | 539 | the sun behind a leaf does not count | `realtime_*_break_539`, only from behind |
 
+**The scenes.** `night_alley_scene`, `town_scene` and `showcase_scene` go through the names of all materials: thin cloth has a share between 0.2 and 0.4 and can be seen from behind, clothes and canvas have none. Damaged on purpose, both are noticed: umbrellas that are lids again (`--catch lids`), and a raincoat that one sees the lamps through (`--catch ghost`).
+
 **What it costs.** At most 0.16 ms on the RTX 3080, under a crown, from 640×360 to 1920×1080. And 8 more bytes that a thread has to [remember across a ray](../05-real-time/02-how-a-gpu-runs-a-shader.md#remembering), 508 instead of 500.
 
 ## What went wrong
@@ -87,6 +101,9 @@ the graphics card no light went through any leaf there. `leaves.gltf` came out u
 
 **One more way to a large number.** A pixel carries the number of a leaf's material in half a float, which has no 2049, so only the first 2000 materials of a file may be leaves. But a mesh may give its vertices a colour. It then gets a copy of the material with that colour in it, and the copy stands behind all others. Nobody had asked how large its number is:
 a leaf with number 2048 would have been drawn as material 2047. No picture showed it, for none of our scenes has so many materials. It was found by reading, when the loader was cut into parts. Now such a mesh keeps the material without the colour, and a warning says so.
+
+**Black lids.** The lane has 17 umbrellas over it. It was built in the days when no surface of ours let light through, and in the pictures at dusk they hung before a bright sky like the lids of pots. Two days later there were leaves. Nobody thought of the umbrellas: the leaves were made for a meadow, by somebody
+who was at work on a meadow. It took a stranger, who asked why an umbrella is black, and then a number in a file. When a renderer learns something, it is worth walking through all old scenes with that one question.
 
 ## Try it yourself
 
