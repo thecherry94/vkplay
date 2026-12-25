@@ -189,7 +189,7 @@ same as before, and its pictures are the same to the last bit.
 | the later surfaces of the path as well | 17 / 26 % | 0.28 | +0.6 ms |
 | and paths that meet the walker are followed a second time | 14 / 13 % | 0.30 | +1.3 ms |
 
-Few pixels follow a path twice, and yet it costs most. That fits the way the card works: on 32 pixels at a time, all of which wait for the one that
+Few pixels follow a path twice, and yet it costs most. That fits the way the card works: [32 pixels wait](23-how-a-gpu-runs-a-shader.md#the-details) for the one that
 is not done.
 
 **The tests** plant five mistakes. The memory does not follow the shadow (220): 36 % of all changes are missing in a small picture on the CPU instead of 25,
@@ -217,10 +217,9 @@ as the shadow should have made them dark. The shadow became grainy, and late as 
 were missing at the bar. Now we ask for the *other* light, and where there is none, everything gets darker: 13 and 14 %. Before we found that, we had
 suspected Ray Reconstruction. What settled it was to look at the share alone (`--set view=18`), which was in time.
 
-**Twelve loops instead of four.** The first version was right and cost 2.7 ms per frame. A shader has no functions as a
-processor knows them: whatever is called is copied to the place of the call. The question "and without the walker?" stood behind each shadow
-ray, and behind the whole path once more, and so the four loops in which rays search had become twelve. A pixel that asks nothing pays
-as well, since the graphics card keeps room for everything that might happen. Now the same code goes round a second time where that is
+**Twelve loops instead of four.** The first version was right and cost 2.7 ms per frame. The question "and without the walker?" stood behind each shadow
+ray, and behind the whole path once more. In a shader [every call is a copy](23-how-a-gpu-runs-a-shader.md#the-details), and so the four loops in which rays search had become twelve. A pixel that asks nothing pays
+for them as well. Now the same code goes round a second time where that is
 needed. The path shader, 720 KB before, had grown to 1090 and shrank to 762, and its time from 5.5 to 4.2 ms. (3.0 without the feature; what else
 was too expensive says the table above.)
 

@@ -860,6 +860,78 @@ def ray_offset():
     return d
 
 
+# What a core of the RTX 3080 has for its threads (NVIDIA, "Ampere GA102 GPU Architecture", pages 11 to 14).
+CORE = {"quarters": 4, "registers": 256 * 1024, "shared": 48 * 1024, "slots": 16}
+BUNDLE = 32
+
+
+def bundles_on_a_core(group, registers, aside):
+    """How many bundles of 32 threads have room on a core at once, for a shader in groups of so many threads, which gets
+    so many registers of 4 bytes per thread and puts so many bytes per thread aside. By registers, by shared memory, and both.
+    The registers lie in four quarters, and a bundle needs all of its own in one of them."""
+    by_registers = CORE["quarters"] * (CORE["registers"] // CORE["quarters"] // (BUNDLE * 4 * registers))
+    groups = CORE["shared"] // (group * aside) if aside else 10 ** 6
+    by_shared = groups * -(-group // BUNDLE)
+    return by_registers, by_shared, min(by_registers, by_shared)
+
+
+def core_bundles():
+    """The shader of the real-time paths on one core, before it was told to remember less and after."""
+    d = Drawing(238)
+    wide = 204.0
+    for left, title, group, registers, aside in ((0, "before", 64, 128, 196), (236, "after", 32, 128, 0)):
+        by_registers, by_shared, room = bundles_on_a_core(group, registers, aside)
+        FACTS[f"core-bundles: {title}: by registers, by shared memory, room for"] = (by_registers, "no limit" if not aside else by_shared, room)
+        per_group = group // BUNDLE
+        d.text(left, 14, title, "strong")
+        d.text(left, 33, f"groups of {group}, {aside or 'no'} bytes aside", "small quiet")
+        # The slots, those of a group side by side.
+        for i in range(CORE["slots"]):
+            x, y = left + (i % 8) * 25.6 - (i % per_group) * 3, 46 + (i // 8) * 30
+            d.box(x, y, 22, 24, "solid view" if i < room else "line thin quiet", 3)
+        d.text(left, 124, f"{room} bundles of {BUNDLE} threads", "view")
+
+        kilo = 1024.0
+        used = room * BUNDLE * 4 * registers / kilo
+        scale = wide / (CORE["registers"] / kilo)
+        d.text(left, 150, f"registers: {num(used)} of {CORE['registers'] // 1024} KB", "small")
+        d.box(left, 156, used * scale, 14, "solid view")
+        d.box(left, 156, wide, 14, "line thin quiet")
+
+        one = group * aside / kilo
+        groups = room // per_group
+        scale = wide / (CORE["shared"] / kilo)
+        d.text(left, 196, f"shared memory: {num(one * groups)} of {CORE['shared'] // 1024} KB", "small")
+        for i in range(groups if aside else 0):
+            d.box(left + i * one * scale, 202, one * scale - 1.5, 14, "solid light")
+        d.box(left, 202, wide, 14, "line thin quiet")
+        if aside:
+            d.box(left + groups * one * scale, 202, one * scale, 14, "line thin dash light")
+            d.text(left + wide, 233, "a fourth group", "small light end")
+            FACTS["core-bundles: KB a further group would need, and KB that are left"] = (round(one, 2), round(CORE["shared"] / kilo - groups * one, 2))
+    return d
+
+
+def one_of_32():
+    """If each thread for itself has a certain chance of a detour, how often does a bundle have to make it?"""
+    d = Drawing(276)
+    c = Chart(d, 50, 26, 380, 190, (0, 50), (0, 1))
+    c.axes((0, 10, 20, 30, 40, 50), (0, 0.25, 0.5, 0.75, 1), lambda v: f"{v} %", lambda v: f"{100 * v:.0f} %")
+    bundle = lambda percent: 1 - (1 - percent / 100) ** BUNDLE
+    c.curve(bundle, "line view")
+    c.curve(lambda percent: percent / 100, "line thin dash quiet", 1)
+    d.text(c.x(6), c.y(0.66), "a bundle of 32 takes it", "view")
+    d.text(c.x(33), c.y(0.27), "a thread takes it", "quiet")
+    for percent, words in ((2, "through a pane"), (45, "through the plane of one")):
+        d.dot(c.x(percent), c.y(bundle(percent)), 4.5, "solid light")
+        d.text(c.x(percent) + (9 if percent < 25 else 0), c.y(bundle(percent)) + (12 if percent < 25 else 20), words, "small light" + ("" if percent < 25 else " end"))
+    for percent in (1, 2, 5, 10, 45):
+        FACTS[f"one-of-32: {percent} % of the threads, per cent of the bundles"] = round(100 * bundle(percent), 1)
+    d.text(50, 14, "how often a branch is taken", "small quiet")
+    d.text(430, 266, "share of all threads that need it", "small quiet end")
+    return d
+
+
 def path_times():
     # One sample per pixel at 1280x720 in Sponza (nave), in ms: the RTX 2000 Ada, the RTX 3080.
     rows = (("the reference", 9.0, 4.9),
@@ -2274,6 +2346,7 @@ DIAGRAMS = {
     "mipmaps": mipmaps, "microfacets": microfacets, "ggx": ggx, "hidden-facets": hidden_facets, "fresnel": fresnel,
     "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs,
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
+    "core-bundles": core_bundles, "one-of-32": one_of_32,
     "path-times": path_times, "frame-side-by-side": frame_side_by_side, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles,
     "region-spread": region_spread, "eye-speeds": eye_speeds,
     "path-rays": path_rays,

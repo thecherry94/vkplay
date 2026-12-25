@@ -66,6 +66,7 @@
 {{figure: figures/05-court.png}}
 
 1. [Motion and history](05-real-time/01-motion-and-history.md)
+2. [How a GPU runs a shader](05-real-time/23-how-a-gpu-runs-a-shader.md)
 2. [Faster paths](05-real-time/02-faster-paths.md)
 3. [One path per pixel](05-real-time/03-real-time-paths.md)
 4. [From noise to a picture](05-real-time/04-denoising.md)
