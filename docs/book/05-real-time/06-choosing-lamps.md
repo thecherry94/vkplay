@@ -18,6 +18,15 @@ Make a list of all triangles that glow. At each surface pick a point on one
 of them and send a ray there. If nothing is in the way, its light counts,
 divided by the chance with which this point was picked.
 
+{{figure: figures/05-aimed.png}}
+
+Both pictures have 16 paths per pixel. The lamp is the white panel, and nothing
+else gives light. On the left a path has to stumble upon it, and most pixels stay
+black. The few that did find it are far too bright, so that the mean is right in
+both. On the right every surface asks the panel itself.
+
+    build/release/vkplay.exe --model assets/models/path_scene.gltf --camera 0,1.5,3.5,0,0 --size 960x540 --set renderer=1 --set bounces=16 --set samples=16 --set sun_strength=0 --set sky=0 --set exposure=4 --set lights=0 --screenshot shot.png
+
 Three questions follow.
 
 **Which lamp?** A strong one more often than a weak one, a large one more
