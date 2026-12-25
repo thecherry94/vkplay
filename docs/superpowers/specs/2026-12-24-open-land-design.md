@@ -4,7 +4,7 @@
 
 **As built, 2026-12-25.** What follows below is the plan of stage 1. Decisions since then, and where they differ:
 
-- **No scene in Git, and no lists that are melted.** `make_land fresh <folder>` writes 289 MB in half a minute, where and when it is wanted. Places are lists (`EXT_mesh_gpu_instancing`); trees and squares are stored as triangles.
+- **No scene in Git, and no lists that are melted.** `make_land fresh <folder>` writes 310 MB in half a minute, where and when it is wanted. Places are lists (`EXT_mesh_gpu_instancing`); trees and squares are stored as triangles.
 - **The scene grew**: five kinds of trees, woods with edges and clearings, fields with rows and hedges, a hamlet, a road, brooks, seven kinds of meadow in patches. 6.0 million triangles stored, 2010 placed, 125,000 objects, 1.1 GB on the card without wind and 1.3 with it.
 - **Wind** as planned in two layers, but both on the card: 33,000 objects lean by a compute pass that writes into the list of the top level; 58 meshes with 3.0 million triangles are bent, half of them in each frame. Gusts are fronts, not noise.
 - **Leaves**: one side is chosen by chance; the G-buffer keeps the number of the material. **Air**: a closed form with the numbers of `air.*`, not looked up in the sky.

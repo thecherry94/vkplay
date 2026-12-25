@@ -49,7 +49,7 @@ leaves sit on a shoot. The clouds are what makes a tree look like a tree. A crow
 
 **Seven kinds of meadow.** Tall grass, flowers, damp and lush, dry, buttercups, sorrel, trodden. They run into each other in patches of 5 to 30 metres. Where two kinds meet, each takes on the mean height of both.
 
-**No scene in Git.** The files have 289 MB. The program that writes it has 2700 lines and needs half a minute. So we keep the program, and `make_land fresh` writes the land wherever it is wanted, if it is not there or older than the program.
+**No scene in Git.** The files have 310 MB. The program that writes it has 2700 lines and needs half a minute. So we keep the program, and `make_land fresh` writes the land wherever it is wanted, if it is not there or older than the program.
 
 {{code: tools/land/meadow.cpp#sward}}
 
@@ -70,14 +70,15 @@ The rest is in `tools/land`, one file for each kind of thing.
 
 **What it costs**, on the RTX 3080, 640×360 to 1920×1080 by Ray Reconstruction (`quality=3`), in ms:
 
-| | without wind | with wind | with wind, `quality=1` |
+| | calm | wind and shadows of clouds | the same with `quality=1` |
 |---|---|---|---|
-| hamlet | 5.0 | 6.5 | 9.9 |
-| track | 5.6 | 6.8 | 10.7 |
-| up into the crown | 6.2 | 7.5 | 12.0 |
-| the walk, median | 5.9 | 7.3 | 10.9 |
+| hamlet | 5.1 | 6.5 | 10.2 |
+| track | 5.6 | 7.0 | 10.8 |
+| up into the crown | 6.2 | 7.7 | 12.1 |
+| the walk, median | 5.8 | 7.3 | 10.8 |
+| the walk, slowest of 900 frames | | 7.9 | |
 
-The paths take 1.5 to 3 of it. In the lane, with a thousandth of the triangles, they take 2.8 at `quality=1`; here 2.7 to 5.3. On the card the scene takes 1.3 GB.
+The paths take 1.5 to 3.1 of it. In the lane, which has 330,000 triangles and not two thousand million, they take 2.8 at `quality=1`; here 2.8 to 5.4. On the card the scene takes 1.35 GB.
 
 **Opening.** OPENTIMES
 
@@ -87,7 +88,7 @@ The paths take 1.5 to 3 of it. In the lane, with a thousandth of the triangles, 
 
 **Diamonds in the air.** From close by, the spikelets of the grasses were small diamonds that floated beside their stalk. The thread they hang on was there: one triangle, which came to a point exactly where the grain begins. It is now as wide at its end as where it starts, and there are two across each other, or it would vanish for anybody who sees it from its edge.
 
-It did not end there. In the first pictures with wind, grains hung above the end of their stalk. One suspected the wind, and it was the model again: the last few of each head had been put on a line that went on where the stalk ended. So `check_land` now follows every piece down to the ground, from what it touches to what that touches. In 95,000 pieces of plants it found 16,000 that hung on nothing: those
+It did not end there. In the first pictures with wind, grains hung above the end of their stalk. One suspected the wind, and it was the model again: the last few of each head had been put on a line that went on where the stalk ended. So `check_land` now follows every piece down to the ground, from what it touches to what that touches. Of 111,000 pieces of plants 16,000 hung on nothing: those
 grains, all daisies, which had no calyx, the petals of clover, the seeds of sorrel, and flowers of sage five centimetres above their stalk. Nobody had noticed any of these.
 
 **The right grass in the wrong place.** The fine grass for close looks stood only beside the track. That was the rule: fineness goes by where people walk. But the camera among the flowers stands twelve metres off the track, and it had the coarse grass before its lens. Places where a camera stands count now as well.
