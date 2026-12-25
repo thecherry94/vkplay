@@ -1,0 +1,109 @@
+#include "scenes/model/opening.h"
+
+#include "scenes/model/model_settings.h"
+
+#include "base/accel.h"
+#include "base/assets.h"
+#include "base/log.h"
+#include "base/model.h"
+#include "base/model_copies.h"
+#include "base/people.h"
+
+#include <algorithm>
+#include <cmath>
+
+constexpr const char* kDefaultModel = "models/test_scene.gltf";
+
+bool opening_find(const std::filesystem::path& wanted, const std::filesystem::path& assets, std::filesystem::path& file)
+{
+    file = wanted;
+    std::error_code ec;
+    if (!file.empty() && std::filesystem::is_regular_file(file, ec)) return true;
+    const std::string relative = file.empty() ? kDefaultModel : file.string();
+    return asset_path(assets, relative.c_str(), file);
+}
+
+void opening_start_reconstruction(Opening& opening, Gpu& gpu)
+{
+    opening.reconstruction = std::async(std::launch::async, [&gpu] {
+        StartedReconstruction made;
+        made.started = dlss_rr_create(gpu, made.why_not, false);
+        return made;
+    });
+}
+
+bool opening_read(Opening& opening, const Gpu& gpu, const std::filesystem::path& file, const ModelSettings& settings, bool interactive)
+{
+    const auto mistake = static_cast<uint32_t>(settings.mistake);
+    const PictureSettings pictures = {.bake = true, .compress = settings.compress_textures && gpu.bc_textures, .cache = VKPLAY_TEXTURE_CACHE,
+                                      .impatient = settings.impatient.value_or(interactive)};
+    std::future<PeopleRead> others;
+    if (settings.people) others = std::async(std::launch::async, people_read, file, pictures);
+    if (!model_load(file, opening.data, pictures, settings.animation)) return false;
+    if (settings.people) people_join(opening.data, others.get(), settings.rain > 0.0f, mistake);    // damaged: it has said so, and nobody is there
+    opening.laps.lap("file");
+    if (!model_copies(opening.data, settings.copies, mistake)) return false;
+    opening.laps.lap("copies");
+    return true;
+}
+
+// book-begin: beside
+void opening_begin(Opening& opening, const std::vector<LightTriangle>& flames, bool in_one_piece, const ModelSettings& settings)
+{
+    const ModelData& data = opening.data;
+    opening.weather = std::async(std::launch::async, [&data, mistake = static_cast<uint32_t>(settings.mistake)] {
+        Weather made;
+        made.map = rain_map_build(data, mistake);
+        made.laps.lap("rain map");
+        made.drips = drips_find(data, made.map, mistake);
+        made.laps.lap("drips");
+        return made;
+    });
+    opening.lamps = std::async(std::launch::async, [&data, flames] { return light_list_make(data, flames); });
+    if (!in_one_piece) return;
+    opening.triangles = std::async(std::launch::async, [&data, share = settings.share_triangles] {
+        CompactTriangles made;
+        compact_triangles(data, made, share);
+        return made;
+    });
+}
+// book-end: beside
+
+void opening_finish_textures(Opening& opening, std::optional<TextureFinisher>& finisher)
+{
+    std::vector<TextureFinisher::Texture> unfinished;
+    for (UncompressedTexture& t : opening.data.uncompressed) unfinished.push_back({std::move(opening.data.textures[t.number].baked), t.format, std::move(t.key)});
+    if (!unfinished.empty()) finisher.emplace().start(std::move(unfinished), VKPLAY_TEXTURE_CACHE);
+}
+
+void log_sizes(Gpu& gpu, const Model& model, const SceneAccel& accel, const FastTriangles& triangles, const LightList& lights)
+{
+    const auto mib = [](std::initializer_list<const GpuBuffer*> buffers) {
+        VkDeviceSize bytes = 0;
+        for (const GpuBuffer* buffer : buffers) bytes += buffer->buffer ? buffer->size : 0;
+        return static_cast<double>(bytes) / (1024.0 * 1024.0);
+    };
+    double top = mib({&accel.tlas_memory}), textures = 0;
+    for (const AccelTurn& turn : accel.turns) top += mib({&turn.memory, &turn.scratch});
+    for (const GpuImage& image : model.textures) {
+        VmaAllocationInfo info = {};
+        vmaGetAllocationInfo(gpu.allocator, image.allocation, &info);
+        textures += static_cast<double>(info.size) / (1024.0 * 1024.0);
+    }
+    log_info("on the card in MiB: structures {:.2f}, top level {:.2f}, triangles in one piece {:.2f}, vertices {:.2f}, indices {:.2f}, objects {:.2f}, "
+             "textures {:.2f}, lamps {:.2f}, lamp regions {:.2f}",
+             mib({&accel.blas_memory, &accel.micromap_memory, &accel.bent.memory, &accel.bent.scratch}), top, mib({&triangles.triangles, &triangles.first}),
+             mib({&model.vertices, &model.rest}), mib({&model.indices}), mib({&model.instances, &model.materials}), textures,
+             mib({&lights.lights, &lights.table, &lights.first}), mib({&lights.regions, &lights.groups, &lights.group_of, &lights.members, &lights.slots}));
+}
+
+CameraPose pose_for(const std::filesystem::path& file, glm::vec3 min, glm::vec3 max)
+{
+    if (file.stem() == "Sponza") return {.position = {-8.0f, 1.7f, 0.3f}, .yaw = -90.0f, .pitch = 5.0f};
+    const glm::vec3 centre = (min + max) * 0.5f;
+    const float radius = std::max(glm::length(max - min) * 0.5f, 0.01f);
+    CameraPose pose;
+    pose.pitch = -15.0f;
+    pose.position = centre - camera_forward(pose) * (radius / std::sin(glm::radians(pose.fov_y * 0.5f)));
+    return pose;
+}

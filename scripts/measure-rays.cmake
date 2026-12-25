@@ -6,7 +6,7 @@
 #
 # Needs a release build; Sponza is measured too if it was downloaded
 # (scripts/fetch-models.cmake). Runs one program at a time, stops at the first
-# that fails, and says at the end how long it took: 50 seconds on an RTX 3080, and
+# that fails, and says at the end how long it took: a little over a minute on an RTX 3080, and
 # three minutes the first time, when the driver had to compile the shaders.
 #
 # Inside a run the choices take turns from frame to frame (--set sweep=1), so
@@ -43,17 +43,19 @@ set(turns 30)                           # frames of each
 math(EXPR sweep_frames "${choices} * ${turns}")
 
 # The court twice: choosing lamps is nearly half of its time, and changes what pays.
-set(views court lampless)
+set(views court lampless lane)
 set(court --model ${root}/assets/models/showcase/showcase.gltf --camera 4.2,1.65,3.75,50,-3
     --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53)
 set(lampless ${court} --set lights=0)
+set(lane --model ${root}/assets/models/night_alley/night_alley.gltf --environment ${root}/assets/models/night_alley/night_sky.hdr --camera 0.1,1.15,4.9,0,-4
+    --set sun_strength=0)
 # A git worktree has no downloads of its own; the main checkout does.
 execute_process(COMMAND git -C ${root} rev-parse --path-format=absolute --git-common-dir OUTPUT_VARIABLE git
     OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
 foreach(place ${root} "${git}/..")
     set(sponza "${place}/assets/downloaded/Sponza/glTF/Sponza.gltf")
     if(EXISTS "${sponza}")
-        set(views nave court lampless)
+        set(views nave court lampless lane)
         set(nave --model ${sponza} --camera -8,1.7,0.3,-90,5)
         break()
     endif()
@@ -150,6 +152,14 @@ foreach(name ${names})
         string(APPEND line "${text}")
     endforeach()
     message("${line}")
+endforeach()
+
+# For a day the program took the slow shader wherever there was glass or water, and this script compared it with itself.
+foreach(view ${views})
+    math(EXPR nearly "${t_${view}_reference} * 95 / 100")
+    if(t_${view}_fast GREATER nearly)
+        message("In ${view} all parts together save less than 5 %. Are they used there at all? (pathtracer_draw)")
+    endif()
 endforeach()
 
 message("\nTime with a part, in per cent of the time without it (less than 100%: it is worth having)")

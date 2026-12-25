@@ -53,7 +53,7 @@ public struct TaaPixel {
 };
 
 // Deliberate mistakes (break=N in the model scene; motion.h and
-// model_scene.cpp have the others).
+// enlarging.cpp have the others).
 static const uint kMotionSign = 40, kNeverReject = 42, kHalfPixelOff = 44, kJitterIgnored = 45, kPlainAverage = 48,
                   kMovementIgnored = 105, kNoiseIsChange = 176;
 

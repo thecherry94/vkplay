@@ -23,8 +23,9 @@ says where things are. Come back to it when you have met the words.
    it has to do is written down in {{file: src/base/scene.h}}
 5. The scene records its commands. `triangle_scene.cpp` does everything by
    itself, in less than a hundred lines. `model_scene.cpp` is long, but does
-   little by itself: it calls one module of `src/base` after the other, in the order in
-   which the picture is made.
+   little by itself: it calls one module after the other, those beside it and those of `src/base`, in
+   the order in which the picture is made. Begin with its `draw`, which is one page and tells the whole
+   story; what it calls follows below it in the same order.
 6. The panel is drawn over the result (`ui.cpp`). `presenter.cpp` copies it to
    the window, or `display_image.cpp` reads it back after the last frame and
    `image_io.cpp` writes the file.
