@@ -3,6 +3,7 @@
 #include "base/compute.h"
 #include "base/log.h"
 #include "base/unwatched.h"
+#include "base/vk_util.h"
 
 #include <algorithm>
 
@@ -10,19 +11,6 @@ namespace {
 
 constexpr VkDeviceSize kWayBytes = 3 * sizeof(float);
 constexpr uint32_t kBreakOneList = 166;    // a mistake: the next frame's joints overwrite those of the last
-
-void barrier(VkCommandBuffer cmd, VkPipelineStageFlags2 from, VkAccessFlags2 written, VkPipelineStageFlags2 to, VkAccessFlags2 access)
-{
-    const VkMemoryBarrier2 memory = {
-        .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
-        .srcStageMask = from,
-        .srcAccessMask = written,
-        .dstStageMask = to,
-        .dstAccessMask = access,
-    };
-    const VkDependencyInfo info = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &memory};
-    vkCmdPipelineBarrier2(cmd, &info);
-}
 
 uint32_t rest_vertices(const Model& model) { return static_cast<uint32_t>(model.rest.size / (kRestWords * sizeof(uint32_t))); }
 
@@ -87,7 +75,7 @@ bool skinning_record(Gpu& gpu, Skinning& skinning, VkCommandBuffer cmd, uint32_t
     constexpr VkPipelineStageFlags2 kCompute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, kVertex = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT,
                                     kBuild = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
     constexpr VkAccessFlags2 kRead = VK_ACCESS_2_SHADER_STORAGE_READ_BIT, kWrite = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
-    barrier(cmd, kCompute | kVertex | kBuild | VK_PIPELINE_STAGE_2_COPY_BIT, kWrite | VK_ACCESS_2_TRANSFER_WRITE_BIT, kCompute, kRead | kWrite);
+    memory_barrier(cmd, kCompute | kVertex | kBuild | VK_PIPELINE_STAGE_2_COPY_BIT, kWrite | VK_ACCESS_2_TRANSFER_WRITE_BIT, kCompute, kRead | kWrite);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, skinning.pipeline);
     SkinPush push = {
         .rest = model.rest.address,
@@ -102,7 +90,7 @@ bool skinning_record(Gpu& gpu, Skinning& skinning, VkCommandBuffer cmd, uint32_t
         vkCmdPushConstants(cmd, skinning.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
         vkCmdDispatch(cmd, (job.count + kSkinGroup - 1) / kSkinGroup, 1, 1);
     }
-    barrier(cmd, kCompute, kWrite, kCompute | kVertex | kBuild, kRead | VK_ACCESS_2_SHADER_READ_BIT);
+    memory_barrier(cmd, kCompute, kWrite, kCompute | kVertex | kBuild, kRead | VK_ACCESS_2_SHADER_READ_BIT);
     skinning.resting = !changed;
     skinning.bent = scene.bent;
     skinning.written = true;

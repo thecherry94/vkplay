@@ -1,7 +1,6 @@
 #include "base/display_image.h"
 
 #include "base/buffer.h"
-#include "base/compute_images.h"   // memory_barrier
 #include "base/log.h"
 #include "base/vk_util.h"
 

@@ -1,6 +1,7 @@
 #include "base/upload.h"
 
 #include "base/log.h"
+#include "base/vk_util.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -13,18 +14,6 @@ bool ok(Uploader& u, VkResult result, const char* what)
     log_error("uploading: {} failed (VkResult {})", what, static_cast<int>(result));
     u.failed = true;
     return false;
-}
-
-void barrier(VkCommandBuffer cmd, const VkMemoryBarrier2* memory, const VkImageMemoryBarrier2* image)
-{
-    const VkDependencyInfo info = {
-        .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
-        .memoryBarrierCount = memory ? 1u : 0u,
-        .pMemoryBarriers = memory,
-        .imageMemoryBarrierCount = image ? 1u : 0u,
-        .pImageMemoryBarriers = image,
-    };
-    vkCmdPipelineBarrier2(cmd, &info);
 }
 
 bool wait(Uploader& u, Uploader::Segment& segment)
@@ -196,19 +185,8 @@ bool upload_texture(Uploader& u, const TextureImage& image, GpuImage& out, VkIma
         return false;
     }
 
-    VkImageMemoryBarrier2 to = {
-        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
-        .srcStageMask = VK_PIPELINE_STAGE_2_NONE,
-        .dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
-        .dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
-        .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-        .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .image = out.image,
-        .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, VK_REMAINING_MIP_LEVELS, 0, 1},
-    };
-    barrier(u.segments[u.current].cmd, nullptr, &to);
+    image_barrier(u.segments[u.current].cmd, out.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                  VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
     if (!run(u, copies, image.bytes.data(), [&](VkCommandBuffer cmd, const UploadCopy& copy, VkDeviceSize place) {
             const VkBufferImageCopy region = {
                 .bufferOffset = place,
@@ -220,14 +198,10 @@ bool upload_texture(Uploader& u, const TextureImage& image, GpuImage& out, VkIma
         })) {
         return false;
     }
-    to.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
-    to.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-    // Every kind of shader that samples textures.
-    to.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
-    to.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
-    to.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-    to.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    barrier(u.segments[u.current].cmd, nullptr, &to);
+    // For every kind of shader that samples textures.
+    image_barrier(u.segments[u.current].cmd, out.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                  VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                  VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     return true;
 }
 
@@ -235,14 +209,8 @@ bool uploader_finish(Uploader& u)
 {
     if (!u.failed) {
         // The buffers, for whatever reads them next.
-        const VkMemoryBarrier2 all = {
-            .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
-            .srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
-            .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
-            .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-            .dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT,
-        };
-        barrier(u.segments[u.current].cmd, &all, nullptr);
+        memory_barrier(u.segments[u.current].cmd, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                       VK_ACCESS_2_MEMORY_READ_BIT);
         submit(u);
     }
     for (Uploader::Segment& segment : u.segments) {

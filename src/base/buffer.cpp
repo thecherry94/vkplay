@@ -1,7 +1,7 @@
 #include "base/buffer.h"
 
-#include "base/compute_images.h"   // memory_barrier
 #include "base/log.h"
+#include "base/vk_util.h"
 
 // 0 unless shaders may read it that way.
 static VkDeviceAddress address_of(Gpu& gpu, VkBuffer buffer, VkBufferUsageFlags usage)
@@ -72,16 +72,7 @@ bool buffer_create_with_data(Gpu& gpu, VkBufferUsageFlags usage, const void* dat
             vkCmdCopyBuffer(cmd, staging.buffer, out.buffer, 1, &region);
             // Waiting for the commands to finish is not enough: only a barrier
             // makes what they wrote visible to later ones.
-            const VkMemoryBarrier2 written = {
-                .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
-                .srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
-                .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-                .dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT,
-            };
-            const VkDependencyInfo dependency = {
-                .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &written};
-            vkCmdPipelineBarrier2(cmd, &dependency);
+            memory_barrier(cmd, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT);
         });
         if (!ok) buffer_destroy(gpu, out);
     }

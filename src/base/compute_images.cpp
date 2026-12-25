@@ -69,21 +69,6 @@ void compute_barrier(VkCommandBuffer cmd)
     memory_barrier(cmd, compute, VK_ACCESS_2_MEMORY_WRITE_BIT, compute, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
 }
 
-void memory_barrier(VkCommandBuffer cmd, VkPipelineStageFlags2 from_stage, VkAccessFlags2 written, VkPipelineStageFlags2 to_stage,
-                    VkAccessFlags2 use)
-{
-    const VkMemoryBarrier2 barrier = {
-        .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
-        .srcStageMask = from_stage,
-        .srcAccessMask = written,
-        .dstStageMask = to_stage,
-        .dstAccessMask = use,
-    };
-    const VkDependencyInfo dependency = {
-        .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &barrier};
-    vkCmdPipelineBarrier2(cmd, &dependency);
-}
-
 void image_to_general(VkCommandBuffer cmd, const GpuImage& image)
 {
     const VkPipelineStageFlags2 compute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;

@@ -3,6 +3,7 @@
 #include "base/accel_plan.h"
 #include "base/log.h"
 #include "base/opacity.h"
+#include "base/vk_util.h"
 
 #include <algorithm>
 #include <chrono>
@@ -70,24 +71,6 @@ bool create_aligned(Gpu& gpu, VkDeviceSize size, VkDeviceSize alignment, VkBuffe
                     GpuBuffer& out)
 {
     return buffer_create(gpu, size, usage | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, host_visible, out, alignment);
-}
-
-void barrier(VkCommandBuffer cmd, VkPipelineStageFlags2 src_stage, VkAccessFlags2 src_access,
-             VkPipelineStageFlags2 dst_stage, VkAccessFlags2 dst_access)
-{
-    const VkMemoryBarrier2 memory = {
-        .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
-        .srcStageMask = src_stage,
-        .srcAccessMask = src_access,
-        .dstStageMask = dst_stage,
-        .dstAccessMask = dst_access,
-    };
-    const VkDependencyInfo info = {
-        .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
-        .memoryBarrierCount = 1,
-        .pMemoryBarriers = &memory,
-    };
-    vkCmdPipelineBarrier2(cmd, &info);
 }
 
 constexpr VkPipelineStageFlags2 kBuild = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
@@ -271,7 +254,7 @@ bool Builder::build_micromap()
              opacity.maps.size(), opacity.triangles, static_cast<double>(opacity.data.size()) / (1024.0 * 1024.0), 100.0 * opacity.known);
     return gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
         vkCmdBuildMicromapsEXT(cmd, 1, &info);
-        barrier(cmd, VK_PIPELINE_STAGE_2_MICROMAP_BUILD_BIT_EXT, VK_ACCESS_2_MICROMAP_WRITE_BIT_EXT, kBuild,
+        memory_barrier(cmd, VK_PIPELINE_STAGE_2_MICROMAP_BUILD_BIT_EXT, VK_ACCESS_2_MICROMAP_WRITE_BIT_EXT, kBuild,
                 VK_ACCESS_2_MICROMAP_READ_BIT_EXT);
     });
 }
@@ -320,7 +303,7 @@ bool Builder::build_loose()
 
     return gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
         // The vertices and indices were copied here just before.
-        barrier(cmd, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, kBuild, VK_ACCESS_2_SHADER_READ_BIT);
+        memory_barrier(cmd, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, kBuild, VK_ACCESS_2_SHADER_READ_BIT);
         for (const AccelBatch& batch : places.batches) {
             std::vector<VkAccelerationStructureBuildGeometryInfoKHR> infos;
             std::vector<const VkAccelerationStructureBuildRangeInfoKHR*> ranges;
@@ -332,7 +315,7 @@ bool Builder::build_loose()
             }
             vkCmdBuildAccelerationStructuresKHR(cmd, static_cast<uint32_t>(infos.size()), infos.data(), ranges.data());
             // For the next batch's scratch, and for the question below.
-            barrier(cmd, kBuild, kWrite, kBuild, kRead | kWrite);
+            memory_barrier(cmd, kBuild, kWrite, kBuild, kRead | kWrite);
         }
         vkCmdResetQueryPool(cmd, queries, 0, count);
         vkCmdWriteAccelerationStructuresPropertiesKHR(cmd, count, loose.data(),
@@ -354,7 +337,7 @@ bool Builder::compact()
     for (VkDeviceSize size : sizes) size_compacted += size;
     if (!create_structures(gpu, sizes, VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, out.blas_memory, out.blas)) return false;
     return gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
-        barrier(cmd, kBuild, kWrite, kBuild, kRead);
+        memory_barrier(cmd, kBuild, kWrite, kBuild, kRead);
         for (size_t i = 0; i < sizes.size(); ++i) {
             const VkCopyAccelerationStructureInfoKHR copy = {
                 .sType = VK_STRUCTURE_TYPE_COPY_ACCELERATION_STRUCTURE_INFO_KHR,
@@ -481,9 +464,9 @@ bool Builder::build_tlas()
     const VkAccelerationStructureBuildRangeInfoKHR range = {.primitiveCount = count};
     const VkAccelerationStructureBuildRangeInfoKHR* ranges = &range;
     return gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
-        barrier(cmd, kBuild, kWrite, kBuild, kRead);
+        memory_barrier(cmd, kBuild, kWrite, kBuild, kRead);
         vkCmdBuildAccelerationStructuresKHR(cmd, 1, &info, &ranges);
-        barrier(cmd, kBuild, kWrite, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, kRead);
+        memory_barrier(cmd, kBuild, kWrite, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, kRead);
     });
 }
 
@@ -545,7 +528,7 @@ bool accel_bend(SceneAccel& accel, VkCommandBuffer cmd, uint32_t every, std::spa
 
     // The frame before may still trace rays through these structures, or build
     // its top level from them, and its builds have used the same working memory.
-    barrier(cmd, kBuild | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, kWrite, kBuild, kRead | kWrite);
+    memory_barrier(cmd, kBuild | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, kWrite, kBuild, kRead | kWrite);
     for (const AccelBatch& batch : bent.places.batches) {
         std::vector<VkAccelerationStructureBuildGeometryInfoKHR> infos;
         std::vector<const VkAccelerationStructureBuildRangeInfoKHR*> ranges;
@@ -563,7 +546,7 @@ bool accel_bend(SceneAccel& accel, VkCommandBuffer cmd, uint32_t every, std::spa
         }
         if (infos.empty()) continue;
         vkCmdBuildAccelerationStructuresKHR(cmd, static_cast<uint32_t>(infos.size()), infos.data(), ranges.data());
-        barrier(cmd, kBuild, kWrite, kBuild, kRead | kWrite);
+        memory_barrier(cmd, kBuild, kWrite, kBuild, kRead | kWrite);
     }
     for (size_t i = 0; i < builds.size(); ++i) if (!rests[i]) bent.ages[i] = builds[i] ? 0 : bent.ages[i] + 1;
     return true;
@@ -581,7 +564,7 @@ VkAccelerationStructureKHR accel_move(Gpu& gpu, SceneAccel& accel, VkCommandBuff
         const VkBufferCopy last = {.dstOffset = (accel.objects - moving.size()) * sizeof(AccelPlaced), .size = moving.size() * sizeof(AccelPlaced)};
         if (!buffer_write(gpu, turn.fresh, moving.data(), last.size)) return VK_NULL_HANDLE;
         vkCmdCopyBuffer(cmd, turn.fresh.buffer, turn.list.buffer, 1, &last);
-        barrier(cmd, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, kBuild, VK_ACCESS_2_SHADER_READ_BIT);
+        memory_barrier(cmd, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, kBuild, VK_ACCESS_2_SHADER_READ_BIT);
     }
 
     const VkAccelerationStructureGeometryKHR geometry = list_geometry(turn.list.address);
@@ -599,9 +582,9 @@ VkAccelerationStructureKHR accel_move(Gpu& gpu, SceneAccel& accel, VkCommandBuff
     const VkAccelerationStructureBuildRangeInfoKHR* ranges = &range;
     // Before: the bottom levels, in the first frame. This slot's structure
     // itself was last read by a frame that has finished. After: the rays.
-    barrier(cmd, kBuild, kWrite, kBuild, kRead | kWrite);
+    memory_barrier(cmd, kBuild, kWrite, kBuild, kRead | kWrite);
     vkCmdBuildAccelerationStructuresKHR(cmd, 1, &info, &ranges);
-    barrier(cmd, kBuild, kWrite, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, kRead);
+    memory_barrier(cmd, kBuild, kWrite, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, kRead);
     return turn.tlas;
 }
 // book-end: accel-move

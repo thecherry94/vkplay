@@ -3,6 +3,7 @@
 #include "base/compute.h"
 #include "base/compute_images.h"
 #include "base/log.h"
+#include "base/vk_util.h"
 
 #include <algorithm>
 #include <cmath>
