@@ -4,6 +4,7 @@
 #pragma once
 
 #include "base/model.h"
+#include "base/moving.h"
 
 #include <span>
 #include <string>
@@ -114,5 +115,12 @@ constexpr uint64_t kBuildBudget = 25'000;              // triangles built anew p
 // ages: frames since each was built. `every`: refits between two builds, 0 =
 // never again. The oldest come first, so nobody waits for ever.
 std::vector<uint8_t> accel_choose_builds(std::span<const uint32_t> ages, std::span<const uint32_t> triangles, uint32_t every, uint64_t budget = kBuildBudget);
+// What is to be done to each structure that bends: nothing (rests), or a build, or else a refit. In the list those with joints come first; whoever of them stays as they
+// are (bending; none said: all follow) needs nothing. Behind them stands what the wind bends, whenever it is its turn (AccelMesh::turn, Sway::turns), and that is
+// never built again: however hard it blows, a plant comes back to where it was, so its tree stays good. Building that of a large lime takes 3.7 ms, in one frame.
+struct BendWork {
+    std::vector<uint8_t> rests, builds;
+};
+BendWork accel_bend_work(std::span<const uint32_t> ages, std::span<const uint32_t> triangles, std::span<const uint8_t> turns, std::span<const Bending> bending, uint32_t turns_now, uint32_t every);
 // Every frame, before the GPU is told: only what was built can be refitted.
 std::string accel_bend_problem(std::span<const uint32_t> ages, std::span<const uint8_t> builds, size_t count);

@@ -408,6 +408,22 @@ std::vector<uint8_t> accel_choose_builds(std::span<const uint32_t> ages, std::sp
 }
 // book-end: choose-builds
 
+// book-begin: bend-work
+BendWork accel_bend_work(std::span<const uint32_t> ages, std::span<const uint32_t> triangles, std::span<const uint8_t> turns, std::span<const Bending> bending, uint32_t turns_now, uint32_t every)
+{
+    BendWork work = {.rests = std::vector<uint8_t>(ages.size()), .builds = {}};
+    std::vector<uint32_t> old(ages.begin(), ages.end());
+    for (size_t i = 0; i < ages.size(); ++i) {
+        if (ages[i] == kNeverBuilt) continue;               // whatever else is true: there is nothing yet
+        const bool windy = turns[i] != 0;
+        work.rests[i] = windy ? (turns[i] & turns_now) == 0 : i < bending.size() && bending[i] == Bending::Stays;
+        if (windy || work.rests[i]) old[i] = 0;             // does not wait to be built
+    }
+    work.builds = accel_choose_builds(old, triangles, every);
+    return work;
+}
+// book-end: bend-work
+
 std::string accel_bend_problem(std::span<const uint32_t> ages, std::span<const uint8_t> builds, size_t count)
 {
     if (ages.size() != count || builds.size() != count) return "a structure that bends is missing";

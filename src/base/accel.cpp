@@ -144,7 +144,8 @@ VkAccelerationStructureBuildGeometryInfoKHR build_info(const AccelBlas& blas, bo
         .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR,
         .type = VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR,
         // What bends is refitted in every frame, and a tree that was built quickly is also refitted in a third to half of the time:
-        // 0.03 ms instead of 0.10 for one person, 0.09 instead of 0.17 for 23 (RTX 3080). Rays through it are as quick.
+        // 0.03 ms instead of 0.10 for one person, 0.09 instead of 0.17 for 23 (RTX 3080), and rays through them are as quick. For a meadow in the wind
+        // it is 0.31 instead of 0.98, while the paths take up to 0.15 longer.
         .flags = bends ? VkFlags(VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_BUILD_BIT_KHR | VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR)
                        : VkFlags(VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR | VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_COMPACTION_BIT_KHR),
         .mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR,
@@ -548,15 +549,7 @@ bool accel_bend(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t every
 {
     AccelBent& bent = accel.bent;
     if (bending.size() > bent.blas.size()) return safe("nobody knows which structures bend");
-    // Those whose vertices have stayed where they are do not get older, and need nothing, unless they have never been built. In the list skins come first: whoever
-    // nobody could notice stays. Behind them stands what the wind bends, a part of it in each frame.
-    const auto rests = [&](size_t i) {
-        const bool skin_stays = i < bending.size() && bending[i] == Bending::Stays, waits_for_turn = bent.turns[i] != 0 && (bent.turns[i] & turns) == 0;
-        return (skin_stays || waits_for_turn) && bent.ages[i] != kNeverBuilt;
-    };
-    std::vector<uint32_t> ages = bent.ages;
-    for (size_t i = 0; i < ages.size(); ++i) if (rests(i)) ages[i] = 0;
-    const std::vector<uint8_t> builds = accel_choose_builds(ages, bent.triangles, every);
+    const auto [rests, builds] = accel_bend_work(bent.ages, bent.triangles, bent.turns, bending, turns, every);
     if (!safe(accel_bend_problem(bent.ages, builds, bent.blas.size()))) return false;
     const VkAccelerationStructureKHR* structures = accel.blas.data() + (accel.blas.size() - bent.blas.size());
     const VkDeviceAddress scratch = buffer_address(gpu, bent.scratch);
@@ -568,7 +561,7 @@ bool accel_bend(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t every
         std::vector<VkAccelerationStructureBuildGeometryInfoKHR> infos;
         std::vector<const VkAccelerationStructureBuildRangeInfoKHR*> ranges;
         for (size_t i = batch.first; i < batch.end; ++i) {
-            if (rests(i)) continue;
+            if (rests[i]) continue;
             VkAccelerationStructureBuildGeometryInfoKHR info = build_info(bent.blas[i], true);
             if (!builds[i]) {                   // in place: the old one becomes the new one
                 info.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR;
@@ -583,7 +576,7 @@ bool accel_bend(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t every
         vkCmdBuildAccelerationStructuresKHR(cmd, static_cast<uint32_t>(infos.size()), infos.data(), ranges.data());
         barrier(cmd, kBuild, kWrite, kBuild, kRead | kWrite);
     }
-    for (size_t i = 0; i < builds.size(); ++i) if (!rests(i)) bent.ages[i] = builds[i] ? 0 : bent.ages[i] + 1;
+    for (size_t i = 0; i < builds.size(); ++i) if (!rests[i]) bent.ages[i] = builds[i] ? 0 : bent.ages[i] + 1;
     return true;
 }
 // book-end: accel-bend
