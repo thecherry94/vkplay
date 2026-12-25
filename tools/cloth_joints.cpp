@@ -164,10 +164,10 @@ JointFit fit_joints(const std::vector<vec3>& rest, const Moments& moments, int c
     // A first guess: pieces of points that lie close together. Each next piece starts at the point farthest from all
     // others, then points and middles take turns (k-means).
     std::vector<vec3> middle{rest[0]};
-    std::vector<float> far(points, 1e9f);
+    std::vector<float> reach(points, 1e9f);
     while (middle.size() < static_cast<size_t>(count)) {
-        for (size_t i = 0; i < points; ++i) far[i] = std::min(far[i], glm::distance(rest[i], middle.back()));
-        middle.push_back(rest[static_cast<size_t>(std::max_element(far.begin(), far.end()) - far.begin())]);
+        for (size_t i = 0; i < points; ++i) reach[i] = std::min(reach[i], glm::distance(rest[i], middle.back()));
+        middle.push_back(rest[static_cast<size_t>(std::max_element(reach.begin(), reach.end()) - reach.begin())]);
     }
     std::vector<int> piece(points);
     for (int round = 0; round < 12; ++round) {

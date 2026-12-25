@@ -2,10 +2,12 @@
 #   scripts/build.ps1                    debug build
 #   scripts/build.ps1 -Test              debug build + tests
 #   scripts/build.ps1 -Preset release    release build
+#   scripts/build.ps1 -Preset release -Demos    only what show.ps1 and the scripts that fetch people need, no tests
 #   scripts/build.ps1 -Clean             wipe the preset's build directory first
 param(
     [ValidateSet('debug', 'release')][string]$Preset = 'debug',
     [switch]$Test,
+    [switch]$Demos,
     [switch]$Clean
 )
 $ErrorActionPreference = 'Stop'
@@ -62,9 +64,18 @@ try {
     New-Item -ItemType File -Force $unfinished | Out-Null
     cmake --preset $Preset
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    cmake --build --preset $Preset
+    # After -Demos the tests are older than the shaders, so none may run until all has been built (tools/run/suite.py looks).
+    $testsOld = Join-Path $root "build\$Preset\tests-old"
+    if ($Demos) {
+        New-Item -ItemType File -Force $testsOld | Out-Null
+        cmake --build --preset $Preset --target vkplay make_land make_people make_town make_night_alley
+    } else {
+        cmake --build --preset $Preset
+    }
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     Remove-Item $unfinished
+    if ($Demos) { exit 0 }
+    if (Test-Path $testsOld) { Remove-Item $testsOld }
     if ($Test) {
         ctest --preset $Preset --parallel 1
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
