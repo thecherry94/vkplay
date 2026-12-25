@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 using glm::vec2;
 using glm::vec3;
@@ -24,7 +25,8 @@ constexpr float kKnees = 10.0f;                // 1/s: how stiff they are
 constexpr float kHardestLanding = 10.0f;       // m/s: more does not bend them any deeper
 constexpr float kPushes = 1.5f;                // m/s: how quickly a wall that is too close moves him away,
 constexpr float kShoves = 4.0f;                //   and somebody who walks into him
-constexpr float kSqueezes = 0.09f;             // so much thinner he can make himself between two walls: 42 cm in all
+constexpr float kThinnest = 0.09f;             // so much less wide he can make himself between two walls: 42 cm in all,
+constexpr float kThinner = 0.3f;               //   and so quickly, m/s
 constexpr float kSoft = 0.05f;                 // the last centimetres before somebody are soft: there he only
 constexpr float kMakesRoom = 0.08f;            //   makes room, within so many seconds
 constexpr float kLate = 0.12f;                 // seconds by which a jump may come too late, or too early
@@ -32,7 +34,7 @@ constexpr float kLongestFall = 4.0f;           // seconds
 constexpr float kStandsStill = 0.25f;          // seconds after which somebody who does not move is like a wall
 constexpr float kForgets = 0.15f;              // seconds for which something that can move is believed to be where it was
 constexpr float kKnown = 0.45f;                // metres from where he asked: up to here the answers say what is around him
-constexpr float kReach = 1.3f, kDown = 3.0f, kUp = 1.8f;       // how long the rays are: outwards, below the feet, from the chest up
+constexpr float kReach = 0.8f, kDown = 3.0f, kUp = 1.8f;       // how long the rays are: outwards, below the feet, from the chest up
 constexpr float kHeadRoom = 0.08f;             // above his head
 constexpr float kKneels = 0.10f;               // seconds in which most of it is done
 constexpr float kNothing = -1e9f;
@@ -138,7 +140,7 @@ float deepest(const Walker& w, std::span<const Walker::Wall> walls, vec2 at, vec
     vec2 way(0);
     for (const Walker::Wall& wall : walls) {
         if (wall.top < gets_onto(w)) continue;
-        if (const float deep = too_close(wall, at, way) - wall.soft; deep > most) most = deep, out = way;
+        if (const float deep = too_close(wall, at, way) - wall.soft - (walls.data() == w.walls.data() ? w.thin : 0.0f); deep > most) most = deep, out = way;
     }
     return most;
 }
@@ -146,14 +148,20 @@ float deepest(const Walker& w, std::span<const Walker::Wall> walls, vec2 at, vec
 // Whatever is closer than his body is wide pushes him away, and he keeps only the speed that does not go against it.
 // That is sliding. The deepest first: it stands for the wall before him, the others for the same wall to his left and
 // right, and once he is out of the first they are content. Several rounds, because one wall may push him towards the
-// next. Walls come after things that move, so that nobody can push him into one.
-void push_away(const Walker& w, vec2& at, vec2& velocity)
+// next. Walls come after things that move, so that nobody can push him into one. True: two walls push from opposite sides.
+bool push_away(const Walker& w, vec2& at, vec2& velocity)
 {
+    vec2 first_way(0);
+    bool wedged = false;
     const auto push = [&](std::span<const Walker::Wall> walls) {
         vec2 out(0);
         const float deep = deepest(w, walls, at, out);
         if (deep <= 0) return false;
         at += out * deep;
+        if (walls.data() == w.walls.data()) {
+            if (first_way == vec2(0)) first_way = out;
+            wedged = wedged || glm::dot(first_way, out) < -0.2f;
+        }
         const float against = glm::dot(velocity, out);
         if (against < 0) velocity = w.mistake == kBreakSticks ? vec2(0) : velocity - against * out;
         return true;
@@ -162,12 +170,13 @@ void push_away(const Walker& w, vec2& at, vec2& velocity)
     const bool walls_first = w.mistake == kBreakWallsFirst;
     for (int round = 0; round < 6; ++round) {
         const bool first = push(walls_first ? walls : moving), last = push(walls_first ? moving : walls);
-        if (!first && !last) return;
+        if (!first && !last) return wedged;
     }
     // They do not agree: then the walls among themselves.
     for (int round = 0; round < 6 && !walls_first; ++round) {
-        if (!push(walls)) return;
+        if (!push(walls)) return wedged;
     }
+    return wedged;
 }
 // book-end: walls
 
@@ -368,6 +377,7 @@ void remember(Walker& w, const Answers& a, const std::array<Column, kWalkerDirec
         });
     };
     for (const Walker::Memory& m : std::span(w.memory).first(w.memory_count)) {
+        if (away(m.wall) > 0.5f) continue;                      // he cannot get there before the next answers
         if (!m.moves && on_a_flat_piece(m.wall.centre)) continue;
         Walker::Wall wall = wall_at(w, m.wall.centre, m.wall.height, m.wall.top);
         if (m.moves && w.clock - m.since < kStandsStill) wall.soft = kSoft;
@@ -451,13 +461,19 @@ void move_sideways(Walker& w, const Footing& stood, vec2 wish, float h)
     // Not through walls. Whoever is too close already is not thrown back but led away.
     const vec2 free = at;
     make_room(w, at, h);
-    push_away(w, at, velocity);
-    // Two walls that leave no room between them: he makes himself thin, bit by bit, but only so much. Further on only if it
-    // gets better.
+    const bool wedged = push_away(w, at, velocity);
+    // Two walls that leave no room between them: he makes himself thin, but only so much, and then it goes no further.
     const auto walls = std::span(w.walls).first(w.wall_count);
     vec2 unused(0);
     const float deep = deepest(w, walls, at, unused);
-    if (const float was = deepest(w, walls, before, unused); deep > was + (deep < kSqueezes ? 0.2f * h : 0.0f) && deep > 0.004f && w.mistake != kBreakWallsFirst) at = before, velocity = vec2(0);
+    if (wedged || deep > 0.004f) w.thin = std::min(w.thin + kThinner * h, kThinnest);
+    if (deep > 0.004f && w.mistake != kBreakWallsFirst) {
+        if (deep > deepest(w, walls, before, unused)) at = before, velocity = vec2(0);
+    } else if (!wedged) {
+        // As wide as before when there is room for it.
+        const float was = std::exchange(w.thin, std::max(w.thin - kThinner * h, 0.0f));
+        if (deepest(w, walls, at, unused) > 0) w.thin = was;
+    }
     const float most = glm::distance(free, before) + (deepest(w, std::span(w.moving).first(w.moving_count), free, unused) > 0 ? kShoves : kPushes) * h, much = glm::distance(at, free);
     if (much > most) at = free + (at - free) * (most / much);
     // Nor further than he knows, if the answers do not come.

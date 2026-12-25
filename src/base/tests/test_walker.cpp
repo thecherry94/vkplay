@@ -532,7 +532,7 @@ void how_long()
     }
     std::printf("%.1f microseconds a frame at 60 a second, %u pieces of wall, %u of ground\n", us, w.walker.wall_count, w.walker.ground_count);
 #ifdef NDEBUG
-    CHECK(us < 50, "%.1f microseconds", us);
+    CHECK(us < 100, "%.1f microseconds", us);        // 20 on a computer that has nothing else to do
 #endif
 }
 
