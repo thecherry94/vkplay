@@ -13,11 +13,14 @@
 
 #include <glm/gtc/packing.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <functional>
 #include <limits>
 #include <string>
-#include <tuple>
+#include <utility>
+#include <vector>
 
 namespace {
 

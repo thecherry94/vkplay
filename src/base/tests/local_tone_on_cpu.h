@@ -6,6 +6,10 @@
 #include "base/tests/auto_exposure_on_cpu.h"
 #include "base/tests/cpu_shader.h"
 
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
 extern "C" void cs_tone_measure(CpuGroups* groups, void* entry_parameters, void* globals);
 extern "C" void cs_tone_shrink(CpuGroups* groups, void* entry_parameters, void* globals);
 extern "C" void cs_tone_grow(CpuGroups* groups, void* entry_parameters, void* globals);
