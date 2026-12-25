@@ -165,7 +165,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   it with a photograph. Mistakes 20-26 belong to it. About 24 ms per
   sample for Sponza at 1080p on the RTX 2000 Ada.
 - `--set name=value` changes a scene setting (repeatable). `--help` lists all of them with limits and what they are at first; a new one is a line in the table of
-  `src/scenes/model/model_settings.cpp`, and a slider takes its limits from there. For `model`
+  `src/scenes/model/model_settings.cpp`, and a slider (`model_panel.cpp`) takes its limits from there. For `model`
   exposure, tonemapper, view (debug views 0-8: 7 sun visibility, 8 rays against raster), culling, sun_*, shadow_rays,
   sky, break (deliberate mistakes 1-10 in `lighting.slang`, 20-26 in
   `pathtrace.slang`, which tests must catch).
@@ -605,6 +605,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/scenes/scenes.*` | The list of scenes by name; the first is the default |
 | `src/scenes/shapes/` | Step 1: textured cube and sphere on a checkered ground; `check_shapes.cpp`, `check_ui.cpp` |
 | `src/scenes/model/` | Step 2: any glTF file with sun and computed sky; `check_model.cpp` |
+| `src/scenes/model/model_settings.*`, `model_panel.*` | Everything one can choose, a table with a line for each name; the sliders. `settings_recorded.txt`: what each name makes of odd values |
 | `src/scenes/triangle/` | Step 0: one triangle; `check_triangle.cpp` |
 | `assets/` | Textures (later models). `uv_grid.png` is written by `tools/make_uv_grid` |
 | `benchmarks/` | Committed benchmark baselines |

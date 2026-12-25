@@ -19,6 +19,7 @@
 #include "base/realtime_paths.h"
 #include "base/steam.h"
 
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <optional>
@@ -35,6 +36,9 @@ struct ModelSettings {
     int renderer = 0;           // 0: G-buffer, 1: path tracer, 2: G-buffer lit by real-time paths
     int view = 0;
     int mistake = 0;            // --set break: a deliberate one, see lighting.slang and pathtrace.slang
+    // Views 1 to 8 show the G-buffer, whichever renderer is chosen; those from 9 on show parts of the real-time paths.
+    bool path_tracing() const { return renderer == 1 && view == 0; }
+    bool realtime_paths() const { return renderer == 2 && (view == 0 || view > kLastSurfaceView); }
 
     // Between the finished light and the screen.
     float exposure = 0.0f;      // stops; on top of the automatic ones, if they are on
@@ -53,6 +57,7 @@ struct ModelSettings {
     bool culling = true;
     bool depth_first = true;
     std::optional<bool> view_rays;     // by rays; if nobody has said, where there is much to draw
+    bool by_view_rays(bool much_to_draw) const { return view_rays.value_or(much_to_draw); }
 
     // Sun, sky and night.
     float sun_azimuth = 47.49f, sun_elevation = 36.39f;   // towards (0.6, 0.6, 0.55)
@@ -67,6 +72,7 @@ struct ModelSettings {
     // A time of day.
     float time_of_day = -1.0f;  // hours; negative: the older sky, whose sun stands where one puts it
     double day_hours = 0.0;     // no setting: how far the day has come since time_of_day was set
+    float hour() const { return static_cast<float>(std::fmod(time_of_day + day_hours, 24.0)); }
     float day_speed = 0.0f;     // how many times faster than a real day; 0: time stands still
     DaySettings day;            // latitude, day of the year, north, haze
     CloudSettings clouds;       // their amount is that of night_sky
@@ -77,6 +83,7 @@ struct ModelSettings {
     FogSettings fog;
     SteamSettings steam;
     float rain = 0.0f, wet = -1.0f;    // wet below 0: as the rain is
+    float wetness() const { return wet >= 0.0f ? wet : rain > 0.0f ? 1.0f : 0.0f; }     // things may be wet after the rain, too
     // Which of the two when it rains. 2: rings always as a matter of the surfaces, as the reference has them.
     int rings = 1;
     bool streaks = true, splashes = true, drips = true, pane_drops = true;
@@ -102,6 +109,8 @@ struct ModelSettings {
 
     // Paths, for renderers 1 and 2.
     FastChoice fast;            // --set fast and its parts
+    // FastFeature. by_itself: whether to be fast if nobody has said. Real-time paths are, but for their exact mean.
+    uint32_t fast_paths(bool by_itself, const FastBuilt& built) const { return fast_now(fast, by_itself || (renderer == 2 && !add_up), renderer == 2, built); }
     int seed = 0;
     bool choose_lights = true;  // choose lamps on purpose, not only find them by chance
     std::optional<bool> light_regions;         // from a table of the region one stands in

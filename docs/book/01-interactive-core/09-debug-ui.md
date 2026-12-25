@@ -116,7 +116,10 @@ value is kept:
 Command line, help and tests go through that table
 ({{file: src/scenes/model/model_settings.cpp}}). A slider gets its limits from it. In what order
 the sliders stand, and when one of them is of use at all, is still written by
-hand: that is what a panel is.
+hand: that is what a panel is ({{file: src/scenes/model/model_panel.cpp}}). It
+is told what the scene has, and draws nothing else. So a test can
+draw it without a window, a scene or a graphics card, and read what stands in it: the
+library writes down as text what it would have drawn (`test_model_panel`).
 
 ## Checking it
 
