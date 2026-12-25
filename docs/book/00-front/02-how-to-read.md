@@ -135,7 +135,11 @@ So where the book writes `build/debug/vkplay.exe`, write `scripts/dev.sh run deb
 `build/release/vkplay.exe` just `scripts/dev.sh run`. `scripts/dev.sh show` opens the lane. Paths must lie inside the project; the folder
 `out/` is there for your pictures.
 
-The best exercise needs no preparation: break something. Turn a sign around,
+Many chapters end with two or three small tasks, *Try it yourself*. They were made with a release build, and need a minute or two each. The answers are folded.
+To see what a test prints, call it by its name: `ctest --test-dir build/release -V -R rain_rings_on_cpu`, and on Linux
+`scripts/dev.sh shell ctest --test-dir build/linux-release -V -R rain_rings_on_cpu`.
+
+But the best exercise needs no preparation: break something. Turn a sign around,
 leave a line out, and guess what the picture will do before you look. Keep to
 colours, angles and positions, though. A mistake in an address, a size or an
 index can stop the whole graphics driver, as [Acceleration
