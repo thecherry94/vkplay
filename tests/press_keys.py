@@ -72,7 +72,11 @@ def press(name, what, until):
     return row
 
 
-environment = {**os.environ, "VK_DRIVER_FILES": "/usr/share/vulkan/icd.d/lvp_icd.x86_64.json", "VK_LOADER_DRIVERS_DISABLE": "", "WAYLAND_DISPLAY": ""}
+# A window looks for a Wayland desktop first, and in some containers there is one: that of the person who works here. A
+# folder without its socket leaves only the virtual screen.
+environment = {**os.environ, "VK_DRIVER_FILES": "/usr/share/vulkan/icd.d/lvp_icd.x86_64.json", "VK_LOADER_DRIVERS_DISABLE": "", "XDG_RUNTIME_DIR": str(out)}
+for name in ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "XDG_SESSION_TYPE"):
+    environment.pop(name, None)
 app = subprocess.Popen([program, "--model", model, "--camera", "0.1,1.15,2.0,39,-14", "--size", "640x400", "--set", "renderer=0",
                         "--on-foot", "--trace", str(trace)], cwd=out, env=environment, stdout=open(out / "vkplay.txt", "w"), stderr=subprocess.STDOUT)
 xtst.XTestFakeMotionEvent(display, -1, 600, 300, 0)         # over the window, beside its panel

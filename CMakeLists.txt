@@ -336,9 +336,9 @@ if(Python3_Interpreter_FOUND)
     find_program(XVFB_RUN xvfb-run)
     find_library(XTST NAMES libXtst.so.6)
     if(XVFB_RUN AND XTST)
-        add_test(NAME keys_in_a_window COMMAND ${XVFB_RUN} -a -s "-screen 0 800x600x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/press_keys.py $<TARGET_FILE:vkplay> ${CMAKE_SOURCE_DIR}/assets/models/yard/yard.gltf
-            ${TEST_OUT}/runs/keys_in_a_window)
-        set_tests_properties(keys_in_a_window PROPERTIES RUN_SERIAL ON TIMEOUT 300)
+        add_test(NAME keys_selftest COMMAND ${XVFB_RUN} -a -s "-screen 0 800x600x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/press_keys.py $<TARGET_FILE:vkplay> ${CMAKE_SOURCE_DIR}/assets/models/yard/yard.gltf
+            ${TEST_OUT}/runs/keys_selftest)
+        set_tests_properties(keys_selftest PROPERTIES RUN_SERIAL ON TIMEOUT 300)
     endif()
     # What a shader remembers, on shaders small enough to count by hand.
     add_test(NAME live_values COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/measure/test_live.py ${SLANGC})

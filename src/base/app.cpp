@@ -285,7 +285,9 @@ bool prepare_ui(App& app, float dt)
                                .extent = extent,
                                .frame_ms = app.frame_ms,
                                .camera = format_camera_pose(app.camera),
-                               .moving = app.on_foot ? std::string("on foot, F: fly") : std::format("flying {:.1f} m/s, F: walk", app.fly_speed),
+                               .moving = app.flying    ? app.on_foot ? "a flight, until you walk" : "a flight, until you take over"
+                                         : app.on_foot ? std::string("on foot, F: fly")
+                                                       : std::format("flying {:.1f} m/s, F: walk", app.fly_speed),
                                .gpu_times = app.window ? std::span<const PassTime>(app.timers.results) : std::span<const PassTime>(),
                            });
     app.scene.ui();

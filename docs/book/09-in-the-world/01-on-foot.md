@@ -10,7 +10,7 @@ people, and falls where there is nothing below.
 
 {{figure: figures/09-on-foot.png}}
 
-    vkplay --model assets/models/town/town.gltf --walk assets/models/town/on_foot.txt --frames 760
+    vkplay --model assets/models/town/town.gltf --walk assets/models/town/on_foot.txt --frames 439
         --size 1920x1080 --screenshot out/on-foot.png        (and the settings of scripts/show.sh town)
 
 ## The idea
@@ -58,6 +58,8 @@ The *deepest* first: it is the piece right beside him. The first version took th
 
 **People** are not walls. Each ray gives two answers: the nearest thing that stays where it is, and, if it comes earlier, the nearest thing that can move. First those that move push, then the walls, so that the walls have the last word. Nobody can push the walker into one. If
 somebody comes along who is stronger than the space that is left, he walks through the camera. That is bad, but he is a recording and cannot see us.
+
+And people are soft at the edge. A wall stops whoever walks into it at once, as it should. But when somebody's elbow brushed past, the camera jumped aside by a centimetre and a half, in a single frame. So the last five centimetres before a person do not stop anybody. In them the walker makes room, as one does, within a tenth of a second.
 
 **Falling** is a real fall, with 9.81 metres per second squared. A jump is 37 centimetres high. When the feet arrive, the *eyes* go on as fast as before, and a spring catches them, like knees:
 
@@ -138,9 +140,16 @@ between here and the last place? Is there ground above the feet? Is he still whe
 
 {{code: tools/check_walk.cpp#never}}
 
-TODO-HOURS
+18 hours of this, six in each scene, are TODO-KM kilometres. Nobody went through anything, stood in the ground, fell out of the world or was stuck for good. Fifteen times a second it looks whether something is too close to the eyes. That happened in TODO-N of 972 000 looks, for a few frames each: thin rods, such as the one
+that carries the cloth in the door of the bar. They slip between the rays when somebody jumps past them. A walk of an hour per scene is a test (`walk_lane`, `walk_court`, `walk_town`), and so is the script of the film (`walk_by_script`).
 
-**The card against the processor.** `world_rays_gpu_lane` asks the card 29 400 rays from places in the lane, some of them in the middle of things, and the processor the same. TODO-AGREE
+Among people it is the same program with `people=1`, and with everybody's shape made anew for each frame. TODO-CROWD
+
+And the script of the film, once on the card and once on the processor, both with all 21 people in the street: in 27 seconds, with three kerbs up, two down, a wall and four people who are in the way, the two cameras are at no moment further apart than 0.15 *millimetres*.
+
+**The card against the processor.** `world_rays_gpu_lane` asks the card 29 400 rays from places in the lane, some of them in the middle of things, and the processor the same. 42 of them pass so close to an edge that a millimetre decides what they hit, and there each of the two may be right. One other did not agree. In the court all 29 400 did.
+
+**Real keys.** `keys_selftest` opens the program on a virtual screen that nobody sees, and presses keys like a keyboard: walks, jumps, kneels, flies up, falls, looks around with the mouse. It is the first test of ours that goes all the way from the keyboard to the camera.
 
 **The whole program** walks by a script: `--walk` takes the same file as `--flight`, but somebody presses the keys that take him there. The same script gives the same picture, bit for bit, also with people about.
 
@@ -157,7 +166,8 @@ TODO-HOURS
 | 588 | panes are air | `world_rays_gpu_lane_break_588` |
 | 589 | leaves and cloth are walls | `world_rays_gpu_*_break_589`, `on_foot_gpu_bar_break_589` |
 
-**What it costs**: TODO-COST
+**What it costs.** On the RTX 3080, in the long street with 21 people about, the 490 rays take 0.014 milliseconds of a frame of 6.6, whatever the size of the picture. They run beside the paths, so the frame gets longer by about as much; three runs with and
+three without differ by more than that among themselves. The processor needs 0.02 milliseconds for all of the arithmetic. The buffers have 64 kilobytes. Whoever flies, or takes a picture, pays nothing: no ray is sent.
 
 ## What went wrong
 
