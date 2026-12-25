@@ -15,7 +15,7 @@
 #include "base/gpu.h"
 #include "base/gpu_timers.h"
 #include "base/image.h"
-#include "base/pathtracer.h"   // PathScene, PathLight, PathBand
+#include "base/pathtracer.h"   // PathBand
 
 #include <glm/glm.hpp>
 

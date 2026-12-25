@@ -5,15 +5,10 @@
 #pragma once
 
 #include "base/buffer.h"
+#include "base/fast_paths.h"
 #include "base/gbuffer.h"     // ViewRays
 #include "base/image.h"
-#include "base/environment.h"
-#include "base/fast_paths.h"
-#include "base/light_list.h"
-#include "base/panes.h"
-#include "base/day_sky.h"     // AirNearData
-#include "base/moving.h"      // WaysRef
-#include "base/rain_data.h"
+#include "base/path_scene.h"
 
 #include <glm/glm.hpp>
 
@@ -21,15 +16,6 @@
 #include <map>
 #include <string>
 #include <vector>
-
-// EnvironmentRef of shaders/environment.slang as it lies behind an address:
-// packed, unlike the one in base/environment.h for push constants.
-struct PathEnvironment {
-    VkDeviceAddress texels = 0, rows = 0, columns = 0;
-    glm::uvec4 size = {};
-    glm::vec4 params = {};
-};
-PathEnvironment path_environment(const Environment& environment);
 
 struct PathSettings {
     uint32_t bounces = 8;            // surfaces that scatter a path at most, 1 to kMaxBounces
@@ -111,36 +97,6 @@ constexpr uint32_t kBreakUnbent = 165;      // triangles in one piece: those of 
 constexpr uint32_t kBreakNotPlaced = 104;   // triangles in one piece: those of moving objects, and of repeated ones, stay where the file has them
 constexpr uint32_t kBreakOldSum = 107;      // something has moved, and the sum goes on
 constexpr uint32_t kBreakRowsMissing = 240; // groups of half the height, but no more of them: half of each band stays empty
-
-// Everything that a path meets.
-struct PathScene {
-    VkAccelerationStructureKHR tlas = VK_NULL_HANDLE;
-    VkDescriptorSet textures = VK_NULL_HANDLE;           // of the TextureTable
-    VkDeviceAddress vertices = 0, indices = 0, instances = 0, materials = 0;
-    PathEnvironment environment;
-    VkDeviceAddress triangles = 0, first_triangles = 0;  // FastTriangles; 0: not there
-    bool shared_triangles = false;                       // FastTriangles::placed
-    LightListRef lights;                                 // may be empty
-    RainData rain;                                       // for the rings on puddles
-    bool deforms = false;                                // something in it has a skin that moves
-    bool clear = false;                                  // there are clear bodies: solid glass, water
-    std::vector<VkRect2D> clear_areas, pool_areas;       //   in this frame at most here on the screen, those in the pool's own water apart; for real-time paths
-    VkDeviceAddress water = 0;                           // the pool among them, if one is known (water.h),
-    uint32_t water_moment = 0;                           //   and this number changes whenever its surface has
-    bool leaves = false;                                 // there are leaves that light goes through, or things without a skin
-    bool panes = false;                                  // there is thin glass,
-    std::vector<VkRect2D> pane_areas;                    //   and in this frame at most here (panes.h),
-    PaneSheets pane_sheets;                              //   on the screen and in the world; for real-time paths
-    bool moves = false;                                  // something in it does,
-    uint32_t version = 0;                                //   and this number changes whenever it has
-    WaysRef ways;                                        // how far things have come that rays meet
-    AirNearData air;                                     // between the things, only with a time of day
-    CloudShade shade;                                    // where clouds take the sun away
-};
-struct PathLight {
-    glm::vec4 to_sun = {};           // xyz: unit vector, w: the sun's apparent radius, as a tangent; 0: a point
-    glm::vec4 sun_light = {};        // rgb: light arriving from the sun, w: strength of the environment
-};
 
 // Must match PathFrame in shaders/pathtrace.slang.
 struct PathFrame {

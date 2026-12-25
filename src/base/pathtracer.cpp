@@ -152,12 +152,6 @@ std::string path_settings_less(const PathSettings& wanted, const PathSettings& t
     return less;
 }
 
-PathEnvironment path_environment(const Environment& environment)
-{
-    const EnvironmentRef ref = environment_ref(environment);
-    return {ref.texels, ref.rows, ref.columns, ref.size, ref.params};
-}
-
 bool pathtracer_create(Gpu& gpu, VkDescriptorSetLayout textures, PathTracer& out)
 {
     const VkDescriptorSetLayoutBinding bindings[] = {

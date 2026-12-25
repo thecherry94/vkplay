@@ -556,6 +556,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/accel.*`, `accel_plan.*` | Acceleration structures; their CPU-side checks |
 | `src/base/gbuffer.*` | The G-buffer |
 | `src/base/pathtracer.*` | The reference path tracer: sum of samples, limits per frame and dispatch |
+| `src/base/path_scene.h` | `PathScene` and `PathLight`: what every pass that sends rays is told |
 | `src/base/realtime_paths.*`, `material_split.slang` | Real-time paths: the noisy images (documented in the header, Ray Reconstruction reads them too), limits, putting the picture together |
 | `src/base/denoiser.*` | Our denoiser; tested on a calculated world in `tests/denoiser` |
 | `src/base/layouts.*` | Descriptor sets and pipeline layouts in one line, the entries of push descriptors, the scene for rays among them |

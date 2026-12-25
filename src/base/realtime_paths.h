@@ -10,7 +10,7 @@
 #include "base/gbuffer.h"
 #include "base/image.h"
 #include "base/panes.h"
-#include "base/pathtracer.h"   // PathScene, PathLight, PathFrame
+#include "base/pathtracer.h"   // PathFrame
 
 #include <cstdint>
 #include <functional>

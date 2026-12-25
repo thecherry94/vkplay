@@ -5,7 +5,7 @@
 
 #include "base/buffer.h"
 #include "base/gpu_timers.h"
-#include "base/pathtracer.h"   // PathScene
+#include "base/path_scene.h"
 #include "base/world_ray.h"
 
 #include <span>
