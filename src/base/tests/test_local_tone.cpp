@@ -140,7 +140,8 @@ struct Slow {
     double areas(double x) const
     {
         const auto bent = [](double d) { return d <= 0 ? 0 : d < 1.5 ? d * d / 3 : d - 0.75; };
-        return x - strength * bent(x - above) + 0.6 * strength * bent(below - x);
+        const auto moved = [&](double d) { return bent(d) - bent(d - 4.5); };
+        return x - strength * moved(x - above) + 0.6 * strength * moved(below - x);
     }
     // What becomes of the picture; `sizes`: of images in the chain.
     Plane operator()(const Plane& x, size_t sizes) const
@@ -322,6 +323,20 @@ void areas_come_closer(uint32_t mistake = 0)
         }
         expect(least > 0.8, text("waves of %3.0f pixels keep %.0f %% of their contrast", length, 100 * least));
     }
+}
+
+// Lamps in a dark street, and the black under a cart.
+void lamps_stay_lamps(uint32_t mistake = 0)
+{
+    std::printf("lamps stay lamps, and black stays black\n");
+    CpuImage picture = picture_of({640, 360}, [](double u, double v) {
+        if (std::hypot((u - 0.3) * 1.78, v - 0.4) < 0.08) return 7.0;
+        return std::hypot((u - 0.7) * 1.78, v - 0.6) < 0.15 ? -10.0 : -2.0;
+    });
+    const Shown s = shown(picture, {.mistake = mistake});
+    const double lamp = s.after[size_t{144} * 640 + 192], black = s.after[size_t{216} * 640 + 448];
+    expect(lamp > 4.5, text("a lamp 7 stops above grey is shown %.2f above it", lamp));
+    expect(black < -8, text("a hole 10 stops below grey is shown %.2f below it", -black));
 }
 
 void brighter_stays_brighter(uint32_t mistake = 0)
@@ -593,6 +608,7 @@ int main(int argc, char** argv)
         even_pictures_stay();
         even_light_is_left_alone();
         areas_come_closer();
+        lamps_stay_lamps();
         brighter_stays_brighter();
         no_side_is_favoured();
         every_size_looks_alike();
@@ -612,6 +628,7 @@ int main(int argc, char** argv)
         must_notice(668, "areas do not wait for the exposure", no_pumping);
         must_notice(669, "bright pictures are drawn towards grey", even_pictures_stay);
         must_notice(670, "the nearest brightness, not between two", as_the_slow_version);
+        must_notice(671, "lamps are drawn towards grey without an end", lamps_stay_lamps);
         expect(CpuImage::faults == 0, "no access outside a picture");
     } else {
         Gpu gpu;

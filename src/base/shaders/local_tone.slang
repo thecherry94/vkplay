@@ -45,7 +45,7 @@ static const uint kGlowAdded = 8;    // as in tonemap.slang
 
 // Deliberate mistakes (--set break=N).
 static const uint kFlat = 660, kHalo = 661, kGreyDecides = 662, kNoGlow = 663, kShifted = 664, kUnexposed = 665, kPlainEnlarging = 666,
-                  kBrokenSpreads = 667, kNoLow = 669, kNearestBrightness = 670;
+                  kBrokenSpreads = 667, kNoLow = 669, kNearestBrightness = 670, kNoEnd = 671;
 
 static const float kGrey = -2.473931;                 // log2(0.18)
 static const uint kCount = 7;                         // brightnesses,
@@ -55,9 +55,11 @@ static const float kLimit = 14;                       // stops; what is further 
 
 // book-begin: areas
 // Bright areas come closer to middle grey, dark ones closer to what the eye has got used to, and that more weakly:
-// night stays night. An even picture stays as it is, whatever its brightness: then all of it is `seen` and `low`.
+// night stays night. An even picture stays as it is, whatever its brightness: then all of it is `seen` and `low`. And it ends somewhere: the
+// sun and lamps are not areas that should come closer, but what they are, and black stays black.
 static const float kBend = 0.75;                      // stops: the curve turns over twice this distance
 static const float kLift = 0.6;                       // of `strength`, for dark areas
+static const float kReach = 4.5;                      // stops: what is further away than that is moved no further
 
 struct Middle {
     float below, above;                               // from here on areas get lighter, and from here on darker
@@ -71,7 +73,8 @@ Middle middle()
 }
 
 float bent(float d) { return d <= 0 ? 0 : d < 2 * kBend ? d * d / (4 * kBend) : d - kBend; }
-float areas(float x, Middle m) { return x - push.strength * bent(x - m.above) + push.strength * kLift * bent(m.below - x); }
+float moved(float d) { return bent(d) - (push.mistake == kNoEnd ? 0 : bent(d - kReach)); }
+float areas(float x, Middle m) { return x - push.strength * moved(x - m.above) + push.strength * kLift * moved(m.below - x); }
 // book-end: areas
 
 // book-begin: remap
