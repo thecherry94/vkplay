@@ -35,11 +35,20 @@ A few words are used from the first page on:
   piece of a triangle that falls on one pixel is a **fragment**.
 - To **trace a ray** is to ask what a straight line meets first. Parts 0
   to 2 only rasterize; rays begin in [part 3](../03-first-rays/01-acceleration-structures.md).
+- A **pass** is one stretch of the work on a frame: it reads what earlier
+  passes have made and fills an image or two. The first triangle needs a
+  single pass, a street at night more than twenty.
 - A **texel** is one pixel of an image that is laid onto a surface.
 - **sRGB** is the usual way to store colours in 8 bits. Its numbers are
   not proportional to light: half of the light is stored as 188 of 255,
   not as 128. A value that *is* proportional to light is called
   **linear**. Many wrong pictures come from mixing up the two.
+
+The program itself has two halves. The *foundation* (`src/base`) holds
+what every picture needs: the window, the GPU, files, tests, later the
+light. A *scene* (`src/scenes`) is what is drawn with it. There are three.
+`triangle` belongs to part 0 and `shapes` to part 1. `model` shows any 3D
+model from a file and is the one that everything from part 2 on is about.
 
 ## How a chapter is built
 
@@ -62,7 +71,8 @@ A paragraph that begins with GAP names a measurement or a picture that is still
 missing.
 
 If a chapter's *Details* become too much, go on to *Checking it* and come back
-later. Three chapters are clearly harder than those before them: [Frames and
+later. From part 4 on there is more mathematics everywhere. Before that, three
+chapters are clearly harder than their neighbours: [Frames and
 the swapchain](../00-foundation/04-frames-and-swapchain.md), [Physically based
 materials](../02-real-scenes/02-physically-based-materials.md) and
 [Acceleration structures](../03-first-rays/01-acceleration-structures.md).
@@ -82,21 +92,21 @@ are none of these, its labels say so.
 
 The listings show the program as it is today, not as it was when the
 chapter was written. Early chapters therefore contain a few lines that
-only later chapters explain. Pass over them. Listings that have changed
-since their part was finished are marked, and each finished part has a tag
-in the repository that brings back the code of that time, for example
+only later chapters explain. Pass over them. Parts 0 to 3 are finished, and
+each has a tag in the repository that brings back the code of that time.
+Listings that have changed since then are marked. For example
 
     git switch --detach step-1-interactive-core
 
-A **step** is a stage of the program, a **part** is the piece of the book
+shows the program as part 1 describes it. A **step** is a stage of the program, a **part** is the piece of the book
 about it. They carry the same number.
 
 ## Trying it yourself
 
-The program is built on Windows 11 with a graphics card that supports
-Vulkan 1.4; from part 3 on the card must also support ray tracing. A
-script installs the tools (it asks for administrator rights), another one
-builds everything:
+The program runs on Windows 11 and on Linux. It needs a graphics card that
+supports Vulkan 1.4 and ray tracing. (Up to the tag of step 2 it did without
+the rays.) On Windows a script installs the tools (it asks for administrator
+rights), another one builds everything:
 
     scripts/setup-toolchain.ps1
     scripts/build.ps1
@@ -110,6 +120,17 @@ Hold the right mouse button to look around, move with W A S D, leave with
 Esc. The commands beside the screenshots in this book work the same way. Later chapters
 write only the program's name, such as `vkplay`: the programs are in `build/debug` and, much
 faster, in `build/release`. A command that goes on in an indented line is one command.
+
+On Linux everything but the graphics driver lives in a container. `docs/linux.md` in
+the repository says how to set that up. Then one script does the rest:
+
+    scripts/dev.sh build debug
+    scripts/dev.sh run debug --scene shapes --screenshot out/shot.png
+    scripts/dev.sh run debug --scene shapes
+
+So where the book writes `build/debug/vkplay.exe`, write `scripts/dev.sh run debug`, and for
+`build/release/vkplay.exe` just `scripts/dev.sh run`. Paths must lie inside the project; the folder
+`out/` is there for your pictures.
 
 The best exercise needs no preparation: break something. Turn a sign around,
 leave a line out, and guess what the picture will do before you look. Keep to
@@ -129,4 +150,6 @@ tells.
   *v* the direction to the viewer, all of length one. n · l is their dot
   product.
 - GPU times were measured on a laptop with an NVIDIA RTX 2000 Ada and an
-  Intel Arc graphics chip. Expect other numbers and similar proportions.
+  Intel Arc graphics chip, from part 5 on also on a desktop computer with an
+  RTX 3080; the chapter says which. Expect other numbers and similar
+  proportions.
