@@ -59,7 +59,9 @@ enum FastFeature : uint32_t {
 static_assert(kLastFeature < 1 << 24, "the frame's data carry them in a float, which is exact only that far");
 // What pathfast.slang does; the others need no other shader.
 constexpr uint32_t kFastInShader = kCompactHits | kTextureCones | kEarlyRoulette | kSmallGroups | kMovingHits | kDeformingHits;
-// And realtime_paths.slang. The other path tracers have nothing to share.
+// And what it is told of the scene. Other bits would only make a second pipeline that does the same.
+constexpr uint32_t kSceneInPathfast = kLampsInShader | kWetInShader | kPanesInShader | kLeavesInShader;
+// What realtime_paths.slang does. The other path tracers have nothing to share.
 constexpr uint32_t kFastInRealtime = kFastInShader | kOneLaterRay | kOneVisibleRay | kOneLamp;
 // What `fast` stands for there, judged by films (tools/films): behind a filter
 // a little more noise is hardly seen, and time counts.

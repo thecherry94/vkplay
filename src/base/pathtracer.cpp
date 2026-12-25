@@ -81,7 +81,7 @@ uint32_t rows_per_dispatch(VkExtent2D extent, const PathSettings& s)
 VkPipeline fast_pipeline(Gpu& gpu, PathTracer& tracer, uint32_t features)
 {
     if ((features & kFastInShader) == 0) return VK_NULL_HANDLE;
-    const uint32_t in_shader = features & (kFastInShader | kLampsInShader | kWetInShader | kPanesInShader);
+    const uint32_t in_shader = features & (kFastInShader | kSceneInPathfast);
     const auto [entry, added] = tracer.fast.try_emplace(in_shader, VkPipeline{VK_NULL_HANDLE});
     if (added && !compute_pipeline_create(gpu, "pathfast.spv", features & kSmallGroups ? "cs_fast_small" : "cs_fast", tracer.layout, entry->second, in_shader)) {
         log_error("path tracer: no pipeline for {}, the reference is used instead", fast_text(in_shader));
