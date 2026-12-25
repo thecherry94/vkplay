@@ -59,7 +59,7 @@ The *deepest* first: it is the piece right beside him. The first version took th
 **People** are not walls. Each ray gives two answers: the nearest thing that stays where it is, and, if it comes earlier, the nearest thing that can move. First those that move push, then the walls, so that the walls have the last word. Nobody can push the walker into one. If
 somebody comes along who is stronger than the space that is left, he walks through the camera. That is bad, but he is a recording and cannot see us.
 
-And people are soft at the edge. A wall stops whoever walks into it at once, as it should. But when somebody's elbow brushed past, the camera jumped aside by a centimetre and a half, in a single frame. So the last five centimetres before a person do not stop anybody. In them the walker makes room, as one does, within a tenth of a second.
+And people are soft at the edge. A wall stops whoever walks into it at once, as it should. But when somebody's elbow brushed past, the camera jumped aside by a centimetre and a half, in a single frame. So the last five centimetres before a person do not stop anybody. In them the walker makes room, as one does, within a tenth of a second: back, and to the side on which there is less of the other. If somebody comes straight on, to the right.
 
 **Falling** is a real fall, with 9.81 metres per second squared. A jump is 37 centimetres high. When the feet arrive, the *eyes* go on as fast as before, and a spring catches them, like knees:
 
@@ -179,6 +179,9 @@ ground: 1.70 metres higher. All other rays were checked for such steps. This one
 
 **One jump and never again.** A walker had jumped onto a counter in a shop and from there into the gap behind it, which was narrower than he. Both walls pushed, the rule said *not where it gets worse*, and everywhere it got a little worse. Now a move is allowed if it does not get worse than it is *already*. Another sat under a shelf, where he
 had arrived in the middle of a jump, and could not leave because standing he was too tall. That one gave us the key for kneeling.
+
+**Pushed down the street.** The test with somebody who walks into the walker had passed from the first day. Then half an hour among the people of the town, and twice somebody walked right through his eyes. They had come from behind, exactly in his line, and a little faster than a wall may push. The test had known one speed, and had let that person pass ten centimetres beside
+him. What is more, whoever came slowly enough did not pass at all, but pushed him along before him like a trolley. So now he steps aside, and the test has three speeds, three lines, and somebody who stands or walks.
 
 **A rubber band.** Half way up the iron stairs of the lane somebody stood still, although nothing touched him. Every other frame he went two centimetres forward and was thrown back. A ray from above had found something at a distance of 30 centimetres, just as much as he needs. But it only knows that the thing begins somewhere *before* that place. Taken at its word it pushed him back to where he had
 been when he asked. Now such an answer may stop him, but it cannot move him.

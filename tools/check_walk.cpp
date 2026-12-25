@@ -43,7 +43,8 @@ struct Report {
     std::map<std::string, std::pair<int, std::string>> wrong;     // what, how often, where first
     std::set<std::pair<int, int>> places;                         // squares of a metre he has been to
     double seconds = 0, metres = 0, slowest = 0;
-    int put_back = 0, freed = 0, jumps = 0, close = 0;
+    vec3 slowest_at = {};
+    int put_back = 0, freed = 0, jumps = 0, close = 0, turns = 0;
     float highest = -1e9f, closest = 9;
     int meetings = 0;                                             // how often somebody was closer to his eyes than 40 cm
     float apart = 9, nearest = 0.4f;                              // from somebody: now, and at worst
@@ -117,6 +118,8 @@ Report walk(Scene& scene, vec3 from, double seconds, uint32_t seed, uint32_t mis
     vec3 before = from, place = from, last = from;
     double since = 0, stood = 0;
     int close_for = 0;
+    vec3 was = from, last_way = {};
+    double turned[6] = {-1, -1, -1, -1, -1, -1};
     for (uint64_t frame = 0; static_cast<double>(frame) * kDt < seconds; ++frame) {
         const double time = static_cast<double>(frame) * kDt;
         auto& slot = asked[frame % 2];
@@ -149,6 +152,14 @@ Report walk(Scene& scene, vec3 from, double seconds, uint32_t seed, uint32_t mis
         }
 
         // book-begin: never
+        // He does not tremble: six times back and forth within a second, by more than 5 mm in a frame.
+        const vec3 way = (pose.position - was) * vec3(1, 0, 1);
+        if (frame > 4 && glm::length(way) > 5e-3f && glm::length(last_way) > 5e-3f && glm::dot(way, last_way) < 0) {
+            ++report.turns;
+            if (time - turned[report.turns % 6] < 1) report.tell("he trembles", time, w, pose);
+            turned[report.turns % 6] = time;
+        }
+        was = pose.position, last_way = way;
         // Nothing may stay closer to his eyes than the corners of the near plane. A thin rod that slips between the rays while
         // he jumps past it does so for some frames; that is counted, and is a mistake only if it lasts for a fifth of a second.
         if (frame % 4 == 0) {
@@ -200,7 +211,7 @@ Report walk(Scene& scene, vec3 from, double seconds, uint32_t seed, uint32_t mis
             if (closest < 0.10f) report.tell("somebody walks through him", time, w, pose);
         }
         if (glm::distance(place, w.feet) > kPlace) place = w.feet, since = time;
-        report.slowest = std::max(report.slowest, time - since);
+        if (time - since > report.slowest) report.slowest = time - since, report.slowest_at = w.feet;
         if (time - since > kStuck) {
             report.tell("he is stuck", time, w, pose);
             ++report.freed;
@@ -220,7 +231,12 @@ int replay(const Scene& scene, CameraPose pose, const CameraPath& path, uint32_t
     Walker w = walker_begin(pose);
     std::array<WorldRay, kWalkerRays> asked[2];
     std::vector<WorldHit> hits(kWalkerRays);
+    int turns = 0;                      // how often he went back where he had just come from, by more than 5 mm
+    vec3 before = {}, last_way = {};
     for (uint32_t frame = 0; frame < frames; ++frame) {
+        const vec3 way = (pose.position - before) * vec3(1, 0, 1);
+        turns += frame > 1 && glm::length(way) > 5e-3f && glm::length(last_way) > 5e-3f && glm::dot(way, last_way) < 0;
+        before = pose.position, last_way = way;
         FlyInput input;
         if (frame >= 2) {
             for (uint32_t i = 0; i < kWalkerRays; ++i) hits[i] = felt_answer(scene.felt, asked[frame % 2][i]);
@@ -228,7 +244,21 @@ int replay(const Scene& scene, CameraPose pose, const CameraPath& path, uint32_t
             input = {.move = path.step, .look = {path.degrees, 0}, .fast = path.fast};
         }
         walker_step(w, input, pose, kDt);
-        if (trace && frame + 8 > frames) std::printf("frame %u: %.4f %.4f %.4f, %.3f %.3f m/s\n", frame, w.feet.x, w.feet.y, w.feet.z, w.velocity.x, w.velocity.z);
+        if (trace && frame > 0) {
+            std::printf("frame %u: %.4f %.4f %.4f %s, %u ground;", frame, w.feet.x, w.feet.y, w.feet.z, w.stands ? "" : "in the air", w.ground_count);
+            for (uint32_t i = 0; i < w.wall_count; ++i) {
+                const Walker::Wall& wall = w.walls[i];
+                const vec2 at = vec2(w.feet.x, w.feet.z) - wall.centre;
+                const float half2 = glm::dot(wall.half, wall.half), along = half2 > 0 ? std::clamp(glm::dot(at, wall.half) / half2, -1.0f, 1.0f) : 0.0f;
+                const vec2 there = wall.half * along - at;      // the closest point of it, from him
+                if (const float away = glm::length(there); away < wall.radius + 0.004f) std::printf(" (%.3f %.3f %s r %.2f high %.2f top %.2f, %.3f)", there.x, there.y, half2 > 0 ? "piece" : "point", wall.radius, wall.height < -9 ? -9 : wall.height, wall.top > 9 ? 9 : wall.top, away);
+            }
+            for (uint32_t i = 0; i < w.moving_count; ++i) {
+                const vec2 there = w.moving[i].centre - vec2(w.feet.x, w.feet.z);
+                if (glm::length(there) < w.moving[i].radius) std::printf(" [%.3f %.3f high %.2f, %.3f]", there.x, there.y, w.moving[i].height, glm::length(there));
+            }
+            std::printf("\n");
+        }
         walker_rays(w, asked[frame % 2]);
     }
     if (trace) {
@@ -243,6 +273,7 @@ int replay(const Scene& scene, CameraPose pose, const CameraPath& path, uint32_t
             if (hit.t >= 0 && r.direction.y > 0) std::printf("%.2f high at %.2f %.2f, up: %.3f '%s'\n", r.from.y, r.from.x, r.from.z, hit.t, m.materials[m.primitives[m.instances[hit.instance].primitive].material].name.c_str());
         }
     }
+    std::printf("he trembled %d times\n", turns);
     std::printf("he %s at %.4f %.4f %.4f\n", w.stands ? "stands" : "is in the air", w.feet.x, w.feet.y, w.feet.z);
     return 0;
 }
@@ -304,8 +335,8 @@ int main(int argc, char** argv)
     int wrong = 0;
     for (size_t i = 0; i < reports.size(); ++i) {
         const Report& r = reports[i];
-        std::printf("walker %zu: %.0f minutes, %.0f m, %zu square metres seen, up to %.2f m high, %d jumps, at most %.0f s in one place, put back %d times\n", i, r.seconds / 60, r.metres,
-                    r.places.size(), r.highest, r.jumps, r.slowest, r.put_back);
+        std::printf("walker %zu: %.0f minutes, %.0f m, %zu square metres seen, up to %.2f m high, %d jumps, at most %.0f s in one place (%.2f %.2f %.2f), %d times thrown back, put back %d times\n", i, r.seconds / 60, r.metres,
+                    r.places.size(), r.highest, r.jumps, r.slowest, r.slowest_at.x, r.slowest_at.y, r.slowest_at.z, r.turns, r.put_back);
         if (r.meetings > 0) std::printf("  %d times somebody came closer than 40 cm to his eyes, at worst %.0f mm\n", r.meetings, 1000 * r.nearest);
         if (!r.what.empty()) std::printf("  in %d of %.0f looks something was close to his eyes, up to %.0f mm; the last one was '%s'\n", r.close, r.seconds * kRate / 4, 1000 * r.closest, r.what.c_str());
         for (const auto& [what, how] : r.wrong) std::printf("FAIL %s, %d times, first %s\n", what.c_str(), how.first, how.second.c_str()), wrong += how.first;

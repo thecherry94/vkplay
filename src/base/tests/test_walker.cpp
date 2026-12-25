@@ -230,6 +230,26 @@ void kerbs()
     at_all_rates("  onto 95 cm", wall, at(0, 0), 5, jump, 0.03f, [](const Walk& w, int) { CHECK(w.end().y == 0 && w.end().z > -1.8f, "%.3f %.3f", w.end().y, w.end().z); });
 }
 
+// One crate beside another. Whether the second is too high for a step must not depend on how he happens to stand: he would
+// tremble between the two answers.
+void crates()
+{
+    for (const float second : {0.58f, 0.62f, 0.64f, 0.66f, 0.70f, 0.80f}) {
+        const World world = floor_and({{{-0.4f, 0, -2.45f}, {0.4f, 0.30f, -2}}, {{-0.4f, 0, -2.9f}, {0.4f, second, -2.45f}}});
+        for (int stops = 100; stops < 140; ++stops) {          // wherever he stops
+            const Walk w = walk(world, at(0.05f, 0), 60, 3.5, [&](double t, const Walker&) { return t < stops / 60.0 ? forward() : FlyInput{}; });
+            float trembles = 0;
+            for (size_t i = w.moments.size() - 30; i < w.moments.size(); ++i) trembles = std::max(trembles, glm::distance(w.moments[i].eyes, w.moments[i - 1].eyes));
+            CHECK(trembles < 1e-3f, "before a crate of %.0f cm he trembles by %.1f mm, at %.3f %.3f", 100 * second, 1000 * trembles, w.end().y, w.end().z);
+        }
+        // And while he goes on pushing against it.
+        const Walk w = walk(world, at(0.05f, 0), 60, 4, [](double, const Walker&) { return forward(); });
+        float back = 0;
+        for (size_t i = 60; i < w.moments.size(); ++i) back = std::max(back, w.moments[i].feet.z - w.moments[i - 1].feet.z);
+        CHECK(back < 2e-3f, "before a crate of %.0f cm he is thrown back by %.1f mm", 100 * second, 1000 * back);
+    }
+}
+
 void stairs()
 {
     // Ordinary ones, and those of the lane: iron treads with nothing between them, 50 degrees steep.
@@ -476,7 +496,7 @@ void somebody()
         for (const Moment& m : w.moments) CHECK(0.4f - m.feet.z > 0.25f, "%.3f from the wall at %.2f", 0.4f - m.feet.z, m.time);
     });
     at_all_rates("  in a niche", floor_and({body(from, speed), {{-9, 0, 0.4f}, {9, 4, 1}}, {{-1, 0, -0.8f}, {-0.4f, 4, 0.4f}}, {{0.4f, 0, -0.8f}, {1, 4, 0.4f}}}), at(0, 0), 5, none, 0.60f, [&](const Walk& w, int) {
-        for (const Moment& m : w.moments) CHECK(0.4f - m.feet.z > 0.25f && (m.feet.z < -0.8f || std::abs(m.feet.x) < 0.15f), "%.3f %.3f at %.2f", m.feet.x, m.feet.z, m.time);
+        for (const Moment& m : w.moments) CHECK(0.4f - m.feet.z > 0.20f && (m.feet.z < -0.8f || std::abs(m.feet.x) < 0.15f), "%.3f %.3f at %.2f", m.feet.x, m.feet.z, m.time);
     });
     // He walks around somebody who stands there.
     at_all_rates("around somebody", floor_and({body({0.30f, 0, -2}, {0, 1e-9f, 0})}), at(0, 0), 5, [](double, const Walker&) { return forward(); }, 0.40f, [&](const Walk& w, int) {
@@ -518,7 +538,7 @@ int main(int argc, char** argv)
         const char* name;
         void (*run)();
     };
-    constexpr Scene kScenes[] = {{"floor", open_floor}, {"kerbs", kerbs}, {"stairs", stairs}, {"walls", walls}, {"thin things", thin_things},
+    constexpr Scene kScenes[] = {{"floor", open_floor}, {"kerbs", kerbs}, {"crates", crates}, {"stairs", stairs}, {"walls", walls}, {"thin things", thin_things},
                                  {"ground", ground}, {"falling", falling}, {"beginning", beginning}, {"somebody", somebody}};
     if (argc > 2) g_trace_what = argv[2], g_trace_rate = argc > 3 ? std::atoi(argv[3]) : 60;
     for (const Scene& s : kScenes) s.run();

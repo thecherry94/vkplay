@@ -44,6 +44,7 @@ struct Walker {
     glm::vec3 feet = {};
     glm::vec3 velocity = {};               // metres per second; y only while falling
     bool stands = false;
+    float level = 0;                       // the highest thing that he stands on; on a ramp his feet are lower
     float tall = kBodyHeight;              // less while he kneels
     // Knees: how far the eyes are above or below where they belong, and how fast that changes.
     float eyes_off = 0, eyes_speed = 0;
@@ -58,14 +59,27 @@ struct Walker {
     struct Wall {
         glm::vec2 centre, half;            // a short piece of it, seen from above
         float radius;                      // the closest the body's middle gets to it
+        float soft;                        // the last part of that is soft: somebody who comes along
         float top;                         // if it is known how high it is: whoever jumps may get onto it
+        float height;                      // where on it the ray was that found it
     };
     struct Ground {
         glm::vec2 at;
         float height, share;               // share: of the area around him that this one stands for
     };
-    using Walls = std::array<Wall, kWalkerDirections * (kWalkerHeights.size() + 2)>;
-    Walls walls, moving;                   // and things that can move, which are not where they were seen for long
+    // Thin things, such as a post, a spoke, somebody's sleeve, slip between the rays from time to time. So he remembers them.
+    // Without that he would be held up, get on, and be held up again. Forever what stays, as long as it is close, and for a
+    // moment what can move.
+    struct Memory {
+        Wall wall;
+        bool moves;
+        float since, seen;                 // for the first and the last time, by `clock`
+    };
+    std::array<Memory, 128> memory;
+    uint32_t memory_count = 0;
+    float clock = 0;                       // seconds since he began
+    using Walls = std::array<Wall, kWalkerDirections * (kWalkerHeights.size() + 2) + 128>;
+    Walls walls, moving;                   // what there is this time, and what he remembers
     uint32_t wall_count = 0, moving_count = 0;
     std::array<Ground, kWalkerDirections * kWalkerRings.size() + 1> ground;
     uint32_t ground_count = 0;
