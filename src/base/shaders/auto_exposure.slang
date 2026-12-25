@@ -14,6 +14,7 @@ struct Memory {
     uint histogram[kBins];
     float stops;                        // what the picture is multiplied by, as a power of two ...
     float factor;                       // ... and as a number
+    float seen, low;                    // brightness of the scene, and of its darker part, to which the eye has got used; for local_tone.slang
 };
 
 // Must match ExposurePush in base/auto_exposure.h.
@@ -32,7 +33,7 @@ struct Push {
 [[vk::binding(1, 0)]] SamplerState between;
 
 // Deliberate mistakes (--set break=N).
-static const uint kEverythingCounts = 116, kSpeedsSwapped = 117;
+static const uint kEverythingCounts = 116, kSpeedsSwapped = 117, kSeenAtOnce = 668;
 
 void add_to(uint* counter, uint amount)
 {
@@ -79,6 +80,21 @@ void cs_gather(uint3 id : SV_DispatchThreadID)
 }
 // book-end: measure
 
+// The mean of the logarithm for the pixels from here to there, lined up from dark to bright.
+static const float kLowFrom = 0.1, kLowTo = 0.4;    // shares of the pixels: a meadow below a sky, but not its black corners
+float mean_between(float from, float to)
+{
+    float before = 0, taken = 0, sum = 0;
+    for (uint i = 0; i < kBins; ++i) {
+        const float next = before + push.memory->histogram[i];
+        const float part = max(min(next, to) - max(before, from), 0);
+        taken += part;
+        sum += part * i;
+        before = next;
+    }
+    return kLowest + sum / max(taken, 1) / kPerStop;
+}
+
 // book-begin: adapt
 [shader("compute")]
 [numthreads(1, 1, 1)]
@@ -111,5 +127,13 @@ void cs_adapt()
     push.memory->stops = stops;
     push.memory->factor = exp2(stops);
     *push.report = float2(stops, brightness);
+
+    // Whoever makes areas alike (local_tone.slang) goes by the same brightness, got used to in the same time. Were it always that of
+    // this frame, everything would jump one way first and then follow the exposure the other way.
+    const bool lighter = (brightness > push.memory->seen) != (push.mistake == kSpeedsSwapped);
+    const float gone = push.mistake == kSeenAtOnce ? 1 : lighter ? push.to_lighter : push.to_darker;
+    const float low = mean_between(count * kLowFrom, count * kLowTo);
+    push.memory->seen = gone >= 1 ? brightness : lerp(push.memory->seen, brightness, gone);
+    push.memory->low = gone >= 1 ? low : lerp(push.memory->low, low, gone);
 }
 // book-end: adapt

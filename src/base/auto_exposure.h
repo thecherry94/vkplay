@@ -9,6 +9,8 @@
 
 #include <glm/glm.hpp>
 
+#include <cstddef>
+
 struct ExposureSettings {
     // 1: a night comes out as light as a day. 0.8 leaves a fifth of the
     // difference, in stops, so that night stays night.
@@ -29,7 +31,9 @@ constexpr uint32_t kExposureBins = 128, kExposureCopies = 8;
 struct ExposureMemory {
     uint32_t counted[kExposureBins * kExposureCopies];
     uint32_t histogram[kExposureBins];
+    // What local_tone.slang calls Eye:
     float stops, factor;
+    float seen, low;    // brightness of the scene and of its darker part, log2 of the light, before exposure; followed as slowly as the stops
 };
 // Must match Push there.
 struct ExposurePush {
@@ -62,6 +66,8 @@ void auto_exposure_destroy(Gpu& gpu, AutoExposure& exposure);
 
 // Records the passes. `hdr`: SHADER_READ_ONLY_OPTIMAL and readable by compute
 // shaders. Returns the address of a float, readable by fragment shaders: the
-// factor for this very picture. In a frame without it, set `fresh`.
+// factor for this very picture. In a frame without it, set `fresh`. With a strength of 0 it only looks: what it has seen lies at
+// exposure_eye, readable by compute shaders behind a barrier.
 VkDeviceAddress auto_exposure_draw(Gpu& gpu, AutoExposure& exposure, VkCommandBuffer cmd, uint32_t slot, const GpuImage& hdr,
                                    const ExposureSettings& settings, float dt, bool cut);
+inline VkDeviceAddress exposure_eye(const AutoExposure& exposure) { return exposure.memory.address + offsetof(ExposureMemory, stops); }

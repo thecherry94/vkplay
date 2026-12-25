@@ -31,6 +31,9 @@ struct Material {
     glm::vec3 leaf_tint = glm::vec3(1); //   in its colour times this
     bool bare = false;                  // it has no skin that mirrors
 };
+// Cloth or paper so thin that this share of the light comes out on the far side. Seen from the side of the light it
+// stays as it was given: its colour is raised by what gets away, as far as cloth can be that white.
+Material thin(Material cloth, float share);
 
 struct Part {
     std::string material;

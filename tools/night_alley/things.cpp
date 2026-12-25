@@ -310,7 +310,7 @@ void crates_and_boxes()
     cardboard(at(1.95f, kFoot + 0.3615f, 0.43f) * turn_y(-9), {0.38f, 0.26f, 0.33f}, true);
     cardboard(at(1.92f, kFoot, -0.12f) * turn_y(-6), {0.40f, 0.30f, 0.44f}, false);
     cardboard(at(1.94f, kFoot, -11.9f) * turn_y(8), {0.50f, 0.40f, 0.42f}, false);
-    bin(at(-1.92f, kFoot, -7.05f) * turn_y(90), "plastic green");
+    bin(at(-1.915f, kFoot, -7.05f) * turn_y(90), "plastic green");
     bin(at(-1.90f, kFoot, -7.72f) * turn_y(86), "plastic green");
     bin(at(1.90f, kFoot, -15.3f) * turn_y(-88), "plastic dark");
 }

@@ -27,7 +27,7 @@ if (Test-Path (Join-Path $root "build/release/unfinished")) {
 
 # One path per pixel, cleaned up and enlarged by Ray Reconstruction. Without
 # DLSS the program takes our own denoiser and says so.
-$options = @("--set", "renderer=2", "--set", "upscaler=3", "--set", "quality=3", "--size", "1920x1080", "--on-foot")
+$options = @("--set", "renderer=2", "--set", "upscaler=3", "--set", "quality=3", "--set", "local_tone=0.5", "--size", "1920x1080", "--on-foot")
 if ($Scene -eq "land") {
     # An afternoon in June. This scene is not in Git: it is made here, at first and whenever its program has changed.
     $folder = Join-Path $root "assets/made/land"
@@ -41,7 +41,7 @@ if ($Scene -eq "land") {
     $person = Join-Path $root "assets/downloaded/town_person/town_person.gltf"
     if (Test-Path $person) { $model = $person }
     $options += @("--model", $model, "--environment", "$folder/town_sky.hdr", "--flight", "$folder/flight.txt",
-                  "--set", "sun_strength=0", "--set", "exposure=1.5", "--set", "bloom=0.05", "--set", "fog=0.04", "--set", "fog_height=6",
+                  "--set", "sun_strength=0", "--set", "exposure=1", "--set", "auto_exposure=1", "--set", "exposure_strength=0.3", "--set", "bloom=0.05", "--set", "fog=0.04", "--set", "fog_height=6",
                   "--set", "steam=1", "--set", "particles=1", "--set", "wind=1", "--set", "rain=1", "--set", "people=1")
 } elseif ($Scene -notin "court", "court-dusk") {
     $folder = Join-Path $root "assets/models/night_alley"
@@ -57,7 +57,8 @@ if ($Scene -eq "land") {
         $options += @("--set", "time_of_day=17.5", "--set", "day_speed=120", "--set", "north=100", "--set", "clouds=0.35", "--set", "stars=1",
                       "--set", "city_azimuth=180", "--set", "exposure=0.8", "--set", "auto_exposure=1", "--set", "exposure_strength=0.5", "--set", "fog=0.01")
     } else {
-        $options += @("--environment", "$folder/night_sky.hdr", "--set", "sun_strength=0", "--set", "exposure=1.5", "--set", "fog=0.04")
+        # An eye that gets used to the dark, but only by a third of the way: night stays night.
+        $options += @("--environment", "$folder/night_sky.hdr", "--set", "sun_strength=0", "--set", "exposure=1", "--set", "auto_exposure=1", "--set", "exposure_strength=0.3", "--set", "fog=0.04")
     }
     if ($Scene -in "lane", "flight") { $options += @("--set", "rain=1") }
     $options += if ($Scene -in "lane", "dry", "dusk") { @("--camera", "0.1,1.15,4.9,0,-4") } else { @("--flight", "$folder/flight.txt") }

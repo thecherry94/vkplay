@@ -24,6 +24,7 @@ public struct AirLight {
 };
 
 float pow2(float x) { return x * x; }
+public float brightness(float3 light) { return dot(light, float3(0.2126, 0.7152, 0.0722)); }
 
 bool blocked(RaytracingAccelerationStructure world, AirLight a, float3 origin, float3 ray, float end)
 {
@@ -34,8 +35,9 @@ bool blocked(RaytracingAccelerationStructure world, AirLight a, float3 origin, f
 
 // book-begin: sun-and-sky
 // One ray to the sun and one to the surroundings. way: the direction in which
-// the camera looks.
-public float3 sun_and_sky(RaytracingAccelerationStructure world, AirLight a, float3 at, float3 way, inout Random random)
+// the camera looks. To `from` the directions towards the light are added, each times
+// its brightness.
+public float3 sun_and_sky(RaytracingAccelerationStructure world, AirLight a, float3 at, float3 way, inout Random random, inout float3 from)
 {
     const float g = a.forward, turned = a.turned_back ? -1 : 1;
     float3 light = 0;
@@ -43,6 +45,7 @@ public float3 sun_and_sky(RaytracingAccelerationStructure world, AirLight a, flo
         const float u = random_next(random);
         const float3 to_sun = towards_sun(a.to_sun.xyz, a.to_sun.w, float2(u, random_next(random)));
         if (!blocked(world, a, at, to_sun, 1e9)) light = a.sun_light.rgb * phase(g, turned * dot(way, to_sun));
+        from += to_sun * brightness(light);
     }
     // Most rays to the surroundings go where the fog turns light from, some
     // to where the surroundings are bright; divided by the chance of both
@@ -54,9 +57,18 @@ public float3 sun_and_sky(RaytracingAccelerationStructure world, AirLight a, flo
         const float3 d = by_table ? environment_sample(a.environment, pair).direction : phase_sample(g, way, pair);
         const float turned_here = phase(g, dot(way, d));
         const float chance = lerp(turned_here, environment_pdf(a.environment, d), kTableShare);
-        if (chance > 0 && !blocked(world, a, at, d, 1e9)) light += a.sun_light.w * environment_light(a.environment, d) * (turned_here / chance);
+        if (chance > 0 && !blocked(world, a, at, d, 1e9)) {
+            const float3 more = a.sun_light.w * environment_light(a.environment, d) * (turned_here / chance);
+            light += more;
+            from += d * brightness(more);
+        }
     }
     return light;
+}
+public float3 sun_and_sky(RaytracingAccelerationStructure world, AirLight a, float3 at, float3 way, inout Random random)
+{
+    float3 from = 0;
+    return sun_and_sky(world, a, at, way, random, from);
 }
 // book-end: sun-and-sky
 
@@ -64,8 +76,9 @@ public float3 sun_and_sky(RaytracingAccelerationStructure world, AirLight a, flo
 // (lights.slang), with the phase function instead of a surface. No lamp counts
 // as closer than `closest`: right beside one its light grows without end, and
 // whoever wants the mean of a space with a lamp in it would wait forever.
+// from: as above.
 public float3 lamp_at(RaytracingAccelerationStructure world, AirLight a, LightListRef list, float3 at, float3 way, float closest, uint mistake,
-                      inout Random random)
+                      inout Random random, inout float3 from)
 {
     if (list.count == 0 || list.candidates == 0) return 0;
     LampPoint kept = {};
@@ -80,7 +93,7 @@ public float3 lamp_at(RaytracingAccelerationStructure world, AirLight a, LightLi
         const float3 l = to_lamp / metres;
         const float facing = dot(p.normal, l);
         const float share = phase(a.forward, dot(way, l)) * abs(facing) / pow2(max(metres, closest));
-        const float target = share * dot(p.lamp.light, float3(0.2126, 0.7152, 0.0722)) * lamp_side(p.lamp, facing < 0);
+        const float target = share * brightness(p.lamp.light) * lamp_side(p.lamp, facing < 0);
         const float weight = target / p.density;
         if (!(weight > 0 && weight < 1e30)) continue;
         sum += weight;
@@ -91,5 +104,13 @@ public float3 lamp_at(RaytracingAccelerationStructure world, AirLight a, LightLi
         ray = to_lamp + p.normal * ((facing < 0 ? 1 : -1) * leaving_offset(p.position, at));
     }
     if (!(sum > 0) || blocked(world, a, at, ray, 1)) return 0;
-    return light_from(a.scene, kept) * (kept_share * sum / (float(candidates) * kept_target));
+    const float3 light = light_from(a.scene, kept) * (kept_share * sum / (float(candidates) * kept_target));
+    from += normalize(ray) * brightness(light);
+    return light;
+}
+public float3 lamp_at(RaytracingAccelerationStructure world, AirLight a, LightListRef list, float3 at, float3 way, float closest, uint mistake,
+                      inout Random random)
+{
+    float3 from = 0;
+    return lamp_at(world, a, list, at, way, closest, mistake, random, from);
 }

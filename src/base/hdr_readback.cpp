@@ -27,13 +27,13 @@ float small_float(uint32_t bits, int mantissa)
 // book-begin: read-back
 bool hdr_read_back(Gpu& gpu, const GpuImage& image, VkImageLayout layout, FloatImage& out, std::vector<float>* fourth)
 {
-    const bool half = image.format == VK_FORMAT_R16G16B16A16_SFLOAT, small = image.format == VK_FORMAT_B10G11R11_UFLOAT_PACK32;
-    if (!half && !small && image.format != VK_FORMAT_R32G32B32A32_SFLOAT) {
+    const bool half = image.format == VK_FORMAT_R16G16B16A16_SFLOAT, small = image.format == VK_FORMAT_B10G11R11_UFLOAT_PACK32, two = image.format == VK_FORMAT_R16G16_SFLOAT;
+    if (!half && !small && !two && image.format != VK_FORMAT_R32G32B32A32_SFLOAT) {
         log_error("cannot read an image of format {} back as light", static_cast<int>(image.format));
         return false;
     }
     const size_t pixels = size_t{image.extent.width} * image.extent.height;
-    const VkDeviceSize size = pixels * (small ? 4 : half ? 8 : 16);
+    const VkDeviceSize size = pixels * (small || two ? 4 : half ? 8 : 16);
     GpuBuffer buffer;
     if (!buffer_create(gpu, size, VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, false, buffer)) return false;
 
@@ -68,9 +68,10 @@ bool hdr_read_back(Gpu& gpu, const GpuImage& image, VkImageLayout layout, FloatI
             std::memcpy(&bits, &bytes[pixel * 4], 4);
             return channel == 0 ? small_float(bits & 0x7ff, 6) : channel == 1 ? small_float(bits >> 11 & 0x7ff, 6) : channel == 2 ? small_float(bits >> 22, 5) : 1.0f;
         }
-        if (half) std::memcpy(&h, &bytes[pixel * 8 + channel * 2], 2);
+        if (two && channel >= 2) return 0.0f;
+        if (half || two) std::memcpy(&h, &bytes[pixel * (two ? 4 : 8) + channel * 2], 2);
         else std::memcpy(&v, &bytes[pixel * 16 + channel * 4], 4);
-        return half ? glm::unpackHalf1x16(h) : v;
+        return half || two ? glm::unpackHalf1x16(h) : v;
     };
     for (size_t i = 0; i < pixels; ++i) {
         for (size_t c = 0; c < 3; ++c) out.rgb[i * 3 + c] = number(i, c);

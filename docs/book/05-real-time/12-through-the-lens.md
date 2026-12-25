@@ -95,6 +95,9 @@ time · speed, so that 30 and 144 frames per second arrive at the same moment.
 A jump of the camera is not a walk: there, and in the first frame, the new
 value holds at once.
 
+**One number for a whole picture** is not always enough: the sky above an evening meadow needs another than the grass.
+That is a step of its own, which starts from what is measured here: [Tone by area](13-tone-by-area.md).
+
 **Nobody waits.** The number is found on the GPU and used there, in the same
 frame, through the address of a buffer. The CPU gets a copy, a frame or two
 late, for the panel and for upscalers that only need a rough idea.
@@ -189,6 +192,17 @@ is also a way to try settings on a picture that took long to make:
 | 117 | the two speeds swapped | slow into the light |
 
 ## What went wrong
+
+**Off, where it was needed most.** This chapter begins with somebody who walks from a yard into a room. Our open land by day had automatic exposure, and so had the lane at dusk. The lane by night and the town did not: they had been tuned by hand, with 1.5 stops, for the view from the first step. Whoever turned round
+there and looked at a closed shop saw next to nothing. Six tenths of that picture were darker than a tenth of white, and people in the street were black shapes. A stranger listed it among the first five things. With `auto_exposure=1` and a strength of 0.3, not 0.8, it is a quarter of the picture, and the neon at the end of the lane is as bright as before.
+The strength is a matter of what a scene is about. The full correction would be right for a camera that has to show a face. A night that is worth walking through needs most of its darkness.
+
+{{figure: figures/05-eye-adapts.png}}
+
+    vkplay --model assets/models/town/town.gltf --environment assets/models/town/town_sky.hdr --camera 35.6,1.6,-62.5,70,0 --size 1920x1080
+        --set renderer=2 --set upscaler=3 --set quality=3 --set sun_strength=0 --set bloom=0.05 --set fog=0.04 --set fog_height=6 --set rain=1 --set time=100 --frames 90
+    above:   --set exposure=1.5
+    below:   --set exposure=1 --set auto_exposure=1 --set exposure_strength=0.3     (both cut out)
 
 **A slider that made everybody begin again.** The images of the bloom exist only while it is on. Their
 making was written where all images are made: whenever anything about them changes, throw all away and make all anew. So

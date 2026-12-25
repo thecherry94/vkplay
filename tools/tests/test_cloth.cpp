@@ -130,6 +130,51 @@ float into_a_rod()
     return highest > 0.03f ? deepest : 1.0f;            // 1: it is not on the rod any more
 }
 
+// A strip hangs over a thin rod for a second and a half. Then the rod is gone, and in free fall nothing pulls at it any more. The angle between its
+// halves after fifteen seconds, in degrees: 180 is flat.
+float opens_again(float yields, uint32_t mistake = 0)
+{
+    const int nx = 24;
+    Cloth cloth(sheet(nx, 3, 0.01f, {-0.12f, 0.02f, -0.015f}), {.weight = 0.6f, .stiffness = 4e-4f, .grip = 0.8f, .air = 0, .calm = 1, .yields = yields, .mistake = mistake});
+    const std::vector<Rod> rod = {{vec3(0, 0, -0.3f), vec3(0, 0, 0.3f), 0.01f, 0.01f}};
+    for (int f = 0; f < 45; ++f) cloth.go_on(rod, rod, kFrame);
+    for (int f = 0; f < 450; ++f) cloth.go_on(kNothing, kNothing, kFrame);
+    const vec3 middle = cloth.points()[nx / 2], a = cloth.points()[nx / 2 - 6] - middle, b = cloth.points()[nx / 2 + 6] - middle;
+    return glm::degrees(std::acos(glm::dot(a, b) / (glm::length(a) * glm::length(b))));
+}
+
+// How wide a level sheet of 12 cm is that was cut a fifth too large in that direction, once it had time to become so.
+float grows(float loose, uint32_t mistake = 0)
+{
+    ClothCut cut = sheet(12, 4, 0.01f);
+    cut.looser.assign(cut.points.size(), glm::mat3(1.2f, 0, 0, 0, 1, 0, 0, 0, 1));
+    Cloth cloth(cut, {.air = 0, .mistake = mistake});
+    cloth.loosen(loose);
+    for (int f = 0; f < 30; ++f) cloth.go_on(kNothing, kNothing, kFrame);
+    return glm::distance(cloth.points()[2 * 13], cloth.points()[2 * 13 + 12]);
+}
+
+// How far a corner on a leash of 5 cm gets away from a nail, while the sheet falls.
+float gets_away(uint32_t mistake = 0)
+{
+    Cloth cloth(sheet(6, 6, 0.02f), {.mistake = mistake});
+    const std::vector<Rod> nail = {{vec3(0), vec3(0), 0.001f, 0.001f}};
+    cloth.leash(0, 0, 0.05f);
+    float most = 0;
+    for (int f = 0; f < 30; ++f) cloth.go_on(nail, nail, kFrame), most = std::max(most, glm::length(cloth.points()[0]));
+    return most;
+}
+
+// A sheet is sewn to a level rod at one corner, and the rod turns by a quarter within a second: how far that corner is then from where it belongs.
+float turns_along(uint32_t mistake = 0)
+{
+    Cloth cloth(sheet(6, 6, 0.02f), {.mistake = mistake});
+    const auto rod = [](float turn) { return std::vector<Rod>{{vec3(0, 0.1f, 0), vec3(0, 0.1f, 0) + 0.03f * vec3(std::sin(turn), 0, std::cos(turn)), 0.001f, 0.001f}}; };
+    cloth.pin(6, 0);                   // at (0.12, 0, 0)
+    for (int f = 0; f < 30; ++f) cloth.go_on(rod(1.5708f * static_cast<float>(f) / 30), rod(1.5708f * static_cast<float>(f + 1) / 30), kFrame);
+    return glm::distance(cloth.points()[6], vec3(0, 0, -0.12f));
+}
+
 // A mesh that four known joints have moved: the fit has to find a movement that puts every point where it was.
 float found_again(uint32_t mistake = 0)
 {
@@ -209,6 +254,27 @@ int main()
     {
         const float deep = into_a_rod();
         expect(deep < 0.003f, std::format("heavy cloth that falls onto a thin rod gets {:.1f} mm into it", 1000 * deep));
+    }
+    {
+        const float flat = opens_again(0), creased = opens_again(25), wrong = opens_again(25, 631);
+        expect(flat > 165, std::format("cloth that hung over a rod is flat again in free fall: {:.0f} degrees", flat));
+        expect(creased < flat - 25, std::format("oilskin keeps its crease: {:.0f} degrees", creased));
+        expect(wrong > 165, std::format("oilskin that forgets (631): {:.0f} degrees", wrong));
+    }
+    {
+        const float full = grows(1), half = grows(0.5f), not_yet = grows(0), wrong = grows(1, 632);
+        expect(std::abs(full - 0.144f) < 0.001f && std::abs(half - 0.132f) < 0.001f && std::abs(not_yet - 0.120f) < 0.001f, std::format("a sheet of 12 cm, cut a fifth too large: {:.1f} cm, on the way {:.1f} and {:.1f}", 100 * full, 100 * half, 100 * not_yet));
+        expect(std::abs(wrong - 0.120f) < 0.001f, std::format("cut too large and not told (632): {:.1f} cm", 100 * wrong));
+    }
+    {
+        const float most = gets_away(), wrong = gets_away(633);
+        expect(most > 0.049f && most < 0.0501f, std::format("a corner on a leash of 5 cm gets {:.2f} cm away", 100 * most));
+        expect(wrong > 1, std::format("without it (633): {:.1f} m", wrong));
+    }
+    {
+        const float off = turns_along(), wrong = turns_along(635);
+        expect(off < 0.001f, std::format("a point that is sewn on turns with what it is sewn to: {:.2f} mm off", 1000 * off));
+        expect(wrong > 0.15f, std::format("without that (635): {:.0f} mm", 1000 * wrong));
     }
     {
         const float off = found_again(), wrong = found_again(324);

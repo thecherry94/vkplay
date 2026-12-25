@@ -1950,9 +1950,10 @@ def rain_walk():
     """Rain from above: the squares that a line of sight crosses, the row of
     drops in each, and the few that are close enough (cs_rain_rows in rain.slang)."""
     d = Drawing(264)
-    square, scale = 0.3, 100.0                              # SQUARE; units per metre
-    drop, reach, directions, rows_of_pixels = 0.003, 12, 4096, 1080     # DROP, TO, DIRECTIONS
-    wide = max(2 * math.tan(math.radians(30)) / rows_of_pixels * reach, drop)   # 60 degrees from top to bottom
+    square, scale = 0.25, 120.0                             # SQUARE; units per metre
+    drop, reach, directions, rows_of_pixels = 0.003, 12, 8192, 1080     # DROP, TO, DIRECTIONS
+    lens, focus, sway = 0.006, 4, 0.012                     # LENS, FOCUS, SWAY
+    pixel = 2 * math.tan(math.radians(30)) / rows_of_pixels             # 60 degrees from top to bottom
     opens = 4 / directions
 
     def rain_random(x, z):
@@ -1967,7 +1968,7 @@ def rain_walk():
         u, v = rain_random(x, z)
         return (x + 0.1 + 0.8 * u) * square, (z + 0.1 + 0.8 * v) * square
 
-    eye, turn = (0.2, 0.42), math.radians(20)
+    eye, turn = (0.2, 0.42), math.radians(21)
     way = (math.cos(turn), math.sin(turn))
 
     def walk(length):
@@ -1986,7 +1987,8 @@ def rain_walk():
         px, pz = row(x, z)
         ahead = (px - eye[0]) * way[0] + (pz - eye[1]) * way[1]
         beside = abs((px - eye[0]) * way[1] - (pz - eye[1]) * way[0])
-        return ahead > 0 and beside < wide + opens * ahead
+        wide = max(pixel * ahead * 1.27, drop + lens * max(1 - ahead / focus, 0))      # for those that look up or down the most, 1.1 / cos(30)
+        return ahead > 0 and beside < wide + sway / 4 + opens * ahead
 
     across, down = 14, 8
     side = square * scale
@@ -2010,7 +2012,6 @@ def rain_walk():
     all_of_them = list(walk(reach))
     FACTS["rain-walk: squares in the drawing, rows met there"] = (len(crossed), sum(met(*c) for c in crossed))
     FACTS["rain-walk: squares within 12 m, rows met"] = (len(all_of_them), sum(met(*c) for c in all_of_them))
-    FACTS["rain-walk: a row is met within, centimetres"] = round(100 * wide, 1)
     return d
 
 
@@ -3059,6 +3060,98 @@ def mirror_place():
     return d
 
 
+def tone_areas(x, strength, below, above):
+    """`areas` of local_tone.slang: stops above middle grey, before and after."""
+    bent = lambda d: 0 if d <= 0 else d * d / 3 if d < 1.5 else d - 0.75
+    moved = lambda d: bent(d) - bent(d - 4.5)
+    return x - strength * moved(x - above) + 0.6 * strength * moved(below - x)
+
+
+def tone_remap(x, g, *curve):
+    """`remap` there, counted from grey again: the picture bent for the brightness g."""
+    d, area = x - g, tone_areas(x, *curve) - tone_areas(g, *curve)
+    return tone_areas(g, *curve) + area + (d - area) * math.exp(-d * d / 4.5)
+
+
+def area_curve():
+    """The curve for areas, and what happens around two brightnesses, a meadow and a sky."""
+    d = Drawing(376)
+    curve = (0.5, 0.75, -0.75)
+    c = Chart(d, 34, 30, 396, 300, (-7, 7), (-7, 7))
+    ticks, text = (-6, -4, -2, 0, 2, 4, 6), lambda v: f"{v}".replace("-", "−")
+    c.axes(ticks, ticks, text, text)
+    steps = [i / 20 for i in range(-140, 141)]
+    d.path([(c.x(x), c.y(x)) for x in steps], "line dash quiet")
+    d.path([(c.x(x), c.y(tone_areas(x, *curve))) for x in steps], "line view")
+    for g, name, side in ((-2.0, "meadow", "end"), (3.0, "sky", "")):
+        d.path([(c.x(x), c.y(tone_remap(x, g, *curve))) for x in steps if abs(x - g) < 1.35], "line light")
+        d.dot(c.x(g), c.y(tone_areas(g, *curve)), 4, "solid light")
+        d.text(c.x(g) + (-12 if side else 12), c.y(tone_areas(g, *curve)) + (-9 if side else 20), name, f"small light {side}".strip())
+    d.text(c.x(4.4), c.y(4.4) - 14, "as it was", "small quiet end")
+    d.text(c.x(6.6), c.y(tone_areas(6.0, *curve)) + 8, "sun, lamps", "small view middle")
+    d.text(434, 370, "light of a pixel, in stops above middle grey", "small quiet end")
+    d.text(0, 14, "and as it is shown", "small quiet")
+    FACTS["area-curve: stops shown for -6, -4, -2, 0, 2, 3, 4, 6 above grey"] = [round(tone_areas(x, *curve), 2) for x in (-6, -4, -2, 0, 2, 3, 4, 6)]
+    FACTS["area-curve: slope at the meadow and at the sky, of areas and of what is near"] = [
+        (round((tone_areas(g + 0.01, *curve) - tone_areas(g - 0.01, *curve)) / 0.02, 2), round((tone_remap(g + 0.01, g, *curve) - tone_remap(g - 0.01, g, *curve)) / 0.02, 2)) for g in (-2.0, 3.0)]
+    return d
+
+
+def halo():
+    """An edge of four stops between a hill and the sky, along one line of blocks of the picture: pushed together with the help of a wide blur, and
+    by local_tone.slang with its seven brightnesses."""
+    count, curve = 256, (0.5, 0.75, -0.75)
+    row = [(-1.5 if i < count // 2 else 2.5) + 0.25 * math.sin(i * 0.8) for i in range(count)]
+    held = lambda v, i: v[max(0, min(len(v) - 1, i))]
+    half = lambda v: [(held(v, 2 * i - 1) + 3 * held(v, 2 * i) + 3 * held(v, 2 * i + 1) + held(v, 2 * i + 2)) / 8 for i in range(len(v) // 2)]
+    double = lambda v, n: [0.75 * held(v, i // 2) + 0.25 * held(v, i // 2 + (1 if i % 2 else -1)) for i in range(n)]
+    # With a blur: how light an area is, is what is around it.
+    reach, blurred = 26, []
+    weights = [math.exp(-(k / reach) ** 2 / 2) for k in range(-3 * reach, 3 * reach + 1)]
+    for i in range(count):
+        blurred.append(sum(w * held(row, i + k - 3 * reach) for k, w in enumerate(weights)) / sum(weights))
+    simple = [x + tone_areas(b, *curve) - b for x, b in zip(row, blurred)]
+    # As the shader does it.
+    levels, step, first = 6, 1.5, -4.5
+    own = [row]
+    while len(own) < levels:
+        own.append(half(own[-1]))
+    chains = []
+    for k in range(7):
+        g = first + k * step
+        chain = [[tone_remap(x, g, *curve) for x in row]]
+        while len(chain) < levels:
+            chain.append(half(chain[-1]))
+        chains.append(chain)
+
+    def between(x, values):
+        place = max(0.0, min(5.999, (x - first) / step))
+        return values[int(place)] * (1 - place % 1) + values[int(place) + 1] * (place % 1)
+
+    answer = None
+    for i in range(levels - 2, -1, -1):
+        n = len(own[i])
+        wide = [double(chain[i + 1], n) for chain in chains]
+        if answer is None:
+            top = double(own[i + 1], n)
+            answer = [tone_areas(t, *curve) + between(t, [wide[k][p] - tone_remap(t, first + k * step, *curve) for k in range(7)]) for p, t in enumerate(top)]
+        else:
+            answer = double(answer, n)
+        answer = [a + between(own[i][p], [chains[k][i][p] - wide[k][p] for k in range(7)]) for p, a in enumerate(answer)]
+    # How far an area is off beside its edge, without the waves: means over one wave, 8 blocks.
+    mean = lambda v, i: sum(v[i:i + 8]) / 8
+    off = lambda v: max(abs(mean(v, i) - mean(v, 8 if i < count // 2 else count - 16)) for i in range(8, count - 16) if not count // 2 - 9 < i < count // 2 + 1)
+    FACTS["halo: stops off beside the edge, with a blur and as the shader does it"] = (round(off(simple), 2), round(off(answer), 2))
+    FACTS["halo: stops between the areas, before and after"] = (4.0, round(mean(answer, count - 16) - mean(answer, 8), 2))
+    d = Drawing(352)
+    for top, values, name, kind in ((4, row, "as it was: a hill before the sky, 4 stops apart", ""), (120, simple, "with a wide blur", "light"), (236, answer, "as we do it", "view")):
+        c = Chart(d, 6, top + 18, 428, 88, (0, count - 1), (-2.2, 3.2))
+        d.line(6, c.y(-2.2), 434, c.y(-2.2), "line thin quiet")
+        d.path([(c.x(i), c.y(v)) for i, v in enumerate(values)], f"line {kind}".strip())
+        d.text(6, top + 12, name, f"small {kind}".strip())
+    return d
+
+
 DIAGRAMS = {
     "opening-order": opening_order,
     "program-map": program_map, "draw-call": draw_call, "frame-timeline": frame_timeline, "barrier": barrier, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
@@ -3066,7 +3159,7 @@ DIAGRAMS = {
     "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs, "vertex-words": vertex_words,
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
     "core-bundles": core_bundles, "one-of-32": one_of_32,
-    "path-times": path_times, "frame-side-by-side": frame_side_by_side, "frame-map": frame_map, "shared-ray": shared_ray, "mirror-place": mirror_place, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles, "a-trous": a_trous, "alias-table": alias_table,
+    "path-times": path_times, "frame-side-by-side": frame_side_by_side, "frame-map": frame_map, "shared-ray": shared_ray, "mirror-place": mirror_place, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "area-curve": area_curve, "halo": halo, "lamp-angles": lamp_angles, "a-trous": a_trous, "alias-table": alias_table,
     "chosen-directions": chosen_directions, "two-ways": two_ways, "region-spread": region_spread, "eye-speeds": eye_speeds, "film-noise": film_noise,
     "path-rays": path_rays, "reservoir-family": reservoir_family, "reservoir-floor": reservoir_floor,
     "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "pane": pane, "sheet": sheet, "rain-rooms": rain_rooms,

@@ -23,6 +23,7 @@
 #include "base/gbuffer.h"
 #include "base/hdr_readback.h"
 #include "base/light_list.h"
+#include "base/local_tone.h"
 #include "base/log.h"
 #include "base/model.h"
 #include "base/moving.h"
@@ -113,15 +114,16 @@ private:
     bool create_for_rays(Gpu& gpu);
 
     // ---- Images
-    // What they are made for. Those of the bloom and the fog stand alone: nobody else has to begin again when they come or go.
+    // What they are made for. Those of the bloom, of the tone by area and of the fog stand alone: nobody else has to begin again when they come or go.
     struct Images {
         EnlargingWish enlarging;
         bool realtime = false, sum = false;   // for renderer 2, and for its exact sum
-        bool glow = false, fog = false;
+        bool glow = false, areas = false, fog = false;
         bool operator==(const Images&) const = default;
         bool only_effects_differ(Images other) const
         {
             other.glow = glow;
+            other.areas = areas;
             other.fog = fog;
             return *this == other;
         }
@@ -129,6 +131,7 @@ private:
     Images wanted_images() const;
     bool make_images(Gpu& gpu, VkExtent2D output);
     bool make_bloom_images(Gpu& gpu) { return bloom_resize(gpu, asked_.glow ? enlarging_.output : VkExtent2D{}, bloom_); }
+    bool make_tone_images(Gpu& gpu) { return local_tone_resize(gpu, asked_.areas ? enlarging_.output : VkExtent2D{}, local_tone_); }
     bool make_fog_images(Gpu& gpu) { return fog_resize(gpu, asked_.fog ? hdr_.extent : VkExtent2D{}, air_.fog); }
 
     // ---- A frame, in the order of `draw`
@@ -225,6 +228,7 @@ private:
     Enlarging enlarging_;
     AutoExposure metered_;
     Bloom bloom_;                             // its images exist while it is used
+    LocalTone local_tone_;                    // the same
     Tonemap tonemap_;
 
     Images asked_;                            // what the images were made for
@@ -323,7 +327,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
 
 bool ModelScene::create_passes(Gpu& gpu, VkFormat target, const std::filesystem::path& file)
 {
-    return tonemap_create(gpu, target, tonemap_) && bloom_create(gpu, bloom_) && auto_exposure_create(gpu, metered_) &&
+    return tonemap_create(gpu, target, tonemap_) && bloom_create(gpu, bloom_) && auto_exposure_create(gpu, metered_) && local_tone_create(gpu, local_tone_) &&
            air_create(gpu, table_.layout, file, air_) &&
            lighting_create(gpu, table_.layout, lighting_) &&
            pathtracer_create(gpu, table_.layout, paths_) && realtime_paths_create(gpu, table_.layout, realtime_) &&
@@ -413,7 +417,7 @@ bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
                          .format = kHdrFormat,
                          .usage = kGBufferHdrUsage | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT},
                         hdr_) &&
-           make_bloom_images(gpu) && make_fog_images(gpu) && gbuffer_create(gpu, extent, gbuffer_, moves()) && pathtracer_resize(gpu, extent, paths_) &&
+           make_bloom_images(gpu) && make_tone_images(gpu) && make_fog_images(gpu) && gbuffer_create(gpu, extent, gbuffer_, moves()) && pathtracer_resize(gpu, extent, paths_) &&
            realtime_paths_resize(gpu, asked_.realtime ? extent : VkExtent2D{}, realtime_, moves(), travels(), panes_) &&
            denoiser_resize(gpu, asked_.realtime && !asked_.sum && enlarging_.kind != UpscalerKind::RayReconstruction ? extent : VkExtent2D{}, denoiser_) &&
            moving_shadows_resize(gpu, asked_.realtime && !asked_.sum && travels() ? extent : VkExtent2D{}, shadows_);
@@ -421,7 +425,7 @@ bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
 
 ModelScene::Images ModelScene::wanted_images() const
 {
-    return {.enlarging = enlarging_wanted(enlarging_, settings_, adding_up()), .realtime = realtime(), .sum = adding_up(), .glow = settings_.bloom.share > 0.0f,
+    return {.enlarging = enlarging_wanted(enlarging_, settings_, adding_up()), .realtime = realtime(), .sum = adding_up(), .glow = settings_.bloom.share > 0.0f, .areas = settings_.local_tone.strength > 0.0f,
             .fog = settings_.fog.density > 0.0f && !adding_up()};
 }
 
@@ -436,6 +440,7 @@ bool ModelScene::prepare_images(const SceneFrame& output)
             const Images had = asked_;
             asked_ = wanted;
             if (wanted.glow != had.glow) images_ready_ = make_bloom_images(*gpu_);
+            if (wanted.areas != had.areas) images_ready_ = make_tone_images(*gpu_) && images_ready_;
             if (wanted.fog != had.fog || settings_.mistake == kBreakFogBeginsAnew) images_ready_ = make_fog_images(*gpu_) && images_ready_;
         } else {
             resize(*gpu_, output.extent);
@@ -870,13 +875,17 @@ LensLight ModelScene::through_the_lens(const ThisFrame& now, const GpuImage& lit
 {
     const SceneFrame& output = now.output;
     LensLight lens;
-    if (settings_.auto_exposure && settings_.view == 0) {
+    // Areas are made alike around the brightness that the eye has seen. So it looks for them as well, even where it decides nothing.
+    const bool areas = asked_.areas && settings_.view == 0, automatic = settings_.auto_exposure && settings_.view == 0;
+    if (automatic || areas) {
         const uint32_t timer = gpu_timer_begin(output.timers, output.cmd, "exposure");
         ExposureSettings settings = exposure_settings_checked(settings_.metering);
         settings.mistake = now.mistake;
+        if (!automatic) settings.strength = 0.0f;
         settings.least += settings.strength * stops_of_the_hour(sky_, settings_);      // the limits are meant for a picture exposed for its hour
         settings.most += settings.strength * stops_of_the_hour(sky_, settings_);
-        lens.exposure = auto_exposure_draw(*gpu_, metered_, output.cmd, output.slot, lit, settings, output.dt, now.number == 0);
+        const VkDeviceAddress factor = auto_exposure_draw(*gpu_, metered_, output.cmd, output.slot, lit, settings, output.dt, now.number == 0);
+        if (automatic) lens.exposure = factor;
         gpu_timer_end(output.timers, output.cmd, timer);
     } else {
         metered_.fresh = true;
@@ -887,6 +896,12 @@ LensLight ModelScene::through_the_lens(const ThisFrame& now, const GpuImage& lit
         lens.glow = &bloom_draw(bloom_, output.cmd, lit, bloom, output.timers);
         lens.glow_share = bloom.share;
         lens.glow_added = now.mistake == kBreakBloomAdds;
+    }
+    if (areas) {
+        const uint32_t timer = gpu_timer_begin(output.timers, output.cmd, "local tone");
+        const LocalToneLight light = {.glow = lens.glow, .glow_share = lens.glow_share, .glow_added = lens.glow_added, .stops = now.exposure, .automatic = automatic, .eye = exposure_eye(metered_)};
+        lens.areas = &local_tone_draw(local_tone_, output.cmd, lit, {.strength = settings_.local_tone.strength, .mistake = now.mistake}, light);
+        gpu_timer_end(output.timers, output.cmd, timer);
     }
     return lens;
 }
@@ -1058,6 +1073,7 @@ void ModelScene::destroy(Gpu& gpu)
     denoiser_destroy(gpu, denoiser_);
     moving_shadows_destroy(gpu, shadows_);
     tonemap_destroy(gpu, tonemap_);
+    local_tone_destroy(gpu, local_tone_);
     bloom_destroy(gpu, bloom_);
     auto_exposure_destroy(gpu, metered_);
     water_destroy(gpu, water_);

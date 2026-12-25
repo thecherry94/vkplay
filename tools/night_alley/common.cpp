@@ -129,6 +129,7 @@ float both(float a, float b, float soft)
 MeshData disc(float radius, int sides) { return turned({{radius, 0, true}, {0, 0}}, sides, 1, 1, 1); }
 MeshData ring(float radius, float thick, int around, int sides)
 {
+    around = enough_sides(radius, around);
     std::vector<vec3> path;
     for (int i = 0; i < around; ++i) {
         const float a = static_cast<float>(i) * 2 * kPi / static_cast<float>(around);

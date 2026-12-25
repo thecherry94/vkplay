@@ -80,6 +80,7 @@
 10. [One ray for all lights](05-real-time/10-one-ray-for-all-lights.md)
 11. [Looking through mirrors](05-real-time/11-mirrors.md)
 12. [Through the lens](05-real-time/12-through-the-lens.md)
+13. [Tone by area](05-real-time/13-tone-by-area.md)
 
 ## Part 5b — Air, fire, water, glass
 
