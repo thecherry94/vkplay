@@ -56,10 +56,15 @@ try {
         $dir = Join-Path $root "build\$Preset"
         if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
     }
+    # New shaders beside an old program made a card read wrong addresses on 2026-12-24. So nothing is drawn
+    # (show.ps1, tools/run/card.py) while this file is there: it goes when a build has succeeded.
+    $unfinished = Join-Path $root "build\$Preset\unfinished"
+    New-Item -ItemType File -Force $unfinished | Out-Null
     cmake --preset $Preset
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     cmake --build --preset $Preset
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    Remove-Item $unfinished
     if ($Test) {
         ctest --preset $Preset --parallel 1
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
