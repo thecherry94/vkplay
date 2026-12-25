@@ -79,7 +79,7 @@ the stalk on a twig.
 
     (as above, with) --camera 8.2,-1.45,-23.5,-80,38
 
-**No scene in Git.** The files have 330 MB. The program that writes it has 3600 lines and needs three quarters of a minute on three cores. So we keep the program, and `make_land fresh` writes the land wherever it is wanted, if it is not there or older than the program. `scripts/show.sh land` does that by itself.
+**No scene in Git.** The files have 350 MB. The program that writes it has 3600 lines and needs three quarters of a minute on three cores. So we keep the program, and `make_land fresh` writes the land wherever it is wanted, if it is not there or older than the program. `scripts/show.sh land` does that by itself.
 
 {{code: tools/land/meadow.cpp#sward}}
 
@@ -117,7 +117,7 @@ found nobody stuck or inside of anything (`check_walk`). In deep grass a ray loo
 The slowest frame is that of a cool card. After some minutes under load it slows itself down for moments, and then single frames take up to 10.5. The paths take 0.8 to 3.3 of the time. In the lane, which has 330,000 triangles and not two thousand million, they take 2.8 at `quality=1`; here 1.5 to 5.8. On the card the scene takes 1.56 GB. All that lies and grows at one's feet, with
 the leaves that turn, costs 0.2 ms more than the land without it. Part of that was paid by the meadow, whose squares have half of the blades from twelve metres on.
 
-**Opening.** The first picture comes after 2.1 seconds, in six runs between 2.05 and 2.20, if the shaders have been made before and the files are still in the computer's memory. Reading takes 0.7 of it. The parts of the model are read side by side, which made that step a quarter shorter. Packing and sending everything to the card takes 0.7 as well, putting its triangles into one piece 0.34, building the
+**Opening.** The first picture comes after 2.3 to 2.4 seconds on a computer that has other work to do, if the shaders have been made before and the files are still in the computer's memory. Reading takes 0.7 of it. The parts of the model are read side by side, which made that step a quarter shorter. Packing and sending everything to the card takes 0.7 as well, putting its triangles into one piece 0.34, building the
 trees of boxes 0.1. Some of that runs side by side. The images the renderer needs for itself take 0.4. The very first time, when 310 MB come from a hard disk, it was 6 seconds.
 
 ## What went wrong
@@ -139,6 +139,9 @@ grains, all daisies, which had no calyx, the petals of clover, the seeds of sorr
 
 **A wood that was gone by chance.** Far away a tree keeps three leaves in ten thousand. All shoots of a tree are made from 192 patterns, and from each pattern leaves were left out by chance. For a spruce that leaves less than one leaf in all the patterns together. Until then it had been one or two, by luck; then another random number was drawn somewhere else, and the furthest spruce woods had no leaf at all. The file could not even be read,
 since a mesh without triangles is not allowed. Now shoots are left out, evenly along the wood, and those that stay have one leaf.
+
+**One core at work, eleven waiting.** With the new ground the land took 0.4 seconds longer to open. The parts of a model are read side by side, and for each part with a picture of relief the loader works out which way that picture runs, triangle by triangle. The track is one part of 274,000 triangles. So all others were done, and everybody waited for the track. But whoever lays a picture along a track knows which way it runs. Now the
+file says so, and nothing has to be found out.
 
 **Trees on the track.** The new check found two birches that stood in the middle of it. They had been there from the beginning, in the wood behind the first camera, where nobody had ever turned round.
 
