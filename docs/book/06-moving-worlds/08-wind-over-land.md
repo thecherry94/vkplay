@@ -111,6 +111,23 @@ tree was to be built first. But the oldest was always one whose turn it was not,
 
 **The wind that would not die down.** While the clock is held nothing changes, so after a few frames the pass stops working. Then somebody switched off the wind, and the meadow stood there, bent, for ever.
 
+## Try it yourself
+
+**1. Why the tips come down.** A stalk of 60 cm leans so that "up" becomes (0.5, 1): half a metre to the side for each metre of height. How long would it be if that were all? The shader then gives the column its old length back. Where is the tip now, to the side and in height?
+
+**2. The price of a breeze.** Measure this view with `wind=0` and with `wind=1`. More passes will be in the list. How much of the difference are those, and do the paths get slower because the grass moves? The [land](../07-large-worlds/04-open-land.md) has to be made first, which takes half a minute:
+
+    make_land fresh assets/made/land
+    vkplay --model assets/made/land/land.gltf --camera -1.6,6.79,40,-9,1 --size 1920x1080 --frames 120 \
+        --set time_of_day=15.5 --set day_of_year=170 --set day_speed=0 \
+        --set renderer=2 --set upscaler=3 --set quality=3 --set wind=0 --benchmark x.json
+
+### Answers
+
+**1.** 67 cm, 12 % too long. Made as long as before, the column is (0.45, 0.89), so the tip is 27 cm to the side and 54 cm high: 6 cm lower than in calm air. Leave that out, and a meadow in the wind grows with every gust.
+
+**2.** On an RTX 3080 the frame goes from 5.6 to 6.3 ms. Two lines account for 0.64 of that: `wind`, which bends the meshes and writes the matrices, 0.34, and `bent structures`, which refits the boxes, 0.30. The paths stay at 1.9 ms. A ray does not care whether a blade has moved, as long as its box fits.
+
 ## Further reading
 
 - G. I. Taylor, "The Spectrum of Turbulence", 1938: why a pattern that is carried past is enough

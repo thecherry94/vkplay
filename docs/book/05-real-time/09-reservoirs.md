@@ -154,6 +154,19 @@ time, and the answer was: next to nothing. That question belongs on the first pa
 **An example that was unfair.** The first version of the floor had no row in which hidden lamps are dropped. It said that asking the past always makes things worse behind a filter, 9.7 instead of 3.4. But that was the shadows: a pixel that has kept a hidden lamp stays black until chance brings it another. The method asks for the shadow first, and then the
 past alone wins, with 2.7. An example that agrees with what one has decided anyway deserves a second look.
 
+## Try it yourself
+
+**1. Without a list.** Weights of 2, 12, 2 and 32 come one after the other, and nobody says how many there will be. You may remember one lamp and one number. With what chance must each new one take the place of the one you hold, so that at the end every lamp has been kept in proportion to its weight? Try it out for the second one.
+
+**2. Too dark beside a shadow.** Two lamps are drawn equally often, p = 1/2 each. For me the first brings 10 and the second 2, so the right answer is 12. My neighbour stands behind a post: for them the first lamp is hidden, and dropped at once. Now each of us looks at one lamp, and I pour both reservoirs together
+as if my neighbour had looked fairly. What do I get on average? And if a lamp is only divided by the number of looks that *could* have found it?
+
+### Answers
+
+**1.** With its weight divided by the sum of all so far, itself included. The second comes in with 12/14, survives the third with 14/16 and the fourth with 16/48. In the product everything cancels but 12/48, its share of the whole. That is why a reservoir needs the sum and not the list.
+
+**2.** My own look brings 12 on average, my neighbour's only 2, since they never offer the first lamp. The mean of the two is 7 instead of 12. The first lamp could be found by one look only, so its share is divided by one and not by two: 10 again, and with the 2 of the other lamp, 12.
+
 ## Further reading
 
 - Benedikt Bitterli and others, [Spatiotemporal Reservoir Resampling for Real-time Ray Tracing with Dynamic Direct Lighting](https://research.nvidia.com/labs/rtr/publication/bitterli2020spatiotemporal/), SIGGRAPH 2020: where it began
