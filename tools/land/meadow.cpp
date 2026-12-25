@@ -134,7 +134,7 @@ void head(MeshData& to, Rng& rng, const std::vector<vec3>& path, int kind, Look 
             }
         } else if (kind == 0 && look != Look::Far) triangle(to, node, node + along * 0.0011f, from, swatch(Stalk, 0.6f), swatch(Stalk, 0.6f), swatch(color, 0.5f));      // the hair it hangs on
         if (look != Look::Close) {
-            scale(to, from, way, side, kind == 0 ? 0.0036f : 0.0085f, swatch(color, rng.in(0.2f, 1)));
+            scale(to, kind == 0 ? from : node, way, side, kind == 0 ? 0.0036f : 0.0085f, swatch(color, rng.in(0.2f, 1)));
         } else if (kind == 0) {         // three grains one behind the other, the last on a hair of its own
             for (int g = 0; g < 3; ++g) grain(to, from + way * (0.36f * static_cast<float>(g) - 0.06f) + 0.0004f * static_cast<float>(g) * side * (g % 2 ? 1.0f : -1.0f), way * (0.72f - 0.1f * static_cast<float>(g)), side, 0.0024f, swatch(color, rng.in(0.2f, 1)));
         } else {                        // a clump of husks, pressed together
@@ -179,6 +179,7 @@ void daisy(MeshData& to, Rng& rng, vec3 root)
     const mat4 at = upright(path, rng, 0.45f);
     petals(to, rng, at, 15, 0.006f, 0.0165f, 0.0062f, 0.08f, White);
     button(to, at * glm::translate(mat4(1), {0, 0.0005f, 0}), 0.0072f, 0.004f, DeepYellow);
+    button(to, at, 0.0068f, -0.003f, FlowerGreen);             // the calyx, which holds it all together
 }
 void buttercup(MeshData& to, Rng& rng, vec3 root)
 {
@@ -193,7 +194,8 @@ void ball(MeshData& to, Rng& rng, vec3 at, float radius, int scales, float long_
     for (int i = 0; i < scales; ++i) {
         vec3 out = anywhere_on_ball(rng);
         out.y = std::abs(out.y) * 1.2f - 0.25f;
-        scale(to, at + out * radius * 0.45f, glm::normalize(out + vec3(0, 0.3f, 0)) * long_, glm::normalize(glm::cross(out, vec3(0.3f, 1, 0.2f))), long_ * 0.36f, swatch(color, rng.in(0.1f, 1)));
+        // From the middle outwards, where all of them grow together.
+        scale(to, at + out * 0.0008f, glm::normalize(out + vec3(0, 0.3f, 0)) * (long_ + 0.45f * radius), glm::normalize(glm::cross(out, vec3(0.3f, 1, 0.2f))), long_ * 0.36f, swatch(color, rng.in(0.1f, 1)), 0.62f);
     }
 }
 void clover(MeshData& to, Rng& rng, vec3 root)
@@ -205,14 +207,14 @@ void knapweed(MeshData& to, Rng& rng, vec3 root)
 {
     const std::vector<vec3> path = stalk(to, rng, root, rng.in(0.40f, 0.75f), 0.0024f, Stalk);
     ball(to, rng, path.back(), 0.007f, 8, 0.012f, FlowerGreen);
-    petals(to, rng, upright(path, rng, 0.3f), 14, 0.003f, 0.019f, 0.0045f, 0.45f, Violet);
+    petals(to, rng, upright(path, rng, 0.3f), 14, 0.0015f, 0.0205f, 0.0045f, 0.45f, Violet);
 }
 void sage(MeshData& to, Rng& rng, vec3 root)
 {
     const std::vector<vec3> path = stalk(to, rng, root, rng.in(0.36f, 0.62f), 0.0028f, Stalk);
     for (int i = 0; i < 26; ++i) {
         const float t = static_cast<float>(i) / 26, a = 2.1f * static_cast<float>(i);
-        const vec3 at = glm::mix(path[2], path[3] + vec3(0, 0.05f, 0), t), out(std::cos(a), 0.45f, std::sin(a));
+        const vec3 at = glm::mix(path[2], path[3], t), out(std::cos(a), 0.45f, std::sin(a));
         scale(to, at, out * (0.017f * (1.15f - 0.7f * t)), glm::normalize(glm::cross(out, vec3(0, 1, 0))), 0.0075f, swatch(i % 4 == 3 ? FlowerGreen : Blue, rng.in(0.2f, 1)));
     }
 }
@@ -221,8 +223,9 @@ void sorrel(MeshData& to, Rng& rng, vec3 root)      // rust-red clouds of tiny s
 {
     const std::vector<vec3> path = stalk(to, rng, root, rng.in(0.55f, 0.90f), 0.0030f, Rust);
     for (int i = 0; i < 34; ++i) {
-        const float t = static_cast<float>(i) / 34, a = 2.4f * static_cast<float>(i), out = 0.028f * (1.1f - t);
-        const vec3 at = glm::mix(path[2], path[3] + vec3(0, 0.04f, 0), t) + out * vec3(std::cos(a), 0.6f, std::sin(a));
+        const float t = static_cast<float>(i) / 33, a = 2.4f * static_cast<float>(i), out = 0.028f * (1.1f - t);
+        const vec3 node = glm::mix(path[2], path[3], t), at = node + out * vec3(std::cos(a), 0.6f, std::sin(a));
+        triangle(to, node, node + vec3(0, 0.0011f, 0), at, swatch(Rust, 0.4f), swatch(Rust, 0.4f), swatch(Rust, 0.4f));       // the twig it sits on
         scale(to, at, 0.0058f * glm::normalize(vec3(std::cos(a), rng.in(-0.8f, 0.4f), std::sin(a))), vec3(-std::sin(a), 0, std::cos(a)), 0.0048f, swatch(i % 5 ? Rust : HeadGreen, rng.in(0.2f, 1)));
     }
 }

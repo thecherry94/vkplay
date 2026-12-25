@@ -87,6 +87,9 @@ The paths take 1.5 to 3 of it. In the lane, with a thousandth of the triangles, 
 
 **Diamonds in the air.** From close by, the spikelets of the grasses were small diamonds that floated beside their stalk. The thread they hang on was there: one triangle, which came to a point exactly where the grain begins. It is now as wide at its end as where it starts, and there are two across each other, or it would vanish for anybody who sees it from its edge.
 
+It did not end there. In the first pictures with wind, grains hung above the end of their stalk. One suspected the wind, and it was the model again: the last few of each head had been put on a line that went on where the stalk ended. So `check_land` now follows every piece down to the ground, from what it touches to what that touches. In 95,000 pieces of plants it found 16,000 that hung on nothing: those
+grains, all daisies, which had no calyx, the petals of clover, the seeds of sorrel, and flowers of sage five centimetres above their stalk. Nobody had noticed any of these.
+
 **The right grass in the wrong place.** The fine grass for close looks stood only beside the track. That was the rule: fineness goes by where people walk. But the camera among the flowers stands twelve metres off the track, and it had the coarse grass before its lens. Places where a camera stands count now as well.
 
 **Turf.** Where lush, tall grass met other kinds, it looked as if somebody had laid turf: one step, and everything was a hand's breadth higher and leant the other way. Each square had asked only for its own kind. Now it asks for its neighbour's as well.

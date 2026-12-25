@@ -34,7 +34,7 @@ arrives every five to seven seconds. On top come waves of three metres within th
 {{code: src/base/shaders/gust.slang#gust}}
 
 **No skeleton.** Usually a tree in the wind has bones, and somebody says for each leaf on which bough it hangs. We bend *space* instead. Noise tells for each point how far it is taken: nothing at the foot, more with each metre of height, most far away from the trunk. Whatever touches goes the same way, so no leaf comes off its twig, although nobody knows that there are twigs. For leaves alone comes a
-finer noise, 13 centimetres large, which turns them in their place.
+finer noise, 8 centimetres large, as large as they are, which turns them in their place.
 
 {{code: src/base/shaders/bend.slang#bend-field}}
 
@@ -98,6 +98,8 @@ log: *6 structures bend*. Now the test reads it from a file.
 
 **A film without a gust.** The first film showed twelve seconds of a meadow in which nearly nothing happened. Everything was right; a gust had just passed, and the next one came after 22 seconds. Noise does that: its hills are nowhere near each other when one waits for them. Smaller noise brought one weak gust in fifteen seconds. Then came the fronts. How did we see that nothing happened? By a slice through time: take
 one row of pixels of each frame and put them below each other. What stands still makes upright lines. A gust is a bright band that crosses them on a slant; that is the figure at the beginning of this chapter.
+
+**Leaves that left their tree.** That fine noise first took a leaf up to 54 mm away from its twig, in the strongest gust. Nobody saw it. It came out when somebody asked for a test: what touches at rest has to touch in a gust. For grass and wood it does, because one function bends all of it. Leaves had one of their own. Now they go no further than their stalk is long, at most 21 mm.
 
 **The wind that would not die down.** While the clock is held nothing changes, so after a few frames the pass stops working. Then somebody switched off the wind, and the meadow stood there, bent, for ever.
 

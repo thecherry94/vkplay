@@ -37,7 +37,8 @@ float3 taken(float3 p)
     const float up = saturate(p.y / push.height), out = saturate(length(p.xz) / push.reach), blows = push.strength * (0.2 + 1.1 * push.gust);
     float3 way = float3(push.wind.x, 0, push.wind.y) * (0.018 * push.height * up * up);
     way += blows * up * out * sqrt(out) * (0.30 * chance3(p / 2.9 + float3(0, 0, t * 0.42)) + 0.10 * chance3(p / 1.1 + float3(t * 0.9, 0, 0)));
-    if (push.leaves != 0) way += blows * 0.026 * chance3(p * 7.5 + float3(t * 2.9, t * 1.7, 0));
+    // Leaves flutter where their twig does not: no further than their stalk is long, but in a pattern as fine as a leaf, so that they turn.
+    if (push.leaves != 0) way += blows * 0.010 * chance3(p * 13 + float3(t * 2.9, t * 1.7, 0));
     return way;
 }
 // book-end: bend-field

@@ -253,6 +253,38 @@ static void test_bend()
     CHECK(normals_off(0) < 2.0f && normals_off(kBreakNormalsStiff) > 4.0f);
 }
 
+// Pieces of a plant are only put onto each other: a grain on its thread, a leaf on its twig. What touches at rest has to touch in a gust as well. So of thousands of pairs,
+// a millimetre apart, none may part. The leaves of a tree flutter and its wood does not; there a leaf may move as far as its stalk is long.
+static void test_touching()
+{
+    for (const float reach : {0.0f, 7.0f}) {
+        const float high = reach > 0 ? 19.0f : 1.0f, wide = reach > 0 ? 7.0f : 0.5f;
+        Bent one(1, 1, 0.05f, reach), other(1, 1, 0.05f, reach);
+        uint32_t seed = 7;
+        const auto random = [&seed] { return static_cast<float>((seed = seed * 1664525u + 1013904223u) >> 8) / 16777216.0f; };
+        float apart = 0, leaf_from_twig = 0;
+        for (int round = 0; round < 60; ++round) {
+            for (uint32_t i = 0; i < one.push.count; ++i) {
+                const vec3 at((2 * random() - 1) * wide, random() * high, (2 * random() - 1) * wide), beside = at + 0.001f * glm::normalize(vec3(random(), random(), random()) - 0.5f);
+                std::memcpy(&one.rest[i * kBendRestWords], &at, 12);
+                std::memcpy(&other.rest[i * kBendRestWords], &beside, 12);
+            }
+            for (Bent* b : {&one, &other}) b->push.height = high, b->push.gust = 1, b->push.strength = 1, b->push.wind = {0.7f, 0.7f};
+            for (const uint32_t leaves : {0u, 1u}) {
+                if (leaves && reach <= 0) continue;
+                one.push.leaves = 0, other.push.leaves = leaves;            // wood, and beside it wood or a leaf
+                one.step(3.7f * static_cast<float>(round), true), other.step(3.7f * static_cast<float>(round), true);
+                for (uint32_t i = 0; i < one.push.count; ++i) {
+                    float& most = leaves ? leaf_from_twig : apart;
+                    most = std::max(most, glm::distance(one.at(i), other.at(i)));
+                }
+            }
+        }
+        std::printf("%s in the strongest gust: 1 mm at rest is %.2f mm at most; a leaf comes %.1f mm from its place at the twig\n", reach > 0 ? "a tree" : "grass", 1000 * apart, 1000 * leaf_from_twig);
+        CHECK(apart < 0.002f && leaf_from_twig < 0.025f);
+    }
+}
+
 // ---- From the file to the tables -----------------------------------------------------
 
 static File field()
@@ -328,6 +360,7 @@ int main(int argc, char** argv)
     test_gust();
     test_lean();
     test_bend();
+    test_touching();
     test_tables();
     if (g_failures == 0) std::printf("all tests of the wind passed\n");
     return g_failures == 0 ? 0 : 1;
