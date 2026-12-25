@@ -36,7 +36,10 @@ then ([The rest of the frame](19-the-rest-of-the-frame.md)).
 ## The details
 
 **The column** is a cone with its tip cut off, three times as wide at the top as
-below. The wind leans it over, and it sways a little. Where a line of sight
+below. The wind leans it over, and it sways a little. With `wind=1` a
+[gust](../06-moving-worlds/05-fire-and-sparks.md) leans it further, by 30 cm at the top for
+each metre of height and each metre per second; but only if there is open sky above it, for
+nothing blows over the stove in the bar. Where a line of sight
 enters and leaves such a cone is a quadratic equation, so all 16 steps fall
 where there can be steam.
 
@@ -64,13 +67,23 @@ show it, and neither does the reference path tracer.
 
 ## In our code
 
+How dense it is at a place, the cheap questions first and the noise last:
+
 {{code: src/base/shaders/steam_column.slang#steam-density}}
+
+Where a line of sight enters and leaves the cone:
 
 {{code: src/base/shaders/steam_column.slang#steam-crossing}}
 
+The light in the cells, first a few rays for each, then the mean with earlier frames:
+
 {{code: src/base/shaders/steam.slang#steam-light}}
 
+For how long that mean holds, if the camera walks past:
+
 {{code: src/base/steam.cpp#steam-memory}}
+
+And both together, mixed into the picture:
 
 {{code: src/base/shaders/steam.slang#steam-mix}}
 

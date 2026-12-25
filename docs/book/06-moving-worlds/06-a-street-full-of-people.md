@@ -54,7 +54,7 @@ the tool that makes the cast bends the first and the last six poses of each move
 **When does a foot stand?** As long as any part of its sole rests: first the heel, then all of it, in the end the toes. We look at three points of each sole, thirty times a second. If one of them is near the
 ground and slower than 20 centimetres a second, the foot stands on it. In the middle of the time that all three rest, we ask where the body is along the way, and there the foot's print is.
 
-**Between two prints** a foot leaves the one bit by bit and comes closer to the other. The recording still decides how high it is lifted and how the ankle turns. Only the frame around it is exchanged: at the beginning of the
+**Between two prints.** A foot leaves the one bit by bit and comes closer to the other. The recording still decides how high it is lifted and how the ankle turns. Only the frame around it is exchanged: at the beginning of the
 swing the recording is laid out from the old print, at its end from the new one, and in between it is a mean of the two.
 
 **Whole steps.** A way of 12.3 metres is not a whole number of strides. So the street is stretched a little: each step is a few per cent longer than the recorded one. While a foot stands,
@@ -64,17 +64,17 @@ centimetres to the other side, until less than a millimetre is left.
 **Turning towards something.** The library has turns by 60, 120 and 180 degrees. Somebody who needs 97 takes the one by 120, and turns 23 degrees less during the first 70 per cent of it, while the feet step about anyway.
 
 **A leg has an end.** Close to straight, a knee is nervous: one millimetre more at the foot moves it by centimetres. So the last three hundredths of a leg are never used up. It gets a
-centimetre longer instead. It is said that people do not notice even a fifth more, if nobody points at the leg.
+centimetre longer instead. In [experiments](https://www.cs.ubc.ca/labs/imager/tr/2004/harrison-ea-2004-obscuring) people noticed 3 per cent when they looked for it, and could miss more than 20 when they had something else to look at.
 
 **A kerb** is a step half way between two points of the way that have different heights. Prints keep clear of it: if the sole would hang over the edge, the step gets up to twelve centimetres longer or shorter, as ours
 do. The body is carried by the lower foot. For a cat the same kerb is half as high as its legs are long. Its front goes up first, and the back leans.
 
 **Soles.** Whatever recorded these people did not look at their soles. While they walk, a sole slides by up to 6 centimetres in a step and sinks into the ground by up to 3. How much of that would somebody
 see? In [an experiment](https://people.rennes.inria.fr/Ludovic.Hoyet/Documents/Articles/SCA2011.pdf), on a floor with a grid, people noticed 11 millimetres if the body was too slow for its feet, and 21 if it was too fast. So the tool that makes the cast repairs it. Of all that
-touches the ground one point always moves least: the heel, the ball, then the toes. Whatever *that* point has moved, the foot is moved back.
+touches the ground one point always moves least: the heel, the ball, then the toes. Whatever this one has moved, the foot is moved back.
 
 **How few are enough?** Twenty people out of three walks look as varied as twenty with a walk each. That is what
-[measurements](https://mig2021.inria.fr/files/2021/11/mig21_adili.pdf) say, if nobody walks in step. Copies of the same *face and jacket* are found much sooner than copies of a gait. So nobody in the long street wears what another one wears, everybody begins at another
+[measurements](https://mig2021.inria.fr/files/2021/11/mig21_adili.pdf) say, if nobody walks in step. Copies of the same face and jacket are found much sooner than copies of a gait. So nobody in the long street wears what another one wears, everybody begins at another
 moment of the stride, is a little taller or smaller, and some hold an umbrella. That is an arm borrowed from another recording: everything from the collar bone on comes from somebody who stands there with an umbrella, the rest walks.
 
 **Who meets whom?** Two rounds of 83 and 125 seconds have met in every possible way after 250. A round may say how long it `takes`, and is played a little faster or slower for it. All rounds of the
@@ -83,7 +83,7 @@ town fit into 500 seconds. So a program can follow everybody for 500 seconds and
 **Wet through.** [Rain](../05-real-time/14-wet.md) wets what faces up. A jacket that has been outside for half an hour is wet elsewhere, too: down the chest, the thighs that walk into the rain, the shins. The tool knows for each
 pixel of a jacket's picture which place on the body it covers, and paints a second picture of the same jacket, soaked. The script says who gets it: `drenched`.
 
-**The cat.** Its shape is one formula like the [umbrella mender's cat](../02-real-scenes/10-a-real-scene.md), its skeleton has 30 joints, and its walk comes from a study that filmed walking cats 425 times. The hind paw comes down, a fifth of a stride later the forepaw of the same side,
+**The cat.** Its shape is one formula like the [umbrella mender's cat](../05-real-time/10-a-street-at-night.md#the-details), its skeleton has 30 joints, and its walk comes from a study that filmed walking cats 425 times. The hind paw comes down, a fifth of a stride later the forepaw of the same side,
 then the other side. Each paw stands for two thirds of the time. The hind paw lands almost in the print of the forepaw. Sitting down is the same walk with a clock that slows: paws come down as long as it runs, the last ones where a sitting cat has them.
 
 **Statues.** At any moment most of the 21 are behind the camera, or round the next corner. Their joints cost the processor little, and those go on moving. But the card moved
@@ -214,6 +214,7 @@ hundred frames two runs are the same to the last bit. Then one pixel differs, we
 
 ## Further reading
 
+- Jason Harrison, Ronald Rensink and Michiel van de Panne, *Obscuring Length Changes During Animated Motion*, 2004: how much longer a leg may get
 - Rune Skovbo Johansen, *Automated Semi-Procedural Animation for Character Locomotion*, 2009: prints that are known before the foot is there
 - Martin Pražák, Ludovic Hoyet and Carol O'Sullivan, *Perceptual Evaluation of Footskate Cleanup*, 2011: how much sliding people see
 - Robin Adili and others, *Perception of Motion Variations in Large-Scale Virtual Human Crowds*, 2021

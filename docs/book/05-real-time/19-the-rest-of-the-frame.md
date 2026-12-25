@@ -3,12 +3,12 @@
 ## Why
 
 The night lane in the rain, 1920×1080 made by [Ray Reconstruction](05-ray-reconstruction.md) from 1280×720, takes 9.2 ms on an
-RTX 3080. The network takes 4.2 of them, and the paths 2.8 since they [remember less](02-faster-paths.md). What is left are eighteen passes: the
+RTX 3080. The network takes 4.2 of them, and the paths 2.8 since they [remember less](07-one-ray-for-all-lights.md#the-details). What is left are eighteen passes: the
 G-buffer, guides, fog, steam, rain, rings, the glow of the lens. The longest takes 0.35 ms. None is worth a week
 of anybody's time, and together they are 2.2 ms, a quarter of the frame.
 
 Passes like these are written one after the other, each measured alone and found cheap enough. Nobody looks at what
-stands between them. This chapter does, and gets back 0.56 ms at this quality and 0.52 at the lowest one. All but one of its
+stands between them. This chapter does, and gets back 0.56 ms at this quality (`quality=1`) and 0.52 at `quality=3`, with a quarter of the pixels. All but one of its
 steps leave every bit of the picture as it was.
 
 ## The idea
@@ -29,7 +29,7 @@ its slowest thread: four places, one after the other, at each a ray to the sky, 
 time at their end, when the last threads are still on their way.
 
 A **barrier** makes everything after it wait for everything before it. In Vulkan it stands between two passes when the second reads what the first has
-written. Ours stood between *any* two. Each pass ended with one, because then it could not be wrong, whoever came next.
+written. Ours stood between each pass and the next, whatever they were. Each pass ended with one, because then it could not be wrong, whoever came next.
 
 **One wait for all.** Paths, steam, rain and fog all read the G-buffer and the structures, and each writes images or buffers of its own. None needs anything of
 another. So they are sent off one after the other without a wait, and one barrier stands behind them all, before the picture is put together:
@@ -49,7 +49,7 @@ nobody. Whatever it is that they leave behind, the passes that follow now do not
 them run without a barrier between them, in both orders, and gained nothing at all. NVIDIA explains it: on one queue, changing between
 graphics and compute makes the card run empty, barrier or not. A second queue could do it. What that would bring is measured [below](#what-went-wrong).
 
-**What all threads share** comes from a [uniform buffer](../01-interactive-core/07-binding-data.md) now, as it does [for the paths](02-faster-paths.md#the-details). The shaders
+**What all threads share** comes from a [uniform buffer](../01-interactive-core/07-binding-data.md) now, as it does [for the paths](07-one-ray-for-all-lights.md#the-details). The shaders
 of fog, steam, rain and rings had read it behind an address, and each thread had to load its own copy into registers. The rays of the fog need 292 bytes at
 their worst place instead of 332, and in groups of 32 threads instead of 64 nothing has to be put aside.
 
@@ -104,7 +104,7 @@ Only mirrors send a ray:
 ## Checking it
 
 **The time.** RTX 3080, 1920×1080 with Ray Reconstruction, the median over the whole walk through the lane (`flight.txt`, 30 seconds), and a turn around the
-[court](03-real-time-paths.md), in ms:
+[court](01-motion-and-history.md#checking-it), in ms:
 
 | | walk, quality 1 | now | walk, quality 3 | now | court, quality 1 | now | court, quality 3 | now |
 |---|---|---|---|---|---|---|---|---|
