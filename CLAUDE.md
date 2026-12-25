@@ -185,6 +185,8 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - **The rest of the frame** (book, 5.19): `fog_trace`, `steam_trace` and `rain_trace` run beside the paths, sent off after them, and one `compute_barrier` follows for all. Frame data comes from uniform
   buffers (`pass_frame_push`). `fast_groups` covers the fog too (mistake 340), `refits` the top level too. Only mirrors send a ray for the guides (`mirror_guides_on_cpu`).
   `python tools/measure/passes.py before=<folder> now=<folder> --view walk court`: time per pass, builds taking turns. Where no barrier stands between passes, a pass's time is what it adds.
+  So work beside the paths and the fog's rays is nearly free: measure what a pass adds before making it smaller. A second queue was measured and not built: 7 % at best, and each picture 3 to 4 ms later. Ask again on a newer card
+  (`docs/superpowers/research/two-queues-probe.patch`).
 - `--shader-stats` logs what the driver tells about each compute shader: registers, memory put aside, size.
 - `--set name=value@frame` changes it from that frame on, as if somebody used the
   panel (`src/scenes/model/change_tests.cmake`). Without `@`, `--set` is applied before `create()`. `compress_textures`
@@ -233,7 +235,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `--set wind=1`: one gust for rain, steam and sparks (`wind.*`), its strength in `particles.txt`. Mistakes 428, 429. Not the wind of the clouds, `cloud_wind`: a name has one meaning (test `settings_once`); after merging two branches
   look for names that both have invented.
 - `--set steam=1`: steam over the places in `steam.txt` beside the model, at most 8
-  (`steam.*`). Its light is kept in the world, not in the picture. Mistakes 151-153.
+  (`steam.*`). Its light is kept in the world, not in the picture; plumes in the picture get new light in every frame, of the others one (`steam_turns`). Mistakes 151-153, 566.
 - `--set rain=0..1`: streaks drawn after the upscaler (`rain.*`), dry under roofs by a height map
   from above (`rain_map.*`). `rings=1` (on with rain): rings on puddles, drawn after the upscaler as well
   (`rings_after.slang`), so that no denoiser smears them; 2 puts them into the surface, 0 leaves them
@@ -277,14 +279,15 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   must stay the same. Shows memory that two frames in flight share by mistake.
 - Animated glTF files move by themselves, rigid things and skins; `animate` is the speed, `time` holds
   the clock for a picture, `animation=N` chooses which one plays. `refits=N`: refits between two builds
-  of what bends and of the top level (120). The lane exists still (`night_alley.gltf`), with wind (`_moving`) and with somebody
+  of what bends and of the top level (120). What bends is built with `PREFER_FAST_BUILD`: its refits take a third to half of the time. The lane exists still (`night_alley.gltf`), with wind (`_moving`) and with somebody
   who walks through it every 30 s (`_walker`). Mistakes 100-109 (moving), 160-165 (skins), 170, 171.
 - **The real person** in the lane comes from Microsoft's Rocketbox (MIT) and is never committed: `scripts/dev.sh person` (or `cmake -P scripts/fetch-person.cmake`
   after a release build; 77 MB, two minutes) writes `assets/downloaded/night_alley_person`, and `show` takes him from then on. Run it again after changes to
   `tools/night_alley/person_walks.cpp`, `oilskin.cpp`, `tools/person.*` or `tools/cloth*`, and look at him from several sides: a sleeve that had slipped off passed every check. His steps alone:
   `make_night_alley --person <files> <lane> <out> walk=1`, 0.2 s. Tests that need him are disabled where he was not there when CMake ran. Mistakes 320-327.
 - **People in the streets** (book, 6.6): `--set people=1` (off) puts those of `people.txt` beside the model into it: 21 people and two cats in the town (`people.*`, `people_join.cpp`; the format stands in `people.h`). All they do
-  follows from the clock; each foot keeps to prints that are worked out when the scene is loaded. +0.27 ms in the square at `quality=3`, +0.13 where nobody is in view, 183 MiB. The people are Rocketbox's again and never committed:
+  follows from the clock; each foot keeps to prints that are worked out when the scene is loaded. +0.27 ms in the long street at `quality=3`, 0.02 where nobody is, 183 MiB. Whoever cannot be noticed is not bent (`unwatched.*`: out of the picture, its
+  puddles and its sun shadows, and over 20 m away); `bend_unseen=1` bends all, as the reference does. Mistakes 560-563, 567. The people are Rocketbox's again and never committed:
   `scripts/dev.sh people` (1.5 GB, also makes the lane's person) writes `assets/downloaded/people` and `town_person`; without them only our own cats (`assets/models/cat`, by `make_cat`) are there. After a change to `people.txt`:
   `check_people <scene> seconds=500` (sliding soles, jumps, walls, each other), then `dev.sh people` again, since `town_person` holds a copy. The engine finds joints by name (`foot_...`, `hand_left`, `arm_...`); materials ending in
   ` clothes` or ` fur` take the tint, ` clothes wet` is for `drenched`. Mistakes 480-484. Tests: `people*`, `trails_gpu_cats_*`, `cat_is_what_is_written`.
@@ -561,6 +564,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/animation.*`, `moving.*` | Keyframes; moving things in the acceleration structure and the buffers. Moving instances come last, bent ones at the very end |
 | `src/base/people.*`, `people_join.cpp` | Who walks through a scene: a text file, recorded movements, footprints; their bodies become part of the model |
 | `src/base/skin.*`, `skinning.*`, `skin.slang` | Skins: data, arithmetic and checks; the pass that bends the vertices in place. `accel_bend` refits their structures |
+| `src/base/unwatched.*` | Who need not be bent in this frame, because nobody could notice |
 | `src/base/moving_shadows.*` | Shadows of moving things apart from the rest: their share of the light, calm by its own short memory, laid over the finished picture |
 | `src/base/panes.*`, `glass.slang`, `pane_sheets.slang` | Thin glass: where panes are on the screen and in the world, what they mirror and let through |
 | `src/base/water.*`, `water.slang`, `water_light.slang`, `clear*.slang`, `guides_clear.slang` | A pool one looks into, and solid glass: waves, foam, the sun's pattern; the pass for their pixels; what Ray Reconstruction is told of them |
@@ -649,7 +653,7 @@ From step 2:
   anything: interiors are too bright until step 4.
 - Objects hidden behind others are still drawn in small scenes (large ones use view rays instead of occlusion culling).
 
-From the people (step 6): those out of sight are bent and refitted all the same; nobody reacts to anybody; whoever walks has a still face (whoever stands blinks and glances: the recordings do that); 14 bodies for 21 people.
+From the people (step 6): somebody out of the picture and over 20 m away stands still in a shop window's mirror image; nobody reacts to anybody; whoever walks has a still face (whoever stands blinks and glances: the recordings do that); 14 bodies for 21 people.
 
 From motion and TAA (step 5):
 

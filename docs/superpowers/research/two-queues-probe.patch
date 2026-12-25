@@ -1,0 +1,305 @@
+What two queues could save at best (book, 5.19, "Not built: two queues"). A throwaway program, never merged: with VKPLAY_PROBE set it does the two
+halves of a frame, paths and network, again and again, on one queue and on two. Fits commit b168f7f: git switch --detach b168f7f; git apply <this file>.
+Measured on the RTX 3080 on 2026-12-24: 7 % at best, each picture 3 to 4 ms later. Worth another run on a newer card.
+
+diff --git a/src/base/gpu.cpp b/src/base/gpu.cpp
+index 678c41a..3b433ec 100644
+--- a/src/base/gpu.cpp
++++ b/src/base/gpu.cpp
+@@ -410,6 +410,25 @@ bool pick_device(const GpuDesc& desc, Gpu& gpu)
+     return true;
+ }
+ 
++}
++VkQueue g_probe_queue = VK_NULL_HANDLE;   // PROBE
++uint32_t g_probe_families[2] = {};
++VkPipelineStageFlags2 g_probe_stages = ~VkPipelineStageFlags2{0};
++namespace {
++bool g_probe_shared = false;
++VKAPI_ATTR VkResult VKAPI_CALL probe_create_buffer(VkDevice d, const VkBufferCreateInfo* i, const VkAllocationCallbacks* a, VkBuffer* o)
++{
++    VkBufferCreateInfo c = *i;
++    c.sharingMode = VK_SHARING_MODE_CONCURRENT, c.queueFamilyIndexCount = 2, c.pQueueFamilyIndices = g_probe_families;
++    return vkCreateBuffer(d, &c, a, o);
++}
++VKAPI_ATTR VkResult VKAPI_CALL probe_create_image(VkDevice d, const VkImageCreateInfo* i, const VkAllocationCallbacks* a, VkImage* o)
++{
++    VkImageCreateInfo c = *i;
++    c.sharingMode = VK_SHARING_MODE_CONCURRENT, c.queueFamilyIndexCount = 2, c.pQueueFamilyIndices = g_probe_families;
++    return vkCreateImage(d, &c, a, o);
++}
++
+ bool create_device(const GpuDesc& desc, Gpu& gpu)
+ {
+     const float priority = 1.0f;
+@@ -419,6 +438,20 @@ bool create_device(const GpuDesc& desc, Gpu& gpu)
+         .queueCount = 1,
+         .pQueuePriorities = &priority,
+     };
++    VkDeviceQueueCreateInfo queues[2] = {queue, queue};   // PROBE
++    uint32_t queue_count = 1;
++    if (std::getenv("VKPLAY_PROBE")) {
++        uint32_t n = 0;
++        vkGetPhysicalDeviceQueueFamilyProperties(gpu.physical, &n, nullptr);
++        std::vector<VkQueueFamilyProperties> f(n);
++        vkGetPhysicalDeviceQueueFamilyProperties(gpu.physical, &n, f.data());
++        for (uint32_t i = 0; i < n; ++i) {
++            log_info("queue family {}: flags {:#x}, {} queues, {} timestamp bits", i, f[i].queueFlags, f[i].queueCount, f[i].timestampValidBits);
++            if (queue_count == 1 && (f[i].queueFlags & VK_QUEUE_COMPUTE_BIT) && !(f[i].queueFlags & VK_QUEUE_GRAPHICS_BIT)) queues[1].queueFamilyIndex = i, queue_count = 2;
++        }
++        g_probe_families[0] = gpu.queue_family, g_probe_families[1] = queues[1].queueFamilyIndex;
++        g_probe_shared = queue_count == 2 && !std::getenv("VKPLAY_PROBE_EXCLUSIVE");
++    }
+     // book-begin: device-features
+     // The modern baseline: no render passes, no legacy synchronisation.
+     // Slang implements SV_VertexID as gl_VertexIndex - gl_BaseVertex, which
+@@ -524,8 +557,8 @@ bool create_device(const GpuDesc& desc, Gpu& gpu)
+     const VkDeviceCreateInfo info = {
+         .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
+         .pNext = &features,
+-        .queueCreateInfoCount = 1,
+-        .pQueueCreateInfos = &queue,
++        .queueCreateInfoCount = queue_count,
++        .pQueueCreateInfos = queues,
+         .enabledExtensionCount = static_cast<uint32_t>(extensions.size()),
+         .ppEnabledExtensionNames = extensions.data(),
+     };
+@@ -536,6 +569,7 @@ bool create_device(const GpuDesc& desc, Gpu& gpu)
+     }
+     volkLoadDevice(gpu.device);
+     vkGetDeviceQueue(gpu.device, gpu.queue_family, 0, &gpu.queue);
++    if (queue_count == 2) vkGetDeviceQueue(gpu.device, g_probe_families[1], 0, &g_probe_queue);
+     return true;
+ }
+ 
+@@ -554,6 +588,7 @@ bool create_allocator(Gpu& gpu)
+         log_error("could not hand the Vulkan functions to the memory allocator");
+         return false;
+     }
++    if (g_probe_shared) functions.vkCreateBuffer = probe_create_buffer, functions.vkCreateImage = probe_create_image;
+     info.pVulkanFunctions = &functions;
+     // book-end: allocator
+     const VkResult result = vmaCreateAllocator(&info, &gpu.allocator);
+diff --git a/src/base/moving.cpp b/src/base/moving.cpp
+index d22de8e..1bd74dc 100644
+--- a/src/base/moving.cpp
++++ b/src/base/moving.cpp
+@@ -268,6 +268,7 @@ void moving_destroy(Gpu& gpu, MovingBuffers& buffers)
+ }
+ 
+ // book-begin: moving-upload
++extern VkPipelineStageFlags2 g_probe_stages;
+ bool moving_upload(Gpu& gpu, MovingBuffers& buffers, VkCommandBuffer cmd, uint32_t slot, const MovingScene& scene, const Model& model,
+                    const LightList& lights)
+ {
+@@ -281,9 +282,9 @@ bool moving_upload(Gpu& gpu, MovingBuffers& buffers, VkCommandBuffer cmd, uint32
+     const auto barrier = [&](VkPipelineStageFlags2 from, VkAccessFlags2 written, VkPipelineStageFlags2 to, VkAccessFlags2 access) {
+         const VkMemoryBarrier2 memory = {
+             .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+-            .srcStageMask = from,
++            .srcStageMask = from & g_probe_stages,
+             .srcAccessMask = written,
+-            .dstStageMask = to,
++            .dstStageMask = to & g_probe_stages,
+             .dstAccessMask = access,
+         };
+         const VkDependencyInfo info = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &memory};
+diff --git a/src/base/skinning.cpp b/src/base/skinning.cpp
+index 9a93752..c655fc8 100644
+--- a/src/base/skinning.cpp
++++ b/src/base/skinning.cpp
+@@ -11,13 +11,16 @@ namespace {
+ constexpr VkDeviceSize kWayBytes = 3 * sizeof(float);
+ constexpr uint32_t kBreakOneList = 166;    // a mistake: the next frame's joints overwrite those of the last
+ 
++}
++extern VkPipelineStageFlags2 g_probe_stages;
++namespace {
+ void barrier(VkCommandBuffer cmd, VkPipelineStageFlags2 from, VkAccessFlags2 written, VkPipelineStageFlags2 to, VkAccessFlags2 access)
+ {
+     const VkMemoryBarrier2 memory = {
+         .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+-        .srcStageMask = from,
++        .srcStageMask = from & g_probe_stages,
+         .srcAccessMask = written,
+-        .dstStageMask = to,
++        .dstStageMask = to & g_probe_stages,
+         .dstAccessMask = access,
+     };
+     const VkDependencyInfo info = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &memory};
+diff --git a/src/scenes/model/model_scene.cpp b/src/scenes/model/model_scene.cpp
+index 6ed01b2..be4ec78 100644
+--- a/src/scenes/model/model_scene.cpp
++++ b/src/scenes/model/model_scene.cpp
+@@ -53,6 +53,8 @@
+ #include <algorithm>
+ #include <bit>
+ #include <cmath>
++#include <cstdlib>
++#include <chrono>
+ #include <cstddef>
+ #include <exception>
+ #include <format>
+@@ -159,6 +161,7 @@ public:
+     bool create(Gpu& gpu, const SceneInit& init) override;
+     bool resize(Gpu& gpu, VkExtent2D extent) override;
+     bool draw(const SceneFrame& frame) override;
++    void probe(const SceneFrame& output);
+     void ui() override;
+     bool set(std::string_view name, float value) override;
+     bool set_realtime(std::string_view name, float value);
+@@ -1391,8 +1394,154 @@ LensLight ModelScene::through_the_lens(const SceneFrame& output, const GpuImage&
+ }
+ // book-end: lens
+ 
++}
++extern VkQueue g_probe_queue;
++extern uint32_t g_probe_families[2];
++extern VkPipelineStageFlags2 g_probe_stages;
++namespace {
++void ModelScene::probe(const SceneFrame& output)
++{
++    Gpu& gpu = *gpu_;
++    vkDeviceWaitIdle(gpu.device);
++    SceneFrame frame = output;
++    frame.timers = nullptr;
++    frame.extent = render_size();
++    const ViewRays view = view_rays(frame.view, frame.proj, frame.camera_position, frame.extent);
++    const PathLight light = {.to_sun = glm::vec4(to_light(), 0.005f), .sun_light = glm::vec4(glm::vec3(1.0f, 0.96f, 0.90f) * sun_strength_, sky_)};
++    GpuImage color;
++    image_create(gpu, {.extent = hdr_.extent, .format = kHdrFormat, .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT}, color);
++    gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
++        const VkPipelineStageFlags2 all = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
++        const VkAccessFlags2 rw = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
++        image_barrier(cmd, color.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, all, 0, all, rw);
++        const VkClearColorValue grey = {{0.2f, 0.2f, 0.2f, 1}};
++        const VkImageSubresourceRange whole = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
++        vkCmdClearColorImage(cmd, color.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &grey, 1, &whole);
++        image_barrier(cmd, color.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, all, rw, all, rw);
++        image_barrier(cmd, hdr_.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, all, rw, all, rw);
++        image_barrier(cmd, upscaled_.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, all, rw, all, rw);
++    });
++    struct One { VkCommandPool pool[2]; VkCommandBuffer cmd[2]; VkFence done[2]; bool sent[2] = {}; VkQueryPool times; };
++    One slots[2];
++    for (One& o : slots) {
++        for (int q = 0; q < 2; ++q) {
++            const VkCommandPoolCreateInfo pi = {.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, .queueFamilyIndex = g_probe_families[q]};
++            vkCreateCommandPool(gpu.device, &pi, nullptr, &o.pool[q]);
++            const VkCommandBufferAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = o.pool[q], .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY, .commandBufferCount = 1};
++            vkAllocateCommandBuffers(gpu.device, &ai, &o.cmd[q]);
++            const VkFenceCreateInfo fi = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
++            vkCreateFence(gpu.device, &fi, nullptr, &o.done[q]);
++        }
++        const VkQueryPoolCreateInfo qi = {.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, .queryType = VK_QUERY_TYPE_TIMESTAMP, .queryCount = 4};
++        vkCreateQueryPool(gpu.device, &qi, nullptr, &o.times);
++    }
++    VkPhysicalDeviceProperties props;
++    vkGetPhysicalDeviceProperties(gpu.physical, &props);
++    const double tick = props.limits.timestampPeriod * 1e-6;
++    // Where each half runs: -1 not at all, 0 graphics queue, 1 compute queue.
++    // front: 1 skins and structures, 2 paths and air, 3 both.
++    struct Mode { const char* name; int paths, network, front; };
++    std::vector<Mode> modes = {{"network on graphics", -1, 0, 0}, {"front on graphics", 0, -1, 3}, {"front, network: one queue", 0, 0, 3}, {"front on compute | network on graphics", 1, 0, 3},
++                               {"structures on graphics", 0, -1, 1}, {"structures, network: one queue", 0, 0, 1}, {"structures on compute | network on gr.", 1, 0, 1}};
++    const std::string wanted = std::getenv("VKPLAY_PROBE");
++    if (wanted == "both") {
++        modes.push_back({"network on compute", -1, 1, 0});
++        modes.push_back({"network on compute | front on graphics", 0, 1, 3});
++        modes.push_back({"network on compute | structures on gr.", 0, 1, 1});
++    }
++    const int count = std::getenv("VKPLAY_PROBE_FRAMES") ? std::atoi(std::getenv("VKPLAY_PROBE_FRAMES")) : 400, warm = count / 5;
++    for (int round = 0; round < 4; ++round)
++    for (size_t k = 0; k < modes.size(); ++k) {
++        const Mode& mode = modes[round % 2 == 0 ? k : modes.size() - 1 - k];
++        std::chrono::steady_clock::time_point start;
++        double sums[2] = {}, both = 0;
++        int measured = 0;
++        for (int i = 0; i < warm + count + 2; ++i) {
++            One& o = slots[i % 2];
++            for (int q = 0; q < 2; ++q) {
++                if (!o.sent[q]) continue;
++                vkWaitForFences(gpu.device, 1, &o.done[q], VK_TRUE, UINT64_MAX);
++                vkResetFences(gpu.device, 1, &o.done[q]);
++            }
++            if ((o.sent[0] || o.sent[1]) && i >= warm + 2) {
++                uint64_t t[4] = {};
++                if (mode.paths >= 0) vkGetQueryPoolResults(gpu.device, o.times, 0, 2, 16, t, 8, VK_QUERY_RESULT_64_BIT);
++                if (mode.network >= 0) vkGetQueryPoolResults(gpu.device, o.times, 2, 2, 16, t + 2, 8, VK_QUERY_RESULT_64_BIT);
++                sums[0] += (t[1] - t[0]) * tick, sums[1] += (t[3] - t[2]) * tick;
++                if (mode.paths >= 0 && mode.network >= 0) both += std::max(0.0, (double(std::min(t[1], t[3])) - double(std::max(t[0], t[2]))) * tick);
++                ++measured;
++            }
++            o.sent[0] = o.sent[1] = false;
++            if (i == warm) start = std::chrono::steady_clock::now();
++            if (i >= warm + count) continue;
++            for (int q = 0; q < 2; ++q) {
++                if (mode.paths != q && mode.network != q) continue;
++                vkResetCommandPool(gpu.device, o.pool[q], 0);
++                const VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
++                const VkCommandBuffer cmd = o.cmd[q];
++                vkBeginCommandBuffer(cmd, &bi);
++                g_probe_stages = q == 1 ? ~(VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT) : ~VkPipelineStageFlags2{0};
++                const VkMemoryBarrier2 mb = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, .srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT,
++                                             .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, .dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT};
++                const VkDependencyInfo dep = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &mb};
++                frame.cmd = cmd;
++                frame.slot = static_cast<uint32_t>(i % 2);
++                if (mode.paths == q) {
++                    vkCmdPipelineBarrier2(cmd, &dep);
++                    vkCmdResetQueryPool(cmd, o.times, 0, 2);
++                    vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, o.times, 0);
++                    if (mode.front & 1) {
++                        clock_ += 1.0 / 60;
++                        SceneFrame there = output;
++                        there.timers = nullptr, there.cmd = cmd, there.slot = frame.slot;
++                        if (!move_things(there)) log_error("probe: nothing moves");
++                        vkCmdPipelineBarrier2(cmd, &dep);
++                    }
++                    if (mode.front & 2) {
++                        trace_light(frame, view, light, [] {});
++                        trace_air(frame, output, view, light);
++                    }
++                    vkCmdPipelineBarrier2(cmd, &dep);
++                    vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, o.times, 1);
++                }
++                if (mode.network == q) {
++                    vkCmdPipelineBarrier2(cmd, &dep);
++                    vkCmdResetQueryPool(cmd, o.times, 2, 2);
++                    vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, o.times, 2);
++                    const UpscalerInputs inputs = {.cmd = cmd, .color = &color, .depth = &gbuffer_.depth, .motion = &gbuffer_.motion, .output = &upscaled_, .jitter = jitter_, .exposure = 0, .reset = false, .dt = 0.0167f};
++                    if (!reconstruct(frame, inputs)) log_error("probe: the network refuses");
++                    vkCmdPipelineBarrier2(cmd, &dep);
++                    vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, o.times, 3);
++                }
++                vkEndCommandBuffer(cmd);
++                g_probe_stages = ~VkPipelineStageFlags2{0};
++                if (validation_error_count() > 0) {
++                    log_error("probe: '{}' is not sent, validation found it to be wrong", mode.name);
++                    vkDeviceWaitIdle(gpu.device);
++                    return;
++                }
++                const VkCommandBufferSubmitInfo ci = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = cmd};
++                const VkSubmitInfo2 si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2, .commandBufferInfoCount = 1, .pCommandBufferInfos = &ci};
++                const VkResult r = vkQueueSubmit2(q == 0 ? gpu.queue : g_probe_queue, 1, &si, o.done[q]);
++                if (r != VK_SUCCESS) { log_error("probe: submit {}", static_cast<int>(r)); return; }
++                o.sent[q] = true;
++            }
++        }
++        vkDeviceWaitIdle(gpu.device);
++        const double wall = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / count;
++        for (One& o : slots) for (int q = 0; q < 2; ++q) if (o.sent[q]) vkResetFences(gpu.device, 1, &o.done[q]), o.sent[q] = false;
++        log_info("probe {:40} {:.3f} ms each; paths {:.3f}, network {:.3f}, side by side {:.3f}", mode.name, wall, sums[0] / measured, sums[1] / measured, both / measured);
++    }
++    for (One& o : slots) {
++        for (int q = 0; q < 2; ++q) vkDestroyCommandPool(gpu.device, o.pool[q], nullptr), vkDestroyFence(gpu.device, o.done[q], nullptr);
++        vkDestroyQueryPool(gpu.device, o.times, nullptr);
++    }
++    image_destroy(gpu, color);
++}
++
+ bool ModelScene::draw(const SceneFrame& output)
+ {
++    if (g_probe_queue && output.index == 120) probe(output);
+     if (!prepare_upscaling(output)) return false;
+     if (surroundings_changed() && break_ != kBreakOldSky) {
+         vkDeviceWaitIdle(gpu_->device);
