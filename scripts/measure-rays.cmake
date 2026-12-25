@@ -1,5 +1,5 @@
 # What does each of the faster ways to trace paths bring on this card?
-# (base/fast_paths.h; the book: docs/book/05-real-time/02-faster-paths.md)
+# (base/fast_paths.h; book, "Faster paths")
 #
 #   cmake -P scripts/measure-rays.cmake
 #   cmake -DREPEAT=1 -P scripts/measure-rays.cmake      half the time, less certain

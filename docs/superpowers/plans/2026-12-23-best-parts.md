@@ -4,7 +4,7 @@ Date: 2026-12-23. Philipp's wish: "frankenstein together the best parts of each 
 Three notes say what others do, how it fits our files and what speaks against it: [light](../research/best-parts-light.md),
 [air and water](../research/best-parts-air-and-water.md), [worlds and characters](../research/best-parts-worlds-and-characters.md). This is the order made from
 them, and the reason for it: first what repairs a fault one sees, cheapest trial first; then what several later things stand on; then new things. Numbers with "?"
-are calculated, not measured. Each row stands alone: a branch, a switch, a test that fails without it, its passage in the book. **A row whose gate fails is taken
+are calculated, not measured. Titles in quotation marks, like "Fire and sparks", are chapters of the book. Each row stands alone: a branch, a switch, a test that fails without it, its passage in the book. **A row whose gate fails is taken
 out again, and the note says why.** Code only from MIT, BSD, Apache and the like, with its origin; from all others the idea.
 
 **The first gate of every row, since the evening of 2026-12-23: a person must see it.** Philipp: "if you go beyond human perception it doesn't help us at all". Before anything is built against a fault,
@@ -57,16 +57,16 @@ calculation bounced light makes 61 % of the error in the passage, lamps 1 to 2 %
 
 | Our own faults | Where | Gate |
 |---|---|---|
-| **Done** (2.3; hardly to be seen behind Ray Reconstruction). The **pool in the dyer's court is a mosaic** of level plates about 3 cm wide: its normal map holds four values per channel. Checked | `tools/showcase_textures.cpp`, `water()`: store the slopes many times steeper and take that back with `normal_scale` | over 100 values per channel, the same mean slope; mirrored lines without steps; then new film truths of the court |
+| **Done** ("Normal maps and occlusion"; hardly to be seen behind Ray Reconstruction). The **pool in the dyer's court is a mosaic** of level plates about 3 cm wide: its normal map holds four values per channel. Checked | `tools/showcase_textures.cpp`, `water()`: store the slopes many times steeper and take that back with `normal_scale` | over 100 values per channel, the same mean slope; mirrored lines without steps; then new film truths of the court |
 | **Soft edges of sun shadows**: the filter divides by the brightness of the mirrored light where it means a number of frames, left over from ee110f8. Checked | `denoise.slang`, `out_sun`: no division | a new case in `test_denoiser`: a shining floor as calm as a dull one |
-| **Mirror images on curved things** stand at the wrong depth when seen at a slant (at 60 degrees up to twice as far or half as near; right only from straight ahead). Checked | `mirror_image.slang`, `motion_in_mirror`: one depth along the plane of view, one across; the book, 5.4 and 5.8 | a cylinder in `test_denoiser` within 0.1 pixel; flat water the same to the bit |
+| **Mirror images on curved things** stand at the wrong depth when seen at a slant (at 60 degrees up to twice as far or half as near; right only from straight ahead). Checked | `mirror_image.slang`, `motion_in_mirror`: one depth along the plane of view, one across; the book, "From noise to a picture" and "Looking through mirrors" | a cylinder in `test_denoiser` within 0.1 pixel; flat water the same to the bit |
 | **The filter's guess of the noise** is about twice too high once the memory is full (a running mean over 32 frames is worth 63), and too low after the first pass. Checked, the first half | `denoise.slang`, the end of the pass over time and the a-trous passes | `seen` - 3 %, error not up |
 
 | Speed | Where | Gate |
 |---|---|---|
 | **Done** (paths 19 % faster in the lane with panes, 24 % in the court, with the two rows below). **One lamp weighed against none**: later surfaces look at one candidate, and its weight cancels out. There the shader remembers most (748 bytes; 536 elsewhere). Checked by calculation | `lights.slang`, `choose_light`: a way of its own for one candidate. Before it, an hour for the ceiling: `cs_paths` with an unused shared array, and without lamps | the same picture to the bit; paths 3 % faster in court and lane |
 | **Done.** **The visible surface kept during the whole path** (76 to 104 bytes), finished results in `cs_mirrors` (44 to 60) | `realtime_paths.slang` | need below 128 registers; 2 % |
-| **Done** for the fog (0.06 ms); steam and rain have too few threads to gain. With it: one wait for all rays, uniform buffers, guide rays only from mirrors, 0.56 ms in all (5.19). **Groups of 32 threads** for the rays of the fog, light on rain and steam, compose | their entry points, chosen as in `fast_worth_it` | the same to the bit, 5 % per pass |
+| **Done** for the fog (0.06 ms); steam and rain have too few threads to gain. With it: one wait for all rays, uniform buffers, guide rays only from mirrors, 0.56 ms in all ("The rest of the frame"). **Groups of 32 threads** for the rays of the fog, light on rain and steam, compose | their entry points, chosen as in `fast_worth_it` | the same to the bit, 5 % per pass |
 | Five exponents where two do; distance to a plane by four numbers; `slangc -O3` | `denoise.slang` | 3 % of the filter; 2 % |
 
 | Calmer or truer | Where | Gate |
@@ -74,7 +74,7 @@ calculation bounced light makes 61 % of the error in the passage, lamps 1 to 2 %
 | **Shine made wider after a rough bounce** (not the cure for the specks on the tiles: a limit on light changed nothing there) instead of a limit on light (Gems, ch. 17): in a small model 24 times less scatter for 2 % of that light | `realtime_paths.slang`, `arriving_light`, after `rain_on_later`; never in the reference | flicker - 10 % in court or wet lane, `seen` up in none, mean light within 0.3 % |
 | **DLSS and our TAA** get depth and motion of mirror images too, as Ray Reconstruction does | from the guides | walking past the puddle as calm as without an upscaler |
 | Textures seen in water are read 3 to 4 levels too fine with Ray Reconstruction: a ray's cone must begin as wide as its pixel | `realtime_paths.slang`, one line | `realtime_gpu_converges_*` unchanged, `seen` and time not up |
-| **Dropped** 2026-12-24: filmed in court and lane, nobody could tell the difference (2.3). **Bumps in low sun are too bright** (a plane under a sun at 5 degrees: 42 %, with the factor 14 %; Gems, ch. 12) | with 1.6, in both path tracers | mean light against the sine of the sun's height, within 0.02 |
+| **Dropped** 2026-12-24: filmed in court and lane, nobody could tell the difference ("Normal maps and occlusion"). **Bumps in low sun are too bright** (a plane under a sun at 5 degrees: 42 %, with the factor 14 %; Gems, ch. 12) | with 1.6, in both path tracers | mean light against the sine of the sun's height, within 0.02 |
 | The share of mirrored light by eq. 4 of Gems, ch. 32, instead of Karis' fit: 5 to 7 % off instead of 15 to 18 | `material_split.slang`, `lighting.slang` | mean tests unchanged |
 
 What this adds to the rows above. **1.1**: neighbour cells are averaged only when reading, or an error creeps from cell to cell; judge the cache behind the filter, by two films with different seeds.
@@ -120,15 +120,15 @@ Each is one number or one line behind a switch, with a measurement. Sources: the
 | f, **done** | `compare` also looks at how all regions differ, not only the worst (Jung 2020) | an error that is small everywhere passes today | finds a deliberate error of 0.5 % that passes now; the reference against itself does not fail |
 
 ## 2. One store of light in the air
-**Looked at again on 2026-12-24** in trial films: smoke, dust and fog in puddles were not noticed or looked worse, so nothing is built for them; fire and sparks are there without a store (6.5). What follows is the older plan.
+**Looked at again on 2026-12-24** in trial films: smoke, dust and fog in puddles were not noticed or looked worse, so nothing is built for them; fire and sparks are there without a store ("Fire and sparks"). What follows is the older plan.
 Air, 1 (b) to (e): cells fixed to the world that know how much light there is and where it comes from. **Fog in mirrors** comes first, then the rain reads it, then
 **particles** (air, 4): smoke, sparks, dust, in a ray structure of their own, so that the path shader does not carry them. Gates: 0.3 ms for the store, 0.05 ms for
-an empty particle system. Solid glass and water that moves are **done** (5.20, 5.21, 2026-12-24).
+an empty particle system. Solid glass and water that moves are **done** ("Water one looks into", "Glass that bends", 2026-12-24).
 
 ## 3. A large world (step 7)
-**Begun on 2026-12-24** (book, 7.1): `copies=N`, triangles once per mesh, the G-buffer by view rays, panes by where one stands. 64 lanes: 10.16 -> 7.18 ms, one lane 6.68. What the plan below got wrong: hidden
+**Begun on 2026-12-24** (book, "A town out of one street"): `copies=N`, triangles once per mesh, the G-buffer by view rays, panes by where one stands. 64 lanes: 10.16 -> 7.18 ms, one lane 6.68. What the plan below got wrong: hidden
 things cost most (26 % of the frame at 64), and larger lamp regions hardly show. **Loading is done** (7.2: first picture of 64 lanes after 1.1 s instead of 7.0, of one after 0.6 instead of 1.4, the very first start 5.5 instead of 27). Next, in this order: lamp tables that grow with the copies
-(71 MiB), a scene with *different* houses and far views (**done** on 2026-12-24, 7.3: `show town`, 219 houses, 7.5 million placed triangles, 5.8 to 6.2 ms at quality 3), then levels of detail and textures on demand. Measure on the laptop where drawing and rays cross (`kMostTrianglesDrawn`).
+(71 MiB), a scene with *different* houses and far views (**done** on 2026-12-24, "A town of parts": `show town`, 219 houses, 7.5 million placed triangles, 5.8 to 6.2 ms at quality 3), then levels of detail and textures on demand. Measure on the laptop where drawing and rays cross (`kMostTrianglesDrawn`).
 
 Not by hiding what is hidden: the raster half is 2 to 4 % of our frame. Memory and rays come first. In the order of the note's table, 7.1 to 7.8: a dense test scene
 that measures all others; **one triangle table per mesh**; levels of detail that raster and rays share (after Timberdoodle, Apache 2.0); textures on demand (after
@@ -140,12 +140,12 @@ for the eye *and* for rays, only if the view from the roof needs it: Epic keeps 
 shadow rays start on what is drawn.
 
 ## 4. People (step 9, may start any time)
-A **real head and body** for the walker, with a recorded walk (**done** 2026-12-24 with Rocketbox), and a street full of them (**done** the same day, 6.6); then what one sees from close up, in the order of [people-up-close](../research/people-up-close.md) (2026-12-25): faces that live, eyes that catch the light, two kinds of shine; light under
+A **real head and body** for the walker, with a recorded walk (**done** 2026-12-24 with Rocketbox), and a street full of them (**done** the same day, "A street full of people"); then what one sees from close up, in the order of [people-up-close](../research/people-up-close.md) (2026-12-25): faces that live, eyes that catch the light, two kinds of shine; light under
 the skin only if a film from Blender shows that anybody sees it at 1.5 m; hair as cards, lit along the strand.
 The tool that reads such files is there (`tools/person.*`). A face that moves needs neither morph targets nor more joints: the recordings hold blinks and glances on 28 joints, only not where somebody walks.
 
 ## 5. The sky (step 8)
-**Merged on 2026-12-24** (book, part 8), seen in `show.sh dusk`. Next there: shadows of clouds that travel over a town instead of one number for all of it.
+**Merged on 2026-12-24** (book, part "The sky"), seen in `show.sh dusk`. Next there: shadows of clouds that travel over a town instead of one number for all of it.
 Looked at and dropped on 2026-12-24, since nobody sees it in a film at normal size:
 - *Edges of clouds that are stepped like texels* (outline 1.17, real ones 1.27 to 1.35). Beside films with a map 16 times as fine and a picture of the sky 4 times as fine they cannot be told apart, not even from high above the roofs at dawn and dusk (`eye.py`: 1.2 in `show.sh dusk`, 2.6 to 3.4 with half the picture full of sky). Enlarged one sees steps, but Ray Reconstruction smooths them and haze hides the far ones.
   If a scene ever needs it: the same number of texels as squares around the zenith, denser towards the horizon (`theta = 90 degrees * r^(1/2)` or `r^(2/3)`, Gran Turismo 7, slide 254), has half the texel size at the horizon for nothing. But then the eye has to read the maps themselves, since the picture of the sky is as coarse.

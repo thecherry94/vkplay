@@ -304,7 +304,7 @@ is that of the whole picture, in the colour where it is largest.
 
 `panel` and `squares` are the weak ones. Their paths found the light only by
 chance: the table is from before [lamps were chosen on
-purpose](../05-real-time/06-choosing-lamps.md). It is also from before the last bounce was mended,
+purpose](../05-real-time/08-choosing-lamps.md). It is also from before the last bounce was mended,
 as told in the [previous chapter](02-following-light.md#what-went-wrong); with 16 bounces that
 changes less than can be found. In `floor` and `sheet` z is small because the regions are allowed
 0.25 %. `sphere1`, `squares2`,

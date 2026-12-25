@@ -2,7 +2,7 @@
 
 ## Why
 
-A person flew through the dyer's court with our [denoiser](04-denoising.md) and said it looked "like when you are mildly hallucinating". We had judged single pictures, and there all was well.
+A person flew through the dyer's court with our [denoiser](05-denoising.md) and said it looked "like when you are mildly hallucinating". We had judged single pictures, and there all was well.
 
 {{figure: figures/05-swim.png}}
 
@@ -29,12 +29,12 @@ The first three make a number, and a computer can work it out while nobody watch
 has to be made anew when a scene changes. It has some noise of its own as well.
 
 **Two films and no truth.** Make the same film twice, with different random numbers. What differs is noise. From K such films one gets K − 1 independent numbers, and so also how far to trust them. That needs neither a truth nor a card (`realtime_on_cpu --noise`). But a fault that all films
-share stays unseen. That includes noise, if its random numbers do not follow the seed: ours once did not in the [mirrors](08-mirrors.md#what-went-wrong), and by this measure the puddles were calm.
+share stays unseen. That includes noise, if its random numbers do not follow the seed: ours once did not in the [mirrors](11-mirrors.md#what-went-wrong), and by this measure the puddles were calm.
 
 ### Swim, the first number
 
 The picture is averaged over blocks of 8×8 pixels, which removes fine grain and keeps patches. **Swim** is how much a block changes from one frame to the next beyond what is right, in steps of 255. It is simple, it needs no model of anything, and it sent us in the right
-direction: it was swim that showed what lamps [chosen on purpose](06-choosing-lamps.md) are worth, 2.90 instead of 4.66 in the passage. The two ways to know what is wrong give different numbers, though,
+direction: it was swim that showed what lamps [chosen on purpose](08-choosing-lamps.md) are worth, 2.90 instead of 4.66 in the passage. The two ways to know what is wrong give different numbers, though,
 and must not be compared with each other.
 
 It has two faults. It looks at neighbouring frames only, and a patch that takes half a second to come and go hardly changes from one frame to the next. And it looks at a place on the screen. When the camera turns, the wall glides past that place, and a joint between two bricks
@@ -63,7 +63,7 @@ Here is the noise of one of our films, the passage of the court with our own den
 
 {{diagram: diagrams/film-noise.svg}}
 
-Two thirds of the noise (of the squares, as always here) comes and goes less than once a second. That is what a filter leaves: it is a [mean of 32 frames](04-denoising.md#the-details), and such a mean is slow. Swim is nearly deaf there. Half of its number is made of changes faster than five a second, and of those an eye sees next to nothing:
+Two thirds of the noise (of the squares, as always here) comes and goes less than once a second. That is what a filter leaves: it is a [mean of 32 frames](05-denoising.md#the-details), and such a mean is slow. Swim is nearly deaf there. Half of its number is made of changes faster than five a second, and of those an eye sees next to nothing:
 they are one per cent of `seen`. The two numbers judge different films.
 
 ### How many films?
@@ -139,7 +139,7 @@ The last one draws where it is wrong:
 | noise that reads 11.27 against the truth, told from four films without a truth | 11.1, 11.3 and 11.2 |
 
 **Real films whose order is known.** A picture enlarged from more pixels has had more paths. A mean of 8 frames is noisier than one of 32. Lamps found by chance are noisier than lamps chosen on purpose. Both numbers for the
-passage and for the shop in the [night lane](10-a-street-at-night.md), on an RTX 3080. All rows but the last are our denoiser with DLSS behind it. They are means of two films
+passage and for the shop in the [night lane](../05b-air-fire-water-glass/01-a-street-at-night.md), on an RTX 3080. All rows but the last are our denoiser with DLSS behind it. They are means of two films
 with different random numbers, except for the lane's first and last two rows:
 
 | | passage: swim | seen | lane: swim | seen |
@@ -149,7 +149,7 @@ with different random numbers, except for the lane's first and last two rows:
 | 25 % of them | 3.31 | 28.6 | **3.11** | 29.7 |
 | the usual, but a memory of 8 frames, not 32 | **2.87** | 18.2 | **3.17** | 20.8 |
 | the usual, but lamps by chance | 4.64 | 35.7 | 4.11 | 33.9 |
-| [Ray Reconstruction](05-ray-reconstruction.md), from 44 % | 1.82 | 11.5 | 1.97 | 15.0 |
+| [Ray Reconstruction](07-ray-reconstruction.md), from 44 % | 1.82 | 11.5 | 1.97 | 15.0 |
 
 Three times swim calls calmer what must be noisier (bold). Seen has all of them in the right order. That the difference is noise can be shown without a truth, too: two films with the long memory differ by 1.48 in swim and two with the short one by 1.57, almost the same; an eye sees 11.2 and 15.0.
 
@@ -175,12 +175,12 @@ The other tests agree:
 |---|---|
 | a walk through the lane, Ray Reconstruction at `quality` 1, 2, 3 and 4 | "All look fine" |
 | close up, a face and a hammered vat, each at 1, 3 and 4 | of six clips one "is a little more blurry": the face at 4. The vat at 4 was not noticed |
-| shadows [on time and late](16-shadows-on-time.md#what-went-wrong), side by side at half speed; the difference reads 6.9 | could not tell which was which |
+| shadows [on time and late](../06-moving-worlds/03-shadows-on-time.md#what-went-wrong), side by side at half speed; the difference reads 6.9 | could not tell which was which |
 
-What followed: Ray Reconstruction became the [standard](05-ray-reconstruction.md#checking-it), `quality=3` the usual setting, and the repaired shadows stayed switched off.
+What followed: Ray Reconstruction became the [standard](07-ray-reconstruction.md#checking-it), `quality=3` the usual setting, and the repaired shadows stayed switched off.
 
 **What the number does not know.** It is one person and a few places. It does not know noise in the hue alone, although coloured specks were what the person named first. It does not know that a pattern hides noise, nor where people look. Things that move by themselves are not followed, nor is what glides past in a mirror.
-And averages hide specks: a [calmer sun](06-choosing-lamps.md#checking-it) took a quarter off the number, and in the film we found no difference.
+And averages hide specks: a [calmer sun](08-choosing-lamps.md#checking-it) took a quarter off the number, and in the film we found no difference.
 
 ## What went wrong
 
@@ -191,14 +191,14 @@ a wall passes by, and that was most of the number, of the old one as well: follo
 and 15.8 of 35.6. Only then did the order come out right. Until then our films had measured first how wrong a wall was, and only then how much
 it crawled.
 
-**An answer from the wrong yardstick.** We asked what [perfect light](06-choosing-lamps.md#checking-it) would bring, and found that even 32 times the work leaves three quarters of the swimming. So noise was not to blame! We believed that for
+**An answer from the wrong yardstick.** We asked what [perfect light](08-choosing-lamps.md#checking-it) would bring, and found that even 32 times the work leaves three quarters of the swimming. So noise was not to blame! We believed that for
 a day, and looked for the fault elsewhere. Three things were wrong with it. Swim against the truth counts everything that glides over the screen, also a joint that is
 always a little too bright, and with a moving camera that is most of it. It was called noise without ever having been compared
 with a second film. Noise alone, counted by the same swim, does fall with 8 paths instead of one: from 0.79 to 0.47, and to 0.17 with 32 times
 everything and a calm sun. And "everything" did not include the sun, which nobody noticed, because a comment in the tool said so and the table
 did not. So: before asking how much a cure would help, ask whether the number falls to zero when the illness is gone.
 
-**The film that should have come first.** Shadows of moving things were half missing after a quarter of a second. That is true, and it sounds terrible. It was repaired, at 0.37 ms a frame, before anybody had seen the two films side by side. [Nobody can tell them apart](16-shadows-on-time.md#what-went-wrong).
+**The film that should have come first.** Shadows of moving things were half missing after a quarter of a second. That is true, and it sounds terrible. It was repaired, at 0.37 ms a frame, before anybody had seen the two films side by side. [Nobody can tell them apart](../06-moving-worlds/03-shadows-on-time.md#what-went-wrong).
 
 ## Further reading
 

@@ -5,7 +5,7 @@
 Somebody clicks and waits. All that the other chapters do begins only after that. And the program is opened far more often than any single trick in it is
 looked at: after each change, by each test, by whoever wants to see for a moment how the lane looks today.
 
-What did they wait for? For the [lane](../05-real-time/10-a-street-at-night.md) with somebody walking through it, on a PC with six cores and an RTX 3080, in seconds until the first picture:
+What did they wait for? For the [lane](../05b-air-fire-water-glass/01-a-street-at-night.md) with somebody walking through it, on a PC with six cores and an RTX 3080, in seconds until the first picture:
 
 | | one lane | 64 lanes |
 |---|---|---|
@@ -37,12 +37,12 @@ And there is a rule for all of them: what comes out must be the same, to the bit
 | ms | one lane | 64 lanes |
 |---|---|---|
 | the file: triangles, tangents, textures from the cache | 221 | 222 |
-| [where rain can fall](../05-real-time/13-rain.md) | 132 | 1766 |
+| [where rain can fall](../05b-air-fire-water-glass/04-rain.md) | 132 | 1766 |
 | to the card | 99 | 105 |
-| [where water drips](../05-real-time/18-water-that-runs.md) | 74 | 3320 |
+| [where water drips](../05b-air-fire-water-glass/08-water-that-runs.md) | 74 | 3320 |
 | shaders | 40 | 48 |
-| [lamps](../05-real-time/06-choosing-lamps.md) and their regions | 31 | 446 |
-| [triangles in one piece](../05-real-time/02-faster-paths.md) | 131 | 139 |
+| [lamps](../05-real-time/08-choosing-lamps.md) and their regions | 31 | 446 |
+| [triangles in one piece](../05-real-time/03-faster-paths.md) | 131 | 139 |
 | all others | 7 | 32 |
 | **ready** | **740** | **6078** |
 | starting Vulkan, NVIDIA's network, the first frame | 690 | 930 |
@@ -73,7 +73,7 @@ second time all of them take 50 ms. (Vulkan lets a program keep such a collectio
 They were made one after the other. Nothing in Vulkan asks for that: every thread may make pipelines at the same time. So for a while the function that makes one only notes down what is wanted and says yes. Others do it.
 
 Then only the longest matters. No number of threads makes 2.6 seconds shorter, so it has to begin first. That was the trouble: the shaders for the paths exist in
-[many variants](../05-real-time/02-faster-paths.md), with rain and without, with things that move and without, and the right one was made when the first frame asked for it, after all the others. But what the first frame will ask can be
+[many variants](../05-real-time/03-faster-paths.md), with rain and without, with things that move and without, and the right one was made when the first frame asked for it, after all the others. But what the first frame will ask can be
 told as soon as the file is read. So it is guessed, and goes to the front of the line. If the guess is wrong, the frame asks as before, and the log says that a picture had to wait.
 
 **The textures.** Nine new textures took 8.8 seconds, all 73 of them 13. They are compressed to a quarter of their size, 4 × 4 texels at a time into a block of 16 bytes, which the card unpacks by itself wherever it reads.
@@ -86,7 +86,7 @@ threads compress them, and only with what the others leave of the processor. The
 **A small part of it, faster.** Of these 138 seconds 60 went into normal maps. Each of their two numbers is compressed by itself: two end points and, for each texel, which of eight values between them comes closest. 98 pairs of end points are tried. The library asks
 texel by texel. We ask value by value: how far are all sixteen texels from this one? That is the same question the other way round, but a processor can do sixteen small numbers in one step. The blocks are the same to the byte, in a third of the time.
 
-**NVIDIA's library.** After all that, the longest item of a usual start was the one we had not looked at, because it did not stand on our list. [Ray Reconstruction](../05-real-time/05-ray-reconstruction.md) reads its network from the disk, which took nearly half a
+**NVIDIA's library.** After all that, the longest item of a usual start was the one we had not looked at, because it did not stand on our list. [Ray Reconstruction](../05-real-time/07-ray-reconstruction.md) reads its network from the disk, which took nearly half a
 second at the very end. Now it runs beside all the others from the beginning. And more than a third of it had answered two questions that we asked out of caution: can this computer do it at all, and does the library want something that we do not know of? Whether it can, one also learns by trying.
 So the first question is asked only when it could not, to say why, and the second in tests, where errors are looked for. That took it from 570 to 355 ms, both measured beside the rest.
 

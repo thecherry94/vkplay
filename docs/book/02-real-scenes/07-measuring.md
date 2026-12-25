@@ -35,7 +35,7 @@ and their times add up. That works because our passes really do follow
 one another: barriers between them make each wait for the one before. A
 timestamp alone does not hold back the commands after it, so two passes
 without a barrier between them could overlap and each would be charged
-for part of the other. (Since then a few passes do [run side by side](../05-real-time/19-the-rest-of-the-frame.md). Their
+for part of the other. (Since then a few passes do [run side by side](../05b-air-fire-water-glass/12-the-rest-of-the-frame.md). Their
 times still add up, but each says only how much longer the frame takes because of it.)
 
 **Median, not mean.** Now and then a frame takes much longer because the

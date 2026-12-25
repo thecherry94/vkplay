@@ -47,7 +47,7 @@ most 4 % or 2 % [C]. Memory, and what rays see, come first.
 ### 1. The triangle table per mesh
 `compact_triangles.h` keeps every triangle of every **object** in world space: 96 bytes each, at most 2^23 (768 MiB); above that it logs a warning
 and the slower way is taken [O]. That removes the use of instances: 1000 copies of a tree with 20,000 triangles need 1.9 GB [C]. It is
-the first thing that breaks in a large scene, and it is worth 30 % of the path time (`05-real-time/02`) [O].
+the first thing that breaks in a large scene, and it is worth 30 % of the path time (book, "Faster paths") [O].
 - **How:** one entry per triangle of a *mesh*, in the mesh's own space; the shader multiplies by the object's matrix. The path for moving objects does
   that already (`tangents.w`), so the change makes the special case the normal one [O]. `first` then holds one number per primitive and level.
 - **Files:** `compact_triangles.*`, `shaders/compact.slang`, `fast_paths.*`, `tests/test_fast_rays.cpp`. `light_list.*` stays in world space, but

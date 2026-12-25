@@ -351,7 +351,7 @@ set(moving_upscaled ${moving_scene} --size 640x360 --frames 16)
 if(VKPLAY_DLSS)
     # Do the shadows of moving things lag with DLSS, too? No motion vector tells
     # of them. The answer says where the picture is worst. (They do not, 2026-12-22.)
-    # An RTX 3080 filters textures differently (book, 5.1): 0.87 there.
+    # An RTX 3080 filters textures differently (book, "Motion and history"): 0.87 there.
     vkplay_run_test(moving_gpu_dlss_things CODE 0 REGEX "DLSS: [a-zA-Z ]+, [0-9x]+ to 640x360" WITHOUT "${DLSS_IS_OUT}"
         ARGS ${taa_args_things} --size 640x360 --validate --set upscaler=2 --set quality=0 --screenshot ${TEST_OUT}/moving_gpu_dlss_things.png)
     add_test(NAME moving_gpu_dlss_things_content COMMAND check_taa ${TEST_OUT}/moving_gpu_dlss_things.png

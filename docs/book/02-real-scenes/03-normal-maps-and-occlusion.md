@@ -174,7 +174,7 @@ The direction in a normal map:
 {{code: src/base/shaders/scene_data.slang#normal-from-map}}
 
 What the fragment shader makes of the material's textures. The parts about water and rain
-[came later](../05-real-time/14-wet.md). (How it gets at
+[came later](../05b-air-fire-water-glass/05-wet.md). (How it gets at
 them is the subject of [One table for all
 textures](06-one-table-for-all-textures.md), where the lighting that uses
 the occlusion is listed too.)
@@ -226,7 +226,7 @@ textures](06-one-table-for-all-textures.md#what-went-wrong).
 
 **Two answers to one question.** The rasterizer and the reference path
 tracer built the bitangent first and turned it along. The [faster
-paths](../05-real-time/02-faster-paths.md) built it in the world. Both had
+paths](../05-real-time/03-faster-paths.md) built it in the world. Both had
 been tested against each other, on scenes in which nothing with a normal map
 was stretched unevenly, and there the two are the same. A reviewer worked out
 that they must differ by up to 37° otherwise. The scene `relief`, made for this, has
@@ -236,9 +236,9 @@ function answers for all shaders, the independent tracer has its own version
 of the same rule, and all of them are compared in `relief`.
 
 **Black specks that were always there.** In a map of the remaining errors of the
-[denoiser](../05-real-time/04-denoising.md) some pixels stood out that were black in
+[denoiser](../05-real-time/05-denoising.md) some pixels stood out that were black in
 the *correct* picture: 138 of 14 400 on the wet street of [the night
-lane](../05-real-time/10-a-street-at-night.md). We wrote out how
+lane](../05b-air-fire-water-glass/01-a-street-at-night.md). We wrote out how
 far each normal faces the viewer, and all 138 faced away. The rasterizer and both path
 tracers had always agreed about them, the independent one included, because each had
 the same gap. Agreement proves that two programs do the same, not that it is right. That
@@ -292,7 +292,7 @@ that were meant. The water was a mosaic of level plates about 3 cm wide, and fro
 a wall 4 m away. The map now stores all slopes 40 times steeper, and the material's strength of 0.015 takes that back. It holds
 110 and 147 values, and the ray jumps by 0.013 degrees. We made the waves as steep as the rounding had been, so
 that the pool looks as lively as before. `showcase_scene` counts the values. Was it worth it? Barely. The network that cleans the picture had
-[hidden](../05-real-time/05-ray-reconstruction.md) most of the mosaic. In two films side by side one sees it only at the mirrored neon sign, whose outline
+[hidden](../05-real-time/07-ray-reconstruction.md) most of the mosaic. In two films side by side one sees it only at the mirrored neon sign, whose outline
 had barbs that hopped about while one walked.
 
 **Light on bumps that nobody missed.** A painted bump may lean towards a sun that hardly touches the wall, and then it gets light

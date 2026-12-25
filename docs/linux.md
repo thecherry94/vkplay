@@ -134,10 +134,10 @@ Nobara 44, KDE on Wayland, driver 620.70.06, docker 29.10 (podman 5.8 is there, 
 - The lane runs at 99 frames a second at 1920x1080 with Ray Reconstruction (68 on the laptop); all numbers are in
   `docs/superpowers/plans/2026-12-23-handoff.md`.
 - **Tests**: of the 657 without a graphics card 655 passed, the last two (`trails_cpu_room`, `trails_cpu_lamps`) were stopped by us. Of the
-  831 with one 394 passed and 8 failed narrowly: this card filters textures differently (book, 5.1), and their limits now allow for both.
+  831 with one 394 passed and 8 failed narrowly: this card filters textures differently (book, "Motion and history"), and their limits now allow for both.
   With them all 8 pass, and so do the three with downloaded models (`real_*`).
   The other 426, most of them paths, moving things and the night, have not run here as a whole. No fault of the driver.
-- Opacity micromaps cost time on this card instead of saving it, 11 to 16 % in Sponza. `fast` leaves them out here by itself (book, 5.2).
+- Opacity micromaps cost time on this card instead of saving it, 11 to 16 % in Sponza. `fast` leaves them out here by itself (book, "Faster paths").
 - NVIDIA's driver keeps no cache of compiled shaders in a container unless it is told where. `dev.sh` tells it (`build/linux-home`), so only
   the first start after a change of shaders is slow: 20 seconds instead of 3.
 

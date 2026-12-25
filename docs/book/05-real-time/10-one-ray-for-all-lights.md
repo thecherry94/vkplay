@@ -3,10 +3,10 @@
 ## Why
 
 Choosing lamps on purpose made the picture much calmer
-([Choosing lamps](06-choosing-lamps.md)), and it cost us our frame rate. In the
+([Choosing lamps](08-choosing-lamps.md)), and it cost us our frame rate. In the
 covered passage of the dyer's court the paths of one frame took 6.2 ms without it and 11.1 ms with it.
 A frame at 60 per second has 16.7 ms for
-everything, and [Ray Reconstruction](05-ray-reconstruction.md) alone needs 6.2 of them.
+everything, and [Ray Reconstruction](07-ray-reconstruction.md) alone needs 6.2 of them.
 
 Most of that time goes into rays. So the first question is not how to make a ray
 faster, but which rays we can do without. The second came later: what does a ray cost that is left,
@@ -33,7 +33,7 @@ offered first, fewer looks are enough.
 **End what is not worth following.** A path that has touched dark surfaces carries little
 light, and chance may end it before it costs more rays.
 
-**Remember less.** While a ray is on its way, the shader keeps everything it will need afterwards, and [that costs time](23-how-a-gpu-runs-a-shader.md#the-details).
+**Remember less.** While a ray is on its way, the shader keeps everything it will need afterwards, and [that costs time](02-how-a-gpu-runs-a-shader.md#the-details).
 What a path need not carry along, it does not carry.
 
 ## The details
@@ -50,7 +50,7 @@ the passage the sun promises much and is always hidden, and the lamp waits for i
 turn. Two surfaces side by side then get very different answers.
 
 **The sun at the visible surface keeps its ray.** Its shadow has a picture of its
-own, which the filter treats apart ([From noise to a picture](04-denoising.md)).
+own, which the filter treats apart ([From noise to a picture](05-denoising.md)).
 The same holds for what a mirror shows.
 
 **The weights stay.** A lamp can be found in two ways, by the ray to it and by the
@@ -66,7 +66,7 @@ path that goes on, and each way has a weight. Those weights belong to the choice
 
 **Close lamps first.** Looking at candidates costs time too, about 0.2 ms for each
 one a pixel looks at. Eight were needed because the list knows nothing of where one
-stands: in our [night lane](10-a-street-at-night.md) it offers the lamps at the far end as readily
+stands: in our [night lane](../05b-air-fire-water-glass/01-a-street-at-night.md) it offers the lamps at the far end as readily
 as the one overhead. So the scene is divided into boxes, up to 4096 of them, and each **region** has a
 table of its own.
 
@@ -84,33 +84,33 @@ table for each group. Whoever weighs a lamp that a bounce has hit asks the regio
 bounce *began*.
 
 **Ending early, but not too early.** Chance ends weak paths here from the second surface
-on, as in [Faster paths](02-faster-paths.md). The usual rule lets a path live on with a chance
+on, as in [Faster paths](03-faster-paths.md). The usual rule lets a path live on with a chance
 equal to its share of the light, so a path that carries a fifth survives in one of five
 cases and is then worth five times as much. For a sum of thousands of samples that is a good trade.
 Here one sample per pixel goes into a filter, and what is rare and strong becomes a patch
-that [swims](24-judging-moving-pictures.md#the-details). So a path lives on with *twice* its share, at most with
+that [swims](06-judging-moving-pictures.md#the-details). So a path lives on with *twice* its share, at most with
 certainty.
 
-**Less to remember.** In the reference path tracer [small groups](02-faster-paths.md#the-details) of 32 threads were
+**Less to remember.** In the reference path tracer [small groups](03-faster-paths.md#the-details) of 32 threads were
 a fifth faster, because the driver no longer had to put numbers aside at every ray. In real time they alone brought nothing. This
 shader remembers more than the registers of any group hold: in groups of either size each thread got 128
 registers and put 196 bytes aside. So it has to remember less. But what, and where?
 
-What counts is the [worst place in the whole program](23-how-a-gpu-runs-a-shader.md#the-details), and `tools/measure/live.py` finds it, with the line of the source. In our shader it was not
+What counts is the [worst place in the whole program](02-how-a-gpu-runs-a-shader.md#the-details), and `tools/measure/live.py` finds it, with the line of the source. In our shader it was not
 a ray at all. It was where a later surface chooses a lamp, with 724 bytes. During the rays it was 464 at most.
 
 Four things could go:
 
-- *A choice of one.* Later surfaces look at one [candidate](06-choosing-lamps.md#the-details) among the lamps, and it was weighed all the same. Its
+- *A choice of one.* Later surfaces look at one [candidate](08-choosing-lamps.md#the-details) among the lamps, and it was weighed all the same. Its
   weight is target / p, and what it brings is then divided by the target. So the target cancels, and with it the whole
   formula of the material, at the very place where most is remembered: 596 bytes instead of 724.
 - *The way on, before the light.* The surface is needed to draw the direction in which the path goes on. If that is
   done before the ray to the lights is sent and not after it, the ray need not wait with a surface in its hands: 424 bytes instead of 464.
 - *Reading twice.* The surface that the pixel shows is needed before the path, and after it for the lamps. It was kept all the time.
-  Now it is read from the G-buffer once more, five texels. And what a [mirror](08-mirrors.md) shows is
+  Now it is read from the G-buffer once more, five texels. And what a [mirror](11-mirrors.md) shows is
   written to its images before the path that lights it, not after.
 - *What all threads share.* Camera, sun, sky, the addresses of all tables lay behind an address, so every thread held its own copy of
-  each number it had read. Now they come from a [uniform buffer](23-how-a-gpu-runs-a-shader.md#the-details).
+  each number it had read. Now they come from a [uniform buffer](02-how-a-gpu-runs-a-shader.md#the-details).
 
 What this brought is [below](#checking-it), and it did not come step by step.
 
@@ -120,7 +120,7 @@ What each light promises, who gets the ray, and what it then speaks for:
 
 {{code: src/base/shaders/realtime_paths.slang#light-rays}}
 
-Each part has a switch, like the other [faster paths](02-faster-paths.md):
+Each part has a switch, like the other [faster paths](03-faster-paths.md):
 `fast_later_ray`, `fast_visible_ray` and `fast_roulette`. In real time all three are on. With the
 first two off the picture is the old one, bit for bit.
 
@@ -178,7 +178,7 @@ does not pay the paths that live on for those that ended.
 ### Fewer rays, more noise
 
 The next four tables were made on the CPU (`realtime_on_cpu --noise`), so
-their [swim](24-judging-moving-pictures.md#the-details) is that of noise alone, after our own filter. Three
+their [swim](06-judging-moving-pictures.md#the-details) is that of noise alone, after our own filter. Three
 views from the passage:
 
 | | rays per pixel | swim |
@@ -205,7 +205,7 @@ numbers gave 1.12 instead of 1.05, so differences below a tenth say little. The 
 court with 12 260.
 
 *Found later:* in the second view of the lane there is a puddle, and one step of our mirrors used the
-same random numbers in both films, so its noise [did not count](13-rain.md#what-went-wrong). With four
+same random numbers in both films, so its noise [did not count](../05b-air-fire-water-glass/04-rain.md#what-went-wrong). With four
 candidates from the region that view has 2.64, not 1.40. The other five views
 stay as they were. So the second number of the lane is too low in every row, and what
 the candidates change there matters less than it seems. Whether the lane's view in the table on how long
@@ -279,7 +279,7 @@ them for paths, and 8.40 and 3.47 in the lane.
 
 ### What a ray costs that is left
 
-**What each part is worth.** The [faster ways](02-faster-paths.md) of the reference path tracer have to earn their place again in
+**What each part is worth.** The [faster ways](03-faster-paths.md) of the reference path tracer have to earn their place again in
 this shader, which sends one path per pixel and starts at the G-buffer. RTX 3080, 1920x1080 made by Ray Reconstruction from 1280x720 (quality 1),
 pass "paths",
  median of three runs that took turns, as the time with a part against without it:
@@ -299,7 +299,7 @@ where they do. We leave them off all the same: they cost 11 to 16 % in Sponza, a
 
 **Less to remember, step by step.** The same card, size and pass. Each per cent is the
 median of three to six runs, each against the old version in the same round. "Aside" is what the driver puts into shared memory, per thread. "Bundles" is
-calculated: so many [have room on a core](23-how-a-gpu-runs-a-shader.md#the-details) at once.
+calculated: so many [have room on a core](02-how-a-gpu-runs-a-shader.md#the-details) at once.
 
 | Each with all before it | Lane: aside | bundles | time | Court: aside | bundles | time |
 |---|---|---|---|---|---|---|
@@ -314,7 +314,7 @@ of the second step the driver happened to put 124 bytes aside instead of 132, an
 measured in these two places, in groups of both sizes, fit one rule: up to 11 bundles on a core little or nothing is gained, from 12 on nearly everything. We have not counted bundles, so
 this is a calculation that fits and not a proof. Why there is a step and not a slope we do not know.
 
-Then [thin glass](15-glass.md) came into the lane, and every ray has to ask what it passes there. The same steps once more, against that newer version:
+Then [thin glass](../05b-air-fire-water-glass/07-glass.md) came into the lane, and every ray has to ask what it passes there. The same steps once more, against that newer version:
 
 | | Lane with glass: aside | time | Court: aside | time |
 |---|---|---|---|---|
@@ -337,7 +337,7 @@ of the pixels in the court differ, nearly all by 1 in 255, three in a thousand b
 
 {{code: src/scenes/model/realtime_tests.cmake#one-lamp}}
 
-The same was then done for everything [around the paths](19-the-rest-of-the-frame.md).
+The same was then done for everything [around the paths](../05b-air-fire-water-glass/12-the-rest-of-the-frame.md).
 
 **So that it stays.** No picture shows when a shader remembers too much, and the next idea will add a few numbers. So a test counts, without a graphics card, and
 fails above 540 bytes for the paths (496 today) in the lane with everything on. At about 590 the driver had put so much aside that the gain was gone.
@@ -355,8 +355,8 @@ exist to prevent just this. It saved 0.4 ms of 11.1. It is gone, and so is the h
 noise in one scene.
 
 **An idea that had lost twice.** One ray for the sun and the sky was slower than two in the
-reference path tracer ([Faster paths](02-faster-paths.md#what-went-wrong)), and gained nothing at the later
-surfaces of [real-time paths](03-real-time-paths.md#what-went-wrong). Had we taken that for a verdict, this chapter
+reference path tracer ([Faster paths](03-faster-paths.md#what-went-wrong)), and gained nothing at the later
+surfaces of [real-time paths](04-real-time-paths.md#what-went-wrong). Had we taken that for a verdict, this chapter
 would not exist. Since then a third light had joined, with a ray of its own at every surface. A
 measurement holds for the program it was made with.
 
@@ -372,7 +372,7 @@ rays, where three times the share needs 5.53 for 1.31.
 
 **Three improvements that were none.** The kinds of light could take turns evenly
 instead of by chance: numbers that differ among neighbours and move on from frame
-to frame, as later for the places in [fog](11-light-in-the-air.md).
+to frame, as later for the places in [fog](../05b-air-fire-water-glass/02-light-in-the-air.md).
 Swim was 2.61, 1.40 and 2.32 instead of 2.50, 1.45 and 2.33. And as the sun is mostly hidden
 in the passage, its promise could count for less there. With a factor of 0.3 it was
 2.61, 1.54 and 2.22. Both only moved the noise to another place, and both are gone. (The three views, with the last
@@ -400,7 +400,7 @@ with a single kind of light nobody has to share, so nothing can go wrong.
 as an occasion to hand out 96 instead of 128, and put 156 bytes aside after all. The lane went back to the old speed. In groups of 32 it
 keeps 128, for reasons it does not tell. That is why small groups are on in real time now, and why each step has to be measured and not only counted.
 
-**An array nobody uses, again.** What had been [the proof](23-how-a-gpu-runs-a-shader.md#checking-it) for the path tracer does nothing here. With 2 and 4 KB the driver still puts 196 bytes
+**An array nobody uses, again.** What had been [the proof](02-how-a-gpu-runs-a-shader.md#checking-it) for the path tracer does nothing here. With 2 and 4 KB the driver still puts 196 bytes
 aside, 0 to 4 % slower. With 8 KB it hands out 168 registers and still puts 172 aside, 7.2 % slower in the court and 11.5 % in the lane.
 
 **Small things that brought nothing.** The compiler's `-O3` instead of its usual level: 3 % slower in the lane, 1 % in the court. Weighing the four

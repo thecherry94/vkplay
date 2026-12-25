@@ -3,7 +3,7 @@
 ## Why
 
 A shader spends much of its time waiting for memory. A GPU answers most
-reads from [caches](../00-foundation/06-synchronisation.md#the-idea) of a few
+reads from [caches](../00-foundation/05-synchronisation.md#the-idea) of a few
 hundred kilobytes to a few megabytes. What does not fit there comes from its
 large memory, over a bus that all of its units share. Data half the size means twice as
 much of it in the cache. Rays, which jump around in a scene, profit most.
@@ -108,7 +108,7 @@ textures in 16 bits each, and how large these are, for rays that choose a mip le
 object takes 80 instead of 144: its matrix without the constant last row, and no
 second matrix for normals, which three cross products give. There are only a hundred
 of each in Sponza. The gain is not the memory, but that a ray's hit has 140 bytes to
-read here instead of 224. ([Faster paths](../05-real-time/02-faster-paths.md)
+read here instead of 224. ([Faster paths](../05-real-time/03-faster-paths.md)
 goes further.)
 
 ### Kept on disk

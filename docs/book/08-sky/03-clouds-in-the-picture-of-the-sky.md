@@ -59,7 +59,7 @@ switch.
 
 **Rain.** It never falls from a blue sky: with rain at least 80 % of it are covered.
 
-**What it costs.** RTX 3080, the court at 1920×1080 with [Ray Reconstruction](../05-real-time/05-ray-reconstruction.md), against a clear sky with a held clock; five runs of each, taking turns, without the upscaler, whose time drifts with the card's clock rate. Milliseconds per frame:
+**What it costs.** RTX 3080, the court at 1920×1080 with [Ray Reconstruction](../05-real-time/07-ray-reconstruction.md), against a clear sky with a held clock; five runs of each, taking turns, without the upscaler, whose time drifts with the card's clock rate. Milliseconds per frame:
 
 | | from 960×540 (`quality=3`) | from 1280×720 (`quality=1`) |
 |---|---|---|

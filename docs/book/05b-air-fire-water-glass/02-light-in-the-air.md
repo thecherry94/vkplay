@@ -71,11 +71,11 @@ This is **equiangular sampling**.
 
 {{diagram: diagrams/fog-lamp.svg}}
 
-The [night lane](10-a-street-at-night.md) has 9000 glowing triangles. As in [Choosing
-lamps](06-choosing-lamps.md)
+The [night lane](01-a-street-at-night.md) has 9000 glowing triangles. As in [Choosing
+lamps](../05-real-time/08-choosing-lamps.md)
 the fog looks at several points on lamps, here each with its own place on the
 line, keeps one by the light it would bring, and sends one ray to it. It draws them from the list
-for everywhere: the table of a [region](07-one-ray-for-all-lights.md) needs to know the place, and
+for everywhere: the table of a [region](../05-real-time/10-one-ray-for-all-lights.md) needs to know the place, and
 here the lamp comes first. (In a town with thousands of lamps that is not enough. [A town of
 parts](../07-large-worlds/03-a-town-of-parts.md#the-details) tells how the fog asks the regions there.)
 
@@ -104,7 +104,7 @@ frame to frame. We take the point in the middle of the light, with as much of
 it coming from before as from behind, and look where it was in the previous
 picture. From there the mean of up to 32 frames is taken over.
 
-When a [sign with a loose contact](../06-moving-worlds/05-fire-and-sparks.md) fails, its haze must go with it. So the fog can be told where
+When a [sign with a loose contact](06-fire-and-sparks.md) fails, its haze must go with it. So the fog can be told where
 a lamp was just switched. A line of sight that passes it within 60 centimetres forgets the past, one that passes at three metres keeps it, and
 in between it keeps a part.
 
@@ -129,7 +129,7 @@ lamps, and 12 bytes of memory. On the RTX 2000 Ada, in the lane:
 | 960×540 | 0.09 ms | 0.37 ms | 0.78 ms | 0.06 ms | 0.03 ms |
 
 The filter was measured with two steps of the blur; now it takes three, and among very many lamps [four](../07-large-worlds/03-a-town-of-parts.md#the-details). Since then the rays have become cheaper and run
-[beside the paths](19-the-rest-of-the-frame.md).
+[beside the paths](12-the-rest-of-the-frame.md).
 
 **What it leaves out.** Surfaces are lit as if the air were clear, and mirrors
 show no fog. Light from lamps, like that of the sun, arrives in the fog
@@ -215,7 +215,7 @@ most of the 0.015 is beams that are blurred, not noise.
 **Is it calm?** In fog, noise becomes large, faint clouds. In
 the lane, five frames of a slow walk towards the bar and four of a turn below
 the umbrellas were compared with the mean of 100 frames of a camera at rest at
-the same place. The table shows [swim](24-judging-moving-pictures.md#the-details), and *drift*, how far blocks
+the same place. The table shows [swim](../05-real-time/06-judging-moving-pictures.md#the-details), and *drift*, how far blocks
 of 32×32 pixels have wandered in the whole film:
 
 | Memory, steps of the blur, candidates | walk: swim, drift | turn: swim, drift |
@@ -258,7 +258,7 @@ such dots, and removed the others. In the lane lamps bring 16 % of all light in
 the picture through thin fog, and 64 % through thick fog.
 
 **Should Ray Reconstruction do it instead?** The makers of *Alan Wake 2* advise against averaging neighbours before
-[Ray Reconstruction](05-ray-reconstruction.md) gets the picture: it wants the noise as it is. Our fog is averaged and mixed in
+[Ray Reconstruction](../05-real-time/07-ray-reconstruction.md) gets the picture: it wants the noise as it is. Our fog is averaged and mixed in
 before that. So we left parts of the averaging out, in the night lane with a camera that stands still
 (`upscaler=3`, `quality=1`, `fog=0.04`, 1920×1080, RTX 3080). Then every change from one frame to the next is a fault;
 here in steps of 255, for two views:
@@ -311,7 +311,7 @@ degrees shows the mistake. Every deliberate mistake has to be seen failing
 once, or the test proves nothing.
 
 **Light lost in storage.** The mean of many frames lost a little light each time it was
-stored, just as in the [denoiser](04-denoising.md#what-went-wrong): 0.53 % after 64 frames. The same
+stored, just as in the [denoiser](../05-real-time/05-denoising.md#what-went-wrong): 0.53 % after 64 frames. The same
 line cured it. A mistake made once is worth looking for wherever the same thing is done.
 
 **Clouds nobody ordered.** The first pictures from the GPU looked like a foggy

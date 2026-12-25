@@ -10,7 +10,7 @@
 - **Leaves**: one side is chosen by chance; the G-buffer keeps the number of the material. **Air**: a closed form with the numbers of `air.*`, not looked up in the sky.
 - **Mistakes** are 530 to 543, not 520 to 536: 530-535 wind, 536-539 leaves, 540, 541 and 543 air, 542 shadows of clouds.
 - **Shadows of clouds** travel over the land after all (`cloud_shadows=1`, 0.1 ms).
-- The book has it all: 5.22, 6.7, 7.4, 8.4.
+- The book has it all: "Light through leaves", "Wind over land", "Open land", "Air before the hills".
 
 ## What one should see
 

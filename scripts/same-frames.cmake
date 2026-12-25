@@ -12,6 +12,9 @@
 # Reconstruction included, so no limits are needed: whatever is DIFFERENT comes from the change. Two trials with one constant changed
 # by 2 to 5 % were found: the size of the sun (0.53 to 0.54 degrees) in `day` and `changes`, a weight of our denoiser (kPull, 0.2 to 0.21) in
 # `skins`, `lane`, `lane_dlss` and `court`. All of it takes one to two and a half minutes.
+# Behind Ray Reconstruction a last digit is enough to change most pixels a little: in `town` the way of one mirrored person was added up in another
+# order (2026-12-25), and 40 % of the pixels differed by up to 25 steps of 255. Then look at the same run with `upscaler=1`, with `upscaler=0 denoise=0` and with
+# `reflections=0`: if those have the same bits, only a guide has changed, and rounding it in both builds tells whether it was more than a last digit.
 get_filename_component(root ${CMAKE_CURRENT_LIST_DIR} DIRECTORY)
 if(NOT BASE)
     message(FATAL_ERROR "usage: cmake -DBASE=<checkout or build before the change> -P scripts/same-frames.cmake")

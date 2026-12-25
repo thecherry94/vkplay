@@ -2,8 +2,8 @@
 
 This book follows one program from an empty window to light that is
 simulated ray by ray. The program is called *vkplay*. It is a renderer in
-plain Vulkan. It is still growing, and the book grows with it: one part for
-each step of the program. The aim is set high, at the
+plain Vulkan. It is still growing, and the book grows with it, step by
+step. The aim is set high, at the
 kind of picture that the big studios' games show today. The way there is
 taken in small steps, and each step has to work before the next begins.
 

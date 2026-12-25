@@ -21,7 +21,7 @@ Light goes slower in water than in air, by a factor of 1.333, the **index of ref
 **refracted**. That one fact makes everything that one recognises as water:
 
 - What is below looks nearer than it is, and every wave shifts it a little.
-- The surface mirrors what comes flat and lets through what comes steep, as [every smooth thing](15-glass.md) does.
+- The surface mirrors what comes flat and lets through what comes steep, as [every smooth thing](07-glass.md) does.
 - The water takes light away on the way, the red first. Twice the way takes the same share twice.
 - Each wave is a lens for the sun. Below its back the light is gathered, below its trough it is thin. That is the net on the ground. Such a pattern
   of light, thrown by something that bends or mirrors it, is called a **caustic**.
@@ -68,7 +68,7 @@ swallows some.
 {{code: src/base/shaders/water.slang#rings}}
 
 No wave is remembered from frame to frame. Where it is follows from the clock alone, as with
-[rain](13-rain.md). So a film can be stopped and repeated, and two frames in flight cannot disagree.
+[rain](04-rain.md). So a film can be stopped and repeated, and two frames in flight cannot disagree.
 
 **What floats.** Petals and leaves lie on the surface. The program knows the same waves as the shader, asks how high the water stands below each, and
 lifts and tilts it. Of waves shorter than the petal it feels little, because it lies across them.
@@ -82,7 +82,7 @@ time it has been falling tells which dent it has.
 
 **Which picture gets the path.** Two pictures meet in each pixel, the ground and what the surface mirrors, and where there is foam a third. For each the program finds the
 surface, its colour, its glow and the sky without any chance. The ground and the foam always get their sun. But only one of them gets a
-[path](03-real-time-paths.md) for all other light, as likely as its light will count.
+[path](../05-real-time/04-real-time-paths.md) for all other light, as likely as its light will count.
 
 **What Ray Reconstruction is told.** The network must know where each thing was a frame ago. The ground of a pool does not move on the screen
 as if it stood where it is, nor as if it lay on the surface. It has to be worked out: through which point of the water did one see this
@@ -92,7 +92,7 @@ tile, a step further back? That is one equation for one number,
 
 with the height h of the eye above the water, the depth d of the tile, r, how far away it is along the water, and x, how far away the line of sight enters. Newton's method solves it in
 four steps. Waves are left out: they make things tremble on the spot, and there is no movement in that to follow. Where more than half of the light is
-mirrored, the pixel gets the place and the way of [the mirror image](08-mirrors.md) instead.
+mirrored, the pixel gets the place and the way of [the mirror image](../05-real-time/11-mirrors.md) instead.
 
 {{code: src/base/shaders/guides_clear.slang#enters-water}}
 

@@ -24,7 +24,7 @@ Three parts:
 3. **Exit codes that mean something.** `0` everything fine, `1` a failure
    at run time, `2` a bad command line, `3` the Vulkan validation layers
    reported an error. (They are checkers between the program and the driver,
-   see [Validation as a test](05-validation-as-a-test.md).) A run that drew the right picture but broke a Vulkan
+   see [Validation as a test](06-validation-as-a-test.md).) A run that drew the right picture but broke a Vulkan
    rule on the way is a failed run.
 
 With these, "does it work?" becomes a command and a number.
