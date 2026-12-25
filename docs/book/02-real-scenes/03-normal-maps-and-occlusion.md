@@ -29,6 +29,16 @@ holds colours in the usual sense:
 The trick has limits. A normal map changes the shading, never the shape:
 the outline stays straight, and the bumps cast no shadows on each other.
 
+{{figure: figures/02-bumps.png}}
+
+Not one triangle is different between the two. The rim shows the limit: it is as
+round on the right as on the left. This is a vessel from [a scene we built
+later](../05-real-time/01-motion-and-history.md), drawn with the renderer of this
+part. For the left picture the scale of every normal map was set to 0 in a copy
+of the file:
+
+    build/release/vkplay.exe --model assets/models/showcase/showcase.gltf --camera 0.3,1.35,-1.4,28,-10 --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53 --set shadow_rays=16 --set exposure=1.4 --screenshot shot.png
+
 ## The details
 
 **Directions relative to the surface.** The same brick picture must work on
