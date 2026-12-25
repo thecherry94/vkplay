@@ -427,7 +427,7 @@ int main(int argc, char** argv)
         vec3 color;
     };
     for (const Cloth& c : {Cloth{"umbrella_black", {0.012f, 0.012f, 0.014f}}, {"umbrella_navy", {0.012f, 0.022f, 0.075f}}, {"umbrella_red", {0.42f, 0.022f, 0.018f}}, {"umbrella_mustard", {0.48f, 0.23f, 0.025f}}, {"umbrella_teal", {0.02f, 0.16f, 0.15f}}, {"umbrella_grey", {0.32f, 0.33f, 0.35f}}}) {
-        file.material({.name = c.name, .color = c.color, .roughness = 0.38f, .both_sides = true});
+        file.material(thin({.name = c.name, .color = c.color, .roughness = 0.38f, .both_sides = true}, 0.35f));
         // The bone of a left hand: x along the fingers, y out of the palm, z away from the thumb. The stick goes through the fist.
         // The library's hands hold it before the chest, so the stick is longer than of those in the lane: the ribs stay above the eyes.
         constexpr float kLonger = 0.21f;
