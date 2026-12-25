@@ -111,7 +111,7 @@ only in the container. Paths are relative to the project (`/vkplay` in there), p
 the git-ignored `out/`. The rules of "GPU safety" hold by themselves in `dev.sh`: it hands the
 card to one program at a time, first come, first served, reads the kernel's log every five seconds and ends the run at the first
 fault (`NVRM: Xid`). After such a message stop and find the cause; until then (file `build/driver-fault`), and after a build that failed or is not finished (`build/<preset>/unfinished`: new shaders
-beside an old program made the card read wrong addresses on 2026-12-24), it draws nothing from that folder. Remove `driver-fault` only when the cause is known; the other goes by itself when a build succeeds. Never start a container with
+beside an old program made the card read wrong addresses on 2026-12-24), it draws nothing from that folder (on Windows `show.ps1` and `card.py` do the same after a failed `build.ps1`). Remove `driver-fault` only when the cause is known; the other goes by itself when a build succeeds. Never start a container with
 the card by hand. `card.py` and `suite.py` work inside: `scripts/dev.sh gpu python3 tools/run/...`.
 
 **On Windows** `dev.sh` runs in Git Bash, draws on the CPU and builds into the docker volume
@@ -230,7 +230,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   reference. Mistakes 130-136.
 - **Fire and sparks** (book, 6.5): `--set particles=1`, set from the start: flames, sparks and signs with a loose contact from `particles.txt` beside the model (`particles.*`, `flames.slang`, `sparks.slang`), drawn after the
   upscaler. Flames are also lamps that no ray can hit (`kLightUnseen`). `flames`, `sparks` 0/1; `glow` holds the flicker. 0.09 ms in the whole court, at most 0.2 ms at 2 to 4 m from the vat. Mistakes 420-427, 430-434, 550-552. Tests: `fire_*`, `particles_on_cpu`.
-  Our tone mapper turns bright orange into salmon, so a fire's colours are chosen to suit it (`flame_shown`).
+  Our tone mapper turns bright orange into salmon, so a fire's colours are chosen to suit it (`flame_shown`). `tonemapper=3` ("warm" in the panel) does not; it is off until Philipp has walked around with both.
 - `--set wind=1`: one gust for rain, steam and sparks (`wind.*`), its strength in `particles.txt`. Mistakes 428, 429. Not the wind of the clouds, `cloud_wind`: a name has one meaning (test `settings_once`); after merging two branches
   look for names that both have invented.
 - `--set steam=1`: steam over the places in `steam.txt` beside the model, at most 8

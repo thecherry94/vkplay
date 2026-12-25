@@ -118,6 +118,17 @@ class Running(unittest.TestCase):
             self.assertEqual(code, card.NO_MEMORY)
             self.assertFalse(mark.exists())
 
+    def test_nothing_is_drawn_from_an_unfinished_build(self):
+        """Neither its program nor a test that ctest or suite.py would start there; another folder's may run."""
+        with tempfile.TemporaryDirectory() as folder:
+            release, debug = pathlib.Path(folder) / "build/release", pathlib.Path(folder) / "build/debug"
+            for build in (release, debug):
+                build.mkdir(parents=True)
+            (release / "unfinished").touch()
+            started = [sys.executable, "-c", "raise SystemExit(7)"]
+            for word, code in ((release / "vkplay.exe", card.UNFINISHED_BUILD), (release, card.UNFINISHED_BUILD), (debug, 7)):
+                self.assertEqual(card.run([*started, str(word)], limit=20, events=lambda since: []), code, word)
+
 
 class DriverLog(unittest.TestCase):
     def test_kernel_lines(self):
