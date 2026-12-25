@@ -195,6 +195,14 @@ MeshData strip(const std::vector<vec2>& way, float wide, int across, float step,
 
 void grounds()
 {
+    // Its pictures are laid on from above, that of the track along the track.
+    const auto level = [](vec3 n, vec3 way, float side) { return glm::vec4(glm::normalize(way - n * glm::dot(n, way)), side); };
+    for (const char* material : {"soil", "cut grass", "field soil"}) file().tangents[material] = [level](const Vertex& v) { return level(v.normal, {1, 0, 0}, 1); };
+    file().tangents["track"] = [level](const Vertex& v) {
+        vec2 way;
+        on_track(v.uv.y * kTrackRepeats, way);
+        return level(v.normal, {-way.y, 0, way.x}, -1);
+    };
     const Grid& g = grid();
     const size_t row = g.xs.size();
     const auto normal = [&](size_t i, size_t j) {
