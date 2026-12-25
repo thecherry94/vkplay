@@ -289,7 +289,7 @@ add_subdirectory(tests/guides)
 add_subdirectory(tests/particles)
 
 # Shaders the foundation itself draws with.
-vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/pathtrace.slang shaders/pathfast.slang shaders/sky_motion.slang
+vkplay_compile_shaders(base_shaders shaders/first.slang shaders/tonemap.slang shaders/pathtrace.slang shaders/pathfast.slang shaders/sky_motion.slang
     shaders/taa.slang shaders/guides.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
     shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/local_tone.slang shaders/fog.slang shaders/steam.slang shaders/rain.slang shaders/rings_after.slang shaders/pane_drops.slang
     shaders/skin.slang shaders/sway.slang shaders/bend.slang shaders/moving_shadows.slang shaders/particles.slang shaders/flames_shared.slang shaders/day_sky.slang shaders/clouds.slang
@@ -307,6 +307,13 @@ foreach(test accel pbr pbr_sample tonemap gbuffer dlss dlss_rr upload failures p
     set_tests_properties(gpu_${test} PROPERTIES ENVIRONMENT DISABLE_VULKAN_OBS_CAPTURE=1 TIMEOUT 60
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 endforeach()
+# Thirty starts, each with shaders made side by side while the driver is still waking up.
+add_executable(test_first_pipeline tests/test_first_pipeline.cpp)
+target_link_libraries(test_first_pipeline PRIVATE vkplay_base)
+add_dependencies(test_first_pipeline base_shaders base_test_shaders)
+add_test(NAME gpu_first_pipeline COMMAND test_first_pipeline ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf 30)
+set_tests_properties(gpu_first_pipeline PROPERTIES ENVIRONMENT "DISABLE_VULKAN_OBS_CAPTURE=1;__GL_SHADER_DISK_CACHE_PATH=${CMAKE_BINARY_DIR}/first-pipeline" TIMEOUT 180
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 # The material shaders once more without a GPU, translated to C++.
 foreach(test pbr pbr_sample)
     vkplay_shader_on_cpu(test_${test} tests/test_pbr_probe.slang evaluate furnace sample_many sample_given add_up_cells

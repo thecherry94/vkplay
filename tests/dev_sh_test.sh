@@ -81,6 +81,13 @@ expect "a card that got too hot rests" "rests for 0.1 s" -- VKPLAY_ENGINE=podman
 expect "and the next one is not blamed for it" "RUN" "!rests" -- VKPLAY_ENGINE=podman $wayland "$dev" gpu true
 echo "Unable to determine the device handle" > "$work/heat"
 expect "a card that does not tell" "RUN" "!rests" "!integer" -- VKPLAY_ENGINE=podman $wayland "$dev" gpu true
+# What NVIDIA's driver has compiled lies in one file of up to 1 GB. A full one takes no more.
+shaders=$host/build/linux-home/GLCache/a/b; mkdir -p "$shaders"; truncate -s 700M "$shaders/c.bin"
+expect "room for more shaders" "RUN" "!compiled shaders" -- VKPLAY_ENGINE=podman $wayland "$dev" gpu true
+[ -e "$shaders/c.bin" ] || { echo "FAIL compiled shaders thrown away for nothing"; failures=$((failures + 1)); }
+truncate -s 1000M "$shaders/c.bin"
+expect "no room for more shaders" "RUN" "compiled shaders" -- VKPLAY_ENGINE=podman $wayland "$dev" gpu true
+[ ! -e "$shaders/c.bin" ] || { echo "FAIL the full store of shaders is still there"; failures=$((failures + 1)); }
 expect "a run without a fault" "!FAULT" "!an old one" "!waiting" "!HOLDS" -- VKPLAY_ENGINE=podman $wayland "$dev" show
 expect "a run after which the driver complains" "FAULT" "Xid (PCI:0000:01:00): 109" "!an old one" \
     -- VKPLAY_ENGINE=podman STUMBLES=1 $wayland "$dev" show

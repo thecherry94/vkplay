@@ -48,10 +48,11 @@ double density(const Plume& p, double billows, double clock, dvec3 at)
     const double z = d.z - p.lean.y * up - sway * (0.6 * std::sin(41 * turn + base.z + 2) + 0.4 * std::sin(97 * turn + base.x + 4));
     const double wide = r * (1 + 2 * up), inside = 1 - (x * x + z * z) / (wide * wide);
     if (inside <= 0) return 0;
-    const double column = smooth(inside) * smooth(std::min(up / 0.06, 1.0)) * (1 - up) * r / wide;
+    const double cover = smooth(inside), side = cover + billows * (smooth(std::min(inside / 0.25, 1.0)) - cover);
+    const double column = side * smooth(std::min(up / 0.06, 1.0)) * (1 - up) * r / wide;
     const dvec3 q = {(d.x - p.lean.x * up) / size + base.x + 11.3, risen, (d.z - p.lean.y * up) / size + base.z + 7.7};
-    const double cloud = 0.65 * noise(q) + 0.35 * noise(2.0 * q + dvec3(5.2, 0, 3.1)), from = 0.32 + 0.2 * up, to = 0.62 + 0.1 * up;
-    const double torn = 2.4 * smooth(std::clamp((cloud - from) / (to - from), 0.0, 1.0));
+    const double cloud = 0.6 * noise(q) + 0.4 * noise(3.0 * q + dvec3(5.2, 0, 3.1)), from = 0.32 + 0.2 * up + 0.3 * (1 - cover), to = 0.67 + 0.1 * up + 0.3 * (1 - cover);
+    const double torn = 1.6 * smooth(std::clamp((cloud - from) / (to - from), 0.0, 1.0));
     return p.density * column * (1 + billows * (torn - 1));
 }
 
@@ -70,7 +71,8 @@ Seen through_air(const Air& a, dvec3 from, dvec3 d, double length, const std::fu
     for (int i = 0; i < steps; ++i) {
         const dvec3 p = from + d * ((i + 0.5) * step);
         double here = a.fog.density * std::exp(-p.y / a.fog.height);
-        for (const Plume& plume : a.plumes) here += density(plume, a.billows, a.clock, p);
+        const double close = smooth(std::min((i + 0.5) * step / 4, 1.0));       // steam closer than 4 m is thinner
+        for (const Plume& plume : a.plumes) here += density(plume, a.billows, a.clock, p) * close;
         if (here == 0) continue;
         out.light += arriving(p) * (std::exp(-depth) * (1 - std::exp(-here * step)));
         depth += here * step;
@@ -180,7 +182,7 @@ void hides()
     Air calm = {.plumes = kPot, .billows = 0};
     calm.plumes[0].lean = {};
     const double height = 0.5, formula = std::exp(-p.density * (1 - height) * p.radius * 48 / 35);
-    const dvec3 from = {0, p.base.y + height * p.height, 3};
+    const dvec3 from = {0, p.base.y + height * p.height, 5};       // so far away that steam is not thinned any more
     const double steps = through_air(calm, from, {0, 0, -1}, 10, no_light, 20000).clear;
     expect(std::abs(steps - formula) < 1e-4, text("the reference itself: %.5f gets through, by the formula %.5f", steps, formula));
     Shot level = {.pose = {.position = glm::vec3(from), .fov_y = 0.5f}, .air = calm};
@@ -203,6 +205,8 @@ void hides()
     expect(rms < 0.006 && worst < 0.2, text("billows from five sides, at three moments: off by %.4f (rms), %.4f at most", rms, worst));
     const Error stands = off({.air = {.plumes = kPot, .clock = 7.31}, .mistake = 153}, kDark);
     expect(stands.rms > 3 * rms, text("billows that do not rise (153): %.4f", stands.rms));
+    const Error a_wall = off({.air = {.plumes = kPot, .clock = 7.31}, .mistake = 684}, kDark);
+    expect(a_wall.rms > 3 * rms, text("as dense right before the camera as anywhere (684): %.4f", a_wall.rms));
 
     // Several, one behind the other, given in the wrong order; and a wall in the last.
     std::vector<Plume> row;
