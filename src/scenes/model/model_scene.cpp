@@ -64,6 +64,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -156,6 +158,27 @@ constexpr struct {
     {"only roulette", kEarlyRoulette},
 };
 // book-end: sweep
+
+// The sliders of the panel. How far one goes stands in the table of settings, beside what --set takes.
+class Sliders {
+public:
+    explicit Sliders(ModelSettings& settings) : table_(model_settings(settings)) {}
+    // Without a format whole numbers are shown as they are.
+    template <typename T>
+    void operator()(T& setting, const char* label, const char* format = nullptr, ImGuiSliderFlags flags = 0) const
+    {
+        const auto row = std::ranges::find(table_, decltype(ModelSetting::value)(&setting), &ModelSetting::value);
+        IM_ASSERT(row != table_.end());
+        if (row == table_.end()) return;
+        const Limits& limits = row->slider.least == -kNoLimit ? row->limits : row->slider;
+        const T least = static_cast<T>(limits.least), most = static_cast<T>(limits.most);
+        constexpr ImGuiDataType type = std::is_same_v<T, float> ? ImGuiDataType_Float : std::is_same_v<T, int> ? ImGuiDataType_S32 : ImGuiDataType_U32;
+        ImGui::SliderScalar(label, type, &setting, &least, &most, format, flags | ImGuiSliderFlags_AlwaysClamp);
+    }
+
+private:
+    std::vector<ModelSetting> table_;
+};
 
 class ModelScene final : public Scene {
 public:
@@ -416,10 +439,10 @@ private:
     FastBuilt fast_built_;      // what was made for it: decided before create
     uint32_t fast() const { return fast_now(settings_.fast, fast_by_itself_ || (settings_.renderer == 2 && !settings_.add_up), settings_.renderer == 2, fast_built_); }
     void fast_ui();
-    void lens_ui();
-    void fog_ui();
-    void night_ui();
-    void day_ui();
+    void lens_ui(const Sliders& slider);
+    void fog_ui(const Sliders& slider);
+    void night_ui(const Sliders& slider);
+    void day_ui(const Sliders& slider);
     PathSettings path_settings() const;
     PathSettings fresh_path_settings() const;
     RealtimeSettings wanted_realtime() const { return wanted_realtime(lights_.count > 0, kind_, shadows_apart()); }
@@ -1751,21 +1774,19 @@ void ModelScene::light(const SceneFrame& frame, VkDeviceAddress frame_data)
 
 void ModelScene::ui()
 {
+    const Sliders slider(settings_);
     ImGui::Combo("renderer", &settings_.renderer, "G-buffer\0path tracer (reference)\0real-time paths\0");
     if (settings_.renderer != 0 && !less_.empty()) ImGui::TextWrapped("too large a picture: %s", less_.c_str());
     if (path_tracing()) {
         ImGui::Text("%u samples per pixel, %llu dropped", paths_.progress.sample, static_cast<unsigned long long>(paths_.dropped));
-        ImGui::SliderInt("bounces", &settings_.bounces, 1, static_cast<int>(kMaxBounces), "%d", ImGuiSliderFlags_AlwaysClamp);
-        ImGui::SliderInt("samples per frame", &settings_.samples_per_frame, 1, static_cast<int>(kMaxSamplesPerFrame), "%d",
-                         ImGuiSliderFlags_AlwaysClamp);
-        ImGui::SliderInt("samples", &settings_.samples, 0, 65536, settings_.samples == 0 ? "no end" : "%d",
-                         ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
-        ImGui::SliderFloat("limit of a path's light", &settings_.most_light, 0.0f, 100.0f, settings_.most_light > 0.0f ? "%.1f (darkens)" : "none",
-                           ImGuiSliderFlags_AlwaysClamp);
+        slider(settings_.bounces, "bounces");
+        slider(settings_.samples_per_frame, "samples per frame");
+        slider(settings_.samples, "samples", settings_.samples == 0 ? "no end" : "%d", ImGuiSliderFlags_Logarithmic);
+        slider(settings_.most_light, "limit of a path's light", settings_.most_light > 0.0f ? "%.1f (darkens)" : "none");
         if (lights_.count > 0) {
             ImGui::Checkbox("choose lamps on purpose", &settings_.choose_lights);
             ImGui::BeginDisabled(!settings_.choose_lights);
-            ImGui::SliderInt("candidates", &settings_.light_candidates, 1, static_cast<int>(kMaxLightCandidates), "%d", ImGuiSliderFlags_AlwaysClamp);
+            slider(settings_.light_candidates, "candidates");
             if (bool on = settings_.by_region(); lights_.regions.buffer && ImGui::Checkbox("close lamps first", &on)) settings_.light_regions = on;
             ImGui::EndDisabled();
         }
@@ -1779,11 +1800,8 @@ void ModelScene::ui()
         }
     }
     if (realtime()) {
-        const auto slider = [](const char* name, uint32_t& value, uint32_t least, uint32_t most) {
-            ImGui::SliderScalar(name, ImGuiDataType_U32, &value, &least, &most, "%u", ImGuiSliderFlags_AlwaysClamp);
-        };
         const auto stage = [&](const char* name, uint32_t bit) { ImGui::CheckboxFlags(name, &settings_.denoiser.stages, bit); };
-        slider("surfaces per path", settings_.realtime.bounces, 1, kMaxRealtimeBounces);
+        slider(settings_.realtime.bounces, "surfaces per path");
         ImGui::Checkbox("sky ray", &settings_.realtime.sky_ray);
         ImGui::Checkbox("look through mirrors", &settings_.realtime.mirrors);
         ImGui::Checkbox("sky rays from later surfaces", &settings_.realtime.later_sky_rays);
@@ -1791,17 +1809,17 @@ void ModelScene::ui()
         if (lights_.count > 0) {
             ImGui::Checkbox("choose lamps on purpose", &settings_.choose_lights);
             ImGui::BeginDisabled(!settings_.choose_lights);
-            slider("candidates", settings_.realtime.light_candidates, 0, kMaxLightCandidates);
-            slider("candidates of later surfaces", settings_.realtime.later_candidates, 0, kMaxLightCandidates);
+            slider(settings_.realtime.light_candidates, "candidates");
+            slider(settings_.realtime.later_candidates, "candidates of later surfaces");
             if (bool on = settings_.by_region(); lights_.regions.buffer && ImGui::Checkbox("close lamps first", &on)) settings_.light_regions = on;
             ImGui::EndDisabled();
         }
         fast_ui();
         ImGui::Checkbox("denoise", &settings_.denoise);
         if (settings_.denoise) {
-            slider("frames in the mean", settings_.denoiser.most_frames, 1, 128);
-            slider("filter passes", settings_.denoiser.passes, 0, kMaxFilterPasses);
-            ImGui::SliderFloat("difference allowed", &settings_.denoiser.difference, 0.0f, 8.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+            slider(settings_.denoiser.most_frames, "frames in the mean");
+            slider(settings_.denoiser.passes, "filter passes");
+            slider(settings_.denoiser.difference, "difference allowed", "%.1f");
             stage("filter neighbours", kFilterNeighbours);
             stage("repair short histories", kRepairShort);
             stage("replace old light", kAntiLag);
@@ -1809,7 +1827,7 @@ void ModelScene::ui()
         }
     }
     if (moves()) {
-        ImGui::SliderFloat("speed of moving things", &settings_.speed, 0.0f, 4.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        slider(settings_.speed, "speed of moving things", "%.2f");
         float length = 0.0f, now = static_cast<float>(clock_);
         for (const AnimationClip& clip : moving_.animation.clips) length = std::max(length, clip.length);
         if (ImGui::SliderFloat("clock", &now, 0.0f, length, "%.2f s")) {   // to a moment, and stay there
@@ -1818,8 +1836,8 @@ void ModelScene::ui()
             settings_.speed = 0.0f;
         }
     }
-    ImGui::SliderFloat("exposure", &settings_.exposure, -6.0f, 6.0f, "%.1f stops", ImGuiSliderFlags_AlwaysClamp);
-    lens_ui();
+    slider(settings_.exposure, "exposure", "%.1f stops");
+    lens_ui(slider);
     ImGui::Combo("tone mapper", &settings_.tonemapper, "neutral\0ACES\0none\0warm\0");
     ImGui::Combo("view", &settings_.view, "lit\0base colour\0normals\0roughness\0metalness\0occlusion\0geometric normals\0sun visibility\0rays against raster\0"
                  "paths: diffuse\0paths: specular\0paths: sun\0filtered: diffuse\0filtered: specular\0filtered: sun\0"
@@ -1828,79 +1846,79 @@ void ModelScene::ui()
     if (settings_.upscaler != 0) {
         const bool nvidia = (settings_.upscaler == 3 && !reconstruction_failed_) || (settings_.upscaler >= 2 && !dlss_failed_);
         if (nvidia) ImGui::Combo("quality", &settings_.quality, "DLAA\0quality\0balanced\0performance\0ultra performance\0");
-        else ImGui::SliderFloat("render scale", &settings_.scale, 0.5f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        else slider(settings_.scale, "render scale", "%.2f");
         if (settings_.upscaler == 3 && reconstruction_failed_) ImGui::TextUnformatted("no Ray Reconstruction here (see the log)");
         else if (settings_.upscaler == 3) ImGui::Combo("it is told of mirrors", &settings_.reflections, "nothing\0how far away things are\0to look through them\0");
         if (settings_.upscaler >= 2 && dlss_failed_) ImGui::TextUnformatted("no DLSS here (see the log): our own instead");
         ImGui::Text("rendered at %u x %u", render_size().width, render_size().height);
     }
-    if (photograph_.empty()) day_ui();
+    if (photograph_.empty()) day_ui(slider);
     if (photograph_.empty() && !in_day()) ImGui::Checkbox("night", &settings_.night);
-    if (made_night_ || in_day()) night_ui();
-    ImGui::SliderFloat("sun azimuth", &settings_.sun_azimuth, -180.0f, 180.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
-    ImGui::SliderFloat("sun elevation", &settings_.sun_elevation, 0.0f, 90.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
-    if (!made_night_) ImGui::SliderFloat("sun strength", &settings_.sun_strength, 0.0f, 20.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
-    fog_ui();
-    ImGui::SliderFloat("sun size", &settings_.sun_size, 0.0f, 5.0f, "%.2f deg", ImGuiSliderFlags_AlwaysClamp);
-    ImGui::SliderFloat("sky strength", &settings_.sky, 0.0f, 5.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-    if (!path_tracing()) ImGui::SliderInt("shadow rays", &settings_.shadow_rays, 1, kMaxShadowRays, "%d", ImGuiSliderFlags_AlwaysClamp);
+    if (made_night_ || in_day()) night_ui(slider);
+    slider(settings_.sun_azimuth, "sun azimuth", "%.0f deg");
+    slider(settings_.sun_elevation, "sun elevation", "%.0f deg");
+    if (!made_night_) slider(settings_.sun_strength, "sun strength", "%.1f");
+    fog_ui(slider);
+    slider(settings_.sun_size, "sun size", "%.2f deg");
+    slider(settings_.sky, "sky strength", "%.2f");
+    if (!path_tracing()) slider(settings_.shadow_rays, "shadow rays");
 }
 
-void ModelScene::day_ui()
+void ModelScene::day_ui(const Sliders& slider)
 {
     if (bool on = in_day(); ImGui::Checkbox("time of day", &on)) settings_.time_of_day = on ? 12.0f : -1.0f, settings_.day_hours = 0.0;
     if (!in_day()) return;
     if (float hours = day_settings().hours; ImGui::SliderFloat("hours", &hours, 0.0f, 23.99f, "%.2f", ImGuiSliderFlags_AlwaysClamp)) settings_.time_of_day = hours, settings_.day_hours = 0.0;
-    ImGui::SliderFloat("times faster than real", &settings_.day_speed, 0.0f, 3600.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
-    ImGui::SliderFloat("latitude", &settings_.day.latitude, -80.0f, 80.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
-    ImGui::SliderFloat("day of the year", &settings_.day.day, 1.0f, 365.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp);
-    ImGui::SliderFloat("north", &settings_.day.north, 0.0f, 360.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
-    ImGui::SliderFloat("haze", &settings_.day.haze, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+    slider(settings_.day_speed, "times faster than real", "%.0f", ImGuiSliderFlags_Logarithmic);
+    slider(settings_.day.latitude, "latitude", "%.0f deg");
+    slider(settings_.day.day, "day of the year", "%.0f");
+    slider(settings_.day.north, "north", "%.0f deg");
+    slider(settings_.day.haze, "haze", "%.2f");
     ImGui::Checkbox("air before far things", &settings_.air);
     ImGui::Checkbox("shadows of clouds", &settings_.cloud_shadows);
-    ImGui::SliderFloat("wind up there", &settings_.clouds.wind, 0.0f, 50.0f, "%.0f m/s", ImGuiSliderFlags_AlwaysClamp);
-    ImGui::SliderFloat("height of the clouds", &settings_.clouds.height, 0.5f, 4.0f, "%.1f km", ImGuiSliderFlags_AlwaysClamp);
+    slider(settings_.clouds.wind, "wind up there", "%.0f m/s");
+    slider(settings_.clouds.height, "height of the clouds", "%.1f km");
     ImGui::Text("sun %.1f degrees high, exposure %+.1f stops", static_cast<double>(glm::degrees(std::asin(moment_.to_sun.y))), static_cast<double>(moment_.stops));
 }
 
 // Each change makes the picture of the sky anew.
-void ModelScene::night_ui()
+void ModelScene::night_ui(const Sliders& slider)
 {
-    ImGui::SliderFloat("clouds", &settings_.night_sky.clouds, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-    ImGui::SliderFloat("city glow", &settings_.night_sky.city, 0.0f, 5.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-    ImGui::SliderFloat("city azimuth", &settings_.night_sky.city_azimuth, -180.0f, 180.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
-    ImGui::SliderFloat("stars", &settings_.night_sky.stars, 0.0f, 3.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-    ImGui::SliderFloat("moon (where the sun is)", &settings_.moon, 0.0f, 5.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+    slider(settings_.night_sky.clouds, "clouds", "%.2f");
+    slider(settings_.night_sky.city, "city glow", "%.2f");
+    slider(settings_.night_sky.city_azimuth, "city azimuth", "%.0f deg");
+    slider(settings_.night_sky.stars, "stars", "%.2f");
+    slider(settings_.moon, "moon (where the sun is)", "%.2f");
 }
 
-void ModelScene::lens_ui()
+void ModelScene::lens_ui(const Sliders& slider)
 {
     ImGui::Checkbox("automatic exposure", &settings_.auto_exposure);
     if (settings_.auto_exposure) {
         ImGui::SameLine();
         ImGui::Text("%+.1f stops", metered_.stops);
-        ImGui::SliderFloat("lightens the dark", &settings_.metering.strength, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        slider(settings_.metering.strength, "lightens the dark", "%.2f");
     }
-    ImGui::SliderFloat("bloom", &settings_.bloom.share, 0.0f, 0.3f, settings_.bloom.share > 0.0f ? "%.3f of all light" : "off", ImGuiSliderFlags_AlwaysClamp);
-    if (settings_.bloom.share > 0.0f) ImGui::SliderFloat("bloom width", &settings_.bloom.width, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+    slider(settings_.bloom.share, "bloom", settings_.bloom.share > 0.0f ? "%.3f of all light" : "off");
+    if (settings_.bloom.share > 0.0f) slider(settings_.bloom.width, "bloom width", "%.2f");
 }
 
-void ModelScene::fog_ui()
+void ModelScene::fog_ui(const Sliders& slider)
 {
     if (!rain_map_.squares.empty() && !rain_failed_) {
-        ImGui::SliderFloat("rain", &settings_.rain, 0.0f, 1.0f, settings_.rain > 0.0f ? "%.2f" : "off", ImGuiSliderFlags_AlwaysClamp);
+        slider(settings_.rain, "rain", settings_.rain > 0.0f ? "%.2f" : "off");
         if (float wet = wetness(); ImGui::SliderFloat("wet", &wet, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp)) settings_.wet = wet;
     }
     if (!plumes_.empty()) {
-        ImGui::SliderFloat("steam", &settings_.steam.amount, 0.0f, 3.0f, settings_.steam.amount > 0.0f ? "%.2f" : "off", ImGuiSliderFlags_AlwaysClamp);
+        slider(settings_.steam.amount, "steam", settings_.steam.amount > 0.0f ? "%.2f" : "off");
     }
     if (!particles_.lines.empty()) ImGui::Checkbox("fire and sparks", &settings_.particles);
     if (particles_.lines.wind != glm::vec2(0)) ImGui::Checkbox("wind", &settings_.wind);
     if (pool_) ImGui::Checkbox("waves", &settings_.waves);
-    ImGui::SliderFloat("fog", &settings_.fog.density, 0.0f, 0.2f, settings_.fog.density > 0.0f ? "%.3f per metre" : "off", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
+    slider(settings_.fog.density, "fog", settings_.fog.density > 0.0f ? "%.3f per metre" : "off", ImGuiSliderFlags_Logarithmic);
     if (settings_.fog.density <= 0.0f) return;
-    ImGui::SliderFloat("fog height", &settings_.fog.height, 0.5f, 200.0f, "%.1f m", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
-    ImGui::SliderFloat("fog glows towards light", &settings_.fog.forward, -0.9f, 0.9f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+    slider(settings_.fog.height, "fog height", "%.1f m", ImGuiSliderFlags_Logarithmic);
+    slider(settings_.fog.forward, "fog glows towards light", "%.2f");
 }
 
 // book-begin: fast-panel

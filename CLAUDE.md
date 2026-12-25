@@ -164,7 +164,8 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   tracer (`samples`, `bounces`, `seed`); `--environment <file.hdr>` lights
   it with a photograph. Mistakes 20-26 belong to it. About 24 ms per
   sample for Sponza at 1080p on the RTX 2000 Ada.
-- `--set name=value` changes a scene setting (repeatable): for `model`
+- `--set name=value` changes a scene setting (repeatable). `--help` lists all of them with limits and what they are at first; a new one is a line in the table of
+  `src/scenes/model/model_settings.cpp`, and a slider takes its limits from there. For `model`
   exposure, tonemapper, view (debug views 0-8: 7 sun visibility, 8 rays against raster), culling, sun_*, shadow_rays,
   sky, break (deliberate mistakes 1-10 in `lighting.slang`, 20-26 in
   `pathtrace.slang`, which tests must catch).
@@ -233,7 +234,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - **Fire and sparks** (book, 6.5): `--set particles=1`, set from the start: flames, sparks and signs with a loose contact from `particles.txt` beside the model (`particles.*`, `flames.slang`, `sparks.slang`), drawn after the
   upscaler. Flames are also lamps that no ray can hit (`kLightUnseen`). `flames`, `sparks` 0/1; `glow` holds the flicker. 0.09 ms in the whole court, at most 0.2 ms at 2 to 4 m from the vat. Mistakes 420-427, 430-434, 550-552. Tests: `fire_*`, `particles_on_cpu`.
   Our tone mapper turns bright orange into salmon, so a fire's colours are chosen to suit it (`flame_shown`). `tonemapper=3` ("warm" in the panel) does not; it is off until Philipp has walked around with both.
-- `--set wind=1`: one gust for rain, steam and sparks (`wind.*`), its strength in `particles.txt`. Mistakes 428, 429. Not the wind of the clouds, `cloud_wind`: a name has one meaning (test `settings_once`); after merging two branches
+- `--set wind=1`: one gust for rain, steam and sparks (`wind.*`), its strength in `particles.txt`. Mistakes 428, 429. Not the wind of the clouds, `cloud_wind`: a name has one meaning (test `model_settings`); after merging two branches
   look for names that both have invented.
 - `--set steam=1`: steam over the places in `steam.txt` beside the model, at most 8
   (`steam.*`). Its light is kept in the world, not in the picture; plumes in the picture get new light in every frame, of the others one (`steam_turns`). Mistakes 151-153, 566.

@@ -20,8 +20,12 @@
 #include "base/steam.h"
 
 #include <cstdint>
+#include <limits>
 #include <optional>
+#include <string>
 #include <string_view>
+#include <variant>
+#include <vector>
 
 // The views: 0 the lit picture, 1 to 8 surfaces, 9 to 18 parts of the real-time paths.
 constexpr int kLastSurfaceView = 8, kShadowView = 18, kLastView = kShadowView;
@@ -119,5 +123,28 @@ struct ModelSettings {
     MovingShadowSettings shadows;
 };
 
+// book-begin: setting
+constexpr float kNoLimit = std::numeric_limits<float>::infinity();
+// Between what a setting stays: less becomes `least`, more becomes `most`.
+struct Limits {
+    float least = -kNoLimit, most = kNoLimit;
+    std::optional<float> below;     // what less than `least` becomes instead, where that means "none" or "as it is by itself"
+};
+constexpr Limits kAny;              // it is not looked at here, but where it is used
+constexpr Limits kYesNo = {0, 1};   // 0: no, everything else: yes
+
+// A setting by its name: what --set takes, what --help says of it, and where it is kept.
+struct ModelSetting {
+    std::string_view name;          // empty: a heading of the list, which is in `words`
+    Limits limits;
+    const char* words;
+    std::variant<std::monostate, bool*, std::optional<bool>*, int*, uint32_t*, float*, ShareTriangles*> value;
+    Limits slider;                  // how far the panel goes, where that is not as far as --set
+};
+// All of them, but for `fast` and its parts, which are in kFastSwitches (fast_paths.h).
+std::vector<ModelSetting> model_settings(ModelSettings& settings);
+// book-end: setting
 // Changes one of them by its name. False if there is no such name.
 bool model_setting_set(ModelSettings& settings, std::string_view name, float value);
+// The list for --help, with what they are if nobody says anything.
+std::string model_settings_help();

@@ -69,7 +69,7 @@ those of the program as a whole in the `CMakeLists.txt` at the top.
 | give the picture another look | `src/base/shaders/tonemap.slang` | [HDR and tone mapping](../02-real-scenes/04-hdr-and-tone-mapping.md) |
 | see a number of a surface as a colour | `debug_view` in `src/scenes/model/lighting.slang` | [The G-buffer](../03-first-rays/02-g-buffer.md) |
 | follow light in another way | `trace_path` in `src/base/shaders/pathtrace.slang` | [Following light](../04-path-tracing/02-following-light.md) |
-| have a new switch or slider | `set` and `ui` near the end of `src/scenes/model/model_scene.cpp` | [A panel on screen](../01-interactive-core/09-debug-ui.md) |
+| have a new switch or slider | the table in `src/scenes/model/model_settings.cpp`, then `ui` near the end of `model_scene.cpp` | [A panel on screen](../01-interactive-core/09-debug-ui.md) |
 | put a new object into the test scene | `tools/make_test_model.cpp` | [One table for all textures](../02-real-scenes/06-one-table-for-all-textures.md) |
 | draw a scene of your own | a copy of `src/scenes/triangle` | below |
 

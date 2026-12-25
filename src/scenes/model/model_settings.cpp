@@ -6,138 +6,226 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
+#include <type_traits>
+
+std::vector<ModelSetting> model_settings(ModelSettings& s)
+{
+    const auto up_to = [](uint32_t most) { return Limits{0, static_cast<float>(most)}; };
+    const auto from_1_to = [](uint32_t most) { return Limits{1, static_cast<float>(most)}; };
+    const auto heading = [](const char* words) { return ModelSetting{"", kAny, words, {}}; };
+    return {
+        heading("What is drawn"),
+        {"renderer", {0, 2}, "0 the G-buffer, lit by sun and sky; 1 the path tracer, slow and right; 2 path-traced light in real time", &s.renderer},
+        {"view", {0, kLastView}, "0 the picture; 1 to 8 what is known of the surfaces, 9 to 18 of the real-time light", &s.view},
+        {"exposure", kAny, "stops, on top of the automatic ones", &s.exposure, {-6, 6}},
+        {"auto_exposure", kYesNo, "an eye that gets used to the dark", &s.auto_exposure},
+        {"exposure_strength", kAny, "0 to 1: how much of a difference in light it takes away", &s.metering.strength, {0, 1}},
+        {"bloom", {0, 1}, "share of all light that a lens scatters; a clean one 0.05", &s.bloom.share, {0, 0.3f}},
+        {"bloom_width", kAny, "0 to 1: how far", &s.bloom.width, {0, 1}},
+        {"tonemapper", {0, 3}, "0 neutral, 1 ACES, 2 none, 3 warm", &s.tonemapper},
+
+        heading("Fewer pixels, enlarged afterwards"),
+        {"upscaler", {0, 3}, "0 none, 1 our own, 2 DLSS, 3 DLSS Ray Reconstruction, which removes the noise as well", &s.upscaler},
+        {"quality", {0, kUpscalerQualityCount - 1}, "for 2 and 3: 0 all pixels, 1 quality, 2 balanced, 3 performance (a quarter of them), 4 a ninth", &s.quality},
+        {"scale", {0.25f, 1}, "for 1: width of the small picture, as a share", &s.scale, {0.5f, 1}},
+        {"mip_bias", {-8, 8}, "levels added to those of the textures", &s.mip_bias},
+        {"reflections", {0, 2}, "what 3 is told of mirrors: 0 nothing, 1 how far away things are, 2 to look through them", &s.reflections},
+
+        heading("Sun, sky and night"),
+        {"sun_azimuth", kAny, "degrees: 0 is +Z, 90 is +X", &s.sun_azimuth, {-180, 180}},
+        {"sun_elevation", kAny, "degrees", &s.sun_elevation, {0, 90}},
+        {"sun_strength", kAny, "how bright it is", &s.sun_strength, {0, 20}},
+        {"sun_size", {0, 90}, "degrees across; the real one has 0.53, 0 makes hard shadows", &s.sun_size, {0, 5}},
+        {"shadow_rays", {1, kMaxShadowRays}, "per pixel, for renderer 0 and a sun with a size", &s.shadow_rays},
+        {"sky", {0, kNoLimit}, "strength of the light from the surroundings", &s.sky, {0, 5}},
+        {"night", kYesNo, "a calculated night, unless there is a photograph or a time of day", &s.night},
+        {"clouds", kAny, "0 to 1: share of the sky, by night and with a time of day", &s.night_sky.clouds, {0, 1}},
+        {"city", kAny, "strength of a town's light on the horizon", &s.night_sky.city, {0, 5}},
+        {"city_azimuth", kAny, "degrees: where that town is", &s.night_sky.city_azimuth, {-180, 180}},
+        {"stars", kAny, "their strength", &s.night_sky.stars, {0, 3}},
+        {"land", kYesNo, "far streets below the horizon of the night, instead of one colour", &s.night_sky.land},
+        {"moon", kAny, "its strength; at night it stands where the sun would", &s.moon, {0, 5}},
+
+        heading("A time of day"),
+        {"time_of_day", {0, 24, -1}, "hours of sun time; below 0: none", &s.time_of_day},
+        {"day_speed", kAny, "how many times faster than a real day", &s.day_speed, {0, 3600}},
+        {"latitude", kAny, "degrees north", &s.day.latitude, {-80, 80}},
+        {"day_of_year", kAny, "1 to 365", &s.day.day, {1, 365}},
+        {"north", kAny, "degrees: its azimuth in the scene", &s.day.north, {0, 360}},
+        {"haze", kAny, "0 to 1", &s.day.haze, {0, 1}},
+        {"air", kYesNo, "air is seen before far things", &s.air},
+        {"cloud_shadows", kYesNo, "they travel over the land; else the sun is everywhere as bright as for the camera", &s.cloud_shadows},
+        {"cloud_wind", kAny, "metres per second, up there", &s.clouds.wind, {0, 50}},
+        {"cloud_wind_from", kAny, "degrees of the compass: 270 is from the west", &s.clouds.wind_from},
+        {"cloud_height", kAny, "kilometres", &s.clouds.height, {0.5f, 4}},
+
+        heading("Air, rain, water and fire"),
+        {"fog", {0, 10}, "share of light lost per metre; a wet night 0.04", &s.fog.density, {0, 0.2f}},
+        {"fog_height", kAny, "metres over which it thins to 37 %", &s.fog.height, {0.5f, 200}},
+        {"fog_forward", kAny, "-0.9 to 0.9: how much it glows towards the light", &s.fog.forward, {-0.9f, 0.9f}},
+        {"fog_lamps", up_to(kMaxLightCandidates), "points on lamps looked at for each ray; 0: lamps do not light it", &s.fog.lamps},
+        {"fog_frames", from_1_to(kMaxFogFrames), "in the mean of its light", &s.fog.frames},
+        {"fog_passes", up_to(kMaxFogPasses), "of its blur", &s.fog.passes},
+        {"steam", {0, 10}, "times that of steam.txt beside the model", &s.steam.amount, {0, 3}},
+        {"rain", {0, 1}, "how hard", &s.rain},
+        {"wet", {0, 1, -1}, "how wet things are, also without rain; below 0: as the rain is", &s.wet},
+        {"rings", {0, 2}, "on puddles when it rains: 0 none, 1 drawn over the finished picture, 2 a matter of the surfaces", &s.rings},
+        {"streaks", kYesNo, "falling drops", &s.streaks},
+        {"splashes", kYesNo, "droplets where drops have landed", &s.splashes},
+        {"drips", kYesNo, "strings of drops from edges", &s.drips},
+        {"pane_drops", kYesNo, "drops on window panes", &s.pane_drops},
+        {"waves", kYesNo, "of the pool of water.txt beside the model", &s.waves},
+        {"wind", kYesNo, "gusts for rain, steam, sparks and plants", &s.wind},
+        {"breeze", {0, 2}, "how hard it blows over land; 1: a fresh breeze", &s.breeze},
+        {"particles", kYesNo, "fire and sparks of particles.txt beside the model", &s.particles},
+        {"flames", kYesNo, "the fire of them", &s.fire.flames},
+        {"sparks", kYesNo, "and the sparks", &s.fire.sparks},
+        {"glow", {0, 10, -1}, "holds whatever flickers at this strength; below 0: it flickers", &s.fire.glow},
+
+        heading("What moves"),
+        {"time", {0, 1e6f, -1}, "holds the clock at this second; below 0: it runs", &s.hold},
+        {"animate", {0, 100}, "how fast things move; 0: they rest", &s.speed, {0, 4}},
+        {"refits", {0, 100000}, "frames between two builds of the structures of what bends; 0: never anew", &s.refits},
+        {"bend_unseen", kYesNo, "bend also whoever nobody can see", &s.bend_unseen},
+        {"moving_shadows", kYesNo, "keep the shadows of what moves apart, for renderer 2", &s.moving_shadows},
+        {"moving_frames", from_1_to(kMaxShadowFrames), "in their mean", &s.shadows.most_frames},
+        {"moving_passes", up_to(kMaxShadowPasses), "of their blur", &s.shadows.passes},
+        {"moving_softness", kAny, "metres of blur per metre to the thing that casts the shadow", &s.shadows.softness},
+
+        heading("How the scene is made (not while it is shown)"),
+        {"animation", {0, 1e6f}, "which one of the file plays, counted from 0; else all of them", &s.animation},
+        {"people", kYesNo, "whoever people.txt beside the model puts into the streets", &s.people},
+        {"copies", {1, 1 << 20}, "the model so many times beside each other", &s.copies},
+        {"share_triangles", {0, 3}, "in one piece for rays: 0 each object its own, 1 repeated ones once, 2 all once, 3 like 1 if there are many", &s.share_triangles},
+        {"compress_textures", kYesNo, "they take a quarter of the memory or less then", &s.compress_textures},
+        {"impatient", kYesNo, "show new textures before they are compressed; if not said: in a window", &s.impatient},
+
+        heading("Who fills the G-buffer"),
+        {"view_rays", kYesNo, "one ray per pixel instead of drawing triangles; if not said: in large scenes", &s.view_rays},
+        {"culling", kYesNo, "leave out what is not in view", &s.culling},
+        {"depth_first", kYesNo, "draw depth alone first", &s.depth_first},
+
+        heading("Paths, for renderers 1 and 2"),
+        {"seed", {0, 1 << 20}, "of the random numbers", &s.seed},
+        {"lights", kYesNo, "send rays to lamps on purpose, not only find them by chance", &s.choose_lights},
+        {"light_regions", kYesNo, "close lamps first; if not said: with renderer 2", &s.light_regions},
+
+        heading("The path tracer (renderer 1)"),
+        {"samples", up_to(kMaxPathSamples), "per pixel, then it stops; 0: 64 in a screenshot, no end in a window", &s.samples, {0, 65536}},
+        {"samples_per_frame", from_1_to(kMaxSamplesPerFrame), "so many of them at once", &s.samples_per_frame},
+        {"bounces", from_1_to(kMaxBounces), "surfaces that a path touches at most", &s.bounces},
+        {"clamp", {0, kNoLimit}, "most light a path may bring, which darkens the picture; 0: no limit", &s.most_light, {0, 100}},
+        {"light_candidates", from_1_to(kMaxLightCandidates), "points on lamps looked at for each ray", &s.light_candidates},
+        {"sun_by_chance", kYesNo, "find the sun behind glass by luck only: unbiased and very noisy", &s.sun_by_chance},
+
+        heading("Light in real time (renderer 2)"),
+        {"rt_bounces", from_1_to(kMaxRealtimeBounces), "surfaces that a path touches at most", &s.realtime.bounces},
+        {"rt_metal_bounces", up_to(kMaxMoreForMetal), "so many more from metal to metal", &s.realtime.more_for_metal},
+        {"rt_sky_ray", kYesNo, "a ray to the sky from the visible surface", &s.realtime.sky_ray},
+        {"rt_later_sky", kYesNo, "and from later ones", &s.realtime.later_sky_rays},
+        {"rt_mirrors", kYesNo, "look through smooth surfaces", &s.realtime.mirrors},
+        {"rt_mirror_blur", {0, 64}, "looks aside per pixel for their softness", &s.realtime.mirror_blur},
+        {"rt_light_candidates", up_to(kMaxLightCandidates), "points on lamps looked at from the visible surface", &s.realtime.light_candidates},
+        {"rt_later_candidates", up_to(kMaxLightCandidates), "and from later ones", &s.realtime.later_candidates},
+        {"rt_clamp", {0, kNoLimit}, "most light a path may bring; 0: no limit", &s.realtime.most_light},
+        {"denoise", kYesNo, "our own filter", &s.denoise},
+        {"denoise_steps", up_to(kAllDenoiseStages), "a sum of its parts, DenoiseStage in denoiser.h", &s.denoiser.stages},
+        {"denoise_frames", from_1_to(kMaxDenoiserFrames), "in the mean", &s.denoiser.most_frames, {1, 128}},
+        {"denoise_passes", up_to(kMaxFilterPasses), "each reaches twice as far", &s.denoiser.passes},
+        {"denoise_difference", kAny, "how unlike a neighbour may be, in standard deviations", &s.denoiser.difference, {0, 8}},
+        {"denoise_old_light", kAny, "how far old light may be off, in standard errors", &s.denoiser.old_light},
+
+        heading("For tests and measurements"),
+        {"break", {0, 1000}, "a deliberate mistake, which a test must notice", &s.mistake},
+        {"rt_sum", kYesNo, "the mean of `samples` frames of renderer 2 without a filter", &s.add_up},
+        {"furnace", kYesNo, "white surfaces in white light: nothing may be seen", &s.furnace},
+        {"sweep", kYesNo, "another way to trace paths in every frame, each timed under its own name", &s.sweep},
+    };
+}
 
 namespace {
 
-// A setting typed as text to a whole number within limits, whatever it was.
-int whole(float value, int least, int most)
+// What is no number at all counts as less than anything.
+float within(float given, const Limits& limits)
 {
-    if (!(value > static_cast<float>(least))) return least;
-    return value < static_cast<float>(most) ? static_cast<int>(value) : most;
+    if (limits.least == -kNoLimit) return given;
+    return given >= limits.least ? std::min(given, limits.most) : limits.below.value_or(limits.least);
 }
 
-// What is no number at all becomes the least.
-float within(float value, float least, float most)
+template <typename T>
+constexpr bool kIsSwitch = std::is_same_v<T, bool> || std::is_same_v<T, std::optional<bool>>;
+
+void put(const ModelSetting& setting, float given)
 {
-    return value > least ? std::min(value, most) : least;
+    std::visit([&]<typename Pointer>(Pointer value) {
+        if constexpr (!std::is_same_v<Pointer, std::monostate>) {
+            using T = std::remove_pointer_t<Pointer>;
+            if constexpr (kIsSwitch<T>) *value = given != 0.0f;
+            else *value = static_cast<T>(within(given, setting.limits));
+        }
+    }, setting.value);
 }
 
-// The settings of renderer 2.
-bool set_realtime(ModelSettings& s, std::string_view name, float value)
+std::string text(float number) { return std::format("{:.7g}", number); }
+std::string text(const Limits& limits)
 {
-    const auto count = [&](int least, uint32_t most) { return static_cast<uint32_t>(whole(value, least, static_cast<int>(most))); };
-    if (name == "rt_bounces") s.realtime.bounces = count(1, kMaxRealtimeBounces);
-    else if (name == "rt_metal_bounces") s.realtime.more_for_metal = count(0, kMaxMoreForMetal);
-    else if (name == "rt_sky_ray") s.realtime.sky_ray = value != 0.0f;
-    else if (name == "rt_mirrors") s.realtime.mirrors = value != 0.0f;
-    else if (name == "rt_mirror_blur") s.realtime.mirror_blur = count(0, 64);
-    else if (name == "rt_later_sky") s.realtime.later_sky_rays = value != 0.0f;
-    else if (name == "rt_light_candidates") s.realtime.light_candidates = count(0, kMaxLightCandidates);
-    else if (name == "rt_later_candidates") s.realtime.later_candidates = count(0, kMaxLightCandidates);
-    else if (name == "rt_clamp") s.realtime.most_light = value > 0.0f ? value : 0.0f;
-    else if (name == "rt_sum") s.add_up = value != 0.0f;
-    else if (name == "moving_shadows") s.moving_shadows = value != 0.0f;
-    else if (name == "moving_frames") s.shadows.most_frames = count(1, kMaxShadowFrames);
-    else if (name == "moving_passes") s.shadows.passes = count(0, kMaxShadowPasses);
-    else if (name == "moving_softness") s.shadows.softness = value;
-    else if (name == "denoise") s.denoise = value != 0.0f;
-    else if (name == "denoise_steps") s.denoiser.stages = count(0, kAllDenoiseStages);
-    else if (name == "denoise_frames") s.denoiser.most_frames = count(1, kMaxDenoiserFrames);
-    else if (name == "denoise_passes") s.denoiser.passes = count(0, kMaxFilterPasses);
-    else if (name == "denoise_difference") s.denoiser.difference = value;
-    else if (name == "denoise_old_light") s.denoiser.old_light = value;
-    else return false;
-    return true;
+    if (limits.least == -kNoLimit) return "any";
+    return text(limits.least) + (limits.most == kNoLimit ? " or more" : " to " + text(limits.most));
+}
+
+std::string what_it_is(const ModelSetting& setting)
+{
+    return std::visit([]<typename Pointer>(Pointer value) -> std::string {
+        if constexpr (std::is_same_v<Pointer, std::monostate>) return "";
+        else if constexpr (std::is_same_v<Pointer, bool*>) return *value ? "1" : "0";
+        else if constexpr (std::is_same_v<Pointer, std::optional<bool>*>) return "";     // nobody has said
+        else if constexpr (std::is_same_v<Pointer, ShareTriangles*>) return std::to_string(static_cast<int>(*value));
+        else return text(static_cast<float>(*value));
+    }, setting.value);
 }
 
 }   // namespace
 
 bool model_setting_set(ModelSettings& s, std::string_view name, float value)
 {
-    if (name == "exposure") s.exposure = value;
-    else if (name == "auto_exposure") s.auto_exposure = value != 0.0f;
-    else if (name == "exposure_strength") s.metering.strength = value;
-    else if (name == "bloom") s.bloom.share = value > 0.0f ? std::min(value, 1.0f) : 0.0f;
-    else if (name == "bloom_width") s.bloom.width = value;
-    else if (name == "fog") s.fog.density = within(value, 0.0f, 10.0f);
-    else if (name == "rain") s.rain = value > 0.0f ? std::min(value, 1.0f) : 0.0f;
-    else if (name == "rings") s.rings = whole(value, 0, 2);
-    else if (name == "wet") s.wet = value >= 0.0f ? std::min(value, 1.0f) : -1.0f;
-    else if (name == "streaks") s.streaks = value != 0.0f;
-    else if (name == "splashes") s.splashes = value != 0.0f;
-    else if (name == "drips") s.drips = value != 0.0f;
-    else if (name == "pane_drops") s.pane_drops = value != 0.0f;
-    else if (name == "waves") s.waves = value != 0.0f;
-    else if (name == "sun_by_chance") s.sun_by_chance = value != 0.0f;
-    else if (name == "steam") s.steam.amount = within(value, 0.0f, 10.0f);
-    else if (name == "particles") s.particles = value != 0.0f;
-    else if (name == "breeze") s.breeze = value > 0.0f ? std::min(value, 2.0f) : 0.0f;
-    else if (name == "wind") s.wind = value != 0.0f;
-    else if (name == "flames") s.fire.flames = value != 0.0f;
-    else if (name == "glow") s.fire.glow = value >= 0.0f ? std::min(value, 10.0f) : -1.0f;
-    else if (name == "sparks") s.fire.sparks = value != 0.0f;
-    else if (name == "fog_height") s.fog.height = value;
-    else if (name == "fog_forward") s.fog.forward = value;
-    else if (name == "fog_lamps") s.fog.lamps = static_cast<uint32_t>(whole(value, 0, static_cast<int>(kMaxLightCandidates)));
-    else if (name == "fog_frames") s.fog.frames = static_cast<uint32_t>(whole(value, 1, static_cast<int>(kMaxFogFrames)));
-    else if (name == "fog_passes") s.fog.passes = static_cast<uint32_t>(whole(value, 0, static_cast<int>(kMaxFogPasses)));
-    else if (name == "tonemapper") s.tonemapper = whole(value, 0, 3);
-    else if (name == "view") s.view = whole(value, 0, kLastView);
-    else if (name == "culling") s.culling = value != 0.0f;
-    else if (name == "depth_first") s.depth_first = value != 0.0f;
-    else if (name == "view_rays") s.view_rays = value != 0.0f;
-    else if (name == "animate") s.speed = value > 0.0f ? std::min(value, 100.0f) : 0.0f;
-    else if (name == "time") s.hold = value >= 0.0f ? std::min(value, 1e6f) : -1.0f;
-    else if (name == "bend_unseen") s.bend_unseen = value != 0.0f;
-    else if (name == "refits") s.refits = static_cast<uint32_t>(std::clamp(value, 0.0f, 100000.0f));
-    else if (name == "animation") s.animation = value >= 0.0f && value < 1e6f ? static_cast<uint32_t>(value) : kAllAnimations;
-    else if (name == "people") s.people = value != 0.0f;
-    else if (name == "copies") s.copies = static_cast<uint32_t>(whole(value, 1, 1 << 20));
-    else if (name == "share_triangles") s.share_triangles = static_cast<ShareTriangles>(whole(value, 0, 3));
-    else if (name == "compress_textures") s.compress_textures = value != 0.0f;
-    else if (name == "impatient") s.impatient = value != 0.0f;
-    else if (name == "sun_azimuth") s.sun_azimuth = value;
-    else if (name == "sun_elevation") s.sun_elevation = value;
-    else if (name == "sun_strength") s.sun_strength = value;
-    else if (name == "sun_size") s.sun_size = within(value, 0.0f, 90.0f);
-    else if (name == "shadow_rays") s.shadow_rays = whole(value, 1, kMaxShadowRays);
-    else if (name == "sky") s.sky = value > 0.0f ? value : 0.0f;
-    else if (name == "night") s.night = value != 0.0f;
-    else if (name == "clouds") s.night_sky.clouds = value;
-    else if (name == "city") s.night_sky.city = value;
-    else if (name == "city_azimuth") s.night_sky.city_azimuth = value;
-    else if (name == "stars") s.night_sky.stars = value;
-    else if (name == "land") s.night_sky.land = value != 0.0f;
-    else if (name == "moon") s.moon = value;
-    else if (name == "time_of_day") s.time_of_day = value >= 0.0f && std::isfinite(value) ? std::fmod(value, 24.0f) : -1.0f, s.day_hours = 0.0;
-    else if (name == "day_speed") s.day_speed = std::isfinite(value) ? value : 0.0f;
-    else if (name == "latitude") s.day.latitude = value;
-    else if (name == "day_of_year") s.day.day = value;
-    else if (name == "north") s.day.north = value;
-    else if (name == "haze") s.day.haze = value;
-    else if (name == "air") s.air = value != 0.0f;
-    else if (name == "cloud_shadows") s.cloud_shadows = value != 0.0f;
-    else if (name == "cloud_wind") s.clouds.wind = value;
-    else if (name == "cloud_wind_from") s.clouds.wind_from = value;
-    else if (name == "cloud_height") s.clouds.height = value;
-    else if (name == "break") s.mistake = whole(value, 0, 1000);
-    else if (name == "renderer") s.renderer = whole(value, 0, 2);
-    else if (name == "bounces") s.bounces = whole(value, 1, static_cast<int>(kMaxBounces));
-    else if (name == "samples") s.samples = whole(value, 0, static_cast<int>(kMaxPathSamples));
-    else if (name == "samples_per_frame") s.samples_per_frame = whole(value, 1, static_cast<int>(kMaxSamplesPerFrame));
-    else if (name == "seed") s.seed = whole(value, 0, 1 << 20);
-    else if (name == "clamp") s.most_light = value > 0.0f ? value : 0.0f;
-    else if (name == "lights") s.choose_lights = value != 0.0f;
-    else if (name == "light_regions") s.light_regions = value != 0.0f;
-    else if (name == "light_candidates") s.light_candidates = whole(value, 1, static_cast<int>(kMaxLightCandidates));
-    else if (name == "sweep") s.sweep = value != 0.0f;
-    else if (fast_set(s.fast, name, value)) return true;
-    else if (name == "furnace") s.furnace = value != 0.0f;
-    else if (name == "upscaler") s.upscaler = whole(value, 0, 3);
-    else if (name == "reflections") s.reflections = whole(value, 0, 2);
-    else if (name == "quality") s.quality = whole(value, 0, kUpscalerQualityCount - 1);
-    else if (name == "scale") s.scale = within(value, 0.25f, 1.0f);
-    else if (name == "mip_bias") s.mip_bias = within(value, -8.0f, 8.0f);
-    else return set_realtime(s, name, value);
+    if (name.empty()) return false;
+    const std::vector<ModelSetting> settings = model_settings(s);
+    const auto found = std::ranges::find(settings, name, &ModelSetting::name);
+    if (found == settings.end()) return fast_set(s.fast, name, value);
+    put(*found, value);
+
+    // Three of them are not done with that.
+    if (name == "time_of_day") {
+        s.time_of_day = std::isfinite(value) && value >= 0.0f ? std::fmod(value, 24.0f) : -1.0f;
+        s.day_hours = 0.0;       // the day begins there
+    } else if (name == "day_speed" && !std::isfinite(value)) {
+        s.day_speed = 0.0f;      // the hour is a sum of it, and would never be a number again
+    } else if (name == "animation" && !(value >= 0.0f && value < found->limits.most)) {
+        s.animation = kAllAnimations;
+    }
     return true;
+}
+
+std::string model_settings_help()
+{
+    ModelSettings untouched;
+    std::string help;
+    const auto line = [&](std::string_view name, const std::string& limits, const std::string& usual, const std::string& words) {
+        help += std::format("  {:<20} {:<13} {:<7} {}\n", name, limits, usual, words);
+    };
+    line("name", "may be", "is", "");
+    for (const ModelSetting& setting : model_settings(untouched)) {
+        if (setting.name.empty()) {
+            help += std::format("\n  {}:\n", setting.words);
+            continue;
+        }
+        const bool own_slider = setting.slider.least != -kNoLimit;
+        line(setting.name, text(setting.limits), setting.name == "animation" ? "all" : what_it_is(setting),
+             setting.words + (own_slider ? " (in the panel " + text(setting.slider) + ")" : std::string()));
+    }
+    help += "\n  Faster ways to trace paths:\n";
+    line("fast", "0 to 1", "", "0 the reference, 1 all that pay on this card; if not said: 1 with renderer 2 and in a window");
+    for (const FastSwitch& s : kFastSwitches) line(s.setting, "0 to 1", "", s.label);
+    return help;
 }
