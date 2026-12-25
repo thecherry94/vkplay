@@ -646,7 +646,7 @@ From step 2:
   anything: interiors are too bright until step 4.
 - Objects hidden behind others are still drawn in small scenes (large ones use view rays instead of occlusion culling).
 
-From the people (step 6): those out of sight are bent and refitted all the same; nobody reacts to anybody; faces do not move; 14 bodies for 21 people.
+From the people (step 6): those out of sight are bent and refitted all the same; nobody reacts to anybody; whoever walks has a still face (whoever stands blinks and glances: the recordings do that); 14 bodies for 21 people.
 
 From motion and TAA (step 5):
 
