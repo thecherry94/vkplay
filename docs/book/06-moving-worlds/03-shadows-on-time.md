@@ -242,6 +242,20 @@ somebody at night, among a dozen lamps, darkens the ground by 15 %, with soft ed
 two films 6.9, where 1 is just visible. It speaks of patterns that somebody is told to look for, on an even ground, in a laboratory. A film of today's picture beside a perfect one costs
 minutes. It should have come first.
 
+## Try it yourself
+
+**1. Look for the shadow.** Somebody walks past the bar. Make three pictures of the same moment: this one, in which shadows are late, then one with `moving_shadows=1`, and at last the truth, for which the clock is held: `--set time=7.75` in place of both `time=...`. Where is a shadow missing in the first? Look below the raised boot.
+
+    vkplay --model assets/models/night_alley/night_alley_walker.gltf \
+        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 \
+        --camera 0.75,1.45,0.2,48,-14 --size 960x540 --frames 46 --set exposure=1.3 \
+        --set renderer=2 --set upscaler=3 --set quality=1 --set moving_shadows=0 \
+        --set time=7 --set time=-1@1 --screenshot x.png
+
+### Answers
+
+**1.** On the asphalt under the boot it is darker in the second and the third picture than in the first. Whoever knows that finds it, with the pictures side by side and enlarged. In a film at normal speed nobody did. It costs 0.37 ms of a frame of 7 on an RTX 3080, and so it is switched off.
+
 ## Further reading
 
 - Zheng Zeng, Shiqiu Liu, Jinglei Yang, Lu Wang and Ling-Qi Yan: *Temporally Reliable Motion Vectors for Real-time Ray Tracing*, Eurographics 2021.

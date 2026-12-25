@@ -154,6 +154,26 @@ memory for each thread, though none of them declares any. We overlooked it. When
 
 **We counted rays.** It is what one can count without a card, and what one thinks a path tracer consists of. Before the panes came we knew that each pixel would send 2.5 rays more, and took that for cheap. It was not. Then nearly all of these rays were spared again, and the time stayed as it was. What had to become less was the program.
 
+## Try it yourself
+
+**1. Large groups or small ones.** For the paths of the [night lane](../05b-air-fire-water-glass/01-a-street-at-night.md) the driver of an RTX 3080 gives each thread 80 registers in groups of 64, and puts 132 bytes of each into shared memory.
+In groups of 32 it gives 128 registers and puts nothing aside. Work out how many bundles have room in each case. Which is faster? Then measure it, as it is (groups of 32) and with `fast_groups=0`. The time is in the line `paths`, and what your driver does is in the
+lines of `--shader-stats` for `realtime_paths`:
+
+    vkplay --model assets/models/night_alley/night_alley.gltf \
+        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 \
+        --camera 0.1,1.15,4.9,0,-4 --size 1920x1080 --frames 120 \
+        --set renderer=2 --set upscaler=3 --set quality=1 --shader-stats --benchmark x.json
+
+**2. One in a hundred.** One pixel in a hundred needs a second ray. For how many bundles does the card have to send it, if these pixels lie scattered over the picture by chance? And if they lie side by side in one patch?
+
+### Answers
+
+**1.** By registers 24 bundles have room with 80 and 16 with 128. But a group of 64 takes 64 · 132 = 8448 bytes of shared memory, five of those fit into 48 KB, and that makes 10 bundles. So it is 10 against 16, and the small groups win although each thread takes more registers:
+2.2 ms against 3.0.
+
+**2.** 1 − 0.99³² = 28 % of them, though only 1 % of the pixels want it. In one patch it is hardly more than 1 %. So it is not enough to ask how many need the longer way. It also matters where they are.
+
 ## Further reading
 
 - NVIDIA, [Ampere GA102 GPU Architecture](https://www.nvidia.com/content/PDF/nvidia-ampere-ga-102-gpu-architecture-whitepaper-v2.1.pdf), 2021, pages 10 to 14: what is in a core of this card

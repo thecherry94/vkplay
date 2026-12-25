@@ -144,6 +144,20 @@ horizon gaps are closed on purpose, and I thought that they were filled with the
 mistake: a cloud far away is seen through a hundred kilometres of air, and we had made that air darker, for it lies in the shade of the clouds. In the gap beside it the same air was as bright as under a clear sky. Air does not know whether there is a cloud behind it. Now both have the same air before them,
 the formula has become shorter, and nothing in it is divided by nearly nothing any more.
 
+## Try it yourself
+
+**1. Clouds and shade.** This is the town at two in the afternoon without a cloud. What will three tenths of a sky full of clouds do to the *shade* between the houses, as long as the sun itself still shines? Look at the grey wall at the right and the red one left of it, which has the sun. Then run it with `clouds=0.3`, and at last with 0.9.
+
+    vkplay --model assets/models/town/town.gltf --camera -14,30,46,-20,2 --size 640x360 --frames 60 \
+        --set time_of_day=14 --set north=100 --set day_speed=0 --set exposure=0.8 \
+        --set auto_exposure=1 --set exposure_strength=0.5 --set renderer=2 --set upscaler=3 --set quality=1 \
+        --set clouds=0 --screenshot x.png
+
+### Answers
+
+**1.** It gets brighter and loses its blue. A cloud in the sun is much brighter than blue sky, and it shines into the shade: the red wall is 5.6 times as bright as the grey one without clouds and 3.5 times with them. With 0.9 there are no shadows any more, in the whole town at once,
+since a single number says what the clouds leave of the sun. That holds for a town. For open land it does not.
+
 ## Further reading
 
 - Kentaro Suzuki, Kenichiro Yasutomi, [Realistic Real-time Sky Dome Rendering in Gran Turismo 7](https://www.polyphony.co.jp/publications/), GDC 2023: clouds as a map that holds light and not colours.

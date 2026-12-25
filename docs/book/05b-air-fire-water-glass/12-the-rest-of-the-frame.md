@@ -290,6 +290,19 @@ On a newer card the answer may be another one.
 [Validation](../00-foundation/06-validation-as-a-test.md) refused the first attempt at the structures before anything was sent: our barriers for skins name the vertex shader, and a queue that cannot draw has none. Whoever builds this one day has to
 go through all barriers.
 
+## Try it yourself
+
+**1. Three alone, three together.** Measure the lane with `--set fog=0.04`, then with `--set steam=1` instead, then with `--set rain=1`, and write down one line each time: `fog rays`, `steam light` and `rain light`. What will the three lines say if all three settings are on at once?
+
+    vkplay --model assets/models/night_alley/night_alley.gltf \
+        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 \
+        --camera 0.1,1.15,4.9,0,-4 --size 1920x1080 --frames 150 \
+        --set renderer=2 --set upscaler=3 --set quality=1 --set fog=0.04 --benchmark x.json
+
+### Answers
+
+**1.** Alone 0.22, 0.22 and 0.16 ms on an RTX 3080, 0.60 in all. Together the steam takes 0.25, the rain 0.00 and the fog 0.08, half as much. The light in the rain has not become free. It is found beside that of the steam and is done before it. Where no barrier stands between two passes, a line says what a pass *adds* to those before it, and that is no property of the pass.
+
 ## Further reading
 
 - Matt Pettineo, [Breaking Down Barriers](https://therealmjp.github.io/posts/breaking-down-barriers-part-1-whats-a-barrier/), 2018: what a barrier does to the hardware

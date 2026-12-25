@@ -327,6 +327,30 @@ one blow in every square of a grid. Now blows fall anywhere, but not twice in th
 
 If a detail matters, the material has to say it loudly enough to be heard above one path per pixel.
 
+## Try it yourself
+
+**1. A straight line.** The network makes 1920×1080 pixels out of fewer: with `quality=0` out of as many, with 1 out of two thirds each way, with 3 out of half and with 4 out of a third. Measure the time of the pass `upscale` for these four. The picture at the end is always as large, so is the time the same, or does it follow
+the number of pixels that go in? Draw it over the millions of pixels that were rendered.
+
+    vkplay --model assets/models/night_alley/night_alley.gltf \
+        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 \
+        --camera 0.1,1.15,4.9,0,-4 --size 1920x1080 --frames 120 \
+        --set renderer=2 --set upscaler=3 --set quality=0 --benchmark x.json
+
+**2. What goes in.** This is one frame of the paths, without any filter, as many paths as pixels. What share of the picture do you think is black, the lamps left out? Look at the wall at the left with its posters, and compare with what the network makes of such frames: `--set upscaler=3 --set quality=1` in place of `--set denoise=0`.
+(With a network the program always makes at least 32 frames.)
+
+    vkplay --model assets/models/night_alley/night_alley.gltf \
+        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 \
+        --camera 0.1,1.15,4.9,0,-4 --size 640x360 --frames 1 --set exposure=1.5 \
+        --set renderer=2 --set denoise=0 --screenshot x.png
+
+### Answers
+
+**1.** On an RTX 3080 8.3, 4.2, 2.6 and 1.7 ms for 2.07, 0.92, 0.52 and 0.23 million pixels. That is a straight line: 0.8 ms whatever goes in, and 3.6 ms for each million. So nearly all of the network's work is on the small picture, and fewer pixels make not only the paths cheaper.
+
+**2.** 44 % of all pixels have no light at all: their one ray to a lamp was blocked, or their path found nothing. Nobody could read the posters. The network gets such pictures, with not even half as many pixels, and what the surfaces are like. That second part is why the letters come out sharp: they are in the guides, not in the light.
+
 ## Further reading
 
 - NVIDIA, "DLSS-RR Integration Guide" and "DLSS Programming Guide", in the

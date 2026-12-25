@@ -419,21 +419,25 @@ picture the error rose: 7.04 with a limit of 0.1, 7.41 with 0.2, 7.62 with
 
 ## Try it yourself
 
-**1. Too perfect.** With `rt_mirror_blur=0` no pixel looks aside: each sees its one mirrored spot and nothing else. What will become of the lamps in the large puddle? Compare with the picture without that setting. (Our own filter makes both. The network does not use these looks.)
+**1. The water itself.** Here we walk to the right, 2 cm in each frame, and our own filter works on the light of the *water*, not on what is seen in it. What will become of the images in the puddles, and what of the puddles' edges? Then run it with `rt_mirrors=1`.
+
+    vkplay --model assets/models/night_alley/night_alley.gltf \
+        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 \
+        --camera 0.1,1.15,4.9,0,-4 --size 640x360 --set exposure=1.5 \
+        --path move:0.02,0,0 --frames 40 --set renderer=2 --set rt_mirrors=0 --screenshot x.png
+
+**2. Too perfect.** With `rt_mirror_blur=0` no pixel looks aside: each sees its one mirrored spot and nothing else. What will the lamps in the puddle look like now? Compare with the picture without that setting.
 
     vkplay --model assets/models/night_alley/night_alley.gltf \
         --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 \
         --camera 0.1,1.15,4.9,0,-4 --size 640x360 --frames 60 --set exposure=1.5 \
         --set renderer=2 --set rt_mirror_blur=0 --screenshot x.png
 
-**2. How wide is half of the light?** Water sends half of what it mirrors less than 0.23 degrees beside the exact direction. The eye is 2.3 m away from the puddle, and the puddle 8.3 m from the red sign. How wide is the spot on the sign from which half of the light of one pixel comes?
-Over how many pixels is that in a picture of 1080 rows, with 18 pixels to a degree?
-
 ### Answers
 
-**1.** They stand there as hard dots and lines, sharper than anything else in the picture, like in a mirror of glass that somebody has laid on the street. With the looks aside each has a soft edge and a faint glow, and only then is it water.
+**1.** The images are smeared: strings of bulbs become lines, and the red sign becomes a red cloud. The filter takes the mean of neighbours on the water and of earlier frames, and there is no such thing as *the* light of a mirror, only of things that are seen in it. It even runs over the edges, so one can hardly tell where the puddles end.
 
-**2.** 2 · 8.3 m · tan 0.23° = 6.7 cm. Seen along the whole way of 10.6 m that is 0.36 degrees, six or seven pixels. So even half of the light is not as sharp as the screen, and the other half lies further out. "Smooth" is a question of how closely one looks.
+**2.** They stand there as hard dots and lines, as if somebody had laid a mirror of glass on the street. With the looks aside each has a soft edge and a faint glow. Only then is it water.
 
 ## Further reading
 
