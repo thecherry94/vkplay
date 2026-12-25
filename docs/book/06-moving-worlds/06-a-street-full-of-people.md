@@ -108,7 +108,7 @@ well, from the joints of the last frame.
 | paths | 1.87 | 2.05 | 2.06 |
 | whole frame | 6.01 | 6.41 | 6.27 |
 
-So most of what they still cost is rays that hit them. In a street where nobody is, they cost 0.22 ms as long as everybody was bent, and now 0.02. They take 183 MiB on the card, 134 of them pictures. The processor
+(The middle frame is calculated without the light in the [steam](../05-real-time/12-steam.md), which got cheaper at the same time.) So most of what they still cost is rays that hit them. In a street where nobody is, they cost 0.22 ms as long as everybody was bent, and now 0.02. They take 183 MiB on the card, 134 of them pictures. The processor
 needs a third of a millisecond for all poses.
 
 **Before the first picture** there is more to do as well: 98 movements to read and to look at, 21 rounds to work out. At first the town opened 0.4 seconds later for it. Now the people are read while another
