@@ -1,5 +1,5 @@
 // Leaves that light goes through, and things without a skin that mirrors (Leaf and `finish` in pbr.slang): how a picture and a path come to know of them.
-// The files say it with KHR_materials_diffuse_transmission and KHR_materials_specular (leaf_from in base/model_data.cpp).
+// The files say it with KHR_materials_diffuse_transmission and KHR_materials_specular (leaf_from in base/gltf_materials.cpp).
 module leaves;
 
 import pbr;

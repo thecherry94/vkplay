@@ -28,6 +28,13 @@ add_library(vkplay_base STATIC
     fog.cpp
     frustum.cpp
     gbuffer.cpp
+    gltf_geometry.cpp
+    gltf_guards.cpp
+    gltf_materials.cpp
+    gltf_movement.cpp
+    gltf_objects.cpp
+    gltf_pictures.cpp
+    gltf_skins.cpp
     gpu.cpp
     gpu_timers.cpp
     guides.cpp

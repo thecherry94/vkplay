@@ -28,6 +28,10 @@ add_test(NAME opening_is_steady COMMAND opening_times ${OPENED} --copies 9 --rep
 add_test(NAME opening_grows_slowly COMMAND opening_times ${OPENED} --copies 64 --at-most 10)
 set_tests_properties(opening_is_steady opening_grows_slowly PROPERTIES TIMEOUT 180)
 
+# What the loader makes of a file, as sums: tools/measure/same_models.py compares two builds.
+add_executable(model_sums model_sums.cpp)
+target_link_libraries(model_sums PRIVATE vkplay_base)
+
 # What scene data weighs on the GPU, and what packing it costs in precision.
 add_executable(data_stats data_stats.cpp)
 target_link_libraries(data_stats PRIVATE vkplay_base bc7enc)

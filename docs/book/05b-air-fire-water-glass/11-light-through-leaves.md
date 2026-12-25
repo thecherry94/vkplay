@@ -49,7 +49,7 @@ its material there as a number above one. A leaf writes its own below zero. Then
 | What | Where |
 |---|---|
 | Turning the leaf over | {{code: src/base/shaders/pbr.slang#leaf-side}} |
-| What a file says | {{code: src/base/model_data.cpp#load-leaf}} |
+| What a file says | {{code: src/base/gltf_materials.cpp#load-leaf}} |
 | The visible leaf, by its number | {{code: src/base/shaders/leaves.slang#leaf-mark}} |
 
 The [reference on the processor](../04-path-tracing/03-proving-it-right.md) does it in another way on purpose. It never turns anything over; it has a formula for light from both sides and chooses a direction above or below. If two so different ways agree, neither has forgotten the 2.
@@ -84,6 +84,9 @@ floor, the renderer is 0.02 % off the reference, and with the mistake up to 37 %
 **Right on paper, and not on the card.** The [faster path tracer](../05-real-time/03-faster-paths.md) is told what there is in a scene by one bit for each kind of thing, when its pipeline is made. The bit for leaves was new, and it was set. But one line took all bits away that this shader does not ask for, and nobody had told that line. So on
 the graphics card no light went through any leaf there. `leaves.gltf` came out up to 39 % too bright in a part of the picture. On the processor everything was right: there the same shader asks for its bits while it runs, and never passes that line. All tests of that shader with leaves ran on the processor. Now
 `pathtrace_fast_leaves` runs on the card, and all bits stand in one list, the line's among them.
+
+**One more way to a large number.** A pixel carries the number of a leaf's material in half a float, which has no 2049, so only the first 2000 materials of a file may be leaves. But a mesh may give its vertices a colour. It then gets a copy of the material with that colour in it, and the copy stands behind all others. Nobody had asked how large its number is:
+a leaf with number 2048 would have been drawn as material 2047. No picture showed it, for none of our scenes has so many materials. It was found by reading, when the loader was cut into parts. Now such a mesh keeps the material without the colour, and a warning says so.
 
 ## Further reading
 

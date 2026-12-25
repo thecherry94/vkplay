@@ -33,7 +33,7 @@ back. That is why the wall of a bottle shines at its edges.
 **The tint** follows from the way inside, by the law of Beer and Lambert. A glTF file says after which distance which colour is left
 (`KHR_materials_volume`). We keep what *one centimetre* leaves and raise it to the power of the centimetres.
 
-{{code: src/base/model_data.cpp#load-clear}}
+{{code: src/base/gltf_materials.cpp#load-clear}}
 
 **Light gets denser.** When light enters glass, what came from the whole sky is squeezed into a cone. So along each direction there is more of it, by
 the square of the index, 2.3 times in glass. On the way out it gets as thin again. For a bottle both cancel out, and one could forget it. For

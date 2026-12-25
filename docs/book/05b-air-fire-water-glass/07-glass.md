@@ -117,7 +117,7 @@ The two shares:
 
 What a file calls a pane:
 
-{{code: src/base/model_data.cpp#load-pane}}
+{{code: src/base/gltf_materials.cpp#load-pane}}
 
 The reference, where chance decides:
 
