@@ -41,7 +41,7 @@ wood has two floors, laths before its windows and a roof of tiles; flats have ba
 takes a sign writes down where. The next one starts at a random number, goes through all of them, and takes the first that has not been used within 90 metres. If there is none, it takes the one that is farthest away.
 Shops do the same with 32 metres, the colours of walls with 21.
 
-**A file that goes on where another one ends.** The town needs the lane, the somebody who walks through it, wind and umbrellas. All of that is in a file already, 11 MB of it. The town's file does not copy
+**A file that goes on where another one ends.** The town needs the lane, the figure that walks through it, wind and umbrellas. All of that is in a file already, 11 MB of it. The town's file does not copy
 them. glTF is a text full of lists: meshes, materials, objects, each known by its number in the list. If the lane's lists come *first*, all of its numbers stay right without anybody understanding them. We only count how many there are, and
 begin our own numbers after them. The big binary files stay where they are, and the new file names them. A town with the [real person](../06-moving-worlds/04-somebody-walks.md) in its lane is the same program with
 another file to begin with.
@@ -57,9 +57,9 @@ against the frame while one walks past. That is all it takes to believe in a roo
 make a street look good; we placed shops, and between them shutters, so that the eye can rest.
 
 **Something to walk towards.** At the end of the cross street stands a tree, a ginkgo; the yellow leaves in the lane have always come from there. Behind it is the gate of the long street, behind that a train that waits on its bridge, and at the end a tower
-with a round sign. One always sees the next one. The street lamps have hoods like umbrellas, because of who lives in the lane.
+with a round sign. One always sees the next one. The street lamps have hoods like umbrellas, because an umbrella mender lives in the lane.
 
-**Where a formula ends.** Our [own shapes](../02-real-scenes/10-a-real-scene.md) are boxes, tubes, turned bodies and sheets with a formula. A tarpaulin over crates has none. It is where it is because it fell there. So for seven things we let cloth fall
+**Where a formula ends.** Our [own shapes](../05-real-time/10-a-street-at-night.md#the-details) are boxes, tubes, turned bodies and sheets with a formula. A tarpaulin over crates has none. It is where it is because it fell there. So for seven things we let cloth fall
 in Blender, by a script and without a window, and keep about a thousand triangles of each.
 
 **What the renderer had to learn.** Three things, and all are about lamps that are somewhere else.

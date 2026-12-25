@@ -138,7 +138,7 @@ then it is calm. It walks down the lane at 1.5 metres a second. The file says ho
 - **Sparks** get the wind as part of the air that drags them.
 
 **What it leaves out.** Rain has one slant in the whole picture, that of the place of the camera. Single sparks light nothing. Fire and sparks are not seen in mirrors that are not level water, and the reference path tracer has only their lamps. Flames throw no heat haze, and
-nothing burns down. A leaf that lies still has a dark shadow below it. As long as it falls, Ray Reconstruction makes a faint smear of its shadow, as of [all that move fast](01-things-that-move.md).
+nothing burns down. A leaf that lies still has a dark shadow below it. As long as it falls, Ray Reconstruction makes a faint smear of its shadow, as it does with [every shadow that moves](../05-real-time/16-shadows-on-time.md).
 
 {{figure: figures/06-loose-contact.png}}
 
@@ -241,7 +241,7 @@ anything. `flames=0` and `sparks=0` leave out one of the two, `glow=0.3` holds e
 | every drop of slanting rain | 0.0006 off, as straight rain |
 | a loose contact in an hour | 257 times, every 10.4 to 18.1 s, for 1.1 s; at most four changes in any second |
 
-Seven per cent is much. Steps of three centimetres miss fine tongues. Those have moved on in the next picture, and in our films we could not see that anything is missing. Steps of four centimetres would save another 0.015 to 0.035 ms. In a single picture they look the same. But a film
+Seven per cent, the error against small steps in the table, is much. Steps of three centimetres miss fine tongues. Those have moved on in the next picture, and in our films we could not see that anything is missing. Steps of four centimetres would save another 0.015 to 0.035 ms. In a single picture they look the same. But a film
 of them flickers: three metres from the vat `eye.py` reads 25 with them, 12 with three centimetres.
 
 **In the renderer**, `fire_cpu_*` and `fire_gpu_*` draw a room and a pond with a fire: once on the processor, where every pixel asks every spark, and once on the GPU, which draws rectangles. The two are 0.3 to 0.6 steps

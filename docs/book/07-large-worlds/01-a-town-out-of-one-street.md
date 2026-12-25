@@ -116,7 +116,7 @@ panes are looked for wherever their boxes are on the screen, and boxes do not kn
 
 **Lamps.** The plan had said: the [regions](../05-real-time/07-one-ray-for-all-lights.md) that know which lamps are close grow from 1.5 to 6 metres, so the choice gets blurred, and
 the picture grainy, without any warning. All of that happens. But who sees it? The noise that an eye sees behind Ray Reconstruction, in the unit in which a difference of 6.9 between two films
-was [not noticed](../05-real-time/04-denoising.md#checking-it):
+was [not noticed](../05-real-time/16-shadows-on-time.md#what-went-wrong):
 
 | clip | one lane | among 64 | with more groups |
 |---|---|---|---|
@@ -126,7 +126,7 @@ was [not noticed](../05-real-time/04-denoising.md#checking-it):
 | behind the houses, where no lamp reaches | 0.87 ± 0.01 | 0.91 ± 0.01 | 0.94 ± 0.03 |
 
 A tenth more, and nobody will notice. A box of fine regions that travels with the camera was designed already, with tables made anew on another thread. It was not built. What was built are more *groups* of lamps,
-one for each 1024 triangles that glow. That is one line, and it is there for the 0.06 ms.
+one for each 1024 triangles that glow. That is one line, and it is there for the 0.06 ms. (By now it is one for each 256, for a reason that only [a real town](03-a-town-of-parts.md#the-details) showed.)
 
 ## In our code
 
@@ -223,7 +223,7 @@ aside for the worst that *could* happen. Dry and wet are two shaders now, and dr
 
 **The table that was to be small everywhere.** At first, whatever stands in two places was kept once, always. It cost one lane 9 % of its paths to save 13 MiB that nobody missed. The limit came after that.
 
-**A driver that crashes at the second look.** Our tests also run on a [Vulkan driver without a card](../05-real-time/02-faster-paths.md#checking-it). There the pixel shader died as soon as it read *two* textures whose
+**A driver that crashes at the second look.** Our tests also run on computers without a graphics card, where Mesa's Vulkan driver *lavapipe* lets the processor draw. There the pixel shader died as soon as it read *two* textures whose
 numbers differ from pixel to pixel. One such read was fine, and so were five of them in a loop. It reads them in a loop now. The card does not mind.
 
 **What was tried and left out**, all at 64 lanes:
