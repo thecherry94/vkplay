@@ -157,8 +157,8 @@ memory for each thread, though none of them declares any. We overlooked it. When
 ## Try it yourself
 
 **1. Large groups or small ones.** For the paths of the [night lane](../05b-air-fire-water-glass/01-a-street-at-night.md) the driver of an RTX 3080 gives each thread 80 registers in groups of 64, and puts 132 bytes of each into shared memory.
-In groups of 32 it gives 128 registers and puts nothing aside. Work out how many bundles have room in each case. Which is faster? Then measure it, as it is (groups of 32) and with `fast_groups=0`. The time is in the line `paths`, and what your driver does is in the
-lines of `--shader-stats` for `realtime_paths`:
+In groups of 32 it gives 128 registers and puts nothing aside. Work out how many bundles have room in each case. Which is faster? Then measure it, as it is (groups of 32) and with `fast_groups=0`. The time is in the line `paths`. What your driver does
+stands further up in the log, in the last line that begins with `shader cs_paths`, as "Register Count" and "Shared Memory Size", that one for a whole group:
 
     vkplay --model assets/models/night_alley/night_alley.gltf \
         --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 \

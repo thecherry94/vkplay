@@ -167,6 +167,14 @@ half as bright again as the hair, and three times as bright at 60 degrees. The m
 
 **Everybody's eyelids are hair.** In the first version lids, nostrils and lips were hair as well: they are dark, and there is an edge next to them. Around the eyes there is none now, and none in the middle of a woman's face.
 
+## Try it yourself
+
+**1. Eight people and one recording.** A recording lasts 30 seconds, and person number n begins at the place 0.618 · n of it, of which only what is behind the point counts. Where do numbers 1 to 8 begin? How many seconds are between the two that are closest to each other? And what would you expect if all eight drew their beginning by chance?
+
+### Answers
+
+**1.** At 0.62, 0.24, 0.85, 0.47, 0.09, 0.71, 0.33 and 0.94. Put in order, the gaps are 0.09 and 0.15 and nothing else, so the closest two are 2.7 seconds apart. With chance the smallest of eight gaps is a 64th on average, half a second, and a blink takes a third of one: somewhere in the street two people would seem to blink together.
+
 ## Further reading
 
 - Christine Looser and Thalia Wheatley, *The Tipping Point of Animacy: How, When, and Where We Perceive Life in a Face*, 2010: it is the eyes

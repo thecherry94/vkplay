@@ -361,7 +361,7 @@ How many deviations is the rope away from the mean? And what is left of it in th
 
 ### Answers
 
-**1.** The motion: its sign is wrong, so each frame fetches the past from the wrong side, as far off as the thing has moved, twice. What is close moves by many pixels, and the ground at our feet is drawn out into streaks.
+**1.** The motion: its sign is wrong, so each frame fetches the past from the wrong side, twice as far off as the thing has moved. What is close moves by many pixels, and the ground at our feet is drawn out into streaks.
 The wall is far away, hardly moves on the screen, and stays sharp.
 
 **2.** The mean is 1/9 = 0.11, the deviation √8 / 9 = 0.31, and the rope is √8 = 2.83 deviations away. That is the most that nine numbers allow, and why a limit of 3 cuts nothing off at rest. With 1.25 only 0.50 is left:
