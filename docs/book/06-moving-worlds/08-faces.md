@@ -29,7 +29,7 @@ looked before. That is how strangers do it. Sociologists call it **civil inatten
 ## The details
 
 **Which movements have a living face?** We do not keep a list. When the cast is loaded, each movement is [looked at thirty times a second](06-a-street-full-of-people.md#the-details) anyway, to find out where feet stand. The same look tells whether the lids ever
-come together. If they do not, nothing else in the face moves either. Then a borrowed face is laid over it. All ways to walk are like that, and most turns.
+come together. If they do not, the face is as good as still, and a borrowed one is laid over it. All ways to walk are like that, and most turns.
 
 **From one face to the other.** Somebody walks to the arcade and stands there for a while. While she stands she has a face of her own, and it belongs to what the head does: whoever looks around moves the eyes first. So between the borrowed face and her own there are 0.3 seconds
 in which one becomes the other.
@@ -52,7 +52,7 @@ On the way back the same: first the eyes look ahead again, in a head that is sti
 cuts into it. The lower lid goes half as far. While the eyes are closed, both do.
 
 **What it depends on.** Everything our people do follows from the clock. This follows from the clock and from the way of the camera, and so it needs a memory: when did the look begin, when will it end? The memory holds moments of the clock and nothing that counts pictures.
-So the same clock and the same way make the same film, at any speed. Where the clock stands, somebody who is just looking at you goes on looking at the place where you were. You walk around a statue.
+So the same clock and the same way make the same film. Where the clock stands, somebody who is just looking at you goes on looking at the place where you were. You walk around a statue.
 
 **What it costs.** Nothing on the card: these joints were bent before. On the processor the poses of everybody in the town take 0.18 ms instead of 0.17. Noticing somebody takes a thousandth of a millisecond, and five while three people look.
 

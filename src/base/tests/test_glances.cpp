@@ -8,6 +8,8 @@
 #include <cmath>
 #include <cstdio>
 #include <functional>
+#include <string>
+#include <vector>
 
 using glm::vec2, glm::vec3, glm::mat4, glm::quat;
 

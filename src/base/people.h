@@ -78,7 +78,7 @@ struct Movement {
     uint32_t clip = 0;                 // of People::moves
     float length = 0;
     bool strides = false;              // ends as it begins, but further on: can be repeated without end
-    bool blinks = false;               // the eyes are closed at some time. If not, nothing else moves in the face either
+    bool blinks = false;               // the eyes are closed at some time. If not, the face is as good as still
     Footing begin, end;                // where the hips are, and how they are turned
     std::vector<std::vector<Stand>> feet;  // one list per leg
 };
