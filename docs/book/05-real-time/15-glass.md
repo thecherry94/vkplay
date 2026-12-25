@@ -29,7 +29,7 @@ not into the next but one.
 
 ## The details
 
-**Two halves of the light.** Light swings, and F differs for light that swings along the glass and for the rest.
+**Two halves of the light.** Light is a wave that swings across its direction, and which way it swings is called its **polarisation**. F differs for light that swings along the glass and for the rest.
 The sum above holds for each half by itself. To put the mean of both into it is common, and makes a pane
 mirror up to 8.4 % too much. Doing it rightly costs one division more. Schlick's fit, which the other
 materials use, is up to 23.2 % too low for one face, just at the angles at which one sees the windows along a street.
@@ -41,7 +41,7 @@ that is no bounce: the ray is still the one that left the last wall. This matter
 [lamps are weighed](06-choosing-lamps.md) against chance, because their weight depends on the distance from
 where the ray began.
 
-**Shadow rays go on.** A ray towards a lamp loses at each pane what that mirrors, and the tint. After eight panes the next
+**Shadow rays go on.** A ray towards a lamp loses at each pane what the pane mirrors, and what its tint swallows. After eight panes the next
 one counts as a wall, so that no mistake can keep the GPU busy.
 
 **Rays that need not know.** Objects in the [acceleration structure](../03-first-rays/01-acceleration-structures.md)
@@ -255,7 +255,7 @@ are, so anything more goes to memory:
 | sheets instead | 16 bytes | 172 kB |
 
 (Besides, each thread put 196 bytes aside in the memory that its group shares, in all three. We overlooked that here. It is
-[gone now](02-faster-paths.md#the-details).)
+[gone now](07-one-ray-for-all-lights.md#the-details).)
 
 So the cure is not to ask less often but to ask with less. The arithmetic for a sheet needs a handful of numbers, all of them only for a moment.
 

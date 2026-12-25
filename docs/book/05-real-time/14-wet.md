@@ -88,7 +88,7 @@ as large a share as the balls fill of space. (Delesse found that in 1847, for mi
 askew, so that no wall runs along it.
 
 **A stone is no drop.** A drop is round. From its middle to its rim it leans more and more, so somewhere on it there is
-always a place that mirrors a lamp: every drop shows every lamp, all at the same spot. Broken stone is flat on top, stands a little
+always a place that mirrors a lamp: every drop shows every lamp, and each at the same spot. Broken stone is flat on top, stands a little
 askew, and falls off at its edge. So each stone gets a tilt of its own, a slope of up to 0.15 along both axes, for the inner
 three quarters of its radius, and only the rim leans like that of a drop. Now a stone shows a lamp only when its tilt happens to fit.
 Few flash, most stay dark, and that is how wet asphalt sparkles.

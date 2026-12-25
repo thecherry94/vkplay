@@ -23,8 +23,9 @@ treated like something seen in a [mirror](08-mirrors.md).
 
 ## The details
 
-**Snell's law** without any angle. Of the direction, the part along the face shrinks by the ratio of both indices of refraction. What is missing to a length of 1
-goes through the face. If the part along the face is already longer than 1, there is no way on: all light is thrown
+**Snell's law** needs no angle. Take the part of the direction that runs along the face, and multiply it by the ratio of the two [indices of
+refraction](20-water-one-looks-into.md#the-idea): it shrinks on the way into the glass and grows on the way out. What is missing to a length of 1
+goes through the face. If the part along the face has grown longer than 1, there is no way out: all light is thrown
 back. That is why the wall of a bottle shines at its edges.
 
 {{code: src/base/shaders/clear.slang#snell}}
@@ -86,7 +87,7 @@ Also missing: glass that is rough, a liquid *in* a bottle as a body of its own, 
 | 503 | light is as dense inside as outside | `path_cpu_reference_break_503` |
 | 509 | what the face mirrors is added, and nothing taken away | `clear_cpu_mean_509`, `pool_cpu_low_509` |
 
-**What it costs**, RTX 3080, quality 3, 1920x1080: 0.26 to 0.30 ms before the sill, and 0.50 ms at quality 1. Scenes without glass keep their shaders, and their pictures are the same as before, bit for bit.
+**What it costs**, RTX 3080, quality 3, 1920x1080: 0.26 to 0.30 ms before the sill with the bottles of the figure above, and 0.50 ms at quality 1. Scenes without glass keep their shaders, and their pictures are the same as before, bit for bit.
 
 **What it is worth.** The [lane](10-a-street-at-night.md) has a bar with forty bottles. They became glass as well, and we filmed them, before and after, two metres away. One could
 hardly tell the films apart: small dark things before a dim wall. It cost 0.14 ms before the bar, 0.16 ms looking down the lane, where they are tiny, and 0.12 ms in the town. That is the

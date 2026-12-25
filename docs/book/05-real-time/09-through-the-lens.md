@@ -11,7 +11,7 @@ tells us.
 The second thing a camera does for us is choosing how much light to let in. In
 our scenes a number has to be typed. The dyer's court needs 1.5 stops by day
 and about 5 at night, and somebody who walks from the yard into a room would
-have to type while walking.
+have to type while walking. (A [stop](../02-real-scenes/04-hdr-and-tone-mapping.md#the-details) more is twice the light.)
 
 ## The idea
 
@@ -85,7 +85,8 @@ out, and the mean of the rest decides.
 **Night stays night.** Fully corrected, a street at midnight would look like
 one at noon. We go four fifths of the way, counted in stops. The dyer's court
 under the moon has a mean of 2^−8.6; it is lightened by 4.9 stops, not by the
-6.1 that would make it grey as day.
+6.1 that would make it grey as day. (Where the scene has a [time of day](../08-sky/01-the-colour-of-the-hour.md), part of the exposure
+follows from the hour itself.)
 
 **Following slowly.** After a change the exposure goes towards its new value,
 a fixed share of the remaining way per second: quickly into the light, more

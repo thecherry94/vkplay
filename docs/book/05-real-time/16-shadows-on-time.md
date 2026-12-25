@@ -22,6 +22,9 @@ both show a mean over many frames, and in a mean of the past there is no shadow 
 [The past of moving things](../06-moving-worlds/02-the-past-of-moving-things.md) gives every *thing* its own past. But the ground
 under a shadow has not moved. It is the same ground as before, only its light is another.
 
+What follows works, and it is switched off by default: when it was done, nobody could see the difference in a film at normal size. Read it for the method, which takes light
+apart in a way that is useful elsewhere, and for the [last of its mistakes](#what-went-wrong).
+
 ## The idea
 
 The obvious remedy is to forget faster where light changes. We tried it, and it fails for soft shadows: they
@@ -94,7 +97,7 @@ in. Laid over the result, it would draw a jagged seam around everything that sta
 divided: a blurred version without edges is laid over the finished picture, and what this lacks goes into the picture *before* the
 upscaler. There it is an edge like any other, and is treated like one.
 
-**What it does not know.** The [shadow of the sun](04-denoising.md) has a filter of its own and stays as it was. Light that a
+**What it does not know.** The [shadow of the sun](04-denoising.md#the-details) has a filter of its own and stays as it was. Light that a
 yellow coat throws on the wall is new light, not taken light, and is as late as before. So is the light of a lamp that itself moves, and a shadow
 seen in a puddle. And surfaces of moving things are left out: their own shadow comes along with them.
 

@@ -32,6 +32,10 @@ What the filter gets is then the light that falls on the *mirrored* wall, and
 that changes as slowly as on any wall. The method is known as *primary surface
 replacement*.
 
+All this is for our own filter. NVIDIA's [Ray Reconstruction](05-ray-reconstruction.md), with which the picture is made today, wants the noisy light of
+the water itself. It only has to be told *where the image stands* that is seen in it. That takes the same ray and the same geometry, and has a paragraph of its own
+in each of the sections below.
+
 ## The details
 
 **What is exact.** The colour, the glow and the sunlight of the mirrored
@@ -41,11 +45,11 @@ thing in the picture, has no noise any more.
 **Finding it again.** The image of the mirrored surface stands [behind the
 mirror](04-denoising.md#the-details), and is looked for there in the previous
 picture. Waves move that image about by some pixels. That does no harm: the
-previous pixel is asked where in the world the surface was that *it* saw, and
-if it was the same wall, its light fits, a hand's breadth further or not.
+previous pixel is asked where in the world the surface was that *it* saw. If
+it was the same wall, its light still fits, even from a hand's breadth further on.
 
 **When the thing moves.** In the [night lane](10-a-street-at-night.md) somebody [walks](../06-moving-worlds/04-somebody-walks.md)
-past a puddle at 1 m/s, 17 mm per frame. The image in the puddle walks, too: as far as the figure, and mirrored. If the
+past a puddle at 1 m/s, 17 mm per frame. The image in the puddle walks as far as the figure does, only mirrored. If the
 filter does not know that, it takes the past from a place 17 mm off. It even accepts it,
 since from the eye by way of the puddle to the figure it is 2.5 to 3 metres, and 1 % of that is forgiven. The light on the
 coat is smeared over the coat. But the ray that finds the figure also learns which triangle it has hit, and [how far
@@ -77,7 +81,7 @@ each pixel looks aside in sixteen such directions: from the facet follows the
 direction, from the direction the place in the picture, and there the light is
 picked up. No ray is traced for it.
 
-**What a look stands for.** Sixteen looks for a glow that covers hundreds of pixels: a small lamp is met by one of
+**What a look stands for.** Sixteen looks are few for a glow that covers hundreds of pixels: a small lamp is met by one of
 them or by none, and that is decided anew in every frame. The picture is right on average, and it crawls. But
 a look need not be content with one pixel. It is one of sixteen that are as likely as each other, so it stands for a sixteenth of
 the mirrored light, and how large the area is from which that comes, the formula for the facets tells. Where they are likely
@@ -100,7 +104,7 @@ network finds the water again, sees that its light has changed, and takes that f
 the motion of the *image*: as deep as the way from the eye by the mirror to the thing, moved as the thing has moved and
 mirrored, by the same formula as above. All other guides stay those of the water.
 
-There is a second input for motion vectors, for mirrored light alone (guide, 3.4.8). It takes the place of the distance, from which
+There is a second input for motion vectors, for mirrored light alone (NVIDIA's guide, section 3.4.8). It takes the place of the distance, from which
 the network can work out a movement only if nothing but the camera moves. At first every surface got such a vector, rough ones too, for one ray per
 pixel. In a rough surface there is nothing to be seen that could move, and so by now [only mirrors ask](19-the-rest-of-the-frame.md#the-details); of all other
 surfaces the mirrored light is said to move as they do. Both inputs are the same image then.
@@ -374,8 +378,8 @@ would blur. The error in that place is no larger than before (11.5 against 11.6 
 
 **A yardstick of the wrong length.** Does the mask "nothing here has a past" make the network forget? With 10000 everywhere the picture did change. How much would it
 change if the past were gone? A run of a single frame was to tell. But a run with Ray Reconstruction never has
-fewer than 32 frames, one for each jitter, and whoever asks for one gets 32. The log said so in its second line. Somebody
-else noticed. So the comparison was worth nothing. Done properly, with the past really cut off one frame before the end and everything else the same, the picture is 8.1 steps away from the settled one, and 4.1 after
+fewer than 32 frames, one for each jitter, and whoever asks for one gets 32. The log said so in its second line, and we had not read it.
+So the comparison was worth nothing. Done properly, with the past really cut off one frame before the end and everything else the same, the picture is 8.1 steps away from the settled one, and 4.1 after
 four frames. The mask, set in the same frames, moves it by 0.5 and 1.1, whether it says 1 or 10^30. It is read, and it forgets nothing.
 
 **The hint that calms nothing.** "React faster", 1 everywhere, brought the error down in every view, by 7 % in a puddle held still and by 2 to 4 % while walking. That looked like a gift. It is what the words

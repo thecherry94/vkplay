@@ -17,13 +17,14 @@ water. After one look at it beside the old slab there was nothing left to decide
 
 ## The idea
 
-Light goes slower in water than in air, by a factor of 1.333. So it changes its direction where it enters. That one
-fact makes everything that one recognises as water:
+Light goes slower in water than in air, by a factor of 1.333, the **index of refraction**. So it changes its direction where it enters: it is
+**refracted**. That one fact makes everything that one recognises as water:
 
 - What is below looks *nearer* than it is, and every wave shifts it a little.
 - The *surface mirrors* what comes flat and lets through what comes steep, as [every smooth thing](15-glass.md) does.
 - The water takes light away on the way, the red first. Twice the way takes the same share twice.
-- Each wave is a lens for the sun. Below its back the light is gathered, below its trough it is thin. That is the net on the ground.
+- Each wave is a lens for the sun. Below its back the light is gathered, below its trough it is thin. That is the net on the ground. Such a pattern
+  of light, thrown by something that bends or mirrors it, is called a **caustic**.
 
 {{diagram: diagrams/pool-light.svg}}
 
@@ -89,8 +90,8 @@ tile, a step further back? That is one equation for one number,
 
     x / √(x² + h²) = n · (r - x) / √((r - x)² + d²)
 
-with the height h of the eye above the water, the depth d of the tile, how far away it is, r, and the wanted x. Newton's way solves it in
-four steps. Waves are left out: they make things tremble, and that is not a way. Where more than half of the light is
+with the height h of the eye above the water, the depth d of the tile, r, how far away it is along the water, and x, how far away the line of sight enters. Newton's method solves it in
+four steps. Waves are left out: they make things tremble on the spot, and there is no movement in that to follow. Where more than half of the light is
 mirrored, the pixel gets the place and the way of [the mirror image](08-mirrors.md) instead.
 
 {{code: src/base/shaders/guides_clear.slang#enters-water}}
