@@ -198,7 +198,7 @@ float3 mirrored_light(uint2 pixel, GSurface g, float3 v, RealtimeFrame* f)
 }
 // book-end: ring-mirror
 
-// The numbers are those of "view" in model_scene.cpp. Views 9 to 11 show the
+// The numbers are those of "view" in model_panel.cpp. Views 9 to 11 show the
 // parts before the filter: base/realtime_paths.cpp then hands over those.
 float3 single_part(uint view, uint2 pixel, float3 diffuse, float4 specular, float sun)
 {

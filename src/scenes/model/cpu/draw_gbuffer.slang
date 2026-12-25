@@ -30,7 +30,7 @@ struct GBufferPush {
 [[vk::binding(8, 5)]] RWTexture2D<float4> moved_out;
 
 static const uint kBreakWrongWay = 108;     // as in model.slang
-static const uint kBreakDrawOrder = 170;    // as in model_scene.cpp
+static const uint kBreakDrawOrder = 170;    // as in raster.cpp
 
 // Rays have no order to get wrong, so it is imitated. Drawn after everything
 // that moves, a still part with holes leaves in `moved` what was there: the

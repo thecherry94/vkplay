@@ -8,7 +8,7 @@ import motion;
 import rain_data;
 import water;
 
-// Must match FrameData in model_scene.cpp.
+// Must match FrameData in model_frame.h.
 public struct FrameData {
     public float4x4 view_proj;
     public ViewRays view;

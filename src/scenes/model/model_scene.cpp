@@ -1,14 +1,16 @@
 #include "scenes/model/model_scene.h"
 
 #include "scenes/model/gbuffer_rays.h"
+#include "scenes/model/lighting.h"
+#include "scenes/model/model_frame.h"
 #include "scenes/model/model_panel.h"
 #include "scenes/model/model_settings.h"
+#include "scenes/model/raster.h"
 
 #include "base/accel.h"
 #include "base/assets.h"
 #include "base/auto_exposure.h"
 #include "base/bloom.h"
-#include "base/compute.h"
 #include "base/compute_images.h"
 #include "base/day_sky.h"
 #include "base/denoiser.h"
@@ -16,16 +18,11 @@
 #include "base/dlss_rr.h"
 #include "base/fast_paths.h"
 #include "base/fog.h"
-#include "base/pane_drops.h"
-#include "base/rain.h"
-#include "base/steam.h"
 #include "base/frustum.h"
 #include "base/gbuffer.h"
 #include "base/guides.h"
 #include "base/hdr_readback.h"
 #include "base/laps.h"
-#include "base/layouts.h"
-#include "base/pipeline_batch.h"
 #include "base/light_list.h"
 #include "base/log.h"
 #include "base/model.h"
@@ -34,22 +31,25 @@
 #include "base/moving.h"
 #include "base/moving_shadows.h"
 #include "base/night_sky.h"
+#include "base/pane_drops.h"
 #include "base/panes.h"
 #include "base/particles.h"
 #include "base/pathtracer.h"
 #include "base/people.h"
-#include "base/pipeline.h"
-#include "base/skinning.h"
+#include "base/pipeline_batch.h"
+#include "base/rain.h"
 #include "base/realtime_paths.h"
+#include "base/skinning.h"
+#include "base/steam.h"
 #include "base/taa.h"
 #include "base/texture_finisher.h"
 #include "base/tonemap.h"
 #include "base/unwatched.h"
 #include "base/upscaler.h"
-#include "base/wind.h"
-#include "base/world_rays.h"
 #include "base/vk_util.h"
 #include "base/water.h"
+#include "base/wind.h"
+#include "base/world_rays.h"
 
 #include <algorithm>
 #include <bit>
@@ -71,23 +71,6 @@ namespace {
 
 constexpr const char* kDefaultModel = "models/test_scene.gltf";
 
-// Must match FrameData in model_frame.slang.
-struct FrameData {
-    glm::mat4 view_proj;
-    ViewRays view;
-    glm::vec4 to_sun, sun_light;
-    glm::uvec4 options;
-    MotionCamera motion;
-    glm::vec4 jitter;   // xy: pixels, z: added to the texture level
-    glm::vec4 night_zenith, night_horizon, night_ground;   // SkyColours
-    RainData rain;
-    VkDeviceAddress water;
-    glm::uvec2 pool;
-    AirNearData air;
-    CloudShade shade;
-};
-static_assert(offsetof(FrameData, air) % 16 == 0);
-
 // Deliberate mistakes of this file, for tests: the sun shines at night; a
 // changed sky goes unnoticed.
 constexpr int kBreakSunAtNight = 118, kBreakOldSky = 119;
@@ -98,40 +81,12 @@ constexpr int kBreakNobodyWaits = 341;
 // View rays do not wait until the top level of this frame is built. As above.
 constexpr int kBreakRaysTooEarly = 366;
 
-// Must match Push in model.slang.
-struct Push {
-    VkDeviceAddress frame, vertices, instance, material, movement, own_way;
-};
-
-// Must match Push in lighting.slang.
-struct LightingPush {
-    VkDeviceAddress frame;
-    VkDeviceAddress vertices, indices, instances, materials;   // SceneRef in raytrace.slang
-    uint32_t first_row, row_count;
-    EnvironmentRef night;   // empty by day
-};
-static_assert(sizeof(LightingPush) == 112);
-
 constexpr float kRealSunSize = 0.53f;   // degrees
 
 glm::vec3 direction_at(float azimuth, float elevation)
 {
     const float a = glm::radians(azimuth), e = glm::radians(elevation);
     return {std::sin(a) * std::cos(e), std::sin(e), std::cos(a) * std::cos(e)};
-}
-
-constexpr uint32_t kSceneBinding = kGBufferFirstFreeBinding;
-constexpr uint64_t kMaxRaysPerFrame = 600'000'000;   // 64 per pixel at 3840x2160
-
-// Rays each pixel really gets. The one place that decides it: a number typed
-// into a slider arrives unchecked, and an absurd one would keep the GPU busy
-// until the system resets it.
-uint32_t rays_per_pixel(float sun_size, int wanted, VkExtent2D extent)
-{
-    if (!(sun_size > 0.0f)) return 1;
-    const uint64_t pixels = std::max<uint64_t>(uint64_t{extent.width} * extent.height, 1);
-    const uint64_t most = std::max<uint64_t>(kMaxRaysPerFrame / pixels, 1);
-    return static_cast<uint32_t>(std::min<uint64_t>(static_cast<uint64_t>(std::clamp(wanted, 1, kMaxShadowRays)), most));
 }
 
 // book-begin: sweep
@@ -179,11 +134,7 @@ private:
     bool create_for_rays(Gpu& gpu);
     void tell_sizes(Gpu& gpu) const;
     bool make_images(Gpu& gpu, VkExtent2D output);
-    bool create_pipelines(Gpu& gpu);
-    bool create_lighting(Gpu& gpu);
-    void draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_data);
     VkDeviceAddress frame_data_address(const SceneFrame& frame) const { return frame_data_[frame.slot].address; }
-    void light(const SceneFrame& frame, VkDeviceAddress frame_data);
     void rasterize(const SceneFrame& frame, const SceneFrame& output, const ViewRays& view, const PathLight& light);
     void trace_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
     void trace_light(const SceneFrame& frame, const ViewRays& view, const PathLight& light, const std::function<void()>& first);
@@ -354,13 +305,8 @@ private:
     DayMoment moment_;            // of this frame
     double wind_seconds_ = 0.0;   // for how long the wind has carried the clouds
     uint64_t since_start_ = 0;    // frames with a time of day
-    VkPipelineLayout layout_ = VK_NULL_HANDLE;
-    VkPipeline depth_ = VK_NULL_HANDLE, opaque_ = VK_NULL_HANDLE, masked_ = VK_NULL_HANDLE;
-    VkPipeline bent_opaque_ = VK_NULL_HANDLE, bent_masked_ = VK_NULL_HANDLE;       // for skins
-    VkPipeline moving_opaque_ = VK_NULL_HANDLE, moving_masked_ = VK_NULL_HANDLE;   // only in scenes that have use for them
-    VkDescriptorSetLayout lighting_set_layout_ = VK_NULL_HANDLE;
-    VkPipelineLayout lighting_layout_ = VK_NULL_HANDLE;
-    VkPipeline lighting_ = VK_NULL_HANDLE;
+    Raster raster_;
+    Lighting lighting_;
     GpuBuffer frame_data_[kFramesInFlight];   // one per frame in flight
     GBuffer gbuffer_;
     GBufferRays gbuffer_rays_;
@@ -540,7 +486,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
             return false;
         }
     }
-    return sky_motion_create(gpu, sky_motion_, moves()) && create_pipelines(gpu) && gbuffer_rays_create(gpu, table_.layout, moves(), gbuffer_rays_) &&
+    return sky_motion_create(gpu, sky_motion_, moves()) && raster_create(gpu, table_.layout, moves(), bends(), raster_) && gbuffer_rays_create(gpu, table_.layout, moves(), gbuffer_rays_) &&
            world_rays_create(gpu, table_.layout, data_->materials, world_rays_) &&
            (!travels() || moving_shadows_create(gpu, shadows_));
 }
@@ -549,7 +495,7 @@ bool ModelScene::create_passes(Gpu& gpu, VkFormat target)
 {
     return tonemap_create(gpu, target, tonemap_) && bloom_create(gpu, bloom_) && auto_exposure_create(gpu, metered_) &&
            fog_create(gpu, table_.layout, fog_) && steam_create(gpu, table_.layout, steam_) && rain_create(gpu, table_.layout, rain_) &&
-           taa_create(gpu, taa_) && create_lighting(gpu) &&
+           taa_create(gpu, taa_) && lighting_create(gpu, table_.layout, lighting_) &&
            pathtracer_create(gpu, table_.layout, paths_) && realtime_paths_create(gpu, table_.layout, realtime_) &&
            denoiser_create(gpu, denoiser_) && guides_create(gpu, table_.layout, guides_) &&
            (!in_day() || (day_sky_create(gpu, day_) && ((settings_.night_sky.clouds <= 0.0f && settings_.rain <= 0.0f) || clouds_create(gpu, day_.clouds))));
@@ -715,46 +661,6 @@ void ModelScene::tell_sizes(Gpu& gpu) const
              mib({&lights_.lights, &lights_.table, &lights_.first}), mib({&lights_.regions, &lights_.groups, &lights_.group_of, &lights_.members, &lights_.slots}));
 }
 
-bool ModelScene::create_pipelines(Gpu& gpu)
-{
-    if (!pipeline_layout_create(gpu, {&table_.layout, 1}, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(Push), layout_)) return false;
-    GraphicsPipelineDesc desc = {
-        .shader_file = "model.spv",
-        .color_formats = gbuffer_color_formats(moves()),
-        .depth_format = kGBufferDepthFormat,
-        .written_colors = kGBufferStillColors,
-        .dynamic_culling = true,
-        .layout = layout_,
-    };
-    if (!graphics_pipeline_create(gpu, desc, opaque_)) return false;
-    desc.depth_only = true;
-    if (!graphics_pipeline_create(gpu, desc, depth_)) return false;
-    desc.depth_only = false;
-    desc.fragment_entry = "fs_masked";
-    if (!graphics_pipeline_create(gpu, desc, masked_)) return false;
-    if (!moves()) return true;
-    // Objects that move leave one number more behind: how far they have come.
-    desc.vertex_entry = "vs_moving";
-    desc.fragment_entry = "fs_moving";
-    desc.written_colors = UINT32_MAX;
-    if (!graphics_pipeline_create(gpu, desc, moving_opaque_)) return false;
-    desc.fragment_entry = "fs_moving_masked";
-    if (!graphics_pipeline_create(gpu, desc, moving_masked_)) return false;
-    if (!bends()) return true;
-    desc.vertex_entry = "vs_bent";
-    if (!graphics_pipeline_create(gpu, desc, bent_masked_)) return false;
-    desc.fragment_entry = "fs_moving";
-    return graphics_pipeline_create(gpu, desc, bent_opaque_);
-}
-
-bool ModelScene::create_lighting(Gpu& gpu)
-{
-    const VkDescriptorSetLayoutBinding scene = set_binding(kSceneBinding, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR);
-    return gbuffer_set_layout_create(gpu, lighting_set_layout_, {&scene, 1}) &&
-           pass_layout_create(gpu, table_.layout, lighting_set_layout_, sizeof(LightingPush), lighting_layout_) &&
-           compute_pipeline_create(gpu, "lighting.spv", "cs_main", lighting_layout_, lighting_);
-}
-
 bool ModelScene::resize(Gpu& gpu, VkExtent2D output)
 {
     // When it fails, some images are missing. Nothing is drawn until it has
@@ -915,7 +821,6 @@ constexpr int kBreakUpscalerGivesUp = 49;   // a fault rather than a mistake: NV
 constexpr int kBreakJitterInMotion = 41, kBreakIgnoreCut = 43, kBreakRaysNotJittered = 46, kBreakNoMipBias = 47,
               kBreakDenoiserIgnoresCut = 66;
 constexpr int kBreakOldStructure = 100;     // rays meet things where they were a frame ago
-constexpr int kBreakDrawOrder = 170;        // still parts with holes drawn after what moves
 constexpr int kBreakFogBeginsAnew = 174;    // whenever the bloom comes or goes
 constexpr int kBreakNoRefit = 163;          // and bent ones as they were in the first frame. Structures stay valid, only old
 
@@ -1521,7 +1426,9 @@ void ModelScene::rasterize(const SceneFrame& frame, const SceneFrame& output, co
         gbuffer_rays_draw(gbuffer_rays_, frame.cmd, frame_data, path_scene(), !sees_through());
         if (frame.index == 0) log_info("view rays look for the surfaces of {} objects", model_.draws.size());
     } else {
-        draw_geometry(frame, frame_data);
+        drawn_ = raster_draw(raster_, frame.cmd, frame_data, frame.view_proj, {model_, moving_, skinning_, sway_, moves(), table_.set},
+                             {settings_.culling, settings_.depth_first, !sees_through(), static_cast<uint32_t>(settings_.mistake)});
+        if (frame.index == 0) log_info("drawing {} of {} objects", drawn_, model_.draws.size());
     }
     sky_motion_draw(sky_motion_, frame.cmd, frame_data + offsetof(FrameData, view), frame_data + offsetof(FrameData, motion));
     gbuffer_end(frame.cmd, gbuffer_, hdr_);
@@ -1546,7 +1453,7 @@ void ModelScene::rasterize(const SceneFrame& frame, const SceneFrame& output, co
     } else {
         clouds();
         timer = gpu_timer_begin(frame.timers, frame.cmd, "lighting");
-        light(frame, frame_data);
+        lighting_draw(lighting_, frame.cmd, frame_data, path_scene(), gbuffer_, hdr_, in_day() || made_night_ ? surroundings() : EnvironmentRef{}, data.options.y);
         gpu_timer_end(frame.timers, frame.cmd, timer);
     }
     trace_air(frame, output, view, light_in);
@@ -1606,102 +1513,6 @@ void ModelScene::put_together(const SceneFrame& frame, const ViewRays& view, con
 }
 // book-end: light-by-paths
 
-void ModelScene::draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_data)
-{
-    // book-begin: draw-loop
-    vkCmdBindDescriptorSets(frame.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &table_.set, 0, nullptr);
-    vkCmdBindIndexBuffer(frame.cmd, model_.indices.buffer, 0, VK_INDEX_TYPE_UINT32);
-    const VkDeviceAddress vertices = model_.vertices.address;
-    const VkDeviceAddress instances = model_.instances.address;
-    const VkDeviceAddress materials = model_.materials.address;
-    const VkShaderStageFlags stages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-
-    // How far things have come lies behind the instances, see moving.h.
-    const VkDeviceAddress movement = instances + movement_offset(moving_.first_instance + moving_.instances.size());
-    const uint32_t first_moving = moving_.first_instance - moving_.swaying;
-    const auto is_moving = [&](const ModelDraw& draw) { return moves() && draw.instance >= first_moving; };
-    const auto own_way = [&](const ModelDraw& draw) { return is_moving(draw) ? skinning_ways(skinning_, draw.instance - first_moving, sway_.turns) : 0; };
-    const auto is_bent = [&](const ModelDraw& draw) { return own_way(draw) != 0; };
-
-    const Frustum frustum = frustum_from(frame.view_proj);
-    drawn_ = 0;
-    VkPipeline bound = VK_NULL_HANDLE;
-    const auto draw_one = [&](const ModelDraw& draw, VkPipeline pipeline) {
-        if (pipeline != bound) vkCmdBindPipeline(frame.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-        bound = pipeline;
-        vkCmdSetCullMode(frame.cmd, draw.double_sided ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT);
-        vkCmdSetFrontFace(frame.cmd, draw.mirrored ? VK_FRONT_FACE_CLOCKWISE : VK_FRONT_FACE_COUNTER_CLOCKWISE);
-        const Push push = {
-            .frame = frame_data,
-            .vertices = vertices,
-            .instance = instances + draw.instance * sizeof(GpuInstance),
-            .material = materials + draw.material * sizeof(GpuMaterial),
-            .movement = is_moving(draw) ? movement + (draw.instance - first_moving) * sizeof(GpuMovement) : 0,
-            .own_way = own_way(draw),
-        };
-        vkCmdPushConstants(frame.cmd, layout_, stages, 0, sizeof(push), &push);
-        vkCmdDrawIndexed(frame.cmd, draw.index_count, 1, draw.first_index, 0, 0);
-    };
-    std::vector<const ModelDraw*> visible;
-    for (const ModelDraw& draw : model_.draws) {
-        if (draw.pane && sees_through()) continue;
-        if (!draw.hidden && (!settings_.culling || frustum_sees_box(frustum, draw.min, draw.max))) visible.push_back(&draw);
-    }
-    drawn_ = static_cast<uint32_t>(visible.size());
-    if (settings_.mistake == kBreakDrawOrder) std::ranges::stable_partition(visible, [](const ModelDraw* d) { return !d->masked; });
-
-    // Depth first: cheap, without any material. The second time round only
-    // the nearest surface of each pixel passes the depth test, and textures
-    // are read for nothing that is hidden. Parts with holes need their
-    // texture to know where they are, so they come only once.
-    if (settings_.depth_first) {
-        for (const ModelDraw* draw : visible) {
-            if (!draw->masked) draw_one(*draw, depth_);
-        }
-    }
-    for (const ModelDraw* draw : visible) {
-        if (is_bent(*draw)) draw_one(*draw, draw->masked ? bent_masked_ : bent_opaque_);
-        else if (is_moving(*draw)) draw_one(*draw, draw->masked ? moving_masked_ : moving_opaque_);
-        else draw_one(*draw, draw->masked ? masked_ : opaque_);
-    }
-    // book-end: draw-loop
-
-    if (frame.index == 0) log_info("drawing {} of {} objects", drawn_, model_.draws.size());
-}
-
-// Fills the HDR image: light added to what surfaces emit, sky elsewhere.
-void ModelScene::light(const SceneFrame& frame, VkDeviceAddress frame_data)
-{
-    vkCmdBindPipeline(frame.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, lighting_);
-    vkCmdBindDescriptorSets(frame.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, lighting_layout_, 0, 1, &table_.set, 0, nullptr);
-    const WorldEntry world(kSceneBinding, tlas_);
-    gbuffer_push(frame.cmd, lighting_layout_, 1, gbuffer_, hdr_, {&world.entry, 1});
-
-    // book-begin: bands
-    // The operating system resets the graphics driver when one piece of work
-    // keeps the GPU busy for about two seconds. With many rays per pixel the
-    // image is therefore lit in bands, between which the GPU can be
-    // interrupted: at most about 60 000 pixels times 64 rays each.
-    const uint32_t rays = rays_per_pixel(settings_.sun_size, settings_.shadow_rays, frame.extent);
-    const uint32_t pixels = 4'000'000u / rays;
-    const uint32_t rows = std::max(pixels / std::max(frame.extent.width, 1u) / 8 * 8, 8u);   // whole groups of 8x8
-    for (uint32_t first = 0; first < frame.extent.height; first += rows) {
-        const LightingPush push = {
-            .frame = frame_data,
-            .vertices = model_.vertices.address,
-            .indices = model_.indices.address,
-            .instances = model_.instances.address,
-            .materials = model_.materials.address,
-            .first_row = first,
-            .row_count = std::min(rows, frame.extent.height - first),
-            .night = in_day() || made_night_ ? surroundings() : EnvironmentRef{},
-        };
-        vkCmdPushConstants(frame.cmd, lighting_layout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
-        vkCmdDispatch(frame.cmd, (frame.extent.width + 7) / 8, (push.row_count + 7) / 8, 1);
-    }
-    // book-end: bands
-}
-
 void ModelScene::ui()
 {
     PanelFacts facts = {
@@ -1755,16 +1566,8 @@ void ModelScene::destroy(Gpu& gpu)
     reconstruction_made_ = {};
     dlss_.reset();   // before everything they were handed
     reconstruction_.reset();
-    for (VkPipeline* pipeline : {&depth_, &opaque_, &masked_, &moving_opaque_, &moving_masked_, &bent_opaque_, &bent_masked_, &lighting_}) {
-        if (*pipeline) vkDestroyPipeline(gpu.device, *pipeline, nullptr);
-        *pipeline = VK_NULL_HANDLE;
-    }
-    for (VkPipelineLayout* layout : {&layout_, &lighting_layout_}) {
-        if (*layout) vkDestroyPipelineLayout(gpu.device, *layout, nullptr);
-        *layout = VK_NULL_HANDLE;
-    }
-    if (lighting_set_layout_) vkDestroyDescriptorSetLayout(gpu.device, lighting_set_layout_, nullptr);
-    lighting_set_layout_ = VK_NULL_HANDLE;
+    raster_destroy(gpu, raster_);
+    lighting_destroy(gpu, lighting_);
     pathtracer_destroy(gpu, paths_);
     guides_destroy(gpu, guides_);
     realtime_paths_destroy(gpu, realtime_);
