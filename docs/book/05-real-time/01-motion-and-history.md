@@ -18,11 +18,11 @@ path tracing depends on that.
 
 Three parts:
 
-1. **Jitter.** Every frame looks through a slightly different place in each
+1. **Jitter**: every frame looks through a slightly different place in each
    pixel.
-2. **Motion vectors.** For every pixel, the renderer notes how far the point
+2. **Motion vectors**: for every pixel, the renderer notes how far the point
    seen there has moved on the screen since the last frame.
-3. **History.** A picture of the output size collects the samples. Each
+3. **History**: a picture of the output size collects the samples. Each
    frame it is shifted along the motion vectors and the new samples are
    added.
 
@@ -31,8 +31,9 @@ moved out of the way, the old picture shows the thing, not what is behind.
 
 The method is called **temporal anti-aliasing**, TAA for short. A filter that also
 makes a small picture large is an **upscaler**. NVIDIA's DLSS is one, with a neural
-network in place of our rules ([A network that removes noise](05-ray-reconstruction.md)), and
-wants the same inputs. Ours runs on every GPU and is what remains when DLSS is missing.
+network in place of our rules, and it wants the same inputs. A later network of the same family,
+[Ray Reconstruction](05-ray-reconstruction.md), also removes the noise of path-traced light, and it is what our
+pictures are made with today. Our own upscaler runs on every GPU and is what remains when those are missing.
 
 ## The details
 
@@ -83,8 +84,8 @@ edges. The sixteen reads become nine by letting the GPU interpolate the
 middle pair.
 
 **Whose motion?** The smooth edge of a post contains some of the background.
-It must move with the post, so the motion is taken from the nearest to the
-camera of the nine pixels.
+It must move with the post, so the motion is taken from whichever of the nine
+pixels is nearest to the camera.
 
 **What was hidden.** From the depth of a pixel and the camera's step follows
 the depth it must have had before. If all four pixels at the old place were
@@ -98,7 +99,7 @@ numbers can be more than 2.83 deviations from their mean, so nothing that is
 still visible in the neighbourhood is cut off, and the picture can converge.
 (On a grainy floor the nine differ so much that an old shadow passes for one of them.
 [The past of moving things](../06-moving-worlds/02-the-past-of-moving-things.md) adds a second
-question for that; it is in the listing below.)
+question for that. Its answer is called `known` in the listing below.)
 The comparison is made in brightness and two colour differences (YCoCg),
 because neighbouring colours mostly differ in brightness.
 
@@ -117,19 +118,24 @@ slots exist because the CPU must not overwrite what the GPU still reads,
 whereas here each frame needs precisely what the one before it wrote. A
 barrier makes it wait for that.
 
-**Textures** choose their level of detail by how far apart neighbouring
-pixels are. In a half-size picture they are twice as far apart, and the
+**Textures.** The GPU chooses a texture's level of detail by how far apart
+neighbouring pixels lie on it. In a half-size picture they are twice as far apart, and the
 texture would be read one level too coarse for the final picture. So
 log2(render width / output width) is added: -1 at half size.
 
 **What 16 bits cost.** History is stored as 16-bit floats, with steps of up
-to 0.1 % of a value. When a new frame's share is 3 %, a difference
-below about 1.7 % can be rounded away and never closes. On screen that is at
+to 0.1 % of a value. Standing still, a new frame has a share of 3 % in the mean.
+If it differs from the mean by less than about 1.7 %, the mean should move by less than half a
+step, is rounded back to where it was, and the difference never closes. On screen that is at
 most about 2 of 255 steps.
 
 ## In our code
 
+Where each frame looks inside its pixels:
+
 {{code: src/base/motion.cpp#jitter}}
+
+The two cameras, now and a frame ago, without the large numbers of the world, and the motion that follows from them:
 
 {{code: src/base/motion.cpp#motion-camera}}
 
@@ -143,11 +149,17 @@ pixel". That is what lets a test run it without a GPU.
 
 {{code: src/base/shaders/taa_core.slang#resolve}}
 
+Was something in front a frame ago?
+
 {{code: src/base/shaders/taa_core.slang#disocclusion}}
+
+The curve that reads the history, and the space in which colours are averaged and compared:
 
 {{code: src/base/shaders/taa_core.slang#catmull-rom}}
 
 {{code: src/base/shaders/taa_core.slang#weighted-space}}
+
+And the pass around it, with its two images that take turns:
 
 {{code: src/base/taa.cpp#evaluate}}
 
@@ -205,8 +217,7 @@ picture four times as large each way.
 
 In the real renderer, at 640x360 on the RTX 2000 Ada, against a picture with
 16 times as many pixels. The error is a root mean square in steps of 255; in
-brackets, as a share of the picture without anti-aliasing. DLSS (the next
-step up, and only on NVIDIA GPUs) sees the same inputs:
+brackets, as a share of the error without anti-aliasing. DLSS (only on NVIDIA GPUs) sees the same inputs:
 
 | | None | Ours, full size | Ours, half | DLSS, full size | DLSS, half |
 |---|---|---|---|---|---|
@@ -225,19 +236,18 @@ The same on an RTX 3080, a card one generation older:
 | Walking and turning | 6.21 | 6.34 (1.02) | 11.42 (1.84) | 5.13 (0.83) | 5.63 (0.91) |
 | Past a post | 6.29 | 5.02 (0.80) | | | 5.63 (0.90) |
 
-In motion our errors are the same as before, even a little smaller, and still every share is worse. The
-picture that they are divided by has changed: without anti-aliasing 6.29 instead of 7.06. In the part of the still picture
-shown below, 84 of 100 pixels are the same on both cards to the last bit, and all others lie on the borders
-between the squares of a texture; ropes, sky and light do not differ anywhere. Vulkan leaves it to the maker how
-anisotropic filtering chooses and weighs its samples, and evidently NVIDIA does it differently from one generation to the next.
+In motion our errors are the same as before, and still every share is worse, because what they are divided by has
+changed: without anti-aliasing the error is 6.29 instead of 7.06. The two cards filter textures differently. In the part of the still picture
+shown below, 84 of 100 pixels are the same on both to the last bit, and all others lie on the borders
+between the squares of a texture. Vulkan leaves it to the maker how anisotropic filtering chooses and weighs its
+samples, and evidently NVIDIA does it differently from one generation to the next.
 
-The Intel GPU draws the same, too: standing still, ours leaves 1.65 at full size (0.24) and 2.83 at half (0.41).
-But the tests `taa_still_*` fail there, and not because of the renderer. Their yardstick is a picture four
-times as large whose textures are read two mip levels coarser (`mip_bias=2`), and with anisotropic
-filtering each maker applies such a bias in its own way: Intel's yardstick is much more blurred. How much hangs on it
-shows a trial on the RTX 3080: a yardstick read at `mip_bias=1.5` instead of 2 makes the share of the same picture 0.41 instead of
-0.28. The limits of the tests therefore lie above the numbers of both NVIDIA cards; the smallest share that any
-of the mistakes reaches is 1.1.
+The same freedom makes the tests `taa_still_*` fail on the Intel GPU, although it draws the same picture: standing still, ours
+leaves 1.65 at full size (0.24) and 2.83 at half (0.41). The yardstick of these tests is a picture four
+times as large whose textures are read two mip levels coarser (`mip_bias=2`), and Intel's comes out much more
+blurred. A trial on the RTX 3080 shows how much hangs on it: with a yardstick read at `mip_bias=1.5` the share of
+the same picture is 0.41 instead of 0.28. The limits of the tests therefore lie above the numbers of both NVIDIA
+cards; the smallest share that any of the mistakes reaches is 1.1.
 
 {{figure: figures/05-anti-aliasing.png}}
 
@@ -279,34 +289,8 @@ with a moving camera, one shadow ray per pixel, RTX 2000 Ada):
 Upscaling pays when the light is expensive. Here it is cheap, and DLSS costs
 more than it saves; with path-traced light it is the other way round.
 
-**Noise taken for changed light.** In the [night lane](10-a-street-at-night.md) the lamps in the
-puddles are noisy, since what [softens a mirror image](08-mirrors.md#the-details) meets them by chance. Averaging frames is what our
-filter is there for, and in the court it does: swim, the noise that crawls, falls from 0.27 to 0.05 steps of 255. In the
-lane it did nothing at all, even while everything was held still:
-
-| swim, camera at rest | no upscaler | ours | ours, without the second question (105) | DLSS |
-|---|---|---|---|---|
-| puddle under the lamps | 1.01 | 0.85 | 0.09 | 0.14 |
-| puddle with the neon sign | 0.94 | 0.96 | 0.11 | 0.17 |
-
-The culprit was the second question, the one for shadows of moving things. It is asked wherever something in the scene can move:
-is the mean of these nine pixels still what it was? Its limit allows for fine grain and for light that wavers by a few
-per cent. A lamp that is met in this frame and missed in the next is far beyond it, so the past is
-forgotten there every time. `test_taa` had asked for wavering light of 4 % only. The question needs to know how
-noisy a place usually is. How it learned that is told [where the shadows of moving things are](../06-moving-worlds/02-the-past-of-moving-things.md#the-details).
-At the same time the softened mirror images themselves [became calmer](08-mirrors.md#checking-it). Both together:
-
-| swim behind our upscaler | before | after |
-|---|---|---|
-| puddle under the lamps, camera at rest | 0.85 | 0.25 |
-| puddle with the neon sign, camera at rest | 0.96 | 0.38 |
-| walking past the puddle under the lamps | 1.17 | 0.86 |
-| walking up the lane | 1.09 | 0.75 |
-| turning towards the mender's shop | 1.08 | 0.91 |
-
-It costs 0.16 ms where the picture is rendered at full size (0.57 before, 0.73 after, at 1920x1080) and 0.06 ms at two thirds of it.
-
-(`vkplay` with the walker's lane, 640x360, `renderer=2`, `time=2`, pairs of films with different seeds, 16 frames after 48.)
+In noisy light our filter once did nothing at all: it took the noise for changed light and forgot the past in
+every frame. [The past of moving things](../06-moving-worlds/02-the-past-of-moving-things.md#checking-it) tells how that was cured.
 
 ## What went wrong
 

@@ -2,7 +2,7 @@
 
 ## Why
 
-Fly up out of the [lane](../07-large-worlds/01-a-town-out-of-one-street.md) and look over the roofs. The town ends after 280 metres. Behind it the older sky had one even grey, up to a line as if drawn with a ruler. Everybody saw it at once, and nobody
+Fly up out of the lane, put there [64 times](../07-large-worlds/01-a-town-out-of-one-street.md), and look over the roofs. The town ends after 280 metres. Behind it the older sky had one even grey, up to a line as if drawn with a ruler. Everybody saw it at once, and nobody
 looked at the houses any more.
 
 {{figure: figures/08-town.png}}

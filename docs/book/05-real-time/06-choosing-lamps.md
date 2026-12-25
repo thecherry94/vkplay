@@ -85,7 +85,7 @@ reading its texture, and it takes the backs of closed lamps for a twentieth of
 their light, because they are nearly always hidden.
 
 With a single candidate there is nothing to choose, and the target cancels: W = 1 / p. The real-time paths leave it out there,
-which made them [faster than one would think](02-faster-paths.md#the-details).
+which made them [faster than one would think](07-one-ray-for-all-lights.md#the-details).
 
 N candidates act somewhat like N tries, so in the weights p counts N times.
 That too is allowed: any weights will do as long as the two add up to 1. It
@@ -157,6 +157,8 @@ of before. `--set light_candidates=8` is N. In real time the two numbers are
 
 ## Checking it
 
+### Is it right?
+
 **The list.** The GPU follows its numbers without asking, so they are checked
 before it gets them: every number in its range, none of them infinite, and
 the chance that the table *really* gives each lamp against the chance the
@@ -184,6 +186,8 @@ surface matters most.
 Four mistakes made on purpose must be caught, in both path tracers: lamps
 counted fully in both ways, the cosine at the lamp forgotten, all lamps taken
 for equally likely, and the division by N left out.
+
+### What does it bring?
 
 **The gain.** More rays for less noise is a gain only if the noise falls
 faster than the rays grow. So what counts is variance times cost, as for the
@@ -252,13 +256,18 @@ The error of single pixels falls from 9.94 to 8.85 on average, and with Ray
 Reconstruction from 7.92 to 6.66. The passage gains most: its only lights are a
 neon sign, lanterns and coals.
 
-**What would perfect light bring?** After this, the next step seemed clear:
+### What would perfect light bring?
+
+After this, the next step seemed clear:
 **reservoirs** (the method is called ReSTIR, and RIS is its first building block), which pass good
 samples on from frame to frame and from pixel to pixel. They are a lot of work and would cost about a millisecond. Before
 building something that makes light calmer, one can find out what calmer light is
 worth: take it from a computer that has time. The CPU version of the renderer
 follows as many paths per pixel as we like, and hands their mean to the same
 filter.
+
+The answer in short: our own filter would gain from calmer light, though from calmer *bounces* and hardly from calmer lamps. With Ray
+Reconstruction nobody sees the noise any more, so reservoirs were not built. The rest of this section is how we know.
 
 We asked twice, and the [first answer was wrong](#what-went-wrong). The first time each film was compared with the
 truth, by [swim](04-denoising.md#checking-it):
@@ -316,7 +325,7 @@ out of `seen`, as squares:
 | passage | 13.6 | 11.2 | 7.7 | 2.95 | 1.48 |
 | the shop in the night lane | 15.3 | 12.6 | 8.8 | 3.26 | 1.13 |
 
-Two thirds of what an eye sees is noise. For swim it is a quarter and an eighth, because most of the rest sticks to the walls.
+Two thirds of what an eye sees is noise (of the squares, as before). For swim it is a quarter and an eighth, because most of the rest sticks to the walls.
 
 *Does a person see it?* We showed one person six clips of the passage without saying which was which. They called two of them fine: the truth and
 Ray Reconstruction. All four with our own filter had "random colored blinking lights" on the glazed
@@ -330,7 +339,9 @@ would be worth the work, and reservoirs for bounced light are a way to them that
 
 What this does not say: the second table is one small part of one view. The lane and the shop were not repeated with more paths.
 
-**A cure for bright lamps behind walls.** A strong lamp that cannot be seen is chosen again and again, for nothing. Capcom reported in 2026 that in *Resident Evil Requiem* this made
+### A cure for bright lamps behind walls
+
+A strong lamp that cannot be seen is chosen again and again, for nothing. Capcom reported in 2026 that in *Resident Evil Requiem* this made
 a corridor beside a sunlit yard very noisy, and what helped: choose by a number that flattens, x / (1 + a·x), with x what the lamp would bring, measured against the exposure, and a = 16. The mean stays right,
 since the weight pays for it. In our scenes it helps nobody. Noise of single pixels / swim in a still picture behind our own filter, on the processor, one pair of
 films each:

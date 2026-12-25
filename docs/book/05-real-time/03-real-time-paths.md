@@ -7,7 +7,7 @@ picture. A frame at 60 frames per second has time for about one. So the
 question changes. It is no longer "how do we get the right light?" but "what
 is the most useful thing one path can find out, and in which form do we hand
 it on?" The answer has to please a filter, which makes the picture out
-of it ([next chapter](04-denoising.md)).
+of it: [our own](04-denoising.md), or [a network of NVIDIA's](05-ray-reconstruction.md).
 
 {{figure: figures/05-paths-raw.png}}
 
@@ -97,7 +97,7 @@ The first two pay in the lane for shutters and drainpipes, which see walls and l
 where it was black: on the left wall red rises from 21 % to 64, on the right one from 40 to 86. Most of what is still missing belongs to the bottom, which looks out at the sky. That was never black, and is
 a little too blue.
 
-How does a path know that it may go on? A second number, *how many more for me*, would have to be remembered during each ray, in every pixel, and [that is what costs](02-faster-paths.md). So there is
+How does a path know that it may go on? A second number, *how many more for me*, would have to be remembered during each ray, in every pixel, and [that is what costs](07-one-ray-for-all-lights.md#the-details). So there is
 none. Such a path begins to count its surfaces at −4 instead of 1. At the first thing it meets, if that is no metal, it counts on from 1 like all others.
 
 {{figure: figures/05-basin.png}}
@@ -146,7 +146,7 @@ A noisy picture cannot be compared with anything, but its mean can. With
 `rt_sum=1` all frames are added up without a filter, and the result must be
 the reference. `realtime_on_cpu` does this without a GPU: the same shaders,
 translated to C++. After 512 frames sixteen of the seventeen scenes with known
-light agree within 0.06 %, and the one lit by a glowing panel within 0.1 %:
+light that there were then agreed within 0.06 %, and the one lit by a glowing panel within 0.1 %:
 
 {{code: src/scenes/model/realtime_tests.cmake#converges}}
 
@@ -158,8 +158,9 @@ On the GPU the same tests are called `realtime_gpu_converges_*`. Cost at
 960x540 on the RTX 2000 Ada: 3.3 ms, in the yard as in the passage. Two surfaces
 cost 2.4 ms, six 3.9 ms. The whole frame, shown at 1920x1080, takes 6.0 ms.
 (`cmake -P scripts/measure-realtime.cmake`) These times are from before [lamps
-were chosen on purpose](06-choosing-lamps.md), when a path sent no rays to them; later ones
+were chosen on purpose](06-choosing-lamps.md), when a path sent no rays to them; today's
 are in [One ray for all lights](07-one-ray-for-all-lights.md#checking-it).
+
 
 **The basin.** `realtime_cpu_basin_*` and `realtime_gpu_basin_*` look into it from above and compare the mean light with the reference: 12 % are missing, 20 without the longer paths. The
 limit is 15.

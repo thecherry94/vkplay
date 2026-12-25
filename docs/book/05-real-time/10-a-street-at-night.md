@@ -52,7 +52,8 @@ vertical, which gives 7 %. From 34 cm above the ground, with the moon sign 25 m
 away, it is 78 degrees and 33 %. Low cameras like wet streets.
 
 The mirror image also has the better colour. A lantern that is 4.2 times as bright
-as white fades to a pale orange on the screen, because the tone mapper has no
+as white fades to a pale orange on the screen, because the [tone
+mapper](../02-real-scenes/04-hdr-and-tone-mapping.md) has no
 brighter orange left. 7 % of it is well inside the range and stays deep orange.
 
 **Two kinds of ground, nothing between.** The renderer [looks through
@@ -91,8 +92,9 @@ bodies whose distances are blended where they touch. A grid is laid over it, eve
 cell the surface passes through gets one point, and neighbouring points are joined.
 This method is called **surface nets**.
 
-**A breath of wind.** The scene exists twice. In `night_alley.gltf` everything stands
-still, so that pictures can be compared. `night_alley_moving.gltf` is the same lane with
+**A breath of wind.** The scene exists three times. In `night_alley.gltf` everything stands
+still, so that pictures can be compared. In `night_alley_walker.gltf` [somebody
+walks](../06-moving-worlds/04-somebody-walks.md) through it. `night_alley_moving.gltf` is the same lane with
 keys, that is, places for given moments ([Things that
 move](../06-moving-worlds/01-things-that-move.md)), for 41 things: umbrellas, the cloths of the bar and
 the cart, lanterns with their tassels, strings of bulbs, and the cat's head and tail. They are quiet,
@@ -168,9 +170,10 @@ a metre too low, and two lanterns 20 cm apart.
 None of this says whether the scene is beautiful. For that, `preview_model` draws it
 on the CPU, and one has to look, name the weakest thing, change it, and look again.
 
-In real time a frame of the lane at 1920x1080 takes 13.8 ms with Ray Reconstruction from
-1280x720, of which 6.1 ms are paths, and 13.2 ms with our own denoiser and DLSS ([One ray for all
-lights](07-one-ray-for-all-lights.md#checking-it)).
+In real time a frame of the lane at 1920x1080 took 13.8 ms on the RTX 2000 Ada with Ray Reconstruction from
+1280x720, of which 6.1 ms were paths, and 13.2 ms with our own denoiser and DLSS. That was before it could rain there. Since then the paths have
+[become lighter](07-one-ray-for-all-lights.md#checking-it), and rain, glass and a walker have come in; what a frame takes today
+is told in [A network that removes noise](05-ray-reconstruction.md#checking-it).
 
 GAP: how much less a wall swims beside the frosted cover than beside the bare tube
 (`tools/films/films.py` measures it).

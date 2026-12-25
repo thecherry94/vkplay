@@ -19,8 +19,11 @@ The paths are not to blame. Without a filter the light is right in every frame, 
 The delay comes from what removes the noise: the [denoiser](04-denoising.md) and the [upscaler](01-motion-and-history.md)
 both show a mean over many frames, and in a mean of the past there is no shadow yet.
 
-[The past of moving things](../06-moving-worlds/02-the-past-of-moving-things.md) gives every *thing* its own past. But the ground
+[The past of moving things](../06-moving-worlds/02-the-past-of-moving-things.md) gives every thing its own past. But the ground
 under a shadow has not moved. It is the same ground as before, only its light is another.
+
+What follows works, and it is switched off by default: when it was done, nobody could see the difference in a film at normal size. Read it for the method, which takes light
+apart in a way that is useful elsewhere, and for the [last of its mistakes](#what-went-wrong).
 
 ## The idea
 
@@ -57,7 +60,7 @@ only where the first ray has met something moving, which is rare.
 **Only the ray from the visible surface to its lamp.** Light also comes by way of walls: a path leaves the ground in some direction
 and brings back what it finds, and the walker may stand in its way, or in front of the lamp that lights that wall. We asked
 the question there as well, with a second path as if the walker were not there. It is more right, and too expensive, see the
-table under *Checking it*. That part of the shadow therefore stays in the long memory, and is late as before.
+table [below](#checking-it). That part of the shadow therefore stays in the long memory, and is late as before.
 
 **The lamp that shades itself.** A lamp has a far side. Of the points on lamps that we [choose on purpose](06-choosing-lamps.md), some
 lie there, and the ray to them ends at the near side of the same lamp. That is right, they send no light to us. But if the lamp
@@ -94,7 +97,7 @@ in. Laid over the result, it would draw a jagged seam around everything that sta
 divided: a blurred version without edges is laid over the finished picture, and what this lacks goes into the picture *before* the
 upscaler. There it is an edge like any other, and is treated like one.
 
-**What it does not know.** The [shadow of the sun](04-denoising.md) has a filter of its own and stays as it was. Light that a
+**What it does not know.** The [shadow of the sun](04-denoising.md#the-details) has a filter of its own and stays as it was. Light that a
 yellow coat throws on the wall is new light, not taken light, and is as late as before. So is the light of a lamp that itself moves, and a shadow
 seen in a puddle. And surfaces of moving things are left out: their own shadow comes along with them.
 
