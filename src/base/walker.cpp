@@ -133,6 +133,15 @@ void reach(Walker::Wall& wall, vec2 way)
     wall.centre += wall.half;
 }
 
+// How much closer he may get to a wall because he makes himself thin. Not to people, and not to what only a ray from above
+// has found: of that nobody knows where it begins, and it is taken to be as far away as he is. With every answer he would
+// get a little further into it, up a slope and through the ceiling.
+float thinner(const Walker& w, const Walker::Wall& wall)
+{
+    const bool stays = &wall >= w.walls.data() && &wall < w.walls.data() + w.walls.size();
+    return stays && wall.height > kNothing ? w.thin : 0.0f;
+}
+
 // The wall that he is deepest in, by how much, and which way is out. Not counted is how soft it is.
 float deepest(const Walker& w, std::span<const Walker::Wall> walls, vec2 at, vec2& out)
 {
@@ -140,7 +149,7 @@ float deepest(const Walker& w, std::span<const Walker::Wall> walls, vec2 at, vec
     vec2 way(0);
     for (const Walker::Wall& wall : walls) {
         if (wall.top < gets_onto(w)) continue;
-        if (const float deep = too_close(wall, at, way) - wall.soft - (walls.data() == w.walls.data() ? w.thin : 0.0f); deep > most) most = deep, out = way;
+        if (const float deep = too_close(wall, at, way) - wall.soft - thinner(w, wall); deep > most) most = deep, out = way;
     }
     return most;
 }

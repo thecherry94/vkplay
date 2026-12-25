@@ -367,6 +367,19 @@ void thin_things()
     at_all_rates("up stairs, under one at 2.6 m", floor_and(steps), at(0, 0), 6, on, 0.05f, [](const Walk& w, int) {
         CHECK(w.highest() < 2.6f - 0.15f && w.highest() > 2.1f && w.pose.position.y - w.end().y > 1.6f, "%.3f, feet %.3f", w.highest(), w.end().y);
     });
+    // And up a slope, where every step is a small one: he must not get a little higher with each. Once walking, once jumping.
+    const World below = floor_and({{{-9, 2.4f, -30}, {9, 4, 9}}, {{-9, -1, -30}, {9, 0, 0}, glm::translate(glm::mat4(1), vec3(0, 0, -2)) * glm::rotate(glm::mat4(1), 0.35f, vec3(1, 0, 0))}});
+    const auto stays_below = [](const Walk& w, int) {
+        float feet = 0;
+        for (const Moment& m : w.moments) feet = std::max(feet, m.feet.y);
+        CHECK(feet > 0.3f && feet < 0.95f && w.highest() < 2.4f - 0.05f && w.end().y < 0.70f, "feet up to %.3f, at the end %.3f, eyes up to %.3f", feet, w.end().y, w.highest());
+    };
+    at_all_rates("a slope, under one at 2.4 m", below, at(0, 0), 8, on, 0.10f, stays_below);
+    World narrow = below;
+    narrow.blocks.push_back({{-9, 0, -30}, {-0.27f, 4, -1}});
+    narrow.blocks.push_back({{0.27f, 0, -30}, {9, 4, -1}});
+    at_all_rates("and between two walls", narrow, at(0, -1.5f), 20, on, 0.10f, stays_below);
+    at_all_rates("jumping up that slope", below, at(0, 0), 8, [](double t, const Walker&) { return FlyInput{.move = {0, 0, 1}, .jump = std::fmod(t, 0.5) < 0.25}; }, 0.5f, stays_below);
     at_all_rates("a jump under one at 1.95 m", floor_and({{{-9, 1.95f, -9}, {9, 4, 9}}}), at(0, 0), 2, [](double t, const Walker&) { return FlyInput{.jump = t > 0.5 && t < 1}; }, 0.01f, [](const Walk& w, int) {
         CHECK(w.highest() < 1.95f - 0.09f && w.highest() > kEyeHeight + 0.02f, "%.3f", w.highest());
     });

@@ -83,7 +83,7 @@ that is a tenth of a second after it was there. Without the lies the key seems t
 [glass](../05-real-time/15-glass.md) are walls. Water is not: one wades.
 
 **Kneeling.** The first picture of the lane is taken from 1.15 metres, because puddles are beautiful from there. So whoever starts there *kneels*. The camera stays where it was put until the first key is pressed, and then he gets up. And if one can kneel, there may as well be a key for it. It also leads out from under a low shelf.
-A ceiling never makes anybody kneel. It is a wall for the head: whoever goes up stairs below one stops where his head has no room.
+Whoever has got in under something low ducks by himself. But that does not count for climbing: a step is ground only if he could *stand* on it, or if the key is held.
 
 **A last resort.** Whoever falls for more than four seconds has fallen out of the world, and is put back to where he stood before. And one key always switches to flying.
 
@@ -201,6 +201,11 @@ been when he asked. Now such an answer may stop him, but it cannot move him.
 **Trembling.** That was one spot, and we took it for the only one. All checks passed: nobody went through anything. Then one of them failed at a crate, and the list of places beside it read like a seismograph: three centimetres to the left, two to the right, thirty times a second. None of our checks had asked for that. When one did, it found 1200 frames in three hours of walking
 in which somebody went back and forth for the sixth time within a second. A person at the keys would have found it in a minute. There were five causes: thin things that rays miss, jars whose round side is found a centimetre further on each time, a crate that was *ground* or *wall* depending on how high he stood on the ramp in front of it, knees that are slimmer than shoulders from one millimetre to the
 next, and somebody's sleeve. TODO-TREMBLE
+
+**Up through the ceiling, by six centimetres at a time.** In a niche between two houses somebody stood for three minutes and could not get out, so he learned to make himself thin. The next long walks were the worst of all: somebody was 1.80 metres above the street, with his head in the concrete.
+Our first explanation was that he ducks: whoever ducks is less tall, whoever is less tall has room on the next step, and there he ducks again. That was a mistake, and we repaired it, and he still went through ceilings. The second explanation was a tolerance of two centimetres that might climb along with him. This time the test came first, a slope under a ceiling, and it passed: it was not that.
+What was left was the new thing itself. A place without room for his head is a wall of which nobody knows where it begins, so it is taken to be exactly as far away as he is. That was the cure for the rubber band. But whoever is thin may get six centimetres further into a wall, and with the next answer this one was again as far away as he. The same slope *between two walls* showed it at once: feet at 1.60 metres, under
+a ceiling where 0.57 are possible. Now only walls whose place is known give way.
 
 **The stairs that nobody can climb.** They were to be the best part of the film. At their foot stands a bin. It has stood there since the lane was built, and in a hundred films nobody had noticed. A camera that flies does not care.
 
