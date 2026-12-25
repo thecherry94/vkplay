@@ -74,7 +74,7 @@ ground in that direction 2.3 m ahead, and 24 mm at 5 m.
 to choose among. A neon sign needs 1400 to 2500, a lit window two, and all of them
 together 9090. What counts besides their number is their size. A bare tube
 close to a wall lights a narrow strip of it extremely brightly; one path per
-pixel hits or misses it, and the wall [swims](04-denoising.md#checking-it). A frosted cover gives 70 % of the
+pixel hits or misses it, and the wall [swims](24-judging-moving-pictures.md#the-details). A frosted cover gives 70 % of the
 light from more than twice the area, which is easier to find:
 
 | lamp, 0.9 m long | glowing area | radiance |

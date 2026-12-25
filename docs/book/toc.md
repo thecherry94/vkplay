@@ -70,6 +70,7 @@
 2. [Faster paths](05-real-time/02-faster-paths.md)
 3. [One path per pixel](05-real-time/03-real-time-paths.md)
 4. [From noise to a picture](05-real-time/04-denoising.md)
+5. [Judging moving pictures](05-real-time/24-judging-moving-pictures.md)
 5. [A network that removes noise](05-real-time/05-ray-reconstruction.md)
 6. [Choosing lamps](05-real-time/06-choosing-lamps.md)
 7. [One ray for all lights](05-real-time/07-one-ray-for-all-lights.md)

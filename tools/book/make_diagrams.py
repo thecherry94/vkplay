@@ -542,6 +542,55 @@ def ggx():
     return d
 
 
+def film_noise():
+    """The noise of one of our films by size and speed, and how well our two numbers hear each part of it."""
+    # tools/films/spectrum.py: the passage of the court, our denoiser with DLSS at quality 1, two films with
+    # different random numbers (2026-12-23). Per cent of the mean square.
+    sizes = (2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 256)
+    speeds = (0, 1, 2, 3, 5, 10, 20, 30)
+    noise = ((2.01, 3.43, 9.51, 9.50, 14.24, 8.35, 8.41, 3.95, 3.65, 1.85, 1.31, 0.52, 0.80),
+             (0.70, 1.03, 2.74, 2.59, 3.37, 1.93, 2.00, 0.90, 0.80, 0.37, 0.34, 0.10, 0.11),
+             (0.35, 0.46, 1.14, 0.95, 1.17, 0.62, 0.53, 0.25, 0.19, 0.08, 0.06, 0.02, 0.03),
+             (0.40, 0.40, 0.84, 0.66, 0.79, 0.41, 0.37, 0.16, 0.12, 0.05, 0.04, 0.02, 0.02),
+             (0.47, 0.31, 0.49, 0.32, 0.34, 0.17, 0.14, 0.06, 0.05, 0.02, 0.01, 0.01, 0.01),
+             (0.63, 0.25, 0.26, 0.13, 0.12, 0.05, 0.04, 0.02, 0.01, 0.01, 0.00, 0.00, 0.00),
+             (0.74, 0.24, 0.20, 0.09, 0.07, 0.03, 0.02, 0.01, 0.01, 0.00, 0.00, 0.00, 0.00))
+    shares = {"swim": (10.58, 13.98, 9.49, 14.10, 16.14, 17.72, 17.99), "seen": (75.41, 16.33, 4.68, 2.80, 0.73, 0.05, 0.00)}
+    light, per_degree, broadest = 9.2, 2 * 0.6 * math.tan(math.radians(0.5)) * 1920 / 0.53, 0.5 / 1.5
+
+    def swim(size, hertz):
+        """Means of 8 x 8 pixels, and their change from frame to frame; the mean over all directions of the wave."""
+        part = lambda v: 1 if v == 0 else math.sin(math.pi * v) / (math.pi * v)
+        turned = [part(8 / size * math.cos(a)) * part(8 / size * math.sin(a)) for a in (math.pi / 2 * i / 24 for i in range(24))]
+        return math.sqrt(sum(v * v for v in turned) / len(turned)) * 2 * math.sin(math.pi * hertz / 60)
+
+    d = Drawing(474)
+    left, cell, row = 58, 22, 20
+    for top, name, words, hears in ((44, "swim", "what swim counts", swim),
+                                    (268, "seen", "what an eye sees", lambda size, hertz: eye_sees(max(per_degree / size, broadest), hertz, light))):
+        d.text(0, top - 30, words, "strong view")
+        d.text(0, top - 8, "times a second", "small quiet")
+        d.text(440, top - 8, "share of the number", "small quiet end")
+        heard = [[hears(math.sqrt(a * b), (low + high) / 2) for a, b in zip(sizes, sizes[1:])] for low, high in zip(speeds, speeds[1:])]
+        most = max(map(max, heard))
+        for r, (low, high) in enumerate(zip(speeds, speeds[1:])):
+            y = top + r * row
+            d.text(left - 6, y + 15, f"{low}–{high}", "small quiet end")
+            for i, value in enumerate(heard[r]):
+                if value > 0.02 * most:
+                    d.box(left + i * cell, y, cell, row, "solid view", opacity=f"{0.6 * value / most:.2f}")
+                if noise[r][i] >= 0.05:
+                    d.dot(left + (i + 0.5) * cell, y + row / 2, 2.5 * math.sqrt(noise[r][i]), "solid light")
+            d.text(440, y + 15, f"{shares[name][r]:.0f} %", "small end")
+        d.box(left, top, cell * 13, row * 7, "line thin quiet")
+        for i in (0, 2, 4, 6, 8, 10, 12):
+            d.text(left + i * cell, top + 7 * row + 17, str(sizes[i]), "small quiet middle")
+    d.text(left + 13 * cell, 466, "pixels from one crest to the next", "small quiet end")
+    FACTS["film-noise: per cent of swim and of seen from changes faster than 5 a second"] = tuple(round(sum(shares[n][4:])) for n in ("swim", "seen"))
+    FACTS["film-noise: per cent of the noise, of swim and of seen from changes slower than 1 a second"] = (round(sum(noise[0])), *(round(shares[n][0]) for n in ("swim", "seen")))
+    return d
+
+
 def region_spread():
     """How often the z of a region has which value: noise alone, and the same with every
     region off by a little, half of them up and half down (compare.cpp)."""
@@ -2348,7 +2397,7 @@ DIAGRAMS = {
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
     "core-bundles": core_bundles, "one-of-32": one_of_32,
     "path-times": path_times, "frame-side-by-side": frame_side_by_side, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles,
-    "region-spread": region_spread, "eye-speeds": eye_speeds,
+    "region-spread": region_spread, "eye-speeds": eye_speeds, "film-noise": film_noise,
     "path-rays": path_rays,
     "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "pane": pane, "sheet": sheet, "rain-rooms": rain_rooms,
     "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend, "bent-way": bent_way, "footfalls": footfalls,

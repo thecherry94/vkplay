@@ -2,7 +2,7 @@
 
 ## Why
 
-When somebody saw the dyer's court [swim](04-denoising.md#checking-it), the water was the first
+When somebody saw the dyer's court [swim](24-judging-moving-pictures.md#the-details), the water was the first
 place where we looked. The pool was full of orange specks that crawled about, and the
 neon sign in it dragged trails behind.
 

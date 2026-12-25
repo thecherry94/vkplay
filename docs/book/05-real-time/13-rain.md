@@ -6,7 +6,7 @@ In heavy rain some 15 000 drops fall between the camera and what stands 12 metre
 Each is thinner than a pixel and somewhere else in the next frame. Sent through the renderer as
 things of the scene, they would be the worst that can happen to it: a
 [denoiser](04-denoising.md) lives from what it has seen before, and here nothing stays.
-The walls behind the rain would start to [swim](04-denoising.md#checking-it).
+The walls behind the rain would start to [swim](24-judging-moving-pictures.md#the-details).
 
 {{figure: figures/05-rain.png}}
 
@@ -320,7 +320,7 @@ there is water at the place it had found, and then fetched the light from the ne
 of rings showed the bright island. The test on the CPU had not seen it, because there both grids were the same.
 Now the question is asked at the middle of the pixel from which the light comes.
 
-**Noise that hid.** To [measure noise](04-denoising.md#checking-it) we calculate a film twice with
+**Noise that hid.** To [measure noise](24-judging-moving-pictures.md#the-details) we calculate a film twice with
 different random numbers. We did so for the rings, and found puddles calm. But
 that same step with the 16 neighbours took its random numbers from the frame alone. They were the same in
 both films, so its noise cancelled out. Counted properly, swim in the puddle with the lamps is

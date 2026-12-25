@@ -122,7 +122,7 @@ it finds, and it differs between the first surface and the others.
 
 This is where the list matters most. A filter can calm noise, but not light
 that one pixel in many meets by chance. That is what
-[swims](04-denoising.md#checking-it).
+[swims](24-judging-moving-pictures.md#the-details).
 
 ## In our code
 
@@ -269,8 +269,8 @@ filter.
 The answer in short: our own filter would gain from calmer light, though from calmer *bounces* and hardly from calmer lamps. With Ray
 Reconstruction nobody sees the noise any more, so reservoirs were not built. The rest of this section is how we know.
 
-We asked twice, and the [first answer was wrong](#what-went-wrong). The first time each film was compared with the
-truth, by [swim](04-denoising.md#checking-it):
+We asked twice, and the [first answer was wrong](24-judging-moving-pictures.md#what-went-wrong). The first time each film was compared with the
+truth, by [swim](24-judging-moving-pictures.md#the-details):
 
     realtime_on_cpu showcase.gltf <pose> --fov 11 --frames 24 --path move:0.02,0,0
         --paths 32 --truth 512
@@ -316,7 +316,7 @@ game could have: for each 8×8 pixels the light from 64 directions, from 512 fre
 the material sends them. It gained nothing: 12.1 instead of 11.4, with a calm sun. In the passage light comes from nearly everywhere, and the few strong
 lamps are chosen on purpose already. We do not know whether finer directions would do better.
 
-*And how much of what is seen is noise at all?* The films of [the last chapter but one](04-denoising.md#checking-it), from the graphics card
+*And how much of what is seen is noise at all?* The films behind the table in [Judging moving pictures](24-judging-moving-pictures.md#checking-it), from the graphics card
 and with a truth, can tell. What two films with different random numbers have in common is no noise. The noise of the truth itself is taken
 out of `seen`, as squares:
 
@@ -327,11 +327,9 @@ out of `seen`, as squares:
 
 Two thirds of what an eye sees is noise (of the squares, as before). For swim it is a quarter and an eighth, because most of the rest sticks to the walls.
 
-*Does a person see it?* We showed one person six clips of the passage without saying which was which. They called two of them fine: the truth and
-Ray Reconstruction. All four with our own filter had "random colored blinking lights" on the glazed
-tiles. On the scale of the [other table](04-denoising.md#checking-it), in which the truth's noise is still contained, the limit lies between 11.5 (fine) and
-15.8 (not fine). Without all noise our filter would get to 7.7 there; Ray Reconstruction is at 8.3, both without the noise of the truth. It
-was one person and one place, and the averages say nothing about the specks themselves. The sun shows how far apart the two can be: half of the
+*Does a person see it?* In a [blind test](24-judging-moving-pictures.md#checking-it) one person called two clips of the passage fine, the truth and
+Ray Reconstruction, and found blinking lights in all four with our own filter. On the scale of that chapter's table, in which the truth's noise is still contained, the limit lies between 11.5 and
+15.8. Without all noise our filter would get to 7.7 there; Ray Reconstruction is at 8.3, both without the noise of the truth. But averages say nothing about specks. The sun shows how far apart the two can be: half of the
 number, but in single pictures of a film of the whole passage (640×360) we found no difference with a calm sun. The specks on the tiles were there in both.
 
 So we still have no reservoirs, but for another reason than before: whoever plays with Ray Reconstruction sees no crawling any more. For our own filter calmer bounces
@@ -358,14 +356,7 @@ We stopped there, without the third place and without more films: Ray Reconstruc
 
 ## What went wrong
 
-**An answer from the wrong yardstick.** "Even 32 times the work leaves three quarters of the swimming, so noise is not to blame." We believed that for
-a day, and looked for the fault elsewhere. Three things were wrong with it. Swim against the truth counts everything that glides over the screen, also a joint that is
-always a little too bright, and with a moving camera that is most of it. It was called noise without ever having been compared
-with a second film. Noise alone, counted by the same swim, does fall with 8 bounces: from 0.79 to 0.47, and to 0.17 with 32 times
-everything and a calm sun. And "everything" did not include the sun, which nobody noticed, because a comment in the tool said so and the table
-did not. So: before asking how much a cure would help, ask whether the number falls to zero when the illness is gone.
-
-**The wrong culprit.** Somebody saw the [court swim](04-denoising.md#checking-it), and we did
+**The wrong culprit.** Somebody saw the [court swim](24-judging-moving-pictures.md#the-details), and we did
 not ask where. We found the water of the pool full of crawling specks,
 [repaired it](08-mirrors.md) and thought that was it. It was not:
 the walls of the covered passage swam as well, and more visibly. Films

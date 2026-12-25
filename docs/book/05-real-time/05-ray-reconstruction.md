@@ -225,10 +225,9 @@ denoiser and Super Resolution behind it. The network's picture is better: with o
 joints between their bricks. It is calmer, too, as the films in the [next
 chapter](06-choosing-lamps.md#checking-it) show.
 
-**What we look at today.** Two blind tests decided that. In the first a person saw six clips of the passage without knowing which was
-which, and found fault only with those of our own filter ([Choosing lamps](06-choosing-lamps.md#checking-it)). Since then the picture is tuned
-for Ray Reconstruction and judged with it, and our own filter rests: it stays for all other cards. In the second they saw a walk through our [night
-lane](10-a-street-at-night.md) at `quality` 1, 2, 3 and 4 and said that all of them look fine. So `scripts/show`, which opens our scenes in a window, now
+**What we look at today.** [Blind tests](24-judging-moving-pictures.md#checking-it) with a person decided that. They found no fault in clips made with Ray Reconstruction, and the same fault in all that were made with our own filter. Since then the picture is tuned
+for the network and judged with it, and our own filter rests: it stays for all other cards. A walk through our [night
+lane](10-a-street-at-night.md) at `quality` 1, 2, 3 and 4 looked fine to them every time. So `scripts/show`, which opens our scenes in a window, now
 renders 960x540 and lets the network make 1920x1080 of that (`quality=3`). At 4, a ninth of the pixels, a face seen close up was a little more blurry. On
 an RTX 3080 a frame of that walk takes 5.59 ms at quality 3 and 8.98 at quality 1, and about half of it is the network. Many measurements in the
 next chapters are at quality 1, which was the usual one until then.

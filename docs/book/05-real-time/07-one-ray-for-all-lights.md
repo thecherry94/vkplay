@@ -88,7 +88,7 @@ on, as in [Faster paths](02-faster-paths.md). The usual rule lets a path live on
 equal to its share of the light, so a path that carries a fifth survives in one of five
 cases and is then worth five times as much. For a sum of thousands of samples that is a good trade.
 Here one sample per pixel goes into a filter, and what is rare and strong becomes a patch
-that [swims](04-denoising.md#checking-it). So a path lives on with *twice* its share, at most with
+that [swims](24-judging-moving-pictures.md#the-details). So a path lives on with *twice* its share, at most with
 certainty.
 
 **Less to remember.** In the reference path tracer [small groups](02-faster-paths.md#the-details) of 32 threads were
@@ -178,7 +178,7 @@ does not pay the paths that live on for those that ended.
 ### Fewer rays, more noise
 
 The next four tables were made on the CPU (`realtime_on_cpu --noise`), so
-their [swim](04-denoising.md#checking-it) is that of noise alone, after our own filter. Three
+their [swim](24-judging-moving-pictures.md#the-details) is that of noise alone, after our own filter. Three
 views from the passage:
 
 | | rays per pixel | swim |

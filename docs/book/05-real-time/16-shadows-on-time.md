@@ -237,7 +237,7 @@ walked there: 8 % more swim, for nothing. Now the loader follows each thing thro
 from where it was travels, and only the shadows of travellers are kept apart.
 
 **The fault nobody saw.** All of this began with a number: half of a shadow's change is missing after a quarter of a second. It is true, and it sounds terrible. But the shadow of
-somebody at night, among a dozen lamps, darkens the ground by 15 %, with soft edges, while everybody looks at the yellow coat. Our [model of the eye](04-denoising.md#checking-it) called the difference between the
+somebody at night, among a dozen lamps, darkens the ground by 15 %, with soft edges, while everybody looks at the yellow coat. Our [model of the eye](24-judging-moving-pictures.md#the-details) called the difference between the
 two films 6.9, where 1 is just visible. It speaks of patterns that somebody is told to look for, on an even ground, in a laboratory. A film of today's picture beside a perfect one costs
 minutes. It should have come first.
 
