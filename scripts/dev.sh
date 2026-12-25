@@ -8,7 +8,7 @@
 #                                       build/linux-release/test-out/suite-*.txt
 #   scripts/dev.sh test [debug] -R x    only those with x in their name (words for ctest)
 #   scripts/dev.sh show [...]           the night lane in a window, like show.ps1:
-#                                       dry, dusk, flight, still, court, court-dusk, town
+#                                       dry, dusk, flight, still, court, court-dusk, town, town-day, land
 #   scripts/dev.sh run [debug] [...]    vkplay itself: run --screenshot out/a.png
 #   scripts/dev.sh gpu <command>        any command that draws, such as a measuring script
 #   scripts/dev.sh shell [command]      a shell in the container, without the graphics card

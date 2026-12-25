@@ -9,13 +9,14 @@
 #   scripts/show.ps1 court-dusk      the same after sunset: the fire is its light
 #   scripts/show.ps1 town            the quarter around the lane, in the rain: the camera goes from the lane over
 #                                    the square, down the long street and back over the roofs
+#   scripts/show.ps1 town-day        the same on an afternoon after rain: a walk along the long street
 #   scripts/show.ps1 land            a walk through a meadow in the wind, with woods, hills and a hamlet; made at the
 #                                    first start, which takes half a minute more
 # Hold the right mouse button to look, W A S D to walk, Shift to run, Space to
 # jump, C to kneel: that ends a flight, F2 starts it again. F switches between
 # walking and flying. Esc closes. Further words go to vkplay as they are, for
 # example: scripts/show.ps1 lane --set upscaler=2
-param([ValidateSet("lane", "dry", "dusk", "flight", "still", "court", "court-dusk", "town", "land")][string]$Scene = "lane", [Parameter(ValueFromRemainingArguments)][string[]]$More)
+param([ValidateSet("lane", "dry", "dusk", "flight", "still", "court", "court-dusk", "town", "town-day", "land")][string]$Scene = "lane", [Parameter(ValueFromRemainingArguments)][string[]]$More)
 $ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
@@ -35,14 +36,19 @@ if ($Scene -eq "land") {
     if ($LASTEXITCODE -ne 0) { throw "The land could not be made" }
     $options += @("--model", "$folder/land.gltf", "--flight", "$folder/walk.txt", "--set", "time_of_day=15.5", "--set", "day_of_year=170", "--set", "day_speed=0",
                   "--set", "clouds=0.3", "--set", "haze=0.2", "--set", "cloud_shadows=1", "--set", "wind=1", "--set", "exposure=1", "--set", "auto_exposure=1")
-} elseif ($Scene -eq "town") {
+} elseif ($Scene -in "town", "town-day") {
     $folder = Join-Path $root "assets/models/town"
     $model = "$folder/town.gltf"
     $person = Join-Path $root "assets/downloaded/town_person/town_person.gltf"
     if (Test-Path $person) { $model = $person }
-    $options += @("--model", $model, "--environment", "$folder/town_sky.hdr", "--flight", "$folder/flight.txt",
-                  "--set", "sun_strength=0", "--set", "exposure=1", "--set", "auto_exposure=1", "--set", "exposure_strength=0.3", "--set", "bloom=0.05", "--set", "fog=0.04", "--set", "fog_height=6",
-                  "--set", "steam=1", "--set", "particles=1", "--set", "wind=1", "--set", "rain=1", "--set", "people=1")
+    $options += @("--model", $model, "--set", "bloom=0.05", "--set", "auto_exposure=1", "--set", "steam=1", "--set", "particles=1", "--set", "wind=1", "--set", "people=1")
+    # By day it has just rained, and one walks along the long street.
+    if ($Scene -eq "town-day") {
+        $options += @("--flight", "$folder/walk.txt", "--set", "time_of_day=14", "--set", "day_speed=0", "--set", "clouds=0.4", "--set", "exposure=1")
+    } else {
+        $options += @("--environment", "$folder/town_sky.hdr", "--flight", "$folder/flight.txt",
+                      "--set", "sun_strength=0", "--set", "exposure=1", "--set", "exposure_strength=0.3", "--set", "fog=0.04", "--set", "fog_height=6", "--set", "rain=1")
+    }
 } elseif ($Scene -notin "court", "court-dusk") {
     $folder = Join-Path $root "assets/models/night_alley"
     $model = "$folder/night_alley_walker.gltf"

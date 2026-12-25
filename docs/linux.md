@@ -30,7 +30,7 @@ very first start after that is slow, too: podman copies the image once for your 
     scripts/dev.sh check      # what is there and what is missing, in words; makes the image if there is none
     scripts/dev.sh build
     scripts/dev.sh check      # now also asks vkplay itself: it should name the RTX 3080
-    scripts/dev.sh show       # the lane in the rain; also: dry, dusk, flight, still, court, court-dusk, town
+    scripts/dev.sh show       # the lane in the rain; also: dry, dusk, flight, still, court, court-dusk, town, town-day, land
 
 Hold the right mouse button to look, W A S D to walk, Shift runs, Space jumps, C kneels.
 F switches between walking and flying, F2 starts a flight again, Esc closes.

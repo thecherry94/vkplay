@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Opens one of our own scenes in a window: the same as show.ps1, with the same
 # words and settings (the test show_scripts_agree compares them). Runs inside
-# the container; from outside: scripts/dev.sh show [dry|dusk|flight|still|court|court-dusk|town|land]
+# the container; from outside: scripts/dev.sh show [dry|dusk|flight|still|court|court-dusk|town|town-day|land]
 # One walks there (W A S D, Shift runs, Space jumps, C kneels); F switches to flying.
 set -eu
 cd "$(dirname "$0")/.."
 
 scene=lane
-case "${1:-}" in lane | dry | dusk | flight | still | court | court-dusk | town | land) scene=$1; shift ;; esac
+case "${1:-}" in lane | dry | dusk | flight | still | court | court-dusk | town | town-day | land) scene=$1; shift ;; esac
 
 # One path per pixel, cleaned up and enlarged by Ray Reconstruction from a quarter of the pixels (quality=3): in a
 # blind test nobody could tell it from quality=1, and it takes two thirds of the time. Without
@@ -28,14 +28,19 @@ elif [ "$scene" = land ]; then
     build/linux-release/make_land fresh "$folder"
     options+=(--model "$folder/land.gltf" --flight "$folder/walk.txt" --set time_of_day=15.5 --set day_of_year=170 --set day_speed=0
         --set clouds=0.3 --set haze=0.2 --set cloud_shadows=1 --set wind=1 --set exposure=1 --set auto_exposure=1)
-elif [ "$scene" = town ]; then
+elif [ "$scene" = town ] || [ "$scene" = town-day ]; then
     folder=assets/models/town
     model=$folder/town.gltf
     person=assets/downloaded/town_person/town_person.gltf
     [ -f "$person" ] && model=$person
-    options+=(--model "$model" --environment "$folder/town_sky.hdr" --flight "$folder/flight.txt"
-        --set sun_strength=0 --set exposure=1 --set auto_exposure=1 --set exposure_strength=0.3 --set bloom=0.05 --set fog=0.04 --set fog_height=6
-        --set steam=1 --set particles=1 --set wind=1 --set rain=1 --set people=1)
+    options+=(--model "$model" --set bloom=0.05 --set auto_exposure=1 --set steam=1 --set particles=1 --set wind=1 --set people=1)
+    # By day it has just rained, and one walks along the long street.
+    if [ "$scene" = town-day ]; then
+        options+=(--flight "$folder/walk.txt" --set time_of_day=14 --set day_speed=0 --set clouds=0.4 --set exposure=1)
+    else
+        options+=(--environment "$folder/town_sky.hdr" --flight "$folder/flight.txt"
+            --set sun_strength=0 --set exposure=1 --set exposure_strength=0.3 --set fog=0.04 --set fog_height=6 --set rain=1)
+    fi
 else
     # At dusk there is a real sky with clouds, and a day takes twelve minutes: first the sun sets.
     folder=assets/models/night_alley

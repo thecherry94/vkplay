@@ -30,7 +30,7 @@ tested, what is open and in which order to go on.
 To see it: `scripts/show.ps1` (our night lane in the rain, somebody walks through; `dry`
 without rain, `dusk` with a sun that sets behind clouds, `flight` with a camera that walks by itself), `scripts/show.ps1 court`
 (the dyer's court by day, with a fire and falling leaves; `court-dusk`: the fire is its light),
-`scripts/show.ps1 town` (a flight through the quarter around the lane: 219 houses, a square, a long street),
+`scripts/show.ps1 town` (a flight through the quarter around the lane: 219 houses, a square, a long street; `town-day`: by day, a walk along that street),
 `scripts/show.ps1 land` (a walk through a meadow in the wind, with woods, hills and a hamlet; made at the first start, which takes half a minute more).
 
 **GPU safety (after two driver resets on 2026-12-22, both very likely
@@ -112,7 +112,7 @@ the git-ignored `out/`. The rules of "GPU safety" hold by themselves in `dev.sh`
 card to one program at a time, first come, first served, reads the kernel's log every five seconds and ends the run at the first
 fault (`NVRM: Xid`). After such a message stop and find the cause; until then (file `build/driver-fault`), and after a build that failed or is not finished (`build/<preset>/unfinished`: new shaders
 beside an old program made the card read wrong addresses on 2026-12-24), it draws nothing from that folder (on Windows `show.ps1` and `card.py` do the same after a failed `build.ps1`). Remove `driver-fault` only when the cause is known; the other goes by itself when a build succeeds. Never start a container with
-the card by hand. `card.py` and `suite.py` work inside: `scripts/dev.sh gpu python3 tools/run/...`.
+the card by hand, nor `show.sh` outside of one. It also empties NVIDIA's store of compiled shaders (`build/linux-home/GLCache`) above 900 MB: a full one makes every start 3 to 8 s slower and says nothing. `card.py` and `suite.py` work inside: `scripts/dev.sh gpu python3 tools/run/...`.
 
 **On Windows** `dev.sh` runs in Git Bash, draws on the CPU and builds into the docker volume
 `vkplay-build`: `VKPLAY_OPTIONS="--cpus 6 --memory 12g" scripts/dev.sh test debug -R _on_cpu`.
@@ -242,7 +242,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `--set wind=1`: one gust for rain, steam and sparks (`wind.*`), its strength in `particles.txt`. Mistakes 428, 429. Not the wind of the clouds, `cloud_wind`: a name has one meaning (test `model_settings`); after merging two branches
   look for names that both have invented.
 - `--set steam=1`: steam over the places in `steam.txt` beside the model, at most 8
-  (`steam.*`). Its light is kept in the world, not in the picture; plumes in the picture get new light in every frame, of the others one (`steam_turns`). Mistakes 151-153, 566.
+  (`steam.*`). Its light is kept in the world, not in the picture; plumes in the picture get new light in every frame, of the others one (`steam_turns`). Within 4 m of the camera it is thinned (`kSteamClose`). Mistakes 151-153, 566, 684.
 - `--set rain=0..1`: streaks drawn after the upscaler (`rain.*`), dry under roofs by a height map
   from above (`rain_map.*`). `rings=1` (on with rain): rings on puddles, drawn after the upscaler as well
   (`rings_after.slang`), so that no denoiser smears them; 2 puts them into the surface, 0 leaves them
@@ -272,7 +272,8 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   repeated triangles are kept once (`share_triangles=0..3`), and of more than 16 panes light asks those that cover most of what the camera sees (`choose_panes`, mistakes 362, 363).
 - **Opening** (book, "Opening quickly"): the lane with the person shows its first picture after 0.6 s, 64 lanes after 1.1 s on the home PC. `python tools/measure/opening.py before=<folder> now=<folder> --scene lane lanes court --start second shaders first`
   measures it step by step; `opening_times <file> --copies 64` the processor's part, with checksums that must stay the same. While a `PipelineBatch` exists, `*_pipeline_create` only notes down what is wanted: the handles are
-  there after `finish`. "made while a picture waits" in the log: `guess_shaders` guessed the wrong ones (tests `opening_guess_*`, mistake 442). `impatient=1` (default in a window): new textures are shown uncompressed first and compressed meanwhile.
+  there after `finish`. "made while a picture waits" in the log: `guess_shaders` guessed the wrong ones (tests `opening_guess_*`, mistake 442).
+  The first shader of a program is made alone and is a new one at each start (`first-alone` in `pipeline_batch.cpp`): when several threads are the first together, NVIDIA's driver (620.70.06) makes one start in 10 to 50 wrong, with rays that hit nothing for the whole run. Test `gpu_first_pipeline`. `impatient=1` (default in a window): new textures are shown uncompressed first and compressed meanwhile.
 - `rt_metal_bounces` (5): so many more surfaces for paths that go from metal to metal; without them metal vessels are black inside (tests `realtime_*metals*`).
 - `films.py film <name> --copies N --seeds K` and `films.py noise`: the noise an eye sees, without a truth.
 - Mesa's driver for the processor crashes at the second texture read with a non-uniform number in a pixel shader: read in a loop.
@@ -286,7 +287,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - **Wind over land** (book, "Wind over land"): `--set wind=1`, `breeze` (0.8) how hard. `"extras": {"sways": x}` at a node: it leans; `{"windy": 1}` (grass), 2 (tree) or 3 (conifer) at a mesh: it is bent once for all its places (`sway.*`, `gust.slang`, `sway.slang`, `bend.slang`), half of the triangles in each frame
   (`wind_turns`). Swaying instances stand between those that rest and those that move. Leaves of a tree turn on their stalks: each must begin with the end of its stalk, then its tip (`leaf_corners`); trunks and boughs follow a gust later (`swing_at`). Where nothing but the wind moves things, the top level is only refitted. Mistakes 530-535, 700-703. Tests: `sway`, `wind_gpu_*`, `wind_cats_*` (with things that have joints). Their structures are built once and then only refitted (`accel_bend_work`). The gust of `wind.*` (lane) is another one.
 - **Light through leaves, things without a skin** (book, "Light through leaves"): `KHR_materials_diffuse_transmission` and `KHR_materials_specular` with factor 0 in the glTF file (`leaves.slang`, `leaf_side` in `pbr.slang`), in all renderers. In the G-buffer the HDR image's alpha is -1 - material there; ask only where a surface is. Mistakes 536-539. Thin cloth is the same: `thin(material, share)` in `tools/model_file.h`, 0.25 to 0.35 (umbrellas, awnings, washing); the scene checks know which names must have it (`check_cloth`, `--catch lids`, `ghost`).
-- **Air before far things** (book, "Air before the hills"): always with `time_of_day`, off with `--set air=0` (`air_near.slang`); `haze` is how much. Mistakes 540, 541, 543.
+- **Air before far things** (book, "Air before the hills"): always with `time_of_day`, off with `--set air=0` (`air_near.slang`); `haze` is how much; it lies under the same clouds as the sky (`open` in `air_near`). Mistakes 540, 541, 543, 683.
 - **Shadows of clouds on the land** (book, "Clouds in the picture of the sky"): `--set cloud_shadows=1` (off; on in `show land`), a map from above, 0.1 ms (`clouds_shade`, `cloud_shade.slang`). Without it the sun is everywhere as bright as for the camera. Mistake 542.
 - `scripts/dev.sh gpu cmake -DBASE=build/before -P scripts/same-frames.cmake`: the same question for the whole renderer on the card, Ray Reconstruction, people, open land and settings that change on the way included; 20 short runs, two minutes. Before the
   change: `mkdir build/before; cp -a build/linux-release/{vkplay,shaders,*.so.*} build/before/`. Use it for anything that shall change nothing, above all when code moves.
