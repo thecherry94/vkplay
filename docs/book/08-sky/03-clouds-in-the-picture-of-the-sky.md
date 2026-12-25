@@ -155,7 +155,7 @@ the formula has become shorter, and nothing in it is divided by nearly nothing a
 
 ### Answers
 
-**1.** It gets brighter and loses its blue. A cloud in the sun is much brighter than blue sky, and it shines into the shade: the red wall is 5.6 times as bright as the grey one without clouds and 3.5 times with them. With 0.9 there are no shadows any more, in the whole town at once,
+**1.** It gets brighter and loses its blue. A cloud in the sun is much brighter than blue sky, and it shines into the shade: the red wall is 5.6 times as bright as the grey one without clouds and 3.6 times with them. With 0.9 there are no shadows any more, in the whole town at once,
 since a single number says what the clouds leave of the sun. That holds for a town. For open land it does not.
 
 ## Further reading
