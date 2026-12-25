@@ -37,7 +37,6 @@ wind_run(wind_gpu_was --frames 12 --set time=11.3 --set wind=0@6)
 wind_same(wind_gpu_was wind_gpu_calm OFF)
 wind_run(wind_gpu_blows --frames 12 --set time=11.3)
 wind_same(wind_gpu_blows wind_gpu_calm ON)
-# Two frames under way at once share nothing by mistake.
 # Cats beside the meadow: in the list of what bends, skins come before what the wind bends, and each has its own reason to rest. Rays find both where the
 # rasterizer draws them; two frames under way share nothing; and whoever nobody could notice is where they should be once the camera has turned round
 # (as in people_tests.cmake; 567: nobody wakes up again). Not to the last bit here: with and without wind one or two pixels beside the cats differ by one step of 255, for
@@ -76,6 +75,7 @@ wind_run(wind_gpu_mean ${wind_mean})
 wind_run(wind_gpu_mean_anew ${wind_mean} --set rt_clamp=0@11)
 wind_same(wind_gpu_mean_anew wind_gpu_mean OFF)
 
+# Two frames under way at once share nothing by mistake.
 wind_run(wind_gpu_early --frames 6)
 wind_run(wind_gpu_late --frames 6 --late)
 wind_same(wind_gpu_late wind_gpu_early OFF)
