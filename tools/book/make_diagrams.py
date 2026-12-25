@@ -628,6 +628,120 @@ def ggx():
     return d
 
 
+def chosen_directions():
+    """A piece of floor under an invented sky, seen from the side: twelve directions chosen evenly, and with
+    the same twelve random numbers by brightness. The light is measured as the shader does it: light times
+    cosine, divided by the chance per angle, and then the mean."""
+    cells, width, count = 18, 10.0, 12
+    sky = [1.0 + 0.5 * math.cos(math.radians(-85 + i * width)) for i in range(cells)]
+    sky[13] = 40.0                                     # a sun, 40 to 50 degrees to the right
+    whole = sum(sky)
+    lit = lambda angle: sky[min(int((angle + 90) / width), cells - 1)] * math.cos(math.radians(angle))
+    fine = [-90 + (i + 0.5) / 100 for i in range(18000)]
+    right = sum(lit(a) for a in fine) / 100
+    # The first dozen of random numbers that misses the sun when the directions are chosen evenly, as half of all do.
+    seed, numbers, sun = 0, [0.75], (-90 + 13 * width, -90 + 14 * width)
+    while any(sun[0] <= -90 + 180 * u < sun[1] for u in numbers):
+        seed, state, numbers = seed + 1, seed + 1, []
+        for _ in range(count):
+            state = (state * 1103515245 + 12345) % 2 ** 31
+            numbers.append(state / 2 ** 31)
+    of_sun = sum(lit(a) for a in fine if sun[0] <= a < sun[1]) / 100 / right
+    FACTS["chosen-directions: twelve chosen evenly miss the sun; they say then, and with one hit"] = (
+        round((1 - 1 / cells) ** count, 3), round((1 - of_sun) * cells / (cells - 1), 3),
+        round((1 - of_sun) * cells / (cells - 1) * (count - 1) / count + of_sun * cells / count, 3))
+
+    def by_brightness(u):
+        """The direction for a random number, and its chance per degree."""
+        u *= whole
+        for i, light in enumerate(sky):
+            if u < light:
+                return -90 + (i + u / light) * width, light / whole / width
+            u -= light
+
+    evenly = lambda u: (-90 + 180 * u, 1 / 180)
+    d = Drawing(222)
+    radius, floor = 74, 150
+    for n, (name, choose) in enumerate((("chosen evenly", evenly), ("chosen by brightness", by_brightness))):
+        cx = 108 + n * 224
+        d.text(cx, 14, name, "small strong middle")
+        d.box(cx - 100, floor, 200, 12, "wash quiet"), d.line(cx - 100, floor, cx + 100, floor)
+        for i, light in enumerate(sky):
+            a, b, out = -90 + i * width + 0.6, -90 + (i + 1) * width - 0.6, radius + 6 + light * 1.2
+            corners = [polar(a, radius + 6), polar(a, out), polar(b, out), polar(b, radius + 6)]
+            d.path([(cx + x, floor + y) for x, y in corners], "solid light", True)
+        found = 0.0
+        for u in numbers:
+            angle, chance = choose(u)
+            x, y = polar(angle, radius)
+            d.arrow(cx, floor, cx + x, floor + y, "view", "line thin", 7)
+            found += lit(angle) / chance / count
+        d.dot(cx, floor, 3.5)
+        d.text(cx, floor + 34, f"these twelve say {found / right * 100:.0f} %", "small middle")
+        FACTS[f"chosen-directions: {name}, share of the right answer"] = round(found / right, 3)
+        chances = [1 / 180 if n == 0 else sky[int((a + 90) / width)] / whole / width for a in fine]
+        spread = math.sqrt(sum(lit(a) ** 2 / c for a, c in zip(fine, chances)) / 100 - right * right) / right
+        FACTS[f"chosen-directions: {name}, noise of one sample"] = round(spread, 2)
+        d.text(cx, floor + 54, f"noise of a single one: {spread:.1f}", "small quiet middle")
+    return d
+
+
+def two_ways():
+    """The two ways to find light from the sky, on a matt and on a smooth surface: how likely each finds a
+    direction (per solid angle; brdf_pdf in pbr_sample.slang, and the light's share for aiming), and the
+    weights of the power heuristic (mis_weight in pathtrace.slang). A viewer 45 degrees to the left."""
+    window, bright, sky = (5.0, 15.0), 100.0, 1.0       # degrees; a window a hundred times as bright as the rest
+    size = 2 * math.pi * (1 - math.cos(math.radians(5)))       # of a round window 10 degrees across
+    whole = sky * 2 * math.pi + (bright - sky) * size
+    aimed = lambda a: (bright if window[0] <= a <= window[1] else sky) / whole
+
+    def bounced(a, roughness, base, metal):
+        nl, nv, alpha = math.cos(math.radians(a)), math.cos(math.radians(-45)), alpha_of(roughness)
+        f0 = base if metal else 0.04
+        mirrored, scattered = f_schlick(f0, nv), 0.0 if metal else base * (1 - f_schlick(0.04, nv))
+        share = mirrored / (mirrored + scattered)
+        g1 = 2 * nv / (nv + math.sqrt(alpha ** 2 + (1 - alpha ** 2) * nv * nv))
+        facet = d_ggx(math.cos(math.radians((a - 45) / 2)), alpha) * g1 / (4 * nv)
+        return share * facet + (1 - share) * nl / math.pi
+
+    d = Drawing(344)
+    d.text(34, 14, "how likely each way finds a direction, per solid angle", "small")
+    low, high = -3, 2                                   # powers of ten
+    for n, (name, surface) in enumerate((("matt wall", (0.9, 0.5, False)), ("smooth metal", (0.2, 0.9, True)))):
+        left, wide = 34 + n * 212, 190
+        chart = Chart(d, left, 48, wide, 130, (-90, 90), (low, high))
+        d.text(left + wide / 2, 38, name, "small strong middle")
+        for power in range(low, high + 1):
+            d.line(left, chart.y(power), left + wide, chart.y(power), "line thin faint")
+            if n == 0 and power % 2 == 0:
+                d.text(left - 6, chart.y(power) + 5, {0: "1", 2: "100", -2: "0.01"}[power], "small quiet end")
+        d.line(left, chart.y(low), left + wide, chart.y(low), "line thin quiet")
+        steps = [-89.5 + i * 0.5 for i in range(359)]
+        log = lambda v: max(low, min(high, math.log10(max(v, 1e-9))))
+        d.path([(chart.x(a), chart.y(log(bounced(a, *surface)))) for a in steps], "line view")
+        edge = [-90, window[0], window[0], window[1], window[1], 90]
+        d.path([(chart.x(a), chart.y(log(v))) for a, v in zip(edge, [aimed(0)] * 2 + [aimed(10)] * 2 + [aimed(0)] * 2)], "line light")
+        # The weights below: how much of a direction's light each way brings. Together 1.
+        top, tall = 218, 56
+        weight = lambda a: bounced(a, *surface) ** 2 / (bounced(a, *surface) ** 2 + aimed(a) ** 2)
+        fine = sorted(steps + [window[0] - 0.01, window[0] + 0.01, window[1] - 0.01, window[1] + 0.01])
+        border = [(chart.x(a), top + tall * (1 - weight(a))) for a in fine]
+        d.path([(chart.x(-90), top)] + border + [(chart.x(90), top)], "wash light", True)
+        d.path([(chart.x(-90), top + tall)] + border + [(chart.x(90), top + tall)], "wash view", True)
+        d.path(border, "line thin")
+        d.box(left, top, wide, tall, "line thin quiet")
+        for a in (-45, 0, 45):
+            d.line(chart.x(a), top + tall, chart.x(a), top + tall + 5, "line thin quiet")
+            d.text(chart.x(a), top + tall + 20, f"{a}°".replace("-", "−"), "small quiet middle")
+        FACTS[f"two-ways: {name}, weight of the bounce at the window, elsewhere (−30°), at 45°"] = tuple(round(weight(a), 3) for a in (10, -30, 45))
+    d.text(34, 204, "how much each way counts, together 1", "small")
+    d.box(34, 318, 14, 12, "wash light"), d.box(34, 318, 14, 12, "line light thin")
+    d.text(54, 329, "aiming at the sky", "small")
+    d.box(216, 318, 14, 12, "wash view"), d.box(216, 318, 14, 12, "line view thin")
+    d.text(236, 329, "bouncing by the material", "small")
+    return d
+
+
 def region_spread():
     """How often the z of a region has which value: noise alone, and the same with every
     region off by a little, half of them up and half down (compare.cpp)."""
@@ -2418,7 +2532,7 @@ DIAGRAMS = {
     "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs, "vertex-words": vertex_words,
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
     "path-times": path_times, "frame-side-by-side": frame_side_by_side, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles,
-    "region-spread": region_spread, "eye-speeds": eye_speeds,
+    "chosen-directions": chosen_directions, "two-ways": two_ways, "region-spread": region_spread, "eye-speeds": eye_speeds,
     "path-rays": path_rays,
     "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "pane": pane, "sheet": sheet, "rain-rooms": rain_rooms,
     "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend, "bent-way": bent_way, "footfalls": footfalls,

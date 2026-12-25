@@ -85,7 +85,18 @@ importance sampling** (Veach, 1997) uses both and gives each find a weight,
 
 with p the probability of the way that found the direction and q that of the
 other way. The two weights add up to 1, so nothing is counted twice, and
-each way is trusted where it is good. The last surface needs care. The sky it
+each way is trusted where it is good:
+
+{{diagram: diagrams/two-ways.svg}}
+
+Two surfaces under the same sky, looked at from 45° on the left. The sky is evenly bright but for
+a small window at 10°, which is a hundred times as bright. Above is how likely each way finds
+a direction; from one line to the next it is ten times as much. On the matt wall the window is
+left to aiming, and most of the rest to bouncing. The metal
+mirrors to 45°. There bouncing counts for everything, and everywhere else, the window
+included, aiming does.
+
+The last surface needs care. The sky it
 aims at counts only with its weight, so the other way, bouncing into the sky,
 has to be tried there as well. One more ray is therefore sent beyond the
 last surface. Whatever it finds scatters no more light, but sends its own if
