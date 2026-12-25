@@ -8,7 +8,8 @@
 - **The scene grew**: five kinds of trees, woods with edges and clearings, fields with rows and hedges, a hamlet, a road, brooks, seven kinds of meadow in patches. 6.0 million triangles stored, 2010 placed, 125,000 objects, 1.1 GB on the card without wind and 1.3 with it.
 - **Wind** as planned in two layers, but both on the card: 33,000 objects lean by a compute pass that writes into the list of the top level; 58 meshes with 3.0 million triangles are bent, half of them in each frame. Gusts are fronts, not noise.
 - **Leaves**: one side is chosen by chance; the G-buffer keeps the number of the material. **Air**: a closed form with the numbers of `air.*`, not looked up in the sky.
-- **Mistakes** are 530 to 541, not 520 to 536: 530-535 wind, 536-539 leaves, 540 and 541 air.
+- **Mistakes** are 530 to 543, not 520 to 536: 530-535 wind, 536-539 leaves, 540, 541 and 543 air, 542 shadows of clouds.
+- **Shadows of clouds** travel over the land after all (`cloud_shadows=1`, 0.1 ms).
 - The book has it all: 5.22, 6.7, 7.4, 8.4.
 
 ## What one should see

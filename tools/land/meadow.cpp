@@ -75,14 +75,15 @@ void scale(MeshData& to, vec3 from, vec3 way, vec3 side, float wide, vec2 uv, fl
     append(to, m);
 }
 
-// A little body with four sides, pointed at both ends: whole from everywhere, also for whoever looks at its tip.
+// A husk: a boat, pointed at both ends, whole from everywhere. Not closed: light would have to go through two walls then, and a head of grass is golden
+// against the sun, not brown.
 void grain(MeshData& to, vec3 from, vec3 way, vec3 side, float wide, vec2 uv)
 {
-    const vec3 mid = from + 0.45f * way, tip = from + way, over = 0.4f * wide * glm::normalize(glm::cross(way, side)), beside = 0.5f * wide * side;
-    const vec3 around[] = {mid + beside, mid + over, mid - beside, mid - over};
-    for (int i = 0; i < 4; ++i) {
-        triangle(to, from, around[(i + 1) % 4], around[i], uv, uv, uv);
-        triangle(to, tip, around[i], around[(i + 1) % 4], uv, uv, uv);
+    const vec3 mid = from + 0.45f * way, tip = from + way, keel = mid + 0.55f * wide * glm::normalize(glm::cross(way, side));
+    for (const float s : {0.5f, -0.5f}) {
+        const vec3 rim = mid + s * wide * side;
+        triangle(to, from, keel, rim, uv, uv, uv);
+        triangle(to, tip, rim, keel, uv, uv, uv);
     }
 }
 
