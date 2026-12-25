@@ -69,7 +69,7 @@ every frame, and so we did. For 400 things, copy and build take 0.10 ms on the R
 lane with its 945 things, copy and refit take 0.07 ms on an RTX 3080, copy and build 0.11, and the paths are as fast
 through either. So now it is refitted, and built anew after 120 times, two seconds. It is also built
 anew whenever an object has come or gone since, for Vulkan forbids a refit to change that. (How that was found: [The rest of the
-frame](../05b-air-fire-water-glass/12-the-rest-of-the-frame.md).)
+frame](../05b-air-fire-water-glass/13-the-rest-of-the-frame.md).)
 
 **Shrunk to nothing.** An object may be scaled to zero for a moment. Its
 matrix then has no inverse, and a ray that should be turned into the

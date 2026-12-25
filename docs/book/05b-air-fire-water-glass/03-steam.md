@@ -29,7 +29,7 @@ the walls stay where they are. Only the drops move. So the light is not kept in
 the picture, as for the fog, but in the world: around each plume lie 256 cells,
 and each holds the mean light of 48 frames. When the camera turns, nothing has
 to be found again. Plumes that are not in the picture get new light only now and
-then ([The rest of the frame](12-the-rest-of-the-frame.md)).
+then ([The rest of the frame](13-the-rest-of-the-frame.md)).
 
 {{diagram: diagrams/steam-cells.svg}}
 
@@ -37,7 +37,7 @@ then ([The rest of the frame](12-the-rest-of-the-frame.md)).
 
 **The column** is a cone with its tip cut off, three times as wide at the top as
 below. The wind leans it over, and it sways a little. With `wind=1` a
-[gust](06-fire-and-sparks.md) leans it further, by 30 cm at the top for
+[gust](07-fire-and-sparks.md) leans it further, by 30 cm at the top for
 each metre of height and each metre per second; but only if there is open sky above it, for
 nothing blows over the stove in the bar. Where a line of sight
 enters and leaves such a cone is a quadratic equation, so all 16 steps fall
@@ -119,7 +119,7 @@ takes 3000 steps:
 | the camera inside the steam of the manhole | 0.11 | 1.15 | 15.72 |
 
 In the first version, inside a plume took 1.96 ms, and the light 0.34: the same rays, but for a quarter
-of the threads. It is still a pass with far too few of them, and now runs [beside others](12-the-rest-of-the-frame.md).
+of the threads. It is still a pass with far too few of them, and now runs [beside others](13-the-rest-of-the-frame.md).
 
 **Mistakes made on purpose**, each caught:
 

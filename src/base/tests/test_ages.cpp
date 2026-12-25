@@ -97,7 +97,7 @@ float ground_below(const ModelData& data, glm::dvec2 at, double from, double to)
 }
 
 // Mistakes of the shader, as in aged.slang.
-constexpr uint32_t kDirtStaysBehind = 724, kDirtTooFine = 725, kChalkOnEnamel = 726, kStreaksEverywhere = 727, kNewLater = 728, kGroundAtZero = 729, kRustAnywhere = 731;
+constexpr uint32_t kDirtStaysBehind = 724, kDirtTooFine = 725, kChalkOnEnamel = 726, kStreaksEverywhere = 727, kNewLater = 728, kGroundAtZero = 729, kRustAnywhere = 730;
 
 // ---- Asking the shader ---------------------------------------------------------------
 
@@ -403,7 +403,7 @@ void test_looks()
     };
     const double at_foot = rusty(0.0f, 0.06f, 0), middle = rusty(0.6f, 1.9f, 0), anywhere = rusty(0.6f, 1.9f, kRustAnywhere);
     expect(at_foot > 5 && at_foot < 90 && middle == 0, text("rust on %.0f %% of a door's lowest 6 cm, on %.2f %% of its middle", at_foot, middle));
-    expect(anywhere > 0.5, text("731: rust anywhere: on %.1f %% of its middle", anywhere));
+    expect(anywhere > 0.5, text("730: rust anywhere: on %.1f %% of its middle", anywhere));
 
     // Houses beside each other are of different years.
     const auto differ = [](uint32_t mistake) {

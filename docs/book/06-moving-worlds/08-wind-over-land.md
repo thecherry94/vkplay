@@ -59,7 +59,7 @@ still stand in their buffer. So whoever reads them asks first whose turn it was.
 
 ## In our code
 
-A file says what sways and how far, `"extras": {"sways": 0.85}` at an object, and what is bent, `"extras": {"windy": 1}` at a mesh, 1 for grass, 2 for a tree. The wind blows with `--set wind=1`, like the gusts of [Fire and sparks](../05b-air-fire-water-glass/06-fire-and-sparks.md) in the lane; `breeze` is how hard it blows over land.
+A file says what sways and how far, `"extras": {"sways": 0.85}` at an object, and what is bent, `"extras": {"windy": 1}` at a mesh, 1 for grass, 2 for a tree. The wind blows with `--set wind=1`, like the gusts of [Fire and sparks](../05b-air-fire-water-glass/07-fire-and-sparks.md) in the lane; `breeze` is how hard it blows over land.
 
 | What | Where |
 |---|---|

@@ -109,7 +109,7 @@ the mean of the noise instead of the noise. Only in a [mirror](../05-real-time/1
 closely.
 
 **What it leaves out.** Nothing gets wet or dries as time passes. These drops do not run; those on
-[window panes](08-water-that-runs.md) do. What stands below a roof that moves, like somebody below an umbrella, is as wet as without it.
+[window panes](09-water-that-runs.md) do. What stands below a roof that moves, like somebody below an umbrella, is as wet as without it.
 
 ## In our code
 

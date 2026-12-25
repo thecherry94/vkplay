@@ -39,7 +39,7 @@ And there is a rule for all of them: what comes out must be the same, to the bit
 | the file: triangles, tangents, textures from the cache | 221 | 222 |
 | [where rain can fall](../05b-air-fire-water-glass/04-rain.md) | 132 | 1766 |
 | to the card | 99 | 105 |
-| [where water drips](../05b-air-fire-water-glass/08-water-that-runs.md) | 74 | 3320 |
+| [where water drips](../05b-air-fire-water-glass/09-water-that-runs.md) | 74 | 3320 |
 | shaders | 40 | 48 |
 | [lamps](../05-real-time/08-choosing-lamps.md) and their regions | 31 | 446 |
 | [triangles in one piece](../05-real-time/03-faster-paths.md) | 131 | 139 |

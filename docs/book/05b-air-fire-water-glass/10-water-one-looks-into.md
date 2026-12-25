@@ -21,7 +21,7 @@ Light goes slower in water than in air, by a factor of 1.333, the **index of ref
 **refracted**. That one fact makes everything that one recognises as water:
 
 - What is below looks nearer than it is, and every wave shifts it a little.
-- The surface mirrors what comes flat and lets through what comes steep, as [every smooth thing](07-glass.md) does.
+- The surface mirrors what comes flat and lets through what comes steep, as [every smooth thing](08-glass.md) does.
 - The water takes light away on the way, the red first. Twice the way takes the same share twice.
 - Each wave is a lens for the sun. Below its back the light is gathered, below its trough it is thin. That is the net on the ground. Such a pattern
   of light, thrown by something that bends or mirrors it, is called a **caustic**.

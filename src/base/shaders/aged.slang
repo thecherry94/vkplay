@@ -37,8 +37,8 @@ public struct AgeRef {
 
 // Deliberate mistakes (--set break=N; 720 to 723 are in base/ages.h): dirt stays behind when a thing moves; patterns finer than a pixel are
 // drawn all the same; chalk lies on enamel as on plaster; streaks run on what looks another way; what light meets after a bounce is as
-// new; the ground is at height 0 everywhere; grey is mixed in before the picture of the material, not after it; rust is anywhere.
-static const uint kDirtStaysBehind = 724, kDirtTooFine = 725, kChalkOnEnamel = 726, kStreaksEverywhere = 727, kNewLater = 728, kGroundAtZero = 729, kRustAnywhere = 731;
+// new; the ground is at height 0 everywhere; rust is anywhere.
+static const uint kDirtStaysBehind = 724, kDirtTooFine = 725, kChalkOnEnamel = 726, kStreaksEverywhere = 727, kNewLater = 728, kGroundAtZero = 729, kRustAnywhere = 730;
 
 static const float3 DIRT = float3(0.070, 0.056, 0.042);         // soot, dust and earth, damp and dried many times
 static const float3 CHALK = float3(0.52, 0.50, 0.46);           // the white of old paint: its binder is gone, the pigment lies bare
@@ -94,8 +94,9 @@ public float ground_at(AgeRef age, AgedThing t, float3 at, float3 facing)
     if (count < 2) return -1e9;
     uint before = 0;
     for (uint i = 0; i < side; ++i) before += t.counts >> (8 * i) & 0xff;
-    const float along = saturate(0.5 * (first_axis ? place.y : place.x) + 0.5) * float(count - 1), low = min(floor(along), float(count - 2)), part = along - low;
-    const float a = age.ground[t.first + before + uint(low)], b = age.ground[t.first + before + uint(low) + 1];
+    const float along = saturate(0.5 * (first_axis ? place.y : place.x) + 0.5) * float(count - 1);
+    const uint low = min(uint(along), count - 2);           // inside the list, whatever `along` is
+    const float a = age.ground[t.first + before + low], b = age.ground[t.first + before + low + 1], part = along - float(low);
     return abs(a - b) < 0.05 ? lerp(a, b, part) : part < 0.5 ? a : b;
 }
 // book-end: ground

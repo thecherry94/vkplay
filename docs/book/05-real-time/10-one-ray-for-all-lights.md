@@ -317,7 +317,7 @@ of the second step the driver happened to put 124 bytes aside instead of 132, an
 measured in these two places, in groups of both sizes, fit one rule: up to 11 bundles on a core little or nothing is gained, from 12 on nearly everything. We have not counted bundles, so
 this is a calculation that fits and not a proof. Why there is a step and not a slope we do not know.
 
-Then [thin glass](../05b-air-fire-water-glass/07-glass.md) came into the lane, and every ray has to ask what it passes there. The same steps once more, against that newer version:
+Then [thin glass](../05b-air-fire-water-glass/08-glass.md) came into the lane, and every ray has to ask what it passes there. The same steps once more, against that newer version:
 
 | | Lane with glass: aside | time | Court: aside | time |
 |---|---|---|---|---|
@@ -340,7 +340,7 @@ of the pixels in the court differ, nearly all by 1 in 255, three in a thousand b
 
 {{code: src/scenes/model/realtime_tests.cmake#one-lamp}}
 
-The same was then done for everything [around the paths](../05b-air-fire-water-glass/12-the-rest-of-the-frame.md).
+The same was then done for everything [around the paths](../05b-air-fire-water-glass/13-the-rest-of-the-frame.md).
 
 **So that it stays.** No picture shows when a shader remembers too much, and the next idea will add a few numbers. So a test counts, without a graphics card, and
 fails above 540 bytes for the paths (500 today) in the lane with everything on. At about 590 the driver had put so much aside that the gain was gone.
