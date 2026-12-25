@@ -2,8 +2,10 @@
 //   cs_walk     the truth about the light at places in clouds: light that wanders by chance through the very same droplets, as often as it likes and never swallowed.
 //               Beside it what the picture makes of it with its few reads (cloud_light.slang)
 //   cs_columns  the lowest and the highest cloud above each place
+//   cs_seen     what an eye finds on the maps of the clouds
 import cloud_light;
 import cloud_shape;
+import sky_seen;
 
 static const float PI = 3.14159265358979;
 static const float DARKER = 0.14;             // 1 less the mean cosine: so much light loses its way at each droplet
@@ -16,6 +18,7 @@ struct WalkFrame {
     float4* found;
     float4 to_light;             // w: height of the eye, kilometres
     uint4 count;                 // of `from`; walks for each; what chance begins with; mistake: 751
+    DayFrame* day;               // cs_seen
 };
 struct Push { WalkFrame* frame; };
 [[vk::push_constant]] ConstantBuffer<Push> push;
@@ -173,4 +176,12 @@ void cs_columns(uint3 id : SV_DispatchThreadID)
         high = height;
     }
     f->found[id.x] = float4(low, high, 0, 0);
+}
+
+[shader("compute")]
+[numthreads(16, 1, 1)]
+void cs_seen(uint3 id : SV_DispatchThreadID)
+{
+    WalkFrame* f = push.frame;
+    if (id.x < f->count.x) f->found[id.x] = clouds_seen(f->day, f->from[id.x].xyz);
 }

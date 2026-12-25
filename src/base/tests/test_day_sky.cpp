@@ -355,9 +355,11 @@ void gaps(uint32_t mistake)
     const DayMoment moment = day_moment(tables(), s, {}, {.sun = 1, .open = 0.6f});
     CpuDaySky sky(tables(), std::vector<glm::vec4>(size_t{kDayPicture.x} * kDayPicture.y));
     const auto pack = [](glm::vec4 v) { return glm::uvec2(glm::packHalf2x16({v.x, v.y}), glm::packHalf2x16({v.z, v.w})); };
-    sky.clouds.assign(size_t{kCloudMap.x} * kCloudMap.y, pack({0.06f, 0.4f, 0.4f, 0}));
-    const uint32_t middle = kCloudMap.x / 4, half = kCloudMap.x / 64;
-    for (uint32_t y = 0; y < kCloudMap.y; ++y) std::fill_n(sky.clouds.begin() + size_t{y} * kCloudMap.x + middle - half, 2 * half, pack({0, 0, 0, 1}));
+    sky.clouds.assign(size_t{kCloudMap.x} * kCloudMap.y, pack({0.06f, 0.4f, 0.1f, 0}));
+    for (uint32_t i = 0; i < sky.clouds.size(); ++i) {
+        const glm::vec3 d = cloud_map_direction((glm::vec2(i % kCloudMap.x, i / kCloudMap.x) + 0.5f) / glm::vec2(kCloudMap));
+        if (d.x < 0 && std::abs(d.z) < std::tan(glm::radians(5.6f)) * -d.x) sky.clouds[i] = pack({0, 0, 0.1f, 1});
+    }
     sky.draw(s, moment, mistake);
     CpuDaySky clear(tables(), sky.dark);
     clear.draw(s, moment);

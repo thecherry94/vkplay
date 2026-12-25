@@ -30,6 +30,7 @@ struct DaySettings {
     glm::vec3 to_moon = {0, 1, 0};
     CloudSettings clouds;
     double wind_seconds = 0.0;  // how long the wind has blown
+    glm::vec2 eye = {};         // where one stands under the clouds, x and z in metres
     bool operator==(const DaySettings&) const = default;
 };
 DaySettings day_settings_checked(DaySettings settings);
@@ -84,7 +85,7 @@ struct DayFrame {
     VkDeviceAddress view = 0, picture = 0, columns = 0, rows = 0, night = 0, older = 0, newer = 0, report = 0;
     glm::vec4 to_sun = {}, floor_light = {};
     glm::uvec4 size = {}, work = {};
-    glm::vec4 moved = {}, cloud_sun = {}, cloud_above = {}, cloud_below = {}, to_light = {};
+    glm::vec4 moved = {}, risen = {}, cloud_sun = {}, cloud_above = {}, cloud_below = {}, to_light = {};
     glm::uvec4 map = {};
 };
 AirData air_data(const Air& air);
@@ -113,7 +114,9 @@ struct DayProgress {
 // Everything at once at first and after a jump, a round while something changes, then nothing. drift: clouds are
 // on their way, which begins the next round as soon as one is done.
 DayWork day_work(DayProgress& progress, glm::vec3 to_sun, bool drift = false);
-// What the shader has to know about the two maps of clouds in this frame.
+// The clouds as one sees them: from exactly where one stands, or from the place for which a map is made now.
+CloudField clouds_from_here(const DaySettings& settings, bool for_a_map);
+// What the shader has to know about the two maps of clouds in this frame. now: from exactly where one stands.
 void day_clouds(DayFrame& frame, const CloudTurns& turns, const CloudField& now, const DayMoment& moment, uint32_t mistake);
 
 // Deliberate mistake: the pass that paints does not wait for the one that has walked through the air.
@@ -133,7 +136,8 @@ struct DaySky {
     DayMoment painted;                      // the moment of this round
     Clouds clouds;                          // made when there first are any
     CloudCover seen;                        // of the newest frame that has finished
-    glm::vec3 lit_from = {};                // the strong light of the frame before
+    glm::vec3 lit_from = {};                // the strong light of the frame before,
+    glm::vec2 seen_from = {};               //   and where one stood
 };
 bool day_sky_create(Gpu& gpu, DaySky& out);
 void day_sky_destroy(Gpu& gpu, DaySky& sky);

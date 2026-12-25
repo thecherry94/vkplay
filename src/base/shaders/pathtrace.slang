@@ -97,6 +97,14 @@ float3 surroundings(PathFrame f, float3 direction)
     return f.sun_light.w * (f.options.w != 0 ? float3(1) : environment_light(f.environment, direction));
 }
 
+// What the eye itself sees where nothing stands: the sky, and the sun in it.
+float3 sky_behind_all(PathFrame f, float3 direction)
+{
+    const float4 sky = environment_seen(f.environment, direction);
+    const float3 light = f.sun_light.w > 0 ? f.sun_light.w * (f.options.w != 0 ? float3(1) : sky.rgb) : float3(0);
+    return light + sun_disc(f.environment, direction, f.to_sun, f.sun_light.rgb, sky.a);
+}
+
 bool sun_by_chance_only(PathFrame f) { return (f.behind_glass.x & 1) != 0; }
 bool has_pool(PathFrame f) { return (f.behind_glass.x & 2) != 0; }
 
@@ -308,8 +316,8 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
         if (!hit.found && !way.lost) {
             float weight = 1;    // from the camera there was no other way to find it
             if (i > 0 && !bent && mistake != kNoMisWeight) weight = mis_weight(found_by_bounce, environment_pdf(f.environment, direction));
-            if (f.sun_light.w > 0) light += through * surroundings(f, direction) * weight;
-            if (i == 0 && !bent) light += through * sun_disc(f.environment, direction, f.to_sun, f.sun_light.rgb);
+            if (camera) light += through * sky_behind_all(f, direction);
+            else if (f.sun_light.w > 0) light += through * surroundings(f, direction) * weight;
             if (bent && (i == 0 || sun_by_chance_only(f))) light += through * sun_by_chance(f, direction);     // else the last surface has asked
         }
         if (!hit.found) break;

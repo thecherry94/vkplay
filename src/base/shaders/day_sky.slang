@@ -10,39 +10,17 @@
 //   cs_cover    how much of the sun shows between the clouds, for the processor
 // Every loop ends after at most as many steps as a row has cells, whatever is read.
 import air;
-import half_float;
+import sky_seen;
 
 static const float PI = 3.14159265358979;
-static const uint2 VIEW = uint2(128, 160);       // kAirView: half the compass; above the horizon 96 rows, below it 64
-static const uint ABOVE = 96;
 static const uint CELL = 8;                      // texels along a cell's side
 static const uint MOST_ITEMS = 256;              // cells in a row, and rows
 
-// Must match DayFrame in base/day_sky.h.
-struct DayFrame {
-    AirData air;
-    float4* view;                // three tables of VIEW: clear, haze, through
-    float4* picture;             // what environment.slang reads: texels, then cells, then a sum for each row of cells and one of all
-    float2* columns;
-    float2* rows;                // the table, then the edges of the rows
-    float4* night;               // the sky without a sun, as large as the picture; a: below the horizon, how much of a town
-    uint2* older;                // the two maps of clouds that are shown (clouds.slang), if map.x is not 0
-    uint2* newer;
-    float4* report;              // what cs_cover tells the processor
-    float4 to_sun;               // w: height of the eye, kilometres
-    float4 floor_light;          // light that a white level ground sends back; w: strength of the night
-    uint4 size;                  // the picture, in texels; in cells
-    uint4 work;                  // first row of cells, how many of them, mistake
-    float4 moved;                // how far the wind has carried the clouds since each map was made: xy older, zw newer; kilometres
-    float4 cloud_sun, cloud_above, cloud_below;   // what lights them: the sun's light up there; w: share of the newer map; height of what one sees of them; how much light is left to the air below them
-    float4 to_light;             // the sun or the moon; w: tangent of the disc over which its cover is averaged
-    uint4 map;                   // size of a map; 0: no clouds
-};
 struct Push { DayFrame* frame; };
 [[vk::push_constant]] ConstantBuffer<Push> push;
 
 // Deliberate mistakes (--set break=N).
-static const uint kTwiceAsLikely = 401, kHazeEverywhere = 402, kNoGroundLight = 403, kNoWind = 408, kGapsInTheSun = 544;
+static const uint kTwiceAsLikely = 401;      // others in sky_seen.slang
 
 // ---- Directions -----------------------------------------------------------------
 
@@ -76,17 +54,6 @@ void cs_air(uint3 id : SV_DispatchThreadID)
 }
 // book-end: air
 
-// Between the entries of one of its tables, as table_at in air.slang.
-float3 view_at(DayFrame* f, uint layer, bool above, float2 at)
-{
-    const uint2 size = uint2(VIEW.x, above ? ABOVE : VIEW.y - ABOVE);
-    const float2 p = saturate(at) * float2(size - 1);
-    const uint2 low = min(uint2(p), size - 2);
-    const float2 part = p - float2(low);
-    const uint first = layer * VIEW.x * VIEW.y + (above ? 0 : ABOVE * VIEW.x) + low.y * size.x + low.x;
-    return lerp(lerp(f->view[first].rgb, f->view[first + 1].rgb, part.x), lerp(f->view[first + size.x].rgb, f->view[first + size.x + 1].rgb, part.x), part.y);
-}
-
 float3 texel_direction(uint2 texel, uint2 size)
 {
     const float down = PI * (float(texel.y) + 0.5) / float(size.y), around = 2 * PI * ((float(texel.x) + 0.5) / float(size.x) - 0.5);
@@ -95,82 +62,7 @@ float3 texel_direction(uint2 texel, uint2 size)
 
 // ---- The picture ------------------------------------------------------------------
 
-// The share of light that the land sends back. `town`: 0 trees and fields, 0.5 roofs, 1 light walls.
-float3 land_colour(float town)
-{
-    const float3 fields = float3(0.055, 0.075, 0.035), roofs = float3(0.150, 0.105, 0.080), walls = float3(0.260, 0.240, 0.210);
-    return town < 0.5 ? lerp(fields, roofs, 2 * town) : lerp(roofs, walls, 2 * town - 1);
-}
-
 // book-begin: paint
-// The light from direction d. Only the glow of haze around the sun is
-// calculated for the direction itself; it is too sharp for a table.
-float3 sky_from(DayFrame* f, float3 d, float town)
-{
-    const float height = f->to_sun.w, horizon = asin(horizon_at(height)), elevation = asin(clamp(d.y, -1, 1));
-    const float2 sun = f->to_sun.xz, across = float2(d.x * sun.x + d.z * sun.y, d.x * sun.y - d.z * sun.x);
-    const float around = any(abs(across) > 1e-9) ? abs(atan2(across.y, across.x)) / PI : 0;
-    const bool above = elevation >= horizon;
-    const float span = above ? 0.5 * PI - horizon : 0.5 * PI + horizon;
-    const float2 at = float2(around, sqrt(saturate(abs(elevation - horizon) / span)));
-    const float phase = f->work.z == kHazeEverywhere ? 1 / (4 * PI) : haze_phase(dot(d, f->to_sun.xyz));
-    float3 light = view_at(f, 0, above, at) + phase * view_at(f, 1, above, at);
-    if (!above && f->map.x != 0) light *= f->cloud_below.w;     // the air over the land lies in the shade of the clouds
-    if (!above && f->work.z != kNoGroundLight) light += view_at(f, 2, above, at) * f->floor_light.rgb * land_colour(town);
-    return max(light, 0);
-}
-
-// ---- Clouds ------------------------------------------------------------------------
-
-float4 unpacked(uint2 v) { return float4(from_half_bits(uint3(v.x & 0xffff, v.x >> 16, v.y & 0xffff)), from_half_bits(uint3(v.y >> 16)).x); }
-
-float4 map_at(uint2* map, uint2 size, float3 d)
-{
-    const float around = length(d.xz);
-    const float2 at = float2(0.5 + (around > 0 ? atan2(d.x, -d.z) : 0) / (2 * PI), atan2(around, d.y) / (0.5 * PI)) * float2(size) - 0.5;
-    const float2 low = floor(at), part = at - low;
-    const uint x0 = uint(int(low.x) + int(size.x)) % size.x, x1 = (x0 + 1) % size.x;
-    const uint y0 = min(uint(max(low.y, 0)), size.y - 1), y1 = min(y0 + 1, size.y - 1);
-    return lerp(lerp(unpacked(map[y0 * size.x + x0]), unpacked(map[y0 * size.x + x1]), part.x), lerp(unpacked(map[y1 * size.x + x0]), unpacked(map[y1 * size.x + x1]), part.x), part.y);
-}
-
-// book-begin: drift
-// What the maps show in direction d, now. The wind has moved the clouds since a map
-// was made. Where this ray meets their undersides there is what stood
-// further to windward then, so that is where one looks.
-float4 clouds_seen(DayFrame* f, float3 d)
-{
-    const float high = f->cloud_above.w - f->to_sun.w, r = EARTH + f->to_sun.w;
-    const float way = -r * d.y + sqrt(r * r * d.y * d.y + high * (2 * r + high));
-    const float4 place = float4(d.xz * way, d.xz * way) + (f->work.z == kNoWind ? float4(0) : f->moved);
-    const float3 before = float3(place.x, d.y * way, place.y), after = float3(place.z, d.y * way, place.w);
-    return lerp(map_at(f->older, f->map.xy, before), map_at(f->newer, f->map.xy, after), f->cloud_sun.w);
-}
-// book-end: drift
-
-// book-begin: lay
-// Clouds before the sky. The air between us and them takes some of their light and
-// adds its own, so far ones pale into the sky; the lowest ones are lost in it.
-// a: how much of what is behind them shows.
-float4 with_clouds(DayFrame* f, float3 d, float3 sky, float3 behind)
-{
-    if (f->map.x == 0 || d.y < horizon_at(f->to_sun.w)) return float4(sky + behind, 1);
-    const float3 up = float3(d.x, max(d.y, 0.012), d.z);       // the last half degree looks like what is above it
-    const float4 seen = clouds_seen(f, up);
-    // At a flat angle one cloud stands behind the other for a hundred kilometres: gaps close.
-    const float closed = smoothstep(0.05, 0.012, d.y) * saturate(2.5 * (1 - f->cloud_below.w));
-    const float hidden = lerp(1 - seen.w, 1, closed), way = f->cloud_above.w / up.y;
-    const float3 light = seen.x * f->cloud_sun.rgb + seen.y * f->cloud_above.rgb + seen.z * f->cloud_below.rgb;
-    const float high = f->cloud_above.w;
-    const float3 lost = way / high * (f->air.molecules.rgb * 8 * (1 - exp(-high / 8)) + f->air.haze_lost.rgb * 1.2 * (1 - exp(-high / 1.2)));
-    const float3 clear = exp(-lost);
-    // The air on this side of the clouds lies in their shade, before a gap as before a cloud. Without that a gap near the horizon is a white fleck in a grey bank.
-    const float3 shaded = sky * f->cloud_below.w, gap = lerp(sky, shaded, closed);
-    const float3 before = f->work.z == kGapsInTheSun ? lerp(shaded, sky, 1 - hidden) : shaded;
-    return float4(lerp(before, light + seen.w * gap, clear) + behind * (1 - hidden), 1 - hidden);
-}
-// book-end: lay
-
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void cs_paint(uint3 id : SV_DispatchThreadID)

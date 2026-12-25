@@ -78,7 +78,8 @@ float heads_at(Texture3D<float4> wisps, SamplerState around, CloudField field, f
     const float2 p = in_the_noise(field, place);
     const float3 q = float3(p.x, height - field.offset.z, p.y) / WISPS + 0.35 * i.bend;
     const float4 large = wisps.SampleLevel(around, q, 0), small = wisps.SampleLevel(around, q * 3.71 + 0.31, 0);
-    const float heads = 0.165 * (1 - large.r) + 0.110 * (1 - large.g) + 0.070 * (1 - small.r) + 0.050 * (1 - small.g) + 0.034 * (1 - small.b);
+    // The first number takes away crumbs that would hang in the air beside a cloud.
+    const float heads = 0.03 + 0.165 * (1 - large.r) + 0.110 * (1 - large.g) + 0.070 * (1 - small.r) + 0.050 * (1 - small.g) + 0.034 * (1 - small.b);
     return lerp(0.30 * large.a + 0.12 * small.a - 0.06, heads, smoothstep(0.03, 0.20, i.up));
 }
 

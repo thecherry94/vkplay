@@ -1,13 +1,14 @@
 // Clouds as seen from where we stand, kept as a map of the upper half of the sky
 // (base/clouds.h). For every direction it holds not a colour, but how much of
-// each light comes from there: of the sun's, of the sky's above, of what comes from below,
-// and how much of what is behind shows through. So a sun that turns red or a
+// each light comes from there: of the sun's and of the sky's above, how high the cloud is
+// that one sees, and how much of what is behind it shows through. So a sun that turns red or a
 // town that is switched on colours the clouds at once, although the map itself is
 // made anew only every four seconds, some tiles per frame. (Gran Turismo 7, 2023.)
 //   cs_lumps, cs_wisps   the two noises, once
 //   cs_clouds            some tiles of the map
 //   cs_shade             how much sun they leave to each place of the land
 import cloud_light;
+import cloud_map;
 import cloud_shape;
 import half_float;
 
@@ -21,7 +22,7 @@ struct CloudFrame {
     uint2* map;                  // of the size below, two halves in each number
     uint2* unused;
     float4 to_light;             // sun or moon; w: height of the eye, kilometres
-    uint4 size;                  // of the map: width, height; number of the first piece, how many; a piece is a quarter of a row of tiles
+    uint4 size;                  // of the map: width, height; number of the first piece, how many; a piece is a quarter of the tiles in a row
     uint4 more;                  // x: deliberate mistake; y: patience, for tests: so many times more steps, and shorter ones
     float4 land;                 // cs_shade: xy: the corner of its map, z: how wide a texel is, in kilometres
 };
@@ -129,23 +130,17 @@ float way_up_to(float height, float up, float top)       // kilometres until a r
     return -r * up + sqrt(max(r * r * up * up + (top - height) * (2 * EARTH + top + height), 0));
 }
 
-float3 tile_direction(uint2 texel, uint2 size)
-{
-    const float down = 0.5 * PI * (float(texel.y) + 0.5) / float(size.y), bearing = 2 * PI * ((float(texel.x) + 0.5) / float(size.x) - 0.5);
-    return float3(sin(down) * sin(bearing), cos(down), -sin(down) * cos(bearing));
-}
-
 // book-begin: march
-// One walk through the layer. x: of the sun's light, y: of the light from above,
-// z: of that from below, w: what shows through.
+// One walk through the layer. x: of the sun's light, y: of the light from above, z: how high in the layer the cloud is that one sees, 0 to 1,
+// w: what shows through. Of the light from below nothing has to be said: whatever does not show through is lit from one of the two sides.
 float4 look_through(CloudFrame* f, float3 d, float start)
 {
     const CloudField field = f->field;
     const float eye = f->to_light.w, first = way_up_to(eye, d.y, field.layer.x - 0.06), last = min(way_up_to(eye, d.y, field.layer.x + field.layer.y), first + 40);
     const float cosine = dot(d, f->to_light.xyz), steep = steepness(f->to_light.y);
     const uint mistake = f->more.x, patience = 1 + min(f->more.y, 7);
-    float3 light = 0;
-    float through = 1, t = first + start * 0.03;
+    float2 light = 0;
+    float through = 1, t = first + start * 0.03, high = 0, nearest = -10, passed = 0;       // passed: the height at which this ray came closest to a cloud
     for (uint i = 0; i < STEPS * patience && through > 0.01 && t < last; ++i) {
         const float height = height_after(eye, d.y, t);
         const float2 place = d.xz * t;
@@ -153,6 +148,10 @@ float4 look_through(CloudFrame* f, float3 d, float start)
         const Inside at = inside_at(lumps, around, field, place, height, cover);
         // In clear air as far as the next cloud is away at least; in a cloud and at its edge steps of eight metres, further away as long as a texel is wide.
         const float least = max(0.008, 0.0025 * t) / patience;
+        if (at.s > nearest) {
+            nearest = at.s;
+            passed = height;
+        }
         if (at.s < 0) {
             t += clamp(mistake == kStepsRunOut ? 0 : to_the_next(at), least, 0.4);
             continue;
@@ -167,10 +166,13 @@ float4 look_through(CloudFrame* f, float3 d, float start)
         const float over = max(at.top - at.up, 0) * lost_at(field, 0.5 * (at.top + at.up)), under = max(at.up, 0) * lost_at(field, 0.5 * at.up), above = share_from_above(over, under);
         const float kept = exp(-thick * length), here = through * (1 - kept);
         // The light of a step is that in its middle, not at its brighter end.
-        light += here * float3(light_through(before + 0.5 * thick * length, behind, others, cosine, steep, field.offset.w), above, 1 - above);
+        light += here * float2(light_through(before + 0.5 * thick * length, behind, others, cosine, steep, field.offset.w), above);
+        high += here * height;
         through *= kept;
     }
-    return float4(light, through);
+    // Beside a cloud the sky is as high as the cloud: so its edge moves with it.
+    const float seen = 1 - through > 0.02 ? high / (1 - through) : passed;
+    return float4(light, saturate((seen - field.layer.x) / field.layer.y), through);
 }
 // book-end: march
 
@@ -181,7 +183,7 @@ uint2 packed(float4 v)
     return uint2(a.x | (a.y << 16), a.z | (b.x << 16));
 }
 
-// Tiles of 8 x 8. Neighbours in a row have their turn far apart in height, so that every
+// Tiles of 8 x 8. A piece is every fourth tile of a row, and neighbours have their turn far apart in height, so that every
 // frame has as much of the zenith as of the horizon and none takes longer.
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -190,9 +192,9 @@ void cs_clouds(uint3 id : SV_GroupThreadID, uint3 group : SV_GroupID)
     CloudFrame* f = push.frame;
     const uint2 size = f->size.xy, tiles = size / 8;
     if (group.y >= f->size.w || group.x >= tiles.x / 4) return;
-    const uint piece = group.y + f->size.z, column = group.x + (piece & 3) * (tiles.x / 4);
+    const uint piece = group.y + f->size.z, column = 4 * group.x + (piece & 3);
     const uint2 tile = uint2(column, (piece / 4 + column * 29) % tiles.y), texel = tile * 8 + id.xy;
-    const float3 d = tile_direction(texel, size);
+    const float3 d = cloud_map_direction((float2(texel) + 0.5) / float2(size));
     const float start = frac(52.9829189 * frac(dot(float2(texel), float2(0.06711056, 0.00583715))));     // Jimenez 2014: neighbours begin at different places
     f->map[texel.y * size.x + texel.x] = packed(d.y < 0.002 ? float4(0, 0, 0, 1) : look_through(f, d, start));
 }

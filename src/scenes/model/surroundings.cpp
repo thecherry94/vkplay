@@ -95,7 +95,8 @@ bool surroundings_draw(Gpu& gpu, Surroundings& sky, const SceneFrame& frame, Mod
     if (settings.hold >= 0.0f) settings.day_hours = speed * settings.hold / 3600.0, sky.wind_seconds = wind * settings.hold;
     else if (sky.frames++ > 0) settings.day_hours += speed * frame.dt / 3600.0, sky.wind_seconds += wind * frame.dt;
 
-    const DaySettings wanted = day_wanted(sky, settings, rains);
+    DaySettings wanted = day_wanted(sky, settings, rains);
+    if (mistake != kBreakSkyStaysBehind) wanted.eye = {frame.camera_position.x, frame.camera_position.z};
     DaySky& day = sky.day;
     sky.moment = day_moment(day.air_tables, wanted, day.night_colours);
     sky.shade = {};
