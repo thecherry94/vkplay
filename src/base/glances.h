@@ -30,7 +30,7 @@ constexpr std::array<float, 2> kLooksFor = {1.0f, 1.8f}, kLeavesAlone = {6.0f, 1
 // book-end: glance-numbers
 
 struct Face {
-    // Numbers of AnimationData::nodes. What hangs on the head lies between it and `end`; `on_head` says for each of those whether it does.
+    // Numbers of AnimationData::nodes. What hangs on the head lies between it and `end`; `on_head` says for each of those, the head included, whether it does.
     uint32_t head = 0, end = 0;
     std::vector<bool> on_head;
     struct Eye {

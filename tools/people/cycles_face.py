@@ -32,11 +32,14 @@ CAST = ROOT / "assets/downloaded/people"
 TOWN = ROOT / "assets/models/town"
 SIZE, SAMPLES = (1920, 1080), 1024
 CROP = (480, 400)                       # pixels around the face
+VARIANTS = ("today", "cornea", "lobes", "walk", "all")
 
 # Who stands where: body, movement and its second, place and yaw of the feet; camera (as our --camera); exposure in stops; the sun, its height and
-# where it stands (degrees, clockwise from our -z), or None for our night. The coordinates are ours: y up. The places are those of tools/films/faces.py.
+# where it stands (degrees, clockwise from our -z), or None for our night. The coordinates are ours: y up. B and C are places of tools/films/faces.py; S is a stall
+# on the square, with many small lamps.
 CLIPS = {
     "B": ("woman_boots", "idle_look_around_01", 0.4, (14.15, 0.112, -21.14), 45, (13.05, 1.72, -22.05, -130, -1), 1.5, None),
+    "S": ("woman_leather", "idle_look_around_03", 0.3, (40.60, 0, -28.20), -52, (42.05, 1.60, -28.60, 103, 0), 1.5, None),
     "C": ("woman_boots", "idle_look_around_01", 0.4, (39.3, 0, -82.0), 0, (38.35, 1.66, -83.15, -140, -1), -0.8, (9.5, 182)),
 }
 
@@ -257,6 +260,17 @@ def tonemapped(light, stops):
     return (np.where(c <= 0.0031308, 12.92 * c, 1.055 * c ** (1 / 2.4) - 0.055) * 255 + 0.5).astype(np.uint8)
 
 
+def beside(out):
+    """All pictures there are, one next to the other, as beside.png: the head alone, pixel for pixel."""
+    there = [Image.open(out / f"{what}.png") for what in VARIANTS if (out / f"{what}.png").exists()]
+    wide, high = 224, 280
+    left, top = (CROP[0] - wide) // 2, int(CROP[1] * 0.42 - high * 0.45)
+    row = Image.new("RGB", (wide * len(there), high))
+    for i, picture in enumerate(there):
+        row.paste(picture.crop((left, top, left + wide, top + high)), (i * wide, 0))
+    row.save(out / "beside.png")
+
+
 def draw(file):
     scene = bpy.context.scene
     scene.render.filepath = str(file)
@@ -323,7 +337,7 @@ def main():
 
     skin = [i for i, m in enumerate(mesh.data.materials) if m and m.name.split(".")[0].endswith((" head", " hands"))]
     given = {i: mesh.data.materials[i] for i in skin}
-    for what in asked.get("only", "today,cornea,lobes,walk,all").split(","):
+    for what in asked.get("only", ",".join(VARIANTS)).split(","):
         for i in skin:
             mesh.data.materials[i] = given[i].copy()
         change_face(what, [mesh.data.materials[i] for i in skin], eyes)
@@ -331,6 +345,7 @@ def main():
         np.save(out / f"{what}.npy", light)
         Image.fromarray(tonemapped(light, stops + float(asked.get("stops", 0)))).save(out / f"{what}.png")
         print(f"{what}: {out / what}.png", flush=True)
+    beside(out)
 
 
 main()

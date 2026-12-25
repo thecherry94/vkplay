@@ -42,10 +42,10 @@ foreach(case "always;1;0" "unseen;0;0" "break_567;0;567")
     endif()
 endforeach()
 
-# Somebody waits before the arcade of the town and looks at the camera that comes close (base/glances.h; what it looks like is tested without
+# Somebody stands at a stall of the town and looks at the camera that is suddenly there (base/glances.h; what it looks like is tested without
 # a card). Two frames in flight must not share what follows from it; and there must be something to see.
-set(glance_scene --model ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf --validate --camera 13.05,1.72,-22.05,-130,-1 --size 640x360 --frames 90
-    --set people=1 --set sun_strength=0 --set exposure=1.5 --set time=30 --set time=-1@1)
+set(glance_scene --model ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf --validate --camera 42.05,1.60,-28.60,103,0 --size 640x360 --frames 70
+    --set people=1 --set sun_strength=0 --set exposure=1.5)
 vkplay_run_test(people_gpu_glance CODE 0 ARGS ${glance_scene} --set glances=1 --screenshot ${TEST_OUT}/people_gpu_glance.png)
 vkplay_run_test(people_gpu_glance_late CODE 0 ARGS ${glance_scene} --set glances=1 --late --screenshot ${TEST_OUT}/people_gpu_glance_late.png)
 vkplay_run_test(people_gpu_glance_off CODE 0 ARGS ${glance_scene} --screenshot ${TEST_OUT}/people_gpu_glance_off.png)

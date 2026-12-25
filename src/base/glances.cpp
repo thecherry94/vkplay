@@ -14,7 +14,7 @@ constexpr double kLeap = 1.0;              // seconds: if the clock jumps furthe
 constexpr vec3 kUp(0, 1, 0), kRight(1, 0, 0), kAhead(0, 0, -1);
 
 float ease(float x) { x = std::clamp(x, 0.0f, 1.0f); return x * x * x * (10 + x * (6 * x - 15)); }     // begins and ends without a jerk
-// An eye jumps: the further, the longer it takes, but never a tenth of a second (Collewijn 1988).
+// An eye jumps: the further, the longer it takes; 30 degrees in a tenth of a second (Collewijn 1988).
 float jump_takes(float degrees) { return 0.023f + 0.0027f * degrees; }
 
 // Degrees to the left, and up.
@@ -82,7 +82,7 @@ void look(const Face& face, const Glance& glance, double time, std::vector<glm::
     const vec2 limits(kHeadTurns, kHeadNods);
     const quat head = before * turn(limits * glm::tanh(kHeadShare * direction(glance.at) / limits) * (mistake == kBreakHeadAtOnce ? share(0, 0.06f) : share(kHeadWaits, kHeadTakes)));
     const vec3 neck = place(worlds[face.head]);
-    for (uint32_t i = face.head; i < face.end; ++i) if (i == face.head || face.on_head[i - face.head]) turn_around(neck, head * glm::inverse(before), worlds[i]);
+    for (uint32_t i = face.head; i < face.end; ++i) if (face.on_head[i - face.head]) turn_around(neck, head * glm::inverse(before), worlds[i]);
 
     // The eyes make up for the rest, while the head is on its way there and also on its way back: first they rest on the visitor, and then on
     // whatever they would be looking at without them.

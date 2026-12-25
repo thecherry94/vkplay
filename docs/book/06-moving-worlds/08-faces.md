@@ -9,8 +9,8 @@ Whoever stood in our town was alive. Whoever walked there stared ahead like a ma
 
 {{figure: figures/06-faces.png}}
 
-    python3 tools/films/faces.py film today D --program build/before/vkplay        (left; or with --set break=620)
-    python3 tools/films/faces.py film looks D -- glances=1                         (the others)
+    python3 tools/films/faces.py film today D --moments 4.5,5.3,6.2,6.8 -- break=620           (above)
+    python3 tools/films/faces.py film looks D --moments 4.5,5.3,6.2,6.8 -- glances=1@330       (below)
 
 (The people are from Microsoft's Rocketbox library, MIT licence.)
 
@@ -54,9 +54,25 @@ cuts into it. The lower lid goes half as far. While the eyes are closed, both do
 **What it depends on.** Everything our people do follows from the clock. This follows from the clock and from the way of the camera, and so it needs a memory: when did the look begin, when will it end? The memory holds moments of the clock and nothing that counts pictures.
 So the same clock and the same way make the same film, at any speed. Where the clock stands, somebody who is just looking at you goes on looking at the place where you were. You walk around a statue.
 
-**What it costs.** Nothing on the card: these joints were bent before. On the processor the poses of all 21 take COST.
+**What it costs.** Nothing on the card: these joints were bent before. On the processor the poses of everybody in the town take 0.18 ms instead of 0.17. Noticing somebody takes a thousandth of a millisecond, and five while three people look.
 
-**What we do not know.** COURSE
+**What would a better face bring?** Three things are said to give away a rendered face: eyes without a point of light, skin that shines like plastic, and no light below the skin. Each of them is days of work. So before we write any of it, we asked what one would see. Blender's Cycles is a
+path tracer that takes as long as it likes. It got our town, our lamps, one of our people and our camera, and drew the same picture five times:
+
+{{figure: figures/06-face-cycles.png}}
+
+    blender --background --factory-startup -t 4 --python tools/people/cycles_face.py -- out/cycles clip=C       (or clip=B)
+
+| changed | before the arcade at night (B) | with the low sun behind (C) |
+|---|---|---|
+| the front of the eye curved like a real one, 7.8 mm instead of 15.6 | 0.1 | 0.1 |
+| two kinds of shine, 2.8 % instead of 4 | 2.9 | 2.3 |
+| light that walks about below the skin | 4.0 | 4.0 |
+
+The numbers are mean differences of the face in steps of 255. Side by side, and as large as in a film, nobody could tell the five pictures before the arcade apart. With the sun behind her one thing can be seen at once: light under the skin makes the ear glow red. The other two cannot be seen there either.
+What does catch the eye is the hair. It is painted on the head, and in the sun it shines like a bald one.
+
+By the way, the first of these pictures had a mistake in it: the curved eye pointed into the head, and mirrored nothing. *That* one saw at any size, because both eyes were black. So it matters how bright an eye is. How sharp the point of light in it is matters less.
 
 ## In our code
 
@@ -88,7 +104,7 @@ Whether it is right, on the processor, for everybody in a scene:
   31 times a minute. People do so 17 times at rest and 26 in a conversation, and the one with 31 talks.
 - No eye turns by more than 26 degrees as recorded, or 30 when somebody comes close.
 - No two people blink in step: of ten blinks of somebody, less than one falls by chance within a tenth of a second of one of somebody else, and more than three are a mistake.
-- Then somebody walks around each of them, once in seven seconds. They look at him 20 to 38 times, and it never makes the head's speed change by more than 0.4 degrees from one picture to the next beyond what is in the recording.
+- Then somebody walks around each of them, once in seven seconds. They look at him 20 to 38 times, let go of him when he is 59 to 64 degrees to the side, and it never makes the head's speed change by more than 0.4 degrees from one picture to the next beyond what is in the recording.
 
 `glances` tests the same with a face of nine joints, all of them askew: somebody passes, walks around, stares for three minutes, comes as a cat, flies past, stands behind; the clock stops, jumps back, or is no number. `people` tests what is borrowed, with a person of 18 joints. On the card,
 `people_gpu_glance_late` wants the same picture when two frames are in flight. (Whoever has not fetched the people has only the two tests with made faces.)
@@ -99,7 +115,7 @@ To see it: `python3 tools/films/faces.py film <name>`, four films of ten seconds
 |---|---|---|
 | 620 | nobody borrows a face | `people`, `people_faces_break_620`: 0 blinks |
 | 621 | all borrow the same moment | `people`, `people_faces_break_621`: 32 blinks of 32 in step |
-| 622 | whoever is looked at is followed all around the head | `glances`, `people_faces_break_622` |
+| 622 | whoever is looked at is followed all around the head | `glances`, `people_faces_break_622`: over 100 degrees |
 | 623 | the head goes with the eyes, as quickly | `glances`, `people_faces_break_623`: 12 degrees |
 | 624 | eyes follow the camera although the clock stands | `glances` |
 | 625 | lids stay when the eyes look down | `glances` |
