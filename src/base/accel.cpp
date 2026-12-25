@@ -69,16 +69,7 @@ bool safe(const std::string& problem)
 bool create_aligned(Gpu& gpu, VkDeviceSize size, VkDeviceSize alignment, VkBufferUsageFlags usage, bool host_visible,
                     GpuBuffer& out)
 {
-    const VkBufferCreateInfo info = {
-        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-        .size = size,
-        .usage = usage | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
-    };
-    VmaAllocationCreateInfo alloc = {.usage = VMA_MEMORY_USAGE_AUTO};
-    if (host_visible) alloc.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
-    out.size = size;
-    return ok(vmaCreateBufferWithAlignment(gpu.allocator, &info, &alloc, alignment, &out.buffer, &out.allocation, nullptr),
-              "creating a buffer");
+    return buffer_create(gpu, size, usage | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, host_visible, out, alignment);
 }
 
 void barrier(VkCommandBuffer cmd, VkPipelineStageFlags2 src_stage, VkAccessFlags2 src_access,
@@ -165,11 +156,9 @@ bool Builder::describe()
                                  plan.baked.data(), plan.baked.size() * sizeof(glm::vec3), baked)) {
         return false;
     }
-    const auto memory = [&](const GpuBuffer& buffer) {
-        return buffer.buffer ? AccelMemory{buffer_address(gpu, buffer), buffer.size} : AccelMemory{};
-    };
+    const auto memory = [](const GpuBuffer& buffer) { return AccelMemory{buffer.address, buffer.size}; };
     // Only the positions: the attributes behind them are no business of a build.
-    const AccelInputs inputs = {{buffer_address(gpu, model.vertices), model.position_bytes}, memory(model.indices), memory(baked)};
+    const AccelInputs inputs = {{model.vertices.address, model.position_bytes}, memory(model.indices), memory(baked)};
     blas = accel_describe(plan, inputs);
     return safe(accel_inputs_problem(data, blas, inputs));
 }
@@ -218,7 +207,7 @@ bool Builder::make_bent()
     if (!create_aligned(gpu, bent.places.size, alignment, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false, bent.scratch)) return false;
     log_info("{} structures bend, {:.2f} MiB and {:.2f} MiB to work with", bent.blas.size(), static_cast<double>(bent.memory.size) / (1024.0 * 1024.0),
              static_cast<double>(bent.scratch.size) / (1024.0 * 1024.0));
-    return safe(accel_scratch_problem(bent.blas, bent.places, {buffer_address(gpu, bent.scratch), bent.scratch.size}, alignment));
+    return safe(accel_scratch_problem(bent.blas, bent.places, {bent.scratch.address, bent.scratch.size}, alignment));
 }
 // book-end: make-bent
 
@@ -240,7 +229,7 @@ bool Builder::build_micromap()
     const auto upload = [&](const auto& items, VkBufferUsageFlags usage, GpuBuffer& buffer) {
         const VkDeviceSize bytes = items.size() * sizeof(items[0]);
         return create_aligned(gpu, bytes, kInputAlignment, usage, true, buffer) && buffer_write(gpu, buffer, items.data(), bytes) &&
-               (buffer_address(gpu, buffer) % kInputAlignment == 0 || safe("an opacity buffer is misaligned"));
+               (buffer.address % kInputAlignment == 0 || safe("an opacity buffer is misaligned"));
     };
     if (!upload(opacity.data, input, opacity_data) || !upload(opacity.maps, input, opacity_list) ||
         !upload(opacity.indices, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR, opacity_indices)) {
@@ -253,8 +242,8 @@ bool Builder::build_micromap()
         .mode = VK_BUILD_MICROMAP_MODE_BUILD_EXT,
         .usageCountsCount = static_cast<uint32_t>(opacity.usage.size()),
         .pUsageCounts = opacity.usage.data(),
-        .data = {.deviceAddress = buffer_address(gpu, opacity_data)},
-        .triangleArray = {.deviceAddress = buffer_address(gpu, opacity_list)},
+        .data = {.deviceAddress = opacity_data.address},
+        .triangleArray = {.deviceAddress = opacity_list.address},
         .triangleArrayStride = sizeof(VkMicromapTriangleEXT),
     };
     VkMicromapBuildSizesInfoEXT size = {.sType = VK_STRUCTURE_TYPE_MICROMAP_BUILD_SIZES_INFO_EXT};
@@ -272,10 +261,10 @@ bool Builder::build_micromap()
     };
     if (!ok(vkCreateMicromapEXT(gpu.device, &create, nullptr, &out.micromap), "creating a micromap")) return false;
     info.dstMicromap = out.micromap;
-    info.scratchData.deviceAddress = buffer_address(gpu, opacity_scratch);
+    info.scratchData.deviceAddress = opacity_scratch.address;
     if (info.scratchData.deviceAddress % alignment != 0) return safe("the micromap's working memory is misaligned");
 
-    const AccelMemory indices = {buffer_address(gpu, opacity_indices), opacity_indices.size};
+    const AccelMemory indices = {opacity_indices.address, opacity_indices.size};
     accel_attach_opacity(plan, opacity, indices.address, out.micromap, blas);
     if (!safe(accel_opacity_problem(plan, opacity, indices, out.micromap, blas))) return false;
     log_info("opacity micromaps: {} of {} masked triangles have one, {:.2f} MiB, {:.1f} % of the area needs no shader",
@@ -319,7 +308,7 @@ bool Builder::build_loose()
     const VkDeviceSize alignment = limits.minAccelerationStructureScratchOffsetAlignment;
     const AccelScratch places = accel_place_scratch(blas, alignment, kScratchBudget);
     if (!create_aligned(gpu, places.size, alignment, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false, scratch)) return false;
-    const VkDeviceAddress scratch_address = buffer_address(gpu, scratch);
+    const VkDeviceAddress scratch_address = scratch.address;
     if (!safe(accel_scratch_problem(blas, places, {scratch_address, scratch.size}, alignment))) return false;
     const uint32_t count = static_cast<uint32_t>(blas.size());
     const VkQueryPoolCreateInfo query_info = {
@@ -436,8 +425,8 @@ bool Builder::make_turns()
         buffer_destroy(gpu, first);
         if (!listed) return false;
         checks.push_back({
-            .list = {buffer_address(gpu, turn.list), turn.list.size},
-            .scratch = {buffer_address(gpu, turn.scratch), turn.scratch.size},
+            .list = {turn.list.address, turn.list.size},
+            .scratch = {turn.scratch.address, turn.scratch.size},
             .structure = {structure_address(gpu, turn.tlas), size.accelerationStructureSize},
             .scratch_needed = scratch,
             .structure_needed = size.accelerationStructureSize,
@@ -470,9 +459,9 @@ bool Builder::build_tlas()
         !buffer_write(gpu, instances, placed.data(), bytes)) {
         return false;
     }
-    if (buffer_address(gpu, instances) % kInstanceAlignment != 0) return safe("the list of objects is misaligned");
+    if (instances.address % kInstanceAlignment != 0) return safe("the list of objects is misaligned");
 
-    const VkAccelerationStructureGeometryKHR geometry = list_geometry(buffer_address(gpu, instances));
+    const VkAccelerationStructureGeometryKHR geometry = list_geometry(instances.address);
     VkAccelerationStructureBuildGeometryInfoKHR info = top_build_info(geometry);
     VkAccelerationStructureBuildSizesInfoKHR size = {.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR};
     vkGetAccelerationStructureBuildSizesKHR(gpu.device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &info, &count, &size);
@@ -485,7 +474,7 @@ bool Builder::build_tlas()
         return false;
     }
     info.dstAccelerationStructure = out.tlas;
-    info.scratchData.deviceAddress = buffer_address(gpu, tlas_scratch);
+    info.scratchData.deviceAddress = tlas_scratch.address;
     if (info.scratchData.deviceAddress % limits.minAccelerationStructureScratchOffsetAlignment != 0) {
         return safe("the working memory is misaligned");
     }
@@ -545,14 +534,14 @@ bool accel_build(Gpu& gpu, const ModelData& data, const Model& model, SceneAccel
 }
 
 // book-begin: accel-bend
-bool accel_bend(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t every, std::span<const Bending> bending, uint32_t turns)
+bool accel_bend(SceneAccel& accel, VkCommandBuffer cmd, uint32_t every, std::span<const Bending> bending, uint32_t turns)
 {
     AccelBent& bent = accel.bent;
     if (bending.size() > bent.blas.size()) return safe("nobody knows which structures bend");
     const auto [rests, builds] = accel_bend_work(bent.ages, bent.triangles, bent.turns, bending, turns, every);
     if (!safe(accel_bend_problem(bent.ages, builds, bent.blas.size()))) return false;
     const VkAccelerationStructureKHR* structures = accel.blas.data() + (accel.blas.size() - bent.blas.size());
-    const VkDeviceAddress scratch = buffer_address(gpu, bent.scratch);
+    const VkDeviceAddress scratch = bent.scratch.address;
 
     // The frame before may still trace rays through these structures, or build
     // its top level from them, and its builds have used the same working memory.
@@ -595,7 +584,7 @@ VkAccelerationStructureKHR accel_move(Gpu& gpu, SceneAccel& accel, VkCommandBuff
         barrier(cmd, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, kBuild, VK_ACCESS_2_SHADER_READ_BIT);
     }
 
-    const VkAccelerationStructureGeometryKHR geometry = list_geometry(buffer_address(gpu, turn.list));
+    const VkAccelerationStructureGeometryKHR geometry = list_geometry(turn.list.address);
     VkAccelerationStructureBuildGeometryInfoKHR info = top_build_info(geometry, true);
     info.dstAccelerationStructure = turn.tlas;
     const bool refit = accel_may_refit(moving, turn.placed, turn.age, every);
@@ -605,7 +594,7 @@ VkAccelerationStructureKHR accel_move(Gpu& gpu, SceneAccel& accel, VkCommandBuff
     }
     turn.age = refit ? turn.age + 1 : 0;
     turn.placed = moving;
-    info.scratchData.deviceAddress = buffer_address(gpu, turn.scratch);
+    info.scratchData.deviceAddress = turn.scratch.address;
     const VkAccelerationStructureBuildRangeInfoKHR range = {.primitiveCount = accel.objects};
     const VkAccelerationStructureBuildRangeInfoKHR* ranges = &range;
     // Before: the bottom levels, in the first frame. This slot's structure

@@ -292,7 +292,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
                 .indices = scene.indices,
                 .instances = scene.instances,
                 .materials = scene.materials,
-                .counters = buffer_address(gpu, paths.counters[slot]),
+                .counters = paths.counters[slot].address,
                 .environment = scene.environment,
                 .triangles = scene.triangles,
                 .first_triangles = scene.first_triangles,
@@ -393,7 +393,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
         for (const VkRect2D& area : areas) {
             for (const PathBand& band : realtime_bands(area.extent, s)) {
-                const PathsPush push = {buffer_address(gpu, paths.frames[slot]), static_cast<uint32_t>(area.offset.y) + band.first_row, band.row_count,
+                const PathsPush push = {paths.frames[slot].address, static_cast<uint32_t>(area.offset.y) + band.first_row, band.row_count,
                                         static_cast<uint32_t>(area.offset.x), area.extent.width};
                 vkCmdPushConstants(cmd, paths.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
                 vkCmdDispatch(cmd, (area.extent.width + 7) / 8, (band.row_count + rows - 1) / rows, 1);
@@ -425,7 +425,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
         if (coloured_sun && pipeline == trace.mirrors) compute_barrier(cmd);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
         for (const PathBand& band : realtime_bands(extent, s)) {
-            const PathsPush push = {buffer_address(gpu, paths.frames[slot]), band.first_row, band.row_count};
+            const PathsPush push = {paths.frames[slot].address, band.first_row, band.row_count};
             vkCmdPushConstants(cmd, paths.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
             vkCmdDispatch(cmd, (extent.width + 7) / 8, (band.row_count + group_rows - 1) / group_rows, 1);
         }
@@ -482,7 +482,7 @@ bool realtime_compose(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, uint3
                                           .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER, .pImageInfo = &between};
     vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, paths.layout, 1, 1, &sampler);
     const auto dispatch = [&](VkPipeline pipeline, uint32_t level) {
-        const PathsPush push = {buffer_address(gpu, paths.frames[slot]), level, 0};
+        const PathsPush push = {paths.frames[slot].address, level, 0};
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
         vkCmdPushConstants(cmd, paths.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
         const uint32_t pixels = 8u << level;        // of the first level, in a group

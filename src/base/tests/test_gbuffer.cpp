@@ -119,8 +119,8 @@ bool Probe::run(VkPipeline pipeline, const CameraPose& pose, std::vector<Result>
     const glm::mat4 proj =
         camera_projection(pose.fov_y, static_cast<float>(extent.width) / static_cast<float>(extent.height));
     const Params p = {proj * view, view_rays(view, proj, pose.position, extent)};
-    const Push push = {buffer_address(gpu, params), buffer_address(gpu, corners), buffer_address(gpu, texels),
-                       buffer_address(gpu, results)};
+    const Push push = {params.address, corners.address, texels.address,
+                       results.address};
     out.resize(pixels());
     return buffer_write(gpu, params, &p, sizeof(p)) && gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
         gbuffer_begin(cmd, gbuffer, hdr);

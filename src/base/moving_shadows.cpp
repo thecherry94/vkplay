@@ -44,11 +44,11 @@ void for_each_image(MovingShadows& s, Use use)
     }
 }
 
-void run(Gpu& gpu, const MovingShadows& s, VkCommandBuffer cmd, uint32_t slot, VkPipeline pipeline, VkExtent2D extent, uint32_t number,
+void run(const MovingShadows& s, VkCommandBuffer cmd, uint32_t slot, VkPipeline pipeline, VkExtent2D extent, uint32_t number,
          std::initializer_list<PassImage> images)
 {
     pass_images_push(cmd, s.layout, images);
-    const Push push = {buffer_address(gpu, s.frames[slot]), 1 << number, number};
+    const Push push = {s.frames[slot].address, 1 << number, number};
     vkCmdPushConstants(cmd, s.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
     vkCmdDispatch(cmd, (extent.width + 7) / 8, (extent.height + 7) / 8, 1);
@@ -167,28 +167,28 @@ void moving_shadows_find(Gpu& gpu, MovingShadows& s, VkCommandBuffer cmd, uint32
     }
     gbuffer_push(cmd, s.layout, 1, gbuffer, hdr, motion);
 
-    run(gpu, s, cmd, slot, s.to_tiles, tiles, 0,
+    run(s, cmd, slot, s.to_tiles, tiles, 0,
         {{kLostLight, &signals.lost_light}, {kWholeLight, &signals.whole_light}, {kShadowWay, &signals.shadow_way},
          {kOutGuide, &kept.guide, true}, {kOutLost, &s.lost[0], true}, {kOutWhole, &s.whole[0], true}, {kOutWays, &s.ways[0], true}});
     // First where the shadows come from, for that says how widely the light may be averaged.
     uint32_t from = 0;
     for (uint32_t i = 0; i < checked.passes; ++i, from = 1 - from) {
-        run(gpu, s, cmd, slot, s.average_ways, tiles, i, {{kInGuide, &kept.guide}, {kInWays, &s.ways[from]}, {kOutWays, &s.ways[1 - from], true}});
+        run(s, cmd, slot, s.average_ways, tiles, i, {{kInGuide, &kept.guide}, {kInWays, &s.ways[from]}, {kOutWays, &s.ways[1 - from], true}});
     }
     const GpuImage* ways = &s.ways[from];
     from = 0;
     for (uint32_t i = 0; i < checked.passes; ++i, from = 1 - from) {
-        run(gpu, s, cmd, slot, s.widen, tiles, i,
+        run(s, cmd, slot, s.widen, tiles, i,
             {{kInGuide, &kept.guide}, {kInWays, ways}, {kInLost, &s.lost[from]}, {kInWhole, &s.whole[from]}, {kOutLost, &s.lost[1 - from], true},
              {kOutWhole, &s.whole[1 - from], true}});
     }
-    run(gpu, s, cmd, slot, s.remember, tiles, 0,
+    run(s, cmd, slot, s.remember, tiles, 0,
         {{kInGuide, &kept.guide}, {kInWays, ways}, {kInLost, &s.lost[from]}, {kInWhole, &s.whole[from]}, {kPastGuide, &past.guide},
          {kPastLost, &past.lost}, {kPastWhole, &past.whole}, {kOutLost, &kept.lost, true}, {kOutWhole, &kept.whole, true}});
-    run(gpu, s, cmd, slot, s.find_left, pixels, 0,
+    run(s, cmd, slot, s.find_left, pixels, 0,
         {{kDiffuse, light.diffuse}, {kSpecular, light.specular}, {kInLost, &kept.lost}, {kInWhole, &kept.whole},
          {kPane, now.panes ? &signals.pane : &signals.lost_light}, {kOutLeft, &s.left[0], true}});      // something has to be bound
-    run(gpu, s, cmd, slot, s.even, pixels, 0, {{kInLeft, &s.left[0]}, {kOutLeft, &s.left[1], true}});
+    run(s, cmd, slot, s.even, pixels, 0, {{kInLeft, &s.left[0]}, {kOutLeft, &s.left[1], true}});
     gpu_timer_end(timers, cmd, timer);
 
     s.newest = 1 - s.newest;
@@ -196,7 +196,7 @@ void moving_shadows_find(Gpu& gpu, MovingShadows& s, VkCommandBuffer cmd, uint32
 }
 // book-end: find
 
-void moving_shadows_lay(Gpu& gpu, MovingShadows& s, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer,
+void moving_shadows_lay(MovingShadows& s, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer,
                         const GpuImage& picture)
 {
     const uint32_t timer = gpu_timer_begin(timers, cmd, "lay shadows");
@@ -205,6 +205,6 @@ void moving_shadows_lay(Gpu& gpu, MovingShadows& s, VkCommandBuffer cmd, uint32_
     const VkWriteDescriptorSet sampler = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstBinding = kBetween, .descriptorCount = 1,
                                           .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER, .pImageInfo = &between};
     gbuffer_push(cmd, s.layout, 1, gbuffer, picture, {&sampler, 1});
-    run(gpu, s, cmd, slot, s.lay, picture.extent, 0, {{kInLeft, &s.left[1]}});
+    run(s, cmd, slot, s.lay, picture.extent, 0, {{kInLeft, &s.left[1]}});
     gpu_timer_end(timers, cmd, timer);
 }

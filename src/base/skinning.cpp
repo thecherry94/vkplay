@@ -90,10 +90,10 @@ bool skinning_record(Gpu& gpu, Skinning& skinning, VkCommandBuffer cmd, uint32_t
     barrier(cmd, kCompute | kVertex | kBuild | VK_PIPELINE_STAGE_2_COPY_BIT, kWrite | VK_ACCESS_2_TRANSFER_WRITE_BIT, kCompute, kRead | kWrite);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, skinning.pipeline);
     SkinPush push = {
-        .rest = buffer_address(gpu, model.rest),
-        .joints = buffer_address(gpu, joints),
-        .vertices = buffer_address(gpu, model.vertices),
-        .ways = buffer_address(gpu, skinning.ways),
+        .rest = model.rest.address,
+        .joints = joints.address,
+        .vertices = model.vertices.address,
+        .ways = skinning.ways.address,
         .fresh = fresh || !skinning.written ? 1u : 0u,
         .mistake = mistake,
     };
@@ -110,14 +110,14 @@ bool skinning_record(Gpu& gpu, Skinning& skinning, VkCommandBuffer cmd, uint32_t
 }
 // book-end: record
 
-VkDeviceAddress skinning_ways(Gpu& gpu, const Skinning& skinning, uint32_t number, uint32_t turns)
+VkDeviceAddress skinning_ways(const Skinning& skinning, uint32_t number, uint32_t turns)
 {
     if (number >= skinning.starts.size() || skinning.starts[number] == kNoWay) return 0;
     const uint32_t turn = skinning.starts[number] >> kTurnShift, first = skinning.starts[number] & ((1u << kTurnShift) - 1);
-    return turn == 0 || (turn & turns) != 0 ? buffer_address(gpu, skinning.ways) + first * kWayBytes : 0;
+    return turn == 0 || (turn & turns) != 0 ? skinning.ways.address + first * kWayBytes : 0;
 }
 
-VkDeviceAddress skinning_ways_of_wind(Gpu& gpu, const Skinning& skinning, const Model& model)
+VkDeviceAddress skinning_ways_of_wind(const Skinning& skinning, const Model& model)
 {
-    return skinning.ways.buffer ? buffer_address(gpu, skinning.ways) + rest_vertices(model) * kWayBytes : 0;
+    return skinning.ways.buffer ? skinning.ways.address + rest_vertices(model) * kWayBytes : 0;
 }

@@ -190,7 +190,7 @@ void steam_trace(Gpu& gpu, Steam& steam, VkCommandBuffer cmd, uint32_t slot, Gpu
 {
     if (plumes.empty() || !(settings.amount > 0.0f) || !steam.cells.buffer) return;
     SteamFrame data = steam_frame(settings, plumes, air, view, light, scene, frame, !steam.fresh && frame > 0 ? &steam.past : nullptr, clock);
-    data.cells = buffer_address(gpu, steam.cells);
+    data.cells = steam.cells.address;
     buffer_write(gpu, steam.frames[slot], &data, sizeof(data));
     steam.traced = steam_turns(data);
     steam.drawn = data.options.z;

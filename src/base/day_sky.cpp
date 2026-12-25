@@ -296,24 +296,24 @@ void day_clouds(DayFrame& frame, const CloudTurns& turns, const CloudField& now,
 }
 
 // Where the shader finds what stays the same from frame to frame.
-static void fill_places(Gpu& gpu, const DaySky& sky, DayFrame& frame)
+static void fill_places(const DaySky& sky, DayFrame& frame)
 {
-    frame.view = buffer_address(gpu, sky.view);
-    frame.picture = buffer_address(gpu, sky.environment.buffer);
+    frame.view = sky.view.address;
+    frame.picture = sky.environment.buffer.address;
     frame.columns = frame.picture + sky.environment.columns_offset;
     frame.rows = frame.picture + sky.environment.rows_offset;
-    frame.night = buffer_address(gpu, sky.night);
-    frame.air.sunlight = buffer_address(gpu, sky.tables);
+    frame.night = sky.night.address;
+    frame.air.sunlight = sky.tables.address;
     frame.air.around = frame.air.sunlight + sky.air_tables.sunlight.size() * sizeof(vec4);
 }
 
-static void fill_clouds(Gpu& gpu, const DaySky& sky, uint32_t slot, DayFrame& frame, const DaySettings& s, const DayMoment& moment, uint32_t mistake)
+static void fill_clouds(const DaySky& sky, uint32_t slot, DayFrame& frame, const DaySettings& s, const DayMoment& moment, uint32_t mistake)
 {
     const CloudTurns& turns = sky.clouds.turns;
     day_clouds(frame, turns, cloud_field(s.clouds, s.wind_seconds, s.north), moment, mistake);
-    frame.older = buffer_address(gpu, sky.clouds.maps[turns.older]);
-    frame.newer = buffer_address(gpu, sky.clouds.maps[turns.newer]);
-    frame.report = buffer_address(gpu, sky.reports[slot]);
+    frame.older = sky.clouds.maps[turns.older].address;
+    frame.newer = sky.clouds.maps[turns.newer].address;
+    frame.report = sky.reports[slot].address;
 }
 
 // book-begin: cover
@@ -356,10 +356,10 @@ bool day_sky_clouds(Gpu& gpu, DaySky& sky, uint32_t slot, const DaySettings& set
     DayMoment moment;
     moment.to_light = to_light;
     DayFrame frame = day_frame(sky.air_tables.air, s, moment, 0);
-    fill_places(gpu, sky, frame);
-    fill_clouds(gpu, sky, slot, frame, s, moment, 0);
+    fill_places(sky, frame);
+    fill_clouds(sky, slot, frame, s, moment, 0);
     buffer_write(gpu, sky.frames[slot], &frame, sizeof(frame));
-    const VkDeviceAddress address = buffer_address(gpu, sky.frames[slot]);
+    const VkDeviceAddress address = sky.frames[slot].address;
     gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
         vkCmdPushConstants(cmd, sky.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(address), &address);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, sky.cover);
@@ -388,12 +388,12 @@ bool day_sky_draw(Gpu& gpu, DaySky& sky, VkCommandBuffer cmd, uint32_t slot, Gpu
     DayFrame frame = day_frame(sky.air_tables.air, settings, sky.painted, mistake);
     frame.work.x = work.first;
     frame.work.y = work.count;
-    fill_places(gpu, sky, frame);
-    if (clouds) fill_clouds(gpu, sky, slot, frame, s, sky.painted, mistake);
+    fill_places(sky, frame);
+    if (clouds) fill_clouds(sky, slot, frame, s, sky.painted, mistake);
     buffer_write(gpu, sky.frames[slot], &frame, sizeof(frame));
 
     const uint32_t timer = gpu_timer_begin(timers, cmd, "sky");
-    const VkDeviceAddress address = buffer_address(gpu, sky.frames[slot]);
+    const VkDeviceAddress address = sky.frames[slot].address;
     vkCmdPushConstants(cmd, sky.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(address), &address);
     const auto pass = [&](VkPipeline pipeline, uint32_t x, uint32_t y) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);

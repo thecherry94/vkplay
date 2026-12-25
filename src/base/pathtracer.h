@@ -30,7 +30,7 @@ struct PathEnvironment {
     glm::uvec4 size = {};
     glm::vec4 params = {};
 };
-PathEnvironment path_environment(Gpu& gpu, const Environment& environment);
+PathEnvironment path_environment(const Environment& environment);
 
 struct PathSettings {
     uint32_t bounces = 8;            // surfaces that scatter a path at most, 1 to kMaxBounces

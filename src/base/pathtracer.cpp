@@ -34,26 +34,10 @@ struct PathPush {
 
 constexpr uint32_t kWorldBinding = 0, kSumBinding = 1, kHdrBinding = 2;
 
-// Memory the GPU writes and the CPU reads.
+// What the GPU counts and the CPU reads.
 bool counters_create(Gpu& gpu, GpuBuffer& out)
 {
-    const VkBufferCreateInfo buffer_info = {
-        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-        .size = sizeof(PathCounters),
-        .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
-    };
-    const VmaAllocationCreateInfo alloc_info = {
-        .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT,
-        .usage = VMA_MEMORY_USAGE_AUTO,
-    };
-    VmaAllocationInfo info = {};
-    if (vmaCreateBuffer(gpu.allocator, &buffer_info, &alloc_info, &out.buffer, &out.allocation, &info) != VK_SUCCESS) {
-        log_error("cannot create the path tracer's counters");
-        out = {};
-        return false;
-    }
-    out.mapped = info.pMappedData;
-    out.size = sizeof(PathCounters);
+    if (!buffer_create_to_read(gpu, sizeof(PathCounters), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, out)) return false;
     std::memset(out.mapped, 0, sizeof(PathCounters));
     return vmaFlushAllocation(gpu.allocator, out.allocation, 0, VK_WHOLE_SIZE) == VK_SUCCESS;
 }
@@ -166,9 +150,9 @@ std::string path_settings_less(const PathSettings& wanted, const PathSettings& t
     return less;
 }
 
-PathEnvironment path_environment(Gpu& gpu, const Environment& environment)
+PathEnvironment path_environment(const Environment& environment)
 {
-    const EnvironmentRef ref = environment_ref(gpu, environment);
+    const EnvironmentRef ref = environment_ref(environment);
     return {ref.texels, ref.rows, ref.columns, ref.size, ref.params};
 }
 
@@ -297,7 +281,7 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
     if (!tracer.used || std::memcmp(&frame, &tracer.last, sizeof(frame)) != 0) tracer.progress = {};
     tracer.used = true;
     tracer.last = frame;
-    frame.counters = buffer_address(gpu, tracer.counters[slot]);
+    frame.counters = tracer.counters[slot].address;
     frame.water = scene.water;              // another buffer in every frame
     frame.shade.map = scene.shade.map;      // likewise
     buffer_write(gpu, tracer.frames[slot], &frame, sizeof(frame));
@@ -334,7 +318,7 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
     vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, tracer.layout, 1, 3, writes);
 
     const VkExtent2D extent = tracer.sum.extent;
-    PathPush push = {.frame = buffer_address(gpu, tracer.frames[slot])};
+    PathPush push = {.frame = tracer.frames[slot].address};
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, fast ? fast : tracer.trace);
     const std::vector<PathBand> bands = path_bands(tracer.progress, extent, s);
     for (size_t i = 0; i < bands.size(); ++i) {

@@ -205,7 +205,7 @@ private:
     bool create_pipelines(Gpu& gpu);
     bool create_lighting(Gpu& gpu);
     void draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_data);
-    VkDeviceAddress frame_data_address(const SceneFrame& frame) const { return buffer_address(*gpu_, frame_data_[frame.slot]); }
+    VkDeviceAddress frame_data_address(const SceneFrame& frame) const { return frame_data_[frame.slot].address; }
     void light(const SceneFrame& frame, VkDeviceAddress frame_data);
     void rasterize(const SceneFrame& frame, const SceneFrame& output, const ViewRays& view, const PathLight& light);
     void trace_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
@@ -279,7 +279,7 @@ private:
     RainData rain_now() const
     {
         const float rings = rains() && settings_.rings != 0 && !rings_after() ? settings_.rain : 0.0f;
-        return rings > 0.0f || wetness() > 0.0f ? rain_data(*gpu_, rain_, rings, clock_, static_cast<uint32_t>(settings_.mistake), wetness()) : RainData{};
+        return rings > 0.0f || wetness() > 0.0f ? rain_data(rain_, rings, clock_, static_cast<uint32_t>(settings_.mistake), wetness()) : RainData{};
     }
     // Rain makes wet, unless --set wet says otherwise; and things may be wet after the rain.
     float wetness() const { return rain_failed_ || rain_map_.squares.empty() ? 0.0f : settings_.wet >= 0.0f ? settings_.wet : settings_.rain > 0.0f ? 1.0f : 0.0f; }
@@ -315,7 +315,7 @@ private:
     glm::vec3 to_light() const { return in_day() ? moment_.to_light : direction_at(settings_.sun_azimuth, settings_.sun_elevation); }     // sun or moon
     DaySettings day_settings() const;
     void light_the_day(const SceneFrame& frame);
-    EnvironmentRef surroundings() { return environment_ref(*gpu_, in_day() ? day_.environment : environment_); }
+    EnvironmentRef surroundings() { return environment_ref(in_day() ? day_.environment : environment_); }
     // On top of the exposure somebody chose: what the hour asks for. Not for the debug views of surfaces.
     float exposure_of_the_hour() const { return in_day() && (settings_.view == 0 || settings_.view > kLastSurfaceView) ? moment_.stops : 0.0f; }
     // An exposure that is measured already does its share of it.
@@ -1192,10 +1192,10 @@ bool ModelScene::move_things(const SceneFrame& frame)
     if (sways()) {
         const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "wind");
         const auto all = static_cast<uint32_t>(moving_.first_instance + moving_.instances.size());
-        const VkDeviceAddress instances = buffer_address(*gpu_, model_.instances);
-        sway_record(*gpu_, sway_, model_.sway, frame.cmd,
-                    {.instances = instances, .movement = instances + movement_offset(all), .list = buffer_address(*gpu_, accel_.turns[frame.slot].list),
-                     .vertices = buffer_address(*gpu_, model_.vertices), .ways = skinning_ways_of_wind(*gpu_, skinning_, model_), .first_moving = moving_.first_instance - moving_.swaying},
+        const VkDeviceAddress instances = model_.instances.address;
+        sway_record(sway_, model_.sway, frame.cmd,
+                    {.instances = instances, .movement = instances + movement_offset(all), .list = accel_.turns[frame.slot].list.address,
+                     .vertices = model_.vertices.address, .ways = skinning_ways_of_wind(skinning_, model_), .first_moving = moving_.first_instance - moving_.swaying},
                     {.strength = settings_.wind ? settings_.breeze : 0.0f}, clock_, since_cut_ == 0, static_cast<uint32_t>(settings_.mistake), swayed);
         gpu_timer_end(frame.timers, frame.cmd, timer);
         if (swayed) ++moving_.version, realtime_.in_sum = 0;      // both means know one moment only
@@ -1203,7 +1203,7 @@ bool ModelScene::move_things(const SceneFrame& frame)
     if (!accel_.bent.blas.empty()) {
         const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "bent structures");
         const bool never = accel_.bent.ages[0] == kNeverBuilt, forgotten = settings_.mistake == kBreakNoRefit && !never;
-        if (ok && (changed || swayed || never) && !forgotten) ok = accel_bend(*gpu_, accel_, frame.cmd, settings_.refits, moving_.bending, sway_.turns);
+        if (ok && (changed || swayed || never) && !forgotten) ok = accel_bend(accel_, frame.cmd, settings_.refits, moving_.bending, sway_.turns);
         gpu_timer_end(frame.timers, frame.cmd, timer);
     }
     if (!ok) {
@@ -1298,14 +1298,14 @@ void ModelScene::find_shadows(const SceneFrame& frame, const ViewRays& view)
 
 void ModelScene::lay_shadows(const SceneFrame& frame, const GpuImage& picture)
 {
-    if (shadows_apart()) moving_shadows_lay(*gpu_, shadows_, frame.cmd, frame.slot, frame.timers, gbuffer_, picture);
+    if (shadows_apart()) moving_shadows_lay(shadows_, frame.cmd, frame.slot, frame.timers, gbuffer_, picture);
 }
 // book-end: moving-shadows
 
 // book-begin: rain
 RainData ModelScene::rain_falling()
 {
-    RainData rain = rain_data(*gpu_, rain_, settings_.rain, clock_, static_cast<uint32_t>(settings_.mistake));
+    RainData rain = rain_data(rain_, settings_.rain, clock_, static_cast<uint32_t>(settings_.mistake));
     rain.parts = (settings_.streaks ? kStreaks : 0) | (settings_.splashes ? kSplashes : 0) | (settings_.drips && !drips_.empty() ? kDrips : 0);
     return rain;
 }
@@ -1479,15 +1479,15 @@ PathScene ModelScene::path_scene()
     return {
         .tlas = tlas_,
         .textures = table_.set,
-        .vertices = buffer_address(*gpu_, model_.vertices),
-        .indices = buffer_address(*gpu_, model_.indices),
-        .instances = buffer_address(*gpu_, model_.instances),
-        .materials = buffer_address(*gpu_, model_.materials),
-        .environment = path_environment(*gpu_, in_day() ? day_.environment : environment_),
-        .triangles = triangles_.triangles.buffer ? buffer_address(*gpu_, triangles_.triangles) : 0,
-        .first_triangles = triangles_.first.buffer ? buffer_address(*gpu_, triangles_.first) : 0,
+        .vertices = model_.vertices.address,
+        .indices = model_.indices.address,
+        .instances = model_.instances.address,
+        .materials = model_.materials.address,
+        .environment = path_environment(in_day() ? day_.environment : environment_),
+        .triangles = triangles_.triangles.address,
+        .first_triangles = triangles_.first.address,
         .shared_triangles = triangles_.placed,
-        .lights = light_list_ref(*gpu_, lights_, settings_.by_region()),
+        .lights = light_list_ref(lights_, settings_.by_region()),
         .rain = rain_now(),
         .deforms = bends(),
         .clear = clear_,
@@ -1512,11 +1512,11 @@ WaysRef ModelScene::ways()
 {
     if (!moves()) return {};
     const auto all = static_cast<uint32_t>(moving_.first_instance + moving_.instances.size());
-    WaysRef ways = {.movement = buffer_address(*gpu_, model_.instances) + movement_offset(all), .first_moving = moving_.first_instance - moving_.swaying,
+    WaysRef ways = {.movement = model_.instances.address + movement_offset(all), .first_moving = moving_.first_instance - moving_.swaying,
                     .first_traveller = moving_.first_traveller};
     if (skinning_.first_way.buffer) {
-        ways.bent = buffer_address(*gpu_, skinning_.ways);
-        ways.first_way = buffer_address(*gpu_, skinning_.first_way);
+        ways.bent = skinning_.ways.address;
+        ways.first_way = skinning_.first_way.address;
         ways.turns = sway_.turns;
     }
     return ways;
@@ -1570,7 +1570,7 @@ void ModelScene::rasterize(const SceneFrame& frame, const SceneFrame& output, co
         pane_sheets_ = pane_sheets(pane_shapes_, moving_.instances, frame.camera_position, static_cast<uint32_t>(settings_.mistake));
     }
     buffer_write(*gpu_, frame_data_[frame.slot], &data, sizeof(data));
-    const VkDeviceAddress frame_data = buffer_address(*gpu_, frame_data_[frame.slot]);
+    const VkDeviceAddress frame_data = frame_data_[frame.slot].address;
 
     // book-begin: passes
     uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "gbuffer");
@@ -1670,16 +1670,16 @@ void ModelScene::draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_da
     // book-begin: draw-loop
     vkCmdBindDescriptorSets(frame.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &table_.set, 0, nullptr);
     vkCmdBindIndexBuffer(frame.cmd, model_.indices.buffer, 0, VK_INDEX_TYPE_UINT32);
-    const VkDeviceAddress vertices = buffer_address(*gpu_, model_.vertices);
-    const VkDeviceAddress instances = buffer_address(*gpu_, model_.instances);
-    const VkDeviceAddress materials = buffer_address(*gpu_, model_.materials);
+    const VkDeviceAddress vertices = model_.vertices.address;
+    const VkDeviceAddress instances = model_.instances.address;
+    const VkDeviceAddress materials = model_.materials.address;
     const VkShaderStageFlags stages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 
     // How far things have come lies behind the instances, see moving.h.
     const VkDeviceAddress movement = instances + movement_offset(moving_.first_instance + moving_.instances.size());
     const uint32_t first_moving = moving_.first_instance - moving_.swaying;
     const auto is_moving = [&](const ModelDraw& draw) { return moves() && draw.instance >= first_moving; };
-    const auto own_way = [&](const ModelDraw& draw) { return is_moving(draw) ? skinning_ways(*gpu_, skinning_, draw.instance - first_moving, sway_.turns) : 0; };
+    const auto own_way = [&](const ModelDraw& draw) { return is_moving(draw) ? skinning_ways(skinning_, draw.instance - first_moving, sway_.turns) : 0; };
     const auto is_bent = [&](const ModelDraw& draw) { return own_way(draw) != 0; };
 
     const Frustum frustum = frustum_from(frame.view_proj);
@@ -1758,10 +1758,10 @@ void ModelScene::light(const SceneFrame& frame, VkDeviceAddress frame_data)
     for (uint32_t first = 0; first < frame.extent.height; first += rows) {
         const LightingPush push = {
             .frame = frame_data,
-            .vertices = buffer_address(*gpu_, model_.vertices),
-            .indices = buffer_address(*gpu_, model_.indices),
-            .instances = buffer_address(*gpu_, model_.instances),
-            .materials = buffer_address(*gpu_, model_.materials),
+            .vertices = model_.vertices.address,
+            .indices = model_.indices.address,
+            .instances = model_.instances.address,
+            .materials = model_.materials.address,
             .first_row = first,
             .row_count = std::min(rows, frame.extent.height - first),
             .night = in_day() || made_night_ ? surroundings() : EnvironmentRef{},

@@ -336,12 +336,12 @@ bool shoot(Gpu& gpu, const Loaded& l, const std::vector<Ray>& rays, std::vector<
             };
             vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 1, 1, &write);
             const Push push = {
-                .vertices = buffer_address(gpu, l.model.vertices),
-                .indices = buffer_address(gpu, l.model.indices),
-                .instances = buffer_address(gpu, l.model.instances),
-                .materials = buffer_address(gpu, l.model.materials),
-                .rays = buffer_address(gpu, in) + first * sizeof(Ray),
-                .results = buffer_address(gpu, out) + first * sizeof(Result),
+                .vertices = l.model.vertices.address,
+                .indices = l.model.indices.address,
+                .instances = l.model.instances.address,
+                .materials = l.model.materials.address,
+                .rays = in.address + first * sizeof(Ray),
+                .results = out.address + first * sizeof(Result),
                 .count = static_cast<uint32_t>(count),
             };
             vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
@@ -669,7 +669,7 @@ void check_skins(Gpu& gpu, const ModelData& data)
         const bool ran = gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
             bool changed = false;
             bool ok = skinning_record(gpu, skinning, cmd, slot, scene, loaded.model, frame == 1, 0, changed);
-            if (ok && changed) ok = accel_bend(gpu, loaded.accel, cmd, 2);
+            if (ok && changed) ok = accel_bend(loaded.accel, cmd, 2);
             loaded.tlas = ok ? accel_move(gpu, loaded.accel, cmd, slot, scene.worlds, scene.shown) : VK_NULL_HANDLE;
             if (loaded.tlas && !moving_upload(gpu, buffers, cmd, slot, scene, loaded.model, {})) loaded.tlas = VK_NULL_HANDLE;
         });

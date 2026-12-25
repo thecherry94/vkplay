@@ -203,11 +203,11 @@ bool pane_drops_draw(Gpu& gpu, PaneDrops& drops, VkCommandBuffer cmd, uint32_t s
     const PaneTurns turns = pane_turns(drops.panes, moving, view_proj, output.camera, picture.extent);
     if (turns.count == 0) return true;      // most of the time: no pane close by
     if (!drops.kept.buffer && !buffer_create(gpu, VkDeviceSize{4} * picture.extent.width * picture.extent.height, kReadByAddress, false, drops.kept)) return false;
-    const VkDeviceAddress running = buffer_address(gpu, drops.running);
+    const VkDeviceAddress running = drops.running.address;
     PaneDropsFrame data = {.view = output,
-                           .rain = {.amount = rain.amount, .clock = rain.clock, .mistake = rain.mistake, .reached = buffer_address(gpu, drops.reached), .lanes = running, .tracks = running + PaneTracks::kLanes},
+                           .rain = {.amount = rain.amount, .clock = rain.clock, .mistake = rain.mistake, .reached = drops.reached.address, .lanes = running, .tracks = running + PaneTracks::kLanes},
                            .depths = {gbuffer.depth.extent.width, gbuffer.depth.extent.height},
-                           .kept = buffer_address(gpu, drops.kept)};
+                           .kept = drops.kept.address};
     std::copy_n(turns.panes, turns.count, data.panes);
     buffer_write(gpu, drops.frames[slot], &data, sizeof(data));
 

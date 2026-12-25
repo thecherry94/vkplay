@@ -49,8 +49,8 @@ int main(int argc, char** argv)
     }
     PathScene scene = {.tlas = accel.tlas, .textures = table.set};
     if (ok) {
-        scene.vertices = buffer_address(gpu, model.vertices), scene.indices = buffer_address(gpu, model.indices);
-        scene.instances = buffer_address(gpu, model.instances), scene.materials = buffer_address(gpu, model.materials);
+        scene.vertices = model.vertices.address, scene.indices = model.indices.address;
+        scene.instances = model.instances.address, scene.materials = model.materials.address;
     }
 
     std::mt19937 dice(7);
@@ -67,7 +67,7 @@ int main(int argc, char** argv)
         ok = gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
             bool changed = false, safe = true;
             if (!moving.skins.empty()) safe = skinning_record(gpu, skinning, cmd, slot, moving, model, frame == 0, 0, changed);
-            if (safe && !accel.bent.blas.empty() && (changed || frame == 0)) safe = accel_bend(gpu, accel, cmd, 2);
+            if (safe && !accel.bent.blas.empty() && (changed || frame == 0)) safe = accel_bend(accel, cmd, 2);
             if (moves) {
                 scene.tlas = safe ? accel_move(gpu, accel, cmd, slot, moving.worlds, moving.shown) : VK_NULL_HANDLE;
                 safe = scene.tlas && moving_upload(gpu, buffers, cmd, slot, moving, model, {});

@@ -18,18 +18,6 @@ static_assert(sizeof(Push) == 72);
 
 constexpr VkBufferUsageFlags kUsage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
 
-// Memory that the processor reads quickly; that of buffer_create is made for writing.
-bool readable_buffer_create(Gpu& gpu, VkDeviceSize size, GpuBuffer& out)
-{
-    const VkBufferCreateInfo buffer_info = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = size, .usage = kUsage};
-    const VmaAllocationCreateInfo alloc_info = {.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT, .usage = VMA_MEMORY_USAGE_AUTO};
-    VmaAllocationInfo info = {};
-    if (vmaCreateBuffer(gpu.allocator, &buffer_info, &alloc_info, &out.buffer, &out.allocation, &info) != VK_SUCCESS) return false;
-    out.mapped = info.pMappedData;
-    out.size = size;
-    return true;
-}
-
 }   // namespace
 
 bool world_rays_create(Gpu& gpu, VkDescriptorSetLayout textures, std::span<const MaterialData> materials, WorldRays& out)
@@ -49,7 +37,7 @@ bool world_rays_create(Gpu& gpu, VkDescriptorSetLayout textures, std::span<const
               buffer_create_with_data(gpu, kUsage, soft.data(), soft.size() * sizeof(uint32_t), out.soft);
     for (uint32_t i = 0; i < kFramesInFlight; ++i) {
         ok = ok && buffer_create(gpu, kMostWorldRays * sizeof(WorldRay), kUsage, true, out.rays[i]) &&
-             readable_buffer_create(gpu, kMostWorldRays * sizeof(WorldHit), out.hits[i]);
+             buffer_create_to_read(gpu, kMostWorldRays * sizeof(WorldHit), kUsage, out.hits[i]);
     }
     if (!ok) log_error("cannot prepare rays for questions about the scene");
     return ok && compute_pipeline_create(gpu, "world_rays.spv", "cs_world_rays", out.layout, out.pipeline);
@@ -98,7 +86,7 @@ void world_rays_trace(Gpu& gpu, WorldRays& rays, VkCommandBuffer cmd, uint32_t s
         .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
     };
     vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, rays.layout, 1, 1, &write);
-    const Push push = {buffer_address(gpu, rays.rays[slot]), buffer_address(gpu, rays.hits[slot]), buffer_address(gpu, rays.soft),
+    const Push push = {rays.rays[slot].address, rays.hits[slot].address, rays.soft.address,
                        scene.vertices, scene.indices, scene.instances, scene.materials, rays.asked[slot], mistake, first_mover, 0};
     vkCmdPushConstants(cmd, rays.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
     vkCmdDispatch(cmd, (push.count + 63) / 64, 1, 1);

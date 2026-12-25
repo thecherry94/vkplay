@@ -105,7 +105,7 @@ bool rain_create(Gpu& gpu, VkDescriptorSetLayout textures, RainPass& out);
 bool rain_upload(Gpu& gpu, const RainMap& map, RainPass& rain);
 void rain_destroy(Gpu& gpu, RainPass& rain);
 // For whoever else wants to know where it rains.
-RainData rain_data(Gpu& gpu, const RainPass& rain, float amount, double clock, uint32_t mistake, float wet = 0);
+RainData rain_data(const RainPass& rain, float amount, double clock, uint32_t mistake, float wet = 0);
 
 // In two parts, as the fog. rain_trace finds the light in the air, and which drops are where, beside
 // others (see fog_trace). output: the view at the size of the finished picture, without jitter.

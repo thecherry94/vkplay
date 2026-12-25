@@ -118,8 +118,8 @@ VkDeviceAddress auto_exposure_draw(Gpu& gpu, AutoExposure& exposure, VkCommandBu
     exposure.brightness = found.y;
 
     ExposurePush push = exposure_push(hdr.extent, settings, dt, cut || exposure.fresh);
-    push.memory = buffer_address(gpu, exposure.memory);
-    push.report = buffer_address(gpu, report);
+    push.memory = exposure.memory.address;
+    push.report = report.address;
     exposure.fresh = false;
 
     const VkDescriptorImageInfo picture = {.imageView = hdr.view, .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};

@@ -174,9 +174,9 @@ void rain_destroy(Gpu& gpu, RainPass& rain)
     rain = {};
 }
 
-RainData rain_data(Gpu& gpu, const RainPass& rain, float amount, double clock, uint32_t mistake, float wet)
+RainData rain_data(const RainPass& rain, float amount, double clock, uint32_t mistake, float wet)
 {
-    return rain_data(rain.map, rain.squares.buffer ? buffer_address(gpu, rain.squares) : 0, amount, clock, mistake, wet);
+    return rain_data(rain.map, rain.squares.address, amount, clock, mistake, wet);
 }
 
 // book-begin: draw-rain
@@ -188,15 +188,15 @@ void rain_trace(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, Gp
     pass.traced = true;
     uint32_t turns = 0;
     RainFrame data = rain_frame(pass.grid, rain, output, gbuffer.depth.extent, light, scene, lamps, pass.past, turns, leans);
-    data.stored = buffer_address(gpu, pass.cells);
-    data.rows = buffer_address(gpu, pass.rows);
+    data.stored = pass.cells.address;
+    data.rows = pass.rows.address;
     data.splashes = data.rows + VkDeviceSize{16} * kRainDirections * kRainRows;
     data.drip_rows = data.splashes + VkDeviceSize{16} * kRainDirections * kRainSplashes;
     if ((rain.parts & kDrips) != 0 && drips.drips.empty()) data.rain.parts &= ~kDrips;
     if ((data.rain.parts & kDrips) != 0) {      // behind `data` in the same buffer
         const VkDeviceSize sectors = kDripsBehind + sizeof(Drip) * kMostDrips;
-        data.drips = buffer_address(gpu, pass.frames[slot]) + kDripsBehind;
-        data.drip_sectors = buffer_address(gpu, pass.frames[slot]) + sectors;
+        data.drips = pass.frames[slot].address + kDripsBehind;
+        data.drip_sectors = pass.frames[slot].address + sectors;
         buffer_write(gpu, pass.frames[slot], drips.drips.data(), sizeof(Drip) * drips.drips.size(), kDripsBehind);
         buffer_write(gpu, pass.frames[slot], drips.sectors.data(), sizeof(uint32_t) * drips.sectors.size(), sectors);
     }
@@ -258,7 +258,7 @@ bool rings_draw(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, Gp
     if (!pass.rings.buffer && !buffer_create(gpu, memory.size, kReadByAddress | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, pass.rings)) {
         return false;
     }
-    const VkDeviceAddress start = buffer_address(gpu, pass.rings);
+    const VkDeviceAddress start = pass.rings.address;
     const RingsFrame data = {.view = output, .drawn = drawn, .rain = rain, .work = start, .tiles = start + memory.tiles, .kept = start + memory.kept,
                              .distance_in_x = distance.in_x ? 1u : 0u};
     buffer_write(gpu, pass.ring_frames[slot], &data, sizeof(data));

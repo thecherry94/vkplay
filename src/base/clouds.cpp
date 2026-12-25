@@ -70,9 +70,9 @@ void bind(VkCommandBuffer cmd, const Clouds& c, const GpuImage* made)
     else vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, c.layout, 0, static_cast<uint32_t>(std::size(read)), read);
 }
 
-CloudFrame frame_for(Gpu& gpu, const Clouds& c, uint32_t map, float eye, CloudWork work)
+CloudFrame frame_for(const Clouds& c, uint32_t map, float eye, CloudWork work)
 {
-    return {.field = c.turns.fields[map], .map = buffer_address(gpu, c.maps[map]), .to_light = glm::vec4(c.turns.lights[map], eye),
+    return {.field = c.turns.fields[map], .map = c.maps[map].address, .to_light = glm::vec4(c.turns.lights[map], eye),
             .size = {kCloudMap, work.first, work.count}};
 }
 
@@ -232,9 +232,9 @@ bool clouds_begin(Gpu& gpu, Clouds& c, float eye)
 {
     constexpr uint32_t kBand = 32;              // pieces per submission: short pieces of work
     for (uint32_t first = 0; first < kPieces; first += kBand) {
-        const CloudFrame both[2] = {frame_for(gpu, c, c.turns.older, eye, {first, kBand}), frame_for(gpu, c, c.turns.newer, eye, {first, kBand})};
+        const CloudFrame both[2] = {frame_for(c, c.turns.older, eye, {first, kBand}), frame_for(c, c.turns.newer, eye, {first, kBand})};
         if (!buffer_write(gpu, c.frames[0], both, sizeof(both)) || !gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
-                for (uint32_t i = 0; i < 2; ++i) march(cmd, c, buffer_address(gpu, c.frames[0]) + i * sizeof(CloudFrame), kBand);
+                for (uint32_t i = 0; i < 2; ++i) march(cmd, c, c.frames[0].address + i * sizeof(CloudFrame), kBand);
                 compute_barrier(cmd);
             })) {
             return false;
@@ -246,10 +246,10 @@ bool clouds_begin(Gpu& gpu, Clouds& c, float eye)
 void clouds_draw(Gpu& gpu, Clouds& c, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, float eye)
 {
     if (c.work.count == 0) return;
-    const CloudFrame frame = frame_for(gpu, c, c.turns.making, eye, c.work);
+    const CloudFrame frame = frame_for(c, c.turns.making, eye, c.work);
     buffer_write(gpu, c.frames[slot], &frame, sizeof(frame));
     const uint32_t timer = gpu_timer_begin(timers, cmd, "clouds");
-    march(cmd, c, buffer_address(gpu, c.frames[slot]), c.work.count);
+    march(cmd, c, c.frames[slot].address, c.work.count);
     gpu_timer_end(timers, cmd, timer);
     c.work = {};                                // done, and not twice
 }
@@ -271,7 +271,7 @@ bool clouds_shade(Gpu& gpu, Clouds& c, VkCommandBuffer cmd, uint32_t slot, GpuTi
     // In whole texels, so that a place has the same shade wherever the camera is.
     const glm::vec2 corner = (glm::floor(glm::vec2(centre.x, centre.z) / kShadeTexel) - 0.5f * static_cast<float>(kShadeSide)) * kShadeTexel;
     const CloudFrame frame = {.field = now,
-                              .map = buffer_address(gpu, c.shades[slot]),
+                              .map = c.shades[slot].address,
                               .to_light = glm::vec4(to_light, 0),
                               .size = {kShadeSide, kShadeSide, 0, 0},
                               .work = {mistake, 0, 0, 0},
@@ -280,11 +280,11 @@ bool clouds_shade(Gpu& gpu, Clouds& c, VkCommandBuffer cmd, uint32_t slot, GpuTi
     const uint32_t timer = gpu_timer_begin(timers, cmd, "cloud shadows");
     bind(cmd, c, nullptr);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, c.shade);
-    const VkDeviceAddress address = buffer_address(gpu, c.shade_frames[slot]);
+    const VkDeviceAddress address = c.shade_frames[slot].address;
     vkCmdPushConstants(cmd, c.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(address), &address);
     vkCmdDispatch(cmd, kShadeSide / 8, kShadeSide / 8, 1);
     compute_barrier(cmd);
     gpu_timer_end(timers, cmd, timer);
-    out = {.light = glm::vec4(light, 1), .place = {corner, 1 / kShadeTexel, static_cast<float>(kShadeSide)}, .map = buffer_address(gpu, c.shades[slot])};
+    out = {.light = glm::vec4(light, 1), .place = {corner, 1 / kShadeTexel, static_cast<float>(kShadeSide)}, .map = c.shades[slot].address};
     return true;
 }

@@ -86,7 +86,7 @@ inline bool probe_run(Gpu* gpu, ProbeEntry entry, const std::vector<Query>& quer
         compute_pipeline_create(*gpu, "test_pbr_probe.spv", entry.name, layout, pipeline) &&
         gpu_run_commands(*gpu,
                          [&](VkCommandBuffer cmd) {
-                             const ProbePush push = {buffer_address(*gpu, in), buffer_address(*gpu, out), count, query_count};
+                             const ProbePush push = {in.address, out.address, count, query_count};
                              vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
                              vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
                              vkCmdDispatch(cmd, groups, 1, 1);

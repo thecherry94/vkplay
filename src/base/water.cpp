@@ -264,12 +264,12 @@ VkDeviceAddress water_draw(Gpu& gpu, Water& water, VkCommandBuffer cmd, uint32_t
 {
     data.level.w = static_cast<float>(water.number);
     buffer_write(gpu, water.frames[slot], &data, sizeof(data));
-    const VkDeviceAddress address = buffer_address(gpu, water.frames[slot]);
+    const VkDeviceAddress address = water.frames[slot].address;
     if (!sun && !water.fresh) return address;       // whoever has no sun asks for no pattern
 
     const uint32_t timer = gpu_timer_begin(timers, cmd, "water");
     constexpr VkPipelineStageFlags2 kReaders = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
-    const Push push = {address, buffer_address(gpu, water.net), to_sun, kPatternCells.x, kPatternCells.y, mistake};
+    const Push push = {address, water.net.address, to_sun, kPatternCells.x, kPatternCells.y, mistake};
     vkCmdPushConstants(cmd, water.layout, kStages, 0, sizeof(push), &push);
     if (sun) {
         // The frame before may still be reading the net.

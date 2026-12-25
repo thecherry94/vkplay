@@ -63,8 +63,8 @@ bool run(Gpu& gpu, const EnvironmentData& data, const std::vector<Query>& querie
         compute_pipeline_create(gpu, "test_environment_probe.spv", "evaluate", layout, pipeline) &&
         gpu_run_commands(gpu,
                          [&](VkCommandBuffer cmd) {
-                             const Push push = {buffer_address(gpu, in), buffer_address(gpu, out),
-                                                environment_ref(gpu, environment), count};
+                             const Push push = {in.address, out.address,
+                                                environment_ref(environment), count};
                              vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
                              vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
                              vkCmdDispatch(cmd, (count + 63) / 64, 1, 1);

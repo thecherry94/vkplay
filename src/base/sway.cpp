@@ -250,7 +250,7 @@ void sway_destroy(Gpu& gpu, Sway& sway)
 }
 
 // book-begin: sway-record
-void sway_record(Gpu& gpu, Sway& sway, const SwayTables& tables, VkCommandBuffer cmd, const SwayTargets& to, const Wind& wind, double clock, bool fresh, uint32_t mistake,
+void sway_record(Sway& sway, const SwayTables& tables, VkCommandBuffer cmd, const SwayTargets& to, const Wind& wind, double clock, bool fresh, uint32_t mistake,
                  bool& changed)
 {
     changed = false;
@@ -281,7 +281,7 @@ void sway_record(Gpu& gpu, Sway& sway, const SwayTables& tables, VkCommandBuffer
     constexpr VkAccessFlags2 kRead = VK_ACCESS_2_SHADER_STORAGE_READ_BIT, kWrite = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
     barrier(kCompute | kDrawn | kBuild | kCopy, kWrite | VK_ACCESS_2_TRANSFER_WRITE_BIT, kCompute, kRead | kWrite);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, sway.lean);
-    const LeanPush lean = {.places = buffer_address(gpu, sway.places), .instances = to.instances, .movement = to.movement, .list = to.list, .wind = wind, .clock = now, .clock_before = before,
+    const LeanPush lean = {.places = sway.places.address, .instances = to.instances, .movement = to.movement, .list = to.list, .wind = wind, .clock = now, .clock_before = before,
                            .count = sway.count, .first_moving = to.first_moving, .mistake = mistake};
     vkCmdPushConstants(cmd, sway.lean_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(lean), &lean);
     vkCmdDispatch(cmd, (sway.count + kSwayGroup - 1) / kSwayGroup, 1, 1);
@@ -289,7 +289,7 @@ void sway_record(Gpu& gpu, Sway& sway, const SwayTables& tables, VkCommandBuffer
     for (const BendJob& job : tables.jobs) {
         if ((job.turn & sway.turns) == 0) continue;
         BendPush bend = bend_push(job, wind, now);
-        bend.rest = buffer_address(gpu, sway.rest), bend.vertices = to.vertices, bend.ways = to.ways;
+        bend.rest = sway.rest.address, bend.vertices = to.vertices, bend.ways = to.ways;
         bend.fresh = first, bend.mistake = mistake;
         vkCmdPushConstants(cmd, sway.bend_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(bend), &bend);
         vkCmdDispatch(cmd, (job.count + kSwayGroup - 1) / kSwayGroup, 1, 1);

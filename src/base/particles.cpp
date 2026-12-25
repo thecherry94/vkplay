@@ -443,7 +443,7 @@ void particles_trace(Gpu& gpu, Particles& p, VkCommandBuffer cmd, uint32_t slot,
     data.indices = scene.indices;
     data.instances = scene.instances;
     data.materials = scene.materials;
-    data.sparks = buffer_address(gpu, p.states);
+    data.sparks = p.states.address;
     p.count = data.options.w;
     p.rectangles = data.more.y;
     p.copies = data.more.z;
