@@ -219,7 +219,7 @@ Ask the same of a room, in which paths go from wall to wall and are much longer:
 **2.** The picture is the same file as before. With `--validate` the frame is refused before the GPU gets it, and the exit code is 1. The message is
 worth a second look: it does not speak of the copy, but of the change of layout, which is a write of its own and collides with the triangle's.
 
-**3.** On an RTX 3080 1.5 ms with 34 waits and 0.7 with one. In the room it is 7.2 and 4.5. A wait does not cost anything by itself. It costs what
+**3.** On an RTX 3080 1.5 to 1.6 ms with 34 waits and 0.7 with one. In the room it is 7.2 and 4.5. A wait does not cost anything by itself. It costs what
 the GPU could have done meanwhile: at the end of each piece a few last paths are still on their way, and everybody else stands idle.
 
 ## Further reading

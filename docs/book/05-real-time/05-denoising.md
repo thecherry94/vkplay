@@ -256,7 +256,7 @@ a long lens (`--fov 11`): few pixels, but as fine as in the real picture.
 
 ## Try it yourself
 
-**1. Memory or neighbours?** A denoiser takes the mean over frames and over neighbours. Make this picture without a memory, and a second one without neighbours: `denoise_passes=0` in place of `denoise_frames=1`. Before that, say how the noise that is left will look in each of them. The camera turns by 0.4 degrees in each frame.
+**1. Memory or neighbours?** A denoiser takes the mean over frames and over neighbours. Make this picture without a memory, and a second one without neighbours: `denoise_passes=0` in place of `denoise_frames=1`. Before that, say where in each of them noise will be left: on the plain wall, at edges, or on the copper vat? The camera turns by 0.4 degrees in each frame.
 
     vkplay --model assets/models/showcase/showcase.gltf --camera -4.3,1.6,-3.7,-125,-4 --size 640x360 \
         --set sun_azimuth=62 --set sun_elevation=60 --set sun_size=0.53 --set exposure=1.5 \
@@ -267,7 +267,8 @@ are nine tenths of its light gone? Work out the same for a = 1/6, the second, fa
 
 ### Answers
 
-**1.** Without a memory the walls are covered with soft patches, as large as the filter reaches, and they would be others in the next frame. Without neighbours the noise is as fine as the pixels, most of it is gone after 32 frames, and what stays are single bright dots and those places that have just come into view.
+**1.** Without a memory the wall is smooth, for it has neighbours enough. But at edges, on the stick and on the vat few neighbours are alike, and single dots stay as bright as they came. Here and there they stand in a regular grid: the filter has holes, and puts a bright pixel down again at even distances. Without neighbours it is the other way round.
+The vat is fairly calm and the plain wall is full of fine grain, drawn out along the way the camera turns. Each of the two helps where the other fails.
 
 **2.** As calm as 63 frames, since (2 − a) / a = 63. But nine tenths of the old light are gone only after 73 frames, more than a second. With 1/6 it is 11 frames of calm and 13 of waiting. No single share is both calm and quick, so the denoiser keeps two means and compares them.
 
