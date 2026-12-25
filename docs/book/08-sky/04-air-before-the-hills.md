@@ -39,7 +39,8 @@ the light that a kilometre of air scatters by the light that it loses.
 **In the shade.** The sun does not shine on all air. The ten metres before a house wall lie in the shade of houses. To know for sure one would have to send a ray from the middle of the air to the sun, for each pixel. We guess: of a way of length *d* the share d² / (d + 150 m)² lies in the sun. That is 0.4 % of ten
 metres in a lane, 44 % of 300 metres over roofs, 94 % of five kilometres.
 
-**Under clouds.** The sun shines on the air only where there is a gap. We take the share of the sky that is open as the share of sunlight, and let three tenths of the rest come through the clouds, from everywhere. Single shafts of light it cannot show.
+**Under clouds** there is less light for the air to throw about. How much less is one number for the whole sky: the share that is open, and three tenths of the rest, which come through the clouds. The [sky above the land](02-where-the-land-ends.md) is made with the same number, and that is what matters: the hill and the sky right
+above it are seen through the same air. Single shafts of light it cannot show.
 
 **In all three renderers.** The path tracer does it for every piece of a path, so a mirror shows pale hills as well. In real time only the way from the eye to what it sees counts. The others are short.
 
@@ -64,7 +65,7 @@ metres in a lane, 44 % of 300 metres over roofs, 94 % of five kilometres.
 
 The worst of it is a sun half a degree high. And air without end is as bright as the sky's own horizon within 3 % with the sun at 60 degrees, 4 at 30 and 8 at 8.
 
-`day_sky` asks the shader the same questions as the C++ code, and they agree to 0.2 %. Mistakes: 540, air adds no light; 541, it does not care where the sun is; 543, it is lit in every shade.
+`day_sky` asks the shader the same questions as the C++ code, and they agree to 0.2 %. Mistakes: 683, see below; 540, air adds no light; 541, it does not care where the sun is; 543, it is lit in every shade.
 
 **What it costs**: 0.01 ms. Where there is no hour of the day all pictures are the same bit for bit (`scripts/same-pictures.cmake`).
 
@@ -77,6 +78,17 @@ there for who knew. Light in the air before a hill has not come from behind that
 twice the same picture had the same star, and without fog it was still there. The sun was setting exactly behind that house. Two degrees from the sun haze is 400 times as bright as at a right angle to it, so that even ten metres of it are a lamp, if one believes that the sun shines on them.
 
 **Half the light of clouds.** Light through clouds comes from above, from half of all directions. Its mean over *all* directions is F/2π. The first version had F/4π, as if there were a second, dark sky below that one had to count.
+
+**Hills whiter than the sky.** That was more thought than it was worth. With half a sky of clouds nobody saw anything. Under a closed cover in thick haze the hills shone like snow before a grey sky, which no hill does, and a stranger saw it at once. The air before the hills had its own idea of light under clouds, evenly from
+all sides. The sky behind them had another: as on a clear day, only less of it. Each was a fair guess. But away from the sun the first is brighter than the second, by up to 29 %, and towards the sun it was a quarter as bright. Two guesses for one thing do not meet. Now both take the same. `day_sky_on_cpu` puts a hill without end before the sky, all around and under four covers from
+open to closed: it has 0.83 to 0.99 of the light of the sky one degree above it, under every cover the same. Mistake 683, air that knows nothing of the clouds, makes that 2.6 to 3.1.
+
+{{figure: figures/08-grey-hills.png}}
+
+    vkplay --model assets/made/land/land.gltf --camera -2.35,7.30,44.75,-22.3,1.1 --size 1920x1080 --set time_of_day=15.5 --set day_of_year=170 --set day_speed=0
+        --set clouds=1 --set haze=0.5 --set cloud_shadows=1 --set wind=1 --set exposure=1 --set auto_exposure=1 --set local_tone=0.5
+        --set renderer=2 --set upscaler=3 --set quality=3 --set bloom=0.05 --frames 90
+    (a strip of the picture; above, as it was before. --set break=683 overdoes that)
 
 ## Further reading
 

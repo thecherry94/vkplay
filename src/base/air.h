@@ -96,8 +96,8 @@ struct AirNear {
     glm::dvec3 lost = {};                              // share of light lost per kilometre, for the three colours of the air
     glm::dvec3 clear = {}, molecules = {}, haze = {};  // `far` is the first, plus the second times molecule_phase, plus the third times haze_phase
 };
-// sun: sine of its height. direct: share of the sunlight that comes through between clouds; veiled: share that comes through them, from everywhere.
-AirNear air_near(const AirTables& tables, double sun, double direct = 1, double veiled = 0);
+// sun: sine of its height. open: the share of all light that clouds let through.
+AirNear air_near(const AirTables& tables, double sun, double open = 1);
 struct AirBetween {
     glm::dvec3 light = {}, through = {};               // for a screen; what the air adds, and the share it leaves of what is behind
 };

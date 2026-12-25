@@ -184,16 +184,15 @@ AirAlong air_along(const AirTables& tables, double height, dvec3 direction, dvec
 }
 
 // book-begin: air-near
-AirNear air_near(const AirTables& tables, double sun, double direct, double veiled)
+AirNear air_near(const AirTables& tables, double sun, double open)
 {
     const AirPoint p = air_at(tables.air, 0);
     const dvec3 light = air_sunlight(tables, 0, sun), scattered = p.molecules + (1 - kStraightOn) * p.haze;
     AirNear near_ground;
     near_ground.lost = p.lost - kStraightOn * p.haze;
-    near_ground.molecules = direct * p.molecules * light / near_ground.lost;
-    near_ground.haze = direct * p.haze * light / near_ground.lost;
-    // Through clouds light comes evenly from the sky's half of all directions, less the lower the sun stands.
-    near_ground.clear = scattered * ((direct + veiled) * air_around(tables, 0, sun) + veiled * std::max(sun, 0.0) * light / (2 * kPi)) / near_ground.lost;
+    near_ground.molecules = open * p.molecules * light / near_ground.lost;
+    near_ground.haze = open * p.haze * light / near_ground.lost;
+    near_ground.clear = open * scattered * air_around(tables, 0, sun) / near_ground.lost;
     return near_ground;
 }
 double air_in_sun(double kilometres) { return std::pow(kilometres / (kilometres + 0.15), 2.0); }
