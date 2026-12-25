@@ -100,15 +100,15 @@ well, from the joints of the last frame.
 
 **What it costs.** On the RTX 3080 at 1920×1080 with Ray Reconstruction from a quarter of the pixels, the walk down the long street, medians in ms:
 
-| | nobody | 21 people and two cats |
-|---|---|---|
-| skins | 0.008 | 0.033 |
-| refitting and building their trees | 0.10 | 0.19 |
-| G-buffer | 0.29 | 0.31 |
-| paths | 1.84 | 2.03 |
-| whole frame | 6.11 | 6.47 |
+| | nobody | 21 people and two cats, always bent | only who can be noticed, and [trees built quickly](03-skins.md#the-details) |
+|---|---|---|---|
+| skins | 0.00 | 0.033 | 0.023 |
+| refitting and building their trees | 0.00 | 0.188 | 0.056 |
+| G-buffer | 0.26 | 0.27 | 0.28 |
+| paths | 1.87 | 2.05 | 2.06 |
+| whole frame | 6.01 | 6.41 | 6.27 |
 
-Over the whole flight through the town it is 0.14 ms. In a street where nobody is it is 0.13, because all of them walk on elsewhere. They take 183 MiB on the card, 134 of them pictures. The processor
+So most of what they still cost is rays that hit them. In a street where nobody is, they cost 0.22 ms as long as everybody was bent, and now 0.02. They take 183 MiB on the card, 134 of them pictures. The processor
 needs a third of a millisecond for all poses.
 
 **Before the first picture** there is more to do as well: 98 movements to read and to look at, 21 rounds to work out. At first the town opened 0.4 seconds later for it. Now the people are read while another

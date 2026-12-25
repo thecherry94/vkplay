@@ -142,6 +142,13 @@ DLSS 7.33 become 6.83, and without any paths (`renderer=0`) 2.35 become 1.99.
 | steam, rain and fog beside the paths | -0.15 | -0.17 |
 | rays for the guides only from mirrors | -0.22 | -0.13 |
 
+**Later, in the town**, with light only for the plumes whose turn it is: what the light in steam, rain and fog adds to the paths, RTX 3080, quality 3, in ms:
+
+| | flight through the town | square | long street | a street without steam |
+|---|---|---|---|---|
+| all eight plumes in every frame | 0.45 | 0.51 | 0.48 | 0.46 |
+| those in the picture, and one more | 0.38 | 0.46 | 0.36 | 0.34 |
+
 **The same picture.** After 60 frames the finished pictures are the same files as before for all steps but the last: the lane, a turn before the bar, a walk past
 the puddle with our own denoiser, and the court with fog.
 
