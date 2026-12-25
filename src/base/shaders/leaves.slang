@@ -10,6 +10,7 @@ static const uint kLeafOpaque = 536,        // no light goes through
                   kLeafUntinted = 537,      // what does has the colour of what comes back
                   kBareMirrors = 538;       // what is bare has a skin after all
 public static const uint kLeafSunBefore = 539;     // the sun behind a leaf does not count
+static const uint kBareForgotten = 630;            // where nothing but bare things is marked, the mark is not read
 
 // book-begin: leaf-mark
 // The G-buffer keeps no more of them than the number of their material. It stands where other surfaces have a 1 and clear bodies more
@@ -23,6 +24,8 @@ public Leaf leaf_at(float mark, StoredMaterial* materials, inout Surface s, uint
     s.finish = m.finish;
     return leaf_or_wrong(m.leaf, s, mistake);
 }
+// Where there are no leaves, only bare things have such a number, and nobody needs to look it up.
+public uint finish_at(float mark, uint mistake) { return mark < 0 && mistake != kBareForgotten ? kBare : kSkin; }
 // book-end: leaf-mark
 
 public Leaf leaf_or_wrong(Leaf leaf, inout Surface s, uint mistake)

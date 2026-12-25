@@ -9,6 +9,7 @@
 #include "../night_alley/alley.h"
 #include "../paint.h"
 #include "../person.h"
+#include "hair.h"
 #include "soles.h"
 
 #include "base/platform.h"
@@ -18,6 +19,7 @@
 #include <cmath>
 #include <cstdio>
 #include <format>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -31,11 +33,11 @@ namespace {
 struct Body {
     const char* name;                  // as people.txt calls it
     const char* folder;                // in the library
-    bool woman;
+    bool woman, cap = false;           // a woollen cap, painted on the head
 };
 constexpr Body kBodies[] = {
     {"man_hood", "Male_Adult_18", false},     {"man_curls", "Male_Adult_04", false},   {"man_jacket", "Male_Adult_07", false},   {"man_vest", "Male_Adult_05", false},
-    {"man_suit", "Business_Male_02", false},  {"man_beard", "Delivery_Male_01", false}, {"man_denim", "Male_Adult_12", false},   {"woman_leather", "Female_Adult_04", true},
+    {"man_suit", "Business_Male_02", false},  {"man_beard", "Delivery_Male_01", false, true}, {"man_denim", "Male_Adult_12", false},   {"woman_leather", "Female_Adult_04", true},
     {"woman_coat", "Female_Adult_09", true},  {"woman_knit", "Female_Adult_14", true}, {"woman_boots", "Female_Adult_07", true}, {"woman_glasses", "Business_Female_02", true},
     {"woman_skirt", "Business_Female_03", true}, {"woman_cook", "Chef_Female_01", true},
 };
@@ -64,34 +66,6 @@ std::string our_name(const std::string& joint, bool woman)
 }
 
 // ---- Wet through ------------------------------------------------------------------------------------
-
-// For each pixel of a part's picture the place on the body that it covers, and which way that faces. Pixels between the pieces have none (y < 0).
-struct Spot {
-    vec3 at = vec3(0, -1, 0), facing = vec3(0);
-};
-std::vector<Spot> spots_of(const MeshData& mesh, uint32_t width, uint32_t height)
-{
-    std::vector<Spot> spots(static_cast<size_t>(width) * height);
-    const vec2 size(static_cast<float>(width), static_cast<float>(height));
-    for (size_t t = 0; t < mesh.indices.size(); t += 3) {
-        const Vertex &a = mesh.vertices[mesh.indices[t]], &b = mesh.vertices[mesh.indices[t + 1]], &c = mesh.vertices[mesh.indices[t + 2]];
-        const vec2 p = a.uv * size, u = b.uv * size - p, v = c.uv * size - p;
-        const float area = u.x * v.y - u.y * v.x;
-        if (std::abs(area) < 1e-6f) continue;
-        const vec2 low = glm::max(glm::min(p, glm::min(p + u, p + v)) - 2.0f, vec2(0)), high = glm::min(glm::max(p, glm::max(p + u, p + v)) + 2.0f, size - 1.0f);
-        for (int y = static_cast<int>(low.y); y <= static_cast<int>(high.y); ++y) {
-            for (int x = static_cast<int>(low.x); x <= static_cast<int>(high.x); ++x) {
-                const vec2 d = vec2(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f) - p;
-                const float s = (d.x * v.y - d.y * v.x) / area, r = (u.x * d.y - u.y * d.x) / area;
-                const float out = std::max({-s, -r, s + r - 1});
-                Spot& spot = spots[static_cast<size_t>(y) * width + static_cast<size_t>(x)];
-                if (out > 0 && (out > 0.15f || spot.at.y >= 0)) continue;      // a little beyond the edge, so that no seam shows
-                spot = {a.position + s * (b.position - a.position) + r * (c.position - a.position), glm::normalize(a.normal + s * (b.normal - a.normal) + r * (c.normal - a.normal))};
-            }
-        }
-    }
-    return spots;
-}
 
 // How wet cloth is after half an hour in the rain, 0 to 1: shoulders and all that faces up, from there down the chest and further down the back, the
 // thighs that walk into the rain, and what splashes up to the shins.
@@ -138,8 +112,8 @@ fs::path picture_file(const fs::path& folder, std::string part, const std::strin
 }
 
 // Colour, relief and roughness of a head or a body. What shines more is smoother; eyes are wet.
-// `wet`: the same once more, soaked.
-bool skin_pictures(const Person& person, const PersonPart& part, const fs::path& folder, const std::string& name, vec2 rough_smooth, bool wet)
+// `wet`: the same once more, soaked. `hair`: where the picture shows some, which is dull; for each pixel, as in hair.h.
+bool skin_pictures(const Person& person, const PersonPart& part, const fs::path& folder, const std::string& name, vec2 rough_smooth, bool wet, std::vector<float>* hair = nullptr, bool cap = false)
 {
     auto color = read_tga(picture_file(folder, part.material, "color")), relief = read_tga(picture_file(folder, part.material, "normal")), shine = read_tga(picture_file(folder, part.material, "specular"));
     if (!color || !relief || !shine) return false;
@@ -149,6 +123,14 @@ bool skin_pictures(const Person& person, const PersonPart& part, const fs::path&
         const std::string& on = person.joints[static_cast<size_t>(part.holds[v].joints[0])].name;
         if (part.holds[v].weights[0] > 0.9f && (ends_with(on, "REye") || ends_with(on, "LEye"))) low = glm::min(low, part.mesh.vertices[v].uv), high = glm::max(high, part.mesh.vertices[v].uv);
     }
+    if (hair) {
+        const auto place = [&](const char* eye) { return vec3(person.joints[static_cast<size_t>(person.joint(eye))].bind[3]); };
+        const std::vector<Spot> spots = spots_of(part.mesh, color->width, color->height);
+        const vec3 eyes = 0.5f * (place("Bip01 LEye") + place("Bip01 REye"));
+        *hair = hair_in(*color, spots, eyes, name.starts_with("woman"));
+        // Wool is as streaky as hair, but it is cloth, and mirrors as clothes do.
+        for (size_t i = 0; cap && i < spots.size(); ++i) if (spots[i].at.y > eyes.y) (*hair)[i] = 0;
+    }
     std::vector<uint8_t> orm(shine->rgba.size(), 255);
     for (uint32_t y = 0; y < shine->height; ++y) {
         for (uint32_t x = 0; x < shine->width; ++x) {
@@ -156,7 +138,9 @@ bool skin_pictures(const Person& person, const PersonPart& part, const fs::path&
             const float s = saturate(static_cast<float>(std::max({shine->rgba[i], shine->rgba[i + 1], shine->rgba[i + 2]})) / 255 * 1.6f);
             const vec2 uv((static_cast<float>(x) + 0.5f) / static_cast<float>(shine->width), (static_cast<float>(y) + 0.5f) / static_cast<float>(shine->height));
             const bool eye = uv.x > low.x && uv.y > low.y && uv.x < high.x && uv.y < high.y;
-            orm[i + 1] = byte(eye ? 0.06f : glm::mix(rough_smooth.x, rough_smooth.y, s)), orm[i + 2] = 0;
+            if (eye && hair) (*hair)[i / 4] = 0;
+            const float dull = hair ? (*hair)[i / 4] : 0.0f;
+            orm[i + 1] = byte(eye ? 0.06f : glm::mix(glm::mix(rough_smooth.x, rough_smooth.y, s), 1.0f, dull)), orm[i + 2] = 0;
         }
     }
     save((name + "_base.jpg").c_str(), static_cast<int>(color->width), static_cast<int>(color->height), color->rgba, 94);
@@ -193,21 +177,35 @@ struct Skeleton {
     std::optional<Shifts> walking;     // and what its soles need
 };
 
-// Hands are skin, whatever the clothes are dyed.
-void split_hands(const Person& person, const PersonPart& body, BentPart& clothes, BentPart& skin)
+// Those triangles of a part for which `other` says so go to the second one. It is asked with the number of a triangle's first index.
+void split(const PersonPart& part, const std::function<bool(size_t)>& other, BentPart& first, BentPart& second)
 {
     std::map<uint32_t, uint32_t> number[2];
-    for (size_t i = 0; i < body.mesh.indices.size(); i += 3) {
-        const std::string& on = person.joints[static_cast<size_t>(body.holds[body.mesh.indices[i]].joints[0])].name;
-        const bool hand = on.find("Hand") != std::string::npos || on.find("Finger") != std::string::npos;
-        BentPart& to = hand ? skin : clothes;
+    for (size_t i = 0; i < part.mesh.indices.size(); i += 3) {
+        const bool goes = other(i);
+        BentPart& to = goes ? second : first;
         for (size_t k = i; k < i + 3; ++k) {
-            const uint32_t v = body.mesh.indices[k];
-            const auto [known, is_new] = number[hand].try_emplace(v, static_cast<uint32_t>(to.mesh.vertices.size()));
-            if (is_new) to.mesh.vertices.push_back(body.mesh.vertices[v]), to.holds.push_back(body.holds[v]);
+            const uint32_t v = part.mesh.indices[k];
+            const auto [known, is_new] = number[goes].try_emplace(v, static_cast<uint32_t>(to.mesh.vertices.size()));
+            if (is_new) to.mesh.vertices.push_back(part.mesh.vertices[v]), to.holds.push_back(part.holds[v]);
             to.mesh.indices.push_back(known->second);
         }
     }
+}
+
+// Hands are skin, whatever the clothes are dyed.
+bool is_hand(const Person& person, const PersonPart& body, size_t i)
+{
+    const std::string& on = person.joints[static_cast<size_t>(body.holds[body.mesh.indices[i]].joints[0])].name;
+    return on.find("Hand") != std::string::npos || on.find("Finger") != std::string::npos;
+}
+// Whether there is hair in the middle of a triangle. `hair`: a square picture.
+bool is_hair(const std::vector<float>& hair, const PersonPart& head, size_t i)
+{
+    const auto uv = [&](size_t k) { return head.mesh.vertices[head.mesh.indices[i + k]].uv; };
+    const int side = static_cast<int>(std::lround(std::sqrt(static_cast<double>(hair.size()))));
+    const glm::ivec2 at = glm::clamp(glm::ivec2((uv(0) + uv(1) + uv(2)) / 3.0f * static_cast<float>(side)), 0, side - 1);
+    return hair[static_cast<size_t>(at.y * side + at.x)] > 0.5f;
 }
 
 std::vector<std::string> kept;         // names of materials must outlive the table
@@ -244,12 +242,19 @@ bool add_body(const Body& b, const fs::path& from, std::map<bool, Skeleton>& ske
         const bool head = ends_with(part.material, "_head"), body = ends_with(part.material, "_body");
         const std::string name = std::string(b.name) + (head ? "_head" : body ? "_body" : ends_with(part.material, "_glasses") ? "_glasses" : "_hair");
         if (head || body) {
-            if (!skin_pictures(*person, part, folder, name, head ? vec2(0.62f, 0.34f) : vec2(0.90f, 0.50f), body)) return false;
+            std::vector<float> hair;
+            if (!skin_pictures(*person, part, folder, name, head ? vec2(0.62f, 0.34f) : vec2(0.90f, 0.50f), body, head ? &hair : nullptr, b.cap)) return false;
             const char *base = keep(name + "_base.jpg"), *normal = keep(name + "_normal.jpg"), *orm = keep(name + "_orm.jpg");
             const char* skin = keep(std::string(b.name) + (head ? " head" : " hands"));
             file.material({.name = skin, .base = base, .normal = normal, .orm = orm, .sheltered = true});
             if (head) {
-                parts.push_back({skin, part.mesh, part.holds});
+                // A mirror of 4 % makes a bald head of dark hair in the sun: it is brighter than the hair itself.
+                const char* painted = keep(std::string(b.name) + " painted hair");
+                file.material({.name = painted, .base = base, .normal = normal, .orm = orm, .sheltered = true, .bare = true});
+                BentPart face{skin, {}, {}}, scalp{painted, {}, {}};
+                split(part, [&](size_t i) { return is_hair(hair, part, i); }, face, scalp);
+                parts.push_back(std::move(face));
+                if (!scalp.mesh.indices.empty()) parts.push_back(std::move(scalp));
                 continue;
             }
             const char* clothes = keep(std::string(b.name) + " clothes");
@@ -259,7 +264,7 @@ bool add_body(const Body& b, const fs::path& from, std::map<bool, Skeleton>& ske
             file.porosity[soaked] = 0.7f;
             file.material({.name = soaked, .base = keep(name + "_wet_base.jpg"), .normal = normal, .orm = keep(name + "_wet_orm.jpg")});
             BentPart cloth{clothes, {}, {}}, hands{skin, {}, {}};
-            split_hands(*person, part, cloth, hands);
+            split(part, [&](size_t i) { return is_hand(*person, part, i); }, cloth, hands);
             parts.push_back(std::move(cloth));
             if (!hands.mesh.indices.empty()) parts.push_back(std::move(hands));
         } else {
@@ -268,8 +273,9 @@ bool add_body(const Body& b, const fs::path& from, std::map<bool, Skeleton>& ske
             if (!color) return false;
             *color = halved(*color, true);
             save((name + "_base.png").c_str(), static_cast<int>(color->width), static_cast<int>(color->height), color->rgba);
-            const char* material = keep(std::string(b.name) + (ends_with(name, "_glasses") ? " glasses" : " hair"));
-            file.material({.name = material, .roughness = 0.45f, .base = keep(name + "_base.png"), .both_sides = true, .holes = true, .sheltered = true});
+            const bool glasses = ends_with(name, "_glasses");
+            const char* material = keep(std::string(b.name) + (glasses ? " glasses" : " hair"));
+            file.material({.name = material, .roughness = glasses ? 0.45f : 1.0f, .base = keep(name + "_base.png"), .both_sides = true, .holes = true, .sheltered = true, .bare = !glasses});
             parts.push_back({material, part.mesh, part.holds});
         }
     }
@@ -315,6 +321,26 @@ void meet(const Person& person, std::vector<JointPlaces>& poses, const JointPlac
     }
 }
 
+// ---- An umbrella beside the head ----------------------------------------------------------------------------
+
+// The recorded women hold an umbrella so close that its stick goes through the head as soon as they look to that side. So the forearm swings out by
+// 12 degrees, around the upper arm, and the wrist bends by 14. Then the stick stands more upright than before, 13 degrees from the vertical instead of 23,
+// passes the head 4.7 centimetres away at least, and the cloth is over the head and not behind it. Found by trying all directions with everybody in the
+// town; check_people looks after it. The men's sticks stood well.
+void hold_beside(const Person& person, std::vector<JointPlaces>& poses)
+{
+    const auto joint = [&](const char* name) { return static_cast<size_t>(person.joint(name)); };
+    const size_t upper = joint("Bip01 L UpperArm"), forearm = joint("Bip01 L Forearm"), hand = joint("Bip01 L Hand");
+    const Poser poser(person);
+    const quat bent = glm::quat_cast(mat3(turn(-10, {1, 0, 0}) * turn(-10, {0, 1, 0})));       // in the hand's own axes
+    for (JointPlaces& pose : poses) {
+        const vec3 along = glm::normalize(vec3(pose[forearm][3]) - vec3(pose[upper][3]));
+        poser.turn(pose, forearm, glm::angleAxis(glm::radians(-12.0f), along));
+        const quat now = glm::normalize(glm::quat_cast(mat3(pose[hand])));
+        poser.turn(pose, hand, now * bent * glm::inverse(now));
+    }
+}
+
 bool add_movement(const std::string& name, bool woman, const fs::path& from, Skeleton& s)
 {
     const Person& person = *s.person;
@@ -330,6 +356,7 @@ bool add_movement(const std::string& name, bool woman, const fs::path& from, Ske
         const mat4 back = glm::translate(mat4(1), vec3(0, way.y, way.z));
         for (size_t j = 0; j < poses[0].size(); ++j) poses.back()[j] = back * poses[0][j];
     }
+    if (woman && name.starts_with("umbrella_")) hold_beside(person, poses);
     const Shifts still{};
     const bool from_walk = name == "walk_stop", to_walk = name == "walk_start" || ends_with(name, "_to_walk");
     if (name == "walk_neutral") s.passing = poses[0];

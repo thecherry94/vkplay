@@ -306,7 +306,8 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - **Faces** (book, "Faces that live"): whoever walks was recorded with a still face and borrows that of `idle_neutral_05`, each at another moment (`Loan` in `people.h`); which recordings blink is found out when the cast is loaded. `--set glances=1` (off): within 4 m and in front of somebody
   the eyes come to the camera for 1 to 1.8 s, the head 0.2 s later (`glances.*`). That follows from the clock and the way of the camera, and rests while the clock stands. Joints are found by the library's names (`Head`, `LEye`, `LEyeBlinkTop`). `check_people <scene> only_faces=1` counts lids that meet and walks
   around everybody. Mistakes 620-625. Tests: `glances`, `people_faces_*`, `people_gpu_glance*`. Films of people at 1.5 m: `python3 tools/films/faces.py film <name> [A B C D] [-- setting=value]` (Linux, outside the container; `blind` mixes them up). `tools/people/cycles_face.py` puts the same heads into Blender:
-  what would a better eye or skin bring? Ask that before building it.
+  what would a better eye or skin bring? Ask that before building it. **Hair** does not mirror: `tools/people/hair.*` finds it in the photograph of a head and gives it a `bare` material; who wears a painted cap stands in the list in `tools/people/main.cpp`. Women hold umbrellas with a bent wrist (`hold_beside`);
+  `check_people <scene> seconds=500 only_held=1` measures how close somebody's umbrella comes to them. After changes in `tools/people` make the people anew (`scripts/dev.sh people`). Mistakes 626-629. `kBareInShader`: things that mirror nothing but no leaves (hair in a street), a cheaper shader than that for leaves; mistake 630, reference scene `bare`.
 - `--set moving_shadows=1` (`renderer=2`, off): shadows of things that leave their place (over 0.5 m) are kept apart from the light that is
   remembered for long (`moving_shadows.*`), so they are 3 to 4 frames late instead of 10 to 11, with every upscaler. +0.37 ms on the RTX 3080. `moving_frames` (8),
   `moving_passes` (3), `moving_softness`; view 18 shows what is left of the light. It stays off: Philipp could not tell the two films apart. Mistakes 220-225. Tests: `moving_shadows_*`, `trails_gpu_shadow_*`.
@@ -686,7 +687,7 @@ From step 2:
   anything: interiors are too bright until step 4.
 - Objects hidden behind others are still drawn in small scenes (large ones use view rays instead of occlusion culling).
 
-From the people (step 6): somebody out of the picture and over 20 m away stands still in a shop window's mirror image; nobody reacts to anybody but the camera; hair is painted on most heads and shines in the sun like a bald one; the stick of an umbrella goes through a head that turns to it; 14 bodies for 21 people.
+From the people (step 6): somebody out of the picture and over 20 m away stands still in a shop window's mirror image; nobody reacts to anybody but the camera; a painted head is a smooth ball against the light; 14 bodies for 21 people.
 
 From motion and TAA (step 5):
 
