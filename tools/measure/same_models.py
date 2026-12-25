@@ -92,6 +92,7 @@ def said(program, files, textures):
     textures.mkdir(parents=True)
     done = subprocess.run([str(program), str(textures), *map(str, files)], cwd=textures.parent, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     text = re.sub(r"\b\d+ ms", "- ms", done.stdout.decode("utf-8", "replace"))
+    text = re.sub(r"(textures for the GPU: ).*", r"\1...", text)          # model_sums.cpp knows when these are chance
     # Threads look at the pictures. After the first one that is missing they stop, and how many of the others somebody has complained about by then is chance.
     text = re.sub(r"(\[error\] cannot read image ').*(': .*\n)(?:\[error\] cannot read image .*\n)*", r"\1...\2", text)
     if done.returncode:

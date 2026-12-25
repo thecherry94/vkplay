@@ -54,12 +54,18 @@ Sum sum_of_materials(const ModelData& m)
 
 Sum sum_of_textures(const ModelData& m)
 {
+    // For somebody who waits only so much may stay uncompressed (kMostUncompressed). The threads' order decides which texture is the first beyond
+    // that and gets compressed after all: in the town with real people one of 93.
+    const bool by_chance = !m.uncompressed.empty() && std::ranges::any_of(m.textures, [](const TextureData& t) { return t.baked.format != TextureFormat::Rgba8; });
     Sum s;
     for (const TextureData& t : m.textures) {
         s.all(t.rgba).of(t.width, t.height, t.srgb, t.sampler.u, t.sampler.v, t.sampler.nearest);
-        s.of(t.role.uses, t.role.alpha_cutoff, t.role.normal_map, t.role.normal_scale, t.role.roughness).of(t.baked.format, t.baked.srgb).all(t.baked.bytes);
+        s.of(t.role.uses, t.role.alpha_cutoff, t.role.normal_map, t.role.normal_scale, t.role.roughness);
+        if (by_chance) continue;
+        s.of(t.baked.format, t.baked.srgb).all(t.baked.bytes);
         for (const TextureLevel& l : t.baked.levels) s.of(l.width, l.height, l.offset, l.size);
     }
+    if (by_chance) return s;
     // Threads put these down in the order in which they are done.
     std::vector<UncompressedTexture> waiting = m.uncompressed;
     std::ranges::sort(waiting, {}, &UncompressedTexture::number);
@@ -120,7 +126,7 @@ int main(int argc, char** argv)
         load(argv[i], "pictures as in the file", {}, kAllAnimations);
         load(argv[i], "textures not compressed, every animation", {.bake = true, .compress = false}, kEveryAnimation);
         // The sum has their names in the cache as well: other names would mean that everybody's textures are made anew.
-        load(argv[i], "textures for somebody who waits, the second animation", {.bake = true, .cache = argv[1], .impatient = true}, 1);
+        load(argv[i], "textures for somebody who waits, the second animation", {.bake = true, .cache = std::filesystem::path(argv[1]) / std::to_string(i), .impatient = true}, 1);
         if (std::filesystem::exists(std::filesystem::path(argv[i]).replace_filename("people.txt"))) load(argv[i], "with everybody in its people.txt, in the rain", {.bake = true, .compress = false}, kAllAnimations, true);
     }
     return 0;
