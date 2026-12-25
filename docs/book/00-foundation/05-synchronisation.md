@@ -117,15 +117,15 @@ GPU.
 
 **What it costs.** While something waits, units stand idle. Small passes one
 after the other lose the most. A path traced picture in 20 pieces had [20
-waits](../05-real-time/02-faster-paths.md#the-details) where one is enough, and
+waits](../05-real-time/03-faster-paths.md#the-details) where one is enough, and
 three passes that need nothing of each other took 0.53 ms in turn and 0.28 ms
-[side by side](../05-real-time/19-the-rest-of-the-frame.md#the-details). So a
+[side by side](../05b-air-fire-water-glass/12-the-rest-of-the-frame.md#the-details). So a
 barrier belongs where somebody reads what somebody else has written, and nowhere else.
 Neither mistake shows in the picture. One too few is a matter of luck, one too many
 only costs time.
 
 **Who notices a missing one?** Validation, as far as it can see. The [next
-chapter](05-validation-as-a-test.md#the-details) explains the switches:
+chapter](06-validation-as-a-test.md#the-details) explains the switches:
 
 | | Copies, clears, drawing into images | What compute shaders do with images | Buffers behind [addresses](../02-real-scenes/06-one-table-for-all-textures.md#the-details) |
 |---|---|---|---|
@@ -168,12 +168,12 @@ it. With `--validate-shaders` both are refused before they reach the GPU.
 while the [G-buffer](../03-first-rays/02-g-buffer.md#what-went-wrong) was
 tested: one waited for the wrong stage, one did not name the write, one did not wait
 for the frame before. The pictures were right and validation was silent. It took
-two days until we knew [why](05-validation-as-a-test.md#what-went-wrong).
+two days until we knew [why](06-validation-as-a-test.md#what-went-wrong).
 
 **Right by the specification, black on one GPU.** The barrier between our
 compute passes once named exactly what was meant, storage writes and then
 reads. On Intel's GPU a pass that followed one with rays still saw the values of
-the last frame, and [steam was black](../05-real-time/12-steam.md#what-went-wrong). With "any
+the last frame, and [steam was black](../05b-air-fire-water-glass/03-steam.md#what-went-wrong). With "any
 access" at the same place it is right. A narrow barrier is only as good as the driver
 that reads it.
 

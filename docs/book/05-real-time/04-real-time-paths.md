@@ -7,7 +7,7 @@ picture. A frame at 60 frames per second has time for about one. So the
 question changes. It is no longer "how do we get the right light?" but "what
 is the most useful thing one path can find out, and in which form do we hand
 it on?" The answer has to please a filter, which makes the picture out
-of it: [our own](04-denoising.md), or [a network of NVIDIA's](05-ray-reconstruction.md).
+of it: [our own](05-denoising.md), or [a network of NVIDIA's](07-ray-reconstruction.md).
 
 {{figure: figures/05-paths-raw.png}}
 
@@ -23,7 +23,7 @@ apart.
 - The sun's light on that surface can be calculated. Only whether something
   is in the way needs a ray.
 - Lamps can be aimed at, with a ray of their own. How to pick one has a chapter
-  to itself: [Choosing lamps](06-choosing-lamps.md).
+  to itself: [Choosing lamps](08-choosing-lamps.md).
 - Everything else (the sky, light from other surfaces) is what the one path is
   for.
 
@@ -62,7 +62,7 @@ sees the sky, or something that glows.
 These ten are the plain version. Today the lights of a surface share a ray, which
 leaves seven, and paths that carry little light may end before the third surface. Both need
 some way to judge a filtered picture first; [One ray for all
-lights](07-one-ray-for-all-lights.md) tells how it is done.
+lights](10-one-ray-for-all-lights.md) tells how it is done.
 
 **Where to stop.** Each further surface adds less. Mean light in the dyer's
 court, against paths of up to twelve surfaces:
@@ -85,7 +85,7 @@ of the red, and in a basin it goes from wall to wall. After three surfaces most 
 |---|---|---|---|
 | red light inside the basin, reference = 100 | 41 | 82 | 88 |
 
-Six for everybody would make the paths a third slower, 1.2 ms in the court and 0.9 in the [lane](10-a-street-at-night.md) (RTX 3080, 1920 × 1080 from 1280 × 720), for the sake of one basin. So who gets more? Three rules were tried:
+Six for everybody would make the paths a third slower, 1.2 ms in the court and 0.9 in the [lane](../05b-air-fire-water-glass/01-a-street-at-night.md) (RTX 3080, 1920 × 1080 from 1280 × 720), for the sake of one basin. So who gets more? Three rules were tried:
 
 | who may touch more surfaces | red | court | lane |
 |---|---|---|---|
@@ -97,7 +97,7 @@ The first two pay in the lane for shutters and drainpipes, which see walls and l
 where it was black: on the left wall red rises from 21 % to 64, on the right one from 40 to 86. Most of what is still missing belongs to the bottom, which looks out at the sky. That was never black, and is
 a little too blue.
 
-How does a path know that it may go on? A second number, *how many more for me*, would have to be remembered during each ray, in every pixel, and [that is what costs](07-one-ray-for-all-lights.md#the-details). So there is
+How does a path know that it may go on? A second number, *how many more for me*, would have to be remembered during each ray, in every pixel, and [that is what costs](10-one-ray-for-all-lights.md#the-details). So there is
 none. Such a path begins to count its surfaces at −4 instead of 1. At the first thing it meets, if that is no metal, it counts on from 1 like all others.
 
 {{figure: figures/05-basin.png}}
@@ -158,8 +158,8 @@ On the GPU the same tests are called `realtime_gpu_converges_*`. Cost at
 960x540 on the RTX 2000 Ada: 3.3 ms, in the yard as in the passage. Two surfaces
 cost 2.4 ms, six 3.9 ms. The whole frame, shown at 1920x1080, takes 6.0 ms.
 (`cmake -P scripts/measure-realtime.cmake`) These times are from before [lamps
-were chosen on purpose](06-choosing-lamps.md), when a path sent no rays to them; today's
-are in [One ray for all lights](07-one-ray-for-all-lights.md#checking-it).
+were chosen on purpose](08-choosing-lamps.md), when a path sent no rays to them; today's
+are in [One ray for all lights](10-one-ray-for-all-lights.md#checking-it).
 
 
 **The basin.** `realtime_cpu_basin_*` and `realtime_gpu_basin_*` look into it from above and compare the mean light with the reference: 12 % are missing, 20 without the longer paths. The

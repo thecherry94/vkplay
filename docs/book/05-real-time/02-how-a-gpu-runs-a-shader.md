@@ -39,7 +39,7 @@ threads need the longer way. It matters whether *one* of 32 does:
 {{diagram: diagrams/one-of-32.svg}}
 
 The curve is 1 − (1 − p)³², for threads that have nothing to do with each other. Neighbouring pixels are often alike, so in practice it is a little better.
-The two dots are from the [night lane](10-a-street-at-night.md): 2 % of all rays go through a [window pane](15-glass.md), and that already concerns every second bundle. 45 % cross the plane in which some pane lies, and there is no bundle without one. To ask that first,
+The two dots are from the [night lane](../05b-air-fire-water-glass/01-a-street-at-night.md): 2 % of all rays go through a [window pane](../05b-air-fire-water-glass/07-glass.md), and that already concerns every second bundle. 45 % cross the plane in which some pane lies, and there is no bundle without one. To ask that first,
 and to spare the others the rest of the work, spared nobody anything. The version without a branch, which works out everything for everybody, was faster.
 
 **A loop lasts as long as its longest.** A path that ends early leaves its place in the bundle empty until the last of the 32 has ended. The same for a second ray that few pixels need.
@@ -56,9 +56,9 @@ and to spare the others the rest of the work, spared nobody anything. The versio
 to be always busy. A shader that only calculates needs few. One that reads, sends a ray, reads again and sends the next, as a path tracer does, can use as many as it can get.
 There is an end to that: more bundles also share the same cache, and throw each other's numbers out of it.
 
-**Everybody waits at a barrier.** A [barrier](../00-foundation/06-synchronisation.md) does not stop a bundle but the whole card: what comes after it begins when the last thread before it is done. With 16 bundles on every core this card has room for 68 · 16 · 32 = 34 816 threads. Towards the end of a pass fewer
-and fewer of these places are taken, and after the barrier they fill up again. So twenty small dispatches with a barrier after each take longer than the same twenty [without](02-faster-paths.md). And a pass that has fewer threads than the card has places
-takes as long as its slowest thread, however few there are. The only remedy is to let something else [run beside it](19-the-rest-of-the-frame.md).
+**Everybody waits at a barrier.** A [barrier](../00-foundation/05-synchronisation.md) does not stop a bundle but the whole card: what comes after it begins when the last thread before it is done. With 16 bundles on every core this card has room for 68 · 16 · 32 = 34 816 threads. Towards the end of a pass fewer
+and fewer of these places are taken, and after the barrier they fill up again. So twenty small dispatches with a barrier after each take longer than the same twenty [without](03-faster-paths.md). And a pass that has fewer threads than the card has places
+takes as long as its slowest thread, however few there are. The only remedy is to let something else [run beside it](../05b-air-fire-water-glass/12-the-rest-of-the-frame.md).
 
 ### Remembering
 
@@ -81,8 +81,8 @@ Either way the numbers have to be written and read. And what lies in shared memo
 
     by shared memory = ⌊48 KB / (threads of a group · bytes put aside)⌋ · bundles of a group
 
-A core holds as many bundles as the smaller of the two numbers allows. The shader for [paths in real time](03-real-time-paths.md) once had 128 registers and put 196 bytes aside, in groups of 64. Its registers would have allowed 16 bundles. But a group took 12.25 KB of shared
-memory, three of them had room, and that is 6 bundles. The picture above is that shader. How it learned to remember less is told in [One ray for all lights](07-one-ray-for-all-lights.md#the-details).
+A core holds as many bundles as the smaller of the two numbers allows. The shader for [paths in real time](04-real-time-paths.md) once had 128 registers and put 196 bytes aside, in groups of 64. Its registers would have allowed 16 bundles. But a group took 12.25 KB of shared
+memory, three of them had room, and that is 6 bundles. The picture above is that shader. How it learned to remember less is told in [One ray for all lights](10-one-ray-for-all-lights.md#the-details).
 
 **The size of a group.** A compute shader says in its source how many threads form a group. The threads of a group may wait for each other and share memory. So all of its bundles must be on the same core at the same time, and a group of 64 can only begin where there is room for two. If
 no thread ever asks its neighbour, as in a path tracer, nothing is lost with groups of 32, and the driver has a freer hand.
@@ -110,8 +110,8 @@ has to find room for, or a little more, since a driver also moves work about. Th
 
 {{file: tools/measure/live_test.slang}}
 
-The remedies stand where they were needed: groups of 32 threads in [Faster paths](02-faster-paths.md#in-our-code), a uniform buffer and a shorter memory in [One ray for all lights](07-one-ray-for-all-lights.md#in-our-code), a loop without a branch in
-[Glass](15-glass.md#the-details).
+The remedies stand where they were needed: groups of 32 threads in [Faster paths](03-faster-paths.md#in-our-code), a uniform buffer and a shorter memory in [One ray for all lights](10-one-ray-for-all-lights.md#in-our-code), a loop without a branch in
+[Glass](../05b-air-fire-water-glass/07-glass.md#the-details).
 
 ## Checking it
 
@@ -134,7 +134,7 @@ The third row is the proof: the same groups, the same work, a larger demand on m
 
 **Is it the group's shape?** 4×8 is as fast as 8×4, 16×4 and 16×8 as slow as 8×8, and 4×4, half a bundle, is slow again.
 
-**How far does the rule go?** In real time the same calculation orders all versions of the path shader that we measured in two scenes: up to 11 bundles little is gained, from 12 on [nearly everything](07-one-ray-for-all-lights.md#checking-it). Why there is a step and not a slope we do not know.
+**How far does the rule go?** In real time the same calculation orders all versions of the path shader that we measured in two scenes: up to 11 bundles little is gained, from 12 on [nearly everything](10-one-ray-for-all-lights.md#checking-it). Why there is a step and not a slope we do not know.
 
 **To look at it yourself:**
 
@@ -149,8 +149,8 @@ asks for the numbers of the small shader above.
 **Nobody was there, and it took time.** The first trial of [view rays](../07-large-worlds/01-a-town-out-of-one-street.md) took 0.25 ms. The finished pass took 0.35. Wet ground had been added, and the scene was dry, so not a line of it ran. But the registers are handed out for the worst that *could* happen. Dry
 and wet are two shaders now, and dry takes 0.28.
 
-**The line we did not read.** When [panes](15-glass.md#what-went-wrong) made the lane slower, we asked the driver what each shader puts aside in main memory, and found 32 bytes, and 16 after the remedy. The same list said that every one of these shaders also used 196 bytes of shared
-memory for each thread, though none of them declares any. We overlooked it. When that was gone as well, the paths took [a fifth less time](07-one-ray-for-all-lights.md#checking-it).
+**The line we did not read.** When [panes](../05b-air-fire-water-glass/07-glass.md#what-went-wrong) made the lane slower, we asked the driver what each shader puts aside in main memory, and found 32 bytes, and 16 after the remedy. The same list said that every one of these shaders also used 196 bytes of shared
+memory for each thread, though none of them declares any. We overlooked it. When that was gone as well, the paths took [a fifth less time](10-one-ray-for-all-lights.md#checking-it).
 
 **We counted rays.** It is what one can count without a card, and what one thinks a path tracer consists of. Before the panes came we knew that each pixel would send 2.5 rays more, and took that for cheap. It was not. Then nearly all of these rays were spared again, and the time stayed as it was. What had to become less was the program.
 

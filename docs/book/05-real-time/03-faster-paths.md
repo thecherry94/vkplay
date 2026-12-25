@@ -16,7 +16,7 @@ On a desktop card one generation older, an RTX 3080, it is 3.1 ms instead of 4.9
 same and another one. The sixth is faster still on both, but pays for it with noise.
 
 The paths of the next chapters, one per pixel in real time, use all of this and more. What was
-found for them is told in [One ray for all lights](07-one-ray-for-all-lights.md).
+found for them is told in [One ray for all lights](10-one-ray-for-all-lights.md).
 
 ## The idea
 
@@ -96,11 +96,11 @@ RTX 40 series (Ada) can do it. Older ones offer the same extension, but there th
 driver looks the two bits up with a piece of shader of its own. That is no faster
 than asking ours.
 
-**Small groups.** Our groups were 8x8 pixels, two [bundles](23-how-a-gpu-runs-a-shader.md) of 32 threads that must lie on
+**Small groups.** Our groups were 8x8 pixels, two [bundles](02-how-a-gpu-runs-a-shader.md) of 32 threads that must lie on
 one core together. The driver gives the path shader 96 registers per thread in such a group, and 125 in a group of
 32. A path has much to remember while a ray is on its way: where it is, what it has
 gathered, how wide its cone is, its random numbers, the lamp it has just chosen. What
-has no register is [put aside](23-how-a-gpu-runs-a-shader.md#the-details) before the ray and fetched afterwards: 6912 bytes for each group of 64 in the dyer's
+has no register is [put aside](02-how-a-gpu-runs-a-shader.md#the-details) before the ray and fetched afterwards: 6912 bytes for each group of 64 in the dyer's
 court, 5376 in Sponza, which has no lamps, and none at all for a group of 32. The
 picture is the same bit for bit, because no thread here ever asks its neighbour.
 
@@ -120,7 +120,7 @@ log says what was left out and why.
 One table names the switches, for `--set fast_bands=1` and so on. For the path tracer of this
 chapter `--set fast=1` turns on all but early roulette and what is not worth it on this card.
 The last three in the
-table belong to real time and to [One ray for all lights](07-one-ray-for-all-lights.md):
+table belong to real time and to [One ray for all lights](10-one-ray-for-all-lights.md):
 
 {{code: src/base/fast_paths.h#features}}
 
@@ -131,7 +131,7 @@ What a card leaves out, and how the program knows what kind of card it is:
 {{code: src/base/gpu.cpp#before-ada}}
 
 In a window the fast version is the default. A screenshot, a benchmark or a
-test shows the reference unless it asks. For [real-time paths](03-real-time-paths.md) `fast` stands for more
+test shows the reference unless it asks. For [real-time paths](04-real-time-paths.md) `fast` stands for more
 switches, and so what is on is asked anew in every frame. The panel shows the switches that do
 something in the present renderer, and says which version it is:
 
@@ -213,7 +213,7 @@ pixel, 1280x720, up to 8 bounces, textures compressed.
 {{diagram: diagrams/path-times.svg}}
 
 On the RTX 2000 Ada, median frame, all in groups of 64. Its court is measured *without*
-choosing [lamps](06-choosing-lamps.md): that came an hour later.
+choosing [lamps](08-choosing-lamps.md): that came an hour later.
 
 | On | Sponza, nave | Sponza, plants | The dyer's court, no lamps |
 |----|------|------|------|
@@ -262,9 +262,9 @@ of the time in Sponza but has 2.1 times the variance, a cost of 1.2. In the
 court it is 0.71 times 1.43, which is 1.02. It loses or gains nothing, so it
 is off. It stayed as a switch, because a denoiser may judge noise differently
 from a variance. It does: with one path per pixel in real time, early roulette
-is on, [in a gentler form](07-one-ray-for-all-lights.md#the-details).
+is on, [in a gentler form](10-one-ray-for-all-lights.md#the-details).
 
-**Why small groups are faster.** Because nothing is put aside. [How a GPU runs a shader](23-how-a-gpu-runs-a-shader.md#checking-it) has the proof,
+**Why small groups are faster.** Because nothing is put aside. [How a GPU runs a shader](02-how-a-gpu-runs-a-shader.md#checking-it) has the proof,
 with an array that nobody uses. How much work lies between two rays does not matter: whether a surface looks at 1, 4, 8 or 16 points on lamps before
 it chooses, small groups save 20 to 21 %. Only without lamps it is 7 %: then one ray less has to
 be sent, and nothing remembered for it.
@@ -289,7 +289,7 @@ micromaps cost it 18 %. That looked like a card that cannot cope with this scene
 of it was left:
 
 - *We compared two programs.* The laptop's numbers for the court were an hour older than the
-  choice of [lamps](06-choosing-lamps.md) on purpose. Since then every surface there looks at
+  choice of [lamps](08-choosing-lamps.md) on purpose. Since then every surface there looks at
   eight points on lamps and sends one more ray. With `--set lights=0` the RTX 3080
   takes 6.3 ms as the reference and 3.9 with `fast`, a little over half the laptop's 11.8 and 7.2, just as in Sponza, and
   triangles and cones both help. Beside a number belongs the commit it was measured at.
@@ -337,7 +337,7 @@ sorting repairs. Ours has one shader for everything. With hair, water and
 skin the answer may change.
 
 The single shadow ray came back later, when lamps had become a third light that wants a
-ray of its own, and then it [won](07-one-ray-for-all-lights.md).
+ray of its own, and then it [won](10-one-ray-for-all-lights.md).
 
 **A gain that belonged to something else.** Two of the losers looked like
 winners at first: the camera ray ran at 77 % of the reference and the late

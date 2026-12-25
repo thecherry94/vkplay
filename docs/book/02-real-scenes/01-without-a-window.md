@@ -50,7 +50,7 @@ The windowless loop:
 
 {{code: src/base/headless.cpp#headless-run}}
 
-(`late` is for a test, which [Skins](../06-moving-worlds/03-skins.md) explains.)
+(`late` is for a test, which [Skins](../06-moving-worlds/04-skins.md) explains.)
 
 ## Checking it
 

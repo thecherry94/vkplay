@@ -2,7 +2,7 @@
 
 ## Why
 
-It [pours](13-rain.md) in the lane, and nothing is wet. The puddles have rings, drops fall past the
+It [pours](04-rain.md) in the lane, and nothing is wet. The puddles have rings, drops fall past the
 lamps, and between them lies dry asphalt, stands a dry bicycle, sits a dry cat. Nobody could say
 at once what is wrong, but everybody sees that something is.
 
@@ -16,7 +16,7 @@ at once what is wrong, but everybody sees that something is.
 
 Three questions, and one place in the code for each.
 
-*How wet is a point?* The map of the [rain](13-rain.md) says where drops arrive. What faces up
+*How wet is a point?* The map of the [rain](04-rain.md) says where drops arrive. What faces up
 gets wet, walls only at their foot and in streaks, and under a roof it is dry, with a soft border.
 
 *What does water do to a material?* It makes it darker, and it makes it smoother.
@@ -95,21 +95,21 @@ Few flash, most stay dark, and that is how wet asphalt sparkles.
 
 **Where a drop stays.** On what moves, a drop must stay where it is. So each surface has a *home*, in which cells are
 counted: the world for what stands still, the space of its object for what moves in one piece, and the texture
-coordinates for what a [skin](../06-moving-worlds/03-skins.md) bends. Where those are missing, there are no single drops.
+coordinates for what a [skin](../06-moving-worlds/04-skins.md) bends. Where those are missing, there are no single drops.
 
 **Finer than a pixel.** At three metres a pixel is 3 mm wide, and drops are 4 to 14. Drawn all the same they would
 sparkle with every step of the camera. So they fade into the roughness when they get finer than a pixel, or finer than
-the [cone](02-faster-paths.md) of a ray. But which roughness? The flat paint between the drops still makes a sharp highlight, only
+the [cone](../05-real-time/03-faster-paths.md) of a ray. But which roughness? The flat paint between the drops still makes a sharp highlight, only
 there is less of it. We take the roughness whose highlight is as bright in its middle as both together. From near and far it
 is the same to 1 %.
 
 **After a bounce.** There nobody sees single drops, stones or patches. What counts there is how much light comes back. So what a path of
 the real-time renderer meets after its first surface is wet on average: one look at the map instead of four, and
-the mean of the noise instead of the noise. Only in a [mirror](08-mirrors.md) one does look, and the reference always looks
+the mean of the noise instead of the noise. Only in a [mirror](../05-real-time/11-mirrors.md) one does look, and the reference always looks
 closely.
 
 **What it leaves out.** Nothing gets wet or dries as time passes. These drops do not run; those on
-[window panes](18-water-that-runs.md) do. What stands below a roof that moves, like somebody below an umbrella, is as wet as without it.
+[window panes](08-water-that-runs.md) do. What stands below a roof that moves, like somebody below an umbrella, is as wet as without it.
 
 ## In our code
 
@@ -199,7 +199,7 @@ dyer's court, 9 000 places, by 0.33 and 0.20. What is left is mostly rain that t
 packed things, as before. The other way round, 0.8 % of the places are dry though rain should reach them: the shelf of the vending
 machine, sills behind bars, the last centimetres before an iron fence.
 
-In a test yard the reference path tracer and its [fast version](02-faster-paths.md) are 0.11 of 255 apart, and the mean
+In a test yard the reference path tracer and its [fast version](../05-real-time/03-faster-paths.md) are 0.11 of 255 apart, and the mean
 light of the real-time paths, which are wet on average after a bounce, is off by 0.38 %. With `wet=0` rain leaves the picture as it is, bit for bit.
 
 **Does the lane get darker?** The street, as a mean of 48 frames without a filter, before drops had their final size:
@@ -233,7 +233,7 @@ With our own denoiser and upscaler (1280×720 to 1920×1080), before and after t
 | everything looked at closely | | 8.84 | | 15.3 |
 | wet on average after a bounce | 0.51 | 8.13 | 3.40 | 15.19 |
 
-The paths take 0.65 ms longer here, not 0.25. That is probably the [mirrors](08-mirrors.md): only our own denoiser looks through them, and what is
+The paths take 0.65 ms longer here, not 0.25. That is probably the [mirrors](../05-real-time/11-mirrors.md): only our own denoiser looks through them, and what is
 seen there is still looked at closely. It has not been measured apart (`rt_mirrors=0` would tell).
 
 **What the rooms and the flat stones cost.** To load: the map of the lane took 86 to 109 ms and now takes about 160, on a PC with
@@ -307,7 +307,7 @@ when the ground only gets darker, probably because the calm light goes, the one 
 stays. At the crates it is mostly the drops, and what light meets later has a share. The tilt of the stones, which one would suspect
 first, does next to nothing.
 
-Three things were tried against it, and none was kept. Standing water as smooth as a [mirror](08-mirrors.md), so that the
+Three things were tried against it, and none was kept. Standing water as smooth as a [mirror](../05-real-time/11-mirrors.md), so that the
 denoiser can look through it (roughness 0.10 instead of 0.12): more swim, 0.892 instead of 0.883. Rougher water, 0.20: 0.876, an
 eighth of the surplus, and all reflections in the street get blurred for it. Leaving dry what light meets later: that is
 mistake 215, and the light would be off by 1 %. What is left is the noise of the paths themselves, and that is not a
@@ -344,7 +344,7 @@ it is that no two stand alike. Both together do not make it swim more (0.883 and
 with round stones).
 
 **Drops like dust.** The first drops were as large as real ones, 4 to 9 mm. In a picture of the bicycle they looked like
-noise. As with the [streaks](13-rain.md), more than the truth is needed: there is now a second, larger size.
+noise. As with the [streaks](04-rain.md), more than the truth is needed: there is now a second, larger size.
 
 **One drop as large as a sleeve.** On what bends, the cells are counted in texture coordinates. A reviewer asked what
 happens to a skin without any. All of it lies in one cell then: in the test, 608 of 4000 places tilted together like a single drop.

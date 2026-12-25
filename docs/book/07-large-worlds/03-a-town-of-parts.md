@@ -43,7 +43,7 @@ Shops do the same with 32 metres, the colours of walls with 21.
 
 **A file that goes on where another one ends.** The town needs the lane, the figure that walks through it, wind and umbrellas. All of that is in a file already, 11 MB of it. The town's file does not copy
 them. glTF is a text full of lists: meshes, materials, objects, each known by its number in the list. If the lane's lists come first, all of its numbers stay right without anybody understanding them. We only count how many there are, and
-begin our own numbers after them. The big binary files stay where they are, and the new file names them. A town with the [real person](../06-moving-worlds/04-somebody-walks.md) in its lane is the same program with
+begin our own numbers after them. The big binary files stay where they are, and the new file names them. A town with the [real person](../06-moving-worlds/05-somebody-walks.md) in its lane is the same program with
 another file to begin with.
 
 **A window is a list of two.** Six kinds of windows, four colours of frame, and behind the glass one of 21 things: that makes several hundred windows, and 4.1 MB in the first version. But a mesh in a glTF file is only a list
@@ -59,16 +59,16 @@ make a street look good; we placed shops, and between them shutters, so that the
 **Something to walk towards.** At the end of the cross street stands a tree, a ginkgo; the yellow leaves in the lane have always come from there. Behind it is the gate of the long street, behind that a train that waits on its bridge, and at the end a tower
 with a round sign. One always sees the next one. The street lamps have hoods like umbrellas, because an umbrella mender lives in the lane.
 
-**Where a formula ends.** Our [own shapes](../05-real-time/10-a-street-at-night.md#the-details) are boxes, tubes, turned bodies and sheets with a formula. A tarpaulin over crates has none. It is where it is because it fell there. So for seven things we let cloth fall
+**Where a formula ends.** Our [own shapes](../05b-air-fire-water-glass/01-a-street-at-night.md#the-details) are boxes, tubes, turned bodies and sheets with a formula. A tarpaulin over crates has none. It is where it is because it fell there. So for seven things we let cloth fall
 in Blender, by a script and without a window, and keep about a thousand triangles of each.
 
 **What the renderer had to learn.** Three things, and all are about lamps that are somewhere else.
 
-*The end of the world.* From the roofs one looks out over a few hundred metres of other houses, and hills. Nobody will ever go there. But the [map of the rain](../05-real-time/13-rain.md) and the
-[regions of the lamps](../05-real-time/07-one-ray-for-all-lights.md) covered all of it, with a fixed number of squares. So a square had 0.7 metres instead of 0.25, and a region 24 metres instead of 8. Now those houses say that no rain ever gets to
+*The end of the world.* From the roofs one looks out over a few hundred metres of other houses, and hills. Nobody will ever go there. But the [map of the rain](../05b-air-fire-water-glass/04-rain.md) and the
+[regions of the lamps](../05-real-time/10-one-ray-for-all-lights.md) covered all of it, with a fixed number of squares. So a square had 0.7 metres instead of 0.25, and a region 24 metres instead of 8. Now those houses say that no rain ever gets to
 them, which is true of what nobody sees closely, and neither table counts them.
 
-*The fog.* The [fog](../05-real-time/11-light-in-the-air.md) looks at eight points on lamps and sends a ray to one. It drew them from the list of all lamps. In the lane that was good enough. In a town with 162 000 glowing triangles, nearly all
+*The fog.* The [fog](../05b-air-fire-water-glass/02-light-in-the-air.md) looks at eight points on lamps and sends a ray to one. It drew them from the list of all lamps. In the lane that was good enough. In a town with 162 000 glowing triangles, nearly all
 of these points are in other streets. The lamp close by is found once in many frames, and then it counts for all the times it was missed: coloured dots in the haze around every sign.
 
 Regions know which lamps are close. But close to what? A line of sight runs through many regions. So four places on the line are asked, as far apart as makes each stand for a quarter of the fog one sees, and they take turns in drawing lamps. Now a lamp may be
@@ -129,7 +129,7 @@ What there is, and what it costs on an RTX 3080:
 | glowing triangles | 9090 | 581 760 | 161 298 |
 | files, MB, with their pictures | 24 | 24 | 29 more |
 
-The flight, 45 seconds with rain, fog, steam and somebody who walks in the lane, 1920×1080 made by [Ray Reconstruction](../05-real-time/05-ray-reconstruction.md):
+The flight, 45 seconds with rain, fog, steam and somebody who walks in the lane, 1920×1080 made by [Ray Reconstruction](../05-real-time/07-ray-reconstruction.md):
 
 | | the walk through the lane, median | the flight through the quarter, median | 95 of 100 are faster than |
 |---|---|---|---|
@@ -173,7 +173,7 @@ In the picture, a camera that stands still, no rain: by how many of 255 steps do
 | no lamps in the fog at all | 0.30 |
 
 And while one flies over the square, in the rain: how much of the puffs does an eye see? `eye.py` compares with a film in which each pixel of the fog looks at 32 times as many lamps. One second of the flight each, after 13 and after 17 seconds. The eye rests while the camera flies,
-so compare these numbers with each other, not with those of the [films](../05-real-time/04-denoising.md) in which it follows the wall.
+so compare these numbers with each other, not with those of the [films](../05-real-time/05-denoising.md) in which it follows the wall.
 
 | the fog over the square | seen |
 |---|---|

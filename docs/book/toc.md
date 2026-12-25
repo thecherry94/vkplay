@@ -14,8 +14,8 @@
 2. [Instance, GPU and device](00-foundation/02-instance-and-device.md)
 3. [The first triangle](00-foundation/03-first-triangle.md)
 4. [Frames and the swapchain](00-foundation/04-frames-and-swapchain.md)
-5. [Synchronisation](00-foundation/06-synchronisation.md)
-5. [Validation as a test](00-foundation/05-validation-as-a-test.md)
+5. [Synchronisation](00-foundation/05-synchronisation.md)
+6. [Validation as a test](00-foundation/06-validation-as-a-test.md)
 
 ## Part 1 — Interactive core
 
@@ -69,29 +69,34 @@
 {{figure: figures/05-court.png}}
 
 1. [Motion and history](05-real-time/01-motion-and-history.md)
-2. [How a GPU runs a shader](05-real-time/23-how-a-gpu-runs-a-shader.md)
-2. [Faster paths](05-real-time/02-faster-paths.md)
-3. [One path per pixel](05-real-time/03-real-time-paths.md)
-4. [From noise to a picture](05-real-time/04-denoising.md)
-5. [Judging moving pictures](05-real-time/24-judging-moving-pictures.md)
-5. [A network that removes noise](05-real-time/05-ray-reconstruction.md)
-6. [Choosing lamps](05-real-time/06-choosing-lamps.md)
-7. [Reservoirs](05-real-time/25-reservoirs.md)
-7. [One ray for all lights](05-real-time/07-one-ray-for-all-lights.md)
-8. [Looking through mirrors](05-real-time/08-mirrors.md)
-9. [Through the lens](05-real-time/09-through-the-lens.md)
-10. [A street at night](05-real-time/10-a-street-at-night.md)
-11. [Light in the air](05-real-time/11-light-in-the-air.md)
-12. [Steam](05-real-time/12-steam.md)
-13. [Rain](05-real-time/13-rain.md)
-14. [Wet things](05-real-time/14-wet.md)
-15. [Glass](05-real-time/15-glass.md)
-16. [Shadows on time](05-real-time/16-shadows-on-time.md)
-17. [Water that runs](05-real-time/18-water-that-runs.md)
-18. [The rest of the frame](05-real-time/19-the-rest-of-the-frame.md)
-19. [Water one looks into](05-real-time/20-water-one-looks-into.md)
-20. [Glass that bends](05-real-time/21-glass-that-bends.md)
-21. [Light through leaves](05-real-time/22-light-through-leaves.md)
+2. [How a GPU runs a shader](05-real-time/02-how-a-gpu-runs-a-shader.md)
+3. [Faster paths](05-real-time/03-faster-paths.md)
+4. [One path per pixel](05-real-time/04-real-time-paths.md)
+5. [From noise to a picture](05-real-time/05-denoising.md)
+6. [Judging moving pictures](05-real-time/06-judging-moving-pictures.md)
+7. [A network that removes noise](05-real-time/07-ray-reconstruction.md)
+8. [Choosing lamps](05-real-time/08-choosing-lamps.md)
+9. [Reservoirs](05-real-time/09-reservoirs.md)
+10. [One ray for all lights](05-real-time/10-one-ray-for-all-lights.md)
+11. [Looking through mirrors](05-real-time/11-mirrors.md)
+12. [Through the lens](05-real-time/12-through-the-lens.md)
+
+## Part 5b — Air, fire, water, glass
+
+{{figure: figures/05-rain.png}}
+
+1. [A street at night](05b-air-fire-water-glass/01-a-street-at-night.md)
+2. [Light in the air](05b-air-fire-water-glass/02-light-in-the-air.md)
+3. [Steam](05b-air-fire-water-glass/03-steam.md)
+4. [Rain](05b-air-fire-water-glass/04-rain.md)
+5. [Wet things](05b-air-fire-water-glass/05-wet.md)
+6. [Fire and sparks](05b-air-fire-water-glass/06-fire-and-sparks.md)
+7. [Glass](05b-air-fire-water-glass/07-glass.md)
+8. [Water that runs](05b-air-fire-water-glass/08-water-that-runs.md)
+9. [Water one looks into](05b-air-fire-water-glass/09-water-one-looks-into.md)
+10. [Glass that bends](05b-air-fire-water-glass/10-glass-that-bends.md)
+11. [Light through leaves](05b-air-fire-water-glass/11-light-through-leaves.md)
+12. [The rest of the frame](05b-air-fire-water-glass/12-the-rest-of-the-frame.md)
 
 ## Part 6 — Moving worlds
 
@@ -99,9 +104,9 @@
 
 1. [Things that move](06-moving-worlds/01-things-that-move.md)
 2. [The past of moving things](06-moving-worlds/02-the-past-of-moving-things.md)
-3. [Skins](06-moving-worlds/03-skins.md)
-4. [Somebody walks](06-moving-worlds/04-somebody-walks.md)
-5. [Fire and sparks](06-moving-worlds/05-fire-and-sparks.md)
+3. [Shadows on time](06-moving-worlds/03-shadows-on-time.md)
+4. [Skins](06-moving-worlds/04-skins.md)
+5. [Somebody walks](06-moving-worlds/05-somebody-walks.md)
 6. [A street full of people](06-moving-worlds/06-a-street-full-of-people.md)
 7. [Wind over land](06-moving-worlds/07-wind-over-land.md)
 

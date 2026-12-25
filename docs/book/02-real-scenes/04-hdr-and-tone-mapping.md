@@ -25,7 +25,7 @@ at 1920×1080.
 **Exposure in stops**, as photographers count it: each stop doubles the
 light. It is applied before the curve. Here it is set by hand (`--set
 exposure=1`); a program that finds it by itself, and the glow of a lens,
-came with [Through the lens](../05-real-time/09-through-the-lens.md).
+came with [Through the lens](../05-real-time/12-through-the-lens.md).
 
 **Which curve.** There is no correct one; it is a choice of look. `--set
 tonemapper=N` takes one of four, counted from 0:

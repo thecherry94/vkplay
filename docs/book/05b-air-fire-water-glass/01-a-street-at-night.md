@@ -2,6 +2,9 @@
 
 ## Why
 
+This part is about what stands in the air and what light passes through: fog, steam, rain, fire, glass and
+water. Most of it was built in one place, and that place comes first.
+
 A renderer needs a scene that shows what it can do, and shows what it cannot.
 Most scenes one can download answer neither question: they were made for sunlight,
 or their licence forbids to publish a picture. For path tracing in real time the
@@ -57,7 +60,7 @@ mapper](../02-real-scenes/04-hdr-and-tone-mapping.md) has no
 brighter orange left. 7 % of it is well inside the range and stays deep orange.
 
 **Two kinds of ground, nothing between.** The renderer [looks through
-mirrors](08-mirrors.md) up to a roughness of 0.1 as at a second view of the scene: sharp and
+mirrors](../05-real-time/11-mirrors.md) up to a roughness of 0.1 as at a second view of the scene: sharp and
 without noise. What is
 rougher has to be found by chance and filtered. So the ground is either water
 (roughness 0.05) or damp stone (0.32 and more), with a narrow border: 1.9 % of the
@@ -74,7 +77,7 @@ ground in that direction 2.3 m ahead, and 24 mm at 5 m.
 to choose among. A neon sign needs 1400 to 2500, a lit window two, and all of them
 together 9090. What counts besides their number is their size. A bare tube
 close to a wall lights a narrow strip of it extremely brightly; one path per
-pixel hits or misses it, and the wall [swims](24-judging-moving-pictures.md#the-details). A frosted cover gives 70 % of the
+pixel hits or misses it, and the wall [swims](../05-real-time/06-judging-moving-pictures.md#the-details). A frosted cover gives 70 % of the
 light from more than twice the area, which is easier to find:
 
 | lamp, 0.9 m long | glowing area | radiance |
@@ -94,7 +97,7 @@ This method is called **surface nets**.
 
 **A breath of wind.** The scene exists three times. In `night_alley.gltf` everything stands
 still, so that pictures can be compared. In `night_alley_walker.gltf` [somebody
-walks](../06-moving-worlds/04-somebody-walks.md) through it. `night_alley_moving.gltf` is the same lane with
+walks](../06-moving-worlds/05-somebody-walks.md) through it. `night_alley_moving.gltf` is the same lane with
 keys, that is, places for given moments ([Things that
 move](../06-moving-worlds/01-things-that-move.md)), for 41 things: umbrellas, the cloths of the bar and
 the cart, lanterns with their tassels, strings of bulbs, and the cat's head and tail. They are quiet,
@@ -172,8 +175,8 @@ on the CPU, and one has to look, name the weakest thing, change it, and look aga
 
 In real time a frame of the lane at 1920x1080 took 13.8 ms on the RTX 2000 Ada with Ray Reconstruction from
 1280x720, of which 6.1 ms were paths, and 13.2 ms with our own denoiser and DLSS. That was before it could rain there. Since then the paths have
-[become lighter](07-one-ray-for-all-lights.md#checking-it), and rain, glass and a walker have come in; what a frame takes today
-is told in [A network that removes noise](05-ray-reconstruction.md#checking-it).
+[become lighter](../05-real-time/10-one-ray-for-all-lights.md#checking-it), and rain, glass and a walker have come in; what a frame takes today
+is told in [A network that removes noise](../05-real-time/07-ray-reconstruction.md#checking-it).
 
 GAP: how much less a wall swims beside the frosted cover than beside the bare tube
 (`tools/films/films.py` measures it).
@@ -197,7 +200,7 @@ the bend.
 **Neon that turned white.** The first tubes had the colour of coral and looked white
 on the screen: more than 20 times as bright as white, there is no coral left. Real cameras show
 the colour in the glare around the tube, and ours had none when the sign was made (now it [has
-one](09-through-the-lens.md)). So the board behind
+one](../05-real-time/12-through-the-lens.md)). So the board behind
 the letters glows as well, faintly and in deep red. The tubes may be white then; the sign
 still is red.
 

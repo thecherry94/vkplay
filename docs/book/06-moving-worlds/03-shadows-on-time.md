@@ -2,9 +2,10 @@
 
 ## Why
 
-Somebody walks past the bar in the [night lane](10-a-street-at-night.md), and their shadow glides
+Somebody walks past the bar in the [night lane](../05b-air-fire-water-glass/01-a-street-at-night.md), and their shadow glides
 over its front. Or rather, it should. In our picture it follows them like a dog on a long lead: a quarter of a second after
 the shadow has left a place, most of the light that belongs there is still missing.
+(How somebody learned to walk comes [two chapters later](05-somebody-walks.md). Here only the shadow counts.)
 
 {{figure: figures/05-late-shadow.png}}
 
@@ -16,7 +17,7 @@ the shadow has left a place, most of the light that belongs there is still missi
     held still:  the same with --set time=7.75 instead
 
 The paths are not to blame. Without a filter the light is right in every frame, and nothing but noise.
-The delay comes from what removes the noise: the [denoiser](04-denoising.md) and the [upscaler](01-motion-and-history.md)
+The delay comes from what removes the noise: the [denoiser](../05-real-time/05-denoising.md) and the [upscaler](../05-real-time/01-motion-and-history.md)
 both show a mean over many frames, and in a mean of the past there is no shadow yet.
 
 [The past of moving things](../06-moving-worlds/02-the-past-of-moving-things.md) gives every thing its own past. But the ground
@@ -62,7 +63,7 @@ and brings back what it finds, and the walker may stand in its way, or in front 
 the question there as well, with a second path as if the walker were not there. It is more right, and too expensive, see the
 table [below](#checking-it). That part of the shadow therefore stays in the long memory, and is late as before.
 
-**The lamp that shades itself.** A lamp has a far side. Of the points on lamps that we [choose on purpose](06-choosing-lamps.md), some
+**The lamp that shades itself.** A lamp has a far side. Of the points on lamps that we [choose on purpose](../05-real-time/08-choosing-lamps.md), some
 lie there, and the ray to them ends at the near side of the same lamp. That is right, they send no light to us. But if the lamp
 can move, then something moving has blocked that ray, and nearly half the light in the room was entered as taken away. If the thing
 in the way is the lamp itself, nothing is taken: without the lamp there would be no light either.
@@ -97,7 +98,7 @@ in. Laid over the result, it would draw a jagged seam around everything that sta
 divided: a blurred version without edges is laid over the finished picture, and what this lacks goes into the picture *before* the
 upscaler. There it is an edge like any other, and is treated like one.
 
-**What it does not know.** The [shadow of the sun](04-denoising.md#the-details) has a filter of its own and stays as it was. Light that a
+**What it does not know.** The [shadow of the sun](../05-real-time/05-denoising.md#the-details) has a filter of its own and stays as it was. Light that a
 yellow coat throws on the wall is new light, not taken light, and is as late as before. So is the light of a lamp that itself moves, and a shadow
 seen in a puddle. And surfaces of moving things are left out: their own shadow comes along with them.
 
@@ -189,7 +190,7 @@ same as before, and its pictures are the same to the last bit.
 | the later surfaces of the path as well | 17 / 26 % | 0.28 | +0.6 ms |
 | and paths that meet the walker are followed a second time | 14 / 13 % | 0.30 | +1.3 ms |
 
-Few pixels follow a path twice, and yet it costs most. That fits the way the card works: [32 pixels wait](23-how-a-gpu-runs-a-shader.md#the-details) for the one that
+Few pixels follow a path twice, and yet it costs most. That fits the way the card works: [32 pixels wait](../05-real-time/02-how-a-gpu-runs-a-shader.md#the-details) for the one that
 is not done.
 
 **The tests** plant five mistakes. The memory does not follow the shadow (220): 36 % of all changes are missing in a small picture on the CPU instead of 25,
@@ -218,7 +219,7 @@ were missing at the bar. Now we ask for the *other* light, and where there is no
 suspected Ray Reconstruction. What settled it was to look at the share alone (`--set view=18`), which was in time.
 
 **Twelve loops instead of four.** The first version was right and cost 2.7 ms per frame. The question "and without the walker?" stood behind each shadow
-ray, and behind the whole path once more. In a shader [every call is a copy](23-how-a-gpu-runs-a-shader.md#the-details), and so the four loops in which rays search had become twelve. A pixel that asks nothing pays
+ray, and behind the whole path once more. In a shader [every call is a copy](../05-real-time/02-how-a-gpu-runs-a-shader.md#the-details), and so the four loops in which rays search had become twelve. A pixel that asks nothing pays
 for them as well. Now the same code goes round a second time where that is
 needed. The path shader, 720 KB before, had grown to 1090 and shrank to 762, and its time from 5.5 to 4.2 ms. (3.0 without the feature; what else
 was too expensive says the table above.)
@@ -237,7 +238,7 @@ walked there: 8 % more swim, for nothing. Now the loader follows each thing thro
 from where it was travels, and only the shadows of travellers are kept apart.
 
 **The fault nobody saw.** All of this began with a number: half of a shadow's change is missing after a quarter of a second. It is true, and it sounds terrible. But the shadow of
-somebody at night, among a dozen lamps, darkens the ground by 15 %, with soft edges, while everybody looks at the yellow coat. Our [model of the eye](24-judging-moving-pictures.md#the-details) called the difference between the
+somebody at night, among a dozen lamps, darkens the ground by 15 %, with soft edges, while everybody looks at the yellow coat. Our [model of the eye](../05-real-time/06-judging-moving-pictures.md#the-details) called the difference between the
 two films 6.9, where 1 is just visible. It speaks of patterns that somebody is told to look for, on an even ground, in a laboratory. A film of today's picture beside a perfect one costs
 minutes. It should have come first.
 

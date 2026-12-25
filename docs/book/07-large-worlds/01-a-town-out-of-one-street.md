@@ -5,7 +5,7 @@
 Everything so far was made for a street or a courtyard. A game wants a town. What breaks first when a world grows? One can guess. We had: a plan, written
 with care, that named two things. One was right. The other hardly mattered, and what cost most was not on the list.
 
-So this chapter begins without any repair. It puts the [night lane](../05-real-time/10-a-street-at-night.md) there 1, 4, 16 and 64 times, side by side, and
+So this chapter begins without any repair. It puts the [night lane](../05b-air-fire-water-glass/01-a-street-at-night.md) there 1, 4, 16 and 64 times, side by side, and
 looks at a table.
 
     vkplay --model assets/models/night_alley/night_alley.gltf --set copies=64 ...
@@ -27,7 +27,7 @@ The first should not grow at all here, and the third a little. The second is the
 ## The details
 
 **First the table.** The camera stands in the middle lane and sees what it has always seen; the other lanes are behind walls. RTX 3080, 1920×1080 made by
-[Ray Reconstruction](../05-real-time/05-ray-reconstruction.md) from 1280×720, before anything was done:
+[Ray Reconstruction](../05-real-time/07-ray-reconstruction.md) from 1280×720, before anything was done:
 
 | copies | 1 | 4 | 16 | 64 |
 |---|---|---|---|---|
@@ -45,7 +45,7 @@ The first should not grow at all here, and the third a little. The second is the
 The picture is nearly the same, and it takes half as long again. (The processor had other work beside this, more at one time than at another.) Three things in the table deserve a look: a number that grows and then is gone, a small one that has become
 fourteen times as large, and one that is not about the card at all.
 
-**The table that was lost.** [Triangles in one piece](../05-real-time/02-faster-paths.md#the-details) had been stored where they stand in the world: one read at a hit, and
+**The table that was lost.** [Triangles in one piece](../05-real-time/03-faster-paths.md#the-details) had been stored where they stand in the world: one read at a hit, and
 everything is known. That is the first price paid as if it were the second. 457 604 triangles stand in one lane, 96 bytes each. At 19 lanes they are more than the 2²³ we allow, and then the whole scene
 went without:
 
@@ -86,7 +86,7 @@ pixels, right and down, *would* meet its plane. The answer is exact, and even a 
 *From which side?* Walls of one-sided material are seen from the front only. A path must meet both sides, or light would pour through, but the camera looks through backs. The hardware can skip them for one ray and not for another, if
 the object allows it.
 
-**Sixteen panes of a street.** Light [asks a short list](../05-real-time/15-glass.md) which panes it passes, and the list holds 16 pieces. A lane has five. The list used to be made at the start, of the largest panes in
+**Sixteen panes of a street.** Light [asks a short list](../05b-air-fire-water-glass/07-glass.md) which panes it passes, and the list holds 16 pieces. A lane has five. The list used to be made at the start, of the largest panes in
 the scene, so among four lanes a window next to the camera could be missing while one behind three walls was there. Now the processor chooses in every frame. What counts is how much of all directions a
 pane covers, seen from the camera:
 
@@ -112,11 +112,11 @@ It was mostly something else. Each line is a run in which one thing was left out
 
 The first: a pane that covers less than half a per cent of all directions does hardly anything to the light where we are. Such panes fade out in the same way as above, and six are left. The second:
 panes are looked for wherever their boxes are on the screen, and boxes do not know of walls. That search and the paths need nothing of each other, so there was
-[no wait between them](../05-real-time/19-the-rest-of-the-frame.md). With one it goes faster. The third is the price of the small table, and we pay it.
+[no wait between them](../05b-air-fire-water-glass/12-the-rest-of-the-frame.md). With one it goes faster. The third is the price of the small table, and we pay it.
 
-**Lamps.** The plan had said: the [regions](../05-real-time/07-one-ray-for-all-lights.md) that know which lamps are close grow from 1.5 to 6 metres, so the choice gets blurred, and
+**Lamps.** The plan had said: the [regions](../05-real-time/10-one-ray-for-all-lights.md) that know which lamps are close grow from 1.5 to 6 metres, so the choice gets blurred, and
 the picture grainy, without any warning. All of that happens. But who sees it? The noise that an eye sees behind Ray Reconstruction, in the unit in which a difference of 6.9 between two films
-was [not noticed](../05-real-time/16-shadows-on-time.md#what-went-wrong):
+was [not noticed](../06-moving-worlds/03-shadows-on-time.md#what-went-wrong):
 
 | clip | one lane | among 64 | with more groups |
 |---|---|---|---|
@@ -176,11 +176,11 @@ A pane that leaves the list lets go slowly:
 
 (The figure: `--camera -14,22,38,-20,-28 --set copies=64 --set exposure=3.4`.)
 
-64 lanes cost 7 % more than one, before it was 48. (0.2 ms of the 6.85 in the first table went away in [another chapter](../05-real-time/19-the-rest-of-the-frame.md).) With
+64 lanes cost 7 % more than one, before it was 48. (0.2 ms of the 6.85 in the first table went away in [another chapter](../05b-air-fire-water-glass/12-the-rest-of-the-frame.md).) With
 rain, fog, steam and somebody who walks through, 8.14 ms become 8.75, 7 % again.
 
 What is stored of the geometry does not grow. What still grows are places, and lamps: each lamp stands in the list where it is in the world. And loading: 3.6 of the 6.4 s look for
-[edges that drip](../05-real-time/18-water-that-runs.md) in all 64 lanes, one by one. That is the next loop that says *for each object*, and [the next chapter](02-opening-quickly.md) is about it.
+[edges that drip](../05b-air-fire-water-glass/08-water-that-runs.md) in all 64 lanes, one by one. That is the next loop that says *for each object*, and [the next chapter](02-opening-quickly.md) is about it.
 
 **One copy is the scene itself.** Four pictures, with Ray Reconstruction, our own denoiser and the reference, are the same files as before this chapter. `copies_one_is_the_model` asks that too.
 
@@ -215,10 +215,10 @@ sees to it that the shader listens to the shares at all.
 **The plan was wrong about the largest item.** It had left the rasterizer alone, for a good reason: 2 to 4 % of the frame. That was measured, with one lane. With 64 it was 26 %. A share of the frame is
 true for the scene in which it was measured and for no other.
 
-**So was the first explanation.** A fifth of all lamps are chosen without asking where they are, since [nobody knows what is in the way](../05-real-time/07-one-ray-for-all-lights.md#the-details). With 64 lanes, nearly all of these
+**So was the first explanation.** A fifth of all lamps are chosen without asking where they are, since [nobody knows what is in the way](../05-real-time/10-one-ray-for-all-lights.md#the-details). With 64 lanes, nearly all of these
 stand in other lanes. Long rays, all for nothing: there the time must go! Kept to 30 metres around, the paths became 0.02 ms faster, and at 15 metres 0.04. It had sounded so good.
 
-**Code that never runs.** The first trial of the view rays took 0.25 ms, the finished ones took 0.35, because of wet ground in a dry scene. The story is told in [How a GPU runs a shader](../05-real-time/23-how-a-gpu-runs-a-shader.md#what-went-wrong). With two shaders, dry and wet, it is 0.28.
+**Code that never runs.** The first trial of the view rays took 0.25 ms, the finished ones took 0.35, because of wet ground in a dry scene. The story is told in [How a GPU runs a shader](../05-real-time/02-how-a-gpu-runs-a-shader.md#what-went-wrong). With two shaders, dry and wet, it is 0.28.
 
 **The table that was to be small everywhere.** At first, whatever stands in two places was kept once, always. It cost one lane 9 % of its paths to save 13 MiB that nobody missed. The limit came after that.
 

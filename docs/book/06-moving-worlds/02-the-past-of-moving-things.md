@@ -5,7 +5,7 @@
 One path per pixel is mostly noise. The picture is calm only because each
 pixel remembers its last frames: our
 [upscaler](../05-real-time/01-motion-and-history.md), our
-[denoiser](../05-real-time/04-denoising.md) and NVIDIA's networks all live on
+[denoiser](../05-real-time/05-denoising.md) and NVIDIA's networks all live on
 that. To remember, a pixel has to find its own past, and until now that
 question had a simple answer: only the camera moves.
 
@@ -57,7 +57,7 @@ itself moves, only the part of its movement along its normal counts: a mirror
 that slides within its own plane shows the same picture, one that comes
 nearer by 1 cm brings the image nearer by 2. Things *seen* in a mirror move as
 well, and their image with them, mirrored. For water and other smooth surfaces the ray that finds them tells how far
-they have come ([Looking through mirrors](../05-real-time/08-mirrors.md#the-details)). In rougher ones, brushed metal or a
+they have come ([Looking through mirrors](../05-real-time/11-mirrors.md#the-details)). In rougher ones, brushed metal or a
 wet road, no single ray says what is seen, so there their past is still looked for where a still thing's would be, and refused
 if it does not fit.
 
@@ -77,7 +77,7 @@ little flicker explain, the past counts for less, down to nothing. The same
 helps where a moving thing has just uncovered something, and with the light of
 a moving lamp. Our denoiser does not need this for the sun, whose shadows it filters apart: in the
 same shadow its light is within 7 % of the truth. The soft shadows of lamps it brings late, and so do all others.
-[Shadows on time](../05-real-time/16-shadows-on-time.md) is about those, and gives them a motion vector after all.
+[Shadows on time](03-shadows-on-time.md) is about those, and gives them a motion vector after all.
 
 **A shadow or only noise?** What counts as "a little"? Light from few paths wavers even
 after filtering, and the past is there to calm it. In a puddle that mirrors lamps the noise is
@@ -106,7 +106,7 @@ late.
 
 **Light that glides.** When a lantern sways, the light on the wall changes by very little
 from frame to frame. Our denoiser compares a slow mean of 32 frames with a fast one of six to [find
-old light](../05-real-time/04-denoising.md#the-details),
+old light](../05-real-time/05-denoising.md#the-details),
 but it waits until a change is certain, and so small a one is not. The slow mean
 goes on, and the light is a third of a second late: shadows trail behind their
 lantern. So where things move, the slow mean is also pulled towards the fast one before
@@ -114,7 +114,7 @@ anything is certain, by a fifth of the way per frame at most. What pulls is the
 mean of 25 pixels, and only their common level is changed. Chance pulls to and fro and cancels
 out over the frames. A real change always pulls the same way.
 
-**Lamps that move.** Paths choose lamps from a [list](../05-real-time/06-choosing-lamps.md)
+**Lamps that move.** Paths choose lamps from a [list](../05-real-time/08-choosing-lamps.md)
 that holds their corners as places in the world. For a lamp that has moved on, rays would
 still be sent to where it was. So the corners must follow. Moving instances are the last ones
 of the scene, and the list is in the order of the instances: what moves is the end of the
@@ -127,7 +127,7 @@ so each square metre of it half as often. That number is worked out anew as well
 shrunk to nothing gets 0, and nobody takes it.
 
 What the table knows about *near* lamps gets older: each [region of the
-scene](../05-real-time/07-one-ray-for-all-lights.md#the-details) prefers
+scene](../05-real-time/10-one-ray-for-all-lights.md#the-details) prefers
 the lamps that were close to it when the scene was loaded. For a lantern in the wind that stays
 true. Where a lamp has travelled across the room, the choice only fits less well. The light
 is right all the same, because whoever weighs asks the same table as whoever chooses.
@@ -201,8 +201,8 @@ exactly, with a post and a floor that move:
 | `denoiser_on_cpu`: the same in water, without noise and filter | 0.18 | 0.46 (106) |
 
 **Noise taken for changed light.** What the memory of the usual swings brings shows in the puddles of the [night
-lane](../05-real-time/10-a-street-at-night.md). Lamps are met there by chance, and averaging frames should calm them, as it
-does in the court: there *swim*, the [noise that crawls](../05-real-time/04-denoising.md#why), falls behind our upscaler from 0.27 to 0.05
+lane](../05b-air-fire-water-glass/01-a-street-at-night.md). Lamps are met there by chance, and averaging frames should calm them, as it
+does in the court: there *swim*, the [noise that crawls](../05-real-time/05-denoising.md#why), falls behind our upscaler from 0.27 to 0.05
 steps of 255. In the lane it did nothing, even while everything was held still. A lamp that is met in this frame and missed in the next is far
 beyond the fixed limit, so the past was forgotten every time:
 
@@ -212,7 +212,7 @@ beyond the fixed limit, so the past was forgotten every time:
 | puddle with the neon sign | 0.94 | 0.96 | 0.11 | 0.17 |
 
 `test_taa` had asked for light that wavers by 4 % only. Now it also has lamps that are met by chance (176 in the table above). In the
-renderer, together with [calmer mirror images](../05-real-time/08-mirrors.md#checking-it) that came at the same time:
+renderer, together with [calmer mirror images](../05-real-time/11-mirrors.md#checking-it) that came at the same time:
 
 | swim behind our upscaler | before | after |
 |---|---|---|
@@ -252,8 +252,8 @@ In the dark room with two lamps, one gliding along, everything at its own speed 
 | the same, but satisfied with half the certainty | 12.6 | 2.6 | 0.19 |
 | pulled gently | 10.9 | 2.2 | 0.17 |
 
-In the [night lane](../05-real-time/10-a-street-at-night.md),
-where there is far more noise, the pull raises [swim](../05-real-time/24-judging-moving-pictures.md#the-details)
+In the [night lane](../05b-air-fire-water-glass/01-a-street-at-night.md),
+where there is far more noise, the pull raises [swim](../05-real-time/06-judging-moving-pictures.md#the-details)
 from 1.14 to 1.18, half the certainty to 1.22. For a lamp
 four times as fast, the pull is no help: 6.4 frames instead of 5.8, because a change that
 is met half way is recognised later as certain.
@@ -284,7 +284,7 @@ walls is 16.0 frames late with our denoiser and our upscaler, 22.1 without the p
 Reconstruction. Worst is a metal ball in this scene. Its roughness is 0.3, so it is not looked
 through, and nobody knows how the things seen in it move. The lamp's mirror image follows late: a quarter of a second later, up to
 80 % of the old one are still there. (With Ray Reconstruction that has changed: it is now told how mirrored things move, in
-rough surfaces too, see [Looking through mirrors](../05-real-time/08-mirrors.md#checking-it).)
+rough surfaces too, see [Looking through mirrors](../05-real-time/11-mirrors.md#checking-it).)
 
 `motion_on_cpu` compares motion vectors with double precision, half of the
 points with a movement of their own of up to a tenth of their distance: the
@@ -426,7 +426,7 @@ date, one path has 14 times less variance in this scene (0.52 instead of 7.4).
 
 **The last look was needed after all.** While moving lamps were still left out of the list, the
 last surface of a path learned to ask the list for a lamp instead of sending one more ray, a [saving
-that is gone again](../05-real-time/07-one-ray-for-all-lights.md#what-went-wrong). That spared
+that is gone again](../05-real-time/10-one-ray-for-all-lights.md#what-went-wrong). That spared
 the only ray that could have met a lamp that moves. With two surfaces per path, 3.9 %
 of the light in the scene with two lamps were gone. Neither change was wrong
 by itself, and git merged them without a word.

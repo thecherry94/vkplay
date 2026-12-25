@@ -2,7 +2,7 @@
 
 ## Why
 
-Our [denoiser](04-denoising.md) is a set of rules written by hand: which neighbours show
+Our [denoiser](05-denoising.md) is a set of rules written by hand: which neighbours show
 the same light, which old pixel is still right. After it comes an
 [upscaler](01-motion-and-history.md), with rules of its own. The first
 smooths away exactly the fine detail from which the second would have built its
@@ -20,7 +20,7 @@ do the work. Where it runs, it has become the standard. Why is told
 ## The idea
 
 As for our own filter, light and surface are [kept
-apart](03-real-time-paths.md#the-idea). A wall
+apart](04-real-time-paths.md#the-idea). A wall
 with a poster looks noisy as a whole, but the poster is not noisy at all; the
 G-buffer has it.
 
@@ -44,17 +44,17 @@ What it wants to know:
 ## The details
 
 **The last row** is the least obvious. What is seen in a mirror moves as if it stood
-behind it, which our [denoiser](04-denoising.md#the-details) has to know as well. Walk past
+behind it, which our [denoiser](05-denoising.md#the-details) has to know as well. Walk past
 a mirror 5 m away that shows something
 15 m from it: the image in it moves like a thing 20 m away, a quarter as far
 on the screen as the frame. With the wall's motion vector, the history of the
 reflection would be fetched from the wrong place and smeared. From the
 distance and the camera's matrices the network works out the right one, as long
 as the thing itself stands still. We began with that. By now it gets the motion
-itself, and in smooth mirrors even more: [Looking through mirrors](08-mirrors.md#the-details).
+itself, and in smooth mirrors even more: [Looking through mirrors](11-mirrors.md#the-details).
 
 We find that distance with one extra ray in the exact mirror
-direction, by now only [where there is a mirror](19-the-rest-of-the-frame.md). The path tracer has such a distance for free, but in a random
+direction, by now only [where there is a mirror](../05b-air-fire-water-glass/12-the-rest-of-the-frame.md). The path tracer has such a distance for free, but in a random
 direction, and a guide must not be noisy.
 
 **How much a surface mirrors** depends on the angle. The specular albedo is the
@@ -107,7 +107,7 @@ they change.
 size through 8. Here it is always at least 32.
 
 **A picture per frame.** The noisy picture can come from the [real-time
-paths](03-real-time-paths.md) (`renderer=2`) or from the reference path tracer
+paths](04-real-time-paths.md) (`renderer=2`) or from the reference path tracer
 (`renderer=1`), with which everything in this chapter was measured. That one adds up samples as
 long as nothing changes. For Ray Reconstruction it starts anew every frame, with one
 sample through the middle of each pixel, since the whole picture is shifted by
@@ -219,15 +219,15 @@ to spare. In a window on a 60 Hz screen, none of 300 frames was late in that mod
 
 **Beside our own filter.** At first ours was much faster: from 960x540 the network took 4.16 ms, our
 denoiser 1.67 and our upscaler 0.49. Since then ours has learned more. With the real-time paths of
-[One ray for all lights](07-one-ray-for-all-lights.md), before they remembered less, a
+[One ray for all lights](10-one-ray-for-all-lights.md), before they remembered less, a
 frame from 1280x720 took 15.85 ms with the network in the covered passage, and 15.16 with our
 denoiser and Super Resolution behind it. The network's picture is better: with ours, dark floors lose the
 joints between their bricks. It is calmer, too, as the films in the [next
-chapter](06-choosing-lamps.md#checking-it) show.
+chapter](08-choosing-lamps.md#checking-it) show.
 
-**What we look at today.** [Blind tests](24-judging-moving-pictures.md#checking-it) with a person decided that. They found no fault in clips made with Ray Reconstruction, and the same fault in all that were made with our own filter. Since then the picture is tuned
+**What we look at today.** [Blind tests](06-judging-moving-pictures.md#checking-it) with a person decided that. They found no fault in clips made with Ray Reconstruction, and the same fault in all that were made with our own filter. Since then the picture is tuned
 for the network and judged with it, and our own filter rests: it stays for all other cards. A walk through our [night
-lane](10-a-street-at-night.md) at `quality` 1, 2, 3 and 4 looked fine to them every time. So `scripts/show`, which opens our scenes in a window, now
+lane](../05b-air-fire-water-glass/01-a-street-at-night.md) at `quality` 1, 2, 3 and 4 looked fine to them every time. So `scripts/show`, which opens our scenes in a window, now
 renders 960x540 and lets the network make 1920x1080 of that (`quality=3`). At 4, a ninth of the pixels, a face seen close up was a little more blurry. On
 an RTX 3080 a frame of that walk takes 5.59 ms at quality 3 and 8.98 at quality 1, and about half of it is the network. Many measurements in the
 next chapters are at quality 1, which was the usual one until then.

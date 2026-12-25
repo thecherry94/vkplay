@@ -73,8 +73,8 @@ vertices of a part agree we put that colour into a copy of the material.
 Colours that vary are ignored with a warning.
 
 **Surfaces we cannot draw.** glTF has extensions for clear coats, glass,
-velvet and more. Glass came later, [thin](../05-real-time/15-glass.md) and
-[solid](../05-real-time/21-glass-that-bends.md). For the others our material
+velvet and more. Glass came later, [thin](../05b-air-fire-water-glass/07-glass.md) and
+[solid](../05b-air-fire-water-glass/10-glass-that-bends.md). For the others our material
 model has nothing. The loader looks whether an extension is actually used (a clear coat of strength 0
 is not) and names what is missing. *Unlit* materials, always in their own
 colour, become black surfaces that glow in it, which is close: exposure

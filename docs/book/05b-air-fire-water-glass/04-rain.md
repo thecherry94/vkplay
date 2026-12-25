@@ -5,8 +5,8 @@
 In heavy rain some 15 000 drops fall between the camera and what stands 12 metres away.
 Each is thinner than a pixel and somewhere else in the next frame. Sent through the renderer as
 things of the scene, they would be the worst that can happen to it: a
-[denoiser](04-denoising.md) lives from what it has seen before, and here nothing stays.
-The walls behind the rain would start to [swim](24-judging-moving-pictures.md#the-details).
+[denoiser](../05-real-time/05-denoising.md) lives from what it has seen before, and here nothing stays.
+The walls behind the rain would start to [swim](../05-real-time/06-judging-moving-pictures.md#the-details).
 
 {{figure: figures/05-rain.png}}
 
@@ -40,7 +40,7 @@ in the picture already, a little further on in the same puddle.
 
 **The map** holds the height of the highest surface over each square of 5 cm. A drop
 is there if it is above that. The night lane has 573 × 685 squares, 1.5 MB, made in 34 ms
-(3 MB and 0.1 to 0.2 s since it also serves [wet things](14-wet.md), and knows walls and rooms for them);
+(3 MB and 0.1 to 0.2 s since it also serves [wet things](05-wet.md), and knows walls and rooms for them);
 32 % of its ground lies open. Roofs, awnings and the passage are dry without a
 word about them in the scene. Leaves with holes are left out, and so is everything that
 bends, such as people. What moves in one piece counts where it stood at the start.
@@ -56,7 +56,7 @@ that come close are written down. A pixel in a picture of 1080 rows then
 asks 5 rows on average, not 60 squares.
 
 Rain leans in the wind. Instead of leaning rows the shader leans the world the other
-way: then the rows are upright again, and all of this stays true. (How a [gust](../06-moving-worlds/05-fire-and-sparks.md#the-details) comes
+way: then the rows are upright again, and all of this stays true. (How a [gust](06-fire-and-sparks.md#the-details) comes
 and goes, for rain, steam and sparks alike, is told later.)
 
 **Thinner than a pixel.** A drop is 3 mm wide. At 60 degrees and 1080 rows that is
@@ -66,7 +66,7 @@ tenth of the width, a tenth of the strength. Drawn as wide as a pixel and with f
 of rain also shows **motion blur**: while a picture is taken, a drop falls on. At 8 metres
 per second our streaks of 22 cm are what a camera sees in 1/36 s.
 
-**Light.** Drops near a sign must light up. As with [steam](12-steam.md), the light is
+**Light.** Drops near a sign must light up. As with [steam](03-steam.md), the light is
 kept in the world, in at most 16 384 cells, and 2048 of them get new rays per frame. But steam
 turns light mostly forward, so its cells depend on where the camera is. Rain scatters evenly
 here, to all sides alike, so its cells have nothing to forget while the camera moves.
@@ -96,8 +96,8 @@ and fetches the light from that place.
 
 {{diagram: diagrams/ring-shift.svg}}
 
-For that it must know how far away the thing is. Our paths through [mirrors](08-mirrors.md) know that for each
-pixel, and so does the guide for [Ray Reconstruction](05-ray-reconstruction.md). A pixel takes its own
+For that it must know how far away the thing is. Our paths through [mirrors](../05-real-time/11-mirrors.md) know that for each
+pixel, and so does the guide for [Ray Reconstruction](../05-real-time/07-ray-reconstruction.md). A pixel takes its own
 distance as a first guess, goes to the place that follows from it, and takes the distance found there for
 the second. More guesses gained next to nothing. As nobody smooths this picture any more, each pixel looks from four
 points and takes the mean.
@@ -122,8 +122,8 @@ have just landed close to it, at most ten, and a pixel looks only at those. Befo
 asked whether there is still something: the map was made when the scene was loaded, and what has moved away
 since catches no drops.
 
-**What it leaves out.** What rain reaches is [wet](14-wet.md), but nothing gets wetter or dries. Water runs down
-[glass](18-water-that-runs.md) and drips from edges, but does not run down walls, and drops make no splashes on what moves. Mirrors show no falling rain, and neither does the reference path tracer, which has only
+**What it leaves out.** What rain reaches is [wet](05-wet.md), but nothing gets wetter or dries. Water runs down
+[glass](08-water-that-runs.md) and drips from edges, but does not run down walls, and drops make no splashes on what moves. Mirrors show no falling rain, and neither does the reference path tracer, which has only
 the rings.
 
 ## In our code
@@ -206,7 +206,7 @@ The pass "rings", with Ray Reconstruction, two runs each:
 | only tiles that a ring touches | 0.17, 0.17 | 0.32, 0.32 |
 
 (Today "rain light" also counts the walk for each direction. Neither waits for the other any more,
-nor for the [paths](19-the-rest-of-the-frame.md).)
+nor for the [paths](12-the-rest-of-the-frame.md).)
 
 With all of this the whole frame took between 14.2 and 16.1 ms in the lane, depending on what else
 the computer was doing at the time. Compare only what was measured in turns.
@@ -241,7 +241,7 @@ it is with an upscaler.
 
 **Do they trail, are they calm?** Nothing in this pass remembers anything. A film with spreading rings ends
 with the same picture as one with the clock held at its last moment (`rings_cpu_leave_no_trail`). On
-the GPU, with [Ray Reconstruction](05-ray-reconstruction.md), a quarter of a second after the rings have moved on,
+the GPU, with [Ray Reconstruction](../05-real-time/07-ray-reconstruction.md), a quarter of a second after the rings have moved on,
 in the puddle close by:
 
 | | part of the surface | over the finished picture |
@@ -301,7 +301,7 @@ new one has nothing to be cleaned with. With Ray Reconstruction half of the old
 picture was left after a quarter of a second, with our own denoiser distant rings vanished.
 
 **Rings of dots.** With our denoiser those first rings fell apart into specks, and we suspected its memory.
-It was the step after that. Water is not a perfect [mirror](08-mirrors.md), so each pixel asks 16
+It was the step after that. Water is not a perfect [mirror](../05-real-time/11-mirrors.md), so each pixel asks 16
 neighbours what they see. That is right if they look the same way, which on level
 water they do. In a ring every neighbour looks somewhere else. There a pixel now shows only what
 it sees itself, if rings are part of the surface: in a magnified puddle 25.5 off instead of 32.2, where level water
@@ -320,7 +320,7 @@ there is water at the place it had found, and then fetched the light from the ne
 of rings showed the bright island. The test on the CPU had not seen it, because there both grids were the same.
 Now the question is asked at the middle of the pixel from which the light comes.
 
-**Noise that hid.** To [measure noise](24-judging-moving-pictures.md#the-details) we calculate a film twice with
+**Noise that hid.** To [measure noise](../05-real-time/06-judging-moving-pictures.md#the-details) we calculate a film twice with
 different random numbers. We did so for the rings, and found puddles calm. But
 that same step with the 16 neighbours took its random numbers from the frame alone. They were the same in
 both films, so its noise cancelled out. Counted properly, swim in the puddle with the lamps is
