@@ -52,7 +52,7 @@ int main()
                     const std::string text = shown(settings, facts), where = std::format("renderer {}, upscaler {}, hour {}, {}", renderer, upscaler, hour, all ? "all" : "nothing");
                     const auto has = [&](const char* word) { return text.find(word) != std::string::npos; };
                     expect(!has("not in the table"), "a slider without limits", where);
-                    expect(has("exposure") && has("fog height") && has("bloom width"), "what is always of use is there", where);
+                    expect(has("exposure") && has("fog height") && has("bloom width") && has("areas alike"), "what is always of use is there", where);
                     expect(has("surfaces per path") == (renderer == 2) && has("bounces") == (renderer == 1) && has("draw depth first") == (renderer != 1), "each renderer has its own", where);
                     expect(has("choose lamps on purpose") == (all && renderer != 0) && has("fire and sparks") == all && has("clock") == all && has("waves") == all,
                            "only what the scene has", where);

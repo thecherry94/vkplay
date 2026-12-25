@@ -43,6 +43,7 @@ add_library(vkplay_base STATIC
     image.cpp
     image_io.cpp
     light_list.cpp
+    local_tone.cpp
     load_warnings.cpp
     log.cpp
     mesh_data.cpp
@@ -290,7 +291,7 @@ add_subdirectory(tests/particles)
 # Shaders the foundation itself draws with.
 vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/pathtrace.slang shaders/pathfast.slang shaders/sky_motion.slang
     shaders/taa.slang shaders/guides.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
-    shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/fog.slang shaders/steam.slang shaders/rain.slang shaders/rings_after.slang shaders/pane_drops.slang
+    shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/local_tone.slang shaders/fog.slang shaders/steam.slang shaders/rain.slang shaders/rings_after.slang shaders/pane_drops.slang
     shaders/skin.slang shaders/sway.slang shaders/bend.slang shaders/moving_shadows.slang shaders/particles.slang shaders/flames_shared.slang shaders/day_sky.slang shaders/clouds.slang
     shaders/water_light.slang shaders/clear_paths.slang shaders/guides_clear.slang shaders/world_rays.slang)
 add_dependencies(vkplay_base base_shaders)
@@ -316,7 +317,7 @@ endforeach()
 
 # ---- Between the scene and the eye, and the sky of the day ---------------------
 # On the CPU first; the GPU is then compared with it.
-foreach(test bloom auto_exposure day_sky)
+foreach(test bloom auto_exposure local_tone day_sky)
     add_executable(test_${test} tests/test_${test}.cpp)
     target_link_libraries(test_${test} PRIVATE vkplay_base)
     add_dependencies(test_${test} base_shaders)
@@ -330,12 +331,15 @@ vkplay_shader_on_cpu(test_bloom shaders/bloom.slang cs_bloom_down cs_bloom_up)
 vkplay_shader_on_cpu(test_day_sky shaders/day_sky.slang cs_air cs_paint cs_cells cs_columns cs_rows cs_chances)
 vkplay_shader_on_cpu(test_day_sky tests/test_air_probe.slang ask_air)
 vkplay_shader_on_cpu(test_auto_exposure shaders/auto_exposure.slang cs_measure cs_gather cs_adapt)
+vkplay_shader_on_cpu(test_local_tone shaders/auto_exposure.slang cs_measure cs_gather cs_adapt)
+vkplay_shader_on_cpu(test_local_tone shaders/local_tone.slang cs_tone_measure cs_tone_shrink cs_tone_grow cs_tone_fit)
 # What the camera makes of light from a .pfm file, to look at and to compare
 # the renderer with.
 add_executable(camera_on_cpu tests/camera_on_cpu.cpp)
 target_link_libraries(camera_on_cpu PRIVATE vkplay_base)
 vkplay_shader_on_cpu(camera_on_cpu shaders/bloom.slang cs_bloom_down cs_bloom_up)
 vkplay_shader_on_cpu(camera_on_cpu shaders/auto_exposure.slang cs_measure cs_gather cs_adapt)
+vkplay_shader_on_cpu(camera_on_cpu shaders/local_tone.slang cs_tone_measure cs_tone_shrink cs_tone_grow cs_tone_fit)
 
 # What Ray Reconstruction is told about the surfaces, without a GPU.
 add_executable(test_guides tests/test_guides.cpp)

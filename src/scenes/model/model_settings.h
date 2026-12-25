@@ -12,6 +12,7 @@
 #include "base/fast_paths.h"
 #include "base/fog.h"
 #include "base/guides.h"
+#include "base/local_tone.h"
 #include "base/model_data.h"
 #include "base/moving_shadows.h"
 #include "base/night_sky.h"
@@ -45,6 +46,7 @@ struct ModelSettings {
     bool auto_exposure = false;
     ExposureSettings metering;  // for that
     BloomSettings bloom;
+    LocalToneSettings local_tone;   // bright and dark areas closer to each other
     int tonemapper = 0;
 
     int upscaler = 0;           // UpscalerKind

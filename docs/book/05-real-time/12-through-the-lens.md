@@ -95,6 +95,9 @@ time · speed, so that 30 and 144 frames per second arrive at the same moment.
 A jump of the camera is not a walk: there, and in the first frame, the new
 value holds at once.
 
+**One number for a whole picture** is not always enough: the sky above an evening meadow needs another than the grass.
+That is a step of its own, which starts from what is measured here: [Tone by area](13-tone-by-area.md).
+
 **Nobody waits.** The number is found on the GPU and used there, in the same
 frame, through the address of a buffer. The CPU gets a copy, a frame or two
 late, for the panel and for upscalers that only need a rough idea.
