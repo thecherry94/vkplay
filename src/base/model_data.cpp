@@ -178,12 +178,12 @@ bool nested_too_deeply(const std::vector<uint8_t>& bytes)
 constexpr uint32_t kMaxLevels = 1024;
 std::string find_tangle(const cgltf_data& data)
 {
+    std::vector<size_t> listed_by(data.nodes_count, SIZE_MAX);       // the last scene that did
     for (size_t i = 0; i < data.scenes_count; ++i) {
-        std::vector<bool> listed(data.nodes_count);
         for (size_t k = 0; k < data.scenes[i].nodes_count; ++k) {
-            const size_t node = cgltf_node_index(&data, data.scenes[i].nodes[k]);
-            if (listed[node]) return "a scene lists the same object twice";
-            listed[node] = true;
+            size_t& last = listed_by[cgltf_node_index(&data, data.scenes[i].nodes[k])];
+            if (last == i) return "a scene lists the same object twice";
+            last = i;
         }
     }
     // Down from the top, a level at a time. Nodes that go round in a circle have no top; cgltf_validate finds them.
