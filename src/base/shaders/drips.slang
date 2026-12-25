@@ -17,7 +17,7 @@ public struct Drip {
 };
 
 static const float GRAVITY = 9.81;
-static const float SHUTTER = 1.0 / 36;              // seconds; as long as the streaks of rain
+static const float SHUTTER = 1.0 / 48;              // seconds; EXPOSURE in rain.slang
 public static const float DRIP = 0.0048;            // metres: half as wide again as a drop of rain
 public static const uint LANDING = 3;               // so many drops of a place may have a splash in the air
 

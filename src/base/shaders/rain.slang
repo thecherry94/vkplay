@@ -29,7 +29,7 @@ import scene_data;
 struct Row {
     float2 line;                // where it falls, from the camera, in metres along x and z
     int square;                 // x: lower 16 bits, z: upper 16
-    uint count;                 // in the first of a direction: how many there are
+    float phase;                // where in the row its first drop is
 };
 // Where a drop has just hit something close to a direction.
 struct Splash {
@@ -40,15 +40,15 @@ struct Splash {
 struct RainFrame {
     ViewRays view;              // at output size
     float4 to_sun, sun_light;   // as in PathLight
-    float4 grid;                // xyz: corner of the first cell of light, w: cells per metre
+    float4 grid;                // xyz: number of the first cell of light along each axis of the world, w: cells per metre
     uint4 cells;                // xyz: how many along each axis, w: the first one whose turn it is
     uint4 options;              // x: number of the frame, y: most frames in the mean, zw: size of the depth picture
     SceneRef scene;
-    float4* light;              // per cell; rgb: light, w: frames in the mean
+    float4* light;              // two per cell; rgb: light, w: frames in the mean; xyz: from where, times its brightness, w: which cell of the world this is
     EnvironmentRef environment;
     LightListRef lights;
     Rain rain;
-    Row* rows;                  // MOST_SQUARES for each direction, the closest first
+    Row* rows;                  // MOST_ROWS for each direction, the closest first; the last one is further away than anything
     Splash* splashes;           // MOST_SPLASHES for each direction
     Drip* drips;                // of this frame, the closest first
     uint* drip_sectors;         // where the numbers of each sector of the compass begin, and behind that the numbers
@@ -63,18 +63,29 @@ typealias Frame = ConstantBuffer<RainFrame, ScalarDataLayout>;
 [[vk::binding(6, 1)]] RaytracingAccelerationStructure world;
 
 static const uint TRIES = 2;            // places per cell whose turn it is, kRainTries
-// In metres. FALLS / APART must be a whole number, and so many drops pass a
-// place in a second: then all is as it was when the clock starts again.
-static const float SQUARE = 0.3;        // one line of falling drops for each square of the ground
-static const float APART = 1.0, FALLS = 8;
-static const float STREAK = 0.22;       // how far a drop falls while the picture is taken
-static const float DROP = 0.003;       // how wide it is
+// In metres. FALLS * PER_METRE drops pass a place in a second. That is a whole
+// number: then all is as it was when the clock starts again.
+static const float SQUARE = 0.25;       // one line of falling drops for each square of the ground
+static const float PER_METRE = 3, FALLS = 8;    // so many in a line
+static const float EXPOSURE = 1.0 / 48; // seconds: a film camera takes 24 pictures a second, and is open half of the time
+static const float STREAK = FALLS * EXPOSURE;   // how far a drop falls while the picture is taken
+static const float DROP = 0.003;        // how wide it is
+static const float SWAY = 0.008;        // from its top to its end a streak moves aside by up to half of this: air is never calm
 static const float FROM = 0.4, TO = 12; // how close and how far one sees single drops,
-static const float CLEAR = 1.5;         // and from where on as clearly as they are: closer ones would be out of focus
-static const uint MOST_SQUARES = 60;    // on a line of sight: TO / SQUARE * sqrt(2), and some more; kRainRows
-static const uint DIRECTIONS = 4096;    // of the compass, kRainDirections
-static const float HIDES = 0.8;        // of what is behind, in the middle of a streak wider than a pixel
-static const float SHINES = 3;           // a drop is a lens: it shows lamps brighter than an even scatterer would
+static const float NEAREST_END = 7;     // where the first rows of drops are lost,
+static const float CLEAR = 1.5;         // and from where on as clearly as they are
+static const float LENS = 0.006, FOCUS = 4;     // how wide the opening of the camera is, and how far away what it sees sharply; closer drops are blurred
+static const uint STEPS = 74;           // squares on a line of sight: TO / SQUARE * sqrt(2), and some more
+static const uint MOST_ROWS = STEPS + 1;        // kRainRows
+static const uint DIRECTIONS = 8192;    // of the compass, kRainDirections
+// How much of what is behind it a streak wider than a pixel hides in its middle, and how much light it adds
+// there, as a share of the light that arrives. Two things: a drop passes too quickly to hide much, but it is a
+// lens, and in front of a dark wall one sees the lamps in it. A drop of 3 mm covers a place for DROP / STREAK, 1.8 %
+// of the time, and in a cubic metre of heavy rain fall some 700 drops of more than a millimetre. Ours has 48, so
+// each stands for many.
+static const float HIDES = 0.12, SHINES = 1.1;
+static const float STRING_HIDES = 0.3, STRING_SHINES = 0.8;     // of drops from edges: larger, and one behind the other
+static const float SPRAY_HIDES = 0.3, SPRAY_SHINES = 1.0;       // and of what flies up where one lands
 
 // Splashes: a drop breaks into SPRAY droplets that fly up and outwards. In
 // metres and seconds; none is in the air for longer than LANDED.
@@ -90,8 +101,18 @@ static const float DRIPS_TO = 14;       // kDripsSeenTo
 static const uint kThroughRoofs = 200, kRainStands = 201, kAlwaysWide = 202, kRainThroughWalls = 203;
 // Droplets of a splash that do not fall back; splashes on what is not there any more.
 static const uint kSprayHangs = 217, kSplashesOnNothing = 218;
+// The light of a cell that has been left behind is taken for that of the one in its place; drops scatter light
+// to all sides instead of being lenses; close drops are as sharp as all others.
+static const uint kLightLeftBehind = 680, kNoLens = 681, kAllSharp = 682;
 
 // book-begin: rain-light
+// The cells lie around the camera. One that is left behind makes room for one that
+// comes into reach on the other side, and the rest stay where they are in the world.
+// The rest of a division by the number of cells. Of a negative number a card may make what it likes (OpSRem), so there
+// are none: nobody gets as far as 2^24 times all the cells.
+uint3 wrapped(int3 cell, uint3 cells) { return (uint3(cell) + (cells << 24)) % cells; }
+float3 sensible(float3 light) { return select(light > 0, min(light, 65000), float3(0)); }
+
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void cs_rain_light(uint3 id : SV_DispatchThreadID)
@@ -101,45 +122,64 @@ void cs_rain_light(uint3 id : SV_DispatchThreadID)
     const uint count = cells.x * cells.y * cells.z;
     if (count == 0) return;
     const uint number = (f.cells.w + id.x) % count;
-    const uint3 cell = uint3(number % cells.x, number / (cells.x * cells.z), number / cells.x % cells.z);
+    const int3 slot = int3(int(number % cells.x), int(number / (cells.x * cells.z)), int(number / cells.x % cells.z));
+    const int3 first = int3(f.grid.xyz), cell = first + int3(wrapped(slot - first, cells));
     const AirLight air = {f.scene, f.environment, f.to_sun, f.sun_light, 0, true, false};
 
     Random random = random_start(uint2(number, 78), f.options.x);
-    float3 light = 0;
+    float3 light = 0, from = 0;
     for (uint i = 0; i < TRIES; ++i) {
         const float x = random_next(random), y = random_next(random);
-        const float3 at = f.grid.xyz + (float3(cell) + float3(x, y, random_next(random))) / f.grid.w;
+        const float3 at = (float3(cell) + float3(x, y, random_next(random))) / f.grid.w;
         const float3 up = float3(0, 1, 0);          // scattered evenly, any direction will do
-        float3 one = sun_and_sky(world, air, at, up, random);
-        one += lamp_at(world, air, f.lights, at, up, 0.5 / f.grid.w, f.rain.mistake, random);
-        light += select(one > 0, min(one, 65000), float3(0));      // not a number: a comparison with it is false
+        // Added up at once: whatever waits for the next ray has to be remembered (tools/measure/live.py). A comparison with
+        // what is not a number is false.
+        light += sensible(sun_and_sky(world, air, at, up, random, from));
+        // As if no lamp were closer than a cell is wide: one drop beside it must not outshine it.
+        light += sensible(lamp_at(world, air, f.lights, at, up, 1 / f.grid.w, f.rain.mistake, random, from));
     }
-    const float4 past = f.light[number];
-    const float frames = min(past.w, float(f.options.y) - 1) + 1;
-    f.light[number] = float4(lerp(past.rgb, light / float(TRIES), 1 / frames), frames);
+    from = select(abs(from) < 65000, from, float3(0));
+    const float own = float((cell.x & 255) | (cell.y & 255) << 8 | (cell.z & 255) << 16);
+    const float4 past = f.light[2 * number], past_from = f.light[2 * number + 1];
+    const float frames = past_from.w == own || f.rain.mistake == kLightLeftBehind && past.w > 0 ? min(past.w, float(f.options.y) - 1) + 1 : 1;
+    f.light[2 * number] = float4(lerp(past.rgb, light / float(TRIES), 1 / frames), frames);
+    f.light[2 * number + 1] = float4(lerp(past_from.xyz, from / float(TRIES), 1 / frames), own);
 }
 
-// Between the middles of the cells around a place.
-float3 light_at(Frame f, float3 at)
+// The light that a drop shows whoever looks along `way`: of the cells it falls through, between the middles of two of
+// them. From one column of cells to the next it jumps. Nobody sees that, for no drop lies on both sides. It is a lens and
+// bends light by little: one sees in it what is behind it, and next to nothing of what is behind oneself. For light from
+// all sides that makes no difference; before a single lamp a drop is 2.5 times as bright.
+float3 light_at(Frame f, float3 at, float3 way)
 {
-    const float3 cells = float3(f.cells.xyz);
-    const float3 place = clamp((at - f.grid.xyz) * f.grid.w - 0.5, float3(0), cells - 1);
-    const uint3 low = min(uint3(place), max(f.cells.xyz, 2) - 2), high = min(low + 1, f.cells.xyz - 1);
-    const float3 part = place - float3(low);
-    float3 sum = 0;
-    for (uint i = 0; i < 8; ++i) {
-        const bool3 up = bool3((i & 1) != 0, (i & 2) != 0, (i & 4) != 0);
-        const uint3 c = select(up, high, low);
-        const float3 w = select(up, part, 1 - part);
-        sum += w.x * w.y * w.z * f.light[(c.y * f.cells.z + c.z) * f.cells.x + c.x].rgb;
-    }
-    return sum;
+    const int3 first = int3(f.grid.xyz), last = first + int3(f.cells.xyz) - 1;
+    const float3 place = clamp(at * f.grid.w - float3(0, 0.5, 0), float3(first), float3(last));
+    const int3 cell = int3(floor(place));
+    const uint3 low = wrapped(cell, f.cells.xyz);
+    const uint above = wrapped(min(cell + 1, last), f.cells.xyz).y, column = low.z * f.cells.x + low.x, layer = f.cells.z * f.cells.x;
+    const uint a = 2 * (low.y * layer + column), b = 2 * (above * layer + column);
+    const float part = place.y - float(cell.y);
+    const float3 light = lerp(f.light[a].rgb, f.light[b].rgb, part), from = lerp(f.light[a + 1].xyz, f.light[b + 1].xyz, part);
+    return light * max(1 + (f.rain.mistake == kNoLens ? 0 : 1.5) * dot(way, from) / max(brightness(light), 1e-9), 0.1);
 }
 // book-end: rain-light
 
 // Rain that leans becomes upright if the whole world leans the other way.
 float2 upright(float3 v) { return v.xz - whole_frame.leans * v.y; }
 float pixel_angle(Frame f) { return 2 * length(f.view.down.xyz) / float(f.view.size.y); }    // roughly
+// How far away the drops of a row are still seen: each row fades out in a distance of its own, so that there are fewer of them
+// the further one looks, and none ever vanishes at once.
+float reach_of(float phase) { return lerp(NEAREST_END, TO, frac(phase)); }
+// How wide a drop is drawn: at least as wide as a pixel, and more if it is closer
+// than what the camera sees sharply.
+float drop_width(float pixel, float distance) { return max(pixel, DROP + (whole_frame.rain.mistake == kAllSharp ? 0 : LENS) * max(1 - distance / FOCUS, 0)); }
+// The cosine of the steepest angle in the picture, up or down.
+float steepest(Frame f)
+{
+    const float3 ahead = normalize(f.view.ahead.xyz);
+    const float up = abs(ahead.y), level = sqrt(max(1 - up * up, 0)), half = length(f.view.down.xyz) / length(f.view.forward.xyz);
+    return max((level - up * half) / sqrt(1 + half * half), 0.01);
+}
 
 // book-begin: rain-rows
 // The compass from 0 to 4, by the corners of a square instead of angles: no
@@ -169,10 +209,10 @@ void cs_rain_rows(uint3 id : SV_DispatchThreadID)
     const float2 o = upright(f.view.camera.xyz), d = of_compass((float(id.x) + 0.5) * (4.0 / DIRECTIONS));
     // f.rows[first + i], not a pointer to the first row that is kept: at that
     // Intel's compiler (Vulkan 1.4.348) crashes, and the program with it.
-    const uint first = id.x * MOST_SQUARES;
-    // Two neighbouring directions are at most 2 * 4 / DIRECTIONS apart. A drop
-    // is as wide as the widest pixel that may see it, which is the farthest.
-    const float opens = 4.0 / DIRECTIONS, wide = max(pixel_angle(f) * TO, DROP);
+    const uint first = id.x * MOST_ROWS;
+    // Two neighbouring directions are at most 2 * 4 / DIRECTIONS apart. A drop is as wide as the widest pixel that
+    // may see it. That one looks up or down the most: to be as far from there as seen from above it goes the longest way.
+    const float opens = 4.0 / DIRECTIONS, angle = pixel_angle(f), longest = 1.1 / steepest(f);
 
     int2 square = int2(floor(o / SQUARE));
     const int2 onward = int2(d.x < 0 ? -1 : 1, d.y < 0 ? -1 : 1);
@@ -180,13 +220,15 @@ void cs_rain_rows(uint3 id : SV_DispatchThreadID)
     float2 next = ((float2(square) + float2(max(onward, 0))) * SQUARE - o) * float2(onward) / speed;
     float at = 0;
     uint count = 0;
-    for (uint i = 0; i < MOST_SQUARES && at < TO; ++i) {
+    for (uint i = 0; i < STEPS && at < TO; ++i) {
         const float3 random = rain_random(square, 0);
         const float2 line = (float2(square) + 0.1 + 0.8 * random.xy) * SQUARE - o;
         const float ahead = dot(line, d), beside = abs(line.x * d.y - line.y * d.x);
-        if (random.z < f.rain.amount && ahead > 0 && beside < wide + opens * ahead) {
+        const float phase = 7 * random.x + 3 * random.y;
+        if (random.z < f.rain.amount && ahead > 0 && ahead < 1.1 * reach_of(phase) && beside < drop_width(angle * min(ahead * longest, TO), 0.9 * ahead) + 0.25 * SWAY + opens * ahead) {
             f.rows[first + count].line = line;
             f.rows[first + count].square = (square.x & 0xffff) | (square.y << 16);
+            f.rows[first + count].phase = phase;
             ++count;
         }
         if (next.x < next.y) {
@@ -199,7 +241,7 @@ void cs_rain_rows(uint3 id : SV_DispatchThreadID)
             square.y += onward.y;
         }
     }
-    f.rows[first].count = count;
+    f.rows[first + count].line = d * 1e6;
     uint splashes = 0;
     if ((f.rain.parts & 2) != 0) splashes_along(f, id.x, o, d, splashes);
     if ((f.rain.parts & 4) != 0) drips_along(f, id.x, d, splashes);
@@ -299,49 +341,52 @@ float spray(Frame f, Splash s, float3 way, float pixel, float seen, out float di
     // In the plane through the splash that faces the pixel.
     const float3 right = normalize(float3(-way.z, 0, way.x)), up = cross(right, way);
     const float2 at = float2(dot(off, right), dot(off, up));
-    const float t = float(s.bits & 0xffff) / 65536, width = max(pixel * distance, DROPLET);
+    const float until = float(s.bits & 0xffff) / 65536, since = max(until - EXPOSURE, 0), width = max(pixel * distance, DROPLET);
     float share = 0;
     for (uint i = 0; i < SPRAY; ++i) {
         const float3 random = rain_random(int2(int(s.bits >> 16 & 255), int(i)), 70000);
         const float turn = 6.2831853 * random.x, outwards = lerp(0.10, 0.40, random.y), upwards = lerp(0.5, 1.25, random.z);
-        const float height = upwards * t - (f.rain.mistake == kSprayHangs ? 0 : 0.5 * GRAVITY * t * t);
-        if (height < 0) continue;
-        const float3 place = float3(cos(turn) * outwards * t, height, sin(turn) * outwards * t);
-        const float miss = length(at - float2(dot(place, right), dot(place, up)));
-        if (miss < width) share += DROPLET * DROPLET / (width * width) * 1.5 * (1 - miss / width);
+        const float falls = f.rain.mistake == kSprayHangs ? 0 : 0.5 * GRAVITY;
+        if (upwards < falls * until) continue;                  // it has fallen back
+        // From where to where it flies while the picture is taken.
+        const float3 aside = float3(cos(turn), 0, sin(turn)) * outwards;
+        const float2 across = float2(dot(aside, right), dot(aside, up));
+        const float2 a = across * since + float2(0, up.y * (upwards - falls * since) * since), b = across * until + float2(0, up.y * (upwards - falls * until) * until);
+        const float2 way_of_it = b - a;
+        const float metres = length(way_of_it), miss = length(at - a - way_of_it * saturate(dot(at - a, way_of_it) / max(metres * metres, 1e-9)));
+        if (miss < width) share += DROPLET * DROPLET / (width * (width + metres)) * 1.5 * (1 - miss / width);
     }
     const float beyond = distance / SPLASH_TO;
-    return HIDES * min(share, 1) * (1 - beyond * beyond);
+    return min(share, 1) * (1 - beyond * beyond);
 }
 // book-end: splashes
 
 // book-begin: streak
-// The drops of one row fall one after the other. How much of the pixel the one
-// hides that is there now, and at what distance; 0: none. `d`: the line of
-// sight seen from above, in rain made upright.
-float streak(Frame f, Row row, float3 origin, float3 way, float2 d, float pixel, float seen, out float distance)
+// The drops of one row fall one after the other. How much of the one that is there
+// now the pixel sees, from 0 to 1. `d`: the line of sight seen from above, in rain
+// made upright, one metre of it.
+float streak(Frame f, Row row, float distance, float3 origin, float3 way, float2 d, float pixel, float seen)
 {
-    distance = dot(row.line, d) / dot(d, d);
-    if (!(distance > FROM && distance < seen)) return 0;
-    const float width = max(pixel * distance, DROP), miss = length(distance * d - row.line);
-    if (miss >= width) return 0;
+    const float reach = reach_of(row.phase);
+    if (!(distance > FROM && distance < min(seen, reach))) return 0;
+    const float width = drop_width(pixel * distance, distance), aside = row.line.x * d.y - row.line.y * d.x;
+    if (abs(aside) >= width + 0.25 * SWAY) return 0;
 
-    // How far along the row that is. A drop thinner than a pixel hides as much
-    // of it as it is wide.
+    // How far along the row that is.
     const int2 square = int2((row.square << 16) >> 16, row.square >> 16);
-    const float3 random = rain_random(square, 0);
     const float y = origin.y + distance * way.y;
     const float clock = f.rain.mistake == kRainStands ? 0 : f.rain.clock;
-    const float place = (y + FALLS * clock) / APART + 7 * random.x + 3 * random.y;
-    const float along = frac(place) * (APART / STREAK);
+    const float place = (y + FALLS * clock) * PER_METRE + row.phase;
+    const float along = frac(place) / (PER_METRE * STREAK);
     if (along >= 1) return 0;
+    const float2 own = rain_random(square, 1 + (uint(int(floor(place))) & 1023)).xy;       // not all drops are alike
+    const float miss = abs(aside + SWAY * (own.y - 0.5) * (along - 0.5));
+    if (miss >= width) return 0;
     const float2 falls = upright(origin) + row.line + f.leans * y;
     if (f.rain.mistake != kThroughRoofs && !open_to_sky(f.rain, float3(falls.x, y, falls.y))) return 0;
-    const float each = rain_random(square, 1 + (uint(int(floor(place))) & 1023)).x;       // not all drops are alike
-    const float thin = f.rain.mistake == kAlwaysWide ? 1 : DROP / width;
-    const float beyond = distance / TO;
-    return HIDES * thin * (1 - miss / width) * 4 * along * (1 - along) * (0.35 + 0.65 * each) * smoothstep(FROM, CLEAR, distance) *
-           (1 - beyond * beyond);
+    // Many small ones, few large ones. A drop thinner than a pixel, or blurred, is fainter by as much as it is drawn too wide.
+    const float size = 0.15 + 0.85 * own.x * own.x, thin = f.rain.mistake == kAlwaysWide ? 1 : DROP / width, beyond = distance / reach;
+    return thin * (1 - miss / width) * 4 * along * (1 - along) * size * smoothstep(FROM, CLEAR, distance) * (1 - beyond * beyond);
 }
 // book-end: streak
 
@@ -357,11 +402,25 @@ float string_of_drops(Frame f, Drip d, float3 origin, float3 way, float pixel, f
     float drop;
     const float share = drip_at(f.rain, d, origin.y + distance * way.y, drop);
     const float width = max(pixel * distance, drop), beyond = distance / DRIPS_TO;
-    return miss < width ? HIDES * share * (drop / width) * (1 - miss / width) * smoothstep(0.2, 0.8, distance) * (1 - beyond * beyond) : 0;
+    return miss < width ? share * (drop / width) * (1 - miss / width) * smoothstep(0.2, 0.8, distance) * (1 - beyond * beyond) : 0;
 }
 // book-end: string
 
 // book-begin: rain-mix
+// What a pixel has met so far.
+struct Met {
+    float through;              // the share of what lies behind that can still be seen
+    float shines;               // how much light has been added, as a share of what arrives there
+    float most, distance;       // of the one that added most: how much, and where it is
+    [mutating] void add(float share, float where, float hides, float adds)
+    {
+        const float more = through * share * adds;
+        if (more > most) most = more, distance = where;
+        shines += more;
+        through *= 1 - share * hides;
+    }
+};
+
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void cs_rain(uint3 id : SV_DispatchThreadID)
@@ -378,43 +437,38 @@ void cs_rain(uint3 id : SV_DispatchThreadID)
     const float surface = stored > 0 && f.rain.mistake != kRainThroughWalls ? metres * f.view.camera.w / stored : TO, seen = min(surface, TO), seen_drips = min(surface, DRIPS_TO);
 
     const uint direction = min(uint(compass(d) * (DIRECTIONS / 4)), DIRECTIONS - 1);
-    const uint first = direction * MOST_SQUARES, count = min(f.rows[first].count, MOST_SQUARES);
+    const uint first = direction * MOST_ROWS;
     const float wide = pixel_angle(f);
-    float3 light = 0;
-    float through = 1;
-    for (uint i = 0; i < count && (f.rain.parts & 1) != 0; ++i) {
-        float distance;
-        const float hides = streak(f, f.rows[first + i], origin, way, d, wide, seen, distance);
-        if (hides > 0) {
-            light += through * hides * SHINES * light_at(f, origin + distance * way);
-            through *= 1 - hides;
-        }
+    const float longer = 1 / length(d);
+    Met met = {1, 0, 0, 0};
+    for (uint i = 0; i < MOST_ROWS && (f.rain.parts & 1) != 0; ++i) {
+        const Row row = f.rows[first + i];
+        const float distance = dot(row.line, d) * longer * longer;
+        if (distance > seen + 1.5 * SQUARE * longer) break;         // so are all that follow
+        const float share = streak(f, row, distance, origin, way, d * longer, wide, seen);
+        if (share > 0) met.add(share, distance, HIDES, SHINES);
     }
     if ((f.rain.parts & 4) != 0 && dot(way.xz, way.xz) > 1e-8) {
         const uint first_drip = min(uint(compass(way.xz) * (DIRECTIONS / 4)), DIRECTIONS - 1) * MOST_DRIPS, drips = min(f.drip_rows[first_drip], MOST_DRIPS - 1);
         for (uint i = 1; i <= drips; ++i) {
             float distance;
-            const float hides = string_of_drops(f, f.drips[f.drip_rows[first_drip + i]], origin, way, wide, seen_drips, distance);
-            if (hides > 0) {
-                light += through * hides * SHINES * light_at(f, origin + distance * way);
-                through *= 1 - hides;
-            }
+            const float share = string_of_drops(f, f.drips[f.drip_rows[first_drip + i]], origin, way, wide, seen_drips, distance);
+            if (share > 0) met.add(share, distance, STRING_HIDES, STRING_SHINES);
         }
     }
     if ((f.rain.parts & 6) != 0) {
         const uint first_splash = direction * MOST_SPLASHES, splashes = min(f.splashes[first_splash].bits >> 24, MOST_SPLASHES);
         for (uint k = 0; k < splashes; ++k) {
             float distance;
-            const float hides = spray(f, f.splashes[first_splash + k], way, wide, seen, distance);
-            if (hides > 0) {
-                light += through * hides * SHINES * light_at(f, origin + distance * way);
-                through *= 1 - hides;
-            }
+            const float share = spray(f, f.splashes[first_splash + k], way, wide, seen, distance);
+            if (share > 0) met.add(share, distance, SPRAY_HIDES, SPRAY_SHINES);
         }
     }
-    if (through == 1) return;
+    if (met.through == 1) return;
+    // The light is asked for once, where the brightest drop is: a pixel hardly ever meets two that are worth telling
+    // apart. Not in the middle between them, or a streak would change its light wherever a faint one crosses it.
     const float4 lit = hdr[pixel];
-    light += lit.rgb * through;
+    const float3 light = lit.rgb * met.through + met.shines * light_at(f, origin + met.distance * way, way);
     hdr[pixel] = round_to_half(float4(select(light > 0, min(light, 65000), float3(0)), lit.a));
 }
 // book-end: rain-mix

@@ -40,6 +40,7 @@ MeshData shell(vec3 size, float uv, bool front, bool lid)
 
 MeshData ball(float radius, int around, int high)
 {
+    high = std::max(high, enough_sides(radius, around) / 2);
     std::vector<OutlinePoint> line;
     for (int i = 0; i <= high; ++i) {
         const float a = kPi * (static_cast<float>(i) / static_cast<float>(high) - 0.5f);

@@ -19,6 +19,7 @@
 int main(int argc, char** argv)
 {
     namespace fs = std::filesystem;
+    g_round_within = 0.0025f;      // about a pixel from three metres away: half as much would make the files larger than their 30 MB
     const bool person = argc == 5 && std::string(argv[1]) == "--person", list = argc == 4 && std::string(argv[3]) == "list";
     if (!person && argc != 3 && argc != 4) {
         std::printf("usage: make_town <lane.gltf> <dir> [<sources>|list]\n       make_town --person <lane.gltf> <dir> <out>\n");

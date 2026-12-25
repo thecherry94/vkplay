@@ -635,8 +635,8 @@ void cloths()
         parts.push_back({"rope", finish(tube(knot, [](float) { return 0.007f; }, 7, false, 0.1f))});
     }
     g_file.object("long pole", parts);
-    g_file.object("saffron cloth", {{"cloth saffron", hung_cloth(1.55f, 3.05f, 1.35f, 0.031f, 201, 0.16f, 0.16f)}}, at(pole_x, pole_y + 0.006f, 0.30f) * turn_y(90));
-    g_file.object("red cloth", {{"cloth red", hung_cloth(1.60f, 2.60f, 1.75f, 0.031f, 302, 0.16f, 0.16f)}}, at(pole_x, pole_y + 0.011f, 2.06f) * turn_y(90));
+    g_file.object("saffron cloth", {{"hung saffron", hung_cloth(1.55f, 3.05f, 1.35f, 0.031f, 201, 0.16f, 0.16f)}}, at(pole_x, pole_y + 0.006f, 0.30f) * turn_y(90));
+    g_file.object("red cloth", {{"hung red", hung_cloth(1.60f, 2.60f, 1.75f, 0.031f, 302, 0.16f, 0.16f)}}, at(pole_x, pole_y + 0.011f, 2.06f) * turn_y(90));
 
     // The tied one on a pole before the right arch.
     const float x = 3.35f, y = 3.15f, z = -0.78f;
@@ -1208,7 +1208,13 @@ void all_materials()
     cloth("cloth green", {0.22f, 0.38f, 0.12f});
     cloth("cloth plain", {0.86f, 0.80f, 0.68f});
     cloth("rope", {0.62f, 0.48f, 0.30f});
-    add({.name = "cloth tied", .roughness = 0.92f, .base = "tied_cloth_base.jpg", .both_sides = true});
+    // What hangs to dry is one thin layer, not wool or a folded pile: light comes through.
+    const auto hung = [&](const char* name, vec3 color) {
+        add(thin({.name = name, .color = color, .base = "weave_base.jpg", .normal = "weave_normal.jpg", .orm = "weave_orm.jpg", .both_sides = true}, 0.35f));
+    };
+    hung("hung saffron", {0.90f, 0.46f, 0.055f});
+    hung("hung red", {0.68f, 0.070f, 0.055f});
+    add(thin({.name = "cloth tied", .roughness = 0.92f, .base = "tied_cloth_base.jpg", .both_sides = true}, 0.35f));
     add({.name = "copper", .metallic = 1, .base = "copper_base.jpg", .normal = "copper_normal.jpg", .orm = "copper_orm.jpg", .normal_scale = 0.8f});
     add({.name = "brass", .color = {0.887f, 0.690f, 0.320f}, .roughness = 0.16f, .metallic = 1});
     add({.name = "iron", .color = {0.40f, 0.38f, 0.37f}, .roughness = 0.52f, .metallic = 1});
@@ -1256,7 +1262,7 @@ int main(int argc, char** argv)
     if (argc == 3 && !write_showcase_textures(argv[2], dir / "textures")) return 1;
 
     // Whoever walks there goes through these; the leaves of the vine have holes and are soft without a word.
-    g_file.soft = {"stem", "petal", "leaf yellow", "leaf half yellow", "cloth saffron", "cloth ochre", "cloth red", "cloth plum", "cloth blue", "cloth green", "cloth plain", "cloth tied"};
+    g_file.soft = {"stem", "petal", "leaf yellow", "leaf half yellow", "cloth saffron", "cloth ochre", "cloth red", "cloth plum", "cloth blue", "cloth green", "cloth plain", "cloth tied", "hung saffron", "hung red"};
     all_materials();
     const float half = 0.2f;
     outer_wall("left wall, court", -4.5f, 1.27f, at(kLeft - half, 0, 0) * turn_y(90), "limewash", "limewash blue", false);

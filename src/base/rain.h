@@ -18,9 +18,12 @@
 
 RainData rain_data(const RainMap& map, VkDeviceAddress squares, float amount, double clock, uint32_t mistake, float wet = 0);
 
-constexpr uint32_t kMaxRainCells = 16384;   // of light
+// The light in the air is kept in cells around the camera, a little further than one sees drops (TO in rain.slang).
+constexpr glm::uvec3 kRainCells = {36, 12, 36};
+constexpr float kRainCell = 0.7f;           // metres
+constexpr uint32_t kRainCellCount = kRainCells.x * kRainCells.y * kRainCells.z;
 constexpr uint32_t kRainCellsPerFrame = 2048, kRainTries = 2;   // TRIES in rain.slang; up to three rays each
-constexpr uint32_t kRainDirections = 4096, kRainRows = 60;      // DIRECTIONS and MOST_SQUARES in rain.slang; 16 bytes each
+constexpr uint32_t kRainDirections = 8192, kRainRows = 75;      // DIRECTIONS and MOST_ROWS in rain.slang; 16 bytes each
 constexpr uint32_t kRainSplashes = 10;      // MOST_SPLASHES; likewise
 constexpr uint32_t kDripRows = 4;           // MOST_DRIPS / 4: numbers of drips in each direction, 16 bytes for four
 constexpr uint32_t kRainMemory = 64;        // turns of a cell in the mean of its light
@@ -32,7 +35,7 @@ struct RainFrame {
     glm::vec4 grid = {};
     glm::uvec4 cells = {}, options = {};
     VkDeviceAddress vertices = 0, indices = 0, instances = 0, materials = 0;
-    VkDeviceAddress stored = 0;             // the cells
+    VkDeviceAddress stored = 0;             // the cells, two glm::vec4 for each
     PathEnvironment environment;
     LightListRef lights;
     RainData rain;
@@ -42,22 +45,18 @@ struct RainFrame {
     glm::vec2 leans = {0.045f, -0.02f};     // with the wind: metres along x and z for each metre of height (rain_leans in wind.h)
 };
 
-// The grid of light over the ground that the map knows: cubes, as small as
-// their number allows. top: up to here somebody may see rain.
-struct RainGrid {
-    glm::vec4 corner = {};                  // w: cells per metre
-    glm::uvec3 cells = {};
-};
-RainGrid rain_grid(const RainMap& map);
+// The first of the cells around a camera, counted from the middle of the world.
+glm::ivec3 rain_cells_from(glm::vec3 eye);
 
 struct RainPast {
     uint32_t next = 0;                      // the cell whose turn is next
     uint32_t turns = 0;                     // frames since the cells were empty
+    glm::vec3 eye = {};                     // where the camera was
     AirLit lit;
 };
 // The next frame, and how many cells have their turn in it: all of them at
 // first, then as many as are due. depth: size of the G-buffer.
-RainFrame rain_frame(const RainGrid& grid, const RainData& rain, const ViewRays& output, VkExtent2D depth, const PathLight& light,
+RainFrame rain_frame(const RainData& rain, const ViewRays& output, VkExtent2D depth, const PathLight& light,
                      const PathScene& scene, uint32_t lamps, RainPast& past, uint32_t& turns, glm::vec2 leans = RainFrame().leans);
 
 // Rings on puddles after denoiser and upscaler (shaders/rings_after.slang).
@@ -91,7 +90,6 @@ struct RainPass {
     GpuBuffer frames[kFramesInFlight];      // RainFrame
     GpuBuffer squares, cells, rows;
     RainMap map;                            // without its squares, which the GPU has
-    RainGrid grid;
     RainPast past;
     bool traced = false;                    // rain_trace has found something for rain_draw
     VkDescriptorSetLayout rings_set_layout = VK_NULL_HANDLE;

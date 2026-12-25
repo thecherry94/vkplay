@@ -366,7 +366,7 @@ void face(Parts& parts, const House& h, const mat4& place, const mat4& in_house,
     // A ledge at each floor, or only above the shops.
     if (h.style != 0) {
         for (float y = kGround + 0.36f; y < body; y += h.style == 3 ? kFloorHigh : 100.0f) put(parts, "kerb", cuboid({width - 0.012f, 0.07f, 0.10f}, 2.0f), in_house * at(0, y, 0.045f));
-        put(parts, "kerb", cuboid({width + 0.02f, 0.09f, kThick + 0.10f}, 2.0f), in_house * at(0, height + 0.04f, -kThick / 2));
+        put(parts, "kerb", cuboid({width + 0.02f, 0.09f, kThick + 0.10f}, 2.0f), in_house * at(0, height + (std::abs(in_house[0].x) > 0.5f ? 0.040f : 0.042f), -kThick / 2));       // two that meet at a corner do not lie in one plane
     } else {
         put(parts, "wood dark", cuboid({width - 0.03f, 0.20f, 0.06f}, 1.1f), in_house * at(0, kGround + 0.42f, 0.028f));
         for (float px : {-width / 2 + 0.07f, width / 2 - 0.07f}) put(parts, "wood dark", cuboid({0.13f, height, 0.05f}, 1.1f), in_house * at(px, height / 2, 0.024f));

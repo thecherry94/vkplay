@@ -2,9 +2,9 @@
 //   check_night_alley <night_alley.gltf> <poses.txt> [--catch what]; reads flight.txt beside the poses
 //   check_night_alley <night_alley_moving.gltf> moves [--catch what]
 //   check_night_alley <night_alley_walker.gltf> walks [--catch what]
-//   what: leak, inside_out, coplanar, texture, lamp, water, crowd
+//   what: leak, inside_out, coplanar, texture, lamp, water, crowd, lids
 //         and for "moves": lamp_wanders, lamp_grows, jump, hurry, collision, meeting
-//         and for "walks": knees, slide, detour, early
+//         and for "walks": knees, slide, detour, early, ghost
 // As check_showcase: it loads without a warning, is closed below the roofs,
 // nothing is inside out, no two surfaces lie in the same place, the cameras
 // have room. Besides: few lamps, umbrellas that touch their rope and nothing
@@ -159,6 +159,9 @@ bool move_the_walk(ModelData& m, const std::function<vec3(vec3)>& change)
     return false;
 }
 
+// Umbrellas and the cloths in a doorway; and what is worn by somebody, or is not cloth.
+constexpr std::initializer_list<const char*> kThin = {"canopy ", "cloth signs"}, kThick = {"raincoat", "trousers", "suit", "boots", "cloth red", "cloth mustard", "cloth teal", "cloth cream", "cloth plum"};
+
 // Damage for --catch.
 bool damage(ModelData& m, const std::string& what)
 {
@@ -183,6 +186,10 @@ bool damage(ModelData& m, const std::string& what)
         if (one == m.nodes.end()) return false;
         one->world[3].x += 0.30f;
         for (uint32_t i = 0; i < m.meshes[one->mesh].primitive_count; ++i) m.instances[one->first_instance + i].world = one->world;
+    } else if (what == "lids") {      // umbrellas as they were at first: no light comes through
+        cloth_lets_through(m, {"canopy"}, 0);
+    } else if (what == "ghost") {     // one sees the lamps through whoever walks there
+        cloth_lets_through(m, {"raincoat"}, 0.35f);
     } else if (what == "slide") {     // 5 % faster than the feet
         return move_the_walk(m, [](vec3 p) { return vec3(p.x, p.y, p.z * 1.05f); });
     } else if (what == "detour") {    // through the red umbrella
@@ -245,9 +252,9 @@ int main(int argc, char** argv)
 {
     const std::string catch_what = argc == 5 && std::string(argv[3]) == "--catch" ? argv[4] : "";
     if (argc != 3 && catch_what.empty()) {
-        log_error("usage: check_night_alley <night_alley.gltf> <poses.txt> [--catch leak|inside_out|coplanar|texture|lamp|water|crowd]\n"
+        log_error("usage: check_night_alley <night_alley.gltf> <poses.txt> [--catch leak|inside_out|coplanar|texture|lamp|water|crowd|lids]\n"
                   "       check_night_alley <night_alley_moving.gltf> moves [--catch lamp_wanders|lamp_grows|jump|hurry|collision|meeting]\n"
-                  "       check_night_alley <night_alley_walker.gltf> walks [--catch knees|slide|detour|early]");
+                  "       check_night_alley <night_alley_walker.gltf> walks [--catch knees|slide|detour|early|ghost]");
         return 2;
     }
     const std::string mode = argv[2];   // the same scene; only what is new about it
@@ -263,6 +270,7 @@ int main(int argc, char** argv)
     }
     if (walks) {
         const std::filesystem::path beside = std::filesystem::path(argv[1]).parent_path();
+        check_cloth(model, kThin, kThick);
         check_walk(model, read_poses(beside / "poses.txt"), read_flight(beside / "flight.txt"), {std::string(argv[1]).ends_with("_person.gltf") ? size_t{45'000} : size_t{15'000}, {"back"}});
         return verdict(catch_what);
     }
@@ -270,6 +278,7 @@ int main(int argc, char** argv)
     const SceneLimits limits = {{-kCross, 0.1f, kFarWall}, {kCross, kLowestRoof, kNearEnd}, 1'500'000, 32.0f, 12'000};
     check_size(scene, limits);
     check_materials(model, limits.glow);
+    check_cloth(model, kThin, kThick);
     check_water(model);
     check_closed(scene);
     check_overlaps(scene);

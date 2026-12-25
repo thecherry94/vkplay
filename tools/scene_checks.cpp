@@ -120,6 +120,34 @@ float to_linear(float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.0
 
 }   // namespace
 
+static bool begins_like(const MaterialData& material, std::initializer_list<const char*> names)
+{
+    return std::ranges::any_of(names, [&](const char* name) { return material.name.starts_with(name); });
+}
+
+void check_cloth(const ModelData& model, std::initializer_list<const char*> thin, std::initializer_list<const char*> thick)
+{
+    size_t found = 0;
+    for (const MaterialData& m : model.materials) {
+        if (m.emissive != vec3(0)) continue;        // a lamp may have the name of the cloth above it
+        if (begins_like(m, thin)) {
+            ++found;
+            if (m.leaf < 0.2f || m.leaf > 0.4f) problem("'{}' is thin cloth and lets {:.2f} of the light through", m.name, m.leaf);
+            if (!m.double_sided) problem("'{}' is thin cloth and cannot be seen from behind", m.name);
+        }
+        if (begins_like(m, thick) && m.leaf > 0) problem("light comes through '{}'", m.name);
+    }
+    if (found == 0) problem("no thin cloth in the scene");
+    log_info("{} materials of thin cloth", found);
+}
+
+void cloth_lets_through(ModelData& model, std::initializer_list<const char*> names, float share)
+{
+    for (MaterialData& m : model.materials) {
+        if (begins_like(m, names)) m.leaf = share;
+    }
+}
+
 void check_materials(const ModelData& model, float glow_limit)
 {
     for (size_t i = 0; i < model.textures.size(); ++i) {
