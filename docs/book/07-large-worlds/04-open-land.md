@@ -104,7 +104,7 @@ grains, all daisies, which had no calyx, the petals of clover, the seeds of sorr
 
 ## Try it yourself
 
-**1. Fewer and larger.** A lime tree has 1.3 million triangles where one walks, and 11 000 at 480 metres. How large must a leaf of the last one be, each way, so that as much light gets through the crown? A real leaf is 7 cm long. How long is the far one, and how many pixels is that, if a pixel sees a thousandth of the distance?
+**1. Fewer and larger.** Of a lime's leaves 38 in a hundred are left beyond 18 metres, 5 in a hundred beyond 130, and 6 in a thousand beyond 480. A real leaf is 7.4 cm long. How long must those that are left be at each of the three distances, so that as much light gets through the crown? And how many pixels is that, if a pixel sees a thousandth of the distance?
 
 **2. A square is missing.** `check_land` can damage the land before it looks at it. Take away a square of meadow, and see whether it notices. What does it have to know for that? Then try `floats` and `blocked`.
 
@@ -113,7 +113,7 @@ grains, all daisies, which had no calyx, the petals of clover, the seeds of sorr
 
 ### Answers
 
-**1.** 118 times fewer means √118 = 11 times as large each way: a leaf of 76 cm. At 480 m a pixel sees 48 cm, so it covers one or two. Closer to the track such a leaf would be a joke, and nobody ever sees it from there.
+**1.** They grow by 1/√0.38 = 1.6, by 4.5 and by 13, and are 12, 33 and 96 cm long. That is 7, 3 and 2 pixels. A leaf of a metre would be a joke beside the track, but over there it is smaller on the screen than the leaves in front of it, and nobody who keeps to the track gets closer.
 
 **2.** It finds holes at (−21, −21) and says that 4 square metres are missing. It does not know what was there. A hole is a place without meadow that has some within three metres on all four sides; the edge of the land has not. With `floats` an oak stands 94 cm above the ground, with `blocked` leaves hang where people walk. Such a check is written once
 and looks at all 150 000 objects each time. Nobody would do that by eye.

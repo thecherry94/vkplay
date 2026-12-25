@@ -173,7 +173,7 @@ half as bright again as the hair, and three times as bright at 60 degrees. The m
 
 ### Answers
 
-**1.** At 0.62, 0.24, 0.85, 0.47, 0.09, 0.71, 0.33 and 0.94. Put in order, the gaps are 0.09 and 0.15 and nothing else, so the closest two are 2.7 seconds apart. With chance the smallest of eight gaps is a 64th on average, half a second, and a blink takes a third of one: somewhere in the street two people would seem to blink together.
+**1.** At 0.62, 0.24, 0.85, 0.47, 0.09, 0.71, 0.33 and 0.94. Put in order, the gaps are 0.09 and 0.15 and nothing else, so the closest two are 2.7 seconds apart. With chance the smallest of eight gaps is a 64th of the circle on average, half a second. A blink takes 0.3 seconds, so somewhere in the street two people would seem to do it together.
 
 ## Further reading
 

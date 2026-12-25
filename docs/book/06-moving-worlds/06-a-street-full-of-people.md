@@ -243,7 +243,7 @@ Which if nobody notices the kerb (481)? Run both, and at last without `break=`:
 
 ### Answers
 
-**1.** With 480 about all that walk. Their soles slide by 27 to 176 mm in a step, where 4 to 20 are normal. It is worst for the one on the kerb, whose tail also jumps by 16 cm when its round begins again. The one that sits has nothing to slide with. With 481 it complains about the climber only, and with one line: the ground
+**1.** With 480 about all that walk. Their soles slide by 27 to 176 mm in a step, where 4 to 20 are normal. It is worst for the one on the kerb, whose tail also jumps by 16 cm once. The one that sits has nothing to slide with. With 481 it complains about the climber only, and with one line: the ground
 is 112 mm lower than a foot believes. Its soles do not slide at all. A check for one fault does not find the other, so there have to be several.
 
 ## Further reading

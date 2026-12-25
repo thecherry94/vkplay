@@ -311,7 +311,7 @@ about equally often. A place was added for it: rough metal close below a large l
 
 **1.** The formula adds up what goes to and fro between two mirrors that are alike, and does not ask what they are. So put the pane in the place of the face: 2 · 0.077 / (1 + 0.077) = 14.3 %.
 
-**2.** The shop stays as bright as before, for its lamps hang on the same side of the glass as its shelves. But no light gets out of it any more: the pavement before the window goes dark, and so do the plants beside the door. A lit shop window in a dark street is recognised by its light on the ground.
+**2.** The shop stays as bright as before, for its lamps hang on the same side of the glass as its shelves. But the pavement before the window loses nearly a third of its light. What stays comes from the lamps in the street, and from paths that happen to bounce through the pane: only rays that are *aimed* at a lamp end there. That is why such a mistake is easily missed. Nothing goes black.
 
 ## Further reading
 

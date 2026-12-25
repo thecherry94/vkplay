@@ -141,7 +141,7 @@ size when it is met by chance, and still aimed at its middle. Both are the same 
 
 **1.** The dark ones look right at first sight, like cut out of coloured paper. The colourless bottle and the tumbler are nearly gone: all that one sees of clear glass is how it bends what is behind it, and a faint reflection.
 
-**2.** Neither: the picture is the same but for some noise. Light that goes in is made denser, and on the way out thinner by the same factor. Where the mistake would show is something that glows inside the glass. That is why the test for it looks at such a scene, and not at bottles.
+**2.** Neither: the picture is the same but for some noise. Light that goes in is made denser, and on the way out thinner by the same factor. It would show with something that glows *inside*, like a lamp in a pool. That is why the scene of the test has a glowing sheet under water.
 
 ## Further reading
 

@@ -217,7 +217,7 @@ without its movement is still worth seeing, so a damaged channel is left out now
 
 ## Try it yourself
 
-**1. One is missing.** Something is not in this picture though it should be. Find it by comparing with the picture without `break`. All things here move the same way and are treated alike. Why is it this one that is gone?
+**1. One is missing.** Something is not in this picture though it should be. Find it by comparing with the picture without `break`. All things that move here are treated alike. Why is it this one that is gone?
 
     vkplay --model assets/models/moving_scene.gltf --camera 0.3,1.3,-1.6,0,-6 --size 640x360 \
         --set time=0.6 --set break=103 --screenshot x.png

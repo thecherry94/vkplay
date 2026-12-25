@@ -218,7 +218,7 @@ name for the same corners: now it is one.
 
 **1.** 1 − 36/36 · 35/36 · ... · 27/36 = 75 %. Eight signs are enough for more than half. It is the riddle of the birthdays: what counts is not the number of signs but that of pairs, and ten signs make 45. So a town needs somebody who writes down what hangs where.
 
-**2.** The mean is 0.0503, so it is 126 times too bright, once in a while. On average over all frames both are right. But the one shows a flash that a filter takes seconds to forget, and the other a calm haze.
+**2.** The mean is 0.0503, so it is 126 times too bright, once in a while. On average over all frames both are right. But the one shows a flash that the fog remembers for half a second, and the other a calm haze.
 
 ## Further reading
 
