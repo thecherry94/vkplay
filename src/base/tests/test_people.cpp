@@ -374,6 +374,30 @@ static void test_joining()
     CHECK(same.nodes.size() == nodes && same.moving_instances == 0 && !same.animation.people && same.animation.nodes.empty());
 }
 
+// ---- Damaged files ------------------------------------------------------------------
+
+// A body whose skin names a joint that is not its own: of somebody else, or a bone that hangs on nothing.
+static void test_foreign_joint()
+{
+    PeopleLines lines;
+    uint32_t line = 0;
+    CHECK(parse_people(kCats, lines, line));
+    ModelData cast = g_cast[0];
+    const auto lonely = static_cast<uint32_t>(cast.animation.nodes.size());
+    cast.animation.nodes.push_back({});
+    cast.animation.names.emplace_back("lonely bone");
+    for (const bool foreign : {false, true}) {
+        ModelData damaged = cast;
+        if (foreign) damaged.skins[0].joints.back() = lonely;
+        PeopleRead read{.lines = lines, .casts = {damaged}};
+        people_know(read);
+        CHECK(!read.damaged);
+        ModelData yard = g_yard;
+        people_join(yard, read);
+        CHECK((yard.animation.people ? yard.animation.people->persons.size() : 0) == (foreign ? 0 : 3));
+    }
+}
+
 // How long everybody's poses take: they are found anew in every frame.
 static void test_speed()
 {
@@ -404,6 +428,7 @@ int main()
     test_movements();
     test_rounds();
     test_joining();
+    test_foreign_joint();
     test_speed();
     std::printf("%d failures\n", g_failures);
     return g_failures ? 1 : 0;
