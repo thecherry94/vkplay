@@ -276,6 +276,7 @@ private:
     bool steams() const { return !plumes_.empty() && steam_settings_.amount > 0.0f; }
     LensLight through_the_lens(const SceneFrame& output, const GpuImage& lit);
     std::optional<NightSky> wanted_night() const;
+    void sums_begin_again();
     bool surroundings_changed() const;
     bool make_surroundings(Gpu& gpu);
     // The sky of day_sky.h, if there is a time of day and no photograph.
@@ -681,11 +682,18 @@ bool ModelScene::surroundings_changed() const
     return in_day() ? day_sky_changes(day_, day_settings()) : !environment_.buffer.buffer || wanted_night() != made_night_;
 }
 
+// Other light than a frame ago. No mean of many frames may hold both: neither the reference's nor that of the real-time paths.
+void ModelScene::sums_begin_again()
+{
+    paths_.used = false;
+    realtime_.in_sum = 0;
+}
+
 // The old surroundings stay until the new ones are complete.
 bool ModelScene::make_surroundings(Gpu& gpu)
 {
     if (in_day()) {
-        paths_.used = false;
+        sums_begin_again();
         if (!day_.layout && !day_sky_create(gpu, day_)) {
             day_sky_destroy(gpu, day_);     // or the next frame would take half a sky for a whole one
             return false;
@@ -703,7 +711,7 @@ bool ModelScene::make_surroundings(Gpu& gpu)
     environment_ = made;
     made_night_ = night;
     night_colours_ = night ? sky_colours(data) : SkyColours{};
-    paths_.used = false;   // the path tracer's sum starts again
+    sums_begin_again();
     return true;
 }
 // book-end: surroundings
@@ -1285,7 +1293,7 @@ void ModelScene::flicker(VkCommandBuffer cmd)
     if (flickers_.empty() && flame_lamps_ == 0) return;
     const bool changed = flicker_record(flickers_, particles_.lines, clock_, burns(), particle_settings_, cmd, model_.materials);
     if (flame_lamps_ > 0) flame_lamps_record(particles_.lines, clock_, burns(), particle_settings_, cmd, lights_.lights, flame_lamps_);
-    if (changed || (burns() && hold_ < 0.0f)) paths_.used = false;      // no sum of light that changes
+    if (changed || (burns() && hold_ < 0.0f)) sums_begin_again();
     switched_lamp_ = switched_lamp(flickers_, particles_.lines);
 }
 
@@ -1358,8 +1366,7 @@ void ModelScene::light_the_day(const SceneFrame& frame)
         moment_ = day_moment(day_.air_tables, settings, day_.night_colours, day_.seen);
     }
     if (day_sky_draw(*gpu_, day_, frame.cmd, frame.slot, frame.timers, settings, moment_, static_cast<uint32_t>(break_)) && break_ != kBreakSumsGoOn) {
-        paths_.used = false;                // other light: sums begin again
-        realtime_.in_sum = 0;
+        sums_begin_again();
         if (path_tracing() && !fresh_paths() && hold_ < 0.0f && since_start_ > 1 && !told_about_clock_) {
             log_warn("the sky changes, so the reference starts again in every frame; --set time=<seconds> stops clock and clouds");
             told_about_clock_ = true;
@@ -1937,6 +1944,7 @@ void ModelScene::fast_ui()
 
 bool ModelScene::set(std::string_view name, float value)
 {
+    realtime_.in_sum = 0;       // of nothing but frames with the same settings; the reference compares them itself
     if (name == "exposure") exposure_ = value;
     else if (name == "auto_exposure") auto_exposure_ = value != 0.0f;
     else if (name == "exposure_strength") exposure_settings_.strength = value;
