@@ -133,6 +133,10 @@ endforeach()
 add_executable(test_cloth tests/test_cloth.cpp cloth.cpp cloth_joints.cpp)
 target_link_libraries(test_cloth PRIVATE vkplay_base)
 add_test(NAME cloth COMMAND test_cloth)
+# The raincoat that is cut from it (night_alley/oilskin.h).
+add_executable(test_oilskin tests/test_oilskin.cpp night_alley/oilskin.cpp night_alley/common.cpp model_file.cpp mesh_builder.cpp paint.cpp)
+target_link_libraries(test_oilskin PRIVATE vkplay_base stb)
+add_test(NAME oilskin COMMAND test_oilskin ${TEST_OUT}/oilskin)
 add_executable(test_person tests/test_person.cpp person.cpp mesh_builder.cpp)
 target_link_libraries(test_person PRIVATE vkplay_base ufbx)
 # Finding hair in a photograph of a head (people/hair.h).

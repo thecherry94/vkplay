@@ -150,8 +150,10 @@ void walker();   // last: starts a third file
 void raincoat_pictures();
 // Instead of `walker`: a real person, from files in `from`: person.fbx, walk.fbx and pictures (person_walks.cpp). Pictures go to `textures`.
 struct PersonOptions {
-    float step = 0.018f;               // metres between two points of the coat
+    float step = 0.0165f;              // metres between two points of the coat as it is drawn,
+    float fine = 0.011f;               // and as it falls
     int coat_joints = 150;
+    float falls = 1000;                // seconds; from then on the coat keeps its shape: for trying things
     bool only_walk = false;            // checks how he walks, and stops
     uint32_t mistake = 0;              // deliberate ones: feet bend with the hips' part of the way (325), soles are not held (326)
 };

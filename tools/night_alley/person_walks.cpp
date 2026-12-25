@@ -274,7 +274,8 @@ struct OnJoint {
 struct Mannequin {
     std::vector<OnJoint> parts;
     std::array<std::array<size_t, 3>, 2> legs;
-    uint32_t head = 0;                 // number of the rod that carries the hood
+    uint32_t head = 0;                 // number of the rod that carries the hood,
+    std::array<uint32_t, 2> hands{};   // and of those that start at the wrists
 
     explicit Mannequin(const Walker& w)
     {
@@ -296,6 +297,7 @@ struct Mannequin {
             add(w.joint(side, "Clavicle"), {s * 0.05f, 1.44f, -0.02f}, {s * 0.16f, 1.38f, -0.02f}, 0.080f, 0.076f);
             add(w.joint(side, "UpperArm"), {s * 0.21f, 1.40f, 0.022f}, elbow, 0.074f, 0.056f);
             add(w.joint(side, "Forearm"), elbow, wrist, 0.056f, 0.042f);
+            hands[side] = static_cast<uint32_t>(parts.size());
             add(w.joint(side, "Hand"), wrist, knuckle, 0.040f, 0.044f);
             add(w.joint(side, "Thigh"), hip + vec3(s * 0.012f, -0.02f, 0), knee, 0.114f, 0.100f);
             add(w.joint(side, "Calf"), knee, ankle + vec3(0, 0.03f, 0), 0.100f, 0.084f);
@@ -337,8 +339,9 @@ JointPlaces between(const Walker& w, const JointPlaces& a, const JointPlaces& b,
 }
 
 // book-begin: wear-the-coat
-// Where every point of the coat is at every key, seen from the hips. Empty: it has slipped off.
-Moments wear(const Walker& w, const Oilskin& coat, const std::vector<Moment>& run_up, const std::vector<Moment>& way)
+// Where every point of `drawn` is at every key, seen from the hips, while the finer `coat` falls; and all of `coat` at key `rest_at`.
+// Empty: it has slipped off.
+Moments wear(const Walker& w, const Oilskin& coat, const Oilskin& drawn, const std::vector<Moment>& run_up, const std::vector<Moment>& way, size_t rest_at, std::vector<vec3>& rest, float falls)
 {
     const Mannequin mannequin(w);
     const size_t hips = w.joint("Pelvis");
@@ -351,19 +354,32 @@ Moments wear(const Walker& w, const Oilskin& coat, const std::vector<Moment>& ru
     ClothCut placed = coat.cut;
     for (vec3& p : placed.points) p = vec3(move * glm::vec4(p, 1));
 
-    Cloth cloth(placed, {.weight = 0.42f, .stiffness = 2.2e-4f, .thick = 0.010f, .grip = 0.10f, .steps = 40});
+    Cloth cloth(placed, {.weight = 0.42f, .stiffness = 1.6e-4f, .thick = 0.007f, .grip = 0.10f, .creased = 4.2f, .steps = 36, .mistake = w.mistake});
+    const std::vector<Sewn> places = lie_on(drawn.cut, coat.cut);
     for (const uint32_t p : coat.crown) cloth.pin(p, mannequin.head);
+    for (const Side side : {Left, Right}) for (const uint32_t p : coat.cuffs[side]) cloth.leash(p, mannequin.hands[side], 0.075f);
     std::vector<Rod> before = mannequin.at(w, standing);
     const auto go_on = [&](const JointPlaces& pose) {
         const std::vector<Rod> now = mannequin.at(w, pose);
         cloth.go_on(before, now, 1.0f / kRate);
         before = now;
     };
-    for (int i = 1; i <= kDress; ++i) go_on(between(w, standing, start, ramp(0, 1, static_cast<float>(i) / kDress)));
+    for (int i = 1; i <= kDress; ++i) {
+        const float t = ramp(0, 1, static_cast<float>(i) / kDress);
+        cloth.loosen(t);
+        go_on(between(w, standing, start, t));
+    }
     for (int i = 0; i < 12; ++i) go_on(start);
+    cloth.creases(18);                 // from now on what is bent to a radius of 5 cm or less remembers it
     for (const Moment& m : run_up) go_on(m.joints);
     Moments moments;
+    vec3 before_face(0);               // where the middle of the hood's opening is, seen from the head
+    float slips = 0;
     for (const Moment& m : way) {
+        if (static_cast<float>(moments.size()) > falls * kRate) {
+            moments.push_back(moments.back());
+            continue;
+        }
         go_on(m.joints);
         const mat4 seen = w.person.joints[hips].bind * glm::inverse(m.joints[hips]);
         // Is it still on? The middle of each cuff must be near the wrist.
@@ -375,13 +391,44 @@ Moments wear(const Walker& w, const Oilskin& coat, const std::vector<Moment>& ru
                 return {};
             }
         }
+        // And does the hood still look where the face does?
+        vec3 opening(0);
+        for (const uint32_t p : coat.opening) opening += cloth.points()[p] / static_cast<float>(coat.opening.size());
+        opening = vec3(glm::inverse(m.joints[w.joint("Head")]) * glm::vec4(opening, 1));
+        if (moments.empty()) before_face = opening;
+        slips = std::max(slips, glm::distance(opening, before_face));
+        if (slips > 0.05f) {
+            std::printf("after %.1f s the hood has slipped: its opening has moved by %.0f cm before the face\n", static_cast<double>(moments.size()) / kRate, 100 * slips);
+            return {};
+        }
+        std::vector<vec3> all;
+        for (const vec3 p : cloth.points()) all.push_back(vec3(seen * glm::vec4(p, 1)));
         std::vector<vec3>& points = moments.emplace_back();
-        for (const vec3 p : cloth.points()) points.push_back(vec3(seen * glm::vec4(p, 1)));
+        for (const Sewn& s : places) points.push_back(where(s, all, all));
+        if (moments.size() == rest_at + 1) rest = std::move(all);
         if (moments.size() % 150 == 1) std::printf("  the coat at %.0f s: longest edge %.2f times as cut\n", static_cast<double>(moments.size()) / kRate, cloth.longest_stretch()), std::fflush(stdout);
     }
+    std::printf("  the hood moves by up to %.0f mm before the face\n", 1000 * slips);
     return moments;
 }
 // book-end: wear-the-coat
+
+// What lies on the cloth has to stay on its side of it, a lining below and a flap above. How far it is on the other one at worst, in metres.
+float comes_through(const CoatPiece& piece, const std::vector<Hold>& holds, const std::vector<vec3>& places, const JointFit& fit, const Moments& cloth, const Moments& normals)
+{
+    float most = 0;
+    for (size_t i = 0; i < holds.size(); ++i) {
+        Sewn on_it = piece.corners[i];
+        const float side = on_it.above;
+        if (std::abs(side) < 0.001f) continue;
+        on_it.above = 0;
+        for (size_t k = 0; k < cloth.size(); ++k) {
+            const vec3 out = glm::normalize(where(on_it, normals[k], normals[k]));
+            most = std::max(most, -std::copysign(1.0f, side) * glm::dot(held(holds[i], fit.joints[k], places[i]) - where(on_it, cloth[k], normals[k]), out));
+        }
+    }
+    return most;
+}
 
 // ---- The person's own parts -------------------------------------------------------------------------------
 bool ends_with(const std::string& text, const std::string& end) { return text.size() >= end.size() && text.compare(text.size() - end.size(), end.size(), end) == 0; }
@@ -539,16 +586,18 @@ bool person_walks(const std::filesystem::path& from, const std::filesystem::path
     std::printf("the hips go down by up to %.0f mm for long steps; then legs are too short by %.1f mm at most\n", 1000 * *std::max_element(down.begin(), down.end()), 1000 * short_by);
     if (options.only_walk) return soles_hold(w, way) && short_by < 0.001f;
     const Oilskin coat = sew_oilskin(options.step);
-    const Moments worn = wear(w, coat, run_up, way);
-    if (worn.empty()) return false;
     const size_t rest_at = 3 * kRate;  // the coat is stored as it is after three seconds, folds and all
+    const Oilskin fine = sew_oilskin(options.fine, true);
+    std::vector<vec3> fine_rest;
+    std::printf("the coat falls as %zu points, and is drawn with %zu\n", fine.cut.points.size(), coat.cut.points.size()), std::fflush(stdout);
+    const Moments worn = wear(w, fine, coat, run_up, way, rest_at, fine_rest, options.falls);
+    if (worn.empty()) return false;
     const std::vector<vec3>& rest = worn[rest_at];
     const JointFit fit = fit_joints(rest, worn, options.coat_joints);
     std::printf("coat: %zu points, %zu triangles, %d joints; %.1f mm off, at worst %.0f\n", coat.cut.points.size(), coat.cut.triangles.size(), options.coat_joints, 1000 * fit.off, 1000 * fit.worst);
 
     file.next_file("_person");
     oilskin_materials();
-    oilskin_pictures(coat, textures);
     file.material({.name = "boots", .color = vec3(0.030f, 0.055f, 0.045f), .roughness = 0.24f});
     file.material({.name = "skin", .base = "person_head_base.jpg", .normal = "person_head_normal.jpg", .orm = "person_head_orm.jpg", .sheltered = true});
     file.material({.name = "suit", .base = "person_body_base.jpg", .normal = "person_body_normal.jpg", .orm = "person_body_orm.jpg", .sheltered = true});
@@ -587,6 +636,7 @@ bool person_walks(const std::filesystem::path& from, const std::filesystem::path
     const int first_coat_joint = static_cast<int>(person->joints.size());
     const auto on_skeleton = [&](Hold h) { h.joints += glm::ivec4(first_coat_joint) * glm::ivec4(glm::greaterThan(h.weights, glm::vec4(0))); return h; };
     const std::vector<vec3> rest_normals = cloth_normals(coat.cut, shown[rest_at]);
+    oilskin_pictures({coat, rest, rest_normals}, {fine, fine_rest, cloth_normals(fine.cut, fine_rest)}, textures);
     std::vector<std::vector<vec3>> normals;
     for (const std::vector<vec3>& points : shown) normals.push_back(cloth_normals(coat.cut, points));
     std::vector<BentPart> parts;
@@ -607,7 +657,9 @@ bool person_walks(const std::filesystem::path& from, const std::filesystem::path
                 for (int i = 0; i < 3; ++i) for (int k = 0; k < 4; ++k) if (c.shares[i] > 0 && fit.holds[c.points[i]].weights[k] > 0) some.insert(fit.holds[c.points[i]].joints[k]);
                 under.emplace_back(some.begin(), some.end());
             }
-            for (const Hold& h : hold_to(places, wanted, fit.joints, under)) part.holds.push_back(on_skeleton(h));
+            const std::vector<Hold> holds = hold_to(places, wanted, fit.joints, under);
+            if (const float through = comes_through(piece, holds, places, fit, shown, normals); through > 0.001f) std::printf("  a piece of '%s' is at worst %.1f mm on the wrong side of the cloth\n", piece.material.c_str(), 1000 * through);
+            for (const Hold& h : holds) part.holds.push_back(on_skeleton(h));
         }
         for (size_t i = 0; i < places.size(); ++i) part.mesh.vertices.push_back({places[i], cloth ? rest_normals[piece.corners[i].points.x] : vec3(0), piece.corners[i].uv});
         part.mesh.indices = piece.indices;

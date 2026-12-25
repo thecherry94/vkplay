@@ -126,15 +126,31 @@ sometimes too short. Then the hips go down, by 12 mm at most, beginning a third 
 seconds and jumps to the next. It does not nod with the head. Every three seconds he blinks: down in 0.09 seconds, up in 0.2. The
 eyeballs are smoother than anything else on him, so that a lamp stands in them as a small bright point.
 
-**Cloth is points and three wishes.** 10 000 points, 18 mm apart. Each falls, and then the wishes are heard in turn: edges want to keep
+**Cloth is points and three wishes.** 25 000 points, 11 mm apart. Each falls, and then the wishes are heard in turn: edges want to keep
 their length, two neighbouring triangles want to be flat, and nothing wants to be inside a body or another layer. Each
 wish moves a few points a little. This is called **position based dynamics**. One round is far from exact, but
-with 40 rounds of 0.8 milliseconds for every pose the errors stay small. It is better to make many small steps than to repeat the
+with 36 rounds of 0.9 milliseconds for every pose the errors stay small. It is better to make many small steps than to repeat the
 wishes in a large one.
 
 **How bent is bent?** For cloth that was cut flat and hardly stretches there is a beautiful shortcut: the sum of four points, each times a fixed
 number, is zero where two triangles lie flat, and grows evenly the more they are bent. The four numbers follow from the
 cut, once and for all. A strip 10 cm long, held at one end, hangs down by 4.65 mm in our solver. The formula for a beam says 5.36.
+
+**Folds are cloth that is too much.** The first coat was cut around a smooth shape and fitted it. It fell, and nothing happened: whoever looked at it saw a rubber doll. Four times as many triangles did not help. What makes a fold is cloth that finds no room. So every point of the cut says how much larger the cloth is there
+than the shape it was cut around: sleeves by 22 per cent in length and 16 in width, the body by 21 around, the hood by 20 both ways, and at the wrists it is a third *smaller*, because a tab holds it together. Only the lengths change that the edges want to have. Along a seam the thread is 5 per cent shorter than the cloth, and
+that alone puckers it as in a shop.
+
+{{figure: figures/06-raincoat-before-after.png}}
+
+**It must grow into its size.** Cloth that is a fifth too large from one moment to the next crumples like a paper bag, in waves as short as the triangles allow. So it becomes larger in the 1.2 seconds in which the arms go down, and is eight times as stiff meanwhile. Then it finds a few large folds.
+
+**Oilskin remembers.** A shirt is flat again when one takes it off. Oilskin, bent sharply once, keeps a crease, and bends there more easily the next time. So two triangles do not always want to be flat. If they are bent more than a radius of 5.6 cm allows, the angle they long for goes along. That is what gives the coat flat faces with edges between
+them, which the light catches, and not the soft waves of a curtain. Where it lies double it stays smooth: at the hem, the cuffs, the closure, and in the peak of the hood, which is stiff.
+
+**Few triangles, many folds.** The coat falls with 50 000 triangles and is drawn with 22 000. What gets lost goes into the picture. Each pixel of the pattern belongs to one place of the fine cloth and to one of the drawn cloth. The normal map says how the first is turned, seen from the second. It is taken at one moment, after three seconds of walking. Large folds
+move with the joints; small ones stay where they are in the cloth, as creases do.
+
+The same fine cloth tells how sharply it is bent. Ridges are rubbed: paler and duller. Dirt stays in the valleys. And there is no longer one yellow, but a bleached and a warm one, with streaks where rain ran down.
 
 **The body the cloth knows** is not the person. It is 24 rods with round ends, thicker by the clothes that one wears under a coat. Five more rods
 lie between the legs, because stiff cloth does not get in there, and once in, it never came out again.
@@ -152,10 +168,9 @@ fold.
 **Joints for something that has none.** We know where each point of the coat is at each of 901 moments, and look for 150 stiff pieces and
 four weights for each point that say the same. Both at once is hard. But if the weights are known, each piece is one
 best rotation; and if the pieces are known, the weights of one point are a system of a few equations. So they take turns, ten times. On average the
-coat is then 1.9 mm from where it fell. What is sewn on hangs on the same joints as the cloth below it, or it would come through.
+coat is then 2.7 mm from where it fell. What is sewn on hangs on the same joints as the cloth below it, or it would come through.
 
-**How fine must it be?** With 25 000 triangles, 16 000 or 9 000 for the cloth we looked at the same moments. The first two cannot be told apart. The
-third has fewer and rounder folds. We took a little more than the second, 19 700, because the rim of the hood is close to the face and shows its corners first. The face
+**How fine must it be?** That is two questions. *To fall*, cloth needs triangles that are smaller than its creases. At 18 mm it has none, at 12 mm they are there, at 8 mm it looks much the same and takes more than three times as long. We took 11. *To be drawn*, 22 000 are enough, because the picture has the rest; what shows first is the rim of the hood close to the face. The face
 itself has the 2900 triangles that it came with. Cut into four each and rounded, it looked the same from 80 cm.
 
 **What it costs.** On the RTX 3080, 1920x1080 with Ray Reconstruction, while the figure comes from 8 m away up to the camera, in ms (the
@@ -170,6 +185,8 @@ middle one of three runs, of each the median of 480 frames, 2026-12-24):
 
 So 37 000 triangles instead of 14 000 cost 0.12 ms more in these passes. (The whole frame differed by 0.12 to 0.17 ms in three series; the rest is noise of
 other passes.) What costs most is not that somebody has more triangles, but that somebody is there.
+
+The coat with folds came later. It took the figure from 37 000 triangles to 41 000, and a frame from 5.67 to 5.69 ms (median over the whole walk, `quality=3`, 2026-12-25). That is less than two runs of the same program differ. The folds themselves cost nothing: they are in a picture that was there before.
 
 ## In our code
 
@@ -205,6 +222,14 @@ The coat, put on and worn:
 
 {{code: tools/night_alley/person_walks.cpp#wear-the-coat}}
 
+How much too large it is, and where:
+
+{{code: tools/night_alley/oilskin.cpp#looser}}
+
+The folds that go into the picture:
+
+{{code: tools/night_alley/oilskin.cpp#folds-into-picture}}
+
 Four weights for one point, and the turns that weights and joints take:
 
 {{code: tools/cloth_joints.cpp#best-weights}}
@@ -238,7 +263,8 @@ than its feet, a way through the red umbrella, and a walk that begins before the
 and the same four kinds of damage are noticed (`night_alley_person_walks`). It needs the fetched files. What does not:
 
 - `cloth`: free fall, the speed at which level cloth falls through air (2.38 m/s, calculated 2.39), the strip that hangs down, cloth that ground takes
-  along, two layers on a ball, heavy cloth that falls onto a thin rod. And a mesh that known joints have moved is found again to 0.4 mm.
+  along, two layers on a ball, heavy cloth that falls onto a thin rod. A strip that hung over a rod and is then let go: in free fall a shirt opens to 176 degrees, oilskin to 27. A sheet of 12 cm that was cut a fifth too large is 14.4 cm wide. And a mesh that known joints have moved is found again to 0.4 mm.
+- `oilskin`: a fine and a coarse cut are the same coat, to 2.1 mm. If all the fine cloth looks up a little more than the drawn one, so does the picture; if it looks to his right, the picture looks to the left, since one sees him from the front.
 - `person`: a person of two joints that the test writes itself, and 1500 damaged copies of it. They may be refused. Nothing may break, and what is
   accepted must be whole.
 
@@ -252,6 +278,11 @@ and the same four kinds of damage are noticed (`night_alley_person_walks`). It n
 | 325 | feet are turned with the hips' piece of street | `person_walk_break_325`: a sole slides by 15 mm |
 | 326 | soles are not held | `person_walk_break_326`: 11 mm |
 | 327 | being pushed out of a body gives cloth speed | `cloth` |
+| 631 | oilskin forgets its creases | `cloth`: 176 degrees |
+| 632 | nobody tells the cloth that it is too large | `cloth`: 12.0 cm |
+| 633 | a buttoned cuff slips | `cloth` |
+| 634 | the folds are painted upside down | `oilskin` |
+| 635 | what is sewn on does not turn with the body | `cloth`: 170 mm |
 
 ## What went wrong
 
@@ -264,6 +295,17 @@ a metre per second, not at once.
 empty at his side, his bare forearm came out of his chest, and the check of the lane said "0 problems": no leg came through the coat. We saw it in a
 picture. Now whatever moves into a body is stopped within the same step, and only what was inside before comes out slowly. And the tool refuses to write a coat whose cuff is more than 9 cm
 from the wrist.
+
+**A sleeve that swallowed the hand.** Longer sleeves slid down over the fingers until the tool said that the cuff was 16 cm from the wrist. A narrow cuff should stop at the thumb, we thought, but ours simply stretched over it. Now each point of the cuff is on a leash: it gets no further than 7.5 cm from the wrist. That is what a button does.
+
+**Waves like a zip.** Fine ripples ran along the upper arms, all of the same width. They followed the grid the cloth had been cut from: rows of long thin triangles buckle first. Before it is sewn, every point now moves towards the middle of its neighbours, twelve times. A trace of it can still be found in the picture above.
+
+**A hood that stayed behind.** The hood sits on the head by a handful of points, and they went where the head went. But they did not *turn* with it. For twenty seconds nobody noticed. Then he goes round the corner, and the hood looked on down the lane, with its peak over his left eye. The tight hood of the first coat had been dragged along
+by friction. Now those points turn as the head does, and the tool refuses a coat whose hood moves by more than 5 cm before the face; with the mistake it stops after 6.4 seconds. We had looked at him from all sides, but only in the first ten seconds.
+
+**Too long for its boots.** The check found that a leg came through the coat, at 9 of 215 moments: the hem had caught on the tops of the boots. It is 4 cm higher now.
+
+**A notch in the hem.** A small dark patch flickered at the lower edge. The inside of the hem was blue like the lining, and in a tight fold it came through by some millimetres. But a hem is the *same* cloth, turned in. It is yellow now, and the patch has gone.
 
 **Soles in the ground, but only in the file.** In the program each sole stood at 0.0 mm. In the file it was 5 mm deep. We had written down how each
 joint turns, and that the hips move, as with our own figure. But in a recorded person some bones also shift against each other, by a few millimetres. Now every joint
@@ -309,4 +351,5 @@ anybody could be startled by it.
 - Miles Macklin, Matthias Müller and Nuttapong Chentanez, *XPBD: Position-Based Simulation of Compliant Constrained Dynamics*, 2016, and Macklin and
   others, *Small Steps in Physics Simulation*, 2019: the cloth
 - Miklós Bergou and others, *A Quadratic Bending Model for Inextensible Surfaces*, 2006: the four numbers
+- Gong and others, *Cloth Animation with Time-dependent Persistent Wrinkles*, Computer Graphics Forum 2025: creases that depend on how long cloth was pressed, which ours do not
 - Binh Huy Le and Zhigang Deng, *Smooth Skinning Decomposition with Rigid Bones*, 2012: joints for something that has none
