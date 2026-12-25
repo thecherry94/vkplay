@@ -152,7 +152,7 @@ public:
         pane = half;
         panes_ = model_has_panes(scene.data);
         scene_.clear = model_has_clear(scene.data);
-        scene_.leaves = model_has_leaves(scene.data);
+        scene_.leaves = model_leaves(scene.data);
         pane_shapes_ = pane_shapes(scene.data);
         rained_panes_ = rained_panes(pane_shapes_, objects_.moving.instances, rain_.map(), mistake);
         drips_ = drips_find(scene.data, rain_.map(), mistake);
@@ -363,7 +363,7 @@ private:
         s = realtime_settings_checked(s, extent_);
         if (panes_) s.features |= kPanesInShader;
         if (scene_.clear) s.features |= kClearInShader;
-        if (scene_.leaves) s.features |= kLeavesInShader;
+        if (scene_.leaves != kNoLeaves) s.features |= scene_.leaves == kLeaves ? kLeavesInShader : kBareInShader;
         if (s.light_candidates + s.later_candidates > 0) s.features |= kLampsInShader;
         if (s.later_candidates != 1) s.features &= ~uint32_t{kOneLamp};
         if (s.mirrors && moves()) s.features |= kMirrorsMove;

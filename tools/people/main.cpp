@@ -33,11 +33,11 @@ namespace {
 struct Body {
     const char* name;                  // as people.txt calls it
     const char* folder;                // in the library
-    bool woman;
+    bool woman, cap = false;           // a woollen cap, painted on the head
 };
 constexpr Body kBodies[] = {
     {"man_hood", "Male_Adult_18", false},     {"man_curls", "Male_Adult_04", false},   {"man_jacket", "Male_Adult_07", false},   {"man_vest", "Male_Adult_05", false},
-    {"man_suit", "Business_Male_02", false},  {"man_beard", "Delivery_Male_01", false}, {"man_denim", "Male_Adult_12", false},   {"woman_leather", "Female_Adult_04", true},
+    {"man_suit", "Business_Male_02", false},  {"man_beard", "Delivery_Male_01", false, true}, {"man_denim", "Male_Adult_12", false},   {"woman_leather", "Female_Adult_04", true},
     {"woman_coat", "Female_Adult_09", true},  {"woman_knit", "Female_Adult_14", true}, {"woman_boots", "Female_Adult_07", true}, {"woman_glasses", "Business_Female_02", true},
     {"woman_skirt", "Business_Female_03", true}, {"woman_cook", "Chef_Female_01", true},
 };
@@ -248,7 +248,9 @@ bool add_body(const Body& b, const fs::path& from, std::map<bool, Skeleton>& ske
                 const char* painted = keep(std::string(b.name) + " painted hair");
                 file.material({.name = painted, .base = base, .normal = normal, .orm = orm, .sheltered = true, .bare = true});
                 BentPart face{skin, {}, {}}, scalp{painted, {}, {}};
-                split(part, [&](size_t i) { return is_hair(hair, part, i); }, face, scalp);
+                // Wool is cloth and mirrors as clothes do. It covers all that is above the eyes.
+                const float cap = b.cap ? person->joints[static_cast<size_t>(person->joint("Bip01 LEye"))].bind[3].y : 1e9f;
+                split(part, [&](size_t i) { return is_hair(hair, part, i) && part.mesh.vertices[part.mesh.indices[i]].position.y < cap; }, face, scalp);
                 parts.push_back(std::move(face));
                 if (!scalp.mesh.indices.empty()) parts.push_back(std::move(scalp));
                 continue;

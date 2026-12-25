@@ -110,7 +110,7 @@ float3 reaching(Frame f, float3 origin, float3 ray, float end, inout uint gave_u
 float one_side(Frame f, inout PathSurface p, inout float3 v, inout Random random)
 {
     if (!has(f, kLeavesInShader)) {
-        p.surface.finish = kSkin;       // the compiler sees that, and leaves out what asks for it
+        if (!has(f, kBareInShader)) p.surface.finish = kSkin;       // the compiler sees that, and leaves out what asks for it
         return 1;
     }
     const Leaf leaf = leaf_or_wrong(p.leaf, p.surface, f->paths.options.z);
@@ -459,6 +459,7 @@ void trace_pixel(uint3 id)
     uint gave_up = 0;
     Leaf leaf = { 0, float3(1) };
     if (has(f, kLeavesInShader)) leaf = leaf_at(hdr_image[pixel].a, f->paths.scene.materials, g.surface, f->paths.options.z);
+    if (has(f, kBareInShader)) g.surface.finish = finish_at(hdr_image[pixel].a, f->paths.options.z);
 
     // The sun: only whether it is seen. Its light needs no random numbers
     // and is added where the picture is put together.
@@ -515,6 +516,7 @@ void trace_pixel(uint3 id)
     // and for the lamps the surface is read once more. That is cheaper than to keep it.
     g = load_surface(pixel, f->paths.view);
     if (has(f, kLeavesInShader)) leaf = leaf_at(hdr_image[pixel].a, f->paths.scene.materials, g.surface, f->paths.options.z);
+    if (has(f, kBareInShader)) g.surface.finish = finish_at(hdr_image[pixel].a, f->paths.options.z);
     const MaterialShares shares = material_shares(g.surface, eye);         // of the leaf as a whole
     v = eye;
     if (leaf.share > 0) leaf_side(g.surface, g.geometric_normal, v, leaf, behind);

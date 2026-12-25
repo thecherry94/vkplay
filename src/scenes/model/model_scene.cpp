@@ -278,7 +278,7 @@ private:
     FastTriangles triangles_;                 // only if asked for at the start
     bool panes_ = false;                      // there is thin glass
     bool clear_ = false;                      // there are clear bodies: solid glass, water
-    bool leaves_ = false;                     // light goes through some things, or they have no skin
+    Leafy leaves_ = kNoLeaves;                // light goes through some things, or they have no skin
     std::optional<Pool> pool_;                // one of them, with a surface that moves
     MaterialData water_material_;
     Water water_;
@@ -454,7 +454,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     flickers_ = flickers_of(particles_.lines, *data_);
     panes_ = model_has_panes(data);
     clear_ = model_has_clear(data);
-    leaves_ = model_has_leaves(data);
+    leaves_ = model_leaves(data);
     if (clear_) pool_ = pool_of_model(file);
     if (pool_) {
         if (const MaterialData* filled = water_in_pool(data, *pool_)) water_material_ = *filled;

@@ -82,6 +82,10 @@ Whoever walks borrows a [face](07-faces.md), too.
 seen from the hand, and then turned the umbrella in the hand in steps of five degrees and swung the forearm out in steps of ten. Many ways are free. Of those we took one in which the cloth stays above the head and the arm hardly moves. The forearm goes out by 12 degrees, the wrist bends by 14. Now the stick stands more upright than
 it was recorded, 13 degrees from the vertical instead of 23, and passes every head at least 4.7 centimetres away. The men had held theirs well.
 
+{{figure: figures/06-stick-beside-the-head.png}}
+
+    python3 tools/films/faces.py film now B --moments 0.4,0.8,1.2,1.6
+
 **Who meets whom?** Two rounds of 83 and 125 seconds have met in every possible way after 250. A round may say how long it `takes`, and is played a little faster or slower for it. All rounds of the
 town fit into 500 seconds. So a program can follow everybody for 500 seconds and then knows that nobody will ever walk through anybody.
 

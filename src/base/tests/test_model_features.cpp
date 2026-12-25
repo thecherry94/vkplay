@@ -453,17 +453,17 @@ static void test_leaves()
     };
     const std::string picture = R"(,"diffuseTransmissionColorTexture":{"index":0})", bare = R"(,"KHR_materials_specular":{"specularFactor":0})";
     CHECK(leaf(R"("diffuseTransmissionFactor":0.5,"diffuseTransmissionColorFactor":[0.3,0.4,0.05])" + picture).load(m) && !says("[warn]"));
-    CHECK(m.materials[0].leaf == 0.5f && close_to(m.materials[0].leaf_tint, {1.5f, 1.0f, 0.5f}) && !m.materials[0].bare && model_has_leaves(m));
+    CHECK(m.materials[0].leaf == 0.5f && close_to(m.materials[0].leaf_tint, {1.5f, 1.0f, 0.5f}) && !m.materials[0].bare && model_leaves(m) == kLeaves);
     // What the card gets says the same, and can be taken neither for glass nor for metal.
     const float half = gpu_leaf(m.materials[0]);
     CHECK(half == -0.25f && gpu_materials(m, std::vector<uint32_t>(m.textures.size(), 1))[0].emissive[0] == m.materials[0].leaf_tint.r);
     CHECK(leaf(R"("diffuseTransmissionFactor":0.5)" + picture, "", bare).load(m) && !says("[warn]") && m.materials[0].bare && gpu_leaf(m.materials[0]) == -0.75f);
-    CHECK(leaf(R"("diffuseTransmissionFactor":0)", "", bare).load(m) && !says("[warn]") && m.materials[0].bare && m.materials[0].leaf == 0.0f && gpu_leaf(m.materials[0]) == -0.625f);
+    CHECK(leaf(R"("diffuseTransmissionFactor":0)", "", bare).load(m) && !says("[warn]") && m.materials[0].bare && m.materials[0].leaf == 0.0f && gpu_leaf(m.materials[0]) == -0.625f && model_leaves(m) == kOnlyBare);
     CHECK(leaf(R"("diffuseTransmissionFactor":7)" + picture).load(m) && m.materials[0].leaf == 1.0f && gpu_leaf(m.materials[0]) == -0.375f);
-    CHECK(leaf(R"("diffuseTransmissionFactor":0)").load(m) && !model_has_leaves(m) && gpu_leaf(m.materials[0]) == 0.0f);
+    CHECK(leaf(R"("diffuseTransmissionFactor":0)").load(m) && model_leaves(m) == kNoLeaves && gpu_leaf(m.materials[0]) == 0.0f);
     // A picture of its own we cannot draw, and nothing that glows is a leaf: `emissive` is where the card finds the tint.
     CHECK(leaf(R"("diffuseTransmissionFactor":0.5)").load(m) && says("has the picture of its base colour") && m.materials[0].leaf == 0.5f);
-    CHECK(leaf(R"("diffuseTransmissionFactor":0.5)" + picture, R"(,"emissiveFactor":[1,0,0])").load(m) && says("a leaf that glows") && !model_has_leaves(m));
+    CHECK(leaf(R"("diffuseTransmissionFactor":0.5)" + picture, R"(,"emissiveFactor":[1,0,0])").load(m) && says("a leaf that glows") && model_leaves(m) == kNoLeaves);
     CHECK(square(R"({"pbrMetallicRoughness":{"baseColorFactor":[0,0,0,1],"metallicFactor":0},"extensions":{"KHR_materials_diffuse_transmission":{"diffuseTransmissionFactor":0.5}}})").load(m) &&
           m.materials[0].leaf_tint == glm::vec3(0));                    // no division by black
     std::string many;
