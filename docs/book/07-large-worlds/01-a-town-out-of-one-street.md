@@ -240,6 +240,19 @@ numbers differ from pixel to pixel. One such read was fine, and so were five of 
 Not built: occlusion culling. It would draw what is visible, about one lane, and that alone takes 0.18 ms. The pyramid, the test of 59 776 boxes and the second pass would
 have to fit into the 0.1 ms that are left up to the rays.
 
+## Try it yourself
+
+**1. Sixteen lanes.** With `copies=16` the lane stands there sixteen times, behind walls where nobody sees it. Which pass takes longer for it if the G-buffer is drawn triangle by triangle? Measure it with `view_rays=0`, then with `view_rays=1`, and both again with `copies=1`:
+
+    vkplay --model assets/models/night_alley/night_alley.gltf \
+        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 \
+        --camera 0.1,1.15,4.9,0,-4 --size 1920x1080 --frames 150 \
+        --set renderer=2 --set upscaler=3 --set quality=3 --set copies=16 --set view_rays=0 --benchmark x.json
+
+### Answers
+
+**1.** `gbuffer`, on an RTX 3080 from 0.16 to 0.88 ms, although the picture is the same. With rays it takes 0.20 in both cases. Triangles are worth it in one lane and a disaster in sixteen, and the program changes over by itself, at a million of them.
+
 ## Further reading
 
 - Aleksander Netzel and Tiago Costa, [Ray Tracing Open Worlds in Unreal Engine 5](https://advances.realtimerendering.com/s2022/index.html), 2022: what enters the structures of a city, and what it costs
