@@ -12,9 +12,9 @@ namespace {
 struct Push {
     VkDeviceAddress rays, hits, soft;
     VkDeviceAddress vertices, indices, instances, materials;   // SceneRef
-    uint32_t count, mistake;
+    uint32_t count, mistake, first_mover, unused;
 };
-static_assert(sizeof(Push) == 64);
+static_assert(sizeof(Push) == 72);
 
 constexpr VkBufferUsageFlags kUsage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
 
@@ -77,7 +77,7 @@ std::span<const WorldHit> world_rays_answers(Gpu& gpu, WorldRays& rays, uint32_t
 
 // book-begin: ask-the-card
 void world_rays_trace(Gpu& gpu, WorldRays& rays, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const PathScene& scene,
-                      std::span<const WorldRay> asked, uint32_t mistake)
+                      std::span<const WorldRay> asked, uint32_t first_mover, uint32_t mistake)
 {
     rays.asked[slot] = 0;
     if (asked.empty()) return;
@@ -99,7 +99,7 @@ void world_rays_trace(Gpu& gpu, WorldRays& rays, VkCommandBuffer cmd, uint32_t s
     };
     vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, rays.layout, 1, 1, &write);
     const Push push = {buffer_address(gpu, rays.rays[slot]), buffer_address(gpu, rays.hits[slot]), buffer_address(gpu, rays.soft),
-                       scene.vertices, scene.indices, scene.instances, scene.materials, rays.asked[slot], mistake};
+                       scene.vertices, scene.indices, scene.instances, scene.materials, rays.asked[slot], mistake, first_mover, 0};
     vkCmdPushConstants(cmd, rays.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
     vkCmdDispatch(cmd, (push.count + 63) / 64, 1, 1);
     // Nobody on the card waits for this; the processor does, by the frame's fence.

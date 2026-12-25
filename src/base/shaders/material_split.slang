@@ -32,6 +32,7 @@ public MaterialShares material_shares(Surface s, float3 v)
     MaterialShares m;
     m.specular = surface_f0(s) * fit.x + fit.y;
     m.diffuse = s.base_color * ((1 - s.metallic) * (1 - (kDielectricF0 * fit.x + fit.y))) + multiple_scattering_albedo(s, nv);
+    if (s.finish == kBare) m.specular = 0, m.diffuse = s.base_color * (1 - s.metallic);
     // Never 0, so that dividing is safe. Black returns no light anyway.
     m.specular = max(m.specular, 1e-3);
     m.diffuse = max(m.diffuse, 1e-3);

@@ -27,6 +27,9 @@ struct Material {
     float pane = 0;                     // thin glass: its index of refraction; color is the tint
     float clear = 0;                    // a closed body that bends light, solid glass or water: likewise; color is what one centimetre of it leaves
     bool sheltered = false;             // rain does not get to it, wherever it goes
+    float leaf = 0;                     // of the light that gets into it, this share comes out on the far side,
+    glm::vec3 leaf_tint = glm::vec3(1); //   in its colour times this
+    bool bare = false;                  // it has no skin that mirrors
 };
 
 struct Part {
@@ -65,6 +68,14 @@ struct BentPart {
     std::vector<Hold> holds;
 };
 
+// One of many places of a mesh: see base/model_places.h for the slope and the lean.
+struct Place {
+    glm::vec3 at;
+    glm::quat turn = glm::quat(1, 0, 0, 0);
+    glm::vec3 scale = glm::vec3(1);
+    glm::vec2 slope = {}, lean = {};
+};
+
 struct ModelFile {
     // In the first file, where nothing moves, every object stands by itself.
     // Those that follow say what hangs from what.
@@ -83,7 +94,7 @@ struct ModelFile {
     size_t triangles_stored = 0, triangles_shown = 0;
     std::vector<size_t> mesh_triangles;
     std::set<std::string> smooth_materials;
-    bool has_panes = false, has_clear = false;
+    bool has_panes = false, has_clear = false, has_places = false, has_leaves = false;
     // How much of a material water gets into, 0 to 1, by name; once there is any, the others say 0
     // ("extras": {"porosity": x}, model_data.h). Empty: nothing is said.
     std::map<std::string, float> porosity;
@@ -101,6 +112,10 @@ struct ModelFile {
     int combined(const std::string& name, const std::vector<int>& of);
     // `at` is its place in the world, also if it hangs from another node, `above`.
     void node(const std::string& name, int mesh_number, const glm::mat4& at = glm::mat4(1), int above = -1);
+    // The mesh in all these places, as one node. sways: how far they give way to the wind (NodeData::sways).
+    void many(const std::string& name, int mesh_number, const std::vector<Place>& places, float sways = 0);
+    // Wind bends this mesh as well: 1 like grass, 2 like a tree (Windy in base/model_data.h).
+    void bends_in_wind(int mesh_number, int how);
     // The same for something that an animation may turn; `at` must not stretch it. Returns its number.
     int node_that_moves(const std::string& name, int mesh_number, const glm::mat4& at, int above = -1);
     // Only a point to hang others from, which an animation may turn. The first file does not have it.
@@ -152,4 +167,5 @@ private:
     int view(const void* data, size_t size, int stride = 0);
     int accessor(int v, size_t count, const char* type, int component, const std::string& extra = "");
     int texture(const char* name);
+    std::string extensions() const;        // that are used, but need not be known to read the file
 };

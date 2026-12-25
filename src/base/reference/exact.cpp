@@ -647,12 +647,47 @@ void add_clear_probes(ExactScene& scene, const std::string& which)
 }
 // book-end: clear-probes
 
+// book-begin: leaf-probes
+// The skin of a leaf mirrors on its own side only, so light that has come through is the difference between a surface of that colour and a black one.
+void add_leaf_probes(ExactScene& scene, const std::string& which)
+{
+    const dvec3 green = {0.25, 0.5, 0.1}, tint = {1.4, 1.2, 0.5}, soil = {0.3, 0.25, 0.2}, red = {0.8, 0.2, 0.1};
+    const double leaf = 0.4;
+    if (which == "white") {
+        // Without a skin all light comes back, on one side or the other. A white leaf vanishes; a coloured one shows both its colours at once.
+        scene.settings.surroundings = {true, dvec3(1.0)};
+        for (const dvec3 d : {dvec3(0, -1, 0), dvec3(0.3, 0.5, 1), dvec3(0, -0.02, 1)}) {
+            const dvec3 way = glm::normalize(d);
+            scene.probes.push_back({std::format("white, cosine {:.2f}", std::abs(way.y)), dvec3(200, 0, 0) - way * 3.0, way, dvec3(1.0)});
+            scene.probes.push_back({std::format("red, cosine {:.2f}", std::abs(way.y)), dvec3(300, 0, 0) - way * 3.0, way, red * ((1.0 - leaf) + leaf * tint)});
+        }
+        return;
+    }
+    scene.settings.sun_light = {3.0, 2.88, 2.7};
+    scene.settings.bounces = 1;
+    const dvec3 sun = to_sun(scene.settings), arrives = scene.settings.sun_light * sun.y;
+    const bool lambert = scene.settings.material.lambert;
+    const Look above = {green * (1.0 - leaf), 0.0, 0.5, lambert}, below = {green * tint * leaf, 0.0, 0.5, lambert}, black = {dvec3(0.0), 0.0, 0.5, lambert};
+    for (const dvec3 eye : {dvec3(0.5, 0.6, 0.7), dvec3(-0.9, 0.2, 0.2), dvec3(0.4, -0.9, 0.3), dvec3(-2.0, -0.4, -0.5)}) {
+        const dvec3 v = glm::normalize(eye);
+        const double height = std::abs(v.y), between = glm::dot(dvec3(v.x, height, v.z), sun);
+        const dvec3 light = v.y > 0.0 ? brdf_by_angles(above, height, sun.y, between) : brdf_by_angles(below, height, sun.y, between) - brdf_by_angles(black, height, sun.y, between);
+        scene.probes.push_back({std::format("leaf from height {}", eye.y), eye, -v, light * arrives, 2e-5});
+    }
+    for (const double height : {1.0, 0.02}) {               // a floor without a skin is as bright from everywhere
+        const dvec3 eye = {100.3, height, 0.9};
+        scene.probes.push_back({std::format("soil from height {}", height), eye, glm::normalize(dvec3(100, 0, 0) - eye), soil / kPi * arrives, 2e-5});
+    }
+}
+// book-end: leaf-probes
+
 }   // namespace
 
 const std::vector<std::string> kExactScenes = {"floor",          "floor_uniform", "floor_corrected", "furnace",         "sphere",
                                                "sphere_lambert", "squares",       "squares_lambert", "mirror",
                                                "panes_sun",      "panes_wall",    "panes_white",     "panes_lamp",
-                                               "clear_slab",     "clear_white",   "clear_glow",      "clear_pool_lambert", "clear_sun_lambert"};
+                                               "clear_slab",     "clear_white",   "clear_glow",      "clear_pool_lambert", "clear_sun_lambert",
+                                               "leaves_sun",     "leaves_white"};
 
 bool exact_scene(const std::string& name, ExactScene& out)
 {
@@ -680,6 +715,8 @@ bool exact_scene(const std::string& name, ExactScene& out)
         add_square_probes(out, out.settings.material.lambert);
     } else if (out.file == "panes") {
         add_pane_probes(out, name.substr(6));
+    } else if (out.file == "leaves") {
+        add_leaf_probes(out, name.substr(7));
     } else if (out.file == "clear") {
         add_clear_probes(out, name.substr(6));
     } else {

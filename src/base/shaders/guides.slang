@@ -8,6 +8,7 @@
 import clear;
 import gbuffer;
 import guides_core;
+import leaves;
 import mirror_image;
 import mirrors;
 import motion;
@@ -45,8 +46,9 @@ void cs_guides(uint3 id : SV_DispatchThreadID)
     const uint2 pixel = id.xy;
     const ViewRays view = *push.view;
     if (any(pixel >= view.size.xy)) return;
-    const GSurface g = load_surface(pixel, view);
+    GSurface g = load_surface(pixel, view);
     Guides guides = sky_guides();
+    if (g.exists) leaf_at(hdr[pixel].a, push.scene.materials, g.surface, 0);         // what is bare mirrors nothing
     if (g.exists) guides = surface_guides(g.surface, normalize(view.camera.xyz - g.position), hdr[pixel].rgb);
     diffuse_image[pixel] = float4(guides.diffuse_albedo, 1);
     specular_image[pixel] = float4(guides.specular_albedo, 1);

@@ -3,6 +3,8 @@
 // base/vertex_pack.h (vertices) and base/model.h (instances, materials).
 module scene_data;
 
+import pbr;
+
 import octahedral;
 
 // ---- As stored -------------------------------------------------------------
@@ -44,7 +46,8 @@ public float3 way_come(StoredMovement* movement, float3 p)
 public struct StoredMaterial {
     public float base_color_r, base_color_g, base_color_b, alpha_cutoff;
     public float emissive_r, emissive_g, emissive_b, normal_scale;
-    public float metallic, roughness, occlusion_strength;      // metallic below 0: thin glass or a clear body, minus its index of refraction
+    public float metallic, roughness, occlusion_strength;      // metallic below 0: thin glass or a clear body, minus its index of refraction;
+                                                               // above -1: a leaf, or bare (gpu_leaf in base/model.h), and `emissive` is its tint
     public uint base_metal_rough_texture, normal_occlusion_texture, emissive_texture_porosity;    // 16 bits each, lower half first
     public uint texture_sizes;         // four times 8 bits: pack_texture_sizes in compact_triangles.h
 };
@@ -74,6 +77,8 @@ public struct Material {
     public float4 params;              // roughness, normal scale, occlusion strength, alpha cutoff (0 = opaque)
     public uint4 textures;             // base colour, metal-rough, normal, occlusion; 0 = none
     public uint4 more;                 // emissive texture, texture_sizes
+    public Leaf leaf;                  // whether light goes through it,
+    public uint finish;                // and whether it has a skin (pbr.slang)
     public float porosity, grain;      // how much of it water gets into, 0 to 1; size of its stones in metres, below 0: rain never gets to it (wet.slang)
 };
 
@@ -202,7 +207,12 @@ public Material load_material(StoredMaterial* stored)
     const StoredMaterial s = *stored;
     Material m;
     m.base_color = float4(s.base_color_r, s.base_color_g, s.base_color_b, 1);
-    m.emissive_metallic = float4(s.emissive_r, s.emissive_g, s.emissive_b, s.metallic);
+    const float3 emissive = float3(s.emissive_r, s.emissive_g, s.emissive_b);
+    const bool leafy = s.metallic < 0 && s.metallic > -1, bare = leafy && s.metallic < -0.5;
+    m.emissive_metallic = float4(leafy ? float3(0) : emissive, s.metallic);
+    m.leaf.share = leafy ? -4 * s.metallic - (bare ? 2.5 : 0.5) : 0;
+    m.leaf.tint = emissive;
+    m.finish = bare ? kBare : kSkin;
     m.params = float4(s.roughness, s.normal_scale, s.occlusion_strength, s.alpha_cutoff);
     m.textures = uint4(s.base_metal_rough_texture & 0xffff, s.base_metal_rough_texture >> 16,
                        s.normal_occlusion_texture & 0xffff, s.normal_occlusion_texture >> 16);

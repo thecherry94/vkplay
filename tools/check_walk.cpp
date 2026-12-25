@@ -177,7 +177,7 @@ Report walk(Scene& scene, vec3 from, double seconds, uint32_t seed, uint32_t mis
                 ++report.close;
                 if (close_for >= 3) report.tell("his eyes are too close to something", time, w, pose);
                 report.closest = std::min(report.closest, closest.t);
-                report.what = m.materials[m.primitives[m.instances[scene.felt.stays.triangles[closest.triangle].instance].primitive].material].name;
+                report.what = m.materials[m.primitives[m.instances[ray_triangle(scene.felt.stays, closest).instance].primitive].material].name;
             }
             // Nor may there have been anything between here and where he was.
             const float way = glm::distance(before, pose.position);

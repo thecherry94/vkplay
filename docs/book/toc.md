@@ -91,6 +91,7 @@
 18. [The rest of the frame](05-real-time/19-the-rest-of-the-frame.md)
 19. [Water one looks into](05-real-time/20-water-one-looks-into.md)
 20. [Glass that bends](05-real-time/21-glass-that-bends.md)
+21. [Light through leaves](05-real-time/22-light-through-leaves.md)
 
 ## Part 6 — Moving worlds
 
@@ -102,6 +103,7 @@
 4. [Somebody walks](06-moving-worlds/04-somebody-walks.md)
 5. [Fire and sparks](06-moving-worlds/05-fire-and-sparks.md)
 6. [A street full of people](06-moving-worlds/06-a-street-full-of-people.md)
+7. [Wind over land](06-moving-worlds/07-wind-over-land.md)
 
 ## Part 7 — Large worlds
 
@@ -110,6 +112,7 @@
 1. [A town out of one street](07-large-worlds/01-a-town-out-of-one-street.md)
 2. [Opening quickly](07-large-worlds/02-opening-quickly.md)
 3. [A town of parts](07-large-worlds/03-a-town-of-parts.md)
+4. [Open land](07-large-worlds/04-open-land.md)
 
 ## Part 8 — The sky
 
@@ -118,6 +121,7 @@
 1. [The colour of the hour](08-sky/01-the-colour-of-the-hour.md)
 2. [Where the land ends](08-sky/02-where-the-land-ends.md)
 3. [Clouds in the picture of the sky](08-sky/03-clouds-in-the-picture-of-the-sky.md)
+4. [Air before the hills](08-sky/04-air-before-the-hills.md)
 
 ## Part 9 — In the world
 

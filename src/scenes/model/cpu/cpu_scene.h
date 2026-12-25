@@ -57,7 +57,7 @@ struct Scene {
     std::vector<uint32_t> rest;         // skins: undeformed vertices, as the GPU gets them
     std::vector<SkinJob> jobs;
     std::vector<glm::vec3> ways;        // how far each of these vertices has come
-    std::vector<uint32_t> first_way;    // per deformed instance
+    std::vector<uint32_t> first_way;    // per instance that moves; only for deformed ones it means something
     uint32_t bent = 0;
 };
 
@@ -177,8 +177,9 @@ inline bool load(const char* file, Scene& scene, float animation = -1.0f, const 
 
     if (!vertices_pack(data, scene.vertices)) return false;
     scene.materials = gpu_materials(data, numbers);
+    const std::vector<uint32_t> flags = motion_flags(data);
     for (size_t i = 0; i < data.instances.size(); ++i) {
-        scene.instances.push_back(gpu_instance(data, scene.vertices, data.instances[i], motion_flags(data, i)));
+        scene.instances.push_back(gpu_instance(data, scene.vertices, data.instances[i], flags[i]));
         scene.worlds.push_back(data.instances[i].world);
         scene.shown.push_back(1);
     }
@@ -195,6 +196,7 @@ inline bool load(const char* file, Scene& scene, float animation = -1.0f, const 
     moving_lamps(scene.moving, data, scene.lights);
     scene.rest = skin_pack(data);
     scene.jobs = skin_jobs(data, scene.vertices);
+    scene.first_way.resize(data.moving_instances - data.skinned.size(), kNoWay);
     for (const SkinnedPart& part : data.skinned) scene.first_way.push_back(part.first_rest);
     if (const std::string wrong = skin_problem(data, scene.vertices, scene.rest, scene.jobs, static_cast<uint32_t>(scene.moving.joints.size()), 65535);
         !data.skinned.empty() && !wrong.empty()) {

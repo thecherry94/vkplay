@@ -144,7 +144,8 @@ VkAccelerationStructureBuildGeometryInfoKHR build_info(const AccelBlas& blas, bo
         .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR,
         .type = VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR,
         // What bends is refitted in every frame, and a tree that was built quickly is also refitted in a third to half of the time:
-        // 0.03 ms instead of 0.10 for one person, 0.09 instead of 0.17 for 23 (RTX 3080). Rays through it are as quick.
+        // 0.03 ms instead of 0.10 for one person, 0.09 instead of 0.17 for 23 (RTX 3080), and rays through them are as quick. For a meadow in the wind
+        // it is 0.31 instead of 0.98, while the paths take up to 0.15 longer.
         .flags = bends ? VkFlags(VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_BUILD_BIT_KHR | VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR)
                        : VkFlags(VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR | VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_COMPACTION_BIT_KHR),
         .mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR,
@@ -209,6 +210,7 @@ bool Builder::make_bent()
         sizes.push_back(b.size);
         bent.triangles.push_back(static_cast<uint32_t>(total));
         bent.ages.push_back(kNeverBuilt);
+        bent.turns.push_back(plan.meshes[plan.meshes.size() - bent.blas.size() + bent.turns.size()].turn);
     }
     if (!create_structures(gpu, sizes, VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, bent.memory, out.blas)) return false;
     const VkDeviceSize alignment = limits.minAccelerationStructureScratchOffsetAlignment;
@@ -421,13 +423,18 @@ bool Builder::make_turns()
                                             turn.memory, created);
         if (!created.empty()) turn.tlas = created[0];
         const VkDeviceSize bytes = plan.instances.size() * sizeof(plan.instances[0]);
-        if (!made ||
-            !create_aligned(gpu, scratch, alignment, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false, turn.scratch) ||
-            !create_aligned(gpu, bytes, kInstanceAlignment, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR,
-                            true, turn.list) ||
-            !buffer_write(gpu, turn.list, plan.instances.data(), bytes)) {
-            return false;
-        }
+        GpuBuffer first;                                    // brings the whole list there, once
+        const bool listed = made && create_aligned(gpu, scratch, alignment, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false, turn.scratch) &&
+            create_aligned(gpu, bytes, kInstanceAlignment,
+                           VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, turn.list) &&
+            buffer_create(gpu, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, first) && buffer_write(gpu, first, plan.instances.data(), bytes) &&
+            (plan.moving == 0 || buffer_create(gpu, plan.moving * sizeof(plan.instances[0]), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, turn.fresh)) &&
+            gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
+                const VkBufferCopy all = {.size = bytes};
+                vkCmdCopyBuffer(cmd, first.buffer, turn.list.buffer, 1, &all);
+            });
+        buffer_destroy(gpu, first);
+        if (!listed) return false;
         checks.push_back({
             .list = {buffer_address(gpu, turn.list), turn.list.size},
             .scratch = {buffer_address(gpu, turn.scratch), turn.scratch.size},
@@ -455,7 +462,7 @@ bool Builder::build_tlas()
         instance.accelerationStructureReference = addresses[static_cast<size_t>(instance.accelerationStructureReference)];
     }
     if (!safe(accel_instances_problem(plan, data, addresses))) return false;
-    if (plan.moving > 0) return make_turns();
+    if (plan.moving + plan.swaying > 0) return make_turns();
     const uint32_t count = static_cast<uint32_t>(placed.size());
     const VkDeviceSize bytes = placed.size() * sizeof(placed[0]);
     if (!create_aligned(gpu, bytes, kInstanceAlignment, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR,
@@ -538,15 +545,11 @@ bool accel_build(Gpu& gpu, const ModelData& data, const Model& model, SceneAccel
 }
 
 // book-begin: accel-bend
-bool accel_bend(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t every, std::span<const Bending> bending)
+bool accel_bend(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t every, std::span<const Bending> bending, uint32_t turns)
 {
     AccelBent& bent = accel.bent;
-    // Those whose vertices have stayed where they are do not get older, and need nothing. Unless they have never been built.
-    const auto stays = [&](size_t i) { return !bending.empty() && bending[i] == Bending::Stays && bent.ages[i] != kNeverBuilt; };
-    if (!bending.empty() && bending.size() != bent.blas.size()) return safe("nobody knows which structures bend");
-    std::vector<uint32_t> ages = bent.ages;
-    for (size_t i = 0; i < ages.size(); ++i) if (stays(i)) ages[i] = 0;
-    const std::vector<uint8_t> builds = accel_choose_builds(ages, bent.triangles, every);
+    if (bending.size() > bent.blas.size()) return safe("nobody knows which structures bend");
+    const auto [rests, builds] = accel_bend_work(bent.ages, bent.triangles, bent.turns, bending, turns, every);
     if (!safe(accel_bend_problem(bent.ages, builds, bent.blas.size()))) return false;
     const VkAccelerationStructureKHR* structures = accel.blas.data() + (accel.blas.size() - bent.blas.size());
     const VkDeviceAddress scratch = buffer_address(gpu, bent.scratch);
@@ -558,7 +561,7 @@ bool accel_bend(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t every
         std::vector<VkAccelerationStructureBuildGeometryInfoKHR> infos;
         std::vector<const VkAccelerationStructureBuildRangeInfoKHR*> ranges;
         for (size_t i = batch.first; i < batch.end; ++i) {
-            if (stays(i)) continue;
+            if (rests[i]) continue;
             VkAccelerationStructureBuildGeometryInfoKHR info = build_info(bent.blas[i], true);
             if (!builds[i]) {                   // in place: the old one becomes the new one
                 info.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR;
@@ -573,7 +576,7 @@ bool accel_bend(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t every
         vkCmdBuildAccelerationStructuresKHR(cmd, static_cast<uint32_t>(infos.size()), infos.data(), ranges.data());
         barrier(cmd, kBuild, kWrite, kBuild, kRead | kWrite);
     }
-    for (size_t i = 0; i < builds.size(); ++i) if (!stays(i)) bent.ages[i] = builds[i] ? 0 : bent.ages[i] + 1;
+    for (size_t i = 0; i < builds.size(); ++i) if (!rests[i]) bent.ages[i] = builds[i] ? 0 : bent.ages[i] + 1;
     return true;
 }
 // book-end: accel-bend
@@ -585,8 +588,12 @@ VkAccelerationStructureKHR accel_move(Gpu& gpu, SceneAccel& accel, VkCommandBuff
     AccelTurn& turn = accel.turns[slot];
     const std::vector<AccelPlaced> moving = accel_place_moving(accel.moving, worlds, shown);
     if (!safe(turn.tlas ? accel_moving_problem(moving, accel.moving) : "nothing in it moves")) return VK_NULL_HANDLE;
-    const VkDeviceSize still = (accel.objects - moving.size()) * sizeof(AccelPlaced);
-    if (!buffer_write(gpu, turn.list, moving.data(), moving.size() * sizeof(AccelPlaced), still)) return VK_NULL_HANDLE;
+    if (!moving.empty()) {
+        const VkBufferCopy last = {.dstOffset = (accel.objects - moving.size()) * sizeof(AccelPlaced), .size = moving.size() * sizeof(AccelPlaced)};
+        if (!buffer_write(gpu, turn.fresh, moving.data(), last.size)) return VK_NULL_HANDLE;
+        vkCmdCopyBuffer(cmd, turn.fresh.buffer, turn.list.buffer, 1, &last);
+        barrier(cmd, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, kBuild, VK_ACCESS_2_SHADER_READ_BIT);
+    }
 
     const VkAccelerationStructureGeometryKHR geometry = list_geometry(buffer_address(gpu, turn.list));
     VkAccelerationStructureBuildGeometryInfoKHR info = top_build_info(geometry, true);
@@ -615,7 +622,7 @@ void accel_destroy(Gpu& gpu, SceneAccel& accel)
     if (accel.tlas) vkDestroyAccelerationStructureKHR(gpu.device, accel.tlas, nullptr);
     for (AccelTurn& turn : accel.turns) {
         if (turn.tlas) vkDestroyAccelerationStructureKHR(gpu.device, turn.tlas, nullptr);
-        for (GpuBuffer* buffer : {&turn.memory, &turn.list, &turn.scratch}) buffer_destroy(gpu, *buffer);
+        for (GpuBuffer* buffer : {&turn.memory, &turn.list, &turn.scratch, &turn.fresh}) buffer_destroy(gpu, *buffer);
     }
     for (VkAccelerationStructureKHR structure : accel.blas) vkDestroyAccelerationStructureKHR(gpu.device, structure, nullptr);
     if (accel.micromap) vkDestroyMicromapEXT(gpu.device, accel.micromap, nullptr);

@@ -1,9 +1,12 @@
 // Puts the picture together: light times material, the sun, the sky, and what
 // glows by itself, which is in the HDR image already. With --set view=N one
 // of the parts alone.
+import air_near;
 import clear;
+import cloud_shade;
 import environment;
 import gbuffer;
+import leaves;
 import material_split;
 import mirrors;
 import pbr;
@@ -218,6 +221,13 @@ float3 through_pane(RealtimeFrame* f, uint2 pixel, float4 pane, float3 behind)
 }
 // book-end: through-pane
 
+// The light of a surface as it arrives here.
+float3 in_air(RealtimeFrame* f, GSurface g, float3 light)
+{
+    const float3 way = g.position - f->paths.view.camera.xyz;
+    return behind_air(f->paths.air, light, normalize(way), length(way), f->paths.to_sun.xyz, f->paths.options.z);
+}
+
 // book-begin: compose
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -226,7 +236,8 @@ void cs_compose(uint3 id : SV_DispatchThreadID)
     RealtimeFrame* f = compose.frame;
     const uint2 pixel = id.xy;
     if (any(pixel >= f->paths.view.size.xy)) return;
-    const GSurface g = load_surface(pixel, f->paths.view);
+    GSurface g = load_surface(pixel, f->paths.view);
+    const Leaf leaf = leaf_at(g.exists ? lit[pixel].a : 1, f->paths.scene.materials, g.surface, f->paths.options.z);
     const float4 sun_light = f->paths.sun_light;
     float3 light;
     const float4 pane = pane_here(f, pixel);
@@ -238,6 +249,7 @@ void cs_compose(uint3 id : SV_DispatchThreadID)
         // Glass and water: what is mirrored and what is behind it, each already as weak as it is (clear_paths.slang).
         const int3 at = int3(int2(pixel), 0);
         light = f->show.x != 0 ? single_part(f->show.x, pixel, diffuse_image.Load(at).rgb, specular_image.Load(at), 0) : diffuse_image.Load(at).rgb + (pane.a > 0 ? float3(0) : seen_in_mirror(pixel));
+        if (f->show.x == 0) light = in_air(f, g, light);
         if (pane.a > 0 && f->show.x == 0) light = through_pane(f, pixel, pane, light);
     } else {
         const int3 at = int3(int2(pixel), 0);
@@ -250,7 +262,10 @@ void cs_compose(uint3 id : SV_DispatchThreadID)
         const float3 mirrored = pane.a > 0 ? diffuse.rgb * shares.specular : mirror_place[pixel].w > 0 ? mirrored_light(pixel, g, v, f) : specular.rgb * shares.specular;
         light = lit[pixel].rgb;
         light += diffuse.rgb * (f->paths.options.z == kColorForgotten ? float3(1) : shares.diffuse) + mirrored;
-        light += brdf(g.surface, v, l) * sun_light.rgb * (saturate(dot(g.surface.n, l)) * visible * (f->paths.options.z == kSunByPathToo ? 2 : 1)) * sun_tint(pane);
+        float3 back = v;
+        if (leaf.share > 0) leaf_side(g.surface, g.geometric_normal, back, leaf, dot(g.geometric_normal, l) < 0);       // the side that the sun is on
+        light += brdf(g.surface, back, l) * sunlight_on(f->paths.shade, sun_light.rgb, g.position) * (saturate(dot(g.surface.n, l)) * visible * (f->paths.options.z == kSunByPathToo ? 2 : 1)) * sun_tint(pane);
+        light = in_air(f, g, light);
         if (pane.a > 0) light = through_pane(f, pixel, pane, light);
         if (f->show.x != 0) light = single_part(f->show.x, pixel, diffuse.rgb, specular, visible);
     }

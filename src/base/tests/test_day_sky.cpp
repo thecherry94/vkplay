@@ -16,6 +16,8 @@
 using glm::dvec3;
 using glm::vec3;
 
+extern "C" void ask_air(CpuGroups* groups, void* entry_parameters, void* globals);
+
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
@@ -296,6 +298,51 @@ int caught(const char* name, void (*test)(uint32_t), uint32_t mistake)
     return found ? 0 : 1;
 }
 
+// ---- The air before hills -----------------------------------------------------------
+
+struct AirQuery { glm::vec4 light_metres, direction, answer; };
+struct AirProbePush {
+    VkDeviceAddress air = 0, queries = 0;
+    glm::vec4 to_sun = {};
+    uint32_t count = 0, mistake = 0;
+};
+
+// The shader against air.cpp in double precision, for the numbers that a frame gets. Black hills show what the air adds, white ones what it leaves.
+void before_hills(uint32_t mistake)
+{
+    double worst = 0, most = 0;
+    for (const float hours : {8.0f, 12.0f, 17.8f}) {
+        const DayMoment moment = day_moment(tables(), at_hour(hours), {});
+        const AirNear near_ground = air_near(tables(), static_cast<double>(moment.to_sun.y));
+        std::vector<AirQuery> queries;
+        for (const float metres : {3.0f, 300.0f, 2500.0f, 9000.0f}) for (int i = 0; i < 12; ++i) {
+            const float around = 0.5236f * static_cast<float>(i);
+            queries.push_back({glm::vec4(vec3(i % 2 ? 0.0f : 800.0f), metres), glm::vec4(std::sin(around), 0, std::cos(around), 0), {}});
+        }
+        const AirProbePush push = {reinterpret_cast<VkDeviceAddress>(&moment.air), reinterpret_cast<VkDeviceAddress>(queries.data()), glm::vec4(moment.to_sun, 0), static_cast<uint32_t>(queries.size()), mistake};
+        const AirProbePush* globals = &push;
+        CpuGroups groups = {{0, 0, 0}, {push.count, 1, 1}};
+        ask_air(&groups, nullptr, &globals);
+        for (const AirQuery& q : queries) {
+            const double way = static_cast<double>(q.light_metres.w) / 1000;
+            const AirBetween truth = air_between(near_ground, way, static_cast<double>(glm::dot(vec3(q.direction), moment.to_sun)), air_in_sun(way));
+            const dvec3 light = dvec3(q.light_metres) * truth.through + static_cast<double>(kSunStrength) * truth.light;
+            most = std::max(most, lum(static_cast<double>(kSunStrength) * truth.light));
+            worst = std::max(worst, std::abs(lum(dvec3(q.answer)) / std::max(lum(light), 1e-3) - 1));
+        }
+    }
+    expect(worst < 2e-3 && most > 100, text("light behind air is right within %.4f %%", 100 * worst));
+    // A low sun behind a house: the ten metres of air before its wall are no lamp.
+    const DayMoment low = day_moment(tables(), at_hour(17.5f), {});
+    AirQuery wall = {glm::vec4(0, 0, 0, 10), glm::vec4(low.to_sun, 0), {}};
+    const AirProbePush push = {reinterpret_cast<VkDeviceAddress>(&low.air), reinterpret_cast<VkDeviceAddress>(&wall), glm::vec4(low.to_sun, 0), 1, mistake};
+    const AirProbePush* globals = &push;
+    CpuGroups groups = {{0, 0, 0}, {1, 1, 1}};
+    ask_air(&groups, nullptr, &globals);
+    const double glows = lum(dvec3(wall.answer)) / lum(dvec3(low.floor));
+    expect(glows < 0.01, text("before a wall that hides the sun air glows by %.4f of what a white floor sends back", glows));
+}
+
 }   // namespace
 
 int main(int argc, char** argv)
@@ -306,7 +353,8 @@ int main(int argc, char** argv)
         tables_agree();
         slices();
         a_whole_day();
-        const int missed = caught("cells are said to be twice as likely", tables_agree, 401) + caught("haze shines everywhere", picture, 402) + caught("no light from the ground", picture, 403);
+        before_hills(0);
+        const int missed = caught("air adds no light", before_hills, 540) + caught("and does not care for the sun", before_hills, 541) + caught("and is lit in every shade", before_hills, 543) + caught("cells are said to be twice as likely", tables_agree, 401) + caught("haze shines everywhere", picture, 402) + caught("no light from the ground", picture, 403);
         g_failures += missed;
     } else {
         Gpu gpu;

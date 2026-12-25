@@ -56,6 +56,9 @@ struct MaterialData {
     std::string name;                         // as the file has it, or empty
     float pane = 0.0f;                        // thin glass: its index of refraction, 1 to kMostRefraction; base_color is the tint. 0: anything else
     float clear = 0.0f;                       // a closed body that bends light, solid glass or water: likewise; base_color is what a centimetre of it leaves of the light
+    float leaf = 0.0f;                        // of the light that gets into it, this share comes out on the far side (KHR_materials_diffuse_transmission)
+    glm::vec3 leaf_tint = glm::vec3(1.0f);    //   in the base colour times this
+    bool bare = false;                        // it has no skin that mirrors, whatever the angle (KHR_materials_specular, 0): a meadow far away
     int tex_base_color = -1, tex_metal_rough = -1, tex_normal = -1, tex_occlusion = -1, tex_emissive = -1;   // -1: none
 };
 
@@ -74,13 +77,19 @@ struct Instance {
 
 // Pixels of clear bodies carry the number of their material in half a float (clear.slang), which is exact up to here.
 constexpr uint32_t kMostClearMaterial = 1000;
+// Those of leaves and of what is bare as well, below 0 and without a fraction.
+constexpr uint32_t kMostLeafMaterial = 2046;
 
 // The primitives one mesh of the file became. All of them are panes, or all clear bodies, or none is either:
 // a mesh of the file with several kinds became as many, each placed by a node of its own.
+// windy: wind bends its vertices ("extras": {"windy": 1} or 2 at the mesh, sway.h).
+enum class Windy : uint8_t { No, Grass, Tree };
 struct MeshRange {
     uint32_t first_primitive = 0, primitive_count = 0;
+    Windy windy = Windy::No;
 };
 
+constexpr float kMostSway = 2.0f;
 // One placed mesh. Its instances are first_instance + 0 .. primitive_count - 1,
 // in the order of the mesh's primitives.
 struct NodeData {
@@ -88,6 +97,7 @@ struct NodeData {
     glm::mat4 world = glm::mat4(1.0f);     // before anything has moved
     uint32_t moving = kNoNode;               // its MovingNode in ModelData::animation, if it can move
     uint32_t skin = kNoSkin;                 // of ModelData::skins, if it is deformed; its mesh is then its own, in the world
+    float sways = 0.0f;                      // how far it gives way to the wind, as "extras": {"sways": x} at its node; 1: like grass, 0: not at all
     bool travels = false;                    // it can move and leaves its place, instead of only swaying or turning there
     std::string name = {};                   // as in the file, or empty
 };
@@ -108,6 +118,7 @@ struct ModelData {
     std::vector<Instance> instances;
     std::vector<MeshRange> meshes;         // may be empty ranges, or never placed
     std::vector<NodeData> nodes;           // only nodes that show something; those that can move come last, and of those the deformed ones
+    uint32_t swaying_instances = 0;        // how many of `instances` lean with the wind; they come just before those that move
     uint32_t moving_instances = 0;         // how many of `instances` can move; they are the last ones
     uint32_t travelling_instances = 0;     // how many of these leave their place; the last ones again
     AnimationData animation;               // empty if nothing moves

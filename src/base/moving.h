@@ -35,6 +35,7 @@ struct MovingScene {
     AnimationData animation;
     std::vector<MovingObject> objects;     // the last ones of ModelData::nodes, in the same order
     uint32_t first_instance = 0;           // all instances from this one on can move
+    uint32_t swaying = 0;                  // and so many before them sway in the wind; their movements lie before the others (sway.h)
     uint32_t first_traveller = UINT32_MAX; // and those from this one on leave their place (NodeData::travels), if any do
     struct Part {
         glm::vec3 min = {}, max = {};      // bounds, before the object's transform
@@ -134,12 +135,14 @@ struct MovingBuffers {
 // nothing can move. Must match WaysRef in shaders/ways.slang.
 struct WaysRef {
     VkDeviceAddress movement = 0;          // GpuMovement of the instances from first_moving on
-    VkDeviceAddress bent = 0;              // three floats per deformed vertex
-    VkDeviceAddress first_way = 0;         // uint32_t per deformed instance: where its vertices begin in `bent`
-    uint32_t first_moving = UINT32_MAX, first_deformed = UINT32_MAX;
-    uint32_t first_traveller = UINT32_MAX, unused = 0;      // instances from this one on leave their place
+    VkDeviceAddress bent = 0;              // three floats per bent vertex
+    VkDeviceAddress first_way = 0;         // uint32_t per instance from first_moving on: where its vertices begin in `bent`
+    uint32_t first_moving = UINT32_MAX;    // instances from this one on sway or move
+    uint32_t first_traveller = UINT32_MAX; // and those from this one on leave their place
+    uint32_t turns = 0;                    // whose turn it was to be bent by the wind (Sway::turns)
+    uint32_t unused = 0;
 };
-// Where `movement` lies in Model::instances, in bytes.
+// Where `movement` lies in Model::instances, in bytes: first of those that sway, then of those that move.
 constexpr VkDeviceSize movement_offset(size_t instance_count) { return instance_count * sizeof(GpuInstance); }
 
 bool moving_create(Gpu& gpu, const MovingScene& scene, const Model& model, MovingBuffers& out);

@@ -36,6 +36,8 @@ enum class Mistake {
     StraightThrough,          // clear bodies do not bend light
     NoAbsorption,             // and take none, however thick they are
     RadianceKept,             // light is as dense inside of them as outside
+    LeafOpaque,               // no light goes through leaves
+    LeafUntinted,             // and what does has the colour of what comes back
     Count,
 };
 const char* mistake_name(Mistake mistake);

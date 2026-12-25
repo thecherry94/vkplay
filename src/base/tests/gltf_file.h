@@ -38,6 +38,7 @@ struct File {
     std::string top;      // more members of the whole
     int count = 0;
 
+    std::string of_mesh;                    // more about the mesh, such as "\"extras\":{\"windy\":1},"
     int data(const void* bytes, size_t size, size_t n, const std::string& type, int component, bool normalized = false)
     {
         while (bin.size() % 4 != 0) bin += '\0';
@@ -72,7 +73,7 @@ struct File {
         std::ofstream(g_out / "ldr_file.bin", std::ios::binary) << bin;
         std::ofstream(g_out / "ldr_file.gltf", std::ios::binary)
             << "{\"asset\":{\"version\":\"2.0\"}," << top << "\"scene\":0,\"scenes\":[{\"nodes\":[" << scene << "]}],\"nodes\":[" << nodes << "],"
-            << "\"meshes\":[{\"name\":\"thing\",\"primitives\":[" << primitives << "]}],\"materials\":[" << materials << "],\"textures\":["
+            << "\"meshes\":[{\"name\":\"thing\"," << of_mesh << "\"primitives\":[" << primitives << "]}],\"materials\":[" << materials << "],\"textures\":["
             << textures << "],\"images\":[" << images << "],\"buffers\":[{\"uri\":\"ldr_file.bin\",\"byteLength\":" << bin.size()
             << "}],\"bufferViews\":[" << views << "],\"accessors\":[" << accessors << "]}";
         log_open(g_out / "ldr_log.txt");

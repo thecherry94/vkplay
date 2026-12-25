@@ -9,6 +9,8 @@ VP_VULKANINFO_*.json
 
 # Test models from the internet; their licences do not allow committing them all.
 assets/downloaded/
+# Scenes that are made where they are wanted, by our own programs.
+assets/made/
 __pycache__/
 
 # Papers and books Philipp got for us; not ours to pass on.

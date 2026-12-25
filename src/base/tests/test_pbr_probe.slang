@@ -29,6 +29,7 @@ Surface surface_of(Query q)
     s.metallic = q.l_metallic.w;
     s.roughness = q.v_roughness.w;
     s.n = q.n.xyz;
+    s.finish = kSkin;
     return s;
 }
 

@@ -31,10 +31,13 @@ set_tests_properties(walk_by_script PROPERTIES TIMEOUT 300)
 
 # 588: panes are air for a body, 589: leaves and cloth are not.
 function(world_rays name scene places)
+    if(NOT IS_ABSOLUTE ${scene})
+        set(scene ${models}/${scene})
+    endif()
     cmake_parse_arguments(W "" "" "MISTAKES" ${ARGN})
-    add_test(NAME world_rays_gpu_${name} COMMAND test_world_rays ${models}/${scene} ${places})
+    add_test(NAME world_rays_gpu_${name} COMMAND test_world_rays ${scene} ${places})
     foreach(mistake ${W_MISTAKES})
-        add_test(NAME world_rays_gpu_${name}_break_${mistake} COMMAND test_world_rays ${models}/${scene} ${places} ${mistake})
+        add_test(NAME world_rays_gpu_${name}_break_${mistake} COMMAND test_world_rays ${scene} ${places} ${mistake})
         set_tests_properties(world_rays_gpu_${name}_break_${mistake} PROPERTIES PASS_REGULAR_EXPRESSION "[1-9][0-9][0-9]? wrong")
     endforeach()
     foreach(test world_rays_gpu_${name} ${W_MISTAKES})
@@ -46,6 +49,11 @@ function(world_rays name scene places)
 endfunction()
 world_rays(lane night_alley/night_alley_walker.gltf -2,-16,2,5 MISTAKES 588 589)
 world_rays(court showcase/showcase_leaves.gltf -4,-4,4,4 MISTAKES 589)
+# Grass, a bush and trees that could sway (land_tests.cmake). 549: a trunk is taken for somebody who comes along.
+world_rays(meadow ${wind_folder}/patch.gltf -10,-12,10,6 MISTAKES 549 589)
+foreach(test world_rays_gpu_meadow world_rays_gpu_meadow_break_549 world_rays_gpu_meadow_break_589)
+    set_property(TEST ${test} APPEND PROPERTY FIXTURES_REQUIRED wind_scene)
+endforeach()
 
 # Two seconds along the lane; against the wall of the vending machine; through the cloth in the door of the bar, up its kerb and to the counter,
 # where the cloth holds him up if it is hard. The numbers are those of check_walk with the same words.

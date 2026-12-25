@@ -1,0 +1,86 @@
+# Light through leaves
+
+## Why
+
+Stand under a tree and look up, against the sun. The leaves are not dark. They glow, greener and yellower than from above, and where two lie over each other the shadow of the one is on the other. Take that away and the same tree is a
+cut-out of dark paper. So is a meadow in the evening sun.
+
+Up to here every surface of ours sent back light on the side it came from. A leaf also sends it out on the other.
+
+{{figure: figures/05-crown.png}}
+
+    scripts/dev.sh gpu build/linux-release/vkplay --model build/linux-release/land/land.gltf --camera 17.5,-1.78,-27,128,46 --size 960x540
+        --set time_of_day=15.5 --set day_of_year=170 --set day_speed=0 --set clouds=0.3 --set exposure=1 --set auto_exposure=1
+        --set renderer=2 --set upscaler=3 --set quality=1 --frames 60
+
+## The idea
+
+**A leaf is two surfaces in one.** It has a skin that mirrors a little. Light that gets through the skin runs into cells, is thrown about, and comes out again: some of it where it came from, some on the far side. In a real leaf it is about half and half. What comes out on the far
+side has gone a longer way through the green and is yellower.
+
+**Follow one of the two, by chance.** A path that has reached a leaf tosses a coin. Heads: it goes on from this side, with the part of the light that this side sends back. Tails: it goes on from the far side, with the other part. Either way it counts twice, since
+only every second path came here. And then comes what makes this cheap to build: for tails *the leaf is turned over, and the eye with it*. What is left is a surface like all others, seen from its front. Nothing that comes after, no lamp, no sun, no
+choice of the next direction, has to know that there are leaves.
+
+{{code: src/base/shaders/pbr.slang#leaf-side}}
+
+**What has no skin.** The land needed a second thing that sounds unrelated. A meadow two kilometres away is drawn as a flat sheet with a picture on it. A flat sheet seen at a flat angle mirrors the horizon: every surface does, that is
+[Fresnel's law](../02-real-scenes/02-physically-based-materials.md). But a real meadow at a flat angle is a million blades that stand upright, and it stays green. Drawn as a sheet it turned grey, the more the further away. So a material may say that it is *bare*: no skin, nothing mirrored, all light
+scattered.
+
+## The details
+
+**Both are standard.** glTF has words for them, `KHR_materials_diffuse_transmission` with a share and a colour, and `KHR_materials_specular` with a factor of 0. So our files need nothing of our own, and other programs show the same leaves. We ask for one thing more: that light which goes
+through has the picture of the base colour, times a tint. A leaf needs no second picture, and one less is read.
+
+**The skin counts on the way out, too.** For light that goes through we take the same formula as for light that comes back: a part is lost at the skin on the way in and one on the way out, and both grow at flat angles. Without that a white leaf in white light would send out more than it gets.
+
+**The visible leaf and the sun.** For the sun no coin is tossed. A leaf has the sun on one side or on the other, and one ray says whether it gets there. That ray starts on the side of the sun. If the eye is on that side too, the leaf is lit as usual; else it glows.
+
+**Where a pixel keeps it.** The [G-buffer](../03-first-rays/02-g-buffer.md) had no room for a share and a tint. It did not need any: they belong to the material, and all pixels of a leaf have the same one. So only the number of the material is kept, in the one number of the HDR image that nobody used, below
+zero, where clear glass keeps its own above one. Then whoever lights the pixel looks it up. {{code: src/base/shaders/leaves.slang#leaf-mark}}
+
+**Who does not have leaves does not pay.** The path shader is made twice, with leaves and without. In a scene without them the pictures are the same bit for bit.
+
+## In our code
+
+| What | Where |
+|---|---|
+| Turning the leaf over | {{code: src/base/shaders/pbr.slang#leaf-side}} |
+| What a file says | {{code: src/base/model_data.cpp#load-leaf}} |
+| The visible leaf, by its number | {{code: src/base/shaders/leaves.slang#leaf-mark}} |
+
+The slow path tracer of the processor does it in another way on purpose. It never turns anything over; it has a formula for light from both sides and chooses a direction above or below. If two so different ways agree, neither has forgotten the 2.
+
+## Checking it
+
+**On paper.** `leaves.gltf` has a leaf that lies in the sun, seen from above and from below, and soil without a skin seen from 1 metre and from 2 centimetres. How bright they are is one line of arithmetic each (`reference_exact_leaves_sun`). A white leaf in white light must vanish: what does not come back goes through
+(`reference_exact_leaves_white`).
+
+{{code: src/base/reference/exact.cpp#leaf-probes}}
+
+**All renderers against the reference**, for three leaves in front of a wall, by day, by a lamp that stands behind the last one, and by day from behind, against the light: `pathtrace_leaves*`, `path_cpu_reference_leaves*`, `realtime_*_leaves*`.
+
+| N | Mistake | Noticed by |
+|---|---|---|
+| 536 | no light goes through | `path_cpu_reference_break_536`, `realtime_*_break_536` |
+| 537 | what does is as green as what comes back | `..._537` |
+| 538 | what is bare has a skin after all | `..._538` |
+| 539 | the sun behind a leaf does not count | `realtime_*_break_539`, only from behind |
+
+**What it costs.** At most 0.16 ms on the RTX 3080, under a crown, from 640×360 to 1920×1080. And 8 more bytes that a thread has to [remember across a ray](02-faster-paths.md), 508 instead of 500.
+
+## What went wrong
+
+**A number that was not there.** Where nothing is drawn, the HDR image holds whatever was in memory. A mark read there would have been the number of a material that does not exist, and an address somewhere. It was seen while writing, not by a test. Now the mark is only asked for where there is a surface.
+
+**A mistake that nobody noticed.** For the last of the four mistakes the test failed: with it the picture was as right as without. The camera stood on the side of the sun, and from there no leaf is lit from behind. So nothing guarded the very thing this chapter is about, and what the meadow looks like against the sun was only known to look good. From the other side, 0.55 metres above the
+floor, the renderer is 0.02 % off the reference, and with the mistake up to 37 % of the light is missing in a part of the picture. The failure had been in the list of the first complete run already. The little program that searched that list for failures did not know all the ways in which a test can say no.
+
+**A test that was too exact.** Soil without a skin is equally bright from everywhere, so nothing in that answer is left to chance. The test asks how many standard errors the result is off. The error was nearly 0, the seventh digit was rounded, and the answer was 5754 standard errors.
+
+## Further reading
+
+- Khronos, [KHR_materials_diffuse_transmission](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_materials_diffuse_transmission/README.md): the extension, with its formula
+- Hagemeier and Leuschner, [Leaf Optical Properties of Different Tree Species](https://www.mdpi.com/1999-4907/10/10/925), 2019: how much light real leaves throw back and let through
+- Matt Pharr, Wenzel Jakob and Greg Humphreys, *Physically Based Rendering*, 4th edition 2023, chapter 9: surfaces that scatter to both sides

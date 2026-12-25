@@ -41,6 +41,8 @@ add_library(vkplay_base STATIC
     model.cpp
     model_copies.cpp
     model_data.cpp
+    model_places.cpp
+    sway.cpp
     motion.cpp
     moving.cpp
     moving_shadows.cpp
@@ -224,7 +226,7 @@ set_tests_properties(air PROPERTIES TIMEOUT 300 PROCESSORS 4)
 # Clouds: the turns of their maps, and the maps themselves with the shader on the processor.
 add_executable(test_clouds tests/test_clouds.cpp)
 target_link_libraries(test_clouds PRIVATE vkplay_base)
-vkplay_shader_on_cpu(test_clouds shaders/clouds.slang cs_lumps cs_wisps cs_clouds)
+vkplay_shader_on_cpu(test_clouds shaders/clouds.slang cs_lumps cs_wisps cs_clouds cs_shade)
 add_test(NAME clouds_on_cpu COMMAND test_clouds)
 set_tests_properties(clouds_on_cpu PROPERTIES TIMEOUT 300 PROCESSORS 4)
 
@@ -244,6 +246,16 @@ add_test(NAME drips COMMAND test_drips ${CMAKE_SOURCE_DIR}/assets/models)
 add_executable(test_light_list tests/test_light_list.cpp)
 target_link_libraries(test_light_list PRIVATE vkplay_base)
 add_test(NAME light_list COMMAND test_light_list ${CMAKE_SOURCE_DIR}/assets/models)
+
+add_executable(test_sway tests/test_sway.cpp)
+target_link_libraries(test_sway PRIVATE vkplay_base)
+vkplay_shader_on_cpu(test_sway shaders/sway.slang cs_lean)
+vkplay_shader_on_cpu(test_sway shaders/bend.slang cs_bend)
+add_test(NAME sway COMMAND test_sway ${TEST_OUT}/runs/sway)
+
+add_executable(test_model_places tests/test_model_places.cpp)
+target_link_libraries(test_model_places PRIVATE vkplay_base)
+add_test(NAME model_places COMMAND test_model_places ${TEST_OUT}/runs/model_places)
 
 add_executable(test_model_copies tests/test_model_copies.cpp)
 target_link_libraries(test_model_copies PRIVATE vkplay_base)
@@ -266,7 +278,7 @@ add_subdirectory(tests/particles)
 vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/pathtrace.slang shaders/pathfast.slang shaders/sky_motion.slang
     shaders/taa.slang shaders/guides.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
     shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/fog.slang shaders/steam.slang shaders/rain.slang shaders/rings_after.slang shaders/pane_drops.slang
-    shaders/skin.slang shaders/moving_shadows.slang shaders/particles.slang shaders/flames_shared.slang shaders/day_sky.slang shaders/clouds.slang
+    shaders/skin.slang shaders/sway.slang shaders/bend.slang shaders/moving_shadows.slang shaders/particles.slang shaders/flames_shared.slang shaders/day_sky.slang shaders/clouds.slang
     shaders/water_light.slang shaders/clear_paths.slang shaders/guides_clear.slang shaders/world_rays.slang)
 add_dependencies(vkplay_base base_shaders)
 
@@ -303,6 +315,7 @@ foreach(test bloom auto_exposure day_sky)
 endforeach()
 vkplay_shader_on_cpu(test_bloom shaders/bloom.slang cs_bloom_down cs_bloom_up)
 vkplay_shader_on_cpu(test_day_sky shaders/day_sky.slang cs_air cs_paint cs_cells cs_columns cs_rows cs_chances)
+vkplay_shader_on_cpu(test_day_sky tests/test_air_probe.slang ask_air)
 vkplay_shader_on_cpu(test_auto_exposure shaders/auto_exposure.slang cs_measure cs_gather cs_adapt)
 # What the camera makes of light from a .pfm file, to look at and to compare
 # the renderer with.

@@ -76,7 +76,7 @@ struct Point {
 Point describe(const RayScene& scene, const RayHit& hit, glm::vec3 origin, glm::vec3 direction)
 {
     const ModelData& m = *scene.model;
-    const RayTriangle& t = scene.triangles[hit.triangle];
+    const RayTriangle t = ray_triangle(scene, hit);
     const Instance& instance = m.instances[t.instance];
     const Primitive& part = m.primitives[instance.primitive];
     const MaterialData& material = m.materials[part.material];
@@ -347,7 +347,8 @@ int main(int argc, char** argv)
     if (!model_load(argv[1], model)) return 1;
     if (set["people"] != 0 && !people_of_model(argv[1], model, {})) return 1;
     pose_model(model, set["time"]);
-    const RayScene scene = ray_scene_build(model);
+    const uint64_t placed = placed_triangles(model);
+    const RayScene scene = ray_scene_build(model, 0, UINT32_MAX, placed > kMostPlaced);
 
     const float az = glm::radians(set["sun_azimuth"]), el = glm::radians(set["sun_elevation"]);
     const Settings s = {.lights = find_lights(scene),
@@ -408,7 +409,7 @@ int main(int argc, char** argv)
     for (int i = 1; i < static_cast<int>(set["threads"]); ++i) threads.emplace_back(work);
     work();
     for (std::thread& thread : threads) thread.join();
-    log_info("{} triangles, {} x {} x {} samples in {:.1f} s", scene.triangles.size(), width, height, samples,
+    log_info("{} triangles, {} x {} x {} samples in {:.1f} s", placed, width, height, samples,
              std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count());
     const std::string out = argv[2];
     if (aux && !(write_pfm(out + ".light.pfm", light_file) && write_pfm(out + ".albedo.pfm", albedo_file) && write_pfm(out + ".normal.pfm", normal_file))) return 1;

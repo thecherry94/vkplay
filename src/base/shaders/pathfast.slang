@@ -5,6 +5,7 @@
 //
 // `f` is an address here, not a copy: what a shader holds in registers while a
 // ray is under way slows it down, and the frame's data are 272 bytes.
+import air_near;
 import compact;
 import environment;
 import pathtrace;       // PathFrame, the bindings, and whatever is the same
@@ -20,6 +21,7 @@ static const uint kCompactHits = 2, kTextureCones = 4, kEarlyRoulette = 8, kMovi
 static const uint kLampsInShader = 256;     // pathtracer.h: lamps are chosen on purpose
 static const uint kWetInShader = 8192;      // likewise: rain has made something wet
 static const uint kPanesInShader = 16384;   // likewise: there is thin glass
+static const uint kLeavesInShader = 524288; // likewise: there are leaves that light goes through, or things without a skin
 
 // A deliberate mistake (--set break=N; the others are in pathtrace.slang): the
 // cone takes the whole angle a direction stands for, twenty times too much.
@@ -81,6 +83,11 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
             if (i == 0) light += through * sun_disc(f->environment, direction, f->to_sun, f->sun_light.rgb);
         }
         if (!hit.found) break;
+        if (f->air.lost.w > 0) {
+            const float metres = hit.t * (i == 0 ? length(ray) : 1);
+            light += through * air_adds(f->air, direction, metres, f->to_sun.xyz, mistake);
+            through *= air_leaves(f->air, metres);
+        }
 
         PathSurface p;
         if (has(f, kCompactHits)) {
@@ -99,7 +106,14 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
         light += through * p.emission;
         if (i == bounces) break;
 
-        const float3 v = -direction;
+        float3 v = -direction;
+        if (has(f, kLeavesInShader) && f->options.w == 0 && !way.mirrored) {
+            const Leaf leaf = leaf_or_wrong(p.leaf, p.surface, mistake);
+            if (leaf.share > 0) {       // one side by chance, for both
+                leaf_side(p.surface, p.geometric_normal, v, leaf, random_next(random) < 0.5);
+                through *= 2;
+            }
+        } else p.surface.finish = kSkin;
         const float offset = mistake == kNoOffset ? 0 : leaving_offset(p.position, origin);
         origin = p.position + p.geometric_normal * offset;
 

@@ -30,7 +30,8 @@ tested, what is open and in which order to go on.
 To see it: `scripts/show.ps1` (our night lane in the rain, somebody walks through; `dry`
 without rain, `dusk` with a sun that sets behind clouds, `flight` with a camera that walks by itself), `scripts/show.ps1 court`
 (the dyer's court by day, with a fire and falling leaves; `court-dusk`: the fire is its light),
-`scripts/show.ps1 town` (a flight through the quarter around the lane: 219 houses, a square, a long street).
+`scripts/show.ps1 town` (a flight through the quarter around the lane: 219 houses, a square, a long street),
+`scripts/show.ps1 land` (a walk through a meadow in the wind, with woods, hills and a hamlet; made at the first start, which takes half a minute more).
 
 **GPU safety (after two driver resets on 2026-12-22, both very likely
 ours):** one program on the GPU at a time, also across agents (`ctest -j1`
@@ -269,6 +270,14 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `films.py film <name> --copies N --seeds K` and `films.py noise`: the noise an eye sees, without a truth.
 - Mesa's driver for the processor crashes at the second texture read with a non-uniform number in a pixel shader: read in a loop.
 - `cmake -DBASE=<checkout before> -P scripts/same-pictures.cmake`: does a change leave other scenes alone, bit for bit?
+- **Open land** (book, 7.4): `scripts/show.sh land`. Not in Git: `make_land fresh <folder>` (`tools/land/`) writes it if it is not there or older than the program, 310 MB; `show` into `assets/made/land`, the tests into `<build>/land`. The same bytes each time
+  (`land_is_made_the_same`), checked by `check_land` (`--catch <damage>`), which also follows every piece of a plant down to the ground. On foot: grass, leaves, twigs and water are `soft`; what sways is a wall, not somebody (`first_mover` in `world_rays.slang`, mistake 549). A look from the processor: `preview_model <land.gltf> <out.png> <pose of poses.txt>`. How fine a thing is depends on where people walk (`from_people`, `kPoses`), not on the camera. At most 8,388,608
+  triangles may be *stored* (`compact_triangles.h`); how many are placed hardly matters. Things placed many times are one node with `EXT_mesh_gpu_instancing`, and our own `_SLOPE` and `_LEAN` (`model_places.*`).
+- **Wind over land** (book, 6.7): `--set wind=1`, `breeze` (0.8) how hard. `"extras": {"sways": x}` at a node: it leans; `{"windy": 1}` (grass) or 2 (tree) at a mesh: it is bent once for all its places (`sway.*`, `gust.slang`, `sway.slang`, `bend.slang`), half of the triangles in each frame
+  (`wind_turns`). Swaying instances stand between those that rest and those that move. Mistakes 530-535. Tests: `sway`, `wind_gpu_*`, `wind_cats_*` (with things that have joints). Their structures are built once and then only refitted (`accel_bend_work`). The gust of `wind.*` (lane) is another one.
+- **Light through leaves, things without a skin** (book, 5.22): `KHR_materials_diffuse_transmission` and `KHR_materials_specular` with factor 0 in the glTF file (`leaves.slang`, `leaf_side` in `pbr.slang`), in all renderers. In the G-buffer the HDR image's alpha is -1 - material there; ask only where a surface is. Mistakes 536-539.
+- **Air before far things** (book, 8.4): always with `time_of_day`, off with `--set air=0` (`air_near.slang`); `haze` is how much. Mistakes 540, 541, 543.
+- **Shadows of clouds on the land** (book, 8.3): `--set cloud_shadows=1` (off; on in `show land`), a map from above, 0.1 ms (`clouds_shade`, `cloud_shade.slang`). Without it the sun is everywhere as bright as for the camera. Mistake 542.
 - `scripts/dev.sh gpu cmake -DBASE=build/before -P scripts/same-frames.cmake`: the same question for the whole renderer on the card, Ray Reconstruction, people and settings that change on the way included; 18 short runs, two minutes. Before the
   change: `mkdir build/before; cp -a build/linux-release/{vkplay,shaders,*.so.*} build/before/`. Use it for anything that shall change nothing, above all when code moves.
 - With rain: `pane_drops` (1), drops that sit and run on window panes within 3.2 m, drawn after the upscaler (`pane_drops.*`, `pane_water.slang`; mistakes 300-305);
@@ -576,6 +585,8 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/model_copies.*`, `src/scenes/model/gbuffer_rays.*`, `traced.slang`, `visible_surface.slang` | One model many times; the G-buffer by view rays; what both ways to a visible surface share |
 | `src/base/steam.*`, `air_light.slang` | Steam; the light it shares with the fog |
 | `src/base/particles.*`, `flames.slang`, `sparks.slang`, `wind.*` | Fire, sparks and failing signs over the finished picture, and as lamps; gusts |
+| `src/base/sway.*`, `gust.slang`, `bend.slang` | Wind over land: things that lean by their matrix, shared meshes that are bent |
+| `src/base/model_places.*` | A node that places its mesh many times |
 | `src/base/rain.*`, `rain_map.*`, `rain_rings.slang` | Rain, where it falls, rings on puddles, splashes |
 | `src/base/pane_drops.*`, `pane_water.slang`, `drips.*` | Rain on window panes; water that drips from edges |
 | `src/base/rain_rooms.*` | Which squares under a roof a gust can reach; used once, by `rain_map_build` |
@@ -596,6 +607,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `tools/` | Small programs that produce committed files; `model_stats` (counts, load time, tangents of glTF files) |
 | `assets/models/showcase/` | "The dyer's court", our own scene for pictures we may publish: `poses.txt`, `SOURCES.md`. Written by `tools/make_showcase.cpp`, checked by `check_showcase` |
 | `assets/models/town/` | The quarter of a town around that lane: `poses.txt`, `flight.txt`, `walk.txt`, `SOURCES.md`; about 30 MB with its figures, and that is the limit |
+| `tools/land/`, `tools/check_land.cpp` | The open land: written where it is wanted, never committed |
 | `assets/models/night_alley/` | "The umbrella mender's lane", our night scene: `poses.txt`, `flight.txt`, `SOURCES.md`. Written by `make_night_alley` (`tools/night_alley/`), checked by `check_night_alley`. The four files `night_alley*.gltf/.bin` belong together |
 | `tools/person.*`, `cloth.*`, `cloth_joints.*` | People from FBX files, of which nothing is believed; cloth that falls while a scene is made; joints that move a skin the way it fell |
 | `tools/films/` | Films against the reference, see above; `eye.py` how well an eye sees what, `follow.py` the camera taken out |
@@ -718,7 +730,7 @@ RenderDoc is installed for frame inspection.
 | 4 | Reference path tracer: slow but correct, the ground truth all real-time work is measured against | done but for the Intel GPU |
 | 5 | Real-time path-traced lighting: motion vectors, reservoir resampling (ReSTIR) for lights and bounce light, denoising, temporal upscaling | most of it works: lamps, mirrors, denoising, upscaling, DLSS and Ray Reconstruction |
 | 6 | Dynamic worlds: skinned animation, moving objects, per-frame acceleration structure updates, many lights, transparency, particles | begun: rigid things, lamps and skins move; fire and sparks; people in the streets |
-| 7 | Scale: GPU-driven culling, meshlets and levels of detail, streaming, large open scenes | begun: a town of 219 houses with people, at about 6 ms a frame |
+| 7 | Scale: GPU-driven culling, meshlets and levels of detail, streaming, large open scenes | begun: a town of 219 houses with people, at about 6 ms a frame; open land with two thousand million triangles |
 | 8 | Environment: sky and time of day, volumetric fog and clouds, water | begun: night sky, fog, a time of day, clouds |
 | 9 | Characters and camera: skin, hair, depth of field, motion blur, bloom, HDR output | |
 | beside the steps | Linux, in a Fedora container (see "Two systems") | works, also with DLSS and a window on the home PC |

@@ -16,7 +16,7 @@ struct WorldHit {
     uint instance;
     float moving_t;             // to what can move, if that is nearer
     uint moving_instance;
-    uint unused;
+    uint looked_at;             // triangles on the way, soft ones too
 };
 struct Push {
     WorldRay* rays;
@@ -24,11 +24,13 @@ struct Push {
     uint* soft;                 // one bit per material: a body goes through
     SceneRef scene;
     uint count, mistake;
+    uint first_mover;           // instances from this one on can move. What only sways in the wind stands before them: a trunk that gives way by a hand's breadth is a trunk
+    uint unused;
 };
 [[vk::push_constant]] ConstantBuffer<Push> push;
 [[vk::binding(0, 1)]] RaytracingAccelerationStructure world;
 
-static const uint PANES_ARE_AIR = 588, SOFT_IS_HARD = 589;      // deliberate mistakes
+static const uint PANES_ARE_AIR = 588, SOFT_IS_HARD = 589, TREES_COME_ALONG = 549;      // deliberate mistakes
 
 // book-begin: world-ray
 [numthreads(64, 1, 1)]
@@ -57,7 +59,8 @@ void cs_world_rays(uint3 id : SV_DispatchThreadID)
             if ((push.soft[material / 32] >> (material % 32) & 1) != 0 && push.mistake != SOFT_IS_HARD) continue;
             if ((flags & kMasked) != 0 && !solid_at(push.scene, instance, q.CandidatePrimitiveIndex(), q.CandidateTriangleBarycentrics())) continue;
             // What can move is only written down: the search goes on to the wall behind it.
-            if ((flags & (kMoves | kBends)) == 0) {
+            const bool can_move = push.mistake == TREES_COME_ALONG ? (flags & (kMoves | kBends)) != 0 : instance >= push.first_mover;
+            if (!can_move) {
                 q.CommitNonOpaqueTriangleHit();
             } else if (hit.moving_t < 0 || q.CandidateTriangleRayT() < hit.moving_t) {
                 hit.moving_t = q.CandidateTriangleRayT();
@@ -75,6 +78,7 @@ void cs_world_rays(uint3 id : SV_DispatchThreadID)
             // Found on the way, but behind what the search ended with.
             if (hit.moving_t > hit.t) hit.moving_t = -1;
         }
+        hit.looked_at = candidates;
     }
     push.hits[id.x] = hit;
 }

@@ -18,6 +18,7 @@ public struct PathSurface {
     public float3 geometric_normal;    // the triangle's own, on the side the ray came from
     public float3 emission;
     public WetPlace wet;                // only if asked for
+    public Leaf leaf;
 };
 
 // Puddles are painted into a material as places without roughness. Its mean over
@@ -100,6 +101,8 @@ public PathSurface surface_at(SceneRef scene, Hit hit, float3 direction, uint we
     p.surface.metallic = saturate(m.emissive_metallic.a * metal_rough.b);
     p.surface.roughness = saturate(m.params.x * metal_rough.g);
     p.surface.n = n;
+    p.surface.finish = m.finish;
+    p.leaf = m.leaf;
     p.emission = m.emissive_metallic.rgb * sample_finest(m.more.x, uv).rgb;
     return p;
 }
@@ -204,6 +207,8 @@ public PathSurface compact_surface(SceneRef scene, CompactTriangle* triangles, u
     p.surface.metallic = saturate(m.emissive_metallic.a * metal_rough.b);
     p.surface.roughness = saturate(m.params.x * metal_rough.g);
     p.surface.n = n;
+    p.surface.finish = m.finish;
+    p.leaf = m.leaf;
     p.emission = 0;
     if (any(m.emissive_metallic.rgb > 0)) {
         p.emission = m.emissive_metallic.rgb * sample_level(m.more.x, c.uv, cone_level(level, sizes, 3)).rgb;

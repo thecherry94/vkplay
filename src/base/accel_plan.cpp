@@ -1,6 +1,7 @@
 #include "base/accel_plan.h"
 
 #include "base/log.h"
+#include "base/sway.h"
 
 #include <algorithm>
 #include <cmath>
@@ -127,14 +128,34 @@ bool accel_plan(const ModelData& data, AccelPlan& out)
         return false;
     }
     std::vector<uint32_t> shared(data.meshes.size(), UINT32_MAX);   // the structure of each mesh, once there is one
-    uint64_t moving_parts = 0;
+    uint64_t moving_parts = 0, swaying_parts = 0;
+    // Meshes that bend get the last numbers. Those bent by a skin come last anyway; those that wind bends are put aside.
+    std::vector<AccelMesh> windy;
+    const std::vector<uint8_t> turns = wind_turns(data);
+    std::vector<std::pair<size_t, uint32_t>> places_of_windy;           // object, number in `windy`
     for (const NodeData& node : data.nodes) {
         const MeshRange& range = data.meshes[node.mesh];
         if (range.primitive_count == 0) continue;
-        const bool moves = node.moving != kNoNode;
+        const bool moves = node.moving != kNoNode, sways = !moves && node.sways > 0.0f;
         // Something that moves is flat for a moment at most, and is left out then.
-        const bool baked = !moves && needs_baking(node.world);
+        const bool baked = !moves && !sways && needs_baking(node.world);
         uint32_t number = baked ? UINT32_MAX : shared[node.mesh];
+        if (range.windy != Windy::No) {
+            if (!sways || needs_baking(node.world)) {
+                log_error("acceleration structures: an object that wind bends does not lean in it, or is flat");
+                return false;
+            }
+            if (number == UINT32_MAX) {
+                number = shared[node.mesh] = static_cast<uint32_t>(windy.size());
+                windy.push_back({.turn = turns[node.mesh], .bends = true});
+                for (uint32_t i = 0; i < range.primitive_count; ++i) if (!add_part(data, range.first_primitive + i, nullptr, out, windy.back())) return false;
+            }
+            places_of_windy.push_back({out.instances.size(), number});
+            out.instances.push_back(place(number, node, windy[number]));
+            out.swaying += 1;
+            swaying_parts += range.primitive_count;
+            continue;
+        }
         if (number == UINT32_MAX) {
             number = static_cast<uint32_t>(out.meshes.size());
             if (!baked) shared[node.mesh] = number;
@@ -149,21 +170,26 @@ bool accel_plan(const ModelData& data, AccelPlan& out)
             }
             out.meshes.push_back(std::move(mesh));
         }
-        if (!moves && out.moving > 0) {
+        if ((!moves && out.moving > 0) || (!moves && !sways && out.swaying > 0)) {
             log_error("acceleration structures: an object that stands still comes after one that moves");
             return false;
         }
         out.moving += moves;
+        out.swaying += sways;
+        swaying_parts += sways ? range.primitive_count : 0;
         moving_parts += moves ? range.primitive_count : 0;
         out.instances.push_back(place(number, node, out.meshes[number]));
     }
     // If something moves, the top level is built in every frame, by whoever
     // moves it. Those who do that count parts. If they know of none, nobody
     // would build it, and rays would be sent into nothing.
-    if (moving_parts != data.moving_instances) {
-        log_error("acceleration structures: {} parts of objects move, but the model says {}", moving_parts, data.moving_instances);
+    if (moving_parts != data.moving_instances || swaying_parts != data.swaying_instances) {
+        log_error("acceleration structures: {} parts of objects move and {} sway, but the model says {} and {}", moving_parts, swaying_parts, data.moving_instances, data.swaying_instances);
         return false;
     }
+    for (const auto& [object, number] : places_of_windy) out.instances[object].accelerationStructureReference = out.meshes.size() + number;
+    out.bending += windy.size();
+    for (AccelMesh& mesh : windy) out.meshes.push_back(std::move(mesh));
     return true;
 }
 
@@ -381,6 +407,22 @@ std::vector<uint8_t> accel_choose_builds(std::span<const uint32_t> ages, std::sp
     return builds;
 }
 // book-end: choose-builds
+
+// book-begin: bend-work
+BendWork accel_bend_work(std::span<const uint32_t> ages, std::span<const uint32_t> triangles, std::span<const uint8_t> turns, std::span<const Bending> bending, uint32_t turns_now, uint32_t every)
+{
+    BendWork work = {.rests = std::vector<uint8_t>(ages.size()), .builds = {}};
+    std::vector<uint32_t> old(ages.begin(), ages.end());
+    for (size_t i = 0; i < ages.size(); ++i) {
+        if (ages[i] == kNeverBuilt) continue;               // whatever else is true: there is nothing yet
+        const bool windy = turns[i] != 0;
+        work.rests[i] = windy ? (turns[i] & turns_now) == 0 : i < bending.size() && bending[i] == Bending::Stays;
+        if (windy || work.rests[i]) old[i] = 0;             // does not wait to be built
+    }
+    work.builds = accel_choose_builds(old, triangles, every);
+    return work;
+}
+// book-end: bend-work
 
 std::string accel_bend_problem(std::span<const uint32_t> ages, std::span<const uint8_t> builds, size_t count)
 {

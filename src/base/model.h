@@ -5,6 +5,7 @@
 #include "base/buffer.h"
 #include "base/image.h"
 #include "base/model_data.h"
+#include "base/sway.h"
 #include "base/texture_table.h"
 #include "base/vertex_pack.h"
 
@@ -22,12 +23,15 @@ struct GpuMaterial {
     float alpha_cutoff;                // divided by the base colour's alpha; 0 = opaque
     float emissive[3];
     float normal_scale;
-    float metallic, roughness, occlusion_strength;     // metallic below 0: thin glass or a clear body, minus its index of refraction
+    float metallic, roughness, occlusion_strength;     // metallic below 0: thin glass or a clear body, minus its index of refraction; or gpu_leaf
     uint16_t tex_base_color, tex_metal_rough, tex_normal, tex_occlusion, tex_emissive;
     uint8_t porosity, grain;           // 255: 1; 254: 254 / 255 of kCoarsestGrain, or kSheltered
     uint32_t texture_sizes;            // compact_triangles.h
 };
 static_assert(sizeof(GpuMaterial) == 60);
+// Leaves and what is bare are no metals and do not glow. So what they are is kept in `metallic`, between -1 and 0, and the tint
+// of a leaf in `emissive`. 0 for everything else.
+float gpu_leaf(const MaterialData& material);
 
 // Must match StoredInstance in shaders/scene_data.slang.
 struct GpuInstance {
@@ -70,6 +74,8 @@ void world_box(const glm::mat4& world, glm::vec3 min, glm::vec3 max, glm::vec3& 
 // Whether there is thin glass anywhere, and whether there are clear bodies.
 bool model_has_panes(const ModelData& data);
 bool model_has_clear(const ModelData& data);
+// Whether there are leaves that light goes through, or things without a skin.
+bool model_has_leaves(const ModelData& data);
 
 // One draw call.
 struct ModelDraw {
@@ -94,6 +100,7 @@ struct Model {
     std::vector<GpuInstance> moving;   // the instances that can move, as uploaded; see base/moving.h
     GpuBuffer rest;                    // undeformed vertices of meshes with skins (skin.h); empty if there are none
     std::vector<SkinJob> skins;        // what bends them, checked
+    SwayTables sway;                   // what leans and bends in the wind, checked
     glm::vec3 min = {}, max = {};
 };
 
@@ -101,8 +108,8 @@ struct Model {
 // textures is in the texture table.
 std::vector<GpuMaterial> gpu_materials(const ModelData& data, const std::vector<uint32_t>& numbers);
 GpuInstance gpu_instance(const ModelData& data, const PackedVertices& packed, const Instance& instance, uint32_t more_flags = 0);
-// Whether instance `number` moves or bends, as InstanceFlags.
-uint32_t motion_flags(const ModelData& data, size_t number);
+// Whether each instance moves or bends, as InstanceFlags.
+std::vector<uint32_t> motion_flags(const ModelData& data);
 std::vector<ModelDraw> model_draws(const ModelData& data);
 
 // Says why shaders must not be given this; empty = nothing found. Whatever a

@@ -33,7 +33,8 @@ endforeach()
 foreach(case floor:200000:0.0025 floor_uniform:200000:0.0025 floor_corrected:200000:0.0025 furnace:200000:0.004
         sphere:60000:0.005 sphere_lambert:60000:0.005 squares:1000000:0.003 squares_lambert:1000000:0.003 mirror:4000000:0.0002
         panes_sun:400000:0.0008 panes_wall:1000000:0.0006 panes_white:400000:0.0012 panes_lamp:4000000:0.0025
-        clear_slab:1000000:0.002 clear_white:20000:0.001 clear_glow:200000:0.002 clear_pool_lambert:1000000:0.002 clear_sun_lambert:4000000:0.006)
+        clear_slab:1000000:0.002 clear_white:20000:0.001 clear_glow:200000:0.002 clear_pool_lambert:1000000:0.002 clear_sun_lambert:4000000:0.006
+        leaves_sun:20000:0.0005 leaves_white:60000:0.004)
     string(REPLACE ":" ";" case ${case})
     list(GET case 0 name)
     list(GET case 1 samples)
@@ -42,13 +43,13 @@ foreach(case floor:200000:0.0025 floor_uniform:200000:0.0025 floor_corrected:200
 endforeach()
 # The same with directions chosen evenly: nothing in common with the usual
 # way of choosing but the answer.
-foreach(name squares sphere)
+foreach(name squares sphere leaves_white)
     add_test(NAME reference_exact_${name}_evenly COMMAND reference exact ${name} ${scenes} --uniform --samples 60000 --precision 0.01)
 endforeach()
 # These answers notice mistakes too.
 add_test(NAME reference_exact_notices COMMAND reference exact sphere_lambert ${scenes} --mistake 3 --samples 20000)
 set_tests_properties(reference_exact_notices PROPERTIES PASS_REGULAR_EXPRESSION "sphere_lambert: WRONG")
-foreach(pair 14:panes_wall 14:panes_white 15:panes_sun 16:clear_slab 17:clear_slab 17:clear_pool_lambert 18:clear_glow)
+foreach(pair 14:panes_wall 14:panes_white 15:panes_sun 16:clear_slab 17:clear_slab 17:clear_pool_lambert 18:clear_glow 19:leaves_sun 19:leaves_white 20:leaves_sun)
     string(REPLACE ":" ";" pair ${pair})
     list(GET pair 0 mistake)
     list(GET pair 1 name)
@@ -84,6 +85,8 @@ set(REFERENCE_FEW_glass --must-find 0.025)
 set(REFERENCE_FEW_glass_night --must-find 0.08)
 set(REFERENCE_FEW_bottles --must-find 0.05)
 set(REFERENCE_FEW_bottles_night --must-find 0.05)
+set(REFERENCE_FEW_leaves_night --must-find 0.15)      # 128 samples hardly find its lamp
+set(REFERENCE_FEW_leaves_behind --must-find 0.006)    # 128 samples find 0.501 %
 foreach(name ${REFERENCE_SCENES} ${REFERENCE_PLAIN_SCENES})
     reference_check(reference_passes_${name} catch ${name} 128 0)
 endforeach()

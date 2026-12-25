@@ -5,6 +5,7 @@ module visible_surface;
 
 import clear;
 import gbuffer;
+import leaves;
 import model_frame;
 import motion;
 import pbr;
@@ -58,6 +59,9 @@ public GBufferTargets visible_surface(FrameData* frame, StoredInstance* object, 
     s.metallic = saturate(m.emissive_metallic.a * t.metal_rough.b);
     s.roughness = saturate(m.params.x * t.metal_rough.g);
     s.n = n;
+    s.finish = m.finish;
+    const bool leafy = m.leaf.share > 0 || m.finish != kSkin;
+    if (m.finish == kBare) s.roughness = 1;                 // so that nobody takes it for a mirror
     const uint flags = object.material_flags >> 24;
     if ((flags & kClear) != 0) {
         s.base_color = dark_colour(m.base_color.rgb);
@@ -92,6 +96,7 @@ public GBufferTargets visible_surface(FrameData* frame, StoredInstance* object, 
     const MotionCamera camera = frame.motion;
     const float2 motion = motion_vector(p.from_camera, where_it_was(p.from_camera, camera, came), camera);
     GBufferTargets o = gbuffer_pack(s, p.plane, occlusion, emissive, motion);
+    if (leafy) o.light.a = leaf_mark(object.material_flags & 0xffffff);
     if ((flags & kClear) != 0) o.light.a = kClearMark + float(object.material_flags & 0xffffff);
     return o;
 }

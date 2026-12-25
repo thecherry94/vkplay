@@ -58,11 +58,11 @@ void check_ray(const RayScene& scene, const WayOut& out, vec3 o, vec3 d, RayCoun
         return;
     }
     const ModelData& m = *scene.model;
-    const RayTriangle& t = scene.triangles[hit.triangle];
+    const RayTriangle t = ray_triangle(scene, hit);
     // A lamp looks the same from behind: one may see into the end of a tube of neon.
     const auto is_back = [&](const RayHit& h) {
         if (!h.found || h.front) return false;
-        const MaterialData& material = m.materials[m.primitives[m.instances[scene.triangles[h.triangle].instance].primitive].material];
+        const MaterialData& material = m.materials[m.primitives[m.instances[ray_triangle(scene, h).instance].primitive].material];
         return !material.double_sided && material.emissive == vec3(0);
     };
     if (!is_back(hit)) return;
@@ -96,7 +96,7 @@ void check_overlaps(const RayScene& scene, bool facing_alike)
             ray_all(scene, p - n * 1e-3f, n, 0.9e-3f, 1.1e-3f, hits);   // within 0.1 mm
             for (const RayHit& hit : hits) {
                 if (hit.triangle == i) continue;
-                const RayTriangle& other = scene.triangles[hit.triangle];
+                const RayTriangle other = ray_triangle(scene, hit);
                 const vec3 m = glm::cross(other.e1, other.e2);
                 const float alike = glm::dot(glm::normalize(m), n) * (t.mirrored == other.mirrored ? 1.0f : -1.0f);
                 if ((facing_alike ? alike : std::abs(alike)) < 0.9999f) continue;
@@ -248,7 +248,7 @@ void crossings(const RayScene& from, const std::vector<uint32_t>& triangles, con
             if (length < 1e-5f) continue;
             ray_all(others, corners[i], along / length, 0.0f, length, hits);
             for (const RayHit& hit : hits) {
-                const uint32_t other = others.triangles[hit.triangle].instance;
+                const uint32_t other = ray_triangle(others, hit).instance;
                 if (other != triangle.instance && (corners[i] + along * (hit.t / length)).y > floor) out.insert(std::minmax(triangle.instance, other));
             }
         }

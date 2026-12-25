@@ -25,6 +25,14 @@ bool write_file(const std::filesystem::path& file, const void* data, size_t size
 
 }   // namespace
 
+// Used, and wanted: whoever does not know this one must not show the file: everything would stand in one heap.
+static constexpr const char* kPlacesWanted = ", \"EXT_mesh_gpu_instancing\"";
+std::string ModelFile::extensions() const
+{
+    return std::string(has_panes ? ", \"KHR_materials_transmission\", \"KHR_materials_ior\"" : "") + (has_clear ? ", \"KHR_materials_volume\"" : "") +
+           (has_leaves ? ", \"KHR_materials_specular\", \"KHR_materials_diffuse_transmission\"" : "") + (has_places ? kPlacesWanted : "");
+}
+
 int ModelFile::view(const void* data, size_t size, int stride)
 {
     constexpr size_t kMostInOne = 9'000'000;
@@ -81,6 +89,13 @@ void ModelFile::material(const Material& m)
     if (m.pane > 0) {
         s += std::format("\"extensions\": {{\"KHR_materials_transmission\": {{\"transmissionFactor\": 1}}, \"KHR_materials_ior\": {{\"ior\": {:.4g}}}}}, ", m.pane);
         has_panes = true;
+    }
+    if (m.leaf > 0 || m.bare) {
+        const vec3 through = m.color * m.leaf_tint;
+        s += std::format("\"extensions\": {{\"KHR_materials_specular\": {{\"specularFactor\": {}}}, \"KHR_materials_diffuse_transmission\": {{\"diffuseTransmissionFactor\": {:.4g}, "
+                         "\"diffuseTransmissionColorFactor\": [{:.4g}, {:.4g}, {:.4g}]{}}}}}, ",
+                         m.bare ? 0 : 1, m.leaf, through.x, through.y, through.z, m.base ? std::format(", \"diffuseTransmissionColorTexture\": {{\"index\": {}}}", texture(m.base)) : "");
+        has_leaves = true;
     }
     if (m.clear > 0) {
         // The base colour would tint each face, the attenuation colour what lies between them. Its
@@ -269,6 +284,36 @@ void ModelFile::node(const std::string& name, int mesh_number, const mat4& at, i
     ++node_count;
 }
 
+void ModelFile::bends_in_wind(int mesh_number, int how)
+{
+    size_t at = 0;                                      // each mesh begins a line
+    for (int i = 0; i <= mesh_number; ++i) at = meshes.find("\n    {", at) + 6;
+    meshes.insert(at, std::format("\"extras\": {{\"windy\": {}}}, ", how));
+}
+
+void ModelFile::many(const std::string& name, int mesh_number, const std::vector<Place>& places, float sways)
+{
+    std::string attributes;
+    const auto list = [&](const char* what, const char* type, int numbers, const auto& of, bool needed) {
+        if (!needed) return;
+        std::vector<float> all;
+        for (const Place& p : places) for (int k = 0; k < numbers; ++k) all.push_back(of(p)[k]);
+        attributes += std::format("{}\"{}\": {}", attributes.empty() ? "" : ", ", what, accessor(view(all.data(), all.size() * 4), places.size(), type, 5126));
+    };
+    const auto any = [&](const auto& differs) { return std::ranges::any_of(places, differs); };
+    list("TRANSLATION", "VEC3", 3, [](const Place& p) { return p.at; }, true);
+    list("ROTATION", "VEC4", 4, [](const Place& p) { return glm::vec4(p.turn.x, p.turn.y, p.turn.z, p.turn.w); }, any([](const Place& p) { return p.turn != glm::quat(1, 0, 0, 0); }));
+    list("SCALE", "VEC3", 3, [](const Place& p) { return p.scale; }, any([](const Place& p) { return p.scale != vec3(1); }));
+    list("_SLOPE", "VEC2", 2, [](const Place& p) { return p.slope; }, any([](const Place& p) { return p.slope != vec2(0); }));
+    list("_LEAN", "VEC2", 2, [](const Place& p) { return p.lean; }, any([](const Place& p) { return p.lean != vec2(0); }));
+    const std::string what = std::format("\"name\": \"{}\", \"mesh\": {}, \"extensions\": {{\"EXT_mesh_gpu_instancing\": {{\"attributes\": {{{}}}}}}}{}", name, mesh_number, attributes,
+                                         sways > 0 ? std::format(", \"extras\": {{\"sways\": {:.4g}}}", sways) : "");
+    nodes.push_back({ends.empty() ? what : "", what, -1, mat4(1), ends.size()});
+    triangles_shown += places.size() * mesh_triangles[static_cast<size_t>(mesh_number)];
+    node_count += static_cast<int>(places.size());
+    has_places = true;
+}
+
 int ModelFile::node_that_moves(const std::string& name, int mesh_number, const mat4& at, int above)
 {
     const std::string what = std::format("\"name\": \"{}\", \"mesh\": {}", name, mesh_number);
@@ -379,12 +424,12 @@ std::string ModelFile::json(const std::string& name, const std::string& generato
     const auto optional = [&](const char* what, const std::string& text, size_t length) { return length ? std::format("  \"{}\": [{}\n  ],\n", what, part(text, length)) : ""; };
     return std::format(
         "{{\n  \"asset\": {{\"version\": \"2.0\", \"generator\": \"vkplay tools/{}\"}},\n"
-        "  \"extensionsUsed\": [\"KHR_materials_emissive_strength\", \"KHR_mesh_quantization\"{}],\n  \"extensionsRequired\": [\"KHR_mesh_quantization\"],\n  \"scene\": 0,\n  \"scenes\": [{{\"nodes\": [{}]}}],\n"
+        "  \"extensionsUsed\": [\"KHR_materials_emissive_strength\", \"KHR_mesh_quantization\"{}],\n  \"extensionsRequired\": [\"KHR_mesh_quantization\"{}],\n  \"scene\": 0,\n  \"scenes\": [{{\"nodes\": [{}]}}],\n"
         "{}{}  \"nodes\": [{}\n  ],\n  \"materials\": [{}\n  ],\n"
         "  \"samplers\": [{{\"magFilter\": 9729, \"minFilter\": 9987, \"wrapS\": 10497, \"wrapT\": 10497}}],\n"
         "  \"images\": [{}\n  ],\n  \"textures\": [{}\n  ],\n  \"meshes\": [{}\n  ],\n  \"accessors\": [{}\n  ],\n"
         "  \"bufferViews\": [{}\n  ],\n  \"buffers\": [{}]\n}}\n",
-        generator, std::string(has_panes ? ", \"KHR_materials_transmission\", \"KHR_materials_ior\"" : "") + (has_clear ? ", \"KHR_materials_volume\"" : ""), roots, optional("animations", animations, e.animations), optional("skins", skins, e.skins), list, part(materials, e.materials), pictures,
+        generator, extensions(), has_places ? kPlacesWanted : "", roots, optional("animations", animations, e.animations), optional("skins", skins, e.skins), list, part(materials, e.materials), pictures,
         part(textures, e.textures), part(meshes, e.meshes), part(accessors, e.accessors), part(views, e.views), buffers);
 }
 
@@ -523,12 +568,12 @@ bool ModelFile::write_after(const std::filesystem::path& dir, const std::string&
     const auto optional = [](const char* what, const std::string& text) { return text.empty() ? "" : std::format("  \"{}\": [{}\n  ],\n", what, text); };
     const std::string text = std::format(
         "{{\n  \"asset\": {{\"version\": \"2.0\", \"generator\": \"vkplay tools/{}\"}},\n"
-        "  \"extensionsUsed\": [\"KHR_materials_emissive_strength\", \"KHR_mesh_quantization\"{}],\n  \"extensionsRequired\": [\"KHR_mesh_quantization\"],\n  \"scene\": 0,\n  \"scenes\": [{{\"nodes\": [{}]}}],\n"
+        "  \"extensionsUsed\": [\"KHR_materials_emissive_strength\", \"KHR_mesh_quantization\"{}],\n  \"extensionsRequired\": [\"KHR_mesh_quantization\"{}],\n  \"scene\": 0,\n  \"scenes\": [{{\"nodes\": [{}]}}],\n"
         "{}{}  \"nodes\": [{}\n  ],\n  \"materials\": [{}\n  ],\n"
         "  \"samplers\": [{{\"magFilter\": 9729, \"minFilter\": 9987, \"wrapS\": 10497, \"wrapT\": 10497}}],\n"
         "  \"images\": [{}\n  ],\n  \"textures\": [{}\n  ],\n  \"meshes\": [{}\n  ],\n  \"accessors\": [{}\n  ],\n"
         "  \"bufferViews\": [{}\n  ],\n  \"buffers\": [{}]\n}}\n",
-        generator, has_panes ? ", \"KHR_materials_transmission\", \"KHR_materials_ior\"" : "", roots, optional("animations", animations), optional("skins", skins), list, materials, images,
+        generator, extensions(), has_places ? kPlacesWanted : "", roots, optional("animations", animations), optional("skins", skins), list, materials, images,
         textures, meshes, accessors, views, buffers);
     for (size_t i = 0; i < bins.size(); ++i) if (!write_file(dir / file_of(i), bins[i].data(), bins[i].size())) return false;
     return write_file(dir / (name + ".gltf"), text.data(), text.size());

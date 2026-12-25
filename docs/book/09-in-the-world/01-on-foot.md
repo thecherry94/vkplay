@@ -63,6 +63,9 @@ What stays where it is he remembers as long as it is within reach, and what can 
 
 And somebody who has not moved for a quarter of a second is a wall like others, until he does.
 
+**Trees move, too.** In [open land](../07-large-worlds/04-open-land.md) every trunk [rocks a little in the wind](../06-moving-worlds/07-wind-over-land.md). For the card such a thing moves. But nobody steps aside for a tree. So the card is told from which number on things *can* move by themselves, and what only sways stands before that number: it is wall, like a house. Its bark gives way by a few centimetres, slowly, and he goes along
+with it.
+
 **People** are not walls. Each ray gives two answers: the nearest thing that stays where it is, and, if it comes earlier, the nearest thing that can move. First those that move push, then the walls, so that the walls have the last word. Nobody can push the walker into one. If
 somebody comes along who is stronger than the space that is left, he walks through the camera. That is bad, but he is a recording and cannot see us.
 
@@ -177,9 +180,10 @@ And the script of the film, once on the card and once on the processor, both wit
 | 587 | whoever falls out of the world goes on falling | `walker` |
 | 588 | panes are air | `world_rays_gpu_lane_break_588` |
 | 589 | leaves and cloth are walls | `world_rays_gpu_*_break_589`, `on_foot_gpu_bar_break_589` |
+| 549 | a tree that rocks in the wind is somebody who comes along | `world_rays_gpu_meadow_break_549` |
 
 **What it costs.** On the RTX 3080, in the long street with 21 people about, the 490 rays take 0.014 milliseconds of a frame of 6.6, whatever the size of the picture. They run beside the paths, so the frame gets longer by about as much; three runs with and
-three without differ by more than that among themselves. The processor needs 0.03 milliseconds for all of the arithmetic. The buffers have 64 kilobytes. Whoever flies, or takes a picture, pays nothing: no ray is sent.
+three without differ by more than that among themselves. The processor needs 0.03 milliseconds for all of the arithmetic. The buffers have 64 kilobytes. Whoever flies, or takes a picture, pays nothing: no ray is sent. In [open land](../07-large-worlds/04-open-land.md), among 150,000 things, the pass takes 0.05 milliseconds, and still a frame on foot is as long as one that flies the same way.
 
 ## What went wrong
 
