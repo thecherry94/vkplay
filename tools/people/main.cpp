@@ -313,6 +313,7 @@ std::vector<Bends> some(const Skeleton& s, size_t count)
     return out;
 }
 
+// book-begin: fold-clothes
 // Gives cloth its folds. False: something worn below comes through what is worn above it.
 bool fold_clothes(const Body& b, const Person& person, const Skeleton& s, BentPart& clothes, const std::vector<const BentPart*>& others, const SkinPictures& pictures)
 {
@@ -325,7 +326,7 @@ bool fold_clothes(const Body& b, const Person& person, const Skeleton& s, BentPa
     constexpr float kHighest = 0.014f;
     for (size_t i = 0; i < height.size(); ++i) height[i] = pattern.of_pixel[i] && folds[pattern.of_pixel[i] - 1u] ? kHighest * std::tanh(height[i] / kHighest) : 0;
     const size_t before = clothes.mesh.indices.size() / 3;
-    Worn fitted = cut(clothes, pattern, height, others, {.mistake = g_break}), worn;
+    Worn fitted = cut(clothes, pattern, folds, height, others, {.mistake = g_break}), worn;
     const std::vector<Layered> layers = layers_of(fitted, g_break);
     if (g_break != kBreakThrough) keep_apart(fitted, layers, some(s, kToFit));
     const std::vector<Bends> to_check = some(s, kToCheck);
@@ -346,6 +347,7 @@ bool fold_clothes(const Body& b, const Person& person, const Skeleton& s, BentPa
     clothes = cloth_of(worn);
     return through.metres <= kMost;
 }
+// book-end: fold-clothes
 
 // `only_folds`: writes nothing.
 bool add_body(const Body& b, const Person& person, const fs::path& from, const Skeleton& s, bool only_folds)

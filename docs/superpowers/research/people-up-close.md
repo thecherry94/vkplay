@@ -152,6 +152,19 @@ mirrors 4.9 steradians of the surroundings instead of 1.3 to 1.6 [C]. That is th
 So **no free head has good geometry and good skin at once**. The way out [I]: fit GNM's 253 numbers to a Rocketbox head, lay that head's own photographs over it by the nearest place, and hang it on the same skeleton. Same person, same clothes, seven times the corners in the skin, real eyes and teeth.
 Cost: about 0.05 to 0.1 ms a head for bending and refitting [C, from our table in 6.3]. Fitting is one linear problem with a dozen landmarks. The seam at the collar and the lashes are the unpleasant part.
 
+## Clothes by day (asked and built on 2026-12-25)
+Cycles drew two bodies, `man_suit` and `woman_skirt`, with one change at a time, single pictures, 48 samples. Share of the cloth that differs by more than 10 of 255 from today's picture:
+
+| change | sun | shade | verdict |
+|---|---|---|---|
+| folds in the shape, from the relief's heights | 14 % | 10 % | **built** (book, "Clothes with folds") |
+| fuzz (a paler rim) | 11 % | 11 % | the rim alone; not worth a branch in `pbr.slang` |
+| painted folds taken out of the colours | 4 % | 4 % | no |
+| uneven colour and gloss | 3 % | 1 % | no |
+| a skirt that has fallen as cloth (of the skirt) | 22 % | 17 % | a little wider, not better |
+
+Under a street lamp at night none of them can be seen. Still open: cloth that swings while somebody walks (row 8 above). All bodies of a sex share one skeleton, so joints for a skirt would have to go into all of them.
+
 ## 6. The plan
 One branch each, each behind a switch. "Film" always means: today beside the improvement, 10 seconds at 1920x1080, `quality=3`, normal speed, three places: **A** a passer-by at 1.5 m in light from a shop window, **B** somebody who stands and waits, camera drifting past at 1.5 m, **C** the same at 17:30 with a low
 sun behind. Unlabelled for Philipp, as before. Times on the RTX 3080. Days are guesses, tests, films and book included; read them as sizes beside each other.

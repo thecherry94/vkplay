@@ -144,11 +144,11 @@ add_executable(test_hair tests/test_hair.cpp people/hair.cpp mesh_builder.cpp)
 target_link_libraries(test_hair PRIVATE vkplay_base)
 add_test(NAME people_hair COMMAND test_hair)
 # Folds in the shape of clothes (people/folds.h). 636: a relief that is upside down is believed, 637: the two sides of a seam are cut differently, 638: a skirt
-# comes through the jacket, 639: the two sides of a seam count as layers.
+# comes through the jacket, 639: the two sides of a seam count as layers, 640: shoes become round.
 add_executable(test_folds tests/test_folds.cpp people/folds.cpp people/relief.cpp ray_scene.cpp mesh_builder.cpp paint.cpp)
 target_link_libraries(test_folds PRIVATE vkplay_base stb)
 add_test(NAME people_folds COMMAND test_folds)
-foreach(mistake "636;put right" "637;no gap at the seam" "638;comes out through the jacket" "639;sewn together are taken for")
+foreach(mistake "636;put right" "637;no gap at the seam" "638;comes out through the jacket" "639;sewn together are taken for" "640;corners of a boot")
     list(POP_BACK mistake says)
     add_test(NAME people_folds_break_${mistake} COMMAND test_folds ${mistake})
     set_tests_properties(people_folds_break_${mistake} PROPERTIES PASS_REGULAR_EXPRESSION "FAIL[^\n]*${says}")

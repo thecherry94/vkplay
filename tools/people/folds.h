@@ -16,6 +16,7 @@ constexpr uint32_t kBreakUpsideDown = 636;   // the relief is believed as it is
 constexpr uint32_t kBreakOneSide = 637;      // each side of a seam is cut as it likes
 constexpr uint32_t kBreakThrough = 638;      // nobody looks what is worn above and below
 constexpr uint32_t kBreakSewn = 639;         // the two sides of a seam count as two layers, one above the other
+constexpr uint32_t kBreakShoes = 640;        // shoes are made round as well, and their soles grow into the ground
 
 struct FoldRules {
     float off = 0.003f;                      // metres: an edge is cut whose cloth is further away from it than that
@@ -34,7 +35,8 @@ struct Worn {
     std::vector<glm::vec3> out;              // for each point: away from the body
     std::vector<float> height;               // for each point: metres that it shall move there
 };
-Worn cut(const BentPart& cloth, const Pattern& pattern, const std::vector<float>& height, const std::vector<const BentPart*>& others, const FoldRules& rules = {});
+// `folds`: for each piece of the pattern whether it is cloth. What is not, such as a shoe, stays as it is.
+Worn cut(const BentPart& cloth, const Pattern& pattern, const std::vector<char>& folds, const std::vector<float>& height, const std::vector<const BentPart*>& others, const FoldRules& rules = {});
 
 // What each joint does to a place on the body, in one pose.
 using Bends = std::vector<glm::mat4>;

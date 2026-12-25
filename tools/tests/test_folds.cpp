@@ -1,8 +1,9 @@
 // Folds in the shape of clothes (people/relief.h, people/folds.h), on cloth that is made here: reliefs of hills whose heights are known, a sleeve with a seam, and
-// a skirt below a jacket. Mistakes 636 to 639.
+// a skirt below a jacket. Mistakes 636 to 640.
 #include "../paint.h"
 #include "../people/folds.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -159,7 +160,7 @@ static void check_cutting()
     const BentPart sleeve = tube("sleeve", 0.075f, 0.0f, 0.45f, 10, 5, {0.03f, 0.05f}, {0.97f, 0.95f}, 0, 1);
     const Pattern p = pattern_of(sleeve.mesh, kSide);
     const std::vector<float> h = heights(p, relief_of(hill, flat, 1));
-    Worn w = cut(sleeve, p, h, {}, {.mistake = g_break});
+    Worn w = cut(sleeve, p, {1}, h, {}, {.mistake = g_break});
     const size_t was = sleeve.mesh.indices.size() / 3;
     expect(w.triangles > 2 * was && w.triangles < 40 * was, "the sleeve had " + std::to_string(was) + " triangles and has " + std::to_string(w.triangles));
     const std::vector<vec3> flat_places = shape(w);
@@ -171,7 +172,7 @@ static void check_cutting()
     // Heights that do not end at the seam, and differ on its two sides.
     std::vector<float> rough;
     for (uint32_t y = 0; y < kSide; ++y) for (uint32_t x = 0; x < kSide; ++x) rough.push_back(2 * hill(vec2(x, y) + 0.5f));
-    Worn torn = cut(sleeve, p, rough, {}, {.mistake = g_break});
+    Worn torn = cut(sleeve, p, {1}, rough, {}, {.mistake = g_break});
     shape(torn);
     const Bends rest{mat4(1), mat4(1)}, elbow{mat4(1), glm::translate(mat4(1), vec3(0, 0.22f, 0)) * glm::rotate(mat4(1), 1.4f, vec3(1, 0, 0)) * glm::translate(mat4(1), vec3(0, -0.22f, 0))};
     const auto open = [&](const Worn& sewn, const Bends& pose) { return cracks(cloth_of(sewn), pose, 0, 0.45f); };
@@ -206,7 +207,7 @@ static void check_layers()
     const auto pose = [](float up, float closer) { return Bends{mat4(1), glm::translate(mat4(1), vec3(closer, up, 0))}; };
     const std::vector<Bends> poses{pose(0, 0), pose(0.02f, 0.002f), pose(0.08f, 0)};
 
-    Worn w = cut(both, p, h, {});
+    Worn w = cut(both, p, {1, 1}, h, {});
     const std::vector<Layered> layers = layers_of(w, g_break);
     size_t right = 0;
     for (const Layered& l : layers) right += (w.piece[l.corner] == w.piece[0]) == l.below;
@@ -226,8 +227,17 @@ static void check_layers()
     append(leg.mesh, lower.mesh);
     leg.holds.insert(leg.holds.end(), lower.holds.begin(), lower.holds.end());
     const Pattern q = pattern_of(leg.mesh, kSide);
-    const size_t taken = layers_of(cut(leg, q, heights(q, relief_of(hill, flat, 1)), {}), g_break).size();
+    const size_t taken = layers_of(cut(leg, q, {1, 1}, heights(q, relief_of(hill, flat, 1)), {}), g_break).size();
     expect(taken == 0, "two pieces that are sewn together are taken for two layers in " + std::to_string(taken) + " places");
+
+    // If the lower one is a boot, not a corner of it moves, and none is added.
+    Worn booted = cut(leg, q, {1, 0}, heights(q, relief_of(hill, flat, 1)), {}, {.mistake = g_break});
+    shape(booted);
+    const BentPart after = cloth_of(booted);
+    size_t of_boot = 0;
+    for (const Vertex& v : after.mesh.vertices) of_boot += std::any_of(lower.mesh.vertices.begin(), lower.mesh.vertices.end(), [&](const Vertex& b) { return b.position == v.position && b.uv == v.uv; });
+    const size_t added = static_cast<size_t>(std::count_if(after.mesh.vertices.begin(), after.mesh.vertices.end(), [](const Vertex& v) { return v.uv.y > 0.5f; })) - of_boot;
+    expect(of_boot == lower.mesh.vertices.size() && added == 0, std::to_string(of_boot) + " of " + std::to_string(lower.mesh.vertices.size()) + " corners of a boot are where they were, and " + std::to_string(added) + " are new");
 }
 
 int main(int argc, char** argv)

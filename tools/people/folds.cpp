@@ -105,7 +105,7 @@ Pattern pattern_of(const MeshData& mesh, uint32_t side)
 // ---- Cutting -------------------------------------------------------------------------------------------
 
 // book-begin: cut
-Worn cut(const BentPart& cloth, const Pattern& pattern, const std::vector<float>& height, const std::vector<const BentPart*>& others, const FoldRules& rules)
+Worn cut(const BentPart& cloth, const Pattern& pattern, const std::vector<char>& folds, const std::vector<float>& height, const std::vector<const BentPart*>& others, const FoldRules& rules)
 {
     Worn w{cloth, 0, 0, {}, pattern.of_corner, {}, {}};
     MeshData& mesh = w.part.mesh;
@@ -113,8 +113,9 @@ Worn cut(const BentPart& cloth, const Pattern& pattern, const std::vector<float>
     MeshData all = mesh;
     for (const BentPart* o : others) all.vertices.insert(all.vertices.end(), o->mesh.vertices.begin(), o->mesh.vertices.end());
     std::vector<uint32_t> point = points_of(all, points);
-    std::vector<char> still(points, 0);                      // where cloth ends at a wrist or a neck, nothing moves
+    std::vector<char> still(points, 0);                      // shoes; and where cloth ends at a wrist or a neck, nothing moves
     for (size_t i = mesh.vertices.size(); i < point.size(); ++i) still[point[i]] = 1;
+    for (size_t i = 0; i < mesh.vertices.size() && rules.mistake != kBreakShoes; ++i) if (!folds[w.piece[i]]) still[point[i]] = 1;
     w.point.assign(point.begin(), point.begin() + static_cast<ptrdiff_t>(mesh.vertices.size()));
     w.out.assign(points, vec3(0));
     for (size_t i = 0; i < w.point.size(); ++i) w.out[w.point[i]] += mesh.vertices[i].normal;
