@@ -46,7 +46,7 @@ endfunction()
 # 2000 Ada (2026-12-22): still 0.21/0.6 (scale 1), 0.32/0.8 (0.67), 0.41/1.6
 # (0.5); moving 0.92/5.0 and 1.67/17.8; uncover 0.72/4.5. RTX 3080 (2026-12-23):
 # 0.28/0.2, 0.38/0.5, 0.44/0.9; 1.02/5.9 and 1.84/18.1; 0.80/4.4. The two filter
-# textures differently, which changes the yardstick most of all (book, 5.1). No
+# textures differently, which changes the yardstick most of all (book, "Motion and history"). No
 # mistake below comes near: the smallest share is 1.1. The moving camera turns 4
 # degrees per frame. That our upscaler is worse there at half size than no
 # anti-aliasing at full size is true, not a loose limit: motion near thin ropes

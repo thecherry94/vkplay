@@ -1,4 +1,4 @@
-# A piece of open land: wind (book, 6.7), and air before far things (8.4). Wind (base/sway.h) in the whole renderer. The parts are tested alone: sway (tables, and both shaders on the CPU). The scene is a
+# A piece of open land: wind (book, "Wind over land"), and air before far things ("Air before the hills"). Wind (base/sway.h) in the whole renderer. The parts are tested alone: sway (tables, and both shaders on the CPU). The scene is a
 # piece of the land that make_land writes: squares of meadow, a bush and birches that are bent, oaks that only lean, a stone that does neither.
 # After changes to buffers begin with VKPLAY_GPU=none.
 set(wind_folder ${TEST_OUT}/land_patch)

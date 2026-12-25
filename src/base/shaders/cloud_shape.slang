@@ -25,7 +25,7 @@ public float remap(float x, float low, float high) { return saturate((x - low) /
 
 // Nothing below asks a question before all of its reads are on their way. A thread that waits for each read
 // before it asks for the next one takes a thousand times the time of one read, and the whole frame waits for
-// the slowest thread. With branches in here clouds cost a third more (docs/book/08-sky/03).
+// the slowest thread. With branches in here clouds cost a third more (book, "Clouds in the picture of the sky").
 // The cover is asked for by whoever calls: it hardly changes within some hundred metres.
 
 // How much cloud there is above a place: 0 none, 1 a tower.

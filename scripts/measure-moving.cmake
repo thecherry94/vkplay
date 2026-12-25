@@ -1,4 +1,4 @@
-# What do things that move cost? (docs/book/06-moving-worlds) Needs a release
+# What do things that move cost? (book, "The past of moving things") Needs a release
 # build with make_motion_scene; about half a minute.
 #
 #   cmake -P scripts/measure-moving.cmake

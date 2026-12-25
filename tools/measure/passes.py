@@ -11,7 +11,7 @@ all rounds, and for the whole frame how far the rounds lie apart. "all but upsca
 NVIDIA's network, which no version changes, and which is half of all the noise. "by the clock" is the
 time from one frame to the next: all frames, also the slow ones, divided by their number.
 A build that opens a second faster lets the card rest a second less, and then seems 1 % slower
-in every pass (book, 7.2): compare builds that open equally fast.
+in every pass (book, "Opening quickly"): compare builds that open equally fast.
 Needs the graphics card, for about 20 seconds a run. On Linux: scripts/dev.sh gpu python3 -B tools/measure/passes.py ...
 """
 import argparse
