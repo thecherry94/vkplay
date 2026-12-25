@@ -3,11 +3,11 @@
 ## Why
 
 The [people in our streets](06-a-street-full-of-people.md) wear coats of 2000 to 3400 triangles. All their folds are painted into a [normal map](../02-real-scenes/03-normal-maps-and-occlusion.md): the light bends as if there were folds, and the cloth itself is as smooth as a stove pipe. In rain, at night, nobody minds. By day, two metres away, one sees
-it at the outline. Trousers that bunch over a shoe on the inside of the picture are cut with a ruler at its edge. And a fold that is only painted throws no shadow.
+it at the outline. Trousers bunch over a shoe, and still their outline is drawn with a ruler. And a fold that is only painted throws no shadow.
 
 {{figure: figures/06-folds.png}}
 
-(The people are from Microsoft's Rocketbox library, MIT licence. To see one of them, put a text file `people.txt` beside a copy of the town: `person one man_hood`, `gait walk_neutral`, `round 31 0 -17  31 0 -30  35 0 -30  35 0 -17`. Then:)
+(The people are from Microsoft's Rocketbox library, MIT licence. To see one of them, put a text file `people.txt` beside a copy of the town, with these lines: `cast downloaded/people/people.gltf`, `person one man_hood`, `gait walk_neutral`, `round 31 0 -17  31 0 -30  35 0 -30  35 0 -17`. Then:)
 
     vkplay --model <copy>/town_person.gltf --size 1920x1080 --frames 40 \
         --camera 29.6,1.05,-19.6,-45,-4 --set renderer=2 --set upscaler=3 --set quality=1 \
@@ -50,7 +50,7 @@ joints with the same weights on both sides. So it stays one place in all movemen
 **Round where the body is round.** The new corner of a flat edge would lie inside a round arm. So it first moves out by an eighth of the edge's length times the angle between the normals at its ends, which is where a smooth curve through both ends would have its middle. Only then comes the fold.
 
 **Nothing comes through.** She wears a skirt, and above it a jacket, half a centimetre away. If the skirt has a fold there that goes out by 5 millimetres, and the jacket one that goes in, the skirt looks through. And that depends on how she stands. So the tool finds out which piece lies above which: from each corner a line goes outwards and inwards, and all lines between
-two pieces vote. Then it bends the body into 400 poses from all 98 movements and measures the room between the two layers. Each gets half of what is left above 4 millimetres. What usually lies closer than that moves in a little, folds or not.
+two pieces vote. Then it bends the body into 400 poses from all 49 movements of its sex and measures the room between the two layers. Each gets half of what is left above 4 millimetres. What usually lies closer than that moves in a little, folds or not.
 
 After that it asks again, in 1500 poses. If something below comes out further than it did without folds, the folds go at that place. In the end the worst that is left on all 14 bodies is 1.1 millimetres.
 
