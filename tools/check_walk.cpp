@@ -162,8 +162,8 @@ Report walk(Scene& scene, vec3 from, double seconds, uint32_t seed, uint32_t mis
             turned[report.turns % 6] = time;
         }
         was = pose.position, last_way = way;
-        // Nothing may stay closer to his eyes than the corners of the near plane. A thin rod that slips between the rays, or the
-        // edge of an awning beside which he jumps, does so for some frames; that is counted, and is a mistake only if it lasts for half a second.
+        // Nothing may stay closer to his eyes than the near plane. Its corners are 15.5 cm away: what is closer than that, such
+        // as a rod that slips between the rays, or a wall where he has fallen in behind a counter, is counted.
         if (frame % 4 == 0) {
             RayHit closest{.t = 0.155f};
             for (int k = 0; k < 26; ++k) {
@@ -171,11 +171,11 @@ Report walk(Scene& scene, vec3 from, double seconds, uint32_t seed, uint32_t mis
                 const vec3 d = glm::normalize(vec3(n % 3 - 1, n / 3 % 3 - 1, n / 9 - 1));
                 if (const RayHit hit = ray_nearest(scene.felt.stays, pose.position, d, 0, closest.t); hit.found) closest = hit;
             }
-            close_for = closest.found ? close_for + 1 : 0;
+            close_for = closest.found && closest.t < 0.10f ? close_for + 1 : 0;
             if (closest.found) {
                 const ModelData& m = scene.felt.model;
                 ++report.close;
-                if (close_for >= 8) report.tell("his eyes are too close to something", time, w, pose);
+                if (close_for >= 3) report.tell("his eyes are too close to something", time, w, pose);
                 report.closest = std::min(report.closest, closest.t);
                 report.what = m.materials[m.primitives[m.instances[scene.felt.stays.triangles[closest.triangle].instance].primitive].material].name;
             }

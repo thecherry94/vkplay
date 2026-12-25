@@ -362,6 +362,11 @@ void thin_things()
     at_all_rates("up a kerb, under one at 1.95 m", floor_and({{{-9, 1.95f, -9}, {9, 4, 9}}, {{-9, -1, -9}, {9, 0.30f, -2}}}), at(0, 0), 4, on, 0.05f, [](const Walk& w, int) {
         CHECK(w.highest() < 1.95f - 0.12f && w.end().z > -2.2f, "%.3f %.3f", w.highest(), w.end().z);
     });
+    std::vector<Block> steps = {{{-9, 2.6f, -9}, {9, 4, 9}}};           // stairs that end below a ceiling: up to where his head has room, and not on his knees
+    for (int i = 0; i < 12; ++i) steps.push_back({{-1, 0, -2.25f - 0.25f * static_cast<float>(i)}, {1, 0.18f * static_cast<float>(i + 1), -2 - 0.25f * static_cast<float>(i)}});
+    at_all_rates("up stairs, under one at 2.6 m", floor_and(steps), at(0, 0), 6, on, 0.05f, [](const Walk& w, int) {
+        CHECK(w.highest() < 2.6f - 0.15f && w.highest() > 2.1f && w.pose.position.y - w.end().y > 1.6f, "%.3f, feet %.3f", w.highest(), w.end().y);
+    });
     at_all_rates("a jump under one at 1.95 m", floor_and({{{-9, 1.95f, -9}, {9, 4, 9}}}), at(0, 0), 2, [](double t, const Walker&) { return FlyInput{.jump = t > 0.5 && t < 1}; }, 0.01f, [](const Walk& w, int) {
         CHECK(w.highest() < 1.95f - 0.09f && w.highest() > kEyeHeight + 0.02f, "%.3f", w.highest());
     });

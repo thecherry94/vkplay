@@ -25,7 +25,7 @@ constexpr float kKnees = 10.0f;                // 1/s: how stiff they are
 constexpr float kHardestLanding = 10.0f;       // m/s: more does not bend them any deeper
 constexpr float kPushes = 1.5f;                // m/s: how quickly a wall that is too close moves him away,
 constexpr float kShoves = 4.0f;                //   and somebody who walks into him
-constexpr float kThinnest = 0.09f;             // so much less wide he can make himself between two walls: 42 cm in all,
+constexpr float kThinnest = 0.06f;             // so much less wide he can make himself between two walls: 48 cm in all,
 constexpr float kThinner = 0.3f;               //   and so quickly, m/s
 constexpr float kSoft = 0.05f;                 // the last centimetres before somebody are soft: there he only
 constexpr float kMakesRoom = 0.08f;            //   makes room, within so many seconds
@@ -529,7 +529,7 @@ void bend(Walker& w, bool kneel, float h)
     const float pull = w.eyes_speed + kKnees * w.eyes_off, fades = std::exp(-kKnees * h);
     w.eyes_off = (w.eyes_off + pull * h) * fades;
     w.eyes_speed = (w.eyes_speed - kKnees * pull * h) * fades;
-    const float wanted = kneel ? kKneelingHeight : std::clamp(w.ceiling - kHeadRoom - w.feet.y, kKneelingHeight, kBodyHeight);
+    const float wanted = kneel ? kKneelingHeight : std::clamp(w.ceiling - kHeadRoom - w.feet.y, w.tall, std::max(w.tall, kBodyHeight));      // a ceiling never makes him kneel
     w.tall = wanted + (w.tall - wanted) * left_after(h, kKneels);
 }
 
