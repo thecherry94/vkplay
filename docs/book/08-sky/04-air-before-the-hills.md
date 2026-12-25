@@ -7,7 +7,7 @@ air looks like a model on a table.
 
 {{figure: figures/08-hills.png}}
 
-    scripts/dev.sh gpu build/linux-release/vkplay --model build/linux-release/land/land.gltf --camera 8,-11.7,-112,12,-4 --size 1920x1080
+    vkplay --model assets/made/land/land.gltf --camera 8,-11.7,-112,12,-4 --size 1920x1080
         --set time_of_day=15.5 --set day_of_year=170 --set day_speed=0 --set clouds=0.3 --set haze=0.2 --set cloud_shadows=1 --set exposure=1 --set auto_exposure=1
         --set renderer=2 --set upscaler=3 --set quality=1 --frames 60
     (above; and below it with --set air=0; both cut out)
@@ -25,9 +25,9 @@ We have that air already. [The colour of the hour](01-the-colour-of-the-hour.md)
 
 ## The details
 
-**Lost.** At the usual haze a green light loses 7 % in a kilometre and 30 % in five; red 24 % in five, blue 38 %. The hill is not only paler but redder. What the air adds is bluer, and wins.
+**Lost.** At the usual haze (`haze=0.1`) a green light loses 7 % in a kilometre and 30 % in five; red 24 % in five, blue 38 %. The hill is not only paler but redder. What the air adds is bluer, and wins.
 
-**Added.** `horizon` is no single colour: around the sun haze is far brighter than on the other side. So it has three parts. One is the same everywhere; one follows the molecules' phase function, one that of haze, and both of these are worked out in each pixel from the angle to the sun. The three are found once for each frame, on the processor, by dividing
+**Added.** `horizon` is no single colour: around the sun haze is far brighter than on the other side. So it has three parts. One is the same everywhere; one follows the [phase function](../05b-air-fire-water-glass/02-light-in-the-air.md#the-details) of the molecules, one that of haze, and both of these are worked out in each pixel from the angle to the sun. The three are found once for each frame, on the processor, by dividing
 the light that a kilometre of air scatters by the light that it loses.
 
 {{code: src/base/air.cpp#air-near}}

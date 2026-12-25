@@ -256,8 +256,8 @@ The four mistakes are 28 to 166 % off.
 {{figure: figures/05-lamps.png}}
 
 What a person sees is the picture after the filter, and in motion. Swim on four flights through the
-court (`tools/films/films.py`, on the RTX 2000 Ada; the figure shows a frame of the first with our
-filter):
+court (`tools/films/films.py`, on the RTX 2000 Ada; the figure shows frame 80 of the first with our
+filter, made again in the court of today):
 
 | flight | our filter, by chance | chosen | Ray Reconstruction, by chance | chosen |
 |---|---|---|---|---|
