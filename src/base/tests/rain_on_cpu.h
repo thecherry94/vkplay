@@ -7,7 +7,6 @@
 #include "base/tests/cpu_shader.h"
 #include "base/tests/denoiser_on_cpu.h"   // CpuGBuffer
 
-#include <bit>
 
 extern "C" void cs_rain_light(CpuGroups* groups, void* entry_parameters, void* globals);
 extern "C" void cs_rain_rows(CpuGroups* groups, void* entry_parameters, void* globals);
@@ -52,7 +51,12 @@ public:
     }
     const RainMap& map() const { return map_; }
     // How many rows of drops are kept for a direction.
-    uint32_t rows_in(uint32_t direction) const { return std::bit_cast<uint32_t>(rows_[size_t{direction} * kRainRows].w); }
+    uint32_t rows_in(uint32_t direction) const
+    {
+        uint32_t count = 0;
+        while (count + 1 < kRainRows && glm::length(glm::vec2(rows_[size_t{direction} * kRainRows + count])) < 1e5f) ++count;
+        return count;
+    }
 
 private:
     RainMap map_;

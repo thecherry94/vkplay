@@ -49,14 +49,15 @@ std::vector<Drop> drops_along(const RainMap& map, double amount, double clock, d
             if (r.z >= amount) continue;
             const dvec2 line = (dvec2(x, z) + 0.1 + 0.8 * dvec2(r)) * 0.25;
             const double t = glm::dot(line - from, along) / glm::dot(along, along);
-            if (t <= 0.4 || t >= std::min(seen, 12.0)) continue;
-            const double y = o.y + t * way.y, row = 3 * (y + 8 * std::fmod(clock, 256.0)) + 7 * r.x + 3 * r.y, falling = (row - std::floor(row)) * 2;    // 1/3 m apart, 1/6 m long
+            const double first = 7 * r.x + 3 * r.y, reach = 7 + 5 * (first - std::floor(first));       // each row fades out in a distance of its own
+            if (t <= 0.4 || t >= std::min(seen, reach)) continue;
+            const double y = o.y + t * way.y, row = 3 * (y + 8 * std::fmod(clock, 256.0)) + first, falling = (row - std::floor(row)) * 2;    // 1/3 m apart, 1/6 m long
             const dvec3 own = rain_random(x, z, 1 + static_cast<uint32_t>(static_cast<int64_t>(std::floor(row)) & 1023));
-            const double width = drop_width(pixel, t), miss = std::abs(((line - from).x * along.y - (line - from).y * along.x) / glm::length(along) + 0.012 * (own.y - 0.5) * (falling - 0.5));
+            const double width = drop_width(pixel, t), miss = std::abs(((line - from).x * along.y - (line - from).y * along.x) / glm::length(along) + 0.008 * (own.y - 0.5) * (falling - 0.5));
             if (miss >= width) continue;
             if (falling >= 1 || !open_to_sky(map, glm::vec3(line.x + lean.x * y, y, line.y + lean.y * y))) continue;
             const double clear = std::clamp((t - 0.4) / 1.1, 0.0, 1.0);
-            found.push_back({t, 0.003 / width * (1 - miss / width) * 4 * falling * (1 - falling) * (0.15 + 0.85 * own.x * own.x) * clear * clear * (3 - 2 * clear) * (1 - t * t / 144)});
+            found.push_back({t, 0.003 / width * (1 - miss / width) * 4 * falling * (1 - falling) * (0.15 + 0.85 * own.x * own.x) * clear * clear * (3 - 2 * clear) * (1 - t * t / (reach * reach))});
         }
     }
     std::sort(found.begin(), found.end(), [](const Drop& a, const Drop& b) { return a.distance < b.distance; });
@@ -302,7 +303,7 @@ void falls()
             sum += some.rows_in(i);
             most = std::max(most, some.rows_in(i));
         }
-        expect(most <= kRainRows && (height < 1000 || sum / kRainDirections < 8), text("a picture %u pixels high: %.1f rows of drops for each pixel instead of 60 squares, at most %u", height, sum / kRainDirections, most));
+        expect(most <= kRainRows && (height < 1000 || sum / kRainDirections < 8), text("a picture %u pixels high: %.1f rows of drops for each pixel instead of 70 squares, at most %u", height, sum / kRainDirections, most));
     }
 
     // Nothing falls: bit for bit the picture without rain.
@@ -442,7 +443,8 @@ void shines()
     expect(worst < 0.05, text("in white light each drop adds what it should: off by %.4f", worst));
 
     // By the light of two lamps: the mean of the picture against the exact
-    // light at every drop. Cells of half a metre cannot do better than about.
+    // light at every drop. Cells of 0.7 metres cannot do better than about, and in a picture as coarse as this one a
+    // pixel meets a dozen drops, but asks for the light of the brightest alone.
     static const World lamps = lamp_world();
     Shot neon = {.world = lamps, .pose = {.position = {0, 1.7f, 2}, .fov_y = 50}, .surface = 0, .frames = 300};
     const ViewRays v = view_of(neon.pose, kPicture);
@@ -472,8 +474,8 @@ void shines()
         return all_light(draw(neon, lit)) / right - 1;
     };
     const double off = off_by(0), scattered = off_by(681);
-    expect(std::abs(off) < 0.15, text("lit by two lamps behind the rain: %+.1f %% of the exact light", 100 * off));
-    expect(scattered < -0.3, text("as if drops threw light to all sides (681): %+.1f %%", 100 * scattered));
+    expect(std::abs(off) < 0.2, text("lit by two lamps behind the rain: %+.1f %% of the exact light", 100 * off));
+    expect(scattered < 2 * off, text("as if drops threw light to all sides (681): %+.1f %%", 100 * scattered));
 
     // Somebody walks 16 metres to the same place: cells come into reach, others are left behind.
     const auto after_a_walk = [&](uint32_t mistake) {
@@ -492,8 +494,8 @@ void shines()
         return all_light(picture) / right - 1;
     };
     const double walked = after_a_walk(0), left_behind = after_a_walk(680);
-    expect(std::abs(walked) < 0.2, text("the same after a walk: %+.1f %%", 100 * walked));
-    expect(std::abs(left_behind) > 0.3, text("with the light of cells that were left behind (680): %+.1f %%", 100 * left_behind));
+    expect(std::abs(walked - off) < 0.05, text("the same after a walk: %+.1f %%", 100 * walked));
+    expect(std::abs(left_behind - off) > 0.2, text("with the light of cells that were left behind (680): %+.1f %%", 100 * left_behind));
 }
 
 // ---- Harmless whatever comes ------------------------------------------------------------

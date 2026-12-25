@@ -53,7 +53,8 @@ passes within a centimetre or so.
 And all pixels above each other cross the same squares, since from above they look
 the same way. So the walk is done once for each of 8192 directions of the compass, and the rows
 that come close are written down, the nearest first. A pixel in a picture of 1080 rows then
-asks 6 rows on average, not 70 squares, and stops at the first that lies behind what it shows.
+asks 4 rows on average, not 70 squares, and stops at the first that lies behind what it shows.
+Each row is lost in the distance at a place of its own, between 7 and 12 metres: so there are fewer of them the further one looks, where they are thinnest, and none vanishes at once.
 
 Rain leans in the wind. Instead of leaning rows the shader leans the world the other
 way: then the rows are upright again, and all of this stays true. (How a [gust](06-fire-and-sparks.md#the-details) comes
@@ -188,12 +189,12 @@ squares per direction: every drop within reach against every pixel.
 
 | What | Result |
 |------|--------|
-| every drop at its place, hiding as much as it should | 0.0003 off on average, 0.004 at most, where white is 1 |
-| how much of the picture heavy rain hides, and light rain (0.3) | 0.38 %, 0.10 % |
-| looking under a roof, and the same without the roof | 0.05 %, 0.37 % |
-| rain in white light | 0.043 off at most: how much of an arrow is left in a cell that is lit from everywhere is chance |
-| two lamps behind the rain | 12 % darker than the exact light: that is how coarse the cells are |
-| the same after a walk of 16 metres to that place | 11 % darker |
+| every drop at its place, hiding as much as it should | 0.0003 off on average, 0.003 at most, where white is 1 |
+| how much of the picture heavy rain hides, and light rain (0.3) | 0.34 %, 0.09 % |
+| looking under a roof, and the same without the roof | 0.04 %, 0.34 % |
+| rain in white light | 0.035 off at most: how much of an arrow is left in a cell that is lit from everywhere is chance |
+| two lamps behind the rain | 18 % darker than the exact light: that is how coarse the cells are, and in the small picture of the test a pixel meets many drops and asks for the light of one |
+| the same after a walk of 16 metres to that place | 19 % darker |
 | no rain | the same picture, bit for bit |
 | every droplet of a splash, close to the ground | 0.0002 off on average, 0.001 at most |
 | splashes on a stage that has been moved away since | none |
@@ -222,8 +223,8 @@ Since the rain has four times as many drops, on an RTX 3080 at 1920×1080 from 9
 
 | | "rain" | whole frame |
 |---|---|---|
-| lane | 0.16, 0.20 | 5.55, 5.55 |
-| square | 0.19, 0.26 | 6.27, 6.26 |
+| lane | 0.17, 0.17 | 5.71, 5.69 |
+| square | 0.18, 0.20 | 6.37, 6.37 |
 
 (Today "rain light" also counts the walk for each direction. Neither waits for the other any more,
 nor for the [paths](12-the-rest-of-the-frame.md).)
@@ -287,13 +288,13 @@ another one, so some unrest comes with it.
 
 | `break=` | Mistake | How it shows |
 |---|---|---|
-| 200 | it rains through roofs | 0.0040 instead of 0.0003 off |
-| 201 | the rain stands still | 0.0026 |
-| 202 | a streak is as bright however thin it is | 0.11 |
-| 203 | rain is seen through walls | 0.0045 |
-| 680 | a cell that comes into reach keeps the light of the one that was left behind | after a walk 66 % too dark instead of 11 % |
-| 681 | drops throw light to all sides instead of being lenses | before two lamps 57 % too dark instead of 12 % |
-| 682 | close drops are as sharp as distant ones | 0.0049 |
+| 200 | it rains through roofs | 0.0037 instead of 0.0003 off |
+| 201 | the rain stands still | 0.0024 |
+| 202 | a streak is as bright however thin it is | 0.09 |
+| 203 | rain is seen through walls | 0.0035 |
+| 680 | a cell that comes into reach keeps the light of the one that was left behind | after a walk 65 % too dark instead of 19 % |
+| 681 | drops throw light to all sides instead of being lenses | before two lamps 61 % too dark instead of 18 % |
+| 682 | close drops are as sharp as distant ones | 0.0055 |
 | 204 | rings do not spread | the slope is 0.013 instead of 0.0001 off |
 | 205 | rings under a roof | 0.007 |
 | 206 | rings in the surface are softened by neighbours who look elsewhere | error 3.9 instead of 2.2 |
@@ -323,8 +324,9 @@ not about rain. We had made the drops visible, looked at the drops, and were con
         --set rain=1 --set time=5 --frames 90
     (right, cut out; left the same with the program as it was before)
 
-**Four times as many drops for the same price.** The first version with more rows of drops took 0.30 ms more. Three changes brought it back. More drops in each row instead of more rows, since a row that is passed costs the same whether two or three
-drops a metre fall in it. A stop at the first row behind the wall. And one question for the light in each pixel, in the middle of all the drops it has met, instead of one for each drop: that question reads 16 numbers from memory.
+**Four times as many drops for the same price.** The first version with more rows of drops took 0.30 ms more. Four changes brought it back. Rows that end at different distances. More drops in each row instead of more rows, since a row that is passed costs the same whether two or three
+drops a metre fall in it. A stop at the first row behind the wall. And less asking for light: once in each pixel, for the brightest of all drops it has met, instead of once for each drop, and in the one column of cells it falls through instead of between four of them. So the light jumps at the border of a column. But a drop does not fall
+from one column into the next, and that two drops side by side are not equally bright is what one expects of drops.
 
 **Light in cells of three metres.** The cells for the light had been laid over the whole ground that the map knows. In the lane that made them 81 cm wide. In the [town](../07-large-worlds/03-a-town-of-parts.md) the same number of cells had to do for a place ten times as wide, and they were 2.85 metres
 wide. Rain cannot light up before a lamp if the lamp's light is spread over three metres. Nobody noticed, since the drops were white everywhere anyway.
@@ -422,7 +424,7 @@ Work out how much of the water lies inside a ring at any moment. The test `rain_
 **1.** Far drops are as strong as near ones. Each is drawn at least as wide as a pixel, and with this mistake it does not get fainter for that. At 360 rows a drop of 3 mm is thinner
 than a pixel from a metre on, so nearly all of them are drawn too strong, and a white curtain hangs before the end of the lane.
 
-**2.** On an RTX 3080 `rain` goes from 0.20 ms to 0.07 and `rings` from 0.11 to 0.06: whoever has no drop still has to ask. `rain light` stays where it was, between 0.13 and 0.17, for it
+**2.** On an RTX 3080 `rain` goes from 0.16 ms to 0.07 and `rings` from 0.10 to 0.05: whoever has no drop still has to ask. `rain light` stays where it was, between 0.13 and 0.14, for it
 lights cells of air and not drops.
 
 **3.** 3 / 0.42² = 17 drops fall on a square metre each second, and each covers 2π · 0.22 · 0.8² / 2 · 0.064 = 0.028 m² · s. That makes 0.48 rings over every point, and with chance,
