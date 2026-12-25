@@ -212,7 +212,7 @@ const char* usage_text()
            "                       the path tracer (--set renderer=1); without it, a computed sky\n"
            "  --set <name>=<value> change a scene's setting; may be repeated. Scene model: exposure,\n"
            "                       auto_exposure (0/1), bloom (share of light a lens scatters, 0.05),\n"
-           "                       tonemapper (0-2), view (0-8), culling, depth_first (0/1), sun_azimuth,\n"
+           "                       tonemapper (0-3), view (0-8), culling, depth_first (0/1), sun_azimuth,\n"
            "                       sun_elevation, sun_strength, sun_size, shadow_rays, night (0/1) with\n"
            "                       clouds (0-1), city, city_azimuth, stars and moon; fog (share of\n"
            "                       light lost per metre, 0.02) with fog_height, fog_forward and fog_lamps\n"

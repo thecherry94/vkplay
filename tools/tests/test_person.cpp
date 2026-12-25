@@ -4,6 +4,7 @@
 
 #include "base/platform.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>

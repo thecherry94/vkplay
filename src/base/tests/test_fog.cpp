@@ -2,6 +2,7 @@
 // Every deliberate mistake must be noticed by the test it is listed with.
 #include "base/tests/air_world.h"
 
+#include <cstdlib>
 #include <limits>
 
 namespace {

@@ -19,6 +19,18 @@ inline glm::dvec3 neutral(glm::dvec3 c)
     return glm::mix(c, glm::dvec3(new_peak), g);
 }
 
+// Half of Neutral, half of the same shoulder for each colour by itself.
+inline glm::dvec3 warm(const glm::dvec3& c)
+{
+    const double lowest = std::min({c.r, c.g, c.b}), sheen = lowest < 0.08 ? lowest - 6.25 * lowest * lowest : 0.04;
+    glm::dvec3 each;
+    for (int k = 0; k < 3; ++k) {
+        const double x = c[k] - sheen;
+        each[k] = x < 0.76 ? x : 1 - 0.24 * 0.24 / (x - 0.52);
+    }
+    return 0.5 * (neutral(c) + each);
+}
+
 // Narkowicz' fit of the ACES film curve.
 inline glm::dvec3 aces(glm::dvec3 x)
 {

@@ -56,7 +56,8 @@ that come close are written down. A pixel in a picture of 1080 rows then
 asks 5 rows on average, not 60 squares.
 
 Rain leans in the wind. Instead of leaning rows the shader leans the world the other
-way: then the rows are upright again, and all of this stays true.
+way: then the rows are upright again, and all of this stays true. (How a [gust](../06-moving-worlds/05-fire-and-sparks.md#the-details) comes
+and goes, for rain, steam and sparks alike, is told later.)
 
 **Thinner than a pixel.** A drop is 3 mm wide. At 60 degrees and 1080 rows that is
 less than a pixel from 2.8 metres on. Such a drop hides as much of the pixel as it is wide: a
@@ -89,7 +90,7 @@ ground the pixel covers. Distant puddles are smooth.
 
 **Rings over a finished puddle.** A mirror image has a place of its own: as deep below the water as
 the thing stands above it, whoever looks. Water that is tilted sees another thing than its
-level neighbours. But the line from the camera to the image of *that* thing goes through the water, too, at
+level neighbours. But the line from the camera to the image of that thing goes through the water, too, at
 another place, and there the level picture shows it. So a pixel in a ring works out what it sees,
 and fetches the light from that place.
 
@@ -121,31 +122,45 @@ have just landed close to it, at most ten, and a pixel looks only at those. Befo
 asked whether there is still something: the map was made when the scene was loaded, and what has moved away
 since catches no drops.
 
-**What it leaves out.** What rain reaches is [wet](14-wet.md), but nothing gets wetter or dries. Drops run down
-[glass](18-water-that-runs.md), but not down walls, and make no splashes on what moves. Mirrors show no falling rain, and neither does the reference path tracer, which has only
+**What it leaves out.** What rain reaches is [wet](14-wet.md), but nothing gets wetter or dries. Water runs down
+[glass](18-water-that-runs.md) and drips from edges, but does not run down walls, and drops make no splashes on what moves. Mirrors show no falling rain, and neither does the reference path tracer, which has only
 the rings.
 
 ## In our code
 
+The map from above:
+
 {{code: src/base/rain_map.cpp#rain-map}}
+
+The rows of drops that lie in one direction of the compass, and what a pixel sees of a drop:
 
 {{code: src/base/shaders/rain.slang#rain-rows}}
 
 {{code: src/base/shaders/rain.slang#streak}}
 
+Splashes, found along the same directions:
+
 {{code: src/base/shaders/rain.slang#splashes}}
+
+Laying all of it over the picture, and the light that the drops get:
 
 {{code: src/base/shaders/rain.slang#rain-mix}}
 
 {{code: src/base/shaders/rain.slang#rain-light}}
 
+Rings: the slope of the water at a point.
+
 {{code: src/base/shaders/rain_rings.slang#rings}}
+
+Over the finished picture: which tiles have a ring, where a tilted piece of water finds its light, and the four looks of a pixel:
 
 {{code: src/base/shaders/rings_after.slang#rings-tiles}}
 
 {{code: src/base/shaders/rings_after.slang#rings-shift}}
 
 {{code: src/base/shaders/rings_after.slang#rings-look}}
+
+The passes for that, the last two dispatched by the GPU itself:
 
 {{code: src/base/rain.cpp#draw-rings}}
 

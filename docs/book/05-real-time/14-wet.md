@@ -88,7 +88,7 @@ as large a share as the balls fill of space. (Delesse found that in 1847, for mi
 askew, so that no wall runs along it.
 
 **A stone is no drop.** A drop is round. From its middle to its rim it leans more and more, so somewhere on it there is
-always a place that mirrors a lamp: every drop shows every lamp, all at the same spot. Broken stone is flat on top, stands a little
+always a place that mirrors a lamp: every drop shows every lamp, and each at the same spot. Broken stone is flat on top, stands a little
 askew, and falls off at its edge. So each stone gets a tilt of its own, a slope of up to 0.15 along both axes, for the inner
 three quarters of its radius, and only the rim leans like that of a drop. Now a stone shows a lamp only when its tilt happens to fit.
 Few flash, most stay dark, and that is how wet asphalt sparkles.
@@ -103,8 +103,8 @@ the [cone](02-faster-paths.md) of a ray. But which roughness? The flat paint bet
 there is less of it. We take the roughness whose highlight is as bright in its middle as both together. From near and far it
 is the same to 1 %.
 
-**After a bounce** nobody sees single drops, stones or patches. What counts there is how much light comes back. So what a path of
-the real-time renderer meets after its first surface is wet *on average*: one look at the map instead of four, and
+**After a bounce.** There nobody sees single drops, stones or patches. What counts there is how much light comes back. So what a path of
+the real-time renderer meets after its first surface is wet on average: one look at the map instead of four, and
 the mean of the noise instead of the noise. Only in a [mirror](08-mirrors.md) one does look, and the reference always looks
 closely.
 
@@ -113,15 +113,23 @@ closely.
 
 ## In our code
 
+How far gusts carry rain under a roof, and how wet a place is:
+
 {{code: src/base/shaders/wet.slang#blown-in}}
 
 {{code: src/base/shaders/wet.slang#wetness}}
+
+What that does to a material, and the drops and stones on it:
 
 {{code: src/base/shaders/wet.slang#wetted}}
 
 {{code: src/base/shaders/wet.slang#round}}
 
+The short version, for what a path meets after a bounce:
+
 {{code: src/base/shaders/wet.slang#wetted-on-average}}
+
+What the map knows of the surroundings of each square:
 
 {{code: src/base/rain_map.cpp#shelter}}
 

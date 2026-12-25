@@ -7,7 +7,7 @@ free, runs the program, stops it when it takes too long, and then reads the
 system's log: a driver that had to restart says so there and nowhere else.
 Windows and Linux, nothing but Python's own library.
 
-Exit code: the program's own, or one of the four below. After 99 stop and look:
+Exit code: the program's own, or one of the five below. After 99 stop and look:
 two programs of ours have reset the driver before (2026-12-22).
 """
 import argparse
@@ -23,7 +23,7 @@ import sys
 import tempfile
 import time
 
-NOTHING_TO_RUN, NO_MEMORY, TOO_SLOW, DRIVER_EVENT = 96, 97, 98, 99
+UNFINISHED_BUILD, NOTHING_TO_RUN, NO_MEMORY, TOO_SLOW, DRIVER_EVENT = 95, 96, 97, 98, 99
 WINDOWS = os.name == "nt"
 LOCK = pathlib.Path(tempfile.gettempdir()) / "vkplay-card.lock"
 # GB. On 2026-12-23 thousands of hanging helpers of NVIDIA's driver had filled
@@ -116,6 +116,17 @@ def driver_events(since):
     return lines if WINDOWS else kernel_faults(lines)
 
 
+def unfinished_build(command):
+    """The build folder named in the command whose last build failed or still goes on: build.ps1 and dev.sh leave a mark there.
+    Its shaders may be newer than its program, and then the card reads wrong addresses."""
+    for word in command:
+        path = pathlib.Path(word)
+        for folder in (path, *path.parents):
+            if (folder / "unfinished").is_file():
+                return folder
+    return None
+
+
 def stop(process):
     """The program and all it has started: a test driver's death alone would leave the renderer running."""
     if WINDOWS:
@@ -130,6 +141,9 @@ def stop(process):
 
 def run(command, limit=600.0, out=None, events=driver_events, memory=free_memory, patience=1800.0):
     """Runs it as described above. out: a file for what it prints; otherwise it prints as usual."""
+    if folder := unfinished_build(command):
+        print(f"card: the last build in {folder} failed or is not finished, not started. Build again first")
+        return UNFINISHED_BUILD
     end = time.monotonic() + patience
     while memory()[0] < LEAST_FREE or memory()[1] < LEAST_COMMIT:
         if time.monotonic() >= end:

@@ -17,14 +17,15 @@ A *clear body* is a closed shape filled with something that light goes through: 
 At each face it meets, light is divided. One share is thrown back, the rest goes on in another direction. A bottle has four such faces on the way
 through, two for each wall.
 
-The reference lets chance decide at every face. In real time we follow one way only, that of the light that goes *through*, and it needs no
+The reference lets chance decide at every face. In real time we follow one way only, that of the light that goes through, and it needs no
 chance: at each face the direction is known. At the end stands the thing behind the bottle, and from there on it is
 treated like something seen in a [mirror](08-mirrors.md).
 
 ## The details
 
-**Snell's law** without any angle. Of the direction, the part along the face shrinks by the ratio of both indices of refraction. What is missing to a length of 1
-goes through the face. If the part along the face is already longer than 1, there is no way on: all light is thrown
+**Snell's law** needs no angle. Take the part of the direction that runs along the face, and multiply it by the ratio of the two [indices of
+refraction](20-water-one-looks-into.md#the-idea): it shrinks on the way into the glass and grows on the way out. What is missing to a length of 1
+goes through the face. If the part along the face has grown longer than 1, there is no way out: all light is thrown
 back. That is why the wall of a bottle shines at its edges.
 
 {{code: src/base/shaders/clear.slang#snell}}
@@ -41,11 +42,11 @@ something that glows *in* the water one cannot.
 {{code: src/base/shaders/pathtrace.slang#cross-face}}
 
 **What is thrown back inside.** The way through leaves out what each inner face throws back. If that were simply missing, bottles would be too dark, as
-[panes](15-glass.md) once were. So it is taken to be as bright as what the face keeps out. Only where *all* light is thrown back, the ray goes that way.
+[panes](15-glass.md) once were. So it is taken to be as bright as what the face keeps out. Only where all light is thrown back, the ray goes that way.
 
 **Eight faces at most.** After that the ray looks for solid things only. That is a bottle behind a glass.
 
-**Behind a window** a pixel has three pictures: the pane's, the bottle's, and what is behind that. The images for mirrors belong to the pane then, and all
+**Behind a window.** There a pixel has three pictures: the pane's, the bottle's, and what is behind that. The images for mirrors belong to the pane then, and all
 light of the bottle goes into one.
 
 **What other rays see: nothing.** Shadows and later bounces pass clear bodies as if they were not there. A real bottle throws a coloured shadow with a bright
@@ -56,9 +57,13 @@ Also missing: glass that is rough, a liquid *in* a bottle as a body of its own, 
 
 ## In our code
 
+The way through a body to what is behind it, and the shorter one for the pool:
+
 {{code: src/base/shaders/clear_paths.slang#look-into}}
 
 {{code: src/base/shaders/clear_paths.slang#pool-alone}}
+
+What a face does to a shadow ray in the reference, and the same shares written a second way for the tracer that judges:
 
 {{code: src/base/shaders/raytrace.slang#clear-face-at}}
 
@@ -86,7 +91,7 @@ Also missing: glass that is rough, a liquid *in* a bottle as a body of its own, 
 | 503 | light is as dense inside as outside | `path_cpu_reference_break_503` |
 | 509 | what the face mirrors is added, and nothing taken away | `clear_cpu_mean_509`, `pool_cpu_low_509` |
 
-**What it costs**, RTX 3080, quality 3, 1920x1080: 0.26 to 0.30 ms before the sill, and 0.50 ms at quality 1. Scenes without glass keep their shaders, and their pictures are the same as before, bit for bit.
+**What it costs**, RTX 3080, quality 3, 1920x1080: 0.26 to 0.30 ms before the sill with the bottles of the figure above, and 0.50 ms at quality 1. Scenes without glass keep their shaders, and their pictures are the same as before, bit for bit.
 
 **What it is worth.** The [lane](10-a-street-at-night.md) has a bar with forty bottles. They became glass as well, and we filmed them, before and after, two metres away. One could
 hardly tell the films apart: small dark things before a dim wall. It cost 0.14 ms before the bar, 0.16 ms looking down the lane, where they are tiny, and 0.12 ms in the town. That is the

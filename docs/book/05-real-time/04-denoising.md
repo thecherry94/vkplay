@@ -33,13 +33,15 @@ filter keeps the **variance** of each pixel: how far single frames scatter
 around their mean.
 
 A filter of this kind is called a *denoiser*. Ours follows the plan of SVGF
-(2017) and takes ideas from NVIDIA's ReBLUR (2021).
+(2017) and takes ideas from NVIDIA's ReBLUR (2021). On NVIDIA's cards the picture is made by
+[a network](05-ray-reconstruction.md) today, which does the same work and does it better. Ours serves all others, and
+it shows what such a filter has to know.
 
 ## The details
 
 **The running mean.** Frame n counts 1/n, so the first frames give an exact
 mean instead of a slow start. From 32 frames on, old ones fade. A longer memory brings
-nothing, as the films below show.
+nothing, as the films [below](#checking-it) show.
 
 **Reading between pixels.** A moving camera makes the place in the previous
 picture fall between pixels, and what is read there in every frame is blurred a
@@ -89,19 +91,29 @@ neighbours, a sharp one gets a single frame and none.
 
 ## In our code
 
+Is it the same surface? And one more frame for the mean:
+
 {{code: src/base/shaders/denoise.slang#same-surface}}
 
 {{code: src/base/shaders/denoise.slang#running-mean}}
+
+Following what a smooth surface mirrors, and how round that surface is:
 
 {{code: src/base/shaders/denoise.slang#mirror-motion}}
 
 {{code: src/base/shaders/mirror_image.slang#curvature}}
 
+Old light that has to go:
+
 {{code: src/base/shaders/denoise.slang#anti-lag}}
+
+Which neighbours count, and the filter that runs over them four times:
 
 {{code: src/base/shaders/denoise.slang#edges}}
 
 {{code: src/base/shaders/denoise.slang#a-trous}}
+
+How wide the edge of a shadow is:
 
 {{code: src/base/shaders/denoise.slang#half-shadow}}
 
@@ -115,7 +127,7 @@ The test `denoiser_on_cpu` runs the shaders on a small calculated world whose
 light is known exactly, with noise of known size added. It checks the error,
 the mean, places without a past, a cut, light that changes, and input that
 is infinite, negative or no number at all. Seven deliberate mistakes (64 to
-70) must show. The errors, in units of light:
+70) must show; later chapters add more. The errors, in units of light:
 
 | | without | with |
 |---|---|---|
@@ -171,8 +183,8 @@ So from here on films are judged. What is right can be known in two ways:
 **Swim** is the older and simpler number. The picture is averaged over blocks of 8×8 pixels, which
 removes fine grain and keeps patches. Swim is how much a block changes from one
 frame to the next beyond what is right, in steps of 255. The two ways
-give different numbers and are not to be compared with each other. In the film above
-swim is 4.66, with [lamps chosen on purpose](06-choosing-lamps.md) it is 2.90.
+give different numbers and are not to be compared with each other. In the film from which the figure above comes,
+swim is 4.66; with [lamps chosen on purpose](06-choosing-lamps.md) it is 2.90.
 
 It has two faults. It looks at neighbouring frames only, but a patch that takes half a second to come
 and go hardly changes from one frame to the next, and those are the ones we complained about. And it
@@ -222,21 +234,22 @@ creep over a wall are 5.8 times as visible as the same ones flickering 30 times 
 as calm. A wrong shadow that sticks to a wall while the camera walks past reads 0.4, one that creeps over it 24.
 
 On real films we know some orders beforehand. A picture upscaled from more pixels has had more paths. A mean of 8
-frames is noisier than one of 32. Lamps found by chance are noisier than lamps chosen on purpose. Both numbers for the
-passage and for the shop in the night lane, on an RTX 3080. They are means of two films
+frames is noisier than one of 32. Lamps found by chance are noisier than lamps chosen on purpose. Here are both numbers for the
+passage and for the shop in the night lane, on an RTX 3080. All rows but the last are our denoiser with DLSS behind it. They are means of two films
 with different random numbers, except for the lane's first and last two rows:
 
 | | passage: swim | seen | lane: swim | seen |
 |---|---|---|---|---|
-| all pixels drawn, 1280×720 (DLAA) | 2.45 | 12.7 | 2.82 | 15.9 |
-| 44 % of them (as we play) | 2.96 | 15.8 | 3.26 | 18.8 |
+| all pixels drawn, 1280×720 | 2.45 | 12.7 | 2.82 | 15.9 |
+| 44 % of them, two thirds each way: *the usual* | 2.96 | 15.8 | 3.26 | 18.8 |
 | 25 % of them | 3.31 | 28.6 | **3.11** | 29.7 |
-| as we play, but a memory of 8 frames, not 32 | **2.87** | 18.2 | **3.17** | 20.8 |
-| as we play, but lamps by chance | 4.64 | 35.7 | 4.11 | 33.9 |
+| the usual, but a memory of 8 frames, not 32 | **2.87** | 18.2 | **3.17** | 20.8 |
+| the usual, but lamps by chance | 4.64 | 35.7 | 4.11 | 33.9 |
 | Ray Reconstruction | 1.82 | 11.5 | 1.97 | 15.0 |
 
-Three times swim calls calmer what must be noisier (bold). Seen has all of them in the right order. That it is the
-noise can be seen without a truth, too. Two films of the passage with different random numbers differ by 1.48 in swim
+Three times swim calls calmer what must be noisier (bold). Seen has all of them in the right order.
+
+That the difference is noise can be shown without a truth, too. Two films of the passage with different random numbers differ by 1.48 in swim
 with the long memory and by 1.57 with the short one, almost the same. An eye sees 11.2 and 15.0. More than
 nine tenths of that (of the squares) is slower than 3 times per second: patches that come and go, as we were told. A longer memory
 does not help further: with 60 frames an eye sees 15.9 in the passage.
@@ -278,7 +291,7 @@ counts frames and remembers how the light was split, and begins again if one of 
 fit.
 
 **One noisy pixel, drawn out to a stripe.** Behind the edge of a pillar, where a moving camera uncovers more wall in every frame, the wall
-is full of horizontal stripes. (Not repaired yet.) The camera moves by less than a pixel per frame, so a pixel that is new still
+is full of horizontal stripes. (Not repaired: since the network became the standard, work on this filter rests.) The camera moves by less than a pixel per frame, so a pixel that is new still
 overlaps a little with one that was there before. A twentieth is enough: the pixel takes over that neighbour's light and also its
 full number of frames. It hands both on to the next one, and so on. The noise of neighbours in a row is alike there (0.85, where 1 is the same), in a column much less (0.39). As a trial
 the number of frames was multiplied by the share that overlaps: 0.67 and 0.62, and an eye sees 7.6 instead of 14.1

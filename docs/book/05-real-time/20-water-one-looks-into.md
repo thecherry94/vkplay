@@ -3,7 +3,7 @@
 ## Why
 
 In the middle of the dyer's court there is a pool, and for a long time it was a black slab that mirrored. That is what a puddle
-looks like at a flat angle. But whoever stands before a pool looks *into* it. One sees its ground, nearer than it is, green with depth, and
+looks like at a flat angle. But whoever stands before a pool looks into it. One sees its ground, nearer than it is, green with depth, and
 trembling. And when the sun shines, a net of light runs over the ground.
 
 {{figure: figures/05-pool-sun.png}}
@@ -17,13 +17,14 @@ water. After one look at it beside the old slab there was nothing left to decide
 
 ## The idea
 
-Light goes slower in water than in air, by a factor of 1.333. So it changes its direction where it enters. That one
-fact makes everything that one recognises as water:
+Light goes slower in water than in air, by a factor of 1.333, the **index of refraction**. So it changes its direction where it enters: it is
+**refracted**. That one fact makes everything that one recognises as water:
 
-- What is below looks *nearer* than it is, and every wave shifts it a little.
-- The *surface mirrors* what comes flat and lets through what comes steep, as [every smooth thing](15-glass.md) does.
+- What is below looks nearer than it is, and every wave shifts it a little.
+- The surface mirrors what comes flat and lets through what comes steep, as [every smooth thing](15-glass.md) does.
 - The water takes light away on the way, the red first. Twice the way takes the same share twice.
-- Each wave is a lens for the sun. Below its back the light is gathered, below its trough it is thin. That is the net on the ground.
+- Each wave is a lens for the sun. Below its back the light is gathered, below its trough it is thin. That is the net on the ground. Such a pattern
+  of light, thrown by something that bends or mirrors it, is called a **caustic**.
 
 {{diagram: diagrams/pool-light.svg}}
 
@@ -31,7 +32,7 @@ For a path tracer the first three are easy: at the surface chance decides whethe
 fourth is the hard one. To find the sun from the ground of a pool, a path has to leave the water in just the
 direction of the sun, bent by a wave that nobody has asked. The sun is half a degree wide. One path in fifty thousand finds it.
 
-So it is done the other way round. We follow the *sun's* light down through the waves, once in every frame, and
+So it is done the other way round. We follow the sun's light down through the waves, once in every frame, and
 draw where it lands.
 
 ## The details
@@ -45,7 +46,7 @@ nothing invented. (Evan Wallace showed this in a browser in 2011.) The net has 3
 {{figure: figures/05-pool-focus.png}}
 
 **One picture for ground and walls.** The picture is not asked "how bright is this spot of the ground?" but "how much light has come in at this
-spot of the *surface*?", where still water would have let it in. From any place under water one gets there by going back along the
+spot of the surface?", where still water would have let it in. From any place under water one gets there by going back along the
 sun's bent direction. So the walls ask the same picture. On its way down light is only half gathered half way down, and that is how it is mixed.
 
 {{code: src/base/shaders/water.slang#sun-in-water}}
@@ -89,8 +90,8 @@ tile, a step further back? That is one equation for one number,
 
     x / √(x² + h²) = n · (r - x) / √((r - x)² + d²)
 
-with the height h of the eye above the water, the depth d of the tile, how far away it is, r, and the wanted x. Newton's way solves it in
-four steps. Waves are left out: they make things tremble, and that is not a way. Where more than half of the light is
+with the height h of the eye above the water, the depth d of the tile, r, how far away it is along the water, and x, how far away the line of sight enters. Newton's method solves it in
+four steps. Waves are left out: they make things tremble on the spot, and there is no movement in that to follow. Where more than half of the light is
 mirrored, the pixel gets the place and the way of [the mirror image](08-mirrors.md) instead.
 
 {{code: src/base/shaders/guides_clear.slang#enters-water}}
@@ -100,17 +101,27 @@ nothing is assumed to stand in the water. The water throws no net of light *up* 
 
 ## In our code
 
+A corner of the net, sent down to the ground:
+
 {{code: src/base/shaders/water_light.slang#carried}}
+
+What the GPU gets of the water in each frame, and how a petal lies on it:
 
 {{code: src/base/water.cpp#water-at}}
 
 {{code: src/base/water.cpp#afloat}}
 
+The foam:
+
 {{code: src/base/shaders/water.slang#foam}}
+
+The pass for all pixels that show water or solid glass, and the light that is left to chance there:
 
 {{code: src/base/shaders/clear_paths.slang#trace-clear}}
 
 {{code: src/base/shaders/clear_paths.slang#rest-of-light}}
+
+What Ray Reconstruction is told of them:
 
 {{code: src/base/shaders/guides_clear.slang#guides-clear}}
 

@@ -12,6 +12,7 @@ enum class ToneMapper : uint32_t {
     Neutral,   // Khronos PBR Neutral: base colours stay as authored, only highlights are compressed
     Aces,      // film-like contrast (Narkowicz' fit)
     None,      // cut off at 1
+    Warm,      // Neutral, but half of a bright colour is bent channel by channel: orange lamps turn yellow, not pink
 };
 
 struct Tonemap {

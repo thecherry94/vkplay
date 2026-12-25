@@ -103,7 +103,7 @@ pixels gives the normal. Nothing in it is narrower than about 4 mm, so nothing g
 the hem, with broad bands where water runs. And the hem is worn and splashed. A thing that shines everywhere alike looks
 like rubber.
 
-**Between the keys** every joint follows a spline of its own. A foot hangs below shin, thigh and
+**Between the keys.** There every joint follows a spline of its own. A foot hangs below shin, thigh and
 hips, and what each of them is off between two keys adds up. With eight keys to a step the soles sank 5.5 mm into the ground,
 with twelve 2.9 mm.
 
@@ -114,7 +114,7 @@ the figure never walks through it.
 ### The real one
 
 **Every foot bends its own piece of street.** If the whole person were turned at the hips, a foot that stands still in the recording
-would be swung around in every bend. So hips and feet are each placed where *they* are along the way, and the legs are
+would be swung around in every bend. So hips and feet are each placed where they are along the way, and the legs are
 fitted in between, as above. Standing feet stand.
 
 **Other shoes.** In the file he wears leather shoes, here rubber boots with a thicker heel. In each pose we look

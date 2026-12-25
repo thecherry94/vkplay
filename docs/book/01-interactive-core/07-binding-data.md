@@ -30,9 +30,10 @@ Vulkan since 1.4.
 ## The details
 
 **The layout is a contract.** The *descriptor set layout* and the
-*pipeline layout* state what the shaders expect: here, binding 0 a
-uniform buffer, binding 1 a texture with sampler, and 64 bytes of push
-constants for the vertex stage. The shader declares the same bindings.
+*pipeline layout* state what the shaders expect. Each descriptor has a
+number, its *binding*. Here binding 0 is a uniform buffer and binding 1 a
+texture with its sampler, and there are 64 bytes of push constants for the
+vertex stage: one 4×4 matrix. The shader declares the same bindings.
 The pipeline is built against the layout, and the same layout is named
 again when data is pushed.
 
@@ -119,7 +120,9 @@ valid matrix.
 
 ## Further reading
 
-- Vulkan specification, "Resource Descriptors"; "Push Constant Updates"
+- Vulkan specification, "Resource Descriptors", with "Push Descriptor
+  Updates" and "Push Constant Updates"
 - Slang user's guide, "Matrix Layout":
   <https://shader-slang.org/slang/user-guide/a1-01-matrix-layout.html>
-- Vulkan Guide, "Push Descriptors"
+- Vulkan Guide, "Mapping Data to Shaders":
+  <https://docs.vulkan.org/guide/latest/mapping_data_to_shaders.html>

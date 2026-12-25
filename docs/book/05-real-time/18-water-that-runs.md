@@ -44,19 +44,19 @@ or two. And the small drops on its way are gone. Each pixel can work out when: i
 from here to where it is now. A small drop that was washed away lands again a while later, each
 at a time of its own. So the track fills up again without anybody filling it.
 
-**Small drops** sit in squares of three sizes, one at most in each. Every kind of square lies askew in another way, or
+**Small drops.** They sit in squares of three sizes, one at most in each. Every kind of square lies askew in another way, or
 one would see rows. Most are 1 to 2.5 mm wide, a few up to 9 mm. All water together covers 19 % of a pane in heavy rain.
 
-**Where a pane is wet** the [map of the rain](14-wet.md) says: it knows ledges, lintels and rooms. Only the gusts count three times as strong
+**Where a pane is wet** is a question for the [map of the rain](14-wet.md): it knows ledges, lintels and rooms. Only the gusts count three times as strong
 as on stone. A wall soaks up what the usual wind brings. On glass a drop stays for minutes, so the
 strongest gust of the last minutes is still there. This is worked out once for 32 × 32 parts of each pane, on
 the side from which more rain comes. The other side is a room.
 
-**Seen from inside** the same drops hang on the far side of the glass. The line of sight then meets the flat side first and
+**Seen from inside.** From there the same drops hang on the far side of the glass. The line of sight then meets the flat side first and
 the round one last. The two bends change places, and that is all.
 
 **What is behind a drop.** To find the place in the picture, one must know how far away the thing is that the bent line hits. That is
-unknown, so the drop takes the distance of what the pixel shows without it. If the line leaves the window's
+unknown, so we take the distance of what the pixel would show without the drop. If the line leaves the window's
 frame, the way is folded back at the edge, since out there the picture shows a wall, and not what is behind it. Where somebody stands
 between the eye and the pane, nothing is fetched.
 
@@ -64,7 +64,7 @@ between the eye and the pane, nothing is fetched.
 3.2 metres they fade, and beyond that no shader even starts.
 
 **How rain runs off a roof.** The map of the rain has a height for each square of 5 cm. A square hands its
-water to the neighbour to which it falls off most steeply. That fails in hollows and on level roofs, where no neighbour is lower.
+water to that neighbour towards which the roof is steepest. That fails in hollows and on level roofs, where no neighbour is lower.
 So first everything is filled up with water, from the edges inwards, always going on from the lowest square reached so far. Then
 every square has a neighbour that is closer to an edge. At the end each edge knows how many square metres feed it. What arrives within
 13 cm runs together into one string of drops.

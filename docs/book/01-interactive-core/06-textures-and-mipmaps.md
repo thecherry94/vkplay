@@ -65,8 +65,9 @@ is mostly barriers.
 checker image covers a 20 m floor in one-metre squares.
 
 **Not every format can be blitted with filtering** on every GPU. 8-bit sRGB
-can on all desktop GPUs, so the code does not ask. Compressed formats cannot;
-their mip chains come from the file.
+can on all desktop GPUs, so the code does not ask. Compressed formats cannot.
+The textures of loaded models are compressed, so their levels are calculated on
+the CPU, see [Loading a real scene](../02-real-scenes/05-loading-gltf.md#the-details).
 
 ## In our code
 
@@ -123,4 +124,5 @@ look at the picture before touching the code.
 
 - Lance Williams, "Pyramidal Parametrics", SIGGRAPH 1983 (the origin of mipmaps)
 - Vulkan specification, "Texel Filtering" and "Image Operations Overview"
-- "The Importance of Being Linear", GPU Gems 3, chapter 24
+- "The Importance of Being Linear", GPU Gems 3, chapter 24:
+  <https://developer.nvidia.com/gpugems/gpugems3/part-iv-image-effects/chapter-24-importance-being-linear>
