@@ -102,7 +102,8 @@ void moving_lamps(MovingScene& scene, const ModelData& data, const LightListData
     scene.lamp_shapes.clear();
     scene.first_lamp = static_cast<uint32_t>(list.lights.size());
     if (scene.objects.empty()) return;
-    while (scene.first_lamp > 0 && list.lights[scene.first_lamp - 1].instance >= scene.first_instance) --scene.first_lamp;
+    // Down to the flames, which stand first and belong to no instance.
+    while (scene.first_lamp > list.unseen && list.lights[scene.first_lamp - 1].instance >= scene.first_instance) --scene.first_lamp;
     scene.lamps.assign(list.lights.begin() + scene.first_lamp, list.lights.end());
     for (const LightTriangle& l : scene.lamps) {
         const Primitive& p = data.primitives[data.instances[l.instance].primitive];

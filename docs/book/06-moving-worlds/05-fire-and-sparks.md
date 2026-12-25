@@ -381,6 +381,9 @@ That was not enough either. In that file lay the vertex shaders, too, unused. Th
 
 **One name for two winds.** The clouds had got a setting `wind`, in metres per second, while this chapter was written on another branch and called its gusts `wind` as well. Git merged both without a conflict, everything compiled, and all tests passed, for a scene asks for its settings one after the other: the gusts came first, and the wind of the clouds could not be set any more. Now it is `cloud_wind`, and the test `settings_once` looks for names that are taken twice.
 
+**A flame that was taken for a lamp that moves.** Lamps that move are the last ones of the list, and where they begin was found by walking back from its end for as long as a lamp belongs to a thing that moves. A flame belongs to nothing. The number for nothing is the largest there is, and so it also counted as
+"later than the first thing that moves". In all our scenes the walk had ended before, at a lamp that stands still. One without such a lamp crashed while it was opened.
+
 ## Further reading
 
 - Robert Kraichnan, *Diffusion by a Random Velocity Field*, Physics of Fluids, 1970: turbulence as a sum of waves
