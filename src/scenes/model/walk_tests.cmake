@@ -6,7 +6,7 @@
 set(models ${CMAKE_SOURCE_DIR}/assets/models)
 set(lane ${models}/night_alley/night_alley.gltf)
 
-# Never into a wall, never below the ground, never stuck for good. In a debug build a tenth of the time.
+# Never into a wall, never below the ground, never stuck for good, and hardly ever trembling. In a debug build a tenth of the time.
 set(minutes 60)
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
     set(minutes 5)
@@ -19,10 +19,12 @@ foreach(scene lane court town)
     add_test(NAME walk_${scene} COMMAND check_walk ${models}/${file} minutes=${minutes} seed=1 ${walk_${scene}})
     set_tests_properties(walk_${scene} PROPERTIES TIMEOUT 600 PROCESSORS 4)
 endforeach()
-# Without rays from above nobody notices rails, tables and awnings.
-list(POP_FRONT walk_lane)
-add_test(NAME walk_lane_break_585 COMMAND check_walk ${lane} minutes=20 break=585 from=0.1,1.15,4.9 from=0,1.6,-3 from=0.2,1.6,-9 from=0,1.7,-14 from=3,1.6,-18)
-set_tests_properties(walk_lane_break_585 PROPERTIES PASS_REGULAR_EXPRESSION "FAIL his eyes are too close" TIMEOUT 600 PROCESSORS 4)
+# 585: without rays from above nobody notices rails, tables and awnings. 580: walls are as far away as they were when he asked.
+foreach(mistake "585;he (went through something|is in the ground)" "580;he trembles too often")
+    list(POP_BACK mistake says)
+    add_test(NAME walk_lane_break_${mistake} COMMAND check_walk ${lane} minutes=30 break=${mistake} from=0.1,1.15,4.9 from=0,1.6,-3 from=0.2,1.6,-9 from=0,1.7,-14 from=3,1.6,-18)
+    set_tests_properties(walk_lane_break_${mistake} PROPERTIES PASS_REGULAR_EXPRESSION "FAIL ${says}" TIMEOUT 600 PROCESSORS 4)
+endforeach()
 # The script of the film leads through nothing, and along a wall.
 add_test(NAME walk_by_script COMMAND check_walk ${models}/town/town.gltf walk=${models}/town/on_foot.txt)
 set_tests_properties(walk_by_script PROPERTIES TIMEOUT 300)

@@ -24,6 +24,7 @@ constexpr float kKnees = 10.0f;                // 1/s: how stiff they are
 constexpr float kHardestLanding = 10.0f;       // m/s: more does not bend them any deeper
 constexpr float kPushes = 1.5f;                // m/s: how quickly a wall that is too close moves him away,
 constexpr float kShoves = 4.0f;                //   and somebody who walks into him
+constexpr float kSqueezes = 0.09f;             // so much thinner he can make himself between two walls: 42 cm in all
 constexpr float kSoft = 0.05f;                 // the last centimetres before somebody are soft: there he only
 constexpr float kMakesRoom = 0.08f;            //   makes room, within so many seconds
 constexpr float kLate = 0.12f;                 // seconds by which a jump may come too late, or too early
@@ -451,11 +452,12 @@ void move_sideways(Walker& w, const Footing& stood, vec2 wish, float h)
     const vec2 free = at;
     make_room(w, at, h);
     push_away(w, at, velocity);
-    // Two walls that leave no room between them: no further, unless it gets better.
+    // Two walls that leave no room between them: he makes himself thin, bit by bit, but only so much. Further on only if it
+    // gets better.
     const auto walls = std::span(w.walls).first(w.wall_count);
     vec2 unused(0);
     const float deep = deepest(w, walls, at, unused);
-    if (deep > 0.004f && deep > deepest(w, walls, before, unused) && w.mistake != kBreakWallsFirst) at = before, velocity = vec2(0);
+    if (const float was = deepest(w, walls, before, unused); deep > was + (deep < kSqueezes ? 0.2f * h : 0.0f) && deep > 0.004f && w.mistake != kBreakWallsFirst) at = before, velocity = vec2(0);
     const float most = glm::distance(free, before) + (deepest(w, std::span(w.moving).first(w.moving_count), free, unused) > 0 ? kShoves : kPushes) * h, much = glm::distance(at, free);
     if (much > most) at = free + (at - free) * (most / much);
     // Nor further than he knows, if the answers do not come.

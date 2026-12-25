@@ -56,6 +56,11 @@ The *deepest* first: it is the piece right beside him. The first version took th
 
 **Edges.** A ray that falls onto a table knows how high the table is, but not where it begins. The edge is somewhere between this ray and the one before. So in the next frame one more ray goes out in that direction, a centimetre and a half below the height of the table top. It meets the edge itself.
 
+**He remembers what he has touched.** A lamp post is found by every ray that goes its way. A spoke of a bicycle, a sleeve or the handle of a jug is found by one ray now and by none a step later, because the rays move along with him. Whoever pushes against such a thing is held up, gets on, is held up again. It looks as if he trembled. So he keeps up to 128 points of what was thin and close.
+What stays where it is he remembers as long as it is within reach, and what can move for 0.15 seconds. If the same place is found again, a few millimetres to one side, the old one counts. What one touches must not move.
+
+And somebody who has not moved for a quarter of a second is a wall like others, until he does.
+
 **People** are not walls. Each ray gives two answers: the nearest thing that stays where it is, and, if it comes earlier, the nearest thing that can move. First those that move push, then the walls, so that the walls have the last word. Nobody can push the walker into one. If
 somebody comes along who is stronger than the space that is left, he walks through the camera. That is bad, but he is a recording and cannot see us.
 
@@ -98,6 +103,10 @@ What he makes of the answers:
 The ramp:
 
 {{code: src/base/walker.cpp#ramp}}
+
+What he remembers:
+
+{{code: src/base/walker.cpp#remember}}
 
 Walls push:
 
@@ -155,7 +164,7 @@ And the script of the film, once on the card and once on the processor, both wit
 
 | N | Mistake | Noticed by |
 |---|---|---|
-| 580 | an answer is a distance from where he is *now* | `walker` |
+| 580 | an answer is a distance from where he is *now* | `walker`, `walk_lane_break_580` |
 | 581 | his feet are on the highest point below them | `walker` |
 | 582 | whoever touches a wall stops | `walker` |
 | 583 | speed grows by the same share in every frame | `walker` |
@@ -167,7 +176,7 @@ And the script of the film, once on the card and once on the processor, both wit
 | 589 | leaves and cloth are walls | `world_rays_gpu_*_break_589`, `on_foot_gpu_bar_break_589` |
 
 **What it costs.** On the RTX 3080, in the long street with 21 people about, the 490 rays take 0.014 milliseconds of a frame of 6.6, whatever the size of the picture. They run beside the paths, so the frame gets longer by about as much; three runs with and
-three without differ by more than that among themselves. The processor needs 0.02 milliseconds for all of the arithmetic. The buffers have 64 kilobytes. Whoever flies, or takes a picture, pays nothing: no ray is sent.
+three without differ by more than that among themselves. The processor needs 0.03 milliseconds for all of the arithmetic. The buffers have 64 kilobytes. Whoever flies, or takes a picture, pays nothing: no ray is sent.
 
 ## What went wrong
 
@@ -185,6 +194,10 @@ him. What is more, whoever came slowly enough did not pass at all, but pushed hi
 
 **A rubber band.** Half way up the iron stairs of the lane somebody stood still, although nothing touched him. Every other frame he went two centimetres forward and was thrown back. A ray from above had found something at a distance of 30 centimetres, just as much as he needs. But it only knows that the thing begins somewhere *before* that place. Taken at its word it pushed him back to where he had
 been when he asked. Now such an answer may stop him, but it cannot move him.
+
+**Trembling.** That was one spot, and we took it for the only one. All checks passed: nobody went through anything. Then one of them failed at a crate, and the list of places beside it read like a seismograph: three centimetres to the left, two to the right, thirty times a second. None of our checks had asked for that. When one did, it found 1200 frames in three hours of walking
+in which somebody went back and forth for the sixth time within a second. A person at the keys would have found it in a minute. There were five causes: thin things that rays miss, jars whose round side is found a centimetre further on each time, a crate that was *ground* or *wall* depending on how high he stood on the ramp in front of it, knees that are slimmer than shoulders from one millimetre to the
+next, and somebody's sleeve. TODO-TREMBLE
 
 **The stairs that nobody can climb.** They were to be the best part of the film. At their foot stands a bin. It has stood there since the lane was built, and in a hundred films nobody had noticed. A camera that flies does not care.
 

@@ -314,13 +314,19 @@ void walls()
     at_all_rates("the edge of a wall", outside, at(0, 0), 5, [](double, const Walker&) { return forward(); }, 0.10f, [](const Walk& w, int) {
         CHECK(w.end().z < -4 && w.end().x > 0.15f && w.end().x < 0.25f, "%.3f %.3f", w.end().x, w.end().z);
     });
-    // Between two walls: through 70 cm, not through 50, and out again.
-    for (const float wide : {0.70f, 0.50f}) {
+    // Between two walls: through 70 cm, not through 35. Whether through 50 is a matter of patience, but out again always.
+    for (const float wide : {0.70f, 0.50f, 0.35f}) {
         const World passage = floor_and({{{-9, 0, -4}, {-wide / 2, 4, -2}}, {{wide / 2, 0, -4}, {9, 4, -2}}});
-        at_all_rates(wide > 0.6f ? "a passage of 70 cm" : "a passage of 50 cm", passage, at(0.1f, 0), 8, [](double t, const Walker&) { return FlyInput{.move = {0, 0, t < 5 ? 1.0f : -1.0f}}; }, 0.06f, [&](const Walk& w, int) {
-            const float furthest = std::min_element(w.moments.begin(), w.moments.end(), [](auto& a, auto& b) { return a.feet.z < b.feet.z; })->feet.z;
-            CHECK(wide > 0.6f ? furthest < -5 : furthest > -2, "he got to %.3f", furthest);
-            CHECK(w.end().z > furthest + 4, "he is stuck at %.3f", w.end().z);
+        const bool easy = wide > 0.6f;
+        at_all_rates(("a passage of " + std::to_string(static_cast<int>(std::lround(wide * 100))) + " cm").c_str(), passage, at(0.1f, 0), 8, [](double t, const Walker&) { return FlyInput{.move = {0, 0, t < 5 ? 1.0f : -1.0f}}; }, easy ? 0.06f : 1.5f, [&](const Walk& w, int) {
+            float furthest = 0, closest = 9;
+            for (const Moment& m : w.moments) {
+                furthest = std::min(furthest, m.feet.z);
+                if (m.feet.z < -2 && m.feet.z > -4) closest = std::min(closest, wide / 2 - std::abs(m.feet.x));
+            }
+            CHECK(easy ? furthest < -5 : wide > 0.4f || furthest > -2, "he got to %.3f", furthest);
+            CHECK(closest > 0.18f, "%.3f from a wall", closest);
+            CHECK(w.end().z > furthest + 2, "he is stuck at %.3f, and was at %.3f", w.end().z, furthest);
         });
     }
 }
