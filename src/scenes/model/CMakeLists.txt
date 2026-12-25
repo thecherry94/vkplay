@@ -1,4 +1,4 @@
-target_sources(vkplay_scenes PRIVATE model_scene.cpp model_settings.cpp model_panel.cpp opening.cpp raster.cpp gbuffer_rays.cpp lighting.cpp surroundings.cpp air_effects.cpp)
+target_sources(vkplay_scenes PRIVATE model_scene.cpp model_settings.cpp model_panel.cpp opening.cpp raster.cpp gbuffer_rays.cpp lighting.cpp surroundings.cpp air_effects.cpp enlarging.cpp)
 
 vkplay_compile_shaders(model_shaders model.slang traced.slang lighting.slang)
 add_dependencies(vkplay_scenes model_shaders)

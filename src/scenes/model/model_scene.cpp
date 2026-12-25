@@ -1,6 +1,7 @@
 #include "scenes/model/model_scene.h"
 
 #include "scenes/model/air_effects.h"
+#include "scenes/model/enlarging.h"
 #include "scenes/model/gbuffer_rays.h"
 #include "scenes/model/lighting.h"
 #include "scenes/model/model_frame.h"
@@ -17,17 +18,13 @@
 #include "base/compute_images.h"
 #include "base/day_sky.h"
 #include "base/denoiser.h"
-#include "base/dlss.h"
-#include "base/dlss_rr.h"
 #include "base/fast_paths.h"
 #include "base/frustum.h"
 #include "base/gbuffer.h"
-#include "base/guides.h"
 #include "base/hdr_readback.h"
 #include "base/light_list.h"
 #include "base/log.h"
 #include "base/model.h"
-#include "base/motion.h"
 #include "base/moving.h"
 #include "base/moving_shadows.h"
 #include "base/night_sky.h"
@@ -35,11 +32,9 @@
 #include "base/pathtracer.h"
 #include "base/realtime_paths.h"
 #include "base/skinning.h"
-#include "base/taa.h"
 #include "base/texture_finisher.h"
 #include "base/tonemap.h"
 #include "base/unwatched.h"
-#include "base/upscaler.h"
 #include "base/vk_util.h"
 #include "base/water.h"
 #include "base/world_rays.h"
@@ -132,39 +127,24 @@ private:
     bool adding_up() const { return realtime() && settings_.add_up; }
     bool travels() const { return moving_.first_traveller != UINT32_MAX; }  // and even leave its place
     bool shadows_apart() const { return settings_.moving_shadows && travels() && realtime() && (settings_.view == 0 || settings_.view == kShadowView) && !adding_up(); }
-    // Upscaling: everything up to the light is drawn at `render_size()`, tone
-    // mapping happens at the size of the output.
-    struct Upscaling {
-        UpscalerKind kind = UpscalerKind::None;
-        int quality = 0;
-        float scale = 1.0f;
-        bool paths = false;   // Ray Reconstruction of path-traced light: without it there is no upscaling at all
-        bool realtime = false, sum = false;   // the images of renderer 2 are needed; the exact sum too
-        bool glow = false, fog = false;    // and those of the bloom and the fog
-        bool operator==(const Upscaling&) const = default;
-        // The images of these two stand alone: nobody else has to begin again.
-        bool only_effects_differ(Upscaling other) const
+    // What the images are made for. Those of the bloom and the fog stand alone: nobody else has to begin again when they come or go.
+    struct Images {
+        EnlargingWish enlarging;
+        bool realtime = false, sum = false;   // for renderer 2, and for its exact sum
+        bool glow = false, fog = false;
+        bool operator==(const Images&) const = default;
+        bool only_effects_differ(Images other) const
         {
             other.glow = glow;
             other.fog = fog;
             return *this == other;
         }
     };
-    bool make_bloom_images(Gpu& gpu) { return bloom_resize(gpu, asked_.glow ? output_size_ : VkExtent2D{}, bloom_); }
+    Images wanted_images() const;
+    bool make_bloom_images(Gpu& gpu) { return bloom_resize(gpu, asked_.glow ? enlarging_.output : VkExtent2D{}, bloom_); }
     bool make_fog_images(Gpu& gpu) { return fog_resize(gpu, asked_.fog ? hdr_.extent : VkExtent2D{}, air_.fog); }
-    Upscaling wanted_upscaling() const;
-    UpscalerKind upscaler() const { return kind_; }
-    VkExtent2D render_size() const { return hdr_.extent; }
-    template <typename T>
-    bool start(std::unique_ptr<T>& upscaler, std::unique_ptr<T> (*create)(Gpu&, std::string&, bool), const char* name,
-               bool& failed, VkExtent2D output, VkExtent2D& render);
-    bool prepare_upscaling(const SceneFrame& output);
-    SceneFrame at_render_size(const SceneFrame& output);
-    void add_motion(const SceneFrame& frame, FrameData& data);
-    const GpuImage& upscale(const ThisFrame& now);
-    bool reconstruct(const ThisFrame& now, const UpscalerInputs& inputs);
+    bool prepare_images(const SceneFrame& output);
     void find_shadows(const ThisFrame& now, const FilteredLight& light);
-    void lay_shadows(const ThisFrame& now, const GpuImage& picture);
     bool rains() const { return ::rains(air_, settings_); }
     bool burns() const { return ::burns(air_, settings_); }
     LensLight through_the_lens(const ThisFrame& now, const GpuImage& lit);
@@ -218,23 +198,10 @@ private:
     MovingShadows shadows_;       // exist only if something can move
     CameraPose start_;
     SkyMotion sky_motion_;
-    Taa taa_;
-    std::unique_ptr<Upscaler> dlss_;   // started when first asked for
-    bool dlss_failed_ = false;         // then our own takes its place
-    std::unique_ptr<RayReconstruction> reconstruction_;   // the same
-    bool reconstruction_failed_ = false;   // then DLSS does, or for path-traced light nothing
-    Guides guides_;                    // its images exist while Ray Reconstruction is used
-    bool looks_through() const { return settings_.reflections == static_cast<int>(ReflectionGuide::ThroughMirrors); }
-    Upscaling asked_;                  // what the images were made for
+    Enlarging enlarging_;
+    Images asked_;                     // what the images were made for
     bool images_ready_ = false;        // and whether that worked
-    UpscalerKind kind_ = UpscalerKind::None;   // what is really used
-    GpuImage upscaled_;           // HDR, output size; exists while there is an upscaler
-    VkExtent2D output_size_ = {};
-    uint64_t since_cut_ = 0;      // frames; the jitter starts anew after a cut
-    glm::vec2 jitter_ = {}, previous_jitter_ = {};
-    glm::vec4 depth_terms_ = {};  // of this frame, see previous_depth_terms
-    glm::vec3 depth_of_moved_ = {};
-
+    uint64_t since_cut_ = 0;      // frames
     bool by_view_rays() const { return settings_.by_view_rays(placed_triangles_ > kMostTrianglesDrawn); }
     uint32_t drawn_ = 0;   // objects drawn in the last frame
     bool fast_by_itself_ = false;   // if nobody has said anything
@@ -242,7 +209,7 @@ private:
     uint32_t fast() const { return settings_.fast_paths(fast_by_itself_, fast_built_); }
     PathSettings path_settings() const;
     PathSettings fresh_path_settings() const;
-    RealtimeSettings wanted_realtime() const { return wanted_realtime(lights_.count > 0, kind_, shadows_apart()); }
+    RealtimeSettings wanted_realtime() const { return wanted_realtime(lights_.count > 0, enlarging_.kind, shadows_apart()); }
     RealtimeSettings wanted_realtime(bool lamps, UpscalerKind upscaler, bool shadows_apart) const;
     void tell_less(const std::string& less);
     std::string less_;          // what is left out because the picture is so large; empty: nothing
@@ -252,13 +219,6 @@ private:
 
 constexpr uint32_t kScreenshotSamples = 64;
 constexpr int kBreakGuessesDry = 442;      // a deliberate mistake: guess_shaders overlooks the rain
-constexpr const char* kReconstruction = "DLSS Ray Reconstruction";
-
-void none_here(const char* upscaler, const std::string& why_not, bool& failed)
-{
-    log_info("no {}, doing without: {}", upscaler, why_not);
-    failed = true;
-}
 
 bool ModelScene::create(Gpu& gpu, const SceneInit& init)
 {
@@ -291,7 +251,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     // Shaders do not depend on the model, but for those of things that move. Others make them while this thread reads the file.
     if (!texture_table_create(gpu, table_) || !create_passes(gpu, init.target_format, file)) return false;
     if (in_day()) opening.day = std::async(std::launch::async, day_make, day_wanted(sky_, settings_, rains()));
-    if (wanted_upscaling().kind == UpscalerKind::RayReconstruction) opening_start_reconstruction(opening, gpu);
+    if (wanted_images().enlarging.kind == UpscalerKind::RayReconstruction) opening_start_reconstruction(opening, gpu);
     if (!opening_read(opening, gpu, file, settings_, init.interactive)) return false;
     opening.tell("handing it to the graphics card");
 
@@ -342,9 +302,9 @@ bool ModelScene::create_passes(Gpu& gpu, VkFormat target, const std::filesystem:
 {
     return tonemap_create(gpu, target, tonemap_) && bloom_create(gpu, bloom_) && auto_exposure_create(gpu, metered_) &&
            air_create(gpu, table_.layout, file, air_) &&
-           taa_create(gpu, taa_) && lighting_create(gpu, table_.layout, lighting_) &&
+           lighting_create(gpu, table_.layout, lighting_) &&
            pathtracer_create(gpu, table_.layout, paths_) && realtime_paths_create(gpu, table_.layout, realtime_) &&
-           denoiser_create(gpu, denoiser_) && guides_create(gpu, table_.layout, guides_) &&
+           denoiser_create(gpu, denoiser_) && enlarging_create(gpu, table_.layout, enlarging_) &&
            surroundings_create(gpu, sky_, settings_);
 }
 
@@ -358,7 +318,7 @@ void ModelScene::guess_shaders(bool flames)
     PathScene scene = {.triangles = 1, .first_triangles = 1, .shared_triangles = compact_will_be_placed(data, settings_.share_triangles), .deforms = !data.skins.empty() || std::ranges::any_of(data.meshes, [](const MeshRange& m) { return m.windy != Windy::No; }),
                        .clear = clear_, .leaves = leaves_, .panes = panes_, .moves = moves};
     scene.rain.wet = settings_.mistake == kBreakGuessesDry ? 0.0f : settings_.wet >= 0.0f ? settings_.wet : settings_.rain;
-    const RealtimeSettings settings = wanted_realtime(lamps, wanted_upscaling().kind, settings_.moving_shadows && travels && !adding_up());
+    const RealtimeSettings settings = wanted_realtime(lamps, wanted_images().enlarging.kind, settings_.moving_shadows && travels && !adding_up());
     realtime_paths_prepare(*gpu_, realtime_, realtime_features(settings, scene, travels), pool_.has_value());
 }
 // book-end: guess
@@ -426,42 +386,18 @@ bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
         log_error("cannot prepare the model for rays: {}", e.what());
         return false;
     }
-    output_size_ = output;
     since_cut_ = 0;
     if (opening_ && opening_->reconstruction.valid()) {
         StartedReconstruction made = opening_->reconstruction.get();
-        reconstruction_ = std::move(made.started);
-        if (!reconstruction_) none_here(kReconstruction, made.why_not, reconstruction_failed_);
+        enlarging_take(enlarging_, std::move(made.started), made.why_not);
     }
     opening_.reset();
-    asked_ = wanted_upscaling();
-    kind_ = asked_.kind;
-    VkExtent2D extent = output;
-    if (kind_ == UpscalerKind::RayReconstruction &&
-        !start(reconstruction_, dlss_rr_create, kReconstruction, reconstruction_failed_, output, extent)) {
-        kind_ = asked_.paths ? UpscalerKind::None : UpscalerKind::Dlss;
-    }
-    if (kind_ == UpscalerKind::Dlss && !start(dlss_, dlss_create, "DLSS", dlss_failed_, output, extent)) kind_ = UpscalerKind::Taa;
-    if (kind_ == UpscalerKind::Taa) {
-        const auto scaled = [&](uint32_t n) { return std::max(static_cast<uint32_t>(std::lround(static_cast<float>(n) * asked_.scale)), 1u); };
-        extent = {scaled(output.width), scaled(output.height)};
-    }
+    asked_ = wanted_images();
     image_destroy(gpu, hdr_);
-    image_destroy(gpu, upscaled_);
     gbuffer_destroy(gpu, gbuffer_);
-    guides_free_images(gpu, guides_);
     air_forget_size(gpu, air_);
-    if (kind_ == UpscalerKind::RayReconstruction && !guides_resize(gpu, extent, guides_)) return false;
-    if (kind_ != UpscalerKind::None &&
-        (!image_create(gpu,
-                       {.extent = output,
-                        .format = kHdrFormat,
-                        .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | kUpscalerOutputUsage |
-                                 (air_.particles.lines.empty() ? 0u : VkImageUsageFlags(VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT))},
-                       upscaled_) ||
-         (kind_ == UpscalerKind::Taa && !taa_resize(gpu, extent, output, taa_)))) {
-        return false;
-    }
+    VkExtent2D extent = output;
+    if (!enlarging_resize(gpu, enlarging_, asked_.enlarging, output, !air_.particles.lines.empty(), extent)) return false;
     return image_create(gpu,
                         {.extent = extent,
                          .format = kHdrFormat,
@@ -469,7 +405,7 @@ bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
                         hdr_) &&
            make_bloom_images(gpu) && make_fog_images(gpu) && gbuffer_create(gpu, extent, gbuffer_, moves()) && pathtracer_resize(gpu, extent, paths_) &&
            realtime_paths_resize(gpu, asked_.realtime ? extent : VkExtent2D{}, realtime_, moves(), travels(), panes_) &&
-           denoiser_resize(gpu, asked_.realtime && !asked_.sum && kind_ != UpscalerKind::RayReconstruction ? extent : VkExtent2D{}, denoiser_) &&
+           denoiser_resize(gpu, asked_.realtime && !asked_.sum && enlarging_.kind != UpscalerKind::RayReconstruction ? extent : VkExtent2D{}, denoiser_) &&
            moving_shadows_resize(gpu, asked_.realtime && !asked_.sum && travels() ? extent : VkExtent2D{}, shadows_);
 }
 
@@ -521,13 +457,13 @@ void ModelScene::tell_less(const std::string& less)
 {
     if (less == less_) return;
     less_ = less;
-    if (!less.empty()) log_warn("{}x{} pixels are too many for these settings: {}", render_size().width, render_size().height, less);
+    if (!less.empty()) log_warn("{}x{} pixels are too many for these settings: {}", hdr_.extent.width, hdr_.extent.height, less);
 }
 
 uint32_t ModelScene::least_frames() const
 {
     if (adding_up()) return settings_.samples > 0 ? static_cast<uint32_t>(settings_.samples) : kScreenshotSamples;   // one per frame
-    if (kind_ == UpscalerKind::RayReconstruction && (path_tracing() || realtime())) return kRayReconstructionJitters;
+    if (enlarging_.kind == UpscalerKind::RayReconstruction && (path_tracing() || realtime())) return kRayReconstructionJitters;
     if (!path_tracing()) return 1;
     const PathSettings settings = path_settings();
     return path_frames(hdr_.extent, settings, settings.samples > 0 ? settings.samples : kScreenshotSamples);
@@ -546,7 +482,7 @@ bool ModelScene::read_light(Gpu& gpu, FloatImage& out)
         return true;
     }
     if (picture() != Picture::Reference) {
-        const GpuImage& lit = kind_ == UpscalerKind::None ? hdr_ : upscaled_;
+        const GpuImage& lit = enlarging_.kind == UpscalerKind::None ? hdr_ : enlarging_.picture;
         return hdr_read_back(gpu, lit, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, out);
     }
     // The sum rather than hdr_, whose 16 bits are too coarse to find a small
@@ -563,69 +499,27 @@ bool ModelScene::read_light(Gpu& gpu, FloatImage& out)
     return true;
 }
 
-// ---- Upscaling ---------------------------------------------------------------
-// Deliberate mistakes (--set break=N) made here; the others are in
-// shaders/taa_core.slang and lighting.slang.
-constexpr int kBreakUpscalerGivesUp = 49;   // a fault rather than a mistake: NVIDIA's library refuses
-constexpr int kBreakJitterInMotion = 41, kBreakIgnoreCut = 43, kBreakRaysNotJittered = 46, kBreakNoMipBias = 47,
-              kBreakDenoiserIgnoresCut = 66;
+// Deliberate mistakes (--set break=N) made here.
+constexpr uint32_t kBreakDenoiserIgnoresCut = 66;
 constexpr int kBreakOldStructure = 100;     // rays meet things where they were a frame ago
 constexpr int kBreakFogBeginsAnew = 174;    // whenever the bloom comes or goes
 constexpr int kBreakNoRefit = 163;          // and bent ones as they were in the first frame. Structures stay valid, only old
 
-ModelScene::Upscaling ModelScene::wanted_upscaling() const
+ModelScene::Images ModelScene::wanted_images() const
 {
-    Upscaling wanted = {.realtime = realtime(), .sum = adding_up(), .glow = settings_.bloom.share > 0.0f,
-                        .fog = settings_.fog.density > 0.0f && !adding_up()};
-    if (settings_.upscaler == 0 || adding_up()) return wanted;
-    if (settings_.upscaler == 3 && !reconstruction_failed_) {
-        wanted.kind = UpscalerKind::RayReconstruction;
-        wanted.quality = settings_.quality;
-        wanted.paths = path_tracing();
-        return wanted;
-    }
-    // Otherwise the reference collects samples of its own and stays untouched.
-    if (path_tracing()) return wanted;
-    if (settings_.upscaler >= 2 && !dlss_failed_) {
-        wanted.kind = UpscalerKind::Dlss;
-        wanted.quality = settings_.quality;
-    } else {
-        wanted.kind = UpscalerKind::Taa;
-        wanted.scale = settings_.scale;
-    }
-    return wanted;
-}
-
-// Sets one of NVIDIA's upscalers up for this output size and says at which
-// size to render. On false there is none here (`failed`), or not at this size.
-template <typename T>
-bool ModelScene::start(std::unique_ptr<T>& upscaler, std::unique_ptr<T> (*create)(Gpu&, std::string&, bool),
-                       const char* name, bool& failed, VkExtent2D output, VkExtent2D& render)
-{
-    if (!upscaler) {
-        std::string why_not;
-        upscaler = create(*gpu_, why_not, false);
-        if (!upscaler) {
-            none_here(name, why_not, failed);
-            return false;
-        }
-    }
-    const auto quality = static_cast<UpscalerQuality>(settings_.quality);
-    const VkExtent2D size = upscaler->render_size(output, quality);
-    if (size.width == 0 || !upscaler->resize(size, output, quality)) return false;
-    render = size;
-    return true;
+    return {.enlarging = enlarging_wanted(enlarging_, settings_, adding_up()), .realtime = realtime(), .sum = adding_up(), .glow = settings_.bloom.share > 0.0f,
+            .fog = settings_.fog.density > 0.0f && !adding_up()};
 }
 
 // Settings change while frames are being drawn; the images follow here.
-bool ModelScene::prepare_upscaling(const SceneFrame& output)
+bool ModelScene::prepare_images(const SceneFrame& output)
 {
-    if (const Upscaling wanted = wanted_upscaling(); wanted != asked_) {
+    if (const Images wanted = wanted_images(); wanted != asked_) {
         vkDeviceWaitIdle(gpu_->device);
         if (images_ready_ && wanted.only_effects_differ(asked_)) {
             // The fog remembers earlier frames. The bloom coming or going is
             // no reason to forget them.
-            const Upscaling had = asked_;
+            const Images had = asked_;
             asked_ = wanted;
             if (wanted.glow != had.glow) images_ready_ = make_bloom_images(*gpu_);
             if (wanted.fog != had.fog || settings_.mistake == kBreakFogBeginsAnew) images_ready_ = make_fog_images(*gpu_) && images_ready_;
@@ -636,116 +530,6 @@ bool ModelScene::prepare_upscaling(const SceneFrame& output)
     if (output.cut) since_cut_ = 0;
     return images_ready_;
 }
-
-// book-begin: render-size
-// The frame as the passes before the upscaler see it: smaller, and shifted
-// by a fraction of a pixel. Without an upscaler it is the frame itself.
-SceneFrame ModelScene::at_render_size(const SceneFrame& output)
-{
-    SceneFrame frame = output;
-    previous_jitter_ = since_cut_ == 0 ? glm::vec2(0) : jitter_;
-    jitter_ = {};
-    if (upscaler() == UpscalerKind::None && !adding_up()) return frame;
-    frame.extent = render_size();
-    jitter_ = jitter_at(since_cut_, static_cast<float>(frame.extent.width) / static_cast<float>(output.extent.width),
-                        kind_ == UpscalerKind::RayReconstruction ? kRayReconstructionJitters : 1);
-    if (adding_up()) {   // every frame another place in the pixel, as in the path tracer
-        const uint32_t n = static_cast<uint32_t>(since_cut_) + 1;
-        jitter_ = {halton(n, 2) - 0.5f, halton(n, 3) - 0.5f};
-    }
-    frame.proj = jittered_projection(output.proj, jitter_, frame.extent);
-    frame.view_proj = frame.proj * frame.view;
-    return frame;
-}
-// book-end: render-size
-
-void ModelScene::add_motion(const SceneFrame& frame, FrameData& data)
-{
-    CameraState now = {frame.view, frame.proj, frame.camera_position}, before = frame.previous;
-    if (settings_.mistake == kBreakJitterInMotion) {
-        before.proj = jittered_projection(before.proj, previous_jitter_, frame.extent);
-    } else {
-        // Undo the shift: motion is that of the scene alone.
-        now.proj[2][0] = now.proj[2][1] = 0.0f;
-    }
-    data.motion = motion_camera(now, before, frame.extent);
-    const float wanted_bias = kind_ == UpscalerKind::None ? 0.0f
-                              : kind_ == UpscalerKind::Taa ? upscaling_mip_bias(frame.extent.width, output_size_.width)
-                                                           : upscaler_mip_bias(frame.extent, output_size_);
-    const float bias = settings_.mistake == kBreakNoMipBias ? 0.0f : wanted_bias;
-    data.jitter = {jitter_, std::clamp(bias + settings_.mip_bias, -8.0f, 8.0f), 0.0f};
-    if (settings_.mistake == kBreakRaysNotJittered) data.view = view_rays(frame.view, now.proj, frame.camera_position, frame.extent);
-    depth_terms_ = previous_depth_terms(data.motion, data.view);
-    depth_of_moved_ = previous_depth_of_moved(data.motion, data.view);
-}
-
-// From the lit picture at render size to one at output size, both HDR.
-const GpuImage& ModelScene::upscale(const ThisFrame& now)
-{
-    const SceneFrame& frame = now.frame;
-    const VkPipelineStageFlags2 compute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
-    image_barrier(frame.cmd, hdr_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, compute,
-                  VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, compute, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-    // Last read by the previous frame's tone mapping, bloom and exposure.
-    // Written by a shader, or cleared when an upscaler refuses.
-    const VkPipelineStageFlags2 writes = compute | VK_PIPELINE_STAGE_2_CLEAR_BIT;
-    const VkAccessFlags2 written = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT;
-    image_barrier(frame.cmd, upscaled_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL,
-                  kLightReaders, 0, writes, written);
-    const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "upscale");
-    const UpscalerInputs inputs = {
-        .cmd = frame.cmd,
-        .color = &hdr_,
-        .depth = &gbuffer_.depth,
-        .motion = &gbuffer_.motion,
-        .output = &upscaled_,
-        .jitter = jitter_,
-        .exposure = now.stops,
-        .reset = now.number == 0 && static_cast<int>(now.mistake) != kBreakIgnoreCut,
-        .dt = frame.dt,
-    };
-    if (kind_ == UpscalerKind::Dlss || kind_ == UpscalerKind::RayReconstruction) {
-        const bool dlss = kind_ == UpscalerKind::Dlss;
-        if (static_cast<int>(now.mistake) == kBreakUpscalerGivesUp || !(dlss ? dlss_->evaluate(inputs) : reconstruct(now, inputs))) {
-            // One black frame; the next one is made without it.
-            log_error("{} gave up; going on without", dlss ? "DLSS" : "DLSS Ray Reconstruction");
-            (dlss ? dlss_failed_ : reconstruction_failed_) = true;
-            const VkClearColorValue black = {};
-            const VkImageSubresourceRange all = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-            vkCmdClearColorImage(frame.cmd, upscaled_.image, VK_IMAGE_LAYOUT_GENERAL, &black, 1, &all);
-            memory_barrier(frame.cmd, VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, compute,
-                           VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);       // the shadows of moving things are laid over it
-        }
-    } else {
-        taa_.mistake = now.mistake;
-        taa_evaluate(taa_, inputs, depth_terms_, {moves() ? &gbuffer_.moved : nullptr, depth_of_moved_});
-    }
-    gpu_timer_end(frame.timers, frame.cmd, timer);
-    lay_shadows(now, upscaled_);
-    image_barrier(frame.cmd, upscaled_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, writes,
-                  written, kLightReaders, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-    return upscaled_;
-}
-
-// book-begin: reconstruct
-bool ModelScene::reconstruct(const ThisFrame& now, const UpscalerInputs& inputs)
-{
-    glm::mat4 proj = now.frame.proj;
-    proj[2][0] = proj[2][1] = 0.0f;   // it wants the camera without jitter
-    UpscalerInputs seen = inputs;
-    if (looks_through()) seen.depth = &guides_.depth, seen.motion = &guides_.motion;
-    return reconstruction_->evaluate({
-        .frame = seen,
-        .diffuse_albedo = &guides_.diffuse_albedo,
-        .specular_albedo = &guides_.specular_albedo,
-        .normal_roughness = &guides_.normal_roughness,
-        .specular_distance = settings_.reflections && !looks_through() ? &guides_.reflection_distance : nullptr,
-        .specular_motion = looks_through() ? &guides_.motion : nullptr,     // mirrored light moves as the pixel does
-        .view = now.frame.view,
-        .proj = proj,
-    });
-}
-// book-end: reconstruct
 
 // book-begin: move-things
 // Everything that moves, brought to where it is in this frame, for the
@@ -810,7 +594,7 @@ VkAccelerationStructureKHR ModelScene::move_things(const SceneFrame& frame)
 
 // book-begin: moving-shadows
 // The shadows of moving things are not in the light that denoisers and upscalers
-// remember. How dark they are is found before the upscaler, and laid over what
+// remember. How dark they are is found here, before the upscaler, and laid over what
 // comes out of it (base/moving_shadows.h).
 void ModelScene::find_shadows(const ThisFrame& now, const FilteredLight& light)
 {
@@ -818,14 +602,8 @@ void ModelScene::find_shadows(const ThisFrame& now, const FilteredLight& light)
     MovingShadowSettings settings = settings_.shadows;
     settings.mistake = now.mistake;
     settings.show = settings_.view == kShadowView;
-    const MovingShadowNow moment = {.frame = frame.index, .view = now.view, .jitter = jitter_, .output = output_size_, .reset = now.number == 0, .panes = panes_};
+    const MovingShadowNow moment = {.frame = frame.index, .view = now.view, .jitter = enlarging_.jitter, .output = enlarging_.output, .reset = now.number == 0, .panes = panes_};
     moving_shadows_find(*gpu_, shadows_, frame.cmd, frame.slot, frame.timers, gbuffer_, realtime_.signals, light, hdr_, moment, settings);
-}
-
-void ModelScene::lay_shadows(const ThisFrame& now, const GpuImage& picture)
-{
-    const SceneFrame& frame = now.frame;
-    if (now.shadows_apart) moving_shadows_lay(shadows_, frame.cmd, frame.slot, frame.timers, gbuffer_, picture);
 }
 // book-end: moving-shadows
 
@@ -860,7 +638,7 @@ LensLight ModelScene::through_the_lens(const ThisFrame& now, const GpuImage& lit
 bool ModelScene::draw(const SceneFrame& output)
 {
     world_rays_.asked[output.slot] = 0;       // until this frame has asked
-    if (!prepare_upscaling(output)) return false;
+    if (!prepare_images(output)) return false;
     if (surroundings_changed(sky_, settings_, rains()) && settings_.mistake != kBreakOldSky) {
         vkDeviceWaitIdle(gpu_->device);
         sums_begin_again();
@@ -897,19 +675,15 @@ bool ModelScene::draw(const SceneFrame& output)
     } else {
         rasterize(now);
     }
-    const GpuImage* lit = &hdr_;
-    if (upscaler() == UpscalerKind::None) {
-        lay_shadows(now, hdr_);
-        image_barrier(frame.cmd, hdr_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                      VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
-                      kLightReaders, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-    } else {
-        lit = &upscale(now);
-    }
-    air_lay_over(*gpu_, air_, now, gbuffer_, *lit, settings_, moving_.instances);
-    const LensLight lens = through_the_lens(now, *lit);
+    const GpuImage& lit = enlarging_.kind == UpscalerKind::None ? hdr_ : enlarge(enlarging_, now, hdr_, gbuffer_, moves(), settings_);
+    if (now.shadows_apart) moving_shadows_lay(shadows_, frame.cmd, frame.slot, frame.timers, gbuffer_, lit);
+    image_barrier(frame.cmd, lit.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                  VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                  kLightReaders, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    air_lay_over(*gpu_, air_, now, gbuffer_, lit, settings_, moving_.instances);
+    const LensLight lens = through_the_lens(now, lit);
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "tonemap");
-    tonemap_draw(tonemap_, frame.cmd, lit->view, output.target, output.extent, now.exposure,
+    tonemap_draw(tonemap_, frame.cmd, lit.view, output.target, output.extent, now.exposure,
                  static_cast<ToneMapper>(settings_.tonemapper), lens);
     gpu_timer_end(frame.timers, frame.cmd, timer);
     // book-end: renderers
@@ -919,14 +693,14 @@ bool ModelScene::draw(const SceneFrame& output)
 
 Picture ModelScene::picture() const
 {
-    if (path_tracing()) return kind_ == UpscalerKind::RayReconstruction ? Picture::FreshPaths : Picture::Reference;
+    if (path_tracing()) return enlarging_.kind == UpscalerKind::RayReconstruction ? Picture::FreshPaths : Picture::Reference;
     return !realtime() ? Picture::Drawn : settings_.add_up ? Picture::ExactSum : Picture::RealTime;
 }
 
 // Once everything has moved to its place and the sky is that of this frame.
 ThisFrame ModelScene::this_frame(const SceneFrame& output, VkAccelerationStructureKHR tlas)
 {
-    ThisFrame now = {.output = output, .frame = at_render_size(output), .picture = picture(), .number = static_cast<uint32_t>(since_cut_), .clock = clock_,
+    ThisFrame now = {.output = output, .frame = at_render_size(enlarging_, output, hdr_.extent, since_cut_, adding_up()), .picture = picture(), .number = static_cast<uint32_t>(since_cut_), .clock = clock_,
                      .mistake = static_cast<uint32_t>(settings_.mistake)};
     const SceneFrame& frame = now.frame;
     now.view = view_rays(frame.view, frame.proj, frame.camera_position, frame.extent);
@@ -942,8 +716,8 @@ ThisFrame ModelScene::this_frame(const SceneFrame& output, VkAccelerationStructu
         tell_less(realtime_settings_less(wanted_realtime(), now.realtime));
     }
     // Ray Reconstruction is told where mirrored things are; otherwise the paths know, if they look through mirrors.
-    if (kind_ == UpscalerKind::RayReconstruction ? settings_.reflections && sees_through_panes(now.picture) : now.realtime.mirrors && lit_by_paths(now.picture)) {
-        now.mirrors = kind_ == UpscalerKind::RayReconstruction ? MirrorDistance{&guides_.reflection_distance, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, true}
+    if (enlarging_.kind == UpscalerKind::RayReconstruction ? settings_.reflections && sees_through_panes(now.picture) : now.realtime.mirrors && lit_by_paths(now.picture)) {
+        now.mirrors = enlarging_.kind == UpscalerKind::RayReconstruction ? MirrorDistance{&enlarging_.guides.reflection_distance, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, true}
                                                                : MirrorDistance{&realtime_.signals.mirror_place};
     }
     // Rings are drawn over the finished picture where it is known how far away
@@ -1050,7 +824,7 @@ void ModelScene::rasterize(const ThisFrame& now)
         .options = {static_cast<uint32_t>(settings_.view <= kLastSurfaceView ? settings_.view : 0), rays_per_pixel(settings_.sun_size, settings_.shadow_rays, frame.extent),
                     now.mistake,
                     // Ray Reconstruction averages over frames; the others would show noise that changes.
-                    kind_ == UpscalerKind::RayReconstruction ? now.number : 0},
+                    enlarging_.kind == UpscalerKind::RayReconstruction ? now.number : 0},
         .night_zenith = glm::vec4(sky.zenith, 0),
         .night_horizon = glm::vec4(sky.horizon, 0),
         .night_ground = glm::vec4(sky.ground, 0),
@@ -1060,7 +834,7 @@ void ModelScene::rasterize(const ThisFrame& now)
         .air = scene.air,
         .shade = scene.shade,
     };
-    add_motion(frame, data);
+    add_motion(enlarging_, frame, settings_, data);
     buffer_write(*gpu_, frame_data_[frame.slot], &data, sizeof(data));
     const VkDeviceAddress frame_data = frame_data_[frame.slot].address;
 
@@ -1080,9 +854,9 @@ void ModelScene::rasterize(const ThisFrame& now)
     gbuffer_end(frame.cmd, gbuffer_, hdr_);
     gpu_timer_end(frame.timers, frame.cmd, timer);
 
-    if (kind_ == UpscalerKind::RayReconstruction) {
+    if (enlarging_.kind == UpscalerKind::RayReconstruction) {
         timer = gpu_timer_begin(frame.timers, frame.cmd, "guides");
-        guides_draw(guides_, frame.cmd, gbuffer_, hdr_, frame_data + offsetof(FrameData, view), frame_data + offsetof(FrameData, motion), scene,
+        guides_draw(enlarging_.guides, frame.cmd, gbuffer_, hdr_, frame_data + offsetof(FrameData, view), frame_data + offsetof(FrameData, motion), scene,
                     static_cast<ReflectionGuide>(settings_.reflections), now.mistake);
         gpu_timer_end(frame.timers, frame.cmd, timer);
     }
@@ -1129,19 +903,19 @@ FilteredLight ModelScene::put_together(const ThisFrame& now, const ViewRays& vie
 {
     const SceneFrame& frame = now.frame;
     uint32_t timer = 0;
-    if (kind_ == UpscalerKind::RayReconstruction && clear_) guides_clear(guides_, frame.cmd, gbuffer_, hdr_, realtime_.signals, now.scene, frame_data_address(frame) + offsetof(FrameData, view),
+    if (enlarging_.kind == UpscalerKind::RayReconstruction && clear_) guides_clear(enlarging_.guides, frame.cmd, gbuffer_, hdr_, realtime_.signals, now.scene, frame_data_address(frame) + offsetof(FrameData, view),
                                                                           frame_data_address(frame) + offsetof(FrameData, motion), now.mistake);
-    if (kind_ == UpscalerKind::RayReconstruction) guides_panes(guides_, frame.cmd, gbuffer_, hdr_, realtime_.signals.pane, now.scene);
+    if (enlarging_.kind == UpscalerKind::RayReconstruction) guides_panes(enlarging_.guides, frame.cmd, gbuffer_, hdr_, realtime_.signals.pane, now.scene);
     FilteredLight filtered = unfiltered(realtime_);
     // Ray Reconstruction wants the noise and removes it itself.
-    if (settings_.denoise && now.picture == Picture::RealTime && kind_ != UpscalerKind::RayReconstruction) {
+    if (settings_.denoise && now.picture == Picture::RealTime && enlarging_.kind != UpscalerKind::RayReconstruction) {
         const DenoiserInputs inputs = {
             .signals = &realtime_.signals,
             .gbuffer = &gbuffer_,
             .hdr = &hdr_,
             .now = {.frame = frame.index,
                     .view = view,
-                    .jitter = jitter_,
+                    .jitter = enlarging_.jitter,
                     .mirrors = now.realtime.mirrors,
                     .panes = panes_,
                     .sun_radius = now.light.to_sun.w,
@@ -1166,11 +940,11 @@ FilteredLight ModelScene::put_together(const ThisFrame& now, const ViewRays& vie
 void ModelScene::ui()
 {
     PanelFacts facts = {
-        .width = render_size().width,
-        .height = render_size().height,
+        .width = hdr_.extent.width,
+        .height = hdr_.extent.height,
         .too_large = less_,
-        .no_dlss = dlss_failed_,
-        .no_reconstruction = reconstruction_failed_,
+        .no_dlss = enlarging_.no_dlss,
+        .no_reconstruction = enlarging_.no_reconstruction,
         .objects = model_.draws.size(),
         .drawn = drawn_,
         .much_to_draw = placed_triangles_ > kMostTrianglesDrawn,
@@ -1210,12 +984,10 @@ void ModelScene::destroy(Gpu& gpu)
 {
     // First whatever is still being made: from the model, with our layouts.
     opening_.reset();
-    dlss_.reset();   // before everything they were handed
-    reconstruction_.reset();
+    enlarging_destroy(gpu, enlarging_);     // NVIDIA's library goes before everything it was handed
     raster_destroy(gpu, raster_);
     lighting_destroy(gpu, lighting_);
     pathtracer_destroy(gpu, paths_);
-    guides_destroy(gpu, guides_);
     realtime_paths_destroy(gpu, realtime_);
     denoiser_destroy(gpu, denoiser_);
     moving_shadows_destroy(gpu, shadows_);
@@ -1225,8 +997,6 @@ void ModelScene::destroy(Gpu& gpu)
     water_destroy(gpu, water_);
     air_destroy(gpu, air_);
     sky_motion_destroy(gpu, sky_motion_);
-    taa_destroy(gpu, taa_);
-    image_destroy(gpu, upscaled_);
     image_destroy(gpu, hdr_);
     gbuffer_destroy(gpu, gbuffer_);
     gbuffer_rays_destroy(gpu, gbuffer_rays_);

@@ -167,7 +167,7 @@ In the model scene, everything before the upscaler sees a smaller, shifted
 frame; without an upscaler it sees the frame itself, and the pictures are
 the old ones.
 
-{{code: src/scenes/model/model_scene.cpp#render-size}}
+{{code: src/scenes/model/enlarging.cpp#render-size}}
 
 ## Checking it
 
