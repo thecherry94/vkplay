@@ -1198,6 +1198,104 @@ def lamp_angles():
     return d
 
 
+def a_trous():
+    """The four passes of denoise.slang for one pixel, in one direction: who is read, and how much each counts in the end."""
+    d = Drawing(268)
+    step, middle, base, row = 11.6, 258, 62, 40
+    passes = (1, 2, 4, 8)                                       # the spacing of each
+    x = lambda i: middle + i * step
+    read = [{0}]                                                # from the result back to the noisy picture
+    for spacing in reversed(passes):
+        read.append({i + s * spacing for i in read[-1] for s in (-1, 0, 1)})
+    weights = {0: 1.0}
+    for spacing in passes:
+        spread = {}
+        for i, w in weights.items():
+            for s, share in ((-1, 0.25), (0, 0.5), (1, 0.25)):
+                spread[i + s * spacing] = spread.get(i + s * spacing, 0) + w * share
+        weights = spread
+    reach = max(weights)
+    for i, w in weights.items():
+        h = 46 * w / max(weights.values())
+        d.box(x(i) - 4, base - 8 - h, 8, h, "solid light")
+    y = lambda level: base + (len(passes) - level) * row        # level 4: the noisy picture, 0: the result
+    for level in range(len(passes)):
+        spacing = passes[len(passes) - 1 - level]
+        for i in sorted(read[level]):
+            for s in (-1, 0, 1):
+                d.line(x(i), y(level), x(i + s * spacing), y(level + 1), "line thin" + (" view" if level == 0 else " quiet"))
+        d.text(0, (y(level) + y(level + 1)) / 2 + 5, f"{spacing} apart", "small quiet")
+    for level, used in enumerate(read):
+        for i in range(-reach, reach + 1):
+            if level and i not in used:
+                d.dot(x(i), y(level), 1.4, "solid faint")
+        for i in sorted(used):
+            d.dot(x(i), y(level), 4 if level == 0 else 3, "solid view" if level < 2 else "solid")
+    d.text(0, 14, "how much each", "small light")
+    d.text(0, 31, "counts in the end", "small light")
+    d.text(middle, y(0) + 24, "one pixel of the result", "small view middle")
+    FACTS["a-trous: pixels reached to each side, reads in two directions, pixels of the square"] = (reach, 9 * len(passes), (2 * reach + 1) ** 2)
+    FACTS["a-trous: per cent that the middle counts, and the outermost, in one direction"] = (round(100 * weights[0], 1), round(100 * weights[reach], 2))
+    return d
+
+
+def alias_slots(powers):
+    """The alias table of environment.cpp for these powers: each slot's own share, and who has the rest of it."""
+    count, total = len(powers), sum(powers)
+    share = [p * count / total for p in powers]
+    own, other = [1.0] * count, list(range(count))
+    small, large = [i for i in range(count) if share[i] < 1], [i for i in range(count) if share[i] >= 1]
+    while small and large:
+        s, l = small.pop(), large[-1]
+        own[s], other[s] = share[s], l
+        share[l] -= 1 - share[s]
+        if share[l] < 1:
+            small.append(large.pop())
+    return own, other
+
+
+def alias_table():
+    """Five lamps and the table that chooses among them in one step."""
+    powers = (1, 2, 3, 5, 9)
+    own, other = alias_slots(powers)
+    count, mean = len(powers), sum(powers) / len(powers)
+    really = [(own[i] + sum(1 - own[s] for s in range(count) if other[s] == i and s != i)) / count for i in range(count)]
+    assert all(abs(r - p / sum(powers)) < 1e-12 for r, p in zip(really, powers))
+    d = Drawing(232)
+    unit, floor, wide = 18.0, 194, 28
+    kinds = ("wash view",) * 3 + ("wash normal", "wash light")
+    names = ("view",) * 3 + ("normal", "light")
+    d.text(0, 14, "five lamps", "strong")
+    d.text(232, 14, "five slots, all alike", "strong")
+    for i, p in enumerate(powers):
+        x = 4 + i * 36
+        d.box(x, floor - p * unit, wide, p * unit, kinds[i])
+        d.text(x + wide / 2, floor + 18, str(i + 1), f"small middle {names[i]}")
+        d.text(x + wide / 2, floor - p * unit - 5, str(p), "small quiet middle")
+    d.line(0, floor - mean * unit, 182, floor - mean * unit, "line thin dash quiet")
+    d.text(0, floor - mean * unit - 6, "mean", "small quiet")
+    left, tall, broad = 236, mean * unit * 1.9, 34
+    for i in range(count):
+        x = left + i * 41
+        h = own[i] * tall
+        d.box(x, floor - h, broad, h, kinds[i])
+        d.text(x + broad / 2, floor - h / 2 + 5, str(i + 1), f"middle {names[i]}")
+        if own[i] < 1:
+            d.box(x, floor - tall, broad, tall - h, kinds[other[i]])
+            d.text(x + broad / 2, floor - h - (tall - h) / 2 + 5, str(other[i] + 1), f"middle {names[other[i]]}")
+        d.box(x, floor - tall, broad, tall, "line thin")
+        d.text(x + broad / 2, floor + 18, str(i + 1), "small quiet middle")
+    number = 0.18
+    slot = int(number * count)
+    rest = number * count - slot
+    x, y = left + slot * 41, floor - rest * tall
+    d.line(x - 5, y, x + broad + 5, y, "line")
+    d.dot(x - 5, y, 3.5)
+    d.text(436, 230, f"{number} · {count} = {num(number * count)}: slot {slot + 1}, at {num(rest)}, lamp {other[slot] + 1 if rest > own[slot] else slot + 1}", "small end")
+    FACTS["alias-table: own share and the other of each slot"] = [(round(o, 2), a + 1) for o, a in zip(own, other)]
+    return d
+
+
 def reservoir_family():
     """From whom two neighbours have their samples, if each pixel asks its own past and two pixels beside it in every frame."""
     d = Drawing(272)
@@ -2460,7 +2558,7 @@ DIAGRAMS = {
     "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs,
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
     "core-bundles": core_bundles, "one-of-32": one_of_32,
-    "path-times": path_times, "frame-side-by-side": frame_side_by_side, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles,
+    "path-times": path_times, "frame-side-by-side": frame_side_by_side, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles, "a-trous": a_trous, "alias-table": alias_table,
     "region-spread": region_spread, "eye-speeds": eye_speeds, "film-noise": film_noise,
     "path-rays": path_rays, "reservoir-family": reservoir_family, "reservoir-floor": reservoir_floor,
     "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "pane": pane, "sheet": sheet, "rain-rooms": rain_rooms,

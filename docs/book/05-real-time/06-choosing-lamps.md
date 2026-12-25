@@ -41,6 +41,11 @@ Choosing one in proportion to its power must not mean walking through a
 list. An [alias table](../04-path-tracing/01-light-from-everywhere.md#the-details), as for the
 bright parts of the sky, does it in one step, however long the list is.
 
+{{diagram: diagrams/alias-table.svg}}
+
+What a strong lamp has too much fills up the slots of the weak ones. Each slot is as likely as any other and
+belongs to two lamps at most. One random number chooses the slot, and what is left of it chooses between the two.
+
 **The area cancels.** A lamp is picked with chance `area × brightness / sum`,
 and then a point on it with density `1 / area`. The product is
 `brightness / sum`: the chance per square metre does not depend on how the

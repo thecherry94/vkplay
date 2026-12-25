@@ -73,7 +73,11 @@ That case is left to [the past of moving things](../06-moving-worlds/02-the-past
 
 **The à-trous filter** ("with holes"). Nine pixels are averaged, then nine with twice the
 distance, and so on. Four passes reach 15 pixels in every direction with 36
-reads; a square of that size would have 961. A neighbour counts less if it
+reads; a square of that size would have 961.
+
+{{diagram: diagrams/a-trous.svg}}
+
+That is one direction, on an even wall. A neighbour counts less if it
 lies in another plane, faces another way, has another roughness, or differs
 in brightness by more than the noise explains. Where there is no noise,
 nothing is blurred.
