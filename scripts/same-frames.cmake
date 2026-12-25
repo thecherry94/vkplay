@@ -11,7 +11,7 @@
 # BASE=. compares a build with itself. On the RTX 3080 (driver 620.70.06, 2026-12-25) all of them repeat to the last bit, NVIDIA's DLSS and Ray
 # Reconstruction included, so no limits are needed: whatever is DIFFERENT comes from the change. Two trials with one constant changed
 # by 2 to 5 % were found: the size of the sun (0.53 to 0.54 degrees) in `day` and `changes`, a weight of our denoiser (kPull, 0.2 to 0.21) in
-# `skins`, `lane`, `lane_dlss` and `court`. All of it takes one to two minutes.
+# `skins`, `lane`, `lane_dlss` and `court`. All of it takes one to two and a half minutes.
 get_filename_component(root ${CMAKE_CURRENT_LIST_DIR} DIRECTORY)
 if(NOT BASE)
     message(FATAL_ERROR "usage: cmake -DBASE=<checkout or build before the change> -P scripts/same-frames.cmake")
@@ -49,8 +49,9 @@ function(same name kind model pose)
     if(SCENES AND NOT name MATCHES "${SCENES}")
         return()
     endif()
+    cmake_path(ABSOLUTE_PATH model BASE_DIRECTORY ${models})
     foreach(build before after)
-        execute_process(COMMAND ${vkplay_${build}} --assets ${assets} --model ${models}/${model} --camera ${pose} --size 640x360 ${ARGN}
+        execute_process(COMMAND ${vkplay_${build}} --assets ${assets} --model ${model} --camera ${pose} --size 640x360 ${ARGN}
                 --screenshot ${out}/${name}_${build}.${kind}
             WORKING_DIRECTORY ${out} OUTPUT_VARIABLE said ERROR_VARIABLE said RESULT_VARIABLE code)
         file(WRITE ${out}/${name}_${build}.txt "${said}")
@@ -100,6 +101,14 @@ same(court_dusk png ${court} --frames 32 ${walk} --set renderer=2 ${reconstructi
 same(fresh_paths pfm ${room} --frames 32 ${walk} --set renderer=1 ${reconstruction})
 # People, and the G-buffer by view rays.
 same(town png ${street} --frames 32 ${walk} --environment ${models}/town/town_sky.hdr ${night} --set people=1 --set renderer=2 ${reconstruction})
+# Open land: grass and trees in the wind, air before what is far away, shadows of clouds. The scene is not in Git, so it is made here, by the later build.
+if(EXISTS ${after}/make_land AND (NOT SCENES OR "land land_reference" MATCHES "${SCENES}"))
+    execute_process(COMMAND ${after}/make_land patch ${out}/patch OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)
+    set(meadow ${out}/patch/patch.gltf 0,1.7,11,0,2)
+    set(june --set wind=1 --set breeze=1.5 --set time_of_day=15.5 --set day_of_year=170 --set clouds=0.4 --set haze=0.6 --set cloud_shadows=1 --set exposure=1)
+    same(land png ${meadow} --frames 32 ${walk} ${june} --set renderer=2 ${reconstruction} --set auto_exposure=1)
+    same(land_reference pfm ${meadow} ${june} --set renderer=1 --set fast=1 --set samples=4 --set samples_per_frame=2 --set time=3)
+endif()
 # A day that runs.
 same(day pfm ${room} --frames 24 --set renderer=2 ${ours} --set time_of_day=17 --set day_speed=600 --set clouds=0.5)
 # Settings that change on the way, through all renderers and upscalers. What was there before is still in the memory of the last ones.
