@@ -355,18 +355,20 @@ something about the machine that they ran on, and about no other.
 
 ## Try it yourself
 
-**1. What is wrong with this rain?** Make both pictures, and compare the rain close by with that at the end of the lane.
+**1. What is wrong with this rain?** Make this picture, and a right one without `break`. Compare the rain close by with that at the end of the lane.
 
-    vkplay --model assets/models/night_alley/night_alley.gltf --environment assets/models/night_alley/night_sky.hdr
-        --camera 0.1,1.15,4.9,0,-4 --size 640x360 --frames 30 --set sun_strength=0 --set exposure=1.5
-        --set renderer=2 --set upscaler=3 --set quality=1 --set rain=1 --set time=3 --screenshot x.png
-    (and once more with --set break=202)
+    vkplay --model assets/models/night_alley/night_alley.gltf \
+        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 \
+        --camera 0.1,1.15,4.9,0,-4 --size 640x360 --frames 30 --set exposure=1.5 \
+        --set renderer=2 --set upscaler=3 --set quality=1 --set rain=1 --set time=3 \
+        --set break=202 --screenshot x.png
 
-**2. A tenth of the drops.** Three passes have to do with rain: `rain light`, `rain` and `rings`. Which of them get faster if it rains only a little, and will it be ten times?
+**2. A tenth of the drops.** Three passes have to do with rain: `rain light`, `rain` and `rings`. Which of them get faster if it rains only a little, and will it be ten times? Measure heavy rain, and then with `rain=0.1`:
 
-    vkplay --model assets/models/night_alley/night_alley.gltf --environment assets/models/night_alley/night_sky.hdr
-        --camera 0.1,1.15,4.9,0,-4 --size 1920x1080 --frames 200 --set sun_strength=0
-        --set renderer=2 --set upscaler=3 --set quality=1 --set rain=1 (then 0.1) --benchmark x.json
+    vkplay --model assets/models/night_alley/night_alley.gltf \
+        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 \
+        --camera 0.1,1.15,4.9,0,-4 --size 1920x1080 --frames 200 \
+        --set renderer=2 --set upscaler=3 --set quality=1 --set rain=1 --benchmark x.json
 
 **3. How much of a puddle moves?** Three drops per second fall into each square of 42 cm. A ring lives for 0.8 s, grows by 22 cm per second, and is a band 6.4 cm wide.
 Work out how much of the water lies inside a ring at any moment. The test `rain_rings_on_cpu` counts it (`ctest -V` shows what a test prints). Do you agree with it?
@@ -380,7 +382,7 @@ than a pixel from less than a metre on, so nearly all of them are drawn too stro
 lights cells of air and not drops.
 
 **3.** 3 / 0.42² = 17 drops fall on a square metre each second, and each covers 2π · 0.22 · 0.8² / 2 · 0.064 = 0.028 m² · s. That makes 0.48 rings over every point, and with chance,
-1 − e^(−0.48) = 38 % of the water in at least one. The test says 21 %. It only counts water that is tilted by more than 1 in 100, and a wave is level at its crests, and weak when it is old.
+$1 - e^{-0.48}$ = 38 % of the water in at least one. The test says 21 %. It only counts water that is tilted by more than 1 in 100, and a wave is level at its crests, and weak when it is old.
 
 ## Further reading
 

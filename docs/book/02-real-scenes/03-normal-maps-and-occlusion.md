@@ -302,6 +302,22 @@ all lamps, and filmed the court with the sun 3 degrees off a wall, and the lane 
 differ by 1.4 and 2.3 % on average, noise included, and side by side we could not tell them apart: light that comes in so flat is weak, and the sky and the other lamps
 drown it. So it was not built. It may be needed the day a low sun is the only light.
 
+## Try it yourself
+
+**1. Read a texel.** A texel of a normal map has 128 in red and 64 in green. Which way does the surface lean there, and by how many degrees? And what does the file most likely have in blue?
+
+**2. Which quarter is which?** View 2 shows the normals as colours: x as red, y as green, z as blue. Below the top row are two panels with coloured quarters. The left one has a map whose quarters lean
+right, left, up and down. Which is which? And what is different about the right panel, which has the same map?
+
+    vkplay --scene model --camera 0,1.5,7,0,0 --size 960x540 --set view=2 --set tonemapper=2 --screenshot x.png
+
+### Answers
+
+**1.** Green 64 is 2 · 64 / 255 − 1 = −0.498: it leans down, against the v axis, by asin 0.498 = 30°. What is left for z is $\sqrt{1 - 0.498^2}$ = 0.867, which is stored as 238.
+
+**2.** Leaning right has more red (upper left), left less red (upper right), up more green (lower left) and down less (lower right). On the right panel only the two lower quarters have changed places.
+It is a mirrored copy: left and right are exchanged for all four, but the upper two also lean the other way, and so they look as before.
+
 ## Further reading
 
 - James Blinn, "Simulation of Wrinkled Surfaces", SIGGRAPH 1978, the

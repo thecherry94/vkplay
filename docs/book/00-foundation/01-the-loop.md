@@ -116,6 +116,31 @@ compiler environment printed `'vswhere.exe' is not recognized`: the
 environment script calls `vswhere` by name and expects it on `PATH`. Fix:
 append the installer directory to `PATH` before loading.
 
+## Try it yourself
+
+**1. Four runs, four codes.** With which exit code does each of these end? Write your four numbers down, then run them, and look at `$?` after each
+(in PowerShell `$LASTEXITCODE`):
+
+    vkplay --size banana
+    vkplay --gpu no-such-gpu --list-gpus
+    vkplay --validate --inject-error validation --list-gpus
+    vkplay --list-gpus
+
+**2. The same picture twice?** This is a scene from much later: a lane at night, where umbrellas sway and light is found with random numbers.
+Run it twice, with another name for the second picture, and compare the files with `cmp a.png b.png`. How many bytes will differ?
+
+    vkplay --model assets/models/night_alley/night_alley_moving.gltf \
+        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 --set exposure=1.5 \
+        --camera 0.1,1.15,4.9,0,-4 --size 640x360 --frames 30 --set renderer=2 --screenshot a.png
+
+### Answers
+
+**1.** 2, 1, 3 and 0: a command line that makes no sense, a run that failed, one that validation complained about, and one that is right. A script need not
+read a word of the log.
+
+**2.** None. In a screenshot every frame is a sixtieth of a second after the one before, however long it took, and the random numbers follow from the number of the frame.
+So any difference between two pictures is a difference between two programs.
+
 ## Further reading
 
 - CMake presets: <https://cmake.org/cmake/help/latest/manual/cmake-presets.7.html>

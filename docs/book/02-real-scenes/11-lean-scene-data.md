@@ -263,6 +263,21 @@ parts are independent, so now all cores share them: 27 ms.
 outwards. Is that a fault? A check of 16 points in every triangle showed that
 nothing ever looks at them. They are filler between the pieces.
 
+## Try it yourself
+
+**1. Without compression.** What will the lane's textures take in the GPU's memory if they are left as they are? And which pass will get slower, the one that draws surfaces or the one that sends rays?
+Run it as it is, then with `compress_textures=0`. The log has a line "on the card in MiB".
+
+    vkplay --model assets/models/night_alley/night_alley.gltf \
+        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 \
+        --camera 0.1,1.15,4.9,0,-4 --size 1920x1080 --frames 200 --set renderer=2 \
+        --set upscaler=3 --set quality=1 --set compress_textures=1 --benchmark x.json
+
+### Answers
+
+**1.** 442 MiB instead of 111, four times as much, as the table of formats says. On an RTX 3080 `gbuffer` takes 0.31 ms instead of 0.20, since every pixel reads several textures there, finely. `paths` hardly
+notices, 2.23 instead of 2.21: its rays read coarse levels, and wait for other things.
+
 ## Further reading
 
 - Ignacio Castaño, "Computing Alpha Mipmaps", 2010:

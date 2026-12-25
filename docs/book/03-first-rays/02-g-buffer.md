@@ -214,6 +214,21 @@ around a compute pass are right. Two days later we learned that it can be asked 
 look at shaders too, see [Validation as a
 test](../00-foundation/06-validation-as-a-test.md#the-details).
 
+## Try it yourself
+
+**1. Which is which?** `view=1` to `view=6` show six of the numbers that a pixel keeps, without any light. Make all six pictures, and name them before you read on: base colour, shading normal, geometric normal,
+roughness, metalness, occlusion.
+
+    vkplay --scene model --camera 0,1.5,7,0,0 --size 960x540 --set view=1 --set tonemapper=2 --screenshot x.png
+
+**2. Two that look alike.** Two of the six are nearly the same. Where do they differ, and which of the two does a ray need that leaves the surface?
+
+### Answers
+
+**1.** 1 base colour, 2 shading normal, 3 roughness, 4 metalness, 5 occlusion, 6 geometric normal. The sky is seen in all of them, because there is no surface.
+
+**2.** Views 2 and 6 differ on the panels with a normal map: coloured quarters in the first, one even colour in the second. A ray has to start on the right side of the real triangle, and only the geometric normal knows that side.
+
 ## Further reading
 
 - Cigolle et al., "A Survey of Efficient Representations for Independent

@@ -302,6 +302,22 @@ Moonlight thrown onto the floor by rough metal is found by chance only, and
 sunlight would be just the same. The metal is now tested without a moon, and
 the moon in a scene without metal.
 
+## Try it yourself
+
+**1. By chance.** The sun is 0.53 degrees across. A ray leaves the ground in a direction chosen evenly from the half of the sky above it. How many such rays does it take, on average, to hit the sun once?
+(A cap of the radius a covers 1 − cos a of a half sphere.)
+
+**2. A night with clouds.** With `night=1` a city lies around the scene. Will the room get darker if clouds cover the sky, or brighter? Look at the floor in front, first like this and then with `clouds=1`:
+
+    vkplay --model assets/models/path_scene.gltf --camera 0,1.5,3.5,0,0 --size 480x270 --set renderer=1 \
+        --set samples=512 --set exposure=4 --set night=1 --set clouds=0 --screenshot x.png
+
+### Answers
+
+**1.** 1 − cos 0.265° = 0.0000107, once in 93 500 rays. And that one ray has to bring the light for all the others. This is the noise of 250 times the value that the table shows, and the reason why bright directions are chosen on purpose.
+
+**2.** Brighter, and warmer. The city shines on the clouds from below, and they send its light back: 4.5 times as much from overhead. By day clouds take light away; by night over a town they bring it.
+
 ## Further reading
 
 - *Physically Based Rendering*, 4th edition, sections 12.5 ([infinite area
