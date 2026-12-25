@@ -15,12 +15,12 @@ How many? A square metre of meadow has a thousand blades. A lime has a hundred t
 
 ## The idea
 
-**A ray does not mind.** To find what it hits it goes down a [tree of boxes](../03-first-rays/01-acceleration-structures.md), and a thousand times as many triangles make that tree only ten steps deeper. So the number of triangles that stand there hardly matters. What matters is how many are stored: six million here. They have to fit into memory, and, more than that, into the small fast memory
+**A ray does not mind.** To find what it hits it goes down a [tree of boxes](../03-first-rays/01-acceleration-structures.md), and a thousand times as many triangles make that tree only ten steps deeper. So the number of triangles that stand there hardly matters. What matters is how many are stored: six and a half million here. They have to fit into memory, and, more than that, into the small fast memory
 close to where rays are calculated.
 
 So everything in this land is a repetition, and the whole art is to choose what is repeated:
 
-1. **Of near things a few pieces, placed often.** 42 different squares of meadow, one metre each, are placed 25,000 times: turned by quarter turns, scaled in height, leaning, following the slope.
+1. **Of near things a few pieces, placed often.** 56 different squares of meadow, one metre each, are placed 36,000 times: turned by quarter turns, scaled in height, leaning, following the slope.
 2. **Of far things fewer leaves, but larger ones.** Not other things, not pictures: the same trees.
 3. **How fine something is depends on where people walk,** not on where the camera is. So nothing is ever exchanged while one looks at it.
 
@@ -38,9 +38,9 @@ Eight times the triangles, and a quarter less time.
 
 **How large a square?** Grass that is cut into pieces overlaps at the seams, and where boxes overlap a ray must look into both. So large squares should be faster. They are not: with squares of one metre the paths took 1.51 ms, with eight metres 2.12. All rays read the same few megabytes again and again when little is stored. That outweighs the seams.
 
-**A share of the leaves.** Take a quarter of the leaves away and make the others larger by √(4/3), and just as much light gets through the crown. Robert Cook and others found that in 2007 for a film. At 18, 130 and 480 metres from the track a lime goes from 1.3 million triangles to 203,000, then 53,000, then 11,000. Beyond that a whole piece of wood, 46 metres wide, is one object.
+**A share of the leaves.** Take a quarter of the leaves away and make the others larger by √(4/3), and just as much light gets through the crown. Robert Cook and others found that in 2007 for a film. At 18, 130 and 480 metres from the track a lime goes from 1.3 million triangles to 203,000, then 53,000, then 11,000. Grass thins out in the same way at 12, 30 and 66 metres. Beyond that a whole piece of wood, 46 metres wide, is one object.
 
-**A place has more than a position.** 125,000 things are placed. (The card counts 150,000 objects, since a tree is two: its wood and its leaves.) As objects of a glTF file, each with its line of text, that would be a file of 30 MB, and slow to read. The extension `EXT_mesh_gpu_instancing` puts them into lists of numbers: position, turn, scale. We add two of our own, which others ignore: how much the ground rises here, along x and z, and how far a plant leans. A square of meadow on a slope is not tilted. It is
+**A place has more than a position.** 185,000 things are placed. (The card counts 210,000 objects, since a tree is several: its wood, its twigs and its leaves.) As objects of a glTF file, each with its line of text, that would be a file of 45 MB, and slow to read. The extension `EXT_mesh_gpu_instancing` puts them into lists of numbers: position, turn, scale. We add two of our own, which others ignore: how much the ground rises here, along x and z, and how far a plant leans. A square of meadow on a slope is not tilted. It is
 sheared: its feet go up and down with the ground, and its blades go on standing upright.
 
 **Trees grow.** A crown is a cloud of points that want light. Twigs grow towards the nearest ones, each point that is reached disappears, and so on until none is left (Runions and others 2007). The thickness of a branch follows from what hangs on it. A lime, an oak, a birch and a bush differ in a table of thirty numbers: the shape of the cloud, how far twigs droop, how
@@ -101,20 +101,21 @@ The rest is in `tools/land`, one file for each kind of thing.
 begins in the very point where a stalk ends. Thirteen damages can be done to the scene first, and each must be noticed (`land_check_catches_*`).
 `land_is_made_the_same` makes it a second time and compares every byte.
 
-**On foot.** [Somebody who walks](../09-in-the-world/01-on-foot.md) feels every triangle, and here he would stand in a wall of blades. So the materials of grass, flowers, leaves, water and twigs say that a body goes through them. Twigs are all wood that begins with less than 3.6 centimetres; what is thicker holds him up. Of the 150,000 objects 25,000 can be felt. Three hours of walks by chance, 23 kilometres,
+**On foot.** [Somebody who walks](../09-in-the-world/01-on-foot.md) feels every triangle, and here he would stand in a wall of blades. So the materials of grass, flowers, leaves, water and twigs say that a body goes through them. Twigs are all wood that begins with less than 3.6 centimetres; what is thicker holds him up. Pebbles and clods as well: he would stumble all the way. Three hours of walks by chance
 found nobody stuck or inside of anything (`check_walk`). In deep grass a ray looks at 20 triangles at most before it meets the ground.
 
 **What it costs**, on the RTX 3080, 640×360 to 1920×1080 by Ray Reconstruction (`quality=3`), in ms:
 
 | | calm | wind and shadows of clouds | the same with `quality=1` |
 |---|---|---|---|
-| hamlet | 5.2 | 5.9 | 9.2 |
-| track | 5.7 | 6.5 | 9.9 |
-| up into the crown | 6.3 | 7.1 | 11.4 |
-| the walk, median | 5.9 | 6.7 | 10.4 |
+| hamlet | 4.2 | 4.9 | 7.5 |
+| track | 5.9 | 6.7 | 10.4 |
+| up into the crown | 6.6 | 7.4 | 11.8 |
+| the walk, median | 6.1 | 6.8 | 10.5 |
 | the walk, slowest of 900 frames | | 7.4 | |
 
-The slowest frame is that of a cool card. After some minutes under load it slows itself down for moments, and then single frames take up to 10.5. The paths take 1.6 to 3.2 of the time. In the lane, which has 330,000 triangles and not two thousand million, they take 2.8 at `quality=1`; here 2.8 to 5.5. On the card the scene takes 1.35 GB.
+The slowest frame is that of a cool card. After some minutes under load it slows itself down for moments, and then single frames take up to 10.5. The paths take 0.8 to 3.3 of the time. In the lane, which has 330,000 triangles and not two thousand million, they take 2.8 at `quality=1`; here 1.5 to 5.8. On the card the scene takes 1.56 GB. All that lies and grows at one's feet, with
+the leaves that turn, costs 0.2 ms more than the land without it. Part of that was paid by the meadow, whose squares have half of the blades from twelve metres on.
 
 **Opening.** The first picture comes after 2.1 seconds, in six runs between 2.05 and 2.20, if the shaders have been made before and the files are still in the computer's memory. Reading takes 0.7 of it. The parts of the model are read side by side, which made that step a quarter shorter. Packing and sending everything to the card takes 0.7 as well, putting its triangles into one piece 0.34, building the
 trees of boxes 0.1. Some of that runs side by side. The images the renderer needs for itself take 0.4. The very first time, when 310 MB come from a hard disk, it was 6 seconds.

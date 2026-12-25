@@ -17,10 +17,10 @@ beside the track begins to rustle.
 
 Everything that moves asks this same function, the grass, the birch, the bush. So the wave in the meadow *is* the one that arrives in the tree. Nobody has to arrange that.
 
-**Two layers.** The [open land](../07-large-worlds/04-open-land.md) of the next part has 25,000 squares of meadow, each one metre wide. They cannot be bent blade by blade: that is 430 million triangles. But there are only 42 different ones, placed many times. So:
+**Two layers.** The [open land](../07-large-worlds/04-open-land.md) of the next part has 36,000 squares of meadow, each one metre wide. They cannot be bent blade by blade: that is a thousand million triangles. But there are only 56 different ones, placed many times. So:
 
 1. **Each square leans as a whole,** and each tree does, by its matrix. That is where the gust is. A matrix costs next to nothing.
-2. **The 42 squares themselves are bent,** vertex by vertex, once for all of their places, and so are the few trees that stand close by. That is where the small things are: blades tremble, boughs swing, leaves turn. It is the same trembling everywhere, and nobody notices, because the lean is not.
+2. **The 56 squares themselves are bent,** vertex by vertex, once for all of their places, and so are the few trees that stand close by. That is where the small things are: blades tremble, boughs swing, leaves turn. It is the same trembling everywhere, and nobody notices, because the lean is not.
 
 **No memory.** How a plant stands follows from the clock alone. So one can also ask how it stood a frame ago, and gets the [motion vectors](../05-real-time/01-motion-and-history.md) for nothing. No springs, nothing that could blow up, and a moment looks the same however one gets there.
 
@@ -61,7 +61,7 @@ still stand in their buffer. So whoever reads them asks first whose turn it was.
 
 {{code: src/base/sway.h#wind-turns}}
 
-**Everything on the card.** The processor would have to work out and send 33,000 matrices in each frame. It sends one block of 72 bytes instead: strength, direction, clock. A compute pass writes the matrices straight into the list of which the [top level](../03-first-rays/01-acceleration-structures.md) is built.
+**Everything on the card.** The processor would have to work out and send 74,000 matrices in each frame. It sends one block of 72 bytes instead: strength, direction, clock. A compute pass writes the matrices straight into the list of which the [top level](../03-first-rays/01-acceleration-structures.md) is built.
 
 {{code: src/base/sway.cpp#sway-record}}
 
@@ -98,15 +98,16 @@ what is drawn; the same moment is the same picture; after the wind everything st
 | 702 | trees do not wait: they lean with the gust | `sway` |
 | 703 | leaves turn, but the light does not know | `sway` |
 
-**What it costs**, RTX 3080, for 33,000 things that lean and three million triangles that are bent:
+**What it costs**, RTX 3080, for 74,000 things that lean and 3.3 million triangles that are bent:
 
 | | ms |
 |---|---|
-| leaning and bending | 0.35 |
-| refitting the boxes around what was bent | 0.3 |
-| the whole frame, more than without wind | 0.7 to 0.9 |
+| leaning and bending | 0.31 |
+| refitting the boxes around what was bent | 0.33 |
+| refitting the tree above all objects | 0.19 |
+| the whole frame, more than without wind | 0.7 to 0.8 |
 
-Two things brought that down. Without turns it was 0.65, 1.8 and 2.6. And the trees of boxes are [built quickly and not carefully](04-skins.md), which had been found for people. For a meadow it holds as well, although nearly every ray goes through these trees. Refitting takes 0.31 instead of 0.98 milliseconds, and the paths
+Leaves that turn cost no more than the noise that shifted them before (0.36 for a tenth fewer triangles), since the normal of a leaf turns with it and need not be found by two more steps. Two other things brought that down. Without turns it was 0.65, 1.8 and 2.6. And the trees of boxes are [built quickly and not carefully](04-skins.md), which had been found for people. For a meadow it holds as well, although nearly every ray goes through these trees. Refitting takes 0.31 instead of 0.98 milliseconds, and the paths
 take at most 0.15 longer. In three places, at two qualities and in three rounds of each, the whole frame was 0.5 to 0.7 shorter.
 
 **Never built again.** Somebody who walks gets a new tree every two seconds, because their pose gets further and further from the one the tree was made for. A plant always comes back to where it was. So the trees of what the wind bends are built once and then only refitted; after 1500 frames the paths are as quick as at the beginning. {{code: src/base/accel_plan.cpp#bend-work}}
