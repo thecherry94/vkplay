@@ -216,12 +216,12 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
     PathSettings s = path_settings_checked(settings);
     if (scene.lights.count == 0) s.light_candidates = 0;
     s.panes = scene.panes || scene.clear;
-    if (scene.clear) s.features = 0;        // pathfast.slang does not know them
     counters_collect(gpu, tracer, slot);   // of the frame last recorded in this slot, which has finished
 
     const uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, gpu.micromaps,
                                             scene.shared_triangles && s.mistake != kBreakNotPlaced, scene.deforms && s.mistake != kBreakUnbent) |
-                              (s.light_candidates > 0 ? kLampsInShader : 0) | (scene.rain.wet > 0.0f ? kWetInShader : 0) | (scene.panes ? kPanesInShader : 0) | (scene.leaves ? kLeavesInShader : 0);
+                              (s.light_candidates > 0 ? kLampsInShader : 0) | (scene.rain.wet > 0.0f ? kWetInShader : 0) | (scene.panes ? kPanesInShader : 0) | (scene.leaves ? kLeavesInShader : 0) |
+                              (scene.clear ? kClearInShader : 0);
     const VkPipeline fast = fast_pipeline(gpu, tracer, features);
     const uint32_t group_rows = fast && (features & kSmallGroups) ? 4 : 8;
 

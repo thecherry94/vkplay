@@ -310,6 +310,14 @@ rays in the night lane. The panel could not tell, because it showed these switch
 path tracer. All our measurements had named the renderer on the command line. A review followed what the
 panel does instead. Now the choice is kept, and what follows from it is worked out in every frame.
 
+**Fast only by name.** When [glass and water](../05b-air-fire-water-glass/10-glass-that-bends.md) came into the court, the fast shader did not know
+them. So the program took the slow one wherever there was any, all switches of `fast` included. Nobody was told. The log went on listing the fast
+parts, and the script that measures them compared the slow shader with itself in the court and found every part at 100 %. The pictures were right, so no test
+complained. It came out when somebody tried out the tasks for this book. Now the fast shader follows light through
+glass and water too. In the court a sample at 1920x1080 on the RTX 3080 takes 25.4 ms instead of 65.3 (2026-12-25). Bands alone bring it to 33.8: where
+light may cross many panes in a row, each band is allowed fewer rows, so there are more of them to wait for. The script says so when all parts together save less than
+5 %, and a test asks that the two shaders do *not* give the same picture to the last bit.
+
 **A test that could not fail.** Cones were tested like the other switches, on
 scenes without large textures. There even a cone twenty times too wide passed,
 and the chapter said they change the picture "slightly", without a number.
