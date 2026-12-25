@@ -182,6 +182,9 @@ every tree after 120 refits. That saves a tenth of a millisecond, and the rays a
 
 **Whose bone is it?** A body is bent by a list of joints, and only the first was asked to whom it belongs. The others were given new numbers all the same. One bone of somebody else, or one that hangs on nothing, and the program read what lies behind the last joint.
 
+**Numbers no person has.** A movement of ten million seconds, hips that are 500 000 km away, a round of three nanometres: all of them are valid numbers, and the loader let them pass. The first asked for 38 GB, the second crashed, the third took half a minute for a cat that does not move. We had asked every number of a file
+[how much work it causes](../02-real-scenes/05-loading-gltf.md#what-went-wrong), but only where files are read, and not where their numbers are used for the first time.
+
 ## Further reading
 
 - Rune Skovbo Johansen, *Automated Semi-Procedural Animation for Character Locomotion*, 2009: prints that are known before the foot is there

@@ -376,6 +376,53 @@ static void test_joining()
 
 // ---- Damaged files ------------------------------------------------------------------
 
+// Numbers that no recording and no street has. Each of these crashed, or kept the loader busy for half a minute, or wanted 38 GB.
+static void test_damage()
+{
+    const auto start = std::chrono::steady_clock::now();
+    const auto refused = [](const std::function<void(Made&)>& damage) {
+        Made m = stick_figure();
+        damage(m);
+        const std::string problem = skeletons_find(m.people);
+        std::printf("%s\n", problem.empty() ? "FAIL accepted" : problem.c_str());
+        return !problem.empty();
+    };
+    using Keys = std::vector<glm::vec4>;
+    CHECK(refused([](Made& m) { AnimationClip c{.name = "for ever"}; m.channel(c, 0, KeyTarget::Translation, {0, 1e7f}, Keys(2)); m.people.moves.clips.push_back(c); }));
+    CHECK(refused([](Made& m) { AnimationClip c{.name = "far"}; m.channel(c, 0, KeyTarget::Translation, {0, 1}, Keys{{}, {0, 0, -5e8f, 0}}); m.people.moves.clips.push_back(c); }));
+    CHECK(refused([](Made& m) { AnimationClip c{.name = "far foot"}; m.channel(c, 3, KeyTarget::Translation, {0, 1}, Keys{{}, {0, 5e8f, 0, 0}}); m.people.moves.clips.push_back(c); }));
+    // Ten minutes and a kilometre are allowed.
+    Made longest = stick_figure();
+    AnimationClip c{.name = "slow"};
+    longest.channel(c, 0, KeyTarget::Translation, {0, 600}, Keys{{}, {0, 0, -999, 0}});
+    longest.people.moves.clips = {c};
+    CHECK(skeletons_find(longest.people).empty() && longest.people.skeletons[0].movements.size() == 1);
+
+    // Ways that nobody can walk: a round of three nanometres, one to and fro between the ends of the world, a gait of a kilometre in each step.
+    const auto plan = [](const People& people, const PersonLine& line) {
+        Person nobody;
+        const std::string problem = person_plan(people, line, 0, nobody);
+        std::printf("%s\n", problem.empty() ? "FAIL planned" : problem.c_str());
+        return problem;
+    };
+    People cats;
+    cats.moves = g_cast[0].animation;
+    CHECK(skeletons_find(cats).empty());
+    CHECK(!plan(cats, {.name = "still", .body = "cat", .round = {{0, 0, 0}, {1e-9f, 0, 0}, {0, 0, 1e-9f}}}).empty());
+    PersonLine far_away{.name = "far", .body = "cat"};
+    for (int i = 0; i < 250; ++i) far_away.round.push_back({i % 2 ? 1e4f : -1e4f, 0, i % 4 < 2 ? 1e4f : -1e4f});
+    CHECK(!plan(cats, far_away).empty());
+    Made giant = stick_figure();
+    AnimationClip stride{.name = "walk_neutral"};
+    giant.channel(stride, 0, KeyTarget::Translation, {0, 0.1f}, Keys{{}, {0, 0, -900, 0}});
+    giant.people.moves.clips = {stride};
+    CHECK(skeletons_find(giant.people).empty());
+    CHECK(!plan(giant.people, {.name = "giant", .body = "stick", .round = {{0, 0, 0}, {9000, 0, 0}, {9000, 0, 4500}}}).empty());
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    std::printf("damaged casts and ways: %.2f s for all of them\n", seconds);
+    CHECK(seconds < 5);
+}
+
 // A body whose skin names a joint that is not its own: of somebody else, or a bone that hangs on nothing.
 static void test_foreign_joint()
 {
@@ -428,6 +475,7 @@ int main()
     test_movements();
     test_rounds();
     test_joining();
+    test_damage();
     test_foreign_joint();
     test_speed();
     std::printf("%d failures\n", g_failures);
