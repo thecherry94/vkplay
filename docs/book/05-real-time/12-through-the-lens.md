@@ -236,7 +236,7 @@ survived. A folder in which something runs is not one to build in.
         --camera 0.1,1.15,4.9,0,-4 --size 640x360 --frames 60 --set exposure=1.5 \
         --set renderer=2 --set upscaler=3 --set quality=1 --set bloom=0.3 --set break=110 --screenshot x.png
 
-**2. How much of an eye?** The exposure goes `exposure_strength` of the way to a picture that is as bright as day, usually 0.8. Try 1, then 0, and then 0.8. Which one is a street at night?
+**2. How much of an eye?** The exposure goes `exposure_strength` of the way to a picture that is as bright as day, usually 0.8. For this lane `scripts/show` takes 0.3. Try 1, then 0, and then 0.3. Which one is a street at night?
 
     vkplay --model assets/models/night_alley/night_alley.gltf \
         --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 \
@@ -248,7 +248,7 @@ survived. A folder in which something runs is not one to build in.
 
 **1.** By the sum. A lens cannot make light: what shines around a lamp must be missing somewhere. With mistake 110 everything is as bright as before and the glow comes on top, so the whole picture has 30 % too much light. In a single picture one hardly sees that. One counts it, and that is what the test does.
 
-**2.** With 1 the bricks are as bright as by day, and only the sky says that it is night. With 0 the lamps burn in a black hole, as a camera would show it that was set by day. The value between them is no law of nature. It was chosen by looking.
+**2.** With 1 the bricks are as bright as by day, and only the sky says that it is night. With 0 the lamps burn in the dark, and where none is close one sees next to nothing: of the cat on its crates there are only the eyes and the collar. The value between them is no law of nature. It was chosen by looking.
 
 ## Further reading
 
