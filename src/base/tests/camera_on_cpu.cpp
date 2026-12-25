@@ -1,9 +1,10 @@
 // What the camera makes of a picture of light, without a GPU: automatic
-// exposure, bloom and tone mapping, by the renderer's own shaders translated
+// exposure, bloom, tone by area and tone mapping, by the renderer's own shaders translated
 // to C++ and curves written independently.
 //   camera_on_cpu <light.pfm> [option value]...
 //     --bloom <share>  --width <0..1>  --exposure <stops>  --tonemapper <0..3>
 //     --auto <strength>        automatic exposure, first frame
+//     --local <strength>       tone by area
 //     --out <picture.png>
 //     --strips <0..1>          for the book: the third of the picture around this place, three
 //                              times: without bloom, with a quarter of the share, with all of it
@@ -13,6 +14,7 @@
 #include "base/pfm.h"
 #include "base/tests/auto_exposure_on_cpu.h"
 #include "base/tests/bloom_on_cpu.h"
+#include "base/tests/local_tone_on_cpu.h"
 #include "base/tests/tone_curves.h"
 #include "base/tonemap.h"
 
@@ -35,7 +37,7 @@ int main(int argc, char** argv)
     if (argc < 2 || argc % 2 != 0) return usage("no picture of light");
     BloomSettings bloom;
     ExposureSettings automatic = {.strength = 0};
-    float stops = 0;
+    float stops = 0, local = 0;
     int mapper = 0;
     double at_most = 3, rms_limit = 0.5, strips = -1;
     std::string out, compare;
@@ -47,6 +49,7 @@ int main(int argc, char** argv)
         else if (option == "--exposure") stops = number;
         else if (option == "--tonemapper") mapper = static_cast<int>(number);
         else if (option == "--auto") automatic.strength = number;
+        else if (option == "--local") local = number;
         else if (option == "--out") out = value;
         else if (option == "--strips") strips = number;
         else if (option == "--compare") compare = value;
@@ -59,14 +62,17 @@ int main(int argc, char** argv)
     CpuImage picture({light.width, light.height});
     for (size_t i = 0; i < picture.pixels.size(); ++i) picture.pixels[i] = {light.rgb[3 * i], light.rgb[3 * i + 1], light.rgb[3 * i + 2], 1};
 
-    if (automatic.strength > 0) {
-        const CpuExposure::Answer found = CpuExposure().frame(picture, automatic, 0, true);
-        std::printf("brightness 2^%.2f, automatic exposure %+.2f stops\n", static_cast<double>(found.brightness), static_cast<double>(found.stops));
+    CpuExposure eye;
+    if (automatic.strength > 0 || local > 0) {
+        const CpuExposure::Answer found = eye.frame(picture, automatic, 0, true);
+        if (automatic.strength > 0) std::printf("brightness 2^%.2f, automatic exposure %+.2f stops\n", static_cast<double>(found.brightness), static_cast<double>(found.stops));
         stops += found.stops;
     }
     bloom = bloom_settings_checked(bloom);
     CpuImage glow({1, 1});
     if (bloom.share > 0) glow = bloom_on_cpu(picture, bloom);
+    CpuLocalTone areas;
+    if (local > 0) areas = local_tone_on_cpu(picture, eye.memory, {.strength = local}, {.glow_share = bloom.share, .stops = stops}, &glow);
     std::vector<uint8_t> pixels(picture.pixels.size() * 4, 255);
     for (uint32_t y = 0; y < light.height; ++y) {
         for (uint32_t x = 0; x < light.width; ++x) {

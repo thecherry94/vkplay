@@ -29,6 +29,7 @@ struct LensLight {
     bool glow_added = false;          // the deliberate mistake kBreakBloomAdds
     VkDeviceAddress exposure = 0;     // auto_exposure_draw's: a factor on top of the stops
 };
+    const GpuImage* areas = nullptr;  // local_tone_draw's: how much lighter or darker each area gets; layout GENERAL
 
 bool tonemap_create(Gpu& gpu, VkFormat target_format, Tonemap& out);
 void tonemap_destroy(Gpu& gpu, Tonemap& tonemap);
