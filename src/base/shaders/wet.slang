@@ -84,7 +84,7 @@ public Home home_in_texture(float2 uv, float density, float3 tangent, float3 bit
 
 // Three slow random numbers from 0 to 1, smooth in space: whole numbers at the
 // corners of a grid of 1, and a smooth passage between them.
-float3 wet_noise(float3 at)
+public float3 wet_noise(float3 at)
 {
     const float3 low = floor(at), x = at - low, part = x * x * (3 - 2 * x);
     const int3 cell = int3(low);

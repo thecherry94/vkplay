@@ -37,6 +37,7 @@ struct PanelFacts {
     float sun_height = 0;               // degrees, with a time of day
     float hour_stops = 0, eye_stops = 0;     // the exposure that the hour asks for, and that of the automatic one
 
+    bool old = false;                   // some things look used
     bool can_rain = false, steam = false, fire = false, gusts = false, pool = false;    // there is something for it in this scene
 };
 

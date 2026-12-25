@@ -70,6 +70,7 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
         {"fog_passes", up_to(kMaxFogPasses), "of its blur", &s.fog.passes},
         {"steam", {0, 10}, "times that of steam.txt beside the model", &s.steam.amount, {0, 3}},
         {"rain", {0, 1}, "how hard", &s.rain},
+        {"age", {0, 1}, "how used things look whose materials ask for it: dirt, faded paint, rust", &s.age},
         {"wet", {0, 1, -1}, "how wet things are, also without rain; below 0: as the rain is", &s.wet},
         {"rings", {0, 2}, "on puddles when it rains: 0 none, 1 drawn over the finished picture, 2 a matter of the surfaces", &s.rings},
         {"streaks", kYesNo, "falling drops", &s.streaks},

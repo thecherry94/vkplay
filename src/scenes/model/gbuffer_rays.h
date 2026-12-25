@@ -16,8 +16,8 @@ struct GBufferRays {
     VkPipelineLayout layout = VK_NULL_HANDLE;
     VkPipeline dry = VK_NULL_HANDLE, wet = VK_NULL_HANDLE;
 };
-// textures: the layout of the table of all textures. moves: the G-buffer has the image `moved`.
-bool gbuffer_rays_create(Gpu& gpu, VkDescriptorSetLayout textures, bool moves, GBufferRays& out);
+// textures: the layout of the table of all textures. moves: the G-buffer has the image `moved`. old: some things look used.
+bool gbuffer_rays_create(Gpu& gpu, VkDescriptorSetLayout textures, bool moves, bool old, GBufferRays& out);
 void gbuffer_rays_destroy(Gpu& gpu, GBufferRays& rays);
 
 // Before gbuffer_begin, if anything moves: the top level and the tables of this frame must be ready.

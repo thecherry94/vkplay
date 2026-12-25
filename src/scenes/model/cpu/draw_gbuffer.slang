@@ -63,9 +63,11 @@ void cs_gbuffer(uint3 id : SV_DispatchThreadID)
         motion_out[id.xy] = motion_vector(ahead, ahead, *drawing.motion);
         return;
     }
-    PathSurface p = surface_at(f->scene, hit, ray, f->rain.wet > 0 ? kWetCloseBy : kDry);
+    const bool old = f->age.much > 0;
+    PathSurface p = surface_at(f->scene, hit, ray, f->rain.wet > 0 || old ? kWetCloseBy : kDry);
     // The geometric mean of how wide and how deep a pixel is on the surface, as model.slang finds it.
     p.wet.footprint = distance(p.position, f->view.camera.xyz) * 2 * length(f->view.down.xyz) / float(f->view.size.y) / sqrt(max(abs(dot(ray, p.geometric_normal)), 0.02));
+    if (old) age_on(p, f->age, hit.instance, ray);
     rain_on(p, f->rain, ray, level_footprint(p.position - f->view.camera.xyz, 2 * length(f->view.down.xyz) / float(f->view.size.y)), f->rain.wet > 0);
     const bool clear_body = is_clear(f->scene, hit.instance);
     if (clear_body) {

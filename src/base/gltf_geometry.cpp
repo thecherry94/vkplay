@@ -52,6 +52,7 @@ struct Geometry {
 
     // One after the other,
     std::string note_mesh(const cgltf_mesh& mesh, bool skinned, std::array<MeshRange, kKinds>& ranges);
+    uint32_t marks_of(const std::string& extras, const std::string& mesh_name);
     std::string note_primitive(const cgltf_primitive& source, const std::string& mesh_name, bool skinned);
     std::string material_of(const cgltf_primitive& source, const std::string& mesh_name, uint32_t& material);
     std::string weights_of(const cgltf_primitive& source, const std::string& mesh_name, std::vector<SkinWeights>& of);
@@ -71,13 +72,32 @@ struct Geometry {
 
 // ---- One after the other ------------------------------------------------------------------
 
-// What a mesh says about wind. cgltf copies the "extras" of everything but meshes; of those it only tells where they are.
-Windy windy_of(const cgltf_data& data, const cgltf_mesh& mesh)
+// What a mesh says about wind, and about the marks it leaves. cgltf copies the "extras" of everything but meshes; of those it only tells where they are.
+std::string extras_of(const cgltf_data& data, const cgltf_mesh& mesh)
 {
     const size_t begin = mesh.extras.start_offset, end = mesh.extras.end_offset;
-    if (!data.json || begin >= end || end > data.json_size) return Windy::No;
-    const float windy = gltf_extra(std::string(data.json + begin, end - begin).c_str(), "\"windy\"", 0.0f);
+    return data.json && begin < end && end <= data.json_size ? std::string(data.json + begin, end - begin) : std::string();
+}
+Windy windy_of(const std::string& extras)
+{
+    const float windy = gltf_extra(extras.c_str(), "\"windy\"", 0.0f);
     return windy == 1.0f ? Windy::Grass : windy == 2.0f ? Windy::Tree : Windy::No;
+}
+
+uint32_t Geometry::marks_of(const std::string& extras, const std::string& mesh_name)
+{
+    constexpr size_t kNumbers = 6;
+    std::array<float, kNumbers * kMostMeshMarks> n;
+    const size_t numbers = gltf_extra_list(extras.c_str(), "\"marks\"", n);
+    uint32_t count = 0;
+    for (size_t i = 0; i + kNumbers <= numbers; i += kNumbers) {
+        const MeshMark mark = {.at = {n[i], n[i + 1], n[i + 2]}, .half_wide = n[i + 3], .length = n[i + 4], .rust = std::clamp(n[i + 5], 0.0f, 1.0f)};
+        if (!(mark.half_wide > 0.0f && mark.half_wide <= 20.0f && mark.length > 0.0f && mark.length <= 20.0f)) continue;
+        in.out.marks.push_back(mark);
+        ++count;
+    }
+    if (count * kNumbers != numbers) in.warnings.add("marks that a mesh leaves on a wall are six numbers each, among them two sizes up to 20 m; others are ignored", mesh_name.c_str());
+    return count;
 }
 
 std::string Geometry::note_mesh(const cgltf_mesh& mesh, bool skinned, std::array<MeshRange, kKinds>& ranges)
@@ -87,7 +107,10 @@ std::string Geometry::note_mesh(const cgltf_mesh& mesh, bool skinned, std::array
     for (size_t i = 0; i < sources.size(); ++i) sources[i] = &mesh.primitives[i];
     std::ranges::stable_sort(sources, {}, [&](const cgltf_primitive* p) { return kind_of(*p); });
     ranges[kSolid].first_primitive = static_cast<uint32_t>(parts.size());
-    ranges[kSolid].windy = windy_of(*in.data, mesh);            // glass does not bend
+    const std::string extras = extras_of(*in.data, mesh);
+    ranges[kSolid].windy = windy_of(extras);                    // glass does not bend
+    ranges[kSolid].first_mark = static_cast<uint32_t>(in.out.marks.size());
+    ranges[kSolid].mark_count = marks_of(extras, name);
     for (const cgltf_primitive* source : sources) {
         const cgltf_accessor* positions = find_attribute(*source, cgltf_attribute_type_position);
         if (source->type != cgltf_primitive_type_triangles || !positions) {

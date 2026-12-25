@@ -234,6 +234,7 @@ uint32_t realtime_features(const RealtimeSettings& s, const PathScene& scene, bo
     if (s.later_candidates != 1) features &= ~uint32_t{kOneLamp};
     if ((s.mirrors || s.panes || scene.clear) && scene.moves) features |= kMirrorsMove;
     if (scene.rain.wet > 0.0f) features |= kWetInShader;
+    if (ages_show(scene.age)) features |= kAgedInShader;
     if (s.panes) features |= kPanesInShader;
     if (scene.clear) features |= kClearInShader;
     if (scene.leaves != kNoLeaves) features |= scene.leaves == kLeaves ? kLeavesInShader : kBareInShader;
@@ -281,6 +282,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
                 .first_triangles = scene.first_triangles,
                 .lights = scene.lights,
                 .rain = scene.rain,
+                .age = scene.age,
                 .water = scene.water,
                 .behind_glass = scene.water ? 2u : 0u,
                 .air = scene.air,

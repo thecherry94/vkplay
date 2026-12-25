@@ -2,6 +2,7 @@
 // surfaces (pathtracer.h, realtime_paths.h), for fog, steam and rain, or only to look what stands there.
 #pragma once
 
+#include "base/ages_data.h"
 #include "base/day_sky.h"     // AirNearData
 #include "base/environment.h"
 #include "base/light_list.h"
@@ -37,6 +38,7 @@ struct PathScene {
     bool shared_triangles = false;                       // FastTriangles::placed
     LightListRef lights;                                 // may be empty
     RainData rain;                                       // for the rings on puddles
+    AgeData age;                                         // how used things look
     bool deforms = false;                                // something in it has a skin that moves
     bool clear = false;                                  // there are clear bodies: solid glass, water
     std::vector<VkRect2D> clear_areas, pool_areas;       //   in this frame at most here on the screen, those in the pool's own water apart; for real-time paths

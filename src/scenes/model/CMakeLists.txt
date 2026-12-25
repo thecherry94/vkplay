@@ -182,6 +182,7 @@ include(steam_tests.cmake)
 include(rain_tests.cmake)
 include(particle_tests.cmake)
 include(wet_tests.cmake)
+include(ages_tests.cmake)
 
 # ---- Things that move ----------------------------------------------------------
 include(moving_tests.cmake)

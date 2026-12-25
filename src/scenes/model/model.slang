@@ -14,9 +14,11 @@ struct Push {
     StoredMaterial* material;
     StoredMovement* movement; // for vs_moving and vs_bent only
     float* own_way;           // for vs_bent: how far each vertex has come within its object, three numbers
+    uint number, unused;      // of the instance
 };
 [[vk::push_constant]] ConstantBuffer<Push> push;
 [[vk::binding(0, 0)]] Sampler2D textures[];
+[[vk::constant_id(0)]] const uint shows_age = 0;    // there are things that look used
 
 struct VsOut {
     float4 position : SV_Position;
@@ -71,7 +73,7 @@ GBufferTargets surface_of(VsOut i, bool front, bool masked, bool moves = false, 
     const Seen p = {i.from_camera, i.normal, i.tangent, i.bitangent, i.uv, triangle_normal(i.from_camera), front,
                     ddx(i.uv), ddy(i.uv), ddx(i.from_camera), ddy(i.from_camera)};
     if (push.frame.rain.wet > 0) t.smooth_around = textures[m.textures.y].SampleLevel(i.uv, level_around(p, m)).g;
-    return visible_surface(push.frame, push.instance, m, p, t, moves, came, true);
+    return visible_surface(push.frame, push.instance, push.number, m, p, t, moves, came, true, shows_age != 0);
 }
 // book-end: drawn-surface
 

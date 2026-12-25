@@ -3,6 +3,7 @@
 // ray. From here on they are the same.
 module visible_surface;
 
+import aged;
 import clear;
 import gbuffer;
 import leaves;
@@ -41,8 +42,9 @@ public float level_around(Seen p, Material m) { return cone_level(fineness(p) - 
 
 // book-begin: surface
 // `moves`: its object can, and `came` is how far the point has come by itself since the last frame.
-// `rained`: there may be wet things, or rings on puddles. A shader that can say no has less to carry.
-public GBufferTargets visible_surface(FrameData* frame, StoredInstance* object, Material m, Seen p, Texels t, bool moves, float3 came, bool rained)
+// `rained`: there may be wet things, or rings on puddles, and `old`: used ones. A shader that can say no has less to carry.
+// `number`: of the object.
+public GBufferTargets visible_surface(FrameData* frame, StoredInstance* object, uint number, Material m, Seen p, Texels t, bool moves, float3 came, bool rained, bool old)
 {
     float3 n = normalize(p.normal);
     const float3 facing = p.front ? n : -n;
@@ -67,7 +69,8 @@ public GBufferTargets visible_surface(FrameData* frame, StoredInstance* object, 
         s.base_color = dark_colour(m.base_color.rgb);
         if (frame.pool.x != 0) s.n = seen_normal(waved(frame.water, s.n, p.from_camera + frame.view.camera.xyz, sqrt(covered(p)), frame.options.z), -normalize(p.from_camera), p.plane);
     }
-    if (rained && frame.rain.wet > 0 && (flags & kClear) == 0) {
+    const bool wet = rained && frame.rain.wet > 0, used = old && frame.age.much > 0;
+    if ((wet || used) && (flags & kClear) == 0) {
         const float3 world = p.from_camera + frame.view.camera.xyz;
         Home home = home_in_world(world);
         if (moves) {
@@ -82,8 +85,11 @@ public GBufferTargets visible_surface(FrameData* frame, StoredInstance* object, 
         w.grain = m.grain;
         w.smooth_around = m.params.x * t.smooth_around;
         w.footprint = sqrt(covered(p));
-        wetted(s, frame.rain, w);
-        s.n = seen_normal(s.n, -normalize(p.from_camera), p.plane);
+        if (used) aged(s, frame.age, number, w);
+        if (wet) {
+            wetted(s, frame.rain, w);
+            s.n = seen_normal(s.n, -normalize(p.from_camera), p.plane);
+        }
     }
     if (rained && frame.rain.amount > 0) {
         const ViewRays view = frame.view;

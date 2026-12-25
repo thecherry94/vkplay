@@ -281,3 +281,21 @@ float gltf_extra(const char* extras, const char* quoted_name, float otherwise)
     const float value = std::strtof(at, &end);
     return end != at && std::isfinite(value) ? value : otherwise;
 }
+
+size_t gltf_extra_list(const char* extras, const char* quoted_name, std::span<float> out)
+{
+    const char* at = extras ? std::strstr(extras, quoted_name) : nullptr;
+    if (!at) return 0;
+    at += std::strlen(quoted_name);
+    at += std::strspn(at, " \t\r\n:");
+    if (*at++ != '[') return 0;
+    size_t count = 0;
+    while (count < out.size()) {
+        char* end = nullptr;
+        const float value = std::strtof(at, &end);
+        if (end == at || !(std::abs(value) <= kMaxNumber)) break;        // the end of the list, or something else in it
+        out[count++] = value;
+        at = end + std::strspn(end, " \t\r\n,");
+    }
+    return count;
+}

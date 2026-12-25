@@ -162,6 +162,28 @@ int main(int argc, char** argv)
         const MaterialData m1 = material(std::string("\"extras\":") + (cut[0] == '{' || cut[0] == '[' || cut[0] == '7' ? cut : std::string("{") + cut + (cut[std::strlen(cut) - 1] == ':' ? "0" : ":0") + "}"));
         CHECK(m1.porosity >= 0 && m1.porosity <= 1 && m1.grain >= 0 && m1.grain <= 1);
     }
+    // How used it looks, and which marks a mesh leaves on a wall.
+    CHECK(material(R"("extras":{"age":0.5,"pale":0.25,"rust":1})").age == 0.5f && material(R"("extras":{"age":0.5,"pale":0.25,"rust":1})").pale == 0.25f && material(R"("extras":{"age":0.5,"pale":0.25,"rust":1})").rust == 1);
+    CHECK(material(R"("extras":{"porosity":1})").age == 0 && material(R"("extras":{"porosity":1})").pale == 0 && material(R"("extras":{"porosity":1})").rust == 0);
+    for (const char* odd : {"1e999", "nan", "[1]", "-3", "7", "true"}) {
+        const MaterialData m1 = material(std::string("\"extras\":{\"age\":") + odd + ",\"pale\":" + odd + ",\"rust\":" + odd + "}");
+        for (const float share : {m1.age, m1.pale, m1.rust}) CHECK(share >= 0 && share <= 1);
+    }
+    const auto marks = [&](const std::string& list) {
+        ModelData one;
+        CHECK(model_load(write_file("marks.gltf", replaced(triangle("AAABAAIA"), "\"meshes\":[{", "\"meshes\":[{\"extras\":{\"marks\":" + list + "},")), one));
+        CHECK(one.meshes.at(0).first_mark == 0 && one.meshes.at(0).mark_count == one.marks.size());
+        return one.marks;
+    };
+    const std::vector<MeshMark> two = marks("[0, 1.5, -2, 0.4, 1.2, 0, 1, 2, 3, 0.02, 0.5, 1]");
+    CHECK(two.size() == 2 && two[0].at == glm::vec3(0, 1.5f, -2) && two[0].half_wide == 0.4f && two[0].length == 1.2f && two[0].rust == 0 && two[1].at == glm::vec3(1, 2, 3) && two[1].rust == 1);
+    // Numbers that are missing, sizes that are none, words, and more of them than anybody needs.
+    CHECK(marks("[0, 1, 2, 0.4, 1.2]").empty() && marks("[]").empty() && marks("7").empty() && marks("{}").empty() && marks("[\"a\", 1]").empty());
+    CHECK(marks("[0, 0, 0, -1, 1, 0]").empty() && marks("[0, 0, 0, 1, 0, 0]").empty() && marks("[0, 0, 0, 1, 1e9, 0]").empty() && marks("[1e999, 0, 0, 1, 1, 0]").empty() && marks("[0, 0, 0, 1, 1, 9]").at(0).rust == 1);
+    std::string many = "[";
+    for (int i = 0; i < 100; ++i) many += std::string(i ? "," : "") + "0,0,0,1,1,0";
+    CHECK(marks(many + "]").size() == kMostMeshMarks);
+
     // The guess, from factors that are no numbers.
     for (const char* odd : {"1e999", "-1e999"}) {
         for (const char* name : {"metallicFactor", "roughnessFactor"}) {

@@ -13,6 +13,7 @@
 #include "scenes/model/this_frame.h"
 
 #include "base/accel.h"
+#include "base/ages.h"
 #include "base/auto_exposure.h"
 #include "base/bloom.h"
 #include "base/compute_images.h"
@@ -111,6 +112,7 @@ private:
     bool create_all(Gpu& gpu, const SceneInit& init);
     bool create_passes(Gpu& gpu, VkFormat target, const std::filesystem::path& file);
     void guess_shaders(bool flames);
+    void take_ages(Gpu& gpu, const AgesFound& found, size_t instances);
     bool create_for_rays(Gpu& gpu);
 
     // ---- Images
@@ -198,6 +200,8 @@ private:
     uint64_t placed_triangles_ = 0;           // each copy counted
     bool clear_ = false;                      // there are clear bodies: solid glass, water
     Leafy leaves_ = kNoLeaves;                // light goes through some things, or they have no skin
+    bool old_ = false;                        // some things look used,
+    Ages ages_;                               //   and this is how much, and where
     bool panes_ = false;                      // there is thin glass,
     std::vector<PaneShape> pane_shapes_;      //   and this is what light has to pass in the world
     std::optional<Pool> pool_;                // one of the clear bodies, with a surface that moves
@@ -286,6 +290,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     panes_ = model_has_panes(data);
     clear_ = model_has_clear(data);
     leaves_ = model_leaves(data);
+    old_ = ages_wanted(data);
     if (clear_) pool_ = pool_of_model(file);
     if (pool_) {
         if (const MaterialData* filled = water_in_pool(data, *pool_)) water_material_ = *filled;
@@ -320,7 +325,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
             return false;
         }
     }
-    return sky_motion_create(gpu, sky_motion_, moves()) && raster_create(gpu, table_.layout, moves(), bends(), raster_) && gbuffer_rays_create(gpu, table_.layout, moves(), gbuffer_rays_) &&
+    return sky_motion_create(gpu, sky_motion_, moves()) && raster_create(gpu, table_.layout, moves(), bends(), old_, raster_) && gbuffer_rays_create(gpu, table_.layout, moves(), old_, gbuffer_rays_) &&
            world_rays_create(gpu, table_.layout, data.materials, world_rays_) &&
            (!travels() || moving_shadows_create(gpu, shadows_));
 }
@@ -345,10 +350,18 @@ void ModelScene::guess_shaders(bool flames)
     PathScene scene = {.triangles = 1, .first_triangles = 1, .shared_triangles = compact_will_be_placed(data, settings_.share_triangles), .deforms = !data.skins.empty() || std::ranges::any_of(data.meshes, [](const MeshRange& m) { return m.windy != Windy::No; }),
                        .clear = clear_, .leaves = leaves_, .panes = panes_, .moves = moves};
     scene.rain.wet = settings_.mistake == kBreakGuessesDry ? 0.0f : settings_.wet >= 0.0f ? settings_.wet : settings_.rain;
+    scene.age = {.things = old_ ? 1u : 0u, .much = settings_.age};
     const RealtimeSettings settings = wanted_realtime(lamps, wanted_images().enlarging.kind, settings_.moving_shadows && travels && !adding_up());
     realtime_paths_prepare(*gpu_, realtime_, realtime_features(settings, scene, travels), pool_.has_value());
 }
 // book-end: guess
+
+// Without them everything looks new: no reason to stop.
+void ModelScene::take_ages(Gpu& gpu, const AgesFound& found, size_t instances)
+{
+    if (const std::string problem = ages_problem(found, instances); !problem.empty()) log_warn("everything looks new: {}", problem);
+    else ages_upload(gpu, found, ages_);
+}
 
 // What depends on settings that are only known after `create`.
 bool ModelScene::create_for_rays(Gpu& gpu)
@@ -361,6 +374,8 @@ bool ModelScene::create_for_rays(Gpu& gpu)
     moving_lamps(moving_, opening.data, lamps);
     if (!moving_lamps_create(gpu, moving_, lights_, moving_buffers_)) return false;
     opening.laps.lap("lamps");
+    if (opening.ages.valid()) take_ages(gpu, opening.ages.get(), opening.data.instances.size());
+    opening.laps.lap("ages");
     if (opening.triangles.valid()) fast_triangles_create(gpu, opening.triangles.get(), triangles_);
     opening.laps.lap("triangles");
     opening.tell("looking where rain can fall");
@@ -649,6 +664,7 @@ PathScene ModelScene::path_scene(VkAccelerationStructureKHR tlas, const SceneFra
         .shared_triangles = triangles_.placed,
         .lights = light_list_ref(lights_, settings_.by_region()),
         .rain = rain_on_surfaces(air_, settings_, clock_, rings_after),
+        .age = ages_.data,
         .deforms = bends(),
         .clear = clear_,
         .water_moment = waves() ? std::bit_cast<uint32_t>(static_cast<float>(clock_)) : 0,
@@ -660,6 +676,8 @@ PathScene ModelScene::path_scene(VkAccelerationStructureKHR tlas, const SceneFra
         .air = air_now(sky_, settings_),
         .shade = shade_now(sky_, settings_),
     };
+    scene.age.much = scene.age.things != 0 ? settings_.age : 0.0f;
+    scene.age.mistake = static_cast<uint32_t>(settings_.mistake);
     // Where on the screen paths have to look for such things, and what light has to pass.
     if (clear_ && realtime()) {
         scene.clear_areas = clear_areas(model_.draws, frame.view_proj, frame.extent);
@@ -743,6 +761,7 @@ void ModelScene::through_the_gbuffer(const ThisFrame& now)
         .night_horizon = glm::vec4(sky.horizon, 0),
         .night_ground = glm::vec4(sky.ground, 0),
         .rain = scene.rain,
+        .age = scene.age,
         .water = scene.water,
         .pool = {pool_ ? 1 : 0, 0},
         .air = scene.air,
@@ -1045,6 +1064,7 @@ void ModelScene::ui()
         .sun_height = glm::degrees(std::asin(sky_.moment.to_sun.y)),
         .hour_stops = sky_.moment.stops,
         .eye_stops = metered_.stops,
+        .old = ages_.data.things != 0,
         .can_rain = can_rain(air_),
         .steam = !air_.plumes.empty(),
         .fire = !air_.particles.lines.empty(),
@@ -1084,6 +1104,7 @@ void ModelScene::destroy(Gpu& gpu)
     gbuffer_rays_destroy(gpu, gbuffer_rays_);
     world_rays_destroy(gpu, world_rays_);
     for (GpuBuffer& buffer : frame_data_) buffer_destroy(gpu, buffer);
+    ages_destroy(gpu, ages_);
     surroundings_destroy(gpu, sky_);
     fast_triangles_destroy(gpu, triangles_);
     moving_destroy(gpu, moving_buffers_);

@@ -4,6 +4,7 @@
 // must agree. Whoever imports this binds the texture table as set 0.
 module path_surface;
 
+import aged;
 import compact;
 import pbr;
 import rain_data;
@@ -80,6 +81,7 @@ public PathSurface surface_at(SceneRef scene, Hit hit, float3 direction, uint we
     const Material m = load_material(scene.materials + instance.geometry.z);
     float3 n = normalize(normal);
     p.wet = {};
+    p.wet.porosity = m.porosity;
     if (wet == kWetOnAverage) p.wet = plain_place(m, p.position, hit.front ? n : -n);
     if (wet == kWetCloseBy) {
         const float2 u1 = corner_uv[1] - corner_uv[0], u2 = corner_uv[2] - corner_uv[0];
@@ -107,6 +109,9 @@ public PathSurface surface_at(SceneRef scene, Hit hit, float3 direction, uint we
     return p;
 }
 // book-end: hit-surface
+
+// What the years have made of it, before the rain. surface_at must have been asked for the place (kWetCloseBy).
+public void age_on(inout PathSurface p, AgeRef age, uint number, float3 direction) { aged(p.surface, age, number, p.wet); }
 
 // What rain has made of it. footprint: for rings, see ringed in
 // rain_rings.slang. wet: whether surface_at was asked for it.
@@ -187,6 +192,7 @@ public PathSurface compact_surface(SceneRef scene, CompactTriangle* triangles, u
 
     float3 n = normalize(c.normal);
     p.wet = {};
+    p.wet.porosity = m.porosity;
     if (wet == kWetOnAverage) p.wet = plain_place(m, p.position, hit.front ? n : -n);
     if (wet == kWetCloseBy) {
         const float3 facing = hit.front ? n : -n;
