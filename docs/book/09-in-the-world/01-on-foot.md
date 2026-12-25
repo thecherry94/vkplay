@@ -155,7 +155,7 @@ between here and the last place? Is there ground above the feet? Is he still whe
 18 hours of this, six in each scene, are 64.6 kilometres and 6700 jumps. Nobody went through anything, stood in the ground, fell out of the world or was stuck for good. Fifteen times a second it looks whether something is closer to the eyes than the corners of the near plane. That happened in 52 of 972 000 looks, for a few frames each, and the closest was 6 centimetres away: thin rods, such as the one
 that carries the cloth in the door of the bar, and the edges of awnings. They slip between the rays when somebody jumps past them. A walk of an hour per scene is a test (`walk_lane`, `walk_court`, `walk_town`), and so is the script of the film (`walk_by_script`).
 
-Among people it is the same program with `people=1`, and with everybody's shape made anew for each frame. TODO-CROWD
+Among people it is the same program with `people=1`, and with everybody's shape made anew for each frame. In half an hour somebody came closer than 40 centimetres to his eyes 90 times, and never closer than 21. Nobody walked through him.
 
 And the script of the film, once on the card and once on the processor, both with all 21 people in the street: in 27 seconds, with three kerbs up, two down, a wall and four people who are in the way, the two cameras are at no moment further apart than 0.15 *millimetres*.
 

@@ -75,11 +75,11 @@ struct Walker {
     struct Memory {
         Wall wall;
         bool moves;
-        float since, seen;                 // for the first and the last time, by `clock`
+        double since, seen;                // for the first and the last time, by `clock`
     };
     std::array<Memory, 128> memory;
     uint32_t memory_count = 0;
-    float clock = 0;                       // seconds since he began
+    double clock = 0;                      // seconds since he began. A float would stand still after a day, and nobody be forgotten any more
     using Walls = std::array<Wall, kWalkerDirections * (kWalkerHeights.size() + 2) + 128>;
     Walls walls, moving;                   // what there is this time, and what he remembers
     uint32_t wall_count = 0, moving_count = 0;
