@@ -115,14 +115,6 @@ struct PathFrame {
     AirNearData air;
     CloudShade shade;
 };
-// What pathfast.slang and realtime_paths.slang are told besides FastFeature:
-// lamps are chosen on purpose.
-constexpr uint32_t kLampsInShader = 256;
-constexpr uint32_t kWetInShader = 8192;     // if rain has made something wet (RainData::wet); dry scenes keep their shader
-constexpr uint32_t kPanesInShader = 16384;  // there is thin glass (shaders/glass.slang)
-constexpr uint32_t kClearInShader = 131072; // there are clear bodies (shaders/clear.slang)
-constexpr uint32_t kLeavesInShader = 524288;    // there are leaves that light goes through, or things without a skin (shaders/leaves.slang)
-constexpr uint32_t kPoolAlone = 262144;     // clear_paths.slang for the pixels of the pool, and for no others
 
 struct PathTracer {
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;

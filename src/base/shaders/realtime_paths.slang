@@ -16,6 +16,7 @@ import leaves;
 import material_split;
 import mirrors;
 import pane_sheets;
+import path_features;
 import path_surface;
 import pathtrace;       // mis_weight, lamp_weight, broken, add_to; not its bindings
 import pbr;
@@ -66,16 +67,7 @@ static const float MOSTLY_METAL = 0.5;
 static const float LONGER_LIFE = 2;             // how many times as likely as its share of light a path lives on
 static const float SKY_DISTANCE = 60000;        // kSkyDistance in realtime_paths.h
 
-// Must match FastFeature in fast_paths.h. Fixed when the pipeline is created;
-// only a test on the CPU asks at run time.
-static const uint kCompactHits = 2, kTextureCones = 4, kEarlyRoulette = 8, kOneLaterRay = 32, kOneVisibleRay = 64,
-                  kMovingHits = 1024, kDeformingHits = 2048, kMirrorsMove = 4096, kOneLamp = 65536;
-static const uint kLampsInShader = 256;     // pathtracer.h: lamps are chosen on purpose
-static const uint kWetInShader = 8192;      // likewise: rain has made something wet
-static const uint kPanesInShader = 16384;   // likewise: there is thin glass
-static const uint kClearInShader = 131072;  // likewise: there are clear bodies, whose pixels are the business of clear_paths.slang
-static const uint kLeavesInShader = 524288; // likewise: there are leaves that light goes through, or things without a skin
-static const uint kMovingShadows = 32768;   // realtime_paths.h: shadows of moving things are kept apart
+// path_features.slang. Fixed when the pipeline is created; only a test on the CPU asks at run time.
 [[vk::constant_id(0)]] const uint pipeline_features = 0;
 
 bool has(Frame f, uint feature)

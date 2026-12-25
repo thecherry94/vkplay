@@ -105,11 +105,6 @@ struct RealtimeSettings {
     uint32_t features = 0;          // FastFeature; of these kFastInShader, see fast_paths.h
 };
 
-// Told to the shader besides FastFeature: mirrors may show things that move.
-constexpr uint32_t kMirrorsMove = 4096;
-// And: shadows of moving things are kept apart.
-constexpr uint32_t kMovingShadows = 32768;
-
 // book-begin: plan
 // Limits that hold whatever the settings say, see pathtracer.h.
 constexpr uint32_t kMaxRealtimeBounces = 16;   // MAX_REALTIME_BOUNCES in realtime_paths.slang

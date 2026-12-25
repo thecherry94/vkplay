@@ -25,26 +25,38 @@
 #include <string_view>
 
 // book-begin: features
+// Everything that a shader of paths is told when its pipeline is made, one bit each. The shaders have the same list in path_features.slang.
 enum FastFeature : uint32_t {
-    kBandsTogether = 1,      // the bands of one sample at the same time
-    kCompactHits = 2,        // each triangle in one piece (compact_triangles.h)
-    kTextureCones = 4,       // coarser textures after a bounce; needs kCompactHits. Slightly biased
-    kEarlyRoulette = 8,      // paths may end from the second surface on. More noise
-    kMicromaps = 16,         // holes worked out beforehand (opacity.h); decided when the model is loaded
-    kOneLaterRay = 32,       // sun, sky and lamp share one ray, at the surfaces after the visible one
-    kOneVisibleRay = 64,     // sky and lamp share one, at the visible one and at what is seen in a mirror
-    kSmallGroups = 128,      // the shader runs in groups of 32 threads instead of 64
-    kOneLamp = 65536,        // surfaces after the visible one take their one candidate among the lamps unweighed
-    kAllFast = 255 | kOneLamp,   // 256 is kLampsInShader in pathtracer.h
+    // Choices: ways to be faster.
+    kBandsTogether = 1 << 0,      // the bands of one sample at the same time
+    kCompactHits = 1 << 1,        // each triangle in one piece (compact_triangles.h)
+    kTextureCones = 1 << 2,       // coarser textures after a bounce; needs kCompactHits. Slightly biased
+    kEarlyRoulette = 1 << 3,      // paths may end from the second surface on. More noise
+    kMicromaps = 1 << 4,          // holes worked out beforehand (opacity.h); decided when the model is loaded
+    kOneLaterRay = 1 << 5,        // sun, sky and lamp share one ray, at the surfaces after the visible one
+    kOneVisibleRay = 1 << 6,      // sky and lamp share one, at the visible one and at what is seen in a mirror
+    kSmallGroups = 1 << 7,        // the shader runs in groups of 32 threads instead of 64
+    kOneLamp = 1 << 16,           // surfaces after the visible one take their one candidate among the lamps unweighed
+
+    // Nobody's choice, but what there is in the scene. Each has a bit of its own, so that others keep their shader as it is.
+    kLampsInShader = 1 << 8,      // lamps are chosen on purpose
+    kMovingHits = 1 << 10,        // kCompactHits: triangles lie as their object has them, not in the world, because it moves or there are several of it
+    kDeformingHits = 1 << 11,     // likewise for skins: triangles that are bent cannot be kept in one piece
+    kMirrorsMove = 1 << 12,       // mirrors may show things that move
+    kWetInShader = 1 << 13,       // rain has made something wet (RainData::wet)
+    kPanesInShader = 1 << 14,     // there is thin glass (shaders/glass.slang)
+    kMovingShadows = 1 << 15,     // shadows of moving things are kept apart
+    kClearInShader = 1 << 17,     // there are clear bodies (shaders/clear.slang)
+    kPoolAlone = 1 << 18,         // clear_paths.slang for the pixels of the pool, and for no others
+    kLeavesInShader = 1 << 19,    // there are leaves that light goes through, or things without a skin (shaders/leaves.slang)
+    kLastFeature = kLeavesInShader,
+
+    kAllFast = 255 | kOneLamp,
     // What `fast` stands for in the path tracer that adds up samples: there
     // roulette costs more in noise than it saves.
     kFast = kAllFast & ~(kEarlyRoulette | kOneLaterRay | kOneVisibleRay | kOneLamp),
-    // Nobody's choice: kCompactHits needs it when triangles do not lie in the
-    // world but as their object has them, because it moves or because there are
-    // several of it. A bit of its own, so that others keep their shader as it is.
-    kMovingHits = 1024,
-    kDeformingHits = 2048,   // likewise for skins: triangles that are bent cannot be kept in one piece
 };
+static_assert(kLastFeature < 1 << 24, "the frame's data carry them in a float, which is exact only that far");
 // What pathfast.slang does; the others need no other shader.
 constexpr uint32_t kFastInShader = kCompactHits | kTextureCones | kEarlyRoulette | kSmallGroups | kMovingHits | kDeformingHits;
 // And realtime_paths.slang. The other path tracers have nothing to share.
