@@ -54,6 +54,8 @@ again, up to six times. Of his speed he keeps what does not go against the wall.
 
 The *deepest* first: it is the piece right beside him. The first version took them in the order of the rays, and it began with pieces far to the side. They pushed him along the wall instead of away from it.
 
+**Narrow places.** Between two walls that are closer together than he is wide, both push, and he goes nowhere. So he makes himself thin there, as one does: by up to 6 centimetres on each side, and only bit by bit. Through 48 centimetres he gets with some patience, through less he does not. Afterwards he is as wide as before.
+
 **Edges.** A ray that falls onto a table knows how high the table is, but not where it begins. The edge is somewhere between this ray and the one before. So in the next frame one more ray goes out in that direction, a centimetre and a half below the height of the table top. It meets the edge itself.
 
 **He remembers what he has touched.** A lamp post is found by every ray that goes its way. A spoke of a bicycle, a sleeve or the handle of a jug is found by one ray now and by none a step later, because the rays move along with him. Whoever pushes against such a thing is held up, gets on, is held up again. It looks as if he trembled. So he keeps up to 128 points of what was thin and close.
@@ -81,6 +83,7 @@ that is a tenth of a second after it was there. Without the lies the key seems t
 [glass](../05-real-time/15-glass.md) are walls. Water is not: one wades.
 
 **Kneeling.** The first picture of the lane is taken from 1.15 metres, because puddles are beautiful from there. So whoever starts there *kneels*. The camera stays where it was put until the first key is pressed, and then he gets up. And if one can kneel, there may as well be a key for it. It also leads out from under a low shelf.
+A ceiling never makes anybody kneel. It is a wall for the head: whoever goes up stairs below one stops where his head has no room.
 
 **A last resort.** Whoever falls for more than four seconds has fallen out of the world, and is put back to where he stood before. And one key always switches to flying.
 
@@ -144,8 +147,8 @@ Each is walked at 30, 60, 144 and 240 frames a second, with answers that are two
 | round the edge of a wall | 1.8 |
 | with a jump onto a table of 80 cm | 4.8 |
 
-**Walks that nobody planned.** `check_walk` sends five walkers through a scene, on the processor, always to somewhere else, by chance but with the same chance each time. They run, jump and kneel when they do not get on. After every fourth frame it asks with rays of its own: is anything closer to the eyes than the corners of the near plane? Was there anything
-between here and the last place? Is there ground above the feet? Is he still where he was three minutes ago?
+**Walks that nobody planned.** `check_walk` sends five walkers through a scene, on the processor, always to somewhere else, by chance but with the same chance each time. They run, jump and kneel when they do not get on. After every fourth frame it asks with rays of its own: is anything closer to the eyes than the near plane, three times in a row? Was there anything
+between here and the last place? Is there ground above the feet? Is he still where he was three minutes ago? Does he tremble? What is closer than the *corners* of the near plane, 15.5 centimetres, is counted, but it is no mistake.
 
 {{code: tools/check_walk.cpp#never}}
 

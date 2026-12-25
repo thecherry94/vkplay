@@ -227,7 +227,7 @@ struct Answers {
     bool has_room(uint32_t up, float height) const
     {
         const float above = ceiling(up);
-        return above > height + w.tall + kHeadRoom || above < height + 0.1f;
+        return above > height + (w.kneels ? kKneelingHeight : kBodyHeight) + kHeadRoom || above < height + 0.1f;
     }
     // Whether something stands between him and ground of that height on ring i. What a ray outwards has met lower than
     // that ground is the front of a step, not a wall.
@@ -529,7 +529,7 @@ void bend(Walker& w, bool kneel, float h)
     const float pull = w.eyes_speed + kKnees * w.eyes_off, fades = std::exp(-kKnees * h);
     w.eyes_off = (w.eyes_off + pull * h) * fades;
     w.eyes_speed = (w.eyes_speed - kKnees * pull * h) * fades;
-    const float wanted = kneel ? kKneelingHeight : std::clamp(w.ceiling - kHeadRoom - w.feet.y, w.tall, std::max(w.tall, kBodyHeight));      // a ceiling never makes him kneel
+    const float wanted = kneel ? kKneelingHeight : std::clamp(w.ceiling - kHeadRoom - w.feet.y, kKneelingHeight, kBodyHeight);
     w.tall = wanted + (w.tall - wanted) * left_after(h, kKneels);
 }
 
@@ -564,6 +564,7 @@ WalkerFate walker_step(Walker& w, const FlyInput& input, CameraPose& pose, float
     if (!w.knows) return WalkerFate::Fine;
     if (w.waits && input.move.x == 0 && input.move.z == 0 && !input.jump && !input.kneel) return WalkerFate::Fine;
     w.waits = false;
+    w.kneels = input.kneel;
 
     // Where he wants to go: forward is where he looks, but never up or down.
     const float yaw = glm::radians(pose.yaw);

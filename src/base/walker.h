@@ -45,7 +45,8 @@ struct Walker {
     glm::vec3 velocity = {};               // metres per second; y only while falling
     bool stands = false;
     float level = 0;                       // the highest thing that he stands on; on a ramp his feet are lower
-    float tall = kBodyHeight;              // less while he kneels
+    float tall = kBodyHeight;              // less while he kneels, or ducks where he has got in under something
+    bool kneels = false;                   // because he wants to. Only then he climbs to where he cannot stand
     float thin = 0;                        // by so much his body is less wide, where it is narrow
     // Knees: how far the eyes are above or below where they belong, and how fast that changes.
     float eyes_off = 0, eyes_speed = 0;
