@@ -31,6 +31,16 @@ void materials()
                      {"posters", 0.5f}, {"menu", 0.6f}, {"cloth red", 0.8f}, {"cloth mustard", 0.8f}, {"cloth teal", 0.8f}, {"cloth cream", 0.8f}, {"cloth plum", 0.8f},
                      {"cloth signs", 0.8f}, {"trousers", 0.8f}, {"fur", 0.6f}, {"leather", 0.3f}, {"soot", 0.5f}};
     file.grain = {{"asphalt", 0.008f}};
+    // How the years show (base/ages.h): dirt, colour that the weather has taken, rust. Large faces have lost much of it, what a factory has
+    // painted little. Not listed, and so as new: paper, cloth, plants, goods, glass, lamps, people, and the ground.
+    for (const char* name : {"plaster", "plaster foot"}) file.years[name] = {0.50f, 0.10f};        // their photographs are of old walls
+    for (const char* name : {"brick dark", "brick dark foot", "brick red", "brick red foot", "advert"}) file.years[name] = {0.45f, 0.20f};
+    for (const char* name : {"enamel white", "enamel cream", "enamel grey", "enamel red", "enamel green", "enamel blue", "stair paint", "sign back dark"}) file.years[name] = {0.75f, 0.10f, 0.62f};
+    for (const char* name : {"plastic red", "plastic orange", "plastic yellow", "plastic teal", "plastic blue", "plastic green", "plastic pale", "plastic dark"}) file.years[name] = {0.55f, 0.10f};
+    for (const char* name : {"shutter", "shutter blue"}) file.years[name] = {0.75f, 0.35f, 0.60f};
+    file.years.insert({{"render", {0.80f, 0.15f}}, {"concrete", {0.60f, 0.10f}}, {"concrete pole", {0.70f, 0.05f}}, {"tiles", {0.50f, 0.25f}}, {"cedar", {0.55f, 0.45f}},
+                       {"wood dark", {0.50f, 0.20f}}, {"wood light", {0.50f, 0.30f}}, {"paint green", {0.60f, 0.30f}}, {"iron sheet", {0.75f, 0.30f, 0.50f}}, {"iron plain", {0.75f, 0.10f, 0.50f}},
+                       {"steel dark", {0.70f, 0.05f, 0.50f}}, {"vending side", {0.65f, 0.10f, 0.50f}}, {"paint bicycle", {0.50f, 0.10f, 0.40f}}});
     // Whoever walks there goes through these.
     file.soft = {"leaf", "leaf yellow", "stem", "cloth signs"};
     // Rain leaves everything smoother than its photograph, so the roughness is turned down.

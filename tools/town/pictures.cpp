@@ -308,12 +308,21 @@ void stucco()
         return ramp(0.05f, 0.75f, 0.6f * thin + 0.7f * wide);
     };
     const auto patch = [&](int x, int y) { return ramp(0.22f, 0.26f, fbm2(at(x, y, 3), 3, 3, 6, 903)); };       // painted over, in a tone of its own
-    const auto crack = [&](int x, int y) { return ramp(0.022f, 0.006f, std::abs(fbm2(at(x, y, 4), 4, 4, 5, 904))) * ramp(0.0f, 0.3f, noise2(at(x, y, 3), 3, 3, 905)); };
+    // Cracks: thin lines where a slow noise is 0, in a few places only, and each comes to an end. How far a pixel is from the line follows
+    // from the noise and how steep it is there; without that they get wide wherever it is flat, like lines of a thick pen.
+    const auto line = [&](float x, float y) { return fbm2(vec2(x, y) * (3.0f / n), 3, 3, 5, 904); };
+    const auto crack = [&](int x, int y) {
+        const float fx = static_cast<float>(x), fy = static_cast<float>(y), here = line(fx, fy);
+        const float steep = glm::length(vec2(line(fx + 1, fy) - line(fx - 1, fy), line(fx, fy + 1) - line(fx, fy - 1))) * 0.5f;
+        const float away = std::abs(here) / std::max(steep, 0.0025f), wide = 0.35f + 0.55f * (0.5f + 0.5f * noise2(at(x, y, 23), 23, 23, 911));   // pixels
+        const float there = ramp(0.38f, 0.52f, noise2(at(x, y, 4), 4, 4, 905) + 0.25f * noise2(at(x, y, 31), 31, 31, 912));
+        return ramp(wide + 0.7f, wide, away) * there;
+    };
     save_color("town_stucco_base.jpg", n, n, [&](int x, int y) {
         const float cloud = fbm2(at(x, y, 5), 5, 5, 6, 906), s = streaks(x, y);
         vec3 c = vec3(0.46f) * (1 + 0.22f * cloud) * (patch(x, y) > 0.5f ? vec3(0.86f, 0.90f, 0.92f) : vec3(1));
-        c = glm::mix(c, vec3(0.105f, 0.095f, 0.080f), 0.62f * s);
-        return glm::mix(c, vec3(0.06f), 0.55f * crack(x, y));
+        c = glm::mix(c, vec3(0.105f, 0.095f, 0.080f), 0.42f * s);      // those below sills are drawn by the renderer (base/ages.h)
+        return glm::mix(c, vec3(0.030f), 0.85f * crack(x, y));
     }, 84);
     const Field height(n, n, [&](float u, float v) {        // millimetres
         const int x = static_cast<int>(u * n), y = static_cast<int>(v * n);
@@ -565,6 +574,15 @@ void materials()
              {"render dark", 1.0f}, {"render cream", 1.0f}, {"concrete light", 0.8f}, {"concrete dark", 0.8f}, {"brick brown", 0.9f}, {"cedar dark", 0.8f}, {"cedar grey", 0.8f}, {"roof green", 0.3f}, {"roof grey", 0.6f},
              {"roof tiles", 0.4f}, {"roof tiles blue", 0.2f}, {"roof tiles brown", 0.5f}, {"boards", 0.5f}, {"bark", 0.9f}, {"cloth white", 0.8f}, {"cloth blue", 0.8f}, {"washing red", 0.8f}, {"washing teal", 0.8f}}) f.porosity[name] = much;
     f.grain["road a"] = f.grain["road b"] = 0.008f;
+    // As in the lane (night_alley/materials.cpp). Painted plaster keeps more of its colour than cedar and sheet iron do: neighbours must stay different houses.
+    for (const char* name : {"stucco white", "stucco grey", "stucco ochre", "stucco rose", "stucco green", "stucco blue"}) f.years[name] = {0.85f, 0.30f};
+    for (const char* name : {"iron blue", "iron green", "iron red"}) f.years[name] = {0.75f, 0.45f, 0.60f};
+    for (const char* name : {"shutter green", "shutter cream"}) f.years[name] = {0.75f, 0.35f, 0.60f};
+    for (const char* name : {"render dark", "render cream"}) f.years[name] = {0.80f, 0.20f};
+    for (const char* name : {"concrete light", "concrete dark"}) f.years[name] = {0.70f, 0.10f};
+    for (const char* name : {"tiles cream", "tiles brown", "tiles blue"}) f.years[name] = {0.50f, 0.25f};
+    for (const char* name : {"roof tiles", "roof tiles blue", "roof tiles brown", "roof green", "roof grey"}) f.years[name] = {0.55f, 0.25f};
+    f.years.insert({{"brick brown", {0.45f, 0.20f}}, {"tiles white", {0.50f, 0.10f}}, {"cedar dark", {0.55f, 0.30f}}, {"cedar grey", {0.55f, 0.15f}}, {"boards", {0.50f, 0.15f}}});
     f.soft.insert({"ginkgo", "cloth white", "cloth blue", "washing red", "washing teal"});
     f.material(tinted("road a", "town_road_a", vec3(1), 1));
     f.material(tinted("road b", "town_road_b", vec3(1), 1));
@@ -683,6 +701,7 @@ bool write_sky(const std::filesystem::path& out)
     return static_cast<bool>(file);
 }
 
+// `sources` empty: all but the streets, which are made of photographs.
 bool write_textures(const std::filesystem::path& sources, const std::filesystem::path& out)
 {
     paint_into(out);
@@ -694,7 +713,7 @@ bool write_textures(const std::filesystem::path& sources, const std::filesystem:
     roof_tiles();
     far_walls();
     setts();
-    return streets(sources) && paint_ok();
+    return (sources.empty() || streets(sources)) && paint_ok();
 }
 
 }   // namespace town

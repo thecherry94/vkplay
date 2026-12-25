@@ -58,6 +58,16 @@ struct Joint {
     int node;
     glm::mat4 bind;
 };
+// Where a mesh leaves streaks on the wall behind it, which looks along its +Z (MeshMark in base/model_data.h): the middle of the edge that
+// water runs off, half its width, how far down at most, and 1 for rust.
+struct Streak {
+    glm::vec3 at;
+    float half_wide, length, rust = 0;
+};
+// How used a material looks, each 0 to 1 (base/ages.h): dirt; how much of its colour the weather has taken; how readily it rusts.
+struct Years {
+    float age, pale, rust = 0;
+};
 // On which joints of its skin a vertex hangs; the weights add up to 1.
 struct Hold {
     glm::ivec4 joints = glm::ivec4(0);
@@ -102,6 +112,7 @@ struct ModelFile {
     // ("extras": {"porosity": x}, model_data.h). Empty: nothing is said.
     std::map<std::string, float> porosity;
     std::map<std::string, float> grain;      // likewise the size of stones that stick out of water, in metres
+    std::map<std::string, Years> years;      // by name; without a word things look new
     std::set<std::string> soft;              // materials that a body goes through ("extras": {"soft": 1}): leaves, cloth that hangs
 
     void material(const Material& m);
@@ -119,6 +130,8 @@ struct ModelFile {
     void many(const std::string& name, int mesh_number, const std::vector<Place>& places, float sways = 0);
     // Wind bends this mesh as well: 1 like grass, 2 like a tree (Windy in base/model_data.h).
     void bends_in_wind(int mesh_number, int how);
+    // Once for each mesh at most, and not for one that bends in the wind.
+    void leaves_streaks(int mesh_number, const std::vector<Streak>& streaks);
     // The same for something that an animation may turn; `at` must not stretch it. Returns its number.
     int node_that_moves(const std::string& name, int mesh_number, const glm::mat4& at, int above = -1);
     // Only a point to hang others from, which an animation may turn. The first file does not have it.
@@ -170,5 +183,6 @@ private:
     int view(const void* data, size_t size, int stride = 0);
     int accessor(int v, size_t count, const char* type, int component, const std::string& extra = "");
     int texture(const char* name);
+    void extra_for_mesh(int mesh_number, const std::string& text);
     std::string extensions() const;        // that are used, but need not be known to read the file
 };

@@ -188,7 +188,10 @@ int air_conditioner()   // its back at z = 0, 0.80 m wide
         put(parts, "rust", rod({x, -h / 2 - 0.02f, 0.36f}, {x, -h / 2 - 0.30f, 0.01f}, 0.012f, 5));
     }
     put(parts, "plastic pale", pipe({{0.39f, -0.10f, 0.12f}, {0.46f, -0.14f, 0.10f}, {0.47f, -0.35f, 0.05f}, {0.47f, -0.75f, 0.035f}}, 0.018f, 7, 4));
-    return file.mesh("air conditioner", parts);
+    const int mesh = file.mesh("air conditioner", parts);
+    // Rust from both brackets, dust from the top, and what drips out of the pipe the whole summer.
+    file.leaves_streaks(mesh, {{{-0.28f, -0.58f, 0}, 0.02f, 1.1f, 1}, {{0.28f, -0.58f, 0}, 0.02f, 1.1f, 1}, {{0, -0.28f, 0}, 0.40f, 0.9f}, {{0.47f, -0.75f, 0}, 0.03f, 1.6f}});
+    return mesh;
 }
 
 void vending_machine(const mat4& place)   // its back at z = 0

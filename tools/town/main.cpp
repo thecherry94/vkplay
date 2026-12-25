@@ -1,9 +1,9 @@
 // Writes the quarter around the mender's lane: <dir>/town.gltf and town*.bin, its sky, and the pictures in <dir>/textures.
-//   make_town <lane.gltf> <dir> [<sources>|list]
+//   make_town <lane.gltf> <dir> [<sources>|own|list]
 // <lane.gltf>: the lane that becomes one street of it, with or without somebody who walks there. It stays as it is; only the two walls
 // that closed its cross street are gone, because the street goes on now. <dir> holds crumpled.txt (blender/crumpled.py) already.
 // <sources>: the downloaded pictures (cmake -P scripts/fetch-night-alley-sources.cmake); without them everything but the pictures is
-// written. list: also prints from where to look at each shop, to judge them all at close range.
+// written; own: the pictures that need none of them. list: also prints from where to look at each shop, to judge them all at close range.
 //   make_town --person <lane.gltf> <dir> <out>
 // writes <out>/town_person.gltf instead: the same town around another lane, one with a person made by others
 // (scripts/fetch-person.cmake). Pictures stay in <dir>. <out> must not be committed.
@@ -22,7 +22,7 @@ int main(int argc, char** argv)
     g_round_within = 0.0025f;      // about a pixel from three metres away: half as much would make the files larger than their 30 MB
     const bool person = argc == 5 && std::string(argv[1]) == "--person", list = argc == 4 && std::string(argv[3]) == "list";
     if (!person && argc != 3 && argc != 4) {
-        std::printf("usage: make_town <lane.gltf> <dir> [<sources>|list]\n       make_town --person <lane.gltf> <dir> <out>\n");
+        std::printf("usage: make_town <lane.gltf> <dir> [<sources>|own|list]\n       make_town --person <lane.gltf> <dir> <out>\n");
         return 2;
     }
     const fs::path lane = argv[person ? 2 : 1], dir = argv[person ? 3 : 2], out = person ? fs::path(argv[4]) : dir;
@@ -35,7 +35,7 @@ int main(int argc, char** argv)
         return 1;
     }
     if (!person && !town::write_sky(dir)) return 1;
-    if (argc == 4 && !list && !town::write_textures(argv[3], dir / "textures")) return 1;
+    if (argc == 4 && !list && !town::write_textures(std::string(argv[3]) == "own" ? "" : argv[3], dir / "textures")) return 1;
     if (!town::read_crumpled(dir / "crumpled.txt")) return 1;
 
     alley::materials();     // for what is not in a file: which of them are smooth, and how much water they take
