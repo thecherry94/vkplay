@@ -246,7 +246,7 @@ colour of 0.1 is not among the numbers they can hold. The tests now allow
 
 ### Answers
 
-**1.** The vat, most of all, and the brass below the lantern: metal has no light of its own, it shows other things, and those send nothing. The walls keep what the sun, the sky and the lamps give them. What is in the shade of these, such as the folds of the cloth, goes black as well.
+**1.** The vat, most of all, and the brass below the lantern: metal has no light of its own, it shows other things, and those send nothing. The walls keep what the sun, the sky and the lamps give them. What is in the shade of these goes black as well, such as the upper half of the cloths. The lower half glows: there the sun shines through, and that light comes straight from it.
 
 **2.** On an RTX 3080 1.5, 3.3 and 4.4 ms: the two after the first cost 0.9 each, the three after those less than 0.4. Fewer and fewer paths get that far. Chance ends many of them, and others have flown into the sky.
 
