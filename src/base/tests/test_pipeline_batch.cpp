@@ -6,6 +6,7 @@
 #include "base/pipeline_batch.h"
 #include "base/tonemap.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <optional>

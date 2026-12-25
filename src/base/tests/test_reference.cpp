@@ -6,6 +6,7 @@
 #include "base/reference/compare.h"
 #include "base/reference/exact.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>

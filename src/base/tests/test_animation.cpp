@@ -3,6 +3,7 @@
 #include "base/animation.h"
 #include "base/tests/gltf_file.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
