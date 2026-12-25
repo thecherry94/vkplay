@@ -326,12 +326,20 @@ class ChapterHost:
         self.pending = []
         self.used = set()
         self.wanted_anchors = []      # (chapter, anchor, line), checked at the end
+        self.given = None             # (id, HTML) of the answers, if they are to stand elsewhere
 
     def problem(self, line, text):
         self.book.problem(self.chapter.path, line, text)
 
     def formula(self, source, line, block):
         return md.formula(source, line, block, self.problem)
+
+    def answers(self, name, markup):
+        """Folded on a page. On paper nothing folds, so there they stand at the end of the book."""
+        if self.printing:
+            self.given = (name, markup)
+            return f'<p class="answers"><a href="#{name}">Answers</a> at the end of the book</p>\n'
+        return f'<details class="answers" id="{name}"><summary>Answers</summary>\n{markup}</details>\n'
 
     def address(self, chapter, anchor=""):
         if self.printing:
@@ -717,6 +725,10 @@ def print_page(book, rendered, entries, css):
             number = f'<span class="number">{chapter.number}</span> ' if chapter.number else ""
             over = f'<p class="partname">{part_label(part)}</p>' if n == 0 and part.number is not None else ""
             body.append(f'<article id="{chapter.key}-top">{over}<h1>{number}{chapter.title}</h1>\n{one.body}</article>')
+    answers = "".join(f'<section id="{one.host.given[0]}"><h2><a href="#{one.chapter.key}-top">{chapter_label(one.chapter)}</a></h2>\n'
+                      f"{one.host.given[1]}</section>" for one in rendered if one.host.given)
+    if answers:
+        body.append(f'<article id="answers"><h1>Answers</h1>\n{answers}</article>')
     words = glossary_html(book, entries, lambda c: f"#{c.key}-top")
     return f"""<!DOCTYPE html>
 <html lang="en">

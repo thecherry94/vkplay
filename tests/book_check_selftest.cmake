@@ -29,7 +29,8 @@ set(expected
     "'reversed'"                       # end marker before begin marker
     "'prose'"                          # markers only in a sentence
     "'twice'"                          # begin marker twice
-    "02-order.md: section '## The details' is out of order")
+    "02-order.md: section '## The details' is out of order"
+    "02-order.md: section '## Further reading' is out of order")
 foreach(fragment ${expected})
     string(FIND "${out}" "${fragment}" at)
     if(at EQUAL -1)

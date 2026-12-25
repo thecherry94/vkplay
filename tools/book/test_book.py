@@ -375,6 +375,37 @@ class WholeBook(unittest.TestCase):
             renumber.renumber(self.root / "book")
         self.assertTrue((self.root / "book/00-x/02-b.md").is_file())
 
+    TASKS = ("## Try it yourself\n\n**1. What is wrong?** Run\n\n    vkplay --set break=1\n\nand look.\n\n**2. Count.** How many?\n\n"
+             "### Answers\n\n**1.** The *sign* is gone.\n\n**2.** Seven.\n\n## Further reading\n\nA book.")
+
+    def test_answers_are_folded_on_the_page_and_at_the_end_in_print(self):
+        self.first(self.TASKS)
+        files = self.pages()
+        page = files["00-x-01-a.html"]
+        answers = re.search(r'<details class="answers" id="answers"><summary>Answers</summary>(.*?)</details>', page, re.S)
+        self.assertIn("The <em>sign</em> is gone.", answers[1])
+        self.assertNotIn("What is wrong?", answers[1])
+        self.assertNotIn("A book.", answers[1])
+        self.assertIn('id="try-it-yourself"', page)
+        whole = files["print.html"]
+        chapter, end = whole.split('<article id="answers">')
+        self.assertNotIn("sign", chapter)
+        self.assertIn('<a href="#ch-00-x-01-a-answers">', chapter)
+        self.assertIn('id="ch-00-x-01-a-answers"', end)
+        self.assertIn("The <em>sign</em> is gone.", end)
+        self.assertLess(end.index("Seven."), end.index('<article id="glossary">'))
+
+    def test_a_book_without_tasks_has_no_page_of_answers(self):
+        self.assertNotIn('id="answers"', self.pages()["print.html"])
+
+    def test_every_task_has_its_answer(self):
+        for wrong, told in ((self.TASKS.replace("### Answers", "Answers:"), "has no '### Answers'"),
+                            (self.TASKS.replace("**2.** Seven.", "Seven."), "tasks 1, 2 and answers 1"),
+                            (self.TASKS.replace("**2. Count.**", "**3. Count.**"), "tasks 1, 3 and answers 1, 2"),
+                            (self.TASKS.replace("**1. What is wrong?** ", "").replace("**2. Count.** ", ""), "no tasks")):
+            self.first(wrong)
+            self.assertIn(told, "\n".join(self.build()[1]))
+
     def test_search_index_is_a_script_and_complete(self):
         import json
         self.first("A rare word: xylophone </script>.")

@@ -145,6 +145,11 @@ figure.code.folded details:not([open]) > summary { border: 0; }
 .k { color: var(--k); font-weight: 600; } .t { color: var(--t); } .s { color: var(--s); } .n { color: var(--n); }
 .v { color: var(--v); } .p { color: var(--p); } .c { color: var(--c); font-style: italic; }
 
+/* ---- Answers to the tasks ---- */
+details.answers { margin: 1.5rem 0; border-left: 2px solid var(--line); padding-left: 1.25rem; }
+details.answers > summary { cursor: pointer; color: var(--link); }
+details.answers > summary:hover { text-decoration: underline; }
+
 /* ---- Formulas ---- */
 .formula { display: table; margin: 1.35rem 0 1.5rem 1.6rem; line-height: 1.7; font-variant-numeric: lining-nums; max-width: 100%; }
 .formula .row { display: table-row; }

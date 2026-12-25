@@ -447,6 +447,9 @@ def formula_block(text):
 
 # ---- Whole chapters ------------------------------------------------------------
 
+TASKS = "Try it yourself"        # the one section whose end is folded
+
+
 def slug(text):
     words = re.sub(r"[^\w]+", "-", text.lower()).strip("-")
     return words or "section"
@@ -454,7 +457,7 @@ def slug(text):
 
 class Renderer:
     """Blocks to HTML. `host` provides problem(), link(), inline_reference(),
-    block_reference(), take_pending() and formula()."""
+    block_reference(), take_pending(), formula() and answers()."""
 
     def __init__(self, host, prefix=""):
         self.host = host
@@ -475,7 +478,31 @@ class Renderer:
     def chapter(self, source):
         source = source.lstrip("\ufeff").replace("\r\n", "\n").replace("\t", "    ").replace("\x00", "\ufffd")
         lines = list(enumerate(source.split("\n"), 1))
-        return self.blocks(parse_blocks(lines, self.host.problem))
+        out, rest = [], parse_blocks(lines, self.host.problem)
+        while rest:
+            end = next((i for i, b in enumerate(rest[1:], 1) if b[0] == "heading" and b[2] <= 2), len(rest))
+            section, rest = rest[:end], rest[end:]
+            tasks = section[0][0] == "heading" and section[0][3] == TASKS
+            out.append(self.tasks(section) if tasks else self.blocks(section))
+        return "".join(out)
+
+    def tasks(self, section):
+        """The section with things to try. Its answers are put where nobody reads them by accident."""
+        line = section[0][1]
+        cut = next((i for i, b in enumerate(section) if b[0] == "heading" and b[3] == "Answers"), None)
+        if cut is None:
+            self.host.problem(line, f"'{TASKS}' has no '### Answers'")
+            return self.blocks(section)
+        numbers = [[m[1] for b in part if b[0] == "paragraph" for m in [re.match(r"\*\*(\d+)\.", b[2])] if m]
+                   for part in (section[:cut], section[cut:])]
+        if not numbers[0]:
+            self.host.problem(line, f"'{TASKS}' has no tasks (paragraphs that begin with **1. ...**)")
+        elif numbers[0] != numbers[1] or numbers[0] != [str(n + 1) for n in range(len(numbers[0]))]:
+            self.host.problem(line, f"'{TASKS}' has tasks {', '.join(numbers[0])} and answers {', '.join(numbers[1]) or 'none'}")
+        asked = self.blocks(section[:cut])
+        name = self.anchor("Answers")
+        self.sections.append(["Answers", name, []])
+        return asked + self.host.answers(name, self.blocks(section[cut + 1:]))
 
     def note(self, markup):
         if self.sections:
