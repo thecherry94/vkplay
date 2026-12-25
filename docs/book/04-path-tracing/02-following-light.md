@@ -31,6 +31,14 @@ of many comes ever closer to the true sum. What is left of the error is
 noise, and it falls with the square root of the number of paths: four times
 the work for half the noise.
 
+{{figure: figures/04-noise.png}}
+
+From one strip to the next the work is four times as much. The sun on the white
+ball is calm early, because it is found on purpose. The back wall takes longest:
+only light from other walls gets there.
+
+    build/release/vkplay.exe --model assets/models/path_scene.gltf --camera 0,1.5,3.5,0,0 --size 960x540 --set renderer=1 --set bounces=16 --set exposure=-1 --set samples=16 --screenshot shot.png
+
 **Importance sampling** chooses cases that matter more often, and counts
 each for less in return: value / probability. The mean stays the same, the
 noise shrinks. If the probability were exactly proportional to the value,
