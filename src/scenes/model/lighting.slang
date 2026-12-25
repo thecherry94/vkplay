@@ -16,11 +16,11 @@ import scene_data;
 import sky;
 import sun_ray;
 
-// Must match LightingPush in model_scene.cpp.
+// Must match Push in lighting.cpp.
 struct Push {
     FrameData* frame;
     SceneRef scene;
-    uint first_row;           // the image is lit in bands, see ModelScene::light
+    uint first_row;           // the image is lit in bands, see lighting_draw
     uint row_count;
     EnvironmentRef night;     // the sky at night; empty by day
 };
@@ -166,7 +166,7 @@ float3 reflected_light(GSurface g, float3 v, uint2 pixel)
     return light;
 }
 
-// The numbers are those of "view" in model_scene.cpp.
+// The numbers are those of "view" in model_panel.cpp.
 float3 debug_view(GSurface g, uint2 pixel, uint view)
 {
     switch (view) {

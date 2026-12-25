@@ -96,6 +96,17 @@ One trap was avoided knowingly: the panel does not show
 times in screenshots, because they differ on every run and the image
 tests compare pixels.
 
+## Try it yourself
+
+**1. Four times the pixels.** Measure `frame` at this size, and then at `1920x1080`, four times the pixels. Will it take four times as long? With the two times, predict the third, `3840x2160`:
+
+    vkplay --scene shapes --size 960x540 --benchmark x.json
+
+### Answers
+
+**1.** On an RTX 3080 0.011 ms, then 0.020, then 0.055. From one to the next it is less than four times, because a part of each frame does not depend on the pixels: clearing, barriers, three objects. Solve for
+it: 1.56 million more pixels cost 0.009 ms, so there are 0.008 ms that every size pays, and 8.3 million pixels should take 0.056.
+
 ## Further reading
 
 - Vulkan specification, "Timestamp Queries"

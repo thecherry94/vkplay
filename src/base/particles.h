@@ -17,7 +17,7 @@
 #include "base/gpu_timers.h"
 #include "base/light_list.h"
 #include "base/model_data.h"
-#include "base/pathtracer.h"
+#include "base/path_scene.h"
 #include "base/rain.h"          // MirrorDistance
 
 #include <filesystem>

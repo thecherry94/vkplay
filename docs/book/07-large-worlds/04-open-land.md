@@ -8,7 +8,8 @@ How many? A square metre of meadow has a thousand blades. A lime has a hundred t
 
 {{figure: figures/07-land-track.png}}
 
-    scripts/dev.sh gpu build/linux-release/vkplay --model build/linux-release/land/land.gltf --camera -1.6,6.79,40,-9,1 --size 960x540
+    make_land fresh assets/made/land
+    vkplay --model assets/made/land/land.gltf --camera -1.6,6.79,40,-9,1 --size 960x540
         --set time_of_day=15.5 --set day_of_year=170 --set day_speed=0 --set clouds=0.3 --set haze=0.2 --set cloud_shadows=1 --set exposure=1 --set auto_exposure=1
         --set renderer=2 --set upscaler=3 --set quality=1 --frames 60
 
@@ -39,7 +40,7 @@ Eight times the triangles, and a quarter less time.
 
 **A share of the leaves.** Take a quarter of the leaves away and make the others larger by √(4/3), and just as much light gets through the crown. Robert Cook and others found that in 2007 for a film. At 18, 130 and 480 metres from the track a lime goes from 1.3 million triangles to 203,000, then 53,000, then 11,000. Beyond that a whole piece of wood, 46 metres wide, is one object.
 
-**A place has more than a position.** 125,000 things are placed. As objects of a glTF file, each with its line of text, that would be a file of 30 MB, and slow to read. The extension `EXT_mesh_gpu_instancing` puts them into lists of numbers: position, turn, scale. We add two of our own, which others ignore: how much the ground rises here, along x and z, and how far a plant leans. A square of meadow on a slope is not tilted. It is
+**A place has more than a position.** 125,000 things are placed. (The card counts 150,000 objects, since a tree is two: its wood and its leaves.) As objects of a glTF file, each with its line of text, that would be a file of 30 MB, and slow to read. The extension `EXT_mesh_gpu_instancing` puts them into lists of numbers: position, turn, scale. We add two of our own, which others ignore: how much the ground rises here, along x and z, and how far a plant leans. A square of meadow on a slope is not tilted. It is
 sheared: its feet go up and down with the ground, and its blades go on standing upright.
 
 **Trees grow.** A crown is a cloud of points that want light. Twigs grow towards the nearest ones, each point that is reached disappears, and so on until none is left (Runions and others 2007). The thickness of a branch follows from what hangs on it. A lime, an oak, a birch and a bush differ in a table of thirty numbers: the shape of the cloud, how far twigs droop, how
@@ -49,7 +50,7 @@ leaves sit on a shoot. The clouds are what makes a tree look like a tree. A crow
 
 **Seven kinds of meadow.** Tall grass, flowers, damp and lush, dry, buttercups, sorrel, trodden. They run into each other in patches of 5 to 30 metres. Where two kinds meet, each takes on the mean height of both.
 
-**No scene in Git.** The files have 310 MB. The program that writes it has 2700 lines and needs half a minute. So we keep the program, and `make_land fresh` writes the land wherever it is wanted, if it is not there or older than the program.
+**No scene in Git.** The files have 310 MB. The program that writes it has 2700 lines and needs half a minute. So we keep the program, and `make_land fresh` writes the land wherever it is wanted, if it is not there or older than the program. `scripts/show.sh land` does that by itself.
 
 {{code: tools/land/meadow.cpp#sward}}
 
@@ -68,7 +69,7 @@ The rest is in `tools/land`, one file for each kind of thing.
 `check_land` looks at the stored data: that no square of meadow is missing and none lies over another; that every tree stands on the ground; that the way is free where one walks; that the crowns of the coarser trees let as much light through as those of the finer ones; and that all of it fits. Seven damages can be done to the scene first, and each must be noticed (`land_check_catches_*`).
 `land_is_made_the_same` makes it a second time and compares every byte.
 
-**On foot.** [Somebody who walks](../09-in-the-world/01-on-foot.md) feels every triangle, and here he would stand in a wall of blades. So the materials of grass, flowers, leaves, water and twigs say that a body goes through them. Twigs are all wood that begins with less than 3.6 centimetres; what is thicker holds him up. Of 150,000 things 25,000 can be felt. Three hours of walks by chance, 23 kilometres,
+**On foot.** [Somebody who walks](../09-in-the-world/01-on-foot.md) feels every triangle, and here he would stand in a wall of blades. So the materials of grass, flowers, leaves, water and twigs say that a body goes through them. Twigs are all wood that begins with less than 3.6 centimetres; what is thicker holds him up. Of the 150,000 objects 25,000 can be felt. Three hours of walks by chance, 23 kilometres,
 found nobody stuck or inside of anything (`check_walk`). In deep grass a ray looks at 20 triangles at most before it meets the ground.
 
 **What it costs**, on the RTX 3080, 640×360 to 1920×1080 by Ray Reconstruction (`quality=3`), in ms:
@@ -88,7 +89,7 @@ trees of boxes 0.1. Some of that runs side by side. The images the renderer need
 
 ## What went wrong
 
-**29 GB.** The first look at the land on the processor was with a program that puts every placed triangle into one tree. 609 million of them. The computer had 32 GB, and other work to do. Now that program keeps repeated things once as well, a tree of trees like the graphics card has, and everything runs in a container that may not have more than 8.
+**29 GB.** The first look at the land on the processor was with a program that puts every placed triangle into one tree. At that time there were 609 million. The computer had 32 GB, and other work to do. Now that program keeps repeated things once as well, a tree of trees like the graphics card has, and everything runs in a container that may not have more than 8.
 
 **Diamonds in the air.** From close by, the spikelets of the grasses were small diamonds that floated beside their stalk. The thread they hang on was there: one triangle, which came to a point exactly where the grain begins. It is now as wide at its end as where it starts, and there are two across each other, or it would vanish for anybody who sees it from its edge.
 

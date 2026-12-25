@@ -17,13 +17,11 @@ lit shop window behind it, written by a program of ours.
 
 {{figure: figures/05-lane.png}}
 
-    preview_model assets/models/night_alley/night_alley.gltf 05-lane.png 0.1,1.15,4.9,0,-4
-        environment=assets/models/night_alley/night_sky.hdr sun_strength=0 exposure=1.3
-        width=960 height=540 samples=256
+    vkplay --model assets/models/night_alley/night_alley.gltf --camera 0.1,1.15,4.9,0,-4
+        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 --set exposure=1.5
+        --set bloom=0.05 --set renderer=2 --set upscaler=3 --set quality=1 --size 1280x720 --frames 120
 
-The renderer shows the same view with `--scene model --model
-assets/models/night_alley/night_alley.gltf`, and the options that
-`assets/models/night_alley/poses.txt` lists for it.
+(`assets/models/night_alley/poses.txt` has more places to stand.)
 
 ## The idea
 
@@ -78,7 +76,7 @@ to choose among. A neon sign needs 1400 to 2500, a lit window two, and all of th
 together 9090. What counts besides their number is their size. A bare tube
 close to a wall lights a narrow strip of it extremely brightly; one path per
 pixel hits or misses it, and the wall [swims](../05-real-time/06-judging-moving-pictures.md#the-details). A frosted cover gives 70 % of the
-light from more than twice the area, which is easier to find:
+light from more than twice the area, which is easier to find ([measured below](#checking-it)):
 
 | lamp, 0.9 m long | glowing area | radiance |
 |---|---|---|
@@ -178,8 +176,16 @@ In real time a frame of the lane at 1920x1080 took 13.8 ms on the RTX 2000 Ada w
 [become lighter](../05-real-time/10-one-ray-for-all-lights.md#checking-it), and rain, glass and a walker have come in; what a frame takes today
 is told in [A network that removes noise](../05-real-time/07-ray-reconstruction.md#checking-it).
 
-GAP: how much less a wall swims beside the frosted cover than beside the bare tube
-(`tools/films/films.py` measures it).
+**Is the cover worth it?** A test scene has nothing in it but a wall, a floor and one of the two lamps of the table above.
+Two films of each with different random numbers, the camera at rest, RTX 3080, in steps of 255 on the wall:
+
+| | noise of a pixel: tube | cover | swim: tube | cover |
+|---|---|---|---|---|
+| lamps found by chance, our denoiser and DLSS | 2.31 | 1.78 | 0.23 | 0.15 |
+| [chosen on purpose](../05-real-time/08-choosing-lamps.md), the same | 0.80 | 0.70 | 0.05 | 0.04 |
+| chosen on purpose, Ray Reconstruction | 0.39 | 0.34 | 0.04 | 0.04 |
+
+Whoever finds lamps by chance gets a wall that swims a third less. Whoever aims at them, as we do today, hardly gains anything. The covers have stayed.
 
 ## What went wrong
 

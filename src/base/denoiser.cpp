@@ -2,6 +2,7 @@
 
 #include "base/compute.h"
 #include "base/compute_images.h"
+#include "base/layouts.h"
 #include "base/log.h"
 
 #include <algorithm>
@@ -53,12 +54,7 @@ bool denoiser_create(Gpu& gpu, Denoiser& out)
 {
     std::vector<VkDescriptorSetLayoutBinding> bindings;
     for (uint32_t i = kMotion; i <= kPastMirrorNormals; ++i) {
-        bindings.push_back({
-            .binding = i,
-            .descriptorType = i >= kOutGuide && i <= kOutSun ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
-            .descriptorCount = 1,
-            .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
-        });
+        bindings.push_back(set_binding(i, i >= kOutGuide && i <= kOutSun ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE));
     }
     // The G-buffer is always set 1; nothing is needed from set 0.
     const VkDescriptorSetLayoutCreateInfo empty = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
@@ -156,7 +152,7 @@ FilteredLight denoise(Gpu& gpu, Denoiser& d, VkCommandBuffer cmd, uint32_t slot,
     const auto pass = [&](const char* name, VkPipeline pipeline, int32_t spacing, std::initializer_list<PassImage> images) {
         const uint32_t timer = gpu_timer_begin(timers, cmd, name);
         pass_images_push(cmd, d.layout, images);
-        const Push push = {buffer_address(gpu, d.frames[slot]), spacing, 0};
+        const Push push = {d.frames[slot].address, spacing, 0};
         vkCmdPushConstants(cmd, d.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
         vkCmdDispatch(cmd, (extent.width + 7) / 8, (extent.height + 7) / 8, 1);

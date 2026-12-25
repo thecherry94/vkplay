@@ -12,6 +12,8 @@ NVIDIA's network, which no version changes, and which is half of all the noise. 
 time from one frame to the next: all frames, also the slow ones, divided by their number.
 A build that opens a second faster lets the card rest a second less, and then seems 1 % slower
 in every pass (book, "Opening quickly"): compare builds that open equally fast.
+--write keeps the medians of one version, one view and one quality in a file; the book draws its map of a frame from one:
+    python tools/measure/passes.py now=build/linux-release --view shown --quality 3 --write tools/book/frame_lane.json
 Needs the graphics card, for about 20 seconds a run. On Linux: scripts/dev.sh gpu python3 -B tools/measure/passes.py ...
 """
 import argparse
@@ -34,6 +36,7 @@ COURT = ["--model", ROOT / "assets/models/showcase/showcase.gltf"]
 VIEWS = {
     "walk": ([*WALKER, "--flight", LANE / "flight.txt"], [*NIGHT, "rain=1"], 1800),     # the whole walk through the lane, 30 s
     "lane": ([*WALKER, "--camera", "0.1,1.15,4.9,0,-4"], [*NIGHT, "rain=1"], 600),
+    "shown": ([*WALKER, "--camera", "0.1,1.15,4.9,0,-4"], [*NIGHT, "rain=1", "particles=1", "wind=1"], 1800),     # all that `show` has; in 30 s somebody walks through
     "dry": ([*WALKER, "--camera", "0.1,1.15,4.9,0,-4"], NIGHT, 600),
     "town": ([*IN_TOWN, "--flight", TOWN / "flight.txt"], TOWN_NIGHT, 2700),   # over the square, down the long street, back over the roofs, 45 s
     # With everybody in it: a walk down the long street, 20 s, and a street where nobody is.
@@ -72,6 +75,7 @@ def measure(version, view, quality, frames, out):
         passes[p["name"]] = passes.get(p["name"], 0) + p["median_ms"]
     passes["all but upscale"] = passes["frame"] - passes.get("upscale", 0)
     passes["by the clock"] = told["wall_ms_per_frame"]
+    version.card = told["gpu"]
     return passes
 
 
@@ -96,6 +100,13 @@ def report(view, quality, versions, rounds):
         print(line, flush=True)
 
 
+def write(file, view, quality, frames, version, rounds):
+    names = list(dict.fromkeys(name for one in rounds for name in one[0]))
+    table = {"view": view, "quality": quality, "size": "1920x1080", "frames": frames or VIEWS[view][2], "rounds": len(rounds), "gpu": version.card,
+             "ms": {name: round(statistics.median(one[0].get(name, 0) for one in rounds), 3) for name in names}}
+    file.write_text(json.dumps(table, indent=1) + "\n", encoding="utf-8", newline="\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("versions", nargs="+", type=Version, metavar="NAME=FOLDER[:setting,...]")
@@ -104,12 +115,17 @@ def main():
     parser.add_argument("--rounds", type=int, default=4)
     parser.add_argument("--frames", type=int, default=0, help="other than usual for the view")
     parser.add_argument("--out", type=Path, default=ROOT / "build/measure/passes")
+    parser.add_argument("--write", type=Path, metavar="FILE")
     asked = parser.parse_args()
+    if asked.write and len(asked.versions) * len(asked.view) * len(asked.quality) != 1:
+        parser.error("--write is for one version, one --view and one --quality")
     asked.out.mkdir(parents=True, exist_ok=True)
     for view in asked.view:
         for quality in asked.quality:
             rounds = [one_round(asked.versions, i, view, quality, asked.frames, asked.out.resolve()) for i in range(asked.rounds)]
             report(view, quality, asked.versions, rounds)
+            if asked.write:
+                write(asked.write, view, quality, asked.frames, asked.versions[0], rounds)
 
 
 if __name__ == "__main__":

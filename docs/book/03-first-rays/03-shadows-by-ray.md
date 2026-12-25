@@ -111,7 +111,7 @@ are there for [the tests](04-proving-a-picture-right.md#checking-it):
 The ray itself is `ray_blocked`, shown in [Acceleration
 structures](01-acceleration-structures.md#in-our-code). Lighting in bands:
 
-{{code: src/scenes/model/model_scene.cpp#bands}}
+{{code: src/scenes/model/lighting.cpp#bands}}
 
 ## Checking it
 
@@ -169,6 +169,25 @@ Two faults were in the renderer after all, and no test found either:
 - A review by reading found what no test had: a number typed into the
   "shadow rays" slider arrived unchecked. −1 would have meant four billion
   rays per pixel, and another graphics timeout.
+
+## Try it yourself
+
+**1. What is missing?** View 7 shows where the sun arrives. The camera is close to the ground. Make this picture, and a right one without `break`. Which shadow is gone? The mistake is one that many programs make on purpose: hits in the
+first 5 cm of a ray are ignored. How high above the ground may a thing hang and still lose its shadow, with a sun 36.4 degrees high?
+
+    vkplay --model assets/models/shadow_scene.gltf --camera -1.95,0.16,-1.25,-135,-22 --size 640x360 \
+        --set view=7 --set tonemapper=2 --set break=5 --screenshot x.png
+
+**2. Four, sixteen, sixty-four.** A sun with a size needs several rays for each pixel. Measure `lighting` with 1 ray and with 4, and predict the times for 16 and 64.
+
+    vkplay --model assets/models/shadow_scene.gltf --camera 0.6,1.4,-1.2,-150,-35 --size 1920x1080 \
+        --frames 100 --set sun_size=4 --set shadow_rays=1 --benchmark x.json
+
+### Answers
+
+**1.** That of the shelf in front, of which only a thin line is left: the shelf itself, seen from its edge. A ray that climbs at 36.4 degrees is 5 cm · sin 36.4° = 3 cm above the ground after 5 cm. The shelf hangs at 2.
+
+**2.** On an RTX 3080 0.21, 0.71, 2.49 and 9.97 ms: 0.155 ms for each ray and 0.055 for everything else. No picture in real time can pay for 64. Part 5 makes do with one, and lets a filter do the rest.
 
 ## Further reading
 

@@ -65,6 +65,9 @@ scenes as `show.sh` shows them, among them the whole walk through the lane. Use 
 
     python tools/measure/passes.py before=<folder of the old build> now=build/release --view walk court --quality 1 3
 
+With `--write` it keeps the times of one build in a file. The book's map of a frame ("The rest of the frame") is drawn from one: after a change to the order of
+the passes or their times, measure `tools/book/frame_lane.json` anew (the command is at the top of `passes.py`), then run `tools/book/make_diagrams.py`.
+
 `wet.py` in this folder asks the same of wet surfaces and splashes, and compares with the reference, since drops sparkle in every film alike.
 Its options are at its top.
 `glass.py` does the same for thin glass: soundness from harmless to demanding, stills, and the lane with panes beside the lane without.

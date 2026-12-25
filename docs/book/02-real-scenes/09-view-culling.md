@@ -43,7 +43,7 @@ matter, see [A town out of one street](../07-large-worlds/01-a-town-out-of-one-s
 
 The use, one line in the draw loop:
 
-{{code: src/scenes/model/model_scene.cpp#draw-loop}}
+{{code: src/scenes/model/raster.cpp#draw-loop}}
 
 ## Checking it
 
@@ -64,6 +64,21 @@ on the RTX 2000 Ada, geometry pass as it was in step 2, lighting included:
 
 Nothing. The first number is worth keeping in mind though: in the view
 that costs most, culling gains nothing.
+
+## Try it yourself
+
+**1. Two views.** The lane has 934 objects. From its end one looks along it, from the second place at a wall close by. How many objects will be drawn in each view, and what will culling save?
+Run both views, then both again with `culling=0`, and compare `gbuffer`. The log says how many are drawn.
+
+    vkplay --model assets/models/night_alley/night_alley.gltf \
+        --camera 0.1,1.15,4.9,0,-4 --size 1920x1080 --frames 200 --set culling=1 --benchmark x.json
+    vkplay --model assets/models/night_alley/night_alley.gltf \
+        --camera 0.1,1.6,2,-90,0 --size 1920x1080 --frames 200 --set culling=1 --benchmark x.json
+
+### Answers
+
+**1.** 815 along the lane, and there it saves nothing: 0.296 ms on an RTX 3080 both ways. Before the wall it is 32, and 0.166 ms instead of 0.237. Where a frame is slow because much is in view, culling cannot help; it
+helps where the frame was quick already.
 
 ## Further reading
 

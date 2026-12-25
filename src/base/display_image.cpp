@@ -1,6 +1,6 @@
 #include "base/display_image.h"
 
-#include "base/compute_images.h"   // memory_barrier
+#include "base/buffer.h"
 #include "base/log.h"
 #include "base/vk_util.h"
 
@@ -121,38 +121,24 @@ bool display_image_read_pixels(Gpu& gpu, DisplayImage& display, std::vector<uint
 {
     const VkDeviceSize size = static_cast<VkDeviceSize>(display.extent.width) * display.extent.height * 4;
 
-    const VkBufferCreateInfo buffer_info = {
-        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-        .size = size,
-        .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-    };
-    const VmaAllocationCreateInfo alloc_info = {
-        .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT,
-        .usage = VMA_MEMORY_USAGE_AUTO,
-    };
-    VkBuffer buffer = VK_NULL_HANDLE;
-    VmaAllocation allocation = VK_NULL_HANDLE;
-    VmaAllocationInfo mapped = {};
-    if (vmaCreateBuffer(gpu.allocator, &buffer_info, &alloc_info, &buffer, &allocation, &mapped) != VK_SUCCESS) {
-        log_error("cannot allocate {} bytes to read the image back", size);
-        return false;
-    }
+    GpuBuffer pixels;
+    if (!buffer_create_to_read(gpu, size, VK_BUFFER_USAGE_TRANSFER_DST_BIT, pixels)) return false;
 
     const bool ok = gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
         const VkBufferImageCopy region = {
             .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
             .imageExtent = {display.extent.width, display.extent.height, 1},
         };
-        vkCmdCopyImageToBuffer(cmd, display.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buffer, 1, &region);
+        vkCmdCopyImageToBuffer(cmd, display.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, pixels.buffer, 1, &region);
         // Waiting for the fence tells that the copy is done, not that the processor sees it.
         memory_barrier(cmd, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_HOST_BIT, VK_ACCESS_2_HOST_READ_BIT);
     });
     if (ok) {
-        vmaInvalidateAllocation(gpu.allocator, allocation, 0, VK_WHOLE_SIZE);
+        vmaInvalidateAllocation(gpu.allocator, pixels.allocation, 0, VK_WHOLE_SIZE);
         rgba.resize(static_cast<size_t>(size));
-        std::memcpy(rgba.data(), mapped.pMappedData, rgba.size());
+        std::memcpy(rgba.data(), pixels.mapped, rgba.size());
     }
-    vmaDestroyBuffer(gpu.allocator, buffer, allocation);
+    buffer_destroy(gpu, pixels);
     return ok;
 }
 // book-end: read-pixels

@@ -84,7 +84,7 @@ double linear(float stored)
 
 void check_lit(const CameraPose& pose)
 {
-    // The sun: model_scene.cpp's default.
+    // The sun: the default in model_settings.h.
     const glm::vec3 to_sun = glm::normalize(glm::vec3(0.6f, 0.6f, 0.55f));
     // Where a sphere mirrors the sun into the camera.
     const auto highlight = [&](glm::vec3 centre) {

@@ -429,6 +429,23 @@ wrong*.
   only Intel's GPU does without. A repair for one GPU has to be tested on
   the others, too.
 
+## Try it yourself
+
+**1. Four surfaces instead of sixteen.** This draws the scene `corner`, but lets light touch at most 4 surfaces. Would you see the difference? Will the judge?
+
+    path_on_cpu assets/models/reference/corner.gltf 3.3,2,0.4,74,-22 x.pfm --size 96x96 \
+        --set samples=256 --set lights=0 --set bounces=4
+    reference compare x.pfm tests/references/corner
+
+**2. Four samples instead of 256.** Now take a right picture, with `bounces=16`, but only `samples=4`. What will the judge say? With 256 samples it would find a bias of 0.16 % in the whole picture.
+Which one can it find with four?
+
+### Answers
+
+**1.** The judge refuses it: red is 0.6 % too dark in all, up to 2.9 % in one region, and z is 29 where 4.35 is allowed. Red most of all, because the walls send back more red than green and blue, so red light goes round for longest. Nobody would see that in the picture.
+
+**2.** "TOO NOISY to judge", although nothing is wrong. A 64th of the samples makes the noise about 8 times as large, so that only a bias of more than 1.2 % would be found. A judge that says "right" to such a picture says it to wrong ones as well.
+
 ## Further reading
 
 - Eric Veach, *Robust Monte Carlo Methods for Light Transport Simulation*,

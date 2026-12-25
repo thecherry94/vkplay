@@ -6,6 +6,8 @@ A person flew through the dyer's court with our [denoiser](05-denoising.md) and 
 
 {{figure: figures/05-swim.png}}
 
+(Frames 80 and 81 of the film `chance`, which is made [below](#in-our-code), in the court as it is today.)
+
 What they had seen is not in any single picture. Noise that a filter has spread out is a faint patch, several pixels wide, a few steps of 255 too bright or too dark. Nobody would find it. In the next frame the patch is elsewhere, and the wall crawls. We call it **swim**.
 
 So films have to be judged. But nobody can watch ten films after each change. A number is needed that says what a person would say. This chapter tells how we got one, where it was wrong, and what it still cannot do.

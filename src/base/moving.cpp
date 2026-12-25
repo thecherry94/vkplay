@@ -2,6 +2,7 @@
 
 #include "base/accel_plan.h"   // accel_usable
 #include "base/log.h"
+#include "base/vk_util.h"
 
 #include <cfloat>
 #include <cstring>
@@ -41,6 +42,7 @@ MovingScene moving_scene(ModelData& data, std::vector<GpuInstance> instances, co
     scene.first_instance = static_cast<uint32_t>(data.instances.size()) - data.moving_instances;
     scene.swaying = data.swaying_instances;
     if (data.moving_instances == 0) return scene;
+    scene.glances = glances_find(data);
     scene.animation = std::move(data.animation);
     if (data.travelling_instances > 0) scene.first_traveller = static_cast<uint32_t>(data.instances.size()) - data.travelling_instances;
     for (const NodeData& node : data.nodes) {
@@ -149,9 +151,10 @@ void moving_lamps_step(MovingScene& scene)
 // book-end: moving-lamps-step
 
 // book-begin: moving-step
-void moving_step(MovingScene& scene, double time, bool cut, int mistake, const std::function<glm::mat4(const glm::mat4&)>& afloat)
+void moving_step(MovingScene& scene, double time, bool cut, int mistake, const std::function<glm::mat4(const glm::mat4&)>& afloat, const glm::vec3* visitor)
 {
     animation_worlds(scene.animation, time, scene.poses, scene.nodes);
+    if (visitor) glances_step(scene.glances, time, *visitor, scene.nodes, static_cast<uint32_t>(mistake));
     const bool from_here = cut || !scene.started || mistake == kBreakNothingCame;
     bool changed = !scene.started;
     for (size_t i = 0; i < scene.objects.size(); ++i) {
@@ -282,21 +285,10 @@ bool moving_upload(Gpu& gpu, MovingBuffers& buffers, VkCommandBuffer cmd, uint32
         (with_lamps && !buffer_write(gpu, lamps, scene.lamps.data(), lamp_bytes(scene)))) {
         return false;
     }
-    const auto barrier = [&](VkPipelineStageFlags2 from, VkAccessFlags2 written, VkPipelineStageFlags2 to, VkAccessFlags2 access) {
-        const VkMemoryBarrier2 memory = {
-            .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
-            .srcStageMask = from,
-            .srcAccessMask = written,
-            .dstStageMask = to,
-            .dstAccessMask = access,
-        };
-        const VkDependencyInfo info = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &memory};
-        vkCmdPipelineBarrier2(cmd, &info);
-    };
     // The previous frame may still be reading the tables. It keeps its own
     // numbers: only when its last ray is done are they overwritten.
     const VkPipelineStageFlags2 readers = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
-    barrier(readers, 0, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    memory_barrier(cmd, readers, 0, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
     const VkDeviceSize all = scene.first_instance + scene.instances.size();
     const VkBufferCopy regions[] = {{.dstOffset = scene.first_instance * sizeof(GpuInstance), .size = instance_bytes(scene)},
                                     {.srcOffset = instance_bytes(scene), .dstOffset = movement_offset(all) + scene.swaying * sizeof(GpuMovement), .size = movement_bytes(scene)}};
@@ -305,7 +297,7 @@ bool moving_upload(Gpu& gpu, MovingBuffers& buffers, VkCommandBuffer cmd, uint32
         const VkBufferCopy last_part = {.dstOffset = scene.first_lamp * sizeof(LightTriangle), .size = lamps.size};
         vkCmdCopyBuffer(cmd, lamps.buffer, lights.lights.buffer, 1, &last_part);
     }
-    barrier(VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, readers, VK_ACCESS_2_SHADER_STORAGE_READ_BIT);
+    memory_barrier(cmd, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, readers, VK_ACCESS_2_SHADER_STORAGE_READ_BIT);
     return true;
 }
 // book-end: moving-upload

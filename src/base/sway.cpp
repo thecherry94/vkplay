@@ -1,9 +1,10 @@
 #include "base/sway.h"
 
 #include "base/compute.h"
+#include "base/layouts.h"
 #include "base/log.h"
-#include "base/presenter.h"   // kFramesInFlight
 #include "base/share_work.h"
+#include "base/vk_util.h"
 
 #include <algorithm>
 #include <cmath>
@@ -229,14 +230,8 @@ bool sway_create(Gpu& gpu, const SwayTables& tables, Sway& out)
         return false;
     }
     out.count = static_cast<uint32_t>(tables.places.size());
-    const auto layout = [&](uint32_t size, VkPipelineLayout& to) {
-        const VkPushConstantRange range = {VK_SHADER_STAGE_COMPUTE_BIT, 0, size};
-        const VkPipelineLayoutCreateInfo info = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .pushConstantRangeCount = 1, .pPushConstantRanges = &range};
-        if (vkCreatePipelineLayout(gpu.device, &info, nullptr, &to) == VK_SUCCESS) return true;
-        log_error("wind: cannot create the pipeline layout");
-        return false;
-    };
-    return layout(sizeof(LeanPush), out.lean_layout) && layout(sizeof(BendPush), out.bend_layout) && compute_pipeline_create(gpu, "sway.spv", "cs_lean", out.lean_layout, out.lean) &&
+    return pipeline_layout_create(gpu, {}, VK_SHADER_STAGE_COMPUTE_BIT, sizeof(LeanPush), out.lean_layout) &&
+           pipeline_layout_create(gpu, {}, VK_SHADER_STAGE_COMPUTE_BIT, sizeof(BendPush), out.bend_layout) && compute_pipeline_create(gpu, "sway.spv", "cs_lean", out.lean_layout, out.lean) &&
            (tables.jobs.empty() || compute_pipeline_create(gpu, "bend.spv", "cs_bend", out.bend_layout, out.bend));
 }
 
@@ -250,7 +245,7 @@ void sway_destroy(Gpu& gpu, Sway& sway)
 }
 
 // book-begin: sway-record
-void sway_record(Gpu& gpu, Sway& sway, const SwayTables& tables, VkCommandBuffer cmd, const SwayTargets& to, const Wind& wind, double clock, bool fresh, uint32_t mistake,
+void sway_record(Sway& sway, const SwayTables& tables, VkCommandBuffer cmd, const SwayTargets& to, const Wind& wind, double clock, bool fresh, uint32_t mistake,
                  bool& changed)
 {
     changed = false;
@@ -270,18 +265,13 @@ void sway_record(Gpu& gpu, Sway& sway, const SwayTables& tables, VkCommandBuffer
     changed = true;
     sway.started = true;
 
-    const auto barrier = [&](VkPipelineStageFlags2 from, VkAccessFlags2 written, VkPipelineStageFlags2 until, VkAccessFlags2 access) {
-        const VkMemoryBarrier2 memory = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, .srcStageMask = from, .srcAccessMask = written, .dstStageMask = until, .dstAccessMask = access};
-        const VkDependencyInfo info = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &memory};
-        vkCmdPipelineBarrier2(cmd, &info);
-    };
     // Tables and vertices exist once. Whoever read them in the frame before must be done, and what it has written is where things were.
     constexpr VkPipelineStageFlags2 kCompute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, kDrawn = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                                     kBuild = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR, kCopy = VK_PIPELINE_STAGE_2_COPY_BIT;
     constexpr VkAccessFlags2 kRead = VK_ACCESS_2_SHADER_STORAGE_READ_BIT, kWrite = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
-    barrier(kCompute | kDrawn | kBuild | kCopy, kWrite | VK_ACCESS_2_TRANSFER_WRITE_BIT, kCompute, kRead | kWrite);
+    memory_barrier(cmd, kCompute | kDrawn | kBuild | kCopy, kWrite | VK_ACCESS_2_TRANSFER_WRITE_BIT, kCompute, kRead | kWrite);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, sway.lean);
-    const LeanPush lean = {.places = buffer_address(gpu, sway.places), .instances = to.instances, .movement = to.movement, .list = to.list, .wind = wind, .clock = now, .clock_before = before,
+    const LeanPush lean = {.places = sway.places.address, .instances = to.instances, .movement = to.movement, .list = to.list, .wind = wind, .clock = now, .clock_before = before,
                            .count = sway.count, .first_moving = to.first_moving, .mistake = mistake};
     vkCmdPushConstants(cmd, sway.lean_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(lean), &lean);
     vkCmdDispatch(cmd, (sway.count + kSwayGroup - 1) / kSwayGroup, 1, 1);
@@ -289,11 +279,11 @@ void sway_record(Gpu& gpu, Sway& sway, const SwayTables& tables, VkCommandBuffer
     for (const BendJob& job : tables.jobs) {
         if ((job.turn & sway.turns) == 0) continue;
         BendPush bend = bend_push(job, wind, now);
-        bend.rest = buffer_address(gpu, sway.rest), bend.vertices = to.vertices, bend.ways = to.ways;
+        bend.rest = sway.rest.address, bend.vertices = to.vertices, bend.ways = to.ways;
         bend.fresh = first, bend.mistake = mistake;
         vkCmdPushConstants(cmd, sway.bend_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(bend), &bend);
         vkCmdDispatch(cmd, (job.count + kSwayGroup - 1) / kSwayGroup, 1, 1);
     }
-    barrier(kCompute, kWrite, kCompute | kDrawn | kBuild | kCopy, kRead | VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    memory_barrier(cmd, kCompute, kWrite, kCompute | kDrawn | kBuild | kCopy, kRead | VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT);
 }
 // book-end: sway-record

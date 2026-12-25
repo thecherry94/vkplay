@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 300">
+<path class="line view" d="M0 176L440 176"/>
+<text class="small view" x="0" y="193">water</text>
+<path class="line light" d="M118.8 44L268.2 176"/>
+<path class="line light" d="M268.2 176L371 85.7"/>
+<path class="solid light" d="M377.8 79.8L373.5 88.6L368.5 82.9Z"/>
+<path class="line dash light" d="M268.2 176L382.8 277.2"/>
+<path class="line dash" d="M22 44L382.8 277.2"/>
+<path class="line thin quiet" d="M22 44L268.2 176"/>
+<path class="line thin quiet" d="M268.2 176L376.6 117.9"/>
+<path class="solid quiet" d="M382.8 114.6L378 120.5L375.2 115.3Z"/>
+<circle class="solid light" cx="382.8" cy="74.8" r="6"/>
+<circle class="solid paper" cx="382.8" cy="277.2" r="6"/>
+<circle class="line light" cx="382.8" cy="277.2" r="6"/>
+<circle class="solid view" cx="268.2" cy="176" r="3.5"/>
+<circle class="solid" cx="118.8" cy="44" r="5"/>
+<circle class="solid paper" cx="22" cy="44" r="5"/>
+<circle class="line" cx="22" cy="44" r="5"/>
+<text class="small" x="128.8" y="40">the eye now</text>
+<text class="small" x="0" y="30">a step ago</text>
+<text class="small light middle" x="386.8" y="61.8">lamp</text>
+<text class="small quiet end" x="440" y="169">something else</text>
+<text class="small light end" x="368.8" y="289.2">the lamp's image</text>
+</svg>

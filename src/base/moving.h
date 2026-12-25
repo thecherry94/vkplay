@@ -7,9 +7,9 @@
 
 #include "base/animation.h"
 #include "base/buffer.h"
+#include "base/glances.h"
 #include "base/light_list.h"
 #include "base/model.h"
-#include "base/presenter.h"   // kFramesInFlight
 
 #include <span>
 #include <string>
@@ -67,6 +67,7 @@ struct MovingScene {
     uint32_t first_bent = 0;               // the first of `objects` that is deformed; for each from there on:
     std::vector<Bending> bending;          //   all follow, unless leave_unwatched is asked (unwatched.h)
     std::vector<BendBox> lies;             //   where its vertices were last put
+    Glances glances;                       // faces that may look at somebody
     // book-end: moving-skins
 
     // The last frame moving_step was called for.
@@ -118,7 +119,8 @@ void moving_lamps_step(MovingScene& scene);
 // last picture to compare with. An object that is flat, or beyond all sensible
 // numbers, is not shown: rays need the inverse of its transform.
 // afloat: what else moves a thing, given where the animation has it; for what lies on water.
-void moving_step(MovingScene& scene, double time, bool cut, int mistake = 0, const std::function<glm::mat4(const glm::mat4&)>& afloat = {});
+// visitor: whom people look at when they come close (glances.h). nullptr: nobody
+void moving_step(MovingScene& scene, double time, bool cut, int mistake = 0, const std::function<glm::mat4(const glm::mat4&)>& afloat = {}, const glm::vec3* visitor = nullptr);
 
 // Brings the draw calls up to date: bounds, winding, whether to draw at all.
 void moving_draws(const MovingScene& scene, std::vector<ModelDraw>& draws, int mistake = 0);

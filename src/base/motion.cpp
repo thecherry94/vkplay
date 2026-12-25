@@ -1,5 +1,6 @@
 #include "base/motion.h"
 
+#include "base/layouts.h"
 #include "base/log.h"
 #include "base/pipeline.h"
 
@@ -91,16 +92,7 @@ glm::vec4 previous_depth_terms(const MotionCamera& motion, const ViewRays& view)
 
 bool sky_motion_create(Gpu& gpu, SkyMotion& out, bool moves)
 {
-    const VkPushConstantRange range = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, 2 * sizeof(VkDeviceAddress)};
-    const VkPipelineLayoutCreateInfo info = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-        .pushConstantRangeCount = 1,
-        .pPushConstantRanges = &range,
-    };
-    if (vkCreatePipelineLayout(gpu.device, &info, nullptr, &out.layout) != VK_SUCCESS) {
-        log_error("cannot create the pipeline layout for the sky's motion");
-        return false;
-    }
+    if (!pipeline_layout_create(gpu, {}, VK_SHADER_STAGE_FRAGMENT_BIT, 2 * sizeof(VkDeviceAddress), out.layout)) return false;
     return graphics_pipeline_create(gpu,
                                     {
                                         .shader_file = "sky_motion.spv",

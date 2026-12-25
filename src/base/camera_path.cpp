@@ -1,5 +1,7 @@
 #include "base/camera_path.h"
 
+#include "base/text_lines.h"
+
 #include <charconv>
 #include <algorithm>
 #include <cmath>
@@ -101,35 +103,19 @@ CameraPose camera_path_pose(const CameraPath& path, const CameraPose& start, uin
 bool parse_camera_flight(std::string_view text, std::vector<CameraKey>& keys, uint32_t& line)
 {
     std::vector<CameraKey> out;
-    line = 0;
-    for (uint32_t number = 1; !text.empty(); ++number) {
-        const size_t end = std::min(text.find('\n'), text.size());
-        std::string_view rest = text.substr(0, end);
-        text.remove_prefix(std::min(end + 1, text.size()));
-        rest = rest.substr(0, rest.find('#'));
+    const bool ok = each_line(text, line, [&](std::string_view rest) {
         float v[6] = {};
         size_t count = 0;
-        while (true) {
-            const size_t start = rest.find_first_not_of(" \t\r,");
-            if (start == std::string_view::npos) break;
-            rest.remove_prefix(start);
-            const std::string_view word = rest.substr(0, rest.find_first_of(" \t\r,"));
-            float value = 0;
-            const auto [ptr, ec] = std::from_chars(word.data(), word.data() + word.size(), value);
-            line = number;
-            if (count == 6 || ec != std::errc() || ptr != word.data() + word.size() || !(std::abs(value) <= 1e5f)) return false;
-            v[count++] = value;
-            rest.remove_prefix(word.size());
-        }
-        if (count == 0) continue;
+        if (!next_numbers(rest, 1e5f, v, count)) return false;
+        if (count == 0) return true;
         const bool in_order = out.empty() ? v[0] == 0 : v[0] > out.back().seconds;
         if (count != 6 || !in_order || std::abs(v[5]) > 90) return false;
         out.push_back({v[0], {.position = {v[1], v[2], v[3]}, .yaw = v[4], .pitch = v[5]}});
         // The short way round from the key before.
         if (out.size() > 1) out.back().pose.yaw = out[out.size() - 2].pose.yaw + std::remainder(v[4] - out[out.size() - 2].pose.yaw, 360.0f);
-    }
-    line = 0;
-    if (out.size() < 2) return false;
+        return true;
+    });
+    if (!ok || out.size() < 2) return false;
     keys = std::move(out);
     return true;
 }

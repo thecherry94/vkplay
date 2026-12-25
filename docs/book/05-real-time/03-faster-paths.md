@@ -135,7 +135,7 @@ test shows the reference unless it asks. For [real-time paths](04-real-time-path
 switches, and so what is on is asked anew in every frame. The panel shows the switches that do
 something in the present renderer, and says which version it is:
 
-{{code: src/scenes/model/model_scene.cpp#fast-panel}}
+{{code: src/scenes/model/model_panel.cpp#fast-panel}}
 
 A hit, from a triangle in one piece, and the cone that goes along:
 

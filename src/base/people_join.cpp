@@ -254,6 +254,7 @@ bool people_join(ModelData& data, const PeopleRead& read, bool rains, uint32_t m
         const std::vector<Skeleton>& s = people->skeletons;
         const auto ours = [&](uint32_t joint) { return first_node[c.body.cast] + joint - s[c.skeleton].first < s[c.skeleton].count; };     // below the first: a very large number
         while (c.skeleton < s.size() && !ours(joints[0])) ++c.skeleton;
+        c.person.number = n;
         if (c.skeleton < s.size() && !std::ranges::all_of(joints, ours)) c.problem = "its body hangs on joints that are not its own";
         else c.problem = person_plan(*people, line, c.skeleton, c.person, mistake);
     });

@@ -9,9 +9,11 @@ Up to here every surface of ours sent back light on the side it came from. A lea
 
 {{figure: figures/05-crown.png}}
 
-    scripts/dev.sh gpu build/linux-release/vkplay --model build/linux-release/land/land.gltf --camera 17.5,-1.78,-27,128,46 --size 960x540
+    vkplay --model assets/made/land/land.gltf --camera 17.5,-1.78,-27,128,46 --size 960x540
         --set time_of_day=15.5 --set day_of_year=170 --set day_speed=0 --set clouds=0.3 --set exposure=1 --set auto_exposure=1
         --set renderer=2 --set upscaler=3 --set quality=1 --frames 60
+
+(This is a view into the [open land](../07-large-worlds/04-open-land.md) of a later part, for which the leaves were made. How to get the file is told there.)
 
 ## The idea
 
@@ -24,7 +26,7 @@ choice of the next direction, has to know that there are leaves.
 
 {{code: src/base/shaders/pbr.slang#leaf-side}}
 
-**What has no skin.** The leaves were made for the [open land](../07-large-worlds/04-open-land.md), which comes in a later part. It needed a second thing that sounds unrelated. A meadow two kilometres away is drawn as a flat sheet with a picture on it. A flat sheet seen at a flat angle mirrors the horizon: every surface does, that is
+**What has no skin.** That land needed a second thing, which sounds unrelated. A meadow two kilometres away is drawn as a flat sheet with a picture on it. A flat sheet seen at a flat angle mirrors the horizon: every surface does, that is
 [Fresnel's law](../02-real-scenes/02-physically-based-materials.md). But a real meadow at a flat angle is a million blades that stand upright, and it stays green. Drawn as a sheet it turned grey, the more the further away. So a material may say that it is *bare*: no skin, nothing mirrored, all light
 scattered.
 
@@ -37,8 +39,8 @@ through has the picture of the base colour, times a tint. A leaf needs no second
 
 **The visible leaf and the sun.** For the sun no coin is tossed. A leaf has the sun on one side or on the other, and one ray says whether it gets there. That ray starts on the side of the sun. If the eye is on that side too, the leaf is lit as usual; else it glows.
 
-**Where a pixel keeps it.** The [G-buffer](../03-first-rays/02-g-buffer.md) had no room for a share and a tint. It did not need any: they belong to the material, and all pixels of a leaf have the same one. So only the number of the material is kept, in the one number of the HDR image that nobody used, below
-zero, where clear glass keeps its own above one. Then whoever lights the pixel looks it up. {{code: src/base/shaders/leaves.slang#leaf-mark}}
+**Where a pixel keeps it.** The [G-buffer](../03-first-rays/02-g-buffer.md) had no room for a share and a tint. It did not need any: they belong to the material, and all pixels of a leaf have the same one. So only the number of the material is kept. The HDR image has four numbers for each pixel, three for the light and one that is 1 on all solid things. Clear glass writes
+its material there as a number above one. A leaf writes its own below zero. Then whoever lights the pixel looks it up. {{code: src/base/shaders/leaves.slang#leaf-mark}}
 
 **Who does not have leaves does not pay.** The path shader is made twice, with leaves and without. In a scene without them the pictures are the same bit for bit.
 
@@ -50,7 +52,7 @@ zero, where clear glass keeps its own above one. Then whoever lights the pixel l
 | What a file says | {{code: src/base/gltf_materials.cpp#load-leaf}} |
 | The visible leaf, by its number | {{code: src/base/shaders/leaves.slang#leaf-mark}} |
 
-The slow path tracer of the processor does it in another way on purpose. It never turns anything over; it has a formula for light from both sides and chooses a direction above or below. If two so different ways agree, neither has forgotten the 2.
+The [reference on the processor](../04-path-tracing/03-proving-it-right.md) does it in another way on purpose. It never turns anything over; it has a formula for light from both sides and chooses a direction above or below. If two so different ways agree, neither has forgotten the 2.
 
 ## Checking it
 
@@ -68,7 +70,7 @@ The slow path tracer of the processor does it in another way on purpose. It neve
 | 538 | what is bare has a skin after all | `..._538` |
 | 539 | the sun behind a leaf does not count | `realtime_*_break_539`, only from behind |
 
-**What it costs.** At most 0.16 ms on the RTX 3080, under a crown, from 640×360 to 1920×1080. And 8 more bytes that a thread has to [remember across a ray](../05-real-time/03-faster-paths.md), 508 instead of 500.
+**What it costs.** At most 0.16 ms on the RTX 3080, under a crown, from 640×360 to 1920×1080. And 8 more bytes that a thread has to [remember across a ray](../05-real-time/02-how-a-gpu-runs-a-shader.md#remembering), 508 instead of 500.
 
 ## What went wrong
 
@@ -77,7 +79,11 @@ The slow path tracer of the processor does it in another way on purpose. It neve
 **A mistake that nobody noticed.** For the last of the four mistakes the test failed: with it the picture was as right as without. The camera stood on the side of the sun, and from there no leaf is lit from behind. So nothing guarded the very thing this chapter is about, and what the meadow looks like against the sun was only known to look good. From the other side, 0.55 metres above the
 floor, the renderer is 0.02 % off the reference, and with the mistake up to 37 % of the light is missing in a part of the picture. The failure had been in the list of the first complete run already. The little program that searched that list for failures did not know all the ways in which a test can say no.
 
-**A test that was too exact.** Soil without a skin is equally bright from everywhere, so nothing in that answer is left to chance. The test asks how many standard errors the result is off. The error was nearly 0, the seventh digit was rounded, and the answer was 5754 standard errors.
+**A test that was too exact.** Soil without a skin is equally bright from everywhere, so nothing in that answer is left to chance. The test asks how many standard errors the result is off. The standard error was nearly 0, the seventh digit of the result was rounded, and the answer was 5754 standard errors. Now such a question also says how exact an answer can be at best, and less than that is no error.
+
+**Right on paper, and not on the card.** The [faster path tracer](../05-real-time/03-faster-paths.md) is told what there is in a scene by one bit for each kind of thing, when its pipeline is made. The bit for leaves was new, and it was set. But one line took all bits away that this shader does not ask for, and nobody had told that line. So on
+the graphics card no light went through any leaf there. `leaves.gltf` came out up to 39 % too bright in a part of the picture. On the processor everything was right: there the same shader asks for its bits while it runs, and never passes that line. All tests of that shader with leaves ran on the processor. Now
+`pathtrace_fast_leaves` runs on the card, and all bits stand in one list, the line's among them.
 
 **One more way to a large number.** A pixel carries the number of a leaf's material in half a float, which has no 2049, so only the first 2000 materials of a file may be leaves. But a mesh may give its vertices a colour. It then gets a copy of the material with that colour in it, and the copy stands behind all others. Nobody had asked how large its number is:
 a leaf with number 2048 would have been drawn as material 2047. No picture showed it, for none of our scenes has so many materials. It was found by reading, when the loader was cut into parts. Now such a mesh keeps the material without the colour, and a warning says so.

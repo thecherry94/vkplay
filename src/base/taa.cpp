@@ -1,6 +1,7 @@
 #include "base/taa.h"
 
 #include "base/compute.h"
+#include "base/layouts.h"
 #include "base/log.h"
 #include "base/tonemap.h"   // kHdrFormat
 #include "base/vk_util.h"
@@ -44,42 +45,9 @@ constexpr uint32_t kBindingCount = static_cast<uint32_t>(std::size(kBindings));
 
 bool taa_create(Gpu& gpu, Taa& out)
 {
-    VkDescriptorSetLayoutBinding bindings[kBindingCount];
-    for (uint32_t i = 0; i < kBindingCount; ++i) {
-        bindings[i] = {.binding = i, .descriptorType = kBindings[i], .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT};
-    }
-    const VkDescriptorSetLayoutCreateInfo set_info = {
-        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-        .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT,
-        .bindingCount = kBindingCount,
-        .pBindings = bindings,
-    };
-    const VkPushConstantRange range = {VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(Push)};
-    const VkSamplerCreateInfo sampler_info = {
-        .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
-        .magFilter = VK_FILTER_LINEAR,
-        .minFilter = VK_FILTER_LINEAR,
-        .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
-        .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
-        .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
-    };
-    if (vkCreateDescriptorSetLayout(gpu.device, &set_info, nullptr, &out.set_layout) != VK_SUCCESS ||
-        vkCreateSampler(gpu.device, &sampler_info, nullptr, &out.sampler) != VK_SUCCESS) {
-        log_error("cannot create the descriptor layout or sampler of the anti-aliasing");
-        return false;
-    }
-    const VkPipelineLayoutCreateInfo layout_info = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-        .setLayoutCount = 1,
-        .pSetLayouts = &out.set_layout,
-        .pushConstantRangeCount = 1,
-        .pPushConstantRanges = &range,
-    };
-    if (vkCreatePipelineLayout(gpu.device, &layout_info, nullptr, &out.layout) != VK_SUCCESS) {
-        log_error("cannot create the pipeline layout of the anti-aliasing");
-        return false;
-    }
-    return compute_pipeline_create(gpu, "taa.spv", "cs_compare", out.layout, out.compare) &&
+    return push_set_layout_create(gpu, kBindings, VK_SHADER_STAGE_COMPUTE_BIT, out.set_layout) &&
+           pipeline_layout_create(gpu, {&out.set_layout, 1}, VK_SHADER_STAGE_COMPUTE_BIT, sizeof(Push), out.layout) && picture_sampler_create(gpu, out.sampler) &&
+           compute_pipeline_create(gpu, "taa.spv", "cs_compare", out.layout, out.compare) &&
            compute_pipeline_create(gpu, "taa.spv", "cs_resolve", out.layout, out.resolve) &&
            compute_pipeline_create(gpu, "taa.spv", "cs_keep_depth", out.layout, out.keep_depth);
 }
@@ -160,8 +128,7 @@ void taa_evaluate(Taa& taa, const UpscalerInputs& inputs, glm::vec4 previous_dep
     };
     VkWriteDescriptorSet writes[kBindingCount];
     for (uint32_t i = 0; i < kBindingCount; ++i) {
-        writes[i] = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstBinding = i, .descriptorCount = 1,
-                     .descriptorType = kBindings[i], .pImageInfo = &images[i]};
+        writes[i] = image_entry(i, kBindings[i], images[i]);
     }
     vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, taa.layout, 0, kBindingCount, writes);
 

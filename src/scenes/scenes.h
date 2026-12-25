@@ -6,12 +6,14 @@
 
 #include <memory>
 #include <span>
+#include <string>
 #include <string_view>
 
 struct SceneEntry {
     const char* name;          // what --scene takes
     const char* description;   // one line for --help
     std::unique_ptr<Scene> (*make)();
+    std::string (*settings)() = nullptr;   // for --help, if it has any: what --set takes
 };
 
 // All scenes; the first one is the default.

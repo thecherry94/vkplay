@@ -4,7 +4,6 @@
 
 #include "base/model.h"
 #include "base/moving.h"
-#include "base/presenter.h"   // kFramesInFlight
 
 struct Skinning {
     VkPipelineLayout layout = VK_NULL_HANDLE;
@@ -31,6 +30,6 @@ bool skinning_record(Gpu& gpu, Skinning& skinning, VkCommandBuffer cmd, uint32_t
 
 // Where the ways of a bent instance begin: `number` counts those that sway and then those that move. 0: it keeps its shape,
 // or is as it was in the last frame, because it was not its turn (Sway::turns).
-VkDeviceAddress skinning_ways(Gpu& gpu, const Skinning& skinning, uint32_t number, uint32_t turns);
+VkDeviceAddress skinning_ways(const Skinning& skinning, uint32_t number, uint32_t turns);
 // Where the ways of vertices begin that wind bends.
-VkDeviceAddress skinning_ways_of_wind(Gpu& gpu, const Skinning& skinning, const Model& model);
+VkDeviceAddress skinning_ways_of_wind(const Skinning& skinning, const Model& model);

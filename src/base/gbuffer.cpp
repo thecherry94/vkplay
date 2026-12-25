@@ -1,5 +1,6 @@
 #include "base/gbuffer.h"
 
+#include "base/layouts.h"
 #include "base/log.h"
 #include "base/vk_util.h"
 
@@ -177,29 +178,14 @@ bool gbuffer_set_layout_create(Gpu& gpu, VkDescriptorSetLayout& out,
 {
     std::vector<VkDescriptorSetLayoutBinding> bindings;
     for (uint32_t i = 0; i <= kGBufferHdrBinding; ++i) {
-        bindings.push_back({
-            .binding = i,
-            .descriptorType = i == kGBufferHdrBinding ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
-            .descriptorCount = 1,
-            .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
-        });
+        bindings.push_back(set_binding(i, i == kGBufferHdrBinding ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE));
     }
     bindings.insert(bindings.end(), more.begin(), more.end());
     if (bindings.size() > kMostPushDescriptors) {
         log_error("{} images and buffers for one pass, but only {} can be relied on", bindings.size(), kMostPushDescriptors);
         return false;
     }
-    const VkDescriptorSetLayoutCreateInfo info = {
-        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-        .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT,
-        .bindingCount = static_cast<uint32_t>(bindings.size()),
-        .pBindings = bindings.data(),
-    };
-    if (vkCreateDescriptorSetLayout(gpu.device, &info, nullptr, &out) != VK_SUCCESS) {
-        log_error("cannot create the G-buffer descriptor layout");
-        return false;
-    }
-    return true;
+    return push_set_layout_create(gpu, bindings, out);
 }
 
 void gbuffer_push(VkCommandBuffer cmd, VkPipelineLayout layout, uint32_t set, const GBuffer& gbuffer,
@@ -216,13 +202,7 @@ void gbuffer_push(VkCommandBuffer cmd, VkPipelineLayout layout, uint32_t set, co
     };
     std::vector<VkWriteDescriptorSet> writes;
     for (uint32_t i = 0; i <= kGBufferHdrBinding; ++i) {
-        writes.push_back({
-            .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-            .dstBinding = i,
-            .descriptorCount = 1,
-            .descriptorType = i == kGBufferHdrBinding ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
-            .pImageInfo = &images[i],
-        });
+        writes.push_back(image_entry(i, i == kGBufferHdrBinding ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, images[i]));
     }
     writes.insert(writes.end(), more.begin(), more.end());
     vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout, set, static_cast<uint32_t>(writes.size()),

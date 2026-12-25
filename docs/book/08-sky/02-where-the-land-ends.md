@@ -3,7 +3,14 @@
 ## Why
 
 Fly up out of the lane, put there [64 times](../07-large-worlds/01-a-town-out-of-one-street.md), and look over the roofs. The town ends after 280 metres. Behind it the older sky had one even grey, up to a line as if drawn with a ruler. Everybody saw it at once, and nobody
-looked at the houses any more.
+looked at the houses any more. By night, without and with what this chapter is about:
+
+{{figure: figures/08-horizon.png}}
+
+    vkplay --model assets/models/night_alley/night_alley.gltf --set copies=64 --camera -14,30,46,-20,2 --set night=1 --set sun_strength=0 --set exposure=2
+        --set renderer=2 --set upscaler=3 --set quality=1 --size 1280x720 --frames 90 --set land=0 (below: 1; both cut out)
+
+And at sunset:
 
 {{figure: figures/08-town.png}}
 

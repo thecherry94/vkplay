@@ -120,6 +120,18 @@ same white line. The mistake was in the test; the row now runs through
 the middle of a row of cells. Worth remembering: when a check fails,
 look at the picture before touching the code.
 
+## Try it yourself
+
+**1. One square, one pixel.** The camera looks straight down at squares of one metre, in a picture of 64×64 pixels, and the lens opens 60 degrees. From which height is a pixel
+as wide as a square? What will the ground look like from a little below that, and from a little above? Calculate the height, then try 40 and 80 metres (the ground is only 20 m wide, so look at the middle):
+
+    vkplay --scene shapes --size 64x64 --camera 0,40,0,0,-90 --screenshot x.png
+
+### Answers
+
+**1.** At the height h the picture shows 2 · h · tan 30° = 1.155 h of the ground, 64 m of it from h = 55 m. From 40 m one still sees light and dark squares, between 96 and 169. From 80 m all of the ground is
+139, the number from above: the level in which each texel is the mean of light and dark squares has taken over.
+
 ## Further reading
 
 - Lance Williams, "Pyramidal Parametrics", SIGGRAPH 1983 (the origin of mipmaps)

@@ -103,6 +103,24 @@ A scene's own controls are one function. In `shapes`: two sliders for
 the sun and a switch that shows surface normals as colours
 ({{file: src/scenes/shapes/shapes_scene.cpp}}, `ShapesScene::ui`).
 
+The scene that shows models has more than a hundred. All of them can also be
+set by name on the command line (`--set fog=0.04`), and `--help` lists
+them. At first each lived in four places: its variable, a line that
+knew its name, a slider, a sentence in the help. They drifted apart. When
+somebody counted, 55 of 99 names were missing in the help. Now one table has a
+line for each, with its name, its limits, a few words, and the place where its
+value is kept:
+
+{{code: src/scenes/model/model_settings.h#setting}}
+
+Command line, help and tests go through that table
+({{file: src/scenes/model/model_settings.cpp}}). A slider gets its limits from it. In what order
+the sliders stand, and when one of them is of use at all, is still written by
+hand: that is what a panel is ({{file: src/scenes/model/model_panel.cpp}}). It
+is told what the scene has, and draws nothing else. So a test can
+draw it without a window, a scene or a graphics card, and read what stands in it: the
+library writes down as text what it would have drawn (`test_model_panel`).
+
 ## Checking it
 
 {{figure: figures/01-shapes-ui.png}}
@@ -150,6 +168,16 @@ top-left cell (32, 65, 99), green growing to the right and blue
 downwards, the panel's title bar (41, 74, 122). Re-broken the same way,
 four tests fail. A check that has never been seen to fail on a wrong
 picture has not been tested.
+
+**The largest number chose the smallest value.** A setting that is one of a
+few choices arrives as a number with a fraction, like all others. The first version made
+it a whole number and kept that between its limits. But a whole number of 32
+bits ends at two billion, and what becomes of a larger one is not defined in
+C++. With us it became the smallest there is, so `tonemapper=1e10` chose
+number 0 and not the last. First the limits, then the conversion: in this
+order nothing can go wrong. We noticed it when we wrote down what every
+name does with 17 odd values, before the table took over from a chain of
+a hundred `if`s. The test `model_settings` still compares with that list.
 
 **Beyond that, nothing unexpected, and that needs a note of its own.** The UI
 backend's interface changes between releases (fields of its setup structure

@@ -61,6 +61,15 @@ foreach(name ${REFERENCE_SCENES})
     set_tests_properties(pathtrace_${name}_is_right PROPERTIES FIXTURES_REQUIRED pathtrace_${name})
 endforeach()
 
+# Its fast twin on the card. What there is in a scene is told to that shader when it is made, a bit for each kind of thing; the tests on the
+# processor below ask while they run, and so cannot notice a bit that never gets there. That was so for leaves: with fast=1 no light went through them.
+foreach(name leaves panes)
+    set(file ${TEST_OUT}/pathtrace_fast_${name}.pfm)
+    pathtrace_picture(pathtrace_fast_${name} ${name} ${file} --set fast=1 --set fast_cones=0)
+    add_test(NAME pathtrace_fast_${name}_is_right COMMAND reference compare ${file} ${REFERENCE_PICTURES}/${name} ${PATHTRACE_ALLOWANCE_${name}})
+    set_tests_properties(pathtrace_fast_${name}_is_right PROPERTIES FIXTURES_REQUIRED pathtrace_fast_${name})
+endforeach()
+
 # The same without a GPU (cpu/path_on_cpu.cpp), with fewer samples: the shader
 # is the renderer's own, only rays and textures are done another way. Where
 # things glow it takes more samples, since lamps are met by chance. Where they

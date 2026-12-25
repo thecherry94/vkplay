@@ -1,0 +1,224 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 645">
+<text class="small" x="0" y="181">skins</text>
+<rect class="solid view" x="120" y="171" width="0.7" height="12"/>
+<text class="small quiet" x="125.3" y="181">0.01</text>
+<text class="small" x="0" y="199">bent structures</text>
+<rect class="solid view" x="120" y="189" width="1.6" height="12"/>
+<text class="small quiet" x="126.6" y="199">0.05</text>
+<text class="small" x="0" y="217">moving</text>
+<rect class="solid view" x="120" y="207" width="3.2" height="12"/>
+<text class="small quiet" x="128.2" y="217">0.10</text>
+<text class="small" x="0" y="244">gbuffer</text>
+<rect class="solid view" x="120" y="234" width="6.3" height="12"/>
+<text class="small quiet" x="131.3" y="244">0.20</text>
+<text class="small" x="0" y="262">guides</text>
+<rect class="solid light" x="120" y="252" width="2.6" height="12"/>
+<text class="small quiet" x="127.6" y="262">0.08</text>
+<rect class="wash" x="0" y="273" width="440" height="95" opacity="0.5"/>
+<rect class="solid light" x="120" y="297" width="6.3" height="66"/>
+<text class="small quiet" x="131.3" y="332">0.20 more,</text>
+<text class="small quiet" x="131.3" y="348">beside the paths</text>
+<text class="small" x="0" y="289">paths</text>
+<rect class="solid light" x="120" y="279" width="49" height="12"/>
+<text class="small quiet" x="174" y="289">1.56</text>
+<text class="small" x="0" y="307">steam light</text>
+<text class="small" x="0" y="325">sparks move</text>
+<text class="small" x="0" y="343">rain light</text>
+<text class="small" x="0" y="361">fog rays</text>
+<text class="small" x="0" y="388">compose</text>
+<rect class="solid view" x="120" y="378" width="1.8" height="12"/>
+<text class="small quiet" x="126.8" y="388">0.06</text>
+<text class="small" x="0" y="406">fog filter</text>
+<rect class="solid view" x="120" y="396" width="1.3" height="12"/>
+<text class="small quiet" x="126.3" y="406">0.04</text>
+<text class="small" x="0" y="424">fog mix</text>
+<rect class="solid view" x="120" y="414" width="0.7" height="12"/>
+<text class="small quiet" x="125.5" y="424">0.02</text>
+<text class="small" x="0" y="442">steam</text>
+<rect class="solid view" x="120" y="432" width="1.3" height="12"/>
+<text class="small quiet" x="126.3" y="442">0.04</text>
+<text class="small" x="0" y="469">upscale</text>
+<rect class="solid view" x="120" y="459" width="88" height="12"/>
+<text class="small quiet" x="213" y="469">2.80</text>
+<text class="small" x="0" y="496">fire and sparks</text>
+<rect class="solid view" x="120" y="486" width="0.7" height="12"/>
+<text class="small quiet" x="125.1" y="496">0.00</text>
+<text class="small" x="0" y="514">rings</text>
+<rect class="solid view" x="120" y="504" width="3" height="12"/>
+<text class="small quiet" x="128" y="514">0.10</text>
+<text class="small" x="0" y="532">pane drops</text>
+<text class="small quiet slant" x="125" y="532">no pane is near</text>
+<text class="small" x="0" y="550">rain</text>
+<rect class="solid view" x="120" y="540" width="5.2" height="12"/>
+<text class="small quiet" x="130.2" y="550">0.16</text>
+<text class="small" x="0" y="577">bloom down</text>
+<rect class="solid view" x="120" y="567" width="1.1" height="12"/>
+<text class="small quiet" x="126.1" y="577">0.03</text>
+<text class="small" x="0" y="595">bloom up</text>
+<rect class="solid view" x="120" y="585" width="0.7" height="12"/>
+<text class="small quiet" x="125.6" y="595">0.02</text>
+<text class="small" x="0" y="613">tonemap</text>
+<rect class="solid view" x="120" y="603" width="0.8" height="12"/>
+<text class="small quiet" x="125.8" y="613">0.03</text>
+<text class="small end" x="260" y="156">vertices, places, lamps</text>
+<path class="line thin faint" d="M266 148L266 177"/>
+<path class="line thin quiet" d="M266 177L266 492"/>
+<circle class="solid paper" cx="266" cy="177" r="4"/>
+<circle class="solid" cx="266" cy="177" r="3.4"/>
+<circle class="solid paper" cx="266" cy="195" r="4"/>
+<circle class="line thin" cx="266" cy="195" r="3.4"/>
+<circle class="solid paper" cx="266" cy="213" r="4"/>
+<circle class="solid" cx="266" cy="213" r="3.4"/>
+<circle class="solid paper" cx="266" cy="240" r="4"/>
+<circle class="line thin" cx="266" cy="240" r="3.4"/>
+<circle class="solid paper" cx="266" cy="258" r="4"/>
+<circle class="line thin" cx="266" cy="258" r="3.4"/>
+<circle class="solid paper" cx="266" cy="285" r="4"/>
+<circle class="line thin" cx="266" cy="285" r="3.4"/>
+<circle class="solid paper" cx="266" cy="303" r="4"/>
+<circle class="line thin" cx="266" cy="303" r="3.4"/>
+<circle class="solid paper" cx="266" cy="321" r="4"/>
+<circle class="line thin" cx="266" cy="321" r="3.4"/>
+<circle class="solid paper" cx="266" cy="339" r="4"/>
+<circle class="line thin" cx="266" cy="339" r="3.4"/>
+<circle class="solid paper" cx="266" cy="357" r="4"/>
+<circle class="line thin" cx="266" cy="357" r="3.4"/>
+<circle class="solid paper" cx="266" cy="492" r="4"/>
+<circle class="line thin" cx="266" cy="492" r="3.4"/>
+<text class="small end" x="278.5" y="140">structures for rays</text>
+<path class="line thin faint" d="M284.5 132L284.5 195"/>
+<path class="line thin quiet" d="M284.5 195L284.5 492"/>
+<circle class="solid paper" cx="284.5" cy="195" r="4"/>
+<circle class="solid" cx="284.5" cy="195" r="3.4"/>
+<circle class="solid paper" cx="284.5" cy="213" r="4"/>
+<circle class="solid" cx="284.5" cy="213" r="3.4"/>
+<circle class="solid paper" cx="284.5" cy="258" r="4"/>
+<circle class="line thin" cx="284.5" cy="258" r="3.4"/>
+<circle class="solid paper" cx="284.5" cy="285" r="4"/>
+<circle class="line thin" cx="284.5" cy="285" r="3.4"/>
+<circle class="solid paper" cx="284.5" cy="303" r="4"/>
+<circle class="line thin" cx="284.5" cy="303" r="3.4"/>
+<circle class="solid paper" cx="284.5" cy="321" r="4"/>
+<circle class="line thin" cx="284.5" cy="321" r="3.4"/>
+<circle class="solid paper" cx="284.5" cy="339" r="4"/>
+<circle class="line thin" cx="284.5" cy="339" r="3.4"/>
+<circle class="solid paper" cx="284.5" cy="357" r="4"/>
+<circle class="line thin" cx="284.5" cy="357" r="3.4"/>
+<circle class="solid paper" cx="284.5" cy="492" r="4"/>
+<circle class="line thin" cx="284.5" cy="492" r="3.4"/>
+<text class="small end" x="297" y="124">G-buffer</text>
+<path class="line thin faint" d="M303 116L303 240"/>
+<path class="line thin quiet" d="M303 240L303 546"/>
+<circle class="solid paper" cx="303" cy="240" r="4"/>
+<circle class="solid" cx="303" cy="240" r="3.4"/>
+<circle class="solid paper" cx="303" cy="258" r="4"/>
+<circle class="line thin" cx="303" cy="258" r="3.4"/>
+<circle class="solid paper" cx="303" cy="285" r="4"/>
+<circle class="line thin" cx="303" cy="285" r="3.4"/>
+<circle class="solid paper" cx="303" cy="357" r="4"/>
+<circle class="line thin" cx="303" cy="357" r="3.4"/>
+<circle class="solid paper" cx="303" cy="384" r="4"/>
+<circle class="line thin" cx="303" cy="384" r="3.4"/>
+<circle class="solid paper" cx="303" cy="420" r="4"/>
+<circle class="line thin" cx="303" cy="420" r="3.4"/>
+<circle class="solid paper" cx="303" cy="438" r="4"/>
+<circle class="line thin" cx="303" cy="438" r="3.4"/>
+<circle class="solid paper" cx="303" cy="492" r="4"/>
+<circle class="line thin" cx="303" cy="492" r="3.4"/>
+<circle class="solid paper" cx="303" cy="510" r="4"/>
+<circle class="line thin" cx="303" cy="510" r="3.4"/>
+<circle class="solid paper" cx="303" cy="528" r="4"/>
+<circle class="line thin" cx="303" cy="528" r="3.4"/>
+<circle class="solid paper" cx="303" cy="546" r="4"/>
+<circle class="line thin" cx="303" cy="546" r="3.4"/>
+<text class="small end" x="315.5" y="108">guides</text>
+<path class="line thin faint" d="M321.5 100L321.5 258"/>
+<path class="line thin quiet" d="M321.5 258L321.5 510"/>
+<circle class="solid paper" cx="321.5" cy="258" r="4"/>
+<circle class="solid" cx="321.5" cy="258" r="3.4"/>
+<circle class="solid paper" cx="321.5" cy="465" r="4"/>
+<circle class="line thin" cx="321.5" cy="465" r="3.4"/>
+<circle class="solid paper" cx="321.5" cy="492" r="4"/>
+<circle class="line thin" cx="321.5" cy="492" r="3.4"/>
+<circle class="solid paper" cx="321.5" cy="510" r="4"/>
+<circle class="line thin" cx="321.5" cy="510" r="3.4"/>
+<text class="small end" x="334" y="92">noisy light</text>
+<path class="line thin faint" d="M340 84L340 285"/>
+<path class="line thin quiet" d="M340 285L340 384"/>
+<circle class="solid paper" cx="340" cy="285" r="4"/>
+<circle class="solid" cx="340" cy="285" r="3.4"/>
+<circle class="solid paper" cx="340" cy="384" r="4"/>
+<circle class="line thin" cx="340" cy="384" r="3.4"/>
+<text class="small end" x="352.5" y="76">light in the air</text>
+<path class="line thin faint" d="M358.5 68L358.5 303"/>
+<path class="line thin quiet" d="M358.5 303L358.5 546"/>
+<circle class="solid paper" cx="358.5" cy="303" r="4"/>
+<circle class="solid" cx="358.5" cy="303" r="3.4"/>
+<circle class="solid paper" cx="358.5" cy="321" r="4"/>
+<circle class="solid" cx="358.5" cy="321" r="3.4"/>
+<circle class="solid paper" cx="358.5" cy="339" r="4"/>
+<circle class="solid" cx="358.5" cy="339" r="3.4"/>
+<circle class="solid paper" cx="358.5" cy="357" r="4"/>
+<circle class="solid" cx="358.5" cy="357" r="3.4"/>
+<circle class="solid paper" cx="358.5" cy="402" r="4"/>
+<circle class="solid" cx="358.5" cy="402" r="3.4"/>
+<circle class="solid paper" cx="358.5" cy="420" r="4"/>
+<circle class="line thin" cx="358.5" cy="420" r="3.4"/>
+<circle class="solid paper" cx="358.5" cy="438" r="4"/>
+<circle class="line thin" cx="358.5" cy="438" r="3.4"/>
+<circle class="solid paper" cx="358.5" cy="492" r="4"/>
+<circle class="line thin" cx="358.5" cy="492" r="3.4"/>
+<circle class="solid paper" cx="358.5" cy="546" r="4"/>
+<circle class="line thin" cx="358.5" cy="546" r="3.4"/>
+<text class="small end" x="371" y="60">picture, 960 × 540</text>
+<path class="line thin faint" d="M377 52L377 240"/>
+<path class="line thin quiet" d="M377 240L377 465"/>
+<circle class="solid paper" cx="377" cy="240" r="4"/>
+<circle class="solid" cx="377" cy="240" r="3.4"/>
+<circle class="solid paper" cx="377" cy="258" r="4"/>
+<circle class="line thin" cx="377" cy="258" r="3.4"/>
+<circle class="solid paper" cx="377" cy="384" r="4"/>
+<circle class="solid" cx="377" cy="384" r="3.4"/>
+<circle class="solid paper" cx="377" cy="420" r="4"/>
+<circle class="solid" cx="377" cy="420" r="3.4"/>
+<circle class="solid paper" cx="377" cy="438" r="4"/>
+<circle class="solid" cx="377" cy="438" r="3.4"/>
+<circle class="solid paper" cx="377" cy="465" r="4"/>
+<circle class="line thin" cx="377" cy="465" r="3.4"/>
+<text class="small end" x="389.5" y="44">picture, 1920 × 1080</text>
+<path class="line thin faint" d="M395.5 36L395.5 465"/>
+<path class="line thin quiet" d="M395.5 465L395.5 609"/>
+<circle class="solid paper" cx="395.5" cy="465" r="4"/>
+<circle class="solid" cx="395.5" cy="465" r="3.4"/>
+<circle class="solid paper" cx="395.5" cy="492" r="4"/>
+<circle class="solid" cx="395.5" cy="492" r="3.4"/>
+<circle class="solid paper" cx="395.5" cy="510" r="4"/>
+<circle class="solid" cx="395.5" cy="510" r="3.4"/>
+<circle class="solid paper" cx="395.5" cy="528" r="4"/>
+<circle class="solid" cx="395.5" cy="528" r="3.4"/>
+<circle class="solid paper" cx="395.5" cy="546" r="4"/>
+<circle class="solid" cx="395.5" cy="546" r="3.4"/>
+<circle class="solid paper" cx="395.5" cy="573" r="4"/>
+<circle class="line thin" cx="395.5" cy="573" r="3.4"/>
+<circle class="solid paper" cx="395.5" cy="609" r="4"/>
+<circle class="line thin" cx="395.5" cy="609" r="3.4"/>
+<text class="small end" x="408" y="28">glow</text>
+<path class="line thin faint" d="M414 20L414 573"/>
+<path class="line thin quiet" d="M414 573L414 609"/>
+<circle class="solid paper" cx="414" cy="573" r="4"/>
+<circle class="solid" cx="414" cy="573" r="3.4"/>
+<circle class="solid paper" cx="414" cy="591" r="4"/>
+<circle class="solid" cx="414" cy="591" r="3.4"/>
+<circle class="solid paper" cx="414" cy="609" r="4"/>
+<circle class="line thin" cx="414" cy="609" r="3.4"/>
+<text class="small end" x="426.5" y="12">what is shown</text>
+<path class="line thin faint" d="M432.5 4L432.5 609"/>
+<path class="line thin quiet" d="M432.5 609L432.5 609"/>
+<circle class="solid paper" cx="432.5" cy="609" r="4"/>
+<circle class="solid" cx="432.5" cy="609" r="3.4"/>
+<circle class="solid" cx="5" cy="635" r="3.4"/>
+<text class="small quiet" x="14" y="639">writes</text>
+<circle class="line thin" cx="70" cy="635" r="3.4"/>
+<text class="small quiet" x="79" y="639">only reads</text>
+<text class="small quiet end" x="440" y="639">milliseconds; orange: sends rays</text>
+</svg>

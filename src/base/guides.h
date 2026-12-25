@@ -6,7 +6,7 @@
 #include "base/gbuffer.h"
 #include "base/gpu.h"
 #include "base/image.h"
-#include "base/pathtracer.h"   // PathScene
+#include "base/path_scene.h"
 
 struct LightSignals;             // base/realtime_paths.h
 
