@@ -686,7 +686,11 @@ bool ModelScene::make_surroundings(Gpu& gpu)
 {
     if (in_day()) {
         paths_.used = false;
-        return (day_.layout || day_sky_create(gpu, day_)) && day_sky_prepare(gpu, day_, day_settings(), day_made_.valid() ? day_made_.get() : DayMade{});
+        if (!day_.layout && !day_sky_create(gpu, day_)) {
+            day_sky_destroy(gpu, day_);     // or the next frame would take half a sky for a whole one
+            return false;
+        }
+        return day_sky_prepare(gpu, day_, day_settings(), day_made_.valid() ? day_made_.get() : DayMade{});
     }
     const std::optional<NightSky> night = wanted_night();
     EnvironmentData data;

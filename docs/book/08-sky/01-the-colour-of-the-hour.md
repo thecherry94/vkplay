@@ -118,6 +118,9 @@ second quietly took over all the work. The mistake that is tested now says *twic
 **A clock that thought everything over again.** The hour was the speed times all the seconds that had passed. That is right until somebody changes the speed. After five minutes at noon, 60 times as fast meant 17:00 at once, and back at speed 0 it was noon again, while the clouds leapt by kilometres.
 What has a rate that can change must be added up from frame to frame.
 
+**Half a sky.** The first piece of the sky that is made also served as the answer to the question whether there is one. If the card had no memory left for the second piece, the next frame found the first, took the sky for complete, and drew with shaders that did not exist. What cannot be finished is now taken down
+again, and made anew when there is memory.
+
 ## Further reading
 
 - Sébastien Hillaire, [A Scalable and Production Ready Sky and Atmosphere Rendering Technique](https://sebh.github.io/publications/egsr2020.pdf), 2020, with [code](https://github.com/sebh/UnrealEngineSkyAtmosphere) (MIT): the tables, and light that is scattered many times.

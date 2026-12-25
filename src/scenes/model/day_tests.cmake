@@ -99,6 +99,24 @@ foreach(sees ground clouds)
     endforeach()
 endforeach()
 
+# No memory in frames 3 to 5, when there first is a day, or first are clouds. Nothing half-made is used: once there is
+# memory again both come, and the last picture is that of a run that had enough. Without a sky a frame stays black; without clouds it only has none.
+set(day_first ${day_model} --camera ${day_pose} --validate --size 320x180 --frames 20 --set time=5)
+set(day_first_sky --set time_of_day=12@3)
+set(day_first_clouds --set time_of_day=12 --set clouds=0.5@3)
+foreach(what sky clouds)
+    vkplay_run_test(day_gpu_first_${what} CODE 0 ARGS ${day_first} ${day_first_${what}} --screenshot ${TEST_OUT}/day_gpu_first_${what}.pfm)
+    set(code 0)
+    if(what STREQUAL "sky")
+        set(code 1)
+    endif()
+    vkplay_run_test(day_gpu_first_${what}_no_memory CODE ${code} REGEX "wrote" ARGS ${day_first} ${day_first_${what}} --inject-error memory
+        --screenshot ${TEST_OUT}/day_gpu_first_${what}_no_memory.pfm)
+    add_test(NAME day_gpu_first_${what}_comes COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/day_gpu_first_${what}_no_memory.pfm ${TEST_OUT}/day_gpu_first_${what}.pfm)
+    set_tests_properties(day_gpu_first_${what} day_gpu_first_${what}_no_memory PROPERTIES FIXTURES_SETUP day_gpu_first_${what})
+    set_tests_properties(day_gpu_first_${what}_comes PROPERTIES FIXTURES_REQUIRED day_gpu_first_${what})
+endforeach()
+
 # A photograph is the surroundings, at any hour.
 vkplay_run_test(day_gpu_photograph CODE 0 REGEX "time_of_day is ignored" ARGS ${day_model} --camera ${day_pose} --validate --size 320x180
     --environment ${REFERENCE_MODELS}/white.hdr --set time_of_day=12 --set renderer=1 --set samples=1 --screenshot ${TEST_OUT}/day_gpu_photograph.png)
