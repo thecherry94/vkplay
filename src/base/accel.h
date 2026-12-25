@@ -6,6 +6,7 @@
 #include "base/accel_plan.h"
 #include "base/buffer.h"
 #include "base/model.h"
+#include "base/moving.h"
 #include "base/presenter.h"   // kFramesInFlight
 
 #include <vector>
@@ -49,9 +50,9 @@ bool accel_build(Gpu& gpu, const ModelData& data, const Model& model, SceneAccel
 
 // For scenes in which something bends, after its vertices were written in `cmd`
 // and before accel_move: records a build or a refit of each of its structures.
-// `every`: see accel_choose_builds. False, and the reason in the log, if that
+// `every`: see accel_choose_builds. bending: which of them have other vertices now; none said: all. False, and the reason in the log, if that
 // would not be safe: then nothing may be traced in this frame.
-bool accel_bend(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t every = kRefits);
+bool accel_bend(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t every = kRefits, std::span<const Bending> bending = {});
 
 // For scenes in which something moves, in every frame before the first ray:
 // records the build or the refit of this slot's top level, with the moving objects

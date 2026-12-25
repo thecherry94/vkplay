@@ -29,7 +29,7 @@ struct SteamFrame {
     ViewRays view;
     float4 to_sun, sun_light;   // as in PathLight
     float4 fog;                 // x: density at height 0, y: 1 / height, z: forward, for fog and steam, w: 1 = there is a past
-    uint4 options;              // x: number of the frame, y: unused, z: plumes, w: deliberate mistake
+    uint4 options;              // x: number of the frame, y: whose light is looked for, see plume_of; z: plumes, w: deliberate mistake
     SceneRef scene;
     float4* light;              // per cell; rgb: light turned towards the camera, w: frames in the mean.
                                 // Behind that, this frame's: SHARES for each cell
@@ -48,6 +48,10 @@ typealias Frame = ConstantBuffer<SteamFrame, ScalarDataLayout>;
 // Deliberate mistakes (--set break=N).
 static const uint kThroughWalls = 151, kFogForgotten = 152, kSteamStands = 153;     // the last is made in steam.cpp
 
+// Not every plume has a turn in every frame (steam_turns in base/steam.cpp). The threads are shared
+// out among those that have one.
+uint plume_of(Frame f, uint turn) { return f.options.y >> (3 * turn) & 7; }
+
 // book-begin: steam-light
 // A share of one cell. Any place in the cell will do, new ones each time.
 // Four threads for each cell, because a GPU has far more of them than there are
@@ -57,13 +61,12 @@ static const uint kThroughWalls = 151, kFogForgotten = 152, kSteamStands = 153; 
 void cs_steam_light(uint3 id : SV_DispatchThreadID)
 {
     const Frame f = whole_frame;
-    const uint number = id.x / SHARES, plume = number / CELLS_PER_PLUME, rest = number % CELLS_PER_PLUME;
-    if (plume >= min(f.options.z, MAX_PLUMES)) return;
+    const uint number = id.x / SHARES, plume = plume_of(f, number / CELLS_PER_PLUME), rest = number % CELLS_PER_PLUME;
     const uint3 cell = uint3(rest % CELLS.x, rest / (CELLS.x * CELLS.z), rest / CELLS.x % CELLS.z);
     const Plume p = f.plumes[plume];
     const AirLight air = {f.scene, f.environment, f.to_sun, f.sun_light, f.fog.z, true, false};
 
-    Random random = random_start(uint2(id.x, 77), f.options.x);
+    Random random = random_start(uint2((plume * CELLS_PER_PLUME + rest) * SHARES + id.x % SHARES, 77), f.options.x);
     float3 light = 0;
     for (uint i = 0; i < TRIES; ++i) {
         const float x = random_next(random), y = random_next(random);
@@ -83,11 +86,10 @@ void cs_steam_light(uint3 id : SV_DispatchThreadID)
 void cs_steam_remember(uint3 id : SV_DispatchThreadID)
 {
     const Frame f = whole_frame;
-    const uint number = id.x, plume = number / CELLS_PER_PLUME;
-    if (plume >= min(f.options.z, MAX_PLUMES)) return;
+    const uint plume = plume_of(f, id.x / CELLS_PER_PLUME), number = plume * CELLS_PER_PLUME + id.x % CELLS_PER_PLUME;
     float3 now = 0;
-    for (uint i = 0; i < SHARES; ++i) now += f.light[MAX_PLUMES * CELLS_PER_PLUME + number * SHARES + i].rgb / float(SHARES);
-    const float4 past = f.fog.w > 0 ? f.light[number] : float4(0);
+    for (uint i = 0; i < SHARES; ++i) now += f.light[MAX_PLUMES * CELLS_PER_PLUME + id.x * SHARES + i].rgb / float(SHARES);
+    const float4 past = f.fog.w > 0 && f.plumes[plume].more.z > 1 ? f.light[number] : float4(0);
     const float frames = min(past.w, f.plumes[plume].more.z - 1) + 1;
     f.light[number] = float4(lerp(past.rgb, now, 1 / frames), frames);
 }

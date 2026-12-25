@@ -21,6 +21,16 @@ struct MovingObject {
     uint32_t first = 0, count = 0;         // its parts, counted from the first moving instance of the scene
 };
 
+// Whether the vertices of a deformed object follow its joints in this frame.
+enum class Bending : uint8_t {
+    Stays,                                 // they are left as they are, because nobody could notice
+    Follows,
+    Wakes                                  // follows, for the first time after frames in which it stayed
+};
+struct BendBox {
+    glm::vec3 min = glm::vec3(-1e30f), max = glm::vec3(1e30f);     // at first: anywhere
+};
+
 struct MovingScene {
     AnimationData animation;
     std::vector<MovingObject> objects;     // the last ones of ModelData::nodes, in the same order
@@ -51,7 +61,11 @@ struct MovingScene {
     std::vector<std::vector<JointBox>> boxes;   // per deformed part
     uint32_t first_deformed = UINT32_MAX;  // among `parts`
     std::vector<JointMatrix> joints;       // of all skins, for the GPU
+    std::vector<JointMatrix> joints_before;    // and as they were in the last frame
     uint32_t bent = 0;                     // another number whenever a joint has moved
+    uint32_t first_bent = 0;               // the first of `objects` that is deformed; for each from there on:
+    std::vector<Bending> bending;          //   all follow, unless leave_unwatched is asked (unwatched.h)
+    std::vector<BendBox> lies;             //   where its vertices were last put
     // book-end: moving-skins
 
     // The last frame moving_step was called for.

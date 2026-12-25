@@ -347,6 +347,62 @@ Error walking_past(double speed, uint32_t mistake = 0)
     return e;
 }
 
+// Of eight plumes all around, those in the picture get new light in every frame, and nobody else waits for long.
+void turns()
+{
+    std::vector<Plume> around;
+    for (int i = 0; i < 8; ++i) around.push_back({.base = {4 * std::cos(0.8f * static_cast<float>(i)), 0.8f, 4 * std::sin(0.8f * static_cast<float>(i))}, .radius = 0.15f, .height = 1.2f, .density = 6, .speed = 0.4f});
+    int seen_without = 0, longest = 0, looks = 0;
+    for (int yaw = 0; yaw < 360; yaw += 7) {
+        const ViewRays v = view_of({.position = {0.3f, 1.4f, 0.2f}, .yaw = static_cast<float>(yaw - 180), .pitch = static_cast<float>(yaw % 40 - 20), .fov_y = 40}, kPicture);
+        std::vector<int> waited(around.size(), 0);
+        for (uint32_t frame = 0; frame < 20; ++frame) {
+            const std::vector<uint32_t> now = steam_turns(around, v, frame);
+            looks += static_cast<int>(now.size());
+            for (uint32_t i = 0; i < around.size(); ++i) {
+                const bool has = std::ranges::find(now, i) != now.end();
+                waited[i] = has ? 0 : waited[i] + 1;
+                longest = std::max(longest, waited[i]);
+                // In the picture is whatever has a point in it: asked by the rays themselves.
+                for (int part = 0; part <= 8 && !has; ++part) {
+                    const dvec3 off = dvec3(around[i].base) + dvec3(0, 0.15 * part, 0) - dvec3(v.camera);
+                    const dvec3 at = glm::inverse(glm::dmat3(dvec3(v.right), dvec3(v.down), dvec3(v.forward))) * off;
+                    seen_without += at.z > 0 && std::abs(at.x) < at.z && std::abs(at.y) < at.z;
+                }
+            }
+        }
+    }
+    expect(seen_without == 0 && longest <= 7, text("turns: %.1f of 8 plumes in each frame, nobody waits longer than %d frames, %d seen without", looks / (52.0 * 20), longest, seen_without));
+
+    // Somebody walks up to a plume and looks elsewhere. What do they see when they turn round? The light of the first frame alone, if nobody has looked after it.
+    static const World lamps = lamp_world();
+    const std::vector<Plume> plume = {{{0.3f, 0.6f, -6.5f}, 0.15f, 1.8f, 6, 0.5f}};
+    const auto turns_round = [&](uint32_t mistake) {
+        CpuSteam steam(&lamps.box);
+        const FogSettings air = {.forward = 0.6f, .mistake = mistake};
+        ViewRays v;
+        CpuImage hdr;
+        for (uint32_t f = 0; f < 150; ++f) {
+            const float walked = std::min(static_cast<float>(f) * 0.03f, 3.0f);
+            v = view_of({.position = {0.3f - 3 + walked, 1.5f, -5.0f}, .yaw = f < 149 ? 180.0f : 0.0f, .fov_y = 60}, kPicture);
+            CpuGBuffer g = gbuffer_of(lamps, v);
+            hdr = filled(kPicture, 0);
+            steam.draw(g, hdr, nullptr, lamps.scene(), v, lamps.light, f, 1, plume, {.amount = 1}, air);
+        }
+        double wrong = 0, light = 0;
+        for (uint32_t y = 0; y < kPicture.height; y += 2) {
+            for (uint32_t x = 0; x < kPicture.width; x += 2) {
+                const dvec3 ray = ray_of(v, x, y), d = glm::normalize(ray);
+                const double right = through_air({.plumes = plume, .clock = 1}, dvec3(v.camera), d, seen(lamps, v, ray), lamps_in(lamps, air, d), 400).light.r;
+                wrong += std::pow(hdr.pixels[size_t{y} * kPicture.width + x].r - right, 2), light += right * right;
+            }
+        }
+        return std::sqrt(wrong / light);
+    };
+    const double looked_after = turns_round(0), asleep = turns_round(kBreakSteamAsleep);
+    expect(looked_after < 0.15 && asleep > 1.5 * looked_after, text("turning round to a plume: %.1f %% off; if nobody has looked after it (566) %.1f %%", 100 * looked_after, 100 * asleep));
+}
+
 // ---- Harmless whatever comes ------------------------------------------------------------------
 
 void bounds()
@@ -395,6 +451,7 @@ int main()
     hides();
     shines();
     remembers();
+    turns();
     const Error stands = walking_past(0), walks = walking_past(1.4), remembers_all = walking_past(1.4, 154);
     expect(walks.rms < 0.15, text("walking past: %.1f %% off (all together %+.1f %%), standing %.1f %%", 100 * walks.rms, 100 * walks.mean, 100 * stands.rms));
     expect(remembers_all.rms > 2 * walks.rms, text("light turned towards where one was (154): %.1f %% off", 100 * remembers_all.rms));

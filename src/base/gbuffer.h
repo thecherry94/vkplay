@@ -3,6 +3,7 @@
 // only way to read it, is shaders/gbuffer.slang.
 #pragma once
 
+#include "base/frustum.h"
 #include "base/gpu.h"
 #include "base/image.h"
 #include "base/tonemap.h"   // kHdrFormat
@@ -54,6 +55,8 @@ struct ViewRays {
 // proj may be jittered (base/motion.h): the rays then go where the picture was
 // really taken.
 ViewRays view_rays(const glm::mat4& view, const glm::mat4& proj, glm::vec3 camera_position, VkExtent2D extent);
+// What lies between these rays, for frustum_sees_box.
+Frustum frustum_from(const ViewRays& view);
 
 // `moves`: there are things that move by themselves, so with `moved`.
 bool gbuffer_create(Gpu& gpu, VkExtent2D extent, GBuffer& out, bool moves = false);

@@ -18,6 +18,7 @@ struct Push {
     uint count, first_rest, first_vertex, first_attribute;
     uint attribute_words, first_joint, joint_count;
     float side;                 // -1: the joints mirror what hangs on them
+    uint first_before;          // not 0: the vertices were left alone in the last frame; its joints begin here
     uint fresh;                 // 1: there is no last frame, nothing has come from anywhere
     uint mistake;
 };
@@ -47,6 +48,24 @@ float3 unit_or(float3 v, float3 otherwise)
     return length2 > 1e-36 ? v / sqrt(length2) : otherwise;
 }
 
+// The matrix of a vertex: the mean of its joints' matrices.
+void blend(uint* from, uint first_joint, out float4 rows[3])
+{
+    rows = {float4(0), float4(0), float4(0)};
+    for (uint i = 0; i < 4; ++i) {
+        const uint shift = (i & 1) * 16;
+        const uint joint = min((from[5 + i / 2] >> shift) & 0xffff, push.joint_count - 1);
+        const float weight = float((from[7 + i / 2] >> shift) & 0xffff) / 65535;
+        const JointMatrix m = push.joints[first_joint + joint];
+        for (uint row = 0; row < 3; ++row) rows[row] += weight * m.rows[row];
+    }
+}
+
+float3 moved(float4 rows[3], float3 p)
+{
+    return float3(dot(rows[0].xyz, p) + rows[0].w, dot(rows[1].xyz, p) + rows[1].w, dot(rows[2].xyz, p) + rows[2].w);
+}
+
 // book-begin: skin
 [shader("compute")]
 [numthreads(64, 1, 1)]
@@ -56,21 +75,19 @@ void cs_skin(uint3 id : SV_DispatchThreadID)
     if (number >= push.count) return;
     uint* from = push.rest + 9 * (push.first_rest + number);
 
-    // The matrix of this vertex: the mean of its joints' matrices.
-    float4 rows[3] = {float4(0), float4(0), float4(0)};
-    for (uint i = 0; i < 4; ++i) {
-        const uint shift = (i & 1) * 16;
-        const uint joint = min((from[5 + i / 2] >> shift) & 0xffff, push.joint_count - 1);
-        const float weight = float((from[7 + i / 2] >> shift) & 0xffff) / 65535;
-        const JointMatrix m = push.joints[push.first_joint + joint];
-        for (uint row = 0; row < 3; ++row) rows[row] += weight * m.rows[row];
-    }
+    float4 rows[3];
+    blend(from, push.first_joint, rows);
     const float3 rest = asfloat(uint3(from[0], from[1], from[2]));
-    const float3 now = float3(dot(rows[0].xyz, rest) + rows[0].w, dot(rows[1].xyz, rest) + rows[1].w, dot(rows[2].xyz, rest) + rows[2].w);
+    const float3 now = moved(rows, rest);
 
-    // What stands there is where the vertex was in the last frame.
+    // What stands there is where the vertex was in the last frame; unless nobody has bent it then.
     uint* place = push.vertices + 3 * (push.first_vertex + number);
-    const float3 before = asfloat(uint3(place[0], place[1], place[2]));
+    float3 before = asfloat(uint3(place[0], place[1], place[2]));
+    if (push.first_before != 0) {
+        float4 then[3];
+        blend(from, push.first_before, then);
+        before = moved(then, rest);
+    }
     const float3 way = push.fresh != 0 || push.mistake == kWaysForgotten ? float3(0) : now - before;
     float* way_to = push.ways + 3 * (push.first_rest + number);
     for (uint i = 0; i < 3; ++i) {

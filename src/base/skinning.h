@@ -11,7 +11,7 @@ struct Skinning {
     VkPipeline pipeline = VK_NULL_HANDLE;
     GpuBuffer ways;                        // how far each bent vertex has come since the last frame: 3 floats
     GpuBuffer first_way;                   // for rays: where in it each part of Model::skins begins, uint32_t
-    GpuBuffer joints[kFramesInFlight];     // JointMatrix, written by the CPU
+    GpuBuffer joints[kFramesInFlight];     // JointMatrix, written by the CPU: those of this frame, then those of the last
     uint32_t bent = 0;                     // MovingScene::bent when the vertices were last written
     bool written = false;                  // they were written at all
     bool resting = false;                  // and in the last frame nothing had come from anywhere
@@ -21,7 +21,7 @@ struct Skinning {
 bool skinning_create(Gpu& gpu, const MovingScene& scene, const Model& model, Skinning& out);
 void skinning_destroy(Gpu& gpu, Skinning& skinning);
 
-// Not while rendering. `fresh`: there is no last frame to compare with.
+// Not while rendering. Whoever stays as they are (MovingScene::bending) is left out. `fresh`: there is no last frame to compare with.
 // `changed` tells whether vertices are elsewhere now, so that structures must
 // follow. If nothing has moved, and nothing had before, nothing is recorded.
 // The slot's last frame must have finished.

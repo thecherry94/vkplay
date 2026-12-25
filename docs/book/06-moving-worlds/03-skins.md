@@ -44,7 +44,7 @@ only 87 % of its radius, at 90 degrees 71 %, and if one twists against the other
 nothing is left at all. Everybody who models figures knows this and puts more joints where much is
 bent. (Dual quaternions, see below, avoid it at a price.)
 
-**Normals** take the cofactors of the blended matrix, as they do for rigid objects. So a joint may stretch
+**Normals too.** They take the cofactors of the blended matrix, as they do for rigid objects. So a joint may stretch
 what hangs on it, and unevenly too. This is right as long as weights change
 slowly from vertex to vertex, and what every program does.
 
@@ -59,7 +59,7 @@ swap two corners of each when loading, and after that nobody has to think of it 
 
 **A box around something that bends.** To skip what is out of view, a box is needed that holds all
 vertices, without looking at them. Each joint gets a box around the vertices that hang on it, once, when
-the model is loaded. A blended vertex lies *between* the places its joints would put it at. So the box around
+the model is loaded. A blended vertex lies between the places its joints would put it at. So the box around
 all the joints' boxes, each moved by its joint, holds it for certain.
 
 **Search trees that stretch.** Rays find triangles through a [tree of
@@ -67,7 +67,7 @@ boxes](../03-first-rays/01-acceleration-structures.md). If the vertices move, th
 no longer fit. The tree can be **refitted**: it stays as it is, and only its boxes are stretched around the
 triangles again. That is much quicker than building it. But the tree was made for another pose. The arm that
 hung beside the body is now stretched out, and a box that once held both is mostly empty. Rays have to look
-into it all the same. So each tree is **built anew** after 120 refits, two seconds: the oldest first,
+into it all the same. So each tree is built anew after 120 refits, two seconds: the oldest first,
 and never more than 25 000 triangles in one frame, or one mesh if it alone is larger.
 
 Figures of 4900 triangles each, on the RTX 2000 Ada, in ms (`cmake -DSKINS=1 -P
@@ -87,6 +87,17 @@ to trace either. But that says little: these figures are simple columns that ben
 for it the builds are there. For a long time it was every 30 refits. Then [people](06-a-street-full-of-people.md) came, who
 have nearly twice as many triangles each, and they were traced as quickly with 120. With 50 figures "every frame" is
 only five of them per frame, because of the 25 000 triangles.
+
+**Built quickly or built well?** Whoever builds a tree tells Vulkan which of the two matters more, rays that are fast or a build that is. For everything that rests the answer is rays: it is built once. We had given the same answer for what bends, without a thought.
+Then somebody counted. In the lane, with one person, the refit took 0.10 ms, and in a street with 23 it took 0.17. So it is not the work that costs, but the steps that wait for each other, from the leaves of the tree to its root. A tree that was built quickly is also refitted quickly. On the RTX 3080:
+
+| | built well | built quickly |
+|---|---|---|
+| refit of 1 person | 0.096 | 0.028 |
+| refit of 23 people | 0.172 | 0.085 |
+| paths in that street, where they are in view | 1.91 | 1.88 |
+
+Vulkan says nothing about refits there, so another card may answer differently. (The table further up is older than this.) For the top level it changed nothing, neither the refit nor the rays.
 
 **What must never happen.** Vulkan has rules for a refit: same number of triangles, same highest
 vertex number, same flags, and only of something that was built. Because our vertices never change their

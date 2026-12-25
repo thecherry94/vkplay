@@ -46,6 +46,7 @@ add_library(vkplay_base STATIC
     moving_shadows.cpp
     skin.cpp
     skinning.cpp
+    unwatched.cpp
     night_sky.cpp
     ngx.cpp
     opacity.cpp
