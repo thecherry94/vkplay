@@ -112,6 +112,11 @@ Whoever walks [on foot](../09-in-the-world/01-on-foot.md) adds 490 rays, 0.014 m
 
 ## In our code
 
+A whole frame, as the scene tells it. `ThisFrame` holds all that is known about it, and is made in one place
+({{file: src/scenes/model/this_frame.h}}):
+
+{{code: src/scenes/model/model_scene.cpp#draw}}
+
 What runs side by side, and the one wait:
 
 {{code: src/scenes/model/model_scene.cpp#side-by-side}}
