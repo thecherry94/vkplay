@@ -471,6 +471,15 @@ static void test_leaves()
     File late = leaf(R"("diffuseTransmissionFactor":0.5)" + picture);
     late.materials = many + late.materials;
     CHECK(late.load(m) && says("not among the first") && m.materials.back().leaf == 0.0f);
+    // A colour at the vertices makes a copy of the material, behind all others. That one may not get a number that pixels of leaves cannot carry either:
+    // half a float has no 2049, so a leaf with number 2048 would be drawn as material 2047.
+    for (const uint32_t others : {10u, kMostLeafMaterial}) {
+        File coloured = leaf(R"("diffuseTransmissionFactor":0.5)" + picture);
+        for (uint32_t i = 0; i < others; ++i) coloured.materials += ",{}";
+        coloured.attribute("POSITION", coloured.floats(kSquare, 3)).attribute("COLOR_0", coloured.floats({0.5f, 1, 1, 0.5f, 1, 1, 0.5f, 1, 1, 0.5f, 1, 1}, 3)).primitive(kSquareIndices);
+        CHECK(coloured.load(m) && m.primitives.size() == 2 && m.materials.at(m.primitives[1].material).leaf == 0.5f);
+        CHECK(m.primitives[1].material == (others == 10 ? 12u : 0u) && says("too many materials") == (others != 10));
+    }
 }
 
 static void test_glass()

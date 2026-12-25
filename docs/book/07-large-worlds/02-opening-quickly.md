@@ -110,7 +110,7 @@ Pipelines side by side, and what else runs beside the uploads:
 
 Tangents, the longest part of reading a file:
 
-{{code: src/base/model_data.cpp#complete-all}}
+{{code: src/base/gltf_geometry.cpp#complete-all}}
 
 Textures that are finished later:
 
