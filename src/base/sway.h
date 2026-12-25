@@ -117,7 +117,7 @@ struct SwayTargets {
 };
 // Not while rendering, before structures are refitted and the top level is built. fresh: there is no last frame to compare with. `changed`: whether
 // anything stands differently now; without wind nothing does, after a few frames.
-void sway_record(Gpu& gpu, Sway& sway, const SwayTables& tables, VkCommandBuffer cmd, const SwayTargets& targets, const Wind& wind, double clock, bool fresh, uint32_t mistake,
+void sway_record(Sway& sway, const SwayTables& tables, VkCommandBuffer cmd, const SwayTargets& targets, const Wind& wind, double clock, bool fresh, uint32_t mistake,
                  bool& changed);
 
 // How far away from its resting place a point of height `high` may get, in metres: for boxes around things.

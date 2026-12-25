@@ -16,6 +16,8 @@ add_library(vkplay_base STATIC
     compact_triangles.cpp
     compute.cpp
     compute_images.cpp
+    layouts.cpp
+    text_lines.cpp
     day_sky.cpp
     denoiser.cpp
     display_image.cpp

@@ -111,7 +111,7 @@ are there for [the tests](04-proving-a-picture-right.md#checking-it):
 The ray itself is `ray_blocked`, shown in [Acceleration
 structures](01-acceleration-structures.md#in-our-code). Lighting in bands:
 
-{{code: src/scenes/model/model_scene.cpp#bands}}
+{{code: src/scenes/model/lighting.cpp#bands}}
 
 ## Checking it
 

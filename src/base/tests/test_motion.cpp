@@ -115,9 +115,9 @@ bool run(Gpu* gpu, const MotionCamera& camera, const std::vector<glm::vec4>& poi
                     compute_pipeline_create(*gpu, "test_motion_probe.spv", "motion_of_points", layout, pipeline) &&
                     gpu_run_commands(*gpu,
                                      [&](VkCommandBuffer cmd) {
-                                         const PointsPush push = {buffer_address(*gpu, a), buffer_address(*gpu, b),
-                                                                  buffer_address(*gpu, b2), buffer_address(*gpu, b3), buffer_address(*gpu, b4),
-                                                                  buffer_address(*gpu, c), count};
+                                         const PointsPush push = {a.address, b.address,
+                                                                  b2.address, b3.address, b4.address,
+                                                                  c.address, count};
                                          vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
                                          vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
                                          vkCmdDispatch(cmd, (count + 63) / 64, 1, 1);
@@ -399,7 +399,7 @@ bool Drawer::create()
 
 bool Drawer::run(const DrawScene& data, std::vector<glm::vec4>& out)
 {
-    const VkDeviceAddress address = buffer_address(gpu, scene), push[] = {address, buffer_address(gpu, results)};
+    const VkDeviceAddress address = scene.address, push[] = {address, results.address};
     out.resize(pixels());
     return buffer_write(gpu, scene, &data, sizeof(data)) && gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
         gbuffer_begin(cmd, gbuffer, hdr);

@@ -91,7 +91,7 @@ first](../03-first-rays/02-g-buffer.md#the-details). Of the passes only drawing
 and tone mapping are from this step; part 3 has a [plan of the
 frame](../03-first-rays/03-shadows-by-ray.md#the-details):
 
-{{code: src/scenes/model/model_scene.cpp#draw-loop}}
+{{code: src/scenes/model/raster.cpp#draw-loop}}
 
 {{code: src/scenes/model/model_scene.cpp#passes}}
 

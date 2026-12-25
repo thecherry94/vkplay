@@ -6,6 +6,13 @@
 
 #include <cstdio>
 
+static void print_settings(std::FILE* out)
+{
+    for (const SceneEntry& entry : scene_list()) {
+        if (entry.settings) std::fprintf(out, "\nSettings of the scene '%s', for --set <name>=<value>:\n%s", entry.name, entry.settings().c_str());
+    }
+}
+
 static void print_scenes(std::FILE* out)
 {
     std::fputs("\nScenes:\n", out);
@@ -25,6 +32,7 @@ int main(int argc, char** argv)
     if (options.help) {
         std::fputs(usage_text(), stdout);
         print_scenes(stdout);
+        print_settings(stdout);
         return 0;
     }
 

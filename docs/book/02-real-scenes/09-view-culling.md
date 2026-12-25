@@ -43,7 +43,7 @@ matter, see [A town out of one street](../07-large-worlds/01-a-town-out-of-one-s
 
 The use, one line in the draw loop:
 
-{{code: src/scenes/model/model_scene.cpp#draw-loop}}
+{{code: src/scenes/model/raster.cpp#draw-loop}}
 
 ## Checking it
 

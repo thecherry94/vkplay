@@ -292,7 +292,7 @@ struct Camera {
 };
 constexpr double kNearPlane = 0.1;
 
-// model_scene.cpp's default sun, `off` degrees further round.
+// The default sun of model_settings.h, `off` degrees further round.
 Vec to_sun(double off = 0)
 {
     const double azimuth = (47.49 + off) * kPi / 180, elevation = 36.39 * kPi / 180;
@@ -621,7 +621,7 @@ Verdict judge_soft(const ShadowScene& scene, const Expected& expected, const Pic
 // and facet test. If one of those is wrong, picture 0 is wrong in the same
 // way and still passes. That is what `--scene` is for: it compares scene and
 // rays with the model file and the camera with the renderer's; the sun's
-// direction is only repeated from model_scene.cpp and is proven right by the
+// direction is only repeated from model_settings.h and is proven right by the
 // first real picture that passes. Nor does it show that the GPU's
 // breakages look like these; `--set break=N` in the renderer does.
 struct Breakage {

@@ -3,7 +3,7 @@
 // much stands behind the walls.
 #pragma once
 
-#include "base/pathtracer.h"   // PathScene
+#include "base/path_scene.h"
 
 // Up to so many triangles in a scene, all copies counted, drawing them is quicker.
 // RTX 3080, 1280 x 720 pixels of the night lane: 0.18 ms for one lane with 0.46 million,

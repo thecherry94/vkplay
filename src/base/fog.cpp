@@ -2,6 +2,7 @@
 
 #include "base/compute.h"
 #include "base/compute_images.h"
+#include "base/layouts.h"
 #include "base/log.h"
 
 #include <algorithm>
@@ -124,14 +125,9 @@ bool fog_create(Gpu& gpu, VkDescriptorSetLayout textures, Fog& out)
 {
     std::vector<VkDescriptorSetLayoutBinding> bindings;
     for (uint32_t i = kWorld; i <= kTo; ++i) {
-        bindings.push_back({
-            .binding = i,
-            .descriptorType = i == kWorld ? VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR
-                              : i == kTo  ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE
-                                          : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
-            .descriptorCount = 1,
-            .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
-        });
+        bindings.push_back(set_binding(i, i == kWorld ? VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR
+                                          : i == kTo  ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE
+                                                      : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE));
     }
     bindings.push_back(pass_frame_binding(kFrame));
     if (!gbuffer_set_layout_create(gpu, out.set_layout, bindings) ||
@@ -207,20 +203,9 @@ void fog_trace(Gpu& gpu, Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers
     fog.past = {view, air_lit(s, light, scene)};
     fog.passes = fog_passes(s, data.lights);
 
-    const VkWriteDescriptorSetAccelerationStructureKHR tlas = {
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,
-        .accelerationStructureCount = 1,
-        .pAccelerationStructures = &scene.tlas,
-    };
-    const VkWriteDescriptorSet world = {
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-        .pNext = &tlas,
-        .dstBinding = kWorld,
-        .descriptorCount = 1,
-        .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
-    };
+    const WorldEntry world(kWorld, scene.tlas);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, fog.layout, 0, 1, &scene.textures, 0, nullptr);
-    gbuffer_push(cmd, fog.layout, 1, gbuffer, hdr, {&world, 1});
+    gbuffer_push(cmd, fog.layout, 1, gbuffer, hdr, {&world.entry, 1});
     pass_frame_push(cmd, fog.layout, kFrame, fog.frames[slot], sizeof(FogFrame));
     const uint32_t timer = gpu_timer_begin(timers, cmd, "fog rays");
     // Groups of 8 x 4 pixels instead of 8 x 8 are twice as many.

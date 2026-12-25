@@ -2,7 +2,9 @@
 
 #include "base/compute.h"
 #include "base/compute_images.h"
+#include "base/layouts.h"
 #include "base/log.h"
+#include "base/vk_util.h"
 
 #include <algorithm>
 #include <cmath>
@@ -107,7 +109,7 @@ RainFrame rain_frame(const RainGrid& grid, const RainData& rain, const ViewRays&
 bool rain_create(Gpu& gpu, VkDescriptorSetLayout textures, RainPass& out)
 {
     const VkDescriptorSetLayoutBinding bindings[] = {
-        {.binding = kWorld, .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT},
+        set_binding(kWorld, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR),
         pass_frame_binding(kFrame),
     };
     if (!gbuffer_set_layout_create(gpu, out.set_layout, bindings) ||
@@ -118,7 +120,7 @@ bool rain_create(Gpu& gpu, VkDescriptorSetLayout textures, RainPass& out)
         if (!buffer_create(gpu, kDripsBehind + sizeof(Drip) * kMostDrips + sizeof(uint32_t) * (kDripSectors + 1 + kMostInSectors), kReadByAddress | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true, frame)) return false;
     }
     const VkDescriptorSetLayoutBinding distance[] = {
-        {.binding = kMirrored, .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT},
+        set_binding(kMirrored, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE),
         pass_frame_binding(kFrame),
     };
     if (!gbuffer_set_layout_create(gpu, out.rings_set_layout, distance) ||
@@ -174,9 +176,9 @@ void rain_destroy(Gpu& gpu, RainPass& rain)
     rain = {};
 }
 
-RainData rain_data(Gpu& gpu, const RainPass& rain, float amount, double clock, uint32_t mistake, float wet)
+RainData rain_data(const RainPass& rain, float amount, double clock, uint32_t mistake, float wet)
 {
-    return rain_data(rain.map, rain.squares.buffer ? buffer_address(gpu, rain.squares) : 0, amount, clock, mistake, wet);
+    return rain_data(rain.map, rain.squares.address, amount, clock, mistake, wet);
 }
 
 // book-begin: draw-rain
@@ -188,15 +190,15 @@ void rain_trace(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, Gp
     pass.traced = true;
     uint32_t turns = 0;
     RainFrame data = rain_frame(pass.grid, rain, output, gbuffer.depth.extent, light, scene, lamps, pass.past, turns, leans);
-    data.stored = buffer_address(gpu, pass.cells);
-    data.rows = buffer_address(gpu, pass.rows);
+    data.stored = pass.cells.address;
+    data.rows = pass.rows.address;
     data.splashes = data.rows + VkDeviceSize{16} * kRainDirections * kRainRows;
     data.drip_rows = data.splashes + VkDeviceSize{16} * kRainDirections * kRainSplashes;
     if ((rain.parts & kDrips) != 0 && drips.drips.empty()) data.rain.parts &= ~kDrips;
     if ((data.rain.parts & kDrips) != 0) {      // behind `data` in the same buffer
         const VkDeviceSize sectors = kDripsBehind + sizeof(Drip) * kMostDrips;
-        data.drips = buffer_address(gpu, pass.frames[slot]) + kDripsBehind;
-        data.drip_sectors = buffer_address(gpu, pass.frames[slot]) + sectors;
+        data.drips = pass.frames[slot].address + kDripsBehind;
+        data.drip_sectors = pass.frames[slot].address + sectors;
         buffer_write(gpu, pass.frames[slot], drips.drips.data(), sizeof(Drip) * drips.drips.size(), kDripsBehind);
         buffer_write(gpu, pass.frames[slot], drips.sectors.data(), sizeof(uint32_t) * drips.sectors.size(), sectors);
     }
@@ -209,20 +211,9 @@ void rain_trace(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, Gp
         memory_barrier(cmd, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                        VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
     }
-    const VkWriteDescriptorSetAccelerationStructureKHR tlas = {
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,
-        .accelerationStructureCount = 1,
-        .pAccelerationStructures = &scene.tlas,
-    };
-    const VkWriteDescriptorSet world = {
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-        .pNext = &tlas,
-        .dstBinding = kWorld,
-        .descriptorCount = 1,
-        .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
-    };
+    const WorldEntry world(kWorld, scene.tlas);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pass.layout, 0, 1, &scene.textures, 0, nullptr);
-    gbuffer_push(cmd, pass.layout, 1, gbuffer, hdr, {&world, 1});
+    gbuffer_push(cmd, pass.layout, 1, gbuffer, hdr, {&world.entry, 1});
     pass_frame_push(cmd, pass.layout, kFrame, pass.frames[slot], sizeof(RainFrame));
     // The light, and which drops one may meet where: neither needs the other.
     const uint32_t timer = gpu_timer_begin(timers, cmd, "rain light");
@@ -258,19 +249,13 @@ bool rings_draw(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, Gp
     if (!pass.rings.buffer && !buffer_create(gpu, memory.size, kReadByAddress | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, pass.rings)) {
         return false;
     }
-    const VkDeviceAddress start = buffer_address(gpu, pass.rings);
+    const VkDeviceAddress start = pass.rings.address;
     const RingsFrame data = {.view = output, .drawn = drawn, .rain = rain, .work = start, .tiles = start + memory.tiles, .kept = start + memory.kept,
                              .distance_in_x = distance.in_x ? 1u : 0u};
     buffer_write(gpu, pass.ring_frames[slot], &data, sizeof(data));
 
     const VkDescriptorImageInfo image = {.imageView = distance.image->view, .imageLayout = distance.layout};
-    const VkWriteDescriptorSet mirrored = {
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-        .dstBinding = kMirrored,
-        .descriptorCount = 1,
-        .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
-        .pImageInfo = &image,
-    };
+    const VkWriteDescriptorSet mirrored = image_entry(kMirrored, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, image);
     gbuffer_push(cmd, pass.rings_layout, 1, gbuffer, picture, {&mirrored, 1});
     pass_frame_push(cmd, pass.rings_layout, kFrame, pass.ring_frames[slot], sizeof(RingsFrame));
     const uint32_t timer = gpu_timer_begin(timers, cmd, "rings");

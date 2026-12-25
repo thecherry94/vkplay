@@ -10,6 +10,7 @@
 #include "base/tests/skin_on_cpu.h"
 #include "base/unwatched.h"
 #include "base/vertex_pack.h"
+#include "base/vk_util.h"
 
 #include <chrono>
 #include <cmath>
@@ -707,15 +708,8 @@ static int test_gpu(const std::string& selector)
         const uint32_t slot = frame % kFramesInFlight;
         CHECK(gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
             CHECK(skinning_record(gpu, skinning, cmd, slot, scene, model, frame == 0, 0, changed));
-            const VkMemoryBarrier2 written = {
-                .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
-                .srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
-                .srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
-                .dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
-                .dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT,
-            };
-            const VkDependencyInfo info = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &written};
-            vkCmdPipelineBarrier2(cmd, &info);
+            memory_barrier(cmd, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                           VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
         }));
         CHECK(changed == (frame != 3 && frame != 4) && skinning.resting == !changed);
         ++frame;

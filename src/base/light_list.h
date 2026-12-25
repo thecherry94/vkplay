@@ -159,5 +159,5 @@ LightListMade light_list_make(const ModelData& data, std::span<const LightTriang
 // chance, which is no failure. Returns what is on the GPU now.
 LightListData light_list_create(Gpu& gpu, LightListMade made, LightList& out);
 // candidates: 0. by_region: each region has a table of its own, if there are any.
-LightListRef light_list_ref(Gpu& gpu, const LightList& list, bool by_region);
+LightListRef light_list_ref(const LightList& list, bool by_region);
 void light_list_destroy(Gpu& gpu, LightList& list);

@@ -86,5 +86,5 @@ void moving_shadows_find(Gpu& gpu, MovingShadows& shadows, VkCommandBuffer cmd, 
                          const LightSignals& signals, const FilteredLight& light, const GpuImage& hdr, const MovingShadowNow& now,
                          const MovingShadowSettings& settings);
 // And lays it over the finished picture, in GENERAL. In the same frame.
-void moving_shadows_lay(Gpu& gpu, MovingShadows& shadows, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer,
+void moving_shadows_lay(MovingShadows& shadows, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer,
                         const GpuImage& picture);

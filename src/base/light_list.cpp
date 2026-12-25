@@ -551,8 +551,8 @@ LightListData light_list_create(Gpu& gpu, LightListMade made, LightList& out)
     bool ok = upload(regions.groups, out.groups) && upload(regions.group_of, out.group_of) && upload(regions.members, out.members) &&
               upload(regions.slots, out.slots);
     if (ok) {
-        const LightRegionsRef ref = light_regions_ref(regions, buffer_address(gpu, out.groups), buffer_address(gpu, out.group_of),
-                                                      buffer_address(gpu, out.members), buffer_address(gpu, out.slots));
+        const LightRegionsRef ref = light_regions_ref(regions, out.groups.address, out.group_of.address,
+                                                      out.members.address, out.slots.address);
         ok = buffer_create_with_data(gpu, usage, &ref, sizeof(ref), out.regions);
     }
     if (!ok) {
@@ -566,11 +566,11 @@ LightListData light_list_create(Gpu& gpu, LightListMade made, LightList& out)
     return std::move(list);
 }
 
-LightListRef light_list_ref(Gpu& gpu, const LightList& list, bool by_region)
+LightListRef light_list_ref(const LightList& list, bool by_region)
 {
     if (list.count == 0) return {};
-    return {buffer_address(gpu, list.lights), buffer_address(gpu, list.table), buffer_address(gpu, list.first), list.count, 0,
-            by_region && list.regions.buffer ? buffer_address(gpu, list.regions) : 0, by_region && list.regions.buffer ? list.by_region : 0};
+    return {list.lights.address, list.table.address, list.first.address, list.count, 0,
+            by_region ? list.regions.address : 0, by_region && list.regions.buffer ? list.by_region : 0};
 }
 
 void light_list_destroy(Gpu& gpu, LightList& list)

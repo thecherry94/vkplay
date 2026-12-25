@@ -6,7 +6,6 @@
 #include "base/log.h"
 #include "base/mesh.h"
 #include "base/pipeline.h"
-#include "base/presenter.h"
 #include "base/vk_util.h"
 
 #include <glm/gtc/matrix_transform.hpp>

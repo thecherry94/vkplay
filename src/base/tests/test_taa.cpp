@@ -392,11 +392,7 @@ public:
                                               .imageExtent = {output_.width, output_.height, 1}};
             vkCmdCopyImageToBuffer(cmd, result_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, read_back_.buffer, 1, &region);
             // buffer_read copies from here.
-            const VkMemoryBarrier2 written = {
-                .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, .srcStageMask = transfer, .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, .dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT};
-            const VkDependencyInfo dependency = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &written};
-            vkCmdPipelineBarrier2(cmd, &dependency);
+            memory_barrier(cmd, transfer, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT);
         }) && buffer_read(gpu_, read_back_, halves.data(), halves.size() * 8);
         out.clear();
         for (uint64_t h : halves) out.push_back(glm::unpackHalf4x16(h));
