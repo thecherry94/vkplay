@@ -10,8 +10,6 @@
 #include <functional>
 #include <vector>
 
-constexpr uint32_t kFramesInFlight = 2;
-
 // book-begin: frame-slot
 // What one frame in flight needs for itself.
 struct FrameSlot {

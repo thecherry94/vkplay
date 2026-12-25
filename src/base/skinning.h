@@ -4,7 +4,6 @@
 
 #include "base/model.h"
 #include "base/moving.h"
-#include "base/presenter.h"   // kFramesInFlight
 
 struct Skinning {
     VkPipelineLayout layout = VK_NULL_HANDLE;

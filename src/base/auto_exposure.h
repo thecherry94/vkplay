@@ -6,7 +6,6 @@
 
 #include "base/buffer.h"
 #include "base/image.h"
-#include "base/presenter.h"   // kFramesInFlight
 
 #include <glm/glm.hpp>
 

@@ -4,7 +4,6 @@
 #pragma once
 
 #include "base/gpu.h"
-#include "base/presenter.h"   // kFramesInFlight
 
 #include <span>
 #include <string>

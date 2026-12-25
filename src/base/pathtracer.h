@@ -13,7 +13,6 @@
 #include "base/panes.h"
 #include "base/day_sky.h"     // AirNearData
 #include "base/moving.h"      // WaysRef
-#include "base/presenter.h"   // kFramesInFlight
 #include "base/rain_data.h"
 
 #include <glm/glm.hpp>

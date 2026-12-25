@@ -16,7 +16,6 @@
 #include "base/gpu_timers.h"
 #include "base/image.h"
 #include "base/pathtracer.h"   // PathScene, PathLight, PathBand
-#include "base/presenter.h"    // kFramesInFlight
 
 #include <glm/glm.hpp>
 
