@@ -26,6 +26,7 @@ constexpr float kHardestLanding = 10.0f;       // m/s: more does not bend them a
 constexpr float kPushes = 1.5f;                // m/s: how quickly a wall that is too close moves him away,
 constexpr float kShoves = 4.0f;                //   and somebody who walks into him
 constexpr float kThinnest = 0.06f;             // so much less wide he can make himself between two walls: 48 cm in all,
+constexpr float kThinnestInAGap = 0.09f;       //   or 42 if he is in there already,
 constexpr float kThinner = 0.3f;               //   and so quickly, m/s
 constexpr float kSoft = 0.05f;                 // the last centimetres before somebody are soft: there he only
 constexpr float kMakesRoom = 0.08f;            //   makes room, within so many seconds
@@ -229,9 +230,20 @@ struct Answers {
 
     static size_t outwards(uint32_t k, size_t i) { return k * kOneDirection + i; }                               // height i, or the one that looks for an edge
     static size_t down(uint32_t k, size_t i) { return k * kOneDirection + kWalkerHeights.size() + 1 + i; }       // ring i
+    static constexpr size_t kBesideUp = 2;       // of the rays outwards the one at the height where those that go up begin
     static constexpr size_t kMiddle = kWalkerDirections * kOneDirection, kFirstUp = kMiddle + 1;
 
-    float ceiling(uint32_t up) const { return hits[kFirstUp + up].t < 0 ? 1e9f : rays[kFirstUp + up].from.y + hits[kFirstUp + up].t; }
+    // What is above him there. A ray that begins behind a wall has looked around in the wall, and does not count.
+    float ceiling(uint32_t up) const
+    {
+        if (hits[kFirstUp + up].t < 0) return 1e9f;
+        if (up > 0) {
+            const uint32_t k = up < 9 ? (up - 1) * 4 : (up - 9) % 16 * 2;           // see look_up
+            const float wall = hits[outwards(k, kBesideUp)].t;
+            if (wall >= 0 && wall < glm::length(look_up(up))) return 1e9f;
+        }
+        return rays[kFirstUp + up].from.y + hits[kFirstUp + up].t;
+    }
     // Whether he fits in there, on ground of that height.
     bool has_room(uint32_t up, float height) const
     {
@@ -474,10 +486,15 @@ void move_sideways(Walker& w, const Footing& stood, vec2 wish, float h)
     // Two walls that leave no room between them: he makes himself thin, but only so much, and then it goes no further.
     const auto walls = std::span(w.walls).first(w.wall_count);
     vec2 unused(0);
-    const float deep = deepest(w, walls, at, unused);
-    if (wedged || deep > 0.004f) w.thin = std::min(w.thin + kThinner * h, kThinnest);
+    const float deep = deepest(w, walls, at, unused), was_deep = deepest(w, walls, before, unused);
+    if (wedged || deep > 0.004f) {
+        // Whoever has fallen into a gap that he could not walk into has to get out of it. 1.5 mm: a push from one side to
+        // the other makes at most twice as much of it, and that is still allowed below.
+        const bool caught = was_deep > 0.0015f && w.thin >= kThinnest;
+        w.thin = std::max(w.thin, std::min(w.thin + kThinner * h, caught ? kThinnestInAGap : kThinnest));
+    }
     if (deep > 0.004f && w.mistake != kBreakWallsFirst) {
-        if (deep > deepest(w, walls, before, unused)) at = before, velocity = vec2(0);
+        if (deep > was_deep) at = before, velocity = vec2(0);
     } else if (!wedged) {
         // As wide as before when there is room for it.
         const float was = std::exchange(w.thin, std::max(w.thin - kThinner * h, 0.0f));

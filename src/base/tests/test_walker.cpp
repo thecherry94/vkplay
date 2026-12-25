@@ -314,8 +314,8 @@ void walls()
     at_all_rates("the edge of a wall", outside, at(0, 0), 5, [](double, const Walker&) { return forward(); }, 0.10f, [](const Walk& w, int) {
         CHECK(w.end().z < -4 && w.end().x > 0.15f && w.end().x < 0.25f, "%.3f %.3f", w.end().x, w.end().z);
     });
-    // Between two walls: through 70 cm, not through 35. Whether through 50 is a matter of patience, but out again always.
-    for (const float wide : {0.70f, 0.50f, 0.35f}) {
+    // Between two walls: through 70 cm, not through 45. Whether through 50 is a matter of patience, but out again always.
+    for (const float wide : {0.70f, 0.50f, 0.45f, 0.35f}) {
         const World passage = floor_and({{{-9, 0, -4}, {-wide / 2, 4, -2}}, {{wide / 2, 0, -4}, {9, 4, -2}}});
         const bool easy = wide > 0.6f;
         at_all_rates(("a passage of " + std::to_string(static_cast<int>(std::lround(wide * 100))) + " cm").c_str(), passage, at(0.1f, 0), 8, [](double t, const Walker&) { return FlyInput{.move = {0, 0, t < 5 ? 1.0f : -1.0f}}; }, easy ? 0.06f : 1.5f, [&](const Walk& w, int) {
@@ -324,9 +324,19 @@ void walls()
                 furthest = std::min(furthest, m.feet.z);
                 if (m.feet.z < -2 && m.feet.z > -4) closest = std::min(closest, wide / 2 - std::abs(m.feet.x));
             }
-            CHECK(easy ? furthest < -5 : wide > 0.4f || furthest > -2, "he got to %.3f", furthest);
+            CHECK(easy ? furthest < -5 : wide > 0.47f || furthest > -2, "he got to %.3f", furthest);
             CHECK(closest > 0.18f, "%.3f from a wall", closest);
             CHECK(w.end().z > furthest + 2, "he is stuck at %.3f, and was at %.3f", w.end().z, furthest);
+        });
+    }
+    // Whoever falls into a gap that he could not walk into gets out of it again. Its sides are not quite even.
+    for (const float ahead : {1.0f, -1.0f}) {
+        const World gap = floor_and({{{-9, 0, -4}, {-0.234f, 4, 4}}, {{0.247f, 0, -4}, {9, 1.23f, -0.1f}}, {{0.236f, 0, -0.1f}, {9, 1.23f, 0.1f}}, {{0.247f, 0, 0.1f}, {9, 1.23f, 4}}});
+        at_all_rates(ahead > 0 ? "out of a gap" : "and backwards", gap, at(0, 0), 12, [=](double, const Walker&) { return FlyInput{.move = {0, 0, ahead}}; }, 1.5f, [](const Walk& w, int) {
+            float closest = 9;
+            for (const Moment& m : w.moments) if (std::abs(m.feet.z) < 4) closest = std::min(closest, 0.234f - std::abs(m.feet.x));
+            CHECK(std::abs(w.end().z) > 4.2f, "he got to %.3f", w.end().z);
+            CHECK(closest > 0.18f, "%.3f from a wall", closest);
         });
     }
 }
