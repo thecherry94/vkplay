@@ -54,7 +54,7 @@ two pieces vote. Then it bends the body into 400 poses from all 98 movements and
 
 After that it asks again, in 1500 poses. If something below comes out further than it did without folds, the folds go at that place. In the end the worst that is left on all 14 bodies is 1.1 millimetres.
 
-**What it costs.** 35,348 triangles, nine tenths of what all clothes had before. FRAMECOST
+**What it costs.** 35,348 triangles, nine tenths of what all clothes had before. With people all along the street that adds 0.02 ms to a frame of 6.8 at `quality=3`, and 0.03 ms to one of 10.9 at `quality=1` (RTX 3080, 1920x1080, six runs each in turns). Making the cast takes a few minutes longer.
 
 ## The relief that was upside down
 
