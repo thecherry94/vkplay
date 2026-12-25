@@ -90,6 +90,24 @@ open to closed: it has 0.83 to 0.99 of the light of the sky one degree above it,
         --set renderer=2 --set upscaler=3 --set quality=3 --set bloom=0.05 --frames 90
     (a strip of the picture; above, as it was before. --set break=683 overdoes that)
 
+## Try it yourself
+
+**1. Two halves.** Air takes light away and adds light. With `break=540` it only takes away, with `air=0` it does neither. In which of the two will the hills be darkest? Look at the first, then at the second, with `--set air=0` in place of `--set break=540`. The [land](../07-large-worlds/04-open-land.md) has to be made first, which takes half a minute:
+
+    make_land fresh assets/made/land
+    vkplay --model assets/made/land/land.gltf --camera 8,-11.7,-112,12,-4 --size 640x360 --frames 60 \
+        --set time_of_day=15.5 --set day_of_year=170 --set day_speed=0 --set clouds=0.3 --set haze=0.2 \
+        --set exposure=1 --set auto_exposure=1 --set renderer=2 --set upscaler=3 --set quality=1 \
+        --set break=540 --screenshot x.png
+
+**2. How far does one see?** At the usual haze a green light loses 7 % in a kilometre. At what distance is a hill half air? And where is no more than 5 % of it left, the limit up to which weather reports say that one can see?
+
+### Answers
+
+**1.** With mistake 540: the hills are of a deep green, little more than half as bright as without any air, and not at all blue. So what makes hills pale is not that light is lost, but that other light is added.
+
+**2.** ln 2 / 0.0726 = 9.6 km, and 41 km for 5 %. That is a clear day. [Fog](../05b-air-fire-water-glass/02-light-in-the-air.md) is what they call it when the same calculation gives less than one kilometre.
+
 ## Further reading
 
 - Marcel Minnaert, *Light and Color in the Outdoors*: chapter 11 is about just this, with things to try on a walk

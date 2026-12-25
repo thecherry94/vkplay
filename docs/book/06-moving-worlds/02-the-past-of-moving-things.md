@@ -439,6 +439,18 @@ place costs nothing there, and the right one lies between two pixels, where
 reading blurs a little. With stripes that lie, across the movement, it is 0.18
 with the correction and 0.46 without.
 
+## Try it yourself
+
+**1. Who has a past?** White is a pixel with a long memory, black one that has just begun. The first picture is as it should be, and a box slides over the floor in it. Which strip has to be grey? Then run it with `break=101`: nothing has ever moved, say the motion vectors. Which parts of the moving things will lose their past, and which will keep one, but a wrong one?
+
+    vkplay --model assets/models/moving_scene.gltf --camera 0.3,1.3,0.6,0,-6 --size 640x360 --frames 24 \
+        --set renderer=2 --set view=15 --set fast_roulette=0 --screenshot x.png
+
+### Answers
+
+**1.** The floor behind the box, which it has just uncovered. With mistake 101 the front half of the box is grey as well: where it has just arrived the past shows floor, and that is refused. The box that grows gets dark edges for the same reason. But the rear half of the sliding box stays white. There was box here a frame ago as well, only another part of it.
+It is taken over without a question, and on a box with a picture on it that would be a smear.
+
 ## Further reading
 
 - NVIDIA, *DLSS Programming Guide*: motion vectors of moving objects

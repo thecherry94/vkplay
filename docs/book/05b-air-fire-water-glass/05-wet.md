@@ -372,6 +372,24 @@ millisecond, for the same light: 0.06 % less in the lane.
 **A test that changed nothing.** Mistake 215 made no difference at all, to the last digit. The mistake was fine; the
 program that was asked had been built before it was written.
 
+## Try it yourself
+
+**1. Why wet brick is redder.** Take a brick that returns 0.40 of the red light, 0.15 of the green and 0.10 of the blue. Work out with the formula of this chapter (p = 0.472) what it returns when it is wet. How many times as much red as blue is it, dry and wet?
+
+**2. Near or far?** The camera is 45 cm above the wet street and looks down at it, with one of the mistakes of the table. Where in the picture is something wrong, at our feet or further away? What would it do when the camera moves?
+
+    vkplay --model assets/models/night_alley/night_alley.gltf \
+        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 \
+        --camera 0.05,0.45,3.35,8,-35 --size 640x360 --frames 40 --set exposure=2 \
+        --set renderer=2 --set upscaler=3 --set quality=1 --set rain=1 --set time=3 \
+        --set rings=0 --set streaks=0 --set splashes=0 --set break=214 --screenshot x.png
+
+### Answers
+
+**1.** 0.26, 0.085 and 0.055: red keeps 65 % of its light, blue only 55. So the ratio grows from 4 to 4.7. Nobody has painted anything. Whatever is dark in a colour is dark because light was swallowed, and below water it is swallowed several times.
+
+**2.** At the upper edge, where the damp ground between the puddles lies four or five metres away: it is full of single grains, and in motion they would sparkle. The drops and stones there are finer than a pixel (mistake 214), so each pixel meets one of them or none. At our feet nothing changes. In the right picture they have become roughness, and the ground is a smooth sheen.
+
 ## Further reading
 
 - Anders Ångström, *The Albedo of Various Surfaces of Ground*, Geografiska Annaler, 1925: the formula above

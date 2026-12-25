@@ -296,6 +296,23 @@ eight times as many paths the difference was 0.12 %: chance. The test now asks o
 **A mistake nobody saw.** For the same reason mistake 194 went unnoticed in the room. It matters only where chance and purpose find a lamp
 about equally often. A place was added for it: rough metal close below a large lamp, with a pane between.
 
+## Try it yourself
+
+**1. Double glazing.** One face mirrors F = 4 % seen straight on, and a pane 2 F / (1 + F) = 7.7 %. A window against the cold has two panes, one behind the other. How much does that mirror? You need no new formula.
+
+**2. The light of a shop.** With `break=193` rays to lamps end at a pane as if it were a wall. What will change in this street at night, and what will not? Then compare with the picture without `break`:
+
+    vkplay --model assets/models/night_alley/night_alley.gltf \
+        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 \
+        --camera -1.0,1.5,-2.9,-42,1 --size 640x360 --frames 40 --set exposure=1.5 \
+        --set renderer=2 --set upscaler=3 --set quality=1 --set break=193 --screenshot x.png
+
+### Answers
+
+**1.** The formula adds up what goes to and fro between two mirrors that are alike, and does not ask what they are. So put the pane in the place of the face: 2 · 0.077 / (1 + 0.077) = 14.3 %.
+
+**2.** The shop stays as bright as before, for its lamps hang on the same side of the glass as its shelves. But the pavement before the window loses nearly a third of its light. What stays comes from the lamps in the street, and from paths that happen to bounce through the pane: only rays that are *aimed* at a lamp end there. That is why such a mistake is easily missed. Nothing goes black.
+
 ## Further reading
 
 - Matt Pharr, Wenzel Jakob and Greg Humphreys, *Physically Based Rendering*, 4th edition 2023, section 9.5.1: thin dielectrics,

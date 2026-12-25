@@ -429,7 +429,7 @@ Work out how much of the water lies inside a ring at any moment. The test `rain_
 **1.** Far drops are as strong as near ones. Each is drawn at least as wide as a pixel, and with this mistake it does not get fainter for that. At 360 rows a drop of 3 mm is thinner
 than a pixel from a metre on, so nearly all of them are drawn too strong, and a white curtain hangs before the end of the lane.
 
-**2.** On an RTX 3080 `rain` goes from 0.16 ms to 0.07 and `rings` from 0.10 to 0.05: whoever has no drop still has to ask. `rain light` stays where it was, between 0.13 and 0.14, for it
+**2.** On an RTX 3080 `rain` goes from 0.16 ms to 0.07 and `rings` from 0.10 to 0.05: whoever has no drop still has to ask. `rain light` stays where it was, between 0.12 and 0.16, for it
 lights cells of air and not drops.
 
 **3.** 3 / 0.42² = 17 drops fall on a square metre each second, and each covers 2π · 0.22 · 0.8² / 2 · 0.064 = 0.028 m² · s. That makes 0.48 rings over every point, and with chance,

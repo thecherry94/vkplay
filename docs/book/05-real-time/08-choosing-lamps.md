@@ -426,6 +426,22 @@ and what never happened does not count as noise. Beside the vat, lamps found by
 chance measure 15.3 with 48 samples and 58.8 with 1024. With 1024 on both sides the noise beside the
 sign falls to 1/14.
 
+## Try it yourself
+
+**1. Which of the two ways counts?** A lamp of 1 m² hangs 2 m away and faces us. The list picks its points with a density of 1 per m², so in directions that is p = 1 · 2² / 1 = 4. How much does the list count, p² / (p² + q²), if the surface is a matt wall, whose bounces go there with q = 1/π?
+How much for a metal that is so smooth that q = 50? And what changes with eight candidates?
+
+**2. A mistake without a trace.** With `break=82` all lamps count as equally likely, though the table chooses them by their power. That is a wrong weight for every ray to a lamp. How will this room look, too bright, too dark or noisier? Run it, and then without `break`.
+
+    vkplay --model assets/models/path_scene.gltf --camera 0,1.5,3.5,0,0 --size 640x360 --set renderer=1 \
+        --set samples=64 --set sun_strength=0 --set sky=0 --set exposure=2 --set break=82 --screenshot x.png
+
+### Answers
+
+**1.** For the wall 16 / (16 + 0.1) = 99.4 %: the ray to the lamp decides nearly alone. For the metal 16 / (16 + 2500) = 0.6 %: there the bounce does. With eight candidates p counts eight times, 32. The wall does not care, and for the metal the share of the list rises to 29 %.
+
+**2.** Exactly as it should. The only lamp is a panel of two equal triangles, so they *are* equally likely. A test needs a scene in which the mistake matters. That is why `lamps` has a strong one, a weak one, a stretched one and one with a picture.
+
 ## Further reading
 
 - J. Talbot, D. Cline, P. Egbert, *Importance Resampling for Global

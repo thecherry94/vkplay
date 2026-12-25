@@ -384,6 +384,23 @@ That was not enough either. In that file lay the vertex shaders, too, unused. Th
 **A flame that was taken for a lamp that moves.** Lamps that move are the last ones of the list, and where they begin was found by walking back from its end for as long as a lamp belongs to a thing that moves. A flame belongs to nothing. The number for nothing is the largest there is, and so it also counted as
 "later than the first thing that moves". In all our scenes the walk had ended before, at a lamp that stands still. One without such a lamp crashed while it was opened.
 
+## Try it yourself
+
+**1. Something is in the wrong order.** What do the flames not know here? The answer is one word.
+
+    vkplay --model assets/models/showcase/showcase.gltf --camera 0.5,1.2,-0.45,19,-11 --size 640x360 \
+        --set sun_azimuth=62 --set sun_elevation=60 --set sun_size=0.53 --set exposure=1.4 \
+        --set renderer=2 --set upscaler=3 --set quality=1 --set particles=1 --set time=2 \
+        --frames 60 --set break=424 --screenshot x.png
+
+**2. How a spark goes out.** Planck's law says that what glows at the temperature T (in kelvin) sends out light of the wavelength λ (in micrometres) nearly in proportion to $e^{-14388 / (\lambda T)}$. A spark cools from 1300 to 1000 K. What share of its red light (0.62), of its green (0.53) and of its blue (0.45) is left?
+
+### Answers
+
+**1.** Distance. They are drawn over the finished picture without asking what is in front of them, so one sees the back of the ring through the bricks and the vat. That is the price of drawing something last: it has to look up by itself how far one sees in each pixel.
+
+**2.** 0.47 %, 0.19 % and 0.06 %. The spark has lost a quarter of its temperature and 99.5 % of its red light, and even more of the others. So it turns red and is gone, and nobody has to write a rule for that.
+
 ## Further reading
 
 - Robert Kraichnan, *Diffusion by a Random Velocity Field*, Physics of Fluids, 1970: turbulence as a sum of waves

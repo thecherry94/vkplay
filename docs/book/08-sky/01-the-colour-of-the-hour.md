@@ -127,6 +127,24 @@ What has a rate that can change must be added up from frame to frame.
 **Half a sky.** The first piece of the sky that is made also served as the answer to the question whether there is one. If the card had no memory left for the second piece, the next frame found the first, took the sky for complete, and drew with shaders that did not exist. What cannot be finished is now taken down
 again, and made anew when there is memory.
 
+## Try it yourself
+
+**1. From one height to another.** With the sun at 60 degrees 66 % of the blue and 80 % of the orange light arrive. Its way through the air is then 1/sin 60° = 1.15 times as long as straight down. At 5 degrees it is 10.4 times as long. What arrives there? Work it out before you look at the numbers in the chapter.
+(Each piece of the way takes the same share of what is left.)
+
+**2. An evening without dust.** What will be missing in this evening sky if the air has no haze, `haze=0`? Name two things. Then make the same picture with 0.1, the usual, and with 0.5:
+
+    vkplay --model assets/models/town/town.gltf --camera -14,30,46,-20,2 --size 640x360 --frames 60 \
+        --set time_of_day=17.5 --set north=100 --set clouds=0 --set day_speed=0 --set exposure=0.8 \
+        --set auto_exposure=1 --set exposure_strength=0.5 --set renderer=2 --set upscaler=3 --set quality=1 \
+        --set haze=0 --screenshot x.png
+
+### Answers
+
+**1.** Straight down 0.66^(1/1.15) = 70 % of the blue gets through and 82 % of the orange. Ten times that way leaves 0.70¹⁰·⁴ = 2 % of the blue and 13 % of the orange. So orange is six times as strong as blue, and nothing but the way has changed.
+
+**2.** The wide glow around the sun, and the pale colours: without haze the sun is a small dot in a blue sky that is yellow only close to the horizon. With 0.5 half of the sky glows orange. Molecules throw light to all sides, dust nearly straight on, so only dust makes a sunset large.
+
 ## Further reading
 
 - Sébastien Hillaire, [A Scalable and Production Ready Sky and Atmosphere Rendering Technique](https://sebh.github.io/publications/egsr2020.pdf), 2020, with [code](https://github.com/sebh/UnrealEngineSkyAtmosphere) (MIT): the tables, and light that is scattered many times.

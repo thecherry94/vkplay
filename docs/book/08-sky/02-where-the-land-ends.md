@@ -59,6 +59,14 @@ It is always there with `time_of_day`. The older night gets it with `--set land=
 **Lamps and the light they give.** A lamp is one texel, and a cell for [choosing directions](01-the-colour-of-the-hour.md#the-details) has 64. A direction chosen there hits it or misses it. By night one sample of the land is now 76 % off, before it was 7 %. The mean is right, and of the
 sky above, where nearly all light comes from, nothing has changed. Only what faces down past the horizon sees more noise. The test has a limit for each half, so that the one cannot hide behind the other.
 
+## Try it yourself
+
+**1. Painted land.** The town in the distance is a part of the sky's picture and does not shift when one walks. We go ten metres to the side. By how many pixels should a house one kilometre away have moved, in a picture of 1080 rows that shows 60 degrees from top to bottom? And one at five kilometres? From where on does it not matter?
+
+### Answers
+
+**1.** Ten metres are 0.57 degrees at one kilometre, so ten pixels: whoever looks for it will see that the house comes along. At five kilometres it is two, and at ten one. On foot in a street nobody looks past the houses for so long. In a flight over the roofs one would notice, and there this shortcut ends.
+
 ## Further reading
 
 - Marcel Minnaert, *Light and Color in the Outdoors*: why far hills are blue, and much else that one can see on a walk.

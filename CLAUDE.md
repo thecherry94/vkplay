@@ -248,6 +248,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   (`rings_after.slang`), so that no denoiser smears them; 2 puts them into the surface, 0 leaves them
   out. While they spread, the reference starts again in every frame. Mistakes 200-208. `splashes` (1): droplets
   where drops have just landed, up to 8 m away, drawn with the streaks (`streaks`, 1). Mistakes 217, 218.
+  What a streak hides and how strongly it shines are two numbers (`HIDES`, `SHINES` in `rain.slang`): in a film rain is seen before lamps and hardly at all before dark walls. Its light lies in 36 x 12 x 36 cells of 0.7 m around the camera. Mistakes 680-682.
 - Rain makes wet what it reaches (`wet.slang`; `wet=0..1` alone, also without rain): darker where a material is
   porous, smoother, with stones or drops on it, the same in all renderers, and nothing about it changes with time. What rays
   meet after a bounce gets the mean of it (`rain_on_later`), at a third of the cost. Materials say
@@ -283,7 +284,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   triangles may be *stored* (`compact_triangles.h`); how many are placed hardly matters. Things placed many times are one node with `EXT_mesh_gpu_instancing`, and our own `_SLOPE` and `_LEAN` (`model_places.*`).
 - **Wind over land** (book, "Wind over land"): `--set wind=1`, `breeze` (0.8) how hard. `"extras": {"sways": x}` at a node: it leans; `{"windy": 1}` (grass) or 2 (tree) at a mesh: it is bent once for all its places (`sway.*`, `gust.slang`, `sway.slang`, `bend.slang`), half of the triangles in each frame
   (`wind_turns`). Swaying instances stand between those that rest and those that move. Mistakes 530-535. Tests: `sway`, `wind_gpu_*`, `wind_cats_*` (with things that have joints). Their structures are built once and then only refitted (`accel_bend_work`). The gust of `wind.*` (lane) is another one.
-- **Light through leaves, things without a skin** (book, "Light through leaves"): `KHR_materials_diffuse_transmission` and `KHR_materials_specular` with factor 0 in the glTF file (`leaves.slang`, `leaf_side` in `pbr.slang`), in all renderers. In the G-buffer the HDR image's alpha is -1 - material there; ask only where a surface is. Mistakes 536-539.
+- **Light through leaves, things without a skin** (book, "Light through leaves"): `KHR_materials_diffuse_transmission` and `KHR_materials_specular` with factor 0 in the glTF file (`leaves.slang`, `leaf_side` in `pbr.slang`), in all renderers. In the G-buffer the HDR image's alpha is -1 - material there; ask only where a surface is. Mistakes 536-539. Thin cloth is the same: `thin(material, share)` in `tools/model_file.h`, 0.25 to 0.35 (umbrellas, awnings, washing); the scene checks know which names must have it (`check_cloth`, `--catch lids`, `ghost`).
 - **Air before far things** (book, "Air before the hills"): always with `time_of_day`, off with `--set air=0` (`air_near.slang`); `haze` is how much. Mistakes 540, 541, 543.
 - **Shadows of clouds on the land** (book, "Clouds in the picture of the sky"): `--set cloud_shadows=1` (off; on in `show land`), a map from above, 0.1 ms (`clouds_shade`, `cloud_shade.slang`). Without it the sun is everywhere as bright as for the camera. Mistake 542.
 - `scripts/dev.sh gpu cmake -DBASE=build/before -P scripts/same-frames.cmake`: the same question for the whole renderer on the card, Ray Reconstruction, people, open land and settings that change on the way included; 20 short runs, two minutes. Before the
@@ -291,6 +292,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - With rain: `pane_drops` (1), drops that sit and run on window panes within 3.2 m, drawn after the upscaler (`pane_drops.*`, `pane_water.slang`; mistakes 300-305);
   `drips` (1), strings of drops from edges, found when the scene is loaded (`drips.*`, drawn in the pass "rain"; mistakes 310-314, 440). 0.10 to 0.18 ms and 0.06 to 0.09 ms on the
   RTX 3080 (`python tools/measure/water.py time`). Still water for tests: `streaks=0 splashes=0 drips=0 pane_drops=0`.
+- In shaders never `%` with a number that may be negative: cards differ, and the tests on the processor do not see it.
 - Slang: `S s = {}` leaves members that are not public unset if others are public. Set them one by one.
 - `--late` (with `--screenshot`): each frame is sent only when the next one is recorded, and the picture
   must stay the same. Shows memory that two frames in flight share by mistake.
@@ -299,9 +301,11 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   of what bends and of the top level (120). What bends is built with `PREFER_FAST_BUILD`: its refits take a third to half of the time. The lane exists still (`night_alley.gltf`), with wind (`_moving`) and with somebody
   who walks through it every 30 s (`_walker`). Mistakes 100-109 (moving), 160-165 (skins), 170, 171.
 - **The real person** in the lane comes from Microsoft's Rocketbox (MIT) and is never committed: `scripts/dev.sh person` (or `cmake -P scripts/fetch-person.cmake`
-  after a release build; 77 MB, two minutes) writes `assets/downloaded/night_alley_person`, and `show` takes him from then on. Run it again after changes to
+  after a release build; 77 MB, seven minutes) writes `assets/downloaded/night_alley_person`, and `show` takes him from then on. Run it again after changes to
   `tools/night_alley/person_walks.cpp`, `oilskin.cpp`, `tools/person.*` or `tools/cloth*`, and look at him from several sides: a sleeve that had slipped off passed every check. His steps alone:
   `make_night_alley --person <files> <lane> <out> walk=1`, 0.2 s. Tests that need him are disabled where he was not there when CMake ran. Mistakes 320-327.
+  His raincoat is cut too large on purpose, since folds are cloth that finds no room (`looser_at` in `oilskin.cpp`); it falls with `fine=0.011`, is drawn with `step=0.0165`, and the difference goes into the normal map. `falls=5` lets it fall for 5 s only, for trying things.
+  Look at him over all 30 s: a hood that slipped showed only after 20. Mistakes 631-635. Tests: `cloth`, `oilskin`.
 - **People in the streets** (book, "A street full of people"): `--set people=1` (off) puts those of `people.txt` beside the model into it: 21 people and two cats in the town (`people.*`, `people_join.cpp`; the format stands in `people.h`). All they do
   follows from the clock; each foot keeps to prints that are worked out when the scene is loaded. +0.27 ms in the long street at `quality=3`, 0.02 where nobody is, 183 MiB. Whoever cannot be noticed is not bent (`unwatched.*`: out of the picture, its
   puddles and its sun shadows, and over 20 m away); `bend_unseen=1` bends all, as the reference does. Mistakes 560-563, 567. The people are Rocketbox's again and never committed:
@@ -631,7 +635,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `benchmarks/` | Committed benchmark baselines |
 | `tools/` | Small programs that produce committed files; `model_stats` (counts, load time, tangents of glTF files) |
 | `assets/models/showcase/` | "The dyer's court", our own scene for pictures we may publish: `poses.txt`, `SOURCES.md`. Written by `tools/make_showcase.cpp`, checked by `check_showcase` |
-| `assets/models/town/` | The quarter of a town around that lane: `poses.txt`, `flight.txt`, `walk.txt`, `SOURCES.md`; about 30 MB with its figures, and that is the limit |
+| `assets/models/town/` | The quarter of a town around that lane: `poses.txt`, `flight.txt`, `walk.txt`, `SOURCES.md`; 30 MB with its figures is the limit, and 29.4 are used. `g_round_within` (`tools/mesh_builder.h`): how far from round a turned thing may be |
 | `tools/land/`, `tools/check_land.cpp` | The open land: written where it is wanted, never committed |
 | `assets/models/night_alley/` | "The umbrella mender's lane", our night scene: `poses.txt`, `flight.txt`, `SOURCES.md`. Written by `make_night_alley` (`tools/night_alley/`), checked by `check_night_alley`. The four files `night_alley*.gltf/.bin` belong together |
 | `tools/person.*`, `cloth.*`, `cloth_joints.*` | People from FBX files, of which nothing is believed; cloth that falls while a scene is made; joints that move a skin the way it fell |
