@@ -5,7 +5,7 @@
 Triangles are drawn in whatever order they come. Without further
 measures the one drawn last wins every pixel it covers, whether it is in
 front or behind. Sorting objects back to front is slow, and impossible
-when two objects interpenetrate. The picture has to come out right for
+when two objects cut through each other. The picture has to come out right for
 any drawing order.
 
 ## The idea
@@ -37,7 +37,8 @@ by itself), which is why the scene owns it and not the foundation.
 **Nothing is kept between frames.** Each frame starts from "undefined"
 contents, clears, and does not store the result afterwards. Telling the
 GPU that old contents are not needed and new ones need not be kept lets
-it skip work, which matters most on tile-based GPUs.
+it skip work. That matters most on the GPUs of phones, which draw the picture
+in small tiles and would have to carry every tile's depth to memory and back.
 
 **The pipeline must know.** Depth test, depth write and the depth format are
 part of the pipeline, which the [next chapter](05-pipelines.md) takes apart. A

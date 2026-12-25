@@ -37,8 +37,13 @@ What is fixed for every pipeline in this renderer, and why:
 | Front face | counter-clockwise | our [meshes'](03-meshes.md#the-details) convention (below) |
 | Depth compare | greater or equal, with write | [reversed depth](04-depth-buffer.md) |
 | Blending | off | opaque surfaces only, so far |
-| Samples | 1 | anti-aliasing will be temporal, not multisampled |
+| Samples | 1 | edges are smoothed [over several frames](../05-real-time/01-motion-and-history.md), not by several samples per pixel |
 | Dynamic | viewport, scissor | a resize must not need a new pipeline |
+
+Two rows have got exceptions since then, which a scene has to ask for. Flames
+[add their light](../06-moving-worlds/05-fire-and-sparks.md) to the picture instead of replacing
+it (`adds`), and for loaded models culling and front face are [set while
+drawing](../02-real-scenes/06-one-table-for-all-textures.md#the-details) as well.
 
 **Winding, and why the Y flip does not disturb it.** A triangle's front is the
 side from which its corners appear in counter-clockwise order (see
@@ -58,8 +63,9 @@ built without depth cannot be used while a depth image is bound.
 **The shader module is temporary.** It is needed only while the pipeline
 is created and is destroyed right after.
 
-**The pipeline layout stays with the caller.** It describes which data
-(descriptors, push constants) the shaders expect. It is passed in rather
+**The pipeline layout stays with the caller.** It describes which data the
+shaders expect, and in which form ([Getting data to
+shaders](07-binding-data.md) explains the forms). It is passed in rather
 than created by the helper because it is also needed while drawing, to
 bind that data.
 

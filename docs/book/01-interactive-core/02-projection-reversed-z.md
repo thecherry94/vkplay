@@ -61,9 +61,11 @@ near / distance, which reaches 0 only at infinity.
 
 ## The details
 
-**The matrix.** With f = 1 / tan(fov_y / 2), the image aspect ratio a,
-the near distance n, and a view-space point (x, y, z) in front of the
-camera (so z is negative):
+**The matrix.** Let fov_y be the angle the lens opens from top to bottom and
+f = 1 / tan(fov_y / 2). Let a be the image's width divided by its height, and n
+the distance of the near plane, before which nothing is drawn. A point (x, y, z)
+in *view space*, the camera's own frame, that lies in front of the camera (so
+z is negative) becomes
 
     x_clip = x · f / a
     y_clip = −y · f
@@ -140,10 +142,10 @@ exactly on the image corner.
 
 ## What went wrong
 
-Nothing yet; see the end of [the camera
-chapter](01-camera.md#what-went-wrong). The depth test direction and the clear
-value are separate places that must agree with this matrix, and they are set
-where the first [depth buffer](04-depth-buffer.md) is created.
+Nothing. The direction of the depth test and the value the buffer is cleared to
+are separate places that must agree with this matrix. What it would look like if
+they did not is told where they are set, in [The depth
+buffer](04-depth-buffer.md#what-went-wrong).
 
 ## Further reading
 
