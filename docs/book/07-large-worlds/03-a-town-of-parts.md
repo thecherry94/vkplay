@@ -208,6 +208,18 @@ name for the same corners: now it is one.
 
 **Toys.** The books in the bookshop were boxes in nine colours, and it looked like a shop for building blocks. One picture with 32 backs of books made a bookshop of it. It cost 90 kilobytes.
 
+## Try it yourself
+
+**1. The same sign twice.** Suppose chance alone chose among 36 pictures, and ten signs hang in one view. How likely is it that at least two of them are the same? With how many signs is it more likely than not?
+
+**2. Four places that draw.** One place on the line of sight would draw a certain lamp with the chance 0.2, the three others with 0.0004 each. One of these three draws it. The light is divided by the chance. By how much is it too bright if one takes the chance of the place that drew it, and not the mean of all four?
+
+### Answers
+
+**1.** 1 − 36/36 · 35/36 · ... · 27/36 = 75 %. Eight signs are enough for more than half. It is the riddle of the birthdays: what counts is not the number of signs but that of pairs, and ten signs make 45. So a town needs somebody who writes down what hangs where.
+
+**2.** The mean is 0.0503, so it is 126 times too bright, once in a while. On average over all frames both are right. But the one shows a flash that a filter takes seconds to forget, and the other a calm haze.
+
 ## Further reading
 
 - Joel Burgess and Nathan Purkeypile, [Skyrim's Modular Approach to Level Design](https://www.gamedeveloper.com/design/skyrim-s-modular-approach-to-level-design), 2013: kits, art fatigue, and what is noticed first

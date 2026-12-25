@@ -216,6 +216,21 @@ up to 24 centimetres beside him. In a narrow place that is inside the wall, and 
 
 **The stairs that nobody can climb.** They were to be the best part of the film. At their foot stands a bin. It has stood there since the lane was built, and in a hundred films nobody had noticed. A camera that flies does not care.
 
+## Try it yourself
+
+**1. How wide is a jump?** A jump is 37 centimetres high. How long is somebody in the air, and how wide a ditch can they jump over at a run, 4.2 metres per second? How many frames is that at 60 a second?
+
+**2. The wrong kind of answer.** `check_walk` sends five walkers through the lane by chance, on the processor. With `break=580` an answer is a distance from where he is now, and not a place in the world. What will happen to somebody who walks towards a wall? Then try 585, in which only the rays to the sides know of walls and those from above do not, and at last no `break`:
+
+    check_walk assets/models/night_alley/night_alley.gltf minutes=2 seed=1 from=0.1,1.65,4.9 break=580
+
+### Answers
+
+**1.** The feet leave the ground with √(2 · 9.81 · 0.37) = 2.7 m/s and are back after 0.55 s, 2.3 metres further. That is 33 frames, so there is time to ask about the other side again and again. Two frames of delay count only at the very end, and there they are 14 centimetres.
+
+**2.** With 580 they are thrown back by walls 75 times in two minutes instead of 5, and tremble: the wall they were told of moves along with them for two frames, then the next answer pushes them back. With 585 somebody ends up *in* the ground, and a lamp comes as close as 13 cm to the eyes. The rays to the sides go out at five heights only, and what lies between two of them is not there for them.
+Neither of them would be found by looking at one picture.
+
 ## Further reading
 
 - Maddy Thorson, [Celeste & Forgiveness](https://maddymakesgames.com/articles/celeste_and_forgiveness/index.html), 2020: coyote time and its relatives, by somebody who makes games in which they matter

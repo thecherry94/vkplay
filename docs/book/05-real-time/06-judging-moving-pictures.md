@@ -202,6 +202,25 @@ did not. So: before asking how much a cure would help, ask whether the number fa
 
 **The film that should have come first.** Shadows of moving things were half missing after a quarter of a second. That is true, and it sounds terrible. It was repaired, at 0.37 ms a frame, before anybody had seen the two films side by side. [Nobody can tell them apart](../06-moving-worlds/03-shadows-on-time.md#what-went-wrong).
 
+## Try it yourself
+
+**1. Your own screen.** The number `seen` is made for 38 pixels to a degree. How many are they on the screen before you, from where you sit? A pixel is as wide as the picture divided by its columns, and one degree at the distance d is 0.0175 · d wide.
+Will the same noise, as fine as the pixels, be more visible on your screen, or less?
+
+**2. A shorter memory.** The program on the processor makes the same film twice with different random numbers, and prints three things about what differs: the noise of single pixels, how much a pixel changes from one picture to the next, and how much blocks of 8×8 pixels do (swim).
+Which of them will grow if the denoiser remembers 8 frames instead of 32? Run it, and then with `--set denoise_frames=8` at the end. The camera rests. Each run takes well under a minute on two cores.
+
+    realtime_on_cpu assets/models/showcase/showcase.gltf -4.3,1.6,-3.7,-125,-4 --fov 11 --size 96x48 \
+        --frames 60 --noise 24 --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53 --set exposure=1.5
+
+### Answers
+
+**1.** A screen of 27 inches with 2560 columns is 60 cm wide, so a pixel is 0.23 mm. From 60 cm away a degree covers 10.5 mm, 45 pixels. With 3840 columns it is 67. The more there are, the finer is noise of the size of a pixel for the eye, and the worse it sees it: such noise is less visible. Patches of 8×8 pixels get smaller as well,
+but they are large enough to be seen on all of these screens.
+
+**2.** All three, but not alike: the noise of single pixels goes from 5.8 to 7.2 and that from picture to picture from 3.7 to 4.6, a quarter more. Swim goes from 0.52 to 0.92, nearly twice as much. The filter over neighbours takes away what single pixels do for themselves, whatever the memory is.
+What whole blocks have in common only the memory can calm.
+
 ## Further reading
 
 - Maliha Ashraf, Rafał Mantiuk, Alexandre Chapiro and Sophie Wuerger, [castleCSF](https://www.cl.cam.ac.uk/~rkm38/pdfs/ashraf2024_castleCSF.pdf), Journal of Vision, 2024: how well the eye sees what, eighteen studies in one formula

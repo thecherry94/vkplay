@@ -299,6 +299,18 @@ At first they did so too early: the tip was 26 mm below the street. Now they ben
 **Through the camera.** The first way led straight through the camera of the view "back". The check said so before
 anybody could be startled by it.
 
+## Try it yourself
+
+**1. The last centimetres of a leg.** Thigh and shin are 42 and 40 cm long. How far is the knee bent if hip and ankle are 78 cm apart? And at 79, 81 and 82? The law of cosines says
+
+    cos(knee) = (42² + 40² − distance²) / (2 · 42 · 40)
+
+What would one see if the hips of somebody who walks were off by a few millimetres from frame to frame?
+
+### Answers
+
+**1.** 144, 149, 162 and 180 degrees. From 78 to 79 cm the knee opens by 5 degrees, from 81 to 82 by 18. Close to straight a millimetre at the hip becomes a jerk at the knee. So the legs must never get quite straight, and the hips go down a little before a long step.
+
 ## Further reading
 
 - Chris Welman, *Inverse Kinematics and Geometric Constraints for Articulated Figure Manipulation*, 1993: the

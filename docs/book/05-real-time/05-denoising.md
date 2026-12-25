@@ -254,6 +254,23 @@ of 160x90 pixels. That is so coarse that neighbouring pixels of a wall show
 unrelated bumps, and every filter looked useless. Now the test looks through
 a long lens (`--fov 11`): few pixels, but as fine as in the real picture.
 
+## Try it yourself
+
+**1. Memory or neighbours?** A denoiser takes the mean over frames and over neighbours. Make this picture without a memory, and a second one without neighbours: `denoise_passes=0` in place of `denoise_frames=1`. Before that, say how the noise that is left will look in each of them. The camera turns by 0.4 degrees in each frame.
+
+    vkplay --model assets/models/showcase/showcase.gltf --camera -4.3,1.6,-3.7,-125,-4 --size 640x360 \
+        --set sun_azimuth=62 --set sun_elevation=60 --set sun_size=0.53 --set exposure=1.5 \
+        --path turn:0.4 --frames 40 --set renderer=2 --set denoise_frames=1 --screenshot x.png
+
+**2. How long is a running mean?** Each frame counts for a share a of the mean, and all before it keep 1 − a. In the long run the variance is a / (2 − a) of that of a single frame. How many frames of a plain mean are as calm as a running mean with a = 1/32? And how many frames after a lamp has gone out
+are nine tenths of its light gone? Work out the same for a = 1/6, the second, faster mean.
+
+### Answers
+
+**1.** Without a memory the walls are covered with soft patches, as large as the filter reaches, and they would be others in the next frame. Without neighbours the noise is as fine as the pixels, most of it is gone after 32 frames, and what stays are single bright dots and those places that have just come into view.
+
+**2.** As calm as 63 frames, since (2 − a) / a = 63. But nine tenths of the old light are gone only after 73 frames, more than a second. With 1/6 it is 11 frames of calm and 13 of waiting. No single share is both calm and quick, so the denoiser keeps two means and compares them.
+
 ## Further reading
 
 - C. Schied and others, *Spatiotemporal Variance-Guided Filtering: Real-Time

@@ -417,6 +417,24 @@ curves send them to the wrong places. Over three flights with metal in the
 picture the error rose: 7.04 with a limit of 0.1, 7.41 with 0.2, 7.62 with
 0.3.
 
+## Try it yourself
+
+**1. Too perfect.** With `rt_mirror_blur=0` no pixel looks aside: each sees its one mirrored spot and nothing else. What will become of the lamps in the large puddle? Compare with the picture without that setting. (Our own filter makes both. The network does not use these looks.)
+
+    vkplay --model assets/models/night_alley/night_alley.gltf \
+        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 \
+        --camera 0.1,1.15,4.9,0,-4 --size 640x360 --frames 60 --set exposure=1.5 \
+        --set renderer=2 --set rt_mirror_blur=0 --screenshot x.png
+
+**2. How wide is half of the light?** Water sends half of what it mirrors less than 0.23 degrees beside the exact direction. The eye is 2.3 m away from the puddle, and the puddle 8.3 m from the red sign. How wide is the spot on the sign from which half of the light of one pixel comes?
+Over how many pixels is that in a picture of 1080 rows, with 18 pixels to a degree?
+
+### Answers
+
+**1.** They stand there as hard dots and lines, sharper than anything else in the picture, like in a mirror of glass that somebody has laid on the street. With the looks aside each has a soft edge and a faint glow, and only then is it water.
+
+**2.** 2 · 8.3 m · tan 0.23° = 6.7 cm. Seen along the whole way of 10.6 m that is 0.36 degrees, six or seven pixels. So even half of the light is not as sharp as the screen, and the other half lies further out. "Smooth" is a question of how closely one looks.
+
 ## Further reading
 
 - Colbert and Křivánek, "GPU-Based Importance Sampling", GPU Gems 3,

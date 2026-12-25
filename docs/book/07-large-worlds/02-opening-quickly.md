@@ -174,6 +174,17 @@ page, found no difference, and nobody told the scene: a picture 672 pixels wide 
 **Not done.** The first start would be shorter still if it only waited for shaders that the first picture needs; a third of the work is for renderers that nobody has chosen. But then somebody who chooses one meets a shader that is not there yet, and drawing with it
 can take the driver down. And Vulkan itself takes 180 to 320 ms to begin, in which the file could already be read.
 
+## Try it yourself
+
+**1. What grows?** This prints how long the processor's steps take for one lane. Which of them will take longer if the lane stands there 16 times: `file`, `rain map`, `drips`, `lamps`, `lamp regions`, `triangles`? Say it first, then run it with `--copies 16`. The checksums belong to the results; the same command must always print the same ones.
+
+    opening_times assets/models/night_alley/night_alley_walker.gltf --copies 1
+
+### Answers
+
+**1.** Not `file`, `lamps` and `triangles`: all of that is known from the first lane, and done once. With two cores of a home PC they take as long as before. The rain map takes 1.8 times as long, since it has as many squares as before but sixteen times the triangles fall into them. `drips` takes 8 times as long, from 0.10 to 0.88 seconds, and `lamp regions` 17 times,
+but only 0.13 seconds: these belong to places, and every place is another one.
+
 ## Further reading
 
 - Khronos, [Vulkan Specification](https://registry.khronos.org/vulkan/specs/latest/html/vkspec.html), "Threading Behavior": what may be done at the same time, and what not

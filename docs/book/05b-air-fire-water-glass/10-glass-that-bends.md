@@ -127,6 +127,22 @@ only read the plan found it (`accel_plan`, `fast_rays`). Now the fields are fill
 **Two suns.** The reference pictures had the sun's shadow with a hard edge, the renderer's a soft one. One path tracer had learned that the sun has a
 size when it is met by chance, and still aimed at its middle. Both are the same sun now.
 
+## Try it yourself
+
+**1. Without bending.** With `break=500` light goes straight on through glass. Four bottles and a tumbler stand on this sill, green, colourless, brown and blue. Which of the five will still look nearly right, and which will hardly be there at all?
+
+    vkplay --model assets/models/showcase/showcase.gltf --camera 4.05,1.58,1.36,-90,-14 --size 640x360 \
+        --set sun_azimuth=62 --set sun_elevation=60 --set sun_size=0.53 --set exposure=1.5 \
+        --set renderer=2 --set upscaler=3 --set quality=1 --frames 60 --set break=500 --screenshot x.png
+
+**2. A mistake that nobody sees.** Mistake 503 forgets that light is denser inside the glass, by the square of 1.5. That is 2.3 times too much or too little. How much brighter or darker will the bottles be? Run the same command with 503.
+
+### Answers
+
+**1.** The dark ones look right at first sight, like cut out of coloured paper. The colourless bottle and the tumbler are nearly gone: all that one sees of clear glass is how it bends what is behind it, and a faint reflection.
+
+**2.** Neither: the picture is the same but for some noise. Light that goes in is made denser, and on the way out thinner by the same factor. Where the mistake would show is something that glows inside the glass. That is why the test for it looks at such a scene, and not at bottles.
+
 ## Further reading
 
 - Khronos Group, `KHR_materials_volume` and `KHR_materials_ior`: what a glTF file says about solid glass

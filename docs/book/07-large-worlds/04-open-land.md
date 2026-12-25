@@ -102,6 +102,22 @@ grains, all daisies, which had no calyx, the petals of clover, the seeds of sorr
 
 **Holes at the rim.** `check_land` found gaps of a metre along the hedge, where large squares did not fit and had been left out. Nobody had seen them. Now a square that does not fit is divided into smaller ones.
 
+## Try it yourself
+
+**1. Fewer and larger.** A lime tree has 1.3 million triangles where one walks, and 11 000 at 480 metres. How large must a leaf of the last one be, each way, so that as much light gets through the crown? A real leaf is 7 cm long. How long is the far one, and how many pixels is that, if a pixel sees a thousandth of the distance?
+
+**2. A square is missing.** `check_land` can damage the land before it looks at it. Take away a square of meadow, and see whether it notices. What does it have to know for that? Then try `floats` and `blocked`.
+
+    make_land fresh assets/made/land
+    check_land assets/made/land/land.gltf --catch gap
+
+### Answers
+
+**1.** 118 times fewer means √118 = 11 times as large each way: a leaf of 76 cm. At 480 m a pixel sees 48 cm, so it covers one or two. Closer to the track such a leaf would be a joke, and nobody ever sees it from there.
+
+**2.** It finds holes at (−21, −21) and says that 4 square metres are missing. It does not know what was there. A hole is a place without meadow that has some within three metres on all four sides; the edge of the land has not. With `floats` an oak stands 94 cm above the ground, with `blocked` leaves hang where people walk. Such a check is written once
+and looks at all 150 000 objects each time. Nobody would do that by eye.
+
 ## Further reading
 
 - Robert Cook, John Halstead, Maxwell Planck and David Ryu, "Stochastic Simplification of Aggregate Detail", 2007: fewer leaves, but larger ones

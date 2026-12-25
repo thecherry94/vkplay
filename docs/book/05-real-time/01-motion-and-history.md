@@ -347,6 +347,26 @@ picture it was 13 %, now 3.
 
 {{code: tools/check_showcase.cpp#grid}}
 
+## Try it yourself
+
+**1. What has gone wrong?** The camera walks to the right here, 2 cm in each frame. Look at the ground, at the wall and at the post, and make the same picture without `break` to compare.
+Which of the three parts is broken: the jitter, the motion, or the question whether the history still holds?
+
+    vkplay --model assets/models/motion_scene.gltf --camera -0.4,1.2,1.5,4,-8 --size 640x360 \
+        --path move:0.02,0,0 --frames 24 --set tonemapper=2 --set upscaler=1 --set scale=1 \
+        --set break=40 --screenshot x.png
+
+**2. A thin rope.** A white rope (1), one pixel wide and seen from the end, crosses black ground (0): of nine current colours only the middle one is white. Work out the mean and the standard deviation of the nine.
+How many deviations is the rope away from the mean? And what is left of it in the history if everything beyond 1.25 deviations is pulled back?
+
+### Answers
+
+**1.** The motion: its sign is wrong, so each frame fetches the past from the wrong side, as far off as the thing has moved, twice. What is close moves by many pixels, and the ground at our feet is drawn out into streaks.
+The wall is far away, hardly moves on the screen, and stays sharp.
+
+**2.** The mean is 1/9 = 0.11, the deviation √8 / 9 = 0.31, and the rope is √8 = 2.83 deviations away. That is the most that nine numbers allow, and why a limit of 3 cuts nothing off at rest. With 1.25 only 0.50 is left:
+in motion a thing one pixel wide loses half of its light in the history, though nothing is wrong with it.
+
 ## Further reading
 
 - Brian Karis, "High Quality Temporal Supersampling", SIGGRAPH 2014 course

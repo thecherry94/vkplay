@@ -236,6 +236,20 @@ may touch the roof, the paper may not. The check also asked one way only, whethe
 of the lantern cuts something. A thin rod can pass through the paper without touching one edge of it. Now
 the edges of both are asked.
 
+## Try it yourself
+
+**1. Down on one knee.** The red sign hangs 9.25 m away at a height of 4.12 m. From 1.15 m above the ground its mirror image lies 2.0 m ahead. Where does it go if the camera is only 34 cm above the ground? Work it out, and how large the share of light is that the water returns there:
+with x the cosine of the angle to the vertical, Schlick's formula says 0.04 + 0.96 (1 − x)⁵. Then look for the sign in this picture:
+
+    vkplay --model assets/models/night_alley/night_alley.gltf \
+        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 \
+        --camera 0.1,0.34,4.9,0,-20 --size 640x360 --frames 40 --set exposure=1.5 \
+        --set renderer=2 --set upscaler=3 --set quality=1 --screenshot x.png
+
+### Answers
+
+**1.** 9.25 · 0.34 / (0.34 + 4.12) = 0.71 m, right before the knee, and there it is, a little below the middle of the picture, on the edge of a smaller puddle. The view goes down at 64 degrees from the vertical, x = 0.43, and the water returns 10 % instead of 7. A mirror image comes along with whoever looks. So a puddle is composed for one height of the eye.
+
 ## Further reading
 
 - Sarah F. Frisken Gibson, *Constrained Elastic Surface Nets*, 1998: the method that
