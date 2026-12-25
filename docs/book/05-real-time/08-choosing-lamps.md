@@ -99,7 +99,7 @@ reading its texture, and it takes the backs of closed lamps for a twentieth of
 their light, because they are nearly always hidden.
 
 With a single candidate there is nothing to choose, and the target cancels: W = 1 / p. The real-time paths leave it out there,
-which made them [faster than one would think](07-one-ray-for-all-lights.md#the-details).
+which made them [faster than one would think](10-one-ray-for-all-lights.md#the-details).
 
 N candidates act somewhat like N tries, so in the weights p counts N times.
 That too is allowed: any weights will do as long as the two add up to 1. It
@@ -125,9 +125,9 @@ the bounce is followed too, so the ray that leaves the last surface must still
 count the lamp it hits, although nothing is reflected there any more.
 
 **With one path per pixel** the same list serves the real-time paths
-([One path per pixel](03-real-time-paths.md)). The surface in the pixel looked
+([One path per pixel](04-real-time-paths.md)). The surface in the pixel looked
 at eight candidates when the numbers below were measured (four are enough today, [One ray for
-all lights](07-one-ray-for-all-lights.md) says why), each later surface at one, and each sends one
+all lights](10-one-ray-for-all-lights.md) says why), each later surface at one, and each sends one
 ray. Two things are new. The lamp's light must be split into the diffuse and the
 specular picture, each with its own part of the material formula, because the
 filter treats them apart. And a path must know how many candidates the
@@ -136,7 +136,7 @@ it finds, and it differs between the first surface and the others.
 
 This is where the list matters most. A filter can calm noise, but not light
 that one pixel in many meets by chance. That is what
-[swims](24-judging-moving-pictures.md#the-details).
+[swims](06-judging-moving-pictures.md#the-details).
 
 ## In our code
 
@@ -205,7 +205,7 @@ for equally likely, and the division by N left out.
 
 **The gain.** More rays for less noise is a gain only if the noise falls
 faster than the rays grow. So what counts is variance times cost, as for the
-[faster paths](02-faster-paths.md). Relative variance of one sample and rays per path,
+[faster paths](03-faster-paths.md). Relative variance of one sample and rays per path,
 in the dyer's court at 96x54, 8 bounces, 1024 samples, on the CPU, with the
 brightest hundredth of the errors left out:
 
@@ -232,7 +232,7 @@ The picture is the same bit for bit, with the same 6.23 rays.
 
 On the GPU a look at a lamp is dearer: in real
 time each candidate costs about 0.2 ms, and the whole pass "paths" went from 6.2 to 11.1 ms in
-the passage. What to do about that fills a chapter of its own, [One ray for all lights](07-one-ray-for-all-lights.md).
+the passage. What to do about that fills a chapter of its own, [One ray for all lights](10-one-ray-for-all-lights.md).
 
 The reference path tracer pays even more, because its paths touch up to eight surfaces and each looks for a lamp.
 One sample per pixel at 1280×720 in the passage, time of its pass in ms:
@@ -273,7 +273,7 @@ neon sign, lanterns and coals.
 ### What would perfect light bring?
 
 After this, the next step seemed clear:
-[reservoirs](25-reservoirs.md) (the method is called ReSTIR, and RIS is its first building block), which pass good
+[reservoirs](09-reservoirs.md) (the method is called ReSTIR, and RIS is its first building block), which pass good
 samples on from frame to frame and from pixel to pixel. They are a lot of work and would cost about a millisecond. Before
 building something that makes light calmer, one can find out what calmer light is
 worth: take it from a computer that has time. The CPU version of the renderer
@@ -283,8 +283,8 @@ filter.
 The answer in short: our own filter would gain from calmer light, though from calmer *bounces* and hardly from calmer lamps. With Ray
 Reconstruction nobody sees the noise any more, so reservoirs were not built. The rest of this section is how we know.
 
-We asked twice, and the [first answer was wrong](24-judging-moving-pictures.md#what-went-wrong). The first time each film was compared with the
-truth, by [swim](24-judging-moving-pictures.md#the-details):
+We asked twice, and the [first answer was wrong](06-judging-moving-pictures.md#what-went-wrong). The first time each film was compared with the
+truth, by [swim](06-judging-moving-pictures.md#the-details):
 
     realtime_on_cpu showcase.gltf <pose> --fov 11 --frames 24 --path move:0.02,0,0
         --paths 32 --truth 512
@@ -330,7 +330,7 @@ game could have: for each 8×8 pixels the light from 64 directions, from 512 fre
 the material sends them. It gained nothing: 12.1 instead of 11.4, with a calm sun. In the passage light comes from nearly everywhere, and the few strong
 lamps are chosen on purpose already. We do not know whether finer directions would do better.
 
-*And how much of what is seen is noise at all?* The films behind the table in [Judging moving pictures](24-judging-moving-pictures.md#checking-it), from the graphics card
+*And how much of what is seen is noise at all?* The films behind the table in [Judging moving pictures](06-judging-moving-pictures.md#checking-it), from the graphics card
 and with a truth, can tell. What two films with different random numbers have in common is no noise. The noise of the truth itself is taken
 out of `seen`, as squares:
 
@@ -341,7 +341,7 @@ out of `seen`, as squares:
 
 Two thirds of what an eye sees is noise (of the squares, as before). For swim it is a quarter and an eighth, because most of the rest sticks to the walls.
 
-*Does a person see it?* In a [blind test](24-judging-moving-pictures.md#checking-it) one person called two clips of the passage fine, the truth and
+*Does a person see it?* In a [blind test](06-judging-moving-pictures.md#checking-it) one person called two clips of the passage fine, the truth and
 Ray Reconstruction, and found blinking lights in all four with our own filter. On the scale of that chapter's table, in which the truth's noise is still contained, the limit lies between 11.5 and
 15.8. Without all noise our filter would get to 7.7 there; Ray Reconstruction is at 8.3, both without the noise of the truth. But averages say nothing about specks. The sun shows how far apart the two can be: half of the
 number, but in single pictures of a film of the whole passage (640×360) we found no difference with a calm sun. The specks on the tiles were there in both.
@@ -370,9 +370,9 @@ We stopped there, without the third place and without more films: Ray Reconstruc
 
 ## What went wrong
 
-**The wrong culprit.** Somebody saw the [court swim](24-judging-moving-pictures.md#the-details), and we did
+**The wrong culprit.** Somebody saw the [court swim](06-judging-moving-pictures.md#the-details), and we did
 not ask where. We found the water of the pool full of crawling specks,
-[repaired it](08-mirrors.md) and thought that was it. It was not:
+[repaired it](11-mirrors.md) and thought that was it. It was not:
 the walls of the covered passage swam as well, and more visibly. Films
 compared with the reference put a number on it: 4.52 before the repair of the
 water, 4.66 after it. The filter was not at fault there either. The light itself was

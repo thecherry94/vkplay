@@ -63,7 +63,8 @@ class Chapter:
 class Part:
     def __init__(self, title, number):
         self.title = title
-        self.number = number                  # int, or None for the front matter
+        self.number = number                  # "5" or "5b", None for the front matter
+        self.step = re.match(r"\d*", number or "")[0]    # of the program: "5" for both
         self.figure = None
         self.chapters = []
         self.tag = None
@@ -167,7 +168,7 @@ class Book:
         self.read_toc()
         for part in self.parts:
             for name, *_ in self.git.tags:
-                if part.number is not None and re.match(rf"step-{part.number}(-|$)", name):
+                if part.step and re.match(rf"step-{part.step}(-|$)", name):
                     part.tag = name
         self.chapters = [c for p in self.parts for c in p.chapters]
         self.by_path = {c.path: c for c in self.chapters}
@@ -195,8 +196,8 @@ class Book:
             figure = re.fullmatch(r"\{\{figure: ([^{}\n]+)\}\}", line.strip())
             if heading:
                 title = heading.group(1)
-                numbered = re.match(r"^Part (\d+)\s*(?:[—–:-]\s*)?(.*)$", title)
-                part = Part(numbered.group(2) if numbered else title, int(numbered.group(1)) if numbered else None)
+                numbered = re.match(r"^Part (\d+[abc]?)\s*(?:[—–:-]\s*)?(.*)$", title)
+                part = Part(numbered.group(2) if numbered else title, numbered.group(1) if numbered else None)
                 self.parts.append(part)
             elif entry:
                 if part is None:
@@ -213,6 +214,8 @@ class Book:
                 if not re.fullmatch(r"[\w-]+/[\w-]+\.md", path) or not (self.dir / path).is_file():
                     self.problem("toc.md", number, f"names '{path}', which does not exist")
                     continue
+                if not path.rsplit("/", 1)[1].startswith(f"{place:02}-"):
+                    self.problem("toc.md", number, f"'{path}' is number {place} of its part: run tools/book/renumber.py")
                 chapter.source = self.read_text(self.dir / path, path)
                 part.chapters.append(chapter)
             elif figure and part:
@@ -415,11 +418,10 @@ class ChapterHost:
         path = html.escape(listing.path).replace("/", "/<wbr>")
         notes = f'<span class="where"><span class="path">{path}</span> <span class="lines">{lines}</span></span>'
         if listing.age:
-            tag = self.chapter.part.tag
             what = "changed" if listing.age == "changed" else "added"
-            text = f"{what} after step {self.chapter.part.number}"
+            text = f"{what} after step {self.chapter.part.step}"
             notes += f' <span class="age">{text}</span>' if self.printing else \
-                f' <a class="age" href="states.html#{tag}">{text}</a>'
+                f' <a class="age" href="states.html#part-{self.chapter.part.number}">{text}</a>'
         where = ""
         if repeated:
             chapter, anchor = first
@@ -677,7 +679,7 @@ def states_page(book):
     for part in book.parts:
         if part.number is None or not part.chapters:
             continue
-        out.append(f'<section id="{part.tag or "part-%d" % part.number}"><h2>{part_label(part)}</h2>')
+        out.append(f'<section id="part-{part.number}"><h2>{part_label(part)}</h2>')
         if part.tag:
             commit, date, _ = known[part.tag]
             out.append(f"<p>Tag <code>{part.tag}</code>, commit <code>{commit}</code>, {date}.</p>"

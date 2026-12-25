@@ -69,7 +69,7 @@ every frame, and so we did. For 400 things, copy and build take 0.10 ms on the R
 lane with its 945 things, copy and refit take 0.07 ms on an RTX 3080, copy and build 0.11, and the paths are as fast
 through either. So now it is refitted, and built anew after 120 times, two seconds. It is also built
 anew whenever an object has come or gone since, for Vulkan forbids a refit to change that. (How that was found: [The rest of the
-frame](../05-real-time/19-the-rest-of-the-frame.md).)
+frame](../05b-air-fire-water-glass/12-the-rest-of-the-frame.md).)
 
 **Shrunk to nothing.** An object may be scaled to zero for a moment. Its
 matrix then has no inverse, and a ray that should be turned into the
@@ -81,7 +81,7 @@ in the list, which Vulkan defines as "not there".
 and the order of each triangle's corners around. An object can get there in
 the middle of an animation, so front and back are decided in every frame.
 
-**Triangles in one piece.** Our [fast paths](../05-real-time/02-faster-paths.md)
+**Triangles in one piece.** Our [fast paths](../05-real-time/03-faster-paths.md)
 keep each triangle with everything a hit needs, already placed in the world.
 For an object that moves that would be out of date after one frame. So triangles of moving objects are
 kept in the object's own coordinates and marked, and the shader places the

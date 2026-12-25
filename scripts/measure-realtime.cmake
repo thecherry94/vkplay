@@ -1,5 +1,5 @@
-# What does each part of the real-time path-traced light cost? (docs/book/
-# 05-real-time) Needs a release build; about a minute.
+# What does each part of the real-time path-traced light cost? (book,
+# "One path per pixel") Needs a release build; about a minute.
 #
 #   cmake -P scripts/measure-realtime.cmake
 #   cmake -DUPSCALER=2 -P scripts/measure-realtime.cmake     DLSS instead of our own

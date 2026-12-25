@@ -1,5 +1,5 @@
 // The material of shaders/pbr.slang, written a second time from the formulas
-// (docs/book/02-real-scenes/03-physically-based-materials.md) in double
+// (book, "Physically based materials") in double
 // precision. Shares no code with the shader, on purpose: the two are
 // compared.
 //

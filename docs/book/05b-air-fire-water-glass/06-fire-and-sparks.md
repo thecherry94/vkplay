@@ -23,15 +23,15 @@ renderer. Six kinds, five seconds each, beside the scene as it was. Three were s
 takes dead ones out. Ours is fixed: number 17 of this fire is born again every 2.2 seconds, and where it flies off and how
 long it lives follows from its number and from which life it is. So nobody counts, and the same second always has the same sparks.
 
-**A flame is a formula.** Like [steam](../05-real-time/12-steam.md), it is asked how hot it is at a place, and a pixel
+**A flame is a formula.** Like [steam](03-steam.md), it is asked how hot it is at a place, and a pixel
 adds up what its line of sight meets. Nothing is remembered.
 
-**Both are drawn last**, after denoiser and upscaler, as [rain](../05-real-time/13-rain.md) is. Those
+**Both are drawn last**, after denoiser and upscaler, as [rain](04-rain.md) is. Those
 recognise things by where they were a frame ago. A spark is somewhere else each time, and a flame has no surface at all.
 
 **Their light goes the other way round.** What a flame shows is laid over the finished picture. But what it lights must be in
 the picture from the start, or the denoiser never sees it. So a flame is also a lamp, one of the thousands
-in the [list of all lamps](../05-real-time/06-choosing-lamps.md).
+in the [list of all lamps](../05-real-time/08-choosing-lamps.md).
 
 ## The details
 
@@ -94,7 +94,7 @@ On a steep slope the four differ too, though nothing ends there. The direction o
 ### Light
 
 **A lamp that nobody can hit.** A band of twelve pieces stands where the flames are, in the list of lamps, but in no structure for rays: a ray passes
-through a flame. A [path](../05-real-time/03-real-time-paths.md) can find a lamp in two ways, by choosing it or by running
+through a flame. A [path](../05-real-time/04-real-time-paths.md) can find a lamp in two ways, by choosing it or by running
 into it, and each way counts only in part. Here one of the two never happens. So such a lamp is marked, and choosing it counts in full. Nothing else in the path
 shader had to be changed.
 
@@ -109,36 +109,36 @@ a metre that is twice, and single tongues are faster. We add three smooth, uneve
 **A loose contact** fails every 10 to 18 seconds: dark, weak, dark once more, and whole again, all in about a second. Never three flashes within a second, for that is
 where flicker can hurt people.
 
-**Haze forgets.** Light in [fog](../05-real-time/11-light-in-the-air.md) is a mean of 32 frames. Around a sign that has just failed it would glow on for half a
+**Haze forgets.** Light in [fog](02-light-in-the-air.md) is a mean of 32 frames. Around a sign that has just failed it would glow on for half a
 second. So the fog is told which lamp was switched, and forgets the past near it.
 
 ### In water
 
 Level water shows what one would see if the world went on below it, upside down. So every fire and every spark is drawn a second time, below the
 water, and only pixels of water take it. Two distances decide whether it is seen: how far the water is, and how far the thing behind the mirror image is, which the
-[rings](../05-real-time/13-rain.md) need as well.
+[rings](04-rain.md) need as well.
 
 ### Leaves
 
-A leaf that falls from the vine is solid. It needs a shadow, light, a mirror image and motion vectors, and [things that move](01-things-that-move.md) have all of
-that. So these are fifteen objects with an animation, in a file of its own, `showcase_leaves.gltf`. A falling leaf swings like a pendulum and glides: it is lowest in the
+A leaf that falls from the vine is solid. It needs a shadow, light, a mirror image and motion vectors, and things that move have all of
+that; how, is told in [the next part](../06-moving-worlds/01-things-that-move.md). So these are fifteen objects with an animation, in a file of its own, `showcase_leaves.gltf`. A falling leaf swings like a pendulum and glides: it is lowest in the
 middle of each swing and stands steep at its ends. At most three are in the air at a time.
 
 ### One wind
 
-The umbrellas of the [lane](../05-real-time/10-a-street-at-night.md) swing in a wind that exists only in their file. Rain slanted always alike beside them, and steam leaned as
+The umbrellas of the [lane](01-a-street-at-night.md) swing in a wind that exists only in their file. Rain slanted always alike beside them, and steam leaned as
 if somebody had propped it up. We filmed the lane with a gust that takes all of them, beside the film without, and saw the difference at once.
 
 So there is one function of time, and whatever moves in the wind asks it. The umbrellas had it first. Their animation comes round every 24 seconds, and so does the gust: five seconds of storm, and
 then it is calm. It walks down the lane at 1.5 metres a second. The file says how hard it blows.
 
-- Rain falls at 8 metres a second. A wind of 1.8 metres a second makes it slant by 13 degrees. Streaks are drawn by leaning the whole world the [other way](../05-real-time/13-rain.md#the-details), so
+- Rain falls at 8 metres a second. A wind of 1.8 metres a second makes it slant by 13 degrees. Streaks are drawn by leaning the whole world the [other way](04-rain.md#the-details), so
   a slant that changes is one other number in each frame.
 - Steam is carried off, but only where it rises into the open. The map of the rain knows what has a roof: over the pots in the bar nothing stirs.
 - Sparks get the wind as part of the air that drags them.
 
 **What it leaves out.** Rain has one slant in the whole picture, that of the place of the camera. Single sparks light nothing. Fire and sparks are not seen in mirrors that are not level water, and the reference path tracer has only their lamps. Flames throw no heat haze, and
-nothing burns down. A leaf that lies still has a dark shadow below it. As long as it falls, Ray Reconstruction makes a faint smear of its shadow, as it does with [every shadow that moves](../05-real-time/16-shadows-on-time.md).
+nothing burns down. A leaf that lies still has a dark shadow below it. As long as it falls, Ray Reconstruction makes a faint smear of its shadow, as it does with [every shadow that moves](../06-moving-worlds/03-shadows-on-time.md).
 
 {{figure: figures/06-loose-contact.png}}
 
@@ -311,7 +311,7 @@ does no harm to a fire. It takes the edge off the fastest flicker, and nothing p
 
 **Three kinds that were not built.** *Dust in a sunbeam* was the first wish. Real motes are a few hundredths of a millimetre large. Drawn thirty times as bright as that they could not be found in the picture, and three
 hundred times as bright they looked like broken pixels. Our court is too light for it: motes need a dark room and one beam. *Smoke over the fire* was made with the
-[steam](../05-real-time/12-steam.md) we have. Dense enough to be noticed, it hid the hammered copper, one of the best things in that scene. *Leaves in the lane* drowned in the rain.
+[steam](03-steam.md) we have. Dense enough to be noticed, it hid the hammered copper, one of the best things in that scene. *Leaves in the lane* drowned in the rain.
 
 **Teardrops, paper, gas.** The first trial of a flame was what most games do: some forty glowing drops that rise, shrink and are torn by noise. One saw drops. The second was a row of upright sheets that face the camera. That looked like a fire at once,
 and on a second look like one cut out of paper: one orange all over, hard feet, all of one height. The third is in this chapter. Here a line of sight
@@ -334,7 +334,7 @@ there, and for the fine noise only where that can still change the answer. It is
 do, and it was 0.69. When four pixels shared their work it was 0.28 there, and 0.09 from where it had been measured first.
 
 **Rays that were not to blame.** The first version with rays at the edges was right and took 0.63 ms close by, instead of 0.28. We thought of the rays, and made them fewer. That brought 0.15. Then we measured, with one part switched off at a time: without any rays it still took 0.44. A pixel at an edge
-did its 24 steps alone, and since a GPU works on [32 pixels at once](../05-real-time/23-how-a-gpu-runs-a-shader.md#the-details), the other 31 waited for it. When no pixel took more steps than its neighbours, it was 0.31.
+did its 24 steps alone, and since a GPU works on [32 pixels at once](../05-real-time/02-how-a-gpu-runs-a-shader.md#the-details), the other 31 waited for it. When no pixel took more steps than its neighbours, it was 0.31.
 
 **A grid on a distant fire.** From three metres the flames were smooth, from six they had a grid of dots, two pixels wide. There the round flank of the vat was taken for one long edge. Between its nearest and farthest depth lay a few centimetres, less than from one step to the next, so it was luck
 how much light fell between them. We had looked at one distance only. Now a slope is no edge.

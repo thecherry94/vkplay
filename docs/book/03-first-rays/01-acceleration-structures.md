@@ -61,7 +61,7 @@ marked *opaque* and the hardware settles them alone. For the others the
 search stops and the shader looks at the picture. A pixel knows how
 coarse a texture to read by comparing with its neighbours; a ray has none,
 so the finest [level](../01-interactive-core/06-textures-and-mipmaps.md) is read.
-([Faster paths](../05-real-time/02-faster-paths.md) finds a way to a coarser one.)
+([Faster paths](../05-real-time/03-faster-paths.md) finds a way to a coarser one.)
 
 **Transforms.** Vulkan wants three rows of four numbers, GLM stores four
 columns. The hardware moves the ray into the object's space, so it needs
@@ -120,7 +120,7 @@ Looking before leaping:
 {{code: src/base/accel_plan.cpp#problems}}
 
 Tracing, and the test for holes. (`kinds` and the masks above tell solid things
-from [glass](../05-real-time/15-glass.md), which came later. Why the search
+from [glass](../05b-air-fire-water-glass/07-glass.md), which came later. Why the search
 counts its stops is told [below](#what-went-wrong).)
 
 {{code: src/base/shaders/raytrace.slang#trace}}

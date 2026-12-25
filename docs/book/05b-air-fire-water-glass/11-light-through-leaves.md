@@ -24,7 +24,7 @@ choice of the next direction, has to know that there are leaves.
 
 {{code: src/base/shaders/pbr.slang#leaf-side}}
 
-**What has no skin.** The land needed a second thing that sounds unrelated. A meadow two kilometres away is drawn as a flat sheet with a picture on it. A flat sheet seen at a flat angle mirrors the horizon: every surface does, that is
+**What has no skin.** The leaves were made for the [open land](../07-large-worlds/04-open-land.md), which comes in a later part. It needed a second thing that sounds unrelated. A meadow two kilometres away is drawn as a flat sheet with a picture on it. A flat sheet seen at a flat angle mirrors the horizon: every surface does, that is
 [Fresnel's law](../02-real-scenes/02-physically-based-materials.md). But a real meadow at a flat angle is a million blades that stand upright, and it stays green. Drawn as a sheet it turned grey, the more the further away. So a material may say that it is *bare*: no skin, nothing mirrored, all light
 scattered.
 
@@ -68,7 +68,7 @@ The slow path tracer of the processor does it in another way on purpose. It neve
 | 538 | what is bare has a skin after all | `..._538` |
 | 539 | the sun behind a leaf does not count | `realtime_*_break_539`, only from behind |
 
-**What it costs.** At most 0.16 ms on the RTX 3080, under a crown, from 640×360 to 1920×1080. And 8 more bytes that a thread has to [remember across a ray](02-faster-paths.md), 508 instead of 500.
+**What it costs.** At most 0.16 ms on the RTX 3080, under a crown, from 640×360 to 1920×1080. And 8 more bytes that a thread has to [remember across a ray](../05-real-time/03-faster-paths.md), 508 instead of 500.
 
 ## What went wrong
 

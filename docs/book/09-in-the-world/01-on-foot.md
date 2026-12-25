@@ -82,8 +82,8 @@ that is a tenth of a second after it was there. Without the lies the key seems t
 
 **Starting and stopping.** Speed follows the keys with a time constant of 0.09 seconds: 90 % of it after a fifth of a second. Less feels like a machine, more like ice. Here, too, the solution is known, for the speed and for the way, so nothing depends on the frame rate.
 
-**What does a body feel?** Not everything that is there. One walks through falling leaves, through the cloth in the door of a bar, through washing. The material says so in the glTF file, with `"extras": {"soft": 1}`, as it says how much [water gets into it](../05-real-time/14-wet.md). Without a word, whatever has holes is soft. Those are leaves, mostly. Panes of
-[glass](../05-real-time/15-glass.md) are walls. Water is not: one wades.
+**What does a body feel?** Not everything that is there. One walks through falling leaves, through the cloth in the door of a bar, through washing. The material says so in the glTF file, with `"extras": {"soft": 1}`, as it says how much [water gets into it](../05b-air-fire-water-glass/05-wet.md). Without a word, whatever has holes is soft. Those are leaves, mostly. Panes of
+[glass](../05b-air-fire-water-glass/07-glass.md) are walls. Water is not: one wades.
 
 **Kneeling.** The first picture of the lane is taken from 1.15 metres, because puddles are beautiful from there. So whoever starts there *kneels*. The camera stays where it was put until the first key is pressed, and then he gets up. And if one can kneel, there may as well be a key for it. It also leads out from under a low shelf.
 Whoever has got in under something low ducks by himself. But that does not count for climbing: a step is ground only if he could *stand* on it, or if the key is held.

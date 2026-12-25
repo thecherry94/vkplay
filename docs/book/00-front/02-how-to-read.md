@@ -74,7 +74,7 @@ missing.
 If a chapter's *Details* become too much, go on to *Checking it* and come back
 later. From part 4 on there is more mathematics everywhere. Before that, three
 chapters are clearly harder than their neighbours:
-[Synchronisation](../00-foundation/06-synchronisation.md), [Physically based
+[Synchronisation](../00-foundation/05-synchronisation.md), [Physically based
 materials](../02-real-scenes/02-physically-based-materials.md) and
 [Acceleration structures](../03-first-rays/01-acceleration-structures.md).
 Nobody understands synchronisation on the first reading.
@@ -100,7 +100,7 @@ Listings that have changed since then are marked. For example
     git switch --detach step-1-interactive-core
 
 shows the program as part 1 describes it. A **step** is a stage of the program, a **part** is the piece of the book
-about it. They carry the same number.
+about it. They carry the same number. Only step 5 was too much for one part, so there is a part 5 and a part 5b.
 
 ## Trying it yourself
 

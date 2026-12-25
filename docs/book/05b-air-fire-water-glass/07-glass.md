@@ -38,7 +38,7 @@ materials use, is up to 23.2 % too low for one face, just at the angles at which
 else goes on. Since the chance *is* the share, nothing has to be weighted. When it is thrown back, the
 pane counts as white, smooth metal, so sun, sky and lamps are found in it as in any other mirror. When it goes on,
 that is no bounce: the ray is still the one that left the last wall. This matters where
-[lamps are weighed](06-choosing-lamps.md) against chance, because their weight depends on the distance from
+[lamps are weighed](../05-real-time/08-choosing-lamps.md) against chance, because their weight depends on the distance from
 where the ray began.
 
 **Shadow rays go on.** A ray towards a lamp loses at each pane what the pane mirrors, and what its tint swallows. After eight panes the next
@@ -51,11 +51,11 @@ a wooden frame and its glass.
 
 **Two pictures in one pixel.** In real time each pixel stands for one surface, that of the
 [G-buffer](../03-first-rays/02-g-buffer.md). That is the one behind the glass. The pane in front of it takes over the role
-of the [mirror](08-mirrors.md): one ray finds what is seen in it, and the filter follows that picture by its
+of the [mirror](../05-real-time/11-mirrors.md): one ray finds what is seen in it, and the filter follows that picture by its
 distance, not by that of the glass. What the surface behind sends out goes into the other image, all of it. At
 the end the glass is laid over: what passes times what is behind it, plus what is mirrored.
 
-**What Ray Reconstruction is told.** It gets one picture and one set of [guides](05-ray-reconstruction.md) for it: depth, movement, normal, colours. Two pictures in one
+**What Ray Reconstruction is told.** It gets one picture and one set of [guides](../05-real-time/07-ray-reconstruction.md) for it: depth, movement, normal, colours. Two pictures in one
 pixel cannot both be described. Ours describe the surface behind the pane, as NVIDIA's guide asks, which wants
 all of them to agree. Only the two colours are blended: less light comes from behind, and what the pane mirrors counts as mirrored light. Alan Wake 2 does it
 the other way round and gives the depth and the movement of the pane. That is better where a window mirrors more than it shows. Ours are lit rooms at night, seen from
@@ -96,7 +96,7 @@ lost light at glass, everything behind it would be too dark. So for light that c
 nothing but its tint: what it throws back is taken to be as bright as what it keeps out. The sun and lamps lose the exact
 share. The same rule holds for all panes but the nearest one that the eye looks through.
 
-**Shadows of what moves.** When [such shadows are kept apart](16-shadows-on-time.md), a path notes how much of a surface's light somebody takes away, and that
+**Shadows of what moves.** When [such shadows are kept apart](../06-moving-worlds/03-shadows-on-time.md), a path notes how much of a surface's light somebody takes away, and that
 share is taken off the picture at the end. Panes on the way to the lamp take the same part of the light whether somebody stands in it or not, so
 both sides of the share get it. And what a pane mirrors must not get darker with the ground behind it. If it is forgotten there
 (mistake 226), the picture is off by three times as much.
@@ -107,7 +107,7 @@ the fog lies in front of it. Rain is drawn last, before everything.
 **What is missing.** All panes are smooth in real time. A lamp under a hood of glass is a little too dark, because what
 one side of the hood mirrors does not leave by the other. The sun does not get thrown on the street by a window. The colour of sunlight
 behind tinted glass gets lost where one looks at it through another pane. A pane that moves by itself drags its mirror picture. Fog and steam do not see glass. Rain on panes is
-[a chapter of its own](18-water-that-runs.md). Behind a pane against the sky, nothing filters the mirrored light. Solid glass, which bends light, has [a chapter of its own](21-glass-that-bends.md), too.
+[a chapter of its own](08-water-that-runs.md). Behind a pane against the sky, nothing filters the mirrored light. Solid glass, which bends light, has [a chapter of its own](10-glass-that-bends.md), too.
 
 ## In our code
 
@@ -239,7 +239,7 @@ The rays had never been the problem. The *code* for them was. We compiled the sh
 
 In the first and in the fourth row, nearly the same rays are sent. What differs is what the shader *might* do.
 
-Room for what a shader remembers is [handed out for the worst place in the program](23-how-a-gpu-runs-a-shader.md#the-details), whether anybody ever gets there or not. A second search in the middle of a path needs a ray query of its own, three corners of
+Room for what a shader remembers is [handed out for the worst place in the program](../05-real-time/02-how-a-gpu-runs-a-shader.md#the-details), whether anybody ever gets there or not. A second search in the middle of a path needs a ray query of its own, three corners of
 a triangle, a material, beside everything the path remembers. On the RTX 3080 each of our path shaders got 128 registers, and this is what
 went to main memory:
 
@@ -250,7 +250,7 @@ went to main memory:
 | sheets instead | 16 bytes | 172 kB |
 
 (Besides, each thread put 196 bytes aside in the memory that its group shares, in all three. We overlooked that here. It is
-[gone now](07-one-ray-for-all-lights.md#the-details).)
+[gone now](../05-real-time/10-one-ray-for-all-lights.md#the-details).)
 
 So the cure is not to ask less often but to ask with less. The arithmetic for a sheet needs a handful of numbers, all of them only for a moment.
 
@@ -258,12 +258,12 @@ So the cure is not to ask less often but to ask with less. The arithmetic for a 
 plane, then the rest. It was good for the still lane and too slow with somebody walking through it, 0.37 ms for the paths. Two things were wrong with it.
 
 A plane is not a pane. The front of the vending machine is less than a metre wide, but its plane cuts the whole lane in two, and four rays in ten
-cross it. Of all rays 45 % crossed the plane of some pane, and 2 % went through one. With 45 % there is [always one among 32](23-how-a-gpu-runs-a-shader.md#the-details) that has to go on, and all others wait.
+cross it. Of all rays 45 % crossed the plane of some pane, and 2 % went through one. With 45 % there is [always one among 32](../05-real-time/02-how-a-gpu-runs-a-shader.md#the-details) that has to go on, and all others wait.
 So now there is no branch: all sheets are worked out to the end, and what a pane does to the
 light is looked up afterwards.
 
 And the list stood in the frame's data behind an address, as nearly everything here did. Reading it took longer than calculating with it.
-Now it comes from a [uniform buffer](23-how-a-gpu-runs-a-shader.md#the-details):
+Now it comes from a [uniform buffer](../05-real-time/02-how-a-gpu-runs-a-shader.md#the-details):
 
 | paths in the lane with somebody walking, Ray Reconstruction, RTX 3080 | more than without glass |
 |---|---|

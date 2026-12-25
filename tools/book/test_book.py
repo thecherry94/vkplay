@@ -12,6 +12,7 @@ import book_markdown as md  # noqa: E402
 import book_math  # noqa: E402
 import build_book  # noqa: E402
 import make_diagrams  # noqa: E402
+import renumber  # noqa: E402
 from book_highlight import highlight  # noqa: E402
 
 PNG = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + (64).to_bytes(4, "big") + (32).to_bytes(4, "big") + b"\x08\x02\0\0\0"
@@ -327,6 +328,52 @@ class WholeBook(unittest.TestCase):
         self.assertIn("00-x/03-c.md: not listed in toc.md", self.build()[1])
         self.put("book/00-x/02-b.md", "# Other name\n")
         self.assertIn("is called 'Other name'", "\n".join(self.build()[1]))
+
+    def test_a_part_may_have_a_letter(self):
+        """A step of the program that fills two parts: 0 and 0b."""
+        self.put("book/00b-y/01-c.md", f"# Third\n\n{SECTIONS}\n")
+        toc = (self.root / "book/toc.md").read_text(encoding="utf-8")
+        self.put("book/toc.md", toc + "\n## Part 0b — Two\n\n1. [Third](00b-y/01-c.md)\n")
+        self.assertIn('<span class="number">0b.1</span> <span>Third</span>', self.pages()["index.html"])
+
+    def test_file_numbers_are_places(self):
+        toc = (self.root / "book/toc.md").read_text(encoding="utf-8")
+        lines = toc.splitlines()
+        self.put("book/toc.md", "\n".join([*lines[:-2], lines[-1], lines[-2]]) + "\n")
+        self.first("[there](02-b.md#why)")
+        problems = "\n".join(self.build()[1])
+        self.assertIn("'00-x/02-b.md' is number 1", problems)
+        self.assertIn("renumber.py", problems)
+
+        renumber.renumber(self.root / "book")
+        files, problems, _ = self.build()
+        self.assertEqual(problems, [])
+        self.assertIn('href="00-x-01-b.html#why"', files["00-x-02-a.html"])
+        self.assertTrue((self.root / "book/toc.md").read_text(encoding="utf-8").endswith(
+            "1. [Second](00-x/01-b.md)\n2. [First](00-x/02-a.md)\n"))
+
+    def test_renumbering_moves_between_parts_and_mends_links(self):
+        """The folder in toc.md counts, whatever the number. A link of old finds its chapter by its name."""
+        self.first("[there](07-b.md#why), [itself](01-a.md), [page](https://example.org/09-b.md)")
+        toc = (self.root / "book/toc.md").read_text(encoding="utf-8")
+        self.put("book/toc.md", toc.replace("2. [Second](00-x/02-b.md)", "\n## Part 1 — Two\n\n5. [Second](01-y/02-b.md)"))
+        renumber.renumber(self.root / "book")
+        self.assertIn("[there](../01-y/01-b.md#why), [itself](01-a.md), [page](https://example.org/09-b.md)",
+                      (self.root / "book/00-x/01-a.md").read_text(encoding="utf-8"))
+        self.assertEqual(self.build()[1], [])
+        before = {p: p.read_bytes() for p in self.root.rglob("*.md")}
+        renumber.renumber(self.root / "book")
+        self.assertEqual(before, {p: p.read_bytes() for p in self.root.rglob("*.md")})
+
+    def test_renumbering_refuses_what_it_cannot_know(self):
+        self.put("book/01-y/01-b.md", "# Third\n")
+        with self.assertRaisesRegex(SystemExit, "same name"):
+            renumber.renumber(self.root / "book")
+        (self.root / "book/01-y/01-b.md").unlink()
+        self.put("book/toc.md", "## Part 0 — One\n\n1. [First](00-x/01-a.md)\n2. [None](00-x/02-none.md)\n")
+        with self.assertRaisesRegex(SystemExit, "no chapter"):
+            renumber.renumber(self.root / "book")
+        self.assertTrue((self.root / "book/00-x/02-b.md").is_file())
 
     def test_search_index_is_a_script_and_complete(self):
         import json

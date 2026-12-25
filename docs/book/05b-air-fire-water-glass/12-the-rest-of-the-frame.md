@@ -2,8 +2,8 @@
 
 ## Why
 
-The night lane in the rain, 1920×1080 made by [Ray Reconstruction](05-ray-reconstruction.md) from 1280×720, takes 9.2 ms on an
-RTX 3080. The network takes 4.2 of them, and the paths 2.8 since they [remember less](07-one-ray-for-all-lights.md#the-details). What is left are eighteen passes: the
+The night lane in the rain, 1920×1080 made by [Ray Reconstruction](../05-real-time/07-ray-reconstruction.md) from 1280×720, takes 9.2 ms on an
+RTX 3080. The network takes 4.2 of them, and the paths 2.8 since they [remember less](../05-real-time/10-one-ray-for-all-lights.md#the-details). What is left are eighteen passes: the
 G-buffer, guides, fog, steam, rain, rings, the glow of the lens. The longest takes 0.35 ms. None is worth a week
 of anybody's time, and together they are 2.2 ms, a quarter of the frame.
 
@@ -23,9 +23,9 @@ Ask each pass three questions.
 ## The details
 
 **Too few to fill the card.** An RTX 3080 has 68 cores, and each has room for 16 bundles of 32 threads. That makes nearly 35 000 threads
-at once. The [light in the steam](12-steam.md) is found by 5120 of them, a seventh of that. However many cores stand idle, the pass takes as long as
+at once. The [light in the steam](03-steam.md) is found by 5120 of them, a seventh of that. However many cores stand idle, the pass takes as long as
 its slowest thread: four places, one after the other, at each a ray to the sky, eight looks at lamps and a ray to one. That is 0.10 ms. The light in the
-[rain](13-rain.md) is the same with fewer threads, 0.06 ms. So is the walk that finds which drops are where, 0.11 to 0.14 ms. Larger passes have such a
+[rain](04-rain.md) is the same with fewer threads, 0.06 ms. So is the walk that finds which drops are where, 0.11 to 0.14 ms. Larger passes have such a
 time at their end, when the last threads are still on their way.
 
 A **barrier** makes everything after it wait for everything before it. In Vulkan it stands between two passes when the second reads what the first has
@@ -49,7 +49,7 @@ nobody. Whatever it is that they leave behind, the passes that follow now do not
 them run without a barrier between them, in both orders, and gained nothing at all. NVIDIA explains it: on one queue, changing between
 graphics and compute makes the card run empty, barrier or not. A second queue could do it. What that would bring is measured [below](#what-went-wrong).
 
-**What all threads share** comes from a [uniform buffer](../01-interactive-core/07-binding-data.md) now, as it does [for the paths](07-one-ray-for-all-lights.md#the-details). The shaders
+**What all threads share** comes from a [uniform buffer](../01-interactive-core/07-binding-data.md) now, as it does [for the paths](../05-real-time/10-one-ray-for-all-lights.md#the-details). The shaders
 of fog, steam, rain and rings had read it behind an address, and each thread had to load its own copy into registers. The rays of the fog need 292 bytes at
 their worst place instead of 332, and in groups of 32 threads instead of 64 nothing has to be put aside.
 
@@ -62,9 +62,9 @@ it is to be is decided on the CPU, where a test can ask for every case.
 Copied first, they cost next to nothing. That brought more than the refit.
 
 **Rays for nobody.** Ray Reconstruction may be told where the image of a mirrored thing was one frame ago
-([Looking through mirrors](08-mirrors.md)). To know it, a ray goes to that thing, and we sent one from every pixel: asphalt, plaster,
+([Looking through mirrors](../05-real-time/11-mirrors.md)). To know it, a ray goes to that thing, and we sent one from every pixel: asphalt, plaster,
 cloth. But in a rough surface there is no image. It is blurred until only a sheen is left, which moves with the surface. Our
-[own denoiser](04-denoising.md) had known that from the start. So now only pixels of a mirror ask (roughness up to 0.1), and
+[own denoiser](../05-real-time/05-denoising.md) had known that from the start. So now only pixels of a mirror ask (roughness up to 0.1), and
 everything else says that its mirrored light moves as it does itself. This is the one step that changes the picture; whether for
 the worse is measured below.
 
@@ -104,7 +104,7 @@ Only mirrors send a ray:
 ## Checking it
 
 **The time.** RTX 3080, 1920×1080 with Ray Reconstruction, the median over the whole walk through the lane (`flight.txt`, 30 seconds), and a turn around the
-[court](01-motion-and-history.md#checking-it), in ms:
+[court](../05-real-time/01-motion-and-history.md#checking-it), in ms:
 
 | | walk, quality 1 | now | walk, quality 3 | now | court, quality 1 | now | court, quality 3 | now |
 |---|---|---|---|---|---|---|---|---|
@@ -153,11 +153,11 @@ DLSS 7.33 become 6.83, and without any paths (`renderer=0`) 2.35 become 1.99.
 the puddle with our own denoiser, and the court with fog.
 
 **Is a missing wait noticed?** Not by looking: the card is usually done in time. `waiting_gpu_*` runs the lane with everything on, lit in four ways, while
-[validation](../00-foundation/05-validation-as-a-test.md) looks at what every shader reads and writes. Mistake 341 leaves the one barrier out, and the frame is refused. What
+[validation](../00-foundation/06-validation-as-a-test.md) looks at what every shader reads and writes. Mistake 341 leaves the one barrier out, and the frame is refused. What
 lies in buffers behind addresses, the light in steam and rain, validation cannot see. There the only protection is that everybody can count to one.
 
 **Does anybody see that rough surfaces no longer ask?** Films against the reference, 60 frames each, the mean of three with different noise. The numbers are explained
-[here](04-denoising.md#checking-it); smaller is better:
+[here](../05-real-time/05-denoising.md#checking-it); smaller is better:
 
 | | error | coarse | flicker | swim | seen |
 |---|---|---|---|---|---|
@@ -243,7 +243,7 @@ Not even the best case is two for the price of one. The network gets half as slo
 the first semaphore. And it has a price for whoever plays: each picture must go through both halves, and both take longer. So it would reach the screen 3.4 to 4.4 ms later. We had said beforehand that we wanted 8 per cent for no more than 1 ms. So it was not built.
 On a newer card the answer may be another one.
 
-[Validation](../00-foundation/05-validation-as-a-test.md) refused the first attempt at the structures before anything was sent: our barriers for skins name the vertex shader, and a queue that cannot draw has none. Whoever builds this one day has to
+[Validation](../00-foundation/06-validation-as-a-test.md) refused the first attempt at the structures before anything was sent: our barriers for skins name the vertex shader, and a queue that cannot draw has none. Whoever builds this one day has to
 go through all barriers.
 
 ## Further reading

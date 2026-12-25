@@ -105,7 +105,7 @@ a real GPU the symptom would be an occasional one-frame camera jump
 while flying. In this scene the rule is kept by reading the code, which is
 the weakest kind of check. For scenes that remember earlier frames there is
 a better one since then: `--late`, in
-[Skins](../06-moving-worlds/03-skins.md). It does not help here, because the
+[Skins](../06-moving-worlds/04-skins.md). It does not help here, because the
 last frame, the only one in the picture, has no next one to overwrite it.
 
 ## What went wrong

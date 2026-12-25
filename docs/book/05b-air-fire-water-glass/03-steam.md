@@ -4,7 +4,7 @@
 
 Over a pot, over a manhole cover, steam rises, tears into billows and
 dissolves. It is thick fog in a small place, and it moves. Both take away
-what the [fog](11-light-in-the-air.md) was built on. There is no formula any
+what the [fog](02-light-in-the-air.md) was built on. There is no formula any
 more for how much a line of sight hides, and the memory is in trouble as well:
 what was here a frame ago is somewhere else now.
 
@@ -29,7 +29,7 @@ the walls stay where they are. Only the drops move. So the light is not kept in
 the picture, as for the fog, but in the world: around each plume lie 256 cells,
 and each holds the mean light of 48 frames. When the camera turns, nothing has
 to be found again. Plumes that are not in the picture get new light only now and
-then ([The rest of the frame](19-the-rest-of-the-frame.md)).
+then ([The rest of the frame](12-the-rest-of-the-frame.md)).
 
 {{diagram: diagrams/steam-cells.svg}}
 
@@ -37,7 +37,7 @@ then ([The rest of the frame](19-the-rest-of-the-frame.md)).
 
 **The column** is a cone with its tip cut off, three times as wide at the top as
 below. The wind leans it over, and it sways a little. With `wind=1` a
-[gust](../06-moving-worlds/05-fire-and-sparks.md) leans it further, by 30 cm at the top for
+[gust](06-fire-and-sparks.md) leans it further, by 30 cm at the top for
 each metre of height and each metre per second; but only if there is open sky above it, for
 nothing blows over the stove in the bar. Where a line of sight
 enters and leaves such a cone is a quadratic equation, so all 16 steps fall
@@ -119,7 +119,7 @@ takes 3000 steps:
 | the camera inside the steam of the manhole | 0.11 | 1.15 | 15.72 |
 
 In the first version, inside a plume took 1.96 ms, and the light 0.34: the same rays, but for a quarter
-of the threads. It is still a pass with far too few of them, and now runs [beside others](19-the-rest-of-the-frame.md).
+of the threads. It is still a pass with far too few of them, and now runs [beside others](12-the-rest-of-the-frame.md).
 
 **Mistakes made on purpose**, each caught:
 
@@ -129,7 +129,7 @@ of the threads. It is still a pass with far too few of them, and now runs [besid
 | 152 | the fog in front of steam is forgotten | 0.0093 instead of 0.0023 off |
 | 153 | billows do not rise with the clock | 0.081 instead of 0.004 off |
 | 154 | light is remembered however the camera moves | 47 % instead of 12 % off when walking past |
-| 171 | light that has changed is remembered, as in the [fog](11-light-in-the-air.md) | 95 % of the old light in the first frame, instead of none |
+| 171 | light that has changed is remembered, as in the [fog](02-light-in-the-air.md) | 95 % of the old light in the first frame, instead of none |
 | 566 | nobody looks after plumes that are not in the picture | 39 % instead of 3 % off when one has walked and turns round |
 
 ## What went wrong

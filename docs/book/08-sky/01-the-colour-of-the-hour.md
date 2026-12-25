@@ -100,7 +100,7 @@ To see it: `scripts/dev.sh run --scene model --set time_of_day=17.5 --camera 0,1
 
 ## What went wrong
 
-**Fog that forgot.** Fog and steam [remember their light](../05-real-time/11-light-in-the-air.md) over many frames, and forget sooner when it changes. How much it changes was judged for each colour of the sun by itself. A
+**Fog that forgot.** Fog and steam [remember their light](../05b-air-fire-water-glass/02-light-in-the-air.md) over many frames, and forget sooner when it changes. How much it changes was judged for each colour of the sun by itself. A
 setting sun loses its blue first. When next to nothing of it was left, it lost a tenth of that from frame to frame, and the memory was emptied each time, for the sake of light nobody could see. The steam fell into blocks. After sunset it was the other way round: the
 sun was out, nothing seemed to change, and nobody told the fog that the sky was getting darker. Now the change is judged against the light of sun and sky together (mistake 405).
 
