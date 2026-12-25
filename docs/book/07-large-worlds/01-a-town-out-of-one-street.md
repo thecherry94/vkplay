@@ -218,8 +218,7 @@ true for the scene in which it was measured and for no other.
 **So was the first explanation.** A fifth of all lamps are chosen without asking where they are, since [nobody knows what is in the way](../05-real-time/07-one-ray-for-all-lights.md#the-details). With 64 lanes, nearly all of these
 stand in other lanes. Long rays, all for nothing: there the time must go! Kept to 30 metres around, the paths became 0.02 ms faster, and at 15 metres 0.04. It had sounded so good.
 
-**Code that never runs.** The first trial of the view rays took 0.25 ms. The finished ones took 0.35. Wet ground had been added, and the scene was dry, so not a line of it ran. But a shader sets its registers
-aside for the worst that *could* happen. Dry and wet are two shaders now, and dry takes 0.28.
+**Code that never runs.** The first trial of the view rays took 0.25 ms, the finished ones took 0.35, because of wet ground in a dry scene. The story is told in [How a GPU runs a shader](../05-real-time/23-how-a-gpu-runs-a-shader.md#what-went-wrong). With two shaders, dry and wet, it is 0.28.
 
 **The table that was to be small everywhere.** At first, whatever stands in two places was kept once, always. It cost one lane 9 % of its paths to save 13 MiB that nobody missed. The limit came after that.
 

@@ -215,7 +215,7 @@ most of the 0.015 is beams that are blurred, not noise.
 **Is it calm?** In fog, noise becomes large, faint clouds. In
 the lane, five frames of a slow walk towards the bar and four of a turn below
 the umbrellas were compared with the mean of 100 frames of a camera at rest at
-the same place. The table shows [swim](04-denoising.md#checking-it), and *drift*, how far blocks
+the same place. The table shows [swim](24-judging-moving-pictures.md#the-details), and *drift*, how far blocks
 of 32×32 pixels have wandered in the whole film:
 
 | Memory, steps of the blur, candidates | walk: swim, drift | turn: swim, drift |

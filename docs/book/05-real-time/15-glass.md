@@ -239,11 +239,9 @@ The rays had never been the problem. The *code* for them was. We compiled the sh
 
 In the first and in the fourth row, nearly the same rays are sent. What differs is what the shader *might* do.
 
-A thread gets as many registers as the worst place in the whole program needs, whether anybody ever gets there or not, and a path has [much to
-remember](07-one-ray-for-all-lights.md#the-details) while a ray is on its way. A second search in the middle of that needs a ray query of its own, three corners of
-a triangle, a material. All of it must fit beside what the path remembers. What does not fit is written to memory before
-the search and read back after it. On the RTX 3080 each of our path shaders got 128 registers, and the driver tells what went
-to memory:
+Room for what a shader remembers is [handed out for the worst place in the program](23-how-a-gpu-runs-a-shader.md#the-details), whether anybody ever gets there or not. A second search in the middle of a path needs a ray query of its own, three corners of
+a triangle, a material, beside everything the path remembers. On the RTX 3080 each of our path shaders got 128 registers, and this is what
+went to main memory:
 
 | `cs_paths` in the lane | put aside there by each thread | size of the program |
 |---|---|---|
@@ -260,12 +258,12 @@ So the cure is not to ask less often but to ask with less. The arithmetic for a 
 plane, then the rest. It was good for the still lane and too slow with somebody walking through it, 0.37 ms for the paths. Two things were wrong with it.
 
 A plane is not a pane. The front of the vending machine is less than a metre wide, but its plane cuts the whole lane in two, and four rays in ten
-cross it. Of all rays 45 % crossed the plane of some pane, and 2 % went through one. And a GPU works in groups of 32 threads that take each branch together.
-If one of them has to go on, all wait. With 45 % there is always one. So now there is no branch: all sheets are worked out to the end, and what a pane does to the
+cross it. Of all rays 45 % crossed the plane of some pane, and 2 % went through one. With 45 % there is [always one among 32](23-how-a-gpu-runs-a-shader.md#the-details) that has to go on, and all others wait.
+So now there is no branch: all sheets are worked out to the end, and what a pane does to the
 light is looked up afterwards.
 
-And the list stood in the frame's data behind an address, as nearly everything here does. Reading it took longer than calculating with it.
-As a uniform buffer the same list lies in a small memory of its own, close to the arithmetic, made for data that all threads share:
+And the list stood in the frame's data behind an address, as nearly everything here did. Reading it took longer than calculating with it.
+Now it comes from a [uniform buffer](23-how-a-gpu-runs-a-shader.md#the-details):
 
 | paths in the lane with somebody walking, Ray Reconstruction, RTX 3080 | more than without glass |
 |---|---|

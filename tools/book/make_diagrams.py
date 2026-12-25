@@ -12,8 +12,11 @@ Diagrams that only arrange words may be written by hand; the rules for both
 are in docs/book/README.md.
 """
 import math
+import random
 import re
 from pathlib import Path
+
+import reservoirs
 
 WIDTH = 440
 FACTS = {}          # name -> value, for the text of the book
@@ -742,6 +745,55 @@ def two_ways():
     return d
 
 
+def film_noise():
+    """The noise of one of our films by size and speed, and how well our two numbers hear each part of it."""
+    # tools/films/spectrum.py: the passage of the court, our denoiser with DLSS at quality 1, two films with
+    # different random numbers (2026-12-23). Per cent of the mean square.
+    sizes = (2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 256)
+    speeds = (0, 1, 2, 3, 5, 10, 20, 30)
+    noise = ((2.01, 3.43, 9.51, 9.50, 14.24, 8.35, 8.41, 3.95, 3.65, 1.85, 1.31, 0.52, 0.80),
+             (0.70, 1.03, 2.74, 2.59, 3.37, 1.93, 2.00, 0.90, 0.80, 0.37, 0.34, 0.10, 0.11),
+             (0.35, 0.46, 1.14, 0.95, 1.17, 0.62, 0.53, 0.25, 0.19, 0.08, 0.06, 0.02, 0.03),
+             (0.40, 0.40, 0.84, 0.66, 0.79, 0.41, 0.37, 0.16, 0.12, 0.05, 0.04, 0.02, 0.02),
+             (0.47, 0.31, 0.49, 0.32, 0.34, 0.17, 0.14, 0.06, 0.05, 0.02, 0.01, 0.01, 0.01),
+             (0.63, 0.25, 0.26, 0.13, 0.12, 0.05, 0.04, 0.02, 0.01, 0.01, 0.00, 0.00, 0.00),
+             (0.74, 0.24, 0.20, 0.09, 0.07, 0.03, 0.02, 0.01, 0.01, 0.00, 0.00, 0.00, 0.00))
+    shares = {"swim": (10.58, 13.98, 9.49, 14.10, 16.14, 17.72, 17.99), "seen": (75.41, 16.33, 4.68, 2.80, 0.73, 0.05, 0.00)}
+    light, per_degree, broadest = 9.2, 2 * 0.6 * math.tan(math.radians(0.5)) * 1920 / 0.53, 0.5 / 1.5
+
+    def swim(size, hertz):
+        """Means of 8 x 8 pixels, and their change from frame to frame; the mean over all directions of the wave."""
+        part = lambda v: 1 if v == 0 else math.sin(math.pi * v) / (math.pi * v)
+        turned = [part(8 / size * math.cos(a)) * part(8 / size * math.sin(a)) for a in (math.pi / 2 * i / 24 for i in range(24))]
+        return math.sqrt(sum(v * v for v in turned) / len(turned)) * 2 * math.sin(math.pi * hertz / 60)
+
+    d = Drawing(474)
+    left, cell, row = 58, 22, 20
+    for top, name, words, hears in ((44, "swim", "what swim counts", swim),
+                                    (268, "seen", "what an eye sees", lambda size, hertz: eye_sees(max(per_degree / size, broadest), hertz, light))):
+        d.text(0, top - 30, words, "strong view")
+        d.text(0, top - 8, "times a second", "small quiet")
+        d.text(440, top - 8, "share of the number", "small quiet end")
+        heard = [[hears(math.sqrt(a * b), (low + high) / 2) for a, b in zip(sizes, sizes[1:])] for low, high in zip(speeds, speeds[1:])]
+        most = max(map(max, heard))
+        for r, (low, high) in enumerate(zip(speeds, speeds[1:])):
+            y = top + r * row
+            d.text(left - 6, y + 15, f"{low}–{high}", "small quiet end")
+            for i, value in enumerate(heard[r]):
+                if value > 0.02 * most:
+                    d.box(left + i * cell, y, cell, row, "solid view", opacity=f"{0.6 * value / most:.2f}")
+                if noise[r][i] >= 0.05:
+                    d.dot(left + (i + 0.5) * cell, y + row / 2, 2.5 * math.sqrt(noise[r][i]), "solid light")
+            d.text(440, y + 15, f"{shares[name][r]:.0f} %", "small end")
+        d.box(left, top, cell * 13, row * 7, "line thin quiet")
+        for i in (0, 2, 4, 6, 8, 10, 12):
+            d.text(left + i * cell, top + 7 * row + 17, str(sizes[i]), "small quiet middle")
+    d.text(left + 13 * cell, 466, "pixels from one crest to the next", "small quiet end")
+    FACTS["film-noise: per cent of swim and of seen from changes faster than 5 a second"] = tuple(round(sum(shares[n][4:])) for n in ("swim", "seen"))
+    FACTS["film-noise: per cent of the noise, of swim and of seen from changes slower than 1 a second"] = (round(sum(noise[0])), *(round(shares[n][0]) for n in ("swim", "seen")))
+    return d
+
+
 def region_spread():
     """How often the z of a region has which value: noise alone, and the same with every
     region off by a little, half of them up and half down (compare.cpp)."""
@@ -1117,6 +1169,78 @@ def ray_offset():
     return d
 
 
+# What a core of the RTX 3080 has for its threads (NVIDIA, "Ampere GA102 GPU Architecture", pages 11 to 14).
+CORE = {"quarters": 4, "registers": 256 * 1024, "shared": 48 * 1024, "slots": 16}
+BUNDLE = 32
+
+
+def bundles_on_a_core(group, registers, aside):
+    """How many bundles of 32 threads have room on a core at once, for a shader in groups of so many threads, which gets
+    so many registers of 4 bytes per thread and puts so many bytes per thread aside. By registers, by shared memory, and both.
+    The registers lie in four quarters, and a bundle needs all of its own in one of them."""
+    by_registers = CORE["quarters"] * (CORE["registers"] // CORE["quarters"] // (BUNDLE * 4 * registers))
+    groups = CORE["shared"] // (group * aside) if aside else 10 ** 6
+    by_shared = groups * -(-group // BUNDLE)
+    return by_registers, by_shared, min(by_registers, by_shared)
+
+
+def core_bundles():
+    """The shader of the real-time paths on one core, before it was told to remember less and after."""
+    d = Drawing(238)
+    wide = 204.0
+    for left, title, group, registers, aside in ((0, "before", 64, 128, 196), (236, "after", 32, 128, 0)):
+        by_registers, by_shared, room = bundles_on_a_core(group, registers, aside)
+        FACTS[f"core-bundles: {title}: by registers, by shared memory, room for"] = (by_registers, "no limit" if not aside else by_shared, room)
+        per_group = group // BUNDLE
+        d.text(left, 14, title, "strong")
+        d.text(left, 33, f"groups of {group}, {aside or 'no'} bytes aside", "small quiet")
+        # The slots, those of a group side by side.
+        for i in range(CORE["slots"]):
+            x, y = left + (i % 8) * 25.6 - (i % per_group) * 3, 46 + (i // 8) * 30
+            d.box(x, y, 22, 24, "solid view" if i < room else "line thin quiet", 3)
+        d.text(left, 124, f"{room} bundles of {BUNDLE} threads", "view")
+
+        kilo = 1024.0
+        used = room * BUNDLE * 4 * registers / kilo
+        scale = wide / (CORE["registers"] / kilo)
+        d.text(left, 150, f"registers: {num(used)} of {CORE['registers'] // 1024} KB", "small")
+        d.box(left, 156, used * scale, 14, "solid view")
+        d.box(left, 156, wide, 14, "line thin quiet")
+
+        one = group * aside / kilo
+        groups = room // per_group
+        scale = wide / (CORE["shared"] / kilo)
+        d.text(left, 196, f"shared memory: {num(one * groups)} of {CORE['shared'] // 1024} KB", "small")
+        for i in range(groups if aside else 0):
+            d.box(left + i * one * scale, 202, one * scale - 1.5, 14, "solid light")
+        d.box(left, 202, wide, 14, "line thin quiet")
+        if aside:
+            d.box(left + groups * one * scale, 202, one * scale, 14, "line thin dash light")
+            d.text(left + wide, 233, "a fourth group", "small light end")
+            FACTS["core-bundles: KB a further group would need, and KB that are left"] = (round(one, 2), round(CORE["shared"] / kilo - groups * one, 2))
+    return d
+
+
+def one_of_32():
+    """If each thread for itself has a certain chance of a detour, how often does a bundle have to make it?"""
+    d = Drawing(276)
+    c = Chart(d, 50, 26, 380, 190, (0, 50), (0, 1))
+    c.axes((0, 10, 20, 30, 40, 50), (0, 0.25, 0.5, 0.75, 1), lambda v: f"{v} %", lambda v: f"{100 * v:.0f} %")
+    bundle = lambda percent: 1 - (1 - percent / 100) ** BUNDLE
+    c.curve(bundle, "line view")
+    c.curve(lambda percent: percent / 100, "line thin dash quiet", 1)
+    d.text(c.x(6), c.y(0.66), "a bundle of 32 takes it", "view")
+    d.text(c.x(33), c.y(0.27), "a thread takes it", "quiet")
+    for percent, words in ((2, "through a pane"), (45, "through the plane of one")):
+        d.dot(c.x(percent), c.y(bundle(percent)), 4.5, "solid light")
+        d.text(c.x(percent) + (9 if percent < 25 else 0), c.y(bundle(percent)) + (12 if percent < 25 else 20), words, "small light" + ("" if percent < 25 else " end"))
+    for percent in (1, 2, 5, 10, 45):
+        FACTS[f"one-of-32: {percent} % of the threads, per cent of the bundles"] = round(100 * bundle(percent), 1)
+    d.text(50, 14, "how often a branch is taken", "small quiet")
+    d.text(430, 266, "share of all threads that need it", "small quiet end")
+    return d
+
+
 def path_times():
     # One sample per pixel at 1280x720 in Sponza (nave), in ms: the RTX 2000 Ada, the RTX 3080.
     rows = (("the reference", 9.0, 4.9),
@@ -1328,6 +1452,165 @@ def lamp_angles():
         factor = distance ** 2 / math.cos(math.radians(turned))
         d.text(x, 16, name, "small strong middle")
         d.text(x, floor + 18, f"density × {factor:.0f}", "small middle")
+    return d
+
+
+def a_trous():
+    """The four passes of denoise.slang for one pixel, in one direction: who is read, and how much each counts in the end."""
+    d = Drawing(268)
+    step, middle, base, row = 11.6, 258, 62, 40
+    passes = (1, 2, 4, 8)                                       # the spacing of each
+    x = lambda i: middle + i * step
+    read = [{0}]                                                # from the result back to the noisy picture
+    for spacing in reversed(passes):
+        read.append({i + s * spacing for i in read[-1] for s in (-1, 0, 1)})
+    weights = {0: 1.0}
+    for spacing in passes:
+        spread = {}
+        for i, w in weights.items():
+            for s, share in ((-1, 0.25), (0, 0.5), (1, 0.25)):
+                spread[i + s * spacing] = spread.get(i + s * spacing, 0) + w * share
+        weights = spread
+    reach = max(weights)
+    for i, w in weights.items():
+        h = 46 * w / max(weights.values())
+        d.box(x(i) - 4, base - 8 - h, 8, h, "solid light")
+    y = lambda level: base + (len(passes) - level) * row        # level 4: the noisy picture, 0: the result
+    for level in range(len(passes)):
+        spacing = passes[len(passes) - 1 - level]
+        for i in sorted(read[level]):
+            for s in (-1, 0, 1):
+                d.line(x(i), y(level), x(i + s * spacing), y(level + 1), "line thin" + (" view" if level == 0 else " quiet"))
+        d.text(0, (y(level) + y(level + 1)) / 2 + 5, f"{spacing} apart", "small quiet")
+    for level, used in enumerate(read):
+        for i in range(-reach, reach + 1):
+            if level and i not in used:
+                d.dot(x(i), y(level), 1.4, "solid faint")
+        for i in sorted(used):
+            d.dot(x(i), y(level), 4 if level == 0 else 3, "solid view" if level < 2 else "solid")
+    d.text(0, 14, "how much each", "small light")
+    d.text(0, 31, "counts in the end", "small light")
+    d.text(middle, y(0) + 24, "one pixel of the result", "small view middle")
+    FACTS["a-trous: pixels reached to each side, reads in two directions, pixels of the square"] = (reach, 9 * len(passes), (2 * reach + 1) ** 2)
+    FACTS["a-trous: per cent that the middle counts, and the outermost, in one direction"] = (round(100 * weights[0], 1), round(100 * weights[reach], 2))
+    return d
+
+
+def alias_slots(powers):
+    """The alias table of environment.cpp for these powers: each slot's own share, and who has the rest of it."""
+    count, total = len(powers), sum(powers)
+    share = [p * count / total for p in powers]
+    own, other = [1.0] * count, list(range(count))
+    small, large = [i for i in range(count) if share[i] < 1], [i for i in range(count) if share[i] >= 1]
+    while small and large:
+        s, l = small.pop(), large[-1]
+        own[s], other[s] = share[s], l
+        share[l] -= 1 - share[s]
+        if share[l] < 1:
+            small.append(large.pop())
+    return own, other
+
+
+def alias_table():
+    """Five lamps and the table that chooses among them in one step."""
+    powers = (1, 2, 3, 5, 9)
+    own, other = alias_slots(powers)
+    count, mean = len(powers), sum(powers) / len(powers)
+    really = [(own[i] + sum(1 - own[s] for s in range(count) if other[s] == i and s != i)) / count for i in range(count)]
+    assert all(abs(r - p / sum(powers)) < 1e-12 for r, p in zip(really, powers))
+    d = Drawing(232)
+    unit, floor, wide = 18.0, 194, 28
+    kinds = ("wash view",) * 3 + ("wash normal", "wash light")
+    names = ("view",) * 3 + ("normal", "light")
+    d.text(0, 14, "five lamps", "strong")
+    d.text(232, 14, "five slots, all alike", "strong")
+    for i, p in enumerate(powers):
+        x = 4 + i * 36
+        d.box(x, floor - p * unit, wide, p * unit, kinds[i])
+        d.text(x + wide / 2, floor + 18, str(i + 1), f"small middle {names[i]}")
+        d.text(x + wide / 2, floor - p * unit - 5, str(p), "small quiet middle")
+    d.line(0, floor - mean * unit, 182, floor - mean * unit, "line thin dash quiet")
+    d.text(0, floor - mean * unit - 6, "mean", "small quiet")
+    left, tall, broad = 236, mean * unit * 1.9, 34
+    for i in range(count):
+        x = left + i * 41
+        h = own[i] * tall
+        d.box(x, floor - h, broad, h, kinds[i])
+        d.text(x + broad / 2, floor - h / 2 + 5, str(i + 1), f"middle {names[i]}")
+        if own[i] < 1:
+            d.box(x, floor - tall, broad, tall - h, kinds[other[i]])
+            d.text(x + broad / 2, floor - h - (tall - h) / 2 + 5, str(other[i] + 1), f"middle {names[other[i]]}")
+        d.box(x, floor - tall, broad, tall, "line thin")
+        d.text(x + broad / 2, floor + 18, str(i + 1), "small quiet middle")
+    number = 0.18
+    slot = int(number * count)
+    rest = number * count - slot
+    x, y = left + slot * 41, floor - rest * tall
+    d.line(x - 5, y, x + broad + 5, y, "line")
+    d.dot(x - 5, y, 3.5)
+    d.text(436, 230, f"{number} · {count} = {num(number * count)}: slot {slot + 1}, at {num(rest)}, lamp {other[slot] + 1 if rest > own[slot] else slot + 1}", "small end")
+    FACTS["alias-table: own share and the other of each slot"] = [(round(o, 2), a + 1) for o, a in zip(own, other)]
+    return d
+
+
+def reservoir_family():
+    """From whom two neighbours have their samples, if each pixel asks its own past and two pixels beside it in every frame."""
+    d = Drawing(272)
+    columns, frames, reach, step, row = 29, 6, 4, 15.0, 38
+    draw = random.Random(4).random
+    asked = [[[i, *(min(max(i + int(draw() * (2 * reach + 1)) - reach, 0), columns - 1) for _ in range(2))] for i in range(columns)] for _ in range(frames)]
+    x, y = (lambda i: 10 + i * step), (lambda f: 30 + f * row)
+    mine = {side: [set() for _ in range(frames)] for side in "ab"}
+    first = columns // 2
+    mine["a"][-1], mine["b"][-1] = {first}, {first + 1}
+    for family in mine.values():
+        for f in range(frames - 1, 0, -1):
+            for i in family[f]:
+                family[f - 1] |= set(asked[f][i])
+    who = lambda f, i: ("normal" if i in mine["b"][f] else "view") if i in mine["a"][f] else "light" if i in mine["b"][f] else None
+    for f in range(1, frames):
+        for i in range(columns):
+            if who(f, i):
+                for source in sorted(set(asked[f][i])):
+                    d.line(x(i), y(f), x(source), y(f - 1), f"line thin {who(f, i)}")
+    for f in range(frames):
+        for i in range(columns):
+            if who(f, i):
+                d.dot(x(i), y(f), 4.5, f"solid {who(f, i)}")
+            else:
+                d.dot(x(i), y(f), 2, "solid faint")
+    d.text(0, 14, f"{frames - 1} frames ago", "small quiet")
+    d.text(0, y(frames - 1) + 24, "now", "small quiet")
+    left, right = x(first), x(first + 1)
+    d.text(left - 8, y(frames - 1) + 24, "one pixel", "small view end")
+    d.text(right + 8, y(frames - 1) + 24, "its neighbour", "small light")
+    d.text(440, 14, "green: ancestors of both", "small normal end")
+    a, b = mine["a"][0], mine["b"][0]
+    FACTS["reservoir-family: ancestors in the first frame, of the one, of the other, of both"] = (len(a), len(b), len(a & b))
+    return d
+
+
+def reservoir_floor():
+    """The floor of reservoirs.py as two ways to choose a lamp show it, in one frame and as a mean of 32."""
+    floor = reservoirs.Floor(1)
+    d = Drawing(454)
+    x = lambda i: 6 + i * 428 / (reservoirs.PIXELS - 1)
+    tall, most = 74, 3.2 * floor.mean
+    top = 22
+    for words, how, color in (("each pixel looks at 4 lamps", {}, "view"), ("and at its past and 4 neighbours", {"cap": 20, "neighbours": 4}, "light")):
+        shown = reservoirs.film(floor, 32, **how)
+        d.text(0, top - 8, words, f"strong {color}")
+        for name, picture in (("one frame", shown[-1]), ("mean of 32 frames", [sum(v) / len(shown) for v in zip(*shown)])):
+            y = lambda v: top + tall - min(v, most) / most * tall
+            d.line(6, top + tall, 434, top + tall, "line thin faint")
+            d.path([(x(i), y(v)) for i, v in enumerate(floor.truth)], "line thin quiet")
+            d.path([(x(i), y(v)) for i, v in enumerate(picture)], f"line {color}")
+            d.text(434, top + 8, name, "small quiet end")
+            off = lambda n: 100 * math.sqrt(sum((sum(picture[i + k] - floor.truth[i + k] for k in range(n)) / n / floor.mean) ** 2 for i in range(0, len(picture), n)) / (len(picture) / n))
+            FACTS[f"reservoir-floor: {words}, {name}: pixels and blocks of 16 are off by, per cent"] = (round(off(1)), round(off(16)))
+            top += tall + 20
+        top += 28
+    d.text(434, 446, "12.8 metres of floor; thin: the truth", "small quiet end")
     return d
 
 
@@ -2531,9 +2814,10 @@ DIAGRAMS = {
     "mipmaps": mipmaps, "microfacets": microfacets, "ggx": ggx, "hidden-facets": hidden_facets, "fresnel": fresnel,
     "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs, "vertex-words": vertex_words,
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
-    "path-times": path_times, "frame-side-by-side": frame_side_by_side, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles,
-    "chosen-directions": chosen_directions, "two-ways": two_ways, "region-spread": region_spread, "eye-speeds": eye_speeds,
-    "path-rays": path_rays,
+    "core-bundles": core_bundles, "one-of-32": one_of_32,
+    "path-times": path_times, "frame-side-by-side": frame_side_by_side, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles, "a-trous": a_trous, "alias-table": alias_table,
+    "chosen-directions": chosen_directions, "two-ways": two_ways, "region-spread": region_spread, "eye-speeds": eye_speeds, "film-noise": film_noise,
+    "path-rays": path_rays, "reservoir-family": reservoir_family, "reservoir-floor": reservoir_floor,
     "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "pane": pane, "sheet": sheet, "rain-rooms": rain_rooms,
     "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend, "bent-way": bent_way, "footfalls": footfalls,
     "shadow-split": shadow_split, "shadow-way": shadow_way,

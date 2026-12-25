@@ -41,7 +41,7 @@ it shows what such a filter has to know.
 
 **The running mean.** Frame n counts 1/n, so the first frames give an exact
 mean instead of a slow start. From 32 frames on, old ones fade. A longer memory brings
-nothing, as the films [below](#checking-it) show.
+nothing, as [films](#checking-it) show.
 
 **Reading between pixels.** A moving camera makes the place in the previous
 picture fall between pixels, and what is read there in every frame is blurred a
@@ -73,7 +73,11 @@ That case is left to [the past of moving things](../06-moving-worlds/02-the-past
 
 **The à-trous filter** ("with holes"). Nine pixels are averaged, then nine with twice the
 distance, and so on. Four passes reach 15 pixels in every direction with 36
-reads; a square of that size would have 961. A neighbour counts less if it
+reads; a square of that size would have 961.
+
+{{diagram: diagrams/a-trous.svg}}
+
+That is one direction, on an even wall. A neighbour counts less if it
 lies in another plane, faces another way, has another roughness, or differs
 in brightness by more than the noise explains. Where there is no noise,
 nothing is blurred.
@@ -165,121 +169,17 @@ shadows. Later chapters have added to it: at 1280x720 it now takes 4.53 ms in th
 the [night lane](10-a-street-at-night.md).
 
 **Is it calm?** A person who flew through the court said it looked "like when you are
-mildly hallucinating". We had judged single pictures, and there all was well. That is how we
-learned about swim.
+mildly hallucinating". We had judged single pictures, and there all was well. Since then films are judged, and how that is done
+has [a chapter of its own](24-judging-moving-pictures.md). It has two numbers. Swim is how much blocks of 8×8 pixels change from
+frame to frame beyond what is right, in steps of 255. Seen is how much of all wrong changes an eye notices, and 1 is just visible.
 
-{{figure: figures/05-swim.png}}
-
-So from here on films are judged. What is right can be known in two ways:
-
-- `tools/films/films.py` films a flight and calculates the correct picture of the same 60
-  frames, one second, with 1000 paths per pixel. That needs the GPU, and shows faults of every kind.
-- `realtime_on_cpu --noise` calculates the same film twice, with different random numbers.
-  What differs is noise. That needs no truth and no GPU, but a fault that both films share
-  stays unseen. So does the noise of fog, steam and the light on raindrops, whose random numbers
-  depend on the frame alone.
-  With `--film` it keeps both films, and `tools/films/noise.py` tells how much of the noise an eye sees.
-
-**Swim** is the older and simpler number. The picture is averaged over blocks of 8×8 pixels, which
-removes fine grain and keeps patches. Swim is how much a block changes from one
-frame to the next beyond what is right, in steps of 255. The two ways
-give different numbers and are not to be compared with each other. In the film from which the figure above comes,
-swim is 4.66; with [lamps chosen on purpose](06-choosing-lamps.md) it is 2.90.
-
-It has two faults. It looks at neighbouring frames only, but a patch that takes half a second to come
-and go hardly changes from one frame to the next, and those are the ones we complained about. And it
-looks at a place on the *screen*. When the camera turns, the wall glides past that place, and a
-joint between two bricks that is a little too bright changes the number in every frame, though it
-sticks to the wall and nobody would say that it crawls.
-
-**Seen** is the number we trust more. It asks three questions about every wrong change.
-
-*Where is the eye?* It follows what it looks at. So every frame is first shifted to where things
-stand in the frame in the middle, for which one picture of distances is enough. What is wrong and
-sticks to a wall then stands still.
-
-{{code: tools/films/follow.py#follow}}
-
-*How large and how fast is it?* The difference between film and truth is taken apart into
-waves, over the picture and over the second. The eye is not equally good at all of them. This has been
-measured with patterns that people just about saw, and castleCSF puts eighteen such studies into one
-formula. The slow channel of the eye sees what rests, the fast one what flickers.
-
-{{diagram: diagrams/eye-speeds.svg}}
-
-{{code: tools/films/eye.py#sensitivity}}
-
-*How bright is it there?* The eye sees shares of the light, not steps of 255. The same three steps are twice as visible on
-a dark wall as on a bright one. But in the dark the eye is worse altogether.
-
-All of it depends on how large a pixel is for the eye. We assume 24 inches at arm's length:
-
-{{code: tools/films/eye.py#viewer}}
-
-Each wave is then multiplied by the eye's sensitivity for its size, speed and light, the squares of all are added up, and the root is
-taken. The result is in units of what can just be seen: a flickering pattern that a person finds in half of all
-trials reads 1.
-
-{{code: tools/films/eye.py#wrong-changes}}
-
-{{figure: figures/05-seen.png}}
-
-    films.py film chance --clip gallery -- renderer=2 upscaler=2 quality=1 lights=0
-    films.py film now --clip gallery -- renderer=2 upscaler=2 quality=1
-    films.py map chance now --clip gallery
-
-*Is it the better number?* On calculated films the answers are known, and
-{{file: tools/films/test_eye.py}} asks for them. Patches that
-creep over a wall are 5.8 times as visible as the same ones flickering 30 times a second; swim finds them almost 50 times
-as calm. A wrong shadow that sticks to a wall while the camera walks past reads 0.4, one that creeps over it 24.
-
-On real films we know some orders beforehand. A picture upscaled from more pixels has had more paths. A mean of 8
-frames is noisier than one of 32. Lamps found by chance are noisier than lamps chosen on purpose. Here are both numbers for the
-passage and for the shop in the night lane, on an RTX 3080. All rows but the last are our denoiser with DLSS behind it. They are means of two films
-with different random numbers, except for the lane's first and last two rows:
-
-| | passage: swim | seen | lane: swim | seen |
-|---|---|---|---|---|
-| all pixels drawn, 1280×720 | 2.45 | 12.7 | 2.82 | 15.9 |
-| 44 % of them, two thirds each way: *the usual* | 2.96 | 15.8 | 3.26 | 18.8 |
-| 25 % of them | 3.31 | 28.6 | **3.11** | 29.7 |
-| the usual, but a memory of 8 frames, not 32 | **2.87** | 18.2 | **3.17** | 20.8 |
-| the usual, but lamps by chance | 4.64 | 35.7 | 4.11 | 33.9 |
-| Ray Reconstruction | 1.82 | 11.5 | 1.97 | 15.0 |
-
-Three times swim calls calmer what must be noisier (bold). Seen has all of them in the right order.
-
-That the difference is noise can be shown without a truth, too. Two films of the passage with different random numbers differ by 1.48 in swim
-with the long memory and by 1.57 with the short one, almost the same. An eye sees 11.2 and 15.0. More than
-nine tenths of that (of the squares) is slower than 3 times per second: patches that come and go, as we were told. A longer memory
-does not help further: with 60 frames an eye sees 15.9 in the passage.
-
-The truth of this table had only 200 paths per pixel. Its own noise reads 8.0 in the passage and 10.9 in the lane, and
-is in every row, as the root of the sum of squares. With 1000, the usual number, it would be 3.6 in the passage.
-
-How much of `seen` is noise can be told without a truth as well. From K films with different random numbers one gets K − 1 independent
-numbers, and so their spread:
-
-{{code: tools/films/noise.py#apart}}
-
-[Choosing lamps](06-choosing-lamps.md#checking-it) uses that to ask what calmer light would bring.
-
-What the number does not know: noise in the hue alone, noise that hides in a pattern, and where people look. Things
-that move by themselves are not followed, nor is what glides past in a mirror. And it is the root of a mean of squares, so the worst places decide: one
-hundredth of the pixels holds 44 % of it. A few percent between two settings need several films with other random
-numbers: lamps by chance read 37.6 and 33.8.
+A longer memory calms the picture up to 32 frames, and no further. In the covered passage, with DLSS behind our filter, an eye sees 18.2 with a memory of
+8 frames, 15.8 with 32 and 15.9 with 60.
 
 To look at it: views 12 to 14 (filtered light), 15 (frames in the mean), 16
 (remaining noise), 17 (distance to what is mirrored).
 
 ## What went wrong
-
-**A yardstick for the screen, not for the wall.** We blamed swim for looking at neighbouring frames only, and
-built a number with all speeds in it. In the passage it read 35.6, and it still found a memory of 8 frames calmer than one of 32
-(34.8). The mistake was another one. The camera turns by 24 degrees in that second, so all that is wrong and sticks to
-a wall passes by, and that was most of the number, of the old one as well: following the wall leaves 0.98 of a swim of 2.95,
-and 15.8 of 35.6. Only then did the order come out right. Until then our films had measured first how wrong a wall was, and only then how much
-it crawled.
 
 **A past that was not the last frame.** Motion vectors say where a point was *one* frame ago. Who
 switched the denoiser off in the panel, walked on and switched it on again gave it a past from
@@ -362,7 +262,3 @@ a long lens (`--fov 11`): few pixels, but as fine as in the real picture.
   Global Illumination Filtering*, HPG 2010
 - D. Zhdan, *ReBLUR: A Hierarchical Recurrent Denoiser*, Ray Tracing Gems II,
   2021
-- M. Ashraf, R. Mantiuk, A. Chapiro, S. Wuerger, *castleCSF: A contrast sensitivity function of color, area,
-  spatiotemporal frequency, luminance and eccentricity*, Journal of Vision, 2024: how well the eye sees what
-- R. Mantiuk and others, *ColorVideoVDP: A visual difference predictor for image, video and display distortions*,
-  SIGGRAPH 2024: the same formula in a complete model of the eye, with colour and with patterns that hide noise

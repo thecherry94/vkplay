@@ -253,7 +253,7 @@ In the dark room with two lamps, one gliding along, everything at its own speed 
 | pulled gently | 10.9 | 2.2 | 0.17 |
 
 In the [night lane](../05-real-time/10-a-street-at-night.md),
-where there is far more noise, the pull raises [swim](../05-real-time/04-denoising.md#checking-it)
+where there is far more noise, the pull raises [swim](../05-real-time/24-judging-moving-pictures.md#the-details)
 from 1.14 to 1.18, half the certainty to 1.22. For a lamp
 four times as fast, the pull is no help: 6.4 frames instead of 5.8, because a change that
 is met half way is recognised later as certain.

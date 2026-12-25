@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 276">
+<path class="line thin faint" d="M50 216L430 216"/>
+<text class="small quiet end" x="43" y="221">0 %</text>
+<path class="line thin faint" d="M50 168.5L430 168.5"/>
+<text class="small quiet end" x="43" y="173.5">25 %</text>
+<path class="line thin faint" d="M50 121L430 121"/>
+<text class="small quiet end" x="43" y="126">50 %</text>
+<path class="line thin faint" d="M50 73.5L430 73.5"/>
+<text class="small quiet end" x="43" y="78.5">75 %</text>
+<path class="line thin faint" d="M50 26L430 26"/>
+<text class="small quiet end" x="43" y="31">100 %</text>
+<path class="line thin quiet" d="M50 216L50 221"/>
+<text class="small quiet middle" x="50" y="236">0 %</text>
+<path class="line thin quiet" d="M126 216L126 221"/>
+<text class="small quiet middle" x="126" y="236">10 %</text>
+<path class="line thin quiet" d="M202 216L202 221"/>
+<text class="small quiet middle" x="202" y="236">20 %</text>
+<path class="line thin quiet" d="M278 216L278 221"/>
+<text class="small quiet middle" x="278" y="236">30 %</text>
+<path class="line thin quiet" d="M354 216L354 221"/>
+<text class="small quiet middle" x="354" y="236">40 %</text>
+<path class="line thin quiet" d="M430 216L430 221"/>
+<text class="small quiet middle" x="430" y="236">50 %</text>
+<path class="line thin quiet" d="M50 216L430 216"/>
+<path class="line view" d="M50 216L52.1 199.8L54.2 185L56.3 171.4L58.4 158.9L60.6 147.4L62.7 137L64.8 127.4L66.9 118.6L69 110.5L71.1 103.1L73.2 96.4L75.3 90.2L77.4 84.6L79.6 79.4L81.7 74.7L83.8 70.4L85.9 66.4L88 62.8L90.1 59.5L92.2 56.5L94.3 53.8L96.4 51.3L98.6 49L100.7 46.9L102.8 45L104.9 43.3L107 41.7L109.1 40.2L111.2 38.9L113.3 37.7L115.4 36.6L117.6 35.7L119.7 34.8L121.8 33.9L123.9 33.2L126 32.5L128.1 31.9L130.2 31.4L132.3 30.8L134.4 30.4L136.6 30L138.7 29.6L140.8 29.2L142.9 28.9L145 28.6L147.1 28.4L149.2 28.2L151.3 27.9L153.4 27.8L155.6 27.6L157.7 27.4L159.8 27.3L161.9 27.2L164 27L166.1 26.9L168.2 26.8L170.3 26.8L172.4 26.7L174.6 26.6L176.7 26.6L178.8 26.5L180.9 26.4L183 26.4L185.1 26.4L187.2 26.3L189.3 26.3L191.4 26.3L193.6 26.2L195.7 26.2L197.8 26.2L199.9 26.2L202 26.2L204.1 26.1L206.2 26.1L208.3 26.1L210.4 26.1L212.6 26.1L214.7 26.1L216.8 26.1L218.9 26.1L221 26.1L223.1 26L225.2 26L227.3 26L229.4 26L231.6 26L233.7 26L235.8 26L237.9 26L240 26L242.1 26L244.2 26L246.3 26L248.4 26L250.6 26L252.7 26L254.8 26L256.9 26L259 26L261.1 26L263.2 26L265.3 26L267.4 26L269.6 26L271.7 26L273.8 26L275.9 26L278 26L280.1 26L282.2 26L284.3 26L286.4 26L288.6 26L290.7 26L292.8 26L294.9 26L297 26L299.1 26L301.2 26L303.3 26L305.4 26L307.6 26L309.7 26L311.8 26L313.9 26L316 26L318.1 26L320.2 26L322.3 26L324.4 26L326.6 26L328.7 26L330.8 26L332.9 26L335 26L337.1 26L339.2 26L341.3 26L343.4 26L345.6 26L347.7 26L349.8 26L351.9 26L354 26L356.1 26L358.2 26L360.3 26L362.4 26L364.6 26L366.7 26L368.8 26L370.9 26L373 26L375.1 26L377.2 26L379.3 26L381.4 26L383.6 26L385.7 26L387.8 26L389.9 26L392 26L394.1 26L396.2 26L398.3 26L400.4 26L402.6 26L404.7 26L406.8 26L408.9 26L411 26L413.1 26L415.2 26L417.3 26L419.4 26L421.6 26L423.7 26L425.8 26L427.9 26L430 26"/>
+<path class="line thin dash quiet" d="M50 216L430 121"/>
+<text class="view" x="95.6" y="90.6">a bundle of 32 takes it</text>
+<text class="quiet" x="300.8" y="164.7">a thread takes it</text>
+<circle class="solid light" cx="65.2" cy="125.5" r="4.5"/>
+<text class="small light" x="74.2" y="137.5">through a pane</text>
+<circle class="solid light" cx="392" cy="26" r="4.5"/>
+<text class="small light end" x="392" y="46">through the plane of one</text>
+<text class="small quiet" x="50" y="14">how often a branch is taken</text>
+<text class="small quiet end" x="430" y="266">share of all threads that need it</text>
+</svg>
