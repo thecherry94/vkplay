@@ -8,11 +8,11 @@ hierarchies. The shaders are written in Slang, which looks like C with
 vectors built in.
 
 **Mathematics.** School geometry, sine and cosine, and some idea of
-vectors and matrices. Two things carry most of the book: the *dot
+vectors and matrices. Three things carry most of the book. The *dot
 product* of two vectors of length one is the cosine of the angle between
-them, and a 4×4 matrix can turn, scale and move a point in one
-multiplication. If those two sentences are familiar, you know enough to
-start. Part 2 speaks of averages over all directions. You can follow the
+them. Their *cross product* is a third vector at right angles to both. And
+a 4×4 matrix can turn, scale and move a point in one multiplication. If
+those sentences are familiar, you know enough to start. Part 2 speaks of averages over all directions. You can follow the
 argument there without calculus; from part 4 on, some will help.
 
 **Vulkan.** No earlier knowledge is assumed, but this is not a reference.

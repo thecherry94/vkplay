@@ -108,7 +108,9 @@ was written around the wrong belief.
 ## Further reading
 
 - Kenichiro Yasutomi, Kentaro Suzuki, Hajime Uchimura, "Driving Toward Reality:
-  Physically Based Tone Mapping and Perceptual Fidelity in Gran Turismo 7", 2025
+  Physically Based Tone Mapping and Perceptual Fidelity in Gran Turismo 7", 2025, in this course:
+  <https://blog.selfshadow.com/publications/s2025-shading-course/>
 - Khronos PBR Neutral tone mapper: <https://github.com/KhronosGroup/ToneMapping>
-- Krzysztof Narkowicz, "ACES Filmic Tone Mapping Curve", 2016
+- Krzysztof Narkowicz, "ACES Filmic Tone Mapping Curve", 2016:
+  <https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/>
 - Reinhard et al., "Photographic Tone Reproduction for Digital Images", 2002

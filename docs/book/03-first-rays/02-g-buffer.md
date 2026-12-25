@@ -217,7 +217,8 @@ test](../00-foundation/05-validation-as-a-test.md#the-details).
 ## Further reading
 
 - Cigolle et al., "A Survey of Efficient Representations for Independent
-  Unit Vectors", Journal of Computer Graphics Techniques, 2014
+  Unit Vectors", Journal of Computer Graphics Techniques, 2014:
+  <https://jcgt.org/published/0003/02/01/>
 - Saito and Takahashi, "Comprehensible Rendering of 3-D Shapes",
   SIGGRAPH 1990, where the name G-buffer comes from
 - Vulkan specification, "Synchronization and Cache Control"

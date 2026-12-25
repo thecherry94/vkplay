@@ -85,7 +85,9 @@ flight may still use its images.
 created for it. The presenter stays "stale" and the loop waits for events
 instead of spinning.
 
-**Present mode** is FIFO (vsync): always available, no tearing, and the
+**Present mode** is FIFO, better known as vsync: finished pictures wait in line,
+and the display takes one at each refresh. It is always available, never shows
+half of one picture and half of the next, and the
 frame rate is capped at the display's. (`--present mailbox` or `immediate`
 asks for another one, where the driver has it.) To measure performance we [leave the
 window out](../02-real-scenes/01-without-a-window.md) instead.

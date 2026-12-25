@@ -305,7 +305,9 @@ The one that asked a question about physics did.
 - glTF 2.0 specification, appendix B
 - Ashikhmin and Shirley, "An Anisotropic Phong BRDF Model", 2000
 - Walter et al., "Microfacet Models for Refraction through Rough Surfaces", 2007
-- Heitz, "Understanding the Masking-Shadowing Function in Microfacet-Based BRDFs", 2014
+- Heitz, "Understanding the Masking-Shadowing Function in Microfacet-Based BRDFs", 2014:
+  <https://jcgt.org/published/0003/02/03/>
 - "Physically Based Rendering in Filament", the documentation of Google's
   renderer: <https://google.github.io/filament/main/filament.html>
-- Kulla and Conty, "Revisiting Physically Based Shading at Imageworks", 2017
+- Kulla and Conty, "Revisiting Physically Based Shading at Imageworks", 2017, in this course:
+  <https://blog.selfshadow.com/publications/s2017-shading-course/>

@@ -58,8 +58,8 @@ separate, more expensive part that has to be switched on, through the
 **What it still does not look at** is what shaders do. (This part is about a
 kind of work that begins in [part
 3](../03-first-rays/01-acceleration-structures.md#the-details): shaders that
-calculate without drawing. Starting one is a *dispatch*, and a pass made of
-such work is a *compute pass*. Come back when you have met them.) Copies, clears and drawing name the images they
+calculate without drawing. Starting such a shader is a *dispatch*, and a pass
+made of such work is a *compute pass*. Come back when you have met them.) Copies, clears and drawing name the images they
 touch, but a shader may read and write any pixel of an image that is bound, or none, and the layer cannot know which. Its
 setting `syncval_shader_accesses_heuristic` makes it assume the worst: that each dispatch touches every pixel of whatever its
 shader mentions. Then it notices a missing barrier between two compute passes. It also objects to dispatches that write

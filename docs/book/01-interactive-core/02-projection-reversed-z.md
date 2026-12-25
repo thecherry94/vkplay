@@ -63,9 +63,9 @@ near / distance, which reaches 0 only at infinity.
 
 **The matrix.** Let fov_y be the angle the lens opens from top to bottom and
 f = 1 / tan(fov_y / 2). Let a be the image's width divided by its height, and n
-the distance of the near plane, before which nothing is drawn. A point (x, y, z)
-in *view space*, the camera's own frame, that lies in front of the camera (so
-z is negative) becomes
+the distance of the near plane, before which nothing is drawn. *View space* is
+the camera's own frame. A point (x, y, z) in it that lies in front of the camera
+(so z is negative) becomes
 
     x_clip = x · f / a
     y_clip = −y · f

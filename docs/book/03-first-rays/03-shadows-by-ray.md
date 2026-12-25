@@ -176,8 +176,8 @@ Two faults were in the renderer after all, and no test found either:
   Self-Intersection", Ray Tracing Gems, chapter 6, 2019
 - Martin Roberts, "The Unreasonable Effectiveness of Quasirandom
   Sequences", 2018, the R2 sequence
-- Microsoft, "Timeout detection and recovery (TDR)", Windows driver
-  documentation
+- Microsoft, "Timeout detection and recovery (TDR)":
+  <https://learn.microsoft.com/en-us/windows-hardware/drivers/display/timeout-detection-and-recovery>
 - Vulkan specification, chapter "Ray Traversal", and the extension
   `VK_KHR_ray_query`
 - Haines and Akenine-Möller (editors), Ray Tracing Gems, 2019, free online

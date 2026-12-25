@@ -21,8 +21,8 @@ waits only when it would otherwise overtake the GPU.
 
 ## The details
 
-**What drops out.** No window system is initialised, no surface or
-swapchain is created, the swapchain extension is not enabled, and the
+**What drops out.** No window system is initialised, no surface (Vulkan's
+side of a window) and no swapchain is created, the swapchain extension is not enabled, and the
 GPU is not asked whether it can present. A GPU without any display
 support would do.
 

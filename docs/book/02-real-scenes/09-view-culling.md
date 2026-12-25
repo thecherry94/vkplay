@@ -10,7 +10,7 @@ before they are drawn saves that work.
 ## The idea
 
 What a camera sees is a pyramid with its tip in the lens, cut off where the
-near plane is. Its name is **frustum**. Each object gets a box around it when
+near plane is. This shape is called a **frustum**. Each object gets a box around it when
 it is loaded. If the box lies entirely on the outer side of any one of
 the pyramid's faces, the object cannot be visible and is not drawn.
 

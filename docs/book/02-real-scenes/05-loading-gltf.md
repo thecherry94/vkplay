@@ -232,7 +232,8 @@ mesh for each.
 ## Further reading
 
 - glTF 2.0 specification: <https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html>
-- Eric Lengyel, "Computing Tangent Space Basis Vectors for an Arbitrary Mesh"
+- Eric Lengyel, "Computing Tangent Space Basis Vectors for an Arbitrary Mesh":
+  <https://terathon.com/blog/tangent-space.html>
 - MikkTSpace: <http://www.mikktspace.com>
 - Ignacio Castaño, "Computing Alpha Mipmaps", 2010:
   <http://the-witness.net/news/2010/09/computing-alpha-mipmaps/>

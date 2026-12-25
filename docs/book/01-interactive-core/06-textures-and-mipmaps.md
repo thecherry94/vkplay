@@ -124,4 +124,5 @@ look at the picture before touching the code.
 
 - Lance Williams, "Pyramidal Parametrics", SIGGRAPH 1983 (the origin of mipmaps)
 - Vulkan specification, "Texel Filtering" and "Image Operations Overview"
-- "The Importance of Being Linear", GPU Gems 3, chapter 24
+- "The Importance of Being Linear", GPU Gems 3, chapter 24:
+  <https://developer.nvidia.com/gpugems/gpugems3/part-iv-image-effects/chapter-24-importance-being-linear>
