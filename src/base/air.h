@@ -101,7 +101,9 @@ AirNear air_near(const AirTables& tables, double sun, double direct = 1, double 
 struct AirBetween {
     glm::dvec3 light = {}, through = {};               // for a screen; what the air adds, and the share it leaves of what is behind
 };
-AirBetween air_between(const AirNear& air, double kilometres, double cosine);       // cosine: of the angle between the ray and the way to the sun
+// cosine: of the angle between the ray and the way to the sun; in_sun: share of the way on which the sun gets to the air.
+AirBetween air_between(const AirNear& air, double kilometres, double cosine, double in_sun = 1);
+double air_in_sun(double kilometres);       // a guess: little between houses, nearly all of it before a far hill
 
 // Where the sun stands, seen from a place on Earth.
 struct SunPlace {

@@ -7,6 +7,7 @@
 //
 // Set 0 is the texture table, set 1 the G-buffer and what is declared here.
 import clear;
+import cloud_shade;
 import environment;
 import gbuffer;
 import glass;
@@ -231,8 +232,8 @@ void light_at(Frame f, PathSurface p, float3 v, float3 origin, inout Lights ligh
     float3 to_sun = f->paths.to_sun.xyz;
     if (f->paths.to_sun.w > 0) to_sun = towards_sun(to_sun, f->paths.to_sun.w, float2(random_next(random), random_next(random)));
     const float height = dot(p.surface.n, to_sun);
-    if (any(f->paths.sun_light.rgb > 0) && height > 0 && dot(p.geometric_normal, to_sun) > 0) {
-        promise(f, lights, origin, to_sun, 1e9, brdf(p.surface, v, to_sun) * f->paths.sun_light.rgb * height, 0, random, gave_up);
+    if (sun_shines(f->paths.shade, f->paths.sun_light.rgb) && height > 0 && dot(p.geometric_normal, to_sun) > 0) {
+        promise(f, lights, origin, to_sun, 1e9, brdf(p.surface, v, to_sun) * sunlight_on(f->paths.shade, f->paths.sun_light.rgb, p.position) * height, 0, random, gave_up);
     }
     if (f->options.z > 0 && f->paths.sun_light.w > 0) {
         const EnvironmentSample e = environment_sample(f->paths.environment, float2(random_next(random), random_next(random)));
@@ -474,7 +475,7 @@ void trace_pixel(uint3 id)
     float sun = 0;
     // On which side of a leaf it stands does not matter to the ray, only where that begins.
     const float sun_side = leaf.share > 0 && f->paths.options.z != kLeafSunBefore && dot(g.geometric_normal, to_sun) < 0 ? -1 : 1;
-    if (any(f->paths.sun_light.rgb > 0) && sun_side * dot(g.geometric_normal, to_sun) > 0) {
+    if (sun_shines(f->paths.shade, f->paths.sun_light.rgb) && sun_side * dot(g.geometric_normal, to_sun) > 0) {
         const float3 origin = g.position + g.geometric_normal * (sun_side * offset);
         float blocked_at;
         if (has(f, kPanesInShader)) {
@@ -654,9 +655,9 @@ void show_in_mirror(Frame f, uint2 pixel, Mirror mirror, inout Random random, in
     const float height = dot(p.surface.n, to_sun);
     float3 direct = p.emission;
     const bool lit = f->paths.options.x > 1;    // else this surface is one too many
-    if (lit && any(f->paths.sun_light.rgb > 0) && height > 0 && dot(p.geometric_normal, to_sun) > 0) {
+    if (lit && sun_shines(f->paths.shade, f->paths.sun_light.rgb) && height > 0 && dot(p.geometric_normal, to_sun) > 0) {
         const float3 arrives = reaching(f, leaving, to_sun, 1e9, gave_up);
-        if (any(arrives > 0)) direct += brdf(p.surface, back, to_sun) * f->paths.sun_light.rgb * height * arrives * counts;
+        if (any(arrives > 0)) direct += brdf(p.surface, back, to_sun) * sunlight_on(f->paths.shade, f->paths.sun_light.rgb, p.position) * height * arrives * counts;
     }
     direct = direct * tints + mirror.glint;
     if (!mirror.before_sky) mirror_direct[pixel] = float4(usable(f, direct), 0);
@@ -798,8 +799,8 @@ void trace_pane(uint3 id)
         const float3 to_sun = f->paths.to_sun.xyz;
         const float height = dot(p.surface.n, to_sun);
         float3 glint = 0;
-        if (any(f->paths.sun_light.rgb > 0) && height > 0 && dot(p.geometric_normal, to_sun) > 0) {
-            glint = brdf(white, v, to_sun) * f->paths.sun_light.rgb * height;
+        if (sun_shines(f->paths.shade, f->paths.sun_light.rgb) && height > 0 && dot(p.geometric_normal, to_sun) > 0) {
+            glint = brdf(white, v, to_sun) * sunlight_on(f->paths.shade, f->paths.sun_light.rgb, p.position) * height;
             if (any(glint > 1e-3)) glint *= reaching(f, origin, to_sun, 1e9, gave_up);
             else glint = 0;
         }

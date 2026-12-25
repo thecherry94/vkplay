@@ -136,6 +136,7 @@ struct PathScene {
     uint32_t version = 0;                                //   and this number changes whenever it has
     WaysRef ways;                                        // how far things have come that rays meet
     AirNearData air;                                     // between the things, only with a time of day
+    CloudShade shade;                                    // where clouds take the sun away
 };
 struct PathLight {
     glm::vec4 to_sun = {};           // xyz: unit vector, w: the sun's apparent radius, as a tangent; 0: a point
@@ -157,6 +158,7 @@ struct PathFrame {
     VkDeviceAddress water = 0;       // WaterData of this frame; 0: no pool
     uint32_t behind_glass = 0, water_moment = 0;     // 1: the sun is found there by chance only; 2: there is a pool
     AirNearData air;
+    CloudShade shade;
 };
 // What pathfast.slang and realtime_paths.slang are told besides FastFeature:
 // lamps are chosen on purpose.

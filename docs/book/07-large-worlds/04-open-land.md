@@ -68,7 +68,16 @@ The rest is in `tools/land`, one file for each kind of thing.
 `check_land` looks at the stored data: that no square of meadow is missing and none lies over another; that every tree stands on the ground; that the way is free where one walks; that the crowns of the coarser trees let as much light through as those of the finer ones; and that all of it fits. Seven damages can be done to the scene first, and each must be noticed (`land_check_catches_*`).
 `land_is_made_the_same` makes it a second time and compares every byte.
 
-**What it costs**, on the RTX 3080, 640×360 to 1920×1080 by Ray Reconstruction (`quality=3`), without wind: LANDTIMES. On the card the scene takes 1.3 GB.
+**What it costs**, on the RTX 3080, 640×360 to 1920×1080 by Ray Reconstruction (`quality=3`), in ms:
+
+| | without wind | with wind | with wind, `quality=1` |
+|---|---|---|---|
+| hamlet | 5.0 | 6.5 | 9.9 |
+| track | 5.6 | 6.8 | 10.7 |
+| up into the crown | 6.2 | 7.5 | 12.0 |
+| the walk, median | 5.9 | 7.3 | 10.9 |
+
+The paths take 1.5 to 3 of it. In the lane, with a thousandth of the triangles, they take 2.8 at `quality=1`; here 2.7 to 5.3. On the card the scene takes 1.3 GB.
 
 **Opening**: OPENTIMES
 

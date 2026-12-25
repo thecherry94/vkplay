@@ -214,7 +214,7 @@ set_tests_properties(air PROPERTIES TIMEOUT 300 PROCESSORS 4)
 # Clouds: the turns of their maps, and the maps themselves with the shader on the processor.
 add_executable(test_clouds tests/test_clouds.cpp)
 target_link_libraries(test_clouds PRIVATE vkplay_base)
-vkplay_shader_on_cpu(test_clouds shaders/clouds.slang cs_lumps cs_wisps cs_clouds)
+vkplay_shader_on_cpu(test_clouds shaders/clouds.slang cs_lumps cs_wisps cs_clouds cs_shade)
 add_test(NAME clouds_on_cpu COMMAND test_clouds)
 set_tests_properties(clouds_on_cpu PROPERTIES TIMEOUT 300 PROCESSORS 4)
 

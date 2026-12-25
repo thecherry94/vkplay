@@ -2,6 +2,7 @@
 module model_frame;
 
 import air_near;
+import cloud_shade;
 import gbuffer;
 import motion;
 import rain_data;
@@ -21,4 +22,5 @@ public struct FrameData {
     public Water* water;             // the pool, if there is one:
     public uint2 pool;               // then x is 1
     public AirNear air;              // between the camera and what it sees
+    public CloudShade shade;         // where clouds take the sun away
 };

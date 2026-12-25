@@ -6,6 +6,7 @@
 // cs_paths leaves these pixels alone. The reference is cross_face in pathtrace.slang.
 //
 // Set 0 is the texture table, set 1 that of realtime_paths.slang.
+import cloud_shade;
 import clear;
 import environment;
 import gbuffer;
@@ -167,7 +168,7 @@ Thing thing_at(Frame f, Hit hit, float3 origin, float3 direction, Cone cone, out
 // The sun on what is seen. in_water: it lies in the pool, and the light has come down through waves.
 float3 sun_on(Frame f, Thing t, float3 to_sun, inout uint gave_up)
 {
-    if (!any(f->paths.sun_light.rgb > 0) || to_sun.y <= 0) return 0;
+    if (!sun_shines(f->paths.shade, f->paths.sun_light.rgb) || to_sun.y <= 0) return 0;
     float3 from = t.origin, towards = to_sun, passes = 1;
     if (t.in_water) {
         // Only above the surface something can be in the way: a leaf that floats, a wall. In the water of
@@ -181,7 +182,7 @@ float3 sun_on(Frame f, Thing t, float3 to_sun, inout uint gave_up)
     }
     const float height = dot(t.surface.n, towards);
     if (!(height > 0) || dot(t.geometric_normal, towards) <= 0) return 0;
-    const float3 light = brdf(t.surface, t.back, towards) * f->paths.sun_light.rgb * passes * height;
+    const float3 light = brdf(t.surface, t.back, towards) * sunlight_on(f->paths.shade, f->paths.sun_light.rgb, t.position) * passes * height;
     if (t.in_water && f->paths.options.z == kSunThroughStone) return light;
     return light * reaching(f, from, to_sun, 1e9, gave_up);
 }
@@ -374,9 +375,9 @@ void trace_clear(uint3 id)
         else exact += sun * left;
     }
     // The sun itself, as bright as other smooth things show it.
-    if (any(f->paths.sun_light.rgb > 0) && share > 0 && dot(n, to_sun) > 0 && dot(g.geometric_normal, to_sun) > 0) {
+    if (sun_shines(f->paths.shade, f->paths.sun_light.rgb) && share > 0 && dot(n, to_sun) > 0 && dot(g.geometric_normal, to_sun) > 0) {
         const Surface smooth = {float3(1), 1, g.surface.roughness, n};
-        const float3 glint = brdf(smooth, v, to_sun) * f->paths.sun_light.rgb * (dot(n, to_sun) * share);
+        const float3 glint = brdf(smooth, v, to_sun) * sunlight_on(f->paths.shade, f->paths.sun_light.rgb, g.position) * (dot(n, to_sun) * share);
         if (any(glint > 0.01)) exact += glint * reaching(f, origin, to_sun, 1e9, gave_up);
     }
     if (!behind_window) mirror_direct[pixel] = float4(usable(f, exact), rough);

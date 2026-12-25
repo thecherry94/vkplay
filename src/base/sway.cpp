@@ -31,7 +31,7 @@ float chance(glm::vec2 p, uint32_t seed)
 constexpr float kGustSpeed = 6.5f, kFrontsApart = 42.0f;
 constexpr uint32_t kFew = 16;
 uint32_t way_word(const BendJob& job) { return job.first_way | job.turn << kTurnShift; }
-constexpr float kMostLean = 1.3f;       // of grass: all shares of lean_at together, in both directions
+constexpr float kMostLean = 1.6f;       // of grass: all shares of lean_at together, in both directions
 
 }   // namespace
 
@@ -52,7 +52,7 @@ glm::vec2 lean_at(const Wind& wind, glm::vec2 place, float clock, float ripples)
     const float along = glm::dot(place, wind.way) - 0.62f * kGustSpeed * clock, across = glm::dot(place, beside);
     const float wave = chance({along / 3.1f, across / 6.5f}, 3), aside = chance({along / 5.3f, across / 4.1f}, 4);
     const float rocks = std::sin(2.1f * clock + 40 * chance(place / 9.0f, 5));
-    const float with = 0.08f + 0.66f * gust + (ripples > 0 ? ripples * (0.09f + 0.26f * gust) * wave : (0.04f + 0.16f * gust) * rocks);
+    const float with = 0.08f + 0.95f * gust + (ripples > 0 ? ripples * (0.09f + 0.26f * gust) * wave : (0.04f + 0.16f * gust) * rocks);
     return wind.strength * (with * wind.way + (0.05f + 0.14f * gust) * (ripples > 0 ? ripples * aside : 0.5f * rocks * aside) * beside);
 }
 

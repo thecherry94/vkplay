@@ -48,6 +48,7 @@ struct DayMoment {
     glm::vec3 to_sun = {0, 1, 0};     // also when it is below the horizon
     glm::vec3 to_light = {0, 1, 0};   // the one strong light far away: the sun, or by night the moon
     glm::vec3 light = {};             // what arrives from it, for a surface that faces it
+    glm::vec3 clear_light = {};       // and what does where no cloud stands before it
     SkyColours sky = {};              // the light of the sky for a renderer that does not follow paths
     glm::vec3 floor = {};             // what a white level ground sends back,
     glm::vec3 sky_floor = {};         //   and what of it comes from the sky

@@ -4,6 +4,7 @@
 // Set 0 is the texture table (declared in raytrace.slang), set 1 the
 // G-buffer (gbuffer.slang) and, as binding 6, the scene to trace rays in.
 import air_near;
+import cloud_shade;
 import environment;
 import gbuffer;
 import leaves;
@@ -145,8 +146,8 @@ float3 reflected_light(GSurface g, float3 v, uint2 pixel)
         GSurface side = g;                  // the one that the sun is on
         float3 back = v;
         leaf_side(side.surface, side.geometric_normal, back, leaf, dot(g.geometric_normal, l) < 0);
-        light = brdf(side.surface, back, l) * push.frame.sun_light.rgb * (saturate(dot(side.surface.n, l)) * sun_visibility(g, pixel, push.frame.options.z != kLeafSunBefore));
-    } else if (facing > 0 && any(push.frame.sun_light.rgb > 0)) light = brdf(s, v, l) * push.frame.sun_light.rgb * (facing * sun_visibility(g, pixel));
+        light = brdf(side.surface, back, l) * sunlight_on(push.frame.shade, push.frame.sun_light.rgb, g.position) * (saturate(dot(side.surface.n, l)) * sun_visibility(g, pixel, push.frame.options.z != kLeafSunBefore));
+    } else if (facing > 0 && sun_shines(push.frame.shade, push.frame.sun_light.rgb)) light = brdf(s, v, l) * sunlight_on(push.frame.shade, push.frame.sun_light.rgb, g.position) * (facing * sun_visibility(g, pixel));
 
     // The surroundings: light from everywhere, approximated in parts: mirrored,
     // mirrored by several facets, scattered inside.

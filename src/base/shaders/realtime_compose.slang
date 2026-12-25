@@ -3,6 +3,7 @@
 // of the parts alone.
 import air_near;
 import clear;
+import cloud_shade;
 import environment;
 import gbuffer;
 import leaves;
@@ -263,7 +264,7 @@ void cs_compose(uint3 id : SV_DispatchThreadID)
         light += diffuse.rgb * (f->paths.options.z == kColorForgotten ? float3(1) : shares.diffuse) + mirrored;
         float3 back = v;
         if (leaf.share > 0) leaf_side(g.surface, g.geometric_normal, back, leaf, dot(g.geometric_normal, l) < 0);       // the side that the sun is on
-        light += brdf(g.surface, back, l) * sun_light.rgb * (saturate(dot(g.surface.n, l)) * visible * (f->paths.options.z == kSunByPathToo ? 2 : 1)) * sun_tint(pane);
+        light += brdf(g.surface, back, l) * sunlight_on(f->paths.shade, sun_light.rgb, g.position) * (saturate(dot(g.surface.n, l)) * visible * (f->paths.options.z == kSunByPathToo ? 2 : 1)) * sun_tint(pane);
         light = in_air(f, g, light);
         if (pane.a > 0) light = through_pane(f, pixel, pane, light);
         if (f->show.x != 0) light = single_part(f->show.x, pixel, diffuse.rgb, specular, visible);

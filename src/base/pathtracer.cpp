@@ -18,7 +18,7 @@ static_assert(offsetof(PathFrame, options) == 128 && offsetof(PathFrame, vertice
               offsetof(PathFrame, counters) == 192 && offsetof(PathFrame, environment) == 200 && offsetof(PathFrame, triangles) == 256 &&
               offsetof(PathFrame, lights) == 272 && offsetof(PathFrame, rain) == 320 && offsetof(PathFrame, water) == 368 &&
               offsetof(PathFrame, behind_glass) == 376 && offsetof(PathFrame, water_moment) == 380 &&
-              sizeof(PathFrame) == 448);
+              sizeof(PathFrame) == 496);
 
 // Must match PathCounters in shaders/pathtrace.slang.
 struct PathCounters {
@@ -291,6 +291,7 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
         .behind_glass = (s.sun_by_chance ? 1u : 0u) | (scene.water ? 2u : 0u),
         .water_moment = scene.water_moment,
         .air = scene.air,
+        .shade = {.light = scene.shade.light, .place = scene.shade.place},
     };
     frame.lights.candidates = s.light_candidates;
     if (!tracer.used || std::memcmp(&frame, &tracer.last, sizeof(frame)) != 0) tracer.progress = {};
@@ -298,6 +299,7 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
     tracer.last = frame;
     frame.counters = buffer_address(gpu, tracer.counters[slot]);
     frame.water = scene.water;              // another buffer in every frame
+    frame.shade.map = scene.shade.map;      // likewise
     buffer_write(gpu, tracer.frames[slot], &frame, sizeof(frame));
 
     const VkPipelineStageFlags2 compute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;

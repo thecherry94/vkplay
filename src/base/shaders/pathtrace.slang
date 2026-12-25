@@ -7,6 +7,7 @@
 // declared here.
 import air_near;
 import clear;
+import cloud_shade;
 import compact;
 import environment;
 import glass;
@@ -48,6 +49,7 @@ struct PathFrame {
                                 //    2 = there is a pool;
                                 // y: changes when the water has moved
     AirNear air;                // between things, by day
+    CloudShade shade;           // where clouds take the sun away
 };
 // Must match PathPush in pathtracer.cpp.
 struct Push {
@@ -117,7 +119,7 @@ float3 sun_under_water(PathFrame f, PathSurface p, float3 v, float3 origin, floa
     if (ray_blocked_checked(world, f.scene, origin, s.enters - origin, 0, 1, too_many)) return 0;
     const float3 share = light_through(world, f.scene, s.enters, l, 0, 1e9, mistake, gave_up, false, kSolidThings | kPanes);
     if (!any(share > 0)) return 0;
-    return brdf(p.surface, v, s.direction) * f.sun_light.rgb * s.share * share * (cosine * pattern);
+    return brdf(p.surface, v, s.direction) * sunlight_on(f.shade, f.sun_light.rgb, p.position) * s.share * share * (cosine * pattern);
 }
 
 // Light that reaches a surface straight from the sun and the surroundings,
@@ -137,10 +139,10 @@ float3 direct_light(PathFrame f, PathSurface p, float3 v, float3 origin, inout R
     if (f.to_sun.w > 0) l = towards_sun(l, f.to_sun.w, at);
     float cosine = dot(s.n, l);
     if (in_water && !sun_by_chance_only(f)) {
-        if (f.options.w == 0 && l.y > 0 && any(f.sun_light.rgb > 0)) light += sun_under_water(f, p, v, origin, l, gave_up);
-    } else if (f.options.w == 0 && cosine > 0 && dot(p.geometric_normal, l) > 0 && any(f.sun_light.rgb > 0)) {
+        if (f.options.w == 0 && l.y > 0 && sun_shines(f.shade, f.sun_light.rgb)) light += sun_under_water(f, p, v, origin, l, gave_up);
+    } else if (f.options.w == 0 && cosine > 0 && dot(p.geometric_normal, l) > 0 && sun_shines(f.shade, f.sun_light.rgb)) {
         const float3 share = arriving(f, origin, l, gave_up, !sun_by_chance_only(f));
-        if (any(share > 0)) light += brdf(s, v, l) * f.sun_light.rgb * (mistake == kNoCosine ? 1 : cosine) * (mistake == kSunTwice ? 2 : 1) * share;
+        if (any(share > 0)) light += brdf(s, v, l) * sunlight_on(f.shade, f.sun_light.rgb, p.position) * (mistake == kNoCosine ? 1 : cosine) * (mistake == kSunTwice ? 2 : 1) * share;
     }
     // book-end: sun
 

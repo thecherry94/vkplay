@@ -324,13 +324,23 @@ void before_hills(uint32_t mistake)
         CpuGroups groups = {{0, 0, 0}, {push.count, 1, 1}};
         ask_air(&groups, nullptr, &globals);
         for (const AirQuery& q : queries) {
-            const AirBetween truth = air_between(near_ground, static_cast<double>(q.light_metres.w) / 1000, static_cast<double>(glm::dot(vec3(q.direction), moment.to_sun)));
+            const double way = static_cast<double>(q.light_metres.w) / 1000;
+            const AirBetween truth = air_between(near_ground, way, static_cast<double>(glm::dot(vec3(q.direction), moment.to_sun)), air_in_sun(way));
             const dvec3 light = dvec3(q.light_metres) * truth.through + static_cast<double>(kSunStrength) * truth.light;
             most = std::max(most, lum(static_cast<double>(kSunStrength) * truth.light));
             worst = std::max(worst, std::abs(lum(dvec3(q.answer)) / std::max(lum(light), 1e-3) - 1));
         }
     }
     expect(worst < 2e-3 && most > 100, text("light behind air is right within %.4f %%", 100 * worst));
+    // A low sun behind a house: the ten metres of air before its wall are no lamp.
+    const DayMoment low = day_moment(tables(), at_hour(17.5f), {});
+    AirQuery wall = {glm::vec4(0, 0, 0, 10), glm::vec4(low.to_sun, 0), {}};
+    const AirProbePush push = {reinterpret_cast<VkDeviceAddress>(&low.air), reinterpret_cast<VkDeviceAddress>(&wall), glm::vec4(low.to_sun, 0), 1, mistake};
+    const AirProbePush* globals = &push;
+    CpuGroups groups = {{0, 0, 0}, {1, 1, 1}};
+    ask_air(&groups, nullptr, &globals);
+    const double glows = lum(dvec3(wall.answer)) / lum(dvec3(low.floor));
+    expect(glows < 0.01, text("before a wall that hides the sun air glows by %.4f of what a white floor sends back", glows));
 }
 
 }   // namespace
@@ -344,7 +354,7 @@ int main(int argc, char** argv)
         slices();
         a_whole_day();
         before_hills(0);
-        const int missed = caught("air adds no light", before_hills, 540) + caught("and does not care for the sun", before_hills, 541) + caught("cells are said to be twice as likely", tables_agree, 401) + caught("haze shines everywhere", picture, 402) + caught("no light from the ground", picture, 403);
+        const int missed = caught("air adds no light", before_hills, 540) + caught("and does not care for the sun", before_hills, 541) + caught("and is lit in every shade", before_hills, 543) + caught("cells are said to be twice as likely", tables_agree, 401) + caught("haze shines everywhere", picture, 402) + caught("no light from the ground", picture, 403);
         g_failures += missed;
     } else {
         Gpu gpu;

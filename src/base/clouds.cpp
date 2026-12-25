@@ -13,7 +13,7 @@
 namespace {
 
 // Offsets as slangc lays CloudFrame out behind an address.
-static_assert(sizeof(CloudField) == 32 && offsetof(CloudFrame, map) == 32 && offsetof(CloudFrame, to_light) == 48 && sizeof(CloudFrame) == 96);
+static_assert(sizeof(CloudField) == 32 && offsetof(CloudFrame, map) == 32 && offsetof(CloudFrame, to_light) == 48 && offsetof(CloudFrame, land) == 96 && sizeof(CloudFrame) == 112);
 constexpr uint32_t kPieces = kCloudMap.y / 8 * 4;   // a map in quarters of a row of tiles
 constexpr uint32_t kLumps = 128, kWisps = 32;   // LUMPS_SIZE, WISPS_SIZE in clouds.slang
 constexpr float kFarthestLight = 0.035f;        // radians between the light a map is made for and the one it is shown in
@@ -213,7 +213,7 @@ bool clouds_noise(Gpu& gpu, Clouds& c)
 
 void clouds_destroy(Gpu& gpu, Clouds& c)
 {
-    for (VkPipeline pipeline : {c.march, c.make_lumps, c.make_wisps}) {
+    for (VkPipeline pipeline : {c.march, c.make_lumps, c.make_wisps, c.shade}) {
         if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
     }
     if (c.layout) vkDestroyPipelineLayout(gpu.device, c.layout, nullptr);
@@ -223,6 +223,8 @@ void clouds_destroy(Gpu& gpu, Clouds& c)
     image_destroy(gpu, c.wisps);
     for (GpuBuffer& map : c.maps) buffer_destroy(gpu, map);
     for (GpuBuffer& frame : c.frames) buffer_destroy(gpu, frame);
+    for (GpuBuffer& buffer : c.shades) buffer_destroy(gpu, buffer);
+    for (GpuBuffer& buffer : c.shade_frames) buffer_destroy(gpu, buffer);
     c = {};
 }
 
@@ -250,4 +252,39 @@ void clouds_draw(Gpu& gpu, Clouds& c, VkCommandBuffer cmd, uint32_t slot, GpuTim
     march(cmd, c, buffer_address(gpu, c.frames[slot]), c.work.count);
     gpu_timer_end(timers, cmd, timer);
     c.work = {};                                // done, and not twice
+}
+
+bool clouds_shade(Gpu& gpu, Clouds& c, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const CloudField& now, glm::vec3 to_light, glm::vec3 light, glm::vec3 centre, uint32_t mistake,
+                  CloudShade& out)
+{
+    out = {};
+    if (!c.shade) {
+        constexpr VkBufferUsageFlags kReadByAddress = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+        for (uint32_t i = 0; i < kFramesInFlight; ++i) {
+            if (!buffer_create(gpu, VkDeviceSize{4} * kShadeSide * kShadeSide, kReadByAddress, false, c.shades[i]) ||
+                !buffer_create(gpu, sizeof(CloudFrame), kReadByAddress, true, c.shade_frames[i])) {
+                return false;
+            }
+        }
+        if (!compute_pipeline_create(gpu, "clouds.spv", "cs_shade", c.layout, c.shade)) return false;
+    }
+    // In whole texels, so that a place has the same shade wherever the camera is.
+    const glm::vec2 corner = (glm::floor(glm::vec2(centre.x, centre.z) / kShadeTexel) - 0.5f * static_cast<float>(kShadeSide)) * kShadeTexel;
+    const CloudFrame frame = {.field = now,
+                              .map = buffer_address(gpu, c.shades[slot]),
+                              .to_light = glm::vec4(to_light, 0),
+                              .size = {kShadeSide, kShadeSide, 0, 0},
+                              .work = {mistake, 0, 0, 0},
+                              .land = {corner / 1000.0f, kShadeTexel / 1000.0f, 0}};
+    if (!buffer_write(gpu, c.shade_frames[slot], &frame, sizeof(frame))) return false;
+    const uint32_t timer = gpu_timer_begin(timers, cmd, "cloud shadows");
+    bind(cmd, c, nullptr);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, c.shade);
+    const VkDeviceAddress address = buffer_address(gpu, c.shade_frames[slot]);
+    vkCmdPushConstants(cmd, c.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(address), &address);
+    vkCmdDispatch(cmd, kShadeSide / 8, kShadeSide / 8, 1);
+    compute_barrier(cmd);
+    gpu_timer_end(timers, cmd, timer);
+    out = {.light = glm::vec4(light, 1), .place = {corner, 1 / kShadeTexel, static_cast<float>(kShadeSide)}, .map = buffer_address(gpu, c.shades[slot])};
+    return true;
 }

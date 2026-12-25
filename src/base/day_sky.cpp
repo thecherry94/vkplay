@@ -79,6 +79,7 @@ DayMoment day_moment(const AirTables& tables, const DaySettings& settings, const
     // Up where the clouds are the sun shines a little longer than down here.
     const float middle = s.clouds.height + 0.35f * kCloudDepth;
     m.cloud_sun = m.to_light == m.to_sun ? kSunStrength * vec3(air_rgb(air_sunlight(tables, middle, static_cast<double>(m.to_sun.y)))) : m.light;
+    m.clear_light = m.light;
     m.light *= cover.sun;
     const vec3 sky = kSunStrength * air.floor, wall = kSunStrength * air.wall;
     // The land under broken clouds, roughly: where there is a gap the sun shines, elsewhere three

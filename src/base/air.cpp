@@ -196,9 +196,10 @@ AirNear air_near(const AirTables& tables, double sun, double direct, double veil
     near_ground.clear = scattered * ((direct + veiled) * air_around(tables, 0, sun) + veiled * std::max(sun, 0.0) * light / (2 * kPi)) / near_ground.lost;
     return near_ground;
 }
-AirBetween air_between(const AirNear& air, double kilometres, double cosine)
+double air_in_sun(double kilometres) { return std::pow(kilometres / (kilometres + 0.15), 2.0); }
+AirBetween air_between(const AirNear& air, double kilometres, double cosine, double in_sun)
 {
-    const dvec3 through = glm::exp(-air.lost * kilometres), all = air.clear + air.molecules * molecule_phase(cosine) + air.haze * haze_phase(cosine);
+    const dvec3 through = glm::exp(-air.lost * kilometres), all = air.clear + in_sun * (air.molecules * molecule_phase(cosine) + air.haze * haze_phase(cosine));
     return {air_rgb(all * (1.0 - through)), through};
 }
 // book-end: air-near

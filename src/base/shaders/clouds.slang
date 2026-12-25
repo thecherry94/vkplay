@@ -6,6 +6,7 @@
 // made anew only every four seconds, some tiles per frame. (Gran Turismo 7, 2023.)
 //   cs_lumps, cs_wisps   the two noises, once
 //   cs_clouds            some tiles of the map
+//   cs_shade             how much sun they leave to each place of the land
 import cloud_shape;
 import half_float;
 
@@ -23,7 +24,8 @@ struct CloudFrame {
     uint2* unused;
     float4 to_light;             // sun or moon; w: height of the eye, kilometres
     uint4 size;                  // of the map: width, height; number of the first piece, how many; a piece is a quarter of a row of tiles
-    uint4 more;
+    uint4 more;                  // cs_shade: x: deliberate mistake
+    float4 land;                 // cs_shade: xy: the corner of its map, z: how wide a texel is, in kilometres
 };
 struct Push { CloudFrame* frame; };
 [[vk::push_constant]] ConstantBuffer<Push> push;
@@ -238,3 +240,28 @@ void cs_clouds(uint3 id : SV_GroupThreadID, uint3 group : SV_GroupID)
     const float start = frac(52.9829189 * frac(dot(float2(texel), float2(0.06711056, 0.00583715))));     // Jimenez 2014: neighbours begin at different places
     f->map[texel.y * size.x + texel.x] = packed(d.y < 0.002 ? float4(0, 0, 0, 1) : look_through(f, d, start));
 }
+
+// book-begin: shade
+// From each place of the land towards the sun, up to where the clouds begin, and then in even steps through their layer. What is left of the sun's light. A cloud lets so little through
+// that a shadow is there or not; a texel is 64 metres wide, and that is also about how soft the edge of such a shadow is, for the sun is no point.
+// The heads of the clouds have to be asked for: without them two thirds of the land lay in shade instead of half. With 48 steps instead of 16 it is the same to a hundredth.
+static const uint kShadeBelow = 542;     // deliberate mistake: shadows lie straight below their clouds
+static const uint SHADE_STEPS = 16;
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void cs_shade(uint3 id : SV_DispatchThreadID)
+{
+    CloudFrame* f = push.frame;
+    if (any(id.xy >= f->size.xy)) return;
+    const CloudField field = f->field;
+    const float3 way = normalize(float3(f->to_light.x, max(f->to_light.y, 0.05), f->to_light.z));
+    const float2 from = f->land.xy + float2(id.xy) * f->land.z + (f->more.x == kShadeBelow ? float2(0) : way.xz * (field.layer.x / way.y));
+    const float step = min(field.layer.y / way.y, 10) / SHADE_STEPS;
+    float depth = 0;
+    for (uint i = 0; i < SHADE_STEPS && depth < 5; ++i) {
+        const float3 p = float3(from.x, field.layer.x, from.y) + way * ((i + 0.5) * step);
+        depth += step * cloud_at(lumps, wisps, around, field, p.xz, p.y, cloud_cover(lumps, around, field, p.xz));
+    }
+    ((float*)f->map)[id.y * f->size.x + id.x] = exp(-depth);
+}
+// book-end: shade

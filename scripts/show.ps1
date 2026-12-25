@@ -30,7 +30,7 @@ if ($Scene -eq "land") {
     & (Join-Path $root "build/release/make_land.exe") fresh $folder
     if ($LASTEXITCODE -ne 0) { throw "The land could not be made" }
     $options += @("--model", "$folder/land.gltf", "--flight", "$folder/walk.txt", "--set", "time_of_day=15.5", "--set", "day_of_year=170", "--set", "day_speed=0",
-                  "--set", "clouds=0.3", "--set", "haze=0.2", "--set", "wind=1", "--set", "exposure=1", "--set", "auto_exposure=1")
+                  "--set", "clouds=0.3", "--set", "haze=0.2", "--set", "cloud_shadows=1", "--set", "wind=1", "--set", "exposure=1", "--set", "auto_exposure=1")
 } elseif ($Scene -eq "town") {
     $folder = Join-Path $root "assets/models/town"
     $model = "$folder/town.gltf"

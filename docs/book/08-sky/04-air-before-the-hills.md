@@ -36,6 +36,9 @@ the light that a kilometre of air scatters by the light that it loses.
 
 {{code: src/base/shaders/air_near.slang#air-before}}
 
+**In the shade.** The sun does not shine on all air. The ten metres before a house wall lie in the shade of houses. To know for sure one would have to send a ray from the middle of the air to the sun, for each pixel. We guess: of a way of length *d* the share d² / (d + 150 m)² lies in the sun. That is 0.4 % of ten
+metres in a lane, 44 % of 300 metres over roofs, 94 % of five kilometres.
+
 **Under clouds.** The sun shines on the air only where there is a gap. We take the share of the sky that is open as the share of sunlight, and let three tenths of the rest come through the clouds, from everywhere. Single shafts of light it cannot show.
 
 **In all three renderers.** The path tracer does it for every piece of a path, so a mirror shows pale hills as well. In real time only the way from the eye to what it sees counts. The others are short.
@@ -61,7 +64,7 @@ the light that a kilometre of air scatters by the light that it loses.
 
 The worst of it is a sun half a degree high. And air without end is as bright as the sky's own horizon within 3 % with the sun at 60 degrees, 4 at 30 and 8 at 8.
 
-`day_sky` asks the shader the same questions as the C++ code, and they agree to 0.2 %. Mistakes: 540, air adds no light; 541, it does not care where the sun is.
+`day_sky` asks the shader the same questions as the C++ code, and they agree to 0.2 %. Mistakes: 540, air adds no light; 541, it does not care where the sun is; 543, it is lit in every shade.
 
 **What it costs**: 0.01 ms. Where there is no hour of the day all pictures are the same bit for bit (`scripts/same-pictures.cmake`).
 
@@ -69,6 +72,9 @@ The worst of it is a sun half a degree high. And air without end is as bright as
 
 **Stripes in the haze.** The first trial took the colour of the horizon from the picture of the sky, right behind the hill. There are clouds. Above each cloud a pale stripe stood on the hill, and it wandered with the wind. The mean over half the compass made it better, for 17 looks into the picture, and stripes were still
 there for who knew. Light in the air before a hill has not come from behind that hill. It has to be worked out, not looked up.
+
+**The sun through the wall.** To be sure that nothing had changed in scenes without a far view, we made pictures of three of them with and without air. The court was the same, the town a little paler in the distance. In the lane at dusk a yellow star shone above the bar. It looked like a lamp in fog, and fog in this lane is known to flare up now and then. It would have been easy to leave it at that. But
+twice the same picture had the same star, and without fog it was still there. The sun was setting exactly behind that house. Two degrees from the sun haze is 400 times as bright as at a right angle to it, so that even ten metres of it are a lamp, if one believes that the sun shines on them.
 
 **Half the light of clouds.** Light through clouds comes from above, from half of all directions. Its mean over *all* directions is F/2π. The first version had F/4π, as if there were a second, dark sky below that one had to count.
 

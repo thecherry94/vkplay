@@ -28,7 +28,8 @@ Everything that moves asks this same function, the grass, the birch, the bush. S
 
 {{code: src/base/shaders/sway.slang#lean}}
 
-**The gust.** Two sizes of smooth noise, 27 and 10 metres, carried along at 6.5 metres a second. What is below a threshold is calm. On top come waves of three metres within the gust. They run at only six tenths of its speed, as in a field of corn, where the wave lags behind the wind that makes it. A square that is larger than such a wave takes the mean, which is none.
+**The gust.** Smooth noise makes hills of wind: it swells up and dies down evenly. Real gusts have a *front*. They come within a second and take four to go. So the pattern is a row of fronts, about 42 metres from one to the next, which noise shifts back and forth and bends. Another noise decides how strong each is. All of it is carried along at 6.5 metres a second, so one
+arrives every five to seven seconds. On top come waves of three metres within the gust. They run at only six tenths of its speed, as in a field of corn, where the wave lags behind the wind that makes it. A square that is larger than such a wave takes the mean, which is none.
 
 {{code: src/base/shaders/gust.slang#gust}}
 
@@ -78,7 +79,15 @@ what is drawn; the same moment is the same picture; after the wind everything st
 | 534 | normals stay as they were | `sway` |
 | 535 | how far bent vertices have come is forgotten | `sway` |
 
-**What it costs**, RTX 3080, for 33,000 things that lean and three million triangles that are bent: WINDTIMES
+**What it costs**, RTX 3080, for 33,000 things that lean and three million triangles that are bent:
+
+| | ms |
+|---|---|
+| leaning and bending | 0.35 |
+| refitting the boxes around what was bent | 1.0 |
+| the whole frame, more than without wind | 1.2 to 1.5 |
+
+Without turns it was 0.65, 1.8 and 2.6.
 
 ## What went wrong
 
@@ -87,7 +96,7 @@ log: *6 structures bend*. Now the test reads it from a file.
 
 **Then the first bent leaf crashed.** Not on the card, thanks to the rule to try new layouts of data on the processor first. Pipelines for bent things were only made in scenes with skins.
 
-**A film without a gust.** The first film showed twelve seconds of a meadow in which nearly nothing happened. Everything was right; a gust had just passed, and the next one came after 22 seconds. Real meadows are not that calm. Gusts are smaller now and come every five to ten seconds. How did we see that nothing happened? By a slice through time: take
+**A film without a gust.** The first film showed twelve seconds of a meadow in which nearly nothing happened. Everything was right; a gust had just passed, and the next one came after 22 seconds. Noise does that: its hills are nowhere near each other when one waits for them. Smaller noise brought one weak gust in fifteen seconds. Then came the fronts. How did we see that nothing happened? By a slice through time: take
 one row of pixels of each frame and put them below each other. What stands still makes upright lines. A gust makes them bend, one after the other.
 
 **The wind that would not die down.** While the clock is held nothing changes, so after a few frames the pass stops working. Then somebody switched off the wind, and the meadow stood there, bent, for ever.

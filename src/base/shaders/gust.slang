@@ -65,7 +65,7 @@ public float2 lean_at(Wind wind, float2 place, float clock, float ripples)
     const float along = dot(place, wind.way) - 0.62 * GUST_SPEED * clock, across = dot(place, beside);
     const float wave = chance(float2(along / 3.1, across / 6.5), 3), aside = chance(float2(along / 5.3, across / 4.1), 4);
     const float rocks = sin(2.1 * clock + 40 * chance(place / 9, 5));
-    const float with = 0.08 + 0.66 * gust + (ripples > 0 ? ripples * (0.09 + 0.26 * gust) * wave : (0.04 + 0.16 * gust) * rocks);
+    const float with = 0.08 + 0.95 * gust + (ripples > 0 ? ripples * (0.09 + 0.26 * gust) * wave : (0.04 + 0.16 * gust) * rocks);
     return wind.strength * (with * wind.way + (0.05 + 0.14 * gust) * (ripples > 0 ? ripples * aside : 0.5 * rocks * aside) * beside);
 }
 // book-end: gust

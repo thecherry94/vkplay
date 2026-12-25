@@ -81,6 +81,7 @@ struct FrameData {
     VkDeviceAddress water;
     glm::uvec2 pool;
     AirNearData air;
+    CloudShade shade;
 };
 static_assert(offsetof(FrameData, air) % 16 == 0);
 
@@ -446,6 +447,8 @@ private:
     NightSky night_sky_;
     float time_of_day_ = -1.0f; // hours; negative: the older sky, whose sun stands where one puts it
     float day_speed_ = 0.0f;    // how many times faster than a real day; 0: time stands still
+    bool cloud_shadows_ = false;    // they travel over the land; else the sun is everywhere as bright as for the camera
+    CloudShade shade_;              // of this frame
     bool air_on_ = true;        // with a time of day: the air before far things is seen as well
     DaySettings day_place_;     // latitude, day of the year, north, haze
     CloudSettings clouds_;      // their amount is that of night_sky_
@@ -1369,9 +1372,16 @@ void ModelScene::light_the_day(const SceneFrame& frame)
     else if (since_start_++ > 0) day_clock_ += static_cast<double>(frame.dt);
     const DaySettings settings = day_settings();
     moment_ = day_moment(day_.air_tables, settings, day_.night_colours);
+    shade_ = {};
     if (day_sky_clouds(*gpu_, day_, frame.slot, settings, moment_.to_light)) {
         if (break_ == static_cast<int>(kBreakSunThroughClouds)) day_.seen.sun = 1.0f;
         moment_ = day_moment(day_.air_tables, settings, day_.night_colours, day_.seen);
+        const DaySettings s = day_settings_checked(settings);
+        if (cloud_shadows_ && !clouds_shade(*gpu_, day_.clouds, frame.cmd, frame.slot, frame.timers, cloud_field(s.clouds, s.wind_seconds, s.north), moment_.to_light, moment_.clear_light,
+                                            frame.camera_position, static_cast<uint32_t>(break_), shade_)) {
+            log_warn("no memory for the shadows of clouds, doing without");
+            cloud_shadows_ = false;
+        }
     }
     if (day_sky_draw(*gpu_, day_, frame.cmd, frame.slot, frame.timers, settings, moment_, static_cast<uint32_t>(break_)) && break_ != kBreakSumsGoOn) {
         paths_.used = false;                // other light: sums begin again
@@ -1514,6 +1524,7 @@ PathScene ModelScene::path_scene()
         .version = moving_.version,
         .ways = ways(),
         .air = air_now(),
+        .shade = shade_,
     };
 }
 
@@ -1568,6 +1579,7 @@ void ModelScene::rasterize(const SceneFrame& frame, const SceneFrame& output, co
         .water = water_now_,
         .pool = {pool_ ? 1 : 0, 0},
         .air = air_now(),
+        .shade = shade_,
     };
     add_motion(frame, data);
     if (clear_ && realtime()) {
@@ -1888,6 +1900,7 @@ void ModelScene::day_ui()
     ImGui::SliderFloat("north", &day_place_.north, 0.0f, 360.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("haze", &day_place_.haze, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
     ImGui::Checkbox("air before far things", &air_on_);
+    ImGui::Checkbox("shadows of clouds", &cloud_shadows_);
     ImGui::SliderFloat("wind up there", &clouds_.wind, 0.0f, 50.0f, "%.0f m/s", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("height of the clouds", &clouds_.height, 0.5f, 4.0f, "%.1f km", ImGuiSliderFlags_AlwaysClamp);
     ImGui::Text("sun %.1f degrees high, exposure %+.1f stops", static_cast<double>(glm::degrees(std::asin(moment_.to_sun.y))), static_cast<double>(moment_.stops));
@@ -2017,6 +2030,7 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "north") day_place_.north = value;
     else if (name == "haze") day_place_.haze = value;
     else if (name == "air") air_on_ = value != 0.0f;
+    else if (name == "cloud_shadows") cloud_shadows_ = value != 0.0f;
     else if (name == "cloud_wind") clouds_.wind = value;
     else if (name == "cloud_wind_from") clouds_.wind_from = value;
     else if (name == "cloud_height") clouds_.height = value;
