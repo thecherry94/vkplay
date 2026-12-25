@@ -84,10 +84,13 @@ what is drawn; the same moment is the same picture; after the wind everything st
 | | ms |
 |---|---|
 | leaning and bending | 0.35 |
-| refitting the boxes around what was bent | 1.0 |
-| the whole frame, more than without wind | 1.2 to 1.5 |
+| refitting the boxes around what was bent | 0.3 |
+| the whole frame, more than without wind | 0.7 to 0.9 |
 
-Without turns it was 0.65, 1.8 and 2.6.
+Two things brought that down. Without turns it was 0.65, 1.8 and 2.6. And the trees of boxes are [built quickly and not carefully](03-skins.md), which had been found for people. For a meadow it holds as well, although nearly every ray goes through these trees. Refitting takes 0.31 instead of 0.98 milliseconds, and the paths
+take at most 0.15 longer. In three places, at two qualities and in three rounds of each, the whole frame was 0.5 to 0.7 shorter.
+
+**Never built again.** Somebody who walks gets a new tree every two seconds, because their pose gets further and further from the one the tree was made for. A plant always comes back to where it was. So the trees of what the wind bends are built once and then only refitted; after 1500 frames the paths are as quick as at the beginning. {{code: src/base/accel_plan.cpp#bend-work}}
 
 ## What went wrong
 
@@ -100,6 +103,9 @@ log: *6 structures bend*. Now the test reads it from a file.
 one row of pixels of each frame and put them below each other. What stands still makes upright lines. A gust is a bright band that crosses them on a slant; that is the figure at the beginning of this chapter.
 
 **Leaves that left their tree.** That fine noise first took a leaf up to 54 mm away from its twig, in the strongest gust. Nobody saw it. It came out when somebody asked for a test: what touches at rest has to touch in a gust. For grass and wood it does, because one function bends all of it. Leaves had one of their own. Now they go no further than their stalk is long, at most 21 mm.
+
+**A lime for four milliseconds.** In a film every frame counts, not the median. After main had brought its quicker trees, the longest frame of the walk took 11 milliseconds instead of 8, twice at the very same frame. The pass that refits had needed 3.7 instead of 0.3: a lime of 1.3 million triangles was built anew, as a whole, in one frame. So why had that never happened before? Because of a fault. The oldest
+tree was to be built first. But the oldest was always one whose turn it was not, so it was chosen, left out, and chosen again in the next frame. Nothing in the meadow had ever been built a second time, and nobody had missed it. That was the better idea, only not on purpose. Now it is a rule, in a function that can be asked without a graphics card.
 
 **The wind that would not die down.** While the clock is held nothing changes, so after a few frames the pass stops working. Then somebody switched off the wind, and the meadow stood there, bent, for ever.
 

@@ -16,7 +16,7 @@ struct WorldHit {
     uint instance;
     float moving_t;             // to what can move, if that is nearer
     uint moving_instance;
-    uint unused;
+    uint looked_at;             // triangles on the way, soft ones too
 };
 struct Push {
     WorldRay* rays;
@@ -78,6 +78,7 @@ void cs_world_rays(uint3 id : SV_DispatchThreadID)
             // Found on the way, but behind what the search ended with.
             if (hit.moving_t > hit.t) hit.moving_t = -1;
         }
+        hit.looked_at = candidates;
     }
     push.hits[id.x] = hit;
 }

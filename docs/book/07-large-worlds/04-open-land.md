@@ -68,17 +68,20 @@ The rest is in `tools/land`, one file for each kind of thing.
 `check_land` looks at the stored data: that no square of meadow is missing and none lies over another; that every tree stands on the ground; that the way is free where one walks; that the crowns of the coarser trees let as much light through as those of the finer ones; and that all of it fits. Seven damages can be done to the scene first, and each must be noticed (`land_check_catches_*`).
 `land_is_made_the_same` makes it a second time and compares every byte.
 
+**On foot.** [Somebody who walks](../09-in-the-world/01-on-foot.md) feels every triangle, and here he would stand in a wall of blades. So the materials of grass, flowers, leaves, water and twigs say that a body goes through them. Twigs are all wood that begins with less than 3.6 centimetres; what is thicker holds him up. Of 150,000 things 25,000 can be felt. Three hours of walks by chance, 23 kilometres,
+found nobody stuck or inside of anything (`check_walk`). In deep grass a ray looks at 20 triangles at most before it meets the ground.
+
 **What it costs**, on the RTX 3080, 640×360 to 1920×1080 by Ray Reconstruction (`quality=3`), in ms:
 
 | | calm | wind and shadows of clouds | the same with `quality=1` |
 |---|---|---|---|
-| hamlet | 5.1 | 6.5 | 10.2 |
-| track | 5.6 | 7.0 | 10.8 |
-| up into the crown | 6.2 | 7.7 | 12.1 |
-| the walk, median | 5.8 | 7.3 | 10.8 |
-| the walk, slowest of 900 frames | | 7.9 | |
+| hamlet | 5.2 | 5.9 | 9.2 |
+| track | 5.7 | 6.5 | 9.9 |
+| up into the crown | 6.3 | 7.1 | 11.4 |
+| the walk, median | 5.9 | 6.7 | 10.4 |
+| the walk, slowest of 900 frames | | 7.4 | |
 
-The paths take 1.5 to 3.1 of it. In the lane, which has 330,000 triangles and not two thousand million, they take 2.8 at `quality=1`; here 2.8 to 5.4. On the card the scene takes 1.35 GB.
+The slowest frame is that of a cool card. After some minutes under load it slows itself down for moments, and then single frames take up to 10.5. The paths take 1.6 to 3.2 of the time. In the lane, which has 330,000 triangles and not two thousand million, they take 2.8 at `quality=1`; here 2.8 to 5.5. On the card the scene takes 1.35 GB.
 
 **Opening.** The first picture comes after 2.1 seconds, in six runs between 2.05 and 2.20, if the shaders have been made before and the files are still in the computer's memory. Reading takes 0.7 of it. The parts of the model are read side by side, which made that step a quarter shorter. Packing and sending everything to the card takes 0.7 as well, putting its triangles into one piece 0.34, building the
 trees of boxes 0.1. Some of that runs side by side. The images the renderer needs for itself take 0.4. The very first time, when 310 MB come from a hard disk, it was 6 seconds.
