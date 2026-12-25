@@ -104,8 +104,8 @@ what is drawn; the same moment is the same picture; after the wind everything st
 |---|---|
 | leaning and bending | 0.31 |
 | refitting the boxes around what was bent | 0.33 |
-| refitting the tree above all objects | 0.19 |
-| the whole frame, more than without wind | 0.7 to 0.8 |
+| the whole frame, more than without wind | 0.6 to 0.7 |
+| refitting the tree above all objects, which is done in a calm as well | 0.19 |
 
 Leaves that turn cost no more than the noise that shifted them before (0.36 for a tenth fewer triangles), since the normal of a leaf turns with it and need not be found by two more steps. Two other things brought that down. Without turns it was 0.65, 1.8 and 2.6. And the trees of boxes are [built quickly and not carefully](04-skins.md), which had been found for people. For a meadow it holds as well, although nearly every ray goes through these trees. Refitting takes 0.31 instead of 0.98 milliseconds, and the paths
 take at most 0.15 longer. In three places, at two qualities and in three rounds of each, the whole frame was 0.5 to 0.7 shorter.
@@ -150,7 +150,7 @@ The [top level](../03-first-rays/01-acceleration-structures.md), the tree above 
 
 **1.** 67 cm, 12 % too long. Made as long as before, the column is (0.45, 0.89), so the tip is 27 cm to the side and 54 cm high: 6 cm lower than in calm air. Leave that out, and a meadow in the wind grows with every gust.
 
-**2.** On an RTX 3080 the frame goes from 5.6 to 6.3 ms. Two lines account for 0.64 of that: `wind`, which bends the meshes and writes the matrices, 0.34, and `bent structures`, which refits the boxes, 0.30. The paths stay at 1.9 ms. A ray does not care whether a blade has moved, as long as its box fits.
+**2.** On an RTX 3080 the frame goes from 5.9 to 6.5 ms. Two lines account for all of that: `wind`, which bends the meshes and writes the matrices, 0.31, and `bent structures`, which refits the boxes, 0.33. The paths stay at 2.0 ms. A ray does not care whether a blade has moved, as long as its box fits.
 
 ## Further reading
 

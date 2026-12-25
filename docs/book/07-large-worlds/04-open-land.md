@@ -161,7 +161,7 @@ file says so, and nothing has to be found out.
 **1.** They grow by 1/√0.38 = 1.6, by 4.5 and by 13, and are 12, 33 and 96 cm long. That is 7, 3 and 2 pixels. A leaf of a metre would be a joke beside the track, but over there it is smaller on the screen than the leaves in front of it, and nobody who keeps to the track gets closer.
 
 **2.** It finds holes at (−21, −21) and says that 4 square metres are missing. It does not know what was there. A hole is a place without meadow that has some within three metres on all four sides; the edge of the land has not. With `floats` an oak stands 94 cm above the ground, with `blocked` leaves hang where people walk. Such a check is written once
-and looks at all 150 000 objects each time. Nobody would do that by eye.
+and looks at all 210 000 objects each time. Nobody would do that by eye.
 
 ## Further reading
 
