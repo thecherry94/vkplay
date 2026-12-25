@@ -16,7 +16,7 @@ extern "C" void cs_rain(CpuGroups* groups, void* entry_parameters, void* globals
 class CpuRain {
 public:
     // world: what the stand-in for raytrace.slang follows its rays through.
-    CpuRain(RainMap map, const void* world) : map_(std::move(map)), grid_(rain_grid(map_)), world_(world), cells_(kMaxRainCells, glm::vec4(777)), rows_(size_t{kRainDirections} * (kRainRows + kRainSplashes + kDripRows), glm::vec4(777)) {}
+    CpuRain(RainMap map, const void* world) : map_(std::move(map)), world_(world), cells_(size_t{2} * kRainCellCount, glm::vec4(777)), rows_(size_t{kRainDirections} * (kRainRows + kRainSplashes + kDripRows), glm::vec4(777)) {}
 
     RainData data(float amount, double clock, uint32_t mistake, float wet = 0) const
     {
@@ -27,7 +27,7 @@ public:
     {
         if (!(rain.amount > 0)) return;
         uint32_t turns = 0;
-        RainFrame data = rain_frame(grid_, rain, output, {gbuffer.depth.width, gbuffer.depth.height}, light, scene, lamps, past_, turns, leans);
+        RainFrame data = rain_frame(rain, output, {gbuffer.depth.width, gbuffer.depth.height}, light, scene, lamps, past_, turns, leans);
         data.stored = reinterpret_cast<VkDeviceAddress>(cells_.data());
         data.rows = reinterpret_cast<VkDeviceAddress>(rows_.data());
         data.splashes = reinterpret_cast<VkDeviceAddress>(rows_.data() + size_t{kRainDirections} * kRainRows);
@@ -53,11 +53,9 @@ public:
     const RainMap& map() const { return map_; }
     // How many rows of drops are kept for a direction.
     uint32_t rows_in(uint32_t direction) const { return std::bit_cast<uint32_t>(rows_[size_t{direction} * kRainRows].w); }
-    const RainGrid& grid() const { return grid_; }
 
 private:
     RainMap map_;
-    RainGrid grid_;
     const void* world_;
     std::vector<glm::vec4> cells_, rows_;
     RainPast past_;
