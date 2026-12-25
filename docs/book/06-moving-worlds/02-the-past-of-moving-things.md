@@ -199,6 +199,31 @@ exactly, with a post and a floor that move:
 | `denoiser_on_cpu`: stripes seen in a floor that sinks | 0.27 | 0.42 (106) |
 | `denoiser_on_cpu`: the same in water, without noise and filter | 0.18 | 0.46 (106) |
 
+**Noise taken for changed light.** What the memory of the usual swings brings shows in the puddles of the [night
+lane](../05-real-time/10-a-street-at-night.md). Lamps are met there by chance, and averaging frames should calm them, as it
+does in the court: there *swim*, the [noise that crawls](../05-real-time/04-denoising.md#why), falls behind our upscaler from 0.27 to 0.05
+steps of 255. In the lane it did nothing, even while everything was held still. A lamp that is met in this frame and missed in the next is far
+beyond the fixed limit, so the past was forgotten every time:
+
+| swim, camera at rest | no upscaler | ours | ours, without this question (105) | DLSS |
+|---|---|---|---|---|
+| puddle under the lamps | 1.01 | 0.85 | 0.09 | 0.14 |
+| puddle with the neon sign | 0.94 | 0.96 | 0.11 | 0.17 |
+
+`test_taa` had asked for light that wavers by 4 % only. Now it also has lamps that are met by chance (176 in the table above). In the
+renderer, together with [calmer mirror images](../05-real-time/08-mirrors.md#checking-it) that came at the same time:
+
+| swim behind our upscaler | before | after |
+|---|---|---|
+| puddle under the lamps, camera at rest | 0.85 | 0.25 |
+| puddle with the neon sign, camera at rest | 0.96 | 0.38 |
+| walking past the puddle under the lamps | 1.17 | 0.86 |
+| walking up the lane | 1.09 | 0.75 |
+| turning towards the mender's shop | 1.08 | 0.91 |
+
+(640x360, `renderer=2`, `time=2`, the lane with the walker, pairs of films with different seeds, 16 frames after 48.) It costs 0.16 ms where
+the picture is rendered at full size (0.57 before, 0.73 after, at 1920x1080) and 0.06 ms at two thirds of it.
+
 **Trails** are what somebody would see first: a pale copy of a thing where it was a
 moment ago. To measure one, we film a moving scene and then hold the same moment still for
 as long, with the same renderer. Whatever a filter does to a scene at rest is in both

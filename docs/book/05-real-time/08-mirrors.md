@@ -253,7 +253,7 @@ It costs 0.01 to 0.02 ms per frame at 1920x1080. `trails_gpu_puddle_reconstructi
 
 **A calm glow** (2026-12-23). Sixteen looks aside, new in every frame, used to read one pixel each, and met a small
 bright lamp or missed it. Behind an upscaler that was hardly seen as long as the camera rested: 0.14 steps with DLSS. (Ours
-did not calm it for [another reason](01-motion-and-history.md#checking-it).) Walking past the puddle under the lamps it was half of all swim:
+did not calm it for [another reason](../06-moving-worlds/02-the-past-of-moving-things.md#checking-it).) Walking past the puddle under the lamps it was half of all swim:
 
 | swim, camera walking | no upscaler | ours | DLSS |
 |---|---|---|---|

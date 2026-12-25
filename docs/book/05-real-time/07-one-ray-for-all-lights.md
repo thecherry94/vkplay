@@ -8,12 +8,13 @@ covered passage of the dyer's court the paths of one frame took 6.2 ms without i
 A frame at 60 per second has 16.7 ms for
 everything, and [Ray Reconstruction](05-ray-reconstruction.md) alone needs 6.2 of them.
 
-Most of that time goes into rays. So the question is not how to make a ray
-faster, but which rays we can do without.
+Most of that time goes into rays. So the first question is not how to make a ray
+faster, but which rays we can do without. The second came later: what does a ray cost that is left,
+and why?
 
 ## The idea
 
-Three savings, the first of which gave this chapter its name.
+Four savings, the first of which gave this chapter its name.
 
 **Share a ray.** At every surface a path touches, we asked each kind of light on its own: a ray
 to the sun, one to a lamp, and from the surface in the pixel one to the sky as well. Most of these
@@ -31,6 +32,9 @@ offered first, fewer looks are enough.
 
 **End what is not worth following.** A path that has touched dark surfaces carries little
 light, and chance may end it before it costs more rays.
+
+**Remember less.** While a ray is on its way, the shader keeps everything it will need afterwards. Beyond a certain
+amount that takes more time than the ray itself. What a path need not carry along, it does not carry.
 
 ## The details
 
@@ -87,6 +91,33 @@ Here one sample per pixel goes into a filter, and what is rare and strong become
 that [swims](04-denoising.md#checking-it). So a path lives on with *twice* its share, at most with
 certainty.
 
+**Less to remember.** In the reference path tracer [small groups](02-faster-paths.md#the-details) of 32 threads were
+a fifth faster, because the driver no longer had to put numbers aside in memory at every ray. In real time they alone brought nothing. This
+shader remembers more than the registers of any group hold: in groups of either size each thread got 128
+registers and put 196 bytes aside. So it has to remember less. But what, and where?
+
+A number is worked out in one place and needed in another, and in between it takes up a register. The driver
+hands out as many as the worst place in the whole program needs. That place can be found without a graphics
+card: go through the compiled shader backwards and note at every step what is still asked for.
+`tools/measure/live.py` does that, and gives the line of the source. In our shader the worst place was not
+a ray at all. It was where a later surface chooses a lamp, with 724 bytes. During the rays it was 464 at most.
+
+Four things could go:
+
+- *A choice of one.* Later surfaces look at one [candidate](06-choosing-lamps.md#the-details) among the lamps, and it was weighed all the same. Its
+  weight is target / p, and what it brings is then divided by the target. So the target cancels, and with it the whole
+  formula of the material, at the very place where most is remembered: 596 bytes instead of 724.
+- *The way on, before the light.* The surface is needed to draw the direction in which the path goes on. If that is
+  done before the ray to the lights is sent and not after it, the ray need not wait with a surface in its hands: 424 bytes instead of 464.
+- *Reading twice.* The surface that the pixel shows is needed before the path, and after it for the lamps. It was kept all the time.
+  Now it is read from the G-buffer once more, five texels. And what a [mirror](08-mirrors.md) shows is
+  written to its images before the path that lights it, not after.
+- *What all threads share.* Camera, sun, sky, the addresses of all tables: the same for the whole frame, and
+  yet every thread held its own copy of each number it had read, because they lay behind an address. A [uniform
+  buffer](../01-interactive-core/07-binding-data.md) lies so close to the arithmetic that a thread can read it again whenever it likes.
+
+What this brought is [below](#checking-it), and it did not come step by step.
+
 ## In our code
 
 {{code: src/base/shaders/realtime_paths.slang#light-rays}}
@@ -107,6 +138,20 @@ samples only with `light_regions=1`, because the reference shall stay simple.
 Who lives on:
 
 {{code: src/base/shaders/realtime_paths.slang#longer-life}}
+
+Less to remember. A lamp without a choice (`fast_one_lamp`):
+
+{{code: src/base/shaders/lights.slang#one-light}}
+
+The way on before the ray, and the surface read twice:
+
+{{code: src/base/shaders/realtime_paths.slang#way-on-first}}
+
+{{code: src/base/shaders/realtime_paths.slang#read-again}}
+
+What all threads share:
+
+{{code: src/base/shaders/realtime_paths.slang#whole-frame}}
 
 ## Checking it
 
@@ -228,6 +273,71 @@ rule for [bumps](../02-real-scenes/03-normal-maps-and-occlusion.md#the-details),
 ones: a small difference, but not none.) From 960×540 the frame takes 9.56 ms in the passage, 4.59 of
 them for paths, and 8.40 and 3.47 in the lane.
 
+**What each part is worth.** The [faster ways](02-faster-paths.md) of the reference path tracer have to earn their place again in
+this shader, which sends one path per pixel and starts at the G-buffer. RTX 3080, 1920x1080 made by Ray Reconstruction from 1280x720 (quality 1),
+pass "paths",
+ median of three runs that took turns, as the time with a part against without it:
+
+| Part | The lane at night, in rain: 2.97 ms | The dyer's court: 4.57 ms |
+|------|------|------|
+| early roulette | 72 % | 85 % |
+| one ray to sky and lamp at the visible surface | 91 % | 96 % |
+| one ray to all lights after a bounce | 99 % | 90 % |
+| triangles, and the cones that need them | 97 % | 88 % |
+| cones | 96 % | 97 % |
+| micromaps, off here | 100 % | 96 % |
+| small groups, before the shader remembered less | 102 % | 102 % |
+
+Each part that is on pays in one of the two places at least. Micromaps would save 0.16 ms in the court, the one place we found on this card
+where they do. We leave them off all the same: they cost 11 to 16 % in Sponza, and seconds while loading.
+
+**Less to remember, step by step.** The same card, size and pass. Each per cent is the
+median of three to six runs, each against the old version in the same round. "Aside" is what the driver puts into memory, per thread. "Bundles" is
+calculated, as in [Faster paths](02-faster-paths.md#checking-it): so many bundles of 32 threads have room on a core at once, by its registers and by
+its 48 KB of shared memory, whichever is less.
+
+| Each with all before it | Lane: aside | bundles | time | Court: aside | bundles | time |
+|---|---|---|---|---|---|---|
+| before | 196 bytes | 6 | 3.23 ms | 196 bytes | 6 | 4.76 ms |
+| a choice of one | 156 | 8 | -4 % | 124 | 12 | -15 % |
+| the way on before the light | 132 | 10 | -1 % | 100 | 14 | -16 % |
+| reading twice | 156, 96 registers | 8 | -3 % | 132, 96 registers | 10 | -5 % |
+| the same in groups of 32 | 60 | 16 | -19 % | 20 | 16 | -23 % |
+
+The lane tells most. Three steps gained little, and then a sixth of the time went at once. In a trial version
+of the second step the driver happened to put 124 bytes aside instead of 132, and it was 18 % faster, not 1. All versions we
+measured in these two places, in groups of both sizes, fit one rule: up to 11 bundles on a core little or nothing is gained, from 12 on nearly everything. We have not counted bundles, so
+this is a calculation that fits and not a proof. Why there is a step and not a slope we do not know.
+
+Then [thin glass](15-glass.md) came into the lane, and every ray has to ask what it passes there. The same steps once more, against that newer version:
+
+| | Lane with glass: aside | time | Court: aside | time |
+|---|---|---|---|---|
+| before | 196 bytes | 3.54 ms | 196 bytes | 4.84 ms |
+| all of the above | 84 | -10 % | 20 | -20 % |
+| and a uniform buffer | nothing | -19 % | nothing | -24 % |
+
+By the rule there was room for 16 bundles before the uniform buffer already. So it brings something else as well: perhaps that a number read again from there does not
+wait for memory, perhaps the shader for panes, which put 148 bytes aside until then and 68 now.
+
+In the end the paths take 2.84 instead of 3.54 ms in the lane and 3.71 instead of 4.84 in the court (seven runs of each). Rendered at 960x540 (quality 3) it is 1.56 instead of 1.89 and
+1.99 instead of 2.57 ms. All of it is measured on one card. On a card of the Ada generation `fast` keeps groups of 64 until somebody
+measures it there, and the driver may do there what it did here: hand out fewer registers.
+
+**The same picture?** Three of the four change no bit: after 60 frames the finished pictures of court and lane are the same file. The
+choice of one cannot be: target / target is 1 on paper, but not in the last digit of a float. Without a card, 2 of
+129 600 pixels in the lane differ, by 0.12 % of their light at most, and none in the court; on the card it is about 20 of two million, by 0.25 % at most. The same rays
+are sent, with the same random numbers. Ray Reconstruction, which looks at the whole picture and at the past, makes other last digits of that: after 60 frames a third
+of the pixels in the court differ, nearly all by 1 in 255, three in a thousand by more. Nobody sees that, but whoever compares files should know.
+
+{{code: src/scenes/model/realtime_tests.cmake#one-lamp}}
+
+The same was then done for everything [around the paths](19-the-rest-of-the-frame.md).
+
+**So that it stays.** No picture shows when a shader remembers too much, and the next idea will add a few numbers. So a test counts, without a graphics card, and
+fails above 540 bytes for the paths (496 today) in the lane with everything on. At about 590 the driver had put so much aside that the gain was gone.
+The tests are `remembered_*`. The counting itself is tested on shaders so small that one can count by hand (`live_values`, mistakes 282 to 284).
+
 ## What went wrong
 
 **The last look was worth its ray.** From its third surface a path is sent on once more, only to
@@ -280,6 +390,22 @@ and in the lane nothing changes.
 **A test that agreed with everything.** Before the new scenes existed, sharing passed
 all eight comparisons with a reference. Then mistake 140 passed as well. In a scene
 with a single kind of light nobody has to share, so nothing can go wrong.
+
+**Remember less, get less.** Reading the surface twice made the shader need fewer registers, and in groups of 64 the driver took that
+as an occasion to hand out 96 instead of 128, and put 156 bytes aside after all. The lane went back to the old speed. In groups of 32 it
+keeps 128, for reasons it does not tell. That is why small groups are on in real time now, and why each step has to be measured and not only counted.
+
+**An array nobody uses, again.** What had been [the proof](02-faster-paths.md#checking-it) for the path tracer does nothing here. With 2 and 4 KB the driver still puts 196 bytes
+aside, 0 to 4 % slower. With 8 KB it hands out 168 registers and still puts 172 aside, 7.2 % slower in the court and 11.5 % in the lane.
+
+**Small things that brought nothing.** The compiler's `-O3` instead of its usual level: 3 % slower in the lane, 1 % in the court. Weighing the four
+candidates at the visible surface by a plain white wall instead of the real material, as two games of 2026 do: 1.9 and 1.6 % faster,
+between 3 % slower and 2 % faster from round to round. That is less than we ask of a change.
+
+**A name replaced once too often.** To try the uniform buffer quickly, a script replaced every `RealtimeFrame* f` in the shader. One of them was the beginning of
+`RealtimeFrame* frame`, in the data that every dispatch hands over. The compiler took the new kind of field out of the struct, all others moved up by 8 bytes, and no row was drawn at all:
+0.07 ms, a wonderful time. It could as well have been wrong addresses. Since then a shader whose data are laid out anew runs on the
+processor first (`VKPLAY_GPU=none`, 64x64 pixels), where the mistake showed at once and nothing can be harmed.
 
 ## Further reading
 

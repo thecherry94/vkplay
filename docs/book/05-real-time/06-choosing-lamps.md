@@ -85,7 +85,7 @@ reading its texture, and it takes the backs of closed lamps for a twentieth of
 their light, because they are nearly always hidden.
 
 With a single candidate there is nothing to choose, and the target cancels: W = 1 / p. The real-time paths leave it out there,
-which made them [faster than one would think](02-faster-paths.md#the-details).
+which made them [faster than one would think](07-one-ray-for-all-lights.md#the-details).
 
 N candidates act somewhat like N tries, so in the weights p counts N times.
 That too is allowed: any weights will do as long as the two add up to 1. It
@@ -260,6 +260,9 @@ worth: take it from a computer that has time. The CPU version of the renderer
 follows as many paths per pixel as we like, and hands their mean to the same
 filter.
 
+The answer in short: our own filter would gain from calmer light, though from calmer *bounces* and hardly from calmer lamps. With Ray
+Reconstruction nobody sees the noise any more, so reservoirs were not built. The rest of this section is how we know.
+
 We asked twice, and the [first answer was wrong](#what-went-wrong). The first time each film was compared with the
 truth, by [swim](04-denoising.md#checking-it):
 
@@ -316,7 +319,7 @@ out of `seen`, as squares:
 | passage | 13.6 | 11.2 | 7.7 | 2.95 | 1.48 |
 | the shop in the night lane | 15.3 | 12.6 | 8.8 | 3.26 | 1.13 |
 
-Two thirds of what an eye sees is noise. For swim it is a quarter and an eighth, because most of the rest sticks to the walls.
+Two thirds of what an eye sees is noise (of the squares, as before). For swim it is a quarter and an eighth, because most of the rest sticks to the walls.
 
 *Does a person see it?* We showed one person six clips of the passage without saying which was which. They called two of them fine: the truth and
 Ray Reconstruction. All four with our own filter had "random colored blinking lights" on the glazed
