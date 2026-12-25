@@ -41,6 +41,19 @@ float3 neutral(float3 c)
 }
 // book-end: neutral
 
+// book-begin: warm
+// Half Neutral, half what film does: the same shoulder, but each colour bends by itself. Of a very bright orange the red
+// arrives at the top first and the green follows, so it turns yellow before it turns white. Neutral alone fades it to
+// pink, since it adds as much blue as green. Below 0.76 both halves are the same.
+float3 warm(float3 c)
+{
+    const float start = 0.8 - 0.04, d = 1 - start;
+    const float x = min(c.r, min(c.g, c.b));
+    const float3 each = c - (x < 0.08 ? x - 6.25 * x * x : 0.04);
+    return 0.5 * (neutral(c) + select(each < start, each, 1 - d * d / (max(each, start) + d - start)));
+}
+// book-end: warm
+
 float3 aces(float3 x)
 {
     x = min(x, 1000);   // the squares below must stay finite; the curve is flat long before
@@ -65,5 +78,6 @@ float4 fs_main(float4 position : SV_Position) : SV_Target
     // book-end: lens
     if (push.mapper == 0) c = neutral(c);
     else if (push.mapper == 1) c = aces(c);
+    else if (push.mapper == 3) c = warm(c);
     return float4(saturate(c), 1);
 }

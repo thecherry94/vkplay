@@ -1826,7 +1826,7 @@ void ModelScene::ui()
     }
     ImGui::SliderFloat("exposure", &exposure_, -6.0f, 6.0f, "%.1f stops", ImGuiSliderFlags_AlwaysClamp);
     lens_ui();
-    ImGui::Combo("tone mapper", &tonemapper_, "neutral\0ACES\0none\0");
+    ImGui::Combo("tone mapper", &tonemapper_, "neutral\0ACES\0none\0warm\0");
     ImGui::Combo("view", &view_, "lit\0base colour\0normals\0roughness\0metalness\0occlusion\0geometric normals\0sun visibility\0rays against raster\0"
                  "paths: diffuse\0paths: specular\0paths: sun\0filtered: diffuse\0filtered: specular\0filtered: sun\0"
                  "frames in the mean\0remaining noise\0distance to what is mirrored\0left by moving things\0");
@@ -1956,7 +1956,7 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "fog_lamps") fog_settings_.lamps = static_cast<uint32_t>(whole(value, 0, static_cast<int>(kMaxLightCandidates)));
     else if (name == "fog_frames") fog_settings_.frames = static_cast<uint32_t>(whole(value, 1, static_cast<int>(kMaxFogFrames)));
     else if (name == "fog_passes") fog_settings_.passes = static_cast<uint32_t>(whole(value, 0, static_cast<int>(kMaxFogPasses)));
-    else if (name == "tonemapper") tonemapper_ = std::clamp(static_cast<int>(value), 0, 2);
+    else if (name == "tonemapper") tonemapper_ = std::clamp(static_cast<int>(value), 0, 3);
     else if (name == "view") view_ = whole(value, 0, kLastView);
     else if (name == "culling") culling_ = value != 0.0f;
     else if (name == "depth_first") depth_first_ = value != 0.0f;
