@@ -64,6 +64,8 @@ set(REFERENCE_leaves leaves sun+sky 400,1.1,2.4,0,-14 ${as_rendered})
 set(REFERENCE_leaves_night leaves dark 400,1.1,2.4,0,-14 ${as_rendered})
 # The same leaves from the side the sun does not shine on, as grass is seen against the light.
 set(REFERENCE_leaves_behind leaves sun+sky 398.55,0.55,-1.3,-135,3 ${as_rendered})
+# Things without a skin where there are no leaves: the real-time paths have a cheaper shader for them.
+set(REFERENCE_bare bare sun+sky 0,1.1,2.6,0,-14 ${as_rendered})
 # Light from everywhere: whatever does not vanish in it gains or loses energy.
 # Smooth metals in the first, rough ones in the second. The reference for the
 # second is not quite white, because it uses the same fitted polynomials as
@@ -72,7 +74,7 @@ set(REFERENCE_leaves_behind leaves sun+sky 398.55,0.55,-1.3,-135,3 ${as_rendered
 # test_pbr compares the fit with its integral.
 set(REFERENCE_furnace furnace white 0.2,1,3.2,0,-14 ${as_rendered})
 set(REFERENCE_furnace_rough furnace_rough white 0.2,1,3.2,0,-14 ${as_rendered})
-set(REFERENCE_SCENES floor sphere squares mirror corner sheet relief metals panel lamps bumps corner2 sphere1 squares2 lamps1 lamps_day lamps_day2 rough panes panes_metal glass glass_night bottles bottles_night clear leaves leaves_night leaves_behind furnace furnace_rough)
+set(REFERENCE_SCENES floor sphere squares mirror corner sheet relief metals panel lamps bumps corner2 sphere1 squares2 lamps1 lamps_day lamps_day2 rough panes panes_metal glass glass_night bottles bottles_night clear leaves leaves_night leaves_behind bare furnace furnace_rough)
 set(REFERENCE_floor_plain floor sun+sky 0,2.6,2.2,0,-52)
 set(REFERENCE_metals_plain metals sky 0,1.3,2.9,0,-18)
 set(REFERENCE_PLAIN_SCENES floor_plain metals_plain)

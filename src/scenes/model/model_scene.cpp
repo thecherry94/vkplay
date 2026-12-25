@@ -194,7 +194,7 @@ private:
     LightList lights_;                        // everything that glows, for renderers 1 and 2; may be empty
     uint64_t placed_triangles_ = 0;           // each copy counted
     bool clear_ = false;                      // there are clear bodies: solid glass, water
-    bool leaves_ = false;                     // light goes through some things, or they have no skin
+    Leafy leaves_ = kNoLeaves;                // light goes through some things, or they have no skin
     bool panes_ = false;                      // there is thin glass,
     std::vector<PaneShape> pane_shapes_;      //   and this is what light has to pass in the world
     std::optional<Pool> pool_;                // one of the clear bodies, with a surface that moves
@@ -281,7 +281,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     air_.flickers = flickers_of(air_.particles.lines, opening.data);
     panes_ = model_has_panes(data);
     clear_ = model_has_clear(data);
-    leaves_ = model_has_leaves(data);
+    leaves_ = model_leaves(data);
     if (clear_) pool_ = pool_of_model(file);
     if (pool_) {
         if (const MaterialData* filled = water_in_pool(data, *pool_)) water_material_ = *filled;

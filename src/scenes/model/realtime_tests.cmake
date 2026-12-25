@@ -79,7 +79,7 @@ function(realtime_converges name)
         set(regions "")
         if(test MATCHES "gpu")
             set(file ${gpu})
-            if(name MATCHES "^(floor|mirror|sheet|metals|rough|bumps|leaves|leaves_night|leaves_behind)$")
+            if(name MATCHES "^(floor|mirror|sheet|metals|rough|bumps|leaves|leaves_night|leaves_behind|bare)$")
                 set(allowance 0.015)    # colours and roughness between two 8-bit steps
                 set(must_find 0.017)
             endif()
@@ -132,6 +132,7 @@ foreach(mistake 536 537 538)
     realtime_converges(leaves ${mistake})
 endforeach()
 realtime_converges(leaves_behind 539)     # nobody sees it from the other side
+realtime_converges(bare 630)              # what is bare mirrors, in the shader for scenes without leaves
 # Lamps, found by chance as the paths did before they had a list of them; and
 # the mistakes of lights.slang.
 realtime_converges(lamps by_chance)

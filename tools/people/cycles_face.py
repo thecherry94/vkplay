@@ -1,6 +1,6 @@
 """How much would better eyes and better skin bring, before anybody writes a shader for them?
 
-    blender --background --factory-startup -t 4 --python tools/people/cycles_face.py -- <out folder> [clip=B] [only=today,walk]
+    blender --background --factory-startup -t 4 --python tools/people/cycles_face.py -- <out folder> [clip=B] [only=today,walk] [film=120]
 
 One of our people stands in our town, in the light of our lamps, and Blender's Cycles calculates the face as slowly as it
 likes. Several times, each with one thing changed:
@@ -10,7 +10,8 @@ likes. Several times, each with one thing changed:
     walk     light walks about below the skin: 1.8 mm for red, 1.0 green, 0.65 blue
     all      the three together
 The camera is that of our films (60 degrees, 1920x1080), and all pictures get the curve of our tone mapper with the same exposure. So a
-face is as many pixels wide as in a film. Look at them at that size. Colours of Cycles and of our renderer cannot be compared:
+face is as many pixels wide as in a film. Look at them at that size. film=120: so many pictures, 60 a second, <what>_0000.png and so on, of the
+head alone while it moves. Colours of Cycles and of our renderer cannot be compared:
 glass, for one thing, is made simpler here.
 
 Needs assets/downloaded/people (scripts/fetch-people.cmake). Blender runs without a window.
@@ -138,7 +139,7 @@ def eyeballs(mesh, rig):
     """Centre, radius and direction of each eye, in the world, as it is now; and marks the corners that belong to them."""
     groups = {g.index: g.name.split(".")[0] for g in mesh.vertex_groups}      # men and women have joints of the same names: "LEye.001"
     holds = [max(v.groups, key=lambda g: g.weight) for v in mesh.data.vertices]
-    mark = mesh.data.attributes.new("eye", "FLOAT", "POINT")
+    mark = mesh.data.attributes.get("eye") or mesh.data.attributes.new("eye", "FLOAT", "POINT")
     out = []
     for name in ("LEye", "REye"):
         corners = [v.index for v, h in zip(mesh.data.vertices, holds) if groups[h.group] == name and h.weight > 0.9]
@@ -152,7 +153,6 @@ def eyeballs(mesh, rig):
         bone = next(b for b in rig.pose.bones if b.name in mesh.vertex_groups and b.name.split(".")[0] == name)
         now = rig.matrix_world @ bone.matrix @ bone.bone.matrix_local.inverted() @ rig.matrix_world.inverted() @ mesh.matrix_world
         out.append((now @ Vector(centre), radius, (now.to_3x3() @ ahead).normalized()))
-        print(f"{name}: a ball of {1000 * radius:.1f} mm")
     return out
 
 
@@ -330,22 +330,43 @@ def main():
     pixels = SIZE[1] / 2 / math.tan(math.radians(30)) / -seen.z      # per metre there
     px, py = SIZE[0] / 2 + seen.x * pixels, SIZE[1] / 2 - seen.y * pixels
     print(f"the eyes are {(eye.location - middle).length:.2f} m away, at {px:.0f} {py:.0f}; {pixels / 1000:.2f} pixels per mm")
-    left, top = np.clip(px - CROP[0] / 2, 0, SIZE[0] - CROP[0]), np.clip(py - CROP[1] * 0.42, 0, SIZE[1] - CROP[1])
+    frames, crop = int(asked.get("film", 0)), (260, 240) if "film" in asked else CROP
+    left, top = np.clip(px - crop[0] / 2, 0, SIZE[0] - crop[0]), np.clip(py - crop[1] * 0.42, 0, SIZE[1] - crop[1])
     scene.render.use_border = scene.render.use_crop_to_border = True
-    scene.render.border_min_x, scene.render.border_max_x = left / SIZE[0], (left + CROP[0]) / SIZE[0]
-    scene.render.border_min_y, scene.render.border_max_y = 1 - (top + CROP[1]) / SIZE[1], 1 - top / SIZE[1]
+    scene.render.border_min_x, scene.render.border_max_x = left / SIZE[0], (left + crop[0]) / SIZE[0]
+    scene.render.border_min_y, scene.render.border_max_y = 1 - (top + crop[1]) / SIZE[1], 1 - top / SIZE[1]
 
     skin = [i for i, m in enumerate(mesh.data.materials) if m and m.name.split(".")[0].endswith((" head", " hands"))]
     given = {i: mesh.data.materials[i] for i in skin}
-    for what in asked.get("only", ",".join(VARIANTS)).split(","):
+    stops += float(asked.get("stops", 0))
+    scene.render.use_persistent_data = frames > 0
+    for frame in range(frames):
+        moment = (second + frame / 60) * 30
+        scene.frame_set(int(moment), subframe=moment % 1)
+        bpy.context.view_layer.update()
+        eyes = eyeballs(mesh, rig)
+        for what in asked["only"].split(","):
+            if (target := out / f"{what}_{frame:04d}.png").exists():
+                continue
+            for i in skin:
+                mesh.data.materials[i] = given[i].copy()
+            change_face(what, [mesh.data.materials[i] for i in skin], eyes)
+            scene.cycles.seed = frame
+            Image.fromarray(tonemapped(draw(out / "now.exr"), stops)).save(target)
+            for left_over in [m for m in bpy.data.materials if m.users == 0 and m not in given.values()]:
+                bpy.data.materials.remove(left_over)
+            for left_over in [i for i in bpy.data.images if i.name.startswith("now.exr")]:
+                bpy.data.images.remove(left_over)
+    for what in asked.get("only", ",".join(VARIANTS)).split(",") if not frames else ():
         for i in skin:
             mesh.data.materials[i] = given[i].copy()
         change_face(what, [mesh.data.materials[i] for i in skin], eyes)
         light = draw(out / f"{what}.exr")
         np.save(out / f"{what}.npy", light)
-        Image.fromarray(tonemapped(light, stops + float(asked.get("stops", 0)))).save(out / f"{what}.png")
+        Image.fromarray(tonemapped(light, stops)).save(out / f"{what}.png")
         print(f"{what}: {out / what}.png", flush=True)
-    beside(out)
+    if not frames:
+        beside(out)
 
 
 main()

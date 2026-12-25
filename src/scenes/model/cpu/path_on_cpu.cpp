@@ -126,7 +126,7 @@ int main(int argc, char** argv)
     const uint32_t features = fast_possible(fast_features(fast, false), true, false,
                                             scene.compact.placed && set["break"] != kBreakNotPlaced,
                                             !scene.jobs.empty() && set["break"] != kBreakUnbent) |
-                              (checked.light_candidates > 0 ? kLampsInShader : 0) | (wet > 0 ? kWetInShader : 0) | (model_has_panes(scene.data) ? kPanesInShader : 0) | (model_has_leaves(scene.data) ? kLeavesInShader : 0) |
+                              (checked.light_candidates > 0 ? kLampsInShader : 0) | (wet > 0 ? kWetInShader : 0) | (model_has_panes(scene.data) ? kPanesInShader : 0) | (model_leaves(scene.data) != kNoLeaves ? kLeavesInShader : 0) |
                               (model_has_clear(scene.data) ? kClearInShader : 0);
     PathFrame frame = {
         .view = view_rays(view, proj, pose.position, extent),

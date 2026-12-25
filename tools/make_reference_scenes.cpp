@@ -19,6 +19,7 @@
 //            an answer, close between a large lamp and rough metal
 // Small mixtures, for comparing two path tracers:
 //   corner   a white box between a red and a green wall: light that bounced
+//   bare     things without a skin and things with one, but no leaves
 //   leaves   a leaf, soil without a skin, leaves of white and red; and far away a wall and a floor behind leaves
 //   sheet    a sheet with holes, seen from below; a wall with a normal map;
 //            a sphere with smoothed normals
@@ -651,6 +652,20 @@ File make_leaves()
     return f;
 }
 
+// Things without a skin where no leaves are, as hair in a street: a floor and a dark ball, and beside them a wall and a box that mirror.
+// The colours are steps of the G-buffer's 8 bits: rounded, the dark ones would be 2 % off.
+File make_bare()
+{
+    File f;
+    const vec3 dark = {0.051269f, 0.031896f, 0.020289f};
+    f.add(sheet({-1.5f, 0, 1.5f}, {3, 0, 0}, {0, 0, -3}), {.base = {0.456411f, 0.401978f, 0.300544f}, .roughness = 0.4f, .bare = true}, "floor");
+    f.add(sheet({-1.5f, 0, -1.5f}, {3, 0, 0}, {0, 2, 0}), {.base = vec3(0.597202f), .roughness = 0.8f}, "wall");
+    f.add(ball({-0.45f, 0.5f, 0}, 0.5f, 3, false, true), {.base = dark, .roughness = 0.4f, .bare = true}, "hair");
+    f.add(box({0.65f, 0.35f, 0.1f}, vec3(0.7f), 20.0f), {.base = dark, .roughness = 0.4f}, "lacquer");
+    f.add(sheet({-0.2f, 1.5f, -1.0f}, {0.4f, 0, 0}, {0, 0.4f, 0}), {.base = vec3(0.5f), .emission = {7, 6, 4}}, "lamp");
+    return f;
+}
+
 // Must match add_clear_probes in src/base/reference/exact.cpp.
 File make_clear()
 {
@@ -800,7 +815,7 @@ int main(int argc, char** argv)
                     make_lamps().write(dir / "lamps.gltf") && make_water().write(dir / "water.gltf") &&
                     make_puddles().write(dir / "puddles.gltf") && make_bumps().write(dir / "bumps.gltf") &&
                     make_panes().write(dir / "panes.gltf") && make_glass().write(dir / "glass.gltf") &&
-                    make_clear().write(dir / "clear.gltf") && make_leaves().write(dir / "leaves.gltf") && make_bottles().write(dir / "bottles.gltf") &&
+                    make_clear().write(dir / "clear.gltf") && make_leaves().write(dir / "leaves.gltf") && make_bare().write(dir / "bare.gltf") && make_bottles().write(dir / "bottles.gltf") &&
                     make_pool().write(dir / "pool.gltf");       // its place is assets/models/pool, beside its water.txt
     const auto environment = [&](const char* name, float light) {
         const std::vector<float> pixels(16 * 8 * 3, light);

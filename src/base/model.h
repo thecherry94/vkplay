@@ -74,8 +74,9 @@ void world_box(const glm::mat4& world, glm::vec3 min, glm::vec3 max, glm::vec3& 
 // Whether there is thin glass anywhere, and whether there are clear bodies.
 bool model_has_panes(const ModelData& data);
 bool model_has_clear(const ModelData& data);
-// Whether there are leaves that light goes through, or things without a skin.
-bool model_has_leaves(const ModelData& data);
+// Whether there are leaves that light goes through, or only things without a skin that mirrors: those cost far less.
+enum Leafy : uint8_t { kNoLeaves, kOnlyBare, kLeaves };
+Leafy model_leaves(const ModelData& data);
 
 // One draw call.
 struct ModelDraw {
