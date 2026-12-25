@@ -16,7 +16,6 @@ struct Taken {
     const ModelData& cast;
     ModelData& scene;
     std::map<int, int> textures;
-    std::map<std::pair<uint32_t, uint32_t>, uint32_t> primitives;     // rigid ones: with their material
 
     int texture(int number)
     {
@@ -54,10 +53,18 @@ struct Taken {
     }
 };
 
-const NodeData* find(const ModelData& cast, const std::string& name)
+// Where a cast has something, and in which one it is.
+struct Found {
+    size_t cast = 0;
+    const NodeData* node = nullptr;          // null: in none
+};
+Found find(const std::vector<ModelData>& casts, const std::string& name)
 {
-    const auto found = std::ranges::find(cast.nodes, name, &NodeData::name);
-    return found == cast.nodes.end() ? nullptr : &*found;
+    for (size_t i = 0; i < casts.size(); ++i) {
+        const auto node = std::ranges::find(casts[i].nodes, name, &NodeData::name);
+        if (node != casts[i].nodes.end()) return {i, &*node};
+    }
+    return {};
 }
 
 // Appends the movements of one cast to those of all.
@@ -91,39 +98,161 @@ void people_know(PeopleRead& read)
     }
 }
 
+namespace {
+
+// Somebody from the text, once it is known what they will do.
+struct Coming {
+    Found body;
+    uint32_t skeleton = 0;
+    Person person;
+    std::string problem;                     // why they stay away
+};
+
+// Puts one after the other into the scene.
+struct Joining {
+    ModelData& data;
+    People& people;
+    std::vector<Taken> taken;                // of each cast
+    std::vector<uint32_t> first_node;        // of each cast, among all their joints
+    uint32_t in_world = 0;                   // a moving node at the origin, for whoever is bent by joints and has no place of their own
+    bool rains = false;
+    uint32_t mistake = 0;
+
+    std::vector<glm::mat4> add_joints(Coming& who);
+    void add_body(const PersonLine& line, const Coming& who, const std::vector<glm::mat4>& worlds);
+    void add_thing(const PersonLine& line, const Coming& who, const Found& thing, const std::vector<glm::mat4>& worlds);
+    uint32_t add_mesh(const PersonLine& line, const MeshRange& source, Taken& from, const auto& add_vertices);
+};
+
 // book-begin: people-join
+// Joints of their own, and a skin that hangs on them. Returns where these joints are when the clock starts, by their numbers in the scene: the
+// vertices must be somewhere before they are first bent.
+std::vector<glm::mat4> Joining::add_joints(Coming& who)
+{
+    AnimationData& a = data.animation;
+    const Skeleton& s = people.skeletons[who.skeleton];
+    who.person.first_node = static_cast<uint32_t>(a.nodes.size());
+    for (uint32_t j = 0; j < s.count; ++j) {
+        MovingNode n = people.moves.nodes[s.first + j];
+        if (n.parent != kNoNode) n.parent = n.parent - s.first + who.person.first_node;
+        // Every joint gets a pose: legs may stretch a little.
+        n.pose = static_cast<uint32_t>(a.rest.size());
+        n.fixed = glm::mat4(1.0f);
+        a.rest.push_back(s.rest[j]);
+        a.nodes.push_back(n);
+        a.names.push_back(people.moves.names[s.first + j]);
+    }
+    people.persons.push_back(std::move(who.person));
+    const Person& person = people.persons.back();
+
+    SkinData own = taken[who.body.cast].cast.skins[who.body.node->skin];
+    const uint32_t hangs_on = mistake == kBreakOneForAll ? people.persons[0].first_node : person.first_node;
+    for (uint32_t& joint : own.joints) joint = first_node[who.body.cast] + joint - s.first + hangs_on;
+    data.skins.push_back(std::move(own));
+
+    std::vector<NodePose> poses = a.rest;
+    std::vector<glm::mat4> worlds(a.nodes.size());
+    person_poses(people, person, a.nodes, 0, poses);
+    for (uint32_t i = person.first_node; i < person.first_node + s.count; ++i) {
+        worlds[i] = (a.nodes[i].parent == kNoNode ? glm::mat4(1.0f) : worlds[a.nodes[i].parent]) * pose_matrix(poses[a.nodes[i].pose]);
+    }
+    return worlds;
+}
+
+// A mesh of a cast becomes one of the scene, for this person alone. add_vertices(p, number, first_vertex) appends the vertices of one
+// primitive, which has this number and these vertices in the cast, and corrects the bounds of `p` if they are elsewhere now.
+uint32_t Joining::add_mesh(const PersonLine& line, const MeshRange& source, Taken& from, const auto& add_vertices)
+{
+    const bool dry = line.carries.starts_with("umbrella");
+    const MeshRange range{static_cast<uint32_t>(data.primitives.size()), source.primitive_count};
+    for (uint32_t i = 0; i < source.primitive_count; ++i) {
+        const uint32_t number = source.first_primitive + i;
+        Primitive p = from.cast.primitives[number];
+        const uint32_t first_vertex = p.first_vertex;
+        p.material = from.material(p.material, line, dry, rains && line.drenched && !dry);
+        p.first_index = from.indices(p);
+        p.first_vertex = static_cast<uint32_t>(data.vertices.size());
+        add_vertices(p, number, first_vertex);
+        data.primitives.push_back(p);
+    }
+    data.meshes.push_back(range);
+    return static_cast<uint32_t>(data.meshes.size() - 1);
+}
+
+// The body, bent as its joints are at the start.
+void Joining::add_body(const PersonLine& line, const Coming& who, const std::vector<glm::mat4>& worlds)
+{
+    const ModelData& cast = taken[who.body.cast].cast;
+    const auto skin_number = static_cast<uint32_t>(data.skins.size() - 1);
+    const SkinData& skin = data.skins.back();
+    std::vector<JointMatrix> now;
+    for (size_t j = 0; j < skin.joints.size(); ++j) now.push_back(joint_matrix(worlds[skin.joints[j]], skin.inverse_bind[j]));
+    const uint32_t number = add_mesh(line, cast.meshes[who.body.node->mesh], taken[who.body.cast], [&](Primitive& p, uint32_t in_cast, uint32_t) {
+        const auto part = std::ranges::find(cast.skinned, in_cast, &SkinnedPart::primitive);
+        data.skinned.push_back({static_cast<uint32_t>(data.primitives.size()), skin_number, static_cast<uint32_t>(data.rest.size()), 1.0f});
+        for (uint32_t v = 0; v < p.vertex_count; ++v) {
+            const ModelVertex& rest = cast.rest[part->first_rest + v];
+            const SkinWeights& w = cast.weights[part->first_rest + v];
+            data.rest.push_back(rest);
+            data.weights.push_back(w);
+            const ModelVertex there = skin_vertex(rest, w, now, 1.0f);
+            data.vertices.push_back(there);
+            p.min = v == 0 ? there.position : glm::min(p.min, there.position);
+            p.max = v == 0 ? there.position : glm::max(p.max, there.position);
+        }
+    });
+    data.nodes.push_back({.mesh = number, .moving = in_world, .skin = skin_number, .travels = true, .name = line.name});
+}
+
+// What they carry: it hangs on the hand, in whose coordinates the cast's file has it, and is not bent.
+void Joining::add_thing(const PersonLine& line, const Coming& who, const Found& thing, const std::vector<glm::mat4>& worlds)
+{
+    AnimationData& a = data.animation;
+    const Skeleton& s = people.skeletons[who.skeleton];
+    uint32_t hand = 0;
+    while (hand < s.count && people.moves.names[s.first + hand] != line.hand) ++hand;
+    const uint32_t above = people.persons.back().first_node + hand;
+    const auto moving = static_cast<uint32_t>(a.nodes.size());
+    a.nodes.push_back({.parent = above, .fixed = thing.node->world});
+    a.names.push_back(line.carries);
+    Taken& from = taken[thing.cast];
+    const uint32_t number = add_mesh(line, from.cast.meshes[thing.node->mesh], from, [&](Primitive& p, uint32_t, uint32_t first_vertex) {
+        const auto first = from.cast.vertices.begin() + first_vertex;
+        data.vertices.insert(data.vertices.end(), first, first + p.vertex_count);
+    });
+    data.nodes.push_back({.mesh = number, .world = worlds[above] * thing.node->world, .moving = moving, .travels = true, .name = line.name + " " + line.carries});
+}
+// book-end: people-join
+
+}   // namespace
+
 bool people_join(ModelData& data, const PeopleRead& read, bool rains, uint32_t mistake)
 {
     if (read.damaged || read.casts.empty()) return !read.damaged;
     const std::vector<ModelData>& casts = read.casts;
     const std::shared_ptr<People>& people = read.people;
-    std::vector<uint32_t> first_node = {0};      // of each cast, among all their joints
-    for (const ModelData& cast : casts) first_node.push_back(first_node.back() + static_cast<uint32_t>(cast.animation.nodes.size()));
-    std::vector<Taken> taken;
-    for (const ModelData& cast : casts) taken.push_back({cast, data, {}, {}});
     AnimationData& a = data.animation;
     if (a.names.size() < a.nodes.size()) a.names.resize(a.nodes.size());
-    const auto in_world = static_cast<uint32_t>(a.nodes.size());      // whoever is bent by joints has no place of their own
+    Joining joining = {.data = data, .people = *people, .in_world = static_cast<uint32_t>(a.nodes.size()), .rains = rains, .mistake = mistake};
     a.nodes.push_back({});
     a.names.emplace_back();
+    std::vector<uint32_t>& first_node = joining.first_node;
+    first_node = {0};
+    for (const ModelData& cast : casts) {
+        joining.taken.push_back({cast, data, {}});
+        first_node.push_back(first_node.back() + static_cast<uint32_t>(cast.animation.nodes.size()));
+    }
 
     // Who has a body, and what they will do: that takes a while, and nobody has to wait for anybody else.
-    struct Coming {
-        size_t cast = 0;
-        const NodeData* body = nullptr;
-        uint32_t skeleton = 0;
-        Person person;
-        std::string problem;
-    };
     std::vector<Coming> all(read.lines.people.size());
     share_work(static_cast<uint32_t>(all.size()), work_threads(), [&](uint32_t n) {
         Coming& c = all[n];
         const PersonLine& line = read.lines.people[n];
-        for (size_t i = 0; i < casts.size() && !c.body; ++i) if ((c.body = find(casts[i], line.body)) != nullptr) c.cast = i;
-        if (!c.body || c.body->skin == kNoSkin) return;
-        const std::vector<uint32_t>& joints = casts[c.cast].skins[c.body->skin].joints;
+        c.body = find(casts, line.body);
+        if (!c.body.node || c.body.node->skin == kNoSkin) return;
+        const std::vector<uint32_t>& joints = casts[c.body.cast].skins[c.body.node->skin].joints;
         const std::vector<Skeleton>& s = people->skeletons;
-        const auto ours = [&](uint32_t joint) { return first_node[c.cast] + joint - s[c.skeleton].first < s[c.skeleton].count; };     // below the first: a very large number
+        const auto ours = [&](uint32_t joint) { return first_node[c.body.cast] + joint - s[c.skeleton].first < s[c.skeleton].count; };     // below the first: a very large number
         while (c.skeleton < s.size() && !ours(joints[0])) ++c.skeleton;
         if (c.skeleton < s.size() && !std::ranges::all_of(joints, ours)) c.problem = "its body hangs on joints that are not its own";
         else c.problem = person_plan(*people, line, c.skeleton, c.person, mistake);
@@ -131,101 +260,24 @@ bool people_join(ModelData& data, const PeopleRead& read, bool rains, uint32_t m
 
     uint32_t left_out = 0;
     size_t joints = 0;
-    for (size_t who = 0; who < all.size(); ++who) {
-        const PersonLine& line = read.lines.people[who];
-        auto& [which, body, skeleton, person, problem] = all[who];
-        if (!body || body->skin == kNoSkin) {
+    for (size_t n = 0; n < all.size(); ++n) {
+        const PersonLine& line = read.lines.people[n];
+        Coming& who = all[n];
+        if (!who.body.node || who.body.node->skin == kNoSkin) {      // most likely its cast has not been fetched, and people_read has said so
             ++left_out;
             continue;
         }
-        const ModelData& cast = casts[which];
-        const SkinData& skin = cast.skins[body->skin];
-        // The thing in the hand hangs there from a point of its own: "grip <thing>" below the hand's joint is where the cast holds it.
-        const NodeData* thing = nullptr;
-        if (problem.empty() && !line.carries.empty()) {
-            for (const ModelData& c : casts) if (!thing) thing = find(c, line.carries);
-            if (!thing || thing->skin != kNoSkin) problem = "the cast has no '" + line.carries + "'";
-        }
-        if (!problem.empty()) {
-            log_warn("'{}' stays away: {}", line.name, problem);
+        const Found thing = line.carries.empty() ? Found{} : find(casts, line.carries);
+        if (who.problem.empty() && !line.carries.empty() && (!thing.node || thing.node->skin != kNoSkin)) who.problem = "the cast has no '" + line.carries + "'";
+        if (!who.problem.empty()) {
+            log_warn("'{}' stays away: {}", line.name, who.problem);
             ++left_out;
             continue;
         }
-        const Skeleton& s = people->skeletons[skeleton];
-        person.first_node = static_cast<uint32_t>(a.nodes.size());
-        joints += s.count;
-        for (uint32_t j = 0; j < s.count; ++j) {
-            MovingNode n = people->moves.nodes[s.first + j];
-            if (n.parent != kNoNode) n.parent = n.parent - s.first + person.first_node;
-            // Every joint gets a pose: legs may stretch a little.
-            n.pose = static_cast<uint32_t>(a.rest.size());
-            n.fixed = glm::mat4(1.0f);
-            a.rest.push_back(s.rest[j]);
-            a.nodes.push_back(n);
-            a.names.push_back(people->moves.names[s.first + j]);
-        }
-        SkinData own = skin;
-        for (uint32_t& joint : own.joints) joint = first_node[which] + joint - s.first + (mistake == kBreakOneForAll && !people->persons.empty() ? people->persons[0].first_node : person.first_node);
-        const auto skin_number = static_cast<uint32_t>(data.skins.size());
-        data.skins.push_back(std::move(own));
-        people->persons.push_back(std::move(person));
-
-        // Where everybody is when the clock starts: the vertices must be somewhere before they are first bent.
-        std::vector<NodePose> poses = a.rest;
-        std::vector<glm::mat4> worlds(a.nodes.size());
-        person_poses(*people, people->persons.back(), a.nodes, 0, poses);
-        std::vector<JointMatrix> now;
-        for (uint32_t j = 0; j < s.count; ++j) {
-            const uint32_t i = people->persons.back().first_node + j;
-            worlds[i] = (a.nodes[i].parent == kNoNode ? glm::mat4(1.0f) : worlds[a.nodes[i].parent]) * pose_matrix(poses[a.nodes[i].pose]);
-        }
-        for (size_t j = 0; j < skin.joints.size(); ++j) now.push_back(joint_matrix(worlds[data.skins.back().joints[j]], skin.inverse_bind[j]));
-
-        const bool dry = line.carries.starts_with("umbrella");
-        const auto place_mesh = [&](const MeshRange& mesh, Taken& from, const auto& add) {
-            const MeshRange range{static_cast<uint32_t>(data.primitives.size()), mesh.primitive_count};
-            for (uint32_t i = 0; i < mesh.primitive_count; ++i) {
-                Primitive p = from.cast.primitives[mesh.first_primitive + i];
-                const uint32_t first_vertex = p.first_vertex;
-                p.material = from.material(p.material, line, dry, rains && line.drenched && !dry);
-                p.first_index = from.indices(p);
-                p.first_vertex = static_cast<uint32_t>(data.vertices.size());
-                add(p, mesh.first_primitive + i, first_vertex);
-                data.primitives.push_back(p);
-            }
-            data.meshes.push_back(range);
-            return static_cast<uint32_t>(data.meshes.size() - 1);
-        };
-        const uint32_t mesh = place_mesh(cast.meshes[body->mesh], taken[which], [&](Primitive& p, uint32_t number, uint32_t) {
-            const auto part = std::ranges::find(cast.skinned, number, &SkinnedPart::primitive);
-            data.skinned.push_back({static_cast<uint32_t>(data.primitives.size()), skin_number, static_cast<uint32_t>(data.rest.size()), 1.0f});
-            for (uint32_t v = 0; v < p.vertex_count; ++v) {
-                const ModelVertex& rest = cast.rest[part->first_rest + v];
-                const SkinWeights& w = cast.weights[part->first_rest + v];
-                data.rest.push_back(rest);
-                data.weights.push_back(w);
-                const ModelVertex there = skin_vertex(rest, w, now, 1.0f);
-                data.vertices.push_back(there);
-                p.min = v == 0 ? there.position : glm::min(p.min, there.position);
-                p.max = v == 0 ? there.position : glm::max(p.max, there.position);
-            }
-        });
-        data.nodes.push_back({.mesh = mesh, .moving = in_world, .skin = skin_number, .travels = true, .name = line.name});
-        if (!thing) continue;
-        // ---- what is carried
-        Taken* from = &taken[0];
-        for (Taken& t : taken) if (find(t.cast, line.carries)) { from = &t; break; }
-        uint32_t hand = 0;
-        while (hand < s.count && people->moves.names[s.first + hand] != line.hand) ++hand;
-        const uint32_t above = people->persons.back().first_node + hand;
-        // The cast's file has the thing in the coordinates of the hand.
-        a.nodes.push_back({.parent = above, .fixed = thing->world});
-        a.names.push_back(line.carries);
-        const uint32_t things_mesh = place_mesh(from->cast.meshes[thing->mesh], *from, [&](Primitive& p, uint32_t, uint32_t first_vertex) {
-            const auto first = from->cast.vertices.begin() + first_vertex;
-            data.vertices.insert(data.vertices.end(), first, first + p.vertex_count);
-        });
-        data.nodes.push_back({.mesh = things_mesh, .world = worlds[above] * thing->world, .moving = static_cast<uint32_t>(a.nodes.size() - 1), .travels = true, .name = line.name + " " + line.carries});
+        joints += people->skeletons[who.skeleton].count;
+        const std::vector<glm::mat4> worlds = joining.add_joints(who);
+        joining.add_body(line, who, worlds);
+        if (thing.node) joining.add_thing(line, who, thing, worlds);
     }
     if (people->persons.empty()) {
         a.nodes.pop_back();
@@ -237,7 +289,6 @@ bool people_join(ModelData& data, const PeopleRead& read, bool rains, uint32_t m
     model_moving_last(data);
     return true;
 }
-// book-end: people-join
 
 PeopleRead people_read(const std::filesystem::path& model, const PictureSettings& pictures)
 {
