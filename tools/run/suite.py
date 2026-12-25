@@ -77,6 +77,8 @@ def main():
     parser.add_argument("-R", help="only these")
     parser.add_argument("-E", help="not these")
     asked = parser.parse_args()
+    if (asked.build / "tests-old").is_file():
+        sys.exit(f"{asked.build}: only the demos were built here, the tests are older than the shaders. Build all of it first.")
     without, needs = split(tests_of(asked.build, asked.R, asked.E))
     print(f"{len(without)} tests without a GPU, {len(needs)} with", flush=True)
     if asked.which == "list":

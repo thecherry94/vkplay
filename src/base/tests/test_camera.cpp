@@ -15,14 +15,14 @@ static int g_failures = 0;
         }                                                                        \
     } while (0)
 
-static bool near(float a, float b, float eps = 1e-4f)
+static bool alike(float a, float b, float eps = 1e-4f)
 {
     return std::fabs(a - b) <= eps;
 }
 
-static bool near(glm::vec3 a, glm::vec3 b, float eps = 1e-4f)
+static bool alike(glm::vec3 a, glm::vec3 b, float eps = 1e-4f)
 {
-    return near(a.x, b.x, eps) && near(a.y, b.y, eps) && near(a.z, b.z, eps);
+    return alike(a.x, b.x, eps) && alike(a.y, b.y, eps) && alike(a.z, b.z, eps);
 }
 
 static CameraPose pose_at(glm::vec3 position, float yaw, float pitch)
@@ -43,36 +43,36 @@ static glm::vec3 ndc(const glm::mat4& proj, glm::vec3 view_point)
 
 static void forward_follows_yaw_and_pitch()
 {
-    CHECK(near(camera_forward(pose_at({}, 0, 0)), {0, 0, -1}));
-    CHECK(near(camera_forward(pose_at({}, 90, 0)), {-1, 0, 0}));    // positive yaw turns left
-    CHECK(near(camera_forward(pose_at({}, 0, 90)), {0, 1, 0}));     // positive pitch looks up
-    CHECK(near(camera_forward(pose_at({}, 180, 0)), {0, 0, 1}));
+    CHECK(alike(camera_forward(pose_at({}, 0, 0)), {0, 0, -1}));
+    CHECK(alike(camera_forward(pose_at({}, 90, 0)), {-1, 0, 0}));    // positive yaw turns left
+    CHECK(alike(camera_forward(pose_at({}, 0, 90)), {0, 1, 0}));     // positive pitch looks up
+    CHECK(alike(camera_forward(pose_at({}, 180, 0)), {0, 0, 1}));
 }
 
 static void view_moves_world_opposite()
 {
     const glm::mat4 view = camera_view(pose_at({1, 2, 3}, 0, 0));
-    CHECK(near(glm::vec3(view * glm::vec4(1, 2, 2, 1)), {0, 0, -1}));
+    CHECK(alike(glm::vec3(view * glm::vec4(1, 2, 2, 1)), {0, 0, -1}));
 
     // Whatever the pose, the point one metre ahead lands on the view's -Z axis.
     const CameraPose p = pose_at({-4, 1.5f, 2}, 37, -20);
     const glm::vec3 ahead = p.position + camera_forward(p);
-    CHECK(near(glm::vec3(camera_view(p) * glm::vec4(ahead, 1)), {0, 0, -1}));
+    CHECK(alike(glm::vec3(camera_view(p) * glm::vec4(ahead, 1)), {0, 0, -1}));
 
     // Looking straight down is a valid pose.
     const CameraPose down = pose_at({0, 200, 0}, 0, -90);
-    CHECK(near(glm::vec3(camera_view(down) * glm::vec4(0, 0, 0, 1)), {0, 0, -200}, 1e-2f));
+    CHECK(alike(glm::vec3(camera_view(down) * glm::vec4(0, 0, 0, 1)), {0, 0, -200}, 1e-2f));
 }
 
 static void projection_is_reversed_and_infinite()
 {
     const glm::mat4 proj = camera_projection(60, 16.0f / 9.0f, 0.1f);
-    CHECK(near(ndc(proj, {0, 0, -0.1f}).z, 1.0f));            // near plane -> 1
+    CHECK(alike(ndc(proj, {0, 0, -0.1f}).z, 1.0f));            // near plane -> 1
     const float far_z = ndc(proj, {0, 0, -1e6f}).z;
     CHECK(far_z > 0.0f && far_z <= 1e-6f);                    // far away -> towards 0, never behind
     CHECK(ndc(proj, {0, 0, -1}).z > ndc(proj, {0, 0, -2}).z); // nearer = larger
     const glm::vec4 clip = proj * glm::vec4(0, 0, -5, 1);
-    CHECK(near(clip.w, 5.0f));                                // w = distance along the view axis
+    CHECK(alike(clip.w, 5.0f));                                // w = distance along the view axis
 }
 
 static void projection_flips_y()
@@ -86,8 +86,8 @@ static void projection_respects_aspect()
 {
     const glm::mat4 proj = camera_projection(90, 2.0f, 0.1f);
     const glm::vec3 p = ndc(proj, {2, 1, -1});
-    CHECK(near(p.x, 1.0f));
-    CHECK(near(p.y, -1.0f));
+    CHECK(alike(p.x, 1.0f));
+    CHECK(alike(p.y, -1.0f));
 }
 
 static void pose_round_trips()
@@ -96,16 +96,16 @@ static void pose_round_trips()
     CameraPose q;
     q.fov_y = 45;   // must be left alone
     CHECK(parse_camera_pose(format_camera_pose(p), q));
-    CHECK(near(q.position, p.position));
-    CHECK(near(q.yaw, p.yaw));
-    CHECK(near(q.pitch, p.pitch));
-    CHECK(near(q.fov_y, 45));
+    CHECK(alike(q.position, p.position));
+    CHECK(alike(q.yaw, p.yaw));
+    CHECK(alike(q.pitch, p.pitch));
+    CHECK(alike(q.fov_y, 45));
 
     CameraPose r;
     CHECK(parse_camera_pose("0,1.5,-5,180,-12", r));
-    CHECK(near(r.position, {0, 1.5f, -5}));
-    CHECK(near(r.yaw, 180));
-    CHECK(near(r.pitch, -12));
+    CHECK(alike(r.position, {0, 1.5f, -5}));
+    CHECK(alike(r.yaw, 180));
+    CHECK(alike(r.pitch, -12));
 }
 
 static void parse_rejects_malformed_text()
@@ -132,17 +132,17 @@ static void fly_moves_along_view()
     FlyInput in;
     in.move = {0, 0, 1};
     fly_camera_update(p, in, 2.0f, 0.5f);
-    CHECK(near(p.position, {-1, 0, 0}));
+    CHECK(alike(p.position, {-1, 0, 0}));
 
     p = pose_at({0, 0, 0}, 0, 0);
     in.move = {1, 0, 0};                 // strafe right
     fly_camera_update(p, in, 2.0f, 0.5f);
-    CHECK(near(p.position, {1, 0, 0}));
+    CHECK(alike(p.position, {1, 0, 0}));
 
     p = pose_at({0, 0, 0}, 0, -45);
     in.move = {0, 1, 0};                 // up is world up, whatever the pitch
     fly_camera_update(p, in, 2.0f, 0.5f);
-    CHECK(near(p.position, {0, 1, 0}));
+    CHECK(alike(p.position, {0, 1, 0}));
 }
 
 static void fly_fast_is_4x()
@@ -152,7 +152,7 @@ static void fly_fast_is_4x()
     in.move = {0, 0, 1};
     in.fast = true;
     fly_camera_update(p, in, 2.0f, 0.5f);
-    CHECK(near(p.position, {0, 0, -4}));
+    CHECK(alike(p.position, {0, 0, -4}));
 }
 
 static void fly_diagonal_is_not_faster()
@@ -161,7 +161,7 @@ static void fly_diagonal_is_not_faster()
     FlyInput in;
     in.move = {1, 0, 1};
     fly_camera_update(p, in, 1.0f, 1.0f);
-    CHECK(near(glm::length(p.position), 1.0f));
+    CHECK(alike(glm::length(p.position), 1.0f));
 }
 
 static void fly_look_turns_and_pitch_is_clamped()
@@ -170,11 +170,11 @@ static void fly_look_turns_and_pitch_is_clamped()
     FlyInput in;
     in.look = {20, 500};
     fly_camera_update(p, in, 1.0f, 0.016f);
-    CHECK(near(p.yaw, 30));
-    CHECK(near(p.pitch, 89));
+    CHECK(alike(p.yaw, 30));
+    CHECK(alike(p.pitch, 89));
     in.look = {0, -1000};
     fly_camera_update(p, in, 1.0f, 0.016f);
-    CHECK(near(p.pitch, -89));
+    CHECK(alike(p.pitch, -89));
 }
 
 static void mouse_movement_is_evened_out()
@@ -199,10 +199,10 @@ static void mouse_movement_is_evened_out()
     // Afterwards the rest arrives, quickly, and then the camera stands still.
     int frames = 0;
     for (; frames < 30 && smoother.waiting.x != 0; ++frames) given += smooth_look(smoother, {0, 0}, 1 / 60.0f).x;
-    CHECK(near(given, total, 1e-2f));
+    CHECK(alike(given, total, 1e-2f));
     CHECK(frames < 25);
     // After a pause everything collected is handed out at once.
-    CHECK(near(smooth_look(smoother, {5, -3}, 1.0f).x, 5) && near(smoother.waiting.y, 0));
+    CHECK(alike(smooth_look(smoother, {5, -3}, 1.0f).x, 5) && alike(smoother.waiting.y, 0));
 }
 
 static void uneven_frames_give_even_steps()
@@ -210,16 +210,16 @@ static void uneven_frames_give_even_steps()
     // Frames drawn in pairs, as measured.
     StepSmoother s;
     for (int i = 0; i < 8; ++i) smooth_step(s, i % 2 ? 0.032f : 0.0013f);
-    for (int i = 0; i < 20; ++i) CHECK(near(smooth_step(s, i % 2 ? 0.032f : 0.0013f), 0.01665f, 1e-5f));
-    CHECK(near(smooth_step(s, 0.1f), 0.1f));       // after a pause
-    CHECK(near(smooth_step(s, 0.0166f), 0.0166f)); // which is not carried into the next steps
+    for (int i = 0; i < 20; ++i) CHECK(alike(smooth_step(s, i % 2 ? 0.032f : 0.0013f), 0.01665f, 1e-5f));
+    CHECK(alike(smooth_step(s, 0.1f), 0.1f));       // after a pause
+    CHECK(alike(smooth_step(s, 0.0166f), 0.0166f)); // which is not carried into the next steps
 }
 
 static void time_step_is_clamped()
 {
-    CHECK(near(clamp_time_step(5.0), 0.1f));
-    CHECK(near(clamp_time_step(-1.0), 0.0f));
-    CHECK(near(clamp_time_step(0.016), 0.016f));
+    CHECK(alike(clamp_time_step(5.0), 0.1f));
+    CHECK(alike(clamp_time_step(-1.0), 0.0f));
+    CHECK(alike(clamp_time_step(0.016), 0.016f));
 }
 
 int main()
