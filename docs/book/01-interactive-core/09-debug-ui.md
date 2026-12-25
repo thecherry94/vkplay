@@ -158,6 +158,14 @@ backend's header for exactly the pinned version was read before any code was
 written against it. For third-party code that moves this fast, that is the
 method, not a precaution.
 
+**Two kinds of pixels.** Under Wayland, on a screen that is scaled, a
+window is measured in units that are larger than pixels, and the mouse
+comes in them too. We told the UI its size in pixels. At 150 % the edge of
+the panel was drawn at pixel 370, and the mouse had to point at pixel 555
+to touch it. Now the panel is laid out in units of the window, and each of
+them is drawn with so many pixels. None of our screens is scaled: only the
+arithmetic is tested (`ui_layout`).
+
 ## Further reading
 
 - Dear ImGui: <https://github.com/ocornut/imgui>, especially
