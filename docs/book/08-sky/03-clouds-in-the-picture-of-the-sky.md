@@ -4,7 +4,7 @@
 
 A clear sky is a gradient. Correct, and soon forgotten. What people photograph are clouds: lit from below when the sun has just gone, mirrored in a puddle, or passing before the sun so that a courtyard goes dull and bright again.
 
-Clouds one can fly through cost one of the best known games 2 to 4 ms in every frame (*Nubis*, 2023). We walk through streets. For us a cloud is something far away that lights the scene, and we have a place for such things already.
+Clouds one can fly through cost one of the best known games 2 to 4 ms in every frame (Nubis, 2023). We walk through streets. For us a cloud is something far away that lights the scene, and we have a place for such things already.
 
 {{figure: figures/08-clouds.png}}
 
@@ -17,7 +17,7 @@ Clouds one can fly through cost one of the best known games 2 to 4 ms in every f
 **Slowly.** Clouds are looked through once for every direction of the upper half of the sky, a million of them, and that takes a card a while. But a cloud two kilometres away hardly changes within four seconds. So each frame does a two-hundred-and-fifty-sixth part of it.
 
 **Keep the light apart.** If the finished colour were stored, a red evening would reach the clouds four seconds late. So the map stores for each direction how much of the sun's light comes from there, how much of the light from above, how much of that from below, and how much of the sky
-behind shows through. The colours are multiplied in when the sky is painted. The idea is that of *Gran Turismo 7*.
+behind shows through. The colours are multiplied in when the sky is painted. The idea is that of Gran Turismo 7.
 
 ## The details
 
@@ -32,13 +32,15 @@ below only the wisps between them do. A rule adds what every cloud has in common
 
 **Where a cloud ends.** A wide, soft pattern says where there are clouds at all. It must not say where one of them ends. It only sets how large a lump has to be, and where the pattern fades out no lump is large enough. So it is always a lump that ends a cloud.
 
+**How ragged is it?** The outline of a cloud gets longer the closer one looks, and how fast it does is called its *fractal dimension*. For a pebble it is 1. For clouds in pictures taken from satellites it is 1.35 (Lovejoy, 1982), and for small clouds others found 1.27. Ours have 1.17.
+
 **Steps.** A ray takes wide steps through clear air. When it meets a cloud it goes back one step and begins again with fine ones. Otherwise the edge of a cloud is wherever a step happens to end, and neighbours disagree about it.
 
 **Light that has lost its way.** This is the heart of it. In a cloud light is scattered dozens of times and nothing is swallowed, which is why clouds are white. Programs help themselves with a sum: straight light, light for which the cloud is half as thick, a quarter as thick, and so on, with weights
 that look good.
 
 We let light wander through layers of cloud by chance and compared. The usual sum, with the best weights there are, is off by more than a factor of two. The reason is not the weights. The sum only knows how much cloud lies between a point and the sun. But light that wanders does not remember the sun. What counts is which side is closer: the lit one, or the
-one behind, where light gets out and is lost. Two more numbers for that, a straight line from one side to the other, and the error falls from 118 % to 44. {{code: src/base/shaders/clouds.slang#many-times}}
+one behind, where light gets out and is lost. So the light that wanders falls off evenly, in a straight line, from the lit side of the cloud to the other. That takes two more numbers, and the error falls from 118 % to 44. {{code: src/base/shaders/clouds.slang#many-times}}
 
 The line is drawn across the cloud and not along the light, since whoever wanders takes the short way out. Drawn along the light it fits just as well on average, 41 %, but it is less than half as steep, because it has to suit a low sun whose light crosses the layer at a slant. Then the dark side of a cloud is not dark.
 
@@ -109,7 +111,7 @@ Each was repaired by itself and looked at by itself, beside photographs.
 
     test_clouds look out/sky.ppm 17.95 0.5 0 20 2048 960
 
-One can put a number on it. The outline of a cloud gets longer the closer one looks, and how fast is called its fractal dimension. In pictures taken from satellites it is 1.35 (Lovejoy, 1982), for small clouds others found 1.27, and for a pebble it is 1. Our first clouds had 1.03, now they have 1.17. So real ones are still more ragged than ours.
+The fractal dimension of the outline puts a number on it. Our first clouds had 1.03, hardly more than a pebble. Now they have 1.17, and real ones, with 1.27 to 1.35, are still more ragged.
 
 **Bad weather in blue.** The first closed cover was blue. The formula for wandering light had been taken over with weights that looked right by day, on single clouds. Thick clouds showed what it could not do. Only the comparison with light by chance said that no weights would have
 helped.

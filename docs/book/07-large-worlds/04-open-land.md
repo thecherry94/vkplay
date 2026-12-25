@@ -14,7 +14,7 @@ How many? A square metre of meadow has a thousand blades. A lime has a hundred t
 
 ## The idea
 
-**A ray does not mind.** To find what it hits it goes down a [tree of boxes](../03-first-rays/01-acceleration-structures.md), and a thousand times as many triangles make that tree only ten steps deeper. So the *number* of triangles that stand there hardly matters. What matters is how many are **stored**: six million here. They have to fit into memory, and, more than that, into the small fast memory
+**A ray does not mind.** To find what it hits it goes down a [tree of boxes](../03-first-rays/01-acceleration-structures.md), and a thousand times as many triangles make that tree only ten steps deeper. So the number of triangles that stand there hardly matters. What matters is how many are stored: six million here. They have to fit into memory, and, more than that, into the small fast memory
 close to where rays are calculated.
 
 So everything in this land is a repetition, and the whole art is to choose what is repeated:
@@ -39,7 +39,7 @@ Eight times the triangles, and a quarter less time.
 
 **A share of the leaves.** Take a quarter of the leaves away and make the others larger by √(4/3), and just as much light gets through the crown. Robert Cook and others found that in 2007 for a film. At 18, 130 and 480 metres from the track a lime goes from 1.3 million triangles to 203,000, then 53,000, then 11,000. Beyond that a whole piece of wood, 46 metres wide, is one object.
 
-**A place has more than a position.** 125,000 things are placed. As objects of a glTF file, each with its line of text, that would be a file of 30 MB, and slow to read. The extension `EXT_mesh_gpu_instancing` puts them into lists of numbers: position, turn, scale. We add two of our own, which others ignore: how much the ground *rises* here, along x and z, and how far a plant *leans*. A square of meadow on a slope is not tilted. It is
+**A place has more than a position.** 125,000 things are placed. As objects of a glTF file, each with its line of text, that would be a file of 30 MB, and slow to read. The extension `EXT_mesh_gpu_instancing` puts them into lists of numbers: position, turn, scale. We add two of our own, which others ignore: how much the ground rises here, along x and z, and how far a plant leans. A square of meadow on a slope is not tilted. It is
 sheared: its feet go up and down with the ground, and its blades go on standing upright.
 
 **Trees grow.** A crown is a cloud of points that want light. Twigs grow towards the nearest ones, each point that is reached disappears, and so on until none is left (Runions and others 2007). The thickness of a branch follows from what hangs on it. A lime, an oak, a birch and a bush differ in a table of thirty numbers: the shape of the cloud, how far twigs droop, how
@@ -79,7 +79,7 @@ The rest is in `tools/land`, one file for each kind of thing.
 
 The paths take 1.5 to 3 of it. In the lane, with a thousandth of the triangles, they take 2.8 at `quality=1`; here 2.7 to 5.3. On the card the scene takes 1.3 GB.
 
-**Opening**: OPENTIMES
+**Opening.** OPENTIMES
 
 ## What went wrong
 

@@ -31,13 +31,13 @@ scattered.
 ## The details
 
 **Both are standard.** glTF has words for them, `KHR_materials_diffuse_transmission` with a share and a colour, and `KHR_materials_specular` with a factor of 0. So our files need nothing of our own, and other programs show the same leaves. We ask for one thing more: that light which goes
-through has the *picture* of the base colour, times a tint. A leaf needs no second picture, and one less is read.
+through has the picture of the base colour, times a tint. A leaf needs no second picture, and one less is read.
 
 **The skin counts on the way out, too.** For light that goes through we take the same formula as for light that comes back: a part is lost at the skin on the way in and one on the way out, and both grow at flat angles. Without that a white leaf in white light would send out more than it gets.
 
 **The visible leaf and the sun.** For the sun no coin is tossed. A leaf has the sun on one side or on the other, and one ray says whether it gets there. That ray starts on the side of the sun. If the eye is on that side too, the leaf is lit as usual; else it glows.
 
-**Where a pixel keeps it.** The [G-buffer](../03-first-rays/02-g-buffer.md) had no room for a share and a tint. It did not need any: they belong to the material, and all pixels of a leaf have the same one. So only the *number* of the material is kept, in the one number of the HDR image that nobody used, below
+**Where a pixel keeps it.** The [G-buffer](../03-first-rays/02-g-buffer.md) had no room for a share and a tint. It did not need any: they belong to the material, and all pixels of a leaf have the same one. So only the number of the material is kept, in the one number of the HDR image that nobody used, below
 zero, where clear glass keeps its own above one. Then whoever lights the pixel looks it up. {{code: src/base/shaders/leaves.slang#leaf-mark}}
 
 **Who does not have leaves does not pay.** The path shader is made twice, with leaves and without. In a scene without them the pictures are the same bit for bit.

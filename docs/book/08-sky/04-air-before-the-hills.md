@@ -32,7 +32,7 @@ the light that a kilometre of air scatters by the light that it loses.
 
 {{code: src/base/air.cpp#air-near}}
 
-**Three colours that are not those of a screen.** The air is calculated for three pure colours, and a matrix makes red, green and blue out of them: red, for one, is the red of the air less a quarter of its green. For what is *lost* the difference does not matter much. What is *added* goes through the matrix, or hills and sky would not meet in the same colour.
+**Three colours that are not those of a screen.** The air is calculated for three pure colours, and a matrix makes red, green and blue out of them: red, for one, is the red of the air less a quarter of its green. For what is lost, the difference does not matter much. What is added goes through the matrix, or hills and sky would not meet in the same colour.
 
 {{code: src/base/shaders/air_near.slang#air-before}}
 

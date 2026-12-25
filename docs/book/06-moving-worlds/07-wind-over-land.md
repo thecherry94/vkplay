@@ -28,12 +28,12 @@ Everything that moves asks this same function, the grass, the birch, the bush. S
 
 {{code: src/base/shaders/sway.slang#lean}}
 
-**The gust.** Smooth noise makes hills of wind: it swells up and dies down evenly. Real gusts have a *front*. They come within a second and take four to go. So the pattern is a row of fronts, about 42 metres from one to the next, which noise shifts back and forth and bends. Another noise decides how strong each is. All of it is carried along at 6.5 metres a second, so one
+**The gust.** Smooth noise makes hills of wind: it swells up and dies down evenly. Real gusts have a front: they come within a second and take four to go. So the pattern is a row of fronts, about 42 metres from one to the next, which noise shifts back and forth and bends. Another noise decides how strong each is. All of it is carried along at 6.5 metres a second, so one
 arrives every five to seven seconds. On top come waves of three metres within the gust. They run at only six tenths of its speed, as in a field of corn, where the wave lags behind the wind that makes it. A square that is larger than such a wave takes the mean, which is none.
 
 {{code: src/base/shaders/gust.slang#gust}}
 
-**No skeleton.** Usually a tree in the wind has bones, and somebody says for each leaf on which bough it hangs. We bend *space* instead. Noise tells for each point how far it is taken: nothing at the foot, more with each metre of height, most far away from the trunk. Whatever touches goes the same way, so no leaf comes off its twig, although nobody knows that there are twigs. For leaves alone comes a
+**No skeleton.** Usually a tree in the wind has bones, and somebody says for each leaf on which bough it hangs. We bend space instead. Noise tells for each point how far it is taken: nothing at the foot, more with each metre of height, most far away from the trunk. Whatever touches goes the same way, so no leaf comes off its twig, although nobody knows that there are twigs. For leaves alone comes a
 finer noise, 8 centimetres large, as large as they are, which turns them in their place.
 
 {{code: src/base/shaders/bend.slang#bend-field}}
