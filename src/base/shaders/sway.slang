@@ -13,7 +13,7 @@ struct SwayPlace {
     uint2 unused;
 };
 // Deliberate mistakes (--set break=N). None changes what memory is read or written.
-static const uint kNothingLeant = 530, kOwnClocks = 531, kFeetSlide = 532, kOldTree = 533;                      // the others are in bend.slang
+static const uint kNothingLeant = 530, kOwnClocks = 531, kFeetSlide = 532, kOldTree = 533, kNoDelay = 702;     // the others are in bend.slang
 
 // Must match LeanPush in base/sway.h. The CPU has checked that every number leads to an object that may move.
 struct LeanPush {
@@ -43,8 +43,9 @@ void cs_lean(uint3 id : SV_DispatchThreadID)
     if (id.x >= push.count) return;
     const SwayPlace p = push.places[id.x];
     const float own = push.mistake == kOwnClocks ? 7.3 * frac(0.618034 * id.x) : 0;
-    const float3 now = leaning(p, p.sways * lean_at(push.wind, p.place, push.clock + own, p.ripples));
-    const float3 before = push.mistake == kNothingLeant ? now : leaning(p, p.sways * lean_at(push.wind, p.place, push.clock_before + own, p.ripples));
+    const bool stiff = push.mistake == kNoDelay;
+    const float3 now = leaning(p, p.sways * lean_at(push.wind, p.place, push.clock + own, p.ripples, stiff));
+    const float3 before = push.mistake == kNothingLeant ? now : leaning(p, p.sways * lean_at(push.wind, p.place, push.clock_before + own, p.ripples, stiff));
     const float2 slides = push.mistake == kFeetSlide ? 0.5 * now.xz : float2(0);
     float4* listed = push.list + 4 * p.listed;
     for (uint row = 0; row < 3; ++row) {

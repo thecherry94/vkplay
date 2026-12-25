@@ -105,12 +105,16 @@ static bool structures_agree(uint32_t mistake)
     return ok;
 }
 
+static float trees_lag(uint32_t mistake);
+
 static void test_lean()
 {
     CHECK(feet_stay(0) && !feet_stay(kBreakFeetSlide));
     CHECK(ways_are_true(0) && !ways_are_true(kBreakNothingLeant));
     CHECK(neighbours_agree(0) && !neighbours_agree(kBreakOwnClocks));
     CHECK(structures_agree(0) && !structures_agree(kBreakOldLean));
+    std::printf("trees follow a gust after %.1f s\n", trees_lag(0));
+    CHECK(trees_lag(0) >= 0.35f && trees_lag(0) <= 2 && trees_lag(kBreakNoDelay) < 0.15f);
 
     // The shader and C++ mean the same wind.
     for (const float ripples : {1.0f, 0.0f}) {
@@ -180,7 +184,7 @@ struct Bent {
         for (uint32_t i = 0; i < count; ++i) std::copy_n(&rest[i * kBendRestWords + 3], 2, &vertices[count * 3 + i * 3]);
         ways.resize(count);
         push = {.rest = address(rest), .vertices = address(vertices), .ways = address(ways), .count = count, .first_attribute = count * 3, .attribute_words = 3,
-                .gust = 0.5f, .strength = 1, .height = high, .reach = reach, .leaves = reach > 0};
+                .gust = 0.5f, .strength = 1, .height = high, .reach = reach, .swing = 0.5f};
     }
     void step(float clock, bool fresh, uint32_t mistake = 0)
     {
@@ -193,7 +197,7 @@ struct Bent {
     vec3 rested(uint32_t i) const { vec3 p; std::memcpy(&p, &rest[i * kBendRestWords], 12); return p; }
     vec3 normal(uint32_t i) const
     {
-        const uint32_t word = vertices[push.count * 3 + i * 3];
+        const uint32_t word = vertices[push.first_attribute + i * 3];
         vec2 e(static_cast<float>(static_cast<int16_t>(word & 0xffff)) / 32767, static_cast<float>(static_cast<int16_t>(word >> 16)) / 32767);
         vec3 n(e.x, e.y, 1 - std::abs(e.x) - std::abs(e.y));
         if (n.z < 0) n = {(1 - std::abs(e.y)) * (e.x >= 0 ? 1.0f : -1.0f), (1 - std::abs(e.x)) * (e.y >= 0 ? 1.0f : -1.0f), n.z};
@@ -253,8 +257,8 @@ static void test_bend()
     CHECK(normals_off(0) < 2.0f && normals_off(kBreakNormalsStiff) > 4.0f);
 }
 
-// Pieces of a plant are only put onto each other: a grain on its thread, a leaf on its twig. What touches at rest has to touch in a gust as well. So of thousands of pairs,
-// a millimetre apart, none may part. The leaves of a tree flutter and its wood does not; there a leaf may move as far as its stalk is long.
+// Pieces of a plant are only put onto each other: a grain on its thread, a twig on its bough. What touches at rest has to touch in a gust as well. So of thousands of pairs,
+// a millimetre apart, none may part. (Leaves: below.)
 static void test_touching()
 {
     for (const float reach : {0.0f, 7.0f}) {
@@ -262,27 +266,121 @@ static void test_touching()
         Bent one(1, 1, 0.05f, reach), other(1, 1, 0.05f, reach);
         uint32_t seed = 7;
         const auto random = [&seed] { return static_cast<float>((seed = seed * 1664525u + 1013904223u) >> 8) / 16777216.0f; };
-        float apart = 0, leaf_from_twig = 0;
+        float apart = 0;
         for (int round = 0; round < 60; ++round) {
             for (uint32_t i = 0; i < one.push.count; ++i) {
                 const vec3 at((2 * random() - 1) * wide, random() * high, (2 * random() - 1) * wide), beside = at + 0.001f * glm::normalize(vec3(random(), random(), random()) - 0.5f);
                 std::memcpy(&one.rest[i * kBendRestWords], &at, 12);
                 std::memcpy(&other.rest[i * kBendRestWords], &beside, 12);
             }
-            for (Bent* b : {&one, &other}) b->push.height = high, b->push.gust = 1, b->push.strength = 1, b->push.wind = {0.7f, 0.7f};
-            for (const uint32_t leaves : {0u, 1u}) {
-                if (leaves && reach <= 0) continue;
-                one.push.leaves = 0, other.push.leaves = leaves;            // wood, and beside it wood or a leaf
-                one.step(3.7f * static_cast<float>(round), true), other.step(3.7f * static_cast<float>(round), true);
-                for (uint32_t i = 0; i < one.push.count; ++i) {
-                    float& most = leaves ? leaf_from_twig : apart;
-                    most = std::max(most, glm::distance(one.at(i), other.at(i)));
-                }
-            }
+            for (Bent* b : {&one, &other}) b->push.height = high, b->push.gust = b->push.swing = 1, b->push.strength = 1, b->push.wind = {0.7f, 0.7f};
+            one.step(3.7f * static_cast<float>(round), true), other.step(3.7f * static_cast<float>(round), true);
+            for (uint32_t i = 0; i < one.push.count; ++i) apart = std::max(apart, glm::distance(one.at(i), other.at(i)));
         }
-        std::printf("%s in the strongest gust: 1 mm at rest is %.2f mm at most; a leaf comes %.1f mm from its place at the twig\n", reach > 0 ? "a tree" : "grass", 1000 * apart, 1000 * leaf_from_twig);
-        CHECK(apart < 0.002f && leaf_from_twig < 0.025f);
+        std::printf("%s in the strongest gust: 1 mm at rest is %.2f mm at most\n", reach > 0 ? "a tree" : "grass", 1000 * apart);
+        CHECK(apart < 0.002f);
     }
+}
+
+// book-begin: leaves-turn
+// Leaves of four corners: the end of the stalk, the tip, and both sides. Beside them, as wood, a twig that ends where the stalk does. What a gust makes of them in two seconds:
+struct Turning {
+    float torn = 0;         // metres: how far a stalk came away from its twig
+    float bent = 0;         // metres: how much a leaf changed its shape
+    float turns = 0;        // degrees: how far most leaves turn from one side to the other
+    float alike = 0;        // 0 to 1: how much a leaf turns when its neighbour does
+    float lit_wrong = 0;    // degrees between the normal that is told and the leaf's own
+};
+static Turning leaves_in_wind(float gust, uint32_t mistake)
+{
+    Bent leaves(1, 1, 0.05f, 7), twigs(1, 1, 0.05f, 7);
+    const uint32_t count = leaves.push.count / 4;
+    leaves.push.count = twigs.push.count = 4 * count;
+    leaves.push.leaves = 1;
+    uint32_t seed = 11;
+    const auto random = [&seed] { return static_cast<float>((seed = seed * 1664525u + 1013904223u) >> 8) / 16777216.0f; };
+    for (uint32_t i = 0; i < count; ++i) {
+        const vec3 stalk(6 * random() - 3, 4 + 12 * random(), 6 * random() - 3), along = glm::normalize(vec3(random() - 0.5f, -0.4f * random(), random() - 0.5f)), side = glm::normalize(glm::cross(along, vec3(0.1f, 1, 0.2f)));
+        const vec3 corners[4] = {stalk, stalk + 0.07f * along, stalk + 0.03f * along + 0.03f * side, stalk + 0.03f * along - 0.03f * side};
+        for (uint32_t c = 0; c < 4; ++c) {
+            uint32_t* to = &leaves.rest[(4 * i + c) * kBendRestWords];
+            uint32_t words[2];
+            pack_directions({.position = {}, .u = 0, .normal = glm::cross(side, along), .v = 0, .tangent = {1, 0, 0, 1}}, words);
+            std::memcpy(to, &corners[c], 12), to[3] = words[0], to[4] = c;
+            std::memcpy(&twigs.rest[(4 * i + c) * kBendRestWords], &stalk, 12);
+        }
+    }
+    for (Bent* b : {&leaves, &twigs}) b->push.height = 19, b->push.gust = b->push.swing = gust;
+    Turning result;
+    std::vector<std::vector<float>> angles(count);
+    std::vector<float> widest;
+    for (int frame = 0; frame < 60; ++frame) {
+        const float clock = 20 + static_cast<float>(frame) / 30;
+        leaves.step(clock, frame == 0, mistake), twigs.step(clock, frame == 0);
+        for (uint32_t i = 0; i < count; ++i) {
+            const vec3 a = leaves.at(4 * i), b = leaves.at(4 * i + 1), c = leaves.at(4 * i + 2), d = leaves.at(4 * i + 3), normal = glm::normalize(glm::cross(c - d, b - a));
+            result.torn = std::max(result.torn, glm::distance(a, twigs.at(4 * i)));
+            result.bent = std::max({result.bent, std::abs(glm::distance(a, b) - 0.07f), std::abs(glm::distance(c, d) - 0.06f), std::abs(glm::distance(a, c) - 0.0424264f)});
+            result.lit_wrong = std::max(result.lit_wrong, glm::degrees(std::acos(std::clamp(glm::dot(normal, leaves.normal(4 * i)), -1.0f, 1.0f))));
+            const vec3 level = glm::normalize(c - d);
+            angles[i].push_back(glm::degrees(std::asin(std::clamp(level.y, -1.0f, 1.0f))));
+        }
+    }
+    for (const std::vector<float>& of : angles) widest.push_back(*std::ranges::max_element(of) - *std::ranges::min_element(of));
+    std::ranges::nth_element(widest, widest.begin() + count / 2);
+    result.turns = widest[count / 2];
+    for (uint32_t i = 0; i + 1 < count; ++i) {
+        float ab = 0, aa = 0, bb = 0;
+        for (size_t f = 1; f < angles[i].size(); ++f) {
+            const float a = angles[i][f] - angles[i][f - 1], b = angles[i + 1][f] - angles[i + 1][f - 1];
+            ab += a * b, aa += a * a, bb += b * b;
+        }
+        result.alike += ab / std::sqrt(std::max(aa * bb, 1e-12f)) / static_cast<float>(count - 1);
+    }
+    return result;
+}
+
+static void test_leaves()
+{
+    const Turning gust = leaves_in_wind(1, 0), calm = leaves_in_wind(0, 0);
+    std::printf("leaves: torn off by %.4f mm, out of shape by %.4f mm; most turn by %.0f degrees in a gust and by %.0f in a calm; normals %.2f degrees off; neighbours alike %.2f\n", 1000 * gust.torn, 1000 * gust.bent, gust.turns,
+                calm.turns, gust.lit_wrong, gust.alike);
+    CHECK(gust.torn == 0 && calm.torn == 0 && gust.bent < 2e-5f);
+    CHECK(gust.turns > 30 && gust.turns < 110 && calm.turns > 2 && calm.turns < 15);
+    CHECK(gust.lit_wrong < 0.2f && std::abs(gust.alike) < 0.2f);
+    CHECK(leaves_in_wind(1, kBreakTurnsAboutTip).torn > 0.01f);
+    CHECK(leaves_in_wind(1, kBreakAllAlike).alike > 0.8f);
+    CHECK(leaves_in_wind(1, kBreakLeavesUnlit).lit_wrong > 20);
+}
+// book-end: leaves-turn
+
+// When a gust comes grass goes with it, and a tree some time later. Seconds between the two, over many gusts: how far the one curve has to be moved until both rise together.
+static float trees_lag(uint32_t mistake)
+{
+    Meadow trees(0, 1), grass(0.02f, 1);
+    std::vector<std::pair<float, float>> leans;
+    constexpr float kStep = 0.1f;
+    for (int i = 0; i < 1200; ++i) {
+        const float clock = 50 + kStep * static_cast<float>(i);
+        trees.step(clock, clock, mistake), grass.step(clock, clock);
+        const auto with_wind = [&](const Meadow& m) { return m.up(7).x * m.wind.way.x + m.up(7).z * m.wind.way.y; };
+        leans.push_back({with_wind(grass), with_wind(trees)});
+    }
+    for (size_t i = 0; i + 1 < leans.size(); ++i) leans[i] = {leans[i + 1].first - leans[i].first, leans[i + 1].second - leans[i].second};
+    leans.pop_back();
+    float best = -1, lag = 0;
+    for (size_t shift = 0; shift < 40; ++shift) {
+        float ab = 0, a1 = 0, b1 = 0, aa = 0, bb = 0;
+        const size_t n = leans.size() - 40;
+        for (size_t i = 0; i < n; ++i) {
+            const float a = leans[i].first, b = leans[i + shift].second;
+            ab += a * b, a1 += a, b1 += b, aa += a * a, bb += b * b;
+        }
+        const auto count = static_cast<float>(n);
+        const float fits = (ab / count - a1 * b1 / count / count) / std::sqrt((aa / count - a1 * a1 / count / count) * (bb / count - b1 * b1 / count / count));
+        if (fits > best) best = fits, lag = kStep * static_cast<float>(shift);
+    }
+    return lag;
 }
 
 // ---- From the file to the tables -----------------------------------------------------
@@ -320,6 +418,29 @@ static void test_tables()
     CHECK(accel_plan(m, plan) && plan.bending == 1 && plan.meshes.size() == 1 && plan.meshes[0].bends && plan.swaying == 4 && plan.moving == 0);
     t = sway_tables(m, packed);
     CHECK(t.jobs.size() == 1 && t.jobs[0].count == 4 && !t.jobs[0].alone && t.first_way == std::vector<uint32_t>(4, 1u << kTurnShift) && sway_problem(m, packed, t).empty());
+    // Of a tree each corner of a leaf knows which one it is: here one leaf of four. A conifer's twigs are no leaves.
+    f.of_mesh = "\"extras\":{\"windy\":2},";
+    {
+        ModelData tree;
+        PackedVertices words;
+        CHECK(f.load(tree) && vertices_pack(tree, words));
+        SwayTables of_tree = sway_tables(tree, words);
+        CHECK(of_tree.jobs.size() == 1 && of_tree.jobs[0].leaves == 1 && sway_problem(tree, words, of_tree).empty());
+        for (uint32_t v = 0; v < 4 && of_tree.rest.size() == 4 * kBendRestWords; ++v) CHECK(of_tree.rest[v * kBendRestWords + 4] == v);
+        of_tree.rest[2 * kBendRestWords + 4] = 3;
+        CHECK(sway_problem(tree, words, of_tree).find("begins outside") != std::string::npos);
+        of_tree.rest[2 * kBendRestWords + 4] = 2, of_tree.rest[3 * kBendRestWords + 4] = 0;
+        CHECK(sway_problem(tree, words, of_tree).find("begins outside") != std::string::npos);
+        f.of_mesh = "\"extras\":{\"windy\":3},";
+        CHECK(f.load(tree) && tree.meshes[0].windy == Windy::Conifer && vertices_pack(tree, words) && sway_tables(tree, words).jobs[0].leaves == 0 && sway_tables(tree, words).jobs[0].reach > 0);
+        // Two leaves, one behind the other.
+        ModelData two;
+        two.indices = {0, 1, 2, 0, 2, 3, 0, 1, 2, 2, 1, 4};
+        const Primitive first = {.first_index = 0, .index_count = 6, .vertex_count = 4};
+        CHECK((leaf_corners(two, first) == std::vector<uint32_t>{0, 1, 2, 3}));
+        two.indices = {0, 1, 2, 3, 4, 5, 3, 5, 6, 7, 8, 9};
+        CHECK((leaf_corners(two, {.first_index = 0, .index_count = 12, .vertex_count = 10}) == std::vector<uint32_t>{0, 1, 2, 0, 1, 2, 3, 0, 1, 2}));
+    }
     // Half of the triangles in one frame, half in the next, and structures know it as well as vertices.
     {
         ModelData many;
@@ -361,6 +482,7 @@ int main(int argc, char** argv)
     test_lean();
     test_bend();
     test_touching();
+    test_leaves();
     test_tables();
     if (g_failures == 0) std::printf("all tests of the wind passed\n");
     return g_failures == 0 ? 0 : 1;

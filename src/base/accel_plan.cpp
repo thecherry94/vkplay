@@ -380,7 +380,7 @@ std::string accel_moving_problem(std::span<const AccelPlaced> now, std::span<con
 // book-begin: may-refit
 bool accel_may_refit(std::span<const AccelPlaced> now, std::span<const AccelPlaced> before, uint32_t age, uint32_t every)
 {
-    if (age == kNeverBuilt || (every > 0 && age >= every) || now.size() != before.size()) return false;
+    if (age == kNeverBuilt || (every > 0 && !now.empty() && age >= every) || now.size() != before.size()) return false;
     for (size_t i = 0; i < now.size(); ++i) {
         if ((now[i].accelerationStructureReference == 0) != (before[i].accelerationStructureReference == 0)) return false;
     }

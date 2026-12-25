@@ -118,6 +118,26 @@ Habel (2009, chapter 4) has the shape of the movement: a branch is a beam, and t
   ([false oat-grass](https://static1.kew.org/data/grasses-db/www/imp00904.htm)). Flowers stand in patches: median 8 per square metre, up to 246
   ([open data](https://zenodo.org/records/5557764)). Ours: about 1000 blades, 115 stalks, up to 60 flowers.
 
+## At one's feet
+2026-12-25, for the track, the floor of the meadow and the fields. Marks: **[X]** seen only in a search result, not on the page itself; **[G]** my own estimate, no source found; without a mark: read. Pages on tracks, fields and bark
+mostly refused or had no numbers, so much of this is [G] and was judged by the picture.
+
+- **Track.** Ruts 1.5 m apart (cars) to 1.8 or 2 (tractors), 35 to 60 cm wide, 3 to 10 cm deep, flat below; between them a ridge 5 to 15 cm higher [G]. Wheels crush what lies in the rut and sweep coarse stones to its sides
+  ([X, USFS](https://research.fs.usda.gov/treesearch/56150)). Stones in the rut are pressed in, flat side up, half to four fifths buried; grit lies along the rut's edges [G].
+- **What stands wheels and boots**: greater plantain, knotgrass, annual meadow grass, rye grass, dandelion, white clover [X]; 2 to 8 cm high beside the ruts, 10 to 25 on the ridge [G].
+- **Mud that bursts.** The thicker the layer that dries, the wider its cracks stand apart ([X, arXiv 1807.06126](https://arxiv.org/pdf/1807.06126)); cracks begin as stars of three ([X, arXiv 1412.2842](https://arxiv.org/pdf/1412.2842)). A skin of 3 to 10 mm gives plates of 3 to 10 cm whose rims curl [G].
+- **Floor of a meadow.** Litter on plots that nobody mows covers 80 to 90 % in June where it is grassy, up to 70 % where it is rich in herbs ([Tuexenia 1982](https://www.tuexenia.de/publications/tuexenia/Tuexenia_1982_NS_002_0209-0218.pdf)); where hay is made 5 to 20 % [G], moss 5 to 30 % [G].
+- **Colours**, linear RGB [G, from Munsell soil colours]: dry loam .38 .29 .17, damp .18 .11 .05, humus .09 .06 .04, dead grass .40 .32 .18, grey with age .22 .18 .12, moss .06 .09 .02, limestone .48 .44 .36. In the picture dry loam at these values was a cream
+  that nobody would believe; ours has two thirds of it.
+- **Fields in the middle of June.** Wheat in flower, 53 cm to its collar on 6 June and 69 on 11 June, 460 ears a square metre, leaf area index 6.3 ([AHDB](https://ahdb.org.uk/knowledge-library/ear-formation-grain-development-and-crop-ripening-in-wheat)). Barley in rows of 12.5 cm, turning yellow [X, G].
+  Maize in rows of 75 cm, 6 to 12 plants a square metre [X], knee-high, soil between [G]. Hay in swaths of 1 to 1.5 m, 6 to 9 m apart [G].
+- **Lime.** Leaves in two rows on a slightly zigzag twig, spread like a fan ([LWF](https://www.lwf.bayern.de/mam/cms04/waldbau-bergwald/dateien/w78_winterlinde_verwandtschaft_morphologie_oekologie.pdf)), 3.5 to 7 cm ([Trees and Shrubs Online](https://www.treesandshrubsonline.org/articles/tilia/tilia-cordata/)),
+  on stalks of 2 to 5 cm [X]. Old bark: long flat ridges and furrows, or narrow ridges that join to a net ([Göttingen](https://www.uni-goettingen.de/de/morphologie+der+rinde+und+des+holzes/41755.html)); how deep nobody says.
+- **Leaves and boughs in the wind.** Poplar leaves flutter at 3 to 5 Hz ([X](https://link.springer.com/doi/10.1007/BF00317672)), cherry leaves twist at 6 ± 1 ([X](https://pmc.ncbi.nlm.nih.gov/articles/PMC6000177)). A sycamore, simulated: 0.26 Hz; damping of trees in leaf 8.6 ± 2.2 %, bare 3.9 ± 1.3
+  ([Jackson and others](https://discovery.ucl.ac.uk/id/eprint/10078184/)). How long after a gust a crown sways is not in what I found; from the numbers above half a swing, 1 to 2.5 s [C].
+- **Talks of 2025 and 2026**: none that I found is about ground close up or about how plants meet it. The programme of [SIGGRAPH Advances 2026](https://advances.realtimerendering.com/s2026/index.html) has nothing on plants.
+  NVIDIA's forest moves each leaf rigidly; leaves that turn by themselves near the camera are named there as work to come ([report](https://www.jonpeddie.com/news/amd-nvidia-rework-foliage-rendering/)).
+
 ## Not found
 - Any time for plants on an RTX 3080 or RTX 2000 Ada; how grass in patches compares with grass in tufts; how *Cyberpunk 2077*, *Avatar* or *Outlaws* treat plants under rays.
 - Measured roughness of leaves (Bousquet 2005; the server does not answer): a candidate for `wanted.md`. The talk on *Alan Wake 2*'s plants (Kandar, GDC 2024) as well.
