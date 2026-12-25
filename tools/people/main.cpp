@@ -113,7 +113,7 @@ fs::path picture_file(const fs::path& folder, std::string part, const std::strin
 
 // Colour, relief and roughness of a head or a body. What shines more is smoother; eyes are wet.
 // `wet`: the same once more, soaked. `hair`: where the picture shows some, which is dull; for each pixel, as in hair.h.
-bool skin_pictures(const Person& person, const PersonPart& part, const fs::path& folder, const std::string& name, vec2 rough_smooth, bool wet, std::vector<float>* hair = nullptr)
+bool skin_pictures(const Person& person, const PersonPart& part, const fs::path& folder, const std::string& name, vec2 rough_smooth, bool wet, std::vector<float>* hair = nullptr, bool cap = false)
 {
     auto color = read_tga(picture_file(folder, part.material, "color")), relief = read_tga(picture_file(folder, part.material, "normal")), shine = read_tga(picture_file(folder, part.material, "specular"));
     if (!color || !relief || !shine) return false;
@@ -125,7 +125,11 @@ bool skin_pictures(const Person& person, const PersonPart& part, const fs::path&
     }
     if (hair) {
         const auto place = [&](const char* eye) { return vec3(person.joints[static_cast<size_t>(person.joint(eye))].bind[3]); };
-        *hair = hair_in(*color, spots_of(part.mesh, color->width, color->height), 0.5f * (place("Bip01 LEye") + place("Bip01 REye")), name.starts_with("woman"));
+        const std::vector<Spot> spots = spots_of(part.mesh, color->width, color->height);
+        const vec3 eyes = 0.5f * (place("Bip01 LEye") + place("Bip01 REye"));
+        *hair = hair_in(*color, spots, eyes, name.starts_with("woman"));
+        // Wool is as streaky as hair, but it is cloth, and mirrors as clothes do.
+        for (size_t i = 0; cap && i < spots.size(); ++i) if (spots[i].at.y > eyes.y) (*hair)[i] = 0;
     }
     std::vector<uint8_t> orm(shine->rgba.size(), 255);
     for (uint32_t y = 0; y < shine->height; ++y) {
@@ -239,7 +243,7 @@ bool add_body(const Body& b, const fs::path& from, std::map<bool, Skeleton>& ske
         const std::string name = std::string(b.name) + (head ? "_head" : body ? "_body" : ends_with(part.material, "_glasses") ? "_glasses" : "_hair");
         if (head || body) {
             std::vector<float> hair;
-            if (!skin_pictures(*person, part, folder, name, head ? vec2(0.62f, 0.34f) : vec2(0.90f, 0.50f), body, head ? &hair : nullptr)) return false;
+            if (!skin_pictures(*person, part, folder, name, head ? vec2(0.62f, 0.34f) : vec2(0.90f, 0.50f), body, head ? &hair : nullptr, b.cap)) return false;
             const char *base = keep(name + "_base.jpg"), *normal = keep(name + "_normal.jpg"), *orm = keep(name + "_orm.jpg");
             const char* skin = keep(std::string(b.name) + (head ? " head" : " hands"));
             file.material({.name = skin, .base = base, .normal = normal, .orm = orm, .sheltered = true});
@@ -248,9 +252,7 @@ bool add_body(const Body& b, const fs::path& from, std::map<bool, Skeleton>& ske
                 const char* painted = keep(std::string(b.name) + " painted hair");
                 file.material({.name = painted, .base = base, .normal = normal, .orm = orm, .sheltered = true, .bare = true});
                 BentPart face{skin, {}, {}}, scalp{painted, {}, {}};
-                // Wool is cloth and mirrors as clothes do. It covers all that is above the eyes.
-                const float cap = b.cap ? person->joints[static_cast<size_t>(person->joint("Bip01 LEye"))].bind[3].y : 1e9f;
-                split(part, [&](size_t i) { return is_hair(hair, part, i) && part.mesh.vertices[part.mesh.indices[i]].position.y < cap; }, face, scalp);
+                split(part, [&](size_t i) { return is_hair(hair, part, i); }, face, scalp);
                 parts.push_back(std::move(face));
                 if (!scalp.mesh.indices.empty()) parts.push_back(std::move(scalp));
                 continue;

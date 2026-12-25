@@ -84,7 +84,7 @@ a red apple nobody minds. But dark hair sends back 1 per cent of the light. With
 
 Real hair mirrors, too. But each hair is a thin round rod, and lies in the shade of a thousand others. What gets out is a faint shimmer, not the light of a polished ball.
 
-So hair gets no skin that mirrors, as [leaves far away](../05b-air-fire-water-glass/11-light-through-leaves.md) have none. That is one word in the material. The question is only *where there is hair*, because head, face and neck are one mesh with one picture. The tool that makes the cast looks at the photograph.
+So hair gets no skin that mirrors, as [a meadow far away](../05b-air-fire-water-glass/11-light-through-leaves.md) has none. That is one word in the material. The question is only *where there is hair*, because head, face and neck are one mesh with one picture. The tool that makes the cast looks at the photograph.
 Two things give hair away. It is darker than the cheeks of the same face, or it is streaky in a place where no skin is: above the brows, behind the ears, on the chin of a man. Neither is enough alone. A neck in the shade is dark but smooth. Fair hair is as bright as skin.
 And dark skin looks grainy in a photograph, so what counts as streaky is measured on the cheeks first.
 
@@ -93,7 +93,7 @@ A woollen cap is painted on a head as well. It is as streaky as hair, and with n
 **What it costs.** Our shader knew of things without such a skin already, together with leaves that light goes through. The first people with dull hair were drawn with that shader, and the paths in the long street took 0.12 ms longer at `quality=3`: each pixel looked up its material a second time and asked
 whether light comes out on its far side. In a street nobody needs that. So where there is hair but no leaf, the shader reads one number from the picture of the visible surfaces and nothing else. That leaves 0.05 ms of 6.3, and 0.09 ms of 10.1 at `quality=1` (RTX 3080, 1920x1080, 21 people).
 
-**A shader for hair?** There are beautiful formulas for the light on a strand, with one shimmer in the colour of the lamp and a second one in the colour of the hair, a little further along. Before we wrote one we let Cycles draw the heads with it. On a painted skull it makes a bright ring around the crown, and
+**A shader for hair?** There are beautiful formulas for the light on a strand, with one shimmer in the colour of the lamp and a second one in the colour of the hair, a little further along. Before we wrote one we let Cycles draw the heads with something close to it. On a painted skull it makes a bright ring around the crown, and
 that looks like a polished ball again. A ring is right if there are strands with shade between them. We have a photograph, and the shimmer is in it already. A fringe of a thousand small cards with tufts of hair, around the outline of the head, was a little fuzzier than none if one held the two pictures side by side. We built neither.
 
 ## In our code
