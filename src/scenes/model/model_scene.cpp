@@ -1154,6 +1154,8 @@ const GpuImage& ModelScene::upscale(const SceneFrame& frame)
             const VkClearColorValue black = {};
             const VkImageSubresourceRange all = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
             vkCmdClearColorImage(frame.cmd, upscaled_.image, VK_IMAGE_LAYOUT_GENERAL, &black, 1, &all);
+            memory_barrier(frame.cmd, VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, compute,
+                           VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);       // the shadows of moving things are laid over it
         }
     } else {
         taa_.mistake = static_cast<uint32_t>(break_);
