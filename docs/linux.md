@@ -39,7 +39,7 @@ F switches between walking and flying, F2 starts a flight again, Esc closes.
 
     scripts/dev.sh models
 
-The real person for the night lane (77 MB, made in two minutes); without him a simpler figure walks there:
+The real person for the night lane (77 MB, made in about seven minutes: his coat falls as cloth); without him a simpler figure walks there:
 
     scripts/dev.sh person
 

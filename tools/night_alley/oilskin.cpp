@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <map>
 #include <numeric>
+#include <set>
 #include <tuple>
 
 namespace alley {
@@ -19,15 +20,15 @@ namespace {
 float smooth(float a, float b, float x) { return ramp(a, b, x); }
 
 // ---- The cut -----------------------------------------------------------------------
-constexpr float kHem = 0.53f;          // knee length
+constexpr float kHem = 0.57f;          // knee length; lower, it catches on the boots
 constexpr float kNeck = 1.525f;        // where the hood is sewn on
 
 // How wide it is around the body, and how far its middle lies behind the body's.
 struct Ring {
     float y, wide, deep, back;
 };
-constexpr Ring kRings[] = {{0.40f, 0.350f, 0.298f, 0.005f}, {0.62f, 0.318f, 0.266f, -0.002f}, {0.80f, 0.292f, 0.240f, -0.006f}, {0.95f, 0.270f, 0.218f, -0.010f}, {1.10f, 0.258f, 0.202f, -0.012f},
-                           {1.25f, 0.248f, 0.186f, -0.010f}, {1.36f, 0.236f, 0.168f, -0.002f}, {1.42f, 0.200f, 0.145f, 0.004f}, {1.60f, 0.120f, 0.110f, 0.000f}};
+constexpr Ring kRings[] = {{0.40f, 0.310f, 0.250f, 0.000f}, {0.62f, 0.295f, 0.235f, -0.004f}, {0.80f, 0.282f, 0.222f, -0.006f}, {0.95f, 0.270f, 0.210f, -0.010f}, {1.10f, 0.262f, 0.200f, -0.012f},
+                           {1.25f, 0.254f, 0.188f, -0.010f}, {1.36f, 0.240f, 0.170f, -0.002f}, {1.42f, 0.200f, 0.145f, 0.004f}, {1.60f, 0.120f, 0.110f, 0.000f}};
 float torso(vec3 p)
 {
     size_t i = 0;
@@ -43,7 +44,11 @@ float body(vec3 p)                     // with shoulders and neck, without sleev
     float d = both(torso(p), capsule({std::abs(p.x), p.y, p.z}, {0, 1.450f, 0.004f}, {0.155f, 1.410f, 0.016f}, 0.084f, 0.080f), 0.05f);
     return both(d, capsule(p, {0, 1.45f, 0.004f}, {0, 1.56f, -0.004f}, 0.108f, 0.106f), 0.03f);
 }
-float hood(vec3 p) { return both(egg(p, {0, 1.672f, -0.030f}, {0.128f, 0.172f, 0.152f}), egg(p, {0, 1.700f, 0.045f}, {0.095f, 0.125f, 0.105f}), 0.05f); }
+float hood(vec3 p)                     // with a peak over the forehead
+{
+    const float d = both(egg(p, {0, 1.672f, -0.030f}, {0.130f, 0.172f, 0.150f}), egg(p, {0, 1.690f, 0.050f}, {0.105f, 0.135f, 0.110f}), 0.05f);
+    return both(d, egg(p, {0, 1.768f, -0.105f}, {0.112f, 0.055f, 0.122f}), 0.03f);
+}
 
 // The middle of the right sleeve; the left one is its mirror image.
 constexpr vec3 kShoulder(0.190f, 1.398f, 0.020f), kElbow(0.416f, 1.215f, 0.016f), kCuff(0.606f, 1.021f, -0.093f);
@@ -52,7 +57,7 @@ struct OnSleeve {
     float angle;                       // around it, 0 on top; the seam is at the lower side
     float distance;                    // from its cloth
 };
-float sleeve_radius(float metres) { return glm::mix(0.096f, 0.072f, saturate(metres / 0.58f)); }
+float sleeve_radius(float metres) { return glm::mix(0.096f, 0.076f, saturate(metres / 0.58f)); }
 struct SleeveLine {
     static constexpr int kPieces = 28;
     vec3 at[kPieces + 1];
@@ -89,7 +94,7 @@ float shell(vec3 p) { return both(both(body(p), hood(p), 0.03f), on_sleeve(p).di
 
 // Above 0 where the coat is open: below the hem, before the face, beyond the cuffs.
 float beyond_cuff(vec3 p) { p.x = std::abs(p.x); return p.x > 0.42f ? glm::dot(p - kCuff + 0.028f * glm::normalize(kCuff - kElbow), glm::normalize(kCuff - kElbow)) : -1.0f; }
-float before_face(vec3 p) { return std::min((1 - glm::length(vec2(p.x / 0.086f, (p.y - 1.655f) / 0.120f))) * 0.086f, -0.05f - p.z); }
+float before_face(vec3 p) { return std::min((1 - glm::length(vec2(p.x / 0.092f, (p.y - 1.660f) / 0.126f))) * 0.092f, -0.05f - p.z); }
 float open_at(vec3 p) { return std::max({kHem - p.y, beyond_cuff(p), before_face(p)}); }
 
 template <class F> vec3 slope(const F& f, vec3 p)
@@ -175,6 +180,18 @@ ClothCut cut_coat(float step)
         const std::vector<vec3> before = out.points;
         for (const auto& [i, two] : beside) if (two.size() == 2) out.points[i] = onto(open_at, onto(shell, glm::mix(before[i], (before[two[0]] + before[two[1]]) * 0.5f, 0.4f)));
     }
+    // The same for all others, in the plane. Cloth buckles along rows of long thin triangles, and one sees the grid.
+    std::vector<std::set<uint32_t>> around(out.points.size());
+    for (const auto& [edge, uses] : edge_uses(out.triangles)) around[edge.first].insert(edge.second), around[edge.second].insert(edge.first);
+    for (int round = 0; round < 12; ++round) {
+        const std::vector<vec3> before = out.points;
+        for (uint32_t i = 0; i < out.points.size(); ++i) {
+            if (beside.contains(i)) continue;
+            vec3 middle(0);
+            for (const uint32_t j : around[i]) middle += before[j] / static_cast<float>(around[i].size());
+            out.points[i] = onto(shell, glm::mix(before[i], middle, 0.6f));
+        }
+    }
     return out;
 }
 // book-end: coat-cut
@@ -183,6 +200,8 @@ ClothCut cut_coat(float step)
 // Flat pieces, in metres, that lie on the picture without being stretched: drops and stitches are as long as they are
 // wide only then. A pixel is a millimetre.
 constexpr int kPixels = 2048;
+constexpr size_t kAll = static_cast<size_t>(kPixels) * kPixels;
+size_t pixel_at(int x, int y) { return static_cast<size_t>(y) * kPixels + static_cast<size_t>(x); }
 enum Chart { Front, Back, RightSleeve, LeftSleeve, HoodMiddle, HoodRight, HoodLeft, Strips, kCharts };
 struct Place {                         // where a chart's (0, 0) lies in the picture
     int x, y;
@@ -266,6 +285,35 @@ vec2 on_chart(Chart chart, vec3 p)
     }
 }
 
+// book-begin: looser
+// How much larger the cloth is than the shape it was cut around. Folds are cloth that is too much: a coat that fits has none.
+constexpr float kSleeveLong = 1.22f, kSleeveWide = 1.16f, kCuffWide = 0.68f, kCoatWide = 1.21f, kHoodLarge = 1.20f;
+constexpr float kThread = 0.95f;       // the thread of a seam is shorter than the cloth, which therefore stands in small waves along it
+glm::mat3 looser_at(vec3 p)
+{
+    const auto along = [](vec3 way, float times) { return (times - 1) * glm::outerProduct(way, way); };
+    const OnSleeve on = on_sleeve(p);
+    const vec3 n = glm::normalize(slope(shell, p));
+    const float arm = smooth(0.02f, -0.02f, on.distance - std::min(body(p), hood(p))) * smooth(0.02f, 0.10f, on.metres), head = smooth(kNeck - 0.03f, kNeck + 0.05f, p.y);
+    glm::mat3 m(1);
+    if (arm > 0) {
+        const vec3 down = slope([](vec3 q) { return on_sleeve(q).metres; }, p), flat = down - n * glm::dot(down, n), way = glm::length(flat) > 1e-3f ? glm::normalize(flat) : vec3(1, 0, 0);
+        const float cuff = smooth(0.065f, 0.030f, -beyond_cuff(p));     // a tab holds it together at the wrist
+        m += arm * (along(way, glm::mix(kSleeveLong, 1.0f, cuff)) + along(glm::cross(n, way), glm::mix(kSleeveWide, kCuffWide, cuff)));
+    }
+    const vec3 across = glm::cross(vec3(0, 1, 0), n), around = glm::length(across) > 0.1f ? glm::normalize(across) : vec3(1, 0, 0), up = glm::cross(n, around);
+    const float rim = p.z < -0.04f ? smooth(0.02f, 0.07f, -before_face(p)) : 1.0f, below = smooth(1.42f, 1.25f, p.y);      // the shoulders fit, and so does the rim of the hood
+    m += (1 - arm) * (1 - head) * below * along(around, kCoatWide) + (1 - arm) * head * rim * (along(around, kHoodLarge) + along(up, kHoodLarge));
+    const auto sewn = [&](float away, vec3 way) { m += smooth(0.012f, 0.004f, std::abs(away)) * along(way, kThread); };
+    if ((1 - arm) * (1 - head) > 0.5f) {
+        if (p.y < 1.30f) sewn(p.z, up);                                 // at the sides
+        sewn(p.y - (p.z < 0 ? 1.300f : 1.235f), around);                // the yoke
+    }
+    if (head > 0.8f) sewn(0.12f * (std::abs(glm::normalize(slope(hood, p)).x) - 0.72f), glm::normalize(glm::cross(n, vec3(1, 0, 0))));
+    return m;
+}
+// book-end: looser
+
 // ---- Sewing on ------------------------------------------------------------------------
 struct Tailor {
     Oilskin coat;
@@ -275,8 +323,9 @@ struct Tailor {
     explicit Tailor(float step)
     {
         coat.cut = cut_coat(step);
+        for (const vec3& p : coat.cut.points) coat.cut.looser.push_back(looser_at(p));
         // Hems lie double, or threefold where a cord runs in them; the closure is three layers wide.
-        for (const vec3& p : coat.cut.points) coat.cut.layers.push_back(std::abs(open_at(p)) < 0.035f ? 6.0f : std::abs(p.x) < 0.032f && p.z < 0 && p.y < kNeck ? 5.0f : 1.0f);
+        for (const vec3& p : coat.cut.points) coat.cut.layers.push_back(std::abs(open_at(p)) < 0.035f ? (p.y > 1.72f ? 60.0f : 6.0f) : std::abs(p.x) < 0.032f && p.z < 0 && p.y < kNeck ? 5.0f : 1.0f);
         CoatPiece cloth{"oilskin", {}, {}};
         std::map<std::pair<uint32_t, Chart>, uint32_t> known;
         for (const glm::uvec3& t : coat.cut.triangles) {
@@ -299,8 +348,9 @@ struct Tailor {
         coat.pieces.push_back(std::move(cloth));
         for (uint32_t i = 0; i < coat.cut.points.size(); ++i) {
             const vec3 p = coat.cut.points[i];
-            if (std::abs(p.x) < 0.055f && ((p.y > 1.76f && p.z < -0.06f) || (p.y > 1.80f && p.z < 0.03f))) coat.crown.push_back(i);
+            if (std::abs(p.x) < 0.045f && p.y > 1.80f && p.z > -0.10f && p.z < 0.03f) coat.crown.push_back(i);
             if (std::abs(beyond_cuff(p)) < 0.002f) coat.cuffs[p.x > 0].push_back(i);
+            if (p.y > kNeck && std::abs(before_face(p)) < 0.002f) coat.opening.push_back(i);
         }
     }
 
@@ -396,10 +446,10 @@ struct Tailor {
     }
 
     // book-begin: turned-in
-    // Rims are turned in: the cloth goes round the edge, 2.5 mm thick, and ends as a blue band inside.
+    // Rims are turned in: the cloth goes round the edge, 2.5 mm thick, and ends as a band inside.
     void turn_in_rims()
     {
-        CoatPiece edge{"oilskin", {}, {}, 0}, band{"lining", {}, {}, -1};
+        CoatPiece edge{"oilskin", {}, {}, 0}, band{"oilskin", {}, {}, -1};
         std::map<std::pair<uint32_t, uint32_t>, int> uses = edge_uses(coat.cut.triangles);
         std::map<uint32_t, std::vector<std::pair<Chart, vec2>>> inwards;   // of each point of a rim: which way the cloth lies, by chart
         std::map<uint32_t, std::pair<Chart, vec2>> spot;
@@ -469,16 +519,17 @@ struct Patch {
     vec2 at(float u, float v) const { return vec2(static_cast<float>(x) + 3 + u * static_cast<float>(w - 6), static_cast<float>(y) + 3 + (1 - v) * static_cast<float>(h - 6)) / static_cast<float>(kPixels); }
 };
 constexpr Patch kPlacket{1970, 1112, 72, 934}, kFlaps[] = {{40, 1900, 190, 84}, {260, 1900, 190, 84}};
-constexpr float kPlacketWide = 0.062f, kPlacketLow = -0.462f, kPlacketHigh = 0.500f;
+constexpr float kPlacketWide = 0.062f, kPlacketLow = -0.422f, kPlacketHigh = 0.500f;
 constexpr vec2 kPocket(0.150f, -0.030f);                      // the middle of its flap's upper edge
 constexpr float kFlapWide = 0.178f, kFlapHigh = 0.072f, kFlapTilt = 0.10f;
 
 }   // namespace
 
 // book-begin: sew
-Oilskin sew_oilskin(float step)
+Oilskin sew_oilskin(float step, bool cloth_only)
 {
     Tailor tailor(step);
+    if (cloth_only) return std::move(tailor.coat);
     tailor.turn_in_rims();
     tailor.line_hood();
     // The front closes under a strip with seven press studs.
@@ -507,6 +558,36 @@ Oilskin sew_oilskin(float step)
 }
 // book-end: sew
 
+std::vector<Sewn> lie_on(const ClothCut& cut, const ClothCut& other)
+{
+    constexpr float kCell = 0.03f;
+    const auto cell = [](vec3 p) { const glm::ivec3 c = glm::ivec3(glm::floor(p / kCell)); return std::tuple(c.x, c.y, c.z); };
+    std::map<std::tuple<int, int, int>, std::vector<size_t>> cells;
+    for (size_t i = 0; i < other.triangles.size(); ++i) {
+        const glm::uvec3& t = other.triangles[i];
+        cells[cell((other.points[t.x] + other.points[t.y] + other.points[t.z]) / 3.0f)].push_back(i);
+    }
+    std::vector<Sewn> places;
+    for (const vec3 p : cut.points) {
+        Sewn best;
+        float least = 1e9f;
+        for (int k = 0; k < 27; ++k) {
+            const auto found = cells.find(cell(p + kCell * vec3(k % 3 - 1, k / 3 % 3 - 1, k / 9 - 1)));
+            if (found == cells.end()) continue;
+            for (const size_t i : found->second) {
+                const glm::uvec3& t = other.triangles[i];
+                const vec3 a = other.points[t.x], b = other.points[t.y] - a, c = other.points[t.z] - a, n = glm::cross(b, c);
+                const float size = std::max(glm::dot(n, n), 1e-20f), y = glm::dot(glm::cross(p - a, c), n) / size, z = glm::dot(glm::cross(b, p - a), n) / size;
+                vec3 in = glm::max(vec3(1 - y - z, y, z), vec3(0));
+                in /= in.x + in.y + in.z;
+                if (const float away = glm::distance(p, a + b * in.y + c * in.z); away < least) least = away, best = {t, in, 0, vec2(0)};
+            }
+        }
+        places.push_back(best);
+    }
+    return places;
+}
+
 std::vector<vec3> cloth_normals(const ClothCut& cut, const std::vector<vec3>& points)
 {
     std::vector<vec3> n(points.size(), vec3(0));
@@ -529,8 +610,12 @@ namespace {
 
 struct Spot {
     float relief = 0;                  // millimetres
-    float tone = 1, roughness = 0.31f;
+    vec3 color = vec3(0.66f, 0.385f, 0.036f);
+    float roughness = 0.27f;
 };
+// Rubbed for years, by hands and other things: the gloss goes first, then the color.
+void rub(Spot& s, float much) { s.roughness += 0.20f * much, s.color = glm::mix(s.color, vec3(0.70f, 0.52f, 0.20f), 0.55f * much); }
+void soil(Spot& s, float much) { s.roughness += 0.10f * much, s.color *= glm::mix(vec3(1), vec3(0.42f, 0.33f, 0.30f), much); }
 float line(float x, float wide) { return std::exp(-x * x / (wide * wide)); }
 float ridge(float x) { return 1 - 2 * std::sqrt(x * x + 0.010f); }   // of noise: soft hills with sharp valleys between them
 float stitches(float x, float along) { return -0.55f * line(x, 0.0011f) * smooth(0.12f, 0.3f, std::abs(std::fmod(std::abs(along), 0.0052f) / 0.0052f - 0.5f) * 2); }   // x: metres beside the thread
@@ -540,28 +625,28 @@ float seam(float x, float along) { return 0.6f * smooth(0.0125f, 0.0100f, x) * s
 float fold_line(float x, float strength) { return strength * (1.1f * std::exp(-std::abs(x) / 0.004f)); }   // where it lay folded in the cupboard
 
 // book-begin: coat-spot
-Spot everywhere(vec3 p, float creased)   // creases, weather and wear; `creased`: how much it is bent there
+Spot everywhere(vec3 p, float bent)       // weather and wear; `bent`: see bends()
 {
     Spot s;
-    s.relief += (0.8f + 2.2f * creased) * ridge(noise3(p * 13.0f, 41)) + (0.35f + 1.1f * creased) * ridge(noise3(p * 29.0f + 3.0f, 42)) + 0.05f * noise3(p * 320.0f, 43);
-    s.tone *= 1 + 0.035f * noise3(p * 5.0f, 44);
-    // Rubbed dull in places, and smooth where water runs off.
-    s.roughness += 0.075f * noise3(p * vec3(9, 4, 9), 45) + 0.05f * noise3(p * 23.0f, 46) - 0.05f * smooth(0.95f, 0.60f, p.y);
+    s.relief += 0.35f * ridge(noise3(p * 13.0f, 41)) + 0.05f * noise3(p * 320.0f, 43) + 0.035f * noise3(p * 700.0f, 40);
+    // Never one yellow: the sun has bleached it here, rain has run down it there.
+    const float warm = noise3(p * vec3(5, 3, 5), 44), run = noise3(p * vec3(34, 3, 34), 50);
+    s.color *= glm::mix(vec3(1.07f, 1.17f, 2.2f), vec3(0.92f, 0.76f, 0.60f), saturate(0.5f + 1.3f * warm)) * (1 - 0.16f * smooth(0.1f, 0.5f, run));
+    s.roughness += 0.09f * noise3(p * vec3(9, 4, 9), 45) + 0.05f * noise3(p * 23.0f, 46) - 0.05f * smooth(0.95f, 0.60f, p.y);
     s.roughness += 0.10f * smooth(0.25f, 0.6f, noise3(p * vec3(6, 14, 6), 47));
+    // Ridges are rubbed, and dirt stays in the valleys.
+    const float speckle = 0.65f + 0.7f * noise3(p * 90.0f, 52);
+    rub(s, smooth(10, 50, bent) * speckle), soil(s, 0.60f * smooth(8, 50, -bent) * speckle);
     const float low = smooth(kHem + 0.22f, kHem, p.y);
-    s.tone *= 1 - 0.10f * low * smooth(-0.1f, 0.5f, noise3(p * 14.0f, 48)) - 0.30f * smooth(0.50f, 0.60f, noise3(p * 62.0f, 49)) * low;   // splashed from the street
+    soil(s, 0.45f * low * smooth(-0.1f, 0.5f, noise3(p * 14.0f, 48)) + 0.6f * smooth(0.50f, 0.60f, noise3(p * 62.0f, 49)) * low);   // splashed from the street
     return s;
 }
 
-Spot spot_at(Chart chart, vec2 m, vec3 p)
+Spot spot_at(Chart chart, vec2 m, vec3 p, float bent)
 {
     const OnSleeve sleeve = on_sleeve(p);
     const bool on_arm = chart == RightSleeve || chart == LeftSleeve, on_body = chart == Front || chart == Back;
-    float creased = 0;
-    if (on_arm) creased = std::max(std::exp(-std::pow((sleeve.metres - 0.28f) / 0.085f, 2.0f)), 0.45f * smooth(0.42f, 0.52f, sleeve.metres));   // elbow, and pushed together above the hand
-    if (on_body) creased = 0.7f * smooth(0.10f, 0.02f, sleeve.distance) + 0.35f * std::exp(-std::pow((p.y - 0.98f) / 0.10f, 2.0f)) * smooth(0.12f, 0.24f, std::abs(p.x));   // armpit, waist
-    if (chart >= HoodMiddle) creased = 0.35f * smooth(1.62f, 1.54f, p.y);
-    Spot s = everywhere(p, creased);
+    Spot s = everywhere(p, bent);
     // Hems and seams.
     if (on_body) {
         s.relief += hem(p.y - kHem, m.x, 0.030f);
@@ -573,8 +658,8 @@ Spot spot_at(Chart chart, vec2 m, vec3 p)
         s.relief += seam(neck, m.x);
         // A yoke over the shoulders, loose below: it stands off a little.
         const float yoke = m.y - (chart == Back ? 0.235f : 0.300f);
-        s.relief += 0.9f * smooth(-0.0008f, 0.0008f, yoke) + stitches(yoke - 0.006f, m.x);
-        s.tone *= 1 - 0.18f * line(yoke + 0.0015f, 0.002f);
+        s.relief += 1.6f * smooth(-0.0010f, 0.0010f, yoke) + stitches(yoke - 0.006f, m.x);
+        soil(s, 0.22f * line(yoke + 0.002f, 0.005f));
         // Folded twice across and once along, since it was sold.
         const float strength = 0.5f + 0.5f * noise3(p * 7.0f, 51);
         s.relief += fold_line(m.y + 0.21f, 0.8f * strength) - fold_line(m.y - 0.11f, 0.7f * strength) + fold_line(std::abs(m.x) - 0.215f, 0.7f * strength);
@@ -582,8 +667,8 @@ Spot spot_at(Chart chart, vec2 m, vec3 p)
     if (chart == Front) {              // pockets: a bag sewn on below each flap
         const vec2 q((std::abs(m.x) - kPocket.x), m.y - kPocket.y + kFlapTilt * (std::abs(m.x) - kPocket.x));
         const float in = std::min({0.084f - std::abs(q.x), q.y + 0.215f, 0.004f - q.y});
-        s.relief += 0.9f * smooth(-0.0005f, 0.0010f, in) + stitches(in - 0.0045f, q.x + q.y);
-        s.tone *= 1 - 0.15f * line(in + 0.0012f, 0.0018f);
+        s.relief += 1.5f * smooth(-0.0008f, 0.0012f, in) + stitches(in - 0.0045f, q.x + q.y);
+        soil(s, 0.25f * line(in + 0.002f, 0.004f)), rub(s, 0.35f * line(in - 0.002f, 0.003f) * smooth(0, 0.06f, -q.y));
     }
     if (on_arm) {
         s.relief += hem(-beyond_cuff(p), m.x, 0.026f);
@@ -599,72 +684,139 @@ Spot spot_at(Chart chart, vec2 m, vec3 p)
 }
 // book-end: coat-spot
 
+
+// Each pixel of the pattern that cloth lies on, once: what(pixel, chart, metres on the chart, the number of the triangle, the shares of its three corners).
+template <class F> void each_pixel(const Oilskin& coat, const F& what)
+{
+    std::vector<uint8_t> known(kAll, 0);
+    const CoatPiece& cloth = coat.pieces[0];
+    for (const uint8_t sure : {uint8_t{2}, uint8_t{1}}) {     // first what is inside of a triangle, then a rim of three pixels, for whoever looks at the picture from farther away
+        for (size_t i = 0; i < cloth.indices.size(); i += 3) {
+            vec2 a[3];
+            vec3 middle(0);
+            for (size_t k = 0; k < 3; ++k) {
+                const Sewn& c = cloth.corners[cloth.indices[i + k]];
+                a[k] = c.uv * static_cast<float>(kPixels) - 0.5f, middle += coat.cut.points[c.points.x] / 3.0f;
+            }
+            const Chart chart = chart_of(middle);
+            const vec2 b = a[1] - a[0], c = a[2] - a[0];
+            const float whole = b.x * c.y - b.y * c.x;
+            if (std::abs(whole) < 1e-9f) continue;
+            const vec2 low = glm::min(glm::min(a[0], a[1]), a[2]) - 3.0f, high = glm::max(glm::max(a[0], a[1]), a[2]) + 3.0f;
+            for (int y = std::max(static_cast<int>(low.y), 0); y <= std::min(static_cast<int>(high.y), kPixels - 1); ++y) {
+                for (int x = std::max(static_cast<int>(low.x), 0); x <= std::min(static_cast<int>(high.x), kPixels - 1); ++x) {
+                    const vec2 d = vec2(x, y) - a[0];
+                    const float v = (d.x * c.y - d.y * c.x) / whole, w = (b.x * d.y - b.y * d.x) / whole, u = 1 - v - w;
+                    if (known[pixel_at(x, y)] || (sure == 2 && std::min({u, v, w}) < -1e-4f)) continue;
+                    known[pixel_at(x, y)] = 1;
+                    what(pixel_at(x, y), chart, vec2(static_cast<float>(x) + 0.5f - static_cast<float>(kPlaces[chart].x), static_cast<float>(kPlaces[chart].y) - static_cast<float>(y) - 0.5f) / 1000.0f, i, vec3(u, v, w));
+                }
+            }
+        }
+    }
+}
+template <class T> T blend(const Oilskin& coat, const std::vector<T>& of_points, size_t i, vec3 shares)
+{
+    T sum(0);
+    for (size_t k = 0; k < 3; ++k) sum += shares[static_cast<int>(k)] * of_points[coat.pieces[0].corners[coat.pieces[0].indices[i + k]].points.x];
+    return sum;
+}
+
+// How much the cloth is bent at each point, in 1 / metres of radius: above 0 on a ridge, below in a valley.
+std::vector<float> bends(const Worn& w)
+{
+    std::vector<float> sum(w.points.size(), 0), count = sum;
+    for (const auto& [edge, uses] : edge_uses(w.coat.cut.triangles)) {
+        const vec3 d = w.points[edge.second] - w.points[edge.first];
+        const float bend = glm::dot(w.normals[edge.second] - w.normals[edge.first], d) / std::max(glm::dot(d, d), 1e-8f);
+        for (const uint32_t p : {edge.first, edge.second}) sum[p] += bend, count[p] += 1;
+    }
+    for (size_t i = 0; i < sum.size(); ++i) sum[i] /= std::max(count[i], 1.0f);
+    return sum;
+}
+
+// book-begin: folds-into-picture
+// What the fine cloth has and the drawn one has not: for each pixel the direction in which the fine one looks, seen from the drawn one.
+std::vector<vec3> folds_between(const Worn& drawn, const Worn& fine)
+{
+    std::vector<vec3> looks(kAll, vec3(0));
+    each_pixel(fine.coat, [&](size_t pixel, Chart, vec2, size_t i, vec3 shares) { looks[pixel] = glm::normalize(blend(fine.coat, fine.normals, i, shares)); });
+    // Which way the picture lies on the drawn cloth, as the renderer will find it (MikkTSpace).
+    const CoatPiece& cloth = drawn.coat.pieces[0];
+    std::vector<vec3> right(cloth.corners.size(), vec3(0)), up = right;
+    for (size_t i = 0; i < cloth.indices.size(); i += 3) {
+        const Sewn *c[3] = {&cloth.corners[cloth.indices[i]], &cloth.corners[cloth.indices[i + 1]], &cloth.corners[cloth.indices[i + 2]]};
+        const vec2 a = c[1]->uv - c[0]->uv, b = c[2]->uv - c[0]->uv;
+        const vec3 p = drawn.points[c[1]->points.x] - drawn.points[c[0]->points.x], q = drawn.points[c[2]->points.x] - drawn.points[c[0]->points.x];
+        const float whole = a.x * b.y - a.y * b.x;
+        if (std::abs(whole) < 1e-12f) continue;
+        for (size_t k = 0; k < 3; ++k) right[cloth.indices[i + k]] += (p * b.y - q * a.y) * std::copysign(1.0f, whole), up[cloth.indices[i + k]] -= (q * a.x - p * b.x) * std::copysign(1.0f, whole);
+    }
+    std::vector<vec3> tilts(kAll, vec3(0, 0, 1));
+    each_pixel(drawn.coat, [&](size_t pixel, Chart, vec2, size_t i, vec3 shares) {
+        if (looks[pixel] == vec3(0)) return;
+        glm::mat3 frame(0);
+        for (size_t k = 0; k < 3; ++k) {
+            const uint32_t corner = cloth.indices[i + k];
+            const vec3 n = drawn.normals[cloth.corners[corner].points.x], t = glm::normalize(right[corner] - n * glm::dot(right[corner], n) + vec3(1e-9f)), b = glm::cross(n, t);
+            frame += shares[static_cast<int>(k)] * glm::mat3(t, b * std::copysign(1.0f, glm::dot(b, up[corner])), n);
+        }
+        const vec3 seen = glm::inverse(frame) * looks[pixel];
+        tilts[pixel] = glm::normalize(vec3(vec2(seen), std::max(seen.z, 0.25f)));
+    });
+    return tilts;
+}
+// book-end: folds-into-picture
+
 }   // namespace
 
 // book-begin: paint-pattern
 // Painted through the pattern: each triangle is laid flat on the picture, and each pixel under it asks what the coat is
 // like at that place.
-void oilskin_pictures(const Oilskin& coat, const std::filesystem::path& folder)
+void oilskin_pictures(const Worn& drawn, const Worn& fine, const std::filesystem::path& folder, uint32_t mistake)
 {
-    constexpr size_t kAll = static_cast<size_t>(kPixels) * kPixels;
     std::vector<Spot> spots(kAll);
     std::vector<uint8_t> known(kAll, 0);
-    const auto id = [](int x, int y) { return static_cast<size_t>(y) * kPixels + static_cast<size_t>(x); };
-    const CoatPiece& cloth = coat.pieces[0];
-    for (size_t i = 0; i < cloth.indices.size(); i += 3) {
-        vec2 a[3];
-        vec3 p[3];
-        for (size_t k = 0; k < 3; ++k) {
-            const Sewn& c = cloth.corners[cloth.indices[i + k]];
-            a[k] = c.uv * static_cast<float>(kPixels) - 0.5f, p[k] = coat.cut.points[c.points.x];
-        }
-        const Chart chart = chart_of((p[0] + p[1] + p[2]) / 3.0f);
-        const float whole = (a[1].x - a[0].x) * (a[2].y - a[0].y) - (a[1].y - a[0].y) * (a[2].x - a[0].x);
-        if (std::abs(whole) < 1e-9f) continue;
-        const vec2 low = glm::min(glm::min(a[0], a[1]), a[2]) - 3.0f, high = glm::max(glm::max(a[0], a[1]), a[2]) + 3.0f;
-        for (int y = std::max(static_cast<int>(low.y), 0); y <= std::min(static_cast<int>(high.y), kPixels - 1); ++y) {
-            for (int x = std::max(static_cast<int>(low.x), 0); x <= std::min(static_cast<int>(high.x), kPixels - 1); ++x) {
-                const vec2 d = vec2(x, y) - a[0], b = a[1] - a[0], c = a[2] - a[0];
-                const float v = (d.x * c.y - d.y * c.x) / whole, w = (b.x * d.y - b.y * d.x) / whole, u = 1 - v - w;
-                // 2: inside; 1: a rim of three pixels, for whoever looks at the picture from farther away.
-                const uint8_t sure = std::min({u, v, w}) >= -1e-4f ? 2 : 1;
-                if (sure <= known[id(x, y)]) continue;
-                known[id(x, y)] = sure;
-                const vec2 metres = vec2(static_cast<float>(x) + 0.5f - static_cast<float>(kPlaces[chart].x), static_cast<float>(kPlaces[chart].y) - static_cast<float>(y) - 0.5f) / 1000.0f;
-                spots[id(x, y)] = spot_at(chart, metres, u * p[0] + v * p[1] + w * p[2]);
-            }
-        }
-    }
+    std::vector<float> bent(kAll, 0);
+    std::vector<vec3> tilts = folds_between(drawn, fine);
+    for (vec3& t : tilts) if (mistake == 634) t.y = -t.y;
+    const std::vector<float> all_bends = bends(fine);
+    each_pixel(fine.coat, [&](size_t pixel, Chart, vec2, size_t i, vec3 shares) { bent[pixel] = blend(fine.coat, all_bends, i, shares); });
+    each_pixel(drawn.coat, [&](size_t pixel, Chart chart, vec2 metres, size_t i, vec3 shares) {
+        spots[pixel] = spot_at(chart, metres, blend(drawn.coat, drawn.coat.cut.points, i, shares), bent[pixel]), known[pixel] = 1;
+    });
     const auto strip = [&](const Patch& patch, vec2 metres, vec3 at) {
         for (int y = patch.y; y < patch.y + patch.h; ++y) {
             for (int x = patch.x; x < patch.x + patch.w; ++x) {
                 const vec2 m = vec2(static_cast<float>(x - patch.x - 3) / static_cast<float>(patch.w - 6), 1 - static_cast<float>(y - patch.y - 3) / static_cast<float>(patch.h - 6)) * metres;
                 const float edge = std::min({m.x, metres.x - m.x, m.y});
-                Spot s = everywhere(at + vec3(m, 0), 0.25f);
+                Spot s = everywhere(at + vec3(m, 0), 0);
                 s.relief += hem(edge, m.x + m.y, 0.009f);
-                s.tone *= 1 - 0.12f * smooth(0.002f, 0, edge);
-                spots[id(x, y)] = s, known[id(x, y)] = 2;
+                rub(s, 0.7f * smooth(0.004f, 0, edge));
+                spots[pixel_at(x, y)] = s, known[pixel_at(x, y)] = 1;
             }
         }
     };
     strip(kPlacket, {kPlacketWide, kPlacketHigh - kPlacketLow}, {0, kHem, -0.3f});
     for (const Patch& flap : kFlaps) strip(flap, {kFlapWide, kFlapHigh}, {flap.x > 100 ? 0.1f : -0.1f, 0.95f, -0.3f});
 
-    std::vector<uint8_t> tone(kAll * 4, 255), relief(kAll * 4, 255), orm(kAll * 4, 255);
+    std::vector<uint8_t> color(kAll * 4, 255), relief(kAll * 4, 255), orm(kAll * 4, 255);
     for (int y = 0; y < kPixels; ++y) {
         for (int x = 0; x < kPixels; ++x) {
-            const Spot& s = spots[id(x, y)];
-            const auto height = [&](int i, int j) { return i >= 0 && j >= 0 && i < kPixels && j < kPixels && known[id(i, j)] ? spots[id(i, j)].relief : s.relief; };
-            const vec3 n = glm::normalize(vec3(-(height(x + 1, y) - height(x - 1, y)) / 2, (height(x, y + 1) - height(x, y - 1)) / 2, 1));   // millimetres by pixels of a millimetre
+            const size_t pixel = pixel_at(x, y);
+            const Spot& s = spots[pixel];
+            const auto height = [&](int i, int j) { return i >= 0 && j >= 0 && i < kPixels && j < kPixels && known[pixel_at(i, j)] ? spots[pixel_at(i, j)].relief : s.relief; };
+            const vec2 slope(-(height(x + 1, y) - height(x - 1, y)) / 2, (height(x, y + 1) - height(x, y - 1)) / 2);   // millimetres by pixels of a millimetre
+            const vec3 n = glm::normalize(vec3(vec2(tilts[pixel]) + slope * tilts[pixel].z, tilts[pixel].z));
             for (size_t k = 0; k < 3; ++k) {
-                tone[id(x, y) * 4 + k] = byte(to_srgb(saturate(0.80f * s.tone)));
-                relief[id(x, y) * 4 + k] = byte(n[static_cast<int>(k)] * 0.5f + 0.5f);
+                color[pixel * 4 + k] = byte(to_srgb(saturate(s.color[static_cast<int>(k)])));
+                relief[pixel * 4 + k] = byte(n[static_cast<int>(k)] * 0.5f + 0.5f);
             }
-            orm[id(x, y) * 4 + 1] = byte(std::clamp(s.roughness, 0.18f, 0.60f)), orm[id(x, y) * 4 + 2] = 0;
+            orm[pixel * 4 + 1] = byte(std::clamp(s.roughness, 0.18f, 0.75f)), orm[pixel * 4 + 2] = 0;
         }
     }
     paint_into(folder);
-    save("oilskin_base.jpg", kPixels, kPixels, tone, 90);
+    save("oilskin_base.jpg", kPixels, kPixels, color, 92);
     save("oilskin_normal.jpg", kPixels, kPixels, relief, 94);
     save("oilskin_orm.jpg", kPixels, kPixels, orm, 90);
 }
@@ -672,7 +824,7 @@ void oilskin_pictures(const Oilskin& coat, const std::filesystem::path& folder)
 
 void oilskin_materials()
 {
-    file.material({.name = "oilskin", .color = vec3(0.62f, 0.355f, 0.030f) / 0.80f, .base = "oilskin_base.jpg", .normal = "oilskin_normal.jpg", .orm = "oilskin_orm.jpg", .both_sides = true});
+    file.material({.name = "oilskin", .base = "oilskin_base.jpg", .normal = "oilskin_normal.jpg", .orm = "oilskin_orm.jpg", .both_sides = true});
     file.material({.name = "lining", .color = vec3(0.022f, 0.034f, 0.075f), .roughness = 0.62f, .both_sides = true});
     file.material({.name = "snaps", .color = vec3(0.70f, 0.67f, 0.60f), .roughness = 0.42f, .metallic = 1});
     file.material({.name = "cord", .color = vec3(0.50f, 0.47f, 0.40f), .roughness = 0.85f});

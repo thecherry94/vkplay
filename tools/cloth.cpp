@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
-#include <unordered_map>
 
 using glm::vec3;
 
@@ -12,20 +11,35 @@ namespace {
 constexpr vec3 kGravity(0, -9.81f, 0);
 constexpr float kComesOut = 0.5f;      // metres a second: how fast cloth that is too deep in something comes out of it
 
-float cotangent(vec3 a, vec3 b) { return glm::dot(a, b) / std::max(glm::length(glm::cross(a, b)), 1e-12f); }
-float area(vec3 a, vec3 b, vec3 c) { return 0.5f * glm::length(glm::cross(b - a, c - a)); }
 
-int64_t cell_of(glm::ivec3 c) { return (static_cast<int64_t>(c.x + 0x80000) << 40) | (static_cast<int64_t>(c.y + 0x80000) << 20) | static_cast<int64_t>(c.z + 0x80000); }
+// Which way a rod looks: its own direction, and up as far as that allows. A rod without a direction, or an upright one, never turns.
+glm::mat3 looks(vec3 a, vec3 b)
+{
+    const vec3 way = b - a, side = glm::cross(vec3(0, 1, 0), way);
+    if (glm::length(side) < 0.3f * glm::length(way) || glm::length(way) < 1e-6f) return glm::mat3(1);
+    const vec3 z = glm::normalize(way), x = glm::normalize(side);
+    return {x, glm::cross(z, x), z};
+}
 
 }   // namespace
 
 // book-begin: cloth-cut
 Cloth::Cloth(const ClothCut& cut, const ClothStuff& s) : stuff(s), at(cut.points), before(cut.points), speed(cut.points.size(), vec3(0)), light(cut.points.size(), 0), cut_points(cut.points), triangles(cut.triangles)
 {
+    // The sides of a triangle as the tailor cut it, seen from its first corner.
+    const auto cut_out = [&](uint32_t from, uint32_t to) { return cut.looser.empty() || stuff.mistake == 632 ? at[to] - at[from] : 0.5f * (cut.looser[from] + cut.looser[to]) * (at[to] - at[from]); };
+    const auto size_of = [&](uint32_t a, uint32_t b, uint32_t c) {      // from its three sides (Heron)
+        const float x = glm::length(cut_out(a, b)), y = glm::length(cut_out(b, c)), z = glm::length(cut_out(c, a)), s = (x + y + z) / 2;
+        return std::sqrt(std::max(s * (s - x) * (s - y) * (s - z), 1e-16f));
+    };
+    const auto cotangent = [&](uint32_t corner, uint32_t b, uint32_t c) {
+        const float x = glm::length(cut_out(corner, b)), y = glm::length(cut_out(corner, c)), z = glm::length(cut_out(b, c));
+        return (x * x + y * y - z * z) / (4 * size_of(corner, b, c));
+    };
     // Each point carries a third of the triangles around it.
     std::map<std::pair<uint32_t, uint32_t>, std::vector<uint32_t>> across;   // of each edge: the points opposite
     for (const glm::uvec3& t : triangles) {
-        const float third = area(at[t.x], at[t.y], at[t.z]) * stuff.weight / 3;
+        const float third = size_of(t.x, t.y, t.z) * stuff.weight / 3;
         for (int k = 0; k < 3; ++k) {
             light[t[k]] += third;
             across[std::minmax(t[k], t[(k + 1) % 3])].push_back(t[(k + 2) % 3]);
@@ -33,17 +47,21 @@ Cloth::Cloth(const ClothCut& cut, const ClothStuff& s) : stuff(s), at(cut.points
     }
     for (float& l : light) l = l > 0 ? 1 / l : 0;
     for (const auto& [e, opposite] : across) {
-        edges.push_back({e.first, e.second, glm::length(at[e.first] - at[e.second])});
+        edges.push_back({e.first, e.second, glm::length(at[e.first] - at[e.second]), glm::length(cut_out(e.first, e.second))});
         if (opposite.size() != 2) continue;
         // How bent two triangles are is linear in their points, if the cloth was cut flat and does not stretch
         // (Bergou and others 2006): energy = stiffness / 2 * 3 / area * |sum of share * point|^2.
-        Fold f{{e.first, e.second, opposite[0], opposite[1]}, {}, 0};
+        Fold f{{e.first, e.second, opposite[0], opposite[1]}, {}, 0, 0};
         // Unfolded into a plane, so that a tube wants to be flat as well.
-        const vec3 along = at[f.p[1]] - at[f.p[0]], one = at[f.p[2]] - at[f.p[0]], other = at[f.p[3]] - at[f.p[0]], far_one = at[f.p[2]] - at[f.p[1]], far_other = at[f.p[3]] - at[f.p[1]];
-        const float c1 = cotangent(along, one), c2 = cotangent(along, other), c3 = cotangent(-along, far_one), c4 = cotangent(-along, far_other);
+        const float c1 = cotangent(f.p[0], f.p[1], f.p[2]), c2 = cotangent(f.p[0], f.p[1], f.p[3]), c3 = cotangent(f.p[1], f.p[0], f.p[2]), c4 = cotangent(f.p[1], f.p[0], f.p[3]);
+        const float both = size_of(f.p[0], f.p[1], f.p[2]) + size_of(f.p[0], f.p[1], f.p[3]);
         f.share[0] = c3 + c4, f.share[1] = c1 + c2, f.share[2] = -c1 - c3, f.share[3] = -c2 - c4;
-        f.soft = (area(at[f.p[0]], at[f.p[1]], at[f.p[2]]) + area(at[f.p[0]], at[f.p[1]], at[f.p[3]])) / (3 * stuff.stiffness * (stuff.mistake == 321 ? 2.0f : 1.0f));
-        if (!cut.layers.empty()) f.soft *= 4 / (cut.layers[f.p[0]] + cut.layers[f.p[1]] + cut.layers[f.p[2]] + cut.layers[f.p[3]]);
+        f.soft = both / (3 * stuff.stiffness * (stuff.mistake == 321 ? 2.0f : 1.0f));
+        if (!cut.layers.empty()) {
+            const float layers = (cut.layers[f.p[0]] + cut.layers[f.p[1]] + cut.layers[f.p[2]] + cut.layers[f.p[3]]) / 4;
+            f.soft /= layers, f.single = layers < 1.5f;
+        }
+        f.curves = 1.5f / both;
         folds.push_back(f);
     }
 }
@@ -62,16 +80,24 @@ void Cloth::find_neighbours(const std::vector<Rod>& from, const std::vector<Rod>
         }
     }
     const float size = stuff.thick * 1.6f;
-    std::unordered_map<int64_t, std::vector<uint32_t>> cells;
+    // All points sorted by the drawer that their cell of space belongs to. Several cells may share a drawer; the distance tells.
+    constexpr uint32_t kDrawers = 1 << 15;
     const auto cell = [&](vec3 p) { return glm::ivec3(glm::floor(p / size)); };
-    for (uint32_t i = 0; i < at.size(); ++i) cells[cell_of(cell(at[i]))].push_back(i);
+    const auto drawer = [](glm::ivec3 c) { return (static_cast<uint32_t>(c.x) * 73856093u ^ static_cast<uint32_t>(c.y) * 19349663u ^ static_cast<uint32_t>(c.z) * 83492791u) % kDrawers; };
+    std::vector<uint32_t> first(kDrawers + 1, 0), in(at.size()), sorted(at.size());
+    for (uint32_t i = 0; i < at.size(); ++i) in[i] = drawer(cell(at[i])), ++first[in[i] + 1];
+    for (uint32_t d = 0; d < kDrawers; ++d) first[d + 1] += first[d];
+    std::vector<uint32_t> next(first.begin(), first.end() - 1);
+    for (uint32_t i = 0; i < at.size(); ++i) sorted[next[in[i]]++] = i;
     for (uint32_t i = 0; i < at.size(); ++i) {
         const glm::ivec3 c = cell(at[i]);
         for (int k = 0; k < 27; ++k) {
-            const auto found = cells.find(cell_of(c + glm::ivec3(k % 3 - 1, k / 3 % 3 - 1, k / 9 - 1)));
-            if (found == cells.end()) continue;
-            for (const uint32_t j : found->second) {
-                if (j > i && glm::length(at[i] - at[j]) < size && glm::length(cut_points[i] - cut_points[j]) > 1.8f * stuff.thick) pairs.push_back({i, j});
+            const glm::ivec3 other = c + glm::ivec3(k % 3 - 1, k / 3 % 3 - 1, k / 9 - 1);
+            const uint32_t d = drawer(other);
+            for (uint32_t n = first[d]; n < first[d + 1]; ++n) {
+                const uint32_t j = sorted[n];
+                const vec3 way = at[i] - at[j], flat = cut_points[i] - cut_points[j];
+                if (j > i && glm::dot(way, way) < size * size && glm::dot(flat, flat) > 3.24f * stuff.thick * stuff.thick && cell(at[j]) == other) pairs.push_back({i, j});
             }
         }
     }
@@ -81,7 +107,9 @@ void Cloth::find_neighbours(const std::vector<Rod>& from, const std::vector<Rod>
 void Cloth::go_on(const std::vector<Rod>& from, const std::vector<Rod>& to, float seconds)
 {
     const float h = seconds / static_cast<float>(stuff.steps);
-    std::vector<vec3> push(at.size());
+    std::vector<vec3> push(at.size()), sewn;
+    const auto turned = [&](const Rod& r) { return stuff.mistake == 635 ? glm::mat3(1) : looks(r.a, r.b); };
+    for (const Touch& pin : pins) sewn.push_back(glm::transpose(turned(from[pin.rod])) * (at[pin.point] - from[pin.rod].a));
     for (int step = 0; step < stuff.steps; ++step) {
         if (step % 10 == 0) find_neighbours(from, to, 0.03f);
         // The air holds back what moves across it: half its weight times speed squared, on each triangle.
@@ -98,19 +126,35 @@ void Cloth::go_on(const std::vector<Rod>& from, const std::vector<Rod>& to, floa
             speed[i] += h * (kGravity + push[i] * light[i]);
             at[i] += h * speed[i];
         }
-        for (const Touch& pin : pins) at[pin.point] += (to[pin.rod].a - from[pin.rod].a) / static_cast<float>(stuff.steps);
+        for (size_t i = 0; i < pins.size(); ++i) {
+            const Rod &r0 = from[pins[i].rod], &r1 = to[pins[i].rod];
+            const float t = static_cast<float>(step + 1) / static_cast<float>(stuff.steps);
+            const Rod now{glm::mix(r0.a, r1.a, t), glm::mix(r0.b, r1.b, t), 0, 0};
+            at[pins[i].point] = now.a + turned(now) * sewn[i];
+        }
         // Edges keep their length, folds want to be flat.
         for (const Edge& e : edges) {
             const vec3 d = at[e.b] - at[e.a];
             const float length = glm::length(d), sum = light[e.a] + light[e.b];
             if (length < 1e-9f || sum == 0) continue;
-            const vec3 pull = d / length * ((length - e.length) / (sum + stuff.give / (h * h)));
+            const vec3 pull = d / length * ((length - glm::mix(e.tight, e.length, loose)) / (sum + stuff.give / (h * h)));
             at[e.a] += light[e.a] * pull, at[e.b] -= light[e.b] * pull;
         }
-        for (const Fold& f : folds) {
+        for (Fold& f : folds) {
             vec3 bent(0);
-            float sum = f.soft / (h * h);
+            float soft = f.soft / (h * h) / (loose < 1 ? 8.0f : 1.0f), sum = 0;
             for (int k = 0; k < 4; ++k) bent += f.share[k] * at[f.p[k]], sum += light[f.p[k]] * f.share[k] * f.share[k];
+            if (stuff.yields > 0 && f.single && stuff.mistake != 631) {
+                const vec3 along = at[f.p[1]] - at[f.p[0]], n = glm::cross(along, at[f.p[2]] - at[f.p[0]]) + glm::cross(at[f.p[3]] - at[f.p[0]], along);
+                const float size = glm::length(n);
+                if (size > 1e-12f) {
+                    const float most = stuff.yields / f.curves, by = glm::dot(bent, n) / size - f.stays;
+                    if (std::abs(by) > most) f.stays += by - std::copysign(most, by);
+                    bent -= n * (f.stays / size);
+                    soft *= 1 + (stuff.creased - 1) * std::min(std::abs(f.stays) / most, 1.0f);
+                }
+            }
+            sum += soft;
             for (int k = 0; k < 4; ++k) at[f.p[k]] -= light[f.p[k]] * f.share[k] / sum * bent;
         }
         // Layers of cloth keep apart, and rub.
@@ -148,6 +192,11 @@ void Cloth::go_on(const std::vector<Rod>& from, const std::vector<Rod>& to, floa
             // Where it was pushed out it goes on as fast as the body, not faster: what is moved here must not become speed.
             const float faster = glm::dot(at[touch.point] - before[touch.point] - body, out);
             if (faster > 0 && stuff.mistake != 327) before[touch.point] += std::min(faster, deep) * out;
+        }
+        for (const Leash& l : leashes) {
+            if (stuff.mistake == 633) break;
+            const vec3 held = glm::mix(from[l.rod].a, to[l.rod].a, t1), d = at[l.point] - held;
+            if (const float length = glm::length(d); length > l.metres) at[l.point] = held + d * (l.metres / length);
         }
         for (size_t i = 0; i < at.size(); ++i) speed[i] = (at[i] - before[i]) / h;
         const float lost = 0.5f * (1 - std::exp(-stuff.calm * h));
