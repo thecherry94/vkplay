@@ -4,6 +4,7 @@
 
 #include <stb_image_write.h>   // its code is compiled into image_io.cpp
 
+#include <atomic>
 #include <cstdio>
 #include <string_view>
 
@@ -13,7 +14,7 @@ using glm::vec3;
 namespace {
 
 fs::path g_out;
-bool g_ok = true;
+std::atomic<bool> g_ok = true;          // several pictures may be painted side by side
 
 }   // namespace
 
@@ -48,7 +49,7 @@ void save(const char* name, int w, int h, const std::vector<uint8_t>& rgba, int 
     const bool written = file && std::fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size();
     if (file) std::fclose(file);
     if (!written) std::printf("cannot write %s\n", name);
-    g_ok = g_ok && written;
+    if (!written) g_ok = false;
 }
 
 void save_color(const char* name, int w, int h, const std::function<vec3(int, int)>& color, int quality)

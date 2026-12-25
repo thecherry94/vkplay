@@ -91,7 +91,8 @@ std::vector<AccelPlaced> accel_place_moving(std::span<const AccelPlaced> checked
 std::string accel_moving_problem(std::span<const AccelPlaced> now, std::span<const AccelPlaced> checked);
 // Whether this top level can be refitted (see below) instead of built anew: it is not older than `every`
 // refits, and what takes part is the same as `before`, when it was built or refitted last. Vulkan
-// forbids a refit in which an object comes or goes.
+// forbids a refit in which an object comes or goes. Where nothing moves, but things sway in the wind, both lists are empty and its age does not count: a tree leans
+// to and fro and stays where it is. To build that of 210,000 plants anew took 1 ms, in one frame out of 120.
 bool accel_may_refit(std::span<const AccelPlaced> now, std::span<const AccelPlaced> before, uint32_t age, uint32_t every);
 
 // What one of the builds that take turns reads and writes.

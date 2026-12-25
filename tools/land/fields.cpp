@@ -29,7 +29,8 @@ Acre field_at(vec2 at)
     static constexpr Crop kinds[] = {Crop::Meadow, Crop::Mown, Crop::Hay, Crop::Barley, Crop::Wheat, Crop::Maize, Crop::Meadow, Crop::Wheat, Crop::Mown};
     f.crop = kinds[rng.next() % std::size(kinds)];
     f.edge = (second - first) * 85;
-    f.across = rng.unit() < 0.7f ? lain.y : lain.x;
+    f.crosses = rng.unit() >= 0.7f;         // borders bend, rows do not
+    f.across = f.crosses ? glm::dot(at, -kRowsRun) : glm::dot(at, vec2(-kRowsRun.y, kRowsRun.x));
     f.hedge = (f.number ^ f.neighbour) % 100 < 40;
     return f;
 }
@@ -41,11 +42,11 @@ vec3 field_color(vec2 at)
     const float light = rng.in(0.88f, 1.12f), fine = fbm2(at / 9.0f, 0, 0, 4, 104), large = fbm2(at / 55.0f, 0, 0, 4, 103);
     // Wheels run through a crop every 18 metres, two of them side by side.
     const float lane = std::abs(f.across / 18 - std::round(f.across / 18)) * 18, wheels = ramp(0.55f, 0.25f, std::abs(lane - 0.95f));
-    const float swath = std::sin(f.across * kPi / 5.2f) > 0 ? 1.0f : -1.0f;
+    const float swath = std::sin(f.across * kPi / 5.2f) > 0 ? 1.0f : -1.0f, rakes = std::abs(f.across / kSwathsApart - std::floor(f.across / kSwathsApart) - 0.5f) * kSwathsApart;
     vec3 c;
     switch (f.crop) {
         case Crop::Mown: c = vec3(0.125f, 0.190f, 0.052f) * (1 + 0.07f * swath); break;
-        case Crop::Hay: c = glm::mix(vec3(0.225f, 0.215f, 0.100f), vec3(0.150f, 0.185f, 0.065f), 0.5f + 0.4f * swath); break;       // cut, and raked into rows
+        case Crop::Hay: c = glm::mix(vec3(0.245f, 0.225f, 0.112f), vec3(0.160f, 0.190f, 0.070f), ramp(0.5f, 1.0f, rakes)); break;       // cut, and raked into rows
         case Crop::Barley: c = glm::mix(vec3(0.235f, 0.235f, 0.110f), vec3(0.120f, 0.125f, 0.060f), 0.7f * wheels); break;
         case Crop::Wheat: c = glm::mix(vec3(0.085f, 0.140f, 0.058f), vec3(0.110f, 0.105f, 0.060f), 0.6f * wheels); break;
         case Crop::Maize: c = glm::mix(vec3(0.150f, 0.120f, 0.078f), vec3(0.080f, 0.135f, 0.035f), 0.35f + 0.25f * large + 0.15f * std::sin(f.across * 2 * kPi / 0.75f)); break;

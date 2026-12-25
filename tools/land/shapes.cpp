@@ -55,6 +55,31 @@ MeshData ribbon(const std::vector<vec3>& path, const std::vector<vec3>& sides, c
     return m;
 }
 
+MeshData folded(const std::vector<vec3>& path, const std::vector<vec3>& sides, const std::vector<float>& widths, float deep, float u0, float u1)
+{
+    MeshData m;
+    const size_t n = path.size();
+    const bool pointed = widths.back() <= 0;
+    for (size_t i = 0; i < n; ++i) {
+        const float v = static_cast<float>(i) / static_cast<float>(n - 1);
+        const vec3 along = path[std::min(i + 1, n - 1)] - path[i > 0 ? i - 1 : 0], down = glm::normalize(glm::cross(along, sides[i]));
+        if (i + 1 == n && pointed) {
+            m.vertices.push_back({path[i], {}, {(u0 + u1) / 2, v}});
+            break;
+        }
+        m.vertices.push_back({path[i] - sides[i] * (widths[i] / 2), {}, {u0, v}});
+        m.vertices.push_back({path[i] + down * (deep * widths[i]), {}, {(u0 + u1) / 2, v}});
+        m.vertices.push_back({path[i] + sides[i] * (widths[i] / 2), {}, {u1, v}});
+    }
+    for (uint32_t i = 0; i + 1 < n; ++i) {
+        const uint32_t a = 3 * i, b = a + 3;
+        if (i + 2 == n && pointed) m.indices.insert(m.indices.end(), {a, a + 1, b, a + 1, a + 2, b});
+        else m.indices.insert(m.indices.end(), {a, a + 1, b + 1, a, b + 1, b, a + 1, a + 2, b + 2, a + 1, b + 2, b + 1});
+    }
+    flat_normals(m);
+    return m;
+}
+
 void flat_normals(MeshData& m)
 {
     for (Vertex& v : m.vertices) v.normal = vec3(0);

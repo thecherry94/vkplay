@@ -77,7 +77,7 @@ Windy windy_of(const cgltf_data& data, const cgltf_mesh& mesh)
     const size_t begin = mesh.extras.start_offset, end = mesh.extras.end_offset;
     if (!data.json || begin >= end || end > data.json_size) return Windy::No;
     const float windy = gltf_extra(std::string(data.json + begin, end - begin).c_str(), "\"windy\"", 0.0f);
-    return windy == 1.0f ? Windy::Grass : windy == 2.0f ? Windy::Tree : Windy::No;
+    return windy == 1.0f ? Windy::Grass : windy == 2.0f ? Windy::Tree : windy == 3.0f ? Windy::Conifer : Windy::No;
 }
 
 std::string Geometry::note_mesh(const cgltf_mesh& mesh, bool skinned, std::array<MeshRange, kKinds>& ranges)
