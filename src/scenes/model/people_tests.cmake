@@ -2,6 +2,7 @@
 #   people                 the text, rounds, feet, kerbs, joining a scene; no GPU (src/base/tests/test_people.cpp)
 #   people_yard            four cats in a yard, followed for five minutes on the CPU (tools/check_people)
 #   people_gpu_*, trails_gpu_cats_*   the renderer with them
+#   glances                people who look at somebody that comes close; no GPU (src/base/tests/test_glances.cpp)
 # Cats, because they are ours. The people of the town are somebody else's and have to be fetched: people_town.
 set(yard ${CMAKE_SOURCE_DIR}/assets/models/yard/yard.gltf)
 add_test(NAME people_yard COMMAND check_people ${yard} seconds=300)
@@ -41,6 +42,21 @@ foreach(case "always;1;0" "unseen;0;0" "break_567;0;567")
     endif()
 endforeach()
 
+# Somebody stands at a stall of the town and looks at the camera that is suddenly there (base/glances.h; what it looks like is tested without
+# a card). Two frames in flight must not share what follows from it; and there must be something to see.
+set(glance_scene --model ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf --validate --camera 42.05,1.60,-28.60,103,0 --size 640x360 --frames 70
+    --set people=1 --set sun_strength=0 --set exposure=1.5)
+vkplay_run_test(people_gpu_glance CODE 0 ARGS ${glance_scene} --set glances=1 --screenshot ${TEST_OUT}/people_gpu_glance.png)
+vkplay_run_test(people_gpu_glance_late CODE 0 ARGS ${glance_scene} --set glances=1 --late --screenshot ${TEST_OUT}/people_gpu_glance_late.png)
+vkplay_run_test(people_gpu_glance_off CODE 0 ARGS ${glance_scene} --screenshot ${TEST_OUT}/people_gpu_glance_off.png)
+moving_same(people_gpu_glance_late people_gpu_glance 0)
+moving_same(people_gpu_glance_off people_gpu_glance different)
+if(NOT EXISTS ${CMAKE_SOURCE_DIR}/assets/downloaded/people/people.gltf)
+    foreach(test people_gpu_glance people_gpu_glance_late people_gpu_glance_off people_gpu_glance_late_same_picture people_gpu_glance_off_same_picture)
+        set_tests_properties(${test} PROPERTIES DISABLED ON)
+    endforeach()
+endif()
+
 # Do they leave trails? One walks past, close by and twice as fast as usual. 162: nobody is told how their vertices have come.
 set(trails_cats_place -DMODEL=${yard} -DPOSE=-0.2,0.3,0.75,90,-10 "-DOPTIONS=--set people=1")
 set(trails_cats_light "sun_size=0.53")
@@ -49,6 +65,6 @@ trails(gpu_cats_ours cats 640x360 3 45 "renderer=2 upscaler=1" SPEED 2)
 if(VKPLAY_DLSS AND VKPLAY_DLSS_RR)
     trails(gpu_cats_reconstruction cats 640x360 1.5 15 "renderer=2 upscaler=3 quality=3" SPEED 2 MISTAKES 162)
 endif()
-foreach(test people_gpu_small people_gpu_rays people_gpu_usual people_gpu_late people_gpu_turn_always people_gpu_turn_unseen people_gpu_turn_break_567)
+foreach(test people_gpu_small people_gpu_rays people_gpu_usual people_gpu_late people_gpu_turn_always people_gpu_turn_unseen people_gpu_turn_break_567 people_gpu_glance people_gpu_glance_late people_gpu_glance_off)
     set_property(TEST ${test} APPEND PROPERTY FIXTURES_REQUIRED accel_plan)
 endforeach()

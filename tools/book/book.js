@@ -25,10 +25,11 @@
   system.addEventListener("change", label);
   label();
 
-  // ---- A link to a line of folded code opens the fold; printing opens all ----
+  // ---- A link to folded code or answers opens the fold; printing opens all ----
   function reveal() {
     var target = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
     if (target && target.classList.contains("folded")) target.querySelector("details").open = true;
+    if (target && target.tagName === "DETAILS") target.open = true;
   }
   addEventListener("hashchange", reveal);
   reveal();

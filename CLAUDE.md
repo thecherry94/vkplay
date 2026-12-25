@@ -301,6 +301,10 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   `scripts/dev.sh people` (1.5 GB, also makes the lane's person) writes `assets/downloaded/people` and `town_person`; without them only our own cats (`assets/models/cat`, by `make_cat`) are there. After a change to `people.txt`:
   `check_people <scene> seconds=500` (sliding soles, jumps, walls, each other), then `dev.sh people` again, since `town_person` holds a copy. The engine finds joints by name (`foot_...`, `hand_left`, `arm_...`); materials ending in
   ` clothes` or ` fur` take the tint, ` clothes wet` is for `drenched`. Mistakes 480-484. Tests: `people*`, `trails_gpu_cats_*`, `cat_is_what_is_written`.
+- **Faces** (book, "Faces that live"): whoever walks was recorded with a still face and borrows that of `idle_neutral_05`, each at another moment (`Loan` in `people.h`); which recordings blink is found out when the cast is loaded. `--set glances=1` (off): within 4 m and in front of somebody
+  the eyes come to the camera for 1 to 1.8 s, the head 0.2 s later (`glances.*`). That follows from the clock and the way of the camera, and rests while the clock stands. Joints are found by the library's names (`Head`, `LEye`, `LEyeBlinkTop`). `check_people <scene> only_faces=1` counts lids that meet and walks
+  around everybody. Mistakes 620-625. Tests: `glances`, `people_faces_*`, `people_gpu_glance*`. Films of people at 1.5 m: `python3 tools/films/faces.py film <name> [A B C D] [-- setting=value]` (Linux, outside the container; `blind` mixes them up). `tools/people/cycles_face.py` puts the same heads into Blender:
+  what would a better eye or skin bring? Ask that before building it.
 - `--set moving_shadows=1` (`renderer=2`, off): shadows of things that leave their place (over 0.5 m) are kept apart from the light that is
   remembered for long (`moving_shadows.*`), so they are 3 to 4 frames late instead of 10 to 11, with every upscaler. +0.37 ms on the RTX 3080. `moving_frames` (8),
   `moving_passes` (3), `moving_softness`; view 18 shows what is left of the light. It stays off: Philipp could not tell the two films apart. Mistakes 220-225. Tests: `moving_shadows_*`, `trails_gpu_shadow_*`.
@@ -582,6 +586,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/animation.*`, `moving.*` | Keyframes; moving things in the acceleration structure and the buffers. Moving instances come last, bent ones at the very end |
 | `src/base/people.*`, `people_join.cpp` | Who walks through a scene: a text file, recorded movements, footprints; their bodies become part of the model |
 | `src/base/skin.*`, `skinning.*`, `skin.slang` | Skins: data, arithmetic and checks; the pass that bends the vertices in place. `accel_bend` refits their structures |
+| `src/base/glances.*` | Faces that look at whoever comes close |
 | `src/base/unwatched.*` | Who need not be bent in this frame, because nobody could notice |
 | `src/base/moving_shadows.*` | Shadows of moving things apart from the rest: their share of the light, calm by its own short memory, laid over the finished picture |
 | `src/base/panes.*`, `glass.slang`, `pane_sheets.slang` | Thin glass: where panes are on the screen and in the world, what they mirror and let through |
@@ -674,7 +679,7 @@ From step 2:
   anything: interiors are too bright until step 4.
 - Objects hidden behind others are still drawn in small scenes (large ones use view rays instead of occlusion culling).
 
-From the people (step 6): somebody out of the picture and over 20 m away stands still in a shop window's mirror image; nobody reacts to anybody; whoever walks has a still face (whoever stands blinks and glances: the recordings do that); 14 bodies for 21 people.
+From the people (step 6): somebody out of the picture and over 20 m away stands still in a shop window's mirror image; nobody reacts to anybody but the camera; hair is painted on most heads and shines in the sun like a bald one; the stick of an umbrella goes through a head that turns to it; 14 bodies for 21 people.
 
 From motion and TAA (step 5):
 

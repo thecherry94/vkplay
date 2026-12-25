@@ -1014,7 +1014,7 @@ bool ModelScene::move_things(const SceneFrame& frame)
         const WaterData water = water_at(*pool_, water_material_, clock_ + (settings_.mistake == static_cast<int>(kBreakSinks) ? 0.35 : 0.0), true);
         on_water = [water](const glm::mat4& world) { return afloat(water, world); };
     }
-    moving_step(moving_, clock_, since_cut_ == 0, settings_.mistake, on_water);
+    moving_step(moving_, clock_, since_cut_ == 0, settings_.mistake, on_water, settings_.glances ? &frame.camera_position : nullptr);
     moving_draws(moving_, model_.draws, settings_.mistake);
     if (moving_.version != version) {
         realtime_.in_sum = 0;                 // as the path tracer's sum, which looks for itself
@@ -1526,6 +1526,7 @@ void ModelScene::ui()
         .much_to_draw = placed_triangles_ > kMostTrianglesDrawn,
         .moves = moves(),
         .travels = travels(),
+        .faces = !moving_.glances.faces.empty(),
         .clock = static_cast<float>(clock_),
         .lamps = lights_.count > 0,
         .lamp_regions = lights_.regions.buffer != VK_NULL_HANDLE,

@@ -2585,6 +2585,47 @@ def footfalls():
     return d
 
 
+def look_at_somebody():
+    """Eyes and head of somebody who looks at a visitor, 40 degrees to the side, for 1.4 seconds: the formulas of src/base/glances.cpp."""
+    d = Drawing(310)
+    aside, lasts, seconds = 40.0, 1.4, 3.0
+    left, right, top, bottom = 52, 424, 30, 230
+    x = lambda t: left + (right - left) * t / seconds
+    y = lambda degrees: bottom - (bottom - top) * (degrees + 30) / 80
+
+    def ease(v):
+        v = min(max(v, 0.0), 1.0)
+        return v * v * v * (10 + v * (6 * v - 15))
+
+    begins = 0.2                       # so that one sees how it was before
+    share = lambda t, waits, takes: ease((t - begins - waits) / takes) * (1 - ease((t - begins - lasts - waits) / takes))
+    head = lambda t: 35 * math.tanh(0.65 * aside / 35) * share(t, 0.2, 0.8)
+
+    def eye(t):
+        wanted, own = min(aside - head(t), 30), -head(t)
+        return own + (wanted - own) * share(t, 0, 0.023 + 0.0027 * (wanted - own))
+
+    for degrees in range(-20, 41, 20):
+        d.line(left, y(degrees), right, y(degrees), "line thin faint")
+        d.text(left - 8, y(degrees) + 5, str(degrees), "small quiet end")
+    d.text(left - 40, top - 12, "degrees to the side", "small quiet")
+    moments = [seconds * i / 600 for i in range(601)]
+    d.path([(x(t), y(aside)) for t in (0, seconds)], "line thin dash quiet")
+    d.text(right, y(aside) - 7, "the visitor", "small quiet end")
+    for curve, kind in ((lambda t: head(t) + eye(t), "line normal"), (head, "line light"), (eye, "line view")):
+        d.path([(x(t), y(curve(t))) for t in moments], kind)
+    d.text(x(0.35), y(45), "where they look", "small normal")
+    d.text(x(1.58), y(-14), "the eyes", "small view end")
+    d.text(x(2.12), y(19), "the head", "small light")
+    for i in range(7):
+        d.line(x(i * 0.5), bottom, x(i * 0.5), bottom + 5, "line thin quiet")
+        d.text(x(i * 0.5), bottom + 22, num(i * 0.5), "small quiet middle")
+    d.text((left + right) / 2, bottom + 42, "seconds", "small quiet middle")
+    there = next(t for t in moments if head(t) + eye(t) > aside - 1)
+    FACTS["look-at-somebody: seconds until the look is there, the head's part in degrees"] = (round(there - begins, 2), round(max(map(head, moments)), 1))
+    return d
+
+
 def town_axes(d, top, bottom, left, right, most, ticks, unit):
     """1 to 64 copies, each step twice as many; upwards from 0 to `most`. Returns where a pair of numbers lies."""
     x = lambda copies: left + (right - left) * math.log2(copies) / 6
@@ -3029,7 +3070,7 @@ DIAGRAMS = {
     "chosen-directions": chosen_directions, "two-ways": two_ways, "region-spread": region_spread, "eye-speeds": eye_speeds, "film-noise": film_noise,
     "path-rays": path_rays, "reservoir-family": reservoir_family, "reservoir-floor": reservoir_floor,
     "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "pane": pane, "sheet": sheet, "rain-rooms": rain_rooms,
-    "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend, "bent-way": bent_way, "footfalls": footfalls,
+    "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend, "bent-way": bent_way, "footfalls": footfalls, "look-at-somebody": look_at_somebody,
     "shadow-split": shadow_split, "shadow-way": shadow_way,
     "pool-light": pool_light,
     "drop-lens": drop_lens, "drip-times": drip_times, "glow-colors": glow_colors,

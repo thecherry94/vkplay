@@ -96,6 +96,7 @@ struct ModelSettings {
     // What moves.
     float hold = -1.0f;         // --set time: the moment to show, in seconds; negative: time goes on
     float speed = 1.0f;         // --set animate: 0 = everything rests, 1 = as in the file
+    bool glances = false;       // people look at the camera for a moment when it comes close
     bool bend_unseen = false;   // also those whom nobody can see (unwatched.h)
     uint32_t refits = kRefits;  // between two builds of what bends; 0: never anew
 

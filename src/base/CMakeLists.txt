@@ -68,6 +68,7 @@ add_library(vkplay_base STATIC
     panes.cpp
     particles.cpp
     people.cpp
+    glances.cpp
     people_join.cpp
     rain_rooms.cpp
     realtime_paths.cpp
@@ -186,6 +187,9 @@ add_test(NAME skin COMMAND test_skin ${TEST_OUT}/runs/skin)
 add_executable(test_people tests/test_people.cpp)
 target_link_libraries(test_people PRIVATE vkplay_base)
 add_test(NAME people COMMAND test_people)
+add_executable(test_glances tests/test_glances.cpp)
+target_link_libraries(test_glances PRIVATE vkplay_base)
+add_test(NAME glances COMMAND test_glances)
 set_tests_properties(people PROPERTIES TIMEOUT 120)
 
 add_executable(test_panes tests/test_panes.cpp)

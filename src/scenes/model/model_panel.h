@@ -22,6 +22,7 @@ struct PanelFacts {
 
     bool moves = false;                 // something in the scene does by itself
     bool travels = false;               // and leaves its place
+    bool faces = false;                 // there are people who can look at somebody
     float clock = 0, clip = 0;          // seconds: now, and how long the longest movement takes
 
     bool lamps = false, lamp_regions = false;
