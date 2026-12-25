@@ -20,7 +20,11 @@ using glm::vec3;
 
 namespace {
 
+#ifdef NDEBUG
 constexpr int kRates[] = {30, 60, 144, 240};
+#else
+constexpr int kRates[] = {30, 60};               // a debug build would need a quarter of an hour for all four
+#endif
 constexpr double kStart = 1.0 / 6;
 uint32_t g_mistake = 0;
 int g_wrong = 0;
