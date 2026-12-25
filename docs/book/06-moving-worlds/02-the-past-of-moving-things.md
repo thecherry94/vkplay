@@ -82,7 +82,7 @@ same shadow its light is within 7 % of the truth.
 after filtering, and the past is there to calm it. In a puddle that mirrors lamps the noise is
 many times the fixed limit. Whoever takes that for changed light forgets the past in every
 frame, and then nothing calms it any more. No single number is right for the puddle and for the
-plain wall beside it. But the two differ in *how* they change. Noise swings around the past, up
+plain wall beside it. But the two differ in how they change. Noise swings around the past, up
 in one frame and down in the next. A shadow goes one way, and when the past has been given up
 for it, all is quiet again. So each pixel remembers two numbers, how far the light has lately been above the past, and
 how far below, each as a mean of about eight frames. The *smaller* of the two is what is usual

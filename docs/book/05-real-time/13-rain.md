@@ -90,7 +90,7 @@ ground the pixel covers. Distant puddles are smooth.
 
 **Rings over a finished puddle.** A mirror image has a place of its own: as deep below the water as
 the thing stands above it, whoever looks. Water that is tilted sees another thing than its
-level neighbours. But the line from the camera to the image of *that* thing goes through the water, too, at
+level neighbours. But the line from the camera to the image of that thing goes through the water, too, at
 another place, and there the level picture shows it. So a pixel in a ring works out what it sees,
 and fetches the light from that place.
 

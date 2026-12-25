@@ -17,7 +17,7 @@ A *clear body* is a closed shape filled with something that light goes through: 
 At each face it meets, light is divided. One share is thrown back, the rest goes on in another direction. A bottle has four such faces on the way
 through, two for each wall.
 
-The reference lets chance decide at every face. In real time we follow one way only, that of the light that goes *through*, and it needs no
+The reference lets chance decide at every face. In real time we follow one way only, that of the light that goes through, and it needs no
 chance: at each face the direction is known. At the end stands the thing behind the bottle, and from there on it is
 treated like something seen in a [mirror](08-mirrors.md).
 
@@ -42,11 +42,11 @@ something that glows *in* the water one cannot.
 {{code: src/base/shaders/pathtrace.slang#cross-face}}
 
 **What is thrown back inside.** The way through leaves out what each inner face throws back. If that were simply missing, bottles would be too dark, as
-[panes](15-glass.md) once were. So it is taken to be as bright as what the face keeps out. Only where *all* light is thrown back, the ray goes that way.
+[panes](15-glass.md) once were. So it is taken to be as bright as what the face keeps out. Only where all light is thrown back, the ray goes that way.
 
 **Eight faces at most.** After that the ray looks for solid things only. That is a bottle behind a glass.
 
-**Behind a window** a pixel has three pictures: the pane's, the bottle's, and what is behind that. The images for mirrors belong to the pane then, and all
+**Behind a window.** There a pixel has three pictures: the pane's, the bottle's, and what is behind that. The images for mirrors belong to the pane then, and all
 light of the bottle goes into one.
 
 **What other rays see: nothing.** Shadows and later bounces pass clear bodies as if they were not there. A real bottle throws a coloured shadow with a bright

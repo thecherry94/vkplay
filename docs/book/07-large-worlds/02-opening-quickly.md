@@ -52,7 +52,7 @@ gigabyte. The list was made twice, once for the rain and once for the drips, and
 each takes an object, and then the next.
 
 **Several writers, one map.** But now twelve threads put triangles on the same map. Two of them may find the same square at the same moment. A lock for each square would cost more than the work. It takes none, because of what is stored:
-the *highest* height. It does not matter who comes first; the highest stays the highest. The processor can do that in one step that nobody can get into, an **atomic** operation. The walls are marked with single bits, which are only ever switched on, and there it is the same.
+the highest height. It does not matter who comes first; the highest stays the highest. The processor can do that in one step that nobody can get into, an **atomic** operation. The walls are marked with single bits, which are only ever switched on, and there it is the same.
 
 **What is not needed: looking so far.** The map tells where an edge is, to within a square. The exact place is found with the triangles around it, of the 5 × 5 squares there. A square has 5 cm in one lane, so that is 25 cm.
 Among 64 lanes a square has 30 cm, since the map always has at most 1024 × 1024. So each of 20 000 places got every triangle within one and a half metres, and looked at all of them up to 26 times. But nobody ever looks further than 10 cm outwards and 5 cm back.

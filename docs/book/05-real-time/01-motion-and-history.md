@@ -18,11 +18,11 @@ path tracing depends on that.
 
 Three parts:
 
-1. **Jitter.** Every frame looks through a slightly different place in each
+1. **Jitter**: every frame looks through a slightly different place in each
    pixel.
-2. **Motion vectors.** For every pixel, the renderer notes how far the point
+2. **Motion vectors**: for every pixel, the renderer notes how far the point
    seen there has moved on the screen since the last frame.
-3. **History.** A picture of the output size collects the samples. Each
+3. **History**: a picture of the output size collects the samples. Each
    frame it is shifted along the motion vectors and the new samples are
    added.
 
@@ -118,8 +118,8 @@ slots exist because the CPU must not overwrite what the GPU still reads,
 whereas here each frame needs precisely what the one before it wrote. A
 barrier makes it wait for that.
 
-**Textures** choose their level of detail by how far apart neighbouring
-pixels are. In a half-size picture they are twice as far apart, and the
+**Textures.** The GPU chooses a texture's level of detail by how far apart
+neighbouring pixels lie on it. In a half-size picture they are twice as far apart, and the
 texture would be read one level too coarse for the final picture. So
 log2(render width / output width) is added: -1 at half size.
 

@@ -57,7 +57,7 @@ the end the glass is laid over: what passes times what is behind it, plus what i
 
 **What Ray Reconstruction is told.** It gets one picture and one set of [guides](05-ray-reconstruction.md) for it: depth, movement, normal, colours. Two pictures in one
 pixel cannot both be described. Ours describe the surface behind the pane, as NVIDIA's guide asks, which wants
-all of them to agree. Only the two colours are blended: less light comes from behind, and what the pane mirrors counts as mirrored light. *Alan Wake 2* does it
+all of them to agree. Only the two colours are blended: less light comes from behind, and what the pane mirrors counts as mirrored light. Alan Wake 2 does it
 the other way round and gives the depth and the movement of the pane. That is better where a window mirrors more than it shows. Ours are lit rooms at night, seen from
 the front, and there nine tenths of the light come from behind. We looked at our way beside the reference: standing and walking, with somebody
 behind the pane, with somebody mirrored in it, and at a pane with nothing but the night sky behind it. We saw neither trails nor smears, and left it at that. Whoever walks by is hardly to be seen in the pane at all, as in any lit shop window at night.

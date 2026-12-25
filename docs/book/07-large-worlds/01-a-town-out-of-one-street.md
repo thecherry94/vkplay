@@ -22,7 +22,7 @@ A world has three prices, and copies tell them apart.
 2. **How much is placed.** Whoever goes through all objects, one by one, pays for each copy.
 3. **How far one has to look.** A ray that leaves the lane now meets another one, where before there was sky.
 
-The first should not grow at all here, and the third a little. The second is the dangerous one, because nobody decides to pay it. It comes with every loop that says *for each object*.
+The first should not grow at all here, and the third a little. The second is the dangerous one, because nobody decides to pay it. It comes with every loop that says "for each object".
 
 ## The details
 
@@ -46,7 +46,7 @@ The picture is nearly the same, and it takes half as long again. (The processor 
 fourteen times as large, and one that is not about the card at all.
 
 **The table that was lost.** [Triangles in one piece](../05-real-time/02-faster-paths.md#the-details) had been stored where they stand in the world: one read at a hit, and
-everything is known. That is the first price paid as if it were the second. 457 604 triangles stand in one lane, 96 bytes each. At 19 lanes they are more than the 2²³ we allow, and then the *whole* scene
+everything is known. That is the first price paid as if it were the second. 457 604 triangles stand in one lane, 96 bytes each. At 19 lanes they are more than the 2²³ we allow, and then the whole scene
 went without:
 
 {{diagram: diagrams/town-triangles.svg}}
@@ -125,7 +125,7 @@ was [not noticed](../05-real-time/16-shadows-on-time.md#what-went-wrong):
 | the lane the other way | 12.3 ± 0.2 | 13.5 ± 0.3 | 13.0 ± 0.2 |
 | behind the houses, where no lamp reaches | 0.87 ± 0.01 | 0.91 ± 0.01 | 0.94 ± 0.03 |
 
-A tenth more, and nobody will notice. A box of fine regions that travels with the camera was designed already, with tables made anew on another thread. It was not built. What was built are more *groups* of lamps,
+A tenth more, and nobody will notice. A box of fine regions that travels with the camera was designed already, with tables made anew on another thread. It was not built. What was built are more groups of lamps,
 one for each 1024 triangles that glow. That is one line, and it is there for the 0.06 ms. (By now it is one for each 256, for a reason that only [a real town](03-a-town-of-parts.md#the-details) showed.)
 
 ## In our code

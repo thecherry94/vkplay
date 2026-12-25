@@ -12,8 +12,8 @@ of **parts** that return. The question of this chapter is how often a part may r
 
 ## The idea
 
-What do people recognise? Those who built the large worlds of *Fallout* and *Skyrim* have a word for the moment in which it happens, *art fatigue*, and they made an observation that
-helps a lot: repeated *things* are noticed much earlier than repeated *walls*. A barrel with a crack is remembered. A wall with the same crack is just a wall.
+What do people recognise? Those who built the large worlds of Fallout and Skyrim have a word for the moment in which it happens, *art fatigue*, and they made an observation that
+helps a lot: repeated things are noticed much earlier than repeated walls. A barrel with a crack is remembered. A wall with the same crack is just a wall.
 
 At night, in a street full of lights, it is the signs. After them come the shops, then whatever stands on the pavement, and last the windows. Nobody has ever remembered a window.
 
@@ -42,7 +42,7 @@ takes a sign writes down where. The next one starts at a random number, goes thr
 Shops do the same with 32 metres, the colours of walls with 21.
 
 **A file that goes on where another one ends.** The town needs the lane, the figure that walks through it, wind and umbrellas. All of that is in a file already, 11 MB of it. The town's file does not copy
-them. glTF is a text full of lists: meshes, materials, objects, each known by its number in the list. If the lane's lists come *first*, all of its numbers stay right without anybody understanding them. We only count how many there are, and
+them. glTF is a text full of lists: meshes, materials, objects, each known by its number in the list. If the lane's lists come first, all of its numbers stay right without anybody understanding them. We only count how many there are, and
 begin our own numbers after them. The big binary files stay where they are, and the new file names them. A town with the [real person](../06-moving-worlds/04-somebody-walks.md) in its lane is the same program with
 another file to begin with.
 

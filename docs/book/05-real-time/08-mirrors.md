@@ -59,7 +59,7 @@ an image that exists only in scenes in which something can move.
 In a ball the thing is seen smaller, and its way is shorter by the same factor, 1/(1 + 2d/R) for a thing at the
 distance d in a ball of radius R. For a lamp two metres away in a ball of 10 cm that is a fortieth. How
 round a surface is the filter reads from the normals a few pixels to either side, and it has to look along the
-line on which the *image* moves.
+line on which the image moves.
 
 One place is left to the old way: the rim of the thing. Seen at a flat angle nearly everything shines, and
 what shines at the rim of a wet coat is the teal sign behind it. That light belongs to the rim and stays there,
@@ -85,7 +85,7 @@ picked up. No ray is traced for it.
 them or by none, and that is decided anew in every frame. The picture is right on average, and it crawls. But
 a look need not be content with one pixel. It is one of sixteen that are as likely as each other, so it stands for a sixteenth of
 the mirrored light, and how large the area is from which that comes, the formula for the facets tells. Where they are likely
-the area is small, far out it is large. So the look takes the *mean* over that area (Colbert and Křivánek call this filtered
+the area is small, far out it is large. So the look takes the mean over that area (Colbert and Křivánek call this filtered
 importance sampling). Adding up all those pixels would be far too much work. Instead the mirror picture is made
 smaller five times, by half each time, and the look reads one pixel of the size that fits.
 
@@ -101,7 +101,7 @@ left, the next one looks to the right, and together they have seen everything.
 want our mirrors. But it asks for each pixel how deep it is and how it has moved, and for a puddle the honest answers are
 wrong. The water lies still, 0.6 metres away; the coat that is seen in it is three metres away and walks. Told of the water, the
 network finds the water again, sees that its light has changed, and takes that for noise of the old picture. So in a smooth mirror a pixel gets the depth and
-the motion of the *image*: as deep as the way from the eye by the mirror to the thing, moved as the thing has moved and
+the motion of the image: as deep as the way from the eye by the mirror to the thing, moved as the thing has moved and
 mirrored, by the same formula as above. All other guides stay those of the water.
 
 There is a second input for motion vectors, for mirrored light alone (NVIDIA's guide, section 3.4.8). It takes the place of the distance, from which

@@ -103,8 +103,8 @@ the [cone](02-faster-paths.md) of a ray. But which roughness? The flat paint bet
 there is less of it. We take the roughness whose highlight is as bright in its middle as both together. From near and far it
 is the same to 1 %.
 
-**After a bounce** nobody sees single drops, stones or patches. What counts there is how much light comes back. So what a path of
-the real-time renderer meets after its first surface is wet *on average*: one look at the map instead of four, and
+**After a bounce.** There nobody sees single drops, stones or patches. What counts there is how much light comes back. So what a path of
+the real-time renderer meets after its first surface is wet on average: one look at the map instead of four, and
 the mean of the noise instead of the noise. Only in a [mirror](08-mirrors.md) one does look, and the reference always looks
 closely.
 

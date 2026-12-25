@@ -44,7 +44,7 @@ or two. And the small drops on its way are gone. Each pixel can work out when: i
 from here to where it is now. A small drop that was washed away lands again a while later, each
 at a time of its own. So the track fills up again without anybody filling it.
 
-**Small drops** sit in squares of three sizes, one at most in each. Every kind of square lies askew in another way, or
+**Small drops.** They sit in squares of three sizes, one at most in each. Every kind of square lies askew in another way, or
 one would see rows. Most are 1 to 2.5 mm wide, a few up to 9 mm. All water together covers 19 % of a pane in heavy rain.
 
 **Where a pane is wet** is a question for the [map of the rain](14-wet.md): it knows ledges, lintels and rooms. Only the gusts count three times as strong
@@ -52,7 +52,7 @@ as on stone. A wall soaks up what the usual wind brings. On glass a drop stays f
 strongest gust of the last minutes is still there. This is worked out once for 32 × 32 parts of each pane, on
 the side from which more rain comes. The other side is a room.
 
-**Seen from inside** the same drops hang on the far side of the glass. The line of sight then meets the flat side first and
+**Seen from inside.** From there the same drops hang on the far side of the glass. The line of sight then meets the flat side first and
 the round one last. The two bends change places, and that is all.
 
 **What is behind a drop.** To find the place in the picture, one must know how far away the thing is that the bent line hits. That is

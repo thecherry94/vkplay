@@ -53,7 +53,7 @@ fifth too dark at sunset. That one number brings the error over the whole sky fr
 | 680, 550 and 440 nm as red, green, blue | 1.08 | 0.87 | 2.09 |
 | ours | 0.58 | 1.00 | 2.27 |
 
-Twice the red it should have: the blue hour turns purple. Red on a screen is no pure colour but a wide mixture, and a pure one behaves differently in air, above all in ozone. *Ghost of Tsushima* met the same thing and
+Twice the red it should have: the blue hour turns purple. Red on a screen is no pure colour but a wide mixture, and a pure one behaves differently in air, above all in ozone. Ghost of Tsushima met the same thing and
 [chose its three colours on purpose](https://advances.realtimerendering.com/s2021/jpatry_advances2021.pdf). So did we: a small program tries all threes and finds for each the matrix that turns it into red, green
 and blue. 620, 530 and 450 nm win. All it costs is one matrix for each entry of a small table.
 

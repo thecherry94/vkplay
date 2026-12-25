@@ -29,17 +29,17 @@ that no longer matter.
 
 What we kept:
 
-1. **Bands side by side.** A picture is traced in horizontal bands, and no
+1. **Bands side by side**: a picture is traced in horizontal bands, and no
    band waits for the one before.
-2. **Triangles in one piece.** Everything a hit needs about its triangle
+2. **Triangles in one piece**: everything a hit needs about its triangle
    lies in one place in memory, not in seven.
-3. **Ray cones.** A path stands for its neighbours too, so after a bounce
+3. **Ray cones**: a path stands for its neighbours too, so after a bounce
    it may read coarser textures.
-4. **Early roulette.** Chance may end a path from its second surface on,
+4. **Early roulette**: chance may end a path from its second surface on,
    not only from the fourth.
-5. **Opacity micromaps.** Which parts of a leaf are holes is worked out
+5. **Opacity micromaps**: which parts of a leaf are holes is worked out
    beforehand, so that a ray need not stop and ask.
-6. **Small groups.** The shader works on 32 pixels at a time instead of 64,
+6. **Small groups**: the shader works on 32 pixels at a time instead of 64,
    which leaves each of them more room to remember things.
 
 Triangles and micromaps change nothing but rounding, bands and groups not even that.

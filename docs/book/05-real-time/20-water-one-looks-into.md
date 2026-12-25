@@ -3,7 +3,7 @@
 ## Why
 
 In the middle of the dyer's court there is a pool, and for a long time it was a black slab that mirrored. That is what a puddle
-looks like at a flat angle. But whoever stands before a pool looks *into* it. One sees its ground, nearer than it is, green with depth, and
+looks like at a flat angle. But whoever stands before a pool looks into it. One sees its ground, nearer than it is, green with depth, and
 trembling. And when the sun shines, a net of light runs over the ground.
 
 {{figure: figures/05-pool-sun.png}}
@@ -20,8 +20,8 @@ water. After one look at it beside the old slab there was nothing left to decide
 Light goes slower in water than in air, by a factor of 1.333, the **index of refraction**. So it changes its direction where it enters: it is
 **refracted**. That one fact makes everything that one recognises as water:
 
-- What is below looks *nearer* than it is, and every wave shifts it a little.
-- The *surface mirrors* what comes flat and lets through what comes steep, as [every smooth thing](15-glass.md) does.
+- What is below looks nearer than it is, and every wave shifts it a little.
+- The surface mirrors what comes flat and lets through what comes steep, as [every smooth thing](15-glass.md) does.
 - The water takes light away on the way, the red first. Twice the way takes the same share twice.
 - Each wave is a lens for the sun. Below its back the light is gathered, below its trough it is thin. That is the net on the ground. Such a pattern
   of light, thrown by something that bends or mirrors it, is called a **caustic**.
@@ -32,7 +32,7 @@ For a path tracer the first three are easy: at the surface chance decides whethe
 fourth is the hard one. To find the sun from the ground of a pool, a path has to leave the water in just the
 direction of the sun, bent by a wave that nobody has asked. The sun is half a degree wide. One path in fifty thousand finds it.
 
-So it is done the other way round. We follow the *sun's* light down through the waves, once in every frame, and
+So it is done the other way round. We follow the sun's light down through the waves, once in every frame, and
 draw where it lands.
 
 ## The details
@@ -46,7 +46,7 @@ nothing invented. (Evan Wallace showed this in a browser in 2011.) The net has 3
 {{figure: figures/05-pool-focus.png}}
 
 **One picture for ground and walls.** The picture is not asked "how bright is this spot of the ground?" but "how much light has come in at this
-spot of the *surface*?", where still water would have let it in. From any place under water one gets there by going back along the
+spot of the surface?", where still water would have let it in. From any place under water one gets there by going back along the
 sun's bent direction. So the walls ask the same picture. On its way down light is only half gathered half way down, and that is how it is mixed.
 
 {{code: src/base/shaders/water.slang#sun-in-water}}

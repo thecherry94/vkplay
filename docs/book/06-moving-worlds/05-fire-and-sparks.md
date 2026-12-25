@@ -29,7 +29,7 @@ adds up what its line of sight meets. Nothing is remembered.
 **Both are drawn last**, after denoiser and upscaler, as [rain](../05-real-time/13-rain.md) is. Those
 recognise things by where they were a frame ago. A spark is somewhere else each time, and a flame has no surface at all.
 
-**Their light goes the other way round.** What a flame shows is laid over the finished picture. But what it *lights* must be in
+**Their light goes the other way round.** What a flame shows is laid over the finished picture. But what it lights must be in
 the picture from the start, or the denoiser never sees it. So a flame is also a lamp, one of the thousands
 in the [list of all lamps](../05-real-time/06-choosing-lamps.md).
 
@@ -45,7 +45,7 @@ If the clock jumps, or the picture is the first, the shader begins at the birth 
 0.9 metres per second, and takes on the speed of the air in a tenth of a second. A drop of molten metal falls at
 seven and hardly notices the wind.
 
-**Air that turns** is a sum of eight waves, from 1.1 metres down to 11 centimetres. Each has a speed at a right angle to the direction in which
+**Air that turns.** It is a sum of eight waves, from 1.1 metres down to 11 centimetres. Each has a speed at a right angle to the direction in which
 it runs. That makes no air and loses none, whatever the sum looks like. Above a fire a column of hot air rises, gets wider and
 slows down.
 
@@ -87,7 +87,7 @@ pixels wide, and one would see the squares. So they share only as long as a pixe
 **Where it meets something solid** it fades over its last three centimetres. How far one sees comes from the G-buffer, and that is small: at `quality=3` one of its pixels is as large as four
 of the picture. Its rays are also shifted a little in every frame. So the four nearest are asked, and each counts by how close it is.
 
-**At an edge** that is not enough. If one of the four sees the brick and the next one what lies behind, the flames end in steps, each two pixels wide. But the picture there is sharp, since the upscaler has made it so. So the light is
+**At an edge.** There that is not enough. If one of the four sees the brick and the next one what lies behind, the flames end in steps, each two pixels wide. But the picture there is sharp, since the upscaler has made it so. So the light is
 summed up twice on the way: as far as the nearest of the four, and from there to the farthest. If there is any light in the second sum, four rays go through the pixel itself and ask how much of it is open. That is a narrow seam, and the rays take 0.02 ms.
 On a steep slope the four differ too, though nothing ends there. The direction of the surface tells how much they may.
 
@@ -132,10 +132,10 @@ if somebody had propped it up. We filmed the lane with a gust that takes all of 
 So there is one function of time, and whatever moves in the wind asks it. The umbrellas had it first. Their animation comes round every 24 seconds, and so does the gust: five seconds of storm, and
 then it is calm. It walks down the lane at 1.5 metres a second. The file says how hard it blows.
 
-- **Rain** falls at 8 metres a second. A wind of 1.8 metres a second makes it slant by 13 degrees. Streaks are drawn by leaning the whole world the [other way](../05-real-time/13-rain.md#the-details), so
+- Rain falls at 8 metres a second. A wind of 1.8 metres a second makes it slant by 13 degrees. Streaks are drawn by leaning the whole world the [other way](../05-real-time/13-rain.md#the-details), so
   a slant that changes is one other number in each frame.
-- **Steam** is carried off, but only where it rises into the open. The map of the rain knows what has a roof: over the pots in the bar nothing stirs.
-- **Sparks** get the wind as part of the air that drags them.
+- Steam is carried off, but only where it rises into the open. The map of the rain knows what has a roof: over the pots in the bar nothing stirs.
+- Sparks get the wind as part of the air that drags them.
 
 **What it leaves out.** Rain has one slant in the whole picture, that of the place of the camera. Single sparks light nothing. Fire and sparks are not seen in mirrors that are not level water, and the reference path tracer has only their lamps. Flames throw no heat haze, and
 nothing burns down. A leaf that lies still has a dark shadow below it. As long as it falls, Ray Reconstruction makes a faint smear of its shadow, as it does with [every shadow that moves](../05-real-time/16-shadows-on-time.md).
