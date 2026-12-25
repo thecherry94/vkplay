@@ -769,6 +769,63 @@ def frame_pairs():
     return d
 
 
+def vertex_words():
+    """A vertex before and after packing, and how a model of three parts lies in the buffer
+    (vertex_pack.h): sizes to scale, in bytes above and below, in bits in the middle."""
+    d = Drawing(318)
+    byte = (WIDTH - 2) / 48
+
+    def cell(x, y, w, words, color, high=26):
+        d.box(x, y, w, high, f"wash {color}"), d.box(x, y, w, high, f"line thin {color}")
+        d.text(x + w / 2, y + high / 2 + 5, words, "small middle")
+
+    d.text(0, 14, "as it was loaded, 48 bytes", "small strong")
+    x = 1.0
+    for words, size, color in (("position", 12, "view"), ("u", 4, "light"), ("normal", 12, "normal"), ("v", 4, "light"),
+                               ("tangent", 12, "normal"), ("side", 4, "normal")):
+        cell(x, 24, size * byte, words, color)
+        x += size * byte
+    d.text(0, 84, "in the buffer, 12 bytes and 12 bytes", "small strong")
+    cell(1, 94, 12 * byte, "position", "view")
+    bit, x = 1.0 * 96 / 32, 1 + 12 * byte + 24
+    for (parts, color, name) in (((("x", 16), ("y", 16)), "normal", "normal"), ((("x", 16), ("side", 1), ("y", 15)), "normal", "tangent"),
+                                 ((("u", 16), ("v", 16)), "light", "texture")):
+        for words, bits in parts:
+            if bits == 1:
+                d.box(x, 94, bits * bit, 26, "solid normal")
+            else:
+                cell(x, 94, bits * bit, words, color)
+                d.text(x + bits * bit / 2, 136, str(bits), "small quiet middle")
+            x += bits * bit
+        d.text(x - 48, 154, name, "small middle")
+        x += 5
+    d.text(1 + 6 * byte, 136, "3 × 32 bits", "small quiet middle")
+    d.text(0, 192, "a model of three parts, with 5, 3 and 4 vertices", "small strong")
+    counts, words = (5, 3, 4), (3, 4, 3)       # the second part needs floats for its texture coordinates
+    total = sum(counts) * 12 + sum(n * w * 4 for n, w in zip(counts, words))
+    scale, x = (WIDTH - 2) / total, 1.0
+    for n in counts:
+        for _ in range(n):
+            d.box(x, 202, 12 * scale, 26, "wash view"), d.box(x, 202, 12 * scale, 26, "line thin view")
+            x += 12 * scale
+    middle = x
+    for part, (n, w) in enumerate(zip(counts, words)):
+        first = x
+        for _ in range(n):
+            d.box(x, 202, w * 4 * scale, 26, "wash light"), d.box(x, 202, w * 4 * scale, 26, "line thin light")
+            x += w * 4 * scale
+        d.line(first + 1, 236, x - 1, 236, "line thin quiet")
+        d.text((first + x) / 2, 252, f"part {part + 1}", "small quiet middle")
+    d.line(2, 236, middle - 1, 236, "line thin quiet")
+    d.text(middle / 2, 252, "all positions", "small quiet middle")
+    d.arrow(middle / 2, 290, middle / 2, 260, "view", "line thin", 7)
+    d.text(middle / 2, 306, "for depth, and for rays", "small view middle")
+    d.text((middle + WIDTH) / 2, 306, "for shading", "small light middle")
+    d.arrow((middle + WIDTH) / 2, 290, (middle + WIDTH) / 2, 260, "light", "line thin", 7)
+    FACTS["vertex-words: bytes for the three parts"] = (sum(counts) * 48, total)
+    return d
+
+
 # ---- Part 3 ----------------------------------------------------------------------
 
 def bounding_boxes():
@@ -2321,7 +2378,7 @@ DIAGRAMS = {
     "opening-order": opening_order,
     "draw-call": draw_call, "frame-timeline": frame_timeline, "barrier": barrier, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
     "mipmaps": mipmaps, "microfacets": microfacets, "ggx": ggx, "hidden-facets": hidden_facets, "fresnel": fresnel,
-    "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs,
+    "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs, "vertex-words": vertex_words,
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
     "path-times": path_times, "frame-side-by-side": frame_side_by_side, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles,
     "region-spread": region_spread, "eye-speeds": eye_speeds,

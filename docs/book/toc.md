@@ -44,6 +44,7 @@
 8. [Even motion](02-real-scenes/08-even-motion.md)
 9. [Drawing only what is in view](02-real-scenes/09-view-culling.md)
 10. [Real scenes, measured](02-real-scenes/10-a-real-scene.md)
+11. [Lean scene data](02-real-scenes/11-lean-scene-data.md)
 
 ## Part 3 — First rays
 

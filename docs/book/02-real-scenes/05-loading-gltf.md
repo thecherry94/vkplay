@@ -36,27 +36,9 @@ ways becomes two textures.
 **Channels.** glTF keeps roughness in green and metalness in blue of one
 image, and occlusion often in red of the same one.
 
-**Smaller levels must mean the right thing.** In [step
-1](../01-interactive-core/06-textures-and-mipmaps.md) the GPU halved a picture
-again and again to make its mip levels. For plain colours that is right. For the
-rest it is not, so the levels of a model's textures are calculated on the CPU,
-by what the numbers stand for:
-
-- A hole in a leaf has a colour in the file, often black. It is weighted by how
-  solid the texel is, so that it does not bleed into the leaf.
-- The average of leaf and hole is neither, and from afar a tree would lose its
-  leaves. The mask is scaled until as many texels are solid as in the original.
-- The mean of directions that differ is shorter than one. It is made one long
-  again, but what was lost still counts: many small slopes, seen from afar, are
-  what we call a rough surface. So it is added to the roughness of that level.
-
-**Compressed textures.** The finished levels of all but small textures are cut
-into blocks of 4 × 4 texels, and each block is packed into 16 bytes (format BC7,
-for normal maps BC5). The GPU unpacks a block whenever it reads one. Sponza's textures shrank from 363 to
-91 MiB that way. A frame of it became faster as well, 1.16 instead of 1.32 ms on
-the RTX 2000 Ada, because less has to be fetched from memory. Packing takes
-seconds, so the result is kept in `build/texture-cache`. `--set
-compress_textures=0` does without.
+**Finished on the CPU.** The mip levels of a model's textures are calculated by what their
+numbers stand for, light, holes or directions, and then compressed. Vertices are packed to half
+their size. How, and what it brings, is told in [Lean scene data](11-lean-scene-data.md).
 
 **Tangents.** A normal map gives directions relative to the surface:
 along the texture's u, against its v (v runs down the image, the normal
@@ -133,12 +115,6 @@ Tangents, exact and averaged:
 {{code: src/base/tangents.cpp#mikktspace}}
 
 {{code: src/base/tangents.cpp#average}}
-
-Leaves that stay on the tree, and roughness for normals that got lost:
-
-{{code: src/base/texture_bake.cpp#coverage}}
-
-{{code: src/base/texture_bake.cpp#lost-normals}}
 
 Where a texture is moved to:
 
@@ -235,6 +211,3 @@ mesh for each.
 - Eric Lengyel, "Computing Tangent Space Basis Vectors for an Arbitrary Mesh":
   <https://terathon.com/blog/tangent-space.html>
 - MikkTSpace: <http://www.mikktspace.com>
-- Ignacio Castaño, "Computing Alpha Mipmaps", 2010:
-  <http://the-witness.net/news/2010/09/computing-alpha-mipmaps/>
-- Michael Toksvig, "Mipmapping Normal Maps", 2005: where lost normals go
