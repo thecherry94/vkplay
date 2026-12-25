@@ -347,7 +347,7 @@ the number of pixels that go in? Draw it over the millions of pixels that were r
 
 ### Answers
 
-**1.** On an RTX 3080 8.2, 4.2, 2.6 and 1.7 ms for 2.07, 0.92, 0.52 and 0.23 million pixels. That is a straight line: 0.8 ms whatever goes in, and 3.6 ms for each million. So nearly all of the network's work is on the small picture, and fewer pixels make not only the paths cheaper.
+**1.** On an RTX 3080 8.2, 4.2, 2.6 and 1.65 ms for 2.07, 0.92, 0.52 and 0.23 million pixels. That is a straight line: 0.8 ms whatever goes in, and 3.6 ms for each million. So nearly all of the network's work is on the small picture, and fewer pixels make not only the paths cheaper.
 
 **2.** 44 % of all pixels are black: their one ray to a lamp was blocked, or their path found nothing. Nobody could read the posters. The network gets such pictures, with not even half as many pixels, and what the surfaces are like. That second part is why the letters come out sharp: they are in the guides, not in the light.
 

@@ -301,7 +301,7 @@ go through all barriers.
 
 ### Answers
 
-**1.** Alone 0.22, 0.22 and 0.16 ms on an RTX 3080, 0.60 in all. Together the steam takes 0.25, the rain 0.00 and the fog 0.08, half as much. The light in the rain has not become free. It is found beside that of the steam and is done before it. Where no barrier stands between two passes, a line says what a pass *adds* to those before it, and that is no property of the pass.
+**1.** Alone 0.22, 0.22 and between 0.12 and 0.16 ms on an RTX 3080, almost 0.6 in all. Together the steam takes 0.25, the rain 0.00 and the fog 0.06, a little more than half as much. The light in the rain has not become free. It is found beside that of the steam and is done before it. Where no barrier stands between two passes, a line says what a pass *adds* to those before it, and that is no property of the pass.
 
 ## Further reading
 

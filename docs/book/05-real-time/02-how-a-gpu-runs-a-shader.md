@@ -156,7 +156,7 @@ memory for each thread, though none of them declares any. We overlooked it. When
 
 ## Try it yourself
 
-**1. Large groups or small ones.** For the paths of the [night lane](../05b-air-fire-water-glass/01-a-street-at-night.md) the driver of an RTX 3080 gives each thread 80 registers in groups of 64, and puts 132 bytes of each into shared memory.
+**1. Large groups or small ones.** For the paths of the [night lane](../05b-air-fire-water-glass/01-a-street-at-night.md) the driver of an RTX 3080 gives each thread 96 registers in groups of 64, and puts 116 bytes of each into shared memory.
 In groups of 32 it gives 128 registers and puts nothing aside. Work out how many bundles have room in each case. Which is faster? Then measure it, as it is (groups of 32) and with `fast_groups=0`. The time is in the line `paths`. What your driver does
 stands further up in the log, in the last line that begins with `shader cs_paths`, as "Register Count" and "Shared Memory Size", that one for a whole group:
 
@@ -169,8 +169,8 @@ stands further up in the log, in the last line that begins with `shader cs_paths
 
 ### Answers
 
-**1.** By registers 24 bundles have room with 80 and 16 with 128. But a group of 64 takes 64 · 132 = 8448 bytes of shared memory, five of those fit into 48 KB, and that makes 10 bundles. So it is 10 against 16, and the small groups win although each thread takes more registers:
-2.2 ms against 3.0.
+**1.** By registers 20 bundles have room with 96 and 16 with 128. But a group of 64 takes 64 · 116 = 7424 bytes of shared memory, six of those fit into 48 KB, and that makes 12 bundles. So it is 12 against 16, and the small groups win although each thread takes more registers:
+2.3 ms against 2.8.
 
 **2.** 1 − 0.99³² = 28 % of them, though only 1 % of the pixels want it. In one patch it is hardly more than 1 %. So it is not enough to ask how many need the longer way. It also matters where they are.
 
