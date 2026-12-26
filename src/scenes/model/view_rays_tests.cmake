@@ -38,8 +38,8 @@ view_rays(plates 0.5 reference/panes 0.3,1.25,2.7,6,-14)    # where light is not
 view_rays(wet 8 night_alley/night_alley_walker 0.1,1.15,4.9,0,-4 time=5 rain=1)
 
 # Mistakes: textures as fine as they are, however far away (364); the backs of
-# things that have one side only (365).
-foreach(case leaves:364:showcase/showcase:4.2,1.65,3.75,50,-3 below:365:test_scene:0,-1.5,5,0,20)
+# things that have one side only (365); colours stored without the steps of sRGB (942).
+foreach(case leaves:364:showcase/showcase:4.2,1.65,3.75,50,-3 below:365:test_scene:0,-1.5,5,0,20 objects:942:test_scene:0,1.5,7,0,0)
     string(REPLACE ":" ";" case ${case})
     list(GET case 0 name)
     list(GET case 1 mistake)

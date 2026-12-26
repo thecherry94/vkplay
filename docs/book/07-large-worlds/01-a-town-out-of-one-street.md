@@ -200,7 +200,7 @@ table and without: the same light to a thousandth. With mistake 104 all copies a
 
 **Rays against triangles.** `view_rays_*` fills the G-buffer both ways and compares colours and normals: through leaves, on floors seen at a slant, from below through a ground that has no back, with things that move
 and things that bend, wet and dry. On the processor's Vulkan driver 0 to 7 pixels in 100 differ by more than three steps, all of them on edges or where a texture runs away at a slant. Mistakes: 364 (textures always at
-their finest) and 365 (backs are seen).
+their finest), 365 (backs are seen) and 942 (colours are stored without the steps of sRGB).
 
 In motion, one second each, the same random numbers, and beside it two films that differ in nothing but those:
 

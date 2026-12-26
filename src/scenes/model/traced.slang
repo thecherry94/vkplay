@@ -34,7 +34,8 @@ struct Push {
 
 // Deliberate mistakes (--set break=N).
 static const uint kFinestTexels = 364,      // textures are read as finely as they are, however far away
-                  kBacksSeen = 365;         // one-sided things are seen from behind
+                  kBacksSeen = 365,         // one-sided things are seen from behind
+                  kLinearSteps = 942;       // colours are stored as they are, not in steps as the eye sees them
 
 // book-begin: slopes
 // The rays through the next pixels, right and down, meet the plane of the triangle
@@ -182,7 +183,7 @@ void store(uint2 pixel, GBufferTargets o, float depth)
 {
     to_depth[pixel] = depth;
     to_light[pixel] = o.light;
-    to_base_metal[pixel] = float4(as_srgb(o.base_metal.rgb), o.base_metal.a);
+    to_base_metal[pixel] = float4(push.frame.options.z == kLinearSteps ? o.base_metal.rgb : as_srgb(o.base_metal.rgb), o.base_metal.a);
     to_normal[pixel] = o.normal;
     to_geometric_normal[pixel] = o.geometric_normal;
     to_rough_occlusion[pixel] = o.rough_occlusion;
