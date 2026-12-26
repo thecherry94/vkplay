@@ -353,7 +353,8 @@ void build_church(const Spot& s)
         for (const float x : {-4.4f, 0.0f, 4.4f}) stand("buttress", buttress(), s.place({x, 0, z * kNaveZ}, z > 0 ? 0.0f : 180.0f));
     }
     // Roofs of slate, and the spire: four sides that begin flat, so that the rain is thrown clear of the walls.
-    const RoofShape nave = {2 * kNaveX, 2 * kNaveZ, kNaveHigh, kNaveSteep, 0.50f, 0.18f}, over_choir = {2 * choir_half, 2 * kChoirZ, kChoirHigh, kChoirSteep, 0.50f, 0.18f};
+    constexpr float kSlate = 0.005f;            // thinner than a tile: with the teeth of one the sun drew a moire on this roof
+    const RoofShape nave = {2 * kNaveX, 2 * kNaveZ, kNaveHigh, kNaveSteep, 0.50f, 0.18f, kSlate}, over_choir = {2 * choir_half, 2 * kChoirZ, kChoirHigh, kChoirSteep, 0.50f, 0.18f, kSlate};
     kit.add("roof slate", tiles(nave, 8841));
     under_roof(kit, nave, "wood brown");
     Kit small;
@@ -367,11 +368,11 @@ void build_church(const Spot& s)
     const auto half_at = [](float y) { const float up = (y - kTowerHigh) / (kTip - kTowerHigh); return 2.18f * (1 - up) + 0.04f + 0.86f * std::exp(-9.5f * up); };
     int row = 0;
     for (float y = kTowerHigh - 0.05f; y < kTip; ++row) {
-        const float next = std::min(y + 0.21f, kTip), a = half_at(y) + 0.016f, b = half_at(next);
+        const float next = std::min(y + 0.21f, kTip), a = half_at(y) + kSlate, b = half_at(next);
         for (int k = 0; k < 4; ++k) {
             const auto on = [&](float x, float h, float out) { return vec3(kTowerX, h, 0) + turned(90.0f * static_cast<float>(k)) * vec3(x, 0, out); };
             const float v = 1 - static_cast<float>(row) / 16, u = 0.31f * static_cast<float>(k);
-            const vec3 p[4] = {on(-a, y, a), on(a, y, a), on(b, next, b), on(-b, next, b)}, q[4] = {on(-a, y + 0.012f, a - 0.05f), on(a, y + 0.012f, a - 0.05f), p[1], p[0]};
+            const vec3 p[4] = {on(-a, y, a), on(a, y, a), on(b, next, b), on(-b, next, b)}, q[4] = {on(-a, y + 0.004f, a - 0.05f), on(a, y + 0.004f, a - 0.05f), p[1], p[0]};
             const vec2 t[4] = {{u - a / 2.7f, v}, {u + a / 2.7f, v}, {u + b / 2.7f, v - 1.0f / 16}, {u - b / 2.7f, v - 1.0f / 16}};
             face(spire, p, t), face(spire, q, t);
         }

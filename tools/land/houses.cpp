@@ -80,11 +80,11 @@ MeshData tiles(const RoofShape& r, uint32_t seed)
         };
         const vec2 offset(0.37f * static_cast<float>(seed % 7), side > 0 ? 0.0f : 0.5f);
         for (int j = 0; j < rows; ++j) {
-            const float low = static_cast<float>(j), v = 1 - (low) / kRowsInPicture, own = 0.003f * noise2({low * 0.7f, 3.5f}, 0, 0, seed + 1);
+            const float low = static_cast<float>(j), v = 1 - (low) / kRowsInPicture, own = 0.19f * r.tooth * noise2({low * 0.7f, 3.5f}, 0, 0, seed + 1);
             for (int i = 0; i < across; ++i) {
                 const float a = side * (2 * half * static_cast<float>(i) / static_cast<float>(across) - half), b = side * (2 * half * static_cast<float>(i + 1) / static_cast<float>(across) - half);
                 const vec2 ua = vec2(a * side / kTilesWide, v) + offset, ub = vec2(b * side / kTilesWide, v) + offset, one(0, -1.0f / kRowsInPicture);
-                const vec3 p[4] = {point(a, low, 0.026f + own), point(b, low, 0.026f + own), point(b, low + 1, 0.010f), point(a, low + 1, 0.010f)};
+                const vec3 p[4] = {point(a, low, 0.010f + r.tooth + own), point(b, low, 0.010f + r.tooth + own), point(b, low + 1, 0.010f), point(a, low + 1, 0.010f)};
                 const vec2 t[4] = {ua, ub, ub + one, ua + one};
                 face(m, p, t);
                 const vec3 q[4] = {point(a, low, j == 0 ? -0.03f : 0.004f), point(b, low, j == 0 ? -0.03f : 0.004f), p[1], p[0]};

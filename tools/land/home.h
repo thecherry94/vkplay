@@ -100,7 +100,7 @@ int washing_wires();                        // 7.6 m along X
 // ---- Houses (houses.cpp) ------------------------------------------------------------------------------------
 
 struct Hole { float x, y, w, h; };          // its lower edge's middle, and its size
-struct RoofShape { float wide, deep, eaves, steep, over, verge; };       // the ridge along X; over, verge: how far it reaches beyond the walls
+struct RoofShape { float wide, deep, eaves, steep, over, verge, tooth = 0.016f; };       // the ridge along X; over, verge: how far it reaches beyond the walls; tooth: how much higher a row begins than it ends
 inline constexpr float kThick = 0.15f;      // of a roof
 void face(MeshData& m, const vec3 (&p)[4], const vec2 (&t)[4]);         // four corners, counter-clockwise from outside; two of them may be the same
 MeshData wall(float half, float low, const std::function<float(float)>& top, const std::vector<Hole>& holes, float uv, vec2 offset);
