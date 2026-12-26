@@ -41,7 +41,6 @@ struct GrowthGrid {
     glm::vec2 rows = {1, 0};
     float metres[3] = {1, 4, 8};
     std::vector<uint8_t> has;               // for each number of the map: whether it stands on this grid
-    bool walls = false;                     // whether one of those is GrowthKind::wall
 };
 std::vector<GrowthGrid> growth_grids(const GrowthMap& map);
 float growth_sways(const GrowthMap& map, const GrownSquare& square);

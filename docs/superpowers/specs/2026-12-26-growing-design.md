@@ -150,7 +150,7 @@ Built the same day, on the branch `grows`; the chapter is "What grows follows wh
 
 - **No shader of its own.** `grow.slang` was not needed: `comings.*` writes the rows, 64 bytes and more for each new square, and shares its build of the top level with everybody else who changes something.
 - **A thread after all.** Choosing takes 5 to 7 ms of a core and up to 16 on a busy computer, not 2. So it is done beside the frames, and what it finds is always handed in 0.04 seconds later.
-- **No squares of 1 m where an edge is further away than halfway between 45 and 90 m.** Otherwise one place needed up to 27,000 of them. Now 17,949 are the most, small things included.
+- **No squares of 1 m where an edge is further away than halfway between 45 and 90 m.** Otherwise one place needed up to 27,000 of them. Now 18,152 are the most, small things included.
 - **Whoever flies** has no fine squares below them: distance counts height as well, from 16 m above the ground on, in steps of 8.
 - **Hay lies in rows by the map**, as wheel marks do in wheat, and not from a list.
 - **The colours** were measured and not chosen by eye (chapter "Open land").

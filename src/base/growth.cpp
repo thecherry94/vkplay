@@ -57,6 +57,22 @@ struct Chooser {
         }
         return 2 * others < n * n;
     }
+    // Whether corn and something else meet there. The front of a field is dark or bright, and grass stands before it: if either ends in another place, one sees it from further away.
+    bool at_a_wall(glm::vec2 middle, float metres) const
+    {
+        const auto wall = [&](uint32_t what) { return what != 0 && map.kinds[what - 1].wall != 0; };
+        const uint32_t own = growth_at(map, world(middle));
+        if (alone(middle, metres, own)) return false;
+        bool some = false, others = false;
+        const int n = static_cast<int>(std::ceil(metres));
+        for (int j = 0; j < n; ++j) {
+            for (int i = 0; i < n; ++i) {
+                const uint32_t what = growth_at(map, world(middle + metres * ((glm::vec2(i, j) + 0.5f) / static_cast<float>(n) - 0.5f)));
+                some = some || wall(what), others = others || !wall(what);
+            }
+        }
+        return some && others;
+    }
     // book-end: growth-fits
 
     // Quickly asked: whether it lies in pieces of the map in which nothing else grows.
@@ -94,7 +110,7 @@ struct Chooser {
     // book-begin: growth-squares
     void choose() const
     {
-        const float large = grid.metres[2], middle = grid.metres[1], fine = grid.metres[0], edges = grid.walls ? reach.middle : 0.5f * (reach.fine + reach.middle);
+        const float large = grid.metres[2], middle = grid.metres[1], fine = grid.metres[0], edges = 0.5f * (reach.fine + reach.middle);
         const int parts = static_cast<int>(std::lround(middle / fine));
         const glm::vec2 own(glm::dot(eye, grid.rows), glm::dot(eye, glm::vec2(-grid.rows.y, grid.rows.x)));
         const glm::ivec2 low = glm::ivec2(glm::floor((own - reach.last) / large)), high = glm::ivec2(glm::floor((own + reach.last) / large));
@@ -110,12 +126,13 @@ struct Chooser {
                 for (const glm::vec2 side : {glm::vec2(-1, -1), {1, -1}, {-1, 1}, {1, 1}}) {
                     const glm::vec2 quarter = at + side * (middle / 2);
                     const float from = glm::distance(quarter, own);
-                    if (from > reach.fine && fits(quarter, middle, from > edges, kHangsOver)) {
+                    const bool coarse = from > edges && (from > reach.middle || !at_a_wall(quarter, middle + 2));
+                    if (from > reach.fine && fits(quarter, middle, coarse, kHangsOver)) {
                         put(1, quarter);
                         continue;
                     }
-                    // Not close by an edge may end up to three metres too early: what the land is painted with has the same colour. A wall of corn may do so later than grass.
-                    if (from > edges && mistake != kBreakGrowsTwice) continue;
+                    // Not close by an edge may end up to three metres too early: what the land is painted with has the same colour.
+                    if (coarse && mistake != kBreakGrowsTwice) continue;
                     for (int j = 0; j < parts; ++j) for (int i = 0; i < parts; ++i) put(0, quarter + fine * (glm::vec2(i, j) + 0.5f) - middle / 2);
                 }
             }
@@ -160,7 +177,6 @@ std::vector<GrowthGrid> growth_grids(const GrowthMap& map)
             on = grids.end() - 1;
         }
         on->has[i + 1] = 1;
-        on->walls = on->walls || kind.wall != 0;
     }
     return grids;
 }

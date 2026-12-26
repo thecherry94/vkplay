@@ -37,7 +37,7 @@ But whoever leaves the track stands on that sheet after a minute, and an engine 
 
 {{code: src/base/growing.cpp#growing-step}}
 
-**Coming and going** is not a matter of grass. [Things that come and go](../06-moving-worlds/11-things-that-come-and-go.md) have reserved places, 20,000 for what sways here, and changes are collected. A place needs 13,000 of them on an average and 17,949 at most: `check_land` looks for the greediest one.
+**Coming and going** is not a matter of grass. [Things that come and go](../06-moving-worlds/11-things-that-come-and-go.md) have reserved places, 20,000 for what sways here, and changes are collected. A place needs 13,000 of them on an average and 18,152 at most: `check_land` looks for the greediest one.
 
 **Small things.** Stones in the ruts, tufts beside a wall, straw: 51,000 of them, each put there by hand or by a rule that knows the wall. They cannot come from a map with a number for each metre. So they are a list, sorted by pieces of 32 metres, and each says from which distance on nobody will miss it: 30 metres for a pebble, 110 for a tussock along a wall.
 
