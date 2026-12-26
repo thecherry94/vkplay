@@ -167,6 +167,7 @@ void road(const std::vector<vec2>& way, float wide, bool on_foot = false);
 const std::vector<vec2>& valley_road();     // the one through the hamlet, from west to east; it is always there
 float beside_roads(vec2 at, float within = 1e9f);       // metres to the nearest rim, or `within` if there is none so close; on the asphalt below 0
 void beside_walked_roads(float out, float step, const std::function<void(vec2 at, vec2 way)>& each);      // places on both sides of those on which somebody walks, `out` metres from the rim
+float from_open_yards(vec2 at);             // to where people go in a yard that they may enter (farm.cpp)
 float from_walked_roads(vec2 at);           // metres to the middle of the nearest one on which somebody walks
 void roads();                               // lays all of them, with their verges
 int gravel_mesh(uint64_t any);              // a handful of it (track.cpp)
@@ -209,6 +210,7 @@ float tree_sways(const TreeKind& kind, float away);
 void valley();                              // valley.cpp: the hamlet, its road, brooks, bales of hay
 bool clear_of_buildings(vec2 at, float margin);
 bool clear_of_houses(vec2 at, float margin);        // of buildings, all that belongs to a farm, and roads
+bool write_life(const std::filesystem::path& dir);      // farm.cpp: steam.txt, people.txt and hamlet.txt, a walk into it
 bool write_poses(const std::filesystem::path& dir);     // poses.txt: where to stand; walk.txt: a way along the track
 void materials(bool of_a_tree = false);
 bool write_pictures(const std::filesystem::path& out, bool all = true);

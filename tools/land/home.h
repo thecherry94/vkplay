@@ -43,12 +43,14 @@ enum class Window { Tall, Small, Attic, Stable, Count };
 vec2 window_size(Window kind);
 inline constexpr int kBehind = 8;           // what one sees behind the glass, a picture each (house_pictures.cpp)
 int window(Window kind, int behind, bool stone);       // stands in a hole of a wall: its origin is the middle of the hole's lower edge, in the plane of the wall
-int shutters(Window kind);                  // both of them, open
+enum class Paint { Green, Brown, Blue, None };
+int shutters(Window kind, Paint color);     // both of them, open
 inline constexpr vec2 kDoor(1.14f, 2.52f);  // the hole
-int front_door();
+int front_door(Paint color);                // None: oak
 int door_steps(int count);                  // a landing and steps down from it, its origin before the threshold
 int porch();                                // a small roof above the door, at the wall
 inline constexpr float kStep = 0.17f;
+int vine();                                 // led along a gable of two floors and at least 8 m, its origin on the ground in the middle of it; the lower windows are 2.2 m to each side
 
 int eaves_piece(float steep);               // the ends of three rafters below the eaves, with the iron that holds the gutter; its origin where the lower side of the roof leaves the wall, +Z out
 inline constexpr float kEaves = 2.46f, kRidge = 2.07f;          // so long are pieces of the two
@@ -86,6 +88,7 @@ int letter_box();
 
 enum class Bed { Lettuce, Cabbage, Onions, Carrots, Potatoes, Beans, Peony, Larkspur, Marigolds, Daisies, Nettles, Count };
 int plant_in_bed(Bed kind, uint64_t any);
+int flower_piece(int which, bool tall);     // likewise of a bed of flowers, 0.85 m deep
 int planted_piece(Bed kind);                // all that grows on it
 int bed_piece(int which);                   // 2 m of loosened soil along X, kBedWide deep
 int hedge_piece(int which);                 // 1.5 m along X, 1.35 m high, its origin on the ground in its middle
@@ -94,16 +97,33 @@ int washing_wires();                        // 7.6 m along X
 
 // ---- Houses (houses.cpp) ------------------------------------------------------------------------------------
 
+struct Hole { float x, y, w, h; };          // its lower edge's middle, and its size
+struct RoofShape { float wide, deep, eaves, steep, over, verge; };       // the ridge along X; over, verge: how far it reaches beyond the walls
+inline constexpr float kThick = 0.15f;      // of a roof
+void face(MeshData& m, const vec3 (&p)[4], const vec2 (&t)[4]);         // four corners, counter-clockwise from outside; two of them may be the same
+MeshData wall(float half, float low, const std::function<float(float)>& top, const std::vector<Hole>& holes, float uv, vec2 offset);
+MeshData tiles(const RoofShape& r, uint32_t seed);
+void under_roof(Kit& kit, const RoofShape& r, const char* wood);
+void along_the_roof(const Spot& s, const RoofShape& r, const char* roof, uint64_t seed, const std::vector<vec2>& pipes);       // gutters, ridge; pipes: x, and 1 for the front or -1 for the back
+void plinth(Kit& kit, Rng& rng, float half, float low, float high, const mat4& by);
+
 struct HouseKind {
     float wide, deep, eaves, steep;         // the ridge runs along X; heights from the floor of the house; steep: rise of the roof per metre
     const char *wall, *roof;
     bool stone;                             // frames of windows are of sandstone; otherwise of white plaster
-    float door;                             // where on the front, in metres from the middle
+    Paint shutters, door;
+    bool boarded, porch;                    // whether its gables are boarded above the eaves; a small roof above the door
+    int steps;                              // up to the door
+    float door_at;                          // where on the front, in metres from the middle
     uint64_t seed;
 };
+struct BarnKind { float wide, deep, eaves, steep; const char* roof; float opens; uint64_t seed; };       // opens: one wing of its gate, in degrees
+extern const HouseKind kHouses[7];
+extern const BarnKind kBarns[3];
+// Their front looks along +Z. Houses of one kind share their walls and their roof, but not what is seen in their windows.
 void build_house(const Spot& s, const HouseKind& kind);
-struct BarnKind { float wide, deep, eaves, steep; const char* roof; uint64_t seed; };
 void build_barn(const Spot& s, const BarnKind& kind);
+float door_height(const HouseKind& kind);   // of the floor above the ground before the steps
 
 // ---- To be put anywhere (around.cpp) -----------------------------------------------------------------------------
 
@@ -117,12 +137,22 @@ void garden_gate(vec2 at, float turn, float opens);             // in a gap of k
 void hedge(vec2 from, vec2 to, float high = 1.35f);             // clipped, 0.7 m thick
 void bed(const Spot& middle, float length, Bed kind);           // kBedWide deep, its rows along X
 void flower_bed(const Spot& middle, float length, bool tall);   // 0.85 m deep, the tall ones behind; it is seen from +Z
+void low_wall(vec2 from, vec2 to);                              // of sandstone with a slab on top, 1 m high
 void washing_line(const Spot& middle);                          // 7.6 m along X, with seven things on it
 void shed(const Spot& s, float wide, float deep);               // a roof of corrugated iron on posts, against a wall at z = 0
 
 // ---- Farms (farm.cpp) ------------------------------------------------------------------------------------------
 
 void farms();
+
+// ---- The middle of the hamlet (church.cpp) ---------------------------------------------------------------------
+
+inline constexpr vec2 kChurch(-118, -745);
+inline constexpr float kChurchTurn = 8;
+void build_church(const Spot& s);           // its floor 0.34 m above the ground
+int churchyard_thing(int which);            // 0 to 3: gravestones, 4: a gate of iron between two pillars, 1.9 m from one to the other
+int square_thing(int which);                // 0: a bench around a tree, 1: a trough, 2: a board for notices, 3: a shelter at the bus stop, 4: its sign
+void wires();                               // the current for them, on poles along the road
 
 void house_pictures();                      // house_pictures.cpp
 

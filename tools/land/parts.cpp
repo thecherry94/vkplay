@@ -22,15 +22,7 @@ Rng& any()                                          // for what is different eac
 }
 mat4 at(float x, float y, float z) { return glm::translate(mat4(1), {x, y, z}); }
 
-// Four corners, counter-clockwise from outside, with the picture upright on it.
-void face(MeshData& m, vec3 a, vec3 b, vec3 c, vec3 d, vec2 ua, vec2 ub, vec2 uc, vec2 ud)
-{
-    const vec3 n = glm::normalize(glm::cross(c - a, d - b));
-    const auto first = static_cast<uint32_t>(m.vertices.size());
-    m.vertices.insert(m.vertices.end(), {{a, n, ua}, {b, n, ub}, {c, n, uc}, {d, n, ud}});
-    if (glm::length(glm::cross(b - a, c - a)) > 1e-9f) m.indices.insert(m.indices.end(), {first, first + 1, first + 2});
-    if (glm::length(glm::cross(c - a, d - a)) > 1e-9f) m.indices.insert(m.indices.end(), {first, first + 2, first + 3});
-}
+void face(MeshData& m, vec3 a, vec3 b, vec3 c, vec3 d, vec2 ua, vec2 ub, vec2 uc, vec2 ud) { land::face(m, {a, b, c, d}, {ua, ub, uc, ud}); }
 
 MeshData mirrored(MeshData m)               // left becomes right
 {
@@ -207,9 +199,20 @@ int window(Window kind, int behind, bool stone)
     return found->second;
 }
 
-int shutters(Window kind)
+static const char* paint_of(Paint color) { return color == Paint::Green ? "paint green" : color == Paint::Brown ? "paint brown" : "paint blue"; }
+// The same in another colour, also once.
+static int in_colour(int mesh, const char* from, const char* to)
 {
-    return once(std::format("shutters {}", static_cast<int>(kind)), [&](Kit& kit) {
+    static std::map<std::pair<int, std::string>, int> made;
+    if (std::string(from) == to) return mesh;
+    const auto [found, isnew] = made.try_emplace({mesh, to});
+    if (isnew) found->second = file().repainted(to, mesh, from, to);
+    return found->second;
+}
+
+int shutters(Window kind, Paint color)
+{
+    const int green = once(std::format("shutters {}", static_cast<int>(kind)), [&](Kit& kit) {
         const vec2 size = window_size(kind);
         const float wide = size.x / 2 - 0.005f, h = size.y + 0.02f, edge = 0.060f;
         MeshData m;
@@ -225,12 +228,13 @@ int shutters(Window kind)
         kit.add("paint green", m, at(x, 0, 0)), kit.add("paint green", mirrored(m), at(-x, 0, 0));
         kit.add("iron", iron, at(x, 0, 0)), kit.add("iron", mirrored(iron), at(-x, 0, 0));
     });
+    return in_colour(green, "paint green", paint_of(color));
 }
 
 // A frame of sandstone, a leaf of oak with six fields, and a light above it.
-int front_door()
+int front_door(Paint color)
 {
-    return once("front door", [](Kit& kit) {
+    const int oak = once("front door", [](Kit& kit) {
         const float x = kDoor.x / 2, h = kDoor.y, leaf = 2.06f, back = -0.215f;
         // Blocks as they were cut, not one long piece.
         Rng rng(8601);
@@ -269,6 +273,7 @@ int front_door()
         kit.add("iron", pipe({{w - 0.062f, 1.09f, front}, {w - 0.062f, 1.09f, front + 0.045f}, {w - 0.075f, 1.09f, front + 0.058f}, {w - 0.180f, 1.087f, front + 0.055f}}, 0.0085f));
         kit.add("mat", bar({-0.33f, 0.0f, 0.12f}, {0.33f, 0.018f, 0.50f}, 0.006f, false));
     });
+    return color == Paint::None ? oak : in_colour(oak, "oak", paint_of(color));
 }
 
 // Worn where everybody steps.
@@ -329,6 +334,39 @@ int porch()
         for (const float s : {-1.0f, 1.0f}) kit.add("wood brown", beam(vec3(s * (kHalf + 0.03f), kTop + 0.01f, 0), vec3(s * (kHalf + 0.03f), kTop + 0.01f, 0) + down * (length + 0.03f), 0.022f, 0.13f));
         kit.add("zinc", bar({-kHalf - 0.03f, kTop + 0.03f, 0}, {kHalf + 0.03f, kTop + 0.105f, 0.010f}, 0, false));       // where it meets the wall
         kit.add("zinc", beam({-kHalf - 0.03f, kTop + 0.036f, 0.045f}, {kHalf + 0.03f, kTop + 0.036f, 0.045f}, 0.10f, 0.006f), mat4(1));
+    });
+}
+
+// A vine that is older than the windows. Its trunk winds up between the lower ones, as thick as an arm at its foot; from there it has been led to both sides and up again, year after year.
+int vine()
+{
+    return once("vine", [](Kit& kit) {
+        Rng rng(8960);
+        MeshData leaves;
+        const auto on = [](float along, float up, float out = 0.06f) { return vec3(along, up, out); };
+        const std::vector<vec3> trunk = curve({on(0.22f, -0.5f, 0.13f), on(0.20f, 0.05f, 0.14f), on(0.05f, 0.55f, 0.11f), on(0.17f, 1.05f, 0.12f), on(-0.08f, 1.55f, 0.09f), on(0.04f, 2.05f, 0.08f), on(-0.10f, 2.45f, 0.08f), on(-0.28f, 2.85f, 0.07f)}, 5);
+        MeshData wood = finish(tube(trunk, [&](float t) { return glm::mix(0.078f, 0.030f, std::pow(t, 0.55f)) * (1 + 0.16f * noise2({9 * t, 2.5f}, 0, 0, 869) + 0.10f * noise2({31 * t, 1.5f}, 0, 0, 869)); }, 9, false));
+        std::vector<std::vector<vec3>> shoots = {{on(-0.28f, 2.85f), on(-0.9f, 3.06f), on(-1.9f, 3.00f), on(-2.9f, 3.16f), on(-3.75f, 3.05f)}, {on(-0.12f, 2.50f), on(0.35f, 2.95f), on(1.2f, 3.13f), on(2.3f, 3.02f), on(3.4f, 3.14f), on(3.8f, 3.05f)},
+                                                 {on(-0.9f, 3.06f), on(-1.4f, 3.34f), on(-2.4f, 3.38f), on(-3.3f, 3.45f)}, {on(1.2f, 3.13f), on(1.8f, 3.42f), on(2.8f, 3.36f)}, {on(-0.28f, 2.85f), on(-0.12f, 3.5f), on(-0.25f, 4.2f), on(-0.02f, 4.9f), on(-0.18f, 5.45f)},
+                                                 {on(0.35f, 2.95f), on(0.42f, 3.6f), on(0.25f, 4.1f), on(0.40f, 4.7f)}, {on(-3.3f, 3.08f), on(-3.42f, 3.7f), on(-3.30f, 4.5f), on(-3.45f, 5.2f)}, {on(3.4f, 3.14f), on(3.38f, 3.8f), on(3.52f, 4.6f)}};
+        for (std::vector<vec3>& line : shoots) {
+            line = curve(line, 4);
+            append(wood, finish(tube(line, [](float t) { return glm::mix(0.021f, 0.006f, t); }, 5, false)));
+            for (size_t k = 0; k + 1 < line.size(); ++k) {
+                const bool level = std::abs(line[k + 1].x - line[k].x) > std::abs(line[k + 1].y - line[k].y);
+                for (int n = static_cast<int>(glm::distance(line[k], line[k + 1]) * 62); n-- > 0;) {
+                    const float spread = level ? 0.27f : 0.20f;
+                    const vec3 p = glm::mix(line[k], line[k + 1], rng.unit()) + vec3(rng.in(-1, 1) * spread, rng.in(-1.1f, 0.6f) * spread, rng.in(0.02f, 0.17f));
+                    MeshData leaf;
+                    const float size = rng.in(0.07f, 0.125f);
+                    broad_leaf(leaf, rng, {}, rng.in(0, 2 * kPi), size, 0.95f * size, 0.1f, 0.35f, 0.38f, 2);
+                    const float light = saturate(0.25f + 2.6f * p.z + rng.in(-0.1f, 0.15f));
+                    for (Vertex& v : leaf.vertices) v.uv = swatch(kLeafGreen, light);
+                    append(leaves, moved(leaf, glm::translate(mat4(1), p) * glm::rotate(mat4(1), 0.75f + 0.6f * rng.unit(), vec3(1, 0, 0))));
+                }
+            }
+        }
+        kit.add("bark", wood), kit.add("crops", leaves);
     });
 }
 
@@ -896,6 +934,25 @@ int planted_piece(Bed kind)
             }
         }
         if (kind == Bed::Beans) kit.add("wood grey", pipe({{-0.02f, 2.27f, 0}, {1, 2.285f, 0.01f}, {2.02f, 2.27f, 0}}, 0.014f, 6));
+    });
+}
+
+int flower_piece(int which, bool tall)
+{
+    return once(std::format("{} flowers {}", tall ? "tall" : "low", which % 2), [&](Kit& kit) {
+        Rng rng(8730 + static_cast<uint64_t>(which % 2) + (tall ? 2 : 0));
+        const auto plant = [&](Bed kind, vec2 p) {
+            Kit one;
+            grown_plant(one, kind, rng.next() % kPlants[static_cast<size_t>(kind)]);
+            const float size = rng.in(0.85f, 1.08f);
+            for (const Part& part : one.parts) kit.add(part.material.c_str(), part.mesh, at(p.x, 0, p.y) * glm::rotate(mat4(1), rng.in(0, 6.28f), vec3(0, 1, 0)) * glm::scale(mat4(1), vec3(size)));
+        };
+        static constexpr Bed kinds[2][4] = {{Bed::Peony, Bed::Larkspur, Bed::Daisies, Bed::Peony}, {Bed::Daisies, Bed::Peony, Bed::Larkspur, Bed::Larkspur}};
+        for (int i = 0; i < 4; ++i) {
+            const float x = 0.25f + 0.5f * static_cast<float>(i) + rng.in(-0.07f, 0.07f);
+            if (tall) plant(kinds[which % 2][i], {x, rng.in(-0.18f, -0.02f)});
+            if (!tall || i % 2 == which % 2) plant(tall || (i + which) % 3 ? Bed::Marigolds : Bed::Daisies, {x + rng.in(0, 0.15f), tall ? 0.26f : rng.in(-0.1f, 0.15f)});
+        }
     });
 }
 

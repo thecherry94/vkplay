@@ -7,12 +7,11 @@
 #include <array>
 #include <cmath>
 #include <format>
+#include <functional>
+#include <map>
+#include <vector>
 
 namespace land {
-
-namespace {
-
-struct Hole { float x, y, w, h; };          // its lower edge's middle, and its size
 
 void face(MeshData& m, const vec3 (&p)[4], const vec2 (&t)[4])
 {
@@ -51,15 +50,16 @@ MeshData wall(float half, float low, const std::function<float(float)>& top, con
 // book-end: walls
 
 // The four sides of a house: which way each looks, and half its width.
+namespace {
 struct Side { float turn, half, out; bool gable; };
 std::array<Side, 4> sides_of(float wide, float deep) { return {{{0, wide / 2, deep / 2, false}, {90, deep / 2, wide / 2, true}, {180, wide / 2, deep / 2, false}, {-90, deep / 2, wide / 2, true}}}; }
+}   // namespace
 
-struct RoofShape { float wide, deep, eaves, steep, over, verge; };
-constexpr float kThick = 0.15f, kRow = 0.16f, kTilesWide = 2.7f;
+constexpr float kRow = 0.16f, kTilesWide = 2.7f;
 constexpr int kRowsInPicture = 16;
 
 // Old rafters have given way: the ridge hangs a little, and no row is straight.
-float sagging(const RoofShape& r, float x, float up, uint32_t seed)       // up: 0 at the eaves, 1 at the ridge
+static float sagging(const RoofShape& r, float x, float up, uint32_t seed)       // up: 0 at the eaves, 1 at the ridge
 {
     const float t = 2 * x / r.wide;
     return -(0.045f + 0.006f * r.wide / 3) * (1 - t * t) * (0.25f + 0.75f * up) + 0.012f * noise2({x * 0.6f, up * 3}, 0, 0, seed);
@@ -159,13 +159,57 @@ void plinth(Kit& kit, Rng& rng, float half, float low, float high, const mat4& b
     }
 }
 
-mat4 beside(const Side& side) { return glm::rotate(mat4(1), glm::radians(side.turn), vec3(0, 1, 0)) * glm::translate(mat4(1), {0, 0, side.out}); }
+static mat4 beside(const Side& side) { return glm::rotate(mat4(1), glm::radians(side.turn), vec3(0, 1, 0)) * glm::translate(mat4(1), {0, 0, side.out}); }
+
+// Seven kinds, all of this valley, and three barns.
+const HouseKind kHouses[7] = {
+    {12.4f, 8.6f, 5.55f, 1.06f, "wall white", "roof red", true, Paint::Green, Paint::None, false, true, 3, -0.15f, 8901},
+    {9.6f, 8.2f, 3.00f, 1.15f, "wall cream", "roof red", false, Paint::None, Paint::Green, true, true, 2, 0.90f, 8911},
+    {12.4f, 9.2f, 5.60f, 0.95f, "wall ochre", "roof brown", true, Paint::Brown, Paint::Brown, false, false, 3, 0.10f, 8921},
+    {10.2f, 8.6f, 5.45f, 1.05f, "wall green", "roof red", false, Paint::None, Paint::None, true, true, 2, -1.10f, 8931},
+    {13.5f, 9.6f, 3.10f, 1.10f, "wall white", "roof brown", true, Paint::Brown, Paint::Green, true, false, 2, 1.30f, 8941},
+    {10.8f, 8.4f, 3.00f, 1.08f, "wall grey", "roof brown", false, Paint::Blue, Paint::Blue, false, true, 1, -0.80f, 8951},
+    {9.6f, 7.8f, 5.50f, 1.12f, "wall cream", "roof brown", false, Paint::Green, Paint::Brown, false, true, 3, 0.95f, 8961}};
+const BarnKind kBarns[3] = {{15.0f, 9.0f, 4.5f, 1.00f, "roof brown", 118, 8902}, {12.0f, 8.4f, 4.3f, 0.96f, "roof red", 0, 8912}, {17.0f, 10.0f, 4.6f, 0.92f, "roof brown", 97, 8922}};
+
+float door_height(const HouseKind& h) { return 0.05f + kStep * static_cast<float>(h.steps); }
+
+namespace {
+
+// Planks of all widths side by side, never quite touching, from `low` up to `top(x)`, and none before a hole.
+void boarding(Kit& kit, const char* wood, Rng& rng, float half, const std::function<float(float)>& low, const std::function<float(float)>& top, const std::vector<Hole>& holes, const mat4& by)
+{
+    for (float x = -half; x < half - 0.02f;) {
+        const float wide = std::min(rng.in(0.15f, 0.24f), half - x), from = x, to = x + wide - rng.in(0.003f, 0.012f), out = rng.in(-0.003f, 0.004f);
+        x += wide;
+        std::vector<vec2> spans = {{low((from + to) / 2) + rng.in(-0.012f, 0.012f), 1e3f}};
+        for (const Hole& h : holes) {
+            if (to < h.x - h.w / 2 || from > h.x + h.w / 2) continue;
+            std::vector<vec2> left;
+            for (const vec2 span : spans) {
+                if (h.y > span.x + 0.05f) left.push_back({span.x, std::min(span.y, h.y)});
+                if (h.y + h.h < span.y) left.push_back({std::max(span.x, h.y + h.h), span.y});
+            }
+            spans = left;
+        }
+        for (const vec2 span : spans) {
+            const float highest = std::max(top(from), top(to));
+            if (span.x > std::min(top(from), top(to)) - 0.03f) continue;
+            const float up = std::min(span.y, highest + 1);
+            MeshData plank = bar({from, span.x, -0.024f + out}, {to, up, out});
+            if (span.y > highest) for (Vertex& v : plank.vertices) if (v.position.y > up - 1e-3f) v.uv.y += (up - top(v.position.x)) / 1.2f, v.position.y = top(v.position.x);
+            kit.add(wood, plank, by);
+        }
+    }
+}
 
 }   // namespace
 
 void build_house(const Spot& s, const HouseKind& h)
 {
-    Rng rng(h.seed);
+    static std::map<uint64_t, int> known;               // walls and roof of each kind
+    const auto [body, isnew] = known.try_emplace(h.seed);
+    Rng rng(h.seed), own(h.seed + 1), here(static_cast<uint64_t>(std::llround(10 * s.at.x + 80000)) * 7919 + static_cast<uint64_t>(std::llround(10 * s.at.z + 80000)));
     const RoofShape roof = {h.wide, h.deep, h.eaves, h.steep, 0.50f, 0.22f};
     const float ridge = h.eaves + h.steep * h.deep / 2;
     Kit kit;
@@ -178,59 +222,75 @@ void build_house(const Spot& s, const HouseKind& h)
             const vec2 size = window_size(kind);
             holes.push_back({x, y, size.x, size.y});
             const vec3 where = vec3(turned(side.turn) * vec3(x, y, side.out));
-            stand("window", window(kind, static_cast<int>(rng.next() % kBehind), h.stone), s.place(where, side.turn));
-            if (shut) stand("shutters", shutters(kind), s.place(where, side.turn));
+            const int behind = static_cast<int>(kind == Window::Attic ? (here.unit() < 0.5f ? 7u : here.next() % 7) : here.next() % 7);        // nobody cleans the panes of an attic
+            stand("window", window(kind, behind, h.stone), s.place(where, side.turn));
+            if (shut && h.shutters != Paint::None) stand("shutters", shutters(kind, h.shutters), s.place(where, side.turn));
             if (flowers) stand("flower box", flower_box(), s.place(where + turned(side.turn) * vec3(0, 0.01f, 0), side.turn));
         };
         const int columns = std::max(static_cast<int>((2 * side.half - 0.6f) / (side.gable ? 2.9f : 2.45f)), 1);
         const float apart = (2 * side.half - 0.5f) / static_cast<float>(columns);
+        const bool vine_here = side.gable;                  // the lower windows of a gable leave room for one
         for (int floor = 0; floor < (h.eaves > 4.6f ? 2 : 1); ++floor) {
             const float y = 0.92f + 2.78f * static_cast<float>(floor);
             for (int i = 0; i < columns; ++i) {
                 float x = (static_cast<float>(i) + 0.5f - 0.5f * static_cast<float>(columns)) * apart + rng.in(-0.12f, 0.12f);
-                if (front && floor == 0 && std::abs(x - h.door) < 1.45f) continue;
-                if (front && floor == 0 && std::abs(x - h.door) < 2.05f) x = h.door + (x > h.door ? 2.05f : -2.05f);        // its shutters need room beside the door
-                if (back && rng.unit() < 0.35f) continue;                   // rooms look to the yard
-                if (back && rng.unit() < 0.4f) open(Window::Small, x, y + 0.55f, false, false);
-                else open(Window::Tall, front && floor == 1 && std::abs(x - h.door) < 1.0f ? h.door : x, y, !back, front && floor == 1 && i % 2 == 0);
+                if (vine_here && columns == 2) x = (i ? 2.1f : -2.1f) + rng.in(-0.08f, 0.08f);
+                if (front && floor == 0 && std::abs(x - h.door_at) < 1.45f) continue;
+                if (front && floor == 0 && std::abs(x - h.door_at) < 2.05f) x = h.door_at + (x > h.door_at ? 2.05f : -2.05f);        // its shutters need room beside the door
+                if (std::abs(x) > side.half - 0.85f) continue;
+                if (back && rng.unit() < 0.15f) continue;                   // rooms look to the yard
+                if (back && rng.unit() < 0.3f) open(Window::Small, x, y + 0.55f, false, false);
+                else open(Window::Tall, front && floor == 1 && std::abs(x - h.door_at) < 1.0f ? h.door_at : x, y, !back, front && floor == 1 && i % 2 == 0 && here.unit() < 0.7f);
             }
         }
         if (front) {
-            holes.push_back({h.door, 0, kDoor.x, kDoor.y});
+            holes.push_back({h.door_at, 0, kDoor.x, kDoor.y});
             const float z = side.out;
-            stand("front door", front_door(), s.place({h.door, 0, z}));
-            stand("door steps", door_steps(3), s.place({h.door, -0.02f, z + 0.02f}));
-            stand("porch", porch(), s.place({h.door, -0.42f, z}));
-            stand("lamp", lamp_at_door(), s.place({h.door - 1.00f, 2.16f, z}));
-            stand("letter box", letter_box(), s.place({h.door - 1.08f, 1.10f, z}));
+            stand("front door", front_door(h.door), s.place({h.door_at, 0, z}));
+            stand("door steps", door_steps(h.steps), s.place({h.door_at, -0.02f, z + 0.02f}));
+            if (h.porch) stand("porch", porch(), s.place({h.door_at, -0.42f, z}));
+            stand("lamp", lamp_at_door(), s.place({h.door_at - 1.00f, 2.16f, z}));
+            stand("letter box", letter_box(), s.place({h.door_at - 1.08f, 1.10f, z}));
         }
+        std::vector<Hole> above;                            // in the gable
         if (side.gable) {
+            const size_t before = holes.size();
             for (const float x : {-1.05f, 1.05f}) if (h.steep * (side.half - 1.05f - 0.6f) > 1.9f) open(Window::Attic, x, h.eaves + 0.55f, false, false);
             holes.push_back({0, ridge - 1.25f, 0.34f, 0.42f});              // for bats and swallows
+            above.assign(holes.begin() + static_cast<std::ptrdiff_t>(before), holes.end());
         }
+        if (!isnew) continue;
         const auto top = [&](float x) { return side.gable ? h.eaves + h.steep * (side.half - std::abs(x)) + 0.02f : h.eaves + 0.02f; };
-        kit.add(h.wall, wall(side.half, -0.04f, top, holes, 1.8f, {rng.unit(), rng.unit()}), beside(side));
-        plinth(kit, rng, side.half, -1.4f, 0.0f, beside(side));
+        kit.add(h.wall, wall(side.half, -0.04f, top, holes, 1.8f, {own.unit(), own.unit()}), beside(side));
+        plinth(kit, own, side.half, -1.4f, 0.0f, beside(side));
+        if (side.gable && h.boarded) {
+            for (Hole& a : above) if (a.w > 0.5f) a = {a.x, a.y - 0.14f, a.w + 0.28f, a.h + 0.28f};         // their frames stay free
+            boarding(kit, "wood brown", own, side.half, [&](float) { return h.eaves - 0.12f; }, [&](float x) { return top(x) - 0.03f; }, above, beside({side.turn, side.half, side.out + 0.045f, true}));
+            kit.add("wood brown", bar({-side.half, h.eaves - 0.17f, 0.0f}, {side.half, h.eaves - 0.13f, 0.075f}), beside(side));       // where the rain drips off
+        }
         if (side.gable) kit.add("iron", bar({-0.2f, ridge - 1.3f, -0.4f}, {0.2f, ridge - 0.8f, -0.35f}, 0, false), beside(side));      // dark behind the hole
     }
-    under_roof(kit, roof, "wood brown");
-    kit.add(h.roof, tiles(roof, static_cast<uint32_t>(h.seed)));
     // The chimney goes through the ridge, and zinc keeps the water out around it.
     const float at_x = 0.21f * h.wide, high = ridge + kThick;
-    for (const float side : {1.0f, -1.0f}) {
-        const vec3 down = glm::normalize(vec3(0, -h.steep, side)), foot(at_x, high + 0.040f, 0);
-        kit.add("zinc", beam(foot, foot + down * 0.62f, 0.92f, 0.008f));
-        for (const float e : {1.0f, -1.0f}) kit.add("zinc", beam(foot + vec3(e * 0.335f, 0.07f, 0), foot + vec3(e * 0.335f, 0.07f, 0) + down * 0.42f, 0.010f, 0.16f));
-        kit.add("zinc", bar({at_x - 0.345f, high - 0.27f * h.steep, side * 0.262f - 0.006f}, {at_x + 0.345f, high - 0.27f * h.steep + 0.22f, side * 0.262f + 0.006f}, 0, false));
+    if (isnew) {
+        under_roof(kit, roof, "wood brown");
+        kit.add(h.roof, tiles(roof, static_cast<uint32_t>(h.seed)));
+        for (const float side : {1.0f, -1.0f}) {
+            const vec3 down = glm::normalize(vec3(0, -h.steep, side)), foot(at_x, high + 0.040f, 0);
+            kit.add("zinc", beam(foot, foot + down * 0.62f, 0.92f, 0.008f));
+            for (const float e : {1.0f, -1.0f}) kit.add("zinc", beam(foot + vec3(e * 0.335f, 0.07f, 0), foot + vec3(e * 0.335f, 0.07f, 0) + down * 0.42f, 0.010f, 0.16f));
+            kit.add("zinc", bar({at_x - 0.345f, high - 0.27f * h.steep, side * 0.262f - 0.006f}, {at_x + 0.345f, high - 0.27f * h.steep + 0.22f, side * 0.262f + 0.006f}, 0, false));
+        }
+        body->second = file().mesh("farmhouse", kit.parts);
     }
-    stand("farmhouse", file().mesh("farmhouse", kit.parts), {.at = s.at, .turn = turned(s.turn)});
+    stand("farmhouse", body->second, {.at = s.at, .turn = turned(s.turn)});
     stand("chimney", chimney(), s.place({at_x, high, 0}));
-    stand("dish", dish(), s.place({-h.wide / 2 + 0.7f, h.eaves - 0.85f, h.deep / 2 + 0.20f}, 24));
+    if (here.unit() < 0.6f) stand("dish", dish(), s.place({-h.wide / 2 + 0.7f, h.eaves - 0.85f, h.deep / 2 + 0.20f}, 24));
     along_the_roof(s, roof, h.roof, h.seed, {{h.wide / 2 - 0.22f, 1}, {-h.wide / 2 + 0.22f, -1}});
     // So that no snow falls onto who stands before the door.
     const float run = 0.55f;
     for (const float x : {-2.0f, 0.0f}) {
-        Place guard = s.place({h.door + x, h.eaves - (0.50f - run) * h.steep + kThick + 0.03f, h.deep / 2 + 0.50f - run});
+        Place guard = s.place({h.door_at + x, h.eaves - (0.50f - run) * h.steep + kThick + 0.03f, h.deep / 2 + 0.50f - run});
         guard.turn = guard.turn * glm::angleAxis(std::atan(h.steep), vec3(1, 0, 0));
         stand("snow guard", snow_guard(h.steep), guard);
     }
@@ -284,61 +344,57 @@ int gate_wing(bool right)
 
 void build_barn(const Spot& s, const BarnKind& b)
 {
+    static std::map<uint64_t, int> known;
+    const auto [body, isnew] = known.try_emplace(b.seed);
     Rng rng(b.seed);
     const RoofShape roof = {b.wide, b.deep, b.eaves, b.steep, 0.50f, 0.22f};
     Kit kit;
     const auto sides = sides_of(b.wide, b.deep);
     constexpr float kDoorAt = -4.6f;            // of the small one, for people
+    const float z = b.deep / 2;
     for (int k = 0; k < 4; ++k) {
         const Side& side = sides[static_cast<size_t>(k)];
-        const auto top = [&](float x) { return side.gable ? b.eaves + b.steep * (side.half - std::abs(x)) : b.eaves + 0.05f; };
-        // Planks of all widths, side by side and never quite.
-        for (float x = -side.half; x < side.half - 0.02f;) {
-            const float wide = std::min(rng.in(0.15f, 0.24f), side.half - x), gap = rng.in(0.003f, 0.012f), from = x, to = x + wide - gap;
-            x += wide;
-            float low = kStoneHigh - 0.03f + rng.in(-0.012f, 0.012f);
-            if (k == 0 && to > -kGateWide && from < kGateWide) low = kGateHigh;
-            if (k == 0 && to > kDoorAt - 0.5f && from < kDoorAt + 0.5f) low = 2.05f;
-            MeshData plank = bar({from, low, -0.024f + rng.in(-0.003f, 0.003f)}, {to, 10, rng.in(-0.003f, 0.004f)});
-            for (Vertex& v : plank.vertices) if (v.position.y > 9) v.uv.y += (10 - top(v.position.x)) / 1.2f, v.position.y = top(v.position.x);
-            kit.add("wood dark", plank, beside(side));
+        std::vector<Hole> holes;
+        if (k == 0) holes = {{0, -1, 2 * kGateWide, kGateHigh + 1}, {kDoorAt, -1, 1.0f, 3.05f}};
+        if (isnew) {
+            boarding(kit, "wood dark", rng, side.half, [&](float x) { return std::ranges::any_of(holes, [&](const Hole& h) { return std::abs(x - h.x) < h.w / 2; }) ? 1.0f : kStoneHigh - 0.03f; },
+                     [&](float x) { return side.gable ? b.eaves + b.steep * (side.half - std::abs(x)) : b.eaves + 0.05f; }, holes, beside(side));
+            kit.add("wood dark", bar({-side.half, b.eaves - 0.25f, -0.20f}, {side.half, b.eaves - 0.07f, -0.03f}), beside(side));
         }
-        kit.add("wood dark", bar({-side.half, b.eaves - 0.25f, -0.20f}, {side.half, b.eaves - 0.07f, -0.03f}), beside(side));
-        for (float x = -side.half; x < side.half; x += 2) {
-            const float wide = std::min(2.0f, side.half - x);
-            if (k == 0 && x + wide > -kGateWide && x < kGateWide) {         // stones up to the gate, and none in it
-                const float a = std::min(wide, -kGateWide - x);
-                if (a > 0.1f) stand("stone wall", stone_wall(1), s.place(turned(side.turn) * vec3(x, 0, side.out + 0.03f), side.turn, {a / 2, 1, 1}));
-                const float c = std::max(kGateWide, x);
-                if (x + wide - c > 0.1f) stand("stone wall", stone_wall(2), s.place(turned(side.turn) * vec3(c, 0, side.out + 0.03f), side.turn, {(x + wide - c) / 2, 1, 1}));
-                continue;
+        // Stones up to the gate and the door, and none before them.
+        std::vector<vec2> spans = {{-side.half, side.half}};
+        if (k == 0) spans = {{-side.half, kDoorAt - 0.55f}, {kDoorAt + 0.55f, -kGateWide}, {kGateWide, side.half}};
+        for (const vec2 span : spans) {
+            const int n = std::max(static_cast<int>(std::lround((span.y - span.x) / 2)), 1);
+            const float wide = (span.y - span.x) / static_cast<float>(n);
+            for (int i = 0; i < n && wide > 0.1f; ++i) stand("stone wall", stone_wall(static_cast<int>(rng.next() % 3)), s.place(turned(side.turn) * vec3(span.x + wide * static_cast<float>(i), 0, side.out + 0.03f), side.turn, {wide / 2, 1, 1}));
+        }
+    }
+    if (isnew) {
+        for (const float e : {-1.0f, 1.0f}) kit.add("wood dark", bar({e * (kGateWide + 0.08f) - 0.08f, -0.1f, z - 0.17f}, {e * (kGateWide + 0.08f) + 0.08f, kGateHigh + 0.1f, z - 0.03f}));
+        kit.add("wood dark", bar({-kGateWide - 0.16f, kGateHigh, z - 0.17f}, {kGateWide + 0.16f, kGateHigh + 0.17f, z + 0.03f}, 0.006f));
+        kit.add("sandstone", bar({-kGateWide, -0.30f, z - 0.25f}, {kGateWide, 0.02f, z + 0.10f}, 0.012f, false));
+        // The small door.
+        for (int i = 0; i < 5; ++i) kit.add("wood grey", bar({kDoorAt - 0.48f + 0.19f * static_cast<float>(i), 0.03f, z + 0.005f}, {kDoorAt - 0.295f + 0.19f * static_cast<float>(i), 2.06f, z + 0.036f}));
+        for (const float y : {0.35f, 1.62f}) kit.add("iron", bar({kDoorAt - 0.50f, y, z + 0.037f}, {kDoorAt + 0.25f, y + 0.045f, z + 0.043f}, 0, false));
+        kit.add("sandstone", bar({kDoorAt - 0.6f, -0.3f, z - 0.05f}, {kDoorAt + 0.6f, 0.02f, z + 0.35f}, 0.012f, false));
+        // Inside: a floor of planks, a loft, and hay on it. Nobody sees it where the gate is closed.
+        if (b.opens > 0) {
+            for (float x = -b.wide / 2 + 0.25f; x < b.wide / 2 - 0.45f; x += 0.24f) kit.add("wood grey", bar({x, -0.02f, -z + 0.2f}, {x + 0.232f, 0.02f, z - 0.2f}));
+            kit.add("wood dark", bar({-b.wide / 2 + 0.2f, 2.75f, -z + 0.2f}, {b.wide / 2 - 0.2f, 2.80f, -0.6f}));
+            for (float x = -b.wide / 2 + 1; x < b.wide / 2; x += 3.2f) kit.add("wood dark", bar({x - 0.10f, 0, -0.75f}, {x + 0.10f, b.eaves + b.steep * (z - 0.65f), -0.55f})), kit.add("wood dark", bar({x - 0.09f, 2.55f, -z + 0.1f}, {x + 0.09f, 2.75f, -0.5f}));
+            for (int i = 0; i < 14; ++i) {
+                const vec3 at(rng.in(-4, 5), 0.02f + 0.38f * static_cast<float>(i % 3), -z + 0.9f + 0.6f * static_cast<float>(i % 2));
+                kit.add("hay", moved(bar({-0.45f, 0, -0.24f}, {0.45f, 0.37f, 0.24f}, 0.03f, false), glm::translate(mat4(1), at) * glm::rotate(mat4(1), rng.in(-0.15f, 0.15f), vec3(0, 1, 0))));
             }
-            const auto stones = [&](float from, float to) { if (to - from > 0.1f) stand("stone wall", stone_wall(static_cast<int>(rng.next() % 3)), s.place(turned(side.turn) * vec3(from, 0, side.out + 0.03f), side.turn, {(to - from) / 2, 1, 1})); };
-            if (k == 0 && x + wide > kDoorAt - 0.55f && x < kDoorAt + 0.55f) stones(x, std::max(x, kDoorAt - 0.55f)), stones(std::min(x + wide, kDoorAt + 0.55f), x + wide);        // and none before the small door
-            else stones(x, x + wide);
         }
+        under_roof(kit, roof, "wood dark");
+        kit.add(b.roof, tiles(roof, static_cast<uint32_t>(b.seed)));
+        body->second = file().mesh("barn", kit.parts);
     }
-    const float z = b.deep / 2;
-    for (const float e : {-1.0f, 1.0f}) kit.add("wood dark", bar({e * (kGateWide + 0.08f) - 0.08f, -0.1f, z - 0.17f}, {e * (kGateWide + 0.08f) + 0.08f, kGateHigh + 0.1f, z - 0.03f}));
-    kit.add("wood dark", bar({-kGateWide - 0.16f, kGateHigh, z - 0.17f}, {kGateWide + 0.16f, kGateHigh + 0.17f, z + 0.03f}, 0.006f));
-    kit.add("sandstone", bar({-kGateWide, -0.30f, z - 0.25f}, {kGateWide, 0.02f, z + 0.10f}, 0.012f, false));
-    // The small door.
-    for (int i = 0; i < 5; ++i) kit.add("wood grey", bar({kDoorAt - 0.48f + 0.19f * static_cast<float>(i), 0.03f, z + 0.005f}, {kDoorAt - 0.295f + 0.19f * static_cast<float>(i), 2.06f, z + 0.036f}));
-    for (const float y : {0.35f, 1.62f}) kit.add("iron", bar({kDoorAt - 0.50f, y, z + 0.037f}, {kDoorAt + 0.25f, y + 0.045f, z + 0.043f}, 0, false));
-    kit.add("sandstone", bar({kDoorAt - 0.6f, -0.3f, z - 0.05f}, {kDoorAt + 0.6f, 0.02f, z + 0.35f}, 0.012f, false));
-    // Inside: a floor of planks, a loft, and hay on it.
-    for (float x = -b.wide / 2 + 0.25f; x < b.wide / 2 - 0.45f; x += 0.24f) kit.add("wood grey", bar({x, -0.02f, -z + 0.2f}, {x + 0.232f, 0.02f, z - 0.2f}));
-    kit.add("wood dark", bar({-b.wide / 2 + 0.2f, 2.75f, -z + 0.2f}, {b.wide / 2 - 0.2f, 2.80f, -0.6f}));
-    for (float x = -b.wide / 2 + 1; x < b.wide / 2; x += 3.2f) kit.add("wood dark", bar({x - 0.10f, 0, -0.75f}, {x + 0.10f, b.eaves + b.steep * (z - 0.65f), -0.55f})), kit.add("wood dark", bar({x - 0.09f, 2.55f, -z + 0.1f}, {x + 0.09f, 2.75f, -0.5f}));
-    for (int i = 0; i < 14; ++i) {
-        const vec3 at(rng.in(-4, 5), 0.02f + 0.38f * static_cast<float>(i % 3), -z + 0.9f + 0.6f * static_cast<float>(i % 2));
-        kit.add("hay", moved(bar({-0.45f, 0, -0.24f}, {0.45f, 0.37f, 0.24f}, 0.03f, false), glm::translate(mat4(1), at) * glm::rotate(mat4(1), rng.in(-0.15f, 0.15f), vec3(0, 1, 0))));
-    }
-    under_roof(kit, roof, "wood dark");
-    kit.add(b.roof, tiles(roof, static_cast<uint32_t>(b.seed)));
-    stand("barn", file().mesh("barn", kit.parts), {.at = s.at, .turn = turned(s.turn)});
+    stand("barn", body->second, {.at = s.at, .turn = turned(s.turn)});
     stand("gate", gate_wing(false), s.place({-kGateWide, 0, z + 0.03f}, 0));
-    stand("gate", gate_wing(true), s.place({kGateWide, 0, z + 0.05f}, 118));        // stands open
+    stand("gate", gate_wing(true), s.place({kGateWide, 0, z + (b.opens > 0 ? 0.05f : 0.03f)}, b.opens));
     along_the_roof(s, roof, b.roof, b.seed, {{b.wide / 2 - 0.25f, 1}});
 }
 

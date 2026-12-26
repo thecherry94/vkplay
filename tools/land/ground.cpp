@@ -114,7 +114,7 @@ float inside_meadow(vec2 at)
 float from_people(vec2 at)
 {
     const float track = std::abs(beside_track(at).across), away = std::max(-inside_meadow(at) - 20, 0.0f) + std::max(at.y - 100, 0.0f);     // the walk begins where the wood has ended
-    return std::min(track + 2 * away, glm::distance(at, kLookout));
+    return std::min({track + 2 * away, glm::distance(at, kLookout), from_walked_roads(at)});
 }
 
 float from_ways(vec2 at)
@@ -125,7 +125,7 @@ float from_ways(vec2 at)
     // Beside a field one stands before a wall of corn: only its first six metres are seen as single plants (as 30 metres of open meadow are), and all of it ends after 44.
     const auto of_fields = [](float metres) { return metres < 6 ? 5 * metres : 30 + 2.1f * (metres - 6); };
     const float across = std::abs(beside_track(at).across), track = glm::mix(across, of_fields(across), ramp(0, -30, inside_meadow(at))) + 2 * std::max(at.y - 100, 0.0f);
-    return std::min({track, 1.5f * beside, of_fields(from_walked_roads(at))});
+    return std::min({track, 1.5f * beside, of_fields(std::min(from_walked_roads(at), from_open_yards(at)))});
 }
 
 // Without the ruts: what plants stand on.

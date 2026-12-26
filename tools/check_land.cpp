@@ -142,7 +142,7 @@ void check_plants(const ModelData& m)
 // book-end: loose
 
 // book-begin: carpet
-// Meadow is laid in squares of 1, 4 and 8 metres. On a map with cells of half a metre none may be missing between others, and none may lie on another.
+// Meadow is laid in squares of 1, 4 and 8 metres, lawns in those of 1, 2 and 4. On a map with cells of half a metre none may be missing between others, and none may lie on another.
 void check_carpet(const ModelData& m)
 {
     constexpr float kCell = 0.5f;
@@ -150,7 +150,7 @@ void check_carpet(const ModelData& m)
     const vec2 corner(-350, -1050);
     std::vector<uint8_t> squares(static_cast<size_t>(kWide) * kHigh, 0), covered = squares, sown = squares;      // sown: beside crops, whose squares lie askew, the ground may show
     for (const NodeData& n : m.nodes) {
-        const bool trodden = n.name == "short grass";
+        const bool mown = n.name == "mown grass", trodden = n.name == "short grass" || mown;
         if (n.name == "crop") {
             const vec2 at = (vec2(n.world[3].x, n.world[3].z) - corner) / kCell;
             const Primitive& p = first_part(m, n);
@@ -160,12 +160,22 @@ void check_carpet(const ModelData& m)
             }
             continue;
         }
-        if (n.name == "farmhouse" || n.name == "barn" || n.name == "shed") {        // what lies under a roof
+        if (n.name == "farmhouse" || n.name == "barn" || n.name == "shed" || n.name == "church") {        // what lies under a roof
             glm::vec3 lo(1e9f), hi(-1e9f);
             const MeshRange& mesh = m.meshes[n.mesh];
             for (uint32_t k = 0; k < mesh.primitive_count; ++k) lo = glm::min(lo, m.primitives[mesh.first_primitive + k].min), hi = glm::max(hi, m.primitives[mesh.first_primitive + k].max);
             for (float z = lo.z; z <= hi.z; z += 0.5f * kCell) {
                 for (float x = lo.x; x <= hi.x; x += 0.5f * kCell) {
+                    const vec3 w = n.world * glm::vec4(x, 0, z, 1);
+                    const vec2 at = (vec2(w.x, w.z) - corner) / kCell;
+                    if (at.x >= 0 && at.y >= 0 && at.x < kWide && at.y < kHigh) covered[static_cast<size_t>(at.y) * kWide + static_cast<size_t>(at.x)] = 1;
+                }
+            }
+            continue;
+        }
+        if (n.name == "grass row") {                    // stands along the foot of a wall
+            for (float x = -0.75f; x <= 0.75f; x += 0.15f) {
+                for (const float z : {-0.35f, 0.0f, 0.35f}) {
                     const vec3 w = n.world * glm::vec4(x, 0, z, 1);
                     const vec2 at = (vec2(w.x, w.z) - corner) / kCell;
                     if (at.x >= 0 && at.y >= 0 && at.x < kWide && at.y < kHigh) covered[static_cast<size_t>(at.y) * kWide + static_cast<size_t>(at.x)] = 1;
@@ -194,7 +204,7 @@ void check_carpet(const ModelData& m)
             continue;
         }
         const Primitive& p = first_part(m, n);
-        const float reach = p.max.x - p.min.x, size = reach < 3 ? 1.0f : reach < 6.5f ? 4.0f : 8.0f;       // blades lean over the edge
+        const float reach = p.max.x - p.min.x, size = mown ? (reach < 3.4f ? 2.0f : 4.0f) : reach < 3 ? 1.0f : reach < 6.5f ? 4.0f : 8.0f;       // blades lean over the edge
         const glm::mat2 back = glm::inverse(glm::mat2(n.world[0].x, n.world[0].z, n.world[2].x, n.world[2].z));       // seen from above; lean and slope do not move the feet sideways
         const vec2 at(n.world[3].x, n.world[3].z), low = (at - 0.75f * size - corner) / kCell, high = (at + 0.75f * size - corner) / kCell;
         for (int z = std::max(static_cast<int>(low.y), 0); z <= std::min(static_cast<int>(high.y), kHigh - 1); ++z) {

@@ -157,18 +157,59 @@ void meadow()
         }
     };
     // Our meadow, and those fields beside the ways that are meadows as well.
-    cover({-264, -1040}, {272, 240}, [](vec2 at, float size) {
+    cover({-312, -1040}, {272, 240}, [](vec2 at, float size) {
         const float inside = inside_meadow(at);
         if (inside > 0.4f * size) return true;
         if (const Ground of = ground_at(at); of != Ground::Wild) {
-            if (of != Ground::Orchard) return false;
-            const float h = 0.5f * size - 0.05f;
-            return std::ranges::all_of(std::initializer_list<vec2>{{h, h}, {-h, h}, {h, -h}, {-h, -h}}, [&](vec2 off) { return ground_at(at + off) == Ground::Orchard; }) || size < 2;
+            if (of != Ground::Orchard || beside_roads(at, 9) < 0.5f * size - 0.05f) return false;
+            if (size < 2) return true;
+            // Larger squares may hang over a lawn a little, but not over gravel, walls and beds.
+            const float h = 0.5f * size - 0.05f, g = 0.33f * size;
+            const auto corners = [&](float reach, const auto& is) { return is(ground_at(at + vec2(reach, reach))) && is(ground_at(at + vec2(-reach, reach))) && is(ground_at(at + vec2(reach, -reach))) && is(ground_at(at - vec2(reach, reach))); };
+            return corners(g, [](Ground of) { return of == Ground::Orchard; }) && corners(h, [](Ground of) { return of == Ground::Orchard || of == Ground::Lawn || of == Ground::Wild; });
         }
-        if (from_ways(at) > kFieldsReach || wooded(at) > 0.05f || !clear_of_houses(at, size < 2 ? 0.2f : 0.7f * size)) return false;
+        if (from_ways(at) > kFieldsReach || wooded(at) > 0.05f || !(size < 2 ? beside_roads(at) > 0.2f : clear_of_houses(at, 0.7f * size))) return false;      // a single metre may touch the grass of a farm
         const Acre acre = field_at(at);
-        return acre.crop == Crop::Meadow ? acre.edge > 0.8f * size - 0.8f : size < 2 && acre.edge < 1.2f;        // between two fields grass grows
+        return acre.crop == Crop::Meadow ? acre.edge > 0.8f * size - 0.8f : size < 2 && (acre.edge < 1.2f || !clear_of_houses(at, 0.8f));        // between two fields grass grows, and where a field ends at a farm
     });
+
+    // Lawns. On the same grid as the meadow, so that nothing is left between the two; over the edge of gravel it hangs a little. Away from where people walk in larger pieces.
+    std::vector<int> mown[2];                       // of 4 and of 2 metres
+    for (uint64_t i = 0; i < 3; ++i) {
+        for (int k = 0; k < 2; ++k) {
+            std::vector<Part> parts;
+            sward(parts, Sward::Short, k ? 2.0f : 4.0f, 9100 + i + 10 * static_cast<uint64_t>(k), k ? 0.55f : 0.34f, k ? Look::Near : Look::Far);
+            mown[k].push_back(f.mesh("mown grass", parts));
+        }
+    }
+    const auto lawn_at = [](vec2 at, bool alone) {
+        const Ground of = ground_at(at);
+        if (of == Ground::Lawn) return true;
+        return alone && of == Ground::Yard && std::ranges::any_of(std::initializer_list<vec2>{{0.4f, 0}, {-0.4f, 0}, {0, 0.4f}, {0, -0.4f}}, [&](vec2 off) { return ground_at(at + off) == Ground::Lawn; });
+    };
+    const auto mow = [&](const auto& again, vec2 low, float size) -> void {
+        const vec2 at = low + 0.5f * size;
+        const float half = 0.5f * size - 0.1f, tall = 0.70f + 0.24f * noise2(at / 3.1f, 0, 0, 852);
+        const bool free = beside_roads(at, 9) > 0.5f * size - 0.05f && std::abs(beside_track(at).across) > 1.9f + 0.5f * size;
+        if (size > 1) {
+            bool whole = free && from_ways(at) > (size > 2 ? 36 : 21);
+            for (const vec2 c : {vec2(half, half), {-half, half}, {half, -half}, {-half, -half}, {0, 0}}) whole = whole && lawn_at(at + c, false);
+            if (!whole) {
+                for (const vec2 c : {vec2(0, 0), {0.5f, 0}, {0, 0.5f}, {0.5f, 0.5f}}) again(again, low + size * c, size / 2);
+                return;
+            }
+            const std::vector<int>& pieces = mown[size > 2 ? 0 : 1];
+            stand("mown grass", pieces[rng.next() % pieces.size()], on_slope(at, size, 90.0f * static_cast<float>(rng.next() % 4), tall), 0.4f);
+            return;
+        }
+        if (!lawn_at(at, true) || !free) return;
+        stand("short grass", short_grass(rng.next()), on_slope(at, 1, 90.0f * static_cast<float>(rng.next() % 4), tall), 0.4f);
+        if (rng.unit() < 0.10f && from_ways(at) < 30) {
+            const vec2 beside = at + vec2(rng.in(-0.5f, 0.5f), rng.in(-0.5f, 0.5f));
+            stand("clump", clump_mesh(rng.unit() < 0.5f ? Clump::Clover : Clump::Dandelion, rng.next()), {.at = {beside.x, mesh_height(beside), beside.y}, .turn = turned(rng.in(0, 360)), .scale = vec3(rng.in(0.7f, 1.1f))}, 0.55f);
+        }
+    };
+    for (float z = -872; z < -632; z += 4) for (float x = -312; x < 144; x += 4) mow(mow, {x, z}, 4);
 
     // Beside the track grass is trodden and short. What grows in it: track.cpp.
     for (float along = 0; along < track_length(); along += 0.92f) {

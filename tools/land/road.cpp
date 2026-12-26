@@ -2,7 +2,7 @@
 // crumbles along its rim, where gravel lies and grass comes in. Its picture (road_floor) repeats every twelve metres; what one would recognise again, patches, seams that were filled with
 // tar and cracks, lies on it as thin meshes, each in its own place.
 #include "canvas.h"
-#include "land.h"
+#include "home.h"
 
 #include "../paint.h"
 
@@ -273,7 +273,7 @@ void verge(size_t which, float from, float to)
                 const float wavy = 0.16f * noise2({along / 2.6f, side * 3}, 0, 0, 893), a = along + rng.in(-0.04f, 0.04f);
                 const vec2 on = on_road(r, a, way), at = on + right_of(way) * (side * (r.half + out + wavy));
                 if (!free(at, a, out < 1 ? 0.25f : 0.7f)) continue;
-                if (const Acre acre = field_at(at); out > 1 && (acre.crop == Crop::Meadow || acre.edge < 0.4f)) continue;        // it grows there by itself (places.cpp)
+                if (const Acre acre = field_at(at); out > 1 && (ground_at(at) != Ground::Wild || acre.crop == Crop::Meadow || acre.edge < 0.4f)) continue;        // it grows there by itself (places.cpp)
                 const float ends = std::min(along - from, to - along);       // where nobody walks any more it is the picture's turn
                 const float tall = glm::mix(0.72f, 2.3f, ramp(0.5f, 2.7f, out)) * (1 + 0.28f * noise2(at / 3.7f, 0, 0, 894)) * glm::mix(0.15f, 1.0f, ramp(0.0f, 16.0f, ends));
                 stand("short grass", short_grass(rng.next()), on_slope(at, 1, glm::degrees(std::atan2(-way.y, way.x)) + 180.0f * static_cast<float>(rng.next() % 2), tall, {}), 0.4f);

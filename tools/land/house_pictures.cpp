@@ -113,10 +113,10 @@ void roof_tiles()
 // Slates of the church.
 void slates()
 {
-    Canvas c(512, 512, 2.4f, [&](vec2 p) -> std::pair<float, vec3> {
-        const vec2 uv = p / 2.4f;
-        const float row = uv.y * 12, down = row - std::floor(row), x = uv.x * 10 + (static_cast<int>(row) % 2 ? 0.5f : 0.0f), across = std::abs(x - std::floor(x) - 0.5f) * 2;
-        const float own = Rng(static_cast<uint64_t>(static_cast<int>(row) * 10 + static_cast<int>(x) % 10 + 3)).in(0.80f, 1.18f);
+    Canvas c(1024, 1024, 2.56f, [&](vec2 p) -> std::pair<float, vec3> {
+        const vec2 uv = p / 2.56f;
+        const float row = uv.y * 16, down = row - std::floor(row), x = uv.x * 14 + (static_cast<int>(row) % 2 ? 0.5f : 0.0f), across = std::abs(x - std::floor(x) - 0.5f) * 2;
+        const float own = Rng(static_cast<uint64_t>(static_cast<int>(row) * 14 + static_cast<int>(x) % 14 + 3)).in(0.72f, 1.22f);
         return {0.012f * down - 0.006f * ramp(0.94f, 0.99f, across), vec3(0.66f) * own * (1 + 0.4f * fbm2(uv * 4.0f, 4, 4, 5, 121)) * (1 - 0.4f * ramp(0.94f, 0.99f, across))};
     });
     c.write("land_slates", 0.45f);

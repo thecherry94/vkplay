@@ -81,6 +81,34 @@ void hedge(vec2 from, vec2 to, float high)
     grass_below(from, to, rng);
 }
 
+void low_wall(vec2 from, vec2 to)
+{
+    Rng rng = dice_at(from);
+    in_pieces(from, to, 2, [&](Place p, float length, vec2) {
+        p.scale.x = length / 2;
+        const uint64_t which = rng.next() % 3;
+        stand("low wall", once(std::format("low wall {}", which), [&](Kit& kit) {
+            Rng own(8880 + which);
+            float y = -0.5f;
+            for (const float high : {0.62f, 0.27f, 0.24f, 0.26f}) {
+                for (float x = 0; x < 2;) {
+                    float wide = own.in(0.34f, 0.76f);
+                    if (2 - x - wide < 0.3f) wide = 2 - x;
+                    kit.add("sandstone", bar({x + 0.004f, y + 0.004f, -0.19f + own.in(-0.012f, 0.012f)}, {x + wide - 0.004f, y + high - 0.004f, 0.19f + own.in(-0.012f, 0.012f)}, 0.014f, false));
+                    x += wide;
+                }
+                y += high;
+            }
+            kit.add("mortar", bar({0, -0.5f, -0.17f}, {2, y - 0.004f, 0.17f}, 0, false));
+            for (const float x : {0.0f, 1.0f}) kit.add("sandstone", bar({x + 0.003f, y, -0.25f}, {x + 0.997f, y + 0.10f, 0.25f}, 0.018f, false));
+        }), p);
+    });
+    for (const float side : {-1.0f, 1.0f}) {
+        const vec2 out = 0.24f * side * vec2(-(to - from).y, (to - from).x) / glm::distance(from, to);
+        grass_below(from + out, to + out, rng);
+    }
+}
+
 void bed(const Spot& s, float length, Bed kind)
 {
     Rng rng = dice_at({s.at.x, s.at.z});
@@ -98,15 +126,11 @@ void flower_bed(const Spot& s, float length, bool tall)
     Rng rng = dice_at({s.at.x, s.at.z});
     constexpr float kDeep = 0.85f;
     bed_soil(s, length, kDeep, rng);
-    const auto put = [&](Bed kind, vec2 p) {
-        const float size = rng.in(0.85f, 1.08f);
-        stand("in the garden", plant_in_bed(kind, rng.next()), {.at = on_ground(s.ground(p), kBedHigh - 0.02f), .turn = turned(rng.in(0, 360)), .scale = vec3(size)}, 0.25f);
-    };
-    for (float x = -length / 2 + 0.25f; x < length / 2 - 0.2f; x += rng.in(0.36f, 0.55f)) {
-        const float u = noise2({(x + s.at.x) / 1.1f, s.at.z}, 0, 0, 848);
-        if (tall) put(u < -0.15f ? Bed::Peony : u < 0.12f ? Bed::Daisies : Bed::Larkspur, {x, rng.in(-0.18f, -0.02f)});
-        if (rng.unit() < (tall ? 0.6f : 0.9f)) put(u > 0.2f && !tall ? Bed::Daisies : Bed::Marigolds, {x + rng.in(0, 0.2f), tall ? 0.26f : rng.in(-0.1f, 0.15f)});
-    }
+    in_pieces(s.ground({-length / 2 + 0.05f, 0}), s.ground({length / 2 - 0.05f, 0}), 2, [&](Place p, float long_, vec2) {
+        p.at.y += kBedHigh - 0.02f;
+        p.scale.x = long_ / 2;
+        stand("in the garden", flower_piece(static_cast<int>(rng.next() % 2), tall), p, 0.2f);
+    });
 }
 
 void washing_line(const Spot& s)

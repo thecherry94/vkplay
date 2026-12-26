@@ -58,7 +58,7 @@ void plants(const char* name, const vec3 (&swatches)[16], const std::function<ve
     constexpr int kWide = 1024, kHigh = 512, kBlade = kWide / 32;
     save_color(name, kWide, kHigh, [&](int px, int py) {
         const float t = static_cast<float>(py) / kHigh * 2;
-        if (py >= kHigh - 6) return 0.14f * swatches[px * 16 / kWide];          // deep in the shade of all others (deep_shade)
+        if (py >= kHigh - 6) return 0.28f * swatches[px * 16 / kWide];          // deep in the shade of all others (deep_shade)
         if (t >= 1) return swatches[px * 16 / kWide] * (0.62f + 0.42f * (t - 1));
         const float across = std::abs(static_cast<float>(px % kBlade) + 0.5f - kBlade / 2) / 13;           // 0 its middle, 1 its edge
         vec3 c = blades(px / kBlade, t);
@@ -236,11 +236,11 @@ void materials(bool of_a_tree)
     f.soft = {"meadow", "leaves", "far leaves", "twigs", "water", "crops", "pebbles", "clods"};       // somebody on foot goes through them, wades, and does not stumble
     f.porosity["bark"] = f.porosity["twigs"] = 0.8f, f.porosity["soil"] = f.porosity["track"] = 1, f.porosity["rock"] = 0.4f;
     f.soft.insert({"cloth white", "cloth cream", "cloth blue", "cloth red"});
-    f.smooth_materials.insert("panes");
+    f.smooth_materials.insert({"panes", "church glass"});
     // What the years do to them (base/ages.h).
-    for (const char* name : {"wall white", "wall cream", "wall ochre", "wall trim"}) f.years[name] = {0.62f, 0.12f}, f.porosity[name] = 0.8f;
+    for (const char* name : {"wall white", "wall cream", "wall ochre", "wall green", "wall grey", "wall trim"}) f.years[name] = {0.62f, 0.12f}, f.porosity[name] = 0.8f;
     for (const char* name : {"wood grey", "wood dark", "wood brown", "wood green"}) f.years[name] = {0.45f, 0.20f}, f.porosity[name] = 0.7f;
-    for (const char* name : {"paint green", "paint white", "enamel green", "oak"}) f.years[name] = {0.50f, 0.22f}, f.porosity[name] = 0.15f;
+    for (const char* name : {"paint green", "paint brown", "paint blue", "paint white", "enamel green", "oak"}) f.years[name] = {0.50f, 0.22f}, f.porosity[name] = 0.15f;
     for (const char* name : {"zinc", "sheet iron", "iron", "enamel"}) f.years[name] = {0.60f, 0.15f, std::string(name) == "sheet iron" ? 0.75f : std::string(name) == "iron" ? 0.6f : 0.1f};
     for (const char* name : {"sandstone", "clay", "roof red", "roof brown"}) f.years[name] = {0.45f, 0.12f}, f.porosity[name] = 0.7f;
     // None of it counts for the map that says where rain falls: looked at one by one, 600 million triangles would take minutes.
@@ -261,6 +261,8 @@ void materials(bool of_a_tree)
                        {.name = "wall white", .color = vec3(0.98f, 0.95f, 0.88f), .base = "land_render.jpg", .normal = "land_render_n.jpg"},
                        {.name = "wall cream", .color = vec3(0.90f, 0.78f, 0.56f), .base = "land_render.jpg", .normal = "land_render_n.jpg"},
                        {.name = "wall ochre", .color = vec3(0.78f, 0.55f, 0.30f), .base = "land_render.jpg", .normal = "land_render_n.jpg"},
+                       {.name = "wall green", .color = vec3(0.66f, 0.72f, 0.55f), .base = "land_render.jpg", .normal = "land_render_n.jpg"},
+                       {.name = "wall grey", .color = vec3(0.72f, 0.72f, 0.69f), .base = "land_render.jpg", .normal = "land_render_n.jpg"},
                        {.name = "wall trim", .color = vec3(0.92f, 0.90f, 0.85f), .base = "land_render.jpg", .normal = "land_render_n.jpg"},
                        {.name = "sandstone", .roughness = 0.92f, .base = "land_stone.jpg", .normal = "land_stone_n.jpg"},
                        {.name = "clay", .color = vec3(0.92f, 0.50f, 0.42f), .roughness = 0.9f, .base = "land_stone.jpg", .normal = "land_stone_n.jpg"},
@@ -275,6 +277,14 @@ void materials(bool of_a_tree)
                        {.name = "wood green", .color = vec3(0.13f, 0.23f, 0.13f), .roughness = 0.7f, .base = "land_wood.jpg", .normal = "land_wood_n.jpg"},
                        {.name = "oak", .color = vec3(0.33f, 0.185f, 0.090f), .roughness = 0.48f, .base = "land_wood.jpg", .normal = "land_wood_n.jpg", .normal_scale = 0.6f},
                        {.name = "paint green", .color = vec3(0.045f, 0.115f, 0.060f), .roughness = 0.45f, .normal = "land_wood_n.jpg", .normal_scale = 0.45f},
+                       {.name = "church glass", .color = vec3(0.030f, 0.038f, 0.042f), .roughness = 0.10f},
+                       {.name = "brass", .color = vec3(0.80f, 0.56f, 0.22f), .roughness = 0.38f, .metallic = 1},
+                       {.name = "granite", .color = vec3(0.115f, 0.115f, 0.120f), .roughness = 0.30f},
+                       {.name = "running water", .color = vec3(0.42f, 0.47f, 0.50f), .roughness = 0.06f},
+                       {.name = "concrete", .color = vec3(0.36f, 0.35f, 0.33f), .roughness = 0.92f},
+                       {.name = "enamel yellow", .color = vec3(0.72f, 0.52f, 0.045f), .roughness = 0.38f},
+                       {.name = "paint brown", .color = vec3(0.150f, 0.075f, 0.040f), .roughness = 0.45f, .normal = "land_wood_n.jpg", .normal_scale = 0.45f},
+                       {.name = "paint blue", .color = vec3(0.110f, 0.175f, 0.235f), .roughness = 0.45f, .normal = "land_wood_n.jpg", .normal_scale = 0.45f},
                        {.name = "paint white", .color = vec3(0.74f, 0.735f, 0.70f), .roughness = 0.42f, .normal = "land_wood_n.jpg", .normal_scale = 0.35f},
                        {.name = "zinc", .color = vec3(0.30f, 0.31f, 0.315f), .roughness = 0.52f},
                        {.name = "sheet iron", .color = vec3(0.36f, 0.375f, 0.38f), .roughness = 0.50f},

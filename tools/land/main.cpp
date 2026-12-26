@@ -33,7 +33,7 @@ bool make(const fs::path& dir)
     land::all_stand();
     const ModelFile& f = land::file();
     std::printf("%zu triangles stored, %zu shown; %d meshes, %d objects\n", f.triangles_stored, f.triangles_shown, f.mesh_count, f.node_count);
-    return f.write(dir, "land", "make_land") && land::write_poses(dir);
+    return f.write(dir, "land", "make_land") && land::write_poses(dir) && land::write_life(dir);
 }
 
 // With its pictures, which are painted meanwhile: neither needs anything of the other.
