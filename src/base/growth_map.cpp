@@ -12,13 +12,13 @@ namespace {
 constexpr std::array<char, 8> kSign = {'v', 'k', 'g', 'r', 'o', 'w', '0', '1'};
 constexpr int kMostPieces = 512;                    // 16 km along each side
 constexpr size_t kMostKinds = 255, kMostMeshes = 4096;
-constexpr size_t kMostThings = 1u << 22;
+constexpr size_t kMostThings = 1u << 22, kMostNames = 256;
 constexpr float kFarthest = 100'000, kMostTall = 8, kMostReach = 1000;
 
 struct Head {
     std::array<char, 8> sign;
     glm::ivec2 corner, pieces;
-    uint32_t kinds, meshes, mixed, things, ground, unused;
+    uint32_t kinds, meshes, mixed, things, ground, names;
 };
 static_assert(sizeof(Head) == 48 && sizeof(GrowthKind) == 76 && sizeof(GrowthThing) == 64 && std::is_trivially_copyable_v<GrowthKind>);
 
@@ -44,6 +44,13 @@ size_t piece_of(const GrowthMap& map, glm::vec2 at)
 glm::vec2 stands_at(const GrowthThing& thing) { return {thing.rows[0].w, thing.rows[2].w}; }
 
 }   // namespace
+
+GrowthName growth_name(std::string_view text)
+{
+    GrowthName name = {};
+    std::copy_n(text.begin(), std::min(text.size(), name.size() - 1), name.begin());
+    return name;
+}
 
 float growth_tall(const GrowthMap& map, glm::vec2 at)
 {
@@ -113,10 +120,11 @@ std::string growth_problem(const GrowthMap& map, size_t meshes)
             const glm::vec3 x(t.rows[0].x, t.rows[1].x, t.rows[2].x), y(t.rows[0].y, t.rows[1].y, t.rows[2].y), z(t.rows[0].z, t.rows[1].z, t.rows[2].z);
             if (!(std::abs(glm::dot(x, glm::cross(y, z))) > 1e-9f)) return bad("it is flat");
             if (piece_of(map, stands_at(t)) != p) return bad("it stands in another piece");
-            if (t.mesh >= map.meshes.size()) return bad("without a mesh");
+            if (t.mesh >= map.meshes.size() || t.name >= map.names.size()) return bad("without a mesh or a name");
             if (!(t.sways >= 0 && t.sways <= 4) || !(t.reach > 0 && t.reach <= kMostReach)) return bad("impossible numbers");
         }
     }
+    if (map.names.size() > kMostNames || std::ranges::any_of(map.names, [](const GrowthName& name) { return name.back() != 0; })) return "names without an end";
     if (map.ground >= meshes) return "it stands on a mesh that is not there";
     for (const uint32_t mesh : map.meshes) if (mesh >= meshes) return std::format("mesh {} of {}", mesh, meshes);
     for (size_t i = 0; i < map.kinds.size(); ++i) {
@@ -147,9 +155,9 @@ std::vector<uint8_t> growth_bytes(const GrowthMap& map)
         out.insert(out.end(), bytes, bytes + many * sizeof(*from));
     };
     const Head head = {kSign, map.corner, map.pieces, static_cast<uint32_t>(map.kinds.size()), static_cast<uint32_t>(map.meshes.size()),
-                       static_cast<uint32_t>(map.cells.size() / (kGrowthPiece * kGrowthPiece)), static_cast<uint32_t>(map.things.size()), map.ground, 0};
+                       static_cast<uint32_t>(map.cells.size() / (kGrowthPiece * kGrowthPiece)), static_cast<uint32_t>(map.things.size()), map.ground, static_cast<uint32_t>(map.names.size())};
     put(&head, 1);
-    put(map.kinds.data(), map.kinds.size()), put(map.meshes.data(), map.meshes.size()), put(map.piece.data(), map.piece.size());
+    put(map.kinds.data(), map.kinds.size()), put(map.meshes.data(), map.meshes.size()), put(map.names.data(), map.names.size()), put(map.piece.data(), map.piece.size());
     put(map.cells.data(), map.cells.size()), put(map.tall.data(), map.tall.size()), put(map.lean.data(), map.lean.size());
     put(map.first_thing.data(), map.first_thing.size()), put(map.things.data(), map.things.size());
     return out;
@@ -162,7 +170,7 @@ std::string growth_parse(std::span<const uint8_t> bytes, GrowthMap& out)
     std::memcpy(&head, bytes.data(), sizeof(head));
     bytes = bytes.subspan(sizeof(head));
     if (head.sign != kSign) return "it is no map of what grows, or one of another version";
-    if (head.pieces.x < 1 || head.pieces.y < 1 || head.pieces.x > kMostPieces || head.pieces.y > kMostPieces || head.kinds > kMostKinds || head.meshes > kMostMeshes || head.mixed > count(head.pieces) || head.things > kMostThings) {
+    if (head.pieces.x < 1 || head.pieces.y < 1 || head.pieces.x > kMostPieces || head.pieces.y > kMostPieces || head.kinds > kMostKinds || head.meshes > kMostMeshes || head.mixed > count(head.pieces) || head.things > kMostThings || head.names > kMostNames) {
         return "impossible sizes";
     }
     GrowthMap map = {.corner = head.corner, .pieces = head.pieces, .ground = head.ground};
@@ -175,7 +183,7 @@ std::string growth_parse(std::span<const uint8_t> bytes, GrowthMap& out)
         bytes = bytes.subspan(size);
         return true;
     };
-    if (!take(map.kinds, head.kinds) || !take(map.meshes, head.meshes) || !take(map.piece, count(head.pieces)) || !take(map.cells, size_t{head.mixed} * kGrowthPiece * kGrowthPiece) ||
+    if (!take(map.kinds, head.kinds) || !take(map.meshes, head.meshes) || !take(map.names, head.names) || !take(map.piece, count(head.pieces)) || !take(map.cells, size_t{head.mixed} * kGrowthPiece * kGrowthPiece) ||
         !take(map.tall, count(corners(head.pieces, kTallEvery))) || !take(map.lean, count(corners(head.pieces, kLeanEvery))) ||
         !take(map.first_thing, count(head.pieces) + 1) || !take(map.things, head.things)) {
         return "it ends too early";

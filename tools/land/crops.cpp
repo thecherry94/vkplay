@@ -135,18 +135,18 @@ MeshData crop(Crop kind, float size, uint64_t seed, float density, vec2 gap)
                 const int n = static_cast<int>(std::lround(size * std::sqrt(per_metre * density)));
                 for (int i = 0; i < n * n; ++i) plant(size * vec3((static_cast<float>(i % n) + rng.unit()) / static_cast<float>(n) - 0.5f, 0, (static_cast<float>(i / n) + rng.unit()) / static_cast<float>(n) - 0.5f));
             };
-            cells(150, [&](vec3 at) {
+            cells(kind == Crop::Mown ? 100.0f : 150.0f, [&](vec3 at) {
                 for (int i = 0; i < 6; ++i) {
                     const float a = rng.in(0, 2 * kPi), high = rng.in(0.035f, 0.075f);
                     const vec3 root = at + vec3(rng.in(-0.02f, 0.02f), 0, rng.in(-0.02f, 0.02f)), top = root + vec3(std::cos(a) * 0.35f * high, high, std::sin(a) * 0.35f * high);
                     leaf(m, {root, top}, a, 0.0036f * wider, column(rng, StubBlades, 5), false, false);
                 }
             });
-            cells(220, [&](vec3 at) {
+            cells(kind == Crop::Mown ? 480.0f : 220.0f, [&](vec3 at) {              // where the hay is gone it has begun to grow again
                 const float a = rng.in(0, 2 * kPi), high = rng.in(0.05f, 0.12f);
                 leaf(m, bow(at, a, high, high * rng.in(0.2f, 0.9f), 0.15f, 2), a, 0.0040f * wider, column(rng, GreenBlades, 3), true, false);
             });
-            cells(kind == Crop::Hay ? 170.0f : 60.0f, [&](vec3 at) { lying(m, rng, at + vec3(0, 0.006f, 0), rng.in(0.05f, 0.16f), 0.0026f * wider, 0.03f, rng.unit() < 0.6f ? HayPale : HayGreen); });
+            cells(kind == Crop::Hay ? 170.0f : 22.0f, [&](vec3 at) { lying(m, rng, at + vec3(0, 0.006f, 0), rng.in(0.05f, 0.16f), 0.0026f * wider, 0.03f, rng.unit() < 0.6f ? HayPale : HayGreen); });
             break;
         }
     }

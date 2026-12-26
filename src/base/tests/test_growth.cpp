@@ -74,6 +74,7 @@ GrowthMap made_up()
     }
     growth_put(map, things);
     for (size_t i = 0; i < map.lean.size(); ++i) map.lean[i] = {static_cast<int8_t>(i * 13 % 90), static_cast<int8_t>(-static_cast<int>(i * 7 % 60))};
+    map.names = {growth_name("something that grows")};
     return map;
 }
 
@@ -271,7 +272,7 @@ void test_files()
     int refused = 0, used = 0;
     for (int i = 0; i < 3000; ++i) {
         std::vector<uint8_t> hurt = bytes;
-        const size_t head = std::min<size_t>(bytes.size(), 48 + map.kinds.size() * sizeof(GrowthKind) + map.meshes.size() * 4 + map.piece.size() * 4);
+        const size_t head = std::min<size_t>(bytes.size(), 48 + map.kinds.size() * sizeof(GrowthKind) + map.meshes.size() * 4 + 16 + map.piece.size() * 4);
         for (uint32_t k = 0; k < 1 + rng() % 3; ++k) hurt[(rng() % 4 ? rng() % head : rng() % hurt.size())] = static_cast<uint8_t>(rng());
         if (rng() % 10 == 0) hurt.resize(rng() % hurt.size());
         GrowthMap read;

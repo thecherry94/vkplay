@@ -6,10 +6,11 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <cstdint>
-#include <filesystem>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // book-begin: growth-kind
@@ -40,8 +41,11 @@ struct GrowthThing {
     glm::vec4 rows[3] = {};                     // its place, as the upper three rows of a matrix
     uint32_t mesh = 0;                          // in GrowthMap::meshes
     float sways = 0, reach = 60;                // from so many metres on nobody misses it
-    uint32_t unused = 0;
+    uint32_t name = 0;                          // in GrowthMap::names
 };
+
+using GrowthName = std::array<char, 16>;         // ends with a 0
+GrowthName growth_name(std::string_view text);   // as much of it as fits
 
 struct GrowthMap {
     glm::ivec2 corner = {}, pieces = {};        // where it begins, in whole metres, and how many pieces it has, along x and z
@@ -52,6 +56,7 @@ struct GrowthMap {
     std::vector<uint8_t> tall;                  // at the corners of a grid: (pieces.x * 8 + 1) in a row
     std::vector<glm::i8vec2> lean;              // likewise, (pieces.x * 4 + 1) in a row; 127: a metre aside for each metre of height
     std::vector<GrowthThing> things;            // sorted by the piece they stand in
+    std::vector<GrowthName> names;              // what they are, for whoever checks the land
     std::vector<uint32_t> first_thing;          // for each piece where its own begin, and at the end how many there are
     uint32_t ground = 0;                        // the mesh on which all of it stands, in the order of the model's file
     float farthest = 0;                         // the largest reach of all things; not in the file

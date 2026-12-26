@@ -72,12 +72,12 @@ void meadow_colours(const char* name)
 {
     static constexpr vec3 swatches[16] = {      // in the order of Swatch in plants.h
         {0.72f, 0.72f, 0.66f}, {0.78f, 0.56f, 0.015f}, {0.70f, 0.36f, 0.010f}, {0.40f, 0.16f, 0.25f}, {0.38f, 0.10f, 0.36f}, {0.13f, 0.09f, 0.42f},     // petals
-        {0.13f, 0.23f, 0.045f}, {0.35f, 0.305f, 0.185f}, {0.34f, 0.275f, 0.245f}, {0.40f, 0.365f, 0.255f}, {0.26f, 0.33f, 0.15f}, {0.12f, 0.19f, 0.05f},    // stalks and heads
-        {0.36f, 0.12f, 0.065f}, {0.185f, 0.115f, 0.060f}, {0.250f, 0.205f, 0.130f}, {0.10f, 0.20f, 0.03f}};      // rust; a dead leaf, old straw
+        {0.14f, 0.29f, 0.095f}, {0.35f, 0.305f, 0.185f}, {0.34f, 0.275f, 0.245f}, {0.40f, 0.365f, 0.255f}, {0.26f, 0.33f, 0.15f}, {0.13f, 0.25f, 0.095f},    // stalks and heads
+        {0.36f, 0.12f, 0.065f}, {0.185f, 0.115f, 0.060f}, {0.250f, 0.205f, 0.130f}, {0.11f, 0.26f, 0.080f}};      // rust; a dead leaf, old straw
     plants(name, swatches, [](int blade, float t) {
         Rng rng(static_cast<uint64_t>(blade) + 5);
         const float warm = rng.in(0, 1), light = rng.in(0.80f, 1.22f), from = rng.in(0.55f, 1.3f);
-        vec3 c = light * glm::mix(vec3(0.070f, 0.180f, 0.034f), vec3(0.150f, 0.240f, 0.036f), warm);
+        vec3 c = light * glm::mix(vec3(0.085f, 0.245f, 0.088f), vec3(0.165f, 0.310f, 0.092f), warm);
         c = glm::mix(vec3(0.17f, 0.19f, 0.075f), c, ramp(0.0f, 0.35f, t));                      // pale where no light gets to it
         c = glm::mix(c, vec3(0.42f, 0.33f, 0.13f), 0.8f * ramp(from, from + 0.25f, t));         // some tips are dry
         if (blade >= 28) c = glm::mix(vec3(0.27f, 0.20f, 0.09f), vec3(0.47f, 0.37f, 0.17f), t) * light;
@@ -88,17 +88,17 @@ void meadow_colours(const char* name)
 void crop_colours(const char* name)
 {
     static constexpr vec3 swatches[16] = {      // in the order of Tint in crops.cpp
-        {0.120f, 0.185f, 0.070f}, {0.175f, 0.225f, 0.100f}, {0.29f, 0.28f, 0.12f}, {0.38f, 0.34f, 0.16f}, {0.46f, 0.41f, 0.21f}, {0.115f, 0.185f, 0.055f},    // wheat, barley, awns, maize
+        {0.150f, 0.205f, 0.072f}, {0.205f, 0.245f, 0.100f}, {0.29f, 0.28f, 0.12f}, {0.38f, 0.34f, 0.16f}, {0.46f, 0.41f, 0.21f}, {0.115f, 0.185f, 0.055f},    // wheat, barley, awns, maize
         {0.38f, 0.33f, 0.175f}, {0.200f, 0.225f, 0.100f}, {0.260f, 0.220f, 0.135f}, {0.190f, 0.300f, 0.055f}, {0.130f, 0.050f, 0.048f}, {0.130f, 0.215f, 0.120f},            // hay: pale, green, grey; from here on gardens (home.h): lettuce, green and red, cabbage
         {0.078f, 0.165f, 0.032f}, {0.045f, 0.105f, 0.028f}, {0.500f, 0.030f, 0.022f}, {0.560f, 0.150f, 0.260f}};      // leaves, darker ones, pelargoniums, peonies
     plants(name, swatches, [](int blade, float t) {
         Rng rng(static_cast<uint64_t>(blade) + 205);
         const float u = rng.unit(), light = rng.in(0.85f, 1.15f);
-        if (blade < 10) return light * glm::mix(glm::mix(vec3(0.072f, 0.140f, 0.058f), vec3(0.100f, 0.165f, 0.060f), u), vec3(0.32f, 0.26f, 0.12f), blade == 9 ? 0.8f : 0.8f * ramp(0.80f, 1.0f, t));     // wheat
+        if (blade < 10) return light * glm::mix(glm::mix(vec3(0.097f, 0.160f, 0.060f), vec3(0.135f, 0.190f, 0.062f), u), vec3(0.32f, 0.26f, 0.12f), blade == 9 ? 0.8f : 0.8f * ramp(0.80f, 1.0f, t));     // wheat
         if (blade < 18) return light * glm::mix(vec3(0.150f, 0.180f, 0.060f), vec3(0.34f, 0.28f, 0.125f), saturate(0.2f + 0.6f * u + 0.5f * t));                                                      // barley turns
         if (blade < 24) return light * glm::mix(vec3(0.095f, 0.170f, 0.040f), glm::mix(vec3(0.062f, 0.140f, 0.030f), vec3(0.100f, 0.180f, 0.034f), u), ramp(0.0f, 0.3f, t));                               // maize
         if (blade < 29) return light * glm::mix(glm::mix(vec3(0.38f, 0.33f, 0.175f), vec3(0.180f, 0.220f, 0.072f), (0.35f + 0.5f * u) * ramp(0.1f, 0.8f, t)), vec3(0.30f, 0.22f, 0.11f), 0.8f * ramp(0.90f, 0.97f, t));      // stubs
-        return light * glm::mix(vec3(0.20f, 0.22f, 0.085f), vec3(0.120f, 0.215f, 0.045f), ramp(0.0f, 0.4f, t));
+        return light * glm::mix(vec3(0.17f, 0.24f, 0.090f), vec3(0.105f, 0.255f, 0.080f), ramp(0.0f, 0.4f, t));
     }, 0.5f);
 }
 
@@ -311,7 +311,7 @@ void materials(bool of_a_tree)
                        {.name = "crack", .color = vec3(0.022f, 0.020f, 0.018f)},
                        {.name = "water", .color = vec3(0.020f, 0.028f, 0.018f), .roughness = 0.08f},
                        {.name = "hay", .color = vec3(0.42f, 0.33f, 0.155f)},
-                       {.name = "corn from afar", .base = "land_crops.png", .both_sides = true, .leaf = 0.5f, .leaf_tint = kThroughLeaves, .bare = true},
+                       {.name = "corn from afar", .base = "land_crops.png", .both_sides = true, .bare = true},
                        {.name = "near cover", .base = "land_near.jpg", .bare = true},
                        {.name = "far cover", .base = "land_far.jpg", .bare = true}}) {
         m.sheltered = true;

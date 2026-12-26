@@ -123,7 +123,6 @@ struct Chooser {
 };
 
 constexpr uint64_t kThings = uint64_t{1} << 63;
-const GrowthThing& thing_of(const GrowthMap& map, const GrownSquare& square) { return map.things[square.place & ~kThings]; }
 
 void choose_things(const GrowthMap& map, glm::vec2 eye, std::vector<GrownSquare>& out)
 {
@@ -144,7 +143,8 @@ void choose_things(const GrowthMap& map, glm::vec2 eye, std::vector<GrownSquare>
 
 }   // namespace
 
-float growth_sways(const GrowthMap& map, const GrownSquare& square) { return square.kind == kSmallThing ? thing_of(map, square).sways : map.kinds[square.kind].sways; }
+const GrowthThing& growth_thing(const GrowthMap& map, const GrownSquare& square) { return map.things[square.place & ~kThings]; }
+float growth_sways(const GrowthMap& map, const GrownSquare& square) { return square.kind == kSmallThing ? growth_thing(map, square).sways : map.kinds[square.kind].sways; }
 
 std::vector<GrowthGrid> growth_grids(const GrowthMap& map)
 {
@@ -266,7 +266,7 @@ GrowthGround growth_ground(const GrowthMap& map, const ModelData& data, uint32_t
 glm::mat4 growth_upright(const GrowthMap& map, const GrownSquare& square, float height, glm::vec2 slope)
 {
     if (square.kind == kSmallThing) {
-        const glm::vec4* const r = thing_of(map, square).rows;
+        const glm::vec4* const r = growth_thing(map, square).rows;
         return glm::transpose(glm::mat4(r[0], r[1], r[2], glm::vec4(0, 0, 0, 1)));
     }
     const GrowthKind& kind = map.kinds[square.kind];

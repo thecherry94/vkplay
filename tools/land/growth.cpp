@@ -39,6 +39,9 @@ uint8_t what_grows(vec2 at, const Around& around)
     const auto meadow = [&] { return static_cast<uint8_t>(1 + static_cast<int>(growing_at(at))); };
     if (across < 1.80f + 0.30f * noise2(at / 1.7f, 0, 0, 67)) return 0;
     const Ground ground = around.tended ? ground_at(at) : Ground::Wild;
+    if (around.tended && ground != Ground::Built && ground != Ground::Yard) {        // a strip between a wall and a yard: there is a door, and people go in and out
+        for (const vec2 off : {vec2(1.2f, 0), {-1.2f, 0}, {0, 1.2f}, {0, -1.2f}}) if (ground_at(at + off) == Ground::Built && ground_at(at - off) == Ground::Yard) return 0;
+    }
     if (ground == Ground::Lawn) return road > 0.45f ? 1 + kLawn : 0;
     if (ground == Ground::Orchard) return road > 0.45f && clear_of_sites(at, 0.7f) ? meadow() : 0;
     if (ground != Ground::Wild || road <= 0.2f || !clear_of_sites(at, 0.7f)) return 0;
@@ -48,7 +51,7 @@ uint8_t what_grows(vec2 at, const Around& around)
     const Acre acre = field_at(at);
     if (acre.crop == Crop::Meadow || acre.edge < 1.2f) return meadow();
     if (road < 0.8f) return meadow();                       // a single metre may touch a verge
-    if (road < kLeftToRoads + 0.5f) return 0;
+    if (road < kLeftToRoads + 0.5f) return from_walked_roads(at) < road + 4 ? 0 : meadow();       // only where people walk a road has a verge of its own
     if (around.tended && !clear_of_houses(at, 0.5f)) return meadow();
     if (across < 2.4f) return 0;
     return static_cast<uint8_t>(number_of(acre.crop, acre.crosses));
@@ -92,6 +95,17 @@ bool write_growth(const std::filesystem::path& dir)
             }
         }
     });
+    // Single metres of corn between other things: its squares lie askew, and might miss them. There is grass instead.
+    const std::vector<uint8_t> sown = what;
+    for (int z = 1; z + 1 < kDeep; ++z) {
+        for (int x = 1; x + 1 < kWide; ++x) {
+            const size_t at = static_cast<size_t>(z) * kWide + static_cast<size_t>(x);
+            if (sown[at] <= 1 + kLawn) continue;
+            int same = 0;
+            for (int j = -1; j <= 1; ++j) for (int i = -1; i <= 1; ++i) same += sown[at + static_cast<size_t>(j * kWide + i)] == sown[at];
+            if (same < 6) what[at] = static_cast<uint8_t>(1 + static_cast<int>(growing_at(vec2(kGrowsFrom) + vec2(x, z) + 0.5f)));
+        }
+    }
     GrowthMap map = growth_map_of(kGrowsFrom, kGrowsPieces, what);
     const auto corners = [&](int every, const auto& write) {
         const int row = kWide / every + 1, rows = kDeep / every + 1;
@@ -135,7 +149,11 @@ bool write_growth(const std::filesystem::path& dir)
         if (reach == 0) return;
         const auto [found, isnew] = number.try_emplace(mesh, static_cast<uint32_t>(map.meshes.size()));
         if (isnew) map.meshes.push_back(static_cast<uint32_t>(mesh));
+        const auto called = std::ranges::find(map.names, growth_name(name));
+        const auto name_number = static_cast<uint32_t>(called - map.names.begin());
+        if (called == map.names.end()) map.names.push_back(growth_name(name));
         things.push_back(thing_of(place, found->second, sways, reach));
+        things.back().name = name_number;
     });
     growth_put(map, std::move(things));
     map.ground = static_cast<uint32_t>(g_ground_mesh);

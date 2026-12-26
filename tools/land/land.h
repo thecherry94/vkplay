@@ -147,7 +147,7 @@ struct Acre {
 inline constexpr vec2 kRowsRun(0.90230f, 0.43110f);      // rows of most fields
 inline constexpr float kSwathsApart = 6.5f;          // of hay, in metres
 Acre field_at(vec2 at);
-inline constexpr vec3 kMeadowSheet(0.053f, 0.064f, 0.022f);      // of all six kinds together (sheet_color)
+inline constexpr vec3 kMeadowSheet(0.056f, 0.075f, 0.028f);      // of all six kinds together (sheet_color)
 vec3 field_color(vec2 at);
 
 inline constexpr float kNearCover = 1600, kFarCover = 13400;    // metres that the pictures of the land from above are wide

@@ -39,6 +39,7 @@ struct GrowthGrid {
 };
 std::vector<GrowthGrid> growth_grids(const GrowthMap& map);
 float growth_sways(const GrowthMap& map, const GrownSquare& square);
+const GrowthThing& growth_thing(const GrowthMap& map, const GrownSquare& square);        // only of a small thing
 
 // All squares and small things around `eye`, sorted by their place. mistake: one of those above.
 void growth_squares(const GrowthMap& map, const std::vector<GrowthGrid>& grids, glm::vec2 eye, const GrowthReach& reach, std::vector<GrownSquare>& out, int mistake = 0);

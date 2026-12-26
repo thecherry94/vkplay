@@ -3,6 +3,7 @@
 // --catch damages the scene first; then something must be noticed.
 #include "scene_checks.h"
 
+#include "base/growing.h"
 #include "base/sway.h"
 
 #include <algorithm>
@@ -586,6 +587,49 @@ void check_farms(const ModelData& m, const RayScene& scene)
 }
 // book-end: farms
 
+// What the map says (base/growth_map.h) as things that stand there, so that all of it can be looked at: each square metre between the meadow and the hamlet, and everything small.
+void plant(ModelData& m)
+{
+    const GrowthMap& map = *m.growth;
+    const GrowthGround ground = growth_ground(map, m, map.ground, mat4(1));
+    const std::vector<GrowthGrid> grids = growth_grids(map);
+    std::vector<GrownSquare> squares;
+    growth_squares(map, grids, {-20, -350}, {.fine = 700, .middle = 701, .far = 720}, squares);
+    const auto put = [&](const GrownSquare& s) {
+        const std::string name = s.kind == kSmallThing ? map.names[growth_thing(map, s).name].data() : "";
+        NodeData n = {.mesh = s.mesh, .first_instance = static_cast<uint32_t>(m.instances.size()), .world = growth_stands(map, s, ground), .sways = growth_sways(map, s)};
+        n.name = s.kind == kSmallThing ? (name.starts_with("corn beside") ? "crop" : name) : s.kind < 6 ? "meadow" : s.kind == 6 ? "short grass" : "crop";
+        for (uint32_t k = 0; k < m.meshes[n.mesh].primitive_count; ++k) m.instances.push_back({.primitive = m.meshes[n.mesh].first_primitive + k, .world = n.world});
+        m.nodes.push_back(std::move(n));
+    };
+    for (const GrownSquare& s : squares) if (s.size == 0 && s.kind != kSmallThing) put(s);
+    GrowthMap all = map;                // and all things, however small
+    for (GrowthThing& t : all.things) t.reach = 1000;
+    all.farthest = 1000;
+    growth_squares(all, grids, {-20, -350}, {.fine = 1, .middle = 2, .far = 4}, squares);
+    for (const GrownSquare& s : squares) if (s.kind == kSmallThing) put(s);
+}
+
+// Whether one place anywhere needs more plants than there is room for.
+void check_places(const GrowthMap& map)
+{
+    const std::vector<GrowthGrid> grids = growth_grids(map);
+    std::vector<GrownSquare> squares;
+    size_t most = 0;
+    vec2 where(0);
+    const vec2 low = vec2(map.corner) + 60.0f, wide = vec2(map.pieces * kGrowthPiece) - 120.0f;
+    for (int i = 0; i < 1600; ++i) {
+        // Places that are spread evenly; two in three of them where there are roads and houses, or along the track.
+        const vec2 share(std::fmod(0.5f + 0.7548777f * static_cast<float>(i), 1.0f), std::fmod(0.5f + 0.5698403f * static_cast<float>(i), 1.0f));
+        const vec2 eye = i % 3 == 0 ? low + share * wide : i % 3 == 1 ? vec2(-400, -1010) + share * vec2(900, 560) : vec2(-60, -720) + share * vec2(120, 800);
+        growth_squares(map, grids, eye, {}, squares);
+        const size_t many = static_cast<size_t>(std::ranges::count_if(squares, [&](const GrownSquare& s) { return growth_sways(map, s) > 0; }));
+        if (many > most) most = many, where = eye;
+    }
+    log_info("at most {} squares and small things grow around one place, at ({:.0f}, {:.0f})", most, where.x, where.y);
+    if (most > kMostGrown) problem("{} squares grow around ({:.0f}, {:.0f}), and there is room for {}", most, where.x, where.y, kMostGrown);
+}
+
 bool damage(ModelData& m, const std::string& what)
 {
     const auto one = [&](const std::string& name) { return std::ranges::find(m.nodes, name, &NodeData::name); };
@@ -673,9 +717,13 @@ int main(int argc, char** argv)
     const std::filesystem::path file = argv[1];
     ModelData model;
     if (!load_quietly(file, "land_check" + (caught.empty() ? "" : "_" + caught) + ".log", model)) return 1;
+    growth_read(file, model);
+    if (caught.empty()) check_cost(model);
+    if (caught.empty() && model.growth) check_places(*model.growth);
+    if (model.growth) plant(model);
     if (!caught.empty() && !damage(model, caught)) return 2;
     const auto asks = [&](std::initializer_list<const char*> about) { return caught.empty() || std::ranges::any_of(about, [&](const char* one) { return caught == one; }); };
-    if (asks({"heavy"})) check_cost(model);
+    if (caught == "heavy") check_cost(model);
     if (asks({})) check_materials(model, 0.0f);
     if (asks({"gap", "twice"})) check_carpet(model);
     if (asks({"inside_out"})) check_solids(model);

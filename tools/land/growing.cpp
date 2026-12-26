@@ -18,8 +18,8 @@ constexpr int kMaize = 11;
 // book-begin: sheet-colours
 // What the land is painted with where nothing stands on it, and below squares that are thinner: how much of the light that falls on each kind comes back, in the mean of a look from
 // above and three from 20 degrees over the ground. Measured with tools/measure/canopy.py; a field's own leaves are two to three times as bright, but most of the light that gets in among them stays there.
-constexpr std::array<vec3, kGrowing> kSheets = {vec3(0.050f, 0.062f, 0.021f), {0.057f, 0.066f, 0.025f}, {0.045f, 0.062f, 0.019f}, {0.059f, 0.066f, 0.025f}, {0.057f, 0.066f, 0.019f}, {0.052f, 0.061f, 0.021f}, {0.058f, 0.066f, 0.025f},
-                                                {0.082f, 0.077f, 0.034f}, {0.082f, 0.077f, 0.034f}, {0.091f, 0.079f, 0.037f}, {0.040f, 0.049f, 0.024f}, {0.056f, 0.067f, 0.029f}};
+constexpr std::array<vec3, kGrowing> kSheets = {vec3(0.053f, 0.073f, 0.028f), {0.059f, 0.077f, 0.031f}, {0.048f, 0.077f, 0.028f}, {0.061f, 0.075f, 0.030f}, {0.059f, 0.078f, 0.025f}, {0.054f, 0.072f, 0.027f},
+                                                {0.061f, 0.075f, 0.029f}, {0.085f, 0.088f, 0.038f}, {0.090f, 0.089f, 0.039f}, {0.097f, 0.081f, 0.039f}, {0.051f, 0.056f, 0.027f}, {0.082f, 0.079f, 0.041f}};
 // book-end: sheet-colours
 
 }   // namespace
@@ -65,7 +65,7 @@ bool write_field(int kind, int size, vec3 ground, const std::filesystem::path& d
     ModelFile& f = file();
     const float wide = (size == 2 ? 2 : 3) * grown_size(kind, std::clamp(size, 1, 2)).metres;
     f.material({.name = "floor", .color = ground.x > 1 ? sheet_color(kind) : glm::max(ground, vec3(0)), .roughness = 1, .bare = true});
-    f.object("ground", {{ground.x < 0 ? "soil" : "floor", finish(sheet(8, 8, [](float u, float v) { return vec3(60 * u - 30, 0, 30 - 60 * v); }, [](float u, float v) { return vec2(u, v) * 30.0f; }))}});
+    f.object("ground", {{ground.x >= 0 ? "floor" : kind < kFirstCrop ? "soil" : kind < kFirstCrop + 2 ? "cut grass" : "field soil", finish(sheet(8, 8, [](float u, float v) { return vec3(60 * u - 30, 0, 30 - 60 * v); }, [](float u, float v) { return vec2(u, v) * 30.0f; }))}});
     if (size < 3) {
         const GrownSize of = grown_size(kind, size);
         std::vector<int> made;
