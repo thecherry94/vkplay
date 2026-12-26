@@ -369,4 +369,5 @@ def main():
         beside(out)
 
 
-main()
+if __name__ == "__main__":
+    main()
