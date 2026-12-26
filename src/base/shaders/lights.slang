@@ -133,10 +133,15 @@ uint tries(LightListRef list) { return min(list.candidates, MAX_LIGHT_CANDIDATES
 // weighing it against that ray: the chance per solid angle that it looks at
 // this point, times the number of points it looks at. 0 if it never does.
 // Weights may be any numbers, as long as both sides use the same ones.
-public float light_claim(LightListRef list, Hit hit, PathSurface p, float3 origin, uint mistake)
+// bodies: there may be things that are the body of a free lamp (body_claim). A shader for scenes without such lamps says false, and has less to remember.
+public float light_claim(LightListRef list, Hit hit, PathSurface p, float3 origin, bool bodies, uint mistake)
 {
     const uint first = list.first[hit.instance];
-    if (first >= kLightBodies) return first == kNoLight || list.free.count == 0 || mistake == kBodyTwice ? 0 : body_claim(f16tof32(first & 0xffff), origin, p.position, p.geometric_normal);
+    if (!bodies && first >= kLightBodies) return 0;
+    if (bodies && first >= kLightBodies) {
+        if (first == kNoLight || list.free.count == 0 || mistake == kBodyTwice) return 0;
+        return body_claim(unpackHalf2x16ToFloat(first & 0xffff).x, origin, p.position, p.geometric_normal);
+    }
     const LightTriangle t = list.lights[first + hit.triangle];
     const float density = claimed_density(list, t, mistake) * region_factor(list, first + hit.triangle, origin);
     return tries(list) * per_solid_angle(density, p.position - origin, p.geometric_normal, mistake);

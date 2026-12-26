@@ -276,7 +276,7 @@ const char* usage_text()
            "\n"
            "Keys in a window: hold the right mouse button to look; W A S D move, Shift is faster, Esc\n"
            "closes, F1 hides the panel. F switches between flying and walking. Flying: E and Q go up\n"
-           "and down, the mouse wheel changes the speed. On foot: Space jumps, C kneels.\n"
+           "and down, the mouse wheel changes the speed. On foot: Space jumps, C kneels. L is a torch.\n"
            "\n"
            "Exit codes: 0 ok, 1 runtime failure, 2 bad command line, 3 validation errors.\n";
 }

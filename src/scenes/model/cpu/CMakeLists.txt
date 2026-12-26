@@ -59,7 +59,7 @@ vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/realtime_paths.slang cs_pat
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/clear_paths.slang cs_clear)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/free_light.slang cs_free_light)
 vkplay_shader_on_cpu(realtime_on_cpu ${CMAKE_SOURCE_DIR}/src/base/shaders/free_cells.slang cs_free_blocks cs_free_cells)
-vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/realtime_compose.slang cs_first_mirrors cs_shrink_mirrors cs_compose)
+vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/realtime_compose.slang cs_first_mirrors cs_shrink_mirrors cs_compose cs_lay_over)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/denoise.slang cs_accumulate cs_repair cs_filter cs_sun)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/moving_shadows.slang cs_shadow_tiles cs_shadow_ways cs_shadow_widen cs_shadow_remember
     cs_shadow_left cs_shadow_even cs_shadow_lay)

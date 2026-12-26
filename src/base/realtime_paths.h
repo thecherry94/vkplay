@@ -84,7 +84,10 @@ struct LightSignals {
     // R16G16B16A16_SFLOAT, as the other.
     GpuImage lost_light;        // rgb: of the diffuse and the specular light together, each as much as the material makes of it
     GpuImage whole_light;       // rgb: what diffuse_light and specular_light hold, put together in the same way
-    GpuImage free_light;        // rgb: what lamps that travel and vanish bring to the surface, as it comes back from it (free_light.slang). Written only while there are some
+    // Lamps that travel and vanish (free_light.slang), as their light comes back from the surface. They exist once there has been one.
+    GpuImage free_light;        // rgb: light that is added to all other
+    GpuImage free_over;         // rgb: light for `free_calm`, without shadows; a: see there. This and the next only with RealtimeSettings::free_apart
+    GpuImage free_calm;         // rgb: light to be laid over the enlarged picture, a: 0
     GpuImage shadow_way;        // xy: where that shadow was a frame ago, in pixels from here; z: metres to the thing that casts it, or 0
 };
 constexpr float kSkyDistance = 60000.0f;   // SKY_DISTANCE in realtime_paths.slang
@@ -95,6 +98,7 @@ struct RealtimeSettings {
     uint32_t more_for_metal = 5;    // and so many more if it goes from metal to metal at once; at most kMaxMoreForMetal
     bool sky_ray = true;            // from the visible surface, one ray to a bright part of the sky
     bool free_lamps = false;        // there are lamps that travel and vanish: a ray more from each surface
+    bool free_apart = false;        // the light of the brightest of them does not go to the denoiser, but into LightSignals::free_calm (realtime_lay_over)
     bool panes = false;             // there is thin glass in the scene (cs_find_panes, cs_panes)
     bool mirrors = true;            // look through smooth surfaces (cs_mirrors)
     uint32_t mirror_blur = 16;      // looks aside per pixel for what the surface's tiny facets add; 0: exact mirrors
@@ -181,7 +185,8 @@ struct RealtimePaths {
     bool two_shaders = false;                                    // in the frame before
     bool patient = true;                                         // wait for them, so that every run has the same pictures. A window does not
     std::map<uint32_t, VkPipeline> free_light;                   // by those features that it asks for
-    VkPipeline compose = VK_NULL_HANDLE;
+    VkPipeline compose = VK_NULL_HANDLE, lay_over = VK_NULL_HANDLE;     // the second once it is asked for
+    bool lays_over = false;                // this frame does
     VkPipeline first_mirrors = VK_NULL_HANDLE, shrink_mirrors = VK_NULL_HANDLE;
     VkSampler between = VK_NULL_HANDLE;
     GpuBuffer frames[kFramesInFlight];     // RealtimeFrame; for the paths a uniform buffer, for realtime_compose behind an address
@@ -223,6 +228,10 @@ void realtime_paths_prepare(Gpu& gpu, RealtimePaths& paths, uint32_t features, b
 void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, uint32_t slot, const PathScene& scene,
                          const GBuffer& gbuffer, const GpuImage& hdr, const ViewRays& view, const PathLight& light,
                          uint32_t frame, const RealtimeSettings& settings, const std::function<void()>& first = {});
+
+// Fills LightSignals::free_calm, if this frame has light that goes past the denoiser, and returns it; else null. In the same frame, after everything that lies between the camera and the surfaces has been
+// added to `hdr` (fog, steam), which says in alpha how much of them is still seen. Whoever enlarges the picture lays it over.
+const GpuImage* realtime_lay_over(RealtimePaths& paths, VkCommandBuffer cmd, uint32_t slot, const GBuffer& gbuffer, const GpuImage& hdr);
 
 // The light that realtime_compose uses: the signals as they are, or what a
 // filter made of them. history: frames in alpha, for debug view 15.

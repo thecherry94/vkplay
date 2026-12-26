@@ -103,6 +103,7 @@ struct ModelSettings {
     float speed = 1.0f;         // --set animate: 0 = everything rests, 1 = as in the file
     float torch = 0;            // light of the one in the hand of whoever looks; 0: none, or it is off
     bool file_lamps = true;     // those of the file that have no triangles
+    bool lamps_apart = false;   // their light goes past the denoiser (RealtimeSettings::free_apart)
     bool glances = false;       // people look at the camera for a moment when it comes close
     bool make_way = false;      // and go round it when it stands in their way
     bool bend_unseen = false;   // also those whom nobody can see (unwatched.h)

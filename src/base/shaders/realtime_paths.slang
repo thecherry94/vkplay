@@ -362,7 +362,7 @@ float3 arriving_light(Frame f, float3 origin, float3 direction, float found, int
             distance_to_hit = min(distance(p.position, origin), SKY_DISTANCE);
             if (p.surface.metallic <= MOSTLY_METAL) i = max(i, behind);     // never back, so that the loop ends whatever a distance is
         }
-        if (has(f, kLampsInShader) || has(f, kFreeInShader)) p.emission *= lamp_weight(lamps, hit, p, origin, found, f->paths.options.z);
+        if (has(f, kLampsInShader) || has(f, kFreeInShader)) p.emission *= lamp_weight(lamps, hit, p, origin, found, has(f, kFreeInShader), f->paths.options.z);
         light += through * p.emission * lamp_through;
         if (i == bounces) break;    // beyond the last surface only the sky counts, and what glows
         float3 v = -direction;

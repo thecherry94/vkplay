@@ -192,10 +192,10 @@ float3 lamp_light(PathFrame f, PathSurface p, float3 v, float3 origin, inout Ran
 
 // How much of a lamp's light counts that a ray from `origin` found: all of it
 // if nobody chooses lamps, or if the ray comes from the camera (`found` = 0).
-float lamp_weight(LightListRef lights, Hit hit, PathSurface p, float3 origin, float found, uint mistake)
+float lamp_weight(LightListRef lights, Hit hit, PathSurface p, float3 origin, float found, bool bodies, uint mistake)
 {
-    if ((lights.candidates == 0 && lights.free.bodies == 0) || !(found > 0) || !any(p.emission > 0) || mistake == kNoLampWeight) return 1;
-    return mis_weight(found, light_claim(lights, hit, p, origin, mistake));
+    if ((lights.candidates == 0 && (!bodies || lights.free.bodies == 0)) || !(found > 0) || !any(p.emission > 0) || mistake == kNoLampWeight) return 1;
+    return mis_weight(found, light_claim(lights, hit, p, origin, bodies, mistake));
 }
 // book-end: lamps
 
@@ -370,7 +370,7 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
         }
         if (foamy) p.surface = foam_surface();
         if (f.options.w != 0 || way.mirrored || foamy) p.leaf.share = 0, p.surface.finish = kSkin;
-        light += through * p.emission * lamp_weight(f.lights, hit, p, origin, found_by_bounce, mistake);
+        light += through * p.emission * lamp_weight(f.lights, hit, p, origin, found_by_bounce, true, mistake);
         // The last surface scattered this ray to where only light counts that
         // starts there: the surroundings, or something that glows.
         if (i == bounces) break;

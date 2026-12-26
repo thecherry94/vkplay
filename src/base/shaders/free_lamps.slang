@@ -35,7 +35,8 @@ public struct FreeLampsRef {
     public uint count;          // 0: no lamps, and no address is one
     public float whole;         // brightness of all together
     public uint bodies;         // some things are said to be the body of a lamp, see body_claim
-    public uint3 unused;
+    public uint apart;          // 1: the light of the brightest is not for the denoiser, see free_light.slang
+    public uint unused, unused2;    // no vector: that would begin elsewhere in a push constant than behind an address
 };
 
 // Deliberate mistakes (--set break=N). Wrong arithmetic only; none changes what memory is read or how long a loop runs.
@@ -244,18 +245,19 @@ public uint free_any(FreeLampsRef f, Surface s, float3 v, float3 origin, uint mi
 }
 
 // book-begin: free-choice
-// What a surface that the picture shows asks for: the lamp that is brightest there, and one that stands for all others.
+// What a surface that the picture shows asks for: the lamps that are brightest there, `alone` of them (1 or 2), and one that stands for all others.
 public struct FreeChoice {
-    public uint2 lamps;         // NO_FREE_LAMP: none
-    public float2 counts;
+    public uint3 lamps;         // the brightest, the next if it is wanted, the one for the others. NO_FREE_LAMP: none
+    public float counts;        // how many times the last one counts
+    public float3 bright;       // how bright the first two make the surface, and the brightest of the others
 };
-public FreeChoice free_choose(FreeLampsRef f, Surface s, float3 plane, float3 v, float3 origin, uint mistake, inout Random random)
+public FreeChoice free_choose(FreeLampsRef f, Surface s, float3 plane, float3 v, float3 origin, uint alone, uint mistake, inout Random random)
 {
-    FreeChoice c = {uint2(NO_FREE_LAMP), float2(0)};
+    FreeChoice c = {uint3(NO_FREE_LAMP), 0, float3(0)};
     const bool cells = f.grid.w > 0;
     FreeCell cell = {};
     if (cells) cell = f.cells[free_cell_at(f.grid, origin)];
-    float brightest = 0, sum = 0, kept = 0, counts_kept = 0;
+    float sum = 0, kept = 0;
     for (uint i = 0; i < (cells ? FREE_BEST + 1 : min(f.count, FEW_LAMPS)); ++i) {
         uint number = i;
         float counts = 1;
@@ -266,25 +268,28 @@ public FreeChoice free_choose(FreeLampsRef f, Surface s, float3 plane, float3 v,
         if (!(dot(plane, l.direction) > 0)) continue;
         float bright = guessed(widened(s, l.widens), v, l.direction) * free_bright(l.light) * counts;
         if (!(bright > 0)) continue;
-        // The brightest has a ray to itself. One that was drawn for many never gets that: it is there by chance, and would flicker.
-        if (bright > brightest && !(cells && i == FREE_BEST)) {
-            const uint its_number = c.lamps[0];
-            const float its_brightness = brightest;
-            c.lamps[0] = number;
-            c.counts[0] = 1;
-            brightest = bright;
-            number = its_number;
-            bright = its_brightness;
+        // The brightest have a ray to themselves. One that was drawn for many never gets that: it is there by chance, and would flicker.
+        if (!(cells && i == FREE_BEST)) {
+            for (uint k = 0; k < alone; ++k) {
+                if (!(bright > c.bright[k])) continue;
+                const uint its_number = c.lamps[k];
+                const float its_brightness = c.bright[k];
+                c.lamps[k] = number;
+                c.bright[k] = bright;
+                number = its_number;
+                bright = its_brightness;
+            }
+            c.bright.z = max(c.bright.z, bright);
         }
         // Of the others one is kept, each as likely as the light that it promises.
         if (!(bright > 0)) continue;
         sum += bright;
         if (keep * sum >= bright) continue;
-        c.lamps[1] = number;
+        c.lamps.z = number;
         kept = bright;
-        counts_kept = counts;
+        c.counts = counts;
     }
-    if (sum > 0) c.counts[1] = mistake == kSecondAlone ? 1 : counts_kept * sum / kept;
+    if (sum > 0) c.counts = mistake == kSecondAlone ? 1 : c.counts * sum / kept;
     return c;
 }
 // book-end: free-choice

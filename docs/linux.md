@@ -33,7 +33,7 @@ very first start after that is slow, too: podman copies the image once for your 
     scripts/dev.sh show       # the lane in the rain; also: dry, dusk, flight, still, court, court-dusk, town, town-day, land, world
 
 Hold the right mouse button to look, W A S D to walk, Shift runs, Space jumps, C kneels.
-F switches between walking and flying, F2 starts a flight again, Esc closes.
+F switches between walking and flying, L is a torch, F2 starts a flight again, Esc closes.
 
 **4. Test models** (Sponza and others, not ours to pass on), if wanted:
 

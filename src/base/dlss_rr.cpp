@@ -199,6 +199,8 @@ bool DlssRr::evaluate(const RayReconstructionInputs& in)
     info.pInSpecularAlbedo = &specular;
     info.pInNormals = &normal_roughness;
     info.pInRoughness = &normal_roughness;   // packed; NVIDIA's sample names it twice as well
+    NVSDK_NGX_Resource_VK over = readable(in.laid_over);
+    if (in.laid_over) info.pInTransparencyLayer = &over;
     if (in.specular_motion) {
         info.pInMotionVectorsReflections = &reflected_motion;
     } else if (in.specular_distance) {

@@ -99,6 +99,16 @@ const FreeLamp* lamp_find(const FreeLamps& l, Handle handle)
     return found ? &l.lamps[*found] : nullptr;
 }
 
+std::vector<FreeLamp> lamps_noticed(std::span<const FreeLamp> lamps, float noticed)
+{
+    std::vector<FreeLamp> out;
+    for (const FreeLamp& l : lamps) {
+        const float half_a_metre = 4 * brightness(l.light);
+        if (half_a_metre > 0 && half_a_metre >= noticed) out.push_back(l);
+    }
+    return out;
+}
+
 FreeLampData free_lamp_data(const FreeLamp& l)
 {
     FreeLampData d = {.place = l.place, .radius = l.body ? -l.radius : l.radius, .light = l.light, .cos_cone = -2, .ahead = {0, 0, -1}, .cos_edge = -2};

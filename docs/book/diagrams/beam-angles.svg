@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 236">
+<path class="line view" d="M14 62L419 62"/>
+<path class="solid view" d="M428 62L419 65.8L419 58.2Z"/>
+<circle class="solid light" cx="14" cy="62" r="4.5"/>
+<text class="small" x="14" y="48">camera</text>
+<text class="small view end" x="428" y="48">line of sight</text>
+<path class="wash light" d="M150 196L126.4 62L364.4 62Z"/>
+<path class="line light" d="M150 196L126.4 62"/>
+<path class="line thin light" d="M150 196L153.1 62"/>
+<path class="line thin light" d="M150 196L180.1 62"/>
+<path class="line thin light" d="M150 196L209.7 62"/>
+<path class="line thin light" d="M150 196L245 62"/>
+<path class="line thin light" d="M150 196L292 62"/>
+<path class="line light" d="M150 196L364.4 62"/>
+<circle class="solid light" cx="139.8" cy="62" r="3.2"/>
+<circle class="solid light" cx="166.5" cy="62" r="3.2"/>
+<circle class="solid light" cx="194.4" cy="62" r="3.2"/>
+<circle class="solid light" cx="226.3" cy="62" r="3.2"/>
+<circle class="solid light" cx="266.5" cy="62" r="3.2"/>
+<circle class="solid light" cx="323.6" cy="62" r="3.2"/>
+<path class="line thin dash" d="M150 196L150 62"/>
+<text class="slant end" x="126" y="140">h</text>
+<path class="line view" d="M142 150.7L144.5 150.3L146.9 150.1L149.4 150L151.9 150L154.4 150.2L156.8 150.5L159.3 150.9L161.7 151.5L164.1 152.2L166.4 153L168.7 154L170.9 155L173.1 156.2L175.2 157.5L177.3 159L179.2 160.5L181.1 162.1L182.9 163.8L184.6 165.7L186.2 167.6L187.6 169.6L189 171.6"/>
+<circle class="solid light" cx="150" cy="196" r="5"/>
+<text class="small middle" x="150" y="220">lamp</text>
+<text class="small" x="253.7" y="162">steps of equal angle</text>
+</svg>

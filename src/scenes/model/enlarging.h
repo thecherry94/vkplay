@@ -31,6 +31,7 @@ struct Enlarging {
     bool no_dlss = false;                            // then our own takes its place
     std::unique_ptr<RayReconstruction> reconstruction;    // the same
     bool no_reconstruction = false;                  // then DLSS does, or for path-traced light nothing
+    const GpuImage* laid_over = nullptr;             // light of this frame that Ray Reconstruction only enlarges (realtime_lay_over), in GENERAL; or null
     Guides guides;                                   // its images exist while Ray Reconstruction is used
     GpuImage picture;                                // HDR, of the full size; exists while there is an upscaler
     VkExtent2D output = {};

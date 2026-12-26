@@ -110,7 +110,12 @@ public:
     std::span<const WorldHit> answers(uint32_t slot) override { return world_rays_answers(*gpu_, world_rays_, slot); }
     uint32_t least_frames() const override;
     bool read_light(Gpu& gpu, FloatImage& out) override;
-    void pressed(char letter) override { if (letter == 'L') settings_.torch = settings_.torch > 0 ? 0.0f : kTorchLight; }
+    void pressed(char letter) override
+    {
+        if (letter != 'L') return;
+        settings_.torch = settings_.torch > 0 ? 0.0f : kTorchLight;
+        log_info("torch {}", settings_.torch > 0 ? "on" : "off");
+    }
     void destroy(Gpu& gpu) override;
 
 private:
@@ -400,7 +405,8 @@ void ModelScene::guess_shaders(bool flames, bool in_one_piece)
     scene.rain.wet = settings_.mistake == kBreakGuessesDry ? 0.0f : settings_.wet >= 0.0f ? settings_.wet : settings_.rain;
     scene.age = {.things = old_ ? 1u : 0u, .much = settings_.age};
     scene.lights.free.count = lamp_script_.lamps.empty() && file_lamps_.lamps.empty() && settings_.torch <= 0 ? 0 : 1;
-    const RealtimeSettings settings = wanted_realtime(lamps, wanted_images().enlarging.kind, settings_.moving_shadows && travels && !adding_up());
+    RealtimeSettings settings = wanted_realtime(lamps, wanted_images().enlarging.kind, settings_.moving_shadows && travels && !adding_up());
+    settings.free_lamps = scene.lights.free.count > 0;
     const uint32_t features = realtime_features(settings, scene, travels);
     realtime_paths_prepare(*gpu_, realtime_, features, pool_.has_value());
     // By day a second shader shares the picture with it. How bright the day will be nobody has worked out yet.
@@ -551,6 +557,12 @@ bool ModelScene::draw(const SceneFrame& output)
         through_the_gbuffer(now);
     }
 
+    enlarging_.laid_over = nullptr;
+    if (lit_by_paths(now.picture) && realtime_.lays_over) {
+        const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "lay over");
+        enlarging_.laid_over = realtime_lay_over(realtime_, frame.cmd, frame.slot, gbuffer_, hdr_);
+        gpu_timer_end(frame.timers, frame.cmd, timer);
+    }
     // A picture of the full size, and over it what no filter and no memory may see.
     const GpuImage& lit = enlarging_.kind == UpscalerKind::None ? hdr_ : enlarge(enlarging_, now, hdr_, gbuffer_, moves(), settings_);
     if (now.shadows_apart) moving_shadows_lay(shadows_, frame.cmd, frame.slot, frame.timers, gbuffer_, lit);
@@ -737,9 +749,9 @@ ThisFrame ModelScene::this_frame(const SceneFrame& output, VkAccelerationStructu
     now.scene = path_scene(tlas, frame, now.rings_after);
     move_lamps(output.view);
     now.scene.version += free_lamps_.version;
-    if (!free_lamps_.lamps.empty()) {
+    if (const std::vector<FreeLamp> lamps = lamps_noticed(free_lamps_.lamps, now.picture == Picture::Reference ? 0 : now.scene.lights.noticed); !lamps.empty()) {
         const uint32_t timer = gpu_timer_begin(output.timers, output.cmd, "free lamps");
-        now.scene.lights.free = free_lamps_draw(*gpu_, free_pass_, output.cmd, output.slot, free_lamps_.lamps, output.camera_position, now.mistake);
+        now.scene.lights.free = free_lamps_draw(*gpu_, free_pass_, output.cmd, output.slot, lamps, output.camera_position, now.mistake);
         now.scene.lights.free.bodies = lights_.bodies;
         gpu_timer_end(output.timers, output.cmd, timer);
     }
@@ -1080,6 +1092,7 @@ RealtimeSettings ModelScene::wanted_realtime(bool lamps, UpscalerKind upscaler, 
     settings.features = fast();
     settings.panes = panes_;
     settings.moving_shadows = shadows_apart;
+    settings.free_apart = settings_.lamps_apart && upscaler == UpscalerKind::RayReconstruction && !settings_.add_up;      // nobody else can lay it over
     if (!settings_.choose_lights || !lamps) settings.light_candidates = settings.later_candidates = 0;
     // Flames cannot be found by chance: no ray hits them. And the mean of many frames keeps to one way.
     if (settings.lamps_by_chance == 1 && (!lamps || settings_.add_up || (burns() && air_.flame_lamps > 0) || !(daylight_now(sky_, settings_) >= kOutshines * std::max(lights_.brightest, 1e-6f)))) settings.lamps_by_chance = 0;

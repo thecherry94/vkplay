@@ -111,6 +111,7 @@ void torch_part(ModelSettings& s)
 {
     bool on = s.torch > 0;
     if (ImGui::Checkbox("torch (L)", &on)) s.torch = on ? kTorchLight : 0.0f;
+    if (s.upscaler == 3) ImGui::Checkbox("light of torches past the denoiser", &s.lamps_apart);
 }
 
 std::optional<double> clock_part(ModelSettings& s, const PanelFacts& facts, const Sliders& slider)

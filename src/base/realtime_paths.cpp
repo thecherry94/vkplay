@@ -37,14 +37,16 @@ constexpr uint32_t kWorld = 6, kDiffuseOut = 7, kSpecularOut = 8, kSunOut = 9, k
                    kHistoryIn = 13, kSum = 14, kMirrorPlace = 15, kMirrorNormals = 16, kMirrorColor = 17, kMirrorDirect = 18,
                    kMirrorCame = 19, kMirrorLevelsOut = 20, kMirrorLevelsIn = 21, kBetween = 22, kPane = 23,
                    kLostLight = 24, kShadowWay = 25, kMoved = 26, kWholeLight = 27, kSheets = 28, kFrame = 29,     // only paths
-                   kFreeLight = 30;
+                   kFreeLight = 30, kFreeOver = 31, kFreeCalm = 24;     // the last in realtime_compose, which has no lost light
 constexpr uint32_t kMirrorLevels = 6;       // the same in shaders/realtime_compose.slang
 
-std::array<GpuImage*, 10> signal_images(LightSignals& s)
+std::array<GpuImage*, 9> signal_images(LightSignals& s)
 {
     return {&s.diffuse_light, &s.specular_light, &s.sun_visibility, &s.mirror_place, &s.mirror_normals, &s.mirror_color,
-            &s.mirror_direct, &s.past_mirror_place, &s.past_mirror_normals, &s.free_light};
+            &s.mirror_direct, &s.past_mirror_place, &s.past_mirror_normals};
 }
+
+std::array<GpuImage*, 3> images_of_free_lamps(LightSignals& s) { return {&s.free_light, &s.free_over, &s.free_calm}; }
 
 // Those that exist only where something can move; all but the first only where something leaves its place.
 std::array<GpuImage*, 4> images_of_movement(LightSignals& s) { return {&s.mirror_came, &s.lost_light, &s.whole_light, &s.shadow_way}; }
@@ -120,6 +122,18 @@ VkPipeline free_light_pipeline(Gpu& gpu, RealtimePaths& paths, uint32_t features
         log_warn("real-time paths: no shader for lamps that come and go: they light nothing that one sees directly");
     }
     return found->second;
+}
+
+// Their images, and what fills the last of them.
+bool free_images_there(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, bool apart)
+{
+    LightSignals& s = paths.signals;
+    for (GpuImage* image : images_of_free_lamps(s)) {
+        if (image->image || (image != &s.free_light && !apart)) continue;
+        if (!image_create(gpu, {.extent = s.diffuse_light.extent, .format = kHdrFormat, .usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT}, *image)) return false;
+        image_to_general(cmd, *image);
+    }
+    return !apart || paths.lay_over || compute_pipeline_create(gpu, "realtime_compose.spv", "cs_lay_over", paths.layout, paths.lay_over);
 }
 
 bool make_open_sky(Gpu& gpu, const RealtimePaths& paths, uint32_t features, OpenSkyShaders& out)
@@ -209,7 +223,7 @@ bool realtime_paths_create(Gpu& gpu, VkDescriptorSetLayout textures, RealtimePat
                               : written   ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE
                                           : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE));
     }
-    for (const uint32_t i : {kLostLight, kShadowWay, kMoved, kWholeLight, kFreeLight}) {
+    for (const uint32_t i : {kLostLight, kShadowWay, kMoved, kWholeLight, kFreeLight, kFreeOver}) {
         bindings.push_back(set_binding(i, i == kMoved ? VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE));
     }
     for (const uint32_t i : {kSheets, kFrame}) {
@@ -240,6 +254,7 @@ bool realtime_paths_resize(Gpu& gpu, VkExtent2D extent, RealtimePaths& paths, bo
 {
     for (GpuImage* image : signal_images(paths.signals)) image_destroy(gpu, *image);
     for (GpuImage* image : images_of_movement(paths.signals)) image_destroy(gpu, *image);
+    for (GpuImage* image : images_of_free_lamps(paths.signals)) image_destroy(gpu, *image);
     image_destroy(gpu, paths.signals.pane);
     image_destroy(gpu, paths.mirror_levels);
     image_destroy(gpu, paths.sum);
@@ -283,7 +298,7 @@ void realtime_paths_destroy(Gpu& gpu, RealtimePaths& paths)
         for (VkPipeline pipeline : {t.paths, t.mirrors, t.find_panes, t.panes, t.clear, t.pool}) if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
     }
     for (const auto& [features, pipeline] : paths.free_light) if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
-    for (VkPipeline pipeline : {paths.compose, paths.first_mirrors, paths.shrink_mirrors}) {
+    for (VkPipeline pipeline : {paths.compose, paths.lay_over, paths.first_mirrors, paths.shrink_mirrors}) {
         if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
     }
     if (paths.between) vkDestroySampler(gpu.device, paths.between, nullptr);
@@ -291,6 +306,7 @@ void realtime_paths_destroy(Gpu& gpu, RealtimePaths& paths)
     if (paths.set_layout) vkDestroyDescriptorSetLayout(gpu.device, paths.set_layout, nullptr);
     for (GpuImage* image : signal_images(paths.signals)) image_destroy(gpu, *image);
     for (GpuImage* image : images_of_movement(paths.signals)) image_destroy(gpu, *image);
+    for (GpuImage* image : images_of_free_lamps(paths.signals)) image_destroy(gpu, *image);
     image_destroy(gpu, paths.signals.pane);
     image_destroy(gpu, paths.mirror_levels);
     image_destroy(gpu, paths.sum);
@@ -310,7 +326,7 @@ uint32_t realtime_features(const RealtimeSettings& s, const PathScene& scene, bo
     if (scene.clear) features |= kClearInShader;
     if (scene.leaves != kNoLeaves) features |= scene.leaves == kLeaves ? kLeavesInShader : kBareInShader;
     if (s.moving_shadows && scene.moves && travels) features |= kMovingShadows;
-    if (scene.lights.free.count > 0) features |= kFreeInShader;
+    if (scene.lights.free.count > 0 && s.free_lamps) features |= kFreeInShader;
     return features;
 }
 
@@ -331,7 +347,8 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     RealtimeSettings s = settings;
     if (scene.lights.count == 0) s.light_candidates = s.later_candidates = 0;   // before they are counted
     s.panes = scene.panes && out.pane.image;
-    s.free_lamps = scene.lights.free.count > 0;
+    s.free_lamps = scene.lights.free.count > 0 && free_images_there(gpu, paths, cmd, s.free_apart);
+    paths.lays_over = s.free_lamps && s.free_apart;
     s = realtime_settings_checked(s, extent);
     collect_counters(gpu, paths, slot);
     uint32_t features = realtime_features(s, scene, out.lost_light.image != VK_NULL_HANDLE);
@@ -372,6 +389,8 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
         .ways = scene.ways,
     };
     data.paths.lights.candidates = s.light_candidates;
+    if (!s.free_lamps) data.paths.lights.free = {};
+    data.paths.lights.free.apart = paths.lays_over ? 1 : 0;
     paths.soft_mirrors = s.mirrors && s.mirror_blur > 0;
     buffer_write(gpu, paths.frames[slot], &data, sizeof(data));
     buffer_write(gpu, paths.sheets[slot], &scene.pane_sheets, sizeof(scene.pane_sheets));
@@ -424,7 +443,8 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
                                 {kLostLight, out.lost_light.image ? &out.lost_light : &out.mirror_direct, true},
                                 {kWholeLight, out.whole_light.image ? &out.whole_light : &out.mirror_direct, true},
                                 {kShadowWay, out.shadow_way.image ? &out.shadow_way : &out.mirror_direct, true},
-                                {kFreeLight, &out.free_light, true},
+                                {kFreeLight, out.free_light.image ? &out.free_light : &out.mirror_direct, true},
+                                {kFreeOver, out.free_over.image ? &out.free_over : &out.mirror_direct, true},
                                 {kPane, panes ? &out.pane : &out.mirror_direct, true}};
     pass_images_push(cmd, paths.layout, images);
     const VkDescriptorImageInfo moved_info = {.imageView = (gbuffer.moved.image ? gbuffer.moved : gbuffer.motion).view,
@@ -467,7 +487,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
         vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, paths.layout, 1, 1, &moved);
     }
     // Lamps that come and go, on what one sees: few rays, sent off before the many. Nobody waits for them until the picture is put together.
-    if (scene.lights.free.count > 0) {
+    if (s.free_lamps) {
         if (const VkPipeline lamps = free_light_pipeline(gpu, paths, features)) within({{{0, 0}, extent}}, lamps, group_rows);
     }
     const bool coloured_sun = panes && glm::any(glm::greaterThan(glm::vec3(light.sun_light), glm::vec3(0.0f)));
@@ -500,6 +520,22 @@ FilteredLight unfiltered(const RealtimePaths& paths)
     return {&s.diffuse_light, &s.specular_light, &s.sun_visibility, &s.diffuse_light};
 }
 
+const GpuImage* realtime_lay_over(RealtimePaths& paths, VkCommandBuffer cmd, uint32_t slot, const GBuffer& gbuffer, const GpuImage& hdr)
+{
+    if (!paths.lays_over) return nullptr;
+    const VkExtent2D extent = hdr.extent;
+    gbuffer_push(cmd, paths.layout, 1, gbuffer, hdr);
+    const PassImage images[] = {{kFreeCalm, &paths.signals.free_calm, true}, {kFreeOver, &paths.signals.free_over, true},
+                                {kPane, paths.signals.pane.image ? &paths.signals.pane : &paths.signals.mirror_direct, true}};
+    pass_images_push(cmd, paths.layout, images);
+    const PathsPush push = {paths.frames[slot].address, 0, 0};
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, paths.lay_over);
+    vkCmdPushConstants(cmd, paths.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
+    vkCmdDispatch(cmd, (extent.width + 7) / 8, (extent.height + 7) / 8, 1);
+    compute_barrier(cmd);
+    return &paths.signals.free_calm;
+}
+
 bool realtime_compose(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, uint32_t slot, const GBuffer& gbuffer,
                       const GpuImage& hdr, const FilteredLight& light, uint32_t view, bool add_up)
 {
@@ -530,7 +566,7 @@ bool realtime_compose(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, uint3
                                 {kMirrorPlace, &paths.signals.mirror_place, true}, {kMirrorColor, &paths.signals.mirror_color, true},
                                 {kMirrorDirect, &paths.signals.mirror_direct, true}, {kMirrorLevelsOut, &paths.mirror_levels, true},
                                 {kMirrorLevelsIn, &paths.mirror_levels},
-                                {kFreeLight, &paths.signals.free_light, true},
+                                {kFreeLight, paths.signals.free_light.image ? &paths.signals.free_light : &paths.signals.mirror_direct, true},
                                 {kPane, paths.signals.pane.image ? &paths.signals.pane : &paths.signals.mirror_direct, true}};
     pass_images_push(cmd, paths.layout, images);
     const VkDescriptorImageInfo between = {.sampler = paths.between};

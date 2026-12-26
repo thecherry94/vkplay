@@ -47,6 +47,9 @@ const FreeLamp* lamp_find(const FreeLamps& lamps, Handle handle);
 // Why shaders must not be given this one; empty: nothing found.
 std::string free_lamp_problem(const FreeLamp& lamp);
 
+// Those that anybody could notice in this light (light_noticed in light_list.h): half a metre away they bring at least as much as `noticed`. A lamp that is out is none of them.
+std::vector<FreeLamp> lamps_noticed(std::span<const FreeLamp> lamps, float noticed);
+
 // ---- What shaders get ----------------------------------------------------------------
 
 // Must match FreeLamp in shaders/free_lamps.slang.
@@ -96,7 +99,8 @@ struct FreeLampsRef {
     uint32_t count = 0;
     float whole = 0;
     uint32_t bodies = 0;                // LightListRef::first says of some things that they are the body of a lamp
-    uint32_t unused[3] = {};
+    uint32_t apart = 0;                 // 1: the light of the brightest is not for the denoiser (RealtimeSettings::free_apart)
+    uint32_t unused[2] = {};
 };
 static_assert(sizeof(FreeLampsRef) == 64);
 

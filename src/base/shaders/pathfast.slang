@@ -125,7 +125,7 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
             p.emission = 0;
         }
         if (foamy) p.surface = foam_surface();
-        if (has(f, kLampsInShader) || has(f, kFreeInShader)) p.emission *= lamp_weight(f->lights, hit, p, origin, found_by_bounce, mistake);
+        if (has(f, kLampsInShader) || has(f, kFreeInShader)) p.emission *= lamp_weight(f->lights, hit, p, origin, found_by_bounce, has(f, kFreeInShader), mistake);
         light += through * p.emission;
         if (i == bounces) break;
 

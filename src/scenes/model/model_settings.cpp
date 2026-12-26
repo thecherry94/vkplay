@@ -89,6 +89,7 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
 
         heading("Lamps that come and go"),
         {"torch", {0, 100000}, "light of the one in your hand, a metre ahead; L switches it to 300 and back to 0", &s.torch, {0, 1000}},
+        {"lamps_apart", kYesNo, "light of the brightest of all these goes past the denoiser, with upscaler 3: it is there at once then, and a little coarser", &s.lamps_apart},
         {"file_lamps", kYesNo, "lamps of the file that have no triangles (KHR_lights_punctual)", &s.file_lamps},
 
         heading("What moves"),

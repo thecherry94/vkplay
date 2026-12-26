@@ -230,6 +230,62 @@ float3 in_air(RealtimeFrame* f, GSurface g, float3 light)
     return behind_air(f->paths.air, light, normalize(way), length(way), f->paths.to_sun.xyz, f->paths.options.z);
 }
 
+// book-begin: lay-over
+// The light that goes past the denoiser. One ray per pixel says whether a lamp is seen, and at the edge of a soft shadow that is a matter of chance:
+// ragged. So many neighbours are asked there, more than lie within the edge, and nothing is remembered: what is here is never late. All of this comes after fog and
+// steam, which leave in the alpha of the picture how much of the surface they let through.
+[[vk::binding(24, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> free_calm;
+[[vk::binding(31, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> free_over;
+float seen_of(float packed) { return packed - 2 * floor(packed / 2); }
+float width_of(float packed) { return floor(packed / 2) * 0.02; }
+static const uint kRaggedEdges = 968;       // nobody asks the neighbours
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void cs_lay_over(uint3 id : SV_DispatchThreadID)
+{
+    RealtimeFrame* f = compose.frame;
+    const uint2 pixel = id.xy;
+    if (any(pixel >= f->paths.view.size.xy)) return;
+    const float4 here = free_over[pixel];
+    if (!any(here.rgb > 0)) {
+        free_calm[pixel] = 0;
+        return;
+    }
+    const int2 size = int2(f->paths.view.size.xy);
+    const GSurface g = load_surface(pixel, f->paths.view);
+    // How wide the edge is: whoever stands in the light cannot know, but somebody close by does.
+    float width = 0;
+    for (int y = -2; y <= 2; ++y) {
+        for (int x = -2; x <= 2; ++x) width = max(width, width_of(free_over[uint2(clamp(int2(pixel) + 4 * int2(x, y), int2(0), size - 1))].a));
+    }
+    float sum = seen_of(here.a), all = 1;
+    if (width > 0 && f->paths.options.z != kRaggedEdges) {
+        const float away = max(dot(g.position - f->paths.view.camera.xyz, f->paths.view.ahead.xyz), 0.01);
+        const float a_metre = f->paths.view.size.y / (2 * length(f->paths.view.down.xyz) * away);       // in pixels
+        const float radius = clamp(0.5 * width * a_metre, 1.2, 12);     // a pixel to each side at least: this is enlarged as it is, and a hard edge would show steps
+        const float turn = 6.2831853 * even_noise(pixel, f->options.x, 0);
+        for (uint i = 0; i < 24; ++i) {
+            const float r = radius * sqrt((float(i) + 0.5) / 24), phi = turn + 2.3999632 * float(i);
+            const int2 at = int2(pixel) + int2(round(r * float2(cos(phi), sin(phi))));
+            if (any(at < 0) || any(at >= size)) continue;
+            const float4 there = free_over[uint2(at)];
+            if (!any(there.rgb > 0)) continue;
+            const GSurface n = load_surface(uint2(at), f->paths.view);
+            const float off = abs(dot(n.position - g.position, g.geometric_normal)) * a_metre;
+            const float weight = n.exists ? saturate(1.5 - 0.5 * off) * saturate(4 * dot(n.geometric_normal, g.geometric_normal) - 3) : 0;
+            sum += weight * seen_of(there.a);
+            all += weight;
+        }
+    }
+    float3 light = here.rgb * (sum / all);
+    const float4 pane = pane_here(f, pixel);
+    light = in_air(f, g, light) - in_air(f, g, float3(0));          // only what the air leaves of it
+    if (pane.a > 0) light *= pane.rgb;
+    free_calm[pixel] = float4(light * lit[pixel].a, 0);
+}
+// book-end: lay-over
+
 // book-begin: compose
 [shader("compute")]
 [numthreads(8, 8, 1)]

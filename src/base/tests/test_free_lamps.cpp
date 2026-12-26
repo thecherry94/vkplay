@@ -164,6 +164,19 @@ void test_handles()
     expect(right && some.lamps.size() == known.size() && some.turns.size() <= 40, "20,000 that come and go are never mixed up");
 }
 
+void test_day()
+{
+    std::printf("by day\n");
+    const std::vector<FreeLamp> lamps = {{.light = {300, 280, 250}}, {.light = {0, 0, 0}}, {.light = {1, 1, 1}}, {.light = {2, 2, 2}}};
+    const auto brights = [&](float noticed) {
+        std::string all;
+        for (const FreeLamp& l : lamps_noticed(lamps, noticed)) all += text("%g ", static_cast<double>(l.light.x));
+        return all;
+    };
+    expect(brights(0) == "300 1 2 ", "by night whatever shines counts, and a lamp that is out does not");
+    expect(brights(5.6f) == "300 2 ", "by day a torch does, and a candle not");
+}
+
 void test_script()
 {
     std::printf("script\n");
@@ -339,7 +352,7 @@ void test_choice()
     const std::vector<FreeLamp> few = many_lamps(6, 8, 21), many = many_lamps(60, 14, 22);
     for (const auto* lamps : {&few, &many}) {
         const Lamps l(*lamps, {0, 1.7f, 0});
-        for (const auto& [way, what] : {std::pair(0.0f, "two of them where one looks"), std::pair(1.0f, "one of them after a bounce"), std::pair(3.0f, "one of all, in the reference")}) {
+        for (const auto& [way, what] : {std::pair(0.0f, "two of them where one looks"), std::pair(4.0f, "three of them where one looks"), std::pair(1.0f, "one of them after a bounce"), std::pair(3.0f, "one of all, in the reference")}) {
             const Off off = how_far_off(l, way, 0);
             expect(off.errors < 5, text("%zu lamps, %s: right to %.1f standard errors at the worst of 60 places", lamps->size(), what, off.errors));
         }
@@ -361,6 +374,7 @@ int main()
 {
     test_handles();
     test_script();
+    test_day();
     test_table();
     test_ball();
     test_cells();

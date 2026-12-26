@@ -4,9 +4,11 @@
 set(FREE_ROOM ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf 0,1.5,3.5,0,0)
 set(FREE_DARK --size 96x54 --set sky=0 --set sun_strength=0)
 
-# free_same(<test> <verdict: ok or WRONG> <picture> <truth> <fixtures...>)
+# free_same(<test> <verdict: ok or WRONG> <picture> <truth> <fixtures...>). FREE_NOISE: how far single pixels may be apart, in steps of 255; the mean light always by 1 %.
+set(FREE_NOISE 3)
+set(FREE_MEAN 0.01)
 function(free_same test verdict picture truth)
-    add_test(NAME ${test} COMMAND compare_light ${TEST_OUT}/${picture}.pfm ${TEST_OUT}/${truth}.pfm --exposure -1 --at-most 3 --mean-within 0.01)
+    add_test(NAME ${test} COMMAND compare_light ${TEST_OUT}/${picture}.pfm ${TEST_OUT}/${truth}.pfm --exposure -1 --at-most ${FREE_NOISE} --mean-within ${FREE_MEAN})
     set_tests_properties(${test} PROPERTIES FIXTURES_REQUIRED "${ARGN}" PASS_REGULAR_EXPRESSION "light ${verdict}")
 endfunction()
 
@@ -39,8 +41,82 @@ foreach(which few many)
         vkplay_run_test(realtime_gpu_${name} CODE 0 ARGS --model ${free_model} --camera ${free_pose} --validate --set renderer=2 ${settings} --set samples=1024
             --screenshot ${TEST_OUT}/realtime_gpu_${name}.pfm)
         set_tests_properties(realtime_gpu_${name} PROPERTIES FIXTURES_SETUP realtime_gpu_${name} RUN_SERIAL ON TIMEOUT 120)
-        foreach(device cpu gpu)
-            free_same(realtime_${device}_${name}_as_reference ${verdict} realtime_${device}_${name} path_cpu_free_${which}_0 "realtime_${device}_${name};path_cpu_free_${which}_0")
-        endforeach()
+        free_same(realtime_cpu_${name}_as_reference ${verdict} realtime_cpu_${name} path_cpu_free_${which}_0 "realtime_cpu_${name};path_cpu_free_${which}_0")
+        # On the card surfaces are read from the G-buffer, whose colours have 8 bits.
+        set(FREE_MEAN 0.02)
+        free_same(realtime_gpu_${name}_as_reference ${verdict} realtime_gpu_${name} path_cpu_free_${which}_0 "realtime_gpu_${name};path_cpu_free_${which}_0")
+        set(FREE_MEAN 0.01)
     endforeach()
 endforeach()
+
+# The light of the brightest goes past the denoiser (`lamps_apart`): laid over the picture, it must be the same light. The mean of many noisy pictures, since
+# the exact sum knows no second way.
+set(FREE_NOISE 7)
+foreach(which few many)
+    foreach(mistake 0 964)
+        set(name free_${which}_apart)
+        set(verdict ok)
+        if(mistake GREATER 0)
+            set(name ${name}_break_${mistake})
+            set(verdict WRONG)
+        endif()
+        add_test(NAME realtime_cpu_${name} COMMAND realtime_on_cpu ${FREE_ROOM} ${FREE_DARK} --lamps ${CMAKE_SOURCE_DIR}/tests/lamps/${which}.txt --exact 1 --set lamps_apart=1 --set rt_bounces=8
+            --set rt_metal_bounces=0 --set rt_mirrors=0 --set denoise=0 --set fast=0 --set jitter=1 --set time=1 --set break=${mistake} --frames 192 --noise 192 --mean ${TEST_OUT}/realtime_cpu_${name}.pfm)
+        set_tests_properties(realtime_cpu_${name} PROPERTIES FIXTURES_SETUP realtime_cpu_${name} PROCESSORS 8 TIMEOUT 900)
+        free_same(realtime_cpu_${name}_as_reference ${verdict} realtime_cpu_${name} path_cpu_free_${which}_0 "realtime_cpu_${name};path_cpu_free_${which}_0")
+    endforeach()
+endforeach()
+
+set(FREE_NOISE 3)
+
+# Two balls that glow and are the bodies of lamps, over a rough floor, one like water and one of metal. The reference finds the balls by chance and has never heard of the
+# lamps. 966: light of a lamp counts, and that of its body as well.
+foreach(fast 0 1)
+    foreach(mistake 0 966)
+        set(name free_bodies_${fast})
+        set(verdict agree)
+        if(mistake GREATER 0)
+            set(name ${name}_break_${mistake})
+            set(verdict DIFFER)
+        endif()
+        lamp_picture("cpu;gpu" ${name} bodies 1024 ${verdict} fast=${fast} break=${mistake})
+    endforeach()
+endforeach()
+
+# By day: the sun shines into the room, and most rays to the lamps are sent now and then only (rt_seldom_lamps makes that more seldom than usual). 969: and count once.
+set(free_day --size 96x54 --lamps ${CMAKE_SOURCE_DIR}/tests/lamps/few.txt --set sun_strength=0.3 --set sky=0.3 --set time=1)
+add_test(NAME path_cpu_free_day COMMAND path_on_cpu ${FREE_ROOM} ${TEST_OUT}/path_cpu_free_day.pfm ${free_day} --set samples=512 --set bounces=8)
+set_tests_properties(path_cpu_free_day PROPERTIES FIXTURES_SETUP path_cpu_free_day PROCESSORS 4 TIMEOUT 600)
+foreach(mistake 0 969)
+    set(name free_day_${mistake})
+    set(verdict ok)
+    if(mistake GREATER 0)
+        set(verdict WRONG)
+    endif()
+    add_test(NAME realtime_cpu_${name} COMMAND realtime_on_cpu ${FREE_ROOM} ${free_day} --exact 1 --set rt_sum=1 --set rt_bounces=8 --set rt_metal_bounces=0 --set rt_seldom_lamps=30000 --set break=${mistake} --frames 512
+        --out ${TEST_OUT}/realtime_cpu_${name}.pfm)
+    set_tests_properties(realtime_cpu_${name} PROPERTIES FIXTURES_SETUP realtime_cpu_${name} PROCESSORS 8 TIMEOUT 900)
+    free_same(realtime_cpu_${name}_as_reference ${verdict} realtime_cpu_${name} path_cpu_free_day "realtime_cpu_${name};path_cpu_free_day")
+endforeach()
+
+# Past the denoiser only the light of the two brightest lamps goes. Here the second and the third change places again and again; the way of their light has to change little by
+# little (soft-border in free_light.slang). 967: at once.
+if(VKPLAY_DLSS_RR AND Python3_Interpreter_FOUND)
+    execute_process(COMMAND ${Python3_EXECUTABLE} -c "import numpy" RESULT_VARIABLE without_numpy OUTPUT_QUIET ERROR_QUIET)
+endif()
+if(VKPLAY_DLSS_RR AND Python3_Interpreter_FOUND AND NOT without_numpy)
+    foreach(mistake 0 967)
+        set(film ${TEST_OUT}/free_overtaking_${mistake})
+        file(MAKE_DIRECTORY ${film})
+        vkplay_run_test(free_gpu_overtaking_${mistake} CODE 0 ARGS --model ${free_model} --camera ${free_pose} --size 640x360 --set sky=0 --set sun_strength=0 --set renderer=2 --set upscaler=3 --set quality=1
+            --lamps ${CMAKE_SOURCE_DIR}/tests/lamps/overtaking.txt --set lamps_apart=1 --set break=${mistake} --frames 90 --record 48 --screenshot ${film}/f.pfm)
+        set_tests_properties(free_gpu_overtaking_${mistake} PROPERTIES FIXTURES_SETUP free_overtaking_${mistake} RUN_SERIAL ON TIMEOUT 120)
+        set(files "")
+        foreach(frame RANGE 42 89)
+            list(APPEND files ${film}/f_00${frame}.pfm)
+        endforeach()
+        add_test(NAME free_gpu_overtaking_${mistake}_is_smooth COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/films/jumps.py ${files} --at-most 1)
+        set_tests_properties(free_gpu_overtaking_${mistake}_is_smooth PROPERTIES FIXTURES_REQUIRED free_overtaking_${mistake})
+    endforeach()
+    set_tests_properties(free_gpu_overtaking_967_is_smooth PROPERTIES PASS_REGULAR_EXPRESSION "WRONG")
+endif()

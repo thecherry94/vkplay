@@ -115,6 +115,7 @@
 8. [Clothes with folds](06-moving-worlds/08-clothes-with-folds.md)
 9. [Somebody in the way](06-moving-worlds/09-somebody-in-the-way.md)
 10. [Wind over land](06-moving-worlds/10-wind-over-land.md)
+11. [Lamps that come and go](06-moving-worlds/11-lamps-that-come-and-go.md)
 
 ## Part 7 — Large worlds
 

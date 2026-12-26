@@ -7,7 +7,7 @@ struct Asked {
     float4 origin;              // w: number of draws
     float4 normal;              // w: roughness
     float4 viewer;              // the direction to them; w: metallic
-    float4 color;               // w: 0: free_choose, 1: free_one, 2: rays to the first lamp, 3: free_any and free_point, as the reference
+    float4 color;               // w: 0: free_choose, 4: the same with two lamps that have a ray each, 1: free_one, 2: rays to the first lamp, 3: free_any and free_point, as the reference
 };
 struct Answer {
     float4 mean, squares;       // of what is drawn: light that arrives times the cosine, over the draws; w: how often anything was
@@ -39,9 +39,9 @@ void ask_free(uint3 id : SV_DispatchThreadID)
     float4 sum = 0, squares = 0, some = 0, some_squares = 0;     // in two steps, or 32 bits round away what is asked for
     for (uint i = 0; i < uint(a.origin.w); ++i) {
         float4 got = 0;
-        if (a.color.w == 0) {
-            const FreeChoice c = free_choose(probe.lamps, s, n, a.viewer.xyz, origin, probe.mistake, random);
-            for (uint k = 0; k < 2; ++k) got.rgb += arrives(c.lamps[k], c.counts[k], origin, n, n, probe.mistake);
+        if (a.color.w == 0 || a.color.w == 4) {
+            const FreeChoice c = free_choose(probe.lamps, s, n, a.viewer.xyz, origin, a.color.w == 4 ? 2 : 1, probe.mistake, random);
+            for (uint k = 0; k < 3; ++k) got.rgb += arrives(c.lamps[k], k == 2 ? c.counts : 1, origin, n, n, probe.mistake);
             got.w = c.lamps[0] == NO_FREE_LAMP ? 0 : 1;
         } else if (a.color.w == 1) {
             const FreeOne one = free_one(probe.lamps, n, n, origin, probe.mistake, random);
