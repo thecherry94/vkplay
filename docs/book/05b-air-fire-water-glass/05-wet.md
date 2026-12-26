@@ -351,6 +351,9 @@ noise. As with the [streaks](04-rain.md), more than the truth is needed: there i
 up to 15 mm, and on cloth, where cells are counted in texture coordinates, up to 21. Which size is right depends on how close one gets to a thing. So a material that soaks nothing up may say how large its drops are, by the same number that means the size of stones for asphalt:
 5 mm on the coats. Everything else keeps its large ones. (Mistake 870: one size on everything.)
 
+At first the size of the cells became a number that is read, where it had been one that is written in the shader. Everything else should have stayed as it was, bit for bit, and it did not: in the lane 0.014 % of the pixels were one step of 255 off. A compiler works out beforehand what is constant, and the card
+rounds differently when it has to divide by itself. Now not the drops get smaller, but the world gets larger for them, by a factor that is 1 for everything else. Times 1 changes nothing.
+
 **One drop as large as a sleeve.** On what bends, the cells are counted in texture coordinates. A reviewer asked what
 happens to a skin without any. All of it lies in one cell then: in the test, 608 of 4000 places tilted together like a single drop.
 Where texture coordinates are missing or stand still there are only drops as roughness now.
