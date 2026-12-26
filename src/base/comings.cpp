@@ -10,29 +10,44 @@
 #include <format>
 #include <utility>
 
+namespace {
+
+std::string wish_problem(const ModelData& data, const ComingWish& wish)
+{
+    if (wish.count == 0 || wish.count > kMostPlaces) return "how many places?";
+    if (wish.meshes.empty()) return wish.parts == 0 ? "of which meshes?" : wish.parts > kMostParts ? "a thing with too many parts" : "";
+    if (wish.count < wish.meshes.size()) return "it needs a place for each of its meshes";
+    for (const uint32_t number : wish.meshes) {
+        if (number >= data.meshes.size() || data.meshes[number].primitive_count == 0) return "a mesh that does not exist";
+        if (std::ranges::count(wish.meshes, number) > 1) return "a mesh is named twice";
+        const MeshRange& mesh = data.meshes[number];
+        if (mesh.primitive_count != data.meshes[wish.meshes[0]].primitive_count) return "its meshes have different numbers of parts";
+        if (mesh.windy != Windy::No && wish.kind != Kind::Sways) return "a mesh that wind bends has to sway";
+        for (uint32_t k = mesh.first_primitive; k < mesh.first_primitive + mesh.primitive_count; ++k) {
+            const MaterialData& m = data.materials[data.primitives[k].material];
+            if (m.pane > 0 || m.clear > 0) return "glass and water cannot come and go yet";
+            if (std::ranges::any_of(data.skinned, [&](const SkinnedPart& s) { return s.primitive == k; })) return "a mesh with joints belongs to one body";
+        }
+    }
+    return {};
+}
+
+}   // namespace
+
 // book-begin: reserve
 std::string comings_reserve(ModelData& data, std::span<const ComingWish> wishes)
 {
     std::vector<NodeData> places;
+    std::vector<uint32_t> stand_ins;        // meshes that hold places for those that arrive: so many parts each
     uint32_t moving = 0;
     for (size_t w = 0; w < wishes.size(); ++w) {
-        const ComingWish& wish = wishes[w];
-        const auto bad = [&](const char* what) { return std::format("run {}: {}", w, what); };
-        if (wish.meshes.empty() || wish.count < wish.meshes.size()) return bad("it needs a place for each of its meshes, and at least one");
-        if (wish.count > kMostPlaces || data.nodes.size() + places.size() + wish.count > kMostPlaces) return bad("too many places");
-        for (size_t i = 0; i < wish.meshes.size(); ++i) {
-            const uint32_t number = wish.meshes[i];
-            if (number >= data.meshes.size() || data.meshes[number].primitive_count == 0) return bad("a mesh that does not exist");
-            if (std::ranges::count(wish.meshes, number) > 1) return bad("a mesh is named twice");
-            const MeshRange& mesh = data.meshes[number];
-            if (mesh.primitive_count != data.meshes[wish.meshes[0]].primitive_count) return bad("its meshes have different numbers of parts");
-            if (mesh.windy != Windy::No && wish.kind != Kind::Sways) return bad("a mesh that wind bends has to sway");
-            for (uint32_t k = 0; k < mesh.primitive_count; ++k) {
-                const Primitive& part = data.primitives[mesh.first_primitive + k];
-                const MaterialData& m = data.materials[part.material];
-                if (m.pane > 0 || m.clear > 0) return bad("glass and water cannot come and go yet");
-                if (std::ranges::any_of(data.skinned, [&](const SkinnedPart& s) { return s.primitive == mesh.first_primitive + k; })) return bad("a mesh with joints belongs to one body");
-            }
+        ComingWish wish = wishes[w];
+        std::string problem = wish_problem(data, wish);
+        if (problem.empty() && data.nodes.size() + places.size() + wish.count > kMostPlaces) problem = "too many places";
+        if (!problem.empty()) return std::format("run {}: {}", w, problem);
+        if (wish.meshes.empty()) {
+            wish.meshes = {static_cast<uint32_t>(data.meshes.size() + stand_ins.size())};
+            stand_ins.push_back(wish.parts);
         }
         for (uint32_t i = 0; i < wish.count; ++i) {
             NodeData n = {.mesh = wish.meshes[i % wish.meshes.size()], .name = "reserved", .reserved = static_cast<uint32_t>(w + 1)};
@@ -45,6 +60,19 @@ std::string comings_reserve(ModelData& data, std::span<const ComingWish> wishes)
         }
     }
     // Only now, when nothing can be refused any more.
+    if (!stand_ins.empty()) {
+        // One triangle for all of them, a millimetre large. No ray will ever find it.
+        const Primitive one = {.first_index = static_cast<uint32_t>(data.indices.size()), .index_count = 3, .first_vertex = static_cast<uint32_t>(data.vertices.size()), .vertex_count = 3,
+                               .material = static_cast<uint32_t>(data.materials.size()), .min = glm::vec3(0), .max = glm::vec3(0.001f, 0.001f, 0)};
+        for (const glm::vec3 at : {glm::vec3(0), glm::vec3(0.001f, 0, 0), glm::vec3(0, 0.001f, 0)}) data.vertices.push_back({.position = at, .u = 0, .normal = {0, 0, 1}, .v = 0, .tangent = {1, 0, 0, 1}});
+        for (uint32_t i = 0; i < 3; ++i) data.indices.push_back(i);
+        data.materials.push_back({});
+        data.materials.back().name = "reserved";
+        for (const uint32_t parts : stand_ins) {
+            data.meshes.push_back({static_cast<uint32_t>(data.primitives.size()), parts});
+            data.primitives.insert(data.primitives.end(), parts, one);
+        }
+    }
     data.nodes.insert(data.nodes.end(), places.begin(), places.end());
     data.animation.nodes.resize(data.animation.nodes.size() + moving);
     if (!data.animation.names.empty()) data.animation.names.resize(data.animation.nodes.size(), "reserved");
@@ -132,11 +160,53 @@ Handle Comings::spawn(uint32_t run, uint32_t mesh, const glm::mat4& world, float
     ComingRun& r = runs_[run];
     const auto kind = std::ranges::find(r.meshes, mesh);
     if (kind == r.meshes.end()) return refuse("its run was not reserved for this mesh"), Handle{};
+    return take(run, static_cast<uint32_t>(kind - r.meshes.begin()), world, sways, now);
+}
+
+Handle Comings::spawn(uint32_t run, const Meshes& meshes, Handle mesh, const glm::mat4& world, float sways, bool now)
+{
+    if (run >= runs_.size()) return refuse("there is no such run"), Handle{};
+    const ArrivedMesh* arrived = meshes.find(mesh);
+    if (!arrived) return refuse("its mesh has not arrived"), Handle{};
+    const ComingRun& r = runs_[run];
+    const Arrival& a = arrived->arrival;
+    if (a.rows.size() > r.parts) return refuse(std::format("its mesh has {} parts, and its run has room for {}", a.rows.size(), r.parts)), Handle{};
+    Arrived& own = arrived_[mesh.number];
+    if (own.mesh != mesh) own = {.mesh = mesh};             // the last one with this number has been forgotten
+    own.patterns.resize(runs_.size());
+    if (Pattern& p = own.patterns[run]; p.rows.empty()) {
+        const Pattern& like = patterns_[run].front();       // what is the same for all that stand in this run
+        p.rows = a.rows, p.draws = a.draws, p.rises = a.rises, p.entry = arrived->entry, p.sway = like.sway;
+        for (GpuInstance& row : p.rows) row.material_flags |= like.rows.front().material_flags & (kInstanceMoves << 24);
+        p.entry.mask = like.entry.mask;
+        for (const Primitive& part : a.data.primitives) p.min.push_back(part.min), p.max.push_back(part.max);
+        if (!like.first.empty()) p.first = a.first_triangle;
+        p.things.resize(like.things.empty() ? 0 : p.rows.size());
+        p.ways.assign(like.ways.empty() ? 0 : p.rows.size(), kNoWay);
+        p.sway.parts = static_cast<uint32_t>(p.rows.size()), p.sway.ripples = sway_ripples(a.data, a.data.meshes.front(), sways);
+    }
+    const Handle handle = take(run, kArrived | mesh.number, world, sways, now);
+    if (handle) ++own.stand, wears_[r.first_place + handle.number] = mesh.number;
+    return handle;
+}
+
+bool Comings::forget(Handle mesh)
+{
+    const auto own = arrived_.find(mesh.number);
+    if (own == arrived_.end() || own->second.mesh != mesh) return true;     // nothing of it ever stood here
+    if (own->second.stand > 0) return false;
+    arrived_.erase(own);
+    return true;
+}
+
+Handle Comings::take(uint32_t run, uint32_t mesh, const glm::mat4& world, float sways, bool now)
+{
+    ComingRun& r = runs_[run];
     if (!accel_usable(world)) return refuse("it is flat, or beyond all sensible numbers"), Handle{};
     if (r.kind == Kind::Sways && !(sways > 0 && sways <= kMostSway && glm::length(world[3]) < 1e6f)) return refuse("it gives way impossibly far"), Handle{};
     const Handle handle = r.places.take(frame_);
     if (!handle) return refuse(std::format("all {} places of its run are taken", r.count)), Handle{};
-    changes_.want(r.first_place + handle.number, {.there = true, .mesh = static_cast<uint32_t>(kind - r.meshes.begin()), .world = world, .sways = sways}, now);
+    changes_.want(r.first_place + handle.number, {.there = true, .mesh = mesh, .world = world, .sways = sways}, now);
     return handle;
 }
 
@@ -169,13 +239,19 @@ void Comings::write(Rows& rows, VkDeviceSize offset, const void* from, VkDeviceS
     bytes_.insert(bytes_.end(), bytes, bytes + size);
 }
 
+const Comings::Pattern& Comings::pattern_of(const ComingRun& run, const ComingChange& change) const
+{
+    const auto number = static_cast<size_t>(&run - runs_.data());
+    return change.there && (change.mesh & kArrived) != 0 ? arrived_.at(change.mesh & ~kArrived).patterns[number] : patterns_[number][change.there ? change.mesh : 0];
+}
+
 // book-begin: put
 // One place becomes something else, in every table that has a row for it.
 void Comings::put(const ComingRun& run, uint32_t place, const ComingChange& change, const ComingTargets& to)
 {
     const uint32_t number = place - run.first_place, entry = run.first_entry + number, row = run.first_row + number * run.parts;
     const uint32_t objects = to.accel.objects, moving = static_cast<uint32_t>(to.accel.moving.size());
-    const Pattern& p = patterns_[static_cast<size_t>(&run - runs_.data())][change.mesh];
+    const Pattern& p = pattern_of(run, change);
     VkAccelerationStructureInstanceKHR listed = p.entry;
     listed.instanceCustomIndex = row & 0xffffffu;
     // Whoever goes stays in the tree where he was, and no ray sees him; then a refit is enough for him to go and for the next one to come.
@@ -196,6 +272,10 @@ void Comings::put(const ComingRun& run, uint32_t place, const ComingChange& chan
     }
     for (uint32_t k = 0; k < run.parts; ++k) {
         ModelDraw& draw = to.model.draws[draw_of_[row + k]];
+        if (change.there && k >= p.rows.size()) {           // a mesh that has arrived may have fewer parts than its place
+            draw = {.instance = row + k, .hidden = true};
+            continue;
+        }
         draw.hidden = !change.there;
         if (!change.there) continue;                        // nobody comes here any more, so nobody reads the rest
         GpuInstance object = p.rows[k];
@@ -247,7 +327,10 @@ bool Comings::record(Gpu& gpu, VkCommandBuffer cmd, uint32_t slot, uint64_t fram
         ComingRun* run = run_of(place);
         if (!run) continue;
         put(*run, place, change, to);
-        if (!change.there) run->places.emptied(place - run->first_place, frame);
+        if (!change.there) {
+            run->places.emptied(place - run->first_place, frame);
+            if (const auto worn = wears_.find(place); worn != wears_.end()) --arrived_.at(worn->second).stand, wears_.erase(worn);
+        }
         ++(change.there ? facts_.came : facts_.went);
     }
     // Somebody who is moved by hand is so in every frame, as soon as he is there.

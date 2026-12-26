@@ -141,7 +141,7 @@ bool Builder::describe()
     }
     const auto memory = [](const GpuBuffer& buffer) { return AccelMemory{buffer.address, buffer.size}; };
     // Only the positions: the attributes behind them are no business of a build.
-    const AccelInputs inputs = {{model.vertices.address, model.position_bytes}, memory(model.indices), memory(baked)};
+    const AccelInputs inputs = {{model.vertices.address, model.position_bytes}, {model.indices.address, data.indices.size() * sizeof(uint32_t)}, memory(baked)};
     blas = accel_describe(plan, inputs);
     return safe(accel_inputs_problem(data, blas, inputs));
 }

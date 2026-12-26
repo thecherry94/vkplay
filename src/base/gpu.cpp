@@ -435,6 +435,7 @@ bool create_device(const GpuDesc& desc, Gpu& gpu)
     // One that cannot draw is one that works while another draws.
     const float patience = 0.0f;
     gpu.beside_family = compute_family(gpu.physical);
+    gpu.families[0] = gpu.queue_family, gpu.families[1] = gpu.beside_family;
     VkDeviceQueueCreateInfo queues[2] = {queue, queue};
     queues[1].queueFamilyIndex = gpu.beside_family, queues[1].pQueuePriorities = &patience;
     // book-begin: device-features

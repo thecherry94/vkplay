@@ -92,6 +92,9 @@ std::string arrival_from(ModelData&& model, Arrival& out)
         out.rows.push_back(gpu_instance(out.data, out.packed, instance));
         out.rises.push_back(rise_of(out.data, instance.primitive));
     }
+    out.draws = model_draws(out.data);
+    std::ranges::sort(out.draws, {}, &ModelDraw::instance);
+    if (!accel_plan(out.data, out.plan) || out.plan.meshes.size() != 1 || out.plan.instances.size() != 1 || out.plan.meshes[0].baked) return "no structure can be made of it";
     return {};
 }
 
@@ -118,6 +121,8 @@ void arrival_shift(Arrival& a, const ArrivalRoom& to)
         row.first_index += to.indices, row.first_vertex += to.vertices, row.first_attribute = row.first_attribute - positions + to.attributes;
         row.material_flags += to.materials;     // the lower bits are its number
     }
+    for (ModelDraw& draw : a.draws) draw.first_index += to.indices, draw.material += to.materials;
+    for (AccelPart& part : a.plan.meshes[0].parts) part.first_index += to.indices, part.first_vertex += to.vertices;
     for (uint32_t& first : a.first_triangle) first += to.triangles;
     for (CompactTriangle& t : a.triangles) t.uv2_density_material.w += to.materials;
 }

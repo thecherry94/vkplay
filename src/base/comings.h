@@ -12,6 +12,7 @@
 #include "base/ages.h"
 #include "base/comings_plan.h"
 #include "base/fast_paths.h"
+#include "base/meshes.h"
 #include "base/model.h"
 #include "base/moving.h"
 #include "base/skinning.h"
@@ -24,12 +25,15 @@ enum class Kind : uint8_t { Rests, Sways, Moves };
 
 constexpr uint32_t kMostPlaces = 1u << 23;      // rows of all objects together: a hit names them with 24 bits
 
-// So many places for things of these meshes (numbers in ModelData::meshes). All meshes of a run must have the same number of parts.
+// So many places for things of these meshes (numbers in ModelData::meshes). All meshes of a run must have the same number of parts. Meshes that arrive (meshes.h) may stand in any
+// run if they have as many parts or fewer; for a run that is only for them, `meshes` is empty and `parts` says how many.
 struct ComingWish {
     Kind kind = Kind::Rests;
     uint32_t count = 0;
     std::vector<uint32_t> meshes;
+    uint32_t parts = 0;
 };
+constexpr uint32_t kMostParts = 64;
 // Adds the places to the model, as objects of these meshes that are not there. Says why not; empty: done. Whoever uses the model after that treats NodeData::reserved as nothing.
 std::string comings_reserve(ModelData& data, std::span<const ComingWish> wishes);
 
@@ -68,6 +72,10 @@ public:
     // Something appears. run: the number of its wish in comings_reserve, from 0 on; mesh: a number of ModelData::meshes that the run names. sways: only for those that do, 1 is like grass. now: in this frame, whatever it costs.
     // Nothing comes back if no place is free, or the place in the world is impossible; the log says so once.
     Handle spawn(uint32_t run, uint32_t mesh, const glm::mat4& world, float sways = 1, bool now = false);
+    // The same with a mesh that has arrived. Nothing comes back if it is not ready, or has more parts than the run has room for.
+    Handle spawn(uint32_t run, const Meshes& meshes, Handle mesh, const glm::mat4& world, float sways = 1, bool now = false);
+    // Nothing of this mesh will come any more. False: something of it still stands in the tables; ask again in a later frame. Afterwards Meshes::unload may be called.
+    bool forget(Handle mesh);
     bool remove(uint32_t run, Handle handle, bool now = false);     // false: it is not there any more
     bool move(uint32_t run, Handle handle, const glm::mat4& world); // only Kind::Moves; seen in this frame
 
@@ -101,6 +109,17 @@ private:
     std::vector<ComingRun> runs_;
     std::vector<std::vector<Pattern>> patterns_;        // of each run, for each of its meshes
     std::vector<glm::mat4> where_;                      // of each place: where whoever is there stands, or whoever was there last stood
+    const Pattern& pattern_of(const ComingRun& run, const ComingChange& change) const;
+    Handle take(uint32_t run, uint32_t mesh, const glm::mat4& world, float sways, bool now);
+    // Of meshes that have arrived: ComingChange::mesh is kArrived and their number.
+    static constexpr uint32_t kArrived = 1u << 31;
+    struct Arrived {
+        Handle mesh;
+        std::vector<Pattern> patterns;                  // of each run, as far as something of it has stood there
+        uint32_t stand = 0;                             // so many places are of it, or will be
+    };
+    std::map<uint32_t, Arrived> arrived_;               // by number
+    std::map<uint32_t, uint32_t> wears_;                // which of them a place is of
     std::vector<uint32_t> draw_of_;                     // which of Model::draws belongs to a row
     ComingChanges changes_;
     std::vector<AccelRow> rows_now_, rows_later_;       // entries for the list of this slot, and those of the frame before for the other one

@@ -194,6 +194,9 @@ private:
     std::optional<TextureStream> stream_;     // textures that get finer while somebody walks
     bool all_there_ = false;                  // for the first time; said once
     Comings comings_;                         // what comes and goes while the scene runs
+    Meshes meshes_;                           //   also from files that are read meanwhile
+    std::filesystem::path things_folder_;
+    bool patient_ = false;                    // without a window: pictures shall not depend on a disk
     ThingsPlayer things_;                     //   and who says what
     ComingTargets coming_targets() { return {model_, accel_, moving_, skinning_, sway_, triangles_, ages_}; }
     std::optional<TextureFinisher> finisher_; // goes on while frames are drawn
@@ -300,6 +303,8 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     if (wanted_images().enlarging.kind == UpscalerKind::RayReconstruction) opening_start_reconstruction(opening, gpu);
     if (!opening_read(opening, gpu, world, file, settings_, init.interactive)) return false;
     if (!init.things.empty() && !opening_things(opening, init.things)) return false;
+    things_folder_ = init.things.parent_path();
+    patient_ = !init.interactive && settings_.stream != 2;
     opening.tell("handing it to the graphics card");
 
     air_.flickers = flickers_of(air_.particles.lines, opening.data);
@@ -419,11 +424,12 @@ bool ModelScene::create_for_rays(Gpu& gpu)
     if (!ages.things.empty()) take_ages(gpu, ages, opening.data.instances.size());
     opening.laps.lap("ages");
     const CompactTriangles triangles = opening.triangles.valid() ? opening.triangles.get() : CompactTriangles();
-    if (!triangles.triangles.empty()) fast_triangles_create(gpu, triangles, triangles_);
+    if (!triangles.triangles.empty()) fast_triangles_create(gpu, triangles, triangles_, opening.data.room.triangles);
     opening.laps.lap("triangles");
     if (!opening.things.runs.empty()) {
         if (!comings_.create(gpu, opening.data, coming_targets(), triangles_.first.buffer ? triangles.first : std::vector<uint32_t>(), ages_.things.buffer ? ages.things : std::vector<AgedThing>())) return false;
-        things_.start(std::move(opening.things), std::move(opening.thing_meshes));
+        if (opening.things.room && !meshes_.create(gpu, *opening.things.room, {model_, triangles_, table_, settings_.compress_textures && gpu.bc_textures, opening.textures})) return false;
+        things_.start(std::move(opening.things), std::move(opening.thing_meshes), things_folder_);
     }
     opening.tell("looking where rain can fall");
     Weather weather = opening.weather.get();
@@ -527,7 +533,9 @@ bool ModelScene::draw(const SceneFrame& output)
     if (flicker(air_, settings_, clock_, output.cmd, model_.materials, lights_.lights)) sums_begin_again();
     if (stream_) fetch_textures(output);
     if (comings_.any()) {
-        things_.step(comings_, output.time);
+        if (patient_) meshes_.wait_for_threads();
+        meshes_.frame(*gpu_, output.cmd, output.slot, output.index);
+        things_.step(comings_, meshes_, output.time);
         if (comings_.record(*gpu_, output.cmd, output.slot, output.index, output.time, coming_targets(), static_cast<uint32_t>(settings_.mistake))) {
             sums_begin_again();
             reference_restarts("things come and go");
@@ -1196,6 +1204,7 @@ void ModelScene::destroy(Gpu& gpu)
         stream_.reset();
     }
     comings_.destroy(gpu);
+    meshes_.destroy(gpu);
     enlarging_destroy(gpu, enlarging_);     // NVIDIA's library goes before everything it was handed
     raster_destroy(gpu, raster_);
     lighting_destroy(gpu, lighting_);

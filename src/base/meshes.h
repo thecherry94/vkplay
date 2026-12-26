@@ -1,0 +1,76 @@
+// Meshes that arrive while the scene runs, from files: a thread reads one and makes everything of it that the card wants (arrival.h), the second queue brings it there and builds
+// its structure (beside.h), and only then may something of it be put into the scene (Comings::spawn). No frame waits for any of it.
+//
+// Its triangles go where room was left behind those of the scene, so shaders find them like all others, by numbers. The room is taken when the scene is loaded, once.
+//
+//     meshes_reserve(data, {.vertices = 200'000, .triangles = 200'000});       // before the model goes to the card
+//     Handle car = meshes.load("car.glb");
+//     if (meshes.ready(car)) comings.spawn(run, car, world);                   // any run whose places have as many parts, or more
+#pragma once
+
+#include "base/arrival.h"
+#include "base/beside.h"
+#include "base/comings_plan.h"
+#include "base/fast_paths.h"
+#include "base/room.h"
+#include "base/texture_table.h"
+
+#include <condition_variable>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <thread>
+
+// How much may be there at the same time, of all meshes that arrive together.
+struct MeshRoom {
+    uint32_t vertices = 0, triangles = 0, materials = 64, textures = 64;
+    uint64_t structures = 0;                // bytes; 0: 100 for each triangle, which is ample once they are compacted
+};
+constexpr uint32_t kMostMeshesThatArrive = 1024;
+// Says why not; empty: done. Whoever puts the model on the card leaves the room free.
+std::string meshes_reserve(ModelData& data, const MeshRoom& room);
+
+// One that is on the card.
+struct ArrivedMesh {
+    Arrival arrival;                        // its numbers are those of the tables; vertices, triangles and pictures are gone from here
+    VkAccelerationStructureInstanceKHR entry = {};
+};
+
+class Meshes {
+public:
+    struct Targets {
+        const Model& model;
+        const FastTriangles& triangles;     // without the table nothing is written there
+        TextureTable& table;
+        bool bc = true;                     // PictureSettings::compress
+        std::filesystem::path cache;
+    };
+    Meshes();
+    ~Meshes();
+    bool create(Gpu& gpu, const MeshRoom& room, const Targets& to);
+    void destroy(Gpu& gpu);                 // the card must have finished
+    bool any() const { return parts_ != nullptr; }
+
+    Handle load(const std::filesystem::path& file);
+    bool ready(Handle mesh) const;
+    // Why it will never be ready; empty: it still may.
+    std::string refused(Handle mesh) const;
+    const ArrivedMesh* find(Handle mesh) const;     // only of one that is ready
+    // Its room is free again some frames later. Nothing of it may stand in the scene: Comings::forget asks for that.
+    bool unload(Handle mesh);
+
+    // Once in a frame, before Comings::record and before anything is drawn. True: a mesh has become ready.
+    bool frame(Gpu& gpu, VkCommandBuffer cmd, uint32_t slot, uint64_t frame);
+    // For tests, whose pictures must not depend on a disk: until everything that was asked for has been read. The card's part still takes some frames.
+    void wait_for_threads();
+
+    struct Facts {
+        uint32_t arrived = 0, refused = 0, gone = 0;
+        double longest_ms = 0;              // the longest that a frame has worked for this
+    };
+    const Facts& facts() const;
+
+private:
+    struct Parts;                           // threads and what they share
+    std::unique_ptr<Parts> parts_;
+};

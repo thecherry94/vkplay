@@ -24,6 +24,7 @@ struct Gpu {
     uint32_t queue_family = 0;
     VkQueue queue = VK_NULL_HANDLE;   // one queue for graphics and present
     uint32_t beside_family = UINT32_MAX;
+    uint32_t families[2] = {};        // both, for what they share
     VkQueue beside = VK_NULL_HANDLE;  // computes and copies while the other one draws (beside.h); null if the card has no such queue
     VmaAllocator allocator = VK_NULL_HANDLE;
     std::string name;

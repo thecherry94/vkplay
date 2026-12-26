@@ -52,6 +52,7 @@ add_library(vkplay_base STATIC
     log.cpp
     mesh_data.cpp
     mesh_gpu.cpp
+    meshes.cpp
     model.cpp
     model_copies.cpp
     world_file.cpp

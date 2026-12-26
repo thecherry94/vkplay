@@ -1,7 +1,10 @@
 #include "base/beside.h"
 
 #include "base/log.h"
+#include "base/vk_util.h"
 
+#include <algorithm>
+#include <string>
 #include <utility>
 
 namespace {
@@ -24,9 +27,12 @@ bool create(Gpu& gpu, Beside::Job& job)
 
 }   // namespace
 
-bool beside_send(Gpu& gpu, Beside& beside, const std::function<void(VkCommandBuffer)>& record, std::function<void()> done)
+bool beside_send(Gpu& gpu, Beside& beside, std::function<void(VkCommandBuffer)> record, std::function<void()> done)
 {
-    if (!gpu.beside) return false;
+    if (!gpu.beside) {
+        beside.jobs.push_back({.done = std::move(done), .record = std::move(record)});
+        return true;
+    }
     Beside::Job job;
     if (!beside.idle.empty()) {
         job = std::move(beside.idle.back());
@@ -62,20 +68,36 @@ bool beside_send(Gpu& gpu, Beside& beside, const std::function<void(VkCommandBuf
     return true;
 }
 
-void beside_poll(Gpu& gpu, Beside& beside)
+void beside_poll(Gpu& gpu, Beside& beside, VkCommandBuffer cmd, uint64_t frame)
 {
-    while (!beside.jobs.empty() && vkGetFenceStatus(gpu.device, beside.jobs.front().fence) == VK_SUCCESS) {
+    const auto finished = [&](const Beside::Job& job) {
+        if (job.fence) return vkGetFenceStatus(gpu.device, job.fence) == VK_SUCCESS;
+        return !job.record && frame >= job.frame + kFramesInFlight;         // then that frame has been waited for
+    };
+    bool any = false;
+    while (!beside.jobs.empty() && finished(beside.jobs.front())) {
         Beside::Job job = std::move(beside.jobs.front());
         beside.jobs.pop_front();
         const std::function<void()> done = std::exchange(job.done, {});
-        beside.idle.push_back(std::move(job));
+        if (job.fence) beside.idle.push_back(std::move(job));
         if (done) done();                   // may send something itself
+        any = true;
     }
+    if (!gpu.beside) {
+        const auto next = std::ranges::find_if(beside.jobs, [](const Beside::Job& job) { return static_cast<bool>(job.record); });
+        if (next != beside.jobs.end()) {
+            std::exchange(next->record, {})(cmd);
+            next->frame = frame;
+            any = true;
+        }
+    }
+    // The fence says that it is written. That this queue's shaders and builds see it takes a barrier of this queue.
+    if (any) memory_barrier(cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
 }
 
 void beside_destroy(Gpu& gpu, Beside& beside)
 {
-    if (!beside.jobs.empty()) vkQueueWaitIdle(gpu.beside);
+    if (gpu.beside && !beside.jobs.empty()) vkQueueWaitIdle(gpu.beside);
     for (Beside::Job& job : beside.jobs) destroy(gpu, job);
     for (Beside::Job& job : beside.idle) destroy(gpu, job);
     beside = {};

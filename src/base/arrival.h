@@ -2,6 +2,7 @@
 // Who brings it to the card is meshes.h.
 #pragma once
 
+#include "base/accel_plan.h"
 #include "base/compact_triangles.h"
 #include "base/model.h"
 #include "base/model_data.h"
@@ -11,13 +12,6 @@
 #include <string>
 #include <vector>
 
-// How much of each table something takes, or the first number of its own in each.
-struct ArrivalRoom {
-    uint32_t vertices = 0, attributes = 0;      // attributes: 32-bit words
-    uint32_t indices = 0, triangles = 0, materials = 0;
-    bool operator==(const ArrivalRoom&) const = default;
-};
-
 struct Arrival {
     ModelData data;                             // one node at the origin, one mesh, a part for each material; numbers count from 0
     PackedVertices packed;                      // likewise
@@ -25,6 +19,8 @@ struct Arrival {
     std::vector<GpuInstance> rows;              // one for each part, as if it stood at the origin
     std::vector<uint32_t> first_triangle;       // of each part
     std::vector<float> rises;                   // rise_of
+    std::vector<ModelDraw> draws;               // of each part
+    AccelPlan plan;                             // one structure, placed once
 };
 // Reads the file and makes one mesh of all that stands in it. Says why that is not possible; empty: done.
 // Refused is what would need tables that are made when a scene is loaded: joints, movements, wind that bends, panes and clear bodies. What glows, glows, but no list of lamps knows it.
