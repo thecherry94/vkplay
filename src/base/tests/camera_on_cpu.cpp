@@ -5,6 +5,8 @@
 //     --bloom <share>  --width <0..1>  --exposure <stops>  --tonemapper <0..4>
 //     --auto <strength>        automatic exposure, first frame
 //     --local <strength>       tone by area
+//     --sun <degrees>          and how high the sun stands, on which it depends how much of that acts
+//     --white <share>          white balance
 //     --out <picture.png>
 //     --strips <0..1>          for the book: the third of the picture around this place, three
 //                              times: without bloom, with a quarter of the share, with all of it
@@ -37,7 +39,7 @@ int main(int argc, char** argv)
     if (argc < 2 || argc % 2 != 0) return usage("no picture of light");
     BloomSettings bloom;
     ExposureSettings automatic = {.strength = 0};
-    float stops = 0, local = 0;
+    float stops = 0, local = 0, share_of_local = 1;
     int mapper = 0;
     double at_most = 3, rms_limit = 0.5, strips = -1;
     std::string out, compare;
@@ -50,6 +52,8 @@ int main(int argc, char** argv)
         else if (option == "--tonemapper") mapper = static_cast<int>(number);
         else if (option == "--auto") automatic.strength = number;
         else if (option == "--local") local = number;
+        else if (option == "--sun") share_of_local = local_tone_share(number);
+        else if (option == "--white") automatic.white = number;
         else if (option == "--out") out = value;
         else if (option == "--strips") strips = number;
         else if (option == "--compare") compare = value;
@@ -63,16 +67,22 @@ int main(int argc, char** argv)
     for (size_t i = 0; i < picture.pixels.size(); ++i) picture.pixels[i] = {light.rgb[3 * i], light.rgb[3 * i + 1], light.rgb[3 * i + 2], 1};
 
     CpuExposure eye;
-    if (automatic.strength > 0 || local > 0) {
+    local *= share_of_local;
+    glm::dvec3 white(1);
+    if (automatic.strength > 0 || local > 0 || automatic.white > 0) {
         const CpuExposure::Answer found = eye.frame(picture, automatic, 0, true);
         if (automatic.strength > 0) std::printf("brightness 2^%.2f, automatic exposure %+.2f stops\n", static_cast<double>(found.brightness), static_cast<double>(found.stops));
         stops += found.stops;
+        if (automatic.white > 0) {
+            white = {eye.memory.red, eye.memory.green, eye.memory.blue};
+            std::printf("light %.2f stops warmer than white: red x %.3f, green x %.3f, blue x %.3f\n", static_cast<double>(eye.memory.warm), white.r, white.g, white.b);
+        }
     }
     bloom = bloom_settings_checked(bloom);
     CpuImage glow({1, 1});
     if (bloom.share > 0) glow = bloom_on_cpu(picture, bloom);
     CpuLocalTone areas;
-    if (local > 0) areas = local_tone_on_cpu(picture, eye.memory, {.strength = local}, {.glow_share = bloom.share, .stops = stops}, &glow);
+    if (local > 0) areas = local_tone_on_cpu(picture, eye.memory, {.strength = local}, {.glow_share = bloom.share, .stops = stops, .white = automatic.white > 0}, &glow);
     std::vector<uint8_t> pixels(picture.pixels.size() * 4, 255);
     for (uint32_t y = 0; y < light.height; ++y) {
         for (uint32_t x = 0; x < light.width; ++x) {
@@ -85,7 +95,7 @@ int main(int argc, char** argv)
                 from = std::min(static_cast<uint32_t>(left) + x - strip * third, light.width - 1);
                 share *= strip == 0 ? 0.0f : strip == 1 ? 0.25f : 1.0f;
             }
-            glm::dvec3 c = glm::dvec3(with_glow(picture, glow, share, from, y)) * std::exp2(static_cast<double>(stops));
+            glm::dvec3 c = glm::dvec3(with_glow(picture, glow, share, from, y)) * std::exp2(static_cast<double>(stops)) * white;
             if (local > 0) c *= std::exp2(stops_by_area(areas.lines, c, from, y));
             const glm::dvec3 shown = tone_curve(mapper, c);
             for (int k = 0; k < 3; ++k) pixels[(size_t{y} * light.width + x) * 4 + static_cast<size_t>(k)] = static_cast<uint8_t>(encode(shown[k]));

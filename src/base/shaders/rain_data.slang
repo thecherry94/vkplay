@@ -35,6 +35,17 @@ public bool open_to_sky(Rain r, float3 at)
     return at.y > r.squares[square.y * r.size.x + square.x].height - 0.03;
 }
 
+// Whether daylight gets there without much in its way: nothing is above, or one stands less than a metre deep under an edge and not in a room. Where the
+// map ends there are no houses.
+public bool mostly_open(Rain r, float3 at)
+{
+    const float2 place = (at.xz - r.corner) * r.per_metre;
+    if (r.size.x == 0 || !(all(place >= 0) && all(place < float2(r.size)))) return true;
+    const uint2 square = min(uint2(place), r.size - 1);
+    const RainSquare s = r.squares[square.y * r.size.x + square.x];
+    return at.y > s.height - 0.3 || (square_shelter(s) < 1 && !(square_indoors(s) && at.y < square_lid(s)));
+}
+
 // How high the highest thing is there; far below everything if there is none.
 public float highest_at(Rain r, float2 at)
 {

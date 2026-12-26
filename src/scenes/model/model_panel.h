@@ -37,6 +37,7 @@ struct PanelFacts {
     bool night = false;                 // the surroundings are one
     float sun_height = 0;               // degrees, with a time of day
     float hour_stops = 0, eye_stops = 0;     // the exposure that the hour asks for, and that of the automatic one
+    float areas_now = 0;                // how much of the difference between areas is taken away in this light
 
     bool old = false;                   // some things look used
     bool can_rain = false, steam = false, fire = false, gusts = false, pool = false;    // there is something for it in this scene

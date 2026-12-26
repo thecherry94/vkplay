@@ -25,6 +25,7 @@ import pathtrace;       // mis_weight, lamp_weight, broken, add_to; not its bind
 import pbr;
 import pbr_sample;
 import random;
+import rain_data;
 import raytrace;
 import realtime_frame;
 import scene_data;
@@ -441,6 +442,17 @@ bool shows_clear(Frame f, uint2 pixel) { return has(f, kClearInShader) && read_m
 bool behind_pane(Frame f, uint2 pixel) { return has(f, kPanesInShader) && pane_image[pixel].a > 0; }
 
 // book-begin: signals
+// book-begin: two-shaders
+// By day two shaders go over the picture. The one of always chooses lamps on purpose and pays for it with all that it has to remember. The other finds lamps by
+// chance: as right on average, and quicker. It takes what lies under the open sky, where no lamp is anything beside daylight.
+bool others_business(Frame f, float3 position)
+{
+    if (f->show.z == 0) return false;
+    const bool open = mostly_open(f->paths.rain, position);
+    return open == has(f, kLampsInShader) || (open && f->paths.options.z == kNobodysPixel);
+}
+// book-end: two-shaders
+
 void trace_pixel(uint3 id)
 {
     Frame f = whole_frame;
@@ -460,6 +472,7 @@ void trace_pixel(uint3 id)
         if (has(f, kMovingShadows)) lost_light[pixel] = whole_light[pixel] = shadow_way[pixel] = 0;
         return;
     }
+    if (others_business(f, g.position)) return;
     const uint frame = f->paths.options.z == kFrozenNoise ? 0 : f->options.x;
     Random random = random_start(pixel, frame + f->paths.options.y * 0x9E3779B9u);
     float u[7];
@@ -723,6 +736,7 @@ void trace_mirror(uint3 id)
         mirror_place[pixel] = 0;
         return;
     }
+    if (others_business(f, g.position)) return;
     const float3 eye = f->paths.view.camera.xyz;
     const float3 v = normalize(eye - g.position);
     const float3 origin = g.position + g.geometric_normal * leaving_offset(g.position, eye);

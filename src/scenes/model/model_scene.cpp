@@ -274,6 +274,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     // reference unless it says otherwise. Real-time paths are always meant to
     // be fast, except where their mean is held against the reference.
     fast_by_itself_ = init.interactive;
+    realtime_.patient = !settings_.impatient.value_or(init.interactive);
     fast_built_ = {true, true, fast_worth_it(gpu.rays_before_ada)};   // all of it can still be made
 
     std::filesystem::path file;
@@ -373,7 +374,10 @@ void ModelScene::guess_shaders(bool flames, bool in_one_piece)
     scene.rain.wet = settings_.mistake == kBreakGuessesDry ? 0.0f : settings_.wet >= 0.0f ? settings_.wet : settings_.rain;
     scene.age = {.things = old_ ? 1u : 0u, .much = settings_.age};
     const RealtimeSettings settings = wanted_realtime(lamps, wanted_images().enlarging.kind, settings_.moving_shadows && travels && !adding_up());
-    realtime_paths_prepare(*gpu_, realtime_, realtime_features(settings, scene, travels), pool_.has_value());
+    const uint32_t features = realtime_features(settings, scene, travels);
+    realtime_paths_prepare(*gpu_, realtime_, features, pool_.has_value());
+    // By day a second shader shares the picture with it. How bright the day will be nobody has worked out yet.
+    if (in_day() && settings_.realtime.lamps_by_chance > 0 && !flames && (features & kLampsInShader) != 0) realtime_open_sky_prepare(*gpu_, realtime_, features);
 }
 // book-end: guess
 
@@ -494,7 +498,7 @@ bool ModelScene::draw(const SceneFrame& output)
     // What somebody has changed since the last frame, by the panel or by pulling at the window.
     world_rays_.asked[output.slot] = 0;       // until this frame has asked
     if (!prepare_images(output) || !prepare_surroundings()) return false;
-    rain_prepare(*gpu_, air_, settings_, table_.layout);
+    rain_prepare(*gpu_, air_, settings_, table_.layout, realtime() && wanted_realtime().lamps_by_chance == 1);
 
     // Time goes on, and everything is brought to where it is now.
     advance_clock(output.dt);
@@ -701,7 +705,7 @@ PathScene ModelScene::path_scene(VkAccelerationStructureKHR tlas, const SceneFra
     };
     scene.age.much = scene.age.things != 0 ? settings_.age : 0.0f;
     scene.age.mistake = static_cast<uint32_t>(settings_.mistake);
-    scene.lights.noticed = noticed_now(sky_, settings_);
+    scene.lights.noticed = light_noticed(daylight_now(sky_, settings_), settings_.seldom_lamps);
     // Where on the screen paths have to look for such things, and what light has to pass.
     if (clear_ && realtime()) {
         scene.clear_areas = clear_areas(model_.draws, frame.view_proj, frame.extent);
@@ -926,8 +930,10 @@ LensLight ModelScene::through_the_lens(const ThisFrame& now, const GpuImage& lit
     const SceneFrame& output = now.output;
     LensLight lens;
     // Areas are made alike around the brightness that the eye has seen. So it looks for them as well, even where it decides nothing.
-    const bool areas = asked_.areas && settings_.view == 0, automatic = settings_.auto_exposure && settings_.view == 0;
-    if (automatic || areas) {
+    const float strength = asked_.areas ? local_tone_now(sky_, settings_) : 0.0f;
+    const bool areas = strength > 0.0f && settings_.view == 0, automatic = settings_.auto_exposure && settings_.view == 0;
+    const bool white = settings_.metering.white > 0.0f && settings_.view == 0;
+    if (automatic || areas || white) {
         const uint32_t timer = gpu_timer_begin(output.timers, output.cmd, "exposure");
         ExposureSettings settings = exposure_settings_checked(settings_.metering);
         settings.mistake = now.mistake;
@@ -936,6 +942,7 @@ LensLight ModelScene::through_the_lens(const ThisFrame& now, const GpuImage& lit
         settings.most += settings.strength * stops_of_the_hour(sky_, settings_);
         const VkDeviceAddress factor = auto_exposure_draw(*gpu_, metered_, output.cmd, output.slot, lit, settings, output.dt, now.number == 0);
         if (automatic) lens.exposure = factor;
+        if (white) lens.white = exposure_white(metered_);
         gpu_timer_end(output.timers, output.cmd, timer);
     } else {
         metered_.fresh = true;
@@ -949,8 +956,8 @@ LensLight ModelScene::through_the_lens(const ThisFrame& now, const GpuImage& lit
     }
     if (areas) {
         const uint32_t timer = gpu_timer_begin(output.timers, output.cmd, "local tone");
-        const LocalToneLight light = {.glow = lens.glow, .glow_share = lens.glow_share, .glow_added = lens.glow_added, .stops = now.exposure, .automatic = automatic, .eye = exposure_eye(metered_)};
-        lens.areas = &local_tone_draw(local_tone_, output.cmd, lit, {.strength = settings_.local_tone.strength, .mistake = now.mistake}, light);
+        const LocalToneLight light = {.glow = lens.glow, .glow_share = lens.glow_share, .glow_added = lens.glow_added, .stops = now.exposure, .automatic = automatic, .white = white, .eye = exposure_eye(metered_)};
+        lens.areas = &local_tone_draw(local_tone_, output.cmd, lit, {.strength = strength, .mistake = now.mistake}, light);
         gpu_timer_end(output.timers, output.cmd, timer);
     }
     return lens;
@@ -995,6 +1002,8 @@ RealtimeSettings ModelScene::wanted_realtime(bool lamps, UpscalerKind upscaler, 
     settings.panes = panes_;
     settings.moving_shadows = shadows_apart;
     if (!settings_.choose_lights || !lamps) settings.light_candidates = settings.later_candidates = 0;
+    // Flames cannot be found by chance: no ray hits them. And the mean of many frames keeps to one way.
+    if (settings.lamps_by_chance == 1 && (!lamps || settings_.add_up || (burns() && air_.flame_lamps > 0) || !(daylight_now(sky_, settings_) >= kOutshines * std::max(lights_.brightest, 1e-6f)))) settings.lamps_by_chance = 0;
     // The mean of many frames is to be exact. And Ray Reconstruction is told of
     // the mirror, not of what stands in it; with less noise than it expects its
     // picture got worse (error 8.1 -> 9.4 of 255, 2026-12-22).
@@ -1096,6 +1105,7 @@ void ModelScene::ui()
         .sun_height = glm::degrees(std::asin(sky_.moment.to_sun.y)),
         .hour_stops = sky_.moment.stops,
         .eye_stops = metered_.stops,
+        .areas_now = local_tone_now(sky_, settings_),
         .old = ages_.data.things != 0,
         .can_rain = can_rain(air_),
         .steam = !air_.plumes.empty(),

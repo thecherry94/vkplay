@@ -8,6 +8,7 @@
 #include "base/vk_util.h"
 
 #include <algorithm>
+#include <chrono>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -89,7 +90,38 @@ TracePipelines trace_pipelines(Gpu& gpu, RealtimePaths& paths, uint32_t& feature
     return {paths.trace[features], paths.mirrors[features], paths.find_panes[features], paths.panes[features], paths.clear[features], paths.pool[features]};
 }
 
+bool make_open_sky(Gpu& gpu, const RealtimePaths& paths, uint32_t features, OpenSkyShaders& out)
+{
+    const bool small = (features & kSmallGroups) != 0;
+    const uint32_t without_lamps = features & ~uint32_t{kLampsInShader};
+    return compute_pipeline_create(gpu, "realtime_paths.spv", small ? "cs_paths_small" : "cs_paths", paths.layout, out.paths, without_lamps) &&
+           compute_pipeline_create(gpu, "realtime_paths.spv", small ? "cs_mirrors_small" : "cs_mirrors", paths.layout, out.mirrors, without_lamps);
+}
+// book-begin: made-beside
+// Null as long as they are not there.
+const OpenSkyShaders* open_sky_shaders(Gpu& gpu, RealtimePaths& paths, uint32_t features)
+{
+    OpenSkyShaders& o = paths.open_sky[features];           // a map: it stays where it is, whatever else is added
+    if (!o.ready) {
+        if (!o.making.valid()) {
+            log_info("real-time paths: a second shader for what lies under the open sky is made{}", paths.patient ? "" : " beside the pictures");
+            o.making = std::async(std::launch::async, [&gpu, &paths, features, &o] { return make_open_sky(gpu, paths, features, o); });
+        }
+        if (!paths.patient && o.making.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return nullptr;
+        o.ready = true;
+        if (!o.making.get()) log_warn("real-time paths: no second shader for {}, one does all", fast_text(features));
+    }
+    return o.paths && o.mirrors ? &o : nullptr;
+}
+// book-end: made-beside
+
 }   // namespace
+
+void realtime_open_sky_prepare(Gpu& gpu, RealtimePaths& paths, uint32_t features)
+{
+    if (paths.open_sky.contains(features)) return;
+    paths.open_sky[features].ready = make_open_sky(gpu, paths, features, paths.open_sky[features]);
+}
 
 // book-begin: bands
 RealtimeSettings realtime_settings_checked(RealtimeSettings s, VkExtent2D extent)
@@ -207,6 +239,10 @@ void realtime_paths_destroy(Gpu& gpu, RealtimePaths& paths)
         buffer_destroy(gpu, paths.counters[i]);
     }
     if (paths.dropped + paths.gave_up > 0) log_info("real-time paths: {} paths dropped, {} rays cut off", paths.dropped, paths.gave_up);
+    for (auto& [features, second] : paths.open_sky) {
+        if (second.making.valid()) second.making.wait();
+        for (VkPipeline pipeline : {second.paths, second.mirrors}) if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
+    }
     for (const auto* pipelines : {&paths.trace, &paths.mirrors, &paths.find_panes, &paths.panes, &paths.clear, &paths.pool}) {
         for (const auto& [features, pipeline] : *pipelines) {
             if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
@@ -263,6 +299,12 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     collect_counters(gpu, paths, slot);
     uint32_t features = realtime_features(s, scene, out.lost_light.image != VK_NULL_HANDLE);
     const TracePipelines trace = trace_pipelines(gpu, paths, features, scene.water != 0);
+    const OpenSkyShaders* open_sky = nullptr;
+    if ((features & kLampsInShader) != 0 && (s.lamps_by_chance == 2 || (s.lamps_by_chance == 1 && scene.rain.squares != 0))) open_sky = open_sky_shaders(gpu, paths, features);
+    if ((open_sky != nullptr) != paths.two_shaders) {
+        paths.two_shaders = open_sky != nullptr;
+        log_info("real-time paths: {}", paths.two_shaders ? "daylight outshines the lamps, a second shader takes what lies under the open sky" : "lamps count again, one shader does all");
+    }
     paths.moving_shadows = (features & kMovingShadows) != 0;
 
     RealtimeFrame data = {
@@ -289,6 +331,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
                 .shade = scene.shade,
             },
         .options = {frame, s.sky_ray ? 1u : 0u, s.later_sky_rays ? 1u : 0u, s.later_candidates},
+        .show = {0, 0, open_sky ? 1 : 0, 0},
         .ways = scene.ways,
     };
     data.paths.lights.candidates = s.light_candidates;
@@ -386,8 +429,13 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
         vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, paths.layout, 1, 1, &moved);
     }
     const bool coloured_sun = panes && glm::any(glm::greaterThan(glm::vec3(light.sun_light), glm::vec3(0.0f)));
-    for (const VkPipeline pipeline : {trace.paths, trace.mirrors}) {
-        if (coloured_sun && pipeline == trace.mirrors) compute_barrier(cmd);
+    // Of two that share the picture each leaves the other's pixels alone (others_business), so they need not wait for each other either.
+    std::vector<VkPipeline> pipelines = {trace.paths, trace.mirrors};
+    if (open_sky) pipelines = {open_sky->paths, trace.paths, open_sky->mirrors, trace.mirrors};
+    const size_t first_mirrors = pipelines.size() / 2;
+    for (size_t i = 0; i < pipelines.size(); ++i) {
+        const VkPipeline pipeline = pipelines[i];
+        if (coloured_sun && i == first_mirrors) compute_barrier(cmd);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
         for (const PathBand& band : realtime_bands(extent, s)) {
             const PathsPush push = {paths.frames[slot].address, band.first_row, band.row_count};
@@ -428,7 +476,7 @@ bool realtime_compose(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, uint3
 
     // Added to what realtime_paths_draw wrote for this frame; the GPU has not
     // seen either yet.
-    const glm::uvec4 show = {view, paths.in_sum, 0, 0};
+    const glm::uvec2 show = {view, paths.in_sum};           // and not the third number: the paths, which come before this on the card, have not read it yet
     std::memcpy(static_cast<char*>(paths.frames[slot].mapped) + offsetof(RealtimeFrame, show), &show, sizeof(show));
     if (vmaFlushAllocation(gpu.allocator, paths.frames[slot].allocation, 0, VK_WHOLE_SIZE) != VK_SUCCESS) return false;
 

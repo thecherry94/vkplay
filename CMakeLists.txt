@@ -282,6 +282,14 @@ add_test(NAME benchmark_compare COMMAND ${CMAKE_COMMAND} -DDIR=${TEST_OUT}/runs/
 # scripts/show.ps1 (Windows) and scripts/show.sh (Linux) open the same thing.
 add_test(NAME show_scripts_agree COMMAND ${CMAKE_COMMAND} -DDIR=${CMAKE_SOURCE_DIR}/scripts
     -P ${CMAKE_SOURCE_DIR}/tests/show_scripts_agree.cmake)
+# They start a scene without the person of the lane if he was made before the lane last changed.
+if(WIN32)
+    set(show_shell powershell -NoProfile -ExecutionPolicy Bypass -File)
+else()
+    set(show_shell bash)
+endif()
+add_test(NAME show_scripts_old_person COMMAND ${CMAKE_COMMAND} -DDIR=${CMAKE_SOURCE_DIR}/scripts -DWORK=${TEST_OUT}/runs/show_scripts_old_person
+    "-DSHELL=${show_shell}" -P ${CMAKE_SOURCE_DIR}/tests/show_old_person.cmake)
 
 # scripts/dev.sh on computers that nobody here has.
 if(UNIX)

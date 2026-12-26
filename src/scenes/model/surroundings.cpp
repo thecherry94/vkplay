@@ -4,6 +4,8 @@
 
 #include "base/log.h"
 
+#include <glm/gtc/constants.hpp>
+
 #include <algorithm>
 #include <cmath>
 
@@ -11,6 +13,8 @@ namespace {
 
 // Deliberate mistakes, for tests: the sun shines at night; sums of many frames go on although the hour has changed.
 constexpr int kBreakSunAtNight = 118, kBreakSumsGoOn = 404;
+// Areas come closer by day as they do at dusk; a photograph of a night counts as a day.
+constexpr int kBreakAlwaysDusk = 672, kBreakNoDarkPhotograph = 673;
 
 constexpr float kRealSunSize = 0.53f;   // degrees
 
@@ -82,6 +86,7 @@ bool surroundings_make(Gpu& gpu, Surroundings& sky, const ModelSettings& setting
     sky.environment = made;
     sky.made_night = night;
     sky.night_colours = night ? sky_colours(data) : SkyColours{};
+    sky.brightness = std::log2(std::max(made.params.x / (4.0f * glm::pi<float>()), 1e-10f));
     return true;
 }
 // book-end: surroundings
@@ -135,12 +140,12 @@ PathLight light_now(const Surroundings& sky, const ModelSettings& settings)
     return {.to_sun = glm::vec4(to_light(sky, settings), std::tan(radius)), .sun_light = glm::vec4(strong, settings.sky)};
 }
 
-float noticed_now(const Surroundings& sky, const ModelSettings& settings)
+float daylight_now(const Surroundings& sky, const ModelSettings& settings)
 {
     const PathLight light = light_now(sky, settings);
     // Of a photograph or a formula: what comes from all around. A quarter of it falls on level ground.
     const float around = environment_now(sky, settings).params.x * light.sun_light.w, floor = in_day(sky, settings) ? around : around / 4;
-    return light_noticed(glm::dot(glm::vec3(light.sun_light), glm::vec3(0.2126f, 0.7152f, 0.0722f)), light.to_sun.y, floor, settings.seldom_lamps);
+    return glm::dot(glm::vec3(light.sun_light), glm::vec3(0.2126f, 0.7152f, 0.0722f)) * std::max(light.to_sun.y, 0.0f) + floor;
 }
 
 AirNearData air_now(const Surroundings& sky, const ModelSettings& settings) { return in_day(sky, settings) && settings.air ? sky.moment.air : AirNearData{}; }
@@ -151,3 +156,17 @@ float stops_of_the_hour(const Surroundings& sky, const ModelSettings& settings)
 {
     return in_day(sky, settings) && (settings.view == 0 || settings.view > kLastSurfaceView) ? sky.moment.stops : 0.0f;
 }
+
+// book-begin: by-the-light
+// By the height of the sun, which is always known, and not by what the picture shows: turning round moves no sun.
+float local_tone_now(const Surroundings& sky, const ModelSettings& settings)
+{
+    const float strength = local_tone_checked(settings.local_tone.strength);
+    if (!settings.tone_by_sun || settings.mistake == kBreakAlwaysDusk) return strength;
+    float height = settings.sun_elevation;
+    if (in_day(sky, settings)) height = glm::degrees(std::asin(std::clamp(sky.moment.to_sun.y, -1.0f, 1.0f)));
+    else if (!sky.photograph.empty()) height = settings.mistake == kBreakNoDarkPhotograph ? 90.0f : sun_height_for(sky.brightness);
+    else if (settings.night) height = -90.0f;
+    return strength * local_tone_share(height);
+}
+// book-end: by-the-light

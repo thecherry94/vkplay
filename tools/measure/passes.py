@@ -32,6 +32,8 @@ TOWN = ROOT / "assets/models/town"
 IN_TOWN = ["--model", TOWN / "town.gltf", "--environment", TOWN / "town_sky.hdr"]
 TOWN_NIGHT = [*NIGHT, "rain=1", "particles=1", "wind=1"]
 COURT = ["--model", ROOT / "assets/models/showcase/showcase.gltf"]
+LAND = ["--model", ROOT / "assets/made/land/land.gltf"]
+AFTERNOON = ["time_of_day=15.5", "day_of_year=170", "day_speed=0", "clouds=0.3", "haze=0.2", "cloud_shadows=1", "wind=1", "exposure=1", "auto_exposure=1"]
 # As scripts/show.sh shows them: arguments, settings, and how many frames.
 VIEWS = {
     "walk": ([*WALKER, "--flight", LANE / "flight.txt"], [*NIGHT, "rain=1"], 1800),     # the whole walk through the lane, 30 s
@@ -44,9 +46,9 @@ VIEWS = {
     "empty": ([*IN_TOWN, "--camera", "10,1.7,-95,85,2"], [*TOWN_NIGHT, "people=1"], 600),
     "square": ([*IN_TOWN, "--flight", TOWN / "square.txt"], TOWN_NIGHT, 1380),
     "court": ([*COURT, "--camera", "4.2,1.65,3.75,50,-3", "--path", "orbit:0.2,4"], ["sun_azimuth=62", "sun_elevation=60", "sun_size=0.53"], 600),
-    # Made by `make_land fresh assets/made/land`, as show does.
-    "land": (["--model", ROOT / "assets/made/land/land.gltf", "--camera", "-1.6,6.79,40,-9,1"],
-             ["time_of_day=15.5", "day_of_year=170", "day_speed=0", "clouds=0.3", "haze=0.2", "cloud_shadows=1", "wind=1", "exposure=1", "auto_exposure=1"], 600),
+    # Made by `make_land fresh assets/made/land`, as show does: the meadow, and the middle of the hamlet with a smoking chimney in sight.
+    "land": ([*LAND, "--camera", "-1.6,6.79,40,-9,1"], AFTERNOON, 600),
+    "hamlet": ([*LAND, "--camera", "-86.79,-40.43,-732.04,8,5"], AFTERNOON, 600),
     "fire": ([*COURT, "--camera", "0.5,1.2,-0.45,19,-11"], ["sun_azimuth=62", "sun_elevation=60", "sun_size=0.53", "bloom=0.05"], 600),
 }
 

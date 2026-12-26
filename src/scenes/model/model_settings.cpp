@@ -23,7 +23,9 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
         {"exposure_strength", kAny, "0 to 1: how much of a difference in light it takes away", &s.metering.strength, {0, 1}},
         {"bloom", {0, 1}, "share of all light that a lens scatters; a clean one 0.05", &s.bloom.share, {0, 0.3f}},
         {"bloom_width", kAny, "0 to 1: how far", &s.bloom.width, {0, 1}},
-        {"local_tone", {0, kMostLocalTone}, "how much of the difference in light between areas is taken away, such as sky and meadow; what is in them keeps its contrast", &s.local_tone.strength},
+        {"local_tone", {0, kMostLocalTone}, "at most how much of the difference in light between areas is taken away, such as sky and meadow; what is in them keeps its contrast", &s.local_tone.strength},
+        {"tone_by_sun", kYesNo, "less of that by day, while the sun is high; 0: always all of it", &s.tone_by_sun},
+        {"white_balance", {0, 1}, "how much of the way from the colour of lamps to white is gone; a camera 0.4", &s.metering.white},
         {"tonemapper", {0, 4}, "0 neutral, 1 ACES, 2 none, 3 warm, 4 that of Gran Turismo 7", &s.tonemapper},
 
         heading("Fewer pixels, enlarged afterwards"),
@@ -104,7 +106,7 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
         {"share_triangles", {0, 4}, "in one piece for rays: 0 each object its own, 1 repeated ones once, 2 all once, 3 like 0, or like 1 if they are more than a million, or none if there is no room, 4 none", &s.share_triangles},
         {"round", kYesNo, "the sun sees round things of few triangles as if they were round", &s.round},
         {"compress_textures", kYesNo, "they take a quarter of the memory or less then", &s.compress_textures},
-        {"impatient", kYesNo, "show new textures before they are compressed; if not said: in a window", &s.impatient},
+        {"impatient", kYesNo, "show new textures before they are compressed, and wait for no shader that is wanted later; if not said: in a window", &s.impatient},
 
         heading("Who fills the G-buffer"),
         {"view_rays", kYesNo, "one ray per pixel instead of drawing triangles; if not said: in large scenes", &s.view_rays},
@@ -134,6 +136,7 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
         {"rt_light_candidates", up_to(kMaxLightCandidates), "points on lamps looked at from the visible surface", &s.realtime.light_candidates},
         {"rt_later_candidates", up_to(kMaxLightCandidates), "and from later ones", &s.realtime.later_candidates},
         {"rt_seldom_lamps", {0, 1e6f}, "ask seldom for lamps where they are nothing beside daylight; 0: always", &s.seldom_lamps},
+        {"rt_lamps_by_chance", {0, 2}, "by day what lies under the open sky finds lamps by chance, with a quicker shader; 0: never, 2: always, for tests", &s.realtime.lamps_by_chance},
         {"rt_clamp", {0, kNoLimit}, "most light a path may bring; 0: no limit", &s.realtime.most_light},
         {"denoise", kYesNo, "our own filter", &s.denoise},
         {"denoise_steps", up_to(kAllDenoiseStages), "a sum of its parts, DenoiseStage in denoiser.h", &s.denoiser.stages},
