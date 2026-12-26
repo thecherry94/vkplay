@@ -114,8 +114,8 @@ float road_on_land(vec2 at, float above)
 namespace {
 
 // Gravel around a quarter, from 4 metres inside its plate to 10 outside. It is an uneven sheet that comes out of the concrete on the one side and goes down into the
-// meadow on the other. Where exactly it does so its bumps decide, so both borders are frayed although nobody has drawn them. `at` counts from the quarter's middle.
-float rim_height(const Site& s, float street, vec2 at)
+// meadow on the other. Where exactly it does so its bumps decide, so both borders are frayed although nobody has drawn them. `at` counts from the quarter's middle.  In metres above the street.
+float rim_height(const Site& s, vec2 at)
 {
     const vec2 off = glm::max(glm::max(kPlateLow - at, at - kPlateHigh), vec2(0)), in = glm::min(at - kPlateLow, kPlateHigh - at);
     const float out = std::max(off.x, off.y) > 0 ? glm::length(off) : -std::min(in.x, in.y);
@@ -145,7 +145,7 @@ MeshData rim(const Site& s, float street)
         if (n != UINT32_MAX) return n;
         const vec2 at = kPlateLow - static_cast<float>(kOut) + vec2(i, j);
         n = static_cast<uint32_t>(m.vertices.size());
-        m.vertices.push_back({{s.middle.x + at.x, street + rim_height(s, street, at), s.middle.y + at.y}, {}, at / 3.0f});
+        m.vertices.push_back({{s.middle.x + at.x, street + rim_height(s, at), s.middle.y + at.y}, {}, at / 3.0f});
         return n;
     };
     for (int j = 0; j < nz; ++j) {
@@ -177,7 +177,7 @@ void site_rims()
         const float out = at.y - kPlateHigh.y, near_way = ramp(75, 20, std::abs(at.x - kWayOut.x)), patches = 0.55f + 1.1f * noise2(at / 2.4f, 0, 0, 234);
         const float side = out < 0.5f ? std::abs(at.x - kWayOut.x) - kRoadWide / 2 : beside_roads(land, 5);
         if (side < 0.35f || rng.unit() > near_way * patches * ramp(-6, 7, out)) continue;
-        const float h = std::max(street + rim_height(s, street, at), out > 0 ? mesh_height(land) : street + kConcrete), u = rng.unit(), wild = ramp(1, 8, out);
+        const float h = std::max(street + rim_height(s, at), out > 0 ? mesh_height(land) : street + kConcrete), u = rng.unit(), wild = ramp(1, 8, out);
         const Clump kind = u < 0.30f * wild ? Clump::Tall : u < 0.55f ? Clump::Rye : u < 0.75f ? Clump::Turf : u < 0.87f ? Clump::Plantain : u < 0.95f ? Clump::Dandelion : Clump::Clover;
         stand("clump", clump_mesh(kind, rng.next()), {.at = {land.x, h - 0.008f, land.y}, .turn = turned(rng.in(0, 360)), .scale = vec3(rng.in(0.5f, 0.8f) + 0.35f * wild)}, 0.3f);
     }

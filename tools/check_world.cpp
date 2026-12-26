@@ -123,19 +123,22 @@ void keep_near(ModelData& m)
     m.moving_instances = m.swaying_instances = 0;
 }
 
+// False if there is nothing to damage: a name may have changed since.
 bool damage(ModelData& m, const std::string& what)
 {
+    size_t changed = 0;
     const auto of = [&](const Instance& i) -> const std::string& { return m.materials[m.primitives[i.primitive].material].name; };
     if (what == "sunk") {                       // the road lies 6 cm deeper
-        for (Instance& i : m.instances) if (of(i) == "asphalt") i.world[3].y -= 0.06f;
+        for (Instance& i : m.instances) if (of(i) == "road" || of(i) == "road patch" || of(i) == "bitumen" || of(i) == "crack") i.world[3].y -= 0.06f, ++changed;
     } else if (what == "bare") {                // no gravel: one looks under the plate again
-        std::erase_if(m.instances, [&](const Instance& i) { return of(i) == "gravel"; });
+        changed = std::erase_if(m.instances, [&](const Instance& i) { return of(i) == "gravel"; });
     } else if (what == "straight") {            // no bumps: an even sheet has a straight border
         for (const Instance& i : m.instances) {
             const Primitive& p = m.primitives[i.primitive];
             if (of(i) != "gravel") continue;
             for (uint32_t v = p.first_vertex; v < p.first_vertex + p.vertex_count; ++v) {
                 glm::vec3& at = m.vertices[v].position;
+                ++changed;
                 at.y = (i.world[3].y > 1 ? -i.world[3].y : 0) - 0.02f - 0.036f * std::max((i.world * glm::vec4(at, 1)).z - kMouth, 0.0f);
             }
         }
@@ -146,12 +149,13 @@ bool damage(ModelData& m, const std::string& what)
         moved.world = glm::mat4(4.0f);
         moved.world[3] = {kStreet, 0.8f, kMouth + 4, 1};
         m.instances.push_back(moved);
+        ++changed;
     } else if (what == "kerb") {                // the last stones do not go down
-        for (Instance& i : m.instances) if (i.world[3].z > kMouth - 1.7f && (of(i) == "kerb" || of(i) == "slabs" || of(i) == "yard") && std::abs(i.world[2].y) + std::abs(i.world[0].y) > 0.01f) i.world[3].y += 0.12f;
+        for (Instance& i : m.instances) if (i.world[3].z > kMouth - 1.7f && (of(i) == "kerb" || of(i) == "slabs" || of(i) == "yard") && std::abs(i.world[2].y) + std::abs(i.world[0].y) > 0.01f) i.world[3].y += 0.12f, ++changed;
     } else {
         return false;
     }
-    return true;
+    return changed > 0;
 }
 
 }   // namespace
