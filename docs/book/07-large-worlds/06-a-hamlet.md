@@ -9,7 +9,7 @@ What stood there were eighteen boxes with a roof and black holes for windows, in
 {{figure: figures/07-hamlet-road.png}}
 
     make_land fresh assets/made/land
-    vkplay --model assets/made/land/land.gltf --camera @@ROADPOSE@@ --size 960x540 \
+    vkplay --model assets/made/land/land.gltf --camera -209.9,-44.35,-773.38,-87.4,0 --size 960x540 \
         --set time_of_day=15.5 --set day_of_year=170 --set day_speed=0 --set clouds=0.3 --set haze=0.2 --set cloud_shadows=1 --set exposure=1 --set auto_exposure=1 \
         --set renderer=2 --set upscaler=3 --set quality=1 --frames 60
 
@@ -23,15 +23,19 @@ What stood there were eighteen boxes with a roof and black holes for windows, in
 
 ## The details
 
-**A wall with holes.** A window does not lie on a wall, it sits in it, eleven centimetres deep. That shadow at its edge is what makes a wall thick. So walls have holes. All edges of all holes are drawn through from one side of the wall to the other, and each field of that grid is a rectangle or nothing. That makes more triangles than needed, but neighbours always share their corners. If a long edge met two short ones, a ray could slip through between them, and one would see a point of light in a dark wall.
+{{figure: figures/07-hamlet-gate.png}}
+
+    (as above, with) --camera -73.03,-40.08,-690.11,-41.7,-8
+
+**A wall with holes.** A window does not lie on a wall, it sits in it, twelve centimetres deep. That shadow at its edge is what makes a wall thick. So walls have holes. All edges of all holes are drawn through from one side of the wall to the other, and each field of that grid is a rectangle or nothing. That makes more triangles than needed, but neighbours always share their corners. If a long edge met two short ones, a ray could slip through between them, and one would see a point of light in a dark wall.
 
 {{code: tools/land/houses.cpp#walls}}
 
-**A roof is teeth.** Tiles lie on each other, so a roof has steps, 16 centimetres long and two high. They are real here, one long tooth for each row. Single tiles are painted. Old rafters give way: the ridge hangs through by a few centimetres, and this is what tells an old roof from a new one at two hundred metres.
+**A roof is teeth.** Tiles lie on each other, so a roof has steps, 16 centimetres long and two high. They are real here, one long tooth for each row. Single tiles are painted. (Only the slates of the church have no teeth; see below.) Old rafters give way: the ridge hangs through by seven centimetres, and this is what tells an old roof from a new one at two hundred metres.
 
 {{code: tools/land/houses.cpp#roof}}
 
-**Behind the glass.** A room behind each window would be a waste. Behind the pane, 6 centimetres deep, hangs a picture: a curtain, a blind, a plant on the sill, darkness. Since it lies deeper than the glass, it moves against the frame as one walks by. The pane itself mirrors the sky, and what one sees of a window by day is mostly that.
+**Behind the glass there is nothing.** A room behind each window would be a waste. The pane is a picture: a curtain, a blind, a plant on the sill, darkness, eight of them, on a surface that is as smooth as glass. By day one sees mostly what it mirrors. No two panes of old glass lie in quite the same plane, so each is turned by a fraction of a degree, and the sky breaks from one to the next.
 
 **The plan.** This is all that a farm is, and one line of it is one thing that stands there:
 
@@ -46,6 +50,10 @@ Its ways are more than drawing: gravel stays bare where wheels and boots go, and
 **Fine where people walk.** As in the [open land](04-open-land.md), fineness goes by ways and not by the camera, and the road and one yard are ways now. Within six metres grass is laid in squares of one metre; beyond, in squares of two, four or eight, thinner and with wider blades. Here one finds out what the smallest squares cost: each is an object for the card, and a hamlet full of edges is full of small squares. A size of two metres between those of one and four took 3,500 of them away.
 
 **Things that hang.** Wind lets everything lean that stands: the higher, the further. Washing stands on its head. Its upper edge is held, and its lower edge goes along. So a piece of cloth is a plant that grows downwards, and the pass that leans plants needs one line for it: the axis points down, and the wind goes by how long it is, not by its sign. It swings after the gust like a pendulum of 1.3 metres, later than the grass and earlier than a lime ([Wind over land](../06-moving-worlds/09-wind-over-land.md)).
+
+{{figure: figures/07-hamlet-square.png}}
+
+    (as above, with) --camera -79,-39.6,-768,-140,-2
 
 **Nothing to read.** On the board beside the lime hang four sheets of paper with grey lines, the bus stop has a timetable of grey lines, and the stones in the churchyard are blank. A name would be somebody's.
 
@@ -69,13 +77,28 @@ A person who builds puts things down wrongly in ways that no arithmetic notices.
 {{code: tools/check_land.cpp#farms}}
 
 - 688 things stand on something, and 441 windows and doors have a wall on both sides, a hand's breadth away;
+- nothing stands before a door, and no light comes through one;
 - no wheat stands in a yard, and nothing grows on the road;
 - the walk of `hamlet.txt` is free, 30 centimetres to each side, through both gates of the garden;
 - no square of meadow is missing between a farm and its field.
 
 Each has a damage that must be noticed: `hangs`, `no_wall`, `sown`, `gate_shut`. The tests are `land_check_catches_*`. That cloth hangs is asked by the test `sway` (mistake 861).
 
-@@COST@@
+**What it costs**, on the RTX 3080, 640×360 to 1920×1080 by Ray Reconstruction (`quality=3`), with wind, clouds and their shadows; the median of 300 frames, the mean of two or three runs, in ms:
+
+| | eighteen boxes in a field | the hamlet |
+|---|---|---|
+| on the track, 40 metres before the first farm | 5.8 | 6.9 |
+| at the gate of the garden | 6.2 | 6.6 |
+| in the yard | 6.0 | 6.2 |
+| on the road between the houses | 5.2 | 6.5 |
+| on the square, under the lime tree | 6.0 | 7.2 |
+| back from the other end of the valley | 5.4 | 5.8 |
+| the walk through the meadow | 7.3 | 7.5 |
+
+So no place in the hamlet is dearer than the meadow one comes from. What is it that costs one millisecond on the square? Take all houses, fences and sheds out of the scene, and leave the grass: then it is still 7.2. On the track it is 0.2 less, between the houses 0.45. The rest is grass. Before, one stood on a flat green sheet there; now one stands in a meadow, and pays for it what one pays everywhere else.
+
+On the card all of the land takes 1479 MiB; it was 1260 before there was a road or a farm. Of the 950,000 triangles that have been added, the walls and roofs of all houses, barns and of the church are 140,000; grass and hedges are 370,000.
 
 ## What went wrong
 
@@ -89,11 +112,31 @@ Each has a damage that must be noticed: `hangs`, `no_wall`, `sown`, `gate_shut`.
 
 **Houses with their back to the street.** Rooms look to the yard, so walls at the back got few windows, and by chance some got none. In a street half of the houses stand with their back to it: a white sheet twelve metres wide. Fewer windows are left out now.
 
-**A film that had to wait.** Laths, slats and rows of tiles are the kind of pattern that flickers when somebody walks past, so they were to be filmed before twenty more fences were built. The card was busy, and the fences were built first. All of them come from four panels, so one place would have had to change. In the film each lath stays a lath from frame to frame.
+**Wires in dashes.** Laths, slats, rows of tiles and wires are what flickers when somebody walks past. The first three stay calm in the films. The wires did not. There were four of them, each 11 millimetres thick, and in every still picture they were fine lines. At 25 metres one pixel of the small picture that is traced is five centimetres wide, so one ray in five hits such a wire. While the camera rests, the frames add up to a line. While one walks, there were four rows of dashes that crawl. Hardly any village has such wires any more: today it is one cable, four insulated wires twisted together, four centimetres thick. So there is one line now where there were four, and three rays in four hit it.
+
+**A moiré on the church.** Slates had been given the same teeth as tiles, two centimetres high. From the churchyard, below the eaves and against the sun, one looks along the roof, and there a row is about as high as a pixel. Those two patterns, rows and pixels, made a third, herringbones as large as a window. With teeth of one centimetre it was paler and still there. Slates are thin; now their rows are only painted, and a painted picture is averaged before it is looked at.
+
+**Doors that nobody could open.** The film of the walk ends at the door of the church. That was the first time anybody looked at it from two metres: a row of stones, the foot of the wall, ran across it as high as one's knee, and between its boards one saw the sky, since a church that nobody enters has no floor and no other side. `check_land` now looks at each door from outside, and found one more fault that nobody had seen. A plan that is turned over takes its paths and benches along, but a house is no drawing: its door stays on the side where it is. One farm had a bench before its door and a path that led to a wall. Now the house moves until its door is where the path ends.
+
+**A hole in a wood, because a lawn had changed.** After the lawns had been made thinner, `check_land` found a gap in the grass nine hundred metres away, beside the track where the walk begins. Both had drawn their chances from one row of random numbers, first the lawns, then the track. Each has dice of its own now.
 
 ## Try it yourself
 
-@@TRY@@
+**1. Against the wind.** Behind the garden of the first farm hangs washing. Make this picture, and another one with `--set break=861`. In one of the two the washing hangs into the wind. How can one tell, without knowing where the wind comes from?
+
+    vkplay --model assets/made/land/land.gltf --camera -56.2,-39.9,-689.8,18,-3 --size 640x360 --frames 90 \
+        --set renderer=2 --set upscaler=3 --set quality=1 --set wind=1 --set breeze=1.6 \
+        --set time_of_day=15.5 --set day_of_year=170 --set day_speed=0 --set exposure=1 --set auto_exposure=1 --screenshot washing.png
+
+**2. A bench in the air.** `check_land` lifts a bench by 25 centimetres and says where. How does it know that this is wrong, although nobody has told it how high a bench has to stand? And would it notice a bench that has sunk into the ground by as much?
+
+    check_land assets/made/land/land.gltf --catch hangs
+
+### Answers
+
+**1.** In the second. Leaves, grass and washing stand in the same wind, so all of them have to lean the same way. In the first picture the lower ends of the sheets go to the right, as the grass does; with the mistake they go to the left. In the shader that is one sign: what hangs has its axis pointing down, and somebody has multiplied by it.
+
+**2.** It sends a ray down through the middle of the bench and asks whether it meets anything but the bench, down to 12 centimetres below its feet. In the air there is nothing: *a bench at (-72.0, -714.1) stands on nothing*. A bench that has sunk passes, since the ray meets the ground on its way. Many things here are meant to reach into the ground, such as posts and walls; so nobody asks that, and one has to look.
 
 ## Further reading
 
