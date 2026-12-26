@@ -218,6 +218,22 @@ void plan()
 }
 
 // ---- The same as the slow version ----------------------------------------------------
+// The share that a scene gets by the height of its sun: the numbers of the book, and no step anywhere.
+void by_the_sun()
+{
+    std::printf("by the height of the sun\n");
+    const auto close = [](double a, double b) { return std::abs(a - b) < 0.005; };
+    expect(local_tone_share(-90) == 1 && local_tone_share(-6) == 1 && local_tone_share(12) == 1, "all of it by night, at dusk and with a low sun");
+    expect(close(local_tone_share(40), 0.4) && close(local_tone_share(90), 0.4), "two fifths by day");
+    expect(close(local_tone_share(26), 0.7), "half of the way in the middle between them");
+    float worst = 0;
+    for (float height = -20; height < 60; height += 0.05f) worst = std::max(worst, std::abs(local_tone_share(height + 0.05f) - local_tone_share(height)));
+    // The sun climbs 15 degrees an hour at the most.
+    expect(worst < 0.002f, text("by at most %.4f in twelve seconds of a real day", double(worst)));
+    expect(local_tone_share(sun_height_for(-5.1f)) == 1 && local_tone_share(sun_height_for(-30)) == 1, "a photograph of a night counts as one");
+    expect(close(local_tone_share(sun_height_for(-0.5f)), 0.4) && close(local_tone_share(sun_height_for(10)), 0.4), "and one of a day");
+}
+
 void as_the_slow_version(uint32_t mistake = 0)
 {
     std::printf("as a slow version in double precision\n");
@@ -606,6 +622,7 @@ int main(int argc, char** argv)
 {
     if (argc == 2 && std::string(argv[1]) == "--cpu") {
         plan();
+        by_the_sun();
         as_the_slow_version();
         close_to_the_whole();
         even_pictures_stay();

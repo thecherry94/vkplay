@@ -1,7 +1,7 @@
 // Tests the automatic exposure (base/auto_exposure.h): the right answer in the
 // first frame, for pictures whose answer can be worked out here; what is very
 // dark or very bright does not count; and the way from one answer to the next
-// takes the promised time, whatever the frame rate.
+// takes the promised time, whatever the frame rate. The same for the white balance.
 //   test_auto_exposure --cpu    the shader translated to C++
 //   test_auto_exposure          on the GPU, against the CPU
 // Every deliberate mistake must be noticed by the test it is listed with.
@@ -12,10 +12,15 @@
 
 #include <glm/gtc/packing.hpp>
 
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <limits>
 #include <random>
+#include <span>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -151,10 +156,125 @@ void broken_pictures()
     expect(std::abs(stops) < 0.1, text("a few broken pixels change nothing: %.3f stops", double(stops)));
 }
 
+// ---- White balance -----------------------------------------------------------
+
+// Light that is so many stops warmer than white. The line of lamps, as in auto_exposure.slang.
+const glm::dvec2 kLamps = {0.507, -0.862};
+glm::dvec3 lamp_light(double warm) { return {std::exp2(warm * kLamps.x), 1, std::exp2(warm * kLamps.y)}; }
+double brightness_of(const glm::dvec3& c) { return glm::dot(c, glm::dvec3(0.2126, 0.7152, 0.0722)); }
+
+// A room of nearly grey tiles in that light. `colourful`: a share of them is painted red, or green.
+CpuImage room(double warm, double colourful = 0, double black = 0)
+{
+    CpuImage picture({160, 96});
+    std::mt19937 random(7);
+    const auto chance = [&] { return static_cast<double>(random()) / 4294967296.0; };
+    std::vector<glm::vec4> tiles(20 * 12);              // of 8 x 8 pixels
+    for (glm::vec4& tile : tiles) {
+        const double light = std::exp2(4 * chance() - 4), tint = 0.2 * chance() - 0.1, what = chance();
+        glm::dvec3 paint = glm::exp2(glm::dvec3(tint, 0, -tint));
+        if (what < colourful) paint = what < 0.7 * colourful ? glm::dvec3(1, 0.05, 0.04) : glm::dvec3(0.05, 0.6, 0.1);
+        tile = glm::vec4(glm::vec3(what > 1 - black ? glm::dvec3(0) : light * paint * lamp_light(warm)), 1);
+    }
+    for (size_t i = 0; i < picture.pixels.size(); ++i) picture.pixels[i] = tiles[i / picture.width / 8 * 20 + i % picture.width / 8];
+    return picture;
+}
+
+double warm_of(CpuImage picture, uint32_t mistake = 0)
+{
+    CpuExposure eye;
+    eye.frame(picture, {.white = 0.4f, .mistake = mistake}, 0, true);
+    return eye.memory.warm;
+}
+
+void lamps_get_whiter(uint32_t mistake = 0)
+{
+    std::printf("the light of lamps gets whiter\n");
+    for (const double warm : {0.0, 0.3, 0.64, 0.92}) {
+        CpuImage picture = room(warm);
+        CpuExposure eye;
+        eye.frame(picture, {.white = 0.4f, .mistake = mistake}, 0, true);
+        const ExposureMemory& m = eye.memory;
+        const glm::dvec3 before = lamp_light(warm), after = before * glm::dvec3(m.red, m.green, m.blue);
+        const double left_red = std::log2(after.r / after.g) / kLamps.x, left_blue = std::log2(after.b / after.g) / kLamps.y;
+        expect(std::abs(m.warm - warm) < 0.02 && std::abs(left_red - 0.6 * warm) < 0.02 && std::abs(left_blue - 0.6 * warm) < 0.02,
+               text("light %.2f stops warmer than white: found %.3f, left of it %.3f in red and %.3f in blue", warm, double(m.warm), left_red, left_blue));
+        const double brighter = std::log2(brightness_of(after) / brightness_of(before));
+        expect(std::abs(brighter) < 0.003, text("  and as bright as before: %+.4f stops", brighter));
+    }
+}
+
+void paint_is_not_light(uint32_t mistake = 0)
+{
+    std::printf("what is painted says little about the light\n");
+    const double plain = warm_of(room(0.6), mistake), signs = warm_of(room(0.6, 0.3), mistake);
+    expect(std::abs(signs - plain) < 0.05, text("with red and green signs on a third of the walls: %.3f, without %.3f", signs, plain));
+    expect(std::abs(warm_of(room(0.6, 0, 0.6), mistake) - plain) < 0.02, "black corners say nothing");
+}
+
+void an_evening_stays_blue(uint32_t mistake = 0)
+{
+    std::printf("an evening stays blue\n");
+    CpuImage picture = room(-0.8);
+    CpuExposure eye;
+    eye.frame(picture, {.white = 0.4f, .mistake = mistake}, 0, true);
+    expect(eye.memory.warm == 0 && eye.memory.red == 1 && eye.memory.green == 1 && eye.memory.blue == 1, text("blue light: factors %.3f %.3f %.3f",
+           double(eye.memory.red), double(eye.memory.green), double(eye.memory.blue)));
+}
+
+void a_fire_stays_a_fire(uint32_t mistake = 0)
+{
+    std::printf("a fire stays a fire\n");
+    const double warm = warm_of(room(1.64), mistake);
+    expect(warm == 1, text("light 1.64 stops warmer than white is taken for %.3f", warm));
+}
+
+void colour_takes_its_time(uint32_t mistake = 0)
+{
+    std::printf("the way to another colour of light\n");
+    CpuImage day = room(0), lamps = room(0.9);
+    const ExposureSettings s = {.lighter = 3, .darker = 1, .white = 0.4f, .mistake = mistake};
+    const double there = warm_of(lamps);
+    for (const float rate : {30.0f, 144.0f}) {
+        for (const bool in : {true, false}) {
+            CpuExposure eye;
+            const double from = in ? 0 : there, to = in ? there : 0;
+            eye.frame(in ? day : lamps, s, 0, true);
+            for (int i = 0; i < int(rate); ++i) eye.frame(in ? lamps : day, s, 1 / rate, false);
+            const double gone = (eye.memory.warm - from) / (to - from);
+            expect(std::abs(gone - (1 - std::exp(-1.0))) < 0.01, text("%s at %.0f frames per second: %.3f of the way after a second", in ? "into the lamps" : "out of them", double(rate), gone));
+        }
+    }
+    CpuExposure eye;
+    eye.frame(day, s, 0, true);
+    eye.frame(lamps, s, 1.0f / 60, true);
+    expect(eye.memory.warm == static_cast<float>(there), "after a cut at once");
+    eye.frame(lamps, {}, 1.0f / 60, false);
+    expect(eye.memory.warm == 0, "forgotten when nobody asks any more");
+}
+
+void colour_changes_nothing_else()
+{
+    std::printf("with or without a white balance\n");
+    CpuImage picture = room(0.7, 0.2);
+    CpuExposure with, without;
+    with.frame(picture, {.white = 0.4f}, 0, true);
+    without.frame(picture, {}, 0, true);
+    expect(with.memory.stops == without.memory.stops && with.memory.seen == without.memory.seen && with.memory.low == without.memory.low, "the exposure is the same");
+    const auto empty = [](std::span<const int32_t> list) { return std::ranges::all_of(list, [](int32_t n) { return n == 0; }); };
+    expect(empty(without.memory.greyness) && empty(without.memory.grey) && empty(with.memory.greyness) && empty(with.memory.warmth) && !empty(with.memory.grey), "nothing is counted twice, or for nobody");
+    const float inf = std::numeric_limits<float>::infinity(), nan = std::numeric_limits<float>::quiet_NaN();
+    for (size_t i = 0; i < picture.pixels.size(); i += 37) picture.pixels[i] = glm::vec4(i % 2 ? nan : inf, i % 3 ? -1.0f : 1e-30f, i % 5 ? 3e38f : 0.0f, 1);
+    CpuExposure eye;
+    eye.frame(picture, {.white = 1}, 0, true);
+    expect(std::isfinite(eye.memory.red) && eye.memory.red > 0.3f && eye.memory.blue < 4 && std::abs(eye.memory.warm - with.memory.warm) < 0.1f, text("broken pixels: %.3f instead of %.3f", double(eye.memory.warm), double(with.memory.warm)));
+}
+
 // A sequence of frames through base/auto_exposure.h, compared with the CPU.
 void on_gpu(Gpu& gpu)
 {
     constexpr VkExtent2D kSize = {333, 141};
+    const ExposureSettings settings = {.white = 0.4f};
     AutoExposure exposure;
     GpuImage hdr;
     bool ok = auto_exposure_create(gpu, exposure) &&
@@ -162,6 +282,8 @@ void on_gpu(Gpu& gpu)
     CpuExposure eye;
     for (uint32_t frame = 0; ok && frame < 8; ++frame) {
         CpuImage picture = scene(kSize, frame < 3 ? 0.02f : 3.0f);
+        const glm::vec4 lamps = glm::vec4(glm::vec3(lamp_light(frame < 5 ? 0.7 : 0.2)), 1);
+        for (glm::vec4& p : picture.pixels) p *= lamps;
         picture.pixels[5] = glm::vec4(std::numeric_limits<float>::quiet_NaN());
         picture.store();     // first, so that both work with the same numbers
         std::vector<uint64_t> halves;
@@ -176,14 +298,17 @@ void on_gpu(Gpu& gpu)
                  vkCmdCopyBufferToImage(cmd, staging.buffer, hdr.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
                  image_barrier(cmd, hdr.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                                VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-                 auto_exposure_draw(gpu, exposure, cmd, frame % kFramesInFlight, hdr, {}, 0.1f, cut);
+                 auto_exposure_draw(gpu, exposure, cmd, frame % kFramesInFlight, hdr, settings, 0.1f, cut);
              });
         buffer_destroy(gpu, staging);
-        const CpuExposure::Answer want = eye.frame(picture, {}, 0.1f, cut || frame == 0);
+        const CpuExposure::Answer want = eye.frame(picture, settings, 0.1f, cut || frame == 0);
         ExposureMemory got = {};
         ok = ok && buffer_read(gpu, exposure.memory, &got, sizeof(got));
         if (ok) expect(std::abs(got.stops - want.stops) < 0.01 && std::abs(got.factor / want.factor - 1) < 0.01f,
                        text("GPU, frame %u: %.4f stops, on the CPU %.4f", frame, double(got.stops), double(want.stops)));
+        const ExposureMemory& on_cpu = eye.memory;
+        if (ok) expect(on_cpu.warm > 0.1f && std::abs(got.warm - on_cpu.warm) < 0.002f && std::abs(got.red - on_cpu.red) < 0.002f && std::abs(got.green - on_cpu.green) < 0.002f && std::abs(got.blue - on_cpu.blue) < 0.002f,
+                       text("  and light %.4f stops warm, on the CPU %.4f", double(got.warm), double(on_cpu.warm)));
     }
     expect(ok, "the passes run");
     image_destroy(gpu, hdr);
@@ -213,6 +338,17 @@ int main(int argc, char** argv)
         must_notice(kBreakSlowCut, "no jump at a cut", takes_its_time);
         must_notice(116, "all pixels count", extremes_do_not_count);
         must_notice(117, "speeds swapped", takes_its_time);
+        lamps_get_whiter();
+        paint_is_not_light();
+        an_evening_stays_blue();
+        a_fire_stays_a_fire();
+        colour_takes_its_time();
+        colour_changes_nothing_else();
+        must_notice(674, "paint counts as light", paint_is_not_light);
+        must_notice(675, "another colour at once", colour_takes_its_time);
+        must_notice(676, "blue light is made whiter as well", an_evening_stays_blue);
+        must_notice(677, "and that of a fire like that of a lamp", a_fire_stays_a_fire);
+        must_notice(679, "the picture gets darker", lamps_get_whiter);
         expect(CpuImage::faults == 0, "no access outside a picture");
     } else {
         Gpu gpu;

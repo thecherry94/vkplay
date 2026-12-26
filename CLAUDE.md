@@ -224,9 +224,11 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `--set bloom` (share of all light, 0.05), `bloom_width`, `auto_exposure` (0/1),
   `exposure_strength`; `night` (0/1) with `clouds`, `city`, `city_azimuth`, `stars`, `moon`.
   Mistakes 110-119.
-- **Tone by area** (book, "Tone by area"): `--set local_tone=0..0.65` (off; 0.5 in `show`): sky and meadow, lamp and wall come closer to each other, what is in them keeps its contrast (`local_tone.*`, a local Laplacian filter at a quarter of the size). How bright
-  the picture is as a whole is decided by the exposure alone: the filter takes its middle from what that has measured (`exposure_eye`), so the exposure looks even with `auto_exposure=0`. 0.08 ms, 0.15 where it was off. Mistakes 660-671. Tests: `local_tone_on_cpu`,
-  `gpu_local_tone`, `lens_gpu_local*`. `camera_on_cpu <light.pfm> --local 0.5 --tonemapper 4` develops a saved picture anew, without a card.
+- **Tone by area** (book, "Tone by area"): `--set local_tone=0..0.65` (off): sky and meadow, lamp and wall come closer to each other, what is in them keeps its contrast (`local_tone.*`, a local Laplacian filter at a quarter of the size). The number is a limit (0.4 in `show`, by night 0.5, court-dusk 0.2): all of it with a low sun and by night, two fifths
+  from 40 degrees up (`local_tone_share`), or a sunny day looks dull; `tone_by_sun=0`: always all of it. How bright the picture is as a whole is decided by the exposure alone: the filter takes its middle from what that has measured (`exposure_eye`), so the exposure looks even with `auto_exposure=0`. 0.08 ms, 0.15 where it was off.
+  Mistakes 660-673, 678. Tests: `local_tone_on_cpu`, `surroundings`, `gpu_local_tone`, `lens_gpu_local*`. `camera_on_cpu <light.pfm> --local 0.5 --tonemapper 4 [--sun degrees] [--white 0.4]` develops a saved picture anew, without a card.
+- `--set white_balance=0..1` (off; 0.4 is a good value): walls under warm lamps lose their orange; only warm light, by at most one stop, 0.006 ms (`auto_exposure.slang`). Mistakes 674-679.
+- Judge lamps by their colour and by whether signs can be read, not only by how bright they are: the numbers of photographs were met once, and the picture was worse. Neutral bleaches bright lamps, GT7 does not.
 - `tonemapper=4`: the curve of Gran Turismo 7 (`gt7_tone.slang`, MIT). Neutral, our default, and warm take grey out of dim places and so nearly double their saturation: half of "all in one brown" by night. Judge colours at night with 4 as well. Which is to be the default Philipp says after
   walking around; do not ask before.
 - **A time of day** (book, part "The sky"): `--set time_of_day=0..24` (off without it): sun, sky, the land below the horizon and the exposure follow from what air does to sunlight, in all renderers; a photograph (`--environment`) wins over it.
@@ -328,7 +330,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   of what bends and of the top level (120). What bends is built with `PREFER_FAST_BUILD`: its refits take a third to half of the time. The lane exists still (`night_alley.gltf`), with wind (`_moving`) and with somebody
   who walks through it every 30 s (`_walker`). Mistakes 100-109 (moving), 160-165 (skins), 170, 171.
 - **The real person** in the lane comes from Microsoft's Rocketbox (MIT) and is never committed: `scripts/dev.sh person` (or `cmake -P scripts/fetch-person.cmake`
-  after a release build; 77 MB, seven minutes) writes `assets/downloaded/night_alley_person`, and `show` takes him from then on. Run it again after changes to
+  after a release build; 77 MB, seven minutes) writes `assets/downloaded/night_alley_person`, and `show` takes him from then on. Run it again after changes to the lane's or the town's files (until then `show` leaves him out and says so) and to
   `tools/night_alley/person_walks.cpp`, `oilskin.cpp`, `tools/person.*` or `tools/cloth*`, and look at him from several sides: a sleeve that had slipped off passed every check. His steps alone:
   `make_night_alley --person <files> <lane> <out> walk=1`, 0.2 s. Tests that need him are disabled where he was not there when CMake ran. Mistakes 320-327.
   His raincoat is cut too large on purpose, since folds are cloth that finds no room (`looser_at` in `oilskin.cpp`); it falls with `fine=0.011`, is drawn with `step=0.0165`, and the difference goes into the normal map. `falls=5` lets it fall for 5 s only, for trying things.

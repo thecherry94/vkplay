@@ -86,7 +86,7 @@ open to closed: it has 0.83 to 0.99 of the light of the sky one degree above it,
 {{figure: figures/08-grey-hills.png}}
 
     vkplay --model assets/made/land/land.gltf --camera -2.35,7.30,44.75,-22.3,1.1 --size 1920x1080 --set time_of_day=15.5 --set day_of_year=170 --set day_speed=0
-        --set clouds=1 --set haze=0.5 --set cloud_shadows=1 --set wind=1 --set exposure=1 --set auto_exposure=1 --set local_tone=0.5
+        --set clouds=1 --set haze=0.5 --set cloud_shadows=1 --set wind=1 --set exposure=1 --set auto_exposure=1 --set local_tone=0.5 --set tone_by_sun=0
         --set renderer=2 --set upscaler=3 --set quality=3 --set bloom=0.05 --frames 90
     (a strip of the picture; above, as it was before. --set break=683 overdoes that)
 
