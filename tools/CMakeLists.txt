@@ -107,9 +107,10 @@ endif()
 add_executable(check_people check_people.cpp held_things.cpp ray_scene.cpp)
 target_link_libraries(check_people PRIVATE vkplay_base)
 # Everybody in the town, for as long as it takes until all of them have met in every way there is. Without the people of
-# others (scripts/fetch-people.cmake) only the cats are followed. And from the places where one stands most nobody may see the same body twice: where the walk by day
-# begins, both ends of the long street, the square, and the end of the lane.
-set(town_places from=36.9,1.62,-43 from=38,1.62,-36 from=38,1.62,-92 from=34.6,1.64,-12 from=0.15,1.55,-8.4)
+# others (scripts/fetch-people.cmake) only the cats are followed. And nobody may see the same face twice: not where one stands most (where the walk by day begins, both ends of the
+# long street, the square, the end of the lane), nor anywhere on the way through the long street and across the square.
+set(town_places from=36.9,1.62,-43 from=38,1.62,-36 from=38,1.62,-92 from=34.6,1.64,-12 from=0.15,1.55,-8.4
+    from=38,1.62,-52 from=38,1.62,-61 from=38,1.62,-70 from=38,1.62,-79 from=38,1.62,-27 from=44,1.62,-22 from=28,1.62,-19 from=14,1.62,-19 from=0.2,1.62,-16)
 foreach(weather dry rain)
     string(COMPARE EQUAL ${weather} rain rains)
     add_test(NAME people_town_${weather} COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf seconds=500 rain=${rains} ${town_places})

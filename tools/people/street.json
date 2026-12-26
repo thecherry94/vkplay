@@ -30,79 +30,79 @@
  },
  "bodies": {
   "anorak": [
-   "man_anorak",
+   "man_hood",
    0
   ],
   "aunt": [
-   "woman_shorts",
-   1
+   "woman_jumper",
+   0
   ],
   "back1": [
-   "man_jacket",
-   2
+   "woman_scarf",
+   1
   ],
   "back2": [
-   "woman_pink",
+   "woman_shorts",
    2
   ],
   "back3": [
-   "man_suit",
+   "man_denim",
    2
   ],
   "bar1": [
-   "man_curls",
+   "man_track",
    1
   ],
   "bar2": [
    "woman_jumper",
-   1
+   0
   ],
   "bench": [
    "woman_skirt",
    1
   ],
   "bench1b": [
-   "man_hood",
+   "woman_boots",
    0
   ],
   "bench2a": [
-   "woman_boots",
+   "man_beard",
    1
   ],
   "bench2b": [
-   "man_old",
+   "man_bald",
    1
   ],
   "bench3": [
-   "man_hood",
+   "man_vest",
    1
   ],
   "books": [
-   "woman_knit",
-   1
+   "woman_coat",
+   2
   ],
   "boots": [
-   "woman_leather",
+   "woman_black",
    0
   ],
   "boss": [
-   "man_denim",
-   1
-  ],
-  "calls": [
-   "man_cap",
+   "man_track",
    0
   ],
+  "calls": [
+   "man_works",
+   1
+  ],
   "cap": [
-   "man_black",
+   "man_jacket",
    0
   ],
   "clerk": [
    "man_anorak",
-   1
+   0
   ],
   "coat": [
-   "woman_jumper",
+   "woman_leather",
    0
   ],
   "cook": [
@@ -115,79 +115,79 @@
   ],
   "delivers": [
    "man_works",
-   0
-  ],
-  "denim": [
-   "man_jacket",
-   0
-  ],
-  "drinks": [
-   "man_jumper",
    2
   ],
-  "eats": [
-   "man_vest",
-   1
-  ],
-  "errand": [
-   "woman_blouse",
-   1
-  ],
-  "fruit": [
-   "woman_coat",
-   0
-  ],
-  "grocer": [
-   "man_vest",
-   0
-  ],
-  "he": [
-   "man_denim",
-   0
-  ],
-  "hood": [
+  "denim": [
    "man_suit",
    0
   ],
-  "lane1": [
-   "man_denim",
-   2
+  "drinks": [
+   "woman_coat",
+   1
   ],
-  "lane2": [
+  "eats": [
+   "man_vest",
+   0
+  ],
+  "errand": [
    "woman_leather",
    1
   ],
+  "fruit": [
+   "man_old",
+   2
+  ],
+  "grocer": [
+   "man_vest",
+   2
+  ],
+  "he": [
+   "man_jumper",
+   0
+  ],
+  "hood": [
+   "woman_glasses",
+   0
+  ],
+  "lane1": [
+   "man_curls",
+   1
+  ],
+  "lane2": [
+   "woman_leather",
+   2
+  ],
   "lane3": [
-   "man_beard",
-   2
-  ],
-  "lane4": [
-   "woman_jumper",
-   2
-  ],
-  "lane5": [
    "man_jacket",
    1
   ],
-  "lane6": [
+  "lane4": [
+   "man_black",
+   0
+  ],
+  "lane5": [
    "woman_glasses",
    1
   ],
+  "lane6": [
+   "man_denim",
+   1
+  ],
   "lane7": [
-   "man_track",
-   2
+   "woman_blouse",
+   1
   ],
   "late": [
-   "woman_shorts",
+   "woman_pink",
    0
   ],
   "laughs": [
-   "man_jumper",
+   "man_bald",
    0
   ],
   "laundry": [
    "woman_scarf",
-   1
+   2
   ],
   "lawyer": [
    "woman_blouse",
@@ -195,26 +195,26 @@
   ],
   "listens": [
    "woman_skirt",
-   0
+   2
   ],
   "mama": [
-   "woman_pink",
+   "woman_shorts",
    1
   ],
   "mother": [
-   "woman_scarf",
+   "woman_shorts",
    0
   ],
   "niece": [
-   "woman_boots",
+   "woman_knit",
    0
   ],
   "noodles": [
-   "man_hood",
+   "woman_jumper",
    2
   ],
   "office": [
-   "man_beard",
+   "woman_scarf",
    0
   ],
   "old": [
@@ -222,27 +222,27 @@
    0
   ],
   "photo": [
-   "woman_skirt",
-   2
+   "woman_boots",
+   1
   ],
   "pink": [
-   "woman_glasses",
+   "man_denim",
    0
   ],
   "ramen": [
-   "man_black",
-   1
+   "man_curls",
+   2
   ],
   "reads": [
-   "man_bald",
+   "woman_skirt",
    0
   ],
   "scarf": [
-   "woman_black",
-   0
+   "woman_boots",
+   2
   ],
   "she": [
-   "woman_knit",
+   "woman_coat",
    0
   ],
   "shopper": [
@@ -250,64 +250,64 @@
    0
   ],
   "sits64": [
-   "man_cap",
-   1
+   "man_bald",
+   2
   ],
   "smokes": [
-   "man_jumper",
-   1
+   "woman_skirt",
+   0
   ],
   "son": [
    "boy",
    0
   ],
   "stool0": [
-   "man_track",
-   1
+   "man_old",
+   0
   ],
   "stool1": [
-   "woman_coat",
-   1
+   "man_beard",
+   0
   ],
   "stool2": [
-   "man_bald",
-   1
+   "man_works",
+   0
   ],
   "stool3": [
-   "woman_pink",
-   0
+   "woman_black",
+   1
   ],
   "tells": [
    "man_beard",
-   1
+   2
   ],
   "texts": [
-   "man_track",
+   "man_beard",
    0
   ],
   "tree1": [
-   "man_vest",
-   2
+   "woman_jumper",
+   1
   ],
   "tree2": [
-   "woman_black",
-   2
+   "man_old",
+   1
   ],
   "trio1": [
-   "man_suit",
-   1
+   "man_vest",
+   0
   ],
   "trio2": [
-   "woman_coat",
-   2
+   "man_jumper",
+   1
   ],
   "trio3": [
-   "man_bald",
-   2
+   "woman_knit",
+   1
   ],
   "waits": [
-   "woman_black",
-   1
+   "man_bald",
+   0
   ]
  }
 }

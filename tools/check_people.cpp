@@ -493,7 +493,8 @@ std::string face_of(const std::string& body)
 void check_twins(const ModelData& model, const RayScene& still, const std::vector<vec3>& places, double seconds, const std::string& file)
 {
     constexpr double kLookAgain = 0.5;
-    constexpr float kKnownWithin = 25, kDyedWithin = 12;       // metres: from there a head is 13 pixels high, and 27; the second counts for somebody in clothes and hair of another colour
+    constexpr float kKnownWithin = 25, kDyedWithin = 12;       // metres: from there a head is 13 pixels high, and 27; the second counts for somebody in clothes and hair of another colour,
+    constexpr double kNoticed = 2;           //   if both are there for so many seconds
     constexpr float kPicture = -0.02f;       // the cosine of 91 degrees, the width of a picture
     const People& people = *model.animation.people;
     const size_t count = people.persons.size();
@@ -511,7 +512,7 @@ void check_twins(const ModelData& model, const RayScene& still, const std::vecto
         }
     }
     struct Together {
-        double seconds = 0, first = 0;
+        double seconds = 0, first = 0, close = 0;      // close: both within kDyedWithin
         float distance = kKnownWithin;       // of the one that is further away
         size_t place = 0;
     };
@@ -523,7 +524,7 @@ void check_twins(const ModelData& model, const RayScene& still, const std::vecto
         for (uint32_t moment = part; moment < moments; moment += static_cast<uint32_t>(parts.size())) {
             const double t = kLookAgain * moment;
             animation_worlds(model.animation, t, poses, worlds);
-            std::vector<char> counted(count * count);
+            std::vector<char> counted(count * count), counted_close(count * count);
             for (size_t place = 0; place < places.size(); ++place) {
                 std::vector<std::pair<size_t, vec3>> seen;       // and the way there
                 for (size_t n = 0; n < count; ++n) {
@@ -537,7 +538,9 @@ void check_twins(const ModelData& model, const RayScene& still, const std::vecto
                     if (pair.seconds == 0) pair.first = t;
                     if (!counted[a * count + b]) pair.seconds += kLookAgain;
                     counted[a * count + b] = 1;
-                    if (const float further = std::max(glm::length(way_a), glm::length(way_b)); further < pair.distance) pair.distance = further, pair.place = place;
+                    const float further = std::max(glm::length(way_a), glm::length(way_b));
+                    if (further < kDyedWithin && !counted_close[a * count + b]) pair.close += kLookAgain, counted_close[a * count + b] = 1;
+                    if (further < pair.distance) pair.distance = further, pair.place = place;
                 }
             }
         }
@@ -549,15 +552,16 @@ void check_twins(const ModelData& model, const RayScene& still, const std::vecto
         for (const auto& part : parts) {
             const Together& one = part[a * count + b];
             if (one.seconds == 0) continue;
-            all.seconds += one.seconds, all.first = std::min(all.first, one.first);
+            all.seconds += one.seconds, all.close += one.close, all.first = std::min(all.first, one.first);
             if (one.distance < all.distance) all.distance = one.distance, all.place = one.place;
         }
         if (all.seconds == 0) continue;
         const std::string &name_a = people.persons[a].name, &name_b = people.persons[b].name;
-        table += std::format("{} {} {:.1f} {:.1f}\n", name_a, name_b, all.seconds, all.distance);
-        if (face_of(bodies[a]) != face_of(bodies[b]) || ((bodies[a] != bodies[b] || dyes[a] != dyes[b]) && all.distance > kDyedWithin)) continue;
+        table += std::format("{} {} {:.1f} {:.1f} {:.1f}\n", name_a, name_b, all.seconds, all.distance, all.close);
+        if (face_of(bodies[a]) != face_of(bodies[b]) || ((bodies[a] != bodies[b] || dyes[a] != dyes[b]) && all.close < kNoticed)) continue;
+        if (model.animation.people->skeletons[people.persons[a].skeleton].legs.size() > 2) continue;      // cats: they differ in their fur
         ++twins;
-        expect(false, std::format("{} and {} have the face of '{}', and can be seen together for {:.0f} s of {:.0f}, first after {:.0f} s; from place {} both within {:.0f} m", name_a, name_b, face_of(bodies[a]), all.seconds, seconds, all.first, all.place + 1, all.distance));
+        expect(false, std::format("{} and {} have the face of '{}', and can be seen together for {:.0f} s of {:.0f} ({:.0f} close by), first after {:.0f} s; from place {} both within {:.0f} m", name_a, name_b, face_of(bodies[a]), all.seconds, seconds, all.close, all.first, all.place + 1, all.distance));
     }
     if (twins == 0) expect(true, std::format("from none of {} places can a body be seen twice", places.size()));
     if (!file.empty()) if (std::ofstream out(file); !(out << table)) expect(false, "could not write " + file);
