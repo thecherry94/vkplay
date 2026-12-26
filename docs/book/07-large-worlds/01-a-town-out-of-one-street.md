@@ -230,7 +230,7 @@ stand in other lanes. Long rays, all for nothing: there the time must go! Kept t
 
 **A gain that another pass paid.** When the rays had moved from a pixel shader into a compute shader, the G-buffer was 0.25 ms shorter, and the whole frame 0.06. The paths, two passes later, had become 0.19 ms longer, although every image they read was the same. Was it the images, which could not be compressed any more? The old shader wrote into the very same ones, and the paths were quick again. Was it what
 stood in them? Then drawing first and calculating over it would have helped, and it did not. What did help was a wait for everything, put between the two by chance. So we took it apart. Of all the things one can wait for, one matters: *that the card may read its next orders from a buffer*. Nothing of ours does that. But this wait is kept at the front of the card, where orders come in, and not where shaders
-run. NVIDIA does not say what else happens there. With it the paths take 1.75 instead of 1.93 ms, and the frame has its quarter of a millisecond.
+run. NVIDIA does not say what else happens there. With it the paths take 1.75 instead of 1.93 ms, and the frame has its quarter of a millisecond. (Would it help between all passes? No: nothing in the land and in the court, and 0.07 ms more in the town and in the lane.)
 
 {{code: src/base/gbuffer.cpp#front-wait}}
 
