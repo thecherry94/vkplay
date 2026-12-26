@@ -132,6 +132,12 @@ float3 surroundings(float3 d, float blur)
     const float3 wide = lerp(push.frame.night_ground.rgb, above, smoothstep(-width, width, d.y));
     return blur < 0.4 ? lerp(environment_light(push.night, d), wide, smoothstep(0, 0.4, blur)) : wide;
 }
+// The sky itself, where there is nothing before it.
+float3 sky_behind(float3 ray)
+{
+    const float4 sky = push.night.size.x == 0 ? float4(surroundings(ray, 0), 0) : environment_seen(push.night, ray);
+    return push.frame.sun_light.w * sky.rgb + sun_disc(push.night, ray, push.frame.to_sun, push.frame.sun_light.rgb, sky.a);
+}
 // book-end: surroundings
 
 float lifted(GSurface g, uint2 pixel) { return lifted_for_sun(g, read_mark(hdr[pixel].a), push.frame.to_sun.xyz, push.frame.options.z); }
@@ -198,7 +204,7 @@ void cs_main(uint3 id : SV_DispatchThreadID)
     const GSurface g = load_surface(pixel, frame.view);
     float3 light;
     if (frame.options.x == 8) light = compare_with_ray(g, pixel);
-    else if (!g.exists) light = frame.options.x == 7 ? float3(0.2159) : frame.sun_light.w * surroundings(ray, 0) + sun_disc(push.night, ray, frame.to_sun, frame.sun_light.rgb);   // 0.2159 is stored as 128
+    else if (!g.exists) light = frame.options.x == 7 ? float3(0.2159) : sky_behind(ray);   // 0.2159 is stored as 128
     else if (frame.options.x != 0) light = debug_view(g, pixel, frame.options.x);
     else {
         light = hdr[pixel].rgb + reflected_light(g, -ray, pixel);

@@ -2948,6 +2948,38 @@ def cloud_maps():
     return d
 
 
+def cloud_square():
+    """How many pixels of a picture 1920 wide a texel of the clouds' map covers, over the height in the sky: with rows and columns
+    (2048 x 512) and as a square (cloud_map_place in src/base/shaders/cloud_map.slang)."""
+    side, finer, pixel = 1536, 1.5, 2 * math.tan(math.radians(30)) / 1080
+    d = Drawing(300)
+    left, right, top, bottom = 58, 424, 30, 240
+    x = lambda degrees: left + (right - left) * degrees / 80
+    y = lambda pixels: bottom - (bottom - top) * pixels / 5
+    d.line(left, bottom, right, bottom, "line thin quiet")
+    for pixels in range(1, 6):
+        d.line(left, y(pixels), right, y(pixels), "line thin faint")
+        d.text(left - 8, y(pixels) + 5, str(pixels), "small quiet end")
+    for degrees in range(0, 81, 20):
+        d.line(x(degrees), bottom, x(degrees), bottom + 5, "line thin quiet")
+        d.text(x(degrees), bottom + 20, str(degrees), "small quiet middle")
+    d.text((left + right) / 2, bottom + 42, "height above the horizon, degrees", "small quiet middle")
+    d.text(left - 8, 16, "pixels to a texel", "small quiet")
+    quarter = math.pi / 2
+    ring = lambda up: ((90 - up) / 90) ** finer
+    rows_high = lambda up: quarter / 512 / pixel
+    rows_wide = lambda up: 2 * math.pi / 2048 * math.cos(math.radians(up)) / pixel
+    square_high = lambda up: 2 / side / (finer * ((90 - up) / 90) ** (finer - 1) / quarter) / pixel
+    square_wide = lambda up: 2 * math.pi * math.cos(math.radians(up)) / (4 * side * ring(up)) / pixel
+    for curve, kind in ((rows_high, "line light"), (rows_wide, "line light dash"), (square_high, "line view"), (square_wide, "line view dash")):
+        d.path([(x(i), y(curve(i))) for i in range(81) if curve(i) <= 5], kind)
+    d.text(x(41), y(rows_high(30)) - 9, "rows and columns", "small light middle")
+    d.text(x(28), y(0.72), "square", "small view middle")
+    for up in (0, 15, 30, 60):
+        FACTS[f"cloud-square: pixels to a texel at {up} degrees, high and wide: rows and columns; square"] = tuple(round(c(up), 2) for c in (rows_high, rows_wide, square_high, square_wide))
+    return d
+
+
 def walker_rays():
     """The rays with which somebody on foot feels his way (walker_rays in src/base/walker.cpp), from the side: he stands
     before a kerb, a table and a wall."""
@@ -3265,7 +3297,7 @@ DIAGRAMS = {
     "pool-light": pool_light,
     "drop-lens": drop_lens, "drip-times": drip_times, "glow-colors": glow_colors,
     "town-triangles": town_triangles, "town-gbuffer": town_gbuffer, "town-plan": town_plan,
-    "sun-colours": sun_colours, "cloud-maps": cloud_maps,
+    "sun-colours": sun_colours, "cloud-maps": cloud_maps, "cloud-square": cloud_square,
     "walker-rays": walker_rays, "kerb-ramp": kerb_ramp}
 
 

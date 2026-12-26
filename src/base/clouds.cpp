@@ -15,9 +15,12 @@ namespace {
 
 // Offsets as slangc lays CloudFrame out behind an address.
 static_assert(sizeof(CloudField) == 32 && offsetof(CloudFrame, map) == 32 && offsetof(CloudFrame, to_light) == 48 && offsetof(CloudFrame, land) == 96 && sizeof(CloudFrame) == 112);
-constexpr uint32_t kPieces = kCloudMap.y / 8 * 4;   // a map in quarters of a row of tiles
-constexpr uint32_t kLumps = 128, kWisps = 32;   // LUMPS_SIZE, WISPS_SIZE in clouds.slang
+constexpr uint32_t kPieces = kCloudMap.y / 8 * 4;   // a map in quarters of its rows of tiles
+constexpr uint32_t kLumps = 128, kWisps = 64;   // LUMPS_SIZE, WISPS_SIZE in clouds.slang
+constexpr double kRising = 1.5;                 // metres per second: so fast the heads of a cloud climb, as in fair weather
 constexpr float kFarthestLight = 0.035f;        // radians between the light a map is made for and the one it is shown in
+constexpr float kFarthestWind = 0.25f;          // kilometres that clouds may go while a map is made: whoever pushes a map further than that sees it torn. Ordinary wind takes minutes for it,
+constexpr float kFewestForWind = 32.0f;         //   but in a time lapse it may be a storm: at least so many frames
 
 bool noise_create(Gpu& gpu, uint32_t side, GpuImage& out)
 {
@@ -95,19 +98,41 @@ CloudSettings clouds_checked(CloudSettings s)
     return s;
 }
 
-CloudField cloud_field(const CloudSettings& s, double seconds, float north)
+glm::vec2 cloud_map_eye(glm::vec2 eye) { return glm::round(eye / kMapPlaces) * kMapPlaces; }
+
+namespace {
+constexpr float kFiner = 1.5f, kQuarter = 1.57079632679f;      // FINER in cloud_map.slang; radians
+}
+glm::vec2 cloud_map_place(glm::vec3 d)
+{
+    const float around = std::hypot(d.x, d.z), ring = std::pow(std::atan2(around, std::max(d.y, 0.0f)) / kQuarter, kFiner);
+    const float turn = around > 0 ? std::atan2(d.x, -d.z) / kQuarter : 0, side = std::round(turn), along = 2 * (turn - side);
+    const glm::vec2 p = glm::vec2(along, -1) * ring;
+    const int quarter = (static_cast<int>(side) + 4) & 3;
+    return 0.5f + 0.5f * (quarter == 0 ? p : quarter == 1 ? glm::vec2(-p.y, p.x) : quarter == 2 ? -p : glm::vec2(p.y, -p.x));
+}
+glm::vec3 cloud_map_direction(glm::vec2 place)
+{
+    const glm::vec2 p = 2.0f * place - 1.0f, a = glm::abs(p);
+    const float ring = std::max(std::max(a.x, a.y), 1e-6f);
+    const float turn = a.x > a.y ? (p.x > 0 ? 1 + 0.5f * p.y / ring : -1 - 0.5f * p.y / ring) : (p.y < 0 ? 0.5f * p.x / ring : 2 - 0.5f * p.x / ring);
+    const float down = kQuarter * std::pow(ring, 1 / kFiner), bearing = kQuarter * turn;
+    return {std::sin(down) * std::sin(bearing), std::cos(down), -std::sin(down) * std::cos(bearing)};
+}
+
+CloudField cloud_field(const CloudSettings& s, double seconds, float north, glm::vec2 eye)
 {
     // Where the wind goes to, as an azimuth of the scene. What it has carried from there to here is looked for there.
     const float towards = glm::radians(north - s.wind_from - 180.0f);
     const auto gone = static_cast<float>(static_cast<double>(s.wind) * seconds / 1000.0);
     // Where the shader has to cut the pattern of clouds so that they cover 0, 10, 20 .. 100 % of the
     // sky: its curve, measured (test_clouds curve) and turned round. The last one is thick, too.
-    constexpr float kCuts[] = {0.240f, 0.382f, 0.433f, 0.467f, 0.498f, 0.527f, 0.559f, 0.595f, 0.640f, 0.697f, 0.900f};
+    constexpr float kCuts[] = {0.240f, 0.334f, 0.380f, 0.415f, 0.447f, 0.477f, 0.508f, 0.543f, 0.586f, 0.646f, 0.900f};
     const float place = s.amount * 10;
     const auto low = std::min(static_cast<uint32_t>(place), 9u);
     const float cut = glm::mix(kCuts[low], kCuts[low + 1], place - static_cast<float>(low));
     return {.layer = {s.height, kCloudDepth, cut, kCloudLost},
-            .offset = {-std::sin(towards) * gone, -std::cos(towards) * gone, static_cast<float>(seconds / 600.0), s.amount}};
+            .offset = {-std::sin(towards) * gone + eye.x / 1000.0f, -std::cos(towards) * gone + eye.y / 1000.0f, static_cast<float>(kRising * seconds / 1000.0), s.amount}};
 }
 
 bool clouds_rest(const CloudTurns& t, const CloudField& now, glm::vec3 to_light)
@@ -126,8 +151,11 @@ CloudWork cloud_turn(CloudTurns& t, const CloudField& now, glm::vec3 to_light, f
         t.fresh = false;
         t.fields[t.older] = t.fields[t.newer] = now;
         t.lights[t.older] = t.lights[t.newer] = to_light;
+        t.last = {now.offset.x, now.offset.y};
         return {.all = true};
     }
+    const float carried = glm::length(glm::vec2(now.offset.x, now.offset.y) - t.last);
+    t.last = {now.offset.x, now.offset.y};
     if (t.done >= kPieces) {          // the third map is complete, and the blend has arrived at the second
         const uint32_t oldest = t.older;
         t.older = t.newer;
@@ -135,14 +163,16 @@ CloudWork cloud_turn(CloudTurns& t, const CloudField& now, glm::vec3 to_light, f
         t.making = oldest;
         t.done = 0;
     }
+    t.before = t.done;
     if (t.done == 0) {
         if (clouds_rest(t, now, to_light)) return {};
         t.fields[t.making] = now;
         t.lights[t.making] = to_light;
-        t.frames = static_cast<uint32_t>(std::clamp(kFarthestLight / std::max(moved, 1e-6f), 1.0f, static_cast<float>(kCloudFrames)));
-        // Somebody wants other clouds: a second for each map instead of four.
-        if (t.fields[t.newer].layer != now.layer) t.frames = std::min(t.frames, 64u);
+        const float light = kFarthestLight / std::max(moved, 1e-6f), wind = std::max(kFarthestWind / std::max(carried, 1e-6f), kFewestForWind);
+        t.frames = static_cast<uint32_t>(std::clamp(std::min(light, wind), 1.0f, static_cast<float>(kCloudFrames)));
     }
+    // Somebody wants other clouds: a second for each map instead of four, and for what is left of this one.
+    if (t.fields[t.older].layer != now.layer || t.fields[t.newer].layer != now.layer) t.frames = std::min(t.frames, 64u);
     const uint32_t each = (kPieces + t.frames - 1) / t.frames;
     const CloudWork work = {.first = t.done, .count = std::min(each, kPieces - t.done)};
     t.done += work.count;
@@ -152,8 +182,15 @@ CloudWork cloud_turn(CloudTurns& t, const CloudField& now, glm::vec3 to_light, f
 float cloud_blend(const CloudTurns& t, uint32_t mistake)
 {
     if (mistake == kBreakCloudsJump) return 1.0f;
-    const uint32_t each = (kPieces + t.frames - 1) / t.frames;
-    return t.done == 0 ? 0.0f : static_cast<float>((t.done - 1) / each * each) / static_cast<float>(kPieces);     // before this frame's tiles
+    return static_cast<float>(t.before) / static_cast<float>(kPieces);
+}
+
+CloudField clouds_shown(const CloudTurns& t, const CloudField& now)
+{
+    const CloudField &older = t.fields[t.older], &newer = t.fields[t.newer];
+    if (t.fresh || (older.layer == now.layer && newer.layer == now.layer)) return now;
+    const float blend = cloud_blend(t);
+    return {.layer = glm::mix(older.layer, newer.layer, blend), .offset = {now.offset.x, now.offset.y, now.offset.z, glm::mix(older.offset.w, newer.offset.w, blend)}};
 }
 // book-end: turns
 

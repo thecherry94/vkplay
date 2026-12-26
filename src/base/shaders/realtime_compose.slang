@@ -243,7 +243,8 @@ void cs_compose(uint3 id : SV_DispatchThreadID)
     const float4 pane = pane_here(f, pixel);
     if (!g.exists) {
         const float3 ray = view_ray(pixel, f->paths.view);
-        light = f->show.x != 0 ? float3(0) : sun_light.w * environment_light(f->paths.environment, ray) + sun_disc(f->paths.environment, ray, f->paths.to_sun, sun_light.rgb);
+        const float4 sky = f->show.x != 0 ? float4(0) : environment_seen(f->paths.environment, ray);
+        light = f->show.x != 0 ? float3(0) : sun_light.w * sky.rgb + sun_disc(f->paths.environment, ray, f->paths.to_sun, sun_light.rgb, sky.a);
         if (pane.a > 0 && f->show.x == 0) light = through_pane(f, pixel, pane, light);
     } else if (clear_here(f, pixel)) {
         // Glass and water: what is mirrored and what is behind it, each already as weak as it is (clear_paths.slang).
