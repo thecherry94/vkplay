@@ -3,6 +3,7 @@
 #include "base/people.h"
 
 #include <algorithm>
+#include <span>
 #include <cmath>
 #include <format>
 
@@ -134,7 +135,7 @@ glm::mat4 pose_matrix(const NodePose& pose)
 }
 
 // book-begin: animation-worlds
-void animation_worlds(const AnimationData& data, double time, std::vector<NodePose>& poses, std::vector<glm::mat4>& worlds)
+void animation_worlds(const AnimationData& data, double time, std::vector<NodePose>& poses, std::vector<glm::mat4>& worlds, const std::vector<Going>* goings)
 {
     poses = data.rest;
     for (const AnimationClip& clip : data.clips) {
@@ -149,7 +150,7 @@ void animation_worlds(const AnimationData& data, double time, std::vector<NodePo
             }
         }
     }
-    if (data.people) people_poses(*data.people, data.nodes, time, poses);
+    if (data.people) people_poses(*data.people, data.nodes, time, poses, goings ? std::span<const Going>(*goings) : std::span<const Going>());
     worlds.resize(data.nodes.size());
     for (size_t i = 0; i < data.nodes.size(); ++i) {     // parents come first
         const MovingNode& node = data.nodes[i];

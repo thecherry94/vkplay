@@ -115,6 +115,11 @@ foreach(weather dry rain)
     add_test(NAME people_town_${weather} COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf seconds=500 rain=${rains} ${town_places})
     set_tests_properties(people_town_${weather} PROPERTIES TIMEOUT 900 PROCESSORS 4)
 endforeach()
+# Somebody stands in their way, at 200 places: they go round him or wait, and never through a wall or each other (base/going_round.h). 907: nobody asks whether there is room.
+add_test(NAME people_town_standing COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf standing=200)
+add_test(NAME people_town_standing_break_907 COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf standing=60 break=907)
+set_tests_properties(people_town_standing people_town_standing_break_907 PROPERTIES TIMEOUT 600 PROCESSORS 4)
+set_tests_properties(people_town_standing_break_907 PROPERTIES PASS_REGULAR_EXPRESSION "FAIL somebody stands at")
 # 901: the feet of those who sit on high stools hang in the air.
 add_test(NAME people_town_break_901 COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf seconds=5 break=901)
 set_tests_properties(people_town_break_901 PROPERTIES PASS_REGULAR_EXPRESSION "FAIL[^\n]*the ground is [0-9]+ mm lower than a foot believes" TIMEOUT 300)
@@ -125,7 +130,7 @@ set_tests_properties(people_held_break_626 PROPERTIES PASS_REGULAR_EXPRESSION "F
 add_test(NAME people_hair_break_629 COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf seconds=1 only_held=1 break=629)
 set_tests_properties(people_hair_break_629 PROPERTIES PASS_REGULAR_EXPRESSION "FAIL [0-9]+ parts of people are hair" TIMEOUT 300)
 if(NOT EXISTS ${CMAKE_SOURCE_DIR}/assets/downloaded/people/people.gltf)
-    set_tests_properties(people_town_break_901 people_held_break_626 people_hair_break_629 PROPERTIES DISABLED ON)
+    set_tests_properties(people_town_standing_break_907 people_town_break_901 people_held_break_626 people_hair_break_629 PROPERTIES DISABLED ON)
 endif()
 # Faces (base/people.h, base/glances.h) have only the people of others. 620: whoever walks has a mask, 621: all of them blink at once,
 # 622: heads follow somebody all around, 623: they turn as quickly as eyes.

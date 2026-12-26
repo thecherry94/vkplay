@@ -90,6 +90,7 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
         {"animate", {0, 100}, "how fast things move; 0: they rest", &s.speed, {0, 4}},
         {"refits", {0, 100000}, "frames between two builds of the structures of what bends; 0: never anew", &s.refits},
         {"glances", kYesNo, "people look at the camera for a moment when it comes close", &s.glances},
+        {"make_way", kYesNo, "people go round the camera when it stands in their way, or wait", &s.make_way},
         {"bend_unseen", kYesNo, "bend also whoever nobody can see", &s.bend_unseen},
         {"moving_shadows", kYesNo, "keep the shadows of what moves apart, for renderer 2", &s.moving_shadows},
         {"moving_frames", from_1_to(kMaxShadowFrames), "in their mean", &s.shadows.most_frames},

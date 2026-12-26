@@ -1,6 +1,5 @@
 #include "base/people.h"
 
-#include "base/free_ground.h"
 
 #include "base/share_work.h"
 
@@ -71,6 +70,13 @@ bool parse_line(std::string_view rest, PeopleLines& out)
     const std::string_view kind = next_word(rest);
     if (kind.empty()) return true;
     const auto last_word = [&] { return next_word(rest).empty(); };
+    if (kind == "ground") {
+        const std::string_view file = next_word(rest);
+        std::vector<float> v;
+        if (!out.ground.empty() || file.empty() || file.find_first_of(":\\/") != std::string_view::npos || file[0] == '.' || !numbers(rest, v) || v.size() != 3 || !(v[2] >= 0.05f && v[2] <= 2)) return false;
+        out.ground = file, out.ground_corner = {v[0], v[1]}, out.ground_square = v[2];
+        return true;
+    }
     if (kind == "cast") {
         const std::string_view file = next_word(rest);
         // Only below the assets folder, wherever that is.
@@ -1009,17 +1015,30 @@ float detour_at(const std::vector<Detour>& detours, uint32_t way, float ahead, c
     return aside;
 }
 
+// The hips alone. Their keys stand first, so the other joints are not looked at.
+static NodePose root_at(const People& people, const Skeleton& s, uint32_t clip, float time)
+{
+    NodePose root = s.rest[0];
+    bool moved = false, turned = false;
+    for (const AnimationChannel& c : people.moves.clips[clip].channels) {
+        if (moved && turned) break;
+        if (people.joint_of[c.pose] != 0) continue;
+        const vec4 v = animation_value(people.moves, c, time);
+        if (c.target == KeyTarget::Translation) root.translation = v, moved = true;
+        if (c.target == KeyTarget::Rotation) root.rotation = quat(v.w, v.x, v.y, v.z), turned = true;
+    }
+    return root;
+}
+
 OnWay person_on_way(const People& people, const Person& p, double time)
 {
     const Skeleton& s = people.skeletons[p.skeleton];
     const Playing at = playing(s, p, time);
     OnWay on{.way = at.stretch->way};
+    const NodePose root = root_at(people, s, s.movements[at.stretch->movement].second.clip, at.now);
+    on.at = without_height(street(p, s, *at.stretch, root, at.now)).at;
     if (on.way == kNoNode) return on;
-    std::vector<NodePose> pose = s.rest;
-    std::vector<bool> root(s.count);
-    root[0] = true;
-    sample(people, s.movements[at.stretch->movement].second.clip, at.now, pose, &root, true);
-    on.ahead = on.decided = metres_along(p, s, *at.stretch, pose[0]);
+    on.ahead = on.decided = metres_along(p, s, *at.stretch, root);
     const Way& line = p.ways[on.way];
     for (size_t leg = 0; leg < s.legs.size(); ++leg) {
         const size_t i = last_print(p, *at.stretch, leg, at.t);

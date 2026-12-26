@@ -1,7 +1,5 @@
 #include "base/going_round.h"
 
-#include "base/free_ground.h"
-
 #include <algorithm>
 #include <cmath>
 #include <optional>
@@ -12,17 +10,13 @@ namespace {
 
 vec2 flat(vec3 v) { return {v.x, v.z}; }
 
-// Somebody or something that stands in the way, or crosses it.
-struct Obstacle {
-    vec2 at, moves;
-};
-
 // Somebody's way as they see it: metres from where they are now.
 struct Ahead {
-    const Person& person;
-    const std::vector<Detour>& detours;
+    const Person* person = nullptr;
+    const std::vector<Detour>* detours = nullptr;
     OnWay on;
-    const Way& line() const { return person.ways[on.way]; }
+    float speed = 0;                         // metres a second
+    const Way& line() const { return person->ways[on.way]; }
     float wrapped(float metres) const { return line().closed ? std::remainder(metres, line().length) : metres; }
     // Beside the way, `aside` metres to its right.
     vec3 place(float metres, float aside) const
@@ -30,9 +24,17 @@ struct Ahead {
         const vec4 p = line()(on.ahead + metres);
         return vec3(p) + aside * vec3(std::cos(p.w), 0, -std::sin(p.w));
     }
-    float aside(float metres) const { return detour_at(detours, on.way, on.ahead + metres, line()); }
+    float aside(float metres) const { return detour_at(*detours, on.way, on.ahead + metres, line()); }
     vec3 place(float metres) const { return place(metres, aside(metres)); }
     float left_of_way() const { return line().closed ? line().length : line().length - on.ahead; }
+    vec2 heading() const { const float yaw = line()(on.ahead).w; return {-std::sin(yaw), -std::cos(yaw)}; }
+};
+
+// Somebody in the way, or beside it.
+struct Obstacle {
+    vec2 at, moves;
+    const Ahead* walks = nullptr;            // along this way
+    vec2 after(float seconds) const { return walks ? flat(walks->place(seconds * walks->speed)) : at + seconds * moves; }
 };
 
 // Where along the way an obstacle is, and how far to the right of it.
@@ -57,11 +59,25 @@ std::optional<Beside> beside_way(const Ahead& a, vec2 at)
     return found;
 }
 
-// Whether somebody could walk along this detour, and nobody else is there at that moment.
-bool room_for(const Ahead& a, const Detour& d, float speed, const FreeGround* ground, const std::vector<Obstacle>& others)
+// So many metres aside, where the way passes him; nothing if it is too late for that.
+std::optional<Detour> detour_of(const Ahead& a, float metres, float aside, uint32_t mistake)
 {
-    std::vector<Detour> with = a.detours;
-    with.push_back(d);
+    const float swing = std::clamp(kSwingsOut * std::abs(aside), 0.9f, 2.2f);
+    Detour d{.way = a.on.way, .middle = a.on.ahead + metres, .aside = aside, .flat = 0.3f, .before = swing, .after = swing};
+    const float first = mistake == kBreakPrintsMove ? -0.5f : a.on.decided - a.on.ahead + 0.05f;
+    if (const float room = metres - d.flat - first; room < d.before) d.before = room;
+    // A way that ends somewhere: whoever arrives there is on it again.
+    if (const float room = a.line().length - 0.5f - d.middle - d.flat; !a.line().closed && room < d.after) d.after = room;
+    if (std::min(d.before, d.after) < std::max(0.5f, 0.9f * std::abs(aside))) return std::nullopt;      // that would be a jump to the side
+    if (a.line().closed) d.middle = std::fmod(d.middle, a.line().length);
+    return d;
+}
+
+// book-begin: room-for
+// Whether somebody could walk along these detours, the last of which is new, and nobody else is there at that moment.
+bool room_for(const Ahead& a, const std::vector<Detour>& with, const FreeGround& ground, const std::vector<Obstacle>& others)
+{
+    const Detour& d = with.back();
     const float middle = a.wrapped(d.middle - a.on.ahead);
     float height = a.line()(a.on.ahead).y;
     constexpr float kStep = 0.15f;
@@ -73,143 +89,223 @@ bool room_for(const Ahead& a, const Detour& d, float speed, const FreeGround* gr
         if (const float longer = last ? glm::distance(flat(at), flat(*last)) / kStep : 1.0f; longer < kShortestSteps || longer > kLongestSteps) return false;
         last = at;
         if (std::abs(aside - a.aside(m)) > 0.05f) {
-            if (!ground || !free_ground(*ground, at)) return false;
-            const float now = free_ground_height(*ground, at, height);
+            if (!free_ground(ground, at)) return false;
+            const float now = free_ground_height(ground, at, height);
             if (std::abs(now - height) > 0.16f) return false;
         }
-        height = ground ? free_ground_height(*ground, at, at.y) : at.y;
-        const float when = std::max(m, 0.0f) / std::max(speed, 0.3f);
-        for (const Obstacle& o : others) if (glm::distance(flat(at), o.at + when * o.moves) < kTouches) return false;
+        height = free_ground_height(ground, at, at.y);
+        const float when = std::max(m, 0.0f) / std::max(a.speed, 0.3f);
+        for (const Obstacle& o : others) if (glm::distance(flat(at), o.after(when)) < kTouches) return false;
     }
     return true;
 }
+// book-end: room-for
+
+// Whoever is late walks a little faster than the clock; or a little slower, if the clock comes round to them sooner than they to it.
+void catch_up(Going& g, const Person& p, double passed, uint32_t mistake)
+{
+    if (mistake == kBreakAlwaysLate) return;
+    if (g.late > 0.5 * p.length) g.late -= p.length;
+    const double step = kCatchesUp * passed;
+    g.late = std::abs(g.late) <= step ? 0.0 : g.late - std::copysign(step, g.late);
+}
+
+// Metres: a detour is over after 7.5, and somebody who comes the other way walks as far meanwhile.
+constexpr float kMeetsWithin = 16;
+
+// Everybody whom one of them may have to think of, as they are in this moment.
+struct Street {
+    GoingRound& round;
+    const People& people;
+    uint32_t mistake = 0;
+    std::vector<Ahead> of;
+    std::vector<vec3> at;
+    std::vector<bool> concerned;
+
+    bool walks(size_t n) const { return of[n].person && of[n].on.way != kNoNode; }
+    Obstacle obstacle(size_t m) const { return {flat(at[m]), vec2(0), walks(m) && round.minds[m].brakes <= 0.5f ? &of[m] : nullptr}; }
+
+    // book-begin: go-round
+    // Round somebody, on the side to which it is less far, unless there is no room; and on the same side as before if there is little between them. Whoever walks beside
+    // them comes along, if they are pushed that way.
+    bool go_round(size_t n, const Beside& there, const Obstacle& him)
+    {
+        const float planned = of[n].aside(there.metres);
+        std::vector<std::pair<size_t, Detour>> best;
+        float least = 1e9f;
+        for (const int side : {1, -1}) {
+            const float more = there.aside + static_cast<float>(side) * kPasses - planned;
+            std::vector<std::pair<size_t, Detour>> all;
+            float costs = std::abs(more) + (side == round.minds[n].side ? 0.0f : 0.12f);
+            const std::optional<Detour> own = detour_of(of[n], there.metres, more, mistake);
+            if (!own) continue;
+            all.push_back({n, *own});
+            if (const uint32_t m = round.minds[n].with; m != kNoNode && walks(m)) {
+                const Ahead& friends = of[m];
+                const std::optional<Beside> passes = beside_way(friends, him.at);
+                // They are on that side, and would be in the way there.
+                const float to_the_side = glm::dot(flat(at[m]) - flat(at[n]), vec2(-of[n].heading().y, of[n].heading().x));
+                const float theirs = std::copysign(std::max(std::abs(more) + kBesideEachOther - std::abs(to_the_side), 0.0f), more) - (passes ? friends.aside(passes->metres) : 0) + (friends.aside(0) - of[n].aside(0));
+                if (passes && to_the_side * more > 0 && theirs * more > 0 && std::abs(theirs) > 0.03f) {
+                    const std::optional<Detour> along = detour_of(friends, passes->metres, theirs, mistake);
+                    if (!along) continue;
+                    all.push_back({m, *along});
+                    costs += std::abs(theirs);
+                }
+            }
+            if (costs >= least || !room(all, him)) continue;
+            best = all, least = costs;
+        }
+        for (const auto& [who, detour] : best) round.each[who].detours.push_back(detour);
+        if (!best.empty()) round.minds[n].side = best[0].second.aside > 0 ? 1 : -1;
+        return !best.empty();
+    }
+
+    // book-end: go-round
+
+    bool room(const std::vector<std::pair<size_t, Detour>>& all, const Obstacle& him) const
+    {
+        if (mistake == kBreakThroughWalls) return true;
+        std::vector<std::vector<Detour>> with;
+        std::vector<Ahead> then;
+        for (const auto& [who, detour] : all) {
+            with.push_back(round.each[who].detours);
+            with.back().push_back(detour);
+        }
+        for (size_t i = 0; i < all.size(); ++i) then.push_back(of[all[i].first]), then.back().detours = &with[i];
+        for (size_t i = 0; i < all.size(); ++i) {
+            const size_t n = all[i].first;
+            std::vector<Obstacle> others = {him};
+            Ahead with_them;                       // whoever walks beside somebody is as fast as they are
+            for (size_t m = 0; m < of.size(); ++m) {
+                if (m == n || !of[m].person || glm::distance(at[m], at[n]) > kMeetsWithin) continue;
+                Obstacle o = obstacle(m);
+                for (size_t k = 0; k < all.size(); ++k) if (all[k].first == m && o.walks) o.walks = &then[k];
+                if (round.minds[n].with == m && o.walks) with_them = *o.walks, with_them.speed = of[n].speed, o.walks = &with_them;
+                others.push_back(o);
+            }
+            if (!room_for(of[n], with[i], people.ground, others)) return false;
+        }
+        return true;
+    }
+};
 
 }   // namespace
 
-GoingRound going_round(const People& people, const FreeGround* ground)
+GoingRound going_round(const People& people)
 {
     GoingRound round;
-    round.each.assign(people.persons.size(), {.ground = ground});
+    round.each.assign(people.persons.size(), {.ground = &people.ground});
     round.minds.resize(people.persons.size());
+    // Two who talk while they walk know where the other one is.
+    const auto look = [&](size_t n) { const std::vector<Loan>& loans = people.persons[n].loans; const auto loan = std::ranges::find_if(loans, [](const Loan& l) { return l.beside != vec2(0); }); return loan == loans.end() ? vec2(0) : loan->beside; };
+    std::vector<vec2> at;
+    for (const Person& p : people.persons) at.push_back(flat(person_on_way(people, p, 0).at));
+    for (size_t n = 0; n < at.size(); ++n) for (size_t m = 0; m < at.size(); ++m) {
+        if (m != n && look(n) != vec2(0) && look(m) != vec2(0) && glm::distance(at[n] + look(n), at[m]) < 0.35f) round.minds[n].with = static_cast<uint32_t>(m);
+    }
     return round;
 }
 
-void going_round_step(GoingRound& round, const People& people, double time, vec3 visitor, uint32_t mistake)
+bool visitor_below(const People& people, vec3 eyes, vec3& ground)
 {
+    const float height = free_ground_height(people.ground, eyes, eyes.y - 1.6f), above = eyes.y - height;
+    ground = vec3(eyes.x, height, eyes.z);
+    return above > 0.4f && above < 2.4f;       // on his knees, or in the middle of a jump
+}
+
+void going_round_step(GoingRound& round, const People& people, double time, const vec3* who, uint32_t mistake)
+{
+    const vec3 visitor = who ? *who : vec3(1e6f);
     const double passed = time - round.clock;
     round.clock = time;
     if (passed == 0) return;                                          // the clock stands
     if (!(passed > 0 && passed < 0.5)) {                              // it has jumped: everybody is where it says
         for (Going& g : round.each) g = {.ground = g.ground};
-        for (GoingRound::Mind& m : round.minds) m = {};
+        for (GoingRound::Mind& m : round.minds) m = {.with = m.with};
         round.was = visitor, round.moves = {};
         return;
     }
     const auto dt = static_cast<float>(passed);
     const float calm = std::min(dt / 0.15f, 1.0f);
     round.moves += calm * ((visitor - round.was) / dt - round.moves);
+    const bool was_put_there = glm::distance(visitor, round.was) > 12 * dt + 0.5f;      // nobody runs like that
     round.was = visitor;
-    if (glm::length(round.moves) > 12) round.moves = {};              // nobody runs like that: he was put there
+    if (was_put_there) round.moves = {};
 
-    // Where everybody is and how they move, as far as anybody has to know.
-    constexpr float kConcerns = 14;
+    // Whoever is far away need not be asked in every frame.
+    constexpr float kConcerns = 14, kNeighbours = 8;
     const size_t count = people.persons.size();
-    std::vector<OnWay> on(count);
-    std::vector<vec3> at(count, vec3(1e9f));
-    std::vector<float> speed(count, 0);
-    std::vector<bool> concerned(count, false);
+    Street street{.round = round, .people = people, .mistake = mistake, .of = std::vector<Ahead>(count), .at = std::vector<vec3>(count, vec3(1e9f)), .concerned = std::vector<bool>(count, false)};
     for (size_t n = 0; n < count; ++n) {
         const Person& p = people.persons[n];
         const Going& g = round.each[n];
-        if (p.ways.empty()) continue;
-        on[n] = person_on_way(people, p, time - g.late);
-        if (on[n].way == kNoNode) continue;
-        const Way& line = p.ways[on[n].way];
-        const vec4 here = line(on[n].ahead);
-        const float aside = detour_at(g.detours, on[n].way, on[n].ahead, line);
-        at[n] = vec3(here) + aside * vec3(std::cos(here.w), 0, -std::sin(here.w));
-        concerned[n] = glm::distance(flat(at[n]), flat(visitor)) < kConcerns || g.late != 0 || !g.detours.empty() || round.minds[n].brakes > 0;
-        if (!concerned[n]) continue;
-        const OnWay soon = person_on_way(people, p, time - g.late + 0.2);
-        speed[n] = soon.way == on[n].way ? std::max((line.closed ? std::remainder(soon.ahead - on[n].ahead, line.length) : soon.ahead - on[n].ahead) / 0.2f, 0.0f) : 0.0f;
+        GoingRound::Mind& mind = round.minds[n];
+        const bool changed = g.late != 0 || !g.detours.empty() || mind.brakes > 0;
+        if (!changed && !was_put_there && time < mind.far_until) continue;
+        Ahead& a = street.of[n];
+        a = {.person = &p, .detours = &g.detours, .on = person_on_way(people, p, time - g.late)};
+        street.at[n] = street.walks(n) ? a.place(0) : a.on.at;
+        const float away = glm::distance(flat(street.at[n]), flat(visitor));
+        mind.far_until = time + static_cast<double>(std::min(away - kConcerns - kNeighbours, 100.0f) / 15);
+        street.concerned[n] = away < kConcerns || changed;
+        if (!street.walks(n) || (away > kConcerns + kNeighbours && !changed)) continue;
+        // The mean of a second: within a step somebody is faster and slower by a fifth.
+        const OnWay soon = person_on_way(people, p, time - g.late + 1);
+        a.speed = std::max(soon.way == a.on.way ? a.wrapped(soon.ahead - a.on.ahead) : a.left_of_way(), 0.0f);
     }
-    const auto heading = [&](size_t n) { const float yaw = people.persons[n].ways[on[n].way](on[n].ahead).w; return vec2(-std::sin(yaw), -std::cos(yaw)); };
 
+    // First what everybody sees and decides, then what follows from it.
     for (size_t n = 0; n < count; ++n) {
-        if (!concerned[n]) continue;
+        Going& g = round.each[n];
+        GoingRound::Mind& mind = round.minds[n];
+        mind.stops = mind.at_once = false;
+        if (!street.concerned[n]) continue;
+        if (!street.walks(n)) {
+            g.detours.clear();
+            continue;
+        }
+        const Ahead& a = street.of[n];
+        const vec2 here = flat(street.at[n]);
+        // What lies behind them, feet included, is forgotten.
+        std::erase_if(g.detours, [&](const Detour& d) { return d.way != a.on.way || a.wrapped(d.middle - a.on.ahead) + d.flat + d.after < -1.2f; });
+
+        // The visitor, and whoever is late: those are where nobody expects them.
+        std::vector<Obstacle> in_the_way = {{flat(visitor), flat(round.moves)}};
+        for (size_t m = 0; m < count; ++m) {
+            if (m != n && street.walks(m) && glm::distance(street.at[m], street.at[n]) < kNeighbours && (round.minds[m].brakes > 0.5f || std::abs(round.each[m].late - g.late) > 0.5)) in_the_way.push_back(street.obstacle(m));
+        }
+        bool stop = false, at_once = false;
+        for (const Obstacle& o : in_the_way) {
+            const bool moves = o.walks || glm::length(o.moves) > 0.35f;
+            // Whoever moves: will the two be too close within the next second? Only if he is ahead: nobody stops for somebody who comes from behind.
+            const float mine = std::max(a.speed, 0.5f);
+            for (float k = 0; k <= (moves ? 1.1f : 0.55f) && !stop; k += 0.1f) {
+                const float apart = glm::distance(flat(a.place(k * mine)), o.after(k));
+                stop = apart < kTouches && glm::dot(o.at - here, a.heading()) > 0.05f && apart < glm::distance(here, o.at) + 0.02f;
+                at_once = at_once || (stop && k < 0.7f);
+            }
+            if (moves) continue;
+            const std::optional<Beside> there = beside_way(a, o.at);
+            if (!there || there->metres < 0.1f || std::abs(there->aside - a.aside(there->metres)) >= kPasses - 0.03f) continue;
+            if (street.go_round(n, *there, o)) continue;
+            stop = stop || there->metres < kTouches + 0.35f + 0.45f * a.speed;      // a foot may still have to come down
+        }
+        mind.stops = stop && mistake != kBreakNobodyWaits;
+        // Whoever stops lets the foot in the air come down first, if there is room for that.
+        mind.at_once = at_once || a.on.both_feet || mind.brakes > 0 || glm::distance(here, flat(visitor)) < kTouches + 0.35f;
+    }
+    for (size_t n = 0; n < count; ++n) {
         const Person& p = people.persons[n];
         Going& g = round.each[n];
         GoingRound::Mind& mind = round.minds[n];
-        const Ahead a{p, g.detours, on[n]};
-        // What lies behind them, feet included, is forgotten.
-        std::erase_if(g.detours, [&](const Detour& d) { return d.way != on[n].way || a.wrapped(d.middle - on[n].ahead) + d.flat + d.after < -1.2f; });
-
-        std::vector<Obstacle> in_the_way = {{flat(visitor), flat(round.moves)}}, others;
-        for (size_t m = 0; m < count; ++m) {
-            if (m == n || on[m].way == kNoNode || glm::distance(at[m], at[n]) > 8) continue;
-            const bool waits = round.minds[m].brakes > 0.5f;
-            const Obstacle o{flat(at[m]), waits ? vec2(0) : speed[m] * heading(m)};
-            others.push_back(o);
-            // Whoever is late is where nobody expects them.
-            if (waits || std::abs(round.each[m].late - g.late) > 0.5) in_the_way.push_back(o);
-        }
-
-        bool stop = false, at_once = false;
-        for (const Obstacle& o : in_the_way) {
-            const bool runs = glm::length(o.moves) > 0.35f;
-            // Whoever moves: will the two be too close within the next second? Only if he is ahead: nobody stops for somebody who comes from behind.
-            const float mine = std::max(speed[n], 0.5f);
-            for (float k = 0; k <= (runs ? 1.1f : 0.55f) && !stop; k += 0.1f) {
-                const vec2 me = flat(a.place(k * mine)), him = o.at + k * o.moves;
-                const bool closer = glm::distance(me, him) < glm::distance(flat(at[n]), o.at) + 0.02f;
-                stop = glm::distance(me, him) < kTouches && glm::dot(o.at - flat(at[n]), heading(n)) > 0.05f && closer;
-                at_once = at_once || (stop && k < 0.7f);
-            }
-            if (runs) continue;
-            const std::optional<Beside> there = beside_way(a, o.at);
-            if (!there || there->metres < 0.1f) continue;
-            const float planned = a.aside(there->metres);
-            if (std::abs(there->aside - planned) >= kPasses - 0.03f) continue;
-            // Round him: on the side to which it is less far, unless there is no room; and on the same side as before if there is little between them.
-            const float first = mistake == kBreakPrintsMove ? -0.5f : on[n].decided - on[n].ahead + 0.05f;
-            struct Choice {
-                Detour detour;
-                float costs;
-            };
-            std::vector<Choice> choices;
-            for (const int side : {1, -1}) {
-                const float more = there->aside + static_cast<float>(side) * kPasses - planned;
-                const float swing = std::clamp(kSwingsOut * std::abs(more), 0.9f, 2.2f);
-                Detour d{.way = on[n].way, .middle = on[n].ahead + there->metres, .aside = more, .flat = 0.3f, .before = swing, .after = swing};
-                if (const float room = there->metres - d.flat - first; room < d.before) d.before = room;
-                if (d.before < std::max(0.5f, 0.9f * std::abs(more))) continue;       // too late: that would be a jump to the side
-                if (p.ways[on[n].way].closed) d.middle = std::fmod(d.middle, p.ways[on[n].way].length);
-                std::vector<Obstacle> all = others;
-                all.push_back(o);
-                if (mistake != kBreakThroughWalls && !room_for(a, d, speed[n], g.ground, all)) continue;
-                choices.push_back({d, std::abs(more) + (side == mind.side ? 0.0f : 0.12f) + 0.3f * (swing - d.before)});
-            }
-            if (!choices.empty()) {
-                const Choice& best = *std::ranges::min_element(choices, {}, &Choice::costs);
-                mind.side = best.detour.aside > 0 ? 1 : -1;
-                g.detours.push_back(best.detour);
-            } else if (there->metres < kTouches + 0.35f + 0.45f * speed[n]) {      // a foot may still have to come down
-                stop = true;
-            }
-        }
-        if (mistake == kBreakNobodyWaits) stop = false;
-
-        // Whoever stops lets the foot in the air come down first, if there is room for that.
-        const float to_him = glm::distance(flat(at[n]), flat(visitor));
-        at_once = at_once || on[n].both_feet || mind.brakes > 0 || to_him < kTouches + 0.35f;
-        mind.brakes += std::clamp((stop && at_once ? 1.0f : 0.0f) - mind.brakes, -dt / 0.5f, dt / kStops);
+        const GoingRound::Mind* with = mind.with == kNoNode ? nullptr : &round.minds[mind.with];
+        const bool stops = (mind.stops && mind.at_once) || (with && with->stops && with->at_once);
+        if (!stops && mind.brakes == 0 && g.late == 0 && g.still == 0) continue;
+        mind.brakes += std::clamp((stops ? 1.0f : 0.0f) - mind.brakes, -dt / 0.5f, dt / kStops);
         g.late += static_cast<double>(mind.brakes * dt);
         mind.waits = mind.brakes > 0.95f ? mind.waits + passed : 0;
         g.still += std::clamp((mind.waits > 0.3 ? 1.0f : 0.0f) - g.still, -dt / 0.5f, dt / 0.7f);
-        // And catches up, or waits for the next time the others come round, whatever is less.
-        if (mind.brakes > 0 || mistake == kBreakAlwaysLate) continue;
-        if (g.late > 0.5 * p.length) g.late -= p.length;
-        const double step = kCatchesUp * passed;
-        g.late = std::abs(g.late) <= step ? 0.0 : g.late - std::copysign(step, g.late);
+        if (mind.brakes == 0) catch_up(g, p, passed, mistake);
     }
 }

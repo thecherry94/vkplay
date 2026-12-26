@@ -335,7 +335,11 @@ PeopleRead people_read(const std::filesystem::path& model, const PictureSettings
             return read;
         }
     }
-    if (!read.casts.empty()) people_know(read);
+    if (read.casts.empty()) return read;
+    people_know(read);
+    if (const PeopleLines& lines = read.lines; !lines.ground.empty() && !free_ground_read(model.parent_path() / lines.ground, lines.ground_corner, lines.ground_square, read.people->ground)) {
+        log_warn("nobody can go round anybody: '{}', which people.txt names, cannot be read", lines.ground);
+    }
     return read;
 }
 

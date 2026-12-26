@@ -56,7 +56,7 @@ if ($Scene -eq "land") {
     }
     $options += @("--model", $world, "--flight", "$folder/walk.txt", "--set", "time_of_day=15.5", "--set", "day_of_year=170", "--set", "day_speed=0",
                   "--set", "clouds=0.3", "--set", "haze=0.2", "--set", "cloud_shadows=1", "--set", "wind=1", "--set", "exposure=1", "--set", "auto_exposure=1",
-                  "--set", "bloom=0.05", "--set", "steam=1", "--set", "particles=1", "--set", "people=1")
+                  "--set", "bloom=0.05", "--set", "steam=1", "--set", "particles=1", "--set", "people=1", "--set", "make_way=1")
 } elseif ($Scene -in "town", "town-day") {
     $folder = Join-Path $root "assets/models/town"
     $model = "$folder/town.gltf"
@@ -65,7 +65,7 @@ if ($Scene -eq "land") {
     if (-not (Test-Path (Join-Path $root "assets/downloaded/people/people.gltf"))) {
         Write-Host "Nobody is in the streets yet but two cats. To get the people, once: cmake -P scripts/fetch-people.cmake"
     }
-    $options += @("--model", $model, "--set", "bloom=0.05", "--set", "auto_exposure=1", "--set", "steam=1", "--set", "particles=1", "--set", "wind=1", "--set", "people=1")
+    $options += @("--model", $model, "--set", "bloom=0.05", "--set", "auto_exposure=1", "--set", "steam=1", "--set", "particles=1", "--set", "wind=1", "--set", "people=1", "--set", "make_way=1")
     # By day it has just rained, and one walks along the long street.
     if ($Scene -eq "town-day") {
         $options += @("--flight", "$folder/walk.txt", "--set", "time_of_day=14", "--set", "day_speed=0", "--set", "clouds=0.4", "--set", "exposure=1")

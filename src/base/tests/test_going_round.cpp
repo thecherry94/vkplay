@@ -53,13 +53,20 @@ struct Seen {
     double stood = 0;                        // seconds
     float different = 0;                     // from what the clock says, at the end
 };
+static std::shared_ptr<const People> with_ground(const FreeGround& ground)
+{
+    auto people = std::make_shared<People>(*g_scene.animation.people);
+    people->ground = ground;
+    return people;
+}
 static Seen follow(const std::function<vec3(double)>& visitor, double seconds, const FreeGround& ground, uint32_t mistake = 0)
 {
     const AnimationData& a = g_scene.animation;
+    g_scene.animation.people = with_ground(ground);
     const People& people = *a.people;
     const Person& p = people.persons[0];
     const Skeleton& s = people.skeletons[p.skeleton];
-    GoingRound round = going_round(people, &ground);
+    GoingRound round = going_round(people);
     std::vector<NodePose> poses = a.rest, plain = a.rest;
     std::vector<glm::mat4> worlds(a.nodes.size());
     std::vector<vec3> one_ago, two_ago;
@@ -78,7 +85,7 @@ static Seen follow(const std::function<vec3(double)>& visitor, double seconds, c
     for (int k = 0; k < static_cast<int>(60 * seconds); ++k) {
         const double t = k / 60.0;
         const vec3 him = visitor(t);
-        going_round_step(round, people, t, him, mistake);
+        going_round_step(round, people, t, &him, mistake);
         person_poses(people, p, a.nodes, t, poses, &round.each[0]);
         const std::vector<vec3> here = place(poses);
         seen.closest = std::min(seen.closest, glm::distance(vec2(here[0].x, here[0].z), vec2(him.x, him.z)));
@@ -114,7 +121,7 @@ static std::string say(const Seen& s)
 int main()
 {
     make_scene();
-    const Person& p = g_scene.animation.people->persons[0];
+    const Person p = g_scene.animation.people->persons[0];
     const double round_takes = p.length;
     std::printf("a round of %.1f m in %.1f s\n", static_cast<double>(p.ways[0].length), round_takes);
     const auto stands = [](vec3 at) { return [at](double) { return at; }; };
@@ -143,14 +150,16 @@ int main()
     expect(across.closest > 0.3f && across.stood > 0 && across.jump < alone.jump + 0.03f, "somebody runs across: " + say(across));
 
     // The clock stands: so does everything else. It jumps: everybody is where it says.
-    GoingRound round = going_round(*g_scene.animation.people, &g_wide);
-    going_round_step(round, *g_scene.animation.people, 5, {8, 0, 0});
-    for (int k = 1; k < 60; ++k) going_round_step(round, *g_scene.animation.people, 5 + k / 60.0, {8, 0, 0});
+    const std::shared_ptr<const People> all = with_ground(g_wide);
+    GoingRound round = going_round(*all);
+    const auto step = [&](double t, vec3 him) { going_round_step(round, *all, t, &him); };
+    step(5, {8, 0, 0});
+    for (int k = 1; k < 60; ++k) step(5 + k / 60.0, {8, 0, 0});
     const double late = round.each[0].late;
     const size_t detours = round.each[0].detours.size();
-    for (int k = 0; k < 60; ++k) going_round_step(round, *g_scene.animation.people, 5 + 59 / 60.0, {static_cast<float>(k), 0, 0});
+    for (int k = 0; k < 60; ++k) step(5 + 59 / 60.0, {static_cast<float>(k), 0, 0});
     expect(round.each[0].late == late && round.each[0].detours.size() == detours, "while the clock stands nothing changes");
-    going_round_step(round, *g_scene.animation.people, 500, {8, 0, 0});
+    step(500, {8, 0, 0});
     expect(round.each[0].late == 0 && round.each[0].detours.empty(), "after a jump of the clock nobody is late");
 
     // Chance: he walks to and fro near the way, stands, and walks on.

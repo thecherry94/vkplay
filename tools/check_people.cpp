@@ -1,6 +1,7 @@
 // Whether the people of a scene walk as people do: feet that stand, stand; they are on the ground, not in it; nobody walks through a
 // wall, a thing or somebody else; and faces live. Follows everybody for some minutes, on the CPU.
-//   check_people <scene.gltf> [seconds=300] [break=N] [only_faces=1] [only_held=1] [only_twins=1] [rain=1] [from=x,y,z ...] [pairs=<file>] [tracks=<file>]
+//   check_people <scene.gltf> [seconds=300] [break=N] [only_faces=1] [only_held=1] [only_twins=1] [rain=1] [from=x,y,z ...] [pairs=<file>] [tracks=<file>] [ground=<file.png>] [standing=N]
+// ground: writes where there is room beside the ways (base/free_ground.h), and prints the line for people.txt. standing: a visitor stands in the way of people at N places (base/going_round.h).
 // tracks: only writes where everybody is in their own round, every half second, for whoever plans who begins when (tools/people/street.py).
 // from: a place where one stands and looks around: nobody may see the same body twice there. pairs: writes who can be seen together with whom, and for how long.
 #include "held_things.h"
@@ -9,6 +10,7 @@
 #include "base/animation.h"
 #include "base/glances.h"
 #include "base/log.h"
+#include "base/going_round.h"
 #include "base/people.h"
 #include "base/share_work.h"
 
@@ -20,6 +22,7 @@
 #include <format>
 #include <fstream>
 #include <map>
+#include <random>
 #include <memory>
 #include <span>
 #include <string>
@@ -45,11 +48,11 @@ void expect(bool right, const std::string& what)
 struct Alone {
     std::vector<NodePose> poses;
     std::vector<glm::mat4> worlds;
-    void at(const ModelData& model, const Person& p, double time)
+    void at(const ModelData& model, const Person& p, double time, const Going* going = nullptr)
     {
         const AnimationData& a = model.animation;
         if (poses.empty()) poses = a.rest, worlds.assign(a.nodes.size(), glm::mat4(1));
-        person_poses(*a.people, p, a.nodes, time, poses);
+        person_poses(*a.people, p, a.nodes, time, poses, going);
         const auto world = [&](uint32_t i) {
             const MovingNode& n = a.nodes[i];
             worlds[i] = (n.parent == kNoNode ? glm::mat4(1) : worlds[n.parent]) * n.fixed * (n.pose == kNoNode ? glm::mat4(1) : pose_matrix(poses[n.pose]));
@@ -553,6 +556,151 @@ void check_twins(const ModelData& model, const RayScene& still, const std::vecto
 }
 // book-end: twins
 
+// ---- Beside the ways ----
+constexpr float kBesideWays = 2.0f;          // metres: nobody goes further away from theirs
+
+// Every square of 20 cm beside a way: how high is the ground, and could somebody stand there without touching anything?
+FreeGround map_ground(const People& people, const RayScene& still)
+{
+    constexpr float kSquare = 0.2f;
+    vec3 low(1e9f), high(-1e9f);
+    for (const Person& p : people.persons) for (const Way& way : p.ways) for (const glm::vec4& at : way.at) low = glm::min(low, vec3(at)), high = glm::max(high, vec3(at));
+    low = glm::floor(low - kBesideWays), high = glm::ceil(high + kBesideWays);
+    FreeGround map{.corner = {low.x, low.z}, .square = kSquare, .width = static_cast<int>((high.x - low.x) / kSquare + 0.5f), .depth = static_cast<int>((high.z - low.z) / kSquare + 0.5f), .what = {}};
+    map.what.assign(static_cast<size_t>(map.width) * static_cast<size_t>(map.depth), 0);
+    std::vector<uint8_t> close(map.what.size());
+    for (const Person& p : people.persons) for (const Way& way : p.ways) for (const glm::vec4& at : way.at) {
+        const glm::ivec2 middle((glm::vec2(at.x, at.z) - map.corner) / kSquare);
+        const int around = static_cast<int>(kBesideWays / kSquare);
+        for (int z = std::max(middle.y - around, 0); z <= std::min(middle.y + around, map.depth - 1); ++z) for (int x = std::max(middle.x - around, 0); x <= std::min(middle.x + around, map.width - 1); ++x) {
+            close[static_cast<size_t>(z * map.width + x)] |= (x - middle.x) * (x - middle.x) + (z - middle.y) * (z - middle.y) <= around * around;
+        }
+    }
+    share_work(static_cast<uint32_t>(map.depth), work_threads(), [&](uint32_t z) {
+        for (int x = 0; x < map.width; ++x) {
+            const size_t square = static_cast<size_t>(z) * static_cast<size_t>(map.width) + static_cast<size_t>(x);
+            if (!close[square]) continue;
+            const vec3 middle(map.corner.x + kSquare * (static_cast<float>(x) + 0.5f), 0, map.corner.y + kSquare * (static_cast<float>(z) + 0.5f));
+            const RayHit below = ray_nearest(still, middle + vec3(0, 1.2f, 0), vec3(0, -1, 0), 0, 2);
+            const float height = 1.2f - below.t;
+            if (!below.found || height < -0.4f || height > 0.4f) continue;
+            bool room = true;
+            for (const float up : {0.15f, 0.45f, 0.95f, 1.3f, 1.65f}) {
+                for (int k = 0; k < 8 && room; ++k) {
+                    const float angle = static_cast<float>(k) * 0.785398f;
+                    room = !ray_is_blocked(still, middle + vec3(0, height + up, 0), vec3(std::cos(angle), 0, std::sin(angle)), 0, up < 0.3f ? 0.12f : 0.27f);
+                }
+            }
+            if (room) map.what[square] = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround(100 * height)) + kGroundZero, 1, 255));
+        }
+    });
+    return map;
+}
+
+// The map that people.txt names is the one that the scene has.
+void check_map(const People& people, const RayScene& still)
+{
+    if (people.ground.what.empty()) return;
+    const FreeGround now = map_ground(people, still);
+    size_t different = 0;
+    const bool same_place = now.corner == people.ground.corner && now.width == people.ground.width && now.depth == people.ground.depth;
+    for (size_t i = 0; same_place && i < now.what.size(); ++i) different += std::abs(now.what[i] - people.ground.what[i]) > 1;
+    expect(same_place && different == 0, std::format("the map of the ground beside their ways is that of the scene: {} of {} squares differ. Otherwise: check_people <scene> ground=<file>", same_place ? different : now.what.size(), now.what.size()));
+}
+
+// book-begin: standing-in-the-way
+// A visitor stands in somebody's way for a while, at places found by chance, and walks off. Nobody may walk through him, into a wall, or through each other.
+void check_going_round(const ModelData& model, const RayScene& still, int times, uint32_t mistake)
+{
+    constexpr double kStep = 1 / 60.0, kFor = 30, kStands = 22;
+    const People& people = *model.animation.people;
+    std::vector<size_t> walkers;
+    for (size_t n = 0; n < people.persons.size(); ++n) if (!people.persons[n].ways.empty() && people.skeletons[people.persons[n].skeleton].legs.size() == 2) walkers.push_back(n);
+    if (walkers.empty()) return;
+    struct Trial {
+        std::vector<std::string> wrong;
+        float closest = 9, jump = 0, slide = 0;
+        int passed = 0;
+        double waited = 0, step = 0;
+    };
+    std::vector<Trial> trials(static_cast<size_t>(times));
+    share_work(static_cast<uint32_t>(times), work_threads(), [&](uint32_t number) {
+        Trial& trial = trials[number];
+        std::mt19937 dice(number + 1);
+        const auto chance = [&](float from, float to) { return from + (to - from) * static_cast<float>(dice() % 10000) / 10000; };
+        // Before somebody who will be there in some seconds.
+        const size_t whose = walkers[dice() % walkers.size()];
+        const double begin = chance(1, 140);
+        const OnWay then = person_on_way(people, people.persons[whose], begin + 6);
+        if (then.way == kNoNode) return;
+        const glm::vec4 middle = people.persons[whose].ways[then.way](then.ahead);
+        const float aside = chance(-0.5f, 0.5f);
+        const vec3 stands = vec3(middle) + aside * vec3(std::cos(middle.w), 0, -std::sin(middle.w));
+        // Nobody appears out of nothing right before somebody's nose.
+        const bool too_close = std::ranges::any_of(walkers, [&](size_t n) { return glm::distance(person_on_way(people, people.persons[n], begin).at, stands) < 3.5f; });
+        if (too_close || !free_ground(people.ground, stands)) return;
+        const std::string where = std::format("somebody stands at {:.2f} {:.2f} from {:.1f} s on: ", stands.x, stands.z, begin);
+        GoingRound round = going_round(people);
+        std::vector<Alone> alone(people.persons.size());
+        std::vector<std::vector<vec3>> one_ago(people.persons.size()), two_ago(people.persons.size());
+        std::vector<char> close_to_him(people.persons.size(), 0);
+        std::vector<vec3> at(people.persons.size());
+        for (int k = 0; k < static_cast<int>(kFor / kStep); ++k) {
+            const double t = begin + kStep * k;
+            const vec3 him = k * kStep < kStands ? stands : stands + vec3(0, 0, 100);
+            const auto now = std::chrono::steady_clock::now();
+            going_round_step(round, people, t, &him, mistake);
+            trial.step += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - now).count() / (kFor / kStep);
+            for (size_t n = 0; n < at.size(); ++n) {
+                const Person& p = people.persons[n];
+                at[n] = person_on_way(people, p, t).at;
+                if (glm::distance(at[n], stands) > 16) { one_ago[n].clear(), two_ago[n].clear(); continue; }
+                alone[n].at(model, p, t, &round.each[n]);
+                at[n] = alone[n].worlds[p.first_node][3];
+                const float apart = glm::length((at[n] - him) * vec3(1, 0, 1));
+                const bool walks = !p.ways.empty() && people.skeletons[p.skeleton].legs.size() == 2;
+                if (walks) {
+                    trial.closest = std::min(trial.closest, apart);
+                    if (apart < 0.9f && !close_to_him[n]) close_to_him[n] = 1, ++trial.passed;
+                    if (apart < 0.45f && trial.wrong.size() < 5) trial.wrong.push_back(where + std::format("{} comes as close as {:.2f} m after {:.1f} s", p.name, apart, t));
+                    trial.waited += round.minds[n].brakes > 0.95f ? kStep : 0;
+                    std::vector<vec3> here;
+                    for (uint32_t j = 0; j < people.skeletons[p.skeleton].count; ++j) here.push_back(alone[n].worlds[p.first_node + j][3]);
+                    for (size_t j = 0; j < two_ago[n].size(); ++j) {
+                        const float jump = glm::distance(here[j], 2.0f * one_ago[n][j] - two_ago[n][j]);
+                        if (jump > 0.075f && trial.jump <= 0.075f) trial.wrong.push_back(where + std::format("{} jumps by {:.0f} mm after {:.2f} s, '{}'", p.name, 1000 * jump, t, model.animation.names[p.first_node + j]));
+                        trial.jump = std::max(trial.jump, jump);
+                    }
+                    two_ago[n] = one_ago[n], one_ago[n] = std::move(here);
+                }
+            }
+            if (k % 12) continue;
+            for (size_t n = 0; n < at.size(); ++n) {
+                const Person& p = people.persons[n];
+                // Whoever has left their way: not into a wall. And not into others.
+                if (!p.ways.empty() && people.skeletons[p.skeleton].legs.size() == 2 && glm::distance(at[n], stands) < 16 && (!round.each[n].detours.empty() || round.each[n].late != 0)) {
+                    for (int side = 0; side < 8; ++side) {
+                        const float angle = static_cast<float>(side) * 0.785398f;
+                        if (trial.wrong.size() < 5 && ray_is_blocked(still, at[n] + vec3(0, 0.3f, 0), vec3(std::cos(angle), 0, std::sin(angle)), 0, 0.2f)) trial.wrong.push_back(where + std::format("{} walks into something after {:.1f} s at {:.2f} {:.2f}", p.name, t, at[n].x, at[n].z)), side = 8;
+                    }
+                    for (size_t m = 0; m < at.size(); ++m) {
+                        if (m == n || people.skeletons[people.persons[m].skeleton].legs.size() > 2) continue;
+                        const float between = glm::length((at[n] - at[m]) * vec3(1, 0, 1));
+                        if (between < 0.38f && trial.wrong.size() < 5) trial.wrong.push_back(where + std::format("{} and {} are {:.2f} m apart after {:.1f} s", p.name, people.persons[m].name, between, t));
+                    }
+                }
+            }
+        }
+    });
+    Trial all;
+    for (const Trial& trial : trials) {
+        for (const std::string& what : trial.wrong) expect(false, what);
+        all.closest = std::min(all.closest, trial.closest), all.jump = std::max(all.jump, trial.jump), all.passed += trial.passed, all.waited += trial.waited, all.step = std::max(all.step, trial.step);
+    }
+    expect(all.closest >= 0.45f, std::format("somebody stood in the way at {} places: {} people passed him, the closest at {:.2f} m, joints jump by {:.0f} mm at most, somebody waited for {:.0f} s; a step takes {:.3f} ms", times, all.passed, all.closest, 1000 * all.jump, all.waited, all.step));
+}
+// book-end: standing-in-the-way
+
 // "name length umbrella x z x z ...": everybody's round, by its own time.
 int write_tracks(const ModelData& model, const std::string& file)
 {
@@ -587,20 +735,21 @@ int write_tracks(const ModelData& model, const std::string& file)
 
 int main(int argc, char** argv)
 {
-    std::map<std::string, double> set = {{"seconds", 300}, {"break", 0}, {"trace", -1}, {"only_faces", 0}, {"only_held", 0}, {"only_twins", 0}, {"rain", 0}};
+    std::map<std::string, double> set = {{"seconds", 300}, {"break", 0}, {"trace", -1}, {"only_faces", 0}, {"only_held", 0}, {"only_twins", 0}, {"rain", 0}, {"standing", 0}};
     std::vector<vec3> places;
-    std::string pairs, tracks;
+    std::string pairs, tracks, ground;
     for (int i = 2; i < argc; ++i) {
         const std::string text = argv[i];
         const size_t eq = text.find('=');
         if (vec3 place; std::sscanf(text.c_str(), "from=%f,%f,%f", &place.x, &place.y, &place.z) == 3) { places.push_back(place); continue; }
         if (text.starts_with("pairs=")) { pairs = text.substr(6); continue; }
         if (text.starts_with("tracks=")) { tracks = text.substr(7); continue; }
+        if (text.starts_with("ground=")) { ground = text.substr(7); continue; }
         if (eq == std::string::npos || !set.contains(text.substr(0, eq))) argc = 0;
         else set[text.substr(0, eq)] = std::strtod(text.c_str() + eq + 1, nullptr);
     }
     if (argc < 2) {
-        std::printf("usage: check_people <scene.gltf> [seconds=300] [break=N] [only_faces=1] [only_held=1] [only_twins=1] [rain=1] [from=x,y,z ...] [pairs=<file>]\n");
+        std::printf("usage: check_people <scene.gltf> [seconds=300] [break=N] [only_faces=1] [only_held=1] [only_twins=1] [rain=1] [from=x,y,z ...] [pairs=<file>] [tracks=<file>] [ground=<file.png>] [standing=N]\n");
         return 2;
     }
     ModelData model;
@@ -610,8 +759,20 @@ int main(int argc, char** argv)
         return 1;
     }
     if (!tracks.empty()) return write_tracks(model, tracks);
+    const People& people = *model.animation.people;
+    const RayScene still = ray_scene_build(model, 0, static_cast<uint32_t>(model.instances.size()) - model.moving_instances);
+    if (!ground.empty()) {
+        const FreeGround map = map_ground(people, still);
+        std::printf("ground %s %g %g %g        # %d x %d squares\n", std::filesystem::path(ground).filename().string().c_str(), static_cast<double>(map.corner.x), static_cast<double>(map.corner.y), static_cast<double>(map.square), map.width, map.depth);
+        return free_ground_write(ground, map) ? 0 : 1;
+    }
+    if (set["standing"] > 0) {
+        check_going_round(model, still, static_cast<int>(set["standing"]), static_cast<uint32_t>(set["break"]));
+        std::printf("%d wrong\n", g_wrong);
+        return g_wrong ? 1 : 0;
+    }
     if (set["only_twins"] != 0) {
-        check_twins(model, ray_scene_build(model, 0, static_cast<uint32_t>(model.instances.size()) - model.moving_instances), places, set["seconds"], pairs);
+        check_twins(model, still, places, set["seconds"], pairs);
         std::printf("%d wrong\n", g_wrong);
         return g_wrong ? 1 : 0;
     }
@@ -623,12 +784,11 @@ int main(int argc, char** argv)
         std::printf("%d wrong\n", g_wrong);
         return g_wrong ? 1 : 0;
     }
-    const People& people = *model.animation.people;
     std::vector<std::vector<Said>> all_said(people.persons.size());
     share_work(static_cast<uint32_t>(all_said.size()), set["trace"] >= 0 ? 1 : work_threads(), [&](uint32_t n) { all_said[n] = follow(model, n, set["seconds"], set["trace"]); });
     for (const std::vector<Said>& said : all_said) for (const Said& one : said) expect(one.right, one.what);
-    const RayScene still = ray_scene_build(model, 0, static_cast<uint32_t>(model.instances.size()) - model.moving_instances);
     check_ground(people, still);
+    check_map(people, still);
     check_collisions(model, still, set["seconds"]);
     if (!places.empty()) check_twins(model, still, places, set["seconds"], pairs);
     std::printf("%d wrong\n", g_wrong);

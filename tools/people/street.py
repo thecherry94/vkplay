@@ -205,6 +205,8 @@ HEAD = """# Who is in the streets, and what they do (src/base/people.h). Metres,
 # Written by tools/people/street.py: change that, not this. Switched on with --set people=1.
 cast downloaded/people/people.gltf        # scripts/fetch-people.cmake; without it only the cats are there
 cast models/cat/cat.gltf
+# Where there is room beside their ways: written by check_people ground=, and anew whenever the town or a way changes.
+ground free_ground.png -47 -105 0.2
 
 """
 

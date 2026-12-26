@@ -11,6 +11,7 @@
 #pragma once
 
 #include "base/animation.h"
+#include "base/free_ground.h"
 
 #include <array>
 #include <filesystem>
@@ -64,6 +65,9 @@ struct PersonLine {
 struct PeopleLines {
     std::vector<std::string> casts;    // cast <file>, from the assets folder. One that is not there is left out with its people
     std::vector<PersonLine> people;
+    std::string ground;                // ground <picture beside this file> <x> <z> <metres>: where there is room beside the ways (free_ground.h), from which
+    glm::vec2 ground_corner = {};      //   corner on, and how large each square is
+    float ground_square = 0.2f;
 };
 // # starts a comment. On false `line` is the one that is wrong, and `out` stays as it was.
 bool parse_people(std::string_view text, PeopleLines& out, uint32_t& line);
@@ -169,6 +173,7 @@ struct People {
     std::vector<uint32_t> joint_of;    // per moves.rest: which joint of its skeleton it is
     std::vector<Skeleton> skeletons;
     std::vector<Person> persons;
+    FreeGround ground;                 // beside their ways. Nothing in it: nobody can leave theirs
 };
 
 // book-begin: detour
@@ -180,7 +185,6 @@ struct Detour {
     float flat = 0;                    // so far before and behind that it stays as wide,
     float before = 1, after = 1;       //   and so far it takes to get there, and back
 };
-struct FreeGround;
 // What is different from what the clock says.
 struct Going {
     double late = 0;                   // seconds: they have stood still for so long
@@ -194,6 +198,7 @@ float detour_at(const std::vector<Detour>& detours, uint32_t way, float ahead, c
 // Where somebody is on their way; `way` is kNoNode while they stand somewhere.
 struct OnWay {
     uint32_t way = kNoNode;
+    glm::vec3 at = {};                 // the hips, without any detour; y: some ground
     float ahead = 0;
     float decided = 0;                 // metres along the way up to which each foot has its place already: where it stands, or where it is about to come down
     bool both_feet = true;             // on the ground
