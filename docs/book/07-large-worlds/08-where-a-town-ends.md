@@ -69,6 +69,8 @@ The plain land, without a town, keeps every byte.
 
 **A damage that had been moved.** `blocked` puts a kerb across the way and must be noticed. The check now looks at more of the town, so the first kerb it found was another one: a whole row of stones, whose middle lies elsewhere. It was put across the way and lay somewhere in the fields. The same had happened to `sunk` before, for another reason.
 
+**An empty town is quick.** To see what the outskirts cost, a world with them was measured against one without. It was faster than before and took 266 MiB less memory, although more stood in it. The land had been made anew and the town copied beside it, but not the three small text files in which its people, its steam and its sparks are written. So nobody lived in the new one. A number that is too good is a fault that has not been found yet.
+
 ## Try it yourself
 
 **1. A door that has lost its wall.** Let `check_world` pull a door out of its wall, and read what it says. How far may a wall be away from the door's own plane before it complains, and why not zero?
