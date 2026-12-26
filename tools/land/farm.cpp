@@ -2,7 +2,7 @@
 //
 // A farm is a plan in metres (Farm below), counted from the edge of the way that it lies at. Four such plans, each also the other way round, with seven houses and three barns, are enough that no two farms
 // look the same. What a place on the ground is (ground_at) follows from the plan, and all that grows, lies or stands there asks for that.
-#include "home.h"
+#include "outskirts.h"
 #include "plants.h"
 
 #include "../paint.h"
@@ -30,7 +30,7 @@ float inside(const Box& b, vec2 p)          // metres to its edge, outside of it
 }
 Box grown(const Box& b, float by) { return {b.low - by, b.high + by}; }
 
-enum class What { Bench, Cans, Firewood, LessFirewood, Trailer, Compost, Washing, Pot, Vine, Lime, OldLime, RoundBench, Trough, Board, Shelter, StopSign, Grave, IronGate, Yew };
+enum class What { Bench, Cans, Firewood, LessFirewood, Trailer, Compost, Washing, Pot, Vine, Lime, OldLime, RoundBench, Trough, Board, Shelter, StopSign, Grave, IronGate, Yew, Hut, Butt, Tunnel, Pallets, Tank, Crates, Tyres, Shrub };
 
 // book-begin: farm
 // X leads away from the way, Z along it. Whatever stands has a turn: 0 looks along +Z, -90 to the way, 90 away from it.
@@ -43,7 +43,7 @@ struct Farm {
     std::vector<Box> gravel, paths, gardens;
     struct Way { vec2 from, to; };
     std::vector<Way> ways;                  // of wheels and boots over the gravel
-    enum Kind { Laths, Hedge, Wall };
+    enum Kind { Laths, Hedge, Wall, Iron, Boards, Slabs };
     struct Border { vec2 from, to; Kind kind; };
     std::vector<Border> borders;
     struct Gate { vec2 at; float turn, opens; };
@@ -58,6 +58,8 @@ struct Farm {
     Spot spot = {};                         // where on the land
     vec2 right = {}, back = {};             // its axes there, to be asked quickly
     std::vector<Box> built = {};            // houses and barns, and what the plan itself names
+    vec2 middle = {};                       // of the plot on the land, and how far around it anybody has to ask
+    float reach = 0;
     vec2 inside(vec2 at) const { const vec2 off = at - vec2(spot.at.x, spot.at.z); return {glm::dot(off, right), glm::dot(off, back)}; }
 };
 // book-end: farm
@@ -130,6 +132,39 @@ Farm churchyard()
     return f;
 }
 
+// Allotments, eleven metres of the way each, for the edge of a town. No house: a hut, a butt below its roof, and what grows.
+Farm allotment(int kind)
+{
+    using B = Farm::Border;
+    const B front_a = {{1.6f, -5.5f}, {1.6f, 3.04f}, Farm::Laths}, front_b = {{1.6f, 4.16f}, {1.6f, 5.5f}, Farm::Laths};
+    Farm f = {.plot = {{0.9f, -5.5f}, {16, 5.5f}}, .lawn = {{0.9f, -5.5f}, {16, 5.5f}}, .houses = {}, .barns = {}, .sheds = {}, .gravel = {}, .paths = {{{0.6f, 3.15f}, {12.6f, 4.05f}}}, .gardens = {}, .ways = {{{0.6f, 3.6f}, {12.6f, 3.6f}}}, .borders = {front_a, front_b}, .gates = {{{1.6f, 3.6f}, -90, 80}},
+              .things = {{What::Hut, {12.8f, 3.4f}, -90}, {What::Butt, {13.3f, 1.62f}, 0}}, .flowers = {}, .apples = {}};
+    const auto add = [&](std::initializer_list<Farm::Thing> more) { f.things.insert(f.things.end(), more); };
+    switch (kind) {
+        case 0:
+            f.gardens = {{{3.2f, -4.8f}, {11.4f, 2.5f}}}, f.apples = {{14.0f, -1.6f}};
+            f.borders.insert(f.borders.end(), {B{{1.6f, -5.5f}, {16, -5.5f}, Farm::Laths}, B{{16, -5.5f}, {16, 5.5f}, Farm::Hedge}});
+            add({{What::Compost, {14.2f, -4.3f}, 5}, {What::Cans, {12.1f, 1.9f}, 40}});
+            break;
+        case 1:
+            f.gardens = {{{3.2f, -4.8f}, {7.4f, 2.5f}}}, f.flowers = {{{2.35f, 4.9f}, 90, 0.9f, true}};
+            f.borders.insert(f.borders.end(), {B{{1.6f, -5.5f}, {16, -5.5f}, Farm::Hedge}, B{{16, -5.5f}, {16, 5.5f}, Farm::Boards}});
+            add({{What::Tunnel, {9.8f, 1.6f}, 0}, {What::Tank, {14.6f, -0.4f}, 90}, {What::Compost, {14.4f, -4.2f}, -8}, {What::Crates, {12.3f, -3.6f}, 90}});
+            break;
+        case 2:
+            f.apples = {{4.6f, -2.6f}, {9.6f, 0.4f}, {14.2f, -2.4f}}, f.flowers = {{{2.35f, -1.4f}, 90, 7.6f, true}};
+            f.borders.insert(f.borders.end(), {B{{1.6f, -5.5f}, {16, -5.5f}, Farm::Boards}, B{{16, -5.5f}, {16, 5.5f}, Farm::Hedge}});
+            add({{What::Washing, {8.2f, -4.0f}, 0}, {What::Bench, {12.5f, 1.2f}, -90}, {What::Pot, {12.4f, 5.0f}, 0}});
+            break;
+        default:                                // nobody has come for some years
+            f.lawn = {{0.9f, 1.5f}, {13, 5.5f}}, f.apples = {{6.5f, -1.2f}};
+            f.borders.insert(f.borders.end(), {B{{1.6f, -5.5f}, {16, -5.5f}, Farm::Iron}, B{{16, -5.5f}, {16, 5.5f}, Farm::Boards}});
+            add({{What::Pallets, {10.6f, 0.6f}, 20}, {What::Tyres, {11.9f, -0.5f}, 0}, {What::Shrub, {4.0f, -4.0f}, 0}, {What::Shrub, {13.6f, -3.4f}, 90}, {What::Tank, {14.9f, 0.4f}, 90}});
+            break;
+    }
+    return f;
+}
+
 Farm mirrored(Farm f)                       // the other way round along the way
 {
     const auto box = [](Box& b) { std::swap(b.low.y, b.high.y), b.low.y = -b.low.y, b.high.y = -b.high.y; };
@@ -154,18 +189,21 @@ Box around(vec2 at, float turn, float wide, float deep)
     return {at - half, at + half};
 }
 
+size_t g_in_hamlet = 0;                     // so many of them; what follows lies beside a town
 const std::vector<Farm>& all_farms()
 {
     static const std::vector<Farm> all = [] {
         std::vector<Farm> list;
         // away: the way that X leads from `edge`
         const auto settle_at = [&](Farm f, vec2 edge, vec2 away) {
-            f.spot = {{edge.x, mesh_height(edge), edge.y}, glm::degrees(std::atan2(-away.y, away.x))};
+            f.spot = {{edge.x, floor_height(edge), edge.y}, glm::degrees(std::atan2(-away.y, away.x))};
             f.right = f.spot.ground({1, 0}) - edge, f.back = f.spot.ground({0, 1}) - edge;
             // Each kind has its door elsewhere, and a plan that is turned over keeps the houses as they are: so a house that looks at the way moves until its door is where the path ends.
             for (Farm::Standing& h : f.houses) if (std::abs(std::remainder(h.turn + 90, 360.0f)) < 1 && !f.paths.empty()) h.at.y = (f.paths[0].low.y + f.paths[0].high.y) / 2 - kHouses[h.kind].door_at;
             for (const Farm::Standing& h : f.houses) f.built.push_back(around(h.at, h.turn, kHouses[h.kind].wide, kHouses[h.kind].deep));
             for (const Farm::Standing& b : f.barns) f.built.push_back(around(b.at, b.turn, kBarns[b.kind].wide, kBarns[b.kind].deep));
+            const vec2 half = (f.plot.high - f.plot.low) * 0.5f;
+            f.middle = f.spot.ground(f.plot.low + half), f.reach = glm::length(half) + 18;
             list.push_back(f);
         };
         // Beside the track, to its right if one comes from the meadow; across 1.3 m from its middle the plans begin.
@@ -201,6 +239,29 @@ const std::vector<Farm>& all_farms()
         at_road(mirrored(behind_flowers(6, true)), 84, true);
         at_road(square(), -71, true);
         settle_at(churchyard(), kChurch, {std::cos(glm::radians(kChurchTurn)), -std::sin(glm::radians(kChurchTurn))});
+        g_in_hamlet = list.size();
+
+        // Beside the road out of a town, `south` metres from the middle of its quarter; row 1 lies behind row 0, with a path between them.
+        const auto at_site = [&](Farm f, const Site& site, float south, bool east, int row = 0) {
+            size_t i = 0;
+            while (i + 2 < site.road.size() && site.road[i + 1].y - site.middle.y < south) ++i;
+            const vec2 a = site.road[i], b = site.road[i + 1], way = glm::normalize(b - a), on = glm::mix(a, b, (south + site.middle.y - a.y) / (b.y - a.y)), away = east ? vec2(way.y, -way.x) : vec2(-way.y, way.x);
+            settle_at(std::move(f), on + (2.4f + 18.6f * static_cast<float>(row)) * away, away);
+        };
+        for (size_t n = 0; n < sites().size(); ++n) {
+            const Site& site = sites()[n];
+            if (n == 0) {
+                at_site(allotment(0), site, 52.3f, true), at_site(mirrored(allotment(1)), site, 63.4f, true);
+                at_site(allotment(2), site, 52.3f, true, 1), at_site(allotment(3), site, 63.4f, true, 1);
+                at_site(mirrored(behind_flowers(5, false)), site, 81.5f, true);
+                at_site(mirrored(allotment(1)), site, 52.3f, false), at_site(allotment(2), site, 63.4f, false), at_site(allotment(0), site, 74.5f, false), at_site(allotment(3), site, 85.6f, false);
+                at_site(allotment(0), site, 52.3f, false, 1), at_site(mirrored(allotment(3)), site, 63.4f, false, 1), at_site(allotment(1), site, 74.5f, false, 1);
+            } else {                            // nobody walks here but along the road
+                const int k = static_cast<int>(n);
+                at_site(allotment(k + 1), site, 52.3f, true), at_site(mirrored(allotment(k)), site, 63.4f, true), at_site(allotment(k - 1), site, 74.5f, true), at_site(allotment(3), site, 52.3f, true, 1);
+                at_site(mirrored(behind_flowers(n == 1 ? 1 : 3, false)), site, 57.5f, false), at_site(allotment(2 - k + 1), site, 76.0f, false), at_site(mirrored(allotment(0)), site, 76.0f, false, 1);
+            }
+        }
         return list;
     }();
     return all;
@@ -250,9 +311,9 @@ Ground ground_of(const Farm& f, vec2 p)
 float yard_height(const Farm& f, vec2 p)     // in the world
 {
     const float in = in_yard(f, p), off = f.ways.empty() ? 9.0f : from_line(p, f.ways[0].from, f.ways[0].to), wheels = ramp(0.55f, 0.15f, std::abs(off + 0.4f * noise2({p.x / 7, 1.5f}, 0, 0, 842) - 0.78f));
-    return mesh_height(f.spot.ground(p)) + 0.055f - 0.13f * ramp(0.25f, -0.55f, in) + 0.022f * noise2(p / 2.3f, 0, 0, 843) + 0.009f * noise2(p / 0.6f, 0, 0, 844) - 0.022f * wheels;
+    return floor_height(f.spot.ground(p)) + 0.055f - 0.13f * ramp(0.25f, -0.55f, in) + 0.022f * noise2(p / 2.3f, 0, 0, 843) + 0.009f * noise2(p / 0.6f, 0, 0, 844) - 0.022f * wheels;
 }
-float foot_height(const Farm& f, vec2 p) { const float ground = mesh_height(f.spot.ground(p)); return in_yard(f, p) > -0.5f ? std::max(ground, yard_height(f, p)) : ground; }
+float foot_height(const Farm& f, vec2 p) { const float ground = floor_height(f.spot.ground(p)); return in_yard(f, p) > -0.5f ? std::max(ground, yard_height(f, p)) : ground; }
 Spot spot_on(const Farm& f, vec2 p, float turns = 0) { const vec2 at = f.spot.ground(p); return {{at.x, foot_height(f, p), at.y}, f.spot.turn + turns}; }
 
 // A piece of ground of `apart` metres' squares, where `there(p)` says so.
@@ -285,7 +346,7 @@ void garden(const Farm& f, const Box& g, uint64_t seed)
 {
     constexpr float kPath = 0.55f, kBetween = 0.32f, kFlowersWide = 0.85f;
     const vec2 size = g.high - g.low, middle = (g.low + g.high) * 0.5f;
-    file().object("garden", {{"yard", floor_mesh(f, g, 0.45f, 3.2f, [](vec2) { return true; }, [&](vec2 p) { return mesh_height(f.spot.ground(p)) + 0.036f; })}});
+    file().object("garden", {{"yard", floor_mesh(f, g, 0.45f, 3.2f, [](vec2) { return true; }, [&](vec2 p) { return floor_height(f.spot.ground(p)) + 0.036f; })}});
     static constexpr Bed kinds[] = {Bed::Lettuce, Bed::Onions, Bed::Carrots, Bed::Cabbage, Bed::Lettuce, Bed::Cabbage, Bed::Beans, Bed::Carrots, Bed::Marigolds, Bed::Potatoes, Bed::Potatoes, Bed::Onions};
     const bool flowers = size.x > 8 && size.y > 8;
     size_t next = seed * 5;
@@ -313,7 +374,7 @@ void garden(const Farm& f, const Box& g, uint64_t seed)
     for (int i = 0; i < (f.open ? 35 : 8); ++i) {           // weeds that the hoe has missed
         const vec2 at = f.spot.ground({rng.in(g.low.x + 0.1f, g.high.x - 0.1f), rng.in(g.low.y + 0.1f, g.high.y - 0.1f)});
         const float u = rng.unit();
-        stand("clump", clump_mesh(u < 0.4f ? Clump::Turf : u < 0.7f ? Clump::Plantain : Clump::Clover, rng.next()), {.at = {at.x, mesh_height(at) + 0.03f, at.y}, .turn = turned(rng.in(0, 360)), .scale = vec3(rng.in(0.4f, 0.8f))}, 0.55f);
+        stand("clump", clump_mesh(u < 0.4f ? Clump::Turf : u < 0.7f ? Clump::Plantain : Clump::Clover, rng.next()), {.at = {at.x, floor_height(at) + 0.03f, at.y}, .turn = turned(rng.in(0, 360)), .scale = vec3(rng.in(0.4f, 0.8f))}, 0.55f);
     }
 }
 
@@ -363,6 +424,14 @@ void put(const Farm& f, const Farm::Thing& t, Rng& rng)
         case What::StopSign: return one("stop sign", square_thing(4));
         case What::Grave: return one("gravestone", churchyard_thing(static_cast<int>(rng.next() % 4)));
         case What::IronGate: return one("iron gate", churchyard_thing(4));
+        case What::Hut: return one("hut", hut(static_cast<int>(rng.next() % 4)));
+        case What::Butt: return one("barrel", barrel());
+        case What::Tunnel: return one("foil tunnel", foil_tunnel());
+        case What::Pallets: return one("pallets", pallets(static_cast<int>(rng.next() % 3)));
+        case What::Tank: return one("water tank", water_tank());
+        case What::Crates: return one("crates", crates(static_cast<int>(rng.next() % 2)));
+        case What::Tyres: return one("tyres", tyres(static_cast<int>(rng.next() % 2)));
+        case What::Shrub: return stand("bush", tree_for(kBush, 40, rng), {.at = at.at - vec3(0, 0.05f, 0), .turn = turned(at.turn), .scale = vec3(rng.in(0.55f, 0.8f))}, tree_sways(kBush, 40));
         case What::OldLime: return stand("lime", tree_for(kLime, 40, rng), {.at = at.at - vec3(0, 0.05f, 0), .turn = turned(at.turn), .scale = vec3(0.92f)}, tree_sways(kLime, 40));
         case What::Yew: return stand("bush", tree_for(kBush, 40, rng), {.at = at.at - vec3(0, 0.05f, 0), .turn = turned(at.turn), .scale = vec3(0.9f, 1.25f, 0.9f)}, tree_sways(kBush, 40));
         case What::Lime: return stand("lime", tree_for(kLime, 40, rng), {.at = at.at - vec3(0, 0.05f, 0), .turn = turned(at.turn), .scale = vec3(rng.in(0.62f, 0.75f))}, tree_sways(kLime, 40));
@@ -375,7 +444,7 @@ Spot house_spot(const Farm& f, const Farm::Standing& h)
     const HouseKind& kind = kHouses[h.kind];
     const vec3 door = turned(h.turn) * vec3(kind.door_at, 0, kind.deep / 2 + 1.9f);
     Spot s = spot_on(f, h.at, h.turn);
-    s.at.y = mesh_height(f.spot.ground(h.at + vec2(door.x, door.z))) + 0.05f + door_height(kind);
+    s.at.y = floor_height(f.spot.ground(h.at + vec2(door.x, door.z))) + 0.05f + door_height(kind);
     return s;
 }
 
@@ -401,7 +470,7 @@ void build(const Farm& f, uint64_t number)
         const BarnKind& kind = kBarns[b.kind];
         const vec3 gate = turned(b.turn) * vec3(0, 0, kind.deep / 2 + 0.3f);
         Spot barn = spot_on(f, b.at, b.turn);
-        barn.at.y = mesh_height(f.spot.ground(b.at + vec2(gate.x, gate.z))) + 0.10f;
+        barn.at.y = floor_height(f.spot.ground(b.at + vec2(gate.x, gate.z))) + 0.10f;
         build_barn(barn, kind);
         grass_around(f, b.at, b.turn, kind.wide, kind.deep, {-2.1f, 2.1f}, rng, 0.45f);
     }
@@ -411,7 +480,7 @@ void build(const Farm& f, uint64_t number)
     Box all = {vec2(1e9f), vec2(-1e9f)};
     for (const std::vector<Box>* boxes : {&f.gravel, &f.paths}) for (const Box& b : *boxes) all = {glm::min(all.low, b.low - 1.2f), glm::max(all.high, b.high + 1.2f)};
     file().object("yard", {{"yard", floor_mesh(f, all, f.open ? 0.30f : 0.45f, 3.2f, [&](vec2 p) { return in_yard(f, p) > -0.75f && in_any(f.built, p) < 0.4f && in_any(f.gardens, p) < 0.5f; }, [&](vec2 p) { return yard_height(f, p); })}});
-    for (int i = 0; i < (f.open ? 1500 : 350); ++i) {
+    for (int i = 0; i < (f.open ? 1500 : number >= g_in_hamlet ? 90 : 350); ++i) {
         const vec2 p(rng.in(all.low.x, all.high.x), rng.in(all.low.y, all.high.y)), at = f.spot.ground(p);
         const float in = in_yard(f, p), chance = std::max(ramp(0.9f, -0.1f, in), 0.8f * overgrown(f, p)) * ramp(0.7f, 1.3f, off_the_ways(f, p)) + 0.02f;
         if (in < -0.25f || rng.unit() > chance || in_any(f.built, p) > -0.3f || beside_roads(at, 3) < 0.3f || std::abs(beside_track(at).across) < 1.8f) continue;
@@ -436,6 +505,7 @@ void build(const Farm& f, uint64_t number)
         const vec2 from = f.spot.ground(b.from), to = f.spot.ground(b.to);
         if (b.kind == Farm::Hedge) hedge(from, to);
         else if (b.kind == Farm::Wall) low_wall(from, to);
+        else if (b.kind != Farm::Laths) barrier(b.kind == Farm::Iron ? Barrier::Iron : b.kind == Farm::Boards ? Barrier::Boards : Barrier::Slabs, from, to);
         else fence(from, to);
     }
     for (const Farm::Gate& g : f.gates) garden_gate(f.spot.ground(g.at), f.spot.turn + g.turn, g.opens);
@@ -443,7 +513,7 @@ void build(const Farm& f, uint64_t number)
     for (const Farm::Thing& t : f.things) put(f, t, rng);
     for (const vec2 a : f.apples) {
         const vec2 at = f.spot.ground(a + vec2(rng.in(-0.5f, 0.5f), rng.in(-0.5f, 0.5f)));
-        stand("apple", tree_for(kApple, 25, rng), {.at = {at.x, mesh_height(at) - 0.04f, at.y}, .turn = turned(rng.in(0, 360)), .scale = vec3(rng.in(0.82f, 1.10f))}, tree_sways(kApple, 25));
+        stand("apple", tree_for(kApple, 25, rng), {.at = {at.x, floor_height(at) - 0.04f, at.y}, .turn = turned(rng.in(0, 360)), .scale = vec3(rng.in(0.82f, 1.10f))}, tree_sways(kApple, 25));
     }
 }
 
@@ -469,9 +539,10 @@ Ground ground_at(vec2 at)
         const vec2 off = at - vec2(t.spot.at.x, t.spot.at.z);
         if (inside(t.box, {glm::dot(off, t.right), glm::dot(off, t.back)}) > 0) return t.what;
     }
-    if (glm::distance(at, kHamlet) > 270) return Ground::Wild;
+    if (glm::distance(at, kHamlet) > 270 && from_sites(at) > 110) return Ground::Wild;
     float beside = -1e9f;
     for (const Farm& f : all_farms()) {
+        if (glm::distance(at, f.middle) > f.reach) continue;
         const vec2 p = f.inside(at);
         const float in = inside(f.plot, p);
         if (in > 0) return ground_of(f, p);
@@ -492,7 +563,7 @@ float from_open_yards(vec2 at)
 void farms()
 {
     for (size_t i = 0; i < all_farms().size(); ++i) build(all_farms()[i], i);
-    build_church({{kChurch.x, mesh_height(kChurch + vec2(-5, 7)) + 0.40f, kChurch.y}, kChurchTurn});
+    build_church({{kChurch.x, floor_height(kChurch + vec2(-5, 7)) + 0.40f, kChurch.y}, kChurchTurn});
 }
 
 // The current comes along the road on poles, with a lamp on every other one, and from the nearest pole to the gable of each house.
@@ -502,15 +573,15 @@ void wires()
     std::vector<Pole> poles;
     beside_walked_roads(1.1f, 0.5f, [&](vec2 at, vec2 way) {
         const vec2 right(-way.y, way.x);
-        if (glm::distance(at, kHamlet) > 215 || beside_roads(at + 0.2f * right) < beside_roads(at) || ground_at(at) == Ground::Yard || ground_at(at + 1.2f * way) == Ground::Yard || ground_at(at - 1.2f * way) == Ground::Yard) return;      // on the south side, and in nobody's drive
+        if ((glm::distance(at, kHamlet) > 215 && from_sites(at) > 110) || from_sites(at) < 6 || beside_roads(at + 0.2f * right) < beside_roads(at) || ground_at(at) == Ground::Yard || ground_at(at + 1.2f * way) == Ground::Yard || ground_at(at - 1.2f * way) == Ground::Yard) return;      // on the south side, and in nobody's drive
         if (!poles.empty() && glm::distance(vec2(poles.back().spot.at.x, poles.back().spot.at.z), at) < 34) return;
         if (std::abs(beside_track(at).across) < 4) return;
-        poles.push_back({{{at.x, mesh_height(at), at.y}, glm::degrees(std::atan2(-way.y, way.x))}});
+        poles.push_back({{{at.x, floor_height(at), at.y}, glm::degrees(std::atan2(-way.y, way.x))}});
     });
     Kit lines;
     for (size_t i = 0; i < poles.size(); ++i) {
         stand("wire pole", wire_pole(i % 2 == 0), {.at = poles[i].spot.at, .turn = turned(poles[i].spot.turn)});
-        if (i == 0) continue;
+        if (i == 0 || (!sites().empty() && glm::distance(poles[i - 1].spot.at, poles[i].spot.at) > 60)) continue;         // that one stands beside another road
         lines.add("rubber", cable(poles[i - 1].spot.world(kCable), poles[i].spot.world(kCable), 0.55f));
     }
     for (const Farm& f : all_farms()) {
@@ -537,7 +608,7 @@ namespace {
 
 std::string place_text(vec3 p) { return std::format("{:.2f} {:.3f} {:.2f}", p.x, p.y, p.z); }
 const Farm& home_farm() { return all_farms().front(); }                       // the one that the track passes
-const Farm& churchyard_plan() { return all_farms().back(); }
+const Farm& churchyard_plan() { return all_farms()[g_in_hamlet - 1]; }
 
 }   // namespace
 
@@ -569,14 +640,14 @@ bool write_life(const std::filesystem::path& dir)
     life += std::format("person mouser cat\n  tint 0.42 0.40 0.38\n  from {} {:.0f}\n  stands sit_wash sit_look\n  walks{}\n  stands sit_look\n  walks{}\n", place_text(on(farm, {17.0f, -9.4f})), farm.spot.turn + 160,
                         along({{17.0f, -9.4f}, {17.6f, -6.5f}, {19.6f, -3.6f}, {21.6f, -2.2f}}), along({{21.6f, -2.2f}, {20.2f, -4.6f}, {18.2f, -7.6f}, {17.0f, -9.4f}}));
     const vec2 wall = yard.spot.ground({21, 2.4f});
-    life += std::format("person watcher cat\n  tint 1.10 0.84 0.62\n  from {} {:.0f}\n  stands sit_look sit_still sit_wash\n", place_text({wall.x, mesh_height(wall) + 0.99f, wall.y}), yard.spot.turn - 90);
+    life += std::format("person watcher cat\n  tint 1.10 0.84 0.62\n  from {} {:.0f}\n  stands sit_look sit_still sit_wash\n", place_text({wall.x, floor_height(wall) + 0.99f, wall.y}), yard.spot.turn - 90);
 
     // From plan to plan, each point with the farm that it is counted from.
     std::vector<vec3> way;
     const auto go = [&](const Farm& f, std::initializer_list<vec2> points) { for (const vec2 p : points) way.push_back(on(f, p)); };
     go(farm, {{-0.7f, 30}, {-0.6f, 14}, {0.6f, 10.6f}, {2.2f, 9.72f}, {5, 9.7f}, {7.85f, 9.5f}, {8, 7.5f}, {8, 4.6f}, {8.6f, 1.5f}, {11.5f, -3.0f}, {12.2f, -6.2f}, {10.5f, -7.6f}, {6, -5.6f}, {1.5f, -4.4f}});
     vec2 to;
-    for (const float along : {1072.0f, 1090.0f, 1104.0f}) { const vec2 at = on_track(along, to); way.push_back({at.x, mesh_height(at) + 0.05f, at.y}); }
+    for (const float along : {1072.0f, 1090.0f, 1104.0f}) { const vec2 at = on_track(along, to); way.push_back({at.x, floor_height(at) + 0.05f, at.y}); }
     go(yard, {{26.5f, 6.4f}, {21, 6.35f}, {16, 6.45f}, {2, 6.45f}, {-3.6f, 6.6f}, {-6.1f, 7.2f}});
     std::string walk = "# Into the hamlet: through the garden of the first farm, over its yard, up the track and to the door of the church. seconds x y z yaw pitch\n";
     const std::vector<vec3> line = curve(way, 6);
