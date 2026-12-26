@@ -62,14 +62,13 @@ public GBufferTargets visible_surface(FrameData* frame, StoredInstance* object, 
     s.roughness = saturate(m.params.x * t.metal_rough.g);
     s.n = n;
     s.finish = m.finish;
-    const bool leafy = m.leaf.share > 0 || m.finish != kSkin;
-    if (m.finish == kBare) s.roughness = 1;                 // so that nobody takes it for a mirror
+    const bool wet = rained && frame.rain.wet > 0, used = old && frame.age.much > 0;
+    if (m.finish == kBare && !wet) s.roughness = 1;         // so that nobody takes it for a mirror
     const uint flags = object.material_flags >> 24;
     if ((flags & kClear) != 0) {
         s.base_color = dark_colour(m.base_color.rgb);
         if (frame.pool.x != 0) s.n = seen_normal(waved(frame.water, s.n, p.from_camera + frame.view.camera.xyz, sqrt(covered(p)), frame.options.z), -normalize(p.from_camera), p.plane);
     }
-    const bool wet = rained && frame.rain.wet > 0, used = old && frame.age.much > 0;
     if ((wet || used) && (flags & kClear) == 0) {
         const float3 world = p.from_camera + frame.view.camera.xyz;
         Home home = home_in_world(world);
@@ -89,6 +88,7 @@ public GBufferTargets visible_surface(FrameData* frame, StoredInstance* object, 
         if (wet) {
             wetted(s, frame.rain, w);
             s.n = seen_normal(s.n, -normalize(p.from_camera), p.plane);
+            if (s.finish == kBare) s.roughness = 1;         // no water has got there
         }
     }
     if (rained && frame.rain.amount > 0) {
@@ -102,7 +102,7 @@ public GBufferTargets visible_surface(FrameData* frame, StoredInstance* object, 
     const MotionCamera camera = frame.motion;
     const float2 motion = motion_vector(p.from_camera, where_it_was(p.from_camera, camera, came), camera);
     GBufferTargets o = gbuffer_pack(s, p.plane, occlusion, emissive, motion);
-    if (leafy) o.light.a = leaf_mark(object.material_flags & 0xffffff);
+    if (m.leaf.share > 0 || s.finish != kSkin) o.light.a = leaf_mark(object.material_flags & 0xffffff);
     if ((flags & kClear) != 0) o.light.a = kClearMark + float(object.material_flags & 0xffffff);
     return o;
 }

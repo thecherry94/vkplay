@@ -43,6 +43,29 @@ set_tests_properties(wet_cpu_no_rain PROPERTIES PROCESSORS 8 TIMEOUT 900 FIXTURE
 add_test(NAME wet_cpu_dry_is_no_rain COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/wet_cpu_no_rain.pfm ${TEST_OUT}/wet_cpu_reference_dry.pfm)
 set_tests_properties(wet_cpu_dry_is_no_rain PROPERTIES FIXTURES_REQUIRED wet_cpu)
 
+# A floor and hair without a skin that mirrors get one from the water on them. If they do not (860), the lamp and the sky are missing in the floor.
+set(wet_bare ${REFERENCE_MODELS}/bare.gltf)
+set(wet_bare_pose 0,1.1,2.6,0,-14)
+set(wet_bare_reference_right "")
+set(wet_bare_reference_break_860 --set break=860)
+set(wet_bare_realtime_right "")
+set(wet_bare_realtime_break_860 --set break=860)
+foreach(way right break_860)
+    add_test(NAME wet_cpu_bare_reference_${way} COMMAND path_on_cpu ${wet_bare} ${wet_bare_pose} ${TEST_OUT}/wet_cpu_bare_reference_${way}.pfm ${wet_view} --set samples=64 --set bounces=3 ${wet_bare_reference_${way}})
+    add_test(NAME wet_cpu_bare_realtime_${way} COMMAND realtime_on_cpu ${wet_bare} ${wet_bare_pose} ${wet_view} --set streaks=0 --set splashes=0 --set drips=0 --set rt_sum=1 --exact 1 --frames 64 ${wet_bare_realtime_${way}} --out ${TEST_OUT}/wet_cpu_bare_realtime_${way}.pfm)
+    set_tests_properties(wet_cpu_bare_reference_${way} wet_cpu_bare_realtime_${way} PROPERTIES PROCESSORS 8 TIMEOUT 900 FIXTURES_SETUP wet_cpu_bare)
+endforeach()
+add_test(NAME wet_cpu_bare_realtime_is_right COMMAND compare_light ${TEST_OUT}/wet_cpu_bare_realtime_right.pfm ${TEST_OUT}/wet_cpu_bare_reference_right.pfm --at-most 9.5 --mean-within 0.006)
+set_tests_properties(wet_cpu_bare_realtime_is_right PROPERTIES FIXTURES_REQUIRED wet_cpu_bare)
+foreach(way reference realtime)
+    add_test(NAME wet_cpu_bare_is_not_${way}_860 COMMAND compare_light ${TEST_OUT}/wet_cpu_bare_${way}_break_860.pfm ${TEST_OUT}/wet_cpu_bare_${way}_right.pfm --at-most 3 --mean-within 0.006)
+    set_tests_properties(wet_cpu_bare_is_not_${way}_860 PROPERTIES FIXTURES_REQUIRED wet_cpu_bare PASS_REGULAR_EXPRESSION "light WRONG")
+endforeach()
+vkplay_run_test(wet_gpu_bare CODE 0 ARGS --model ${wet_bare} --camera ${wet_bare_pose} --validate ${wet_view} --set renderer=2 --set streaks=0 --set splashes=0 --set drips=0 --set rt_sum=1 --set samples=64 --screenshot ${TEST_OUT}/wet_gpu_bare.pfm)
+set_tests_properties(wet_gpu_bare PROPERTIES RUN_SERIAL ON TIMEOUT 180 FIXTURES_SETUP wet_gpu_bare)
+add_test(NAME wet_gpu_bare_is_right COMMAND compare_light ${TEST_OUT}/wet_gpu_bare.pfm ${TEST_OUT}/wet_cpu_bare_reference_right.pfm --at-most 9.5 --mean-within 0.01)
+set_tests_properties(wet_gpu_bare_is_right PROPERTIES FIXTURES_REQUIRED "wet_cpu_bare;wet_gpu_bare")
+
 # It does not rain into houses: the umbrella mender's bench behind the window
 # hole, close by. If there were only roofs (230), it would be wet. The mean
 # decides: the bench is no more than a part of the picture. (Between two computers
