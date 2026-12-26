@@ -104,7 +104,9 @@ namespace {
 
 // Somebody from the text, once it is known what they will do.
 struct Coming {
-    Found body;
+    PersonLine line;                         // for today's weather
+    Found body, thing;
+    bool unknown = false;                    // the cast does not have them, or has not learnt what they do
     uint32_t skeleton = 0;
     Person person;
     std::string problem;                     // why they stay away
@@ -247,31 +249,41 @@ bool people_join(ModelData& data, const PeopleRead& read, bool rains, uint32_t m
 
     // Who has a body, and what they will do: that takes a while, and nobody has to wait for anybody else.
     std::vector<Coming> all(read.lines.people.size());
+    const auto stays_home = [&](size_t n) { return !read.lines.people[n].comes[rains] && mistake != kBreakAllWeathers; };
     share_work(static_cast<uint32_t>(all.size()), work_threads(), [&](uint32_t n) {
+        if (stays_home(n)) return;
         Coming& c = all[n];
-        const PersonLine& line = read.lines.people[n];
+        c.line = line_today(read.lines.people[n], rains);
+        PersonLine& line = c.line;
         c.body = find(casts, line.body);
+        c.unknown = !c.body.node;
         if (!c.body.node || c.body.node->skin == kNoSkin) return;
+        // Something that the cast does not have is left at home.
+        if (!line.carries.empty()) c.thing = find(casts, line.carries);
+        if (!line.carries.empty() && !c.thing.node) line.carries.clear(), line.held.clear();
         const std::vector<uint32_t>& joints = casts[c.body.cast].skins[c.body.node->skin].joints;
         const std::vector<Skeleton>& s = people->skeletons;
         const auto ours = [&](uint32_t joint) { return first_node[c.body.cast] + joint - s[c.skeleton].first < s[c.skeleton].count; };     // below the first: a very large number
         while (c.skeleton < s.size() && !ours(joints[0])) ++c.skeleton;
         c.person.number = n;
         if (c.skeleton < s.size() && !std::ranges::all_of(joints, ours)) c.problem = "its body hangs on joints that are not its own";
+        else if (c.skeleton < s.size() && !not_learnt(s[c.skeleton], line).empty()) c.unknown = true;
         else c.problem = person_plan(*people, line, c.skeleton, c.person, mistake);
     });
 
-    uint32_t left_out = 0;
+    uint32_t left_out = 0, unknown = 0;
     size_t joints = 0;
     for (size_t n = 0; n < all.size(); ++n) {
-        const PersonLine& line = read.lines.people[n];
+        if (stays_home(n)) continue;
         Coming& who = all[n];
-        if (!who.body.node || who.body.node->skin == kNoSkin) {      // most likely its cast has not been fetched, and people_read has said so
+        const PersonLine& line = who.line;
+        const Found& thing = who.thing;
+        unknown += who.unknown;
+        if (who.unknown || !who.body.node || who.body.node->skin == kNoSkin) {
             ++left_out;
             continue;
         }
-        const Found thing = line.carries.empty() ? Found{} : find(casts, line.carries);
-        if (who.problem.empty() && !line.carries.empty() && (!thing.node || thing.node->skin != kNoSkin)) who.problem = "the cast has no '" + line.carries + "'";
+        if (who.problem.empty() && thing.node && thing.node->skin != kNoSkin) who.problem = "'" + line.carries + "' is somebody, not a thing";
         if (!who.problem.empty()) {
             log_warn("'{}' stays away: {}", line.name, who.problem);
             ++left_out;
@@ -282,6 +294,8 @@ bool people_join(ModelData& data, const PeopleRead& read, bool rains, uint32_t m
         joining.add_body(line, who, worlds);
         if (thing.node) joining.add_thing(line, who, thing, worlds);
     }
+    // If a cast is missing altogether, people_read has said so already.
+    if (unknown > 0 && casts.size() >= read.lines.casts.size()) log_info("{} of {} people are not in this cast: it is older than people.txt. To get them, once: cmake -P scripts/fetch-people.cmake", unknown, all.size());
     if (people->persons.empty()) {
         a.nodes.pop_back();
         a.names.pop_back();

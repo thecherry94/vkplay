@@ -94,7 +94,7 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_BUILD_TYPE STREQUAL "Release")
 endif()
 
 # People for the streets, from files of others (scripts/fetch-people.cmake), and our umbrellas.
-add_executable(make_people people/main.cpp people/folds.cpp people/hair.cpp people/relief.cpp people/soles.cpp ray_scene.cpp night_alley/common.cpp night_alley/umbrella.cpp person.cpp model_file.cpp mesh_builder.cpp paint.cpp)
+add_executable(make_people people/main.cpp people/bodies.cpp people/folds.cpp people/hair.cpp people/relief.cpp people/soles.cpp ray_scene.cpp night_alley/common.cpp night_alley/umbrella.cpp person.cpp model_file.cpp mesh_builder.cpp paint.cpp)
 target_link_libraries(make_people PRIVATE vkplay_base stb ufbx)
 # assets/models/cat: a cast of one, all our own.
 add_executable(make_cat cat/main.cpp night_alley/common.cpp model_file.cpp mesh_builder.cpp paint.cpp)
@@ -144,6 +144,15 @@ target_link_libraries(test_person PRIVATE vkplay_base ufbx)
 add_executable(test_hair tests/test_hair.cpp people/hair.cpp mesh_builder.cpp)
 target_link_libraries(test_hair PRIVATE vkplay_base)
 add_test(NAME people_hair COMMAND test_hair)
+# Children who move like grown-ups, and thick soles (people/bodies.h).
+add_executable(test_bodies tests/test_bodies.cpp people/bodies.cpp person.cpp mesh_builder.cpp)
+target_link_libraries(test_bodies PRIVATE vkplay_base ufbx)
+add_test(NAME people_bodies COMMAND test_bodies)
+foreach(mistake "903;as long as a child's bones" "904;deeper than allowed")
+    list(POP_BACK mistake says)
+    add_test(NAME people_bodies_break_${mistake} COMMAND test_bodies ${mistake})
+    set_tests_properties(people_bodies_break_${mistake} PROPERTIES PASS_REGULAR_EXPRESSION "FAIL[^\n]*${says}")
+endforeach()
 # Folds in the shape of clothes (people/folds.h). 636: a relief that is upside down is believed, 637: the two sides of a seam are cut differently, 638: a skirt
 # comes through the jacket, 639: the two sides of a seam count as layers, 640: shoes become round.
 add_executable(test_folds tests/test_folds.cpp people/folds.cpp people/relief.cpp ray_scene.cpp mesh_builder.cpp paint.cpp)

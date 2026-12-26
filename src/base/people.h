@@ -31,6 +31,10 @@ struct ActLine {
     std::vector<glm::vec3> through;    // walks x y z  x y z ...: from where one is through these points; y: the ground there
     float yaw = 0;                     // turns <yaw>
 };
+// What somebody has in a hand.
+struct Load {
+    std::string thing, hand, held;
+};
 struct PersonLine {
     std::string name, body;            // person <name> <body of the cast>
     std::string gait = "walk_neutral"; // gait <movement> [speed, 1 = as recorded]
@@ -41,12 +45,18 @@ struct PersonLine {
                                        //   people have a common multiple, whoever has not met by then never will. 0: as long as it takes
     std::string carries, held;         // carries <thing of the cast> <joint> <movement whose arm holds it>
     std::string hand;
+    std::array<Load, 2> only_then;     // carries ... dry, carries ... rain: at the end of the line. Instead of the one above
+    std::array<bool, 2> comes = {true, true};      // comes dry, comes rain: only then
+    std::string talks;                 // talks <movement> [degrees]: head and arms do that while they walk, and now and then they look so far
+    float aside = 0;                   //   to the left, at whoever walks beside them
     glm::vec3 tint = glm::vec3(1);     // tint r g b: the clothes' colour times this
     glm::vec3 trousers = glm::vec3(1); // trousers r g b: the same for trousers, skirt and shoes
     glm::vec3 hair = glm::vec3(1);     // hair r g b
     bool drenched = false;             // drenched: out in the rain for a long time, without an umbrella; if it rains, their clothes are wet
     glm::vec3 from = {};               // from x y z yaw: where the round begins, and ends
     float yaw = 0;
+    bool rests = false;                // feet <forward> <up>: for somebody on a high stool. The ankles are so far before the hips, the soles so far above
+    glm::vec2 feet = {};               //   the place in `from`: on the ring between the legs of the stool
     std::vector<ActLine> acts;
     std::vector<glm::vec3> round;      // instead of the last two: round x y z  x y z ...: a closed way, for ever
 };
@@ -56,6 +66,8 @@ struct PeopleLines {
 };
 // # starts a comment. On false `line` is the one that is wrong, and `out` stays as it was.
 bool parse_people(std::string_view text, PeopleLines& out, uint32_t& line);
+// The same line without what is only for other weather.
+PersonLine line_today(PersonLine line, bool rains);
 // book-end: people-file
 
 // ---- What a cast can do ----------------------------------------------------------
@@ -132,6 +144,7 @@ struct Loan {
     std::vector<bool> joints;          // which of its joints
     double ahead = 0;                  // seconds: where the recording is when the clock starts
     bool face = false;                 // only while the round's own recording has a still face
+    float aside = 0;                   // radians that neck and head turn to the left together, now and then
 };
 struct Person {
     std::string name;
@@ -145,6 +158,7 @@ struct Person {
     std::vector<std::vector<Print>> prints;    // per leg; before them the last one of the round before, after them the first of the next
     std::vector<Loan> loans;           // the arm that holds something, and a face
     std::vector<bool> borrows;         // per joint: whether it never follows the round itself. Empty: none
+    bool rests = false;                // the feet are on the ring of a high stool
     uint32_t mistake = 0;
 };
 struct People {
@@ -160,6 +174,8 @@ std::string skeletons_find(People& people);
 constexpr const char* kFaceMovement = "idle_neutral_05";
 // Works out a round. Empty: fine; `out` needs its number, nothing else. The nodes are given to it later.
 std::string person_plan(const People& people, const PersonLine& line, uint32_t skeleton, Person& out, uint32_t mistake = 0);
+// The first movement in a line that this skeleton has not learnt: its cast is older than the text. Empty: it knows them all.
+std::string not_learnt(const Skeleton& s, const PersonLine& line);
 void person_poses(const People& people, const Person& person, const std::vector<MovingNode>& nodes, double time, std::vector<NodePose>& poses);
 // Every joint of everybody at that moment. `poses` belongs to the scene's `nodes` and has everything else already.
 void people_poses(const People& people, const std::vector<MovingNode>& nodes, double time, std::vector<NodePose>& poses);
@@ -182,6 +198,9 @@ void people_know(PeopleRead& read);        // `people`, from `casts`
 bool people_join(ModelData& data, const PeopleRead& read, bool rains = false, uint32_t mistake = 0);
 
 // Deliberate mistakes (--set break=N).
+constexpr uint32_t kBreakAllWeathers = 900;    // everybody comes, whatever the weather
+constexpr uint32_t kBreakHangingFeet = 901;    // feet of whoever sits on a stool stay where they were recorded, on a chair
+constexpr uint32_t kBreakTalksToNobody = 902;  // whoever talks while they walk looks straight ahead
 constexpr uint32_t kBreakNoPrints = 480;       // feet go with the body, wherever the recording has them
 constexpr uint32_t kBreakKerbs = 481;          // nobody notices a kerb
 constexpr uint32_t kBreakOpenRounds = 482;     // a round ends where its last step happens to end

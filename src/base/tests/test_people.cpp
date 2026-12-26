@@ -60,6 +60,15 @@ static void test_text()
     CHECK(ben.gait == "walk_neutral" && ben.round.size() == 3 && ben.acts.empty());
     CHECK(parse_people("", lines, line) && lines.people.empty() && lines.casts.empty());
 
+    // Weather, somebody to talk to, a high stool.
+    CHECK(parse_people("person a b\n comes rain\n carries u h m\n carries v h n rain\n carries w h o dry\n talks chats -40\n feet 0.1 0.2\n trousers 1 2 3\n hair 3 2 1\n stands x\nperson c d\n carries v h n rain\n stands x\n", lines, line));
+    const PersonLine &a = lines.people[0], &c = lines.people[1];
+    CHECK(!a.comes[0] && a.comes[1] && c.comes[0] && c.comes[1] && a.talks == "chats" && a.aside == -40 && a.rests && a.feet == glm::vec2(0.1f, 0.2f) && !c.rests);
+    CHECK(a.trousers == vec3(1, 2, 3) && a.hair == vec3(3, 2, 1) && a.tint == vec3(1));
+    CHECK(a.carries == "u" && line_today(a, true).carries == "v" && line_today(a, true).held == "n" && line_today(a, false).carries == "w");
+    CHECK(c.carries.empty() && line_today(c, false).carries.empty() && line_today(c, true).carries == "v" && line_today(c, true).hand == "h");
+    CHECK(parse_people(kText, lines, line));
+
     // What is wrong is refused, with its line, and nothing changes.
     CHECK(parse_people(kText, lines, line));
     const std::string head = "person a b\n";
@@ -73,7 +82,8 @@ static void test_text()
         {head + "walks 1 2\n", 2}, {head + "walks\n", 2}, {head + "walks 1 0 nan\n", 2}, {head + "walks 1 0 1e30\n", 2}, {head + "walks 1 0 x\n", 2},
         {head + "round 0 0 0 1 0 0\n", 2}, {head + "tall 0\n", 2}, {head + "tall 1 2\n", 2}, {head + "takes 0\n", 2}, {head + "begins -1\n", 2},
         {head + "gait\n", 2}, {head + "gait x 0\n", 2}, {head + "gait x -1\n", 2}, {head + "carries u hand\n", 2}, {head + "drenched yes\n", 2},
-        {head + "dances\n", 2}, {head + "from 1 2 3\n", 2}, {head + "tint 1 1 -1\n", 2}, {head + "stands x\nturns\n", 3},
+        {head + "dances\n", 2}, {head + "from 1 2 3\n", 2}, {head + "tint 1 1 -1\n", 2}, {head + "hair 1 1\n", 2}, {head + "trousers 1 1 11\n", 2},
+        {head + "comes snow\n", 2}, {head + "comes\n", 2}, {head + "comes rain dry\n", 2}, {head + "carries u h m snow\n", 2}, {head + "talks\n", 2}, {head + "talks x 90\n", 2}, {head + "feet 0.1\n", 2}, {head + "feet 0.1 3\n", 2}, {head + "stands x\nturns\n", 3},
     };
     for (const auto& [text, where] : wrong) {
         const bool refused = !parse_people(text, lines, line);
@@ -190,6 +200,29 @@ static void test_arms(uint32_t mistake, bool& arm_noticed)
     CHECK(!person_plan(m.people, line, 7, p).empty());
 }
 
+// A high stool: hips and arms are those of the recording, the feet are on its ring.
+static void test_stool()
+{
+    Made m = stick_figure();
+    CHECK(skeletons_find(m.people).empty());
+    for (const bool wrong : {false, true}) {
+        Person p;
+        const PersonLine line{.name = "a", .body = "stick", .from = {3, 0.5f, 4}, .yaw = 90, .rests = true, .feet = {0.2f, 0.15f}, .acts = {{.does = {"rest"}}}};
+        CHECK(person_plan(m.people, line, 0, p, wrong ? kBreakHangingFeet : 0).empty());
+        p.first_node = 0;
+        std::vector<NodePose> poses = m.people.moves.rest;
+        std::vector<glm::mat4> worlds(poses.size());
+        bool there = true;
+        for (const double t : {0.0, 0.4, 1.3, 1.99}) {
+            person_poses(m.people, p, m.people.moves.nodes, t, poses);
+            for (size_t j = 0; j < worlds.size(); ++j) worlds[j] = (m.people.moves.nodes[j].parent == kNoNode ? glm::mat4(1) : worlds[m.people.moves.nodes[j].parent]) * pose_matrix(poses[j]);
+            // Looking along -x. An ankle is 10 cm above its sole, and in the recording the feet sway by 2 cm with the hips.
+            for (const auto& [foot, side] : {std::pair{3, 1.0f}, {7, -1.0f}}) there = there && glm::distance(vec3(worlds[static_cast<size_t>(foot)][3]), vec3(3 - 0.2f, 0.5f + 0.15f + 0.1f, 4 + side * 0.1f)) < 0.023f;
+        }
+        CHECK(there == !wrong);
+    }
+}
+
 // ---- Faces ------------------------------------------------------------------------
 
 // The same with a head on it that has two eyes and lids. Three movements: "rest", in which nothing in the face moves; "talks", in which the eyes
@@ -275,6 +308,39 @@ static void test_faces(uint32_t mistake, bool& noticed)
     alive.acts[0].does = {"talks"};
     Person q;
     CHECK(person_plan(m.people, alive, 0, q).empty() && q.loans.empty());
+}
+
+// Whoever talks to somebody beside them has the arms and the head of another recording, and looks aside now and then.
+static void test_talking()
+{
+    Made m = stick_figure();
+    m.joint("Neck", 0, {0, 0.5f, 0});
+    m.joint("Head", 11, {0, 0.1f, 0});
+    m.people.moves.nodes[9].parent = 0;
+    AnimationClip chats{.name = "chats"};
+    m.channel(chats, 0, KeyTarget::Translation, {0, 3}, {glm::vec4(0.3f, 0, 0, 0), glm::vec4(0.3f, 0, 0, 0)});
+    m.channel(chats, 12, KeyTarget::Rotation, {0, 3}, {glm::vec4(20), glm::vec4(20)});
+    m.people.moves.clips.push_back(chats);
+    CHECK(skeletons_find(m.people).empty());
+    for (const bool wrong : {false, true}) {
+        Person p;
+        const PersonLine line{.name = "a", .body = "stick", .talks = "chats", .aside = 40, .acts = {{.does = {"rest"}}}};
+        CHECK(person_plan(m.people, line, 0, p, wrong ? kBreakTalksToNobody : 0).empty() && p.loans.size() == 1);
+        p.first_node = 0;
+        std::vector<NodePose> poses = m.people.moves.rest;
+        float left = 0, right = 0, least = 90, quickest = 0, before = 0;
+        bool hips = true;
+        for (int i = 0; i < 60 * 30; ++i) {
+            person_poses(m.people, p, m.people.moves.nodes, i / 60.0, poses);
+            const vec3 ahead = poses[0].rotation * poses[11].rotation * poses[12].rotation * vec3(0, 0, -1);
+            const float yaw = glm::degrees(std::atan2(-ahead.x, -ahead.z));
+            left = std::max(left, yaw), right = std::min(right, yaw), least = std::min(least, std::abs(yaw)), hips = hips && std::abs(poses[0].translation.x) < 0.021f;
+            if (i > 0) quickest = std::max(quickest, std::abs(yaw - before));
+            before = yaw;
+        }
+        CHECK(hips && right > -0.5f && least < 0.5f && quickest < 2);
+        CHECK((left > 38 && left < 43) == !wrong);
+    }
 }
 
 // ---- Cats in a yard -----------------------------------------------------------------
@@ -429,6 +495,18 @@ static void test_rounds()
     CHECK(right.skins[0].nodes != right.skins[1].nodes && wrong.skins[0].nodes == wrong.skins[1].nodes);
 }
 
+// Who comes, by dry weather and by rain; and a cast that is older than the text: whoever it does not know stays away, and nobody else.
+static void test_weather_and_old_casts()
+{
+    const std::string text = std::string(kCats) + "person sunny cat\n comes dry\n from -1 0 0 0\n stands sit_wash\nperson soaked cat\n comes rain\n from -1 0 0 0\n stands sit_wash\n";
+    const auto names = [](const Yard& y) { std::string all; for (const Person& p : y.people().persons) all += p.name + " "; return all; };
+    CHECK(names(yard_with(text)) == "sits walks climbs sunny " && names(yard_with(text, 0, true)) == "sits walks climbs soaked ");
+    CHECK(names(yard_with(text, kBreakAllWeathers)) == "sits walks climbs sunny soaked ");
+    // A body, a movement, and a thing that came later. The thing alone is no reason to stay at home.
+    const std::string later = std::string(kCats) + "person new dog\n stands sit_still\nperson dances cat\n stands tango\nperson talks cat\n talks tango\n stands sit_wash\nperson bag cat\n from -1 0 0 0\n carries basket mouth sit_still\n stands sit_wash\n";
+    CHECK(names(yard_with(later)) == "sits walks climbs bag ");
+}
+
 static void test_joining()
 {
     const size_t nodes = g_yard.nodes.size(), materials = g_yard.materials.size();
@@ -560,12 +638,15 @@ int main()
         test_faces(mistake, noticed);
         CHECK(noticed == (mistake != 0));
     }
+    test_stool();
+    test_talking();
     const std::string models = std::string(VKPLAY_SOURCE_ASSETS) + "/models/";
     g_cast.resize(1);
     if (!model_load(models + "cat/cat.gltf", g_cast[0], {}, kEveryAnimation) || !model_load(models + "yard/yard.gltf", g_yard)) return 1;
     test_movements();
     test_rounds();
     test_joining();
+    test_weather_and_old_casts();
     test_damage();
     test_foreign_joint();
     test_speed();

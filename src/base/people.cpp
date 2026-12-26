@@ -92,9 +92,29 @@ bool parse_line(std::string_view rest, PeopleLines& out)
         p.speed = v.empty() ? 1.0f : v[0];
         return p.speed >= 0.25f && p.speed <= 4;
     }
+    // "dry" or "rain", as an index; -1: neither.
+    const auto weather = [&](std::string_view word) { return word == "dry" ? 0 : word == "rain" ? 1 : -1; };
     if (kind == "carries") {
-        p.carries = next_word(rest), p.hand = next_word(rest), p.held = next_word(rest);
-        return !p.held.empty() && last_word();
+        Load load;
+        load.thing = next_word(rest), load.hand = next_word(rest), load.held = next_word(rest);
+        const std::string_view when = next_word(rest);
+        if (load.held.empty() || !last_word()) return false;
+        if (when.empty()) p.carries = load.thing, p.hand = load.hand, p.held = load.held;
+        else if (weather(when) < 0) return false;
+        else p.only_then[static_cast<size_t>(weather(when))] = std::move(load);
+        return true;
+    }
+    if (kind == "comes") {
+        const int when = weather(next_word(rest));
+        if (when < 0 || !last_word()) return false;
+        p.comes = {when == 0, when == 1};
+        return true;
+    }
+    if (kind == "talks") {
+        p.talks = next_word(rest);
+        if (p.talks.empty() || !numbers(rest, v) || v.size() > 1) return false;
+        p.aside = v.empty() ? 0.0f : v[0];
+        return std::abs(p.aside) <= 80;
     }
     if (kind == "stands") {
         ActLine act;
@@ -116,6 +136,7 @@ bool parse_line(std::string_view rest, PeopleLines& out)
     else if (kind == "begins" && v.size() == 1 && v[0] >= 0) p.begins = v[0];
     else if (kind == "takes" && v.size() == 1 && v[0] >= 1 && v[0] <= 3600) p.takes = v[0];
     else if ((kind == "tint" || kind == "trousers" || kind == "hair") && v.size() == 3 && std::min({v[0], v[1], v[2]}) >= 0 && std::max({v[0], v[1], v[2]}) <= 10) (kind == "tint" ? p.tint : kind == "hair" ? p.hair : p.trousers) = glm::vec3(v[0], v[1], v[2]);
+    else if (kind == "feet" && v.size() == 2 && std::abs(v[0]) <= 2 && std::abs(v[1]) <= 2) p.feet = {v[0], v[1]}, p.rests = true;
     else if (kind == "from" && v.size() == 4) p.from = {v[0], v[1], v[2]}, p.yaw = v[3];
     else return false;
     return true;
@@ -144,6 +165,12 @@ bool parse_people(std::string_view text, PeopleLines& out, uint32_t& line)
     line = 0;
     out = std::move(lines);
     return true;
+}
+
+PersonLine line_today(PersonLine line, bool rains)
+{
+    if (Load& load = line.only_then[rains]; !load.thing.empty()) line.carries = std::move(load.thing), line.hand = std::move(load.hand), line.held = std::move(load.held);
+    return line;
 }
 
 // ---- What a cast can do ----------------------------------------------------------
@@ -782,6 +809,14 @@ void Planner::prints()
             places(i).back() = without_height(on(i) * places(i + 1)[goes_on((i + 1) % count) ? 2 : 1]);
         }
     }
+    if (!line.rests || mistake == kBreakHangingFeet) return;
+    // On a high stool. The recordings were made on a chair, with the feet on the floor before it.
+    for (size_t leg = 0; leg < s.legs.size(); ++leg) {
+        const float side = s.places[s.legs[leg].foot].x * out.tall;
+        Footing there{line.from, glm::radians(line.yaw)};
+        there.at = there(vec3(side, line.feet.y, -line.feet.x));
+        for (Print& print : out.prints[leg]) print.place = there;
+    }
 }
 // book-end: prints
 
@@ -881,6 +916,14 @@ NodePose between(const NodePose& a, const NodePose& b, float share)
     return {glm::mix(a.translation, b.translation, share), glm::slerp(a.rotation, b.rotation, share), a.scale};
 }
 
+// Whoever walks beside somebody and talks looks at them now and then: for some seconds out of ten, and nobody at the same moment as others.
+float looks_aside(const Loan& loan, double time)
+{
+    constexpr double kEach = 10.7;
+    const float in = static_cast<float>(std::fmod(std::max(time, 0.0) + 1.7 * loan.ahead, kEach));
+    return loan.aside * smooth(in / 0.7f) * smooth((5.5f - in) / 0.9f);
+}
+
 // How much of a borrowed face shows, 0 to 1, `now` seconds into a stretch: none in a recording that has a living face of its own.
 float lent(const Skeleton& s, const Person& p, size_t stretch, float now)
 {
@@ -912,6 +955,15 @@ void person_poses(const People& people, const Person& p, const std::vector<Movin
         std::vector<NodePose> theirs = pose;
         sample(people, other.clip, static_cast<float>(std::fmod(std::max(time, 0.0) + loan.ahead, static_cast<double>(other.length))), theirs, &loan.joints, true);
         for (uint32_t j = 0; j < s.count; ++j) if (loan.joints[j]) pose[j] = between(pose[j], theirs[j], share);
+        if (loan.aside == 0) continue;
+        // Half of it in the neck and half in the head, around the vertical.
+        const float half = 0.5f * looks_aside(loan, time);
+        for (uint32_t j = 0; j < s.count; ++j) {
+            const std::string& name = people.moves.names[s.first + j];
+            if (name != "Neck" && name != "Head") continue;
+            const quat above = placed(people, s, pose, people.moves.nodes[s.first + j].parent - s.first).turn;
+            pose[j].rotation = glm::normalize(glm::inverse(above) * about_up(half) * above * pose[j].rotation);
+        }
     }
     // book-end: loans
     const Footing at = without_height(street(p, s, stretch, pose[0], now));
@@ -973,15 +1025,36 @@ static uint32_t movement_number(const Skeleton& s, std::string_view name)
     return kNoNode;
 }
 
+std::string not_learnt(const Skeleton& s, const PersonLine& line)
+{
+    const auto unknown = [&](const std::string& name) { return !name.empty() && movement_number(s, name) == kNoNode; };
+    const bool walks = !line.round.empty() || std::ranges::any_of(line.acts, [](const ActLine& a) { return a.kind == ActLine::Kind::Walks; });
+    if (walks && unknown(line.gait)) return line.gait;
+    for (const std::string* name : {&line.held, &line.talks}) if (unknown(*name)) return *name;
+    for (const ActLine& act : line.acts) for (const std::string& name : act.does) if (unknown(name)) return name;
+    return {};
+}
+
 std::string person_plan(const People& people, const PersonLine& line, uint32_t skeleton, Person& out, uint32_t mistake)
 {
     if (skeleton >= people.skeletons.size()) return "there is no such skeleton";
     const Skeleton& s = people.skeletons[skeleton];
-    out.name = line.name, out.skeleton = skeleton, out.tall = line.tall, out.begins = line.begins, out.mistake = mistake;
+    out.name = line.name, out.skeleton = skeleton, out.tall = line.tall, out.begins = line.begins, out.rests = line.rests, out.mistake = mistake;
     out.loans.clear(), out.borrows.clear();
+    const auto joint = [&](uint32_t n) -> const std::string& { return people.moves.names[s.first + n]; };
+    if (!line.talks.empty()) {
+        // Head and arms hang on the neck.
+        uint32_t neck = 0;
+        while (neck < s.count && joint(neck) != "Neck") ++neck;
+        const uint32_t talks = movement_number(s, line.talks);
+        if (neck == s.count) return std::format("'{}' has no joint 'Neck'", s.name);
+        if (talks == kNoNode) return std::format("'{}' has no movement '{}'", s.name, line.talks);
+        out.borrows = all_on(people, s, neck);
+        out.borrows[neck] = true;
+        out.loans.push_back({.movement = talks, .joints = out.borrows, .ahead = line.begins, .aside = mistake == kBreakTalksToNobody ? 0.0f : glm::radians(line.aside)});
+    }
     if (!line.held.empty() && mistake != kBreakArmNotBorrowed) {
         // The arm from which the hand hangs, up to the joint called 'arm_...', and everything on it.
-        const auto joint = [&](uint32_t n) -> const std::string& { return people.moves.names[s.first + n]; };
         uint32_t hand = 0;
         while (hand < s.count && joint(hand) != line.hand) ++hand;
         if (hand == s.count) return std::format("'{}' has no joint '{}'", s.name, line.hand);
@@ -989,11 +1062,13 @@ std::string person_plan(const People& people, const PersonLine& line, uint32_t s
         uint32_t arm = hand;
         while (arm != 0 && !joint(arm).starts_with("arm_")) arm = above(arm);
         if (arm == 0) return std::format("'{}' hangs on no joint called 'arm_...'", line.hand);
-        out.borrows = all_on(people, s, arm);
-        out.borrows[arm] = true;
+        std::vector<bool> joints = all_on(people, s, arm);
+        joints[arm] = true;
         const uint32_t held = movement_number(s, line.held);
         if (held == kNoNode) return std::format("'{}' has no movement '{}'", s.name, line.held);
-        out.loans.push_back({.movement = held, .joints = out.borrows, .ahead = line.begins});
+        out.borrows.resize(s.count);
+        for (uint32_t j = 0; j < s.count; ++j) out.borrows[j] = out.borrows[j] || joints[j];
+        out.loans.push_back({.movement = held, .joints = std::move(joints), .ahead = line.begins});
     }
     Planner planner{people, s, line, out, mistake};
     std::string problem = planner.plan();

@@ -10,6 +10,7 @@
 #include "../night_alley/alley.h"
 #include "../paint.h"
 #include "../person.h"
+#include "bodies.h"
 #include "folds.h"
 #include "hair.h"
 #include "soles.h"
@@ -371,10 +372,16 @@ bool fold_clothes(const Body& b, const Person& person, const Skeleton& s, BentPa
 // book-end: fold-clothes
 
 // `only_folds`: writes nothing.
-bool add_body(const Body& b, const Person& person, const fs::path& from, const Skeleton& s, bool only_folds)
+bool add_body(const Body& b, Person& person, const fs::path& from, const Skeleton& s, bool only_folds)
 {
     const fs::path folder = from / b.folder;
     bool right = true;
+    std::vector<JointPlaces> steps;
+    for (const auto& [name, pose] : s.poses) if (name.starts_with("walk_")) steps.push_back(pose);
+    for (PersonPart& part : person.parts) {
+        if (!ends_with(part.material, "_body")) continue;
+        if (const float up = bend_soles(person, part, steps, 0.008f); up > 0.001f) std::printf("%s: its soles are bent up by at most %.0f mm\n", b.name, static_cast<double>(1000 * up));
+    }
     std::vector<BentPart> parts;
     size_t triangles = 0, in_library = 0;
     for (const PersonPart& part : person.parts) {
@@ -523,30 +530,34 @@ void hold_beside(const Person& person, std::vector<JointPlaces>& poses)
     }
 }
 
-// What an adult does, done by a child: the same angles at every joint, on shorter bones and in shorter steps.
-JointPlaces on_child(const Person& adult, const Person& child, const JointPlaces& pose)
+void store(const std::string& name, const std::vector<float>& times, const std::vector<JointPlaces>& poses, const Skeleton& s)
 {
-    const float shorter = child.joints[0].bind[3].y / adult.joints[0].bind[3].y;
-    const size_t head = static_cast<size_t>(adult.joint("Bip01 Head"));
-    const auto seen = [](const Person& p, const JointPlaces& at, size_t j) { const int above = p.joints[j].above; return above < 0 ? at[j] : glm::inverse(at[static_cast<size_t>(above)]) * at[j]; };
-    JointPlaces rest, made, out;
-    for (size_t j = 0; j < pose.size(); ++j) rest.push_back(adult.joints[j].bind), made.push_back(child.joints[j].bind);
-    for (size_t j = 0; j < pose.size(); ++j) {
-        const mat4 now = seen(adult, pose, j), was = seen(adult, rest, j), own = seen(child, made, j);
-        const int above = child.joints[j].above;
-        if (above < 0) {
-            mat4 at = now;
-            at[3] = glm::vec4(vec3(now[3]) * shorter, 1);
-            out.push_back(at);
-            continue;
+    const Person& person = *s.person;
+    std::vector<Turning> turnings;
+    std::vector<Shifting> shifts;
+    for (size_t j = 0; j < person.joints.size(); ++j) {
+        const int above = person.joints[j].above;
+        const auto seen = [&](const JointPlaces& p) { return above < 0 ? p[j] : glm::inverse(p[static_cast<size_t>(above)]) * p[j]; };
+        JointPlaces made;
+        for (const PersonJoint& joint : person.joints) made.push_back(joint.bind);
+        const mat4 rest = seen(made);
+        Turning t{s.nodes[j], {}, {}};
+        Shifting m{s.nodes[j], {}, {}};
+        float turned = 0, shifted = 0;
+        for (const JointPlaces& pose : poses) {
+            const mat4 at = seen(pose);
+            quat q = glm::normalize(glm::quat_cast(glm::mat3(at)));
+            if (!t.values.empty() && glm::dot(q, t.values.back()) < 0) q = -q;
+            t.values.push_back(q), m.values.push_back(vec3(at[3]));
+            turned = std::max(turned, 1 - std::abs(glm::dot(q, t.values[0]))), shifted = std::max(shifted, glm::distance(m.values.back(), m.values[0]));
         }
-        // A face is one of its own: only what changes in it is taken over.
-        const bool face = static_cast<size_t>(above) == head;
-        mat4 at = face ? mat4(mat3(now) * glm::transpose(mat3(was)) * mat3(own)) : mat4(mat3(now));
-        at[3] = glm::vec4(vec3(own[3]) + (vec3(now[3]) - vec3(was[3])) * shorter, 1);
-        out.push_back(out[static_cast<size_t>(above)] * at);
+        // One key for what never moves, none for what is as it was made.
+        if (turned < 1e-6f) t.values.resize(1);
+        if (shifted < 5e-4f) m.values.resize(1);
+        if (t.values.size() > 1 || 1 - std::abs(glm::dot(t.values[0], glm::normalize(glm::quat_cast(glm::mat3(rest))))) > 1e-6f) turnings.push_back(std::move(t));
+        if (m.values.size() > 1 || glm::distance(m.values[0], vec3(rest[3])) > 5e-4f) shifts.push_back(std::move(m));
     }
-    return out;
+    file.animation(name, times, turnings, shifts);
 }
 
 bool add_movement(const std::string& name, bool woman, const fs::path& from, Skeleton& s, const Person& recorded)
@@ -578,32 +589,29 @@ bool add_movement(const std::string& name, bool woman, const fs::path& from, Ske
     const Shifts got = hold_soles(person, s.soles, poses, r->rate, strides, first, last);
     if (name == "walk_neutral") s.walking = got;
     for (const JointPlaces& pose : poses) s.poses.push_back({name, pose});
-    std::vector<Turning> turnings;
-    std::vector<Shifting> shifts;
-    for (size_t j = 0; j < person.joints.size(); ++j) {
-        const int above = person.joints[j].above;
-        const auto seen = [&](const JointPlaces& p) { return above < 0 ? p[j] : glm::inverse(p[static_cast<size_t>(above)]) * p[j]; };
-        JointPlaces made;
-        for (const PersonJoint& joint : person.joints) made.push_back(joint.bind);
-        const mat4 rest = seen(made);
-        Turning t{s.nodes[j], {}, {}};
-        Shifting m{s.nodes[j], {}, {}};
-        float turned = 0, shifted = 0;
-        for (const JointPlaces& pose : poses) {
-            const mat4 at = seen(pose);
-            quat q = glm::normalize(glm::quat_cast(glm::mat3(at)));
-            if (!t.values.empty() && glm::dot(q, t.values.back()) < 0) q = -q;
-            t.values.push_back(q), m.values.push_back(vec3(at[3]));
-            turned = std::max(turned, 1 - std::abs(glm::dot(q, t.values[0]))), shifted = std::max(shifted, glm::distance(m.values.back(), m.values[0]));
-        }
-        // One key for what never moves, none for what is as it was made.
-        if (turned < 1e-6f) t.values.resize(1);
-        if (shifted < 5e-4f) m.values.resize(1);
-        if (t.values.size() > 1 || 1 - std::abs(glm::dot(t.values[0], glm::normalize(glm::quat_cast(glm::mat3(rest))))) > 1e-6f) turnings.push_back(std::move(t));
-        if (m.values.size() > 1 || glm::distance(m.values[0], vec3(rest[3])) > 5e-4f) shifts.push_back(std::move(m));
-    }
-    file.animation(name, times, turnings, shifts);
+    store(name, times, poses, s);
     return true;
+}
+
+// An arm that carries a bag: it hangs, as in the recording of somebody who only stands there, a few degrees away from the body, or the bag would be in the thigh. While they walk it swings
+// less than the other one.
+void add_carrying(Skeleton& s)
+{
+    constexpr float kAway = 9, kSwings = 2.5f, kSeconds = 2.4f;      // degrees; degrees; one way and back
+    constexpr int kKeys = 24;
+    const Person& person = *s.person;
+    const auto stands = std::ranges::find(s.poses, std::string("idle_neutral_02"), [](const auto& p) { return p.first; });
+    const auto upper = static_cast<size_t>(person.joint("Bip01 L UpperArm"));
+    const Poser poser(person);
+    std::vector<float> times;
+    std::vector<JointPlaces> poses;
+    for (int k = 0; k <= kKeys; ++k) {
+        const float share = static_cast<float>(k) / kKeys;
+        JointPlaces pose = stands->second;
+        poser.turn(pose, upper, glm::angleAxis(glm::radians(-kAway), vec3(0, 0, 1)) * glm::angleAxis(glm::radians(kSwings * std::sin(6.2831853f * share)), vec3(1, 0, 0)));
+        times.push_back(kSeconds * share), poses.push_back(std::move(pose));
+    }
+    store("carries_left", times, poses, s);
 }
 
 }   // namespace
@@ -642,6 +650,7 @@ int main(int argc, char** argv)
         if (!add_movement(name, woman, from, s, *s.person)) return 1;
         ++movements;
     }
+    for (const char* kind : {"man", "woman"}) add_carrying(skeletons[kind]), ++movements;
     for (const Body& b : kBodies) if (b.child) for (const char* name : kOfChildren) {
         if (!add_movement(name, b.woman, from, skeletons[b.child], *skeletons[b.woman ? "woman" : "man"].person)) return 1;
         ++movements;
