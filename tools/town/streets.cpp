@@ -9,25 +9,40 @@ namespace town {
 
 namespace {
 
+constexpr float kThreshold = 0.008f;        // metres above the road
+
 // ---- Ground ------------------------------------------------------------------------------
 
-// A piece of road, `length` along z, its middle at the origin.
+// A piece of road, `length` along z, its middle at the origin. The whole picture lies on it, stretched a little: only its ends fit to each other.
 int road(bool second, float length)
 {
     return once(std::format("road {} {:.2f}", second ? 'b' : 'a', length), [&](Parts& parts) {
-        put(parts, second ? "road b" : "road a", sheet(2, 4, [=](float u, float v) { return vec3((u - 0.5f) * kRoadWide, 0, (0.5f - v) * length); }, [=](float u, float v) { return vec2(u, 1 - v * length / kRoadLong); }));
+        put(parts, second ? "road b" : "road a", sheet(2, 4, [=](float u, float v) { return vec3((u - 0.5f) * kRoadWide, 0, (0.5f - v) * length); }, [=](float u, float v) { return vec2(u, 1 - v); }));
     });
 }
-// Two pictures, each either way round: the same puddle comes again after 45 m.
-void roads(vec2 from, vec2 to)
+// Stones across the mouth of a street, where another ground begins: water does not go on there. A little higher than both, their middle at the origin.
+int threshold(float wide)
+{
+    return once(std::format("threshold {:.1f}", wide), [&](Parts& parts) {
+        const int stones = static_cast<int>(std::round(wide / 0.62f));
+        const float each = wide / static_cast<float>(stones);
+        for (int i = 0; i < stones; ++i) {
+            const float k = static_cast<float>(i);
+            put(parts, "kerb", rounded_box({each - 0.008f, 0.16f, 0.18f}, 0.012f, {2.0f, Grain::None, glm::fract(vec2(0.37f, 0.71f) * k)}), at(-wide / 2 + each * (k + 0.5f), kThreshold - 0.08f + 0.001f * static_cast<float>(i * 3 % 5 - 2), 0));
+        }
+    });
+}
+// Two pictures, each either way round: the same puddle comes again after 45 m. Stones lie at its beginning and its end, if they are asked for.
+void roads(vec2 from, vec2 to, bool stones_from, bool stones_to)
 {
     const float length = glm::distance(from, to), angle = glm::degrees(std::atan2(from.x - to.x, from.y - to.y));
-    int number = static_cast<int>(dice.next() % 4);
-    for (float along = 0; along < length - 0.01f; along += kRoadLong, ++number) {
-        const float piece = std::min(kRoadLong, length - along);
-        const vec2 middle = glm::mix(from, to, (along + piece / 2) / length);
-        file().node("road", road(number % 2, piece), at(middle.x, 0, middle.y) * turn_y(angle + (number % 4 < 2 ? 0.0f : 180.0f)));
+    const int first = static_cast<int>(dice.next() % 4), count = std::max(static_cast<int>(std::round(length / kRoadLong)), 1);
+    for (int i = 0; i < count; ++i) {
+        const int number = first + i;
+        const vec2 middle = glm::mix(from, to, (static_cast<float>(i) + 0.5f) / static_cast<float>(count));
+        file().node("road", road(number % 2, length / static_cast<float>(count)), at(middle.x, 0, middle.y) * turn_y(angle + (number % 4 < 2 ? 0.0f : 180.0f)));
     }
+    for (const auto& [wanted, where] : {std::pair{stones_from, from}, {stones_to, to}}) if (wanted) file().node("threshold", threshold(kRoadWide), at(where.x, 0, where.y) * turn_y(angle));
 }
 
 // Kerb stones along x and the slabs behind them, towards -z. The kerb's edge is at z = 0.
@@ -181,18 +196,18 @@ void grounds()
 {
     // No two pieces lie on each other: a road ends where the one it meets begins.
     const float w0 = kSquareX0, w1 = kSquareX1, n = kSquareZ0, s = kSquareZ1;
-    roads({38, n}, {38, kLongEnd});                                                                             // D
+    roads({38, n}, {38, kLongEnd}, true, false);                                                                             // D
     pavements({35.2f, n}, {35.2f, kBackZ1}, 1.8f), pavements({35.2f, kBackZ0}, {35.2f, kLongEnd}, 1.8f), pavements({40.8f, kLongEnd}, {40.8f, n}, 1.8f);
-    roads({-47, 20}, {-47, kBackZ0});                                                                           // G
+    roads({-47, 20}, {-47, kBackZ0}, false, false);                                                                           // G
     pavements({-49.15f, 20}, {-49.15f, -97.15f}, 0.85f), pavements({-44.85f, kBackZ1}, {-44.85f, -21.5f}, 0.85f), pavements({-44.85f, -16}, {-44.85f, 20}, 0.85f);
-    roads({-11, -18.75f}, {-44.2f, -18.75f}), roads({11, -18.75f}, {w0, -18.75f});                              // B, on both sides of the lane's own piece
+    roads({-11, -18.75f}, {-44.2f, -18.75f}, true, true), roads({11, -18.75f}, {w0, -18.75f}, true, true);                              // B, on both sides of the lane's own piece
     pavements({-44.85f, -20.65f}, {-11, -20.65f}, 0.85f), pavements({11, -20.65f}, {w0, -20.65f}, 0.85f);
     pavements({w0, -16.85f}, {11, -16.85f}, 0.85f), pavements({-11, -16.85f}, {-44.85f, -16.85f}, 0.85f);
-    roads({35.2f, -95}, {-44.2f, -95});                                                                         // F
+    roads({35.2f, -95}, {-44.2f, -95}, true, true);                                                                         // F
     pavements({35.2f, -92.85f}, {-44.85f, -92.85f}, 0.85f), pavements({-50, -97.15f}, {35.2f, -97.15f}, 0.85f);
-    roads({w1, -21}, {95, -21});                                                                                // E
+    roads({w1, -21}, {95, -21}, true, false);                                                                                // E
     pavements({w1, -23.15f}, {95, -23.15f}, 0.85f), pavements({95, -18.85f}, {w1, -18.85f}, 0.85f);
-    roads({38.5f, s}, {38.5f, 30});                                                                             // S
+    roads({38.5f, s}, {38.5f, 30}, true, false);                                                                             // S
     pavements({36.6f, 30}, {36.6f, s}, 0.6f), pavements({40.4f, s}, {40.4f, 30}, 0.6f);
     // The square, with a pavement along its houses.
     flat("setts", {w0, n}, {w1, s}, 0.0f, kSettsWide);
