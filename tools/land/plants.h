@@ -8,6 +8,7 @@ namespace land {
 // Lower half of the picture of the meadow: sixteen colours from dark to light.
 enum Swatch { White, Yellow, DeepYellow, Pink, Violet, Blue, Stalk, DryStalk, HeadPurple, HeadStraw, HeadGreen, FlowerGreen, Rust, DeadLeaf, OldStraw };
 vec2 swatch(int which, float light);
+inline vec2 deep_shade(int which) { return {(static_cast<float>(which) + 0.5f) / 16, 0.9945f}; }      // what no light gets to: the inside of a field, seen from afar
 // Its upper half: blades from root to tip, side by side, each with a rib along its middle. The middle of one of them; the last four are dry.
 inline constexpr int kShades = 32;
 float shade(Rng& rng, float dry);
