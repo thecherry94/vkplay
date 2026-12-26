@@ -398,8 +398,9 @@ void check_ground(const People& people, const RayScene& still)
         for (const std::vector<Print>& prints : p.prints) {
             for (const Print& print : prints) {
                 float off = 1;
-                for (int k = 0; k < (p.rests ? 27 : 1); ++k) {
-                    const vec3 on_sole = p.rests ? vec3(0.03f * static_cast<float>(k % 3 - 1), 0, 0.06f - 0.03f * static_cast<float>(k / 3)) : vec3(0);
+                // A sole covers the joints between slabs, a centimetre wide; and the thin ring of a stool may be anywhere under it.
+                for (int k = 0; k < (p.rests ? 27 : 9); ++k) {
+                    const vec3 on_sole = p.rests ? vec3(0.03f * static_cast<float>(k % 3 - 1), 0, 0.06f - 0.03f * static_cast<float>(k / 3)) : 0.015f * vec3(static_cast<float>(k % 3 - 1), 0, static_cast<float>(k / 3 - 1));
                     const RayHit hit = ray_nearest(still, print.place(on_sole) + vec3(0, 0.3f, 0), vec3(0, -1, 0), 0, 1);
                     if (hit.found && std::abs(hit.t - 0.3f) < std::abs(off)) off = hit.t - 0.3f;
                 }
@@ -572,7 +573,8 @@ void check_twins(const ModelData& model, const RayScene& still, const std::vecto
 constexpr float kBesideWays = 2.0f;          // metres: nobody goes further away from theirs
 
 // Every square of 20 cm beside a way: how high is the ground, and could somebody stand there without touching anything?
-FreeGround map_ground(const People& people, const RayScene& still)
+// reach: metres. asked: which squares are within that.
+FreeGround map_ground(const People& people, const RayScene& still, float reach = kBesideWays, std::vector<uint8_t>* asked = nullptr)
 {
     constexpr float kSquare = 0.2f;
     vec3 low(1e9f), high(-1e9f);
@@ -583,19 +585,23 @@ FreeGround map_ground(const People& people, const RayScene& still)
     std::vector<uint8_t> close(map.what.size());
     for (const Person& p : people.persons) for (const Way& way : p.ways) for (const glm::vec4& at : way.at) {
         const glm::ivec2 middle((glm::vec2(at.x, at.z) - map.corner) / kSquare);
-        const int around = static_cast<int>(kBesideWays / kSquare);
+        const int around = static_cast<int>(reach / kSquare);
         for (int z = std::max(middle.y - around, 0); z <= std::min(middle.y + around, map.depth - 1); ++z) for (int x = std::max(middle.x - around, 0); x <= std::min(middle.x + around, map.width - 1); ++x) {
             close[static_cast<size_t>(z * map.width + x)] |= (x - middle.x) * (x - middle.x) + (z - middle.y) * (z - middle.y) <= around * around;
         }
     }
+    if (asked) *asked = close;
     share_work(static_cast<uint32_t>(map.depth), work_threads(), [&](uint32_t z) {
         for (int x = 0; x < map.width; ++x) {
             const size_t square = static_cast<size_t>(z) * static_cast<size_t>(map.width) + static_cast<size_t>(x);
             if (!close[square]) continue;
             const vec3 middle(map.corner.x + kSquare * (static_cast<float>(x) + 0.5f), 0, map.corner.y + kSquare * (static_cast<float>(z) + 0.5f));
-            const RayHit below = ray_nearest(still, middle + vec3(0, 1.2f, 0), vec3(0, -1, 0), 0, 2);
-            const float height = 1.2f - below.t;
-            if (!below.found || height < -0.4f || height > 0.4f) continue;
+            float height = -9;             // the highest of some places close together: not the bottom of a joint
+            for (int k = 0; k < 9; ++k) {
+                const RayHit below = ray_nearest(still, middle + vec3(0.02f * static_cast<float>(k % 3 - 1), 1.2f, 0.02f * static_cast<float>(k / 3 - 1)), vec3(0, -1, 0), 0, 2);
+                if (below.found) height = std::max(height, 1.2f - below.t);
+            }
+            if (height < -0.4f || height > 0.4f) continue;
             bool room = true;
             for (const float up : {0.15f, 0.45f, 0.95f, 1.3f, 1.65f}) {
                 for (int k = 0; k < 8 && room; ++k) {
@@ -613,10 +619,12 @@ FreeGround map_ground(const People& people, const RayScene& still)
 void check_map(const People& people, const RayScene& still)
 {
     if (people.ground.what.empty()) return;
-    const FreeGround now = map_ground(people, still);
+    // Not up to its very edge: that moves a little with everybody's gait.
+    std::vector<uint8_t> asked;
+    const FreeGround now = map_ground(people, still, kBesideWays - 0.5f, &asked);
     size_t different = 0;
     const bool same_place = now.corner == people.ground.corner && now.width == people.ground.width && now.depth == people.ground.depth;
-    for (size_t i = 0; same_place && i < now.what.size(); ++i) different += std::abs(now.what[i] - people.ground.what[i]) > 1;
+    for (size_t i = 0; same_place && i < now.what.size(); ++i) if (asked[i]) different += std::abs(now.what[i] - people.ground.what[i]) > 1;
     expect(same_place && different == 0, std::format("the map of the ground beside their ways is that of the scene: {} of {} squares differ. Otherwise: check_people <scene> ground=<file>", same_place ? different : now.what.size(), now.what.size()));
 }
 

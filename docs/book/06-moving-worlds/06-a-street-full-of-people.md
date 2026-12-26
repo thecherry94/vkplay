@@ -93,8 +93,12 @@ town fit into 150 seconds. So a program can follow everybody for 150 seconds and
 talk in twos and threes, wait for the laundry. Nobody can keep the plan of 70 people in their head, so a program writes it (`tools/people/street.py`). A person decides *what* people do and where. The program decides what is only arithmetic: when each of them begins, so that nobody meets, and who has which body.
 
 **Nobody twice.** Thirty bodies for seventy people means that most are there two or three times. One of them may wear another jacket, other trousers and other hair (a dye is a colour times the picture), but a face is known again. How far away? We say up to 12 metres, where a head is 27 pixels high, and somebody
-with the same clothes up to 25. Then there are five places where one stands most: the end of the lane, the square, both ends of the long street and where the walk by day begins. For each two people the checker finds out whether they can be seen together from one of those, within that distance, in the same view, with nothing in between.
-What is left is an old puzzle: colour the points of a graph so that no line joins two of the same colour. Points are people, lines are "seen together", colours are bodies. Trying the best body for one after the other left 13 pairs. Whoever is in conflict changes, and may not change back for a while: that found a street without any, in a fifth of a second.
+with the same clothes up to 25. And two of the thirty have the face of another one, below another cap or other hair, so there are 28 faces.
+
+Then there are fourteen places: those where one stands most, and more of them all along the way through the street and across the square. For each two people the checker finds out whether they can be seen together from one of those, within that distance, in the same view, with nothing in between, for two seconds or more.
+What is left is an old puzzle: colour the points of a graph so that no line joins two of the same colour. Points are people, lines are "seen together", colours are faces. Two people out of five are joined by a line. Trying the best face for one after the other leaves a dozen conflicts. *Tabu search* does better: again and again
+somebody in conflict gets the face that causes the fewest others, and may not go back for a while, so the search cannot run in circles. With women for the parts of women and men for those of men there was always one conflict left. Then we noticed that hardly any part needs the one or the other: every recording exists for
+both. Since then nobody is twice in sight.
 
 **Children.** The library has two, and hardly a movement for them. So they walk like grown-ups: the same angles at every joint, on shorter bones, and everything the hips do is shorter by as much as the hips are lower. A step gets about a fifth shorter by that, and takes as long. So a child beside its mother has to take more steps than she does,
 and that is what children do: the mother strolls, and the girl walks as if she was in a hurry. None of them is alone. One walks beside her mother and one stands beside his.
@@ -269,6 +273,10 @@ hundred frames two runs are the same to the last bit. Then one pixel differs, we
 
 **Shoes as thick as a thumb.** Movements were laid on the ground for one pair of shoes. Two of the new women wear thicker ones, and theirs went 18 millimetres into the asphalt whenever a foot rolled over its toes. A shoemaker knows that: stiff soles are bent up at the tip, he calls it toe spring. The tool now does
 the same, by at most 14 millimetres, and only where a sole would get deeper than 8.
+
+**The man who was there twice.** Our check said that nobody is seen twice, from the five places where one stands most. Then we filmed something else, from the middle of the street, and there were two men in the same jeans jacket with the same face, five metres away, one coming and one going. Somebody in a beige cap stood on the left and also sat
+on the right. The check had been right: from those five places nobody could see it. But one does not only stand there, one walks. With fourteen places it found 20 pairs. In the same hour we saw at 1.5 metres that the man in the blue anorak and the man in the pale shirt are one man with two caps. The check compared names of bodies. A photograph of
+each face, compared with all others, found that pair at once, and a second one that we had not seen.
 
 **A man through a cart.** The first plan of the new ways was drawn on paper. In the check, people walked into lamp posts and through a cart, and somebody sat at a stall with his feet 20 centimetres above the ground. All of that is easy to repair and nearly impossible to see in a list of numbers. A picture of the town from above, with a line every two
 metres, was worth more than an hour of thinking.

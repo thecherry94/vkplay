@@ -60,19 +60,64 @@ MEN = [b for b in LOOKS if b.startswith("man_")]
 WOMEN = [b for b in LOOKS if b.startswith("woman_") and b != "woman_cook"]
 
 
+# ---- How long it takes ----------------------------------------------------------------------------------
+# Seconds of each recording, for men (and the boy) and for women (and the girl).
+RECORDED = {
+    "cell_phone_talk_02": (28.47, 34.4),
+    "cell_phone_textmessage": (34.47, 20.53),
+    "gestic_laugh_low": (11.23, 12),
+    "gestic_listen_accept_01": (3.7, 2.03),
+    "gestic_listen_neutral_01": (32.53, 21.43),
+    "gestic_listen_neutral_02": (24.53, 23.4),
+    "gestic_listen_relaxed_01": (35.83, 29),
+    "gestic_talk_excited_01": (26.53, 29.03),
+    "gestic_talk_neutral_01": (35.57, 27.33),
+    "gestic_talk_neutral_02": (44.4, 27.67),
+    "gestic_talk_neutral_03": (64.77, 34.73),
+    "gestic_talk_relaxed_01": (32.33, 27.5),
+    "gestic_thoughtful_01": (13.5, 9.43),
+    "idle_look_around_01": (4.63, 4.47),
+    "idle_look_around_02": (4.5, 3.67),
+    "idle_look_around_03": (11.87, 4.13),
+    "idle_neutral_02": (15.5, 11.23),
+    "idle_neutral_05": (34.53, 32.73),
+    "idle_neutral_09": (21.67, 7.97),
+    "idle_touch_face_01": (5.97, 5.57),
+    "idle_touch_hair_01": (5, 4.83),
+    "idle_waiting_02": (34.13, 51.8),
+    "newspaper_hand_idle": (31.4, 34.57),
+    "sit_chair_idle_neutral_01": (36.1, 33.23),
+    "sit_chair_idle_relaxed_01": (36.4, 37.43),
+    "sit_table_idle_neutral_01": (45.7, 26.23),
+    "sit_table_idle_relaxed_01": (44.33, 27.67),
+    "take_picture": (8.5, 8.43),
+    "work_mid": (11.63, 22.53),
+    "work_table": (11.3, 28.3),
+}
+
+
+def takes_for(does, body):
+    """The part of WHOLE that is closest to how long that takes by itself: everything is played a little faster or slower for it."""
+    by_itself = sum(RECORDED[d][body.startswith("woman") or body == "girl"] for d in does.split())
+    best = min((WHOLE / k for k in range(1, 40)), key=lambda t: abs(math.log(t / by_itself)))
+    assert 0.77 < by_itself / best < 1.3, f"{does}: {by_itself:.1f} s fit into nothing"
+    return best
+
+
 # ---- Who does what --------------------------------------------------------------------------------------
 
 class One:
     """name: as in the file. who: "m", "f", "any" (whoever is free) or a body. lines: what they do. takes: seconds for a round of those who walk."""
-    def __init__(self, name, who, lines, takes, walks=False, begins=None, comes=None, umbrella=None, bag=None, drenched=False, tall=None, gait=None, talks=None, feet=None, spaced=None):
+    def __init__(self, name, who, lines, takes, walks=False, begins=None, comes=None, umbrella=None, bag=None, drenched=False, tall=None, gait=None, talks=None, feet=None, spaced=None, does=None):
         self.__dict__.update({k: v for k, v in locals().items() if k != "self"})
 
 
 ALL = []
 
 
-def stands(name, who, x, z, yaw, does, takes, y=0.0, **more):
-    ALL.append(One(name, who, [f"from {x:g} {y:g} {z:g} {yaw:g}", f"stands {does}"], takes, **more))
+# What they do: words, or two of them, for men and for women.
+def stands(name, who, x, z, yaw, does, y=0.0, **more):
+    ALL.append(One(name, who, [f"from {x:g} {y:g} {z:g} {yaw:g}"], None, does=does, **more))
 
 
 def towards(x, z, to_x, to_z):
@@ -80,9 +125,9 @@ def towards(x, z, to_x, to_z):
     return round(math.degrees(math.atan2(-(to_x - x), -(to_z - z))), 1)
 
 
-def stool(name, who, x, z, to_x, to_z, does, takes, ground=0.0, **more):
+def stool(name, who, x, z, to_x, to_z, does, ground=0.0, **more):
     """On one of the high stools, 0.655 m; the recordings were made on a chair of 0.45. The ring for the feet is 0.23 m up and 0.165 from the middle."""
-    ALL.append(One(name, who, [f"from {x:g} {ground + 0.2:g} {z:g} {towards(x, z, to_x, to_z):g}", f"stands {does}"], takes, feet=(0.10, 0.03), **more))
+    ALL.append(One(name, who, [f"from {x:g} {ground + 0.2:g} {z:g} {towards(x, z, to_x, to_z):g}"], None, does=does, feet=(0.10, 0.03), **more))
 
 
 def walks(name, who, points, takes, dx=0.0, dz=0.0, **more):
@@ -92,15 +137,20 @@ def walks(name, who, points, takes, dx=0.0, dz=0.0, **more):
 
 
 # ---- Ways. x, z, and the height of the ground if it is not 0.
+# `street` keeps three pieces of kerb free for vehicles, 4 metres each: x 40.8, z -70 to -66 and -112 to -108; x 35.2, z -88 to -84.
 # Down the long street, and out of the gate around the old tree, and back.
 STREET = [(40.2, -35.5), (40.2, -100.0), (39.4, -103.0), (36.4, -103.0), (35.6, -100.0), (35.6, -34.5), (35.0, -31.5), (33.9, -28.0), (33.4, -24.0), (34.6, -22.9), (37.2, -23.1), (38.7, -25.0), (38.9, -28.0), (39.9, -31.5)]
 # The same street, in the middle of it, for those who stroll.
 MIDDLE = [(38.9, -34.0), (38.9, -97.0), (38.4, -98.3), (37.4, -98.3), (36.9, -97.0), (36.9, -34.0), (37.4, -32.7), (38.4, -32.7)]
 # From the west end of the street before the lane over the square into the street behind it, and back. The cart stands in the way: one way before it, the other behind it on the far pavement.
 CROSSING = [(-36, -18.2), (-5.4, -18.2), (-3.0, -16.95), (2, -16.95), (5, -17.9), (14, -18.0), (24, -17.7), (32, -16.7), (40, -16.7), (47, -18.4), (52, -20.0), (57, -20.0),
-            (58.2, -20.5), (58.2, -21.3), (57, -21.8), (52, -21.8), (45, -22.4), (40, -22.9), (33.0, -21.9), (28.5, -21.2), (23.5, -20.0), (15, -19.9), (8.5, -19.6), (4.6, -20.30), (3.95, -20.95, KERB), (3, -21.18, KERB), (-3, -21.18, KERB), (-3.95, -20.95, KERB), (-4.6, -20.30),
+            (58.2, -20.5), (58.2, -21.3), (57, -21.8), (52, -21.8), (45, -22.4), (40, -22.9), (33.0, -21.9), (28.5, -21.2), (23.5, -20.0), (15, -19.9), (8.5, -19.6), (4.6, -20.34), (3.95, -20.99, KERB), (3.2, -21.18, KERB), (-3.2, -21.18, KERB), (-3.95, -20.99, KERB), (-4.6, -20.34),
             (-8.5, -19.5), (-36, -19.5), (-36.9, -19.2), (-36.9, -18.5)]
 BEHIND = [(38.6, -94.2), (-44, -94.2), (-44.9, -94.8), (-44.9, -95.4), (-44, -96.0), (38.6, -96.0), (39.5, -95.4), (39.5, -94.8)]
+
+
+# On a bench. Whoever sits at ease in sit_chair_idle_relaxed_01 shuffles with the feet.
+BENCH = "sit_chair_idle_neutral_01"
 
 
 def everybody():
@@ -128,54 +178,54 @@ def everybody():
         walks(b, who_b, MIDDLE, gait="walk_neutral" if who_b == "girl" else gait, talks=(hears, (side, 0)), dx=-side / 2, begins=a, **two)
     # Before the shops, and on the pavement.
     p = dict(y=KERB)
-    stands("fruit", "any", 34.38, -58.0, 140, "idle_look_around_01 gestic_thoughtful_01 idle_neutral_02 idle_touch_hair_01 idle_look_around_02", 30, **p)
-    stands("grocer", "man_vest", 34.28, -55.2, 5, "gestic_listen_neutral_01 idle_neutral_02", 50, **p)
-    stands("tells", "m", 41.75, -56.9, 170, "gestic_talk_neutral_01 gestic_talk_excited_01", 75, **p)
-    stands("listens", "f", 41.80, -55.7, -5, "gestic_listen_neutral_01 gestic_listen_accept_01 gestic_listen_neutral_02", 50, **p)
-    stands("laughs", "m", 41.12, -56.35, -92, "gestic_laugh_low gestic_listen_relaxed_01", 50, **p)
-    stands("texts", "any", 34.75, -76.0, 150, "cell_phone_textmessage idle_look_around_03", 50, **p)
-    stands("books", "any", 34.32, -72.0, 158, "idle_neutral_09 gestic_thoughtful_01 idle_look_around_01", 25, tall=0.97, **p)
-    stands("laundry", "any", 32.0, -48.4, -130, "idle_waiting_02 idle_touch_face_01", 75, **p)
-    stands("calls", "any", 41.3, -69.3, 75, "cell_phone_talk_02", 30, tall=0.98, **p)
-    stands("old", "man_old", 34.55, -82.6, 185, "gestic_talk_neutral_02 gestic_listen_relaxed_01", 75, **p)
-    stands("scarf", "f", 34.62, -81.45, 5, "gestic_listen_neutral_02 gestic_talk_neutral_03", 50, **p)
-    stands("reads", "any", 41.6, -46.0, 80, "newspaper_hand_idle", 30, **p)
-    stands("delivers", "man_works", 34.45, -50.9, 85, "work_mid idle_neutral_02", 25, **p)
-    stands("smokes", "any", 41.5, -79.6, 100, "idle_look_around_03 idle_neutral_05", 50, **p)
-    stool("sits64", "any", 33.70, -64.35, 38, -64.6, "sit_chair_idle_neutral_01", 30, ground=KERB)
+    stands("fruit", "any", 34.38, -58.0, 140, "idle_look_around_01 gestic_thoughtful_01 idle_neutral_02 idle_touch_hair_01 idle_look_around_02", **p)
+    stands("grocer", "man_vest", 34.28, -55.2, 5, "gestic_listen_neutral_01 idle_neutral_02", **p)
+    stands("tells", "m", 41.75, -56.9, 170, "gestic_talk_neutral_01 gestic_talk_excited_01", **p)
+    stands("listens", "f", 41.80, -55.7, -5, "gestic_listen_neutral_01 gestic_listen_accept_01 gestic_listen_neutral_02", **p)
+    stands("laughs", "m", 41.12, -56.35, -92, "gestic_laugh_low gestic_listen_relaxed_01", **p)
+    stands("texts", "any", 34.75, -76.0, 150, "cell_phone_textmessage idle_look_around_03", **p)
+    stands("books", "any", 34.32, -72.0, 158, "idle_neutral_09 gestic_thoughtful_01 idle_look_around_01", tall=0.97, **p)
+    stands("laundry", "any", 32.0, -48.4, -130, "idle_waiting_02 idle_neutral_02", **p)
+    stands("calls", "any", 41.3, -69.3, 75, "cell_phone_talk_02", tall=0.98, **p)
+    stands("old", "man_old", 34.55, -82.6, 185, "gestic_talk_neutral_02 gestic_listen_relaxed_01", **p)
+    stands("scarf", "f", 34.62, -81.45, 5, "gestic_listen_neutral_02 gestic_talk_neutral_03", **p)
+    stands("reads", "any", 41.6, -46.0, 80, "newspaper_hand_idle", **p)
+    stands("delivers", "man_works", 34.45, -50.9, 85, "work_mid idle_neutral_02", **p)
+    stands("smokes", "any", 41.5, -79.6, 100, "idle_look_around_03 idle_neutral_05", **p)
+    stool("sits64", "any", 33.70, -64.35, 38, -64.6, "sit_chair_idle_neutral_01", ground=KERB)
     # ---- The square.
-    stands("cook", "woman_cook", 42.28, -29.62, 150, "work_table idle_look_around_02 work_mid", 50)
-    stands("eats", "any", 41.94, -27.45, -8, "gestic_listen_neutral_02 idle_neutral_02", 37.5)
-    stands("waits", "any", 40.75, -28.25, -52, "gestic_listen_neutral_02 idle_look_around_03", 30)
-    stands("bench", "woman_skirt", 35.875, -25.52, -160, "sit_chair_idle_neutral_01", 30, umbrella="umbrella_navy")
+    stands("cook", "woman_cook", 42.28, -29.62, 150, "work_table idle_look_around_02 work_mid")
+    stands("eats", "any", 41.94, -27.45, -8, "gestic_listen_neutral_02 idle_neutral_02")
+    stands("waits", "any", 40.75, -28.25, -52, "gestic_listen_neutral_02 idle_look_around_03")
+    stands("bench", "woman_skirt", 35.875, -25.52, -160, BENCH, umbrella="umbrella_navy")
     dry = dict(comes="dry")
-    stands("bench1b", "any", 35.22, -25.28, -160, "sit_chair_idle_relaxed_01", 30, **dry)
-    stands("bench2a", "any", 39.93, -14.12, 20, "sit_chair_idle_neutral_01", 30, **dry)
-    stands("bench2b", "any", 39.27, -13.88, 20, "sit_chair_idle_relaxed_01", 30, **dry)
-    stands("bench3", "any", 31.97, -18.35, -85, "sit_chair_idle_relaxed_01", 30, **dry)
-    stands("photo", "any", 46.8, -24.6, 40, "take_picture", 8.3333333, **dry)
+    stands("bench1b", "any", 35.22, -25.28, -160, BENCH, **dry)
+    stands("bench2a", "any", 39.93, -14.12, 20, BENCH, **dry)
+    stands("bench2b", "any", 39.27, -13.88, 20, BENCH, **dry)
+    stands("bench3", "any", 31.97, -18.35, -85, BENCH, **dry)
+    stands("photo", "any", 46.8, -24.6, 40, "take_picture", **dry)
     first, second = ((31.7, -30.0), (44.9, -27.2)), ((46.4, -14.1), (30.0, -13.0))
-    stool("stool0", "any", 31.68, -28.54, *first[0], "sit_table_idle_relaxed_01", 37.5)
-    stool("stool1", "any", 43.86, -26.31, *first[1], "sit_table_idle_neutral_01", 30)
-    stool("stool2", "any", 44.06, -25.73, *first[1], "sit_table_idle_relaxed_01", 37.5)
-    stool("stool3", "any", 44.9, -14.65, *second[0], "sit_table_idle_neutral_01", 30)
-    stands("tree1", "any", 39.65, -20.55, -45, "gestic_talk_relaxed_01 idle_neutral_02", 50)
-    stands("tree2", "any", 40.30, -21.20, 135, "gestic_listen_neutral_02 gestic_listen_accept_01 gestic_listen_neutral_01", 50)
-    stands("trio1", "any", 45.0, -19.9, -60, "gestic_talk_neutral_03 gestic_laugh_low", 75, **dry)
-    stands("trio2", "any", 46.0, -20.3, 75, "gestic_listen_relaxed_01 gestic_talk_neutral_02", 50, **dry)
-    stands("trio3", "any", 45.65, -19.15, 170, "gestic_listen_neutral_01 gestic_laugh_low", 50, **dry)
-    stands("mama", "f", 31.2, -23.6, -150, "gestic_talk_neutral_01 idle_look_around_01", 30, **dry)
-    stands("son", "boy", 31.55, -24.35, 20, "gestic_listen_neutral_01 idle_look_around_01 idle_neutral_02", 50, **dry)
+    stool("stool0", "any", 31.68, -28.54, *first[0], "sit_table_idle_relaxed_01")
+    stool("stool1", "any", 43.86, -26.31, *first[1], "sit_table_idle_neutral_01")
+    stool("stool2", "any", 44.06, -25.73, *first[1], "sit_table_idle_relaxed_01")
+    stool("stool3", "any", 44.9, -14.65, *second[0], "sit_table_idle_neutral_01")
+    stands("tree1", "any", 39.65, -20.55, -45, "gestic_talk_relaxed_01 idle_neutral_02")
+    stands("tree2", "any", 40.30, -21.20, 135, "gestic_listen_neutral_02 gestic_listen_accept_01 gestic_listen_neutral_01")
+    stands("trio1", "any", 45.0, -19.9, -60, "gestic_talk_neutral_03 gestic_laugh_low", **dry)
+    stands("trio2", "any", 46.0, -20.3, 75, "gestic_listen_relaxed_01 gestic_talk_neutral_02", **dry)
+    stands("trio3", "any", 45.65, -19.15, 170, "gestic_listen_neutral_01 gestic_laugh_low", **dry)
+    stands("mama", "f", 31.2, -23.6, -150, "gestic_talk_neutral_01 idle_look_around_01", **dry)
+    stands("son", "boy", 31.55, -24.35, 20, "gestic_listen_neutral_01 idle_look_around_01 idle_neutral_02", **dry)
     # ---- In the lane, and across it.
-    stool("bar1", "any", -1.74, -3.30, -4, -3.30, "sit_table_idle_relaxed_01", 37.5, ground=KERB)
-    stool("bar2", "any", -1.76, -4.13, -4, -4.13, "sit_table_idle_neutral_01", 30, ground=KERB)
-    stool("noodles", "any", -0.46, -17.78, -0.70, -19.0, "sit_table_idle_neutral_01", 50)
-    stands("ramen", "any", -0.75, -19.95, 187, "work_table idle_look_around_02 work_mid", 25)
+    stool("bar1", "any", -1.74, -3.30, -4, -3.30, "sit_table_idle_relaxed_01", ground=KERB)
+    stool("bar2", "any", -1.76, -4.13, -4, -4.13, "sit_table_idle_neutral_01", ground=KERB)
+    stool("noodles", "any", -0.46, -17.78, -0.70, -19.0, "sit_table_idle_neutral_01")
+    stands("ramen", "any", -0.75, -19.95, 187, "work_table idle_look_around_02 work_mid")
     across = dict(takes=150, drenched=True, spaced="crossing")
     walks("lane1", "any", CROSSING, gait="walk_neutral_01", **across)
     walks("lane2", "any", CROSSING, bag="bag_paper", umbrella="umbrella_red", **across)
     walks("lane3", "any", CROSSING, gait="walk_neutral_02", umbrella="umbrella_grey", **across)
-    walks("lane4", "any", CROSSING, **across)
+    walks("lane4", "any", CROSSING, gait="walk_neutral_01", **across)
     walks("lane5", "any", CROSSING, gait="walk_neutral_02", **across)
     walks("lane6", "any", CROSSING, gait="walk_neutral_01", umbrella="umbrella_teal", **across)
     walks("lane7", "any", CROSSING, gait="walk_neutral_02", bag="bag_canvas", **across)
@@ -227,9 +277,9 @@ def body_of(one, choices, number):
     return [some[number % len(some)], (number // len(some)) % 3]
 
 
-def begins_of(one, choices, number):
+def begins_of(one, choices, number, takes):
     if not one.walks:       # whoever does the same as somebody else does it at another time
-        return round(one.takes * ((0.6180339887 * number) % 1), 1)
+        return round(takes * ((0.6180339887 * number) % 1), 1)
     return choices["begins"].get(one.begins if isinstance(one.begins, str) else one.name, one.begins if isinstance(one.begins, (int, float)) else 0)
 
 
@@ -257,10 +307,12 @@ def text(choices):
             out.append(f"  feet {one.feet[0]:g} {one.feet[1]:g}\n")
         if one.gait:
             out.append(f"  gait {one.gait}\n")
-        out.append(f"  takes {one.takes:.9g}\n")
-        if begins_of(one, choices, number):
-            out.append(f"  begins {begins_of(one, choices, number):g}\n")
-        out += [f"  {line}\n" for line in one.lines]
+        does = one.does if one.does is None or isinstance(one.does, str) else one.does[woman]
+        takes = one.takes or takes_for(does, body)
+        out.append(f"  takes {takes:.9g}\n")
+        if begins := begins_of(one, choices, number, takes):
+            out.append(f"  begins {begins:g}\n")
+        out += [f"  {line}\n" for line in one.lines] + ([f"  stands {does}\n"] if does else [])
     return "".join(out) + "\n" + CATS
 
 
@@ -324,7 +376,10 @@ def plan(files, choices):
         changed = 0
         for lead in sorted(leads, key=lambda n: (-everyone[n].takes, n)):
             tries = sorted(rng.sample(range(int(everyone[lead].takes * 2)), min(60, int(everyone[lead].takes * 2))))
-            best = min([(cost(lead, begins[lead]) if turn else 1e18, begins[lead])] + [(cost(lead, t / 2), t / 2) for t in tries])
+            now = cost(lead, begins[lead])
+            if now < 1 and lead in choices["begins"]:       # good as it is: whoever moves is seen together with others
+                continue
+            best = min([(now - 0.5, begins[lead])] + [(cost(lead, t / 2), t / 2) for t in tries])
             changed += best[1] != begins[lead]
             begins[lead] = best[1]
         total = sum(cost(n, begins[n]) for n in leads)
@@ -365,6 +420,10 @@ def cast(files, choices):
     best, fewest = None, 1e9
     for attempt in range(20):
         has = np.array([rng.choice(np.flatnonzero(row)) for row in may])
+        if attempt == 0:           # as few changes as possible: another gait means other ways
+            for name, (body, _) in choices["bodies"].items():
+                if name in number and may[number[name], faces.index(face(body))]:
+                    has[number[name]] = faces.index(face(body))
         table = np.stack([near[:, has == f].sum(1) for f in range(len(faces))], 1)     # conflicts of each with each face
         tabu = np.zeros(table.shape, int)
         for turn in range(40000):
@@ -388,7 +447,7 @@ def cast(files, choices):
     dressed = {}
     for i in sorted(range(count), key=lambda i: -further[i].sum()):
         some = [(b, look) for b in bodies[i] if face(b) == faces[best[i]] for look in range(len(LOOKS[b]))]
-        dressed[i] = min(some, key=lambda c: (sum(further[i, j] and d == c for j, d in dressed.items()), sum(d == c for d in dressed.values()), sum(d[0] == c[0] for d in dressed.values()), c[1]))
+        dressed[i] = min(some, key=lambda c: (c[0] != choices["bodies"].get(people[i].name, [""])[0], sum(further[i, j] and d == c for j, d in dressed.items()), sum(d == c for d in dressed.values()), sum(d[0] == c[0] for d in dressed.values()), c[1]))
     alike = [(people[i].name, people[j].name) for i in dressed for j in dressed if i < j and further[i, j] and dressed[i] == dressed[j]]
     twins = [(people[i].name, people[j].name) for i in range(count) for j in range(i) if near[i, j] and best[i] == best[j]]
     print(f"{len(set(best))} faces for {count} people, found after {attempt + 1} attempts; one face twice in sight: {twins or 'never'}; the same clothes twice in sight: {alike or 'never'}")
