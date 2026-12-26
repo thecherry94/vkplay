@@ -1,7 +1,7 @@
 // The same land with places for a town: make_land world <dir>. Quarters of the town (tools/town) stand on it as models of their own, and world.txt
 // says where (base/world_file.h). Here only the ground is prepared: flat where a quarter stands, nothing grows there, and a road leads from its
 // southern street to the one that goes through the hamlet.
-#include "land.h"
+#include "outskirts.h"
 
 #include "base/platform.h"
 
@@ -22,10 +22,6 @@ constexpr float kBelow = 0.20f, kLevel = 13, kSlopes = 70;           // so far a
 constexpr vec2 kPlateLow(-138, -290), kPlateHigh(182, 36), kConcreteLow(-64, -214), kConcreteHigh(108, 36);
 constexpr float kConcrete = -0.03f, kPlate = -0.12f, kRoadWide = 5.0f;
 
-struct Site {
-    vec2 middle;                    // of the quarter, on our land
-    std::vector<vec2> road;         // from its way out to our road
-};
 std::vector<Site> g_sites;
 
 struct Flat { vec2 low, high; float height; };
@@ -98,7 +94,7 @@ float ramp(float from, float to, float x)
 // book-begin: joint
 // The road begins as high as the street ends and as flat as that is, and within 14 metres it has its crown and lies on the land.
 constexpr float kCrown = 0.105f;                        // the middle of a road above the ground (road.cpp)
-float street_height(float street, float above) { return street - 0.006f + 0.12f * (above - kCrown); }
+float above_street(float street, float above) { return street - 0.006f + 0.12f * (above - kCrown); }
 }   // namespace
 
 float road_on_land(vec2 at, float above)
@@ -106,7 +102,7 @@ float road_on_land(vec2 at, float above)
     const float on_land = mesh_height(at) + above;
     for (size_t i = 0; i < g_sites.size(); ++i) {
         const float away = glm::distance(at, g_sites[i].road.front());
-        if (away < 14) return glm::mix(street_height(g_flats[i].height, above), on_land, ramp(1, 14, away));
+        if (away < 14) return glm::mix(above_street(g_flats[i].height, above), on_land, ramp(1, 14, away));
     }
     return on_land;
 }
@@ -138,6 +134,26 @@ float rim_height(const Site& s, float street, vec2 at)
 
 // book-end: joint
 
+}   // namespace
+
+const std::vector<Site>& sites() { return g_sites; }
+float street_height(size_t site) { return g_flats[site].height; }
+
+float floor_height(vec2 at)
+{
+    for (size_t i = 0; i < g_sites.size(); ++i) {
+        const vec2 q = at - g_sites[i].middle, off = glm::max(kPlateLow - q, q - kPlateHigh);
+        const float out = std::max(off.x, off.y);
+        if (out > 10) continue;
+        const bool concrete = q.x > kConcreteLow.x && q.x < kConcreteHigh.x && q.y > kConcreteLow.y;
+        const float plate = out > 0 ? mesh_height(at) : g_flats[i].height + (concrete ? kConcrete : kPlate);
+        return out > -4 ? std::max(plate, g_flats[i].height + rim_height(g_sites[i], g_flats[i].height, q)) : plate;
+    }
+    return mesh_height(at);
+}
+
+namespace {
+
 // fine: where people arrive its points are 25 cm apart, or one would see straight sides and corners in its border.
 MeshData rim(const Site& s, float street, bool fine)
 {
@@ -145,7 +161,7 @@ MeshData rim(const Site& s, float street, bool fine)
     constexpr float kIn = 4, kOut = 10;
     const auto lines = [&](float low, float high, float from, float to) {
         std::vector<float> l;
-        for (float x = low; x <= high + 0.01f; x += fine && x >= from && x < to ? 0.25f : 1.0f) l.push_back(x);
+        for (float x = low; x <= high + 0.01f; x += fine && x >= from && x < to ? 0.25f : fine && x >= from - 26 && x < to + 45 ? 0.5f : 1.0f) l.push_back(x);
         return l;
     };
     const std::vector<float> xs = lines(kPlateLow.x - kOut, kPlateHigh.x + kOut, kWayOut.x - 20.5f, kWayOut.x + 20.5f), zs = lines(kPlateLow.y - kOut, kPlateHigh.y + kOut, kPlateHigh.y - 5, kPlateHigh.y + kOut);

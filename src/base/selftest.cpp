@@ -70,6 +70,12 @@ bool SelfTest::step(GLFWwindow* window, uint64_t presented, VkExtent2D swapchain
         }
         break;
     case Minimised:
+        // Nobody sees it, so nothing is drawn, as soon as the system has said so. (Where nobody manages the windows, no system says so.)
+        if (glfwGetWindowAttrib(window, GLFW_ICONIFIED) && presented_then == 0) presented_then = presented;
+        if (presented_then > 0 && presented > presented_then + 1) {
+            log_error("self-test: {} frames were drawn for a minimised window", presented - presented_then);
+            return false;
+        }
         if (glfwGetTime() - minimised_at >= kMinimisedSeconds) {
             advance(Restored);
             glfwRestoreWindow(window);

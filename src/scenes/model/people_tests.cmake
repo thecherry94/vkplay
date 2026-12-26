@@ -2,6 +2,7 @@
 #   people                 the text, rounds, feet, kerbs, joining a scene; no GPU (src/base/tests/test_people.cpp)
 #   people_yard            four cats in a yard, followed for five minutes on the CPU (tools/check_people)
 #   people_gpu_*, trails_gpu_cats_*   the renderer with them
+#   going_round            people who go round somebody; no GPU (src/base/tests/test_going_round.cpp). people_gpu_way*: with the camera
 #   glances                people who look at somebody that comes close; no GPU (src/base/tests/test_glances.cpp)
 # Cats, because they are ours. The people of the town are somebody else's and have to be fetched: people_town.
 set(yard ${CMAKE_SOURCE_DIR}/assets/models/yard/yard.gltf)
@@ -51,8 +52,16 @@ vkplay_run_test(people_gpu_glance_late CODE 0 ARGS ${glance_scene} --set glances
 vkplay_run_test(people_gpu_glance_off CODE 0 ARGS ${glance_scene} --screenshot ${TEST_OUT}/people_gpu_glance_off.png)
 moving_same(people_gpu_glance_late people_gpu_glance 0)
 moving_same(people_gpu_glance_off people_gpu_glance different)
+# And the camera stands in the way of a man who comes down the long street: after four seconds he is about to pass it (base/going_round.h).
+set(way_scene --model ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf --validate --camera 40.2,1.62,-70.5,180,-3 --size 640x360 --frames 240 --set people=1 --set sun_strength=0 --set exposure=1.5)
+vkplay_run_test(people_gpu_way CODE 0 ARGS ${way_scene} --set make_way=1 --screenshot ${TEST_OUT}/people_gpu_way.png)
+vkplay_run_test(people_gpu_way_late CODE 0 ARGS ${way_scene} --set make_way=1 --late --screenshot ${TEST_OUT}/people_gpu_way_late.png)
+vkplay_run_test(people_gpu_way_off CODE 0 ARGS ${way_scene} --screenshot ${TEST_OUT}/people_gpu_way_off.png)
+moving_same(people_gpu_way_late people_gpu_way 0)
+moving_same(people_gpu_way_off people_gpu_way different)
 if(NOT EXISTS ${CMAKE_SOURCE_DIR}/assets/downloaded/people/people.gltf)
-    foreach(test people_gpu_glance people_gpu_glance_late people_gpu_glance_off people_gpu_glance_late_same_picture people_gpu_glance_off_same_picture)
+    foreach(test people_gpu_glance people_gpu_glance_late people_gpu_glance_off people_gpu_glance_late_same_picture people_gpu_glance_off_same_picture
+                 people_gpu_way people_gpu_way_late people_gpu_way_off people_gpu_way_late_same_picture people_gpu_way_off_same_picture)
         set_tests_properties(${test} PROPERTIES DISABLED ON)
     endforeach()
 endif()

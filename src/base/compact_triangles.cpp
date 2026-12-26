@@ -54,6 +54,12 @@ uint32_t pack_tangent(glm::vec3 direction, float side)
     return store(e.x, 32768) | store(e.y, 16384) << 16 | (side < 0.0f ? 1u << 31 : 0u);
 }
 
+uint32_t pack_texture_side(uint32_t width, uint32_t height)
+{
+    const float side = 0.5f * std::log2(std::max(static_cast<float>(width) * static_cast<float>(height), 1.0f));
+    return static_cast<uint32_t>(std::clamp(std::lround(side * 16.0f), 0l, 255l));
+}
+
 uint32_t pack_texture_sizes(const ModelData& data, const MaterialData& m)
 {
     uint32_t packed = 0;
@@ -61,8 +67,7 @@ uint32_t pack_texture_sizes(const ModelData& data, const MaterialData& m)
     for (size_t i = 0; i < textures.size(); ++i) {
         if (textures[i] < 0) continue;
         const TextureData& t = data.textures[static_cast<size_t>(textures[i])];
-        const float side = 0.5f * std::log2(std::max(static_cast<float>(t.width) * static_cast<float>(t.height), 1.0f));
-        packed |= static_cast<uint32_t>(std::clamp(std::lround(side * 16.0f), 0l, 255l)) << (8 * i);
+        packed |= pack_texture_side(std::max(t.width >> t.coarse, 1u), std::max(t.height >> t.coarse, 1u)) << (8 * i);
     }
     return packed;
 }

@@ -79,6 +79,8 @@ add_library(vkplay_base STATIC
     pane_drops.cpp
     panes.cpp
     particles.cpp
+    free_ground.cpp
+    going_round.cpp
     people.cpp
     glances.cpp
     people_join.cpp
@@ -94,6 +96,8 @@ add_library(vkplay_base STATIC
     texture_cache.cpp
     texture_finisher.cpp
     texture_image.cpp
+    texture_stream.cpp
+    texture_stream_steps.cpp
     texture_table.cpp
     tangents.cpp
     tonemap.cpp
@@ -199,6 +203,9 @@ add_test(NAME skin COMMAND test_skin ${TEST_OUT}/runs/skin)
 add_executable(test_people tests/test_people.cpp)
 target_link_libraries(test_people PRIVATE vkplay_base)
 add_test(NAME people COMMAND test_people)
+add_executable(test_going_round tests/test_going_round.cpp)
+target_link_libraries(test_going_round PRIVATE vkplay_base)
+add_test(NAME going_round COMMAND test_going_round)
 add_executable(test_glances tests/test_glances.cpp)
 target_link_libraries(test_glances PRIVATE vkplay_base)
 add_test(NAME glances COMMAND test_glances)
@@ -294,6 +301,10 @@ add_test(NAME world_file COMMAND test_world_file ${CMAKE_CURRENT_BINARY_DIR}/wor
 add_executable(test_texture_wishes tests/test_texture_wishes.cpp)
 target_link_libraries(test_texture_wishes PRIVATE vkplay_base)
 add_test(NAME texture_wishes COMMAND test_texture_wishes)
+
+add_executable(test_texture_stream tests/test_texture_stream.cpp)
+target_link_libraries(test_texture_stream PRIVATE vkplay_base)
+add_test(NAME texture_stream COMMAND test_texture_stream)
 
 add_executable(test_model_copies tests/test_model_copies.cpp)
 target_link_libraries(test_model_copies PRIVATE vkplay_base)

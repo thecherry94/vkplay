@@ -321,7 +321,7 @@ bool shoot(Gpu& gpu, const Loaded& l, const std::vector<Ray>& rays, std::vector<
         ok = gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
             vkCmdResetQueryPool(cmd, queries, 0, 2);
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
-            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 0, 1, &l.table.set, 0, nullptr);
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 0, 1, &l.table.sets[0], 0, nullptr);
             const VkWriteDescriptorSetAccelerationStructureKHR scene = {
                 .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,
                 .accelerationStructureCount = 1,

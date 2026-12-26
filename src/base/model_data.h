@@ -35,6 +35,8 @@ struct TextureData {
     SamplerDesc sampler;
     TextureRole role;            // what the materials read from it
     TextureImage baked;          // ready for the GPU, if model_load was asked for that
+    std::string cached;          // the name of its file in the cache, if there is one (texture_cache.h)
+    uint8_t coarse = 0;          // `baked` begins with this level: the finer ones are fetched while one walks (texture_stream.h). width and height are those of level 0
 };
 
 constexpr float kMostRefraction = 3.9f;      // diamond has 2.4
@@ -156,6 +158,8 @@ struct PictureSettings {
     // Somebody is waiting: what is not in the cache yet comes uncompressed, up to kMostUncompressed, and
     // ModelData::uncompressed says what is left to be done (texture_finisher.h).
     bool impatient = false;
+    // Not 0: of what is in the cache only the levels up to this many texels a side (TextureData::coarse), except where there are holes: rays look for those in the finest one.
+    uint32_t coarse = 0;
 };
 constexpr uint64_t kMostUncompressed = uint64_t{1} << 30;      // bytes; it lies in the card's memory until the program ends
 

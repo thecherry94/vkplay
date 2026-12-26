@@ -10,6 +10,7 @@
 #include "../night_alley/alley.h"
 #include "../paint.h"
 #include "../person.h"
+#include "bodies.h"
 #include "folds.h"
 #include "hair.h"
 #include "soles.h"
@@ -37,12 +38,24 @@ struct Body {
     const char* folder;                // in the library
     bool woman, cap = false;           // a woollen cap, painted on the head
     bool bare_legs = false;
+    const char* child = nullptr;       // a skeleton of their own, by this name; moves like a woman or a man, in smaller steps
+    const char* kind() const { return child ? child : woman ? "woman" : "man"; }
 };
 constexpr Body kBodies[] = {
     {"man_hood", "Male_Adult_18", false},     {"man_curls", "Male_Adult_04", false},   {"man_jacket", "Male_Adult_07", false},   {"man_vest", "Male_Adult_05", false},
     {"man_suit", "Business_Male_02", false},  {"man_beard", "Delivery_Male_01", false, true}, {"man_denim", "Male_Adult_12", false},   {"woman_leather", "Female_Adult_04", true},
     {"woman_coat", "Female_Adult_09", true},  {"woman_knit", "Female_Adult_14", true}, {"woman_boots", "Female_Adult_07", true}, {"woman_glasses", "Business_Female_02", true},
     {"woman_skirt", "Business_Female_03", true, false, true}, {"woman_cook", "Chef_Female_01", true},
+    {"man_old", "Male_Adult_03", false},      {"man_anorak", "Male_Adult_17", false},  {"man_jumper", "Male_Adult_02", false},   {"man_track", "Male_Adult_10", false},
+    {"man_black", "Business_Male_01", false}, {"man_bald", "Business_Male_04", false}, {"man_cap", "Wood_Male_01", false, true},  {"man_works", "Construction_Male_05", false},
+    {"woman_pink", "Female_Adult_05", true},  {"woman_jumper", "Female_Adult_02", true, false, true}, {"woman_shorts", "Female_Adult_12", true, false, true},
+    {"woman_blouse", "Female_Adult_15", true, false, true}, {"woman_black", "Business_Female_01", true}, {"woman_scarf", "Female_Adult_06", true},
+    {"girl", "Female_Child_01", true, false, false, "girl"}, {"boy", "Male_Child_01", false, false, false, "boy"},
+};
+constexpr const char* kOfChildren[] = {
+    "walk_neutral", "walk_start", "walk_stop", "turn_left_60_to_walk", "turn_left_120_to_walk", "turn_left_180_to_walk", "turn_right_60_to_walk", "turn_right_120_to_walk", "turn_right_180_to_walk",
+    "turn_left_60", "turn_left_90", "turn_left_120", "turn_left_180", "turn_right_60", "turn_right_90", "turn_right_120", "turn_right_180",
+    "idle_neutral_01", "idle_neutral_02", "idle_neutral_05", "idle_look_around_01", "idle_look_around_02", "gestic_listen_neutral_01", "gestic_talk_neutral_01",
 };
 // For men and women alike; the library puts m_ or f_ before.
 constexpr const char* kMovements[] = {
@@ -58,13 +71,17 @@ constexpr const char* kMovements[] = {
     "sit_chair_idle_neutral_01",
     // For their left arm alone.
     "umbrella_idle_01", "umbrella_idle_02",
+    // More to say, more to hold, more ways to sit.
+    "gestic_talk_neutral_02", "gestic_talk_neutral_03", "gestic_talk_excited_01", "gestic_laugh_low", "gestic_listen_relaxed_01",
+    "sit_chair_idle_neutral_02", "sit_chair_idle_relaxed_01", "sit_table_idle_neutral_01", "sit_table_idle_relaxed_01",
+    "newspaper_hand_idle", "drink_idle", "drink_drinking", "take_picture", "crouch_idle", "walk_neutral_03",
 };
 
 uint32_t g_break = 0;                  // a deliberate mistake, see folds.h
 
-std::string our_name(const std::string& joint, bool woman)
+std::string our_name(const std::string& joint, const char* kind)
 {
-    if (joint == "Bip01") return woman ? "woman" : "man";
+    if (joint == "Bip01") return kind;
     const std::string name = joint.substr(std::min(joint.find(' ') + 1, joint.size()));
     for (const auto& [theirs, ours] : {std::pair{"L Foot", "foot_left"}, {"R Foot", "foot_right"}, {"L Hand", "hand_left"}, {"R Hand", "hand_right"}, {"L Clavicle", "arm_left"}, {"R Clavicle", "arm_right"}}) if (name == theirs) return ours;
     return name;
@@ -161,7 +178,7 @@ bool skin_pictures(const Person& person, const PersonPart& part, const SkinPictu
         const auto place = [&](const char* eye) { return vec3(person.joints[static_cast<size_t>(person.joint(eye))].bind[3]); };
         const std::vector<Spot> spots = spots_of(part.mesh, color->width, color->height);
         const vec3 eyes = 0.5f * (place("Bip01 LEye") + place("Bip01 REye"));
-        *hair = hair_in(*color, spots, eyes, name.starts_with("woman"));
+        *hair = hair_in(*color, spots, eyes, !name.starts_with("man"));
         // Wool is as streaky as hair, but it is cloth, and mirrors as clothes do.
         for (size_t i = 0; cap && i < spots.size(); ++i) if (spots[i].at.y > eyes.y) (*hair)[i] = 0;
     }
@@ -179,7 +196,11 @@ bool skin_pictures(const Person& person, const PersonPart& part, const SkinPictu
     }
     save((name + "_base.jpg").c_str(), static_cast<int>(color->width), static_cast<int>(color->height), color->rgba, 94);
     save((name + "_normal.jpg").c_str(), static_cast<int>(relief->width), static_cast<int>(relief->height), relief->rgba, 94);
-    save((name + "_orm.jpg").c_str(), static_cast<int>(shine->width), static_cast<int>(shine->height), orm, 90);
+    const auto save_orm_half = [&](const std::string& file_name, const std::vector<uint8_t>& full) {
+        const PersonPicture half = halved({shine->width, shine->height, full}, false);
+        save(file_name.c_str(), static_cast<int>(half.width), static_cast<int>(half.height), half.rgba, 92);
+    };
+    save_orm_half(name + "_orm.jpg", orm);
     if (!wet) return paint_ok();
     const std::vector<Spot> spots = spots_of(part.mesh, color->width, color->height);
     std::vector<uint8_t> soaked = color->rgba;
@@ -196,7 +217,7 @@ bool skin_pictures(const Person& person, const PersonPart& part, const SkinPictu
         orm[4 * i + 1] = byte(glm::mix(static_cast<float>(orm[4 * i + 1]) / 255, 0.30f, 0.85f * w));
     }
     save((name + "_wet_base.jpg").c_str(), static_cast<int>(color->width), static_cast<int>(color->height), soaked, 94);
-    save((name + "_wet_orm.jpg").c_str(), static_cast<int>(shine->width), static_cast<int>(shine->height), orm, 90);
+    save_orm_half(name + "_wet_orm.jpg", orm);
     return paint_ok();
 }
 
@@ -247,16 +268,17 @@ std::vector<std::string> kept;         // names of materials must outlive the ta
 const char* keep(const std::string& name) { return kept.emplace_back(name).c_str(); }
 
 // The person of a body, on the skeleton that all share.
-std::optional<Person> stand(const Body& b, const fs::path& from, std::map<bool, Skeleton>& skeletons)
+std::optional<Person> stand(const Body& b, const fs::path& from, std::map<std::string, Skeleton>& skeletons)
 {
-    const std::optional<Person> person = read_person(from / b.folder / (std::string(b.folder) + ".fbx"));
+    std::optional<Person> person = read_person(from / b.folder / (std::string(b.folder) + ".fbx"));
     if (!person) return std::nullopt;
-    Skeleton& s = skeletons[b.woman];
+    for (PersonJoint& j : person->joints) if (j.name.starts_with("Bip02")) j.name.replace(0, 5, "Bip01");      // the children's
+    Skeleton& s = skeletons[b.kind()];
     if (!s.person) {
         s.person = person;
         std::vector<Joint> joints;
         for (const PersonJoint& j : person->joints) {
-            s.nodes.push_back(file.pivot(our_name(j.name, b.woman), j.bind, j.above < 0 ? -1 : s.nodes[static_cast<size_t>(j.above)]));
+            s.nodes.push_back(file.pivot(our_name(j.name, b.kind()), j.bind, j.above < 0 ? -1 : s.nodes[static_cast<size_t>(j.above)]));
             joints.push_back({s.nodes.back(), j.bind});
         }
         s.skin = file.skin(joints);
@@ -350,10 +372,16 @@ bool fold_clothes(const Body& b, const Person& person, const Skeleton& s, BentPa
 // book-end: fold-clothes
 
 // `only_folds`: writes nothing.
-bool add_body(const Body& b, const Person& person, const fs::path& from, const Skeleton& s, bool only_folds)
+bool add_body(const Body& b, Person& person, const fs::path& from, const Skeleton& s, bool only_folds)
 {
     const fs::path folder = from / b.folder;
     bool right = true;
+    std::vector<JointPlaces> steps;
+    for (const auto& [name, pose] : s.poses) if (name.starts_with("walk_")) steps.push_back(pose);
+    for (PersonPart& part : person.parts) {
+        if (!ends_with(part.material, "_body")) continue;
+        if (const float up = bend_soles(person, part, steps, 0.008f); up > 0.001f) std::printf("%s: its soles are bent up by at most %.0f mm\n", b.name, static_cast<double>(1000 * up));
+    }
     std::vector<BentPart> parts;
     size_t triangles = 0, in_library = 0;
     for (const PersonPart& part : person.parts) {
@@ -396,8 +424,35 @@ bool add_body(const Body& b, const Person& person, const fs::path& from, const S
             BentPart neck;
             if (head_part != person.parts.end()) neck = {skin, head_part->mesh, head_part->holds}, others.push_back(&neck);
             right &= fold_clothes(b, person, s, cloth, others, *pictures);
-            parts.push_back(std::move(cloth));
+            // Whatever hangs on the legs is dyed on its own: trousers, a skirt, shoes.
+            const char *trousers = keep(std::string(b.name) + " trousers"), *wet_trousers = keep(std::string(b.name) + " trousers wet");
+            file.porosity[trousers] = 0.7f, file.porosity[wet_trousers] = 0.7f;
+            file.material({.name = trousers, .base = base, .normal = normal, .orm = orm});
+            file.material({.name = wet_trousers, .base = keep(name + "_wet_base.jpg"), .normal = normal, .orm = keep(name + "_wet_orm.jpg")});
+            const Pattern pieces = pattern_of(cloth.mesh, 64);
+            std::vector<vec2> on_legs(pieces.pieces, vec2(0));
+            std::vector<float> top(pieces.pieces, 0);
+            for (size_t v = 0; v < cloth.holds.size(); ++v) {
+                const std::string& on = person.joints[static_cast<size_t>(cloth.holds[v].joints[0])].name;
+                on_legs[pieces.of_corner[v]] += vec2(on.find("Thigh") != std::string::npos || on.find("Calf") != std::string::npos || on.find("Foot") != std::string::npos || on.find("Toe") != std::string::npos, 1);
+                top[pieces.of_corner[v]] = std::max(top[pieces.of_corner[v]], cloth.mesh.vertices[v].position.y);
+            }
+            const float waist = person.joints[static_cast<size_t>(person.joint("Bip01 Pelvis"))].bind[3].y * 1.22f;
+            const PersonPart whole{{}, cloth.mesh, cloth.holds};
+            BentPart above{clothes, {}, {}}, below{trousers, {}, {}};
+            split(whole, [&](size_t i) { const uint32_t piece = pieces.of_corner[whole.mesh.indices[i]]; return on_legs[piece].x > 0.5f * on_legs[piece].y && top[piece] < waist; }, above, below);
+            std::printf("%s: %zu triangles above, %zu below\n", b.name, above.mesh.indices.size() / 3, below.mesh.indices.size() / 3);
+            if (!above.mesh.indices.empty()) parts.push_back(std::move(above));
+            if (!below.mesh.indices.empty()) parts.push_back(std::move(below));
             if (!hands.mesh.indices.empty()) parts.push_back(std::move(hands));
+        } else if (!only_folds && ends_with(part.material, "_helmet")) {
+            auto color = read_tga(picture_file(folder, part.material, "color"));
+            if (!color) return false;
+            *color = halved(*color, true);
+            save((name + "_helmet.jpg").c_str(), static_cast<int>(color->width), static_cast<int>(color->height), color->rgba, 90);
+            const char* material = keep(std::string(b.name) + " helmet");
+            file.material({.name = material, .roughness = 0.4f, .base = keep(name + "_helmet.jpg"), .both_sides = true});
+            parts.push_back({material, part.mesh, part.holds});
         } else if (!only_folds) {
             // Strands of hair, lashes and glasses: pictures with holes, seen from both sides.
             auto color = read_tga(picture_file(folder, part.material, "color"));
@@ -475,34 +530,9 @@ void hold_beside(const Person& person, std::vector<JointPlaces>& poses)
     }
 }
 
-bool add_movement(const std::string& name, bool woman, const fs::path& from, Skeleton& s)
+void store(const std::string& name, const std::vector<float>& times, const std::vector<JointPlaces>& poses, const Skeleton& s)
 {
     const Person& person = *s.person;
-    const std::optional<Recording> r = read_recording(from / "movements" / ((woman ? "f_" : "m_") + name + ".fbx"), person, 0.08f);
-    if (!r) return false;
-    std::vector<float> times;
-    for (size_t k = 0; k < r->poses.size(); ++k) times.push_back(static_cast<float>(k) / r->rate);
-    // What comes to its beginning again must do so exactly, or it would drift with every stride.
-    std::vector<JointPlaces> poses = r->poses;
-    const vec3 way = vec3(poses.back()[0][3]) - vec3(poses[0][0][3]);
-    const bool strides = (name.starts_with("walk_") || name.starts_with("run_")) && !ends_with(name, "_start") && !ends_with(name, "_stop");
-    if (strides) {
-        const mat4 back = glm::translate(mat4(1), vec3(0, way.y, way.z));
-        for (size_t j = 0; j < poses[0].size(); ++j) poses.back()[j] = back * poses[0][j];
-    }
-    if (woman && name.starts_with("umbrella_")) hold_beside(person, poses);
-    const Shifts still{};
-    const bool from_walk = name == "walk_stop", to_walk = name == "walk_start" || ends_with(name, "_to_walk");
-    if (name == "walk_neutral") s.passing = poses[0];
-    if (from_walk || to_walk) meet(person, poses, s.passing, from_walk);
-    // Whoever has turned in the meantime needs it turned as well.
-    Shifts passing{};
-    if (from_walk || to_walk) for (size_t side = 0; side < 2; ++side) passing[side] = mat3(on_ground(person, from_walk ? poses.front() : poses.back()) * glm::inverse(on_ground(person, s.passing))) * (*s.walking)[side];
-    const Shifts* const first = from_walk ? &passing : &still;
-    const Shifts* const last = to_walk ? &passing : &still;
-    const Shifts got = hold_soles(person, s.soles, poses, r->rate, strides, first, last);
-    if (name == "walk_neutral") s.walking = got;
-    for (const JointPlaces& pose : poses) s.poses.push_back({name, pose});
     std::vector<Turning> turnings;
     std::vector<Shifting> shifts;
     for (size_t j = 0; j < person.joints.size(); ++j) {
@@ -528,7 +558,60 @@ bool add_movement(const std::string& name, bool woman, const fs::path& from, Ske
         if (m.values.size() > 1 || glm::distance(m.values[0], vec3(rest[3])) > 5e-4f) shifts.push_back(std::move(m));
     }
     file.animation(name, times, turnings, shifts);
+}
+
+bool add_movement(const std::string& name, bool woman, const fs::path& from, Skeleton& s, const Person& recorded)
+{
+    const Person& person = *s.person;
+    std::optional<Recording> r = read_recording(from / "movements" / ((woman ? "f_" : "m_") + name + ".fbx"), recorded, 0.08f);
+    if (!r) return false;
+    if (&recorded != &person) for (JointPlaces& pose : r->poses) pose = on_child(recorded, person, pose);
+    std::vector<float> times;
+    for (size_t k = 0; k < r->poses.size(); ++k) times.push_back(static_cast<float>(k) / r->rate);
+    // What comes to its beginning again must do so exactly, or it would drift with every stride.
+    std::vector<JointPlaces> poses = r->poses;
+    const vec3 way = vec3(poses.back()[0][3]) - vec3(poses[0][0][3]);
+    const bool strides = (name.starts_with("walk_") || name.starts_with("run_")) && !ends_with(name, "_start") && !ends_with(name, "_stop");
+    if (strides) {
+        const mat4 back = glm::translate(mat4(1), vec3(0, way.y, way.z));
+        for (size_t j = 0; j < poses[0].size(); ++j) poses.back()[j] = back * poses[0][j];
+    }
+    if (woman && name.starts_with("umbrella_")) hold_beside(person, poses);
+    const Shifts still{};
+    const bool from_walk = name == "walk_stop", to_walk = name == "walk_start" || ends_with(name, "_to_walk");
+    if (name == "walk_neutral") s.passing = poses[0];
+    if (from_walk || to_walk) meet(person, poses, s.passing, from_walk);
+    // Whoever has turned in the meantime needs it turned as well.
+    Shifts passing{};
+    if (from_walk || to_walk) for (size_t side = 0; side < 2; ++side) passing[side] = mat3(on_ground(person, from_walk ? poses.front() : poses.back()) * glm::inverse(on_ground(person, s.passing))) * (*s.walking)[side];
+    const Shifts* const first = from_walk ? &passing : &still;
+    const Shifts* const last = to_walk ? &passing : &still;
+    const Shifts got = hold_soles(person, s.soles, poses, r->rate, strides, first, last);
+    if (name == "walk_neutral") s.walking = got;
+    for (const JointPlaces& pose : poses) s.poses.push_back({name, pose});
+    store(name, times, poses, s);
     return true;
+}
+
+// An arm that carries a bag: it hangs, as in the recording of somebody who only stands there, a few degrees away from the body, or the bag would be in the thigh. While they walk it swings
+// less than the other one.
+void add_carrying(Skeleton& s)
+{
+    constexpr float kAway = 9, kSwings = 2.5f, kSeconds = 2.4f;      // degrees; degrees; one way and back
+    constexpr int kKeys = 24;
+    const Person& person = *s.person;
+    const auto stands = std::ranges::find(s.poses, std::string("idle_neutral_02"), [](const auto& p) { return p.first; });
+    const auto upper = static_cast<size_t>(person.joint("Bip01 L UpperArm"));
+    const Poser poser(person);
+    std::vector<float> times;
+    std::vector<JointPlaces> poses;
+    for (int k = 0; k <= kKeys; ++k) {
+        const float share = static_cast<float>(k) / kKeys;
+        JointPlaces pose = stands->second;
+        poser.turn(pose, upper, glm::angleAxis(glm::radians(-kAway), vec3(0, 0, 1)) * glm::angleAxis(glm::radians(kSwings * std::sin(6.2831853f * share)), vec3(1, 0, 0)));
+        times.push_back(kSeconds * share), poses.push_back(std::move(pose));
+    }
+    store("carries_left", times, poses, s);
 }
 
 }   // namespace
@@ -554,7 +637,7 @@ int main(int argc, char** argv)
     kept.reserve(1000);
     file.moves_from_the_start = true;
     file.porosity["umbrella"] = 0;     // so that every material says how porous it is
-    std::map<bool, Skeleton> skeletons;
+    std::map<std::string, Skeleton> skeletons;
     std::vector<Person> persons;
     for (const Body& b : kBodies) {
         std::optional<Person> person = stand(b, from, skeletons);
@@ -563,7 +646,13 @@ int main(int argc, char** argv)
     }
     size_t movements = 0;
     for (const bool woman : {false, true}) for (const char* name : kMovements) {
-        if (!add_movement(name, woman, from, skeletons[woman])) return 1;
+        Skeleton& s = skeletons[woman ? "woman" : "man"];
+        if (!add_movement(name, woman, from, s, *s.person)) return 1;
+        ++movements;
+    }
+    for (const char* kind : {"man", "woman"}) add_carrying(skeletons[kind]), ++movements;
+    for (const Body& b : kBodies) if (b.child) for (const char* name : kOfChildren) {
+        if (!add_movement(name, b.woman, from, skeletons[b.child], *skeletons[b.woman ? "woman" : "man"].person)) return 1;
         ++movements;
     }
 
@@ -571,10 +660,10 @@ int main(int argc, char** argv)
     size_t wrong = 0, bodies = 0;
     for (size_t i = 0; i < persons.size(); ++i) {
         if (only_folds && folds_of != "all" && folds_of != kBodies[i].name) continue;
-        wrong += !add_body(kBodies[i], persons[i], from, skeletons[kBodies[i].woman], only_folds), ++bodies;
+        wrong += !add_body(kBodies[i], persons[i], from, skeletons[kBodies[i].kind()], only_folds), ++bodies;
     }
     if (only_folds) {
-        std::printf("%s the folds of %zu of %zu bodies, in %zu movements of %zu poses\n", wrong || !bodies ? "FAIL" : "  ok", bodies - wrong, bodies, movements, skeletons[false].poses.size() + skeletons[true].poses.size());
+        std::printf("%s the folds of %zu of %zu bodies, in %zu movements of %zu poses\n", wrong || !bodies ? "FAIL" : "  ok", bodies - wrong, bodies, movements, skeletons["man"].poses.size() + skeletons["woman"].poses.size());
         return wrong || !bodies;
     }
     if (wrong) return 1;
@@ -593,6 +682,23 @@ int main(int argc, char** argv)
         constexpr float kLonger = 0.21f;
         const mat4 grip = glm::translate(mat4(1), vec3(0.088f, 0.029f, 0)) * turn(-90, {1, 0, 0}) * at(0, 0.735f + kLonger, 0);
         file.node(c.name, alley::umbrella_mesh(c.name, c.name, kLonger), grip);
+    }
+    // ---- Bags, in the same coordinates: they hang from the fingers of an arm that hangs.
+    struct Bag {
+        const char* name;
+        vec3 color, size;              // along the fingers, across the palm, from front to back
+        float handle, roughness;
+    };
+    for (const Bag& b : {Bag{"bag_canvas", {0.55f, 0.47f, 0.34f}, {0.36f, 0.09f, 0.34f}, 0.24f, 0.9f}, {"bag_black", {0.02f, 0.02f, 0.022f}, {0.26f, 0.10f, 0.36f}, 0.12f, 0.45f}, {"bag_paper", {0.42f, 0.25f, 0.12f}, {0.34f, 0.13f, 0.27f}, 0.10f, 0.8f}, {"bag_blue", {0.05f, 0.13f, 0.36f}, {0.30f, 0.14f, 0.30f}, 0.14f, 0.5f}}) {
+        file.material({.name = b.name, .color = b.color, .roughness = b.roughness, .both_sides = true});
+        std::vector<Part> parts;
+        MeshData whole = moved(rounded_box(b.size, 0.02f, {}, {4, 2, 4}), at(0.085f + b.handle + 0.5f * b.size.x, 0.012f, 0));
+        for (const float side : {-1.0f, 1.0f}) {
+            const float y = 0.012f + side * 0.35f * b.size.y, z = 0.28f * b.size.z, x = 0.085f + b.handle;
+            append(whole, tube({{x + 0.05f, y, -z}, {x, y, -z}, {0.3f * x + 0.05f, 0.4f * y + 0.007f, -0.55f * z}, {0.082f, 0.012f, -0.25f * z}, {0.080f, 0.012f, 0.25f * z}, {0.3f * x + 0.05f, 0.4f * y + 0.007f, 0.55f * z}, {x, y, z}, {x + 0.05f, y, z}}, [](float) { return 0.006f; }, 6, false));
+        }
+        parts.push_back({b.name, whole});
+        file.node(b.name, file.mesh(b.name, parts), mat4(1));
     }
     if (!file.write(out, "people", "make_people") || !paint_ok()) return 1;
     std::printf("%zu bodies, %zu movements, %zu triangles stored, %d materials\n", std::size(kBodies), movements, file.triangles_stored, file.material_count);

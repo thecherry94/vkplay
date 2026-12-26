@@ -38,7 +38,8 @@ def run(version, way, frames, out):
     frame = next(p for p in told["passes"] if p["name"] == "frame")
     return {"card": (frame["median_ms"], frame["p95_ms"], frame["max_ms"], frame["max_at"]),
             "clock": (told["clock_median_ms"], told["clock_p95_ms"], told["clock_max_ms"], told["clock_max_at"]),
-            "memory": (told["memory_mib"], told["most_memory_mib"])}
+            "memory": (told["memory_mib"], told["most_memory_mib"]),
+            "textures": [line.split("textures ", 1)[1] for line in (done.stdout + done.stderr).splitlines() if "textures on the way" in line or "textures before" in line]}
 
 
 def main():
@@ -62,6 +63,8 @@ def main():
                 slow = ", ".join(f"{o[2]:.1f} ({o[3]})" for o in ones)
                 memory = f"{rounds[-1][v.name]['memory'][0]:8.0f} {max(r[v.name]['memory'][1] for r in rounds):8.0f}" if what == "card" else ""
                 print(f"  {v.name:14}{what:8}{statistics.median(o[0] for o in ones):12.2f}{statistics.median(o[1] for o in ones):10.2f}   {slow:42}{memory}", flush=True)
+            for line in rounds[-1][v.name]["textures"]:         # with stream=1
+                print(f"  {'':14}textures {line}", flush=True)
 
 
 if __name__ == "__main__":

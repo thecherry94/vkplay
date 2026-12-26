@@ -56,13 +56,14 @@ elif [ "$scene" = world ]; then
     for number in 2 3; do build/linux-release/make_town --world assets/models/night_alley/night_alley.gltf assets/models/town "$folder" "$number"; done
     options+=(--model "$world" --flight "$folder/walk.txt" --set time_of_day=15.5 --set day_of_year=170 --set day_speed=0
         --set clouds=0.3 --set haze=0.2 --set cloud_shadows=1 --set wind=1 --set exposure=1 --set auto_exposure=1
-        --set bloom=0.05 --set steam=1 --set particles=1 --set people=1)
+        --set bloom=0.05 --set steam=1 --set particles=1 --set people=1 --set make_way=1)
 elif [ "$scene" = town ] || [ "$scene" = town-day ]; then
     folder=assets/models/town
     model=$folder/town.gltf
     person=assets/downloaded/town_person/town_person.gltf
-    fits "$person" assets/models/night_alley/night_alley.gltf assets/models/night_alley/night_alley.bin $folder/town.gltf $folder/town.bin && model=$person
-    options+=(--model "$model" --set bloom=0.05 --set auto_exposure=1 --set steam=1 --set particles=1 --set wind=1 --set people=1)
+    fits "$person" assets/models/night_alley/night_alley.gltf assets/models/night_alley/night_alley.bin $folder/town.gltf $folder/town.bin $folder/people.txt $folder/free_ground.png && model=$person
+    [ -f assets/downloaded/people/people.gltf ] || echo "Nobody is in the streets yet but two cats. To get the people, once: scripts/dev.sh people"
+    options+=(--model "$model" --set bloom=0.05 --set auto_exposure=1 --set steam=1 --set particles=1 --set wind=1 --set people=1 --set make_way=1)
     # By day it has just rained, and one walks along the long street.
     if [ "$scene" = town-day ]; then
         options+=(--flight "$folder/walk.txt" --set time_of_day=14 --set day_speed=0 --set clouds=0.4 --set exposure=1.3)

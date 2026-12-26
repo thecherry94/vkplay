@@ -545,6 +545,7 @@ bool write_textures(const fs::path& sources, const fs::path& out)
     const bool ok = ground(sources);
     drops();
     grime();
+    crate_pictures();
     vending_side();
     carton();
     sign_sheet();

@@ -61,6 +61,7 @@ void gpu_destroy(Gpu& gpu);
 struct GpuMemory {
     uint64_t taken = 0, allowed = 0;
     uint64_t size = 0;                // all that the card has: the same at every start, whoever else is running
+    uint64_t blocks = 0, used = 0;    // what our allocator holds, and how much of it is handed out: a block only goes back when nothing is in it
 };
 GpuMemory gpu_memory(const Gpu& gpu);
 

@@ -20,6 +20,7 @@
 struct SceneInit {
     VkFormat target_format = VK_FORMAT_UNDEFINED;   // format of the image the scene draws into
     std::filesystem::path assets;                   // assets folder; empty if none was found (see base/assets.h)
+    std::filesystem::path textures;                 // --textures: where compressed textures are kept; empty: where they always are
     std::filesystem::path model;                    // --model; empty if not given
     std::filesystem::path environment;              // --environment: photograph (.hdr) that lights the scene; or empty
     // Somebody sits in front of it. Otherwise it is a screenshot, a benchmark

@@ -1,6 +1,6 @@
 // Where everything stands. How finely a thing is made depends on how close to the track it is, not to the camera: whoever walks there sees each thing from about
 // the same distance. (Something that changes with the camera would have to do so without being noticed.)
-#include "home.h"
+#include "outskirts.h"
 
 #include "../paint.h"
 
@@ -157,7 +157,7 @@ void meadow()
         }
     };
     // Our meadow, and those fields beside the ways that are meadows as well.
-    cover({-312, -1040}, {272, 240}, [](vec2 at, float size) {
+    const auto grows = [](vec2 at, float size) {
         const float inside = inside_meadow(at);
         if (inside > 0.4f * size) return true;
         if (const Ground of = ground_at(at); of != Ground::Wild) {
@@ -172,7 +172,18 @@ void meadow()
         if (from_sites(at) < 15) return size < 3;       // around a town nobody sows up to the houses
         const Acre acre = field_at(at);
         return acre.crop == Crop::Meadow ? acre.edge > 0.8f * size - 0.8f : size < 2 && (acre.edge < 1.2f || !clear_of_houses(at, 0.8f));        // between two fields grass grows, and where a field ends at a farm
-    });
+    };
+    cover({-312, -1040}, {272, 240}, grows);
+
+    // Around the outskirts of the other two quarters grass grows as well; the one beside the hamlet lies in the piece above.
+    for (size_t i = 1; i < sites().size(); ++i) {
+        const vec2 corner = glm::floor(sites()[i].road.front() / 8.0f) * 8.0f;
+        cover(corner + vec2(-56, 8), corner + vec2(56, 112), [&](vec2 at, float size) {
+            const vec2 off = at - corner;           // an edge that wavers, for who looks down from the air
+            const float wavers = 12 * noise2(at / 17.0f, 0, 0, 9405);
+            return std::max(std::abs(off.x) - 42, off.y - 92) < wavers && grows(at, size);
+        });
+    }
 
     // Lawns. On the same grid as the meadow, so that nothing is left between the two; over the edge of gravel it hangs a little. Away from where people walk in larger pieces.
     Rng dice(27);                                   // of their own: what grows beside the track does not ask how large a lawn is
@@ -217,6 +228,10 @@ void meadow()
         }
     };
     for (float z = -872; z < -632; z += 4) for (float x = -312; x < 144; x += 4) mow(mow, {x, z}, 4);
+    for (const Site& s : sites()) {
+        const vec2 corner = glm::floor(s.road.front() / 4.0f) * 4.0f;
+        for (float z = 8; z < 84; z += 4) for (float x = -48; x < 52; x += 4) mow(mow, corner + vec2(x, z), 4);
+    }
 
     // Beside the track grass is trodden and short. What grows in it: track.cpp.
     rng = Rng(28);                                  // so that a change to a field far away moves nothing here
