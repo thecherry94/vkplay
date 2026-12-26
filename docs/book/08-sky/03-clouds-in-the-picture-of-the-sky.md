@@ -138,16 +138,16 @@ RTX 3080, 1920 × 1080 with [Ray Reconstruction](../05-real-time/07-ray-reconstr
 | the court, 40 % covered | 0.21 | 0.15 |
 | the same in a time lapse, 600 times as fast | | 0.49 |
 
-Within these runs the difference lay between 0.12 and 0.37, so the second decimal is not to be trusted. In the land, where one sees much sky, everything together (shape, light, the larger map, pixels that read it, the shadows on the fields) is 0.05 ms *faster* than before. The parts of that:
+Within these runs the difference lay between 0.12 and 0.37, so the second decimal is not to be trusted. In the land, where one sees much sky, everything together (shape, light, the larger map, pixels that read it, the shadows on the fields) is 0.03 to 0.05 ms *faster* than before, in three measurements. The parts of the last one:
 
 | land, 30 % covered | before | now |
 |---|---|---|
-| the map, beside the paths | 1.07 | 0.61 |
-| paths, which wait for the same memory | 2.08 | 2.06 |
-| shadows on the land | 0.061 | 0.026 |
-| the sky's picture | 0.042 | 0.050 |
+| the map, beside the paths | 1.10 | 0.62 |
+| paths, which wait for the same memory | 2.06 | 2.04 |
+| shadows on the land | 0.063 | 0.026 |
+| the sky's picture | 0.042 | 0.051 |
 | pixels that show the sky read the map | | 0.027 |
-| the whole frame | 7.33 | 7.30 |
+| the whole frame | 7.34 | 7.29 |
 
 The map takes 0.6 ms and yet costs so little because it runs beside the paths, on a card that has threads to spare. In a time lapse the clouds go as fast as a storm. A map that is a second old would then have to be pushed aside by kilometres, and it tears. So there the maps are made up to eight times as often, and that costs.
 
