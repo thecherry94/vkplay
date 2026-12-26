@@ -123,8 +123,10 @@ float from_ways(vec2 at)
     constexpr vec2 kCorner(-80, -912);              // where three fields meet
     const vec2 border = kCorner - kLookout;
     const float beside = glm::distance(at, kLookout + border * std::clamp(glm::dot(at - kLookout, border) / glm::dot(border, border), 0.0f, 1.0f));
-    const float track = std::abs(beside_track(at).across) * glm::mix(1.0f, 2.5f, ramp(0, -30, inside_meadow(at))) + 2 * std::max(at.y - 100, 0.0f);
-    return std::min({track, 1.5f * beside, 2.5f * from_walked_roads(at)});
+    // Beside a field one stands before a wall of corn: only its first six metres are seen as single plants (as 30 metres of open meadow are), and all of it ends after 44.
+    const auto of_fields = [](float metres) { return metres < 6 ? 5 * metres : 30 + 2.1f * (metres - 6); };
+    const float across = std::abs(beside_track(at).across), track = glm::mix(across, of_fields(across), ramp(0, -30, inside_meadow(at))) + 2 * std::max(at.y - 100, 0.0f);
+    return std::min({track, 1.5f * beside, of_fields(from_walked_roads(at))});
 }
 
 // Without the ruts: what plants stand on.
@@ -225,7 +227,7 @@ void grounds()
             const Crop crop = field_at(at).crop;
             bare = bare && (crop == Crop::Wheat || crop == Crop::Barley || crop == Crop::Maize), cut = cut || crop == Crop::Mown || crop == Crop::Hay;
         }
-        return bare ? 4 : cut ? 3 : 0;
+        return cut ? 3 : bare && from_walked_roads(mid) > 7 ? 4 : 0;       // no clods under the grass beside a road
     };
     std::vector<int> floor(g.height.size(), 0);
     for (size_t j = 0; j + 1 < g.zs.size(); ++j) for (size_t i = 0; i + 1 < row; ++i) floor[j * row + i] = floor_of(i, j);

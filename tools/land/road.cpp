@@ -268,19 +268,20 @@ void verge(size_t which, float from, float to)
     };
     for (float along = from; along < to; along += 0.90f) {
         for (const float side : {-1.0f, 1.0f}) {
-            for (const float out : {0.62f, 1.40f, 2.20f, 2.95f}) {
+            for (const float out : {0.62f, 1.40f, 2.20f}) {
                 vec2 way;
                 const float wavy = 0.16f * noise2({along / 2.6f, side * 3}, 0, 0, 893), a = along + rng.in(-0.04f, 0.04f);
                 const vec2 on = on_road(r, a, way), at = on + right_of(way) * (side * (r.half + out + wavy));
                 if (!free(at, a, out < 1 ? 0.25f : 0.7f)) continue;
                 if (const Acre acre = field_at(at); out > 1 && (acre.crop == Crop::Meadow || acre.edge < 0.4f)) continue;        // it grows there by itself (places.cpp)
-                const float tall = glm::mix(0.72f, 2.3f, ramp(0.5f, 2.7f, out)) * (1 + 0.28f * noise2(at / 3.7f, 0, 0, 894));
+                const float ends = std::min(along - from, to - along);       // where nobody walks any more it is the picture's turn
+                const float tall = glm::mix(0.72f, 2.3f, ramp(0.5f, 2.7f, out)) * (1 + 0.28f * noise2(at / 3.7f, 0, 0, 894)) * glm::mix(0.15f, 1.0f, ramp(0.0f, 16.0f, ends));
                 stand("short grass", short_grass(rng.next()), on_slope(at, 1, glm::degrees(std::atan2(-way.y, way.x)) + 180.0f * static_cast<float>(rng.next() % 2), tall, {}), 0.4f);
             }
         }
     }
     // What has come over the rim, and gravel that wheels have thrown out.
-    for (float along = from; along < to; along += rng.in(0.05f, 0.17f)) {
+    for (float along = from; along < to; along += rng.in(0.07f, 0.23f)) {
         const float side = rng.unit() < 0.5f ? -1.0f : 1.0f, comes = 0.16f + 0.14f * noise2({along / 1.9f, side * 6}, 0, 0, 895), out = rim_at(along, side) + comes + 0.24f * rng.unit() * rng.unit(), u = rng.unit();
         const Laid l = laid(which, along, side * (r.half + out));
         const vec2 at(l.at.x, l.at.z);
@@ -379,7 +380,7 @@ void road_floor()
         const Strewn::Nearest one = stones.nearest(uv);
         const float stone = ramp(0.52f, 0.30f, one.first), worn = saturate(0.55f + 0.45f * wheels + 0.9f * patchy);
         const vec3 of = one.number < 0.10f ? vec3(0.300f, 0.290f, 0.265f) : one.number < 0.30f ? vec3(0.088f, 0.087f, 0.088f) : one.number < 0.42f ? vec3(0.200f, 0.165f, 0.130f) : vec3(0.170f, 0.166f, 0.158f);
-        vec3 color = 1.25f * glm::mix(vec3(0.096f, 0.093f, 0.088f), of, stone * worn) * (1 + 0.26f * broad + 0.16f * patchy + 0.15f * wheels - 0.10f * std::exp(-10 * side * side));
+        vec3 color = 1.08f * glm::mix(vec3(0.096f, 0.093f, 0.088f), of, stone * worn) * (1 + 0.26f * broad + 0.16f * patchy + 0.15f * wheels - 0.10f * std::exp(-10 * side * side));
         float high = 0.0011f * stone * worn + 0.0022f * patchy;
         // Tired asphalt breaks into pieces as large as a hand, most where wheels go.
         const float tired = ramp(0.26f, 0.44f, fbm2(uv * vec2(3, 9), 3, 9, 4, 901) + 0.12f * wheels + 0.14f * ramp(-0.55f, -0.15f, out));
