@@ -87,7 +87,7 @@ lamps are much brighter than their street; but a high sun lights everything, and
 
 {{diagram: diagrams/tone-by-sun.svg}}
 
-The setting `local_tone` is therefore a limit, *at most* so much, and our scenes take 0.4. Behind a photograph of the surroundings there is a sun as well, of which nobody knows the height. There the mean brightness of the photograph
+The setting `local_tone` is therefore a limit, *at most* so much, and our scenes take 0.4, by night 0.5. Behind a photograph of the surroundings there is a sun as well, of which nobody knows the height. There the mean brightness of the photograph
 decides: a dark one is a night. And whoever knows better says `tone_by_sun=0`. Then the number holds, whatever shines.
 
 **Why it is not measured.** A picture knows by itself how far its areas are apart, so our first plan was to look: the brighter the bright part of a picture, the stronger the filter. It has two faults. The
@@ -207,7 +207,6 @@ To find out what is needed we asked photographs, 114 of them, and wrote down onl
 | by the sun, and 0.3 stops more light | 32 | 112 | 204 | 246 |
 | 28 photographs of streets by night | 5 | 42 | 163 | 248 |
 | our lane, always half | 27 | 51 | 105 | 208 |
-| our lane, 0.4 | 26 | 50 | 107 | 215 |
 
 (The middle one of the photographs in each column, and the mean of four views of ours.) By day we are where photographs are. By night we are not, neither in the bright places nor in the dark ones. The bright ones have a story of their own, the next one.
 
@@ -228,7 +227,7 @@ are the letters of a lit sign from its board, in steps that an eye can just tell
 (Brightness and colourfulness in the colour space Oklab, where equal steps look equal; 0.02 is a step that one just sees side by side.) We had expected a wrong hue. It was not that: the neutral curve turns the orange by 9 degrees towards red, less than one can see in so pale a colour. It takes the colour away, since
 it adds white to whatever is bright, and a pale orange is what we call pink. No setting helps against that, for with this curve the brightness of a lantern decides how much colour is left. At the same brightness, 0.9, the other curve leaves twice as much of it, but turns the lantern by 31 degrees towards yellow. That one would see side by side, and nobody minded: hotter things are yellower.
 
-So by night the filter is needed as much as at dusk, for lamps instead of a sky. What the numbers of photographs are good for is to notice that something is wrong. Whether it is right now, they do not say.
+So by night the filter is needed as much as at dusk, for lamps instead of a sky, and with the neutral curve, our usual one, the night is as it was: half. What the numbers of photographs are good for is to notice that something is wrong. Whether it is right now, they do not say.
 
 **A middle for everybody.** The first trials drew all areas towards the mean of the picture. In the evening that mean lies high, since half of
 the picture is sky: the meadow became bright green and the sky hardly darker. Drawn towards middle grey, the sky was right, but
