@@ -57,7 +57,7 @@ struct TreeKind {
     float thick;                        // radius of the trunk
     int picture, tones, far_picture;    // the first of its leaves in the picture of all leaves, how many there are from sunny to shady, and that for afar
 };
-extern const TreeKind kLime, kOak, kBirch, kSpruce, kBush;
+extern const TreeKind kLime, kOak, kBirch, kSpruce, kBush, kApple;
 
 // A shoot stands in the sun, in half light or in the shade.
 struct Shoot { mat4 at; int shape, light; vec3 from = vec3(0); };        // from: of a tuft, the wood it hangs on
@@ -167,9 +167,26 @@ void road(const std::vector<vec2>& way, float wide, bool on_foot = false);
 const std::vector<vec2>& valley_road();     // the one through the hamlet, from west to east; it is always there
 float beside_roads(vec2 at, float within = 1e9f);       // metres to the nearest rim, or `within` if there is none so close; on the asphalt below 0
 void beside_walked_roads(float out, float step, const std::function<void(vec2 at, vec2 way)>& each);      // places on both sides of those on which somebody walks, `out` metres from the rim
+float from_open_yards(vec2 at);             // to where people go in a yard that they may enter (farm.cpp)
 float from_walked_roads(vec2 at);           // metres to the middle of the nearest one on which somebody walks
 void roads();                               // lays all of them, with their verges
 int gravel_mesh(uint64_t any);              // a handful of it (track.cpp)
+
+// ---- Parts of farms, for whoever builds something beside a way (home.h) ------------------------------------------
+//
+// `tend(spot, low, high, what)` before grounds() keeps grass and fields away. A Spot is a place and a turn: +X to the right, +Z towards whoever looks at it. All of these find the ground by themselves:
+//   fence(from, to)                        laths 1.1 m high between posts, grass below; at the end of a street, around a garden
+//   garden_gate(at, turn, opens)           in a gap of kGate = 1.12 m that two fences leave
+//   hedge(from, to, high)                  clipped, 0.7 m thick, 1.35 m high if nothing is said; between plots
+//   bed(middle, length, kind)              1.1 m deep: lettuce, cabbage, onions, carrots, potatoes, beans on poles of 2.3 m
+//   flower_bed(middle, length, tall)       0.85 m deep: peonies, larkspur and daisies, or low marigolds
+//   washing_line(middle)                   7.6 m long and 1.9 m high, seven things on it; it wants 9 x 2 m of short grass
+//   shed(spot, wide, deep)                 a roof of corrugated iron on posts, 3.3 m high at the wall behind it
+//   build_barn(spot, kind)                 with a gate that stands open, 8 to 18 m wide; build_house(spot, kind): with its door, windows and gutters
+// and these are meshes, to be placed with stand(name, mesh, spot.place({x, y, z})), their origin on the ground, their back at z = 0:
+//   firewood(0 or 1) 2.4 x 1.5 x 0.35 m    against a wall      bench() 1.7 x 0.5 m                barrel() 0.6 m, below a downpipe      cans() 0.8 m
+//   trailer() 2.7 x 2.0 m, bar 1.3 m       in a shed, a yard   compost() 1.3 x 1.3 m              flower_pot(0 to 3) 0.3 m
+//   wire_pole(with a lamp?) 8.3 m high     its cable leaves at kCable, cable(a, b, sags) hangs one between two such places
 
 // ---- What stands on it -----------------------------------------------------------------------------
 
@@ -192,7 +209,8 @@ int tree_for(const TreeKind& kind, float away, Rng& rng);    // a mesh of such a
 float tree_sways(const TreeKind& kind, float away);
 void valley();                              // valley.cpp: the hamlet, its road, brooks, bales of hay
 bool clear_of_buildings(vec2 at, float margin);
-bool clear_of_houses(vec2 at, float margin);        // of buildings and roads
+bool clear_of_houses(vec2 at, float margin);        // of buildings, all that belongs to a farm, and roads
+bool write_life(const std::filesystem::path& dir);      // farm.cpp: steam.txt, people.txt and hamlet.txt, a walk into it
 // Sites for a town (world.cpp). Without begin_world there are none, and all of these do nothing.
 void begin_world();
 float with_sites(vec2 at, float height);        // the ground, flat where a quarter stands

@@ -10,11 +10,12 @@ struct Asked {
     float4 color_metallic;
     float4 rough_porosity_grain_around;
     float4 uv_density;          // xy: texture coordinates, z: log2 of how many there are per metre
-    float4 tangent, bitangent;
+    float4 tangent, bitangent;  // tangent.w: 1 if it has no skin that mirrors
 };
 struct Answer {
     float4 color_metallic;
     float4 normal_roughness;
+    float4 bare;                // x: 1 if it has none now
 };
 struct Probe {
     Rain* rain;
@@ -35,7 +36,7 @@ void cs_wet(uint3 id : SV_DispatchThreadID)
     s.metallic = a.color_metallic.a;
     s.roughness = a.rough_porosity_grain_around.x;
     s.n = a.facing_footprint.xyz;
-    s.finish = kSkin;
+    s.finish = a.tangent.w == 1 ? kBare : kSkin;
     WetPlace p;
     p.position = a.position_kind.xyz;
     p.facing = a.facing_footprint.xyz;
@@ -50,4 +51,5 @@ void cs_wet(uint3 id : SV_DispatchThreadID)
     else if (probe.rain->wet > 0) wetted(s, *probe.rain, p);
     probe.answers[i].color_metallic = float4(s.base_color, s.metallic);
     probe.answers[i].normal_roughness = float4(s.n, s.roughness);
+    probe.answers[i].bare = float4(s.finish == kBare ? 1 : 0, 0, 0, 0);
 }
