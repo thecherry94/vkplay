@@ -7,7 +7,8 @@ import water;
 import wet;
 
 // Deliberate mistakes (--set break=N).
-static const uint kStonesStayDry = 1003;    // neither water nor waves change them
+static const uint kStonesStayDry = 1003,    // neither water nor waves change them
+                  kNothingRunsUp = 1004;    // no wave comes further than the water
 
 // Small waves run up the shore, further than they are high; how far is known for smooth slopes (Hunt 1959): height * slope / sqrt(height / length). With 3.5 cm, 0.7 m and a slope of
 // 1 in 6 that is 2.6 cm, and one wave in fifty gets half as far again. Between stones water climbs a little by itself.
@@ -32,5 +33,12 @@ public void shore_on(inout Surface s, Water* w, float3 at, float porosity, uint 
     s.base_color = lerp(s.base_color, soaked_color(filled(s.base_color), mistake), into * wetness);
     s.roughness = min(s.roughness, lerp(s.roughness, 0.25, wetness));
     if (s.finish == kBare && wetness > 0.5) s.finish = kSkin;
+    // What the last wave has left on it: a film, as smooth as water, and some bubbles where it ends.
+    const float film = surf_runs_up(w, at.xz) - above;
+    if (film > 0 && mistake != kNothingRunsUp) {
+        s.roughness = min(s.roughness, lerp(0.25, 0.07, smoothstep(0, 0.004, film)));
+        const float bubbles = foam_noise(at.xz * 160, 216).x * foam_noise(at.xz * 23, 217).y;
+        s.base_color = lerp(s.base_color, float3(0.75), (1 - smoothstep(0.001, 0.005, film)) * smoothstep(0.28, 0.5, bubbles) * 0.8);
+    }
 }
 // book-end: wet-stone

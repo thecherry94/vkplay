@@ -210,11 +210,25 @@ bool write_lake(const std::filesystem::path& dir)
             depths[static_cast<size_t>(z) * kWide + static_cast<size_t>(x)] = static_cast<uint8_t>(std::clamp((kLevel - (on_bank(at) > 0.5f ? ground_height(at) : mesh_height(at))) * 20.0f, 0.0f, 255.0f));
         }
     }
+    // The shore that is finely made: how high the ground is, -0.51 to 0.1275 m, and which way it rises, both without what is smaller than a wave.
+    constexpr int kEdge = 1024;
+    const vec2 edge_low(kBank.x - kBankWide, kBank.y - 14), edge_size(2 * kBankWide, 20);
+    std::vector<uint8_t> edge(static_cast<size_t>(kEdge) * kEdge * 4, 255);
+    for (int z = 0; z < kEdge; ++z) {
+        for (int x = 0; x < kEdge; ++x) {
+            const vec2 at = edge_low + (vec2(x, z) + 0.5f) / static_cast<float>(kEdge) * edge_size, e(0.6f, 0), f(0, 0.6f);
+            const vec2 up = glm::normalize(vec2(ground_height(at + e) - ground_height(at - e), ground_height(at + f) - ground_height(at - f)) + vec2(0, 1e-4f));
+            uint8_t* const to = &edge[(static_cast<size_t>(z) * kEdge + static_cast<size_t>(x)) * 4];
+            const auto byte = [](float v) { return static_cast<uint8_t>(std::clamp(v * 255 + 0.5f, 0.0f, 255.0f)); };
+            to[0] = byte((ground_height(at) - kLevel + 0.51f) / 0.6375f), to[1] = byte(0.5f + 0.5f * up.x), to[2] = byte(0.5f + 0.5f * up.y);
+        }
+    }
+    if (!write_png(dir / "shore.png", kEdge, kEdge, edge.data())) return false;
     std::vector<uint8_t> rgba(depths.size() * 4, 255);
     for (size_t i = 0; i < depths.size(); ++i) rgba[4 * i] = rgba[4 * i + 1] = rgba[4 * i + 2] = depths[i];
     if (!write_png(dir / "depths.png", kWide, kDeep, rgba.data())) return false;
-    std::ofstream(dir / "water.txt", std::ios::binary) << std::format("# The lake (src/base/water.h). Written by make_land.\npool {:g} {:g} {:g} {:g} {:g} {:g}\nwind 4 330 400\nbody 0.004 0.020 0.017\ndepths {:g} {:g} {:g} {:g}\n",
-                                                                     kLow.x, kLow.y, kHigh.x, kHigh.y, kLevel, kDeepest, kLow.x, kLow.y, size.x, size.y);
+    std::ofstream(dir / "water.txt", std::ios::binary) << std::format("# The lake (src/base/water.h). Written by make_land.\npool {:g} {:g} {:g} {:g} {:g} {:g}\nwind 4 330 400\nbody 0.004 0.020 0.017\ndepths {:g} {:g} {:g} {:g}\nedge {:g} {:g} {:g} {:g}\n",
+                                                                     kLow.x, kLow.y, kHigh.x, kHigh.y, kLevel, kDeepest, kLow.x, kLow.y, size.x, size.y, edge_low.x, edge_low.y, edge_size.x, edge_size.y);
     struct Pose { const char* name; vec2 at; float eye, yaw, pitch; const char* what; };
     static constexpr Pose poses[] = {{"shore", {-450, -369}, 1.7f, 0, -7, "at the water, looking across it"}, {"feet", {-450, -369}, 1.7f, 20, -32, "the ground through the water"},
                                      {"west", {-450, -369}, 1.7f, 62, -4, "along the lake, to where the sun sets"}, {"above", {-455, -235}, 4, 0, -5, "from the slope behind the shore"},

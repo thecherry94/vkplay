@@ -42,7 +42,7 @@ struct Push {
 struct Globals {
     const Push* push;
     void* waves[2];
-    void *along, *shore, *away, *between, *depths, *around, *far_and_wide;
+    void *along, *shore, *away, *between, *depths, *around, *far_and_wide, *edge;
     const void* frame;
     void* gbuffer[5];
 };
@@ -86,7 +86,7 @@ std::vector<Answer> ask(const WaterData& water, const Sky& sky, const std::vecto
 {
     std::vector<Answer> answers(questions.size());
     const Push push = {&water, questions.data(), answers.data(), sky.ref, static_cast<uint32_t>(questions.size()), mistake};
-    alignas(16) const float frame[24] = {};         // no panorama
+    alignas(16) const float frame[28] = {};         // no panorama
     Globals globals = {};
     globals.push = &push;
     globals.frame = frame;

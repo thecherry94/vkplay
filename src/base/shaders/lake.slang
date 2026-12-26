@@ -16,6 +16,7 @@ public struct LakeFrame {
     public float4 next_shore;       // and the one that is being made
     public uint4 turn;              // x: which of its columns are looked at now, y: every how many-th; z: number of the frame; w: deliberate mistake
     public float4 depths;           // the map of depths: x, z of its corner, 1 / its size in metres; all 0: there is none
+    public float4 edge;             // the map of the shore, finer: likewise
     public float4 more;             // x: 1 = the guides of Ray Reconstruction are wanted; y: so many pixels wide is what the network is shown of the waves
     public Water* water;
     public MotionCamera* motion;
@@ -28,6 +29,7 @@ public struct LakeFrame {
 [[vk::binding(35, 1)]] Texture2D<float4> depth_map;                 // r: 0 to 1 for 0 to DEEPEST metres
 [[vk::binding(45, 1)]] Texture2D<float4> around;                    // lake_around.slang: sky and shore together, with coarser levels
 [[vk::binding(46, 1)]] SamplerState far_and_wide;                   // repeats sideways, 16 times anisotropic
+[[vk::binding(49, 1)]] Texture2D<float4> edge_map;                  // r: 0 to 1 for EDGE_LOWEST to EDGE_HIGHEST metres above the water; gb: which way it rises, 0.5 = 0
 [[vk::binding(36, 1)]] public ConstantBuffer<LakeFrame, ScalarDataLayout> the_lake;
 
 public static const float DEEPEST = 12.75;
@@ -37,6 +39,26 @@ public static const float SHORE_RISES = 0.5236;                     // the panor
 // Everything about the waves is told along the wind and across: there the slopes along and those across have nothing to do with each other.
 public float3 to_wind(float2 wind, float3 d) { return float3(dot(d.xz, wind), d.y, wind.x * d.z - wind.y * d.x); }
 public float3 from_wind(float2 wind, float3 d) { return float3(wind.x * d.x - wind.y * d.z, d.y, wind.y * d.x + wind.x * d.z); }
+
+// book-begin: surf-seen
+static const float EDGE_LOWEST = -0.51, EDGE_HIGHEST = 0.1275;
+// Adds the waves that reach the shore. The shallower, the higher and the shorter: Green's law, until they are too steep to stand.
+void add_surf(Water* w, float2 at, float across, inout WavesSeen s)
+{
+    const float2 place = (at - the_lake.edge.xy) * the_lake.edge.zw;
+    if (!(w.surf.y > 0) || !all(place > 0) || !all(place < 1)) return;
+    const float4 there = edge_map.SampleLevel(between_texels, place, 0);
+    const float deep = -lerp(EDGE_LOWEST, EDGE_HIGHEST, there.r);
+    if (deep <= 0.002 || deep > 0.45) return;
+    const float per_metre = SURF_BEAT / sqrt(GRAVITY * deep), high = min(surf_height(w, at) * sqrt(sqrt(0.3 / deep)), 0.4 * deep) * smoothstep(0.45, 0.2, deep);
+    const float phase = surf_phase(w, at, deep), steep = high * per_metre;
+    // What a pixel covers more than one of is no slope any more.
+    const float left = exp(-0.125 * across * per_metre * across * per_metre);
+    const float2 wind = w.wind.xy, rises = there.gb * 2 - 1, up = float2(dot(rises, wind), wind.x * rises.y - wind.y * rises.x);
+    s.mean += up * (steep * left * (cos(phase) + 0.35 * cos(2 * phase)));          // with a sharp crest
+    s.lost += up * up * (0.5 * steep * steep * (1 - left * left));
+}
+// book-end: surf-seen
 
 // book-begin: waves-seen
 public struct WavesSeen {
@@ -59,6 +81,7 @@ public WavesSeen waves_seen(Water* w, float2 at, float3 v, float wide, float col
     const float much = breeze(w, at, wide / max(v.y, 1e-3));
     s.mean *= much;
     s.lost *= much * much;
+    add_surf(w, at, wide / max(v.y, 0.05), s);
     return s;
 }
 // book-end: waves-seen

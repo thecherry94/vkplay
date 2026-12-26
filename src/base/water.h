@@ -30,8 +30,9 @@ struct Pool {
     LakeWind wind;
     glm::vec3 body = {};            // share of daylight that deep water gives back
     glm::vec4 depths = {};          // where depths.png beside the model lies: x and z of its corner, its size, metres; brightness 0 to 1 for 0 to 12.75 m
+    glm::vec4 edge = {};            // likewise shore.png, a finer map where people come to the water: red: height of the ground, 0 to 1 for -0.51 to 0.1275 m; green and blue: which way it rises
 };
-// Lines `pool x0 z0 x1 z1 level bottom`, `fall x z strength foam from` and `swell slope`; for a lake `wind speed from fetch`, `body r g b` and `depths x z width height`. # starts a comment.
+// Lines `pool x0 z0 x1 z1 level bottom`, `fall x z strength foam from` and `swell slope`; for a lake `wind speed from fetch`, `body r g b` `depths x z width height` and `edge x z width height`. # starts a comment.
 // On false, `line` is the one that is wrong (0: the file as a whole), and `pool` stays as it was.
 bool parse_pool(std::string_view text, Pool& pool, uint32_t& line);
 // That of a model: from water.txt in its folder. None if there is no such file, or (with a warning) if it is damaged.
@@ -56,7 +57,8 @@ struct WaterData {
     glm::vec4 swell[kSwell] = {};               // 2 pi / length along x and z, slope, phase
     glm::vec4 churn = {};                       // x: seconds, for foam and stream; starts again after 45 minutes; y: from which height the stream falls; z: what mark_pool returns
     glm::vec4 lake = {}, wind = {}, body = {};  // what each number is: water.slang
-    VkDeviceAddress slopes = 0, unused = 0;
+    VkDeviceAddress slopes = 0;
+    glm::vec2 surf = {};
 };
 // clock: seconds. The same clock, the same water. waves: false: it lies still.
 WaterData water_at(const Pool& pool, const MaterialData& material, double clock, bool waves);

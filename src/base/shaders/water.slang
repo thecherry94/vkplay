@@ -24,7 +24,7 @@ public struct Water {
     public float4 wind;                     // xy: where it blows to, x and z; zw: 1 / size of the two maps of waves, metres
     public float4 body;                     // rgb: share of daylight that deep water gives back; w: variance of slopes that the sun's own width stands for
     public float2* slopes;                  // the maps as numbers: wave_slopes in base/wind_waves.h
-    public uint2 unused;
+    public float2 surf;                     // seconds, of what follows; and how high the waves are that reach the shore, metres from the middle to the crest: 0: none do
 };
 public bool is_lake(Water* w) { return w.lake.x > 0; }
 
@@ -181,6 +181,21 @@ public float breeze(Water* w, float2 at, float reach)
     return lerp(0.30, 1.25, lerp(here, 0.5, saturate(reach / 25)));
 }
 // book-end: breeze
+
+// book-begin: surf
+// The small waves that reach the shore. Where it is shallow a wave is as fast as the root of gravity times depth. On an even slope the way to the edge therefore takes 2 sqrt(depth / gravity) / slope
+// seconds, and that is all one has to know: crests that will arrive at the same time stand where the water is equally deep. So they turn towards the shore by themselves, as real ones do.
+public static const float SURF_BEAT = 9.42477796, SURF_FALLS = 1.0 / 18, GRAVITY = 9.81;      // three waves in two seconds: a whole number of them in 512 seconds, after which the clock begins again
+public float surf_phase(Water* w, float2 at, float deep) { return SURF_BEAT * (w.surf.x + 2 * sqrt(max(deep, 0) / GRAVITY) / SURF_FALLS) + 9 * foam_noise(at / 2.6, 214).x; }
+// Some are higher than others, and not everywhere at the same time.
+public float surf_height(Water* w, float2 at) { return w.surf.y * (0.35 + 1.1 * foam_noise(at / 1.7 + float2(0.23, -0.31) * w.surf.x, 215).x); }
+// How far up the last one has come: metres above the level. It comes fast and goes slowly.
+public float surf_runs_up(Water* w, float2 at)
+{
+    const float beat = frac(surf_phase(w, at, 0) / 6.2831853), up = beat < 0.35 ? beat / 0.35 : (1 - beat) / 0.65;
+    return 2.6 * surf_height(w, at) * up * (2 - up);
+}
+// book-end: surf
 
 // The water's own colour, for a way of so many metres to what is seen in it. daylight: on a level square metre.
 public float3 lake_body(Water* w, float3 daylight, float metres) { return w.body.rgb * daylight / 3.14159265 * (1 - absorbed(w.clearness.rgb, 1.5 * metres, 0)); }

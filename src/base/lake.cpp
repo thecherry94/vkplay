@@ -6,6 +6,7 @@
 #include "base/image_io.h"
 #include "base/layouts.h"
 #include "base/log.h"
+#include "base/platform.h"
 #include "base/vk_util.h"
 
 #include <algorithm>
@@ -19,16 +20,16 @@ namespace {
 
 // The bindings of set 1: up to 29 those of realtime_paths.slang, from 30 on those of lake.slang and lake_paths.slang.
 enum : uint32_t { kWorld = 6, kDiffuseLight = 7, kMirrorColor = 17, kMirrorDirect = 18, kSheets = 28, kFrame = 29,
-                  kWaveMap = 30, kAlong = 31, kFarShore = 32, kFarAway = 33, kBetween = 34, kDepths = 35, kLake = 36, kFirstGuide = 37, kShoreLight = 42, kShoreAway = 43, kAfter = 44, kAround = 45, kFarAndWide = 46, kCalm = 47, kAroundLevel = 48 };
+                  kWaveMap = 30, kAlong = 31, kFarShore = 32, kFarAway = 33, kBetween = 34, kDepths = 35, kLake = 36, kFirstGuide = 37, kShoreLight = 42, kShoreAway = 43, kAfter = 44, kAround = 45, kFarAndWide = 46, kCalm = 47, kAroundLevel = 48, kEdge = 49 };
 
 // Must match LakeFrame in shaders/lake.slang.
 struct LakeFrame {
     glm::vec4 shore, next_shore;
     glm::uvec4 turn;
-    glm::vec4 depths, more;
+    glm::vec4 depths, edge, more;
     VkDeviceAddress water, motion;
 };
-static_assert(sizeof(LakeFrame) == 96);
+static_assert(sizeof(LakeFrame) == 112);
 // Must match AfterFrame in shaders/lake_after.slang.
 struct AfterFrame {
     ViewRays whole, drawn;
@@ -55,9 +56,9 @@ std::array<const GpuImage*, 5> guide_images(const Lake& lake, const Guides* g)
 
 // What both passes read of the lake itself.
 struct LakeEntries {
-    VkDescriptorImageInfo maps[kWaveMaps], along, shore, away, between, depths;
+    VkDescriptorImageInfo maps[kWaveMaps], along, shore, away, between, depths, edge;
     VkDescriptorBufferInfo frame;
-    std::array<VkWriteDescriptorSet, 7> entries;
+    std::array<VkWriteDescriptorSet, 8> entries;
     LakeEntries(const Lake& lake, uint32_t slot)
     {
         constexpr VkImageLayout kRead = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
@@ -67,10 +68,11 @@ struct LakeEntries {
         shore = {.imageView = lake.shore[lake.shown].view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL};
         away = {.imageView = lake.shore_away[lake.shown].view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL};
         depths = {.imageView = lake.depths.view, .imageLayout = kRead};
+        edge = {.imageView = lake.edge.view, .imageLayout = kRead};
         frame = {.buffer = lake.frames[slot].buffer, .range = sizeof(LakeFrame)};
         entries = {image_entry(kWaveMap, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, maps[0]), image_entry(kAlong, VK_DESCRIPTOR_TYPE_SAMPLER, along), image_entry(kFarShore, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, shore),
                    image_entry(kFarAway, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, away), image_entry(kBetween, VK_DESCRIPTOR_TYPE_SAMPLER, between), image_entry(kDepths, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, depths),
-                   uniform_entry(kLake, frame)};
+                   image_entry(kEdge, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, edge), uniform_entry(kLake, frame)};
         entries[0].descriptorCount = kWaveMaps;
     }
     LakeEntries(const LakeEntries&) = delete;       // the entries point into this one
@@ -80,21 +82,23 @@ std::vector<VkDescriptorSetLayoutBinding> lake_bindings()
 {
     std::vector<VkDescriptorSetLayoutBinding> b = {set_binding(kWaveMap, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE), set_binding(kAlong, VK_DESCRIPTOR_TYPE_SAMPLER), set_binding(kFarShore, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE),
                                                    set_binding(kFarAway, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE), set_binding(kBetween, VK_DESCRIPTOR_TYPE_SAMPLER), set_binding(kDepths, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE),
-                                                   pass_frame_binding(kLake)};
+                                                   set_binding(kEdge, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE), pass_frame_binding(kLake)};
     b[0].descriptorCount = kWaveMaps;
     return b;
 }
 
-bool read_depths(Gpu& gpu, const Pool& pool, const std::filesystem::path& model, Lake& out)
+// A map beside the model, and where it lies: x, z, 1 / its size. Without it `instead` is everywhere, and all of that is 0.
+bool read_map(Gpu& gpu, const std::filesystem::path& file, const glm::vec4& lies, uint8_t instead, GpuImage& out, glm::vec4& place)
 {
-    const std::filesystem::path file = model.parent_path() / "depths.png";
-    if (pool.depths.z > 0 && texture_load(gpu, file, out.depths)) {
-        out.depths_place = {pool.depths.x, pool.depths.y, 1 / pool.depths.z, 1 / pool.depths.w};
+    uint32_t width = 0, height = 0;
+    std::vector<uint8_t> rgba;
+    if (lies.z > 0 && read_image(file, width, height, rgba) && texture_create(gpu, rgba.data(), width, height, out, false)) {        // numbers, not colours
+        place = {lies.x, lies.y, 1 / lies.z, 1 / lies.w};
         return true;
     }
-    if (pool.depths.z > 0) log_warn("the lake has no map of its depths, so its ground is looked for everywhere");
-    const uint8_t deepest[4] = {255, 255, 255, 255};
-    return texture_create(gpu, deepest, 1, 1, out.depths, false);
+    if (lies.z > 0) log_warn("the lake does without {}", path_text(file.filename()));
+    const uint8_t all[4] = {instead, instead, instead, 255};
+    return texture_create(gpu, all, 1, 1, out, false);
 }
 
 VkPipeline pipeline_for(Gpu& gpu, const Lake& lake, std::map<uint32_t, VkPipeline>& pipelines, uint32_t features, const char* entry)
@@ -107,7 +111,10 @@ VkPipeline pipeline_for(Gpu& gpu, const Lake& lake, std::map<uint32_t, VkPipelin
 
 bool lake_create(Gpu& gpu, VkDescriptorSetLayout textures, const Pool& pool, const std::filesystem::path& model, Lake& out)
 {
-    if (!wind_waves_create(gpu, pool.wind, out.waves) || !sampler_create(gpu, out.along) || !picture_sampler_create(gpu, out.between) || !read_depths(gpu, pool, model, out)) return false;
+    if (!wind_waves_create(gpu, pool.wind, out.waves) || !sampler_create(gpu, out.along) || !picture_sampler_create(gpu, out.between) ||
+        !read_map(gpu, model.parent_path() / "depths.png", pool.depths, 255, out.depths, out.depths_place) || !read_map(gpu, model.parent_path() / "shore.png", pool.edge, 0, out.edge, out.edge_place)) {
+        return false;
+    }
     const VkImageUsageFlags usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
     for (uint32_t i = 0; i < 2; ++i) {
         if (!image_create(gpu, {.extent = kFarShoreSize, .format = VK_FORMAT_R16G16B16A16_SFLOAT, .usage = usage}, out.shore[i]) ||
@@ -185,7 +192,7 @@ void lake_destroy(Gpu& gpu, Lake& lake)
         buffer_destroy(gpu, lake.frames[i]);
         buffer_destroy(gpu, lake.after_frames[i]);
     }
-    for (GpuImage* image : {&lake.shore[0], &lake.shore[1], &lake.shore_away[0], &lake.shore_away[1], &lake.nothing, &lake.depths, &lake.around, &lake.calm}) image_destroy(gpu, *image);
+    for (GpuImage* image : {&lake.shore[0], &lake.shore[1], &lake.shore_away[0], &lake.shore_away[1], &lake.nothing, &lake.depths, &lake.edge, &lake.around, &lake.calm}) image_destroy(gpu, *image);
     lake = {};
 }
 
@@ -236,6 +243,7 @@ void lake_light(Gpu& gpu, Lake& lake, const LakeNow& now, const RealtimePaths& p
         .next_shore = {other.x, other.y, 0, kFarShoreFrom},
         .turn = {whole ? 0 : lake.turn, whole ? 1 : kFarShoreTurns, now.number, now.mistake},
         .depths = lake.depths_place,
+        .edge = lake.edge_place,
         .more = {guides ? 1.0f : 0.0f, kCalmer, 0, 0},
         .water = scene.water,
         .motion = motion,

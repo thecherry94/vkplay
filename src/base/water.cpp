@@ -59,8 +59,8 @@ bool parse_pool(std::string_view text, Pool& pool, uint32_t& line)
             out.body = {v[0], v[1], v[2]};
             return within(v[0], 0, 1) && within(v[1], 0, 1) && within(v[2], 0, 1);
         }
-        if (name == "depths" && count == 4) {
-            out.depths = {v[0], v[1], v[2], v[3]};
+        if ((name == "depths" || name == "edge") && count == 4) {
+            (name == "edge" ? out.edge : out.depths) = {v[0], v[1], v[2], v[3]};
             return within(v[2], 1, 10000) && within(v[3], 1, 10000);
         }
         if (name == "fall" && count == 5) {
@@ -145,6 +145,8 @@ WaterData water_at(const Pool& pool, const MaterialData& material, double clock,
         const glm::vec2 to = blows_to(pool.wind), drift = to * static_cast<float>(std::fmod(0.35 * pool.wind.speed * clock, 1e5));
         w.lake = {1, 0, drift};
         w.wind = {to, 1 / kWaveMapSize[0], 1 / kWaveMapSize[1]};
+        const double high = 0.0016 * std::sqrt(9.81 * pool.wind.fetch) * pool.wind.speed / 9.81;      // of the waves, by JONSWAP
+        w.surf = {static_cast<float>(std::fmod(std::max(clock, 0.0), kWavesRepeat)), waves ? static_cast<float>(0.3 * high) : 0.0f};
         w.body = {pool.body, 1.4e-6f};          // the sun is a quarter of a degree wide to each side, and a facet has to lean by half of that
     }
     const double depth = pool.level - pool.bottom;

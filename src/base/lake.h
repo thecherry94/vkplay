@@ -35,8 +35,8 @@ struct Lake {
     GpuImage shore[2], shore_away[2], nothing;              // `nothing`: stands where a guide is not wanted
     glm::vec3 taken[2] = {};                                // x, z of where each panorama was taken from; 1: it is complete
     uint32_t in_use = 0, turn = 0, shown = 0;               // the one that is mirrored next, which columns come next, and the one that this frame mirrors
-    GpuImage depths;
-    glm::vec4 depths_place = {};                            // LakeFrame::depths
+    GpuImage depths, edge;
+    glm::vec4 depths_place = {}, edge_place = {};           // LakeFrame::depths and edge
     bool fresh = true, fresh_size = true;
 };
 // model: the file the scene comes from; beside it may lie depths.png, told of in water.txt.
