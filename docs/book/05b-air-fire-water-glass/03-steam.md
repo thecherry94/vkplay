@@ -44,10 +44,13 @@ enters and leaves such a cone is a quadratic equation, so all 16 steps fall
 where there can be steam.
 
 **The billows** are **value noise**: random numbers on the corners of a grid with
-a smooth passage between them. The grid rises with the clock, and the higher, the
-more of the noise counts as a hole: the column tears into single wisps. The random
+a smooth passage between them, once coarse and once three times as fine. The grid rises with the clock. Where the noise is
+low there is a hole, and the higher in the column and the closer to its side, the more of the noise counts as low. So the column tears into single wisps above, and
+its outline is torn as well: nowhere does one see the cone it is made of. The random
 numbers come from whole numbers only, which no GPU rounds, and they repeat after
 128 cells, so that after days the position in the grid is still exact.
+
+**Thinner close by.** Steam within 4 metres of the camera counts for less, down to nothing right before it. That is not nature but film. Whoever stands in real steam turns the head, blinks, and has two eyes. A picture has nothing but one flat colour from edge to edge.
 
 **How long light is remembered.** The light in a cell is what the drops there turn
 *towards the camera*. So it holds as long as one sees the plume from about the
@@ -100,13 +103,13 @@ takes 3000 steps:
 | What | Result |
 |------|--------|
 | a calm column through its middle, for which there is a formula | 0.5391 gets through, 0.5395 is right |
-| billows from five sides, from above and from inside, at three moments, one after eleven days | at most 0.004 off on average; 0.16 in single pixels that look down the whole column |
-| white steam in white light | invisible within 0.0003 |
+| billows from five sides, from above and from inside, at three moments, one after eleven days | at most 0.003 off on average; 0.07 in single pixels that look down the whole column |
+| white steam in white light | invisible within 0.0002 |
 | the same in white fog | within 0.0034 |
 | half in the shade of a box | 0.0012 off |
-| thick fog in the shade in front of steam in the sun | 0.0023 off |
+| thick fog in the shade in front of steam in the sun | 0.0012 off |
 | two lamps | all pixels together within 1 % |
-| walking past two lamps' light at 1.4 m/s, 1.5 m away | 12 % off, 4 % when standing |
+| walking past two lamps' light at 1.4 m/s, 1.5 m away | 12 % off, 6 % when standing |
 | the lane, clock held, change per frame in blocks of 8×8 pixels | 0.22 of 255 over the cart, 0.08 over the manhole cover |
 
 **On the GPU.** All tests `steam_gpu_*` pass on the RTX 2000 Ada. Times in ms in the moving lane, 1920×1080 from
@@ -125,12 +128,13 @@ of the threads. It is still a pass with far too few of them, and now runs [besid
 
 | `break=` | Mistake | How it shows |
 |---|---|---|
-| 151 | steam is seen through walls | up to 0.17 off |
-| 152 | the fog in front of steam is forgotten | 0.0093 instead of 0.0023 off |
-| 153 | billows do not rise with the clock | 0.081 instead of 0.004 off |
-| 154 | light is remembered however the camera moves | 47 % instead of 12 % off when walking past |
+| 151 | steam is seen through walls | up to 0.21 off |
+| 152 | the fog in front of steam is forgotten | 0.0045 instead of 0.0012 off |
+| 153 | billows do not rise with the clock | 0.054 instead of 0.003 off |
+| 154 | light is remembered however the camera moves | 43 % instead of 12 % off when walking past |
+| 684 | steam right before the camera is as dense as anywhere | 0.012 instead of 0.003 off |
 | 171 | light that has changed is remembered, as in the [fog](02-light-in-the-air.md) | 95 % of the old light in the first frame, instead of none |
-| 566 | nobody looks after plumes that are not in the picture | 39 % instead of 3 % off when one has walked and turns round |
+| 566 | nobody looks after plumes that are not in the picture | 37 % instead of 5 % off when one has walked and turns round |
 
 ## What went wrong
 
@@ -146,6 +150,14 @@ another one. The comparison of the two is what found it.
 1.96 ms. Each step looked up four noises, two of them only for the slow swaying of the
 column, and every noise stirred its eight corners one by one. Now sines sway the column, and
 the corners share what they have in common: about a fifth of the work.
+
+**A veil with an edge.** From across the street our steam was fine. A stranger stood 2.8 metres before the plume in the long street: it "covers a quarter of the picture in even pink and ends in a visible line". Both came from the same two lines of the shader. Where a billow filled the lower part of that column, less than 1 % of the light behind it got through. So all of it was one colour, that of the neon sign beside it.
+And at its side the column got thinner by a smooth factor, the same all around, with the holes of the noise laid over it. That is a cone with an edge. Now the side does not get thinner; there are more holes in it. The noise is finer, and its densest billows are a third thinner than they were.
+
+{{figure: figures/05-steam-veil.png}}
+
+    scripts/dev.sh show town --flight out/veil.txt --set time=100 --set time=-1@1 --frames 90 --screenshot out/veil.png
+    (its lower right corner; out/veil.txt has two lines, `0 37.1 1.62 -49.6 -6 1` and the same at 100)
 
 **A lamp inside the steam.** The tube below the canopy of the food cart hangs in the top of
 the plume. Light grows with one over the square of the distance, and in a cell with a lamp in

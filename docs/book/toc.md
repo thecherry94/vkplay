@@ -110,7 +110,8 @@
 5. [Somebody walks](06-moving-worlds/05-somebody-walks.md)
 6. [A street full of people](06-moving-worlds/06-a-street-full-of-people.md)
 7. [Faces that live](06-moving-worlds/07-faces.md)
-8. [Wind over land](06-moving-worlds/08-wind-over-land.md)
+8. [Clothes with folds](06-moving-worlds/08-clothes-with-folds.md)
+9. [Wind over land](06-moving-worlds/09-wind-over-land.md)
 
 ## Part 7 — Large worlds
 

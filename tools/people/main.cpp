@@ -1,7 +1,8 @@
 // Writes a cast for the streets (base/people.h): <out>/people.gltf with people from the Microsoft Rocketbox library, their
 // recorded movements and a few umbrellas of ours.
-//   make_people <rocketbox> <out>
+//   make_people <rocketbox> <out> [folds=all|<body>] [break=N]
 // <rocketbox>: what scripts/fetch-people.cmake has fetched, under the MIT licence. <out> must not be committed.
+// folds: writes nothing, only asks whether the folds of everybody's clothes, or of one, are right in all movements (folds.h). break: a deliberate mistake of these.
 //
 // All men of the library stand on one skeleton, all women on another, and every movement was recorded for one of the two. So
 // a movement is stored once, for everybody it fits. Joints that the renderer looks for get names of ours:
@@ -9,6 +10,7 @@
 #include "../night_alley/alley.h"
 #include "../paint.h"
 #include "../person.h"
+#include "folds.h"
 #include "hair.h"
 #include "soles.h"
 
@@ -34,12 +36,13 @@ struct Body {
     const char* name;                  // as people.txt calls it
     const char* folder;                // in the library
     bool woman, cap = false;           // a woollen cap, painted on the head
+    bool bare_legs = false;
 };
 constexpr Body kBodies[] = {
     {"man_hood", "Male_Adult_18", false},     {"man_curls", "Male_Adult_04", false},   {"man_jacket", "Male_Adult_07", false},   {"man_vest", "Male_Adult_05", false},
     {"man_suit", "Business_Male_02", false},  {"man_beard", "Delivery_Male_01", false, true}, {"man_denim", "Male_Adult_12", false},   {"woman_leather", "Female_Adult_04", true},
     {"woman_coat", "Female_Adult_09", true},  {"woman_knit", "Female_Adult_14", true}, {"woman_boots", "Female_Adult_07", true}, {"woman_glasses", "Business_Female_02", true},
-    {"woman_skirt", "Business_Female_03", true}, {"woman_cook", "Chef_Female_01", true},
+    {"woman_skirt", "Business_Female_03", true, false, true}, {"woman_cook", "Chef_Female_01", true},
 };
 // For men and women alike; the library puts m_ or f_ before.
 constexpr const char* kMovements[] = {
@@ -56,6 +59,8 @@ constexpr const char* kMovements[] = {
     // For their left arm alone.
     "umbrella_idle_01", "umbrella_idle_02",
 };
+
+uint32_t g_break = 0;                  // a deliberate mistake, see folds.h
 
 std::string our_name(const std::string& joint, bool woman)
 {
@@ -111,13 +116,42 @@ fs::path picture_file(const fs::path& folder, std::string part, const std::strin
     return folder / (part + "_" + kind + "_a.tga");
 }
 
+struct SkinPictures {
+    PersonPicture color, relief, shine;
+};
+std::optional<SkinPictures> read_pictures(const fs::path& folder, const std::string& part)
+{
+    auto color = read_tga(picture_file(folder, part, "color")), relief = read_tga(picture_file(folder, part, "normal")), shine = read_tga(picture_file(folder, part, "specular"));
+    if (!color || !relief || !shine) return std::nullopt;
+    if (relief->width != relief->height || color->width != relief->width || color->height != relief->height) { std::printf("%s: its pictures are not square and of one size\n", part.c_str()); return std::nullopt; }
+    return SkinPictures{halved(*color, true), halved(*relief, false), halved(*shine, false)};
+}
+
+// Pieces of a relief that are upside down are put right, if they shall be. Returns how many still are. Only those of so many pixels are asked.
+size_t check_relief(const std::string& name, const MeshData& mesh, PersonPicture& relief, size_t pixels, bool repair)
+{
+    const Pattern pattern = pattern_of(mesh, relief.width);
+    std::vector<size_t> size(pattern.pieces, 0);
+    for (const uint16_t piece : pattern.of_pixel) if (piece) ++size[piece - 1u];
+    const auto look = [&] {
+        std::vector<float> up = upright(pattern, relief.rgba);
+        for (size_t p = 0; p < up.size(); ++p) if (size[p] < pixels) up[p] = 0;
+        return up;
+    };
+    const auto wrong = [](const std::vector<float>& up) { return static_cast<size_t>(std::count_if(up.begin(), up.end(), [](float u) { return u < kUpsideDown; })); };
+    const std::vector<float> up = look();
+    if (wrong(up) == 0) return 0;
+    if (repair && g_break != kBreakUpsideDown) put_upright(pattern, up, relief.rgba);
+    const size_t left = wrong(look());
+    std::printf("%s: %zu of %u pieces of its relief are upside down, %s\n", name.c_str(), wrong(up), pattern.pieces, left == 0 ? "put right" : "WARNING: and stay so");
+    return left;
+}
+
 // Colour, relief and roughness of a head or a body. What shines more is smoother; eyes are wet.
 // `wet`: the same once more, soaked. `hair`: where the picture shows some, which is dull; for each pixel, as in hair.h.
-bool skin_pictures(const Person& person, const PersonPart& part, const fs::path& folder, const std::string& name, vec2 rough_smooth, bool wet, std::vector<float>* hair = nullptr, bool cap = false)
+bool skin_pictures(const Person& person, const PersonPart& part, const SkinPictures& pictures, const std::string& name, vec2 rough_smooth, bool wet, std::vector<float>* hair = nullptr, bool cap = false)
 {
-    auto color = read_tga(picture_file(folder, part.material, "color")), relief = read_tga(picture_file(folder, part.material, "normal")), shine = read_tga(picture_file(folder, part.material, "specular"));
-    if (!color || !relief || !shine) return false;
-    *color = halved(*color, true), *relief = halved(*relief, false), *shine = halved(*shine, false);
+    const PersonPicture *color = &pictures.color, *relief = &pictures.relief, *shine = &pictures.shine;
     vec2 low(1e9f), high(-1e9f);       // where the eyeballs are in the picture
     for (size_t v = 0; v < part.mesh.vertices.size(); ++v) {
         const std::string& on = person.joints[static_cast<size_t>(part.holds[v].joints[0])].name;
@@ -175,6 +209,7 @@ struct Skeleton {
     std::array<Sole, 2> soles;
     JointPlaces passing;               // the pose in which walk_neutral begins, and others end or begin; as recorded
     std::optional<Shifts> walking;     // and what its soles need
+    std::vector<std::pair<std::string, JointPlaces>> poses;      // all there are, with the name of their movement
 };
 
 // Those triangles of a part for which `other` says so go to the second one. It is asked with the number of a triangle's first index.
@@ -211,11 +246,11 @@ bool is_hair(const std::vector<float>& hair, const PersonPart& head, size_t i)
 std::vector<std::string> kept;         // names of materials must outlive the table
 const char* keep(const std::string& name) { return kept.emplace_back(name).c_str(); }
 
-bool add_body(const Body& b, const fs::path& from, std::map<bool, Skeleton>& skeletons)
+// The person of a body, on the skeleton that all share.
+std::optional<Person> stand(const Body& b, const fs::path& from, std::map<bool, Skeleton>& skeletons)
 {
-    const fs::path folder = from / b.folder;
-    const std::optional<Person> person = read_person(folder / (std::string(b.folder) + ".fbx"));
-    if (!person) return false;
+    const std::optional<Person> person = read_person(from / b.folder / (std::string(b.folder) + ".fbx"));
+    if (!person) return std::nullopt;
     Skeleton& s = skeletons[b.woman];
     if (!s.person) {
         s.person = person;
@@ -228,22 +263,114 @@ bool add_body(const Body& b, const fs::path& from, std::map<bool, Skeleton>& ske
         s.soles = soles_of(*person);
     }
     // The same skeleton to the millimetre, or the movements would not fit.
-    if (person->joints.size() != s.person->joints.size()) { std::printf("%s has %zu joints\n", b.folder, person->joints.size()); return false; }
+    if (person->joints.size() != s.person->joints.size()) { std::printf("%s has %zu joints\n", b.folder, person->joints.size()); return std::nullopt; }
     for (size_t j = 0; j < person->joints.size(); ++j) {
         const PersonJoint &a = person->joints[j], &c = s.person->joints[j];
         float apart = 0;
         for (int k = 0; k < 4; ++k) apart = std::max(apart, glm::distance(a.bind[k], c.bind[k]));
-        if (a.name != c.name || a.above != c.above || apart > 0.002f) { std::printf("%s stands on another skeleton: '%s' is %.0f mm off\n", b.folder, a.name.c_str(), static_cast<double>(1000 * apart)); return false; }
+        if (a.name != c.name || a.above != c.above || apart > 0.002f) { std::printf("%s stands on another skeleton: '%s' is %.0f mm off\n", b.folder, a.name.c_str(), static_cast<double>(1000 * apart)); return std::nullopt; }
     }
+    return person;
+}
+
+// Whether a piece of the clothes is cloth: shoes keep their shape, and bare legs have no folds. Whose legs are bare stands in the list: a beige coat has the colour of skin, too.
+std::vector<char> cloth_pieces(const Body& b, const Person& person, const BentPart& clothes, const Pattern& pattern, const BentPart& hands, const PersonPicture& color)
+{
+    // The share of red and of green in the light of a pixel, and all of it; the middle one of a piece.
+    const auto usual = [&](const Pattern& p, uint32_t piece) {
+        std::array<std::vector<float>, 3> all;
+        for (size_t i = 0; i < p.of_pixel.size(); ++i) {
+            if (!p.of_pixel[i] || (piece != ~0u && p.of_pixel[i] != piece + 1)) continue;
+            vec3 c;
+            for (int k = 0; k < 3; ++k) c[k] = to_linear(static_cast<float>(color.rgba[4 * i + static_cast<size_t>(k)]) / 255);
+            const float sum = c.x + c.y + c.z + 1e-4f;
+            all[0].push_back(c.x / sum), all[1].push_back(c.y / sum), all[2].push_back(sum);
+        }
+        vec3 out(0);
+        for (size_t k = 0; k < 3; ++k) if (!all[k].empty()) std::nth_element(all[k].begin(), all[k].begin() + static_cast<ptrdiff_t>(all[k].size() / 2), all[k].end()), out[static_cast<int>(k)] = all[k][all[k].size() / 2];
+        return out;
+    };
+    const vec3 skin = usual(pattern_of(hands.mesh, pattern.side), ~0u);
+    std::vector<vec2> on_foot(pattern.pieces, vec2(0));
+    for (size_t i = 0; i < clothes.holds.size(); ++i) {
+        const std::string& on = person.joints[static_cast<size_t>(clothes.holds[i].joints[0])].name;
+        on_foot[pattern.of_corner[i]] += vec2(on.find("Foot") != std::string::npos || on.find("Toe") != std::string::npos, 1);
+    }
+    std::vector<char> out;
+    for (uint32_t p = 0; p < pattern.pieces; ++p) {
+        const vec3 c = usual(pattern, p);
+        const bool bare = b.bare_legs && glm::distance(vec2(c), vec2(skin)) < 0.085f && c.x > 0.95f * skin.x && c.z > 0.25f * skin.z;
+        out.push_back(!bare && on_foot[p].x < 0.5f * on_foot[p].y);
+    }
+    return out;
+}
+
+// Some of all poses, evenly.
+std::vector<Bends> some(const Skeleton& s, size_t count)
+{
+    std::vector<Bends> out;
+    for (size_t k = 0; k < count; ++k) out.push_back(bends_of(*s.person, s.poses[k * s.poses.size() / count].second));
+    return out;
+}
+
+// book-begin: fold-clothes
+// Gives cloth its folds. False: something worn below comes through what is worn above it.
+bool fold_clothes(const Body& b, const Person& person, const Skeleton& s, BentPart& clothes, const std::vector<const BentPart*>& others, const SkinPictures& pictures)
+{
+    constexpr size_t kToFit = 400, kToCheck = 1500;
+    constexpr float kMost = 0.003f;    // metres
+    const Pattern pattern = pattern_of(clothes.mesh, pictures.relief.width);
+    std::vector<float> height = heights(pattern, pictures.relief.rgba);
+    const std::vector<char> folds = cloth_pieces(b, person, clothes, pattern, *others.at(0), pictures.color);
+    // Hems and collars are rounded in the relief, but the library has given them a shape already: hardly more than a centimetre is left of anything.
+    constexpr float kHighest = 0.014f;
+    for (size_t i = 0; i < height.size(); ++i) height[i] = pattern.of_pixel[i] && folds[pattern.of_pixel[i] - 1u] ? kHighest * std::tanh(height[i] / kHighest) : 0;
+    const size_t before = clothes.mesh.indices.size() / 3;
+    Worn fitted = cut(clothes, pattern, folds, height, others, {.mistake = g_break}), worn;
+    const std::vector<Layered> layers = layers_of(fitted, g_break);
+    if (g_break != kBreakThrough) keep_apart(fitted, layers, some(s, kToFit));
+    const std::vector<Bends> to_check = some(s, kToCheck);
+    // Under a raised arm things lie on each other that did not in any pose the folds were made to fit. There they go.
+    Through through;
+    for (int round = 0; round < 8; ++round) {
+        worn = fitted;
+        const std::vector<Through> all = comes_through(worn, shape(worn), layers, to_check);
+        through = all[0];
+        if (through.metres < 0.5f * kMost || g_break == kBreakThrough) break;
+        for (const Through& t : all) if (t.metres > 0.5f * kMost) flatten(fitted, t);
+    }
+    const auto [in, out] = std::minmax_element(worn.height.begin(), worn.height.end());
+    const vec2 most(*in, *out);
+    std::printf("%s: clothes of %zu triangles, %zu with folds from %.1f to %.1f mm; the most that comes through is %.1f mm", b.name, before, worn.triangles, static_cast<double>(1000 * most.x), static_cast<double>(1000 * most.y), static_cast<double>(1000 * through.metres));
+    if (through.metres > 0.0005f) std::printf(", %.2f m up, in %s", static_cast<double>(worn.part.mesh.vertices[through.corner].position.y), s.poses[through.pose * s.poses.size() / kToCheck].first.c_str());
+    std::printf("%s\n", through.metres > kMost ? " WARNING" : "");
+    clothes = cloth_of(worn);
+    return through.metres <= kMost;
+}
+// book-end: fold-clothes
+
+// `only_folds`: writes nothing.
+bool add_body(const Body& b, const Person& person, const fs::path& from, const Skeleton& s, bool only_folds)
+{
+    const fs::path folder = from / b.folder;
+    bool right = true;
     std::vector<BentPart> parts;
-    size_t triangles = 0;
-    for (const PersonPart& part : person->parts) {
-        triangles += part.mesh.indices.size() / 3;
+    size_t triangles = 0, in_library = 0;
+    for (const PersonPart& part : person.parts) {
+        in_library += part.mesh.indices.size() / 3;
         const bool head = ends_with(part.material, "_head"), body = ends_with(part.material, "_body");
         const std::string name = std::string(b.name) + (head ? "_head" : body ? "_body" : ends_with(part.material, "_glasses") ? "_glasses" : "_hair");
         if (head || body) {
             std::vector<float> hair;
-            if (!skin_pictures(*person, part, folder, name, head ? vec2(0.62f, 0.34f) : vec2(0.90f, 0.50f), body, head ? &hair : nullptr, b.cap)) return false;
+            std::optional<SkinPictures> pictures = read_pictures(folder, part.material);
+            if (!pictures) return false;
+            // Teeth and gums are upside down in the whole library, and nobody sees them. Of a head the face counts, which is a third of the picture.
+            if (head) right &= check_relief(name, part.mesh, pictures->relief, pictures->relief.rgba.size() / 4 / 20, false) == 0;
+            BentPart cloth, hands;
+            if (body) split(part, [&](size_t i) { return is_hand(person, part, i); }, cloth, hands);
+            if (body) right &= check_relief(name, cloth.mesh, pictures->relief, 0, true) == 0;
+            if (only_folds && head) continue;
+            if (!only_folds && !skin_pictures(person, part, *pictures, name, head ? vec2(0.62f, 0.34f) : vec2(0.90f, 0.50f), body, head ? &hair : nullptr, b.cap)) return false;
             const char *base = keep(name + "_base.jpg"), *normal = keep(name + "_normal.jpg"), *orm = keep(name + "_orm.jpg");
             const char* skin = keep(std::string(b.name) + (head ? " head" : " hands"));
             file.material({.name = skin, .base = base, .normal = normal, .orm = orm, .sheltered = true});
@@ -263,11 +390,15 @@ bool add_body(const Body& b, const fs::path& from, std::map<bool, Skeleton>& ske
             const char* soaked = keep(std::string(b.name) + " clothes wet");
             file.porosity[soaked] = 0.7f;
             file.material({.name = soaked, .base = keep(name + "_wet_base.jpg"), .normal = normal, .orm = keep(name + "_wet_orm.jpg")});
-            BentPart cloth{clothes, {}, {}}, hands{skin, {}, {}};
-            split(part, [&](size_t i) { return is_hand(*person, part, i); }, cloth, hands);
+            cloth.material = clothes, hands.material = skin;
+            const auto head_part = std::find_if(person.parts.begin(), person.parts.end(), [](const PersonPart& p) { return ends_with(p.material, "_head"); });
+            std::vector<const BentPart*> others{&hands};
+            BentPart neck;
+            if (head_part != person.parts.end()) neck = {skin, head_part->mesh, head_part->holds}, others.push_back(&neck);
+            right &= fold_clothes(b, person, s, cloth, others, *pictures);
             parts.push_back(std::move(cloth));
             if (!hands.mesh.indices.empty()) parts.push_back(std::move(hands));
-        } else {
+        } else if (!only_folds) {
             // Strands of hair, lashes and glasses: pictures with holes, seen from both sides.
             auto color = read_tga(picture_file(folder, part.material, "color"));
             if (!color) return false;
@@ -279,8 +410,11 @@ bool add_body(const Body& b, const fs::path& from, std::map<bool, Skeleton>& ske
             parts.push_back({material, part.mesh, part.holds});
         }
     }
+    if (only_folds) return right;
+    triangles = 0;
+    for (const BentPart& part : parts) triangles += part.mesh.indices.size() / 3;
     file.bent_node(b.name, file.bent_mesh(b.name, parts), s.skin);
-    std::printf("%s: %zu triangles\n", b.name, triangles);
+    std::printf("%s: %zu triangles, %zu in the library\n", b.name, triangles, in_library);
     return paint_ok();
 }
 
@@ -368,6 +502,7 @@ bool add_movement(const std::string& name, bool woman, const fs::path& from, Ske
     const Shifts* const last = to_walk ? &passing : &still;
     const Shifts got = hold_soles(person, s.soles, poses, r->rate, strides, first, last);
     if (name == "walk_neutral") s.walking = got;
+    for (const JointPlaces& pose : poses) s.poses.push_back({name, pose});
     std::vector<Turning> turnings;
     std::vector<Shifting> shifts;
     for (size_t j = 0; j < person.joints.size(); ++j) {
@@ -400,24 +535,49 @@ bool add_movement(const std::string& name, bool woman, const fs::path& from, Ske
 
 int main(int argc, char** argv)
 {
-    if (argc != 3) {
-        std::printf("usage: make_people <rocketbox> <out>\n");
+    std::string folds_of;              // empty: make them all
+    for (int i = 3; i < argc; ++i) {
+        const std::string word = argv[i];
+        if (word.starts_with("folds=")) folds_of = word.substr(6);
+        else if (word.starts_with("break=")) g_break = static_cast<uint32_t>(std::atoi(word.c_str() + 6));
+        else argc = 0;
+    }
+    if (argc < 3) {
+        std::printf("usage: make_people <rocketbox> <out> [folds=all|<body>] [break=N]\n");
         return 2;
     }
     const fs::path from = argv[1], out = argv[2];
+    const bool only_folds = !folds_of.empty();
     std::error_code error;
-    fs::create_directories(out / "textures", error);
-    paint_into(out / "textures");
+    if (!only_folds) fs::create_directories(out / "textures", error);
+    if (!only_folds) paint_into(out / "textures");
     kept.reserve(1000);
     file.moves_from_the_start = true;
     file.porosity["umbrella"] = 0;     // so that every material says how porous it is
     std::map<bool, Skeleton> skeletons;
-    for (const Body& b : kBodies) if (!add_body(b, from, skeletons)) return 1;
+    std::vector<Person> persons;
+    for (const Body& b : kBodies) {
+        std::optional<Person> person = stand(b, from, skeletons);
+        if (!person) return 1;
+        persons.push_back(std::move(*person));
+    }
     size_t movements = 0;
     for (const bool woman : {false, true}) for (const char* name : kMovements) {
         if (!add_movement(name, woman, from, skeletons[woman])) return 1;
         ++movements;
     }
+
+    // The clothes come after the movements: folds must fit all of them.
+    size_t wrong = 0, bodies = 0;
+    for (size_t i = 0; i < persons.size(); ++i) {
+        if (only_folds && folds_of != "all" && folds_of != kBodies[i].name) continue;
+        wrong += !add_body(kBodies[i], persons[i], from, skeletons[kBodies[i].woman], only_folds), ++bodies;
+    }
+    if (only_folds) {
+        std::printf("%s the folds of %zu of %zu bodies, in %zu movements of %zu poses\n", wrong || !bodies ? "FAIL" : "  ok", bodies - wrong, bodies, movements, skeletons[false].poses.size() + skeletons[true].poses.size());
+        return wrong || !bodies;
+    }
+    if (wrong) return 1;
 
     // ---- Umbrellas, in the coordinates of the left hand that holds them.
     file.material({.name = "steel", .color = vec3(0.45f), .roughness = 0.35f, .metallic = 1});
@@ -427,7 +587,7 @@ int main(int argc, char** argv)
         vec3 color;
     };
     for (const Cloth& c : {Cloth{"umbrella_black", {0.012f, 0.012f, 0.014f}}, {"umbrella_navy", {0.012f, 0.022f, 0.075f}}, {"umbrella_red", {0.42f, 0.022f, 0.018f}}, {"umbrella_mustard", {0.48f, 0.23f, 0.025f}}, {"umbrella_teal", {0.02f, 0.16f, 0.15f}}, {"umbrella_grey", {0.32f, 0.33f, 0.35f}}}) {
-        file.material({.name = c.name, .color = c.color, .roughness = 0.38f, .both_sides = true});
+        file.material(thin({.name = c.name, .color = c.color, .roughness = 0.38f, .both_sides = true}, 0.35f));
         // The bone of a left hand: x along the fingers, y out of the palm, z away from the thumb. The stick goes through the fist.
         // The library's hands hold it before the chest, so the stick is longer than of those in the lane: the ribs stay above the eyes.
         constexpr float kLonger = 0.21f;

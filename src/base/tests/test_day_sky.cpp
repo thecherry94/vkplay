@@ -345,6 +345,39 @@ void before_hills(uint32_t mistake)
     expect(glows < 0.01, text("before a wall that hides the sun air glows by %.4f of what a white floor sends back", glows));
 }
 
+// Under clouds. A hill without end has the colour of the air before it, and that lies under the same clouds as the air of the sky
+// just above the land. So they meet, whatever the cover: in nature no hill is whiter than the sky behind it.
+void hills_meet_the_sky(uint32_t mistake)
+{
+    for (const float open : {1.0f, 0.6f, 0.2f, 0.03f}) {
+        const DaySettings s = {.hours = 15.5f, .night = {.city = 0}, .clouds = {.amount = 1 - open}};
+        DayMoment moment = day_moment(tables(), s, {}, {.sun = open, .open = open});
+        if (mistake == kBreakAirInTheSun) moment.air = day_moment(tables(), s, {}).air;
+        CpuDaySky sky(tables(), std::vector<glm::vec4>(size_t{kDayPicture.x} * kDayPicture.y));
+        const float hidden = 1 - open;
+        if (open < 1) sky.clouds.assign(size_t{kCloudMap.x} * kCloudMap.y, glm::uvec2(glm::packHalf2x16({0.06f * hidden, 0.4f * hidden}), glm::packHalf2x16({0.4f * hidden, open})));
+        sky.draw(s, moment);
+        std::vector<AirQuery> hills;
+        std::vector<double> above;
+        for (uint32_t x = 64; x < kDayPicture.x; x += 128) {
+            const uint32_t y = static_cast<uint32_t>((90.0 - 1.0) / 180 * kDayPicture.y);      // one degree above the land
+            const dvec3 d = texel_direction(x, y);
+            hills.push_back({glm::vec4(0, 0, 0, 1e6f), glm::vec4(vec3(d), 0), {}});
+            above.push_back(lum(dvec3(texel(sky.made, x, y))));
+        }
+        const AirProbePush push = {reinterpret_cast<VkDeviceAddress>(&moment.air), reinterpret_cast<VkDeviceAddress>(hills.data()), glm::vec4(moment.to_sun, 0), static_cast<uint32_t>(hills.size()), 0};
+        const AirProbePush* globals = &push;
+        CpuGroups groups = {{0, 0, 0}, {push.count, 1, 1}};
+        ask_air(&groups, nullptr, &globals);
+        double least = 1e9, most = 0;
+        for (size_t i = 0; i < hills.size(); ++i) {
+            const double share = lum(dvec3(hills[i].answer)) / above[i];
+            least = std::min(least, share), most = std::max(most, share);
+        }
+        expect(least > 0.8 && most < 1.15, text("%.0f %% of the sky open: far hills have %.2f to %.2f of the light of the sky above them", static_cast<double>(100 * open), least, most));
+    }
+}
+
 // ---- Gaps between clouds -------------------------------------------------------------
 
 // A closed bank of clouds with a gap of 11 degrees in it. Near the horizon much of the light in the gap comes from air on this side of the clouds, which lies
@@ -384,7 +417,8 @@ int main(int argc, char** argv)
         a_whole_day();
         before_hills(0);
         gaps(0);
-        const int missed = caught("air before a gap lies in the sun", gaps, 544) + caught("air adds no light", before_hills, 540) + caught("and does not care for the sun", before_hills, 541) + caught("and is lit in every shade", before_hills, 543) + caught("cells are said to be twice as likely", tables_agree, 401) + caught("haze shines everywhere", picture, 402) + caught("no light from the ground", picture, 403);
+        hills_meet_the_sky(0);
+        const int missed = caught("hills do not know of the clouds", hills_meet_the_sky, kBreakAirInTheSun) + caught("air before a gap lies in the sun", gaps, 544) + caught("air adds no light", before_hills, 540) + caught("and does not care for the sun", before_hills, 541) + caught("and is lit in every shade", before_hills, 543) + caught("cells are said to be twice as likely", tables_agree, 401) + caught("haze shines everywhere", picture, 402) + caught("no light from the ground", picture, 403);
         g_failures += missed;
     } else {
         Gpu gpu;

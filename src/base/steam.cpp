@@ -127,7 +127,7 @@ SteamFrame steam_frame(const SteamSettings& s, const std::vector<Plume>& plumes,
         const double risen = fog.mistake == kBreakSteamStands ? 0 : std::fmod(p.speed * clock / (double{kStretch} * (kBillow * p.radius)), 256.0);
         out.plumes[i] = {glm::vec4(p.base, p.radius),
                          {p.height, p.density * within(s.amount, 0.0f, 10.0f), static_cast<float>(risen), within(s.billows, 0.0f, 1.0f)},
-                         {p.lean, static_cast<float>(most), 0.0f}};
+                         {p.lean, static_cast<float>(most), fog.mistake == kBreakSteamAWall ? 1e-3f : kSteamClose}};
     }
     const std::vector<uint32_t> turns = steam_turns(plumes, view, frame, before == nullptr, fog.mistake);
     for (size_t i = 0; i < turns.size(); ++i) out.options.y |= turns[i] << (3 * i);

@@ -24,6 +24,8 @@ struct Plume {
     bool outside = false;       // gusts get to it (wind.h)
 };
 constexpr uint32_t kMaxPlumes = 8;          // MAX_PLUMES in steam.slang
+// In metres. Steam closer to the camera is thinner: whoever stands before a plume would else see a wall of it, all of one colour.
+constexpr float kSteamClose = 4.0f;
 constexpr uint32_t kSteamCells = 256;       // CELLS_PER_PLUME
 constexpr uint32_t kSteamShares = 4;        // SHARES: threads for each cell
 constexpr uint32_t kSteamTries = 4;         // TRIES of each; up to three rays for each of them
@@ -31,6 +33,7 @@ constexpr uint32_t kSteamTries = 4;         // TRIES of each; up to three rays f
 // camera moves. 151 and 152: steam.slang.
 constexpr uint32_t kBreakSteamStands = 153, kBreakSteamOldSide = 154;
 constexpr uint32_t kBreakSteamAsleep = 566;     // whoever is not in the picture is never looked after
+constexpr uint32_t kBreakSteamAWall = 684;      // right before the camera as dense as anywhere
 
 // Lines `x y z radius height density speed`, and if wanted `lean_x lean_z`;
 // # starts a comment. On false,
@@ -50,7 +53,7 @@ struct SteamSettings {
 struct PlumeData {
     glm::vec4 base;             // w: radius
     glm::vec4 shape;            // height, density, how far the billows have risen, billows
-    glm::vec4 more;             // lean, most frames in the mean of its light
+    glm::vec4 more;             // lean, most frames in the mean of its light, kSteamClose
 };
 // Must match SteamFrame in shaders/steam.slang.
 struct SteamFrame {

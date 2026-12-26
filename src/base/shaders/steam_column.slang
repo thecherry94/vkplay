@@ -8,7 +8,7 @@ public struct Plume {
     public float4 shape;        // x: height, y: share of light lost per metre in the middle of the base,
                                 // z: how far its billows have risen, in their own size; w: 1 = billows, 0 = a calm column
     public float4 more;         // xy: how far the wind has carried it at the top, in metres along x and z;
-                                // z: most frames in the mean of its light
+                                // z: most frames in the mean of its light; w: closer than so many metres it is thinner
 };
 
 static const float WIDENS = 2.0;        // the column's radius at the top: 1 + this times that at the base
@@ -68,12 +68,15 @@ public float steam_density(Plume p, float3 at, float step)
     const float2 off = (d.xz - p.more.xy * up - swing * (SWAYS * radius * up * billows)) / (radius * wide);
     const float inside = 1 - dot(off, off);
     if (!(inside > 0)) return 0;
-    const float column = p.shape.y * smoothstep(0, 1, inside) * smoothstep(0, 0.06, up) * (1 - up) / wide;
+    // A calm column gets thinner towards its side. One in billows keeps its strength nearly to the end, but there only the
+    // densest billows are left: so its outline is torn, and no line.
+    const float cover = smoothstep(0, 1, inside);
+    const float column = p.shape.y * lerp(cover, smoothstep(0, 0.25, inside), billows) * smoothstep(0, 0.06, up) * (1 - up) / wide;
     if (column * step < NOTHING) return 0;
     const float2 around = (d.xz - p.more.xy * up) / size + p.base.xz + float2(11.3, 7.7);
     const float3 q = float3(around.x, risen, around.y);
-    const float cloud = 0.65 * smooth_noise(q) + 0.35 * smooth_noise(2 * q + float3(5.2, 0, 3.1));
-    const float torn = 2.4 * smoothstep(0.32 + 0.2 * up, 0.62 + 0.1 * up, cloud);
+    const float cloud = 0.6 * smooth_noise(q) + 0.4 * smooth_noise(3 * q + float3(5.2, 0, 3.1));
+    const float hole = 0.32 + 0.2 * up + 0.3 * (1 - cover), torn = 1.6 * smoothstep(hole, hole + 0.35 - 0.1 * up, cloud);
     return column * lerp(1, torn, billows);
 }
 // book-end: steam-density
@@ -126,7 +129,7 @@ public SteamPart steam_part(Plume p, float3 origin, float3 way, float2 crossing,
     float sum = 0, places = 0;
     for (uint i = 0; i < STEPS_PER_PART; ++i) {
         const float t = crossing.x + (float(number * STEPS_PER_PART + i) + 0.5) * step;
-        const float density = steam_density(p, origin + t * way, step);
+        const float density = steam_density(p, origin + t * way, step) * smoothstep(0, p.more.w, t);
         sum += density;
         places += density * t;
     }

@@ -63,7 +63,7 @@ What stays where it is he remembers as long as it is within reach, and what can 
 
 And somebody who has not moved for a quarter of a second is a wall like others, until he does.
 
-**Trees move, too.** In [open land](../07-large-worlds/04-open-land.md) every trunk [rocks a little in the wind](../06-moving-worlds/08-wind-over-land.md). For the card such a thing moves. But nobody steps aside for a tree. So the card is told from which number on things can move by themselves, and what only sways stands before that number: it is wall, like a house. Its bark gives way by a few centimetres, slowly, and he goes along
+**Trees move, too.** In [open land](../07-large-worlds/04-open-land.md) every trunk [rocks a little in the wind](../06-moving-worlds/09-wind-over-land.md). For the card such a thing moves. But nobody steps aside for a tree. So the card is told from which number on things can move by themselves, and what only sways stands before that number: it is wall, like a house. Its bark gives way by a few centimetres, slowly, and he goes along
 with it.
 
 **People are not walls.** Each ray gives two answers: the nearest thing that stays where it is, and, if it comes earlier, the nearest thing that can move. First those that move push, then the walls, so that the walls have the last word. Nobody can push the walker into one. If

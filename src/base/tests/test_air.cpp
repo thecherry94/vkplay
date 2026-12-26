@@ -96,8 +96,8 @@ void before_hills()
         std::printf("     sun %2.0f: horizon %.4f %.4f %.4f, air without end %.4f %.4f %.4f\n", sun, horizon.r, horizon.g, horizon.b, ours.r, ours.g, ours.b);
         expect(std::abs(lum(ours) / lum(horizon) - 1) < 0.12, "the end of the air is about as bright as the horizon");
     }
-    const AirNear hidden = air_near(tables, 0.7, 0, 0.3), open = air_near(tables, 0.7);
-    expect(hidden.haze == dvec3(0) && hidden.clear.g > 0 && lum(air_between(hidden, 3, 0.99).light) < 0.5 * lum(air_between(open, 3, 0.99).light), "behind clouds nothing glows around the sun");
+    const AirNear hidden = air_near(tables, 0.7, 0.3), open = air_near(tables, 0.7);
+    expect(std::abs(lum(air_between(hidden, 3, 0.99).light) / lum(air_between(open, 3, 0.99).light) - 0.3) < 1e-9 && hidden.lost == open.lost, "under clouds air adds as much less light, and takes as much as ever");
     expect(air_between(open, 0, 0.5).light == dvec3(0) && air_between(open, 0, 0.5).through == dvec3(1), "right before the eye there is no air");
 }
 

@@ -8,7 +8,7 @@
 #                                       build/linux-release/test-out/suite-*.txt
 #   scripts/dev.sh test [debug] -R x    only those with x in their name (words for ctest)
 #   scripts/dev.sh show [...]           the night lane in a window, like show.ps1:
-#                                       dry, dusk, flight, still, court, court-dusk, town
+#                                       dry, dusk, flight, still, court, court-dusk, town, town-day, land
 #   scripts/dev.sh run [debug] [...]    vkplay itself: run --screenshot out/a.png
 #   scripts/dev.sh gpu <command>        any command that draws, such as a measuring script
 #   scripts/dev.sh shell [command]      a shell in the container, without the graphics card
@@ -210,6 +210,18 @@ may_draw() {
     done
 }
 
+# NVIDIA's driver keeps what it has compiled in one file of at most 1 GB. After some dozen builds that is full, and the driver
+# neither throws old shaders away nor keeps new ones: every start compiles all of them anew, for 3 to 8 seconds, and nothing says
+# so. Then the file goes. Only while the card is ours, for no program of this folder has it open.
+room_for_shaders() {
+    local store=$built/linux-home/GLCache size
+    [ -d "$store" ] || return 0
+    size=$(du --apparent-size -sm "$store" | cut -f1)
+    [ "${size:-0}" -gt 900 ] || return 0
+    say "dev.sh: the driver's store of compiled shaders is full ($size MB) and is thrown away; the next start takes some seconds longer"
+    rm -rf "$store"
+}
+
 # Runs a command that draws: alone, and with a look into that log afterwards.
 on_card() {
     if [ "$gpu" = none ]; then in_container "$@"; return; fi
@@ -222,6 +234,7 @@ on_card() {
     fi
     rm -f "$ticket"
     may_draw "$@"       # once more: waiting may have taken half an hour
+    room_for_shaders
     local before hot code=0
     [ -n "$(kernel_log | head -n 1)" ] ||
         say "dev.sh: the kernel's log cannot be read, so faults of the driver stay unseen (sudo usermod -aG systemd-journal \$USER, then log in again)"

@@ -98,7 +98,8 @@ DayMoment day_moment(const AirTables& tables, const DaySettings& settings, const
     const vec3 ground = 0.16f * m.floor, horizon = glm::max(2.0f * (wall + 0.5f * ground) - ground, vec3(0));
     m.sky = {glm::max((sky - 0.3f * horizon) / 0.7f, vec3(0)) + night.zenith, horizon + night.horizon, ground + night.ground};
     // By night the air between here and the hills is as bright as the sky behind them.
-    const AirNear near_ground = air_near(tables, static_cast<double>(m.to_sun.y), static_cast<double>(cover.open), 0.3 * (1.0 - static_cast<double>(cover.open)));
+    // The air before hills lies under the same clouds as that of the sky behind them (`shaded` in day_sky.slang): both get as much less light.
+    const AirNear near_ground = air_near(tables, static_cast<double>(m.to_sun.y), static_cast<double>(open));
     const double strength = static_cast<double>(kSunStrength);
     m.air.lost = glm::vec4(glm::vec3(near_ground.lost / 1000.0), 1);
     m.air.clear = glm::vec4(glm::vec3(strength * near_ground.clear + glm::max(glm::inverse(air_rgb_matrix()) * glm::dvec3(night.horizon), 0.0)), 0);

@@ -119,8 +119,9 @@ CloudField clouds_from_here(const DaySettings& settings, bool for_a_map);
 // What the shader has to know about the two maps of clouds in this frame. now: from exactly where one stands.
 void day_clouds(DayFrame& frame, const CloudTurns& turns, const CloudField& now, const DayMoment& moment, uint32_t mistake);
 
-// Deliberate mistake: the pass that paints does not wait for the one that has walked through the air.
-constexpr uint32_t kBreakSkyWaitsNot = 406;
+// Deliberate mistakes: the pass that paints does not wait for the one that has walked through the air; the air before
+// hills knows nothing of the clouds above it.
+constexpr uint32_t kBreakSkyWaitsNot = 406, kBreakAirInTheSun = 683;
 
 struct DaySky {
     VkPipelineLayout layout = VK_NULL_HANDLE;

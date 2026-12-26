@@ -102,7 +102,9 @@ bool surroundings_draw(Gpu& gpu, Surroundings& sky, const SceneFrame& frame, Mod
     sky.shade = {};
     if (day_sky_clouds(gpu, day, frame.slot, wanted, sky.moment.to_light)) {
         if (mistake == kBreakSunThroughClouds) day.seen.sun = 1.0f;
+        const AirNearData without_clouds = sky.moment.air;
         sky.moment = day_moment(day.air_tables, wanted, day.night_colours, day.seen);
+        if (mistake == kBreakAirInTheSun) sky.moment.air = without_clouds;
         const DaySettings s = day_settings_checked(wanted);
         const CloudField over_the_land = cloud_field(s.clouds, s.wind_seconds, s.north);
         if (settings.cloud_shadows && !clouds_shade(gpu, day.clouds, frame.cmd, frame.slot, frame.timers, mistake == kBreakShadowsFirst ? over_the_land : clouds_shown(day.clouds.turns, over_the_land), sky.moment.to_light,
