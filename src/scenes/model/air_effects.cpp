@@ -51,7 +51,7 @@ float wetness(const AirEffects& air, const ModelSettings& settings) { return can
 RainData rain_on_surfaces(const AirEffects& air, const ModelSettings& settings, double clock, bool rings_after)
 {
     const float rings = rains(air, settings) && settings.rings != 0 && !rings_after ? settings.rain : 0.0f, wet = wetness(air, settings);
-    return rings > 0.0f || wet > 0.0f ? rain_data(air.rain, rings, clock, static_cast<uint32_t>(settings.mistake), wet) : RainData{};
+    return rings > 0.0f || wet > 0.0f || air.rain.squares.buffer ? rain_data(air.rain, rings, clock, static_cast<uint32_t>(settings.mistake), wet) : RainData{};
 }
 
 void rain_on_panes(Gpu& gpu, AirEffects& air, ModelSettings& settings, VkDescriptorSetLayout textures)
@@ -60,9 +60,9 @@ void rain_on_panes(Gpu& gpu, AirEffects& air, ModelSettings& settings, VkDescrip
     settings.pane_drops = pane_drops_create(gpu, textures, std::exchange(air.rained_panes, {}), air.pane_drops);
 }
 
-void rain_prepare(Gpu& gpu, AirEffects& air, ModelSettings& settings, VkDescriptorSetLayout textures)
+void rain_prepare(Gpu& gpu, AirEffects& air, ModelSettings& settings, VkDescriptorSetLayout textures, bool only_the_map)
 {
-    if ((rains(air, settings) || wetness(air, settings) > 0.0f) && !air.rain.cells.buffer) air.no_memory_for_rain = !rain_upload(gpu, air.rain_map, air.rain);
+    if ((only_the_map || rains(air, settings) || wetness(air, settings) > 0.0f) && !air.rain.cells.buffer) air.no_memory_for_rain = !rain_upload(gpu, air.rain_map, air.rain);
     rain_on_panes(gpu, air, settings, textures);
 }
 

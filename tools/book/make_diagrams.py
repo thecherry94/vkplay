@@ -3265,6 +3265,24 @@ def area_curve():
     return d
 
 
+def tone_by_sun():
+    """How much of tone by area a scene gets, by the height of its sun: local_tone_share in local_tone.cpp."""
+    d = Drawing(236)
+    smooth = lambda x, a, b: (lambda t: t * t * (3 - 2 * t))(max(0.0, min(1.0, (x - a) / (b - a))))
+    share = lambda e: 1 - 0.6 * smooth(e, 12, 40)
+    c = Chart(d, 46, 40, 384, 150, (-20, 60), (0, 1))
+    c.axes((-20, 0, 12, 40, 60), (0, 0.4, 1), lambda v: f"{v}°".replace("-", "−"), lambda v: f"{100 * v:.0f} %")
+    d.line(c.x(0), c.y(0), c.x(0), c.y(1) - 8, "line thin dash quiet")
+    d.text(c.x(0), c.y(1) - 13, "horizon", "small quiet middle")
+    c.curve(share, "line view", 400)
+    for e, name, up in ((-11, "night", 0.85), (6, "low sun", 0.85), (50, "day", 0.5)):
+        d.text(c.x(e), c.y(up), name, "small view middle")
+    d.text(430, 230, "height of the sun", "small quiet end")
+    d.text(0, 14, "share of local_tone", "small quiet")
+    FACTS["tone-by-sun: share at 5, 12, 26, 35, 40, 60 degrees"] = [round(share(e), 2) for e in (5, 12, 26, 35, 40, 60)]
+    return d
+
+
 def halo():
     """An edge of four stops between a hill and the sky, along one line of blocks of the picture: pushed together with the help of a wide blur, and
     by local_tone.slang with its seven brightnesses."""
@@ -3327,7 +3345,7 @@ DIAGRAMS = {
     "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs, "vertex-words": vertex_words,
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset, "round-start": round_start,
     "core-bundles": core_bundles, "one-of-32": one_of_32,
-    "path-times": path_times, "frame-side-by-side": frame_side_by_side, "frame-map": frame_map, "shared-ray": shared_ray, "mirror-place": mirror_place, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "area-curve": area_curve, "halo": halo, "lamp-angles": lamp_angles, "a-trous": a_trous, "alias-table": alias_table,
+    "path-times": path_times, "frame-side-by-side": frame_side_by_side, "frame-map": frame_map, "shared-ray": shared_ray, "mirror-place": mirror_place, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "area-curve": area_curve, "tone-by-sun": tone_by_sun, "halo": halo, "lamp-angles": lamp_angles, "a-trous": a_trous, "alias-table": alias_table,
     "chosen-directions": chosen_directions, "two-ways": two_ways, "region-spread": region_spread, "eye-speeds": eye_speeds, "film-noise": film_noise,
     "path-rays": path_rays, "reservoir-family": reservoir_family, "reservoir-floor": reservoir_floor,
     "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "worn-foot": worn_foot, "pane": pane, "sheet": sheet, "rain-rooms": rain_rooms,

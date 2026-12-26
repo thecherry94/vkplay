@@ -29,6 +29,7 @@ struct LensLight {
     float glow_share = 0.0f;          // BloomSettings::share
     bool glow_added = false;          // the deliberate mistake kBreakBloomAdds
     VkDeviceAddress exposure = 0;     // auto_exposure_draw's: a factor on top of the stops
+    VkDeviceAddress white = 0;        // exposure_white: three factors, for red, green and blue
     const GpuImage* areas = nullptr;  // local_tone_draw's: how much lighter or darker each area gets; layout GENERAL
 };
 

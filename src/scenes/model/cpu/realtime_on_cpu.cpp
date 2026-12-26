@@ -383,13 +383,20 @@ private:
             .ways = ways(),
         };
         frame_.paths.lights.candidates = s.light_candidates;
-        frame_.paths.lights.noticed = light_noticed(glm::dot(glm::vec3(light_.sun_light), glm::vec3(0.2126f, 0.7152f, 0.0722f)), light_.to_sun.y, frame_.paths.environment.params.x * light_.sun_light.w / 4, settings.seldom_lamps);
+        frame_.paths.lights.noticed = light_noticed(glm::dot(glm::vec3(light_.sun_light), glm::vec3(0.2126f, 0.7152f, 0.0722f)) * std::max(light_.to_sun.y, 0.0f) + frame_.paths.environment.params.x * light_.sun_light.w / 4, settings.seldom_lamps);
+        const bool shared = s.lamps_by_chance == 2 && (s.features & kLampsInShader) != 0;      // here only if somebody insists
+        frame_.show.z = shared ? 1 : 0;
         std::fill(pane.pixels.begin(), pane.pixels.end(), glm::vec4(0));
         std::vector<CpuEntry> passes = {cs_paths, cs_mirrors};
+        if (shared) passes = {cs_paths, cs_mirrors, cs_paths, cs_mirrors};       // the first two are for what lies under the open sky
         if (panes_) passes.insert(passes.begin(), {cs_find_panes, cs_panes});
         if (scene_.clear) passes.push_back(cs_clear);     // whose globals come in another order
-        for (const CpuEntry entry : passes) cpu_dispatch(entry, extent_, [&](const auto& go) {
+        int for_open_sky = shared ? 2 : 0;
+        for (const CpuEntry entry : passes) {
+        const bool without_lamps = (entry == cs_paths || entry == cs_mirrors) && for_open_sky-- > 0;
+        cpu_dispatch(entry, extent_, [&](const auto& go) {
             RealtimeFrame mine = frame_;
+            if (without_lamps) mine.paths.limits.y = static_cast<float>(s.features & ~uint32_t{kLampsInShader});
             uint32_t counters[2] = {}, my_rays = 0;
             CpuScene my_scene = cpu_scene_;
             my_scene.rays = &my_rays;
@@ -426,6 +433,7 @@ private:
             dropped += counters[0];
             cut_off += counters[1];
         });
+        }
         for (CpuImage* image : {&diffuse_light, &specular_light, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came, &lost_light, &whole_light, &shadow_way, &pane}) image->store();
     }
 
@@ -624,7 +632,7 @@ int main(int argc, char** argv)
     const auto as_float = [](uint32_t x) { return static_cast<float>(x); };
     set.insert({{"rt_bounces", as_float(p.bounces)}, {"rt_metal_bounces", as_float(p.more_for_metal)}, {"rt_sky_ray", p.sky_ray ? 1.0f : 0.0f}, {"rt_later_sky", p.later_sky_rays ? 1.0f : 0.0f},
                 {"rt_clamp", p.most_light}, {"rt_mirrors", p.mirrors ? 1.0f : 0.0f}, {"rt_mirror_blur", as_float(p.mirror_blur)},
-                {"lights", 1.0f}, {"light_regions", 1.0f}, {"rt_light_candidates", as_float(p.light_candidates)}, {"rt_later_candidates", as_float(p.later_candidates)}, {"rt_seldom_lamps", 1.0f},
+                {"lights", 1.0f}, {"light_regions", 1.0f}, {"rt_light_candidates", as_float(p.light_candidates)}, {"rt_later_candidates", as_float(p.later_candidates)}, {"rt_seldom_lamps", 1.0f}, {"rt_lamps_by_chance", as_float(p.lamps_by_chance)},
                 {"denoise_steps", as_float(d.stages)}, {"denoise_frames", as_float(d.most_frames)}, {"denoise_passes", as_float(d.passes)},
                 {"denoise_difference", d.difference}, {"denoise_old_light", d.old_light},
                 {"moving_shadows", p.moving_shadows ? 1.0f : 0.0f}, {"moving_frames", as_float(m.most_frames)}, {"moving_passes", as_float(m.passes)}, {"moving_softness", m.softness},
@@ -711,7 +719,7 @@ int main(int argc, char** argv)
     const Settings settings = {
         .paths = {.bounces = count("rt_bounces"), .more_for_metal = count("rt_metal_bounces"), .sky_ray = set["rt_sky_ray"] != 0, .mirrors = set["rt_mirrors"] != 0 && set["rt_sum"] == 0, .mirror_blur = count("rt_mirror_blur"),
                   .later_sky_rays = set["rt_later_sky"] != 0, .light_candidates = set["lights"] != 0 ? count("rt_light_candidates") : 0,
-                  .later_candidates = set["lights"] != 0 ? count("rt_later_candidates") : 0, .moving_shadows = set["moving_shadows"] != 0 && set["rt_sum"] == 0 && (set["view"] == 0 || set["view"] == 18), .most_light = set["rt_clamp"], .seed = count("seed"), .mistake = count("break"),
+                  .later_candidates = set["lights"] != 0 ? count("rt_later_candidates") : 0, .lamps_by_chance = count("rt_lamps_by_chance"), .moving_shadows = set["moving_shadows"] != 0 && set["rt_sum"] == 0 && (set["view"] == 0 || set["view"] == 18), .most_light = set["rt_clamp"], .seed = count("seed"), .mistake = count("break"),
                   .features = fast_possible(fast_features(fast, set["rt_sum"] == 0, kFastRealtime), true, false,
                                             scene.compact.placed && count("break") != kBreakNotPlaced,
                                             scene.compact.bent)},

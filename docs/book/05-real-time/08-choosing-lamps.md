@@ -145,6 +145,28 @@ How seldom, each place decides for itself. When the regions are made, the progra
 
 By night there is no daylight, so everybody asks. Then no random number is drawn for it either, or all that come after it would be others, and the picture would have other noise for no reason.
 
+**Two shaders for one picture.** In a street by day this rule brings next to nothing, although hardly any lamp is to be noticed there. What costs time is not that somebody asks. It is that the shader *could* ask: it has to keep in mind what it needs for that, at every ray, whether it uses it or not ([How a GPU runs a shader](02-how-a-gpu-runs-a-shader.md)). Only a shader without that code is quicker.
+
+There is one, and it is not wrong. Without the list a lamp is found when a path meets it by chance, as at the beginning of this chapter. That is right on average as well. It was noisy because a lamp in a dark room is hundreds of times as bright as all else. By day the brightest lamp of the town glows with 14, and a sunlit wall sends back some hundreds. A path that meets the lamp
+brings *less* than one that meets the wall.
+
+So by day both shaders go over the whole picture, one after the other, and each leaves the other's pixels alone. What lies under the open sky belongs to the one without the list. What lies deeper than a metre under a roof, in a room or an arcade, belongs to the one with it, because there lamps are what one sees by. Where the roofs are the map knows that was made for the [rain](../05b-air-fire-water-glass/04-rain.md).
+
+Both are right on average, so between them there is no edge in the light, at most one in the noise. When does it start? As soon as daylight on the ground is 30 times what the brightest lamp glows with. Flames are the exception. No ray can hit them, so chance never finds them, and as long as something burns the old shader does all.
+
+| by day, 1920x1080, `quality=3`, RTX 3080 | one shader | two |
+|---|---|---|
+| town, the walk along the long street | 6.51 ms | 6.07 |
+| town, before the arcade | 6.15 ms | 5.75 |
+| lane | 6.03 ms | 5.67 |
+| meadow | 8.69 ms | 8.38 |
+| edge of the town in the open land | 7.51 ms | 6.79 |
+
+These are medians of three rounds, and a round alone may be 0.2 ms off. About 0.1 ms of the gain does not stand in the pass "paths" at all, but in "clouds". The clouds are sent off just before the paths and nobody waits for them, so both share the card, and how long the one takes depends on what the other leaves it. Why this shader leaves more was not looked into.
+
+**To and fro.** Clouds pass, and at the hour of the threshold each of them may switch the second shader off and on again. That would be a fault to be seen, if one of the two were brighter or calmer than the other. It is harmless only because neither is. Both are right on average, and at 19:06, just above the threshold, a film along the street has a [noise](06-judging-moving-pictures.md) of 7.34 with one shader and 7.42 with
+two, with 0.08 between one film and the next. Films in which the shader changes halfway are as calm as those in which it does not (2.41 in the street at noon, 2.69 before the arcade).
+
 This is where the list matters most. A filter can calm noise, but not light
 that one pixel in many meets by chance. That is what
 [swims](06-judging-moving-pictures.md#the-details).
@@ -181,6 +203,14 @@ Who asks at all, by day:
 {{code: src/base/shaders/lights.slang#seldom}}
 
 {{code: src/base/light_list.h#noticed}}
+
+Whose pixel is it?
+
+{{code: src/base/shaders/realtime_paths.slang#two-shaders}}
+
+If the second shader is wanted in the middle of a run, nobody waits for it:
+
+{{code: src/base/realtime_paths.cpp#made-beside}}
 
 `--set lights=0` goes back to finding lamps by chance, bit for bit the picture
 of before. `--set light_candidates=8` is N. In real time the two numbers are
@@ -458,6 +488,12 @@ and what never happened does not count as noise. Beside the vat, lamps found by
 chance measure 15.3 with 48 samples and 58.8 with 1024. With 1024 on both sides the noise beside the
 sign falls to 1/14.
 
+**A switch that was always off.** The second shader of the day was built, its light compared with the reference on the processor, and all was right. It was about to be measured. One small test asked first whether the picture with it differs from the one without. It did not, not in a single bit. A later pass writes the number of the debug view into the same buffer, and it had always written four
+numbers where two belong to it. The third was our switch. The program writes both before the card reads any of it, so there both shaders were sent off and the second one had nothing to do. Measured like that, the new way would have cost 0.08 ms and brought nothing, and we would have thrown it away.
+
+Then it was measured, and all seven views took as long as before, to within 0.05 ms. This time the program itself had never chosen the second shader. It kept away from it wherever a file of flames and sparks was loaded, and the town has one, with a loose contact in it but no flame. And the limit was too high: 60 times the brightest lamp is more than remains when a cloud covers the sun, 659 in the lane at two in the afternoon. Now it asks for flames, the limit is 30 times, and
+the log says which way is taken. The measurement reads that line and prints it beside each number.
+
 ## Try it yourself
 
 **1. Which of the two ways counts?** A lamp of 1 m² hangs 2 m away and faces us. The list picks its points with a density of 1 per m², so in directions that is p = 1 · 2² / 1 = 4. How much does the list count, p² / (p² + q²), if the surface is a matt wall, whose bounces go there with q = 1/π?
@@ -470,6 +506,8 @@ How much for a metal that is so smooth that q = 50? And what changes with eight 
 
 **3. Seldom, but how seldom?** Lamps bring 2 to a place in the open where daylight brings 8,000. With which chance does one ask there? By how much is a single answer weighed? And at which strength of daylight does everybody ask again?
 
+**4. Who gets this pixel?** It is noon in the town, and the brightest lamp glows with 14.1. Which of the two shaders lights the pavement, a shop's floor two metres behind the window, and the step half a metre under a balcony? And which one at a daylight of 400?
+
 ### Answers
 
 **1.** For the wall 16 / (16 + 0.1) = 99.4 %: the ray to the lamp decides nearly alone. For the metal 16 / (16 + 2500) = 0.6 %: there the bounce does. With eight candidates p counts eight times, 32. The wall does not care, and for the metal the share of the list rises to 29 %.
@@ -477,6 +515,9 @@ How much for a metal that is so smooth that q = 50? And what changes with eight 
 **2.** Exactly as it should. The only lamp is a panel of two equal triangles, so they *are* equally likely. A test needs a scene in which the mistake matters. That is why `lamps` has a strong one, a weak one, a stretched one and one with a picture.
 
 **3.** A thousandth of 8,000 is 8, and 2 / 8 = 0.25: every fourth time, and what is found counts four times. At a daylight of 2,000 the thousandth is 2, and from there down everybody asks. In June that is at about six in the evening.
+
+**4.** Pavement: the one without the list, nothing is above it. The floor in the shop: the one with the list, since it lies in a room. The step: the one without. Half a metre under an edge most of the sky is still seen from there, and the border lies at one metre. At a daylight of 400 there is only one shader, for everything: 30 · 14.1 = 423, and that is more.
+
 
 ## Further reading
 
