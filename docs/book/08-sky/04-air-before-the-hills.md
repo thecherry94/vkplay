@@ -42,7 +42,7 @@ metres in a lane, 44 % of 300 metres over roofs, 94 % of five kilometres.
 **Under clouds** there is less light for the air to throw about. How much less is one number for the whole sky: the share that is open, and three tenths of the rest, which come through the clouds. The [sky above the land](02-where-the-land-ends.md) is made with the same number, and that is what matters: the hill and the sky right
 above it are seen through the same air. Single shafts of light it cannot show.
 
-**In all three renderers.** The path tracer does it for every piece of a path, so a mirror shows pale hills as well. In real time only the way from the eye to what it sees counts. The others are short.
+**In all three renderers.** The path tracer does it for every piece of a path. In real time two pieces count: the way from the eye to what it sees, and the next one, from there to the first thing that the path meets. If a lake lies between us and the hills, that second piece is as long as the first. All later ones are short.
 
 **Always, if there is an hour.** Every scene with `time_of_day` has it; `--set air=0` leaves it out. In a court it changes nothing that one could see: across 20 metres 0.1 % is lost. `haze` is the same number that makes the sky pale.
 
@@ -65,7 +65,7 @@ above it are seen through the same air. Single shafts of light it cannot show.
 
 The worst of it is a sun half a degree high. And air without end is as bright as the sky's own horizon within 3 % with the sun at 60 degrees, 4 at 30 and 8 at 8.
 
-`day_sky` asks the shader the same questions as the C++ code, and they agree to 0.2 %. Mistakes: 683, see below; 540, air adds no light; 541, it does not care where the sun is; 543, it is lit in every shade.
+`day_sky` asks the shader the same questions as the C++ code, and they agree to 0.2 %. `far.gltf` is a dark wall 1.5 km away, with black water and polished metal before it. In both it has to be as pale as beside them, times what water or metal mirrors (`air_gpu_far_*`). Mistakes: 683, see below; 1000, no air on the way from a mirror to what it shows; 540, air adds no light; 541, it does not care where the sun is; 543, it is lit in every shade.
 
 **What it costs**: 0.01 ms. Where there is no hour of the day all pictures are the same bit for bit (`scripts/same-pictures.cmake`).
 
@@ -107,6 +107,9 @@ open to closed: it has 0.83 to 0.99 of the light of the sky one degree above it,
 **1.** With mistake 540: the hills are of a deep green, little more than half as bright as without any air, and not at all blue. So what makes hills pale is not that light is lost, but that other light is added.
 
 **2.** ln 2 / 0.0726 = 9.6 km, and 41 km for 5 %. That is a clear day. [Fog](../05b-air-fire-water-glass/02-light-in-the-air.md) is what they call it when the same calculation gives less than one kilometre.
+
+**Hills that were pale, but not in the lake.** For a while this chapter said that in real time only the way from the eye counts, since "the others are short". They were, in a meadow. Then we tried a lake with hills behind it, and the hills in the water were darker than the hills. That is a fault one takes for a property of water. The wall of the
+test makes it a number: seen directly it is 126.5 bright in green, polished metal showed it at 39.0, a third. With air on that way it is 125.9. In water, 1.3 degrees below the horizon, Fresnel's formula lets 0.87 of it return, and 0.87 of it is what one sees.
 
 ## Further reading
 

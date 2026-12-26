@@ -6,6 +6,7 @@
 // cs_paths leaves these pixels alone. The reference is cross_face in pathtrace.slang.
 //
 // Set 0 is the texture table, set 1 that of realtime_paths.slang.
+import air_near;
 import cloud_shade;
 import clear;
 import surface_mark;
@@ -337,6 +338,10 @@ void trace_clear(uint3 id)
             continue;
         }
 
+        if (i == 1 && hit.found && f->paths.air.lost.w > 0 && mistake != kNoAirInMirrors) {       // as in show_in_mirror
+            exact += air_adds(f->paths.air, towards, hit.t, to_sun, mistake) * left;
+            left *= air_leaves(f->paths.air, hit.t);
+        }
         Thing next = foam;
         if (hit.found) next = thing_at(f, hit, from, towards, mirror_cone(f, away, i == 0 ? 0 : g.surface.roughness), emission);
         if (in_foam) next.surface = foam_surface();
