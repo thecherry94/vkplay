@@ -3,10 +3,12 @@
 #include "plants.h"
 
 #include "../paint.h"
+#include "base/share_work.h"
 
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <vector>
 
 namespace land {
 
@@ -38,10 +40,14 @@ void yard_materials()
     for (Material m : {Material{.name = "plastic white", .color = vec3(0.62f, 0.63f, 0.60f), .roughness = 0.42f}, {.name = "container red", .color = vec3(0.210f, 0.050f, 0.034f), .roughness = 0.55f},
                        {.name = "container blue", .color = vec3(0.040f, 0.100f, 0.170f), .roughness = 0.55f}, {.name = "felt", .color = vec3(0.060f, 0.058f, 0.055f), .roughness = 0.95f},
                        {.name = "door grey", .color = vec3(0.30f, 0.30f, 0.29f), .roughness = 0.50f}, {.name = "door cream", .color = vec3(0.52f, 0.47f, 0.35f), .roughness = 0.50f},
+                       {.name = "cover blue", .color = vec3(0.050f, 0.110f, 0.200f), .roughness = 0.55f, .both_sides = true},
                        thin({.name = "foil", .color = vec3(0.60f, 0.62f, 0.60f), .roughness = 0.45f, .both_sides = true}, 0.35f)}) {
         m.sheltered = true;
         f.material(m);
     }
+    f.material({.name = "old sign", .roughness = 0.92f, .base = "land_sign.png", .holes = true, .sheltered = true});
+    f.material({.name = "wall unweathered", .color = vec3(0.50f, 0.49f, 0.46f), .roughness = 0.95f, .base = "land_render.jpg", .normal = "land_render_n.jpg", .sheltered = true});
+    f.years["old sign"] = {0.70f, 0.35f}, f.years["wall unweathered"] = {0.25f, 0.05f};
     for (const char* name : {"container red", "container blue"}) f.years[name] = {0.60f, 0.25f, 0.55f};
     for (const char* name : {"door grey", "door cream", "plastic white"}) f.years[name] = {0.45f, 0.20f, 0.10f};
     f.years["concrete"] = {0.65f, 0.10f};
@@ -422,6 +428,156 @@ int climber(int which)
         }
         kit.add("bark", wood), kit.add("crops", leaves);
     });
+}
+
+int tall_climber()
+{
+    return once("tall climber", [](Kit& kit) {
+        constexpr uint32_t kSeed = 9390;
+        Rng rng(kSeed);
+        MeshData wood, leaves;
+        for (int i = 0; i < 11; ++i) {
+            const float to = -1.35f + 0.27f * static_cast<float>(i) + rng.in(-0.1f, 0.1f), high = 6.1f - 0.7f * std::abs(to) + rng.in(-0.5f, 0.2f);
+            append(wood, finish(tube(curve({{0.06f * to, -0.1f, 0.05f}, {0.22f * to + rng.in(-0.06f, 0.06f), 0.28f * high, 0.045f}, {0.7f * to + rng.in(-0.15f, 0.15f), 0.65f * high, 0.03f}, {to, high, 0.02f}}, 4), [](float t) { return glm::mix(0.036f, 0.005f, std::sqrt(t)); }, 5, false)));
+        }
+        for (int i = 0; i < 4200; ++i) {
+            const float y = 6.4f * std::sqrt(rng.unit()), x = rng.in(-1.9f, 1.9f);
+            const float reach = (y < 4 ? 0.55f + 0.95f * ramp(0, 2.2f, y) : 1.45f) * (1 + 0.28f * noise2({y / 1.1f, x > 0 ? 1.5f : 6.5f}, 0, 0, kSeed)), roof = 6.35f - 0.55f * std::abs(x) + 0.5f * noise2({x * 1.5f, 3.5f}, 0, 0, kSeed + 2);
+            const float edge = std::abs(x) / reach, thin = 0.5f + 1.2f * noise2(vec2(x, y) / 0.9f, 0, 0, kSeed + 3);
+            if (edge > 1 || y > roof || rng.unit() > ramp(1.02f, 0.75f, edge) * ramp(roof, roof - 0.6f, y) * std::clamp(thin + 0.55f, 0.35f, 1.0f)) continue;
+            MeshData leaf;
+            const float size = rng.in(0.08f, 0.14f), out = rng.in(0.04f, 0.17f);
+            broad_leaf(leaf, rng, {}, rng.in(0, 2 * kPi), size, 0.95f * size, 0.1f, 0.35f, 0.38f, 2);
+            const float light = saturate(0.18f + 3.0f * out + rng.in(-0.12f, 0.15f));
+            for (Vertex& v : leaf.vertices) v.uv = swatch(light > 0.55f ? kLeafGreen : kDarkLeaf, light);
+            append(leaves, moved(leaf, at(x, y, out) * glm::rotate(mat4(1), 0.8f + 0.55f * rng.unit(), vec3(1, 0, 0))));
+        }
+        kit.add("bark", wood), kit.add("crops", leaves);
+    });
+}
+
+int old_sign()
+{
+    return once("old sign", [](Kit& kit) {
+        const vec3 p[4] = {{-2.5f, 0, 0.004f}, {2.5f, 0, 0.004f}, {2.5f, 3.4f, 0.004f}, {-2.5f, 3.4f, 0.004f}};
+        const vec2 t[4] = {{0, 1}, {1, 1}, {1, 0}, {0, 0}};
+        MeshData sign;
+        face(sign, p, t);
+        kit.add("old sign", sign);
+    });
+}
+
+int trace_of_a_shed()
+{
+    return once("trace of a shed", [](Kit& kit) {
+        // The outline of what has been there: a wall, and a roof that fell to one side. Its border has kept a little of the mortar.
+        const vec3 p[4] = {{-1.7f, 0.02f, 0.003f}, {1.7f, 0.02f, 0.003f}, {1.7f, 2.05f, 0.003f}, {-1.7f, 2.85f, 0.003f}};
+        const vec2 t[4] = {{0, 0}, {1.9f, 0}, {1.9f, -1.1f}, {0, -1.6f}};
+        MeshData m;
+        face(m, p, t);
+        kit.add("wall unweathered", m);
+        kit.add("mortar", beam({-1.74f, 2.90f, 0.004f}, {1.74f, 2.08f, 0.004f}, 0.018f, 0.055f));
+        Rng rng(9395);
+        for (float x = -1.5f; x < 1.6f; x += 0.75f) box(kit, "wood dark", {x - 0.05f, 2.66f - 0.236f * (x + 1.7f), -0.01f}, {x + 0.05f, 2.76f - 0.236f * (x + 1.7f), 0.006f + rng.in(0, 0.03f)});       // ends of rafters that somebody has sawn off
+    });
+}
+
+int pipe_bracket()
+{
+    static int made = -1;
+    if (made >= 0) return made;
+    made = once("pipe bracket", [](Kit& kit) { box(kit, "iron", {-0.075f, -0.018f, -0.09f}, {0.075f, 0.018f, 0.062f}); });
+    file().leaves_streaks(made, {{{0, -0.02f, -0.09f}, 0.10f, 3.2f, 0.55f}});
+    return made;
+}
+
+int boat()
+{
+    return once("boat", [](Kit& kit) {
+        // Its hull, from the stern at u = 0 to the bow.
+        const auto wide = [](float u) { return 0.86f * std::pow(std::max(1 - std::pow(u, 3.2f), 0.0f), 0.6f) + 0.02f; };
+        const auto keel = [](float u) { return 0.52f + 0.42f * std::pow(u, 3.5f); };
+        const auto rail = [](float u) { return 1.18f + 0.22f * u * u; };
+        kit.add("enamel", finish(sheet(16, 12, [&](float u, float v) {
+            const float a = 2 * v - 1, side = std::copysign(std::pow(std::abs(a), 0.62f), a), up = std::pow(std::abs(a), 2.4f);
+            return vec3(-2.2f + 4.4f * u, glm::mix(keel(u), rail(u), up), wide(u) * side);
+        }, [](float u, float v) { return vec2(u, v); }), 70));
+        MeshData stern;
+        for (int i = 0; i < 12; ++i) {
+            const auto on = [&](float v) { const float a = 2 * v - 1; return vec3(-2.2f, glm::mix(keel(0), rail(0), std::pow(std::abs(a), 2.4f)), wide(0) * std::copysign(std::pow(std::abs(a), 0.62f), a)); };
+            triangle(stern, {-2.2f, 1.16f, 0}, on(static_cast<float>(i) / 12), on(static_cast<float>(i + 1) / 12), {0, 0}, {1, 0}, {0, 1});
+        }
+        flat_normals(stern);
+        kit.add("enamel", stern);
+        // The cover hangs over the rail and lies on a pole along the middle, with folds between its ropes.
+        for (const float side : {1.0f, -1.0f}) {
+            kit.add("cover blue", finish(sheet(40, 10, [&](float u, float v) {
+                const float w = side > 0 ? v : 1 - v, x = -2.32f + 4.72f * u, along = std::clamp((x + 2.2f) / 4.4f, 0.0f, 1.0f), over = std::abs(2 * w - 1), sign = w < 0.5f ? -1.0f : 1.0f;
+                const float out = (wide(along) + 0.05f) * std::min(over / 0.72f, 1.0f), drop = std::max(over - 0.72f, 0.0f) / 0.28f;
+                const float top = glm::mix(rail(along) + 0.36f * ramp(-0.02f, 0.16f, along) * std::pow(std::max(1 - along * along * along, 0.0f), 0.5f) + 0.03f, rail(along) + 0.025f, std::pow(std::min(over / 0.72f, 1.0f), 1.3f));
+                const float fold = 0.022f * std::sin(26 * x + 3 * sign) * std::min(over / 0.72f, 1.0f) * (0.4f + drop);
+                return vec3(x, top - 0.26f * drop + 0.012f * noise2({5 * x, 9 * w}, 0, 0, 9397), sign * (out + 0.02f * drop + fold) + 0.001f * side);
+            }, [](float u, float v) { return vec2(4 * u, 2 * v); }), 70));
+        }
+        // What it stands on.
+        for (const float z : {-0.42f, 0.42f}) kit.add("zinc", beam({-2.0f, 0.44f, z}, {1.6f, 0.44f, z}, 0.06f, 0.08f));
+        kit.add("zinc", beam({1.5f, 0.44f, 0}, {3.1f, 0.42f, 0}, 0.07f, 0.08f)), kit.add("zinc", beam({1.55f, 0.44f, -0.45f}, {1.55f, 0.44f, 0.45f}, 0.06f, 0.07f)), kit.add("zinc", beam({-0.7f, 0.36f, -0.95f}, {-0.7f, 0.36f, 0.95f}, 0.06f, 0.06f));
+        for (const float x : {-1.4f, 0.9f}) box(kit, "wood dark", {x - 0.06f, 0.48f, -0.5f}, {x + 0.06f, keel((x + 2.2f) / 4.4f) + 0.05f, 0.5f}, mat4(1), true);
+        const MeshData wheel = finish(::turned({{0, 0.03f, true}, {0.15f, 0.03f, true}, {0.17f, 0.0f}, {0.27f, 0.01f}, {0.285f, 0.05f}, {0.285f, 0.11f}, {0.27f, 0.15f}, {0.17f, 0.16f}, {0.15f, 0.13f, true}, {0, 0.13f, true}}, 20, 1, 1, 1), 40);
+        for (const float s : {-1.0f, 1.0f}) kit.add("rubber", wheel, at(-0.7f, 0.285f, s * 1.0f) * glm::rotate(mat4(1), kPi / 2, vec3(1, 0, 0)) * at(0, -0.08f, 0));
+        box(kit, "wood grey", {2.85f, 0, -0.10f}, {3.05f, 0.38f, 0.10f}, mat4(1), true);
+    });
+}
+
+// Letters that nobody can read: lines from corner to corner in a box of one by one, from its upper left.
+void paint_old_sign()
+{
+    constexpr int kWide = 1024, kHigh = 696;
+    using Line = std::vector<vec2>;
+    static const std::vector<Line> letters[] = {{{{0.1f, 1}, {0.1f, 0.4f}, {0.5f, 0}, {0.9f, 0.4f}, {0.9f, 1}}, {{0.5f, 0.5f}, {0.5f, 0.78f}}}, {{{0.05f, 0}, {0.95f, 0}}, {{0.5f, 0}, {0.5f, 0.55f}, {0.1f, 1}}, {{0.5f, 0.55f}, {0.9f, 1}}},
+                                                {{{0.15f, 0}, {0.15f, 1}, {0.85f, 1}}, {{0.15f, 0.5f}, {0.65f, 0.5f}, {0.85f, 0.1f}}}, {{{0.9f, 0}, {0.1f, 0.28f}, {0.9f, 0.62f}, {0.1f, 1}}, {{0.75f, 1}, {0.9f, 1}}}};
+    const auto to_line = [](vec2 p, const Line& line) {
+        float best = 1e9f;
+        for (size_t i = 0; i + 1 < line.size(); ++i) { const vec2 way = line[i + 1] - line[i], off = p - line[i]; best = std::min(best, glm::length(off - way * std::clamp(glm::dot(off, way) / glm::dot(way, way), 0.0f, 1.0f))); }
+        return best;
+    };
+    std::vector<uint8_t> rgba(static_cast<size_t>(kWide) * kHigh * 4);
+    share_work(kHigh, work_threads(), [&](uint32_t row) {
+        for (int column = 0; column < kWide; ++column) {
+            const vec2 p = vec2(static_cast<float>(column) + 0.5f, static_cast<float>(row) + 0.5f) * (5.0f / kWide);        // metres
+            const vec3 cream(0.52f, 0.45f, 0.31f), red(0.38f, 0.055f, 0.035f), blue(0.035f, 0.075f, 0.165f);
+            vec3 color = cream;
+            float thick = 0.10f;                                    // two layers last longer than one
+            // An umbrella, for the lane behind these houses.
+            const vec2 u = p - vec2(1.32f, 1.62f);
+            const float r = glm::length(u * vec2(1, 1.12f)), a = std::atan2(-u.y, u.x), lobes = 0.11f * std::abs(std::sin(4 * a));
+            if (u.y < 0 && r < 1.0f && u.y < -0.02f - lobes * r) color = std::fmod(a * 4 / kPi, 2.0f) < 1 ? red : cream, thick = 0.2f;
+            if (u.y < 0 && std::abs(r - 1.0f) < 0.028f) color = blue, thick = 0.2f;
+            if (to_line(p, {{1.32f, 1.55f}, {1.32f, 2.72f}, {1.24f, 2.86f}, {1.10f, 2.86f}, {1.03f, 2.74f}}) < 0.038f) color = blue, thick = 0.2f;
+            for (int i = 0; i < 4; ++i) {
+                const vec2 in = (p - vec2(2.62f + 0.56f * static_cast<float>(i), 0.72f)) / vec2(0.44f, 1.0f);
+                if (in.x > -0.3f && in.x < 1.3f && in.y > -0.2f && in.y < 1.2f) for (const Line& line : letters[i]) if (to_line(in * vec2(0.44f, 1), [&] { Line l = line; for (vec2& q : l) q.x *= 0.44f; return l; }()) < 0.052f) color = blue, thick = 0.22f;
+            }
+            if (p.x > 2.55f && p.x < 4.75f && p.y > 2.08f && p.y < 2.62f) {
+                color = red, thick = 0.2f;
+                for (int i = 0; i < 7; ++i) {
+                    const vec2 in = (p - vec2(2.72f + 0.28f * static_cast<float>(i), 2.20f)) / 0.27f;
+                    if (in.x > 0 && in.x < 0.85f) for (const Line& line : letters[(i * 3 + 1) % 4]) if (to_line(in, [&] { Line l = line; for (vec2& q : l) q.x *= 0.7f; return l; }()) < 0.085f) color = cream;
+                }
+            }
+            const float border = std::min({p.x, 5.0f - p.x, p.y, 3.4f - p.y});
+            if (border > 0.10f && border < 0.16f) color = blue, thick = 0.2f;
+            // Sun has bleached it, rain has washed it off from below, and it falls off in flakes.
+            const vec2 uv = p / 5.0f;
+            const float broad = fbm2(uv * 5.0f, 5, 5, 4, 9396), fine = fbm2(uv * 44.0f, 44, 44, 4, 9397), run = noise2({p.x / 0.16f, p.y / 2.6f}, 0, 0, 9398);
+            const float left = 0.36f + thick + 0.55f * broad + 0.34f * fine + 0.16f * run - 0.16f * p.y / 3.4f + 0.10f * std::min(border / 0.3f, 1.0f);
+            color = glm::mix(color, vec3(0.34f, 0.32f, 0.29f), std::clamp(0.34f + 0.4f * broad, 0.15f, 0.65f)) * (0.92f + 0.2f * fine);
+            const size_t i = 4 * (static_cast<size_t>(row) * kWide + static_cast<size_t>(column));
+            for (size_t k = 0; k < 3; ++k) rgba[i + k] = byte(to_srgb(color[static_cast<int>(k)]));
+            rgba[i + 3] = byte(std::clamp((left - 0.40f) * 9 + 0.5f, 0.0f, 1.0f));
+        }
+    });
+    save("land_sign.png", kWide, kHigh, rgba);
 }
 
 }   // namespace land

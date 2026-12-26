@@ -245,7 +245,7 @@ bool damage(ModelData& m, const std::string& what)
             }
         }
     } else if (what == "blocked") {             // a kerb stands across the way
-        const auto stone = std::ranges::find_if(m.instances, [&](const Instance& i) { return of(i) == "kerb"; });
+        const auto stone = std::ranges::find_if(m.instances, [&](const Instance& i) { const Primitive& p = m.primitives[i.primitive]; return of(i) == "kerb" && glm::length(p.min) < 3 && glm::length(p.max) < 3; });        // a single stone, not a row of them
         if (stone == m.instances.end()) return false;
         Instance moved = *stone;
         moved.world = glm::mat4(4.0f);
@@ -271,7 +271,7 @@ bool damage(ModelData& m, const std::string& what)
         }
     } else if (what == "open") {                // no trees and no bushes around the town
         for (const NodeData& n : m.nodes) {
-            if (n.mesh == UINT32_MAX || !named(n, {"bush", "lime", "oak", "birch"})) continue;
+            if (n.mesh == UINT32_MAX || !named(n, {"bush", "lime", "oak", "birch", "thicket"})) continue;
             for (uint32_t k = 0; k < m.meshes[n.mesh].primitive_count; ++k) m.instances[n.first_instance + k].world[3].y -= 200, ++changed;
         }
     } else {
@@ -319,13 +319,16 @@ int main(int argc, char** argv)
         return 0;
     }
     if (!is_world(argv[1]) || !world_read(argv[1], VKPLAY_SOURCE_ASSETS, world) || !world_load(world, m, {})) return 1;
-    if (!caught.empty() && !damage(m, caught)) return 2;
+    // Nodes know their parts by number, so what moves one of them comes before anything is left out; what looks for a part near the street comes after that.
+    const bool of_nodes = caught == "off_wall" || caught == "in_air" || caught == "across" || caught == "open";
+    if (of_nodes && !damage(m, caught)) return 2;
     if (caught.empty() || caught == "open") {           // from all sides
         ModelData around = m;
         keep_near(around, true);
         check_belt(ray_scene_build(around, 0, UINT32_MAX, true));
     }
     keep_near(m);
+    if (!caught.empty() && !of_nodes && !damage(m, caught)) return 2;
     const RayScene scene = ray_scene_build(m, 0, UINT32_MAX, true);
     check_joint(m, scene);
     check_edge(m, scene);

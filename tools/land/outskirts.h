@@ -44,6 +44,12 @@ int thicket(int which);                     // 0 to 2: a hedge that nobody has c
 int back_door(int which);                   // 0 to 3: with its frame, a step and a small roof; origin on the ground
 int back_window(int which);                 // 0 to 7: 1.0 x 0.95 m, origin in the middle of its lower edge
 int climber(int which);                     // 0 or 1: a plant that has grown up it, 2.6 m wide and 3.6 high; origin on the ground
+int tall_climber();                         // up to the eaves of a house of two floors: 6.4 m high, 3 m wide above and more below
+int old_sign();                             // an advertisement that somebody has painted on a wall long ago, 5.0 x 3.4 m, origin in the middle of its lower edge
+void paint_old_sign();                      // its picture
+int trace_of_a_shed();                      // where the wall is lighter, since something has stood before it: 3.4 m wide; origin on the ground
+int pipe_bracket();                         // holds a downpipe, and rust runs down from it
+int boat();                                 // on a trailer, below a cover: 4.6 m along X, origin on the ground in its middle
 
 // ---- What stands where (outskirts.cpp) --------------------------------------------------------------------------------
 

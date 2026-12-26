@@ -81,35 +81,39 @@ void green(const Edge& e, vec2 low, vec2 high, Rng& rng)
 void hang(const Edge& e, const char* name, int mesh, float x, float y, const Back& b, vec3 scale = vec3(1)) { const vec2 at = e.land({x, b.z}); stand(name, mesh, {.at = {at.x, e.street - 0.03f + y, at.y}, .scale = scale}); }
 
 // What a wall gets that has only been a wall.
-void dress(const Edge& e, const Back& b, Rng& rng, float door, float plant = -1e9f)      // plant: where one climbs up it
+void dress(const Edge& e, const Back& b, Rng& rng, float door, float plant = -1e9f, float spreads = 1.7f)      // plant: where one climbs up it, and how far to each side
 {
     for (const float x : {b.x0 + 0.22f, b.x1 - 0.22f}) {
         if (rng.unit() < 0.25f) continue;
         hang(e, "downpipe", downpipe(), x, 0.35f, {b.x0, b.x1, b.z + 0.09f, b.high}, {1, b.high - 0.6f, 1});
         hang(e, "downpipe", downpipe_foot(), x, 0, {b.x0, b.x1, b.z + 0.09f, b.high});
+        if (from_walked_roads(e.land({x, b.z})) < 45) for (float y = 2.6f; y < b.high - 1; y += rng.in(2.4f, 3.4f)) hang(e, "pipe bracket", pipe_bracket(), x, y, {b.x0, b.x1, b.z + 0.09f, b.high});
     }
     if (door > b.x0) hang(e, "back door", back_door(static_cast<int>(rng.next() % 4)), door, 0, b);
     // Windows of the ground floor, where a door, a pipe or a plant is not.
     for (float x = b.x0 + 1.3f; x < b.x1 - 1.2f; x += rng.in(1.7f, 3.2f)) {
-        if ((door > b.x0 && std::abs(x - door) < 1.35f) || std::abs(x - plant) < 1.7f) continue;
+        if ((door > b.x0 && std::abs(x - door) < 1.35f) || std::abs(x - plant) < spreads) continue;
         hang(e, "back window", back_window(static_cast<int>(rng.next() % 8)), x, rng.unit() < 0.7f ? 1.25f : 1.75f, b);
     }
 }
 
 // Behind one house, from its wall to `front`.
-void yard(const Edge& e, const Back& b, float front, int number, bool gate_left)
+// overgrown: a plant climbs up to the eaves, and beside it one sees where a shed has been.
+void yard(const Edge& e, const Back& b, float front, int number, bool gate_left, bool overgrown = false)
 {
     Rng rng(9410 + static_cast<uint64_t>(number));
     const float wide = b.x1 - b.x0, deep = front - b.z, door = gate_left ? b.x0 + 0.24f * wide : b.x1 - 0.24f * wide;
     const int kind = number % 5;
     // Something along the wall: a roof with wood below it, or a plant.
     const float other = gate_left ? b.x1 - 0.30f * wide : b.x0 + 0.30f * wide;
-    dress(e, b, rng, door, kind == 0 || kind == 3 ? -1e9f : other);
+    dress(e, b, rng, door, kind == 0 || kind == 3 ? -1e9f : other, overgrown ? 3.2f : 1.7f);
     if (kind == 0 || kind == 3) {
         shed(e.spot({other, b.z}), std::min(0.5f * wide, 4.2f), 2.4f);
         put(e, "firewood", firewood(number % 2), {other - 1.1f, b.z + 0.08f});
         put(e, "dustbin", dustbin(1), {other + 0.6f, b.z + 0.2f}, 8);
         if (wide > 8) put(e, "crates", crates(0), {other + 1.4f, b.z + 0.25f}, -10);
+    } else if (overgrown) {
+        hang(e, "climber", tall_climber(), other + 1.6f, -0.05f, b), hang(e, "trace of a shed", trace_of_a_shed(), other - 1.1f, 0, b);
     } else {
         hang(e, "climber", climber(number), other, -0.05f, b, {std::min(wide / 7, 1.25f), 1, 1});
         put(e, "bench", bench(), {other, b.z + 0.10f});
@@ -140,7 +144,7 @@ void yard(const Edge& e, const Back& b, float front, int number, bool gate_left)
         put(e, "compost", compost(), {gate_left ? b.x1 - 0.9f : b.x0 + 1.1f, front - 1.0f}, rng.in(-6, 6));
     }
     if (from_walked_roads(e.land({door, b.z})) < 30) put(e, "flower pot", flower_pot(number), {door + (gate_left ? 0.95f : -0.95f), b.z + 0.35f});
-    weeds(e, {b.x0, b.z + 0.2f}, {b.x1, front}, 0.9f, rng);
+    weeds(e, {b.x0, b.z + 0.2f}, {b.x1, front}, 0.7f, rng);
     // Along the wall.
     if (from_walked_roads(e.land({middle, b.z})) < 30) for (float x = b.x0 + 0.8f; x < b.x1 - 0.6f; x += 1.5f) if (std::abs(x - door) > 1.5f) stand("grass row", grass_row(static_cast<int>(rng.next() % 4), rng.unit() < 0.3f), e.spot({x, b.z + 0.10f}).place({}, 0, {1, rng.in(0.6f, 1.1f), 1}), 0.4f);
 }
@@ -186,7 +190,7 @@ void screen(const Edge& e, vec2 from, vec2 to, Rng& rng)
         else if (u < 0.75f) grow("lime", kLime, q, rng.in(0.45f, 0.62f));
         else grow("oak", kOak, q, rng.in(0.45f, 0.60f));
     }
-    for (float s = 0; s < length; s += rng.in(2.6f, 4.0f)) grow("bush", kBush, from + way * s + over * rng.in(1.8f, 3.6f), rng.in(0.6f, 1.05f));
+    for (float s = 0; s < length; s += rng.in(3.2f, 5.0f)) grow("bush", kBush, from + way * s + over * rng.in(1.8f, 3.6f), rng.in(0.6f, 1.05f));
 }
 
 // The mouth of the southern street. Each of the three quarters has its own order of the same things.
@@ -196,7 +200,7 @@ void mouth(const Edge& e, std::span<const Back> backs, size_t site)
     int number = static_cast<int>(3 * site);
     for (const Back& b : backs) {
         // Yards to the west end at the lane. To the east the houses stand forty metres further back, and before their yards there is room.
-        if (b.x1 - b.x0 > 4.5f) yard(e, b, b.z > 28 ? 34.4f : b.z > 0 ? 33.4f : b.z < -10 ? 0.0f : b.z + 11.5f, number, number % 2 == 0);
+        if (b.x1 - b.x0 > 4.5f) yard(e, b, b.z > 28 ? 34.4f : b.z > 0 ? 33.4f : b.z < -10 ? 0.0f : b.z + 11.5f, number, number % 2 == 0, site == 0 && b.x0 > 25 && b.x1 < 37);
         ++number;
     }
     if (site != 1) {
@@ -211,6 +215,12 @@ void mouth(const Edge& e, std::span<const Back> backs, size_t site)
     const auto lane = [&](const char* name, int mesh, float west, float south, float turn = 0) { put(e, name, mesh, {west - 9.0f * static_cast<float>(site), south}, turn + 25.0f * static_cast<float>(site)); };
     lane("trailer", trailer(), 17.5f, 38.2f, 84), lane("planks", planks(1), 1.5f, 36.0f), lane("pallets", pallets(1), -6.0f, 36.6f, -4), lane("pallets", pallets(0), -4.4f, 36.9f, 30), lane("tyres", tyres(1), 24.4f, 36.0f, 100);
     lane("water tank", water_tank(), -14.5f, 36.4f, 4), garages(e, {site == 1 ? -52.0f : -34.0f, 40.6f}, 4, rng);
+    if (site == 0) {
+        // The largest wall of all looks at whoever arrives. Somebody has used that once.
+        hang(e, "old sign", old_sign(), 44.35f, 6.25f, {41.2f, 50.5f, 30.0f, 13});
+        put(e, "boat", boat(), {51.0f, 40.4f}, 14), put(e, "heap", heap(1), {46.9f, 43.6f}, 70), put(e, "planks", planks(1), {55.5f, 37.4f}, 8);
+        for (int i = 0; i < 26; ++i) { const float a = rng.in(0, 2 * kPi), r = rng.in(0.8f, 1.9f); stand("clump", clump_mesh(rng.unit() < 0.5f ? Clump::Tall : Clump::Rye, rng.next()), e.spot({46.9f + r * std::cos(a), 43.6f + r * std::sin(a)}, rng.in(0, 360)).place({0, 0.95f * std::max(1 - r / 1.55f, 0.0f) - 0.04f, 0}, 0, vec3(rng.in(0.6f, 1.1f))), 0.4f); }
+    }
     screen(e, {106, 41}, {184, 41}, rng), screen(e, {-140, 41}, {site == 1 ? -56.0f : -46.0f, 41}, rng);
 }
 
@@ -224,7 +234,7 @@ void belt(const Edge& e, size_t site)
         const vec2 from = corners[side], to = corners[side + 1], way = glm::normalize(to - from), out(-way.y, way.x);
         const float length = glm::distance(from, to);
         const auto winds = [&](float s) { return 2.5f + 6.0f * noise2({s / 41, 0.5f + static_cast<float>(side)}, 0, 0, 9474 + static_cast<uint32_t>(site)); };       // or the hedge would be the straight line that it hides
-        for (float s = 0; s < length; s += rng.in(8.0f, 13.0f)) {
+        for (float s = 0; s < length; s += rng.in(8.5f, 13.5f)) {
             const vec2 q = from + way * s + out * (std::max(winds(s), 0.0f) + rng.in(-1.5f, 2.0f)), at = e.land(q);
             if (beside_roads(at, 8) < 4) continue;
             const float u = rng.unit(), size = rng.in(0.85f, 1.15f);

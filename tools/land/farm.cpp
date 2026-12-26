@@ -251,6 +251,10 @@ const std::vector<Farm>& all_farms()
         for (size_t n = 0; n < sites().size(); ++n) {
             const Site& site = sites()[n];
             if (n == 0) {
+                // Whoever goes to the garages cuts the corner.
+                const vec2 from(41.0f, 42.6f), to(57.0f, 33.6f);
+                settle_at({.plot = {{-0.5f, -1.2f}, {glm::distance(from, to), 1.2f}}, .lawn = {}, .houses = {}, .barns = {}, .sheds = {}, .gravel = {}, .paths = {{{-0.6f, -0.38f}, {glm::distance(from, to) + 0.5f, 0.38f}}}, .gardens = {}, .ways = {{{0, 0}, {glm::distance(from, to), 0}}},
+                           .borders = {}, .gates = {}, .things = {}, .flowers = {}, .apples = {}}, site.middle + from, glm::normalize(to - from));
                 at_site(allotment(0), site, 52.3f, true), at_site(mirrored(allotment(1)), site, 63.4f, true);
                 at_site(allotment(2), site, 52.3f, true, 1), at_site(allotment(3), site, 63.4f, true, 1);
                 at_site(mirrored(behind_flowers(5, false)), site, 81.5f, true);
@@ -545,11 +549,14 @@ Ground ground_at(vec2 at)
         if (glm::distance(at, f.middle) > f.reach) continue;
         const vec2 p = f.inside(at);
         const float in = inside(f.plot, p);
-        if (in > 0) return ground_of(f, p);
+        if (in > 0) {
+            const Ground of = ground_of(f, p);
+            return of == Ground::Orchard && !clear_of_sites(at, 0.7f) ? Ground::Wild : of;            // no meadow on the gravel around a town
+        }
         if (in > -9 && in_yard(f, p) > 0.12f) return Ground::Yard;          // a drive or a path reaches the way
         beside = std::max(beside, in);
     }
-    return beside > -13 + 4 * noise2(at / 19.0f, 0, 0, 857) ? Ground::Orchard : Ground::Wild;       // no field comes closer to a farm than its cows used to
+    return beside > -13 + 4 * noise2(at / 19.0f, 0, 0, 857) && clear_of_sites(at, 0.7f) ? Ground::Orchard : Ground::Wild;       // no field comes closer to a farm than its cows used to
 }
 // book-end: ground-at
 
