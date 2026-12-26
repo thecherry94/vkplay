@@ -400,7 +400,7 @@ void check_switches()
         const uint32_t shown = fast_switches(realtime, built), all = realtime ? kFastRealtime : kFast, asked = realtime ? kFastInRealtime : kFastInShader;
         CHECK((all & ~shown & ~(kMicromaps | (realtime ? kBandsTogether : 0u))) == 0 && (asked & kAllFast & ~shown) == 0);
         CHECK(!(shown & (kMicromaps | kMovingHits)) && (shown & kBandsTogether) == (realtime ? 0u : kBandsTogether));
-        CHECK(!(fast_switches(realtime, {}) & (kCompactHits | kTextureCones)));
+        CHECK((fast_switches(realtime, {}) & (kCompactHits | kTextureCones)) == kTextureCones);
     }
 
     for (uint32_t f = 0; f <= 2 * kAllFast; ++f) {
@@ -408,7 +408,7 @@ void check_switches()
             for (const bool micromaps : {false, true}) {
                 const uint32_t got = fast_possible(f, triangles, micromaps);
                 CHECK((got & ~(f & kAllFast)) == 0 && fast_possible(got, triangles, micromaps) == got);
-                if (got & kTextureCones) CHECK(got & kCompactHits);
+                CHECK((got & kTextureCones) == (f & kTextureCones));        // with triangles in one piece or without
                 if (got & kCompactHits) CHECK(triangles);
                 if (got & kMicromaps) CHECK(micromaps);
             }
