@@ -1,0 +1,256 @@
+// What grows around somebody: a made-up piece of land with a meadow of two kinds, corn whose rows lie askew, maize, a road and a bed in which nothing grows. Asks at many places by chance
+// whether each spot is covered exactly once, whether a place looks the same whichever way one came, and whether files that are damaged are refused. Without a GPU.
+//   test_growth            all of it, and whether each deliberate mistake is noticed
+#include "base/growth.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <map>
+#include <random>
+#include <string>
+
+using glm::vec2;
+
+namespace {
+
+int g_wrong = 0;
+bool g_quiet = false;
+
+#define CHECK(cond, ...)                                             \
+    do {                                                             \
+        if (!(cond)) {                                               \
+            ++g_wrong;                                               \
+            if (!g_quiet) std::printf("FAIL %s:%d  %s   ", __FILE__, __LINE__, #cond), std::printf(__VA_ARGS__), std::printf("\n"); \
+        }                                                            \
+    } while (0)
+
+constexpr vec2 kRows(0.90230f, 0.43110f);
+constexpr int kSide = 24 * kGrowthPiece;            // metres
+constexpr glm::ivec2 kCorner(-300, -400);
+enum What : uint8_t { Nothing, Grass, Sorrel, Wheat, Maize };
+
+// Which way the ground rises: a hill, so that slopes differ.
+float ground(vec2 at) { return 6 * std::sin(at.x / 40) + 4 * std::cos(at.y / 55); }
+
+uint8_t grows(vec2 at)
+{
+    const vec2 in = at - vec2(kCorner);
+    if (std::abs(in.x - 0.3f * in.y - 250) < 3) return Nothing;                         // a road
+    if (in.x > 420 && in.x < 431 && in.y > 300 && in.y < 306) return Nothing;           // a bed
+    if (in.x < 200) return Wheat;
+    if (in.y > 560) return Maize;
+    return std::sin(at.x / 7) + std::sin(at.y / 9) > 0.8f ? Sorrel : Grass;
+}
+
+GrowthMap made_up()
+{
+    std::vector<uint8_t> what;
+    for (int z = 0; z < kSide; ++z) for (int x = 0; x < kSide; ++x) what.push_back(grows(vec2(kCorner) + vec2(x, z) + 0.5f));
+    GrowthMap map = growth_map_of(kCorner, glm::ivec2(kSide / kGrowthPiece), what);
+    uint32_t mesh = 0;
+    const auto kind = [&](GrowthKind k, float fine, float middle, uint32_t lanes) {
+        for (int s = 0; s < 3; ++s) {
+            k.sizes[s] = {s == 0 ? fine : s == 1 ? middle : 2 * middle, static_cast<uint32_t>(map.meshes.size()), 3u - static_cast<uint32_t>(s)};
+            for (int i = 0; i < 3 - s; ++i) map.meshes.push_back(mesh++);
+        }
+        k.first_lane = static_cast<uint32_t>(map.meshes.size());
+        for (uint32_t i = 0; i < lanes; ++i) map.meshes.push_back(mesh++);
+        map.kinds.push_back(k);
+    };
+    kind({.family = 1, .turns = 4, .sways = 0.85f, .leans = 1, .least = 0.6f, .most = 1.4f}, 1, 4, 0);
+    kind({.family = 1, .turns = 4, .sways = 0.85f, .leans = 1, .least = 0.5f, .most = 1.2f}, 1, 4, 0);
+    kind({.rows = kRows, .family = 2, .turns = 2, .sways = 0.5f, .least = 0.9f, .most = 1.1f, .lanes = 18}, 1, 4, 2);
+    kind({.rows = {-kRows.y, kRows.x}, .family = 3, .turns = 2, .sways = 0.3f, .least = 0.7f, .most = 1.3f}, 1.5f, 4.5f, 0);
+    for (size_t i = 0; i < map.tall.size(); ++i) map.tall[i] = static_cast<uint8_t>(i * 37 % 256);
+    for (size_t i = 0; i < map.lean.size(); ++i) map.lean[i] = {static_cast<int8_t>(i * 13 % 90), static_cast<int8_t>(-static_cast<int>(i * 7 % 60))};
+    return map;
+}
+
+bool same(const GrownSquare& a, const GrownSquare& b) { return a.place == b.place && a.at == b.at && a.mesh == b.mesh && a.kind == b.kind && a.size == b.size && a.quarters == b.quarters; }
+
+void test_squares(int mistake)
+{
+    const GrowthMap map = made_up();
+    CHECK(growth_problem(map, 100).empty(), "%s", growth_problem(map, 100).c_str());
+    const std::vector<GrowthGrid> grids = growth_grids(map);
+    CHECK(grids.size() == 3, "%zu grids", grids.size());
+    const GrowthReach reach = {.far = 200};
+    std::mt19937 rng(3);
+    const auto unit = [&] { return static_cast<float>(rng() >> 8) / 16777216.0f; };
+    std::map<uint64_t, GrownSquare> known;
+    size_t most = 0;
+    for (int round = 0; round < 12; ++round) {
+        // The first ones beside the road, the bed and the borders between two kinds, the others anywhere.
+        const vec2 eye = vec2(kCorner) + (round == 0 ? vec2(425, 290) : round == 1 ? vec2(330, 280) : round == 2 ? vec2(205, 500) : round == 3 ? vec2(420, 555) : vec2(150 + 470 * unit(), 150 + 470 * unit()));
+        std::vector<GrownSquare> squares;
+        growth_squares(map, grids, eye, reach, squares, mistake);
+        most = std::max(most, squares.size());
+        CHECK(!squares.empty(), "nothing grows");
+        CHECK(std::ranges::is_sorted(squares, {}, &GrownSquare::place), "not sorted");
+        CHECK(std::ranges::adjacent_find(squares, {}, &GrownSquare::place) == squares.end(), "a place twice");
+        for (const GrownSquare& s : squares) {
+            const auto [found, isnew] = known.try_emplace(s.place, s);
+            CHECK(isnew || same(found->second, s), "a place that looks different when one comes back");
+            const float away = glm::distance(s.at, eye), wide = map.kinds[s.kind].sizes[s.size].metres;
+            CHECK(s.size == 0 || away > (s.size == 1 ? reach.fine : reach.middle) - wide, "a large square %.1f m away", away);
+        }
+        // Spots by chance: how many squares lie on each?
+        int bare = 0, twice = 0, over = 0, asked = 0;
+        for (int i = 0; i < 1500; ++i) {
+            const float a = 6.2831853f * unit(), r = (i % 2 ? 60 : reach.far - 12) * std::sqrt(unit());
+            const vec2 spot = eye + r * vec2(std::cos(a), std::sin(a));
+            const uint32_t what = growth_at(map, spot);
+            int on = 0;
+            for (const GrownSquare& s : squares) {
+                const GrowthKind& kind = map.kinds[s.kind];
+                const vec2 off = spot - s.at, z(-kind.rows.y, kind.rows.x);
+                const float half = kind.sizes[s.size].metres / 2;
+                if (std::max(std::abs(glm::dot(off, kind.rows)), std::abs(glm::dot(off, z))) < half) ++on;
+            }
+            // At a border between two grids squares end in steps. Close by these are a metre high at most, further out half of a large square.
+            const float margin = r > reach.middle - 8 ? 6.0f : r > reach.fine - 4 ? 3.0f : 1.1f;
+            bool inside = true, road = true;
+            for (int k = 0; k < 16; ++k) {
+                const vec2 beside = spot + margin * vec2(std::cos(0.3927f * static_cast<float>(k)), std::sin(0.3927f * static_cast<float>(k)));
+                const uint32_t there = growth_at(map, beside);
+                inside = inside && there != 0 && (there <= Sorrel) == (what <= Sorrel) && (there == what || what <= Sorrel);
+                road = road && growth_at(map, spot + 1.1f * vec2(std::cos(0.3927f * static_cast<float>(k)), std::sin(0.3927f * static_cast<float>(k)))) == 0;
+            }
+            if (what == 0) {
+                over += road && on > 0;
+                continue;
+            }
+            if (!inside) continue;
+            ++asked;
+            bare += on == 0, twice += on > 1;
+        }
+        CHECK(asked > 500, "only %d spots", asked);
+        CHECK(bare == 0 && twice == 0, "round %d: of %d spots %d are bare and %d are covered twice", round, asked, bare, twice);
+        CHECK(over == 0, "round %d: something hangs over a road or a bed at %d spots", round, over);
+
+        // Feet on the ground: the corners of small squares, and that nothing leans or grows by itself.
+        for (size_t i = 0; i < squares.size(); i += 97) {
+            const GrownSquare& s = squares[i];
+            const glm::mat4 stands = growth_stands(map, s, ground, mistake);
+            const float half = map.kinds[s.kind].sizes[s.size].metres / 2;
+            float worst = 0;
+            for (const vec2 c : {vec2(-half, 0), {half, 0}, {0, -half}, {0, half}}) {
+                const glm::vec4 foot = stands * glm::vec4(c.x, 0, c.y, 1);
+                worst = std::max(worst, std::abs(foot.y - ground({foot.x, foot.z})));
+            }
+            CHECK(worst < 0.01f + 0.004f * half * half, "feet %.3f m beside the ground under a square of %.1f m", worst, 2 * half);
+            const vec2 lean = map.kinds[s.kind].leans * growth_lean(map, s.at);
+            CHECK(stands[1].y >= map.kinds[s.kind].least - 1e-4f && stands[1].y <= map.kinds[s.kind].most + 1e-4f && glm::distance(vec2(stands[1].x, stands[1].z), lean * stands[1].y) < 1e-4f, "wrong height or leaning");
+            CHECK(glm::determinant(glm::mat3(stands)) > 0, "turned inside out");
+        }
+    }
+    CHECK(most < kMostGrown, "%zu squares at one place", most);
+}
+
+void test_wheels()
+{
+    const GrowthMap map = made_up();
+    std::vector<GrownSquare> squares;
+    growth_squares(map, growth_grids(map), vec2(kCorner) + vec2(100, 300), {}, squares);
+    const uint32_t first = map.meshes[map.kinds[Wheat - 1].first_lane];
+    int marks = 0;
+    for (const GrownSquare& s : squares) {
+        if (s.kind != Wheat - 1 || s.size != 0) continue;
+        const float across = glm::dot(s.at, vec2(-kRows.y, kRows.x)), aside = std::abs(across - 18 * std::round(across / 18));
+        const uint32_t wants = std::abs(aside - 0.5f) < 0.1f ? first : std::abs(aside - 1.5f) < 0.1f ? first + 1 : UINT32_MAX;
+        CHECK(wants == UINT32_MAX ? s.mesh < first || s.mesh > first + 1 : s.mesh == wants, "a square %.1f m beside a lane has mesh %u", aside, s.mesh);
+        marks += wants != UINT32_MAX;
+    }
+    CHECK(marks > 200, "only %d marks of wheels", marks);
+}
+
+void test_steps()
+{
+    // Somebody walks a circle: the squares of each step, put together from what came and went, are those of the place.
+    const GrowthMap map = made_up();
+    const std::vector<GrowthGrid> grids = growth_grids(map);
+    vec2 stands = vec2(kCorner) + vec2(380, 380), before = stands;
+    std::vector<GrownSquare> now, next;
+    growth_squares(map, grids, stands, {}, now);
+    int steps = 0;
+    size_t most = 0;
+    for (int i = 1; i <= 2400; ++i) {
+        const float a = 0.0025f * static_cast<float>(i);
+        const vec2 eye = before + 25.0f * vec2(std::sin(a), 1 - std::cos(a));
+        const vec2 to = growth_step(stands, eye, 3.75f);
+        CHECK(glm::distance(to, eye) < 0.9f, "the squares are chosen for a place %.2f m away", glm::distance(to, eye));
+        if (to == stands) continue;
+        stands = to, ++steps;
+        if (steps % 8) continue;
+        growth_squares(map, grids, stands, {}, next);
+        const GrowthChange change = growth_change(now, next);
+        std::vector<GrownSquare> made;
+        for (uint32_t k = 0; k < now.size(); ++k) if (!std::ranges::binary_search(change.goes, k)) made.push_back(now[k]);
+        for (const uint32_t k : change.comes) made.push_back(next[k]);
+        std::ranges::sort(made, {}, &GrownSquare::place);
+        CHECK(made.size() == next.size() && std::equal(made.begin(), made.end(), next.begin(), same), "what came and went does not lead there");
+        most = std::max(most, change.comes.size());
+        now = next;
+    }
+    CHECK(steps > 150 && steps < 330, "%d steps on 150 m", steps);
+    CHECK(most > 0 && most < 3000, "%zu squares came at once", most);
+    // Whoever only breathes changes nothing, and who runs changes less often.
+    vec2 at = growth_step({1000, 1000}, {10.26f, 5}, 0);
+    const vec2 first = at;
+    for (int i = 0; i < 100; ++i) at = growth_step(at, {10.26f + 0.2f * std::sin(static_cast<float>(i)), 5.1f}, 0.3f);
+    CHECK(at == first, "somebody who stands changes the squares");
+    CHECK(growth_step({0, 0}, {3.5f, 0}, 30) == vec2(0, 0) && growth_step({0, 0}, {4.5f, 0}, 30) == vec2(4.5f, 0), "wrong steps in a car");
+}
+
+void test_files()
+{
+    const GrowthMap map = made_up();
+    const std::vector<uint8_t> bytes = growth_bytes(map);
+    GrowthMap back;
+    CHECK(growth_parse(bytes, back).empty(), "it does not read its own file");
+    CHECK(growth_bytes(back) == bytes, "the file has changed on the way");
+    size_t mixed = 0;
+    for (int i = 0; i < 20000; ++i) {
+        const vec2 at = vec2(kCorner) + vec2(i * 37 % kSide, i * 101 % kSide) + 0.5f;
+        mixed += growth_at(back, at) != grows(at);
+    }
+    CHECK(mixed == 0, "%zu cells are others", mixed);
+    CHECK(growth_at(back, vec2(kCorner) - 0.1f) == 0 && growth_at(back, vec2(kCorner) + static_cast<float>(kSide) + 0.1f) == 0, "something grows outside of the map");
+
+    // Damaged: whatever is accepted must be safe to use.
+    std::mt19937 rng(9);
+    int refused = 0, used = 0;
+    for (int i = 0; i < 3000; ++i) {
+        std::vector<uint8_t> hurt = bytes;
+        const size_t head = std::min<size_t>(bytes.size(), 40 + map.kinds.size() * sizeof(GrowthKind) + map.meshes.size() * 4 + map.piece.size() * 4);
+        for (uint32_t k = 0; k < 1 + rng() % 3; ++k) hurt[(rng() % 4 ? rng() % head : rng() % hurt.size())] = static_cast<uint8_t>(rng());
+        if (rng() % 10 == 0) hurt.resize(rng() % hurt.size());
+        GrowthMap read;
+        if (!growth_parse(hurt, read).empty() || !growth_problem(read, 100).empty()) {
+            ++refused;
+            continue;
+        }
+        if (++used % 40) continue;
+        std::vector<GrownSquare> squares;
+        growth_squares(read, growth_grids(read), vec2(read.corner) + 200.0f, {.fine = 10, .middle = 20, .far = 60}, squares);
+        for (const GrownSquare& s : squares) CHECK(s.mesh < 100 && s.kind < read.kinds.size(), "a square points outside");
+    }
+    CHECK(refused > 1000 && used > 100, "%d refused, %d used", refused, used);
+}
+
+}   // namespace
+
+int main()
+{
+    test_squares(0), test_wheels(), test_steps(), test_files();
+    if (g_wrong > 0) return std::printf("%d wrong\n", g_wrong), 1;
+    for (const int mistake : {kBreakGrowsTwice, kBreakOverRoads, kBreakOtherBlades, kBreakGrowsLevel}) {
+        g_quiet = true, g_wrong = 0;
+        test_squares(mistake);
+        g_quiet = false;
+        if (g_wrong == 0) return std::printf("nobody notices mistake %d\n", mistake), 1;
+    }
+    std::printf("all right\n");
+    return 0;
+}

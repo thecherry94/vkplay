@@ -224,6 +224,24 @@ bool write_poses(const std::filesystem::path& dir);     // poses.txt: where to s
 void materials(bool of_a_tree = false);
 bool write_pictures(const std::filesystem::path& out, bool all = true, bool world = false);      // world: also what lies around a town
 
+// ---- What covers the ground in squares (growing.cpp) --------------------------------
+
+// Kinds: the first six of Sward, lawn, and then the crops from Mown to Maize.
+inline constexpr int kGrowing = 12;
+struct GrownSize { float metres, density; Look look; int different; };
+const char* grown_name(int kind);
+GrownSize grown_size(int kind, int size);           // 0: all of it, from close by; 1 and 2: larger and thinner, from afar
+std::vector<Part> grown_square(int kind, int size, int which, int wheel = 0);       // wheel: 1 or 2, one has gone beside its middle or at its edge
+MeshData crop_square(Crop kind, float size, uint64_t seed, float density, int wheel = 0);       // crops.cpp
+int grown_mesh(int kind, int size, int which, int wheel = 0);       // in the model, made when it is first asked for
+// What the meadow is like at a place (places.cpp).
+inline constexpr float kMeadowHigh[] = {0.78f, 0.71f, 0.86f, 0.48f, 0.62f, 0.71f};      // metres, of each kind on the whole
+Sward growing_at(vec2 at);                  // in this very square metre
+float meadow_height(vec2 at);               // metres, whatever kind it is: where two of them meet both are as high
+vec2 laid_down(vec2 at);                    // which way rain and wind have laid it, in metres for each metre of height
+bool write_growth(const std::filesystem::path& dir);        // growth.cpp: growth.bin, a map of all of it for the engine
+bool write_field(int kind, int size, vec3 ground, const std::filesystem::path& dir);        // to measure how much light it gives back (tools/measure/canopy.py)
+
 // ---- Trials (trial.cpp): the forms among which was chosen --------------------------------------
 
 bool write_trial(const std::string& form, const std::filesystem::path& dir);

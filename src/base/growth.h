@@ -1,0 +1,53 @@
+// What grows follows whoever walks: which squares of plants stand around a place, worked out from the map alone (growth_map.h). The same place gives the same squares,
+// down to the blade, however one got there. Plain functions; no GPU involved.
+#pragma once
+
+#include "base/growth_map.h"
+
+#include <functional>
+#include <vector>
+
+// Deliberate mistakes (--set break=N).
+constexpr int kBreakGrowsTwice = 911;       // a large square stays when it is divided
+constexpr int kBreakOverRoads = 912;        // large squares ask only what grows in their middle
+constexpr int kBreakOtherBlades = 913;      // which blades stand there depends on how one got there
+constexpr int kBreakGrowsLevel = 914;       // feet do not follow the ground
+
+// How far the squares of each size reach, in metres from whoever looks. The first and the second end where the change to the next one is not seen (docs/book, "What grows follows whoever walks").
+struct GrowthReach {
+    float fine = 45, middle = 90, far = 300;
+};
+constexpr uint32_t kMostGrown = 20'000;     // squares and small things at one time
+
+// One square, and how it stands. Two that have the same `place` are the same in all other ways.
+struct GrownSquare {
+    uint64_t place = 0;
+    glm::vec2 at = {};                      // its middle, x and z
+    uint32_t mesh = 0;                      // of the model, in the order of its file
+    uint8_t kind = 0, size = 0;             // in GrowthMap::kinds, counted from 0
+    uint8_t quarters = 0;                   // so often it is turned by a quarter, beyond its rows
+    uint8_t unused = 0;
+};
+
+// What of the map lies on the same grid: kinds whose rows run the same way, in squares of the same sizes.
+struct GrowthGrid {
+    glm::vec2 rows = {1, 0};
+    float metres[3] = {1, 4, 8};
+    std::vector<uint8_t> has;               // for each number of the map: whether it stands on this grid
+};
+std::vector<GrowthGrid> growth_grids(const GrowthMap& map);
+
+// All squares around `eye`, sorted by their place. mistake: one of those above.
+void growth_squares(const GrowthMap& map, const std::vector<GrowthGrid>& grids, glm::vec2 eye, const GrowthReach& reach, std::vector<GrownSquare>& out, int mistake = 0);
+
+// What has to go and what comes when `before` becomes `after`: numbers in either list, both of which are sorted.
+struct GrowthChange {
+    std::vector<uint32_t> goes, comes;
+};
+GrowthChange growth_change(const std::vector<GrownSquare>& before, const std::vector<GrownSquare>& after);
+
+// Where the eye is taken to be: it goes on in steps, and between two of them nothing changes. `last`: what this returned before.
+glm::vec2 growth_step(glm::vec2 last, glm::vec2 eye, float metres_a_second);
+
+// How a square is placed: on the ground, whose height is asked for at the middles of its sides, upright, as tall as the map says and leaning with it.
+glm::mat4 growth_stands(const GrowthMap& map, const GrownSquare& square, const std::function<float(glm::vec2)>& ground, int mistake = 0);

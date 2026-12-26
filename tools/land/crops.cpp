@@ -170,6 +170,11 @@ MeshData swath(float length, uint64_t seed, float density)
 
 }   // namespace
 
+MeshData crop_square(Crop kind, float size, uint64_t seed, float density, int wheel)
+{
+    return crop(kind, size, seed + 40 * static_cast<uint64_t>(wheel), density, wheel == 1 ? vec2(0.16f, 0.5f) : wheel == 2 ? vec2(-0.5f, -0.24f) : vec2(0));
+}
+
 // book-begin: fields
 void crops()
 {

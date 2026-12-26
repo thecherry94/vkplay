@@ -5,6 +5,7 @@
 #include "../paint.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <format>
@@ -48,19 +49,26 @@ namespace {
 
 // What grows where: patches of 5 to 30 metres that run into each other. Two kinds side by side are not equally high, so towards their border
 // each takes on the mean of both, by `rise`: else it looks as if somebody had laid turf.
+std::array<float, 6> likes(vec2 at)
+{
+    return {0.13f, noise2(at / 17.0f, 0, 0, 63) * 1.15f - 0.07f, noise2(at / 27.0f, 0, 0, 64) * 1.25f - 0.08f, noise2(at / 21.0f, 0, 0, 71) * 1.25f - 0.10f, noise2(at / 19.0f, 0, 0, 72) * 1.2f - 0.12f,
+            noise2(at / 13.0f, 0, 0, 73) * 1.2f - 0.12f};
+}
+// Metres, where `most` grows.
+float height_of(const std::array<float, 6>& likes, size_t most)
+{
+    size_t beside = most == 0 ? 1 : 0;
+    for (size_t k = 0; k < 6; ++k) if (k != most && likes[k] > likes[beside]) beside = k;
+    return glm::mix(0.5f * (kMeadowHigh[most] + kMeadowHigh[beside]), kMeadowHigh[most], ramp(-0.05f, 0.30f, likes[most] - likes[beside]));
+}
 struct Growth { Sward kind; float rise; };
 Growth growing(vec2 at, Rng& rng)
 {
-    constexpr float kHigh[] = {0.78f, 0.71f, 0.86f, 0.48f, 0.62f, 0.71f};      // metres, of each kind on the whole
-    const float grows[] = {0.13f, noise2(at / 17.0f, 0, 0, 63) * 1.15f - 0.07f, noise2(at / 27.0f, 0, 0, 64) * 1.25f - 0.08f, noise2(at / 21.0f, 0, 0, 71) * 1.25f - 0.10f,
-                           noise2(at / 19.0f, 0, 0, 72) * 1.2f - 0.12f, noise2(at / 13.0f, 0, 0, 73) * 1.2f - 0.12f};
-    int most = 0;
+    const std::array<float, 6> grows = likes(at);
+    size_t most = 0;
     float best = -1;
-    for (int k = 0; k < 6; ++k) if (const float g = grows[k] + rng.in(-0.14f, 0.14f); g > best) best = g, most = k;
-    int beside = most == 0 ? 1 : 0;
-    for (int k = 0; k < 6; ++k) if (k != most && grows[k] > grows[beside]) beside = k;
-    const float inside = ramp(-0.05f, 0.30f, grows[most] - grows[beside]);
-    return {static_cast<Sward>(most), glm::mix(0.5f * (kHigh[most] + kHigh[beside]), kHigh[most], inside) / kHigh[most]};
+    for (size_t k = 0; k < 6; ++k) if (const float g = grows[k] + rng.in(-0.14f, 0.14f); g > best) best = g, most = k;
+    return {static_cast<Sward>(most), height_of(grows, most) / kMeadowHigh[most]};
 }
 float tallness(vec2 at) { return 0.95f + 0.38f * noise2(at / 22.0f, 0, 0, 61) + 0.20f * noise2(at / 6.0f, 0, 0, 62); }
 
@@ -72,6 +80,18 @@ vec2 leaning(vec2 at, Sward kind)
 }
 
 }   // namespace
+
+Sward growing_at(vec2 at)
+{
+    Rng dice(static_cast<uint64_t>((static_cast<int64_t>(std::floor(at.x)) + 65536) * 131072 + static_cast<int64_t>(std::floor(at.y)) + 65536));
+    return growing(at, dice).kind;
+}
+float meadow_height(vec2 at)
+{
+    const std::array<float, 6> grows = likes(at);
+    return tallness(at) * height_of(grows, static_cast<size_t>(std::ranges::max_element(grows) - grows.begin()));
+}
+vec2 laid_down(vec2 at) { return leaning(at, Sward::Tall); }
 
 // Where cameras stand. yaw: 0 looks north, 90 west.
 struct Pose { const char *name, *what; vec2 at; float eye, yaw, pitch; };
