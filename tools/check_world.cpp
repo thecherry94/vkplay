@@ -127,7 +127,7 @@ void check_things(const ModelData& m, const RayScene& scene)
             const Primitive& p = m.primitives[m.meshes[n.mesh].first_primitive + k];
             low = glm::min(low, p.min), high = glm::max(high, p.max);
         }
-        if (named(n, {"back door", "back window", "climber"})) {
+        if (named(n, {"back door", "back window", "climber", "old sign", "trace of a shed"})) {
             // A hand's breadth beside it on both sides there is a wall, in its own plane.
             for (const float x : {low.x - 0.08f, high.x + 0.08f}) {
                 const glm::vec3 from = n.world * glm::vec4(x, 0.5f * (low.y + high.y), 1.2f, 1), in = -glm::normalize(glm::vec3(n.world[2]));
@@ -245,7 +245,7 @@ bool damage(ModelData& m, const std::string& what)
             }
         }
     } else if (what == "blocked") {             // a kerb stands across the way
-        const auto stone = std::ranges::find_if(m.instances, [&](const Instance& i) { const Primitive& p = m.primitives[i.primitive]; return of(i) == "kerb" && glm::length(p.min) < 3 && glm::length(p.max) < 3; });        // a single stone, not a row of them
+        const auto stone = std::ranges::find_if(m.instances, [&](const Instance& i) { const Primitive& p = m.primitives[i.primitive]; return of(i) == "kerb" && glm::length(p.min + p.max) < 0.8f && glm::length(p.max - p.min) > 0.3f; });        // a single stone, not a row of them
         if (stone == m.instances.end()) return false;
         Instance moved = *stone;
         moved.world = glm::mat4(4.0f);

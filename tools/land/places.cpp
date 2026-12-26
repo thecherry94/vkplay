@@ -178,7 +178,11 @@ void meadow()
     // Around the outskirts of the other two quarters grass grows as well; the one beside the hamlet lies in the piece above.
     for (size_t i = 1; i < sites().size(); ++i) {
         const vec2 corner = glm::floor(sites()[i].road.front() / 8.0f) * 8.0f;
-        cover(corner + vec2(-48, 8), corner + vec2(48, 104), grows);
+        cover(corner + vec2(-56, 8), corner + vec2(56, 112), [&](vec2 at, float size) {
+            const vec2 off = at - corner;           // an edge that wavers, for who looks down from the air
+            const float wavers = 12 * noise2(at / 17.0f, 0, 0, 9405);
+            return std::max(std::abs(off.x) - 42, off.y - 92) < wavers && grows(at, size);
+        });
     }
 
     // Lawns. On the same grid as the meadow, so that nothing is left between the two; over the edge of gravel it hangs a little. Away from where people walk in larger pieces.
