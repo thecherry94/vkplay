@@ -1026,7 +1026,7 @@ int hedge_piece(int which)
             append(leaves, moved(leaf, frame(at, glm::normalize(glm::cross(out, vec3(0.2f, 0.3f, 1))) , out + 0.5f * anywhere_on_ball(rng))));
         }
         append(dark, bar({-kHalf.x, -0.05f, -kHalf.z + 0.11f}, {kHalf.x, 2 * kHalf.y - 0.12f, kHalf.z - 0.11f}, 0, false));
-        for (Vertex& v : dark.vertices) v.uv = swatch(kDarkLeaf, 0);
+        for (Vertex& v : dark.vertices) v.uv = deep_shade(kDarkLeaf);
         kit.add("crops", leaves), kit.add("crops", dark);
     });
 }
