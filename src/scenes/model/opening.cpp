@@ -62,9 +62,13 @@ void opening_begin(Opening& opening, const std::vector<LightTriangle>& flames, b
     opening.lamps = std::async(std::launch::async, [&data, flames] { return light_list_make(data, flames); });
     if (ages_wanted(data)) opening.ages = std::async(std::launch::async, [&data, mistake = static_cast<uint32_t>(settings.mistake)] { return ages_find(data, mistake); });
     if (!in_one_piece) return;
-    opening.triangles = std::async(std::launch::async, [&data, share = settings.share_triangles] {
+    opening.triangles = std::async(std::launch::async, [&data, share = settings.share_triangles, mistake = static_cast<uint32_t>(settings.mistake)] {
         CompactTriangles made;
-        compact_triangles(data, made, share);
+        if (!compact_triangles(data, made, share, mistake)) return made;
+        if (const std::string problem = compact_triangles_problem(data, made); !problem.empty()) {
+            log_error("the triangles in one piece are not used: {}", problem);      // slower, but safe
+            made = {};
+        }
         return made;
     });
 }

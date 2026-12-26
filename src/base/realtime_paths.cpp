@@ -229,7 +229,7 @@ void realtime_paths_destroy(Gpu& gpu, RealtimePaths& paths)
 uint32_t realtime_features(const RealtimeSettings& s, const PathScene& scene, bool travels)
 {
     uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, false,
-                                      scene.shared_triangles && s.mistake != kBreakNotPlaced, scene.deforms && s.mistake != kBreakUnbent) & kFastInRealtime;
+                                      scene.shared_triangles && s.mistake != kBreakNotPlaced, scene.deforms) & kFastInRealtime;
     if (s.light_candidates + s.later_candidates > 0) features |= kLampsInShader;
     if (s.later_candidates != 1) features &= ~uint32_t{kOneLamp};
     if ((s.mirrors || s.panes || scene.clear) && scene.moves) features |= kMirrorsMove;

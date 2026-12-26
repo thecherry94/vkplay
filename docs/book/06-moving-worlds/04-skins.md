@@ -109,8 +109,8 @@ checked in every frame. So are the joints' matrices: a vertex that is "not a num
 which a refit does not allow. A skin with a useless matrix keeps its last pose.
 
 **Shortcuts that have to stand back.** The [fast paths](../05-real-time/03-faster-paths.md) keep each
-triangle in one piece, position included. For bent meshes that is out of date after one frame. They are
-marked, and whoever hits one looks at the vertices. A lamp that bends is not in the list of lamps and is
+triangle in one piece, position included. For bent meshes that would be out of date after one frame. So nothing is
+kept of them ([Lighter triangles](../07-large-worlds/05-lighter-triangles.md)), and whoever hits one looks at the vertices. A lamp that bends is not in the list of lamps and is
 found by chance. In scenes without skins none of this is even part of the shaders.
 
 ## In our code

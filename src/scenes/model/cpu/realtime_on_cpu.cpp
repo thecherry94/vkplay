@@ -684,7 +684,7 @@ int main(int argc, char** argv)
     const bool burns = set["particles"] != 0;
     const ParticleLines particles = burns || set["wind"] != 0 ? particles_of_model(argv[1]) : ParticleLines();
     std::vector<Plume> plumes = plumes_of_model(argv[1]);
-    if (!load(argv[1], scene, set["animation"], burns ? flame_lamps(particles, -1) : std::vector<LightTriangle>()) || !surroundings(environment)) return 1;
+    if (!load(argv[1], scene, set["animation"], burns ? flame_lamps(particles, -1) : std::vector<LightTriangle>(), static_cast<uint32_t>(std::max(set["break"], 0.0f))) || !surroundings(environment)) return 1;
     plumes_find_wind(plumes, rain_map_build(scene.data));
     std::vector<Flicker> flickers = flickers_of(particles, scene.data);
     // As flame_lamps_record and flicker_record, for a lamp that is one colour all over as well.
@@ -712,7 +712,7 @@ int main(int argc, char** argv)
                   .later_candidates = set["lights"] != 0 ? count("rt_later_candidates") : 0, .moving_shadows = set["moving_shadows"] != 0 && set["rt_sum"] == 0 && (set["view"] == 0 || set["view"] == 18), .most_light = set["rt_clamp"], .seed = count("seed"), .mistake = count("break"),
                   .features = fast_possible(fast_features(fast, set["rt_sum"] == 0, kFastRealtime), true, false,
                                             scene.compact.placed && count("break") != kBreakNotPlaced,
-                                            !scene.jobs.empty() && count("break") != kBreakUnbent)},
+                                            scene.compact.bent)},
         .denoiser = {.stages = count("denoise_steps"), .most_frames = count("denoise_frames"), .passes = count("denoise_passes"),
                      .difference = set["denoise_difference"], .old_light = set["denoise_old_light"], .mistake = count("break")},
         .fog = {.density = set["fog"], .height = set["fog_height"], .forward = set["fog_forward"], .lamps = set["lights"] != 0 ? count("fog_lamps") : 0, .frames = count("fog_frames"),

@@ -114,7 +114,7 @@ found nobody stuck or inside of anything (`check_walk`). In deep grass a ray loo
 | the walk, median | 6.1 | 6.8 | 10.5 |
 | the walk, slowest of 900 frames | | 7.4 | |
 
-The slowest frame is that of a cool card. After some minutes under load it slows itself down for moments, and then single frames take up to 10.5. The paths take 0.8 to 3.3 of the time. In the lane, which has 330,000 triangles and not two thousand million, they take 2.8 at `quality=1`; here 1.5 to 5.8. On the card the scene takes 1.56 GB. All that lies and grows at one's feet, with
+The slowest frame is that of a cool card. After some minutes under load it slows itself down for moments, and then single frames take up to 10.5. The paths take 0.8 to 3.3 of the time. In the lane, which has 330,000 triangles and not two thousand million, they take 2.8 at `quality=1`; here 1.5 to 5.8. On the card the scene took 1.56 GB; by now it is 1.26 ([Lighter triangles](05-lighter-triangles.md)). All that lies and grows at one's feet, with
 the leaves that turn, costs 0.2 ms more than the land without it. Part of that was paid by the meadow, whose squares have half of the blades from twelve metres on.
 
 **Opening.** The first picture comes after 2.3 to 2.4 seconds on a computer that has other work to do, if the shaders have been made before and the files are still in the computer's memory. Reading takes 0.7 of it. The parts of the model are read side by side, which made that step a quarter shorter. Packing and sending everything to the card takes 0.7 as well, putting its triangles into one piece 0.34, building the

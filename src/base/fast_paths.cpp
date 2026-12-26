@@ -77,6 +77,7 @@ void fast_triangles_create(Gpu& gpu, const CompactTriangles& compact, FastTriang
         return;
     }
     out.placed = compact.placed;
+    out.bent = compact.bent;
     log_info("{} triangles in one piece each, {:.1f} MiB", compact.triangles.size(), static_cast<double>(bytes) / (1024.0 * 1024.0));
 }
 

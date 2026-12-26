@@ -12,8 +12,10 @@ public struct CompactTriangle {
     public uint4 corner_n0;         // first corner; normal there
     public uint4 edge1_n1;          // from there to the second
     public uint4 edge2_n2;          // and to the third
-    public uint4 tangents;          // at the three corners; w: 0 = in the world, 1 = not placed by its object yet, 2 = bent since
+    public uint4 tangents;          // at the three corners; w: 0 = in the world, 1 = not placed by its object yet
 };
+// Where the first triangle of an object that bends would be. There is none: only its vertices know what it looks like now.
+public static const uint kNoEntries = 0xffffffff;
 // book-end: compact-triangle
 
 // What is needed at one point of it.

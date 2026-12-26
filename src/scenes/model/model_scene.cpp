@@ -665,7 +665,7 @@ PathScene ModelScene::path_scene(VkAccelerationStructureKHR tlas, const SceneFra
         .lights = light_list_ref(lights_, settings_.by_region()),
         .rain = rain_on_surfaces(air_, settings_, clock_, rings_after),
         .age = ages_.data,
-        .deforms = bends(),
+        .deforms = bends() || triangles_.bent,
         .clear = clear_,
         .water_moment = waves() ? std::bit_cast<uint32_t>(static_cast<float>(clock_)) : 0,
         .leaves = leaves_,
