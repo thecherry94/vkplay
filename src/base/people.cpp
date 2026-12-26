@@ -1,5 +1,7 @@
 #include "base/people.h"
 
+#include "base/free_ground.h"
+
 #include "base/share_work.h"
 
 #include <algorithm>
@@ -739,9 +741,10 @@ void Planner::prints()
                     for (int n = 1; n <= 12 && !clear(by) && mistake != kBreakKerbs; ++n) by = 0.01f * static_cast<float>((n + 1) / 2 * (n % 2 ? 1 : -1) * 2);
                     print.place.at += by * Footing{{}, way(ankle).w}(vec3(0, 0, -1));
                     print.place.at.y = mistake == kBreakKerbs ? way(0).y : way(ankle + by).y;
+                    print.way = stretch.way, print.ahead = ankle + by;
                 }
                 flat = stand.flat;
-                if (on) all.back().place = print.place;
+                if (on) all.back().place = print.place, all.back().way = print.way, all.back().ahead = print.ahead;
                 else all.push_back(print);
             }
             if (stands(i).empty()) stretch.prints[leg] = static_cast<uint32_t>(all.size());
@@ -908,6 +911,12 @@ std::pair<float, float> under(const Skeleton& s, const std::vector<float>& groun
 
 }   // namespace
 
+static uint32_t movement_number(const Skeleton& s, std::string_view name)
+{
+    for (uint32_t i = 0; i < s.movements.size(); ++i) if (s.movements[i].first == name) return i;
+    return kNoNode;
+}
+
 namespace {
 
 NodePose between(const NodePose& a, const NodePose& b, float share)
@@ -937,16 +946,103 @@ float lent(const Skeleton& s, const Person& p, size_t stretch, float now)
 
 }   // namespace
 
-void person_poses(const People& people, const Person& p, const std::vector<MovingNode>& nodes, double time, std::vector<NodePose>& poses)
+namespace {
+
+// The moment of a round, and what is played then.
+struct Playing {
+    double t = 0;                      // seconds since the round began
+    const Stretch* stretch = nullptr;
+    float now = 0;                     // seconds of its movement
+};
+Playing playing(const Skeleton& s, const Person& p, double time)
 {
-    std::vector<NodePose> pose;
-    const Skeleton& s = people.skeletons[p.skeleton];
     double t = std::fmod(std::isfinite(time) ? time + p.begins : 0.0, p.length);
     if (t < 0) t += p.length;
     const auto after = std::upper_bound(p.stretches.begin(), p.stretches.end(), t, [](double x, const Stretch& y) { return x < y.begin; });
     const Stretch& stretch = *(after == p.stretches.begin() ? after : after - 1);
+    return {t, &stretch, std::clamp(static_cast<float>(t - stretch.begin) * stretch.speed, 0.0f, s.movements[stretch.movement].second.length)};
+}
+// Metres along its way that the hips of a stretch are; `root`: as the movement has them now.
+float metres_along(const Person& p, const Skeleton& s, const Stretch& stretch, const NodePose& root)
+{
+    return -(sized(stretch.place, p.tall) * Footing{hips(s, root).at * p.tall, 0}).at.z * stretch.stretched;
+}
+// The prints between which a foot is: the one it stands on or has left, and the next.
+size_t last_print(const Person& p, const Stretch& stretch, size_t leg, double t)
+{
+    const std::vector<Print>& prints = p.prints[leg];
+    const uint32_t own = stretch.prints[leg];
+    size_t i = own > 0 ? own - 1 : 0;
+    while (i + 2 < prints.size() && prints[i + 1].from <= t) ++i;
+    return i;
+}
+// Something beside the way, `ahead` metres along it, goes where the detour takes it, and turns with it.
+Footing beside(const Person& p, const Going* going, uint32_t way, float ahead, Footing place)
+{
+    if (!going || going->detours.empty() || way == kNoNode) return place;
+    const Way& line = p.ways[way];
+    const float aside = detour_at(going->detours, way, ahead, line);
+    constexpr float kLook = 0.1f;
+    const float slope = (detour_at(going->detours, way, ahead + kLook, line) - detour_at(going->detours, way, ahead - kLook, line)) / (2 * kLook);
+    if (aside == 0 && slope == 0) return place;
+    const vec4 at = line(ahead);
+    const vec3 here(at.x, 0, at.z), right = Footing{{}, at.w}(vec3(1, 0, 0));
+    const float height = place.at.y;
+    place = Footing{here + aside * right, -std::atan(slope)} * Footing{-here, 0} * place;
+    place.at.y = height;
+    if (going->ground && height > -1e6f) place.at.y = free_ground_height(*going->ground, place.at, height);
+    return place;
+}
+
+}   // namespace
+
+float detour_at(const std::vector<Detour>& detours, uint32_t way, float ahead, const Way& line)
+{
+    float aside = 0;
+    for (const Detour& d : detours) {
+        if (d.way != way) continue;
+        float from = ahead - d.middle;
+        if (line.closed) from = std::remainder(from, line.length);
+        const float out = std::abs(from) - d.flat;
+        aside += d.aside * smooth(1 - out / (from < 0 ? d.before : d.after));
+    }
+    return aside;
+}
+
+OnWay person_on_way(const People& people, const Person& p, double time)
+{
+    const Skeleton& s = people.skeletons[p.skeleton];
+    const Playing at = playing(s, p, time);
+    OnWay on{.way = at.stretch->way};
+    if (on.way == kNoNode) return on;
+    std::vector<NodePose> pose = s.rest;
+    std::vector<bool> root(s.count);
+    root[0] = true;
+    sample(people, s.movements[at.stretch->movement].second.clip, at.now, pose, &root, true);
+    on.ahead = on.decided = metres_along(p, s, *at.stretch, pose[0]);
+    const Way& line = p.ways[on.way];
+    for (size_t leg = 0; leg < s.legs.size(); ++leg) {
+        const size_t i = last_print(p, *at.stretch, leg, at.t);
+        const bool stands = at.t <= p.prints[leg][i].to;
+        const Print& print = p.prints[leg][stands ? i : i + 1];
+        on.both_feet = on.both_feet && (stands || s.legs.size() > 2);      // on three legs one stands as well
+        if (print.way != on.way) continue;
+        const float further = line.closed ? std::remainder(print.ahead - on.ahead, line.length) : print.ahead - on.ahead;
+        on.decided = std::max(on.decided, on.ahead + further);
+    }
+    return on;
+}
+
+void person_poses(const People& people, const Person& p, const std::vector<MovingNode>& nodes, double clock, std::vector<NodePose>& poses, const Going* going)
+{
+    std::vector<NodePose> pose;
+    const Skeleton& s = people.skeletons[p.skeleton];
+    const double time = clock;         // of arms and faces that follow the clock, also of whoever waits
+    const Playing at_now = playing(s, p, clock - (going ? going->late : 0));
+    const double t = at_now.t;
+    const Stretch& stretch = *at_now.stretch;
     const Movement& m = s.movements[stretch.movement].second;
-    const float now = std::clamp(static_cast<float>(t - stretch.begin) * stretch.speed, 0.0f, m.length);
+    const float now = at_now.now;
     pose = s.rest;
     sample(people, m.clip, now, pose, p.borrows.empty() ? nullptr : &p.borrows, false);
     // book-begin: loans
@@ -968,7 +1064,20 @@ void person_poses(const People& people, const Person& p, const std::vector<Movin
         }
     }
     // book-end: loans
-    const Footing at = without_height(street(p, s, stretch, pose[0], now));
+    if (going && going->still > 0) if (const uint32_t waits = movement_number(s, kFaceMovement); waits != kNoNode) {
+        // Whoever waits lets the arms hang and looks about, while the legs stay as they are, in the middle of a step.
+        std::vector<NodePose> theirs = pose;
+        const Movement& other = s.movements[waits].second;
+        uint32_t neck = 0;
+        while (neck < s.count && people.moves.names[s.first + neck] != "Neck") ++neck;
+        if (neck < s.count) {
+            const std::vector<bool> above = all_on(people, s, neck);
+            sample(people, other.clip, static_cast<float>(std::fmod(std::max(time, 0.0) + 3.0 * p.number, static_cast<double>(other.length))), theirs, &above, true);
+            for (uint32_t j = 0; j < s.count; ++j) if (above[j] && (p.borrows.empty() || !p.borrows[j])) pose[j] = between(pose[j], theirs[j], going->still);
+        }
+    }
+    Footing at = without_height(street(p, s, stretch, pose[0], now));
+    if (stretch.way != kNoNode) at = without_height(beside(p, going, stretch.way, metres_along(p, s, stretch, pose[0]), at));
 
     // book-begin: feet
     // Where each foot is to go: as the recording has it, seen from the print it stands on. On its way from one print to the next it
@@ -982,10 +1091,10 @@ void person_poses(const People& people, const Person& p, const std::vector<Movin
     for (size_t leg = 0; leg < s.legs.size(); ++leg) {
         const std::vector<Print>& prints = p.prints[leg];
         const uint32_t own = stretch.prints[leg];
-        size_t i = own > 0 ? own - 1 : 0;
-        while (i + 2 < prints.size() && prints[i + 1].from <= t) ++i;
+        const size_t i = last_print(p, stretch, leg, t);
         const auto seen = [&](size_t print) { return stretch.places[leg][std::min(print + 1 - own, stretch.places[leg].size() - 1)]; };     // where the recording has it
-        const Print &from = prints[i], &to = prints[i + 1];
+        Print from = prints[i], to = prints[i + 1];
+        from.place = beside(p, going, from.way, from.ahead, from.place), to.place = beside(p, going, to.way, to.ahead, to.place);
         const Placed foot = placed(people, s, pose, s.legs[leg].foot);
         const auto laid = [&](const Footing& frame) { return frame(foot.at * p.tall); };
         const Footing a = from.place * sized(seen(i), p.tall).inverse();
@@ -1019,12 +1128,6 @@ void person_poses(const People& people, const Person& p, const std::vector<Movin
     }
     pose[0].scale = glm::vec3(p.tall);
     for (uint32_t j = 0; j < s.count; ++j) if (const uint32_t to = nodes[p.first_node + j].pose; to != kNoNode) poses[to] = pose[j];
-}
-
-static uint32_t movement_number(const Skeleton& s, std::string_view name)
-{
-    for (uint32_t i = 0; i < s.movements.size(); ++i) if (s.movements[i].first == name) return i;
-    return kNoNode;
 }
 
 std::string not_learnt(const Skeleton& s, const PersonLine& line)
@@ -1085,7 +1188,7 @@ std::string person_plan(const People& people, const PersonLine& line, uint32_t s
     return problem;
 }
 
-void people_poses(const People& people, const std::vector<MovingNode>& nodes, double time, std::vector<NodePose>& poses)
+void people_poses(const People& people, const std::vector<MovingNode>& nodes, double time, std::vector<NodePose>& poses, std::span<const Going> goings)
 {
-    for (const Person& p : people.persons) person_poses(people, p, nodes, time, poses);
+    for (size_t n = 0; n < people.persons.size(); ++n) person_poses(people, people.persons[n], nodes, time, poses, n < goings.size() ? &goings[n] : nullptr);
 }

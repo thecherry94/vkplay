@@ -15,6 +15,7 @@
 #include <array>
 #include <filesystem>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -137,6 +138,8 @@ struct Stretch {
 struct Print {
     double from = 0, to = 0;           // seconds since the round began
     Footing place;                     // y: the ground there
+    uint32_t way = kNoNode;            // on which way that is,
+    float ahead = 0;                   //   and how many metres along it
 };
 // Joints that follow another recording than the rest of the body, in time with the clock.
 struct Loan {
@@ -168,6 +171,35 @@ struct People {
     std::vector<Person> persons;
 };
 
+// book-begin: detour
+// Somebody may leave their way a little: around whoever stands there (going_round.h). It swings out, runs beside the way, and comes back.
+struct Detour {
+    uint32_t way = kNoNode;
+    float middle = 0;                  // metres along the way: where it is widest
+    float aside = 0;                   // to the right, there
+    float flat = 0;                    // so far before and behind that it stays as wide,
+    float before = 1, after = 1;       //   and so far it takes to get there, and back
+};
+struct FreeGround;
+// What is different from what the clock says.
+struct Going {
+    double late = 0;                   // seconds: they have stood still for so long
+    float still = 0;                   // 0 to 1: they stand and wait, with arms and head of somebody who does
+    std::vector<Detour> detours;
+    const FreeGround* ground = nullptr;    // how high the ground is beside the way
+};
+// book-end: detour
+// Metres to the right of a way, `ahead` metres along it.
+float detour_at(const std::vector<Detour>& detours, uint32_t way, float ahead, const Way& line);
+// Where somebody is on their way; `way` is kNoNode while they stand somewhere.
+struct OnWay {
+    uint32_t way = kNoNode;
+    float ahead = 0;
+    float decided = 0;                 // metres along the way up to which each foot has its place already: where it stands, or where it is about to come down
+    bool both_feet = true;             // on the ground
+};
+OnWay person_on_way(const People& people, const Person& person, double time);
+
 // Reads out of a cast's movements what each foot does. Empty: fine, otherwise what is missing.
 std::string skeletons_find(People& people);
 // Whoever walks was recorded with a face like a mask. So they borrow one from somebody who only stands there, for half a minute, and blinks and glances about.
@@ -176,9 +208,9 @@ constexpr const char* kFaceMovement = "idle_neutral_05";
 std::string person_plan(const People& people, const PersonLine& line, uint32_t skeleton, Person& out, uint32_t mistake = 0);
 // The first movement in a line that this skeleton has not learnt: its cast is older than the text. Empty: it knows them all.
 std::string not_learnt(const Skeleton& s, const PersonLine& line);
-void person_poses(const People& people, const Person& person, const std::vector<MovingNode>& nodes, double time, std::vector<NodePose>& poses);
-// Every joint of everybody at that moment. `poses` belongs to the scene's `nodes` and has everything else already.
-void people_poses(const People& people, const std::vector<MovingNode>& nodes, double time, std::vector<NodePose>& poses);
+void person_poses(const People& people, const Person& person, const std::vector<MovingNode>& nodes, double time, std::vector<NodePose>& poses, const Going* going = nullptr);
+// Every joint of everybody at that moment. `poses` belongs to the scene's `nodes` and has everything else already. `goings`: one for each person, or none.
+void people_poses(const People& people, const std::vector<MovingNode>& nodes, double time, std::vector<NodePose>& poses, std::span<const Going> goings = {});
 
 // ---- Into a scene ------------------------------------------------------------------
 
