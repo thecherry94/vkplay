@@ -26,13 +26,15 @@ add_test(NAME ages_cpu_fast_is_right COMMAND compare_light ${TEST_OUT}/ages_cpu_
 add_test(NAME ages_cpu_realtime_is_right COMMAND compare_light ${TEST_OUT}/ages_cpu_realtime_right.pfm ${TEST_OUT}/ages_cpu_reference_right.pfm --at-most 9.5 --mean-within 0.006)
 set_tests_properties(ages_cpu_fast_is_right ages_cpu_realtime_is_right PROPERTIES FIXTURES_REQUIRED ages_cpu)
 # New things (age=0), the ground at the lower end of a thing instead of where it is (720), chalk on enamel (726), and new things after a bounce (728):
-# each is another picture. Of the last the light tells: both runs have the same random numbers, so without the mistake nothing at all would differ.
-foreach(case "new:reference:0.004" "break_720:reference:0.004" "break_726:reference:0.004" "break_728:realtime:0.002")
+# each is another picture. Both runs have the same random numbers, so without the mistake nothing at all would differ. The first three must miss the very
+# limits that the fast version has to keep; of the last the light tells.
+foreach(case "new:reference:0.5:0.001" "break_720:reference:0.5:0.001" "break_726:reference:0.5:0.001" "break_728:realtime:3:0.002")
     string(REPLACE ":" ";" case ${case})
     list(GET case 0 wrong)
     list(GET case 1 way)
-    list(GET case 2 within)
-    add_test(NAME ages_cpu_is_not_${wrong} COMMAND compare_light ${TEST_OUT}/ages_cpu_${way}_${wrong}.pfm ${TEST_OUT}/ages_cpu_${way}_right.pfm --at-most 3 --mean-within ${within})
+    list(GET case 2 most)
+    list(GET case 3 within)
+    add_test(NAME ages_cpu_is_not_${wrong} COMMAND compare_light ${TEST_OUT}/ages_cpu_${way}_${wrong}.pfm ${TEST_OUT}/ages_cpu_${way}_right.pfm --at-most ${most} --mean-within ${within})
     set_tests_properties(ages_cpu_is_not_${wrong} PROPERTIES FIXTURES_REQUIRED ages_cpu PASS_REGULAR_EXPRESSION "light WRONG")
 endforeach()
 

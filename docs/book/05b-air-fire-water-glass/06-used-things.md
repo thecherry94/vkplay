@@ -143,7 +143,7 @@ In the glTF file a material says `"extras": {"age": 0.85, "pale": 0.3, "rust": 0
 | a crate in two poses, one of them mirrored | the same dirt, to 0.00001 |
 
 A second scene, `worn.gltf`, has a wall that goes down over a kerb, a sill, a door and two crates. There the reference path tracer, its [fast version](../05-real-time/03-faster-paths.md) and the real-time paths have to show the same: the
-mean light of the real-time paths is off by 0.4 %, on the processor. Scenes without age give the same pictures as before, bit for bit, in all twenty runs of `same-frames.cmake`.
+mean light of the real-time paths is off by 0.4 % on the processor and by 0.7 % on the card. Scenes without age give the same pictures as before, bit for bit, in all twenty runs of `same-frames.cmake`.
 
 What of a real scene stands on which ground tells `test_ages look <file>`, a line for each kind of thing. It is worth reading: see below.
 
@@ -214,6 +214,10 @@ one or two millimetres wide everywhere. They also ended nowhere; now most of the
 was there already.
 
 **A mistake that nobody saw.** Mistake 728 was meant to change the small scene, and it did by 0.15 %, which the test let pass. The yard was open, and most light came straight from the sky. It got a side wall and a roof, and now the light below it has met one of the walls before.
+
+**Limits that were too close.** Mistake 726 changed the light of the small scene by more than 0.4 %, which was the limit. Then the rust at the foot of the door grew, less enamel was left for chalk to lie on, it was 0.31 %, and the test said that nothing was wrong. Now each mistake has to miss
+the limits that the fast path tracer must keep: an error of 0.5, where 726 has 1.4 and the fast one 0.003. And a test of something else gave way: how late is a shadow that glides over the front of the bar ([Shadows on time](../06-moving-worlds/03-shadows-on-time.md))? The wall there is darker now, so the shadow changes it by 0.96 steps
+of 255 instead of 1.11, and three films were too noisy to find mistake 220. With eight they do.
 
 ## Try it yourself
 
