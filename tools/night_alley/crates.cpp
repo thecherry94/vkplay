@@ -1,4 +1,4 @@
-// Crates for bottles. What one knows them by, from two metres: the hole for the hand, the thick rim that the next one stands on, posts at the corners,
+// What one buys and what it comes in: cans with labels, and crates for bottles. What one knows a crate by, from two metres: the hole for the hand, the thick rim that the next one stands on, posts at the corners,
 // a panel with a name on it. And no two in a stack have quite the same colour.
 #include "alley.h"
 #include "ink.h"
@@ -19,6 +19,7 @@ namespace {
 
 constexpr float kWide = 0.42f, kDeep = 0.32f, kHigh = 0.27f, kThick = 0.012f;
 constexpr float kRim = 0.026f;                           // high
+constexpr float kUnevenPrint = 0.30f;                    // so much of the ink may be missing where the stamp has not pressed
 constexpr float kPanelLow = 0.020f, kPanelHigh = 0.112f; // where the name stands
 
 struct Colour {
@@ -108,7 +109,33 @@ int crate_of(const Colour& colour, size_t row, bool old, bool full)
     return file.mesh(std::format("crate, plastic {}{}{}", colour.name, old ? ", old" : "", full ? ", full" : ""), parts);
 }
 
+// Eight kinds of cans, each once around itself; what it is stands in the middle, which the can turns to whoever buys.
+constexpr int kCans = 8;
+struct Label {
+    vec3 ground, band, mark;
+};
+constexpr std::array<Label, kCans> kLabels = {{{{0.46f, 0.020f, 0.016f}, {0.70f, 0.68f, 0.62f}, {0.70f, 0.68f, 0.62f}},  {{0.70f, 0.70f, 0.66f}, {0.020f, 0.11f, 0.34f}, {0.020f, 0.11f, 0.34f}},
+                                               {{0.018f, 0.075f, 0.28f}, {0.62f, 0.50f, 0.10f}, {0.68f, 0.67f, 0.62f}}, {{0.60f, 0.36f, 0.020f}, {0.24f, 0.045f, 0.012f}, {0.10f, 0.022f, 0.010f}},
+                                               {{0.030f, 0.17f, 0.065f}, {0.60f, 0.62f, 0.42f}, {0.66f, 0.67f, 0.55f}}, {{0.030f, 0.026f, 0.024f}, {0.42f, 0.27f, 0.08f}, {0.60f, 0.46f, 0.20f}},
+                                               {{0.72f, 0.64f, 0.48f}, {0.42f, 0.10f, 0.030f}, {0.30f, 0.060f, 0.022f}}, {{0.55f, 0.13f, 0.22f}, {0.72f, 0.66f, 0.62f}, {0.72f, 0.70f, 0.66f}}}};
+
+// Ink that a stamp has left: here a little more of it, there less.
+float printed(float mark, vec2 metres, uint32_t seed) { return mark * (1 - kUnevenPrint * (0.5f + 0.5f * noise2(metres * 260.0f, 0, 0, seed)) - 0.5f * kUnevenPrint * (0.5f + 0.5f * noise2(metres * 900.0f, 0, 0, seed + 1))); }
+
 }   // namespace
+
+MeshData can(int kind, float radius, float high, int sides)
+{
+    MeshData mesh = moved(turned({{0, 0.004f, true}, {radius * 0.85f, 0, true}, {radius, 0.010f}, {radius, high - 0.014f, true}, {radius * 0.82f, high, true}, {0, high - 0.004f}}, sides, 1, 1, 1), turn_y(180));      // the picture begins at its back
+    const vec2 cell(0.25f, 0.5f), corner = cell * vec2(kind % 4, kind / 4);
+    for (Vertex& v : mesh.vertices) {
+        const float r = glm::length(vec2(v.position.x, v.position.z));
+        // Lid and bottom take the bare edge of the picture.
+        const float up = r < radius * 0.9f ? (v.position.y > high / 2 ? 0.985f : 0.015f) : glm::mix(0.03f, 0.955f, v.position.y / high);
+        v.uv = corner + cell * vec2(0.01f + 0.98f * v.uv.x, 1 - up);
+    }
+    return mesh;
+}
 
 int crate(const std::string& plastic, bool old, bool full)
 {
@@ -126,6 +153,7 @@ void crate_materials()
             file.material({.name = name.c_str(), .color = old ? c.old : c.fresh, .roughness = 1, .base = "crate_base.jpg", .orm = "crate_orm.jpg"});
         }
     }
+    file.material({.name = "cans", .roughness = 0.32f, .base = "cans_base.jpg"});
     file.years["crate print"] = {0.50f, 0.04f};
     file.material({.name = "crate print", .roughness = 0.5f, .base = "crate_print.jpg"});
 }
@@ -164,9 +192,31 @@ void crate_pictures()
         const float lost = ramp(0.22f, 0.40f, fbm2(metres * 42.0f, 0, 0, 5, 481 + static_cast<uint32_t>(row)) + (old ? 0.08f : -0.06f)), scratch = ramp(0.50f, 0.60f, noise2(vec2(metres.x * 24, metres.y * 700), 0, 0, 490 + static_cast<uint32_t>(row)));
         mark *= (1 - lost) * (1 - 0.8f * scratch);
         const float dirt = 0.18f * ramp(0.0f, 0.5f, fbm2(metres * 14.0f, 0, 0, 5, 498)) + 0.30f * ramp(0.08f, 0.0f, std::min(q.y, 1 - q.y));
+        mark = printed(mark, metres, 499 + 2 * static_cast<uint32_t>(row));
         const vec3 ground = 0.86f * (old ? c.old : c.fresh);
         return glm::mix(glm::mix(ground, 0.88f * c.print[old], mark), vec3(0.10f, 0.09f, 0.075f), dirt);
     }, 88);
+    constexpr int cw = 1024, ch = 512;                      // 25 cm around and 15 high: four pixels for a millimetre
+    save_color("cans_base.jpg", cw, ch, [](int x, int y) {
+        const vec2 p((static_cast<float>(x) + 0.5f) / cw * 4, (static_cast<float>(y) + 0.5f) / ch * 2);
+        const int k = std::min(static_cast<int>(p.x), 3) + 4 * std::min(static_cast<int>(p.y), 1);
+        const vec2 q = glm::fract(p);
+        if (q.y < 0.045f || q.y > 0.965f) return vec3(0.56f, 0.57f, 0.58f);         // bare metal
+        const Label& l = kLabels[static_cast<size_t>(k)];
+        const vec2 front((q.x - 0.5f) * 0.195f, (0.5f - q.y) * 0.15f);              // metres, from the middle of what one sees
+        vec3 c = l.ground * (1 + 0.10f * std::cos((q.x - 0.5f) * 6.2832f));
+        const float wave = 0.010f * std::sin(q.x * 6.2832f * static_cast<float>(1 + k % 3) + static_cast<float>(k));
+        const auto line = [&](float at, float thick) { return 1 - ramp(thick - 0.0006f, thick + 0.0006f, std::abs(front.y - at)); };
+        if (k % 3 == 0) c = glm::mix(c, l.band, line(-0.034f + wave, 0.011f));
+        else if (k % 3 == 1) c = glm::mix(c, l.band, std::max(line(0.050f, 0.004f), line(-0.050f, 0.007f)));
+        else c = glm::mix(c, l.band, ramp(0.0f, 0.001f, front.y - 0.028f - 2.2f * wave));
+        const float disc = 1 - ramp(0.0225f, 0.0232f, glm::length(front - vec2(0, 0.004f)));
+        const auto drawing = k % 4 == 0 ? glyph(2 * k + 3) : k % 4 == 1 ? fish_picture() : k % 4 == 2 ? umbrella_picture() : bowl_picture();
+        const float shape = ink(drawing, (front - vec2(0, 0.004f)) / (k % 2 ? 0.032f : 0.044f), 0.11f);
+        c = k % 2 ? glm::mix(c, glm::mix(l.mark, l.ground, shape), disc) : glm::mix(c, l.mark, shape);
+        for (int i = 0; i < 3; ++i) c = glm::mix(c, l.mark, ink(glyph(k * 3 + i * 4 + 1), (front - vec2(-0.016f + 0.016f * static_cast<float>(i), -0.0315f)) / 0.0145f, 0.16f, 0.04f));
+        return glm::clamp(c, vec3(0.018f), vec3(0.70f));
+    }, 91);
 }
 
 }   // namespace alley

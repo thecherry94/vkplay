@@ -593,6 +593,7 @@ void materials()
     for (const char* name : {"roof tiles", "roof tiles blue", "roof tiles brown", "roof green", "roof grey"}) f.years[name] = {0.55f, 0.25f};
     f.years.insert({{"brick brown", {0.45f, 0.20f}}, {"tiles white", {0.50f, 0.10f}}, {"cedar dark", {0.55f, 0.30f}}, {"cedar grey", {0.55f, 0.15f}}, {"boards", {0.50f, 0.15f}}});
     f.soft.insert({"ginkgo", "cloth white", "cloth blue", "washing red", "washing teal"});
+    small_materials();
     f.material(tinted("road a", "town_road_a", vec3(1), 1));
     f.material(tinted("road b", "town_road_b", vec3(1), 1));
     f.material(tinted("setts", "town_setts", vec3(1), 1));
@@ -724,6 +725,7 @@ bool write_textures(const std::filesystem::path& sources, const std::filesystem:
     roof_tiles();
     far_walls();
     setts();
+    small_pictures();
     return (sources.empty() || streets(sources)) && paint_ok();
 }
 

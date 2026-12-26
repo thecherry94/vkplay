@@ -291,14 +291,14 @@ int vending(int variant)
         put(parts, paint, cuboid({w - 0.13f, 0.86f, 0.17f}, 1.2f), at(0, 0.43f, d - 0.09f));
         put(parts, paint, cuboid({w - 0.13f, 0.12f, 0.17f}, 1.2f), at(0, h - 0.06f, d - 0.09f));
         put(parts, "vending light", picture(w - 0.14f, 0.86f), at(0, 1.285f, d - 0.150f));
-        static constexpr const char* colors[] = {"plastic red", "plastic yellow", "plastic pale", "plastic teal", "plastic orange", "plastic dark", "plastic blue", "plastic green"};
         for (int row = 0; row < 3; ++row) {
             const float y = 0.875f + 0.28f * static_cast<float>(row);
             put(parts, "plastic pale", cuboid({w - 0.146f, 0.016f, 0.10f}), at(0, y, d - 0.095f));
             for (int i = 0; i < 9; ++i) {
                 const bool slim = (i + row + variant) % 3 == 0;
                 const float r = slim ? 0.024f : 0.031f, high = slim ? 0.17f : 0.13f, x = -0.38f + 0.095f * static_cast<float>(i);
-                put(parts, colors[alley::rng.next() % 8], turned({{0, 0, true}, {r, 0.004f, true}, {r, high - 0.014f, true}, {r * 0.8f, high, true}, {0, high}}, 8, 1, 1, 0.1f), at(x, y + 0.008f, d - 0.085f));
+                alley::rng.next();
+                put(parts, "cans", alley::can((i / 2 + row * 3 + variant * 5) % 8, r, high, 10), at(x, y + 0.008f, d - 0.085f) * turn_y(static_cast<float>((i * 7 + row * 5 + variant) % 9 - 4) * 3));      // two of a kind beside each other
                 put(parts, i % 4 == 1 ? "button red" : "button green", picture(0.045f, 0.012f), at(x, y - 0.001f, d - 0.0435f));
             }
         }

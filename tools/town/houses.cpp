@@ -254,6 +254,7 @@ struct Spot {                                           // a shop in its hole
     Front front;
     Shop shop;
     float x;
+    int variant;
 };
 
 // One face of a house: shops below, windows above, and what hangs there. `low`: nothing above the ground floor.
@@ -267,9 +268,10 @@ void face(Parts& parts, const House& h, const mat4& place, const mat4& in_house,
     float all = 0;
     for (const int shop : shops) {
         const auto numbered = [&](int variant) { return 100 * shop + variant; };        // the like of it as far away as can be
-        const Front f = front(static_cast<Shop>(shop), fresh(taken_fronts, on_plan(place), front_variants(static_cast<Shop>(shop)), 1000, numbered) - 100 * shop);
+        const int variant = fresh(taken_fronts, on_plan(place), front_variants(static_cast<Shop>(shop)), 1000, numbered) - 100 * shop;
+        const Front f = front(static_cast<Shop>(shop), variant);
         if (all + f.width + 0.42f * static_cast<float>(spots.size() + 2) > width) continue;
-        spots.push_back({f, static_cast<Shop>(shop), 0});
+        spots.push_back({f, static_cast<Shop>(shop), 0, variant});
         all += f.width;
     }
     const float gap = (width - all) / static_cast<float>(spots.size() + 1);
@@ -279,6 +281,7 @@ void face(Parts& parts, const House& h, const mat4& place, const mat4& in_house,
         spot.x = x + spot.front.width / 2;
         holes.push_back({x + 0.005f, x + spot.front.width - 0.005f, 0.05f, spot.front.height});
         file().node("front", spot.front.mesh, place * at(spot.x, 0, 0));
+        dress_front(place * at(spot.x, 0, 0), spot.shop, spot.variant, spot.front.width);
         x += spot.front.width;
     }
     const vec2 here = on_plan(place);
@@ -313,7 +316,9 @@ void face(Parts& parts, const House& h, const mat4& place, const mat4& in_house,
     x = -width / 2;
     for (size_t i = 0; i <= spots.size(); ++i) {
         const float to = i < spots.size() ? spots[i].x - spots[i].front.width / 2 : width / 2, middle = (x + to) / 2;
-        if (to - x > 0.95f && roll(0.3f)) file().node("meters", meters(static_cast<int>(dice.next() % 2)), place * at(middle, 0, 0));
+        const bool boxes = to - x > 0.95f && roll(0.3f);
+        if (!boxes && !spots.empty()) dress_wall(place, x, to, static_cast<int>(i) + static_cast<int>(h.seed % 7));
+        if (boxes) file().node("meters", meters(static_cast<int>(dice.next() % 2)), place * at(middle, 0, 0));
         else if (to - x > 0.45f && spots.empty()) file().node("lamp", bracket_lamp(static_cast<int>(dice.next() % 3)), place * at(middle, 3.0f, 0));
         if (to - x > 0.62f && (to - x > 1.2f || roll(0.6f))) clutter(place, middle, to - x + 0.2f, main);
         if (to - x > 2.8f) clutter(place, middle + 1.4f, 1.2f, main), clutter(place, middle - 1.4f, 1.2f, main);

@@ -203,17 +203,15 @@ void vending_machine(const mat4& place)   // its back at z = 0
     put(parts, "enamel red", rounded_box({w - 0.006f, h - 0.006f, d - 0.16f}, 0.015f, {1.2f, Grain::None, anywhere()}), at(0, h / 2, (d - 0.16f) / 2));
     put(parts, "enamel red", wall_panel(xs, ys, [](int i, int j) { return !(i == 1 && j == 1); }, 0.20f, 0.010f, 1.2f), at(0, 0, face - 0.10f));
     put(parts, "vending light", picture(w - 0.16f, 0.88f), at(0, 1.31f, face - 0.155f));
-    static const char* const colors[] = {"plastic red", "plastic yellow", "plastic pale", "plastic teal", "plastic orange", "plastic dark"};
     for (int row = 0; row < 3; ++row) {
         const float y = 0.905f + 0.285f * static_cast<float>(row);
         put(parts, "plastic pale", box({w - 0.15f, 0.018f, 0.10f}, 0.002f), at(0, y, face - 0.095f));
         for (int i = 0; i < 9; ++i) {
-            const char* color = colors[rng.next() % 6];
+            rng.next(), rng.next();            // as many as the coloured cans before these took
             const bool slim = (i + row) % 3 == 0;
             const float r = slim ? 0.024f : 0.031f, high = slim ? 0.17f : 0.13f;
             const mat4 spot = at(-0.40f + 0.10f * static_cast<float>(i), y + 0.009f, face - 0.085f);
-            put(parts, color, turned({{0, 0.004f, true}, {r * 0.85f, 0, true}, {r, 0.010f}, {r, high - 0.014f, true}, {r * 0.82f, high, true}, {0, high - 0.004f}}, 12, 1, 1, 0.1f), spot);
-            put(parts, colors[rng.next() % 3], turned({{r + 0.0005f, high * 0.35f, true}, {r + 0.0008f, high * 0.36f}, {r + 0.0008f, high * 0.66f}, {r + 0.0005f, high * 0.67f, true}}, 12, 1, 1, 0.1f), spot);
+            put(parts, "cans", can((i / 2 + row * 3) % 8, r, high, 12), spot * turn_y(static_cast<float>((i * 7 + row * 5) % 9 - 4) * 3));       // two of a kind beside each other
         }
         for (int i = 0; i < 9; ++i) put(parts, i % 4 == 1 ? "button red" : "button green", picture(0.045f, 0.012f), at(-0.40f + 0.10f * static_cast<float>(i), y - 0.001f, face - 0.0435f));
     }
@@ -253,7 +251,7 @@ void bin(const mat4& place, const char* plastic)   // two wheels, a lid
     const auto small = [&](vec3 size, vec3 where) { put(parts, plastic, block(size), at(where.x, where.y, where.z)); };
     small({0.605f, 0.034f, 0.045f}, {0, 0.872f, 0.318f});
     for (const float s : {-1.0f, 1.0f}) {
-        small({0.030f, 0.034f, 0.60f}, {s * 0.292f, 0.872f, 0.02f}), small({0.055f, 0.042f, 0.050f}, {s * 0.215f, 0.950f, 0.350f}), small({0.018f, 0.09f, 0.030f}, {s * 0.235f, 0.815f, 0.304f});
+        small({0.030f, 0.031f, 0.60f}, {s * 0.292f, 0.8715f, 0.02f}), small({0.055f, 0.042f, 0.050f}, {s * 0.215f, 0.950f, 0.350f}), small({0.018f, 0.09f, 0.030f}, {s * 0.235f, 0.815f, 0.304f});
         for (const float z : {-0.18f, 0.02f, 0.20f}) small({0.022f, 0.10f, 0.016f}, {s * 0.283f, 0.810f, z});
     }
     for (int i = 0; i < 4; ++i) small({0.016f, 0.07f, 0.022f}, {-0.135f + 0.09f * static_cast<float>(i), 0.825f, 0.302f});

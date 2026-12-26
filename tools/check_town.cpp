@@ -70,7 +70,8 @@ void check_cost(const ModelData& m, const std::filesystem::path& folder)
         if (entry.file_size() > 10'000'000) problem("{} has {} bytes", entry.path().filename().string(), entry.file_size());
     }
     log_info("{:.1f} MB of files", static_cast<double>(bytes) / 1e6);
-    if (bytes > 30'000'000) problem("{} bytes of files", bytes);
+    // 30 at first, for a quarter of walls and lamps. The four more are for what people leave on them: notices, prices, flags, litter.
+    if (bytes > 34'000'000) problem("{} bytes of files", bytes);
 }
 
 // ---- Each part by itself ----------------------------------------------------------------

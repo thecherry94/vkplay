@@ -47,7 +47,7 @@ add_executable(make_night_alley night_alley/main.cpp night_alley/materials.cpp n
 target_link_libraries(make_night_alley PRIVATE vkplay_base stb ufbx)
 
 # assets/models/town: the quarter around that lane, out of its parts and new ones.
-add_executable(make_town town/main.cpp town/shapes.cpp town/pictures.cpp town/windows.cpp town/fronts.cpp town/signs.cpp town/roofs.cpp town/houses.cpp town/streets.cpp town/places.cpp
+add_executable(make_town town/main.cpp town/shapes.cpp town/pictures.cpp town/windows.cpp town/fronts.cpp town/signs.cpp town/roofs.cpp town/houses.cpp town/streets.cpp town/places.cpp town/small.cpp
     night_alley/common.cpp night_alley/materials.cpp night_alley/crates.cpp model_file.cpp mesh_builder.cpp paint.cpp)
 target_link_libraries(make_town PRIVATE vkplay_base stb)
 

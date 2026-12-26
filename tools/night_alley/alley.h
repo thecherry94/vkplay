@@ -99,6 +99,7 @@ void shops();
 void signs();
 void things();
 int crate(const std::string& colour, bool old, bool full);       // red, yellow, blue, green; full of bottles. crates.cpp
+MeshData can(int kind, float radius, float high, int sides);           // eight kinds; material "cans"
 void crate_materials();
 void crate_pictures();
 bool write_textures(const std::filesystem::path& sources, const std::filesystem::path& out);

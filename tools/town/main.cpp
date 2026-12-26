@@ -71,6 +71,7 @@ int main(int argc, char** argv)
     town::train();
     town::square();
     town::furniture();
+    town::small_things_in_the_street();
     town::far_town();
 
     for (const town::ShopPlaced& s : town::shops_placed) if (list) std::printf("%d %.2f,1.60,%.2f,%.1f,1\n", s.shop, s.stand.x, s.stand.y, s.yaw);
