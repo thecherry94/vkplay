@@ -34,6 +34,7 @@ struct Around {
     bool roads, track, tended;
 };
 
+// book-begin: what-grows
 uint8_t what_grows(vec2 at, const Around& around)
 {
     const float in = inside_meadow(at), road = around.roads ? beside_roads(at, 9) : 9.0f, across = around.track ? std::abs(beside_track(at).across) : 1e9f;
@@ -57,6 +58,7 @@ uint8_t what_grows(vec2 at, const Around& around)
     if (across < 2.4f) return 0;
     return static_cast<uint8_t>(number_of(acre.crop, acre.crosses));
 }
+// book-end: what-grows
 
 // Small things, and from how far away nobody misses one of them.
 float reach_of(const std::string& name)

@@ -85,7 +85,7 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
         {"grow", kYesNo, "plants around the camera, from the map beside the model", &s.grow},
         {"grow_fine", {5, 200}, "metres up to which they stand in squares of one metre", &s.reach.fine},
         {"grow_middle", {10, 400}, "and in squares of four; further out in those of eight", &s.reach.middle},
-        {"grow_far", {20, 1000}, "and there they end", &s.reach.far},
+        {"grow_far", {20, 1000}, "and there they end", &s.reach.last},
         {"grow_drift", {-50, 50}, "a test: metres a second by which they travel on while the camera rests", &s.grow_drift},
         {"particles", kYesNo, "fire and sparks of particles.txt beside the model", &s.particles},
         {"flames", kYesNo, "the fire of them", &s.fire.flames},

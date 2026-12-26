@@ -127,7 +127,6 @@ int short_grass(uint64_t any)
     return made[any % made.size()];
 }
 
-// book-begin: meadow
 void meadow()
 {
     Rng rng(21);
@@ -171,7 +170,6 @@ void meadow()
         }
     }
 }
-// book-end: meadow
 
 // A boulder: a ball from which planes have cut pieces, and frost the edges.
 static MeshData boulder(uint64_t seed, int fine)

@@ -15,7 +15,7 @@ constexpr int kBreakGrowsLevel = 914;       // feet do not follow the ground
 
 // How far the squares of each size reach, in metres from whoever looks. The first and the second end where the change to the next one is not seen (docs/book, "What grows follows whoever walks").
 struct GrowthReach {
-    float fine = 45, middle = 90, far = 300;
+    float fine = 45, middle = 90, last = 300;
     bool operator==(const GrowthReach&) const = default;
 };
 // The same for somebody who is so many metres above the ground: what lies below them is that far away as well, and needs no fine squares. In steps, so that not every beat of a wing

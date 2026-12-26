@@ -86,7 +86,7 @@ void test_squares(int mistake)
     CHECK(growth_problem(map, 100).empty(), "%s", growth_problem(map, 100).c_str());
     const std::vector<GrowthGrid> grids = growth_grids(map);
     CHECK(grids.size() == 3, "%zu grids", grids.size());
-    const GrowthReach reach = {.far = 200};
+    const GrowthReach reach = {.last = 200};
     std::mt19937 rng(3);
     const auto unit = [&] { return static_cast<float>(rng() >> 8) / 16777216.0f; };
     std::map<uint64_t, GrownSquare> known;
@@ -120,7 +120,7 @@ void test_squares(int mistake)
         // Spots by chance: how many squares lie on each?
         int bare = 0, twice = 0, over = 0, asked = 0;
         for (int i = 0; i < 3000; ++i) {
-            const float a = 6.2831853f * unit(), r = (i % 2 ? 85 : reach.far - 12) * std::sqrt(unit());
+            const float a = 6.2831853f * unit(), r = (i % 2 ? 85 : reach.last - 12) * std::sqrt(unit());
             const vec2 spot = eye + r * vec2(std::cos(a), std::sin(a));
             const uint32_t what = growth_at(map, spot);
             int on = 0;
@@ -244,7 +244,7 @@ void test_steps()
     CHECK(at == first, "somebody who stands changes the squares");
     const GrowthReach usual;
     CHECK(growth_from_above(usual, -3) == usual && growth_from_above(usual, 12) == usual, "a hill is no flight");
-    CHECK(growth_from_above(usual, 60).fine == 0 && growth_from_above(usual, 60).middle > 60 && growth_from_above(usual, 60).far > 290 && growth_from_above(usual, 400).far == 0, "wrong squares below a flight");
+    CHECK(growth_from_above(usual, 60).fine == 0 && growth_from_above(usual, 60).middle > 60 && growth_from_above(usual, 60).last > 290 && growth_from_above(usual, 400).last == 0, "wrong squares below a flight");
     CHECK(growth_step({0, 0}, {3.5f, 0}, 30) == vec2(0, 0) && growth_step({0, 0}, {4.5f, 0}, 30) == vec2(4.5f, 0), "wrong steps in a car");
 }
 
@@ -300,7 +300,7 @@ void test_files()
         }
         if (++used % 40) continue;
         std::vector<GrownSquare> squares;
-        growth_squares(read, growth_grids(read), vec2(read.corner) + 200.0f, {.fine = 10, .middle = 20, .far = 60}, squares);
+        growth_squares(read, growth_grids(read), vec2(read.corner) + 200.0f, {.fine = 10, .middle = 20, .last = 60}, squares);
         for (const GrownSquare& s : squares) CHECK(s.mesh < 100 && (s.kind < read.kinds.size() || (s.kind == kSmallThing && std::abs(glm::determinant(growth_stands(read, s, ground))) > 0)), "a square points outside");
     }
     CHECK(refused > 1000 && used > 100, "%d refused, %d used", refused, used);

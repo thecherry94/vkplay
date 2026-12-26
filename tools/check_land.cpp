@@ -594,7 +594,7 @@ void plant(ModelData& m)
     const GrowthGround ground = growth_ground(map, m, map.ground, mat4(1));
     const std::vector<GrowthGrid> grids = growth_grids(map);
     std::vector<GrownSquare> squares;
-    growth_squares(map, grids, {-20, -350}, {.fine = 700, .middle = 701, .far = 720}, squares);
+    growth_squares(map, grids, {-20, -350}, {.fine = 700, .middle = 701, .last = 720}, squares);
     const auto put = [&](const GrownSquare& s) {
         const std::string name = s.kind == kSmallThing ? map.names[growth_thing(map, s).name].data() : "";
         NodeData n = {.mesh = s.mesh, .first_instance = static_cast<uint32_t>(m.instances.size()), .world = growth_stands(map, s, ground), .sways = growth_sways(map, s)};
@@ -606,7 +606,7 @@ void plant(ModelData& m)
     GrowthMap all = map;                // and all things, however small
     for (GrowthThing& t : all.things) t.reach = 1000;
     all.farthest = 1000;
-    growth_squares(all, grids, {-20, -350}, {.fine = 1, .middle = 2, .far = 4}, squares);
+    growth_squares(all, grids, {-20, -350}, {.fine = 1, .middle = 2, .last = 4}, squares);
     for (const GrownSquare& s : squares) if (s.kind == kSmallThing) put(s);
 }
 
