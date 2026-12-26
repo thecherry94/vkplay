@@ -19,7 +19,7 @@ constexpr int kMaize = 11;
 // What the land is painted with where nothing stands on it, and below squares that are thinner: how much of the light that falls on each kind comes back, in the mean of a look from
 // above and three from 20 degrees over the ground. Measured with tools/measure/canopy.py; a field's own leaves are two to three times as bright, but most of the light that gets in among them stays there.
 constexpr std::array<vec3, kGrowing> kSheets = {vec3(0.050f, 0.062f, 0.021f), {0.057f, 0.066f, 0.025f}, {0.045f, 0.062f, 0.019f}, {0.059f, 0.066f, 0.025f}, {0.057f, 0.066f, 0.019f}, {0.052f, 0.061f, 0.021f}, {0.058f, 0.066f, 0.025f},
-                                                {0.082f, 0.077f, 0.034f}, {0.155f, 0.135f, 0.070f}, {0.091f, 0.079f, 0.037f}, {0.040f, 0.049f, 0.024f}, {0.056f, 0.067f, 0.029f}};
+                                                {0.082f, 0.077f, 0.034f}, {0.082f, 0.077f, 0.034f}, {0.091f, 0.079f, 0.037f}, {0.040f, 0.049f, 0.024f}, {0.056f, 0.067f, 0.029f}};
 // book-end: sheet-colours
 
 }   // namespace

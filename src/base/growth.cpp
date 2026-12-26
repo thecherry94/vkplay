@@ -5,6 +5,8 @@
 
 namespace {
 
+constexpr float kHangsOver = 0.25f;
+
 uint64_t scrambled(uint64_t x)
 {
     x = (x ^ (x >> 33)) * 0xff51afd7ed558ccdull;
@@ -32,27 +34,38 @@ struct Chooser {
     glm::vec2 world(glm::vec2 in) const { return grid.rows * in.x + glm::vec2(-grid.rows.y, grid.rows.x) * in.y; }
 
     // book-begin: growth-fits
-    // Whether a larger square may stand there. Its middle must be its own, and all the rest of it as well: over a road or a bed nothing may hang. Where two things grow side
-    // by side one may reach into the other, but only where nobody is close enough to see it.
-    bool fits(glm::vec2 middle, float metres, bool far_away) const
+    // Whether a larger square may stand there. Its middle must be its own, and all the rest of it as well: over a road or a bed nothing may hang. Only where nobody is close enough
+    // to see it may it reach into what grows beside it, and with `bare`, a share of itself, over ground where nothing does.
+    bool fits(glm::vec2 middle, float metres, bool far_away, float bare = 0) const
     {
         const uint32_t own = growth_at(map, world(middle));
         if (!grid.has[own]) return false;
         if (mistake == kBreakOverRoads) return true;
         const uint32_t family = map.kinds[own - 1].family;
         const int n = static_cast<int>(std::ceil(metres));
-        int others = 0;
+        if (alone(middle, metres, own)) return true;
+        int others = 0, nothing = 0;
         for (int j = 0; j < n; ++j) {
             for (int i = 0; i < n; ++i) {
                 const uint32_t what = growth_at(map, world(middle + metres * ((glm::vec2(i, j) + 0.5f) / static_cast<float>(n) - 0.5f)));
                 if (what == own || (what != 0 && grid.has[what] && map.kinds[what - 1].family == family)) continue;
-                if (what == 0 || !far_away) return false;
+                if (!far_away || (what == 0 && static_cast<float>(++nothing) > bare * static_cast<float>(n * n))) return false;
                 ++others;
             }
         }
         return 2 * others < n * n;
     }
     // book-end: growth-fits
+
+    // Quickly asked: whether it lies in pieces of the map in which nothing else grows.
+    bool alone(glm::vec2 middle, float metres, uint32_t own) const
+    {
+        const glm::vec2 at = world(middle) - glm::vec2(map.corner);
+        const glm::ivec2 low = glm::ivec2(glm::floor((at - 0.72f * metres) / static_cast<float>(kGrowthPiece))), high = glm::ivec2(glm::floor((at + 0.72f * metres) / static_cast<float>(kGrowthPiece)));
+        if (low.x < 0 || low.y < 0 || high.x >= map.pieces.x || high.y >= map.pieces.y) return false;
+        for (int z = low.y; z <= high.y; ++z) for (int x = low.x; x <= high.x; ++x) if (map.piece[static_cast<size_t>(z) * static_cast<size_t>(map.pieces.x) + static_cast<size_t>(x)] != own) return false;
+        return true;
+    }
 
     void put(int size, glm::vec2 middle) const
     {
@@ -93,10 +106,12 @@ struct Chooser {
                 for (const glm::vec2 side : {glm::vec2(-1, -1), {1, -1}, {-1, 1}, {1, 1}}) {
                     const glm::vec2 quarter = at + side * (middle / 2);
                     const float from = glm::distance(quarter, own);
-                    if (from > reach.fine && fits(quarter, middle, from > reach.middle)) {
+                    if (from > reach.fine && fits(quarter, middle, from > reach.middle, kHangsOver)) {
                         put(1, quarter);
                         continue;
                     }
+                    // Far away an edge may end up to three metres too early: what the land is painted with has the same colour.
+                    if (from > reach.middle && mistake != kBreakGrowsTwice) continue;
                     for (int j = 0; j < parts; ++j) for (int i = 0; i < parts; ++i) put(0, quarter + fine * (glm::vec2(i, j) + 0.5f) - middle / 2);
                 }
             }

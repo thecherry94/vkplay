@@ -90,7 +90,7 @@ void test_squares(int mistake)
     size_t most = 0;
     for (int round = 0; round < 12; ++round) {
         // The first ones beside the road, the bed and the borders between two kinds, the others anywhere.
-        const vec2 eye = vec2(kCorner) + (round == 0 ? vec2(425, 290) : round == 1 ? vec2(330, 280) : round == 2 ? vec2(205, 500) : round == 3 ? vec2(420, 555) : vec2(150 + 470 * unit(), 150 + 470 * unit()));
+        const vec2 eye = vec2(kCorner) + (round == 0 ? vec2(425, 240) : round == 1 ? vec2(290, 280) : round == 2 ? vec2(205, 500) : round == 3 ? vec2(420, 555) : vec2(150 + 470 * unit(), 150 + 470 * unit()));
         std::vector<GrownSquare> squares;
         growth_squares(map, grids, eye, reach, squares, mistake);
         most = std::max(most, squares.size());
@@ -116,32 +116,35 @@ void test_squares(int mistake)
         CHECK(there == near_by && there > 0, "%zu small things, and %zu are close by", there, near_by);
         // Spots by chance: how many squares lie on each?
         int bare = 0, twice = 0, over = 0, asked = 0;
-        for (int i = 0; i < 1500; ++i) {
-            const float a = 6.2831853f * unit(), r = (i % 2 ? 60 : reach.far - 12) * std::sqrt(unit());
+        for (int i = 0; i < 3000; ++i) {
+            const float a = 6.2831853f * unit(), r = (i % 2 ? 85 : reach.far - 12) * std::sqrt(unit());
             const vec2 spot = eye + r * vec2(std::cos(a), std::sin(a));
             const uint32_t what = growth_at(map, spot);
             int on = 0;
+            bool seam = false;              // between two squares, where rounding decides
             for (const GrownSquare& s : squares) {
                 if (s.kind == kSmallThing) continue;
                 const GrowthKind& kind = map.kinds[s.kind];
                 const vec2 off = spot - s.at, z(-kind.rows.y, kind.rows.x);
                 const float half = kind.sizes[s.size].metres / 2;
-                if (std::max(std::abs(glm::dot(off, kind.rows)), std::abs(glm::dot(off, z))) < half) ++on;
+                const float out = std::max(std::abs(glm::dot(off, kind.rows)), std::abs(glm::dot(off, z)));
+                on += out < half, seam = seam || std::abs(out - half) < 1e-3f;
             }
             // At a border between two grids squares end in steps. Close by these are a metre high at most, further out half of a large square.
             const float margin = r > reach.middle - 8 ? 6.0f : r > reach.fine - 4 ? 3.0f : 1.1f;
             bool inside = true, road = true;
             for (int k = 0; k < 16; ++k) {
-                const vec2 beside = spot + margin * vec2(std::cos(0.3927f * static_cast<float>(k)), std::sin(0.3927f * static_cast<float>(k)));
-                const uint32_t there = growth_at(map, beside);
-                inside = inside && there != 0 && (there <= Sorrel) == (what <= Sorrel) && (there == what || what <= Sorrel);
-                road = road && growth_at(map, spot + 1.1f * vec2(std::cos(0.3927f * static_cast<float>(k)), std::sin(0.3927f * static_cast<float>(k)))) == 0;
+                for (const float share : {1.0f, 0.5f}) {
+                    const uint32_t there = growth_at(map, spot + share * margin * vec2(std::cos(0.3927f * static_cast<float>(k)), std::sin(0.3927f * static_cast<float>(k))));
+                    inside = inside && there != 0 && (there <= Sorrel) == (what <= Sorrel) && (there == what || what <= Sorrel);
+                }
+                road = road && growth_at(map, spot + 0.75f * vec2(std::cos(0.3927f * static_cast<float>(k)), std::sin(0.3927f * static_cast<float>(k)))) == 0;
             }
             if (what == 0) {
-                over += road && on > 0;
+                over += road && on > 0 && r < reach.middle - 3;
                 continue;
             }
-            if (!inside) continue;
+            if (!inside || seam) continue;
             ++asked;
             bare += on == 0, twice += on > 1;
         }

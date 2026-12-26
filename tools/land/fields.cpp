@@ -47,7 +47,7 @@ vec3 field_color(vec2 at)
     vec3 c;
     switch (f.crop) {
         case Crop::Mown: c = sheet(f.crop) * (1 + 0.07f * swath); break;
-        case Crop::Hay: c = glm::mix(sheet(Crop::Hay), sheet(Crop::Mown), ramp(0.5f, 1.0f, rakes)); break;       // cut, and raked into rows
+        case Crop::Hay: c = glm::mix(vec3(0.155f, 0.135f, 0.070f), sheet(f.crop), ramp(0.5f, 1.0f, rakes)); break;       // cut, and raked into rows
         case Crop::Barley:
         case Crop::Wheat: c = glm::mix(sheet(f.crop), vec3(0.075f, 0.066f, 0.040f), 0.65f * wheels); break;
         case Crop::Maize: c = sheet(f.crop) * (1 + 0.25f * large + 0.15f * std::sin(f.across * 2 * kPi / 0.75f)); break;

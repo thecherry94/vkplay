@@ -121,9 +121,9 @@ MeshData crop(Crop kind, float size, uint64_t seed, float density, vec2 gap, Mes
         }
     };
     if (density < 0.1f && kind <= Crop::Wheat && kind >= Crop::Barley) {
-        // So few stalks let the sun in between them, and the field would shine yellow beside its denser neighbour. What a dense one hides is this: leaves in the shade of others.
+        // So few stalks let the sun in between them. What a dense field hides is this: its inside, which gives back as much light as all of it.
         constexpr int kCells = 8;
-        for (int j = 0; j <= kCells; ++j) for (int i = 0; i <= kCells; ++i) inside.vertices.push_back({{size * (static_cast<float>(i) / kCells - 0.5f), 0.52f + 0.05f * noise2({static_cast<float>(i) * 0.7f, static_cast<float>(j) * 0.7f}, 0, 0, 908), size * (static_cast<float>(j) / kCells - 0.5f)}, {0, 1, 0}, deep_shade(MaizeStem)});
+        for (int j = 0; j <= kCells; ++j) for (int i = 0; i <= kCells; ++i) inside.vertices.push_back({{size * (static_cast<float>(i) / kCells - 0.5f), 0.52f + 0.05f * noise2({static_cast<float>(i) * 0.7f, static_cast<float>(j) * 0.7f}, 0, 0, 908), size * (static_cast<float>(j) / kCells - 0.5f)}, {0, 1, 0}, {}});
         for (uint32_t j = 0; j < kCells; ++j) for (uint32_t i = 0; i < kCells; ++i) { const uint32_t a = j * (kCells + 1) + i, c = a + kCells + 1; inside.indices.insert(inside.indices.end(), {a, c, c + 1, a, c + 1, a + 1}); }
     }
     switch (kind) {
@@ -150,7 +150,6 @@ MeshData crop(Crop kind, float size, uint64_t seed, float density, vec2 gap, Mes
             break;
         }
     }
-    if (density < 0.1f && kind != Crop::Mown && kind != Crop::Hay) for (Vertex& v : m.vertices) if (v.uv.y > 0.5f && v.uv.y < 0.99f) v.uv.y = 0.5f + 0.3f * (v.uv.y - 0.5f);        // stalks and ears, too, stand in each other's shade
     return m;
 }
 
@@ -175,7 +174,7 @@ std::vector<Part> crop_square(Crop kind, float size, uint64_t seed, float densit
     MeshData inside, plants = crop(kind, size, seed + 40 * static_cast<uint64_t>(wheel), density, wheel == 1 ? vec2(0.16f, 0.5f) : wheel == 2 ? vec2(-0.5f, -0.24f) : vec2(0), inside);
     std::vector<Part> parts;
     parts.push_back({"crops", std::move(plants)});
-    if (!inside.indices.empty()) parts.push_back({"shade", std::move(inside)});
+    if (!inside.indices.empty()) parts.push_back({kind == Crop::Wheat ? "inside of wheat" : "inside of barley", std::move(inside)});
     return parts;
 }
 
