@@ -1,7 +1,7 @@
 // Things that come and go while the scene runs: who gets which number, and when the tables are changed. No GPU involved.
 //
 // Places are reserved when a scene is loaded, in runs: so many for things at rest, so many for what sways in the wind, so many for what moves. Every table of the renderer
-// has a row for each of them from the start, and an empty place has no structure, which Vulkan allows. So nothing ever moves up, and a number means the same thing for as long
+// has a row for each of them from the start, and an empty place is one that no ray sees. So nothing ever moves up, and a number means the same thing for as long
 // as it is there.
 #pragma once
 
@@ -49,7 +49,7 @@ constexpr uint64_t kPlaceRests = kFramesInFlight + 1;
 // book-end: places
 
 // book-begin: collecting
-// Everybody hands in what they want whenever they like. The tables change for all of them together, since a new top level costs what the whole scene costs, not what has changed.
+// Everybody hands in what they want whenever they like. The tables change for all of them together: one copy and one barrier, however many there are.
 constexpr double kBetweenChanges = 0.1;     // seconds
 
 // What a place is to become. Only the last word about it counts.

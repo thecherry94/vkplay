@@ -107,6 +107,7 @@ bool Comings::create(Gpu& gpu, const ModelData& data, const ComingTargets& to, s
     }
     if (runs_.empty()) return true;
     draw_of_ = std::move(draw_of);
+    where_.assign(place, glm::mat4(1.0f));
     const VkDeviceSize most = VkDeviceSize{rows} * (sizeof(GpuInstance) + 2 * sizeof(uint32_t) + sizeof(AgedThing)) + VkDeviceSize{place} * sizeof(SwayPlace);
     for (GpuBuffer& staging : staging_) if (!buffer_create(gpu, most, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, staging)) return false;
     instances_.to = to.model.instances.buffer, triangles_.to = to.triangles.first.buffer, things_.to = to.ages.things.buffer, places_.to = to.sway.places.buffer, ways_.to = to.skinning.first_way.buffer;
@@ -177,15 +178,18 @@ void Comings::put(const ComingRun& run, uint32_t place, const ComingChange& chan
     const Pattern& p = patterns_[static_cast<size_t>(&run - runs_.data())][change.mesh];
     VkAccelerationStructureInstanceKHR listed = p.entry;
     listed.instanceCustomIndex = row & 0xffffffu;
-    if (!change.there) listed.accelerationStructureReference = 0;
-    else accel_place(listed, change.world);
+    // Whoever goes stays in the tree where he was, and no ray sees him; then a refit is enough for him to go and for the next one to come.
+    if (change.there) where_[place] = change.world;
+    else listed.mask = 0;
+    accel_place(listed, where_[place]);
     const bool mirrored = is_mirrored(change.world);
     const glm::mat4 rows = glm::transpose(change.world);
     if (run.kind == Kind::Moves) {
         // Whatever moves is written anew in every frame from these lists.
         MovingScene::ByHand& hand = to.moving.by_hand[hands_before_[static_cast<size_t>(&run - runs_.data())] + number];
-        hand = {.world = change.world, .there = change.there, .fresh = true};
-        if (change.there) to.accel.moving[entry - (objects - moving)] = listed;
+        hand = {.world = where_[place], .there = change.there, .fresh = true};
+        listed.mask = p.entry.mask;                         // accel_place_moving parks him
+        to.accel.moving[entry - (objects - moving)] = listed;
     } else {
         rows_now_.push_back({entry, listed});
     }
@@ -255,7 +259,7 @@ bool Comings::record(Gpu& gpu, VkCommandBuffer cmd, uint32_t slot, uint64_t fram
     if (!changes.empty()) {
         ++facts_.changes;
         facts_.most_at_once = std::max(facts_.most_at_once, static_cast<uint32_t>(changes.size()));
-        if (changes_.in_a_row() == 60 && !std::exchange(dear_, true)) log_info("something insists on changing the scene in every frame. Each time the whole top level is built anew");
+        if (changes_.in_a_row() == 60 && !std::exchange(dear_, true)) log_info("something insists on changing the scene in every frame, and does not wait for others");
     }
     if (!bytes_.empty()) {
         if (!buffer_write(gpu, staging_[slot], bytes_.data(), bytes_.size())) return false;
