@@ -203,20 +203,19 @@ void vending_machine(const mat4& place)   // its back at z = 0
     put(parts, "enamel red", rounded_box({w - 0.006f, h - 0.006f, d - 0.16f}, 0.015f, {1.2f, Grain::None, anywhere()}), at(0, h / 2, (d - 0.16f) / 2));
     put(parts, "enamel red", wall_panel(xs, ys, [](int i, int j) { return !(i == 1 && j == 1); }, 0.20f, 0.010f, 1.2f), at(0, 0, face - 0.10f));
     put(parts, "vending light", picture(w - 0.16f, 0.88f), at(0, 1.31f, face - 0.155f));
-    static const char* const colors[] = {"plastic red", "plastic yellow", "plastic pale", "plastic teal", "plastic orange", "plastic dark"};
     for (int row = 0; row < 3; ++row) {
         const float y = 0.905f + 0.285f * static_cast<float>(row);
         put(parts, "plastic pale", box({w - 0.15f, 0.018f, 0.10f}, 0.002f), at(0, y, face - 0.095f));
         for (int i = 0; i < 9; ++i) {
-            const char* color = colors[rng.next() % 6];
+            rng.next(), rng.next();            // as many as the coloured cans before these took
             const bool slim = (i + row) % 3 == 0;
             const float r = slim ? 0.024f : 0.031f, high = slim ? 0.17f : 0.13f;
             const mat4 spot = at(-0.40f + 0.10f * static_cast<float>(i), y + 0.009f, face - 0.085f);
-            put(parts, color, turned({{0, 0.004f, true}, {r * 0.85f, 0, true}, {r, 0.010f}, {r, high - 0.014f, true}, {r * 0.82f, high, true}, {0, high - 0.004f}}, 12, 1, 1, 0.1f), spot);
-            put(parts, colors[rng.next() % 3], turned({{r + 0.0005f, high * 0.35f, true}, {r + 0.0008f, high * 0.36f}, {r + 0.0008f, high * 0.66f}, {r + 0.0005f, high * 0.67f, true}}, 12, 1, 1, 0.1f), spot);
+            put(parts, "cans", can((i / 2 + row * 3) % 8, r, high, 12), spot * turn_y(static_cast<float>((i * 7 + row * 5) % 9 - 4) * 3));       // two of a kind beside each other
         }
         for (int i = 0; i < 9; ++i) put(parts, i % 4 == 1 ? "button red" : "button green", picture(0.045f, 0.012f), at(-0.40f + 0.10f * static_cast<float>(i), y - 0.001f, face - 0.0435f));
     }
+    for (float y : {1.752f, 1.458f, 1.173f}) put(parts, "vending strip", block({w - 0.22f, 0.010f, 0.022f}), at(0, y, face - 0.062f));
     put(parts, "pane", picture(w - 0.14f, 0.90f), at(0, 1.31f, face - 0.022f));
     // Its sides: a picture as large as the machine, and a bent plate.
     for (float s : {-1.0f, 1.0f}) put(parts, "vending side", picture(d - 0.18f, h - 0.10f), at(s * (w / 2 - 0.0015f), h / 2, (d - 0.16f) / 2) * turn_y(90.0f * s));
@@ -231,29 +230,6 @@ void vending_machine(const mat4& place)   // its back at z = 0
 }
 
 // ---- Boxes, bottles, bins ----------------------------------------------------
-
-int crate(const char* plastic, bool full)   // 0.42 x 0.30 x 0.28 m, for bottles
-{
-    Parts parts;
-    const float w = 0.42f, d = 0.32f, h = 0.27f, t = 0.014f;
-    const auto side = [&](float length) {
-        const auto xs = steps(-length / 2, length / 2, 0.10f, {-length / 2 + 0.035f, length / 2 - 0.035f});
-        const std::vector<float> ys = {0, 0.05f, 0.085f, 0.12f, 0.155f, 0.19f, h};
-        return wall_panel(xs, ys, [&](int i, int j) { return i == 0 || i + 2 == static_cast<int>(xs.size()) || j % 2 == 0 || j == 5; }, t, 0.0025f, 0.8f);
-    };
-    for (float s : {0.0f, 180.0f}) put(parts, plastic, side(w), turn_y(s) * at(0, 0, d / 2 - t / 2));
-    for (float s : {90.0f, 270.0f}) put(parts, plastic, side(d - 0.004f), turn_y(s) * at(0, 0.0008f, w / 2 - t / 2 - 0.0012f));
-    put(parts, plastic, box({w - 0.02f, 0.012f, d - 0.02f}, 0.002f), at(0, 0.010f, 0));
-    if (full) {
-        for (int j = 0; j < 3; ++j) {
-            for (int i = 0; i < 4; ++i) {
-                const float r = 0.036f, hh = 0.29f;
-                put(parts, (i * 3 + j) % 5 == 0 ? "glass green" : "glass brown", turned({{0, 0, true}, {r, 0, true}, {r, 0.17f}, {r * 0.4f, 0.235f}, {r * 0.38f, hh, true}, {0, hh}}, 9, 2, 1, 0.2f), at(-0.147f + 0.098f * static_cast<float>(i), 0.018f, -0.097f + 0.097f * static_cast<float>(j)));
-            }
-        }
-    }
-    return file.mesh(std::format("crate, {}{}", plastic, full ? ", full" : ""), parts);
-}
 
 void bin(const mat4& place, const char* plastic)   // two wheels, a lid
 {
@@ -272,6 +248,15 @@ void bin(const mat4& place, const char* plastic)   // two wheels, a lid
         put(parts, plastic, box({0.03f, 0.05f, 0.10f}, 0.008f), at(s * 0.20f, 0.925f, -0.335f));
     }
     put(parts, "signs", picture(0.20f, 0.20f, {0.252f, 0.752f}, {0.498f, 0.998f}), at(0, 0.58f, 0.2995f) * turn(-4.2f, {1, 0, 0}));
+    // What one knows such a bin by: the flange that the lorry takes hold of, with ribs below, a lid that is higher in the middle, with two lugs in front.
+    const auto small = [&](vec3 size, vec3 where) { put(parts, plastic, block(size), at(where.x, where.y, where.z)); };
+    small({0.605f, 0.034f, 0.045f}, {0, 0.872f, 0.318f});
+    for (const float s : {-1.0f, 1.0f}) {
+        small({0.030f, 0.031f, 0.60f}, {s * 0.292f, 0.8715f, 0.02f}), small({0.055f, 0.042f, 0.050f}, {s * 0.215f, 0.950f, 0.350f}), small({0.018f, 0.09f, 0.030f}, {s * 0.235f, 0.815f, 0.304f});
+        for (const float z : {-0.18f, 0.02f, 0.20f}) small({0.022f, 0.10f, 0.016f}, {s * 0.283f, 0.810f, z});
+    }
+    for (int i = 0; i < 4; ++i) small({0.016f, 0.07f, 0.022f}, {-0.135f + 0.09f * static_cast<float>(i), 0.825f, 0.302f});
+    put(parts, plastic, sheet(6, 6, [](float u, float v) { return vec3((u - 0.5f) * 0.53f, 0.022f * std::sin(u * 3.1416f) * std::sin(v * 3.1416f), (0.5f - v) * 0.58f); }, [](float u, float v) { return vec2(u, v) * 0.55f; }), at(0, 0.9685f, 0.0f) * turn(2, {1, 0, 0}));
     file.object("bin", parts, place);
 }
 
@@ -294,19 +279,22 @@ void cardboard(const mat4& place, vec3 size, bool open)
 
 void crates_and_boxes()
 {
-    const int blue = crate("plastic blue", true), empty = crate("plastic blue", false), yellow = crate("plastic yellow", true), red = crate("plastic red", false);
+    // Whoever delivers has crates of one colour, some older than others; a stray one is among them.
+    const int blue = crate("blue", false, true), blue_old = crate("blue", true, true), empty = crate("blue", true, false), yellow = crate("yellow", true, true), red = crate("red", false, false), red_old = crate("red", true, false);
+    crate("yellow", false, true), crate("green", true, false);        // for the town
+    for (int i = 0; i < 4; ++i) anywhere();                            // as many random numbers as the crates before these took
     struct Spot {
         int mesh;
         float x, y, z, angle;
     };
-    for (const Spot& s : {Spot{blue, 1.80f, kFoot, 2.92f, 88}, {yellow, 1.79f, kFoot + 0.272f, 2.93f, 92}, {empty, 1.80f, kFoot + 0.544f, 2.90f, 84}, {red, 1.77f, kFoot, 2.44f, 97}, {blue, 1.78f, kFoot + 0.272f, 2.45f, 90},
-                          {yellow, 1.42f, 0.003f, 2.62f, 20},
-                          {red, -1.95f, kFoot, -11.2f, 93}, {red, -1.96f, kFoot + 0.272f, -11.2f, 88}, {yellow, -1.94f, kFoot, -11.65f, 90}}) {
+    for (const Spot& s : {Spot{blue, 1.80f, kFoot, 2.92f, 88}, {blue_old, 1.79f, kFoot + 0.272f, 2.93f, 92}, {empty, 1.80f, kFoot + 0.544f, 2.90f, 84}, {yellow, 1.77f, kFoot, 2.44f, 97}, {blue, 1.78f, kFoot + 0.272f, 2.45f, 90},
+                          {blue_old, 1.42f, 0.003f, 2.62f, 20},
+                          {red, -1.95f, kFoot, -11.2f, 93}, {red_old, -1.96f, kFoot + 0.272f, -11.2f, 88}, {red, -1.94f, kFoot, -11.65f, 90}}) {
         file.node("crate", s.mesh, at(s.x, s.y, s.z) * turn_y(s.angle));
     }
     {
         const SpareChance spare;   // beside the bar's plants, and as dark as they are
-        file.node("crate", crate("plastic green", true), at(-1.96f, kFoot, 0.16f) * turn_y(91));
+        file.node("crate", crate("green", false, true), at(-1.96f, kFoot, 0.16f) * turn_y(91));
     }
     cardboard(at(1.80f, kFoot + 0.8165f, 2.90f) * turn_y(88), {0.40f, 0.022f, 0.29f}, false);
     cardboard(at(1.93f, kFoot, 0.40f) * turn_y(4), {0.46f, 0.36f, 0.40f}, false);

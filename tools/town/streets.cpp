@@ -162,6 +162,7 @@ void poles(vec2 from, vec2 to, float step, float lamps)
         const vec2 p = from + along * way;
         const mat4 place = at(p.x, 0, p.y) * turn_y(angle + (turned_round ? 180.0f : 0.0f));
         file().node("pole", pole(number % 3), place);
+        posts.push_back({p, angle}), standing.push_back({p, 0.3f});
         if (way + step <= length + 0.01f) file().node("wires", span(step, number % 2), turned_round ? place * at(0, 0, step) : place);
         for (int k = 0; k < 2; ++k) file().node("wires", drop((number + k * 2) % 4), place * turn_y(k ? 24.0f : -20.0f));
     }
@@ -266,6 +267,7 @@ void furniture()
     const auto free = [](float z) { return !(z < kBackZ1 + 1 && z > kBackZ0 - 1) && !(z < kTrainZ1 + 1 && z > kTrainZ0 - 1); };
     for (int i = 0; i < 10; ++i) {
         const float z = -42 - 16.4f * static_cast<float>(i);
+        for (const vec2& p : {vec2(35.0f, z), vec2(41.0f, z - 8.2f)}) standing.push_back({p, 0.3f});
         if (free(z)) file().node("street lamp", street_lamp(), at(35.0f, kPave, z));
         if (free(z - 8.2f) || z - 8.2f > kBackZ0 - 1) file().node("street lamp", street_lamp(), at(41.0f, kPave, z - 8.2f) * turn_y(180));
     }
@@ -290,23 +292,38 @@ int vending(int variant)
         for (float s : {-1.0f, 1.0f}) put(parts, paint, cuboid({0.07f, h - 0.006f, 0.18f}, 1.2f), at(s * (w / 2 - 0.036f), h / 2, d - 0.09f));
         put(parts, paint, cuboid({w - 0.13f, 0.86f, 0.17f}, 1.2f), at(0, 0.43f, d - 0.09f));
         put(parts, paint, cuboid({w - 0.13f, 0.12f, 0.17f}, 1.2f), at(0, h - 0.06f, d - 0.09f));
-        put(parts, "vending light", picture(w - 0.14f, 0.86f), at(0, 1.285f, d - 0.150f));
-        static constexpr const char* colors[] = {"plastic red", "plastic yellow", "plastic pale", "plastic teal", "plastic orange", "plastic dark", "plastic blue", "plastic green"};
+        put(parts, "vending panel", picture(w - 0.14f, 0.86f), at(0, 1.285f, d - 0.150f));
         for (int row = 0; row < 3; ++row) {
             const float y = 0.875f + 0.28f * static_cast<float>(row);
             put(parts, "plastic pale", cuboid({w - 0.146f, 0.016f, 0.10f}), at(0, y, d - 0.095f));
             for (int i = 0; i < 9; ++i) {
                 const bool slim = (i + row + variant) % 3 == 0;
                 const float r = slim ? 0.024f : 0.031f, high = slim ? 0.17f : 0.13f, x = -0.38f + 0.095f * static_cast<float>(i);
-                put(parts, colors[alley::rng.next() % 8], turned({{0, 0, true}, {r, 0.004f, true}, {r, high - 0.014f, true}, {r * 0.8f, high, true}, {0, high}}, 8, 1, 1, 0.1f), at(x, y + 0.008f, d - 0.085f));
+                alley::rng.next();
+                put(parts, "cans", alley::can((i / 2 + row * 3 + variant * 5) % 8, r, high, 10), at(x, y + 0.008f, d - 0.112f) * turn_y(static_cast<float>((i * 7 + row * 5 + variant) % 9 - 4) * 3));      // two of a kind beside each other
                 put(parts, i % 4 == 1 ? "button red" : "button green", picture(0.045f, 0.012f), at(x, y - 0.001f, d - 0.0435f));
             }
         }
+        // Lamps behind the edge of each shelf, which shine back and down onto the cans; from the street one does not see them.
+        for (float y : {1.698f, 1.416f, 1.136f}) put(parts, "vending tube", picture(w - 0.20f, 0.026f), at(0, y, d - 0.032f) * turn_y(180) * turn(40, {1, 0, 0}));
         put(parts, "pane", picture(w - 0.14f, 0.86f), at(0, 1.285f, d - 0.022f));
         put(parts, "sign lit", sign_picture(kUprights + (variant * 3 + 1) % 8, 0.60f, 0.15f), at(-0.13f, 0.70f, d + 0.001f));
         put(parts, "steel", cuboid({0.15f, 0.28f, 0.016f}), at(0.32f, 0.62f, d));
         put(parts, "soot", cuboid({0.05f, 0.008f, 0.006f}), at(0.32f, 0.70f, d + 0.009f));
         put(parts, "steel dark", cuboid({0.68f, 0.18f, 0.02f}), at(-0.05f, 0.26f, d) * turn(-6, {1, 0, 0}));
+        // A dark foot, the gap around the door, hinges, a strip of prices under each row, and what somebody has stuck on it.
+        put(parts, "soot", cuboid({w - 0.02f, 0.052f, 0.012f}), at(0, 0.030f, d - 0.001f));
+        for (float s : {-1.0f, 1.0f}) put(parts, "soot", cuboid({0.005f, h - 0.13f, 0.004f}), at(s * (w / 2 - 0.018f), h / 2 + 0.03f, d + 0.0005f));
+        put(parts, "soot", cuboid({w - 0.036f, 0.005f, 0.004f}), at(0, h - 0.034f, d + 0.0005f));
+        for (float y : {0.16f, 0.95f, 1.70f}) put(parts, "steel", cuboid({0.022f, 0.075f, 0.022f}), at(-w / 2 + 0.006f, y, d - 0.008f));
+        for (int row = 0; row < 3; ++row) {
+            for (int i = 0; i < 9; ++i) {
+                const float x = -0.38f + 0.095f * static_cast<float>(i), y = 0.855f + 0.28f * static_cast<float>(row);
+                put(parts, "porcelain", picture(0.052f, 0.022f), at(x, y, d - 0.0440f));
+                put(parts, (i * 3 + row) % 4 ? "soot" : "plastic red", picture(0.030f, 0.007f), at(x + 0.004f, y + 0.002f, d - 0.0434f));
+            }
+        }
+        put(parts, "posters", picture(0.25f, 0.36f, {0.25f * static_cast<float>(variant % 4) + 0.002f, 0.002f}, {0.25f * static_cast<float>(variant % 4) + 0.248f, 0.998f}), at(w / 2 + 0.001f, 0.98f, 0.26f) * turn_y(90) * turn(1.6f, {0, 0, 1}));
     });
 }
 

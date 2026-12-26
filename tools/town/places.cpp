@@ -212,7 +212,7 @@ int pier()
         for (float z : {-2.7f, 2.7f}) {
             put(p, "concrete", rounded_box({1.0f, 0.7f, 1.0f}, 0.03f, {2.4f, Grain::None, anywhere()}), at(0, 0.3f, z));
             for (float s : {-1.0f, 1.0f}) put(p, "stair paint", cuboid({0.46f, high, 0.05f}), at(0, 0.6f + high / 2, z + s * 0.20f));
-            put(p, "stair paint", cuboid({0.05f, high, 0.36f}), at(0, 0.6f + high / 2, z));
+            put(p, "stair paint", cuboid({0.05f, high - 0.004f, 0.36f}), at(0, 0.6f + high / 2, z));
             for (int i = 0; i < 12; ++i) for (float s : {-1.0f, 1.0f}) for (float x : {-0.16f, 0.16f}) put(p, "stair paint", turned({{0.022f, 0, true}, {0, 0.014f}}, 6, 1, 1, 1), at(x, 0.9f + 0.42f * static_cast<float>(i), z + s * 0.226f) * turn(90 * s, {1, 0, 0}));
         }
         put(p, "stair paint", cuboid({0.50f, 0.62f, 6.6f}), at(0, kTrainHigh - 0.80f, 0));

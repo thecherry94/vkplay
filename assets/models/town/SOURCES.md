@@ -44,7 +44,7 @@ plain numbers:
 ## Painted by our own code (`tools/town/pictures.cpp`)
 
 `town_signs_light`, `town_boards_base`, `town_windows_light`, `town_goods_base`, `town_tiles_*`, `town_stucco_*`,
-`town_setts_*`, `town_far_*`, and the sky. `town_road_a_*` and `town_road_b_*` too, with the
+`town_setts_*`, `town_far_*`, and the sky. `town_prints` (notices, stickers, slips with prices, all in invented letters) and `town_flags` by `tools/town/small.cpp`. `town_road_a_*` and `town_road_b_*` too, with the
 stones and the colour of the asphalt taken from a photograph.
 
 ## From photographs

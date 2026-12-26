@@ -639,7 +639,7 @@ VkAccelerationStructureKHR ModelScene::move_things(const SceneFrame& frame)
         sway_record(sway_, model_.sway, frame.cmd,
                     {.instances = instances, .movement = instances + movement_offset(all), .list = accel_.turns[frame.slot].list.address,
                      .vertices = model_.vertices.address, .ways = skinning_ways_of_wind(skinning_, model_), .first_moving = moving_.first_instance - moving_.swaying},
-                    {.strength = settings_.wind ? settings_.breeze : 0.0f}, clock_, since_cut_ == 0, static_cast<uint32_t>(settings_.mistake), swayed);
+                    wind_of_scene(air_.particles.lines.wind, !model_.sway.jobs.empty(), settings_.wind ? settings_.breeze : 0.0f, static_cast<uint32_t>(settings_.mistake)), clock_, since_cut_ == 0, static_cast<uint32_t>(settings_.mistake), swayed);
         gpu_timer_end(frame.timers, frame.cmd, timer);
         if (swayed) ++moving_.version, realtime_.in_sum = 0;      // both means know one moment only
     }
