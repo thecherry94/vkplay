@@ -143,3 +143,17 @@ Ours is the same idea with one difference: our rays do see it, so the price is t
 - **Mown fields, hay and maize** were not in the probe, nor steep ground: a square of 8 m is flat, and where the ground bends, its edges float or sink.
 - **The probe never built a top level because of a step**, and holds every mesh of the meadow twice, which costs it 0.2 to 0.3 ms. The cost of a step is put together from single measurements.
 - Films of two seconds, one field, one hour of the day. No night, no rain, not on the laptop, and nobody but me has looked at them.
+
+## 10. What was built, and what became different
+
+Built the same day, on the branch `grows`; the chapter is "What grows follows whoever walks".
+
+- **No shader of its own.** `grow.slang` was not needed: `comings.*` writes the rows, 64 bytes and more for each new square, and shares its build of the top level with everybody else who changes something.
+- **A thread after all.** Choosing takes 5 to 7 ms of a core and up to 16 on a busy computer, not 2. So it is done beside the frames, and what it finds is always handed in 0.04 seconds later.
+- **No squares of 1 m where an edge is further away than halfway between 45 and 90 m.** Otherwise one place needed up to 27,000 of them. Now 17,831 are the most, small things included.
+- **Whoever flies** has no fine squares below them: distance counts height as well, from 16 m above the ground on, in steps of 8.
+- **Hay lies in rows by the map**, as wheel marks do in wheat, and not from a list.
+- **The colours** were measured and not chosen by eye (chapter "Open land").
+- `growth_ground` finds the height below a square in a grid of the ground's own triangles, which is made when the scene is loaded, in 0.12 seconds.
+
+**Trees by their distance to the camera** (94,000 entries of the top level) are not built. A film would have to show, before anybody does: somebody walks towards a lime, an oak and a birch, from 500 metres to 10, by day, with the sky behind the crowns, once with today's crowns and once with those that change at 18, 130 and 480 metres from the *camera*. Then the strictest test for them: the camera rests, no wind blows, and only the change of a crown is in the film. A meadow hides its change among a hundred thousand blades of the same colour; a crown changes its outline against a bright sky, one tree at a time. If `seen` stays below 3 in the strip with the crowns, it can be built with the same lists. If not, a tree would have to change bough by bough.
