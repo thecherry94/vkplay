@@ -42,7 +42,7 @@ vec3 field_color(vec2 at)
     const float light = rng.in(0.88f, 1.12f), fine = fbm2(at / 9.0f, 0, 0, 4, 104), large = fbm2(at / 55.0f, 0, 0, 4, 103);
     // Wheels run through a crop every 18 metres, two of them side by side.
     const float lane = std::abs(f.across / 18 - std::round(f.across / 18)) * 18, wheels = ramp(0.55f, 0.25f, std::abs(lane - 0.95f));
-    const float swath = std::sin(f.across * kPi / 5.2f) > 0 ? 1.0f : -1.0f, rakes = std::abs(f.across / kSwathsApart - std::floor(f.across / kSwathsApart) - 0.5f) * kSwathsApart;
+    const float swath = std::sin(f.across * kPi / 5.2f) > 0 ? 1.0f : -1.0f, rakes = std::abs(f.across / kSwathsApart - std::round(f.across / kSwathsApart)) * kSwathsApart;
     const auto sheet = [](Crop crop) { return sheet_color(kFirstCrop + static_cast<int>(crop) - static_cast<int>(Crop::Mown)); };
     vec3 c;
     switch (f.crop) {

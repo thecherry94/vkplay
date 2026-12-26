@@ -640,7 +640,7 @@ bool damage(ModelData& m, const std::string& what)
     if (what == "gap") {
         return std::erase_if(m.nodes, [](const NodeData& n) { return n.name == "meadow" && std::abs(n.world[3].x + 20) < 1.1f && std::abs(n.world[3].z + 20) < 1.1f; }) > 0;
     } else if (what == "twice") {
-        NodeData again = *one("meadow");
+        const NodeData again = *std::ranges::find_if(m.nodes, [](const NodeData& n) { return n.name == "meadow" && std::abs(n.world[3].x) < 200 && std::abs(n.world[3].z + 300) < 400; });
         m.nodes.push_back(again);
     } else if (what == "floats") {
         move(*one("oak"), {0, 1, 0});

@@ -86,6 +86,8 @@ struct Chooser {
             const bool inner = std::abs(aside - 0.5f) < 0.1f, outer = std::abs(aside - 1.5f) < 0.1f;
             if (inner || outer) square.mesh = map.meshes[kind.first_lane + (outer ? 1 : 0)], square.quarters = across < 0 ? 2 : 0;
         }
+        // Or a lane runs along one edge of every square of the second size: it has to be the right one.
+        if (size == 1 && kind.lanes == 2 * grid.metres[1]) square.quarters = middle.y - kind.lanes * std::round(middle.y / kind.lanes) < 0 ? 2 : 0;
         out.push_back(square);
     }
 

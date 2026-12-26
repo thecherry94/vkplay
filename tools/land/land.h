@@ -145,7 +145,7 @@ struct Acre {
     bool crosses;                           // its rows run across those of most others
 };
 inline constexpr vec2 kRowsRun(0.90230f, 0.43110f);      // rows of most fields
-inline constexpr float kSwathsApart = 6.5f;          // of hay, in metres
+inline constexpr float kSwathsApart = 8;             // of hay, in metres
 Acre field_at(vec2 at);
 inline constexpr vec3 kMeadowSheet(0.056f, 0.075f, 0.028f);      // of all six kinds together (sheet_color)
 vec3 field_color(vec2 at);
@@ -244,7 +244,6 @@ float meadow_height(vec2 at);               // metres, whatever kind it is: wher
 vec2 laid_down(vec2 at);                    // which way rain and wind have laid it, in metres for each metre of height
 bool write_growing(const std::filesystem::path& dir);       // growth.cpp: a small scene with such a map, for tests
 bool write_growth(const std::filesystem::path& dir);        // land.growth, a map of all of it for the engine, and what `stand` has collected of small things. Before all_stand
-bool grows();                               // whether what covers the ground becomes a map, and not objects
 void forget_standing(const std::function<bool(const std::string& name)>& which);
 void each_standing(const std::function<void(const std::string& name, int mesh, const Place& place, float sways)>& each);
 bool write_field(int kind, int size, vec3 ground, const std::filesystem::path& dir);        // to measure how much light it gives back (tools/measure/canopy.py)

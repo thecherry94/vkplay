@@ -63,11 +63,11 @@ def main():
                 line = f"{name:11} {view:11}  " + " ".join(f"{v:5.1f}" for v in got[0])
                 for size, other in list(zip(options.sizes, got))[1:]:
                     ratio = [a / b for a, b in zip(other, got[0])]
-                    worst = max(worst, abs(ratio[1] - 1))
+                    worst = max(worst, *(abs(r - 1) for r in ratio))
                     line += f"  | {['1 m', '4 m', '8 m', 'sheet'][size]} " + " ".join(f"{v:.2f}" for v in ratio)
                 print(line, flush=True)
     if options.check is not None and worst > options.check:
-        print(f"squares of one kind differ by {100 * worst:.0f} per cent in green, {100 * options.check:.0f} are allowed")
+        print(f"squares of one kind differ by {100 * worst:.0f} per cent in one colour, {100 * options.check:.0f} are allowed")
         return 1
     return 0
 

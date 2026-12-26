@@ -154,77 +154,45 @@ MeshData crop(Crop kind, float size, uint64_t seed, float density, vec2 gap)
 }
 
 // Hay that has been raked together: a metre of a long low heap, along X. Blades lie in all directions; those below hold the others up.
-MeshData swath(float length, uint64_t seed, float density)
+// Half of a row of hay, its middle at `middle` across the square, and this half on the side of `side` (1 or -1).
+void half_swath(MeshData& to, Rng& rng, float length, float middle, float side, float density)
 {
-    Rng rng(seed * 613 + 7);
-    MeshData m;
     const float wider = 1 / std::sqrt(density);
-    for (int i = 0; i < static_cast<int>(950 * length * density); ++i) {
-        const float across = (rng.unit() + rng.unit() - 1) * 0.78f, top = 0.26f * std::sqrt(std::max(1 - across * across / 0.62f, 0.0f)), lies = top * std::sqrt(rng.unit());
+    for (int i = 0; i < static_cast<int>(475 * length * density); ++i) {
+        const float across = std::abs(rng.unit() + rng.unit() - 1) * 0.78f, top = 0.26f * std::sqrt(std::max(1 - across * across / 0.62f, 0.0f)), lies = top * std::sqrt(rng.unit());
         const float u = rng.unit();
-        lying(m, rng, {(rng.unit() - 0.5f) * length, std::max(lies, 0.02f), across}, rng.in(0.12f, 0.38f), rng.in(0.0022f, 0.0048f) * wider, 0.35f, u < 0.45f ? HayPale : u < 0.8f ? HayGreen : HayGrey);
+        lying(to, rng, {(rng.unit() - 0.5f) * length, std::max(lies, 0.02f), middle + side * across}, rng.in(0.12f, 0.38f), rng.in(0.0022f, 0.0048f) * wider, 0.35f, u < 0.45f ? HayPale : u < 0.8f ? HayGreen : HayGrey);
     }
-    return m;
 }
 
 }   // namespace
 
 std::vector<Part> crop_square(Crop kind, float size, uint64_t seed, float density, int wheel)
 {
-    std::vector<Part> parts;
+    const bool corn = kind == Crop::Wheat || kind == Crop::Barley;
+    MeshData m = crop(kind, size, seed + 40 * static_cast<uint64_t>(std::max(wheel, 0)), density, !corn ? vec2(0) : wheel == 1 ? vec2(0.16f, 0.5f) : wheel == 2 ? vec2(-0.5f, -0.24f) : vec2(0));
+    // Hay lies in rows, kSwathsApart from one to the next: one runs along the edge of every square of 4 metres, and along two of one of 8.
+    static_assert(kSwathsApart == 8);
+    if (kind == Crop::Hay && wheel >= 0 && (size > 1 || wheel == 1)) {
+        Rng rng(seed * 613 + 7);
+        half_swath(m, rng, size, -size / 2, 1, density);
+        if (size > 4) half_swath(m, rng, size, size / 2, -1, density);
+    }
     // Far away corn mirrors nothing: the sheet inside of it would, and the whole field would be white against the sun.
-    parts.push_back({density < 0.1f && (kind == Crop::Wheat || kind == Crop::Barley) ? "corn from afar" : "crops",
-                     crop(kind, size, seed + 40 * static_cast<uint64_t>(wheel), density, wheel == 1 ? vec2(0.16f, 0.5f) : wheel == 2 ? vec2(-0.5f, -0.24f) : vec2(0))});
-    return parts;
+    return {{density < 0.1f && corn ? "corn from afar" : "crops", std::move(m)}};
 }
 
 // book-begin: fields
 void crops()
 {
-    ModelFile& f = file();
-    Rng rng(26);
-    // As in the meadow: squares of 1, 4 and 8 metres, for maize of 1.5, 4.5 and 9, so that each holds whole rows. A field's squares are laid along its rows.
-    static constexpr float kDensity[] = {1, 0.30f, 0.075f}, kVerge = 1.7f;      // so much of the grass beside a road is left to it (road.cpp)
-    std::map<std::tuple<int, int, int, int>, int> made;     // what, how fine, whether a wheel has gone there, which
-    const auto mesh = [&](int what, int fine, int wheel, int which, const auto& make) {
-        const auto [found, isnew] = made.try_emplace({what, fine, wheel, which});
-        if (isnew) found->second = f.mesh("crop", {{"crops", make()}});
-        return found->second;
-    };
-    const auto lay = [&](bool maize, bool turned_rows) {
-        const float unit = maize ? 1.5f : 1.0f, sizes[] = {unit, maize ? 4.5f : 4.0f, maize ? 9.0f : 8.0f};
-        const vec2 rows = turned_rows ? vec2(-kRowsRun.y, kRowsRun.x) : kRowsRun, over(-rows.y, rows.x);
-        const float yaw = glm::degrees(std::atan2(-rows.y, rows.x));
-        const auto fill = [&](const auto& again, int d, vec2 low) -> void {     // in metres along the rows and across them
-            const float size = sizes[d];
-            const vec2 in = low + size / 2, at = rows * in.x + over * in.y;
-            const float reach = 0.71f * size;
-            if (from_ways(at) - 1.6f * reach > kFieldsReach) return;
-            const Acre acre = field_at(at);
-            const bool ours = (acre.crop == Crop::Maize) == maize && acre.crosses == turned_rows && acre.crop != Crop::Meadow, inside = acre.edge > 1.2f + 1.1f * reach;
-            const float away = from_ways(at);
-            const int wants = away > 66 ? 2 : away > 30 ? 1 : 0;
-            if (d > wants || (d > 0 && (!inside || !clear_of_houses(at, reach) || beside_roads(at) < kVerge + reach))) {
-                const int n = static_cast<int>(std::lround(size / sizes[d - 1]));
-                if (d > 0) for (int i = 0; i < n * n; ++i) again(again, d - 1, low + sizes[d - 1] * vec2(i % n, i / n));
-                return;
-            }
-            if (!ours || acre.edge < 1.2f || inside_meadow(at) > -3 || wooded(at) > 0.05f || !clear_of_houses(at, 0.5f * size) || beside_roads(at) < kVerge + 0.5f * size || std::abs(beside_track(at).across) < 1.9f + 0.5f * size) return;
-            const float lane = in.y - 18 * std::round(in.y / 18);          // see field_color
-            const bool rows_of_corn = acre.crop == Crop::Wheat || acre.crop == Crop::Barley;
-            const int wheel = d == 0 && rows_of_corn ? (std::abs(std::abs(lane) - 0.5f) < 0.1f ? 1 : std::abs(std::abs(lane) - 1.5f) < 0.1f ? 2 : 0) : 0, any = static_cast<int>(rng.next() % (d == 0 ? 3 : 2)), which = wheel ? 0 : any;
-            const int number = grown_mesh(kFirstCrop + static_cast<int>(acre.crop) - static_cast<int>(Crop::Mown), d, which, wheel);
-            const float half_turn = wheel ? (lane < 0 ? 180.0f : 0.0f) : 180.0f * static_cast<float>(rng.next() % 2);
-            const float tall = rows_of_corn ? 0.96f + 0.12f * noise2(at / 14.0f, 0, 0, 215) : maize ? 1.0f + 0.35f * noise2(at / 19.0f, 0, 0, 216) : 1.0f;
-            stand("crop", number, on_slope(at, size, yaw + half_turn, tall), rows_of_corn ? 0.5f : 0.3f);
-        };
-        const float most = sizes[2];
-        const auto may_be = [](vec2 at) { return (at.x > -290 && at.x < 60 && at.y > -1050 && at.y < -190) || from_walked_roads(at) < 54; };       // where any of it can be, quickly asked
-        for (float v = grows() ? 300.0f : -1300.0f; v < 300; v += most) for (float u = -900; u < 500; u += most) if (const vec2 at = rows * (u + most / 2) + over * (v + most / 2); may_be(at) && from_ways(at) < kFieldsReach + 1.2f * most) fill(fill, 2, {u, v});
+    Rng rng(26);            // the fields themselves are in the map (growth.cpp)
+    constexpr float kVerge = 1.7f;      // so much of the grass beside a road is left to it (road.cpp)
+    for (const bool maize : {false, true}) {
+        const float unit = maize ? 1.5f : 1.0f;
         // Along ways where somebody walks a row of its own, that follows them: the farmer turns there, and no field ends in steps.
         const auto hem = [&](vec2 at, vec2 way) {
             const Acre acre = field_at(at);
-            if ((acre.crop == Crop::Maize) != maize || acre.crosses != turned_rows || acre.crop == Crop::Meadow || acre.edge < 1.6f || inside_meadow(at) > -3 || wooded(at) > 0.05f || !clear_of_houses(at, 0.5f * unit) || std::abs(beside_track(at).across) < 1.9f + 0.45f * unit) return;
+            if ((acre.crop == Crop::Maize) != maize || acre.crop == Crop::Meadow || acre.edge < 1.6f || inside_meadow(at) > -3 || wooded(at) > 0.05f || !clear_of_houses(at, 0.5f * unit) || std::abs(beside_track(at).across) < 1.9f + 0.45f * unit) return;
             const int which = static_cast<int>(rng.next() % 3);
             const int number = grown_mesh(kFirstCrop + static_cast<int>(acre.crop) - static_cast<int>(Crop::Mown), 0, which);
             stand("corn beside a way", number, on_slope(at, unit, glm::degrees(std::atan2(-way.y, way.x)) + 180.0f * static_cast<float>(rng.next() % 2), acre.crop == Crop::Wheat || acre.crop == Crop::Barley ? 0.96f + 0.12f * noise2(at / 14.0f, 0, 0, 215) : 1.0f), 0.4f);
@@ -235,22 +203,7 @@ void crops()
             const vec2 on = on_track(along, way);
             for (const float side : {-1.0f, 1.0f}) if (const vec2 at = on + vec2(-way.y, way.x) * (side * (1.95f + 0.5f * unit)); beside_roads(at, 9) > kVerge + 0.5f * unit) hem(at, way);
         }
-        if (maize) return;
-        // Rows of hay, a rake's breadth from one to the next.
-        for (float v = kSwathsApart * std::floor(-1300 / kSwathsApart) + kSwathsApart / 2; v < 300; v += kSwathsApart) {
-            for (float u = -900; u < 500; u += 1) {
-                const vec2 at = rows * (u + 0.5f) + over * (v + 0.35f * noise2({u / 9, v}, 0, 0, 217));
-                const float away = may_be(at) ? from_ways(at) : 1e9f;
-                if (away > kFieldsReach) continue;
-                const Acre acre = field_at(at);
-                if (acre.crop != Crop::Hay || acre.crosses != turned_rows || acre.edge < 3.5f || inside_meadow(at) > -6 || !clear_of_houses(at, 1.5f) || beside_roads(at) < 3.2f || std::abs(beside_track(at).across) < 3.2f || wooded(at) > 0.05f) continue;
-                const int d = away > 30 ? 1 : 0, which = static_cast<int>(rng.next() % 3);
-                const int number = mesh(100, d, 0, which, [&] { return swath(1.08f, static_cast<uint64_t>(10 * d + which), kDensity[d]); });
-                stand("swath", number, on_slope(at, 1, yaw + 180.0f * static_cast<float>(rng.next() % 2) + rng.in(-4, 4), rng.in(0.75f, 1.15f)), 0.1f);
-            }
-        }
-    };
-    for (const bool crosses : {false, true}) lay(false, crosses), lay(true, crosses);
+    }
 }
 // book-end: fields
 

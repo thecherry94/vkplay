@@ -69,7 +69,7 @@ bool write_field(int kind, int size, vec3 ground, const std::filesystem::path& d
     if (size < 3) {
         const GrownSize of = grown_size(kind, size);
         std::vector<int> made;
-        for (int i = 0; i < of.different; ++i) made.push_back(f.mesh("square", grown_square(kind, size, i)));
+        for (int i = 0; i < of.different; ++i) made.push_back(f.mesh("square", grown_square(kind, size, i, -1)));
         Rng rng(5);
         for (float z = of.metres / 2; z < wide; z += of.metres) for (float x = of.metres / 2; x < wide; x += of.metres) {
             const float turn = kind >= kFirstCrop ? 180.0f * static_cast<float>(rng.next() % 2) : 90.0f * static_cast<float>(rng.next() % 4);

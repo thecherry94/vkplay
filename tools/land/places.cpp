@@ -36,7 +36,6 @@ void each_standing(const std::function<void(const std::string&, int, const Place
     for (const auto& [of, places] : g_standing) for (const Place& p : places) each(std::get<2>(of), std::get<0>(of), p, std::get<1>(of));
 }
 
-bool grows() { static const bool is = std::getenv("VKPLAY_GROWS") != nullptr; return is; }
 void forget_standing(const std::function<bool(const std::string&)>& which)
 {
     std::erase_if(g_standing, [&](const auto& standing) { return which(std::get<2>(standing.first)); });
@@ -115,13 +114,6 @@ constexpr Pose kPoses[] = {
     {"rocks", "beside the track", {-3.2f, 13.5f}, 1.35f, 44, -10},
     {"hamlet", "from the other end of the track, back to the hill", kLookout, 1.65f, -160, 3},
 };
-// Metres to where an eye may come so close to the grass that it sees single grains.
-static float from_eyes(vec2 at)
-{
-    float nearest = std::abs(beside_track(at).across);
-    for (const Pose& p : kPoses) nearest = std::min(nearest, glm::distance(at, p.at));
-    return nearest;
-}
 
 int short_grass(uint64_t any)
 {
@@ -138,133 +130,31 @@ int short_grass(uint64_t any)
 // book-begin: meadow
 void meadow()
 {
-    ModelFile& f = file();
     Rng rng(21);
-    // Each kind in a few squares: close up, near, from twelve metres on, further, far.
-    struct Fine { float size, density; Look look; int different; };
-    static constexpr Fine fines[] = {{1, 1, Look::Close, 3}, {1, 1, Look::Near, 3}, {1, 0.55f, Look::Near, 2}, {2, 0.36f, Look::Far, 2}, {4, 0.30f, Look::Far, 2}, {8, 0.075f, Look::Far, 1}};
-    constexpr int kOneMetre = 2, kDetails = 6;      // the last of those that are one metre wide
-    std::vector<int> made[kDetails][6];
-    for (int d = 0; d < kDetails && !grows(); ++d) {
-        for (int k = 0; k < 6; ++k) {
-            for (int i = 0; i < fines[d].different; ++i) {
-                std::vector<Part> parts;
-                sward(parts, static_cast<Sward>(k), fines[d].size, static_cast<uint64_t>(1000 * d + 100 * k + i), fines[d].density, fines[d].look);
-                made[d][k].push_back(f.mesh("meadow", parts));
-                if (d <= kOneMetre) f.bends_in_wind(made[d][k].back(), 1);
-            }
-        }
-    }
-    const auto grow = [&](int d, vec2 at, float shorter = 1) {
-        const auto [kind, rise] = growing(at, rng);
-        const std::vector<int>& of = made[d][static_cast<int>(kind)];
-        const float turn = 90.0f * static_cast<float>(rng.next() % 4);
-        const vec2 lean = shorter < 1 ? vec2(0) : leaning(at, kind);
-        stand("meadow", of[rng.next() % of.size()], on_slope(at, fines[d].size, turn, tallness(at) * rise * shorter, lean), kind == Sward::Dry ? 0.55f : 0.85f);
-    };
-    // From squares of 8 metres down to the size that the distance asks for: so none overlaps and none is missing.
-    // A square that does not fit at the edge is divided as well.
-    const auto fill = [&](const auto& again, int d, vec2 low, float side, const auto& grows) -> void {
-        const float size = fines[d].size;
-        for (float dz = size / 2; dz < side; dz += size) {
-            for (float dx = size / 2; dx < side; dx += size) {
-                const vec2 at = low + vec2(dx, dz);
-                if (!grows(at, size)) {
-                    if (d > kOneMetre) again(again, d - 1, at - size / 2, size, grows);
-                } else if (d > kOneMetre) {
-                    grow(d, at);
-                } else if (const float beside = std::abs(beside_track(at).across); beside > 1.80f + 0.30f * noise2(at / 1.7f, 0, 0, 67)) {
-                    const float eyes = std::min(from_eyes(at), from_ways(at));
-                    grow(eyes < 5 ? 0 : eyes < 12 ? 1 : 2, at, ramp(1.0f, 4.5f, beside));
-                }
-            }
-        }
-    };
-    const auto cover = [&](vec2 low, vec2 high, const auto& where) {
-        if (grows()) return;
-        for (float z = low.y; z < high.y; z += 8) {
-            for (float x = low.x; x < high.x; x += 8) {
-                const float away = from_ways({x + 4, z + 4});
-                fill(fill, away > 66 ? 5 : away > 30 ? 4 : kOneMetre, {x, z}, 8, where);
-            }
-        }
-    };
-    // Our meadow, and those fields beside the ways that are meadows as well.
-    const auto ours = [](vec2 at, float size) {
-        const float inside = inside_meadow(at);
-        if (inside > 0.4f * size) return true;
-        if (const Ground of = ground_at(at); of != Ground::Wild) {
-            if (of != Ground::Orchard || beside_roads(at, 9) < 0.5f * size - 0.05f) return false;
-            if (size < 2) return true;
-            // Larger squares may hang over a lawn a little, but not over gravel, walls and beds.
-            const float h = 0.5f * size - 0.05f, g = 0.33f * size;
-            const auto corners = [&](float reach, const auto& is) { return is(ground_at(at + vec2(reach, reach))) && is(ground_at(at + vec2(-reach, reach))) && is(ground_at(at + vec2(reach, -reach))) && is(ground_at(at - vec2(reach, reach))); };
-            return corners(g, [](Ground of) { return of == Ground::Orchard; }) && corners(h, [](Ground of) { return of == Ground::Orchard || of == Ground::Lawn || of == Ground::Wild; });
-        }
-        if (from_ways(at) > kFieldsReach || wooded(at) > 0.05f || !(size < 2 ? beside_roads(at) > 0.2f && clear_of_sites(at, 0.7f) : clear_of_houses(at, 0.7f * size))) return false;      // a single metre may touch the grass of a farm
-        if (from_sites(at) < 15) return size < 3;       // around a town nobody sows up to the houses
-        const Acre acre = field_at(at);
-        return acre.crop == Crop::Meadow ? acre.edge > 0.8f * size - 0.8f : size < 2 && (acre.edge < 1.2f || !clear_of_houses(at, 0.8f));        // between two fields grass grows, and where a field ends at a farm
-    };
-    cover({-312, -1040}, {272, 240}, ours);
-
-    // Around the outskirts of the other two quarters grass grows as well; the one beside the hamlet lies in the piece above.
-    for (size_t i = 1; i < sites().size(); ++i) {
-        const vec2 corner = glm::floor(sites()[i].road.front() / 8.0f) * 8.0f;
-        cover(corner + vec2(-56, 8), corner + vec2(56, 112), [&](vec2 at, float size) {
-            const vec2 off = at - corner;           // an edge that wavers, for who looks down from the air
-            const float wavers = 12 * noise2(at / 17.0f, 0, 0, 9405);
-            return std::max(std::abs(off.x) - 42, off.y - 92) < wavers && ours(at, size);
-        });
-    }
-
-    // Lawns. On the same grid as the meadow, so that nothing is left between the two; over the edge of gravel it hangs a little. Away from where people walk in larger pieces.
+    // Meadows and lawns are in the map (growth.cpp). Over the edge of gravel a lawn hangs a little, and that is done here.
     Rng dice(27);                                   // of their own: what grows beside the track does not ask how large a lawn is
-    std::vector<int> mown[2];                       // of 4 and of 2 metres
-    for (uint64_t i = 0; i < 2 && !grows(); ++i) {
-        for (int k = 0; k < 2; ++k) {
-            std::vector<Part> parts;
-            sward(parts, Sward::Short, k ? 2.0f : 4.0f, 9100 + i + 10 * static_cast<uint64_t>(k), k ? 0.36f : 0.20f, Look::Far);
-            mown[k].push_back(f.mesh("mown grass", parts));
-        }
-    }
-    const auto lawn_at = [](vec2 at, bool alone) {
-        const Ground of = ground_at(at);
-        if (of == Ground::Lawn) return true;
-        return alone && of == Ground::Yard && std::ranges::any_of(std::initializer_list<vec2>{{0.4f, 0}, {-0.4f, 0}, {0, 0.4f}, {0, -0.4f}}, [&](vec2 off) { return ground_at(at + off) == Ground::Lawn; });
+    const auto beside_a_lawn = [](vec2 at) {
+        return ground_at(at) == Ground::Yard && std::ranges::any_of(std::initializer_list<vec2>{{0.4f, 0}, {-0.4f, 0}, {0, 0.4f}, {0, -0.4f}}, [&](vec2 off) { return ground_at(at + off) == Ground::Lawn; });
     };
-    const auto mow = [&](const auto& again, vec2 low, float size) -> void {
-        const vec2 at = low + 0.5f * size;
-        const float half = 0.5f * size - 0.1f, tall = 0.70f + 0.24f * noise2(at / 3.1f, 0, 0, 852);
-        const bool free = beside_roads(at, 9) > 0.5f * size - 0.05f && std::abs(beside_track(at).across) > 1.9f + 0.5f * size;
-        if (size > 1) {
-            bool whole = free && from_ways(at) > (size > 2 ? 36 : 21);
-            for (const vec2 c : {vec2(half, half), {-half, half}, {half, -half}, {-half, -half}, {0, 0}}) whole = whole && lawn_at(at + c, false);
-            if (!whole || grows()) {
-                for (const vec2 c : {vec2(0, 0), {0.5f, 0}, {0, 0.5f}, {0.5f, 0.5f}}) again(again, low + size * c, size / 2);
-                return;
+    const auto mow = [&](vec2 low, glm::ivec2 many) {
+        for (int i = 0; i < many.x * many.y; ++i) {
+            const vec2 at = low + vec2(i % many.x, i / many.x) + 0.5f;
+            const bool lawn = ground_at(at) == Ground::Lawn;
+            if ((!lawn && !beside_a_lawn(at)) || beside_roads(at, 9) < 0.45f || std::abs(beside_track(at).across) < 2.4f) continue;
+            if (!lawn) {                                // turned by any angle, or it is an edge of steps
+                Place piece = on_slope(at, 1, 90.0f * static_cast<float>(dice.next() % 4), 0.70f + 0.24f * noise2(at / 3.1f, 0, 0, 852));
+                const float wide = dice.in(0.65f, 0.95f);
+                piece.turn = piece.turn * turned(dice.in(0, 90)), piece.scale.x *= wide, piece.scale.z *= wide;
+                stand("short grass", short_grass(dice.next()), piece, 0.4f);
             }
-            const std::vector<int>& pieces = mown[size > 2 ? 0 : 1];
-            stand("mown grass", pieces[dice.next() % pieces.size()], on_slope(at, size, 90.0f * static_cast<float>(dice.next() % 4), tall), 0.4f);
-            return;
-        }
-        if (!lawn_at(at, true) || !free || (grows() && ground_at(at) == Ground::Lawn)) return;         // the map has all of it but its edges
-        Place piece = on_slope(at, 1, 90.0f * static_cast<float>(dice.next() % 4), tall);
-        if (ground_at(at) != Ground::Lawn) {                // over the edge of gravel: turned by any angle, or it is an edge of steps
-            const float wide = dice.in(0.65f, 0.95f);
-            piece.turn = piece.turn * turned(dice.in(0, 90)), piece.scale.x *= wide, piece.scale.z *= wide;
-        }
-        stand("short grass", short_grass(dice.next()), piece, 0.4f);
-        if (dice.unit() < 0.10f && from_ways(at) < 30) {
-            const vec2 beside = at + vec2(dice.in(-0.5f, 0.5f), dice.in(-0.5f, 0.5f));
-            stand("clump", clump_mesh(dice.unit() < 0.5f ? Clump::Clover : Clump::Dandelion, dice.next()), {.at = {beside.x, mesh_height(beside), beside.y}, .turn = turned(dice.in(0, 360)), .scale = vec3(dice.in(0.7f, 1.1f))}, 0.55f);
+            if (dice.unit() < 0.10f) {
+                const vec2 beside = at + vec2(dice.in(-0.5f, 0.5f), dice.in(-0.5f, 0.5f));
+                stand("clump", clump_mesh(dice.unit() < 0.5f ? Clump::Clover : Clump::Dandelion, dice.next()), {.at = {beside.x, mesh_height(beside), beside.y}, .turn = turned(dice.in(0, 360)), .scale = vec3(dice.in(0.7f, 1.1f))}, 0.55f);
+            }
         }
     };
-    for (float z = -872; z < -632; z += 4) for (float x = -312; x < 144; x += 4) mow(mow, {x, z}, 4);
-    for (const Site& s : sites()) {
-        const vec2 corner = glm::floor(s.road.front() / 4.0f) * 4.0f;
-        for (float z = 8; z < 84; z += 4) for (float x = -48; x < 52; x += 4) mow(mow, corner + vec2(x, z), 4);
-    }
+    mow({-312, -872}, {456, 240});
+    for (const Site& s : sites()) mow(glm::floor(s.road.front() / 4.0f) * 4.0f + vec2(-48, 8), {100, 76});
 
     // Beside the track grass is trodden and short. What grows in it: track.cpp.
     rng = Rng(28);                                  // so that a change to a field far away moves nothing here

@@ -190,6 +190,21 @@ void test_wheels()
         marks += wants != UINT32_MAX;
     }
     CHECK(marks > 200, "only %d marks of wheels", marks);
+
+    // Rows of hay, eight metres apart: one runs along the edge of every square of four metres, and of each square of one metre beside it, and it has to be the edge at which the mesh has it.
+    GrowthMap hay = map;
+    hay.kinds[Wheat - 1].lanes = 8;
+    growth_squares(hay, growth_grids(hay), vec2(kCorner) + vec2(100, 300), {}, squares);
+    int rows = 0;
+    for (const GrownSquare& s : squares) {
+        if (s.kind != Wheat - 1 || !(s.size == 1 || (s.size == 0 && s.mesh == first))) continue;
+        const glm::mat4 stands = growth_stands(hay, s, ground);
+        const vec2 edge = s.at - 0.5f * hay.kinds[s.kind].sizes[s.size].metres * vec2(stands[2].x, stands[2].z);
+        const float across = glm::dot(edge, vec2(-kRows.y, kRows.x));
+        CHECK(std::abs(across - 8 * std::round(across / 8)) < 0.01f, "a row of hay lies %.1f m beside its place in a square of size %d", across - 8 * std::round(across / 8), s.size);
+        ++rows;
+    }
+    CHECK(rows > 200, "only %d squares beside hay", rows);
 }
 
 void test_steps()

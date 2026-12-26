@@ -34,7 +34,7 @@ bool make(const fs::path& dir, bool world = false)
     land::meadow();
     land::crops();
     land::track();
-    if (land::grows() && !land::write_growth(dir)) return false;
+    if (!land::write_growth(dir)) return false;
     land::all_stand();
     const ModelFile& f = land::file();
     std::printf("%zu triangles stored, %zu shown; %d meshes, %d objects\n", f.triangles_stored, f.triangles_shown, f.mesh_count, f.node_count);

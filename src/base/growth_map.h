@@ -28,8 +28,10 @@ struct GrowthKind {
     float sways = 0;                            // how far it gives way to the wind (sway.h)
     float leans = 0;                            // how much of the map's leaning it takes
     float least = 1, most = 1;                  // how tall it is, times its mesh, where the map says 0 and 255
-    float lanes = 0;                            // metres from one pair of wheel marks to the next, across the rows; 0: nobody drives there. Then `first_lane` and the one after it are squares
-    uint32_t first_lane = 0;                    //   of the first size with a mark beside their middle, on the side of -Z, and at their edge, on that of +Z
+    // Metres from one lane to the next, across the rows: a pair of wheel marks, or a row of hay; 0: there are none. Then `first_lane` and the one after it are the squares of the first size
+    // beside its middle, which is at their edge on the side of -Z, and next to those. Two squares of the second size from one lane to the next: they have one at the same edge.
+    float lanes = 0;
+    uint32_t first_lane = 0;
 };
 // book-end: growth-kind
 
