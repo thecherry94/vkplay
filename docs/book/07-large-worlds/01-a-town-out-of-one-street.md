@@ -86,6 +86,12 @@ pixels, right and down, *would* meet its plane. The answer is exact, and even a 
 *From which side?* Walls of one-sided material are seen from the front only. A path must meet both sides, or light would pour through, but the camera looks through backs. The hardware can skip them for one ray and not for another, if
 the object allows it.
 
+**No triangle at all.** At first the rays still went through the rasterizer: one large triangle over the whole picture, and its pixel shader sent the ray. That was the shortest way to the images of the G-buffer, which are made to be drawn into. But a rasterizer hands out pixels in blocks of two by two, for the sake of neighbours that we do not ask, and behind each pixel shader stand steps that we do not need: a
+depth to compare, colours to blend. A *compute shader* leaves all that out, and writes into the same images as numbers. Two of them had to give way. No shader can store into a depth buffer, so there is a second image for the depth, of plain numbers with 32 bits. And none can store a colour with the steps of sRGB, so the shader does that sum itself and writes through a second view of the same bytes. The sky is
+written in the same go. In the [open land](04-open-land.md) the G-buffer then takes 0.69 ms instead of 0.94, in the town 0.21 instead of 0.33.
+
+{{code: src/base/gbuffer.cpp#stored}}
+
 **Sixteen panes of a street.** Light [asks a short list](../05b-air-fire-water-glass/08-glass.md) which panes it passes, and the list holds 16 pieces. A lane has five. The list used to be made at the start, of the largest panes in
 the scene, so among four lanes a window next to the camera could be missing while one behind three walls was there. Now the processor chooses in every frame. What counts is how much of all directions a
 pane covers, seen from the camera:
@@ -147,6 +153,8 @@ The view ray, and the slopes that a rasterizer has from its neighbours:
 {{code: src/scenes/model/traced.slang#slopes}}
 
 {{code: src/scenes/model/traced.slang#traced}}
+
+{{code: src/scenes/model/traced.slang#store}}
 
 What a triangle drawn and a ray have in common from there on:
 
@@ -219,6 +227,14 @@ true for the scene in which it was measured and for no other.
 stand in other lanes. Long rays, all for nothing: there the time must go! Kept to 30 metres around, the paths became 0.02 ms faster, and at 15 metres 0.04. It had sounded so good.
 
 **Code that never runs.** The first trial of the view rays took 0.25 ms, the finished ones took 0.35, because of wet ground in a dry scene. The story is told in [How a GPU runs a shader](../05-real-time/02-how-a-gpu-runs-a-shader.md#what-went-wrong). With two shaders, dry and wet, it is 0.28.
+
+**A gain that another pass paid.** When the rays had moved from a pixel shader into a compute shader, the G-buffer was 0.25 ms shorter, and the whole frame 0.06. The paths, two passes later, had become 0.19 ms longer, although every image they read was the same. Was it the images, which could not be compressed any more? The old shader wrote into the very same ones, and the paths were quick again. Was it what
+stood in them? Then drawing first and calculating over it would have helped, and it did not. What did help was a wait for everything, put between the two by chance. So we took it apart. Of all the things one can wait for, one matters: *that the card may read its next orders from a buffer*. Nothing of ours does that. But this wait is kept at the front of the card, where orders come in, and not where shaders
+run. NVIDIA does not say what else happens there. With it the paths take 1.75 instead of 1.93 ms, and the frame has its quarter of a millisecond.
+
+{{code: src/base/gbuffer.cpp#front-wait}}
+
+We had met it before, without knowing. When fog, steam and rain sent their rays *before* the paths, the paths became slower by the same amount, and we [wrote](../05b-air-fire-water-glass/13-the-rest-of-the-frame.md#the-details) that we did not know why. We still do not. But whoever looks at the time of one pass alone, and not at the frame, never notices.
 
 **The table that was to be small everywhere.** At first, whatever stands in two places was kept once, always. It cost one lane 9 % of its paths to save 13 MiB that nobody missed. The limit came after that.
 

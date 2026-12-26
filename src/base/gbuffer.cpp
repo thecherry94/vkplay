@@ -204,6 +204,11 @@ void gbuffer_close(VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& 
     close(gbuffer.depth);
     for (const GpuImage* image : color_images(gbuffer)) close(*image);
     image_barrier(cmd, hdr.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, kCompute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, kCompute, VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+    // book-begin: front-wait
+    // Nothing that follows reads its orders from a buffer, so this wait is not needed. But without it the paths, two passes later, take 1.93 instead of 1.75 ms in the open land, on an RTX 3080 with
+    // driver 620.70.06, and most of what a compute shader saves here is lost again. Why, the driver does not say. A wait for shaders alone changes nothing, one for everything does the same as this.
+    memory_barrier(cmd, kCompute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT, VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT);
+    // book-end: front-wait
 }
 
 void gbuffer_push_stored(VkCommandBuffer cmd, VkPipelineLayout layout, uint32_t set, const GBuffer& gbuffer, const GpuImage& hdr, uint32_t first, std::span<const VkWriteDescriptorSet> more)

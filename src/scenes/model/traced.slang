@@ -123,7 +123,8 @@ Hit find_visible(ViewRays view, float3 ray)
 // book-begin: traced
 // The view ray is as long as one step along the viewing direction. So the way to
 // the hit, counted in such rays, is what the depth buffer holds the inverse of.
-GBufferTargets traced(ViewRays view, float3 ray, Hit hit, bool rained)
+// moved: how far the point has come by itself, and 1 if its object is one that can move.
+GBufferTargets traced(ViewRays view, float3 ray, Hit hit, bool rained, out float4 moved)
 {
     StoredInstance* object = push.scene.instances + hit.instance;
     const Instance instance = load_instance(object);
@@ -165,7 +166,8 @@ GBufferTargets traced(ViewRays view, float3 ray, Hit hit, bool rained)
     }
     const Texels t = {read[0], read[1], read[2], read[3], read[4], wet ? read[5].g : 0};
     const bool moves = (instance.geometry.w & (kMoves | kBends)) != 0;
-    return visible_surface(push.frame, object, hit.instance, m, p, t, moves, moves ? way_of(hit, push.scene, push.ways) : float3(0), rained, shows_age != 0);
+    moved = moves ? float4(way_of(hit, push.scene, push.ways), 1) : float4(0);
+    return visible_surface(push.frame, object, hit.instance, m, p, t, moves, moved.xyz, rained, shows_age != 0);
 }
 // book-end: traced
 
@@ -187,28 +189,27 @@ void store(uint2 pixel, GBufferTargets o, float depth)
     to_motion[pixel] = o.motion;
 }
 
-void one_pixel(uint2 pixel, bool rained, bool things_move)
+// Returns what belongs into `moved`. That image is there only where things can move, so nobody else may as much as mention it.
+float4 one_pixel(uint2 pixel, bool rained)
 {
-    if (any(pixel >= push.frame.view.size.xy)) return;
+    if (any(pixel >= push.frame.view.size.xy)) return 0;
     const ViewRays view = push.frame.view;
     const float3 ray = view_ray(pixel, view);
     const Hit hit = find_visible(view, ray);
-    if (!hit.found) {           // the sky: only how it has moved in the picture is read
+    float4 moved = 0;
+    if (hit.found) {
+        store(pixel, traced(view, ray, hit, rained, moved), view.camera.w / hit.t);
+    } else {                    // the sky: only how it has moved in the picture is read
         Surface nothing = {};
         nothing.n = float3(0, 1, 0);
         store(pixel, gbuffer_pack(nothing, float3(0, 1, 0), 0, 0, motion_vector(ray, ray, push.frame.motion)), 0);
-        if (things_move) to_moved[pixel] = float4(0);
-        return;
     }
-    store(pixel, traced(view, ray, hit, rained), view.camera.w / hit.t);
-    if (!things_move) return;
-    const bool moves = (instance_flags(push.scene, hit.instance) & (kMoves | kBends)) != 0;
-    to_moved[pixel] = moves ? float4(way_of(hit, push.scene, push.ways), 1) : float4(0);
+    return moved;
 }
 // book-end: store
 
 // Dry and wet apart: the mere presence of the code for wet ground takes 0.08 ms of 0.35. And where things can move there is one image more, see model.slang.
-[shader("compute")] [numthreads(8, 4, 1)] void cs_traced(uint2 pixel : SV_DispatchThreadID) { one_pixel(pixel, false, false); }
-[shader("compute")] [numthreads(8, 4, 1)] void cs_traced_wet(uint2 pixel : SV_DispatchThreadID) { one_pixel(pixel, true, false); }
-[shader("compute")] [numthreads(8, 4, 1)] void cs_traced_moving(uint2 pixel : SV_DispatchThreadID) { one_pixel(pixel, false, true); }
-[shader("compute")] [numthreads(8, 4, 1)] void cs_traced_moving_wet(uint2 pixel : SV_DispatchThreadID) { one_pixel(pixel, true, true); }
+[shader("compute")] [numthreads(8, 4, 1)] void cs_traced(uint2 pixel : SV_DispatchThreadID) { one_pixel(pixel, false); }
+[shader("compute")] [numthreads(8, 4, 1)] void cs_traced_wet(uint2 pixel : SV_DispatchThreadID) { one_pixel(pixel, true); }
+[shader("compute")] [numthreads(8, 4, 1)] void cs_traced_moving(uint2 pixel : SV_DispatchThreadID) { to_moved[pixel] = one_pixel(pixel, false); }
+[shader("compute")] [numthreads(8, 4, 1)] void cs_traced_moving_wet(uint2 pixel : SV_DispatchThreadID) { to_moved[pixel] = one_pixel(pixel, true); }
