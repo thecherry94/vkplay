@@ -79,7 +79,7 @@ the stalk on a twig.
 
     (as above, with) --camera 8.2,-1.45,-23.5,-80,38
 
-**No scene in Git.** The files have 350 MB. The program that writes it has 3600 lines and needs three quarters of a minute on three cores. So we keep the program, and `make_land fresh` writes the land wherever it is wanted, if it is not there or older than the program. `scripts/show.sh land` does that by itself.
+**No scene in Git.** The files have 440 MB. The program that writes it has 7800 lines, nearly half of them for [the hamlet](06-a-hamlet.md), and needs a minute on three cores. So we keep the program, and `make_land fresh` writes the land wherever it is wanted, if it is not there or older than the program. `scripts/show.sh land` does that by itself.
 
 {{code: tools/land/meadow.cpp#sward}}
 
@@ -98,7 +98,7 @@ The rest is in `tools/land`, one file for each kind of thing.
 ## Checking it
 
 `check_land` looks at the stored data: that no square of meadow is missing and none lies over another; that every tree stands on the ground; that the way is free where one walks; that the crowns of the coarser trees let as much light through as those of the finer ones; and that all of it fits. Of the track it asks that every stone lies in the ground and not above it, that no two are inside each other, and that nobody who walks there runs into anything; of the ground, that it is nowhere near a way the picture from above; and of the lime, that each leaf one can look at
-begins in the very point where a stalk ends. Thirteen damages can be done to the scene first, and each must be noticed (`land_check_catches_*`).
+begins in the very point where a stalk ends. Nineteen damages can be done to the scene first, and each must be noticed (`land_check_catches_*`).
 `land_is_made_the_same` makes it a second time and compares every byte.
 
 **On foot.** [Somebody who walks](../09-in-the-world/01-on-foot.md) feels every triangle, and here he would stand in a wall of blades. So the materials of grass, flowers, leaves, water and twigs say that a body goes through them. Twigs are all wood that begins with less than 3.6 centimetres; what is thicker holds him up. Pebbles and clods as well: he would stumble all the way. Three hours of walks by chance

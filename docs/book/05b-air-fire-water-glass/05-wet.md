@@ -75,6 +75,8 @@ storeys are compared with a single `&`. The bits are thrown away when the map is
 height of the lintel or the ceiling and whether it is a room. That byte came from the distance to the kerb, for which
 8 bits are plenty. So a square still has 8 bytes, and the shader reads no more than before.
 
+**What had no skin gets one.** Dry soil and grass far away mirror nothing here, since they are too rough for any surface to be called one ([Light through leaves](12-light-through-leaves.md)). A film of water is a surface. So where rain has been, such a material mirrors like all others, and where it is dry it does not.
+
 **Water gathers.** Level ground is not equally wet. A slow noise makes patches of a few decimetres, damp here and running
 there. Close to puddles there is more, and the shader knows that they are close from the coarse
 [mip levels](../01-interactive-core/06-textures-and-mipmaps.md) of the roughness: in there, a puddle has already
@@ -329,6 +331,7 @@ as it rained in, and now 1 to 3 % (three samplings, 0.462 on average before and 
 | 216 | walls are as wet as the ground | over 0.9 where 0.27 is right |
 | 230 | walls keep no rain out, there are only roofs | the mender's bench is wet; mean light of a picture of it 4.8 % off |
 | 231 | stones are as round as drops | nothing of them is flat; mean light close to the asphalt 3.0 % off |
+| 860 | wet soil has no skin, as if it were dry | it mirrors nothing |
 
 ## What went wrong
 
