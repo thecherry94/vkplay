@@ -44,7 +44,7 @@ and tower up. That is one line of arithmetic: a place belongs to the cloud if th
 The number that says whether a place is in a cloud also says how far away the next one is, because it never falls off faster than so much per kilometre. That is worth more than it seems. In clear air a ray goes exactly as far as it safely can: hundreds of metres between two clouds, a few metres beside one. (The idea is Hart's *sphere tracing*, 1996; Nubis does the same with
 distances that were calculated beforehand.) {{code: src/base/shaders/clouds.slang#march}}
 
-A texel of the map needs 262 reads of the noise that way. With our first method, wide steps of even length that became short ones at a cloud, it was 1481.
+A texel of the map needs 278 reads of the noise that way. With our first method, wide steps of even length that became short ones at a cloud, it was 1481.
 
 ### Light that has lost its way
 
@@ -56,7 +56,7 @@ A droplet sends light almost straight on. After a few droplets it is still rough
 
 {{code: src/base/shaders/cloud_light.slang#many-times}}
 
-These parts have eight numbers. To find them, light walks by chance: from a point in a cloud from droplet to droplet, 128 times, at more than ten thousand points and five hours of the day. {{code: src/base/tests/test_cloud_walk.slang#walk}} A small program then looks for the numbers that agree best (`tools/sky/cloud_light.py`).
+These parts have nine numbers. To find them, light walks by chance: from a point in a cloud from droplet to droplet, 128 times, at more than ten thousand points and five hours of the day. {{code: src/base/tests/test_cloud_walk.slang#walk}} A small program then looks for the numbers that agree best (`tools/sky/cloud_light.py`).
 
 **Clouds in the shadow of clouds.** In the evening the sun stands so low that one cloud lies in the shadow of another, kilometres away. A read there says either cloud or no cloud. Our first version took the mean of what may be there. That is wrong, and one sees it: light that finds a gap comes through completely, and the mean of a gap and of a cloud is a thin cloud,
 everywhere. So four reads further away now give a *share*: that much of the sunlight arrives, and arrives undimmed. {{code: src/base/shaders/cloud_light.slang#others}}
@@ -104,7 +104,7 @@ There was room for that. A map has four numbers per texel, and one of them was n
 
 **From where one stands.** A map shows the sky from one place. If that is always the middle of the world, somebody in a village a kilometre away sees the clouds over the middle of the world, while the shadows on the fields come from the clouds over the village. So the map is made for where the camera is.
 
-**Other clouds.** Whoever asks for many clouds instead of few sees the sky fade into them within three seconds. Their shadows on the land come with them. They could be there at once, and in our first film they were: the meadow went dark under a blue sky.
+**Other clouds.** Whoever asks for many clouds instead of few sees the sky fade into them within three seconds. Their shadows on the land come with them. They could be there at once, and in our first film they were: the meadow went dark under a blue sky. (Mistake 763.)
 
 **The sun behind a cloud.** The sun is no part of the picture; every surface sends its own ray to it. So the card looks at the clouds in 32 directions around the sun and tells the processor what is left, two frames later. One number for the whole scene. Since it looks at a disc a little wider than the sun, the light fades and does not
 switch.
@@ -121,8 +121,8 @@ Games in which one flies look through the clouds for every pixel, in every frame
 
 | | the map | each pixel, in every frame |
 |---|---|---|
-| Reads of the noise per frame | 2.4 million | 45 to 115 million, at 960 × 540, depending on how much sky one sees |
-| Time on the RTX 3080 | @@CLOUDTIME@@ | 0.5 to 1.3 ms, if they go as fast as those for the shadows on the land (calculated, not built); Nubis, 2023: 2 to 4 ms |
+| Reads of the noise per frame | 2.6 million | 45 to 115 million, at 960 × 540, depending on how much sky one sees |
+| Time on the RTX 3080 | 0.15 ms, painting the sky included | 0.5 to 1.3 ms, if they go as fast as those for the shadows on the land (calculated, not built); Nubis, 2023: 2 to 4 ms |
 | Beside it | the maps, 57 MB | something that calms its noise over time |
 | Somebody walks or drives | right, but for a few pixels in the first seconds | right |
 | A hill reaches into a cloud, somebody flies through one | wrong | right |
@@ -131,7 +131,25 @@ For somebody on foot the two pictures are the same. So a volume is something to 
 
 ### What it costs
 
-@@COST@@
+RTX 3080, 1920 × 1080 with [Ray Reconstruction](../05-real-time/07-ray-reconstruction.md) from 960 × 540, six runs of each, taking turns. Milliseconds per frame, against the same scene without a cloud:
+
+| | the clouds of cotton | the clouds of this chapter |
+|---|---|---|
+| the court, 40 % covered | 0.21 | 0.15 |
+| the same in a time lapse, 600 times as fast | | 0.49 |
+
+Within these runs the difference lay between 0.12 and 0.37, so the second decimal is not to be trusted. In the land, where one sees much sky, everything together (shape, light, the larger map, pixels that read it, the shadows on the fields) is 0.05 ms *faster* than before. The parts of that:
+
+| land, 30 % covered | before | now |
+|---|---|---|
+| the map, beside the paths | 1.07 | 0.61 |
+| paths, which wait for the same memory | 2.08 | 2.06 |
+| shadows on the land | 0.061 | 0.026 |
+| the sky's picture | 0.042 | 0.050 |
+| pixels that show the sky read the map | | 0.027 |
+| the whole frame | 7.33 | 7.30 |
+
+The map takes 0.6 ms and yet costs so little because it runs beside the paths, on a card that has threads to spare. In a time lapse the clouds go as fast as a storm. A map that is a second old would then have to be pushed aside by kilometres, and it tears. So there the maps are made up to eight times as often, and that costs.
 
 ## In our code
 
