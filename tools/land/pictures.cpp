@@ -53,12 +53,13 @@ void leaves(const char* name)
 }
 
 // Upper half: 32 blades from root to tip, side by side, each with a rib along its middle. Lower half: 16 colours from dark to light.
-void plants(const char* name, const vec3 (&swatches)[16], const std::function<vec3(int, float)>& blades, float spots)
+void plants(const char* name, const vec3 (&swatches)[16], const std::function<vec3(int, float)>& blades, float spots, float inside)
 {
     constexpr int kWide = 1024, kHigh = 512, kBlade = kWide / 32;
     save_color(name, kWide, kHigh, [&](int px, int py) {
         const float t = static_cast<float>(py) / kHigh * 2;
-        if (py >= kHigh - 6) return 0.25f * swatches[px * 16 / kWide];          // deep in the shade of all others (deep_shade)
+        // Deep in the shade of all others (deep_shade). The inside of a field of corn is one sheet, made of what lets half of the light through.
+        if (py >= kHigh - 6) return (px * 16 / kWide < 4 ? inside : 0.28f) * swatches[px * 16 / kWide];
         if (t >= 1) return swatches[px * 16 / kWide] * (0.62f + 0.42f * (t - 1));
         const float across = std::abs(static_cast<float>(px % kBlade) + 0.5f - kBlade / 2) / 13;           // 0 its middle, 1 its edge
         vec3 c = blades(px / kBlade, t);
@@ -82,7 +83,7 @@ void meadow_colours(const char* name)
         c = glm::mix(c, vec3(0.42f, 0.33f, 0.13f), 0.8f * ramp(from, from + 0.25f, t));         // some tips are dry
         if (blade >= 28) c = glm::mix(vec3(0.27f, 0.20f, 0.09f), vec3(0.47f, 0.37f, 0.17f), t) * light;
         return c;
-    }, 0.7f);
+    }, 0.7f, 0.28f);
 }
 
 void crop_colours(const char* name)
@@ -99,7 +100,7 @@ void crop_colours(const char* name)
         if (blade < 24) return light * glm::mix(vec3(0.095f, 0.170f, 0.040f), glm::mix(vec3(0.062f, 0.140f, 0.030f), vec3(0.100f, 0.180f, 0.034f), u), ramp(0.0f, 0.3f, t));                               // maize
         if (blade < 29) return light * glm::mix(glm::mix(vec3(0.38f, 0.33f, 0.175f), vec3(0.180f, 0.220f, 0.072f), (0.35f + 0.5f * u) * ramp(0.1f, 0.8f, t)), vec3(0.30f, 0.22f, 0.11f), 0.8f * ramp(0.90f, 0.97f, t));      // stubs
         return light * glm::mix(vec3(0.17f, 0.24f, 0.090f), vec3(0.105f, 0.255f, 0.080f), ramp(0.0f, 0.4f, t));
-    }, 0.5f);
+    }, 0.5f, 0.52f);
 }
 
 // A crust of lichen: it has grown outwards from where it began, one in some of the cells of `from`, and is pale at its rim. Paints over `c`; returns how thick it is there, 0 to 1.
@@ -311,7 +312,7 @@ void materials(bool of_a_tree)
                        {.name = "crack", .color = vec3(0.022f, 0.020f, 0.018f)},
                        {.name = "water", .color = vec3(0.020f, 0.028f, 0.018f), .roughness = 0.08f},
                        {.name = "hay", .color = vec3(0.42f, 0.33f, 0.155f)},
-                       {.name = "corn from afar", .base = "land_crops.png", .both_sides = true, .bare = true},
+                       {.name = "corn from afar", .base = "land_crops.png", .both_sides = true, .leaf = 0.5f, .leaf_tint = kThroughLeaves, .bare = true},
                        {.name = "near cover", .base = "land_near.jpg", .bare = true},
                        {.name = "far cover", .base = "land_far.jpg", .bare = true}}) {
         m.sheltered = true;

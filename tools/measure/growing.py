@@ -1,11 +1,11 @@
 """Does one see that grass comes and goes around the camera (src/base/growing.h)?
 
-    scripts/dev.sh gpu python3 tools/measure/growing.py film <land.gltf> [--program build/linux-release] [--at <x,y,z,yaw,pitch>] [--speeds 1.4,8] [--set name=value ...]
+    scripts/dev.sh gpu python3 tools/measure/growing.py film <land.gltf> [--program build/linux-release] [--at <x,y,z,yaw,pitch>] [--speeds 1.4,5] [--set name=value ...]
     scripts/dev.sh shell python3 tools/measure/growing.py judge [--part 480,780] [--map <file.png>]
 
 The strictest test there is: the camera rests, no wind blows, the clouds stand still, and only the squares travel on as if somebody walked or drove away (`grow_drift`). Whatever
 differs from the same film with resting squares is a change of squares, and nothing else moves that might hide it. On a real way everything in the picture streams past, and far
-less of it is seen.
+less of it is seen. The squares must not travel more than ten metres, though: whoever walks is always in the middle of the fine ones, and here they would leave the camera behind.
 
 `judge` needs no card. `seen` is the measure of tools/films/eye.py, 1 is just visible; for the field alone (--part: from this row of the picture to that one), and for the strip of
 20 rows that is worst. `jump`: by how much the mean light of a strip changes at most from one frame to the next, as a share of it; an eye notices about 0.01.
@@ -78,12 +78,14 @@ def main():
     p.add_argument("land", nargs="?")
     p.add_argument("--program", default=str(ROOT / "build" / "linux-release"))
     p.add_argument("--at", default="8,-11.7,-112,12,-4")
-    p.add_argument("--speeds", default="1.4,8")
+    p.add_argument("--speeds", default="1.4,5")
     p.add_argument("--name", default="field")
     p.add_argument("--part", default="540,1080")
     p.add_argument("--map")
     p.add_argument("--set", action="append", default=[])
     o = p.parse_args()
+    if any(abs(float(v)) * (BEFORE + FRAMES) / 60 > 10 for v in o.speeds.split(",")):
+        p.error("the squares would leave the camera behind: not more than 5 metres a second")
     if o.what == "film" and not o.land:
         p.error("which land?")
     (film if o.what == "film" else judge)(o)
