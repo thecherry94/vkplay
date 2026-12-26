@@ -35,7 +35,7 @@ struct EnvironmentData {
     glm::uvec4 size = {};
     // x: all light summed over the sphere, as luminance (the average is
     // x / 4 pi; of the sky of day_sky.h: what falls on level ground); y: luminance of the brightest texel; z: 1 if an eye sees the sun's disc in
-    // this sky (sun_disc in environment.slang); w: 0.
+    // this sky (sun_disc in environment.slang); w: 0, but for a sky with clouds (day_sky.cpp).
     glm::vec4 params = {};
 };
 

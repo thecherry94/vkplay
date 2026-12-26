@@ -18,7 +18,9 @@ public float3 environment_light(EnvironmentRef e, float3 direction)
     return sky_light(direction, 0);
 }
 
-public float3 sun_disc(EnvironmentRef e, float3 ray, float4 to_sun, float3 sun_light) { return 0; }
+public float4 environment_seen(EnvironmentRef e, float3 ray) { return float4(sky_light(ray, 0), 0); }
+
+public float3 sun_disc(EnvironmentRef e, float3 ray, float4 to_sun, float3 sun_light, float behind) { return 0; }
 
 public struct EnvironmentSample {
     public float3 direction;

@@ -87,7 +87,7 @@ set_tests_properties(day_gpu_stops_unseen_content PROPERTIES WILL_FAIL ON)
 
 # A day that is made faster or slower on the way goes on from the hour it has reached, and from where the wind has carried the clouds.
 # That happens in the last frame, so the picture is nearly that of a run in which nothing changes: the sun is 10 seconds of a day apart, and
-# the clouds 30 m. As it was, the hour was the speed times all the time that had passed. It jumped by 17 minutes, the clouds by three kilometres (error 20 to 27).
+# the clouds 30 m, which their sharp edges show (7). As it was, the hour was the speed times all the time that had passed. It jumped by 17 minutes, the clouds by three kilometres (error 20 to 27).
 # And if somebody sets the hour that it is, nothing changes at all; the clouds began again from where they had been at first. That needs a few frames to be seen.
 set(day_turns ${day_model} --validate --size 320x180 --frames 102 --set time_of_day=15)
 set(day_turn_slow)
@@ -107,7 +107,7 @@ foreach(sees ground clouds)
         list(GET pair 0 way)
         list(GET pair 1 right)
         add_test(NAME day_gpu_turn_${sees}_${way}_content COMMAND compare_light ${TEST_OUT}/day_gpu_turn_${sees}_${way}.pfm ${TEST_OUT}/day_gpu_turn_${sees}_${right}.pfm
-            --exposure -9 --at-most 5 --mean-within 0.01)
+            --exposure -9 --at-most 9 --mean-within 0.02)
         set_tests_properties(day_gpu_turn_${sees}_${way}_content PROPERTIES FIXTURES_REQUIRED day_gpu_turn_${sees})
     endforeach()
 endforeach()
@@ -174,6 +174,42 @@ foreach(renderer 0 1)
         set_tests_properties(day_gpu_clouds_${way}_${renderer}_content PROPERTIES FIXTURES_REQUIRED day_gpu_clouds_${renderer})
     endforeach()
     set_tests_properties(day_gpu_clouds_break_408_${renderer}_content PROPERTIES PASS_REGULAR_EXPRESSION "light WRONG")
+endforeach()
+
+# Whoever stands 900 m to windward sees the clouds that come over in nine seconds of the strongest wind. Not if the sky is that over the middle of the world, wherever one goes (761).
+set(day_walked ${day_model} --validate --size 640x360 --frames 3 --set renderer=0 --set clouds=0.5 --set cloud_wind=100 --set time_of_day=15 --set north=180)
+vkplay_run_test(day_gpu_walked_wind CODE 0 ARGS ${day_walked} --camera 0,50,0,40,40 --set time=9 --screenshot ${TEST_OUT}/day_gpu_walked_wind.pfm)
+vkplay_run_test(day_gpu_walked_there CODE 0 ARGS ${day_walked} --camera -900,50,0,40,40 --set time=0 --screenshot ${TEST_OUT}/day_gpu_walked_there.pfm)
+vkplay_run_test(day_gpu_walked_break_761 CODE 0 ARGS ${day_walked} --camera -900,50,0,40,40 --set time=0 --set break=761 --screenshot ${TEST_OUT}/day_gpu_walked_break_761.pfm)
+foreach(way there break_761)
+    add_test(NAME day_gpu_walked_${way}_content COMMAND compare_light ${TEST_OUT}/day_gpu_walked_${way}.pfm ${TEST_OUT}/day_gpu_walked_wind.pfm --exposure -10 --at-most 8 --mean-within 0.02)
+    set_tests_properties(day_gpu_walked_${way}_content PROPERTIES FIXTURES_REQUIRED day_gpu_walked)
+endforeach()
+set_tests_properties(day_gpu_walked_wind day_gpu_walked_there day_gpu_walked_break_761 PROPERTIES FIXTURES_SETUP day_gpu_walked)
+set_tests_properties(day_gpu_walked_break_761_content PROPERTIES PASS_REGULAR_EXPRESSION "light WRONG")
+
+# Two frames after somebody has asked for many clouds the sky is still the old one, and so are the shadows on the land. Not if those come first (763).
+set(day_asked ${day_model} --validate --size 320x180 --camera ${day_pose} --set renderer=0 --set cloud_shadows=1 --set clouds=0.1 --set time_of_day=12)
+vkplay_run_test(day_gpu_asked_before CODE 0 ARGS ${day_asked} --frames 23 --screenshot ${TEST_OUT}/day_gpu_asked_before.pfm)
+vkplay_run_test(day_gpu_asked_after CODE 0 ARGS ${day_asked} --frames 23 --set clouds=1@20 --screenshot ${TEST_OUT}/day_gpu_asked_after.pfm)
+vkplay_run_test(day_gpu_asked_break_763 CODE 0 ARGS ${day_asked} --frames 23 --set clouds=1@20 --set break=763 --screenshot ${TEST_OUT}/day_gpu_asked_break_763.pfm)
+foreach(way after break_763)
+    add_test(NAME day_gpu_asked_${way}_content COMMAND compare_light ${TEST_OUT}/day_gpu_asked_${way}.pfm ${TEST_OUT}/day_gpu_asked_before.pfm --exposure -10 --at-most 2 --mean-within 0.05)
+    set_tests_properties(day_gpu_asked_${way}_content PROPERTIES FIXTURES_REQUIRED day_gpu_asked)
+endforeach()
+set_tests_properties(day_gpu_asked_before day_gpu_asked_after day_gpu_asked_break_763 PROPERTIES FIXTURES_SETUP day_gpu_asked)
+set_tests_properties(day_gpu_asked_break_763_content PROPERTIES PASS_REGULAR_EXPRESSION "light WRONG")
+
+# Eyes read the map of the clouds pixel by pixel, not the picture of the sky, which is three times as coarse (762). In each renderer: the two are not the same (1.7), but equally bright.
+foreach(renderer 0 1 2)
+    foreach(way seen painted)
+        set(day_eyes_painted --set break=762)
+        vkplay_run_test(day_gpu_eyes_${way}_${renderer} CODE 0 ARGS ${day_model} --camera 0,50,0,40,25 --validate --size 1920x1080 --frames 3 --set time=5 --set clouds=0.5 --set time_of_day=15 --set north=90
+            --set renderer=${renderer} --set samples=1 ${day_eyes_${way}} --screenshot ${TEST_OUT}/day_gpu_eyes_${way}_${renderer}.pfm)
+        set_tests_properties(day_gpu_eyes_${way}_${renderer} PROPERTIES FIXTURES_SETUP day_gpu_eyes_${renderer})
+    endforeach()
+    add_test(NAME day_gpu_eyes_${renderer}_content COMMAND compare_light ${TEST_OUT}/day_gpu_eyes_painted_${renderer}.pfm ${TEST_OUT}/day_gpu_eyes_seen_${renderer}.pfm --exposure -10 --at-most 0.5 --mean-within 0.02)
+    set_tests_properties(day_gpu_eyes_${renderer}_content PROPERTIES FIXTURES_REQUIRED day_gpu_eyes_${renderer} PASS_REGULAR_EXPRESSION "light WRONG")
 endforeach()
 
 # A closed cover takes the sun away. If the sun shines through clouds (409) the scene is another one.

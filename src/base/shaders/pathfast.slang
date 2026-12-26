@@ -81,8 +81,8 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
         if (!hit.found && !way.lost && f->sun_light.w > 0) {
             float weight = 1;
             if (i > 0 && !bent && mistake != kNoMisWeight) weight = mis_weight(found_by_bounce, environment_pdf(f->environment, direction));
-            light += through * surroundings(*f, direction) * weight;
-            if (camera) light += through * sun_disc(f->environment, direction, f->to_sun, f->sun_light.rgb);
+            if (camera) light += through * sky_behind_all(*f, direction);
+            else light += through * surroundings(*f, direction) * weight;
         }
         if (!hit.found && !way.lost && bent && (i == 0 || sun_by_chance_only(*f))) light += through * sun_by_chance(*f, direction);
         if (!hit.found) break;
