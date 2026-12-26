@@ -255,6 +255,10 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   `"extras": {"porosity": 0..1, "grain": metres}` in the glTF file (`tools/model_file.h`); without it
   porosity is guessed. `{"sheltered": 1}`: rain never gets to it, such as a face under a hood. Dry scenes keep their path shaders (`kWetInShader`). The map knows walls and rooms (`rain_rooms.*`): indoors it is dry, and under a
   lintel the lintel counts instead of the roof. Stones in wet asphalt are flat, each with a tilt of its own. Mistakes 210-216, 230, 231. Tests: `wet_*`.
+- **Used things** (book, "Used things"; `ages.*`, `aged.slang`): `"extras": {"age": 0..1, "pale": 0..1, "rust": 0..1}` at a glTF material, `"marks"` at a mesh (six numbers each: where it leaves streaks on a wall, at most 32). Faded paint, dirt, a dark foot, streaks below sills, rust
+  where water stays; the same in all renderers, before the rain wets it. Without them a scene keeps its bits and its shaders. `--set age=0..1` (1; "wear" in the panel). +0.10 ms in the long street. How high the ground is before a thing is found when the scene is loaded (`ages_find`): after a change to a scene
+  read `test_ages look <file.gltf>`, a line for each kind of thing and what it stands on. How old a material is stands in `years` (`tools/night_alley/materials.cpp`, `tools/town/pictures.cpp`); paper, cloth, goods, plants, people, the ground and the whole court stay new. Mistakes 720-730. Tests: `ages_*`,
+  `view_rays_used_*`; reference scene `worn`. `films.py --clip front`: a walk along a house front by day.
 - **Thin glass** (`KHR_materials_transmission` in the glTF file; `glass.slang`, `panes.*`, `pane_sheets.slang`): panes that one looks through and that mirror. The G-buffer shows
   what is behind them; the eye finds them with a ray of its own, light passes them by arithmetic (at most 16 flat pieces at a time). Rays see panes only if
   they ask (`kPanes`); `renderer=0` draws them as plates. 0.24 ms in the lane on the RTX 3080 (`python tools/measure/glass.py`). Mistakes 190-199, 226. Not yet: frosted glass.
@@ -618,6 +622,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/rain.*`, `rain_map.*`, `rain_rings.slang` | Rain, where it falls, rings on puddles, splashes |
 | `src/base/pane_drops.*`, `pane_water.slang`, `drips.*` | Rain on window panes; water that drips from edges |
 | `src/base/rain_rooms.*` | Which squares under a roof a gust can reach; used once, by `rain_map_build` |
+| `src/base/ages.*`, `ages_data.h`, `aged.slang` | What age does to surfaces: the ground along the foot of things, marks in a grid, the look |
 | `src/base/shaders/wet.slang` | What rain makes of a surface; where it is wet comes from `rain_map.*` (height, distance to the edge of a roof, distance to a kerb) |
 | `tools/run/`, `tools/films/showreel.py` | One program on the card at a time, all tests in two commands; the film of our scenes |
 | `src/base/ui.*` | Dear ImGui: setup, the base panel, drawing over the scene |
