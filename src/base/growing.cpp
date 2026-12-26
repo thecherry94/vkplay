@@ -1,5 +1,6 @@
 #include "base/growing.h"
 
+#include "base/frame_stamps.h"
 #include "base/log.h"
 #include "base/platform.h"
 
@@ -135,7 +136,9 @@ void Growing::step(Comings& comings, glm::vec3 eye, float seconds, bool cut, con
         if (jumped) chosen_.get();                          // for a place where nobody is any more
         else if (waited_ >= kThinks) {
             const auto began = std::chrono::steady_clock::now();
+            frame_stamp("before what grows");
             chosen_.wait();
+            frame_stamp("waiting for whoever chooses what grows");
             facts_.waited = std::max(facts_.waited, std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - began).count());
             hand_in(comings, chosen_.get(), false, mistake);
         }

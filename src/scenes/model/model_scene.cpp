@@ -21,6 +21,7 @@
 #include "base/denoiser.h"
 #include "base/fast_paths.h"
 #include "base/find_rise.h"
+#include "base/frame_stamps.h"
 #include "base/frustum.h"
 #include "base/gbuffer.h"
 #include "base/growing.h"
@@ -526,20 +527,26 @@ bool ModelScene::draw(const SceneFrame& output)
     if (!prepare_images(output) || !prepare_surroundings()) return false;
     rain_prepare(*gpu_, air_, settings_, table_.layout, realtime() && wanted_realtime().lamps_by_chance == 1);
 
+    frame_stamp("images, sky, rain");
+
     // Time goes on, and everything is brought to where it is now.
     advance_clock(output.dt);
     if (flicker(air_, settings_, clock_, output.cmd, model_.materials, lights_.lights)) sums_begin_again();
     if (stream_) fetch_textures(output);
+    frame_stamp("textures on their way");
     if (comings_.any()) {
         things_.step(comings_, output.time);
         drifted_ = since_cut_ == 0 ? 0.0f : drifted_ + output.dt * settings_.grow_drift;
         growing_.step(comings_, output.camera_position + glm::vec3(drifted_, 0, 0), output.dt, since_cut_ == 0, settings_.reach, settings_.mistake);
+        frame_stamp("handing in what grows");
         if (comings_.record(*gpu_, output.cmd, output.slot, output.index, output.time, coming_targets(), static_cast<uint32_t>(settings_.mistake))) {
             sums_begin_again();
             reference_restarts("things come and go");
         }
+        frame_stamp("things that come and go");
     }
     const VkAccelerationStructureKHR tlas = moves() || comings_.any() ? move_things(output) : accel_.tlas;
+    frame_stamp("moving, bending, the top level");
     if (tlas == VK_NULL_HANDLE) {         // never seen, and never to be handed to a GPU
         log_error("there is no structure for rays to search");
         return false;
@@ -559,8 +566,11 @@ bool ModelScene::draw(const SceneFrame& output)
         through_the_gbuffer(now);
     }
 
+    frame_stamp("the light");
+
     // A picture of the full size, and over it what no filter and no memory may see.
     const GpuImage& lit = enlarging_.kind == UpscalerKind::None ? hdr_ : enlarge(enlarging_, now, hdr_, gbuffer_, moves(), settings_);
+    frame_stamp("the upscaler");
     if (now.shadows_apart) moving_shadows_lay(shadows_, frame.cmd, frame.slot, frame.timers, gbuffer_, lit);
     image_barrier(frame.cmd, lit.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                   VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,

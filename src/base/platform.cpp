@@ -4,6 +4,7 @@
 #include <windows.h>
 #else
 #include <sys/resource.h>
+#include <time.h>
 #include <unistd.h>
 #endif
 
@@ -19,6 +20,13 @@ std::filesystem::path executable_dir()
 }
 
 void thread_steps_back() { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST); }
+double thread_worked_ms()
+{
+    FILETIME created, ended, kernel, user;
+    if (!GetThreadTimes(GetCurrentThread(), &created, &ended, &kernel, &user)) return 0;
+    const auto ms = [](const FILETIME& t) { return static_cast<double>((static_cast<uint64_t>(t.dwHighDateTime) << 32) | t.dwLowDateTime) * 1e-4; };
+    return ms(kernel) + ms(user);
+}
 #else
 std::filesystem::path executable_dir()
 {
@@ -29,6 +37,12 @@ std::filesystem::path executable_dir()
 
 // Linux counts each thread as a process of its own here.
 void thread_steps_back() { setpriority(PRIO_PROCESS, static_cast<id_t>(gettid()), 19); }
+double thread_worked_ms()
+{
+    timespec t = {};
+    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t) != 0) return 0;
+    return static_cast<double>(t.tv_sec) * 1e3 + static_cast<double>(t.tv_nsec) * 1e-6;
+}
 #endif
 
 std::string path_text(const std::filesystem::path& path)
