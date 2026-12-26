@@ -353,7 +353,7 @@ void build_church(const Spot& s)
         for (const float x : {-4.4f, 0.0f, 4.4f}) stand("buttress", buttress(), s.place({x, 0, z * kNaveZ}, z > 0 ? 0.0f : 180.0f));
     }
     // Roofs of slate, and the spire: four sides that begin flat, so that the rain is thrown clear of the walls.
-    constexpr float kSlate = 0.005f;            // thinner than a tile: with the teeth of one the sun drew a moire on this roof
+    constexpr float kSlate = 0;                 // slates are so thin that their rows are painted: with teeth like those of tiles the sun drew a moire on this roof
     const RoofShape nave = {2 * kNaveX, 2 * kNaveZ, kNaveHigh, kNaveSteep, 0.50f, 0.18f, kSlate}, over_choir = {2 * choir_half, 2 * kChoirZ, kChoirHigh, kChoirSteep, 0.50f, 0.18f, kSlate};
     kit.add("roof slate", tiles(nave, 8841));
     under_roof(kit, nave, "wood brown");

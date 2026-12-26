@@ -186,7 +186,7 @@ int gravel_mesh(uint64_t any);              // a handful of it (track.cpp)
 // and these are meshes, to be placed with stand(name, mesh, spot.place({x, y, z})), their origin on the ground, their back at z = 0:
 //   firewood(0 or 1) 2.4 x 1.5 x 0.35 m    against a wall      bench() 1.7 x 0.5 m                barrel() 0.6 m, below a downpipe      cans() 0.8 m
 //   trailer() 2.7 x 2.0 m, bar 1.3 m       in a shed, a yard   compost() 1.3 x 1.3 m              flower_pot(0 to 3) 0.3 m
-//   wire_pole(with a lamp?) 8.3 m high     its wires leave at kWires, wire(a, b, sags) hangs one between two such places
+//   wire_pole(with a lamp?) 8.3 m high     its cable leaves at kCable, cable(a, b, sags) hangs one between two such places
 
 // ---- What stands on it -----------------------------------------------------------------------------
 

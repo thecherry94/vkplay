@@ -506,14 +506,10 @@ void wires()
         poles.push_back({{{at.x, mesh_height(at), at.y}, glm::degrees(std::atan2(-way.y, way.x))}});
     });
     Kit lines;
-    const auto join = [&](const vec3 (&a)[4], const vec3 (&b)[4], float sags) { for (int k = 0; k < 4; ++k) lines.add("rubber", wire(a[k], b[k], sags)); };
-    const auto ends = [](const Pole& p, vec3 (&to)[4]) { for (int k = 0; k < 4; ++k) to[k] = p.spot.world(kWires[k]); };
     for (size_t i = 0; i < poles.size(); ++i) {
-        stand("wire pole", wire_pole(i % 2 == 0), {.at = poles[i].spot.at, .turn = turned(poles[i].spot.turn + (i % 2 == 0 ? 180.0f : 0.0f))});
+        stand("wire pole", wire_pole(i % 2 == 0), {.at = poles[i].spot.at, .turn = turned(poles[i].spot.turn)});
         if (i == 0) continue;
-        vec3 a[4], b[4];
-        ends(poles[i - 1], a), ends(poles[i], b);
-        join(a, b, 0.55f);
+        lines.add("rubber", cable(poles[i - 1].spot.world(kCable), poles[i].spot.world(kCable), 0.55f));
     }
     for (const Farm& f : all_farms()) {
         for (const Farm::Standing& h : f.houses) {
@@ -527,10 +523,7 @@ void wires()
                 if (const float away = glm::distance(at, p.spot.at); away < best) best = away, from = at, nearest = &p;
             }
             if (nearest == nullptr || best > 60) continue;
-            vec3 a[4], b[4];
-            ends(*nearest, a);
-            for (int k = 0; k < 4; ++k) b[k] = from - vec3(0, 0.2f * static_cast<float>(k), 0);
-            join(a, b, 0.012f * best);
+            lines.add("rubber", cable(nearest->spot.world(kCable), from, 0.012f * best));
         }
     }
     file().object("wires", lines.parts);

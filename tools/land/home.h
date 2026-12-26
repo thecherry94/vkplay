@@ -79,9 +79,9 @@ inline const glm::quat kHangs = glm::angleAxis(kPi, vec3(1, 0, 0));
 int trailer();
 int cans();                                 // a watering can and a bucket
 int compost();                              // 1.2 m wide, of laths
-int wire_pole(bool lamp);                   // of wood, for the current: its wires leave at kWires, along X
-inline constexpr vec3 kWires[4] = {{0, 7.95f, 0.19f}, {0, 7.60f, -0.19f}, {0, 7.25f, 0.19f}, {0, 6.90f, -0.19f}};
-MeshData wire(vec3 a, vec3 b, float sags);
+int wire_pole(bool lamp);                   // of wood, for the current: its cable leaves at kCable, along X
+inline constexpr vec3 kCable(0, 7.70f, 0.17f);
+MeshData cable(vec3 a, vec3 b, float sags);    // four insulated wires twisted into one of 4 cm. Four thin ones were less than a third of a pixel wide and fell into dashes
 int flower_box();                           // 1 m wide, on a window sill
 int flower_pot(int which);
 int lamp_at_door();

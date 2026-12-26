@@ -767,11 +767,8 @@ int wire_pole(bool lamp)
     return once(lamp ? "wire pole with a lamp" : "wire pole", [&](Kit& kit) {
         kit.add("wood grey", finish(tube({{0, -1, 0}, {0.01f, 3, 0}, {0, 6, 0.01f}, {0, 8.3f, 0}}, [](float t) { return glm::mix(0.125f, 0.082f, t); }, 12, false, 1.2f)));
         kit.add("zinc", finish(::turned({{0.088f, 0, true}, {0, 0.05f}}, 12, 1, 1, 1)), at(0, 8.29f, 0));
-        for (const vec3 w : kWires) {
-            const float s = w.z > 0 ? 1.0f : -1.0f;
-            kit.add("iron", pipe({{0, w.y - 0.13f, s * 0.06f}, {0, w.y - 0.13f, s * 0.17f}, {0, w.y - 0.10f, w.z}, {0, w.y + 0.02f, w.z}}, 0.010f, 5));
-            kit.add("enamel", finish(::turned({{0, -0.055f, true}, {0.040f, -0.055f, true}, {0.043f, -0.02f}, {0.028f, 0.0f}, {0.034f, 0.025f}, {0.018f, 0.045f, true}, {0, 0.05f}}, 12, 2, 1, 1)), at(0, w.y, w.z));
-        }
+        kit.add("iron", pipe({{0, kCable.y + 0.10f, 0.05f}, {0, kCable.y + 0.10f, kCable.z}, {0, kCable.y + 0.02f, kCable.z}}, 0.011f, 6));
+        kit.add("rubber", bar({-0.07f, kCable.y - 0.034f, kCable.z - 0.028f}, {0.07f, kCable.y + 0.034f, kCable.z + 0.028f}, 0.010f, false));
         for (float y = 1.9f; y < 2.6f; y += 0.6f) kit.add("iron", bar({-0.115f, y, 0.02f}, {0.115f, y + 0.02f, 0.125f}, 0, false));
         if (!lamp) return;
         kit.add("iron", pipe(curve({{0, 5.3f, 0.09f}, {0, 5.75f, 0.45f}, {0, 5.95f, 0.95f}, {0, 5.95f, 1.30f}}, 4), 0.021f, 7)), kit.add("iron", pipe({{0, 5.75f, 0.09f}, {0, 5.82f, 0.55f}}, 0.012f, 5));
@@ -780,11 +777,11 @@ int wire_pole(bool lamp)
     });
 }
 
-MeshData wire(vec3 a, vec3 b, float sags)
+MeshData cable(vec3 a, vec3 b, float sags)
 {
     std::vector<vec3> path;
-    for (int i = 0; i <= 14; ++i) { const float t = static_cast<float>(i) / 14; path.push_back(glm::mix(a, b, t) - vec3(0, 4 * sags * t * (1 - t), 0)); }
-    return pipe(path, 0.0055f, 4);
+    for (int i = 0; i <= 18; ++i) { const float t = static_cast<float>(i) / 18; path.push_back(glm::mix(a, b, t) - vec3(0, 4 * sags * t * (1 - t), 0)); }
+    return pipe(path, 0.020f, 6);
 }
 
 namespace {
