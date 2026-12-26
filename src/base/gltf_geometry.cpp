@@ -2,6 +2,7 @@
 // other, since names, limits and warnings go by their order. Then all are read and completed side by side.
 #include "base/gltf_loader.h"
 
+#include "base/roundness.h"
 #include "base/share_work.h"
 #include "base/tangents.h"
 
@@ -372,6 +373,7 @@ std::string Geometry::append_all(std::vector<SkinWeights>& weights)
         Primitive& p = out.primitives[i];
         if (!part.vertices.empty()) p.min = p.max = part.vertices[0].position;
         for (const ModelVertex& v : part.vertices) p.min = glm::min(p.min, v.position), p.max = glm::max(p.max, v.position);
+        if (may_be_coarse(out.materials[p.material])) p.rise = coarse_rise(part.vertices, part.indices);
         std::ranges::copy(part.vertices, out.vertices.begin() + p.first_vertex);
         std::ranges::copy(part.indices, out.indices.begin() + p.first_index);
         part = {};

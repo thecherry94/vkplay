@@ -55,6 +55,7 @@
 2. [The G-buffer](03-first-rays/02-g-buffer.md)
 3. [Shadows by ray](03-first-rays/03-shadows-by-ray.md)
 4. [Proving a picture right](03-first-rays/04-proving-a-picture-right.md)
+5. [Round things from few triangles](03-first-rays/05-round-things-from-few-triangles.md)
 
 ## Part 4 — Path tracing
 

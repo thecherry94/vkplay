@@ -39,7 +39,7 @@ struct GpuInstance {
     uint32_t first_index;
     uint32_t first_vertex;
     uint32_t first_attribute;          // word in the vertex buffer
-    uint32_t material_flags;           // material: lower 24 bits; InstanceFlags: upper 8
+    uint32_t material_flags;           // material: lower 23 bits; kCoarseMesh; InstanceFlags: upper 8
     glm::vec2 uv_offset, uv_step;
 };
 static_assert(sizeof(GpuInstance) == 80);
@@ -64,6 +64,7 @@ enum InstanceFlags : uint32_t {
     kInstancePane = 64,                // thin glass
     kInstanceClear = 128,              // a closed body that bends light: solid glass, water
 };
+constexpr uint32_t kCoarseMesh = 1u << 23;      // in GpuInstance::material_flags: too few triangles for its roundness (is_coarse in roundness.h)
 
 // Whether a transform turns the winding of triangles around.
 bool is_mirrored(const glm::mat4& world);

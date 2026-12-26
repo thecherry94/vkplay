@@ -58,6 +58,8 @@ ModelVertex skin_vertex(const ModelVertex& rest, const SkinWeights& weights, std
 
 // -1 if most of the joints mirror what hangs on them.
 float skin_side(std::span<const JointMatrix> joints);
+// By how much the joints make it larger, at most: a mesh may be drawn in centimetres.
+float skin_scale(std::span<const JointMatrix> joints);
 
 // ---- For the GPU --------------------------------------------------------------
 // An undeformed vertex: position, normal and tangent as in vertex_pack.h, then
