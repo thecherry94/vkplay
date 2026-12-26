@@ -95,7 +95,8 @@ bool surroundings_draw(Gpu& gpu, Surroundings& sky, const SceneFrame& frame, Mod
     if (settings.hold >= 0.0f) settings.day_hours = speed * settings.hold / 3600.0, sky.wind_seconds = wind * settings.hold;
     else if (sky.frames++ > 0) settings.day_hours += speed * frame.dt / 3600.0, sky.wind_seconds += wind * frame.dt;
 
-    const DaySettings wanted = day_wanted(sky, settings, rains);
+    DaySettings wanted = day_wanted(sky, settings, rains);
+    if (mistake != kBreakSkyStaysBehind) wanted.eye = {frame.camera_position.x, frame.camera_position.z};
     DaySky& day = sky.day;
     sky.moment = day_moment(day.air_tables, wanted, day.night_colours);
     sky.shade = {};
@@ -105,7 +106,8 @@ bool surroundings_draw(Gpu& gpu, Surroundings& sky, const SceneFrame& frame, Mod
         sky.moment = day_moment(day.air_tables, wanted, day.night_colours, day.seen);
         if (mistake == kBreakAirInTheSun) sky.moment.air = without_clouds;
         const DaySettings s = day_settings_checked(wanted);
-        if (settings.cloud_shadows && !clouds_shade(gpu, day.clouds, frame.cmd, frame.slot, frame.timers, cloud_field(s.clouds, s.wind_seconds, s.north), sky.moment.to_light,
+        const CloudField over_the_land = cloud_field(s.clouds, s.wind_seconds, s.north);
+        if (settings.cloud_shadows && !clouds_shade(gpu, day.clouds, frame.cmd, frame.slot, frame.timers, mistake == kBreakShadowsFirst ? over_the_land : clouds_shown(day.clouds.turns, over_the_land), sky.moment.to_light,
                                                     sky.moment.clear_light, frame.camera_position, mistake, sky.shade)) {
             log_warn("no memory for the shadows of clouds, doing without");
             settings.cloud_shadows = false;
