@@ -92,7 +92,7 @@ private:
 uint64_t sum_of(const TextureData& t) { return hash_bytes(t.baked.bytes.empty() ? t.rgba : t.baked.bytes, t.width * 31ull + t.height); }
 bool same(const TextureData& a, const TextureData& b)
 {
-    return a.width == b.width && a.height == b.height && a.srgb == b.srgb && a.sampler == b.sampler && a.baked.format == b.baked.format && a.baked.bytes == b.baked.bytes && a.rgba == b.rgba;
+    return a.width == b.width && a.height == b.height && a.srgb == b.srgb && a.sampler == b.sampler && a.baked.format == b.baked.format && a.coarse == b.coarse && (a.coarse == 0 || a.cached == b.cached) && a.baked.bytes == b.baked.bytes && a.rgba == b.rgba;
 }
 
 // The corners and indices of a part.

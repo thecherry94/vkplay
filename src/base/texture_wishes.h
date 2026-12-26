@@ -14,7 +14,7 @@
 #include <vector>
 
 // book-begin: spots
-// Somewhere in this box lies this texture, `density` times over a metre at most.
+// Somewhere in this box lies this texture, `density` times on a metre where it lies most loosely: there one needs the finest level.
 struct TextureSpot {
     glm::vec3 min = {}, max = {};
     uint32_t texture = 0;
@@ -32,11 +32,20 @@ TextureSpots texture_spots(const ModelData& data);
 struct TextureViewer {
     glm::vec3 from = {}, to = {};          // where the camera is, and where it will be when what is wanted now has arrived
     float pixels = 1000;                   // of the finished picture for a metre at one metre
+    glm::vec3 ahead = {};                  // which way the camera looks, 0: nobody knows. It only decides what comes first
 };
 constexpr float kClosest = 0.3f;            // metres: nobody gets closer to anything
 // The coarsest level of each texture that is still as fine as the picture; kNoWish: nobody wears it. sizes: width times height of level 0, the square root of it.
 constexpr uint8_t kNoWish = 255;
-std::vector<uint8_t> texture_wishes(const TextureSpots& spots, std::span<const float> sizes, const TextureViewer& viewer);
+// moved: where each part that can move is now, by its number (TextureSpots::part); empty: where it was loaded.
+struct MovedBox {
+    glm::vec3 min = {}, max = {};
+};
+constexpr float kMayWalk = 2;               // metres that somebody gets away from there before what is fetched now has arrived
+std::vector<uint8_t> texture_wishes(const TextureSpots& spots, std::span<const float> sizes, const TextureViewer& viewer, std::span<const MovedBox> moved = {},
+                                    std::vector<float>* fills = nullptr);
+// fills: how much of the picture each texture fills, roughly: 1 for a square as wide as it is far away.
+constexpr float kFillsAll = 4;
 
 // book-begin: texture-state
 // What there is of one texture, and what each level weighs.
@@ -46,6 +55,9 @@ struct TextureLevels {
     uint8_t there = 0;                     // the finest level that is there now
     uint8_t coming = 0;                    // and will be, once what is on its way has arrived; the same if nothing is
     bool whole = false;                    // always all of it: a picture with holes in it, which rays read at its finest
+    bool fixed = false;                    // nobody can exchange it: it counts, and stays as it is
+    bool renew = false;                    // what is there was shown in a hurry, uncompressed. It is to be exchanged even for the same level
+    bool renewing = false;                 // and that is on its way
     float idle = 0;                        // seconds for which it has been finer than anybody needs
 };
 struct TextureOrder {
@@ -60,8 +72,11 @@ struct TexturePlan {
 };
 // book-end: texture-state
 uint64_t bytes_from(const TextureLevels& levels, uint8_t first);
+inline bool on_its_way(const TextureLevels& x) { return x.coming != x.there || x.renewing; }
 
 constexpr float kIdleSeconds = 4;           // whoever turns back at once finds everything as it was
+constexpr uint8_t kLevelsAtOnce = 2;         // finer in one go: first something of everything, then the finest of anything. The way there costs a sixteenth more to read
 constexpr size_t kMostOnTheirWay = 16;      // textures that are fetched at the same time
 // memory: bytes that all textures together may take, with what is on its way; it is never exceeded, unless not even the tails fit. Then only tails are wanted.
-TexturePlan texture_plan(std::span<const TextureLevels> textures, std::span<const uint8_t> wishes, uint64_t memory);
+// fills: as from texture_wishes; what fills the picture comes first. Empty: all are alike.
+TexturePlan texture_plan(std::span<const TextureLevels> textures, std::span<const uint8_t> wishes, uint64_t memory, std::span<const float> fills = {});

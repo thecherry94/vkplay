@@ -98,6 +98,11 @@ struct Model {
     GpuBuffer indices, materials, instances;
     std::vector<GpuImage> textures;
     std::vector<VkSampler> samplers;
+    struct TexturePlace {
+        uint32_t number = 0;           // in the texture table
+        VkSampler sampler = VK_NULL_HANDLE;
+    };
+    std::vector<TexturePlace> texture_places;    // of each texture
     std::vector<ModelDraw> draws;      // what stands still, then what can move; of both, opaque ones first
     std::vector<GpuInstance> moving;   // the instances that can move, as uploaded; see base/moving.h
     GpuBuffer rest;                    // undeformed vertices of meshes with skins (skin.h); empty if there are none

@@ -47,7 +47,7 @@ int main(int argc, char** argv)
         ok = moving_create(gpu, moving, model, buffers) && skinning_create(gpu, moving, model, skinning);
         moving_step(moving, kTime, false);
     }
-    PathScene scene = {.tlas = accel.tlas, .textures = table.set};
+    PathScene scene = {.tlas = accel.tlas, .textures = table.sets[0]};
     if (ok) {
         scene.vertices = model.vertices.address, scene.indices = model.indices.address;
         scene.instances = model.instances.address, scene.materials = model.materials.address;

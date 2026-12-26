@@ -33,6 +33,7 @@
 constexpr int kLastSurfaceView = 8, kShadowView = 18, kLastView = kShadowView;
 constexpr int kMaxShadowRays = 64;
 
+constexpr int kStreamIfLarge = 3;
 struct ModelSettings {
     int renderer = 0;           // 0: G-buffer, 1: path tracer, 2: G-buffer lit by real-time paths
     int view = 0;
@@ -109,6 +110,10 @@ struct ModelSettings {
     bool compress_textures = true;
     std::optional<bool> impatient;             // show new textures before they are compressed; if nobody has said, only in a window
     ShareTriangles share_triangles = ShareTriangles::IfFew;
+    int stream = kStreamIfLarge;               // 1: textures only as fine as one sees them from here, and the rest from the disk while one walks (texture_stream.h). Without a
+                                               // window each frame waits for them, so that pictures do not depend on a disk; 2: not even then, for measurements.
+                                               // kStreamIfLarge: like 1 in a window, if all together would take more than kWorthStreaming
+    int texture_memory = 512;                  // MiB that they may take then
     bool round = true;                         // the sun sees round things of few triangles as round (roundness.h)
     bool people = false;                       // whoever people.txt beside the model puts into the streets
     uint32_t copies = 1;                       // the model so many times beside each other

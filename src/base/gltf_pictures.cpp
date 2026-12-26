@@ -182,12 +182,17 @@ bool GltfPictures::bake(size_t number, uint32_t cores)
     std::string key;
     if (!settings.cache.empty()) {
         key = cache_key(texture, settings.compress, picture, with_normals ? &normals : nullptr);
-        if (texture_cache_load(settings.cache, key, texture.baked)) {
+        CachedPart part = {.side = role.uses & kUseMask ? 0 : settings.coarse};
+        const bool found = part.side > 0 ? texture_cache_load_from(settings.cache, key, part, texture.baked) : texture_cache_load(settings.cache, key, texture.baked);
+        if (found) {
             const TextureLevel& first = texture.baked.levels[0];
-            texture.width = first.width;
-            texture.height = first.height;
-            if (texture.baked.srgb == texture.srgb && texture.baked.format == texture_format(role, first.width, first.height, settings.compress)) return true;
+            texture.width = part.side > 0 ? part.width : first.width;
+            texture.height = part.side > 0 ? part.height : first.height;
+            texture.coarse = static_cast<uint8_t>(part.first);
+            texture.cached = key;
+            if (texture.baked.srgb == texture.srgb && texture.baked.format == texture_format(role, texture.width, texture.height, settings.compress)) return true;
         }
+        texture.coarse = 0;
     }
     if (!picture.unpack() || (with_normals && !normals.unpack())) return false;
     if (std::max(picture.width, picture.height) > kMaxTextureSize) {
@@ -210,6 +215,7 @@ bool GltfPictures::bake(size_t number, uint32_t cores)
         texture.baked = texture_bake(picture.pixels(), texture.srgb, role, normals.pixels(), settings.compress, cores);
     }
     if (!key.empty()) texture_cache_store(settings.cache, key, texture.baked);
+    texture.cached = std::move(key);
     return true;
 }
 // book-end: bake

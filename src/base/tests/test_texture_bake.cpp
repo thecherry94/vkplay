@@ -5,6 +5,7 @@
 #include "base/share_work.h"
 #include "base/texture_bake.h"
 #include "base/texture_cache.h"
+#include "base/texture_stream.h"
 #include "base/texture_finisher.h"
 #include "base/upload_plan.h"
 #include "base/model_data.h"
@@ -166,6 +167,90 @@ bool same(const TextureImage& a, const TextureImage& b)
            a.levels[0].width == b.levels[0].width && a.levels[0].height == b.levels[0].height;
 }
 
+// A part of a chain of levels: the one from level `first` on.
+TextureImage from_level(const TextureImage& image, size_t first)
+{
+    TextureImage part = texture_image_layout(image.format, image.srgb, image.levels[first].width, image.levels[first].height);
+    for (size_t i = 0; i < part.levels.size(); ++i) {
+        const TextureLevel& from = image.levels[first + i];
+        std::copy_n(image.bytes.begin() + static_cast<std::ptrdiff_t>(from.offset), from.size, part.bytes.begin() + static_cast<std::ptrdiff_t>(part.levels[i].offset));
+    }
+    return part;
+}
+
+// Reading only the beginning of a file.
+void short_reads(const std::filesystem::path& scratch)
+{
+    const Picture p = picture(300, 70, [](uint32_t x, uint32_t y) { return glm::ivec4(x * 3, y * 2, x + y, 255); });
+    const std::filesystem::path folder = scratch / "short";
+    std::filesystem::remove_all(folder);
+    TextureImage out;
+    size_t needed = 0;
+    const auto read_from = [&](std::span<const uint8_t> file, uint32_t first) {
+        CachedPart part = {.first = first};
+        return ktx2_read_from(file, part, out, needed);
+    };
+    const auto load_from = [&](const char* key, uint32_t first) {
+        CachedPart part = {.first = first};
+        return texture_cache_load_from(folder, key, part, out);
+    };
+    for (bool compress : {false, true}) {
+        const TextureImage image = texture_bake(p.pixels(), true, {.uses = kUseColor}, {}, compress);
+        const std::vector<uint8_t> file = ktx2_write(image);
+        texture_cache_store(folder, "a", image);
+        size_t before = file.size() + 1;
+        for (uint32_t first = 0; first < image.levels.size(); ++first) {
+            const TextureImage want = from_level(image, first);
+            CHECK(read_from(file, first).empty() && same(want, out));
+            CHECK(needed < before && needed <= file.size() && (first > 0 || needed == file.size()));       // the coarser, the less
+            before = needed;
+            CHECK(read_from({file.data(), needed}, first).empty() && same(want, out));    // it needs no byte more than it says
+            CHECK(read_from({file.data(), needed - 1}, first).empty() && out.levels.empty() && needed == before);
+            CHECK(load_from("a", first) && same(want, out));
+        }
+        CHECK(!read_from(file, static_cast<uint32_t>(image.levels.size())).empty());
+        CHECK(!load_from("a", 99) && !load_from("b", 0));
+
+        // The first level that is no larger than so many texels, whatever the size of the texture is.
+        for (const auto& [side, first] : {std::pair{64u, 3u}, {300u, 0u}, {299u, 1u}, {37u, 3u}, {36u, 4u}, {1u, 8u}}) {
+            CachedPart part = {.first = 77, .side = side};
+            CHECK(texture_cache_load_from(folder, "a", part, out) && part.first == first && part.width == 300 && part.height == 70 && same(from_level(image, first), out));
+        }
+
+        // A wrong bit is noticed by whoever reads that level, and by nobody else.
+        std::vector<uint8_t> wrong = file;
+        wrong[wrong.size() - 1] ^= 1;                                          // of the largest level
+        expect("a wrong bit", read_from(wrong, 0), "checksum");
+        CHECK(out.levels.empty() && read_from(wrong, 1).empty() && same(from_level(image, 1), out));
+        // Cut off: what is still there can be used.
+        std::filesystem::resize_file(folder / "a.ktx2", file.size() - 1);
+        CHECK(!load_from("a", 0) && load_from("a", 1));
+
+        // A file from before there were sums for single levels: read whole, once.
+        std::vector<uint8_t> old = file;
+        const std::string name = "vkplayLevels";
+        const auto at = std::search(old.begin(), old.end(), name.begin(), name.end());
+        CHECK(at != old.end());
+        *at = 'V';
+        CHECK(ktx2_read(old, out).empty() && same(image, out));
+        CHECK(read_from(old, 2) == kNoLevelSums);
+        std::ofstream(folder / "a.ktx2", std::ios::binary).write(reinterpret_cast<const char*>(old.data()), static_cast<std::streamsize>(old.size()));
+        CHECK(load_from("a", 2) && same(from_level(image, 2), out));
+        std::vector<uint8_t> now;
+        CHECK(read_file(folder / "a.ktx2", now) && now == file);
+
+        // Anything at all.
+        std::mt19937 random(12);
+        for (int round = 0; round < 20'000; ++round) {
+            std::vector<uint8_t> any(file.begin(), file.begin() + static_cast<std::ptrdiff_t>(std::min<size_t>(file.size(), 1500)));
+            for (int i = 0; i < 4; ++i) any[random() % 700] = static_cast<uint8_t>(random());
+            const std::string problem = read_from(any, static_cast<uint32_t>(random() % 11));
+            if (!out.levels.empty()) CHECK(problem.empty() && texture_image_problem(out).empty());
+            CHECK(needed < size_t{2} << 30);
+        }
+    }
+}
+
 void damaged_files(const std::filesystem::path& scratch)
 {
     const Picture p = picture(70, 100, [](uint32_t x, uint32_t y) { return glm::ivec4(x * 3, y * 2, x + y, 255); });
@@ -305,6 +390,28 @@ void compressed_later(const std::filesystem::path& scratch)
     CHECK(finisher.finished() == compressed);
     CHECK(model_load(file, after, settings) && after.uncompressed.empty());
     for (size_t i = 0; i < after.textures.size(); ++i) CHECK(same(after.textures[i].baked, patient.textures[i].baked));
+
+    // Only the coarse levels, for whoever fetches the others while one walks (texture_stream.h). If all together take little, the rest is read at once, and nobody notices.
+    settings.impatient = false;
+    settings.coarse = 64;
+    ModelData coarse;
+    CHECK(model_load(file, coarse, settings) && coarse.uncompressed.empty());
+    size_t small = 0;
+    uint64_t whole = 0;
+    for (size_t i = 0; i < coarse.textures.size(); ++i) {
+        const TextureData &t = coarse.textures[i], &all = patient.textures[i];
+        whole += all.baked.bytes.size();
+        CHECK(t.width == all.width && t.height == all.height && !t.cached.empty() && same(t.baked, from_level(all.baked, t.coarse)));
+        CHECK((t.role.uses & kUseMask) ? t.coarse == 0 : std::max(t.baked.levels[0].width, t.baked.levels[0].height) <= 64);
+        small += t.coarse > 0;
+    }
+    CHECK(small > 20 && textures_as_a_whole(coarse) == whole);
+    CHECK(textures_load_rest(coarse, settings.cache));
+    for (size_t i = 0; i < coarse.textures.size(); ++i) CHECK(coarse.textures[i].coarse == 0 && same(coarse.textures[i].baked, patient.textures[i].baked));
+    // A file that is gone meanwhile: that one stays as it is.
+    CHECK(model_load(file, coarse, settings));
+    std::filesystem::remove(settings.cache / (coarse.textures[0].cached + ".ktx2"));
+    CHECK(!textures_load_rest(coarse, settings.cache) && coarse.textures[0].coarse > 0 && coarse.textures[3].coarse == 0);
 }
 
 // Every piece once, and an exception reaches the caller.
@@ -395,6 +502,7 @@ int main(int argc, char** argv)
     levels();
     compression();
     damaged_files(argv[1]);
+    short_reads(argv[1]);
     model_through_cache(argv[1]);
     compressed_later(argv[1]);
     shared_work();

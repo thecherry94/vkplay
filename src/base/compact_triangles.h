@@ -82,3 +82,4 @@ uint32_t pack_tangent(glm::vec3 direction, float side);
 // The sizes of a material's textures for choosing mip levels: log2 of the
 // side in sixteenths, 8 bits each: base colour, metal-rough, normal, emissive.
 uint32_t pack_texture_sizes(const ModelData& data, const MaterialData& material);
+uint32_t pack_texture_side(uint32_t width, uint32_t height);        // 8 bits of it, for one texture
