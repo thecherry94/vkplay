@@ -630,7 +630,7 @@ void materials()
         f.material({.name = name, .color = tint, .roughness = 0.6f, .base = "town_far_base.jpg", .emissive = vec3(1.0f), .light = "town_far_light.jpg", .sheltered = true});
     // A machine that sells drinks. Were the panel at its back as bright as in the lane, cans would be shadows before it.
     f.material({.name = "vending panel", .color = vec3(0.60f), .emissive = vec3(1.2f, 1.6f, 1.9f)});
-    f.material({.name = "vending tube", .color = vec3(0.60f), .emissive = vec3(30.0f, 34.0f, 35.0f)});
+    f.material({.name = "vending tube", .color = vec3(0.60f), .emissive = vec3(27.0f, 30.0f, 31.0f)});
     f.material({.name = "far roofs", .color = vec3(0.10f, 0.11f, 0.12f), .roughness = 0.45f, .sheltered = true});
     f.material({.name = "far ground", .color = vec3(0.04f), .roughness = 0.6f, .sheltered = true});
     f.material({.name = "bark", .color = vec3(0.30f, 0.26f, 0.22f), .roughness = 0.85f, .base = "rust_base.jpg", .normal = "rust_normal.jpg"});

@@ -63,7 +63,16 @@ In the committed town that is 700 notices, and 184 flags, bicycles and boards. T
 
 Five damages must be noticed: a cleaned street, a bicycle on a kerb that is to stay free, one where somebody looks at fruit, a flag beside them, and the papers of one front hung up at the next one as well.
 
-COST
+**What it costs**, RTX 3080, 1920x1080 at `quality=3`, everybody in the streets, the median of the differences within four rounds in which both versions took turns:
+
+| | before | dressed | difference |
+|---|---|---|---|
+| the walk down the long street, by day | 6.682 ms | 6.694 ms | +0.020 |
+| the same walk by night, in the rain | 7.003 ms | 7.020 ms | +0.013 |
+| over the square, by day | 6.833 ms | 6.897 ms | +0.037 |
+| over the square, by night | 6.928 ms | 6.954 ms | +0.044 |
+
+0.01 ms of that is the pass that lets flags swing. Rounds differ by up to 0.1 ms, so nothing here is much more than noise. Small things are cheap for a renderer that sends rays: it pays for pixels, not for things.
 
 ## What went wrong
 
@@ -74,7 +83,8 @@ again two days later, with paper.)
 
 **A flag in somebody's shopping.** One flag stood exactly where a woman looks at fruit. Its foot was around her feet. No check had asked, since nothing had ever stood on that pavement before.
 
-**Shadows for sale.** By night the cans in the machines were black. They stood before a bright panel, and that was all the light there was. Now a strip of light hides behind the edge of each shelf and shines on them from the front.
+**Shadows for sale.** By night the cans in the machines were black. They stood before a bright panel, and that was all the light there was. A lamp behind the edge of each shelf did not help at first: it hung right above the cans, and light that only grazes a surface hardly lights it. Now the cans stand 3 cm further back, the
+lamp shines at them at an angle, and the panel is half as bright.
 
 **Old faults, found by dice.** The check for surfaces in the same place tries random points. With new things in the town its dice fell differently, and it found two places that had been there from the start: a brace below the railway, and a shelf in the bar. It took two and four millimetres to part them.
 

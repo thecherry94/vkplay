@@ -482,8 +482,8 @@ struct ShopFront {
     float width;
 };
 std::vector<ShopFront> fronts;
-// Kerbs that stay free, for whoever wants to stop there: x from .. to, z from .. to.
-constexpr float kKept[][4] = {{40.0f, 43.0f, -70.0f, -66.0f}, {33.0f, 36.0f, -88.0f, -84.0f}, {40.0f, 43.0f, -112.0f, -108.0f}};
+// What stays free: the kerb before the workshop in the long street, the pavement behind it and a metre of its floor. Somebody unloads there. x from .. to, z from .. to.
+constexpr float kKept[][4] = {{40.0f, 43.8f, -70.0f, -66.0f}};
 
 std::vector<PeopleWay> ways;
 constexpr float kElbows = 0.35f, kFaces = 0.50f;       // metres that somebody needs on each side; that cloth in the wind keeps away from them
@@ -491,7 +491,7 @@ bool is_free(vec2 where, float radius)
 {
     if (std::ranges::any_of(ways, [&](const PeopleWay& way) { return distance_to(way, where) < radius + kElbows; })) return false;
     if (std::ranges::any_of(standing, [&](const vec3& s) { return glm::distance(vec2(s), where) < s.z + radius; })) return false;
-    return std::ranges::none_of(kKept, [&](const auto& k) { return where.x > k[0] && where.x < k[1] && where.y > k[2] - radius && where.y < k[3] + radius; });
+    return std::ranges::none_of(kKept, [&](const auto& k) { return where.x > k[0] - radius && where.x < k[1] + radius && where.y > k[2] - radius && where.y < k[3] + radius; });
 }
 // Puts it down if nothing is there. x: along the front, z: out from the wall.
 bool put_down(const char* name, int mesh, const mat4& front_place, float x, float z, float angle, float radius, const mat4& more = mat4(1), float reach = 0)       // reach: how far cloth hangs out along its x axis

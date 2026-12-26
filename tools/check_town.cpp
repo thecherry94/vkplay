@@ -303,12 +303,12 @@ void check_flicker(const ModelData& m, const std::filesystem::path& file)
 
 // book-begin: bare
 // A street where people sell is full of paper, but not everywhere alike: many walls have none. No print hangs twice where one sees both. What stands on the
-// pavement stands in nobody's way, cloth keeps an arm's length from every face, and three pieces of kerb stay free, for whoever wants to stop there.
+// pavement stands in nobody's way, cloth keeps an arm's length from every face, and before the workshop kerb and pavement stay free, for whoever unloads there.
 constexpr float kPaperNear = 3.4f;          // metres from the middle of a front, along the wall
 constexpr float kMostBare = 0.30f;          // so many of the fronts may have nothing on them or beside them
 constexpr float kPrintsApart = 15.0f;
 constexpr float kRoomToWalk = 0.30f, kFlagFromFace = 0.40f, kFlagReach = 0.47f;     // metres on each side of a way; how far a flag's cloth reaches out from its pole
-constexpr float kKept[][4] = {{40.0f, 43.0f, -70.0f, -66.0f}, {33.0f, 36.0f, -88.0f, -84.0f}, {40.0f, 43.0f, -112.0f, -108.0f}};       // x from .. to, z from .. to (tools/town/small.cpp)
+constexpr float kKept[][4] = {{40.0f, 43.8f, -70.0f, -66.0f}};       // x from .. to, z from .. to (tools/town/small.cpp)
 
 // Every notice in the town: which of the prints it shows, told from the part of the sheet that lies on it, and where it hangs.
 std::vector<std::vector<vec3>> notices_of(const ModelData& m)

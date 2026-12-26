@@ -281,7 +281,7 @@ void garage(Parts& parts, int variant)   // 3.9 x 2.75: the shutter half up, a w
     packets(parts, -1.2f, 0.6f, 0.956f, back + 0.50f, 0.22f, 0.20f, false);
     put(parts, "steel dark", cuboid({0.22f, 0.20f, 0.16f}), at(1.2f, 1.05f, back + 0.45f));
     // Tyres, a drum of oil, a trolley.
-    for (int i = 0; i < 4; ++i) put(parts, "rubber", alley::ring(0.235f, 0.075f, 22, 8), at(-1.50f + 0.02f * static_cast<float>(i % 2), kFloor + 0.08f + 0.150f * static_cast<float>(i), -1.15f + 0.015f * static_cast<float>(i)));
+    for (int i = 0; i < 4; ++i) put(parts, "rubber", alley::ring(0.235f, 0.075f, 22, 8), at(-1.50f + 0.02f * static_cast<float>(i % 2), kFloor + 0.08f + 0.150f * static_cast<float>(i), -1.38f + 0.015f * static_cast<float>(i)));
     for (int i = 0; i < 2; ++i) put(parts, i ? "enamel blue" : "enamel red", turned({{0, 0, true}, {0.285f, 0, true}, {0.29f, 0.29f}, {0.298f, 0.30f}, {0.29f, 0.31f}, {0.29f, 0.59f}, {0.298f, 0.60f}, {0.29f, 0.61f}, {0.285f, 0.88f, true}, {0.265f, 0.86f, true}, {0, 0.86f}}, 20, 1, 1, 0.8f), at(1.55f, kFloor - 0.004f, -2.2f - 0.66f * static_cast<float>(i)));
     put(parts, "enamel red", rounded_box({0.62f, 0.62f, 0.42f}, 0.012f, {0.8f}), at(-1.45f, 0.50f, -2.6f));
     for (int i = 0; i < 4; ++i) put(parts, "steel", cuboid({0.52f, 0.02f, 0.03f}), at(-1.45f, 0.28f + 0.14f * static_cast<float>(i), -2.38f));
