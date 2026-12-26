@@ -16,7 +16,7 @@ Nothing is merged on the disk. A small text says what stands where:
 
     place town_1.gltf 0 0 0
     place land.gltf -60 40.798 996
-    place town_2.gltf 370 -8.019 -294
+    place town_2.gltf 370 -7.985 -294
     place town_3.gltf -1010 -22.046 -234
 
 The files are read side by side, and joined in memory into one model, as if somebody had drawn all of it in one piece. The renderer does not know that there were four.
@@ -24,7 +24,7 @@ The files are read side by side, and joined in memory into one model, as if some
 ## The details
 
 **Three towns, one set of parts.** The [quarters](03-a-town-of-parts.md) differ in their houses, but their shops, windows, lamps and pictures are the same. Each file brings all of them along. Joined carelessly, the same laundry would lie in memory three times. So every picture, every material and every mesh is compared with what is there already: first a checksum, and where two
-of those agree, byte by byte. The three quarters have 87 textures each and the land has 24. Joined there are 111 of them, and they take 317 MiB instead of 770.
+of those agree, byte by byte. The three quarters have 84 to 87 textures each and the land has 30. Joined there are 117 of them, and they take 352 MiB instead of 789.
 
 That is also why a mesh is compared only after its materials: two meshes with the same corners in different colours are two.
 
@@ -70,7 +70,7 @@ The ground under a town:
 
 **Lists that are wrong.** `world_file` reads broken ones: words that are no numbers, places too far away, a first place that is not the middle, files that are not there. Each is refused with the line it stands in. It also joins small models and asks of each part whether it stands where it should, with the material and the picture that it has in its own file.
 
-**The edge.** Nobody can look at each metre of it after every change, so `check_world` does. It sends rays straight down, every five centimetres along the way out and every ten along 164 metres of the edge, and asks how high the ground is. From the street to the road no step is higher than 11 mm. Along the edge none is higher than 5 cm. The gravel reaches 6.0 metres into the
+**The edge.** Nobody can look at each metre of it after every change, so `check_world` does. It sends rays straight down, every five centimetres along the way out and every ten along 164 metres of the edge, and asks how high the ground is. From the street to the road no step is higher than 11 mm. Along the edge none is higher than 17 mm. The gravel reaches 6.0 metres into the
 meadow, 1.5 more or less. Then the program damages the scene in five ways: a road that has sunk by 6 cm, no gravel, gravel with a straight border, a stone in the way, kerbs that end as if sawn off. Each must be noticed.
 
 **Nothing else has changed.** With the places for a town left out, `make_land` writes the same bytes as before, and `make_town` the same town.
@@ -104,7 +104,7 @@ right for a town that nobody can leave.
     place models/night_alley/night_alley.gltf 60 0 0
     place models/night_alley/night_alley.gltf 60 0 60 180
 
-**2. How large is a place?** The same lane stands there twice. How many bytes does the second one take on the card, if it has 934 parts in 417 objects? A part needs an entry of 80 bytes. An object needs about 850 in the tree above all objects: that is what 219,868 of them take in our world, 177.9 MiB. Compare it with the 231 MiB of a lane by itself.
+**2. How large is a place?** The same lane stands there twice. How many bytes does the second one take on the card, if it has 934 parts in 417 objects? A part needs an entry of 80 bytes. An object needs about 850 in the tree above all objects: that is what 235,840 of them take in our world, 190.7 MiB. Compare it with the 231 MiB of a lane by itself.
 
 ### Answers
 
