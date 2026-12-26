@@ -88,13 +88,13 @@ void meadow_colours(const char* name)
 void crop_colours(const char* name)
 {
     static constexpr vec3 swatches[16] = {      // in the order of Tint in crops.cpp
-        {0.150f, 0.205f, 0.072f}, {0.205f, 0.245f, 0.100f}, {0.29f, 0.28f, 0.12f}, {0.38f, 0.34f, 0.16f}, {0.46f, 0.41f, 0.21f}, {0.115f, 0.185f, 0.055f},    // wheat, barley, awns, maize
+        {0.130f, 0.205f, 0.074f}, {0.185f, 0.245f, 0.100f}, {0.29f, 0.28f, 0.12f}, {0.38f, 0.34f, 0.16f}, {0.46f, 0.41f, 0.21f}, {0.115f, 0.185f, 0.055f},    // wheat, barley, awns, maize
         {0.38f, 0.33f, 0.175f}, {0.200f, 0.225f, 0.100f}, {0.260f, 0.220f, 0.135f}, {0.190f, 0.300f, 0.055f}, {0.130f, 0.050f, 0.048f}, {0.130f, 0.215f, 0.120f},            // hay: pale, green, grey; from here on gardens (home.h): lettuce, green and red, cabbage
         {0.078f, 0.165f, 0.032f}, {0.045f, 0.105f, 0.028f}, {0.500f, 0.030f, 0.022f}, {0.560f, 0.150f, 0.260f}};      // leaves, darker ones, pelargoniums, peonies
     plants(name, swatches, [](int blade, float t) {
         Rng rng(static_cast<uint64_t>(blade) + 205);
         const float u = rng.unit(), light = rng.in(0.85f, 1.15f);
-        if (blade < 10) return light * glm::mix(glm::mix(vec3(0.097f, 0.160f, 0.060f), vec3(0.135f, 0.190f, 0.062f), u), vec3(0.32f, 0.26f, 0.12f), blade == 9 ? 0.8f : 0.8f * ramp(0.80f, 1.0f, t));     // wheat
+        if (blade < 10) return light * glm::mix(glm::mix(vec3(0.078f, 0.160f, 0.062f), vec3(0.108f, 0.188f, 0.064f), u), vec3(0.32f, 0.26f, 0.12f), blade == 9 ? 0.8f : 0.8f * ramp(0.80f, 1.0f, t));     // wheat
         if (blade < 18) return light * glm::mix(vec3(0.150f, 0.180f, 0.060f), vec3(0.34f, 0.28f, 0.125f), saturate(0.2f + 0.6f * u + 0.5f * t));                                                      // barley turns
         if (blade < 24) return light * glm::mix(vec3(0.095f, 0.170f, 0.040f), glm::mix(vec3(0.062f, 0.140f, 0.030f), vec3(0.100f, 0.180f, 0.034f), u), ramp(0.0f, 0.3f, t));                               // maize
         if (blade < 29) return light * glm::mix(glm::mix(vec3(0.38f, 0.33f, 0.175f), vec3(0.180f, 0.220f, 0.072f), (0.35f + 0.5f * u) * ramp(0.1f, 0.8f, t)), vec3(0.30f, 0.22f, 0.11f), 0.8f * ramp(0.90f, 0.97f, t));      // stubs

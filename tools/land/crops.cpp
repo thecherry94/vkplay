@@ -139,7 +139,7 @@ MeshData crop(Crop kind, float size, uint64_t seed, float density, vec2 gap)
                 for (int i = 0; i < 6; ++i) {
                     const float a = rng.in(0, 2 * kPi), high = rng.in(0.035f, 0.075f);
                     const vec3 root = at + vec3(rng.in(-0.02f, 0.02f), 0, rng.in(-0.02f, 0.02f)), top = root + vec3(std::cos(a) * 0.35f * high, high, std::sin(a) * 0.35f * high);
-                    leaf(m, {root, top}, a, 0.0036f * wider, column(rng, StubBlades, 5), false, false);
+                    leaf(m, {root, top}, a, 0.0036f * wider, kind == Crop::Mown && i % 3 ? column(rng, GreenBlades, 3) : column(rng, StubBlades, 5), false, false);
                 }
             });
             cells(kind == Crop::Mown ? 480.0f : 220.0f, [&](vec3 at) {              // where the hay is gone it has begun to grow again

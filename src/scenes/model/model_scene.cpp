@@ -426,7 +426,7 @@ bool ModelScene::create_for_rays(Gpu& gpu)
     if (!opening.things.runs.empty() || opening.data.growth) {
         if (!comings_.create(gpu, opening.data, coming_targets(), triangles_.first.buffer ? triangles.first : std::vector<uint32_t>(), ages_.things.buffer ? ages.things : std::vector<AgedThing>())) return false;
         things_.start(std::move(opening.things), std::move(opening.thing_meshes));
-        growing_.start(opening.data, opening.first_grown);
+        growing_.start(opening.data, comings_);
     }
     opening.tell("looking where rain can fall");
     Weather weather = opening.weather.get();
@@ -1198,6 +1198,10 @@ void ModelScene::destroy(Gpu& gpu)
         log_info("textures and all else: {} MiB of the card are held, {} of them in use", memory.blocks >> 20, memory.used >> 20);
         stream_->destroy(gpu);
         stream_.reset();
+    }
+    if (growing_.any()) {
+        const Growing::Facts& grown = growing_.facts();
+        log_info("grown around the camera: {} things now, at most {}, chosen anew {} times; that took {:.2f} ms at most beside the frames and {:.2f} ms within one", grown.there, grown.most, grown.steps, grown.chosen_in, grown.handed_in);
     }
     comings_.destroy(gpu);
     enlarging_destroy(gpu, enlarging_);     // NVIDIA's library goes before everything it was handed

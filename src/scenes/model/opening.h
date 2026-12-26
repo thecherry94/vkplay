@@ -57,7 +57,6 @@ struct Opening {
     std::future<StartedReconstruction> reconstruction;    // likewise
     ThingsScript things;                                  // what will come and go, and what its meshes are called
     std::map<std::string, uint32_t> thing_meshes;
-    uint32_t first_grown = 0;                             // the first run of what grows (growing.h); those of `things` come before it
     bool streams = false;                                 // only the coarse levels were read, the others come while one walks
     std::filesystem::path textures = VKPLAY_TEXTURE_CACHE; // the folder of the compressed ones
     std::optional<PipelineBatch> pipelines;               // as long as it is there, pipelines are only noted down

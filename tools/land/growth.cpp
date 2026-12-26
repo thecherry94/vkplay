@@ -51,7 +51,7 @@ uint8_t what_grows(vec2 at, const Around& around)
     const Acre acre = field_at(at);
     if (acre.crop == Crop::Meadow || acre.edge < 1.2f) return meadow();
     if (road < 0.8f) return meadow();                       // a single metre may touch a verge
-    if (road < kLeftToRoads + 0.5f) return from_walked_roads(at) < road + 4 ? 0 : meadow();       // only where people walk a road has a verge of its own
+    if (road < kLeftToRoads + 0.5f) return acre.edge > 2 && from_walked_roads(at) < road + 4 && (!around.tended || clear_of_houses(at, 1)) ? 0 : meadow();       // only where people walk a road has a verge of its own
     if (around.tended && !clear_of_houses(at, 0.5f)) return meadow();
     if (across < 2.4f) return 0;
     return static_cast<uint8_t>(number_of(acre.crop, acre.crosses));

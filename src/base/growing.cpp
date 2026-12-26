@@ -6,23 +6,13 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <utility>
 
 namespace {
 
-constexpr uint32_t kMostResting = 4096;         // stones, clods, straw
+constexpr uint32_t kMostResting = 4096, kMostOthers = 1024;     // stones, clods, straw; and things of two materials
 constexpr float kLeast = 1e-3f;
-
-// The meshes of a map, those that sway first: each once, as they are named in it.
-void sorted_meshes(const GrowthMap& map, std::vector<uint32_t>& sways, std::vector<uint32_t>& rests)
-{
-    const auto put = [](std::vector<uint32_t>& to, uint32_t mesh) { if (std::ranges::find(to, mesh) == to.end()) to.push_back(mesh); };
-    for (const GrowthKind& k : map.kinds) {
-        for (const GrowthKind::Size& s : k.sizes) for (uint32_t i = 0; i < s.count; ++i) put(sways, map.meshes[s.first + i]);
-        if (k.lanes > 0) put(sways, map.meshes[k.first_lane]), put(sways, map.meshes[k.first_lane + 1]);
-    }
-    for (const GrowthThing& t : map.things) if (t.sways > 0) put(sways, map.meshes[t.mesh]);
-    for (const GrowthThing& t : map.things) if (t.sways <= 0 && std::ranges::find(sways, map.meshes[t.mesh]) == sways.end()) put(rests, map.meshes[t.mesh]);
-}
+constexpr float kThinks = 0.04f;              // seconds; on this processor it takes 5 to 7 ms with one core
 
 }   // namespace
 
@@ -54,59 +44,102 @@ std::string growth_move(GrowthMap& map, const glm::mat4& place, std::span<const 
     return {};
 }
 
+// A run holds things of one kind whose meshes have as many parts. What sways in one part comes first: that is nearly everything.
 std::vector<ComingWish> growth_wishes(const ModelData& data)
 {
     if (!data.growth) return {};
-    std::vector<uint32_t> sways, rests;
-    sorted_meshes(*data.growth, sways, rests);
-    std::vector<ComingWish> wishes = {{Kind::Sways, kMostGrown, std::move(sways)}};
-    if (!rests.empty()) wishes.push_back({Kind::Rests, kMostResting, std::move(rests)});
+    const GrowthMap& map = *data.growth;
+    std::vector<ComingWish> wishes = {{Kind::Sways, kMostGrown, {}}};
+    std::vector<uint8_t> known(data.meshes.size(), 0);
+    const auto put = [&](uint32_t mesh, bool sways) {
+        if (std::exchange(known[mesh], uint8_t{1})) return;
+        const Kind kind = sways ? Kind::Sways : Kind::Rests;
+        const uint32_t parts = data.meshes[mesh].primitive_count;
+        auto to = std::ranges::find_if(wishes, [&](const ComingWish& w) { return w.kind == kind && (w.meshes.empty() ? parts == 1 : data.meshes[w.meshes[0]].primitive_count == parts); });
+        if (to == wishes.end()) to = wishes.insert(to, {kind, parts > 1 ? kMostOthers : kMostResting, {}});
+        to->meshes.push_back(mesh);
+    };
+    for (const GrowthKind& k : map.kinds) {
+        for (const GrowthKind::Size& s : k.sizes) for (uint32_t i = 0; i < s.count; ++i) put(map.meshes[s.first + i], true);
+        if (k.lanes > 0) put(map.meshes[k.first_lane], true), put(map.meshes[k.first_lane + 1], true);
+    }
+    // A mesh that sways in one place and rests in another counts as one that sways.
+    for (const bool sways : {true, false}) for (const GrowthThing& t : map.things) if ((t.sways > 0) == sways) put(map.meshes[t.mesh], sways);
     return wishes;
 }
 
-void Growing::start(const ModelData& data, uint32_t first_run)
+void Growing::start(const ModelData& data, const Comings& comings)
 {
     map_ = data.growth;
     if (!map_) return;
-    run_ = first_run;
     grids_ = growth_grids(*map_);
     glm::mat4 place(1);
     for (const NodeData& n : data.nodes) if (n.mesh == map_->ground && !n.reserved) place = n.world;
     ground_ = growth_ground(*map_, data, map_->ground, place);
-    std::vector<uint32_t> sways, rests;
-    sorted_meshes(*map_, sways, rests);
-    rests_.assign(data.meshes.size(), 0);
-    for (const uint32_t mesh : rests) rests_[mesh] = 1;
+    // The runs stand in the order of the model's objects, what rests before what sways, and not in that of the wishes.
+    runs_.assign(data.meshes.size(), UINT32_MAX);
+    for (const ComingWish& wish : growth_wishes(data)) {
+        const auto run = std::ranges::find_if(comings.runs(), [&](const ComingRun& r) { return r.kind == wish.kind && r.count == wish.count && r.meshes == wish.meshes; });
+        for (const uint32_t mesh : wish.meshes) if (run != comings.runs().end()) runs_[mesh] = static_cast<uint32_t>(run - comings.runs().begin());
+    }
 }
 
 // book-begin: growing-step
+Growing::Chosen Growing::choose(glm::vec2 at, int mistake) const
+{
+    const auto began = std::chrono::steady_clock::now();
+    Chosen chosen;
+    growth_squares(*map_, grids_, at, reach_, chosen.squares, mistake);
+    chosen.change = growth_change(now_, chosen.squares);
+    chosen.places.reserve(chosen.change.comes.size());
+    for (const uint32_t i : chosen.change.comes) chosen.places.push_back(growth_stands(*map_, chosen.squares[i], ground_, mistake));
+    chosen.took = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - began).count();
+    return chosen;
+}
+
+void Growing::hand_in(Comings& comings, Chosen chosen, bool at_once)
+{
+    const auto began = std::chrono::steady_clock::now();
+    for (const uint32_t i : chosen.change.goes) if (handles_[i]) comings.remove(runs_[now_[i].mesh], handles_[i], at_once);
+    // Those that stay keep their places; both lists are in the same order.
+    std::vector<Handle> kept(chosen.squares.size());
+    size_t old = 0;
+    for (size_t i = 0; i < kept.size(); ++i) {
+        while (old < now_.size() && now_[old].place < chosen.squares[i].place) ++old;
+        if (old < now_.size() && now_[old].place == chosen.squares[i].place) kept[i] = handles_[old];
+    }
+    for (size_t i = 0; i < chosen.change.comes.size(); ++i) {
+        const uint32_t which = chosen.change.comes[i];
+        const GrownSquare& s = chosen.squares[which];
+        kept[which] = comings.spawn(runs_[s.mesh], s.mesh, chosen.places[i], std::max(growth_sways(*map_, s), kLeast), at_once);
+    }
+    now_ = std::move(chosen.squares), handles_ = std::move(kept);
+    facts_.there = static_cast<uint32_t>(now_.size()), facts_.most = std::max(facts_.most, facts_.there);
+    if (facts_.steps++ == 0) return;
+    facts_.chosen_in = std::max(facts_.chosen_in, chosen.took);
+    facts_.handed_in = std::max(facts_.handed_in, std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - began).count());
+}
+
 void Growing::step(Comings& comings, glm::vec3 eye, float seconds, bool cut, const GrowthReach& reach, int mistake)
 {
     if (!map_) return;
     const glm::vec2 at(eye.x, eye.z);
-    const bool first = !started_, jumped = first || cut || glm::distance(at, before_) > 20;
-    const glm::vec2 to = jumped ? glm::round(at * 2.0f) / 2.0f : growth_step(stands_, at, glm::distance(at, before_) / std::max(seconds, 1e-3f));
+    const bool jumped = facts_.steps == 0 || cut || glm::distance(at, before_) > 20;
+    const float speed = glm::distance(at, before_) / std::max(seconds, 1e-3f);
     before_ = at;
+    // To go through three square kilometres of map takes longer than a frame may: another thread does it. What it has found always comes in as many seconds later, whether it was ready
+    // before or not, so the same way gives the same film.
+    if (chosen_.valid()) {
+        waited_ += seconds;
+        if (jumped) chosen_.get();                          // for a place where nobody is any more
+        else if (waited_ >= kThinks) hand_in(comings, chosen_.get(), false);
+        else return;
+    }
+    const glm::vec2 to = jumped ? glm::round(at * 2.0f) / 2.0f : growth_step(stands_, at, speed);
     const bool others = reach.fine != reach_.fine || reach.middle != reach_.middle || reach.far != reach_.far;
-    if (started_ && to == stands_ && !others) return;
-    const auto began = std::chrono::steady_clock::now();
-    started_ = true, stands_ = to, reach_ = reach;
-    growth_squares(*map_, grids_, stands_, reach, next_, mistake);
-    const GrowthChange change = growth_change(now_, next_);
-    for (const uint32_t i : change.goes) if (handles_[i]) comings.remove(run_ + rests_[now_[i].mesh], handles_[i], jumped);
-    // Those that stay keep their places; both lists are in the same order.
-    kept_.assign(next_.size(), Handle{});
-    size_t old = 0;
-    for (size_t i = 0; i < next_.size(); ++i) {
-        while (old < now_.size() && now_[old].place < next_[i].place) ++old;
-        if (old < now_.size() && now_[old].place == next_[i].place) kept_[i] = handles_[old];
-    }
-    for (const uint32_t i : change.comes) {
-        const GrownSquare& s = next_[i];
-        kept_[i] = comings.spawn(run_ + rests_[s.mesh], s.mesh, growth_stands(*map_, s, ground_, mistake), std::max(growth_sways(*map_, s), kLeast), jumped);
-    }
-    std::swap(now_, next_), std::swap(handles_, kept_);
-    facts_.there = static_cast<uint32_t>(now_.size()), facts_.most = std::max(facts_.most, facts_.there), ++facts_.steps;
-    if (!first) facts_.slowest = std::max(facts_.slowest, std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - began).count());
+    if (!jumped && to == stands_ && !others) return;
+    stands_ = to, reach_ = reach, waited_ = 0;
+    if (jumped) hand_in(comings, choose(to, mistake), true);
+    else chosen_ = std::async(std::launch::async, &Growing::choose, this, to, mistake);
 }
 // book-end: growing-step

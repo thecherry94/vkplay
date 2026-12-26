@@ -70,7 +70,6 @@ bool opening_things(Opening& opening, const std::filesystem::path& script)
         problem = read_file(script, text) ? things_read({reinterpret_cast<const char*>(text.data()), text.size()}, opening.things) : "it cannot be read";
         if (problem.empty() && !things_wishes(opening.things, opening.data, wishes, opening.thing_meshes)) return false;
     }
-    opening.first_grown = static_cast<uint32_t>(wishes.size());
     for (ComingWish& wish : growth_wishes(opening.data)) wishes.push_back(std::move(wish));
     if (problem.empty() && wishes.empty()) return true;
     if (problem.empty()) problem = comings_reserve(opening.data, wishes);
