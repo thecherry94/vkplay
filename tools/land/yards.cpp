@@ -6,6 +6,7 @@
 #include "base/share_work.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <vector>

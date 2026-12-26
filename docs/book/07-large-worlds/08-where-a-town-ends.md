@@ -35,7 +35,7 @@ And if a house moves one day, `check_world` finds a door without a wall.
 
 **Paint that falls off.** The advertisement is a picture with holes. What is painted twice lasts longer than what is painted once, rain takes it off from below, and flakes fall where noise is low. Where it is gone there is no brown paint: there is a hole in the picture, and one sees the wall.
 
-**One object for eleven metres.** A clipped hedge as in the hamlet needs two objects for each metre and a half. All around three quarters that would be three kilometres. This one is a heap of 3400 leaves with a dark inside, eleven metres long, one mesh and one object, in three forms. From sixty metres a leaf is one or two pixels.
+**One object for eleven metres.** A clipped hedge as in the hamlet needs two objects for each metre and a half. All around three quarters that would be three kilometres. This one is a heap of 3400 leaves with a dark inside, eleven metres long, one mesh and one object, in three forms. A leaf is as large as a hand and a half; from sixty metres that is two pixels.
 
 ## In our code
 
@@ -53,9 +53,9 @@ And if a house moves one day, `check_world` finds a door without a wall.
 - whether each door, window and climber has a wall behind it, in its own plane, a hand's breadth to both sides (45 of them at the first road);
 - whether huts, garages, pallets and trailers stand on the ground (172);
 - whether anything reaches into the road within seventy metres;
-- how often somebody in the fields, who looks at the foot of the town, sees green instead: 92 times in 100. Without trees and hedges it is 18.
+- how often somebody in the fields, who looks at the foot of the town, sees green instead: 92 times in 100. Without trees and hedges it is 18; before there was a belt it was 26.
 
-The damages `off_wall`, `in_air`, `across` and `open` must each be noticed. `world_on_foot` sends six people through yards and gardens by chance, for four minutes each; two hours of that found nobody stuck or inside of anything.
+The damages `off_wall`, `in_air`, `across` and `open` must each be noticed. `world_on_foot` sends six people through yards and gardens by chance, for four minutes each. Two hours of that on the finished world, and four on the way there, found nothing wrong.
 
 The plain land, without a town, keeps every byte.
 
@@ -67,7 +67,7 @@ The plain land, without a town, keeps every byte.
 
 **Twelve thousand objects are soon gone.** The first version had eighteen thousand, and most were weeds: grass along each fence, clumps between stones, behind walls that nobody passes. Now grass along a fence grows only where people walk, within twenty metres of a road, and the yards at the other two roads have a fifth of the weeds.
 
-**A damage that had been moved.** `blocked` puts a kerb across the way and must be noticed. The check now looks at more of the town, so the first kerb it found was another one: a whole row of stones, whose middle lies elsewhere. It was put across the way and lay somewhere in the fields. The same had happened to `sunk` before, for another reason.
+**A damage that had been moved.** `blocked` puts a kerb across the way and must be noticed. The check now looks at more of the town, so the first piece of that stone it found was no longer a kerb. Told to take a small one, it took the sill of a window, which hangs half a metre below its own origin: four times as large and put across the road, it lay under the road. Nothing had been damaged, and nothing was noticed.
 
 **An empty town is quick.** To see what the outskirts cost, a world with them was measured against one without. It was faster than before and took 266 MiB less memory, although more stood in it. The land had been made anew and the town copied beside it, but not the three small text files in which its people, its steam and its sparks are written. So nobody lived in the new one. A number that is too good is a fault that has not been found yet.
 

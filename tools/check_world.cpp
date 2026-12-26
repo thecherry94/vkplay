@@ -10,8 +10,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <initializer_list>
 #include <set>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -74,6 +76,7 @@ void check_joint(const ModelData& m, const RayScene& scene)
 void check_edge(const ModelData& m, const RayScene& scene)
 {
     float worst = 0;
+    glm::vec2 there(0);
     for (float x = -60; x < 104; x += 0.5f) {
         float before = NAN;
         const bool kerb = std::abs(x - kStreet) > 1.7f && std::abs(x - kStreet) < 2.9f;
@@ -84,12 +87,12 @@ void check_edge(const ModelData& m, const RayScene& scene)
                 continue;
             }
             const float high = 0.5f - hit.t, step = std::isnan(before) ? 0 : std::abs(high - before);
-            worst = std::max(worst, kerb ? 0 : step);
+            if (!kerb && step > worst) worst = step, there = {x, z};
             if (step > (kerb ? 0.05f : 0.06f)) problem("the ground has a step of {:.0f} mm at {:.2f}, {:.2f}", 1000 * step, x, z);
             before = high;
         }
     }
-    log_info("along the edge no step is higher than {:.1f} mm", 1000 * worst);
+    log_info("along the edge no step is higher than {:.1f} mm, the one at {:.1f}, {:.1f}", 1000 * worst, there.x, there.y);
 }
 
 // How far the gravel reaches into the meadow, metre by metre: not everywhere the same, and not nowhere.
