@@ -17,7 +17,8 @@
 
 namespace {
 
-constexpr float kBetweenThoughts = 0.1f;        // seconds
+constexpr float kBetweenThoughts = 0.1f;        // seconds; sooner if the threads have run out of work and something is still missing
+constexpr float kTiny = 0.01f;                  // of the picture (texture_wishes: fills): whether that is sharp nobody sees in the first moment
 constexpr uint32_t kThreads = 2;                // a disk serves one after the other anyway
 constexpr int64_t kSlowFrame = 30'000;          // microseconds from one frame to the next: said in the log, with what the threads were doing
 constexpr int64_t kSlowMeasured = 12'000;       // the same where somebody measures
@@ -176,12 +177,13 @@ void TextureStream::think(std::unique_lock<std::mutex>& lock)
     std::vector<float> fills;
     const std::vector<uint8_t> wishes = texture_wishes(spots_, sizes_, {where.eye, where.eye + where.moves * settings_.ahead, where.pixels, where.ahead}, asked.moved, &fills);
     const std::vector<uint8_t> needed = texture_wishes(spots_, sizes_, {where.eye, where.eye, where.pixels}, asked.moved);
-    uint32_t behind = 0, late = 0;
+    uint32_t behind = 0, late = 0, seen_coarse = 0;
     for (size_t t = 0; t < levels.size(); ++t) {
         TextureLevels& x = levels[t];
         const uint8_t want = x.fixed ? x.there : x.whole ? uint8_t{0} : std::min(wishes[t], x.tail);
         x.idle = x.there < want ? x.idle + seconds : 0;
         behind += x.there > want;
+        seen_coarse += x.there > want + 1 && t < fills.size() && fills[t] > kTiny;
         late += !x.fixed && x.there > (x.whole ? uint8_t{0} : std::min(needed[t], x.tail));
     }
     const TexturePlan plan = texture_plan(levels, wishes, settings_.memory, fills);
@@ -209,6 +211,8 @@ void TextureStream::think(std::unique_lock<std::mutex>& lock)
     }
     coarser_ = plan.coarser;
     behind_ = behind;
+    seen_coarse_ = seen_coarse;
+    ++looks_;
     if (orders_.size() > 1) wake_.notify_all();
 }
 // book-end: think
@@ -365,8 +369,9 @@ void TextureStream::frame(Gpu& gpu, VkCommandBuffer cmd, uint32_t slot, uint64_t
         });
         rubbish_.insert(rubbish_.end(), old.begin(), old.end());
         old.clear();
-        if (!settings_.patient && !asked_ && !thinking_ && waited_ >= kBetweenThoughts) asked_ = question(where), since_ += std::exchange(waited_, 0.0f);
+        if (!settings_.patient && !asked_ && !thinking_ && (waited_ >= kBetweenThoughts || (behind_ > 0 && orders_.empty() && busy_ < kThreads))) asked_ = question(where), since_ += std::exchange(waited_, 0.0f);
         facts_.opened = seen_.opened, facts_.thoughts = seen_.thoughts, facts_.late = seen_.late, facts_.most_late = seen_.most_late, facts_.longest_thought = seen_.longest_thought;
+        facts_.seen_coarse = seen_coarse_, facts_.looks = looks_;
         facts_.behind = behind_, facts_.coarser = coarser_, facts_.failed = failed_, facts_.fetched = fetched_;
         facts_.on_their_way = static_cast<uint32_t>(orders_.size()) + busy_;
         const bool work = !rubbish_.empty() || asked_;
@@ -411,6 +416,24 @@ void TextureStream::frame(Gpu& gpu, VkCommandBuffer cmd, uint32_t slot, uint64_t
     }
 }
 // book-end: stream-frame
+
+// book-begin: first-look
+float TextureStream::first_look(Gpu& gpu, TextureTable& table, std::vector<GpuImage>& images, const GpuBuffer& materials, Where where, float most_seconds)
+{
+    const int64_t began = microseconds();
+    float over = 0;
+    for (uint32_t turn = 0; over < most_seconds; ++turn) {
+        const float now = static_cast<float>(microseconds() - began) / 1e6f;
+        where.seconds = now - std::exchange(over, now);
+        // Nothing is on its way to the screen yet, and each of these is waited for, so both tables are free.
+        if (!gpu_run_commands(gpu, [&](VkCommandBuffer cmd) { frame(gpu, cmd, turn % kFramesInFlight, 0, table, images, materials, where); })) break;
+        if (facts_.looks > 0 && facts_.seen_coarse == 0 && arriving_.empty()) break;
+        if (arriving_.empty()) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    frame_before_ = microseconds();
+    return static_cast<float>(microseconds() - began) / 1e6f;
+}
+// book-end: first-look
 
 TextureStream::Facts TextureStream::facts() const { return facts_; }
 

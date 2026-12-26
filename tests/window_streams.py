@@ -4,7 +4,7 @@ Linux only.
 
     xvfb-run -a -s "-screen 0 1920x1080x24" python3 window_streams.py <vkplay> <folder for its files> <seconds> [--card] <options of vkplay ...>
 
-Without --card the processor draws. Ends the program with Esc, and with force if that takes longer than a minute.
+Without --card the processor draws. With STILLS=0.5,1,2 in the environment it also saves what the screen shows so many seconds after the first picture. Ends the program with Esc, and with force if that takes longer than a minute.
 """
 import ctypes
 import os
@@ -70,6 +70,20 @@ def wait(what, until, limit):
     fail(what)
 
 
+def still(name):
+    """What the window shows, as a .ppm: row by row, blue, green, red and one byte that says nothing."""
+    window = window_named("vkplay")
+    root, x, y, width, height, border, depth = ctypes.c_ulong(), ctypes.c_int(), ctypes.c_int(), ctypes.c_uint(), ctypes.c_uint(), ctypes.c_uint(), ctypes.c_uint()
+    x11.XGetGeometry(display, ctypes.c_ulong(window), *(ctypes.byref(v) for v in (root, x, y, width, height, border, depth)))
+    x11.XGetImage.restype = ctypes.c_void_p
+    picture = x11.XGetImage(display, ctypes.c_ulong(window), 0, 0, width.value, height.value, ctypes.c_ulong(0xFFFFFFFF), 2)
+    # XImage begins: width, height, xoffset, format (int), then data (char*).
+    data = ctypes.string_at(ctypes.cast(picture + 16, ctypes.POINTER(ctypes.c_void_p))[0], width.value * height.value * 4)
+    rgb = bytearray(width.value * height.value * 3)
+    rgb[0::3], rgb[1::3], rgb[2::3] = data[2::4], data[1::4], data[0::4]
+    (out / name).write_bytes(b"P6 %d %d 255\n" % (width.value, height.value) + rgb)
+
+
 def draws_on(what):
     before = frames()
     wait(what, lambda: frames() > before + 5, 60)
@@ -81,7 +95,11 @@ if not card:
 for name in ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "XDG_SESSION_TYPE"):          # only the virtual screen, never that of the person who works here
     environment.pop(name, None)
 app = subprocess.Popen([program, *options, "--trace", str(trace)], cwd=out, env=environment, stdout=open(said, "w"), stderr=subprocess.STDOUT)
-wait("it draws", lambda: frames() > 5, 180)
+wait("it draws", lambda: frames() > (0 if os.environ.get("STILLS") else 5), 180)
+begun = time.monotonic()
+for at in filter(None, os.environ.get("STILLS", "").split(",")):
+    time.sleep(max(begun + float(at) - time.monotonic(), 0))
+    still(f"still_{float(at):04.1f}.ppm")
 wait("the stream is on", lambda: "textures by distance: on" in text(), 5)
 wait("all textures are there", lambda: "has arrived after" in text(), 120)
 window = window_named("vkplay")

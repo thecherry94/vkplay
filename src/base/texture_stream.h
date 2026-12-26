@@ -84,6 +84,10 @@ public:
     };
     // Once per frame, before anything in it reads textures. Records copies; images: those of the model, by texture.
     void frame(Gpu& gpu, VkCommandBuffer cmd, uint32_t slot, uint64_t number, TextureTable& table, std::vector<GpuImage>& images, const GpuBuffer& materials, const Where& where);
+    // Before the first picture of a window: waits until nothing that one sees is more than a level too coarse, which nobody notices, or until so many seconds are over. On a disk
+    // that has to look for everything the rest comes while one looks. What is copied goes to the card at once, in command buffers of its own. Seconds that it took.
+    float first_look(Gpu& gpu, TextureTable& table, std::vector<GpuImage>& images, const GpuBuffer& materials, Where where, float most_seconds);
+    bool in_a_window() const { return !settings_.patient && !settings_.film; }
     // From any thread: this texture, which was shown uncompressed (TextureFinisher), is in the cache now.
     void now_cached(uint32_t texture, const std::string& key, TextureFormat format);
     bool patient() const { return settings_.patient; }
@@ -93,6 +97,8 @@ public:
     struct Facts {
         uint64_t bytes = 0, fetched = 0;            // on the card now; read so far
         uint32_t behind = 0, on_their_way = 0;      // coarser than wanted; of these, being fetched
+        uint32_t seen_coarse = 0;                   // in front of the camera, not tiny, and more than one level coarser than wanted. As of the last thought
+        uint32_t looks = 0;                         // thoughts so far
         uint32_t exchanged = 0, failed = 0;
         uint32_t renewed = 0;                       // of those exchanged: shown uncompressed before (now_cached)
         uint64_t most_in_a_frame = 0;
@@ -169,7 +175,7 @@ private:
     float since_ = 0;                               // seconds since the last thought
     bool thinking_ = false, ended_ = false;
     uint8_t coarser_ = 0;
-    uint32_t behind_ = 0, busy_ = 0, failed_ = 0;
+    uint32_t behind_ = 0, busy_ = 0, failed_ = 0, seen_coarse_ = 0, looks_ = 0;
     Facts seen_;                                    // those about being late
     float clock_ = 0;                               // seconds of the scene
     uint64_t fetched_ = 0;
