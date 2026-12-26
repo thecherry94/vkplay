@@ -115,6 +115,8 @@ that line: how many steps from white to the lamps is this picture? Whatever lies
 
 Three limits belong to it. *Only warm light* is corrected: the blue of an evening is what one goes out for. *At most one stop*: that is a light bulb; a fire is warmer still and is meant to look it. And *slowly*, always at the speed of the way into the dark, or a street would change its colours whenever somebody turned round in it. (Four views of the lane lie 0.67, 0.92, 0.68 and 0.97 stops from white. Between them blue changes by a tenth of a stop, and takes a second or two for it.) The light of such a lamp stays as bright as it was, so the exposure has nothing to do with it.
 
+It is counted along with the brightness, in the same histogram. The first version did so for every read and took 0.021 ms at 1920×1080 on an RTX 3080. Every second read, like the black fields of a chessboard, finds the same colour in the picture above, to a hundredth of a stop, in 0.006 ms.
+
 It is off unless one asks for it. Whether a street at night should be orange is not a question of right or wrong.
 
 {{figure: figures/05-white-balance.png}}
