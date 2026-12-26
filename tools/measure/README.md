@@ -86,3 +86,5 @@ seen, or with new textures as well (book, "Opening quickly"). `opening_times` be
 with a checksum of what each step makes. Compare those after every change to loading: they must stay the same.
 
     python tools/measure/opening.py before=<folder of the old build> now=build/release --scene lane lanes --start second shaders
+
+`limits.py` asks something else: is every scene of `show` still within its time at 2560x1440? Run it before a push.
