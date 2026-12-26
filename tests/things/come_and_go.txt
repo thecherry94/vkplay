@@ -1,13 +1,13 @@
 # Things come, go, are replaced and wander. After 0.55 s nothing changes any more, and it is the scene of from_the_start.txt, in other places of the tables.
-run rests 9 drum posters
-run sways 4 door_cloth
 run moves 4 rope
+run rests 9 drum cover
+run sways 4 door_cloth
 at 0 many comes drum -1 0.02 1.5 0 1 0 5       # five of them, in the way
 at 0 rag comes door_cloth 0.5 1.2 1 200 1 0.5
 at 0 early comes rope -0.5 1.5 0.6 80
 at 0.02 way comes rope 2 1.5 -2 100
 at 0.1 many goes
-at 0.27 wall comes posters 0.1 0.4 -0.6 160
+at 0.27 lid comes cover -0.7 0.47 1.2 65
 at 0.12 one comes drum -0.7 0.02 1.2 20
 at 0.15 rag goes
 at 0.2 early goes

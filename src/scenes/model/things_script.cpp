@@ -111,12 +111,16 @@ void ThingsPlayer::step(Comings& comings, double seconds)
         const ThingsScript::Event& e = script_.events[next_];
         if (e.what == What::Comes) {
             const auto mesh = meshes_.find(e.mesh);
-            const auto run = std::ranges::find_if(comings.runs(), [&](const ComingRun& r) { return mesh != meshes_.end() && std::ranges::count(r.meshes, mesh->second) > 0 && r.places.taken() < r.count; });
-            if (run == comings.runs().end()) {
+            // By the script's own lines, whose numbers the runs have.
+            const auto run = std::ranges::find_if(script_.runs, [&](const ThingsScript::Run& r) {
+                const auto line = static_cast<size_t>(&r - script_.runs.data());
+                return mesh != meshes_.end() && std::ranges::count(r.meshes, e.mesh) > 0 && line < comings.runs().size() && comings.runs()[line].places.taken() < r.count;
+            });
+            if (run == script_.runs.end()) {
                 log_warn("things: no room for '{}', a '{}'", e.who, e.mesh);
                 continue;
             }
-            const auto number = static_cast<uint32_t>(run - comings.runs().begin());
+            const auto number = static_cast<uint32_t>(run - script_.runs.begin());
             for (uint32_t i = 0; i < e.count; ++i) {
                 const glm::mat4 world = world_of(e, i);
                 things_[name_of(e, i)] = {.run = number, .handle = comings.spawn(number, mesh->second, world, e.sways), .from = world, .to = world};

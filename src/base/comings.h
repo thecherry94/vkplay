@@ -65,7 +65,7 @@ public:
     bool any() const { return !runs_.empty(); }
     std::span<const ComingRun> runs() const { return runs_; }
 
-    // Something appears. run: as reserved; mesh: a number of ModelData::meshes that the run names. sways: only for those that do, 1 is like grass. now: in this frame, whatever it costs.
+    // Something appears. run: the number of its wish in comings_reserve, from 0 on; mesh: a number of ModelData::meshes that the run names. sways: only for those that do, 1 is like grass. now: in this frame, whatever it costs.
     // Nothing comes back if no place is free, or the place in the world is impossible; the log says so once.
     Handle spawn(uint32_t run, uint32_t mesh, const glm::mat4& world, float sways = 1, bool now = false);
     bool remove(uint32_t run, Handle handle, bool now = false);     // false: it is not there any more
@@ -93,6 +93,7 @@ private:
         std::vector<ModelDraw> draws;
         std::vector<uint32_t> ways;                     // Skinning::starts
         std::vector<glm::vec3> min, max;
+        std::vector<float> rises;                       // rise_of: a round thing shows its corners from a certain size on
         VkAccelerationStructureInstanceKHR entry = {};
         SwayPlace sway;
     };
