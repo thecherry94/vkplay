@@ -30,6 +30,7 @@ constexpr float kThinnestInAGap = 0.09f;       //   or 42 if he is in there alre
 constexpr float kThinner = 0.3f;               //   and so quickly, m/s
 constexpr float kSoft = 0.05f;                 // the last centimetres before somebody are soft: there he only
 constexpr float kMakesRoom = 0.08f;            //   makes room, within so many seconds
+constexpr float kSidesteps = 0.4f;             // of the speed with which he wants to get past somebody, to the side
 constexpr float kLate = 0.12f;                 // seconds by which a jump may come too late, or too early
 constexpr float kLongestFall = 4.0f;           // seconds
 constexpr float kStandsStill = 0.25f;          // seconds after which somebody who does not move is like a wall
@@ -446,6 +447,7 @@ void walker_learn(Walker& w, std::span<const WorldRay, kWalkerRays> rays, std::s
 // ---- Moving --------------------------------------------------------------------------
 namespace {
 
+// book-begin: make-room
 // Out of the way of whoever comes closer than that: not only back, or he would be pushed along the whole street, but
 // to the side on which there is less of him. If he comes straight on, to the right.
 void make_room(const Walker& w, vec2& at, float h)
@@ -461,8 +463,14 @@ void make_room(const Walker& w, vec2& at, float h)
     middle /= pieces;
     const vec2 right = {-out.y, out.x};
     const float side = glm::dot(at - middle, right) < -0.02f ? -1.0f : 1.0f;
+    // Whoever wants to get past somebody steps across his own way, and does not only slide along their sleeves.
+    if (const float speed = glm::length(w.wants); speed > 0.1f && glm::dot(out, w.wants) < -0.2f * speed && w.mistake != kBreakNoSidestep) {
+        const vec2 across = vec2(-w.wants.y, w.wants.x);
+        at += (glm::dot(at - middle, across) < -0.02f * speed ? -1.0f : 1.0f) * across * kSidesteps * h;
+    }
     at += (out + side * right) * deep * (1 - left_after(h, kMakesRoom));
 }
+// book-end: make-room
 
 // book-begin: sideways
 // One small step along the ground or through the air, towards where he wants to go: metres per second.
@@ -599,6 +607,7 @@ WalkerFate walker_step(Walker& w, const FlyInput& input, CameraPose& pose, float
     vec2 wish = ahead * input.move.z + right * input.move.x;
     if (const float length = glm::length(wish); length > 1) wish /= length;
     wish *= input.kneel ? kWalkSpeed / 2 : input.fast ? kRunSpeed : kWalkSpeed;
+    w.wants = wish;
 
     w.wants_jump = input.jump && !w.held_jump ? kLate : std::max(w.wants_jump - dt, 0.0f);
     w.held_jump = input.jump;

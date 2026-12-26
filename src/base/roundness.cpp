@@ -74,13 +74,19 @@ float coarse_rise(std::span<const ModelVertex> vertices, std::span<const uint32_
 
 bool may_be_coarse(const MaterialData& m) { return !(m.leaf > 0.0f || m.bare || m.pane > 0.0f || m.clear > 0.0f); }
 
-bool is_coarse(const ModelData& data, const Instance& instance)
+float rise_of(const ModelData& data, uint32_t primitive)
 {
-    const Primitive& p = data.primitives[instance.primitive];
-    if (!may_be_coarse(data.materials[p.material])) return false;
-    const glm::mat3 turned(instance.world);
-    return p.rise * std::max({glm::length(turned[0]), glm::length(turned[1]), glm::length(turned[2])}) >= kCoarseRise;
+    const Primitive& p = data.primitives[primitive];
+    return may_be_coarse(data.materials[p.material]) ? p.rise : 0.0f;
 }
+
+bool rise_shows(float rise, const glm::mat4& world)
+{
+    const glm::mat3 turned(world);
+    return rise * std::max({glm::length(turned[0]), glm::length(turned[1]), glm::length(turned[2])}) >= kCoarseRise;
+}
+
+bool is_coarse(const ModelData& data, const Instance& instance) { return rise_shows(rise_of(data, instance.primitive), instance.world); }
 
 bool say_what_is_coarse(const ModelData& data)
 {

@@ -83,7 +83,7 @@ in the end she must be exactly where the clock says.
 
 `check_people <scene> standing=400` does the same with all people of the town, at places found by chance. Each time somebody stands there for 22 seconds and then walks off. All around are followed: no one comes closer to him than 45 centimetres, no one walks into a wall or into anybody else.
 
-Every third visitor stands, every third walks against the stream and every third runs. And there is a second question. He pushes against somebody for five seconds, walks at them as far as bodies let him, and every other time turns after them. Nobody may stand face to face with him for longer than three seconds. At 587 places it is 1.6 at most.
+Every third visitor stands, every third walks against the stream and every third runs. And there is a second question. He pushes against somebody for five seconds, walks at them as far as bodies let him, and every other time turns after them. Nobody may stand face to face with him for longer than three seconds. At 587 places it is 1.6 at most. (This visitor is a point that gives way to nobody. What that hid is told in [On foot](../09-in-the-world/01-on-foot.md): "Face to face for seven seconds".)
 
 {{code: tools/check_people.cpp#standing-in-the-way}}
 

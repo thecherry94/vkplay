@@ -54,8 +54,9 @@ int main(int argc, char** argv)
     if (kept.places.empty() || hits < 5000 || flat.triangles.size() != placed_triangles(model)) return 1;
     // On edges rounding may decide otherwise.
     if (different > 10) return 1;
-    // And the comparison must notice when one place in ten is wrong by a hand's breadth.
-    for (size_t i = 0; i < kept.places.size(); i += 10) kept.places[i].to_part[3].y += 0.1f;
+    // And the comparison must notice when one place in five is wrong by a hand's breadth. (One in ten was enough until the lane got its crates: the more small things
+    // there are, the fewer rays meet the wrong ones.)
+    for (size_t i = 0; i < kept.places.size(); i += 5) kept.places[i].to_part[3].y += 0.1f;
     const int wrong = differences(flat, kept, low, high, 20000, hits);
     std::printf("with wrong places %d differ\n", wrong);
     return wrong > 40 ? 0 : 1;

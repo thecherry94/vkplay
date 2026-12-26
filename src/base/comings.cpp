@@ -2,6 +2,7 @@
 
 #include "base/accel_plan.h"
 #include "base/log.h"
+#include "base/roundness.h"
 #include "base/vk_util.h"
 
 #include <algorithm>
@@ -58,6 +59,10 @@ bool Comings::create(Gpu& gpu, const ModelData& data, const ComingTargets& to, s
     std::vector<uint32_t> draw_of(data.instances.size(), UINT32_MAX);
     for (uint32_t i = 0; i < to.model.draws.size(); ++i) draw_of[to.model.draws[i].instance] = i;
     const uint32_t first_sway = to.moving.first_instance - to.moving.swaying;
+    // In the tables what rests stands before what sways, and that before what moves. But runs have the numbers of the wishes.
+    uint32_t wishes = 0;
+    for (const NodeData& node : data.nodes) wishes = std::max(wishes, node.reserved);
+    runs_.resize(wishes), patterns_.resize(wishes), hands_before_.resize(wishes), sway_before_.resize(wishes);
     for (; entry < data.nodes.size(); ++entry) {
         const NodeData& node = data.nodes[entry];
         if (!node.reserved) continue;
@@ -78,6 +83,7 @@ bool Comings::create(Gpu& gpu, const ModelData& data, const ComingTargets& to, s
                 if (!things.empty()) p.things.push_back(things[row]);
                 p.draws.push_back(to.model.draws.at(draw_of[row]));
                 p.min.push_back(part.min), p.max.push_back(part.max);
+                p.rises.push_back(rise_of(data, data.instances[row].primitive));
                 if (run.kind == Kind::Sways && row - first_sway < to.skinning.starts.size()) p.ways.push_back(to.skinning.starts[row - first_sway]);
             }
             if (run.kind == Kind::Sways) {
@@ -88,15 +94,16 @@ bool Comings::create(Gpu& gpu, const ModelData& data, const ComingTargets& to, s
             patterns.push_back(std::move(p));
         }
         run.places = ComingPlaces(run.count);
-        hands_before_.push_back(hands);
+        const size_t wish = node.reserved - 1;
+        hands_before_[wish] = hands;
         if (run.kind == Kind::Moves) hands += run.count;
-        sway_before_.push_back(run.kind == Kind::Sways ? static_cast<uint32_t>(std::ranges::find(to.model.sway.places, entry, &SwayPlace::listed) - to.model.sway.places.begin()) : 0u);
+        if (run.kind == Kind::Sways) sway_before_[wish] = static_cast<uint32_t>(std::ranges::find(to.model.sway.places, entry, &SwayPlace::listed) - to.model.sway.places.begin());
         log_info("room for {} things that {}, of {} kinds", run.count, run.kind == Kind::Rests ? "stay where they are" : run.kind == Kind::Sways ? "sway" : "move", run.meshes.size());
         place += run.count, rows += run.count * parts;
         reserved_entry += run.count, reserved_row += run.count * parts;
         entry += run.count - 1;                             // the loop goes on behind it
-        runs_.push_back(std::move(run));
-        patterns_.push_back(std::move(patterns));
+        runs_[wish] = std::move(run);
+        patterns_[wish] = std::move(patterns);
     }
     if (runs_.empty()) return true;
     draw_of_ = std::move(draw_of);
@@ -188,7 +195,8 @@ void Comings::put(const ComingRun& run, uint32_t place, const ComingChange& chan
         if (!change.there) continue;                        // nobody comes here any more, so nobody reads the rest
         GpuInstance object = p.rows[k];
         for (int r = 0; r < 3; ++r) object.world[r] = rows[r];
-        object.material_flags = (object.material_flags & ~(kInstanceMirrored << 24)) | (mirrored ? kInstanceMirrored << 24 : 0u);
+        // What of the flags depends on the place and the size.
+        object.material_flags = (object.material_flags & ~(kInstanceMirrored << 24 | kCoarseMesh)) | (mirrored ? kInstanceMirrored << 24 : 0u) | (rise_shows(p.rises[k], change.world) ? kCoarseMesh : 0u);
         const ModelDraw& like = p.draws[k];
         draw = {.first_index = like.first_index, .index_count = like.index_count, .instance = row + k, .material = like.material, .masked = like.masked, .double_sided = like.double_sided, .mirrored = mirrored};
         world_box(change.world, p.min[k], p.max[k], draw.min, draw.max);

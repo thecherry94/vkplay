@@ -62,20 +62,20 @@ drain has to follow the steam. So where a scene has a street's gust, and nothing
 
 {{code: tools/check_town.cpp#bare}}
 
-In the committed town that is 700 notices, and 184 flags, bicycles and boards. The same print is never closer than 15.3 m. 3 of 264 fronts are bare.
+In the committed town that is 704 notices, and 181 flags, bicycles and boards. The same print is never closer than 15.4 m. 2 of 264 fronts are bare.
 
 Five damages must be noticed: a cleaned street, a bicycle on a kerb that is to stay free, one where somebody looks at fruit, a flag beside them, and the papers of one front hung up at the next one as well.
 
-**What it costs**, RTX 3080, 1920x1080 at `quality=3`, with 23 people in the streets, the median of the differences within four rounds in which both versions took turns:
+**What it costs**, RTX 3080, 1920x1080 at `quality=3`, 72 people in the streets, the same program with both scenes in turns, the median of two rounds:
 
 | | before | dressed | difference |
 |---|---|---|---|
-| the walk down the long street, by day | 6.682 ms | 6.694 ms | +0.020 |
-| the same walk by night, in the rain | 7.003 ms | 7.020 ms | +0.013 |
-| over the square, by day | 6.833 ms | 6.897 ms | +0.037 |
-| over the square, by night | 6.928 ms | 6.954 ms | +0.044 |
+| the walk down the long street, by day | 6.399 ms | 6.428 ms | +0.029 |
+| the same walk by night, in the rain | 7.119 ms | 7.192 ms | +0.073 |
+| over the square, by day | 6.456 ms | 6.471 ms | +0.015 |
+| over the square, by night | 6.852 ms | 6.874 ms | +0.022 |
 
-0.01 ms of that is the pass that lets flags swing. Rounds differ by up to 0.1 ms, so nothing here is much more than noise. Small things are cheap for a renderer that sends rays: it pays for pixels, not for things.
+One per cent of a frame at most, and 14 MiB on the card. 0.01 ms of it is the pass that lets flags swing. Rounds differ by up to 0.1 ms, so the smaller numbers are noise. Small things are cheap for a renderer that sends rays: it pays for pixels, not for things.
 
 ## What went wrong
 

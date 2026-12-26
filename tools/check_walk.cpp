@@ -1,12 +1,14 @@
 // Can one walk in a scene? Several walkers (base/walker.h) go wherever chance sends them, for a long time and always
 // the same way, on the CPU. None may get into a wall, below the ground, or stuck for good.
 //   check_walk <scene.gltf|world.txt> [minutes=60] [seed=1] [break=N] from=x,y,z [from=...] [trace=N after=seconds]
-//   check_walk <scene.gltf> people=1 from=...     one of them among the people of people.txt, who go on walking
+//   check_walk <scene.gltf> people=1 from=... [make_way=1]     one of them among the people of people.txt, who go on walking, or step aside
+//   check_walk <scene.gltf> people=1 into=N [make_way=1] [fast=0]     he runs straight at somebody, at N places: how long is he held up?
 //   check_walk <scene.gltf> walk=<file>       somebody who follows a script (vkplay --walk), and where he is every half second
 //   check_walk <scene.gltf> camera=x,y,z,yaw,pitch path=walk:0,1 frames=120       where vkplay with the same words ends
 // area=x,z,x,z: where they want to go; without it, up to 20 m from where they begin. minutes: of all walkers together. from: where the eyes of one are at the beginning. trace: which of them to print, frame by frame.
 #include "felt_scene.h"
 
+#include "base/going_round.h"
 #include "base/log.h"
 #include "base/people.h"
 #include "base/platform.h"
@@ -107,7 +109,29 @@ struct Mind {
     }
 };
 
-Report walk(Scene& scene, vec3 from, double seconds, uint32_t seed, uint32_t mistake, bool trace, const std::vector<CameraKey>& way, bool people)
+double g_clock = 0;           // clock=: the moment of the people's round in which he begins
+bool g_trace_people = false;   // tell=1: who is close to him, and what they are about to do
+void tell_people(const People& people, const GoingRound& round, double time, const Walker& w)
+{
+    for (size_t n = 0; n < people.persons.size(); ++n) {
+        const Person& p = people.persons[n];
+        const Going& g = round.each[n];
+        const OnWay on = person_on_way(people, p, time + g_clock - g.late);
+        vec3 there = on.at;
+        if (on.way != kNoNode) {
+            const glm::vec4 at = p.ways[on.way](on.ahead);
+            there = vec3(at) + detour_at(g.detours, on.way, on.ahead, p.ways[on.way]) * vec3(std::cos(at.w), 0, -std::sin(at.w));
+        }
+        const float away = glm::distance(vec2(there.x, there.z), vec2(w.feet.x, w.feet.z));
+        if (away > 1.6f) continue;
+        const GoingRound::Mind& m = round.minds[n];
+        std::printf("%6.2f he %.2f %.2f, %.1f m/s | %s %.2f %.2f, %.2f m away, late %.2f brakes %.2f waits %.2f back %.2f still %.2f", time, w.feet.x, w.feet.z, glm::length(vec2(w.velocity.x, w.velocity.z)), p.name.c_str(), there.x, there.z, away, g.late, m.brakes, m.waits, m.back, g.still);
+        for (const Detour& d : g.detours) std::printf(" [%.2f m ahead: %.2f aside, stepped %.2f]", d.middle - on.ahead, d.aside, d.stepped);
+        std::puts("");
+    }
+}
+
+Report walk(Scene& scene, vec3 from, double seconds, uint32_t seed, uint32_t mistake, bool trace, const std::vector<CameraKey>& way, bool people, bool make_way)
 {
     Report report;
     CameraPose pose = {.position = from};
@@ -122,11 +146,21 @@ Report walk(Scene& scene, vec3 from, double seconds, uint32_t seed, uint32_t mis
     int close_for = 0, sunk_for = 0;
     vec3 was = from, last_way = {};
     double turned[6] = {-1, -1, -1, -1, -1, -1};
+    // Whom people go round: himself, as the program does it, once a frame.
+    GoingRound round;
+    std::vector<Going> two_ago, one_ago;
+    if (make_way) round = going_round(*scene.felt.model.animation.people), one_ago = two_ago = round.each;
     for (uint64_t frame = 0; static_cast<double>(frame) * kDt < seconds; ++frame) {
         const double time = static_cast<double>(frame) * kDt;
         auto& slot = asked[frame % 2];
         // The answers show everybody as they were when he asked.
-        if (people && frame >= 2) felt_scene_move(scene.felt, time - 2 * kDt, w.feet, 4);
+        if (make_way) {
+            two_ago = one_ago, one_ago = round.each;
+            const People& everybody = *scene.felt.model.animation.people;
+            vec3 below(0);
+            going_round_step(round, everybody, time + g_clock, visitor_below(everybody, pose.position, below) ? &below : nullptr, mistake);
+        }
+        if (people && frame >= 2) felt_scene_move(scene.felt, time - 2 * kDt + g_clock, w.feet, 4, make_way ? &two_ago : nullptr);
         if (frame >= 2) {
             for (uint32_t i = 0; i < kWalkerRays; ++i) hits[i] = felt_answer(scene.felt, slot[i]);
             walker_learn(w, slot, hits);
@@ -153,6 +187,7 @@ Report walk(Scene& scene, vec3 from, double seconds, uint32_t seed, uint32_t mis
                         glm::distance(vec2(meant.x, meant.z), vec2(w.feet.x, w.feet.z)), glm::length(vec2(w.velocity.x, w.velocity.z)), w.wall_count);
         }
 
+        if (make_way && g_trace_people && frame % 15 == 0) tell_people(*scene.felt.model.animation.people, round, time, w);
         // book-begin: never
         // Trembling: six times back and forth within a second, by more than 5 mm in a frame. A little of it is left where he
         // is wedged in between crooked things and goes on pushing.
@@ -203,7 +238,7 @@ Report walk(Scene& scene, vec3 from, double seconds, uint32_t seed, uint32_t mis
         // book-end: never
         if (people && frame >= 2) {
             // And here they are now. None may be in his eyes.
-            felt_scene_move(scene.felt, time, w.feet, 4);
+            felt_scene_move(scene.felt, time + g_clock, w.feet, 4, make_way ? &round.each : nullptr);
             float closest = 0.4f;
             for (int k = 0; k < 32; ++k) {
                 const float a = static_cast<float>(k) * 0.19634954f;
@@ -229,10 +264,78 @@ Report walk(Scene& scene, vec3 from, double seconds, uint32_t seed, uint32_t mis
     return report;
 }
 
+// He holds "forwards" and comes straight towards somebody who walks, at many places: how long does that hold him up? With people who step aside he must not get past them any
+// later than with people who take no notice of him.
+int run_into(Scene& scene, int times, bool make_way, bool fast, uint32_t mistake)
+{
+    const People& people = *scene.felt.model.animation.people;
+    std::vector<size_t> walkers;
+    for (size_t n = 0; n < people.persons.size(); ++n) if (!people.persons[n].ways.empty() && people.skeletons[people.persons[n].skeleton].legs.size() == 2) walkers.push_back(n);
+    std::vector<double> held;
+    for (int number = 0; number < times; ++number) {
+        std::mt19937 dice(100 + static_cast<uint32_t>(number));
+        const Person& p = people.persons[walkers[dice() % walkers.size()]];
+        const double begin = 1 + 0.01 * (dice() % 14000);
+        const OnWay then = person_on_way(people, p, begin);
+        if (then.way == kNoNode || (!p.ways[then.way].closed && then.ahead + 9 > p.ways[then.way].length)) continue;
+        const glm::vec4 before = p.ways[then.way](then.ahead + 7);
+        const float aside = 0.01f * static_cast<float>(static_cast<int>(dice() % 30) - 15);
+        const vec3 from = vec3(before) + aside * vec3(std::cos(before.w), 0, -std::sin(before.w));
+        const glm::vec4 meets = p.ways[then.way](then.ahead + 2);
+        const vec3 way = glm::normalize((vec3(meets) - from) * vec3(1, 0, 1));
+        CameraPose pose = {.position = from + vec3(0, 1.65f, 0), .yaw = glm::degrees(std::atan2(-way.x, -way.z))};
+        Walker w = walker_begin(pose);
+        w.mistake = mistake;
+        std::array<WorldRay, kWalkerRays> asked[2];
+        std::vector<WorldHit> hits(kWalkerRays);
+        GoingRound round;
+        std::vector<Going> each[2];
+        if (make_way) round = going_round(people);
+        double slow = 0;
+        for (uint32_t frame = 0; frame < 720; ++frame) {
+            const double time = begin + frame * static_cast<double>(kDt);
+            if (make_way) {
+                vec3 below(0);
+                going_round_step(round, people, time, visitor_below(people, pose.position, below) ? &below : nullptr, mistake);
+            }
+            FlyInput input;
+            if (frame >= 2) {
+                felt_scene_move(scene.felt, time - 2 * static_cast<double>(kDt), w.feet, 2.5f, make_way ? &each[frame % 2] : nullptr);
+                for (uint32_t i = 0; i < kWalkerRays; ++i) hits[i] = felt_answer(scene.felt, asked[frame % 2][i]);
+                walker_learn(w, asked[frame % 2], hits);
+                input = {.move = {0, 0, 1}, .fast = fast};
+            }
+            walker_step(w, input, pose, kDt);
+            walker_rays(w, asked[frame % 2]);
+            each[frame % 2] = round.each;
+            // Only what people do counts, not a wall that he has run against.
+            const vec3 there = person_on_way(people, p, time - (make_way ? round.each[static_cast<size_t>(&p - people.persons.data())].late : 0)).at;
+            const float on = glm::dot(w.feet - there, way), away = glm::length((w.feet - there) * vec3(1, 0, 1));
+            const bool full_speed = glm::length(vec2(w.velocity.x, w.velocity.z)) > (fast ? 2.5f : 1.0f);
+            if (away < 1.3f && on < 0.4f && !full_speed) slow += static_cast<double>(kDt);
+            if (on > 0.6f || away > 8) break;
+        }
+        held.push_back(slow);
+        if (slow > 1.5) std::printf("  %d: %s holds him up for %.1f s, from=%.2f,%.2f,%.2f yaw %.1f clock=%.2f\n", number, p.name.c_str(), slow, pose.position.x, pose.position.y, pose.position.z, pose.yaw, begin);
+    }
+    std::ranges::sort(held);
+    if (held.size() < static_cast<size_t>(times) / 2) return std::printf("FAIL only %zu of %d places were any good\n", held.size(), times), 1;
+    double sum = 0;
+    for (const double h : held) sum += h;
+    const bool ok = sum / static_cast<double>(held.size()) < 0.25;
+    std::printf("%s ", ok ? "  ok" : "FAIL");
+    std::printf("%s, people %s: at %zu places he is held up for %.2f s in the mean, %.2f s at the 9th of 10, %.2f s at most\n", fast ? "runs" : "walks", make_way ? "step aside" : "take no notice", held.size(), sum / static_cast<double>(held.size()), held[held.size() * 9 / 10], held.back());
+    return ok ? 0 : 1;
+}
+
 // What app.cpp does without a window, with answers from the CPU.
-int replay(const Scene& scene, CameraPose pose, const CameraPath& path, uint32_t frames, bool trace)
+int replay(Scene& scene, CameraPose pose, const CameraPath& path, uint32_t frames, bool trace, bool people, bool make_way, uint32_t mistake)
 {
     Walker w = walker_begin(pose);
+    w.mistake = mistake;
+    GoingRound round;
+    std::vector<Going> each[2];
+    if (make_way) round = going_round(*scene.felt.model.animation.people);
     std::array<WorldRay, kWalkerRays> asked[2];
     std::vector<WorldHit> hits(kWalkerRays);
     int turns = 0;                      // how often he went back where he had just come from, by more than 5 mm
@@ -241,8 +344,16 @@ int replay(const Scene& scene, CameraPose pose, const CameraPath& path, uint32_t
         const vec3 way = (pose.position - before) * vec3(1, 0, 1);
         turns += frame > 1 && glm::length(way) > 5e-3f && glm::length(last_way) > 5e-3f && glm::dot(way, last_way) < 0;
         before = pose.position, last_way = way;
+        const double time = frame * static_cast<double>(kDt);
+        if (make_way) {
+            const People& everybody = *scene.felt.model.animation.people;
+            vec3 below(0);
+            going_round_step(round, everybody, time + g_clock, visitor_below(everybody, pose.position, below) ? &below : nullptr, mistake);
+            if (g_trace_people && frame % 15 == 0) tell_people(everybody, round, time, w);
+        }
         FlyInput input;
         if (frame >= 2) {
+            if (people) felt_scene_move(scene.felt, time - 2 * kDt + g_clock, w.feet, 4, make_way ? &each[frame % 2] : nullptr);
             for (uint32_t i = 0; i < kWalkerRays; ++i) hits[i] = felt_answer(scene.felt, asked[frame % 2][i]);
             walker_learn(w, asked[frame % 2], hits);
             input = {.move = path.step, .look = {path.degrees, 0}, .fast = path.fast};
@@ -264,6 +375,7 @@ int replay(const Scene& scene, CameraPose pose, const CameraPath& path, uint32_t
             std::printf("\n");
         }
         walker_rays(w, asked[frame % 2]);
+        each[frame % 2] = round.each;
     }
     if (trace) {
         for (uint32_t i = 0; i < w.wall_count; ++i) {
@@ -286,7 +398,7 @@ int replay(const Scene& scene, CameraPose pose, const CameraPath& path, uint32_t
 
 int main(int argc, char** argv)
 {
-    std::map<std::string, double> set = {{"minutes", 60}, {"seed", 1}, {"break", 0}, {"trace", -1}, {"after", 0}, {"frames", 120}, {"people", 0}};
+    std::map<std::string, double> set = {{"minutes", 60}, {"seed", 1}, {"break", 0}, {"trace", -1}, {"after", 0}, {"frames", 120}, {"people", 0}, {"make_way", 0}, {"clock", 0}, {"tell", 0}, {"into", 0}, {"fast", 1}};
     std::vector<vec3> from;
     std::vector<CameraKey> way;
     CameraPose camera;
@@ -310,12 +422,13 @@ int main(int argc, char** argv)
         } else if (set.contains(name) && !value.empty()) set[name] = std::strtod(value.c_str(), nullptr);
         else usage = true;
     }
-    if (usage || from.empty()) {
+    if (usage || (from.empty() && set["into"] == 0)) {
         std::printf("usage: check_walk <scene.gltf> [minutes=60] [seed=1] [break=N] [trace=walker] from=x,y,z [from=x,y,z ...]\n");
         return 2;
     }
     ModelData model;
     const bool people = set["people"] > 0;
+    g_clock = set["clock"], g_trace_people = set["tell"] > 0;
     WorldFile world;                    // several models: the people are those of the first
     if (is_world(argv[1]) ? !world_read(argv[1], VKPLAY_SOURCE_ASSETS, world) || !world_load(world, model, {}) : !model_load(argv[1], model)) return 1;
     if (people && !people_of_model(world.models.empty() ? std::filesystem::path(argv[1]) : world.models.front().file, model, {})) return 1;
@@ -324,7 +437,8 @@ int main(int argc, char** argv)
     Scene scene;
     felt_scene_build(std::move(model), 0, scene.felt);
     std::printf("%zu of %zu objects can be felt\n", scene.felt.model.instances.size(), all);
-    if (path.kind == CameraPath::Kind::Walk) return replay(scene, camera, path, static_cast<uint32_t>(set["frames"]), set["trace"] >= 0);
+    if (set["into"] > 0 && people) return run_into(scene, static_cast<int>(set["into"]), set["make_way"] > 0, set["fast"] > 0, static_cast<uint32_t>(set["break"]));
+    if (path.kind == CameraPath::Kind::Walk) return replay(scene, camera, path, static_cast<uint32_t>(set["frames"]), set["trace"] >= 0, people, people && set["make_way"] > 0, static_cast<uint32_t>(set["break"]));
     for (vec3 p : from) scene.min = glm::min(scene.min, p - vec3(20, 0, 20)), scene.max = glm::max(scene.max, p + vec3(20, 0, 20));
     if (area[2] > area[0]) scene.min = {area[0], 0, area[1]}, scene.max = {area[2], 0, area[3]};
 
@@ -334,7 +448,7 @@ int main(int argc, char** argv)
     const double each = way.empty() ? set["minutes"] * 60 / static_cast<double>(from.size()) : way.back().seconds + 0.5;
     for (size_t i = 0; i < from.size(); ++i) {
         threads.emplace_back([&, i, seed = static_cast<uint32_t>(set["seed"]) * 100 + static_cast<uint32_t>(i), mistake = static_cast<uint32_t>(set["break"]), trace = static_cast<int>(set["trace"]) == static_cast<int>(i)] {
-            reports[i] = walk(scene, from[i], each, seed, mistake, trace, way, people);
+            reports[i] = walk(scene, from[i], each, seed, mistake, trace, way, people, people && set["make_way"] > 0);
         });
     }
     for (std::thread& t : threads) t.join();

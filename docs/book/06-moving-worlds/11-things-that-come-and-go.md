@@ -9,7 +9,7 @@ A game does little else. A bottle is thrown and lies there in splinters, a car a
 {{figure: figures/06-things.png}}
 
     vkplay --model assets/models/night_alley/night_alley_moving.gltf --camera 0.15,1.62,4,0,-12 --frames 120 --set renderer=2 --set upscaler=3 --set quality=1 \
-        --set time_of_day=14 --set wind=1 --set exposure=1 --things tests/things/come_and_go.txt --screenshot things.png
+        --set time_of_day=14 --set wind=1 --set auto_exposure=1 --set local_tone=0.5 --things tests/things/come_and_go.txt --screenshot things.png
 
 ## The idea
 
@@ -21,12 +21,12 @@ And **changes are collected**. A top level is built from all objects of the scen
 
 ## The details
 
-**The price.** RTX 3080, 1920x1080, `quality=3`, a frame in which something changes compared with one in which nothing does:
+**The price.** RTX 3080, 1920x1080, `quality=3`. Ten times a second so many drums come, or go again. The slowest frames but for one in twenty take so much longer than without them:
 
-| | one thing | a hundred | 10,000 |
+| | one thing | a hundred | 5000 |
 |---|---|---|---|
-| lane, 900 objects | +0.1 ms | +0.1 | +0.7 |
-| town, 26,000 | +0.3 ms | +0.3 | +0.7 |
+| lane, 900 objects | +0.1 ms | +0.0 | +0.4 |
+| town, 26,000 | +0.2 ms | +0.2 | +0.5 |
 | the town in the open land, 310,000 | +0.9 ms | +0.9 | +1.4 |
 
 It is paid in two frames that follow each other, for each frame in flight has a top level of its own. A game that cannot wait says `now`. Then it is this frame, whatever it costs.
@@ -73,7 +73,13 @@ And the entries of the top level:
 
 **With one** (tests `things_gpu_*`): two scripts end with the same things in the same places. In one of them they have stood there since the first frame. In the other five drums stand in the way first, a cloth hangs there and is taken away, a rope wanders. The last pictures must agree **to the last bit**, drawn triangle by triangle, by rays, with path-traced light and by the reference, although nearly every number is another one.
 
+**Against the file** (tests `things_gpu_file_*`): both of these scripts take the same way into the tables. A mistake that everybody makes who comes would be in both pictures, and they would agree. So a small program writes a glTF file that has the same things as ordinary objects, and that picture has to have the same bits as well.
+
 ## What went wrong
+
+**Two witnesses who had talked to each other.** The first tests compared a scene in which things came late with one in which they came in the first frame. All of them passed, and yet there was a mistake in it. [Round things from few triangles](../03-first-rays/05-round-things-from-few-triangles.md) get a mark, and whether they need it depends on their size. The pattern was made at size 1, so a drum of 40 % carried the mark of a large one. Both scripts did it equally wrong. It was found by reading the code once more. Even against the file the lane looked the same, since no sun falls on that drum. Only a pillar 15 mm thick in the sun of our test scene showed it: with the mistake its picture differs from that of the file, without it every bit agrees.
+
+**Runs with the wrong names.** Whoever reserves runs gets them back by number, in the order of the wishes. That is what the comment said. The code numbered them in the order of the table, where what rests stands before what sways. Our own scripts named them in just that order and noticed nothing; the first one who used it from outside did, at once. Now the scripts begin with what moves.
 
 **The rest that began too early.** At first a place began to rest when somebody removed the thing. But a change may wait for a tenth of a second until it is made for all, and until then the old rows are in use. A place given out again in the meantime would have had two tenants. It was found before it ever ran, by asking for each number who could still know it. Since then leaving and being emptied are two steps, and the test knows both.
 

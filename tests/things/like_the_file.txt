@@ -1,0 +1,9 @@
+# For the comparison with a scene that has the same things in its file (into_the_file.py). Only meshes that lie around their own origin: others would hang outside the lane,
+# and the regions of the lamps would grow by them.
+run sways 2 door_cloth
+run rests 5 drum cover
+at 0 small comes drum -0.55 0.02 2.3 20 0.4
+at 0 one comes drum 0.45 0.02 1.6 20
+at 0 large comes drum 0.9 0.02 -1 75 2.5
+at 0 lid comes cover 0.45 0.47 1.6 65
+at 0 cloth comes door_cloth -0.2 1.2 0.2 10 1 1
