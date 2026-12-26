@@ -59,7 +59,17 @@ The damages `off_wall`, `in_air`, `across` and `open` must each be noticed. `wor
 
 The plain land, without a town, keeps every byte.
 
-@@COST@@
+**What it costs.** By day, RTX 3080, 1920×1080 out of 960×540 paths; the mean of two rounds of 300 frames each, both worlds taking turns:
+
+| | before | with outskirts |
+|---|---|---|
+| first road, 50 m before the street | 6.67 ms | 6.78 |
+| first road, 15 m | 7.04 ms | 7.14 |
+| a garden gate beside it | 6.42 ms | 6.59 |
+| second road, 50 m | 6.36 ms | 6.82 |
+| second road, 15 m | 6.47 ms | 6.87 |
+
+The second road pays more than the first, nearly all of it for the paths. Why, nobody has looked into yet. All three roads together bring 12,000 objects, of 337,000, and 32 MiB, of 3326.
 
 ## What went wrong
 
