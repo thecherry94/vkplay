@@ -60,6 +60,7 @@ struct MaterialData {
     glm::vec3 leaf_tint = glm::vec3(1.0f);    //   in the base colour times this
     bool bare = false;                        // it has no skin that mirrors, whatever the angle (KHR_materials_specular, 0): a meadow far away
     int tex_base_color = -1, tex_metal_rough = -1, tex_normal = -1, tex_occlusion = -1, tex_emissive = -1;   // -1: none
+    bool operator==(const MaterialData&) const = default;
 };
 
 // A run of triangles with one material. Indices count from first_vertex.
