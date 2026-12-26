@@ -116,7 +116,7 @@ Farm along_the_way(int house, int barn)
 // Two that are no farms. The square: a lime tree older than all houses, water, a board, the stop of the bus.
 Farm square()
 {
-    return {.plot = {{0.9f, -13.5f}, {15.5f, 12.5f}}, .lawn = {{0.9f, -13.5f}, {15.5f, 12.5f}}, .houses = {}, .barns = {}, .sheds = {}, .gravel = {{{0, -11.5f}, {12.4f, 8.6f}}}, .paths = {}, .gardens = {}, .ways = {{{0, 0}, {5, 0}}, {{5, 0}, {5, -8}}, {{5, -8}, {2, -9}}, {{5, 0}, {7.2f, 0.8f}}, {{5, 0}, {5, 6}}, {{5, -4}, {10.2f, -6}}},
+    return {.plot = {{0.9f, -13.5f}, {15.5f, 12.5f}}, .lawn = {{0.9f, -13.5f}, {15.5f, 12.5f}}, .houses = {}, .barns = {}, .sheds = {}, .gravel = {{{0, -11.5f}, {9.0f, 8.4f}}, {{6, -9.2f}, {12.5f, -2.6f}}, {{5, -4}, {10.9f, 4.6f}}}, .paths = {}, .gardens = {}, .ways = {{{0, 0}, {5, 0}}, {{5, 0}, {5, -8}}, {{5, -8}, {2, -9}}, {{5, 0}, {7.2f, 0.8f}}, {{5, 0}, {5, 6}}, {{5, -4}, {10.2f, -6}}},
             .borders = {}, .gates = {}, .things = {{What::OldLime, {8.6f, 1.2f}, 15}, {What::RoundBench, {8.6f, 1.2f}, 0}, {What::Trough, {11.4f, -6.2f}, -90}, {What::Board, {5.6f, 7.6f}, -110}, {What::Shelter, {3.0f, -10.2f}, -90}, {What::StopSign, {1.0f, -7.6f}, -90}}, .flowers = {}, .apples = {}, .open = true};
 }
 // The churchyard, counted from the middle of the church: X to the choir, Z to the south.
@@ -232,7 +232,7 @@ float in_yard(const Farm& f, vec2 p)
 {
     const float gravel = in_any(f.gravel, p), path = in_any(f.paths, p);
     if (std::max(gravel, path) < -2) return -2;
-    const float worn = 0.38f * noise2(p / 1.9f, 0, 0, 840) + 0.16f * noise2(p / 0.55f, 0, 0, 841);
+    const float worn = 0.55f * noise2(p / 5.3f, 0, 0, 839) + 0.38f * noise2(p / 1.9f, 0, 0, 840) + 0.16f * noise2(p / 0.55f, 0, 0, 841);
     return std::max(std::min(gravel + worn, -0.45f - in_any(f.gardens, p)), path + 0.10f * noise2(p / 0.7f, 0, 0, 856));
 }
 bool in_shed(const Farm& f, vec2 p) { return std::ranges::any_of(f.sheds, [&](const Farm::Roof& r) { return inside(around(r.at + vec2(std::sin(glm::radians(r.turn)), std::cos(glm::radians(r.turn))) * (r.deep / 2), r.turn, r.wide, r.deep), p) > 0; }); }
@@ -574,7 +574,7 @@ bool write_life(const std::filesystem::path& dir)
     life += std::format("person mouser cat\n  tint 0.42 0.40 0.38\n  from {} {:.0f}\n  stands sit_wash sit_look\n  walks{}\n  stands sit_look\n  walks{}\n", place_text(on(farm, {17.0f, -9.4f})), farm.spot.turn + 160,
                         along({{17.0f, -9.4f}, {17.6f, -6.5f}, {19.6f, -3.6f}, {21.6f, -2.2f}}), along({{21.6f, -2.2f}, {20.2f, -4.6f}, {18.2f, -7.6f}, {17.0f, -9.4f}}));
     const vec2 wall = yard.spot.ground({21, 2.4f});
-    life += std::format("person watcher cat\n  tint 1.5 0.85 0.45\n  from {} {:.0f}\n  stands sit_look sit_still sit_wash\n", place_text({wall.x, mesh_height(wall) + 0.99f, wall.y}), yard.spot.turn - 90);
+    life += std::format("person watcher cat\n  tint 1.10 0.84 0.62\n  from {} {:.0f}\n  stands sit_look sit_still sit_wash\n", place_text({wall.x, mesh_height(wall) + 0.99f, wall.y}), yard.spot.turn - 90);
 
     // From plan to plan, each point with the farm that it is counted from.
     std::vector<vec3> way;
