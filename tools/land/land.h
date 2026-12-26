@@ -152,6 +152,7 @@ vec3 field_color(vec2 at);
 
 inline constexpr float kNearCover = 1600, kFarCover = 13400;    // metres that the pictures of the land from above are wide
 void grounds();
+inline int g_ground_mesh = 0;               // which mesh of the file it is
 MeshData track_mesh();
 float on_track_mesh(const Beside& b);       // how high its triangles are there, for what lies on them
 

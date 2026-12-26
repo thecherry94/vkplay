@@ -6,6 +6,7 @@
 namespace {
 
 constexpr float kHangsOver = 0.25f;
+constexpr float kGroundCell = 8;             // metres
 
 uint64_t scrambled(uint64_t x)
 {
@@ -189,6 +190,55 @@ glm::vec2 growth_step(glm::vec2 last, glm::vec2 eye, float metres_a_second)
     if (glm::distance(last, eye) <= step) return last;
     return glm::round(eye / 0.5f) * 0.5f;
 }
+
+// book-begin: growth-ground
+float GrowthGround::operator()(glm::vec2 at) const
+{
+    const glm::vec2 cell = glm::floor((at - corner) / kGroundCell);
+    if (!(cell.x >= 0 && cell.y >= 0 && cell.x < static_cast<float>(cells.x) && cell.y < static_cast<float>(cells.y))) return 0;
+    const size_t c = static_cast<size_t>(cell.y) * static_cast<size_t>(cells.x) + static_cast<size_t>(cell.x);
+    float highest = -INFINITY;
+    for (uint32_t i = first[c]; i < first[c + 1]; ++i) {
+        const glm::vec3 *const t = &corners[size_t{in_cell[i]} * 3], a = t[1] - t[0], b = t[2] - t[0];
+        const glm::vec2 p = at - glm::vec2(t[0].x, t[0].z);
+        const float area = a.x * b.z - a.z * b.x, u = (p.x * b.z - p.y * b.x) / area, v = (a.x * p.y - a.z * p.x) / area;
+        if (u >= -1e-4f && v >= -1e-4f && u + v <= 1 + 2e-4f) highest = std::max(highest, t[0].y + u * a.y + v * b.y);
+    }
+    return std::isfinite(highest) ? highest : 0;
+}
+
+GrowthGround growth_ground(const GrowthMap& map, const ModelData& data, uint32_t mesh, const glm::mat4& place)
+{
+    GrowthGround ground = {.corner = glm::vec2(map.corner), .cells = map.pieces * (kGrowthPiece / static_cast<int>(kGroundCell))};
+    const auto each_cell = [&](size_t triangle, const auto& f) {
+        const glm::vec3* const t = &ground.corners[triangle * 3];
+        const glm::vec2 low = glm::min(glm::vec2(t[0].x, t[0].z), glm::min(glm::vec2(t[1].x, t[1].z), glm::vec2(t[2].x, t[2].z))), high = glm::max(glm::vec2(t[0].x, t[0].z), glm::max(glm::vec2(t[1].x, t[1].z), glm::vec2(t[2].x, t[2].z)));
+        const glm::ivec2 from = glm::ivec2(glm::clamp(glm::floor((low - ground.corner) / kGroundCell), glm::vec2(0), glm::vec2(ground.cells))), to = glm::ivec2(glm::clamp(glm::floor((high - ground.corner) / kGroundCell), glm::vec2(-1), glm::vec2(ground.cells - 1)));
+        for (int z = from.y; z <= to.y; ++z) for (int x = from.x; x <= to.x; ++x) f(static_cast<size_t>(z) * static_cast<size_t>(ground.cells.x) + static_cast<size_t>(x));
+    };
+    for (uint32_t p = 0; p < data.meshes[mesh].primitive_count; ++p) {
+        const Primitive& part = data.primitives[data.meshes[mesh].first_primitive + p];
+        for (uint32_t i = 0; i + 2 < part.index_count; i += 3) {
+            glm::vec3 c[3];
+            for (uint32_t k = 0; k < 3; ++k) c[k] = place * glm::vec4(data.vertices[part.first_vertex + data.indices[part.first_index + i + k]].position, 1);
+            const glm::vec3 a = c[1] - c[0], b = c[2] - c[0];
+            if (!(std::abs(a.x * b.z - a.z * b.x) > 1e-6f)) continue;         // it stands upright
+            ground.corners.insert(ground.corners.end(), c, c + 3);
+            bool inside = false;
+            each_cell(ground.corners.size() / 3 - 1, [&](size_t) { inside = true; });
+            if (!inside) ground.corners.resize(ground.corners.size() - 3);
+        }
+    }
+    ground.first.assign(static_cast<size_t>(ground.cells.x) * static_cast<size_t>(ground.cells.y) + 1, 0);
+    const size_t triangles = ground.corners.size() / 3;
+    for (size_t t = 0; t < triangles; ++t) each_cell(t, [&](size_t c) { ++ground.first[c + 1]; });
+    for (size_t c = 1; c < ground.first.size(); ++c) ground.first[c] += ground.first[c - 1];
+    ground.in_cell.resize(ground.first.back());
+    std::vector<uint32_t> next(ground.first.begin(), ground.first.end() - 1);
+    for (size_t t = 0; t < triangles; ++t) each_cell(t, [&](size_t c) { ground.in_cell[next[c]++] = static_cast<uint32_t>(t); });
+    return ground;
+}
+// book-end: growth-ground
 
 glm::mat4 growth_stands(const GrowthMap& map, const GrownSquare& square, const std::function<float(glm::vec2)>& ground, int mistake)
 {

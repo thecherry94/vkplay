@@ -18,9 +18,9 @@ constexpr float kFarthest = 100'000, kMostTall = 8, kMostReach = 1000;
 struct Head {
     std::array<char, 8> sign;
     glm::ivec2 corner, pieces;
-    uint32_t kinds, meshes, mixed, things;
+    uint32_t kinds, meshes, mixed, things, ground, unused;
 };
-static_assert(sizeof(Head) == 40 && sizeof(GrowthKind) == 76 && sizeof(GrowthThing) == 64 && std::is_trivially_copyable_v<GrowthKind>);
+static_assert(sizeof(Head) == 48 && sizeof(GrowthKind) == 76 && sizeof(GrowthThing) == 64 && std::is_trivially_copyable_v<GrowthKind>);
 
 glm::ivec2 corners(glm::ivec2 pieces, int every) { return pieces * (kGrowthPiece / every) + 1; }
 size_t count(glm::ivec2 n) { return static_cast<size_t>(n.x) * static_cast<size_t>(n.y); }
@@ -117,6 +117,7 @@ std::string growth_problem(const GrowthMap& map, size_t meshes)
             if (!(t.sways >= 0 && t.sways <= 4) || !(t.reach > 0 && t.reach <= kMostReach)) return bad("impossible numbers");
         }
     }
+    if (map.ground >= meshes) return "it stands on a mesh that is not there";
     for (const uint32_t mesh : map.meshes) if (mesh >= meshes) return std::format("mesh {} of {}", mesh, meshes);
     for (size_t i = 0; i < map.kinds.size(); ++i) {
         const GrowthKind& k = map.kinds[i];
@@ -146,7 +147,7 @@ std::vector<uint8_t> growth_bytes(const GrowthMap& map)
         out.insert(out.end(), bytes, bytes + many * sizeof(*from));
     };
     const Head head = {kSign, map.corner, map.pieces, static_cast<uint32_t>(map.kinds.size()), static_cast<uint32_t>(map.meshes.size()),
-                       static_cast<uint32_t>(map.cells.size() / (kGrowthPiece * kGrowthPiece)), static_cast<uint32_t>(map.things.size())};
+                       static_cast<uint32_t>(map.cells.size() / (kGrowthPiece * kGrowthPiece)), static_cast<uint32_t>(map.things.size()), map.ground, 0};
     put(&head, 1);
     put(map.kinds.data(), map.kinds.size()), put(map.meshes.data(), map.meshes.size()), put(map.piece.data(), map.piece.size());
     put(map.cells.data(), map.cells.size()), put(map.tall.data(), map.tall.size()), put(map.lean.data(), map.lean.size());
@@ -164,7 +165,7 @@ std::string growth_parse(std::span<const uint8_t> bytes, GrowthMap& out)
     if (head.pieces.x < 1 || head.pieces.y < 1 || head.pieces.x > kMostPieces || head.pieces.y > kMostPieces || head.kinds > kMostKinds || head.meshes > kMostMeshes || head.mixed > count(head.pieces) || head.things > kMostThings) {
         return "impossible sizes";
     }
-    GrowthMap map = {.corner = head.corner, .pieces = head.pieces};
+    GrowthMap map = {.corner = head.corner, .pieces = head.pieces, .ground = head.ground};
     // Every size is known to be small now, so their sum cannot overflow.
     const auto take = [&](auto& to, size_t many) {
         const size_t size = many * sizeof(to[0]);

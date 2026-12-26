@@ -3,6 +3,8 @@
 //   test_growth            all of it, and whether each deliberate mistake is noticed
 #include "base/growth.h"
 
+#include <glm/gtc/matrix_transform.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -10,7 +12,7 @@
 #include <random>
 #include <string>
 
-using glm::vec2;
+using glm::vec2, glm::mat4;
 
 namespace {
 
@@ -227,6 +229,28 @@ void test_steps()
     CHECK(growth_step({0, 0}, {3.5f, 0}, 30) == vec2(0, 0) && growth_step({0, 0}, {4.5f, 0}, 30) == vec2(4.5f, 0), "wrong steps in a car");
 }
 
+// Ground of uneven triangles, and heights asked for at places by chance.
+void test_ground()
+{
+    const GrowthMap map = made_up();
+    ModelData data;
+    const mat4 place = glm::translate(mat4(1), {5, -2, 3});
+    const auto at = [&](int i, int j) { return vec2(kCorner) - 40.0f + 7.3f * vec2(i, j) + 1.5f * vec2(std::sin(static_cast<float>(i * j)), std::cos(static_cast<float>(i + 2 * j))); };
+    constexpr int kRow = 120;
+    for (int j = 0; j <= kRow; ++j) for (int i = 0; i <= kRow; ++i) data.vertices.push_back({.position = {at(i, j).x - 5, ground(at(i, j)) + 2, at(i, j).y - 3}});
+    for (uint32_t j = 0; j < kRow; ++j) for (uint32_t i = 0; i < kRow; ++i) { const uint32_t a = j * (kRow + 1) + i, c = a + kRow + 1; data.indices.insert(data.indices.end(), {a, c, c + 1, a, c + 1, a + 1}); }
+    data.primitives.push_back({.index_count = static_cast<uint32_t>(data.indices.size()), .vertex_count = static_cast<uint32_t>(data.vertices.size())});
+    data.meshes.push_back({.first_primitive = 0, .primitive_count = 1});
+    const GrowthGround found = growth_ground(map, data, 0, place);
+    float worst = 0;
+    for (int i = 0; i < 20000; ++i) {
+        const vec2 p = vec2(kCorner) + vec2(static_cast<float>(i * 37 % 7680), static_cast<float>(i * 101 % 7680)) / 10.0f;
+        worst = std::max(worst, std::abs(found(p) - ground(p)));
+    }
+    CHECK(worst < 0.09f, "the ground is %.3f m off", worst);              // what triangles of seven metres leave of these hills
+    CHECK(found(vec2(kCorner) - 5.0f) == 0, "ground outside of the map");
+}
+
 void test_files()
 {
     const GrowthMap map = made_up();
@@ -247,7 +271,7 @@ void test_files()
     int refused = 0, used = 0;
     for (int i = 0; i < 3000; ++i) {
         std::vector<uint8_t> hurt = bytes;
-        const size_t head = std::min<size_t>(bytes.size(), 40 + map.kinds.size() * sizeof(GrowthKind) + map.meshes.size() * 4 + map.piece.size() * 4);
+        const size_t head = std::min<size_t>(bytes.size(), 48 + map.kinds.size() * sizeof(GrowthKind) + map.meshes.size() * 4 + map.piece.size() * 4);
         for (uint32_t k = 0; k < 1 + rng() % 3; ++k) hurt[(rng() % 4 ? rng() % head : rng() % hurt.size())] = static_cast<uint8_t>(rng());
         if (rng() % 10 == 0) hurt.resize(rng() % hurt.size());
         GrowthMap read;
@@ -267,7 +291,7 @@ void test_files()
 
 int main()
 {
-    test_squares(0), test_wheels(), test_steps(), test_files();
+    test_squares(0), test_wheels(), test_steps(), test_ground(), test_files();
     if (g_wrong > 0) return std::printf("%d wrong\n", g_wrong), 1;
     for (const int mistake : {kBreakGrowsTwice, kBreakOverRoads, kBreakOtherBlades, kBreakGrowsLevel}) {
         g_quiet = true, g_wrong = 0;

@@ -138,6 +138,7 @@ bool write_growth(const std::filesystem::path& dir)
         things.push_back(thing_of(place, found->second, sways, reach));
     });
     growth_put(map, std::move(things));
+    map.ground = static_cast<uint32_t>(g_ground_mesh);
     if (const std::string wrong = growth_problem(map, static_cast<size_t>(file().mesh_count)); !wrong.empty()) {
         std::printf("make_land: the map of what grows is wrong: %s\n", wrong.c_str());
         return false;

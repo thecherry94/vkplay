@@ -53,6 +53,7 @@ struct GrowthMap {
     std::vector<glm::i8vec2> lean;              // likewise, (pieces.x * 4 + 1) in a row; 127: a metre aside for each metre of height
     std::vector<GrowthThing> things;            // sorted by the piece they stand in
     std::vector<uint32_t> first_thing;          // for each piece where its own begin, and at the end how many there are
+    uint32_t ground = 0;                        // the mesh on which all of it stands, in the order of the model's file
     float farthest = 0;                         // the largest reach of all things; not in the file
 
     bool empty() const { return pieces.x == 0; }

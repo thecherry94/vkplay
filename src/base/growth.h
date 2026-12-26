@@ -3,6 +3,7 @@
 #pragma once
 
 #include "base/growth_map.h"
+#include "base/model_data.h"
 
 #include <functional>
 #include <vector>
@@ -51,6 +52,19 @@ GrowthChange growth_change(const std::vector<GrownSquare>& before, const std::ve
 
 // Where the eye is taken to be: it goes on in steps, and between two of them nothing changes. `last`: what this returned before.
 glm::vec2 growth_step(glm::vec2 last, glm::vec2 eye, float metres_a_second);
+
+// How high the ground is that is drawn, for whatever stands on it: the triangles of one mesh, sorted into squares of eight metres.
+struct GrowthGround {
+    glm::vec2 corner = {};
+    glm::ivec2 cells = {};
+    std::vector<uint32_t> first, in_cell;       // for each cell where its triangles begin, and at the end how many there are; their numbers
+    std::vector<glm::vec3> corners;             // three for each triangle, in the world
+
+    // Of the highest triangle there; 0 where there is none.
+    float operator()(glm::vec2 at) const;
+};
+// `place`: where the mesh stands. Only what lies within the map is kept.
+GrowthGround growth_ground(const GrowthMap& map, const ModelData& data, uint32_t mesh, const glm::mat4& place);
 
 // How a square is placed: on the ground, whose height is asked for at the middles of its sides, upright, as tall as the map says and leaning with it.
 glm::mat4 growth_stands(const GrowthMap& map, const GrownSquare& square, const std::function<float(glm::vec2)>& ground, int mistake = 0);
