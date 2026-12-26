@@ -296,6 +296,8 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `rt_metal_bounces` (5): so many more surfaces for paths that go from metal to metal; without them metal vessels are black inside (tests `realtime_*metals*`).
 - `films.py film <name> --copies N --seeds K` and `films.py noise`: the noise an eye sees, without a truth.
 - Mesa's driver for the processor crashes at the second texture read with a non-uniform number in a pixel shader: read in a loop.
+  It also crashes with `renderer=1` and `fast=0` in scenes with textures (`yard` is enough; seen 2026-12-26, older than that): a read from address 16, so perhaps a table the scene does not have, read in spite of its condition. `fast=1`, or `fast_triangles`, `fast_cones` or `fast_groups` alone, avoid it. And with
+  `renderer=2 denoise=0` it leaves white spots in the lowest five rows. The RTX 3080 shows neither.
 - `cmake -DBASE=<checkout before> -P scripts/same-pictures.cmake`: does a change leave other scenes alone, bit for bit?
 - `scripts/dev.sh shell python3 -B tools/measure/same_models.py before=build/before now=build/linux-release --damaged 3000`: the same question for the loader: what it makes of every glTF file here and of 3000 damaged ones, and
   each warning and refusal word for word. `build/before` needs `model_sums`. Three to five minutes, most of them for the town and what was downloaded.
