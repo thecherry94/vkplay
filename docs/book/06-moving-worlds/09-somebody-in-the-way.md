@@ -46,7 +46,7 @@ And there are the others. A detour takes up to eight seconds, and meanwhile some
 
 **Steps have a length.** In a bend the inner side is shorter. A detour to the inside squeezes the steps, one to the outside stretches them. Up to 30 per cent less and 35 per cent more is allowed. Beyond that it counts as no room.
 
-**Two who talk** know where the other one is. If a detour would push one of them into the other, the other gets one as well, just as wide. Its price counts for both, so he is often passed on the other side. And if one has to stop both do, in the same moment and for the same
+**Two who talk** know where the other one is. If a detour would push one of them into the other, the other gets one as well, just as wide. Its price counts for both, so he is often passed on the other side. Or, if he stands just between them, one passes him on the left and one on the right. And if one has to stop both do, in the same moment and for the same
 time. They must not differ by half a second: where their way turns, one walks behind the other, and then a second is a metre.
 
 **Waiting.** Somebody who stops lets the foot in the air come down first, if there is time for that. The clock of their legs runs out within 0.4 seconds. Their arms and head then leave the walk and follow somebody who stands and looks about. When he is gone they go on, and are late. They do not
@@ -96,6 +96,9 @@ into her daughter. The mean of a whole second is right.
 
 **The checker was wrong, too.** After that, pairs still came as close as 24 centimetres, in the check. All their detours were right. The check compared where one of them *was* with where the other one *would have been without a detour*. We had looked for the fault in the engine for three rounds. A
 check is a program like any other, and here it was the younger one.
+
+**A film that showed nothing.** For the first film he stood between two streams of people, and "today" and "new" could not be told apart: everybody passed him by 60 centimetres anyway. It takes somebody who really stands in the way. In the second film a woman walks into his face, and two men who talk carry him along between them for
+a second. That is what the new version has to be compared with.
 
 **Too short a look at the others.** One case out of 400 places remained: a girl swung out by more than a metre into those who came towards her, because only people within 8 metres had been asked. She needed 8 seconds for it, and so did they.
 

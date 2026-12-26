@@ -92,6 +92,11 @@ town fit into 150 seconds. So a program can follow everybody for 150 seconds and
 **From twenty to seventy.** At first there were 21. That was enough for a film of the long street and not for somebody who stands in it: he saw five people, and then nobody for a while. Now 70 are out by day and 60 when it rains. They walk down the street and up again, cross the square, sit on benches and at the stalls,
 talk in twos and threes, wait for the laundry. Nobody can keep the plan of 70 people in their head, so a program writes it (`tools/people/street.py`). A person decides *what* people do and where. The program decides what is only arithmetic: when each of them begins, so that nobody meets, and who has which body.
 
+{{figure: figures/06-street-by-day.png}}
+
+    vkplay --model assets/models/town/town.gltf --camera 38,1.7,-64,0,3 --frames 240 --set people=1 --set time_of_day=14
+        --screenshot out/day.png                         (and the settings of scripts/show.sh town-day)
+
 **Nobody twice.** Thirty bodies for seventy people means that most are there two or three times. One of them may wear another jacket, other trousers and other hair (a dye is a colour times the picture), but a face is known again. How far away? We say up to 12 metres, where a head is 27 pixels high, and somebody
 with the same clothes up to 25. And two of the thirty have the face of another one, below another cap or other hair, so there are 28 faces.
 
