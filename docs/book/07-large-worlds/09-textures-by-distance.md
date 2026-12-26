@@ -30,7 +30,16 @@ side by side, up to 16, each as fine as the loose direction wants. And a tenth o
 
 **A budget.** All textures together get a fixed amount of memory. If the wishes do not fit, all of them get one level less, and one more, until they do. That way everything is a bit blurred instead of some things very much. Textures that nobody needs so fine any more go after four seconds at the earliest: whoever turns back at once finds everything as it was.
 
-**What is always there.** The levels up to 64 texels, 5 KB for each texture, are there from the start and never go. So the world opens with those alone, and gets sharp within the first seconds. Leaves and fences stay whole at all times, because rays look for their holes in the finest level.
+**What is always there.** The levels up to 64 texels, 5 KB for each texture, are there from the start and never go. So the world opens with those alone, and gets sharp within the first seconds.
+
+{{figure: figures/07-textures-first-look.png}}
+
+    vkplay --model assets/downloaded/town_person/town_person.gltf --flight assets/models/town/walk.txt --size 1280x720 --set time_of_day=14 \
+        --set renderer=2 --set upscaler=3 --set quality=3 --set stream=2 --frames 16 --screenshot first-look.png
+
+(The computer must not have read the files of the cache before, or everything is there at once. The picture on the right has `stream=0`.)
+
+Leaves and fences stay whole at all times, because rays look for their holes in the finest level.
 
 **Who walks takes a box along.** People move, and the box of where they stood when the scene was loaded says nothing. Whoever draws them knows a box for each part in every frame anyway, and the thread that thinks gets those along with the question. They are made 2 metres larger all round, since somebody who walks is elsewhere by the time a texture arrives.
 
@@ -51,6 +60,8 @@ Each of the two therefore has a table of its own. The order is:
 **Reading half a file.** In our [cache](../02-real-scenes/11-lean-scene-data.md) the smallest level has always come first. So the coarse part of a texture is the beginning of its file, one short read. Its checksum was one for the whole texture, though, and of no use for a part. Now each level has one of its own as well.
 
 ## In our code
+
+It is on by itself in a window, if all textures together would take more than 300 MiB. A small scene would gain nothing, and from a cold disk one would see a blur for nothing. To know the sum the coarse levels are read first, and if it is small, the rest right after them. Without a window it is off, so that pictures stay the same (`--set stream=0..3`, `texture_memory`).
 
 What is wanted, plain arithmetic without a card or a disk:
 
@@ -82,6 +93,18 @@ And the moment of the exchange:
 
 A picture must not depend on how fast somebody's disk is. So without a window every frame waits until all that was ordered has been read. That is the one exception from "nobody ever waits", and `stream=2` turns it off, for measuring.
 
+**What it costs and what it saves.** Three quarters of the town in the open land, 1920x1080, `quality=3`, RTX 3080, two rounds each:
+
+| | all textures | fetched |
+|---|---|---|
+| on foot: median, slowest frame of the card | 7.14 ms, 11.3 | 6.95 ms, 11.4 |
+| by car, 108 km/h | 6.69 ms, 9.9 | 6.66 ms, 10.1 |
+| memory of the card that the program holds | 3154 MiB | 2898 MiB |
+
+The stream never took more than 1.7 ms of the thread that draws. When everything had arrived once, no texture was too coarse for the place where the camera was, at 882 looks on foot and 890 by car. And from a disk whose files were not in the computer's memory everything had arrived after 4 seconds on foot and 2 by car, and nothing was late afterwards either.
+
+**How fast may one move?** By car 9 textures are exchanged in a second, with 0.64 MiB each, and in a flight at 360 km/h 24. Our hard disk can bring about 60 in a second (12 ms to find a file, then 132 MB/s). So things should be late from about 200 metres a second on. An SSD would bring 700, but the stream orders 160 in a second at most, so with one it is some 600 metres a second. These speeds are calculated, not driven, and a place full of pictures that nobody has seen yet asks for more.
+
 **A film is slower than life.** To write one second of film takes the program several seconds, and a disk has all that time as well. It would look better than any disk is. So in such a run what was read arrives only when as much time has passed in the scene as reading it took by the clock.
 
 ## What went wrong
@@ -90,6 +113,11 @@ A picture must not depend on how fast somebody's disk is. So without a window ev
 
 **And the cloth was still too coarse.** It hung at the right edge of the picture. There things are drawn larger than their distance says: a flat picture of a wide view stretches them, by up to 1 / cos² of the angle, 2.4 times in the corner of ours. The camera was turned until the cloth hung in the middle, and not one bit differed any more. We left it like that. At 1920x1080 no pixel in court, lane and town differs by more than
 2 of 255, and to be right in the corners as well every texture would have to be up to a level finer, wherever it hangs, at up to four times the memory.
+
+**Whose slow frame is it?** At the first measurement single frames took 85 to 493 ms by the clock, and it would have been easy to blame the overloaded computer. Or the stream. So the threads now leave marks of what they are doing, and when a frame is slow the log says what that was. On a quiet computer two frames of nearly 390 ms turned up: one with the stream, at a moment when none of its threads had anything to do, and one in
+a run without any stream.
+
+**Small blocks.** The memory saved is less than the textures that are missing, for our allocator holds blocks of 256 MiB, and one of those only goes back when nothing is in it any more. So the textures got blocks of their own, of 32 MiB. That brought 64 MiB less on foot and 32 more by car, and for each new block the driver had to be asked in the middle of a run. Once making an image took 53 ms, and two frames just then took 41 and 42. They went out again.
 
 **Two textures, one word.** A material keeps the sizes of its four textures in one number. When two of them were exchanged in the same frame, the card was told to write that number twice, without an order between the two. [Synchronisation validation](../00-foundation/05-synchronisation.md) said so at the first run. Now each material is written once in a frame, after all exchanges.
 
