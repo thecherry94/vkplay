@@ -1,6 +1,7 @@
 // The colours of the land, all calculated. What a leaf reflects and lets through comes from measurements (plants.md): mature leaves reflect
 // 3, 9 and hardly 1 per cent of red, green and blue as scattered light and let 6, 12 and 0 through. The renderer divides one colour into the two.
 #include "canvas.h"
+#include "outskirts.h"
 
 #include "../paint.h"
 #include "base/share_work.h"
@@ -57,6 +58,7 @@ void plants(const char* name, const vec3 (&swatches)[16], const std::function<ve
     constexpr int kWide = 1024, kHigh = 512, kBlade = kWide / 32;
     save_color(name, kWide, kHigh, [&](int px, int py) {
         const float t = static_cast<float>(py) / kHigh * 2;
+        if (py >= kHigh - 6) return 0.28f * swatches[px * 16 / kWide];          // deep in the shade of all others (deep_shade)
         if (t >= 1) return swatches[px * 16 / kWide] * (0.62f + 0.42f * (t - 1));
         const float across = std::abs(static_cast<float>(px % kBlade) + 0.5f - kBlade / 2) / 13;           // 0 its middle, 1 its edge
         vec3 c = blades(px / kBlade, t);
@@ -87,8 +89,8 @@ void crop_colours(const char* name)
 {
     static constexpr vec3 swatches[16] = {      // in the order of Tint in crops.cpp
         {0.120f, 0.185f, 0.070f}, {0.175f, 0.225f, 0.100f}, {0.29f, 0.28f, 0.12f}, {0.38f, 0.34f, 0.16f}, {0.46f, 0.41f, 0.21f}, {0.115f, 0.185f, 0.055f},    // wheat, barley, awns, maize
-        {0.38f, 0.33f, 0.175f}, {0.200f, 0.225f, 0.100f}, {0.260f, 0.220f, 0.135f}, {0.1f, 0.2f, 0.05f}, {0.1f, 0.2f, 0.05f}, {0.1f, 0.2f, 0.05f},            // hay: pale, green, grey
-        {0.1f, 0.2f, 0.05f}, {0.1f, 0.2f, 0.05f}, {0.1f, 0.2f, 0.05f}, {0.1f, 0.2f, 0.05f}};
+        {0.38f, 0.33f, 0.175f}, {0.200f, 0.225f, 0.100f}, {0.260f, 0.220f, 0.135f}, {0.190f, 0.300f, 0.055f}, {0.130f, 0.050f, 0.048f}, {0.130f, 0.215f, 0.120f},            // hay: pale, green, grey; from here on gardens (home.h): lettuce, green and red, cabbage
+        {0.078f, 0.165f, 0.032f}, {0.045f, 0.105f, 0.028f}, {0.500f, 0.030f, 0.022f}, {0.560f, 0.150f, 0.260f}};      // leaves, darker ones, pelargoniums, peonies
     plants(name, swatches, [](int blade, float t) {
         Rng rng(static_cast<uint64_t>(blade) + 205);
         const float u = rng.unit(), light = rng.in(0.85f, 1.15f);
@@ -209,32 +211,6 @@ void covers()
     }
 }
 
-// For houses. Tiles in rows that overlap, three metres of them; boards that have turned grey; render that has weathered.
-void house_pictures()
-{
-    constexpr int kSize = 1024;
-    const Field tiles(kSize, kSize, [](float u, float v) {
-        const float row = v * 12, x = u * 15 + (static_cast<int>(row) % 2 ? 0.5f : 0.0f), across = std::abs(x - std::floor(x) - 0.5f) * 2, down = row - std::floor(row);
-        return 0.020f * down + 0.012f * std::sqrt(std::max(1 - across * across, 0.0f));
-    });
-    save_color("land_tiles.jpg", kSize, kSize, [&](int x, int y) {
-        const float u = static_cast<float>(x) / kSize, v = static_cast<float>(y) / kSize;
-        const int row = static_cast<int>(v * 12), column = static_cast<int>(u * 15 + (row % 2 ? 0.5f : 0.0f)) % 15;
-        Rng rng(static_cast<uint64_t>(row * 15 + column + 3));
-        return vec3(0.62f) * rng.in(0.80f, 1.15f) * (1 + 0.55f * fbm2({u * 4, v * 4}, 4, 4, 5, 121)) * (0.55f + 0.45f * ramp(0.0f, 0.02f, tiles.at(x, y)));
-    });
-    save_normal("land_tiles_n.png", tiles, 3.0f / kSize);
-    save_color("land_boards.jpg", kSize, kSize, [&](int x, int y) {
-        const float u = static_cast<float>(x) / kSize, v = static_cast<float>(y) / kSize, gap = std::abs(u * 7 - std::round(u * 7));
-        Rng rng(static_cast<uint64_t>(u * 7) + 9);
-        return glm::mix(vec3(0.115f, 0.082f, 0.055f), vec3(0.20f, 0.17f, 0.14f), rng.unit()) * (1 + 0.5f * fbm2({u * 70, v * 3}, 70, 3, 4, 122)) * ramp(0.0f, 0.05f, gap);
-    });
-    save_color("land_render.jpg", kSize, kSize, [&](int x, int y) {
-        const float u = static_cast<float>(x) / kSize, v = static_cast<float>(y) / kSize;
-        return vec3(0.80f) * (1 + 0.16f * fbm2({u * 3, v * 2}, 3, 2, 6, 123));
-    });
-}
-
 // White paper with black marks across it, and black where it has burst; everything runs around the trunk.
 void birch_bark()
 {
@@ -259,6 +235,14 @@ void materials(bool of_a_tree)
     ModelFile& f = file();
     f.soft = {"meadow", "leaves", "far leaves", "twigs", "water", "crops", "pebbles", "clods"};       // somebody on foot goes through them, wades, and does not stumble
     f.porosity["bark"] = f.porosity["twigs"] = 0.8f, f.porosity["soil"] = f.porosity["track"] = 1, f.porosity["rock"] = 0.4f;
+    f.soft.insert({"cloth white", "cloth cream", "cloth blue", "cloth red"});
+    f.smooth_materials.insert({"panes", "church glass"});
+    // What the years do to them (base/ages.h).
+    for (const char* name : {"wall white", "wall cream", "wall ochre", "wall green", "wall grey", "wall trim"}) f.years[name] = {0.62f, 0.12f}, f.porosity[name] = 0.8f;
+    for (const char* name : {"wood grey", "wood dark", "wood brown", "wood green"}) f.years[name] = {0.45f, 0.20f}, f.porosity[name] = 0.7f;
+    for (const char* name : {"paint green", "paint brown", "paint blue", "paint white", "enamel green", "oak"}) f.years[name] = {0.50f, 0.22f}, f.porosity[name] = 0.15f;
+    for (const char* name : {"zinc", "sheet iron", "iron", "enamel"}) f.years[name] = {0.60f, 0.15f, std::string(name) == "sheet iron" ? 0.75f : std::string(name) == "iron" ? 0.6f : 0.1f};
+    for (const char* name : {"sandstone", "clay", "roof red", "roof brown"}) f.years[name] = {0.45f, 0.12f}, f.porosity[name] = 0.7f;
     // None of it counts for the map that says where rain falls: looked at one by one, 600 million triangles would take minutes.
     for (Material m : {Material{.name = "bark", .roughness = 0.9f, .base = "land_bark.jpg", .normal = "land_bark_n.jpg"},
                        {.name = "twigs", .roughness = 0.8f, .base = "land_bark.jpg"},
@@ -274,12 +258,50 @@ void materials(bool of_a_tree)
                        {.name = "pebbles", .roughness = 0.82f, .base = "land_pebbles.jpg", .normal = "land_pebbles_n.jpg"},
                        {.name = "clods", .roughness = 0.95f, .base = "land_field.jpg", .normal = "land_field_n.jpg"},
                        {.name = "rock", .roughness = 0.88f, .base = "land_rock.jpg", .normal = "land_rock_n.jpg"},
-                       {.name = "wall white", .color = vec3(0.98f, 0.95f, 0.88f), .base = "land_render.jpg"},
-                       {.name = "wall cream", .color = vec3(0.90f, 0.78f, 0.56f), .base = "land_render.jpg"},
-                       {.name = "wall ochre", .color = vec3(0.78f, 0.55f, 0.30f), .base = "land_render.jpg"},
-                       {.name = "roof red", .color = vec3(0.52f, 0.17f, 0.095f), .roughness = 0.85f, .base = "land_tiles.jpg", .normal = "land_tiles_n.png"},
-                       {.name = "roof brown", .color = vec3(0.32f, 0.17f, 0.115f), .roughness = 0.85f, .base = "land_tiles.jpg", .normal = "land_tiles_n.png"},
-                       {.name = "roof slate", .color = vec3(0.12f, 0.13f, 0.145f), .roughness = 0.6f, .base = "land_tiles.jpg", .normal = "land_tiles_n.png"},
+                       {.name = "wall white", .color = vec3(0.98f, 0.95f, 0.88f), .base = "land_render.jpg", .normal = "land_render_n.jpg"},
+                       {.name = "wall cream", .color = vec3(0.90f, 0.78f, 0.56f), .base = "land_render.jpg", .normal = "land_render_n.jpg"},
+                       {.name = "wall ochre", .color = vec3(0.78f, 0.55f, 0.30f), .base = "land_render.jpg", .normal = "land_render_n.jpg"},
+                       {.name = "wall green", .color = vec3(0.66f, 0.72f, 0.55f), .base = "land_render.jpg", .normal = "land_render_n.jpg"},
+                       {.name = "wall grey", .color = vec3(0.72f, 0.72f, 0.69f), .base = "land_render.jpg", .normal = "land_render_n.jpg"},
+                       {.name = "wall trim", .color = vec3(0.92f, 0.90f, 0.85f), .base = "land_render.jpg", .normal = "land_render_n.jpg"},
+                       {.name = "sandstone", .roughness = 0.92f, .base = "land_stone.jpg", .normal = "land_stone_n.jpg"},
+                       {.name = "clay", .color = vec3(0.92f, 0.50f, 0.42f), .roughness = 0.9f, .base = "land_stone.jpg", .normal = "land_stone_n.jpg"},
+                       {.name = "mortar", .color = vec3(0.42f, 0.40f, 0.36f), .roughness = 0.95f},
+                       {.name = "roof red", .roughness = 0.85f, .base = "land_tiles.jpg", .normal = "land_tiles_n.jpg"},
+                       {.name = "roof brown", .color = vec3(0.62f, 0.80f, 0.95f), .roughness = 0.85f, .base = "land_tiles.jpg", .normal = "land_tiles_n.jpg"},
+                       {.name = "roof slate", .color = vec3(0.12f, 0.13f, 0.145f), .roughness = 0.92f, .base = "land_slates.jpg", .normal = "land_slates_n.jpg"},
+                       {.name = "wood grey", .color = vec3(0.375f, 0.345f, 0.315f), .roughness = 0.88f, .base = "land_wood.jpg", .normal = "land_wood_n.jpg"},
+                       {.name = "wood dark", .color = vec3(0.195f, 0.150f, 0.115f), .roughness = 0.86f, .base = "land_wood.jpg", .normal = "land_wood_n.jpg"},
+                       {.name = "wood brown", .color = vec3(0.38f, 0.225f, 0.125f), .roughness = 0.75f, .base = "land_wood.jpg", .normal = "land_wood_n.jpg"},
+                       {.name = "wood new", .color = vec3(0.74f, 0.60f, 0.42f), .roughness = 0.8f, .base = "land_wood.jpg", .normal = "land_wood_n.jpg"},
+                       {.name = "wood green", .color = vec3(0.13f, 0.23f, 0.13f), .roughness = 0.7f, .base = "land_wood.jpg", .normal = "land_wood_n.jpg"},
+                       {.name = "oak", .color = vec3(0.33f, 0.185f, 0.090f), .roughness = 0.48f, .base = "land_wood.jpg", .normal = "land_wood_n.jpg", .normal_scale = 0.6f},
+                       {.name = "paint green", .color = vec3(0.045f, 0.115f, 0.060f), .roughness = 0.45f, .normal = "land_wood_n.jpg", .normal_scale = 0.45f},
+                       {.name = "church glass", .color = vec3(0.030f, 0.038f, 0.042f), .roughness = 0.10f},
+                       {.name = "brass", .color = vec3(0.80f, 0.56f, 0.22f), .roughness = 0.38f, .metallic = 1},
+                       {.name = "granite", .color = vec3(0.115f, 0.115f, 0.120f), .roughness = 0.30f},
+                       {.name = "running water", .color = vec3(0.42f, 0.47f, 0.50f), .roughness = 0.06f},
+                       {.name = "concrete", .color = vec3(0.36f, 0.35f, 0.33f), .roughness = 0.92f},
+                       {.name = "enamel yellow", .color = vec3(0.72f, 0.52f, 0.045f), .roughness = 0.38f},
+                       {.name = "paint brown", .color = vec3(0.150f, 0.075f, 0.040f), .roughness = 0.45f, .normal = "land_wood_n.jpg", .normal_scale = 0.45f},
+                       {.name = "paint blue", .color = vec3(0.110f, 0.175f, 0.235f), .roughness = 0.45f, .normal = "land_wood_n.jpg", .normal_scale = 0.45f},
+                       {.name = "paint white", .color = vec3(0.74f, 0.735f, 0.70f), .roughness = 0.42f, .normal = "land_wood_n.jpg", .normal_scale = 0.35f},
+                       {.name = "zinc", .color = vec3(0.30f, 0.31f, 0.315f), .roughness = 0.52f},
+                       {.name = "sheet iron", .color = vec3(0.36f, 0.375f, 0.38f), .roughness = 0.50f},
+                       {.name = "iron", .color = vec3(0.035f, 0.036f, 0.038f), .roughness = 0.55f},
+                       {.name = "enamel", .color = vec3(0.66f, 0.65f, 0.61f), .roughness = 0.35f},
+                       {.name = "enamel green", .color = vec3(0.055f, 0.120f, 0.075f), .roughness = 0.38f},
+                       {.name = "plastic blue", .color = vec3(0.030f, 0.105f, 0.290f), .roughness = 0.45f},
+                       {.name = "rubber", .color = vec3(0.028f, 0.028f, 0.029f), .roughness = 0.85f},
+                       {.name = "pot soil", .color = vec3(0.060f, 0.042f, 0.028f), .roughness = 1},
+                       {.name = "mat", .color = vec3(0.130f, 0.092f, 0.055f), .roughness = 1},
+                       {.name = "log ends", .roughness = 0.92f, .base = "land_logs.jpg"},
+                       {.name = "panes", .roughness = 0.04f, .base = "land_windows.jpg"},
+                       {.name = "yard", .roughness = 0.95f, .base = "land_yard.jpg", .normal = "land_yard_n.jpg"},
+                       thin({.name = "cloth white", .color = vec3(0.68f, 0.68f, 0.66f), .roughness = 0.9f, .both_sides = true}, 0.30f),
+                       thin({.name = "cloth cream", .color = vec3(0.62f, 0.55f, 0.42f), .roughness = 0.9f, .both_sides = true}, 0.30f),
+                       thin({.name = "cloth blue", .color = vec3(0.095f, 0.170f, 0.340f), .roughness = 0.9f, .both_sides = true}, 0.28f),
+                       thin({.name = "cloth red", .color = vec3(0.42f, 0.060f, 0.055f), .roughness = 0.9f, .both_sides = true}, 0.28f),
                        {.name = "boards", .roughness = 0.9f, .base = "land_boards.jpg"},
                        {.name = "frame", .color = vec3(0.72f), .roughness = 0.6f},
                        {.name = "window", .color = vec3(0.020f, 0.024f, 0.028f), .roughness = 0.12f},
@@ -303,7 +325,7 @@ bool write_pictures(const std::filesystem::path& out, bool all, bool world)
     paint_into(out);
     std::vector<std::function<void()>> pictures = {soil_floor, [] { leaves("land_leaves.jpg"); }, bark, birch_bark};
     if (all) pictures.insert(pictures.begin(), {covers, road_floor, track_floor, field_floor, cut_floor, pebble_faces, rock_faces, house_pictures, [] { meadow_colours("land_meadow.png"); }, [] { crop_colours("land_crops.png"); }});
-    if (world) pictures.push_back(gravel_floor);
+    if (world) pictures.push_back(gravel_floor), pictures.push_back(paint_old_sign);
     share_work(static_cast<uint32_t>(pictures.size()), work_threads(), [&](uint32_t i) { pictures[i](); });
     return paint_ok();
 }

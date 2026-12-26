@@ -13,7 +13,7 @@ struct SwayPlace {
     uint2 unused;
 };
 // Deliberate mistakes (--set break=N). None changes what memory is read or written.
-static const uint kNothingLeant = 530, kOwnClocks = 531, kFeetSlide = 532, kOldTree = 533, kNoDelay = 702;     // the others are in bend.slang
+static const uint kNothingLeant = 530, kOwnClocks = 531, kFeetSlide = 532, kOldTree = 533, kNoDelay = 702, kHangsUpwards = 861;     // the others are in bend.slang
 
 // Must match LeanPush in base/sway.h. The CPU has checked that every number leads to an object that may move.
 struct LeanPush {
@@ -29,10 +29,10 @@ struct LeanPush {
 [[vk::push_constant]] ConstantBuffer<LeanPush> push;
 
 // book-begin: lean
-// Leaning keeps the length: a stalk that goes to the side comes down.
+// Leaning keeps the length: a stalk that goes to the side comes down. What hangs has its axis downwards, and it is its lower end that the wind takes along.
 float3 leaning(SwayPlace p, float2 lean)
 {
-    const float3 to = p.up + float3(lean.x, 0, lean.y) * p.up.y;
+    const float3 to = p.up + float3(lean.x, 0, lean.y) * (push.mistake == kHangsUpwards ? p.up.y : abs(p.up.y));
     return to * sqrt(dot(p.up, p.up) / max(dot(to, to), 1e-12));
 }
 
@@ -43,9 +43,9 @@ void cs_lean(uint3 id : SV_DispatchThreadID)
     if (id.x >= push.count) return;
     const SwayPlace p = push.places[id.x];
     const float own = push.mistake == kOwnClocks ? 7.3 * frac(0.618034 * id.x) : 0;
-    const bool stiff = push.mistake == kNoDelay;
-    const float3 now = leaning(p, p.sways * lean_at(push.wind, p.place, push.clock + own, p.ripples, stiff));
-    const float3 before = push.mistake == kNothingLeant ? now : leaning(p, p.sways * lean_at(push.wind, p.place, push.clock_before + own, p.ripples, stiff));
+    const bool stiff = push.mistake == kNoDelay, hangs = p.up.y < 0;
+    const float3 now = leaning(p, p.sways * lean_at(push.wind, p.place, push.clock + own, p.ripples, stiff, hangs));
+    const float3 before = push.mistake == kNothingLeant ? now : leaning(p, p.sways * lean_at(push.wind, p.place, push.clock_before + own, p.ripples, stiff, hangs));
     const float2 slides = push.mistake == kFeetSlide ? 0.5 * now.xz : float2(0);
     float4* listed = push.list + 4 * p.listed;
     for (uint row = 0; row < 3; ++row) {

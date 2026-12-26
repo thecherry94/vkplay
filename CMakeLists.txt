@@ -282,6 +282,14 @@ add_test(NAME benchmark_compare COMMAND ${CMAKE_COMMAND} -DDIR=${TEST_OUT}/runs/
 # scripts/show.ps1 (Windows) and scripts/show.sh (Linux) open the same thing.
 add_test(NAME show_scripts_agree COMMAND ${CMAKE_COMMAND} -DDIR=${CMAKE_SOURCE_DIR}/scripts
     -P ${CMAKE_SOURCE_DIR}/tests/show_scripts_agree.cmake)
+# They start a scene without the person of the lane if he was made before the lane last changed.
+if(WIN32)
+    set(show_shell powershell -NoProfile -ExecutionPolicy Bypass -File)
+else()
+    set(show_shell bash)
+endif()
+add_test(NAME show_scripts_old_person COMMAND ${CMAKE_COMMAND} -DDIR=${CMAKE_SOURCE_DIR}/scripts -DWORK=${TEST_OUT}/runs/show_scripts_old_person
+    "-DSHELL=${show_shell}" -P ${CMAKE_SOURCE_DIR}/tests/show_old_person.cmake)
 
 # scripts/dev.sh on computers that nobody here has.
 if(UNIX)
@@ -326,6 +334,8 @@ if(Python3_Interpreter_FOUND)
     # What starts all these tests, one program on the graphics card at a time.
     add_test(NAME test_runner
         COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/run/test_run.py)
+    # Who is in the town's streets: written by a program, and never by hand.
+    add_test(NAME people_town_is_what_is_written COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/people/street.py --check)
     # They take seconds, but over a minute where a container reads them from a Windows folder.
     set_tests_properties(book_converter book_builds test_runner PROPERTIES TIMEOUT 300)
     # Real keys in a real window, on a screen of its own that nobody sees. Drawn by the processor.

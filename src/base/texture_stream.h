@@ -53,6 +53,12 @@ struct StreamedModel {
 };
 StreamedModel streamed_model(const ModelData& data, const Model& model);
 
+// For whoever has opened a model with the coarse levels only (PictureSettings::coarse) and finds that all of them would fit easily: what they take as a whole, and the
+// reading of all that is missing. False: something was not there any more, and stays coarse.
+uint64_t textures_as_a_whole(const ModelData& data);
+bool textures_load_rest(ModelData& data, const std::filesystem::path& cache);
+constexpr uint64_t kWorthStreaming = uint64_t{300} << 20;   // bytes: below that nothing is gained, and from a cold disk one would see a blur for nothing
+
 constexpr size_t kStreamedPerFrame = size_t{4} << 20;       // bytes copied in one frame at most
 
 class TextureStream {
@@ -81,7 +87,7 @@ public:
     // From any thread: this texture, which was shown uncompressed (TextureFinisher), is in the cache now.
     void now_cached(uint32_t texture, const std::string& key, TextureFormat format);
     bool patient() const { return settings_.patient; }
-    void destroy(Gpu& gpu);                         // the card is idle
+    void destroy(Gpu& gpu, std::vector<GpuImage>& images);      // the card is idle. The images go too: they lie in the stream's memory
     ~TextureStream() { stop(); }
 
     struct Facts {
@@ -129,6 +135,7 @@ private:
     Settings settings_;
     std::vector<StreamedTexture> textures_;         // key and format may change (now_cached), before anybody is told to fetch it; all else never does after create
     std::vector<float> sizes_;
+    VmaPool pool_ = VK_NULL_HANDLE;                 // the memory for what is fetched, in small blocks
     TextureSpots spots_;
     // Only the thread that draws:
     std::vector<uint32_t> packed_sizes_;            // GpuMaterial::texture_sizes of each material

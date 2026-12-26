@@ -1,5 +1,6 @@
 #include "base/people.h"
 
+
 #include "base/share_work.h"
 
 #include <algorithm>
@@ -69,6 +70,13 @@ bool parse_line(std::string_view rest, PeopleLines& out)
     const std::string_view kind = next_word(rest);
     if (kind.empty()) return true;
     const auto last_word = [&] { return next_word(rest).empty(); };
+    if (kind == "ground") {
+        const std::string_view file = next_word(rest);
+        std::vector<float> v;
+        if (!out.ground.empty() || file.empty() || file.find_first_of(":\\/") != std::string_view::npos || file[0] == '.' || !numbers(rest, v) || v.size() != 3 || !(v[2] >= 0.05f && v[2] <= 2)) return false;
+        out.ground = file, out.ground_corner = {v[0], v[1]}, out.ground_square = v[2];
+        return true;
+    }
     if (kind == "cast") {
         const std::string_view file = next_word(rest);
         // Only below the assets folder, wherever that is.
@@ -92,9 +100,29 @@ bool parse_line(std::string_view rest, PeopleLines& out)
         p.speed = v.empty() ? 1.0f : v[0];
         return p.speed >= 0.25f && p.speed <= 4;
     }
+    // "dry" or "rain", as an index; -1: neither.
+    const auto weather = [&](std::string_view word) { return word == "dry" ? 0 : word == "rain" ? 1 : -1; };
     if (kind == "carries") {
-        p.carries = next_word(rest), p.hand = next_word(rest), p.held = next_word(rest);
-        return !p.held.empty() && last_word();
+        Load load;
+        load.thing = next_word(rest), load.hand = next_word(rest), load.held = next_word(rest);
+        const std::string_view when = next_word(rest);
+        if (load.held.empty() || !last_word()) return false;
+        if (when.empty()) p.carries = load.thing, p.hand = load.hand, p.held = load.held;
+        else if (weather(when) < 0) return false;
+        else p.only_then[static_cast<size_t>(weather(when))] = std::move(load);
+        return true;
+    }
+    if (kind == "comes") {
+        const int when = weather(next_word(rest));
+        if (when < 0 || !last_word()) return false;
+        p.comes = {when == 0, when == 1};
+        return true;
+    }
+    if (kind == "talks") {
+        p.talks = next_word(rest);
+        if (p.talks.empty() || !numbers(rest, v) || (!v.empty() && v.size() != 2)) return false;
+        if (!v.empty()) p.beside = {v[0], v[1]};
+        return true;
     }
     if (kind == "stands") {
         ActLine act;
@@ -115,7 +143,8 @@ bool parse_line(std::string_view rest, PeopleLines& out)
     else if (kind == "tall" && v.size() == 1 && v[0] >= 0.1f && v[0] <= 10) p.tall = v[0];
     else if (kind == "begins" && v.size() == 1 && v[0] >= 0) p.begins = v[0];
     else if (kind == "takes" && v.size() == 1 && v[0] >= 1 && v[0] <= 3600) p.takes = v[0];
-    else if (kind == "tint" && v.size() == 3 && std::min({v[0], v[1], v[2]}) >= 0 && std::max({v[0], v[1], v[2]}) <= 10) p.tint = {v[0], v[1], v[2]};
+    else if ((kind == "tint" || kind == "trousers" || kind == "hair") && v.size() == 3 && std::min({v[0], v[1], v[2]}) >= 0 && std::max({v[0], v[1], v[2]}) <= 10) (kind == "tint" ? p.tint : kind == "hair" ? p.hair : p.trousers) = glm::vec3(v[0], v[1], v[2]);
+    else if (kind == "feet" && v.size() == 2 && std::abs(v[0]) <= 2 && std::abs(v[1]) <= 2) p.feet = {v[0], v[1]}, p.rests = true;
     else if (kind == "from" && v.size() == 4) p.from = {v[0], v[1], v[2]}, p.yaw = v[3];
     else return false;
     return true;
@@ -144,6 +173,12 @@ bool parse_people(std::string_view text, PeopleLines& out, uint32_t& line)
     line = 0;
     out = std::move(lines);
     return true;
+}
+
+PersonLine line_today(PersonLine line, bool rains)
+{
+    if (Load& load = line.only_then[rains]; !load.thing.empty()) line.carries = std::move(load.thing), line.hand = std::move(load.hand), line.held = std::move(load.held);
+    return line;
 }
 
 // ---- What a cast can do ----------------------------------------------------------
@@ -712,9 +747,10 @@ void Planner::prints()
                     for (int n = 1; n <= 12 && !clear(by) && mistake != kBreakKerbs; ++n) by = 0.01f * static_cast<float>((n + 1) / 2 * (n % 2 ? 1 : -1) * 2);
                     print.place.at += by * Footing{{}, way(ankle).w}(vec3(0, 0, -1));
                     print.place.at.y = mistake == kBreakKerbs ? way(0).y : way(ankle + by).y;
+                    print.way = stretch.way, print.ahead = ankle + by;
                 }
                 flat = stand.flat;
-                if (on) all.back().place = print.place;
+                if (on) all.back().place = print.place, all.back().way = print.way, all.back().ahead = print.ahead;
                 else all.push_back(print);
             }
             if (stands(i).empty()) stretch.prints[leg] = static_cast<uint32_t>(all.size());
@@ -781,6 +817,14 @@ void Planner::prints()
             const size_t i = twice % count;
             places(i).back() = without_height(on(i) * places(i + 1)[goes_on((i + 1) % count) ? 2 : 1]);
         }
+    }
+    if (!line.rests || mistake == kBreakHangingFeet) return;
+    // On a high stool. The recordings were made on a chair, with the feet on the floor before it.
+    for (size_t leg = 0; leg < s.legs.size(); ++leg) {
+        const float side = s.places[s.legs[leg].foot].x * out.tall;
+        Footing there{line.from, glm::radians(line.yaw)};
+        there.at = there(vec3(side, line.feet.y, -line.feet.x));
+        for (Print& print : out.prints[leg]) print.place = there;
     }
 }
 // book-end: prints
@@ -873,12 +917,28 @@ std::pair<float, float> under(const Skeleton& s, const std::vector<float>& groun
 
 }   // namespace
 
+static uint32_t movement_number(const Skeleton& s, std::string_view name)
+{
+    for (uint32_t i = 0; i < s.movements.size(); ++i) if (s.movements[i].first == name) return i;
+    return kNoNode;
+}
+
 namespace {
 
 NodePose between(const NodePose& a, const NodePose& b, float share)
 {
     if (share == 1) return b;
     return {glm::mix(a.translation, b.translation, share), glm::slerp(a.rotation, b.rotation, share), a.scale};
+}
+
+// Whoever walks beside somebody and talks looks at them now and then: for some seconds out of ten, and nobody at the same moment as others.
+// Radians to the left. Nobody looks over the shoulder: at somebody straight behind them not at all, which also lets the look change sides without a jump.
+float looks_aside(const Loan& loan, double time, float heading)
+{
+    constexpr double kEach = 10.7;
+    constexpr float kMost = 0.75f;
+    const float in = static_cast<float>(std::fmod(std::max(time, 0.0) + 1.7 * loan.ahead, kEach));
+    return kMost * std::sin(yaw_towards(vec3(loan.beside.x, 0, loan.beside.y)) - heading) * smooth(in / 0.7f) * smooth((5.5f - in) / 0.9f);
 }
 
 // How much of a borrowed face shows, 0 to 1, `now` seconds into a stretch: none in a recording that has a living face of its own.
@@ -892,16 +952,154 @@ float lent(const Skeleton& s, const Person& p, size_t stretch, float now)
 
 }   // namespace
 
-void person_poses(const People& people, const Person& p, const std::vector<MovingNode>& nodes, double time, std::vector<NodePose>& poses)
+namespace {
+
+// The moment of a round, and what is played then.
+struct Playing {
+    double t = 0;                      // seconds since the round began
+    const Stretch* stretch = nullptr;
+    float now = 0;                     // seconds of its movement
+};
+Playing playing(const Skeleton& s, const Person& p, double time)
 {
-    std::vector<NodePose> pose;
-    const Skeleton& s = people.skeletons[p.skeleton];
     double t = std::fmod(std::isfinite(time) ? time + p.begins : 0.0, p.length);
     if (t < 0) t += p.length;
     const auto after = std::upper_bound(p.stretches.begin(), p.stretches.end(), t, [](double x, const Stretch& y) { return x < y.begin; });
     const Stretch& stretch = *(after == p.stretches.begin() ? after : after - 1);
+    return {t, &stretch, std::clamp(static_cast<float>(t - stretch.begin) * stretch.speed, 0.0f, s.movements[stretch.movement].second.length)};
+}
+// Metres along its way that the hips of a stretch are; `root`: as the movement has them now.
+float metres_along(const Person& p, const Skeleton& s, const Stretch& stretch, const NodePose& root)
+{
+    return -(sized(stretch.place, p.tall) * Footing{hips(s, root).at * p.tall, 0}).at.z * stretch.stretched;
+}
+// The prints between which a foot is: the one it stands on or has left, and the next.
+size_t last_print(const Person& p, const Stretch& stretch, size_t leg, double t)
+{
+    const std::vector<Print>& prints = p.prints[leg];
+    const uint32_t own = stretch.prints[leg];
+    size_t i = own > 0 ? own - 1 : 0;
+    while (i + 2 < prints.size() && prints[i + 1].from <= t) ++i;
+    return i;
+}
+// Whoever steps aside on the spot: how much of it the hips have done, or one of the feet, and how high that is lifted.
+struct Stepped {
+    float share = 1, lift = 0;
+};
+Stepped stepped(const Detour& d, const Skeleton& s, size_t leg)
+{
+    if (d.stepped >= 1) return {};
+    if (leg >= s.legs.size()) return {smooth(d.stepped)};
+    // The foot on that side goes first.
+    const auto legs = static_cast<float>(s.legs.size());
+    const vec3 foot = s.places[s.legs[leg].foot];
+    float turn = foot.x * d.aside > 0 ? 0.0f : legs / 2;
+    if (legs > 2) turn += foot.z < s.places[0].z ? 0.0f : 1.0f;
+    const float strides = std::ceil(std::abs(d.aside) / kSideStride), done = d.stepped * strides, whole = std::floor(done);
+    const float own = std::clamp((done - whole) * legs - turn, 0.0f, 1.0f);
+    return {(whole + smooth(own)) / strides, 0.07f * std::sin(3.14159f * own)};
+}
+// Something beside the way, `ahead` metres along it, goes where the detour takes it, and turns with it. leg: whose print it is; none: the hips.
+Footing beside(const Person& p, const Skeleton& s, const Going* going, uint32_t way, float ahead, Footing place, size_t leg = SIZE_MAX)
+{
+    if (!going || going->detours.empty() || way == kNoNode) return place;
+    const Way& line = p.ways[way];
+    const auto at_place = [&](float metres) {
+        float aside = 0;
+        for (const Detour& d : going->detours) aside += stepped(d, s, leg).share * detour_at({d}, way, metres, line);
+        return aside;
+    };
+    const float aside = at_place(ahead);
+    constexpr float kLook = 0.1f;
+    const float slope = (at_place(ahead + kLook) - at_place(ahead - kLook)) / (2 * kLook);
+    if (aside == 0 && slope == 0) return place;
+    const vec4 at = line(ahead);
+    const vec3 here(at.x, 0, at.z), right = Footing{{}, at.w}(vec3(1, 0, 0));
+    const float height = place.at.y;
+    const auto moved = [&](float by) { return Footing{here + by * right, -std::atan(slope)} * Footing{-here, 0} * place; };
+    const Footing there = moved(aside);
+    // On a step to the side, over a kerb, a foot goes from the old height to the new one bit by bit.
+    float from = height, to = height, share = 1;
+    if (going->ground) {
+        float before = 0, after = 0;
+        for (const Detour& d : going->detours) {
+            const float whole = detour_at({d}, way, ahead, line);
+            after += whole, before += d.stepped < 1 ? 0.0f : whole;
+            if (d.stepped < 1) share = stepped(d, s, leg).share;
+        }
+        // On the way itself a print knows the ground better than the map does.
+        const auto ground = [&](float by) { return std::abs(by) < 0.01f ? height : free_ground_height(*going->ground, moved(by).at, height); };
+        to = ground(after), from = share < 1 ? ground(before) : to;
+    }
+    return {{there.at.x, glm::mix(from, to, share), there.at.z}, there.yaw};
+}
+
+}   // namespace
+
+float detour_at(const std::vector<Detour>& detours, uint32_t way, float ahead, const Way& line)
+{
+    float aside = 0;
+    for (const Detour& d : detours) {
+        if (d.way != way) continue;
+        float from = ahead - d.middle;
+        if (line.closed) from = std::remainder(from, line.length);
+        if (from < 0 && d.before <= 0) {
+            aside += d.aside;
+            continue;
+        }
+        const float out = std::abs(from) - d.flat;
+        aside += d.aside * smooth(1 - out / (from < 0 ? d.before : d.after));
+    }
+    return aside;
+}
+
+// The hips alone. Their keys stand first, so the other joints are not looked at.
+static NodePose root_at(const People& people, const Skeleton& s, uint32_t clip, float time)
+{
+    NodePose root = s.rest[0];
+    bool moved = false, turned = false;
+    for (const AnimationChannel& c : people.moves.clips[clip].channels) {
+        if (moved && turned) break;
+        if (people.joint_of[c.pose] != 0) continue;
+        const vec4 v = animation_value(people.moves, c, time);
+        if (c.target == KeyTarget::Translation) root.translation = v, moved = true;
+        if (c.target == KeyTarget::Rotation) root.rotation = quat(v.w, v.x, v.y, v.z), turned = true;
+    }
+    return root;
+}
+
+OnWay person_on_way(const People& people, const Person& p, double time)
+{
+    const Skeleton& s = people.skeletons[p.skeleton];
+    const Playing at = playing(s, p, time);
+    OnWay on{.way = at.stretch->way};
+    const NodePose root = root_at(people, s, s.movements[at.stretch->movement].second.clip, at.now);
+    on.at = without_height(street(p, s, *at.stretch, root, at.now)).at;
+    if (on.way == kNoNode) return on;
+    on.ahead = on.decided = metres_along(p, s, *at.stretch, root);
+    const Way& line = p.ways[on.way];
+    for (size_t leg = 0; leg < s.legs.size(); ++leg) {
+        const size_t i = last_print(p, *at.stretch, leg, at.t);
+        const bool stands = at.t <= p.prints[leg][i].to;
+        const Print& print = p.prints[leg][stands ? i : i + 1];
+        on.both_feet = on.both_feet && (stands || s.legs.size() > 2);      // on three legs one stands as well
+        if (print.way != on.way) continue;
+        const float further = line.closed ? std::remainder(print.ahead - on.ahead, line.length) : print.ahead - on.ahead;
+        on.decided = std::max(on.decided, on.ahead + further);
+    }
+    return on;
+}
+
+void person_poses(const People& people, const Person& p, const std::vector<MovingNode>& nodes, double clock, std::vector<NodePose>& poses, const Going* going)
+{
+    std::vector<NodePose> pose;
+    const Skeleton& s = people.skeletons[p.skeleton];
+    const double time = clock;         // of arms and faces that follow the clock, also of whoever waits
+    const Playing at_now = playing(s, p, clock - (going ? going->late : 0));
+    const double t = at_now.t;
+    const Stretch& stretch = *at_now.stretch;
     const Movement& m = s.movements[stretch.movement].second;
-    const float now = std::clamp(static_cast<float>(t - stretch.begin) * stretch.speed, 0.0f, m.length);
+    const float now = at_now.now;
     pose = s.rest;
     sample(people, m.clip, now, pose, p.borrows.empty() ? nullptr : &p.borrows, false);
     // book-begin: loans
@@ -912,9 +1110,40 @@ void person_poses(const People& people, const Person& p, const std::vector<Movin
         std::vector<NodePose> theirs = pose;
         sample(people, other.clip, static_cast<float>(std::fmod(std::max(time, 0.0) + loan.ahead, static_cast<double>(other.length))), theirs, &loan.joints, true);
         for (uint32_t j = 0; j < s.count; ++j) if (loan.joints[j]) pose[j] = between(pose[j], theirs[j], share);
+        if (loan.beside == glm::vec2(0)) continue;
+        // Half of it in the neck and half in the head, around the vertical.
+        const float half = 0.5f * looks_aside(loan, time, street(p, s, stretch, pose[0], now).yaw + hips(s, pose[0]).yaw);
+        for (uint32_t j = 0; j < s.count; ++j) {
+            const std::string& name = people.moves.names[s.first + j];
+            if (name != "Neck" && name != "Head") continue;
+            const quat above = placed(people, s, pose, people.moves.nodes[s.first + j].parent - s.first).turn;
+            pose[j].rotation = glm::normalize(glm::inverse(above) * about_up(half) * above * pose[j].rotation);
+        }
     }
     // book-end: loans
-    const Footing at = without_height(street(p, s, stretch, pose[0], now));
+    if (going && going->still > 0) if (const uint32_t waits = movement_number(s, kFaceMovement); waits != kNoNode) {
+        // Whoever waits lets the arms hang and looks about, while the legs stay as they are, in the middle of a step.
+        std::vector<NodePose> theirs = pose;
+        const Movement& other = s.movements[waits].second;
+        uint32_t neck = 0;
+        while (neck < s.count && people.moves.names[s.first + neck] != "Neck") ++neck;
+        if (neck < s.count) {
+            const std::vector<bool> above = all_on(people, s, neck);
+            sample(people, other.clip, static_cast<float>(std::fmod(std::max(time, 0.0) + 3.0 * p.number, static_cast<double>(other.length))), theirs, &above, true);
+            // Between two hands that are turned by nearly half a circle there are two ways. Which one: always the one to how that recording begins, or a hand would flick over.
+            std::vector<NodePose> at_first = pose;
+            sample(people, other.clip, 0, at_first, &above, true);
+            for (uint32_t j = 0; j < s.count; ++j) {
+                if (!above[j] || (!p.borrows.empty() && p.borrows[j])) continue;
+                const quat walks = pose[j].rotation, first = glm::dot(walks, at_first[j].rotation) < 0 ? -at_first[j].rotation : at_first[j].rotation;
+                const quat then = glm::dot(first, theirs[j].rotation) < 0 ? -theirs[j].rotation : theirs[j].rotation;
+                pose[j].translation = glm::mix(pose[j].translation, theirs[j].translation, going->still);
+                pose[j].rotation = glm::normalize(glm::mix(walks, then, going->still));      // unlike slerp, mix takes the way it is told
+            }
+        }
+    }
+    Footing at = without_height(street(p, s, stretch, pose[0], now));
+    if (stretch.way != kNoNode) at = without_height(beside(p, s, going, stretch.way, metres_along(p, s, stretch, pose[0]), at));
 
     // book-begin: feet
     // Where each foot is to go: as the recording has it, seen from the print it stands on. On its way from one print to the next it
@@ -928,15 +1157,17 @@ void person_poses(const People& people, const Person& p, const std::vector<Movin
     for (size_t leg = 0; leg < s.legs.size(); ++leg) {
         const std::vector<Print>& prints = p.prints[leg];
         const uint32_t own = stretch.prints[leg];
-        size_t i = own > 0 ? own - 1 : 0;
-        while (i + 2 < prints.size() && prints[i + 1].from <= t) ++i;
+        const size_t i = last_print(p, stretch, leg, t);
         const auto seen = [&](size_t print) { return stretch.places[leg][std::min(print + 1 - own, stretch.places[leg].size() - 1)]; };     // where the recording has it
-        const Print &from = prints[i], &to = prints[i + 1];
+        Print from = prints[i], to = prints[i + 1];
+        from.place = beside(p, s, going, from.way, from.ahead, from.place, leg), to.place = beside(p, s, going, to.way, to.ahead, to.place, leg);
+        float lift = 0;
+        if (going) for (const Detour& d : going->detours) lift = std::max(lift, stepped(d, s, leg).lift * p.tall);
         const Placed foot = placed(people, s, pose, s.legs[leg].foot);
         const auto laid = [&](const Footing& frame) { return frame(foot.at * p.tall); };
         const Footing a = from.place * sized(seen(i), p.tall).inverse();
         if (t <= from.to || p.mistake == kBreakNoPrints) {
-            goals.push_back({laid(a), about_up(a.yaw) * foot.turn});
+            goals.push_back({laid(a) + vec3(0, lift, 0), about_up(a.yaw) * foot.turn});
             grounds.push_back(a.at.y);
         } else {
             const Footing b = to.place * sized(seen(i + 1), p.tall).inverse();
@@ -944,7 +1175,7 @@ void person_poses(const People& people, const Person& p, const std::vector<Movin
             vec3 ankle = glm::mix(laid(a), laid(b), share);
             // Up a kerb early, down it late; but not so late that a cat's foot is higher than its hips, which go down meanwhile.
             const float step = b.at.y - a.at.y, height = a.at.y + step * smooth(step > 0 ? way * 1.7f : (way - 0.2f) * 1.4f);
-            ankle.y = height + foot.at.y * p.tall;
+            ankle.y = height + foot.at.y * p.tall + lift;
             goals.push_back({ankle, about_up(a.yaw + turned(b.yaw - a.yaw) * share) * foot.turn});
             grounds.push_back(a.at.y + step * share);
         }
@@ -967,21 +1198,36 @@ void person_poses(const People& people, const Person& p, const std::vector<Movin
     for (uint32_t j = 0; j < s.count; ++j) if (const uint32_t to = nodes[p.first_node + j].pose; to != kNoNode) poses[to] = pose[j];
 }
 
-static uint32_t movement_number(const Skeleton& s, std::string_view name)
+std::string not_learnt(const Skeleton& s, const PersonLine& line)
 {
-    for (uint32_t i = 0; i < s.movements.size(); ++i) if (s.movements[i].first == name) return i;
-    return kNoNode;
+    const auto unknown = [&](const std::string& name) { return !name.empty() && movement_number(s, name) == kNoNode; };
+    const bool walks = !line.round.empty() || std::ranges::any_of(line.acts, [](const ActLine& a) { return a.kind == ActLine::Kind::Walks; });
+    if (walks && unknown(line.gait)) return line.gait;
+    for (const std::string* name : {&line.held, &line.talks}) if (unknown(*name)) return *name;
+    for (const ActLine& act : line.acts) for (const std::string& name : act.does) if (unknown(name)) return name;
+    return {};
 }
 
 std::string person_plan(const People& people, const PersonLine& line, uint32_t skeleton, Person& out, uint32_t mistake)
 {
     if (skeleton >= people.skeletons.size()) return "there is no such skeleton";
     const Skeleton& s = people.skeletons[skeleton];
-    out.name = line.name, out.skeleton = skeleton, out.tall = line.tall, out.begins = line.begins, out.mistake = mistake;
+    out.name = line.name, out.skeleton = skeleton, out.tall = line.tall, out.begins = line.begins, out.rests = line.rests, out.mistake = mistake;
     out.loans.clear(), out.borrows.clear();
+    const auto joint = [&](uint32_t n) -> const std::string& { return people.moves.names[s.first + n]; };
+    if (!line.talks.empty()) {
+        // Head and arms hang on the neck.
+        uint32_t neck = 0;
+        while (neck < s.count && joint(neck) != "Neck") ++neck;
+        const uint32_t talks = movement_number(s, line.talks);
+        if (neck == s.count) return std::format("'{}' has no joint 'Neck'", s.name);
+        if (talks == kNoNode) return std::format("'{}' has no movement '{}'", s.name, line.talks);
+        out.borrows = all_on(people, s, neck);
+        out.borrows[neck] = true;
+        out.loans.push_back({.movement = talks, .joints = out.borrows, .ahead = line.begins, .beside = mistake == kBreakTalksToNobody ? glm::vec2(0) : line.beside});
+    }
     if (!line.held.empty() && mistake != kBreakArmNotBorrowed) {
         // The arm from which the hand hangs, up to the joint called 'arm_...', and everything on it.
-        const auto joint = [&](uint32_t n) -> const std::string& { return people.moves.names[s.first + n]; };
         uint32_t hand = 0;
         while (hand < s.count && joint(hand) != line.hand) ++hand;
         if (hand == s.count) return std::format("'{}' has no joint '{}'", s.name, line.hand);
@@ -989,11 +1235,13 @@ std::string person_plan(const People& people, const PersonLine& line, uint32_t s
         uint32_t arm = hand;
         while (arm != 0 && !joint(arm).starts_with("arm_")) arm = above(arm);
         if (arm == 0) return std::format("'{}' hangs on no joint called 'arm_...'", line.hand);
-        out.borrows = all_on(people, s, arm);
-        out.borrows[arm] = true;
+        std::vector<bool> joints = all_on(people, s, arm);
+        joints[arm] = true;
         const uint32_t held = movement_number(s, line.held);
         if (held == kNoNode) return std::format("'{}' has no movement '{}'", s.name, line.held);
-        out.loans.push_back({.movement = held, .joints = out.borrows, .ahead = line.begins});
+        out.borrows.resize(s.count);
+        for (uint32_t j = 0; j < s.count; ++j) out.borrows[j] = out.borrows[j] || joints[j];
+        out.loans.push_back({.movement = held, .joints = std::move(joints), .ahead = line.begins});
     }
     Planner planner{people, s, line, out, mistake};
     std::string problem = planner.plan();
@@ -1008,7 +1256,7 @@ std::string person_plan(const People& people, const PersonLine& line, uint32_t s
     return problem;
 }
 
-void people_poses(const People& people, const std::vector<MovingNode>& nodes, double time, std::vector<NodePose>& poses)
+void people_poses(const People& people, const std::vector<MovingNode>& nodes, double time, std::vector<NodePose>& poses, std::span<const Going> goings)
 {
-    for (const Person& p : people.persons) person_poses(people, p, nodes, time, poses);
+    for (size_t n = 0; n < people.persons.size(); ++n) person_poses(people, people.persons[n], nodes, time, poses, n < goings.size() ? &goings[n] : nullptr);
 }

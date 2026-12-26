@@ -52,7 +52,7 @@ add_executable(make_town town/main.cpp town/shapes.cpp town/pictures.cpp town/wi
 target_link_libraries(make_town PRIVATE vkplay_base stb)
 
 # The land: a meadow, trees, hills. Not in Git; scripts/show.sh and the tests have it made.
-add_executable(make_land land/main.cpp land/shapes.cpp land/trees.cpp land/meadow.cpp land/clumps.cpp land/crops.cpp land/track.cpp land/canvas.cpp land/floors.cpp land/pictures.cpp land/relief.cpp land/ground.cpp land/fields.cpp land/places.cpp land/woods.cpp land/valley.cpp land/road.cpp land/world.cpp land/trial.cpp model_file.cpp mesh_builder.cpp paint.cpp)
+add_executable(make_land land/main.cpp land/shapes.cpp land/trees.cpp land/meadow.cpp land/clumps.cpp land/crops.cpp land/track.cpp land/canvas.cpp land/floors.cpp land/pictures.cpp land/relief.cpp land/ground.cpp land/fields.cpp land/places.cpp land/woods.cpp land/valley.cpp land/road.cpp land/parts.cpp land/houses.cpp land/around.cpp land/church.cpp land/yards.cpp land/outskirts.cpp land/world.cpp land/farm.cpp land/house_pictures.cpp land/trial.cpp model_file.cpp mesh_builder.cpp paint.cpp)
 target_link_libraries(make_land PRIVATE vkplay_base stb)
 
 add_executable(check_land check_land.cpp scene_checks.cpp mesh_builder.cpp ray_scene.cpp)
@@ -65,13 +65,17 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")         # without optimisation it takes 
     add_test(NAME land_scene COMMAND check_land ${land}/land.gltf)
     # Holes and doubles in the carpet, trees in the air, a rock in the way, crowns that get thin with distance, too many triangles, walls inside out, grains that hang on nothing;
     # a stone in the air, one inside another, a bale on the track, fields that are green sheets, leaves without a stalk, a road that the ground comes through, and wheat on it.
-    foreach(damage gap twice floats blocked thin heavy inside_out loose stone_up stones_meet stumble bare no_twig sunk overgrown)
+    # In the hamlet: wheat in a yard, a bench in the air, a window without its wall, and a gate that is shut across the way.
+    foreach(damage gap twice floats blocked thin heavy inside_out loose stone_up stones_meet stumble bare no_twig sunk overgrown sown hangs no_wall gate_shut)
         add_test(NAME land_check_catches_${damage} COMMAND check_land ${land}/land.gltf --catch ${damage})
         list(APPEND land_checks land_check_catches_${damage})
     endforeach()
+    # Into the hamlet on foot, through both gates of a garden to the door of the church; and its two cats.
+    add_test(NAME land_on_foot COMMAND check_walk ${land}/land.gltf walk=${land}/hamlet.txt)
+    add_test(NAME land_cats COMMAND check_people ${land}/land.gltf seconds=70)
     # Nobody compares it with a committed file, so it is made twice.
     add_test(NAME land_is_made_the_same COMMAND ${CMAKE_COMMAND} -DMAKER=$<TARGET_FILE:make_land> -DLAND=${land} -DOUT=${CMAKE_BINARY_DIR}/land_again -P ${CMAKE_SOURCE_DIR}/tests/land_again.cmake)
-    set_tests_properties(land_scene ${land_checks} land_is_made_the_same PROPERTIES FIXTURES_REQUIRED land WORKING_DIRECTORY ${TEST_OUT}/runs/land PROCESSORS 4 TIMEOUT 300)
+    set_tests_properties(land_scene land_on_foot land_cats ${land_checks} land_is_made_the_same PROPERTIES FIXTURES_REQUIRED land WORKING_DIRECTORY ${TEST_OUT}/runs/land PROCESSORS 4 TIMEOUT 300)
 endif()
 
 add_executable(check_town check_town.cpp scene_checks.cpp mesh_builder.cpp ray_scene.cpp)
@@ -94,7 +98,7 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_BUILD_TYPE STREQUAL "Release")
 endif()
 
 # People for the streets, from files of others (scripts/fetch-people.cmake), and our umbrellas.
-add_executable(make_people people/main.cpp people/folds.cpp people/hair.cpp people/relief.cpp people/soles.cpp ray_scene.cpp night_alley/common.cpp night_alley/umbrella.cpp person.cpp model_file.cpp mesh_builder.cpp paint.cpp)
+add_executable(make_people people/main.cpp people/bodies.cpp people/folds.cpp people/hair.cpp people/relief.cpp people/soles.cpp ray_scene.cpp night_alley/common.cpp night_alley/umbrella.cpp person.cpp model_file.cpp mesh_builder.cpp paint.cpp)
 target_link_libraries(make_people PRIVATE vkplay_base stb ufbx)
 # assets/models/cat: a cast of one, all our own.
 add_executable(make_cat cat/main.cpp night_alley/common.cpp model_file.cpp mesh_builder.cpp paint.cpp)
@@ -107,17 +111,34 @@ endif()
 add_executable(check_people check_people.cpp held_things.cpp ray_scene.cpp)
 target_link_libraries(check_people PRIVATE vkplay_base)
 # Everybody in the town, for as long as it takes until all of them have met in every way there is. Without the people of
-# others (scripts/fetch-people.cmake) only the cats are followed.
-add_test(NAME people_town COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf seconds=500)
-set_tests_properties(people_town PROPERTIES TIMEOUT 600)
+# others (scripts/fetch-people.cmake) only the cats are followed. And nobody may see the same face twice: not where one stands most (where the walk by day begins, both ends of the
+# long street, the square, the end of the lane), nor anywhere on the way through the long street and across the square.
+set(town_places from=36.9,1.62,-43 from=38,1.62,-36 from=38,1.62,-92 from=34.6,1.64,-12 from=0.15,1.55,-8.4
+    from=38,1.62,-52 from=38,1.62,-61 from=38,1.62,-70 from=38,1.62,-79 from=38,1.62,-27 from=44,1.62,-22 from=28,1.62,-19 from=14,1.62,-19 from=0.2,1.62,-16)
+foreach(weather dry rain)
+    string(COMPARE EQUAL ${weather} rain rains)
+    add_test(NAME people_town_${weather} COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf seconds=500 rain=${rains} ${town_places})
+    set_tests_properties(people_town_${weather} PROPERTIES TIMEOUT 900 PROCESSORS 4)
+endforeach()
+# Somebody stands in their way, at 200 places: they go round him or wait, and never through a wall or each other (base/going_round.h). And he pushes against
+# somebody for five seconds: they do not stand face to face for longer than three. 907: nobody asks whether there is room, 909: nobody steps aside or back.
+add_test(NAME people_town_standing COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf standing=200)
+add_test(NAME people_town_standing_break_907 COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf standing=60 break=907)
+add_test(NAME people_town_standing_break_909 COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf standing=60 break=909)
+set_tests_properties(people_town_standing people_town_standing_break_907 people_town_standing_break_909 PROPERTIES TIMEOUT 600 PROCESSORS 4)
+set_tests_properties(people_town_standing_break_909 PROPERTIES PASS_REGULAR_EXPRESSION "FAIL[^\n]*they stand still for")
+set_tests_properties(people_town_standing_break_907 PROPERTIES PASS_REGULAR_EXPRESSION "FAIL somebody stands at")
+# 901: the feet of those who sit on high stools hang in the air.
+add_test(NAME people_town_break_901 COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf seconds=5 break=901)
+set_tests_properties(people_town_break_901 PROPERTIES PASS_REGULAR_EXPRESSION "FAIL[^\n]*the ground is [0-9]+ mm lower than a foot believes" TIMEOUT 300)
 # 626: women hold their umbrellas as they were recorded, with the stick through the head as soon as they look to that side.
 # 629: their hair mirrors like skin.
-add_test(NAME people_held_break_626 COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf seconds=60 only_held=1 break=626)
+add_test(NAME people_held_break_626 COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf seconds=60 only_held=1 rain=1 break=626)
 set_tests_properties(people_held_break_626 PROPERTIES PASS_REGULAR_EXPRESSION "FAIL[^\n]*as close as [0-9] mm to '[a-z_]* head'" TIMEOUT 300)
 add_test(NAME people_hair_break_629 COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf seconds=1 only_held=1 break=629)
 set_tests_properties(people_hair_break_629 PROPERTIES PASS_REGULAR_EXPRESSION "FAIL [0-9]+ parts of people are hair" TIMEOUT 300)
 if(NOT EXISTS ${CMAKE_SOURCE_DIR}/assets/downloaded/people/people.gltf)
-    set_tests_properties(people_held_break_626 people_hair_break_629 PROPERTIES DISABLED ON)
+    set_tests_properties(people_town_standing_break_907 people_town_standing_break_909 people_town_break_901 people_held_break_626 people_hair_break_629 PROPERTIES DISABLED ON)
 endif()
 # Faces (base/people.h, base/glances.h) have only the people of others. 620: whoever walks has a mask, 621: all of them blink at once,
 # 622: heads follow somebody all around, 623: they turn as quickly as eyes.
@@ -144,6 +165,15 @@ target_link_libraries(test_person PRIVATE vkplay_base ufbx)
 add_executable(test_hair tests/test_hair.cpp people/hair.cpp mesh_builder.cpp)
 target_link_libraries(test_hair PRIVATE vkplay_base)
 add_test(NAME people_hair COMMAND test_hair)
+# Children who move like grown-ups, and thick soles (people/bodies.h).
+add_executable(test_bodies tests/test_bodies.cpp people/bodies.cpp person.cpp mesh_builder.cpp)
+target_link_libraries(test_bodies PRIVATE vkplay_base ufbx)
+add_test(NAME people_bodies COMMAND test_bodies)
+foreach(mistake "903;as long as a child's bones" "904;deeper than allowed")
+    list(POP_BACK mistake says)
+    add_test(NAME people_bodies_break_${mistake} COMMAND test_bodies ${mistake})
+    set_tests_properties(people_bodies_break_${mistake} PROPERTIES PASS_REGULAR_EXPRESSION "FAIL[^\n]*${says}")
+endforeach()
 # Folds in the shape of clothes (people/folds.h). 636: a relief that is upside down is believed, 637: the two sides of a seam are cut differently, 638: a skirt
 # comes through the jacket, 639: the two sides of a seam count as layers, 640: shoes become round.
 add_executable(test_folds tests/test_folds.cpp people/folds.cpp people/relief.cpp ray_scene.cpp mesh_builder.cpp paint.cpp)
@@ -206,13 +236,21 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
         add_test(NAME world_quarter_${number}_is_made COMMAND make_town --world ${lanes}/${lane}.gltf ${CMAKE_SOURCE_DIR}/assets/models/town ${world} ${number})
         set_tests_properties(world_quarter_${number}_is_made PROPERTIES FIXTURES_SETUP world FIXTURES_REQUIRED world_land)
     endforeach()
+    # Whoever walks there has room to go round somebody: the map that people.txt names came along.
+    foreach(file people.txt free_ground.png)
+        add_test(NAME world_has_${file} COMMAND ${CMAKE_COMMAND} -E compare_files ${CMAKE_SOURCE_DIR}/assets/models/town/${file} ${world}/${file})
+        set_tests_properties(world_has_${file} PROPERTIES FIXTURES_REQUIRED "world;world_land")
+    endforeach()
     add_test(NAME world_edge COMMAND check_world ${world}/world.txt)
-    # The road deeper than the street, no gravel, gravel with a straight border, something in the way, kerbs that end as if sawn off.
-    foreach(damage sunk bare straight blocked kerb)
+    # The road deeper than the street, no gravel, gravel with a straight border, something in the way, kerbs that end as if sawn off. In the outskirts: a door without its wall, pallets in the air, a fence
+    # across the road, and a town without green around it.
+    foreach(damage sunk bare straight blocked kerb off_wall in_air across open)
         add_test(NAME world_check_catches_${damage} COMMAND check_world ${world}/world.txt --catch ${damage})
         list(APPEND world_checks world_check_catches_${damage})
     endforeach()
-    set_tests_properties(world_edge ${world_checks} PROPERTIES FIXTURES_REQUIRED "world;world_land" WORKING_DIRECTORY ${TEST_OUT}/runs/world PROCESSORS 2 TIMEOUT 120)
+    # Six people by chance between yards and allotments.
+    add_test(NAME world_on_foot COMMAND check_walk ${world}/world.txt minutes=24 seed=5 area=-60,2,104,108 from=38.5,1.7,44 from=20,1.8,41 from=54,1.8,30 from=90,2,30 from=30,2,70 from=43,2,60)
+    set_tests_properties(world_edge world_on_foot ${world_checks} PROPERTIES FIXTURES_REQUIRED "world;world_land" WORKING_DIRECTORY ${TEST_OUT}/runs/world PROCESSORS 2 TIMEOUT 120)
 endif()
 
 add_executable(check_showcase check_showcase.cpp scene_checks.cpp mesh_builder.cpp ray_scene.cpp)

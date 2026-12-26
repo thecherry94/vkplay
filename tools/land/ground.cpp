@@ -1,6 +1,6 @@
 // The ground under everything: far away as water has made it, near by with our own small hollows, and the shape of a field track. One grid for all of it,
 // fine where somebody walks and coarser with every step away from there, so that it has no seams and no holes.
-#include "land.h"
+#include "home.h"
 
 #include "../paint.h"
 
@@ -115,7 +115,7 @@ float inside_meadow(vec2 at)
 float from_people(vec2 at)
 {
     const float track = std::abs(beside_track(at).across), away = std::max(-inside_meadow(at) - 20, 0.0f) + std::max(at.y - 100, 0.0f);     // the walk begins where the wood has ended
-    return std::min(track + 2 * away, glm::distance(at, kLookout));
+    return std::min({track + 2 * away, glm::distance(at, kLookout), from_walked_roads(at)});
 }
 
 float from_ways(vec2 at)
@@ -126,7 +126,7 @@ float from_ways(vec2 at)
     // Beside a field one stands before a wall of corn: only its first six metres are seen as single plants (as 30 metres of open meadow are), and all of it ends after 44.
     const auto of_fields = [](float metres) { return metres < 6 ? 5 * metres : 30 + 2.1f * (metres - 6); };
     const float across = std::abs(beside_track(at).across), track = glm::mix(across, of_fields(across), ramp(0, -30, inside_meadow(at))) + 2 * std::max(at.y - 100, 0.0f);
-    return std::min({track, 1.5f * beside, of_fields(from_walked_roads(at))});
+    return std::min({track, 1.5f * beside, of_fields(std::min(from_walked_roads(at), from_open_yards(at)))});
 }
 
 // Without the ruts: what plants stand on.
@@ -200,7 +200,7 @@ void grounds()
 {
     // Its pictures are laid on from above, that of the track along the track.
     const auto level = [](vec3 n, vec3 way, float side) { return glm::vec4(glm::normalize(way - n * glm::dot(n, way)), side); };
-    for (const char* material : {"soil", "cut grass", "field soil", "gravel"}) file().tangents[material] = [level](const Vertex& v) { return level(v.normal, {1, 0, 0}, 1); };
+    for (const char* material : {"soil", "cut grass", "field soil", "yard", "gravel"}) file().tangents[material] = [level](const Vertex& v) { return level(v.normal, {1, 0, 0}, 1); };
     file().tangents["track"] = [level](const Vertex& v) {
         vec2 way;
         on_track(v.uv.y * kTrackRepeats, way);
@@ -222,6 +222,7 @@ void grounds()
         if (std::abs(mid.x) < 25.6f && mid.y > -262 && mid.y < 130) return 0;
         if (inside_meadow(mid) > 2) return from_ways(mid) < 66 ? 0 : 1;
         if (wooded(mid) > 0.3f || from_ways(mid) > kFieldsReach) return 1;
+        if (ground_at(mid) != Ground::Wild) return 0;
         bool bare = true, cut = false;
         for (const vec2 at : {mid, vec2(g.xs[i], g.zs[j]), vec2(g.xs[i + 1], g.zs[j]), vec2(g.xs[i], g.zs[j + 1]), vec2(g.xs[i + 1], g.zs[j + 1])}) {
             const Crop crop = field_at(at).crop;

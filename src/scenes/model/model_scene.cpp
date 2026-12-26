@@ -323,7 +323,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
         !surroundings_make(gpu, sky_, settings_, rains(), opening.day.valid() ? opening.day.get() : DayMade{})) {
         return false;
     }
-    if (settings_.stream && !stream_.emplace().create(gpu, streamed_model(data, model_),
+    if (opening.streams && !stream_.emplace().create(gpu, streamed_model(data, model_),
                                                       {.cache = opening.textures, .memory = static_cast<uint64_t>(settings_.texture_memory) << 20, .mistake = static_cast<uint32_t>(settings_.mistake), .film = !init.interactive && settings_.stream == 2, .patient = !init.interactive && settings_.stream != 2})) {
         return false;
     }
@@ -599,7 +599,7 @@ VkAccelerationStructureKHR ModelScene::move_things(const SceneFrame& frame)
         const WaterData water = water_at(*pool_, water_material_, clock_ + (settings_.mistake == static_cast<int>(kBreakSinks) ? 0.35 : 0.0), true);
         on_water = [water](const glm::mat4& world) { return afloat(water, world); };
     }
-    moving_step(moving_, clock_, since_cut_ == 0, settings_.mistake, on_water, settings_.glances ? &frame.camera_position : nullptr);
+    moving_step(moving_, clock_, since_cut_ == 0, settings_.mistake, on_water, {.eyes = frame.camera_position, .looked_at = settings_.glances, .makes_way = settings_.make_way});
     moving_draws(moving_, model_.draws, settings_.mistake);
     if (moving_.version != version) {
         realtime_.in_sum = 0;                 // as the path tracer's sum, which looks for itself
@@ -954,8 +954,10 @@ LensLight ModelScene::through_the_lens(const ThisFrame& now, const GpuImage& lit
     const SceneFrame& output = now.output;
     LensLight lens;
     // Areas are made alike around the brightness that the eye has seen. So it looks for them as well, even where it decides nothing.
-    const bool areas = asked_.areas && settings_.view == 0, automatic = settings_.auto_exposure && settings_.view == 0;
-    if (automatic || areas) {
+    const float strength = asked_.areas ? local_tone_now(sky_, settings_) : 0.0f;
+    const bool areas = strength > 0.0f && settings_.view == 0, automatic = settings_.auto_exposure && settings_.view == 0;
+    const bool white = settings_.metering.white > 0.0f && settings_.view == 0;
+    if (automatic || areas || white) {
         const uint32_t timer = gpu_timer_begin(output.timers, output.cmd, "exposure");
         ExposureSettings settings = exposure_settings_checked(settings_.metering);
         settings.mistake = now.mistake;
@@ -964,6 +966,7 @@ LensLight ModelScene::through_the_lens(const ThisFrame& now, const GpuImage& lit
         settings.most += settings.strength * stops_of_the_hour(sky_, settings_);
         const VkDeviceAddress factor = auto_exposure_draw(*gpu_, metered_, output.cmd, output.slot, lit, settings, output.dt, now.number == 0);
         if (automatic) lens.exposure = factor;
+        if (white) lens.white = exposure_white(metered_);
         gpu_timer_end(output.timers, output.cmd, timer);
     } else {
         metered_.fresh = true;
@@ -977,8 +980,8 @@ LensLight ModelScene::through_the_lens(const ThisFrame& now, const GpuImage& lit
     }
     if (areas) {
         const uint32_t timer = gpu_timer_begin(output.timers, output.cmd, "local tone");
-        const LocalToneLight light = {.glow = lens.glow, .glow_share = lens.glow_share, .glow_added = lens.glow_added, .stops = now.exposure, .automatic = automatic, .eye = exposure_eye(metered_)};
-        lens.areas = &local_tone_draw(local_tone_, output.cmd, lit, {.strength = settings_.local_tone.strength, .mistake = now.mistake}, light);
+        const LocalToneLight light = {.glow = lens.glow, .glow_share = lens.glow_share, .glow_added = lens.glow_added, .stops = now.exposure, .automatic = automatic, .white = white, .eye = exposure_eye(metered_)};
+        lens.areas = &local_tone_draw(local_tone_, output.cmd, lit, {.strength = strength, .mistake = now.mistake}, light);
         gpu_timer_end(output.timers, output.cmd, timer);
     }
     return lens;
@@ -1112,6 +1115,7 @@ void ModelScene::ui()
         .moves = moves(),
         .travels = travels(),
         .faces = !moving_.glances.faces.empty(),
+        .people = moving_.animation.people != nullptr,
         .clock = static_cast<float>(clock_),
         .lamps = lights_.count > 0,
         .lamp_regions = lights_.regions.buffer != VK_NULL_HANDLE,
@@ -1125,6 +1129,7 @@ void ModelScene::ui()
         .sun_height = glm::degrees(std::asin(sky_.moment.to_sun.y)),
         .hour_stops = sky_.moment.stops,
         .eye_stops = metered_.stops,
+        .areas_now = local_tone_now(sky_, settings_),
         .old = ages_.data.things != 0,
         .can_rain = can_rain(air_),
         .steam = !air_.plumes.empty(),
@@ -1155,7 +1160,7 @@ void ModelScene::destroy(Gpu& gpu)
                  facts.late, facts.thoughts, facts.most_late, model_.textures.size(), static_cast<double>(facts.bytes) / 1048576, facts.longest_thought, facts.longest_frame, facts.longest_at);
         const GpuMemory memory = gpu_memory(gpu);
         log_info("textures and all else: {} MiB of the card are held, {} of them in use", memory.blocks >> 20, memory.used >> 20);
-        stream_->destroy(gpu);
+        stream_->destroy(gpu, model_.textures);
         stream_.reset();
     }
     enlarging_destroy(gpu, enlarging_);     // NVIDIA's library goes before everything it was handed

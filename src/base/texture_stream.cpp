@@ -4,6 +4,7 @@
 #include "base/log.h"
 #include "base/model.h"
 #include "base/platform.h"
+#include "base/share_work.h"
 #include "base/texture_cache.h"
 #include "base/upload.h"
 #include "base/vk_util.h"
@@ -19,17 +20,43 @@ namespace {
 constexpr float kBetweenThoughts = 0.1f;        // seconds
 constexpr uint32_t kThreads = 2;                // a disk serves one after the other anyway
 constexpr int64_t kSlowFrame = 30'000;          // microseconds from one frame to the next: said in the log, with what the threads were doing
+constexpr int64_t kSlowMeasured = 12'000;       // the same where somebody measures
 constexpr uint32_t kSlowFramesSaid = 12;
+
+// Textures come and go. Among everything else they would hold on to blocks of 256 MiB, which only go back when nothing is in them any more.
+constexpr VkDeviceSize kBlock = VkDeviceSize{32} << 20;     // bytes: half of one is the most that a single texture gets, larger ones lie among all else
+VmaPool small_blocks(Gpu& gpu)
+{
+    const VkImageCreateInfo any = {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+        .imageType = VK_IMAGE_TYPE_2D,
+        .format = VK_FORMAT_BC7_SRGB_BLOCK,
+        .extent = {256, 256, 1},
+        .mipLevels = 9,
+        .arrayLayers = 1,
+        .samples = VK_SAMPLE_COUNT_1_BIT,
+        .tiling = VK_IMAGE_TILING_OPTIMAL,
+        .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+    };
+    const VmaAllocationCreateInfo wanted = {.usage = VMA_MEMORY_USAGE_AUTO};
+    VmaPoolCreateInfo info = {.flags = VMA_POOL_CREATE_IGNORE_BUFFER_IMAGE_GRANULARITY_BIT, .blockSize = kBlock};      // nothing but such images lies in it
+    VmaPool pool = VK_NULL_HANDLE;
+    if (vmaFindMemoryTypeIndexForImageInfo(gpu.allocator, &any, &wanted, &info.memoryTypeIndex) != VK_SUCCESS || vmaCreatePool(gpu.allocator, &info, &pool) != VK_SUCCESS) {
+        log_warn("textures get no memory of their own, and share that of all others");
+        return VK_NULL_HANDLE;
+    }
+    return pool;
+}
 
 int64_t microseconds() { return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 uint32_t halved(uint32_t side, uint32_t times) { return std::max(side >> times, 1u); }
 
-std::vector<uint32_t> bytes_of_levels(const StreamedTexture& x)
+std::vector<uint32_t> bytes_of_levels(TextureFormat format, uint32_t width, uint32_t height)
 {
     std::vector<uint32_t> bytes;
-    for (uint32_t w = x.width, h = x.height;; w = halved(w, 1), h = halved(h, 1)) {
-        bytes.push_back(static_cast<uint32_t>(level_bytes(x.format, w, h)));
+    for (uint32_t w = width, h = height;; w = halved(w, 1), h = halved(h, 1)) {
+        bytes.push_back(static_cast<uint32_t>(level_bytes(format, w, h)));
         if (w == 1 && h == 1) return bytes;
     }
 }
@@ -56,19 +83,44 @@ StreamedModel streamed_model(const ModelData& data, const Model& model)
 }
 // book-end: streamed-model
 
+uint64_t textures_as_a_whole(const ModelData& data)
+{
+    uint64_t sum = 0;
+    for (const TextureData& t : data.textures) for (const uint32_t bytes : bytes_of_levels(t.baked.format, t.width, t.height)) sum += bytes;
+    return sum;
+}
+
+bool textures_load_rest(ModelData& data, const std::filesystem::path& cache)
+{
+    std::atomic<bool> all = true;
+    share_work(static_cast<uint32_t>(data.textures.size()), work_threads(), [&](uint32_t i) {
+        TextureData& t = data.textures[i];
+        if (t.coarse == 0) return;
+        TextureImage whole;
+        if (texture_cache_load(cache, t.cached, whole) && whole.format == t.baked.format && whole.levels[0].width == t.width && whole.levels[0].height == t.height) {
+            t.baked = std::move(whole);
+            t.coarse = 0;
+        } else {
+            all = false;
+        }
+    });
+    return all;
+}
+
 bool TextureStream::create(Gpu& gpu, StreamedModel model, Settings settings)
 {
     textures_ = std::move(model.textures);
     spots_ = std::move(model.spots);
     packed_sizes_ = std::move(model.sizes);
     settings_ = std::move(settings);
+    pool_ = small_blocks(gpu);
     for (GpuBuffer& staging : staging_) {
         if (!buffer_create(gpu, kStreamedPerFrame, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, staging)) return false;
     }
     for (size_t t = 0; t < textures_.size(); ++t) {
         const StreamedTexture& x = textures_[t];
         TextureLevels levels = {.tail = stream_tail(x.width, x.height), .there = model.there[t], .coming = model.there[t], .whole = x.whole, .fixed = x.key.empty()};
-        levels.bytes = bytes_of_levels(x);
+        levels.bytes = bytes_of_levels(x.format, x.width, x.height);
         held_.push_back(bytes_from(levels, levels.there));
         facts_.bytes += held_.back();
         levels_.push_back(std::move(levels));
@@ -97,7 +149,7 @@ void TextureStream::say_if_slow(uint64_t number)
     const int64_t now = microseconds(), took = now - std::exchange(frame_before_, now);
     int64_t longest[Nothing];
     for (int i = 0; i < Nothing; ++i) longest[i] = longest_[i].exchange(0);
-    if (took < kSlowFrame || took == now || number == 0 || slow_frames_++ >= kSlowFramesSaid) return;
+    if (took < (settings_.film ? kSlowMeasured : kSlowFrame) || took == now || number == 0 || slow_frames_++ >= kSlowFramesSaid) return;
     for (const AtWork& w : at_work_) if (const int what = w.what; what != Nothing) longest[what] = std::max(longest[what], now - w.since);
     const auto ms = [&](Doing what) { return static_cast<double>(longest[what]) / 1000; };
     log_info("frame {} took {:.1f} ms by the clock. Of the threads for textures the longest things then: thinking {:.1f} ms, reading {:.1f}, making an image {:.1f}, giving memory back {:.1f}", number - 1,
@@ -207,7 +259,8 @@ void TextureStream::fetch(Gpu& gpu, uint32_t thread, TextureOrder order, std::un
     a.good = a.good && image_create(gpu, {.extent = {image.levels[0].width, image.levels[0].height},
                                           .format = texture_vk_format(image.format, image.srgb),
                                           .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-                                          .mip_levels = static_cast<uint32_t>(image.levels.size())}, a.image);
+                                          .mip_levels = static_cast<uint32_t>(image.levels.size()),
+                                          .pool = image.bytes.size() < kBlock / 2 ? pool_ : VK_NULL_HANDLE}, a.image);
     now_at(thread, Nothing);
     lock.lock();
     --busy_;
@@ -231,7 +284,7 @@ void TextureStream::now_cached(uint32_t texture, const std::string& key, Texture
         const std::lock_guard lock(mutex_);
         StreamedTexture& x = textures_[texture];
         x.key = key, x.format = format;
-        levels_[texture].bytes = bytes_of_levels(x);
+        levels_[texture].bytes = bytes_of_levels(x.format, x.width, x.height);
         levels_[texture].fixed = false, levels_[texture].renew = true;
     }
     wake_.notify_one();
@@ -395,9 +448,11 @@ void TextureStream::stop()
     threads_.clear();
 }
 
-void TextureStream::destroy(Gpu& gpu)
+void TextureStream::destroy(Gpu& gpu, std::vector<GpuImage>& images)
 {
     stop();
+    for (GpuImage& image : images) image_destroy(gpu, image);
+    images.clear();
     for (GpuBuffer& staging : staging_) buffer_destroy(gpu, staging);
     for (Retired& r : retired_) image_destroy(gpu, r.image);
     for (GpuImage& image : rubbish_) image_destroy(gpu, image);
@@ -406,4 +461,6 @@ void TextureStream::destroy(Gpu& gpu)
         arrivals->clear();
     }
     retired_.clear(), rubbish_.clear();
+    if (pool_) vmaDestroyPool(gpu.allocator, pool_);
+    pool_ = VK_NULL_HANDLE;
 }

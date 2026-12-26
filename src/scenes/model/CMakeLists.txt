@@ -13,6 +13,10 @@ add_test(NAME model_settings COMMAND test_model_settings ${CMAKE_CURRENT_SOURCE_
 add_executable(test_model_panel test_model_panel.cpp)
 target_link_libraries(test_model_panel PRIVATE vkplay_scenes)
 add_test(NAME model_panel COMMAND test_model_panel)
+# How strongly areas come closer to each other, by the light outside.
+add_executable(test_surroundings test_surroundings.cpp)
+target_link_libraries(test_surroundings PRIVATE vkplay_scenes)
+add_test(NAME surroundings COMMAND test_surroundings)
 
 # model_test(<name> <mode> [extra vkplay args...]): render the test scene,
 # then inspect the picture.

@@ -51,7 +51,7 @@ bool image_create(Gpu& gpu, const ImageDesc& desc, GpuImage& out)
         .usage = desc.usage,
         .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
     };
-    const VmaAllocationCreateInfo alloc_info = {.usage = VMA_MEMORY_USAGE_AUTO};
+    const VmaAllocationCreateInfo alloc_info = {.usage = VMA_MEMORY_USAGE_AUTO, .pool = desc.pool};
     VkResult result = gpu.out_of_memory ? VK_ERROR_OUT_OF_DEVICE_MEMORY
                                         : vmaCreateImage(gpu.allocator, &image_info, &alloc_info, &out.image, &out.allocation, nullptr);
     if (result != VK_SUCCESS) {

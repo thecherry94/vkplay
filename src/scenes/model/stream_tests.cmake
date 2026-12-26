@@ -35,12 +35,12 @@ foreach(pair "walks never same 0.2" "told never_by_paths same 1" "little_room ne
 endforeach()
 
 # The very first start, with nothing in the cache: textures are shown uncompressed, and each is exchanged as soon as its compressed file is there. At the end it looks as if
-# they had been there from the start. (The large blue cloth hangs in the middle: at the edge of a picture things are drawn larger than their distance says, and it would be a little coarse.)
+# they had been there from the start. The other run says stream=3, as everybody does who says nothing: without a window that means no stream, so that pictures stay the same. (The large blue cloth hangs in the middle: at the edge of a picture things are drawn larger than their distance says, and it would be a little coarse.)
 set(first_start --model ${CMAKE_SOURCE_DIR}/assets/models/showcase/showcase.gltf --camera 4.2,1.65,3.75,10,-3 --size 160x90 --validate --frames 40 --set upscaler=0 --textures first_cache)
 add_test(NAME stream_first_nothing_there COMMAND ${CMAKE_COMMAND} -E rm -rf ${TEST_OUT}/runs/stream_gpu_first/first_cache)
 vkplay_run_test(stream_gpu_first CODE 0 REGEX "31 of them not compressed yet.*exchanged .31 of them were uncompressed.* at the end 0 coarser" WITHOUT "could not be fetched" ARGS ${first_start}
     --set impatient=1 --set stream=1 --set waves=0 --screenshot ${TEST_OUT}/stream_first.png)
-vkplay_run_test(stream_gpu_as_ever CODE 0 WITHOUT "textures on the way" ARGS ${first_start} --frames 3 --set impatient=0 --set stream=0 --set waves=0 --screenshot ${TEST_OUT}/stream_as_ever.png)
+vkplay_run_test(stream_gpu_as_ever CODE 0 WITHOUT "textures on the way" ARGS ${first_start} --frames 3 --set impatient=0 --set stream=3 --set waves=0 --screenshot ${TEST_OUT}/stream_as_ever.png)
 set_tests_properties(stream_first_nothing_there PROPERTIES FIXTURES_SETUP stream_nothing)
 set_tests_properties(stream_gpu_first PROPERTIES FIXTURES_REQUIRED stream_nothing)
 set_tests_properties(stream_gpu_first stream_gpu_as_ever PROPERTIES FIXTURES_SETUP stream_first TIMEOUT 240)

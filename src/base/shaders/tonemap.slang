@@ -10,10 +10,12 @@ struct Push {
     float glow_share;   // of all light, that the lens scatters (bloom.slang); 0: no glow
     uint options;       // of these:
     float2 areas_size;  // pixels
+    float* white;       // white balance (auto_exposure.slang): factors for red, green and blue
 };
 static const uint kAutomatic = 1;       // `automatic` is there
 static const uint kGlowAdded = 2;       // a deliberate mistake: light added instead of moved
 static const uint kByArea = 4;          // `areas` is there
+static const uint kWhite = 8;           // `white` is there
 [[vk::push_constant]] ConstantBuffer<Push> push;
 [[vk::binding(0, 0)]] Texture2D<float4> hdr;
 [[vk::binding(1, 0)]] Texture2D<float4> glow;
@@ -79,6 +81,7 @@ float4 fs_main(float4 position : SV_Position) : SV_Target
     }
     c *= push.exposure;
     if ((push.options & kAutomatic) != 0) c *= *push.automatic;
+    if ((push.options & kWhite) != 0) c *= float3(push.white[0], push.white[1], push.white[2]);
     // book-end: lens
     // book-begin: by-area
     if ((push.options & kByArea) != 0) {

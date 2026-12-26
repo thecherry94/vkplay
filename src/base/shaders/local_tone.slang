@@ -12,6 +12,8 @@
 struct Eye {
     float stops, factor;
     float seen, low;         // brightness of the scene, and of its darker part; log2, before exposure
+    float warm;
+    float red, green, blue;  // white balance
 };
 // Must match LocalTonePush in base/local_tone.h.
 struct Push {
@@ -30,6 +32,7 @@ static const uint kAutomatic = 1;    // and the eye's exposure counts as well
 static const uint kFinest = 2;       // the first step down, the last one up: the seven pictures are made here and never stored
 static const uint kCoarsest = 4;     // the first step up: nothing is finished yet
 static const uint kGlowAdded = 8;    // as in tonemap.slang
+static const uint kWhite = 16;       // and there is a white balance
 [[vk::push_constant]] ConstantBuffer<Push> push;
 
 [[vk::binding(0, 0)]] Texture2D<float4> here_a;       // the picture; its brightness; or brightnesses 0 to 3 of an image of the chain
@@ -45,7 +48,7 @@ static const uint kGlowAdded = 8;    // as in tonemap.slang
 
 // Deliberate mistakes (--set break=N).
 static const uint kFlat = 660, kHalo = 661, kGreyDecides = 662, kNoGlow = 663, kShifted = 664, kUnexposed = 665, kPlainEnlarging = 666,
-                  kBrokenSpreads = 667, kNoLow = 669, kNearestBrightness = 670, kNoEnd = 671;
+                  kBrokenSpreads = 667, kNoLow = 669, kNearestBrightness = 670, kNoEnd = 671, kOldColours = 678;
 
 static const float kGrey = -2.473931;                 // log2(0.18)
 static const uint kCount = 7;                         // brightnesses,
@@ -125,6 +128,7 @@ void cs_tone_measure(uint3 id : SV_DispatchThreadID)
         const float3 scattered = here_b.SampleLevel(between, 0.5 * at / push.glow_size, 0).rgb;
         c = (push.options & kGlowAdded) != 0 ? c + push.glow_share * scattered : lerp(c, scattered, push.glow_share);
     }
+    if ((push.options & kWhite) != 0 && push.mistake != kOldColours) c *= float3(push.eye->red, push.eye->green, push.eye->blue);
     float stops = log2(max(dot(c, float3(0.2126, 0.7152, 0.0722)), 1e-10)) - kGrey;
     if (push.mistake != kUnexposed) stops += push.stops + ((push.options & kAutomatic) != 0 ? push.eye->stops : 0);
     to_one[id.xy] = push.mistake == kBrokenSpreads ? stops : clamp(stops, -kLimit, kLimit);

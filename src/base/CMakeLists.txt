@@ -79,6 +79,8 @@ add_library(vkplay_base STATIC
     pane_drops.cpp
     panes.cpp
     particles.cpp
+    free_ground.cpp
+    going_round.cpp
     people.cpp
     glances.cpp
     people_join.cpp
@@ -201,6 +203,9 @@ add_test(NAME skin COMMAND test_skin ${TEST_OUT}/runs/skin)
 add_executable(test_people tests/test_people.cpp)
 target_link_libraries(test_people PRIVATE vkplay_base)
 add_test(NAME people COMMAND test_people)
+add_executable(test_going_round tests/test_going_round.cpp)
+target_link_libraries(test_going_round PRIVATE vkplay_base)
+add_test(NAME going_round COMMAND test_going_round)
 add_executable(test_glances tests/test_glances.cpp)
 target_link_libraries(test_glances PRIVATE vkplay_base)
 add_test(NAME glances COMMAND test_glances)

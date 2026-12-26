@@ -19,6 +19,7 @@ const TreeKind kLime =   {"lime",   "bark",       Habit::Broad,   19.0f, 2.4f, 7
 const TreeKind kOak =    {"oak",    "bark",       Habit::Broad,   17.0f, 2.8f, 8.6f, 0.42f, 104, 84, 1.50f, 0.112f, 1, 0, 9, 0.26f, 0.3f, 100, 0.52f, 8, 8, 26};
 const TreeKind kBirch =  {"birch",  "birch bark", Habit::Weeping, 17.5f, 3.2f, 3.5f, 0.30f, 66, 58, 0.95f, 0.060f, 2, 0.024f, 17, 0.55f, 0.9f, 40, 0.17f, 16, 4, 27};
 const TreeKind kSpruce = {"spruce", "bark",       Habit::Conifer, 22.0f, 0.7f, 3.9f, 0.00f, 0, 0, 0, 0.170f, 3, 0, 13, 0.50f, 0.5f, 0, 0.22f, 30, 2, 29};
+const TreeKind kApple =  {"apple",  "bark",       Habit::Broad,    5.6f, 1.5f, 2.9f, 0.45f, 38, 46, 0.72f, 0.068f, 2, 0.022f, 10, 0.24f, 0.4f, 34, 0.13f, 16, 4, 28};
 const TreeKind kBush =   {"bush",   "bark",       Habit::Bush,    3.2f, 0.1f, 1.9f, 0.40f, 26, 40, 0.62f, 0.055f, 0, 0.012f, 9, 0.22f, 0.4f, 26, 0.045f, 20, 4, 28};
 
 namespace {

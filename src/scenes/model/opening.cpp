@@ -40,12 +40,17 @@ void opening_start_reconstruction(Opening& opening, Gpu& gpu)
 bool opening_read(Opening& opening, const Gpu& gpu, const WorldFile& world, const std::filesystem::path& file, const ModelSettings& settings, bool interactive)
 {
     const auto mistake = static_cast<uint32_t>(settings.mistake);
+    opening.streams = settings.stream == kStreamIfLarge ? interactive : settings.stream != 0;
     const PictureSettings pictures = {.bake = true, .compress = settings.compress_textures && gpu.bc_textures, .cache = opening.textures,
-                                      .impatient = settings.impatient.value_or(interactive), .coarse = settings.stream ? 64u : 0u};
+                                      .impatient = settings.impatient.value_or(interactive), .coarse = opening.streams ? 64u : 0u};
     std::future<PeopleRead> others;
     if (settings.people) others = std::async(std::launch::async, people_read, file, pictures);
     if (world.models.empty() ? !model_load(file, opening.data, pictures, settings.animation) : !world_load(world, opening.data, pictures, settings.animation)) return false;
     if (settings.people) people_join(opening.data, others.get(), settings.rain > 0.0f, mistake);    // damaged: it has said so, and nobody is there
+    if (opening.streams && settings.stream == kStreamIfLarge && textures_as_a_whole(opening.data) <= kWorthStreaming) {
+        opening.streams = false;
+        if (!textures_load_rest(opening.data, opening.textures)) log_warn("some textures stay coarse: their files are gone");
+    }
     opening.laps.lap("file");
     if (!model_copies(opening.data, settings.copies, mistake)) return false;
     opening.laps.lap("copies");

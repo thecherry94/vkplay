@@ -76,6 +76,11 @@ CLIPS = {
     "track": ((-1.6, 6.79, 40.0, -9, 1), ("move", 0, 0, -0.0225), 1.0, "land"),          # a walk through the meadow, towards the lime
     "crown": ((17.5, -1.78, -27.0, 128, 46), ("turn", 0.15), 1.0, "land"),               # up into it, against the sun
     "valley": ((8.0, -11.7, -112.0, 12, -4), ("move", 0.0225, 0, 0), 1.0, "land"),       # woods and hills, sideways
+    "laths": ((-71.88, -39.97, -684.13, -34.7, -6), ("move", -0.0079, 0, -0.0211), 1.0, "land"),    # on the track past the fence of the farm, 3 m away
+    "shutters": ((-73.58, -40.10, -708.56, -4.7, 6), ("move", 0.0211, 0, -0.0079), 1.0, "land"),    # through its yard, past the front of the house
+    "wires": ((-39.85, -39.21, -778.24, -75.6, 7), ("move", 0.0218, 0, -0.0056), 1.0, "land"),              # along the road: thin lines before the sky, and fences on both sides
+    "slate": ((-100.0, -40.15, -737.6, 52, 11), ("move", -0.0223, 0, 0.0031), 1.0, "land"),            # through the churchyard: slate against the light
+    "roofs": ((-70.50, -39.91, -679.84, -3.7, 3), ("move", -0.0079, 0, -0.0211), 1.0, "land"),      # towards it: laths and rows of tiles from 20 to 50 m
     "front": ((38.0, 1.6, -52.0, -97, 8), ("move", 0, 0, -0.02), 1.0, "street"),         # past house fronts, 4 m away: used walls (base/ages.h)
     "arcade": ((38.5, 1.6, -59.4, -81, 1), ("move", 0.0, 0, -0.012), 1.0, "street"),     # its mouth: daylight outside, lamps inside
     "lamps": ((32.2, 1.6, -10.1, 189, 1), ("move", 0.012, 0, 0), 1.0, "street"),         # a shop full of them, seen from the square

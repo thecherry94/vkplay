@@ -54,6 +54,7 @@ struct Opening {
     std::future<CompactTriangles> triangles;              // only if somebody wants them
     std::future<DayMade> day;                             // needs nothing but the settings
     std::future<StartedReconstruction> reconstruction;    // likewise
+    bool streams = false;                                 // only the coarse levels were read, the others come while one walks
     std::filesystem::path textures = VKPLAY_TEXTURE_CACHE; // the folder of the compressed ones
     std::optional<PipelineBatch> pipelines;               // as long as it is there, pipelines are only noted down
 };

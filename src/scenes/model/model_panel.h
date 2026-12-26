@@ -23,6 +23,7 @@ struct PanelFacts {
     bool moves = false;                 // something in the scene does by itself
     bool travels = false;               // and leaves its place
     bool faces = false;                 // there are people who can look at somebody
+    bool people = false;                // and people who can go round somebody
     float clock = 0, clip = 0;          // seconds: now, and how long the longest movement takes
 
     bool lamps = false, lamp_regions = false;
@@ -36,6 +37,7 @@ struct PanelFacts {
     bool night = false;                 // the surroundings are one
     float sun_height = 0;               // degrees, with a time of day
     float hour_stops = 0, eye_stops = 0;     // the exposure that the hour asks for, and that of the automatic one
+    float areas_now = 0;                // how much of the difference between areas is taken away in this light
 
     bool old = false;                   // some things look used
     bool can_rain = false, steam = false, fire = false, gusts = false, pool = false;    // there is something for it in this scene

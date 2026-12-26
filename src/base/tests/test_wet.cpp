@@ -41,15 +41,16 @@ struct Asked {
     float metallic = 0;
     float roughness = 0.5f, porosity = 1, grain = 0, around = 0.5f;
     glm::vec4 uv_density = {};
-    glm::vec4 tangent = {1, 0, 0, 0}, bitangent = {0, 0, 1, 0};
+    glm::vec4 tangent = {1, 0, 0, 0}, bitangent = {0, 0, 1, 0};        // tangent.w: 1 if it has no skin that mirrors
 };
 struct Answer {
     glm::vec3 color;
     float metallic;
     glm::vec3 normal;
     float roughness;
+    glm::vec4 bare;                 // x: 1 if it has none now
 };
-static_assert(sizeof(Asked) == 112 && sizeof(Answer) == 32);
+static_assert(sizeof(Asked) == 112 && sizeof(Answer) == 48);
 
 std::vector<Answer> ask(const RainData& rain, std::vector<Asked> asked, const GpuInstance& instance = {})
 {
@@ -372,6 +373,11 @@ int main()
         strange += !(glm::length(a.normal - up) < 1e-4f && a.roughness >= 0 && a.roughness <= 1 && a.color.r > 0);
     }
     expect(strange == 0, text("%u of %zu places on bent things without texture coordinates carry a drop or are no numbers", strange, bare.size()));
+
+    // Soil has no skin that mirrors, but the water on it is one: in the open, also after a bounce, and not under the roof.
+    const auto mirrors = [&](float x, float kind, uint32_t mistake) { return ask(wet(map, mistake), {{.position = {x, 0, 0}, .kind = kind, .roughness = 0.95f, .tangent = {1, 0, 0, 1}}})[0].bare.x == 0; };
+    expect(mirrors(0, 0, 0) && mirrors(0, 3, 0) && !mirrors(8, 0, 0) && !mirrors(8, 3, 0), "wet soil mirrors, dry soil under a roof does not");
+    expect(!mirrors(0, 0, 860) && !mirrors(0, 3, 860), "as if it were dry (860) it mirrors nothing");
 
     // Dry is dry, and a little rain does a little.
     const Asked one = {.roughness = 0.6f};

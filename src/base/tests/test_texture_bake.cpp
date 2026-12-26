@@ -5,6 +5,7 @@
 #include "base/share_work.h"
 #include "base/texture_bake.h"
 #include "base/texture_cache.h"
+#include "base/texture_stream.h"
 #include "base/texture_finisher.h"
 #include "base/upload_plan.h"
 #include "base/model_data.h"
@@ -389,6 +390,28 @@ void compressed_later(const std::filesystem::path& scratch)
     CHECK(finisher.finished() == compressed);
     CHECK(model_load(file, after, settings) && after.uncompressed.empty());
     for (size_t i = 0; i < after.textures.size(); ++i) CHECK(same(after.textures[i].baked, patient.textures[i].baked));
+
+    // Only the coarse levels, for whoever fetches the others while one walks (texture_stream.h). If all together take little, the rest is read at once, and nobody notices.
+    settings.impatient = false;
+    settings.coarse = 64;
+    ModelData coarse;
+    CHECK(model_load(file, coarse, settings) && coarse.uncompressed.empty());
+    size_t small = 0;
+    uint64_t whole = 0;
+    for (size_t i = 0; i < coarse.textures.size(); ++i) {
+        const TextureData &t = coarse.textures[i], &all = patient.textures[i];
+        whole += all.baked.bytes.size();
+        CHECK(t.width == all.width && t.height == all.height && !t.cached.empty() && same(t.baked, from_level(all.baked, t.coarse)));
+        CHECK((t.role.uses & kUseMask) ? t.coarse == 0 : std::max(t.baked.levels[0].width, t.baked.levels[0].height) <= 64);
+        small += t.coarse > 0;
+    }
+    CHECK(small > 20 && textures_as_a_whole(coarse) == whole);
+    CHECK(textures_load_rest(coarse, settings.cache));
+    for (size_t i = 0; i < coarse.textures.size(); ++i) CHECK(coarse.textures[i].coarse == 0 && same(coarse.textures[i].baked, patient.textures[i].baked));
+    // A file that is gone meanwhile: that one stays as it is.
+    CHECK(model_load(file, coarse, settings));
+    std::filesystem::remove(settings.cache / (coarse.textures[0].cached + ".ktx2"));
+    CHECK(!textures_load_rest(coarse, settings.cache) && coarse.textures[0].coarse > 0 && coarse.textures[3].coarse == 0);
 }
 
 // Every piece once, and an exception reaches the caller.

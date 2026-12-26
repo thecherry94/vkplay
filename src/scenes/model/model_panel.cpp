@@ -112,6 +112,7 @@ std::optional<double> clock_part(ModelSettings& s, const PanelFacts& facts, cons
     float now = facts.clock;
     const bool moved = ImGui::SliderFloat("clock", &now, 0.0f, facts.clip, "%.2f s");
     if (facts.faces) ImGui::Checkbox("people look at you", &s.glances);
+    if (facts.people) ImGui::Checkbox("people go round you", &s.make_way);
     if (!moved) return {};
     s.hold = -1.0f;         // to a moment, and stay there
     s.speed = 0.0f;
@@ -129,7 +130,14 @@ void lens_part(ModelSettings& s, const PanelFacts& facts, const Sliders& slider)
     }
     slider(s.bloom.share, "bloom", s.bloom.share > 0.0f ? "%.3f of all light" : "off");
     if (s.bloom.share > 0.0f) slider(s.bloom.width, "bloom width", "%.2f");
-    slider(s.local_tone.strength, "areas alike", s.local_tone.strength > 0.0f ? "%.2f" : "off");
+    // The slider is a limit as long as the sun decides, and says so.
+    slider(s.local_tone.strength, "areas alike", s.local_tone.strength <= 0.0f ? "off" : s.tone_by_sun ? "at most %.2f" : "%.2f");
+    if (s.local_tone.strength > 0.0f) {
+        ImGui::Checkbox("as the sun asks", &s.tone_by_sun);
+        ImGui::SameLine();
+        ImGui::Text("now %.2f", static_cast<double>(facts.areas_now));
+    }
+    slider(s.metering.white, "white balance", s.metering.white > 0.0f ? "%.2f of the way" : "off");
     ImGui::Combo("tone mapper", &s.tonemapper, "neutral\0ACES\0none\0warm\0Gran Turismo 7\0");
 }
 
