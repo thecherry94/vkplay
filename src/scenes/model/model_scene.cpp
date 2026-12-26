@@ -274,6 +274,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     // reference unless it says otherwise. Real-time paths are always meant to
     // be fast, except where their mean is held against the reference.
     fast_by_itself_ = init.interactive;
+    realtime_.patient = !settings_.impatient.value_or(init.interactive);
     fast_built_ = {true, true, fast_worth_it(gpu.rays_before_ada)};   // all of it can still be made
 
     std::filesystem::path file;
@@ -376,7 +377,7 @@ void ModelScene::guess_shaders(bool flames, bool in_one_piece)
     const uint32_t features = realtime_features(settings, scene, travels);
     realtime_paths_prepare(*gpu_, realtime_, features, pool_.has_value());
     // By day a second shader shares the picture with it. How bright the day will be nobody has worked out yet.
-    if (in_day() && settings_.realtime.lamps_by_chance > 0 && !flames && (features & kLampsInShader) != 0) realtime_paths_prepare(*gpu_, realtime_, features & ~uint32_t{kLampsInShader}, pool_.has_value());
+    if (in_day() && settings_.realtime.lamps_by_chance > 0 && !flames && (features & kLampsInShader) != 0) realtime_open_sky_prepare(*gpu_, realtime_, features);
 }
 // book-end: guess
 

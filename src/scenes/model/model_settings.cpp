@@ -103,7 +103,7 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
         {"share_triangles", {0, 4}, "in one piece for rays: 0 each object its own, 1 repeated ones once, 2 all once, 3 like 0, or like 1 if they are more than a million, or none if there is no room, 4 none", &s.share_triangles},
         {"round", kYesNo, "the sun sees round things of few triangles as if they were round", &s.round},
         {"compress_textures", kYesNo, "they take a quarter of the memory or less then", &s.compress_textures},
-        {"impatient", kYesNo, "show new textures before they are compressed; if not said: in a window", &s.impatient},
+        {"impatient", kYesNo, "show new textures before they are compressed, and wait for no shader that is wanted later; if not said: in a window", &s.impatient},
 
         heading("Who fills the G-buffer"),
         {"view_rays", kYesNo, "one ray per pixel instead of drawing triangles; if not said: in large scenes", &s.view_rays},

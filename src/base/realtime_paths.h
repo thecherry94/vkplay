@@ -14,6 +14,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <future>
 #include <map>
 #include <string>
 #include <vector>
@@ -149,10 +150,20 @@ struct RealtimeFrame {
     WaysRef ways;
 };
 
+// The second shader of the day (others_business in shaders/realtime_paths.slang). It is wanted in the middle of a run, when day breaks, and nobody waits for it:
+// today's goes on alone until it is there.
+struct OpenSkyShaders {
+    VkPipeline paths = VK_NULL_HANDLE, mirrors = VK_NULL_HANDLE;
+    std::future<bool> making;               // on another thread
+    bool ready = false;                     // asked for no more; one that could not be made stays 0
+};
+
 struct RealtimePaths {
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
     std::map<uint32_t, VkPipeline> trace;  // by what is on of FastFeature; created when first asked for, 0 at once
+    std::map<uint32_t, OpenSkyShaders> open_sky;                 // by the features of today's shader
+    bool patient = true;                                         // wait for them, so that every run has the same pictures. A window does not
     std::map<uint32_t, VkPipeline> mirrors, find_panes, panes;   // the last two only with kPanesInShader
     std::map<uint32_t, VkPipeline> clear, pool;                  // only with kClearInShader; the second for the pool alone
     VkPipeline compose = VK_NULL_HANDLE;
@@ -185,6 +196,8 @@ void realtime_paths_destroy(Gpu& gpu, RealtimePaths& paths);
 uint32_t realtime_features(const RealtimeSettings& s, const PathScene& scene, bool travels);
 // Makes that variant now, instead of in the first frame that wants it. These shaders are the largest of all, so
 // whoever knows early what they will be, while others are still being made, saves seconds at the first start.
+// The same for the second shader of the day, while others are made too (PipelineBatch): then it is there from the first picture on.
+void realtime_open_sky_prepare(Gpu& gpu, RealtimePaths& paths, uint32_t features);
 void realtime_paths_prepare(Gpu& gpu, RealtimePaths& paths, uint32_t features, bool pool = false);
 
 // Fills `signals`. The G-buffer must be readable (gbuffer_end). `hdr` is only
