@@ -377,7 +377,7 @@ void ModelScene::guess_shaders(bool flames, bool in_one_piece)
     const ModelData& data = opening_->data;
     const bool moves = data.moving_instances + data.swaying_instances > 0, travels = data.travelling_instances > 0;
     const bool lamps = flames || std::ranges::any_of(data.instances, [&](const Instance& i) { return light_glows(data.materials[data.primitives[i.primitive].material]); });
-    PathScene scene = {.triangles = in_one_piece, .first_triangles = in_one_piece, .shared_triangles = compact_will_be_placed(data, settings_.share_triangles), .deforms = !data.skins.empty() || std::ranges::any_of(data.meshes, [](const MeshRange& m) { return m.windy != Windy::No; }),
+    PathScene scene = {.triangles = in_one_piece, .first_triangles = in_one_piece, .shared_triangles = compact_will_be_placed(data, settings_.share_triangles), .deforms = !data.skins.empty() || std::ranges::any_of(data.meshes, [](const MeshRange& m) { return ::bends(m.windy); }),
                        .clear = clear_, .leaves = leaves_, .panes = panes_, .moves = moves};
     scene.rain.wet = settings_.mistake == kBreakGuessesDry ? 0.0f : settings_.wet >= 0.0f ? settings_.wet : settings_.rain;
     scene.age = {.things = old_ ? 1u : 0u, .much = settings_.age};
@@ -624,7 +624,7 @@ VkAccelerationStructureKHR ModelScene::move_things(const SceneFrame& frame)
         sway_record(sway_, model_.sway, frame.cmd,
                     {.instances = instances, .movement = instances + movement_offset(all), .list = accel_.turns[frame.slot].list.address,
                      .vertices = model_.vertices.address, .ways = skinning_ways_of_wind(skinning_, model_), .first_moving = moving_.first_instance - moving_.swaying},
-                    settings_.bend_unseen ? nullptr : &onlooker, wind_of_scene(air_.particles.lines.wind, !model_.sway.jobs.empty(), settings_.wind ? settings_.breeze : 0.0f, static_cast<uint32_t>(settings_.mistake)), clock_, since_cut_ == 0, static_cast<uint32_t>(settings_.mistake), swayed);
+                    settings_.bend_unseen ? nullptr : &onlooker, wind_of_scene(air_.particles.lines.wind, model_.sway.land, settings_.wind ? settings_.breeze : 0.0f, static_cast<uint32_t>(settings_.mistake)), clock_, since_cut_ == 0, static_cast<uint32_t>(settings_.mistake), swayed);
         gpu_timer_end(frame.timers, frame.cmd, timer);
         if (swayed) ++moving_.version, realtime_.in_sum = 0;      // both means know one moment only
     }

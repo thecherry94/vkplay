@@ -26,7 +26,7 @@ struct Wind {                       // must match Wind in gust.slang
     float strength = 0;             // 0: none, 1: a fresh breeze
     float street = 0;               // 1: it blows between houses, and its gusts are those of base/wind.h, which carry rain and steam there
 };
-// Which of the two winds a scene has. street_gust: what its particles.txt says of gusts, or 0; land: something on it is bent by the wind, grass or trees.
+// Which of the two winds a scene has. street_gust: what its particles.txt says of gusts, or 0; land: SwayTables::land.
 Wind wind_of_scene(glm::vec2 street_gust, bool land, float strength, uint32_t mistake = 0);
 // As in gust.slang.
 float gust_at(const Wind& wind, glm::vec2 place, float clock);
@@ -113,7 +113,8 @@ struct SwayTables {
     std::vector<BendPlace> bend_places;
     std::vector<uint32_t> hand_triangles;   // of each hand, from 0 on
     uint32_t bent_vertices = 0;
-    bool trembles = true;                   // squares of grass and corn do so by their matrix; not if the wind bends blades (Windy::Grass)
+    bool trembles = true;                   // squares of grass and corn do so by their matrix; not if the wind bends blades (Windy::Blades)
+    bool land = false;                      // there are grass or trees of open land: its gusts blow, not those of a street (wind_of_scene)
 };
 constexpr uint32_t kNoWay = UINT32_MAX;
 std::vector<uint32_t> leaf_corners(const ModelData& data, const Primitive& leaves);

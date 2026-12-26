@@ -109,7 +109,7 @@ std::vector<uint8_t> wind_hands(const ModelData& data)
 {
     std::vector<uint8_t> hands(data.meshes.size(), 0);
     uint32_t next = 0;
-    for (size_t m = 0; m < hands.size(); ++m) if (data.meshes[m].windy != Windy::No) hands[m] = static_cast<uint8_t>(1 + next++ % (kHands - 1));
+    for (size_t m = 0; m < hands.size(); ++m) if (bends(data.meshes[m].windy)) hands[m] = static_cast<uint8_t>(1 + next++ % (kHands - 1));
     return hands;
 }
 
@@ -207,12 +207,13 @@ SwayTables sway_tables(const ModelData& data, const PackedVertices& packed)
                             .instance = node.first_instance,
                             .listed = static_cast<uint32_t>(n)});
     }
-    t.trembles = std::ranges::none_of(data.meshes, [](const MeshRange& mesh) { return mesh.windy == Windy::Grass; });
+    t.trembles = std::ranges::none_of(data.meshes, [](const MeshRange& mesh) { return mesh.windy == Windy::Blades; });
+    t.land = std::ranges::any_of(data.meshes, [](const MeshRange& mesh) { return mesh.windy != Windy::No; });
     const std::vector<uint8_t> hands = wind_hands(data);
     t.hand_triangles.assign(1 + (hands.empty() ? 0 : *std::ranges::max_element(hands)), 0);
     for (size_t m = 0; m < data.meshes.size(); ++m) {
         const MeshRange& mesh = data.meshes[m];
-        if (mesh.windy == Windy::No || times[m] == 0) continue;
+        if (!bends(mesh.windy) || times[m] == 0) continue;
         float height = 0, reach = 0;
         for (uint32_t i = 0; i < mesh.primitive_count; ++i) {
             const Primitive& p = data.primitives[mesh.first_primitive + i];
@@ -229,7 +230,7 @@ SwayTables sway_tables(const ModelData& data, const PackedVertices& packed)
                               .first_attribute = at.first_attribute,
                               .attribute_words = at.attribute_words(),
                               .height = std::max(height, 0.1f),
-                              .reach = mesh.windy == Windy::Grass ? 0.0f : std::max(reach, 0.1f),
+                              .reach = mesh.windy == Windy::Blades ? 0.0f : std::max(reach, 0.1f),
                               .leaves = mesh.windy == Windy::Tree && data.materials[p.material].double_sided && data.materials[p.material].tex_normal < 0 ? 1u : 0u,
                               .place = {stands->world[3].x, stands->world[3].z},
                               .turned = std::atan2(-stands->world[0].z, stands->world[0].x),
@@ -241,7 +242,7 @@ SwayTables sway_tables(const ModelData& data, const PackedVertices& packed)
     }
     for (const NodeData& node : data.nodes) {
         const MeshRange& mesh = data.meshes[node.mesh];
-        if (mesh.windy == Windy::No) continue;
+        if (!bends(mesh.windy)) continue;
         BendPlace place = {glm::vec3(1e30f), glm::vec3(-1e30f), hands[node.mesh]};
         for (uint32_t i = 0; i < mesh.primitive_count; ++i) {
             const Primitive& p = data.primitives[mesh.first_primitive + i];
@@ -268,7 +269,7 @@ SwayTables sway_tables(const ModelData& data, const PackedVertices& packed)
     });
     std::vector<uint32_t> first_job(data.meshes.size(), kNoWay);
     uint32_t job = 0;
-    for (size_t m = 0; m < data.meshes.size(); ++m) if (data.meshes[m].windy != Windy::No && times[m] > 0) first_job[m] = job, job += data.meshes[m].primitive_count;
+    for (size_t m = 0; m < data.meshes.size(); ++m) if (bends(data.meshes[m].windy) && times[m] > 0) first_job[m] = job, job += data.meshes[m].primitive_count;
     for (const NodeData& node : data.nodes) {
         if (node.sways <= 0) continue;
         for (uint32_t i = 0; i < data.meshes[node.mesh].primitive_count; ++i) t.first_way.push_back(first_job[node.mesh] == kNoWay ? kNoWay : way_word(t.jobs[first_job[node.mesh] + i]));

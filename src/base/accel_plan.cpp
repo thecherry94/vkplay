@@ -140,7 +140,7 @@ bool accel_plan(const ModelData& data, AccelPlan& out)
         // Something that moves is flat for a moment at most, and is left out then.
         const bool baked = !moves && !sways && needs_baking(node.world);
         uint32_t number = baked ? UINT32_MAX : shared[node.mesh];
-        if (range.windy != Windy::No) {
+        if (bends(range.windy)) {
             if (!sways || needs_baking(node.world)) {
                 log_error("acceleration structures: an object that wind bends does not lean in it, or is flat");
                 return false;

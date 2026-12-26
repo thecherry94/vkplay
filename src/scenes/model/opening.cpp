@@ -55,7 +55,7 @@ bool opening_read(Opening& opening, const Gpu& gpu, const WorldFile& world, cons
     if (!model_copies(opening.data, settings.copies, mistake)) return false;
     opening.laps.lap("copies");
     if (!settings.round) for (Primitive& p : opening.data.primitives) p.rise = 0.0f;
-    if (!settings.blades_bend) for (MeshRange& mesh : opening.data.meshes) if (mesh.windy == Windy::Grass) mesh.windy = Windy::No;
+    if (settings.blades_bend) for (MeshRange& mesh : opening.data.meshes) if (mesh.windy == Windy::Grass) mesh.windy = Windy::Blades;
     return true;
 }
 

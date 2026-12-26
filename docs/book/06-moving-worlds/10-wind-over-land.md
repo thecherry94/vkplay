@@ -17,10 +17,10 @@ beside the track begins to rustle.
 
 Everything that moves asks this same function, the grass, the birch, the bush. So the wave in the meadow *is* the one that arrives in the tree. Nobody has to arrange that.
 
-**Two layers.** The [open land](../07-large-worlds/04-open-land.md) of the next part has 36,000 squares of meadow, each one metre wide. They cannot be bent blade by blade: that is a thousand million triangles. But there are only 56 different ones, placed many times. So:
+**Two layers.** The [open land](../07-large-worlds/04-open-land.md) of the next part has 38,000 squares of meadow, each one metre wide. They cannot be bent blade by blade: that is a thousand million triangles. So:
 
-1. **Each square leans as a whole,** and each tree does, by its matrix. That is where the gust is. A matrix costs next to nothing.
-2. **The 56 squares themselves are bent,** vertex by vertex, once for all of their places, and so are the few trees that stand close by. That is where the small things are: blades tremble, boughs swing, leaves turn. It is the same trembling everywhere, and nobody notices, because the lean is not.
+1. **Each square leans as a whole,** and each tree does, by its matrix. That is where the gust is, and in the grass also what is smaller than a gust: each square trembles for itself. A matrix costs next to nothing.
+2. **A few trees are bent as well,** vertex by vertex, once for all the places where they stand: boughs swing, leaves turn. It is the same swinging in each of them, and nobody notices, because the lean is not.
 
 **No memory.** How a plant stands follows from the clock alone. So one can also ask how it stood a frame ago, and gets the [motion vectors](../05-real-time/01-motion-and-history.md) for nothing. No springs, nothing that could blow up, and a moment looks the same however one gets there.
 
@@ -34,6 +34,11 @@ Everything that moves asks this same function, the grass, the birch, the bush. S
 arrives every five to seven seconds. On top come waves of three metres within the gust. They run at only six tenths of its speed, as in a field of corn, where the wave lags behind the wind that makes it. A square that is larger than such a wave takes the mean, which is none.
 
 {{code: src/base/shaders/gust.slang#gust}}
+
+**Trembling.** Between two gusts a meadow does not stand still. Each square of a metre has a slow noise and a quick one of its own, which lean it a few centimetres more, to any side. All blades within a square go together. One would think that this is seen. It is not: neighbours have different noise, blades of one square stand among those of the next, and what one looks at is the lean, which is new
+everywhere and in every frame.
+
+{{code: src/base/shaders/gust.slang#tremble}}
 
 **No skeleton.** Usually a tree in the wind has bones, and somebody says for each leaf on which bough it hangs. We bend space instead. Noise tells for each point how far it is taken: nothing at the foot, more with each metre of height, most far away from the trunk. Whatever touches goes the same way, so no twig comes off its bough, although nobody knows that there are boughs.
 
@@ -58,10 +63,14 @@ older. So we ask the gust for the last ten seconds, sixteen times, and add them 
 
 **How far has a point come?** Its object has leant, and its mesh has been bent as well. The way of the point is the sum of the two. But the bending is measured inside the mesh, and the object may stand turned and leaning. So that part has to be turned as the object stood *in the last frame*: that is where the old point was. {{file: src/base/shaders/way_within.slang}}
 
-**Taking turns.** To bend three million triangles and to refit the boxes around them took 2.4 ms. The refitting is most of it. So the meshes are dealt into two hands with about as many triangles each, and in each frame only one hand is bent. Blades tremble thirty times a second then instead of sixty, while everything goes on leaning sixty times. A mesh that rests in this frame has not moved, and its motion vectors must say so. But the ways it came in the frame before
-still stand in their buffer. So whoever reads them asks first whose turn it was.
+**How often?** To lean 74,000 things takes 0.06 milliseconds. To bend a lime of 1.3 million triangles and to refit the boxes around them takes TTT, and most of that is the refitting. So a mesh is bent as often as somebody can notice, and what counts is the nearest of the places where it stands. Within 30 metres that is every second frame. Further off a bough goes less than a third of a pixel meanwhile, so
+every fourth frame is enough, and from 60 metres on every eighth. Between 100 and 140 metres the wind in a crown dies down until the tree only leans, and then it costs nothing at all. No step in that is seen: whenever a mesh is bent it goes to where it should be at this moment, and the wind dies down over forty metres of walking.
 
-{{code: src/base/sway.h#wind-turns}}
+{{code: src/base/sway.h#wind-pace}}
+
+If all trees took the same frame, that one would be long. So each gets a frame of its own among eight, the largest first, always where there is least to do. {{code: src/base/sway.cpp#how-often}}
+
+A mesh that rests in this frame has not moved, and its motion vectors must say so. But the ways it came when it was last bent still stand in their buffer. So whoever reads them asks first whether it was bent in this frame.
 
 **Everything on the card.** The processor would have to work out and send 74,000 matrices in each frame. It sends one block of 72 bytes instead: strength, direction, clock. A compute pass writes the matrices straight into the list of which the [top level](../03-first-rays/01-acceleration-structures.md) is built.
 
@@ -75,9 +84,12 @@ already; sparks ask on the card, which knows it as well. The umbrellas would hav
 
 {{code: src/base/sway.cpp#sway-problem}}
 
+**What would make near trees cheaper.** Refitting goes through all boxes of a tree, from the triangles up to its root. NVIDIA's cards can also build a structure of small pieces, clusters of some 64 triangles, and there is a sample in which such pieces are made from templates: which triangle lies beside which is worked out once, and in each frame only the corners are filled in.
+On an RTX 6000 Ada its authors measure 0.80 ms for 8.4 million animated triangles, 2.78 ms with refits, and rays that are 5 % slower. Nobody has measured it here. It would help where a lime stands close by, and only there. The interface is NVIDIA's own so far, and with the rule above a lime costs its full price only within thirty metres. So it has to wait.
+
 ## In our code
 
-A file says what sways and how far, `"extras": {"sways": 0.85}` at an object, and what is bent, `"extras": {"windy": 1}` at a mesh, 1 for grass, 2 for a tree, 3 for a conifer, whose needles do not turn. The wind blows with `--set wind=1`, like the gusts of [Fire and sparks](../05b-air-fire-water-glass/07-fire-and-sparks.md) in the lane; `breeze` is how hard it blows over land.
+A file says what sways and how far, `"extras": {"sways": 0.85}` at an object, and what is bent, `"extras": {"windy": 2}` at a mesh, 2 for a tree, 3 for a conifer, whose needles do not turn; 1 is grass, which is bent only with `--set blades_bend=1`. The wind blows with `--set wind=1`, like the gusts of [Fire and sparks](../05b-air-fire-water-glass/07-fire-and-sparks.md) in the lane; `breeze` is how hard it blows over land. `--set bend_unseen=1` bends all trees as if they stood close by, for comparing.
 
 | What | Where |
 |---|---|
@@ -104,6 +116,8 @@ what is drawn; the same moment is the same picture; after the wind everything st
 | 702 | trees do not wait: they lean with the gust | `sway` |
 | 703 | leaves turn, but the light does not know | `sway` |
 | 861 | washing swings about its lower edge, against the wind | `sway` |
+| 940 | all squares tremble alike | `sway` |
+| 941 | how far a square has come by trembling is not told | `sway` |
 
 **What it costs**, RTX 3080, for 74,000 things that lean and 3.3 million triangles that are bent:
 
@@ -163,4 +177,5 @@ The [top level](../03-first-rays/01-acceleration-structures.md), the tree above 
 
 - G. I. Taylor, "The Spectrum of Turbulence", 1938: why a pattern that is carried past is enough
 - Ralf Habel, *Real-Time Rendering and Animation of Vegetation*, 2009, chapter 4: how branches move, and why slow noise is strong and quick noise weak
+- NVIDIA, [vk_animated_clusters](https://github.com/nvpro-samples/vk_animated_clusters): a structure of small pieces, filled in anew in every frame
 - NVIDIA, [vk_forest_ray_tracing](https://github.com/nvpro-samples/vk_forest_ray_tracing): a forest in which boughs are moved by matrices

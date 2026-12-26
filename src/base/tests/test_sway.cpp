@@ -3,6 +3,8 @@
 //   test_sway <folder for temporary files>
 #include "base/accel_plan.h"
 #include "base/model.h"
+#include "base/moving.h"
+#include "base/skinning.h"
 #include "base/sway.h"
 #include "base/tests/cpu_shader.h"
 #include "base/tests/gltf_file.h"
@@ -16,6 +18,7 @@
 
 extern "C" void cs_lean(CpuGroups* groups, void* entry_parameters, void* globals);
 extern "C" void cs_bend(CpuGroups* groups, void* entry_parameters, void* globals);
+extern "C" void cs_ways_probe(CpuGroups* groups, void* entry_parameters, void* globals);
 
 static int g_failures = 0;
 #define CHECK(cond)                                                              \
@@ -580,6 +583,41 @@ static File field()
     return f;
 }
 
+// How far the middle of a triangle has come, say those whom motion vectors are for: its mesh was bent by 0.1 m towards z when it was last its turn, and the object leant by nothing.
+static float way_told(uint32_t hand, uint32_t turns)
+{
+    ModelData m;
+    PackedVertices packed;
+    CHECK(field().load(m) && vertices_pack(m, packed));
+    const std::vector<GpuInstance> instances = {gpu_instance(m, packed, m.instances[0], kInstanceBends)};
+    const std::vector<GpuMovement> movement(1);
+    const std::vector<uint32_t> first = {1 | hand << kHandShift};           // the first way in the buffer belongs to somebody else
+    const std::vector<vec3> bent(5, vec3(0, 0, 0.1f));
+    float told[3] = {};
+    struct {
+        VkDeviceAddress vertices, indices, instances, materials;
+        WaysRef ways;
+        float* told;
+    } push = {address(packed.words), address(m.indices), address(instances), 0, {.movement = address(movement), .bent = address(bent), .first_way = address(first), .first_moving = 0, .first_traveller = 0, .turns = turns}, told};
+    const void* globals = &push;
+    CpuGroups groups = {{0, 0, 0}, {1, 1, 1}};
+    cs_ways_probe(&groups, nullptr, &globals);
+    CHECK(told[0] == 0 && told[1] == 0);
+    // The rasterizer asks the processor for the same.
+    Skinning skinning;
+    skinning.starts = first, skinning.ways.address = 4096;
+    CHECK(skinning_ways(skinning, 0, turns) == (told[2] > 0 ? 4096 + sizeof(vec3) : 0));
+    return told[2];
+}
+static void test_rests_have_not_come()
+{
+    for (const uint32_t hand : {1u, 7u, kHands - 1}) {
+        CHECK(std::abs(way_told(hand, 1u << hand) - 0.1f) < 1e-6f && std::abs(way_told(hand, UINT32_MAX) - 0.1f) < 1e-6f);
+        CHECK(way_told(hand, 0) == 0 && way_told(hand, ~(1u << hand)) == 0);         // others were bent, this one was not
+    }
+    CHECK(std::abs(way_told(0, 0) - 0.1f) < 1e-6f);     // joints bend in every frame
+}
+
 static void test_tables()
 {
     // Of four objects three sway, and one that stands still comes before them.
@@ -600,7 +638,14 @@ static void test_tables()
     CHECK(f.load(m) && m.meshes[0].windy == Windy::Tree);
     f.of_mesh = "\"extras\":{\"windy\":1},";
     CHECK(f.load(m) && m.meshes[0].windy == Windy::Grass && vertices_pack(m, packed));
-    CHECK(!sway_tables(m, packed).trembles);                     // blades do it by themselves
+    {
+        const SwayTables leans = sway_tables(m, packed);            // as a whole; nothing is bent, and the wind is that of the land
+        AccelPlan stiff;
+        CHECK(leans.jobs.empty() && leans.trembles && leans.land && sway_problem(m, packed, leans).empty() && leans.places.size() == 4);
+        CHECK(accel_plan(m, stiff) && stiff.bending == 0 && stiff.meshes.size() == 1);
+    }
+    m.meshes[0].windy = Windy::Blades;
+    CHECK(!sway_tables(m, packed).trembles && sway_tables(m, packed).land);          // each blade for itself
     AccelPlan plan;
     CHECK(accel_plan(m, plan) && plan.bending == 1 && plan.meshes.size() == 1 && plan.meshes[0].bends && plan.swaying == 4 && plan.moving == 0);
     t = sway_tables(m, packed);
@@ -680,6 +725,7 @@ int main(int argc, char** argv)
     test_pace();
     test_leaves();
     test_tables();
+    test_rests_have_not_come();
     if (g_failures == 0) std::printf("all tests of the wind passed\n");
     return g_failures == 0 ? 0 : 1;
 }
