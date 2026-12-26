@@ -325,6 +325,19 @@ bool find_queue_family(VkInstance instance, VkPhysicalDevice device, bool presen
     return false;
 }
 
+// A queue family that computes but cannot draw. UINT32_MAX: there is none.
+uint32_t compute_family(VkPhysicalDevice device)
+{
+    uint32_t count = 0;
+    vkGetPhysicalDeviceQueueFamilyProperties(device, &count, nullptr);
+    std::vector<VkQueueFamilyProperties> families(count);
+    vkGetPhysicalDeviceQueueFamilyProperties(device, &count, families.data());
+    for (uint32_t i = 0; i < count; ++i) {
+        if ((families[i].queueFlags & (VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT)) == VK_QUEUE_COMPUTE_BIT) return i;
+    }
+    return UINT32_MAX;
+}
+
 std::vector<Candidate> list_devices(VkInstance instance, bool present)
 {
     uint32_t count = 0;
@@ -419,6 +432,11 @@ bool create_device(const GpuDesc& desc, Gpu& gpu)
         .queueCount = 1,
         .pQueuePriorities = &priority,
     };
+    // One that cannot draw is one that works while another draws.
+    const float patience = 0.0f;
+    gpu.beside_family = compute_family(gpu.physical);
+    VkDeviceQueueCreateInfo queues[2] = {queue, queue};
+    queues[1].queueFamilyIndex = gpu.beside_family, queues[1].pQueuePriorities = &patience;
     // book-begin: device-features
     // The modern baseline: no render passes, no legacy synchronisation.
     // Slang implements SV_VertexID as gl_VertexIndex - gl_BaseVertex, which
@@ -525,8 +543,8 @@ bool create_device(const GpuDesc& desc, Gpu& gpu)
     const VkDeviceCreateInfo info = {
         .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
         .pNext = &features,
-        .queueCreateInfoCount = 1,
-        .pQueueCreateInfos = &queue,
+        .queueCreateInfoCount = gpu.beside_family != UINT32_MAX ? 2u : 1u,
+        .pQueueCreateInfos = queues,
         .enabledExtensionCount = static_cast<uint32_t>(extensions.size()),
         .ppEnabledExtensionNames = extensions.data(),
     };
@@ -537,6 +555,7 @@ bool create_device(const GpuDesc& desc, Gpu& gpu)
     }
     volkLoadDevice(gpu.device);
     vkGetDeviceQueue(gpu.device, gpu.queue_family, 0, &gpu.queue);
+    if (gpu.beside_family != UINT32_MAX) vkGetDeviceQueue(gpu.device, gpu.beside_family, 0, &gpu.beside);
     return true;
 }
 

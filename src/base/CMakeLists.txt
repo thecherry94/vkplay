@@ -13,6 +13,8 @@ add_library(vkplay_base STATIC
     camera.cpp
     clouds.cpp
     camera_path.cpp
+    arrival.cpp
+    beside.cpp
     comings.cpp
     comings_plan.cpp
     compact_triangles.cpp
@@ -76,6 +78,7 @@ add_library(vkplay_base STATIC
     rain.cpp
     rain_map.cpp
     ages.cpp
+    room.cpp
     roundness.cpp find_rise.cpp
     drips.cpp
     pane_drops.cpp
@@ -307,6 +310,10 @@ add_test(NAME texture_wishes COMMAND test_texture_wishes)
 add_executable(test_comings tests/test_comings.cpp)
 target_link_libraries(test_comings PRIVATE vkplay_base)
 add_test(NAME comings COMMAND test_comings)
+
+add_executable(test_arrival tests/test_arrival.cpp)
+target_link_libraries(test_arrival PRIVATE vkplay_base)
+add_test(NAME arrival COMMAND test_arrival ${CMAKE_SOURCE_DIR}/assets/models/yard/yard.gltf ${CMAKE_SOURCE_DIR}/assets/models/reference/round.gltf)
 
 add_executable(test_texture_stream tests/test_texture_stream.cpp)
 target_link_libraries(test_texture_stream PRIVATE vkplay_base)

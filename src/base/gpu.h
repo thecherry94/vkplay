@@ -23,6 +23,8 @@ struct Gpu {
     VkDevice device = VK_NULL_HANDLE;
     uint32_t queue_family = 0;
     VkQueue queue = VK_NULL_HANDLE;   // one queue for graphics and present
+    uint32_t beside_family = UINT32_MAX;
+    VkQueue beside = VK_NULL_HANDLE;  // computes and copies while the other one draws (beside.h); null if the card has no such queue
     VmaAllocator allocator = VK_NULL_HANDLE;
     std::string name;
     bool present_wait = false;        // can tell when a picture has reached the screen
