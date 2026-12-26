@@ -32,7 +32,7 @@ without rain, `dusk` with a sun that sets behind clouds, `flight` with a camera 
 (the dyer's court by day, with a fire and falling leaves; `court-dusk`: the fire is its light),
 `scripts/show.ps1 town` (a flight through the quarter around the lane: 219 houses, a square, a long street; `town-day`: by day, a walk along that street),
 `scripts/show.ps1 land` (a walk through a meadow in the wind, with woods, hills and a hamlet; made at the first start, which takes half a minute more),
-`scripts/show.ps1 world` (three quarters of the town in that land: from the lane out into the meadow; made at the first start, about two minutes; 3.2 GB on the card).
+`scripts/show.ps1 world` (three quarters of the town in that land: from the lane out into the meadow; made at the first start, about two minutes; 3.1 GiB on the card).
 
 **GPU safety (after two driver resets on 2026-12-22, both very likely
 ours):** one program on the GPU at a time, also across agents (`ctest -j1`

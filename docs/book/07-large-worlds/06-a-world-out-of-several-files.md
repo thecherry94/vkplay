@@ -75,7 +75,17 @@ meadow, 1.5 more or less. Then the program damages the scene in five ways: a roa
 
 **Nothing else has changed.** With the places for a town left out, `make_land` writes the same bytes as before, and `make_town` the same town.
 
-@@MEASURED2@@
+**Is it fast enough?** Three ways lead through this world, and `tools/measure/world.py` sends the camera along all of them. RTX 3080, 1920×1080 out of 960×540 paths, medians of two rounds:
+
+| | whole frame | 95 of 100 frames below | slowest frame |
+|---|---|---|---|
+| on foot, from the lane into the meadow | 7.35 ms | 7.87 | 12.1 |
+| by car, 108 km/h along the valley | 6.75 ms | 7.52 | 10.5 |
+| flying low over everything, 360 km/h | 6.60 ms | 8.51 | 10.1 |
+
+The view from the hill, the one in the picture above, is the dearest: 8.67 ms. It had been 9.67. Two things had been at work there for nobody: lamps in broad daylight ([Choosing lamps](../05-real-time/08-choosing-lamps.md#checking-it)) and steam over pots a kilometre away ([Steam](../05b-air-fire-water-glass/03-steam.md#the-details)). A world finds such things. In a lane nobody notices them, since there everything is close.
+
+Everything together takes 3146 MiB of the card, with the images of the picture and NVIDIA's network. On a laptop with 8 GB that leaves room for a desktop. It is the last world for which that will be true, and that is why it was made.
 
 ## What went wrong
 
