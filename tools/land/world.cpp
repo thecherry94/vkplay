@@ -115,13 +115,13 @@ namespace {
 
 // Gravel around a quarter, from 4 metres inside its plate to 10 outside. It is an uneven sheet that comes out of the concrete on the one side and goes down into the
 // meadow on the other. Where exactly it does so its bumps decide, so both borders are frayed although nobody has drawn them. `at` counts from the quarter's middle.  In metres above the street.
-float rim_height(const Site& s, vec2 at)
+float rim_height(const Site& s, float street, vec2 at)
 {
     const vec2 off = glm::max(glm::max(kPlateLow - at, at - kPlateHigh), vec2(0)), in = glm::min(at - kPlateLow, kPlateHigh - at);
     const float out = std::max(off.x, off.y) > 0 ? glm::length(off) : -std::min(in.x, in.y);
     const vec2 to_concrete = glm::max(glm::max(kConcreteLow - at, at - kConcreteHigh), vec2(0));
     const float plate = glm::mix(kConcrete, kPlate, ramp(0, 3, std::max(to_concrete.x, out > 0 && at.y > kPlateHigh.y ? 0.0f : to_concrete.y)));
-    const float bumps = 0.050f * noise2(at / 3.1f, 0, 0, 230) + 0.022f * noise2(at / 0.9f, 0, 0, 231) + 0.16f * ramp(0.5f, 4, out) * noise2(at / 8.0f, 0, 0, 239);
+    const float bumps = 0.050f * noise2(at / 3.1f, 0, 0, 230) + 0.022f * noise2(at / 0.9f, 0, 0, 231) + 0.010f * noise2(at / 0.33f, 0, 0, 232) + 0.16f * ramp(0.5f, 4, out) * noise2(at / 8.0f, 0, 0, 239);
     float h = plate + bumps + (out < 0 ? glm::mix(0.022f, -0.085f, std::min(-out / 4, 1.0f)) : 0.022f - 0.36f * std::pow(out / 10, 1.15f));
     // Under the street and the road.
     const vec2 land = s.middle + at;
@@ -131,26 +131,35 @@ float rim_height(const Site& s, vec2 at)
         across = std::min(across, glm::length(from - way * std::clamp(glm::dot(from, way) / std::max(glm::dot(way, way), 1e-6f), 0.0f, 1.0f)));
     }
     if (out < 0.5f) across = std::min(across, std::abs(land.x - s.road.front().x));
-    return h - 0.12f * ramp(3.0f, 2.3f, across);
+    // Beside the road it comes up to its rim, so that there is no ditch between two kinds of gravel.
+    if (out > -0.5f && across < 5) h = std::max(h, road_on_land(land, 0) - street - 0.014f - 0.055f * std::max(across - 2.8f, 0.0f) + 0.3f * bumps * ramp(2.8f, 4, across));
+    return h - 0.12f * ramp(2.75f, 2.3f, across);
 }
 
-MeshData rim(const Site& s, float street)
+// fine: where people arrive its points are 25 cm apart, or one would see straight sides and corners in its border.
+MeshData rim(const Site& s, float street, bool fine)
 {
     MeshData m;
-    constexpr int kIn = 4, kOut = 10;
-    const int nx = static_cast<int>(kPlateHigh.x - kPlateLow.x) + 2 * kOut, nz = static_cast<int>(kPlateHigh.y - kPlateLow.y) + 2 * kOut;
-    std::vector<uint32_t> number(static_cast<size_t>(nx + 1) * static_cast<size_t>(nz + 1), UINT32_MAX);
-    const auto corner = [&](int i, int j) {
-        uint32_t& n = number[static_cast<size_t>(j) * static_cast<size_t>(nx + 1) + static_cast<size_t>(i)];
+    constexpr float kIn = 4, kOut = 10;
+    const auto lines = [&](float low, float high, float from, float to) {
+        std::vector<float> l;
+        for (float x = low; x <= high + 0.01f; x += fine && x >= from && x < to ? 0.25f : 1.0f) l.push_back(x);
+        return l;
+    };
+    const std::vector<float> xs = lines(kPlateLow.x - kOut, kPlateHigh.x + kOut, kWayOut.x - 20.5f, kWayOut.x + 20.5f), zs = lines(kPlateLow.y - kOut, kPlateHigh.y + kOut, kPlateHigh.y - 5, kPlateHigh.y + kOut);
+    std::vector<uint32_t> number(xs.size() * zs.size(), UINT32_MAX);
+    const auto corner = [&](size_t i, size_t j) {
+        uint32_t& n = number[j * xs.size() + i];
         if (n != UINT32_MAX) return n;
-        const vec2 at = kPlateLow - static_cast<float>(kOut) + vec2(i, j);
+        const vec2 at(xs[i], zs[j]);
         n = static_cast<uint32_t>(m.vertices.size());
-        m.vertices.push_back({{s.middle.x + at.x, street + rim_height(s, at), s.middle.y + at.y}, {}, at / 3.0f});
+        m.vertices.push_back({{s.middle.x + at.x, street + rim_height(s, street, at), s.middle.y + at.y}, {}, at / 3.0f});
         return n;
     };
-    for (int j = 0; j < nz; ++j) {
-        for (int i = 0; i < nx; ++i) {
-            if (std::min({i, j, nx - 1 - i, nz - 1 - j}) >= kOut + kIn) continue;            // the quarter itself
+    for (size_t j = 0; j + 1 < zs.size(); ++j) {
+        for (size_t i = 0; i + 1 < xs.size(); ++i) {
+            const vec2 at = vec2(xs[i] + xs[i + 1], zs[j] + zs[j + 1]) / 2.0f, in = glm::min(at - kPlateLow, kPlateHigh - at);
+            if (std::min(in.x, in.y) > kIn) continue;            // the quarter itself
             const uint32_t a = corner(i, j), b = corner(i + 1, j), c = corner(i + 1, j + 1), d = corner(i, j + 1);
             m.indices.insert(m.indices.end(), {a, d, c, a, c, b});
         }
@@ -166,7 +175,7 @@ void site_rims()
     if (g_sites.empty()) return;
     file().porosity["gravel"] = 0.9f;
     file().material({.name = "gravel", .roughness = 0.93f, .base = "land_gravel.jpg", .normal = "land_gravel_n.jpg", .sheltered = true});
-    for (size_t i = 0; i < g_sites.size(); ++i) file().object("rim of the town", {{"gravel", rim(g_sites[i], g_flats[i].height)}});
+    for (size_t i = 0; i < g_sites.size(); ++i) file().object("rim of the town", {{"gravel", rim(g_sites[i], g_flats[i].height, i == 0)}});
 
     // What grows in gravel, where one comes by: little on the bare stones, more the nearer to the meadow.
     const Site& s = g_sites.front();
@@ -177,7 +186,7 @@ void site_rims()
         const float out = at.y - kPlateHigh.y, near_way = ramp(75, 20, std::abs(at.x - kWayOut.x)), patches = 0.55f + 1.1f * noise2(at / 2.4f, 0, 0, 234);
         const float side = out < 0.5f ? std::abs(at.x - kWayOut.x) - kRoadWide / 2 : beside_roads(land, 5);
         if (side < 0.35f || rng.unit() > near_way * patches * ramp(-6, 7, out)) continue;
-        const float h = std::max(street + rim_height(s, at), out > 0 ? mesh_height(land) : street + kConcrete), u = rng.unit(), wild = ramp(1, 8, out);
+        const float h = std::max(street + rim_height(s, street, at), out > 0 ? mesh_height(land) : street + kConcrete), u = rng.unit(), wild = ramp(1, 8, out);
         const Clump kind = u < 0.30f * wild ? Clump::Tall : u < 0.55f ? Clump::Rye : u < 0.75f ? Clump::Turf : u < 0.87f ? Clump::Plantain : u < 0.95f ? Clump::Dandelion : Clump::Clover;
         stand("clump", clump_mesh(kind, rng.next()), {.at = {land.x, h - 0.008f, land.y}, .turn = turned(rng.in(0, 360)), .scale = vec3(rng.in(0.5f, 0.8f) + 0.35f * wild)}, 0.3f);
     }

@@ -68,11 +68,23 @@ The ground under a town:
 
 ## Checking it
 
-@@CHECK2@@
+**Lists that are wrong.** `world_file` reads broken ones: words that are no numbers, places too far away, a first place that is not the middle, files that are not there. Each is refused with the line it stands in. It also joins small models and asks of each part whether it stands where it should, with the material and the picture that it has in its own file.
+
+**The edge.** Nobody can look at each metre of it after every change, so `check_world` does. It sends rays straight down, every five centimetres along the way out and every ten along 164 metres of the edge, and asks how high the ground is. From the street to the road no step is higher than 11 mm. Along the edge none is higher than 5 cm. The gravel reaches 6.0 metres into the
+meadow, 1.5 more or less. Then the program damages the scene in five ways: a road that has sunk by 6 cm, no gravel, gravel with a straight border, a stone in the way, kerbs that end as if sawn off. Each must be noticed.
+
+**Nothing else has changed.** With the places for a town left out, `make_land` writes the same bytes as before, and `make_town` the same town.
+
+@@MEASURED2@@
 
 ## What went wrong
 
-@@WRONG2@@
+**A town like a cake.** The first version had a flat place for each quarter, a road, and a gate through the last houses. From a kilometre away it was beautiful at once. From fifty metres one saw a dark plate with a straight edge, the hay ending beside the road in steps of a metre, and from five metres a gap of 17 cm in which one could look under the town. All of that had been
+right for a town that nobody can leave.
+
+**A border that was a line after all.** The first sheet of gravel looked uneven in the picture. The check said that its border varied by 38 cm along 160 metres. To move it by a metre takes a bump of 3.6 cm, and most of them had hardly half of that. Now broader and higher ones lie beneath the small ones.
+
+**A damage that hit nothing.** The road later got a new picture and with it a new name for its material. The test that lets it sink went on looking for the old name, moved nothing, and reported that nothing had been noticed. That was luck: it could as well have been written the other way round. A damage that finds nothing to damage is an error now.
 
 ## Try it yourself
 
