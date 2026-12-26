@@ -128,6 +128,16 @@ add_test(NAME people_town_standing_break_909 COMMAND check_people ${CMAKE_SOURCE
 set_tests_properties(people_town_standing people_town_standing_break_907 people_town_standing_break_909 PROPERTIES TIMEOUT 600 PROCESSORS 4)
 set_tests_properties(people_town_standing_break_909 PROPERTIES PASS_REGULAR_EXPRESSION "FAIL[^\n]*they stand still for")
 set_tests_properties(people_town_standing_break_907 PROPERTIES PASS_REGULAR_EXPRESSION "FAIL somebody stands at")
+# He runs straight at somebody, with the walker that the program has (base/walker.h): is he past them soon? 913: he only slides along whoever is in his way.
+foreach(ways 0 1)
+    add_test(NAME walk_into_people_${ways} COMMAND check_walk ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf people=1 into=60 make_way=${ways})
+endforeach()
+add_test(NAME walk_into_people_break_913 COMMAND check_walk ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf people=1 into=60 make_way=1 break=913)
+set_tests_properties(walk_into_people_0 walk_into_people_1 walk_into_people_break_913 PROPERTIES TIMEOUT 900)
+set_tests_properties(walk_into_people_break_913 PROPERTIES PASS_REGULAR_EXPRESSION "FAIL runs, people step aside")
+if(NOT EXISTS ${CMAKE_SOURCE_DIR}/assets/downloaded/people/people.gltf)
+    set_tests_properties(walk_into_people_0 walk_into_people_1 walk_into_people_break_913 PROPERTIES DISABLED ON)
+endif()
 # 901: the feet of those who sit on high stools hang in the air.
 add_test(NAME people_town_break_901 COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf seconds=5 break=901)
 set_tests_properties(people_town_break_901 PROPERTIES PASS_REGULAR_EXPRESSION "FAIL[^\n]*the ground is [0-9]+ mm lower than a foot believes" TIMEOUT 300)
