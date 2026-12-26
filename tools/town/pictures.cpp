@@ -343,6 +343,7 @@ struct StreetPicture {
     float wide, high;                                   // metres
     std::vector<Hollow> hollows;
     uint32_t seed;
+    float seam = 0;                                     // so far from both ends it turns into what all pictures have there; 0: it meets only itself
     float level = -5.5f;
     float noise(vec2 p, float cells_per_metre, uint32_t more) const
     {
@@ -354,6 +355,12 @@ struct StreetPicture {
         const int across = std::max(static_cast<int>(std::lround(wide * cells_per_metre)), 1), along = std::max(static_cast<int>(std::lround(high * cells_per_metre)), 1);
         return fbm2(p / vec2(wide, high) * vec2(across, along), across, along, octaves, seed + more);
     }
+    // 1 at an end, 0 further in; its border is ragged, or a puddle would end in a straight line after all, only elsewhere.
+    float at_end(vec2 p) const
+    {
+        const float away = std::min(p.y, high - p.y);
+        return away >= seam ? 0.0f : 1 - ramp(0.02f, 1.0f, away / seam + 0.45f * noise(p, 1.6f, 31) * ramp(0.0f, 0.4f, away));
+    }
     float height(vec2 p) const                          // millimetres
     {
         float h = 7.0f * noise(p, 0.9f, 1) + 4.0f * noise(p, 2.3f, 2) + 1.8f * noise(p, 6.1f, 3);
@@ -362,10 +369,11 @@ struct StreetPicture {
             d = glm::min(d, vec2(wide, high) - d) / k.size;
             h -= k.depth * std::exp(-glm::dot(d, d) * 1.1f);
         }
-        return h;
+        return glm::mix(h, 1.0f, at_end(p));            // dry
     }
 };
-std::vector<Hollow> scattered(float wide, float high, int count, uint64_t seed, float gutter)
+// inside: no hollow reaches over an end.
+std::vector<Hollow> scattered(float wide, float high, int count, uint64_t seed, float gutter, bool inside = false)
 {
     std::vector<Hollow> all;
     Rng own(seed);
@@ -374,6 +382,7 @@ std::vector<Hollow> scattered(float wide, float high, int count, uint64_t seed, 
         all.push_back({{own.in(0, wide), own.in(0, high)}, {size * own.in(0.6f, 1.0f), size * own.in(0.8f, 1.5f)}, own.in(8, 13)});
     }
     for (int i = 0; gutter > 0 && i < 7; ++i) all.push_back({{wide / 2 + (i % 2 ? gutter : -gutter) * own.in(0.96f, 1.02f), high * (static_cast<float>(i) + own.in(0, 0.8f)) / 7}, {0.24f, own.in(0.7f, 1.4f)}, 12});
+    if (inside) for (Hollow& k : all) k.middle.y = std::clamp(k.middle.y, 1.35f * k.size.y, high - 1.35f * k.size.y);
     return all;
 }
 
@@ -407,7 +416,7 @@ void ground_picture(const std::string& name, int w, int h, const StreetPicture& 
             const Ground g = at(p);
             const vec3 n = glm::normalize(vec3(-(at_pixel(x + 1, y) - at_pixel(x - 1, y)) / (2 * pixel), (at_pixel(x, y + 1) - at_pixel(x, y - 1)) / (2 * pixel_long), 1));
             const float depth = under[i], water = ramp(-0.15f, 0.35f, depth);
-            vec3 c = g.color * (1 - 0.45f * ramp(0.05f, 0.5f, street.clouds(p, 0.8f, 5, 22)));
+            vec3 c = g.color * (1 - 0.45f * glm::mix(ramp(0.05f, 0.5f, street.clouds(p, 0.8f, 5, 22)), 0.22f, street.at_end(p)));       // the mean of it
             c = glm::max(glm::mix(c, c * 0.45f + vec3(0.010f, 0.009f, 0.007f), water), vec3(0.012f));
             const float low = saturate(0.5f - stones[i] * 0.22f);
             const float rough = glm::mix(std::clamp(g.rough + 0.12f * street.clouds(p, 2.5f, 4, 24), 0.32f, 0.70f), 0.05f, ramp(0.0f, 0.12f, depth));      // water or damp stone, nothing between
@@ -427,14 +436,14 @@ bool streets(const std::filesystem::path& sources)
     Photo color, relief;
     if (!color.read(sources / "asphalt_02_diff_2k.jpg") || !relief.read(sources / "asphalt_02_disp_2k.jpg")) return false;
     for (int k = 0; k < 2; ++k) {
-        const StreetPicture street{kRoadWide, kRoadLong, scattered(kRoadWide, kRoadLong, k ? 9 : 11, 31 + static_cast<uint64_t>(k), k ? 1.75f : 2.62f), 900 + 100 * static_cast<uint32_t>(k)};
+        const StreetPicture street{kRoadWide, kRoadLong, scattered(kRoadWide, kRoadLong, k ? 9 : 11, 31 + static_cast<uint64_t>(k), k ? 1.75f : 2.62f, true), 900 + 100 * static_cast<uint32_t>(k), 1.1f};
         ground_picture(k ? "town_road_b" : "town_road_a", 2048, 4096, street, [&](vec2 p) {
             // The photograph is laid down twice across and four times along, and shifted between the two pictures.
             const vec2 on = p / 2.8f + vec2(0.37f, 0.61f) * static_cast<float>(k);
             // Repairs: a trench along the street in one, two square patches in the other.
             const float wobble = 0.03f * street.noise(p, 3.0f, 11);
             const float patch = k ? std::max(ramp(0, 0.015f, 0.55f - std::max(std::abs(p.x - 1.9f), std::abs(p.y - 3.1f) - 0.3f) + wobble), ramp(0, 0.015f, 0.42f - std::max(std::abs(p.x - 3.6f), std::abs(p.y - 8.4f)) + wobble))
-                                  : ramp(0, 0.015f, 0.34f - std::abs(p.x - 3.9f + wobble));
+                                  : ramp(0, 0.015f, std::min(0.34f - std::abs(p.x - 3.9f + wobble), std::min(p.y, kRoadLong - p.y) - 1.3f + wobble));      // it ends before the picture does
             const float stone = (relief.at(on).r - 0.5f) * glm::mix(5.2f, 2.4f, patch) + 0.5f * street.noise(p, 90, 4) + 1.4f * patch;
             const vec4 raw = color.at(on);
             vec3 c = glm::mix(vec3(to_linear(raw.r), to_linear(raw.g), to_linear(raw.b)), vec3(0.042f, 0.042f, 0.045f), 0.72f * patch);
@@ -623,12 +632,14 @@ void materials()
     f.material({.name = "bark", .color = vec3(0.30f, 0.26f, 0.22f), .roughness = 0.85f, .base = "rust_base.jpg", .normal = "rust_normal.jpg"});
     // Glass with something behind it, seen from outside where nobody is at home.
     f.material({.name = "window unlit", .color = vec3(0.16f, 0.17f, 0.19f), .roughness = 0.06f, .base = "town_windows_light.jpg"});
-    const auto lamp = [&](const char* name, vec3 light, const char* picture = nullptr, vec3 color = vec3(0.35f), float roughness = 0.4f) { f.material({.name = name, .color = color, .roughness = roughness, .emissive = light, .light = picture}); };
-    lamp("window lit", vec3(1.35f, 1.30f, 1.20f), "town_windows_light.jpg", vec3(0.05f), 0.08f);
-    lamp("window bright", vec3(2.3f, 2.2f, 2.0f), "town_windows_light.jpg", vec3(0.05f), 0.08f);
-    lamp("sign lit", vec3(2.2f), "town_signs_light.jpg", vec3(0.25f), 0.25f);
-    lamp("sign lit cold", vec3(1.7f, 2.2f, 2.8f), "town_signs_light.jpg", vec3(0.25f), 0.25f);
-    lamp("paper lit", vec3(1.15f, 0.78f, 0.42f), "lantern_light.jpg", vec3(0.4f), 0.8f);      // doors of paper
+    const auto lamp = [&](const char* name, vec3 light) { f.material({.name = name, .color = vec3(0.35f), .roughness = 0.4f, .emissive = light}); };
+    // Pictures that light shines through. By day nobody sees that light, but the picture.
+    const auto shown = [&](const char* name, vec3 light, const char* picture, const char* paint, vec3 color, float roughness) { f.material({.name = name, .color = color, .roughness = roughness, .base = paint, .emissive = light, .light = picture}); };
+    shown("window lit", vec3(1.35f, 1.30f, 1.20f), "town_windows_light.jpg", "town_windows_light.jpg", vec3(0.13f, 0.14f, 0.16f), 0.08f);
+    shown("window bright", vec3(2.3f, 2.2f, 2.0f), "town_windows_light.jpg", "town_windows_light.jpg", vec3(0.13f, 0.14f, 0.16f), 0.08f);
+    shown("sign lit", vec3(2.2f), "town_signs_light.jpg", "town_signs_light.jpg", alley::kSheet, 0.25f);
+    shown("sign lit cold", vec3(1.7f, 2.2f, 2.8f), "town_signs_light.jpg", "town_signs_light.jpg", alley::kSheet, 0.25f);
+    shown("paper lit", vec3(1.15f, 0.78f, 0.42f), "lantern_light.jpg", "lantern_base.jpg", vec3(0.75f), 0.8f);      // doors of paper
     lamp("glow pink", vec3(10.0f, 1.3f, 4.6f));
     lamp("glow violet", vec3(4.2f, 1.6f, 11.0f));
     lamp("glow green", vec3(1.0f, 8.5f, 1.9f));
@@ -643,7 +654,7 @@ void materials()
     lamp("globe amber", vec3(5.0f, 1.9f, 0.35f));
     lamp("globe rose", vec3(4.6f, 1.2f, 0.9f));
     lamp("globe teal", vec3(0.7f, 3.6f, 3.0f));
-    lamp("screen", vec3(1.6f, 2.0f, 2.6f), "town_windows_light.jpg");
+    shown("screen", vec3(1.6f, 2.0f, 2.6f), "town_windows_light.jpg", "town_windows_light.jpg", vec3(0.06f), 0.08f);
     lamp("warning lamp", vec3(9.0f, 0.30f, 0.12f));
     for (const auto& [name, tint] : {std::pair{"cloth white", vec3(0.62f, 0.60f, 0.55f)}, {"cloth blue", vec3(0.045f, 0.085f, 0.24f)}, {"washing red", vec3(0.42f, 0.03f, 0.025f)}, {"washing teal", vec3(0.04f, 0.20f, 0.22f)}}) f.material(thin({.name = name, .color = tint, .roughness = 0.85f, .both_sides = true}, 0.35f));
     for (const auto& [name, tint] : {std::pair{"awning red", vec3(0.45f, 0.035f, 0.025f)}, {"awning green", vec3(0.03f, 0.17f, 0.09f)}, {"awning blue", vec3(0.03f, 0.10f, 0.27f)}, {"awning cream", vec3(0.58f, 0.52f, 0.40f)}, {"awning orange", vec3(0.55f, 0.20f, 0.03f)}}) {

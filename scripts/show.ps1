@@ -12,7 +12,7 @@
 #   scripts/show.ps1 town-day        the same on an afternoon after rain: a walk along the long street
 #   scripts/show.ps1 land            a walk through a meadow in the wind, with woods, hills and a hamlet; made at the
 #                                    first start, which takes half a minute more
-#   scripts/show.ps1 world           three quarters of the town in that land: from the lane out into the meadow. Needs 3 GB
+#   scripts/show.ps1 world           three quarters of the town in that land: out of a street into the meadow. Needs 3 GB
 #                                    on the graphics card, and a minute more at the first start
 # Hold the right mouse button to look, W A S D to walk, Shift to run, Space to
 # jump, C to kneel: that ends a flight, F2 starts it again. F switches between
@@ -39,7 +39,7 @@ if ($Scene -eq "land") {
     $options += @("--model", "$folder/land.gltf", "--flight", "$folder/walk.txt", "--set", "time_of_day=15.5", "--set", "day_of_year=170", "--set", "day_speed=0",
                   "--set", "clouds=0.3", "--set", "haze=0.2", "--set", "cloud_shadows=1", "--set", "wind=1", "--set", "exposure=1", "--set", "auto_exposure=1")
 } elseif ($Scene -eq "world") {
-    # Three quarters of the town in the open land, each a file of its own: from the lane one walks out into the meadow. Made here as well.
+    # Three quarters of the town in the open land, each a file of its own: at the end of a street one looks out, and walks into the meadow. Made here as well.
     $folder = Join-Path $root "assets/made/world"
     $tools = Join-Path $root "build/release"
     & "$tools/make_land.exe" world $folder

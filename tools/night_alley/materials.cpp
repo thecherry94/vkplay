@@ -17,7 +17,9 @@ Material photo(const char* name, const char* base, const char* normal, const cha
 void plain(const char* name, vec3 color, float roughness, float metallic = 0) { file.material({.name = name, .color = color, .roughness = roughness, .metallic = metallic}); }
 // Plain, but used: dust and scratches from one picture.
 void used(const char* name, vec3 color, float roughness) { file.material({.name = name, .color = color, .roughness = roughness, .base = "grime_base.jpg", .orm = "grime_orm.jpg"}); }
-void lamp(const char* name, vec3 light, const char* picture = nullptr, vec3 color = vec3(0.35f)) { file.material({.name = name, .color = color, .roughness = 0.4f, .emissive = light, .light = picture}); }
+void lamp(const char* name, vec3 light, vec3 color = vec3(0.35f)) { file.material({.name = name, .color = color, .roughness = 0.4f, .emissive = light}); }
+// A picture that light shines through. By day nobody sees that light, but the picture: `paint`, in this colour.
+void shown(const char* name, vec3 light, const char* picture, const char* paint, vec3 color, float roughness = 0.4f) { file.material({.name = name, .color = color, .roughness = roughness, .base = paint, .emissive = light, .light = picture}); }
 
 }   // namespace
 
@@ -30,7 +32,7 @@ void materials()
                      {"advert", 0.6f}, {"cedar", 0.8f}, {"wood light", 0.8f}, {"wood dark", 0.5f}, {"rust", 0.5f}, {"clay", 0.9f}, {"carton", 1.0f}, {"cardboard", 1.0f},
                      {"posters", 0.5f}, {"menu", 0.6f}, {"cloth red", 0.8f}, {"cloth mustard", 0.8f}, {"cloth teal", 0.8f}, {"cloth cream", 0.8f}, {"cloth plum", 0.8f},
                      {"cloth signs", 0.8f}, {"trousers", 0.8f}, {"fur", 0.6f}, {"leather", 0.3f}, {"soot", 0.5f}};
-    file.grain = {{"asphalt", 0.008f}};
+    file.grain = {{"asphalt", 0.008f}, {"raincoat", 0.005f}, {"oilskin", 0.005f}};       // of stones; on the coats, which soak nothing up, of drops
     // How the years show (base/ages.h): dirt, colour that the weather has taken, rust. Large faces have lost much of it, what a factory has
     // painted little. Not listed, and so as new: paper, cloth, plants, goods, glass, lamps, people, and the ground.
     for (const char* name : {"plaster", "plaster foot"}) file.years[name] = {0.50f, 0.10f};        // their photographs are of old walls
@@ -123,7 +125,7 @@ void materials()
 
     // The board behind the neon shines a little by itself: with no glare in the camera,
     // that is what makes the letters look lit.
-    lamp("sign back", vec3(0.42f, 0.024f, 0.012f), nullptr, vec3(0.30f, 0.022f, 0.016f));
+    lamp("sign back", vec3(0.42f, 0.024f, 0.012f), vec3(0.30f, 0.022f, 0.016f));
     lamp("glow coral", vec3(10.0f, 1.25f, 0.62f));
     lamp("festoon", vec3(15.0f, 8.2f, 3.2f));
     lamp("dish", vec3(17.0f, 10.8f, 5.7f));
@@ -131,7 +133,7 @@ void materials()
     lamp("glow gold", vec3(8.0f, 4.2f, 1.05f));
     lamp("glow ice", vec3(6.0f, 9.0f, 10.0f));
     lamp("glow teal", vec3(0.80f, 9.0f, 7.5f));
-    lamp("lantern", vec3(1.8f, 0.95f, 0.45f), "lantern_light.jpg");
+    shown("lantern", vec3(1.8f, 0.95f, 0.45f), "lantern_light.jpg", "lantern_base.jpg", vec3(1), 0.8f);
     lamp("lamp warm", vec3(8.0f, 4.8f, 2.25f));
     lamp("canopy lamp", vec3(4.6f, 2.6f, 1.15f));
     lamp("cart lamp", vec3(6.0f, 3.4f, 1.5f));
@@ -139,11 +141,12 @@ void materials()
     lamp("tube cold", vec3(2.6f, 3.6f, 3.2f));
     lamp("tube shutter", vec3(3.2f, 5.0f, 5.4f));
     lamp("back bar", vec3(1.9f, 0.95f, 0.36f));
-    lamp("box warm", vec3(2.4f), "signs_light.jpg");
-    lamp("box cold", vec3(2.0f, 2.4f, 2.6f), "signs_light.jpg");
-    lamp("window warm", vec3(1.9f, 1.55f, 1.15f), "windows_light.jpg");
-    lamp("window cold", vec3(0.55f, 0.95f, 1.5f), "windows_light.jpg");
-    lamp("shop front", vec3(0.75f, 1.45f, 1.45f), "front_light.jpg");
+    shown("box warm", vec3(2.4f), "signs_light.jpg", "signs_light.jpg", kSheet, 0.25f);
+    shown("box cold", vec3(2.0f, 2.4f, 2.6f), "signs_light.jpg", "signs_light.jpg", kSheet, 0.25f);
+    // Curtains behind glass. The colour takes the lamp's own out of the picture again.
+    shown("window warm", vec3(1.9f, 1.55f, 1.15f), "windows_light.jpg", "windows_light.jpg", vec3(0.13f, 0.17f, 0.25f), 0.08f);
+    shown("window cold", vec3(0.55f, 0.95f, 1.5f), "windows_light.jpg", "windows_light.jpg", vec3(0.13f, 0.17f, 0.25f), 0.08f);
+    shown("shop front", vec3(0.75f, 1.45f, 1.45f), "front_light.jpg", "front_light.jpg", vec3(0.42f, 0.34f, 0.34f), 0.4f);
     lamp("vending light", vec3(2.6f, 3.5f, 4.2f));
     lamp("button red", vec3(3.0f, 0.15f, 0.08f));
     lamp("button green", vec3(0.15f, 2.2f, 0.9f));

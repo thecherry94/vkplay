@@ -148,6 +148,22 @@ void cloth_lets_through(ModelData& model, std::initializer_list<const char*> nam
     }
 }
 
+// By day no lamp of ours is seen: a sign that only glows is a blank board then.
+void check_signs(const ModelData& model)
+{
+    size_t signs = 0;
+    for (const MaterialData& m : model.materials) {
+        if (m.tex_emissive < 0) continue;
+        ++signs;
+        if (m.tex_base_color < 0) problem("'{}' shows a picture as long as it glows, and nothing by day", m.name);
+    }
+    log_info("{} materials glow with a picture", signs);
+}
+void signs_go_blank(ModelData& model)
+{
+    for (MaterialData& m : model.materials) if (m.tex_emissive >= 0) m.tex_base_color = -1;
+}
+
 void check_materials(const ModelData& model, float glow_limit)
 {
     for (size_t i = 0; i < model.textures.size(); ++i) {
