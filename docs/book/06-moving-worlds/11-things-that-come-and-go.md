@@ -75,6 +75,16 @@ And the entries of the top level:
 
 **Against the file** (tests `things_gpu_file_*`): both of these scripts take the same way into the tables. A mistake that everybody makes who comes would be in both pictures, and they would agree. So a small program writes a glTF file that has the same things as ordinary objects, and that picture has to have the same bits as well.
 
+**Does a ghost stay?** [Ray Reconstruction](../05-real-time/07-ray-reconstruction.md) builds each picture from those before it, and nobody tells it that a thing has gone. We filmed the lane three times: with a drum, without it, and with one that vanishes. Each picture of the third film is then a mixture of the first two, and its share of the drum can be worked out:
+
+| pictures after it is gone | 1 | 2 | 6 | 12 |
+|---|---|---|---|---|
+| by day | 8 % | 4 % | 3 % | 3 % |
+| by night | 26 % | 20 % | 9 % | 6 % |
+| by night, carried away instead | 23 % | 17 % | 10 % | 6 % |
+
+One does not see a drum in it. By day a breath of its rim is left in the first picture. By night it is the lamps in the puddle behind it, which take some pictures to come back, and they take as long if the drum is carried away before one's eyes. So nothing is done about it. Something that appears is there at once, with 97 % or more in its first picture. (1280x720, `quality=3`, camera at rest.)
+
 ## What went wrong
 
 **Two witnesses who had talked to each other.** The first tests compared a scene in which things came late with one in which they came in the first frame. All of them passed, and yet there was a mistake in it. [Round things from few triangles](../03-first-rays/05-round-things-from-few-triangles.md) get a mark, and whether they need it depends on their size. The pattern was made at size 1, so a drum of 40 % carried the mark of a large one. Both scripts did it equally wrong. It was found by reading the code once more. Even against the file the lane looked the same, since no sun falls on that drum. Only a pillar 15 mm thick in the sun of our test scene showed it: with the mistake its picture differs from that of the file, without it every bit agrees.
