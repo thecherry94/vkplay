@@ -84,7 +84,7 @@ a red apple nobody minds. But dark hair sends back 1 per cent of the light. With
 
 Real hair mirrors, too. But each hair is a thin round rod, and lies in the shade of a thousand others. What gets out is a faint shimmer, not the light of a polished ball.
 
-So hair gets no skin that mirrors, as [a meadow far away](../05b-air-fire-water-glass/11-light-through-leaves.md) has none. That is one word in the material. The question is only *where there is hair*, because head, face and neck are one mesh with one picture. The tool that makes the cast looks at the photograph.
+So hair gets no skin that mirrors, as [a meadow far away](../05b-air-fire-water-glass/12-light-through-leaves.md) has none. That is one word in the material. The question is only *where there is hair*, because head, face and neck are one mesh with one picture. The tool that makes the cast looks at the photograph.
 Two things give hair away. It is darker than the cheeks of the same face, or it is streaky in a place where no skin is: above the brows, behind the ears, on the chin of a man. Neither is enough alone. A neck in the shade is dark but smooth. Fair hair is as bright as skin.
 And dark skin looks grainy in a photograph, so what counts as streaky is measured on the cheeks first.
 

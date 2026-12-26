@@ -139,12 +139,13 @@ int window(Opening kind, int fill, int frame)
         else little_room(parts, w, h, fill - kFirstRoom);
     });
     const int painted = frame % 4 ? repainted(std::format("{} frame {}", names[k], frame % 4), bare, frames[0], frames[frame % 4]) : bare;
-    return combined(std::format("{} window {} {}", names[k], fill, frame % 4), {painted, behind});
+    const int whole = combined(std::format("{} window {} {}", names[k], fill, frame % 4), {painted, behind});
+    return kind == Opening::Tall ? whole : streaked(whole, {{{0, -0.055f, 0}, w / 2 + 0.07f, 1.7f}});     // the dust of the glass runs off the sill
 }
 
 int balcony(int variant)   // 2.3 m wide, 0.95 m deep, its floor at y = 0
 {
-    return once(std::format("balcony {}", variant), [&](Parts& parts) {
+    return streaked(once(std::format("balcony {}", variant), [&](Parts& parts) {
         constexpr float w = 2.3f, d = 0.95f, high = 1.08f;
         put(parts, "concrete light", rounded_box({w, 0.13f, d}, 0.01f, {2.4f, Grain::None, anywhere()}), at(0, -0.065f, d / 2));
         const int kind = variant % 3;
@@ -185,7 +186,7 @@ int balcony(int variant)   // 2.3 m wide, 0.95 m deep, its floor at y = 0
             }
             put(parts, "plastic blue", cuboid({0.42f, 0.30f, 0.32f}), at(0.78f, 0.15f, 0.24f));
         }
-    });
+    }), {{{0, -0.13f, 0}, 1.15f, 1.5f}});
 }
 
 }   // namespace town

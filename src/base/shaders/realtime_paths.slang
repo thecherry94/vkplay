@@ -6,6 +6,7 @@
 // everything the two have in common is taken.
 //
 // Set 0 is the texture table, set 1 the G-buffer and what is declared here.
+import aged;
 import clear;
 import cloud_shade;
 import environment;
@@ -337,6 +338,7 @@ float3 arriving_light(Frame f, float3 origin, float3 direction, float found, int
         } else {
             p = surface_at(scene, hit, direction, has(f, kWetInShader) ? kWetOnAverage : kDry);
         }
+        if (has(f, kAgedInShader)) aged_on_average(p.surface, f->paths.age, hit.instance, p.wet.porosity);
         if (has(f, kWetInShader)) rain_on_later(p, f->paths.rain, direction, false);
         if (distance_to_hit == 0) {     // the first
             distance_to_hit = min(distance(p.position, origin), SKY_DISTANCE);
@@ -628,10 +630,11 @@ void show_in_mirror(Frame f, uint2 pixel, Mirror mirror, inout Random random, in
     PathSurface p;
     if (has(f, kCompactHits)) {
         p = compact_surface(scene, f->paths.triangles, f->paths.first_triangles, hit, origin, direction, has(f, kTextureCones),
-                            has(f, kMovingHits), has(f, kDeformingHits), mirror.cone, has(f, kWetInShader) ? kWetCloseBy : kDry);
+                            has(f, kMovingHits), has(f, kDeformingHits), mirror.cone, has(f, kWetInShader) || has(f, kAgedInShader) ? kWetCloseBy : kDry);
     } else {
-        p = surface_at(scene, hit, direction, has(f, kWetInShader) ? kWetCloseBy : kDry);
+        p = surface_at(scene, hit, direction, has(f, kWetInShader) || has(f, kAgedInShader) ? kWetCloseBy : kDry);
     }
+    if (has(f, kAgedInShader)) age_on(p, f->paths.age, hit.instance, direction);
     if (has(f, kWetInShader)) rain_on_later(p, f->paths.rain, direction, true);
     float3 back = -direction;
     const float away = distance(p.position, origin);

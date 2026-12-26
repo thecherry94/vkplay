@@ -46,7 +46,7 @@ Sum sum_of_materials(const ModelData& m)
 {
     Sum s;
     for (const MaterialData& a : m.materials) {
-        s.of(a.base_color, a.emissive, a.metallic, a.roughness, a.normal_scale, a.occlusion_strength, a.porosity, a.grain, a.sheltered, a.soft, a.alpha_mask, a.alpha_cutoff, a.double_sided, a.flickers);
+        s.of(a.base_color, a.emissive, a.metallic, a.roughness, a.normal_scale, a.occlusion_strength, a.porosity, a.grain, a.age, a.pale, a.rust, a.sheltered, a.soft, a.alpha_mask, a.alpha_cutoff, a.double_sided, a.flickers);
         s.text(a.name).of(a.pane, a.clear, a.leaf, a.leaf_tint, a.bare, a.tex_base_color, a.tex_metal_rough, a.tex_normal, a.tex_occlusion, a.tex_emissive);
     }
     return s;

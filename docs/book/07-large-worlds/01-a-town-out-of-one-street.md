@@ -86,7 +86,7 @@ pixels, right and down, *would* meet its plane. The answer is exact, and even a 
 *From which side?* Walls of one-sided material are seen from the front only. A path must meet both sides, or light would pour through, but the camera looks through backs. The hardware can skip them for one ray and not for another, if
 the object allows it.
 
-**Sixteen panes of a street.** Light [asks a short list](../05b-air-fire-water-glass/07-glass.md) which panes it passes, and the list holds 16 pieces. A lane has five. The list used to be made at the start, of the largest panes in
+**Sixteen panes of a street.** Light [asks a short list](../05b-air-fire-water-glass/08-glass.md) which panes it passes, and the list holds 16 pieces. A lane has five. The list used to be made at the start, of the largest panes in
 the scene, so among four lanes a window next to the camera could be missing while one behind three walls was there. Now the processor chooses in every frame. What counts is how much of all directions a
 pane covers, seen from the camera:
 
@@ -112,7 +112,7 @@ It was mostly something else. Each line is a run in which one thing was left out
 
 The first: a pane that covers less than half a per cent of all directions does hardly anything to the light where we are. Such panes fade out in the same way as above, and six are left. The second:
 panes are looked for wherever their boxes are on the screen, and boxes do not know of walls. That search and the paths need nothing of each other, so there was
-[no wait between them](../05b-air-fire-water-glass/12-the-rest-of-the-frame.md). With one it goes faster. The third is the price of the small table, and we pay it.
+[no wait between them](../05b-air-fire-water-glass/13-the-rest-of-the-frame.md). With one it goes faster. The third is the price of the small table, and we pay it.
 
 **Lamps.** The plan had said: the [regions](../05-real-time/10-one-ray-for-all-lights.md) that know which lamps are close grow from 1.5 to 6 metres, so the choice gets blurred, and
 the picture grainy, without any warning. All of that happens. But who sees it? The noise that an eye sees behind Ray Reconstruction, in the unit in which a difference of 6.9 between two films
@@ -176,11 +176,11 @@ A pane that leaves the list lets go slowly:
 
 (The figure: `--camera -14,22,38,-20,-28 --set copies=64 --set exposure=3.4`.)
 
-64 lanes cost 7 % more than one, before it was 48. (0.2 ms of the 6.85 in the first table went away in [another chapter](../05b-air-fire-water-glass/12-the-rest-of-the-frame.md).) With
+64 lanes cost 7 % more than one, before it was 48. (0.2 ms of the 6.85 in the first table went away in [another chapter](../05b-air-fire-water-glass/13-the-rest-of-the-frame.md).) With
 rain, fog, steam and somebody who walks through, 8.14 ms become 8.75, 7 % again.
 
 What is stored of the geometry does not grow. What still grows are places, and lamps: each lamp stands in the list where it is in the world. And loading: 3.6 of the 6.4 s look for
-[edges that drip](../05b-air-fire-water-glass/08-water-that-runs.md) in all 64 lanes, one by one. That is the next loop that says *for each object*, and [the next chapter](02-opening-quickly.md) is about it.
+[edges that drip](../05b-air-fire-water-glass/09-water-that-runs.md) in all 64 lanes, one by one. That is the next loop that says *for each object*, and [the next chapter](02-opening-quickly.md) is about it.
 
 **One copy is the scene itself.** Four pictures, with Ray Reconstruction, our own denoiser and the reference, are the same files as before this chapter. `copies_one_is_the_model` asks that too.
 

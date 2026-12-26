@@ -344,6 +344,9 @@ void steel_door(const mat4& place, const Hole& h, const char* paint, bool lit = 
         put(parts, "steel", box({w - 0.16f, 0.24f, 0.006f}, 0.002f, 0.8f), at(mid, h.y0 + 0.17f, -0.143f));   // against kicks
     }
     file.object("door", parts, place);
+    std::vector<Streak> hinges;     // three, on the side away from the handle
+    for (const float up : {-0.76f, 0.0f, 0.83f}) hinges.push_back({{h.x0 + 0.06f, y + up * high / 2.2f, -0.145f}, 0.012f, 0.28f, 1});
+    file.leaves_streaks(file.mesh_count - 1, hinges);
 }
 
 }   // namespace

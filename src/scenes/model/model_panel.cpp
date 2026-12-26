@@ -181,6 +181,7 @@ void weather_part(ModelSettings& s, const PanelFacts& facts, const Sliders& slid
         slider(s.rain, "rain", s.rain > 0.0f ? "%.2f" : "off");
         if (float wet = s.wetness(); ImGui::SliderFloat("wet", &wet, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp)) s.wet = wet;
     }
+    if (facts.old) slider(s.age, "wear", "%.2f");
     if (facts.steam) slider(s.steam.amount, "steam", s.steam.amount > 0.0f ? "%.2f" : "off");
     if (facts.fire) ImGui::Checkbox("fire and sparks", &s.particles);
     if (facts.gusts) ImGui::Checkbox("wind", &s.wind);

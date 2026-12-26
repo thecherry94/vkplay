@@ -88,6 +88,7 @@ bool write_textures(const std::filesystem::path& sources, const std::filesystem:
 // Calls `make` the first time only.
 int once(const std::string& name, const std::function<void(Parts&)>& make);
 int repainted(const std::string& name, int mesh, const char* from, const char* to);     // the same in another colour, also once
+int streaked(int mesh, const std::vector<Streak>& streaks);                             // the mesh itself, which from now on leaves these on walls; also once
 int combined(const std::string& name, const std::vector<int>& of);                      // several as one, also once; none of them is stored again
 
 int lane_mesh(const std::string& name, size_t which = 0);      // one of the lane's own things, to be used again

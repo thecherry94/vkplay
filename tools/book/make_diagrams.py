@@ -2184,6 +2184,52 @@ def rain_rooms():
     return d
 
 
+def worn_foot():
+    """Where a wall meets the ground (looks_of and ground_at in base/ages.cpp
+    and aged.slang): places a quarter of a metre apart, the height found below
+    each, and what a wall in between takes for its ground. Heights are drawn
+    twice as large as lengths."""
+    d = Drawing(262)
+    along, up, left, zero = 74.0, 148.0, 20, 212
+    x, y = lambda m: left + m * along, lambda m: zero - m * up
+    long, bottom, step, reach = 5.4, -0.15, 0.25, 0.34
+    ground = [(0, 0.0), (1.55, 0.112), (3.40, 0.262), (3.90, 0.412)]      # from here on, this high: road, pavement, two steps
+    height = lambda m: [h for start, h in ground if start <= m][-1]
+    count = math.ceil(long / step) + 1
+    found = [height(long * i / (count - 1)) for i in range(count)]
+
+    def taken(m):                                       # ground_at
+        place = min(max(m / long, 0), 1) * (count - 1)
+        low = min(int(place), count - 2)
+        a, b, part = found[low], found[low + 1], place - low
+        return a + (b - a) * part if abs(a - b) < 0.05 else a if part < 0.5 else b
+
+    d.box(x(0), y(1.35), long * along, (1.35 - bottom) * up, "wash")
+    fine = [long * i / 540 for i in range(541)]
+    d.path([(x(m), y(taken(m) + reach)) for m in fine] + [(x(m), y(taken(m))) for m in reversed(fine)], "wash view", True)
+    d.path([(x(m), y(taken(m) + reach)) for m in fine], "line thin view")
+    edge = [(x(0) - 14, y(0))]
+    for (start, h), before in zip(ground[1:], ground):
+        edge += [(x(start), y(before[1])), (x(start), y(h))]
+    edge.append((x(long) + 14, y(ground[-1][1])))
+    d.path(edge)
+    d.line(x(0), y(bottom), x(long), y(bottom), "line thin dash light")
+    for i, h in enumerate(found):
+        d.dot(x(long * i / (count - 1)), y(h), 3, "solid view")
+    d.text(x(0) + 8, y(1.35) + 20, "wall", "small")
+    d.text(x(0.3), y(0) + 18, "road", "small")
+    d.text(x(1.9), y(0.112) + 18, "pavement", "small")
+    d.text(x(4.3), y(0.412) + 18, "steps", "small")
+    d.text(x(0.1), y(0.62), "the foot, up to 34 cm", "small view")
+    d.text(x(0), y(bottom) + 20, "here the box around the wall ends", "small light")
+    worst = max(abs(taken(m) - height(m)) for m in fine if all(abs(m - s) > step / 2 for s, _ in ground[1:]))
+    beside = max(abs(m - s) for m in fine for s, _ in ground[1:] if abs(m - s) < step and taken(m) != height(m))
+    FACTS["worn-foot: places along 5.4 m of wall"] = count
+    FACTS["worn-foot: error away from steps, mm"] = round(1000 * worst, 1)
+    FACTS["worn-foot: a step is found at most so far beside its place, cm"] = round(100 * beside, 1)
+    return d
+
+
 def wet_film():
     """Why wet things are darker: light that leaves the ground below a film of
     water at a flat angle is sent down again (SENT_BACK in wet.slang)."""
@@ -3162,7 +3208,7 @@ DIAGRAMS = {
     "path-times": path_times, "frame-side-by-side": frame_side_by_side, "frame-map": frame_map, "shared-ray": shared_ray, "mirror-place": mirror_place, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "area-curve": area_curve, "halo": halo, "lamp-angles": lamp_angles, "a-trous": a_trous, "alias-table": alias_table,
     "chosen-directions": chosen_directions, "two-ways": two_ways, "region-spread": region_spread, "eye-speeds": eye_speeds, "film-noise": film_noise,
     "path-rays": path_rays, "reservoir-family": reservoir_family, "reservoir-floor": reservoir_floor,
-    "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "pane": pane, "sheet": sheet, "rain-rooms": rain_rooms,
+    "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "worn-foot": worn_foot, "pane": pane, "sheet": sheet, "rain-rooms": rain_rooms,
     "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend, "bent-way": bent_way, "footfalls": footfalls, "look-at-somebody": look_at_somebody,
     "shadow-split": shadow_split, "shadow-way": shadow_way,
     "pool-light": pool_light,

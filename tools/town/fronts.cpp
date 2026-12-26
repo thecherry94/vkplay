@@ -515,6 +515,11 @@ Front front(Shop shop, int variant)
         }
         }
     });
+    if (shop == Shop::Door) {       // three hinges, on the side away from the handle
+        std::vector<Streak> hinges;
+        for (const float y : {0.36f, 1.12f, 1.95f}) hinges.push_back({{-k.width / 2 + 0.06f, y, -0.145f}, 0.012f, 0.28f, 1});
+        streaked(mesh, hinges);
+    }
     // In other colours: what is stored already, with other names for its paints.
     static constexpr const char* paints[][2][3] = {{{"enamel green", "enamel blue", "enamel red"}, {"warm wall", "tiles cream", "render cream"}},                 // noodles
                                                    {{"warm wall", "render cream", "paint green"}, {"room warm", "room cold", "room warm"}},                       // grocer

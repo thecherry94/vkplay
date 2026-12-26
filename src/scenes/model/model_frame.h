@@ -1,6 +1,7 @@
 // What does not change during a frame, for every pass of the model scene: model_frame.slang on the C++ side.
 #pragma once
 
+#include "base/ages_data.h"
 #include "base/day_sky.h"     // AirNearData, CloudShade
 #include "base/gbuffer.h"     // ViewRays
 #include "base/motion.h"      // MotionCamera
@@ -20,9 +21,10 @@ struct FrameData {
     glm::vec4 jitter;   // xy: pixels, z: added to the texture level
     glm::vec4 night_zenith, night_horizon, night_ground;   // SkyColours
     RainData rain;
+    AgeData age;
     VkDeviceAddress water;
     glm::uvec2 pool;
     AirNearData air;
     CloudShade shade;
 };
-static_assert(offsetof(FrameData, air) % 16 == 0);
+static_assert(offsetof(FrameData, air) % 16 == 0 && offsetof(FrameData, age) % 16 == 0);

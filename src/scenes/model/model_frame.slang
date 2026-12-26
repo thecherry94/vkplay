@@ -1,6 +1,7 @@
 // What does not change during a frame, for every pass of the model scene.
 module model_frame;
 
+import aged;
 import air_near;
 import cloud_shade;
 import gbuffer;
@@ -19,6 +20,7 @@ public struct FrameData {
     public float4 jitter;            // xy: of view_proj and view, in pixels; z: added to the texture level
     public float4 night_zenith, night_horizon, night_ground;   // rgb: SkyColours in night_sky.h, by night
     public Rain rain;
+    public AgeRef age;               // how used things look
     public Water* water;             // the pool, if there is one:
     public uint2 pool;               // then x is 1
     public AirNear air;              // between the camera and what it sees

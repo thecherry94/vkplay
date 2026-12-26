@@ -89,6 +89,10 @@ void ModelFile::material(const Material& m)
         if (m.sheltered) more += ", \"sheltered\": 1";
     }
     if (soft.contains(m.name)) more += ", \"soft\": 1";
+    if (const auto old = years.find(m.name); old != years.end()) {
+        more += std::format(", \"age\": {:.4g}, \"pale\": {:.4g}", old->second.age, old->second.pale);
+        if (old->second.rust > 0) more += std::format(", \"rust\": {:.4g}", old->second.rust);
+    }
     if (!more.empty()) s += "\"extras\": {" + more.substr(2) + "}, ";
     const float strength = std::max({m.emissive.x, m.emissive.y, m.emissive.z});
     if (strength > 0) {
@@ -301,11 +305,18 @@ void ModelFile::node(const std::string& name, int mesh_number, const mat4& at, i
     ++node_count;
 }
 
-void ModelFile::bends_in_wind(int mesh_number, int how)
+void ModelFile::extra_for_mesh(int mesh_number, const std::string& text)
 {
-    size_t at = 0;                                      // each mesh begins a line
+    size_t at = 0;                                      // each mesh begins a line, those of an earlier file as well
     for (int i = 0; i <= mesh_number; ++i) at = meshes.find("\n    {", at) + 6;
-    meshes.insert(at, std::format("\"extras\": {{\"windy\": {}}}, ", how));
+    meshes.insert(at, "\"extras\": {" + text + "}, ");
+}
+void ModelFile::bends_in_wind(int mesh_number, int how) { extra_for_mesh(mesh_number, std::format("\"windy\": {}", how)); }
+void ModelFile::leaves_streaks(int mesh_number, const std::vector<Streak>& streaks)
+{
+    std::string numbers;
+    for (const Streak& s : streaks) numbers += std::format("{}{:.4g}, {:.4g}, {:.4g}, {:.4g}, {:.4g}, {:.4g}", numbers.empty() ? "" : ", ", s.at.x, s.at.y, s.at.z, s.half_wide, s.length, s.rust);
+    if (!streaks.empty()) extra_for_mesh(mesh_number, "\"marks\": [" + numbers + "]");
 }
 
 void ModelFile::many(const std::string& name, int mesh_number, const std::vector<Place>& places, float sways)

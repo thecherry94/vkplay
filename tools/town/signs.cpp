@@ -95,7 +95,8 @@ int hung_sign(int number, int variant)
     const int faces = once(std::format("hung faces {} {}", number, variant), [&](Parts& parts) {
         for (float side : {-90.0f, 90.0f}) put(parts, variant >= 3 ? "sign lit cold" : "sign lit", sign_picture(number % kUprights, s.width - 0.06f, s.height - 0.06f), middle * turn_y(side) * at(0, 0, 0.0865f));
     });
-    return combined(std::format("hung sign {} {}", number, variant), {box, faces});
+    // Its holders are iron, and rain runs over their screws.
+    return streaked(combined(std::format("hung sign {} {}", number, variant), {box, faces}), {{{0, s.height * 0.18f - 0.09f, 0}, 0.05f, 0.9f, 1}, {{0, s.height * 0.82f - 0.09f, 0}, 0.05f, 0.7f, 1}});
 }
 
 int neon_sign(int number)
@@ -219,15 +220,18 @@ int front_wires(int variant)
 
 int downpipe(float height)
 {
-    return once(std::format("downpipe {:.1f}", height), [&](Parts& parts) {
-        const char* paint = static_cast<int>(height * 10) % 3 ? "enamel grey" : "rust";
+    const bool rusty = static_cast<int>(height * 10) % 3 == 0;
+    std::vector<Streak> clamps;
+    for (float y = 1.1f; y < height && rusty; y += 2.1f) clamps.push_back({{0, y, 0}, 0.02f, 0.7f, 1});
+    return streaked(once(std::format("downpipe {:.1f}", height), [&](Parts& parts) {
+        const char* paint = rusty ? "rust" : "enamel grey";
         put(parts, paint, pipe({{0, height, 0.09f}, {0, 0.42f, 0.09f}, {0, 0.30f, 0.11f}, {0, 0.20f, 0.22f}}, 0.045f, 9, 3));
         put(parts, paint, turned({{0, 0, true}, {0.05f, 0, true}, {0.10f, 0.14f, true}, {0.085f, 0.14f, true}, {0, 0.06f}}, 10, 1, 1, 1), at(0, height - 0.05f, 0.09f));
         for (float y = 1.1f; y < height; y += 2.1f) {
             put(parts, "steel dark", turned({{0.040f, 0, true}, {0.053f, 0.003f}, {0.053f, 0.035f}, {0.040f, 0.038f, true}}, 10, 1, 1, 0.5f), at(0, y, 0.09f));
             put(parts, "steel dark", cuboid({0.03f, 0.03f, 0.09f}), at(0, y + 0.02f, 0.03f));
         }
-    });
+    }), clamps);
 }
 
 }   // namespace town

@@ -104,7 +104,7 @@ frame to frame. We take the point in the middle of the light, with as much of
 it coming from before as from behind, and look where it was in the previous
 picture. From there the mean of up to 32 frames is taken over.
 
-When a [sign with a loose contact](06-fire-and-sparks.md) fails, its haze must go with it. So the fog can be told where
+When a [sign with a loose contact](07-fire-and-sparks.md) fails, its haze must go with it. So the fog can be told where
 a lamp was just switched. A line of sight that passes it within 60 centimetres forgets the past, one that passes at three metres keeps it, and
 in between it keeps a part.
 
@@ -129,7 +129,7 @@ lamps, and 12 bytes of memory. On the RTX 2000 Ada, in the lane:
 | 960×540 | 0.09 ms | 0.37 ms | 0.78 ms | 0.06 ms | 0.03 ms |
 
 The filter was measured with two steps of the blur; now it takes three, and among very many lamps [four](../07-large-worlds/03-a-town-of-parts.md#the-details). Since then the rays have become cheaper and run
-[beside the paths](12-the-rest-of-the-frame.md).
+[beside the paths](13-the-rest-of-the-frame.md).
 
 **What it leaves out.** Surfaces are lit as if the air were clear, and mirrors
 show no fog. Light from lamps, like that of the sun, arrives in the fog

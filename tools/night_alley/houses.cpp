@@ -87,6 +87,7 @@ void window(const mat4& where, const Hole& hole, Pane pane, const char* frame, i
     }
     if (sill) put(parts, "kerb", box({w + 0.18f, 0.055f, 0.20f}, 0.008f, 2.0f), at(0, -h / 2 - 0.020f, 0.005f));
     file.object("window", parts, where * at((hole.x0 + hole.x1) / 2, (hole.y0 + hole.y1) / 2, 0));
+    if (sill) file.leaves_streaks(file.mesh_count - 1, {{{0, -h / 2 - 0.0475f, 0}, w / 2 + 0.09f, 1.7f}});      // the dust of the glass runs off it
 }
 
 namespace {

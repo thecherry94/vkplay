@@ -19,6 +19,7 @@ struct Push {
 [[vk::push_constant]] ConstantBuffer<Push> push;
 [[vk::binding(0, 0)]] Sampler2D pictures[];
 [[vk::binding(0, 1)]] RaytracingAccelerationStructure world;
+[[vk::constant_id(0)]] const uint shows_age = 0;    // as in model.slang
 
 // Deliberate mistakes (--set break=N).
 static const uint kFinestTexels = 364,      // textures are read as finely as they are, however far away
@@ -165,7 +166,7 @@ GBufferTargets traced(float4 at, bool rained, out float depth, out Hit hit)
     }
     const Texels t = {read[0], read[1], read[2], read[3], read[4], wet ? read[5].g : 0};
     const bool moves = (instance.geometry.w & (kMoves | kBends)) != 0;
-    return visible_surface(push.frame, object, m, p, t, moves, moves && hit.found ? way_of(hit, push.scene, push.ways) : float3(0), rained);
+    return visible_surface(push.frame, object, hit.instance, m, p, t, moves, moves && hit.found ? way_of(hit, push.scene, push.ways) : float3(0), rained, shows_age != 0);
 }
 // book-end: traced
 

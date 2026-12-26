@@ -2,6 +2,7 @@
 // file: where rain can fall, the list of lamps, triangles in one piece, shaders. The scene takes each of them when it needs it.
 #pragma once
 
+#include "base/ages.h"
 #include "base/camera.h"
 #include "base/compact_triangles.h"
 #include "base/day_sky.h"
@@ -47,6 +48,7 @@ struct Opening {
     ModelData data;
     std::future<Weather> weather;
     std::future<LightListMade> lamps;
+    std::future<AgesFound> ages;                          // only if something is old
     std::future<CompactTriangles> triangles;              // only if somebody wants them
     std::future<DayMade> day;                             // needs nothing but the settings
     std::future<StartedReconstruction> reconstruction;    // likewise

@@ -147,7 +147,7 @@ MeshData packed(const MeshData& m)
 // A window for walls that nobody comes near: on the wall, not in it.
 int flat_window(int fill, int kind)
 {
-    return once(std::format("flat window {} {}", fill, kind), [&](Parts& parts) {
+    return streaked(once(std::format("flat window {} {}", fill, kind), [&](Parts& parts) {
         const vec2 size = kind ? vec2(0.9f, 1.2f) : vec2(1.5f, 1.05f);
         put(parts, fill < kFirstLit ? (fill == 0 ? "glass dark" : "window unlit") : "window lit", window_picture(std::max(fill - 1, 0), size.x, size.y), at(0, 0, 0.012f));
         for (float s : {-1.0f, 1.0f}) {
@@ -156,7 +156,7 @@ int flat_window(int fill, int kind)
         }
         if (!kind) put(parts, "steel dark", cuboid({0.04f, size.y, 0.03f}), at(0, 0, 0.018f));
         put(parts, "kerb", cuboid({size.x + 0.16f, 0.05f, 0.14f}, 2.0f), at(0, -size.y / 2 - 0.04f, 0.05f));
-    });
+    }), {{{0, kind ? -0.665f : -0.590f, 0}, kind ? 0.53f : 0.83f, 1.6f}});
 }
 int any_fill(bool rooms = true)
 {

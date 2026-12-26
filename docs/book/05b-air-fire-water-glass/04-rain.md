@@ -57,7 +57,7 @@ asks 4 rows on average, not 70 squares, and stops at the first that lies behind 
 Each row is lost in the distance at a place of its own, between 7 and 12 metres: so there are fewer of them the further one looks, where they are thinnest, and none vanishes at once.
 
 Rain leans in the wind. Instead of leaning rows the shader leans the world the other
-way: then the rows are upright again, and all of this stays true. (How a [gust](06-fire-and-sparks.md#the-details) comes
+way: then the rows are upright again, and all of this stays true. (How a [gust](07-fire-and-sparks.md#the-details) comes
 and goes, for rain, steam and sparks alike, is told later.)
 
 **Thinner than a pixel.** A drop is 3 mm wide. At 60 degrees and 1080 rows that is
@@ -136,7 +136,7 @@ asked whether there is still something: the map was made when the scene was load
 since catches no drops.
 
 **What it leaves out.** What rain reaches is [wet](05-wet.md), but nothing gets wetter or dries. Water runs down
-[glass](08-water-that-runs.md) and drips from edges, but does not run down walls, and drops make no splashes on what moves. Mirrors show no falling rain, and neither does the reference path tracer, which has only
+[glass](09-water-that-runs.md) and drips from edges, but does not run down walls, and drops make no splashes on what moves. Mirrors show no falling rain, and neither does the reference path tracer, which has only
 the rings.
 
 ## In our code
@@ -227,7 +227,7 @@ Since the rain has four times as many drops, on an RTX 3080 at 1920×1080 from 9
 | square | 0.18, 0.20 | 6.37, 6.37 |
 
 (Today "rain light" also counts the walk for each direction. Neither waits for the other any more,
-nor for the [paths](12-the-rest-of-the-frame.md).)
+nor for the [paths](13-the-rest-of-the-frame.md).)
 
 With all of this the whole frame took between 14.2 and 16.1 ms in the lane, depending on what else
 the computer was doing at the time. Compare only what was measured in turns.

@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <map>
+#include <set>
 #include <sstream>
 
 namespace town {
@@ -112,6 +113,13 @@ int once(const std::string& name, const std::function<void(Parts&)>& make)
     Parts parts;
     make(parts);
     return known[name] = file().mesh(name, parts);
+}
+
+int streaked(int mesh, const std::vector<Streak>& streaks)
+{
+    static std::set<int> known;
+    if (known.insert(mesh).second) file().leaves_streaks(mesh, streaks);
+    return mesh;
 }
 
 int repainted(const std::string& name, int mesh, const char* from, const char* to)

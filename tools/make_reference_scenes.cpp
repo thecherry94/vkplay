@@ -33,6 +33,7 @@
 //            turn away: three metals from smooth to rough
 //   lamps    an open room lit by small lamps of every awkward kind: strong and
 //            weak, scaled, mirrored, with a picture, with holes
+//   worn     a wall, a door and crates that look used (not for the reference on the CPU, which knows no wear)
 //   glass    a room with panes: tinted, clear, two in a row, one with a picture,
 //            a rough one, a hood of glass over a lamp
 // Not for the reference, but for paths that read coarser textures after a bounce:
@@ -102,6 +103,7 @@ struct Look {
     float leaf = 0.0f;                      // this share of the light inside comes out on the far side,
     vec3 leaf_tint = vec3(1.0f);            //   in the base colour times this
     bool bare = false;                      // without a skin that mirrors
+    float age = 0.0f, pale = 0.0f, rust = 0.0f, porosity = 0.0f;     // how used it looks (base/ages.h); porosity is said only with an age
 };
 
 struct File {
@@ -140,6 +142,7 @@ struct File {
         if (look.normal_texture >= 0) text += std::format(", \"normalTexture\": {{\"index\": {}}}", look.normal_texture);
         if (look.emission_texture >= 0) text += std::format(", \"emissiveTexture\": {{\"index\": {}}}", look.emission_texture);
         if (look.masked) text += ", \"alphaMode\": \"MASK\", \"alphaCutoff\": 0.5";
+        if (look.age > 0.0f) text += std::format(", \"extras\": {{\"porosity\": {}, \"age\": {}, \"pale\": {}, \"rust\": {}}}", look.porosity, look.age, look.pale, look.rust);
         const float most = std::max({look.emission.r, look.emission.g, look.emission.b});
         if (most > 0.0f) {
             const vec3 e = look.emission / most;
@@ -170,8 +173,8 @@ struct File {
         return material_count++;
     }
 
-    // `placed`: "scale" and the like, for the node.
-    void add(const Mesh& mesh, const Look& look, const char* name, const std::string& placed = "")
+    // `placed`: "scale" and the like, for the node. `marks`: those it leaves on a wall, six numbers each.
+    void add(const Mesh& mesh, const Look& look, const char* name, const std::string& placed = "", const std::string& marks = "")
     {
         vec3 lo(1e9f), hi(-1e9f);
         for (vec3 p : mesh.positions) {
@@ -183,8 +186,8 @@ struct File {
         if (!mesh.normals.empty()) attributes += std::format(", \"NORMAL\": {}", accessor(mesh.normals, "VEC3", 5126));
         if (!mesh.uvs.empty()) attributes += std::format(", \"TEXCOORD_0\": {}", accessor(mesh.uvs, "VEC2", 5126));
         const int indices = accessor(mesh.indices, "SCALAR", 5123);
-        next(meshes, std::format("{{\"primitives\": [{{\"attributes\": {{{}}}, \"indices\": {}, \"material\": {}}}]}}", attributes,
-                                 indices, material(look)));
+        next(meshes, std::format("{{\"primitives\": [{{\"attributes\": {{{}}}, \"indices\": {}, \"material\": {}}}]{}}}", attributes,
+                                 indices, material(look), marks.empty() ? "" : ", \"extras\": {\"marks\": [" + marks + "]}"));
         next(nodes, std::format("{{\"name\": \"{}\", \"mesh\": {}{}}}", name, mesh_count++, placed.empty() ? "" : ", " + placed));
     }
 
@@ -588,6 +591,29 @@ File make_lamps()
     return f;
 }
 
+// Used things, for the renderers to agree on: a plastered wall whose foot goes down from a pavement over the kerb onto the road, with a sill, an
+// iron door, crates of which only the lower one stands on the ground, and a mirror that shows some of it again. Below the roof most light has
+// met one of the walls before.
+File make_worn()
+{
+    File f;
+    const Look plaster = {.base = {0.45f, 0.31f, 0.14f}, .roughness = 0.7f, .age = 0.85f, .pale = 0.30f, .porosity = 0.9f};
+    const Look iron = {.base = {0.05f, 0.15f, 0.40f}, .roughness = 0.4f, .age = 0.80f, .pale = 0.10f, .rust = 0.70f};
+    const Look plastic = {.base = {0.62f, 0.42f, 0.03f}, .roughness = 0.5f, .age = 0.60f, .pale = 0.10f};
+    f.add(sheet({-1.6f, 0, 1.6f}, {3.2f, 0, 0}, {0, 0, -3.2f}), {.base = vec3(0.20f), .roughness = 0.9f}, "road");
+    f.add(box({-0.6f, 0.056f, -0.2f}, {2.0f, 0.112f, 2.4f}, 0), {.base = {0.40f, 0.38f, 0.35f}, .roughness = 0.8f}, "pavement");
+    f.add(box({0, 0.95f, -1.3f}, {3.2f, 2.2f, 0.2f}, 0), plaster, "wall");
+    f.add(box({-1.7f, 0.95f, 0.1f}, {0.2f, 2.2f, 2.6f}, 0), plaster, "side wall");
+    f.add(sheet({-1.6f, 2.06f, 0.25f}, {3.2f, 0, 0}, {0, 0, -1.45f}), {.base = vec3(0.6f)}, "roof");
+    f.add(box({-0.75f, 1.40f, -1.15f}, {0.9f, 0.05f, 0.14f}, 0), {.base = vec3(0.5f)}, "sill", "", "-0.75, 1.375, -1.2, 0.45, 1.2, 0, -0.35, 1.36, -1.2, 0.02, 0.9, 1");
+    f.add(box({0.10f, 0.112f + 0.65f, -1.18f}, {0.6f, 1.3f, 0.06f}, 0), iron, "door");
+    f.add(box({0, 0.15f, 0}, {0.45f, 0.30f, 0.35f}, 0), plastic, "crate", "\"translation\": [-0.95, 0.112, -0.35], \"rotation\": [0, 0.21644, 0, 0.976296]");
+    f.add(box({0, 0.15f, 0}, {0.45f, 0.30f, 0.35f}, 0), plastic, "crate on it", "\"translation\": [-0.95, 0.412, -0.35], \"rotation\": [0, 0.0871557, 0, 0.9961947]");
+    f.add(sheet({1.55f, 0.1f, -1.1f}, {0, 0, 1.6f}, {0, 1.5f, 0}), {.base = vec3(0.9f), .metallic = 1.0f, .roughness = 0.04f}, "mirror");
+    f.add(sheet({-0.4f, 2.0f, 0.4f}, {0.6f, 0, 0}, {0, 0, 0.6f}), {.base = vec3(0.5f), .emission = {9, 8, 6.5f}}, "lamp");
+    return f;
+}
+
 // Must match add_pane_probes in src/base/reference/exact.cpp.
 File make_panes()
 {
@@ -815,7 +841,7 @@ int main(int argc, char** argv)
                     make_lamps().write(dir / "lamps.gltf") && make_water().write(dir / "water.gltf") &&
                     make_puddles().write(dir / "puddles.gltf") && make_bumps().write(dir / "bumps.gltf") &&
                     make_panes().write(dir / "panes.gltf") && make_glass().write(dir / "glass.gltf") &&
-                    make_clear().write(dir / "clear.gltf") && make_leaves().write(dir / "leaves.gltf") && make_bare().write(dir / "bare.gltf") && make_bottles().write(dir / "bottles.gltf") &&
+                    make_clear().write(dir / "clear.gltf") && make_leaves().write(dir / "leaves.gltf") && make_bare().write(dir / "bare.gltf") && make_worn().write(dir / "worn.gltf") && make_bottles().write(dir / "bottles.gltf") &&
                     make_pool().write(dir / "pool.gltf");       // its place is assets/models/pool, beside its water.txt
     const auto environment = [&](const char* name, float light) {
         const std::vector<float> pixels(16 * 8 * 3, light);
