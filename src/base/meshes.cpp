@@ -21,6 +21,8 @@ constexpr VkPipelineStageFlags2 kBuild = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCT
 constexpr VkAccessFlags2 kRead = VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR, kWrite = VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR;
 constexpr uint32_t kStructureUnit = 256;            // a structure begins at a multiple of so many bytes: the unit in which their room is counted
 constexpr uint32_t kThreads = 2;
+// So much is copied in one frame at most. The second queue does not stop the first, but both share the way to the card's memory: 8 MiB at once cost the picture 2.7 ms (RTX 3080).
+constexpr VkDeviceSize kCopiedAtOnce = VkDeviceSize{1} << 20;
 
 VkSamplerAddressMode wrapped(SamplerDesc::Wrap wrap)
 {
@@ -76,12 +78,15 @@ struct Meshes::Parts {
         GpuBuffer staging, loose_memory, scratch;
         VkAccelerationStructureKHR loose = VK_NULL_HANDLE;
         VkQueryPool query = VK_NULL_HANDLE;
-        std::vector<std::pair<VkBuffer, VkBufferCopy>> copies;
-        struct ImageCopy {
-            size_t image;
-            VkBufferImageCopy region;
+        struct Copy {
+            VkBuffer to = VK_NULL_HANDLE;           // null: into an image
+            VkBufferCopy bytes = {};
+            size_t image = 0;
+            VkBufferImageCopy rows = {};
+            VkDeviceSize size = 0;
         };
-        std::vector<ImageCopy> image_copies;
+        std::vector<Copy> copies;                   // each small enough for one frame
+        size_t copied = 0;                          // so many of them are done, or on their way
     };
     struct Table {                                  // for one frame slot still to be told
         Handle mesh;
@@ -103,6 +108,7 @@ struct Meshes::Parts {
     std::vector<Dying> dying;
     Facts facts;
     bool became_ready = false;
+    Handle copying;                                 // one after the other, so that all together keep to kCopiedAtOnce
 
     mutable std::mutex lock;                        // of all that follows
     std::condition_variable wakes, rests;
@@ -214,7 +220,10 @@ struct Meshes::Parts {
         if (!buffer_create(gpu, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, item.staging)) return "no memory to bring it to the card";
         for (size_t i = 0; i < pieces.size(); ++i) {
             if (!buffer_write(gpu, item.staging, pieces[i].from, pieces[i].bytes, starts[i])) return "its data cannot be written";
-            item.copies.push_back({pieces[i].to, {.srcOffset = starts[i], .dstOffset = pieces[i].offset, .size = pieces[i].bytes}});
+            for (VkDeviceSize done = 0; done < pieces[i].bytes; done += kCopiedAtOnce) {
+                const VkDeviceSize size = std::min<VkDeviceSize>(pieces[i].bytes - done, kCopiedAtOnce);
+                item.copies.push_back({.to = pieces[i].to, .bytes = {.srcOffset = starts[i] + done, .dstOffset = pieces[i].offset + done, .size = size}, .size = size});
+            }
         }
         for (size_t i = 0; i < a.data.textures.size(); ++i) {
             const TextureImage& image = a.data.textures[i].baked;
@@ -226,8 +235,18 @@ struct Meshes::Parts {
                 return "no memory for its textures";
             }
             for (uint32_t level = 0; level < image.levels.size(); ++level) {
+                // By whole rows of blocks.
                 const TextureLevel& l = image.levels[level];
-                item.image_copies.push_back({i, {.bufferOffset = start + l.offset, .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, level, 0, 1}, .imageExtent = {l.width, l.height, 1}}});
+                const uint32_t edge = block_size(image.format).edge, all = (l.height + edge - 1) / edge;
+                const VkDeviceSize row = l.size / all;
+                const auto at_once = static_cast<uint32_t>(std::clamp<VkDeviceSize>(kCopiedAtOnce / row, 1, all));
+                for (uint32_t done = 0; done < all; done += at_once) {
+                    const uint32_t rows = std::min(at_once, all - done), top = done * edge;
+                    item.copies.push_back({.image = i,
+                                           .rows = {.bufferOffset = start + l.offset + done * row, .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, level, 0, 1}, .imageOffset = {0, static_cast<int32_t>(top), 0},
+                                                    .imageExtent = {l.width, std::min(rows * edge, l.height - top), 1}},
+                                           .size = rows * row});
+                }
             }
         }
         if (std::string why = describe(item); !why.empty()) return why;
@@ -256,30 +275,52 @@ struct Meshes::Parts {
         return {};
     }
 
-    // The second queue: first everything goes to the card, and a loose structure is built,
+    // book-begin: meshes-send
+    // The second queue: first everything goes to the card, a little in each frame,
     void send(Handle handle)
     {
-        const bool sent = beside_send(gpu, beside, [this, handle](VkCommandBuffer cmd) {
-            Item* item = get(handle);
-            if (!item) return;
-            for (const auto& [buffer, region] : item->copies) vkCmdCopyBuffer(cmd, item->staging.buffer, buffer, 1, &region);
-            for (const GpuImage& image : item->images) image_barrier(cmd, image.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0, kCopy, VK_ACCESS_2_TRANSFER_WRITE_BIT);
-            for (const Item::ImageCopy& c : item->image_copies) vkCmdCopyBufferToImage(cmd, item->staging.buffer, item->images[c.image].image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c.region);
-            for (const GpuImage& image : item->images) {
-                image_barrier(cmd, image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, kCopy, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+        Item* item = get(handle);
+        if (!item) return;
+        const size_t first = item->copied;
+        for (VkDeviceSize bytes = 0; item->copied < item->copies.size() && (bytes == 0 || bytes + item->copies[item->copied].size <= kCopiedAtOnce); ++item->copied) bytes += item->copies[item->copied].size;
+        const size_t end = item->copied;
+        const bool last = end == item->copies.size();
+        copying = last ? Handle{} : handle;
+        const bool sent = beside_send(gpu, beside, [this, handle, first, end, last](VkCommandBuffer cmd) {
+            const Item* own = get(handle);
+            if (!own) return;
+            if (first == 0) {
+                for (const GpuImage& image : own->images) image_barrier(cmd, image.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0, kCopy, VK_ACCESS_2_TRANSFER_WRITE_BIT);
             }
-            memory_barrier(cmd, kCopy, VK_ACCESS_2_TRANSFER_WRITE_BIT, kBuild, VK_ACCESS_2_SHADER_READ_BIT);
-            VkAccelerationStructureBuildGeometryInfoKHR info = build_info(item->blas);
-            info.dstAccelerationStructure = item->loose;
-            info.scratchData.deviceAddress = item->scratch.address;
-            const VkAccelerationStructureBuildRangeInfoKHR* ranges = item->blas.ranges.data();
-            vkCmdBuildAccelerationStructuresKHR(cmd, 1, &info, &ranges);
-            memory_barrier(cmd, kBuild, kWrite, kBuild, kRead);
-            vkCmdResetQueryPool(cmd, item->query, 0, 1);
-            vkCmdWriteAccelerationStructuresPropertiesKHR(cmd, 1, &item->loose, VK_QUERY_TYPE_ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR, item->query, 0);
-        }, [this, handle] { compact(handle); });
-        if (!sent) refuse(handle, "it could not be sent to the card");
+            for (size_t i = first; i < end; ++i) {
+                const Item::Copy& c = own->copies[i];
+                if (c.to) vkCmdCopyBuffer(cmd, own->staging.buffer, c.to, 1, &c.bytes);
+                else vkCmdCopyBufferToImage(cmd, own->staging.buffer, own->images[c.image].image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c.rows);
+            }
+            if (last) build(cmd, *own);
+        }, [this, handle, last] { last ? compact(handle) : send(handle); });
+        if (sent) return;
+        copying = {};
+        refuse(handle, "it could not be sent to the card");
     }
+
+    // then a loose structure is built,
+    void build(VkCommandBuffer cmd, const Item& item)
+    {
+        for (const GpuImage& image : item.images) {
+            image_barrier(cmd, image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, kCopy, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+        }
+        memory_barrier(cmd, kCopy, VK_ACCESS_2_TRANSFER_WRITE_BIT, kBuild, VK_ACCESS_2_SHADER_READ_BIT);
+        VkAccelerationStructureBuildGeometryInfoKHR info = build_info(item.blas);
+        info.dstAccelerationStructure = item.loose;
+        info.scratchData.deviceAddress = item.scratch.address;
+        const VkAccelerationStructureBuildRangeInfoKHR* ranges = item.blas.ranges.data();
+        vkCmdBuildAccelerationStructuresKHR(cmd, 1, &info, &ranges);
+        memory_barrier(cmd, kBuild, kWrite, kBuild, kRead);
+        vkCmdResetQueryPool(cmd, item.query, 0, 1);
+        vkCmdWriteAccelerationStructuresPropertiesKHR(cmd, 1, &item.loose, VK_QUERY_TYPE_ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR, item.query, 0);
+    }
+    // book-end: meshes-send
 
     // and when its size is known, it moves to where it stays.
     void compact(Handle handle)
@@ -339,7 +380,7 @@ struct Meshes::Parts {
         for (GpuBuffer* buffer : {&item.staging, &item.loose_memory, &item.scratch}) buffer_destroy(gpu, *buffer);
         if (item.loose) vkDestroyAccelerationStructureKHR(gpu.device, std::exchange(item.loose, VK_NULL_HANDLE), nullptr);
         if (item.query) vkDestroyQueryPool(gpu.device, std::exchange(item.query, VK_NULL_HANDLE), nullptr);
-        item.copies = {}, item.image_copies = {}, item.blas = {};
+        item.copies = {}, item.blas = {};
     }
     void release(Item& item)
     {
@@ -498,11 +539,11 @@ bool Meshes::frame(Gpu& gpu, VkCommandBuffer cmd, uint32_t slot, uint64_t frame)
                 it = p.items.erase(it);
                 continue;
             }
-            if (!next && item.state == Parts::State::IsRead) next = item.handle, item.state = Parts::State::OnItsWay;
+            if (!next && !p.copying && item.state == Parts::State::IsRead) next = item.handle, item.state = Parts::State::OnItsWay;
             ++it;
         }
     }
-    if (next) p.send(next);                         // one in a frame is enough
+    if (next) p.send(next);
     p.facts.longest_ms = std::max(p.facts.longest_ms, std::chrono::duration<double, std::milli>(Clock::now() - start).count());
     return p.became_ready;
 }

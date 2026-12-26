@@ -164,7 +164,7 @@ void ThingsPlayer::step(Comings& comings, Meshes& arriving, double seconds)
             continue;
         }
         if (e.what == What::Leaves) {
-            if (const auto mesh = arriving_.find(e.who); mesh != arriving_.end()) leaving_.push_back(mesh->second), arriving_.erase(mesh);
+            if (arriving_.contains(e.who)) leaving_.push_back(e.who);
             continue;
         }
         if (e.what == What::Goes) std::erase_if(waiting_, [&](const ThingsScript::Event& w) { return w.who == e.who; });
@@ -186,7 +186,13 @@ void ThingsPlayer::step(Comings& comings, Meshes& arriving, double seconds)
             }
         }
     }
-    std::erase_if(leaving_, [&](Handle mesh) { return comings.forget(mesh) && (arriving.unload(mesh), true); });
+    std::erase_if(leaving_, [&](const std::string& name) {
+        const bool wanted = std::ranges::count(waiting_, name, &ThingsScript::Event::mesh) > 0;
+        if (wanted || !comings.forget(arriving_.at(name))) return false;
+        arriving.unload(arriving_.at(name));
+        arriving_.erase(name);
+        return true;
+    });
     for (auto& [name, thing] : things_) {
         if (seconds < thing.leaves || thing.arrives <= thing.leaves) continue;
         const auto way = static_cast<float>(std::min((seconds - thing.leaves) / (thing.arrives - thing.leaves), 1.0));

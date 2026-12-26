@@ -7,7 +7,7 @@
 //     room 200000 100000                    for meshes that arrive: so many vertices and triangles; then perhaps materials and textures (64 and 64)
 //     run rests 10 *4                       and places for things of them, with at most four parts
 //     at 1 car arrives car.gltf             a file beside the script is read. Whatever comes before it is ready comes as soon as it is
-//     at 9 car leaves                       as soon as nothing of it stands there any more
+//     at 9 car leaves                       as soon as nothing of it stands there any more, and nothing waits for it
 //     at 4 many comes crate 0 0 0 0 1 0 25  25 of them, a metre apart in rows: many.0 to many.24
 #pragma once
 
@@ -64,7 +64,7 @@ private:
     std::filesystem::path folder_;
     std::map<std::string, Handle> arriving_;
     std::vector<ThingsScript::Event> waiting_;      // for a mesh
-    std::vector<Handle> leaving_;
+    std::vector<std::string> leaving_;
     std::map<std::string, Thing> things_;
     size_t next_ = 0;
 };

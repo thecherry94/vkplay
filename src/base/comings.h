@@ -120,6 +120,7 @@ private:
     };
     std::map<uint32_t, Arrived> arrived_;               // by number
     std::map<uint32_t, uint32_t> wears_;                // which of them a place is of
+    std::vector<glm::mat4> where_;                      // of each place: where whoever is there stands, or whoever was there last stood
     std::vector<uint32_t> draw_of_;                     // which of Model::draws belongs to a row
     ComingChanges changes_;
     std::vector<AccelRow> rows_now_, rows_later_;       // entries for the list of this slot, and those of the frame before for the other one

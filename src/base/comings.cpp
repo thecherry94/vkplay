@@ -254,7 +254,8 @@ void Comings::put(const ComingRun& run, uint32_t place, const ComingChange& chan
     const Pattern& p = pattern_of(run, change);
     VkAccelerationStructureInstanceKHR listed = p.entry;
     listed.instanceCustomIndex = row & 0xffffffu;
-    // Whoever goes stays in the tree where he was, and no ray sees him; then a refit is enough for him to go and for the next one to come.
+    // Whoever goes stays in the tree where he was, and no ray sees him; then a refit is enough for him to go and for the next one to come. But not with the structure he had, which
+    // may be thrown away with its mesh: with that of the scene's own pattern.
     const bool stranger = change.there && comes_as_stranger(where_[place], change.world);
     if (change.there) where_[place] = change.world;
     else listed.mask = 0;
