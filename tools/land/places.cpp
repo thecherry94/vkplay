@@ -203,7 +203,12 @@ void meadow()
             return;
         }
         if (!lawn_at(at, true) || !free) return;
-        stand("short grass", short_grass(rng.next()), on_slope(at, 1, 90.0f * static_cast<float>(rng.next() % 4), tall), 0.4f);
+        Place piece = on_slope(at, 1, 90.0f * static_cast<float>(rng.next() % 4), tall);
+        if (ground_at(at) != Ground::Lawn) {                // over the edge of gravel: turned by any angle, or it is an edge of steps
+            const float wide = rng.in(0.65f, 0.95f);
+            piece.turn = piece.turn * turned(rng.in(0, 90)), piece.scale.x *= wide, piece.scale.z *= wide;
+        }
+        stand("short grass", short_grass(rng.next()), piece, 0.4f);
         if (rng.unit() < 0.10f && from_ways(at) < 30) {
             const vec2 beside = at + vec2(rng.in(-0.5f, 0.5f), rng.in(-0.5f, 0.5f));
             stand("clump", clump_mesh(rng.unit() < 0.5f ? Clump::Clover : Clump::Dandelion, rng.next()), {.at = {beside.x, mesh_height(beside), beside.y}, .turn = turned(rng.in(0, 360)), .scale = vec3(rng.in(0.7f, 1.1f))}, 0.55f);

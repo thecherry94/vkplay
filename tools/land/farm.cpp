@@ -421,8 +421,10 @@ void build(const Farm& f, uint64_t number)
         for (float x = all.low.x; x < all.high.x; x += 0.88f) {
             const vec2 p = vec2(x, z) + vec2(rng.in(-0.2f, 0.2f), rng.in(-0.2f, 0.2f)), at = f.spot.ground(p);
             if (in_yard(f, p) < 0.3f || overgrown(f, p) < 0.62f || in_any(f.built, p) > -0.7f || in_shed(f, p) || beside_roads(at, 3) < 0.5f) continue;
-            Place low = on_slope(at, 1, f.spot.turn + 90.0f * static_cast<float>(rng.next() % 4), 0.55f + 0.5f * overgrown(f, p), {});
-            low.at.y = yard_height(f, p) - 0.012f;
+            // Turned by any angle and smaller towards the edge, or one sees that it is squares.
+            Place low = on_slope(at, 1, rng.in(0, 360), 0.55f + 0.5f * overgrown(f, p), {});
+            const float wide = glm::mix(0.60f, 1.12f, ramp(0.62f, 0.95f, overgrown(f, p)));
+            low.at.y = yard_height(f, p) - 0.012f, low.scale.x *= wide, low.scale.z *= wide;
             stand("short grass", short_grass(rng.next()), low, 0.4f);
         }
     }
@@ -553,7 +555,7 @@ bool write_life(const std::filesystem::path& dir)
             if (h.kind != 4) continue;
             const HouseKind& kind = kHouses[h.kind];
             const vec3 top = house_spot(f, h).world({0.21f * kind.wide, kind.eaves + kind.steep * kind.deep / 2 + kThick + 0.95f, 0});
-            smoke += place_text(top) + "  0.16 7.0 1.1 0.9   3.6 -1.2\n";
+            smoke += place_text(top) + "  0.20 8.0 3.2 0.9   3.6 -1.2\n";
             break;
         }
     }
@@ -569,7 +571,7 @@ bool write_life(const std::filesystem::path& dir)
         }
         return text;
     };
-    life += std::format("person mouser cat\n  from {} {:.0f}\n  stands sit_wash sit_look\n  walks{}\n  stands sit_look\n  walks{}\n", place_text(on(farm, {17.0f, -9.4f})), farm.spot.turn + 160,
+    life += std::format("person mouser cat\n  tint 0.42 0.40 0.38\n  from {} {:.0f}\n  stands sit_wash sit_look\n  walks{}\n  stands sit_look\n  walks{}\n", place_text(on(farm, {17.0f, -9.4f})), farm.spot.turn + 160,
                         along({{17.0f, -9.4f}, {17.6f, -6.5f}, {19.6f, -3.6f}, {21.6f, -2.2f}}), along({{21.6f, -2.2f}, {20.2f, -4.6f}, {18.2f, -7.6f}, {17.0f, -9.4f}}));
     const vec2 wall = yard.spot.ground({21, 2.4f});
     life += std::format("person watcher cat\n  tint 1.5 0.85 0.45\n  from {} {:.0f}\n  stands sit_look sit_still sit_wash\n", place_text({wall.x, mesh_height(wall) + 0.99f, wall.y}), yard.spot.turn - 90);

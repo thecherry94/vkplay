@@ -73,6 +73,8 @@ CLIPS = {
     "valley": ((8.0, -11.7, -112.0, 12, -4), ("move", 0.0225, 0, 0), 1.0, "land"),       # woods and hills, sideways
     "laths": ((-71.88, -39.97, -684.13, -34.7, -6), ("move", -0.0079, 0, -0.0211), 1.0, "land"),    # on the track past the fence of the farm, 3 m away
     "shutters": ((-73.58, -40.10, -708.56, -4.7, 6), ("move", 0.0211, 0, -0.0079), 1.0, "land"),    # through its yard, past the front of the house
+    "wires": ((-40.0, -39.55, -770.4, -88, 7), ("move", 0.0222, 0, 0.0010), 1.0, "land"),              # along the road: thin lines before the sky, and fences on both sides
+    "slate": ((-100.0, -40.15, -737.6, 52, 11), ("move", -0.0223, 0, 0.0031), 1.0, "land"),            # through the churchyard: slate against the light
     "roofs": ((-70.50, -39.91, -679.84, -3.7, 3), ("move", -0.0079, 0, -0.0211), 1.0, "land"),      # towards it: laths and rows of tiles from 20 to 50 m
     "front": ((38.0, 1.6, -52.0, -97, 8), ("move", 0, 0, -0.02), 1.0, "street"),         # past house fronts, 4 m away: used walls (base/ages.h)
     "behind": ((15.0, 1.6, 12.0, 28, 2), ("move", 0, 0, -0.012), 4.0, "town"),           # behind the houses, where no lamp reaches
