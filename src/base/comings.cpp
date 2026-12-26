@@ -13,6 +13,7 @@
 std::string comings_reserve(ModelData& data, std::span<const ComingWish> wishes)
 {
     std::vector<NodeData> places;
+    uint32_t moving = 0;
     for (size_t w = 0; w < wishes.size(); ++w) {
         const ComingWish& wish = wishes[w];
         const auto bad = [&](const char* what) { return std::format("run {}: {}", w, what); };
@@ -36,15 +37,16 @@ std::string comings_reserve(ModelData& data, std::span<const ComingWish> wishes)
             NodeData n = {.mesh = wish.meshes[i % wish.meshes.size()], .name = "reserved", .reserved = static_cast<uint32_t>(w + 1)};
             if (wish.kind == Kind::Sways) n.sways = 1;
             if (wish.kind == Kind::Moves) {
-                n.moving = static_cast<uint32_t>(data.animation.nodes.size());
+                n.moving = static_cast<uint32_t>(data.animation.nodes.size()) + moving++;
                 n.travels = true;
-                data.animation.nodes.push_back({});
-                if (!data.animation.names.empty()) data.animation.names.push_back("reserved");
             }
             places.push_back(std::move(n));
         }
     }
+    // Only now, when nothing can be refused any more.
     data.nodes.insert(data.nodes.end(), places.begin(), places.end());
+    data.animation.nodes.resize(data.animation.nodes.size() + moving);
+    if (!data.animation.names.empty()) data.animation.names.resize(data.animation.nodes.size(), "reserved");
     model_moving_last(data);
     return {};
 }
@@ -221,7 +223,7 @@ void Comings::put(const ComingRun& run, uint32_t place, const ComingChange& chan
 // book-end: put
 
 // book-begin: comings-record
-bool Comings::record(Gpu& gpu, VkCommandBuffer cmd, uint32_t slot, uint64_t frame, double seconds, const ComingTargets& to)
+bool Comings::record(Gpu& gpu, VkCommandBuffer cmd, uint32_t slot, uint64_t frame, double seconds, const ComingTargets& to, uint32_t mistake)
 {
     frame_ = frame;
     rows_now_ = {};
@@ -258,6 +260,7 @@ bool Comings::record(Gpu& gpu, VkCommandBuffer cmd, uint32_t slot, uint64_t fram
     }
     // There are two lists of entries. This frame's gets what has changed now, and what changed in the frame before, when it was the turn of the other.
     std::vector<AccelRow> all = std::exchange(rows_later_, rows_now_);
+    if (mistake == kBreakOneList) all.clear();
     all.insert(all.end(), rows_now_.begin(), rows_now_.end());
     std::ranges::stable_sort(all, {}, &AccelRow::entry);
     std::vector<AccelRow> last;                             // of two words about the same place the later one

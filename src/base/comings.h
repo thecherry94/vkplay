@@ -54,6 +54,9 @@ struct ComingTargets {
     const Ages& ages;
 };
 
+// A deliberate mistake (--set break=855): only the top level of one frame slot hears of a change.
+constexpr uint32_t kBreakOneList = 855;
+
 class Comings {
 public:
     // After everything else about the model is on the card. first: CompactTriangles::first; things: AgesFound::things; either may be empty.
@@ -69,7 +72,7 @@ public:
     bool move(uint32_t run, Handle handle, const glm::mat4& world); // only Kind::Moves; seen in this frame
 
     // Once in a frame, before anything moves or sways in it. seconds: a clock that never goes back. True: something is another thing now, so whoever adds up frames begins again.
-    bool record(Gpu& gpu, VkCommandBuffer cmd, uint32_t slot, uint64_t frame, double seconds, const ComingTargets& to);
+    bool record(Gpu& gpu, VkCommandBuffer cmd, uint32_t slot, uint64_t frame, double seconds, const ComingTargets& to, uint32_t mistake = 0);
 
     struct Facts {
         uint64_t came = 0, went = 0, changes = 0;       // changes: frames in which the tables were changed

@@ -1,8 +1,9 @@
 # What stands there at the end of come_and_go.txt, from the first frame on.
-run rests 8 drum
+run rests 9 drum posters
 run sways 4 door_cloth
 run moves 4 rope
 at 0 one comes drum -0.7 0.02 1.2 20
 at 0 two comes drum 0.6 0.02 0.6 75 1.2
 at 0 cloth comes door_cloth -0.2 1.2 0.2 10 1 1
 at 0 way comes rope 0.4 1.5 -0.4 30
+at 0 wall comes posters 0.1 0.4 -0.6 160

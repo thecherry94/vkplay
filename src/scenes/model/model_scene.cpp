@@ -528,7 +528,7 @@ bool ModelScene::draw(const SceneFrame& output)
     if (stream_) fetch_textures(output);
     if (comings_.any()) {
         things_.step(comings_, output.time);
-        if (comings_.record(*gpu_, output.cmd, output.slot, output.index, output.time, coming_targets())) {
+        if (comings_.record(*gpu_, output.cmd, output.slot, output.index, output.time, coming_targets(), static_cast<uint32_t>(settings_.mistake))) {
             sums_begin_again();
             reference_restarts("things come and go");
         }

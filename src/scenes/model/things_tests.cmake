@@ -16,3 +16,8 @@ foreach(way "raster --set renderer=0 --set view_rays=0" "rays --set renderer=0 -
     set_tests_properties(things_gpu_${name}_same things_gpu_${name}_seen PROPERTIES FIXTURES_REQUIRED things_${name})
     set_tests_properties(things_gpu_${name}_seen PROPERTIES WILL_FAIL ON)
 endforeach()
+# 855: only every other frame knows what has changed.
+vkplay_run_test(things_gpu_break_855 CODE 0 ARGS ${things_lane} --set renderer=0 --set view_rays=1 --set break=855 --things ${CMAKE_SOURCE_DIR}/tests/things/come_and_go.txt --screenshot ${TEST_OUT}/things_break_855.png)
+set_tests_properties(things_gpu_break_855 PROPERTIES FIXTURES_SETUP things_rays TIMEOUT 240)
+add_test(NAME things_gpu_break_855_is_caught COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/things_rays_from_the_start.png ${TEST_OUT}/things_break_855.png)
+set_tests_properties(things_gpu_break_855_is_caught PROPERTIES FIXTURES_REQUIRED things_rays WILL_FAIL ON)
