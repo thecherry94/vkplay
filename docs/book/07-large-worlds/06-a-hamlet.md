@@ -84,21 +84,23 @@ A person who builds puts things down wrongly in ways that no arithmetic notices.
 
 Each has a damage that must be noticed: `hangs`, `no_wall`, `sown`, `gate_shut`. The tests are `land_check_catches_*`. That cloth hangs is asked by the test `sway` (mistake 861).
 
-**What it costs**, on the RTX 3080, 640×360 to 1920×1080 by Ray Reconstruction (`quality=3`), with wind, clouds and their shadows; the median of 300 frames, the mean of two or three runs, in ms:
+**What it costs**, on the RTX 3080, 640×360 to 1920×1080 by Ray Reconstruction (`quality=3`), with wind, clouds and their shadows; the median of 300 frames, the mean of three to five runs, in ms:
 
 | | eighteen boxes in a field | the hamlet |
 |---|---|---|
 | on the track, 40 metres before the first farm | 5.8 | 6.9 |
-| at the gate of the garden | 6.2 | 6.6 |
-| in the yard | 6.0 | 6.2 |
+| at the gate of the garden | 6.2 | 6.5 |
+| in the yard | 6.0 | 6.1 |
 | on the road between the houses | 5.2 | 6.5 |
-| on the square, under the lime tree | 6.0 | 7.2 |
+| on the square, under the lime tree | 6.0 | 7.1 |
 | back from the other end of the valley | 5.4 | 5.8 |
-| the walk through the meadow | 7.3 | 7.5 |
+| the walk through the meadow | 7.3 | 7.4 |
 
-So no place in the hamlet is dearer than the meadow one comes from. What is it that costs one millisecond on the square? Take all houses, fences and sheds out of the scene, and leave the grass: then it is still 7.2. On the track it is 0.2 less, between the houses 0.45. The rest is grass. Before, one stood on a flat green sheet there; now one stands in a meadow, and pays for it what one pays everywhere else.
+On the track, the road and the square that is 1.1 to 1.3 ms more, twice the 0.6 that had been allowed beside houses. It stays for two reasons: no place in the hamlet is dearer than the walk through the meadow one comes from, and what one pays for is grass where a flat sheet was. Take all houses, fences and sheds out of the scene and leave the grass: the square still costs as much. On the track it is 0.2 less, between the houses 0.45.
 
-On the card all of the land takes 1479 MiB; it was 1260 before there was a road or a farm. Of the 950,000 triangles that have been added, the walls and roofs of all houses, barns and of the church are 140,000; grass and hedges are 370,000.
+**If a slower card needs some of it back.** Two ways seemed obvious, and both were tried. Let grass along the road and in the yards get coarse at half the distance: 0.03 to 0.13 ms. Leave 40 blades in a hundred away, from twelve metres on: 0.03 to 0.12 ms, and 69 MiB of memory. So neither brings half of it back. Grass costs because it is there: a ray that enters it has to look around among blades, and whether there are a hundred or sixty hardly matters. What would bring back 0.45 between the houses is to have no houses, and the rest is only to be had with a flat lawn beside the road, painted, as the far fields are.
+
+On the card all of the land takes 1478 MiB; it was 1260 before there was a road or a farm. Of the 950,000 triangles that have been added, the walls and roofs of all houses, barns and of the church are 140,000; grass and hedges are 370,000.
 
 ## What went wrong
 
