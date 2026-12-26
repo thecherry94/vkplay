@@ -33,6 +33,7 @@ struct Gpu {
     bool rays_before_ada = false;     // an NVIDIA card with ray tracing hardware older than Ada's, see fast_worth_it
     bool quads_share = false;         // the four pixels that are drawn together can read each other's results
     bool shader_stats = false;        // compute_pipeline_create asks what became of each shader (shader_stats.h)
+    bool memory_budget = false;       // the driver tells how much memory is taken, and how much this program may take
     PipelineBatch* pipelines = nullptr;     // if there is one, it makes all pipelines (pipeline_batch.h)
     // How long gpu_run_commands waits before it ends the program; 0 = for
     // ever. For tests: see there.
@@ -54,6 +55,13 @@ struct GpuDesc {
 // On failure logs the reason, cleans up and returns false.
 bool gpu_create(const GpuDesc& desc, Gpu& out);
 void gpu_destroy(Gpu& gpu);
+
+// The card's own memory, in bytes: what this program has taken, and how much the driver thinks it may take while others need some, too. Without
+// Gpu::memory_budget only what our allocator knows of, which leaves out NVIDIA's network. Cheap enough for every frame.
+struct GpuMemory {
+    uint64_t taken = 0, allowed = 0;
+};
+GpuMemory gpu_memory(const Gpu& gpu);
 
 // Records commands with `record`, submits them and blocks until the GPU has
 // finished them. For setup and read-back, not for per-frame work. Commands

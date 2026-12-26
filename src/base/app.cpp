@@ -536,18 +536,22 @@ bool run_benchmark(App& app)
         return false;
     }
     Benchmark benchmark;
-    Clock::time_point start = Clock::now();
+    Clock::time_point start = Clock::now(), last = start;
     std::chrono::duration<double, std::milli> at_work{};        // of the processor
     const bool ok = headless_run(app.gpu, total, [&](VkCommandBuffer cmd, uint32_t slot, uint64_t index) {
         const Clock::time_point begin = Clock::now();
         if (index > 0) tell_first_picture(app);
         if (index == Benchmark::kWarmupFrames) start = begin;
+        if (index > Benchmark::kWarmupFrames) benchmark.clock.push_back(std::chrono::duration<double, std::milli>(begin - last).count());
+        last = begin;
         if (gpu_timers_begin_frame(app.timers, cmd, slot)) benchmark_add(benchmark, app.timers.results);
         follow_path(app, slot, index);
         const bool ui_on = prepare_ui(app, dt);
         record_frame(app, cmd, slot, index, dt, ui_on);
         app.scene_time += dt;
         if (index >= Benchmark::kWarmupFrames) at_work += Clock::now() - begin;
+        vmaSetCurrentFrameIndex(app.gpu.allocator, static_cast<uint32_t>(index));       // or it would remember older numbers for a while
+        benchmark.memory.push_back(static_cast<double>(gpu_memory(app.gpu).taken) / (1024.0 * 1024.0));
     });
     if (!ok || app.failed) return false;
     const std::chrono::duration<double, std::milli> elapsed = Clock::now() - start;

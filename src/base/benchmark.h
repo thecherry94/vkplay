@@ -28,6 +28,8 @@ struct Benchmark {
     };
     uint32_t frames_seen = 0;
     std::vector<Pass> passes;
+    std::vector<double> clock;      // ms from the beginning of one frame to that of the next, on the processor: a frame that waits for something shows here
+    std::vector<double> memory;     // MiB of the card that are ours, after each frame; those to warm up included
 };
 
 // Adds one finished frame's times; the first kWarmupFrames are dropped.
