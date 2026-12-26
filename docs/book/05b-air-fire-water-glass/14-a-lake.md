@@ -56,6 +56,16 @@ stands for about 29 square centimetres of water. So the formula gives the mean, 
 
 {{code: src/base/shaders/lake_after.slang#lay-waves}}
 
+That pass works at the full size of the screen, so in it every read counts. It does not take five facets but **one look**: at the middle of what they throw back, into a small picture of the surroundings that is blurred by as much as they differ. At a flat angle that blur is tall and narrow. A slope along the view tilts what is mirrored by twice its angle, one across hardly does. That is
+why every lamp and every bright cloud stands on a lake as a long streak. And two pixels side by side share the work. From the shore a wave is a slat, one pixel high and three to nine wide: each row counts, but not each column.
+
+{{code: src/base/shaders/lake.slang#glance}}
+
+**Waves that arrive.** In shallow water a wave is as fast as the square root of gravity times depth. On an even slope it follows that the way to the edge takes `2 · sqrt(depth / gravity) / slope` seconds. So one need not follow any wave. Whoever knows how deep the water is knows how many seconds a crest still has to go, and crests that will arrive together stand where it is equally deep. They
+turn towards the shore by themselves, bend round into each bay, and get shorter, higher and steeper on the way. All it takes is a map of the depth.
+
+{{code: src/base/shaders/water.slang#surf}}
+
 **The edge.** What lies in the water is wet, and so is a strip above it, as far as the small waves run up: about 5 cm in height, which is most of a metre on a flat bank. Wet stones are darker, for two reasons. Half of the light that comes up through a film of water is sent down again and has to pass the stone a second time. And water fills the pores, where otherwise light is thrown back
 before it has met any colour. That is why pebbles are so much more beautiful in the water than on the shelf at home.
 
@@ -85,6 +95,16 @@ before it has met any colour. That is why pebbles are so much more beautiful in 
 
 **A lake without an end.** In the evening the water in the west ran together with the sky into one bright area. That looked like the glare of a low sun, or like a missing roughness, and we were about to look for it in the shader. It was the land. Water has carved our valley, and it can only do so if it gets out somewhere: the valley is open to the west. Our sheet of water simply ended there, with nothing behind
 it but sky. Real lakes in such valleys lie behind something, often a ridge that a glacier has left. Now ours does as well.
+
+**Stripes from five sharp pictures.** The pass for the fine waves took the same five facets in every pixel, since there chance would be noise that nobody cleans up. So it showed the far shore five times over, each time sharp, and at the borders of the breeze hard outlines of hills lay on the water. The sum of many frames without this pass had none of it, and that is how the culprit was
+found: compare with each part left out. One blurred look cannot show an outline, and it is cheaper as well.
+
+**A look that was too bright.** The first version of that one look was up to 14 % off. It looked where the middle of the facets looks. But facets at a flat angle throw back most of the light, so one has to look where the light is. With that repaired it was too bright nearly everywhere: the small picture is finest at the horizon, and what is even in the picture is not even in the sky. The horizon counted too
+often. Now it is at most 4.2 % off, in all fifteen cases of the test.
+
+**A dark line along the water.** Every edge had one, and every stone that nearly reached the surface wore a dark ring. We worked out for each dark pixel how deep the water is there: 0 to 5 millimetres. The rays from the ground to the sun began 5 millimetres below the surface. That had been right for the pool, which has walls. A lake has a shore, and there 5 millimetres down one is in the gravel.
+
+**Two metres that were 27 centimetres.** The maps of the depth were loaded like all pictures, as colours, and colours are stored bent. Nothing looked wrong. The water only paid for rays to a ground that nobody could see.
 
 ## Further reading
 

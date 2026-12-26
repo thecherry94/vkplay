@@ -38,7 +38,7 @@ public void shore_on(inout Surface s, Water* w, float3 at, float porosity, uint 
     if (film > 0 && mistake != kNothingRunsUp) {
         s.roughness = min(s.roughness, lerp(0.25, 0.07, smoothstep(0, 0.004, film)));
         const float bubbles = foam_noise(at.xz * 160, 216).x * foam_noise(at.xz * 23, 217).y;
-        s.base_color = lerp(s.base_color, float3(0.75), (1 - smoothstep(0.001, 0.005, film)) * smoothstep(0.28, 0.5, bubbles) * 0.8);
+        s.base_color = lerp(s.base_color, float3(0.6), (1 - smoothstep(0.0005, 0.003, film)) * smoothstep(0.25, 0.6, bubbles) * 0.4);
     }
 }
 // book-end: wet-stone
