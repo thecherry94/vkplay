@@ -49,6 +49,12 @@ And there are the others. A detour takes up to eight seconds, and meanwhile some
 **Two who talk** know where the other one is. If a detour would push one of them into the other, the other gets one as well, just as wide. Its price counts for both, so he is often passed on the other side. Or, if he stands just between them, one passes him on the left and one on the right. And if one has to stop both do, in the same moment and for the same
 time. They must not differ by half a second: where their way turns, one walks behind the other, and then a second is a metre.
 
+**Somebody who comes towards them.** He walks, or he runs, at 4.2 metres a second. Then the place where he *is* tells nothing. What counts is where they will *meet*: for the next three seconds his way is drawn on in a straight line and theirs along the street, and the moment is looked for in which the two are closest. There the detour is laid. It is kept
+wide for longer, 70 centimetres before and after instead of 30, because the meeting is a guess. That is done only for somebody who comes from ahead. For whoever crosses their way they wait. A step aside would be one into his.
+
+**Nose to nose.** He comes round a corner, or turns round, and there they stand, 60 centimetres apart. No detour fits into that. So they step aside *on the spot*. It is a detour as well, one that has no beginning: whatever lies behind them counts as walked. But it may not be there all at once, so it has a clock of its own. First the foot on that
+side goes over, in strides of at most 36 centimetres, then the other one follows, and the hips move evenly between them. If there is no room at either side they go *back*. For that nothing new is needed. The clock of their legs runs backwards for 0.9 seconds, and since every print is known, the feet find the ones they have come from. Then they look again.
+
 **Waiting.** Somebody who stops lets the foot in the air come down first, if there is time for that. The clock of their legs runs out within 0.4 seconds. Their arms and head then leave the walk and follow somebody who stands and looks about. When he is gone they go on, and are late. They do not
 run. They walk a tenth faster than the clock until they have caught up. Until then they are where nobody expects them, so everybody else treats them like him and goes round them too.
 
@@ -77,6 +83,8 @@ in the end she must be exactly where the clock says.
 
 `check_people <scene> standing=400` does the same with all people of the town, at places found by chance. Each time somebody stands there for 22 seconds and then walks off. All around are followed: no one comes closer to him than 45 centimetres, no one walks into a wall or into anybody else.
 
+Every third visitor stands, every third walks against the stream and every third runs. And there is a second question. He pushes against somebody for five seconds, walks at them as far as bodies let him, and every other time turns after them. Nobody may stand face to face with him for longer than three seconds. At 587 places it is 1.6 at most.
+
 {{code: tools/check_people.cpp#standing-in-the-way}}
 
 | N | Mistake | Noticed by |
@@ -85,8 +93,14 @@ in the end she must be exactly where the clock says.
 | 906 | a detour may begin under a foot that stands | `going_round` |
 | 907 | nobody asks whether there is room | `going_round`, `people_town_standing_break_907` |
 | 908 | whoever has waited never catches up | `going_round` |
+| 909 | whoever stands nose to nose with him stays there | `going_round`, `people_town_standing_break_909` |
 
 ## What went wrong
+
+**Two who stand there for ever.** Everything was tested with somebody who *stands* in the way, at 600 places, without a fault. Then we filmed somebody who *runs* through the stream, because that is what one does first in a game. A man in a suit saw him, stopped politely, the runner ran into him, and there they stood, face to face, for the remaining nine
+seconds. Nobody may walk through anybody, so he could not go on. The man waited until he was gone, so he did not go on either. Each of the two rules was right. What was missing is a rule that says that something has to happen.
+
+**Friends who wait for each other.** The last of 587 places was a bend. There two who talk walk one *behind* the other. He had got between them. The one behind had stopped because his friend stood in his way. The friend had stopped because two friends stop together. A friend is no obstacle any more.
 
 **The end of what one can see.** The first version looked for the point of the way that is closest to him, up to 5 metres ahead. As long as he was further away, the closest point was always the last one, at 5 metres, and he was "beside" it, 1.5 metres off. So a small detour was made for a man who was not there yet, then
 a larger one, then one back. A cat went round a man in her way by 1.28 metres instead of 30 centimetres. Now a closest point at the very end counts as none.
