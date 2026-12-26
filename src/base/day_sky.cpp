@@ -19,10 +19,11 @@ using glm::vec3;
 using glm::vec4;
 
 // Offsets as slangc lays DayFrame out behind an address.
-static_assert(sizeof(AirData) == 128 && offsetof(DayFrame, view) == 128 && offsetof(DayFrame, to_sun) == 192 && sizeof(DayFrame) == 352);
+static_assert(sizeof(AirData) == 128 && offsetof(DayFrame, view) == 128 && offsetof(DayFrame, to_sun) == 192 && offsetof(DayFrame, risen) == 272 && sizeof(DayFrame) == 368 && kFramesInFlight == 2);
 static_assert(kDayPicture.x == 8 * kDayCells.x && kDayPicture.y == 8 * kDayCells.y && kDayCells.y % kDaySlices == 0);
 
 constexpr float kJump = 0.002f;             // radians the sun may move in a frame before all rows are painted at once
+constexpr float kJumpAside = 100.0f;         // metres in a frame: that is no walk
 constexpr float kStill = 2e-5f;             // so far it has to move before anything is painted: a thousandth of a degree
 constexpr VkBufferUsageFlags kReadByAddress = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
 
@@ -149,7 +150,7 @@ Environment day_environment_layout(VkDeviceSize& size)
     e.rows_offset = texels + cells * sizeof(glm::vec2);
     e.size = {kDayPicture, kDayCells};
     e.params = {0, 1, 1, 0};                // one sees the sun's disc
-    size = e.rows_offset + (2 * kDayCells.y + 1) * sizeof(glm::vec2);
+    size = e.rows_offset + (2 * kDayCells.y + 1) * sizeof(glm::vec2) + kFramesInFlight * sizeof(VkDeviceAddress);     // and where each frame's DayFrame lies, for eyes (environment_seen)
     return e;
 }
 
@@ -200,6 +201,7 @@ bool day_sky_create(Gpu& gpu, DaySky& out)
     std::vector<uint8_t> empty(size);       // light 0 and valid tables, whatever goes wrong later
     const std::vector<glm::vec2> edges = day_row_edges();
     std::memcpy(&empty[environment.rows_offset + kDayCells.y * sizeof(glm::vec2)], edges.data(), edges.size() * sizeof(glm::vec2));
+    for (uint32_t i = 0; i < kFramesInFlight; ++i) std::memcpy(&empty[size - (kFramesInFlight - i) * sizeof(VkDeviceAddress)], &out.frames[i].address, sizeof(VkDeviceAddress));
     if (!buffer_create_with_data(gpu, kReadByAddress | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, empty.data(), size, environment.buffer)) return false;
     out.environment = environment;
     return buffer_create(gpu, VkDeviceSize{3} * kAirView.x * kAirView.y * sizeof(vec4), kReadByAddress, false, out.view) &&
@@ -278,15 +280,18 @@ bool day_sky_prepare(Gpu& gpu, DaySky& sky, const DaySettings& settings, DayMade
     return true;
 }
 
+CloudField clouds_from_here(const DaySettings& s, bool for_a_map) { return cloud_field(s.clouds, s.wind_seconds, s.north, for_a_map ? cloud_map_eye(s.eye) : s.eye); }
+
 void day_clouds(DayFrame& frame, const CloudTurns& turns, const CloudField& now, const DayMoment& moment, uint32_t mistake)
 {
     const vec4 older = now.offset - turns.fields[turns.older].offset, newer = now.offset - turns.fields[turns.newer].offset;
     frame.moved = {older.x, older.y, newer.x, newer.y};
+    frame.risen = {older.z, newer.z, now.layer.x, now.layer.y};
     frame.cloud_sun = vec4(moment.cloud_sun, cloud_blend(turns, mistake));
     frame.cloud_above = vec4(moment.cloud_above, now.layer.x + kCloudSeen * now.layer.y);
     frame.cloud_below = vec4(moment.cloud_below, moment.open);
     frame.to_light = vec4(moment.to_light, 0.0087f);        // half a degree: with the rim of haze around the sun its cover fades in and out softly
-    frame.map = {kCloudMap, 0, 0};
+    frame.map = {kCloudMap.x, 0, 0, 0};
 }
 
 // Where the shader finds what stays the same from frame to frame.
@@ -304,7 +309,7 @@ static void fill_places(const DaySky& sky, DayFrame& frame)
 static void fill_clouds(const DaySky& sky, uint32_t slot, DayFrame& frame, const DaySettings& s, const DayMoment& moment, uint32_t mistake)
 {
     const CloudTurns& turns = sky.clouds.turns;
-    day_clouds(frame, turns, cloud_field(s.clouds, s.wind_seconds, s.north), moment, mistake);
+    day_clouds(frame, turns, clouds_from_here(s, false), moment, mistake);
     frame.older = sky.clouds.maps[turns.older].address;
     frame.newer = sky.clouds.maps[turns.newer].address;
     frame.report = sky.reports[slot].address;
@@ -333,9 +338,12 @@ bool day_sky_clouds(Gpu& gpu, DaySky& sky, uint32_t slot, const DaySettings& set
     }
     if (!clouds_noise(gpu, sky.clouds)) return false;
     if (sky.clouds.work.count > 0) log_error("the clouds' tiles of the last frame were never recorded: clouds_draw is missing");
+    // Whoever is suddenly somewhere else sees other clouds, and not those of here pushed aside.
+    if (glm::length(s.eye - sky.seen_from) > kJumpAside) sky.clouds.turns.fresh = true;
+    sky.seen_from = s.eye;
     const float moved = glm::length(to_light - sky.lit_from);
     sky.lit_from = to_light;
-    const CloudField now = cloud_field(s.clouds, s.wind_seconds, s.north);
+    const CloudField now = clouds_from_here(s, true);
     sky.clouds.work = cloud_turn(sky.clouds.turns, now, to_light, moved);
     if (!sky.clouds.work.all) {
         // Of the frame last recorded in this slot, which has finished. At rest nobody writes any more, and the two
@@ -373,11 +381,13 @@ bool day_sky_draw(Gpu& gpu, DaySky& sky, VkCommandBuffer cmd, uint32_t slot, Gpu
 {
     const bool clouds = !sky.clouds.turns.fresh;
     const DaySettings s = day_settings_checked(settings);
-    const bool drift = clouds && !clouds_rest(sky.clouds.turns, cloud_field(s.clouds, s.wind_seconds, s.north), moment.to_light);
+    const bool drift = clouds && !clouds_rest(sky.clouds.turns, clouds_from_here(s, true), moment.to_light);
     const DayWork work = day_work(sky.progress, moment.to_sun, drift);
     sky.environment.params.y = 1 / std::max(sky.seen.sun, 0.02f);
     sky.environment.params.x = std::numbers::pi_v<float> * luminance(moment.sky_floor);
-    if (!work.any()) return false;
+    // Eyes read the maps of the clouds themselves, in every frame.
+    sky.environment.params.w = clouds ? static_cast<float>(slot + 1) : 0.0f;
+    if (!work.any() && !clouds) return false;
     if (work.count > 0 && work.first == 0) sky.painted = moment;
     DayFrame frame = day_frame(sky.air_tables.air, settings, sky.painted, mistake);
     frame.work.x = work.first;
@@ -385,6 +395,7 @@ bool day_sky_draw(Gpu& gpu, DaySky& sky, VkCommandBuffer cmd, uint32_t slot, Gpu
     fill_places(sky, frame);
     if (clouds) fill_clouds(sky, slot, frame, s, sky.painted, mistake);
     buffer_write(gpu, sky.frames[slot], &frame, sizeof(frame));
+    if (!work.any()) return false;
 
     const uint32_t timer = gpu_timer_begin(timers, cmd, "sky");
     const VkDeviceAddress address = sky.frames[slot].address;

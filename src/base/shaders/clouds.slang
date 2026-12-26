@@ -1,21 +1,20 @@
 // Clouds as seen from where we stand, kept as a map of the upper half of the sky
 // (base/clouds.h). For every direction it holds not a colour, but how much of
-// each light comes from there: of the sun's, of the sky's above, of what comes from below,
-// and how much of what is behind shows through. So a sun that turns red or a
+// each light comes from there: of the sun's and of the sky's above, how high the cloud is
+// that one sees, and how much of what is behind it shows through. So a sun that turns red or a
 // town that is switched on colours the clouds at once, although the map itself is
 // made anew only every four seconds, some tiles per frame. (Gran Turismo 7, 2023.)
 //   cs_lumps, cs_wisps   the two noises, once
 //   cs_clouds            some tiles of the map
 //   cs_shade             how much sun they leave to each place of the land
+import cloud_light;
+import cloud_map;
 import cloud_shape;
 import half_float;
 
 static const float PI = 3.14159265358979, EARTH = 6360;
-static const uint LUMPS_SIZE = 128, WISPS_SIZE = 32;
-static const uint STEPS = 200;
-static const float WIDE_STEPS = 80, FINER = 5;
-static const float A_CLOUD = 1.0;         // kilometres: thicker than that hardly one is, however long the step that meets it
-static const float WANDER = 0.105;       // 3/4 (1 - 0.86): so much of what is lost on the way forward is really lost, since droplets send light ahead
+static const uint LUMPS_SIZE = 128, WISPS_SIZE = 64;
+static const uint STEPS = 160;
 
 // Must match CloudFrame in base/clouds.h.
 struct CloudFrame {
@@ -23,8 +22,8 @@ struct CloudFrame {
     uint2* map;                  // of the size below, two halves in each number
     uint2* unused;
     float4 to_light;             // sun or moon; w: height of the eye, kilometres
-    uint4 size;                  // of the map: width, height; number of the first piece, how many; a piece is a quarter of a row of tiles
-    uint4 more;                  // cs_shade: x: deliberate mistake
+    uint4 size;                  // of the map: width, height; number of the first piece, how many; a piece is a quarter of the tiles in a row
+    uint4 more;                  // x: deliberate mistake; y: patience, for tests: so many times more steps, and shorter ones
     float4 land;                 // cs_shade: xy: the corner of its map, z: how wide a texel is, in kilometres
 };
 struct Push { CloudFrame* frame; };
@@ -33,6 +32,9 @@ struct Push { CloudFrame* frame; };
 [[vk::binding(1, 0)]] Texture3D<float4> wisps;
 [[vk::binding(2, 0)]] SamplerState around;
 [[vk::binding(3, 0)]] [[vk::image_format("rgba8")]] RWTexture3D<float4> made;
+
+// Deliberate mistakes: shadows lie straight below their clouds; steps through clear air are as short as in a cloud, so that they are used up before the ray is through; no cloud stands in the shadow of another one.
+static const uint kShadeBelow = 542, kStepsRunOut = 750, kNoOthers = 751;
 
 // ---- Noise ----------------------------------------------------------------------
 
@@ -74,9 +76,16 @@ float heads(float3 p, int period)
     return 1 - sqrt(nearest);
 }
 float many_heads(float3 at, int period) { return 0.625 * heads(at * period, period) + 0.25 * heads(at * period * 2, period * 2) + 0.125 * heads(at * period * 4, period * 4); }
+// The same heads, but round like balls and not pointed like cones, with sharp creases between them.
+float balls(float3 at, int period)
+{
+    const float d = 1 - heads(at * period, period);
+    return saturate(1 - 1.25 * d * d);
+}
 
 // book-begin: lumps
-// r: lumps of cloud, hills with round heads on them. g: hills alone, for where there are clouds.
+// What large clouds are cut from. r: hills with heads on them, g: hills alone, for where there are clouds; b, a: domes of a kilometre and of half a kilometre.
+// Domes are steeper at their sides and flatter on top than a ball that is cut off (the powers): without that every tower ends in a point.
 [shader("compute")]
 [numthreads(4, 4, 4)]
 void cs_lumps(uint3 id : SV_DispatchThreadID)
@@ -89,45 +98,26 @@ void cs_lumps(uint3 id : SV_DispatchThreadID)
         weight *= 0.5;
     }
     const float hill = saturate(0.5 + 0.75 * sum), round = many_heads(at, 6);
-    made[id] = float4(saturate((hill - (round - 1)) / (2 - round)) * 0.55 + 0.45 * round, saturate(0.5 + 0.9 * sum), round, 1);
+    made[id] = float4(saturate((hill - (round - 1)) / (2 - round)) * 0.55 + 0.45 * round, saturate(0.5 + 0.9 * sum), pow(balls(at, 6), 0.7), pow(balls(at, 13), 0.6));
 }
 // book-end: lumps
 
+// What their outlines are made of. r, g, b: heads in three sizes, a: wisps.
 [shader("compute")]
 [numthreads(4, 4, 4)]
 void cs_wisps(uint3 id : SV_DispatchThreadID)
 {
     if (any(id >= WISPS_SIZE)) return;
-    made[id] = float4(many_heads((float3(id) + 0.5) / WISPS_SIZE, 3), 0, 0, 1);
-}
-
-// ---- Light ------------------------------------------------------------------------
-
-float lobe(float g, float c) { return (1 - g * g) / (4 * PI * pow(max(1 + g * g - 2 * g * c, 1e-5), 1.5)); }
-
-// book-begin: many-times
-// Light in a cloud is scattered dozens of times. Some of it still remembers where it
-// came from: straight light, light for which the cloud is half as thick and that spreads a
-// little wider, and once more. (Wrenninge 2013, Hillaire 2016.) The rest has forgotten it
-// and wanders. Of that there is the more, the closer the side the sun shines on is, compared
-// with the way out on the other side. The numbers are fitted to light that wanders through layers of
-// cloud by chance (tools/sky/cloud_light.py): 44 % off, the first kind alone more than 100.
-// before, behind: how much cloud lies towards the sun and away from it. `steep`: the sine of
-// the angle at which light falls onto the clouds. Whoever wanders takes the short way out, which is across a layer and
-// not along the light: hence `steep` in the line.
-float light_through(float before, float behind, float cosine, float steep)
-{
-    float sum = 0, thickness = 1, strength = 1, g = 0.86;
-    for (uint i = 0; i < 3; ++i) {
-        sum += strength * exp(-thickness * before) * lobe(g, cosine);
-        thickness *= 0.5;
-        strength *= 0.782;
-        g *= 0.925;
+    const float3 at = (float3(id) + 0.5) / WISPS_SIZE;
+    float sum = 0, weight = 0.6;
+    for (int period = 4; period <= 16; period *= 2) {
+        sum += weight * hills(at * period, period);
+        weight *= 0.55;
     }
-    const float whole = before + behind, line = (0.046 * steep * behind + 0.592) / (0.046 * steep * whole + 2 * 0.592);
-    return sum + 3.027 * steep * line * (1 - exp(-0.134 * whole)) / (4 * PI);
+    made[id] = float4(balls(at, 4), balls(at, 8), balls(at, 16), saturate(0.5 + 0.8 * sum));
 }
-// book-end: many-times
+
+// ---- Rays through the layer of clouds ---------------------------------------------
 
 float height_after(float height, float up, float t)
 {
@@ -140,81 +130,49 @@ float way_up_to(float height, float up, float top)       // kilometres until a r
     return -r * up + sqrt(max(r * r * up * up + (top - height) * (2 * EARTH + top + height), 0));
 }
 
-float3 tile_direction(uint2 texel, uint2 size)
-{
-    const float down = 0.5 * PI * (float(texel.y) + 0.5) / float(size.y), bearing = 2 * PI * ((float(texel.x) + 0.5) / float(size.x) - 0.5);
-    return float3(sin(down) * sin(bearing), cos(down), -sin(down) * cos(bearing));
-}
-
-// How much cloud lies in one direction: looked for in `ALL` steps that double, the first one `first` long. The first
-// `FINE` see the heads that shade each other, those up to `NEAR` lumps under the cover of the place they start from, and the
-// rest the mean of what is there. All reads are under way at the same time (cloud_shape.slang).
-float cloud_towards<let ALL : int, let FINE : int, let NEAR : int>(CloudField field, float2 place, float height, float cover, float3 way, float first)
-{
-    float depth = 0;
-    [ForceUnroll]
-    for (int k = 0; k < ALL; ++k) {
-        const float step = first * float(1 << k), away = 1.5 * step - first;          // to the middle of this step
-        const float3 p = float3(place.x, height, place.y) + way * away;
-        if (k < FINE) depth += step * cloud_at(lumps, wisps, around, field, p.xz, p.y, cover);
-        else if (k < NEAR) depth += step * cloud_rough(lumps, around, field, p.xz, p.y, cover, 0);
-        else {
-            // Half of it is what this one point says, half the mean around it. Points alone let rare rays through
-            // between all clouds, and a low sun shows them as red specks; means alone shade everything alike.
-            const float there = cloud_cover(lumps, around, field, p.xz);
-            depth += 0.5 * min(step, A_CLOUD) * (cloud_rough(lumps, around, field, p.xz, p.y, there, 0) + cloud_far(field, p.y, there));
-        }
-    }
-    return depth;
-}
-
 // book-begin: march
-// One walk through the layer. x: of the sun's light, y: of the light from above,
-// z: of that from below, w: what shows through.
+// One walk through the layer. x: of the sun's light, y: of the light from above, z: how high in the layer the cloud is that one sees, 0 to 1,
+// w: what shows through. Of the light from below nothing has to be said: whatever does not show through is lit from one of the two sides.
 float4 look_through(CloudFrame* f, float3 d, float start)
 {
     const CloudField field = f->field;
-    const float eye = f->to_light.w, first = way_up_to(eye, d.y, field.layer.x), last = min(way_up_to(eye, d.y, field.layer.x + field.layer.y), first + 40);
-    const float wide = (last - first) / WIDE_STEPS, cosine = dot(d, f->to_light.xyz);
-    // A closed cover is lit from above only, a single cloud from its sides as well.
-    const float steep = max(lerp(1.0, abs(f->to_light.y), field.offset.w), 0.1);
-    float3 light = 0;
-    float through = 1, t = first + start * wide / FINER, length = wide;
-    uint nothing = 0;                        // fine steps in a row that met no cloud
-    // Wide steps through clear air. Whoever meets a cloud goes back and begins again with fine ones, so
-    // that its edge is where it is, and not where a step happened to end.
-    for (uint i = 0; i < STEPS && through > 0.004 && t < last; ++i) {
+    const float eye = f->to_light.w, first = way_up_to(eye, d.y, field.layer.x - 0.06), last = min(way_up_to(eye, d.y, field.layer.x + field.layer.y), first + 40);
+    const float cosine = dot(d, f->to_light.xyz), steep = steepness(f->to_light.y);
+    const uint mistake = f->more.x, patience = 1 + min(f->more.y, 7);
+    float2 light = 0;
+    float through = 1, t = first + start * 0.03, high = 0, nearest = -10, passed = 0;       // passed: the height at which this ray came closest to a cloud
+    for (uint i = 0; i < STEPS * patience && through > 0.01 && t < last; ++i) {
         const float height = height_after(eye, d.y, t);
         const float2 place = d.xz * t;
-        const bool fine = length < wide;
         const float cover = cloud_cover(lumps, around, field, place);
-        const float thick = fine ? cloud_at(lumps, wisps, around, field, place, height, cover) : cloud_rough(lumps, around, field, place, height, cover, 0.20);
-        if (!fine) {
-            if (thick > 0) {
-                length = wide / FINER;
-                t = max(t - wide + length, first);
-                nothing = 0;
-            } else t += wide;
+        const Inside at = inside_at(lumps, around, field, place, height, cover);
+        // In clear air as far as the next cloud is away at least; in a cloud and at its edge steps of eight metres, further away as long as a texel is wide.
+        const float least = max(0.008, 0.0025 * t) / patience;
+        if (at.s > nearest) {
+            nearest = at.s;
+            passed = height;
+        }
+        if (at.s < 0) {
+            t += clamp(mistake == kStepsRunOut ? 0 : to_the_next(at), least, 0.4);
             continue;
         }
+        const float thick = cloud_at(wisps, around, field, place, height, at, 0), length = least * (1 + 2 * (1 - through));
         t += length;
-        if (thick <= 0) {
-            if (++nothing > uint(FINER)) length = wide;
-            continue;
-        }
-        nothing = 0;
-        // Ten kilometres towards the light, for in the evening one cloud stands in the shadow of another far away; two
-        // the other way, where it is enough to know how far the way out is.
-        const float before = cloud_towards<8, 3, 5>(field, place, height, cover, f->to_light.xyz, 0.04), behind = cloud_towards<4, 0, 2>(field, place, height, cover, -f->to_light.xyz, 0.15);
-        const float over = cloud_towards<3, 1, 3>(field, place, height, cover, float3(0, 1, 0), 0.10), under = cloud_towards<3, 1, 3>(field, place, height, cover, float3(0, -1, 0), 0.10);
+        if (thick <= 0) continue;
+        // A kilometre towards the light in six steps, the first of 15 metres, and as far the other way, where it is enough to know how thick the cloud is.
+        const float before = cloud_towards<6, 4>(lumps, wisps, around, field, place, height, cover, f->to_light.xyz, 0.015), behind = cloud_towards<4, 0>(lumps, wisps, around, field, place, height, cover, -f->to_light.xyz, 0.08);
+        const float2 others = mistake == kNoOthers ? float2(1, 0) : others_before(lumps, around, field, place, height, f->to_light.xyz);
+        // Above and below nothing has to be read: how high the cloud reaches is known.
+        const float over = max(at.top - at.up, 0) * lost_at(field, 0.5 * (at.top + at.up)), under = max(at.up, 0) * lost_at(field, 0.5 * at.up), above = share_from_above(over, under);
         const float kept = exp(-thick * length), here = through * (1 - kept);
         // The light of a step is that in its middle, not at its brighter end.
-        light.x += here * light_through(before + 0.5 * thick * length, behind, cosine, steep);
-        // Light from above and from below wanders in from both sides and shares the cloud between them (two-stream theory).
-        light.yz += here * (0.5 + WANDER * float2(under, over)) / (1 + WANDER * (over + under));
+        light += here * float2(light_through(before + 0.5 * thick * length, behind, others, cosine, steep, field.offset.w), above);
+        high += here * height;
         through *= kept;
     }
-    return float4(light, through);
+    // Beside a cloud the sky is as high as the cloud: so its edge moves with it.
+    const float seen = 1 - through > 0.02 ? high / (1 - through) : passed;
+    return float4(light, saturate((seen - field.layer.x) / field.layer.y), through);
 }
 // book-end: march
 
@@ -225,7 +183,7 @@ uint2 packed(float4 v)
     return uint2(a.x | (a.y << 16), a.z | (b.x << 16));
 }
 
-// Tiles of 8 x 8. Neighbours in a row have their turn far apart in height, so that every
+// Tiles of 8 x 8. A piece is every fourth tile of a row, and neighbours have their turn far apart in height, so that every
 // frame has as much of the zenith as of the horizon and none takes longer.
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -234,18 +192,17 @@ void cs_clouds(uint3 id : SV_GroupThreadID, uint3 group : SV_GroupID)
     CloudFrame* f = push.frame;
     const uint2 size = f->size.xy, tiles = size / 8;
     if (group.y >= f->size.w || group.x >= tiles.x / 4) return;
-    const uint piece = group.y + f->size.z, column = group.x + (piece & 3) * (tiles.x / 4);
+    const uint piece = group.y + f->size.z, column = 4 * group.x + (piece & 3);
     const uint2 tile = uint2(column, (piece / 4 + column * 29) % tiles.y), texel = tile * 8 + id.xy;
-    const float3 d = tile_direction(texel, size);
+    const float3 d = cloud_map_direction((float2(texel) + 0.5) / float2(size));
     const float start = frac(52.9829189 * frac(dot(float2(texel), float2(0.06711056, 0.00583715))));     // Jimenez 2014: neighbours begin at different places
     f->map[texel.y * size.x + texel.x] = packed(d.y < 0.002 ? float4(0, 0, 0, 1) : look_through(f, d, start));
 }
 
 // book-begin: shade
-// From each place of the land towards the sun, up to where the clouds begin, and then in even steps through their layer. What is left of the sun's light. A cloud lets so little through
+// From each place of the land towards the sun, up to where the clouds begin, and then through their layer. What is left of the sun's light. A cloud lets so little through
 // that a shadow is there or not; a texel is 64 metres wide, and that is also about how soft the edge of such a shadow is, for the sun is no point.
-// The heads of the clouds have to be asked for: without them two thirds of the land lay in shade instead of half. With 48 steps instead of 16 it is the same to a hundredth.
-static const uint kShadeBelow = 542;     // deliberate mistake: shadows lie straight below their clouds
+// Where the next cloud is far away the steps are long, and nobody asks for heads where there are none.
 static const uint SHADE_STEPS = 16;
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -256,11 +213,13 @@ void cs_shade(uint3 id : SV_DispatchThreadID)
     const CloudField field = f->field;
     const float3 way = normalize(float3(f->to_light.x, max(f->to_light.y, 0.05), f->to_light.z));
     const float2 from = f->land.xy + float2(id.xy) * f->land.z + (f->more.x == kShadeBelow ? float2(0) : way.xz * (field.layer.x / way.y));
-    const float step = min(field.layer.y / way.y, 10) / SHADE_STEPS;
-    float depth = 0;
-    for (uint i = 0; i < SHADE_STEPS && depth < 5; ++i) {
-        const float3 p = float3(from.x, field.layer.x, from.y) + way * ((i + 0.5) * step);
-        depth += step * cloud_at(lumps, wisps, around, field, p.xz, p.y, cloud_cover(lumps, around, field, p.xz));
+    const float end = min(field.layer.y / way.y, 10), least = end / SHADE_STEPS;
+    float depth = 0, t = 0;
+    for (uint i = 0; i < SHADE_STEPS && depth < 5 && t < end; ++i) {
+        const float3 p = float3(from.x, field.layer.x, from.y) + way * (t + 0.5 * least);
+        const Inside at = inside_at(lumps, around, field, p.xz, p.y, cloud_cover(lumps, around, field, p.xz));
+        if (at.s > -0.6 * least) depth += least * cloud_at(wisps, around, field, p.xz, p.y, at, least);
+        t += max(least, to_the_next(at));
     }
     ((float*)f->map)[id.y * f->size.x + id.x] = exp(-depth);
 }

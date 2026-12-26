@@ -230,9 +230,10 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   walking around; do not ask before.
 - **A time of day** (book, part "The sky"): `--set time_of_day=0..24` (off without it): sun, sky, the land below the horizon and the exposure follow from what air does to sunlight, in all renderers; a photograph (`--environment`) wins over it.
   `day_speed` (times faster than a real day; another speed counts from then on), `latitude`, `day_of_year`, `north`, `haze`. `time=<seconds>` holds clock and clouds; otherwise the reference starts again in every frame. Mistakes 401-406.
-  With it `clouds=0..1` (share of the sky; rain brings at least 0.8), `cloud_wind`, `cloud_wind_from`, `cloud_height`: a map of the sky that is made anew in 256 frames, lights the scene, stands in puddles and covers the sun
-  (`clouds.*`, `cloud_shape.slang`; 0.18 ms at `quality=3`, also when one does not look up; mistakes 407-409, 544). `test_clouds look <file.ppm> <hour> <share> <yaw> <pitch> <texels>` draws it without a card; `test_clouds curve` after changing the
-  shape (`kCuts`). Weak, but not seen in films (best-parts plan, 5): edges stepped like texels, land and clouds do not shift with the camera.
+  With it `clouds=0..1` (share of the sky; rain brings at least 0.8), `cloud_wind`, `cloud_wind_from`, `cloud_height`: a square map of the sky around the camera, finest at the horizon (`cloud_map.slang`), made anew in 256 frames. It lights the scene
+  and covers the sun; pixels that show the sky read it themselves (`environment_seen`), light and puddles take a coarser picture. Shape: `cloud_shape.slang`, light: `cloud_light.slang`; 0.15 ms at `quality=3`. Mistakes 407-409, 544, 750-752, 760-763.
+  `test_clouds look <file.ppm> <hour> <share> <yaw> <pitch> <texels>` draws it without a card. After changing the shape: `test_clouds curve` (`kCuts`), then `test_clouds places out/places.bin 6144 128` and `tools/sky/cloud_light.py out/places.bin` for the numbers of the light.
+  Weak: right overhead they are a little soft, some towers have crumbs beside them, `local_tone` greys their tops in the evening.
 - `--set fog` (share of light lost per metre, 0 = off) with `fog_height`, `fog_forward`, `fog_lamps`
   (8 candidates; 0: lamps do not light it), `fog_frames` (32), `fog_passes` (3, and one more where the fog asks the regions: mistake 553). Not in the
   reference. Mistakes 130-136.
@@ -590,7 +591,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/layouts.*` | Descriptor sets and pipeline layouts in one line, the entries of push descriptors, the scene for rays among them |
 | `src/base/compute_images.*` | Binding images to a compute pass, the barrier between two passes (`memory_barrier` between any stages: `vk_util.h`) |
 | `src/base/fast_paths.*`, `compact_triangles.*`, `opacity.*` | Faster ways to trace paths, for any path tracer: the switches and how to use them (`fast_paths.h`), triangles in one piece, opacity micromaps |
-| `src/base/environment.*` | Light from the surroundings: photograph or computed sky, with sampling tables |
+| `src/base/environment.*`, `sky_seen.slang` | Light from the surroundings: photograph or computed sky, with sampling tables; the sky as eyes see it, finer than for light |
 | `src/base/motion.*`, `taa.*`, `tests/test_taa*` | Motion vectors and jitter; our temporal anti-aliasing with upscaling |
 | `src/base/camera_path.*` | The scripted camera (`--path`) |
 | `src/base/walker.*`, `world_rays.*`, `world_ray.h` | Somebody on foot, pure arithmetic; what it asks the card about the scene. `tools/check_walk.cpp`, `felt_scene.*`: the same on the processor |

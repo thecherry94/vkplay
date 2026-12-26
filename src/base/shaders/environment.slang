@@ -8,6 +8,7 @@
 // tables. src/base/tests/environment_mirror.h is this file in C++, line by
 // line: change both together.
 module environment;
+import sky_seen;
 
 public struct EnvironmentRef {
     public float4* texels;    // rgb: light; w: chance per solid angle
@@ -15,7 +16,8 @@ public struct EnvironmentRef {
     public float2* columns;   // one alias table per row
     public uint4 size;        // width, height of the picture; of the grid of cells one chooses from. All 0: no environment, black
     public float4 params;     // x: all light, summed over the sphere; y: the brightest texel; z: 1: an eye sees the sun's disc;
-                              // then y is 1 / the share of the sun that clouds leave, and texels.w that share in each direction
+                              // then y is 1 / the share of the sun that clouds leave, and texels.w that share in each direction;
+                              // w: 1 or 2: behind the edges of the rows lie two addresses, and at this one of them stands how to see the clouds pixel by pixel (day_sky.h)
 };
 
 public struct EnvironmentSample {
@@ -63,6 +65,23 @@ public float3 environment_light(EnvironmentRef e, float3 direction)
     return lerp(top, bottom, part.y);
 }
 // book-end: light
+
+// book-begin: seen
+// What an eye sees that looks straight at the sky. The picture above is meant for light: a texel of it is as wide as three pixels. Clouds have a finer map of their
+// own, so eyes ask that one. a: how much shows of what stands behind the clouds.
+public float4 environment_seen(EnvironmentRef e, float3 ray)
+{
+    if (e.params.w > 0 && ray.y > 0) {
+        DayFrame** frames = (DayFrame**)(e.rows + 2 * e.size.w + 1);
+        DayFrame* f = frames[uint(e.params.w) - 1];
+        if (f->work.z != kPaintedForEyes) return sky_for_eyes(f, normalize(ray));
+    }
+    const float3 light = environment_light(e, ray);
+    if (e.params.z == 0 || any(e.size.xy == 0)) return float4(light, 0);
+    const float2 at = image_position(ray) * float2(e.size.xy);
+    return float4(light, e.texels[min(uint(at.y), e.size.y - 1) * e.size.x + min(uint(at.x), e.size.x - 1)].w);
+}
+// book-end: seen
 
 // book-begin: sample
 // Chooses one of `count` slots of an alias table. u goes in evenly spread
@@ -124,8 +143,8 @@ public float environment_pdf(EnvironmentRef e, float3 direction)
 // place behind everything. It is not in the picture: every surface sends its
 // own ray to the sun. `ray` need not have length 1; to_sun.w is the tangent
 // of the sun's radius. A disc is darker at its edge, by 60 % (limb darkening).
-// What 16 bits cannot hold is cut off; a lens overflows long before.
-public float3 sun_disc(EnvironmentRef e, float3 ray, float4 to_sun, float3 sun_light)
+// What 16 bits cannot hold is cut off; a lens overflows long before. behind: how much shows of what is behind the clouds (environment_seen).
+public float3 sun_disc(EnvironmentRef e, float3 ray, float4 to_sun, float3 sun_light, float behind)
 {
     if (e.params.z == 0 || !(to_sun.w > 0) || ray.y < 0) return 0;
     const float3 d = normalize(ray);
@@ -133,9 +152,7 @@ public float3 sun_disc(EnvironmentRef e, float3 ray, float4 to_sun, float3 sun_l
     if (ahead <= 0 || aside >= 1.1) return 0;
     const float edge = 1 - smoothstep(0.9, 1.1, aside), depth = sqrt(max(1 - aside * aside, 0));
     // sun_light is what clouds leave of the sun as a whole. Seen is what they leave in this direction.
-    const float2 at = image_position(d) * float2(e.size.xy);
-    const uint x = min(uint(at.x), e.size.x - 1), y = min(uint(at.y), e.size.y - 1);
-    const float shows = e.texels[y * e.size.x + x].w * e.params.y;
+    const float shows = behind * e.params.y;
     return min(sun_light * (shows * (0.4 + 0.6 * depth) / 0.8 * edge / (PI * to_sun.w * to_sun.w)), 30000);
 }
 // book-end: disc
