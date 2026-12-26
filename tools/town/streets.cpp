@@ -292,7 +292,7 @@ int vending(int variant)
         for (float s : {-1.0f, 1.0f}) put(parts, paint, cuboid({0.07f, h - 0.006f, 0.18f}, 1.2f), at(s * (w / 2 - 0.036f), h / 2, d - 0.09f));
         put(parts, paint, cuboid({w - 0.13f, 0.86f, 0.17f}, 1.2f), at(0, 0.43f, d - 0.09f));
         put(parts, paint, cuboid({w - 0.13f, 0.12f, 0.17f}, 1.2f), at(0, h - 0.06f, d - 0.09f));
-        put(parts, "vending light", picture(w - 0.14f, 0.86f), at(0, 1.285f, d - 0.150f));
+        put(parts, "vending panel", picture(w - 0.14f, 0.86f), at(0, 1.285f, d - 0.150f));
         for (int row = 0; row < 3; ++row) {
             const float y = 0.875f + 0.28f * static_cast<float>(row);
             put(parts, "plastic pale", cuboid({w - 0.146f, 0.016f, 0.10f}), at(0, y, d - 0.095f));
@@ -300,11 +300,12 @@ int vending(int variant)
                 const bool slim = (i + row + variant) % 3 == 0;
                 const float r = slim ? 0.024f : 0.031f, high = slim ? 0.17f : 0.13f, x = -0.38f + 0.095f * static_cast<float>(i);
                 alley::rng.next();
-                put(parts, "cans", alley::can((i / 2 + row * 3 + variant * 5) % 8, r, high, 10), at(x, y + 0.008f, d - 0.085f) * turn_y(static_cast<float>((i * 7 + row * 5 + variant) % 9 - 4) * 3));      // two of a kind beside each other
+                put(parts, "cans", alley::can((i / 2 + row * 3 + variant * 5) % 8, r, high, 10), at(x, y + 0.008f, d - 0.112f) * turn_y(static_cast<float>((i * 7 + row * 5 + variant) % 9 - 4) * 3));      // two of a kind beside each other
                 put(parts, i % 4 == 1 ? "button red" : "button green", picture(0.045f, 0.012f), at(x, y - 0.001f, d - 0.0435f));
             }
         }
-        for (float y : {1.700f, 1.418f, 1.138f}) put(parts, "vending strip", cuboid({w - 0.20f, 0.010f, 0.022f}), at(0, y, d - 0.062f));
+        // Lamps behind the edge of each shelf, which shine back and down onto the cans; from the street one does not see them.
+        for (float y : {1.698f, 1.416f, 1.136f}) put(parts, "vending tube", picture(w - 0.20f, 0.026f), at(0, y, d - 0.032f) * turn_y(180) * turn(40, {1, 0, 0}));
         put(parts, "pane", picture(w - 0.14f, 0.86f), at(0, 1.285f, d - 0.022f));
         put(parts, "sign lit", sign_picture(kUprights + (variant * 3 + 1) % 8, 0.60f, 0.15f), at(-0.13f, 0.70f, d + 0.001f));
         put(parts, "steel", cuboid({0.15f, 0.28f, 0.016f}), at(0.32f, 0.62f, d));
