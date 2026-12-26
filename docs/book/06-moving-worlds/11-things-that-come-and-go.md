@@ -112,7 +112,7 @@ One does not see a drum in it. By day a breath of its rim is left in the first p
 
 **A refusal that left traces.** If the second of several runs is refused, nothing may have been changed. The first run had already added its moving nodes to the animation. They would have done no harm, but a function that says no and does half of it is a trap for whoever calls it next.
 
-**The drum that proved too much.** Parking was measured with drums that came and went at one spot, and it looked like a gift. Then somebody asked where the empty places are parked, and whether a box that reaches from there to the new spot would not harm the rays. The disc of plants was made to answer that. It made the frame half as long again, and while driving three times as long. A measurement shows only what is in it.
+**The drum that proved too much.** Parking was measured with drums that came and went at one spot, and it looked like a gift. Then somebody asked where the empty places are parked, and whether a box that reaches from there to the new spot would not harm the rays. The disc of plants was made to answer that. It made the frame a third longer, and while driving three times as long. A measurement shows only what is in it.
 
 **A new tree for one drum.** At first an empty place had no structure at all. That is what the specification calls inactive, and it costs nothing. But an inactive entry cannot be brought back by a refit, so each change made the whole top level anew: 0.9 ms more in the open land, for a single drum. We looked for ways to build faster, or beside the picture. For single things the answer was to read once more what a refit may change, and to let nobody ever leave the tree.
 
