@@ -1,6 +1,6 @@
 // What gives the valley its size: one knows how large a house is. A hamlet of eighteen houses with a church, a road with trees beside it, brooks whose way one sees
 // by the trees that follow them, and bales of hay. From our meadow the church is thirty pixels high, so everything is simple; but one can walk there.
-#include "land.h"
+#include "home.h"
 
 #include "../paint.h"
 
@@ -118,7 +118,7 @@ const std::vector<Standing>& houses()
     // Along the road and the end of the track, never quite in line. 0 to 7: houses, 8 and 9: barns, 10: the church.
     static const std::vector<Standing> all = {
         {{-118, -745}, 8, 17, 10}, {{-160, -790}, 12, 8, 0}, {{-196, -752}, 10, 8, 3}, {{-226, -790}, 28, 8, 1}, {{-216, -814}, -62, 11, 8}, {{-70, -795}, -10, 8, 2}, {{-44, -758}, -14, 8, 4}, {{-34, -806}, -12, 8, 5},
-        {{-16, -742}, 74, 8, 6}, {{2, -768}, -6, 8, 7}, {{20, -812}, -8, 11, 9}, {{48, -770}, 4, 8, 1}, {{64, -806}, 6, 8, 3}, {{-70, -715}, 82, 8, 5}, {{-48, -690}, 78, 11, 8}, {{-104, -700}, 100, 8, 2},
+        {{-16, -742}, 74, 8, 6}, {{2, -768}, -6, 8, 7}, {{20, -812}, -8, 11, 9}, {{48, -770}, 4, 8, 1}, {{64, -806}, 6, 8, 3}, {{-104, -700}, 100, 8, 2},
         {{98, -758}, 3, 8, 0}, {{-262, -768}, 24, 8, 6}, {{118, -800}, 0, 11, 9}};
     return all;
 }
@@ -127,9 +127,14 @@ const std::vector<Standing>& houses()
 
 bool clear_of_buildings(vec2 at, float margin)
 {
-    return glm::distance(at, kHamlet) > 400 || std::ranges::none_of(houses(), [&](const Standing& h) { return glm::distance(at, h.at) < h.reach + margin; });
+    if (glm::distance(at, kHamlet) > 400) return true;
+    return ground_at(at) != Ground::Built && std::ranges::none_of(houses(), [&](const Standing& h) { return glm::distance(at, h.at) < h.reach + margin; });
 }
-bool clear_of_houses(vec2 at, float margin) { return clear_of_buildings(at, margin) && beside_roads(at) > margin; }
+bool clear_of_houses(vec2 at, float margin)
+{
+    for (const vec2 off : {vec2(0), vec2(margin, 0), vec2(-margin, 0), vec2(0, margin), vec2(0, -margin)}) if (ground_at(at + off) != Ground::Wild) return false;
+    return clear_of_buildings(at, margin) && beside_roads(at) > margin;
+}
 
 void valley()
 {
@@ -143,6 +148,7 @@ void valley()
     for (size_t i = 0; i < std::size(kinds); ++i) meshes.push_back(house(kinds[i], 50 + i));
     meshes.push_back(church());
     for (const Standing& h : houses()) stand("house", meshes[static_cast<size_t>(h.what)], {.at = {h.at.x, mesh_height(h.at) + 0.15f, h.at.y}, .turn = turned(h.turn)});
+    farms();
     // Gardens: a tree or two and some bushes beside every house.
     for (const Standing& h : houses()) {
         for (int i = 0; i < 5; ++i) {

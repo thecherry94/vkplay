@@ -218,7 +218,7 @@ void crops()
         // Along ways where somebody walks a row of its own, that follows them: the farmer turns there, and no field ends in steps.
         const auto hem = [&](vec2 at, vec2 way) {
             const Acre acre = field_at(at);
-            if ((acre.crop == Crop::Maize) != maize || acre.crosses != turned_rows || acre.crop == Crop::Meadow || acre.edge < 1.6f || inside_meadow(at) > -3 || wooded(at) > 0.05f || !clear_of_buildings(at, 0.5f * unit) || std::abs(beside_track(at).across) < 1.9f + 0.45f * unit) return;
+            if ((acre.crop == Crop::Maize) != maize || acre.crosses != turned_rows || acre.crop == Crop::Meadow || acre.edge < 1.6f || inside_meadow(at) > -3 || wooded(at) > 0.05f || !clear_of_houses(at, 0.5f * unit) || std::abs(beside_track(at).across) < 1.9f + 0.45f * unit) return;
             const int which = static_cast<int>(rng.next() % 3);
             const int number = mesh(static_cast<int>(acre.crop), 0, 0, which, [&] { return crop(acre.crop, unit, static_cast<uint64_t>(100 * static_cast<int>(acre.crop) + which), kDensity[0], vec2(0)); });
             stand("crop", number, on_slope(at, unit, glm::degrees(std::atan2(-way.y, way.x)) + 180.0f * static_cast<float>(rng.next() % 2), acre.crop == Crop::Wheat || acre.crop == Crop::Barley ? 0.96f + 0.12f * noise2(at / 14.0f, 0, 0, 215) : 1.0f), 0.4f);

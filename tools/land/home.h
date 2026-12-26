@@ -1,0 +1,128 @@
+// What people have built in the hamlet, for the parts of the generator that build it.
+//
+// A house is put together from parts: windows, a door, gutters, tiles for its ridge (parts.cpp). Each part is stored once and placed often. Only its walls, with
+// holes where the windows go, and its roof are its own (houses.cpp). Around it lie a yard, a garden behind a fence, a meadow with fruit trees (farm.cpp).
+#pragma once
+
+#include "land.h"
+
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace land {
+
+// A place with axes of its own: +X to the right and +Z towards whoever stands before it, +Y up.
+struct Spot {
+    vec3 at;
+    float turn;                             // degrees, to the left seen from above
+    vec3 world(vec3 p) const { return at + turned(turn) * p; }
+    vec2 ground(vec2 p) const { const vec3 w = world({p.x, 0, p.y}); return {w.x, w.z}; }
+    Place place(vec3 p, float turns = 0, vec3 scale = vec3(1)) const { return {.at = world(p), .turn = turned(turn + turns), .scale = scale}; }
+};
+
+// Lower half of the picture of crops, after what crops.cpp takes: what grows in gardens.
+inline constexpr int kLettuce = 9, kRedLeaf = 10, kCabbage = 11, kLeafGreen = 12, kDarkLeaf = 13, kGeranium = 14, kRose = 15;
+
+// ---- Shapes and parts (parts.cpp) ------------------------------------------------------------------------
+
+struct Kit {                                // what a part is made of
+    std::vector<Part> parts;
+    void add(const char* material, const MeshData& m, const mat4& by = mat4(1));       // its normals are there already
+};
+int once(const std::string& name, const std::function<void(Kit&)>& make);       // calls `make` the first time only
+
+// From corner to corner. Wood runs along its longest side; `bevel` 0: twelve triangles, for what nobody comes close to. No two show the same piece of their picture.
+MeshData bar(vec3 low, vec3 high, float bevel = 0, bool wood = true);
+MeshData beam(vec3 from, vec3 to, float wide, float high, float bevel = 0);         // of wood, from one point to the other, `high` upright
+MeshData pipe(const std::vector<vec3>& path, float radius, int sides = 8);
+MeshData cloth(float wide, float high, float blown, uint64_t seed);                 // hangs from y = 0 down, held by pegs at its corners
+MeshData recolored(MeshData m, int color, float from, float to);                    // a plant in one of the colours of crops.cpp, darker below
+
+enum class Window { Tall, Small, Attic, Stable, Count };
+vec2 window_size(Window kind);
+inline constexpr int kBehind = 8;           // what one sees behind the glass, a picture each (house_pictures.cpp)
+int window(Window kind, int behind, bool stone);       // stands in a hole of a wall: its origin is the middle of the hole's lower edge, in the plane of the wall
+int shutters(Window kind);                  // both of them, open
+inline constexpr vec2 kDoor(1.14f, 2.52f);  // the hole
+int front_door();
+int door_steps(int count);                  // a landing and steps down from it, its origin before the threshold
+int porch();                                // a small roof above the door, at the wall
+inline constexpr float kStep = 0.17f;
+
+int eaves_piece(float steep);               // the ends of three rafters below the eaves, with the iron that holds the gutter; its origin where the lower side of the roof leaves the wall, +Z out
+inline constexpr float kEaves = 2.46f, kRidge = 2.07f;          // so long are pieces of the two
+int gutter();                               // a metre of it along X, to be stretched
+int gutter_end();
+int downpipe_top();                         // from the gutter to the wall
+int downpipe();                             // a metre of it, upright, to be stretched
+int downpipe_foot();
+int ridge_piece(const char* roof);
+int chimney();                              // from 1 m below the ridge upwards
+int snow_guard(float steep);                // 2 m of it
+int dish();
+
+int picket_panel(int which);                // 2.2 m of a fence along X, its origin on the ground at the left post
+int picket_post(int which);
+int picket_gate();                          // hangs on the left; 1.05 m wide
+inline constexpr float kPanel = 2.2f;
+
+int bench();
+int firewood(int which);                    // 2.4 m along X, 1.5 m high, its back at z = 0
+int barrel();
+int washing_post();
+int washing(int which);                     // hangs from y = 0
+int trailer();
+int cans();                                 // a watering can and a bucket
+int compost();                              // 1.2 m wide, of laths
+int wire_pole(bool lamp);                   // of wood, for the current: its wires leave at kWires, along X
+inline constexpr vec3 kWires[4] = {{0, 7.95f, 0.19f}, {0, 7.60f, -0.19f}, {0, 7.25f, 0.19f}, {0, 6.90f, -0.19f}};
+MeshData wire(vec3 a, vec3 b, float sags);
+int flower_box();                           // 1 m wide, on a window sill
+int flower_pot(int which);
+int lamp_at_door();
+int letter_box();
+
+enum class Bed { Lettuce, Cabbage, Onions, Carrots, Potatoes, Beans, Peony, Larkspur, Marigolds, Daisies, Nettles, Count };
+int plant_in_bed(Bed kind, uint64_t any);
+int planted_piece(Bed kind);                // all that grows on it
+int bed_piece(int which);                   // 2 m of loosened soil along X, kBedWide deep
+int hedge_piece(int which);                 // 1.5 m along X, 1.35 m high, its origin on the ground in its middle
+int grass_row(int which, bool nettles);     // 1.5 m along X, for the foot of a wall
+int washing_wires();                        // 7.6 m along X
+
+// ---- Houses (houses.cpp) ------------------------------------------------------------------------------------
+
+struct HouseKind {
+    float wide, deep, eaves, steep;         // the ridge runs along X; heights from the floor of the house; steep: rise of the roof per metre
+    const char *wall, *roof;
+    bool stone;                             // frames of windows are of sandstone; otherwise of white plaster
+    float door;                             // where on the front, in metres from the middle
+    uint64_t seed;
+};
+void build_house(const Spot& s, const HouseKind& kind);
+struct BarnKind { float wide, deep, eaves, steep; const char* roof; uint64_t seed; };
+void build_barn(const Spot& s, const BarnKind& kind);
+
+// ---- To be put anywhere (around.cpp) -----------------------------------------------------------------------------
+
+// All of these stand on the ground as it is there, whatever its slope, and need no more than a place. `tend` tells grass and fields to stay away; say so before grounds().
+enum class Ground { Wild, Lawn, Orchard, Yard, Bed, Built };
+void tend(const Spot& s, vec2 low, vec2 high, Ground what);
+Ground ground_at(vec2 at);                  // what people have made of it; Wild where they have not
+inline constexpr float kGate = 1.12f, kBedWide = 1.10f;
+void fence(vec2 from, vec2 to, bool last_post = true);          // laths, 1.1 m high, a post every 2.2 m or so, and what nobody can mow below it
+void garden_gate(vec2 at, float turn, float opens);             // in a gap of kGate metres between two posts; it looks where +Z is and opens so many degrees to the inside
+void hedge(vec2 from, vec2 to, float high = 1.35f);             // clipped, 0.7 m thick
+void bed(const Spot& middle, float length, Bed kind);           // kBedWide deep, its rows along X
+void flower_bed(const Spot& middle, float length, bool tall);   // 0.85 m deep, the tall ones behind; it is seen from +Z
+void washing_line(const Spot& middle);                          // 7.6 m along X, with seven things on it
+void shed(const Spot& s, float wide, float deep);               // a roof of corrugated iron on posts, against a wall at z = 0
+
+// ---- Farms (farm.cpp) ------------------------------------------------------------------------------------------
+
+void farms();
+
+void house_pictures();                      // house_pictures.cpp
+
+}   // namespace land

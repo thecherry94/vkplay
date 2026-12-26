@@ -160,7 +160,20 @@ void check_carpet(const ModelData& m)
             }
             continue;
         }
-        const bool way = n.name == "track" || n.name == "road";
+        if (n.name == "farmhouse" || n.name == "barn" || n.name == "shed") {        // what lies under a roof
+            glm::vec3 lo(1e9f), hi(-1e9f);
+            const MeshRange& mesh = m.meshes[n.mesh];
+            for (uint32_t k = 0; k < mesh.primitive_count; ++k) lo = glm::min(lo, m.primitives[mesh.first_primitive + k].min), hi = glm::max(hi, m.primitives[mesh.first_primitive + k].max);
+            for (float z = lo.z; z <= hi.z; z += 0.5f * kCell) {
+                for (float x = lo.x; x <= hi.x; x += 0.5f * kCell) {
+                    const vec3 w = n.world * glm::vec4(x, 0, z, 1);
+                    const vec2 at = (vec2(w.x, w.z) - corner) / kCell;
+                    if (at.x >= 0 && at.y >= 0 && at.x < kWide && at.y < kHigh) covered[static_cast<size_t>(at.y) * kWide + static_cast<size_t>(at.x)] = 1;
+                }
+            }
+            continue;
+        }
+        const bool way = n.name == "track" || n.name == "road" || n.name == "yard" || n.name == "garden";
         if (n.name != "meadow" && !trodden && !way) continue;
         if (way) {
             const MeshRange& mesh = m.meshes[n.mesh];
@@ -233,7 +246,7 @@ void check_standing(const ModelData& m, const Ground& ground)
         if (is_tree(n.name) || n.name == "wood" || n.name == "bale") {
             const float above = foot.y - ground({foot.x, foot.z}) - (n.name == "bale" ? 0.66f : 0.0f);
             if (above < -0.45f || above > 0.12f) problem("{} at ({:.1f}, {:.1f}) stands {:.2f} m above the ground", n.name, foot.x, foot.z, above);
-        } else if (n.name == "house") {
+        } else if (n.name == "house" || n.name == "farmhouse") {
             const Primitive& p = first_part(m, n);
             for (int c = 0; c < 4; ++c) {
                 const vec3 at(n.world * glm::vec4(c & 1 ? p.max.x : p.min.x, 0, c & 2 ? p.max.z : p.min.z, 1));

@@ -1,6 +1,6 @@
 // Where everything stands. How finely a thing is made depends on how close to the track it is, not to the camera: whoever walks there sees each thing from about
 // the same distance. (Something that changes with the camera would have to do so without being noticed.)
-#include "land.h"
+#include "home.h"
 
 #include "../paint.h"
 
@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <format>
 #include <fstream>
+#include <initializer_list>
 #include <map>
 #include <string>
 #include <tuple>
@@ -159,7 +160,12 @@ void meadow()
     cover({-264, -1040}, {272, 240}, [](vec2 at, float size) {
         const float inside = inside_meadow(at);
         if (inside > 0.4f * size) return true;
-        if (from_ways(at) > kFieldsReach || wooded(at) > 0.05f || !clear_of_houses(at, 0.7f * size)) return false;
+        if (const Ground of = ground_at(at); of != Ground::Wild) {
+            if (of != Ground::Orchard) return false;
+            const float h = 0.5f * size - 0.05f;
+            return std::ranges::all_of(std::initializer_list<vec2>{{h, h}, {-h, h}, {h, -h}, {-h, -h}}, [&](vec2 off) { return ground_at(at + off) == Ground::Orchard; }) || size < 2;
+        }
+        if (from_ways(at) > kFieldsReach || wooded(at) > 0.05f || !clear_of_houses(at, size < 2 ? 0.2f : 0.7f * size)) return false;
         const Acre acre = field_at(at);
         return acre.crop == Crop::Meadow ? acre.edge > 0.8f * size - 0.8f : size < 2 && acre.edge < 1.2f;        // between two fields grass grows
     });
@@ -168,10 +174,11 @@ void meadow()
     for (float along = 0; along < track_length(); along += 0.92f) {
         vec2 way;
         const vec2 on = on_track(along, way), right(way.y, -way.x);
-        if (inside_meadow(on) < -6 && (wooded(on) > 0.05f || !clear_of_houses(on, 1))) continue;
+        if (inside_meadow(on) < -6 && (wooded(on) > 0.05f || !clear_of_buildings(on, 1) || beside_roads(on) < 1)) continue;
         for (const float side : {-2.40f, -1.62f, 1.62f, 2.40f}) {
             const float wavy = 0.18f * noise2({along / 2.3f, side < 0 ? 1.5f : 7.5f}, 0, 0, 65);
             const vec2 at = on + right * (side + wavy + rng.in(-0.05f, 0.05f)) + way * rng.in(-0.1f, 0.1f);
+            if (ground_at(at) == Ground::Yard) continue;
             const float grows = 0.9f + 0.9f * (std::abs(side) - 1.5f);
             stand("short grass", short_grass(rng.next()), on_slope(at, 1, glm::degrees(std::atan2(-way.y, way.x)) + 180.0f * static_cast<float>(rng.next() % 2), grows, {}), 0.4f);
         }
