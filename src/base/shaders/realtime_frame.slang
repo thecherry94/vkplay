@@ -25,4 +25,5 @@ public static const uint kColorForgotten = 60, kFrozenNoise = 61, kSunByPathToo 
                          kLooksAtOnePixel = 177, // a look aside reads one pixel, whatever it stands for
                          kLooksReachBack = 178,  // or so many that those far out reach back over the middle
                          kNobodysPixel = 853,    // of two shaders that share the picture neither takes what lies under the open sky
+                         kNoAirInMirrors = 1000, // the way from a mirror to what it shows leads through nothing
                          kLampInItsOwnLight = 223;   // a lamp that moves is said to cast a shadow wherever its far side was asked for light
