@@ -297,7 +297,60 @@ void outline()
         return count * side / (side - 1.0);      // an edge between two squares is in neither
     };
     const double dimension = std::log(passes(2) / passes(32)) / std::log(16.0);
-    expect(dimension > 1.1 && dimension < 1.4, text("dimension %.2f, that of real clouds is 1.35, of a pebble 1", dimension));
+    // Ours reach 1.09. They had 1.15 when their heads ate the tops of flat domes to crumbs, and those crumbs were counted as outline. Which of the two is the better sky was
+    // judged by eye on 2026-12-26, old and new at twice the size.
+    expect(dimension > 1.08 && dimension < 1.4, text("dimension %.3f, that of real clouds is 1.35, of a pebble 1", dimension));
+}
+
+// A cloud may be small, but clear air is clear: no swarms of crumbs beside the towers, and no smoke above them. An island is a piece of cloud of less than about a degree across,
+// all by itself; so is what looks like that behind the edge of a nearer cloud.
+struct Islands {
+    double each = 0, covered = 0;            // for a sky, between 10 and 60 degrees; share of it that is covered
+};
+Islands count_islands(uint32_t mistake)
+{
+    constexpr uint32_t kSide = 768, kSkies = 8, kSmallest = 40;          // texels of 2 to 4 thousandths of the distance
+    Islands found;
+    for (uint32_t sky = 0; sky < kSkies; ++sky) {
+        CloudField f = cloud_field(clouds_checked({.amount = sky % 2 == 0 ? 0.3f : 0.4f}), 0, 180);
+        f.offset.x = 9.1f * static_cast<float>(sky), f.offset.y = -4.7f * static_cast<float>(sky);
+        const std::vector<vec4> map = map_of(f, glm::normalize(vec3(-0.5f, 0.8f, 0.3f)), {kSide, kSide}, mistake);
+        std::vector<uint8_t> cloud(map.size());
+        double sum = 0, all = 0;
+        for (uint32_t i = 0; i < map.size(); ++i) {
+            const float up = direction_of(i, kSide).y;
+            if (up < 0.17f || up > 0.87f) continue;
+            cloud[i] = map[i].w < 0.7f;
+            sum += cloud[i], ++all;
+        }
+        found.covered += sum / all / kSkies;
+        for (uint32_t i = 0; i < cloud.size(); ++i) {
+            if (!cloud[i]) continue;
+            std::vector<uint32_t> piece = {i};
+            cloud[i] = 0;
+            bool cut = false;                // the piece goes on beyond the rim of what is looked at
+            for (size_t k = 0; k < piece.size(); ++k) {
+                for (int n = 0; n < 9; ++n) {
+                    const uint32_t next = piece[k] + static_cast<uint32_t>((n / 3 - 1) * static_cast<int>(kSide) + n % 3 - 1);
+                    if (next >= cloud.size()) continue;
+                    const float up = direction_of(next, kSide).y;
+                    cut = cut || up < 0.17f || up > 0.87f;
+                    if (!cloud[next]) continue;
+                    cloud[next] = 0;
+                    piece.push_back(next);
+                }
+            }
+            if (piece.size() < kSmallest && !cut) found.each += 1.0 / kSkies;
+        }
+    }
+    return found;
+}
+void islands(uint32_t mistake = 0)
+{
+    std::printf("islands\n");
+    const Islands i = count_islands(mistake);
+    // 26 now, and 84 when heads take a fixed share of `s`.
+    expect(i.each < 35, text("%.1f crumbs of cloud in a sky of which %.0f %% are covered", i.each, 100 * i.covered));
 }
 
 // Whoever takes four times as many steps, each a quarter as long, sees the same clouds. Our old clouds had pieces bitten off their sunny tops: a ray that passed close to one cloud had
@@ -391,7 +444,7 @@ void shape(float taller = 1)
             }
             widths.push_back(2000 * static_cast<double>(kStep) * std::sqrt(static_cast<double>(area) / std::acos(-1.0)));
             ++tops;
-            spikes += widths.back() < 150;
+            spikes += widths.back() < 230;            // narrower than one head
         }
     }
     std::ranges::sort(widths);
@@ -677,6 +730,7 @@ int main(int argc, char** argv)
     if (argc > 1 && std::string(argv[1]) == "sun") return before_the_sun(argc, argv), 0;
     if (argc > 2 && std::string(argv[1]) == "look") return look(argc, argv);
     if (argc > 2 && std::string(argv[1]) == "places") return write_places(argc, argv);
+    if (argc > 1 && std::string(argv[1]) == "shape") return outline(), islands(), shape(), light_and_cover(), 0;
     if (argc > 1) {
         for (float k = 0.25f; k < 0.90f; k += 0.025f) {
             double open = 0;
@@ -698,12 +752,13 @@ int main(int argc, char** argv)
     light_and_cover();
     outline();
     steps();
+    islands();
     shape();
     by_chance();
     drift();
     shadows_on_the_land();
     const int missed = caught("shadows lie straight below their clouds", 542, [] { shadows_on_the_land(542); }) + caught("the sky stays behind when one walks away", kBreakSkyStaysBehind, [] { shadows_on_the_land(kBreakSkyStaysBehind); }) + caught("a finished map is shown at once", kBreakCloudsJump, [] { turns(kBreakCloudsJump); }) + caught("the wind is forgotten", kBreakNoWind, [] { drift(Forgotten::Wind); }) + caught("all clouds are taken for one level", 760, [] { drift(Forgotten::Height); }) +
-                       caught("steps run out before a ray is through", 750, [] { steps(750); }) + caught("no cloud stands in the shadow of another", 751, [] { by_chance(751); }) + caught("clouds twice as high as they should be", 752, [] { shape(2); });
+                       caught("steps run out before a ray is through", 750, [] { steps(750); }) + caught("no cloud stands in the shadow of another", 751, [] { by_chance(751); }) + caught("clouds twice as high as they should be", 752, [] { shape(2); }) + caught("heads eat as deep on a flat dome as on a steep one", 753, [] { islands(753); });
     g_failures += missed;
     std::printf("%d failures\n", g_failures);
     return g_failures == 0 ? 0 : 1;

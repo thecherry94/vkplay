@@ -233,7 +233,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   With it `clouds=0..1` (share of the sky; rain brings at least 0.8), `cloud_wind`, `cloud_wind_from`, `cloud_height`: a square map of the sky around the camera, finest at the horizon (`cloud_map.slang`), made anew in 256 frames. It lights the scene
   and covers the sun; pixels that show the sky read it themselves (`environment_seen`), light and puddles take a coarser picture. Shape: `cloud_shape.slang`, light: `cloud_light.slang`; 0.15 ms at `quality=3`. Mistakes 407-409, 544, 750-752, 760-763.
   `test_clouds look <file.ppm> <hour> <share> <yaw> <pitch> <texels>` draws it without a card. After changing the shape: `test_clouds curve` (`kCuts`), then `test_clouds places out/places.bin 6144 128` and `tools/sky/cloud_light.py out/places.bin` for the numbers of the light.
-  Weak: right overhead they are a little soft, some towers have crumbs beside them, `local_tone` greys their tops in the evening.
+  Their heads eat metres, not a share of the dome (`STEEP`, `relief_at`; mistake 753); `test_clouds shape` counts crumbs and narrow towers. Changing `kCuts` by 0.003 changes which clouds one sees: look at `show land` afterwards. Weak: right overhead they are a little soft, `local_tone` greys their tops in the evening.
 - `--set fog` (share of light lost per metre, 0 = off) with `fog_height`, `fog_forward`, `fog_lamps`
   (8 candidates; 0: lamps do not light it), `fog_frames` (32), `fog_passes` (3, and one more where the fog asks the regions: mistake 553). Not in the
   reference. Mistakes 130-136.
