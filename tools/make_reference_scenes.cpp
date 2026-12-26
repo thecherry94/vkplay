@@ -35,6 +35,8 @@
 //            turn away: three metals from smooth to rough
 //   lamps    an open room lit by small lamps of every awkward kind: strong and
 //            weak, scaled, mirrored, with a picture, with holes
+//   bodies   two lamps without triangles (KHR_lights_punctual), each in a ball that glows as much as the lamp gives light: over a rough floor, one like
+//            water and one of metal. The reference on the CPU knows nothing of the lamps and finds the balls
 //   worn     a wall, a door and crates that look used (not for the reference on the CPU, which knows no wear)
 //   glass    a room with panes: tinted, clear, two in a row, one with a picture,
 //            a rough one, a hood of glass over a lamp
@@ -112,7 +114,8 @@ struct File {
     std::vector<uint8_t> bin;
     std::string views, accessors, meshes, nodes, materials, images, textures;
     bool has_panes = false, has_clear = false, has_leaves = false;
-    int view_count = 0, accessor_count = 0, mesh_count = 0, material_count = 0, texture_count = 0;
+    int view_count = 0, accessor_count = 0, mesh_count = 0, material_count = 0, texture_count = 0, light_count = 0;
+    std::string lights;                 // without triangles; `add` places them, as part of a node
 
     static void next(std::string& list, const std::string& item) { list += (list.empty() ? "\n    " : ",\n    ") + item; }
 
@@ -221,7 +224,8 @@ struct File {
         std::string json = "{\n  \"asset\": {\"version\": \"2.0\", \"generator\": \"vkplay tools/make_reference_scenes\"},\n"
                            "  \"extensionsUsed\": [\"KHR_materials_emissive_strength\"" +
                            std::string(has_panes ? ", \"KHR_materials_transmission\", \"KHR_materials_ior\"" : "") + (has_clear ? ", \"KHR_materials_volume\"" : "") +
-                           (has_leaves ? ", \"KHR_materials_specular\", \"KHR_materials_diffuse_transmission\"" : "") + "],\n"
+                           (has_leaves ? ", \"KHR_materials_specular\", \"KHR_materials_diffuse_transmission\"" : "") + (lights.empty() ? "" : ", \"KHR_lights_punctual\"") + "],\n"
+                           + (lights.empty() ? "" : "  \"extensions\": {\"KHR_lights_punctual\": {\"lights\": [" + lights + "\n  ]}},\n") +
                            "  \"scene\": 0,\n  \"scenes\": [{\"nodes\": [" + scene_nodes + "]}],\n";
         const auto list = [&json](const char* name, const std::string& items) {
             if (!items.empty()) json += std::format("  \"{}\": [{}\n  ],\n", name, items);
@@ -393,6 +397,36 @@ File make_squares()
     File f;
     f.add(sheet({-0.5f, 0.0f, 0.5f}, {1, 0, 0}, {0, 0, -1}), {.base = {0.8f, 0.5f, 0.3f}, .roughness = 1.0f, .emission = {0.1f, 0.2f, 0.4f}}, "lower");
     f.add(sheet({-0.5f, 1.0f, -0.5f}, {1, 0, 0}, {0, 0, 1}), {.base = {0.6f, 0.9f, 0.8f}, .roughness = 0.8f, .emission = {1.0f, 0.5f, 0.2f}}, "upper");
+    return f;
+}
+
+// A ball that glows and is the body of a lamp. What a small convex thing sends out in all directions together is what its surface sends, a quarter
+// of that for each direction on average (Cauchy).
+void lamp_with_body(File& f, vec3 place, float radius, vec3 glows)
+{
+    const Mesh mesh = ball(vec3(0), radius, 3, false, false);
+    float area = 0;
+    for (size_t i = 0; i < mesh.indices.size(); i += 3) {
+        const vec3 a = mesh.positions[mesh.indices[i]], b = mesh.positions[mesh.indices[i + 1]], c = mesh.positions[mesh.indices[i + 2]];
+        area += 0.5f * glm::length(glm::cross(b - a, c - a));
+    }
+    constexpr float kCandelaPerUnit = 13;                       // as in base/model_data.h
+    const float most = std::max({glows.r, glows.g, glows.b});
+    const vec3 colour = glows / most;
+    f.next(f.lights, std::format("{{\"type\": \"point\", \"color\": [{}, {}, {}], \"intensity\": {}, \"extras\": {{\"radius\": {}}}}}", colour.r, colour.g, colour.b, most * area / 4 * kCandelaPerUnit, radius));
+    f.add(mesh, {.base = vec3(0.0f), .roughness = 1.0f, .emission = glows}, "lamp",
+          std::format("\"translation\": [{}, {}, {}], \"extensions\": {{\"KHR_lights_punctual\": {{\"light\": {}}}}}", place.x, place.y, place.z, f.light_count++));
+}
+
+File make_bodies()
+{
+    File f;
+    f.add(sheet({-1.5f, 0, 1}, {1, 0, 0}, {0, 0, -2}), {.base = {0.7f, 0.6f, 0.5f}, .roughness = 0.9f}, "rough floor");
+    f.add(sheet({-0.5f, 0, 1}, {1, 0, 0}, {0, 0, -2}), {.base = vec3(0.05f), .roughness = 0.07f}, "wet floor");
+    f.add(sheet({0.5f, 0, 1}, {1, 0, 0}, {0, 0, -2}), {.base = {0.9f, 0.7f, 0.4f}, .metallic = 1.0f, .roughness = 0.3f}, "metal floor");
+    f.add(sheet({-1.5f, 0, -1}, {3, 0, 0}, {0, 1.5f, 0}), {.base = {0.5f, 0.6f, 0.7f}, .roughness = 0.6f}, "wall");
+    lamp_with_body(f, {-0.35f, 0.75f, -0.45f}, 0.12f, {14, 11, 7});
+    lamp_with_body(f, {0.75f, 0.45f, -0.1f}, 0.08f, {6, 12, 18});
     return f;
 }
 
@@ -902,7 +936,7 @@ int main(int argc, char** argv)
     const bool ok = make_floor().write(dir / "floor.gltf") && make_furnace().write(dir / "furnace.gltf") &&
                     make_furnace_rough().write(dir / "furnace_rough.gltf") &&
                     make_sphere().write(dir / "sphere.gltf") && make_squares().write(dir / "squares.gltf") &&
-                    make_mirror().write(dir / "mirror.gltf") && make_corner().write(dir / "corner.gltf") &&
+                    make_mirror().write(dir / "mirror.gltf") && make_bodies().write(dir / "bodies.gltf") && make_corner().write(dir / "corner.gltf") &&
                     make_sheet().write(dir / "sheet.gltf") && make_blocks(smooth).write(dir / "metals.gltf") &&
                     make_blocks(rough).write(dir / "rough.gltf") && make_panel().write(dir / "panel.gltf") &&
                     make_relief().write(dir / "relief.gltf") && make_mosaic().write(dir / "mosaic.gltf") &&

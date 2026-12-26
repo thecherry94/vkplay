@@ -303,7 +303,7 @@ void add_free_lamp(Frame f, Surface s, float3 geometric_normal, float3 v, float3
     const FreeOne one = free_one(lamps, s.n, geometric_normal, origin, f->paths.options.z, random);
     const float2 u = float2(random_next(random), random_next(random));
     if (one.lamp == NO_FREE_LAMP) return;
-    promise(f, lights, origin, ray_to_ball(lamps.lamps[one.lamp], origin, u), 1, brdf(widened(s, one.widens), v, one.direction) * one.light, 0, random, gave_up);
+    promise(f, lights, origin, ray_to_ball(lamps.lamps[one.lamp], origin, u), 1, of_one_lamp(one, s, v, f->paths.options.z), 0, random, gave_up);
 }
 
 // book-begin: arriving
@@ -362,7 +362,7 @@ float3 arriving_light(Frame f, float3 origin, float3 direction, float found, int
             distance_to_hit = min(distance(p.position, origin), SKY_DISTANCE);
             if (p.surface.metallic <= MOSTLY_METAL) i = max(i, behind);     // never back, so that the loop ends whatever a distance is
         }
-        if (has(f, kLampsInShader)) p.emission *= lamp_weight(lamps, hit, p, origin, found, f->paths.options.z);
+        if (has(f, kLampsInShader) || has(f, kFreeInShader)) p.emission *= lamp_weight(lamps, hit, p, origin, found, f->paths.options.z);
         light += through * p.emission * lamp_through;
         if (i == bounces) break;    // beyond the last surface only the sky counts, and what glows
         float3 v = -direction;

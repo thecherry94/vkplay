@@ -95,7 +95,7 @@ const char* result_text(cgltf_result result)
 // Extensions a file may ask for. Those for materials and textures can be
 // used in ways we cannot show; that is found out when they are read.
 constexpr std::string_view kKnownExtensions[] = {
-    "EXT_mesh_gpu_instancing", "KHR_materials_anisotropy", "KHR_materials_clearcoat", "KHR_materials_diffuse_transmission",
+    "EXT_mesh_gpu_instancing", "KHR_lights_punctual", "KHR_materials_anisotropy", "KHR_materials_clearcoat", "KHR_materials_diffuse_transmission",
     "KHR_materials_dispersion", "KHR_materials_emissive_strength", "KHR_materials_ior", "KHR_materials_iridescence",
     "KHR_materials_pbrSpecularGlossiness", "KHR_materials_sheen", "KHR_materials_specular",
     "KHR_materials_transmission", "KHR_materials_unlit", "KHR_materials_volume", "KHR_mesh_quantization",

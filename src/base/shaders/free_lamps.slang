@@ -6,12 +6,13 @@
 module free_lamps;
 
 import pbr;
+import pbr_sample;
 import random;
 
 // Must match base/free_lamps.h.
 public struct FreeLamp {
     public float3 place;
-    public float radius;
+    public float radius;        // below 0: a thing that glows stands there, too
     public float3 light;        // what arrives a metre away, straight ahead
     public float cos_cone;      // where it ends; below -1: it shines to all sides
     public float3 ahead;
@@ -33,6 +34,8 @@ public struct FreeLampsRef {
     public FreeCell* cells;
     public uint count;          // 0: no lamps, and no address is one
     public float whole;         // brightness of all together
+    public uint bodies;         // some things are said to be the body of a lamp, see body_claim
+    public uint3 unused;
 };
 
 // Deliberate mistakes (--set break=N). Wrong arithmetic only; none changes what memory is read or how long a loop runs.
@@ -41,6 +44,7 @@ public static const uint kConeForgotten = 960,      // every lamp shines to all 
                          kOthersTwice = 962,        // and it is taken also when it is one of the best, which have been asked already
                          kChanceUnpaid = 963,       // after a bounce one lamp is taken for all, and counts once
                          kSecondAlone = 964,        // the second ray stands for all lamps but the brightest, and counts for one
+                         kBodyTwice = 966,          // light of a lamp counts, and that of its body as well
                          kNarrowBlocks = 965;       // a block keeps the lamps that are strong in its middle, and not those that may be strong anywhere in it
 
 // ---- The cells ----------------------------------------------------------------------
@@ -63,11 +67,11 @@ public uint free_cell_number(uint level, uint3 cell)
     const uint3 block = cell / 4, in_block = cell & 3;
     return ((level * (FREE_CELLS.z / 4) + block.z) * (FREE_CELLS.y / 4) + block.y) * (FREE_CELLS.x / 4) * 64 + block.x * 64 + (in_block.z * 4 + in_block.y) * 4 + in_block.x;
 }
-// The finest that reaches there; beyond all of them the closest cell of the coarsest.
-public uint free_cell_at(float4 grid, float3 place)
+// The finest that reaches there and is at least so large (metres); beyond all of them the closest cell of the coarsest.
+public uint free_cell_at(float4 grid, float3 place, float at_least = 0)
 {
     float3 cell = 0;
-    uint level = 0;
+    uint level = at_least <= grid.w ? 0 : at_least <= 4 * grid.w ? 1 : 2;
     for (; level < FREE_LEVELS; ++level) {
         cell = floor((place - free_corner(grid, level)) / free_cell_size(grid, level));
         if (all(cell >= 0) && all(cell < float3(FREE_CELLS))) break;
@@ -77,6 +81,13 @@ public uint free_cell_at(float4 grid, float3 place)
 // book-end: free-grid
 
 public uint best_of(FreeCell cell, uint i) { return (cell.best[i / 2] >> (16 * (i & 1))) & 0xffff; }
+// The share of all light in this cell that its best lamps bring, about: 1 or a little less if there are no others.
+public float share_of_best(FreeCell cell)
+{
+    uint sum = 0;
+    for (uint i = 0; i < FREE_BEST; ++i) sum += chance_of(cell, i);
+    return max(float(sum), 1) / 255;
+}
 uint chance_of(FreeCell cell, uint i) { return (cell.chances[i / 4] >> (8 * (i & 3))) & 0xff; }
 
 public float free_bright(float3 light) { return dot(light, float3(0.2126, 0.7152, 0.0722)); }
@@ -92,11 +103,15 @@ public float in_cone(FreeLamp l, float turned, uint mistake)
     return t * t;
 }
 
+// The solid angle under which one sees a ball. sin2: (radius / distance)^2.
+public float angle_of_ball(float sin2) { return 2 * kPi * sin2 / (1 + sqrt(max(1 - sin2, 0))); }
+
 // What a lamp brings to a place where nothing is in the way.
 public struct FreeLight {
     public float3 direction;    // to its middle, of length 1: what it lights is worked out from there, so without any chance
     public float3 light;        // what arrives, for a surface that faces it; times how often it counts
     public float widens;        // how much its size widens a highlight: added to the square of the material's alpha
+    public float claim;         // 0: it has no body; else see beside_body
 };
 public FreeLight free_light(FreeLamp l, float3 origin, uint mistake)
 {
@@ -107,6 +122,7 @@ public FreeLight free_light(FreeLamp l, float3 origin, uint mistake)
     f.direction = way / sqrt(d2);
     f.light = l.light * (in_cone(l, -dot(f.direction, l.ahead), mistake) / d2);
     f.widens = r2 / (8 * d2);
+    f.claim = l.radius < 0 ? 1 / angle_of_ball(r2 / d2) : 0;
     return f;
 }
 
@@ -137,18 +153,38 @@ public Surface widened(Surface s, float widens)
 // large from here. light: for a surface that faces that point.
 public struct FreePoint {
     public float3 direction, ray, light;
+    public float claim;         // as in FreeLight
 };
 public FreePoint free_point(FreeLamp l, float3 origin, float2 u, uint mistake)
 {
-    FreePoint p = {float3(0), float3(0), float3(0)};
+    FreePoint p = {float3(0), float3(0), float3(0), 0};
     const float3 way = l.place - origin;
     const float d2 = dot(way, way), r2 = l.radius * l.radius;
     if (!(d2 > r2)) return p;
     p.ray = ray_to_ball(l, origin, u);
     p.direction = normalize(p.ray);
+    p.claim = l.radius < 0 ? 1 / angle_of_ball(r2 / d2) : 0;
     p.light = l.light * (in_cone(l, -dot(way, l.ahead) / sqrt(d2), mistake) * 2 / (d2 * (1 + sqrt(1 - r2 / d2))));
     return p;
 }
+
+// book-begin: beside-body
+// What one sees of a lamp is a thing that glows, and a bounce can hit that. So its light comes twice, and each way gets a share of it, as with the
+// lamps of the list: here for the lamp, in light_claim (lights.slang) for the bounce. The smoother a surface, the more of its highlight is left to the
+// bounce, which finds the thing as it is; on all others the lamp keeps everything.
+public float beside_body(FreeLight l, Surface s, float3 v, uint mistake)
+{
+    if (!(l.claim > 0) || mistake == kBodyTwice) return 1;
+    const float ratio = brdf_pdf(s, v, l.direction) / l.claim;
+    return 1 / (1 + ratio * ratio);         // mis_weight in pathtrace.slang
+}
+// How likely a lamp is asked for the light that a ray has found at this distance on its body, per solid angle.
+public float body_claim(float radius, float3 origin, float3 hit, float3 outside)
+{
+    const float3 way = hit - radius * outside - origin;
+    return 1 / max(angle_of_ball(min(radius * radius / max(dot(way, way), 1e-12), 1)), 1e-12);
+}
+// book-end: beside-body
 
 // ---- Which ones ---------------------------------------------------------------------
 
@@ -254,41 +290,47 @@ public FreeChoice free_choose(FreeLampsRef f, Surface s, float3 plane, float3 v,
 // book-end: free-choice
 
 // book-begin: free-one
-// After a bounce one lamp is enough, taken before anybody has looked at the surface: from the cell, each as likely as it is strong there.
-// light: times how often it counts, and the cosine.
+// Where one lamp is enough, it is taken before anybody has looked at more than the place: from the cell, each as likely as it is strong there.
+// counts: how many times it counts for that. NO_FREE_LAMP: none this time.
+public uint free_near(FreeLampsRef f, float3 origin, uint mistake, inout Random random, out float counts)
+{
+    const float u = random_next(random);
+    if (f.grid.w == 0) {
+        counts = mistake == kChanceUnpaid ? 1 : float(f.count);
+        return min(uint(u * float(f.count)), f.count - 1);
+    }
+    const FreeCell cell = f.cells[free_cell_at(f.grid, origin)];
+    const uint at = min(uint(u * 255), 254);
+    uint below = 0, chance = 0, number = NO_FREE_LAMP;
+    for (uint i = 0; i < FREE_BEST; ++i) {
+        const uint its = chance_of(cell, i);
+        if (at >= below && at < below + its) {
+            number = best_of(cell, i);
+            chance = its;
+        }
+        below += its;
+    }
+    if (chance > 0) counts = 255.0 / float(chance);
+    else {
+        number = any_other(f, cell, mistake, random, counts);
+        counts *= 255.0 / float(max(255 - min(below, 255), 1));
+    }
+    if (mistake == kChanceUnpaid) counts = 1;
+    return number;
+}
+
+// So it is after a bounce.
 public struct FreeOne {
     public uint lamp;           // NO_FREE_LAMP: none this time
     public float3 direction;
-    public float3 light;
-    public float widens;        // FreeLight::widens
+    public float3 light;        // times how often it counts, and the cosine
+    public float widens, claim;     // as in FreeLight
 };
 public FreeOne free_one(FreeLampsRef f, float3 n, float3 plane, float3 origin, uint mistake, inout Random random)
 {
-    float u = random_next(random);
-    uint number = NO_FREE_LAMP;
-    float counts = 0;
-    if (f.grid.w > 0) {
-        const FreeCell cell = f.cells[free_cell_at(f.grid, origin)];
-        const uint at = min(uint(u * 255), 254);
-        uint below = 0, chance = 0;
-        for (uint i = 0; i < FREE_BEST; ++i) {
-            const uint its = chance_of(cell, i);
-            if (at >= below && at < below + its) {
-                number = best_of(cell, i);
-                chance = its;
-            }
-            below += its;
-        }
-        if (chance > 0) counts = 255.0 / float(chance);
-        else {
-            number = any_other(f, cell, mistake, random, counts);
-            counts *= 255.0 / float(max(255 - min(below, 255), 1));
-        }
-    } else {
-        number = min(uint(u * float(f.count)), f.count - 1);
-        counts = float(f.count);
-    }
-    FreeOne one = {NO_FREE_LAMP, float3(0), float3(0), 0};
+    FreeOne one = {NO_FREE_LAMP, float3(0), float3(0), 0, 0};
+    float counts;
+    const uint number = free_near(f, origin, mistake, random, counts);
     if (number == NO_FREE_LAMP) return one;
     const FreeLight l = free_light(f.lamps[number], origin, mistake);
     const float cosine = dot(n, l.direction);
@@ -296,7 +338,15 @@ public FreeOne free_one(FreeLampsRef f, float3 n, float3 plane, float3 origin, u
     one.lamp = number;
     one.direction = l.direction;
     one.widens = l.widens;
-    one.light = l.light * (cosine * (mistake == kChanceUnpaid ? 1 : counts));
+    one.claim = l.claim;
+    one.light = l.light * (cosine * counts);
     return one;
+}
+// What the surface sends on towards v of it.
+public float3 of_one_lamp(FreeOne one, Surface s, float3 v, uint mistake)
+{
+    const FreeLight l = {one.direction, one.light, one.widens, one.claim};
+    const Surface wide = widened(s, l.widens);
+    return brdf(wide, v, l.direction) * l.light * beside_body(l, wide, v, mistake);
 }
 // book-end: free-one

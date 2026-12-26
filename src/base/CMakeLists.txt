@@ -28,6 +28,7 @@ add_library(vkplay_base STATIC
     fog.cpp
     free_lamps.cpp
     lamp_script.cpp
+    file_lamps.cpp
     frustum.cpp
     gbuffer.cpp
     gltf_geometry.cpp
@@ -338,7 +339,7 @@ vkplay_compile_shaders(base_shaders shaders/first.slang shaders/tonemap.slang sh
     shaders/taa.slang shaders/guides.slang shaders/find_rise.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
     shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/local_tone.slang shaders/fog.slang shaders/steam.slang shaders/rain.slang shaders/rings_after.slang shaders/pane_drops.slang
     shaders/skin.slang shaders/sway.slang shaders/bend.slang shaders/moving_shadows.slang shaders/particles.slang shaders/flames_shared.slang shaders/day_sky.slang shaders/clouds.slang
-    shaders/water_light.slang shaders/clear_paths.slang shaders/guides_clear.slang shaders/world_rays.slang shaders/free_cells.slang shaders/free_light.slang)
+    shaders/water_light.slang shaders/clear_paths.slang shaders/guides_clear.slang shaders/world_rays.slang shaders/free_cells.slang shaders/free_light.slang shaders/beams.slang)
 add_dependencies(vkplay_base base_shaders)
 
 # GPU tests: no window, but a GPU and the validation layers.

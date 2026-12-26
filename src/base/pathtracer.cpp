@@ -18,9 +18,9 @@ namespace {
 static_assert(sizeof(PathEnvironment) == 56 && offsetof(PathEnvironment, size) == 24);
 static_assert(offsetof(PathFrame, options) == 128 && offsetof(PathFrame, vertices) == 160 &&
               offsetof(PathFrame, counters) == 192 && offsetof(PathFrame, environment) == 200 && offsetof(PathFrame, triangles) == 256 &&
-              offsetof(PathFrame, lights) == 272 && offsetof(PathFrame, rain) == 368 && offsetof(PathFrame, age) == 416 && offsetof(PathFrame, water) == 496 &&
-              offsetof(PathFrame, behind_glass) == 504 && offsetof(PathFrame, water_moment) == 508 &&
-              sizeof(PathFrame) == 624);
+              offsetof(PathFrame, lights) == 272 && offsetof(PathFrame, rain) == 384 && offsetof(PathFrame, age) == 432 && offsetof(PathFrame, water) == 512 &&
+              offsetof(PathFrame, behind_glass) == 520 && offsetof(PathFrame, water_moment) == 524 &&
+              sizeof(PathFrame) == 640);
 
 // Must match PathCounters in shaders/pathtrace.slang.
 struct PathCounters {

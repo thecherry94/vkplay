@@ -20,6 +20,7 @@
 #include "base/day_sky.h"
 #include "base/denoiser.h"
 #include "base/fast_paths.h"
+#include "base/file_lamps.h"
 #include "base/find_rise.h"
 #include "base/frustum.h"
 #include "base/gbuffer.h"
@@ -109,6 +110,7 @@ public:
     std::span<const WorldHit> answers(uint32_t slot) override { return world_rays_answers(*gpu_, world_rays_, slot); }
     uint32_t least_frames() const override;
     bool read_light(Gpu& gpu, FloatImage& out) override;
+    void pressed(char letter) override { if (letter == 'L') settings_.torch = settings_.torch > 0 ? 0.0f : kTorchLight; }
     void destroy(Gpu& gpu) override;
 
 private:
@@ -150,6 +152,7 @@ private:
     void advance_day(const SceneFrame& frame);
     ThisFrame this_frame(const SceneFrame& output, VkAccelerationStructureKHR tlas);
     Picture picture() const;
+    void move_lamps(const glm::mat4& view);
     PathScene path_scene(VkAccelerationStructureKHR tlas, const SceneFrame& frame, bool rings_after) const;
     WaysRef ways() const;
     VkDeviceAddress stir_water(const ThisFrame& now);
@@ -231,6 +234,8 @@ private:
     // Lamps that travel, change, appear and vanish.
     FreeLamps free_lamps_;
     LampScript lamp_script_;                  // --lamps
+    FileLamps file_lamps_;                    // of the model
+    Handle torch_;
 
     // The passes, in the order of a frame.
     FreeLampsPass free_pass_;
@@ -306,6 +311,8 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     opening.tell("handing it to the graphics card");
 
     air_.flickers = flickers_of(air_.particles.lines, opening.data);
+    file_lamps_ = {data.lamps, {}};
+    if (!data.lamps.empty()) log_info("{} lamps without triangles", data.lamps.size());
     panes_ = model_has_panes(data);
     clear_ = model_has_clear(data);
     leaves_ = model_leaves(data);
@@ -392,6 +399,7 @@ void ModelScene::guess_shaders(bool flames, bool in_one_piece)
                        .clear = clear_, .leaves = leaves_, .panes = panes_, .moves = moves};
     scene.rain.wet = settings_.mistake == kBreakGuessesDry ? 0.0f : settings_.wet >= 0.0f ? settings_.wet : settings_.rain;
     scene.age = {.things = old_ ? 1u : 0u, .much = settings_.age};
+    scene.lights.free.count = lamp_script_.lamps.empty() && file_lamps_.lamps.empty() && settings_.torch <= 0 ? 0 : 1;
     const RealtimeSettings settings = wanted_realtime(lamps, wanted_images().enlarging.kind, settings_.moving_shadows && travels && !adding_up());
     const uint32_t features = realtime_features(settings, scene, travels);
     realtime_paths_prepare(*gpu_, realtime_, features, pool_.has_value());
@@ -676,6 +684,23 @@ void ModelScene::advance_day(const SceneFrame& frame)
     if (settings_.hold < 0.0f && sky_.frames > 1) reference_restarts("the sky changes", "clock and clouds");
 }
 
+// The lamps that travel, change, appear and vanish, as they are in this frame: those of the file, those of the script, and the torch.
+void ModelScene::move_lamps(const glm::mat4& view)
+{
+    const uint32_t before = free_lamps_.version;
+    file_lamps_play(file_lamps_, moving_.nodes, settings_.file_lamps, free_lamps_);
+    lamp_script_play(lamp_script_, clock_, view, free_lamps_);
+    if (settings_.torch > 0) {
+        const FreeLamp torch = torch_in_hand(view, settings_.torch);
+        if (!lamp_change(free_lamps_, torch_, torch)) torch_ = lamp_add(free_lamps_, torch);
+    } else {
+        lamp_remove(free_lamps_, torch_);
+    }
+    if (free_lamps_.version == before) return;
+    realtime_.in_sum = 0;
+    if (since_cut_ > 0) reference_restarts("a lamp changes");
+}
+
 // Once everything has moved to its place and the sky is that of this frame.
 ThisFrame ModelScene::this_frame(const SceneFrame& output, VkAccelerationStructureKHR tlas)
 {
@@ -710,16 +735,12 @@ ThisFrame ModelScene::this_frame(const SceneFrame& output, VkAccelerationStructu
     // mirrored things are; elsewhere they are a matter of the surfaces.
     now.rings_after = now.air_shows && rains() && settings_.rings == 1 && now.mirrors.image;
     now.scene = path_scene(tlas, frame, now.rings_after);
-    const uint32_t lamps_before = free_lamps_.version;
-    lamp_script_play(lamp_script_, clock_, output.view, free_lamps_);
-    if (free_lamps_.version != lamps_before) {
-        realtime_.in_sum = 0;
-        if (since_cut_ > 0) reference_restarts("a lamp changes");
-    }
+    move_lamps(output.view);
     now.scene.version += free_lamps_.version;
     if (!free_lamps_.lamps.empty()) {
         const uint32_t timer = gpu_timer_begin(output.timers, output.cmd, "free lamps");
-        now.scene.lights.free = free_lamps_draw(*gpu_, free_pass_, output.cmd, output.slot, free_lamps_, output.camera_position, now.mistake);
+        now.scene.lights.free = free_lamps_draw(*gpu_, free_pass_, output.cmd, output.slot, free_lamps_.lamps, output.camera_position, now.mistake);
+        now.scene.lights.free.bodies = lights_.bodies;
         gpu_timer_end(output.timers, output.cmd, timer);
     }
     if (pool_) now.scene.water = stir_water(now);

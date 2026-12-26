@@ -57,7 +57,7 @@ public struct LightListRef {
     public FreeLampsRef free;   // lamps that travel, change and vanish (free_lamps.slang); not among those above
 };
 static const uint kVaries = 1, kOneSided = 2, kLightMirrored = 4, kUnseen = 8;
-static const uint kNoLight = 0xffffffff;
+static const uint kNoLight = 0xffffffff, kLightBodies = 0xffff0000;
 static const uint MAX_LIGHT_CANDIDATES = 32;   // kMaxLightCandidates
 // Both sides of a surface glow, as a bounce finds it. But the back of a
 // material that is not made to be seen from behind is mostly the inside of a
@@ -136,7 +136,7 @@ uint tries(LightListRef list) { return min(list.candidates, MAX_LIGHT_CANDIDATES
 public float light_claim(LightListRef list, Hit hit, PathSurface p, float3 origin, uint mistake)
 {
     const uint first = list.first[hit.instance];
-    if (first == kNoLight) return 0;
+    if (first >= kLightBodies) return first == kNoLight || list.free.count == 0 || mistake == kBodyTwice ? 0 : body_claim(f16tof32(first & 0xffff), origin, p.position, p.geometric_normal);
     const LightTriangle t = list.lights[first + hit.triangle];
     const float density = claimed_density(list, t, mistake) * region_factor(list, first + hit.triangle, origin);
     return tries(list) * per_solid_angle(density, p.position - origin, p.geometric_normal, mistake);

@@ -101,7 +101,7 @@ const FreeLamp* lamp_find(const FreeLamps& l, Handle handle)
 
 FreeLampData free_lamp_data(const FreeLamp& l)
 {
-    FreeLampData d = {.place = l.place, .radius = l.radius, .light = l.light, .cos_cone = -2, .ahead = {0, 0, -1}, .cos_edge = -2};
+    FreeLampData d = {.place = l.place, .radius = l.body ? -l.radius : l.radius, .light = l.light, .cos_cone = -2, .ahead = {0, 0, -1}, .cos_edge = -2};
     if (l.cone > 0) {
         d.ahead = glm::normalize(l.ahead);
         d.cos_cone = std::cos(glm::radians(l.cone));
@@ -173,17 +173,17 @@ void free_lamps_destroy(Gpu& gpu, FreeLampsPass& pass)
     pass = {};
 }
 
-FreeLampsRef free_lamps_draw(Gpu& gpu, FreeLampsPass& pass, VkCommandBuffer cmd, uint32_t slot, const FreeLamps& lamps, glm::vec3 eye, uint32_t mistake)
+FreeLampsRef free_lamps_draw(Gpu& gpu, FreeLampsPass& pass, VkCommandBuffer cmd, uint32_t slot, std::span<const FreeLamp> lamps, glm::vec3 eye, uint32_t mistake)
 {
-    const size_t count = std::min<size_t>(lamps.lamps.size(), kMostFreeLamps);
+    const size_t count = std::min<size_t>(lamps.size(), kMostFreeLamps);
     if (count == 0 || !lists_create(gpu, pass)) return {};
     FreeLampsRef ref = {.lamps = pass.lists[slot].address, .count = static_cast<uint32_t>(count)};
     std::vector<uint8_t> bytes(count * (sizeof(FreeLampData) + sizeof(FreeSlot)));
     for (size_t i = 0; i < count; ++i) {
-        const FreeLampData data = free_lamp_data(lamps.lamps[i]);
+        const FreeLampData data = free_lamp_data(lamps[i]);
         std::memcpy(bytes.data() + i * sizeof(data), &data, sizeof(data));
     }
-    const std::vector<FreeSlot> table = free_lamp_table(std::span(lamps.lamps).first(count), ref.whole);
+    const std::vector<FreeSlot> table = free_lamp_table(lamps.first(count), ref.whole);
     std::memcpy(bytes.data() + count * sizeof(FreeLampData), table.data(), count * sizeof(FreeSlot));
     ref.table = ref.lamps + count * sizeof(FreeLampData);
     if (!buffer_write(gpu, pass.lists[slot], bytes.data(), bytes.size())) return {};

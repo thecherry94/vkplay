@@ -4,6 +4,7 @@
 module fog_lamps;
 
 import fog_medium;
+import free_lamps;
 import lights;
 import random;
 import scene_data;
@@ -116,3 +117,92 @@ public LampInFog choose_lamp_in_fog(LightListRef list, SceneRef scene, FogLine l
     return chosen;
 }
 // book-end: lamp-in-fog
+
+// ---- Lamps that travel and vanish ---------------------------------------------------
+
+static const uint BEAM_STEPS = 6, BEAM_PIECES = 8;      // of a line of sight, among few lamps; and among many, with cells
+
+// Deliberate mistakes; those of the passes are in beams.slang.
+static const uint kBeamStepsAlike = 970,        // every step of a line gets as much light, however far it is from the lamp
+                  kPiecesOverlap = 971;         // among many lamps each piece of a line counts for all of it
+
+public struct Beam {
+    public float3 light;        // what all these lamps together turn towards the camera along the whole line if nothing is in the way, as if one saw only fog
+    public float3 place, ray;   // where to ask whether something is: chosen as often as light comes from there
+};
+
+// book-begin: beam
+// From a lamp, a line of sight is a half circle of directions at most, and its cone cuts an interval out of it. Within that the light per angle is
+// that of the lamp divided by how far the line passes by: no square of a distance is left that could grow without end. What remains, fog and
+// phase function and the edge of the cone, is smooth, and a few steps are enough. from, to: this piece of the line, in metres. counts: how many times
+// this light counts.
+void add_beam(FreeLamp l, FogLine line, float from, float to, uint steps, uint mistake, float jitter, float counts, inout float u, inout float sum, inout Beam beam, inout FreeLamp chosen)
+{
+    const float3 to_lamp = l.place - line.origin;
+    const float along = dot(to_lamp, line.direction);
+    const float3 off = along * line.direction - to_lamp;                // from the lamp to where the line passes it
+    const float beside = max(length(off), abs(l.radius));
+    float first = atan((from - along) / beside), last = atan((to - along) / beside);
+    const float across = dot(off, l.ahead) / beside, with = dot(line.direction, l.ahead);
+    if (l.cos_cone > -1 && mistake != kConeForgotten) {
+        const float most = sqrt(across * across + with * with);         // the cosine to the direction of the line that is closest to where it shines
+        if (most <= l.cos_cone) return;
+        const float middle = atan2(with, across), half_open = acos(l.cos_cone / most);
+        first = max(first, middle - half_open);
+        last = min(last, middle + half_open);
+    }
+    if (!(last > first)) return;
+    const float step = (last - first) / float(steps);
+    for (uint i = 0; i < steps; ++i) {
+        const float angle = first + (float(i) + jitter) * step;
+        const float t = clamp(along + beside * tan(angle), from, to);
+        const float here = seen_from(line, t) * phase(line.forward, -sin(angle)) * in_cone(l, cos(angle) * across + sin(angle) * with, mistake) * step * counts / (mistake == kBeamStepsAlike ? 1 : beside);
+        const float bright = here * free_bright(l.light);
+        if (!(bright > 0 && bright < 1e30)) continue;
+        beam.light += here * l.light;
+        // One of all steps is kept, as likely as its light. One random number is enough: what is left of it after each decision is as random as before.
+        sum += bright;
+        const float share = bright / sum;
+        if (u < share) {
+            u /= share;
+            beam.place = line.origin + t * line.direction;
+            chosen = l;
+        } else {
+            u = (u - share) / (1 - share);
+        }
+    }
+}
+
+// jitter: 0 to 1, where in its piece of the line each step lies; the more evenly it is spread over neighbours and frames, the calmer.
+public Beam beams_in_fog(FreeLampsRef lamps, FogLine line, float jitter, uint mistake, inout Random random)
+{
+    Beam beam = {float3(0), float3(0), float3(0)};
+    FreeLamp chosen = {};
+    float u = random_next(random), sum = 0;
+    if (lamps.grid.w == 0) {
+        for (uint i = 0; i < min(lamps.count, FEW_LAMPS); ++i) add_beam(lamps.lamps[i], line, 0, line.length, BEAM_STEPS, mistake, jitter, 1, u, sum, beam, chosen);
+    } else {
+        // In pieces with as much of the fog that one sees in each. Which lamps are strong there says the cell that is about as large as the piece: a finer
+        // one knows what is close to its own few places, and a weak lamp beside the rest of the piece would be missed. The best stand for all others as well, as much
+        // as those bring together: to draw one of the others now and then would be right, too, but restless.
+        const float whole = optical_depth(line.medium, line.origin.y, line.direction.y, line.length);
+        float from = 0;
+        for (uint piece = 0; piece < BEAM_PIECES; ++piece) {
+            const float hidden = min(line.opacity, 0.9999) / BEAM_PIECES;
+            const float to = piece + 1 == BEAM_PIECES ? line.length : distance_at(line.medium, line.origin.y, line.direction.y, line.length, depth_hiding(hidden * float(piece + 1)), whole);
+            const float at = distance_at(line.medium, line.origin.y, line.direction.y, line.length, depth_hiding(hidden * (float(piece) + 0.5)), whole);
+            const FreeCell cell = lamps.cells[free_cell_at(lamps.grid, line.origin + at * line.direction, 0.7 * (to - from))];
+            const float counts = 1 / share_of_best(cell);
+            for (uint i = 0; i < FREE_BEST; ++i) {
+                const uint number = best_of(cell, i);
+                if (number == NO_FREE_LAMP) break;
+                add_beam(lamps.lamps[number], line, mistake == kPiecesOverlap ? 0 : from, mistake == kPiecesOverlap ? line.length : to, 1, mistake, frac(jitter + 0.61803399 * float(piece)), counts, u, sum, beam, chosen);
+            }
+            from = to;
+        }
+    }
+    const float2 where = float2(random_next(random), random_next(random));
+    if (sum > 0) beam.ray = ray_to_ball(chosen, beam.place, where);
+    return beam;
+}
+// book-end: beam

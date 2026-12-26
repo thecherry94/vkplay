@@ -194,7 +194,7 @@ float3 lamp_light(PathFrame f, PathSurface p, float3 v, float3 origin, inout Ran
 // if nobody chooses lamps, or if the ray comes from the camera (`found` = 0).
 float lamp_weight(LightListRef lights, Hit hit, PathSurface p, float3 origin, float found, uint mistake)
 {
-    if (lights.candidates == 0 || !(found > 0) || !any(p.emission > 0) || mistake == kNoLampWeight) return 1;
+    if ((lights.candidates == 0 && lights.free.bodies == 0) || !(found > 0) || !any(p.emission > 0) || mistake == kNoLampWeight) return 1;
     return mis_weight(found, light_claim(lights, hit, p, origin, mistake));
 }
 // book-end: lamps
@@ -210,7 +210,8 @@ float3 free_lamp_light(PathFrame f, PathSurface p, float3 v, float3 origin, inou
     const float cosine = dot(p.surface.n, at.direction);
     if (!(cosine > 0) || dot(p.geometric_normal, at.direction) <= 0 || !any(at.light > 0)) return 0;
     const float3 share = light_through(world, f.scene, origin, at.ray, 0, 1, f.options.z, gave_up);
-    return brdf(p.surface, v, at.direction) * at.light * (cosine * counts) * share;
+    const float weight = at.claim > 0 && f.options.z != kBodyTwice ? mis_weight(at.claim, brdf_pdf(p.surface, v, at.direction)) : 1;
+    return brdf(p.surface, v, at.direction) * at.light * (cosine * counts * weight) * share;
 }
 
 // book-begin: next-thing

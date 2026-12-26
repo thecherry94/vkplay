@@ -4,6 +4,8 @@
 #include "base/light_list.h"
 #include "base/moving.h"
 
+#include <glm/gtc/packing.hpp>
+
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -496,6 +498,32 @@ void check_fire_in_a_town()
     CHECK(by_place(beside) > 5 * by_place(far_away));
 }
 
+// What glows as the body of a lamp without triangles (LampData) is not among the lights: that lamp gives its light.
+void check_bodies()
+{
+    MaterialData glows;
+    glows.emissive = {3, 2, 1};
+    ModelData data;
+    add_square(data, glows, glm::mat4(1));
+    add_square(data, glows, glm::mat4(2));
+    add_square(data, MaterialData{}, glm::mat4(1));
+    for (uint32_t i = 0; i < 3; ++i) {
+        data.meshes.push_back({.first_primitive = i, .primitive_count = 1});
+        data.nodes.push_back({.mesh = i, .first_instance = i, .body = i == 1 ? 0.0f : 0.05f});
+    }
+    LightListData list = checked("one body", data);
+    CHECK(list.lights.size() == 2 && list.lights[0].instance == 1 && list.bodies == 1);
+    CHECK(list.first[0] == light_first_of_body(0.05f) && list.first[1] == 0 && list.first[2] == kNoLight);       // what does not glow is no body either
+    CHECK((list.first[0] & 0xffff0000u) == kLightBodies && std::abs(glm::unpackHalf1x16(static_cast<uint16_t>(list.first[0])) - 0.05f) < 1e-4f);
+    list.bodies = 0;
+    CHECK(!light_list_problem(data, list).empty());
+
+    data.nodes[1].body = 0.05f;
+    list = checked("bodies only", data);
+    CHECK(list.lights.empty() && list.table.empty() && list.bodies == 2 && list.first.size() == 3 && list.first[2] == kNoLight);
+    for (const float radius : {0.001f, 10.0f, 1e9f}) CHECK(light_first_of_body(radius) > kLightBodies && light_first_of_body(radius) != kNoLight);
+}
+
 int main(int argc, char** argv)
 {
     if (argc != 2) return 2;
@@ -503,6 +531,7 @@ int main(int argc, char** argv)
     check_textures();
     check_nothing();
     check_unseen();
+    check_bodies();
     check_fire_in_a_town();
     check_many();
     check_damage();

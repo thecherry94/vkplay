@@ -51,6 +51,7 @@
 #include "base/camera.h"
 #include "base/camera_path.h"
 #include "base/fast_paths.h"
+#include "base/file_lamps.h"
 #include "base/fog.h"
 #include "base/image_io.h"
 #include "base/lamp_script.h"
@@ -191,6 +192,7 @@ public:
         last_ = {pose, before, since_cut, rings, after};
         cpu_scene_ = {objects_.nodes.data(), objects_.triangles.data(), objects_.textures.data(), nullptr, objects_.moving.first_traveller};
         scene_.lights.free = free_.draw(free_lamps_, pose.position, s.paths.mistake);
+        scene_.lights.free.bodies = objects_.lights.bodies;
         if (objects_.moving.version != version_) in_sum_ = 0;
         version_ = objects_.moving.version;
         scene_.pane_sheets = pane_sheets(pane_shapes_, objects_.moving.instances, pose.position, s.paths.mistake);
@@ -653,7 +655,7 @@ int main(int argc, char** argv)
                 {"lights", 1.0f}, {"light_regions", 1.0f}, {"rt_light_candidates", as_float(p.light_candidates)}, {"rt_later_candidates", as_float(p.later_candidates)}, {"rt_seldom_lamps", 1.0f}, {"rt_lamps_by_chance", as_float(p.lamps_by_chance)},
                 {"denoise_steps", as_float(d.stages)}, {"denoise_frames", as_float(d.most_frames)}, {"denoise_passes", as_float(d.passes)},
                 {"denoise_difference", d.difference}, {"denoise_old_light", d.old_light},
-                {"moving_shadows", p.moving_shadows ? 1.0f : 0.0f}, {"moving_frames", as_float(m.most_frames)}, {"moving_passes", as_float(m.passes)}, {"moving_softness", m.softness},
+                {"file_lamps", 1.0f}, {"moving_shadows", p.moving_shadows ? 1.0f : 0.0f}, {"moving_frames", as_float(m.most_frames)}, {"moving_passes", as_float(m.passes)}, {"moving_softness", m.softness},
                 {"steam", 0.0f}, {"particles", 0.0f}, {"flames", 1.0f}, {"sparks", 1.0f}, {"glow", -1.0f}, {"fire_coarse", 0.0f}, {"wind", 0.0f}, {"rain", 0.0f}, {"rings", 1.0f}, {"streaks", 1.0f}, {"splashes", 1.0f}, {"drips", 1.0f}, {"pane_drops", 1.0f}, {"wet", -1.0f}, {"age", 1.0f}, {"fog", no_fog.density}, {"fog_height", no_fog.height}, {"fog_forward", no_fog.forward},
                 {"fog_frames", as_float(no_fog.frames)}, {"fog_passes", as_float(no_fog.passes)}, {"fog_lamps", as_float(no_fog.lamps)}});
     FastChoice fast;
@@ -781,6 +783,7 @@ int main(int argc, char** argv)
     }
     const LightRegionsRef regions = light_regions_ref(region_data, address(region_data.groups), address(region_data.group_of), address(region_data.members),
                                                       address(region_data.slots), address(region_data.arrives));
+    FileLamps file_lamps = {scene.data.lamps, {}};
     static Renderer renderer(scene, lights, set["light_regions"] != 0 ? &regions : nullptr, environment, extent, light, count("break"));
     renderer.fill(path_from_text(argv[1]));
     std::unique_ptr<Renderer> other;
@@ -812,6 +815,7 @@ int main(int argc, char** argv)
         const double clock = set["time"] >= 0 ? set["time"] : set["from"] + frame / 60.0 * std::max(set["animate"], 0.0f);
         move(scene, clock, since_cut == 0, count("break"));
         if (burns) burn(clock);
+        file_lamps_play(file_lamps, scene.moving.nodes, set["file_lamps"] != 0, free_lamps);
         lamp_script_play(lamp_script, clock, camera_view(pose), free_lamps);
         for (Renderer* r : {&renderer, other.get(), many.get()}) if (r) r->lamps(free_lamps);
         if (many && (frame + 1 == frames || frame + 16 == frames)) {

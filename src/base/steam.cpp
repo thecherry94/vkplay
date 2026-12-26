@@ -15,7 +15,7 @@ namespace {
 
 // Offsets as slangc lays SteamFrame out behind an address.
 static_assert(offsetof(SteamFrame, options) == 144 && offsetof(SteamFrame, cells) == 192 && offsetof(SteamFrame, environment) == 200 &&
-              offsetof(SteamFrame, lights) == 256 && offsetof(SteamFrame, plumes) == 352 && sizeof(SteamFrame) == 352 + 48 * kMaxPlumes);
+              offsetof(SteamFrame, lights) == 256 && offsetof(SteamFrame, plumes) == 368 && sizeof(SteamFrame) == 368 + 48 * kMaxPlumes);
 // One dispatch, at most three rays for each place.
 static_assert(kMaxPlumes * kSteamCells * kSteamShares * kSteamTries * 3 <= kMaxPathSegmentsPerDispatch);
 

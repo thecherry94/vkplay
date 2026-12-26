@@ -266,7 +266,7 @@ CellFaults cell_faults(const Lamps& l, vec3 eye)
                 if (lamp != kNoFreeLamp) ++there;
             }
             const bool others = best.size() > kFreeBest && best[kFreeBest] > 0;
-            if (there == 0 ? chances != 0 : others ? chances >= 255 || chances < 100 : there < kFreeBest && chances != 255) ++out.chances;
+            if (there == 0 ? chances != 0 : others ? chances >= 255 || chances < 90 : there < kFreeBest && chances != 255) ++out.chances;
         }
     }
     return out;

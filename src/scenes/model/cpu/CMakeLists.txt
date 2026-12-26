@@ -38,7 +38,7 @@ set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/pathtrace_on_cpu.cpp ${C
 # its own: it uses the renderer's own environment.slang.
 set(realtime_dir ${CMAKE_CURRENT_BINARY_DIR}/realtime_shaders)
 set(realtime_sources ${CMAKE_CURRENT_SOURCE_DIR}/raytrace.slang ${CMAKE_CURRENT_SOURCE_DIR}/draw_gbuffer.slang)
-foreach(name pathtrace path_surface lights realtime_frame realtime_paths clear_paths free_light realtime_compose denoise fog fog_lamps
+foreach(name pathtrace path_surface lights realtime_frame realtime_paths clear_paths free_light realtime_compose denoise fog fog_lamps beams
         air_light steam rain drips rings_after ways mirror_image pane_sheets moving_shadows particles sparks flames)
     list(APPEND realtime_sources ${CMAKE_SOURCE_DIR}/src/base/shaders/${name}.slang)
 endforeach()
@@ -64,12 +64,13 @@ vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/denoise.slang cs_accumulate
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/moving_shadows.slang cs_shadow_tiles cs_shadow_ways cs_shadow_widen cs_shadow_remember
     cs_shadow_left cs_shadow_even cs_shadow_lay)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/fog.slang cs_scatter cs_remember cs_blur cs_apply)
+vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/beams.slang cs_beams cs_beams_seen cs_beams_mix)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/steam.slang cs_steam_light cs_steam_remember cs_steam)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/rain.slang cs_rain_light cs_rain_rows cs_rain)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/rings_after.slang cs_rings_tiles cs_rings_look cs_rings_put)
 vkplay_shader_on_cpu(realtime_on_cpu ${CMAKE_SOURCE_DIR}/src/base/shaders/pane_drops.slang cs_pane_tracks cs_pane_look cs_pane_put)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/particles.slang cs_sparks cs_particles)
-foreach(name draw_gbuffer realtime_paths clear_paths free_light realtime_compose fog steam rain particles)
+foreach(name draw_gbuffer realtime_paths clear_paths free_light realtime_compose fog beams steam rain particles)
     set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/${name}_on_cpu.cpp PROPERTIES
         COMPILE_DEFINITIONS "RaytracingAccelerationStructure=void*")
 endforeach()

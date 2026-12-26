@@ -482,6 +482,41 @@ static void test_leaves()
     }
 }
 
+// Lamps without triangles, and what glows beside them.
+static void test_lamps()
+{
+    ModelData m;
+    const auto lamps = [](const std::string& lights, const std::string& nodes, const std::string& scene, const std::string& material = R"({"emissiveFactor":[1,1,1]})") {
+        File f = square(material);
+        f.top = R"("extensionsUsed":["KHR_lights_punctual"],"extensionsRequired":["KHR_lights_punctual"],"extensions":{"KHR_lights_punctual":{"lights":[)" + lights + "]}},";
+        f.nodes = nodes;
+        f.scene = scene;
+        return f;
+    };
+    const std::string spot = R"({"type":"spot","name":"torch","color":[1,0.5,0],"intensity":26,"spot":{"outerConeAngle":0.5,"innerConeAngle":0.25},"extras":{"radius":0.05}})", bulb = R"({"type":"point","intensity":13})";
+    const auto lit = [](int light) { return std::format(R"("extensions":{{"KHR_lights_punctual":{{"light":{}}}}})", light); };
+    // A torch 2 m up that looks along +x (turned by -90 degrees about y), a bulb below it, and the square, which hangs on nothing.
+    const std::string turned = R"("translation":[0,2,0],"rotation":[0,-0.70710678,0,0.70710678])";
+    CHECK(lamps(spot + "," + bulb, "{" + turned + R"(,"children":[1],)" + lit(0) + R"(},{"translation":[0,0,-3],)" + lit(1) + R"(},{"mesh":0})", "0,2").load(m) && !says("[warn]"));
+    CHECK(m.lamps.size() == 2 && m.lamps[0].name == "torch" && m.lamps[1].radius == kLampRadius && m.lamps[1].cone == 0.0f && !m.lamps[0].body && !m.lamps[1].body && m.nodes[0].body == 0.0f);
+    CHECK(close_to(m.lamps[0].light, {2, 1, 0}) && m.lamps[0].radius == 0.05f && std::abs(m.lamps[0].cone - glm::degrees(0.5f)) < 1e-4f && std::abs(m.lamps[0].edge - glm::degrees(0.25f)) < 1e-4f);
+    CHECK(close_to(glm::vec3(m.lamps[0].world[3]), {0, 2, 0}) && close_to(-glm::vec3(m.lamps[0].world[2]), {1, 0, 0}) && close_to(glm::vec3(m.lamps[1].world[3]), {3, 2, 0}));
+    CHECK(close_to(m.lamps[1].light, {1, 1, 1}) && m.lamps[0].moving == kNoNode);
+    // What glows on its node, or hangs on it, is its body; what does not glow is none, and neither is what hangs beside it.
+    CHECK(lamps(spot, "{" + lit(0) + R"(,"mesh":0,"children":[1]},{"mesh":0},{"mesh":0})", "0,2").load(m) && m.lamps[0].body && m.nodes.size() == 3 && m.nodes[0].body == 0.05f && m.nodes[1].body == 0.05f && m.nodes[2].body == 0.0f);
+    CHECK(lamps(spot, "{" + lit(0) + R"(,"mesh":0})", "0", "{}").load(m) && !m.lamps[0].body);
+    // Damaged ones, and those that are no lamps.
+    const std::string node = "{" + lit(0) + R"(},{"mesh":0})";
+    CHECK(lamps(R"({"type":"directional","name":"sun"})", node, "0,1").load(m) && m.lamps.empty() && says("the sun is a setting"));
+    for (const char* wrong : {R"({"type":"point","intensity":-5})", R"({"type":"point","intensity":1e30})", R"({"type":"spot","spot":{"outerConeAngle":3}})", R"({"type":"spot","spot":{"outerConeAngle":0.2,"innerConeAngle":0.4}})"}) {
+        CHECK(lamps(wrong, node, "0,1").load(m) && m.lamps.empty() && says("without plain numbers"));
+    }
+    CHECK(!lamps(spot, "{" + lit(7) + R"(},{"mesh":0})", "0,1").load(m));
+    std::string many, all = "0";
+    for (size_t i = 0; i <= kMostFileLamps; ++i) many += ",{" + lit(0) + "}", all += std::format(",{}", i + 1);
+    CHECK(lamps(bulb, R"({"mesh":0})" + many, all).load(m) && m.lamps.size() == kMostFileLamps && says("lamps are shown"));
+}
+
 static void test_glass()
 {
     ModelData m;
@@ -632,6 +667,7 @@ int main(int argc, char** argv)
     test_vertex_colours();
     test_material_extensions();
     test_glass();
+    test_lamps();
     test_leaves();
     test_warnings();
     test_pictures_and_areas();

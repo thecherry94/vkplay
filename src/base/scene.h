@@ -102,6 +102,9 @@ public:
         return false;
     }
 
+    // Somebody has pressed a letter that the program itself has no use for ('A' to 'Z').
+    virtual void pressed(char letter) { (void)letter; }
+
     // How many frames a screenshot takes at least; asked after resize(). For
     // scenes whose picture gets better over several frames.
     virtual uint32_t least_frames() const { return 1; }

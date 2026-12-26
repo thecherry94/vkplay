@@ -32,5 +32,8 @@ constexpr size_t kMostLampMoments = 100'000;
 bool parse_lamp_script(std::string_view text, LampScript& out, uint32_t& line);
 // The same from a file. False: there is none, or it is no script; the log says why.
 bool read_lamp_script(const std::filesystem::path& file, LampScript& out);
+// A torch in the hand of whoever looks: a bright spot in a wide, weak cone. light: as FreeLamp::light.
+FreeLamp torch_in_hand(const glm::mat4& view, float light);
+constexpr float kTorchLight = 300.0f;       // of the key L: some 4000 candela, as a good torch has them
 // How the lamps are at this moment. view: the camera's matrix, for those that are held.
 void lamp_script_play(LampScript& script, double seconds, const glm::mat4& view, FreeLamps& lamps);

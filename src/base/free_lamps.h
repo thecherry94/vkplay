@@ -26,6 +26,7 @@ struct FreeLamp {
     glm::vec3 ahead = {0, 0, -1};       // where it shines, of any length
     float cone = 0;                     // degrees from there to where its light ends; 0: it shines to all sides
     float edge = 0;                     // and to where it begins to get weaker
+    bool body = false;                  // a thing that glows stands where it is (light_first_of_body in light_list.h): smooth surfaces mirror that, and leave the lamp's highlight out
 
     bool operator==(const FreeLamp&) const = default;
 };
@@ -51,7 +52,7 @@ std::string free_lamp_problem(const FreeLamp& lamp);
 // Must match FreeLamp in shaders/free_lamps.slang.
 struct FreeLampData {
     glm::vec3 place;
-    float radius;
+    float radius;                       // below 0: it has a body
     glm::vec3 light;
     float cos_cone;                     // below -1: to all sides
     glm::vec3 ahead;                    // of length 1
@@ -94,8 +95,10 @@ struct FreeLampsRef {
     VkDeviceAddress lamps = 0, table = 0, cells = 0;
     uint32_t count = 0;
     float whole = 0;
+    uint32_t bodies = 0;                // LightListRef::first says of some things that they are the body of a lamp
+    uint32_t unused[3] = {};
 };
-static_assert(sizeof(FreeLampsRef) == 48);
+static_assert(sizeof(FreeLampsRef) == 64);
 
 // Deliberate mistakes (--set break=N) are in shaders/free_lamps.slang, from 960 on.
 
@@ -108,4 +111,4 @@ struct FreeLampsPass {
 // Nothing is made before there is a lamp.
 void free_lamps_destroy(Gpu& gpu, FreeLampsPass& pass);
 // Hands the lamps to the card and has the cells filled. What it returns belongs into LightListRef::free. Without memory there are none (logged).
-FreeLampsRef free_lamps_draw(Gpu& gpu, FreeLampsPass& pass, VkCommandBuffer cmd, uint32_t slot, const FreeLamps& lamps, glm::vec3 eye, uint32_t mistake);
+FreeLampsRef free_lamps_draw(Gpu& gpu, FreeLampsPass& pass, VkCommandBuffer cmd, uint32_t slot, std::span<const FreeLamp> lamps, glm::vec3 eye, uint32_t mistake);

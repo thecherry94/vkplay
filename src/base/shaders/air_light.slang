@@ -4,6 +4,7 @@ module air_light;
 
 import environment;
 import fog_medium;
+import free_lamps;
 import lights;
 import random;
 import raytrace;
@@ -113,4 +114,27 @@ public float3 lamp_at(RaytracingAccelerationStructure world, AirLight a, LightLi
 {
     float3 from = 0;
     return lamp_at(world, a, list, at, way, closest, mistake, random, from);
+}
+
+// The same for a lamp that travels and vanishes (free_lamps.slang).
+public float3 free_lamp_at(RaytracingAccelerationStructure world, AirLight a, FreeLampsRef lamps, float3 at, float3 way, float closest, uint mistake,
+                           inout Random random, inout float3 from)
+{
+    if (lamps.count == 0) return 0;
+    float counts;
+    const uint number = free_near(lamps, at, mistake, random, counts);
+    const float2 u = float2(random_next(random), random_next(random));
+    if (number == NO_FREE_LAMP) return 0;
+    const FreeLamp lamp = lamps.lamps[number];
+    const FreeLight l = free_light(lamp, at, mistake);
+    if (!any(l.light > 0) || blocked(world, a, at, ray_to_ball(lamp, at, u), 1)) return 0;
+    const float3 to_lamp = lamp.place - at;
+    const float3 light = l.light * (counts * phase(a.forward, dot(way, l.direction)) * min(dot(to_lamp, to_lamp) / pow2(closest), 1));
+    from += l.direction * brightness(light);
+    return light;
+}
+public float3 free_lamp_at(RaytracingAccelerationStructure world, AirLight a, FreeLampsRef lamps, float3 at, float3 way, float closest, uint mistake, inout Random random)
+{
+    float3 from = 0;
+    return free_lamp_at(world, a, lamps, at, way, closest, mistake, random, from);
 }

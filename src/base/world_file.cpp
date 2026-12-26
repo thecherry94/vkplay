@@ -127,9 +127,17 @@ bool same_mesh(const ModelData& a, const MeshRange& x, const ModelData& b, const
 // Whoever walks, or is bent by a skin, is only at home.
 bool stays(const NodeData& n) { return n.skin == kNoSkin && !n.travels; }
 
-// These objects once more, at each of the places. mesh_now: what their meshes are called in `to`.
-std::string place_all(ModelData& to, const std::vector<NodeData>& nodes, std::span<const uint32_t> mesh_now, std::span<const glm::mat4> places)
+// These objects and lamps once more, at each of the places. mesh_now: what their meshes are called in `to`.
+std::string place_all(ModelData& to, const std::vector<NodeData>& nodes, const std::vector<LampData>& lamps, std::span<const uint32_t> mesh_now, std::span<const glm::mat4> places)
 {
+    if (to.lamps.size() + lamps.size() * places.size() > kMostFileLamps) return std::format("more than {} lamps", kMostFileLamps);
+    for (const glm::mat4& place : places) {
+        for (LampData lamp : lamps) {
+            lamp.world = place * lamp.world;
+            lamp.moving = kNoNode;
+            to.lamps.push_back(std::move(lamp));
+        }
+    }
     uint64_t objects = to.instances.size();
     for (const glm::mat4& place : places) {
         for (NodeData n : nodes) {
@@ -222,7 +230,7 @@ std::string model_join(ModelData& to, const ModelData& from, std::span<const glm
     }
 
     to.zero_area_triangles += from.zero_area_triangles;
-    return place_all(to, from.nodes, mesh_now, places);
+    return place_all(to, from.nodes, from.lamps, mesh_now, places);
 }
 // book-end: join
 
@@ -248,7 +256,7 @@ bool world_load(const WorldFile& world, ModelData& out, const PictureSettings& p
         } else if (places.size() > 1) {                  // the home is there once already
             std::vector<uint32_t> same_meshes(out.meshes.size());
             std::iota(same_meshes.begin(), same_meshes.end(), 0u);
-            problem = place_all(out, std::vector<NodeData>(out.nodes), same_meshes, places.subspan(1));
+            problem = place_all(out, std::vector<NodeData>(out.nodes), std::vector<LampData>(out.lamps), same_meshes, places.subspan(1));
         }
         if (problem.empty()) continue;
         log_error("'{}' does not fit into the world: {}", path_text(world.models[i].file), problem);

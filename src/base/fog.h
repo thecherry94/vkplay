@@ -78,7 +78,8 @@ struct FogFrame {
     glm::vec4 switched = {};            // as in FogSettings
     glm::uvec4 options = {};            // number of the frame, 1 = there is a past, most frames in the mean, mistake
     VkDeviceAddress vertices = 0, indices = 0, instances = 0, materials = 0;
-    VkDeviceAddress unused = 0;         // puts the four-component members of `environment` at multiples of 16 bytes
+    uint32_t beams_known = 0;           // 1: Fog::seen holds the frame before
+    uint32_t unused = 0;                // puts the four-component members of `environment` at multiples of 16 bytes
     PathEnvironment environment;
     LightListRef lights;
 };
@@ -100,6 +101,10 @@ struct Fog {
     // `mean` the number of frames.
     GpuImage found[2], mean[2];         // this frame's and the previous one's, taking turns
     GpuImage blurred[2];
+    // The beams of free lamps (shaders/beams.slang): their light, and how much of it gets there, taking turns. They exist once there has been one.
+    GpuImage beams, seen[2];
+    VkPipeline find_beams = VK_NULL_HANDLE, find_beams_small = VK_NULL_HANDLE, beams_seen = VK_NULL_HANDLE, beams_mix = VK_NULL_HANDLE;
+    bool has_beams = false, had_beams = false;      // in this frame, and in the one before
     uint32_t newest = 0;
     const GpuImage* light = nullptr;    // the finished one of the last fog_draw: one of the images above, readable by compute shaders
     bool fresh = true;                  // the images have no layout and no contents

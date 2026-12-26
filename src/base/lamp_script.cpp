@@ -58,6 +58,14 @@ bool parse_lamp_script(std::string_view text, LampScript& out, uint32_t& line)
     return true;
 }
 
+FreeLamp torch_in_hand(const glm::mat4& view, float light)
+{
+    // In the right hand, a forearm before the eye; its middle meets that of the picture some six metres ahead.
+    const glm::vec3 hand(0.2f, -0.28f, -0.25f), aim(0.0f, 0.0f, -6.0f);
+    const glm::mat4 world = glm::inverse(view);
+    return {.place = glm::vec3(world * glm::vec4(hand, 1)), .radius = 0.02f, .light = light * glm::vec3(1.0f, 0.93f, 0.82f), .ahead = glm::mat3(world) * glm::normalize(aim - hand), .cone = 32, .edge = 3};
+}
+
 bool read_lamp_script(const std::filesystem::path& file, LampScript& out)
 {
     std::vector<uint8_t> bytes;

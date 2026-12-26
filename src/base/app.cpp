@@ -111,6 +111,8 @@ void on_key(GLFWwindow* window, int key, int, int action, int)
     if (key == GLFW_KEY_ESCAPE) glfwSetWindowShouldClose(window, GLFW_TRUE);
     if (key == GLFW_KEY_F1) app.ui.visible = !app.ui.visible;
     if (key == GLFW_KEY_F && !ui_wants_keyboard(app.ui)) set_on_foot(app, !app.on_foot);
+    // GLFW's numbers for letters are those of ASCII.
+    if (key >= GLFW_KEY_A && key <= GLFW_KEY_Z && std::string_view("WASDEQCF").find(static_cast<char>(key)) == std::string_view::npos && !ui_wants_keyboard(app.ui)) app.scene.pressed(static_cast<char>(key));
 }
 
 void on_mouse_move(GLFWwindow* window, double, double)

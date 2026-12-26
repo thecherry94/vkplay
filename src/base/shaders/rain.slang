@@ -137,6 +137,7 @@ void cs_rain_light(uint3 id : SV_DispatchThreadID)
         light += sensible(sun_and_sky(world, air, at, up, random, from));
         // As if no lamp were closer than a cell is wide: one drop beside it must not outshine it.
         light += sensible(lamp_at(world, air, f.lights, at, up, 1 / f.grid.w, f.rain.mistake, random, from));
+        light += sensible(free_lamp_at(world, air, f.lights.free, at, up, 1 / f.grid.w, f.rain.mistake, random, from));
     }
     from = select(abs(from) < 65000, from, float3(0));
     const float own = float((cell.x & 255) | (cell.y & 255) << 8 | (cell.z & 255) << 16);

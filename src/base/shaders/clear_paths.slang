@@ -234,7 +234,7 @@ float3 rest_of_light(Frame f, Thing t, float3 clearness, float3 times, inout Ran
         const FreeLampsRef lamps = f->paths.lights.free;
         const FreeOne one = free_one(lamps, t.surface.n, t.geometric_normal, origin, mistake, random);
         const float2 where = float2(random_next(random), random_next(random));
-        if (one.lamp != NO_FREE_LAMP) promise(f, lights, origin, ray_to_ball(lamps.lamps[one.lamp], origin, where), 1, brdf(widened(t.surface, one.widens), t.back, one.direction) * one.light *
+        if (one.lamp != NO_FREE_LAMP) promise(f, lights, origin, ray_to_ball(lamps.lamps[one.lamp], origin, where), 1, of_one_lamp(one, t.surface, t.back, mistake) *
                                               straight_down(f, origin, one.direction, in_water, clearness), 0, random, gave_up);
     }
     settle(f, lights, origin, gave_up);

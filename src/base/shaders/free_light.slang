@@ -35,7 +35,8 @@ float3 from_lamps(Frame f, Surface s, float3 plane, float3 v, float3 origin, ino
         const FreeLamp lamp = lamps.lamps[c.lamps[i]];
         const FreeLight l = free_light(lamp, origin, mistake);
         // Before the ray, so that nothing of the surface has to be remembered while it is under way.
-        const float3 returns = brdf(widened(s, l.widens), v, l.direction) * l.light * (max(dot(s.n, l.direction), 0) * c.counts[i]);
+        const Surface wide = widened(s, l.widens);
+        const float3 returns = brdf(wide, v, l.direction) * l.light * (max(dot(s.n, l.direction), 0) * c.counts[i] * beside_body(l, wide, v, mistake));
         light += returns * reaching(f, origin, ray_to_ball(lamp, origin, u), 1, gave_up);
     }
     return light;
