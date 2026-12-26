@@ -23,14 +23,26 @@ And an empty place is **parked**. In the [top level](../03-first-rays/01-acceler
 
 ## The details
 
-**The price.** The town in the open land, with 310,000 objects. RTX 3080, 1920x1080, `quality=3`; ten times a second so many drums come, or go again. The 99th percentile, which is the time that only one frame in a hundred exceeds:
+**The price of a few.** The town in the open land, with 310,000 objects. RTX 3080, 1920x1080, `quality=3`; ten times a second a drum, or a hundred of them, comes to the same spot or goes again. The 99th percentile, which is the time that only one frame in a hundred exceeds:
 
-| | nothing | one thing | a hundred | 5000 |
-|---|---|---|---|---|
-| a new top level at each change | 7.00 ms | 7.73 | 7.98 | 8.52 |
-| parked, and refitted | | 7.04 ms | 7.17 | 7.51 |
+| | nothing | one thing | a hundred |
+|---|---|---|---|
+| a new top level at each change | 7.00 ms | 7.73 | 7.98 |
+| parked, and refitted | | 7.04 ms | 7.17 |
 
 A parked place is not quite free, since a refit visits it: 10,000 of them cost about 0.05 ms in every frame.
+
+**Strangers.** A top level is a tree of boxes. When it is built, things that stand close to each other become neighbours in it. A refit only moves the boxes: neighbours stay neighbours, wherever they go. If eight places in a row are given to things at eight far corners, one box has to span all of them, and every ray that passes through it has to look inside.
+
+A few such strangers do no harm. Many do. 14,000 plants stand within 40 m around somebody who walks; in front new ones come, behind him old ones go. Same scene and card, 2560x1440, median of the frame:
+
+| | walking | driving, 14 m/s |
+|---|---|---|
+| without plants | 10.15 ms | 11.00 |
+| a new top level at each change | 10.95 | 11.63 |
+| only refitted, built after 120 refits | 14.29 | 36.86 |
+
+Right after a build the paths took 3.4 ms, 100 frames later 5.2, and 100 later 6.5. Where the places had been parked made no difference worth mentioning. So we count them: whatever appears more than two metres from where its place was is a stranger, and with more than 32 of them the tree is built anew. Whoever flickers, or comes back to the same spot, is none.
 
 A game that cannot wait says `now`. Then it is this frame.
 
@@ -100,7 +112,9 @@ One does not see a drum in it. By day a breath of its rim is left in the first p
 
 **A refusal that left traces.** If the second of several runs is refused, nothing may have been changed. The first run had already added its moving nodes to the animation. They would have done no harm, but a function that says no and does half of it is a trap for whoever calls it next.
 
-**A new tree for one drum.** At first an empty place had no structure at all. That is what the specification calls inactive, and it costs nothing. But an inactive entry cannot be brought back by a refit, so each change made the whole top level anew: 0.9 ms more in the open land, for a single drum. We looked for ways to build faster, or beside the picture. The answer was to read once more what a refit may change, and to let nobody ever leave the tree.
+**The drum that proved too much.** Parking was measured with drums that came and went at one spot, and it looked like a gift. Then somebody asked where the empty places are parked, and whether a box that reaches from there to the new spot would not harm the rays. The disc of plants was made to answer that. It made the frame a third longer, and while driving three times as long. A measurement shows only what is in it.
+
+**A new tree for one drum.** At first an empty place had no structure at all. That is what the specification calls inactive, and it costs nothing. But an inactive entry cannot be brought back by a refit, so each change made the whole top level anew: 0.9 ms more in the open land, for a single drum. We looked for ways to build faster, or beside the picture. For single things the answer was to read once more what a refit may change, and to let nobody ever leave the tree.
 
 **Partitions.** NVIDIA offers a [top level in partitions](https://docs.vulkan.org/features/latest/features/proposals/VK_NV_partitioned_acceleration_structure.html), of which only those parts are built anew in which something has changed. That sounds made for this. We measured it: in the open land it takes 7.2 ms instead of 6.3 in every frame, since the wind moves something in nearly every part all the time, and rays are 2 to 8 % slower. It stays out.
 
