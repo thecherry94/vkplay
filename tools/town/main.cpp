@@ -41,8 +41,13 @@ int main(int argc, char** argv)
         const auto age = [](const fs::path& file) { std::error_code none; const auto t = fs::last_write_time(file, none); return none ? fs::file_time_type::min() : t; };
         fs::path self = executable_dir() / "make_town";
         if (!fs::exists(self, error)) self += ".exe";
-        if (age(out / (name + ".gltf")) > std::max(age(self), age(lane))) return 0;
+        const bool is_fresh = age(out / (name + ".gltf")) > std::max(age(self), age(lane));
         error.clear();
+        // Who walks there and what steams may have changed since, and that costs nothing to copy.
+        for (const char* what : {"steam.txt", "particles.txt", "people.txt"}) if (number == 1 && is_fresh) fs::copy_file(dir / what, out / what, fs::copy_options::overwrite_existing, error);
+        if (is_fresh) return error ? 1 : 0;
+        std::printf("making quarter %d of the town, once, in %s; that takes a few seconds\n", number, out.string().c_str());
+        std::fflush(stdout);
         town::in_a_world = true;
         if (number > 1) town::dice = Rng(2412 + 1000 * static_cast<uint64_t>(number));
     }

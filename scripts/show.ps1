@@ -49,9 +49,11 @@ if ($Scene -eq "land") {
     $world = "$folder/world.txt"
     if (Test-Path $person) { $lane = $person; $world = "$folder/world_person.txt" }
     $town = Join-Path $root "assets/models/town"
-    & "$tools/make_town.exe" --world $lane $town $folder 1
-    foreach ($number in 2, 3) { & "$tools/make_town.exe" --world (Join-Path $root "assets/models/night_alley/night_alley.gltf") $town $folder $number }
-    if ($LASTEXITCODE) { throw "the quarters for the world could not be made" }
+    foreach ($number in 1, 2, 3) {
+        if ($number -gt 1) { $lane = Join-Path $root "assets/models/night_alley/night_alley.gltf" }
+        & "$tools/make_town.exe" --world $lane $town $folder $number
+        if ($LASTEXITCODE) { throw "quarter $number for the world could not be made" }
+    }
     $options += @("--model", $world, "--flight", "$folder/walk.txt", "--set", "time_of_day=15.5", "--set", "day_of_year=170", "--set", "day_speed=0",
                   "--set", "clouds=0.3", "--set", "haze=0.2", "--set", "cloud_shadows=1", "--set", "wind=1", "--set", "exposure=1", "--set", "auto_exposure=1",
                   "--set", "bloom=0.05", "--set", "steam=1", "--set", "particles=1", "--set", "people=1")
