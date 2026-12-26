@@ -572,6 +572,12 @@ void check_farms(const ModelData& m, const RayScene& scene)
                 ray_all(scene, from, in, 0, 0.36f, hits);
                 if (hits.empty()) problem("there is no wall beside a {} at ({:.1f}, {:.1f}, {:.1f})", n.name, n.world[3].x, n.world[3].y, n.world[3].z);
             }
+            if (n.name.ends_with("door")) {             // nothing stands before it, and no daylight comes through between its boards
+                for (const float x : {-0.31f, -0.16f, 0.0f, 0.155f, 0.31f}) {
+                    const RayHit hit = ray_nearest(scene, vec3(n.world * glm::vec4(x, 0.30f, 1.0f, 1)), in, 0, 3);
+                    if (!hit.found || !itself(hit)) problem("a {} at ({:.1f}, {:.1f}) has something before it, or a gap", n.name, n.world[3].x, n.world[3].z);
+                }
+            }
             ++windows;
         }
     }

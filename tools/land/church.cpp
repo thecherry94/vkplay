@@ -86,6 +86,7 @@ int church_door()
                 kit.add("iron", bar({std::min(s * 0.09f, s * 0.17f), y - 0.035f, -0.455f}, {std::max(s * 0.09f, s * 0.17f), y + 0.085f, -0.446f}, 0, false));
             }
         }
+        kit.add("iron", bar({-0.85f, 0, -0.56f}, {0.85f, 3.45f, -0.52f}, 0, false));         // no daylight between its boards
         kit.add("iron", pipe({{0.10f, 1.02f, -0.45f}, {0.10f, 1.02f, -0.41f}, {0.14f, 0.96f, -0.40f}, {0.10f, 0.90f, -0.40f}, {0.06f, 0.96f, -0.40f}, {0.10f, 1.02f, -0.405f}}, 0.008f, 5));
         kit.add("sandstone", bar({-1.35f, -0.17f, -0.55f}, {1.35f, 0, 0.55f}, 0.014f, false)), kit.add("sandstone", bar({-1.65f, -0.9f, -0.2f}, {1.65f, -0.17f, 0.90f}, 0.014f, false));
     });
@@ -184,7 +185,7 @@ int iron_gate()                             // of two wings between two pillars,
     return once("iron gate", [](Kit& kit) {
         for (const float s : {-1.0f, 1.0f}) {
             kit.add("sandstone", bar({s * 1.18f - 0.23f, -0.6f, -0.23f}, {s * 1.18f + 0.23f, 1.62f, 0.23f}, 0.016f, false)), kit.add("sandstone", bar({s * 1.18f - 0.29f, 1.62f, -0.29f}, {s * 1.18f + 0.29f, 1.75f, 0.29f}, 0.02f, false));
-            kit.add("sandstone", finish(::turned({{0.13f, 1.74f, true}, {0.09f, 1.80f}, {0.17f, 1.95f}, {0.10f, 2.09f}, {0, 2.12f}}, 14, 2, 1, 1)), at(s * 1.18f, 0, 0));
+            kit.add("sandstone", finish(::turned({{0.13f, 1.74f, true}, {0.08f, 1.79f}, {0.14f, 1.85f}, {0.17f, 1.95f}, {0.14f, 2.05f}, {0.08f, 2.105f}, {0, 2.12f}}, 28, 4, 1, 1)), at(s * 1.18f, 0, 0));
             const mat4 hung = at(s * 0.94f, 0, 0) * turn_by(s > 0 ? 82.0f : -74.0f) * at(-s * 0.94f, 0, 0);      // both stand open, to the inside
             MeshData wing;
             for (const float y : {0.12f, 0.95f, 1.12f}) append(wing, bar({std::min(s * 0.03f, s * 0.94f), y, -0.012f}, {std::max(s * 0.03f, s * 0.94f), y + 0.035f, 0.012f}, 0, false));
@@ -324,7 +325,15 @@ void build_church(const Spot& s)
         }
         const mat4 by = at(middle.x, 0, middle.y) * turn_by(turn);
         kit.add("wall white", wall(half, -0.04f, top, holes, 1.8f, {rng.unit(), rng.unit()}), by);
-        plinth(kit, rng, half, -1.4f, 0.55f, by);
+        // The foot of the wall is open where there is a door.
+        float from = -half;
+        for (const In& i : in) {
+            if (i.hole.y > 0) continue;
+            const float to = i.hole.x - i.hole.w / 2;
+            plinth(kit, rng, (to - from) / 2, -1.4f, 0.55f, by * at((from + to) / 2, 0, 0));
+            from = i.hole.x + i.hole.w / 2;
+        }
+        plinth(kit, rng, (half - from) / 2, -1.4f, 0.55f, by * at((from + half) / 2, 0, 0));
     };
     const auto light = [&](float x, float y) { return In{church_window(), "church window", {x, y, kLight.x, kLight.y}}; };
     // The nave, with its door on the side of the sun, and the choir.

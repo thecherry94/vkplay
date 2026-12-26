@@ -162,6 +162,8 @@ const std::vector<Farm>& all_farms()
         const auto settle_at = [&](Farm f, vec2 edge, vec2 away) {
             f.spot = {{edge.x, mesh_height(edge), edge.y}, glm::degrees(std::atan2(-away.y, away.x))};
             f.right = f.spot.ground({1, 0}) - edge, f.back = f.spot.ground({0, 1}) - edge;
+            // Each kind has its door elsewhere, and a plan that is turned over keeps the houses as they are: so a house that looks at the way moves until its door is where the path ends.
+            for (Farm::Standing& h : f.houses) if (std::abs(std::remainder(h.turn + 90, 360.0f)) < 1 && !f.paths.empty()) h.at.y = (f.paths[0].low.y + f.paths[0].high.y) / 2 - kHouses[h.kind].door_at;
             for (const Farm::Standing& h : f.houses) f.built.push_back(around(h.at, h.turn, kHouses[h.kind].wide, kHouses[h.kind].deep));
             for (const Farm::Standing& b : f.barns) f.built.push_back(around(b.at, b.turn, kBarns[b.kind].wide, kBarns[b.kind].deep));
             list.push_back(f);

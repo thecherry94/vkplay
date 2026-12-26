@@ -269,7 +269,7 @@ void materials(bool of_a_tree)
                        {.name = "mortar", .color = vec3(0.42f, 0.40f, 0.36f), .roughness = 0.95f},
                        {.name = "roof red", .roughness = 0.85f, .base = "land_tiles.jpg", .normal = "land_tiles_n.jpg"},
                        {.name = "roof brown", .color = vec3(0.62f, 0.80f, 0.95f), .roughness = 0.85f, .base = "land_tiles.jpg", .normal = "land_tiles_n.jpg"},
-                       {.name = "roof slate", .color = vec3(0.12f, 0.13f, 0.145f), .roughness = 0.75f, .base = "land_slates.jpg", .normal = "land_slates_n.jpg"},
+                       {.name = "roof slate", .color = vec3(0.12f, 0.13f, 0.145f), .roughness = 0.92f, .base = "land_slates.jpg", .normal = "land_slates_n.jpg"},
                        {.name = "wood grey", .color = vec3(0.375f, 0.345f, 0.315f), .roughness = 0.88f, .base = "land_wood.jpg", .normal = "land_wood_n.jpg"},
                        {.name = "wood dark", .color = vec3(0.195f, 0.150f, 0.115f), .roughness = 0.86f, .base = "land_wood.jpg", .normal = "land_wood_n.jpg"},
                        {.name = "wood brown", .color = vec3(0.38f, 0.225f, 0.125f), .roughness = 0.75f, .base = "land_wood.jpg", .normal = "land_wood_n.jpg"},
