@@ -41,11 +41,14 @@ constexpr float kMostLean = 1.6f;       // of grass: all shares of lean_at toget
 // Between houses the gusts come again every 24 seconds, so there the clock has to begin anew at the end of such a round.
 float wind_clock(double clock, bool street) { return static_cast<float>(std::fmod(std::max(clock, 0.0), street ? 170 * 24.0 : 4096.0)); }
 
+// book-begin: which-wind
+// Flags in a street follow the steam beside them; where grass or trees bend, everything follows the wind of the land.
 Wind wind_of_scene(glm::vec2 street_gust, bool land, float strength, uint32_t mistake)
 {
     if (land || street_gust == glm::vec2(0) || mistake == kBreakOtherGust) return {.strength = strength};
     return {.way = glm::normalize(street_gust), .strength = strength, .street = 1};
 }
+// book-end: which-wind
 
 float gust_at(const Wind& wind, glm::vec2 place, float clock)
 {
