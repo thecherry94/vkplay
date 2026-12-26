@@ -5,6 +5,7 @@ module visible_surface;
 
 import aged;
 import clear;
+import surface_mark;
 import gbuffer;
 import leaves;
 import model_frame;
@@ -102,8 +103,9 @@ public GBufferTargets visible_surface(FrameData* frame, StoredInstance* object, 
     const MotionCamera camera = frame.motion;
     const float2 motion = motion_vector(p.from_camera, where_it_was(p.from_camera, camera, came), camera);
     GBufferTargets o = gbuffer_pack(s, p.plane, occlusion, emissive, motion);
-    if (leafy) o.light.a = leaf_mark(object.material_flags & 0xffffff);
-    if ((flags & kClear) != 0) o.light.a = kClearMark + float(object.material_flags & 0xffffff);
+    if ((flags & kClear) != 0) o.light.a = write_mark(kClearBody, material_of(object.material_flags));
+    else if (leafy) o.light.a = write_mark(kSkinless, material_of(object.material_flags));
+    else if (is_coarse(object.material_flags)) o.light.a = write_mark(kCoarse);
     return o;
 }
 // book-end: surface

@@ -133,6 +133,11 @@ foreach(mistake 536 537 538)
 endforeach()
 realtime_converges(leaves_behind 539)     # nobody sees it from the other side
 realtime_converges(bare 630)              # what is bare mirrors, in the shader for scenes without leaves
+# Round things from few triangles: nothing is lifted, everything is however high the sun stands, edges shaded round as well, and normals that are not
+# turned with their object. (783, what bends two ways is not lifted, changes one region by 1.5 % and hides in the noise. roundness_on_cpu finds it, and 785.)
+foreach(mistake 780 781 782 784)
+    realtime_converges(round ${mistake})
+endforeach()
 # Lamps, found by chance as the paths did before they had a list of them; and
 # the mistakes of lights.slang.
 realtime_converges(lamps by_chance)

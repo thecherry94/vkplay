@@ -38,6 +38,7 @@ enum class Mistake {
     RadianceKept,             // light is as dense inside of them as outside
     LeafOpaque,               // no light goes through leaves
     LeafUntinted,             // and what does has the colour of what comes back
+    NothingRound,             // the sun sees coarse meshes as their triangles are
     Count,
 };
 const char* mistake_name(Mistake mistake);

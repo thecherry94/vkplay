@@ -25,7 +25,7 @@ public bool solid_at(SceneRef data, uint instance, uint triangle, float2 bary)
     const float3 weights = float3(1 - bary.x - bary.y, bary.x, bary.y);
     float2 uv = 0;
     for (uint i = 0; i < 3; ++i) uv += weights[i] * load_uv(data, instance, 3 * triangle + i);
-    const Material m = load_material(data.materials + (data.instances[instance].material_flags & 0xffffff));
+    const Material m = load_material(data.materials + material_of(data.instances[instance].material_flags));
     // Rays traced side by side may hit different materials.
     const float alpha = textures[NonUniformResourceIndex(m.textures.x)].SampleLevel(uv, 0).a;
     return m.base_color.a * alpha >= m.params.w;
@@ -47,7 +47,7 @@ public Pane pane_at(SceneRef data, uint instance, uint triangle, float2 bary, fl
     for (uint i = 0; i < 3; ++i) corners[i] = to_world(s, load_position(data.vertices, s->first_vertex + data.indices[s->first_index + 3 * triangle + i]));
     const float3 across = cross(corners[1] - corners[0], corners[2] - corners[0]);
     const float cosine = abs(dot(across, direction)) / sqrt(max(dot(across, across) * dot(direction, direction), 1e-36));
-    const Material m = load_material(data.materials + (s->material_flags & 0xffffff));
+    const Material m = load_material(data.materials + material_of(s->material_flags));
     float3 tint = m.base_color.rgb;
     if (m.textures.x != 0) {
         const float3 weights = float3(1 - bary.x - bary.y, bary.x, bary.y);
@@ -72,7 +72,7 @@ public float3 clear_face_at(SceneRef data, uint instance, uint triangle, float t
     for (uint i = 0; i < 3; ++i) corners[i] = to_world(s, load_position(data.vertices, s->first_vertex + data.indices[s->first_index + 3 * triangle + i]));
     const float3 across = cross(corners[1] - corners[0], corners[2] - corners[0]);
     const float cosine = abs(dot(across, direction)) / sqrt(max(dot(across, across) * dot(direction, direction), 1e-36));
-    const Material m = load_material(data.materials + (s->material_flags & 0xffffff));
+    const Material m = load_material(data.materials + material_of(s->material_flags));
     if (mistake != kNoAbsorption) log_left += log(max(m.base_color.rgb, 1e-20)) * (100 * length(direction) * (front ? -t : t));
     return 1 - face_share(cosine, 1 / max(-m.emissive_metallic.a, 1), 0);       // from outside; inside it is the same share
 }

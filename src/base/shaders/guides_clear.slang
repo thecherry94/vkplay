@@ -3,6 +3,7 @@
 // the colours are those of both, as NVIDIA's guide allows; place and movement are those of
 // what one sees more of. Driven by base/guides.cpp.
 import clear;
+import surface_mark;
 import gbuffer;
 import guides_core;
 import motion;
@@ -63,7 +64,7 @@ float3 enters_water(float3 eye, float3 thing, float level, float n)
 void cs_guides_clear(uint3 id : SV_DispatchThreadID)
 {
     const uint2 pixel = id.xy + push.first;
-    if (any(id.xy >= push.size) || !(hdr[pixel].a >= kClearMark)) return;
+    if (any(id.xy >= push.size) || read_mark(hdr[pixel].a).kind != kClearBody) return;
     const ViewRays view = *push.view;
     const GSurface g = load_surface(pixel, view);
     if (!g.exists || shown_light[pixel].a < 0) return;      // behind a window pane

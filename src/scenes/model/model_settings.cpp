@@ -101,6 +101,7 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
         {"people", kYesNo, "whoever people.txt beside the model puts into the streets", &s.people},
         {"copies", {1, 1 << 20}, "the model so many times beside each other", &s.copies},
         {"share_triangles", {0, 3}, "in one piece for rays: 0 each object its own, 1 repeated ones once, 2 all once, 3 like 1 if there are many", &s.share_triangles},
+        {"round", kYesNo, "the sun sees round things of few triangles as if they were round", &s.round},
         {"compress_textures", kYesNo, "they take a quarter of the memory or less then", &s.compress_textures},
         {"impatient", kYesNo, "show new textures before they are compressed; if not said: in a window", &s.impatient},
 

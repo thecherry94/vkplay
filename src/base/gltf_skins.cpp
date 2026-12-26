@@ -90,6 +90,7 @@ std::string Skins::bend(const Skin& skin, uint32_t& primitive, bool copy)
         p.first_vertex = static_cast<uint32_t>(out.vertices.size());
         out.vertices.insert(out.vertices.end(), rest.begin(), rest.end());
     }
+    p.rise *= skin_scale(skin.now);
     if (skin.side < 0.0f) {
         // Turned inside out by its joints: the corners the other way
         // round, and front is front again for everybody.

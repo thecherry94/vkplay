@@ -8,6 +8,8 @@ import cloud_shade;
 import environment;
 import gbuffer;
 import leaves;
+import surface_mark;
+import roundness;
 import material_split;
 import model_frame;
 import pbr;
@@ -50,7 +52,8 @@ float2 ray_sample(uint2 pixel, uint ray, uint draw)
 // book-begin: sun-visibility
 // How much of the sun is visible from the surface: 0 to 1.
 // both_sides: of a leaf, which the sun may light from behind.
-float sun_visibility(GSurface g, uint2 pixel, bool both_sides = false)
+// lifted: how much further along the triangle's normal the rays start (roundness.slang).
+float sun_visibility(GSurface g, uint2 pixel, bool both_sides = false, float lifted = 0)
 {
     const FrameData frame = *push.frame;
     const uint mistake = frame.options.z;
@@ -69,13 +72,13 @@ float sun_visibility(GSurface g, uint2 pixel, bool both_sides = false)
     if (mistake == kOffset2mm) offset = 0.002;
     if (mistake == kNoOffset) offset = 0;
     const float start = mistake == kStart5cm ? 0.05 : mistake == kStart1cm ? 0.01 : 0;
-    const float3 origin = g.position + n * offset;
+    const float3 origin = g.position + n * (offset + lifted);
 
     const uint count = clamp(frame.options.y, 1, 64);
     uint reached = 0;
     for (uint i = 0; i < count; ++i) {
         const float3 direction = radius > 0 ? towards_sun(centre, radius, ray_sample(pixel, i, frame.options.w)) : centre;
-        const bool turned_away = dot(n, direction) <= 0;
+        const bool turned_away = dot(n, direction) <= 0 && !(lifted > 0);
         if (turned_away && mistake != kTurnedAwayLit) continue;
         if (mistake == kNoRays || turned_away || !ray_blocked(world, push.scene, origin, direction, start, 1e9, kEverything)) ++reached;
     }
@@ -131,6 +134,8 @@ float3 surroundings(float3 d, float blur)
 }
 // book-end: surroundings
 
+float lifted(GSurface g, uint2 pixel) { return lifted_for_sun(g, read_mark(hdr[pixel].a), push.frame.to_sun.xyz, push.frame.options.z); }
+
 // Light leaving the surface towards v.
 float3 reflected_light(GSurface g, float3 v, uint2 pixel)
 {
@@ -147,7 +152,7 @@ float3 reflected_light(GSurface g, float3 v, uint2 pixel)
         float3 back = v;
         leaf_side(side.surface, side.geometric_normal, back, leaf, dot(g.geometric_normal, l) < 0);
         light = brdf(side.surface, back, l) * sunlight_on(push.frame.shade, push.frame.sun_light.rgb, g.position) * (saturate(dot(side.surface.n, l)) * sun_visibility(g, pixel, push.frame.options.z != kLeafSunBefore));
-    } else if (facing > 0 && sun_shines(push.frame.shade, push.frame.sun_light.rgb)) light = brdf(s, v, l) * sunlight_on(push.frame.shade, push.frame.sun_light.rgb, g.position) * (facing * sun_visibility(g, pixel));
+    } else if (facing > 0 && sun_shines(push.frame.shade, push.frame.sun_light.rgb)) light = brdf(s, v, l) * sunlight_on(push.frame.shade, push.frame.sun_light.rgb, g.position) * (facing * sun_visibility(g, pixel, false, lifted(g, pixel)));
 
     // The surroundings: light from everywhere, approximated in parts: mirrored,
     // mirrored by several facets, scattered inside.
@@ -176,7 +181,7 @@ float3 debug_view(GSurface g, uint2 pixel, uint view)
         case 4: return g.surface.metallic.xxx;
         case 5: return g.occlusion.xxx;
         case 6: return g.geometric_normal * 0.5 + 0.5;
-        default: return sun_visibility(g, pixel).xxx;
+        default: return sun_visibility(g, pixel, false, lifted(g, pixel)).xxx;
     }
 }
 
