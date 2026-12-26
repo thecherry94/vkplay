@@ -154,6 +154,19 @@ So by day both shaders go over the whole picture, one after the other, and each 
 
 Both are right on average, so between them there is no edge in the light, at most one in the noise. When does it start? As soon as daylight on the ground is 30 times what the brightest lamp glows with. Flames are the exception. No ray can hit them, so chance never finds them, and as long as something burns the old shader does all.
 
+| by day, 1920x1080, `quality=3`, RTX 3080 | one shader | two |
+|---|---|---|
+| town, the walk along the long street | 6.51 ms | 6.07 |
+| town, before the arcade | 6.15 ms | 5.75 |
+| lane | 6.03 ms | 5.67 |
+| meadow | 8.69 ms | 8.38 |
+| edge of the town in the open land | 7.51 ms | 6.79 |
+
+These are medians of three rounds, and a round alone may be 0.2 ms off. About 0.1 ms of the gain does not stand in the pass "paths" at all, but in "clouds". The clouds are sent off just before the paths and nobody waits for them, so both share the card, and how long the one takes depends on what the other leaves it. Why this shader leaves more was not looked into.
+
+**To and fro.** Clouds pass, and at the hour of the threshold each of them may switch the second shader off and on again. That would be a fault to be seen, if one of the two were brighter or calmer than the other. It is harmless only because neither is. Both are right on average, and at 19:06, just above the threshold, a film along the street has a [noise](06-judging-moving-pictures.md) of 7.34 with one shader and 7.42 with
+two, with 0.08 between one film and the next. Films in which the shader changes halfway are as calm as those in which it does not (2.41 in the street at noon, 2.69 before the arcade).
+
 This is where the list matters most. A filter can calm noise, but not light
 that one pixel in many meets by chance. That is what
 [swims](06-judging-moving-pictures.md#the-details).
@@ -493,6 +506,8 @@ How much for a metal that is so smooth that q = 50? And what changes with eight 
 
 **3. Seldom, but how seldom?** Lamps bring 2 to a place in the open where daylight brings 8,000. With which chance does one ask there? By how much is a single answer weighed? And at which strength of daylight does everybody ask again?
 
+**4. Who gets this pixel?** It is noon in the town, and the brightest lamp glows with 14.1. Which of the two shaders lights the pavement, a shop's floor two metres behind the window, and the step half a metre under a balcony? And which one at a daylight of 400?
+
 ### Answers
 
 **1.** For the wall 16 / (16 + 0.1) = 99.4 %: the ray to the lamp decides nearly alone. For the metal 16 / (16 + 2500) = 0.6 %: there the bounce does. With eight candidates p counts eight times, 32. The wall does not care, and for the metal the share of the list rises to 29 %.
@@ -500,6 +515,9 @@ How much for a metal that is so smooth that q = 50? And what changes with eight 
 **2.** Exactly as it should. The only lamp is a panel of two equal triangles, so they *are* equally likely. A test needs a scene in which the mistake matters. That is why `lamps` has a strong one, a weak one, a stretched one and one with a picture.
 
 **3.** A thousandth of 8,000 is 8, and 2 / 8 = 0.25: every fourth time, and what is found counts four times. At a daylight of 2,000 the thousandth is 2, and from there down everybody asks. In June that is at about six in the evening.
+
+**4.** Pavement: the one without the list, nothing is above it. The floor in the shop: the one with the list, since it lies in a room. The step: the one without. Half a metre under an edge most of the sky is still seen from there, and the border lies at one metre. At a daylight of 400 there is only one shader, for everything: 30 · 14.1 = 423, and that is more.
+
 
 ## Further reading
 
