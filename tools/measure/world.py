@@ -5,7 +5,7 @@
     python tools/measure/world.py all=build/linux-release less=build/linux-release:some_setting=1 --way flight
 
 Each version is NAME=FOLDER[:setting,...], as in passes.py. The world is made by scripts/show.sh world (or show.ps1), once. The ways lie
-beside it: walk.txt from the lane into the meadow, 2 metres a second; drive.txt by car, 108 km/h; flight.txt low over everything, 360 km/h.
+beside it: walk.txt out of the town into the meadow, 2 metres a second; drive.txt by car, 108 km/h; flight.txt low over everything, 360 km/h.
 Printed for each way are the median, the time that 95 of 100 frames stay below, and the slowest frame with its number, for the graphics card and by
 the clock. The clock also sees a frame in which the processor waits for something. A single slow frame that is another one in each round is the
 computer or the heat of the card; one that comes back is ours. "MiB" is all of the card's memory that the program has taken, in the last frame and at most.
