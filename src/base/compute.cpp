@@ -5,6 +5,9 @@
 #include "base/shader.h"
 #include "base/shader_stats.h"
 
+#include <algorithm>
+#include <chrono>
+
 static bool make(Gpu& gpu, const char* shader_file, const char* entry, VkPipelineLayout layout, VkPipeline& out, uint32_t constant)
 {
     VkShaderModule module = VK_NULL_HANDLE;
@@ -43,4 +46,29 @@ bool compute_pipeline_create(Gpu& gpu, const char* shader_file, const char* entr
         return true;
     }
     return make(gpu, shader_file, entry, layout, out, constant);
+}
+
+bool SoonPipelines::there(Gpu& gpu, VkPipelineLayout layout, const std::vector<Wanted>& wanted, bool patient)
+{
+    if (made_.empty() && !making_.valid()) {
+        making_ = std::async(std::launch::async, [&gpu, layout, wanted] {
+            std::vector<VkPipeline> made(wanted.size(), VK_NULL_HANDLE);
+            for (size_t i = 0; i < wanted.size(); ++i) {
+                if (!compute_pipeline_create(gpu, wanted[i].file, wanted[i].entry, layout, made[i], wanted[i].constant)) log_error("no pipeline for '{}' of {}, going on without", wanted[i].entry, wanted[i].file);
+            }
+            return made;
+        });
+    }
+    if (making_.valid()) {
+        if (!patient && making_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return false;
+        made_ = making_.get();
+    }
+    return std::ranges::all_of(made_, [](VkPipeline p) { return p != VK_NULL_HANDLE; });
+}
+
+void SoonPipelines::destroy(Gpu& gpu)
+{
+    if (making_.valid()) made_ = making_.get();
+    for (VkPipeline pipeline : made_) if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
+    made_.clear();
 }

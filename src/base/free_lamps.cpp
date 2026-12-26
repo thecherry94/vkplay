@@ -159,14 +159,14 @@ bool lists_create(Gpu& gpu, FreeLampsPass& pass)
     return true;
 }
 
+// False: not yet, or never.
 bool cells_create(Gpu& gpu, FreeLampsPass& pass)
 {
-    if (pass.cells_pipeline) return true;
     const VkBufferUsageFlags usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
-    return buffer_create(gpu, kFreeBlocks * sizeof(FreeBlock), usage, false, pass.blocks) && buffer_create(gpu, kAllFreeCells * sizeof(FreeCell), usage, false, pass.cells) &&
-           pipeline_layout_create(gpu, {}, VK_SHADER_STAGE_COMPUTE_BIT, sizeof(CellsPush), pass.layout) &&
-           compute_pipeline_create(gpu, "free_cells.spv", "cs_free_blocks", pass.layout, pass.blocks_pipeline) &&
-           compute_pipeline_create(gpu, "free_cells.spv", "cs_free_cells", pass.layout, pass.cells_pipeline);
+    return (pass.blocks.buffer || buffer_create(gpu, kFreeBlocks * sizeof(FreeBlock), usage, false, pass.blocks)) &&
+           (pass.cells.buffer || buffer_create(gpu, kAllFreeCells * sizeof(FreeCell), usage, false, pass.cells)) &&
+           (pass.layout || pipeline_layout_create(gpu, {}, VK_SHADER_STAGE_COMPUTE_BIT, sizeof(CellsPush), pass.layout)) &&
+           pass.shaders.there(gpu, pass.layout, {{"free_cells.spv", "cs_free_blocks"}, {"free_cells.spv", "cs_free_cells"}}, pass.patient);
 }
 
 }   // namespace
@@ -176,9 +176,7 @@ void free_lamps_destroy(Gpu& gpu, FreeLampsPass& pass)
     for (GpuBuffer& list : pass.lists) buffer_destroy(gpu, list);
     buffer_destroy(gpu, pass.blocks);
     buffer_destroy(gpu, pass.cells);
-    for (VkPipeline pipeline : {pass.blocks_pipeline, pass.cells_pipeline}) {
-        if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
-    }
+    pass.shaders.destroy(gpu);
     if (pass.layout) vkDestroyPipelineLayout(gpu.device, pass.layout, nullptr);
     pass = {};
 }
@@ -209,7 +207,7 @@ FreeLampsRef free_lamps_draw(Gpu& gpu, FreeLampsPass& pass, VkCommandBuffer cmd,
     ref.cells = pass.cells.address;
     const CellsPush push = {ref, pass.blocks.address, mistake, 0};
     compute_barrier(cmd);                       // the frame before still reads them
-    for (const auto& [pipeline, groups] : {std::pair(pass.blocks_pipeline, kFreeBlocks / 64), std::pair(pass.cells_pipeline, kFreeBlocks)}) {
+    for (const auto& [pipeline, groups] : {std::pair(pass.shaders[0], kFreeBlocks / 64), std::pair(pass.shaders[1], kFreeBlocks)}) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
         vkCmdPushConstants(cmd, pass.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
         vkCmdDispatch(cmd, groups, 1, 1);

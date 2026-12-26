@@ -3,6 +3,7 @@
 // extensions, warnings. On small files written here, honest and hostile.
 #include "base/model.h"
 #include "base/accel_plan.h"
+#include "base/file_lamps.h"
 #include "base/load_warnings.h"
 #include "base/log.h"
 #include "base/mesh.h"
@@ -505,6 +506,22 @@ static void test_lamps()
     // What glows on its node, or hangs on it, is its body; what does not glow is none, and neither is what hangs beside it.
     CHECK(lamps(spot, "{" + lit(0) + R"(,"mesh":0,"children":[1]},{"mesh":0},{"mesh":0})", "0,2").load(m) && m.lamps[0].body && m.nodes.size() == 3 && m.nodes[0].body == 0.05f && m.nodes[1].body == 0.05f && m.nodes[2].body == 0.0f);
     CHECK(lamps(spot, "{" + lit(0) + R"(,"mesh":0})", "0", "{}").load(m) && !m.lamps[0].body);
+    // One that hangs on something that moves: it goes along, although neither has a mesh. Keys at 0 and 1 s, from x = 0 to 2.
+    File moves = lamps(bulb, R"({"children":[1]},{"translation":[0,3,0],)" + lit(0) + R"(},{"mesh":0})", "0,2");
+    const int times = moves.floats({0, 1}, 1), places = moves.floats({0, 0, 0, 2, 0, 0}, 3);
+    moves.top += std::format(R"("animations":[{{"samplers":[{{"input":{},"output":{}}}],"channels":[{{"sampler":0,"target":{{"node":0,"path":"translation"}}}}]}}],)", times, places);
+    CHECK(moves.load(m) && m.lamps.size() == 1 && m.lamps[0].moving != kNoNode && m.lamps[0].moving < m.animation.nodes.size());
+    std::vector<NodePose> poses;
+    std::vector<glm::mat4> worlds;
+    FileLamps file = {m.lamps, {}};
+    FreeLamps there;
+    for (const double time : {0.0, 0.5, 0.75}) {
+        animation_worlds(m.animation, time, poses, worlds);
+        file_lamps_play(file, worlds, true, there);
+        CHECK(there.lamps.size() == 1 && close_to(there.lamps[0].place, {2 * static_cast<float>(time), 3, 0}));
+    }
+    file_lamps_play(file, worlds, false, there);
+    CHECK(there.lamps.empty());
     // Damaged ones, and those that are no lamps.
     const std::string node = "{" + lit(0) + R"(},{"mesh":0})";
     CHECK(lamps(R"({"type":"directional","name":"sun"})", node, "0,1").load(m) && m.lamps.empty() && says("the sun is a setting"));

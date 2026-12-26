@@ -9,6 +9,7 @@
 #pragma once
 
 #include "base/buffer.h"
+#include "base/compute.h"
 #include "base/gpu.h"
 #include "base/handle.h"
 
@@ -108,7 +109,8 @@ static_assert(sizeof(FreeLampsRef) == 64);
 
 struct FreeLampsPass {
     VkPipelineLayout layout = VK_NULL_HANDLE;
-    VkPipeline blocks_pipeline = VK_NULL_HANDLE, cells_pipeline = VK_NULL_HANDLE;
+    SoonPipelines shaders;              // for the blocks and for the cells
+    bool patient = true;                // wait for them, so that every run has the same pictures. A window does not, and has the first few lamps until then
     GpuBuffer lists[kFramesInFlight];   // FreeLampData and FreeSlot for each lamp
     GpuBuffer blocks, cells;            // only once there have been more than a few
 };

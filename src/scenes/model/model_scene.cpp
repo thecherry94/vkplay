@@ -294,7 +294,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     // reference unless it says otherwise. Real-time paths are always meant to
     // be fast, except where their mean is held against the reference.
     fast_by_itself_ = init.interactive;
-    realtime_.patient = !settings_.impatient.value_or(init.interactive);
+    realtime_.patient = free_pass_.patient = air_.fog.patient = !settings_.impatient.value_or(init.interactive);
     fast_built_ = {true, true, fast_worth_it(gpu.rays_before_ada)};   // all of it can still be made
 
     std::filesystem::path file;

@@ -145,11 +145,10 @@ bool fog_create(Gpu& gpu, VkDescriptorSetLayout textures, Fog& out)
            compute_pipeline_create(gpu, "fog.spv", "cs_apply", out.layout, out.apply);
 }
 
-// Everything that beams need, when the first of them appears. False: there are none, and the log says why.
+// Everything that beams need, when the first of them appears. False: not yet, or never, and then the log says why.
 static bool beams_create(Gpu& gpu, Fog& fog)
 {
-    if (!fog.find_beams && !(compute_pipeline_create(gpu, "beams.spv", "cs_beams", fog.layout, fog.find_beams) && compute_pipeline_create(gpu, "beams.spv", "cs_beams_small", fog.layout, fog.find_beams_small) &&
-                             compute_pipeline_create(gpu, "beams.spv", "cs_beams_seen", fog.layout, fog.beams_seen) && compute_pipeline_create(gpu, "beams.spv", "cs_beams_mix", fog.layout, fog.beams_mix))) return false;
+    if (!fog.beam_shaders.there(gpu, fog.layout, {{"beams.spv", "cs_beams"}, {"beams.spv", "cs_beams_small"}, {"beams.spv", "cs_beams_seen"}, {"beams.spv", "cs_beams_mix"}}, fog.patient)) return false;
     if (fog.beams.image) return true;
     bool ok = true;
     for (GpuImage* image : {&fog.beams, &fog.seen[0], &fog.seen[1]}) {
@@ -178,7 +177,8 @@ void fog_destroy(Gpu& gpu, Fog& fog)
     for_each_image(fog, [&](GpuImage& image) { image_destroy(gpu, image); });
     for (GpuImage* image : {&fog.beams, &fog.seen[0], &fog.seen[1]}) image_destroy(gpu, *image);
     for (GpuBuffer& frame : fog.frames) buffer_destroy(gpu, frame);
-    for (VkPipeline pipeline : {fog.find_beams, fog.find_beams_small, fog.beams_seen, fog.beams_mix, fog.scatter, fog.scatter_small, fog.remember, fog.blur, fog.apply}) {
+    fog.beam_shaders.destroy(gpu);
+    for (VkPipeline pipeline : {fog.scatter, fog.scatter_small, fog.remember, fog.blur, fog.apply}) {
         if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
     }
     if (fog.layout) vkDestroyPipelineLayout(gpu.device, fog.layout, nullptr);
@@ -235,7 +235,7 @@ void fog_trace(Gpu& gpu, Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers
              {{kTo, &fog.found[fog.newest], true}}, s.small_groups && s.mistake != kBreakFogRowsMissing ? 4 : 8);
     if (fog.has_beams) {
         if (new_images) for (const GpuImage* image : {&fog.beams, &fog.seen[0], &fog.seen[1]}) image_to_general(cmd, *image);
-        fog_pass(fog, cmd, s.small_groups ? fog.find_beams_small : fog.find_beams, size, fog_bands(size, true), 0, {{kBeams, &fog.beams, true}}, s.small_groups ? 4 : 8);
+        fog_pass(fog, cmd, fog.beam_shaders[s.small_groups ? 1 : 0], size, fog_bands(size, true), 0, {{kBeams, &fog.beams, true}}, s.small_groups ? 4 : 8);
     }
     gpu_timer_end(timers, cmd, timer);
 }
@@ -255,7 +255,7 @@ void fog_draw(Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, c
     fog_pass(fog, cmd, fog.remember, size, everything, 0,
              {{kFound, &fog.found[now]}, {kPastFound, &fog.found[past]}, {kPastMean, &fog.mean[past]}, {kTo, &fog.mean[now], true}});
     const std::initializer_list<PassImage> beams = {{kBeams, &fog.beams, true}, {kSeenNow, &fog.seen[now], true}, {kSeenBefore, &fog.seen[past]}};
-    if (fog.has_beams) fog_pass(fog, cmd, fog.beams_seen, size, everything, 0, beams);
+    if (fog.has_beams) fog_pass(fog, cmd, fog.beam_shaders[2], size, everything, 0, beams);
     compute_barrier(cmd);
     const GpuImage* found = &fog.mean[now];
     for (uint32_t i = 0; i < fog.passes; ++i) {
@@ -269,7 +269,7 @@ void fog_draw(Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, c
     fog_pass(fog, cmd, fog.apply, hdr.extent, picture, 0, {{kFrom, found}});
     compute_barrier(cmd);
     if (fog.has_beams) {
-        fog_pass(fog, cmd, fog.beams_mix, hdr.extent, picture, 0, beams);
+        fog_pass(fog, cmd, fog.beam_shaders[3], hdr.extent, picture, 0, beams);
         compute_barrier(cmd);
     }
     gpu_timer_end(timers, cmd, timer);

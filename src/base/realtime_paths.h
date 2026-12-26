@@ -6,6 +6,7 @@
 // realtime_compose.slang. How right it is, pathtracer.h can tell.
 #pragma once
 
+#include "base/compute.h"
 #include "base/buffer.h"
 #include "base/gbuffer.h"
 #include "base/image.h"
@@ -184,8 +185,9 @@ struct RealtimePaths {
     std::map<uint32_t, SoonShaders> soon;                        // those with free lamps, while they are being made
     bool two_shaders = false;                                    // in the frame before
     bool patient = true;                                         // wait for them, so that every run has the same pictures. A window does not
-    std::map<uint32_t, VkPipeline> free_light;                   // by those features that it asks for
-    VkPipeline compose = VK_NULL_HANDLE, lay_over = VK_NULL_HANDLE;     // the second once it is asked for
+    std::map<uint32_t, SoonPipelines> free_light;                // by those features that it asks for: free_light.slang, and cs_lay_over
+    uint32_t light_features = 0;                                 //   and those of this frame
+    VkPipeline compose = VK_NULL_HANDLE;
     bool lays_over = false;                // this frame does
     VkPipeline first_mirrors = VK_NULL_HANDLE, shrink_mirrors = VK_NULL_HANDLE;
     VkSampler between = VK_NULL_HANDLE;

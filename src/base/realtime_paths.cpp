@@ -112,19 +112,15 @@ TraceShaders trace_shaders(Gpu& gpu, RealtimePaths& paths, uint32_t& features, b
     return paths.trace[features];
 }
 
-// The light of free lamps on what one sees. Its shader is small: made in some milliseconds, whenever the first of them appears.
+// The light of free lamps on what one sees, and what lays it over the picture. The features that the first of these shaders asks for.
 constexpr uint32_t kFreeLightAsks = kSmallGroups | kPanesInShader | kClearInShader | kLeavesInShader | kBareInShader;
-VkPipeline free_light_pipeline(Gpu& gpu, RealtimePaths& paths, uint32_t features)
+bool free_light_there(Gpu& gpu, RealtimePaths& paths, uint32_t features)
 {
     features &= kFreeLightAsks;
-    const auto [found, fresh] = paths.free_light.try_emplace(features, VkPipeline(VK_NULL_HANDLE));
-    if (fresh && !compute_pipeline_create(gpu, "free_light.spv", (features & kSmallGroups) != 0 ? "cs_free_light_small" : "cs_free_light", paths.layout, found->second, features)) {
-        log_warn("real-time paths: no shader for lamps that come and go: they light nothing that one sees directly");
-    }
-    return found->second;
+    return paths.free_light[features].there(gpu, paths.layout, {{"free_light.spv", (features & kSmallGroups) != 0 ? "cs_free_light_small" : "cs_free_light", features}, {"realtime_compose.spv", "cs_lay_over"}}, paths.patient);
 }
 
-// Their images, and what fills the last of them.
+// Their images.
 bool free_images_there(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, bool apart)
 {
     LightSignals& s = paths.signals;
@@ -133,7 +129,7 @@ bool free_images_there(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, bool
         if (!image_create(gpu, {.extent = s.diffuse_light.extent, .format = kHdrFormat, .usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT}, *image)) return false;
         image_to_general(cmd, *image);
     }
-    return !apart || paths.lay_over || compute_pipeline_create(gpu, "realtime_compose.spv", "cs_lay_over", paths.layout, paths.lay_over);
+    return true;
 }
 
 bool make_open_sky(Gpu& gpu, const RealtimePaths& paths, uint32_t features, OpenSkyShaders& out)
@@ -297,8 +293,8 @@ void realtime_paths_destroy(Gpu& gpu, RealtimePaths& paths)
     for (const auto& [features, t] : paths.trace) {
         for (VkPipeline pipeline : {t.paths, t.mirrors, t.find_panes, t.panes, t.clear, t.pool}) if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
     }
-    for (const auto& [features, pipeline] : paths.free_light) if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
-    for (VkPipeline pipeline : {paths.compose, paths.lay_over, paths.first_mirrors, paths.shrink_mirrors}) {
+    for (auto& [features, shaders] : paths.free_light) shaders.destroy(gpu);
+    for (VkPipeline pipeline : {paths.compose, paths.first_mirrors, paths.shrink_mirrors}) {
         if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
     }
     if (paths.between) vkDestroySampler(gpu.device, paths.between, nullptr);
@@ -347,11 +343,14 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     RealtimeSettings s = settings;
     if (scene.lights.count == 0) s.light_candidates = s.later_candidates = 0;   // before they are counted
     s.panes = scene.panes && out.pane.image;
-    s.free_lamps = scene.lights.free.count > 0 && free_images_there(gpu, paths, cmd, s.free_apart);
+    s.free_lamps = scene.lights.free.count > 0;
+    // Until everything is there for them, it is as if they were not.
+    s.free_lamps = s.free_lamps && free_light_there(gpu, paths, realtime_features(s, scene, false)) && free_images_there(gpu, paths, cmd, s.free_apart);
     paths.lays_over = s.free_lamps && s.free_apart;
     s = realtime_settings_checked(s, extent);
     collect_counters(gpu, paths, slot);
     uint32_t features = realtime_features(s, scene, out.lost_light.image != VK_NULL_HANDLE);
+    paths.light_features = features & kFreeLightAsks;           // before anything is left out of them
     const TraceShaders trace = trace_shaders(gpu, paths, features, scene.water != 0);
     const OpenSkyShaders* open_sky = nullptr;
     if ((features & kLampsInShader) != 0 && (s.lamps_by_chance == 2 || (s.lamps_by_chance == 1 && scene.rain.squares != 0))) open_sky = open_sky_shaders(gpu, paths, features);
@@ -487,9 +486,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
         vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, paths.layout, 1, 1, &moved);
     }
     // Lamps that come and go, on what one sees: few rays, sent off before the many. Nobody waits for them until the picture is put together.
-    if (s.free_lamps) {
-        if (const VkPipeline lamps = free_light_pipeline(gpu, paths, features)) within({{{0, 0}, extent}}, lamps, group_rows);
-    }
+    if (s.free_lamps) within({{{0, 0}, extent}}, paths.free_light[paths.light_features][0], (paths.light_features & kSmallGroups) != 0 ? 4 : 8);
     const bool coloured_sun = panes && glm::any(glm::greaterThan(glm::vec3(light.sun_light), glm::vec3(0.0f)));
     // Of two that share the picture each leaves the other's pixels alone (others_business), so they need not wait for each other either.
     std::vector<VkPipeline> pipelines = {trace.paths, trace.mirrors};
@@ -529,7 +526,7 @@ const GpuImage* realtime_lay_over(RealtimePaths& paths, VkCommandBuffer cmd, uin
                                 {kPane, paths.signals.pane.image ? &paths.signals.pane : &paths.signals.mirror_direct, true}};
     pass_images_push(cmd, paths.layout, images);
     const PathsPush push = {paths.frames[slot].address, 0, 0};
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, paths.lay_over);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, paths.free_light[paths.light_features][1]);
     vkCmdPushConstants(cmd, paths.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
     vkCmdDispatch(cmd, (extent.width + 7) / 8, (extent.height + 7) / 8, 1);
     compute_barrier(cmd);

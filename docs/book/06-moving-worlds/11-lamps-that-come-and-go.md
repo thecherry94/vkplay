@@ -81,7 +81,26 @@ Only whether something stands in the beam is still a question for a ray, one for
 
 {{figure: figures/06-beam.png}}
 
-**Late light on surfaces.** @@
+**Late light on surfaces.** The light of these lamps is worked out for this very frame, and has nearly no noise in it. And yet the light of a car that drives past at 12 m/s lies two metres behind the car. It is not our light that is late, but the [network that removes the noise](../05-real-time/07-ray-reconstruction.md). It keeps what it has shown before, and mixes in
+what is new. That is how it gets calm, and it cannot know that this light needs no calming. Better light does not help: we gave it light without any noise, and it was as late.
+
+There is a door past it. The network takes a second picture, meant for things such as smoke, which it only enlarges and lays over its own. If alpha is 0 there, it is added. So the two lamps that are brightest at a surface can go that way, `--set lamps_apart=1`. What has bounced, and all other lamps, go the usual way.
+
+| frames late | the usual way | past the denoiser |
+|---|---|---|
+| a car at 12 m/s | @@ | @@ |
+| a torch in the hand of somebody who walks | @@ | @@ |
+| 20 lamps that wander at 2 m/s | 12.5 | 2.8 |
+
+Whoever goes past the denoiser has to do without it. Two things are left to do by hand.
+
+*The edge of soft shadows* is a matter of chance: one ray for each pixel ends at a random point of the ball. So the pixel asks 24 neighbours on the same surface, as far away as the edge is wide. How wide that is, it knows from whoever close by was in the shadow, and how far away the thing was that threw it. Nothing is remembered, so nothing is late. No edge is made sharper than about a
+pixel, because this picture is a quarter of the pixels, and is enlarged as it is: a harder edge would show steps.
+
+*From two lamps to three.* Say a lamp is second today and third tomorrow, because another one has overtaken it. Its light would leave one way and take the other from one frame to the next. The network shows new light late and old light for too long, so the place would flicker each time. Hence the border is soft. The closer the third lamp comes to the second, the more of the second one's light goes the usual way. Where they are as bright
+as each other, it all does, for both, and nothing happens when they change places.
+
+What does the sharpness cost? The picture that is laid over has a quarter of the pixels, and the network adds nothing to it. While the light moves nobody sees that. When it rests, asphalt in the beam is a little coarser than next to it. That is why it is a switch.
 
 ## In our code
 

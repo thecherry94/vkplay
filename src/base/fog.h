@@ -11,6 +11,7 @@
 // lamps light it only as far as they are in the scene's light list.
 #pragma once
 
+#include "base/compute.h"
 #include "base/gbuffer.h"
 #include "base/gpu.h"
 #include "base/gpu_timers.h"
@@ -103,7 +104,8 @@ struct Fog {
     GpuImage blurred[2];
     // The beams of free lamps (shaders/beams.slang): their light, and how much of it gets there, taking turns. They exist once there has been one.
     GpuImage beams, seen[2];
-    VkPipeline find_beams = VK_NULL_HANDLE, find_beams_small = VK_NULL_HANDLE, beams_seen = VK_NULL_HANDLE, beams_mix = VK_NULL_HANDLE;
+    SoonPipelines beam_shaders;                     // to find them, the same in small groups, to remember what is seen, to mix them in
+    bool patient = true;                            // wait for these, so that every run has the same pictures. A window does not
     bool has_beams = false, had_beams = false;      // in this frame, and in the one before
     uint32_t newest = 0;
     const GpuImage* light = nullptr;    // the finished one of the last fog_draw: one of the images above, readable by compute shaders
