@@ -110,8 +110,8 @@ void meadow()
     Rng rng(21);
     // Each kind in a few squares: close up, near, from twelve metres on, further, far.
     struct Fine { float size, density; Look look; int different; };
-    static constexpr Fine fines[] = {{1, 1, Look::Close, 3}, {1, 1, Look::Near, 3}, {1, 0.55f, Look::Near, 2}, {4, 0.30f, Look::Far, 2}, {8, 0.075f, Look::Far, 1}};
-    constexpr int kOneMetre = 2, kDetails = 5;      // the last of those that are one metre wide
+    static constexpr Fine fines[] = {{1, 1, Look::Close, 3}, {1, 1, Look::Near, 3}, {1, 0.55f, Look::Near, 2}, {2, 0.42f, Look::Far, 2}, {4, 0.30f, Look::Far, 2}, {8, 0.075f, Look::Far, 1}};
+    constexpr int kOneMetre = 2, kDetails = 6;      // the last of those that are one metre wide
     std::vector<int> made[kDetails][6];
     for (int d = 0; d < kDetails; ++d) {
         for (int k = 0; k < 6; ++k) {
@@ -152,7 +152,7 @@ void meadow()
         for (float z = low.y; z < high.y; z += 8) {
             for (float x = low.x; x < high.x; x += 8) {
                 const float away = from_ways({x + 4, z + 4});
-                fill(fill, away > 66 ? 4 : away > 30 ? 3 : kOneMetre, {x, z}, 8, grows);
+                fill(fill, away > 66 ? 5 : away > 30 ? 4 : kOneMetre, {x, z}, 8, grows);
             }
         }
     };

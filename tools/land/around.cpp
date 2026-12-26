@@ -78,6 +78,11 @@ void hedge(vec2 from, vec2 to, float high)
         p.scale = {length / 1.5f, high / 1.35f * rng.in(0.97f, 1.03f), 1};
         stand("clipped hedge", hedge_piece(static_cast<int>(rng.next() % 3)), p);
     });
+    const vec2 way = glm::normalize(to - from);
+    for (const float s : {-1.0f, 1.0f}) {
+        const vec2 at = (s < 0 ? from : to) + s * 0.10f * way;
+        stand("clipped hedge", hedge_piece(kHedgeEnd), {.at = on_ground(at), .turn = turned(glm::degrees(std::atan2(-s * way.y, s * way.x))), .scale = {1, high / 1.35f, 1}});
+    }
     grass_below(from, to, rng);
 }
 

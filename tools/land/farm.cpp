@@ -71,7 +71,7 @@ Farm yard_with_barn(int house, int barn)
             .gravel = {{{0, -10.4f}, {25.5f, 2.6f}}, {{19.4f, -11.5f}, {33, 7}}, {{18, -19}, {25.5f, -8}}}, .paths = {{{0.8f, 9.28f}, {3.3f, 10.12f}}, {{7.58f, 2}, {8.42f, 4.9f}}}, .gardens = {{{3, 4.6f}, {13, 14.8f}}},
             .ways = {{{0, -3.4f}, {13, -3.4f}}, {{13, -3.4f}, {24.5f, -5.5f}}, {{13, -3.4f}, {21, 1.5f}}, {{21, 1.5f}, {33, 5}}, {{12.35f, -11}, {12.35f, -4}}, {{13.35f, -9.7f}, {20.5f, -10}}, {{20.5f, -10}, {23, -8}}, {{0.8f, 9.7f}, {8, 9.7f}}, {{8, 9.7f}, {8, 0}}},
             .borders = {{{3, 4.6f}, {3, 9.14f}, Farm::Laths}, {{3, 10.26f}, {3, 14.8f}, Farm::Laths}, {{3, 14.8f}, {13, 14.8f}, Farm::Laths}, {{13, 14.8f}, {13, 4.6f}, Farm::Laths}, {{13, 4.6f}, {8.56f, 4.6f}, Farm::Laths}, {{7.44f, 4.6f}, {3, 4.6f}, Farm::Laths}},
-            .gates = {{{3, 9.7f}, -90, 62}, {{8, 4.6f}, 180, -95}},
+            .gates = {{{3, 9.7f}, -90, 84}, {{8, 4.6f}, 180, -95}},
             .things = {{What::Bench, {9.9f, -10.94f}, 0}, {What::Cans, {16.95f, -10.52f}, -25}, {What::Pot, {8.75f, -10.7f}, 0}, {What::Firewood, {24.44f, -1.9f}, -90}, {What::LessFirewood, {24.44f, 0.55f}, -90}, {What::Trailer, {28.6f, 4.9f}, 176}, {What::Compost, {14.6f, 13.6f}, 6},
                        {What::Washing, {16.8f, 9.4f}, -90}, {What::Vine, {6.3f, -15.3f}, -90}, {What::Lime, {21.5f, -23}, 70}},
             .flowers = {}, .apples = {{17, 18.8f}, {24.2f, 19.1f}, {31, 18.4f}, {37.8f, 18.9f}, {17.4f, 25.2f}, {24, 24.7f}, {38, 25.3f}, {16.7f, 31}, {24.4f, 31.3f}, {30.7f, 30.9f}, {37.6f, 31.2f}}};
@@ -116,7 +116,7 @@ Farm along_the_way(int house, int barn)
 // Two that are no farms. The square: a lime tree older than all houses, water, a board, the stop of the bus.
 Farm square()
 {
-    return {.plot = {{0.9f, -13.5f}, {15.5f, 12.5f}}, .lawn = {{0.9f, -13.5f}, {15.5f, 12.5f}}, .houses = {}, .barns = {}, .sheds = {}, .gravel = {{{0, -11.5f}, {12.4f, 8.6f}}}, .paths = {}, .gardens = {}, .ways = {{{0, 0}, {5, 0}}, {{5, 0}, {5, -8}}, {{5, -8}, {2, -9}}, {{5, 0}, {5, 6}}, {{5, -4}, {9.6f, -5.6f}}},
+    return {.plot = {{0.9f, -13.5f}, {15.5f, 12.5f}}, .lawn = {{0.9f, -13.5f}, {15.5f, 12.5f}}, .houses = {}, .barns = {}, .sheds = {}, .gravel = {{{0, -11.5f}, {12.4f, 8.6f}}}, .paths = {}, .gardens = {}, .ways = {{{0, 0}, {5, 0}}, {{5, 0}, {5, -8}}, {{5, -8}, {2, -9}}, {{5, 0}, {7.2f, 0.8f}}, {{5, 0}, {5, 6}}, {{5, -4}, {10.2f, -6}}},
             .borders = {}, .gates = {}, .things = {{What::OldLime, {8.6f, 1.2f}, 15}, {What::RoundBench, {8.6f, 1.2f}, 0}, {What::Trough, {11.4f, -6.2f}, -90}, {What::Board, {5.6f, 7.6f}, -110}, {What::Shelter, {3.0f, -10.2f}, -90}, {What::StopSign, {1.0f, -7.6f}, -90}}, .flowers = {}, .apples = {}, .open = true};
 }
 // The churchyard, counted from the middle of the church: X to the choir, Z to the south.

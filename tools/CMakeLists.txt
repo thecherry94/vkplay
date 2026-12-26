@@ -65,7 +65,8 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")         # without optimisation it takes 
     add_test(NAME land_scene COMMAND check_land ${land}/land.gltf)
     # Holes and doubles in the carpet, trees in the air, a rock in the way, crowns that get thin with distance, too many triangles, walls inside out, grains that hang on nothing;
     # a stone in the air, one inside another, a bale on the track, fields that are green sheets, leaves without a stalk, a road that the ground comes through, and wheat on it.
-    foreach(damage gap twice floats blocked thin heavy inside_out loose stone_up stones_meet stumble bare no_twig sunk overgrown)
+    # In the hamlet: wheat in a yard, a bench in the air, a window without its wall, and a gate that is shut across the way.
+    foreach(damage gap twice floats blocked thin heavy inside_out loose stone_up stones_meet stumble bare no_twig sunk overgrown sown hangs no_wall gate_shut)
         add_test(NAME land_check_catches_${damage} COMMAND check_land ${land}/land.gltf --catch ${damage})
         list(APPEND land_checks land_check_catches_${damage})
     endforeach()

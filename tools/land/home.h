@@ -91,7 +91,8 @@ int plant_in_bed(Bed kind, uint64_t any);
 int flower_piece(int which, bool tall);     // likewise of a bed of flowers, 0.85 m deep
 int planted_piece(Bed kind);                // all that grows on it
 int bed_piece(int which);                   // 2 m of loosened soil along X, kBedWide deep
-int hedge_piece(int which);                 // 1.5 m along X, 1.35 m high, its origin on the ground in its middle
+inline constexpr int kHedgeEnd = -1;
+int hedge_piece(int which);                 // 1.5 m along X, 1.35 m high, its origin on the ground in its middle; kHedgeEnd: 0.22 m, and nothing follows on its +X side
 int grass_row(int which, bool nettles);     // 1.5 m along X, for the foot of a wall
 int washing_wires();                        // 7.6 m along X
 

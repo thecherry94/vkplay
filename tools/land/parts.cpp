@@ -1064,16 +1064,19 @@ int bed_piece(int which)
 // Hornbeam that is cut twice a year: twigs inside, and leaves where the light is. They end as if cut with a knife, but for a few shoots of this month.
 int hedge_piece(int which)
 {
-    return once(std::format("clipped hedge {}", which % 3), [&](Kit& kit) {
-        Rng rng(8680 + static_cast<uint64_t>(which % 3));
-        constexpr vec3 kHalf(0.78f, 0.675f, 0.34f);
+    const bool ends = which == kHedgeEnd;       // the last quarter of a metre, whose +X side one sees as well
+    return once(ends ? "hedge end" : std::format("clipped hedge {}", which % 3), [&](Kit& kit) {
+        Rng rng(8680 + static_cast<uint64_t>(ends ? 5 : which % 3));
+        const vec3 kHalf(ends ? 0.11f : 0.78f, 0.675f, 0.34f);
         MeshData leaves, dark;
-        for (int i = 0; i < 2300; ++i) {
+        for (int i = 0; i < (ends ? 620 : 2300); ++i) {
             // On one of the two sides or on top, and rounded where they meet.
             const float u = rng.unit(), side = rng.unit() < 0.5f ? -1.0f : 1.0f;
             const bool top = u < 0.26f, shoot = rng.unit() < 0.03f;
             vec3 at = top ? vec3(rng.in(-1, 1), 1, rng.in(-1, 1)) : vec3(rng.in(-1, 1), rng.in(-0.96f, 1), side);
-            const vec3 out = glm::normalize(top ? vec3(0, 1, 0.5f * at.z) : vec3(0, 0.25f + 0.5f * std::max(at.y - 0.6f, 0.0f), side));
+            const bool last = ends && !top && rng.unit() < 0.62f;
+            if (last) at = {1, at.y, rng.in(-1, 1)};
+            const vec3 out = last ? glm::normalize(vec3(1, 0.25f, 0.4f * at.z)) : glm::normalize(top ? vec3(0, 1, 0.5f * at.z) : vec3(0, 0.25f + 0.5f * std::max(at.y - 0.6f, 0.0f), side));
             const float bulge = 0.035f * noise3(at * vec3(1.7f, 1.7f, 1), 868 + static_cast<uint32_t>(which));
             at = at * kHalf + vec3(0, kHalf.y, 0) + out * (bulge - 0.09f * rng.unit() * rng.unit() + (shoot ? 0.07f : 0.0f));
             if (at.y > 1.25f && std::abs(at.z) > 0.28f) at.y -= 0.04f;
@@ -1084,7 +1087,7 @@ int hedge_piece(int which)
             for (Vertex& v : leaf.vertices) v.uv = swatch(light > 0.55f ? kLeafGreen : kDarkLeaf, light);
             append(leaves, moved(leaf, frame(at, glm::normalize(glm::cross(out, vec3(0.2f, 0.3f, 1))) , out + 0.5f * anywhere_on_ball(rng))));
         }
-        append(dark, bar({-kHalf.x, -0.05f, -kHalf.z + 0.11f}, {kHalf.x, 2 * kHalf.y - 0.12f, kHalf.z - 0.11f}, 0, false));
+        append(dark, bar({-kHalf.x, -0.05f, -kHalf.z + 0.11f}, {kHalf.x - (ends ? 0.08f : 0.0f), 2 * kHalf.y - 0.12f, kHalf.z - 0.11f}, 0, false));
         for (Vertex& v : dark.vertices) v.uv = deep_shade(kDarkLeaf);
         kit.add("crops", leaves), kit.add("crops", dark);
     });
