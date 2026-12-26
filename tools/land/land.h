@@ -242,7 +242,8 @@ inline constexpr float kMeadowHigh[] = {0.78f, 0.71f, 0.86f, 0.48f, 0.62f, 0.71f
 Sward growing_at(vec2 at);                  // in this very square metre
 float meadow_height(vec2 at);               // metres, whatever kind it is: where two of them meet both are as high
 vec2 laid_down(vec2 at);                    // which way rain and wind have laid it, in metres for each metre of height
-bool write_growth(const std::filesystem::path& dir);        // growth.cpp: growth.bin, a map of all of it for the engine, and what `stand` has collected of small things. Before all_stand
+bool write_growing(const std::filesystem::path& dir);       // growth.cpp: a small scene with such a map, for tests
+bool write_growth(const std::filesystem::path& dir);        // land.growth, a map of all of it for the engine, and what `stand` has collected of small things. Before all_stand
 bool grows();                               // whether what covers the ground becomes a map, and not objects
 void forget_standing(const std::function<bool(const std::string& name)>& which);
 void each_standing(const std::function<void(const std::string& name, int mesh, const Place& place, float sways)>& each);

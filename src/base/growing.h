@@ -20,6 +20,9 @@ std::string growth_move(GrowthMap& map, const glm::mat4& place, std::span<const 
 // What has to be reserved. Empty without a map.
 std::vector<ComingWish> growth_wishes(const ModelData& data);
 
+// Deliberate mistakes (--set break=N): what goes is forgotten, but stays; whoever stays is taken for a neighbour.
+constexpr int kBreakGrowsOn = 915, kBreakGrowsMixed = 916;
+
 class Growing {
 public:
     // comings: in which growth_wishes have been reserved.
@@ -43,7 +46,7 @@ private:
         float took = 0;                             // milliseconds
     };
     Chosen choose(glm::vec2 at, int mistake) const;
-    void hand_in(Comings& comings, Chosen chosen, bool at_once);
+    void hand_in(Comings& comings, Chosen chosen, bool at_once, int mistake);
 
     std::shared_ptr<const GrowthMap> map_;
     std::vector<GrowthGrid> grids_;

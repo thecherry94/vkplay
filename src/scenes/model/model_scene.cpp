@@ -197,6 +197,7 @@ private:
     Comings comings_;                         // what comes and goes while the scene runs
     ThingsPlayer things_;                     //   and who says what
     Growing growing_;                         //   and what grows around whoever looks
+    float drifted_ = 0;                       // metres; ModelSettings::grow_drift
     ComingTargets coming_targets() { return {model_, accel_, moving_, skinning_, sway_, triangles_, ages_}; }
     std::optional<TextureFinisher> finisher_; // goes on while frames are drawn
     CameraPose start_;
@@ -531,7 +532,8 @@ bool ModelScene::draw(const SceneFrame& output)
     if (stream_) fetch_textures(output);
     if (comings_.any()) {
         things_.step(comings_, output.time);
-        growing_.step(comings_, output.camera_position, output.dt, since_cut_ == 0, settings_.reach, settings_.mistake);
+        drifted_ = since_cut_ == 0 ? 0.0f : drifted_ + output.dt * settings_.grow_drift;
+        growing_.step(comings_, output.camera_position + glm::vec3(drifted_, 0, 0), output.dt, since_cut_ == 0, settings_.reach, settings_.mistake);
         if (comings_.record(*gpu_, output.cmd, output.slot, output.index, output.time, coming_targets(), static_cast<uint32_t>(settings_.mistake))) {
             sums_begin_again();
             reference_restarts("things come and go");

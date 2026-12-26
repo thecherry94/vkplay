@@ -97,16 +97,16 @@ Growing::Chosen Growing::choose(glm::vec2 at, int mistake) const
     return chosen;
 }
 
-void Growing::hand_in(Comings& comings, Chosen chosen, bool at_once)
+void Growing::hand_in(Comings& comings, Chosen chosen, bool at_once, int mistake)
 {
     const auto began = std::chrono::steady_clock::now();
-    for (const uint32_t i : chosen.change.goes) if (handles_[i]) comings.remove(runs_[now_[i].mesh], handles_[i], at_once);
+    for (const uint32_t i : chosen.change.goes) if (handles_[i] && mistake != kBreakGrowsOn) comings.remove(runs_[now_[i].mesh], handles_[i], at_once);
     // Those that stay keep their places; both lists are in the same order.
     std::vector<Handle> kept(chosen.squares.size());
     size_t old = 0;
     for (size_t i = 0; i < kept.size(); ++i) {
         while (old < now_.size() && now_[old].place < chosen.squares[i].place) ++old;
-        if (old < now_.size() && now_[old].place == chosen.squares[i].place) kept[i] = handles_[old];
+        if (old < now_.size() && now_[old].place == chosen.squares[i].place) kept[i] = handles_[mistake == kBreakGrowsMixed && old > 0 ? old - 1 : old];
     }
     for (size_t i = 0; i < chosen.change.comes.size(); ++i) {
         const uint32_t which = chosen.change.comes[i];
@@ -132,14 +132,14 @@ void Growing::step(Comings& comings, glm::vec3 eye, float seconds, bool cut, con
     if (chosen_.valid()) {
         waited_ += seconds;
         if (jumped) chosen_.get();                          // for a place where nobody is any more
-        else if (waited_ >= kThinks) hand_in(comings, chosen_.get(), false);
+        else if (waited_ >= kThinks) hand_in(comings, chosen_.get(), false, mistake);
         else return;
     }
     const glm::vec2 to = jumped ? glm::round(at * 2.0f) / 2.0f : growth_step(stands_, at, speed);
     const bool others = reach.fine != reach_.fine || reach.middle != reach_.middle || reach.far != reach_.far;
     if (!jumped && to == stands_ && !others) return;
     stands_ = to, reach_ = reach, waited_ = 0;
-    if (jumped) hand_in(comings, choose(to, mistake), true);
+    if (jumped) hand_in(comings, choose(to, mistake), true, mistake);
     else chosen_ = std::async(std::launch::async, &Growing::choose, this, to, mistake);
 }
 // book-end: growing-step

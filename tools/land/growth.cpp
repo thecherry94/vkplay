@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <string>
 
@@ -76,6 +77,70 @@ GrowthThing thing_of(const Place& p, uint32_t mesh, float sways, float reach)
     return {.rows = {rows[0], rows[1], rows[2]}, .mesh = mesh, .sways = sways, .reach = reach};
 }
 
+// The kinds of land.h that are wanted, in that order, with all their meshes.
+void kinds_grow(GrowthMap& map, const std::function<bool(int kind)>& wanted)
+{
+    const auto kind = [&](int of, vec2 rows, GrowthKind k) {
+        if (!wanted(of)) return;
+        for (int s = 0; s < 3; ++s) {
+            const GrownSize size = grown_size(of, s);
+            k.sizes[s] = {size.metres, static_cast<uint32_t>(map.meshes.size()), static_cast<uint32_t>(size.different)};
+            for (int i = 0; i < size.different; ++i) map.meshes.push_back(static_cast<uint32_t>(grown_mesh(of, s, i)));
+        }
+        if (k.lanes > 0) {
+            k.first_lane = static_cast<uint32_t>(map.meshes.size());
+            for (const int wheel : {1, 2}) map.meshes.push_back(static_cast<uint32_t>(grown_mesh(of, 0, 0, wheel)));
+        }
+        k.rows = rows;
+        map.kinds.push_back(k);
+    };
+    for (int i = 0; i < 6; ++i) {
+        const bool dry = static_cast<Sward>(i) == Sward::Dry;
+        kind(i, {1, 0}, {.family = 1, .turns = 4, .sways = dry ? 0.55f : 0.85f, .leans = dry ? 0.5f : 1.0f, .least = kLowest / kMeadowHigh[i], .most = kTallest / kMeadowHigh[i]});
+    }
+    kind(kLawn, {1, 0}, {.family = 2, .turns = 4, .sways = 0.4f, .least = 0.60f, .most = 0.94f});
+    for (int i = 0; i < kCrops; ++i) {
+        const Crop crop = static_cast<Crop>(static_cast<int>(Crop::Mown) + i);
+        const bool corn = crop == Crop::Wheat || crop == Crop::Barley, maize = crop == Crop::Maize;
+        for (const bool crosses : {false, true}) {
+            kind(kFirstCrop + i, crosses ? vec2(-kRowsRun.y, kRowsRun.x) : kRowsRun,
+                 {.family = 3 + static_cast<uint32_t>(2 * i + crosses), .turns = 2, .sways = corn ? 0.5f : 0.3f, .least = corn ? 0.92f : maize ? 0.8f : 1.0f, .most = corn ? 1.06f : maize ? 1.25f : 1.0f, .lanes = corn ? 18.0f : 0.0f});
+        }
+    }
+}
+
+// Everything that has been put there one by one and is small.
+void small_things(GrowthMap& map)
+{
+    std::map<int, uint32_t> number;
+    std::vector<GrowthThing> things;
+    each_standing([&](const std::string& name, int mesh, const Place& place, float sways) {
+        const float reach = reach_of(name);
+        if (reach == 0) return;
+        const auto [found, isnew] = number.try_emplace(mesh, static_cast<uint32_t>(map.meshes.size()));
+        if (isnew) map.meshes.push_back(static_cast<uint32_t>(mesh));
+        const auto called = std::ranges::find(map.names, growth_name(name));
+        const auto name_number = static_cast<uint32_t>(called - map.names.begin());
+        if (called == map.names.end()) map.names.push_back(growth_name(name));
+        things.push_back(thing_of(place, found->second, sways, reach));
+        things.back().name = name_number;
+    });
+    growth_put(map, std::move(things));
+}
+
+bool write_map(const GrowthMap& map, const std::filesystem::path& file_name)
+{
+    if (const std::string wrong = growth_problem(map, static_cast<size_t>(file().mesh_count)); !wrong.empty()) {
+        std::printf("make_land: the map of what grows is wrong: %s\n", wrong.c_str());
+        return false;
+    }
+    const std::vector<uint8_t> bytes = growth_bytes(map);
+    forget_standing([](const std::string& name) { return reach_of(name) > 0; });
+    std::ofstream out(file_name, std::ios::binary);
+    out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    return static_cast<bool>(out);
+}
+
 }   // namespace
 
 bool write_growth(const std::filesystem::path& dir)
@@ -116,57 +181,49 @@ bool write_growth(const std::filesystem::path& dir)
     corners(kTallEvery, [&](size_t to, vec2 at) { map.tall[to] = byte((meadow_height(at) - kLowest) / (kTallest - kLowest)); });
     corners(kLeanEvery, [&](size_t to, vec2 at) { map.lean[to] = glm::i8vec2(glm::round(glm::clamp(laid_down(at), -1.0f, 1.0f) * 127.0f)); });
 
-    const auto kind = [&](int of, vec2 rows, GrowthKind k) {
-        for (int s = 0; s < 3; ++s) {
-            const GrownSize size = grown_size(of, s);
-            k.sizes[s] = {size.metres, static_cast<uint32_t>(map.meshes.size()), static_cast<uint32_t>(size.different)};
-            for (int i = 0; i < size.different; ++i) map.meshes.push_back(static_cast<uint32_t>(grown_mesh(of, s, i)));
-        }
-        if (k.lanes > 0) {
-            k.first_lane = static_cast<uint32_t>(map.meshes.size());
-            for (const int wheel : {1, 2}) map.meshes.push_back(static_cast<uint32_t>(grown_mesh(of, 0, 0, wheel)));
-        }
-        k.rows = rows;
-        map.kinds.push_back(k);
-    };
-    for (int i = 0; i < 6; ++i) {
-        const bool dry = static_cast<Sward>(i) == Sward::Dry;
-        kind(i, {1, 0}, {.family = 1, .turns = 4, .sways = dry ? 0.55f : 0.85f, .leans = dry ? 0.5f : 1.0f, .least = kLowest / kMeadowHigh[i], .most = kTallest / kMeadowHigh[i]});
-    }
-    kind(kLawn, {1, 0}, {.family = 2, .turns = 4, .sways = 0.4f, .least = 0.60f, .most = 0.94f});
-    for (int i = 0; i < kCrops; ++i) {
-        const Crop crop = static_cast<Crop>(static_cast<int>(Crop::Mown) + i);
-        const bool corn = crop == Crop::Wheat || crop == Crop::Barley, maize = crop == Crop::Maize;
-        for (const bool crosses : {false, true}) {
-            kind(kFirstCrop + i, crosses ? vec2(-kRowsRun.y, kRowsRun.x) : kRowsRun,
-                 {.family = 3 + static_cast<uint32_t>(2 * i + crosses), .turns = 2, .sways = corn ? 0.5f : 0.3f, .least = corn ? 0.92f : maize ? 0.8f : 1.0f, .most = corn ? 1.06f : maize ? 1.25f : 1.0f, .lanes = corn ? 18.0f : 0.0f});
-        }
-    }
-    std::map<int, uint32_t> number;
-    std::vector<GrowthThing> things;
-    each_standing([&](const std::string& name, int mesh, const Place& place, float sways) {
-        const float reach = reach_of(name);
-        if (reach == 0) return;
-        const auto [found, isnew] = number.try_emplace(mesh, static_cast<uint32_t>(map.meshes.size()));
-        if (isnew) map.meshes.push_back(static_cast<uint32_t>(mesh));
-        const auto called = std::ranges::find(map.names, growth_name(name));
-        const auto name_number = static_cast<uint32_t>(called - map.names.begin());
-        if (called == map.names.end()) map.names.push_back(growth_name(name));
-        things.push_back(thing_of(place, found->second, sways, reach));
-        things.back().name = name_number;
-    });
-    growth_put(map, std::move(things));
+    kinds_grow(map, [](int) { return true; });
+    small_things(map);
     map.ground = static_cast<uint32_t>(g_ground_mesh);
-    if (const std::string wrong = growth_problem(map, static_cast<size_t>(file().mesh_count)); !wrong.empty()) {
-        std::printf("make_land: the map of what grows is wrong: %s\n", wrong.c_str());
-        return false;
+    if (!write_map(map, dir / "land.growth")) return false;
+    std::printf("what grows: %.1f MB for %d x %d m, %zu of %zu pieces are mixed, %zu small things\n", static_cast<double>(growth_bytes(map).size()) / 1e6, kWide, kDeep, map.cells.size() / (kGrowthPiece * kGrowthPiece), map.piece.size(), map.things.size());
+    return true;
+}
+
+// 128 metres of hills with a little of everything: two meadows that grow into each other, a lawn, barley, a path where nothing grows, stones, and clumps of grass on the path.
+bool write_growing(const std::filesystem::path& dir)
+{
+    constexpr int kSide = 128;
+    constexpr float kHalf = kSide / 2.0f;
+    const auto height = [](vec2 at) { return 2.2f * std::sin(at.x / 17) * std::cos(at.y / 23) + 0.03f * at.x; };
+    const auto from_path = [](vec2 at) { return std::abs(at.x - 9 - 6 * std::sin(at.y / 19)); };
+    g_ground_mesh = file().mesh_count;
+    file().object("ground", {{"soil", finish(sheet(kSide / 2, kSide / 2, [&](float u, float v) { const vec2 at = 2 * kHalf * vec2(u, 1 - v) - kHalf; return vec3(at.x, height(at), at.y); },
+                                                                         [](float u, float v) { return vec2(u, v) * kHalf; }))}});
+    std::vector<uint8_t> what(static_cast<size_t>(kSide) * kSide);
+    for (int z = 0; z < kSide; ++z) {
+        for (int x = 0; x < kSide; ++x) {
+            const vec2 at = vec2(x, z) + 0.5f - kHalf;
+            const bool barley = at.x > 24 && at.y < 20;
+            what[static_cast<size_t>(z) * kSide + static_cast<size_t>(x)] = from_path(at) < 1.6f ? 0 : barley ? 4 : at.x < -20 && at.y > 0 ? 3 : noise2(at / 9.0f, 0, 0, 5) > 0 ? 2 : 1;
+        }
     }
-    const std::vector<uint8_t> bytes = growth_bytes(map);
-    forget_standing([](const std::string& name) { return reach_of(name) > 0; });
-    std::ofstream out(dir / "land.growth", std::ios::binary);
-    out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-    std::printf("what grows: %.1f MB for %d x %d m, %zu of %zu pieces are mixed, %zu small things\n", static_cast<double>(bytes.size()) / 1e6, kWide, kDeep, map.cells.size() / (kGrowthPiece * kGrowthPiece), map.piece.size(), map.things.size());
-    return static_cast<bool>(out);
+    GrowthMap map = growth_map_of(glm::ivec2(-kSide / 2), glm::ivec2(kSide / kGrowthPiece), what);
+    for (size_t i = 0; i < map.tall.size(); ++i) map.tall[i] = static_cast<uint8_t>(60 + 37 * i % 150);
+    for (size_t i = 0; i < map.lean.size(); ++i) map.lean[i] = glm::i8vec2(static_cast<int>(11 * i % 60) - 30, static_cast<int>(17 * i % 60) - 30);
+    kinds_grow(map, [](int kind) { return kind < 2 || kind == kLawn || kind == kFirstCrop + 2; });
+    Rng rng(11);
+    std::vector<int> clumps, pebbles;
+    for (uint64_t i = 0; i < 3; ++i) clumps.push_back(clump_mesh(Clump::Turf, i)), pebbles.push_back(gravel_mesh(i));
+    for (float z = -60; z < 60; z += 0.8f) {
+        const vec2 at(9 + 6 * std::sin(z / 19) + rng.in(-1, 1), z);
+        const bool grass = rng.unit() < 0.5f;
+        stand(grass ? "clump" : "gravel", (grass ? clumps : pebbles)[rng.next() % 3], {.at = {at.x, height(at), at.y}, .turn = turned(rng.in(0, 360))}, grass ? 0.35f : 0.0f);
+    }
+    small_things(map);
+    map.ground = static_cast<uint32_t>(g_ground_mesh);
+    if (!write_map(map, dir / "growing.growth")) return false;
+    all_stand();
+    return file().write(dir, "growing", "make_land");
 }
 
 }   // namespace land

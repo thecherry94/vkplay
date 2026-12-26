@@ -1,0 +1,5 @@
+# Up the path of make_land's growing scene, and there somebody stands still.
+0  9 3 40  0 -12
+1  6 3 14  10 -12
+1.2  6 3 14  10 -12
+4  6 3 14  10 -12

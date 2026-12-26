@@ -1,5 +1,5 @@
 // What grows where: a map with one number for each square metre, and a short list of what the numbers mean. Beside it small things that somebody has put in their places, one by one:
-// tufts, stones, grass along a fence. A program that makes land writes both beside the model (growth.bin), and growth.h puts them around whoever walks there. No GPU involved.
+// tufts, stones, grass along a fence. A program that makes land writes both beside the model (<its name>.growth), and growth.h puts them around whoever walks there. No GPU involved.
 //
 // Heights are not in it. Plants stand on the triangles of the ground that is drawn, and those know them.
 #pragma once

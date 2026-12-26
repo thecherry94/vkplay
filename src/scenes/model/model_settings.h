@@ -99,6 +99,7 @@ struct ModelSettings {
     bool particles = false;     // fire and sparks
     bool grow = true;           // plants around the camera, if there is a map of them beside the model
     GrowthReach reach;
+    float grow_drift = 0;       // metres a second; for tools/measure/growing.py
     ParticleSettings fire;
 
     // What moves.
