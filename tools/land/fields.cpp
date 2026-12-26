@@ -43,17 +43,18 @@ vec3 field_color(vec2 at)
     // Wheels run through a crop every 18 metres, two of them side by side.
     const float lane = std::abs(f.across / 18 - std::round(f.across / 18)) * 18, wheels = ramp(0.55f, 0.25f, std::abs(lane - 0.95f));
     const float swath = std::sin(f.across * kPi / 5.2f) > 0 ? 1.0f : -1.0f, rakes = std::abs(f.across / kSwathsApart - std::floor(f.across / kSwathsApart) - 0.5f) * kSwathsApart;
+    const auto sheet = [](Crop crop) { return sheet_color(kFirstCrop + static_cast<int>(crop) - static_cast<int>(Crop::Mown)); };
     vec3 c;
     switch (f.crop) {
-        case Crop::Mown: c = vec3(0.125f, 0.190f, 0.052f) * (1 + 0.07f * swath); break;
-        case Crop::Hay: c = glm::mix(vec3(0.245f, 0.225f, 0.112f), vec3(0.160f, 0.190f, 0.070f), ramp(0.5f, 1.0f, rakes)); break;       // cut, and raked into rows
-        case Crop::Barley: c = glm::mix(vec3(0.235f, 0.235f, 0.110f), vec3(0.120f, 0.125f, 0.060f), 0.7f * wheels); break;
-        case Crop::Wheat: c = glm::mix(vec3(0.085f, 0.140f, 0.058f), vec3(0.110f, 0.105f, 0.060f), 0.6f * wheels); break;
-        case Crop::Maize: c = glm::mix(vec3(0.150f, 0.120f, 0.078f), vec3(0.080f, 0.135f, 0.035f), 0.35f + 0.25f * large + 0.15f * std::sin(f.across * 2 * kPi / 0.75f)); break;
-        default: c = vec3(0.112f, 0.165f, 0.048f); break;
+        case Crop::Mown: c = sheet(f.crop) * (1 + 0.07f * swath); break;
+        case Crop::Hay: c = glm::mix(sheet(Crop::Hay), sheet(Crop::Mown), ramp(0.5f, 1.0f, rakes)); break;       // cut, and raked into rows
+        case Crop::Barley:
+        case Crop::Wheat: c = glm::mix(sheet(f.crop), vec3(0.075f, 0.066f, 0.040f), 0.65f * wheels); break;
+        case Crop::Maize: c = sheet(f.crop) * (1 + 0.25f * large + 0.15f * std::sin(f.across * 2 * kPi / 0.75f)); break;
+        default: c = kMeadowSheet; break;
     }
     c *= light * (1 + 0.22f * large + 0.20f * fine);
-    return glm::mix(c, vec3(0.120f, 0.160f, 0.055f), ramp(3.5f, 1.5f, f.edge));     // a green strip between two fields
+    return glm::mix(c, kMeadowSheet, ramp(3.5f, 1.5f, f.edge));     // a green strip between two fields
 }
 
 // Woods stand where it is steep or high, and never quite where one expects them; people have cleared pieces of them.

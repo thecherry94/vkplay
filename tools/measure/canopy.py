@@ -30,9 +30,9 @@ def main():
     parser.add_argument("--build", type=Path, default=Path("build/linux-release"))
     parser.add_argument("--land", type=Path, default=Path("assets/made/land"), help="where the pictures are")
     parser.add_argument("--kind", nargs="*", default=KINDS, choices=KINDS)
-    parser.add_argument("--sizes", type=int, nargs="*", default=[0, 1, 2])
+    parser.add_argument("--sizes", type=int, nargs="*", default=[0, 1, 2, 3], help="0: squares of 1 m, 1: of 4, 2: of 8, 3: what the land is painted with")
     parser.add_argument("--samples", type=int, default=24)
-    parser.add_argument("--ground", type=float, nargs=3, help="colour below all of them; otherwise earth below those of 1 m, and the painted land below the others")
+    parser.add_argument("--earth", action="store_true", help="below all of them; otherwise only below squares of 1 m, and what the land is painted with below the others")
     parser.add_argument("--check", type=float)
     options = parser.parse_args()
     worst = 0
@@ -57,14 +57,14 @@ def main():
         print("share of the light that comes back, in per cent: red green blue")
         for name in options.kind:
             kind = KINDS.index(name)
-            seen = [light(kind, size, options.ground) for size in options.sizes]
+            seen = [light(kind, size, None if size == 0 or options.earth else (2, 2, 2)) for size in options.sizes]
             for n, view in enumerate(VIEWS):
                 got = [[50 * a / b for a, b in zip(one[n], white)] for one in seen]
                 line = f"{name:11} {view:11}  " + " ".join(f"{v:5.1f}" for v in got[0])
                 for size, other in list(zip(options.sizes, got))[1:]:
                     ratio = [a / b for a, b in zip(other, got[0])]
                     worst = max(worst, abs(ratio[1] - 1))
-                    line += f"  | {[1, 4, 8][size]} m " + " ".join(f"{v:.2f}" for v in ratio)
+                    line += f"  | {['1 m', '4 m', '8 m', 'sheet'][size]} " + " ".join(f"{v:.2f}" for v in ratio)
                 print(line, flush=True)
     if options.check is not None and worst > options.check:
         print(f"squares of one kind differ by {100 * worst:.0f} per cent in green, {100 * options.check:.0f} are allowed")

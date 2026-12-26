@@ -105,7 +105,29 @@ struct Chooser {
     // book-end: growth-squares
 };
 
+constexpr uint64_t kThings = uint64_t{1} << 63;
+const GrowthThing& thing_of(const GrowthMap& map, const GrownSquare& square) { return map.things[square.place & ~kThings]; }
+
+void choose_things(const GrowthMap& map, glm::vec2 eye, std::vector<GrownSquare>& out)
+{
+    if (map.things.empty()) return;
+    const glm::vec2 at = eye - glm::vec2(map.corner);
+    const glm::ivec2 low = glm::max(glm::ivec2(glm::floor((at - map.farthest) / static_cast<float>(kGrowthPiece))), 0), high = glm::min(glm::ivec2(glm::floor((at + map.farthest) / static_cast<float>(kGrowthPiece))), map.pieces - 1);
+    for (int z = low.y; z <= high.y; ++z) {
+        for (int x = low.x; x <= high.x; ++x) {
+            const size_t piece = static_cast<size_t>(z) * static_cast<size_t>(map.pieces.x) + static_cast<size_t>(x);
+            for (uint32_t i = map.first_thing[piece]; i < map.first_thing[piece + 1]; ++i) {
+                const GrowthThing& t = map.things[i];
+                const glm::vec2 stands(t.rows[0].w, t.rows[2].w);
+                if (glm::distance(stands, eye) < t.reach) out.push_back({.place = kThings | i, .at = stands, .mesh = map.meshes[t.mesh], .kind = kSmallThing});
+            }
+        }
+    }
+}
+
 }   // namespace
+
+float growth_sways(const GrowthMap& map, const GrownSquare& square) { return square.kind == kSmallThing ? thing_of(map, square).sways : map.kinds[square.kind].sways; }
 
 std::vector<GrowthGrid> growth_grids(const GrowthMap& map)
 {
@@ -128,6 +150,7 @@ void growth_squares(const GrowthMap& map, const std::vector<GrowthGrid>& grids, 
     out.clear();
     if (map.empty()) return;
     for (size_t i = 0; i < grids.size(); ++i) Chooser{map, grids[i], i, eye, reach, out, mistake}.choose();
+    choose_things(map, eye, out);
     std::ranges::sort(out, {}, &GrownSquare::place);
 }
 
@@ -154,6 +177,10 @@ glm::vec2 growth_step(glm::vec2 last, glm::vec2 eye, float metres_a_second)
 
 glm::mat4 growth_stands(const GrowthMap& map, const GrownSquare& square, const std::function<float(glm::vec2)>& ground, int mistake)
 {
+    if (square.kind == kSmallThing) {
+        const glm::vec4* const r = thing_of(map, square).rows;
+        return glm::transpose(glm::mat4(r[0], r[1], r[2], glm::vec4(0, 0, 0, 1)));
+    }
     const GrowthKind& kind = map.kinds[square.kind];
     const float half = kind.sizes[square.size].metres / 2;
     const glm::vec2 lean = kind.leans * growth_lean(map, square.at);

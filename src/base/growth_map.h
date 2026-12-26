@@ -1,5 +1,5 @@
-// What grows where: a map with one number for each square metre, and a short list of what the numbers mean. A program that makes land writes it beside the model
-// (growth.bin), and growth.h puts plants around whoever walks there. No GPU involved.
+// What grows where: a map with one number for each square metre, and a short list of what the numbers mean. Beside it small things that somebody has put in their places, one by one:
+// tufts, stones, grass along a fence. A program that makes land writes both beside the model (growth.bin), and growth.h puts them around whoever walks there. No GPU involved.
 //
 // Heights are not in it. Plants stand on the triangles of the ground that is drawn, and those know them.
 #pragma once
@@ -36,6 +36,13 @@ constexpr int kGrowthPiece = 32;                // metres. The map consists of s
 constexpr int kTallEvery = 4, kLeanEvery = 8;   // metres from one number to the next
 constexpr uint32_t kMixedPiece = 256;           // from here on a piece says which of GrowthMap::cells are its own
 
+struct GrowthThing {
+    glm::vec4 rows[3] = {};                     // its place, as the upper three rows of a matrix
+    uint32_t mesh = 0;                          // in GrowthMap::meshes
+    float sways = 0, reach = 60;                // from so many metres on nobody misses it
+    uint32_t unused = 0;
+};
+
 struct GrowthMap {
     glm::ivec2 corner = {}, pieces = {};        // where it begins, in whole metres, and how many pieces it has, along x and z
     std::vector<GrowthKind> kinds;              // a cell with the number n grows kinds[n - 1]; 0: nothing
@@ -44,6 +51,9 @@ struct GrowthMap {
     std::vector<uint8_t> cells;                 // 32 rows of 32 for each mixed piece
     std::vector<uint8_t> tall;                  // at the corners of a grid: (pieces.x * 8 + 1) in a row
     std::vector<glm::i8vec2> lean;              // likewise, (pieces.x * 4 + 1) in a row; 127: a metre aside for each metre of height
+    std::vector<GrowthThing> things;            // sorted by the piece they stand in
+    std::vector<uint32_t> first_thing;          // for each piece where its own begin, and at the end how many there are
+    float farthest = 0;                         // the largest reach of all things; not in the file
 
     bool empty() const { return pieces.x == 0; }
 };
@@ -62,6 +72,9 @@ glm::vec2 growth_lean(const GrowthMap& map, glm::vec2 at);      // metres along 
 
 // A map out of one number for each square metre, row by row; its sides are whole pieces. Kinds, heights and leaning are for whoever makes it.
 GrowthMap growth_map_of(glm::ivec2 corner, glm::ivec2 pieces, std::span<const uint8_t> what);
+
+// Sorts things by their pieces. What stands outside of the map is left out.
+void growth_put(GrowthMap& map, std::vector<GrowthThing> things);
 
 // Says why this must not be used; empty = nothing found. meshes: how many the model has.
 std::string growth_problem(const GrowthMap& map, size_t meshes);

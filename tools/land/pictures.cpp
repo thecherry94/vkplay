@@ -195,7 +195,7 @@ void rock_faces()
 void covers()
 {
     const auto color = [](vec2 at) {
-        const vec3 meadow = vec3(0.120f, 0.170f, 0.050f) * (1 + 0.30f * fbm2(at / 30.0f, 0, 0, 5, 103) + 0.18f * fbm2(at / 6.0f, 0, 0, 3, 104));
+        const vec3 meadow = kMeadowSheet * (1 + 0.30f * fbm2(at / 30.0f, 0, 0, 5, 103) + 0.18f * fbm2(at / 6.0f, 0, 0, 3, 104));
         const vec3 land = glm::mix(glm::mix(meadow, field_color(at), ramp(-1, -4, inside_meadow(at))), vec3(0.032f, 0.052f, 0.014f), wooded(at));
         const float road = beside_roads(at, 5);
         return road > 4.1f ? land : glm::mix(land, meadow, ramp(3.4f, 2.4f, road + 0.6f * noise2(at / 3.0f, 0, 0, 907)));       // a verge on both sides of a road
@@ -311,6 +311,7 @@ void materials(bool of_a_tree)
                        {.name = "crack", .color = vec3(0.022f, 0.020f, 0.018f)},
                        {.name = "water", .color = vec3(0.020f, 0.028f, 0.018f), .roughness = 0.08f},
                        {.name = "hay", .color = vec3(0.42f, 0.33f, 0.155f)},
+                       {.name = "shade", .base = "land_crops.png", .bare = true},             // what one sees of the inside of a field from afar
                        {.name = "near cover", .base = "land_near.jpg", .bare = true},
                        {.name = "far cover", .base = "land_far.jpg", .bare = true}}) {
         m.sheltered = true;

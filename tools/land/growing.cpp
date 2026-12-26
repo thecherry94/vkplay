@@ -13,10 +13,18 @@ namespace land {
 namespace {
 
 constexpr std::array<const char*, kGrowing> kNames = {"tall", "flowers", "lush", "dry", "buttercups", "sorrel", "lawn", "mown", "hay", "barley", "wheat", "maize"};
-constexpr int kLawn = 6, kFirstCrop = 7, kMaize = 11;
+constexpr int kMaize = 11;
+
+// book-begin: sheet-colours
+// What the land is painted with where nothing stands on it, and below squares that are thinner: how much of the light that falls on each kind comes back, in the mean of a look from
+// above and three from 20 degrees over the ground. Measured with tools/measure/canopy.py; a field's own leaves are two to three times as bright, but most of the light that gets in among them stays there.
+constexpr std::array<vec3, kGrowing> kSheets = {vec3(0.050f, 0.062f, 0.021f), {0.057f, 0.066f, 0.025f}, {0.045f, 0.062f, 0.019f}, {0.059f, 0.066f, 0.025f}, {0.057f, 0.066f, 0.019f}, {0.052f, 0.061f, 0.021f}, {0.058f, 0.066f, 0.025f},
+                                                {0.082f, 0.077f, 0.034f}, {0.155f, 0.135f, 0.070f}, {0.091f, 0.079f, 0.037f}, {0.040f, 0.049f, 0.024f}, {0.056f, 0.067f, 0.029f}};
+// book-end: sheet-colours
 
 }   // namespace
 
+vec3 sheet_color(int kind) { return kSheets[static_cast<size_t>(kind)]; }
 const char* grown_name(int kind) { return kNames[static_cast<size_t>(kind)]; }
 
 GrownSize grown_size(int kind, int size)
@@ -35,8 +43,7 @@ std::vector<Part> grown_square(int kind, int size, int which, int wheel)
     std::vector<Part> parts;
     if (kind >= kFirstCrop) {
         const Crop crop = static_cast<Crop>(static_cast<int>(Crop::Mown) + kind - kFirstCrop);
-        parts.push_back({"crops", crop_square(crop, of.metres, static_cast<uint64_t>(100 * static_cast<int>(crop) + 10 * size + which), of.density, wheel)});
-        return parts;
+        return crop_square(crop, of.metres, static_cast<uint64_t>(100 * static_cast<int>(crop) + 10 * size + which), of.density, wheel);
     }
     sward(parts, kind == kLawn ? Sward::Short : static_cast<Sward>(kind), of.metres, static_cast<uint64_t>(1000 * (size == 0 ? 1 : size + 3) + 100 * kind + which), of.density, of.look);
     return parts;
@@ -52,12 +59,12 @@ int grown_mesh(int kind, int size, int which, int wheel)
     return found->second;
 }
 
-// A field of one kind, 12 to 18 metres wide, on ground of one colour (below 0: on earth), so that light can be sent at it. size 3: the ground alone.
+// A field of one kind, 12 to 18 metres wide, so that light can be sent at it, on ground of one colour. That below 0: on earth; above 1: on what the land is painted with there. size 3: the ground alone.
 bool write_field(int kind, int size, vec3 ground, const std::filesystem::path& dir)
 {
     ModelFile& f = file();
     const float wide = (size == 2 ? 2 : 3) * grown_size(kind, std::clamp(size, 1, 2)).metres;
-    f.material({.name = "floor", .color = ground, .roughness = 1, .bare = true});
+    f.material({.name = "floor", .color = ground.x > 1 ? sheet_color(kind) : glm::max(ground, vec3(0)), .roughness = 1, .bare = true});
     f.object("ground", {{ground.x < 0 ? "soil" : "floor", finish(sheet(8, 8, [](float u, float v) { return vec3(60 * u - 30, 0, 30 - 60 * v); }, [](float u, float v) { return vec2(u, v) * 30.0f; }))}});
     if (size < 3) {
         const GrownSize of = grown_size(kind, size);

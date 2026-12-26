@@ -30,6 +30,11 @@ void stand(const std::string& name, int mesh, const Place& place, float sways)
     g_standing[{mesh, sways, name}].push_back(place);
 }
 
+void each_standing(const std::function<void(const std::string&, int, const Place&, float)>& each)
+{
+    for (const auto& [of, places] : g_standing) for (const Place& p : places) each(std::get<2>(of), std::get<0>(of), p, std::get<1>(of));
+}
+
 void all_stand()
 {
     for (const auto& [of, places] : g_standing) file().many(std::get<2>(of), std::get<0>(of), places, std::get<1>(of));

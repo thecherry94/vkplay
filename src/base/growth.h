@@ -19,12 +19,14 @@ struct GrowthReach {
 };
 constexpr uint32_t kMostGrown = 20'000;     // squares and small things at one time
 
-// One square, and how it stands. Two that have the same `place` are the same in all other ways.
+constexpr uint8_t kSmallThing = 255;
+
+// One square, or one small thing, and how it stands. Two that have the same `place` are the same in all other ways.
 struct GrownSquare {
     uint64_t place = 0;
     glm::vec2 at = {};                      // its middle, x and z
     uint32_t mesh = 0;                      // of the model, in the order of its file
-    uint8_t kind = 0, size = 0;             // in GrowthMap::kinds, counted from 0
+    uint8_t kind = 0, size = 0;             // in GrowthMap::kinds, counted from 0; or kSmallThing, and `place` ends with its number in GrowthMap::things
     uint8_t quarters = 0;                   // so often it is turned by a quarter, beyond its rows
     uint8_t unused = 0;
 };
@@ -36,8 +38,9 @@ struct GrowthGrid {
     std::vector<uint8_t> has;               // for each number of the map: whether it stands on this grid
 };
 std::vector<GrowthGrid> growth_grids(const GrowthMap& map);
+float growth_sways(const GrowthMap& map, const GrownSquare& square);
 
-// All squares around `eye`, sorted by their place. mistake: one of those above.
+// All squares and small things around `eye`, sorted by their place. mistake: one of those above.
 void growth_squares(const GrowthMap& map, const std::vector<GrowthGrid>& grids, glm::vec2 eye, const GrowthReach& reach, std::vector<GrownSquare>& out, int mistake = 0);
 
 // What has to go and what comes when `before` becomes `after`: numbers in either list, both of which are sorted.

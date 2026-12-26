@@ -63,6 +63,14 @@ GrowthMap made_up()
     kind({.rows = kRows, .family = 2, .turns = 2, .sways = 0.5f, .least = 0.9f, .most = 1.1f, .lanes = 18}, 1, 4, 2);
     kind({.rows = {-kRows.y, kRows.x}, .family = 3, .turns = 2, .sways = 0.3f, .least = 0.7f, .most = 1.3f}, 1.5f, 4.5f, 0);
     for (size_t i = 0; i < map.tall.size(); ++i) map.tall[i] = static_cast<uint8_t>(i * 37 % 256);
+    // Tufts and stones by chance, some of them outside.
+    std::mt19937 rng(17);
+    std::vector<GrowthThing> things;
+    for (int i = 0; i < 4000; ++i) {
+        const vec2 at = vec2(kCorner) + static_cast<float>(kSide + 40) * vec2(rng() % 10000, rng() % 10000) / 10000.0f - 20.0f;
+        things.push_back({.rows = {{1, 0, 0, at.x}, {0, 1.5f, 0, ground(at)}, {0, 0, 1, at.y}}, .mesh = static_cast<uint32_t>(rng() % 3), .sways = 0.5f, .reach = i % 2 ? 60.0f : 25.0f});
+    }
+    growth_put(map, things);
     for (size_t i = 0; i < map.lean.size(); ++i) map.lean[i] = {static_cast<int8_t>(i * 13 % 90), static_cast<int8_t>(-static_cast<int>(i * 7 % 60))};
     return map;
 }
@@ -90,11 +98,22 @@ void test_squares(int mistake)
         CHECK(std::ranges::is_sorted(squares, {}, &GrownSquare::place), "not sorted");
         CHECK(std::ranges::adjacent_find(squares, {}, &GrownSquare::place) == squares.end(), "a place twice");
         for (const GrownSquare& s : squares) {
+            if (s.kind == kSmallThing) continue;
             const auto [found, isnew] = known.try_emplace(s.place, s);
             CHECK(isnew || same(found->second, s), "a place that looks different when one comes back");
             const float away = glm::distance(s.at, eye), wide = map.kinds[s.kind].sizes[s.size].metres;
             CHECK(s.size == 0 || away > (s.size == 1 ? reach.fine : reach.middle) - wide, "a large square %.1f m away", away);
         }
+        // Small things: all that are close enough, and no others.
+        size_t near_by = 0, there = 0;
+        for (const GrowthThing& t : map.things) near_by += glm::distance(vec2(t.rows[0].w, t.rows[2].w), eye) < t.reach;
+        for (const GrownSquare& s : squares) {
+            if (s.kind != kSmallThing) continue;
+            ++there;
+            const glm::mat4 stands = growth_stands(map, s, ground);
+            CHECK(vec2(stands[3].x, stands[3].z) == s.at && stands[1].y == 1.5f && std::abs(stands[3].y - ground(s.at)) < 1e-4f && growth_sways(map, s) == 0.5f, "a small thing stands somewhere else");
+        }
+        CHECK(there == near_by && there > 0, "%zu small things, and %zu are close by", there, near_by);
         // Spots by chance: how many squares lie on each?
         int bare = 0, twice = 0, over = 0, asked = 0;
         for (int i = 0; i < 1500; ++i) {
@@ -103,6 +122,7 @@ void test_squares(int mistake)
             const uint32_t what = growth_at(map, spot);
             int on = 0;
             for (const GrownSquare& s : squares) {
+                if (s.kind == kSmallThing) continue;
                 const GrowthKind& kind = map.kinds[s.kind];
                 const vec2 off = spot - s.at, z(-kind.rows.y, kind.rows.x);
                 const float half = kind.sizes[s.size].metres / 2;
@@ -132,6 +152,7 @@ void test_squares(int mistake)
         // Feet on the ground: the corners of small squares, and that nothing leans or grows by itself.
         for (size_t i = 0; i < squares.size(); i += 97) {
             const GrownSquare& s = squares[i];
+            if (s.kind == kSmallThing) continue;
             const glm::mat4 stands = growth_stands(map, s, ground, mistake);
             const float half = map.kinds[s.kind].sizes[s.size].metres / 2;
             float worst = 0;
@@ -234,7 +255,7 @@ void test_files()
         if (++used % 40) continue;
         std::vector<GrownSquare> squares;
         growth_squares(read, growth_grids(read), vec2(read.corner) + 200.0f, {.fine = 10, .middle = 20, .far = 60}, squares);
-        for (const GrownSquare& s : squares) CHECK(s.mesh < 100 && s.kind < read.kinds.size(), "a square points outside");
+        for (const GrownSquare& s : squares) CHECK(s.mesh < 100 && (s.kind < read.kinds.size() || (s.kind == kSmallThing && std::abs(glm::determinant(growth_stands(read, s, ground))) > 0)), "a square points outside");
     }
     CHECK(refused > 1000 && used > 100, "%d refused, %d used", refused, used);
 }
