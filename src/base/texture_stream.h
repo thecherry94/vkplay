@@ -70,6 +70,7 @@ public:
     bool create(Gpu& gpu, StreamedModel model, Settings settings);
     struct Where {
         glm::vec3 eye = {}, moves = {};             // metres a second
+        glm::vec3 ahead = {};                       // which way the camera looks
         float pixels = 1000;                        // TextureViewer::pixels
         float seconds = 0;                          // since the frame before
         std::span<const ModelDraw> draws;           // with the boxes of where things are now

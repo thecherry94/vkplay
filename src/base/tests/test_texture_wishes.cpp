@@ -103,6 +103,16 @@ void check_wishes()
     CHECK(wish(walls(row), {150, 0, 16}) == 3 && wish(walls(row), {-129, 0, 0}) == 6);
     // Whoever drives towards it wants now what is needed then.
     CHECK(wish(one, {0, 0, 64}, {0, 0, 8}) <= 2 && wish(one, {0, 0, 64}, {0, 0, 8}) >= 0 && wish(one, {0, 0, 8}, {0, 0, 64}) <= 2);
+    // What fills the picture: a wall of two metres at two metres fills about a unit of it. Twice as far away a quarter; close by never more than all. Behind the camera it counts less, but it counts.
+    const auto fills = [&](glm::vec3 from, glm::vec3 ahead) {
+        const float size = 1024;
+        std::vector<float> out;
+        texture_wishes(texture_spots(one), {&size, 1}, {.from = from, .to = from, .pixels = 1000, .ahead = ahead}, {}, &out);
+        return out.at(0);
+    };
+    const glm::vec3 to_wall = {0, 0, -1};
+    CHECK(std::abs(fills({0, 0, 2}, to_wall) - 1) < 0.01f && std::abs(fills({0, 0, 4}, to_wall) - 0.25f) < 0.01f && fills({0, 0, 0.1f}, to_wall) <= kFillsAll);
+    CHECK(fills({0, 0, 4}, -to_wall) > 0 && fills({0, 0, 4}, -to_wall) < 0.3f * fills({0, 0, 4}, to_wall) && fills({0, 0, 4}, {}) == fills({0, 0, 4}, to_wall));
     // Things that move are listed one by one, so that somebody can say where they are.
     ModelData moving = walls({at(0, 0, 0), at(50, 0, 0)});
     moving.moving_instances = 1;
@@ -218,6 +228,13 @@ void check_plan()
     two.memory = 1ull << 40;
     const TexturePlan plan = texture_plan(two.textures, two.wishes, two.memory);
     CHECK((plan.fetch == std::vector<TextureOrder>{{2, 2}, {1, 2}, {0, 3}}));       // of two that are equally far behind the cheaper one; two levels at once
+
+    // What fills the picture comes first: a level behind counts as much as twice the area. The first is two levels behind and fills a quarter, the second one level and fills all of
+    // it, the third three levels and next to nothing.
+    two.wishes = {2, 3, 1};
+    const std::vector<float> fills = {0.25f, 1.1f, 0.001f};
+    const TexturePlan seen = texture_plan(two.textures, two.wishes, two.memory, fills);
+    CHECK((seen.fetch == std::vector<TextureOrder>{{1, 3}, {0, 2}, {2, 2}}));
 
     // Never more than there is, whatever happens; and once the wishes stay the same, it comes to rest.
     for (int round = 0; round < 200; ++round) {

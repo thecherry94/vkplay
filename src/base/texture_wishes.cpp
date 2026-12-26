@@ -98,8 +98,9 @@ TextureSpots texture_spots(const ModelData& data)
 // book-end: find-spots
 
 // book-begin: wishes
-std::vector<uint8_t> texture_wishes(const TextureSpots& spots, std::span<const float> sizes, const TextureViewer& viewer, std::span<const MovedBox> moved)
+std::vector<uint8_t> texture_wishes(const TextureSpots& spots, std::span<const float> sizes, const TextureViewer& viewer, std::span<const MovedBox> moved, std::vector<float>* fills)
 {
+    if (fills) fills->assign(sizes.size(), 0.0f);
     // For each texture the most texels that any thing has for a pixel, squared and turned round: the smaller, the finer it must be.
     std::vector<float> least(sizes.size(), INFINITY);
     const glm::vec3 way = viewer.to - viewer.from;
@@ -114,6 +115,13 @@ std::vector<uint8_t> texture_wishes(const TextureSpots& spots, std::span<const f
         }
         const float away = std::max(std::sqrt(away2) - 0.125f * std::sqrt(length2), kClosest), texels = s.density * sizes[s.texture];      // texels: on a metre
         least[s.texture] = std::min(least[s.texture], texels * away / viewer.pixels);
+        if (!fills) return;
+        // Its largest side, seen from here.
+        const glm::vec3 size = s.max - s.min, middle = (s.min + s.max) * 0.5f - viewer.from;
+        const float side = std::max({size.x * size.y, size.y * size.z, size.z * size.x});
+        // Whatever reaches round the camera is in front as well.
+        const bool behind = glm::dot(middle, viewer.ahead) + 0.5f * glm::length(size) < 0;
+        (*fills)[s.texture] = std::max((*fills)[s.texture], std::min(side / (away * away), kFillsAll) * (behind ? 0.25f : 1.0f));
     };
     for (const TextureSpot& s : spots.rest) ask(s);
     for (size_t i = 0; i < spots.moving.size(); ++i) {
@@ -139,7 +147,7 @@ uint64_t bytes_from(const TextureLevels& levels, uint8_t first)
 }
 
 // book-begin: plan
-TexturePlan texture_plan(std::span<const TextureLevels> textures, std::span<const uint8_t> wishes, uint64_t memory)
+TexturePlan texture_plan(std::span<const TextureLevels> textures, std::span<const uint8_t> wishes, uint64_t memory, std::span<const float> fills)
 {
     TexturePlan plan;
     const auto wanted = [&](size_t t, uint8_t coarser) {
@@ -181,10 +189,13 @@ TexturePlan texture_plan(std::span<const TextureLevels> textures, std::span<cons
         const uint8_t want = wanted(t, plan.coarser), there = textures[t].there;
         return static_cast<uint8_t>(there > want + kLevelsAtOnce ? there - kLevelsAtOnce : want);
     };
-    // Whoever is furthest from what it should be comes first; among equals the one that costs least.
+    // Whoever is furthest from what it should be comes first, but twice the area counts as much as one level; among equals the one that costs least.
+    const auto urgent = [&](uint32_t t) {
+        return static_cast<float>(textures[t].there - wanted(t, plan.coarser)) + (t < fills.size() ? std::log2(std::max(fills[t], 1e-6f)) : 0.0f);
+    };
     std::ranges::stable_sort(missing, [&](uint32_t a, uint32_t b) {
-        const int behind_a = textures[a].there - wanted(a, plan.coarser), behind_b = textures[b].there - wanted(b, plan.coarser);
-        return behind_a != behind_b ? behind_a > behind_b : bytes_from(textures[a], next(a)) < bytes_from(textures[b], next(b));
+        const float urgent_a = urgent(a), urgent_b = urgent(b);
+        return urgent_a != urgent_b ? urgent_a > urgent_b : bytes_from(textures[a], next(a)) < bytes_from(textures[b], next(b));
     });
     bool short_of_room = false;
     for (const uint32_t t : missing) {

@@ -144,7 +144,8 @@ void TextureStream::think(std::unique_lock<std::mutex>& lock)
     lock.unlock();
 
     const auto started = std::chrono::steady_clock::now();
-    const std::vector<uint8_t> wishes = texture_wishes(spots_, sizes_, {where.eye, where.eye + where.moves * settings_.ahead, where.pixels}, asked.moved);
+    std::vector<float> fills;
+    const std::vector<uint8_t> wishes = texture_wishes(spots_, sizes_, {where.eye, where.eye + where.moves * settings_.ahead, where.pixels, where.ahead}, asked.moved, &fills);
     const std::vector<uint8_t> needed = texture_wishes(spots_, sizes_, {where.eye, where.eye, where.pixels}, asked.moved);
     uint32_t behind = 0, late = 0;
     for (size_t t = 0; t < levels.size(); ++t) {
@@ -154,7 +155,7 @@ void TextureStream::think(std::unique_lock<std::mutex>& lock)
         behind += x.there > want;
         late += !x.fixed && x.there > (x.whole ? uint8_t{0} : std::min(needed[t], x.tail));
     }
-    const TexturePlan plan = texture_plan(levels, wishes, settings_.memory);
+    const TexturePlan plan = texture_plan(levels, wishes, settings_.memory, fills);
     const float took = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - started).count();
 
     lock.lock();

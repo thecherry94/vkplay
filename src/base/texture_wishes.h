@@ -32,6 +32,7 @@ TextureSpots texture_spots(const ModelData& data);
 struct TextureViewer {
     glm::vec3 from = {}, to = {};          // where the camera is, and where it will be when what is wanted now has arrived
     float pixels = 1000;                   // of the finished picture for a metre at one metre
+    glm::vec3 ahead = {};                  // which way the camera looks, 0: nobody knows. It only decides what comes first
 };
 constexpr float kClosest = 0.3f;            // metres: nobody gets closer to anything
 // The coarsest level of each texture that is still as fine as the picture; kNoWish: nobody wears it. sizes: width times height of level 0, the square root of it.
@@ -41,7 +42,10 @@ struct MovedBox {
     glm::vec3 min = {}, max = {};
 };
 constexpr float kMayWalk = 2;               // metres that somebody gets away from there before what is fetched now has arrived
-std::vector<uint8_t> texture_wishes(const TextureSpots& spots, std::span<const float> sizes, const TextureViewer& viewer, std::span<const MovedBox> moved = {});
+std::vector<uint8_t> texture_wishes(const TextureSpots& spots, std::span<const float> sizes, const TextureViewer& viewer, std::span<const MovedBox> moved = {},
+                                    std::vector<float>* fills = nullptr);
+// fills: how much of the picture each texture fills, roughly: 1 for a square as wide as it is far away.
+constexpr float kFillsAll = 4;
 
 // book-begin: texture-state
 // What there is of one texture, and what each level weighs.
@@ -74,4 +78,5 @@ constexpr float kIdleSeconds = 4;           // whoever turns back at once finds 
 constexpr uint8_t kLevelsAtOnce = 2;         // finer in one go: first something of everything, then the finest of anything. The way there costs a sixteenth more to read
 constexpr size_t kMostOnTheirWay = 16;      // textures that are fetched at the same time
 // memory: bytes that all textures together may take, with what is on its way; it is never exceeded, unless not even the tails fit. Then only tails are wanted.
-TexturePlan texture_plan(std::span<const TextureLevels> textures, std::span<const uint8_t> wishes, uint64_t memory);
+// fills: as from texture_wishes; what fills the picture comes first. Empty: all are alike.
+TexturePlan texture_plan(std::span<const TextureLevels> textures, std::span<const uint8_t> wishes, uint64_t memory, std::span<const float> fills = {});

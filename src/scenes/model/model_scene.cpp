@@ -561,7 +561,7 @@ void ModelScene::fetch_textures(const SceneFrame& output)
     // Whoever takes pictures wants the same ones from a slow computer: once the first are taken, all new textures get compressed.
     if (finisher_ && stream_->patient() && since_cut_ == 2) finisher_->wait();
     stream_->frame(*gpu_, output.cmd, output.slot, output.index, table_, model_.textures, model_.materials,
-                   {.eye = eye, .moves = moves, .pixels = pixels, .seconds = output.dt, .draws = model_.draws, .first_moving = moving_.first_instance});
+                   {.eye = eye, .moves = moves, .ahead = -glm::vec3(output.view[0][2], output.view[1][2], output.view[2][2]), .pixels = pixels, .seconds = output.dt, .draws = model_.draws, .first_moving = moving_.first_instance});
     gpu_timer_end(output.timers, output.cmd, timer);
 }
 

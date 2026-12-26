@@ -86,8 +86,10 @@ A picture must not depend on how fast somebody's disk is. So without a window ev
 
 ## What went wrong
 
-**The wrong end.** At first the *densest* place decided how fine a texture had to be, "so that it is fine enough everywhere". It is the other way round: where a picture lies densely there are more than enough texels for a pixel. In the lane both looked the same, because all pictures lie evenly there, and the comparison of pictures passed. It came out in the court, in a test for something else, at a blue cloth
-whose picture is twice as high as wide. The cloth was not even one of the wrong ones, but looking for its reason meant reading the rule once more, slowly.
+**The wrong end.** At first the *densest* place decided how fine a texture had to be, "so that it is fine enough everywhere". It is the other way round: where a picture lies densely there are more than enough texels for a pixel. In the lane both looked the same, because all pictures lie evenly there, and the comparison of pictures passed. It came out in the court, in a test for something else, where a blue cloth was a little too coarse. Looking for the reason meant reading the rule once more, slowly.
+
+**And the cloth was still too coarse.** It hung at the right edge of the picture. There things are drawn larger than their distance says: a flat picture of a wide view stretches them, by up to 1 / cos² of the angle, 2.4 times in the corner of ours. The camera was turned until the cloth hung in the middle, and not one bit differed any more. We left it like that. At 1920x1080 no pixel in court, lane and town differs by more than
+2 of 255, and to be right in the corners as well every texture would have to be up to a level finer, wherever it hangs, at up to four times the memory.
 
 **Two textures, one word.** A material keeps the sizes of its four textures in one number. When two of them were exchanged in the same frame, the card was told to write that number twice, without an order between the two. [Synchronisation validation](../00-foundation/05-synchronisation.md) said so at the first run. Now each material is written once in a frame, after all exchanges.
 
