@@ -131,6 +131,7 @@
 8. [Where a town ends](07-large-worlds/08-where-a-town-ends.md)
 9. [Small things](07-large-worlds/09-small-things.md)
 10. [Textures by distance](07-large-worlds/10-textures-by-distance.md)
+11. [Meshes that arrive](07-large-worlds/11-meshes-that-arrive.md)
 
 ## Part 8 — The sky
 
