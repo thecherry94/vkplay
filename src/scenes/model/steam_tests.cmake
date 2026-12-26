@@ -65,3 +65,8 @@ set_tests_properties(steam_gpu_cut_content PROPERTIES FIXTURES_REQUIRED steam_gp
 vkplay_run_test(steam_gpu_selftest CODE 0 ARGS --model ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_alley_moving.gltf --validate --selftest
     --environment ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_sky.hdr --set renderer=2 --set upscaler=1 --set scale=0.6 --set steam=1 --set fog=0.03)
 set_tests_properties(steam_gpu_selftest PROPERTIES RUN_SERIAL ON TIMEOUT 180)
+
+# From so far away that a plume is narrower than two pixels nobody looks for its light, and nobody draws it: there are no such passes. Close by there are.
+set(steam_passes --model ${steam_room}/path_scene.gltf --size 320x192 --frames 30 --set renderer=2 --set steam=1)
+vkplay_run_test(steam_gpu_sleeps CODE 0 REGEX "  paths  " WITHOUT "  steam light  |  steam   " ARGS ${steam_passes} --camera 0,1.5,1600,0,0 --benchmark ${TEST_OUT}/steam_gpu_sleeps.json)
+vkplay_run_test(steam_gpu_is_awake CODE 0 REGEX "  steam light  .*  steam   " ARGS ${steam_passes} --camera 0,1.5,3.5,0,0 --benchmark ${TEST_OUT}/steam_gpu_is_awake.json)

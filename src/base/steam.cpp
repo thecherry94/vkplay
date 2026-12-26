@@ -71,17 +71,25 @@ uint32_t steam_memory(const Plume& p, glm::vec3 before, glm::vec3 now, uint32_t 
 }
 // book-end: steam-memory
 
+static float widths_away(const Plume& p, glm::vec3 camera) { return glm::distance(p.base + 0.5f * glm::vec3(p.lean.x, p.height, p.lean.y), camera) / (6 * p.radius); }
+static bool sleeps(const Plume& p, glm::vec3 camera) { return widths_away(p, camera) > kSteamFar + kSteamWakes / (6 * p.radius); }
+float steam_shows(const Plume& p, glm::vec3 camera) { return std::clamp((kSteamFar - widths_away(p, camera)) / (kSteamFar - kSteamFades), 0.0f, 1.0f); }
+
+static bool in_picture(const Frustum& frustum, const Plume& p)
+{
+    // At the top it is three times as wide and sways by as much again, and the wind leans it over.
+    const glm::vec3 around = glm::vec3(4 * p.radius, 0, 4 * p.radius) + glm::abs(glm::vec3(p.lean.x, 0, p.lean.y));
+    return frustum_sees_box(frustum, p.base - around, p.base + around + glm::vec3(0, p.height, 0));
+}
+
 // book-begin: steam-turns
 std::vector<uint32_t> steam_turns(std::span<const Plume> plumes, const ViewRays& view, uint32_t frame, bool all, uint32_t mistake)
 {
     const Frustum frustum = frustum_from(view);
     std::vector<uint32_t> turns, others;
     for (uint32_t i = 0; i < std::min<size_t>(plumes.size(), kMaxPlumes); ++i) {
-        const Plume& p = plumes[i];
-        // At the top it is three times as wide and sways by as much again, and the wind leans it over.
-        const glm::vec3 around = glm::vec3(4 * p.radius, 0, 4 * p.radius) + glm::abs(glm::vec3(p.lean.x, 0, p.lean.y));
-        const bool seen = frustum_sees_box(frustum, p.base - around, p.base + around + glm::vec3(0, p.height, 0));
-        (all || seen ? turns : others).push_back(i);
+        if (sleeps(plumes[i], glm::vec3(view.camera))) continue;
+        (all || in_picture(frustum, plumes[i]) ? turns : others).push_back(i);
     }
     if (!others.empty() && mistake != kBreakSteamAsleep) turns.push_back(others[frame % others.size()]);
     return turns;
@@ -90,8 +98,14 @@ std::vector<uint32_t> steam_turns(std::span<const Plume> plumes, const ViewRays&
 
 void steam_remember(SteamPast& past, const SteamFrame& frame, const AirLit& lit)
 {
+    const glm::vec3 camera(frame.view.camera);
+    for (uint32_t i = 0; i < kMaxPlumes; ++i) {
+        const PlumeData& p = frame.plumes[i];
+        if (!(p.base.w > 0) || sleeps({.base = p.base, .radius = p.base.w, .height = p.shape.x, .lean = {p.more.x, p.more.y}}, camera)) past.known[i] = false;
+    }
     for (uint32_t i = 0; i < steam_turns(frame); ++i) {
         const uint32_t plume = frame.options.y >> (3 * i) & 7;
+        past.known[plume] = true;
         past.camera[plume] = glm::vec3(frame.view.camera);
         past.lit[plume] = lit;
     }
@@ -117,21 +131,27 @@ SteamFrame steam_frame(const SteamSettings& s, const std::vector<Plume>& plumes,
         .lights = scene.lights,
     };
     out.lights.candidates = scene.lights.count > 0 ? fog.lamps : 0;
+    const Frustum frustum = frustum_from(view);
+    bool any_shows = false;
     for (uint32_t i = 0; i < count; ++i) {
         const Plume& p = plumes[i];
+        const float shows = steam_shows(p, glm::vec3(view.camera));
+        any_shows = any_shows || (shows > 0 && in_picture(frustum, p));
         // In double, and turned over where the noise repeats: days on the
         // clock are as good as seconds.
         uint32_t most = std::clamp(s.frames, 1u, 1024u);
         if (before && fog.mistake != kBreakOldLight) most = air_memory(before->lit[i], lit, most, fog.mistake);
         if (before && most > 1 && fog.mistake != kBreakSteamOldSide) most = steam_memory(p, before->camera[i], glm::vec3(view.camera), most);
+        if (before && !before->known[i] && fog.mistake != kBreakSteamWakesOld) most = 1;
         const double risen = fog.mistake == kBreakSteamStands ? 0 : std::fmod(p.speed * clock / (double{kStretch} * (kBillow * p.radius)), 256.0);
         out.plumes[i] = {glm::vec4(p.base, p.radius),
-                         {p.height, p.density * within(s.amount, 0.0f, 10.0f), static_cast<float>(risen), within(s.billows, 0.0f, 1.0f)},
+                         {p.height, p.density * within(s.amount, 0.0f, 10.0f) * shows, static_cast<float>(risen), within(s.billows, 0.0f, 1.0f)},
                          {p.lean, static_cast<float>(most), fog.mistake == kBreakSteamAWall ? 1e-3f : kSteamClose}};
     }
     const std::vector<uint32_t> turns = steam_turns(plumes, view, frame, before == nullptr, fog.mistake);
     for (size_t i = 0; i < turns.size(); ++i) out.options.y |= turns[i] << (3 * i);
     out.options.y |= static_cast<uint32_t>(turns.size()) << 24;
+    if (!any_shows) out.options.z = 0;          // nothing to draw; the light of those close by is looked for all the same
     return out;
 }
 
@@ -179,9 +199,11 @@ void steam_trace(Gpu& gpu, Steam& steam, VkCommandBuffer cmd, uint32_t slot, Gpu
     buffer_write(gpu, steam.frames[slot], &data, sizeof(data));
     steam.traced = steam_turns(data);
     steam.drawn = data.options.z;
+    if (steam.fresh || frame == 0) steam.past = {};
     steam.fresh = false;
     steam_remember(steam.past, data, air_lit(fog_settings_checked(air), light, scene));
 
+    if (steam.traced == 0) return;
     const WorldEntry world(kWorld, scene.tlas);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, steam.layout, 0, 1, &scene.textures, 0, nullptr);
     gbuffer_push(cmd, steam.layout, 1, gbuffer, hdr, {&world.entry, 1});
@@ -194,8 +216,8 @@ void steam_trace(Gpu& gpu, Steam& steam, VkCommandBuffer cmd, uint32_t slot, Gpu
 
 void steam_draw(Steam& steam, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer, const GpuImage& hdr, const GpuImage* fog_light)
 {
-    const uint32_t traced = std::exchange(steam.traced, 0);
-    if (std::exchange(steam.drawn, 0) == 0) return;
+    const uint32_t traced = std::exchange(steam.traced, 0), drawn = std::exchange(steam.drawn, 0);
+    if (traced == 0) return;            // whoever shows has a turn
     gbuffer_push(cmd, steam.layout, 1, gbuffer, hdr);
     // Something must be bound even if there is no fog and nobody reads it.
     pass_images_push(cmd, steam.layout, std::initializer_list<PassImage>{{kFogLight, fog_light ? fog_light : &hdr}});
@@ -204,9 +226,11 @@ void steam_draw(Steam& steam, VkCommandBuffer cmd, uint32_t slot, GpuTimers* tim
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, steam.remember);
     vkCmdDispatch(cmd, traced * kSteamCells / 64, 1, 1);
     compute_barrier(cmd);
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, steam.mix);
-    vkCmdDispatch(cmd, (hdr.extent.width + 7) / 8, (hdr.extent.height + 7) / 8, 1);
-    compute_barrier(cmd);
+    if (drawn > 0) {
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, steam.mix);
+        vkCmdDispatch(cmd, (hdr.extent.width + 7) / 8, (hdr.extent.height + 7) / 8, 1);
+        compute_barrier(cmd);
+    }
     gpu_timer_end(timers, cmd, timer);
 }
 // book-end: draw-steam

@@ -243,7 +243,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `--set wind=1`: one gust for rain, steam and sparks (`wind.*`), its strength in `particles.txt`. Mistakes 428, 429. Not the wind of the clouds, `cloud_wind`: a name has one meaning (test `model_settings`); after merging two branches
   look for names that both have invented.
 - `--set steam=1`: steam over the places in `steam.txt` beside the model, at most 8
-  (`steam.*`). Its light is kept in the world, not in the picture; plumes in the picture get new light in every frame, of the others one (`steam_turns`). Within 4 m of the camera it is thinned (`kSteamClose`). Mistakes 151-153, 566, 684.
+  (`steam.*`). Its light is kept in the world, not in the picture; plumes in the picture get new light in every frame, of the others one (`steam_turns`). Narrower than 2 pixels it sleeps, without any pass (`steam_shows`). Within 4 m of the camera it is thinned (`kSteamClose`). Mistakes 151-153, 566, 684, 850.
 - `--set rain=0..1`: streaks drawn after the upscaler (`rain.*`), dry under roofs by a height map
   from above (`rain_map.*`). `rings=1` (on with rain): rings on puddles, drawn after the upscaler as well
   (`rings_after.slang`), so that no denoiser smears them; 2 puts them into the surface, 0 leaves them

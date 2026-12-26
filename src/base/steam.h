@@ -34,6 +34,7 @@ constexpr uint32_t kSteamTries = 4;         // TRIES of each; up to three rays f
 constexpr uint32_t kBreakSteamStands = 153, kBreakSteamOldSide = 154;
 constexpr uint32_t kBreakSteamAsleep = 566;     // whoever is not in the picture is never looked after
 constexpr uint32_t kBreakSteamAWall = 684;      // right before the camera as dense as anywhere
+constexpr uint32_t kBreakSteamWakesOld = 850;   // whoever comes back from far away finds the light of long ago
 
 // Lines `x y z radius height density speed`, and if wanted `lean_x lean_z`;
 // # starts a comment. On false,
@@ -75,9 +76,18 @@ uint32_t steam_memory(const Plume& plume, glm::vec3 before, glm::vec3 now, uint3
 struct SteamPast {
     glm::vec3 camera[kMaxPlumes] = {};
     AirLit lit[kMaxPlumes];
+    bool known[kMaxPlumes] = {};            // false: nobody has looked for it yet, or it has slept since
 };
+// book-begin: steam-far
+// How much of a plume shows from there: 1, and from where it is 2.5 pixels wide to where it is 2 less and less, down to 0. Pixels of a picture 1080 high
+// that shows 60 degrees; what one sees through a telescope is somebody else's business.
+float steam_shows(const Plume& plume, glm::vec3 camera);
+constexpr float kSteamFar = 468, kSteamFades = 374;     // times its width at the top: there it is 2 and 2.5 pixels wide
+// Beyond that it sleeps: nobody looks for its light. It wakes so many metres before anything of it shows, and begins anew.
+constexpr float kSteamWakes = 40;
+// book-end: steam-far
 // Whose light is looked for in this frame: all that are in the picture, and one of the others,
-// so that nobody comes into it with light from long ago. By their numbers in `plumes`.
+// so that nobody comes into it with light from long ago. By their numbers in `plumes`. Those that sleep never.
 std::vector<uint32_t> steam_turns(std::span<const Plume> plumes, const ViewRays& view, uint32_t frame, bool all = false, uint32_t mistake = 0);
 inline uint32_t steam_turns(const SteamFrame& frame) { return frame.options.y >> 24; }      // how many they are
 // Notes for the next frame what this one has seen.

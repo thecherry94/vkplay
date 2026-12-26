@@ -407,6 +407,73 @@ void turns()
     expect(looked_after < 0.15 && asleep > 1.5 * looked_after, text("turning round to a plume: %.1f %% off; if nobody has looked after it (566) %.1f %%", 100 * looked_after, 100 * asleep));
 }
 
+// Whoever is so far away that a plume is narrower than two pixels has no work with it, and sees neither it go nor it come back.
+void far_away()
+{
+    const Plume plume = {{0, 0.6f, 0}, 0.15f, 1.8f, 6, 0.5f};
+    const float wide = 6 * plume.radius;
+    // Whole until it is 2.5 pixels wide, of a picture 1080 high that shows 60 degrees, gone at two, and never a jump in between.
+    const float pixels = 540 / std::tan(glm::radians(30.0f));
+    float before = 1, jump = 0, whole_at = 0, gone_at = 1e9f;
+    for (float d = 1; d < 3000; d *= 1.002f) {
+        const float shows = steam_shows(plume, {0, 1, d});
+        jump = std::max(jump, before - shows);
+        if (shows > before || shows < 0 || shows > 1) jump = 1;
+        if (shows == 1) whole_at = d;
+        if (shows == 0) gone_at = std::min(gone_at, d);
+        before = shows;
+    }
+    expect(jump < 0.02f && std::abs(wide * pixels / whole_at - 2.5f) < 0.05f && std::abs(wide * pixels / gone_at - 2) < 0.05f,
+           text("far away: whole until %.0f m, gone at %.0f m, no step above %.3f", whole_at, gone_at, jump));
+
+    // Which passes there are: nobody's turn and nothing to draw, from there on and in every direction.
+    static const World lamps = lamp_world();
+    const std::vector<Plume> plumes = {plume};
+    const auto asked = [&](glm::vec3 from, float yaw, const SteamPast* past, uint32_t mistake = 0) {
+        return steam_frame({.amount = 1}, plumes, {.mistake = mistake}, view_of({.position = from, .yaw = yaw, .fov_y = 60}, kPicture), lamps.light, lamps.scene(), 5, past, 1);
+    };
+    SteamPast past;
+    const SteamFrame close = asked({0, 1, 5}, 0, nullptr), behind = asked({0, 1, 5}, 180, nullptr), tiny = asked({0, 1, gone_at + 41}, 0, nullptr), wakes = asked({0, 1, gone_at + 30}, 0, nullptr);
+    expect(steam_turns(close) == 1 && close.options.z == 1 && steam_turns(behind) == 1 && behind.options.z == 0 && steam_turns(tiny) == 0 && tiny.options.z == 0 && steam_turns(wakes) == 1 &&
+               wakes.plumes[0].shape.y == 0, "far away: no turn and nothing to draw; close by but behind one's back: a turn, nothing to draw; 40 m before it shows: a turn");
+    // Its light from before it slept counts no more, neither that of long ago nor what has never been written.
+    steam_remember(past, close, air_lit({}, lamps.light, lamps.scene()));
+    const float remembers = asked({0, 1, 5}, 0, &past).plumes[0].more.z;
+    steam_remember(past, tiny, air_lit({}, lamps.light, lamps.scene()));
+    const float anew = asked({0, 1, 5}, 0, &past).plumes[0].more.z, believes = asked({0, 1, 5}, 0, &past, kBreakSteamWakesOld).plumes[0].more.z;
+    expect(remembers == 48 && anew == 1 && believes > 1, text("far away: remembers %.0f frames, after sleeping %.0f; if it believes its old light (850) %.0f", remembers, anew, believes));
+
+    // Somebody who was where it sleeps comes up to it for a second. Is it as good as if it had never slept?
+    const auto comes = [&](float from, uint32_t mistake) {
+        CpuSteam steam(&lamps.box);
+        const FogSettings air = {.forward = 0.6f, .mistake = mistake};
+        const std::vector<Plume> there = {{{0.3f, 0.6f, -6.5f}, 0.15f, 1.8f, 6, 0.5f}};
+        ViewRays v;
+        CpuImage hdr;
+        uint32_t frame = 0;
+        const auto look = [&](float away) {
+            v = view_of({.position = {0.3f, 1.5f, -6.5f + away}, .fov_y = 60}, kPicture);
+            CpuGBuffer g = gbuffer_of(lamps, v);
+            hdr = filled(kPicture, 0);
+            steam.draw(g, hdr, nullptr, lamps.scene(), v, lamps.light, frame++, 1, there, {.amount = 1}, air);
+        };
+        for (int i = 0; i < 20; ++i) look(1.5f);
+        for (int i = 0; i < 5; ++i) look(from);              // it sleeps, or it does not
+        for (int i = 0; i < 60; ++i) look(1.5f + static_cast<float>(59 - i) * 0.05f);       // both arrive in the same way
+        double wrong = 0, light = 0;
+        for (uint32_t y = 0; y < kPicture.height; y += 2) {
+            for (uint32_t x = 0; x < kPicture.width; x += 2) {
+                const dvec3 ray = ray_of(v, x, y), d = glm::normalize(ray);
+                const double right = through_air({.plumes = there, .clock = 1}, dvec3(v.camera), d, seen(lamps, v, ray), lamps_in(lamps, air, d), 400).light.r;
+                wrong += std::pow(hdr.pixels[size_t{y} * kPicture.width + x].r - right, 2), light += right * right;
+            }
+        }
+        return std::sqrt(wrong / light);
+    };
+    const double never_away = comes(1.5f, 0), slept = comes(gone_at + 50, 0);
+    expect(slept < 1.1 * never_away, text("far away: back after sleeping %.1f %% off, never away %.1f %%", 100 * slept, 100 * never_away));
+}
+
 // ---- Harmless whatever comes ------------------------------------------------------------------
 
 void bounds()
@@ -456,6 +523,7 @@ int main()
     shines();
     remembers();
     turns();
+    far_away();
     const Error stands = walking_past(0), walks = walking_past(1.4), remembers_all = walking_past(1.4, 154);
     expect(walks.rms < 0.15, text("walking past: %.1f %% off (all together %+.1f %%), standing %.1f %%", 100 * walks.rms, 100 * walks.mean, 100 * stands.rms));
     expect(remembers_all.rms > 2 * walks.rms, text("light turned towards where one was (154): %.1f %% off", 100 * remembers_all.rms));
