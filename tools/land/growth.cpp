@@ -63,7 +63,7 @@ uint8_t what_grows(vec2 at, const Around& around)
 // Small things, and from how far away nobody misses one of them.
 float reach_of(const std::string& name)
 {
-    static const std::map<std::string, float> reach = {{"stone", 30.0f}, {"gravel", 30.0f}, {"pebble", 45.0f}, {"clod", 30.0f}, {"grit", 30.0f}, {"straw", 30.0f}, {"clump", 60.0f}, {"grass row", 110.0f}, {"short grass", 90.0f}, {"corn beside a way", 300.0f}};
+    static const std::map<std::string, float> reach = {{"stone", 30.0f}, {"gravel", 30.0f}, {"clod", 30.0f}, {"grit", 30.0f}, {"straw", 30.0f}, {"clump", 60.0f}, {"grass row", 110.0f}, {"short grass", 90.0f}, {"corn beside a way", 300.0f}};
     const auto found = reach.find(name);
     return found == reach.end() ? 0 : found->second;
 }

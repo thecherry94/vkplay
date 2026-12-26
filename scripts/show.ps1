@@ -12,13 +12,14 @@
 #   scripts/show.ps1 town-day        the same on an afternoon after rain: a walk along the long street
 #   scripts/show.ps1 land            a walk through a meadow in the wind, with woods, hills and a hamlet; made at the
 #                                    first start, which takes half a minute more
+#   scripts/show.ps1 lake            a walk along the shore of a lake in the valley of that land; made at the first start as well
 #   scripts/show.ps1 world           three quarters of the town in that land: out of a street into the meadow. Needs 3 GB
 #                                    on the graphics card, and a minute more at the first start
 # Hold the right mouse button to look, W A S D to walk, Shift to run, Space to
 # jump, C to kneel: that ends a flight, F2 starts it again. F switches between
 # walking and flying. Esc closes. Further words go to vkplay as they are, for
 # example: scripts/show.ps1 lane --set upscaler=2
-param([ValidateSet("lane", "dry", "dusk", "flight", "still", "court", "court-dusk", "town", "town-day", "land", "world")][string]$Scene = "lane", [Parameter(ValueFromRemainingArguments)][string[]]$More)
+param([ValidateSet("lane", "dry", "dusk", "flight", "still", "court", "court-dusk", "town", "town-day", "land", "lake", "world")][string]$Scene = "lane", [Parameter(ValueFromRemainingArguments)][string[]]$More)
 $ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
@@ -54,6 +55,14 @@ if ($Scene -eq "land") {
     $options += @("--model", "$folder/land.gltf", "--flight", "$folder/walk.txt", "--set", "time_of_day=15.5", "--set", "day_of_year=170", "--set", "day_speed=0",
                   "--set", "clouds=0.3", "--set", "haze=0.2", "--set", "cloud_shadows=1", "--set", "wind=1", "--set", "exposure=1", "--set", "auto_exposure=1",
                   "--set", "steam=1", "--set", "people=1")     # smoke from two chimneys, and two cats
+} elseif ($Scene -eq "lake") {
+    # The same land with a lake in its valley: a walk along the shore. Made here as well.
+    $folder = Join-Path $root "assets/made/lake"
+    & (Join-Path $root "build/release/make_land.exe") lake $folder
+    if ($LASTEXITCODE -ne 0) { throw "The land with the lake could not be made" }
+    $options += @("--model", "$folder/land.gltf", "--flight", "$folder/walk.txt", "--set", "time_of_day=15.5", "--set", "day_of_year=170", "--set", "day_speed=0",
+                  "--set", "clouds=0.3", "--set", "haze=0.2", "--set", "cloud_shadows=1", "--set", "wind=1", "--set", "exposure=1", "--set", "auto_exposure=1",
+                  "--set", "steam=1", "--set", "people=1")
 } elseif ($Scene -eq "world") {
     # Three quarters of the town in the open land, each a file of its own: at the end of a street one looks out, and walks into the meadow. Made here as well.
     $folder = Join-Path $root "assets/made/world"

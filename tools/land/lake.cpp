@@ -120,46 +120,62 @@ MeshData piece_of_water(vec2 low, vec2 high)
     return m;
 }
 
-struct Pebble { const char* material; vec3 color; };
-// Stones of a river that comes out of mountains: grey limestone and slate, some sandstone, white quartz.
-constexpr Pebble kPebbles[] = {{"limestone", {0.33f, 0.32f, 0.30f}}, {"slate", {0.24f, 0.24f, 0.25f}}, {"marl", {0.45f, 0.42f, 0.37f}}, {"sandstone", {0.30f, 0.25f, 0.21f}},
-                               {"quartz", {0.56f, 0.55f, 0.52f}}, {"basalt", {0.20f, 0.19f, 0.18f}}, {"red sandstone", {0.38f, 0.31f, 0.26f}}, {"greenstone", {0.28f, 0.31f, 0.30f}}};
-
-// Rolled round by water and flat: a ball, cut by a few planes and pressed.
-MeshData pebble(uint64_t seed)
+// A square metre of stones that the waves have sorted, as one thing: each by itself there would be a hundred thousand of them, and rays would go through all their boxes.
+MeshData square_of_stones(uint64_t seed, int most, float smallest, float largest)
 {
-    Rng rng(seed);
-    MeshData m = boulder(seed, 9);
-    const vec3 pressed(1, rng.in(0.5f, 0.7f), rng.in(0.7f, 0.9f));
-    for (Vertex& v : m.vertices) v.position = glm::normalize(v.position) * glm::mix(1.0f, glm::length(v.position), 0.45f) * pressed;
-    set_normals(m, 80);
+    static const std::vector<MeshData> shapes = [] {
+        std::vector<MeshData> all;
+        for (uint64_t k = 0; k < 64; ++k) all.push_back(river_stone(910 + k, k < 48 ? 1 : 2));       // the last ones, for large stones, are rounder
+        return all;
+    }();
+    Rng rng(seed + 9300);
+    MeshData m;
+    std::vector<vec3> lie;                                      // x, z and radius
+    for (int tries = 0; tries < 9 * most && static_cast<int>(lie.size()) < most; ++tries) {
+        const float u = rng.unit(), size = smallest + (largest - smallest) * u * u * u;
+        const vec3 at(rng.in(-0.5f, 0.5f), rng.in(-0.5f, 0.5f), 0.42f * size);
+        if (std::ranges::any_of(lie, [&](vec3 o) { return glm::distance(vec2(o), vec2(at)) < o.z + at.z; })) continue;
+        lie.push_back(at);
+        const float a = rng.in(0, 2 * kPi);
+        const size_t shape = size > 0.05f ? 48 + rng.next() % 16 : rng.next() % 48;
+        append(m, moved(shapes[shape], frame({at.x, rng.in(0.08f, 0.2f) * size, at.y}, {std::cos(a), rng.in(-0.12f, 0.12f), std::sin(a)}, {rng.in(-0.12f, 0.12f), 1, 0}, size)));
+    }
     return m;
 }
 
 void stones()
 {
+    file().porosity["shore stones"] = 0.9f;
+    file().material({.name = "shore stones", .roughness = 0.72f, .base = "land_pebbles.jpg", .normal = "land_pebbles_n.jpg", .normal_scale = 0.5f});
+    file().soft.insert("shore stones");                         // nobody stumbles over them
+    struct Kind { int most; float smallest, largest; };
+    constexpr Kind kKinds[] = {{420, 0.020f, 0.085f}, {150, 0.022f, 0.10f}, {38, 0.025f, 0.13f}};
+    constexpr uint64_t kDifferent = 4;
     std::vector<int> meshes;
-    for (size_t k = 0; k < std::size(kPebbles); ++k) {
-        file().porosity[kPebbles[k].material] = 0.9f;
-        file().material({.name = kPebbles[k].material, .color = kPebbles[k].color, .roughness = 0.75f});
-        meshes.push_back(file().mesh("pebble", {{kPebbles[k].material, pebble(910 + k)}}));
-    }
+    for (size_t k = 0; k < std::size(kKinds); ++k) for (uint64_t i = 0; i < kDifferent; ++i) meshes.push_back(file().mesh("stones", {{"shore stones", square_of_stones(10 * k + i, kKinds[k].most, kKinds[k].smallest, kKinds[k].largest)}}));
     Rng rng(911);
-    int left_out = 0;
-    // Most of them where the waves are at work; and thinly all over the bank.
-    for (int i = 0; i < 110000; ++i) {
-        const bool near = i < 60000;
-        const float u = rng.unit(), v = rng.unit(), size = near ? 0.012f + 0.030f * std::pow(u, 2.2f) : 0.02f + 0.07f * u * u * u, large = rng.unit() < 0.004f ? 3.5f : 1.0f;
-        const float out = near ? 3.0f * (-std::log(std::max(v, 1e-6f)) - std::log(std::max(rng.unit(), 1e-6f))) - 2.0f : rng.in(-12, 40), off = near ? 5.0f * (rng.unit() + rng.unit() + rng.unit() + rng.unit() - 2) : rng.in(-28, 28);
-        const vec2 at(kBank.x + off, kBank.y - out);
-        const float turns = rng.in(0, 360), tilts = rng.in(-0.2f, 0.2f);
-        const size_t kind = rng.next() % meshes.size();
-        if (out > kBankOut - 2 || std::abs(off) > kBankWide - 1) continue;
-        // In water of so many metres nobody sees such a small one.
-        if ((kLevel - ground_height(at)) * 0.02f > size * large) { ++left_out; continue; }
-        stand("pebble", meshes[kind], {.at = {at.x, bank_mesh_height(at) + 0.25f * size * large, at.y}, .turn = turned(turns) * glm::angleAxis(tilts, vec3(1, 0, 0)), .scale = vec3(size * large)});
+    // Close together where the waves are at work, and thinner up the bank and out in the lake.
+    for (float z = kBank.y - 41; z < kBank.y + 14; z += 1) {
+        for (float x = kBank.x - kBankWide + 1.5f; x < kBank.x + kBankWide - 1; x += 1) {
+            const vec2 at(x, z);
+            const float out = kLevel - ground_height(at), waves = std::exp(-square((out - 0.03f) / 0.16f)) + 0.45f * noise2(at / 4.1f, 0, 0, 912) + 0.2f * noise2(at / 1.6f, 0, 0, 913);
+            const size_t kind = waves > 0.62f ? 0 : waves > 0.18f ? 1 : 2;
+            const auto which = static_cast<size_t>(rng.next() % kDifferent);
+            const vec2 e(0.5f, 0), f(0, 0.5f);
+            stand("stones", meshes[kind * kDifferent + which], {.at = {x, ground_height(at), z}, .turn = turned(90.0f * static_cast<float>(rng.next() % 4)),
+                                                                .slope = {ground_height(at + e) - ground_height(at - e), ground_height(at + f) - ground_height(at - f)}});
+        }
     }
-    std::printf("stones on the bank; %d left out, which would lie too deep to be seen\n", left_out);
+    // Large ones, each for itself.
+    std::vector<int> large;
+    for (uint64_t k = 0; k < 6; ++k) large.push_back(file().mesh("large stone", {{"shore stones", river_stone(980 + k, 3)}}));
+    for (int i = 0; i < 420; ++i) {
+        const vec2 at(kBank.x + rng.in(-28, 28), kBank.y - rng.in(-13, 40));
+        const float u = rng.unit(), size = 0.12f + 0.24f * u * u * u;
+        const size_t kind = rng.next() % large.size();
+        const float turns = rng.in(0, 360), tilts = rng.in(-0.2f, 0.2f);
+        stand("large stone", large[kind], {.at = {at.x, ground_height(at) + rng.in(0.05f, 0.2f) * size, at.y}, .turn = turned(turns) * glm::angleAxis(tilts, vec3(1, 0, 0)), .scale = vec3(size)});
+    }
 }
 
 }   // namespace

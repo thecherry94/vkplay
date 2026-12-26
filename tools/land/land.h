@@ -173,6 +173,7 @@ float from_open_yards(vec2 at);             // to where people go in a yard that
 float from_walked_roads(vec2 at);           // metres to the middle of the nearest one on which somebody walks
 void roads();                               // lays all of them, with their verges
 int gravel_mesh(uint64_t any);              // a handful of it (track.cpp)
+MeshData river_stone(uint64_t seed, int fine);       // one that water has rolled round, its longest side 1; the part that is always in the ground is left out
 
 // ---- Parts of farms, for whoever builds something beside a way (home.h) ------------------------------------------
 //
