@@ -223,15 +223,14 @@ void by_the_sun()
 {
     std::printf("by the height of the sun\n");
     const auto close = [](double a, double b) { return std::abs(a - b) < 0.005; };
-    expect(local_tone_share(-90) == 0 && local_tone_share(-9) == 0, "nothing by night");
-    expect(local_tone_share(-3) == 1 && local_tone_share(0) == 1 && local_tone_share(12) == 1, "all of it from a low sun to a dusk");
+    expect(local_tone_share(-90) == 1 && local_tone_share(-6) == 1 && local_tone_share(12) == 1, "all of it by night, at dusk and with a low sun");
     expect(close(local_tone_share(40), 0.4) && close(local_tone_share(90), 0.4), "two fifths by day");
-    expect(close(local_tone_share(-6), 0.5) && close(local_tone_share(26), 0.7), "half of the way in the middle between them");
+    expect(close(local_tone_share(26), 0.7), "half of the way in the middle between them");
     float worst = 0;
     for (float height = -20; height < 60; height += 0.05f) worst = std::max(worst, std::abs(local_tone_share(height + 0.05f) - local_tone_share(height)));
     // The sun climbs 15 degrees an hour at the most.
-    expect(worst < 0.013f, text("by at most %.4f in twelve seconds of a real day", double(worst)));
-    expect(local_tone_share(sun_height_for(-5.1f)) == 0 && local_tone_share(sun_height_for(-30)) == 0, "a photograph of a night counts as one");
+    expect(worst < 0.002f, text("by at most %.4f in twelve seconds of a real day", double(worst)));
+    expect(local_tone_share(sun_height_for(-5.1f)) == 1 && local_tone_share(sun_height_for(-30)) == 1, "a photograph of a night counts as one");
     expect(close(local_tone_share(sun_height_for(-0.5f)), 0.4) && close(local_tone_share(sun_height_for(10)), 0.4), "and one of a day");
 }
 

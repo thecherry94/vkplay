@@ -45,14 +45,14 @@ float smooth(float x, float from, float to)
 }   // namespace
 
 // book-begin: by-the-sun
-// Sky and land are furthest apart in brightness while the sun is low or just gone: it lights the one and hardly the other. High up it lights both,
-// and what is bright there is the sunshine itself, which nobody wants to lose. By night there is no bright sky, only lamps, and they are to be bright.
-constexpr float kNight = -9.0f, kDusk = -3.0f, kLowSun = 12.0f, kHighSun = 40.0f;     // degrees
+// While the sun is low or just gone, it lights the sky and hardly the land. By night lamps are that much brighter than their street. High up the sun
+// lights everything, and what is bright there is the sunshine itself, which nobody wants to lose.
+constexpr float kLowSun = 12.0f, kHighSun = 40.0f;     // degrees
 constexpr float kByDay = 0.4f;
 
 float local_tone_share(float sun_height)
 {
-    return smooth(sun_height, kNight, kDusk) * (1.0f - (1.0f - kByDay) * smooth(sun_height, kLowSun, kHighSun));
+    return 1.0f - (1.0f - kByDay) * smooth(sun_height, kLowSun, kHighSun);
 }
 // book-end: by-the-sun
 
@@ -60,7 +60,7 @@ float local_tone_share(float sun_height)
 float sun_height_for(float brightness)
 {
     constexpr float kDark = -4.0f, kBright = -1.0f;
-    return kNight + (kHighSun - kNight) * std::clamp((brightness - kDark) / (kBright - kDark), 0.0f, 1.0f);
+    return kLowSun + (kHighSun - kLowSun) * std::clamp((brightness - kDark) / (kBright - kDark), 0.0f, 1.0f);
 }
 
 // ---- The plan ----------------------------------------------------------------

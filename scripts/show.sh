@@ -18,7 +18,7 @@ if [ "$scene" = court ] || [ "$scene" = court-dusk ]; then
     # At dusk the fire is the light of the court. The hour stands still.
     if [ "$scene" = court-dusk ]; then
         options+=(--set time_of_day=18.6 --set day_speed=0 --set clouds=0.35
-            --set exposure=1.3 --set auto_exposure=1 --set exposure_strength=0.5)
+            --set exposure=1.3 --set auto_exposure=1 --set exposure_strength=0.5 --set local_tone=0.2)
     else
         options+=(--set sun_azimuth=62 --set sun_elevation=60 --set sun_size=0.53 --set exposure=2.25)
     fi
@@ -52,7 +52,7 @@ elif [ "$scene" = town ] || [ "$scene" = town-day ]; then
         options+=(--flight "$folder/walk.txt" --set time_of_day=14 --set day_speed=0 --set clouds=0.4 --set exposure=1.3)
     else
         options+=(--environment "$folder/town_sky.hdr" --flight "$folder/flight.txt"
-            --set sun_strength=0 --set exposure=1.25 --set exposure_strength=0.3 --set fog=0.04 --set fog_height=6 --set rain=1)
+            --set sun_strength=0 --set exposure=1 --set exposure_strength=0.3 --set fog=0.04 --set fog_height=6 --set rain=1)
     fi
 else
     # At dusk there is a real sky with clouds, and a day takes twelve minutes: first the sun sets.
@@ -69,7 +69,7 @@ else
             --set city_azimuth=180 --set exposure=0.8 --set auto_exposure=1 --set exposure_strength=0.5 --set fog=0.01)
     else
         # An eye that gets used to the dark, but only by a third of the way: night stays night.
-        options+=(--environment "$folder/night_sky.hdr" --set sun_strength=0 --set exposure=1.25 --set auto_exposure=1 --set exposure_strength=0.3 --set fog=0.04)
+        options+=(--environment "$folder/night_sky.hdr" --set sun_strength=0 --set exposure=1 --set auto_exposure=1 --set exposure_strength=0.3 --set fog=0.04)
     fi
     case "$scene" in lane | flight) options+=(--set rain=1) ;; esac
     case "$scene" in

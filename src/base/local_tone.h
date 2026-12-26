@@ -27,7 +27,7 @@ struct LocalToneSettings {
 // Within its limits, whatever it was.
 float local_tone_checked(float strength);
 
-// How much of the strength a scene wants while the sun is this high, in degrees: all of it from a low sun to a dusk, two fifths by day, none by night.
+// How much of the strength a scene wants while the sun is this high, in degrees: all of it with a low sun and by night, two fifths by day.
 float local_tone_share(float sun_height);
 // If all one has is a photograph of the surroundings: the height of a sun that would fit. brightness: log2 of its mean light.
 float sun_height_for(float brightness);

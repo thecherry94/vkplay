@@ -13,7 +13,7 @@ namespace {
 
 // Deliberate mistakes, for tests: the sun shines at night; sums of many frames go on although the hour has changed.
 constexpr int kBreakSunAtNight = 118, kBreakSumsGoOn = 404;
-// Areas come closer by day as they do at dusk; a photograph of a night counts as a dusk.
+// Areas come closer by day as they do at dusk; a photograph of a night counts as a day.
 constexpr int kBreakAlwaysDusk = 672, kBreakNoDarkPhotograph = 673;
 
 constexpr float kRealSunSize = 0.53f;   // degrees
@@ -165,7 +165,7 @@ float local_tone_now(const Surroundings& sky, const ModelSettings& settings)
     if (!settings.tone_by_sun || settings.mistake == kBreakAlwaysDusk) return strength;
     float height = settings.sun_elevation;
     if (in_day(sky, settings)) height = glm::degrees(std::asin(std::clamp(sky.moment.to_sun.y, -1.0f, 1.0f)));
-    else if (!sky.photograph.empty()) height = settings.mistake == kBreakNoDarkPhotograph ? 0.0f : sun_height_for(sky.brightness);
+    else if (!sky.photograph.empty()) height = settings.mistake == kBreakNoDarkPhotograph ? 90.0f : sun_height_for(sky.brightness);
     else if (settings.night) height = -90.0f;
     return strength * local_tone_share(height);
 }
