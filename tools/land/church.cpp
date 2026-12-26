@@ -259,7 +259,6 @@ int bus_shelter()                           // 3.4 x 1.6 m, open towards +Z
         const vec3 low(0, 2.27f, -kZ - 0.3f), high(0, 2.60f, kZ + 0.35f);
         for (const float x : {-kX, 0.0f, kX}) kit.add("wood brown", beam(low + vec3(x, -0.07f, 0), high + vec3(x, -0.07f, 0), 0.07f, 0.12f));
         MeshData roof;
-        const float length = glm::distance(low, high);
         const int rows = 10;
         for (int r = 0; r < rows; ++r) {
             const vec3 a = glm::mix(low, high, static_cast<float>(r) / rows), b = glm::mix(low, high, static_cast<float>(r + 1) / rows), x(kX + 0.25f, 0, 0), up(0, 0.022f, 0);
@@ -273,7 +272,6 @@ int bus_shelter()                           // 3.4 x 1.6 m, open towards +Z
         for (int i = 0; i < 3; ++i) kit.add("wood brown", bar({-kX + 0.05f, 0.44f, -kZ + 0.10f + 0.13f * static_cast<float>(i)}, {kX - 0.05f, 0.475f, -kZ + 0.22f + 0.13f * static_cast<float>(i)}));
         for (const float x : {-1.2f, 0.0f, 1.2f}) kit.add("wood brown", bar({x - 0.04f, 0, -kZ}, {x + 0.04f, 0.44f, -kZ + 0.44f}));
         kit.add("concrete", bar({-kX - 0.2f, -0.4f, -kZ - 0.2f}, {kX + 0.2f, 0.06f, kZ + 0.25f}, 0.01f, false));
-        (void)length;
     });
 }
 

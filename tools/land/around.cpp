@@ -144,10 +144,21 @@ void washing_line(const Spot& s)
     for (const float x : {-kHalf, kHalf}) stand("washing post", washing_post(), {.at = on_ground(s.ground({x, 0})), .turn = turned(s.turn)});
     const vec2 a = s.ground({-kHalf, 0}), b = s.ground({kHalf, 0}), way = b - a, slope = way * (mesh_height(b) - mesh_height(a)) / glm::dot(way, way);
     stand("washing line", washing_wires(), {.at = on_ground(a), .turn = turned(s.turn), .slope = slope});
-    struct Hung { int what; float at, line; };
-    for (const Hung h : {Hung{0, 0.17f, 0.58f}, {2, 0.38f, 0.58f}, {1, 0.50f, 0.58f}, {3, 0.63f, 0.58f}, {4, 0.79f, 0.58f}, {5, 0.40f, -0.2f}, {1, 0.68f, -0.2f}}) {
-        const vec2 on = s.ground({2 * kHalf * (h.at - 0.5f), h.line}), from = on - a;
-        stand("washing", washing(h.what), {.at = {on.x, mesh_height(a) + glm::dot(slope, from) + 1.94f - 0.34f * h.at * (1 - h.at), on.y}, .turn = turned(s.turn) * kHangs}, 0.45f);
+    // Every family has washed something else, and has begun at the end where the basket stood.
+    Rng rng = dice_at({s.at.x, s.at.z});
+    int last = -1;
+    for (const float line : {0.58f, -0.20f}) {
+        for (float x = -kHalf + rng.in(0.4f, 1.4f); x < kHalf - 0.5f;) {
+            int what = static_cast<int>(rng.next() % 10);
+            if (what == last) what = (what + 3) % 10;
+            last = what;
+            const float wide = washing_wide(what), middle = x + wide / 2, along = (middle + kHalf) / (2 * kHalf);
+            if (middle + wide / 2 > kHalf - 0.3f) break;
+            const vec2 on = s.ground({middle, line}), from = on - a;
+            stand("washing", washing(what), {.at = {on.x, mesh_height(a) + glm::dot(slope, from) + 1.94f - 0.34f * along * (1 - along), on.y}, .turn = turned(s.turn) * kHangs}, 0.45f);
+            x += wide + rng.in(0.10f, 0.35f) + (rng.unit() < 0.25f ? 1.1f : 0.0f);
+            if (line < 0 && rng.unit() < 0.35f) break;
+        }
     }
 }
 

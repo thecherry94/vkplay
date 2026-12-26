@@ -73,7 +73,8 @@ int bench();
 int firewood(int which);                    // 2.4 m along X, 1.5 m high, its back at z = 0
 int barrel();
 int washing_post();
-int washing(int which);                     // 0 to 5: a sheet, a towel, a shirt and so on. Hangs from y = 0 if it is turned over (kHangs)
+float washing_wide(int which);              // metres of line that it takes
+int washing(int which);                     // 0 to 9: sheets, towels, shirts and so on. Hangs from y = 0 if it is turned over (kHangs)
 inline const glm::quat kHangs = glm::angleAxis(kPi, vec3(1, 0, 0));
 int trailer();
 int cans();                                 // a watering can and a bucket

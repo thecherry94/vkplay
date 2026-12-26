@@ -680,6 +680,7 @@ int washing_post()
     });
 }
 
+float washing_wide(int which) { return which == 0 ? 1.55f : which == 5 ? 1.45f : which == 3 || which == 8 ? 0.80f : 0.54f; }
 int washing(int which)
 {
     return once(std::format("washing {}", which), [&](Kit& kit) {
@@ -696,9 +697,13 @@ int washing(int which)
             case 2: shirt("cloth white", 1); break;
             case 3: kit.add("cloth red", cloth(0.80f, 0.80f, 0.05f, seed)); break;             // a pillow case
             case 4: shirt("cloth blue", 1.05f); break;
-            default: kit.add("cloth cream", cloth(1.45f, 1.20f, 0.04f, seed)); break;
+            case 5: kit.add("cloth cream", cloth(1.45f, 1.20f, 0.04f, seed)); break;
+            case 6: kit.add("cloth cream", cloth(0.55f, 0.95f, 0.05f, seed)); break;
+            case 7: shirt("cloth cream", 0.85f); break;
+            case 8: kit.add("cloth white", cloth(0.80f, 0.80f, 0.05f, seed)); break;
+            default: kit.add("cloth white", cloth(0.55f, 1.05f, 0.05f, seed)); break;
         }
-        const float w = which == 0 ? 1.55f : which == 5 ? 1.45f : which == 3 ? 0.80f : 0.54f;
+        const float w = washing_wide(which);
         for (const float x : {-0.47f, 0.0f, 0.47f}) if (w > 1 || x != 0) kit.add("wood new", bar({x * w - 0.006f, -0.045f, -0.012f}, {x * w + 0.006f, 0.030f, 0.012f}));
         // Its axis points down, along itself: so the wind takes its lower end along (base/sway.h). Whoever places it turns it over again.
         for (Part& p : kit.parts) p.mesh = moved(p.mesh, glm::rotate(mat4(1), kPi, vec3(1, 0, 0)));
