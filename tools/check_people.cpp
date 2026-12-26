@@ -619,7 +619,9 @@ FreeGround map_ground(const People& people, const RayScene& still, float reach =
             for (const float up : {0.15f, 0.45f, 0.95f, 1.3f, 1.65f}) {
                 for (int k = 0; k < 8 && room; ++k) {
                     const float angle = static_cast<float>(k) * 0.785398f;
-                    room = !nearest_solid(still, middle + vec3(0, height + up, 0), vec3(std::cos(angle), 0, std::sin(angle)), 0, up < 0.3f ? 0.12f : 0.27f).found;
+                    const vec3 body = middle + vec3(0, height + up, 0), way(std::cos(angle), 0, std::sin(angle));
+                    // Grass around the ankles is in nobody's way. A bush is, although one could walk through it.
+                    room = up < 0.3f ? !nearest_solid(still, body, way, 0, 0.12f).found : !ray_is_blocked(still, body, way, 0, 0.27f);
                 }
             }
             if (room) map.what[square] = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround(100 * height)) + kGroundZero, 1, 255));
