@@ -67,7 +67,8 @@ if ($Scene -eq "land") {
         $options += @("--environment", "$folder/night_sky.hdr", "--set", "sun_strength=0", "--set", "exposure=1.25", "--set", "auto_exposure=1", "--set", "exposure_strength=0.3", "--set", "fog=0.04")
     }
     if ($Scene -in "lane", "flight") { $options += @("--set", "rain=1") }
-    $options += if ($Scene -in "lane", "dry", "dusk") { @("--camera", "0.1,1.15,4.9,0,-4") } else { @("--flight", "$folder/flight.txt") }
+    # The clock starts at second 3: before that, the man in the raincoat fills the picture with his back.
+    $options += if ($Scene -in "lane", "dry", "dusk") { @("--camera", "0.1,1.15,4.9,0,-4", "--set", "time=3", "--set", "time=-1@1") } else { @("--flight", "$folder/flight.txt") }
 } else {
     $options += @("--model", (Join-Path $root "assets/models/showcase/showcase_leaves.gltf"), "--camera", "4.2,1.65,3.75,50,-3",
                   "--set", "bloom=0.05", "--set", "particles=1")

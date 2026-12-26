@@ -60,7 +60,8 @@ else
     fi
     case "$scene" in lane | flight) options+=(--set rain=1) ;; esac
     case "$scene" in
-        lane | dry | dusk) options+=(--camera 0.1,1.15,4.9,0,-4) ;;
+        # The clock starts at second 3: before that, the man in the raincoat fills the picture with his back.
+        lane | dry | dusk) options+=(--camera 0.1,1.15,4.9,0,-4 --set time=3 --set time=-1@1) ;;
         *) options+=(--flight "$folder/flight.txt") ;;
     esac
 fi
