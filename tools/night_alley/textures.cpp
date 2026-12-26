@@ -518,19 +518,23 @@ void windows()   // four lit windows in one sheet: curtain, paper and plant, bli
     });
 }
 
-void lantern()   // once around and from top to bottom
+// Once around and from top to bottom: as light from the bulb inside, and as paper by day.
+void lantern()
 {
     constexpr int w = 512, h = 256;
-    save_color("lantern_light.jpg", w, h, [](int x, int y) {
-        const float u = (static_cast<float>(x) + 0.5f) / w, v = (static_cast<float>(y) + 0.5f) / h;
-        const float fibres = 0.92f + 0.14f * fbm2(vec2(u * 24.0f, v * 40.0f), 24, 0, 4, 411);
-        const float rib = std::abs(std::fmod(v * 9.0f, 1.0f) - 0.5f) * 2;
-        const float middle = 0.50f + 0.50f * std::exp(-std::pow((v - 0.55f) * 2.6f, 2.0f));
-        const float side = std::fmod(u * 2, 1.0f) - 0.5f;
-        const float letter = brushed(glyph(u < 0.5f ? 5 : 12), vec2(side * 2.6f, (0.5f - v) * 1.7f), 0.13f, 412);
-        const float k = fibres * middle * (1 - 0.35f * ramp(0.86f, 0.98f, rib)) * (1 - 0.86f * letter);
-        return vec3(k, k * (0.50f + 0.16f * middle), k * (0.20f + 0.12f * middle));
-    });
+    for (const bool by_day : {false, true}) {
+        save_color(by_day ? "lantern_base.jpg" : "lantern_light.jpg", w, h, [=](int x, int y) {
+            const float u = (static_cast<float>(x) + 0.5f) / w, v = (static_cast<float>(y) + 0.5f) / h;
+            const float fibres = 0.92f + 0.14f * fbm2(vec2(u * 24.0f, v * 40.0f), 24, 0, 4, 411);
+            const float rib = std::abs(std::fmod(v * 9.0f, 1.0f) - 0.5f) * 2;
+            const float middle = 0.50f + 0.50f * std::exp(-std::pow((v - 0.55f) * 2.6f, 2.0f));
+            const float side = std::fmod(u * 2, 1.0f) - 0.5f;
+            const float letter = brushed(glyph(u < 0.5f ? 5 : 12), vec2(side * 2.6f, (0.5f - v) * 1.7f), 0.13f, 412);
+            if (by_day) return glm::mix(vec3(0.74f, 0.69f, 0.57f) * fibres * (1 - 0.22f * ramp(0.86f, 0.98f, rib)), vec3(0.030f, 0.026f, 0.024f), 0.94f * letter);
+            const float k = fibres * middle * (1 - 0.35f * ramp(0.86f, 0.98f, rib)) * (1 - 0.86f * letter);
+            return vec3(k, k * (0.50f + 0.16f * middle), k * (0.20f + 0.12f * middle));
+        });
+    }
 }
 
 }   // namespace

@@ -186,6 +186,8 @@ bool damage(ModelData& m, const std::string& what)
         if (one == m.nodes.end()) return false;
         one->world[3].x += 0.30f;
         for (uint32_t i = 0; i < m.meshes[one->mesh].primitive_count; ++i) m.instances[one->first_instance + i].world = one->world;
+    } else if (what == "blank") {     // signs that one can read by night only
+        signs_go_blank(m);
     } else if (what == "lids") {      // umbrellas as they were at first: no light comes through
         cloth_lets_through(m, {"canopy"}, 0);
     } else if (what == "ghost") {     // one sees the lamps through whoever walks there
@@ -252,7 +254,7 @@ int main(int argc, char** argv)
 {
     const std::string catch_what = argc == 5 && std::string(argv[3]) == "--catch" ? argv[4] : "";
     if (argc != 3 && catch_what.empty()) {
-        log_error("usage: check_night_alley <night_alley.gltf> <poses.txt> [--catch leak|inside_out|coplanar|texture|lamp|water|crowd|lids]\n"
+        log_error("usage: check_night_alley <night_alley.gltf> <poses.txt> [--catch leak|inside_out|coplanar|texture|lamp|water|crowd|lids|blank]\n"
                   "       check_night_alley <night_alley_moving.gltf> moves [--catch lamp_wanders|lamp_grows|jump|hurry|collision|meeting]\n"
                   "       check_night_alley <night_alley_walker.gltf> walks [--catch knees|slide|detour|early|ghost]");
         return 2;
@@ -278,6 +280,7 @@ int main(int argc, char** argv)
     const SceneLimits limits = {{-kCross, 0.1f, kFarWall}, {kCross, kLowestRoof, kNearEnd}, 1'500'000, 32.0f, 12'000};
     check_size(scene, limits);
     check_materials(model, limits.glow);
+    check_signs(model);
     check_cloth(model, kThin, kThick);
     check_water(model);
     check_closed(scene);

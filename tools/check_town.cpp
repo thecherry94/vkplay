@@ -1,7 +1,7 @@
 // Checks the quarter around the mender's lane (tools/town) without a GPU:
 //   check_town <town.gltf> [--catch what]
 //   check_town <town.gltf> --ray x,y,z x,y,z      lists what lies between two points, to find out how a ray got somewhere
-//   what: texture, lamp, inside_out, coplanar, leak, blocked, twins, flicker, heavy
+//   what: texture, lamp, inside_out, coplanar, leak, blocked, twins, flicker, heavy, lids, seam, blank
 // It reads poses.txt, flight.txt and walk.txt beside the file. As the checks of the other scenes: it loads without a warning, nothing
 // is inside out, no two surfaces lie in the same place, the cameras have room. Besides: whoever walks the main streets
 // finds no wall in the way, and does not come past the same sign twice in one view; and the whole stays within what we want to load,
@@ -165,6 +165,65 @@ void check_closed(const RayScene& scene)
     log_info("{} rays from the streets: {} leaks, {} backs", count.rays, count.leaks, count.backs);
 }
 
+// book-begin: seams
+// The roads are laid in pieces, each with one of two pictures, either way round, the last one cut. Water knows nothing of that: where a puddle reaches the end of a piece,
+// it goes on in the next. So: straight down on both sides of each end, all the way across. Is there water here and none there, at the same height?
+constexpr float kBesideSeam = 0.03f;        // metres
+constexpr float kMostTorn = 0.04f;          // so much of an end may have it: the edge of a puddle that happens to run along there
+constexpr float kStillWater = 0.16f;        // as rough at most; damp stone has at least 0.32
+
+struct Below {
+    float height = -1e9f;
+    bool water = false;
+};
+Below look_down(const RayScene& scene, vec2 at)
+{
+    const RayHit hit = ray_nearest(scene, {at.x, 0.05f, at.y}, {0, -1, 0}, 0, 0.5f);
+    if (!hit.found) return {};
+    const ModelData& m = *scene.model;
+    const RayTriangle triangle = ray_triangle(scene, hit);
+    const Primitive& p = m.primitives[m.instances[triangle.instance].primitive];
+    const auto corner = [&](int i) { const ModelVertex& v = m.vertices[p.first_vertex + m.indices[triangle.first_index + i]]; return vec2(v.u, v.v); };
+    const vec2 uv = corner(0) * (1 - hit.u - hit.v) + corner(1) * hit.u + corner(2) * hit.v;
+    const MaterialData& material = m.materials[p.material];
+    const float rough = material.roughness * (material.tex_metal_rough < 0 ? 1.0f : sample_texture(m.textures[static_cast<size_t>(material.tex_metal_rough)], uv.x, uv.y).y);
+    return {0.05f - hit.t, rough < kStillWater};
+}
+
+void check_seams(const ModelData& m)
+{
+    // The ground alone: what lies on it hides no seam.
+    ModelData ground;
+    ground.vertices = m.vertices, ground.indices = m.indices, ground.primitives = m.primitives, ground.materials = m.materials, ground.textures = m.textures;
+    for (const Instance& i : m.instances) if (const Bounds b = bounds_of(m.primitives[i.primitive], i.world); b.high.y < 0.02f && b.high.y > -0.2f) ground.instances.push_back(i);
+    const RayScene scene = ray_scene_build(ground);
+    size_t ends = 0, torn = 0;
+    float worst = 0;
+    for (const Instance& piece : ground.instances) {
+        const Primitive& p = m.primitives[piece.primitive];
+        if (!m.materials[p.material].name.starts_with("road ")) continue;
+        for (const float end : {p.min.z, p.max.z}) {
+            constexpr int kPlaces = 280;                    // one every 2 cm
+            int differ = 0;
+            for (int i = 0; i < kPlaces; ++i) {
+                const float x = glm::mix(p.min.x, p.max.x, (static_cast<float>(i) + 0.5f) / kPlaces), out = end == p.min.z ? -kBesideSeam : kBesideSeam;
+                const vec3 inside = piece.world * glm::vec4(x, 0, end - out, 1), outside = piece.world * glm::vec4(x, 0, end + out, 1);
+                const Below here = look_down(scene, {inside.x, inside.z}), there = look_down(scene, {outside.x, outside.z});
+                differ += here.water != there.water && std::abs(here.height - there.height) < 0.01f;
+            }
+            const float share = static_cast<float>(differ) / kPlaces;
+            ++ends, worst = std::max(worst, share);
+            if (share <= kMostTorn) continue;
+            ++torn;
+            const vec3 at = piece.world * glm::vec4((p.min.x + p.max.x) / 2, 0, end, 1);
+            problem("a puddle ends in a straight line across {:.0f} % of the road at ({:.1f}, {:.1f})", 100 * share, at.x, at.z);
+        }
+    }
+    log_info("{} ends of pieces of road, {} with a torn puddle; at most {:.1f} % of one", ends, torn, 100 * worst);
+    if (ends < 20) problem("only {} ends of roads", ends);
+}
+// book-end: seams
+
 // ---- No two alike --------------------------------------------------------------------------
 
 // book-begin: twins
@@ -244,6 +303,8 @@ bool damage(ModelData& m, const std::string& what)
 {
     if (what == "texture") {
         m.textures[0].width -= 1;
+    } else if (what == "blank") {           // signs that one can read by night only
+        signs_go_blank(m);
     } else if (what == "lids") {            // awnings that let no light through
         cloth_lets_through(m, {"awning"}, 0);
     } else if (what == "lamp") {
@@ -285,6 +346,11 @@ bool damage(ModelData& m, const std::string& what)
         const auto red = std::ranges::find_if(m.materials, [](const MaterialData& one) { return one.name == "glow coral"; });
         if (red == m.materials.end()) return false;
         red->name = "glow gold";
+    } else if (what == "seam") {            // one of the two pictures of the roads begins 2 m further on
+        const auto road = std::ranges::find_if(m.materials, [](const MaterialData& one) { return one.name == "road b"; });
+        if (road == m.materials.end() || road->tex_metal_rough < 0) return false;
+        TextureData& t = m.textures[static_cast<size_t>(road->tex_metal_rough)];
+        std::rotate(t.rgba.begin(), t.rgba.begin() + static_cast<std::ptrdiff_t>(t.height * 2 / 11) * t.width * 4, t.rgba.end());
     } else if (what == "heavy") {           // everything is there three times
         const std::vector<Instance> once = m.instances;
         for (int i = 0; i < 2; ++i) m.instances.insert(m.instances.end(), once.begin(), once.end());
@@ -301,7 +367,7 @@ int main(int argc, char** argv)
     const std::string catch_what = argc == 4 && std::string(argv[2]) == "--catch" ? argv[3] : "";
     const bool follow = argc == 5 && std::string(argv[2]) == "--ray";
     if (argc != 2 && catch_what.empty() && !follow) {
-        log_error("usage: check_town <town.gltf> [--catch texture|lamp|inside_out|coplanar|leak|blocked|twins|flicker|heavy|lids]");
+        log_error("usage: check_town <town.gltf> [--catch texture|lamp|inside_out|coplanar|leak|blocked|twins|flicker|heavy|lids|seam|blank]");
         return 2;
     }
     const std::filesystem::path file = argv[1], folder = file.parent_path();
@@ -328,9 +394,11 @@ int main(int argc, char** argv)
     const auto asks = [&](std::initializer_list<const char*> about) { return all || std::ranges::any_of(about, [&](const char* one) { return catch_what == one; }); };
     if (asks({"heavy"})) check_cost(model, folder);
     if (asks({"texture", "lamp"})) check_materials(model, 32.0f);
+    if (asks({"blank"})) check_signs(model);
     if (asks({"lids"})) check_cloth(model, {"awning ", "washing ", "cloth white", "cloth blue", "cloth signs", "canopy "}, {"tarpaulin", "sack", "raincoat", "trousers", "suit"});
     if (asks({"twins"})) check_twins(model);
     if (asks({"flicker"})) check_flicker(model, argv[1]);
+    if (asks({"seam"})) check_seams(model);
     if (asks({"inside_out", "leak", "blocked"})) {
         const ModelData streets = streets_of(model);
         const RayScene scene = ray_scene_build(streets);
