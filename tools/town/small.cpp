@@ -187,7 +187,7 @@ constexpr vec3 kPapers[kPlain] = {{0.62f, 0.60f, 0.54f}, {0.55f, 0.51f, 0.42f}, 
 // ---- Flags: their measures
 
 constexpr int kFlags = 8;
-constexpr float kFlagSways = 0;         // until what hangs swings below its line (base/sway.h)
+constexpr float kFlagSways = 0.16f;     // its foot is taken along by 20 cm in the strongest gust (base/sway.h)
 constexpr float kFlagWide = 0.45f, kFlagHigh = 1.50f, kFlagTop = 2.16f;
 
 // ---- Paper as a shape -----------------------------------------------------------------------
@@ -451,7 +451,7 @@ int flag_cloth(int kind)    // hangs from y = 0 down, turned over: what hangs is
             const float down = 1 - b, bow = 0.020f * down * std::sin(3.0f * down + 2.2f * a + wave) + 0.010f * std::sin(6.5f * a + wave) * down;
             return vec3(0.012f + a * kFlagWide, down * kFlagHigh, bow);
         }, [=](float a, float b) { return vec2(u + 0.004f + 0.117f * a, 0.996f - 0.992f * b); }), mat4(1), 80);
-        for (int i = 0; i < 5; ++i) put(parts, "porcelain", block({0.030f, 0.024f, 0.004f}), at(0.003f, 0.10f + 0.32f * static_cast<float>(i), 0));      // loops around the rod
+        for (int i = 0; i < 2; ++i) put(parts, "porcelain", block({0.030f, 0.024f, 0.004f}), at(0.003f, 0.08f + 0.22f * static_cast<float>(i), 0));      // loops around the rod; the lower ones came off long ago, so its foot can swing
     });
 }
 // Stickers around a concrete pole, above its yellow sleeve, one over the other.
@@ -483,7 +483,7 @@ std::vector<ShopFront> fronts;
 constexpr float kKept[][4] = {{40.0f, 43.0f, -70.0f, -66.0f}, {33.0f, 36.0f, -88.0f, -84.0f}, {40.0f, 43.0f, -112.0f, -108.0f}};
 
 std::vector<PeopleWay> ways;
-constexpr float kElbows = 0.35f, kFaces = 0.45f;       // metres that somebody needs on each side; that cloth in the wind keeps away from them
+constexpr float kElbows = 0.35f, kFaces = 0.50f;       // metres that somebody needs on each side; that cloth in the wind keeps away from them
 bool is_free(vec2 where, float radius)
 {
     if (std::ranges::any_of(ways, [&](const PeopleWay& way) { return distance_to(way, where) < radius + kElbows; })) return false;
@@ -678,9 +678,9 @@ void small_things_in_the_street()
             const int kind = number++ * 3 % kFlags;
             const float side = coin(0.5f) ? 1.0f : -1.0f;
             for (int i = 0; i < 1 + static_cast<int>(coin(0.6f)); ++i) {
-                const float x = side * (f.width / 2 - 0.15f - 0.75f * static_cast<float>(i)), angle = own.in(-16, 16);
-                if (!put_down("flag pole", flag_pole(), f.place, x, 1.22f, angle, 0.22f, mat4(1), kFlagWide + 0.03f)) continue;
-                const mat4 top = f.place * at(x, kPave + kFlagTop, 1.22f) * turn_y(angle) * turn(180, {1, 0, 0});
+                const float x = side * (f.width / 2 - 0.15f - 0.75f * static_cast<float>(i)), angle = own.in(50, 75);       // so that who walks along the street can read it, and the gust, which comes along the street, meets the cloth
+                if (!put_down("flag pole", flag_pole(), f.place, x, 1.35f, angle, 0.22f, mat4(1), kFlagWide + 0.03f)) continue;
+                const mat4 top = f.place * at(x, kPave + kFlagTop, 1.35f) * turn_y(angle) * turn(180, {1, 0, 0});
                 hanging[static_cast<size_t>(kind)].push_back({vec3(top[3]), glm::quat_cast(glm::mat3(top)), vec3(1)});
             }
         }

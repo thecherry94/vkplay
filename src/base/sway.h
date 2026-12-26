@@ -16,10 +16,10 @@
 #include <vector>
 
 // Deliberate mistakes (--set break=N) of the shaders: nothing ever leant differently; each has a clock of its own; the feet move;
-// structures lean as in the last frame; normals stay; the ways of bent vertices are forgotten; leaves turn about their tips; all alike; trees do not lag behind the gust; light falls on leaves as if they had not turned; flags in a street wave in
-// the gusts of the open land.
+// structures lean as in the last frame; normals stay; the ways of bent vertices are forgotten; leaves turn about their tips; all alike; trees do not lag behind the gust; light falls on leaves as if they had not turned; what hangs is taken along at its line; flags in
+// a street wave in the gusts of the open land.
 constexpr uint32_t kBreakNothingLeant = 530, kBreakOwnClocks = 531, kBreakFeetSlide = 532, kBreakOldLean = 533, kBreakNormalsStiff = 534, kBreakNoWaysBent = 535,
-                   kBreakTurnsAboutTip = 700, kBreakAllAlike = 701, kBreakNoDelay = 702, kBreakLeavesUnlit = 703, kBreakOtherGust = 871;
+                   kBreakTurnsAboutTip = 700, kBreakAllAlike = 701, kBreakNoDelay = 702, kBreakLeavesUnlit = 703, kBreakHangsUpwards = 861, kBreakOtherGust = 871;
 
 struct Wind {                       // must match Wind in gust.slang
     glm::vec2 way = {0.95f, -0.312f};      // where it blows to, along x and z
@@ -30,8 +30,8 @@ struct Wind {                       // must match Wind in gust.slang
 Wind wind_of_scene(glm::vec2 street_gust, bool land, float strength, uint32_t mistake = 0);
 // As in gust.slang.
 float gust_at(const Wind& wind, glm::vec2 place, float clock);
-glm::vec2 lean_at(const Wind& wind, glm::vec2 place, float clock, float ripples);
-constexpr float kTrunkHertz = 0.25f, kTrunkDamping = 0.16f, kBoughHertz = 0.8f, kBoughDamping = 0.20f;
+glm::vec2 lean_at(const Wind& wind, glm::vec2 place, float clock, float ripples, bool hangs = false);
+constexpr float kTrunkHertz = 0.25f, kTrunkDamping = 0.16f, kBoughHertz = 0.8f, kBoughDamping = 0.20f, kClothHertz = 0.55f, kClothDamping = 0.35f;
 float swing_at(const Wind& wind, glm::vec2 place, float clock, float hertz, float damping);      // the gust as something heavy feels it
 // Seconds that numbers in a shader can hold finely enough. All over again after 68 minutes.
 float wind_clock(double clock, bool street = false);

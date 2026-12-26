@@ -134,7 +134,7 @@ filter treats them apart. And a path must know how many candidates the
 surface it *left* has looked at. That number is part of the weight of a lamp
 it finds, and it differs between the first surface and the others.
 
-**Lamps under the sun.** From a hill one looks at a [town a kilometre away](../07-large-worlds/06-a-world-out-of-several-files.md). It has 600,000 glowing triangles, and each blade of grass on the hill asked for one of them, looked at four and sent a ray. All of them together could bring 0.009 to the hill, if nothing were in the way. The sun and the sky lay 5,600 on it.
+**Lamps under the sun.** From a hill one looks at a [town a kilometre away](../07-large-worlds/07-a-world-out-of-several-files.md). It has 600,000 glowing triangles, and each blade of grass on the hill asked for one of them, looked at four and sent a ray. All of them together could bring 0.009 to the hill, if nothing were in the way. The sun and the sky lay 5,600 on it.
 
 One could leave the lamps out by day. But where is the border, and what does somebody see who crosses it at dusk? There is a way without a border: ask **seldom**, and let what is found count for all the times when nobody asked. Whoever asks once in sixteen times counts sixteenfold. On average that is the same light, and only its noise is larger. Here that is noise in something
 nobody can see anyway.

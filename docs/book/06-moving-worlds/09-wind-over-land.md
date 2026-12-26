@@ -52,6 +52,8 @@ older. So we ask the gust for the last ten seconds, sixteen times, and add them 
 
 {{code: src/base/shaders/gust.slang#swing}}
 
+**Washing stands on its head.** What hangs on a line has its feet above. Turn the matrix over, so that "up" points down, and the same shear holds the upper edge and takes the lower one along. One sign has to go for that: the wind pushes by how long a thing is along that axis, whichever way it points. A sheet is a pendulum of 1.3 metres which the air soon stops. It comes after the grass and before the trees.
+
 **Which way does it face now?** A surface that is bent turns its normal. If space is bent by a function, that is easy to find out: take two small steps along the surface, look where they are taken, and see what plane they span.
 
 **How far has a point come?** Its object has leant, and its mesh has been bent as well. The way of the point is the sum of the two. But the bending is measured inside the mesh, and the object may stand turned and leaning. So that part has to be turned as the object stood *in the last frame*: that is where the old point was. {{file: src/base/shaders/way_within.slang}}
@@ -66,7 +68,7 @@ still stand in their buffer. So whoever reads them asks first whose turn it was.
 {{code: src/base/sway.cpp#sway-record}}
 
 **There is another wind.** In streets rain, steam and sparks go with a [gust](../05b-air-fire-water-glass/07-fire-and-sparks.md) of their own: three sines that come again every 24 seconds, since the umbrellas of the lane swing to them in a recorded movement, and such a movement has to repeat. Flags in a street [ask for that
-one](../07-large-worlds/07-small-things.md), so that they agree with the steam. But where a town stands in open land they follow the land's wind and the steam does not: before a steaming drain one could see the two disagree. One wind for both would need three things. Steam and rain ask the processor, which knows this field
+one](../07-large-worlds/08-small-things.md), so that they agree with the steam. But where a town stands in open land they follow the land's wind and the steam does not: before a steaming drain one could see the two disagree. One wind for both would need three things. Steam and rain ask the processor, which knows this field
 already; sparks ask on the card, which knows it as well. The umbrellas would have to give up their recorded movement and lean like everything else. And the field would have to know houses, for behind them it is calm.
 
 **Before the card may do that** the processor follows every number once, when the scene is loaded: that a job writes only into vertices that are its own, and a place only into the matrix of an object that sways. A wrong number there would write somewhere into the memory of the card.
@@ -101,6 +103,7 @@ what is drawn; the same moment is the same picture; after the wind everything st
 | 701 | all leaves turn alike | `sway` |
 | 702 | trees do not wait: they lean with the gust | `sway` |
 | 703 | leaves turn, but the light does not know | `sway` |
+| 861 | washing swings about its lower edge, against the wind | `sway` |
 
 **What it costs**, RTX 3080, for 74,000 things that lean and 3.3 million triangles that are bent:
 

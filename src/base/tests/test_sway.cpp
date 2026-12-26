@@ -130,7 +130,7 @@ static void test_street()
     CHECK(glm::distance(wind_of_scene({0.35f, -1.75f}, false, 0.8f).way, glm::normalize(vec2(0.35f, -1.75f))) < 1e-6f && wind_of_scene({0.35f, -1.75f}, false, 0.8f).strength == 0.8f);
 }
 
-static float trees_lag(uint32_t mistake);
+static float trees_lag(uint32_t mistake, bool cloth = false);     // seconds behind the grass; cloth: washing instead of trees
 
 static void test_lean()
 {
@@ -155,6 +155,35 @@ static void test_lean()
         }
         CHECK(worst < 2e-4f);
     }
+    // Washing hangs: its axis points down. Its lower end goes where the wind goes, keeps its distance from the line, and comes later than the grass does, but sooner than a tree.
+    const auto taken_along = [](uint32_t mistake) {
+        Meadow m(1, 0.5f);
+        for (SwayPlace& p : m.places) p.up = {0, -1, 0};
+        float along = 0, off = 0;
+        for (const float clock : {5.0f, 23.0f, 41.3f, 60.0f}) {
+            m.step(clock, clock, mistake);
+            for (size_t i = 0; i < m.places.size(); ++i) {
+                along += glm::dot(vec2(m.up(i).x, m.up(i).z), m.wind.way) / static_cast<float>(4 * m.places.size()), off = std::max(off, std::abs(glm::length(m.up(i)) - 1));
+                CHECK(m.up(i).y < -0.5f);
+            }
+        }
+        CHECK(off < 1e-5f);
+        return along;
+    };
+    std::printf("the lower ends of washing are %.2f m downwind of the line, on average\n", taken_along(0));
+    CHECK(taken_along(0) > 0.1f && taken_along(kBreakHangsUpwards) < -0.1f);
+    std::printf("and follow the gust after %.1f s\n", trees_lag(0, true));
+    CHECK(trees_lag(0, true) >= 0.15f && trees_lag(0, true) < trees_lag(0) && trees_lag(kBreakNoDelay, true) < 0.15f);
+    {
+        Meadow m(1, 0.6f);
+        for (SwayPlace& p : m.places) p.up = {0, -1, 0};
+        m.step(41.3f, 41.3f);
+        for (size_t i = 0; i < m.places.size(); ++i) {
+            const vec2 lean = 0.6f * lean_at(m.wind, m.places[i].place, 41.3f, 1, true);
+            CHECK(glm::distance(m.up(i), glm::normalize(vec3(lean.x, -1, lean.y))) < 2e-4f);
+        }
+    }
+
     // What stands still, and what lies behind them in the tables, is left alone; stalks keep their length; nobody lies down.
     Meadow m;
     m.step(5, 5);
@@ -381,9 +410,10 @@ static void test_leaves()
 // book-end: leaves-turn
 
 // When a gust comes grass goes with it, and a tree some time later. Seconds between the two, over many gusts: how far the one curve has to be moved until both rise together.
-static float trees_lag(uint32_t mistake)
+static float trees_lag(uint32_t mistake, bool cloth)
 {
-    Meadow trees(0, 1), grass(0.02f, 1);
+    Meadow trees(cloth ? 0.02f : 0.0f, 1), grass(0.02f, 1);
+    if (cloth) for (SwayPlace& p : trees.places) p.up = {0, -1, 0};
     std::vector<std::pair<float, float>> leans;
     constexpr float kStep = 0.1f;
     for (int i = 0; i < 1200; ++i) {

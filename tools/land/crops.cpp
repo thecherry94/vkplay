@@ -123,9 +123,7 @@ MeshData crop(Crop kind, float size, uint64_t seed, float density, vec2 gap)
     if (density < 0.1f && kind <= Crop::Wheat && kind >= Crop::Barley) {
         // So few stalks let the sun in between them, and the field would shine yellow beside its denser neighbour. What a dense one hides is this: leaves in the shade of others.
         constexpr int kCells = 8;
-        std::vector<Vertex> shade;
-        for (int j = 0; j <= kCells; ++j) for (int i = 0; i <= kCells; ++i) shade.push_back({{size * (static_cast<float>(i) / kCells - 0.5f), 0.47f + 0.05f * noise2({static_cast<float>(i) * 0.7f, static_cast<float>(j) * 0.7f}, 0, 0, 908), size * (static_cast<float>(j) / kCells - 0.5f)}, {0, 1, 0}, swatch(WheatStem, 0)});
-        m.vertices = shade;
+        for (int j = 0; j <= kCells; ++j) for (int i = 0; i <= kCells; ++i) m.vertices.push_back({{size * (static_cast<float>(i) / kCells - 0.5f), 0.52f + 0.05f * noise2({static_cast<float>(i) * 0.7f, static_cast<float>(j) * 0.7f}, 0, 0, 908), size * (static_cast<float>(j) / kCells - 0.5f)}, {0, 1, 0}, deep_shade(MaizeStem)});
         for (uint32_t j = 0; j < kCells; ++j) for (uint32_t i = 0; i < kCells; ++i) { const uint32_t a = j * (kCells + 1) + i, c = a + kCells + 1; m.indices.insert(m.indices.end(), {a, c, c + 1, a, c + 1, a + 1}); }
     }
     switch (kind) {
@@ -152,6 +150,7 @@ MeshData crop(Crop kind, float size, uint64_t seed, float density, vec2 gap)
             break;
         }
     }
+    if (density < 0.1f && kind != Crop::Mown && kind != Crop::Hay) for (Vertex& v : m.vertices) if (v.uv.y > 0.5f && v.uv.y < 0.99f) v.uv.y = 0.5f + 0.3f * (v.uv.y - 0.5f);        // stalks and ears, too, stand in each other's shade
     return m;
 }
 
@@ -218,7 +217,7 @@ void crops()
         // Along ways where somebody walks a row of its own, that follows them: the farmer turns there, and no field ends in steps.
         const auto hem = [&](vec2 at, vec2 way) {
             const Acre acre = field_at(at);
-            if ((acre.crop == Crop::Maize) != maize || acre.crosses != turned_rows || acre.crop == Crop::Meadow || acre.edge < 1.6f || inside_meadow(at) > -3 || wooded(at) > 0.05f || !clear_of_buildings(at, 0.5f * unit) || std::abs(beside_track(at).across) < 1.9f + 0.45f * unit) return;
+            if ((acre.crop == Crop::Maize) != maize || acre.crosses != turned_rows || acre.crop == Crop::Meadow || acre.edge < 1.6f || inside_meadow(at) > -3 || wooded(at) > 0.05f || !clear_of_houses(at, 0.5f * unit) || std::abs(beside_track(at).across) < 1.9f + 0.45f * unit) return;
             const int which = static_cast<int>(rng.next() % 3);
             const int number = mesh(static_cast<int>(acre.crop), 0, 0, which, [&] { return crop(acre.crop, unit, static_cast<uint64_t>(100 * static_cast<int>(acre.crop) + which), kDensity[0], vec2(0)); });
             stand("crop", number, on_slope(at, unit, glm::degrees(std::atan2(-way.y, way.x)) + 180.0f * static_cast<float>(rng.next() % 2), acre.crop == Crop::Wheat || acre.crop == Crop::Barley ? 0.96f + 0.12f * noise2(at / 14.0f, 0, 0, 215) : 1.0f), 0.4f);
