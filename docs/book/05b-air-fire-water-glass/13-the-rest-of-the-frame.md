@@ -88,14 +88,14 @@ Time runs downwards. Each row is a pass and has the name that `--benchmark` prin
 | `moving` | the places of everything that moves, lamps that sway, and the top level | [Things that move](../06-moving-worlds/01-things-that-move.md) |
 | `gbuffer` | what each pixel sees, and what glows there by itself | [The G-buffer](../03-first-rays/02-g-buffer.md) |
 | `guides` | tells the network what the surfaces are like, and where mirror images stand | [A network that removes noise](../05-real-time/07-ray-reconstruction.md), [Looking through mirrors](../05-real-time/11-mirrors.md) |
-| `paths` | light on every surface, from one path for each pixel, and what a pane shows | [One path per pixel](../05-real-time/04-real-time-paths.md), [One ray for all lights](../05-real-time/10-one-ray-for-all-lights.md), [Glass](07-glass.md) |
+| `paths` | light on every surface, from one path for each pixel, and what a pane shows | [One path per pixel](../05-real-time/04-real-time-paths.md), [One ray for all lights](../05-real-time/10-one-ray-for-all-lights.md), [Glass](08-glass.md) |
 | `steam light`, `rain light`, `fog rays` | light at places in the air | [Steam](03-steam.md), [Rain](04-rain.md), [Light in the air](02-light-in-the-air.md) |
-| `sparks move` | where every spark is by now | [Fire and sparks](06-fire-and-sparks.md) |
+| `sparks move` | where every spark is by now | [Fire and sparks](07-fire-and-sparks.md) |
 | `compose` | light and material become a picture | [One path per pixel](../05-real-time/04-real-time-paths.md) |
 | `fog filter`, `fog mix`, `steam` | the air in front of it | [Light in the air](02-light-in-the-air.md), [Steam](03-steam.md) |
 | `upscale` | the network: no noise, and four pixels for each | [A network that removes noise](../05-real-time/07-ray-reconstruction.md) |
-| `fire and sparks`, `rings`, `rain` | what is somewhere else in every frame, over the finished picture | [Fire and sparks](06-fire-and-sparks.md), [Rain](04-rain.md) |
-| `pane drops` | the same on window panes, if one is closer than 3.2 metres | [Water that runs](08-water-that-runs.md) |
+| `fire and sparks`, `rings`, `rain` | what is somewhere else in every frame, over the finished picture | [Fire and sparks](07-fire-and-sparks.md), [Rain](04-rain.md) |
+| `pane drops` | the same on window panes, if one is closer than 3.2 metres | [Water that runs](09-water-that-runs.md) |
 | `bloom down`, `bloom up` | the glow of a lens | [Through the lens](../05-real-time/12-through-the-lens.md) |
 | `tonemap` | light becomes three numbers of 8 bits | [HDR and tone mapping](../02-real-scenes/04-hdr-and-tone-mapping.md) |
 

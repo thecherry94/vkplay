@@ -4,6 +4,7 @@
 //   opening_times <file> --copies <n> --at-most <x>     fails if the rain takes more than x times as long among n copies as
 //                                                       for one: that is what grows when something is done for each object in turn
 #include "base/accel_plan.h"
+#include "base/ages.h"
 #include "base/compact_triangles.h"
 #include "base/drips.h"
 #include "base/light_list.h"
@@ -64,6 +65,7 @@ bool open(const std::string& file, uint32_t copies, bool textures)
     if (!ok || !model_copies(data, copies)) return false;
     RainMap map;
     std::vector<Drip> drips;
+    AgesFound ages;
     LightListData lamps;
     LightRegionsData regions;
     CompactTriangles triangles;
@@ -71,6 +73,7 @@ bool open(const std::string& file, uint32_t copies, bool textures)
     std::vector<ModelDraw> draws;
     step("rain map", [&] { map = rain_map_build(data); }, [&] { return sum_of(map.squares); });
     step("drips", [&] { drips = drips_find(data, map); }, [&] { return sum_of(drips); });
+    step("ages", [&] { ages = ages_find(data); }, [&] { return sum_of(ages.members, sum_of(ages.cells, sum_of(ages.marks, sum_of(ages.ground, sum_of(ages.things))))); });
     step("lamps", [&] { lamps = light_list_build(data); }, [&] { return sum_of(lamps.table, sum_of(lamps.lights)); });
     step("lamps checked", [&] { ok = light_list_problem(data, lamps).empty(); }, [&] { return uint64_t{ok}; });
     step("lamp regions", [&] { regions = light_regions_build(lamps, data); }, [&] { return sum_of(regions.slots, sum_of(regions.members)); });

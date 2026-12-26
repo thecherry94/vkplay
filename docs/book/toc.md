@@ -91,13 +91,14 @@
 3. [Steam](05b-air-fire-water-glass/03-steam.md)
 4. [Rain](05b-air-fire-water-glass/04-rain.md)
 5. [Wet things](05b-air-fire-water-glass/05-wet.md)
-6. [Fire and sparks](05b-air-fire-water-glass/06-fire-and-sparks.md)
-7. [Glass](05b-air-fire-water-glass/07-glass.md)
-8. [Water that runs](05b-air-fire-water-glass/08-water-that-runs.md)
-9. [Water one looks into](05b-air-fire-water-glass/09-water-one-looks-into.md)
-10. [Glass that bends](05b-air-fire-water-glass/10-glass-that-bends.md)
-11. [Light through leaves](05b-air-fire-water-glass/11-light-through-leaves.md)
-12. [The rest of the frame](05b-air-fire-water-glass/12-the-rest-of-the-frame.md)
+6. [Used things](05b-air-fire-water-glass/06-used-things.md)
+7. [Fire and sparks](05b-air-fire-water-glass/07-fire-and-sparks.md)
+8. [Glass](05b-air-fire-water-glass/08-glass.md)
+9. [Water that runs](05b-air-fire-water-glass/09-water-that-runs.md)
+10. [Water one looks into](05b-air-fire-water-glass/10-water-one-looks-into.md)
+11. [Glass that bends](05b-air-fire-water-glass/11-glass-that-bends.md)
+12. [Light through leaves](05b-air-fire-water-glass/12-light-through-leaves.md)
+13. [The rest of the frame](05b-air-fire-water-glass/13-the-rest-of-the-frame.md)
 
 ## Part 6 — Moving worlds
 
@@ -110,7 +111,8 @@
 5. [Somebody walks](06-moving-worlds/05-somebody-walks.md)
 6. [A street full of people](06-moving-worlds/06-a-street-full-of-people.md)
 7. [Faces that live](06-moving-worlds/07-faces.md)
-8. [Wind over land](06-moving-worlds/08-wind-over-land.md)
+8. [Clothes with folds](06-moving-worlds/08-clothes-with-folds.md)
+9. [Wind over land](06-moving-worlds/09-wind-over-land.md)
 
 ## Part 7 — Large worlds
 

@@ -17,6 +17,8 @@ static bool make(Gpu& gpu, const GraphicsPipelineDesc& desc, VkPipeline& out)
     }
 
     // book-begin: pipeline-state
+    const VkSpecializationMapEntry constant = {.constantID = 0, .offset = 0, .size = sizeof(uint32_t)};
+    const VkSpecializationInfo constants = {.mapEntryCount = 1, .pMapEntries = &constant, .dataSize = sizeof(uint32_t), .pData = &desc.fragment_constant};
     // One module, two entry points, as a rule.
     const VkPipelineShaderStageCreateInfo stages[2] = {
         {
@@ -30,6 +32,7 @@ static bool make(Gpu& gpu, const GraphicsPipelineDesc& desc, VkPipeline& out)
             .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
             .module = other ? other : module,
             .pName = desc.fragment_entry,
+            .pSpecializationInfo = &constants,
         },
     };
 

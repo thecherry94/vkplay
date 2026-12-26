@@ -2,7 +2,7 @@
 
 ## Why
 
-[Window panes](07-glass.md) are so thin that light goes straight through. A bottle is not. It turns the bars behind it, gathers them at its
+[Window panes](08-glass.md) are so thin that light goes straight through. A bottle is not. It turns the bars behind it, gathers them at its
 edges, and is darkest where one looks along its wall. Until now our bottles were painted plastic.
 
 {{figure: figures/05-bottles.png}}
@@ -13,7 +13,7 @@ edges, and is darkest where one looks along its wall. Until now our bottles were
 
 ## The idea
 
-A *clear body* is a closed shape filled with something that light goes through: glass, or [the water of the pool](09-water-one-looks-into.md).
+A *clear body* is a closed shape filled with something that light goes through: glass, or [the water of the pool](10-water-one-looks-into.md).
 At each face it meets, light is divided. One share is thrown back, the rest goes on in another direction. A bottle has four such faces on the way
 through, two for each wall.
 
@@ -24,7 +24,7 @@ treated like something seen in a [mirror](../05-real-time/11-mirrors.md).
 ## The details
 
 **Snell's law** needs no angle. Take the part of the direction that runs along the face, and multiply it by the ratio of the two [indices of
-refraction](09-water-one-looks-into.md#the-idea): it shrinks on the way into the glass and grows on the way out. What is missing to a length of 1
+refraction](10-water-one-looks-into.md#the-idea): it shrinks on the way into the glass and grows on the way out. What is missing to a length of 1
 goes through the face. If the part along the face has grown longer than 1, there is no way out: all light is thrown
 back. That is why the wall of a bottle shines at its edges.
 
@@ -42,7 +42,7 @@ something that glows *in* the water one cannot.
 {{code: src/base/shaders/pathtrace.slang#cross-face}}
 
 **What is thrown back inside.** The way through leaves out what each inner face throws back. If that were simply missing, bottles would be too dark, as
-[panes](07-glass.md) once were. So it is taken to be as bright as what the face keeps out. Only where all light is thrown back, the ray goes that way.
+[panes](08-glass.md) once were. So it is taken to be as bright as what the face keeps out. Only where all light is thrown back, the ray goes that way.
 
 **Eight faces at most.** After that the ray looks for solid things only. That is a bottle behind a glass.
 

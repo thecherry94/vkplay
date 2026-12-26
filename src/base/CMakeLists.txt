@@ -72,6 +72,7 @@ add_library(vkplay_base STATIC
     presenter.cpp
     rain.cpp
     rain_map.cpp
+    ages.cpp
     drips.cpp
     pane_drops.cpp
     panes.cpp
@@ -253,6 +254,12 @@ set_tests_properties(fast_rays PROPERTIES FIXTURES_SETUP fast_rays)
 add_executable(test_rain_map tests/test_rain_map.cpp)
 target_link_libraries(test_rain_map PRIVATE vkplay_base)
 add_test(NAME rain_map COMMAND test_rain_map ${CMAKE_SOURCE_DIR}/assets/models)
+
+add_executable(test_ages tests/test_ages.cpp)
+target_link_libraries(test_ages PRIVATE vkplay_base)
+vkplay_shader_on_cpu(test_ages tests/aged_probe.slang cs_aged)
+add_test(NAME ages_on_cpu COMMAND test_ages)
+set_tests_properties(ages_on_cpu PROPERTIES TIMEOUT 120)
 
 add_executable(test_drips tests/test_drips.cpp)
 target_link_libraries(test_drips PRIVATE vkplay_base)

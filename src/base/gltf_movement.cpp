@@ -217,7 +217,7 @@ void gltf_find_travellers(ModelData& data)
     };
     std::vector<Reach> reach(data.nodes.size());
     for (size_t i = 0; i < data.nodes.size(); ++i) {
-        const auto [first, count, windy] = data.meshes[data.nodes[i].mesh];
+        const uint32_t first = data.meshes[data.nodes[i].mesh].first_primitive, count = data.meshes[data.nodes[i].mesh].primitive_count;
         glm::vec3 min(FLT_MAX), max(-FLT_MAX);
         for (uint32_t p = first; p < first + count; ++p) {
             min = glm::min(min, data.primitives[p].min);

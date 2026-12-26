@@ -65,6 +65,9 @@ MaterialData numbers_of(const cgltf_material& source)
     // Without a word: what is rough and no metal is porous.
     m.porosity = std::clamp(gltf_extra(extras, "\"porosity\"", (1.0f - m.metallic) * glm::smoothstep(0.4f, 0.8f, m.roughness)), 0.0f, 1.0f);
     m.grain = std::clamp(gltf_extra(extras, "\"grain\"", 0.0f), 0.0f, 1.0f);
+    m.age = std::clamp(gltf_extra(extras, "\"age\"", 0.0f), 0.0f, 1.0f);
+    m.pale = std::clamp(gltf_extra(extras, "\"pale\"", 0.0f), 0.0f, 1.0f);
+    m.rust = std::clamp(gltf_extra(extras, "\"rust\"", 0.0f), 0.0f, 1.0f);
     m.sheltered = gltf_extra(extras, "\"sheltered\"", 0.0f) > 0.0f;
     m.soft = gltf_extra(extras, "\"soft\"", m.alpha_mask ? 1.0f : 0.0f) > 0.0f;
     return m;

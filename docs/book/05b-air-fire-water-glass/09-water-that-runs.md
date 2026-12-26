@@ -3,7 +3,7 @@
 ## Why
 
 It [rains](04-rain.md) in the lane, things are [wet](05-wet.md), and by now there is real
-[glass](07-glass.md). But whoever stands before the mender's window in a downpour looks through a clean, dry
+[glass](08-glass.md). But whoever stands before the mender's window in a downpour looks through a clean, dry
 pane. And the bar's awning, on which 4 litres of water fall every minute, does not lose a drop.
 
 {{figure: figures/05-water-pane.png}}

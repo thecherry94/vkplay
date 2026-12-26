@@ -84,6 +84,7 @@ struct ModelSettings {
     // Weather, water, fire.
     FogSettings fog;
     SteamSettings steam;
+    float age = 1.0f;                  // how used things look that ask for it, 0 to 1 (base/ages.h)
     float rain = 0.0f, wet = -1.0f;    // wet below 0: as the rain is
     float wetness() const { return wet >= 0.0f ? wet : rain > 0.0f ? 1.0f : 0.0f; }     // things may be wet after the rain, too
     // Which of the two when it rains. 2: rings always as a matter of the surfaces, as the reference has them.

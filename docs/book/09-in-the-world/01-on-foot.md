@@ -63,7 +63,7 @@ What stays where it is he remembers as long as it is within reach, and what can 
 
 And somebody who has not moved for a quarter of a second is a wall like others, until he does.
 
-**Trees move, too.** In [open land](../07-large-worlds/04-open-land.md) every trunk [rocks a little in the wind](../06-moving-worlds/08-wind-over-land.md). For the card such a thing moves. But nobody steps aside for a tree. So the card is told from which number on things can move by themselves, and what only sways stands before that number: it is wall, like a house. Its bark gives way by a few centimetres, slowly, and he goes along
+**Trees move, too.** In [open land](../07-large-worlds/04-open-land.md) every trunk [rocks a little in the wind](../06-moving-worlds/09-wind-over-land.md). For the card such a thing moves. But nobody steps aside for a tree. So the card is told from which number on things can move by themselves, and what only sways stands before that number: it is wall, like a house. Its bark gives way by a few centimetres, slowly, and he goes along
 with it.
 
 **People are not walls.** Each ray gives two answers: the nearest thing that stays where it is, and, if it comes earlier, the nearest thing that can move. First those that move push, then the walls, so that the walls have the last word. Nobody can push the walker into one. If
@@ -83,7 +83,7 @@ that is a tenth of a second after it was there. Without the lies the key seems t
 **Starting and stopping.** Speed follows the keys with a time constant of 0.09 seconds: 90 % of it after a fifth of a second. Less feels like a machine, more like ice. Here, too, the solution is known, for the speed and for the way, so nothing depends on the frame rate.
 
 **What does a body feel?** Not everything that is there. One walks through falling leaves, through the cloth in the door of a bar, through washing. The material says so in the glTF file, with `"extras": {"soft": 1}`, as it says how much [water gets into it](../05b-air-fire-water-glass/05-wet.md). Without a word, whatever has holes is soft. Those are leaves, mostly. Panes of
-[glass](../05b-air-fire-water-glass/07-glass.md) are walls. Water is not: one wades.
+[glass](../05b-air-fire-water-glass/08-glass.md) are walls. Water is not: one wades.
 
 **Kneeling.** The first picture of the lane is taken from 1.15 metres, because puddles are beautiful from there. So whoever starts there kneels. The camera stays where it was put until the first key is pressed, and then he gets up. And if one can kneel, there may as well be a key for it. It also leads out from under a low shelf.
 Whoever has got in under something low ducks by himself. But that does not count for climbing: a step is ground only if he could stand on it, or if the key is held.

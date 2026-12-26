@@ -13,13 +13,14 @@ namespace {
 // Must match Push in model.slang.
 struct Push {
     VkDeviceAddress frame, vertices, instance, material, movement, own_way;
+    uint32_t number, unused;
 };
 
 constexpr uint32_t kBreakDrawOrder = 170;   // a deliberate mistake: still parts with holes drawn after what moves
 
 }   // namespace
 
-bool raster_create(Gpu& gpu, VkDescriptorSetLayout textures, bool moves, bool bends, Raster& out)
+bool raster_create(Gpu& gpu, VkDescriptorSetLayout textures, bool moves, bool bends, bool old, Raster& out)
 {
     if (!pipeline_layout_create(gpu, {&textures, 1}, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(Push), out.layout)) return false;
     GraphicsPipelineDesc desc = {
@@ -27,6 +28,7 @@ bool raster_create(Gpu& gpu, VkDescriptorSetLayout textures, bool moves, bool be
         .color_formats = gbuffer_color_formats(moves),
         .depth_format = kGBufferDepthFormat,
         .written_colors = kGBufferStillColors,
+        .fragment_constant = old ? 1u : 0u,
         .dynamic_culling = true,
         .layout = out.layout,
     };
@@ -93,6 +95,7 @@ uint32_t raster_draw(const Raster& raster, VkCommandBuffer cmd, VkDeviceAddress 
             .material = materials + draw.material * sizeof(GpuMaterial),
             .movement = is_moving(draw) ? movement + (draw.instance - first_moving) * sizeof(GpuMovement) : 0,
             .own_way = own_way(draw),
+            .number = draw.instance,
         };
         vkCmdPushConstants(cmd, raster.layout, stages, 0, sizeof(push), &push);
         vkCmdDrawIndexed(cmd, draw.index_count, 1, draw.first_index, 0, 0);

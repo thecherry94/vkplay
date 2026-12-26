@@ -255,6 +255,10 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   `"extras": {"porosity": 0..1, "grain": metres}` in the glTF file (`tools/model_file.h`); without it
   porosity is guessed. `{"sheltered": 1}`: rain never gets to it, such as a face under a hood. Dry scenes keep their path shaders (`kWetInShader`). The map knows walls and rooms (`rain_rooms.*`): indoors it is dry, and under a
   lintel the lintel counts instead of the roof. Stones in wet asphalt are flat, each with a tilt of its own. Mistakes 210-216, 230, 231. Tests: `wet_*`.
+- **Used things** (book, "Used things"; `ages.*`, `aged.slang`): `"extras": {"age": 0..1, "pale": 0..1, "rust": 0..1}` at a glTF material, `"marks"` at a mesh (six numbers each: where it leaves streaks on a wall, at most 32). Faded paint, dirt, a dark foot, streaks below sills, rust
+  where water stays; the same in all renderers, before the rain wets it. Without them a scene keeps its bits and its shaders. `--set age=0..1` (1; "wear" in the panel). +0.10 ms in the long street. How high the ground is before a thing is found when the scene is loaded (`ages_find`): after a change to a scene
+  read `test_ages look <file.gltf>`, a line for each kind of thing and what it stands on. How old a material is stands in `years` (`tools/night_alley/materials.cpp`, `tools/town/pictures.cpp`); paper, cloth, goods, plants, people, the ground and the whole court stay new. Mistakes 720-730. Tests: `ages_*`,
+  `view_rays_used_*`; reference scene `worn`. `films.py --clip front`: a walk along a house front by day.
 - **Thin glass** (`KHR_materials_transmission` in the glTF file; `glass.slang`, `panes.*`, `pane_sheets.slang`): panes that one looks through and that mirror. The G-buffer shows
   what is behind them; the eye finds them with a ray of its own, light passes them by arithmetic (at most 16 flat pieces at a time). Rays see panes only if
   they ask (`kPanes`); `renderer=0` draws them as plates. 0.24 ms in the lane on the RTX 3080 (`python tools/measure/glass.py`). Mistakes 190-199, 226. Not yet: frosted glass.
@@ -270,6 +274,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   `python tools/measure/copies.py` prints what grows: 64 lanes cost 7 % more than one on the RTX 3080 (7.18 ms against 6.68). A share of the frame is true only for the scene it was measured in.
   Above 2^20 placed triangles three things change by themselves: one ray per pixel fills the G-buffer (`view_rays=0/1`; `gbuffer_rays.*`, `traced.slang`; both ways end in `visible_surface.slang`; mistakes 364-366),
   repeated triangles are kept once (`share_triangles=0..3`), and of more than 16 panes light asks those that cover most of what the camera sees (`choose_panes`, mistakes 362, 363).
+  How a world larger than memory is to be loaded while one walks: `docs/superpowers/specs/2026-12-26-large-worlds-design.md`. What bends has no entry in the table of triangles, its place says `kNoEntries` (book, "Lighter triangles"): whoever reads the table asks for that first, as `compact_surface` does. Mistakes 165, 800-859.
 - **Opening** (book, "Opening quickly"): the lane with the person shows its first picture after 0.6 s, 64 lanes after 1.1 s on the home PC. `python tools/measure/opening.py before=<folder> now=<folder> --scene lane lanes court --start second shaders first`
   measures it step by step; `opening_times <file> --copies 64` the processor's part, with checksums that must stay the same. While a `PipelineBatch` exists, `*_pipeline_create` only notes down what is wanted: the handles are
   there after `finish`. "made while a picture waits" in the log: `guess_shaders` guessed the wrong ones (tests `opening_guess_*`, mistake 442).
@@ -320,7 +325,9 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   the eyes come to the camera for 1 to 1.8 s, the head 0.2 s later (`glances.*`). That follows from the clock and the way of the camera, and rests while the clock stands. Joints are found by the library's names (`Head`, `LEye`, `LEyeBlinkTop`). `check_people <scene> only_faces=1` counts lids that meet and walks
   around everybody. Mistakes 620-625. Tests: `glances`, `people_faces_*`, `people_gpu_glance*`. Films of people at 1.5 m: `python3 tools/films/faces.py film <name> [A B C D] [-- setting=value]` (Linux, outside the container; `blind` mixes them up). `tools/people/cycles_face.py` puts the same heads into Blender:
   what would a better eye or skin bring? Ask that before building it. **Hair** does not mirror: `tools/people/hair.*` finds it in the photograph of a head and gives it a `bare` material; who wears a painted cap stands in the list in `tools/people/main.cpp`. Women hold umbrellas with a bent wrist (`hold_beside`);
-  `check_people <scene> seconds=500 only_held=1` measures how close somebody's umbrella comes to them. After changes in `tools/people` make the people anew (`scripts/dev.sh people`). Mistakes 626-629. `kBareInShader`: things that mirror nothing but no leaves (hair in a street), a cheaper shader than that for leaves; mistake 630, reference scene `bare`.
+  `check_people <scene> seconds=500 only_held=1` measures how close somebody's umbrella comes to them. After changes in `tools/people` make the people anew (`scripts/dev.sh people`). Mistakes 626-629.
+  **Clothes** (book, "Clothes with folds"): `make_people` gives them folds in the shape, from the heights of their relief (`tools/people/relief.*`, `folds.*`); normals and pictures stay. After adding a body look for WARNING in its output; whose legs are bare stands in the list in `main.cpp`.
+  `make_people <rocketbox> none folds=all|<body>` only checks. Mistakes 636-640. Tests: `people_folds*` (those over all movements take 3 to 4 minutes each). `kBareInShader`: things that mirror nothing but no leaves (hair in a street), a cheaper shader than that for leaves; mistake 630, reference scene `bare`.
 - `--set moving_shadows=1` (`renderer=2`, off): shadows of things that leave their place (over 0.5 m) are kept apart from the light that is
   remembered for long (`moving_shadows.*`), so they are 3 to 4 frames late instead of 10 to 11, with every upscaler. +0.37 ms on the RTX 3080. `moving_frames` (8),
   `moving_passes` (3), `moving_softness`; view 18 shows what is left of the light. It stays off: Philipp could not tell the two films apart. Mistakes 220-225. Tests: `moving_shadows_*`, `trails_gpu_shadow_*`.
@@ -616,6 +623,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/rain.*`, `rain_map.*`, `rain_rings.slang` | Rain, where it falls, rings on puddles, splashes |
 | `src/base/pane_drops.*`, `pane_water.slang`, `drips.*` | Rain on window panes; water that drips from edges |
 | `src/base/rain_rooms.*` | Which squares under a roof a gust can reach; used once, by `rain_map_build` |
+| `src/base/ages.*`, `ages_data.h`, `aged.slang` | What age does to surfaces: the ground along the foot of things, marks in a grid, the look |
 | `src/base/shaders/wet.slang` | What rain makes of a surface; where it is wet comes from `rain_map.*` (height, distance to the edge of a roof, distance to a kerb) |
 | `tools/run/`, `tools/films/showreel.py` | One program on the card at a time, all tests in two commands; the film of our scenes |
 | `src/base/ui.*` | Dear ImGui: setup, the base panel, drawing over the scene |

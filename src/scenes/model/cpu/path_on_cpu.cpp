@@ -11,6 +11,7 @@
 // `centred` (PathSettings) a setting.
 // Also says how noisy one sample is, and how many rays and how much time it
 // took: a variant is only better if its cost times its noise is smaller.
+#include "base/ages.h"
 #include "base/camera.h"
 #include "base/fast_paths.h"
 #include "base/image_io.h"
@@ -81,7 +82,7 @@ int main(int argc, char** argv)
         {"bounces", 8.0f},       {"samples", 64.0f},      {"seed", 0.0f},     {"clamp", 0.0f},       {"break", 0.0f},
         {"furnace", 0.0f},       {"sky", 1.0f},           {"sun_size", 0.0f}, {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f},
         {"sun_elevation", 36.39f}, {"exposure", 0.0f},       {"centred", 0.0f},
-        {"lights", 1.0f},        {"light_regions", 0.0f}, {"rain", 0.0f}, {"rings", 1.0f}, {"wet", -1.0f}, {"light_candidates", 8.0f}, {"time", 0.0f}, {"animation", -1.0f}, {"sun_by_chance", 0.0f}, {"waves", 1.0f}};
+        {"lights", 1.0f},        {"light_regions", 0.0f}, {"rain", 0.0f}, {"rings", 1.0f}, {"wet", -1.0f}, {"age", 1.0f}, {"light_candidates", 8.0f}, {"time", 0.0f}, {"animation", -1.0f}, {"sun_by_chance", 0.0f}, {"waves", 1.0f}};
     FastChoice fast;
     CameraPose pose;
     if (argc < 4 || !parse_camera_pose(argv[2], pose)) return usage();
@@ -123,10 +124,12 @@ int main(int argc, char** argv)
     const PathSettings checked = path_settings_checked(
         {.light_candidates = set["lights"] != 0 && !lights.lights.empty() ? std::max(count("light_candidates"), 1u) : 0, .furnace = set["furnace"] != 0});
     const float wet = set["wet"] >= 0 ? set["wet"] : set["rain"] > 0 ? 1.0f : 0.0f;
+    const AgesFound ages = ages_find(scene.data, count("break"));
+    const AgeData age = ages_on_cpu(ages, std::clamp(set["age"], 0.0f, 1.0f), count("break"));
     const uint32_t features = fast_possible(fast_features(fast, false), true, false,
                                             scene.compact.placed && set["break"] != kBreakNotPlaced,
                                             scene.compact.bent) |
-                              (checked.light_candidates > 0 ? kLampsInShader : 0) | (wet > 0 ? kWetInShader : 0) | (model_has_panes(scene.data) ? kPanesInShader : 0) | (model_leaves(scene.data) != kNoLeaves ? kLeavesInShader : 0) |
+                              (checked.light_candidates > 0 ? kLampsInShader : 0) | (wet > 0 ? kWetInShader : 0) | (ages_show(age) ? kAgedInShader : 0) | (model_has_panes(scene.data) ? kPanesInShader : 0) | (model_leaves(scene.data) != kNoLeaves ? kLeavesInShader : 0) |
                               (model_has_clear(scene.data) ? kClearInShader : 0);
     PathFrame frame = {
         .view = view_rays(view, proj, pose.position, extent),
@@ -147,6 +150,7 @@ int main(int argc, char** argv)
     };
     const RainMap rain_map = rain_map_build(scene.data, count("break"));
     frame.rain = rain_data(rain_map, address(rain_map.squares), set["rings"] != 0 ? set["rain"] : 0.0f, set["time"], count("break"), wet);
+    frame.age = age;
     // Without the pattern that waves make of the sun: that one is drawn by a graphics card.
     frame.behind_glass = set["sun_by_chance"] != 0 ? 1 : 0;
     WaterData water;

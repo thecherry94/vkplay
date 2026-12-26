@@ -30,6 +30,7 @@ struct GraphicsPipelineDesc {
     bool depth_only = false;                       // no fragment shader; color formats are bound but not written
     uint32_t written_colors = UINT32_MAX;          // only so many of color_formats are written, the others left alone
     bool adds = false;                             // what is drawn is added to the picture, of which its alpha hides a share; the picture's own alpha stays
+    uint32_t fragment_constant = 0;                // constant 0 of the fragment shader, if it has one: what it can do without is then left out
     bool dynamic_culling = false;                  // cull mode and front face are set while drawing instead
     VkPipelineLayout layout = VK_NULL_HANDLE;      // owned by the caller
 };

@@ -142,5 +142,6 @@ set(trails_shadow_place -DMODEL=${walker} -DPOSE=-0.6,0.8,-0.9,60,-5 "-DOPTIONS=
 set(trails_shadow_light "sun_strength=0 exposure=1.3 renderer=2")
 trails(gpu_shadow_ours shadow 640x360 100 100 "upscaler=1 moving_shadows=1" SPEED 1 FROM 7 LATE 5 MISTAKES 220)
 if(VKPLAY_DLSS_RR)
-    trails(gpu_shadow_reconstruction shadow 640x360 100 100 "upscaler=3 quality=1 moving_shadows=1" SPEED 1 FROM 7 LATE 5 MISTAKES 220)
+    # Eight films, not three: on walls that have aged the shadow is a seventh weaker, and with three the noise hid the mistake.
+    trails(gpu_shadow_reconstruction shadow 640x360 100 100 "upscaler=3 quality=1 moving_shadows=1" SPEED 1 FROM 7 LATE 5 SETS 8 MISTAKES 220)
 endif()

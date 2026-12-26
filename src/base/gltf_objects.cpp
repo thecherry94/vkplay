@@ -50,7 +50,7 @@ std::string place_mesh(GltfReading& in, const GltfMeshes& meshes, const cgltf_no
     const float sways = moving == kNoNode && skin == kNoSkin ? std::clamp(gltf_extra(node.extras.data, "\"sways\"", 0.0f), least, kMostSway) : 0.0f;
     for (const uint32_t mesh : meshes.numbers[in_file]) {
         if (mesh == kNoMesh || out.meshes[mesh].primitive_count == 0) continue;
-        const auto [first, count, windy] = out.meshes[mesh];
+        const uint32_t first = out.meshes[mesh].first_primitive, count = out.meshes[mesh].primitive_count;
         if (out.instances.size() + worlds.size() * count > kMaxInstances) return std::format("more than {} objects", kMaxInstances);
         for (const glm::mat4& there : worlds) {
             out.nodes.push_back({.mesh = mesh, .first_instance = static_cast<uint32_t>(out.instances.size()), .world = there, .moving = moving, .skin = skin, .sways = sways, .name = printable(node.name)});

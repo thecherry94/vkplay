@@ -16,6 +16,7 @@ __exported import leaves;
 __exported import path_surface;
 import pbr;
 import pbr_sample;
+import aged;
 import rain_data;
 import random;
 import raytrace;
@@ -44,6 +45,7 @@ struct PathFrame {
     uint* first_triangles;
     LightListRef lights;        // everything that glows, to choose from
     Rain rain;                  // for the rings on puddles
+    AgeRef age;                 // how used things look; `much` is 0 where all is new
     Water* water;               // the pool, if there is one
     uint2 behind_glass;         // x: 1 = behind clear bodies the sun is found by chance, as everything else is; without it the sun shines through them, not bent.
                                 //    2 = there is a pool;
@@ -332,7 +334,9 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
         }
         // book-end: next-hit
 
-        PathSurface p = surface_at(f.scene, hit, direction, f.rain.wet > 0 ? kWetCloseBy : kDry);
+        const bool old = f.age.much > 0;
+        PathSurface p = surface_at(f.scene, hit, direction, f.rain.wet > 0 || old ? kWetCloseBy : kDry);
+        if (old) age_on(p, f.age, hit.instance, direction);
         if (!way.mirrored) rain_on(p, f.rain, direction, 0, f.rain.wet > 0);       // panes stay dry
         if (f.options.w != 0 || way.mirrored) {  // the furnace: every surface a white metal that does not glow
             p.surface.base_color = 1;

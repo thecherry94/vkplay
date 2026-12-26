@@ -18,9 +18,9 @@ namespace {
 static_assert(sizeof(PathEnvironment) == 56 && offsetof(PathEnvironment, size) == 24);
 static_assert(offsetof(PathFrame, options) == 128 && offsetof(PathFrame, vertices) == 160 &&
               offsetof(PathFrame, counters) == 192 && offsetof(PathFrame, environment) == 200 && offsetof(PathFrame, triangles) == 256 &&
-              offsetof(PathFrame, lights) == 272 && offsetof(PathFrame, rain) == 320 && offsetof(PathFrame, water) == 368 &&
-              offsetof(PathFrame, behind_glass) == 376 && offsetof(PathFrame, water_moment) == 380 &&
-              sizeof(PathFrame) == 496);
+              offsetof(PathFrame, lights) == 272 && offsetof(PathFrame, rain) == 320 && offsetof(PathFrame, age) == 368 && offsetof(PathFrame, water) == 448 &&
+              offsetof(PathFrame, behind_glass) == 456 && offsetof(PathFrame, water_moment) == 460 &&
+              sizeof(PathFrame) == 576);
 
 // Must match PathCounters in shaders/pathtrace.slang.
 struct PathCounters {
@@ -220,7 +220,7 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
 
     const uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, gpu.micromaps,
                                             scene.shared_triangles && s.mistake != kBreakNotPlaced, scene.deforms) |
-                              (s.light_candidates > 0 ? kLampsInShader : 0) | (scene.rain.wet > 0.0f ? kWetInShader : 0) | (scene.panes ? kPanesInShader : 0) | (scene.leaves != kNoLeaves ? kLeavesInShader : 0) |
+                              (s.light_candidates > 0 ? kLampsInShader : 0) | (scene.rain.wet > 0.0f ? kWetInShader : 0) | (ages_show(scene.age) ? kAgedInShader : 0) | (scene.panes ? kPanesInShader : 0) | (scene.leaves != kNoLeaves ? kLeavesInShader : 0) |
                               (scene.clear ? kClearInShader : 0);
     const VkPipeline fast = fast_pipeline(gpu, tracer, features);
     const uint32_t group_rows = fast && (features & kSmallGroups) ? 4 : 8;
@@ -242,6 +242,7 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
         .first_triangles = scene.first_triangles,
         .lights = scene.lights,
         .rain = scene.rain,
+        .age = scene.age,
         .behind_glass = (s.sun_by_chance ? 1u : 0u) | (scene.water ? 2u : 0u),
         .water_moment = scene.water_moment,
         .air = scene.air,

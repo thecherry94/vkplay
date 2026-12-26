@@ -120,7 +120,7 @@ Looking before leaping:
 {{code: src/base/accel_plan.cpp#problems}}
 
 Tracing, and the test for holes. (`kinds` and the masks above tell solid things
-from [glass](../05b-air-fire-water-glass/07-glass.md), which came later. Why the search
+from [glass](../05b-air-fire-water-glass/08-glass.md), which came later. Why the search
 counts its stops is told [below](#what-went-wrong).)
 
 {{code: src/base/shaders/raytrace.slang#trace}}

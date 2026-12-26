@@ -314,7 +314,7 @@ rays in the night lane. The panel could not tell, because it showed these switch
 path tracer. All our measurements had named the renderer on the command line. A review followed what the
 panel does instead. Now the choice is kept, and what follows from it is worked out in every frame.
 
-**Fast only by name.** When [glass and water](../05b-air-fire-water-glass/10-glass-that-bends.md) came into the court, the fast shader did not know
+**Fast only by name.** When [glass and water](../05b-air-fire-water-glass/11-glass-that-bends.md) came into the court, the fast shader did not know
 them. So the program took the slow one wherever there was any, all switches of `fast` included. Nobody was told. The log went on listing the fast
 parts, and the script that measures them compared the slow shader with itself in the court and found every part at 100 %. The pictures were right, so no test
 complained. It came out when somebody tried out the tasks for this book. Now the fast shader follows light through

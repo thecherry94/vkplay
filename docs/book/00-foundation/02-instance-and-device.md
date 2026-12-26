@@ -56,7 +56,7 @@ it was rejected.
 and one queue from it. A second queue could calculate while the first one
 draws, but the two would have to wait for each other in the right places. We
 have come close to needing it only once, in [The rest of the
-frame](../05b-air-fire-water-glass/12-the-rest-of-the-frame.md#what-went-wrong).
+frame](../05b-air-fire-water-glass/13-the-rest-of-the-frame.md#what-went-wrong).
 
 **Features.** Requested through a chain of structures hanging off
 `VkPhysicalDeviceFeatures2`: one structure per Vulkan version that

@@ -47,6 +47,9 @@ struct MaterialData {
     // For rain, "extras": {"porosity": x, "grain": y}: how much of it water gets into, 0 to 1, otherwise a
     // guess; and the size in metres of stones that stick out of a film of water, too fine for its textures.
     float porosity = 0.0f, grain = 0.0f;
+    // How used it looks, "extras": {"age": x, "pale": y, "rust": z}, each 0 to 1: dirt that sticks to it, how much of its colour the weather has
+    // taken, and how readily it rusts where its paint is off (ages.h). Without a word: as new.
+    float age = 0.0f, pale = 0.0f, rust = 0.0f;
     bool sheltered = false;                   // "sheltered": 1: rain never gets to it, wherever it goes: a face under a hood
     bool soft = false;                        // "soft": 1: a body goes through (walker.h): leaves, a curtain; without a word, whatever has holes
     bool alpha_mask = false;                  // pixels with alpha below the cutoff are holes
@@ -88,7 +91,16 @@ enum class Windy : uint8_t { No, Grass, Tree, Conifer };
 struct MeshRange {
     uint32_t first_primitive = 0, primitive_count = 0;
     Windy windy = Windy::No;
+    uint32_t first_mark = 0, mark_count = 0;       // in ModelData::marks
 };
+// Where a mesh leaves streaks on the wall behind it, which looks along the mesh's +Z: "extras": {"marks": [x, y, z, half_wide, length, rust, ...]}, six
+// numbers for each. `at` is on the wall, in the middle of the edge that water runs off.
+struct MeshMark {
+    glm::vec3 at = {};
+    float half_wide = 0.0f, length = 0.0f;  // metres
+    float rust = 0.0f;                      // 0: dirt, 1: rust, as below a bolt
+};
+constexpr uint32_t kMostMeshMarks = 32;
 
 constexpr float kMostSway = 2.0f;
 // One placed mesh. Its instances are first_instance + 0 .. primitive_count - 1,
@@ -118,6 +130,7 @@ struct ModelData {
     std::vector<TextureData> textures;
     std::vector<Instance> instances;
     std::vector<MeshRange> meshes;         // may be empty ranges, or never placed
+    std::vector<MeshMark> marks;           // of the meshes, for ages.h
     std::vector<NodeData> nodes;           // only nodes that show something; those that can move come last, and of those the deformed ones
     uint32_t swaying_instances = 0;        // how many of `instances` lean with the wind; they come just before those that move
     uint32_t moving_instances = 0;         // how many of `instances` can move; they are the last ones

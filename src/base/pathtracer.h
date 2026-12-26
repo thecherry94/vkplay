@@ -109,6 +109,7 @@ struct PathFrame {
     VkDeviceAddress triangles = 0, first_triangles = 0;
     LightListRef lights;
     RainData rain;
+    AgeData age;
     VkDeviceAddress water = 0;       // WaterData of this frame; 0: no pool
     uint32_t behind_glass = 0, water_moment = 0;     // 1: the sun is found there by chance only; 2: there is a pool
     AirNearData air;

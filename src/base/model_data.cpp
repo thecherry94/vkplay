@@ -24,7 +24,7 @@ void model_moving_last(ModelData& data)
     data.instances.clear();
     data.swaying_instances = data.moving_instances = data.travelling_instances = 0;
     for (NodeData& node : data.nodes) {
-        const auto [first, count, windy] = data.meshes[node.mesh];
+        const uint32_t first = data.meshes[node.mesh].first_primitive, count = data.meshes[node.mesh].primitive_count;
         node.first_instance = static_cast<uint32_t>(data.instances.size());
         for (uint32_t i = 0; i < count; ++i) data.instances.push_back({first + i, node.world});
         if (node.moving != kNoNode) data.moving_instances += count;

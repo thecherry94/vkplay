@@ -6,7 +6,7 @@ When somebody saw the dyer's court [swim](06-judging-moving-pictures.md#the-deta
 place where we looked. The pool was full of orange specks that crawled about, and the
 neon sign in it dragged trails behind.
 
-Today that pool has [clear water](../05b-air-fire-water-glass/09-water-one-looks-into.md), which is drawn in another way. The puddles of the
+Today that pool has [clear water](../05b-air-fire-water-glass/10-water-one-looks-into.md), which is drawn in another way. The puddles of the
 night lane still show the same, before and after:
 
 {{figure: figures/05-puddle.png}}
@@ -113,7 +113,7 @@ mirrored, by the same formula as above. All other guides stay those of the water
 
 There is a second input for motion vectors, for mirrored light alone (NVIDIA's guide, section 3.4.8). It takes the place of the distance, from which
 the network can work out a movement only if nothing but the camera moves. At first every surface got such a vector, rough ones too, for one ray per
-pixel. In a rough surface there is nothing to be seen that could move, and so by now [only mirrors ask](../05b-air-fire-water-glass/12-the-rest-of-the-frame.md#the-details); of all other
+pixel. In a rough surface there is nothing to be seen that could move, and so by now [only mirrors ask](../05b-air-fire-water-glass/13-the-rest-of-the-frame.md#the-details); of all other
 surfaces the mirrored light is said to move as they do. Both inputs are the same image then.
 
 **How much does it return?** Water returns nearly all light at a very flat angle and next
@@ -183,7 +183,7 @@ than the chapter on [lamps](08-choosing-lamps.md): small ones were still found b
 flat angle, where nothing is seen but how much they return. The mean is 0.01 % off. In one frame
 sixteen looks scatter by up to 3 %, most where the water is rough.
 
-`realtime_cpu_pool` keeps it that way: error 11.5 in a view of the pool, which has [real water](../05b-air-fire-water-glass/09-water-one-looks-into.md) by now, and 21.1
+`realtime_cpu_pool` keeps it that way: error 11.5 in a view of the pool, which has [real water](../05b-air-fire-water-glass/10-water-one-looks-into.md) by now, and 21.1
 with `rt_mirrors=0`. `realtime_gpu_signals_mirror` checks that the GPU gets
 the same picture as the CPU.
 

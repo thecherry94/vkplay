@@ -119,7 +119,7 @@ GPU.
 after the other lose the most. A path traced picture in 20 pieces had [20
 waits](../05-real-time/03-faster-paths.md#the-details) where one is enough, and
 three passes that need nothing of each other took 0.53 ms in turn and 0.28 ms
-[side by side](../05b-air-fire-water-glass/12-the-rest-of-the-frame.md#the-details). So a
+[side by side](../05b-air-fire-water-glass/13-the-rest-of-the-frame.md#the-details). So a
 barrier belongs where somebody reads what somebody else has written, and nowhere else.
 Neither mistake shows in the picture. One too few is a matter of luck, one too many
 only costs time.

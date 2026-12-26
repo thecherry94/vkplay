@@ -28,6 +28,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -61,6 +62,8 @@ std::string gltf_numbers(const cgltf_accessor* accessor, cgltf_type type, std::v
 // glTF has no words for what rain and wind do to things, so our own files use "extras", which anybody may fill with
 // anything. The name comes with its quotes: "\"porosity\"".
 float gltf_extra(const char* extras, const char* quoted_name, float otherwise);
+// The same for a list of numbers, up to whatever is none, and at most as many as `out` has room for. Returns how many.
+size_t gltf_extra_list(const char* extras, const char* quoted_name, std::span<float> out);
 
 // ---- gltf_pictures.cpp -----------------------------------------------------------------
 

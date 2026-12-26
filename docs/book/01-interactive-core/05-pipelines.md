@@ -41,7 +41,7 @@ What is fixed for every pipeline in this renderer, and why:
 | Dynamic | viewport, scissor | a resize must not need a new pipeline |
 
 Two rows have got exceptions since then, which a scene has to ask for. Flames
-[add their light](../05b-air-fire-water-glass/06-fire-and-sparks.md) to the picture instead of replacing
+[add their light](../05b-air-fire-water-glass/07-fire-and-sparks.md) to the picture instead of replacing
 it (`adds`), and for loaded models culling and front face are [set while
 drawing](../02-real-scenes/06-one-table-for-all-textures.md#the-details) as well.
 

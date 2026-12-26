@@ -53,7 +53,9 @@ SCENES = {
 SCENES["town"] = SCENES["lane"]                     # more clips of the same, for its copies
 # Made by `scripts/show.sh land`, or by hand: make_land fresh assets/made/land. Its afternoon is that of `show land`; the exposure stands still.
 SCENES["land"] = (ROOT / "assets/made/land/land.gltf", [], ["time_of_day=15.5", "day_of_year=170", "day_speed=0", "clouds=0.3", "haze=0.2", "wind=1"])
-RUNNING = ("court", "land")                         # there water runs, or wind blows: a truth holds the clock where the film has it in this frame
+# The town at eleven in the morning, without people.
+SCENES["street"] = (MODELS / "town/town.gltf", [], ["time_of_day=11", "day_of_year=170", "day_speed=0", "clouds=0"])
+RUNNING = ("court", "land", "street")               # there water runs, or wind blows: a truth holds the clock where the film has it in this frame
 SIZE = "1280x720"
 FRAMES = range(55, 55 + eye.FRAMES_PER_SECOND)      # one second; the history is full by then
 
@@ -69,6 +71,7 @@ CLIPS = {
     "track": ((-1.6, 6.79, 40.0, -9, 1), ("move", 0, 0, -0.0225), 1.0, "land"),          # a walk through the meadow, towards the lime
     "crown": ((17.5, -1.78, -27.0, 128, 46), ("turn", 0.15), 1.0, "land"),               # up into it, against the sun
     "valley": ((8.0, -11.7, -112.0, 12, -4), ("move", 0.0225, 0, 0), 1.0, "land"),       # woods and hills, sideways
+    "front": ((38.0, 1.6, -52.0, -97, 8), ("move", 0, 0, -0.02), 1.0, "street"),         # past house fronts, 4 m away: used walls (base/ages.h)
     "behind": ((15.0, 1.6, 12.0, 28, 2), ("move", 0, 0, -0.012), 4.0, "town"),           # behind the houses, where no lamp reaches
 }
 

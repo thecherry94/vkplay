@@ -46,6 +46,7 @@
 // without fog; --truth knows no fog either.
 // "Error" is the root mean square of stored 8-bit values after exposure
 // (base/tests/picture_error.h).
+#include "base/ages.h"
 #include "base/camera.h"
 #include "base/camera_path.h"
 #include "base/fast_paths.h"
@@ -119,7 +120,7 @@ struct Settings {
     ParticleLines particles;
     ParticleSettings fire;
     bool fire_coarse = false;   // see CpuParticles
-    float rain = 0, wet = 0;
+    float rain = 0, wet = 0, age = 0;
     uint32_t rings = 0;         // 1: over the finished picture, 2: a matter of the surfaces, as in the reference
     bool streaks = true, splashes = true, drips = true, pane_drops = true;
     bool denoise = true, add_up = false, jitter = false;
@@ -132,7 +133,7 @@ struct Settings {
 class Renderer {
 public:
     Renderer(Scene& scene, const LightListData& lights, const LightRegionsRef* regions, const EnvironmentData& environment, VkExtent2D extent, const PathLight& light, uint32_t mistake)
-        : extent_(extent), light_(light), gbuffer_(extent), denoiser_(extent), shadows_(extent), objects_(scene), fog_(extent, &cpu_scene_), steam_(&cpu_scene_), particles_(&cpu_scene_), rain_(rain_map_build(scene.data, mistake), &cpu_scene_)
+        : extent_(extent), light_(light), gbuffer_(extent), denoiser_(extent), shadows_(extent), objects_(scene), fog_(extent, &cpu_scene_), steam_(&cpu_scene_), particles_(&cpu_scene_), rain_(rain_map_build(scene.data, mistake), &cpu_scene_), ages_(ages_find(scene.data, mistake))
     {
         scene_ = {
             .vertices = address(scene.vertices.words),
@@ -178,6 +179,7 @@ public:
         const bool after = s.rings == 1 && s.paths.mirrors && !s.add_up && s.view == 0;     // as in ModelScene::rings_after
         const RainData rings = rain_.data(s.rings != 0 ? s.rain : 0, clock, s.paths.mistake, s.wet);
         scene_.rain = after ? rain_.data(0, clock, s.paths.mistake, s.wet) : rings;
+        scene_.age = ages_on_cpu(ages_, s.age, s.paths.mistake);
         last_ = {pose, before, since_cut, rings, after};
         cpu_scene_ = {objects_.nodes.data(), objects_.triangles.data(), objects_.textures.data(), nullptr, objects_.moving.first_traveller};
         if (objects_.moving.version != version_) in_sum_ = 0;
@@ -301,6 +303,7 @@ private:
         data.materials = scene_.materials;
         data.options.z = s.paths.mistake;
         data.rain = scene_.rain;
+        data.age = scene_.age;
         data.water = scene_.water;
         data.behind_glass = scene_.water ? 2 : 0;
         cpu_dispatch(cs_gbuffer, extent_, [&](const auto& go) {
@@ -368,12 +371,13 @@ private:
         if (s.later_candidates != 1) s.features &= ~uint32_t{kOneLamp};
         if (s.mirrors && moves()) s.features |= kMirrorsMove;
         if (scene_.rain.wet > 0) s.features |= kWetInShader;
+        if (ages_show(scene_.age)) s.features |= kAgedInShader;
         if (s.moving_shadows && travels()) s.features |= kMovingShadows;
         frame_ = {
             .paths = {.view = view_, .light = light_, .options = {s.bounces, s.seed, s.mistake, s.more_for_metal}, .limits = {s.most_light, static_cast<float>(s.features), static_cast<float>(s.mirror_blur), s.mirrors ? 1.0f : 0.0f},
                       .vertices = scene_.vertices, .indices = scene_.indices, .instances = scene_.instances, .materials = scene_.materials,
                       .environment = scene_.environment, .triangles = scene_.triangles, .first_triangles = scene_.first_triangles,
-                      .lights = scene_.lights, .rain = scene_.rain, .water = scene_.water, .behind_glass = scene_.water ? 2u : 0u},
+                      .lights = scene_.lights, .rain = scene_.rain, .age = scene_.age, .water = scene_.water, .behind_glass = scene_.water ? 2u : 0u},
             .options = {frame, s.sky_ray ? 1u : 0u, s.later_sky_rays ? 1u : 0u, s.later_candidates},
             .ways = ways(),
         };
@@ -471,6 +475,7 @@ private:
     CpuSteam steam_;
     CpuParticles particles_;
     CpuRain rain_;
+    AgesFound ages_;
     std::vector<RainedPane> rained_panes_;
     std::vector<Drip> drips_;
     PathScene scene_;
@@ -621,7 +626,7 @@ int main(int argc, char** argv)
                 {"denoise_steps", as_float(d.stages)}, {"denoise_frames", as_float(d.most_frames)}, {"denoise_passes", as_float(d.passes)},
                 {"denoise_difference", d.difference}, {"denoise_old_light", d.old_light},
                 {"moving_shadows", p.moving_shadows ? 1.0f : 0.0f}, {"moving_frames", as_float(m.most_frames)}, {"moving_passes", as_float(m.passes)}, {"moving_softness", m.softness},
-                {"steam", 0.0f}, {"particles", 0.0f}, {"flames", 1.0f}, {"sparks", 1.0f}, {"glow", -1.0f}, {"fire_coarse", 0.0f}, {"wind", 0.0f}, {"rain", 0.0f}, {"rings", 1.0f}, {"streaks", 1.0f}, {"splashes", 1.0f}, {"drips", 1.0f}, {"pane_drops", 1.0f}, {"wet", -1.0f}, {"fog", no_fog.density}, {"fog_height", no_fog.height}, {"fog_forward", no_fog.forward},
+                {"steam", 0.0f}, {"particles", 0.0f}, {"flames", 1.0f}, {"sparks", 1.0f}, {"glow", -1.0f}, {"fire_coarse", 0.0f}, {"wind", 0.0f}, {"rain", 0.0f}, {"rings", 1.0f}, {"streaks", 1.0f}, {"splashes", 1.0f}, {"drips", 1.0f}, {"pane_drops", 1.0f}, {"wet", -1.0f}, {"age", 1.0f}, {"fog", no_fog.density}, {"fog_height", no_fog.height}, {"fog_forward", no_fog.forward},
                 {"fog_frames", as_float(no_fog.frames)}, {"fog_passes", as_float(no_fog.passes)}, {"fog_lamps", as_float(no_fog.lamps)}});
     FastChoice fast;
     CameraPose start;
@@ -720,6 +725,7 @@ int main(int argc, char** argv)
         .fire_coarse = set["fire_coarse"] != 0,
         .rain = set["rain"],
         .wet = set["wet"] >= 0 ? set["wet"] : set["rain"] > 0 ? 1.0f : 0.0f,
+        .age = std::clamp(set["age"], 0.0f, 1.0f),
         .rings = count("rings"),
         .streaks = set["streaks"] != 0,
         .splashes = set["splashes"] != 0,

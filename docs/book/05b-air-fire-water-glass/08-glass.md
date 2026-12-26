@@ -107,7 +107,7 @@ the fog lies in front of it. Rain is drawn last, before everything.
 **What is missing.** All panes are smooth in real time. A lamp under a hood of glass is a little too dark, because what
 one side of the hood mirrors does not leave by the other. The sun does not get thrown on the street by a window. The colour of sunlight
 behind tinted glass gets lost where one looks at it through another pane. A pane that moves by itself drags its mirror picture. Fog and steam do not see glass. Rain on panes is
-[a chapter of its own](08-water-that-runs.md). Behind a pane against the sky, nothing filters the mirrored light. Solid glass, which bends light, has [a chapter of its own](10-glass-that-bends.md), too.
+[a chapter of its own](09-water-that-runs.md). Behind a pane against the sky, nothing filters the mirrored light. Solid glass, which bends light, has [a chapter of its own](11-glass-that-bends.md), too.
 
 ## In our code
 

@@ -288,14 +288,14 @@ set(trails_lane_light "sun_strength=0 exposure=1.3")
 set(trails_puddle_place -DMODEL=${lane}/night_alley_walker.gltf -DPOSE=0.05,0.34,3.35,9.7,-34 "-DOPTIONS=--environment ${lane}/night_sky.hdr")
 set(trails_puddle_light ${trails_lane_light})
 function(trails name place size all tile settings)
-    cmake_parse_arguments(T "" "SPEED;FROM;LATE;MASK" "MISTAKES" ${ARGN})
+    cmake_parse_arguments(T "" "SPEED;FROM;LATE;MASK;SETS" "MISTAKES" ${ARGN})
     list(JOIN T_MISTAKES " " mistakes)
     set(program vkplay)
     if(name MATCHES "^cpu_")
         set(program realtime_on_cpu)
     endif()
     add_test(NAME trails_${name} COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:${program}> -DCHECK=$<TARGET_FILE:check_trails>
-        ${trails_${place}_place} -DSIZE=${size} -DALL=${all} -DTILE=${tile} -DSPEED=${T_SPEED} -DFROM=${T_FROM} -DLATE=${T_LATE} -DMASK=${T_MASK}
+        ${trails_${place}_place} -DSIZE=${size} -DALL=${all} -DTILE=${tile} -DSPEED=${T_SPEED} -DFROM=${T_FROM} -DLATE=${T_LATE} -DMASK=${T_MASK} -DSETS=${T_SETS}
         "-DSETTINGS=${trails_${place}_light} ${settings}" "-DMISTAKES=${mistakes}"
         -DOUT=${TEST_OUT}/trails_${name} -P ${CMAKE_CURRENT_SOURCE_DIR}/trails.cmake)
     set_tests_properties(trails_${name} PROPERTIES RUN_SERIAL ON TIMEOUT 900)

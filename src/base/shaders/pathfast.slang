@@ -97,9 +97,9 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
         PathSurface p;
         if (has(f, kCompactHits)) {
             p = compact_surface(f->scene, f->triangles, f->first_triangles, hit, origin, direction, has(f, kTextureCones),
-                                has(f, kMovingHits), has(f, kDeformingHits), cone, has(f, kWetInShader) ? kWetCloseBy : kDry);
+                                has(f, kMovingHits), has(f, kDeformingHits), cone, has(f, kWetInShader) || has(f, kAgedInShader) ? kWetCloseBy : kDry);
         } else {
-            p = surface_at(f->scene, hit, direction, has(f, kWetInShader) ? kWetCloseBy : kDry);
+            p = surface_at(f->scene, hit, direction, has(f, kWetInShader) || has(f, kAgedInShader) ? kWetCloseBy : kDry);
         }
         bool foamy = false;
         if (clear && is_clear(f->scene, hit.instance)) {
@@ -117,6 +117,7 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
                 continue;
             }
         }
+        if (has(f, kAgedInShader)) age_on(p, f->age, hit.instance, direction);
         if (!way.mirrored) rain_on(p, f->rain, direction, 0, has(f, kWetInShader));     // panes stay dry
         if (f->options.w != 0 || way.mirrored) {
             p.surface.base_color = 1;
