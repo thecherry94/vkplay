@@ -162,6 +162,7 @@ void poles(vec2 from, vec2 to, float step, float lamps)
         const vec2 p = from + along * way;
         const mat4 place = at(p.x, 0, p.y) * turn_y(angle + (turned_round ? 180.0f : 0.0f));
         file().node("pole", pole(number % 3), place);
+        posts.push_back({p, angle}), standing.push_back({p, 0.3f});
         if (way + step <= length + 0.01f) file().node("wires", span(step, number % 2), turned_round ? place * at(0, 0, step) : place);
         for (int k = 0; k < 2; ++k) file().node("wires", drop((number + k * 2) % 4), place * turn_y(k ? 24.0f : -20.0f));
     }
@@ -266,6 +267,7 @@ void furniture()
     const auto free = [](float z) { return !(z < kBackZ1 + 1 && z > kBackZ0 - 1) && !(z < kTrainZ1 + 1 && z > kTrainZ0 - 1); };
     for (int i = 0; i < 10; ++i) {
         const float z = -42 - 16.4f * static_cast<float>(i);
+        for (const vec2& p : {vec2(35.0f, z), vec2(41.0f, z - 8.2f)}) standing.push_back({p, 0.3f});
         if (free(z)) file().node("street lamp", street_lamp(), at(35.0f, kPave, z));
         if (free(z - 8.2f) || z - 8.2f > kBackZ0 - 1) file().node("street lamp", street_lamp(), at(41.0f, kPave, z - 8.2f) * turn_y(180));
     }
@@ -302,6 +304,7 @@ int vending(int variant)
                 put(parts, i % 4 == 1 ? "button red" : "button green", picture(0.045f, 0.012f), at(x, y - 0.001f, d - 0.0435f));
             }
         }
+        for (float y : {1.700f, 1.418f, 1.138f}) put(parts, "vending strip", cuboid({w - 0.20f, 0.010f, 0.022f}), at(0, y, d - 0.062f));
         put(parts, "pane", picture(w - 0.14f, 0.86f), at(0, 1.285f, d - 0.022f));
         put(parts, "sign lit", sign_picture(kUprights + (variant * 3 + 1) % 8, 0.60f, 0.15f), at(-0.13f, 0.70f, d + 0.001f));
         put(parts, "steel", cuboid({0.15f, 0.28f, 0.016f}), at(0.32f, 0.62f, d));

@@ -141,8 +141,11 @@ int signboard(int variant, bool lit);               // stands on the pavement, b
 void small_pictures();
 void small_materials();
 void dress_front(const mat4& place, Shop shop, int variant, float width);
-void dress_wall(const mat4& place, float x0, float x1, int number);        // a bare piece between two fronts
+void dress_wall(const mat4& place, float x0, float x1);        // a bare piece between two fronts
+bool read_people(const std::filesystem::path& file);        // before small_things_in_the_street: whom nothing may stand in the way of
 void small_things_in_the_street();
+extern std::vector<vec3> standing;                  // what stands before the houses: x, z, and how much room it takes around that
+extern std::vector<vec3> posts;                     // poles of concrete: x, z, and how they are turned
 int sacks(int variant);
 int tarpaulin(int variant);                         // over something that waits for the morning
 int scooter(int variant);                           // its line on the ground at z = 0, along x

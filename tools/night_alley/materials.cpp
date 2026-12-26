@@ -149,6 +149,7 @@ void materials()
     shown("window cold", vec3(0.55f, 0.95f, 1.5f), "windows_light.jpg", "windows_light.jpg", vec3(0.13f, 0.17f, 0.25f), 0.08f);
     shown("shop front", vec3(0.75f, 1.45f, 1.45f), "front_light.jpg", "front_light.jpg", vec3(0.42f, 0.34f, 0.34f), 0.4f);
     lamp("vending light", vec3(2.6f, 3.5f, 4.2f));
+    lamp("vending strip", vec3(9.0f, 10.5f, 11.0f));        // hidden behind the edge of each shelf: the panel at the back shows cans as shadows only
     lamp("button red", vec3(3.0f, 0.15f, 0.08f));
     lamp("button green", vec3(0.15f, 2.2f, 0.9f));
 }

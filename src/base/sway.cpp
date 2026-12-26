@@ -5,6 +5,7 @@
 #include "base/log.h"
 #include "base/share_work.h"
 #include "base/vk_util.h"
+#include "base/wind.h"
 
 #include <algorithm>
 #include <cmath>
@@ -37,10 +38,18 @@ constexpr float kMostLean = 1.6f;       // of grass: all shares of lean_at toget
 
 }   // namespace
 
-float wind_clock(double clock) { return static_cast<float>(std::fmod(std::max(clock, 0.0), 4096.0)); }
+// Between houses the gusts come again every 24 seconds, so there the clock has to begin anew at the end of such a round.
+float wind_clock(double clock, bool street) { return static_cast<float>(std::fmod(std::max(clock, 0.0), street ? 170 * 24.0 : 4096.0)); }
+
+Wind wind_of_scene(glm::vec2 street_gust, bool land, float strength, uint32_t mistake)
+{
+    if (land || street_gust == glm::vec2(0) || mistake == kBreakOtherGust) return {.strength = strength};
+    return {.way = glm::normalize(street_gust), .strength = strength, .street = 1};
+}
 
 float gust_at(const Wind& wind, glm::vec2 place, float clock)
 {
+    if (wind.street > 0) return glm::length(wind_at({0, 1}, std::fmod(clock + 24.0f, 24.0f), place.y));
     const float along = glm::dot(place, wind.way) - kGustSpeed * clock, across = wind.way.x * place.y - wind.way.y * place.x;
     const float since = -along / kFrontsApart + 0.75f * chance({along / 75, across / 34}, 1) + 0.12f * chance({along / 14, across / 11}, 2), behind = since - std::floor(since);
     const float strong = std::clamp(0.68f + 0.75f * chance({along / 58, across / 47}, 6), 0.0f, 1.0f);
@@ -292,7 +301,7 @@ void sway_record(Sway& sway, const SwayTables& tables, VkCommandBuffer cmd, cons
 {
     changed = false;
     if (sway.count == 0) return;
-    const float now = wind_clock(clock), before = fresh || !sway.started ? now : sway.clock;
+    const float now = wind_clock(clock, wind.street > 0), before = fresh || !sway.started ? now : sway.clock;
     // Without wind, or while the clock is held: once more for each frame slot, whose lists differ, and for each turn.
     const bool still = (wind.strength <= 0 || now == before) && wind.strength == sway.strength;
     sway.strength = wind.strength;

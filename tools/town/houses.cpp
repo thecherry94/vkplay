@@ -216,6 +216,8 @@ void clutter(const mat4& place, float x, float room, bool bright)
     last.push_back(what);
     if (last.size() > 6) last.pop_front();
     const mat4 here = place * at(x, kPave, 0);
+    const vec4 middle = here * vec4(0, 0, 0.4f, 1);
+    standing.push_back({middle.x, middle.z, std::clamp(room / 2, 0.45f, 0.85f)});
     const auto thing = [&](const char* name, size_t which, float dx, float y, float z, float angle, float size = 1) { file().node(name, lane_mesh(name, which), here * at(dx, y, z) * turn_y(angle) * glm::scale(mat4(1), vec3(size))); };
     switch (what) {
     case 0: case 1:
@@ -317,7 +319,7 @@ void face(Parts& parts, const House& h, const mat4& place, const mat4& in_house,
     for (size_t i = 0; i <= spots.size(); ++i) {
         const float to = i < spots.size() ? spots[i].x - spots[i].front.width / 2 : width / 2, middle = (x + to) / 2;
         const bool boxes = to - x > 0.95f && roll(0.3f);
-        if (!boxes && !spots.empty()) dress_wall(place, x, to, static_cast<int>(i) + static_cast<int>(h.seed % 7));
+        if (!boxes && !spots.empty()) dress_wall(place, x, to);
         if (boxes) file().node("meters", meters(static_cast<int>(dice.next() % 2)), place * at(middle, 0, 0));
         else if (to - x > 0.45f && spots.empty()) file().node("lamp", bracket_lamp(static_cast<int>(dice.next() % 3)), place * at(middle, 3.0f, 0));
         if (to - x > 0.62f && (to - x > 1.2f || roll(0.6f))) clutter(place, middle, to - x + 0.2f, main);

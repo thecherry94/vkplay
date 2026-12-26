@@ -61,6 +61,10 @@ int main(int argc, char** argv)
     if (!elsewhere && !town::write_sky(dir)) return 1;
     if (argc == 4 && !list && !town::write_textures(std::string(argv[3]) == "own" ? "" : argv[3], dir / "textures")) return 1;
     if (!town::read_crumpled(dir / "crumpled.txt")) return 1;
+    if (!town::read_people(dir / "people.txt")) {
+        std::printf("cannot read people.txt\n");
+        return 1;
+    }
 
     alley::materials();     // for what is not in a file: which of them are smooth, and how much water they take
     if (!alley::file.begin_with(lane, shared, {"cross street end"})) return 1;

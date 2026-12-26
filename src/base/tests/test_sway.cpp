@@ -6,6 +6,7 @@
 #include "base/sway.h"
 #include "base/tests/cpu_shader.h"
 #include "base/tests/gltf_file.h"
+#include "base/wind.h"
 
 #include <algorithm>
 #include <cmath>
@@ -105,6 +106,30 @@ static bool structures_agree(uint32_t mistake)
     return ok;
 }
 
+// In a street everything that sways feels the gust that carries its rain and steam (base/wind.h). How far the two are apart at most, also after hours.
+static float other_than_steam(uint32_t mistake)
+{
+    const vec2 strongest(0.35f, -1.75f);
+    const Wind wind = wind_of_scene(strongest, false, 1, mistake);
+    float worst = 0, most = 0;
+    for (int i = 0; i < 4000; ++i) {
+        const double clock = i < 2000 ? 0.031 * i : 40000.0 + 0.031 * i;
+        const vec2 at(38 + 0.001f * static_cast<float>(i), -40 - 0.07f * static_cast<float>(i % 2000));
+        const float steam = glm::length(wind_at(strongest, clock, at.y)) / glm::length(strongest);
+        worst = std::max(worst, std::abs(gust_at(wind, at, wind_clock(clock, wind.street > 0)) - steam)), most = std::max(most, steam);
+    }
+    CHECK(most > 0.95f);
+    return worst;
+}
+static void test_street()
+{
+    std::printf("a flag and the steam beside it feel gusts that are %.4f apart, %.2f if the flag has that of the land (871)\n", other_than_steam(0), other_than_steam(kBreakOtherGust));
+    CHECK(other_than_steam(0) < 0.01f && other_than_steam(kBreakOtherGust) > 0.5f);
+    // Where grass or trees bend it is the land's wind, and without a gust in particles.txt as well.
+    CHECK(wind_of_scene({0.35f, -1.75f}, true, 0.8f).street == 0 && wind_of_scene({0, 0}, false, 0.8f).street == 0 && wind_of_scene({0, 0}, false, 0.8f).way == Wind().way);
+    CHECK(glm::distance(wind_of_scene({0.35f, -1.75f}, false, 0.8f).way, glm::normalize(vec2(0.35f, -1.75f))) < 1e-6f && wind_of_scene({0.35f, -1.75f}, false, 0.8f).strength == 0.8f);
+}
+
 static float trees_lag(uint32_t mistake);
 
 static void test_lean()
@@ -117,8 +142,9 @@ static void test_lean()
     CHECK(trees_lag(0) >= 0.35f && trees_lag(0) <= 2 && trees_lag(kBreakNoDelay) < 0.15f);
 
     // The shader and C++ mean the same wind.
-    for (const float ripples : {1.0f, 0.0f}) {
+    for (const auto& [ripples, street] : {std::pair{1.0f, false}, {0.0f, false}, {1.0f, true}, {0.0f, true}}) {
         Meadow m(ripples, 0.6f);
+        if (street) m.wind = wind_of_scene({0.35f, -1.75f}, false, 1);
         m.step(41.3f, 41.3f);
         float worst = 0;
         for (size_t i = 0; i < m.places.size(); ++i) {
@@ -479,6 +505,7 @@ int main(int argc, char** argv)
     fs::create_directories(g_out);
     fs::copy_file(fs::path(VKPLAY_SOURCE_ASSETS) / "textures" / "uv_grid.png", g_out / "ldr_grid.png", fs::copy_options::overwrite_existing);
     test_gust();
+    test_street();
     test_lean();
     test_bend();
     test_touching();
