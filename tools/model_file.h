@@ -111,7 +111,7 @@ struct ModelFile {
     // How much of a material water gets into, 0 to 1, by name; once there is any, the others say 0
     // ("extras": {"porosity": x}, model_data.h). Empty: nothing is said.
     std::map<std::string, float> porosity;
-    std::map<std::string, float> grain;      // likewise the size of stones that stick out of water, in metres
+    std::map<std::string, float> grain;      // likewise the size of stones that stick out of water, or of the drops on what is not porous, in metres
     std::map<std::string, Years> years;      // by name; without a word things look new
     // Which way a picture runs along +U (xyz) and on which side +V is (w, 1 or -1), for materials with a normal map whose pictures are laid on in a way that is known. Without it whoever reads the file
     // has to find out, triangle by triangle, and for a large part that is what everybody waits for.

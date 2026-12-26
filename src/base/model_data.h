@@ -47,7 +47,8 @@ struct MaterialData {
     float metallic = 1.0f, roughness = 1.0f;
     float normal_scale = 1.0f, occlusion_strength = 1.0f;
     // For rain, "extras": {"porosity": x, "grain": y}: how much of it water gets into, 0 to 1, otherwise a
-    // guess; and the size in metres of stones that stick out of a film of water, too fine for its textures.
+    // guess; and the size in metres of stones that stick out of a film of water, too fine for its textures;
+    // of what is not porous, the size of the largest drops on it (0: 15 mm).
     float porosity = 0.0f, grain = 0.0f;
     // How used it looks, "extras": {"age": x, "pale": y, "rust": z}, each 0 to 1: dirt that sticks to it, how much of its colour the weather has
     // taken, and how readily it rusts where its paint is off (ages.h). Without a word: as new.

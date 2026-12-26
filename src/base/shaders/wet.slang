@@ -26,8 +26,9 @@ static const float LARGE_CHANCE = 0.40, SMALL_CHANCE = 0.45;    // and how many 
 // lost; metal and paint soak water up, too; roofs keep nothing dry; drops stay
 // behind when a thing moves; drops finer than a pixel are drawn all the same;
 // walls are as wet as the ground; stones are as round as drops. 215 is in
-// path_surface.slang, 230 in rain_map.h. A hood keeps nothing dry: 320.
-static const uint kLightLost = 210, kEverythingSoaks = 211, kNoRoofs = 212, kDropsStayBehind = 213, kDropsTooFine = 214, kWallsLikeGround = 216, kStonesLikeBeads = 231, kNoHoods = 320;
+// path_surface.slang, 230 in rain_map.h. A hood keeps nothing dry: 320. Drops
+// have one size on everything: 870.
+static const uint kLightLost = 210, kEverythingSoaks = 211, kNoRoofs = 212, kDropsStayBehind = 213, kDropsTooFine = 214, kWallsLikeGround = 216, kStonesLikeBeads = 231, kNoHoods = 320, kOneSizeOfDrops = 870;
 
 // ---- Where a pattern sticks ------------------------------------------------------
 
@@ -142,11 +143,14 @@ struct Wetness {
     float water;                // how much stands or runs on it
     float drops;                // how many hang on what is not
 };
+// Whether `grain` means stones. On paint, plastic and oilcloth it is the size of the largest drops; 0: as large as LARGE_DROPS.
+bool has_stones(float porosity, float grain) { return grain > 0 && porosity > 0.5; }
+
 // What wetness has to know of a surface.
 public struct WetPlace {
     public float3 position, facing;     // in the world; the way it faces without the relief of a normal map
     public Home home;
-    public float porosity, grain;       // of the material; grain: metres, size of its stones; below 0: sheltered wherever it goes
+    public float porosity, grain;       // of the material; grain: metres, size of its stones, or of the drops on what is not porous; below 0: sheltered wherever it goes
     public float smooth_around;         // roughness of the material within a few decimetres: puddles are painted into it
     public float footprint;             // metres that a pixel, or the cone of a ray, covers here; 0: a point
 };
@@ -198,7 +202,7 @@ Wetness wetness(Rain r, WetPlace p)
     const float level = r.mistake == kWallsLikeGround ? 1 : smoothstep(0.1, 0.6, p.facing.y);
     const float streak = level < 1 ? smoothstep(0.5, 0.75, wet_noise(p.home.at * float3(7, 0.45, 7)).x) : 0;
     // What soaks water up does so in blotches; stones of a street are wet all over.
-    const float blotches = p.grain > 0 ? 1 : lerp(0.45, 1, smoothstep(0.35, 0.6, noise.y));
+    const float blotches = has_stones(p.porosity, p.grain) ? 1 : lerp(0.45, 1, smoothstep(0.35, 0.6, noise.y));
     wet.soaked = reached * lerp(max(spray, 0.8 * streak), blotches, level);
     // Level ground: water gathers in patches, by puddles, and at the foot of
     // kerbs and walls.
@@ -245,7 +249,7 @@ public void wetted(inout Surface s, Rain rain, WetPlace p)
 
     const float dry = s.roughness;
     float3 lean, own;
-    if (p.grain > 0) {
+    if (has_stones(p.porosity, p.grain)) {
         // Water stands between the stones; where there is little, they are only
         // wet, and between them it is as dark and matt as before.
         const float size = 1.6 * p.grain, swell = 1 - 0.6 * wet.water, share = saturate(2 * COVERED * swell);
@@ -268,11 +272,15 @@ public void wetted(inout Surface s, Rain rain, WetPlace p)
     const float on_top = wet.drops * (1 - p.porosity);
     if (!(on_top > 0)) return;
     const float share = COVERED * (LARGE_CHANCE + SMALL_CHANCE) * on_top, rinsed = lerp(s.roughness, RINSED * s.roughness, on_top);
-    const float2 clear = 1 - smoothstep(0.25 * float2(LARGE_DROPS, SMALL_DROPS), 0.7 * float2(LARGE_DROPS, SMALL_DROPS), p.footprint);
+    // Smaller drops are the same ones in a world that is larger by as much.
+    const float finer = p.grain > 0 && rain.mistake != kOneSizeOfDrops ? LARGE_DROPS / p.grain : 1;
+    Home home = p.home;
+    home.at *= finer;
+    const float2 clear = 1 - smoothstep(0.25 * float2(LARGE_DROPS, SMALL_DROPS), 0.7 * float2(LARGE_DROPS, SMALL_DROPS), p.footprint * finer);
     s.roughness = lerp(seen_from_afar(rinsed, STANDING, share, DROPS_LEAN), rinsed, clear.x);
     float seen = 0;
-    if (clear.x > 0 && round_at(p.home, LARGE_DROPS, 40000, LARGE_CHANCE * on_top, 1, p.facing, lean, own)) seen = clear.x;
-    else if (clear.y > 0 && round_at(p.home, SMALL_DROPS, 50000, SMALL_CHANCE * on_top, 1, p.facing, lean, own)) seen = clear.y;
+    if (clear.x > 0 && round_at(home, LARGE_DROPS, 40000, LARGE_CHANCE * on_top, 1, p.facing, lean, own)) seen = clear.x;
+    else if (clear.y > 0 && round_at(home, SMALL_DROPS, 50000, SMALL_CHANCE * on_top, 1, p.facing, lean, own)) seen = clear.y;
     if (seen > 0) {
         s.roughness = lerp(s.roughness, STANDING, seen);
         s.n = normalize(s.n + DROPS_LEAN * seen * lean);
@@ -299,13 +307,13 @@ public void wetted_on_average(inout Surface s, Rain r, float3 position, float3 f
     if (!(reached > 0)) return;
     const float level = r.mistake == kWallsLikeGround ? 1 : smoothstep(0.1, 0.6, facing.y);
     const float spray = height > -0.03 ? 1 - smoothstep(0.1, 0.5, height) : 0;
-    const float soaked = reached * lerp(max(spray, 0.8 * STREAKS), grain > 0 ? 1 : BLOTCHES, level);
+    const float soaked = reached * lerp(max(spray, 0.8 * STREAKS), has_stones(porosity, grain) ? 1 : BLOTCHES, level);
     const float water = reached * lerp(0.7 * STREAKS, smoothstep(-0.24, 0.44, 0.05 + 0.25 * (1 - smoothstep(0.05, 0.35, square_foot(square)))), level);
     const float into = r.mistake == kEverythingSoaks ? 1 : porosity * (1 - s.metallic);
     s.base_color = lerp(s.base_color, soaked_color(s.base_color, r.mistake), soaked * into);
     if (s.roughness <= 0.1) return;
     const float dry = s.roughness;
-    if (grain > 0) {
+    if (has_stones(porosity, grain)) {
         const float share = saturate(2 * COVERED * (1 - 0.6 * water));
         s.roughness = min(dry, seen_from_afar(lerp(dry, STANDING, water), lerp(dry, WET_STONE, soaked), share, STONES_FROM_AFAR));
         return;
