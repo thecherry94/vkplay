@@ -473,7 +473,7 @@ Ground ground_at(vec2 at)
         const vec2 p = f.inside(at);
         const float in = inside(f.plot, p);
         if (in > 0) return ground_of(f, p);
-        if (in > -2 && in_yard(f, p) > 0.12f) return Ground::Yard;          // a drive reaches the way
+        if (in > -9 && in_yard(f, p) > 0.12f) return Ground::Yard;          // a drive or a path reaches the way
         beside = std::max(beside, in);
     }
     return beside > -13 + 4 * noise2(at / 19.0f, 0, 0, 857) ? Ground::Orchard : Ground::Wild;       // no field comes closer to a farm than its cows used to
@@ -575,7 +575,7 @@ bool write_life(const std::filesystem::path& dir)
     go(farm, {{-0.7f, 30}, {-0.6f, 14}, {0.6f, 10.6f}, {2.2f, 9.72f}, {5, 9.7f}, {7.85f, 9.5f}, {8, 7.5f}, {8, 4.6f}, {8.6f, 1.5f}, {11.5f, -3.0f}, {12.2f, -6.2f}, {10.5f, -7.6f}, {6, -5.6f}, {1.5f, -4.4f}});
     vec2 to;
     for (const float along : {1072.0f, 1090.0f, 1104.0f}) { const vec2 at = on_track(along, to); way.push_back({at.x, mesh_height(at) + 0.05f, at.y}); }
-    go(yard, {{26.5f, 6.4f}, {21, 6.35f}, {16, 6.45f}, {2, 6.45f}, {-5.6f, 6.4f}});
+    go(yard, {{26.5f, 6.4f}, {21, 6.35f}, {16, 6.45f}, {2, 6.45f}, {-3.6f, 6.6f}, {-6.1f, 7.2f}});
     std::string walk = "# Into the hamlet: through the garden of the first farm, over its yard, up the track and to the door of the church. seconds x y z yaw pitch\n";
     const std::vector<vec3> line = curve(way, 6);
     float seconds = 0, next = 0, yaw = 0;
@@ -587,6 +587,12 @@ bool write_life(const std::filesystem::path& dir)
         const float wanted = glm::length(vec2(ahead.x, ahead.z)) > 0.05f ? glm::degrees(std::atan2(-ahead.x, -ahead.z)) : yaw;
         yaw = i == 0 ? wanted : yaw + std::remainder(wanted - yaw, 360.0f);
         walk += std::format("{:.2f} {:.2f} {:.2f} {:.2f} {:.1f} -3\n", seconds, line[i].x, line[i].y + 1.65f, line[i].z, yaw);
+    }
+    // There one stops, turns to the door and looks up at the tower.
+    const float to_door = yaw + std::remainder(yard.spot.turn - yaw, 360.0f);
+    for (const auto& [later, turned_by, pitch] : {std::array{1.0f, 0.35f, -3.0f}, {2.2f, 1.0f, 2.0f}, {3.6f, 1.0f, 8.0f}, {6.2f, 0.66f, 36.0f}, {8.5f, 0.66f, 36.0f}}) {
+        const vec3 at = line.back();
+        walk += std::format("{:.2f} {:.2f} {:.2f} {:.2f} {:.1f} {:.0f}\n", seconds + later, at.x, at.y + 1.65f, at.z, glm::mix(yaw, to_door, turned_by), pitch);
     }
     bool written = true;
     for (const auto& [name, text] : {std::pair<const char*, const std::string&>{"steam.txt", smoke}, {"people.txt", life}, {"hamlet.txt", walk}}) {

@@ -218,6 +218,7 @@ void meadow()
     for (float z = -872; z < -632; z += 4) for (float x = -312; x < 144; x += 4) mow(mow, {x, z}, 4);
 
     // Beside the track grass is trodden and short. What grows in it: track.cpp.
+    rng = Rng(28);                                  // so that a change to a field far away moves nothing here
     for (float along = 0; along < track_length(); along += 0.92f) {
         vec2 way;
         const vec2 on = on_track(along, way), right(way.y, -way.x);
