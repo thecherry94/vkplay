@@ -10,13 +10,14 @@
 #include <format>
 #include <fstream>
 #include <map>
+#include <string>
+#include <tuple>
 
 namespace land {
 
 namespace {
 
-struct Many { std::string name; std::vector<Place> places; };
-std::map<std::pair<int, float>, Many> g_standing;   // by mesh, and by how far it sways
+std::map<std::tuple<int, float, std::string>, std::vector<Place>> g_standing;       // by mesh, how far it sways, and name
 
 }   // namespace
 
@@ -24,14 +25,12 @@ glm::quat turned(float degrees) { return glm::angleAxis(glm::radians(degrees), v
 
 void stand(const std::string& name, int mesh, const Place& place, float sways)
 {
-    Many& m = g_standing[{mesh, sways}];
-    m.name = name;
-    m.places.push_back(place);
+    g_standing[{mesh, sways, name}].push_back(place);
 }
 
 void all_stand()
 {
-    for (const auto& [of, m] : g_standing) file().many(m.name, of.first, m.places, of.second);
+    for (const auto& [of, places] : g_standing) file().many(std::get<2>(of), std::get<0>(of), places, std::get<1>(of));
     g_standing.clear();
 }
 
@@ -89,6 +88,18 @@ static float from_eyes(vec2 at)
     float nearest = std::abs(beside_track(at).across);
     for (const Pose& p : kPoses) nearest = std::min(nearest, glm::distance(at, p.at));
     return nearest;
+}
+
+int short_grass(uint64_t any)
+{
+    static std::vector<int> made;
+    for (uint64_t i = made.size(); i < 8; ++i) {
+        std::vector<Part> parts;
+        sward(parts, Sward::Short, 1, 9000 + i);
+        made.push_back(file().mesh("short grass", parts));
+        file().bends_in_wind(made.back(), 1);
+    }
+    return made[any % made.size()];
 }
 
 // book-begin: meadow
@@ -149,19 +160,12 @@ void meadow()
         const float inside = inside_meadow(at);
         if (inside > 0.4f * size) return true;
         if (from_ways(at) > kFieldsReach || wooded(at) > 0.05f || !clear_of_houses(at, 0.7f * size)) return false;
-        if (from_sites(at) < 15 || from_site_roads(at) < 5.5f) return size < 3;       // around a town nobody sows up to the houses
+        if (from_sites(at) < 15) return size < 3;       // around a town nobody sows up to the houses
         const Acre acre = field_at(at);
         return acre.crop == Crop::Meadow ? acre.edge > 0.8f * size - 0.8f : size < 2 && acre.edge < 1.2f;        // between two fields grass grows
     });
 
     // Beside the track grass is trodden and short. What grows in it: track.cpp.
-    std::vector<int> low;
-    for (int i = 0; i < 8; ++i) {
-        std::vector<Part> parts;
-        sward(parts, Sward::Short, 1, static_cast<uint64_t>(9000 + i));
-        low.push_back(f.mesh("short grass", parts));
-        f.bends_in_wind(low.back(), 1);
-    }
     for (float along = 0; along < track_length(); along += 0.92f) {
         vec2 way;
         const vec2 on = on_track(along, way), right(way.y, -way.x);
@@ -170,7 +174,7 @@ void meadow()
             const float wavy = 0.18f * noise2({along / 2.3f, side < 0 ? 1.5f : 7.5f}, 0, 0, 65);
             const vec2 at = on + right * (side + wavy + rng.in(-0.05f, 0.05f)) + way * rng.in(-0.1f, 0.1f);
             const float grows = 0.9f + 0.9f * (std::abs(side) - 1.5f);
-            stand("short grass", low[rng.next() % low.size()], on_slope(at, 1, glm::degrees(std::atan2(-way.y, way.x)) + 180.0f * static_cast<float>(rng.next() % 2), grows, {}), 0.4f);
+            stand("short grass", short_grass(rng.next()), on_slope(at, 1, glm::degrees(std::atan2(-way.y, way.x)) + 180.0f * static_cast<float>(rng.next() % 2), grows, {}), 0.4f);
         }
     }
 }

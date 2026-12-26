@@ -4,6 +4,7 @@
 
 #include "../paint.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace land {
@@ -111,12 +112,6 @@ int church()
     return file().mesh("church", {{"wall white", walls}, {"roof slate", roof}, {"window", glass}});
 }
 
-const std::vector<vec2>& road()
-{
-    static const std::vector<vec2> way = smooth({{-1500, -1180}, {-1180, -1010}, {-850, -960}, {-560, -900}, {-330, -800}, {-190, -770}, {-92, -768}, {30, -790}, {190, -770}, {420, -830}, {700, -870}, {980, -1000}, {1300, -1040}, {1600, -1120}});
-    return way;
-}
-
 struct Standing { vec2 at; float turn, reach; int what; };       // reach: of the circle around it
 const std::vector<Standing>& houses()
 {
@@ -128,26 +123,13 @@ const std::vector<Standing>& houses()
     return all;
 }
 
-float beside_road(vec2 at)
-{
-    float best = 1e9f;
-    const std::vector<vec2>& t = road();
-    for (size_t i = 0; i + 1 < t.size(); ++i) {
-        const vec2 way = t[i + 1] - t[i], off = at - t[i];
-        best = std::min(best, glm::length(off - way * std::clamp(glm::dot(off, way) / glm::dot(way, way), 0.0f, 1.0f)));
-    }
-    return best;
-}
-
 }   // namespace
 
-const std::vector<vec2>& valley_road() { return road(); }
-
-bool clear_of_houses(vec2 at, float margin)
+bool clear_of_buildings(vec2 at, float margin)
 {
-    if (glm::distance(at, kHamlet) < 400) for (const Standing& h : houses()) if (glm::distance(at, h.at) < h.reach + margin) return false;
-    return beside_road(at) > 2.6f + margin && clear_of_sites(at, margin);
+    return clear_of_sites(at, margin) && (glm::distance(at, kHamlet) > 400 || std::ranges::none_of(houses(), [&](const Standing& h) { return glm::distance(at, h.at) < h.reach + margin; }));
 }
+bool clear_of_houses(vec2 at, float margin) { return clear_of_buildings(at, margin) && beside_roads(at) > margin; }
 
 void valley()
 {
@@ -173,11 +155,12 @@ void valley()
         }
     }
 
-    f.object("road", {{"asphalt", strip(road(), 4.8f, 6, 2.5f, [](vec2 p, float s) { return mesh_height(p) + 0.10f - 0.03f * std::abs(s); })}});
-    site_roads();
+    roads();
+    site_rims();
     float gone = 0, next = 0;
-    for (size_t i = 0; i + 1 < road().size(); ++i) {
-        const vec2 a = road()[i], way = road()[i + 1] - a;
+    const std::vector<vec2>& road = valley_road();
+    for (size_t i = 0; i + 1 < road.size(); ++i) {
+        const vec2 a = road[i], way = road[i + 1] - a;
         const float length = glm::length(way);
         for (; next < gone + length; next += rng.in(12.5f, 15.5f)) {
             const vec2 on = a + way * ((next - gone) / length), side = vec2(-way.y, way.x) / length;

@@ -43,6 +43,8 @@ void begin_world()
                {{-950, -1230}, {{-911.5f, -1194}, {-911, -1150}, {-906, -1060}, {-902, -968}}}};
     for (Site& s : g_sites) {
         s.road = smooth(s.road);
+        s.road.insert(s.road.begin(), s.road.front() - vec2(0, 0.25f));         // a little under the end of the street
+        road(s.road, kRoadWide, &s == &g_sites.front());                // by the first one people arrive
         Flat f = {s.middle + kQuarterLow, s.middle + kQuarterHigh, 0};
         for (int i = 0; i < 49; ++i) f.height += ground_height(glm::mix(f.low, f.high, vec2(i % 7, i / 7) / 6.0f)) / 49;      // as it was: g_flats does not know this one yet
         g_flats.push_back(f);
@@ -62,18 +64,6 @@ float from_sites(vec2 at)
 {
     float best = 1e9f;
     for (const Flat& f : g_flats) best = std::min(best, outside(f, at));
-    return best;
-}
-
-float from_site_roads(vec2 at)
-{
-    float best = 1e9f;
-    for (const Site& s : g_sites) {
-        for (size_t i = 0; i + 1 < s.road.size(); ++i) {
-            const vec2 way = s.road[i + 1] - s.road[i], off = at - s.road[i];
-            best = std::min(best, glm::length(off - way * std::clamp(glm::dot(off, way) / std::max(glm::dot(way, way), 1e-6f), 0.0f, 1.0f)));
-        }
-    }
     return best;
 }
 
@@ -106,12 +96,22 @@ float ramp(float from, float to, float x)
 }
 
 // book-begin: joint
-// The road begins as high as the street ends, and within 14 metres it lies on the land.
-float road_height(const Site& s, float street, vec2 at, float side)
+// The road begins as high as the street ends and as flat as that is, and within 14 metres it has its crown and lies on the land.
+constexpr float kCrown = 0.105f;                        // the middle of a road above the ground (road.cpp)
+float street_height(float street, float above) { return street - 0.006f + 0.12f * (above - kCrown); }
+}   // namespace
+
+float road_on_land(vec2 at, float above)
 {
-    const float on_land = mesh_height(at) + 0.12f - 0.03f * std::abs(side);
-    return glm::mix(street - 0.006f, on_land, ramp(1, 14, glm::distance(at, s.road.front())));
+    const float on_land = mesh_height(at) + above;
+    for (size_t i = 0; i < g_sites.size(); ++i) {
+        const float away = glm::distance(at, g_sites[i].road.front());
+        if (away < 14) return glm::mix(street_height(g_flats[i].height, above), on_land, ramp(1, 14, away));
+    }
+    return on_land;
 }
+
+namespace {
 
 // Gravel around a quarter, from 4 metres inside its plate to 10 outside. It is an uneven sheet that comes out of the concrete on the one side and goes down into the
 // meadow on the other. Where exactly it does so its bumps decide, so both borders are frayed although nobody has drawn them. `at` counts from the quarter's middle.
@@ -131,25 +131,8 @@ float rim_height(const Site& s, float street, vec2 at)
         across = std::min(across, glm::length(from - way * std::clamp(glm::dot(from, way) / std::max(glm::dot(way, way), 1e-6f), 0.0f, 1.0f)));
     }
     if (out < 0.5f) across = std::min(across, std::abs(land.x - s.road.front().x));
-    return h - 0.12f * ramp(4.0f, 3.0f, across);
+    return h - 0.12f * ramp(3.0f, 2.3f, across);
 }
-
-// Beside the first metres of the road: as high as its edge, and from there down to that sheet, which is too coarse to follow a road that bends.
-MeshData shoulders(const Site& s, float street)
-{
-    std::vector<vec2> way;
-    for (const vec2 p : s.road) if (way.empty() || glm::distance(p, s.road.front()) < 18) way.push_back(p);
-    way.insert(way.begin(), way.front() - vec2(0, 0.6f));
-    MeshData m = strip(way, 7.6f, 38, 0.5f, [&](vec2 p, float side) {
-        const float beside = std::abs(side) - kRoadWide / 2, ends = ramp(11, 18, glm::distance(p, s.road.front()));
-        const float bumps = 0.020f * noise2(p / 0.7f, 0, 0, 237) + 0.012f * noise2(p / 0.25f, 0, 0, 238);
-        return road_height(s, street, p, kRoadWide / 2) + (beside < 0 ? -0.035f * ramp(0, -0.15f, beside) - 0.004f : -0.004f - 0.11f * std::pow(std::min(beside / 1.3f, 1.0f), 1.4f) + bumps * ramp(0, 0.3f, beside)) - 0.16f * ends;
-    });
-    for (Vertex& v : m.vertices) v.uv = vec2(v.position.x - s.middle.x, v.position.z - s.middle.y) / 3.0f;
-    set_normals(m, 80);
-    return m;
-}
-// book-end: joint
 
 MeshData rim(const Site& s, float street)
 {
@@ -178,21 +161,12 @@ MeshData rim(const Site& s, float street)
 
 }   // namespace
 
-void site_roads()
+void site_rims()
 {
     if (g_sites.empty()) return;
     file().porosity["gravel"] = 0.9f;
     file().material({.name = "gravel", .roughness = 0.93f, .base = "land_gravel.jpg", .normal = "land_gravel_n.jpg", .sheltered = true});
-    std::vector<Part> parts;
-    for (size_t i = 0; i < g_sites.size(); ++i) {
-        const Site& s = g_sites[i];
-        const float street = g_flats[i].height;
-        std::vector<vec2> road = s.road;
-        road.insert(road.begin(), road.front() - vec2(0, 0.25f));         // a little under the end of the street
-        parts.push_back({"asphalt", strip(road, kRoadWide, 6, 2.5f, [&](vec2 p, float side) { return road_height(s, street, p, side); })});
-        file().object("rim of the town", {{"gravel", rim(s, street)}, {"gravel", shoulders(s, street)}});
-    }
-    file().object("roads to the town", parts);
+    for (size_t i = 0; i < g_sites.size(); ++i) file().object("rim of the town", {{"gravel", rim(g_sites[i], g_flats[i].height)}});
 
     // What grows in gravel, where one comes by: little on the bare stones, more the nearer to the meadow.
     const Site& s = g_sites.front();
@@ -201,21 +175,21 @@ void site_roads()
     for (int i = 0; i < 15000; ++i) {
         const vec2 at(rng.in(-30, 106), rng.in(31, 48)), land = s.middle + at;
         const float out = at.y - kPlateHigh.y, near_way = ramp(75, 20, std::abs(at.x - kWayOut.x)), patches = 0.55f + 1.1f * noise2(at / 2.4f, 0, 0, 234);
-        const float side = out < 0.5f ? std::abs(at.x - kWayOut.x) : from_site_roads(land);
-        if (side < 2.75f || rng.unit() > near_way * patches * ramp(-6, 7, out)) continue;
+        const float side = out < 0.5f ? std::abs(at.x - kWayOut.x) - kRoadWide / 2 : beside_roads(land, 5);
+        if (side < 0.35f || rng.unit() > near_way * patches * ramp(-6, 7, out)) continue;
         const float h = std::max(street + rim_height(s, street, at), out > 0 ? mesh_height(land) : street + kConcrete), u = rng.unit(), wild = ramp(1, 8, out);
         const Clump kind = u < 0.30f * wild ? Clump::Tall : u < 0.55f ? Clump::Rye : u < 0.75f ? Clump::Turf : u < 0.87f ? Clump::Plantain : u < 0.95f ? Clump::Dandelion : Clump::Clover;
         stand("clump", clump_mesh(kind, rng.next()), {.at = {land.x, h - 0.008f, land.y}, .turn = turned(rng.in(0, 360)), .scale = vec3(rng.in(0.5f, 0.8f) + 0.35f * wild)}, 0.3f);
     }
 }
 
-// The line at which crops and grass end beside a quarter and its road: frayed, and never closer than `margin`.
+// The line at which crops and grass end beside a quarter: frayed, and never closer than `margin`.
 bool clear_of_sites(vec2 at, float margin)
 {
-    const float site = from_sites(at), road = from_site_roads(at);
-    if (site > 40 && road > 12) return true;
+    const float site = from_sites(at);
+    if (site > 40) return true;
     const float slow = noise2(at / 4.3f, 0, 0, 235), quick = noise2(at / 1.1f, 0, 0, 236);
-    return site > margin + 4.5f + 2.0f * slow + 1.0f * quick && road > margin + 3.1f + 0.7f * slow + 0.5f * quick;
+    return site > margin + 4.5f + 2.0f * slow + 1.0f * quick;
 }
 
 namespace {
