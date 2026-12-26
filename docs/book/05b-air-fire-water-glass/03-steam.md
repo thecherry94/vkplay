@@ -56,7 +56,7 @@ numbers come from whole numbers only, which no GPU rounds, and they repeat after
 *towards the camera*. So it holds as long as one sees the plume from about the
 same side, within 7 degrees. When the camera walks past, the memory gets shorter.
 
-**Steam that sleeps.** A pot on a stove is of no interest to somebody on a hill a kilometre away. The plume is half a pixel wide there, but it got new light in every frame like one next door, since it lay in the picture. So a plume fades out while it shrinks from 2.5 pixels to 2, and beyond that it sleeps: no light is looked for and nothing is drawn. It wakes 40 metres
+**Steam that sleeps.** A pot on a stove is of no interest to somebody on a hill a kilometre away. The plume is one or two pixels wide there, but it got new light in every frame like one next door, since it lay in the picture. So a plume fades out while it shrinks from 3 pixels to 2.5, and beyond that it sleeps: no light is looked for and nothing is drawn. It wakes 40 metres
 before anything of it can be seen again, and then it forgets what it knew, because who knows how long ago that was.
 
 One that is close but behind somebody's back is another matter. It cannot sleep, or whoever turns round would see it flash. It only waits for its turn, as before, and the pass that draws is left out as long as no plume is in the picture.

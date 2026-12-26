@@ -407,12 +407,12 @@ void turns()
     expect(looked_after < 0.15 && asleep > 1.5 * looked_after, text("turning round to a plume: %.1f %% off; if nobody has looked after it (566) %.1f %%", 100 * looked_after, 100 * asleep));
 }
 
-// Whoever is so far away that a plume is narrower than two pixels has no work with it, and sees neither it go nor it come back.
+// Whoever is so far away that a plume is narrower than two and a half pixels has no work with it, and sees neither it go nor it come back.
 void far_away()
 {
     const Plume plume = {{0, 0.6f, 0}, 0.15f, 1.8f, 6, 0.5f};
     const float wide = 6 * plume.radius;
-    // Whole until it is 2.5 pixels wide, of a picture 1080 high that shows 60 degrees, gone at two, and never a jump in between.
+    // Whole until it is 3 pixels wide, of a picture 1080 high that shows 60 degrees, gone at 2.5, and never a jump in between.
     const float pixels = 540 / std::tan(glm::radians(30.0f));
     float before = 1, jump = 0, whole_at = 0, gone_at = 1e9f;
     for (float d = 1; d < 3000; d *= 1.002f) {
@@ -423,7 +423,7 @@ void far_away()
         if (shows == 0) gone_at = std::min(gone_at, d);
         before = shows;
     }
-    expect(jump < 0.02f && std::abs(wide * pixels / whole_at - 2.5f) < 0.05f && std::abs(wide * pixels / gone_at - 2) < 0.05f,
+    expect(jump < 0.02f && std::abs(wide * pixels / whole_at - 3) < 0.05f && std::abs(wide * pixels / gone_at - 2.5f) < 0.05f,
            text("far away: whole until %.0f m, gone at %.0f m, no step above %.3f", whole_at, gone_at, jump));
 
     // Which passes there are: nobody's turn and nothing to draw, from there on and in every direction.

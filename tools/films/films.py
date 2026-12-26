@@ -55,7 +55,10 @@ SCENES["town"] = SCENES["lane"]                     # more clips of the same, fo
 SCENES["land"] = (ROOT / "assets/made/land/land.gltf", [], ["time_of_day=15.5", "day_of_year=170", "day_speed=0", "clouds=0.3", "haze=0.2", "wind=1"])
 # The town at eleven in the morning, without people.
 SCENES["street"] = (MODELS / "town/town.gltf", [], ["time_of_day=11", "day_of_year=170", "day_speed=0", "clouds=0"])
-RUNNING = ("court", "land", "street")               # there water runs, or wind blows: a truth holds the clock where the film has it in this frame
+# Several quarters of the town in that land (`scripts/show.sh world` makes it), in the afternoon and when its lamps begin to count.
+SCENES["world"] = (ROOT / "assets/made/world/world.txt", [], ["time_of_day=15.5", "day_of_year=170", "day_speed=0", "clouds=0.3", "haze=0.2", "wind=1"])
+SCENES["dusk"] = (SCENES["world"][0], [], ["time_of_day=18.5", *SCENES["world"][2][1:]])
+RUNNING = ("court", "land", "street", "world", "dusk")               # there water runs, or wind blows: a truth holds the clock where the film has it in this frame
 SIZE = "1280x720"
 FRAMES = range(55, 55 + eye.FRAMES_PER_SECOND)      # one second; the history is full by then
 
@@ -72,6 +75,8 @@ CLIPS = {
     "crown": ((17.5, -1.78, -27.0, 128, 46), ("turn", 0.15), 1.0, "land"),               # up into it, against the sun
     "valley": ((8.0, -11.7, -112.0, 12, -4), ("move", 0.0225, 0, 0), 1.0, "land"),       # woods and hills, sideways
     "front": ((38.0, 1.6, -52.0, -97, 8), ("move", 0, 0, -0.02), 1.0, "street"),         # past house fronts, 4 m away: used walls (base/ages.h)
+    "hill": ((-57.0, 46.5, 1013.0, -6, -1), ("move", 0, 0, -0.0225), 1.0, "world"),       # the town a kilometre away, by day
+    "arrival": ((39.8, 1.6, 150.0, 0, 2), ("move", 0, 0, -0.0225), 1.0, "dusk"),          # up to it at half past six, 110 m before the first houses
     "behind": ((15.0, 1.6, 12.0, 28, 2), ("move", 0, 0, -0.012), 4.0, "town"),           # behind the houses, where no lamp reaches
 }
 

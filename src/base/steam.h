@@ -79,10 +79,10 @@ struct SteamPast {
     bool known[kMaxPlumes] = {};            // false: nobody has looked for it yet, or it has slept since
 };
 // book-begin: steam-far
-// How much of a plume shows from there: 1, and from where it is 2.5 pixels wide to where it is 2 less and less, down to 0. Pixels of a picture 1080 high
+// How much of a plume shows from there: 1, and from where it is 3 pixels wide to where it is 2.5 less and less, down to 0. Pixels of a picture 1080 high
 // that shows 60 degrees; what one sees through a telescope is somebody else's business.
 float steam_shows(const Plume& plume, glm::vec3 camera);
-constexpr float kSteamFar = 468, kSteamFades = 374;     // times its width at the top: there it is 2 and 2.5 pixels wide
+constexpr float kSteamFar = 374, kSteamFades = 312;     // times its width at the top: there it is 2.5 and 3 pixels wide
 // Beyond that it sleeps: nobody looks for its light. It wakes so many metres before anything of it shows, and begins anew.
 constexpr float kSteamWakes = 40;
 // book-end: steam-far
