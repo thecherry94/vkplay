@@ -158,6 +158,7 @@ Three times as many people cost not even as much again as the first 21, because 
 
 **Before the first picture** there is more to do as well: 98 movements to read and to look at, 21 rounds to work out. At first the town opened 0.4 seconds later for it. Now the people are read while another
 thread reads the town, everybody's round is worked out on a core of its own, and 0.17 seconds are left (`python tools/measure/opening.py`, see [Opening quickly](../07-large-worlds/02-opening-quickly.md)).
+Seventy people from thirty bodies need half a second, 1.68 seconds instead of 1.18 without anybody, on a computer that was busy with other things.
 
 ## In our code
 
