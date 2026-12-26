@@ -77,12 +77,19 @@ bool benchmark_report(const Benchmark& benchmark, const BenchmarkInfo& info, con
     }
     log_info("  whole program: {:.3f} ms per frame, {:.3f} of it on the processor", info.wall_ms_per_frame, info.processor_ms_per_frame);
 
+    // A program that takes more and more, or that lets go, is found by these two.
+    const Summary memory = summarize(benchmark.memory);
+    const Summary clock = summarize(benchmark.clock);
+    log_info("  by the clock median {:8.3f} ms   p95 {:8.3f} ms   max {:8.3f} after frame {}", clock.median, clock.p95, clock.max, clock.max_at);
+    const double last = benchmark.memory.empty() ? 0.0 : benchmark.memory.back();
+    log_info("  memory of the card: {:.0f} MiB in the last frame, at most {:.0f}", last, memory.max);
+
     std::ofstream out(file, std::ios::binary);
     out << std::format("{{\n  \"gpu\": {},\n  \"build\": {},\n  \"scene\": {},\n  \"model\": {},\n  \"settings\": {},\n  \"camera\": {},\n  \"width\": {},\n  \"height\": {},\n"
-                       "  \"frames\": {},\n  \"wall_ms_per_frame\": {:.6f},\n  \"processor_ms_per_frame\": {:.6f},\n  \"passes\": [\n{}\n  ]\n}}\n",
+                       "  \"frames\": {},\n  \"wall_ms_per_frame\": {:.6f},\n  \"processor_ms_per_frame\": {:.6f},\n  \"clock_median_ms\": {:.6f},\n  \"clock_p95_ms\": {:.6f},\n  \"clock_max_ms\": {:.6f},\n  \"clock_max_at\": {},\n  \"memory_mib\": {:.1f},\n  \"most_memory_mib\": {:.1f},\n  \"passes\": [\n{}\n  ]\n}}\n",
                        json_string(info.gpu), json_string(info.build), json_string(info.scene),
                        json_string(info.model), json_string(info.settings), json_string(info.camera), info.width,
-                       info.height, benchmark.passes.front().samples.size(), info.wall_ms_per_frame, info.processor_ms_per_frame, passes);
+                       info.height, benchmark.passes.front().samples.size(), info.wall_ms_per_frame, info.processor_ms_per_frame, clock.median, clock.p95, clock.max, clock.max_at, last, memory.max, passes);
     out.close();
     if (!out) {
         log_error("cannot write '{}'", file.string());

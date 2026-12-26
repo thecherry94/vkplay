@@ -134,6 +134,17 @@ filter treats them apart. And a path must know how many candidates the
 surface it *left* has looked at. That number is part of the weight of a lamp
 it finds, and it differs between the first surface and the others.
 
+**Lamps under the sun.** From a hill one looks at a [town a kilometre away](../07-large-worlds/06-a-world-out-of-several-files.md). It has 600,000 glowing triangles, and each blade of grass on the hill asked for one of them, looked at four and sent a ray. All of them together could bring 0.009 to the hill, if nothing were in the way. The sun and the sky lay 5,600 on it.
+
+One could leave the lamps out by day. But where is the border, and what does somebody see who crosses it at dusk? There is a way without a border: ask **seldom**, and let what is found count for all the times when nobody asked. Whoever asks once in sixteen times counts sixteenfold. On average that is the same light, and only its noise is larger. Here that is noise in something
+nobody can see anyway.
+
+How seldom, each place decides for itself. When the regions are made, the program adds up for each of them how much light all lamps together bring there. If that is less than a thousandth of the daylight, one asks with the chance that is the ratio of the two, but at least once in sixteen times:
+
+    chance = max(light of all lamps / (daylight / 1000), 1/16),  at most 1
+
+By night there is no daylight, so everybody asks. Then no random number is drawn for it either, or all that come after it would be others, and the picture would have other noise for no reason.
+
 This is where the list matters most. A filter can calm noise, but not light
 that one pixel in many meets by chance. That is what
 [swims](06-judging-moving-pictures.md#the-details).
@@ -164,6 +175,12 @@ The same for the real-time paths, where the surface in the pixel wants its
 two kinds of light apart:
 
 {{code: src/base/shaders/realtime_paths.slang#lamps}}
+
+Who asks at all, by day:
+
+{{code: src/base/shaders/lights.slang#seldom}}
+
+{{code: src/base/light_list.h#noticed}}
 
 `--set lights=0` goes back to finding lamps by chance, bit for bit the picture
 of before. `--set light_candidates=8` is N. In real time the two numbers are
@@ -353,6 +370,21 @@ What this does not say: the second table is one small part of one view. The lane
 
 ### A cure for bright lamps behind walls
 
+**Asked seldom by day.** Forced to ask once in sixteen times nearly everywhere (`rt_seldom_lamps=1000000`), a scene with sun, sky and lamps must still come out right. It does: against the reference no region of the picture is off by more than 1.9 standard errors, where 4.35 would be too much. If what is found does not count for the others (mistake 851), it is off by 135.
+By night the lane and the town have the same bits, whether seldom asking is allowed or not.
+
+On the RTX 3080, 960×540 paths, medians of three rounds:
+
+| ms | always | seldom |
+|---|---|---|
+| the hill, paths | 3.73 | 3.10 |
+| the hill, whole frame | 9.49 | 8.84 |
+
+Without lamps in the shader (`lights=0`) the paths would take 2.61. So half of what lamps cost there is gone, and the rest is the price of a shader that knows how to ask. In the town that is nearly everything: in the long street by day the frame takes 6.29 ms, 6.08 if nearly everybody asks only once in sixteen times (`rt_seldom_lamps=100`), and 5.38 without lamps in the
+shader. There this rule brings next to nothing, 6.23 ms.
+
+Three films that differ in their random numbers alone tell how much noise [an eye sees](06-judging-moving-pictures.md): on the hill 5.12 with always asking and 5.13 with seldom.
+
 A strong lamp that cannot be seen is chosen again and again, for nothing. Capcom reported in 2026 that in *Resident Evil Requiem* this made
 a corridor beside a sunlit yard very noisy, and what helped: choose by a number that flattens, x / (1 + a·x), with x what the lamp would bring, measured against the exposure, and a = 16. The mean stays right,
 since the weight pays for it. In our scenes it helps nobody. Noise of single pixels / swim in a still picture behind our own filter, on the processor, one pair of
@@ -436,11 +468,15 @@ How much for a metal that is so smooth that q = 50? And what changes with eight 
     vkplay --model assets/models/path_scene.gltf --camera 0,1.5,3.5,0,0 --size 640x360 --set renderer=1 \
         --set samples=64 --set sun_strength=0 --set sky=0 --set exposure=2 --set break=82 --screenshot x.png
 
+**3. Seldom, but how seldom?** Lamps bring 2 to a place in the open where daylight brings 8,000. With which chance does one ask there? By how much is a single answer weighed? And at which strength of daylight does everybody ask again?
+
 ### Answers
 
 **1.** For the wall 16 / (16 + 0.1) = 99.4 %: the ray to the lamp decides nearly alone. For the metal 16 / (16 + 2500) = 0.6 %: there the bounce does. With eight candidates p counts eight times, 32. The wall does not care, and for the metal the share of the list rises to 29 %.
 
 **2.** Exactly as it should. The only lamp is a panel of two equal triangles, so they *are* equally likely. A test needs a scene in which the mistake matters. That is why `lamps` has a strong one, a weak one, a stretched one and one with a picture.
+
+**3.** A thousandth of 8,000 is 8, and 2 / 8 = 0.25: every fourth time, and what is found counts four times. At a daylight of 2,000 the thousandth is 2, and from there down everybody asks. In June that is at about six in the evening.
 
 ## Further reading
 

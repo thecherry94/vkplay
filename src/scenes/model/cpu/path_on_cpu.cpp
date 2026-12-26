@@ -120,7 +120,7 @@ int main(int argc, char** argv)
         return 1;
     }
     const LightRegionsRef regions = light_regions_ref(region_data, address(region_data.groups), address(region_data.group_of), address(region_data.members),
-                                                      address(region_data.slots));
+                                                      address(region_data.slots), address(region_data.arrives));
     const PathSettings checked = path_settings_checked(
         {.light_candidates = set["lights"] != 0 && !lights.lights.empty() ? std::max(count("light_candidates"), 1u) : 0, .furnace = set["furnace"] != 0});
     const float wet = set["wet"] >= 0 ? set["wet"] : set["rain"] > 0 ? 1.0f : 0.0f;

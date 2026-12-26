@@ -56,6 +56,11 @@ numbers come from whole numbers only, which no GPU rounds, and they repeat after
 *towards the camera*. So it holds as long as one sees the plume from about the
 same side, within 7 degrees. When the camera walks past, the memory gets shorter.
 
+**Steam that sleeps.** A pot on a stove is of no interest to somebody on a hill a kilometre away. The plume is one or two pixels wide there, but it got new light in every frame like one next door, since it lay in the picture. So a plume fades out while it shrinks from 3 pixels to 2.5, and beyond that it sleeps: no light is looked for and nothing is drawn. It wakes 40 metres
+before anything of it can be seen again, and then it forgets what it knew, because who knows how long ago that was.
+
+One that is close but behind somebody's back is another matter. It cannot sleep, or whoever turns round would see it flash. It only waits for its turn, as before, and the pass that draws is left out as long as no plume is in the picture.
+
 **Into the picture.** The plumes are mixed into the finished picture, the nearest
 first, until nothing behind can be seen any more. T is the share of light that a
 plume lets through. What lies behind it, fog included, is dimmed by T. Fog in
@@ -85,6 +90,10 @@ The light in the cells, first a few rays for each, then the mean with earlier fr
 For how long that mean holds, if the camera walks past:
 
 {{code: src/base/steam.cpp#steam-memory}}
+
+How far away it falls asleep:
+
+{{code: src/base/steam.h#steam-far}}
 
 And both together, mixed into the picture:
 
@@ -135,6 +144,7 @@ of the threads. It is still a pass with far too few of them, and now runs [besid
 | 684 | steam right before the camera is as dense as anywhere | 0.012 instead of 0.003 off |
 | 171 | light that has changed is remembered, as in the [fog](02-light-in-the-air.md) | 95 % of the old light in the first frame, instead of none |
 | 566 | nobody looks after plumes that are not in the picture | 37 % instead of 5 % off when one has walked and turns round |
+| 850 | a plume that wakes believes its old light | it remembers 48 frames instead of 1 |
 
 ## What went wrong
 

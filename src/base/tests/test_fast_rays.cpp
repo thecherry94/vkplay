@@ -172,7 +172,7 @@ void check_problems(const ModelData& data)
     broken("nobody says that something bends", "bends", [](CompactTriangles& t) { t.bent = false; });
     // The mistake takes bent things as they were loaded. That is wrong, but nothing in it leads nowhere.
     CompactTriangles stiff;
-    CHECK(compact_triangles(data, stiff, ShareTriangles::IfMany, kBreakUnbent) && stiff.first[last] != kNoEntries && !stiff.bent);
+    CHECK(compact_triangles(data, stiff, ShareTriangles::IfFew, kBreakUnbent) && stiff.first[last] != kNoEntries && !stiff.bent);
     CHECK(stiff.triangles.size() > good.triangles.size() && stiff.first[last] < stiff.triangles.size());
 }
 
@@ -186,7 +186,36 @@ void check_copies(const ModelData& data)
     CHECK(model_copies(copies, 100) && compact_triangles(copies, many) && compact_triangles(copies, each, ShareTriangles::Never));
     CHECK(!two.placed && many.placed && each.triangles.size() > kMostInTheWorld);
     CHECK(many.triangles.size() == data.indices.size() / 3);
+    // What the choice between them is told: counted without making the table.
+    for (const ShareTriangles share : {ShareTriangles::Never, ShareTriangles::Repeated, ShareTriangles::Always, ShareTriangles::IfFew}) {
+        CompactTriangles made;
+        CHECK(compact_triangles(copies, made, share) && compact_question(copies, share, 0).table == made.triangles.size() * sizeof(CompactTriangle));
+    }
+    const uint64_t one = compact_question(data, ShareTriangles::IfFew, 0).others, hundred = compact_question(copies, ShareTriangles::IfFew, 0).others;
+    CHECK(one > 0 && hundred > one);
     std::printf("100 copies: %zu triangles, or %zu if each has its own\n", many.triangles.size(), each.triangles.size());
+}
+
+// Whether a scene gets the table: memory in, an answer out.
+void check_choice()
+{
+    constexpr uint64_t kMiB = 1u << 20, kGiB = 1u << 30;
+    const auto ask = [](uint64_t table, uint64_t others, uint64_t card, ShareTriangles share = ShareTriangles::IfFew) {
+        return compact_answer({.share = share, .table = table, .others = others, .card = card});
+    };
+    // What does not fit is left out. To the byte, with what is kept free.
+    const uint64_t table = 500 * kMiB, others = 1500 * kMiB, just = table + others + kRoomForPictures + kRoomForOthers;
+    CHECK(ask(table, others, just) == TableAnswer::Yes && ask(table, others, just + 1) == TableAnswer::Yes && ask(table, others, just - 1) == TableAnswer::NoRoom);
+    CHECK(ask(table, others, 0) == TableAnswer::NoRoom && ask(0, 0, kRoomForPictures + kRoomForOthers) == TableAnswer::Yes);
+    // The scenes we have, on the cards we have (8188 and 10240 MiB as the drivers count them): the largest is the land with 306 and about 1000 MiB.
+    for (const uint64_t card : {8188 * kMiB, 10240 * kMiB}) CHECK(ask(306 * kMiB, 1000 * kMiB, card) == TableAnswer::Yes && ask(306 * kMiB, 5500 * kMiB, 8188 * kMiB) == TableAnswer::NoRoom);
+    // Whoever says what they want gets it, whatever we think of it.
+    for (const uint64_t card : {uint64_t{0}, uint64_t{1}, 8 * kGiB}) {
+        for (const ShareTriangles share : {ShareTriangles::Never, ShareTriangles::Repeated, ShareTriangles::Always}) CHECK(ask(table, others, card, share) == TableAnswer::Yes);
+        CHECK(ask(table, others, card, ShareTriangles::Nowhere) == TableAnswer::NotWanted);
+    }
+    // Numbers so large that a sum of them would begin again at 0.
+    CHECK(ask(UINT64_MAX - 5, 10, 8 * kGiB) == TableAnswer::NoRoom && ask(10, UINT64_MAX - 5, 8 * kGiB) == TableAnswer::NoRoom);
 }
 
 // ---- Opacity maps -----------------------------------------------------------
@@ -352,7 +381,7 @@ void check_switches()
         together |= s.feature;
         // Alone, and as the only one missing, whichever is said first.
         const uint32_t alone = s.feature == kTextureCones ? kCompactHits | kTextureCones : uint32_t{s.feature};
-        const uint32_t missing = kFast & ~(s.feature == kCompactHits ? kCompactHits | kTextureCones : uint32_t{s.feature});
+        const uint32_t missing = kFast & ~uint32_t{s.feature};
         CHECK(chosen({{s.setting, 1.0f}}) == alone && chosen({{"fast", 0.0f}, {s.setting, 1.0f}}, true) == alone);
         CHECK(chosen({{s.setting, 0.0f}}) == 0 && chosen({{s.setting, 0.0f}}, true) == missing);
         CHECK(chosen({{"fast", 1.0f}, {s.setting, 0.0f}}) == missing && chosen({{s.setting, 0.0f}, {"fast", 1.0f}}) == missing);
@@ -360,7 +389,7 @@ void check_switches()
         CHECK(fast_text(s.feature) == s.setting);
     }
     CHECK(together == kAllFast);
-    CHECK(chosen({{"fast_cones", 1.0f}, {"fast_triangles", 0.0f}}) == 0);    // cannot be had
+    CHECK(chosen({{"fast_cones", 1.0f}, {"fast_triangles", 0.0f}}) == kTextureCones);     // cones do without
     CHECK(fast_text(0) == "off" && fast_text(kBandsTogether | kEarlyRoulette) == "fast_bands, fast_roulette");
     FastChoice choice;
     CHECK(!fast_set(choice, "fast_", 1) && !fast_set(choice, "rays", 1) && !fast_set(choice, "", 1));
@@ -376,7 +405,7 @@ void check_switches()
     CHECK(fast_set(without_roulette, "fast_roulette", 0));
     CHECK(fast_now(nothing_said, true, false, built) == (kFast & ~kMicromaps) && fast_now(nothing_said, true, true, built) == (kFastRealtime & ~kMicromaps));
     CHECK(fast_now(without_roulette, true, true, built) == (kFastRealtime & ~(kMicromaps | kEarlyRoulette)));
-    CHECK(fast_now(nothing_said, false, false, built) == 0 && !(fast_now(nothing_said, true, true, {}) & (kCompactHits | kTextureCones)));
+    CHECK(fast_now(nothing_said, false, false, built) == 0 && (fast_now(nothing_said, true, true, {}) & (kCompactHits | kTextureCones)) == kTextureCones);
     // What an NVIDIA card older than Ada leaves out, and what all others do. Asked
     // for by name it is there all the same; the reference stays the reference.
     for (const bool before_ada : {false, true}) {
@@ -397,7 +426,7 @@ void check_switches()
         const uint32_t shown = fast_switches(realtime, built), all = realtime ? kFastRealtime : kFast, asked = realtime ? kFastInRealtime : kFastInShader;
         CHECK((all & ~shown & ~(kMicromaps | (realtime ? kBandsTogether : 0u))) == 0 && (asked & kAllFast & ~shown) == 0);
         CHECK(!(shown & (kMicromaps | kMovingHits)) && (shown & kBandsTogether) == (realtime ? 0u : kBandsTogether));
-        CHECK(!(fast_switches(realtime, {}) & (kCompactHits | kTextureCones)));
+        CHECK((fast_switches(realtime, {}) & (kCompactHits | kTextureCones)) == kTextureCones);
     }
 
     for (uint32_t f = 0; f <= 2 * kAllFast; ++f) {
@@ -405,7 +434,7 @@ void check_switches()
             for (const bool micromaps : {false, true}) {
                 const uint32_t got = fast_possible(f, triangles, micromaps);
                 CHECK((got & ~(f & kAllFast)) == 0 && fast_possible(got, triangles, micromaps) == got);
-                if (got & kTextureCones) CHECK(got & kCompactHits);
+                CHECK((got & kTextureCones) == (f & kTextureCones));        // with triangles in one piece or without
                 if (got & kCompactHits) CHECK(triangles);
                 if (got & kMicromaps) CHECK(micromaps);
             }
@@ -455,6 +484,7 @@ int main(int argc, char** argv)
     check_compact("scene in the wind", windy);
     check_problems(windy);
     check_copies(data);
+    check_choice();
     check_order();
     check_opacity("test scene", data);
     check_opacity("awkward scene", awkward);

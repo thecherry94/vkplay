@@ -159,6 +159,18 @@ float on_track_mesh(const Beside& b);       // how high its triangles are there,
 inline constexpr float kTrackWide = 3.2f, kTrackRepeats = 6.4f, kRut = 0.78f;      // its picture, in metres; how far from the middle its two ruts are
 void track();                               // the track itself, stones, what lies on it, and what grows in it
 
+// ---- Roads (road.cpp) ----------------------------------------------------------------------------------
+
+// A country road of asphalt: its middle line (smooth() it first) and how wide the asphalt is, 4 to 5.5 metres. Say so before grounds(): fields, grass and the picture of the land from above
+// keep away from it. on_foot: somebody walks there, so what lies on it and grows beside it is made for eyes close by. A road may begin or end on one that was there before.
+void road(const std::vector<vec2>& way, float wide, bool on_foot = false);
+const std::vector<vec2>& valley_road();     // the one through the hamlet, from west to east; it is always there
+float beside_roads(vec2 at, float within = 1e9f);       // metres to the nearest rim, or `within` if there is none so close; on the asphalt below 0
+void beside_walked_roads(float out, float step, const std::function<void(vec2 at, vec2 way)>& each);      // places on both sides of those on which somebody walks, `out` metres from the rim
+float from_walked_roads(vec2 at);           // metres to the middle of the nearest one on which somebody walks
+void roads();                               // lays all of them, with their verges
+int gravel_mesh(uint64_t any);              // a handful of it (track.cpp)
+
 // ---- What stands on it -----------------------------------------------------------------------------
 
 // Things are collected and written together: a mesh and all its places.
@@ -169,6 +181,7 @@ MeshData strip(const std::vector<vec2>& way, float wide, int across, float step,
 std::vector<vec2> smooth(const std::vector<vec2>& points);
 
 void meadow();                              // places.cpp
+int short_grass(uint64_t any);              // a square metre of it, one of a few
 void crops();                               // crops.cpp: fields beside the ways
 Place on_slope(vec2 at, float size, float turn, float tall, vec2 lean = {});      // of a flat square laid on the ground: feet follow it, plants stay upright
 void rocks();
@@ -178,10 +191,20 @@ void woods();                               // woods.cpp: trees, woods, hedges
 int tree_for(const TreeKind& kind, float away, Rng& rng);    // a mesh of such a tree, as fine as it has to be from so far
 float tree_sways(const TreeKind& kind, float away);
 void valley();                              // valley.cpp: the hamlet, its road, brooks, bales of hay
-bool clear_of_houses(vec2 at, float margin);        // and of the road
+bool clear_of_buildings(vec2 at, float margin);
+bool clear_of_houses(vec2 at, float margin);        // of buildings and roads
+// Sites for a town (world.cpp). Without begin_world there are none, and all of these do nothing.
+void begin_world();
+float with_sites(vec2 at, float height);        // the ground, flat where a quarter stands
+float from_sites(vec2 at);                      // metres to the nearest one, 0 in it
+bool clear_of_sites(vec2 at, float margin);
+float road_on_land(vec2 at, float above);       // how high a road lies that is `above` the ground there: it begins as high as the street that it comes from
+void site_lines(std::vector<float>& xs, std::vector<float>& zs);        // more lines for the grid of the ground
+void site_rims();                               // gravel around each quarter
+bool write_world(const std::filesystem::path& dir);
 bool write_poses(const std::filesystem::path& dir);     // poses.txt: where to stand; walk.txt: a way along the track
 void materials(bool of_a_tree = false);
-bool write_pictures(const std::filesystem::path& out, bool all = true);
+bool write_pictures(const std::filesystem::path& out, bool all = true, bool world = false);      // world: also what lies around a town
 
 // ---- Trials (trial.cpp): the forms among which was chosen --------------------------------------
 

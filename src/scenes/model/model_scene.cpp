@@ -84,7 +84,7 @@ constexpr struct {
     {"reference", 0},
     {"fast", kFast},
     {"fast without bands", kFast & ~kBandsTogether},
-    {"fast without triangles", kFast & ~kCompactHits},   // and so without cones, which need them
+    {"fast without triangles", kFast & ~kCompactHits},
     {"fast without cones", kFast & ~kTextureCones},
     {"fast without small groups", kFast & ~kSmallGroups},
     {"fast with roulette", kFast | kEarlyRoulette},
@@ -113,7 +113,8 @@ private:
     // ---- From the file to the first picture
     bool create_all(Gpu& gpu, const SceneInit& init);
     bool create_passes(Gpu& gpu, VkFormat target, const std::filesystem::path& file);
-    void guess_shaders(bool flames);
+    bool table_of_triangles(const Gpu& gpu, const ModelData& data) const;
+    void guess_shaders(bool flames, bool in_one_piece);
     void take_ages(Gpu& gpu, const AgesFound& found, size_t instances);
     bool create_for_rays(Gpu& gpu);
 
@@ -276,7 +277,8 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     fast_built_ = {true, true, fast_worth_it(gpu.rays_before_ada)};   // all of it can still be made
 
     std::filesystem::path file;
-    if (!opening_find(init.model, init.assets, file)) return false;
+    WorldFile world;                      // empty: a model by itself
+    if (!opening_find(init.model, init.assets, file, world)) return false;
     sky_.photograph = init.environment;
     if (settings_.night && !sky_.photograph.empty()) log_info("night=1 is ignored: the photograph is the surroundings");
     if (settings_.time_of_day >= 0.0f && !sky_.photograph.empty()) log_info("time_of_day is ignored: the photograph is the surroundings");
@@ -287,7 +289,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     if (!texture_table_create(gpu, table_) || !create_passes(gpu, init.target_format, file)) return false;
     if (in_day()) opening.day = std::async(std::launch::async, day_make, day_wanted(sky_, settings_, rains()));
     if (wanted_images().enlarging.kind == UpscalerKind::RayReconstruction) opening_start_reconstruction(opening, gpu);
-    if (!opening_read(opening, gpu, file, settings_, init.interactive)) return false;
+    if (!opening_read(opening, gpu, world, file, settings_, init.interactive)) return false;
     opening.tell("handing it to the graphics card");
 
     air_.flickers = flickers_of(air_.particles.lines, opening.data);
@@ -304,8 +306,9 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     pane_shapes_ = pane_shapes(data);
     // Flames light the scene if they burn from the start.
     const std::vector<LightTriangle> flames = burns() ? flame_lamps(air_.particles.lines, -1) : std::vector<LightTriangle>();
-    opening_begin(opening, flames, settings_.sweep || (fast() & kCompactHits) != 0, settings_);
-    if (realtime()) guess_shaders(!flames.empty());
+    const bool in_one_piece = settings_.sweep || ((fast() & kCompactHits) != 0 && table_of_triangles(gpu, data));
+    opening_begin(opening, flames, in_one_piece, settings_);
+    if (realtime()) guess_shaders(!flames.empty(), in_one_piece);
 
     // Entry 0 is white: a material without a texture multiplies by 1.
     const uint8_t white[4] = {255, 255, 255, 255};
@@ -346,14 +349,26 @@ bool ModelScene::create_passes(Gpu& gpu, VkFormat target, const std::filesystem:
            surroundings_create(gpu, sky_, settings_);
 }
 
+// Whether rays get every triangle in one piece, and if not, why.
+bool ModelScene::table_of_triangles(const Gpu& gpu, const ModelData& data) const
+{
+    const TableQuestion q = compact_question(data, settings_.share_triangles, gpu_memory(gpu).size);
+    const TableAnswer answer = compact_answer(q);
+    const auto mib = [](uint64_t bytes) { return bytes / (1024 * 1024); };
+    log_info("triangles in one piece: {} MiB beside about {} for the rest of the scene, {} for the picture and {} for other programs, on a card of {}: {}", mib(q.table), mib(q.others),
+             mib(kRoomForPictures), mib(kRoomForOthers), mib(q.card),
+             answer == TableAnswer::Yes ? "yes" : answer == TableAnswer::NoRoom ? "no room, so rays ask the vertices (--set share_triangles=1 insists)" : "not wanted, so rays ask the vertices");
+    return answer == TableAnswer::Yes;
+}
+
 // book-begin: guess
 // The paths' shaders are the largest. Which variant the first frame will ask for can be told already.
-void ModelScene::guess_shaders(bool flames)
+void ModelScene::guess_shaders(bool flames, bool in_one_piece)
 {
     const ModelData& data = opening_->data;
     const bool moves = data.moving_instances + data.swaying_instances > 0, travels = data.travelling_instances > 0;
     const bool lamps = flames || std::ranges::any_of(data.instances, [&](const Instance& i) { return light_glows(data.materials[data.primitives[i.primitive].material]); });
-    PathScene scene = {.triangles = 1, .first_triangles = 1, .shared_triangles = compact_will_be_placed(data, settings_.share_triangles), .deforms = !data.skins.empty() || std::ranges::any_of(data.meshes, [](const MeshRange& m) { return m.windy != Windy::No; }),
+    PathScene scene = {.triangles = in_one_piece, .first_triangles = in_one_piece, .shared_triangles = compact_will_be_placed(data, settings_.share_triangles), .deforms = !data.skins.empty() || std::ranges::any_of(data.meshes, [](const MeshRange& m) { return m.windy != Windy::No; }),
                        .clear = clear_, .leaves = leaves_, .panes = panes_, .moves = moves};
     scene.rain.wet = settings_.mistake == kBreakGuessesDry ? 0.0f : settings_.wet >= 0.0f ? settings_.wet : settings_.rain;
     scene.age = {.things = old_ ? 1u : 0u, .much = settings_.age};
@@ -686,6 +701,7 @@ PathScene ModelScene::path_scene(VkAccelerationStructureKHR tlas, const SceneFra
     };
     scene.age.much = scene.age.things != 0 ? settings_.age : 0.0f;
     scene.age.mistake = static_cast<uint32_t>(settings_.mistake);
+    scene.lights.noticed = noticed_now(sky_, settings_);
     // Where on the screen paths have to look for such things, and what light has to pass.
     if (clear_ && realtime()) {
         scene.clear_areas = clear_areas(model_.draws, frame.view_proj, frame.extent);

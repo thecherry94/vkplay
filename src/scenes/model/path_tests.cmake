@@ -228,7 +228,8 @@ fast_variant(all "cpu;gpu" fast_2_structures ${fast_all} fast_roulette=1)
 # whole angle (mistake 90): 10 to 11 and 62 %.
 set(mosaic ${CMAKE_SOURCE_DIR}/assets/models/reference/mosaic.gltf)
 set(mosaic_pose 1.5,1.7,2.6,28,-18)
-foreach(case "sharp;fast_triangles=1" "cones;fast_cones=1" "wide;fast_cones=1;break=90")
+# Large scenes have no triangles in one piece, but the same cones: `vertices`.
+foreach(case "sharp;fast_triangles=1" "cones;fast_cones=1" "vertices;fast_triangles=0;fast_cones=1" "wide;fast_cones=1;break=90")
     list(POP_FRONT case name)
     set(settings --set samples=256 --set bounces=8)
     foreach(setting ${case})
@@ -256,6 +257,11 @@ foreach(device cpu gpu)
         set_tests_properties(path_${device}_mosaic_${name}_bias PROPERTIES PASS_REGULAR_EXPRESSION "pictures ${verdict}"
             FIXTURES_REQUIRED "path_${device}_mosaic_sharp;path_${device}_mosaic_${name}")
     endforeach()
+    # By the same random numbers cones read the same texels, whoever has told them about the triangle.
+    add_test(NAME path_${device}_mosaic_vertices_as_cones COMMAND compare_light ${TEST_OUT}/path_${device}_mosaic_vertices.pfm ${TEST_OUT}/path_${device}_mosaic_cones.pfm --at-most 0.5 --mean-within 0.001)
+    set_tests_properties(path_${device}_mosaic_vertices_as_cones PROPERTIES FIXTURES_REQUIRED "path_${device}_mosaic_vertices;path_${device}_mosaic_cones")
+    add_test(NAME path_${device}_mosaic_sharp_is_not_cones COMMAND compare_light ${TEST_OUT}/path_${device}_mosaic_sharp.pfm ${TEST_OUT}/path_${device}_mosaic_cones.pfm --at-most 0.5 --mean-within 0.001)
+    set_tests_properties(path_${device}_mosaic_sharp_is_not_cones PROPERTIES FIXTURES_REQUIRED "path_${device}_mosaic_sharp;path_${device}_mosaic_cones" PASS_REGULAR_EXPRESSION "light WRONG")
 endforeach()
 
 # Bands that do not wait for each other change nothing, bit for bit. The one

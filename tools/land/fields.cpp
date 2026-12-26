@@ -60,7 +60,7 @@ vec3 field_color(vec2 at)
 float wooded(vec2 at)
 {
     const float in = inside_meadow(at);
-    if (in > -8 || glm::distance(at, kHamlet) < 240) return 0;
+    if (in > -8 || glm::distance(at, kHamlet) < 240 || from_sites(at) < 40 || (from_sites(at) < 450 && beside_roads(at, 13) < 12)) return 0;
     const vec2 c = kPlace + at;
     const float dx = carved_height(c + vec2(30, 0)) - carved_height(c - vec2(30, 0)), dz = carved_height(c + vec2(0, 30)) - carved_height(c - vec2(0, 30));
     const float steep = std::sqrt(dx * dx + dz * dz) / 60, high = carved_height(c);

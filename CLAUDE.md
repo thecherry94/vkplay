@@ -31,7 +31,8 @@ To see it: `scripts/show.ps1` (our night lane in the rain, somebody walks throug
 without rain, `dusk` with a sun that sets behind clouds, `flight` with a camera that walks by itself), `scripts/show.ps1 court`
 (the dyer's court by day, with a fire and falling leaves; `court-dusk`: the fire is its light),
 `scripts/show.ps1 town` (a flight through the quarter around the lane: 219 houses, a square, a long street; `town-day`: by day, a walk along that street),
-`scripts/show.ps1 land` (a walk through a meadow in the wind, with woods, hills and a hamlet; made at the first start, which takes half a minute more).
+`scripts/show.ps1 land` (a walk through a meadow in the wind, with woods, hills and a hamlet; made at the first start, which takes half a minute more),
+`scripts/show.ps1 world` (three quarters of the town in that land: from the lane out into the meadow; made at the first start, about two minutes; 3.1 GiB on the card).
 
 **GPU safety (after two driver resets on 2026-12-22, both very likely
 ours):** one program on the GPU at a time, also across agents (`ctest -j1`
@@ -243,7 +244,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `--set wind=1`: one gust for rain, steam and sparks (`wind.*`), its strength in `particles.txt`. Mistakes 428, 429. Not the wind of the clouds, `cloud_wind`: a name has one meaning (test `model_settings`); after merging two branches
   look for names that both have invented.
 - `--set steam=1`: steam over the places in `steam.txt` beside the model, at most 8
-  (`steam.*`). Its light is kept in the world, not in the picture; plumes in the picture get new light in every frame, of the others one (`steam_turns`). Within 4 m of the camera it is thinned (`kSteamClose`). Mistakes 151-153, 566, 684.
+  (`steam.*`). Its light is kept in the world, not in the picture; plumes in the picture get new light in every frame, of the others one (`steam_turns`). Narrower than 2.5 pixels it sleeps, without any pass (`steam_shows`). Within 4 m of the camera it is thinned (`kSteamClose`). Mistakes 151-153, 566, 684, 850.
 - `--set rain=0..1`: streaks drawn after the upscaler (`rain.*`), dry under roofs by a height map
   from above (`rain_map.*`). `rings=1` (on with rain): rings on puddles, drawn after the upscaler as well
   (`rings_after.slang`), so that no denoiser smears them; 2 puts them into the surface, 0 leaves them
@@ -274,7 +275,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   material also means: does not count for the rain map and the lamp regions. In scenes with more than 128 groups of lamps the fog asks the regions too (`by_region` 2; mistakes 460-462).
   `python tools/measure/copies.py` prints what grows: 64 lanes cost 7 % more than one on the RTX 3080 (7.18 ms against 6.68). A share of the frame is true only for the scene it was measured in.
   Above 2^20 placed triangles three things change by themselves: one ray per pixel fills the G-buffer (`view_rays=0/1`; `gbuffer_rays.*`, `traced.slang`; both ways end in `visible_surface.slang`; mistakes 364-366),
-  repeated triangles are kept once (`share_triangles=0..3`), and of more than 16 panes light asks those that cover most of what the camera sees (`choose_panes`, mistakes 362, 363).
+  repeated triangles are kept once (`share_triangles`: 0 never, 1 repeated ones, 2 all, 3 decides, 4 no table at all; on any card there is none if table, scene, 1 GiB for the picture and 1.5 GiB for other programs do not fit into it, `compact_answer`; leaving it out in all large scenes was measured and refused, book, "Lighter triangles"), and of more than 16 panes light asks those that cover most of what the camera sees (`choose_panes`, mistakes 362, 363).
   How a world larger than memory is to be loaded while one walks: `docs/superpowers/specs/2026-12-26-large-worlds-design.md`. What bends has no entry in the table of triangles, its place says `kNoEntries` (book, "Lighter triangles"): whoever reads the table asks for that first, as `compact_surface` does. Mistakes 165, 800-859.
 - **Opening** (book, "Opening quickly"): the lane with the person shows its first picture after 0.6 s, 64 lanes after 1.1 s on the home PC. `python tools/measure/opening.py before=<folder> now=<folder> --scene lane lanes court --start second shaders first`
   measures it step by step; `opening_times <file> --copies 64` the processor's part, with checksums that must stay the same. While a `PipelineBatch` exists, `*_pipeline_create` only notes down what is wanted: the handles are
@@ -290,6 +291,10 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   (`land_is_made_the_same`), checked by `check_land` (`--catch <damage>`), which also follows every piece of a plant down to the ground. On foot: grass, leaves, twigs and water are `soft`; what sways is a wall, not somebody (`first_mover` in `world_rays.slang`, mistake 549). A look from the processor: `preview_model <land.gltf> <out.png> <pose of poses.txt>`. How fine a thing is depends on where people walk (trees by `from_people`, `kPoses`; the ground by `from_ways`), not on the camera.
   The track is in `track.cpp`, fields in `crops.cpp`, pictures of the ground in `floors.cpp`, painted in order on a `Canvas`. Stones, clods and crops are `soft` as well. It takes 1.26 GiB on the card; 1.6 are allowed. At most 8,388,608
   triangles may lie in one piece (`compact_triangles.h`), and what the wind or a skin bends is not among them (`kNoEntries`; book, "Lighter triangles"); how many are placed hardly matters. Things placed many times are one node with `EXT_mesh_gpu_instancing`, and our own `_SLOPE` and `_LEAN` (`model_places.*`).
+- **A world out of several files** (book, "A world out of several files"): `--model <world.txt>`, lines `place <file> x y z [yaw]`, at most 64 within 4 km. The first is the home and stands at 0 0 0: only what moves in it moves, and only its `people.txt`, `steam.txt`, `particles.txt` count. Joined in memory (`world_file.*`), each picture, material and mesh once.
+  Never committed: `make_land world <folder>` writes the land with sites for quarters, the roads to them and `walk.txt`, `drive.txt`, `flight.txt`; `make_town --world <lane> <town> <folder> <number>` writes a quarter; `show` does both into `assets/made/world`, the tests into `<build>/world`. How a quarter ends in gravel and grass: `tools/land/world.cpp`, checked by `check_world` (`--catch <damage>`).
+  To look at a change without the card: `preview_model <world.txt> ...`. `python tools/measure/world.py now=<folder>`: time, slowest frame and memory on those three ways.
+- **Lamps by day** (book, "Choosing lamps"): real-time paths ask seldom, 1 in 16 at least, for a lamp where all lamps together bring next to nothing beside daylight (`light_noticed`, `asks_for_lamp`), and what is found counts as many times more. `--set rt_seldom_lamps` (1; 0 always, more: seldom at brighter places). By night nothing changes, not a bit. Mistake 851. Tests: `realtime_*_seldom*`.
 - **Wind over land** (book, "Wind over land"): `--set wind=1`, `breeze` (0.8) how hard. `"extras": {"sways": x}` at a node: it leans; `{"windy": 1}` (grass), 2 (tree) or 3 (conifer) at a mesh: it is bent once for all its places (`sway.*`, `gust.slang`, `sway.slang`, `bend.slang`), half of the triangles in each frame
   (`wind_turns`). Swaying instances stand between those that rest and those that move. Leaves of a tree turn on their stalks: each must begin with the end of its stalk, then its tip (`leaf_corners`); trunks and boughs follow a gust later (`swing_at`). Where nothing but the wind moves things, the top level is only refitted. Mistakes 530-535, 700-703. Tests: `sway`, `wind_gpu_*`, `wind_cats_*` (with things that have joints). Their structures are built once and then only refitted (`accel_bend_work`). The gust of `wind.*` (lane) is another one.
 - **Light through leaves, things without a skin** (book, "Light through leaves"): `KHR_materials_diffuse_transmission` and `KHR_materials_specular` with factor 0 in the glTF file (`leaves.slang`, `leaf_side` in `pbr.slang`), in all renderers. Mistakes 536-539. Thin cloth is the same: `thin(material, share)` in `tools/model_file.h`, 0.25 to 0.35 (umbrellas, awnings, washing); the scene checks know which names must have it (`check_cloth`, `--catch lids`, `ghost`).
@@ -626,6 +631,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/particles.*`, `flames.slang`, `sparks.slang`, `wind.*` | Fire, sparks and failing signs over the finished picture, and as lamps; gusts |
 | `src/base/sway.*`, `gust.slang`, `bend.slang` | Wind over land: things that lean by their matrix, shared meshes that are bent |
 | `src/base/model_places.*` | A node that places its mesh many times |
+| `src/base/world_file.*`, `tools/land/world.cpp`, `tools/check_world.cpp` | Several models as one world; the sites, roads and rims for quarters of the town in the land; a check of where the town ends |
 | `src/base/rain.*`, `rain_map.*`, `rain_rings.slang` | Rain, where it falls, rings on puddles, splashes |
 | `src/base/pane_drops.*`, `pane_water.slang`, `drips.*` | Rain on window panes; water that drips from edges |
 | `src/base/rain_rooms.*` | Which squares under a roof a gust can reach; used once, by `rain_map_build` |

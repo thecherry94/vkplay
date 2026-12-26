@@ -194,7 +194,9 @@ void covers()
 {
     const auto color = [](vec2 at) {
         const vec3 meadow = vec3(0.120f, 0.170f, 0.050f) * (1 + 0.30f * fbm2(at / 30.0f, 0, 0, 5, 103) + 0.18f * fbm2(at / 6.0f, 0, 0, 3, 104));
-        return glm::mix(glm::mix(meadow, field_color(at), ramp(-1, -4, inside_meadow(at))), vec3(0.032f, 0.052f, 0.014f), wooded(at));
+        const vec3 land = glm::mix(glm::mix(meadow, field_color(at), ramp(-1, -4, inside_meadow(at))), vec3(0.032f, 0.052f, 0.014f), wooded(at));
+        const float road = beside_roads(at, 5);
+        return road > 4.1f ? land : glm::mix(land, meadow, ramp(3.4f, 2.4f, road + 0.6f * noise2(at / 3.0f, 0, 0, 907)));       // a verge on both sides of a road
     };
     for (const auto& [name, wide, size] : {std::tuple{"land_near.jpg", kNearCover, 4096}, {"land_far.jpg", kFarCover, 2048}}) {
         std::vector<vec3> colors(static_cast<size_t>(size) * size);
@@ -263,12 +265,12 @@ void materials(bool of_a_tree)
                        {.name = "birch bark", .roughness = 0.8f, .base = "land_birch.jpg"},
                        {.name = "leaves", .roughness = 0.46f, .base = "land_leaves.jpg", .both_sides = true, .leaf = 0.55f, .leaf_tint = kThroughLeaves},
                        {.name = "far leaves", .roughness = 0.85f, .base = "land_leaves.jpg", .both_sides = true, .leaf = 0.55f, .leaf_tint = kThroughLeaves},
-                       {.name = "soil", .roughness = 0.95f, .base = "land_soil.jpg", .normal = "land_soil_n.jpg"},
+                       {.name = "soil", .roughness = 0.95f, .base = "land_soil.jpg", .normal = "land_soil_n.jpg", .bare = true},
                        {.name = "meadow", .roughness = 0.52f, .base = "land_meadow.png", .both_sides = true, .leaf = 0.55f, .leaf_tint = {1.28f, 1.15f, 0.62f}},      // straw in it as well, which would glow orange
                        {.name = "crops", .roughness = 0.55f, .base = "land_crops.png", .both_sides = true, .leaf = 0.5f, .leaf_tint = kThroughLeaves},
                        {.name = "track", .roughness = 0.95f, .base = "land_track.jpg", .normal = "land_track_n.jpg"},
-                       {.name = "field soil", .roughness = 0.95f, .base = "land_field.jpg", .normal = "land_field_n.jpg"},
-                       {.name = "cut grass", .roughness = 0.9f, .base = "land_cut.jpg", .normal = "land_cut_n.jpg"},
+                       {.name = "field soil", .roughness = 0.95f, .base = "land_field.jpg", .normal = "land_field_n.jpg", .bare = true},
+                       {.name = "cut grass", .roughness = 0.9f, .base = "land_cut.jpg", .normal = "land_cut_n.jpg", .bare = true},
                        {.name = "pebbles", .roughness = 0.82f, .base = "land_pebbles.jpg", .normal = "land_pebbles_n.jpg"},
                        {.name = "clods", .roughness = 0.95f, .base = "land_field.jpg", .normal = "land_field_n.jpg"},
                        {.name = "rock", .roughness = 0.88f, .base = "land_rock.jpg", .normal = "land_rock_n.jpg"},
@@ -281,7 +283,10 @@ void materials(bool of_a_tree)
                        {.name = "boards", .roughness = 0.9f, .base = "land_boards.jpg"},
                        {.name = "frame", .color = vec3(0.72f), .roughness = 0.6f},
                        {.name = "window", .color = vec3(0.020f, 0.024f, 0.028f), .roughness = 0.12f},
-                       {.name = "asphalt", .color = vec3(0.115f, 0.112f, 0.108f), .roughness = 0.92f},
+                       {.name = "road", .roughness = 0.90f, .base = "land_road.jpg", .normal = "land_road_n.jpg"},
+                       {.name = "road patch", .roughness = 0.86f, .base = "land_road_patch.jpg", .normal = "land_road_patch_n.jpg"},
+                       {.name = "bitumen", .color = vec3(0.026f, 0.025f, 0.025f), .roughness = 0.85f},
+                       {.name = "crack", .color = vec3(0.022f, 0.020f, 0.018f)},
                        {.name = "water", .color = vec3(0.020f, 0.028f, 0.018f), .roughness = 0.08f},
                        {.name = "hay", .color = vec3(0.42f, 0.33f, 0.155f)},
                        {.name = "near cover", .base = "land_near.jpg", .bare = true},
@@ -293,11 +298,12 @@ void materials(bool of_a_tree)
 }
 
 // all: also those that a single tree does not need. Side by side, the slowest first.
-bool write_pictures(const std::filesystem::path& out, bool all)
+bool write_pictures(const std::filesystem::path& out, bool all, bool world)
 {
     paint_into(out);
     std::vector<std::function<void()>> pictures = {soil_floor, [] { leaves("land_leaves.jpg"); }, bark, birch_bark};
-    if (all) pictures.insert(pictures.begin(), {covers, track_floor, field_floor, cut_floor, pebble_faces, rock_faces, house_pictures, [] { meadow_colours("land_meadow.png"); }, [] { crop_colours("land_crops.png"); }});
+    if (all) pictures.insert(pictures.begin(), {covers, road_floor, track_floor, field_floor, cut_floor, pebble_faces, rock_faces, house_pictures, [] { meadow_colours("land_meadow.png"); }, [] { crop_colours("land_crops.png"); }});
+    if (world) pictures.push_back(gravel_floor);
     share_work(static_cast<uint32_t>(pictures.size()), work_threads(), [&](uint32_t i) { pictures[i](); });
     return paint_ok();
 }

@@ -50,6 +50,8 @@ add_library(vkplay_base STATIC
     mesh_gpu.cpp
     model.cpp
     model_copies.cpp
+    world_file.cpp
+    texture_wishes.cpp
     model_data.cpp
     model_places.cpp
     sway.cpp
@@ -284,6 +286,14 @@ add_test(NAME sway COMMAND test_sway ${TEST_OUT}/runs/sway)
 add_executable(test_model_places tests/test_model_places.cpp)
 target_link_libraries(test_model_places PRIVATE vkplay_base)
 add_test(NAME model_places COMMAND test_model_places ${TEST_OUT}/runs/model_places)
+
+add_executable(test_world_file tests/test_world_file.cpp)
+target_link_libraries(test_world_file PRIVATE vkplay_base)
+add_test(NAME world_file COMMAND test_world_file ${CMAKE_CURRENT_BINARY_DIR}/world_file_test)
+
+add_executable(test_texture_wishes tests/test_texture_wishes.cpp)
+target_link_libraries(test_texture_wishes PRIVATE vkplay_base)
+add_test(NAME texture_wishes COMMAND test_texture_wishes)
 
 add_executable(test_model_copies tests/test_model_copies.cpp)
 target_link_libraries(test_model_copies PRIVATE vkplay_base)

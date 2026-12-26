@@ -493,6 +493,8 @@ bool create_device(const GpuDesc& desc, Gpu& gpu)
     VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR stats;
     if (desc.shader_stats) features.pNext = add_shader_stats(gpu, stats, extensions, features.pNext);
     log_info("opacity micromaps: {}", gpu.micromaps ? "available" : "not available");
+    gpu.memory_budget = has_extension(gpu.physical, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
+    if (gpu.memory_budget) extensions.push_back(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
     if (desc.present) extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
     if (gpu.present_wait) {
         extensions.push_back(VK_KHR_PRESENT_ID_EXTENSION_NAME);
@@ -542,7 +544,7 @@ bool create_allocator(Gpu& gpu)
 {
     // book-begin: allocator
     VmaAllocatorCreateInfo info = {
-        .flags = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT,
+        .flags = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT | (gpu.memory_budget ? VmaAllocatorCreateFlags(VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT) : 0u),
         .physicalDevice = gpu.physical,
         .device = gpu.device,
         .instance = gpu.instance,
@@ -572,6 +574,22 @@ bool gpu_create(const GpuDesc& desc, Gpu& out)
     }
     gpu_destroy(out);
     return false;
+}
+
+GpuMemory gpu_memory(const Gpu& gpu)
+{
+    const VkPhysicalDeviceMemoryProperties* memory = nullptr;
+    vmaGetMemoryProperties(gpu.allocator, &memory);
+    VmaBudget budgets[VK_MAX_MEMORY_HEAPS] = {};
+    vmaGetHeapBudgets(gpu.allocator, budgets);
+    GpuMemory all;
+    for (uint32_t i = 0; i < memory->memoryHeapCount; ++i) {
+        if (!(memory->memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)) continue;
+        all.taken += budgets[i].usage;
+        all.allowed += budgets[i].budget;
+        all.size += memory->memoryHeaps[i].size;
+    }
+    return all;
 }
 
 void gpu_destroy(Gpu& gpu)

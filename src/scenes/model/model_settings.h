@@ -106,7 +106,7 @@ struct ModelSettings {
     // Only before the scene is created: how it is made.
     bool compress_textures = true;
     std::optional<bool> impatient;             // show new textures before they are compressed; if nobody has said, only in a window
-    ShareTriangles share_triangles = ShareTriangles::IfMany;
+    ShareTriangles share_triangles = ShareTriangles::IfFew;
     bool round = true;                         // the sun sees round things of few triangles as round (roundness.h)
     bool people = false;                       // whoever people.txt beside the model puts into the streets
     uint32_t copies = 1;                       // the model so many times beside each other
@@ -120,6 +120,7 @@ struct ModelSettings {
     bool choose_lights = true;  // choose lamps on purpose, not only find them by chance
     std::optional<bool> light_regions;         // from a table of the region one stands in
     bool by_region() const { return light_regions.value_or(renderer == 2); }   // the reference stays simple
+    float seldom_lamps = 1;     // where lamps are nothing beside daylight, real-time paths seldom ask for one (light_noticed); 0: always, 1e6: seldom nearly everywhere, for tests
     // The reference.
     int bounces = 8, samples_per_frame = 1;
     int samples = 0;            // per pixel, then stop; 0: 64 in a screenshot, no end in a window

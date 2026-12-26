@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Opens one of our own scenes in a window: the same as show.ps1, with the same
 # words and settings (the test show_scripts_agree compares them). Runs inside
-# the container; from outside: scripts/dev.sh show [dry|dusk|flight|still|court|court-dusk|town|town-day|land]
+# the container; from outside: scripts/dev.sh show [dry|dusk|flight|still|court|court-dusk|town|town-day|land|world]
 # One walks there (W A S D, Shift runs, Space jumps, C kneels); F switches to flying.
 set -eu
 cd "$(dirname "$0")/.."
 
 scene=lane
-case "${1:-}" in lane | dry | dusk | flight | still | court | court-dusk | town | town-day | land) scene=$1; shift ;; esac
+case "${1:-}" in lane | dry | dusk | flight | still | court | court-dusk | town | town-day | land | world) scene=$1; shift ;; esac
 
 # One path per pixel, cleaned up and enlarged by Ray Reconstruction from a quarter of the pixels (quality=3): in a
 # blind test nobody could tell it from quality=1, and it takes two thirds of the time. Without
@@ -28,6 +28,19 @@ elif [ "$scene" = land ]; then
     build/linux-release/make_land fresh "$folder"
     options+=(--model "$folder/land.gltf" --flight "$folder/walk.txt" --set time_of_day=15.5 --set day_of_year=170 --set day_speed=0
         --set clouds=0.3 --set haze=0.2 --set cloud_shadows=1 --set wind=1 --set exposure=1 --set auto_exposure=1)
+elif [ "$scene" = world ]; then
+    # Three quarters of the town in the open land, each a file of its own: from the lane one walks out into the meadow. Made here as well.
+    folder=assets/made/world
+    build/linux-release/make_land world "$folder"
+    lane=assets/models/night_alley/night_alley_walker.gltf
+    person=assets/downloaded/night_alley_person/night_alley_person.gltf
+    world=$folder/world.txt
+    [ -f "$person" ] && lane=$person && world=$folder/world_person.txt
+    build/linux-release/make_town --world "$lane" assets/models/town "$folder" 1
+    for number in 2 3; do build/linux-release/make_town --world assets/models/night_alley/night_alley.gltf assets/models/town "$folder" "$number"; done
+    options+=(--model "$world" --flight "$folder/walk.txt" --set time_of_day=15.5 --set day_of_year=170 --set day_speed=0
+        --set clouds=0.3 --set haze=0.2 --set cloud_shadows=1 --set wind=1 --set exposure=1 --set auto_exposure=1
+        --set bloom=0.05 --set steam=1 --set particles=1 --set people=1)
 elif [ "$scene" = town ] || [ "$scene" = town-day ]; then
     folder=assets/models/town
     model=$folder/town.gltf
