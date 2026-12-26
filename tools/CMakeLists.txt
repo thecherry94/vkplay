@@ -228,6 +228,11 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
         add_test(NAME world_quarter_${number}_is_made COMMAND make_town --world ${lanes}/${lane}.gltf ${CMAKE_SOURCE_DIR}/assets/models/town ${world} ${number})
         set_tests_properties(world_quarter_${number}_is_made PROPERTIES FIXTURES_SETUP world FIXTURES_REQUIRED world_land)
     endforeach()
+    # Whoever walks there has room to go round somebody: the map that people.txt names came along.
+    foreach(file people.txt free_ground.png)
+        add_test(NAME world_has_${file} COMMAND ${CMAKE_COMMAND} -E compare_files ${CMAKE_SOURCE_DIR}/assets/models/town/${file} ${world}/${file})
+        set_tests_properties(world_has_${file} PROPERTIES FIXTURES_REQUIRED "world;world_land")
+    endforeach()
     add_test(NAME world_edge COMMAND check_world ${world}/world.txt)
     # The road deeper than the street, no gravel, gravel with a straight border, something in the way, kerbs that end as if sawn off.
     foreach(damage sunk bare straight blocked kerb)
