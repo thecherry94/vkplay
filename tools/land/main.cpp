@@ -13,6 +13,7 @@
 #include <exception>
 #include <filesystem>
 #include <string>
+#include <thread>
 
 namespace {
 
@@ -33,6 +34,28 @@ bool make(const fs::path& dir)
     const ModelFile& f = land::file();
     std::printf("%zu triangles stored, %zu shown; %d meshes, %d objects\n", f.triangles_stored, f.triangles_shown, f.mesh_count, f.node_count);
     return f.write(dir, "land", "make_land") && land::write_poses(dir);
+}
+
+// With its pictures, which are painted meanwhile: neither needs anything of the other.
+bool make_all(const fs::path& dir)
+{
+    bool painted = false;
+    std::thread painter([&] {
+        try {
+            painted = land::write_pictures(dir / "textures", true);
+        } catch (const std::exception& e) {     // a folder that cannot be written, or no memory
+            std::printf("make_land: %s\n", e.what());
+        }
+    });
+    bool built = false;
+    try {
+        built = make(dir);
+    } catch (...) {
+        painter.join();
+        throw;
+    }
+    painter.join();
+    return painted && built;
 }
 
 // Whether there is a land that this very program, or a later one, has written.
@@ -59,7 +82,7 @@ bool freshen(const fs::path& dir)
     half += ".half";
     fs::remove_all(half);
     fs::create_directories(half / "textures");
-    if (!land::write_pictures(half / "textures", true) || !make(half)) return false;
+    if (!make_all(half)) return false;
     fs::remove_all(dir);
     fs::rename(half, dir);
     return true;
@@ -78,8 +101,8 @@ int run(int argc, char** argv)
     }
     const fs::path dir = argv[trial ? 3 : patch ? 2 : 1];
     fs::create_directories(dir / "textures");
-    if (trial || patch || pictures) if (!land::write_pictures(dir / "textures", !one_tree)) return 1;
-    if (!trial && !patch) return make(dir) ? 0 : 1;
+    if (!trial && !patch) return (pictures ? make_all(dir) : make(dir)) ? 0 : 1;
+    if (!land::write_pictures(dir / "textures", !one_tree)) return 1;
     land::materials(one_tree);
     return (patch ? land::write_patch(dir) : one_tree ? land::write_tree(argv[2], dir) : land::write_trial(argv[2], dir)) ? 0 : 1;
 }

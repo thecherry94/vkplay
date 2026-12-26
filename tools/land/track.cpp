@@ -164,7 +164,8 @@ void track()
     for (uint64_t i = 0; i < 6; ++i) straws.push_back(f.mesh("straw", {{"meadow", strewn(i, 9, i < 3 ? 1 : 4, 0.22f)}}));
     Rng rng(25);
     Taken taken;
-    const float end = track_length();
+    float end = track_length();             // where the asphalt of the road begins
+    for (vec2 way; end > 0 && beside_roads(on_track(end, way), 9) < 0.15f;) end -= 0.1f;
     // book-begin: stones
     size_t lie = 0;
     for (float along = kBegins; along < end; along += (along < kFineTo ? 0.026f : 0.20f)) {

@@ -120,6 +120,14 @@ MeshData crop(Crop kind, float size, uint64_t seed, float density, vec2 gap)
             for (int i = 0; i < n; ++i) plant(vec3(((static_cast<float>(i) + rng.unit()) / static_cast<float>(n) - 0.5f) * size, 0, z + rng.in(-strays, strays)));
         }
     };
+    if (density < 0.1f && kind <= Crop::Wheat && kind >= Crop::Barley) {
+        // So few stalks let the sun in between them, and the field would shine yellow beside its denser neighbour. What a dense one hides is this: leaves in the shade of others.
+        constexpr int kCells = 8;
+        std::vector<Vertex> shade;
+        for (int j = 0; j <= kCells; ++j) for (int i = 0; i <= kCells; ++i) shade.push_back({{size * (static_cast<float>(i) / kCells - 0.5f), 0.47f + 0.05f * noise2({static_cast<float>(i) * 0.7f, static_cast<float>(j) * 0.7f}, 0, 0, 908), size * (static_cast<float>(j) / kCells - 0.5f)}, {0, 1, 0}, swatch(WheatStem, 0)});
+        m.vertices = shade;
+        for (uint32_t j = 0; j < kCells; ++j) for (uint32_t i = 0; i < kCells; ++i) { const uint32_t a = j * (kCells + 1) + i, c = a + kCells + 1; m.indices.insert(m.indices.end(), {a, c, c + 1, a, c + 1, a + 1}); }
+    }
     switch (kind) {
         case Crop::Wheat: in_rows(0.125f, 330, 0.022f, [&](vec3 at) { corn(m, rng, at, false, wider, simple); }); break;
         case Crop::Barley: in_rows(0.125f, 330, 0.022f, [&](vec3 at) { corn(m, rng, at, true, wider, simple); }); break;
@@ -205,7 +213,7 @@ void crops()
             stand("crop", number, on_slope(at, size, yaw + half_turn, tall), rows_of_corn ? 0.5f : 0.3f);
         };
         const float most = sizes[2];
-        const auto may_be = [](vec2 at) { return (at.x > -290 && at.x < 60 && at.y > -1050 && at.y < -190) || from_walked_roads(at) < kFieldsReach / 2.5f + 9; };       // where any of it can be, quickly asked
+        const auto may_be = [](vec2 at) { return (at.x > -290 && at.x < 60 && at.y > -1050 && at.y < -190) || from_walked_roads(at) < 54; };       // where any of it can be, quickly asked
         for (float v = -1300; v < 300; v += most) for (float u = -900; u < 500; u += most) if (const vec2 at = rows * (u + most / 2) + over * (v + most / 2); may_be(at) && from_ways(at) < kFieldsReach + 1.2f * most) fill(fill, 2, {u, v});
         // Along ways where somebody walks a row of its own, that follows them: the farmer turns there, and no field ends in steps.
         const auto hem = [&](vec2 at, vec2 way) {
