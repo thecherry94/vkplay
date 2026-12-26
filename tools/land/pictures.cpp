@@ -293,11 +293,12 @@ void materials(bool of_a_tree)
 }
 
 // all: also those that a single tree does not need. Side by side, the slowest first.
-bool write_pictures(const std::filesystem::path& out, bool all)
+bool write_pictures(const std::filesystem::path& out, bool all, bool world)
 {
     paint_into(out);
     std::vector<std::function<void()>> pictures = {soil_floor, [] { leaves("land_leaves.jpg"); }, bark, birch_bark};
     if (all) pictures.insert(pictures.begin(), {covers, track_floor, field_floor, cut_floor, pebble_faces, rock_faces, house_pictures, [] { meadow_colours("land_meadow.png"); }, [] { crop_colours("land_crops.png"); }});
+    if (world) pictures.push_back(gravel_floor);
     share_work(static_cast<uint32_t>(pictures.size()), work_threads(), [&](uint32_t i) { pictures[i](); });
     return paint_ok();
 }

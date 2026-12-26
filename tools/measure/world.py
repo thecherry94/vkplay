@@ -51,6 +51,7 @@ def main():
     asked = parser.parse_args()
     if not (WORLD / "world.txt").exists():
         sys.exit(f"there is no world in {WORLD}: scripts/show.sh world makes it")
+    asked.out = asked.out.resolve()          # the program runs in there
     asked.out.mkdir(parents=True, exist_ok=True)
     for way in asked.way:
         rounds = [{v.name: run(v, way, asked.frames or FRAMES[way], asked.out) for v in (asked.versions if r % 2 == 0 else asked.versions[::-1])} for r in range(asked.rounds)]

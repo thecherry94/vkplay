@@ -205,7 +205,7 @@ void crops()
             stand("crop", number, on_slope(at, size, yaw + half_turn, tall), rows_of_corn ? 0.5f : 0.3f);
         };
         const float most = sizes[2];
-        const auto may_be = [](vec2 at) { return at.x > -290 && at.x < 60 && at.y > -1050 && at.y < -190; };       // where any of it can be, quickly asked
+        const auto may_be = [](vec2 at) { return at.x > -290 && at.x < (from_site_roads(at) < 100 ? 220 : 60) && at.y > -1050 && at.y < -190; };       // where any of it can be, quickly asked
         for (float v = -1300; v < 300; v += most) for (float u = -900; u < 500; u += most) if (const vec2 at = rows * (u + most / 2) + over * (v + most / 2); may_be(at) && from_ways(at) < kFieldsReach + 1.2f * most) fill(fill, 2, {u, v});
         if (maize) return;
         // Rows of hay, a rake's breadth from one to the next.

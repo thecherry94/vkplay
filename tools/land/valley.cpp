@@ -141,10 +141,12 @@ float beside_road(vec2 at)
 
 }   // namespace
 
+const std::vector<vec2>& valley_road() { return road(); }
+
 bool clear_of_houses(vec2 at, float margin)
 {
     if (glm::distance(at, kHamlet) < 400) for (const Standing& h : houses()) if (glm::distance(at, h.at) < h.reach + margin) return false;
-    return beside_road(at) > 2.6f + margin;
+    return beside_road(at) > 2.6f + margin && clear_of_sites(at, margin);
 }
 
 void valley()
@@ -172,6 +174,7 @@ void valley()
     }
 
     f.object("road", {{"asphalt", strip(road(), 4.8f, 6, 2.5f, [](vec2 p, float s) { return mesh_height(p) + 0.10f - 0.03f * std::abs(s); })}});
+    site_roads();
     float gone = 0, next = 0;
     for (size_t i = 0; i + 1 < road().size(); ++i) {
         const vec2 a = road()[i], way = road()[i + 1] - a;

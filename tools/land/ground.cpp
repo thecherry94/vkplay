@@ -37,6 +37,7 @@ struct Grid {
     std::vector<float> height;
     Grid()
     {
+        site_lines(xs, zs);
         for (float z : zs) {
             for (float x : xs) {
                 const float side = std::abs(beside_track({x, z}).across);
@@ -123,7 +124,7 @@ float from_ways(vec2 at)
     const vec2 border = kCorner - kLookout;
     const float beside = glm::distance(at, kLookout + border * std::clamp(glm::dot(at - kLookout, border) / glm::dot(border, border), 0.0f, 1.0f));
     const float track = std::abs(beside_track(at).across) * glm::mix(1.0f, 2.5f, ramp(0, -30, inside_meadow(at))) + 2 * std::max(at.y - 100, 0.0f);
-    return std::min(track, 1.5f * beside);
+    return std::min({track, 1.5f * beside, 1.5f * from_site_roads(at)});
 }
 
 // Without the ruts: what plants stand on.
@@ -131,7 +132,7 @@ float ground_height(vec2 at)
 {
     static const float base = carved_height(kPlace);
     const float small = 0.75f * noise2(at / 31.0f, 0, 0, 51) + 0.22f * noise2(at / 9.0f, 0, 0, 52) + 0.05f * noise2(at / 2.6f, 0, 0, 53);
-    return carved_height(kPlace + at) - base + small * ramp(500, 250, glm::length(at));
+    return with_sites(at, carved_height(kPlace + at) - base + small * ramp(500, 250, glm::length(at)));
 }
 
 // Where the grid is coarse the track lies on it like a low dam, and its ruts are less deep.
@@ -197,7 +198,7 @@ void grounds()
 {
     // Its pictures are laid on from above, that of the track along the track.
     const auto level = [](vec3 n, vec3 way, float side) { return glm::vec4(glm::normalize(way - n * glm::dot(n, way)), side); };
-    for (const char* material : {"soil", "cut grass", "field soil"}) file().tangents[material] = [level](const Vertex& v) { return level(v.normal, {1, 0, 0}, 1); };
+    for (const char* material : {"soil", "cut grass", "field soil", "gravel"}) file().tangents[material] = [level](const Vertex& v) { return level(v.normal, {1, 0, 0}, 1); };
     file().tangents["track"] = [level](const Vertex& v) {
         vec2 way;
         on_track(v.uv.y * kTrackRepeats, way);

@@ -360,7 +360,7 @@ void far_town()
 {
     tower();
     // Hills all round, a few hundred metres off, so that the world has no edge.
-    file().object("hills", {{"far roofs", finish(sheet(96, 5, [](float u, float v) {
+    if (!in_a_world) file().object("hills", {{"far roofs", finish(sheet(96, 5, [](float u, float v) {
         const float a = u * 2 * kPi, wide = 330 + 90 * v, ridge = 34 + 22 * noise2({u * 9, 1.5f}, 9, 0, 891) + 9 * noise2({u * 31, 4.5f}, 31, 0, 892);
         return vec3(22 + wide * std::cos(a), -2 + ridge * std::sin(v * kPi / 2), -90 + wide * std::sin(a));
     }, [](float u, float v) { return vec2(u * 40, v * 4); }), 80)}});
@@ -373,8 +373,11 @@ void far_town()
             const float up = 1 + 0.10f * static_cast<float>(ring) + (dice.unit() < 0.04f ? 1.0f : 0.0f), dx = dice.in(-1, 1), dz = dice.in(-1, 1);
             file().node("far block", far_block(variant), at(x + dx, -0.1f, z + dz) * turn_y(90.0f * static_cast<float>(dice.next() % 4)) * glm::scale(mat4(1), vec3(1, up, 1)));
         };
-        for (float x = low.x; x <= high.x; x += dice.in(13, 17)) put_block(x, low.y), put_block(x, high.y);
-        for (float z = low.y + 14; z <= high.y - 14; z += dice.in(13, 17)) put_block(low.x, z), put_block(high.x, z);
+        for (float x = low.x; x <= high.x; x += dice.in(13, 17)) {
+            put_block(x, low.y);
+            if (!in_a_world) put_block(x, high.y);          // there somebody walks out into the land
+        }
+        for (float z = low.y + 14; z <= (in_a_world ? 30.0f : high.y - 14); z += dice.in(13, 17)) put_block(low.x, z), put_block(high.x, z);
     }
 }
 

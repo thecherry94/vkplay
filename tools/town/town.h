@@ -44,6 +44,7 @@ using glm::mat4, glm::vec2, glm::vec3;
 
 inline ModelFile& file() { return alley::file; }
 extern Rng dice;                                    // decides about the town; parts use alley::rng
+extern bool in_a_world;                             // stands on a land that is another model (make_town --world): no hills, no ground to the horizon, and the southern street leads out
 
 // The plan. Streets are named from house to house.
 inline constexpr float kPave = 0.112f;              // how high one stands beside a street, as in the lane

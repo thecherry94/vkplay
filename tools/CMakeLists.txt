@@ -52,7 +52,7 @@ add_executable(make_town town/main.cpp town/shapes.cpp town/pictures.cpp town/wi
 target_link_libraries(make_town PRIVATE vkplay_base stb)
 
 # The land: a meadow, trees, hills. Not in Git; scripts/show.sh and the tests have it made.
-add_executable(make_land land/main.cpp land/shapes.cpp land/trees.cpp land/meadow.cpp land/clumps.cpp land/crops.cpp land/track.cpp land/canvas.cpp land/floors.cpp land/pictures.cpp land/relief.cpp land/ground.cpp land/fields.cpp land/places.cpp land/woods.cpp land/valley.cpp land/trial.cpp model_file.cpp mesh_builder.cpp paint.cpp)
+add_executable(make_land land/main.cpp land/shapes.cpp land/trees.cpp land/meadow.cpp land/clumps.cpp land/crops.cpp land/track.cpp land/canvas.cpp land/floors.cpp land/pictures.cpp land/relief.cpp land/ground.cpp land/fields.cpp land/places.cpp land/woods.cpp land/valley.cpp land/world.cpp land/trial.cpp model_file.cpp mesh_builder.cpp paint.cpp)
 target_link_libraries(make_land PRIVATE vkplay_base stb)
 
 add_executable(check_land check_land.cpp scene_checks.cpp mesh_builder.cpp ray_scene.cpp)
@@ -185,6 +185,34 @@ add_dependencies(test_world_rays base_shaders)
 
 add_executable(preview_model preview_model.cpp ray_scene.cpp)
 target_link_libraries(preview_model PRIVATE vkplay_base)
+target_compile_definitions(preview_model PRIVATE VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")
+
+# A world out of several files: three quarters of the town in the land. Made here, never committed. What the check looks at is where the town ends.
+add_executable(check_world check_world.cpp ray_scene.cpp)
+target_link_libraries(check_world PRIVATE vkplay_base)
+target_compile_definitions(check_world PRIVATE VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")
+if(CMAKE_BUILD_TYPE STREQUAL "Release")
+    set(world ${CMAKE_BINARY_DIR}/world)
+    set(lanes ${CMAKE_SOURCE_DIR}/assets/models/night_alley)
+    file(MAKE_DIRECTORY ${TEST_OUT}/runs/world)
+    add_test(NAME world_land_is_made COMMAND make_land world ${world})
+    set_tests_properties(world_land_is_made PROPERTIES FIXTURES_SETUP world_land PROCESSORS 8 TIMEOUT 300)
+    foreach(number 1 2 3)
+        set(lane night_alley)
+        if(number EQUAL 1)
+            set(lane night_alley_walker)
+        endif()
+        add_test(NAME world_quarter_${number}_is_made COMMAND make_town --world ${lanes}/${lane}.gltf ${CMAKE_SOURCE_DIR}/assets/models/town ${world} ${number})
+        set_tests_properties(world_quarter_${number}_is_made PROPERTIES FIXTURES_SETUP world FIXTURES_REQUIRED world_land)
+    endforeach()
+    add_test(NAME world_edge COMMAND check_world ${world}/world.txt)
+    # The road deeper than the street, no gravel, gravel with a straight border, something in the way, kerbs that end as if sawn off.
+    foreach(damage sunk bare straight blocked kerb)
+        add_test(NAME world_check_catches_${damage} COMMAND check_world ${world}/world.txt --catch ${damage})
+        list(APPEND world_checks world_check_catches_${damage})
+    endforeach()
+    set_tests_properties(world_edge ${world_checks} PROPERTIES FIXTURES_REQUIRED "world;world_land" WORKING_DIRECTORY ${TEST_OUT}/runs/world PROCESSORS 2 TIMEOUT 120)
+endif()
 
 add_executable(check_showcase check_showcase.cpp scene_checks.cpp mesh_builder.cpp ray_scene.cpp)
 target_link_libraries(check_showcase PRIVATE vkplay_base)

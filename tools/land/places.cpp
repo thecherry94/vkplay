@@ -149,6 +149,7 @@ void meadow()
         const float inside = inside_meadow(at);
         if (inside > 0.4f * size) return true;
         if (from_ways(at) > kFieldsReach || wooded(at) > 0.05f || !clear_of_houses(at, 0.7f * size)) return false;
+        if (from_sites(at) < 15 || from_site_roads(at) < 5.5f) return size < 3;       // around a town nobody sows up to the houses
         const Acre acre = field_at(at);
         return acre.crop == Crop::Meadow ? acre.edge > 0.8f * size - 0.8f : size < 2 && acre.edge < 1.2f;        // between two fields grass grows
     });

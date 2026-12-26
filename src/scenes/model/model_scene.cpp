@@ -273,7 +273,8 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     fast_built_ = {true, true, fast_worth_it(gpu.rays_before_ada)};   // all of it can still be made
 
     std::filesystem::path file;
-    if (!opening_find(init.model, init.assets, file)) return false;
+    WorldFile world;                      // empty: a model by itself
+    if (!opening_find(init.model, init.assets, file, world)) return false;
     sky_.photograph = init.environment;
     if (settings_.night && !sky_.photograph.empty()) log_info("night=1 is ignored: the photograph is the surroundings");
     if (settings_.time_of_day >= 0.0f && !sky_.photograph.empty()) log_info("time_of_day is ignored: the photograph is the surroundings");
@@ -284,7 +285,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     if (!texture_table_create(gpu, table_) || !create_passes(gpu, init.target_format, file)) return false;
     if (in_day()) opening.day = std::async(std::launch::async, day_make, day_wanted(sky_, settings_, rains()));
     if (wanted_images().enlarging.kind == UpscalerKind::RayReconstruction) opening_start_reconstruction(opening, gpu);
-    if (!opening_read(opening, gpu, file, settings_, init.interactive)) return false;
+    if (!opening_read(opening, gpu, world, file, settings_, init.interactive)) return false;
     opening.tell("handing it to the graphics card");
 
     air_.flickers = flickers_of(air_.particles.lines, opening.data);

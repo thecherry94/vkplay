@@ -13,6 +13,7 @@
 namespace town {
 
 Rng dice(2412);
+bool in_a_world = false;
 
 MeshData cuboid(vec3 size, float uv)
 {
