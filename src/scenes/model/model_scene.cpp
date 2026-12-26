@@ -1160,7 +1160,7 @@ void ModelScene::destroy(Gpu& gpu)
                  facts.late, facts.thoughts, facts.most_late, model_.textures.size(), static_cast<double>(facts.bytes) / 1048576, facts.longest_thought, facts.longest_frame, facts.longest_at);
         const GpuMemory memory = gpu_memory(gpu);
         log_info("textures and all else: {} MiB of the card are held, {} of them in use", memory.blocks >> 20, memory.used >> 20);
-        stream_->destroy(gpu, model_.textures);
+        stream_->destroy(gpu);
         stream_.reset();
     }
     enlarging_destroy(gpu, enlarging_);     // NVIDIA's library goes before everything it was handed

@@ -87,7 +87,7 @@ public:
     // From any thread: this texture, which was shown uncompressed (TextureFinisher), is in the cache now.
     void now_cached(uint32_t texture, const std::string& key, TextureFormat format);
     bool patient() const { return settings_.patient; }
-    void destroy(Gpu& gpu, std::vector<GpuImage>& images);      // the card is idle. The images go too: they lie in the stream's memory
+    void destroy(Gpu& gpu);                         // the card is idle
     ~TextureStream() { stop(); }
 
     struct Facts {
@@ -135,7 +135,6 @@ private:
     Settings settings_;
     std::vector<StreamedTexture> textures_;         // key and format may change (now_cached), before anybody is told to fetch it; all else never does after create
     std::vector<float> sizes_;
-    VmaPool pool_ = VK_NULL_HANDLE;                 // the memory for what is fetched, in small blocks
     TextureSpots spots_;
     // Only the thread that draws:
     std::vector<uint32_t> packed_sizes_;            // GpuMaterial::texture_sizes of each material

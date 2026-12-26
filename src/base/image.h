@@ -22,7 +22,6 @@ struct ImageDesc {
     VkImageUsageFlags usage = 0;
     VkImageAspectFlags aspect = VK_IMAGE_ASPECT_COLOR_BIT;   // DEPTH for a depth buffer
     uint32_t mip_levels = 1;
-    VmaPool pool = VK_NULL_HANDLE;       // memory of its own; none: where everything lies
 };
 
 // A 2D image and a view of it. Its layout starts as UNDEFINED.
