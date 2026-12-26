@@ -7,7 +7,10 @@
 //
 // What if there is no room, or no time?
 //   - He stands in a doorway or a gap that is too narrow: they stop before him, let their arms hang, look about, and wait until he is gone.
+//   - He stands before them, nose to nose, or pushes against them: after a moment they step aside, on the spot, one foot after the other, and walk on past him. If there is no room
+//     for that they go back a step or two, and then again. Nobody whom he pushes stands still for longer than three seconds.
 //   - He runs across their way, or steps into it from the side: they stop, too, in the middle of a step, and go on when he is past. Nobody walks through him.
+//   - He comes towards them, at a walk or a run: they work out where they will meet, and step aside there, some steps before. Whoever is run into from behind has not seen him.
 //   - Whoever has waited is late. They catch up by walking a tenth faster than the others, and meanwhile those behind them go round them as well.
 //   - Two who walk side by side go round him together, and wait for each other.
 //   - He stands where somebody else stands, sits or turns: nothing happens. Those do not come towards him.
@@ -23,11 +26,18 @@
 // book-begin: going-round-numbers
 // Metres, seconds.
 constexpr float kSeesAhead = 5.0f;           // along the way: so far ahead somebody in the way is noticed
+constexpr float kThinksAhead = 3.0f;         // seconds: so early somebody who comes towards them is noticed
 constexpr float kPasses = 0.68f;             // from the middle of one to the middle of the other, when they pass
 constexpr float kTouches = 0.52f;            // closer than that nobody comes: rather they stand still
 constexpr float kBesideEachOther = 0.62f;    // two who walk together stay so far apart when one has to go round somebody
 constexpr float kSwingsOut = 2.3f;           // metres along the way for each metre aside
 constexpr float kStops = 0.4f;               // seconds until somebody stands
+constexpr float kStepsAsideAfter = 0.35f;    // seconds of waiting, and how long each step to the side takes
+constexpr float kSideStepTakes = 0.55f;
+constexpr float kPushedWithin = 0.85f, kNearWithin = 1.3f;      // metres: closer than that he is a nuisance,
+constexpr float kGoesBackAfter = 1.5f, kGoesBackLater = 2.2f;   //   and after so many seconds they go back,
+constexpr float kGoesBackFor = 0.9f;         //   for so long,
+constexpr float kGoesBackAt = 0.8f;          //   at this part of the speed they walk with
 constexpr float kCatchesUp = 0.1f;           // of the speed that whoever is late walks faster
 constexpr float kShortestSteps = 0.7f, kLongestSteps = 1.35f;    // of their usual length, on a detour
 // book-end: going-round-numbers
@@ -37,6 +47,9 @@ struct GoingRound {
     struct Mind {
         float brakes = 0;                    // 0: walks, 1: stands
         double waits = 0;                    // seconds
+        double back_until = -1e9;            // of the clock: they go back, and the clock of their legs with them
+        float back = 0;                      // 0 to 1
+        float still_speed = 0;               // of Going::still, per second
         int side = 0;                        // on which they passed last: whoever hesitates looks silly
         bool stops = false, at_once = false; // somebody is in their way now; and so close that the foot in the air stays there
         uint32_t with = kNoNode;             // whoever walks beside them, all the time: the two go round him together, and wait together
@@ -60,3 +73,4 @@ constexpr uint32_t kBreakNobodyWaits = 905;      // whoever cannot go round walk
 constexpr uint32_t kBreakPrintsMove = 906;       // a detour may begin under a foot that stands
 constexpr uint32_t kBreakThroughWalls = 907;     // nobody asks whether there is room
 constexpr uint32_t kBreakAlwaysLate = 908;       // whoever has waited never catches up
+constexpr uint32_t kBreakFrozen = 909;           // whoever stands nose to nose with him stays there: no step to the side, none back

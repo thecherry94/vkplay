@@ -982,22 +982,56 @@ size_t last_print(const Person& p, const Stretch& stretch, size_t leg, double t)
     while (i + 2 < prints.size() && prints[i + 1].from <= t) ++i;
     return i;
 }
-// Something beside the way, `ahead` metres along it, goes where the detour takes it, and turns with it.
-Footing beside(const Person& p, const Going* going, uint32_t way, float ahead, Footing place)
+// Whoever steps aside on the spot: how much of it the hips have done, or one of the feet, and how high that is lifted.
+struct Stepped {
+    float share = 1, lift = 0;
+};
+Stepped stepped(const Detour& d, const Skeleton& s, size_t leg)
+{
+    if (d.stepped >= 1) return {};
+    if (leg >= s.legs.size()) return {smooth(d.stepped)};
+    // The foot on that side goes first.
+    const auto legs = static_cast<float>(s.legs.size());
+    const vec3 foot = s.places[s.legs[leg].foot];
+    float turn = foot.x * d.aside > 0 ? 0.0f : legs / 2;
+    if (legs > 2) turn += foot.z < s.places[0].z ? 0.0f : 1.0f;
+    const float strides = std::ceil(std::abs(d.aside) / kSideStride), done = d.stepped * strides, whole = std::floor(done);
+    const float own = std::clamp((done - whole) * legs - turn, 0.0f, 1.0f);
+    return {(whole + smooth(own)) / strides, 0.07f * std::sin(3.14159f * own)};
+}
+// Something beside the way, `ahead` metres along it, goes where the detour takes it, and turns with it. leg: whose print it is; none: the hips.
+Footing beside(const Person& p, const Skeleton& s, const Going* going, uint32_t way, float ahead, Footing place, size_t leg = SIZE_MAX)
 {
     if (!going || going->detours.empty() || way == kNoNode) return place;
     const Way& line = p.ways[way];
-    const float aside = detour_at(going->detours, way, ahead, line);
+    const auto at_place = [&](float metres) {
+        float aside = 0;
+        for (const Detour& d : going->detours) aside += stepped(d, s, leg).share * detour_at({d}, way, metres, line);
+        return aside;
+    };
+    const float aside = at_place(ahead);
     constexpr float kLook = 0.1f;
-    const float slope = (detour_at(going->detours, way, ahead + kLook, line) - detour_at(going->detours, way, ahead - kLook, line)) / (2 * kLook);
+    const float slope = (at_place(ahead + kLook) - at_place(ahead - kLook)) / (2 * kLook);
     if (aside == 0 && slope == 0) return place;
     const vec4 at = line(ahead);
     const vec3 here(at.x, 0, at.z), right = Footing{{}, at.w}(vec3(1, 0, 0));
     const float height = place.at.y;
-    place = Footing{here + aside * right, -std::atan(slope)} * Footing{-here, 0} * place;
-    place.at.y = height;
-    if (going->ground && height > -1e6f) place.at.y = free_ground_height(*going->ground, place.at, height);
-    return place;
+    const auto moved = [&](float by) { return Footing{here + by * right, -std::atan(slope)} * Footing{-here, 0} * place; };
+    const Footing there = moved(aside);
+    // On a step to the side, over a kerb, a foot goes from the old height to the new one bit by bit.
+    float from = height, to = height, share = 1;
+    if (going->ground) {
+        float before = 0, after = 0;
+        for (const Detour& d : going->detours) {
+            const float whole = detour_at({d}, way, ahead, line);
+            after += whole, before += d.stepped < 1 ? 0.0f : whole;
+            if (d.stepped < 1) share = stepped(d, s, leg).share;
+        }
+        // On the way itself a print knows the ground better than the map does.
+        const auto ground = [&](float by) { return std::abs(by) < 0.01f ? height : free_ground_height(*going->ground, moved(by).at, height); };
+        to = ground(after), from = share < 1 ? ground(before) : to;
+    }
+    return {{there.at.x, glm::mix(from, to, share), there.at.z}, there.yaw};
 }
 
 }   // namespace
@@ -1009,6 +1043,10 @@ float detour_at(const std::vector<Detour>& detours, uint32_t way, float ahead, c
         if (d.way != way) continue;
         float from = ahead - d.middle;
         if (line.closed) from = std::remainder(from, line.length);
+        if (from < 0 && d.before <= 0) {
+            aside += d.aside;
+            continue;
+        }
         const float out = std::abs(from) - d.flat;
         aside += d.aside * smooth(1 - out / (from < 0 ? d.before : d.after));
     }
@@ -1092,11 +1130,20 @@ void person_poses(const People& people, const Person& p, const std::vector<Movin
         if (neck < s.count) {
             const std::vector<bool> above = all_on(people, s, neck);
             sample(people, other.clip, static_cast<float>(std::fmod(std::max(time, 0.0) + 3.0 * p.number, static_cast<double>(other.length))), theirs, &above, true);
-            for (uint32_t j = 0; j < s.count; ++j) if (above[j] && (p.borrows.empty() || !p.borrows[j])) pose[j] = between(pose[j], theirs[j], going->still);
+            // Between two hands that are turned by nearly half a circle there are two ways. Which one: always the one to how that recording begins, or a hand would flick over.
+            std::vector<NodePose> at_first = pose;
+            sample(people, other.clip, 0, at_first, &above, true);
+            for (uint32_t j = 0; j < s.count; ++j) {
+                if (!above[j] || (!p.borrows.empty() && p.borrows[j])) continue;
+                const quat walks = pose[j].rotation, first = glm::dot(walks, at_first[j].rotation) < 0 ? -at_first[j].rotation : at_first[j].rotation;
+                const quat then = glm::dot(first, theirs[j].rotation) < 0 ? -theirs[j].rotation : theirs[j].rotation;
+                pose[j].translation = glm::mix(pose[j].translation, theirs[j].translation, going->still);
+                pose[j].rotation = glm::normalize(glm::mix(walks, then, going->still));      // unlike slerp, mix takes the way it is told
+            }
         }
     }
     Footing at = without_height(street(p, s, stretch, pose[0], now));
-    if (stretch.way != kNoNode) at = without_height(beside(p, going, stretch.way, metres_along(p, s, stretch, pose[0]), at));
+    if (stretch.way != kNoNode) at = without_height(beside(p, s, going, stretch.way, metres_along(p, s, stretch, pose[0]), at));
 
     // book-begin: feet
     // Where each foot is to go: as the recording has it, seen from the print it stands on. On its way from one print to the next it
@@ -1113,12 +1160,14 @@ void person_poses(const People& people, const Person& p, const std::vector<Movin
         const size_t i = last_print(p, stretch, leg, t);
         const auto seen = [&](size_t print) { return stretch.places[leg][std::min(print + 1 - own, stretch.places[leg].size() - 1)]; };     // where the recording has it
         Print from = prints[i], to = prints[i + 1];
-        from.place = beside(p, going, from.way, from.ahead, from.place), to.place = beside(p, going, to.way, to.ahead, to.place);
+        from.place = beside(p, s, going, from.way, from.ahead, from.place, leg), to.place = beside(p, s, going, to.way, to.ahead, to.place, leg);
+        float lift = 0;
+        if (going) for (const Detour& d : going->detours) lift = std::max(lift, stepped(d, s, leg).lift * p.tall);
         const Placed foot = placed(people, s, pose, s.legs[leg].foot);
         const auto laid = [&](const Footing& frame) { return frame(foot.at * p.tall); };
         const Footing a = from.place * sized(seen(i), p.tall).inverse();
         if (t <= from.to || p.mistake == kBreakNoPrints) {
-            goals.push_back({laid(a), about_up(a.yaw) * foot.turn});
+            goals.push_back({laid(a) + vec3(0, lift, 0), about_up(a.yaw) * foot.turn});
             grounds.push_back(a.at.y);
         } else {
             const Footing b = to.place * sized(seen(i + 1), p.tall).inverse();
@@ -1126,7 +1175,7 @@ void person_poses(const People& people, const Person& p, const std::vector<Movin
             vec3 ankle = glm::mix(laid(a), laid(b), share);
             // Up a kerb early, down it late; but not so late that a cat's foot is higher than its hips, which go down meanwhile.
             const float step = b.at.y - a.at.y, height = a.at.y + step * smooth(step > 0 ? way * 1.7f : (way - 0.2f) * 1.4f);
-            ankle.y = height + foot.at.y * p.tall;
+            ankle.y = height + foot.at.y * p.tall + lift;
             goals.push_back({ankle, about_up(a.yaw + turned(b.yaw - a.yaw) * share) * foot.turn});
             grounds.push_back(a.at.y + step * share);
         }

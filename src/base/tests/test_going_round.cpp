@@ -95,7 +95,9 @@ static Seen follow(const std::function<vec3(double)>& visitor, double seconds, c
         for (size_t leg = 0; leg < s.legs.size(); ++leg) {
             const vec3 toes = here[s.legs[leg].toes];
             const bool stands = std::ranges::any_of(p.prints[leg], [&](const Print& q) { return now > q.from + 0.03 && now < q.to - 0.03; });
-            slid[leg] = stands && k ? slid[leg] + glm::distance(toes, toes_ago[leg]) : 0.0f;
+            // A step to the side lifts them, whatever the clock says; and on a step back they roll the other way.
+            const bool steps = std::ranges::any_of(round.each[0].detours, [](const Detour& d) { return d.stepped < 1; });
+            slid[leg] = stands && k && !steps && round.minds[0].back == 0 ? slid[leg] + glm::distance(toes, toes_ago[leg]) : 0.0f;
             seen.slide = std::max(seen.slide, slid[leg]);
             toes_ago[leg] = toes;
         }
@@ -144,10 +146,28 @@ int main()
     const Seen gap = follow(leaves, 5 * round_takes, g_narrow);
     expect(gap.closest > kTouches - 0.02f && gap.stood > 5 && gap.late > 5 && gap.late_at_end == 0 && gap.different == 0 && gap.jump < alone.jump + 0.02f && gap.slide < alone.slide + 0.012f, "a gap that is too narrow: " + say(gap));
 
+    // He is suddenly right before her, with room on both sides: she stops, steps aside where she stands, and goes on past him.
+    for (const float side : {0.0f, 0.25f}) {
+        const double there = 7.2 / static_cast<double>(p.ways[0].length) * round_takes;
+        const Seen nose = follow([&](double t) { return t < there ? vec3(50, 0, 50) : vec3(8, 0, side); }, 3 * round_takes, g_wide);
+        expect(nose.closest > 0.4f && nose.stood > 0.3 && nose.stood < 3 && nose.late_at_end == 0 && nose.different == 0 && nose.slide < alone.slide + 0.012f && nose.jump < alone.jump + 0.03f, "nose to nose: " + say(nose));
+    }
+
     // Somebody runs across, so that both would be at the same place at the same moment.
     const auto runs = [&](double t) { return vec3(8, 0, static_cast<float>(3.5 * (t - 8.0 / static_cast<double>(p.ways[0].length) * round_takes))); };
     const Seen across = follow(runs, round_takes, g_wide);
     expect(across.closest > 0.3f && across.stood > 0 && across.jump < alone.jump + 0.03f, "somebody runs across: " + say(across));
+
+    // He comes towards her, walking or running, straight at her or a little beside: she steps aside in time and does not stand still for it.
+    const double at_once = 8.0 / static_cast<double>(p.ways[0].length) * round_takes;       // when she is 8 metres along the way
+    for (const float speed : {1.6f, 4.2f}) for (const float side : {-0.3f, 0.0f, 0.3f}) {
+        const auto comes = [&](double t) { return vec3(8 - speed * static_cast<float>(t - at_once), 0, side); };
+        const Seen s = follow(comes, round_takes, g_wide);
+        expect(s.closest > kTouches && s.stood == 0 && s.aside > 0.1f && s.different == 0 && s.slide < alone.slide + 0.012f && s.jump < alone.jump + 0.03f, "he comes towards her at " + std::to_string(speed) + " m/s, " + std::to_string(side) + " m beside the way: " + say(s));
+    }
+    // He crosses her way at a walk: behind him there is room.
+    const Seen crosses = follow([&](double t) { return vec3(8, 0, static_cast<float>(1.4 * (t - at_once))); }, round_takes, g_wide);
+    expect(crosses.closest > 0.45f && crosses.jump < alone.jump + 0.03f, "he walks across: " + say(crosses));
 
     // The clock stands: so does everything else. It jumps: everybody is where it says.
     const std::shared_ptr<const People> all = with_ground(g_wide);
@@ -180,6 +200,8 @@ int main()
 
     // ---- Deliberate mistakes, each of which must be seen.
     const Seen through = follow(leaves, round_takes, g_narrow, kBreakNobodyWaits), walls = follow(leaves, round_takes, g_narrow, kBreakThroughWalls), always = follow(leaves, 5 * round_takes, g_narrow, kBreakAlwaysLate);
+    const Seen frozen = follow([&](double t) { return t < 7.2 / static_cast<double>(p.ways[0].length) * round_takes ? vec3(50, 0, 50) : vec3(8, 0, 0); }, round_takes, g_wide, kBreakFrozen);
+    expect(frozen.stood > 10, "909, nose to nose for ever: " + say(frozen));
     expect(through.closest < 0.3f, "905, nobody waits: " + say(through));
     expect(walls.aside > 0.5f, "907, nobody asks whether there is room: " + say(walls));
     expect(always.late_at_end > 5, "908, whoever is late stays late: " + say(always));

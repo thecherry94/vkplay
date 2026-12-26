@@ -183,8 +183,10 @@ struct Detour {
     float middle = 0;                  // metres along the way: where it is widest
     float aside = 0;                   // to the right, there
     float flat = 0;                    // so far before and behind that it stays as wide,
-    float before = 1, after = 1;       //   and so far it takes to get there, and back
+    float before = 1, after = 1;       //   and so far it takes to get there, and back. before = 0: they are there already, nobody walks what lies behind
+    float stepped = 1;                 // below 1: somebody who stands is just stepping aside, on the spot, one foot after the other. 0: nothing has moved yet
 };
+constexpr float kSideStride = 0.36f;   // metres to the side with one step
 // What is different from what the clock says.
 struct Going {
     double late = 0;                   // seconds: they have stood still for so long

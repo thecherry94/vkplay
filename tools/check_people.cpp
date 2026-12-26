@@ -648,6 +648,7 @@ void check_map(const People& people, const RayScene& still)
 void check_going_round(const ModelData& model, const RayScene& still, int times, uint32_t mistake)
 {
     constexpr double kStep = 1 / 60.0, kFor = 30, kStands = 22;
+    constexpr float kSpeeds[] = {0, 1.6f, 4.2f};       // every third stands, walks towards them, or runs
     const People& people = *model.animation.people;
     std::vector<size_t> walkers;
     for (size_t n = 0; n < people.persons.size(); ++n) if (!people.persons[n].ways.empty() && people.skeletons[people.persons[n].skeleton].legs.size() == 2) walkers.push_back(n);
@@ -672,9 +673,10 @@ void check_going_round(const ModelData& model, const RayScene& still, int times,
         const float aside = chance(-0.5f, 0.5f);
         const vec3 stands = vec3(middle) + aside * vec3(std::cos(middle.w), 0, -std::sin(middle.w));
         // Nobody appears out of nothing right before somebody's nose.
-        const bool too_close = std::ranges::any_of(walkers, [&](size_t n) { return glm::distance(person_on_way(people, people.persons[n], begin).at, stands) < 3.5f; });
+        const vec3 starts = stands - 6 * kSpeeds[number % 3] * vec3(std::sin(middle.w), 0, std::cos(middle.w));
+        const bool too_close = std::ranges::any_of(walkers, [&](size_t n) { return glm::distance(person_on_way(people, people.persons[n], begin).at, starts) < 3.5f + 1.5f * kSpeeds[number % 3]; });
         if (too_close || !free_ground(people.ground, stands)) return;
-        const std::string where = std::format("somebody stands at {:.2f} {:.2f} from {:.1f} s on: ", stands.x, stands.z, begin);
+        const std::string where = std::format("somebody {} at {:.2f} {:.2f} from {:.1f} s on: ", number % 3 == 0 ? "stands" : number % 3 == 1 ? "walks" : "runs", stands.x, stands.z, begin);
         GoingRound round = going_round(people);
         std::vector<Alone> alone(people.persons.size());
         std::vector<std::vector<vec3>> one_ago(people.persons.size()), two_ago(people.persons.size());
@@ -682,22 +684,33 @@ void check_going_round(const ModelData& model, const RayScene& still, int times,
         std::vector<vec3> at(people.persons.size());
         for (int k = 0; k < static_cast<int>(kFor / kStep); ++k) {
             const double t = begin + kStep * k;
-            const vec3 him = k * kStep < kStands ? stands : stands + vec3(0, 0, 100);
+            // Against the stream, and at the place itself at the moment when that person would be.
+            const vec3 against(std::sin(middle.w), 0, std::cos(middle.w));
+            const vec3 him = k * kStep < kStands ? stands + kSpeeds[number % 3] * static_cast<float>(k * kStep - 6) * against : stands + vec3(0, 0, 100);
             const auto now = std::chrono::steady_clock::now();
             going_round_step(round, people, t, &him, mistake);
             trial.step += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - now).count() / (kFor / kStep);
             for (size_t n = 0; n < at.size(); ++n) {
                 const Person& p = people.persons[n];
                 at[n] = person_on_way(people, p, t).at;
-                if (glm::distance(at[n], stands) > 16) { one_ago[n].clear(), two_ago[n].clear(); continue; }
+                if (glm::distance(at[n], him) > 16 && glm::distance(at[n], stands) > 16) { one_ago[n].clear(), two_ago[n].clear(); continue; }
                 alone[n].at(model, p, t, &round.each[n]);
                 at[n] = alone[n].worlds[p.first_node][3];
                 const float apart = glm::length((at[n] - him) * vec3(1, 0, 1));
                 const bool walks = !p.ways.empty() && people.skeletons[p.skeleton].legs.size() == 2;
                 if (walks) {
-                    trial.closest = std::min(trial.closest, apart);
+                    // Nobody has eyes in the back of the head: only while he is before them. And whoever stands and waits cannot help it if he runs on.
+                    bool seen = round.minds[n].brakes < 0.5f;
+                    if (seen && apart < kPasses) {
+                        const OnWay on = person_on_way(people, p, t - round.each[n].late);
+                        const float yaw = on.way == kNoNode ? 0 : p.ways[on.way](on.ahead).w;
+                        // Also half a second ago: who overtakes them comes from behind.
+                        const vec3 ahead(-std::sin(yaw), 0, -std::cos(yaw));
+                        seen = on.way != kNoNode && glm::dot(him - at[n], ahead) > 0.25f && glm::dot(him - 0.5f * kSpeeds[number % 3] * against - at[n], ahead) > 0;
+                    }
+                    if (seen) trial.closest = std::min(trial.closest, apart);
                     if (apart < 0.9f && !close_to_him[n]) close_to_him[n] = 1, ++trial.passed;
-                    if (apart < 0.45f && trial.wrong.size() < 5) trial.wrong.push_back(where + std::format("{} comes as close as {:.2f} m after {:.1f} s", p.name, apart, t));
+                    if (seen && apart < 0.45f && trial.wrong.size() < 5) trial.wrong.push_back(where + std::format("{} comes as close as {:.2f} m after {:.1f} s", p.name, apart, t));
                     trial.waited += round.minds[n].brakes > 0.95f ? kStep : 0;
                     std::vector<vec3> here;
                     for (uint32_t j = 0; j < people.skeletons[p.skeleton].count; ++j) here.push_back(alone[n].worlds[p.first_node + j][3]);
@@ -713,7 +726,7 @@ void check_going_round(const ModelData& model, const RayScene& still, int times,
             for (size_t n = 0; n < at.size(); ++n) {
                 const Person& p = people.persons[n];
                 // Whoever has left their way: not into a wall. And not into others.
-                if (!p.ways.empty() && people.skeletons[p.skeleton].legs.size() == 2 && glm::distance(at[n], stands) < 16 && (!round.each[n].detours.empty() || round.each[n].late != 0)) {
+                if (!p.ways.empty() && people.skeletons[p.skeleton].legs.size() == 2 && (glm::distance(at[n], stands) < 16 || glm::distance(at[n], him) < 16) && (!round.each[n].detours.empty() || round.each[n].late != 0)) {
                     for (int side = 0; side < 8; ++side) {
                         const float angle = static_cast<float>(side) * 0.785398f;
                         if (trial.wrong.size() < 5 && nearest_solid(still, at[n] + vec3(0, 0.3f, 0), vec3(std::cos(angle), 0, std::sin(angle)), 0, 0.2f).found) trial.wrong.push_back(where + std::format("{} walks into something after {:.1f} s at {:.2f} {:.2f}", p.name, t, at[n].x, at[n].z)), side = 8;
@@ -733,6 +746,73 @@ void check_going_round(const ModelData& model, const RayScene& still, int times,
         all.closest = std::min(all.closest, trial.closest), all.jump = std::max(all.jump, trial.jump), all.passed += trial.passed, all.waited += trial.waited, all.step = std::max(all.step, trial.step);
     }
     expect(all.closest >= 0.45f, std::format("somebody stood in the way at {} places: {} people passed him, the closest at {:.2f} m, joints jump by {:.0f} mm at most, somebody waited for {:.0f} s; a step takes {:.3f} ms", times, all.passed, all.closest, 1000 * all.jump, all.waited, all.step));
+}
+
+// He pushes against somebody for five seconds: walks at them from three metres away, and on, as far as bodies let him; every other time he also turns after them. However narrow it
+// is there, nobody may stand face to face with him for longer than three seconds.
+void check_pushing(const ModelData& model, int times, uint32_t mistake)
+{
+    constexpr double kStep = 1 / 60.0, kPushes = 5;
+    constexpr float kBodies = 0.55f, kLongest = 3;
+    const People& people = *model.animation.people;
+    std::vector<size_t> walkers;
+    for (size_t n = 0; n < people.persons.size(); ++n) if (!people.persons[n].ways.empty() && people.skeletons[people.persons[n].skeleton].legs.size() == 2) walkers.push_back(n);
+    if (walkers.empty()) return;
+    struct Trial {
+        float longest = 0, jump = 0;
+        bool touched = false;
+        std::string what;
+    };
+    std::vector<Trial> trials(static_cast<size_t>(times));
+    share_work(static_cast<uint32_t>(times), work_threads(), [&](uint32_t number) {
+        Trial& trial = trials[number];
+        std::mt19937 dice(1000 + number);
+        const size_t n = walkers[dice() % walkers.size()];
+        const Person& p = people.persons[n];
+        const double begin = 1 + 0.01 * (dice() % 14000);
+        const OnWay then = person_on_way(people, p, begin);
+        if (then.way == kNoNode || (!p.ways[then.way].closed && then.ahead + 5 > p.ways[then.way].length)) return;
+        const glm::vec4 before = p.ways[then.way](then.ahead + 3);
+        const float aside = 0.01f * static_cast<float>(static_cast<int>(dice() % 40) - 20);
+        vec3 him = vec3(before) + aside * vec3(std::cos(before.w), 0, -std::sin(before.w)), way = glm::normalize((then.at - him) * vec3(1, 0, 1));
+        GoingRound round = going_round(people);
+        Alone alone;
+        std::vector<vec3> one_ago, two_ago;
+        vec3 was(1e9f);
+        float still = 0;
+        double pushed = 0;
+        for (int k = 0; pushed < kPushes && k < 1200; ++k) {
+            const double t = begin + kStep * k;
+            // As far as the nearest body lets him.
+            vec3 next = him + 1.6f * static_cast<float>(kStep) * way;
+            for (size_t m = 0; m < people.persons.size(); ++m) {
+                const vec3 other = m == n && k ? was : person_on_way(people, people.persons[m], t - round.each[m].late).at;
+                if (const float apart = glm::length((next - other) * vec3(1, 0, 1)); apart < kBodies && apart < glm::length((him - other) * vec3(1, 0, 1))) next = him;
+            }
+            him = next;
+            going_round_step(round, people, t, &him, mistake);
+            alone.at(model, p, t, &round.each[n]);
+            std::vector<vec3> here;
+            for (uint32_t j = 0; j < people.skeletons[p.skeleton].count; ++j) here.push_back(alone.worlds[p.first_node + j][3]);
+            for (size_t j = 0; j < two_ago.size(); ++j) if (const float jump = glm::distance(here[j], 2.0f * one_ago[j] - two_ago[j]); jump > trial.jump) {
+                trial.jump = jump;
+            }
+            const float speed = glm::length((here[0] - was) * vec3(1, 0, 1)) / static_cast<float>(kStep), apart = glm::length((here[0] - him) * vec3(1, 0, 1));
+            was = here[0], two_ago = std::move(one_ago), one_ago = std::move(here);
+            if (apart > 4 && pushed > 0) break;             // they are past each other
+            if (apart < 1.2f) trial.touched = true, pushed += kStep;
+            still = apart < 1.2f && speed < 0.08f ? still + static_cast<float>(kStep) : 0.0f;
+            if (still > trial.longest) trial.longest = still, trial.what = std::format("{} pushes against {} at {:.2f} {:.2f} after {:.1f} s: they stand still for {:.1f} s", number, p.name, was.x, was.z, t, still);
+            if (number % 2) way = glm::normalize((was - him) * vec3(1, 0, 1));
+        }
+    });
+    int touched = 0;
+    Trial all;
+    for (const Trial& trial : trials) {
+        touched += trial.touched, all.jump = std::max(all.jump, trial.jump), all.longest = std::max(all.longest, trial.longest);
+        if (trial.longest > kLongest) expect(false, trial.what);
+    }
+    expect(all.longest <= kLongest && all.jump < 0.075f && touched > times / 4, std::format("he pushed against somebody at {} places: nobody stood still for longer than {:.1f} s, joints jump by {:.0f} mm at most", touched, all.longest, 1000 * all.jump));
 }
 // book-end: standing-in-the-way
 
@@ -803,6 +883,7 @@ int main(int argc, char** argv)
     }
     if (set["standing"] > 0) {
         check_going_round(model, still, static_cast<int>(set["standing"]), static_cast<uint32_t>(set["break"]));
+        check_pushing(model, static_cast<int>(set["standing"]), static_cast<uint32_t>(set["break"]));
         std::printf("%d wrong\n", g_wrong);
         return g_wrong ? 1 : 0;
     }
