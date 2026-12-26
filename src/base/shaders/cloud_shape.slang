@@ -47,9 +47,11 @@ public struct Inside {
     public float up;       // kilometres above the level that all lower sides have in common
     public float top;      // and how high the cloud reaches here
     float bend;            // moves the heads a little, so that they do not stand in rows
+    public float slope;    // by how much `side` really grows here in a kilometre, as far as the noise tells it
 };
 static const float SLOPE = 1.2;
 static const float HEADS = 0.18;       // so much of `s` the heads take on average
+static const float STEEP = 1.6;        // how much `s` has to grow in a kilometre for them to reach their full depth
 
 // Air that rises has a level at which it becomes a cloud: hence the flat lower side. Above it stand domes, a kilometre and half a
 // kilometre wide, the higher the more cloud there is. Small clouds stay flat, large ones become towers.
@@ -65,12 +67,22 @@ public Inside inside_at(Texture3D<float4> lumps, SamplerState around, CloudField
     Inside i;
     i.up = z;
     i.top = high * pow(max(dome - HEADS, 0) / 0.8, 0.7);
-    i.side = dome - 0.8 * pow(max(z, 0) / high, 1.43);
+    const float lost_upwards = 0.8 * pow(max(z, 0) / high, 1.43);
+    i.side = dome - lost_upwards;
     i.bend = l.r - 0.5;
     i.below = z - 0.1 * i.bend;
     i.s = min(i.side, 6 * i.below);
+    // How steep a dome is follows from how high it is here, since its form is known (`balls` in clouds.slang, and the powers there). Nothing has to be read for it, and
+    // one division for each size comes within 0.01 of those powers.
+    const float2 balls = clamp(l.ba, 0.05, 1);
+    const float upwards = 1.43 * lost_upwards / max(z, 1e-3);
+    i.slope = sqrt((1 - balls.x) * (0.560 + 0.580 / balls.x) + (1 - balls.y) * (1.448 / balls.y - 0.235) + upwards * upwards);
     return i;
 }
+
+// Heads are so many metres deep, and not so much of `s`: on the flat top of a dome `s` hardly grows, and what eats a fixed share of it
+// eats half a kilometre deep there and leaves nothing but crumbs that hang in clear air.
+float relief_at(Inside i) { return clamp(i.slope / STEEP, 0.15, 1); }
 
 // Round heads in five sizes, from 230 metres to 15, as in a cauliflower: so much they take from `s`. At the lower side, where a cloud dissolves, there are wisps instead.
 float heads_at(Texture3D<float4> wisps, SamplerState around, CloudField field, float2 place, float height, Inside i)
@@ -78,9 +90,8 @@ float heads_at(Texture3D<float4> wisps, SamplerState around, CloudField field, f
     const float2 p = in_the_noise(field, place);
     const float3 q = float3(p.x, height - field.offset.z, p.y) / WISPS + 0.35 * i.bend;
     const float4 large = wisps.SampleLevel(around, q, 0), small = wisps.SampleLevel(around, q * 3.71 + 0.31, 0);
-    // The first number takes away crumbs that would hang in the air beside a cloud.
-    const float heads = 0.03 + 0.165 * (1 - large.r) + 0.110 * (1 - large.g) + 0.070 * (1 - small.r) + 0.050 * (1 - small.g) + 0.034 * (1 - small.b);
-    return lerp(0.30 * large.a + 0.12 * small.a - 0.06, heads, smoothstep(0.03, 0.20, i.up));
+    const float heads = 0.02 + 0.165 * (1 - large.r) + 0.110 * (1 - large.g) + 0.070 * (1 - small.r) + 0.050 * (1 - small.g) + 0.034 * (1 - small.b);
+    return HEADS + relief_at(i) * (lerp(0.30 * large.a + 0.12 * small.a - 0.06, heads, smoothstep(0.03, 0.20, i.up)) - HEADS);
 }
 
 // Air that rises cools down and loses more and more water: a kilometre above the lower side a cloud is almost four times as dense.
@@ -97,7 +108,7 @@ float filled(float s, float slope, float soft, float wide)
 // Light lost per kilometre. wide: of the step for which this place has to stand; 0: of the place itself.
 public float cloud_at(Texture3D<float4> wisps, SamplerState around, CloudField field, float2 place, float height, Inside i, float wide)
 {
-    const float soft = lerp(0.12, 0.035, smoothstep(0.03, 0.20, i.up)), heads = heads_at(wisps, around, field, place, height, i);
+    const float soft = lerp(0.12, 0.035 * relief_at(i), smoothstep(0.03, 0.20, i.up)), heads = heads_at(wisps, around, field, place, height, i);
     return saturate(min(filled(i.side - heads, SLOPE, soft, wide), filled(6 * i.below - heads, 6, soft, wide))) * lost_at(field, i.up);
 }
 
