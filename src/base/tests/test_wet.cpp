@@ -156,6 +156,32 @@ Looks looks(const RainMap& map, glm::vec3 facing, float grain, uint32_t mistake 
     return out;
 }
 
+// Drops on something smooth: the longest way across one, in metres, and the share they cover.
+struct Beads {
+    float longest = 0;
+    double covered = 0;
+};
+Beads beads_on(const RainMap& map, float grain, uint32_t mistake = 0)
+{
+    constexpr int kRows = 60, kAlong = 4000;
+    constexpr float kStep = 0.00025f;
+    std::vector<Asked> asked;
+    for (int row = 0; row < kRows; ++row) for (int i = 0; i < kAlong; ++i) asked.push_back({.position = {-0.5f + kStep * static_cast<float>(i), 0, -0.9f + 0.0307f * static_cast<float>(row)}, .roughness = 0.45f, .porosity = 0, .grain = grain});
+    const std::vector<Answer> got = ask(wet(map, mistake), asked);
+    Beads out;
+    for (int row = 0; row < kRows; ++row) {
+        glm::vec3 before(0);
+        for (int i = 0, run = 0; i < kAlong; ++i) {
+            const glm::vec3 n = got[static_cast<size_t>(row * kAlong + i)].normal;
+            const bool on = n.y < 0.99999f;
+            // The slope changes evenly across a drop, and jumps where the next one begins.
+            run = on ? (run > 0 && glm::distance(n, before) < 0.4f ? run + 1 : 1) : 0;
+            before = n, out.longest = std::max(out.longest, kStep * static_cast<float>(run)), out.covered += (on ? 1.0 : 0.0) / (kRows * kAlong);
+        }
+    }
+    return out;
+}
+
 // Of the stones that stick out of wet asphalt: the share of them that is flat,
 // asked at two places a tenth of a millimetre apart, and the mean slope there.
 struct Tops {
@@ -317,6 +343,11 @@ int main()
         expect(std::abs(drops.covered - 0.215) < 0.02 && std::abs(drops.far_away / drops.near_by - 1) < 0.15 && std::abs(stones.far_away / stones.near_by - 1) < 0.25,
                text("drops cover %.3f; a highlight from afar is %.2f times as bright as close by, on stones %.2f", drops.covered, drops.far_away / drops.near_by, stones.far_away / stones.near_by));
     }
+    // A material may say how large its drops are. On porous ground the same number is the size of stones.
+    const Beads usual = beads_on(map, 0), small = beads_on(map, 0.005f), ignored = beads_on(map, 0.005f, 870);
+    expect(usual.longest > 0.010f && usual.longest < 0.0155f && small.longest > 0.0033f && small.longest < 0.0055f && std::abs(small.covered - 0.215) < 0.03,
+           text("drops are up to %.1f mm wide, on a coat that wants them small %.1f mm, where they cover %.3f", 1000.0 * usual.longest, 1000.0 * small.longest, small.covered));
+    expect(ignored.longest > 0.010f, text("drops of one size on everything (870): %.1f mm", 1000.0 * ignored.longest));
     const Tops tops = stone_tops(map), beads = stone_tops(map, 231);
     // Three quarters of the radius are 0.56 of the disc; the mean length of a slope of up to 0.15 along both axes is 0.115.
     expect(std::abs(tops.flat - 0.56) < 0.03 && std::abs(tops.slope - 0.115) < 0.005 && beads.flat < 0.05,

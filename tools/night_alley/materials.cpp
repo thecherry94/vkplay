@@ -32,7 +32,7 @@ void materials()
                      {"advert", 0.6f}, {"cedar", 0.8f}, {"wood light", 0.8f}, {"wood dark", 0.5f}, {"rust", 0.5f}, {"clay", 0.9f}, {"carton", 1.0f}, {"cardboard", 1.0f},
                      {"posters", 0.5f}, {"menu", 0.6f}, {"cloth red", 0.8f}, {"cloth mustard", 0.8f}, {"cloth teal", 0.8f}, {"cloth cream", 0.8f}, {"cloth plum", 0.8f},
                      {"cloth signs", 0.8f}, {"trousers", 0.8f}, {"fur", 0.6f}, {"leather", 0.3f}, {"soot", 0.5f}};
-    file.grain = {{"asphalt", 0.008f}};
+    file.grain = {{"asphalt", 0.008f}, {"raincoat", 0.005f}, {"oilskin", 0.005f}};       // of stones; on the coats, which soak nothing up, of drops
     // How the years show (base/ages.h): dirt, colour that the weather has taken, rust. Large faces have lost much of it, what a factory has
     // painted little. Not listed, and so as new: paper, cloth, plants, goods, glass, lamps, people, and the ground.
     for (const char* name : {"plaster", "plaster foot"}) file.years[name] = {0.50f, 0.10f};        // their photographs are of old walls
