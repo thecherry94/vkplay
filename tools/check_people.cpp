@@ -243,6 +243,19 @@ void check_held(const ModelData& model, double seconds, uint32_t mistake)
 }
 // book-end: held
 
+// The nearest thing that a body does not go through: grass and leaves say of themselves that it does (MaterialData::soft).
+RayHit nearest_solid(const RayScene& scene, vec3 from, vec3 way, float t_min, float t_max)
+{
+    for (int i = 0; i < 200; ++i) {
+        const RayHit hit = ray_nearest(scene, from, way, t_min, t_max);
+        if (!hit.found) return hit;
+        const ModelData& m = *scene.model;
+        if (!m.materials[m.primitives[m.instances[ray_triangle(scene, hit).instance].primitive].material].soft) return hit;
+        t_min = hit.t + 1e-4f;
+    }
+    return {};
+}
+
 }   // namespace
 
 int main(int argc, char** argv)
@@ -371,7 +384,7 @@ int main(int argc, char** argv)
     // Everybody is a post from the knees to the head, half a metre thick; whoever carries an umbrella keeps others away from it. Five times a second.
     constexpr double kLookAgain = 0.2;
     constexpr float kThick = 0.22f, kApart = 0.50f, kUmbrellas = 0.95f;
-    const RayScene still = ray_scene_build(model, 0, static_cast<uint32_t>(model.instances.size()) - model.moving_instances);
+    const RayScene still = ray_scene_build(model, 0, static_cast<uint32_t>(model.instances.size()) - model.moving_instances, placed_triangles(model) > kMostPlaced);
     std::map<std::string, int> bumps;
     // Every foot must stand on something: a kerb is where the scene has one, not where people.txt believes it.
     for (const Person& p : people.persons) {
@@ -379,7 +392,7 @@ int main(int argc, char** argv)
         vec3 there(0);
         for (const std::vector<Print>& prints : p.prints) {
             for (const Print& print : prints) {
-                const RayHit hit = ray_nearest(still, print.place.at + vec3(0, 0.3f, 0), vec3(0, -1, 0), 0, 1);
+                const RayHit hit = nearest_solid(still, print.place.at + vec3(0, 0.3f, 0), vec3(0, -1, 0), 0, 1);
                 const float off = hit.found ? hit.t - 0.3f : 1.0f;
                 if (std::abs(off) > std::abs(worst)) worst = off, there = print.place.at;
             }
@@ -404,7 +417,7 @@ int main(int argc, char** argv)
                 for (int k = 0; k < 8; ++k) {
                     const float angle = static_cast<float>(k) * 0.785398f;
                     const vec3 out(std::cos(angle), 0, std::sin(angle));
-                    const RayHit hit = ray_nearest(still, at[n] + vec3(0, height, 0), out, 0, small ? 0.08f : height > 0.5f ? 0.13f : kThick);
+                    const RayHit hit = nearest_solid(still, at[n] + vec3(0, height, 0), out, 0, small ? 0.08f : height > 0.5f ? 0.13f : kThick);
                     if (!hit.found) continue;
                     std::snprintf(text, sizeof text, "%s walks into something", p.name.c_str());
                     if (bumps[text]++ == 0) std::printf("%s after %.1f s at %.2f %.2f %.2f\n", text, t, at[n].x, at[n].y + height, at[n].z);

@@ -70,9 +70,12 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")         # without optimisation it takes 
         add_test(NAME land_check_catches_${damage} COMMAND check_land ${land}/land.gltf --catch ${damage})
         list(APPEND land_checks land_check_catches_${damage})
     endforeach()
+    # Into the hamlet on foot, through both gates of a garden to the door of the church; and its two cats.
+    add_test(NAME land_on_foot COMMAND check_walk ${land}/land.gltf walk=${land}/hamlet.txt)
+    add_test(NAME land_cats COMMAND check_people ${land}/land.gltf seconds=70)
     # Nobody compares it with a committed file, so it is made twice.
     add_test(NAME land_is_made_the_same COMMAND ${CMAKE_COMMAND} -DMAKER=$<TARGET_FILE:make_land> -DLAND=${land} -DOUT=${CMAKE_BINARY_DIR}/land_again -P ${CMAKE_SOURCE_DIR}/tests/land_again.cmake)
-    set_tests_properties(land_scene ${land_checks} land_is_made_the_same PROPERTIES FIXTURES_REQUIRED land WORKING_DIRECTORY ${TEST_OUT}/runs/land PROCESSORS 4 TIMEOUT 300)
+    set_tests_properties(land_scene land_on_foot land_cats ${land_checks} land_is_made_the_same PROPERTIES FIXTURES_REQUIRED land WORKING_DIRECTORY ${TEST_OUT}/runs/land PROCESSORS 4 TIMEOUT 300)
 endif()
 
 add_executable(check_town check_town.cpp scene_checks.cpp mesh_builder.cpp ray_scene.cpp)

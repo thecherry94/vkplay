@@ -559,9 +559,18 @@ bool write_life(const std::filesystem::path& dir)
     }
     const Farm &farm = home_farm(), &yard = churchyard_plan();
     const auto on = [](const Farm& f, vec2 p, float lift = 0) { const vec2 w = f.spot.ground(p); return vec3(w.x, foot_height(f, p) + lift, w.y); };
-    std::string life = "# Two cats, with --set people=1 (src/base/people.h). Written by make_land.\ncast models/cat/cat.gltf\n";
-    life += std::format("person mouser cat\n  from {} {:.0f}\n  stands sit_wash sit_look\n  walks {}  {}  {}\n  stands sit_look\n  walks {}  {}  {}\n", place_text(on(farm, {17.0f, -9.4f})), farm.spot.turn + 160, place_text(on(farm, {17.6f, -6.5f})),
-                        place_text(on(farm, {19.6f, -3.6f})), place_text(on(farm, {21.6f, -2.2f})), place_text(on(farm, {20.2f, -4.6f})), place_text(on(farm, {18.2f, -7.6f})), place_text(on(farm, {17.0f, -9.4f})));
+    std::string life = "# Two cats, with --set people=1 (src/base/people.h). Written by make_land.\ncast assets/models/cat/cat.gltf        # looked for in all folders above this one\n";
+    // A foot goes where this file says that the ground is, so there is a point for every half metre. But turning towards the first one takes some steps.
+    const auto along = [&](std::initializer_list<vec2> points) {
+        std::string text;
+        for (const vec2* p = points.begin(); p + 1 != points.end(); ++p) {
+            const int n = static_cast<int>(glm::distance(p[0], p[1]) / 0.5f) + 1;
+            for (int k = p == points.begin() ? 4 : 1; k <= n; ++k) text += "  " + place_text(on(farm, glm::mix(p[0], p[1], static_cast<float>(k) / static_cast<float>(n))));
+        }
+        return text;
+    };
+    life += std::format("person mouser cat\n  from {} {:.0f}\n  stands sit_wash sit_look\n  walks{}\n  stands sit_look\n  walks{}\n", place_text(on(farm, {17.0f, -9.4f})), farm.spot.turn + 160,
+                        along({{17.0f, -9.4f}, {17.6f, -6.5f}, {19.6f, -3.6f}, {21.6f, -2.2f}}), along({{21.6f, -2.2f}, {20.2f, -4.6f}, {18.2f, -7.6f}, {17.0f, -9.4f}}));
     const vec2 wall = yard.spot.ground({21, 2.4f});
     life += std::format("person watcher cat\n  tint 1.5 0.85 0.45\n  from {} {:.0f}\n  stands sit_look sit_still sit_wash\n", place_text({wall.x, mesh_height(wall) + 0.99f, wall.y}), yard.spot.turn - 90);
 
