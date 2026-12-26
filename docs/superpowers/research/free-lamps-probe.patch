@@ -1,0 +1,1120 @@
+diff --git a/src/base/CMakeLists.txt b/src/base/CMakeLists.txt
+index 97f7c10b..7338777b 100644
+--- a/src/base/CMakeLists.txt
++++ b/src/base/CMakeLists.txt
+@@ -26,6 +26,7 @@ add_library(vkplay_base STATIC
+     dlss_rr.cpp
+     fast_paths.cpp
+     fog.cpp
++    free_lamps.cpp
+     frustum.cpp
+     gbuffer.cpp
+     gltf_geometry.cpp
+@@ -317,7 +318,7 @@ vkplay_compile_shaders(base_shaders shaders/first.slang shaders/tonemap.slang sh
+     shaders/taa.slang shaders/guides.slang shaders/find_rise.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
+     shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/local_tone.slang shaders/fog.slang shaders/steam.slang shaders/rain.slang shaders/rings_after.slang shaders/pane_drops.slang
+     shaders/skin.slang shaders/sway.slang shaders/bend.slang shaders/moving_shadows.slang shaders/particles.slang shaders/flames_shared.slang shaders/day_sky.slang shaders/clouds.slang
+-    shaders/water_light.slang shaders/clear_paths.slang shaders/guides_clear.slang shaders/world_rays.slang)
++    shaders/water_light.slang shaders/clear_paths.slang shaders/guides_clear.slang shaders/world_rays.slang shaders/free_lamps.slang)
+ add_dependencies(vkplay_base base_shaders)
+ 
+ # GPU tests: no window, but a GPU and the validation layers.
+diff --git a/src/base/dlss_rr.cpp b/src/base/dlss_rr.cpp
+index 4f8c48b6..6bcebd12 100644
+--- a/src/base/dlss_rr.cpp
++++ b/src/base/dlss_rr.cpp
+@@ -199,6 +199,8 @@ bool DlssRr::evaluate(const RayReconstructionInputs& in)
+     info.pInSpecularAlbedo = &specular;
+     info.pInNormals = &normal_roughness;
+     info.pInRoughness = &normal_roughness;   // packed; NVIDIA's sample names it twice as well
++    NVSDK_NGX_Resource_VK overlay = readable(in.overlay);
++    if (in.overlay) info.pInTransparencyLayer = &overlay;
+     if (in.specular_motion) {
+         info.pInMotionVectorsReflections = &reflected_motion;
+     } else if (in.specular_distance) {
+diff --git a/src/base/dlss_rr.h b/src/base/dlss_rr.h
+index dec7d06b..a75f3732 100644
+--- a/src/base/dlss_rr.h
++++ b/src/base/dlss_rr.h
+@@ -41,6 +41,7 @@ struct RayReconstructionInputs {
+     // either, reflections are taken to move with their surface.
+     GpuImage* specular_distance = nullptr;  // R16_SFLOAT or R32_SFLOAT, metres in the world from the surface to what
+                                             // it mirrors; nothing there: kNoReflection
++    GpuImage* overlay = nullptr;            // PROBE: rgb added, enlarged only
+     GpuImage* specular_motion = nullptr;    // R16G16_SFLOAT, as `motion`, for the mirrored thing
+ 
+     // Needed with specular_distance only. As the renderer uses them, but
+diff --git a/src/base/fast_paths.h b/src/base/fast_paths.h
+index b2b7b492..a0d972c7 100644
+--- a/src/base/fast_paths.h
++++ b/src/base/fast_paths.h
+@@ -51,7 +51,8 @@ enum FastFeature : uint32_t {
+     kLeavesInShader = 1 << 19,    // there are leaves that light goes through, perhaps also things without a skin (shaders/leaves.slang)
+     kBareInShader = 1 << 20,      // there are things without a skin that mirrors, such as hair, but no leaves. Only in real time: the others take the one above
+     kAgedInShader = 1 << 21,      // there are things that look used (shaders/aged.slang)
+-    kLastFeature = kAgedInShader,
++    kFreeInShader = 1 << 22,      // PROBE: there are lamps that travel
++    kLastFeature = kFreeInShader,
+ 
+     kAllFast = 255 | kOneLamp,
+     // What `fast` stands for in the path tracer that adds up samples: there
+diff --git a/src/base/free_lamps.cpp b/src/base/free_lamps.cpp
+new file mode 100644
+index 00000000..ae386b5b
+--- /dev/null
++++ b/src/base/free_lamps.cpp
+@@ -0,0 +1,133 @@
++#include "base/free_lamps.h"
++
++#include "base/compute.h"
++#include "base/compute_images.h"
++#include "base/layouts.h"
++#include "base/log.h"
++
++#include <algorithm>
++#include <cmath>
++#include <cstdlib>
++#include <fstream>
++#include <map>
++#include <sstream>
++
++bool free_lamps_create(Gpu& gpu, FreeLampsPass& out)
++{
++    const VkBufferUsageFlags usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
++    for (GpuBuffer& list : out.lists) {
++        if (!buffer_create(gpu, sizeof(FreeLampsData) + kMaxFreeLamps * (sizeof(FreeLamp) + sizeof(FreeSlot)), usage, true, list)) return false;
++    }
++    return buffer_create(gpu, kFreeCells * 32, usage, false, out.cells) && pipeline_layout_create(gpu, {}, VK_SHADER_STAGE_COMPUTE_BIT, sizeof(VkDeviceAddress), out.layout) &&
++           compute_pipeline_create(gpu, "free_lamps.spv", "cs_free_cells", out.layout, out.pipeline);
++}
++
++void free_lamps_destroy(Gpu& gpu, FreeLampsPass& pass)
++{
++    for (GpuBuffer& list : pass.lists) buffer_destroy(gpu, list);
++    buffer_destroy(gpu, pass.cells);
++    if (pass.pipeline) vkDestroyPipeline(gpu.device, pass.pipeline, nullptr);
++    if (pass.layout) vkDestroyPipelineLayout(gpu.device, pass.layout, nullptr);
++    pass = {};
++}
++
++VkDeviceAddress free_lamps_draw(Gpu& gpu, FreeLampsPass& pass, VkCommandBuffer cmd, uint32_t slot, const std::vector<FreeLamp>& lamps, uint32_t how, bool cells, glm::vec3 eye, uint32_t frame)
++{
++    pass.count = static_cast<uint32_t>(std::min<size_t>(lamps.size(), kMaxFreeLamps));
++    pass.how = how;
++    if (pass.count == 0) return 0;
++    static_assert(sizeof(FreeLampsData) == 64);
++    const VkDeviceAddress first = pass.lists[slot].address + sizeof(FreeLampsData);
++    FreeLampsData data = {glm::vec4(eye, 1.0f), {pass.count, how, cells ? 1u : 0u, frame}, first, pass.cells.address, first + pass.count * sizeof(FreeLamp)};
++    // Vose's alias method, as in light_list.cpp.
++    std::vector<double> share(pass.count);
++    for (uint32_t i = 0; i < pass.count; ++i) data.whole += static_cast<float>(share[i] = std::max(glm::dot(lamps[i].light, glm::vec3(0.2126f, 0.7152f, 0.0722f)), 1e-9f));
++    std::vector<FreeSlot> table(pass.count);
++    std::vector<uint32_t> small, large;
++    for (uint32_t i = 0; i < pass.count; ++i) {
++        table[i] = {1.0f, i};
++        share[i] *= static_cast<double>(pass.count) / static_cast<double>(data.whole);
++        (share[i] < 1 ? small : large).push_back(i);
++    }
++    while (!small.empty() && !large.empty()) {
++        const uint32_t s = small.back(), l = large.back();
++        small.pop_back();
++        table[s] = {static_cast<float>(share[s]), l};
++        share[l] -= 1 - share[s];
++        if (share[l] < 1) large.pop_back(), small.push_back(l);
++    }
++    std::vector<uint8_t> bytes(sizeof(data) + pass.count * (sizeof(FreeLamp) + sizeof(FreeSlot)));
++    std::copy_n(reinterpret_cast<const uint8_t*>(table.data()), pass.count * sizeof(FreeSlot), bytes.begin() + sizeof(data) + pass.count * sizeof(FreeLamp));
++    std::copy_n(reinterpret_cast<const uint8_t*>(&data), sizeof(data), bytes.begin());
++    std::copy_n(reinterpret_cast<const uint8_t*>(lamps.data()), pass.count * sizeof(FreeLamp), bytes.begin() + sizeof(data));
++    buffer_write(gpu, pass.lists[slot], bytes.data(), bytes.size());
++    if (cells) {
++        compute_barrier(cmd);               // the frame before still reads them
++        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pass.pipeline);
++        vkCmdPushConstants(cmd, pass.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(VkDeviceAddress), &pass.lists[slot].address);
++        vkCmdDispatch(cmd, kFreeCells / 64, 1, 1);
++        compute_barrier(cmd);
++    }
++    return pass.lists[slot].address;
++}
++
++FreeScript free_script()
++{
++    FreeScript s;
++    const char* name = std::getenv("FREE_LAMPS");
++    if (!name) return s;
++    std::ifstream in(name);
++    s.there = static_cast<bool>(in);
++    std::string line;
++    while (std::getline(in, line)) {
++        std::istringstream words(line);
++        std::string first, kind;
++        if (!(words >> first) || first[0] == '#') continue;
++        if (first == "how") {
++            words >> s.how >> s.cells;
++            continue;
++        }
++        FreeScript::Key key = {};
++        key.number = static_cast<uint32_t>(std::atoi(first.c_str()));
++        words >> kind;
++        key.seconds = -1;
++        if (kind == "key") words >> key.seconds;
++        for (float& v : key.v) words >> v;
++        if (!words) log_warn("free lamps: not understood: {}", line);
++        else s.keys.push_back(key);
++    }
++    log_info("free lamps: {} keys, how {}, {} cells", s.keys.size(), s.how, s.cells ? "with" : "without");
++    return s;
++}
++
++std::vector<FreeLamp> free_script_at(const FreeScript& script, double seconds, const glm::mat4& view)
++{
++    std::map<uint32_t, std::vector<const FreeScript::Key*>> by_number;
++    for (const FreeScript::Key& k : script.keys) by_number[k.number].push_back(&k);
++    std::vector<FreeLamp> out;
++    const glm::mat4 world = glm::inverse(view);
++    for (const auto& [number, keys] : by_number) {
++        float v[11];
++        const bool held = keys[0]->seconds < 0;
++        if (held) {
++            std::copy_n(keys[0]->v, 11, v);
++        } else {
++            if (seconds < keys.front()->seconds || seconds > keys.back()->seconds) continue;
++            size_t i = 1;
++            while (i + 1 < keys.size() && keys[i]->seconds < seconds) ++i;
++            const FreeScript::Key &a = *keys[i - 1], &b = *keys[std::min(i, keys.size() - 1)];
++            const float t = b.seconds > a.seconds ? static_cast<float>((seconds - a.seconds) / (b.seconds - a.seconds)) : 0.0f;
++            for (int k = 0; k < 11; ++k) v[k] = a.v[k] + t * (b.v[k] - a.v[k]);
++        }
++        const float yaw = glm::radians(v[3]), pitch = glm::radians(v[4]);
++        glm::vec3 place(v[0], v[1], v[2]), ahead(-std::sin(yaw) * std::cos(pitch), std::sin(pitch), -std::cos(yaw) * std::cos(pitch));
++        if (held) {
++            place = glm::vec3(world * glm::vec4(place, 1));
++            ahead = glm::normalize(glm::mat3(world) * ahead);
++        }
++        FreeLamp l = {.place = place, .radius = v[8], .light = {v[5], v[6], v[7]}, .ahead = ahead};
++        if (v[9] > 0) l.cos_outer = std::cos(glm::radians(v[9])), l.cos_inner = std::cos(glm::radians(v[10]));
++        out.push_back(l);
++    }
++    return out;
++}
+diff --git a/src/base/free_lamps.h b/src/base/free_lamps.h
+new file mode 100644
+index 00000000..c3331acf
+--- /dev/null
++++ b/src/base/free_lamps.h
+@@ -0,0 +1,63 @@
++// PROBE. Lamps that travel, change, appear and vanish from one frame to the next (shaders/free_lamps.slang).
++#pragma once
++
++#include "base/buffer.h"
++#include "base/gpu.h"
++
++#include <glm/glm.hpp>
++
++#include <cstdint>
++#include <string>
++#include <vector>
++
++// Must match FreeLamp in the shader.
++struct FreeLamp {
++    glm::vec3 place = {};
++    float radius = 0.03f;
++    glm::vec3 light = glm::vec3(1);         // what arrives a metre away, straight ahead
++    float cos_outer = -2.0f;
++    glm::vec3 ahead = {0, 0, -1};
++    float cos_inner = -2.0f;
++};
++static_assert(sizeof(FreeLamp) == 48);
++constexpr uint32_t kMaxFreeLamps = 512, kFreeCells = 3 * 32 * 16 * 32;
++
++struct FreeLampsData {
++    glm::vec4 grid = {};
++    glm::uvec4 counts = {};
++    VkDeviceAddress lamps = 0, cells = 0, table = 0;
++    float whole = 0, unused = 0;
++};
++struct FreeSlot {
++    float own;
++    uint32_t other;
++};
++
++struct FreeLampsPass {
++    VkPipelineLayout layout = VK_NULL_HANDLE;
++    VkPipeline pipeline = VK_NULL_HANDLE;
++    GpuBuffer lists[kFramesInFlight];
++    GpuBuffer cells;
++    uint32_t count = 0, how = 0;
++};
++bool free_lamps_create(Gpu& gpu, FreeLampsPass& out);
++void free_lamps_destroy(Gpu& gpu, FreeLampsPass& pass);
++// Returns where the shaders find them; 0: none.
++VkDeviceAddress free_lamps_draw(Gpu& gpu, FreeLampsPass& pass, VkCommandBuffer cmd, uint32_t slot, const std::vector<FreeLamp>& lamps, uint32_t how, bool cells, glm::vec3 eye, uint32_t frame);
++
++// The lamps of a moment, from a small text file that the environment variable FREE_LAMPS names. Lines:
++//   how <bits> <cells 0|1>
++//   <number> key <seconds> x y z yaw pitch r g b radius outer inner       a lamp from its first key to its last, straight from one to the next
++//   <number> camera dx dy dz yaw pitch r g b radius outer inner           in somebody's hand; dx to the right, dy up, dz back
++struct FreeScript {
++    struct Key {
++        uint32_t number;
++        double seconds;                     // < 0: with the camera
++        float v[11];
++    };
++    std::vector<Key> keys;
++    uint32_t how = 0;
++    bool cells = false, there = false;
++};
++FreeScript free_script();
++std::vector<FreeLamp> free_script_at(const FreeScript& script, double seconds, const glm::mat4& view);
+diff --git a/src/base/light_list.h b/src/base/light_list.h
+index a3ac2fe7..4d5cad9c 100644
+--- a/src/base/light_list.h
++++ b/src/base/light_list.h
+@@ -141,8 +141,10 @@ struct LightListRef {
+     VkDeviceAddress regions = 0;           // LightRegionsRef; 0: the same table everywhere
+     uint32_t by_region = 0;                // 1: `regions` is there; 2: and the fog asks them, too (light_regions_use)
+     float noticed = 0;                     // light_noticed: where lamps bring less than this, real-time paths ask for one only now and then. 0: always
++    VkDeviceAddress free = 0;              // PROBE: FreeLampsData
++    uint32_t free_count = 0, free_how = 0;
+ };
+-static_assert(sizeof(LightListRef) == 48);
++static_assert(sizeof(LightListRef) == 64);
+ constexpr uint32_t kMaxLightCandidates = 32;   // MAX_LIGHT_CANDIDATES in lights.slang
+ 
+ // book-begin: noticed
+diff --git a/src/base/pathtracer.cpp b/src/base/pathtracer.cpp
+index f88b3254..1ce7161b 100644
+--- a/src/base/pathtracer.cpp
++++ b/src/base/pathtracer.cpp
+@@ -18,9 +18,9 @@ namespace {
+ static_assert(sizeof(PathEnvironment) == 56 && offsetof(PathEnvironment, size) == 24);
+ static_assert(offsetof(PathFrame, options) == 128 && offsetof(PathFrame, vertices) == 160 &&
+               offsetof(PathFrame, counters) == 192 && offsetof(PathFrame, environment) == 200 && offsetof(PathFrame, triangles) == 256 &&
+-              offsetof(PathFrame, lights) == 272 && offsetof(PathFrame, rain) == 320 && offsetof(PathFrame, age) == 368 && offsetof(PathFrame, water) == 448 &&
+-              offsetof(PathFrame, behind_glass) == 456 && offsetof(PathFrame, water_moment) == 460 &&
+-              sizeof(PathFrame) == 576);
++              offsetof(PathFrame, lights) == 272 && offsetof(PathFrame, rain) == 336 && offsetof(PathFrame, age) == 384 && offsetof(PathFrame, water) == 464 &&
++              offsetof(PathFrame, behind_glass) == 472 && offsetof(PathFrame, water_moment) == 476 &&
++              sizeof(PathFrame) == 592);
+ 
+ // Must match PathCounters in shaders/pathtrace.slang.
+ struct PathCounters {
+diff --git a/src/base/rain.cpp b/src/base/rain.cpp
+index 8b76d143..adaa75e7 100644
+--- a/src/base/rain.cpp
++++ b/src/base/rain.cpp
+@@ -15,7 +15,7 @@ namespace {
+ 
+ // Offsets as slangc lays RainFrame out behind an address.
+ static_assert(offsetof(RainFrame, grid) == 128 && offsetof(RainFrame, vertices) == 176 && offsetof(RainFrame, stored) == 208 &&
+-              offsetof(RainFrame, environment) == 216 && offsetof(RainFrame, lights) == 272 && offsetof(RainFrame, rain) == 320 && offsetof(RainFrame, rows) == 368 && offsetof(RainFrame, splashes) == 376 && offsetof(RainFrame, drip_rows) == 400 && offsetof(RainFrame, leans) == 408 && sizeof(RainFrame) == 416);
++              offsetof(RainFrame, environment) == 216 && offsetof(RainFrame, lights) == 272 && offsetof(RainFrame, rain) == 336 && offsetof(RainFrame, rows) == 384 && offsetof(RainFrame, splashes) == 392 && offsetof(RainFrame, drip_rows) == 416 && offsetof(RainFrame, leans) == 424 && sizeof(RainFrame) == 432);
+ static_assert(kRainCellCount * kRainTries * 3 <= kMaxPathSegmentsPerDispatch);
+ static_assert(offsetof(RingsFrame, drawn) == 96 && offsetof(RingsFrame, rain) == 192 && offsetof(RingsFrame, work) == 240 && offsetof(RingsFrame, distance_in_x) == 264 && sizeof(RingsFrame) == 272);
+ constexpr uint32_t kWorld = 6;              // binding in rain.slang
+diff --git a/src/base/realtime_paths.cpp b/src/base/realtime_paths.cpp
+index 336b30e7..7a4270e5 100644
+--- a/src/base/realtime_paths.cpp
++++ b/src/base/realtime_paths.cpp
+@@ -36,13 +36,13 @@ struct Counters {
+ constexpr uint32_t kWorld = 6, kDiffuseOut = 7, kSpecularOut = 8, kSunOut = 9, kDiffuseIn = 10, kSpecularIn = 11, kSunIn = 12,
+                    kHistoryIn = 13, kSum = 14, kMirrorPlace = 15, kMirrorNormals = 16, kMirrorColor = 17, kMirrorDirect = 18,
+                    kMirrorCame = 19, kMirrorLevelsOut = 20, kMirrorLevelsIn = 21, kBetween = 22, kPane = 23,
+-                   kLostLight = 24, kShadowWay = 25, kMoved = 26, kWholeLight = 27, kSheets = 28, kFrame = 29;     // only paths
++                   kLostLight = 24, kShadowWay = 25, kMoved = 26, kWholeLight = 27, kSheets = 28, kFrame = 29, kFreeLight = 30, kFreeCalm = 31;     // only paths
+ constexpr uint32_t kMirrorLevels = 6;       // the same in shaders/realtime_compose.slang
+ 
+-std::array<GpuImage*, 9> signal_images(LightSignals& s)
++std::array<GpuImage*, 11> signal_images(LightSignals& s)
+ {
+     return {&s.diffuse_light, &s.specular_light, &s.sun_visibility, &s.mirror_place, &s.mirror_normals, &s.mirror_color,
+-            &s.mirror_direct, &s.past_mirror_place, &s.past_mirror_normals};
++            &s.mirror_direct, &s.past_mirror_place, &s.past_mirror_normals, &s.free_light, &s.free_calm};
+ }
+ 
+ // Those that exist only where something can move; all but the first only where something leaves its place.
+@@ -177,7 +177,7 @@ bool realtime_paths_create(Gpu& gpu, VkDescriptorSetLayout textures, RealtimePat
+                               : written   ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE
+                                           : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE));
+     }
+-    for (const uint32_t i : {kLostLight, kShadowWay, kMoved, kWholeLight}) {
++    for (const uint32_t i : {kLostLight, kShadowWay, kMoved, kWholeLight, kFreeLight, kFreeCalm}) {
+         bindings.push_back(set_binding(i, i == kMoved ? VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE));
+     }
+     for (const uint32_t i : {kSheets, kFrame}) {
+@@ -201,6 +201,7 @@ bool realtime_paths_create(Gpu& gpu, VkDescriptorSetLayout textures, RealtimePat
+            compute_pipeline_create(gpu, "realtime_compose.spv", "cs_first_mirrors", out.layout, out.first_mirrors) &&
+            compute_pipeline_create(gpu, "realtime_compose.spv", "cs_shrink_mirrors", out.layout, out.shrink_mirrors) &&
+            compute_pipeline_create(gpu, "realtime_paths.spv", "cs_mirrors", out.layout, out.mirrors[0]) &&
++           compute_pipeline_create(gpu, "realtime_compose.spv", "cs_free_calm", out.layout, out.free_calm) &&
+            compute_pipeline_create(gpu, "realtime_compose.spv", "cs_compose", out.layout, out.compose);
+ }
+ 
+@@ -248,7 +249,7 @@ void realtime_paths_destroy(Gpu& gpu, RealtimePaths& paths)
+             if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
+         }
+     }
+-    for (VkPipeline pipeline : {paths.compose, paths.first_mirrors, paths.shrink_mirrors}) {
++    for (VkPipeline pipeline : {paths.compose, paths.free_calm, paths.first_mirrors, paths.shrink_mirrors}) {
+         if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
+     }
+     if (paths.between) vkDestroySampler(gpu.device, paths.between, nullptr);
+@@ -275,6 +276,7 @@ uint32_t realtime_features(const RealtimeSettings& s, const PathScene& scene, bo
+     if (scene.clear) features |= kClearInShader;
+     if (scene.leaves != kNoLeaves) features |= scene.leaves == kLeaves ? kLeavesInShader : kBareInShader;
+     if (s.moving_shadows && scene.moves && travels) features |= kMovingShadows;
++    if (scene.lights.free_count > 0) features |= kFreeInShader;
+     return features;
+ }
+ 
+@@ -306,6 +308,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
+         log_info("real-time paths: {}", paths.two_shaders ? "daylight outshines the lamps, a second shader takes what lies under the open sky" : "lamps count again, one shader does all");
+     }
+     paths.moving_shadows = (features & kMovingShadows) != 0;
++    paths.lays_free = scene.lights.free_count > 0 && (scene.lights.free_how & 8) != 0;
+ 
+     RealtimeFrame data = {
+         .paths =
+@@ -387,6 +390,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
+                                 {kLostLight, out.lost_light.image ? &out.lost_light : &out.mirror_direct, true},
+                                 {kWholeLight, out.whole_light.image ? &out.whole_light : &out.mirror_direct, true},
+                                 {kShadowWay, out.shadow_way.image ? &out.shadow_way : &out.mirror_direct, true},
++                                {kFreeLight, &out.free_light, true},
+                                 {kPane, panes ? &out.pane : &out.mirror_direct, true}};
+     pass_images_push(cmd, paths.layout, images);
+     const VkDescriptorImageInfo moved_info = {.imageView = (gbuffer.moved.image ? gbuffer.moved : gbuffer.motion).view,
+@@ -488,6 +492,7 @@ bool realtime_compose(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, uint3
+                                 {kMirrorPlace, &paths.signals.mirror_place, true}, {kMirrorColor, &paths.signals.mirror_color, true},
+                                 {kMirrorDirect, &paths.signals.mirror_direct, true}, {kMirrorLevelsOut, &paths.mirror_levels, true},
+                                 {kMirrorLevelsIn, &paths.mirror_levels},
++                                {kFreeLight, &paths.signals.free_light, true}, {kFreeCalm, &paths.signals.free_calm, true},
+                                 {kPane, paths.signals.pane.image ? &paths.signals.pane : &paths.signals.mirror_direct, true}};
+     pass_images_push(cmd, paths.layout, images);
+     const VkDescriptorImageInfo between = {.sampler = paths.between};
+@@ -506,6 +511,7 @@ bool realtime_compose(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, uint3
+             compute_barrier(cmd);
+         }
+     }
++    if (paths.lays_free) dispatch(paths.free_calm, 0);       // beside the next: they have nothing in common
+     dispatch(paths.compose, 0);
+     compute_barrier(cmd);
+ 
+diff --git a/src/base/realtime_paths.h b/src/base/realtime_paths.h
+index 5a4daa07..a8ea868a 100644
+--- a/src/base/realtime_paths.h
++++ b/src/base/realtime_paths.h
+@@ -84,6 +84,8 @@ struct LightSignals {
+     // R16G16B16A16_SFLOAT, as the other.
+     GpuImage lost_light;        // rgb: of the diffuse and the specular light together, each as much as the material makes of it
+     GpuImage whole_light;       // rgb: what diffuse_light and specular_light hold, put together in the same way
++    GpuImage free_calm;         // PROBE
++    GpuImage free_light;        // PROBE: rgb: what free lamps bring, as the material turns it towards us
+     GpuImage shadow_way;        // xy: where that shadow was a frame ago, in pixels from here; z: metres to the thing that casts it, or 0
+ };
+ constexpr float kSkyDistance = 60000.0f;   // SKY_DISTANCE in realtime_paths.slang
+@@ -168,6 +170,7 @@ struct RealtimePaths {
+     std::map<uint32_t, VkPipeline> mirrors, find_panes, panes;   // the last two only with kPanesInShader
+     std::map<uint32_t, VkPipeline> clear, pool;                  // only with kClearInShader; the second for the pool alone
+     VkPipeline compose = VK_NULL_HANDLE;
++    VkPipeline free_calm = VK_NULL_HANDLE;           // PROBE
+     VkPipeline first_mirrors = VK_NULL_HANDLE, shrink_mirrors = VK_NULL_HANDLE;
+     VkSampler between = VK_NULL_HANDLE;
+     GpuBuffer frames[kFramesInFlight];     // RealtimeFrame; for the paths a uniform buffer, for realtime_compose behind an address
+@@ -175,6 +178,7 @@ struct RealtimePaths {
+     GpuBuffer counters[kFramesInFlight];   // PathCounters
+     LightSignals signals;
+     GpuImage mirror_levels;                // what mirrors show, and smaller pictures of it, for realtime_compose
++    bool lays_free = false;                // PROBE
+     bool soft_mirrors = false;             // this frame wants them
+     bool moving_shadows = false;           // this frame's signals hold them
+     GpuImage sum;                          // 32-bit float; exists once it was asked for
+diff --git a/src/base/shaders/free_lamps.slang b/src/base/shaders/free_lamps.slang
+new file mode 100644
+index 00000000..1b879f81
+--- /dev/null
++++ b/src/base/shaders/free_lamps.slang
+@@ -0,0 +1,316 @@
++// PROBE. Lamps that travel, change, appear and vanish: balls that glow, some of them through a cone. No ray can hit them.
++// base/free_lamps.h makes the list anew in every frame; cs_free_cells finds for each cell of space around the camera
++// which of them count there most.
++module free_lamps;
++
++import pbr;
++import random;
++
++public struct FreeLamp {
++    public float3 place;
++    public float radius;
++    public float3 light;        // what arrives a metre away, straight ahead
++    public float cos_outer;     // of the cone; below -1: to all sides
++    public float3 ahead;
++    public float cos_inner;
++};
++public static const uint BEST = 8, NONE = 0xffff;
++public struct FreeCell {
++    public uint4 best;          // numbers, 16 bits each
++    public uint other, unused;  // NONE: there are no others
++    public uint2 chances;       // for whoever wants one only: of each of the best, in 255ths; what is missing is the chance of `other`
++};
++public struct FreeLamps {
++    public float4 grid;         // xyz: what lies in the middle, w: metres of the finest cell
++    public uint4 counts;        // x: lamps, y: how (see below), z: 1: there are cells
++    public FreeLamp* lamps;
++    public FreeCell* cells;
++    public FreeSlot* table;     // to draw one of all lamps, the brighter the more often
++    public float whole;         // brightness of all together
++    public float unused;
++};
++public struct FreeSlot {
++    public float own;
++    public uint other;
++};
++// How: bits. 1: a ray of their own, 2: two of them, 4: apart from all other light, 8: and laid over it (Ray Reconstruction enlarges it only).
++public static const uint kOwnRay = 1, kTwoRays = 2, kApart = 4, kOverlay = 8, kLaterOne = 16;      // 16: after a bounce one lamp is taken unseen
++
++public static const uint3 CELLS = uint3(32, 16, 32);
++public static const uint LEVELS = 3;                // each four times as coarse as the one before
++
++float cell_size(FreeLamps* f, uint level) { return f->grid.w * float(1u << (2 * level)); }
++float3 first_corner(FreeLamps* f, uint level)
++{
++    const float size = cell_size(f, level);
++    return (floor(f->grid.xyz / size) - float3(CELLS / 2)) * size;
++}
++uint cell_at(FreeLamps* f, float3 at)
++{
++    for (uint level = 0; level < LEVELS; ++level) {
++        const float3 cell = floor((at - first_corner(f, level)) / cell_size(f, level));
++        if (level + 1 < LEVELS && (any(cell < 0) || any(cell >= float3(CELLS)))) continue;
++        const uint3 c = uint3(clamp(cell, float3(0), float3(CELLS - 1)));
++        return ((level * CELLS.z + c.z) * CELLS.y + c.y) * CELLS.x + c.x;
++    }
++    return 0;
++}
++
++float bright(float3 light) { return dot(light, float3(0.2126, 0.7152, 0.0722)); }
++
++struct FreePush {
++    FreeLamps* lamps;
++};
++[[vk::push_constant]] ConstantBuffer<FreePush> push;
++
++[shader("compute")]
++[numthreads(64, 1, 1)]
++void cs_free_cells(uint3 id : SV_DispatchThreadID)
++{
++    FreeLamps* f = push.lamps;
++    const uint number = id.x;
++    if (number >= LEVELS * CELLS.x * CELLS.y * CELLS.z) return;
++    const uint level = number / (CELLS.x * CELLS.y * CELLS.z), in_level = number % (CELLS.x * CELLS.y * CELLS.z);
++    const uint3 c = uint3(in_level % CELLS.x, in_level / CELLS.x % CELLS.y, in_level / (CELLS.x * CELLS.y));
++    const float size = cell_size(f, level), half_way = 0.5 * 1.7320508 * size;
++    const float3 middle = first_corner(f, level) + (float3(c) + 0.5) * size;
++
++    Random random = random_start(uint2(number, f->counts.w), 7);
++    uint best[BEST];
++    float weights[BEST];
++    for (uint i = 0; i < BEST; ++i) { best[i] = NONE; weights[i] = 0; }
++    float rest = 0, kept = 0;
++    uint other = NONE;
++    const uint count = min(f->counts.x, 512);
++    for (uint i = 0; i < count; ++i) {
++        const FreeLamp l = f->lamps[i];
++        const float3 way = middle - l.place;
++        const float away = length(way);
++        float weight = bright(l.light) / pow2(max(away - half_way, 0.5 * half_way));
++        if (l.cos_outer > -1 && away > half_way) {
++            // The cell as a ball: seen from the lamp it reaches so far to the side.
++            const float angle = acos(clamp(dot(way / away, l.ahead), -1, 1)) - asin(half_way / away);
++            if (angle > acos(l.cos_outer)) weight = 0;
++        }
++        uint candidate = i;
++        // Into the list of the best; who falls out of it goes to the others.
++        uint least = 0;
++        for (uint k = 1; k < BEST; ++k) if (weights[k] < weights[least]) least = k;
++        if (weight > weights[least]) {
++            const uint n = best[least];
++            const float w = weights[least];
++            best[least] = i;
++            weights[least] = weight;
++            candidate = n;
++            weight = w;
++        }
++        if (!(weight > 0)) continue;
++        rest += weight;
++        if (random_next(random) * rest < weight) { other = candidate; kept = weight; }
++    }
++    FreeCell cell;
++    cell.best = uint4(best[0] | best[1] << 16, best[2] | best[3] << 16, best[4] | best[5] << 16, best[6] | best[7] << 16);
++    cell.other = other;
++    cell.unused = 0;
++    float all = rest;
++    for (uint i = 0; i < BEST; ++i) all += weights[i];
++    uint2 chances = 0;
++    uint left = 255;
++    for (uint i = 0; i < BEST && all > 0; ++i) {
++        if (!(weights[i] > 0)) continue;
++        const uint c = min(max(uint(weights[i] / all * 230), 1), left - (other != NONE ? 1 : 0));       // the others get a tenth at least
++        left -= c;
++        chances[i / 4] |= c << (8 * (i & 3));
++    }
++    if (other == NONE && left > 0) {            // nobody else is there: the first of the best takes what is left
++        for (uint i = 0; i < BEST; ++i) {
++            const uint c = (chances[i / 4] >> (8 * (i & 3))) & 255;
++            if (c == 0) continue;
++            chances[i / 4] += left << (8 * (i & 3));
++            break;
++        }
++    }
++    cell.chances = chances;
++    f->cells[number] = cell;
++}
++float pow2(float x) { return x * x; }
++
++// One lamp as a place sees it: a random point of the side of the ball that faces it.
++public struct FreeLight {
++    public float3 direction;    // of length 1
++    public float3 ray;          // to just before the lamp
++    public float3 middle;       // the direction of its middle: what it lights is worked out from there, without any chance
++    public float3 light;        // what arrives if nothing is in the way, for a surface that faces it
++};
++public FreeLight free_light(FreeLamp l, float3 origin, float2 u)
++{
++    FreeLight r = {};
++    const float3 way = l.place - origin;
++    const float d2 = dot(way, way), r2 = l.radius * l.radius;
++    if (!(d2 > r2 * 1.0001)) return r;
++    const float d = sqrt(d2);
++    const float3 w = way / d;
++    const float turned = -dot(w, l.ahead);
++    float cone = 1;
++    if (l.cos_outer > -1) { cone = saturate((turned - l.cos_outer) / max(l.cos_inner - l.cos_outer, 1e-4)); cone *= cone; }
++    if (!(cone > 0)) return r;
++    const float sin2 = r2 / d2, cos_edge = sqrt(1 - sin2), open = sin2 / (1 + cos_edge);       // 1 - cos
++    const float cos_a = 1 - u.x * open, sin_a = sqrt(max(1 - cos_a * cos_a, 0)), phi = 2 * 3.14159265 * u.y;
++    const float3 side = normalize(cross(w, abs(w.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0)));
++    r.middle = w;
++    r.direction = normalize(cos_a * w + sin_a * (cos(phi) * side + sin(phi) * cross(w, side)));
++    const float half_chord = sqrt(max(r2 - d2 * sin_a * sin_a, 0));
++    r.ray = r.direction * ((d * cos_a - half_chord) * 0.999);
++    r.light = l.light * (cone * 2 / (d2 * (1 + cos_edge)));
++    return r;
++}
++
++// One of the lamps that are not among the best of this cell, drawn by each pixel for itself: if a cell drew it, the whole cell would flash.
++// counts: how many times it counts for that. NONE: this time it was one of the best, and those have been asked already.
++uint any_other(FreeLamps* f, FreeCell cell, inout Random random, out float counts)
++{
++    counts = 0;
++    const float u = random_next(random), v = random_next(random);
++    if (cell.other == NONE) return NONE;
++    const uint count = min(f->counts.x, 512);
++    uint number = min(uint(u * float(count)), count - 1);
++    const FreeSlot slot = f->table[number];
++    if (v >= slot.own) number = min(slot.other, count - 1);
++    for (uint i = 0; i < BEST; ++i) if (((cell.best[i / 2] >> (16 * (i & 1))) & 0xffff) == number) return NONE;
++    counts = f->whole / max(bright(f->lamps[number].light), 1e-9);
++    return number;
++}
++
++// What a surface chooses: the lamp that is brightest there, and one that stands for all others.
++public struct FreeChoice {
++    public FreeLight first, second;     // light: times how often it counts
++    public float first_bright, second_bright;
++};
++// The two brightest, and one that stands for the rest.
++public struct FreeThree {
++    public FreeLight best[2], rest;
++    public float bright[2], radius[2];
++    public float rest_bright;
++};
++public FreeThree free_three(FreeLamps* f, Surface s, float3 geometric_normal, float3 v, float3 origin, inout Random random)
++{
++    FreeThree c = {};
++    const bool cells = f->counts.z != 0;
++    FreeCell cell = {};
++    if (cells) cell = f->cells[cell_at(f, origin)];
++    const uint count = cells ? BEST + 1 : min(f->counts.x, 512);
++    float sum = 0, target_rest = 0;
++    for (uint i = 0; i < count; ++i) {
++        uint number = i;
++        float counts = 1;
++        if (cells) {
++            if (i == BEST) number = any_other(f, cell, random, counts);
++            else number = (cell.best[i / 2] >> (16 * (i & 1))) & 0xffff;
++            if (number == NONE) continue;
++        }
++        const FreeLamp lamp = f->lamps[number];
++        FreeLight l = free_light(lamp, origin, float2(random_next(random), random_next(random)));
++        const float height = dot(s.n, l.middle);
++        if (!(height > kMinCosine) || !(dot(geometric_normal, l.middle) > 0)) continue;
++        l.light *= height * counts;
++        float target = bright(brdf(s, v, l.middle) * l.light), radius = lamp.radius;
++        if (!(target > 0)) continue;
++        // The one that was drawn for many is never one of the brightest: it is noise.
++        for (uint k = 0; k < 2 && !(cells && i == BEST); ++k) {
++            if (!(target > c.bright[k])) continue;
++            const FreeLight loser = c.best[k];
++            const float lost = c.bright[k], its = c.radius[k];
++            c.best[k] = l;
++            c.bright[k] = target;
++            c.radius[k] = radius;
++            l = loser;
++            target = lost;
++            radius = its;
++        }
++        if (!(target > 0)) continue;
++        sum += target;
++        if (random_next(random) * sum >= target) continue;
++        c.rest = l;
++        target_rest = target;
++    }
++    if (sum > 0) { c.rest.light *= sum / target_rest; c.rest_bright = sum; }
++    return c;
++}
++public FreeChoice free_choose(FreeLamps* f, Surface s, float3 geometric_normal, float3 v, float3 origin, bool one, inout Random random)
++{
++    FreeChoice c = {};
++    const bool cells = f->counts.z != 0;
++    FreeCell cell = {};
++    if (cells) cell = f->cells[cell_at(f, origin)];
++    const uint count = cells ? BEST + 1 : min(f->counts.x, 512);
++    float sum = 0, target_first = 0, target_second = 0;
++    for (uint i = 0; i < count; ++i) {
++        uint number = i;
++        float counts = 1;
++        if (cells) {
++            if (i == BEST) number = any_other(f, cell, random, counts);
++            else number = (cell.best[i / 2] >> (16 * (i & 1))) & 0xffff;
++            if (number == NONE) continue;
++        }
++        FreeLight l = free_light(f->lamps[number], origin, float2(random_next(random), random_next(random)));
++        const float height = dot(s.n, l.direction);
++        if (!(height > kMinCosine) || !(dot(geometric_normal, l.direction) > 0)) continue;
++        l.light *= height * counts;
++        const float target = bright(brdf(s, v, l.direction) * l.light);
++        if (!(target > 0)) continue;
++        FreeLight loser = l;
++        float lost = target;
++        if (!one && target > target_first) {        // the brightest has a ray for itself
++            loser = c.first;
++            lost = target_first;
++            c.first = l;
++            target_first = target;
++        }
++        if (!(lost > 0)) continue;
++        sum += lost;
++        if (random_next(random) * sum >= lost) continue;
++        c.second = loser;
++        target_second = lost;
++    }
++    c.first_bright = target_first;
++    if (sum > 0) { c.second.light *= sum / target_second; c.second_bright = sum; }
++    return c;
++}
++
++// One lamp, chosen before anybody has looked at the surface. light: times how often it counts.
++public FreeLight free_one(FreeLamps* f, Surface s, float3 geometric_normal, float3 origin, inout Random random)
++{
++    const float u = random_next(random);
++    const float2 where = float2(random_next(random), random_next(random));
++    uint number;
++    float counts;
++    if (f->counts.z == 0) {
++        const uint count = min(f->counts.x, 512);
++        number = min(uint(u * float(count)), count - 1);
++        counts = float(count);
++    } else {
++        const FreeCell cell = f->cells[cell_at(f, origin)];
++        int at = int(min(u * 255, 254.99));
++        number = NONE;
++        uint left = 255;
++        bool found = false;
++        uint chance = 0;
++        for (uint i = 0; i < BEST; ++i) {
++            const uint c = (cell.chances[i / 4] >> (8 * (i & 3))) & 255;
++            left -= c;
++            if (!found && at < int(c)) { found = true; chance = c; number = (cell.best[i / 2] >> (16 * (i & 1))) & 0xffff; }
++            at -= int(c);
++        }
++        if (found) counts = 255.0 / float(chance);
++        else {
++            number = any_other(f, cell, random, counts);
++            counts *= 255.0 / float(max(left, 1));
++        }
++        if (number == NONE) return {};
++    }
++    FreeLight l = free_light(f->lamps[number], origin, where);
++    const float height = dot(s.n, l.direction);
++    if (!(height > kMinCosine) || !(dot(geometric_normal, l.direction) > 0)) return {};
++    l.light *= height * counts;
++    return l;
++}
+diff --git a/src/base/shaders/lights.slang b/src/base/shaders/lights.slang
+index f70f69d0..ec1b6490 100644
+--- a/src/base/shaders/lights.slang
++++ b/src/base/shaders/lights.slang
+@@ -4,6 +4,7 @@
+ // see lamp_light in pathtrace.slang.
+ module lights;
+ 
++import free_lamps;
+ import path_surface;
+ import pbr;
+ import random;
+@@ -53,6 +54,8 @@ public struct LightListRef {
+     public LightRegions* regions;   // or null: the same table everywhere
+     public uint by_region;          // 1: there are regions (asking the address would take 64-bit integers). 2: so many lamps that the fog asks them, too
+     public float noticed;       // light that nobody would miss; 0: ask always
++    public FreeLamps* free;     // PROBE: those that travel, or null
++    public uint free_count, free_how;
+ };
+ static const uint kVaries = 1, kOneSided = 2, kLightMirrored = 4, kUnseen = 8;
+ static const uint kNoLight = 0xffffffff;
+diff --git a/src/base/shaders/path_features.slang b/src/base/shaders/path_features.slang
+index 9be5e950..8360af8d 100644
+--- a/src/base/shaders/path_features.slang
++++ b/src/base/shaders/path_features.slang
+@@ -3,4 +3,4 @@
+ public static const uint kCompactHits = 1 << 1, kTextureCones = 1 << 2, kEarlyRoulette = 1 << 3, kOneLaterRay = 1 << 5, kOneVisibleRay = 1 << 6;
+ public static const uint kLampsInShader = 1 << 8, kMovingHits = 1 << 10, kDeformingHits = 1 << 11, kMirrorsMove = 1 << 12, kWetInShader = 1 << 13;
+ public static const uint kPanesInShader = 1 << 14, kMovingShadows = 1 << 15, kOneLamp = 1 << 16, kClearInShader = 1 << 17, kPoolAlone = 1 << 18;
+-public static const uint kLeavesInShader = 1 << 19, kBareInShader = 1 << 20, kAgedInShader = 1 << 21;
++public static const uint kLeavesInShader = 1 << 19, kBareInShader = 1 << 20, kAgedInShader = 1 << 21, kFreeInShader = 1 << 22;
+diff --git a/src/base/shaders/realtime_compose.slang b/src/base/shaders/realtime_compose.slang
+index 719f1699..8ff3460b 100644
+--- a/src/base/shaders/realtime_compose.slang
++++ b/src/base/shaders/realtime_compose.slang
+@@ -6,6 +6,7 @@ import clear;
+ import surface_mark;
+ import cloud_shade;
+ import environment;
++import free_lamps;
+ import gbuffer;
+ import leaves;
+ import material_split;
+@@ -34,6 +35,10 @@ struct ComposePush {
+ [[vk::binding(17, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> mirror_color;
+ [[vk::binding(18, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> mirror_direct;
+ 
++[[vk::binding(30, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> free_image;        // PROBE
++[[vk::binding(31, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> free_calm;
++float shown(float packed) { return packed - 2 * floor(packed / 2); }
++float edge_width(float packed) { return floor(packed / 2) * 0.02; }
+ // Thin glass: what light passes it, and in alpha how much it mirrors.
+ [[vk::binding(23, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> pane_image;
+ bool clear_here(RealtimeFrame* f, uint2 pixel) { return (uint(f->paths.limits.y) & kClearInShader) != 0 && read_mark(lit[pixel].a).kind == kClearBody; }
+@@ -228,6 +233,46 @@ float3 in_air(RealtimeFrame* f, GSurface g, float3 light)
+     return behind_air(f->paths.air, light, normalize(way), length(way), f->paths.to_sun.xyz, f->paths.options.z);
+ }
+ 
++// PROBE. The edge of a soft shadow, which one ray per pixel leaves ragged, from its neighbours in this frame. Nothing is remembered, so nothing is late.
++[shader("compute")]
++[numthreads(8, 8, 1)]
++void cs_free_calm(uint3 id : SV_DispatchThreadID)
++{
++    RealtimeFrame* f = compose.frame;
++    const uint2 pixel = id.xy;
++    if (any(pixel >= f->paths.view.size.xy)) return;
++    float4 here = free_image[pixel];
++    here.a = shown(here.a);
++    free_calm[pixel] = float4(here.rgb * here.a, 0);
++    if (!any(here.rgb > 0)) return;
++    const int2 size = int2(f->paths.view.size.xy);
++    // How wide the edge is here: who lies in the light does not know, but somebody close by does.
++    float width = 0;
++    for (int y = -2; y <= 2; ++y)
++        for (int x = -2; x <= 2; ++x) width = max(width, edge_width(free_image[uint2(clamp(int2(pixel) + 4 * int2(x, y), int2(0), size - 1))].a));
++    if (!(width > 0)) return;
++    const GSurface g = load_surface(pixel, f->paths.view);
++    const float away = max(dot(g.position - f->paths.view.camera.xyz, f->paths.view.ahead.xyz), 0.01);
++    const float a_metre = f->paths.view.size.y / (2 * length(f->paths.view.down.xyz) * away);       // in pixels
++    const float radius = clamp(0.5 * width * a_metre, 1.2, 12);        // never less than a pixel to each side: the layer is enlarged as it is, and a hard edge would show steps
++    const float turn = 6.2831853 * even_noise(pixel, f->options.x, 0);
++    float sum = here.a, all = 1;
++    for (uint i = 0; i < 24; ++i) {
++        const float r = radius * sqrt((float(i) + 0.5) / 24), phi = turn + 2.3999632 * float(i);
++        const int2 at = int2(pixel) + int2(round(r * float2(cos(phi), sin(phi))));
++        if (any(at < 0) || any(at >= size)) continue;
++        const float4 there = free_image[uint2(at)];
++        if (!any(there.rgb > 0)) continue;
++        const GSurface n = load_surface(uint2(at), f->paths.view);
++        if (!n.exists) continue;
++        const float off = abs(dot(n.position - g.position, g.geometric_normal)) * a_metre;
++        const float weight = saturate(1.5 - 0.5 * off) * saturate(4 * dot(n.geometric_normal, g.geometric_normal) - 3);
++        sum += weight * shown(there.a);
++        all += weight;
++    }
++    free_calm[pixel] = float4(here.rgb * (sum / all), 0);
++}
++
+ // book-begin: compose
+ [shader("compute")]
+ [numthreads(8, 8, 1)]
+@@ -266,6 +311,7 @@ void cs_compose(uint3 id : SV_DispatchThreadID)
+         float3 back = v;
+         if (leaf.share > 0) leaf_side(g.surface, g.geometric_normal, back, leaf, dot(g.geometric_normal, l) < 0);       // the side that the sun is on
+         light += brdf(g.surface, back, l) * sunlight_on(f->paths.shade, sun_light.rgb, g.position) * (saturate(dot(g.surface.n, l)) * visible * (f->paths.options.z == kSunByPathToo ? 2 : 1)) * sun_tint(pane);
++        if ((f->paths.lights.free_how & (kApart | kOverlay)) == kApart) light += free_image[pixel].rgb;
+         light = in_air(f, g, light);
+         if (pane.a > 0) light = through_pane(f, pixel, pane, light);
+         if (f->show.x != 0) light = single_part(f->show.x, pixel, diffuse.rgb, specular, visible);
+diff --git a/src/base/shaders/realtime_paths.slang b/src/base/shaders/realtime_paths.slang
+index 40c3a059..a852e14b 100644
+--- a/src/base/shaders/realtime_paths.slang
++++ b/src/base/shaders/realtime_paths.slang
+@@ -12,6 +12,7 @@ import surface_mark;
+ import roundness;
+ import cloud_shade;
+ import environment;
++import free_lamps;
+ import gbuffer;
+ import glass;
+ import guides_core;     // mirror_direction
+@@ -61,6 +62,7 @@ typealias Frame = ConstantBuffer<RealtimeFrame, ScalarDataLayout>;
+ [[vk::binding(24, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> lost_light;
+ [[vk::binding(25, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> shadow_way;
+ [[vk::binding(27, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> whole_light;
++[[vk::binding(30, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> free_image;        // PROBE. rgb: light of free lamps, a: how much of it is not in shade, and 2 for each 2 cm that the edge of that shade is wide
+ [[vk::binding(26, 1)]] Texture2D<float4> moved_image;        // a: 1 = the surface belongs to something that can move
+ [[vk::binding(28, 1)]] ConstantBuffer<PaneSheets> sheets;           // likewise: PaneSheets in base/panes.h
+ 
+@@ -295,6 +297,55 @@ void add_lamp(Frame f, Surface s, float3 position, float3 geometric_normal, floa
+ }
+ // book-end: lamps
+ 
++// PROBE. Free lamps at a surface that the picture shows. Returns what arrives if it is to be kept apart.
++float3 add_free(Frame f, Surface s, float3 geometric_normal, float3 v, float3 origin, inout Lights lights, inout Random random, inout uint gave_up)
++{
++    if (!has(f, kFreeInShader)) return 0;
++    const uint how = f->paths.lights.free_how;
++    const FreeChoice c = free_choose(f->paths.lights.free, s, geometric_normal, v, origin, (how & kTwoRays) == 0, random);
++    if ((how & kOwnRay) == 0) {
++        if (c.second_bright > 0) promise(f, lights, origin, c.second.ray, 1, (brdf_diffuse(s, v, c.second.direction) + brdf_multiple(s, v, c.second.direction)) * c.second.light,
++                                         brdf_specular(s, v, c.second.direction) * c.second.light, random, gave_up);
++        return 0;
++    }
++    float3 apart = 0;
++    for (uint i = 0; i < 2; ++i) {
++        const FreeLight l = i == 0 ? c.first : c.second;
++        if (!((i == 0 ? c.first_bright : c.second_bright) > 1e-6)) continue;
++        const float3 share = reaching(f, origin, l.ray, 1, gave_up);
++        if (!any(share > 0)) continue;
++        const float3 diffuse = (brdf_diffuse(s, v, l.direction) + brdf_multiple(s, v, l.direction)) * l.light * share, specular = brdf_specular(s, v, l.direction) * l.light * share;
++        if ((how & kApart) != 0) apart += diffuse + specular;
++        else { lights.diffuse += diffuse; lights.specular += specular; }
++    }
++    return apart;
++}
++
++// The same for light that is laid over the picture: the two brightest lamps with a ray each, as they are without shade, beside them how much of it is left.
++// The others go with the noisy light.
++struct FreeOver {
++    float3 light;
++    float shown, all, width;
++};
++void lay_free(Frame f, Surface s, float3 geometric_normal, float3 v, float3 origin, float noisy_counts, inout FreeOver over, inout Lights lights, inout Random random, inout uint gave_up)
++{
++    const FreeThree c = free_three(f->paths.lights.free, s, geometric_normal, v, origin, random);
++    if (c.rest_bright > 0) promise(f, lights, origin, c.rest.ray, 1, (brdf_diffuse(s, v, c.rest.middle) + brdf_multiple(s, v, c.rest.middle)) * c.rest.light * noisy_counts,
++                                   brdf_specular(s, v, c.rest.middle) * c.rest.light * noisy_counts, random, gave_up);
++    for (uint i = 0; i < 2; ++i) {
++        const float bright = c.bright[i];
++        if (!(bright > 1e-6)) continue;
++        const FreeLight l = c.best[i];
++        float at;
++        const float3 share = reaching(f, origin, l.ray, 1, gave_up, at);
++        const bool open = any(share > 0);
++        over.light += brdf(s, v, l.middle) * l.light * (open ? share : float3(1));
++        over.all += bright;
++        if (open) over.shown += bright;
++        else over.width = max(over.width, 2 * c.radius[i] * at / max(1 - at, 0.02));
++    }
++}
++
+ // book-begin: arriving
+ // The light that arrives at the visible surface from `direction`, along one
+ // random path. `found`: the probability with which the direction was chosen.
+@@ -366,6 +417,12 @@ float3 arriving_light(Frame f, float3 origin, float3 direction, float found, int
+             lamp.light *= counts;
+             if (any(lamp.light > 0)) promise(f, lights, origin, lamp.ray, 1, brdf(p.surface, v, lamp.direction) * lamp.light, 0, random, gave_up, lamp.instance);
+         }
++        if (has(f, kFreeInShader)) {
++            FreeLight l;
++            if ((f->paths.lights.free_how & kLaterOne) != 0) l = free_one(f->paths.lights.free, p.surface, p.geometric_normal, origin, random);
++            else l = free_choose(f->paths.lights.free, p.surface, p.geometric_normal, v, origin, true, random).second;
++            if (any(l.light > 0)) promise(f, lights, origin, l.ray, 1, brdf(p.surface, v, l.direction) * l.light, 0, random, gave_up);
++        }
+         // book-begin: way-on-first
+         // The way on is drawn before the ray to the lights is sent. That takes the
+         // whole surface, and nobody needs the surface afterwards: so it need not
+@@ -461,11 +518,13 @@ void trace_pixel(uint3 id)
+ 
+     GSurface g = load_surface(pixel, f->paths.view);
+     if (shows_clear(f, pixel)) {
++        if (has(f, kFreeInShader)) free_image[pixel] = 0;
+         sun_visibility[pixel] = 0;
+         if (has(f, kMovingShadows)) lost_light[pixel] = whole_light[pixel] = shadow_way[pixel] = 0;
+         return;
+     }
+     if (!g.exists) {
++        if (has(f, kFreeInShader)) free_image[pixel] = 0;
+         diffuse_light[pixel] = 0;
+         specular_light[pixel] = 0;
+         sun_visibility[pixel] = 0;
+@@ -560,6 +619,25 @@ void trace_pixel(uint3 id)
+         }
+     }
+     add_lamp(f, s, g.position, g.geometric_normal, v, origin, mirror, lights, random, gave_up);
++    if (has(f, kFreeInShader) && (f->paths.lights.free_how & kOverlay) != 0) {
++        FreeOver over = {};
++        if (leaf.share > 0) {
++            // Cloth and leaves: both sides, or it would sparkle.
++            for (uint i = 0; i < 2; ++i) {
++                GSurface h = load_surface(pixel, f->paths.view);
++                if (has(f, kBareInShader)) h.surface.finish = finish_at(hdr_image[pixel].a, f->paths.options.z);
++                float3 w = eye;
++                leaf_side(h.surface, h.geometric_normal, w, leaf, i == 1);
++                lay_free(f, h.surface, h.geometric_normal, w, h.position + h.geometric_normal * offset, 1 / counts, over, lights, random, gave_up);
++            }
++        } else {
++            lay_free(f, s, g.geometric_normal, v, origin, 1, over, lights, random, gave_up);
++        }
++        free_image[pixel] = float4(usable(f, over.light), (over.all > 0 ? over.shown / over.all : 1) + 2 * min(ceil(over.width * 50), 31));
++    } else {
++        const float3 free = add_free(f, s, g.geometric_normal, v, origin, lights, random, gave_up);
++        if (has(f, kFreeInShader)) free_image[pixel] = float4(usable(f, free * counts), 1);
++    }
+     settle(f, lights, origin, gave_up);
+     diffuse += lights.diffuse;
+     specular += lights.specular;
+diff --git a/src/base/steam.cpp b/src/base/steam.cpp
+index d1968a90..36b548ee 100644
+--- a/src/base/steam.cpp
++++ b/src/base/steam.cpp
+@@ -15,7 +15,7 @@ namespace {
+ 
+ // Offsets as slangc lays SteamFrame out behind an address.
+ static_assert(offsetof(SteamFrame, options) == 144 && offsetof(SteamFrame, cells) == 192 && offsetof(SteamFrame, environment) == 200 &&
+-              offsetof(SteamFrame, lights) == 256 && offsetof(SteamFrame, plumes) == 304 && sizeof(SteamFrame) == 304 + 48 * kMaxPlumes);
++              offsetof(SteamFrame, lights) == 256 && offsetof(SteamFrame, plumes) == 320 && sizeof(SteamFrame) == 320 + 48 * kMaxPlumes);
+ // One dispatch, at most three rays for each place.
+ static_assert(kMaxPlumes * kSteamCells * kSteamShares * kSteamTries * 3 <= kMaxPathSegmentsPerDispatch);
+ 
+diff --git a/src/scenes/model/enlarging.cpp b/src/scenes/model/enlarging.cpp
+index 81b4c7b2..e44473d5 100644
+--- a/src/scenes/model/enlarging.cpp
++++ b/src/scenes/model/enlarging.cpp
+@@ -150,16 +150,21 @@ static bool reconstruct(Enlarging& e, const ThisFrame& now, const UpscalerInputs
+     proj[2][0] = proj[2][1] = 0.0f;   // it wants the camera without jitter
+     UpscalerInputs seen = inputs;
+     if (looks_through) seen.depth = &e.guides.depth, seen.motion = &e.guides.motion;
+-    return e.reconstruction->evaluate({
++    const VkPipelineStageFlags2 compute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
++    if (e.overlay) image_barrier(inputs.cmd, e.overlay->image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, compute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, compute, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
++    const bool done = e.reconstruction->evaluate({
+         .frame = seen,
+         .diffuse_albedo = &e.guides.diffuse_albedo,
+         .specular_albedo = &e.guides.specular_albedo,
+         .normal_roughness = &e.guides.normal_roughness,
+         .specular_distance = settings.reflections && !looks_through ? &e.guides.reflection_distance : nullptr,
++        .overlay = e.overlay,
+         .specular_motion = looks_through ? &e.guides.motion : nullptr,     // mirrored light moves as the pixel does
+         .view = now.frame.view,
+         .proj = proj,
+     });
++    if (e.overlay) image_barrier(inputs.cmd, e.overlay->image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, compute, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, compute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
++    return done;
+ }
+ // book-end: reconstruct
+ 
+diff --git a/src/scenes/model/enlarging.h b/src/scenes/model/enlarging.h
+index f78b3487..b02f76e1 100644
+--- a/src/scenes/model/enlarging.h
++++ b/src/scenes/model/enlarging.h
+@@ -32,6 +32,7 @@ struct Enlarging {
+     std::unique_ptr<RayReconstruction> reconstruction;    // the same
+     bool no_reconstruction = false;                  // then DLSS does, or for path-traced light nothing
+     Guides guides;                                   // its images exist while Ray Reconstruction is used
++    GpuImage* overlay = nullptr;                     // PROBE: light that Ray Reconstruction only enlarges
+     GpuImage picture;                                // HDR, of the full size; exists while there is an upscaler
+     VkExtent2D output = {};
+     glm::vec2 jitter = {}, previous_jitter = {};     // pixels
+diff --git a/src/scenes/model/model_scene.cpp b/src/scenes/model/model_scene.cpp
+index 64d2e29f..0eb5ef7a 100644
+--- a/src/scenes/model/model_scene.cpp
++++ b/src/scenes/model/model_scene.cpp
+@@ -21,6 +21,7 @@
+ #include "base/denoiser.h"
+ #include "base/fast_paths.h"
+ #include "base/find_rise.h"
++#include "base/free_lamps.h"
+ #include "base/frustum.h"
+ #include "base/gbuffer.h"
+ #include "base/hdr_readback.h"
+@@ -224,6 +225,8 @@ private:
+     bool clock_runs_ = false;                 // something moved in the previous frame: things, or steam
+ 
+     // The passes, in the order of a frame.
++    FreeLampsPass free_;                      // PROBE
++    FreeScript free_script_;
+     WorldRays world_rays_;                    // questions of the program, such as where a walker's ground is
+     Raster raster_;
+     GBufferRays gbuffer_rays_;
+@@ -269,6 +272,7 @@ bool ModelScene::create(Gpu& gpu, const SceneInit& init)
+ 
+ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
+ {
++    free_script_ = free_script();       // PROBE
+     gpu_ = &gpu;
+     // Who looks at it wants it fast; what is compared or measured is the
+     // reference unless it says otherwise. Real-time paths are always meant to
+@@ -336,7 +340,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
+         }
+     }
+     return sky_motion_create(gpu, sky_motion_, moves()) && raster_create(gpu, table_.layout, moves(), bends(), old_, raster_) && gbuffer_rays_create(gpu, table_.layout, moves(), old_, gbuffer_rays_) &&
+-           world_rays_create(gpu, table_.layout, data.materials, world_rays_) &&
++           free_lamps_create(gpu, free_) && world_rays_create(gpu, table_.layout, data.materials, world_rays_) &&
+            (!travels() || moving_shadows_create(gpu, shadows_));
+ }
+ 
+@@ -524,6 +528,7 @@ bool ModelScene::draw(const SceneFrame& output)
+     }
+ 
+     // A picture of the full size, and over it what no filter and no memory may see.
++    enlarging_.overlay = free_script_.there && (free_script_.how & 8) != 0 && now.scene.lights.free_count > 0 ? &realtime_.signals.free_calm : nullptr;
+     const GpuImage& lit = enlarging_.kind == UpscalerKind::None ? hdr_ : enlarge(enlarging_, now, hdr_, gbuffer_, moves(), settings_);
+     if (now.shadows_apart) moving_shadows_lay(shadows_, frame.cmd, frame.slot, frame.timers, gbuffer_, lit);
+     image_barrier(frame.cmd, lit.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+@@ -555,7 +560,7 @@ void ModelScene::advance_clock(float dt)
+     // The first frame with something to see on it shows the clock's start.
+     if (held) clock_ = settings_.hold;
+     else if (clock_runs_) clock_ += static_cast<double>(dt) * static_cast<double>(settings_.speed);
+-    clock_runs_ = moves() || steams(air_, settings_) || rains() || burns() || waves();
++    clock_runs_ = free_script_.there || moves() || steams(air_, settings_) || rains() || burns() || waves();
+     if (held || since_cut_ == 0 || !(rings || waves())) return;
+     realtime_.in_sum = 0;               // no two frames have the same rings, or the same waves
+     reference_restarts(rings ? "rings spread" : "water moves");
+@@ -664,6 +669,14 @@ ThisFrame ModelScene::this_frame(const SceneFrame& output, VkAccelerationStructu
+     // mirrored things are; elsewhere they are a matter of the surfaces.
+     now.rings_after = now.air_shows && rains() && settings_.rings == 1 && now.mirrors.image;
+     now.scene = path_scene(tlas, frame, now.rings_after);
++    if (free_script_.there) {
++        const uint32_t timer = gpu_timer_begin(output.timers, output.cmd, "free lamps");
++        LightListRef& lights = now.scene.lights;
++        lights.free = free_lamps_draw(*gpu_, free_, output.cmd, output.slot, free_script_at(free_script_, clock_, output.view), free_script_.how, free_script_.cells, output.camera_position, now.number);
++        lights.free_count = lights.free ? free_.count : 0;
++        lights.free_how = free_script_.how;
++        gpu_timer_end(output.timers, output.cmd, timer);
++    }
+     if (pool_) now.scene.water = stir_water(now);
+     const glm::vec4 sun = now.scene.shade.light.w > 0.0f ? now.scene.shade.light : now.light.sun_light;       // as in cloud_shade.slang
+     now.sun_shines = std::max({sun.x, sun.y, sun.z}) > 0.0f;
+@@ -1144,6 +1157,7 @@ void ModelScene::destroy(Gpu& gpu)
+     image_destroy(gpu, hdr_);
+     gbuffer_destroy(gpu, gbuffer_);
+     gbuffer_rays_destroy(gpu, gbuffer_rays_);
++    free_lamps_destroy(gpu, free_);
+     world_rays_destroy(gpu, world_rays_);
+     for (GpuBuffer& buffer : frame_data_) buffer_destroy(gpu, buffer);
+     ages_destroy(gpu, ages_);
