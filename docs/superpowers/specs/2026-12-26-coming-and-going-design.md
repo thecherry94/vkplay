@@ -1,6 +1,6 @@
 # Things that come and go while the scene runs
 
-26 December 2026. A design with a probe; nothing of it is built. [M] measured on the RTX 3080, 1920x1080, `quality=3`; [A] counted in the code; [G] guessed.
+26 December 2026. A design with two probes. Step 1 is built (book, "Things that come and go"); what differs from this text stands at its end. [M] measured on the RTX 3080, 1920x1080, `quality=3`; [A] counted in the code; [G] guessed.
 
 ## In short
 
@@ -130,3 +130,11 @@ Steps 4 to 6 of the large design (the world in squares) then only decide *what* 
 - Partitions on the laptop's card. Ada may trace them better; the wind stays the same.
 - Building on a second queue was measured for bottom levels (large design, part 5), not for the top level. If the price in part 5 hurts, that is the next thing to try: build the new top level beside the picture, and swap it one frame later.
 - What comes in small scenes without anything that moves: they have only one top level today (`SceneAccel::tlas`), so a run needs the pair.
+
+## 9. What was built differently (step 1)
+
+- **Meshes are numbers of `ModelData::meshes`**, not handles: none arrive yet.
+- **All meshes of a run have the same number of parts**, since a place has as many rows as its mesh has parts. Another number of parts needs another run.
+- **A place rests for three frames** after it was emptied, counted from the change and not from the request.
+- **The mark for things with a lamp of their own** is not there: all 32 bits of an object's flags are taken, and nobody reads it yet. It comes with free lamps.
+- Things that rest in a scene where nothing else moves get the pair of top levels, and pay a refit in every frame.

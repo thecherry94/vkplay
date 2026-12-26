@@ -68,6 +68,7 @@ TextureSpots texture_spots(const ModelData& data)
         const float larger = std::max({glm::length(turned[0]), glm::length(turned[1]), glm::length(turned[2]), 1e-6f});
         TextureSpot spot;
         world_box(instance.world, p.min, p.max, spot.min, spot.max);
+        if (instance.reserved) spot.min = glm::vec3(-1e9f), spot.max = glm::vec3(1e9f);       // it may come anywhere
         const glm::ivec3 cube = glm::floor(glm::clamp((spot.min + spot.max) * (0.5f / kSpotsApart), glm::vec3(-1e8f), glm::vec3(1e8f)));
         for (size_t t = 0; t < textures.size(); ++t) {
             if (textures[t] < 0 || std::find(textures.begin(), textures.begin() + static_cast<ptrdiff_t>(t), textures[t]) != textures.begin() + static_cast<ptrdiff_t>(t)) continue;

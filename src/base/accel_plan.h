@@ -41,6 +41,8 @@ struct AccelPlan {
 // Whether the hardware can work with this transform. If not, an object that
 // stands still is flattened beforehand, and one that moves is left out.
 bool accel_usable(const glm::mat4& world);
+glm::mat4 accel_transform(const VkAccelerationStructureInstanceKHR& instance);
+void accel_place(VkAccelerationStructureInstanceKHR& instance, const glm::mat4& world);
 // Logs the reason and returns false if the scene is more than can be numbered.
 bool accel_plan(const ModelData& data, AccelPlan& out);
 

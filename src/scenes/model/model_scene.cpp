@@ -193,6 +193,9 @@ private:
     std::unique_ptr<Opening> opening_;        // until the first `resize` has made what depends on it
     std::optional<TextureStream> stream_;     // textures that get finer while somebody walks
     bool all_there_ = false;                  // for the first time; said once
+    Comings comings_;                         // what comes and goes while the scene runs
+    ThingsPlayer things_;                     //   and who says what
+    ComingTargets coming_targets() { return {model_, accel_, moving_, skinning_, sway_, triangles_, ages_}; }
     std::optional<TextureFinisher> finisher_; // goes on while frames are drawn
     CameraPose start_;
 
@@ -296,6 +299,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     if (in_day()) opening.day = std::async(std::launch::async, day_make, day_wanted(sky_, settings_, rains()));
     if (wanted_images().enlarging.kind == UpscalerKind::RayReconstruction) opening_start_reconstruction(opening, gpu);
     if (!opening_read(opening, gpu, world, file, settings_, init.interactive)) return false;
+    if (!init.things.empty() && !opening_things(opening, init.things)) return false;
     opening.tell("handing it to the graphics card");
 
     air_.flickers = flickers_of(air_.particles.lines, opening.data);
@@ -332,7 +336,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
         log_info("textures by distance: on, {} MiB if all were there, {} at most", textures_as_a_whole(data) >> 20, settings_.texture_memory);
     }
     opening.laps.lap("upload and sky");
-    for (const ModelDraw& draw : model_.draws) placed_triangles_ += draw.index_count / 3;
+    for (const ModelDraw& draw : model_.draws) placed_triangles_ += draw.hidden ? 0 : draw.index_count / 3;
     if (pool_) pool_material_ = mark_pool(*pool_, model_.draws);
     start_ = pose_for(file, model_.min, model_.max);
     moving_ = moving_scene(opening.data, std::move(model_.moving), model_.draws);
@@ -411,10 +415,16 @@ bool ModelScene::create_for_rays(Gpu& gpu)
     moving_lamps(moving_, opening.data, lamps);
     if (!moving_lamps_create(gpu, moving_, lights_, moving_buffers_)) return false;
     opening.laps.lap("lamps");
-    if (opening.ages.valid()) take_ages(gpu, opening.ages.get(), opening.data.instances.size());
+    const AgesFound ages = opening.ages.valid() ? opening.ages.get() : AgesFound();
+    if (!ages.things.empty()) take_ages(gpu, ages, opening.data.instances.size());
     opening.laps.lap("ages");
-    if (opening.triangles.valid()) fast_triangles_create(gpu, opening.triangles.get(), triangles_);
+    const CompactTriangles triangles = opening.triangles.valid() ? opening.triangles.get() : CompactTriangles();
+    if (!triangles.triangles.empty()) fast_triangles_create(gpu, triangles, triangles_);
     opening.laps.lap("triangles");
+    if (!opening.things.runs.empty()) {
+        if (!comings_.create(gpu, opening.data, coming_targets(), triangles_.first.buffer ? triangles.first : std::vector<uint32_t>(), ages_.things.buffer ? ages.things : std::vector<AgedThing>())) return false;
+        things_.start(std::move(opening.things), std::move(opening.thing_meshes));
+    }
     opening.tell("looking where rain can fall");
     Weather weather = opening.weather.get();
     const std::string rain_took = weather.laps.text();
@@ -516,7 +526,14 @@ bool ModelScene::draw(const SceneFrame& output)
     advance_clock(output.dt);
     if (flicker(air_, settings_, clock_, output.cmd, model_.materials, lights_.lights)) sums_begin_again();
     if (stream_) fetch_textures(output);
-    const VkAccelerationStructureKHR tlas = moves() ? move_things(output) : accel_.tlas;
+    if (comings_.any()) {
+        things_.step(comings_, output.time);
+        if (comings_.record(*gpu_, output.cmd, output.slot, output.index, output.time, coming_targets(), static_cast<uint32_t>(settings_.mistake))) {
+            sums_begin_again();
+            reference_restarts("things come and go");
+        }
+    }
+    const VkAccelerationStructureKHR tlas = moves() || comings_.any() ? move_things(output) : accel_.tlas;
     if (tlas == VK_NULL_HANDLE) {         // never seen, and never to be handed to a GPU
         log_error("there is no structure for rays to search");
         return false;
@@ -1178,6 +1195,7 @@ void ModelScene::destroy(Gpu& gpu)
         stream_->destroy(gpu);
         stream_.reset();
     }
+    comings_.destroy(gpu);
     enlarging_destroy(gpu, enlarging_);     // NVIDIA's library goes before everything it was handed
     raster_destroy(gpu, raster_);
     lighting_destroy(gpu, lighting_);

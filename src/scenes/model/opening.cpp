@@ -5,6 +5,7 @@
 #include "base/accel.h"
 #include "base/assets.h"
 #include "base/log.h"
+#include "base/platform.h"
 #include "base/model.h"
 #include "base/model_copies.h"
 #include "base/people.h"
@@ -56,6 +57,17 @@ bool opening_read(Opening& opening, const Gpu& gpu, const WorldFile& world, cons
     opening.laps.lap("copies");
     if (!settings.round) for (Primitive& p : opening.data.primitives) p.rise = 0.0f;
     return true;
+}
+
+bool opening_things(Opening& opening, const std::filesystem::path& script)
+{
+    std::vector<uint8_t> text;
+    std::string problem = read_file(script, text) ? things_read({reinterpret_cast<const char*>(text.data()), text.size()}, opening.things) : "it cannot be read";
+    std::vector<ComingWish> wishes;
+    if (problem.empty() && !things_wishes(opening.things, opening.data, wishes, opening.thing_meshes)) return false;
+    if (problem.empty()) problem = comings_reserve(opening.data, wishes);
+    if (!problem.empty()) log_error("things: '{}': {}", path_text(script), problem);
+    return problem.empty();
 }
 
 // book-begin: beside

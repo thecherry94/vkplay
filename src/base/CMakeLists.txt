@@ -13,6 +13,8 @@ add_library(vkplay_base STATIC
     camera.cpp
     clouds.cpp
     camera_path.cpp
+    comings.cpp
+    comings_plan.cpp
     compact_triangles.cpp
     compute.cpp
     compute_images.cpp
@@ -301,6 +303,10 @@ add_test(NAME world_file COMMAND test_world_file ${CMAKE_CURRENT_BINARY_DIR}/wor
 add_executable(test_texture_wishes tests/test_texture_wishes.cpp)
 target_link_libraries(test_texture_wishes PRIVATE vkplay_base)
 add_test(NAME texture_wishes COMMAND test_texture_wishes)
+
+add_executable(test_comings tests/test_comings.cpp)
+target_link_libraries(test_comings PRIVATE vkplay_base)
+add_test(NAME comings COMMAND test_comings)
 
 add_executable(test_texture_stream tests/test_texture_stream.cpp)
 target_link_libraries(test_texture_stream PRIVATE vkplay_base)

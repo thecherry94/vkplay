@@ -81,6 +81,7 @@ struct Primitive {
 struct Instance {
     uint32_t primitive = 0;
     glm::mat4 world = glm::mat4(1.0f);
+    bool reserved = false;          // NodeData::reserved
 };
 
 // Pixels of clear bodies carry the number of their material in half a float (clear.slang), which is exact up to here.
@@ -117,6 +118,7 @@ struct NodeData {
     float sways = 0.0f;                      // how far it gives way to the wind, as "extras": {"sways": x} at its node; 1: like grass, 0: not at all
     bool travels = false;                    // it can move and leaves its place, instead of only swaying or turning there
     std::string name = {};                   // as in the file, or empty
+    uint32_t reserved = 0;                   // not 0: an empty place, of the run of this number, counted from 1: nothing is there until somebody puts it there while the scene runs (comings.h). Its mesh is one that may come
 };
 
 // A texture that is still to be compressed for the cache.
