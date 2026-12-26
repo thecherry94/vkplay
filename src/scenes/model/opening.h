@@ -16,6 +16,7 @@
 #include "base/texture_finisher.h"
 #include "base/texture_stream.h"
 #include "base/world_file.h"
+#include "scenes/model/things_script.h"
 
 #include <filesystem>
 #include <functional>
@@ -54,6 +55,8 @@ struct Opening {
     std::future<CompactTriangles> triangles;              // only if somebody wants them
     std::future<DayMade> day;                             // needs nothing but the settings
     std::future<StartedReconstruction> reconstruction;    // likewise
+    ThingsScript things;                                  // what will come and go, and what its meshes are called
+    std::map<std::string, uint32_t> thing_meshes;
     bool streams = false;                                 // only the coarse levels were read, the others come while one walks
     std::filesystem::path textures = VKPLAY_TEXTURE_CACHE; // the folder of the compressed ones
     std::optional<PipelineBatch> pipelines;               // as long as it is there, pipelines are only noted down
@@ -65,6 +68,8 @@ bool opening_find(const std::filesystem::path& wanted, const std::filesystem::pa
 // NVIDIA's library reads its network from the disk. That takes as long as all the rest.
 void opening_start_reconstruction(Opening& opening, Gpu& gpu);
 // The file, the people in it, its copies. interactive: somebody waits for the first picture.
+// Reserves the places that a script asks for. After everything else about the model is known, and before anybody uses it.
+bool opening_things(Opening& opening, const std::filesystem::path& script);
 bool opening_read(Opening& opening, const Gpu& gpu, const WorldFile& world, const std::filesystem::path& file, const ModelSettings& settings, bool interactive);
 // Begins all that is made from the data. flames: those that light the scene from the start. in_one_piece: triangles are wanted that way.
 void opening_begin(Opening& opening, const std::vector<LightTriangle>& flames, bool in_one_piece, const ModelSettings& settings);

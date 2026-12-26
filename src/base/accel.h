@@ -15,6 +15,7 @@ struct AccelTurn {
     VkAccelerationStructureKHR tlas = VK_NULL_HANDLE;
     GpuBuffer memory, list, scratch;                        // `list`: every object, in the card's memory; the CPU writes those that move,
     GpuBuffer fresh;                                        //   by way of this one, and sway.h changes those that sway
+    GpuBuffer comers;                                       // the same way for what comes and goes (accel_put); none if nothing can
     std::vector<AccelPlaced> placed;                        // those that move, as they were at its last turn
     uint32_t age = kNeverBuilt;                             // refits since it was built
 };
@@ -36,6 +37,7 @@ struct SceneAccel {
     AccelTurn turns[kFramesInFlight];                       //   then one per frame slot, empty until accel_move
     std::vector<VkAccelerationStructureInstanceKHR> moving; // the last entries of the lists, as they were checked
     uint32_t objects = 0;                                   // entries in a list
+    std::vector<VkAccelerationStructureInstanceKHR> reserved;   // of the empty places (NodeData::reserved), in their order: checked, with their structure. In the lists they have none
     std::vector<VkAccelerationStructureKHR> blas;           // one per mesh, and per node flattened to a plane; last those that bend
     AccelBent bent;                                         // empty if nothing bends
     GpuBuffer tlas_memory, blas_memory;
@@ -54,6 +56,14 @@ bool accel_build(Gpu& gpu, const ModelData& data, const Model& model, SceneAccel
 // `every`: see accel_choose_builds. bending: which of those with a skin have other vertices now; none said: all. turns: of what the wind bends, those whose
 // turn it is (Sway::turns). False, and the reason in the log, if that would not be safe: then nothing may be traced in this frame.
 bool accel_bend(SceneAccel& accel, VkCommandBuffer cmd, uint32_t every = kRefits, std::span<const Bending> bending = {}, uint32_t turns = 3);
+
+// Puts these entries into the list of this slot, before anybody else changes it in this frame, and has its top level built and not only refitted. Each must be one of
+// SceneAccel::reserved, with another place or without a structure. False, and the reason in the log: nothing was recorded.
+struct AccelRow {
+    uint32_t entry = 0;                                     // in the list
+    VkAccelerationStructureInstanceKHR row = {};
+};
+bool accel_put(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t slot, std::span<const AccelRow> rows);
 
 // For scenes in which something moves, in every frame before the first ray:
 // records the build or the refit of this slot's top level, with the moving objects

@@ -109,6 +109,9 @@ ParseResult parse_options(std::span<const char* const> args)
         } else if (arg == "--assets") {
             if (!value(v)) return result;
             o.assets = v;
+        } else if (arg == "--things") {
+            if (!value(v)) return result;
+            o.things = v;
         } else if (arg == "--textures") {
             if (!value(v)) return result;
             o.textures = v;
@@ -254,6 +257,7 @@ const char* usage_text()
            "  --ui                 draw the UI panel in screenshot mode too\n"
            "  --assets <dir>       folder with textures and models (default: 'assets' beside the\n"
            "                       executable, then the one in the source tree)\n"
+           "  --things <file>      what comes and goes while the scene runs (scenes/model/things_script.h)\n"
            "  --textures <dir>     keep compressed textures there, not in build/texture-cache: with an empty\n"
            "                       folder one sees what the very first start looks like\n"
            "  --selftest           resize, minimise, restore and close on a script, then exit\n"

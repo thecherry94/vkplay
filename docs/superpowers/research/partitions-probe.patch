@@ -1,0 +1,556 @@
+diff --git a/src/base/CMakeLists.txt b/src/base/CMakeLists.txt
+index 1ed296b0..f1723955 100644
+--- a/src/base/CMakeLists.txt
++++ b/src/base/CMakeLists.txt
+@@ -2,6 +2,7 @@
+ add_library(vkplay_base STATIC
+     accel.cpp
+     accel_plan.cpp
++    partitions_probe.cpp
+     air.cpp
+     animation.cpp
+     app.cpp
+@@ -327,7 +328,7 @@ add_subdirectory(tests/particles)
+ vkplay_compile_shaders(base_shaders shaders/first.slang shaders/tonemap.slang shaders/pathtrace.slang shaders/pathfast.slang shaders/sky_motion.slang
+     shaders/taa.slang shaders/guides.slang shaders/find_rise.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
+     shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/local_tone.slang shaders/fog.slang shaders/steam.slang shaders/rain.slang shaders/rings_after.slang shaders/pane_drops.slang
+-    shaders/skin.slang shaders/sway.slang shaders/bend.slang shaders/moving_shadows.slang shaders/particles.slang shaders/flames_shared.slang shaders/day_sky.slang shaders/clouds.slang
++    shaders/partitions_probe.slang shaders/skin.slang shaders/sway.slang shaders/bend.slang shaders/moving_shadows.slang shaders/particles.slang shaders/flames_shared.slang shaders/day_sky.slang shaders/clouds.slang
+     shaders/water_light.slang shaders/clear_paths.slang shaders/guides_clear.slang shaders/world_rays.slang)
+ add_dependencies(vkplay_base base_shaders)
+ 
+diff --git a/src/base/accel.cpp b/src/base/accel.cpp
+index 5452b2e4..fa7b8be4 100644
+--- a/src/base/accel.cpp
++++ b/src/base/accel.cpp
+@@ -434,6 +434,8 @@ bool Builder::build_tlas()
+         instance.accelerationStructureReference = addresses[static_cast<size_t>(instance.accelerationStructureReference)];
+     }
+     if (!safe(accel_instances_problem(plan, data, addresses))) return false;
++    out.all = placed;
++    if (partition_cell() > 0 && (plan.moving + plan.swaying == 0 || !partitions_create(gpu, data, plan, out.partitions))) return safe("no partitions");
+     if (plan.moving + plan.swaying > 0) return make_turns();
+     const uint32_t count = static_cast<uint32_t>(placed.size());
+     const VkDeviceSize bytes = placed.size() * sizeof(placed[0]);
+@@ -567,6 +569,21 @@ VkAccelerationStructureKHR accel_move(Gpu& gpu, SceneAccel& accel, VkCommandBuff
+         memory_barrier(cmd, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, kBuild, VK_ACCESS_2_SHADER_READ_BIT);
+     }
+ 
++    std::vector<AccelPlaced> rows;
++    const bool changes = accel.coming_change[slot];
++    if (changes) {
++        accel.coming_change[slot] = false;
++        rows = accel.coming;
++        if (!accel.coming_there) for (AccelPlaced& row : rows) row.accelerationStructureReference = 0;
++        const VkBufferCopy run = {.dstOffset = accel.coming_first * sizeof(AccelPlaced), .size = rows.size() * sizeof(AccelPlaced)};
++        GpuBuffer& fresh = accel.coming_fresh[slot];
++        if (!fresh.buffer && !buffer_create(gpu, run.size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, fresh)) return VK_NULL_HANDLE;
++        if (!buffer_write(gpu, fresh, rows.data(), run.size)) return VK_NULL_HANDLE;
++        vkCmdCopyBuffer(cmd, fresh.buffer, turn.list.buffer, 1, &run);
++        memory_barrier(cmd, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, kBuild, VK_ACCESS_2_SHADER_READ_BIT);
++        turn.age = kNeverBuilt;
++    }
++    if (partition_cell() > 0) return partitions_build(gpu, accel.partitions, cmd, slot, turn.list.address, accel.coming_first, changes ? &rows : nullptr) ? turn.tlas : VK_NULL_HANDLE;
+     const VkAccelerationStructureGeometryKHR geometry = list_geometry(turn.list.address);
+     VkAccelerationStructureBuildGeometryInfoKHR info = top_build_info(geometry, true);
+     info.dstAccelerationStructure = turn.tlas;
+@@ -592,6 +609,8 @@ VkAccelerationStructureKHR accel_move(Gpu& gpu, SceneAccel& accel, VkCommandBuff
+ void accel_destroy(Gpu& gpu, SceneAccel& accel)
+ {
+     if (accel.tlas) vkDestroyAccelerationStructureKHR(gpu.device, accel.tlas, nullptr);
++    for (GpuBuffer& fresh : accel.coming_fresh) buffer_destroy(gpu, fresh);
++    partitions_destroy(gpu, accel.partitions);
+     for (AccelTurn& turn : accel.turns) {
+         if (turn.tlas) vkDestroyAccelerationStructureKHR(gpu.device, turn.tlas, nullptr);
+         for (GpuBuffer* buffer : {&turn.memory, &turn.list, &turn.scratch, &turn.fresh}) buffer_destroy(gpu, *buffer);
+diff --git a/src/base/accel.h b/src/base/accel.h
+index 9452f9b2..ee02f22f 100644
+--- a/src/base/accel.h
++++ b/src/base/accel.h
+@@ -5,6 +5,7 @@
+ 
+ #include "base/accel_plan.h"
+ #include "base/buffer.h"
++#include "base/partitions_probe.h"
+ #include "base/model.h"
+ #include "base/moving.h"
+ 
+@@ -36,6 +37,12 @@ struct SceneAccel {
+     AccelTurn turns[kFramesInFlight];                       //   then one per frame slot, empty until accel_move
+     std::vector<VkAccelerationStructureInstanceKHR> moving; // the last entries of the lists, as they were checked
+     uint32_t objects = 0;                                   // entries in a list
++    Partitions partitions;                                  // probe
++    // Probe: a run of entries that come and go.
++    std::vector<VkAccelerationStructureInstanceKHR> all, coming;
++    uint32_t coming_first = 0;
++    bool coming_there = false, coming_change[kFramesInFlight] = {};
++    GpuBuffer coming_fresh[kFramesInFlight];
+     std::vector<VkAccelerationStructureKHR> blas;           // one per mesh, and per node flattened to a plane; last those that bend
+     AccelBent bent;                                         // empty if nothing bends
+     GpuBuffer tlas_memory, blas_memory;
+diff --git a/src/base/gpu.cpp b/src/base/gpu.cpp
+index b22d2774..23d40d62 100644
+--- a/src/base/gpu.cpp
++++ b/src/base/gpu.cpp
+@@ -3,6 +3,7 @@
+ #include "base/dlss.h"
+ #include "base/dlss_rr.h"
+ #include "base/log.h"
++#include "base/partitions_probe.h"
+ 
+ #include <GLFW/glfw3.h>
+ 
+@@ -490,6 +491,18 @@ bool create_device(const GpuDesc& desc, Gpu& gpu)
+     std::vector<const char*> extensions(std::begin(kRayExtensions), std::end(kRayExtensions));
+     VkPhysicalDeviceOpacityMicromapFeaturesEXT micromaps;
+     features.pNext = add_micromaps(gpu, micromaps, extensions, &accel);
++    VkPhysicalDevicePartitionedAccelerationStructureFeaturesNV partitions = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PARTITIONED_ACCELERATION_STRUCTURE_FEATURES_NV};
++    if (partition_cell() > 0) {
++        VkPhysicalDeviceFeatures2 offered = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &partitions};
++        if (has_extension(gpu.physical, VK_NV_PARTITIONED_ACCELERATION_STRUCTURE_EXTENSION_NAME)) vkGetPhysicalDeviceFeatures2(gpu.physical, &offered);
++        if (!partitions.partitionedAccelerationStructure) {
++            log_error("partitions: this card has none");
++            return false;
++        }
++        extensions.push_back(VK_NV_PARTITIONED_ACCELERATION_STRUCTURE_EXTENSION_NAME);
++        partitions = {.sType = partitions.sType, .pNext = const_cast<void*>(features.pNext), .partitionedAccelerationStructure = VK_TRUE};
++        features.pNext = &partitions;
++    }
+     VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR stats;
+     if (desc.shader_stats) features.pNext = add_shader_stats(gpu, stats, extensions, features.pNext);
+     log_info("opacity micromaps: {}", gpu.micromaps ? "available" : "not available");
+diff --git a/src/base/layouts.cpp b/src/base/layouts.cpp
+index 2f1bef16..edd5ad12 100644
+--- a/src/base/layouts.cpp
++++ b/src/base/layouts.cpp
+@@ -1,11 +1,13 @@
+ #include "base/layouts.h"
+ 
+ #include "base/log.h"
++#include "base/partitions_probe.h"
+ 
+ #include <vector>
+ 
+ VkDescriptorSetLayoutBinding set_binding(uint32_t binding, VkDescriptorType type, VkShaderStageFlags stages)
+ {
++    if (type == VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR && partition_cell() > 0) type = VK_DESCRIPTOR_TYPE_PARTITIONED_ACCELERATION_STRUCTURE_NV;
+     return {.binding = binding, .descriptorType = type, .descriptorCount = 1, .stageFlags = stages};
+ }
+ 
+@@ -59,4 +61,8 @@ WorldEntry::WorldEntry(uint32_t binding, const VkAccelerationStructureKHR& tlas)
+       entry{.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .pNext = &world, .dstBinding = binding, .descriptorCount = 1,
+             .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR}
+ {
++    if (partition_cell() <= 0) return;
++    partitioned = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_PARTITIONED_ACCELERATION_STRUCTURE_NV, .accelerationStructureCount = 1, .pAccelerationStructures = &g_partitioned};
++    entry.pNext = &partitioned;
++    entry.descriptorType = VK_DESCRIPTOR_TYPE_PARTITIONED_ACCELERATION_STRUCTURE_NV;
+ }
+diff --git a/src/base/layouts.h b/src/base/layouts.h
+index 71bec935..9b8c8a33 100644
+--- a/src/base/layouts.h
++++ b/src/base/layouts.h
+@@ -25,5 +25,6 @@ struct WorldEntry {
+     WorldEntry(const WorldEntry&) = delete;     // a copy would point into the other one
+ 
+     VkWriteDescriptorSetAccelerationStructureKHR world;
++    VkWriteDescriptorSetPartitionedAccelerationStructureNV partitioned;     // probe
+     VkWriteDescriptorSet entry;
+ };
+diff --git a/src/base/model.cpp b/src/base/model.cpp
+index 4c1486bf..c0c29ea5 100644
+--- a/src/base/model.cpp
++++ b/src/base/model.cpp
+@@ -245,6 +245,7 @@ bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& o
+     }
+     const std::vector<uint32_t> flags = motion_flags(data);
+     for (size_t i = 0; i < data.instances.size(); ++i) instances.push_back(gpu_instance(data, packed, data.instances[i], flags[i]));
++    out.all_instances = instances;
+     const auto packed_at = Clock::now();
+ 
+     // book-begin: upload
+diff --git a/src/base/model.h b/src/base/model.h
+index af6fcfbe..a6760878 100644
+--- a/src/base/model.h
++++ b/src/base/model.h
+@@ -96,6 +96,7 @@ struct Model {
+     GpuBuffer vertices;                // positions, then attributes (vertex_pack.h)
+     VkDeviceSize position_bytes = 0;   // how much of it is positions
+     GpuBuffer indices, materials, instances;
++    std::vector<GpuInstance> all_instances;      // probe
+     std::vector<GpuImage> textures;
+     std::vector<VkSampler> samplers;
+     struct TexturePlace {
+diff --git a/src/base/partitions_probe.cpp b/src/base/partitions_probe.cpp
+new file mode 100644
+index 00000000..3eed10c6
+--- /dev/null
++++ b/src/base/partitions_probe.cpp
+@@ -0,0 +1,150 @@
++#include "base/partitions_probe.h"
++
++#include "base/accel_plan.h"
++#include "base/compute.h"
++#include "base/layouts.h"
++#include "base/log.h"
++#include "base/model_data.h"
++#include "base/vk_util.h"
++
++#include <algorithm>
++#include <cmath>
++#include <map>
++
++namespace {
++
++struct ConvertPush {
++    VkDeviceAddress list, rows, squares;
++    uint32_t first, count;
++};
++
++VkPartitionedAccelerationStructureWriteInstanceDataNV row_of(const VkAccelerationStructureInstanceKHR& from, uint32_t index, uint32_t square)
++{
++    return {.transform = from.transform, .instanceID = from.instanceCustomIndex, .instanceMask = from.mask, .instanceContributionToHitGroupIndex = from.instanceShaderBindingTableRecordOffset,
++            .instanceFlags = from.flags, .instanceIndex = index, .partitionIndex = square, .accelerationStructure = from.accelerationStructureReference};
++}
++
++}   // namespace
++
++bool partitions_create(Gpu& gpu, const ModelData& data, const AccelPlan& plan, Partitions& out)
++{
++    if (plan.instances.size() != data.nodes.size()) {
++        log_error("partitions: {} rows for {} objects", plan.instances.size(), data.nodes.size());
++        return false;
++    }
++    std::map<std::pair<int, int>, uint32_t> number;
++    std::vector<uint32_t> in_square, squares;
++    const size_t first_moving = plan.instances.size() - plan.moving;
++    out.first_dynamic = static_cast<uint32_t>(first_moving - plan.swaying);
++    out.swaying = static_cast<uint32_t>(plan.swaying);
++    for (size_t i = 0; i < plan.instances.size(); ++i) {
++        uint32_t square = VK_PARTITIONED_ACCELERATION_STRUCTURE_PARTITION_INDEX_GLOBAL_NV;
++        if (i < first_moving) {
++            const NodeData& node = data.nodes[i];
++            const MeshRange& mesh = data.meshes[node.mesh];
++            glm::vec3 min(1e30f), max(-1e30f);
++            for (uint32_t k = 0; k < mesh.primitive_count; ++k) min = glm::min(min, data.primitives[mesh.first_primitive + k].min), max = glm::max(max, data.primitives[mesh.first_primitive + k].max);
++            const glm::vec3 middle = node.world * glm::vec4((min + max) * 0.5f, 1.0f);
++            if (!std::isfinite(middle.x) || !std::isfinite(middle.z) || glm::length(middle) > 1e6f) return false;
++            const auto [known, is_new] = number.try_emplace({static_cast<int>(std::floor(middle.x / partition_cell())), static_cast<int>(std::floor(middle.z / partition_cell()))},
++                                                            static_cast<uint32_t>(number.size()));
++            square = known->second;
++            if (is_new) in_square.push_back(0);
++            ++in_square[square];
++        }
++        out.rows.push_back(row_of(plan.instances[i], static_cast<uint32_t>(i), square));
++        if (i >= out.first_dynamic) squares.push_back(square);
++    }
++    VkPhysicalDevicePartitionedAccelerationStructurePropertiesNV limits = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PARTITIONED_ACCELERATION_STRUCTURE_PROPERTIES_NV};
++    VkPhysicalDeviceProperties2 properties = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &limits};
++    vkGetPhysicalDeviceProperties2(gpu.physical, &properties);
++    const uint32_t fullest = *std::ranges::max_element(in_square);
++    log_info("partitions: {} objects in {} squares of {} m, {} in the fullest, {} move and {} sway; at most {} squares", plan.instances.size(), in_square.size(), partition_cell(), fullest,
++             plan.moving, plan.swaying, limits.maxPartitionCount);
++    if (in_square.size() > limits.maxPartitionCount) return false;
++    out.input.flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR | VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR;
++    out.input.instanceCount = static_cast<uint32_t>(plan.instances.size());
++    out.input.maxInstancePerPartitionCount = fullest;
++    out.input.partitionCount = static_cast<uint32_t>(in_square.size());
++    out.input.maxInstanceInGlobalPartitionCount = std::max<uint32_t>(static_cast<uint32_t>(plan.moving), 1);
++    VkAccelerationStructureBuildSizesInfoKHR size = {.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR};
++    vkGetPartitionedAccelerationStructuresBuildSizesNV(gpu.device, &out.input, &size);
++    log_info("partitions: {:.1f} MiB, {:.1f} MiB of working memory", static_cast<double>(size.accelerationStructureSize) / 1048576, static_cast<double>(std::max(size.buildScratchSize, size.updateScratchSize)) / 1048576);
++    const VkBufferUsageFlags address = VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, input = address | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
++    const size_t dynamic = std::max<size_t>(squares.size(), 1);
++    squares.resize(dynamic);
++    bool ok = buffer_create(gpu, size.accelerationStructureSize, address | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR, false, out.memory, 256) &&
++              buffer_create(gpu, std::max<VkDeviceSize>({size.buildScratchSize, size.updateScratchSize, 256}), address | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false, out.scratch, 256) &&
++              buffer_create(gpu, out.rows.size() * Partitions::kRow, input, true, out.all, 256) && buffer_write(gpu, out.all, out.rows.data(), out.rows.size() * Partitions::kRow) &&
++              buffer_create(gpu, dynamic * Partitions::kRow, input, false, out.dynamic, 256) &&
++              buffer_create_with_data(gpu, address | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, squares.data(), squares.size() * sizeof(uint32_t), out.squares) &&
++              pipeline_layout_create(gpu, {}, VK_SHADER_STAGE_COMPUTE_BIT, sizeof(ConvertPush), out.layout);
++    for (uint32_t slot = 0; slot < kFramesInFlight; ++slot) {
++        ok = ok && buffer_create(gpu, 3 * sizeof(VkBuildPartitionedAccelerationStructureIndirectCommandNV), input, true, out.commands[slot], 256) &&
++             buffer_create(gpu, sizeof(uint32_t), input, true, out.counts[slot], 256);
++    }
++    if (!ok || out.memory.address % 256 != 0 || out.scratch.address % 256 != 0) return false;
++    g_partitioned = out.memory.address;
++    return true;
++}
++
++bool partitions_build(Gpu& gpu, Partitions& p, VkCommandBuffer cmd, uint32_t slot, VkDeviceAddress list, uint32_t coming_first, const std::vector<VkAccelerationStructureInstanceKHR>* coming)
++{
++    constexpr VkPipelineStageFlags2 kBuild = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR, kCompute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
++    constexpr VkAccessFlags2 kRead = VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR, kWrite = VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR;
++    static const bool everything = std::getenv("VKPLAY_PARTITIONS_ALL") != nullptr, calm = std::getenv("VKPLAY_PARTITIONS_CALM") != nullptr;
++    std::vector<VkBuildPartitionedAccelerationStructureIndirectCommandNV> todo;
++    const auto write = [&](VkDeviceAddress rows, uint32_t count) {
++        if (count > 0) todo.push_back({VK_PARTITIONED_ACCELERATION_STRUCTURE_OP_TYPE_WRITE_INSTANCE_NV, count, {rows, Partitions::kRow}});
++    };
++    const uint32_t objects = p.input.instanceCount;
++    if (coming) {           // the rows as they were checked, or switched off
++        std::vector<VkPartitionedAccelerationStructureWriteInstanceDataNV> rows(p.rows.begin() + coming_first, p.rows.begin() + coming_first + static_cast<ptrdiff_t>(coming->size()));
++        for (size_t i = 0; i < rows.size(); ++i) rows[i].accelerationStructure = (*coming)[i].accelerationStructureReference;
++        GpuBuffer& fresh = p.coming[slot];
++        const VkDeviceSize bytes = rows.size() * Partitions::kRow;
++        if (!fresh.buffer && !buffer_create(gpu, bytes, VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR, true, fresh, 256)) return false;
++        if (!buffer_write(gpu, fresh, rows.data(), bytes)) return false;
++        if (p.built) write(fresh.address, static_cast<uint32_t>(rows.size()));
++        else if (!buffer_write(gpu, p.all, rows.data(), bytes, coming_first * Partitions::kRow)) return false;
++    }
++    if (!p.built || everything) write(p.all.address, p.built ? p.first_dynamic : objects);
++    if (p.built) {
++        const uint32_t first = p.first_dynamic + (calm ? p.swaying : 0), count = objects - first;
++        if (!p.convert && !compute_pipeline_create(gpu, "partitions_probe.spv", "cs_convert", p.layout, p.convert)) return false;
++        const ConvertPush push = {list + first * sizeof(VkAccelerationStructureInstanceKHR), p.dynamic.address, p.squares.address + (first - p.first_dynamic) * sizeof(uint32_t), first, count};
++        memory_barrier(cmd, VK_PIPELINE_STAGE_2_COPY_BIT | kCompute | kBuild, VK_ACCESS_2_TRANSFER_WRITE_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT, kCompute,
++                       VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
++        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, p.convert);
++        vkCmdPushConstants(cmd, p.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
++        vkCmdDispatch(cmd, (count + 63) / 64, 1, 1);
++        memory_barrier(cmd, kCompute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, kBuild, VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT);
++        write(p.dynamic.address, count);
++    }
++    const auto count = static_cast<uint32_t>(todo.size());
++    if (!buffer_write(gpu, p.commands[slot], todo.data(), todo.size() * sizeof(todo[0])) || !buffer_write(gpu, p.counts[slot], &count, sizeof(count))) return false;
++    const VkBuildPartitionedAccelerationStructureInfoNV info = {
++        .sType = VK_STRUCTURE_TYPE_BUILD_PARTITIONED_ACCELERATION_STRUCTURE_INFO_NV,
++        .input = p.input,
++        .srcAccelerationStructureData = p.built ? p.memory.address : 0,
++        .dstAccelerationStructureData = p.memory.address,
++        .scratchData = p.scratch.address,
++        .srcInfos = p.commands[slot].address,
++        .srcInfosCount = p.counts[slot].address,
++    };
++    // In place: the frame before must have finished with it.
++    memory_barrier(cmd, kBuild | kCompute, kRead | kWrite, kBuild, kRead | kWrite);
++    vkCmdBuildPartitionedAccelerationStructuresNV(cmd, &info);
++    memory_barrier(cmd, kBuild, kWrite, kCompute | kBuild, kRead);
++    p.built = true;
++    return true;
++}
++
++void partitions_destroy(Gpu& gpu, Partitions& p)
++{
++    for (GpuBuffer* buffer : {&p.memory, &p.scratch, &p.all, &p.dynamic, &p.squares}) buffer_destroy(gpu, *buffer);
++    for (uint32_t slot = 0; slot < kFramesInFlight; ++slot) for (GpuBuffer* buffer : {&p.commands[slot], &p.counts[slot], &p.coming[slot]}) buffer_destroy(gpu, *buffer);
++    if (p.convert) vkDestroyPipeline(gpu.device, p.convert, nullptr);
++    if (p.layout) vkDestroyPipelineLayout(gpu.device, p.layout, nullptr);
++    p = {};
++}
+diff --git a/src/base/partitions_probe.h b/src/base/partitions_probe.h
+new file mode 100644
+index 00000000..331c6c1d
+--- /dev/null
++++ b/src/base/partitions_probe.h
+@@ -0,0 +1,33 @@
++// Probe, not to be merged: the top level in partitions (VK_NV_partitioned_acceleration_structure). VKPLAY_PARTITIONS=<metres of a square> switches it on.
++#pragma once
++
++#include "base/buffer.h"
++
++#include <cstdlib>
++#include <vector>
++
++struct ModelData;
++struct AccelPlan;
++
++inline float partition_cell()
++{
++    static const float cell = [] { const char* said = std::getenv("VKPLAY_PARTITIONS"); return said ? static_cast<float>(std::atof(said)) : 0.0f; }();
++    return cell;
++}
++inline VkDeviceAddress g_partitioned = 0;           // the structure that descriptors name
++
++struct Partitions {
++    static constexpr VkDeviceSize kRow = sizeof(VkPartitionedAccelerationStructureWriteInstanceDataNV);
++    VkPartitionedAccelerationStructureInstancesInputNV input = {.sType = VK_STRUCTURE_TYPE_PARTITIONED_ACCELERATION_STRUCTURE_INSTANCES_INPUT_NV};
++    std::vector<VkPartitionedAccelerationStructureWriteInstanceDataNV> rows;     // of all objects
++    uint32_t first_dynamic = 0, swaying = 0;        // from there on they lean or move
++    GpuBuffer memory, scratch, all, dynamic, squares, commands[kFramesInFlight], counts[kFramesInFlight], coming[kFramesInFlight];
++    VkPipelineLayout layout = VK_NULL_HANDLE;
++    VkPipeline convert = VK_NULL_HANDLE;
++    bool built = false;
++};
++bool partitions_create(Gpu& gpu, const ModelData& data, const AccelPlan& plan, Partitions& out);
++// Instead of the build or refit of a slot's top level. list: the rows of today, up to date. coming: those that come or go in this frame.
++bool partitions_build(Gpu& gpu, Partitions& p, VkCommandBuffer cmd, uint32_t slot, VkDeviceAddress list, uint32_t coming_first,
++                      const std::vector<VkAccelerationStructureInstanceKHR>* coming);
++void partitions_destroy(Gpu& gpu, Partitions& p);
+diff --git a/src/base/shaders/partitions_probe.slang b/src/base/shaders/partitions_probe.slang
+new file mode 100644
+index 00000000..009008f8
+--- /dev/null
++++ b/src/base/shaders/partitions_probe.slang
+@@ -0,0 +1,27 @@
++// Probe, not to be merged: rows of the ordinary top level (64 bytes) as a partitioned one wants them (104 bytes).
++struct Push {
++    uint* list;
++    uint* rows;
++    uint* squares;
++    uint first, count;
++};
++[[vk::push_constant]] Push push;
++
++[shader("compute")]
++[numthreads(64, 1, 1)]
++void cs_convert(uint3 id : SV_DispatchThreadID)
++{
++    if (id.x >= push.count) return;
++    uint* from = push.list + 16 * id.x;
++    uint* to = push.rows + 26 * id.x;
++    for (uint i = 0; i < 12; ++i) to[i] = from[i];
++    for (uint i = 12; i < 18; ++i) to[i] = 0;
++    to[18] = from[12] & 0xffffff;
++    to[19] = from[12] >> 24;
++    to[20] = from[13] & 0xffffff;
++    to[21] = from[13] >> 24;
++    to[22] = push.first + id.x;
++    to[23] = push.squares[id.x];
++    to[24] = from[14];
++    to[25] = from[15];
++}
+diff --git a/src/scenes/model/model_scene.cpp b/src/scenes/model/model_scene.cpp
+index 6e4a593f..63c86f30 100644
+--- a/src/scenes/model/model_scene.cpp
++++ b/src/scenes/model/model_scene.cpp
+@@ -117,6 +117,11 @@ private:
+     bool table_of_triangles(const Gpu& gpu, const ModelData& data) const;
+     void guess_shaders(bool flames, bool in_one_piece);
+     void fetch_textures(const SceneFrame& output);
++    void spawn_probe(const SceneFrame& output);
++    GpuBuffer spawn_rows_[kFramesInFlight];
++    uint32_t spawn_first_ = 0;
++    double spawn_ms_ = 0;
++    uint64_t spawn_times_ = 0;
+     void take_ages(Gpu& gpu, const AgesFound& found, size_t instances);
+     bool create_for_rays(Gpu& gpu);
+ 
+@@ -516,6 +521,7 @@ bool ModelScene::draw(const SceneFrame& output)
+     advance_clock(output.dt);
+     if (flicker(air_, settings_, clock_, output.cmd, model_.materials, lights_.lights)) sums_begin_again();
+     if (stream_) fetch_textures(output);
++    if (settings_.spawn > 0) spawn_probe(output);
+     const VkAccelerationStructureKHR tlas = moves() ? move_things(output) : accel_.tlas;
+     if (tlas == VK_NULL_HANDLE) {         // never seen, and never to be handed to a GPU
+         log_error("there is no structure for rays to search");
+@@ -554,6 +560,43 @@ bool ModelScene::draw(const SceneFrame& output)
+ }
+ // book-end: draw
+ 
++void ModelScene::spawn_probe(const SceneFrame& output)
++{
++    const auto count = static_cast<uint32_t>(settings_.spawn);
++    if (accel_.coming.empty()) {
++        // The run lies at the end of what rests: before what sways and what moves. One part, one entry each.
++        const uint32_t moving_parts = static_cast<uint32_t>(moving_.instances.size()) + moving_.swaying;
++        spawn_first_ = static_cast<uint32_t>(model_.all_instances.size()) - moving_parts - count;
++        for (uint32_t i = 0; i < accel_.all.size(); ++i) if (accel_.all[i].instanceCustomIndex == spawn_first_) accel_.coming_first = i;
++        accel_.coming.assign(accel_.all.begin() + accel_.coming_first, accel_.all.begin() + accel_.coming_first + count);
++        if (accel_.coming.back().instanceCustomIndex != spawn_first_ + count - 1) log_error("probe: the run is not one");
++        accel_.coming_change[0] = accel_.coming_change[1] = true;
++    }
++    if (settings_.spawn_every == 0 || output.index < 10 || output.index % static_cast<uint64_t>(settings_.spawn_every) != 0) return;
++    const auto start = std::chrono::steady_clock::now();
++    accel_.coming_there = !accel_.coming_there;
++    accel_.coming_change[0] = accel_.coming_change[1] = true;
++    GpuBuffer& rows = spawn_rows_[output.slot];
++    const VkDeviceSize bytes = VkDeviceSize{count} * sizeof(GpuInstance);
++    if (!rows.buffer && !buffer_create(*gpu_, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, rows)) return;
++    std::vector<GpuInstance> made(count);
++    for (uint32_t i = 0; i < count; ++i) {      // as a game would hand them over: a matrix each
++        GpuInstance row = model_.all_instances[spawn_first_ + i];
++        const glm::mat4 world = glm::transpose(glm::mat4(row.world[0], row.world[1], row.world[2], glm::vec4(0, 0, 0, 1)));
++        for (int k = 0; k < 3; ++k) row.world[k] = {world[0][k], world[1][k], world[2][k], world[3][k]};
++        made[i] = row;
++    }
++    buffer_write(*gpu_, rows, made.data(), bytes);
++    const uint32_t timer = gpu_timer_begin(output.timers, output.cmd, "comings");
++    const VkBufferCopy run = {.dstOffset = VkDeviceSize{spawn_first_} * sizeof(GpuInstance), .size = bytes};
++    memory_barrier(output.cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
++    vkCmdCopyBuffer(output.cmd, rows.buffer, model_.instances.buffer, 1, &run);
++    memory_barrier(output.cmd, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT);
++    gpu_timer_end(output.timers, output.cmd, timer);
++    spawn_ms_ += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
++    ++spawn_times_;
++}
++
+ void ModelScene::fetch_textures(const SceneFrame& output)
+ {
+     const glm::vec3 eye = output.camera_position;
+@@ -1159,6 +1202,8 @@ void ModelScene::destroy(Gpu& gpu)
+ {
+     // First whatever is still being made: from the model, with our layouts.
+     opening_.reset();
++    if (spawn_times_ > 0) log_info("probe: {:.3f} ms of the processor for the rows of {} objects", spawn_ms_ / static_cast<double>(spawn_times_), settings_.spawn);
++    for (GpuBuffer& rows : spawn_rows_) buffer_destroy(gpu, rows);
+     finisher_.reset();                      // it tells the stream what is ready
+     if (stream_) {
+         const TextureStream::Facts facts = stream_->facts();
+diff --git a/src/scenes/model/model_settings.cpp b/src/scenes/model/model_settings.cpp
+index 456c7f9f..61e94c51 100644
+--- a/src/scenes/model/model_settings.cpp
++++ b/src/scenes/model/model_settings.cpp
+@@ -105,6 +105,11 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
+         {"copies", {1, 1 << 20}, "the model so many times beside each other", &s.copies},
+         {"share_triangles", {0, 4}, "in one piece for rays: 0 each object its own, 1 repeated ones once, 2 all once, 3 like 0, or like 1 if they are more than a million, or none if there is no room, 4 none", &s.share_triangles},
+         {"stream", {0, 3}, "1: textures only as fine as one sees them from here; finer ones come from the disk while one walks. 2: without a window, too, no frame waits for them. 3: like 1 in a window, if all would take more than 300 MiB. Set from the start", &s.stream},
++        {"spawn", {0, 20000}, "probe", &s.spawn},
++        {"spawn_every", {0, 1000}, "probe", &s.spawn_every},
++        {"spawn_x", {-10000, 10000}, "probe", &s.spawn_x},
++        {"spawn_y", {-10000, 10000}, "probe", &s.spawn_y},
++        {"spawn_z", {-10000, 10000}, "probe", &s.spawn_z},
+         {"texture_memory", {16, 8192}, "with stream=1: MiB that all textures together may take", &s.texture_memory},
+         {"round", kYesNo, "the sun sees round things of few triangles as if they were round", &s.round},
+         {"compress_textures", kYesNo, "they take a quarter of the memory or less then", &s.compress_textures},
+diff --git a/src/scenes/model/model_settings.h b/src/scenes/model/model_settings.h
+index 09905902..79758499 100644
+--- a/src/scenes/model/model_settings.h
++++ b/src/scenes/model/model_settings.h
+@@ -113,6 +113,8 @@ struct ModelSettings {
+     int stream = kStreamIfLarge;               // 1: textures only as fine as one sees them from here, and the rest from the disk while one walks (texture_stream.h). Without a
+                                                // window each frame waits for them, so that pictures do not depend on a disk; 2: not even then, for measurements.
+                                                // kStreamIfLarge: like 1 in a window, if all together would take more than kWorthStreaming
++    int spawn = 0, spawn_every = 0;            // probe: so many objects come and go, every so many frames
++    float spawn_x = 0, spawn_y = 0, spawn_z = 0;
+     int texture_memory = 512;                  // MiB that they may take then
+     bool round = true;                         // the sun sees round things of few triangles as round (roundness.h)
+     bool people = false;                       // whoever people.txt beside the model puts into the streets
+diff --git a/src/scenes/model/opening.cpp b/src/scenes/model/opening.cpp
+index 2fa9d315..a22ed60c 100644
+--- a/src/scenes/model/opening.cpp
++++ b/src/scenes/model/opening.cpp
+@@ -52,6 +52,34 @@ bool opening_read(Opening& opening, const Gpu& gpu, const WorldFile& world, cons
+         if (!textures_load_rest(opening.data, opening.textures)) log_warn("some textures stay coarse: their files are gone");
+     }
+     opening.laps.lap("file");
++    if (settings.spawn > 0) {          // probe: a run of objects of the most used small solid mesh
++        ModelData& d = opening.data;
++        std::vector<uint32_t> uses(d.meshes.size());
++        for (const NodeData& n : d.nodes) if (n.moving == kNoNode && n.sways == 0 && n.skin == kNoSkin && !n.travels) ++uses[n.mesh];
++        uint32_t best = 0, most = 0, triangles = 0;
++        for (uint32_t m = 0; m < d.meshes.size(); ++m) {
++            uint32_t t = 0;
++            bool plain = d.meshes[m].windy == Windy{} && d.meshes[m].primitive_count == 1;
++            for (uint32_t i = 0; i < d.meshes[m].primitive_count; ++i) {
++                const Primitive& p = d.primitives[d.meshes[m].first_primitive + i];
++                const MaterialData& a = d.materials[p.material];
++                t += p.index_count / 3;
++                plain = plain && !a.alpha_mask && a.pane == 0 && a.clear == 0 && glm::length(a.emissive) == 0 && !a.sheltered;
++            }
++            if (plain && t >= 200 && t <= 3000 && uses[m] > most) best = m, most = uses[m], triangles = t;
++        }
++        if (most == 0) return false;
++        const NodeData like = *std::ranges::find_if(d.nodes, [&](const NodeData& n) { return n.mesh == best && n.moving == kNoNode; });
++        const auto side = static_cast<int>(std::ceil(std::sqrt(static_cast<float>(settings.spawn))));
++        for (int i = 0; i < settings.spawn; ++i) {
++            NodeData n = like;
++            n.world[3] = {settings.spawn_x + 0.6f * static_cast<float>(i % side), settings.spawn_y, settings.spawn_z - 0.6f * static_cast<float>(i / side), 1};
++            n.name = "spawned";
++            d.nodes.push_back(n);
++        }
++        model_moving_last(d);
++        log_info("probe: {} times '{}', {} triangles", settings.spawn, like.name, triangles);
++    }
+     if (!model_copies(opening.data, settings.copies, mistake)) return false;
+     opening.laps.lap("copies");
+     if (!settings.round) for (Primitive& p : opening.data.primitives) p.rise = 0.0f;

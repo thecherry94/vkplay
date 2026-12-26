@@ -192,6 +192,10 @@ private:
     Gpu* gpu_ = nullptr;
     std::unique_ptr<Opening> opening_;        // until the first `resize` has made what depends on it
     std::optional<TextureStream> stream_;     // textures that get finer while somebody walks
+    bool all_there_ = false;                  // for the first time; said once
+    Comings comings_;                         // what comes and goes while the scene runs
+    ThingsPlayer things_;                     //   and who says what
+    ComingTargets coming_targets() { return {model_, accel_, moving_, skinning_, sway_, triangles_, ages_}; }
     std::optional<TextureFinisher> finisher_; // goes on while frames are drawn
     CameraPose start_;
 
@@ -295,6 +299,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     if (in_day()) opening.day = std::async(std::launch::async, day_make, day_wanted(sky_, settings_, rains()));
     if (wanted_images().enlarging.kind == UpscalerKind::RayReconstruction) opening_start_reconstruction(opening, gpu);
     if (!opening_read(opening, gpu, world, file, settings_, init.interactive)) return false;
+    if (!init.things.empty() && !opening_things(opening, init.things)) return false;
     opening.tell("handing it to the graphics card");
 
     air_.flickers = flickers_of(air_.particles.lines, opening.data);
@@ -327,8 +332,11 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
                                                       {.cache = opening.textures, .memory = static_cast<uint64_t>(settings_.texture_memory) << 20, .mistake = static_cast<uint32_t>(settings_.mistake), .film = !init.interactive && settings_.stream == 2, .patient = !init.interactive && settings_.stream != 2})) {
         return false;
     }
+    if (stream_) {
+        log_info("textures by distance: on, {} MiB if all were there, {} at most", textures_as_a_whole(data) >> 20, settings_.texture_memory);
+    }
     opening.laps.lap("upload and sky");
-    for (const ModelDraw& draw : model_.draws) placed_triangles_ += draw.index_count / 3;
+    for (const ModelDraw& draw : model_.draws) placed_triangles_ += draw.hidden ? 0 : draw.index_count / 3;
     if (pool_) pool_material_ = mark_pool(*pool_, model_.draws);
     start_ = pose_for(file, model_.min, model_.max);
     moving_ = moving_scene(opening.data, std::move(model_.moving), model_.draws);
@@ -407,10 +415,16 @@ bool ModelScene::create_for_rays(Gpu& gpu)
     moving_lamps(moving_, opening.data, lamps);
     if (!moving_lamps_create(gpu, moving_, lights_, moving_buffers_)) return false;
     opening.laps.lap("lamps");
-    if (opening.ages.valid()) take_ages(gpu, opening.ages.get(), opening.data.instances.size());
+    const AgesFound ages = opening.ages.valid() ? opening.ages.get() : AgesFound();
+    if (!ages.things.empty()) take_ages(gpu, ages, opening.data.instances.size());
     opening.laps.lap("ages");
-    if (opening.triangles.valid()) fast_triangles_create(gpu, opening.triangles.get(), triangles_);
+    const CompactTriangles triangles = opening.triangles.valid() ? opening.triangles.get() : CompactTriangles();
+    if (!triangles.triangles.empty()) fast_triangles_create(gpu, triangles, triangles_);
     opening.laps.lap("triangles");
+    if (!opening.things.runs.empty()) {
+        if (!comings_.create(gpu, opening.data, coming_targets(), triangles_.first.buffer ? triangles.first : std::vector<uint32_t>(), ages_.things.buffer ? ages.things : std::vector<AgedThing>())) return false;
+        things_.start(std::move(opening.things), std::move(opening.thing_meshes));
+    }
     opening.tell("looking where rain can fall");
     Weather weather = opening.weather.get();
     const std::string rain_took = weather.laps.text();
@@ -512,7 +526,14 @@ bool ModelScene::draw(const SceneFrame& output)
     advance_clock(output.dt);
     if (flicker(air_, settings_, clock_, output.cmd, model_.materials, lights_.lights)) sums_begin_again();
     if (stream_) fetch_textures(output);
-    const VkAccelerationStructureKHR tlas = moves() ? move_things(output) : accel_.tlas;
+    if (comings_.any()) {
+        things_.step(comings_, output.time);
+        if (comings_.record(*gpu_, output.cmd, output.slot, output.index, output.time, coming_targets(), static_cast<uint32_t>(settings_.mistake))) {
+            sums_begin_again();
+            reference_restarts("things come and go");
+        }
+    }
+    const VkAccelerationStructureKHR tlas = moves() || comings_.any() ? move_things(output) : accel_.tlas;
     if (tlas == VK_NULL_HANDLE) {         // never seen, and never to be handed to a GPU
         log_error("there is no structure for rays to search");
         return false;
@@ -550,6 +571,7 @@ bool ModelScene::draw(const SceneFrame& output)
 }
 // book-end: draw
 
+constexpr float kFirstLook = 2;                 // seconds that the first picture waits for its textures at most
 void ModelScene::fetch_textures(const SceneFrame& output)
 {
     const glm::vec3 eye = output.camera_position;
@@ -557,11 +579,21 @@ void ModelScene::fetch_textures(const SceneFrame& output)
     // NVIDIA's upscalers want textures one level finer than the finished picture has pixels.
     const bool finer = enlarging_.kind == UpscalerKind::Dlss || enlarging_.kind == UpscalerKind::RayReconstruction;
     const float pixels = 0.5f * static_cast<float>(output.extent.height) * std::abs(output.proj[1][1]) * std::exp2((finer ? 1.0f : 0.0f) - std::min(settings_.mip_bias, 0.0f));
+    const TextureStream::Where where = {.eye = eye, .moves = moves, .ahead = -glm::vec3(output.view[0][2], output.view[1][2], output.view[2][2]), .pixels = pixels, .seconds = output.dt,
+                                        .draws = model_.draws, .first_moving = moving_.first_instance};
+    // Nobody likes to see a street that is still a blur. Two seconds are short beside what has been loaded before.
+    if (output.index == 0 && stream_->in_a_window()) {
+        const float took = stream_->first_look(*gpu_, table_, model_.textures, model_.materials, where, kFirstLook);
+        log_info("textures by distance: the first picture has waited {:.2f} s for them, {} of those in sight are still coarse", took, stream_->facts().seen_coarse);
+    }
     const uint32_t timer = gpu_timer_begin(output.timers, output.cmd, "textures");
     // Whoever takes pictures wants the same ones from a slow computer: once the first are taken, all new textures get compressed.
     if (finisher_ && stream_->patient() && since_cut_ == 2) finisher_->wait();
-    stream_->frame(*gpu_, output.cmd, output.slot, output.index, table_, model_.textures, model_.materials,
-                   {.eye = eye, .moves = moves, .ahead = -glm::vec3(output.view[0][2], output.view[1][2], output.view[2][2]), .pixels = pixels, .seconds = output.dt, .draws = model_.draws, .first_moving = moving_.first_instance});
+    stream_->frame(*gpu_, output.cmd, output.slot, output.index, table_, model_.textures, model_.materials, where);
+    if (!all_there_ && stream_->facts().opened > 0) {
+        all_there_ = true;
+        log_info("textures by distance: all that is wanted here has arrived after {:.1f} s", stream_->facts().opened);
+    }
     gpu_timer_end(output.timers, output.cmd, timer);
 }
 
@@ -1163,6 +1195,7 @@ void ModelScene::destroy(Gpu& gpu)
         stream_->destroy(gpu);
         stream_.reset();
     }
+    comings_.destroy(gpu);
     enlarging_destroy(gpu, enlarging_);     // NVIDIA's library goes before everything it was handed
     raster_destroy(gpu, raster_);
     lighting_destroy(gpu, lighting_);
