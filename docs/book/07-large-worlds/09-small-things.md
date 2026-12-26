@@ -39,7 +39,7 @@ More important is how many: about a third of the walls has nothing at all, most 
 
 **Dice of its own for each front.** Everything here is thrown with dice, but not with those of the town. If a notice took a number from them, every house after it would get other windows. Each front starts its own dice from its number. So one can change one shop, and one shop changes.
 
-**In nobody's way.** Flags, boards and bicycles stand on the pavement, and people do, too. Their ways are in a [text file](../06-moving-worlds/06-a-street-full-of-people.md), which the program that makes the town reads as well: nothing stands within 35 cm of a way, and a flag's cloth keeps away from faces by 45.
+**In nobody's way.** Flags, boards and bicycles stand on the pavement, and people do, too. Their ways are in a [text file](../06-moving-worlds/06-a-street-full-of-people.md), which the program that makes the town reads as well: nothing stands within 35 cm of a way, and a flag's cloth keeps half a metre away from faces.
 Bicycles stand only where somebody would have left them: before a shutter that is down, by the stairs to the flats, by the laundry.
 
 **The gutter.** Water has put things there, and it leaves them where it goes away itself: along the kerb, and most by the drains. Six small heaps, put down 230 times.
@@ -66,7 +66,7 @@ In the committed town that is 700 notices, and 184 flags, bicycles and boards. T
 
 Five damages must be noticed: a cleaned street, a bicycle on a kerb that is to stay free, one where somebody looks at fruit, a flag beside them, and the papers of one front hung up at the next one as well.
 
-**What it costs**, RTX 3080, 1920x1080 at `quality=3`, everybody in the streets, the median of the differences within four rounds in which both versions took turns:
+**What it costs**, RTX 3080, 1920x1080 at `quality=3`, with 23 people in the streets, the median of the differences within four rounds in which both versions took turns:
 
 | | before | dressed | difference |
 |---|---|---|---|
@@ -89,7 +89,7 @@ again two days later, with paper.)
 **Shadows for sale.** By night the cans in the machines were black. They stood before a bright panel, and that was all the light there was. A lamp behind the edge of each shelf did not help at first: it hung right above the cans, and light that only grazes a surface hardly lights it. Now the cans stand 3 cm further back, the
 lamp shines at them at an angle, and the panel is half as bright.
 
-**Old faults, found by dice.** The check for surfaces in the same place tries random points. With new things in the town its dice fell differently, and it found two places that had been there from the start: a brace below the railway, and a shelf in the bar. It took two and four millimetres to part them.
+**Old faults, found by dice.** The check for surfaces in the same place tries random points. With new things in the town its dice fell differently, and it found three places that had been there from the start: a brace below the railway, a shelf in the bar, the side of a corner house. Two to four millimetres parted them.
 
 ## Try it yourself
 
