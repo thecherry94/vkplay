@@ -1,0 +1,408 @@
+"""Who is in the streets of our town, and what they do: writes assets/models/town/people.txt (base/people.h).
+
+    python3 tools/people/street.py                 writes the file
+    python3 tools/people/street.py plan <tracks dry> <tracks rain>     when does each of those who walk begin, so that nobody meets? Changes street.json
+    python3 tools/people/street.py cast <pairs dry> <pairs rain>       who has which body, so that nobody is seen twice? Changes street.json
+
+The numbers for both come from check_people (tracks=, pairs=). After a change to this file: write, plan, write, cast, write, and in the end check_people.
+"""
+import json, math, random, sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+CHOICES = Path(__file__).with_name("street.json")       # {"begins": {name: seconds}, "bodies": {name: [body, look]}}
+KERB = 0.112
+WHOLE = 150                                             # seconds: every round fits into that, and so does the 30 s of the one in the raincoat. So check_people sees every meeting there will ever be
+
+# ---- What they wear -------------------------------------------------------------------------------------
+# Each body as the library made it, and the same person once or twice more: another jacket, other trousers, other hair, so many times as bright in red, green and blue.
+LOOKS = {
+    "man_hood": [{}, dict(tint=(.42, .52, .80), trousers=(1.9, 1.7, 1.4)), dict(tint=(.95, .55, .42))],
+    "man_curls": [{}, dict(tint=(2.2, 1.2, .8), trousers=(.7, .8, 1.1)), dict(tint=(1.5, 1.6, 2.6))],
+    "man_jacket": [{}, dict(tint=(1.5, 1.2, .8), trousers=(.55, .5, .5)), dict(tint=(.6, .75, 1.3), trousers=(1.6, 1.3, .9))],
+    "man_vest": [{}, dict(tint=(.50, .70, .60), trousers=(.6, .7, .9)), dict(tint=(.75, .45, .38))],
+    "man_suit": [{}, dict(tint=(2.0, 1.5, 1.0), trousers=(1.9, 1.45, 1.0), hair=(1.6, 1.3, 1.1)), dict(tint=(1.5, 1.6, 1.5), trousers=(.5, .5, .5))],
+    "man_beard": [{}, dict(tint=(.30, .55, 1.6), trousers=(.55, .5, .5)), dict(tint=(.45, 1.5, .8), trousers=(1.3, 1.1, .8))],
+    "man_denim": [{}, dict(tint=(.40, .38, .36), trousers=(.38, .38, .42)), dict(tint=(1.6, 1.15, .75), trousers=(.7, .7, .8))],
+    "man_old": [{}, dict(tint=(.65, .75, 1.05), trousers=(2.4, 2.1, 1.7)), dict(tint=(1.25, 1.0, .7))],
+    "man_anorak": [{}, dict(tint=(.95, .40, .30), trousers=(.6, .6, .6)), dict(tint=(.55, .90, .50), trousers=(1.4, 1.2, .9))],
+    "man_jumper": [{}, dict(tint=(.38, .48, .62), trousers=(1.2, 1.1, 1.0)), dict(tint=(.62, .28, .24), trousers=(2.2, 1.9, 1.4))],
+    "man_track": [{}, dict(tint=(.22, .8, 1.5)), dict(tint=(.30, .9, .6), trousers=(1.6, 1.6, 1.7))],
+    "man_black": [{}, dict(tint=(2.2, 2.3, 2.6), trousers=(2.2, 2.3, 2.6)), dict(tint=(2.6, 1.9, 1.3), trousers=(1.2, 1.1, 1.0))],
+    "man_bald": [{}, dict(tint=(1.5, 1.1, .75), trousers=(1.7, 1.5, 1.2)), dict(tint=(.65, .9, 1.5))],
+    "man_cap": [{}, dict(tint=(.85, .50, .38), trousers=(.6, .55, .5)), dict(tint=(.50, .62, .42), trousers=(1.3, 1.1, .8))],
+    "man_works": [{}, dict(tint=(2.2, 1.1, .30), trousers=(2.0, 1.1, .35)), dict(tint=(1.1, .9, .5), trousers=(1.1, .9, .5))],
+    "woman_leather": [{}, dict(tint=(.35, .45, .60), trousers=(.55, .6, .75), hair=(.38, .30, .24)), dict(tint=(1.6, 1.5, 1.3), hair=(.62, .42, .30))],
+    "woman_coat": [{}, dict(tint=(1.5, .75, .60), trousers=(1.5, 1.5, 1.7), hair=(.45, .4, .4)), dict(tint=(.60, .85, .90), hair=(1.7, 1.4, .9))],
+    "woman_knit": [{}, dict(tint=(.60, .70, 1.05), trousers=(1.5, 1.2, .9), hair=(.40, .36, .34)), dict(tint=(.95, .50, .42), hair=(1.6, 1.4, 1.0))],
+    "woman_boots": [{}, dict(tint=(.65, 1.5, 1.5), trousers=(.55, .5, .55), hair=(1.7, 1.2, .8)), dict(tint=(2.6, 2.2, 1.7), hair=(.45, .4, .4))],
+    "woman_glasses": [{}, dict(tint=(.35, 1.1, 1.5), trousers=(1.5, 1.5, 1.7), hair=(.75, .75, .8)), dict(tint=(1.1, 1.9, 1.0), hair=(.45, .33, .25))],
+    "woman_skirt": [{}, dict(tint=(.45, .62, .95), trousers=(.45, .62, .95), hair=(2.0, 1.5, 1.1)), dict(tint=(1.25, .75, .65), trousers=(.4, .4, .45))],
+    "woman_cook": [{}, dict(tint=(.45, .55, .75))],
+    "woman_pink": [{}, dict(tint=(.45, .85, 1.0), trousers=(.40, .40, .45), hair=(2.0, 1.4, .9)), dict(tint=(.85, .95, .55), trousers=(1.5, 1.35, 1.1))],
+    "woman_jumper": [{}, dict(tint=(.62, .28, .26), trousers=(.5, .5, .5), hair=(1.8, 1.4, 1.0)), dict(tint=(.45, .62, .52), trousers=(1.5, 1.2, .9))],
+    "woman_shorts": [{}, dict(tint=(2.6, 1.2, 1.2), hair=(.5, .45, .45)), dict(tint=(1.6, 2.0, 3.0), trousers=(.6, .55, .5))],
+    "woman_blouse": [{}, dict(tint=(1.6, 1.2, .55), trousers=(1.8, 1.4, 1.2), hair=(.45, .5, .6)), dict(tint=(1.7, .75, .55), hair=(1.4, 1.5, 1.6))],
+    "woman_black": [{}, dict(tint=(3.2, 1.0, 1.1), trousers=(1.2, 1.1, 1.1)), dict(tint=(1.7, 2.2, 3.0), trousers=(1.7, 2.2, 3.0))],
+    "woman_scarf": [{}, dict(tint=(.50, .55, .95), trousers=(.5, .55, .95)), dict(tint=(1.2, .55, .55), trousers=(.6, .5, .5))],
+    "girl": [{}, dict(tint=(.30, 2.4, .55), trousers=(.5, .55, .7), hair=(.45, .35, .28))],
+    "boy": [{}, dict(tint=(2.4, .8, .35), trousers=(1.2, 1.0, .75), hair=(1.8, 1.4, 1.0))],
+}
+DYED = 12                                               # metres: up to here one knows a face again, in other clothes and with other hair
+BIG_HAIR = ["man_curls"]                                # an umbrella does not fit over it
+MEN = [b for b in LOOKS if b.startswith("man_") and b != "man_works"]
+WOMEN = [b for b in LOOKS if b.startswith("woman_") and b != "woman_cook"]
+
+
+# ---- Who does what --------------------------------------------------------------------------------------
+
+class One:
+    """name: as in the file. who: "m", "f", "any" or a body. lines: what they do. takes: seconds for a round of those who walk."""
+    def __init__(self, name, who, lines, takes, walks=False, begins=None, comes=None, umbrella=None, bag=None, drenched=False, tall=None, gait=None, talks=None, feet=None, spaced=None):
+        self.__dict__.update({k: v for k, v in locals().items() if k != "self"})
+
+
+ALL = []
+
+
+def stands(name, who, x, z, yaw, does, takes, y=0.0, **more):
+    ALL.append(One(name, who, [f"from {x:g} {y:g} {z:g} {yaw:g}", f"stands {does}"], takes, **more))
+
+
+def towards(x, z, to_x, to_z):
+    """The yaw of somebody at x, z who looks there."""
+    return round(math.degrees(math.atan2(-(to_x - x), -(to_z - z))), 1)
+
+
+def stool(name, who, x, z, to_x, to_z, does, takes, ground=0.0, **more):
+    """On one of the high stools, 0.655 m; the recordings were made on a chair of 0.45. The ring for the feet is 0.23 m up and 0.165 from the middle."""
+    ALL.append(One(name, who, [f"from {x:g} {ground + 0.2:g} {z:g} {towards(x, z, to_x, to_z):g}", f"stands {does}"], takes, feet=(0.10, 0.03), **more))
+
+
+def walks(name, who, points, takes, dx=0.0, dz=0.0, **more):
+    def text(p):
+        return f"{p[0] + dx:.2f} {p[2] if len(p) > 2 else 0:g} {p[1] + dz:.2f}"
+    ALL.append(One(name, who, ["round " + "  ".join(text(p) for p in points)], takes, walks=True, **more))
+
+
+# ---- Ways. x, z, and the height of the ground if it is not 0.
+# Down the long street, and out of the gate around the old tree, and back.
+STREET = [(40.2, -35.5), (40.2, -100.0), (39.4, -103.0), (36.4, -103.0), (35.6, -100.0), (35.6, -34.5), (35.0, -31.5), (33.9, -28.0), (33.4, -24.0), (34.6, -22.9), (37.2, -23.1), (38.7, -25.0), (38.9, -28.0), (39.9, -31.5)]
+# The same street, in the middle of it, for those who stroll.
+MIDDLE = [(38.9, -34.0), (38.9, -97.0), (38.4, -98.3), (37.4, -98.3), (36.9, -97.0), (36.9, -34.0), (37.4, -32.7), (38.4, -32.7)]
+# From the west end of the street before the lane over the square into the street behind it, and back. The cart stands in the way: one way before it, the other behind it on the far pavement.
+CROSSING = [(-36, -18.2), (-5.4, -18.2), (-3.0, -16.95), (2, -16.95), (5, -17.9), (14, -18.0), (24, -17.7), (32, -16.7), (40, -16.7), (47, -18.4), (52, -20.0), (57, -20.0),
+            (58.2, -20.5), (58.2, -21.3), (57, -21.8), (52, -21.8), (45, -22.4), (40, -22.9), (33.0, -21.9), (28.5, -21.2), (23.5, -20.0), (15, -19.9), (8.5, -19.6), (4.6, -20.30), (3.95, -20.95, KERB), (3, -21.18, KERB), (-3, -21.18, KERB), (-3.95, -20.95, KERB), (-4.6, -20.30),
+            (-8.5, -19.5), (-36, -19.5), (-36.9, -19.2), (-36.9, -18.5)]
+BEHIND = [(38.6, -94.2), (-44, -94.2), (-44.9, -94.8), (-44.9, -95.4), (-44, -96.0), (38.6, -96.0), (39.5, -95.4), (39.5, -94.8)]
+
+
+def everybody():
+    ALL.clear()
+    # ---- The long street: alone, down one side and up the other.
+    alone = dict(takes=150, drenched=True, spaced="street")
+    walks("office", "m", STREET, gait="walk_neutral_02", umbrella="umbrella_black", bag="bag_black", **alone)
+    walks("pink", "f", STREET, umbrella="umbrella_grey", **alone)
+    walks("cap", "m", STREET, gait="walk_neutral_02", **alone)
+    walks("coat", "f", STREET, umbrella="umbrella_mustard", tall=0.98, **alone)
+    walks("anorak", "m", STREET, gait="walk_neutral_01", **alone)
+    walks("lawyer", "f", STREET, umbrella="umbrella_teal", bag="bag_black", **alone)
+    walks("denim", "m", STREET, tall=1.03, gait="walk_neutral_01", **alone)
+    walks("boots", "f", STREET, gait="walk_neutral_01", umbrella="umbrella_red", **alone)
+    walks("shopper", "m", STREET, gait="walk_neutral_02", bag="bag_canvas", tall=1.02, **alone)
+    walks("hood", "m", STREET, gait="walk_neutral_02", **alone)
+    walks("late", "f", STREET, gait="walk_neutral_01", bag="bag_blue", **alone)
+    # Two and two in the middle of it. Whoever is beside whom goes the same round, a little to the side.
+    side = 0.66
+    for a, b, who_a, who_b, says, hears, umbrella in (("mother", "daughter", "f", "girl", "gestic_talk_neutral_02", "gestic_listen_neutral_01", "umbrella_mustard"), ("he", "she", "m", "f", "gestic_listen_neutral_02", "gestic_talk_relaxed_01", None),
+                                                      ("boss", "clerk", "m", "m", "gestic_listen_relaxed_01", "gestic_talk_neutral_03", "umbrella_navy"), ("aunt", "niece", "f", "f", "gestic_listen_relaxed_01", "gestic_talk_neutral_01", None)):
+        two = dict(takes=150, drenched=True)
+        gait = "walk_stroll_01"
+        walks(a, who_a, MIDDLE, gait=gait, talks=(says, (-side, 0)), umbrella=umbrella, dx=side / 2, spaced="middle", **two)
+        walks(b, who_b, MIDDLE, gait="walk_neutral" if who_b == "girl" else gait, talks=(hears, (side, 0)), dx=-side / 2, begins=a, **two)
+    # Before the shops, and on the pavement.
+    p = dict(y=KERB)
+    stands("fruit", "f", 34.38, -58.0, 140, "idle_look_around_01 gestic_thoughtful_01 idle_neutral_02 idle_touch_hair_01 idle_look_around_02", 30, **p)
+    stands("grocer", "man_vest", 34.28, -55.2, 5, "gestic_listen_neutral_01 idle_neutral_02", 50, **p)
+    stands("tells", "m", 41.75, -56.9, 170, "gestic_talk_neutral_01 gestic_talk_excited_01", 75, **p)
+    stands("listens", "f", 41.80, -55.7, -5, "gestic_listen_neutral_01 gestic_listen_accept_01 gestic_listen_neutral_02", 50, **p)
+    stands("laughs", "m", 41.12, -56.35, -92, "gestic_laugh_low gestic_listen_relaxed_01", 50, **p)
+    stands("texts", "m", 34.75, -76.0, 150, "cell_phone_textmessage idle_look_around_03", 50, **p)
+    stands("books", "f", 34.32, -72.0, 158, "idle_neutral_09 gestic_thoughtful_01 idle_look_around_01", 25, tall=0.97, **p)
+    stands("laundry", "f", 32.0, -48.4, -130, "idle_waiting_02 idle_touch_face_01", 75, **p)
+    stands("calls", "m", 41.3, -69.3, 75, "cell_phone_talk_02", 30, tall=0.98, **p)
+    stands("old", "man_old", 34.55, -82.6, 185, "gestic_talk_neutral_02 gestic_listen_relaxed_01", 75, **p)
+    stands("scarf", "f", 34.62, -81.45, 5, "gestic_listen_neutral_02 gestic_talk_neutral_03", 50, **p)
+    stands("reads", "m", 41.6, -46.0, 80, "newspaper_hand_idle", 30, **p)
+    stands("delivers", "man_works", 34.45, -50.9, 85, "work_mid idle_neutral_02", 25, **p)
+    stands("smokes", "m", 41.5, -79.6, 100, "idle_look_around_03 idle_neutral_05", 50, **p)
+    stool("sits64", "m", 33.70, -64.35, 38, -64.6, "sit_chair_idle_neutral_01", 30, ground=KERB)
+    # ---- The square.
+    stands("cook", "woman_cook", 42.28, -29.62, 150, "work_table idle_look_around_02 work_mid", 50)
+    stands("eats", "m", 41.94, -27.45, -8, "gestic_listen_neutral_02 idle_neutral_02", 37.5)
+    stands("waits", "f", 40.75, -28.25, -52, "gestic_talk_neutral_01 idle_look_around_03", 30)
+    stands("bench", "woman_skirt", 35.875, -25.52, -160, "sit_chair_idle_neutral_01", 30, umbrella="umbrella_navy")
+    dry = dict(comes="dry")
+    stands("bench1b", "m", 35.22, -25.28, -160, "sit_chair_idle_relaxed_01", 30, **dry)
+    stands("bench2a", "f", 39.93, -14.12, 20, "sit_chair_idle_neutral_01", 30, **dry)
+    stands("bench2b", "m", 39.27, -13.88, 20, "sit_chair_idle_relaxed_01", 30, **dry)
+    stands("bench3", "m", 31.97, -18.35, -85, "sit_chair_idle_relaxed_01", 30, **dry)
+    stands("photo", "f", 46.8, -24.6, 40, "take_picture", 8.3333333, **dry)
+    first, second = ((31.7, -30.0), (44.9, -27.2)), ((46.4, -14.1), (30.0, -13.0))
+    stool("stool0", "m", 31.68, -28.54, *first[0], "sit_table_idle_relaxed_01", 37.5)
+    stool("stool1", "f", 43.86, -26.31, *first[1], "sit_table_idle_neutral_01", 30)
+    stool("stool2", "m", 44.06, -25.73, *first[1], "sit_table_idle_relaxed_01", 37.5)
+    stool("stool3", "f", 44.9, -14.65, *second[0], "sit_table_idle_neutral_01", 30)
+    stands("tree1", "m", 39.65, -20.55, -45, "gestic_talk_relaxed_01 idle_neutral_02", 50)
+    stands("tree2", "f", 40.30, -21.20, 135, "gestic_listen_neutral_02 gestic_listen_accept_01 gestic_listen_neutral_01", 50)
+    stands("trio1", "m", 45.0, -19.9, -60, "gestic_talk_neutral_03 gestic_laugh_low", 75, **dry)
+    stands("trio2", "f", 46.0, -20.3, 75, "gestic_listen_relaxed_01 gestic_talk_neutral_02", 50, **dry)
+    stands("trio3", "m", 45.65, -19.15, 170, "gestic_listen_neutral_01 gestic_laugh_low", 50, **dry)
+    stands("mama", "f", 31.2, -23.6, -150, "gestic_talk_neutral_01 idle_look_around_01", 30, **dry)
+    stands("son", "boy", 31.55, -24.35, 20, "gestic_listen_neutral_01 idle_look_around_01 idle_neutral_02", 50, **dry)
+    # ---- In the lane, and across it.
+    stool("bar1", "m", -1.74, -3.30, -4, -3.30, "sit_table_idle_relaxed_01", 37.5, ground=KERB)
+    stool("bar2", "f", -1.76, -4.13, -4, -4.13, "sit_table_idle_neutral_01", 30, ground=KERB)
+    stool("noodles", "m", -0.46, -17.78, -0.70, -19.0, "sit_table_idle_neutral_01", 50)
+    stands("ramen", "m", -0.75, -19.95, 187, "work_table idle_look_around_02 work_mid", 25)
+    across = dict(takes=150, drenched=True, spaced="crossing")
+    walks("lane1", "m", CROSSING, gait="walk_neutral_01", **across)
+    walks("lane2", "f", CROSSING, bag="bag_paper", umbrella="umbrella_red", **across)
+    walks("lane3", "m", CROSSING, gait="walk_neutral_02", umbrella="umbrella_grey", **across)
+    walks("lane4", "f", CROSSING, **across)
+    walks("lane5", "m", CROSSING, gait="walk_neutral_02", **across)
+    walks("lane6", "f", CROSSING, gait="walk_neutral_01", umbrella="umbrella_teal", **across)
+    walks("lane7", "m", CROSSING, gait="walk_neutral_02", bag="bag_canvas", **across)
+    back = dict(takes=150, drenched=True, spaced="behind")
+    walks("back1", "m", BEHIND, gait="walk_neutral_02", **back)
+    walks("back2", "f", BEHIND, umbrella="umbrella_mustard", **back)
+    walks("back3", "m", BEHIND, gait="walk_neutral_01", umbrella="umbrella_black", **back)
+    # Two errands: from the bookshop in the east to a wall in the west and back; between a stall and a machine that sells drinks.
+    ALL.append(One("errand", "f", ["from 65.2 0 -19.4 180", "stands idle_look_around_01 idle_neutral_02", "walks 60 0 -20.2  52 0 -20.4  50.4 0 -18.3  44 0 -17.8  36 0 -17.3  28 0 -17.05  23 0 -18.6  17 0 -19.6  14.6 0 -20.45  14.4 0.112 -20.85  14.2 0.112 -21.05",
+                                   "stands idle_look_around_03 idle_neutral_09", "walks 15.6 0.112 -21.0  17.2 0.112 -20.80  17.6 0 -20.50  20 0 -19.0  28 0 -17.6  36 0 -17.7  44 0 -18.5  50.4 0 -19.0  52 0 -20.9  62 0 -20.7  65.2 0 -19.4"], 150, walks=True, umbrella="umbrella_teal", spaced="errand"))
+    ALL.append(One("drinks", "m", ["from 44.4 0 -15.7 -126", "stands idle_look_around_01", "walks 42.6 0 -16.6  36 0 -15.6  30.0 0 -15.6  27.6 0 -15.0  25.75 0 -14.85", "stands gestic_thoughtful_01 idle_neutral_02",
+                                   "walks 28.4 0 -15.2  30.4 0 -15.5  36 0 -15.5  42.6 0 -16.8  44.4 0 -15.7"], 75, walks=True, umbrella="umbrella_grey", spaced="drinks"))
+    return ALL
+
+
+CAT_BEGINS = 12                                         # as below
+CATS = """# ---- And two who have time.
+person cat cat
+  takes 75
+  begins 12
+  from 41.55 0.112 -59.0 50
+  stands sit_wash sit_look
+  walks 40.80 0.112 -59.635  40.70 0 -59.72  37.6 0 -62.6  36.4 0 -65.1  35.25 0 -65.40  35.05 0.112 -65.43  34.25 0.112 -65.5
+  stands sit_look
+  walks 35.05 0.112 -65.5  35.25 0 -65.5  36.6 0 -65.3  39.6 0 -61.4  40.65 0 -61.3  40.88 0.112 -61.28  41.6 0.112 -61.2  41.55 0.112 -59.0
+person bookcat cat
+  tint 1.5 0.85 0.45
+  from 33.75 0.112 -70.4 -100
+  takes 25
+  stands sit_look sit_wash sit_still
+"""
+HEAD = """# Who is in the streets, and what they do (src/base/people.h). Metres, seconds, degrees; yaw 0 looks along -z, 90 along -x.
+# Written by tools/people/street.py: change that, not this. Switched on with --set people=1.
+cast downloaded/people/people.gltf        # scripts/fetch-people.cmake; without it only the cats are there
+cast models/cat/cat.gltf
+
+"""
+
+
+def body_of(one, choices, number):
+    """(body, look): as chosen, or anybody."""
+    if one.name in choices["bodies"]:
+        return choices["bodies"][one.name]
+    if one.who in LOOKS:
+        return [one.who, 0]
+    some = MEN if one.who == "m" else WOMEN
+    return [some[number % len(some)], (number // len(some)) % 3]
+
+
+def begins_of(one, choices, number):
+    if not one.walks:       # whoever does the same as somebody else does it at another time
+        return round(one.takes * ((0.6180339887 * number) % 1), 1)
+    return choices["begins"].get(one.begins if isinstance(one.begins, str) else one.name, one.begins if isinstance(one.begins, (int, float)) else 0)
+
+
+def text(choices):
+    out = [HEAD]
+    for number, one in enumerate(everybody()):
+        body, look = body_of(one, choices, number)
+        woman = not body.startswith("man") and body != "boy"
+        out.append(f"person {one.name} {body}\n")
+        if one.comes:
+            out.append(f"  comes {one.comes}\n")
+        for word, by in LOOKS[body][look].items():
+            out.append(f"  {word} " + " ".join(f"{x:g}" for x in by) + "\n")
+        if one.drenched and not one.umbrella:
+            out.append("  drenched\n")
+        if one.tall:
+            out.append(f"  tall {one.tall:g}\n")
+        if one.umbrella:
+            out.append(f"  carries {one.umbrella} hand_left umbrella_idle_0{1 if woman else 2} rain\n")
+        if one.bag:
+            out.append(f"  carries {one.bag} hand_left carries_left{' dry' if one.umbrella else ''}\n")
+        if one.talks:
+            out.append(f"  talks {one.talks[0]} {one.talks[1][0]:g} {one.talks[1][1]:g}\n")
+        if one.feet:
+            out.append(f"  feet {one.feet[0]:g} {one.feet[1]:g}\n")
+        if one.gait:
+            out.append(f"  gait {one.gait}\n")
+        out.append(f"  takes {one.takes:.9g}\n")
+        if begins_of(one, choices, number):
+            out.append(f"  begins {begins_of(one, choices, number):g}\n")
+        out += [f"  {line}\n" for line in one.lines]
+    return "".join(out) + "\n" + CATS
+
+
+# ---- When does each begin? ------------------------------------------------------------------------------
+
+def read_tracks(file):
+    people = {}
+    for line in Path(file).read_text().splitlines():
+        name, length, umbrella, *numbers = line.split()
+        n = [float(x) for x in numbers]
+        people[name] = (float(length), umbrella == "1", list(zip(n[::2], n[1::2])))
+    return people
+
+
+def plan(files, choices):
+    """Whoever walks begins at a moment at which they meet nobody: tried one after the other, those with the longest rounds first, and again until nobody has to move."""
+    import numpy as np
+    step, moments = 0.5, int(WHOLE / 0.5)
+    everyone = {one.name: one for one in everybody()}
+    weathers = [read_tracks(f) for f in files]
+
+    def places(track, begins):
+        length, _, at = track
+        t = (np.arange(moments) * step + begins) % length      # whoever stands has one place, whenever they began
+        i = np.minimum((t / step).astype(int), len(at) - 1)
+        j = (i + 1) % len(at)
+        f = ((t - i * step) / step).clip(0, 1)[:, None]
+        a = np.array(at)
+        return a[i] * (1 - f) + a[j] * f
+    # A pair is planned as one: the second follows the first.
+    leads = [n for n, one in everyone.items() if one.walks and not isinstance(one.begins, str)]
+    follows = {n: [m for m, one in everyone.items() if one.begins == n] for n in leads}
+    begins = {n: choices["begins"].get(n, 0) for n in leads}
+    rng = random.Random(7)
+
+    def cost(lead, at):
+        """Metres that are missing, over all moments; and how unevenly those who share a way are spread over it."""
+        missing, mine = 0.0, [lead, *follows[lead]]
+        for tracks in weathers:
+            own = {n: places(tracks[n], at) for n in mine if n in tracks}
+            for other, track in tracks.items():
+                if other in mine:
+                    continue
+                other_lead = everyone[other].begins if other in everyone and isinstance(everyone[other].begins, str) else other
+                there = positions.setdefault((id(tracks), other, begins.get(other_lead, CAT_BEGINS if other == "cat" else 0)), None)
+                if there is None:
+                    there = positions[(id(tracks), other, begins.get(other_lead, CAT_BEGINS if other == "cat" else 0))] = places(track, begins.get(other_lead, CAT_BEGINS if other == "cat" else 0))
+                for n, place in own.items():
+                    apart = np.hypot(*(place - there).T)
+                    wanted = 1.12 if track[1] and tracks[n][1] else 0.72
+                    missing += np.clip(wanted - apart, 0, None).sum()
+        uneven = 0.0
+        same = [begins[n] for n in leads if n != lead and everyone[n].spaced == everyone[lead].spaced]
+        takes = everyone[lead].takes
+        for s in same:
+            gap = abs((at - s + takes / 2) % takes - takes / 2)
+            uneven += max(0.0, 0.75 * takes / (len(same) + 1) - gap) ** 2
+        return missing * 100 + uneven * 0.02
+    positions = {}
+    for turn in range(6):
+        changed = 0
+        for lead in sorted(leads, key=lambda n: (-everyone[n].takes, n)):
+            tries = sorted(rng.sample(range(int(everyone[lead].takes * 2)), min(60, int(everyone[lead].takes * 2))))
+            best = min([(cost(lead, begins[lead]) if turn else 1e18, begins[lead])] + [(cost(lead, t / 2), t / 2) for t in tries])
+            changed += best[1] != begins[lead]
+            begins[lead] = best[1]
+        total = sum(cost(n, begins[n]) for n in leads)
+        print(f"turn {turn}: {changed} moved, {total:.1f} left", flush=True)
+        if turn and not changed:
+            break
+    for n in leads:
+        if (c := cost(n, begins[n])) > 30:
+            print(f"  {n}: {c:.0f}")
+    choices["begins"] = {n: begins[n] for n in leads}
+
+
+# ---- Who has which body? --------------------------------------------------------------------------------
+
+def cast(files, choices):
+    """The same body never where it can be seen twice: colouring a graph, by changing whoever is in conflict, and not changing back for a while (tabu search)."""
+    people = everybody()
+    near, further = {one.name: {} for one in people}, {one.name: set() for one in people}
+    for file in files:
+        for line in Path(file).read_text().splitlines():
+            a, b, seconds, metres = line.split()
+            if a not in near or b not in near:
+                continue
+            if float(metres) < DYED:
+                near[a][b] = near[b][a] = max(near[a].get(b, 0), float(seconds))
+            else:
+                further[a].add(b), further[b].add(a)
+    may = {one.name: [one.who] if one.who in LOOKS else [b for b in (MEN if one.who == "m" else WOMEN if one.who == "f" else MEN + WOMEN) if not (one.umbrella and b in BIG_HAIR)] for one in people}
+    rng = random.Random(11)
+    best, fewest = None, None
+    for _ in range(12):
+        bodies = {n: rng.choice(some) for n, some in may.items()}
+        tabu = {}
+
+        def wrong(n, body):
+            return sum(1 + s / WHOLE for m, s in near[n].items() if bodies[m] == body)
+
+        def seldom(n, body):
+            return sum(1 for m in further[n] if bodies[m] == body)
+        for turn in range(6000):
+            bad = [n for n in bodies if len(may[n]) > 1 and wrong(n, bodies[n]) > 0]
+            total = sum(wrong(n, bodies[n]) for n in bad) + 0.01 * sum(seldom(n, bodies[n]) for n in bodies) * (not bad)
+            if fewest is None or total < fewest:
+                best, fewest = dict(bodies), total
+            if not bad:
+                break
+            n = rng.choice(bad)
+            body = min((b for b in may[n] if b != bodies[n]), key=lambda b: (wrong(n, b) + (100 if tabu.get((n, b), -1) > turn else 0), seldom(n, b), rng.random()))
+            tabu[n, bodies[n]] = turn + rng.randint(5, 15)
+            bodies[n] = body
+    # Nobody more often than needed: as long as somebody can be a body that is rarer.
+    bodies = best
+    for _ in range(200):
+        count = {b: list(bodies.values()).count(b) for b in LOOKS}
+        moves = [(count[bodies[n]] - count[b], n, b) for n in bodies for b in may[n] if count[bodies[n]] > count[b] + 1 and not any(bodies[m] == b for m in (*near[n], *further[n]))]
+        if not moves:
+            break
+        _, n, b = max(moves)
+        bodies[n] = b
+    used, chosen = {}, {}
+    for one in people:
+        body = bodies[one.name]
+        look = used.get(body, 0)
+        used[body] = look + 1
+        chosen[one.name] = [body, look % len(LOOKS[body])]
+        for other, seconds in near[one.name].items():
+            if bodies[other] == body and other < one.name:
+                print(f"  {other} and {one.name} are both {body}, together in sight for {seconds:.0f} s")
+    print(f"{len(used)} bodies for {len(people)} people, each at most {max(used.values())} times")
+    choices["bodies"] = chosen
+
+
+def main():
+    choices = json.loads(CHOICES.read_text()) if CHOICES.exists() else {"begins": {}, "bodies": {}}
+    if len(sys.argv) == 4 and sys.argv[1] in ("plan", "cast"):
+        (plan if sys.argv[1] == "plan" else cast)(sys.argv[2:], choices)
+        CHOICES.write_text(json.dumps(choices, indent=1, sort_keys=True) + "\n")
+    elif len(sys.argv) > 1 and sys.argv[1] != "--check":
+        sys.exit(__doc__)
+    file = ROOT / "assets/models/town/people.txt"
+    if "--check" in sys.argv:
+        sys.exit(0 if file.read_text() == text(choices) else f"{file} is not what this program writes")
+    file.write_text(text(choices))
+    people = everybody()
+    print(f"{len(people)} people, {sum(1 for one in people if one.comes != 'dry')} of them by rain, and two cats")
+
+
+if __name__ == "__main__":
+    main()

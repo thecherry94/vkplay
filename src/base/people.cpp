@@ -112,9 +112,9 @@ bool parse_line(std::string_view rest, PeopleLines& out)
     }
     if (kind == "talks") {
         p.talks = next_word(rest);
-        if (p.talks.empty() || !numbers(rest, v) || v.size() > 1) return false;
-        p.aside = v.empty() ? 0.0f : v[0];
-        return std::abs(p.aside) <= 80;
+        if (p.talks.empty() || !numbers(rest, v) || (!v.empty() && v.size() != 2)) return false;
+        if (!v.empty()) p.beside = {v[0], v[1]};
+        return true;
     }
     if (kind == "stands") {
         ActLine act;
@@ -917,11 +917,13 @@ NodePose between(const NodePose& a, const NodePose& b, float share)
 }
 
 // Whoever walks beside somebody and talks looks at them now and then: for some seconds out of ten, and nobody at the same moment as others.
-float looks_aside(const Loan& loan, double time)
+// Radians to the left. Nobody looks over the shoulder: at somebody straight behind them not at all, which also lets the look change sides without a jump.
+float looks_aside(const Loan& loan, double time, float heading)
 {
     constexpr double kEach = 10.7;
+    constexpr float kMost = 0.75f;
     const float in = static_cast<float>(std::fmod(std::max(time, 0.0) + 1.7 * loan.ahead, kEach));
-    return loan.aside * smooth(in / 0.7f) * smooth((5.5f - in) / 0.9f);
+    return kMost * std::sin(yaw_towards(vec3(loan.beside.x, 0, loan.beside.y)) - heading) * smooth(in / 0.7f) * smooth((5.5f - in) / 0.9f);
 }
 
 // How much of a borrowed face shows, 0 to 1, `now` seconds into a stretch: none in a recording that has a living face of its own.
@@ -955,9 +957,9 @@ void person_poses(const People& people, const Person& p, const std::vector<Movin
         std::vector<NodePose> theirs = pose;
         sample(people, other.clip, static_cast<float>(std::fmod(std::max(time, 0.0) + loan.ahead, static_cast<double>(other.length))), theirs, &loan.joints, true);
         for (uint32_t j = 0; j < s.count; ++j) if (loan.joints[j]) pose[j] = between(pose[j], theirs[j], share);
-        if (loan.aside == 0) continue;
+        if (loan.beside == glm::vec2(0)) continue;
         // Half of it in the neck and half in the head, around the vertical.
-        const float half = 0.5f * looks_aside(loan, time);
+        const float half = 0.5f * looks_aside(loan, time, street(p, s, stretch, pose[0], now).yaw + hips(s, pose[0]).yaw);
         for (uint32_t j = 0; j < s.count; ++j) {
             const std::string& name = people.moves.names[s.first + j];
             if (name != "Neck" && name != "Head") continue;
@@ -1051,7 +1053,7 @@ std::string person_plan(const People& people, const PersonLine& line, uint32_t s
         if (talks == kNoNode) return std::format("'{}' has no movement '{}'", s.name, line.talks);
         out.borrows = all_on(people, s, neck);
         out.borrows[neck] = true;
-        out.loans.push_back({.movement = talks, .joints = out.borrows, .ahead = line.begins, .aside = mistake == kBreakTalksToNobody ? 0.0f : glm::radians(line.aside)});
+        out.loans.push_back({.movement = talks, .joints = out.borrows, .ahead = line.begins, .beside = mistake == kBreakTalksToNobody ? glm::vec2(0) : line.beside});
     }
     if (!line.held.empty() && mistake != kBreakArmNotBorrowed) {
         // The arm from which the hand hangs, up to the joint called 'arm_...', and everything on it.

@@ -47,8 +47,8 @@ struct PersonLine {
     std::string hand;
     std::array<Load, 2> only_then;     // carries ... dry, carries ... rain: at the end of the line. Instead of the one above
     std::array<bool, 2> comes = {true, true};      // comes dry, comes rain: only then
-    std::string talks;                 // talks <movement> [degrees]: head and arms do that while they walk, and now and then they look so far
-    float aside = 0;                   //   to the left, at whoever walks beside them
+    std::string talks;                 // talks <movement> [x z]: head and arms do that while they walk, and now and then they look at whoever walks
+    glm::vec2 beside = {};             //   beside them, always so many metres away: two who go the same round, one of them a little to the side
     glm::vec3 tint = glm::vec3(1);     // tint r g b: the clothes' colour times this
     glm::vec3 trousers = glm::vec3(1); // trousers r g b: the same for trousers, skirt and shoes
     glm::vec3 hair = glm::vec3(1);     // hair r g b
@@ -144,7 +144,7 @@ struct Loan {
     std::vector<bool> joints;          // which of its joints
     double ahead = 0;                  // seconds: where the recording is when the clock starts
     bool face = false;                 // only while the round's own recording has a still face
-    float aside = 0;                   // radians that neck and head turn to the left together, now and then
+    glm::vec2 beside = {};             // x and z from here to somebody at whom neck and head turn together, now and then. 0: nobody is there
 };
 struct Person {
     std::string name;

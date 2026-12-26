@@ -1,139 +1,512 @@
-# Who is in the streets at night, and what they do (src/base/people.h). Metres, seconds, degrees; yaw 0 looks along -z, 90 along -x.
-# Switched on with --set people=1. walk.txt is the walk down the long street from which most of them are seen.
-# All rounds fit into 500 seconds, so check_people has seen every meeting there will ever be.
-cast downloaded/people/people.gltf        # scripts/fetch-people.cmake; without it only the cat is there
+# Who is in the streets, and what they do (src/base/people.h). Metres, seconds, degrees; yaw 0 looks along -z, 90 along -x.
+# Written by tools/people/street.py: change that, not this. Switched on with --set people=1.
+cast downloaded/people/people.gltf        # scripts/fetch-people.cmake; without it only the cats are there
 cast models/cat/cat.gltf
 
-# ---- Down the long street and back again.
-person suit man_suit
+person office man_hood
+  carries umbrella_black hand_left umbrella_idle_02 rain
+  carries bag_black hand_left carries_left dry
   gait walk_neutral_02
-  tall 1.02
-  carries umbrella_black hand_left umbrella_idle_02
-  takes 125
-  begins 95.5
-  round 40.0 0 -37  40.0 0 -103  39.2 0 -106.5  36.4 0 -106.5  35.6 0 -103  35.6 0 -37  36.6 0 -31.5  39.0 0 -31.5
-person coat woman_coat
-  gait walk_neutral
+  takes 150
+  begins 123.5
+  round 40.20 0 -35.50  40.20 0 -100.00  39.40 0 -103.00  36.40 0 -103.00  35.60 0 -100.00  35.60 0 -34.50  35.00 0 -31.50  33.90 0 -28.00  33.40 0 -24.00  34.60 0 -22.90  37.20 0 -23.10  38.70 0 -25.00  38.90 0 -28.00  39.90 0 -31.50
+person pink woman_scarf
+  carries umbrella_grey hand_left umbrella_idle_01 rain
+  takes 150
+  begins 82
+  round 40.20 0 -35.50  40.20 0 -100.00  39.40 0 -103.00  36.40 0 -103.00  35.60 0 -100.00  35.60 0 -34.50  35.00 0 -31.50  33.90 0 -28.00  33.40 0 -24.00  34.60 0 -22.90  37.20 0 -23.10  38.70 0 -25.00  38.90 0 -28.00  39.90 0 -31.50
+person cap man_black
+  drenched
+  gait walk_neutral_02
+  takes 150
+  begins 26.5
+  round 40.20 0 -35.50  40.20 0 -100.00  39.40 0 -103.00  36.40 0 -103.00  35.60 0 -100.00  35.60 0 -34.50  35.00 0 -31.50  33.90 0 -28.00  33.40 0 -24.00  34.60 0 -22.90  37.20 0 -23.10  38.70 0 -25.00  38.90 0 -28.00  39.90 0 -31.50
+person coat woman_shorts
   tall 0.98
-  carries umbrella_mustard hand_left umbrella_idle_01
-  takes 125
-  begins 79.5
-  round 40.0 0 -37  40.0 0 -103  39.2 0 -106.5  36.4 0 -106.5  35.6 0 -103  35.6 0 -37  36.6 0 -31.5  39.0 0 -31.5
-person boots woman_boots
-  gait walk_neutral_01
-  carries umbrella_red hand_left umbrella_idle_01
-  takes 125
-  begins 10
-  round 40.0 0 -37  40.0 0 -103  39.2 0 -106.5  36.4 0 -106.5  35.6 0 -103  35.6 0 -37  36.6 0 -31.5  39.0 0 -31.5
-
-# ---- Around the block: long street, back street, west street, the street before the lane, and the square.
-person denim man_denim
+  carries umbrella_mustard hand_left umbrella_idle_01 rain
+  takes 150
+  begins 103.5
+  round 40.20 0 -35.50  40.20 0 -100.00  39.40 0 -103.00  36.40 0 -103.00  35.60 0 -100.00  35.60 0 -34.50  35.00 0 -31.50  33.90 0 -28.00  33.40 0 -24.00  34.60 0 -22.90  37.20 0 -23.10  38.70 0 -25.00  38.90 0 -28.00  39.90 0 -31.50
+person anorak man_black
+  tint 2.2 2.3 2.6
+  trousers 2.2 2.3 2.6
   drenched
-  gait walk_neutral
+  gait walk_neutral_01
+  takes 150
+  begins 93
+  round 40.20 0 -35.50  40.20 0 -100.00  39.40 0 -103.00  36.40 0 -103.00  35.60 0 -100.00  35.60 0 -34.50  35.00 0 -31.50  33.90 0 -28.00  33.40 0 -24.00  34.60 0 -22.90  37.20 0 -23.10  38.70 0 -25.00  38.90 0 -28.00  39.90 0 -31.50
+person lawyer woman_blouse
+  carries umbrella_teal hand_left umbrella_idle_01 rain
+  carries bag_black hand_left carries_left dry
+  takes 150
+  begins 71
+  round 40.20 0 -35.50  40.20 0 -100.00  39.40 0 -103.00  36.40 0 -103.00  35.60 0 -100.00  35.60 0 -34.50  35.00 0 -31.50  33.90 0 -28.00  33.40 0 -24.00  34.60 0 -22.90  37.20 0 -23.10  38.70 0 -25.00  38.90 0 -28.00  39.90 0 -31.50
+person denim man_suit
+  drenched
   tall 1.03
-  takes 250
-  begins 19
-  round 39.3 0 -37  39.3 0 -94.4  37.6 0 -95.9  -46.2 0 -95.9  -47.9 0 -94.4  -47.9 0 -19.4  -46.2 0 -17.9  -5 0 -17.9  -3 0 -17.0  2 0 -17.0  5 0 -17.9  26 0 -17.9  30 0 -20.6  33.5 0 -23.0  38.2 0 -23.6  39.3 0 -26.5
-person beard man_beard
+  gait walk_neutral_01
+  takes 150
+  begins 37
+  round 40.20 0 -35.50  40.20 0 -100.00  39.40 0 -103.00  36.40 0 -103.00  35.60 0 -100.00  35.60 0 -34.50  35.00 0 -31.50  33.90 0 -28.00  33.40 0 -24.00  34.60 0 -22.90  37.20 0 -23.10  38.70 0 -25.00  38.90 0 -28.00  39.90 0 -31.50
+person boots woman_scarf
+  tint 0.5 0.55 0.95
+  trousers 0.5 0.55 0.95
+  carries umbrella_red hand_left umbrella_idle_01 rain
+  gait walk_neutral_01
+  takes 150
+  begins 16
+  round 40.20 0 -35.50  40.20 0 -100.00  39.40 0 -103.00  36.40 0 -103.00  35.60 0 -100.00  35.60 0 -34.50  35.00 0 -31.50  33.90 0 -28.00  33.40 0 -24.00  34.60 0 -22.90  37.20 0 -23.10  38.70 0 -25.00  38.90 0 -28.00  39.90 0 -31.50
+person shopper man_jumper
+  drenched
+  tall 1.02
+  carries bag_canvas hand_left carries_left
+  gait walk_neutral_02
+  takes 150
+  begins 2.5
+  round 40.20 0 -35.50  40.20 0 -100.00  39.40 0 -103.00  36.40 0 -103.00  35.60 0 -100.00  35.60 0 -34.50  35.00 0 -31.50  33.90 0 -28.00  33.40 0 -24.00  34.60 0 -22.90  37.20 0 -23.10  38.70 0 -25.00  38.90 0 -28.00  39.90 0 -31.50
+person hood man_beard
   drenched
   gait walk_neutral_02
-  takes 250
-  begins 20
-  round 36.25 0 -92.0  36.25 0 -37  34.0 0 -29.5  33.6 0 -25.5  30.6 0 -22.6  26 0 -19.4  8.5 0 -19.4  7 0 -19.45  4.2 0 -20.66  3.95 0.112 -20.77  3.0 0.112 -21.18  -3 0.112 -21.18  -3.95 0.112 -20.77  -4.2 0 -20.66  -7 0 -19.45  -8.5 0 -19.4  -44.5 0 -19.4  -46.2 0 -21  -46.2 0 -92.6  -44.6 0 -94.2  34.6 0 -94.2
-
-person hood man_hood                      # no umbrella, and in a hurry
+  takes 150
+  begins 49
+  round 40.20 0 -35.50  40.20 0 -100.00  39.40 0 -103.00  36.40 0 -103.00  35.60 0 -100.00  35.60 0 -34.50  35.00 0 -31.50  33.90 0 -28.00  33.40 0 -24.00  34.60 0 -22.90  37.20 0 -23.10  38.70 0 -25.00  38.90 0 -28.00  39.90 0 -31.50
+person late woman_boots
   drenched
-  gait walk_fast_02
-  takes 166.6666667
-  begins 1
-  round 38.5 0 -37  38.5 0 -93.6  36.9 0 -95.1  -45.5 0 -95.1  -47.0 0 -93.6  -47.0 0 -20.2  -45.5 0 -18.7  -5 0 -18.4  -3 0 -17.0  2 0 -17.0  5 0 -18.6  26 0 -18.6  30 0 -21.4  33.5 0 -23.8  37.6 0 -24.4  38.5 0 -27
-
-# ---- Before the shops.
-person fruit woman_knit
-  from 34.38 0.112 -58.0 140
-  takes 31.25
+  carries bag_blue hand_left carries_left
+  gait walk_neutral_01
+  takes 150
+  begins 59.5
+  round 40.20 0 -35.50  40.20 0 -100.00  39.40 0 -103.00  36.40 0 -103.00  35.60 0 -100.00  35.60 0 -34.50  35.00 0 -31.50  33.90 0 -28.00  33.40 0 -24.00  34.60 0 -22.90  37.20 0 -23.10  38.70 0 -25.00  38.90 0 -28.00  39.90 0 -31.50
+person mother woman_leather
+  carries umbrella_mustard hand_left umbrella_idle_01 rain
+  talks gestic_talk_neutral_02 -0.66 0
+  gait walk_stroll_01
+  takes 150
+  begins 63
+  round 39.23 0 -34.00  39.23 0 -97.00  38.73 0 -98.30  37.73 0 -98.30  37.23 0 -97.00  37.23 0 -34.00  37.73 0 -32.70  38.73 0 -32.70
+person daughter girl
+  drenched
+  talks gestic_listen_neutral_01 0.66 0
+  gait walk_neutral
+  takes 150
+  begins 63
+  round 38.57 0 -34.00  38.57 0 -97.00  38.07 0 -98.30  37.07 0 -98.30  36.57 0 -97.00  36.57 0 -34.00  37.07 0 -32.70  38.07 0 -32.70
+person he man_anorak
+  drenched
+  talks gestic_listen_neutral_02 -0.66 0
+  gait walk_stroll_01
+  takes 150
+  begins 100.5
+  round 39.23 0 -34.00  39.23 0 -97.00  38.73 0 -98.30  37.73 0 -98.30  37.23 0 -97.00  37.23 0 -34.00  37.73 0 -32.70  38.73 0 -32.70
+person she woman_pink
+  drenched
+  talks gestic_talk_relaxed_01 0.66 0
+  gait walk_stroll_01
+  takes 150
+  begins 100.5
+  round 38.57 0 -34.00  38.57 0 -97.00  38.07 0 -98.30  37.07 0 -98.30  36.57 0 -97.00  36.57 0 -34.00  37.07 0 -32.70  38.07 0 -32.70
+person boss man_track
+  carries umbrella_navy hand_left umbrella_idle_02 rain
+  talks gestic_listen_relaxed_01 -0.66 0
+  gait walk_stroll_01
+  takes 150
+  begins 32.5
+  round 39.23 0 -34.00  39.23 0 -97.00  38.73 0 -98.30  37.73 0 -98.30  37.23 0 -97.00  37.23 0 -34.00  37.73 0 -32.70  38.73 0 -32.70
+person clerk man_cap
+  drenched
+  talks gestic_talk_neutral_03 0.66 0
+  gait walk_stroll_01
+  takes 150
+  begins 32.5
+  round 38.57 0 -34.00  38.57 0 -97.00  38.07 0 -98.30  37.07 0 -98.30  36.57 0 -97.00  36.57 0 -34.00  37.07 0 -32.70  38.07 0 -32.70
+person aunt woman_knit
+  drenched
+  talks gestic_listen_relaxed_01 -0.66 0
+  gait walk_stroll_01
+  takes 150
+  round 39.23 0 -34.00  39.23 0 -97.00  38.73 0 -98.30  37.73 0 -98.30  37.23 0 -97.00  37.23 0 -34.00  37.73 0 -32.70  38.73 0 -32.70
+person niece woman_blouse
+  tint 1.6 1.2 0.55
+  trousers 1.8 1.4 1.2
+  hair 0.45 0.5 0.6
+  drenched
+  talks gestic_talk_neutral_01 0.66 0
+  gait walk_stroll_01
+  takes 150
+  round 38.57 0 -34.00  38.57 0 -97.00  38.07 0 -98.30  37.07 0 -98.30  36.57 0 -97.00  36.57 0 -34.00  37.07 0 -32.70  38.07 0 -32.70
+person fruit woman_skirt
+  takes 30
+  begins 22.3
+  from 34.38 0.112 -58 140
   stands idle_look_around_01 gestic_thoughtful_01 idle_neutral_02 idle_touch_hair_01 idle_look_around_02
 person grocer man_vest
+  takes 50
+  begins 18
   from 34.28 0.112 -55.2 5
-  takes 50
   stands gestic_listen_neutral_01 idle_neutral_02
-person tells man_curls
+person tells man_jacket
+  takes 75
+  begins 73.4
   from 41.75 0.112 -56.9 170
-  takes 62.5
-  stands gestic_talk_neutral_01 gestic_talk_relaxed_01
-person listens woman_leather
-  from 41.80 0.112 -55.7 -5
+  stands gestic_talk_neutral_01 gestic_talk_excited_01
+person listens woman_black
   takes 50
+  begins 29.8
+  from 41.8 0.112 -55.7 -5
   stands gestic_listen_neutral_01 gestic_listen_accept_01 gestic_listen_neutral_02
+person laughs man_bald
+  takes 50
+  begins 10.7
+  from 41.12 0.112 -56.35 -92
+  stands gestic_laugh_low gestic_listen_relaxed_01
 person texts man_jacket
-  from 34.75 0.112 -76.0 150
+  tint 1.5 1.2 0.8
+  trousers 0.55 0.5 0.5
   takes 50
+  begins 41.6
+  from 34.75 0.112 -76 150
   stands cell_phone_textmessage idle_look_around_03
-person books woman_glasses
+person books woman_coat
   tall 0.97
-  from 34.32 0.112 -72.0 158
   takes 25
+  begins 11.3
+  from 34.32 0.112 -72 158
   stands idle_neutral_09 gestic_thoughtful_01 idle_look_around_01
-person laundry woman_skirt
-  from 32.0 0.112 -48.4 -130
-  takes 62.5
+person laundry woman_boots
+  tint 0.65 1.5 1.5
+  trousers 0.55 0.5 0.55
+  hair 1.7 1.2 0.8
+  takes 75
+  begins 5.2
+  from 32 0.112 -48.4 -130
   stands idle_waiting_02 idle_touch_face_01
-
-# ---- The square.
-person cook woman_cook
-  from 42.28 0 -29.62 150
+person calls man_anorak
+  tint 0.95 0.4 0.3
+  trousers 0.6 0.6 0.6
+  tall 0.98
+  takes 30
+  begins 20.6
+  from 41.3 0.112 -69.3 75
+  stands cell_phone_talk_02
+person old man_old
+  takes 75
+  begins 22.9
+  from 34.55 0.112 -82.6 185
+  stands gestic_talk_neutral_02 gestic_listen_relaxed_01
+person scarf woman_glasses
   takes 50
-  stands work_table idle_look_around_02 work_mid
-person eats man_suit
-  tint 0.9 0.75 0.55
-  from 41.94 0 -27.45 -8
-  takes 41.6666667
-  stands gestic_listen_neutral_02 idle_neutral_02
-person waits woman_leather
-  tint 0.5 0.7 0.9
-  from 40.60 0 -28.20 -52
-  takes 31.25
-  stands gestic_talk_neutral_01 idle_look_around_03
-person bench woman_skirt                  # sits in the rain, under an umbrella, and waits
-  tint 0.55 0.7 0.95
-  carries umbrella_navy hand_left umbrella_idle_01
-  from 35.875 0 -25.52 -160
-  takes 31.25
+  begins 46.1
+  from 34.62 0.112 -81.45 5
+  stands gestic_listen_neutral_02 gestic_talk_neutral_03
+person reads man_denim
+  takes 30
+  begins 16.2
+  from 41.6 0.112 -46 80
+  stands newspaper_hand_idle
+person delivers man_works
+  takes 25
+  begins 4
+  from 34.45 0.112 -50.9 85
+  stands work_mid idle_neutral_02
+person smokes man_cap
+  tint 0.85 0.5 0.38
+  trousers 0.6 0.55 0.5
+  takes 50
+  begins 38.9
+  from 41.5 0.112 -79.6 100
+  stands idle_look_around_03 idle_neutral_05
+person sits64 man_hood
+  tint 0.42 0.52 0.8
+  trousers 1.9 1.7 1.4
+  feet 0.1 0.03
+  takes 30
+  begins 11.9
+  from 33.7 0.312 -64.35 -86.7
   stands sit_chair_idle_neutral_01
+person cook woman_cook
+  takes 50
+  begins 0.7
+  from 42.28 0 -29.62 150
+  stands work_table idle_look_around_02 work_mid
+person eats man_denim
+  tint 0.4 0.38 0.36
+  trousers 0.38 0.38 0.42
+  takes 37.5
+  begins 23.7
+  from 41.94 0 -27.45 -8
+  stands gestic_listen_neutral_02 idle_neutral_02
+person waits woman_coat
+  tint 1.5 0.75 0.6
+  trousers 1.5 1.5 1.7
+  hair 0.45 0.4 0.4
+  takes 30
+  begins 7.5
+  from 40.75 0 -28.25 -52
+  stands gestic_talk_neutral_01 idle_look_around_03
+person bench woman_skirt
+  tint 0.45 0.62 0.95
+  trousers 0.45 0.62 0.95
+  hair 2 1.5 1.1
+  carries umbrella_navy hand_left umbrella_idle_01 rain
+  takes 30
+  begins 26
+  from 35.875 0 -25.52 -160
+  stands sit_chair_idle_neutral_01
+person bench1b man_old
+  comes dry
+  tint 0.65 0.75 1.05
+  trousers 2.4 2.1 1.7
+  takes 30
+  begins 14.6
+  from 35.22 0 -25.28 -160
+  stands sit_chair_idle_relaxed_01
+person bench2a woman_leather
+  comes dry
+  tint 0.35 0.45 0.6
+  trousers 0.55 0.6 0.75
+  hair 0.38 0.3 0.24
+  takes 30
+  begins 3.1
+  from 39.93 0 -14.12 20
+  stands sit_chair_idle_neutral_01
+person bench2b man_anorak
+  comes dry
+  tint 0.55 0.9 0.5
+  trousers 1.4 1.2 0.9
+  takes 30
+  begins 21.6
+  from 39.27 0 -13.88 20
+  stands sit_chair_idle_relaxed_01
+person bench3 man_denim
+  comes dry
+  tint 1.6 1.15 0.75
+  trousers 0.7 0.7 0.8
+  takes 30
+  begins 10.2
+  from 31.97 0 -18.35 -85
+  stands sit_chair_idle_relaxed_01
+person photo woman_pink
+  comes dry
+  tint 0.45 0.85 1
+  trousers 0.4 0.4 0.45
+  hair 2 1.4 0.9
+  takes 8.3333333
+  begins 8
+  from 46.8 0 -24.6 40
+  stands take_picture
+person stool0 man_vest
+  tint 0.5 0.7 0.6
+  trousers 0.6 0.7 0.9
+  feet 0.1 0.03
+  takes 37.5
+  begins 21.6
+  from 31.68 0.2 -28.54 -0.8
+  stands sit_table_idle_relaxed_01
+person stool1 woman_jumper
+  feet 0.1 0.03
+  takes 30
+  begins 5.8
+  from 43.86 0.2 -26.31 -49.4
+  stands sit_table_idle_neutral_01
+person stool2 man_curls
+  feet 0.1 0.03
+  takes 37.5
+  begins 30.4
+  from 44.06 0.2 -25.73 -29.7
+  stands sit_table_idle_relaxed_01
+person stool3 woman_black
+  tint 3.2 1 1.1
+  trousers 1.2 1.1 1.1
+  feet 0.1 0.03
+  takes 30
+  begins 12.9
+  from 44.9 0.2 -14.65 -110.1
+  stands sit_table_idle_neutral_01
 person tree1 man_vest
-  tint 0.55 0.75 0.65
+  tint 0.75 0.45 0.38
+  takes 50
+  begins 2.4
   from 39.65 0 -20.55 -45
-  takes 50
   stands gestic_talk_relaxed_01 idle_neutral_02
-person tree2 woman_knit
-  tint 0.6 0.7 1.1
-  from 40.30 0 -21.20 135
+person tree2 woman_coat
+  tint 0.6 0.85 0.9
+  hair 1.7 1.4 0.9
   takes 50
+  begins 33.3
+  from 40.3 0 -21.2 135
   stands gestic_listen_neutral_02 gestic_listen_accept_01 gestic_listen_neutral_01
-person errand woman_boots                 # from the bookshop in the east to the laundry and back
-  tint 0.8 1.1 0.9
-  carries umbrella_teal hand_left umbrella_idle_01
-  takes 125
-  begins 40
+person trio1 man_curls
+  comes dry
+  tint 2.2 1.2 0.8
+  trousers 0.7 0.8 1.1
+  takes 75
+  begins 21.3
+  from 45 0 -19.9 -60
+  stands gestic_talk_neutral_03 gestic_laugh_low
+person trio2 woman_shorts
+  comes dry
+  tint 2.6 1.2 1.2
+  hair 0.5 0.45 0.45
+  takes 50
+  begins 45.1
+  from 46 0 -20.3 75
+  stands gestic_listen_relaxed_01 gestic_talk_neutral_02
+person trio3 man_old
+  comes dry
+  tint 1.25 1 0.7
+  takes 50
+  begins 26
+  from 45.65 0 -19.15 170
+  stands gestic_listen_neutral_01 gestic_laugh_low
+person mama woman_jumper
+  comes dry
+  tint 0.62 0.28 0.26
+  trousers 0.5 0.5 0.5
+  hair 1.8 1.4 1
+  takes 30
+  begins 4.1
+  from 31.2 0 -23.6 -150
+  stands gestic_talk_neutral_01 idle_look_around_01
+person son boy
+  comes dry
+  takes 50
+  begins 37.8
+  from 31.55 0 -24.35 20
+  stands gestic_listen_neutral_01 idle_look_around_01 idle_neutral_02
+person bar1 man_track
+  tint 0.22 0.8 1.5
+  feet 0.1 0.03
+  takes 37.5
+  begins 14
+  from -1.74 0.312 -3.3 90
+  stands sit_table_idle_relaxed_01
+person bar2 woman_scarf
+  tint 1.2 0.55 0.55
+  trousers 0.6 0.5 0.5
+  feet 0.1 0.03
+  takes 30
+  begins 29.8
+  from -1.76 0.312 -4.13 90
+  stands sit_table_idle_neutral_01
+person noodles man_cap
+  tint 0.5 0.62 0.42
+  trousers 1.3 1.1 0.8
+  feet 0.1 0.03
+  takes 50
+  begins 30.5
+  from -0.46 0.2 -17.78 11.1
+  stands sit_table_idle_neutral_01
+person ramen man_hood
+  tint 0.95 0.55 0.42
+  takes 25
+  begins 5.7
+  from -0.75 0 -19.95 187
+  stands work_table idle_look_around_02 work_mid
+person lane1 man_bald
+  tint 1.5 1.1 0.75
+  trousers 1.7 1.5 1.2
+  drenched
+  gait walk_neutral_01
+  takes 150
+  begins 126
+  round -36.00 0 -18.20  -5.40 0 -18.20  -3.00 0 -16.95  2.00 0 -16.95  5.00 0 -17.90  14.00 0 -18.00  24.00 0 -17.70  32.00 0 -16.70  40.00 0 -16.70  47.00 0 -18.40  52.00 0 -20.00  57.00 0 -20.00  58.20 0 -20.50  58.20 0 -21.30  57.00 0 -21.80  52.00 0 -21.80  45.00 0 -22.40  40.00 0 -22.90  33.00 0 -21.90  28.50 0 -21.20  23.50 0 -20.00  15.00 0 -19.90  8.50 0 -19.60  4.60 0 -20.30  3.95 0.112 -20.95  3.00 0.112 -21.18  -3.00 0.112 -21.18  -3.95 0.112 -20.95  -4.60 0 -20.30  -8.50 0 -19.50  -36.00 0 -19.50  -36.90 0 -19.20  -36.90 0 -18.50
+person lane2 woman_shorts
+  tint 1.6 2 3
+  trousers 0.6 0.55 0.5
+  carries umbrella_red hand_left umbrella_idle_01 rain
+  carries bag_paper hand_left carries_left dry
+  takes 150
+  begins 7
+  round -36.00 0 -18.20  -5.40 0 -18.20  -3.00 0 -16.95  2.00 0 -16.95  5.00 0 -17.90  14.00 0 -18.00  24.00 0 -17.70  32.00 0 -16.70  40.00 0 -16.70  47.00 0 -18.40  52.00 0 -20.00  57.00 0 -20.00  58.20 0 -20.50  58.20 0 -21.30  57.00 0 -21.80  52.00 0 -21.80  45.00 0 -22.40  40.00 0 -22.90  33.00 0 -21.90  28.50 0 -21.20  23.50 0 -20.00  15.00 0 -19.90  8.50 0 -19.60  4.60 0 -20.30  3.95 0.112 -20.95  3.00 0.112 -21.18  -3.00 0.112 -21.18  -3.95 0.112 -20.95  -4.60 0 -20.30  -8.50 0 -19.50  -36.00 0 -19.50  -36.90 0 -19.20  -36.90 0 -18.50
+person lane3 man_jumper
+  tint 0.38 0.48 0.62
+  trousers 1.2 1.1 1
+  carries umbrella_grey hand_left umbrella_idle_02 rain
+  gait walk_neutral_02
+  takes 150
+  begins 20.5
+  round -36.00 0 -18.20  -5.40 0 -18.20  -3.00 0 -16.95  2.00 0 -16.95  5.00 0 -17.90  14.00 0 -18.00  24.00 0 -17.70  32.00 0 -16.70  40.00 0 -16.70  47.00 0 -18.40  52.00 0 -20.00  57.00 0 -20.00  58.20 0 -20.50  58.20 0 -21.30  57.00 0 -21.80  52.00 0 -21.80  45.00 0 -22.40  40.00 0 -22.90  33.00 0 -21.90  28.50 0 -21.20  23.50 0 -20.00  15.00 0 -19.90  8.50 0 -19.60  4.60 0 -20.30  3.95 0.112 -20.95  3.00 0.112 -21.18  -3.00 0.112 -21.18  -3.95 0.112 -20.95  -4.60 0 -20.30  -8.50 0 -19.50  -36.00 0 -19.50  -36.90 0 -19.20  -36.90 0 -18.50
+person lane4 woman_knit
+  tint 0.6 0.7 1.05
+  trousers 1.5 1.2 0.9
+  hair 0.4 0.36 0.34
+  drenched
+  takes 150
+  begins 37
+  round -36.00 0 -18.20  -5.40 0 -18.20  -3.00 0 -16.95  2.00 0 -16.95  5.00 0 -17.90  14.00 0 -18.00  24.00 0 -17.70  32.00 0 -16.70  40.00 0 -16.70  47.00 0 -18.40  52.00 0 -20.00  57.00 0 -20.00  58.20 0 -20.50  58.20 0 -21.30  57.00 0 -21.80  52.00 0 -21.80  45.00 0 -22.40  40.00 0 -22.90  33.00 0 -21.90  28.50 0 -21.20  23.50 0 -20.00  15.00 0 -19.90  8.50 0 -19.60  4.60 0 -20.30  3.95 0.112 -20.95  3.00 0.112 -21.18  -3.00 0.112 -21.18  -3.95 0.112 -20.95  -4.60 0 -20.30  -8.50 0 -19.50  -36.00 0 -19.50  -36.90 0 -19.20  -36.90 0 -18.50
+person lane5 man_bald
+  tint 0.65 0.9 1.5
+  drenched
+  gait walk_neutral_02
+  takes 150
+  begins 53
+  round -36.00 0 -18.20  -5.40 0 -18.20  -3.00 0 -16.95  2.00 0 -16.95  5.00 0 -17.90  14.00 0 -18.00  24.00 0 -17.70  32.00 0 -16.70  40.00 0 -16.70  47.00 0 -18.40  52.00 0 -20.00  57.00 0 -20.00  58.20 0 -20.50  58.20 0 -21.30  57.00 0 -21.80  52.00 0 -21.80  45.00 0 -22.40  40.00 0 -22.90  33.00 0 -21.90  28.50 0 -21.20  23.50 0 -20.00  15.00 0 -19.90  8.50 0 -19.60  4.60 0 -20.30  3.95 0.112 -20.95  3.00 0.112 -21.18  -3.00 0.112 -21.18  -3.95 0.112 -20.95  -4.60 0 -20.30  -8.50 0 -19.50  -36.00 0 -19.50  -36.90 0 -19.20  -36.90 0 -18.50
+person lane6 woman_glasses
+  tint 0.35 1.1 1.5
+  trousers 1.5 1.5 1.7
+  hair 0.75 0.75 0.8
+  carries umbrella_teal hand_left umbrella_idle_01 rain
+  gait walk_neutral_01
+  takes 150
+  begins 71
+  round -36.00 0 -18.20  -5.40 0 -18.20  -3.00 0 -16.95  2.00 0 -16.95  5.00 0 -17.90  14.00 0 -18.00  24.00 0 -17.70  32.00 0 -16.70  40.00 0 -16.70  47.00 0 -18.40  52.00 0 -20.00  57.00 0 -20.00  58.20 0 -20.50  58.20 0 -21.30  57.00 0 -21.80  52.00 0 -21.80  45.00 0 -22.40  40.00 0 -22.90  33.00 0 -21.90  28.50 0 -21.20  23.50 0 -20.00  15.00 0 -19.90  8.50 0 -19.60  4.60 0 -20.30  3.95 0.112 -20.95  3.00 0.112 -21.18  -3.00 0.112 -21.18  -3.95 0.112 -20.95  -4.60 0 -20.30  -8.50 0 -19.50  -36.00 0 -19.50  -36.90 0 -19.20  -36.90 0 -18.50
+person lane7 man_jacket
+  tint 0.6 0.75 1.3
+  trousers 1.6 1.3 0.9
+  drenched
+  carries bag_canvas hand_left carries_left
+  gait walk_neutral_02
+  takes 150
+  begins 95.5
+  round -36.00 0 -18.20  -5.40 0 -18.20  -3.00 0 -16.95  2.00 0 -16.95  5.00 0 -17.90  14.00 0 -18.00  24.00 0 -17.70  32.00 0 -16.70  40.00 0 -16.70  47.00 0 -18.40  52.00 0 -20.00  57.00 0 -20.00  58.20 0 -20.50  58.20 0 -21.30  57.00 0 -21.80  52.00 0 -21.80  45.00 0 -22.40  40.00 0 -22.90  33.00 0 -21.90  28.50 0 -21.20  23.50 0 -20.00  15.00 0 -19.90  8.50 0 -19.60  4.60 0 -20.30  3.95 0.112 -20.95  3.00 0.112 -21.18  -3.00 0.112 -21.18  -3.95 0.112 -20.95  -4.60 0 -20.30  -8.50 0 -19.50  -36.00 0 -19.50  -36.90 0 -19.20  -36.90 0 -18.50
+person back1 man_curls
+  tint 1.5 1.6 2.6
+  drenched
+  gait walk_neutral_02
+  takes 150
+  begins 83
+  round 38.60 0 -94.20  -44.00 0 -94.20  -44.90 0 -94.80  -44.90 0 -95.40  -44.00 0 -96.00  38.60 0 -96.00  39.50 0 -95.40  39.50 0 -94.80
+person back2 woman_jumper
+  tint 0.45 0.62 0.52
+  trousers 1.5 1.2 0.9
+  carries umbrella_mustard hand_left umbrella_idle_01 rain
+  takes 150
+  begins 1
+  round 38.60 0 -94.20  -44.00 0 -94.20  -44.90 0 -94.80  -44.90 0 -95.40  -44.00 0 -96.00  38.60 0 -96.00  39.50 0 -95.40  39.50 0 -94.80
+person back3 man_beard
+  tint 0.3 0.55 1.6
+  trousers 0.55 0.5 0.5
+  carries umbrella_black hand_left umbrella_idle_02 rain
+  gait walk_neutral_01
+  takes 150
+  begins 40.5
+  round 38.60 0 -94.20  -44.00 0 -94.20  -44.90 0 -94.80  -44.90 0 -95.40  -44.00 0 -96.00  38.60 0 -96.00  39.50 0 -95.40  39.50 0 -94.80
+person errand woman_skirt
+  tint 1.25 0.75 0.65
+  trousers 0.4 0.4 0.45
+  carries umbrella_teal hand_left umbrella_idle_01 rain
+  takes 150
+  begins 96.5
   from 65.2 0 -19.4 180
   stands idle_look_around_01 idle_neutral_02
-  walks 60 0 -20.8  52 0 -20.8  44 0 -18.7  36 0 -17.12  28 0 -17.05  23 0 -18.6  17 0 -19.6  14.6 0 -20.45  14.4 0.112 -20.85  14.2 0.112 -21.05
+  walks 60 0 -20.2  52 0 -20.4  50.4 0 -18.3  44 0 -17.8  36 0 -17.3  28 0 -17.05  23 0 -18.6  17 0 -19.6  14.6 0 -20.45  14.4 0.112 -20.85  14.2 0.112 -21.05
   stands idle_look_around_03 idle_neutral_09
-  walks 15.6 0.112 -21.0  17.2 0.112 -20.80  17.6 0 -20.50  20 0 -19.0  28 0 -17.6  36 0 -17.7  44 0 -19.4  52 0 -21.6  62 0 -21.4  65.2 0 -19.4
-person drinks man_jacket                  # between a stall and a machine that sells drinks
-  tint 0.75 0.85 1.0
-  carries umbrella_grey hand_left umbrella_idle_02
-  takes 62.5
-  begins 48
+  walks 15.6 0.112 -21.0  17.2 0.112 -20.80  17.6 0 -20.50  20 0 -19.0  28 0 -17.6  36 0 -17.7  44 0 -18.5  50.4 0 -19.0  52 0 -20.9  62 0 -20.7  65.2 0 -19.4
+person drinks man_suit
+  tint 2 1.5 1
+  trousers 1.9 1.45 1
+  hair 1.6 1.3 1.1
+  carries umbrella_grey hand_left umbrella_idle_02 rain
+  takes 75
   from 44.4 0 -15.7 -126
   stands idle_look_around_01
-  walks 42.6 0 -16.6  36 0 -16.1  30.0 0 -16.15  27.6 0 -15.2  25.75 0 -15.05
+  walks 42.6 0 -16.6  36 0 -15.6  30.0 0 -15.6  27.6 0 -15.0  25.75 0 -14.85
   stands gestic_thoughtful_01 idle_neutral_02
-  walks 28.4 0 -15.6  30.4 0 -16.1  36 0 -16.0  42.6 0 -16.8  44.4 0 -15.7
+  walks 28.4 0 -15.2  30.4 0 -15.5  36 0 -15.5  42.6 0 -16.8  44.4 0 -15.7
 
 # ---- And two who have time.
 person cat cat
-  takes 62.5
+  takes 75
   begins 12
   from 41.55 0.112 -59.0 50
   stands sit_wash sit_look

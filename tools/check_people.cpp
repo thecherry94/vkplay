@@ -1,6 +1,7 @@
 // Whether the people of a scene walk as people do: feet that stand, stand; they are on the ground, not in it; nobody walks through a
 // wall, a thing or somebody else; and faces live. Follows everybody for some minutes, on the CPU.
-//   check_people <scene.gltf> [seconds=300] [break=N] [only_faces=1] [only_held=1] [only_twins=1] [rain=1] [from=x,y,z ...] [pairs=<file>]
+//   check_people <scene.gltf> [seconds=300] [break=N] [only_faces=1] [only_held=1] [only_twins=1] [rain=1] [from=x,y,z ...] [pairs=<file>] [tracks=<file>]
+// tracks: only writes where everybody is in their own round, every half second, for whoever plans who begins when (tools/people/street.py).
 // from: a place where one stands and looks around: nobody may see the same body twice there. pairs: writes who can be seen together with whom, and for how long.
 #include "held_things.h"
 #include "ray_scene.h"
@@ -307,7 +308,7 @@ std::vector<Said> follow(const ModelData& model, size_t n, double seconds, doubl
     // book-begin: slides
     // A foot that rolls from heel to toes always has one point that rests. The way that this point covers while the foot stands
     // is how far it slides.
-    float most = 0, turning = 0, deepest = 1, highest = -1, longer = 0;
+    float most = 0, turning = 0, deepest = 1, highest = -1, longer = 0, lowest_hips = 1e9f;
     double at_time = 0, longer_at = 0;
     const double end = std::min(seconds, p.length + 1);
     // Where each joint was in the two moments before: whoever goes on smoothly is where these two point to.
@@ -327,6 +328,7 @@ std::vector<Said> follow(const ModelData& model, size_t n, double seconds, doubl
         const double now = std::fmod(t, p.length);
         std::vector<vec3> here;
         for (uint32_t j = 0; j < s.count; ++j) here.push_back(worlds[p.first_node + j][3]);
+        lowest_hips = std::min(lowest_hips, here[0].y);
         for (uint32_t j = 0; j < s.count && !two_ago.empty(); ++j) {
             if (const float off = glm::distance(here[j], 2.0f * one_ago[j] - two_ago[j]); off > jerk) jerk = off, jerk_at = now, jerks = people.moves.names[s.first + j];
         }
@@ -371,6 +373,8 @@ std::vector<Said> follow(const ModelData& model, size_t n, double seconds, doubl
         }
     }
     // book-end: slides
+    // Whoever sits may lift a heel.
+    const bool sits = s.legs.size() == 2 && lowest_hips - p.prints[0].front().place.at.y < 0.7f * s.places[0].y * p.tall;
     char text[300];
     std::snprintf(text, sizeof text, "%-10s a round of %5.1f s: soles slide by %4.1f mm a step at most (after %.1f s), %2.0f mm in turns, stand %.0f to %.0f mm above the ground, legs are up to %.1f %% longer (after %.1f s)", p.name.c_str(), p.length, 1000.0 * most, at_time, 1000.0 * turning,
                   1000.0 * deepest, 1000.0 * highest, 100.0 * longer, longer_at);
@@ -378,7 +382,7 @@ std::vector<Said> follow(const ModelData& model, size_t n, double seconds, doubl
     if (jerk > (s.legs.size() > 2 ? 0.08f : 0.055f)) said.push_back({false, std::format("{}: '{}' jumps by {:.0f} mm after {:.2f} s", p.name, jerks, 1000 * jerk, jerk_at)});
     else said.push_back({true, std::format("{}: no joint jumps, at most {:.0f} mm in a sixtieth of a second ('{}' after {:.2f} s)", p.name, 1000 * jerk, jerks, jerk_at)});
     // A kerb is half as high as a cat's legs are long: there one of them is stretched by a third for a moment.
-    said.push_back({most < 0.02f && turning < 0.05f && deepest > -0.015f && highest < 0.025f && longer < (s.legs.size() > 2 ? 0.36f : 0.06f), text});
+    said.push_back({most < 0.02f && turning < 0.05f && deepest > -0.015f && highest < (sits ? 0.035f : 0.025f) && longer < (s.legs.size() > 2 ? 0.36f : 0.06f), text});
     return said;
 }
 
@@ -405,6 +409,13 @@ void check_ground(const People& people, const RayScene& still)
 
 // book-begin: collisions
 // Everybody is a post from the knees to the head, half a metre thick; whoever carries an umbrella keeps other umbrellas away from it. Five times a second.
+// Somebody whom the scene has brought along itself: the one in the raincoat, who walks through the lane every 30 seconds. kNoNode: nobody.
+uint32_t somebody_else(const AnimationData& a)
+{
+    const uint32_t first = a.people->persons[0].first_node;
+    for (uint32_t i = 0; i < std::min<size_t>(first, a.names.size()); ++i) if (a.names[i] == "hips" || a.names[i].ends_with(" Pelvis")) return i;
+    return kNoNode;
+}
 struct Bump {
     int often = 0;
     std::string first;
@@ -417,6 +428,7 @@ void check_collisions(const ModelData& model, const RayScene& still, double seco
     const People& people = *model.animation.people;
     std::vector<bool> umbrella;
     for (const Person& p : people.persons) umbrella.push_back(std::ranges::any_of(model.nodes, [&](const NodeData& node) { return node.name.starts_with(p.name + " umbrella"); }));
+    const uint32_t stranger = somebody_else(model.animation);
     const auto moments = static_cast<uint32_t>(seconds / kLookAgain);
     std::vector<std::map<std::string, Bump>> found(moments / kTogether + 1);
     share_work(static_cast<uint32_t>(found.size()), work_threads(), [&](uint32_t part) {
@@ -443,6 +455,10 @@ void check_collisions(const ModelData& model, const RayScene& still, double seco
                         if (hit.found) bump(p.name + " walks into something", std::format("after {:.1f} s at {:.2f} {:.2f} {:.2f}", t, at[n].x, at[n].y + height, at[n].z));
                     }
                 }
+                if (stranger != kNoNode) {
+                    const float apart = glm::length((at[n] - vec3(worlds[stranger][3])) * vec3(1, 0, 1));
+                    if (apart < (umbrella[n] ? kUmbrellas : kApart)) bump(p.name + " and the one in the raincoat meet", std::format("after {:.1f} s at {:.2f} {:.2f}, {:.2f} m apart", t, at[n].x, at[n].z, apart));
+                }
                 for (size_t other = 0; other < n; ++other) {
                     const vec3 way = (at[n] - at[other]) * vec3(1, 0, 1);
                     const float apart = umbrella[n] && umbrella[other] ? kUmbrellas : small || people.skeletons[people.persons[other].skeleton].legs.size() > 2 ? 0.35f : kApart;
@@ -466,16 +482,22 @@ void check_collisions(const ModelData& model, const RayScene& still, double seco
 void check_twins(const ModelData& model, const RayScene& still, const std::vector<vec3>& places, double seconds, const std::string& file)
 {
     constexpr double kLookAgain = 0.5;
-    constexpr float kKnownWithin = 25;       // metres: from there a head is 13 pixels high
+    constexpr float kKnownWithin = 25, kDyedWithin = 12;       // metres: from there a head is 13 pixels high, and 27; the second counts for somebody in clothes and hair of another colour
     constexpr float kPicture = -0.02f;       // the cosine of 91 degrees, the width of a picture
     const People& people = *model.animation.people;
     const size_t count = people.persons.size();
     // The body of each, by the name that all its materials begin with.
     std::vector<std::string> bodies;
+    std::vector<vec3> dyes;                  // of the clothes
     for (size_t n = 0; n < count; ++n) {
-        const auto part = std::ranges::find(model.skinned, static_cast<uint32_t>(model.skins.size() - count + n), &SkinnedPart::skin);
-        const std::string& name = model.materials[model.primitives[part->primitive].material].name;
-        bodies.push_back(name.substr(0, name.find(' ')));
+        const auto skin = static_cast<uint32_t>(model.skins.size() - count + n);
+        dyes.push_back(vec3(1));
+        for (const SkinnedPart& part : model.skinned) {
+            if (part.skin != skin) continue;
+            const MaterialData& m = model.materials[model.primitives[part.primitive].material];
+            if (bodies.size() <= n) bodies.push_back(m.name.substr(0, m.name.find(' ')));
+            if (m.name.find(" clothes") != std::string::npos) dyes.back() = m.base_color;
+        }
     }
     struct Together {
         double seconds = 0, first = 0;
@@ -522,7 +544,7 @@ void check_twins(const ModelData& model, const RayScene& still, const std::vecto
         if (all.seconds == 0) continue;
         const std::string &name_a = people.persons[a].name, &name_b = people.persons[b].name;
         table += std::format("{} {} {:.1f} {:.1f}\n", name_a, name_b, all.seconds, all.distance);
-        if (bodies[a] != bodies[b]) continue;
+        if (bodies[a] != bodies[b] || (dyes[a] != dyes[b] && all.distance > kDyedWithin)) continue;
         ++twins;
         expect(false, std::format("{} and {} are both '{}', and can be seen together for {:.0f} s of {:.0f}, first after {:.0f} s; from place {} both within {:.0f} m", name_a, name_b, bodies[a], all.seconds, seconds, all.first, all.place + 1, all.distance));
     }
@@ -531,18 +553,49 @@ void check_twins(const ModelData& model, const RayScene& still, const std::vecto
 }
 // book-end: twins
 
+// "name length umbrella x z x z ...": everybody's round, by its own time.
+int write_tracks(const ModelData& model, const std::string& file)
+{
+    const People& people = *model.animation.people;
+    std::ofstream out(file);
+    for (const Person& p : people.persons) {
+        const bool umbrella = std::ranges::any_of(model.nodes, [&](const NodeData& node) { return node.name.starts_with(p.name + " umbrella"); });
+        out << std::format("{} {:.4f} {:d}", p.name, p.length, umbrella);
+        Alone alone;
+        for (double t = 0; t < p.length; t += 0.5) {
+            alone.at(model, p, t - p.begins);
+            const vec3 at = alone.worlds[p.first_node][3];
+            out << std::format(" {:.2f} {:.2f}", at.x, at.z);
+        }
+        out << "\n";
+    }
+    if (const uint32_t stranger = somebody_else(model.animation); stranger != kNoNode) {
+        constexpr double kFilm = 30;         // seconds, night_alley/walker.cpp
+        out << std::format("raincoat {:.4f} 1", kFilm);
+        std::vector<NodePose> poses;
+        std::vector<glm::mat4> worlds;
+        for (double t = 0; t < kFilm; t += 0.5) {
+            animation_worlds(model.animation, t, poses, worlds);
+            out << std::format(" {:.2f} {:.2f}", worlds[stranger][3].x, worlds[stranger][3].z);
+        }
+        out << "\n";
+    }
+    return out ? 0 : 1;
+}
+
 }   // namespace
 
 int main(int argc, char** argv)
 {
     std::map<std::string, double> set = {{"seconds", 300}, {"break", 0}, {"trace", -1}, {"only_faces", 0}, {"only_held", 0}, {"only_twins", 0}, {"rain", 0}};
     std::vector<vec3> places;
-    std::string pairs;
+    std::string pairs, tracks;
     for (int i = 2; i < argc; ++i) {
         const std::string text = argv[i];
         const size_t eq = text.find('=');
         if (vec3 place; std::sscanf(text.c_str(), "from=%f,%f,%f", &place.x, &place.y, &place.z) == 3) { places.push_back(place); continue; }
         if (text.starts_with("pairs=")) { pairs = text.substr(6); continue; }
+        if (text.starts_with("tracks=")) { tracks = text.substr(7); continue; }
         if (eq == std::string::npos || !set.contains(text.substr(0, eq))) argc = 0;
         else set[text.substr(0, eq)] = std::strtod(text.c_str() + eq + 1, nullptr);
     }
@@ -556,6 +609,7 @@ int main(int argc, char** argv)
         std::printf("nobody is there\n");
         return 1;
     }
+    if (!tracks.empty()) return write_tracks(model, tracks);
     if (set["only_twins"] != 0) {
         check_twins(model, ray_scene_build(model, 0, static_cast<uint32_t>(model.instances.size()) - model.moving_instances), places, set["seconds"], pairs);
         std::printf("%d wrong\n", g_wrong);

@@ -61,9 +61,9 @@ static void test_text()
     CHECK(parse_people("", lines, line) && lines.people.empty() && lines.casts.empty());
 
     // Weather, somebody to talk to, a high stool.
-    CHECK(parse_people("person a b\n comes rain\n carries u h m\n carries v h n rain\n carries w h o dry\n talks chats -40\n feet 0.1 0.2\n trousers 1 2 3\n hair 3 2 1\n stands x\nperson c d\n carries v h n rain\n stands x\n", lines, line));
+    CHECK(parse_people("person a b\n comes rain\n carries u h m\n carries v h n rain\n carries w h o dry\n talks chats -0.5 1\n feet 0.1 0.2\n trousers 1 2 3\n hair 3 2 1\n stands x\nperson c d\n carries v h n rain\n stands x\n", lines, line));
     const PersonLine &a = lines.people[0], &c = lines.people[1];
-    CHECK(!a.comes[0] && a.comes[1] && c.comes[0] && c.comes[1] && a.talks == "chats" && a.aside == -40 && a.rests && a.feet == glm::vec2(0.1f, 0.2f) && !c.rests);
+    CHECK(!a.comes[0] && a.comes[1] && c.comes[0] && c.comes[1] && a.talks == "chats" && a.beside == glm::vec2(-0.5f, 1) && a.rests && a.feet == glm::vec2(0.1f, 0.2f) && !c.rests);
     CHECK(a.trousers == vec3(1, 2, 3) && a.hair == vec3(3, 2, 1) && a.tint == vec3(1));
     CHECK(a.carries == "u" && line_today(a, true).carries == "v" && line_today(a, true).held == "n" && line_today(a, false).carries == "w");
     CHECK(c.carries.empty() && line_today(c, false).carries.empty() && line_today(c, true).carries == "v" && line_today(c, true).hand == "h");
@@ -83,7 +83,7 @@ static void test_text()
         {head + "round 0 0 0 1 0 0\n", 2}, {head + "tall 0\n", 2}, {head + "tall 1 2\n", 2}, {head + "takes 0\n", 2}, {head + "begins -1\n", 2},
         {head + "gait\n", 2}, {head + "gait x 0\n", 2}, {head + "gait x -1\n", 2}, {head + "carries u hand\n", 2}, {head + "drenched yes\n", 2},
         {head + "dances\n", 2}, {head + "from 1 2 3\n", 2}, {head + "tint 1 1 -1\n", 2}, {head + "hair 1 1\n", 2}, {head + "trousers 1 1 11\n", 2},
-        {head + "comes snow\n", 2}, {head + "comes\n", 2}, {head + "comes rain dry\n", 2}, {head + "carries u h m snow\n", 2}, {head + "talks\n", 2}, {head + "talks x 90\n", 2}, {head + "feet 0.1\n", 2}, {head + "feet 0.1 3\n", 2}, {head + "stands x\nturns\n", 3},
+        {head + "comes snow\n", 2}, {head + "comes\n", 2}, {head + "comes rain dry\n", 2}, {head + "carries u h m snow\n", 2}, {head + "talks\n", 2}, {head + "talks x 1\n", 2}, {head + "feet 0.1\n", 2}, {head + "feet 0.1 3\n", 2}, {head + "stands x\nturns\n", 3},
     };
     for (const auto& [text, where] : wrong) {
         const bool refused = !parse_people(text, lines, line);
@@ -324,7 +324,7 @@ static void test_talking()
     CHECK(skeletons_find(m.people).empty());
     for (const bool wrong : {false, true}) {
         Person p;
-        const PersonLine line{.name = "a", .body = "stick", .talks = "chats", .aside = 40, .acts = {{.does = {"rest"}}}};
+        const PersonLine line{.name = "a", .body = "stick", .talks = "chats", .beside = {-0.6f, 0}, .acts = {{.does = {"rest"}}}};
         CHECK(person_plan(m.people, line, 0, p, wrong ? kBreakTalksToNobody : 0).empty() && p.loans.size() == 1);
         p.first_node = 0;
         std::vector<NodePose> poses = m.people.moves.rest;
@@ -339,7 +339,7 @@ static void test_talking()
             before = yaw;
         }
         CHECK(hips && right > -0.5f && least < 0.5f && quickest < 2);
-        CHECK((left > 38 && left < 43) == !wrong);
+        CHECK((left > 40 && left < 45) == !wrong);       // three quarters of a radian: somebody is on the left
     }
 }
 

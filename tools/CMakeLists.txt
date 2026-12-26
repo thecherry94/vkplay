@@ -107,17 +107,25 @@ endif()
 add_executable(check_people check_people.cpp held_things.cpp ray_scene.cpp)
 target_link_libraries(check_people PRIVATE vkplay_base)
 # Everybody in the town, for as long as it takes until all of them have met in every way there is. Without the people of
-# others (scripts/fetch-people.cmake) only the cats are followed.
-add_test(NAME people_town COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf seconds=500)
-set_tests_properties(people_town PROPERTIES TIMEOUT 600)
+# others (scripts/fetch-people.cmake) only the cats are followed. And from the places where one stands most nobody may see the same body twice: where the walk by day
+# begins, both ends of the long street, the square, and the end of the lane.
+set(town_places from=36.9,1.62,-43 from=38,1.62,-36 from=38,1.62,-92 from=34.6,1.64,-12 from=0.15,1.55,-8.4)
+foreach(weather dry rain)
+    string(COMPARE EQUAL ${weather} rain rains)
+    add_test(NAME people_town_${weather} COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf seconds=500 rain=${rains} ${town_places})
+    set_tests_properties(people_town_${weather} PROPERTIES TIMEOUT 900 PROCESSORS 4)
+endforeach()
+# 901: the feet of those who sit on high stools hang in the air.
+add_test(NAME people_town_break_901 COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf seconds=5 break=901)
+set_tests_properties(people_town_break_901 PROPERTIES PASS_REGULAR_EXPRESSION "FAIL[^\n]*the ground is [0-9]+ mm lower than a foot believes" TIMEOUT 300)
 # 626: women hold their umbrellas as they were recorded, with the stick through the head as soon as they look to that side.
 # 629: their hair mirrors like skin.
-add_test(NAME people_held_break_626 COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf seconds=60 only_held=1 break=626)
+add_test(NAME people_held_break_626 COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf seconds=60 only_held=1 rain=1 break=626)
 set_tests_properties(people_held_break_626 PROPERTIES PASS_REGULAR_EXPRESSION "FAIL[^\n]*as close as [0-9] mm to '[a-z_]* head'" TIMEOUT 300)
 add_test(NAME people_hair_break_629 COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf seconds=1 only_held=1 break=629)
 set_tests_properties(people_hair_break_629 PROPERTIES PASS_REGULAR_EXPRESSION "FAIL [0-9]+ parts of people are hair" TIMEOUT 300)
 if(NOT EXISTS ${CMAKE_SOURCE_DIR}/assets/downloaded/people/people.gltf)
-    set_tests_properties(people_held_break_626 people_hair_break_629 PROPERTIES DISABLED ON)
+    set_tests_properties(people_town_break_901 people_held_break_626 people_hair_break_629 PROPERTIES DISABLED ON)
 endif()
 # Faces (base/people.h, base/glances.h) have only the people of others. 620: whoever walks has a mask, 621: all of them blink at once,
 # 622: heads follow somebody all around, 623: they turn as quickly as eyes.
