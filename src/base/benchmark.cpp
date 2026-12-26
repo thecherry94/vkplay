@@ -7,6 +7,7 @@
 #include <cmath>
 #include <format>
 #include <fstream>
+#include <numeric>
 
 // book-begin: summarize
 Summary summarize(std::vector<double> samples)
@@ -18,6 +19,7 @@ Summary summarize(std::vector<double> samples)
     const size_t rank = static_cast<size_t>(std::ceil(0.95 * static_cast<double>(n)));
     return {
         .median = (samples[(n - 1) / 2] + samples[n / 2]) * 0.5,
+        .mean = std::accumulate(samples.begin(), samples.end(), 0.0) / static_cast<double>(n),
         .p95 = samples[rank - 1],
         .min = samples.front(),
         .max = samples.back(),
@@ -71,9 +73,9 @@ bool benchmark_report(const Benchmark& benchmark, const BenchmarkInfo& info, con
         const Summary s = summarize(pass.samples);
         log_info("  {:<12} median {:8.3f} ms   p95 {:8.3f} ms   min {:8.3f}   max {:8.3f} in frame {}", pass.name, s.median, s.p95,
                  s.min, s.max, s.max_at);
-        passes += std::format("{}    {{ \"name\": {}, \"median_ms\": {:.6f}, \"p95_ms\": {:.6f}, \"min_ms\": {:.6f}, "
+        passes += std::format("{}    {{ \"name\": {}, \"median_ms\": {:.6f}, \"mean_ms\": {:.6f}, \"p95_ms\": {:.6f}, \"min_ms\": {:.6f}, "
                               "\"max_ms\": {:.6f}, \"max_at\": {} }}",
-                              passes.empty() ? "" : ",\n", json_string(pass.name), s.median, s.p95, s.min, s.max, s.max_at);
+                              passes.empty() ? "" : ",\n", json_string(pass.name), s.median, s.mean, s.p95, s.min, s.max, s.max_at);
     }
     log_info("  whole program: {:.3f} ms per frame, {:.3f} of it on the processor", info.wall_ms_per_frame, info.processor_ms_per_frame);
 

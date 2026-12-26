@@ -6,6 +6,7 @@
 #include "base/sway.h"
 #include "base/tests/cpu_shader.h"
 #include "base/tests/gltf_file.h"
+#include "base/unwatched.h"
 #include "base/wind.h"
 
 #include <algorithm>
@@ -496,6 +497,78 @@ static float trees_lag(uint32_t mistake, bool cloth)
     return lag;
 }
 
+// ---- How often ---------------------------------------------------------------------
+
+static void test_pace()
+{
+    // The closer the more often, and the wind in a crown never comes or goes at once: somebody who runs does not see it.
+    uint32_t every = 0;
+    float share = 0, step = 0;
+    for (float away = 400; away >= 0; away -= 4.2f / 60) {
+        const WindPace pace = wind_pace(away, true);
+        CHECK((every == 0 || pace.every <= every) && pace.share >= share && kSeldomest % pace.every == 0);
+        step = std::max(step, pace.share - share), every = pace.every, share = pace.share;
+    }
+    CHECK(every == 2 && share == 1 && step < 0.005f && wind_pace(400, true).share == 0 && wind_pace(25, false).every == kSeldomest && wind_pace(25, false).share == 1);
+
+    // Nobody waits longer than their pace says, and no frame has much more to do than the others: a hand that is too large for that is alone in its frame.
+    uint32_t seed = 5;
+    const auto random = [&seed](uint32_t n) { return static_cast<uint32_t>(((seed = seed * 1664525u + 1013904223u) >> 8) % n); };
+    double worst = 0;
+    for (int round = 0; round < 300; ++round) {
+        std::vector<uint32_t> triangles(3 + random(20)), often(triangles.size());
+        for (size_t h = 0; h < often.size(); ++h) often[h] = 2u << random(3), triangles[h] = 1000 + random(200'000);
+        const std::vector<uint32_t> phases = wind_phases(triangles, often);
+        double load[kSeldomest] = {}, all = 0;
+        for (size_t h = 0; h < often.size(); ++h) {
+            CHECK(phases[h] < often[h]);
+            all += static_cast<double>(triangles[h]) / often[h];
+            for (uint32_t f = phases[h]; f < kSeldomest; f += often[h]) load[f] += triangles[h];
+        }
+        worst = std::max(worst, (*std::ranges::max_element(load) - all) / *std::ranges::max_element(triangles));
+    }
+    std::printf("the fullest frame has at most %.2f of the largest mesh more to do than the mean\n", worst);
+    CHECK(worst < 1);
+
+    // Three hands: one tree close by, one 80 metres away, one so far away that it only leans. Then the clock stands, and then the wind dies down.
+    SwayTables t;
+    t.hand_triangles = {0, 1000, 5000, 3000};
+    const float at[] = {10, 80, 300};
+    for (uint32_t h = 0; h < 3; ++h) t.bend_places.push_back({{-2, 0, -at[h] - 4}, {2, 9, -at[h]}, h + 1});
+    const auto who = [](float x) { return Onlooker{.view = frustum_from(glm::perspective(1.0f, 1.8f, 0.1f, 1000.0f) * glm::translate(glm::mat4(1), {-x, -1.7f, 0})), .place = {x, 1.7f, 0}}; };
+    Sway sway;
+    const auto choose = [&](const Onlooker& from, float strength, float now, bool still, bool all) { sway_choose(sway, t, &from, strength, now, still, all); };
+    choose(who(0), 1, 5, false, true);
+    CHECK(sway.turns == 0b1110);                        // at first everything
+    int bent[4] = {};
+    float clock = 5;
+    for (int i = 0; i < 80; ++i) {
+        choose(who(0), 1, clock += 1 / 60.0f, false, false);
+        for (int h = 0; h < 4; ++h) bent[h] += sway.turns >> h & 1;
+    }
+    CHECK(bent[0] == 0 && bent[1] == 40 && bent[2] == 10 && bent[3] == 0);
+    choose(who(0), 1, clock, true, false);
+    for (uint32_t h = 1; h < 3; ++h) CHECK(sway.hands[h].clock == clock);          // whoever was behind has caught up
+    choose(who(0), 1, clock, true, false);
+    CHECK(sway.turns == 0);
+    // Walking about while the clock stands: what feels more or less of the wind is bent anew, nothing else.
+    t.bend_places[1] = {{-2, 0, -124}, {2, 9, -120}, 2};
+    choose(who(0), 1, clock, true, false);
+    CHECK(sway.turns == 0b100 && sway.hands[2].blows > 0.4f && sway.hands[2].blows < 0.6f);
+    choose(who(0), 0, clock, false, false);
+    choose(who(0), 0, clock += 1, true, false);
+    for (uint32_t h = 1; h < 4; ++h) CHECK(sway.hands[h].blows == 0);
+    choose(who(0), 0, clock += 1, true, false);
+    CHECK(sway.turns == 0);                             // in a calm time does nothing
+    // Asked to look at nobody, it bends all of them, and fully.
+    int all[4] = {};
+    for (int i = 0; i < 80; ++i) {
+        sway_choose(sway, t, nullptr, 1, clock += 1 / 60.0f, false, false);
+        for (int h = 0; h < 4; ++h) all[h] += sway.turns >> h & 1;
+    }
+    CHECK(all[1] == 40 && all[2] == 40 && all[3] == 40 && sway.hands[3].blows == 1);
+}
+
 // ---- From the file to the tables -----------------------------------------------------
 
 static File field()
@@ -531,7 +604,7 @@ static void test_tables()
     AccelPlan plan;
     CHECK(accel_plan(m, plan) && plan.bending == 1 && plan.meshes.size() == 1 && plan.meshes[0].bends && plan.swaying == 4 && plan.moving == 0);
     t = sway_tables(m, packed);
-    CHECK(t.jobs.size() == 1 && t.jobs[0].count == 4 && !t.jobs[0].alone && t.first_way == std::vector<uint32_t>(4, 1u << kTurnShift) && sway_problem(m, packed, t).empty());
+    CHECK(t.jobs.size() == 1 && t.jobs[0].count == 4 && !t.jobs[0].alone && t.first_way == std::vector<uint32_t>(4, 1u << kHandShift) && sway_problem(m, packed, t).empty());
     // Of a tree each corner of a leaf knows which one it is: here one leaf of four. A conifer's twigs are no leaves.
     f.of_mesh = "\"extras\":{\"windy\":2},";
     {
@@ -555,15 +628,21 @@ static void test_tables()
         two.indices = {0, 1, 2, 3, 4, 5, 3, 5, 6, 7, 8, 9};
         CHECK((leaf_corners(two, {.first_index = 0, .index_count = 12, .vertex_count = 10}) == std::vector<uint32_t>{0, 1, 2, 0, 1, 2, 3, 0, 1, 2}));
     }
-    // Half of the triangles in one frame, half in the next, and structures know it as well as vertices.
+    // Each mesh is in a hand by itself while there are enough of them, and structures know it as well as vertices.
     {
         ModelData many;
         for (const uint32_t triangles : {900u, 100u, 400u, 300u, 250u, 7u}) {
             many.meshes.push_back({static_cast<uint32_t>(many.primitives.size()), 1, triangles == 7 ? Windy::No : Windy::Tree});
             many.primitives.push_back({.index_count = 3 * triangles});
         }
-        CHECK((wind_turns(many) == std::vector<uint8_t>{1, 1, 2, 2, 2, 0}));
-        CHECK(plan.meshes[0].turn == t.jobs[0].turn && t.jobs[0].turn == 1);
+        CHECK((wind_hands(many) == std::vector<uint8_t>{1, 2, 3, 4, 5, 0}));
+        many.meshes.assign(100, many.meshes[0]);
+        const std::vector<uint8_t> hands = wind_hands(many);
+        CHECK(*std::ranges::min_element(hands) == 1 && *std::ranges::max_element(hands) == kHands - 1);
+        CHECK(plan.meshes[0].hand == t.jobs[0].hand && t.jobs[0].hand == 1 && t.hand_triangles == std::vector<uint32_t>({0, 2}));
+        // Where it stands: at four places, each with room for the wind.
+        CHECK(t.bend_places.size() == 4);
+        for (const BendPlace& p : t.bend_places) CHECK(p.hand == 1 && p.max.y - p.min.y > 1.5f * sway_reach(0.5f, 0));
     }
     const auto refused = [&](const auto& harm, const char* why) {
         SwayTables lies = t;
@@ -577,7 +656,7 @@ static void test_tables()
     CHECK(refused([](SwayTables& l) { l.places[2].instance = 9; }, "is not one that sways"));
     CHECK(refused([](SwayTables& l) { l.places[1].up.y = std::nanf(""); }, "impossible numbers"));
     CHECK(refused([](SwayTables& l) { l.jobs[0].count = 5; }, "the ways of another mesh"));
-    CHECK(refused([](SwayTables& l) { l.jobs[0].turn = 3, l.first_way.assign(4, 3u << kTurnShift); }, "never its turn"));
+    CHECK(refused([](SwayTables& l) { l.jobs[0].hand = 3, l.first_way.assign(4, 3u << kHandShift); }, "never its turn"));
     CHECK(refused([](SwayTables& l) { l.jobs[0].first_attribute += 1; }, "into other vertices"));
     CHECK(refused([](SwayTables& l) { l.first_way[3] = 7; }, "ways of another mesh"));
     CHECK(refused([](SwayTables& l) { l.rest.pop_back(); }, "resting vertices are missing"));
@@ -598,6 +677,7 @@ int main(int argc, char** argv)
     test_trembling();
     test_bend();
     test_touching();
+    test_pace();
     test_leaves();
     test_tables();
     if (g_failures == 0) std::printf("all tests of the wind passed\n");

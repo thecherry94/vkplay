@@ -103,7 +103,7 @@ struct ModelSettings {
     float speed = 1.0f;         // --set animate: 0 = everything rests, 1 = as in the file
     bool glances = false;       // people look at the camera for a moment when it comes close
     bool make_way = false;      // and go round it when it stands in their way
-    bool bend_unseen = false;   // also those whom nobody can see (unwatched.h)
+    bool bend_unseen = false;   // also those whom nobody can see (unwatched.h), and far trees like near ones (wind_pace in sway.h)
     uint32_t refits = kRefits;  // between two builds of what bends; 0: never anew
 
     // Only before the scene is created: how it is made.

@@ -12,6 +12,7 @@ NVIDIA's network, which no version changes, and which is half of all the noise. 
 time from one frame to the next: all frames, also the slow ones, divided by their number.
 A build that opens a second faster lets the card rest a second less, and then seems 1 % slower
 in every pass (book, "Opening quickly"): compare builds that open equally fast.
+--mean prints the means of a run instead of its medians: for work that is not done in every frame, such as trees that are bent now and then.
 --write keeps the medians of one version, one view and one quality in a file; the book draws its map of a frame from one:
     python tools/measure/passes.py now=build/linux-release --view shown --quality 3 --write tools/book/frame_lane.json
 Needs the graphics card, for about 20 seconds a run. On Linux: scripts/dev.sh gpu python3 -B tools/measure/passes.py ...
@@ -68,8 +69,8 @@ class Version:
             sys.exit(f"{self.program} is missing: NAME=FOLDER[:setting,...], the folder of a release build")
 
 
-def measure(version, view, quality, frames, out):
-    """One run: the median of each pass in milliseconds."""
+def measure(version, view, quality, frames, out, kind="median"):
+    """One run: the median of each pass in milliseconds, or its mean."""
     arguments, settings, usual = VIEWS[view]
     settings = [*SHOW, f"quality={quality}", *settings, *version.settings]
     file = out / f"{view}_{quality}_{version.name}.json"
@@ -82,7 +83,7 @@ def measure(version, view, quality, frames, out):
     passes = {}
     told = json.loads(file.read_text(encoding="utf-8"))
     for p in told["passes"]:
-        passes[p["name"]] = passes.get(p["name"], 0) + p["median_ms"]
+        passes[p["name"]] = passes.get(p["name"], 0) + p[f"{kind}_ms"]
     passes["all but upscale"] = passes["frame"] - passes.get("upscale", 0)
     passes["by the clock"] = told["wall_ms_per_frame"]
     version.card = told["gpu"]
@@ -123,6 +124,7 @@ def main():
     parser.add_argument("--view", nargs="+", choices=list(VIEWS), default=["walk"])
     parser.add_argument("--quality", nargs="+", type=int, default=[1, 3])
     parser.add_argument("--rounds", type=int, default=4)
+    parser.add_argument("--mean", action="store_true", help="means, not medians")
     parser.add_argument("--frames", type=int, default=0, help="other than usual for the view")
     parser.add_argument("--out", type=Path, default=ROOT / "build/measure/passes")
     parser.add_argument("--write", type=Path, metavar="FILE")
@@ -132,7 +134,7 @@ def main():
     asked.out.mkdir(parents=True, exist_ok=True)
     for view in asked.view:
         for quality in asked.quality:
-            rounds = [one_round(asked.versions, i, view, quality, asked.frames, asked.out.resolve()) for i in range(asked.rounds)]
+            rounds = [one_round(asked.versions, i, view, quality, asked.frames, asked.out.resolve(), "mean" if asked.mean else "median") for i in range(asked.rounds)]
             report(view, quality, asked.versions, rounds)
             if asked.write:
                 write(asked.write, view, quality, asked.frames, asked.versions[0], rounds)

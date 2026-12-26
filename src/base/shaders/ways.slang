@@ -11,10 +11,10 @@ import way_within;
 public struct WaysRef {
     public StoredMovement* movement;    // of the instances from first_moving on
     public float* bent;                 // the way of every bent vertex, three numbers each, seen from its mesh
-    public uint* first_way;             // where in `bent` those of an instance begin, from first_moving on; the upper two bits: its turn, 0 = always
+    public uint* first_way;             // where in `bent` those of an instance begin, from first_moving on; the upper five bits: its hand, 0 = bent in every frame
     public uint first_moving;           // instances from this one on sway or move
     public uint first_traveller;        // and those from this one on leave their place, the others only sway or turn there
-    public uint turns;                  // whose turn it was to be bent by the wind in this frame, two bits (wind_turns in base/sway.h)
+    public uint turns;                  // which hands the wind has bent in this frame, a bit for each (wind_hands in base/sway.h)
     public uint unused;
 };
 
@@ -29,8 +29,8 @@ public float3 way_of(Hit hit, SceneRef scene, WaysRef ways)
     const Instance instance = load_instance(scene.instances + hit.instance);
     const float3 weights = float3(1 - hit.bary.x - hit.bary.y, hit.bary);
     const bool bends = (instance.geometry.w & kBends) != 0;
-    const uint word = bends ? ways.first_way[number] : 0, first = word & 0x3fffffff, turn = word >> 30;
-    const bool bent = bends && (turn == 0 || (turn & ways.turns) != 0);     // else it is as it was in the last frame
+    const uint word = bends ? ways.first_way[number] : 0, first = word & 0x7ffffff, hand = word >> 27;
+    const bool bent = bends && (hand == 0 || (ways.turns >> hand & 1) != 0);     // else it is as it was in the last frame
     float3 point = 0, own = 0;
     for (uint i = 0; i < 3; ++i) {
         point += weights[i] * load_corner(scene, instance, 3 * hit.triangle + i).position_u.xyz;

@@ -609,9 +609,9 @@ VkAccelerationStructureKHR ModelScene::move_things(const SceneFrame& frame)
     // book-begin: bend
     // First the vertices, then the structures around them, then the top level.
     bool ok = true, changed = false, swayed = false;
+    const Onlooker onlooker = {.view = frustum_from(frame.view_proj), .place = frame.camera_position, .to_sun = settings_.sun_strength > 0 || in_day() || night_wanted(sky_, settings_) ? to_light(sky_, settings_) : glm::vec3(0)};
     if (deforms()) {
         // The reference bends everybody: it is what the others are compared with.
-        const Onlooker onlooker = {.view = frustum_from(frame.view_proj), .place = frame.camera_position, .to_sun = settings_.sun_strength > 0 || in_day() || night_wanted(sky_, settings_) ? to_light(sky_, settings_) : glm::vec3(0)};
         leave_unwatched(moving_, model_.draws, path_tracing() || settings_.bend_unseen ? nullptr : &onlooker, settings_.mistake);
         const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "skins");
         ok = skinning_record(*gpu_, skinning_, frame.cmd, frame.slot, moving_, model_, since_cut_ == 0, static_cast<uint32_t>(settings_.mistake), changed);
@@ -624,7 +624,7 @@ VkAccelerationStructureKHR ModelScene::move_things(const SceneFrame& frame)
         sway_record(sway_, model_.sway, frame.cmd,
                     {.instances = instances, .movement = instances + movement_offset(all), .list = accel_.turns[frame.slot].list.address,
                      .vertices = model_.vertices.address, .ways = skinning_ways_of_wind(skinning_, model_), .first_moving = moving_.first_instance - moving_.swaying},
-                    wind_of_scene(air_.particles.lines.wind, !model_.sway.jobs.empty(), settings_.wind ? settings_.breeze : 0.0f, static_cast<uint32_t>(settings_.mistake)), clock_, since_cut_ == 0, static_cast<uint32_t>(settings_.mistake), swayed);
+                    settings_.bend_unseen ? nullptr : &onlooker, wind_of_scene(air_.particles.lines.wind, !model_.sway.jobs.empty(), settings_.wind ? settings_.breeze : 0.0f, static_cast<uint32_t>(settings_.mistake)), clock_, since_cut_ == 0, static_cast<uint32_t>(settings_.mistake), swayed);
         gpu_timer_end(frame.timers, frame.cmd, timer);
         if (swayed) ++moving_.version, realtime_.in_sum = 0;      // both means know one moment only
     }

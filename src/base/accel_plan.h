@@ -27,7 +27,7 @@ struct AccelPart {
 struct AccelMesh {
     std::vector<AccelPart> parts;
     bool baked = false;                   // vertices are in AccelPlan::baked, not in the model
-    uint8_t turn = 0;                     // when the wind bends it (wind_turns in sway.h); 0: in every frame
+    uint8_t hand = 0;                     // if the wind bends it: which one it is in (wind_hands in sway.h)
     bool bends = false;                   // a skin or the wind deforms it: refitted or built anew while running
 };
 struct AccelPlan {
@@ -117,11 +117,11 @@ constexpr uint64_t kBuildBudget = 25'000;              // triangles built anew p
 // never again. The oldest come first, so nobody waits for ever.
 std::vector<uint8_t> accel_choose_builds(std::span<const uint32_t> ages, std::span<const uint32_t> triangles, uint32_t every, uint64_t budget = kBuildBudget);
 // What is to be done to each structure that bends: nothing (rests), or a build, or else a refit. In the list those with joints come first; whoever of them stays as they
-// are (bending; none said: all follow) needs nothing. Behind them stands what the wind bends, whenever it is its turn (AccelMesh::turn, Sway::turns), and that is
+// are (bending; none said: all follow) needs nothing. Behind them stands what the wind bends, whenever it is its turn (AccelMesh::hand, Sway::turns), and that is
 // never built again: however hard it blows, a plant comes back to where it was, so its tree stays good. Building that of a large lime takes 3.7 ms, in one frame.
 struct BendWork {
     std::vector<uint8_t> rests, builds;
 };
-BendWork accel_bend_work(std::span<const uint32_t> ages, std::span<const uint32_t> triangles, std::span<const uint8_t> turns, std::span<const Bending> bending, uint32_t turns_now, uint32_t every);
+BendWork accel_bend_work(std::span<const uint32_t> ages, std::span<const uint32_t> triangles, std::span<const uint8_t> hands, std::span<const Bending> bending, uint32_t turns_now, uint32_t every);
 // Every frame, before the GPU is told: only what was built can be refitted.
 std::string accel_bend_problem(std::span<const uint32_t> ages, std::span<const uint8_t> builds, size_t count);
