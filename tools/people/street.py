@@ -143,7 +143,7 @@ def everybody():
     # ---- The square.
     stands("cook", "woman_cook", 42.28, -29.62, 150, "work_table idle_look_around_02 work_mid", 50)
     stands("eats", "m", 41.94, -27.45, -8, "gestic_listen_neutral_02 idle_neutral_02", 37.5)
-    stands("waits", "f", 40.75, -28.25, -52, "gestic_talk_neutral_01 idle_look_around_03", 30)
+    stands("waits", "f", 40.75, -28.25, -52, "gestic_listen_neutral_02 idle_look_around_03", 30)
     stands("bench", "woman_skirt", 35.875, -25.52, -160, "sit_chair_idle_neutral_01", 30, umbrella="umbrella_navy")
     dry = dict(comes="dry")
     stands("bench1b", "m", 35.22, -25.28, -160, "sit_chair_idle_relaxed_01", 30, **dry)

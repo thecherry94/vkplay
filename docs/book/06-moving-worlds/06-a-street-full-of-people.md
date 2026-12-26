@@ -111,7 +111,7 @@ pixel of a jacket's picture which place on the body it covers, and paints a seco
 **The cat.** Its shape is one formula like the [umbrella mender's cat](../05b-air-fire-water-glass/01-a-street-at-night.md#the-details), its skeleton has 30 joints, and its walk comes from a study that filmed walking cats 425 times. The hind paw comes down, a fifth of a stride later the forepaw of the same side,
 then the other side. Each paw stands for two thirds of the time. The hind paw lands almost in the print of the forepaw. Sitting down is the same walk with a clock that slows: paws come down as long as it runs, the last ones where a sitting cat has them.
 
-**Statues.** At any moment most of the 21 are behind the camera, or round the next corner. Their joints cost the processor little, and those go on moving. But the card moved
+**Statues.** At any moment most of them are behind the camera, or round the next corner. Their joints cost the processor little, and those go on moving. But the card moved
 all their vertices and mended all their trees in every frame, wherever they were. So whoever *could not be noticed* stays as they are: a statue, at the place where they were last bent.
 
 What can be noticed? Whatever is in the picture. But also what is above it, if there may be a puddle below: so the box around a body is made twice as tall, downwards. And a shadow: with a low sun it is long, so the box is drawn out to where the shadow
@@ -135,6 +135,17 @@ well, from the joints of the last frame.
 
 (The middle frame is calculated without the light in the [steam](../05b-air-fire-water-glass/03-steam.md), which got cheaper at the same time.) So most of what they still cost is rays that hit them. In a street where nobody is, they cost 0.22 ms as long as everybody was bent, and now 0.02. They take 183 MiB on the card, 134 of them pictures. The processor
 needs a third of a millisecond for all poses.
+
+That was with 21 people. With 70 by day and 60 in the rain, down the same street, medians of four pairs of runs that took turns:
+
+| ms more than with 21 | day, a quarter of the pixels | night and rain, a quarter | night and rain, four ninths |
+|---|---|---|---|
+| skins | 0.039 | 0.038 | 0.039 |
+| their trees | 0.045 | 0.044 | 0.043 |
+| paths | 0.09 | 0.07 | 0.21 |
+| whole frame | 0.22 of 6.6 | 0.20 of 7.2 | 0.32 of 11.4 |
+
+Three times as many people cost not even as much again as the first 21, because of the statues: most of the new ones are on the square, or round a corner. They need 150 MiB more by day: 78 for the pictures of the sixteen new bodies, and one and a half for each of the 49 people, for their vertices and their tree. All poses take the processor 0.5 to 0.6 ms.
 
 **Before the first picture** there is more to do as well: 98 movements to read and to look at, 21 rounds to work out. At first the town opened 0.4 seconds later for it. Now the people are read while another
 thread reads the town, everybody's round is worked out on a core of its own, and 0.17 seconds are left (`python tools/measure/opening.py`, see [Opening quickly](../07-large-worlds/02-opening-quickly.md)).

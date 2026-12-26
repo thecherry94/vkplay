@@ -242,7 +242,7 @@ person waits woman_black
   takes 30
   begins 7.5
   from 40.75 0 -28.25 -52
-  stands gestic_talk_neutral_01 idle_look_around_03
+  stands gestic_listen_neutral_02 idle_look_around_03
 person bench woman_skirt
   tint 0.45 0.62 0.95
   hair 2 1.5 1.1
