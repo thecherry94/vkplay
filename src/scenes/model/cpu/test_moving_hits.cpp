@@ -43,11 +43,11 @@ struct Worst {
 };
 int g_bent = 0;             // hits on things that bend
 
-Worst compare(Scene& scene, const std::vector<Asked>& asked, bool moves)
+Worst compare(Scene& scene, const std::vector<Asked>& asked, bool moves, bool cones = false)
 {
     std::vector<Answer> answers(2 * asked.size());
     const Push push = {address(scene.vertices.words), address(scene.data.indices), address(scene.instances), address(scene.materials),
-                       address(scene.compact.triangles), address(scene.compact.first), address(asked), address(answers), moves ? 1u : 0u, 0};
+                       address(scene.compact.triangles), address(scene.compact.first), address(asked), address(answers), moves ? 1u : 0u, cones ? 1u : 0u};
     const CpuScene cpu_scene = {scene.nodes.data(), scene.triangles.data(), scene.textures.data()};
     const struct {
         const Push* push;
@@ -63,6 +63,7 @@ Worst compare(Scene& scene, const std::vector<Asked>& asked, bool moves)
     for (size_t i = 0; i < asked.size(); ++i) {
         const Answer &a = answers[2 * i], &b = answers[2 * i + 1];
         if (scene.compact.first[asked[i].instance] == kNoEntries) {
+            if (cones) continue;            // where there is a table, what bends does without
             CHECK(std::memcmp(&a, &b, sizeof(Answer)) == 0);
             ++g_bent;
             continue;
@@ -91,7 +92,7 @@ int main(int argc, char** argv)
 
     std::mt19937 random(11);
     std::uniform_real_distribution<float> unit(0, 1), both(-1, 1);
-    Worst worst, unplaced;
+    Worst worst, unplaced, in_cones;
     int mirrored = 0;
     for (int round = 0; round < 200; ++round) {
         for (size_t n = 0; n < data.instances.size(); ++n) {
@@ -121,6 +122,7 @@ int main(int argc, char** argv)
         };
         add(worst, compare(scene, asked, true));
         add(unplaced, compare(scene, asked, false));
+        add(in_cones, compare(scene, asked, true, true));
     }
     std::printf("100000 hits on objects that move or are repeated (%d of %zu placements mirrored), both ways apart by at most: place %.2g m, triangle's normal %.2g, "
                 "normal %.2g, colours %.2g, fineness of the texture %.2g, place of the drops %.2g m\n",
@@ -130,6 +132,8 @@ int main(int argc, char** argv)
     // sixteenth of a texel apart (vertex_pack.h).
     CHECK(worst.position < 1e-5 && worst.geometric < 1e-2 && worst.normal < 1e-2 && worst.color < (scene.compact.bent ? 1e-2 : 1e-6) && worst.density < 1e-2 && worst.home < 1e-3);
     CHECK((g_bent > 10000) == scene.compact.bent);
+    std::printf("with cones: colours apart by at most %.2g\n", in_cones.color);
+    CHECK(in_cones.position < 1e-5 && in_cones.normal < 1e-2 && in_cones.color < 1e-2);
     CHECK(unplaced.position > 0.5 && unplaced.normal > 0.5 && unplaced.density > 0.5);     // left where they were: noticed
     std::printf("%d more hits were on things that bend\n", g_bent);
     std::printf(g_failures == 0 ? "hits on moving objects ok\n" : "hits on moving objects WRONG\n");

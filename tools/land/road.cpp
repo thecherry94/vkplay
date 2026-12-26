@@ -99,7 +99,7 @@ float road_height(size_t which, float along, float side, vec2 at)
         const OnRoad b = beside(all[i], at, 4);
         if (std::abs(b.side) < 3.9f) high = glm::mix(high, profile(all[i], b.along, b.side) - 0.018f, ramp(all[i].half + 0.35f, all[i].half + 0.05f, std::abs(b.side)));
     }
-    return mesh_height(at) + high;
+    return road_on_land(at, high);
 }
 // book-end: road-height
 

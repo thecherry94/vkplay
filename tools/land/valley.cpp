@@ -9,10 +9,10 @@
 namespace land {
 
 static bool all_around(vec2 at, float margin, const auto& is) { return is(at) && is(at + vec2(margin, 0)) && is(at - vec2(margin, 0)) && is(at + vec2(0, margin)) && is(at - vec2(0, margin)); }
-bool clear_of_buildings(vec2 at, float margin) { return all_around(at, margin, [](vec2 p) { return ground_at(p) != Ground::Built; }); }
+bool clear_of_buildings(vec2 at, float margin) { return clear_of_sites(at, margin) && all_around(at, margin, [](vec2 p) { return ground_at(p) != Ground::Built; }); }
 bool clear_of_houses(vec2 at, float margin)
 {
-    return beside_roads(at) > margin && all_around(at, margin, [](vec2 p) { return ground_at(p) == Ground::Wild; });
+    return beside_roads(at) > margin && clear_of_sites(at, margin) && all_around(at, margin, [](vec2 p) { return ground_at(p) == Ground::Wild; });
 }
 
 void valley()
@@ -22,6 +22,7 @@ void valley()
     farms();
     wires();
     roads();
+    site_rims();
     float gone = 0, next = 0;
     const std::vector<vec2>& road = valley_road();
     for (size_t i = 0; i + 1 < road.size(); ++i) {

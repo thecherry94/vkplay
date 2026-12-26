@@ -211,9 +211,18 @@ void valley();                              // valley.cpp: the hamlet, its road,
 bool clear_of_buildings(vec2 at, float margin);
 bool clear_of_houses(vec2 at, float margin);        // of buildings, all that belongs to a farm, and roads
 bool write_life(const std::filesystem::path& dir);      // farm.cpp: steam.txt, people.txt and hamlet.txt, a walk into it
+// Sites for a town (world.cpp). Without begin_world there are none, and all of these do nothing.
+void begin_world();
+float with_sites(vec2 at, float height);        // the ground, flat where a quarter stands
+float from_sites(vec2 at);                      // metres to the nearest one, 0 in it
+bool clear_of_sites(vec2 at, float margin);
+float road_on_land(vec2 at, float above);       // how high a road lies that is `above` the ground there: it begins as high as the street that it comes from
+void site_lines(std::vector<float>& xs, std::vector<float>& zs);        // more lines for the grid of the ground
+void site_rims();                               // gravel around each quarter
+bool write_world(const std::filesystem::path& dir);
 bool write_poses(const std::filesystem::path& dir);     // poses.txt: where to stand; walk.txt: a way along the track
 void materials(bool of_a_tree = false);
-bool write_pictures(const std::filesystem::path& out, bool all = true);
+bool write_pictures(const std::filesystem::path& out, bool all = true, bool world = false);      // world: also what lies around a town
 
 // ---- Trials (trial.cpp): the forms among which was chosen --------------------------------------
 

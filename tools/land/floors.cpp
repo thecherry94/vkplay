@@ -180,6 +180,26 @@ void cut_floor()
     c.write("land_cut", 0.55f);
 }
 
+// Gravel that cars have pressed into the ground, with dust between its stones and a little of what the wind has brought. Three metres.
+void gravel_floor()
+{
+    constexpr float kWide = 3;
+    constexpr int kSize = 2048;
+    const Strewn grit(620, 620, 240), crumbs(210, 210, 241);
+    Canvas c(kSize, kSize, kWide, [&](vec2 p) -> std::pair<float, vec3> {
+        const vec2 uv = p / kWide;
+        const float broad = fbm2(uv * 4.0f, 4, 4, 4, 242), fine = fbm2(uv * 50.0f, 50, 50, 4, 243), small = grit.grains(uv), large = crumbs.grains(uv);
+        const vec3 dust = glm::mix(vec3(0.150f, 0.136f, 0.115f), vec3(0.225f, 0.205f, 0.172f), saturate(0.5f + 1.1f * broad + 0.6f * fine));
+        return {0.008f * broad + 0.003f * fine + 0.0028f * small + 0.0050f * large, dust * (0.50f + 0.45f * small + 0.45f * large)};
+    });
+    Rng rng(66);
+    const auto anywhere = [&] { return kWide * vec2(rng.unit(), rng.unit()); };
+    for (int i = 0; i < 17000; ++i) c.stone(anywhere(), std::clamp(0.011f * std::exp(0.45f * normal_chance(rng)), 0.005f, 0.038f), rng.in(0.25f, 0.55f), rng.in(0.15f, 0.5f), rng.unit() < 0.3f, glm::mix(stone_color(rng), vec3(0.24f, 0.235f, 0.225f), 0.45f), rng);
+    for (int i = 0; i < 260; ++i) c.straw(anywhere(), rng.in(0, 2 * kPi), rng.in(0.02f, 0.08f), rng.in(0.0015f, 0.003f), kOldStraw * rng.in(0.7f, 1.1f), kOldStraw, rng);
+    for (int i = 0; i < 60; ++i) c.leaf(anywhere(), rng.in(0, 2 * kPi), rng.in(0.015f, 0.035f), rng.in(0.008f, 0.018f), vec3(0.135f, 0.095f, 0.055f) * rng.in(0.7f, 1.3f), rng);
+    c.write("land_gravel", 0.55f);
+}
+
 // Faces of stones, four by four, for all that lie on the track: limestone most of them, granite, sandstone, slate, a piece of quartz. Soil sticks to each.
 void pebble_faces()
 {

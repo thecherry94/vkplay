@@ -67,6 +67,15 @@ void pavements(vec2 from, vec2 to, float deep)
     }
 }
 
+// Where the southern street leads out into the open, the last stones on both sides of it go down into the ground.
+void sunken_kerbs(float from)
+{
+    constexpr float kLong = 1.2f;
+    const mat4 down = at(0, 0, from) * turn(glm::degrees(std::asin((kPave + 0.03f) / kLong)), {1, 0, 0}) * at(0, 0, -from);
+    file().node("pavement", pavement(kLong, 0.6f, 0), down * at(36.6f, 0, from + kLong / 2) * turn_y(90));
+    file().node("pavement", pavement(kLong, 0.6f, 1), down * at(40.4f, 0, from + kLong / 2) * turn_y(-90));
+}
+
 void flat(const char* material, vec2 low, vec2 high, float y, float uv)
 {
     const vec2 size = high - low;
@@ -192,8 +201,10 @@ void grounds()
     pavements({35.2f, -92.85f}, {-44.85f, -92.85f}, 0.85f), pavements({-50, -97.15f}, {35.2f, -97.15f}, 0.85f);
     roads({w1, -21}, {95, -21});                                                                                // E
     pavements({w1, -23.15f}, {95, -23.15f}, 0.85f), pavements({95, -18.85f}, {w1, -18.85f}, 0.85f);
-    roads({38.5f, s}, {38.5f, 30});                                                                             // S
-    pavements({36.6f, 30}, {36.6f, s}, 0.6f), pavements({40.4f, s}, {40.4f, 30}, 0.6f);
+    const float out = in_a_world ? 36.0f : 30.0f, kerbs_end = in_a_world ? 34.4f : 30.0f;
+    roads({38.5f, s}, {38.5f, out});                                                                            // S
+    pavements({36.6f, kerbs_end}, {36.6f, s}, 0.6f), pavements({40.4f, s}, {40.4f, kerbs_end}, 0.6f);
+    if (in_a_world) sunken_kerbs(kerbs_end);
     // The square, with a pavement along its houses.
     flat("setts", {w0, n}, {w1, s}, 0.0f, kSettsWide);
     constexpr float d = 1.3f;
@@ -201,7 +212,8 @@ void grounds()
     pavements({w1 - d, n + d}, {w1 - d, -24}, d), pavements({w1 - d, -18}, {w1 - d, s - d}, d), pavements({w0 + d, -21.5f}, {w0 + d, n + d}, d), pavements({w0 + d, s - d}, {w0 + d, -16}, d);
     // Yards and passages, and the land outside.
     flat("yard", {-64, -214}, {108, 36}, -0.03f, 2.4f);
-    flat("far ground", {-330, -480}, {370, 300}, -0.12f, 10);
+    if (in_a_world) flat("far ground", {-138, -290}, {182, 36}, -0.12f, 10);
+    else flat("far ground", {-330, -480}, {370, 300}, -0.12f, 10);
     iron_in_the_ground();
 }
 

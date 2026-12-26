@@ -121,6 +121,7 @@ struct Settings {
     ParticleSettings fire;
     bool fire_coarse = false;   // see CpuParticles
     float rain = 0, wet = 0, age = 0;
+    float seldom_lamps = 1;     // rt_seldom_lamps
     uint32_t rings = 0;         // 1: over the finished picture, 2: a matter of the surfaces, as in the reference
     bool streaks = true, splashes = true, drips = true, pane_drops = true;
     bool denoise = true, add_up = false, jitter = false;
@@ -382,6 +383,7 @@ private:
             .ways = ways(),
         };
         frame_.paths.lights.candidates = s.light_candidates;
+        frame_.paths.lights.noticed = light_noticed(glm::dot(glm::vec3(light_.sun_light), glm::vec3(0.2126f, 0.7152f, 0.0722f)), light_.to_sun.y, frame_.paths.environment.params.x * light_.sun_light.w / 4, settings.seldom_lamps);
         std::fill(pane.pixels.begin(), pane.pixels.end(), glm::vec4(0));
         std::vector<CpuEntry> passes = {cs_paths, cs_mirrors};
         if (panes_) passes.insert(passes.begin(), {cs_find_panes, cs_panes});
@@ -622,7 +624,7 @@ int main(int argc, char** argv)
     const auto as_float = [](uint32_t x) { return static_cast<float>(x); };
     set.insert({{"rt_bounces", as_float(p.bounces)}, {"rt_metal_bounces", as_float(p.more_for_metal)}, {"rt_sky_ray", p.sky_ray ? 1.0f : 0.0f}, {"rt_later_sky", p.later_sky_rays ? 1.0f : 0.0f},
                 {"rt_clamp", p.most_light}, {"rt_mirrors", p.mirrors ? 1.0f : 0.0f}, {"rt_mirror_blur", as_float(p.mirror_blur)},
-                {"lights", 1.0f}, {"light_regions", 1.0f}, {"rt_light_candidates", as_float(p.light_candidates)}, {"rt_later_candidates", as_float(p.later_candidates)},
+                {"lights", 1.0f}, {"light_regions", 1.0f}, {"rt_light_candidates", as_float(p.light_candidates)}, {"rt_later_candidates", as_float(p.later_candidates)}, {"rt_seldom_lamps", 1.0f},
                 {"denoise_steps", as_float(d.stages)}, {"denoise_frames", as_float(d.most_frames)}, {"denoise_passes", as_float(d.passes)},
                 {"denoise_difference", d.difference}, {"denoise_old_light", d.old_light},
                 {"moving_shadows", p.moving_shadows ? 1.0f : 0.0f}, {"moving_frames", as_float(m.most_frames)}, {"moving_passes", as_float(m.passes)}, {"moving_softness", m.softness},
@@ -726,6 +728,7 @@ int main(int argc, char** argv)
         .rain = set["rain"],
         .wet = set["wet"] >= 0 ? set["wet"] : set["rain"] > 0 ? 1.0f : 0.0f,
         .age = std::clamp(set["age"], 0.0f, 1.0f),
+        .seldom_lamps = std::max(set["rt_seldom_lamps"], 0.0f),
         .rings = count("rings"),
         .streaks = set["streaks"] != 0,
         .splashes = set["splashes"] != 0,
@@ -747,7 +750,7 @@ int main(int argc, char** argv)
         return 1;
     }
     const LightRegionsRef regions = light_regions_ref(region_data, address(region_data.groups), address(region_data.group_of), address(region_data.members),
-                                                      address(region_data.slots));
+                                                      address(region_data.slots), address(region_data.arrives));
     static Renderer renderer(scene, lights, set["light_regions"] != 0 ? &regions : nullptr, environment, extent, light, count("break"));
     renderer.fill(path_from_text(argv[1]));
     std::unique_ptr<Renderer> other;

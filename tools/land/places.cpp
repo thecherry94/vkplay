@@ -168,7 +168,8 @@ void meadow()
             const auto corners = [&](float reach, const auto& is) { return is(ground_at(at + vec2(reach, reach))) && is(ground_at(at + vec2(-reach, reach))) && is(ground_at(at + vec2(reach, -reach))) && is(ground_at(at - vec2(reach, reach))); };
             return corners(g, [](Ground of) { return of == Ground::Orchard; }) && corners(h, [](Ground of) { return of == Ground::Orchard || of == Ground::Lawn || of == Ground::Wild; });
         }
-        if (from_ways(at) > kFieldsReach || wooded(at) > 0.05f || !(size < 2 ? beside_roads(at) > 0.2f : clear_of_houses(at, 0.7f * size))) return false;      // a single metre may touch the grass of a farm
+        if (from_ways(at) > kFieldsReach || wooded(at) > 0.05f || !(size < 2 ? beside_roads(at) > 0.2f && clear_of_sites(at, 0.7f) : clear_of_houses(at, 0.7f * size))) return false;      // a single metre may touch the grass of a farm
+        if (from_sites(at) < 15) return size < 3;       // around a town nobody sows up to the houses
         const Acre acre = field_at(at);
         return acre.crop == Crop::Meadow ? acre.edge > 0.8f * size - 0.8f : size < 2 && (acre.edge < 1.2f || !clear_of_houses(at, 0.8f));        // between two fields grass grows, and where a field ends at a farm
     });

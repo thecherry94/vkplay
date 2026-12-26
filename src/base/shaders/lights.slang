@@ -41,6 +41,8 @@ public struct LightRegions {
     public uint* group_of;      // per lamp
     public LightSlot* members;  // per group a table over its lamps
     public RegionSlot* slots;   // per region a table over the groups
+    public float* arrives;      // per region, how much light comes from all lamps, about
+    public uint2 unused;
 };
 public struct LightListRef {
     public LightTriangle* lights;
@@ -50,7 +52,7 @@ public struct LightListRef {
     public uint candidates;     // 0: nobody chooses, lamps are found by chance
     public LightRegions* regions;   // or null: the same table everywhere
     public uint by_region;          // 1: there are regions (asking the address would take 64-bit integers). 2: so many lamps that the fog asks them, too
-    public uint unused;
+    public float noticed;       // light that nobody would miss; 0: ask always
 };
 static const uint kVaries = 1, kOneSided = 2, kLightMirrored = 4, kUnseen = 8;
 static const uint kNoLight = 0xffffffff;
@@ -63,7 +65,7 @@ static const float BEHIND = 0.05;
 // Deliberate mistakes (--set break=N) of this file and of those who use it.
 // Wrong arithmetic only, as in pathtrace.slang.
 public static const uint kNoLampWeight = 80, kLampAngleIgnored = 81, kLampsAllAlike = 82, kCandidatesNotShared = 83,
-                         kRegionUnpaid = 141, kOneUnpaid = 280, kOneNumberLess = 281, kFlameShares = 430, kPlacesUnpaid = 461;
+                         kRegionUnpaid = 141, kOneUnpaid = 280, kOneNumberLess = 281, kFlameShares = 430, kPlacesUnpaid = 461, kSeldomUnpaid = 851;
 
 // book-begin: solid-angle
 // From "per square metre of the lamp" to "per solid angle seen from here", in
@@ -89,13 +91,14 @@ float claimed_density(LightListRef list, LightTriangle t, uint mistake)
 // divided into regions, and each has a table in which groups of close lamps
 // are likelier (light_regions_build in base/light_list.cpp). The first slot of
 // the region around `origin`; outside of all, the closest region counts.
-uint region_slots(LightRegions* r, float3 origin)
+uint region_at(LightRegions* r, float3 origin)
 {
     const uint4 size = r->size;
     const uint3 at = uint3(clamp((origin - r->corner.xyz) * r->corner.w, float3(0), float3(size.xyz) - 1));
     const uint3 cell = min(at, size.xyz - 1);
-    return ((cell.z * size.y + cell.y) * size.x + cell.x) * size.w;
+    return (cell.z * size.y + cell.y) * size.x + cell.x;
 }
+uint region_slots(LightRegions* r, float3 origin) { return region_at(r, origin) * r->size.w; }
 // How many times as likely as everywhere a lamp is there. Whoever chooses and
 // whoever weighs what a bounce has found must ask for the same origin.
 float region_factor(LightListRef list, uint light, float3 origin)
@@ -236,6 +239,22 @@ public LampPoint lamp_point_along(LightListRef list, float3 origin, float3 direc
     return p;
 }
 // book-end: lamp-point-along
+
+// book-begin: seldom
+// Whether somebody at `origin` asks for a lamp at all, and how much more it counts then. Where lamps are to be noticed everybody
+// asks, and no random number is drawn for it: there the picture stays as it was.
+static const float SELDOM = 1.0 / 16;
+public bool asks_for_lamp(LightListRef list, float3 origin, uint mistake, inout Random random, out float counts)
+{
+    counts = 1;
+    if (!(list.noticed > 0) || list.by_region == 0) return true;
+    const float arrives = list.regions->arrives[region_at(list.regions, origin)];
+    if (arrives >= list.noticed) return true;
+    const float chance = max(arrives / list.noticed, SELDOM);
+    if (mistake != kSeldomUnpaid) counts = 1 / chance;
+    return random_next(random) < chance;
+}
+// book-end: seldom
 
 // book-begin: candidate
 // Such a point as a surface at `origin` sees it: what it takes to choose it.

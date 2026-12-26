@@ -3052,6 +3052,45 @@ def kerb_ramp():
     return d
 
 
+def world_rim():
+    """Where a town ends: concrete, a sheet of gravel and the meadow in section, at two places along the edge (rim_height in
+    tools/land/world.cpp). Heights are drawn 20 times too large."""
+    d = Drawing(300)
+    concrete, meadow = -3.0, -20.0           # cm
+
+    def sheet(out):
+        """Without bumps; `out`: metres from the plate's edge."""
+        if out < 0:
+            share = min(-out / 4, 1)
+            return concrete + 2.2 * (1 - share) - 8.5 * share
+        return concrete + 2.2 - 36 * (out / 10) ** 1.15
+
+    def crossing(bump, level, low, high):
+        inside = lambda out: sheet(out) + bump > level
+        for _ in range(40):
+            middle = (low + high) / 2
+            low, high = (middle, high) if inside(middle) == inside(low) else (low, middle)
+        return low
+
+    for top, bump, name in ((8, 2.5, "where it bulges by 2.5 cm"), (150, -1.5, "a few metres on, where it sags by 1.5 cm")):
+        c = Chart(d, 16, top + 20, 408, 100, (-4.4, 9.8), (-38, 6))
+        d.text(16, top + 12, name, "small quiet")
+        rows = [i / 20 for i in range(-88, 197)]
+        d.path([(c.x(-4.4), c.y(concrete)), (c.x(0), c.y(concrete)), (c.x(0), c.y(concrete) + 5), (c.x(-4.4), c.y(concrete) + 5)], "solid light", True)
+        d.path([(c.x(o), c.y(meadow)) for o in (-4.4, 9.8)] + [(c.x(9.8), c.y(-38)), (c.x(-4.4), c.y(-38))], "wash view", True)
+        d.line(c.x(-4.4), c.y(meadow), c.x(9.8), c.y(meadow), "line view")
+        starts, ends = crossing(bump, concrete, -4, 0), crossing(bump, meadow, 0, 10)
+        d.path([(c.x(o), c.y(sheet(o) + bump)) for o in rows if o >= -4], "line normal dash")
+        d.path([(c.x(o), c.y(sheet(o) + bump)) for o in rows if starts <= o <= ends], "line normal")
+        for at, level in ((starts, concrete), (ends, meadow)):
+            d.dot(c.x(at), c.y(level), 4)
+        d.text(c.x((starts + ends) / 2), c.y(2.5) - 4, f"gravel, {ends - starts:.1f} m", "small normal middle")
+        FACTS[f"world-rim: bump {bump} cm: gravel from and to, metres"] = (round(starts, 1), round(ends, 1))
+    d.text(20, 296, "concrete", "small light")
+    d.text(WIDTH - 16, 296, "meadow", "small view end")
+    return d
+
+
 # The passes of a frame in the night lane, in the order in which they are recorded (src/scenes/model/model_scene.cpp): the name
 # its timer has, what it reads and what it writes, by the numbers of FRAME_DATA; "*": it sends rays. A group shares one wait at its end.
 FRAME_DATA = ("vertices, places, lamps", "structures for rays", "G-buffer", "guides", "noisy light", "light in the air", "picture, 960 × 540", "picture, 1920 × 1080", "glow", "what is shown")
@@ -3296,7 +3335,7 @@ DIAGRAMS = {
     "shadow-split": shadow_split, "shadow-way": shadow_way,
     "pool-light": pool_light,
     "drop-lens": drop_lens, "drip-times": drip_times, "glow-colors": glow_colors,
-    "town-triangles": town_triangles, "town-gbuffer": town_gbuffer, "town-plan": town_plan,
+    "town-triangles": town_triangles, "town-gbuffer": town_gbuffer, "town-plan": town_plan, "world-rim": world_rim,
     "sun-colours": sun_colours, "cloud-maps": cloud_maps, "cloud-square": cloud_square,
     "walker-rays": walker_rays, "kerb-ramp": kerb_ramp}
 

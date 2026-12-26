@@ -68,5 +68,6 @@ void field_floor();                         // between rows of corn
 void cut_floor();                           // of a meadow after the mower
 void pebble_faces();
 void road_floor();                          // road.cpp
+void gravel_floor();                        // around a town
 
 }   // namespace land
