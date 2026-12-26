@@ -160,7 +160,11 @@ Handle Comings::spawn(uint32_t run, uint32_t mesh, const glm::mat4& world, float
     ComingRun& r = runs_[run];
     const auto kind = std::ranges::find(r.meshes, mesh);
     if (kind == r.meshes.end()) return refuse("its run was not reserved for this mesh"), Handle{};
-    return take(run, static_cast<uint32_t>(kind - r.meshes.begin()), world, sways, now);
+    if (!valid(r, world, sways)) return {};
+    const Handle handle = r.places.take(frame_);
+    if (!handle) return refuse(std::format("all {} places of its run are taken", r.count)), Handle{};
+    changes_.want(r.first_place + handle.number, {.there = true, .mesh = static_cast<uint32_t>(kind - r.meshes.begin()), .world = world, .sways = sways}, now);
+    return handle;
 }
 
 Handle Comings::spawn(uint32_t run, const Meshes& meshes, Handle mesh, const glm::mat4& world, float sways, bool now)
@@ -168,26 +172,49 @@ Handle Comings::spawn(uint32_t run, const Meshes& meshes, Handle mesh, const glm
     if (run >= runs_.size()) return refuse("there is no such run"), Handle{};
     const ArrivedMesh* arrived = meshes.find(mesh);
     if (!arrived) return refuse("its mesh has not arrived"), Handle{};
-    const ComingRun& r = runs_[run];
-    const Arrival& a = arrived->arrival;
-    if (a.rows.size() > r.parts) return refuse(std::format("its mesh has {} parts, and its run has room for {}", a.rows.size(), r.parts)), Handle{};
+    ComingRun& r = runs_[run];
+    if (arrived->parts() > r.parts) return refuse(std::format("its mesh has {} parts, and its run has room for {}", arrived->parts(), r.parts)), Handle{};
+    if (!valid(r, world, sways)) return {};
     Arrived& own = arrived_[mesh.number];
     if (own.mesh != mesh) own = {.mesh = mesh};             // the last one with this number has been forgotten
     own.patterns.resize(runs_.size());
-    if (Pattern& p = own.patterns[run]; p.rows.empty()) {
-        const Pattern& like = patterns_[run].front();       // what is the same for all that stand in this run
-        p.rows = a.rows, p.draws = a.draws, p.rises = a.rises, p.entry = arrived->entry, p.sway = like.sway;
-        for (GpuInstance& row : p.rows) row.material_flags |= like.rows.front().material_flags & (kInstanceMoves << 24);
-        p.entry.mask = like.entry.mask;
-        for (const Primitive& part : a.data.primitives) p.min.push_back(part.min), p.max.push_back(part.max);
-        if (!like.first.empty()) p.first = a.first_triangle;
-        p.things.resize(like.things.empty() ? 0 : p.rows.size());
-        p.ways.assign(like.ways.empty() ? 0 : p.rows.size(), kNoWay);
-        p.sway.parts = static_cast<uint32_t>(p.rows.size()), p.sway.ripples = sway_ripples(a.data, a.data.meshes.front(), sways);
+    std::vector<Pattern>& patterns = own.patterns[run];
+    for (size_t i = patterns.size(); i < arrived->pieces.size(); ++i) patterns.push_back(pattern_from(arrived->pieces[i], run, sways));
+
+    // A place for each of its pieces, or for none. Whoever has the first one has them all.
+    std::vector<Handle> all;
+    for (size_t i = 0; i < patterns.size(); ++i) {
+        const Handle handle = r.places.take(frame_);
+        if (!handle) {
+            for (const Handle& h : all) r.places.leave(h), r.places.emptied(h.number, frame_);
+            return refuse(std::format("of the {} places of its run too few are free for its {} pieces", r.count, patterns.size())), Handle{};
+        }
+        all.push_back(handle);
     }
-    const Handle handle = take(run, kArrived | mesh.number, world, sways, now);
-    if (handle) ++own.stand, wears_[r.first_place + handle.number] = mesh.number;
-    return handle;
+    for (uint32_t i = 0; i < all.size(); ++i) {
+        const uint32_t place = r.first_place + all[i].number;
+        changes_.want(place, {.there = true, .mesh = kArrived | i << kPieceShift | mesh.number, .world = world, .sways = sways}, now);
+        wears_[place] = mesh.number;
+        ++own.stand;
+    }
+    if (all.size() > 1) companions_[r.first_place + all[0].number].assign(all.begin() + 1, all.end());
+    return all[0];
+}
+
+// What is the same for all that stand in this run comes from the scene's own pattern.
+Comings::Pattern Comings::pattern_from(const ArrivedPiece& piece, uint32_t run, float sways) const
+{
+    const Pattern& like = patterns_[run].front();
+    const Arrival& a = piece.arrival;
+    Pattern p = {.rows = a.rows, .draws = a.draws, .rises = a.rises, .entry = piece.entry, .sway = like.sway};
+    for (GpuInstance& row : p.rows) row.material_flags |= like.rows.front().material_flags & (kInstanceMoves << 24);
+    p.entry.mask = like.entry.mask;
+    for (const Primitive& part : a.data.primitives) p.min.push_back(part.min), p.max.push_back(part.max);
+    if (!like.first.empty()) p.first = a.first_triangle;
+    p.things.resize(like.things.empty() ? 0 : p.rows.size());
+    p.ways.assign(like.ways.empty() ? 0 : p.rows.size(), kNoWay);
+    p.sway.parts = static_cast<uint32_t>(p.rows.size()), p.sway.ripples = sway_ripples(a.data, a.data.meshes.front(), sways);
+    return p;
 }
 
 bool Comings::forget(Handle mesh)
@@ -199,29 +226,33 @@ bool Comings::forget(Handle mesh)
     return true;
 }
 
-Handle Comings::take(uint32_t run, uint32_t mesh, const glm::mat4& world, float sways, bool now)
+bool Comings::valid(const ComingRun& run, const glm::mat4& world, float sways)
 {
-    ComingRun& r = runs_[run];
-    if (!accel_usable(world)) return refuse("it is flat, or beyond all sensible numbers"), Handle{};
-    if (r.kind == Kind::Sways && !(sways > 0 && sways <= kMostSway && glm::length(world[3]) < 1e6f)) return refuse("it gives way impossibly far"), Handle{};
-    const Handle handle = r.places.take(frame_);
-    if (!handle) return refuse(std::format("all {} places of its run are taken", r.count)), Handle{};
-    changes_.want(r.first_place + handle.number, {.there = true, .mesh = mesh, .world = world, .sways = sways}, now);
-    return handle;
+    if (!accel_usable(world)) return refuse("it is flat, or beyond all sensible numbers"), false;
+    if (run.kind == Kind::Sways && !(sways > 0 && sways <= kMostSway && glm::length(world[3]) < 1e6f)) return refuse("it gives way impossibly far"), false;
+    return true;
 }
 
 bool Comings::remove(uint32_t run, Handle handle, bool now)
 {
     if (run >= runs_.size() || !runs_[run].places.leave(handle)) return false;
-    changes_.want(runs_[run].first_place + handle.number, {}, now);
-    hands_.erase(runs_[run].first_place + handle.number);
+    const uint32_t place = runs_[run].first_place + handle.number;
+    changes_.want(place, {}, now);
+    hands_.erase(place);
+    if (const auto others = companions_.find(place); others != companions_.end()) {
+        const std::vector<Handle> all = std::move(others->second);
+        companions_.erase(others);
+        for (const Handle& other : all) remove(run, other, now);
+    }
     return true;
 }
 
 bool Comings::move(uint32_t run, Handle handle, const glm::mat4& world)
 {
     if (run >= runs_.size() || runs_[run].kind != Kind::Moves || !runs_[run].places.has(handle) || !accel_usable(world)) return false;
-    hands_.insert_or_assign(runs_[run].first_place + handle.number, world);
+    const uint32_t place = runs_[run].first_place + handle.number;
+    hands_.insert_or_assign(place, world);
+    if (const auto others = companions_.find(place); others != companions_.end()) for (const Handle& other : others->second) hands_.insert_or_assign(runs_[run].first_place + other.number, world);
     return true;
 }
 
@@ -242,7 +273,7 @@ void Comings::write(Rows& rows, VkDeviceSize offset, const void* from, VkDeviceS
 const Comings::Pattern& Comings::pattern_of(const ComingRun& run, const ComingChange& change) const
 {
     const auto number = static_cast<size_t>(&run - runs_.data());
-    return change.there && (change.mesh & kArrived) != 0 ? arrived_.at(change.mesh & ~kArrived).patterns[number] : patterns_[number][change.there ? change.mesh : 0];
+    return change.there && (change.mesh & kArrived) != 0 ? arrived_.at(change.mesh & kNumber).patterns[number][(change.mesh & ~kArrived) >> kPieceShift] : patterns_[number][change.there ? change.mesh : 0];
 }
 
 // book-begin: put

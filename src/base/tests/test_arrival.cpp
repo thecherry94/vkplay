@@ -33,7 +33,8 @@ Seen seen(glm::vec4 colour, std::array<glm::vec3, 3> at, glm::vec3 normal)
 bool before(const Seen& a, const Seen& b)
 {
     for (int i = 0; i < 4; ++i) if (a.colour[i] != b.colour[i]) return a.colour[i] < b.colour[i];
-    for (int k = 0; k < 3; ++k) for (int i = 0; i < 3; ++i) if (std::abs(a.at[k][i] - b.at[k][i]) > 1e-4f) return a.at[k][i] < b.at[k][i];
+    // To the last bit: with room for rounding this would be no order, and sorting by it a matter of luck.
+    for (int k = 0; k < 3; ++k) for (int i = 0; i < 3; ++i) if (a.at[k][i] != b.at[k][i]) return a.at[k][i] < b.at[k][i];
     return false;
 }
 
@@ -96,18 +97,24 @@ std::vector<Seen> on_the_card(const Arrival& a, const Arrival& before_shift, con
     return all;
 }
 
-void same_triangles(const char* name, ModelData model)
+void same_triangles(const char* name, ModelData model, uint32_t most = kMostTrianglesInOne)
 {
     std::mt19937 random(4);
-    std::vector<Seen> right = in_the_model(model);
-    Arrival whole;
-    const std::string why = arrival_from(std::move(model), whole);
+    std::vector<Seen> right = in_the_model(model), got;
+    std::vector<Arrival> pieces;
+    const std::string why = arrival_from(std::move(model), pieces, most);
     if (!why.empty()) std::printf("%s: %s\n", name, why.c_str());
-    CHECK(why.empty());
-    Arrival shifted = whole;
-    const ArrivalRoom at = {.vertices = 1000, .attributes = 3 * 1000 + 3 * static_cast<uint32_t>(whole.data.vertices.size()) + 777, .indices = 5000, .triangles = 321, .materials = 45};
-    arrival_shift(shifted, at);
-    std::vector<Seen> got = on_the_card(shifted, whole, at, random);
+    CHECK(why.empty() && (pieces.size() == 1) == (right.size() <= most));
+    size_t parts = 0;
+    for (const Arrival& whole : pieces) {
+        Arrival shifted = whole;
+        const ArrivalRoom at = {.vertices = 1000, .attributes = 3 * 1000 + 3 * static_cast<uint32_t>(whole.data.vertices.size()) + 777, .indices = 5000, .triangles = 321, .materials = 45};
+        arrival_shift(shifted, at);
+        const std::vector<Seen> own = on_the_card(shifted, whole, at, random);
+        CHECK(!own.empty() && own.size() <= most && whole.data.materials.size() == pieces[0].data.materials.size());
+        got.insert(got.end(), own.begin(), own.end());
+        parts += whole.rows.size();
+    }
     std::ranges::sort(right, before), std::ranges::sort(got, before);
     CHECK(right.size() == got.size());
     size_t wrong = 0, turned = 0;
@@ -115,7 +122,7 @@ void same_triangles(const char* name, ModelData model)
         wrong += before(right[i], got[i]) || before(got[i], right[i]);
         turned += right[i].faces * got[i].faces < 0 && std::abs(right[i].faces) > 1e-6f;
     }
-    std::printf("%s: %zu triangles in %zu parts, %zu elsewhere, %zu turned around\n", name, got.size(), whole.rows.size(), wrong, turned);
+    std::printf("%s: %zu triangles in %zu pieces with %zu parts, %zu elsewhere, %zu turned around\n", name, got.size(), pieces.size(), parts, wrong, turned);
     CHECK(wrong == 0 && turned == 0);
 }
 
@@ -144,14 +151,14 @@ void refusals()
     const auto refused = [](auto change) {
         ModelData m = few_things();
         change(m);
-        Arrival a;
+        std::vector<Arrival> a;
         return !arrival_from(std::move(m), a).empty();
     };
     CHECK(!refused([](ModelData&) {}));
     CHECK(refused([](ModelData& m) { m.materials[1].pane = 1.5f; }) && refused([](ModelData& m) { m.materials[0].clear = 1.3f; }) && !refused([](ModelData& m) { m.materials[2].pane = 1.5f; }));
     CHECK(refused([](ModelData& m) { m.meshes[1].windy = Windy::Grass; }) && refused([](ModelData& m) { m.moving_instances = 1; }) && refused([](ModelData& m) { m.skins.emplace_back(); }));
     CHECK(refused([](ModelData& m) { m = {}; }) && refused([](ModelData& m) { m.nodes.clear(), m.instances.clear(); }));
-    Arrival a;
+    std::vector<Arrival> a;
     CHECK(!arrival_read("no/such/file.gltf", {}, a).empty());
 }
 
@@ -160,9 +167,13 @@ void refusals()
 int main(int argc, char** argv)
 {
     same_triangles("a few things", few_things());
+    same_triangles("a few things", few_things(), 1);
     for (int i = 1; i < argc; ++i) {
         ModelData m;
         CHECK(model_load(argv[i], m));
+        // Cut into pieces: the same triangles, each once.
+        const auto all = static_cast<uint32_t>(in_the_model(m).size());
+        for (const uint32_t most : {all / 13 + 1, all / 3 + 1}) same_triangles(argv[i], m, most);
         same_triangles(argv[i], std::move(m));
     }
     refusals();

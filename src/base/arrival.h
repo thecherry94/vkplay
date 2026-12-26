@@ -22,11 +22,18 @@ struct Arrival {
     std::vector<ModelDraw> draws;               // of each part
     AccelPlan plan;                             // one structure, placed once
 };
+// To build the structure of 500,000 triangles costs the picture 0.7 ms even on the second queue, of 100,000 nothing that can be measured (RTX 3080, 99th percentile). So a larger
+// mesh is cut into pieces that lie side by side, each with at most so many.
+constexpr uint32_t kMostTrianglesInOne = 100'000;
+constexpr uint32_t kMostPieces = 64;
+// All that stands in the model as one mesh, or cut into several.
+std::vector<ModelData> arrival_pieces(const ModelData& model, uint32_t most = kMostTrianglesInOne);
+
 // Reads the file and makes one mesh of all that stands in it. Says why that is not possible; empty: done.
 // Refused is what would need tables that are made when a scene is loaded: joints, movements, wind that bends, panes and clear bodies. What glows, glows, but no list of lamps knows it.
-std::string arrival_read(const std::filesystem::path& file, const PictureSettings& pictures, Arrival& out);
-// The same with a model that has been read already.
-std::string arrival_from(ModelData&& model, Arrival& out);
+std::string arrival_read(const std::filesystem::path& file, const PictureSettings& pictures, std::vector<Arrival>& out, uint32_t most = kMostTrianglesInOne);
+// The same with a model that has been read already. The pictures are with the first piece; all pieces have the same materials.
+std::string arrival_from(ModelData&& model, std::vector<Arrival>& out, uint32_t most = kMostTrianglesInOne);
 ArrivalRoom arrival_needs(const Arrival& arrival);
 
 // book-begin: arrival-shift

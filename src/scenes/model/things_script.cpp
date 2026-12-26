@@ -59,10 +59,11 @@ std::string things_read(std::string_view text, ThingsScript& out)
             return true;
         }
         if (first == "room") {
-            if (!next_numbers(rest, 1e8f, std::span(numbers, 4), count) || count < 2 || !(std::ranges::min(numbers[0], numbers[1]) >= 1) || numbers[2] < 0 || numbers[3] < 0) return why = "room for how many vertices and triangles?", false;
+            if (!next_numbers(rest, 1e8f, std::span(numbers, 5), count) || count < 2 || !(std::ranges::min(numbers[0], numbers[1]) >= 1) || numbers[2] < 0 || numbers[3] < 0 || (count > 4 && !(numbers[4] >= 1))) return why = "room for how many vertices and triangles?", false;
             out.room = {.vertices = static_cast<uint32_t>(numbers[0]), .triangles = static_cast<uint32_t>(numbers[1])};
             if (count > 2) out.room->materials = static_cast<uint32_t>(numbers[2]);
             if (count > 3) out.room->textures = static_cast<uint32_t>(numbers[3]);
+            if (count > 4) out.room->largest = static_cast<uint32_t>(numbers[4]);
             return true;
         }
         if (first != "at") return why = "a line begins with run, room or at", false;
@@ -132,7 +133,7 @@ bool ThingsPlayer::come(Comings& comings, const Meshes& arriving, const ThingsSc
     // By the script's own lines, whose numbers the runs have.
     const auto run = std::ranges::find_if(script_.runs, [&](const ThingsScript::Run& r) {
         const auto line = static_cast<size_t>(&r - script_.runs.data());
-        const bool fits = own ? r.parts >= own->arrival.rows.size() : mesh != meshes_.end() && std::ranges::count(r.meshes, e.mesh) > 0;
+        const bool fits = own ? r.parts >= own->parts() : mesh != meshes_.end() && std::ranges::count(r.meshes, e.mesh) > 0;
         return fits && line < comings.runs().size() && comings.runs()[line].places.taken() < r.count;
     });
     if (run == script_.runs.end()) {

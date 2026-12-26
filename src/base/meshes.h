@@ -15,6 +15,7 @@
 #include "base/room.h"
 #include "base/texture_table.h"
 
+#include <algorithm>
 #include <condition_variable>
 #include <memory>
 #include <mutex>
@@ -25,15 +26,25 @@
 struct MeshRoom {
     uint32_t vertices = 0, triangles = 0, materials = 64, textures = 64;
     uint64_t structures = 0;                // bytes; 0: 100 for each triangle, which is ample once they are compacted
+    uint32_t largest = kMostTrianglesInOne; // a mesh with more triangles is cut into pieces
 };
 constexpr uint32_t kMostMeshesThatArrive = 1024;
 // Says why not; empty: done. Whoever puts the model on the card leaves the room free.
 std::string meshes_reserve(ModelData& data, const MeshRoom& room);
 
-// One that is on the card.
-struct ArrivedMesh {
+// One that is on the card. A large one lies there in pieces (kMostTrianglesInOne), each with a structure of its own, since a single one would take too long to build.
+struct ArrivedPiece {
     Arrival arrival;                        // its numbers are those of the tables; vertices, triangles and pictures are gone from here
     VkAccelerationStructureInstanceKHR entry = {};
+};
+struct ArrivedMesh {
+    std::vector<ArrivedPiece> pieces;
+    uint32_t parts() const                  // that a place needs for any of them
+    {
+        size_t most = 0;
+        for (const ArrivedPiece& p : pieces) most = std::max(most, p.arrival.rows.size());
+        return static_cast<uint32_t>(most);
+    }
 };
 
 class Meshes {

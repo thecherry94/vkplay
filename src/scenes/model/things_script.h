@@ -4,7 +4,8 @@
 //     at 0.5 a comes crate 1 0 -3 90        after half a second `a` appears: x y z, and turned by so many degrees; then perhaps its size, and how far it sways
 //     at 2 a moves 1 0 -4 90                only for what moves: from there it goes on at the pace of its next line
 //     at 3 a goes
-//     room 200000 100000                    for meshes that arrive: so many vertices and triangles; then perhaps materials and textures (64 and 64)
+//     room 200000 100000                    for meshes that arrive: so many vertices and triangles; then perhaps materials and textures (64 and 64), and
+//                                           from how many triangles on a mesh is cut into pieces, each of which takes a place
 //     run rests 10 *4                       and places for things of them, with at most four parts
 //     at 1 car arrives car.gltf             a file beside the script is read. Whatever comes before it is ready comes as soon as it is
 //     at 9 car leaves                       as soon as nothing of it stands there any more, and nothing waits for it

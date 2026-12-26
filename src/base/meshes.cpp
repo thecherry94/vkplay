@@ -52,7 +52,7 @@ bool structure_create(Gpu& gpu, const GpuBuffer& memory, VkDeviceSize offset, Vk
 std::string meshes_reserve(ModelData& data, const MeshRoom& room)
 {
     if (room.vertices == 0 || room.triangles == 0 || room.materials == 0) return "room for meshes needs vertices, triangles and materials";
-    if (room.triangles > kMaxCompactTriangles || room.vertices > 3 * kMaxCompactTriangles || room.materials > 1u << 16 || room.textures > TextureTable::kCapacity) return "too much room is wanted for meshes that arrive";
+    if (room.triangles > kMaxCompactTriangles || room.vertices > 3 * kMaxCompactTriangles || room.materials > 1u << 16 || room.textures > TextureTable::kCapacity || room.largest == 0) return "too much room is wanted for meshes that arrive";
     data.room = {.vertices = room.vertices, .attributes = 4 * room.vertices, .indices = 3 * room.triangles, .triangles = room.triangles, .materials = room.materials};
     return {};
 }
@@ -68,16 +68,22 @@ struct Meshes::Parts {
         std::string why;
         ArrivedMesh mesh;
         // What it has taken.
-        std::optional<ArrivalRoom> at;
-        std::optional<uint32_t> first_texture, first_structure;
+        std::optional<uint32_t> first_material, first_texture;      // for all its pieces together
         std::vector<GpuImage> images;
         std::vector<VkSampler> samplers;            // of each of them
-        VkAccelerationStructureKHR structure = VK_NULL_HANDLE;
+        struct Piece {
+            std::optional<ArrivalRoom> at;
+            std::optional<uint32_t> first_structure;
+            VkAccelerationStructureKHR structure = VK_NULL_HANDLE;
+            // Only until it is ready.
+            AccelBlas blas;
+            GpuBuffer loose_memory, scratch;
+            VkAccelerationStructureKHR loose = VK_NULL_HANDLE;
+            VkQueryPool query = VK_NULL_HANDLE;
+        };
+        std::vector<Piece> pieces;                  // as many as ArrivedMesh::pieces
         // Only until it is ready.
-        AccelBlas blas;
-        GpuBuffer staging, loose_memory, scratch;
-        VkAccelerationStructureKHR loose = VK_NULL_HANDLE;
-        VkQueryPool query = VK_NULL_HANDLE;
+        GpuBuffer staging;
         struct Copy {
             VkBuffer to = VK_NULL_HANDLE;           // null: into an image
             VkBufferCopy bytes = {};
@@ -117,6 +123,7 @@ struct Meshes::Parts {
     std::deque<uint32_t> wanted;
     uint32_t busy = 0;
     bool ends = false;
+    uint32_t largest = kMostTrianglesInOne;
     Room vertices, attributes, indices, triangles, materials, textures;
     std::vector<std::pair<SamplerDesc, VkSampler>> samplers;
     std::vector<std::thread> threads;
@@ -153,81 +160,106 @@ struct Meshes::Parts {
 
     std::string read(Item& item)
     {
-        Arrival& a = item.mesh.arrival;
-        if (std::string why = arrival_read(item.file, {.bake = true, .compress = to.bc, .cache = to.cache}, a); !why.empty()) return why;
-        const ArrivalRoom needs = arrival_needs(a);
-        const auto pictures = static_cast<uint32_t>(a.data.textures.size());
-        const bool with_triangles = to.triangles.triangles.buffer != VK_NULL_HANDLE;
-        for (const TextureData& t : a.data.textures) {
+        std::vector<Arrival> arrivals;
+        if (std::string why = arrival_read(item.file, {.bake = true, .compress = to.bc, .cache = to.cache}, arrivals, largest); !why.empty()) return why;
+        item.pieces.resize(arrivals.size());
+        std::vector<TextureData> pictures = std::move(arrivals.front().data.textures);
+        const auto count = static_cast<uint32_t>(pictures.size()), materials_count = static_cast<uint32_t>(arrivals.front().data.materials.size());
+        for (const TextureData& t : pictures) {
             if (std::string why = texture_image_problem(t.baked); !why.empty()) return why;
             if (t.baked.format != TextureFormat::Rgba8 && !gpu.bc_textures) return "this GPU cannot read compressed textures";
         }
-        {
-            const std::lock_guard own(lock);
-            const auto v = vertices.take(needs.vertices, now), w = attributes.take(needs.attributes, now), i = indices.take(needs.indices, now), t = triangles.take(needs.triangles, now), m = materials.take(needs.materials, now);
-            const auto p = pictures > 0 ? textures.take(pictures, now) : std::optional<uint32_t>(0);
-            if (!v || !w || !i || !t || !m || !p) {
+        if (std::string why = take_room(item, arrivals, pictures, materials_count); !why.empty()) return why;
+        for (const TextureData& t : pictures) arrivals.front().data.textures.push_back({.width = t.width, .height = t.height});       // materials ask for their sizes
+
+        std::vector<uint32_t> numbers_of;
+        for (uint32_t i = 0; i < count; ++i) numbers_of.push_back(*item.first_texture + i);
+        const std::vector<GpuMaterial> own_materials = gpu_materials(arrivals.front().data, numbers_of);
+        for (size_t i = 0; i < arrivals.size(); ++i) {
+            Arrival& a = arrivals[i];
+            const std::string problem = scene_data_problem(a.data, a.packed, own_materials, a.rows, count > 0 ? *item.first_texture + count : 1);
+            if (!problem.empty()) return problem;
+            arrival_shift(a, *item.pieces[i].at);
+        }
+        if (std::string why = write(item, arrivals, own_materials, pictures); !why.empty()) return why;
+        for (size_t i = 0; i < arrivals.size(); ++i) {
+            if (std::string why = describe(item.pieces[i], arrivals[i]); !why.empty()) return why;
+            // From here on the card has it.
+            Arrival& a = arrivals[i];
+            a.packed.words = {}, a.triangles = {}, a.data.vertices = {}, a.data.indices = {}, a.data.textures = {};
+            item.mesh.pieces.push_back({.arrival = std::move(a)});
+        }
+        return {};
+    }
+
+    // Everything or nothing: what has been taken when it turns out that something does not fit is given back by the frame that finds it refused.
+    std::string take_room(Item& item, const std::vector<Arrival>& arrivals, const std::vector<TextureData>& pictures, uint32_t materials_count)
+    {
+        const std::lock_guard own(lock);
+        item.first_material = materials.take(materials_count, now);
+        if (!pictures.empty()) item.first_texture = textures.take(static_cast<uint32_t>(pictures.size()), now);
+        if (!item.first_material || (!pictures.empty() && !item.first_texture)) return std::format("no room for its {} materials and {} textures", materials_count, pictures.size());
+        for (size_t i = 0; i < arrivals.size(); ++i) {
+            const ArrivalRoom needs = arrival_needs(arrivals[i]);
+            const auto v = vertices.take(needs.vertices, now), w = attributes.take(needs.attributes, now), n = indices.take(needs.indices, now), t = triangles.take(needs.triangles, now);
+            if (!v || !w || !n || !t) {
                 if (v) vertices.give_back(*v, now);
                 if (w) attributes.give_back(*w, now);
-                if (i) indices.give_back(*i, now);
+                if (n) indices.give_back(*n, now);
                 if (t) triangles.give_back(*t, now);
-                if (m) materials.give_back(*m, now);
-                if (p && pictures > 0) textures.give_back(*p, now);
-                return std::format("no room for its {} vertices, {} triangles, {} materials and {} textures", needs.vertices, needs.triangles, needs.materials, pictures);
+                return std::format("no room for {} vertices and {} triangles of it", needs.vertices, needs.triangles);
             }
-            item.at = {.vertices = *v, .attributes = *w, .indices = *i, .triangles = *t, .materials = *m};
-            if (pictures > 0) item.first_texture = *p;
-            for (const TextureData& texture : a.data.textures) {
-                auto known = std::ranges::find(samplers, texture.sampler, &std::pair<SamplerDesc, VkSampler>::first);
-                if (known == samplers.end()) {
-                    VkSampler sampler = VK_NULL_HANDLE;
-                    if (!sampler_create(gpu, sampler, wrapped(texture.sampler.u), wrapped(texture.sampler.v), texture.sampler.nearest)) return "no sampler";
-                    known = samplers.insert(samplers.end(), {texture.sampler, sampler});
-                }
-                item.samplers.push_back(known->second);
-            }
+            item.pieces[i].at = {.vertices = *v, .attributes = *w, .indices = *n, .triangles = *t, .materials = *item.first_material};
         }
-        std::vector<uint32_t> numbers_of;
-        for (uint32_t i = 0; i < pictures; ++i) numbers_of.push_back(*item.first_texture + i);
-        const std::vector<GpuMaterial> own_materials = gpu_materials(a.data, numbers_of);
-        const std::string problem = scene_data_problem(a.data, a.packed, own_materials, a.rows, pictures > 0 ? *item.first_texture + pictures : 1);
-        if (!problem.empty()) return problem;
-        arrival_shift(a, *item.at);
+        for (const TextureData& texture : pictures) {
+            auto known = std::ranges::find(samplers, texture.sampler, &std::pair<SamplerDesc, VkSampler>::first);
+            if (known == samplers.end()) {
+                VkSampler sampler = VK_NULL_HANDLE;
+                if (!sampler_create(gpu, sampler, wrapped(texture.sampler.u), wrapped(texture.sampler.v), texture.sampler.nearest)) return "no sampler";
+                known = samplers.insert(samplers.end(), {texture.sampler, sampler});
+            }
+            item.samplers.push_back(known->second);
+        }
+        return {};
+    }
 
-        // Everything one after the other into one piece of memory.
-        const size_t positions = size_t{needs.vertices} * kPositionBytes;
-        struct Piece {
+    // Everything one after the other into one piece of memory, and what goes where.
+    std::string write(Item& item, const std::vector<Arrival>& arrivals, const std::vector<GpuMaterial>& own_materials, const std::vector<TextureData>& pictures)
+    {
+        struct Part {
             const void* from;
             size_t bytes;
             VkBuffer to;
             VkDeviceSize offset;
         };
-        std::vector<Piece> pieces = {
-            {a.packed.words.data(), positions, to.model.vertices.buffer, VkDeviceSize{item.at->vertices} * kPositionBytes},
-            {a.packed.words.data() + size_t{needs.vertices} * kPositionWords, size_t{needs.attributes} * 4, to.model.vertices.buffer, VkDeviceSize{item.at->attributes} * 4},
-            {a.data.indices.data(), size_t{needs.indices} * 4, to.model.indices.buffer, VkDeviceSize{item.at->indices} * 4},
-            {own_materials.data(), own_materials.size() * sizeof(GpuMaterial), to.model.materials.buffer, VkDeviceSize{item.at->materials} * sizeof(GpuMaterial)},
-        };
-        if (with_triangles) pieces.push_back({a.triangles.data(), a.triangles.size() * sizeof(CompactTriangle), to.triangles.triangles.buffer, VkDeviceSize{item.at->triangles} * sizeof(CompactTriangle)});
+        std::vector<Part> parts = {{own_materials.data(), own_materials.size() * sizeof(GpuMaterial), to.model.materials.buffer, VkDeviceSize{*item.first_material} * sizeof(GpuMaterial)}};
+        for (size_t i = 0; i < arrivals.size(); ++i) {
+            const Arrival& a = arrivals[i];
+            const ArrivalRoom needs = arrival_needs(a), &at = *item.pieces[i].at;
+            parts.push_back({a.packed.words.data(), size_t{needs.vertices} * kPositionBytes, to.model.vertices.buffer, VkDeviceSize{at.vertices} * kPositionBytes});
+            parts.push_back({a.packed.words.data() + size_t{needs.vertices} * kPositionWords, size_t{needs.attributes} * 4, to.model.vertices.buffer, VkDeviceSize{at.attributes} * 4});
+            parts.push_back({a.data.indices.data(), size_t{needs.indices} * 4, to.model.indices.buffer, VkDeviceSize{at.indices} * 4});
+            if (to.triangles.triangles.buffer) parts.push_back({a.triangles.data(), a.triangles.size() * sizeof(CompactTriangle), to.triangles.triangles.buffer, VkDeviceSize{at.triangles} * sizeof(CompactTriangle)});
+        }
         VkDeviceSize bytes = 0;
         std::vector<VkDeviceSize> starts;
         const auto place = [&](size_t size) {
             starts.push_back(bytes);
             bytes += (size + 15) / 16 * 16;         // no block of a texture is larger
         };
-        for (const Piece& p : pieces) place(p.bytes);
-        for (const TextureData& t : a.data.textures) place(t.baked.bytes.size());
+        for (const Part& p : parts) place(p.bytes);
+        for (const TextureData& t : pictures) place(t.baked.bytes.size());
         if (!buffer_create(gpu, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, item.staging)) return "no memory to bring it to the card";
-        for (size_t i = 0; i < pieces.size(); ++i) {
-            if (!buffer_write(gpu, item.staging, pieces[i].from, pieces[i].bytes, starts[i])) return "its data cannot be written";
-            for (VkDeviceSize done = 0; done < pieces[i].bytes; done += kCopiedAtOnce) {
-                const VkDeviceSize size = std::min<VkDeviceSize>(pieces[i].bytes - done, kCopiedAtOnce);
-                item.copies.push_back({.to = pieces[i].to, .bytes = {.srcOffset = starts[i] + done, .dstOffset = pieces[i].offset + done, .size = size}, .size = size});
+        for (size_t i = 0; i < parts.size(); ++i) {
+            if (!buffer_write(gpu, item.staging, parts[i].from, parts[i].bytes, starts[i])) return "its data cannot be written";
+            for (VkDeviceSize done = 0; done < parts[i].bytes; done += kCopiedAtOnce) {
+                const VkDeviceSize size = std::min<VkDeviceSize>(parts[i].bytes - done, kCopiedAtOnce);
+                item.copies.push_back({.to = parts[i].to, .bytes = {.srcOffset = starts[i] + done, .dstOffset = parts[i].offset + done, .size = size}, .size = size});
             }
         }
-        for (size_t i = 0; i < a.data.textures.size(); ++i) {
-            const TextureImage& image = a.data.textures[i].baked;
-            const VkDeviceSize start = starts[pieces.size() + i];
+        for (size_t i = 0; i < pictures.size(); ++i) {
+            const TextureImage& image = pictures[i].baked;
+            const VkDeviceSize start = starts[parts.size() + i];
             item.images.emplace_back();
             if (!image_create(gpu, {.extent = {image.levels[0].width, image.levels[0].height}, .format = texture_vk_format(image.format, image.srgb), .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                                     .mip_levels = static_cast<uint32_t>(image.levels.size()), .shared = true}, item.images.back()) ||
@@ -249,27 +281,24 @@ struct Meshes::Parts {
                 }
             }
         }
-        if (std::string why = describe(item); !why.empty()) return why;
-        // From here on the card has it.
-        a.packed.words = {}, a.triangles = {}, a.data.vertices = {}, a.data.indices = {}, a.data.textures = {};
         return {};
     }
 
-    // Its structure, still loose: room for it and to work in.
-    std::string describe(Item& item)
+    // A structure, still loose: room for it and to work in.
+    std::string describe(Item::Piece& piece, const Arrival& arrival)
     {
         const AccelInputs inputs = {.vertices = {to.model.vertices.address, to.model.vertices.size}, .indices = {to.model.indices.address, to.model.indices.size}};
-        item.blas = accel_describe(item.mesh.arrival.plan, inputs).at(0);
+        piece.blas = accel_describe(arrival.plan, inputs).at(0);
         std::vector<uint32_t> counts;
-        for (const VkAccelerationStructureBuildRangeInfoKHR& range : item.blas.ranges) counts.push_back(range.primitiveCount);
-        const VkAccelerationStructureBuildGeometryInfoKHR info = build_info(item.blas);
+        for (const VkAccelerationStructureBuildRangeInfoKHR& range : piece.blas.ranges) counts.push_back(range.primitiveCount);
+        const VkAccelerationStructureBuildGeometryInfoKHR info = build_info(piece.blas);
         VkAccelerationStructureBuildSizesInfoKHR size = {.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR};
         vkGetAccelerationStructureBuildSizesKHR(gpu.device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &info, counts.data(), &size);
         const VkQueryPoolCreateInfo query = {.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, .queryType = VK_QUERY_TYPE_ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR, .queryCount = 1};
         const VkBufferUsageFlags address = VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
-        if (!buffer_create(gpu, size.accelerationStructureSize, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR | address, false, item.loose_memory, kStructureUnit) ||
-            !buffer_create(gpu, size.buildScratchSize, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | address, false, item.scratch, scratch_alignment) ||
-            !structure_create(gpu, item.loose_memory, 0, size.accelerationStructureSize, item.loose) || vkCreateQueryPool(gpu.device, &query, nullptr, &item.query) != VK_SUCCESS) {
+        if (!buffer_create(gpu, size.accelerationStructureSize, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR | address, false, piece.loose_memory, kStructureUnit) ||
+            !buffer_create(gpu, size.buildScratchSize, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | address, false, piece.scratch, scratch_alignment) ||
+            !structure_create(gpu, piece.loose_memory, 0, size.accelerationStructureSize, piece.loose) || vkCreateQueryPool(gpu.device, &query, nullptr, &piece.query) != VK_SUCCESS) {
             return "no memory for its structure";
         }
         return {};
@@ -297,58 +326,68 @@ struct Meshes::Parts {
                 if (c.to) vkCmdCopyBuffer(cmd, own->staging.buffer, c.to, 1, &c.bytes);
                 else vkCmdCopyBufferToImage(cmd, own->staging.buffer, own->images[c.image].image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c.rows);
             }
-            if (last) build(cmd, *own);
-        }, [this, handle, last] { last ? compact(handle) : send(handle); });
+            if (last) build(cmd, *own, 0);
+        }, [this, handle, last] { last ? compact(handle, 0) : send(handle); });
         if (sent) return;
         copying = {};
         refuse(handle, "it could not be sent to the card");
     }
 
-    // then a loose structure is built,
-    void build(VkCommandBuffer cmd, const Item& item)
+    // then a loose structure is built for the first piece,
+    void build(VkCommandBuffer cmd, const Item& item, size_t number)
     {
-        for (const GpuImage& image : item.images) {
-            image_barrier(cmd, image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, kCopy, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+        const Item::Piece& piece = item.pieces[number];
+        if (number == 0) {
+            for (const GpuImage& image : item.images) {
+                image_barrier(cmd, image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, kCopy, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            }
+            memory_barrier(cmd, kCopy, VK_ACCESS_2_TRANSFER_WRITE_BIT, kBuild, VK_ACCESS_2_SHADER_READ_BIT);
         }
-        memory_barrier(cmd, kCopy, VK_ACCESS_2_TRANSFER_WRITE_BIT, kBuild, VK_ACCESS_2_SHADER_READ_BIT);
-        VkAccelerationStructureBuildGeometryInfoKHR info = build_info(item.blas);
-        info.dstAccelerationStructure = item.loose;
-        info.scratchData.deviceAddress = item.scratch.address;
-        const VkAccelerationStructureBuildRangeInfoKHR* ranges = item.blas.ranges.data();
+        VkAccelerationStructureBuildGeometryInfoKHR info = build_info(piece.blas);
+        info.dstAccelerationStructure = piece.loose;
+        info.scratchData.deviceAddress = piece.scratch.address;
+        const VkAccelerationStructureBuildRangeInfoKHR* ranges = piece.blas.ranges.data();
         vkCmdBuildAccelerationStructuresKHR(cmd, 1, &info, &ranges);
         memory_barrier(cmd, kBuild, kWrite, kBuild, kRead);
-        vkCmdResetQueryPool(cmd, item.query, 0, 1);
-        vkCmdWriteAccelerationStructuresPropertiesKHR(cmd, 1, &item.loose, VK_QUERY_TYPE_ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR, item.query, 0);
+        vkCmdResetQueryPool(cmd, piece.query, 0, 1);
+        vkCmdWriteAccelerationStructuresPropertiesKHR(cmd, 1, &piece.loose, VK_QUERY_TYPE_ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR, piece.query, 0);
     }
-    // book-end: meshes-send
 
-    // and when its size is known, it moves to where it stays.
-    void compact(Handle handle)
+    // and when its size is known, it moves to where it stays. In the same frame the next piece is built.
+    void compact(Handle handle, size_t number)
     {
         Item* item = get(handle);
-        if (!item) return;
+        if (!item || item->state != State::OnItsWay) return;        // refused because of another piece
+        Item::Piece& piece = item->pieces[number];
         VkDeviceSize size = 0;
-        if (vkGetQueryPoolResults(gpu.device, item->query, 0, 1, sizeof(size), &size, sizeof(size), VK_QUERY_RESULT_64_BIT) != VK_SUCCESS || size == 0) return refuse(handle, "nobody knows how large its structure is");
-        item->first_structure = structure_room.take(static_cast<uint32_t>((size + kStructureUnit - 1) / kStructureUnit), now);
-        if (!item->first_structure) return refuse(handle, std::format("no room for its structure of {} KiB", size / 1024));
-        if (!structure_create(gpu, structures, VkDeviceSize{*item->first_structure} * kStructureUnit, size, item->structure)) return refuse(handle, "its structure cannot be made");
-        const bool sent = beside_send(gpu, beside, [this, handle](VkCommandBuffer cmd) {
-            Item* own = get(handle);
+        if (vkGetQueryPoolResults(gpu.device, piece.query, 0, 1, sizeof(size), &size, sizeof(size), VK_QUERY_RESULT_64_BIT) != VK_SUCCESS || size == 0) return refuse(handle, "nobody knows how large its structure is");
+        piece.first_structure = structure_room.take(static_cast<uint32_t>((size + kStructureUnit - 1) / kStructureUnit), now);
+        if (!piece.first_structure) return refuse(handle, std::format("no room for a structure of {} KiB", size / 1024));
+        if (!structure_create(gpu, structures, VkDeviceSize{*piece.first_structure} * kStructureUnit, size, piece.structure)) return refuse(handle, "its structure cannot be made");
+        const size_t next = number + 1;
+        const bool more = next < item->pieces.size();
+        const bool sent = beside_send(gpu, beside, [this, handle, number, next, more](VkCommandBuffer cmd) {
+            const Item* own = get(handle);
             if (!own) return;
             memory_barrier(cmd, kBuild, kWrite, kBuild, kRead | kWrite);
-            const VkCopyAccelerationStructureInfoKHR copy = {.sType = VK_STRUCTURE_TYPE_COPY_ACCELERATION_STRUCTURE_INFO_KHR, .src = own->loose, .dst = own->structure, .mode = VK_COPY_ACCELERATION_STRUCTURE_MODE_COMPACT_KHR};
+            const VkCopyAccelerationStructureInfoKHR copy = {.sType = VK_STRUCTURE_TYPE_COPY_ACCELERATION_STRUCTURE_INFO_KHR, .src = own->pieces[number].loose, .dst = own->pieces[number].structure, .mode = VK_COPY_ACCELERATION_STRUCTURE_MODE_COMPACT_KHR};
             vkCmdCopyAccelerationStructureKHR(cmd, &copy);
-        }, [this, handle] { arrived(handle); });
+            if (more) build(cmd, *own, next);
+        }, [this, handle, next, more] { more ? compact(handle, next) : arrived(handle); });
         if (!sent) refuse(handle, "it could not be sent to the card");
     }
+    // book-end: meshes-send
 
     void arrived(Handle handle)
     {
         Item* item = get(handle);
-        if (!item) return;
-        const VkAccelerationStructureDeviceAddressInfoKHR info = {.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR, .accelerationStructure = item->structure};
-        item->mesh.entry = item->mesh.arrival.plan.instances.at(0);
-        item->mesh.entry.accelerationStructureReference = vkGetAccelerationStructureDeviceAddressKHR(gpu.device, &info);
+        if (!item || item->state != State::OnItsWay) return;
+        for (size_t i = 0; i < item->pieces.size(); ++i) {
+            const VkAccelerationStructureDeviceAddressInfoKHR info = {.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR, .accelerationStructure = item->pieces[i].structure};
+            ArrivedPiece& piece = item->mesh.pieces[i];
+            piece.entry = piece.arrival.plan.instances.at(0);
+            piece.entry.accelerationStructureReference = vkGetAccelerationStructureDeviceAddressKHR(gpu.device, &info);
+        }
         release_working_memory(*item);
         for (uint32_t slot = 0; slot < kFramesInFlight && !item->images.empty(); ++slot) tables.push_back({handle, slot});
         ++facts.arrived;
@@ -377,28 +416,34 @@ struct Meshes::Parts {
 
     void release_working_memory(Item& item)
     {
-        for (GpuBuffer* buffer : {&item.staging, &item.loose_memory, &item.scratch}) buffer_destroy(gpu, *buffer);
-        if (item.loose) vkDestroyAccelerationStructureKHR(gpu.device, std::exchange(item.loose, VK_NULL_HANDLE), nullptr);
-        if (item.query) vkDestroyQueryPool(gpu.device, std::exchange(item.query, VK_NULL_HANDLE), nullptr);
-        item.copies = {}, item.blas = {};
+        buffer_destroy(gpu, item.staging);
+        for (Item::Piece& piece : item.pieces) {
+            for (GpuBuffer* buffer : {&piece.loose_memory, &piece.scratch}) buffer_destroy(gpu, *buffer);
+            if (piece.loose) vkDestroyAccelerationStructureKHR(gpu.device, std::exchange(piece.loose, VK_NULL_HANDLE), nullptr);
+            if (piece.query) vkDestroyQueryPool(gpu.device, std::exchange(piece.query, VK_NULL_HANDLE), nullptr);
+            piece.blas = {};
+        }
+        item.copies = {};
     }
     void release(Item& item)
     {
         release_working_memory(item);
-        if (item.structure) vkDestroyAccelerationStructureKHR(gpu.device, std::exchange(item.structure, VK_NULL_HANDLE), nullptr);
+        for (Item::Piece& piece : item.pieces) if (piece.structure) vkDestroyAccelerationStructureKHR(gpu.device, std::exchange(piece.structure, VK_NULL_HANDLE), nullptr);
         for (GpuImage& image : item.images) image_destroy(gpu, image);
         item.images.clear();
     }
     // With the lock. Its room rests by itself.
     void give_back(Item& item)
     {
-        if (item.at) {
-            vertices.give_back(item.at->vertices, now), attributes.give_back(item.at->attributes, now), indices.give_back(item.at->indices, now);
-            triangles.give_back(item.at->triangles, now), materials.give_back(item.at->materials, now);
-            item.at.reset();
+        for (Item::Piece& piece : item.pieces) {
+            if (piece.at) {
+                vertices.give_back(piece.at->vertices, now), attributes.give_back(piece.at->attributes, now), indices.give_back(piece.at->indices, now), triangles.give_back(piece.at->triangles, now);
+                piece.at.reset();
+            }
+            if (piece.first_structure) structure_room.give_back(*std::exchange(piece.first_structure, std::nullopt), now);
         }
+        if (item.first_material) materials.give_back(*std::exchange(item.first_material, std::nullopt), now);
         if (item.first_texture) textures.give_back(*std::exchange(item.first_texture, std::nullopt), now);
-        if (item.first_structure) structure_room.give_back(*std::exchange(item.first_structure, std::nullopt), now);
     }
 };
 
@@ -421,6 +466,7 @@ bool Meshes::create(Gpu& gpu, const MeshRoom& room, const Targets& to)
     const auto units = static_cast<uint32_t>(std::min<uint64_t>((bytes + kStructureUnit - 1) / kStructureUnit, UINT32_MAX));
     if (!buffer_create(gpu, VkDeviceSize{units} * kStructureUnit, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, false, p.structures, kStructureUnit)) return false;
     p.structure_room = Room(0, units);
+    p.largest = room.largest;
     p.vertices = Room(to.model.first_free.vertices, room.vertices), p.attributes = Room(to.model.first_free.attributes, 4 * room.vertices);
     p.indices = Room(to.model.first_free.indices, 3 * room.triangles), p.triangles = Room(to.triangles.first_free, room.triangles);
     p.materials = Room(to.model.first_free.materials, room.materials);

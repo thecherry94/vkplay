@@ -27,7 +27,7 @@ void script()
     CHECK(s.events[1].what == What::Moves && s.events[2].count == 25 && s.events[3].what == What::Goes);          // in the order of time
     CHECK(things_read("room 1000 500\nrun rests 10 *4\nat 1 car arrives a/car.gltf\nat 2 a comes car 1 2 3\nat 9 car leaves\n", s).empty() && s.room && s.room->vertices == 1000 && s.room->triangles == 500 && s.room->textures == 64);
     CHECK(s.runs[0].parts == 4 && s.runs[0].meshes.empty() && s.events[0].what == What::Arrives && s.events[0].mesh == "a/car.gltf" && s.events[2].what == What::Leaves);
-    for (const char* bad : {"room", "room 5", "room 0 5", "room 5 5 -1", "run rests 3 *", "run rests 3 *0", "run rests 3 *65", "run rests 3 *2 crate", "at 1 car arrives", "walk 1", "run", "run flies 3 crate", "run rests crate", "run rests 0 crate", "run rests 5", "run rests 1e9 crate", "at", "at x a goes", "at -1 a goes", "at 1", "at 1 a", "at 1 a sings",
+    for (const char* bad : {"room", "room 5", "room 0 5", "room 5 5 -1", "room 5 5 1 1 0", "run rests 3 *", "run rests 3 *0", "run rests 3 *65", "run rests 3 *2 crate", "at 1 car arrives", "walk 1", "run", "run flies 3 crate", "run rests crate", "run rests 0 crate", "run rests 5", "run rests 1e9 crate", "at", "at x a goes", "at -1 a goes", "at 1", "at 1 a", "at 1 a sings",
                             "at 1 a comes crate", "at 1 a comes crate 1 2", "at 1 a comes crate 1 2 nan", "at 1 a comes crate 1 2 3 0 0", "at 1 a moves 1 2", "at 1 a comes crate 1 2 1e30"}) {
         const std::string why = things_read(std::string("run rests 1 crate\n") + bad, s);
         if (!why.starts_with("line 2: ")) std::printf("  '%s': '%s'\n", bad, why.c_str());

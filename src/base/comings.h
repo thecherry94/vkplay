@@ -72,7 +72,8 @@ public:
     // Something appears. run: the number of its wish in comings_reserve, from 0 on; mesh: a number of ModelData::meshes that the run names. sways: only for those that do, 1 is like grass. now: in this frame, whatever it costs.
     // Nothing comes back if no place is free, or the place in the world is impossible; the log says so once.
     Handle spawn(uint32_t run, uint32_t mesh, const glm::mat4& world, float sways = 1, bool now = false);
-    // The same with a mesh that has arrived. Nothing comes back if it is not ready, or has more parts than the run has room for.
+    // The same with a mesh that has arrived. Nothing comes back if it is not ready, or has more parts than the run has room for. A large one takes a place for each of its pieces;
+    // the handle is for all of them.
     Handle spawn(uint32_t run, const Meshes& meshes, Handle mesh, const glm::mat4& world, float sways = 1, bool now = false);
     // Nothing of this mesh will come any more. False: something of it still stands in the tables; ask again in a later frame. Afterwards Meshes::unload may be called.
     bool forget(Handle mesh);
@@ -108,18 +109,20 @@ private:
     };
     std::vector<ComingRun> runs_;
     std::vector<std::vector<Pattern>> patterns_;        // of each run, for each of its meshes
-    std::vector<glm::mat4> where_;                      // of each place: where whoever is there stands, or whoever was there last stood
     const Pattern& pattern_of(const ComingRun& run, const ComingChange& change) const;
-    Handle take(uint32_t run, uint32_t mesh, const glm::mat4& world, float sways, bool now);
-    // Of meshes that have arrived: ComingChange::mesh is kArrived and their number.
-    static constexpr uint32_t kArrived = 1u << 31;
+    Pattern pattern_from(const ArrivedPiece& piece, uint32_t run, float sways) const;
+    bool valid(const ComingRun& run, const glm::mat4& world, float sways);
+    // Of meshes that have arrived: ComingChange::mesh is kArrived, the number of the piece, and that of the mesh.
+    static constexpr uint32_t kArrived = 1u << 31, kPieceShift = 16, kNumber = (1u << kPieceShift) - 1;
+    static_assert(kMostMeshesThatArrive <= kNumber && kMostPieces << kPieceShift < kArrived);
     struct Arrived {
         Handle mesh;
-        std::vector<Pattern> patterns;                  // of each run, as far as something of it has stood there
+        std::vector<std::vector<Pattern>> patterns;     // of each run, as far as something of it has stood there, for each piece
         uint32_t stand = 0;                             // so many places are of it, or will be
     };
     std::map<uint32_t, Arrived> arrived_;               // by number
     std::map<uint32_t, uint32_t> wears_;                // which of them a place is of
+    std::map<uint32_t, std::vector<Handle>> companions_;    // of the place of a first piece: where the others are
     std::vector<glm::mat4> where_;                      // of each place: where whoever is there stands, or whoever was there last stood
     std::vector<uint32_t> draw_of_;                     // which of Model::draws belongs to a row
     ComingChanges changes_;
