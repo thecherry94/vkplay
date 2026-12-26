@@ -28,7 +28,7 @@ if (Test-Path (Join-Path $root "build/release/unfinished")) {
 
 # One path per pixel, cleaned up and enlarged by Ray Reconstruction. Without
 # DLSS the program takes our own denoiser and says so.
-$options = @("--set", "renderer=2", "--set", "upscaler=3", "--set", "quality=3", "--set", "local_tone=0.5", "--size", "1920x1080", "--on-foot")
+$options = @("--set", "renderer=2", "--set", "upscaler=3", "--set", "quality=3", "--set", "local_tone=0.4", "--size", "1920x1080", "--on-foot")
 if ($Scene -eq "land") {
     # An afternoon in June. This scene is not in Git: it is made here, at first and whenever its program has changed.
     $folder = Join-Path $root "assets/made/land"
@@ -44,10 +44,10 @@ if ($Scene -eq "land") {
     $options += @("--model", $model, "--set", "bloom=0.05", "--set", "auto_exposure=1", "--set", "steam=1", "--set", "particles=1", "--set", "wind=1", "--set", "people=1")
     # By day it has just rained, and one walks along the long street.
     if ($Scene -eq "town-day") {
-        $options += @("--flight", "$folder/walk.txt", "--set", "time_of_day=14", "--set", "day_speed=0", "--set", "clouds=0.4", "--set", "exposure=1")
+        $options += @("--flight", "$folder/walk.txt", "--set", "time_of_day=14", "--set", "day_speed=0", "--set", "clouds=0.4", "--set", "exposure=1.3")
     } else {
         $options += @("--environment", "$folder/town_sky.hdr", "--flight", "$folder/flight.txt",
-                      "--set", "sun_strength=0", "--set", "exposure=1", "--set", "exposure_strength=0.3", "--set", "fog=0.04", "--set", "fog_height=6", "--set", "rain=1")
+                      "--set", "sun_strength=0", "--set", "exposure=1.25", "--set", "exposure_strength=0.3", "--set", "fog=0.04", "--set", "fog_height=6", "--set", "rain=1")
     }
 } elseif ($Scene -notin "court", "court-dusk") {
     $folder = Join-Path $root "assets/models/night_alley"
@@ -64,7 +64,7 @@ if ($Scene -eq "land") {
                       "--set", "city_azimuth=180", "--set", "exposure=0.8", "--set", "auto_exposure=1", "--set", "exposure_strength=0.5", "--set", "fog=0.01")
     } else {
         # An eye that gets used to the dark, but only by a third of the way: night stays night.
-        $options += @("--environment", "$folder/night_sky.hdr", "--set", "sun_strength=0", "--set", "exposure=1", "--set", "auto_exposure=1", "--set", "exposure_strength=0.3", "--set", "fog=0.04")
+        $options += @("--environment", "$folder/night_sky.hdr", "--set", "sun_strength=0", "--set", "exposure=1.25", "--set", "auto_exposure=1", "--set", "exposure_strength=0.3", "--set", "fog=0.04")
     }
     if ($Scene -in "lane", "flight") { $options += @("--set", "rain=1") }
     $options += if ($Scene -in "lane", "dry", "dusk") { @("--camera", "0.1,1.15,4.9,0,-4") } else { @("--flight", "$folder/flight.txt") }
@@ -74,9 +74,9 @@ if ($Scene -eq "land") {
     # At dusk the fire is the light of the court. The hour stands still.
     if ($Scene -eq "court-dusk") {
         $options += @("--set", "time_of_day=18.6", "--set", "day_speed=0", "--set", "clouds=0.35",
-                      "--set", "exposure=0.8", "--set", "auto_exposure=1", "--set", "exposure_strength=0.5")
+                      "--set", "exposure=1.3", "--set", "auto_exposure=1", "--set", "exposure_strength=0.5")
     } else {
-        $options += @("--set", "sun_azimuth=62", "--set", "sun_elevation=60", "--set", "sun_size=0.53", "--set", "exposure=1.5")
+        $options += @("--set", "sun_azimuth=62", "--set", "sun_elevation=60", "--set", "sun_size=0.53", "--set", "exposure=2.25")
     }
 }
 if ($More) { $options += $More }
