@@ -15,7 +15,7 @@ How many? A square metre of meadow has a thousand blades. A lime has a hundred t
 
 ## The idea
 
-**A ray does not mind.** To find what it hits it goes down a [tree of boxes](../03-first-rays/01-acceleration-structures.md), and a thousand times as many triangles make that tree only ten steps deeper. So the number of triangles that stand there hardly matters. What matters is how many are stored: six and a half million here. They have to fit into memory, and, more than that, into the small fast memory
+**A ray does not mind.** To find what it hits it goes down a [tree of boxes](../03-first-rays/01-acceleration-structures.md), and a thousand times as many triangles make that tree only ten steps deeper. So the number of triangles that stand there hardly matters. What matters is how many are stored: seven and a half million here. They have to fit into memory, and, more than that, into the small fast memory
 close to where rays are calculated.
 
 So everything in this land is a repetition, and the whole art is to choose what is repeated:
