@@ -31,7 +31,8 @@ To see it: `scripts/show.ps1` (our night lane in the rain, somebody walks throug
 without rain, `dusk` with a sun that sets behind clouds, `flight` with a camera that walks by itself), `scripts/show.ps1 court`
 (the dyer's court by day, with a fire and falling leaves; `court-dusk`: the fire is its light),
 `scripts/show.ps1 town` (a flight through the quarter around the lane: 219 houses, a square, a long street; `town-day`: by day, a walk along that street),
-`scripts/show.ps1 land` (a walk through a meadow in the wind, with woods, hills and a hamlet; made at the first start, which takes half a minute more).
+`scripts/show.ps1 land` (a walk through a meadow in the wind, with woods, hills and a hamlet; made at the first start, which takes half a minute more),
+`scripts/show.ps1 world` (three quarters of the town in that land: from the lane out into the meadow; made at the first start, about two minutes; 3.2 GB on the card).
 
 **GPU safety (after two driver resets on 2026-12-22, both very likely
 ours):** one program on the GPU at a time, also across agents (`ctest -j1`
@@ -290,6 +291,10 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   (`land_is_made_the_same`), checked by `check_land` (`--catch <damage>`), which also follows every piece of a plant down to the ground. On foot: grass, leaves, twigs and water are `soft`; what sways is a wall, not somebody (`first_mover` in `world_rays.slang`, mistake 549). A look from the processor: `preview_model <land.gltf> <out.png> <pose of poses.txt>`. How fine a thing is depends on where people walk (trees by `from_people`, `kPoses`; the ground by `from_ways`), not on the camera.
   The track is in `track.cpp`, fields in `crops.cpp`, pictures of the ground in `floors.cpp`, painted in order on a `Canvas`. Stones, clods and crops are `soft` as well. It takes 1.26 GiB on the card; 1.6 are allowed. At most 8,388,608
   triangles may lie in one piece (`compact_triangles.h`), and what the wind or a skin bends is not among them (`kNoEntries`; book, "Lighter triangles"); how many are placed hardly matters. Things placed many times are one node with `EXT_mesh_gpu_instancing`, and our own `_SLOPE` and `_LEAN` (`model_places.*`).
+- **A world out of several files** (book, "A world out of several files"): `--model <world.txt>`, lines `place <file> x y z [yaw]`, at most 64 within 4 km. The first is the home and stands at 0 0 0: only what moves in it moves, and only its `people.txt`, `steam.txt`, `particles.txt` count. Joined in memory (`world_file.*`), each picture, material and mesh once.
+  Never committed: `make_land world <folder>` writes the land with sites for quarters, the roads to them and `walk.txt`, `drive.txt`, `flight.txt`; `make_town --world <lane> <town> <folder> <number>` writes a quarter; `show` does both into `assets/made/world`, the tests into `<build>/world`. How a quarter ends in gravel and grass: `tools/land/world.cpp`, checked by `check_world` (`--catch <damage>`).
+  To look at a change without the card: `preview_model <world.txt> ...`. `python tools/measure/world.py now=<folder>`: time, slowest frame and memory on those three ways.
+- **Lamps by day** (book, "Choosing lamps"): real-time paths ask seldom, 1 in 16 at least, for a lamp where all lamps together bring next to nothing beside daylight (`light_noticed`, `asks_for_lamp`), and what is found counts as many times more. `--set rt_seldom_lamps` (1; 0 always, more: seldom at brighter places). By night nothing changes, not a bit. Mistake 851. Tests: `realtime_*_seldom*`.
 - **Wind over land** (book, "Wind over land"): `--set wind=1`, `breeze` (0.8) how hard. `"extras": {"sways": x}` at a node: it leans; `{"windy": 1}` (grass), 2 (tree) or 3 (conifer) at a mesh: it is bent once for all its places (`sway.*`, `gust.slang`, `sway.slang`, `bend.slang`), half of the triangles in each frame
   (`wind_turns`). Swaying instances stand between those that rest and those that move. Leaves of a tree turn on their stalks: each must begin with the end of its stalk, then its tip (`leaf_corners`); trunks and boughs follow a gust later (`swing_at`). Where nothing but the wind moves things, the top level is only refitted. Mistakes 530-535, 700-703. Tests: `sway`, `wind_gpu_*`, `wind_cats_*` (with things that have joints). Their structures are built once and then only refitted (`accel_bend_work`). The gust of `wind.*` (lane) is another one.
 - **Light through leaves, things without a skin** (book, "Light through leaves"): `KHR_materials_diffuse_transmission` and `KHR_materials_specular` with factor 0 in the glTF file (`leaves.slang`, `leaf_side` in `pbr.slang`), in all renderers. In the G-buffer the HDR image's alpha is -1 - material there; ask only where a surface is. Mistakes 536-539. Thin cloth is the same: `thin(material, share)` in `tools/model_file.h`, 0.25 to 0.35 (umbrellas, awnings, washing); the scene checks know which names must have it (`check_cloth`, `--catch lids`, `ghost`).
@@ -621,6 +626,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/particles.*`, `flames.slang`, `sparks.slang`, `wind.*` | Fire, sparks and failing signs over the finished picture, and as lamps; gusts |
 | `src/base/sway.*`, `gust.slang`, `bend.slang` | Wind over land: things that lean by their matrix, shared meshes that are bent |
 | `src/base/model_places.*` | A node that places its mesh many times |
+| `src/base/world_file.*`, `tools/land/world.cpp`, `tools/check_world.cpp` | Several models as one world; the sites, roads and rims for quarters of the town in the land; a check of where the town ends |
 | `src/base/rain.*`, `rain_map.*`, `rain_rings.slang` | Rain, where it falls, rings on puddles, splashes |
 | `src/base/pane_drops.*`, `pane_water.slang`, `drips.*` | Rain on window panes; water that drips from edges |
 | `src/base/rain_rooms.*` | Which squares under a roof a gust can reach; used once, by `rain_map_build` |
@@ -709,6 +715,9 @@ From step 2:
 - Without `time_of_day` the surroundings are a formula (`sky.slang`) and are not blocked by
   anything: interiors are too bright until step 4.
 - Objects hidden behind others are still drawn in small scenes (large ones use view rays instead of occlusion culling).
+
+From the town: its road has two pictures of 11.2 m that are laid in turns and turned round, and the second one has puddles over both of its ends (30 % of its width). So a puddle is cut off in a straight line wherever the two meet, for example in the southern street at z = 26.4. To repair it let the ground rise towards the ends in `streets()` (`tools/town/pictures.cpp`);
+that needs the photographs `asphalt_02` and changes the town's pictures.
 
 From the people (step 6): somebody out of the picture and over 20 m away stands still in a shop window's mirror image; nobody reacts to anybody but the camera; a painted head is a smooth ball against the light; 14 bodies for 21 people.
 
