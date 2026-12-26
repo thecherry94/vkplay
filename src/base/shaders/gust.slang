@@ -39,7 +39,7 @@ public float3 chance3(float3 p)
 public struct Wind {
     public float2 way;              // where it blows to, along x and z; 1 long
     public float strength;          // 0: none, 1: a fresh breeze
-    public float unused;
+    public float street;            // 1: between houses
 };
 
 // book-begin: gust
@@ -48,8 +48,16 @@ public struct Wind {
 // suddenly and dies down slowly. Some are strong, some hardly there.
 public static const float GUST_SPEED = 6.5;     // metres per second
 static const float FRONTS_APART = 42;
+// Between houses there is no room for fronts. There it blows in the gusts that carry the street's rain and steam (base/wind.h; wind_at in sparks.slang):
+// sines that come again every 24 seconds and walk down the street.
+float street_gust(float z, float clock)
+{
+    const float t = 2 * 3.14159265 / 24 * (clock + z / 1.5);
+    return smoothstep(0.1, 0.7, -(0.5 * sin(t) + 0.3 * sin(2 * t + 1.9) + 0.2 * sin(3 * t + 4.1)));
+}
 public float gust_at(Wind wind, float2 place, float clock)
 {
+    if (wind.street > 0) return street_gust(place.y, clock);
     const float along = dot(place, wind.way) - GUST_SPEED * clock, across = wind.way.x * place.y - wind.way.y * place.x;
     const float since = -along / FRONTS_APART + 0.75 * chance(float2(along / 75, across / 34), 1) + 0.12 * chance(float2(along / 14, across / 11), 2), behind = since - floor(since);
     const float strong = saturate(0.68 + 0.75 * chance(float2(along / 58, across / 47), 6));

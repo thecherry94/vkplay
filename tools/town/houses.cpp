@@ -216,6 +216,8 @@ void clutter(const mat4& place, float x, float room, bool bright)
     last.push_back(what);
     if (last.size() > 6) last.pop_front();
     const mat4 here = place * at(x, kPave, 0);
+    const vec4 middle = here * vec4(0, 0, 0.4f, 1);
+    standing.push_back({middle.x, middle.z, std::clamp(room / 2, 0.45f, 0.85f)});
     const auto thing = [&](const char* name, size_t which, float dx, float y, float z, float angle, float size = 1) { file().node(name, lane_mesh(name, which), here * at(dx, y, z) * turn_y(angle) * glm::scale(mat4(1), vec3(size))); };
     switch (what) {
     case 0: case 1:
@@ -223,8 +225,12 @@ void clutter(const mat4& place, float x, float room, bool bright)
         break;
     case 2: thing("tall plant", 0, 0, 0, 0.30f, dice.in(0, 360), dice.in(0.85f, 1.2f)), thing("small plant", 0, 0.42f, 0, 0.28f, dice.in(0, 360), dice.in(0.9f, 1.3f)); break;
     case 3:
-        for (int i = 0; i < 3; ++i) thing(i == 1 ? "crate, plastic yellow, full" : i ? "crate, plastic red" : "crate, plastic blue", 0, 0, 0.272f * static_cast<float>(i), 0.25f, dice.in(-5, 5));
-        if (room > 1.0f) thing("crate, plastic green, full", 0, 0.50f, 0, 0.26f, dice.in(-9, 9));
+        // A stack is of one colour, some of it older; a stray one stands beside it.
+        for (int i = 0, red = static_cast<int>(std::abs(place[3].z)) % 2; i < 3; ++i) {
+            static constexpr const char* kStacks[2][3] = {{"crate, plastic blue, full", "crate, plastic blue, old, full", "crate, plastic blue, old"}, {"crate, plastic red", "crate, plastic red, old", "crate, plastic red"}};
+            thing(kStacks[red][i], 0, 0, 0.272f * static_cast<float>(i), 0.25f, dice.in(-5, 5));
+        }
+        if (room > 1.0f) thing(static_cast<int>(std::abs(place[3].z) / 3) % 2 ? "crate, plastic green, full" : "crate, plastic yellow, old, full", 0, 0.50f, 0, 0.26f, dice.in(-9, 9));
         break;
     case 4: case 5:
         if (room > 1.7f) file().node("bicycle", lane_mesh("bicycle"), here * at(-0.5f, 0, 0.36f) * turn_y(dice.in(-3, 3)) * turn(-9, {1, 0, 0}));
@@ -250,6 +256,7 @@ struct Spot {                                           // a shop in its hole
     Front front;
     Shop shop;
     float x;
+    int variant;
 };
 
 // One face of a house: shops below, windows above, and what hangs there. `low`: nothing above the ground floor.
@@ -263,9 +270,10 @@ void face(Parts& parts, const House& h, const mat4& place, const mat4& in_house,
     float all = 0;
     for (const int shop : shops) {
         const auto numbered = [&](int variant) { return 100 * shop + variant; };        // the like of it as far away as can be
-        const Front f = front(static_cast<Shop>(shop), fresh(taken_fronts, on_plan(place), front_variants(static_cast<Shop>(shop)), 1000, numbered) - 100 * shop);
+        const int variant = fresh(taken_fronts, on_plan(place), front_variants(static_cast<Shop>(shop)), 1000, numbered) - 100 * shop;
+        const Front f = front(static_cast<Shop>(shop), variant);
         if (all + f.width + 0.42f * static_cast<float>(spots.size() + 2) > width) continue;
-        spots.push_back({f, static_cast<Shop>(shop), 0});
+        spots.push_back({f, static_cast<Shop>(shop), 0, variant});
         all += f.width;
     }
     const float gap = (width - all) / static_cast<float>(spots.size() + 1);
@@ -275,6 +283,7 @@ void face(Parts& parts, const House& h, const mat4& place, const mat4& in_house,
         spot.x = x + spot.front.width / 2;
         holes.push_back({x + 0.005f, x + spot.front.width - 0.005f, 0.05f, spot.front.height});
         file().node("front", spot.front.mesh, place * at(spot.x, 0, 0));
+        dress_front(place * at(spot.x, 0, 0), spot.shop, spot.variant, spot.front.width);
         x += spot.front.width;
     }
     const vec2 here = on_plan(place);
@@ -309,7 +318,9 @@ void face(Parts& parts, const House& h, const mat4& place, const mat4& in_house,
     x = -width / 2;
     for (size_t i = 0; i <= spots.size(); ++i) {
         const float to = i < spots.size() ? spots[i].x - spots[i].front.width / 2 : width / 2, middle = (x + to) / 2;
-        if (to - x > 0.95f && roll(0.3f)) file().node("meters", meters(static_cast<int>(dice.next() % 2)), place * at(middle, 0, 0));
+        const bool boxes = to - x > 0.95f && roll(0.3f);
+        if (!boxes && !spots.empty()) dress_wall(place, x, to);
+        if (boxes) file().node("meters", meters(static_cast<int>(dice.next() % 2)), place * at(middle, 0, 0));
         else if (to - x > 0.45f && spots.empty()) file().node("lamp", bracket_lamp(static_cast<int>(dice.next() % 3)), place * at(middle, 3.0f, 0));
         if (to - x > 0.62f && (to - x > 1.2f || roll(0.6f))) clutter(place, middle, to - x + 0.2f, main);
         if (to - x > 2.8f) clutter(place, middle + 1.4f, 1.2f, main), clutter(place, middle - 1.4f, 1.2f, main);
@@ -445,11 +456,12 @@ void house(const House& h)
         for (float side : {-1.0f, 1.0f}) {
             const bool open = side < 0 ? h.open_left : h.open_right;
             const mat4 where = at(side * (h.width / 2 + 0.002f), 0, (kLap - kThick - h.depth) / 2) * turn_y(90 * side);       // 2 mm outside: not in one plane with the end of the front
+            const mat4 lower = at(0, -0.003f, 0);       // nor do their upper ends lie in one
             if (open) {
                 House other = h;
                 other.seed = h.seed * 7 + 5, other.signs = h.signs && roll(0.5f);
                 static constexpr Shop kinds[] = {Shop::Bar, Shop::Shutter, Shop::Noodles, Shop::Stairs, Shop::Garage, Shop::Door};
-                face(parts, other, h.place * where, where, h.depth - kThick + kLap, height, {static_cast<int>(kinds[dice.next() % 6]), static_cast<int>(kinds[dice.next() % 6])}, true);
+                face(parts, other, h.place * where * lower, where * lower, h.depth - kThick + kLap, height, {static_cast<int>(kinds[dice.next() % 6]), static_cast<int>(kinds[dice.next() % 6])}, true);
             } else {
                 put(parts, wall.side, sheet(1, 1, [&](float u, float v) { return vec3((u - 0.5f) * (h.depth - kThick + kLap), v * height - 0.1f * (1 - v), 0); }, [&](float u, float v) { return vec2(u * h.depth, -v * height) / wall.side_uv; }), where);
                 bare_side(h.place * where, h.depth - kThick, body, kGround + 1.0f);
