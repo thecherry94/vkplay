@@ -1,7 +1,7 @@
 // Writes the quarter around the mender's lane: <dir>/town.gltf and town*.bin, its sky, and the pictures in <dir>/textures.
 //   make_town <lane.gltf> <dir> [<sources>|own|list]
 // <lane.gltf>: the lane that becomes one street of it, with or without somebody who walks there. It stays as it is; only the two walls
-// that closed its cross street are gone, because the street goes on now. <dir> holds crumpled.txt (blender/crumpled.py) already.
+// that closed its cross street are gone, because the street goes on now. <dir> holds crumpled.txt (blender/crumpled.py) and people.txt already.
 // <sources>: the downloaded pictures (cmake -P scripts/fetch-night-alley-sources.cmake); without them everything but the pictures is
 // written; own: the pictures that need none of them. list: also prints from where to look at each shop, to judge them all at close range.
 //   make_town --person <lane.gltf> <dir> <out>
@@ -64,8 +64,8 @@ int main(int argc, char** argv)
     if (!elsewhere && !town::write_sky(dir)) return 1;
     if (argc == 4 && !list && !town::write_textures(std::string(argv[3]) == "own" ? "" : argv[3], dir / "textures")) return 1;
     if (!town::read_crumpled(dir / "crumpled.txt")) return 1;
-    if (!town::read_people(dir / "people.txt")) {
-        std::printf("cannot read people.txt\n");
+    if (!fs::exists(dir / "people.txt") || !town::read_people(dir / "people.txt")) {       // without it another town would come out: flags and bicycles keep out of people's ways
+        std::printf("cannot read %s\n", path_text(dir / "people.txt").c_str());
         return 1;
     }
 

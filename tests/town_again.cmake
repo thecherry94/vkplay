@@ -2,7 +2,8 @@
 #   cmake -DMAKER=<make_town> -DLANE=<lane.gltf> -DTOWN=<assets/models/town> -DOUT=<a folder beside it> -P town_again.cmake
 file(REMOVE_RECURSE ${OUT})
 file(MAKE_DIRECTORY ${OUT})
-file(COPY ${TOWN}/crumpled.txt DESTINATION ${OUT})
+# What the town follows: things that have fallen, and the ways of people, in which no flag and no bicycle may stand.
+file(COPY ${TOWN}/crumpled.txt ${TOWN}/people.txt DESTINATION ${OUT})
 execute_process(COMMAND ${MAKER} ${LANE} ${OUT} RESULT_VARIABLE code)
 file(GLOB names RELATIVE ${OUT} ${OUT}/*.gltf ${OUT}/*.bin ${OUT}/*.hdr)
 list(LENGTH names count)
