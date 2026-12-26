@@ -1,0 +1,5 @@
+# More strangers than a tree bears: 60 that come from afar, so both frame slots build theirs once. Then they go and come again to the very same places, which is no harm.
+run rests 60 drum
+at 0.2 many comes drum -4 0 3 0 0.5 1 60
+at 0.5 many goes
+at 0.8 many comes drum -4 0 3 0 0.5 1 60

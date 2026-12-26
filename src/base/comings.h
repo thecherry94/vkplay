@@ -77,6 +77,7 @@ public:
     struct Facts {
         uint64_t came = 0, went = 0, changes = 0;       // changes: frames in which the tables were changed
         uint32_t most_at_once = 0;
+        uint32_t builds = 0;                            // SceneAccel::built_for_strangers
     };
     const Facts& facts() const { return facts_; }
 

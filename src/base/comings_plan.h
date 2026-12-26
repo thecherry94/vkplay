@@ -52,6 +52,14 @@ constexpr uint64_t kPlaceRests = kFramesInFlight + 1;
 // Everybody hands in what they want whenever they like. The tables change for all of them together: one copy and one barrier, however many there are.
 constexpr double kBetweenChanges = 0.1;     // seconds
 
+// The top level is a tree of boxes, and a refit only moves them: whoever were neighbours when it was built stay so. A place that is given to somebody far away stretches the box it
+// shares with its neighbours over all that lies between. So such a thing is a stranger to the tree, and a few of them do no harm. Measured with 14,000 plants around somebody who
+// walks (RTX 3080, 2560x1440): each stranger costs the paths 0.005 ms in every frame until the next build, and a build 0.9 ms once, in the frame of each slot. So 32 of them may cost
+// 0.16 ms, which nobody notices, for up to 240 frames; hundreds would soon cost more than all the builds. Without this rule the paths went from 3 to 6 ms, and to 36 while driving.
+constexpr float kStrangersComeFrom = 2.0f;      // metres; whoever comes closer to where his place was before is none
+constexpr uint32_t kMostStrangers = 32;         // since the last build. With one more the tree is built anew
+bool comes_as_stranger(const glm::mat4& was, const glm::mat4& is);
+
 // What a place is to become. Only the last word about it counts.
 struct ComingChange {
     bool there = false;                     // false: it becomes empty

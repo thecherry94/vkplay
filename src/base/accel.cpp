@@ -561,7 +561,7 @@ bool accel_bend(SceneAccel& accel, VkCommandBuffer cmd, uint32_t every, std::spa
 // book-end: accel-bend
 
 // book-begin: accel-put
-bool accel_put(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t slot, std::span<const AccelRow> rows)
+bool accel_put(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t slot, std::span<const AccelRow> rows, uint32_t most_strangers)
 {
     if (rows.empty()) return true;
     AccelTurn& turn = accel.turns[slot];
@@ -575,12 +575,18 @@ bool accel_put(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t slot, 
         if (!copies.empty() && copies.back().dstOffset + copies.back().size == to) copies.back().size += sizeof(AccelPlaced);
         else copies.push_back({list.size() * sizeof(AccelPlaced), to, sizeof(AccelPlaced)});
         list.push_back(r.row);
+        turn.strangers += r.stranger;
     }
     if (!buffer_write(gpu, turn.comers, list.data(), list.size() * sizeof(AccelPlaced))) return false;
     vkCmdCopyBuffer(cmd, turn.comers.buffer, turn.list.buffer, static_cast<uint32_t>(copies.size()), copies.data());
     memory_barrier(cmd, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, kBuild | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                    VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
-    return true;                            // a refit is enough: everybody was in the tree before
+    // Otherwise a refit is enough: everybody was in the tree before.
+    if (turn.strangers > most_strangers && turn.age != kNeverBuilt) {
+        turn.age = kNeverBuilt;
+        ++accel.built_for_strangers;
+    }
+    return true;
 }
 // book-end: accel-put
 
@@ -607,6 +613,7 @@ VkAccelerationStructureKHR accel_move(Gpu& gpu, SceneAccel& accel, VkCommandBuff
         info.srcAccelerationStructure = turn.tlas;
     }
     turn.age = refit ? turn.age + 1 : 0;
+    if (!refit) turn.strangers = 0;
     turn.placed = moving;
     info.scratchData.deviceAddress = turn.scratch.address;
     const VkAccelerationStructureBuildRangeInfoKHR range = {.primitiveCount = accel.objects};

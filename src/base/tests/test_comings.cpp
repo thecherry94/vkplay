@@ -1,6 +1,8 @@
 // Places that are given out and come back, by the rules and then by chance; and changes that are collected.
 #include "base/comings_plan.h"
 
+#include <glm/gtc/matrix_transform.hpp>
+
 #include <cstdio>
 #include <random>
 #include <set>
@@ -90,6 +92,10 @@ void changes()
     CHECK(c.take(0.11).size() == 2);
     c.want(3, {.there = true}, false);
     CHECK(c.take(0.15).empty() && c.take(0.22).size() == 1);
+
+    // Strangers to the tree: whoever appears far from where his place was.
+    const auto at = [](float x, float y, float z) { return glm::translate(glm::mat4(1.0f), glm::vec3(x, y, z)); };
+    CHECK(!comes_as_stranger(at(5, 0, 5), at(5, 0, 5)) && !comes_as_stranger(at(5, 0, 5), at(6, 0.5f, 6)) && comes_as_stranger(at(5, 0, 5), at(5, 0, 7.1f)) && comes_as_stranger(at(0, 0, 0), at(0, 40, 0)));
 
     // Never more often than allowed, unless somebody insists; and nobody waits longer than that.
     std::mt19937 random(6);

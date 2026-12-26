@@ -36,6 +36,8 @@ bool ComingPlaces::leave(Handle handle)
 
 void ComingPlaces::emptied(uint32_t number, uint64_t frame) { resting_.push_back({number, frame}); }
 
+bool comes_as_stranger(const glm::mat4& was, const glm::mat4& is) { return !(glm::distance(glm::vec3(was[3]), glm::vec3(is[3])) <= kStrangersComeFrom); }
+
 void ComingChanges::want(uint32_t place, const ComingChange& change, bool now)
 {
     waiting_.insert_or_assign(place, change);
