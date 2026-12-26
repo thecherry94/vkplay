@@ -563,6 +563,7 @@ bool ModelScene::draw(const SceneFrame& output)
         enlarging_.laid_over = realtime_lay_over(realtime_, frame.cmd, frame.slot, gbuffer_, hdr_);
         gpu_timer_end(frame.timers, frame.cmd, timer);
     }
+    if (now.air_shows) fog_lay_beams(air_.fog, frame.cmd, frame.slot, frame.timers, gbuffer_, enlarging_.laid_over ? *enlarging_.laid_over : hdr_);
     // A picture of the full size, and over it what no filter and no memory may see.
     const GpuImage& lit = enlarging_.kind == UpscalerKind::None ? hdr_ : enlarge(enlarging_, now, hdr_, gbuffer_, moves(), settings_);
     if (now.shadows_apart) moving_shadows_lay(shadows_, frame.cmd, frame.slot, frame.timers, gbuffer_, lit);
@@ -934,6 +935,7 @@ void ModelScene::through_the_gbuffer(const ThisFrame& now)
         lighting_draw(lighting_, frame.cmd, frame_data, scene, gbuffer_, hdr_, in_day() || sky_.made_night ? environment_ref(environment_now(sky_, settings_)) : EnvironmentRef{}, data.options.y);
         gpu_timer_end(frame.timers, frame.cmd, timer);
     }
+    air_.fog.beams_apart = lit_by_paths(now.picture) && realtime_.lays_over;       // the beams of lamps go wherever their light on surfaces goes
     air_trace(*gpu_, air_, now, gbuffer_, hdr_, settings_, (fast() & kSmallGroups) != 0);
     if (now.mistake != kBreakNobodyWaits) compute_barrier(frame.cmd);
     FilteredLight light;

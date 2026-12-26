@@ -34,7 +34,7 @@ public:
         const bool remembers = !fresh_ && (frame > 0 || s.mistake == kBreakFogIgnoresCut);
         FogFrame data = fog_frame(s, view, remembers ? &past_ : nullptr, light, scene, frame);
         const bool beams = data.lights.free.count > 0;
-        data.beams_known = beams && remembers && has_beams_ ? 1 : 0;
+        data.beams = (beams && remembers && has_beams_ ? 1u : 0u) | (beams_apart ? 2u : 0u);
         has_beams_ = beams;
         const auto pass = [&](CpuEntry entry, VkExtent2D extent, int32_t spacing, CpuImage* from, CpuImage* to) {
             const struct {
@@ -89,6 +89,7 @@ public:
         past_ = {view, air_lit(s, light, scene)};
     }
 
+    bool beams_apart = false;                       // as Fog::beams_apart, but here they come into the same picture
     const CpuImage& mean() const { return mean_[newest_]; }
     CpuImage* light() const { return light_; }      // the finished one of the last picture, or null
 

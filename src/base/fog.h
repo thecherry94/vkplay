@@ -79,7 +79,7 @@ struct FogFrame {
     glm::vec4 switched = {};            // as in FogSettings
     glm::uvec4 options = {};            // number of the frame, 1 = there is a past, most frames in the mean, mistake
     VkDeviceAddress vertices = 0, indices = 0, instances = 0, materials = 0;
-    uint32_t beams_known = 0;           // 1: Fog::seen holds the frame before
+    uint32_t beams = 0;                 // 1: Fog::seen holds the frame before, 2: Fog::beams_apart
     uint32_t unused = 0;                // puts the four-component members of `environment` at multiples of 16 bytes
     PathEnvironment environment;
     LightListRef lights;
@@ -107,6 +107,7 @@ struct Fog {
     SoonPipelines beam_shaders;                     // to find them, the same in small groups, to remember what is seen, to mix them in
     bool patient = true;                            // wait for these, so that every run has the same pictures. A window does not
     bool has_beams = false, had_beams = false;      // in this frame, and in the one before
+    bool beams_apart = false;                       // fog_draw leaves them out, and fog_lay_beams adds them to another picture, one that no denoiser sees. Set before fog_trace
     uint32_t newest = 0;
     const GpuImage* light = nullptr;    // the finished one of the last fog_draw: one of the images above, readable by compute shaders
     bool fresh = true;                  // the images have no layout and no contents
@@ -131,3 +132,5 @@ void fog_trace(Gpu& gpu, Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers
 // Adds the fog, if fog_trace has found any, to `hdr`, in GENERAL and written by
 // compute shaders, before and after.
 void fog_draw(Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer, const GpuImage& hdr);
+// With Fog::beams_apart, after fog_draw: adds the beams to `to`, as large as the picture and in GENERAL as well.
+void fog_lay_beams(Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer, const GpuImage& to);

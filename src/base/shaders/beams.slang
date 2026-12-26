@@ -4,7 +4,7 @@
 //
 //   cs_beams       for one pixel in four: that light without any shadow, and one ray
 //   cs_beams_seen  how much of it gets there, over some frames
-//   cs_beams_mix   both together, into the picture
+//   cs_beams_mix   both together, into the picture, or into the one that is laid over it (hdr is either)
 //
 // The frame's data and most images are those of fog.slang.
 import fog;
@@ -38,7 +38,9 @@ void find_beams(uint3 id)
     }
     Random random = random_start(pixel, fog.options.x ^ 0x2545f491u);
     const FogLine line = {fog.view.camera.xyz, way.direction, way.length, way.opacity, fog.medium.z, medium_of()};
-    const Beam beam = beams_in_fog(fog.lights.free, line, spread_out(pixel, fog.options.x), fog.options.w, random);
+    // Steps that are elsewhere in each frame are right on average, and the denoiser takes that average. Without it they stand still, and are off by a little for good.
+    const float jitter = (fog.beams & 2) != 0 ? 0.5 : spread_out(pixel, fog.options.x);
+    const Beam beam = beams_in_fog(fog.lights.free, line, jitter, fog.options.w, random);
     float gets_there = any(beam.light > 0) ? 1 : -1;
     if (gets_there > 0 && fog.options.w != kBeamsThroughWalls) {
         bool gave_up;
@@ -66,7 +68,7 @@ void cs_beams_seen(uint3 id : SV_DispatchThreadID)
     const Way way = way_through(looked_at(pixel));
     const float now = beams[pixel].a;
     float2 mean = now < 0 ? float2(1, 0) : float2(now, 1);
-    if (fog.beams_known != 0 && way.opacity > 1e-6) {
+    if ((fog.beams & 1) != 0 && way.opacity > 1e-6) {
         const float3 middle = place_at(way, depth_hiding(0.5 * way.opacity)) - fog.view.camera.xyz;
         float2 place = in_fog(place_before(middle + fog.moved.xyz, fog.previous));
         if (fog.options.w == kBeamsSeenStay) place = float2(pixel) + 0.5;

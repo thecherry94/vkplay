@@ -95,11 +95,13 @@ struct Film {
     std::function<std::vector<FreeLamp>(uint32_t)> lamps;
     std::function<CameraPose(uint32_t)> camera = [](uint32_t) { return kPose; };
     uint32_t mistake = 0;
+    bool apart = false;         // Fog::beams_apart
 
     // The last picture of so many, and the mean of the last `averaged`.
     std::pair<Picture, Picture> last(uint32_t frames, uint32_t averaged = 1) const
     {
         CpuFog fog(kSize, &world.box);
+        fog.beams_apart = apart;
         CpuFreeLamps card;
         FogSettings s = kFog;
         s.mistake = mistake;
@@ -152,6 +154,13 @@ void brightness()
         const auto [one, mean] = film.last(40, 30);
         expect(std::abs(brighter(mean, right)) < 0.02 && apart(mean, right) < 0.15 && apart(one, mean) < 0.12,
                text("three lamps%s: light %+.1f %%, pixels %.1f %% apart, and one frame %.1f %% from the mean", box ? " and a board" : "", 100 * brighter(mean, right), 100 * apart(mean, right), 100 * apart(one, mean)));
+    }
+    // Past the denoiser nothing may wander from frame to frame, and the steps are off by a little instead.
+    {
+        const World open = street(false);
+        const Picture right = right_picture(open, few(), kPose);
+        const auto [one, mean] = Film{.world = open, .lamps = [](uint32_t) { return few(); }, .apart = true}.last(12, 4);
+        expect(std::abs(brighter(mean, right)) < 0.03 && apart(mean, right) < 0.15 && apart(one, mean) < 0.002, text("the same past the denoiser: light %+.1f %%, pixels %.1f %% apart, and one frame %.2f %% from the mean", 100 * brighter(mean, right), 100 * apart(mean, right), 100 * apart(one, mean)));
     }
     const World w = street(false), post = street(true);
     const Picture all = right_picture(w, many(), kPose);

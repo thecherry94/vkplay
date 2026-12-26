@@ -215,7 +215,7 @@ void fog_trace(Gpu& gpu, Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers
     fog.had_beams = fog.has_beams && remembers;
     const bool new_images = !fog.beams.image;
     fog.has_beams = data.lights.free.count > 0 && beams_create(gpu, fog);
-    data.beams_known = fog.has_beams && fog.had_beams ? 1 : 0;
+    data.beams = (fog.has_beams && fog.had_beams ? 1u : 0u) | (fog.beams_apart ? 2u : 0u);
     buffer_write(gpu, fog.frames[slot], &data, sizeof(data));
     if (fog.fresh) for_each_image(fog, [&](const GpuImage& image) { image_to_general(cmd, image); });
     fog.newest = 1 - fog.newest;
@@ -268,11 +268,23 @@ void fog_draw(Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, c
     timer = gpu_timer_begin(timers, cmd, "fog mix");
     fog_pass(fog, cmd, fog.apply, hdr.extent, picture, 0, {{kFrom, found}});
     compute_barrier(cmd);
-    if (fog.has_beams) {
+    if (fog.has_beams && !fog.beams_apart) {
         fog_pass(fog, cmd, fog.beam_shaders[3], hdr.extent, picture, 0, beams);
         compute_barrier(cmd);
     }
     gpu_timer_end(timers, cmd, timer);
     fog.light = found;
+}
+
+void fog_lay_beams(Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer, const GpuImage& to)
+{
+    if (!fog.has_beams || !fog.beams_apart || !fog.light) return;       // no fog in this frame
+    const uint32_t timer = gpu_timer_begin(timers, cmd, "beams");
+    const PathBand picture[] = {{0, to.extent.height, 0}};
+    gbuffer_push(cmd, fog.layout, 1, gbuffer, to);
+    pass_frame_push(cmd, fog.layout, kFrame, fog.frames[slot], sizeof(FogFrame));
+    fog_pass(fog, cmd, fog.beam_shaders[3], to.extent, picture, 0, {{kBeams, &fog.beams, true}, {kSeenNow, &fog.seen[fog.newest], true}});
+    compute_barrier(cmd);
+    gpu_timer_end(timers, cmd, timer);
 }
 // book-end: draw
