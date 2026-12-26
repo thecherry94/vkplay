@@ -123,7 +123,7 @@ float from_ways(vec2 at)
     const vec2 border = kCorner - kLookout;
     const float beside = glm::distance(at, kLookout + border * std::clamp(glm::dot(at - kLookout, border) / glm::dot(border, border), 0.0f, 1.0f));
     const float track = std::abs(beside_track(at).across) * glm::mix(1.0f, 2.5f, ramp(0, -30, inside_meadow(at))) + 2 * std::max(at.y - 100, 0.0f);
-    return std::min(track, 1.5f * beside);
+    return std::min({track, 1.5f * beside, 2.5f * from_walked_roads(at)});
 }
 
 // Without the ruts: what plants stand on.
