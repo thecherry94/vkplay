@@ -42,6 +42,8 @@ struct PersonLine {
     std::string carries, held;         // carries <thing of the cast> <joint> <movement whose arm holds it>
     std::string hand;
     glm::vec3 tint = glm::vec3(1);     // tint r g b: the clothes' colour times this
+    glm::vec3 trousers = glm::vec3(1); // trousers r g b: the same for trousers, skirt and shoes
+    glm::vec3 hair = glm::vec3(1);     // hair r g b
     bool drenched = false;             // drenched: out in the rain for a long time, without an umbrella; if it rains, their clothes are wet
     glm::vec3 from = {};               // from x y z yaw: where the round begins, and ends
     float yaw = 0;

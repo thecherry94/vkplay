@@ -39,6 +39,8 @@ struct Taken {
         for (int* t : {&m.tex_base_color, &m.tex_metal_rough, &m.tex_normal, &m.tex_occlusion, &m.tex_emissive}) *t = texture(*t);
         // The name says which part of a body it is: "man_18 clothes".
         if (m.name.find(" clothes") != std::string::npos || m.name.ends_with(" fur")) m.base_color *= glm::vec4(p.tint, 1);
+        if (m.name.find(" trousers") != std::string::npos) m.base_color *= glm::vec4(p.trousers, 1);
+        if (m.name.ends_with(" hair")) m.base_color *= glm::vec4(p.hair, 1);
         m.sheltered = m.sheltered || dry;
         scene.materials.push_back(std::move(m));
         return static_cast<uint32_t>(scene.materials.size() - 1);

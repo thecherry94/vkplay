@@ -115,7 +115,7 @@ bool parse_line(std::string_view rest, PeopleLines& out)
     else if (kind == "tall" && v.size() == 1 && v[0] >= 0.1f && v[0] <= 10) p.tall = v[0];
     else if (kind == "begins" && v.size() == 1 && v[0] >= 0) p.begins = v[0];
     else if (kind == "takes" && v.size() == 1 && v[0] >= 1 && v[0] <= 3600) p.takes = v[0];
-    else if (kind == "tint" && v.size() == 3 && std::min({v[0], v[1], v[2]}) >= 0 && std::max({v[0], v[1], v[2]}) <= 10) p.tint = {v[0], v[1], v[2]};
+    else if ((kind == "tint" || kind == "trousers" || kind == "hair") && v.size() == 3 && std::min({v[0], v[1], v[2]}) >= 0 && std::max({v[0], v[1], v[2]}) <= 10) (kind == "tint" ? p.tint : kind == "hair" ? p.hair : p.trousers) = glm::vec3(v[0], v[1], v[2]);
     else if (kind == "from" && v.size() == 4) p.from = {v[0], v[1], v[2]}, p.yaw = v[3];
     else return false;
     return true;

@@ -1,6 +1,6 @@
-# Downloads fourteen people and their movements, and turns them into the cast that assets/models/*/people.txt asks for.
+# Downloads thirty people and their movements, and turns them into the cast that assets/models/*/people.txt asks for.
 # Without them the streets are empty but for two cats. Whoever walks through the lane (scripts/fetch-person.cmake) comes along.
-#   cmake -P scripts/fetch-people.cmake                     after a release build; 1.5 GB, then up to three minutes of work
+#   cmake -P scripts/fetch-people.cmake                     after a release build; 3 GB, then up to ten minutes of work
 #   cmake -DONLY_FETCH=1 -P scripts/fetch-people.cmake      only the download
 # They come from the Microsoft Rocketbox Avatar Library, under the MIT licence: https://github.com/microsoft/Microsoft-Rocketbox,
 # read on 2026-12-24. All of it goes into assets/downloaded (ignored by Git) and must not be committed.
