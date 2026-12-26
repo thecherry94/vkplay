@@ -1,6 +1,6 @@
 // What stands around houses and can stand anywhere else as well: fences, hedges, beds, a line for the washing, a shed. Each of them takes a place and finds the ground there by itself. Its chances come from
 // that place, so that moving one thing changes no other.
-#include "home.h"
+#include "outskirts.h"
 #include "plants.h"
 
 #include "../paint.h"
@@ -15,7 +15,7 @@ namespace {
 
 Rng dice_at(vec2 at) { return Rng(static_cast<uint64_t>(std::llround((at.x + 7000) * 50)) * 1000003u + static_cast<uint64_t>(std::llround((at.y + 7000) * 50))); }
 float towards(vec2 way) { return glm::degrees(std::atan2(-way.y, way.x)); }       // the turn that makes +X that way
-vec3 on_ground(vec2 at, float lift = 0) { return {at.x, mesh_height(at) + lift, at.y}; }
+vec3 on_ground(vec2 at, float lift = 0) { return {at.x, floor_height(at) + lift, at.y}; }
 
 // From one end to the other in pieces of about `usual` metres that follow the ground: each(its place, how long it is, whether it is the last).
 template <typename Each> void in_pieces(vec2 from, vec2 to, float usual, const Each& each)
@@ -24,16 +24,18 @@ template <typename Each> void in_pieces(vec2 from, vec2 to, float usual, const E
     const int n = std::max(static_cast<int>(std::lround(length / usual)), 1);
     for (int i = 0; i < n; ++i) {
         const vec2 a = glm::mix(from, to, static_cast<float>(i) / static_cast<float>(n)), b = glm::mix(from, to, static_cast<float>(i + 1) / static_cast<float>(n)), way = b - a;
-        each(Place{.at = on_ground(a), .turn = turned(towards(way)), .slope = way * (mesh_height(b) - mesh_height(a)) / glm::dot(way, way)}, length / static_cast<float>(n), b);
+        each(Place{.at = on_ground(a), .turn = turned(towards(way)), .slope = way * (floor_height(b) - floor_height(a)) / glm::dot(way, way)}, length / static_cast<float>(n), b);
     }
 }
 
 void grass_below(vec2 from, vec2 to, Rng& rng)
 {
+    const bool town = !sites().empty() && from_sites((from + to) * 0.5f) < 110;      // there is so much of it there that it only grows where people walk
     in_pieces(from, to, 1.5f, [&](Place p, float length, vec2 end) {
         p.at = on_ground((vec2(p.at.x, p.at.z) + end) * 0.5f);
         if (rng.unit() < 0.5f) p.turn = p.turn * turned(180);
         p.scale = {length / 1.5f, rng.in(0.8f, 1.15f), 1};
+        if (town && from_walked_roads({p.at.x, p.at.z}) > 20) return;
         stand("grass row", grass_row(static_cast<int>(rng.next() % 4), false), p, 0.5f);
     });
 }
@@ -138,11 +140,27 @@ void flower_bed(const Spot& s, float length, bool tall)
     });
 }
 
+void barrier(Barrier kind, vec2 from, vec2 to)
+{
+    if (kind == Barrier::Laths) return fence(from, to);
+    if (kind == Barrier::Hedge) return hedge(from, to);
+    Rng rng = dice_at(from);
+    static constexpr const char* names[] = {"", "", "iron fence", "board fence", "slab fence"};
+    const int kept = 2 * static_cast<int>(rng.next() % 2);              // most of a fence was bought at once
+    in_pieces(from, to, kPanel, [&](Place p, float length, vec2) {
+        p.scale.x = length / kPanel;
+        p.at.y += rng.in(-0.03f, 0.02f);
+        stand(names[static_cast<size_t>(kind)], panel(kind, rng.unit() < 0.8f ? kept : static_cast<int>(rng.next() % 3)), p);
+    });
+    stand("post", picket_post(static_cast<int>(rng.next() % 3)), {.at = on_ground(to), .scale = {1, 1.3f, 1}});
+    grass_below(from, to, rng);
+}
+
 void washing_line(const Spot& s)
 {
     constexpr float kHalf = 3.8f;
     for (const float x : {-kHalf, kHalf}) stand("washing post", washing_post(), {.at = on_ground(s.ground({x, 0})), .turn = turned(s.turn)});
-    const vec2 a = s.ground({-kHalf, 0}), b = s.ground({kHalf, 0}), way = b - a, slope = way * (mesh_height(b) - mesh_height(a)) / glm::dot(way, way);
+    const vec2 a = s.ground({-kHalf, 0}), b = s.ground({kHalf, 0}), way = b - a, slope = way * (floor_height(b) - floor_height(a)) / glm::dot(way, way);
     stand("washing line", washing_wires(), {.at = on_ground(a), .turn = turned(s.turn), .slope = slope});
     // Every family has washed something else, and has begun at the end where the basket stood.
     Rng rng = dice_at({s.at.x, s.at.z});
@@ -155,7 +173,7 @@ void washing_line(const Spot& s)
             const float wide = washing_wide(what), middle = x + wide / 2, along = (middle + kHalf) / (2 * kHalf);
             if (middle + wide / 2 > kHalf - 0.3f) break;
             const vec2 on = s.ground({middle, line}), from = on - a;
-            stand("washing", washing(what), {.at = {on.x, mesh_height(a) + glm::dot(slope, from) + 1.94f - 0.34f * along * (1 - along), on.y}, .turn = turned(s.turn) * kHangs}, 0.45f);
+            stand("washing", washing(what), {.at = {on.x, floor_height(a) + glm::dot(slope, from) + 1.94f - 0.34f * along * (1 - along), on.y}, .turn = turned(s.turn) * kHangs}, 0.45f);
             x += wide + rng.in(0.10f, 0.35f) + (rng.unit() < 0.25f ? 1.1f : 0.0f);
             if (line < 0 && rng.unit() < 0.35f) break;
         }
@@ -186,7 +204,7 @@ void shed(const Spot& s, float wide, float deep)
         kit.add("wood grey", bar({-x - 0.15f, kLow - 0.17f, deep - 0.07f}, {x + 0.15f, kLow - 0.03f, deep + 0.07f}));
     });
     const vec2 middle = s.ground({0, deep / 2});
-    stand("shed", mesh, {.at = {s.at.x, mesh_height(middle), s.at.z}, .turn = turned(s.turn)});
+    stand("shed", mesh, {.at = {s.at.x, floor_height(middle), s.at.z}, .turn = turned(s.turn)});
 }
 
 }   // namespace land

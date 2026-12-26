@@ -1,5 +1,5 @@
 // What gives the valley its size: one knows how large a house is. A hamlet (farm.cpp, church.cpp), a road with trees beside it (road.cpp), brooks whose way one sees by the trees that follow them, and bales of hay.
-#include "home.h"
+#include "outskirts.h"
 
 #include "../paint.h"
 
@@ -19,10 +19,12 @@ void valley()
 {
     ModelFile& f = file();
     Rng rng(24);
+    if (!sites().empty()) yard_materials();
     farms();
     wires();
     roads();
     site_rims();
+    outskirts();
     float gone = 0, next = 0;
     const std::vector<vec2>& road = valley_road();
     for (size_t i = 0; i + 1 < road.size(); ++i) {

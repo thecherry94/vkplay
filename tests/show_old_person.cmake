@@ -88,6 +88,15 @@ shows("he fits" town town_person.gltf 0)
 shows("he fits" world world_person.txt 0)
 fetching("he fits" "not found: [^ ]*make_people")
 
+# The town's person has a copy of the text that says who is in its streets. An old one has other people in it.
+later()
+file(WRITE ${WORK}/assets/models/town/people.txt "")
+shows("the people are newer" lane night_alley_person.gltf 0)
+shows("the people are newer" town town.gltf 1)
+later()
+file(WRITE ${town_person} "")
+shows("he was made again" town town_person.gltf 0)
+
 later()
 file(TOUCH ${town}.gltf)
 shows("the town is newer" lane night_alley_person.gltf 0)

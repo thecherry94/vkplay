@@ -1,5 +1,5 @@
 // Houses and barns. Walls with their holes and roofs are made for each of them; all that repeats is a part (parts.cpp), set into the holes or along an edge.
-#include "home.h"
+#include "outskirts.h"
 
 #include "../paint.h"
 
@@ -135,7 +135,7 @@ void along_the_roof(const Spot& s, const RoofShape& r, const char* roof, uint64_
         const vec3 middle(p.x, y - 0.03f, z), wall_at(p.x, 0, p.y * (r.deep / 2 + run - 0.52f));
         stand("downpipe", downpipe_top(), s.place(middle, turns));
         const vec2 g = s.ground({wall_at.x, wall_at.z});
-        const float ground = mesh_height(g) - s.at.y, from = ground + 1.0f, to = middle.y - 0.77f;
+        const float ground = floor_height(g) - s.at.y, from = ground + 1.0f, to = middle.y - 0.77f;
         stand("downpipe", downpipe(), s.place({wall_at.x, from, wall_at.z}, turns, {1, to - from, 1}));
         stand("downpipe", downpipe_foot(), s.place({wall_at.x, ground, wall_at.z}, turns));
     }

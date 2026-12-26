@@ -49,7 +49,7 @@ Its ways are more than drawing: gravel stays bare where wheels and boots go, and
 
 **Fine where people walk.** As in the [open land](04-open-land.md), fineness goes by ways and not by the camera, and the road and one yard are ways now. Within six metres grass is laid in squares of one metre; beyond, in squares of two, four or eight, thinner and with wider blades. Here one finds out what the smallest squares cost: each is an object for the card, and a hamlet full of edges is full of small squares. A size of two metres between those of one and four took 3,500 of them away.
 
-**Things that hang.** Wind lets everything lean that stands: the higher, the further. Washing stands on its head. Its upper edge is held, and its lower edge goes along. So a piece of cloth is a plant that grows downwards, and the pass that leans plants needs one line for it: the axis points down, and the wind goes by how long it is, not by its sign. It swings after the gust like a pendulum of 1.3 metres, later than the grass and earlier than a lime ([Wind over land](../06-moving-worlds/09-wind-over-land.md)).
+**Things that hang.** Wind lets everything lean that stands: the higher, the further. Washing stands on its head. Its upper edge is held, and its lower edge goes along. So a piece of cloth is a plant that grows downwards, and the pass that leans plants needs one line for it: the axis points down, and the wind goes by how long it is, not by its sign. It swings after the gust like a pendulum of 1.3 metres, later than the grass and earlier than a lime ([Wind over land](../06-moving-worlds/10-wind-over-land.md)).
 
 {{figure: figures/07-hamlet-square.png}}
 

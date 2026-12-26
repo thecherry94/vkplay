@@ -70,8 +70,8 @@ The ground under a town:
 
 **Lists that are wrong.** `world_file` reads broken ones: words that are no numbers, places too far away, a first place that is not the middle, files that are not there. Each is refused with the line it stands in. It also joins small models and asks of each part whether it stands where it should, with the material and the picture that it has in its own file.
 
-**The edge.** Nobody can look at each metre of it after every change, so `check_world` does. It sends rays straight down, every five centimetres along the way out and every ten along 164 metres of the edge, and asks how high the ground is. From the street to the road no step is higher than 11 mm. Along the edge none is higher than 17 mm. The gravel reaches 6.0 metres into the
-meadow, 1.5 more or less. Then the program damages the scene in five ways: a road that has sunk by 6 cm, no gravel, gravel with a straight border, a stone in the way, kerbs that end as if sawn off. Each must be noticed.
+**The edge.** Nobody can look at each metre of it after every change, so `check_world` does. It sends rays straight down, every five centimetres along the way out and every ten along 164 metres of the edge, and asks how high the ground is. From the street to the road no step is higher than 11 mm. Along the edge none is higher than 25 mm, and that is the end of a path that people have trodden. The gravel reaches 6.0 metres into the
+meadow, 1.5 more or less. Then the program damages the scene in five ways: a road that has sunk by 6 cm, no gravel, gravel with a straight border, a stone in the way, kerbs that end as if sawn off. Each must be noticed. What stands there since then has checks and damages of its own, in the [next chapter](08-where-a-town-ends.md).
 
 **Nothing else has changed.** With the places for a town left out, `make_land` writes the same bytes as before, and `make_town` the same town.
 

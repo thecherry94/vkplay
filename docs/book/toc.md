@@ -113,7 +113,8 @@
 6. [A street full of people](06-moving-worlds/06-a-street-full-of-people.md)
 7. [Faces that live](06-moving-worlds/07-faces.md)
 8. [Clothes with folds](06-moving-worlds/08-clothes-with-folds.md)
-9. [Wind over land](06-moving-worlds/09-wind-over-land.md)
+9. [Somebody in the way](06-moving-worlds/09-somebody-in-the-way.md)
+10. [Wind over land](06-moving-worlds/10-wind-over-land.md)
 
 ## Part 7 — Large worlds
 
@@ -126,7 +127,8 @@
 5. [Lighter triangles](07-large-worlds/05-lighter-triangles.md)
 6. [A hamlet one can walk into](07-large-worlds/06-a-hamlet.md)
 7. [A world out of several files](07-large-worlds/07-a-world-out-of-several-files.md)
-8. [Small things](07-large-worlds/08-small-things.md)
+8. [Where a town ends](07-large-worlds/08-where-a-town-ends.md)
+9. [Small things](07-large-worlds/09-small-things.md)
 
 ## Part 8 — The sky
 
