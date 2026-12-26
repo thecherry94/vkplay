@@ -192,6 +192,7 @@ private:
     Gpu* gpu_ = nullptr;
     std::unique_ptr<Opening> opening_;        // until the first `resize` has made what depends on it
     std::optional<TextureStream> stream_;     // textures that get finer while somebody walks
+    bool all_there_ = false;                  // for the first time; said once
     std::optional<TextureFinisher> finisher_; // goes on while frames are drawn
     CameraPose start_;
 
@@ -326,6 +327,9 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     if (opening.streams && !stream_.emplace().create(gpu, streamed_model(data, model_),
                                                       {.cache = opening.textures, .memory = static_cast<uint64_t>(settings_.texture_memory) << 20, .mistake = static_cast<uint32_t>(settings_.mistake), .film = !init.interactive && settings_.stream == 2, .patient = !init.interactive && settings_.stream != 2})) {
         return false;
+    }
+    if (stream_) {
+        log_info("textures by distance: on, {} MiB if all were there, {} at most", textures_as_a_whole(data) >> 20, settings_.texture_memory);
     }
     opening.laps.lap("upload and sky");
     for (const ModelDraw& draw : model_.draws) placed_triangles_ += draw.index_count / 3;
@@ -562,6 +566,10 @@ void ModelScene::fetch_textures(const SceneFrame& output)
     if (finisher_ && stream_->patient() && since_cut_ == 2) finisher_->wait();
     stream_->frame(*gpu_, output.cmd, output.slot, output.index, table_, model_.textures, model_.materials,
                    {.eye = eye, .moves = moves, .ahead = -glm::vec3(output.view[0][2], output.view[1][2], output.view[2][2]), .pixels = pixels, .seconds = output.dt, .draws = model_.draws, .first_moving = moving_.first_instance});
+    if (!all_there_ && stream_->facts().opened > 0) {
+        all_there_ = true;
+        log_info("textures by distance: all that is wanted here has arrived after {:.1f} s", stream_->facts().opened);
+    }
     gpu_timer_end(output.timers, output.cmd, timer);
 }
 

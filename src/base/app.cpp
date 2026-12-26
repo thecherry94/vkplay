@@ -415,7 +415,7 @@ void write_trace(App& app, double now, float dt, const FlyInput& input, glm::vec
     if (!app.trace.is_open()) return;
     const CameraPose& c = app.camera;
     app.trace << std::format("{:.6f},{:.6f},{},{},{:.4f},{:.4f},{},{},{},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f}\n", now, dt, app.mouse_events, app.looking ? 1 : 0, looked.x, looked.y,
-                             input.move.x, input.move.y, input.move.z, c.position.x, c.position.y, c.position.z, c.yaw, c.pitch);
+                             input.move.x, input.move.y, input.move.z, c.position.x, c.position.y, c.position.z, c.yaw, c.pitch) << std::flush;      // somebody may be reading along (tests/press_keys.py)
 }
 
 // --path, --flight and --walk without a window: puts the camera where it belongs in this frame.

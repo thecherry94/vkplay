@@ -123,8 +123,11 @@ void TextureStream::say_if_slow(uint64_t number)
     const int64_t now = microseconds(), took = now - std::exchange(frame_before_, now);
     int64_t longest[Nothing];
     for (int i = 0; i < Nothing; ++i) longest[i] = longest_[i].exchange(0);
-    if (took < (settings_.film ? kSlowMeasured : kSlowFrame) || took == now || number == 0 || slow_frames_++ >= kSlowFramesSaid) return;
+    if (took < (settings_.film ? kSlowMeasured : kSlowFrame) || took == now || number == 0 || slow_frames_ >= kSlowFramesSaid) return;
     for (const AtWork& w : at_work_) if (const int what = w.what; what != Nothing) longest[what] = std::max(longest[what], now - w.since);
+    // Whoever measures wants to hear of all. Else only of those in which the threads were at something long: the others have nothing to do with textures.
+    if (!settings_.film && *std::ranges::max_element(longest) < kSlowFrame / 3) return;
+    ++slow_frames_;
     const auto ms = [&](Doing what) { return static_cast<double>(longest[what]) / 1000; };
     log_info("frame {} took {:.1f} ms by the clock. Of the threads for textures the longest things then: thinking {:.1f} ms, reading {:.1f}, making an image {:.1f}, giving memory back {:.1f}", number - 1,
              static_cast<double>(took) / 1000, ms(Thinks), ms(Reads), ms(MakesImage), ms(GivesBack));
