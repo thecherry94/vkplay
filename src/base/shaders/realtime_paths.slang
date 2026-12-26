@@ -8,6 +8,8 @@
 // Set 0 is the texture table, set 1 the G-buffer and what is declared here.
 import aged;
 import clear;
+import surface_mark;
+import roundness;
 import cloud_shade;
 import environment;
 import gbuffer;
@@ -435,7 +437,7 @@ float3 limited(Frame f, float3 light)
     return most > 0 && brightest > most ? light * (most / brightest) : light;
 }
 
-bool shows_clear(Frame f, uint2 pixel) { return has(f, kClearInShader) && hdr_image[pixel].a >= kClearMark; }
+bool shows_clear(Frame f, uint2 pixel) { return has(f, kClearInShader) && read_mark(hdr_image[pixel].a).kind == kClearBody; }
 bool behind_pane(Frame f, uint2 pixel) { return has(f, kPanesInShader) && pane_image[pixel].a > 0; }
 
 // book-begin: signals
@@ -476,8 +478,9 @@ void trace_pixel(uint3 id)
     float sun = 0;
     // On which side of a leaf it stands does not matter to the ray, only where that begins.
     const float sun_side = leaf.share > 0 && f->paths.options.z != kLeafSunBefore && dot(g.geometric_normal, to_sun) < 0 ? -1 : 1;
-    if (sun_shines(f->paths.shade, f->paths.sun_light.rgb) && sun_side * dot(g.geometric_normal, to_sun) > 0) {
-        const float3 origin = g.position + g.geometric_normal * (sun_side * offset);
+    const float lifted = lifted_for_sun(g, read_mark(hdr_image[pixel].a), to_sun, f->paths.options.z);       // never a leaf
+    if (sun_shines(f->paths.shade, f->paths.sun_light.rgb) && (sun_side * dot(g.geometric_normal, to_sun) > 0 || lifted > 0)) {
+        const float3 origin = g.position + g.geometric_normal * (sun_side * offset + lifted);
         float blocked_at;
         if (has(f, kPanesInShader)) {
             // There is one number per pixel for how much, and the filter smooths
@@ -658,8 +661,9 @@ void show_in_mirror(Frame f, uint2 pixel, Mirror mirror, inout Random random, in
     const float height = dot(p.surface.n, to_sun);
     float3 direct = p.emission;
     const bool lit = f->paths.options.x > 1;    // else this surface is one too many
-    if (lit && sun_shines(f->paths.shade, f->paths.sun_light.rgb) && height > 0 && dot(p.geometric_normal, to_sun) > 0) {
-        const float3 arrives = reaching(f, leaving, to_sun, 1e9, gave_up);
+    if (lit && sun_shines(f->paths.shade, f->paths.sun_light.rgb) && height > 0) {
+        const float lifted = lifted_for_sun(scene, p, to_sun, origin, f->paths.options.z);
+        const float3 arrives = lifted > 0 || dot(p.geometric_normal, to_sun) > 0 ? reaching(f, leaving + p.geometric_normal * lifted, to_sun, 1e9, gave_up) : float3(0);
         if (any(arrives > 0)) direct += brdf(p.surface, back, to_sun) * sunlight_on(f->paths.shade, f->paths.sun_light.rgb, p.position) * height * arrives * counts;
     }
     direct = direct * tints + mirror.glint;
@@ -772,7 +776,7 @@ void cs_find_panes(uint3 id : SV_DispatchThreadID)
     if (seen.nearest.found) {
         const float left = f->paths.options.z == kPassesAll ? 1 : 1 - seen.mirrors;
         pane_image[pixel] = float4(seen.tints * left, max(seen.mirrors, 1e-4));
-        if (shows_clear(f, pixel)) hdr_image[pixel] = float4(float3(0), floor(hdr_image[pixel].a) + kBehindWindow);
+        if (shows_clear(f, pixel)) hdr_image[pixel] = float4(float3(0), write_mark(kClearBody, read_mark(hdr_image[pixel].a).material, 0, true));
     }
     if (gave_up > 0) add_to(&f->paths.counters->gave_up, gave_up);
 }

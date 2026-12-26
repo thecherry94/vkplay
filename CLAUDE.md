@@ -297,7 +297,12 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - **Lamps by day** (book, "Choosing lamps"): real-time paths ask seldom, 1 in 16 at least, for a lamp where all lamps together bring next to nothing beside daylight (`light_noticed`, `asks_for_lamp`), and what is found counts as many times more. `--set rt_seldom_lamps` (1; 0 always, more: seldom at brighter places). By night nothing changes, not a bit. Mistake 851. Tests: `realtime_*_seldom*`.
 - **Wind over land** (book, "Wind over land"): `--set wind=1`, `breeze` (0.8) how hard. `"extras": {"sways": x}` at a node: it leans; `{"windy": 1}` (grass), 2 (tree) or 3 (conifer) at a mesh: it is bent once for all its places (`sway.*`, `gust.slang`, `sway.slang`, `bend.slang`), half of the triangles in each frame
   (`wind_turns`). Swaying instances stand between those that rest and those that move. Leaves of a tree turn on their stalks: each must begin with the end of its stalk, then its tip (`leaf_corners`); trunks and boughs follow a gust later (`swing_at`). Where nothing but the wind moves things, the top level is only refitted. Mistakes 530-535, 700-703. Tests: `sway`, `wind_gpu_*`, `wind_cats_*` (with things that have joints). Their structures are built once and then only refitted (`accel_bend_work`). The gust of `wind.*` (lane) is another one.
-- **Light through leaves, things without a skin** (book, "Light through leaves"): `KHR_materials_diffuse_transmission` and `KHR_materials_specular` with factor 0 in the glTF file (`leaves.slang`, `leaf_side` in `pbr.slang`), in all renderers. In the G-buffer the HDR image's alpha is -1 - material there; ask only where a surface is. Mistakes 536-539. Thin cloth is the same: `thin(material, share)` in `tools/model_file.h`, 0.25 to 0.35 (umbrellas, awnings, washing); the scene checks know which names must have it (`check_cloth`, `--catch lids`, `ghost`).
+- **Light through leaves, things without a skin** (book, "Light through leaves"): `KHR_materials_diffuse_transmission` and `KHR_materials_specular` with factor 0 in the glTF file (`leaves.slang`, `leaf_side` in `pbr.slang`), in all renderers. Mistakes 536-539. Thin cloth is the same: `thin(material, share)` in `tools/model_file.h`, 0.25 to 0.35 (umbrellas, awnings, washing); the scene checks know which names must have it (`check_cloth`, `--catch lids`, `ghost`).
+- **Round things from few triangles** (book, same title; `roundness.*`, `find_rise.*`): on coarse meshes that the sun grazes, its rays start from the smooth surface that the corner normals describe, in all renderers. Only rays to the sun; nothing where the sun stands 30 degrees above the triangle or a corner
+  leans by 45. Which meshes are coarse is decided once when a scene is loaded (`is_coarse`: over a quarter of it 0.75 mm higher; a line in the log; `test_roundness look <file.gltf>` prints the heights); a scene without one, and a night without a sun, do not start the pass; `round=0`, set from the start, switches all of it off. In real time surfaces after a bounce stay as they were.
+  Corners and normals come from the vertices of this frame, never from the table of triangles. Mistakes 780-785, 21 of the reference on the processor. Tests: `roundness_on_cpu`, `reference_exact_round*`, reference scene `round`, `waiting_gpu_round_*`. Normals that do not belong to the shape, as our people have since their folds, keep small dark
+  pieces.
+- **The fourth number of the HDR image** says between the G-buffer and the light what kind of surface a pixel shows: ordinary, coarse, a leaf or something bare, glass. Written and read by `surface_mark.slang` alone; ask only where a surface is. Test: `roundness_on_cpu`.
 - **Air before far things** (book, "Air before the hills"): always with `time_of_day`, off with `--set air=0` (`air_near.slang`); `haze` is how much; it lies under the same clouds as the sky (`open` in `air_near`). Mistakes 540, 541, 543, 683.
 - **Shadows of clouds on the land** (book, "Clouds in the picture of the sky"): `--set cloud_shadows=1` (off; on in `show land`), a map from above, 0.1 ms (`clouds_shade`, `cloud_shade.slang`). Without it the sun is everywhere as bright as for the camera. Mistake 542.
 - `scripts/dev.sh gpu cmake -DBASE=build/before -P scripts/same-frames.cmake`: the same question for the whole renderer on the card, Ray Reconstruction, people, open land and settings that change on the way included; 20 short runs, two minutes. Before the
@@ -631,6 +636,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/pane_drops.*`, `pane_water.slang`, `drips.*` | Rain on window panes; water that drips from edges |
 | `src/base/rain_rooms.*` | Which squares under a roof a gust can reach; used once, by `rain_map_build` |
 | `src/base/ages.*`, `ages_data.h`, `aged.slang` | What age does to surfaces: the ground along the foot of things, marks in a grid, the look |
+| `src/base/roundness.*`, `roundness.slang`, `find_rise.*`, `surface_mark.slang` | Round things from few triangles: how far the smooth surface lies above, which meshes need it, the pass that notes it for the light; what the marks of the G-buffer mean |
 | `src/base/shaders/wet.slang` | What rain makes of a surface; where it is wet comes from `rain_map.*` (height, distance to the edge of a roof, distance to a kerb) |
 | `tools/run/`, `tools/films/showreel.py` | One program on the card at a time, all tests in two commands; the film of our scenes |
 | `src/base/ui.*` | Dear ImGui: setup, the base panel, drawing over the scene |
@@ -745,7 +751,7 @@ From the real-time paths (step 5):
 
 From step 3:
 
-- Coarse meshes show a faceted edge where light turns to shadow.
+- Lamps, the sky, surfaces after a bounce and what one sees through solid glass or mirrored in water still take coarse meshes for what their triangles are; nobody has seen it.
 - Soft shadows are grainy with few rays (denoising: step 5).
 - Masked parts read the finest texture level along rays, the rasterizer a
   filtered one: leaf edges differ slightly.

@@ -155,7 +155,7 @@ float3 light_at(SceneRef scene, LightTriangle t, float2 bary)
     const float3 weights = float3(1 - bary.x - bary.y, bary);
     float2 uv = 0;
     for (uint i = 0; i < 3; ++i) uv += weights[i] * load_uv(scene, t.instance, 3 * t.triangle + i);
-    const Material m = load_material(scene.materials + (scene.instances[t.instance].material_flags & 0xffffff));
+    const Material m = load_material(scene.materials + material_of(scene.instances[t.instance].material_flags));
     if (m.params.w > 0 && m.base_color.a * sample_finest(m.textures.x, uv).a < m.params.w) return 0;
     return m.emissive_metallic.rgb * sample_finest(m.more.x, uv).rgb;
 }

@@ -647,6 +647,31 @@ void add_clear_probes(ExactScene& scene, const std::string& which)
 }
 // book-end: clear-probes
 
+// book-begin: round-probes
+// A pillar with eight sides, shaded as if it were round, in the sun and nothing else. Nothing of it can throw a shadow on anything else, so its light is
+// that of a round one: it follows the blended normal, down to nothing where that turns away from the sun. The sun stands 10 degrees behind the first
+// side and 10 before the opposite one: there a ray that started from the flat side would find nothing, and here it must not find too much.
+void add_round_probes(ExactScene& scene)
+{
+    scene.settings.sun_light = {3.0, 2.88, 2.7};
+    scene.settings.bounces = 1;
+    const dvec3 sun = to_sun(scene.settings);
+    const Look look = {{0.5, 0.4, 0.3}, 0.0, 0.6, scene.settings.material.lambert};
+    const auto facing = [](double degrees) { return dvec3(std::sin(glm::radians(degrees)), 0.0, std::cos(glm::radians(degrees))); };
+    for (const double side : {100.0, -80.0}) {              // which way it looks, counted from the sun
+        for (const double leans : {-21.0, -15.0, -11.0, -5.0, 4.0, 12.0, 20.0}) {
+            const double u = 0.5 + 0.5 * std::tan(glm::radians(leans)) / std::tan(glm::radians(22.5));     // the normals are blended along a straight line
+            const double from = scene.settings.sun_azimuth + side;
+            const dvec3 at = dvec3(100.0, 0.9 + 0.013 * leans, 0.0) + glm::mix(facing(from - 22.5), facing(from + 22.5), u) * 0.5, n = facing(from + leans);
+            const dvec3 v = glm::normalize(facing(from + 14.0) + dvec3(0.0, 0.2, 0.0));
+            const double height = glm::dot(n, sun);
+            const dvec3 light = height > 0.0 ? brdf_by_angles(look, glm::dot(n, v), height, glm::dot(v, sun)) * scene.settings.sun_light * height : dvec3(0.0);
+            scene.probes.push_back({std::format("side at {}, normal at {}", side, side + leans), at + v * 2.0, -v, light, 5e-4});       // the file keeps 24 bits of each number, and near the edge that is so much
+        }
+    }
+}
+// book-end: round-probes
+
 // book-begin: leaf-probes
 // The skin of a leaf mirrors on its own side only, so light that has come through is the difference between a surface of that colour and a black one.
 void add_leaf_probes(ExactScene& scene, const std::string& which)
@@ -687,7 +712,7 @@ const std::vector<std::string> kExactScenes = {"floor",          "floor_uniform"
                                                "sphere_lambert", "squares",       "squares_lambert", "mirror",
                                                "panes_sun",      "panes_wall",    "panes_white",     "panes_lamp",
                                                "clear_slab",     "clear_white",   "clear_glow",      "clear_pool_lambert", "clear_sun_lambert",
-                                               "leaves_sun",     "leaves_white"};
+                                               "leaves_sun",     "leaves_white",  "round",           "round_lambert"};
 
 bool exact_scene(const std::string& name, ExactScene& out)
 {
@@ -717,6 +742,8 @@ bool exact_scene(const std::string& name, ExactScene& out)
         add_pane_probes(out, name.substr(6));
     } else if (out.file == "leaves") {
         add_leaf_probes(out, name.substr(7));
+    } else if (out.file == "round") {
+        add_round_probes(out);
     } else if (out.file == "clear") {
         add_clear_probes(out, name.substr(6));
     } else {

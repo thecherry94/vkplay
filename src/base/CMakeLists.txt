@@ -74,6 +74,7 @@ add_library(vkplay_base STATIC
     rain.cpp
     rain_map.cpp
     ages.cpp
+    roundness.cpp find_rise.cpp
     drips.cpp
     pane_drops.cpp
     panes.cpp
@@ -263,6 +264,11 @@ vkplay_shader_on_cpu(test_ages tests/aged_probe.slang cs_aged)
 add_test(NAME ages_on_cpu COMMAND test_ages)
 set_tests_properties(ages_on_cpu PROPERTIES TIMEOUT 120)
 
+add_executable(test_roundness tests/test_roundness.cpp)
+target_link_libraries(test_roundness PRIVATE vkplay_base)
+vkplay_shader_on_cpu(test_roundness tests/roundness_probe.slang ask_rise ask_mark)
+add_test(NAME roundness_on_cpu COMMAND test_roundness)
+
 add_executable(test_drips tests/test_drips.cpp)
 target_link_libraries(test_drips PRIVATE vkplay_base)
 add_test(NAME drips COMMAND test_drips ${CMAKE_SOURCE_DIR}/assets/models)
@@ -308,7 +314,7 @@ add_subdirectory(tests/particles)
 
 # Shaders the foundation itself draws with.
 vkplay_compile_shaders(base_shaders shaders/first.slang shaders/tonemap.slang shaders/pathtrace.slang shaders/pathfast.slang shaders/sky_motion.slang
-    shaders/taa.slang shaders/guides.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
+    shaders/taa.slang shaders/guides.slang shaders/find_rise.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
     shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/local_tone.slang shaders/fog.slang shaders/steam.slang shaders/rain.slang shaders/rings_after.slang shaders/pane_drops.slang
     shaders/skin.slang shaders/sway.slang shaders/bend.slang shaders/moving_shadows.slang shaders/particles.slang shaders/flames_shared.slang shaders/day_sky.slang shaders/clouds.slang
     shaders/water_light.slang shaders/clear_paths.slang shaders/guides_clear.slang shaders/world_rays.slang)

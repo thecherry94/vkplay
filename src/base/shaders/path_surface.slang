@@ -10,6 +10,7 @@ import pbr;
 import rain_data;
 import rain_rings;
 import raytrace;
+import roundness;
 import scene_data;
 import wet;
 
@@ -20,6 +21,7 @@ public struct PathSurface {
     public float3 emission;
     public WetPlace wet;                // only if asked for
     public Leaf leaf;
+    public uint instance, triangle;     // where it is, for lifted_for_sun
 };
 
 // Puddles are painted into a material as places without roughness. Its mean over
@@ -117,10 +119,20 @@ public PathSurface surface_in_cone(SceneRef scene, Hit hit, float3 origin, float
     p.surface.n = n;
     p.surface.finish = m.finish;
     p.leaf = m.leaf;
+    p.instance = hit.instance;
+    p.triangle = hit.triangle;
     p.emission = m.emissive_metallic.rgb * sample_level(m.more.x, uv, cones ? cone_level(level, sizes, 3) : 0).rgb;
     return p;
 }
 // book-end: hit-surface
+
+// How much further along its triangle's normal than any other ray the one to the sun starts, metres (roundness.slang). The sun may be seen from there
+// although it stands behind the triangle.
+public float lifted_for_sun(SceneRef scene, PathSurface p, float3 to_sun, float3 seen_from, uint mistake)
+{
+    if (!sun_grazes(p.geometric_normal, p.surface.n, to_sun, mistake)) return 0;
+    return rise_towards(rise_at(scene, p.instance, p.triangle, p.position, p.geometric_normal, seen_from, mistake), p.geometric_normal, to_sun, mistake);
+}
 
 // What the years have made of it, before the rain. surface_at must have been asked for the place (kWetCloseBy).
 public void age_on(inout PathSurface p, AgeRef age, uint number, float3 direction) { aged(p.surface, age, number, p.wet); }
@@ -232,6 +244,8 @@ public PathSurface compact_surface(SceneRef scene, CompactTriangle* triangles, u
     p.surface.n = n;
     p.surface.finish = m.finish;
     p.leaf = m.leaf;
+    p.instance = hit.instance;
+    p.triangle = hit.triangle;
     p.emission = 0;
     if (any(m.emissive_metallic.rgb > 0)) {
         p.emission = m.emissive_metallic.rgb * sample_level(m.more.x, c.uv, cone_level(level, sizes, 3)).rgb;

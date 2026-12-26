@@ -41,7 +41,8 @@ SceneRules scene_rules(Mistake m)
             .panes_block = m == Mistake::PanesBlockTheSun,
             .straight_on = m == Mistake::StraightThrough,
             .no_absorption = m == Mistake::NoAbsorption,
-            .radiance_kept = m == Mistake::RadianceKept};
+            .radiance_kept = m == Mistake::RadianceKept,
+            .nothing_round = m == Mistake::NothingRound};
 }
 
 // What stays the same for all paths.
@@ -148,9 +149,9 @@ dvec3 radiance(const Job& job, dvec3 origin, dvec3 direction, Random& random)
             sun = glm::normalize(sun + r * (std::cos(phi) * x + std::sin(phi) * y));
         }
         const bool behind = s.leaf > 0.0 && glm::dot(p.plane_normal, sun) < 0.0;      // a leaf is lit from both sides
-        const double sun_side = behind ? -1.0 : 1.0;
-        if (sun_side * glm::dot(p.plane_normal, sun) > 0.0 && sun_side * glm::dot(s.n, sun) > 0.0 && set.sun_light != dvec3(0.0)) {
-            const dvec3 arriving = set.mistake == Mistake::SunNotBlocked ? dvec3(1.0) : light_through(job.scene, p.position, sun, job.rules);
+        dvec3 start;
+        if ((sun_start(job.scene, hit, p, sun, job.rules, start) || behind) && (behind ? -1.0 : 1.0) * glm::dot(s.n, sun) > 0.0 && set.sun_light != dvec3(0.0)) {
+            const dvec3 arriving = set.mistake == Mistake::SunNotBlocked ? dvec3(1.0) : light_through(job.scene, start, sun, job.rules);
             const double cosine = set.mistake == Mistake::MissingCosine ? 1.0 : std::abs(glm::dot(s.n, sun));
             const double times = set.mistake == Mistake::SunTwice ? 2.0 : 1.0;
             light += throughput * brdf(s, v, sun, job.material) * set.sun_light * arriving * (cosine * times);
@@ -237,7 +238,7 @@ const char* mistake_name(Mistake mistake)
         "colour squared", "one bounce too few", "sky from below",     "back not flipped",         "sun not blocked",
         "no normal map",  "holes filled",       "roughness not squared", "at most 16 bounces",
         "a pane of one face", "panes block the sun", "straight through clear bodies", "no absorption", "radiance kept",
-        "leaves let no light through", "and do not colour it",
+        "leaves let no light through", "and do not colour it", "nothing is round",
     };
     static_assert(std::size(kNames) == size_t(Mistake::Count));
     return kNames[size_t(mistake)];

@@ -2,6 +2,7 @@
 
 #include "base/compact_triangles.h"
 #include "base/log.h"
+#include "base/roundness.h"
 #include "base/upload.h"
 
 #include <glm/gtc/packing.hpp>
@@ -189,7 +190,7 @@ GpuInstance gpu_instance(const ModelData& data, const PackedVertices& packed, co
         .first_index = p.first_index,
         .first_vertex = p.first_vertex,
         .first_attribute = part.first_attribute,
-        .material_flags = p.material | flags << 24,
+        .material_flags = p.material | (is_coarse(data, instance) ? kCoarseMesh : 0u) | flags << 24,
         .uv_offset = part.uv_offset,
         .uv_step = part.uv_step,
     };
@@ -200,7 +201,7 @@ std::string scene_data_problem(const ModelData& data, const PackedVertices& pack
                                const std::vector<GpuInstance>& instances, uint32_t texture_count)
 {
     if (std::string problem = vertices_problem(data, packed); !problem.empty()) return problem;
-    if (materials.size() != data.materials.size() || materials.size() > (1u << 24)) return "materials are missing or too many";
+    if (materials.size() != data.materials.size() || materials.size() > kCoarseMesh) return "materials are missing or too many";
     for (size_t i = 0; i < materials.size(); ++i) {
         const GpuMaterial& m = materials[i];
         for (uint16_t texture : {m.tex_base_color, m.tex_metal_rough, m.tex_normal, m.tex_occlusion, m.tex_emissive}) {
@@ -219,7 +220,7 @@ std::string scene_data_problem(const ModelData& data, const PackedVertices& pack
             return bad("points at another object's vertices");
         }
         if (((s.material_flags >> 24 & kInstanceWideUv) != 0) != part.wide_uv) return bad("a wrong size of its vertices");
-        if ((s.material_flags & 0xffffff) >= materials.size()) return bad("a material that does not exist");
+        if ((s.material_flags & (kCoarseMesh - 1)) >= materials.size()) return bad("a material that does not exist");
     }
     return {};
 }

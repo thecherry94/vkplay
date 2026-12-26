@@ -1,5 +1,7 @@
 #include "base/reference/scene.h"
 
+#include "base/roundness.h"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -175,9 +177,11 @@ void scene_from_model(const ModelData& model, Scene& out)
         const double det = glm::determinant(linear);
         if (det == 0.0) continue;   // squashed flat
         const glm::dmat3 normal = glm::transpose(glm::inverse(linear));
+        const bool coarse = is_coarse(model, instance);
         for (uint32_t i = 0; i + 2 < p.index_count; i += 3) {
             Triangle t;
             t.material = p.material;
+            t.coarse = coarse;
             for (uint32_t k = 0; k < 3; ++k) {
                 const ModelVertex& v = model.vertices[p.first_vertex + model.indices[p.first_index + i + k]];
                 // glTF 2.0: the bitangent is the cross product of normal and
@@ -238,6 +242,26 @@ dvec3 light_through(const Scene& scene, dvec3 origin, dvec3 direction, const Sce
     }
     return dvec3(0.0);
 }
+
+// book-begin: sun-start
+bool sun_start(const Scene& scene, const Hit& hit, const SurfacePoint& p, dvec3 to_sun, const SceneRules& rules, dvec3& start)
+{
+    const Triangle& t = scene.triangles[hit.triangle];
+    const double height = glm::dot(p.plane_normal, to_sun);
+    start = p.position;
+    if (t.coarse && !rules.nothing_round && height > -std::sqrt(0.5) && height < 0.5) {
+        dvec3 corners[3], normals[3], sum(0.0);
+        for (int i = 0; i < 3; ++i) corners[i] = t.corners[i].position - p.position, sum += t.corners[i].normal;
+        for (int i = 0; i < 3; ++i) normals[i] = glm::dot(sum, p.plane_normal) < 0.0 ? -t.corners[i].normal : t.corners[i].normal;
+        const double rise = round_rise(corners, normals, p.plane_normal);
+        if (rise > kLeastRise) {
+            start += p.plane_normal * round_rise_towards(rise, height);
+            return true;
+        }
+    }
+    return height > 0.0;
+}
+// book-end: sun-start
 
 // book-begin: surface
 SurfacePoint surface_at(const Scene& scene, const Hit& hit, dvec3 origin, dvec3 direction, const SceneRules& rules)

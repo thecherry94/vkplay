@@ -8,6 +8,7 @@
 // Set 0 is the texture table, set 1 that of realtime_paths.slang.
 import cloud_shade;
 import clear;
+import surface_mark;
 import environment;
 import gbuffer;
 import glass;
@@ -48,7 +49,7 @@ bool never()        // on the processor the features are not here but in the fra
     default: return pipeline_features == 0;
     }
 }
-bool somebody_elses(Frame f, float marked, GSurface g)
+bool somebody_elses(Frame f, SurfaceMark mark, GSurface g)
 {
     __target_switch
     {
@@ -58,7 +59,7 @@ bool somebody_elses(Frame f, float marked, GSurface g)
         // court reaches 5 mm further than its walls, and a pixel that is in the pool for one and not for the other is lit by nobody.
         if (!has_pool(f->paths)) return pool_alone(f);
         if (f->paths.options.z == kOwnedByPlace) return on_pool(f->paths.water, g.geometric_normal, g.position) != pool_alone(f);
-        return (f->paths.water.churn.z == marked_material(marked) + 1) != pool_alone(f);
+        return (f->paths.water.churn.z == mark.material + 1) != pool_alone(f);
     }
 }
 // book-end: pool-alone
@@ -111,7 +112,7 @@ Behind look_into(Frame f, float3 origin, float3 direction, float3 n, float3 geom
         // bright as what it keeps out. Only where all light is thrown back the ray goes that way.
         const PathSurface p = surface_at(scene, b.hit, b.direction);
         if (b.hit.front) {
-            m = load_material(scene.materials + (scene.instances[b.hit.instance].material_flags & 0xffffff));
+            m = load_material(scene.materials + material_of(scene.instances[b.hit.instance].material_flags));
             index = max(-m.emissive_metallic.a, 1);
         }
         const float ratio = b.hit.front ? 1 / index : index;
@@ -166,7 +167,8 @@ Thing thing_at(Frame f, Hit hit, float3 origin, float3 direction, Cone cone, out
 }
 
 // book-begin: sun-on-thing
-// The sun on what is seen. in_water: it lies in the pool, and the light has come down through waves.
+// The sun on what is seen, coarse things as their triangles are: to ask for the smooth surface (roundness.slang) would take 68 bytes more than this pass
+// has room for. in_water: it lies in the pool, and the light has come down through waves.
 float3 sun_on(Frame f, Thing t, float3 to_sun, inout uint gave_up)
 {
     if (!sun_shines(f->paths.shade, f->paths.sun_light.rgb) || to_sun.y <= 0) return 0;
@@ -268,10 +270,10 @@ void trace_clear(uint3 id)
     Frame f = whole_frame;
     uint2 pixel;
     if (!in_area(id, pixel)) return;
-    const float marked = hdr_image[pixel].a;
-    if (!(marked >= kClearMark)) return;            // clear.slang
+    const SurfaceMark mark = read_mark(hdr_image[pixel].a);
+    if (mark.kind != kClearBody) return;
     const GSurface g = load_surface(pixel, f->paths.view);
-    if (!g.exists || somebody_elses(f, marked, g)) return;
+    if (!g.exists || somebody_elses(f, mark, g)) return;
     // Never done: this program is only made with features. But the validation layers judge by file, not by entry point, whether an
     // image is written: realtime_paths.slang has a line that marks window panes in this one, so they took cs_paths, which only
     // reads it, for a writer and this for a reader who does not wait. With a line like this here as well they are content.
@@ -281,14 +283,14 @@ void trace_clear(uint3 id)
     const float3 origin = g.position + g.geometric_normal * leaving_offset(g.position, eye), to_sun = f->paths.to_sun.xyz;
     const float away = distance(g.position, eye);
     // Behind a window pane the images for mirrors belong to what the pane shows. All light goes into one then.
-    const bool behind_window = frac(marked) > 0;
+    const bool behind_window = mark.behind_window;
     Random random = mirror_random(f, pixel);
     uint gave_up = 0;
 
     // Foam lies on the water like a thin cloth: so much of it is white, and the rest is water. If chance decided which of
     // both a pixel shows, foam would look like salt.
     const float white = has_pool(f->paths) && on_pool(f->paths.water, g.geometric_normal, g.position) ? foam_at(f->paths.water, g.position.xz, mistake) : 0;
-    const float index = max(-load_material(f->paths.scene.materials + marked_material(marked)).emissive_metallic.a, 1);
+    const float index = max(-load_material(f->paths.scene.materials + mark.material).emissive_metallic.a, 1);
     const float thrown = face_share(dot(n, v), 1 / index, mistake), share = thrown * (1 - white);
 
     // First the thing behind the face, then the one it mirrors, then the foam on it. As a program they are one thing, a
@@ -306,7 +308,7 @@ void trace_clear(uint3 id)
         float3 from = origin, towards = 0, left = share, emission = 0;
         bool in_foam = i == 2, inside = false;
         if (i == 0) {
-            const Behind b = look_into(f, g.position, ray, n, g.geometric_normal, marked_material(marked), eye, random, gave_up);
+            const Behind b = look_into(f, g.position, ray, n, g.geometric_normal, mark.material, eye, random, gave_up);
             hit = b.hit;
             from = b.origin;
             towards = b.direction;
