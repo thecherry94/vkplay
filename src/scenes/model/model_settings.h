@@ -53,6 +53,7 @@ struct ModelSettings {
 
     int upscaler = 0;           // UpscalerKind
     int quality = 1;            // UpscalerQuality, for DLSS and Ray Reconstruction
+    uint32_t render_lines = 0;  // so many instead, whatever the size of the output; 0: as `quality` says
     float scale = 1.0f;         // render size / output size, for our own upscaler
     float mip_bias = 0.0f;      // on top of what the scale asks for
     int reflections = static_cast<int>(ReflectionGuide::ThroughMirrors);   // what Ray Reconstruction is told about mirrors

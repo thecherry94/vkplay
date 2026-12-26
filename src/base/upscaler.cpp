@@ -31,6 +31,13 @@ VkExtent2D upscaler_render_size(VkExtent2D output, UpscalerQuality quality)
     return {scaled(output.width), scaled(output.height)};
 }
 
+VkExtent2D upscaler_size_of_lines(VkExtent2D output, uint32_t lines)
+{
+    if (lines >= output.height) return output;
+    const double share = static_cast<double>(lines) / output.height;
+    return {std::max(static_cast<uint32_t>(std::lround(output.width * share)), 1u), std::max(lines, 1u)};
+}
+
 uint32_t upscaler_jitter_phases(VkExtent2D render, VkExtent2D output)
 {
     // Section 3.7.1.1: 8 * (target / render)^2, here as the ratio of areas.

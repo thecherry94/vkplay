@@ -25,10 +25,9 @@ void none_here(const char* upscaler, const std::string& why_not, bool& failed)
     failed = true;
 }
 
-// Sets one of NVIDIA's upscalers up for this output size and says at which
-// size to render. On false there is none here (`failed`), or not at this size.
+// Sets one of NVIDIA's upscalers up for this output size and says at which size to render. On false there is none here (`failed`), or not at this size.
 template <typename T>
-bool start(Gpu& gpu, std::unique_ptr<T>& upscaler, std::unique_ptr<T> (*create)(Gpu&, std::string&, bool), const char* name, bool& failed, int wanted,
+bool start(Gpu& gpu, std::unique_ptr<T>& upscaler, std::unique_ptr<T> (*create)(Gpu&, std::string&, bool), const char* name, bool& failed, const EnlargingWish& wish,
            VkExtent2D output, VkExtent2D& render)
 {
     if (!upscaler) {
@@ -39,11 +38,7 @@ bool start(Gpu& gpu, std::unique_ptr<T>& upscaler, std::unique_ptr<T> (*create)(
             return false;
         }
     }
-    const auto quality = static_cast<UpscalerQuality>(wanted);
-    const VkExtent2D size = upscaler->render_size(output, quality);
-    if (size.width == 0 || !upscaler->resize(size, output, quality)) return false;
-    render = size;
-    return true;
+    return upscaler_set_up(*upscaler, name, output, static_cast<UpscalerQuality>(wish.quality), wish.lines, render);
 }
 
 }   // namespace
@@ -65,10 +60,10 @@ void enlarging_destroy(Gpu& gpu, Enlarging& e)
 EnlargingWish enlarging_wanted(const Enlarging& e, const ModelSettings& settings, bool adding_up)
 {
     if (settings.upscaler == 0 || adding_up) return {};
-    if (settings.upscaler == 3 && !e.no_reconstruction) return {.kind = UpscalerKind::RayReconstruction, .quality = settings.quality, .paths = settings.path_tracing()};
+    if (settings.upscaler == 3 && !e.no_reconstruction) return {.kind = UpscalerKind::RayReconstruction, .quality = settings.quality, .lines = settings.render_lines, .paths = settings.path_tracing()};
     // Otherwise the reference collects samples of its own and stays untouched.
     if (settings.path_tracing()) return {};
-    if (settings.upscaler >= 2 && !e.no_dlss) return {.kind = UpscalerKind::Dlss, .quality = settings.quality};
+    if (settings.upscaler >= 2 && !e.no_dlss) return {.kind = UpscalerKind::Dlss, .quality = settings.quality, .lines = settings.render_lines};
     return {.kind = UpscalerKind::Taa, .scale = settings.scale};
 }
 
@@ -84,10 +79,10 @@ bool enlarging_resize(Gpu& gpu, Enlarging& e, const EnlargingWish& wish, VkExten
     e.kind = wish.kind;
     render = output;
     if (e.kind == UpscalerKind::RayReconstruction &&
-        !start(gpu, e.reconstruction, dlss_rr_create, kReconstruction, e.no_reconstruction, wish.quality, output, render)) {
+        !start(gpu, e.reconstruction, dlss_rr_create, kReconstruction, e.no_reconstruction, wish, output, render)) {
         e.kind = wish.paths ? UpscalerKind::None : UpscalerKind::Dlss;
     }
-    if (e.kind == UpscalerKind::Dlss && !start(gpu, e.dlss, dlss_create, "DLSS", e.no_dlss, wish.quality, output, render)) e.kind = UpscalerKind::Taa;
+    if (e.kind == UpscalerKind::Dlss && !start(gpu, e.dlss, dlss_create, "DLSS", e.no_dlss, wish, output, render)) e.kind = UpscalerKind::Taa;
     if (e.kind == UpscalerKind::Taa) {
         const auto scaled = [&](uint32_t n) { return std::max(static_cast<uint32_t>(std::lround(static_cast<float>(n) * wish.scale)), 1u); };
         render = {scaled(output.width), scaled(output.height)};
