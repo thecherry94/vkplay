@@ -41,6 +41,7 @@
 #include "base/tonemap.h"
 #include "base/unwatched.h"
 #include "base/vk_util.h"
+#include "base/lake.h"
 #include "base/water.h"
 #include "base/world_rays.h"
 
@@ -219,6 +220,8 @@ private:
     MaterialData water_material_;
     uint32_t pool_material_ = 0;              // see mark_pool
     Water water_;
+    std::optional<Lake> lake_;                // where wind blows over that water
+    LakeNow lake_now(const ThisFrame& now) const { return {now.frame.cmd, now.frame.slot, now.frame.timers, now.clock, now.number, now.mistake}; }
     Surroundings sky_;
     AirEffects air_;
 
@@ -343,6 +346,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     if (moves() && !moving_create(gpu, moving_, model_, moving_buffers_)) return false;
     if (!skinning_create(gpu, moving_, model_, skinning_) || !sway_create(gpu, model_.sway, sway_)) return false;
     if (pool_ && !water_create(gpu, table_, water_)) return false;
+    if (pool_ && pool_->wind.speed > 0 && !lake_create(gpu, table_.layout, *pool_, file, lake_.emplace())) return false;
     if (coarse_ && !find_rise_create(gpu, table_.layout, find_rise_)) return false;
 
     for (GpuBuffer& buffer : frame_data_) {
@@ -351,7 +355,8 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
             return false;
         }
     }
-    return sky_motion_create(gpu, sky_motion_, moves()) && raster_create(gpu, table_.layout, moves(), bends(), old_, raster_) && gbuffer_rays_create(gpu, table_.layout, moves(), old_, gbuffer_rays_) &&
+    const uint32_t places = (old_ ? 1u : 0u) | (lake_ ? 2u : 0u);        // kinds_of_place in model.slang
+    return sky_motion_create(gpu, sky_motion_, moves()) && raster_create(gpu, table_.layout, moves(), bends(), places, raster_) && gbuffer_rays_create(gpu, table_.layout, moves(), places, gbuffer_rays_) &&
            world_rays_create(gpu, table_.layout, data.materials, world_rays_) &&
            (!travels() || moving_shadows_create(gpu, shadows_));
 }
@@ -514,6 +519,18 @@ bool ModelScene::prepare_images(const SceneFrame& output)
 
 // ---- A frame -----------------------------------------------------------------------
 
+// The same piece of a picture of another size, and a little around it.
+static VkRect2D enlarged_area(const VkRect2D& a, VkExtent2D from, VkExtent2D to)
+{
+    const auto side = [](int32_t offset, uint32_t size, uint32_t was, uint32_t is) {
+        const auto first = static_cast<uint32_t>(uint64_t{static_cast<uint32_t>(offset)} * is / was), last = std::min<uint32_t>(is, static_cast<uint32_t>((uint64_t{offset + size} * is + was - 1) / was));
+        return std::pair(first, last - first);
+    };
+    const auto [x, width] = side(a.offset.x, a.extent.width, from.width, to.width);
+    const auto [y, height] = side(a.offset.y, a.extent.height, from.height, to.height);
+    return {{static_cast<int32_t>(x), static_cast<int32_t>(y)}, {width, height}};
+}
+
 // book-begin: draw
 bool ModelScene::draw(const SceneFrame& output)
 {
@@ -556,6 +573,9 @@ bool ModelScene::draw(const SceneFrame& output)
     // A picture of the full size, and over it what no filter and no memory may see.
     const GpuImage& lit = enlarging_.kind == UpscalerKind::None ? hdr_ : enlarge(enlarging_, now, hdr_, gbuffer_, moves(), settings_);
     if (now.shadows_apart) moving_shadows_lay(shadows_, frame.cmd, frame.slot, frame.timers, gbuffer_, lit);
+    if (lake_ && !now.scene.lake_areas.empty() && now.picture == Picture::RealTime && settings_.view == 0) {
+        lake_after(*gpu_, *lake_, lake_now(now), realtime_, gbuffer_, lit, now.whole, now.view, now.scene, now.light, enlarged_area(now.scene.lake_areas.front(), frame.extent, output.extent));
+    }
     image_barrier(frame.cmd, lit.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                   VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
                   kLightReaders, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
@@ -765,7 +785,7 @@ PathScene ModelScene::path_scene(VkAccelerationStructureKHR tlas, const SceneFra
     // Where on the screen paths have to look for such things, and what light has to pass.
     if (clear_ && realtime()) {
         scene.clear_areas = clear_areas(model_.draws, frame.view_proj, frame.extent);
-        scene.pool_areas = pool_areas(model_.draws, frame.view_proj, frame.extent);
+        (lake_ ? scene.lake_areas : scene.pool_areas) = pool_areas(model_.draws, frame.view_proj, frame.extent);
     }
     if (panes_ && realtime()) {
         scene.pane_areas = pane_areas(model_.draws, frame.view_proj, frame.extent);
@@ -798,6 +818,13 @@ VkDeviceAddress ModelScene::stir_water(const ThisFrame& now)
     // In real time only the eye asks for the pattern on the ground; so only while the pool may be in the picture.
     const bool in_view = path_tracing() || frustum_sees_box(frustum_from(frame.view_proj), {pool_->rect.x, pool_->bottom, pool_->rect.y}, {pool_->rect.z, pool_->level, pool_->rect.w});
     const bool sun = glm::any(glm::greaterThan(glm::vec3(now.light.sun_light), glm::vec3(0))) && now.light.to_sun.y > 0;
+    if (lake_) {
+        // Whoever has no water in the picture makes no waves either.
+        if (in_view) lake_waves(*lake_, lake_now(now));
+        water.lake.y = lake_->waves.rest;
+        water.slopes = lake_->waves.slopes.address;
+        return water_draw(*gpu_, water_, frame.cmd, frame.slot, frame.timers, water, now.light.to_sun, false, now.mistake);
+    }
     return water_draw(*gpu_, water_, frame.cmd, frame.slot, frame.timers, water, now.light.to_sun, sun && in_view, now.mistake);
 }
 
@@ -916,10 +943,17 @@ void ModelScene::trace_light(const ThisFrame& now, const ViewRays& view)
 {
     const SceneFrame& frame = now.frame;
     realtime_.show_unwritten = settings_.add_up;
+    const Guides* const guides = enlarging_.kind == UpscalerKind::RayReconstruction ? &enlarging_.guides : nullptr;
+    const bool lake = lake_ && !now.scene.lake_areas.empty();
+    if (lake) lake_guides_wanted(lake_now(now), guides);
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "paths");
     realtime_paths_draw(*gpu_, realtime_, frame.cmd, frame.slot, now.scene, gbuffer_, hdr_, view, now.light,
                         now.number, now.realtime, [&] { paint_clouds(now); });
     gpu_timer_end(frame.timers, frame.cmd, timer);
+    if (lake) {
+        lake_light(*gpu_, *lake_, lake_now(now), realtime_, realtime_features(now.realtime, now.scene, false), now.scene, gbuffer_, hdr_, view, frame_data_[frame.slot].address + offsetof(FrameData, motion), guides,
+                   now.scene.lake_areas.front());
+    }
 }
 
 FilteredLight ModelScene::put_together(const ThisFrame& now, const ViewRays& view, VkDeviceAddress frame_data)
@@ -927,6 +961,7 @@ FilteredLight ModelScene::put_together(const ThisFrame& now, const ViewRays& vie
     const SceneFrame& frame = now.frame;
     uint32_t timer = 0;
     if (enlarging_.kind == UpscalerKind::RayReconstruction) {
+        if (lake_ && !now.scene.lake_areas.empty()) lake_guides_ready(lake_now(now), &enlarging_.guides);
         if (clear_) {
             guides_clear(enlarging_.guides, frame.cmd, gbuffer_, hdr_, realtime_.signals, now.scene, frame_data + offsetof(FrameData, view),
                          frame_data + offsetof(FrameData, motion), now.mistake);
@@ -1208,6 +1243,8 @@ void ModelScene::destroy(Gpu& gpu)
     bloom_destroy(gpu, bloom_);
     auto_exposure_destroy(gpu, metered_);
     water_destroy(gpu, water_);
+    if (lake_) lake_destroy(gpu, *lake_);
+    lake_.reset();
     find_rise_destroy(gpu, find_rise_);
     air_destroy(gpu, air_);
     sky_motion_destroy(gpu, sky_motion_);

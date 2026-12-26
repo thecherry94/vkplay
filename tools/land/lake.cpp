@@ -1,0 +1,213 @@
+// The same land with a lake in its valley: make_land lake <dir>. Water has carved that valley, so it has a way out, to the west. There ice has left a moraine now, a wooded ridge across the valley, and
+// behind it water stands up to 44 metres below our meadow: 6 km long, with the hamlet on a tongue of land in it. Where one comes down to the shore there is a bank of gravel.
+// Without begin_lake there is no lake, and all of these do nothing.
+#include "land.h"
+
+#include "../image_file.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <format>
+#include <fstream>
+
+namespace land {
+namespace {
+
+bool g_lake = false;
+constexpr float kLevel = -44, kDeepest = -84;                                   // metres
+constexpr vec2 kLow(-3400, -3300), kHigh(3500, 460);                            // the piece of land in which water stands
+constexpr vec2 kBank(-450, -372);                                               // where one comes to it
+constexpr float kBankWide = 30, kBankOut = 60, kBankBack = 20;                  // of the shore that is finely made: to both sides, into the water, and up the land
+constexpr float kFalls = 1 / 18.0f;                                             // how steep it is
+
+// Waves lay gravel in low ridges along the shore, with hollows across it.
+float of_the_bank(vec2 at)
+{
+    return kLevel - kFalls * (kBank.y - at.y) + 0.05f * std::sin(0.9f * at.x + 1.3f * std::sin(0.4f * at.y)) + 0.035f * std::sin(2.1f * at.x + 1.7f * at.y) + 0.12f * std::sin(0.21f * at.x + 0.5f) * std::cos(0.13f * at.y);
+}
+float on_bank(vec2 at)
+{
+    return ramp(kBankWide + 25, kBankWide, std::abs(at.x - kBank.x)) * ramp(kBankBack + 25, kBankBack, at.y - kBank.y) * ramp(kBankOut + 40, kBankOut, kBank.y - at.y);
+}
+// How far a place is from the middle of the moraine, as a share of half its width.
+float across_moraine(vec2 at) { return (at.x + 3080 - 130 * std::sin(at.y / 420) - 60 * noise2(at / 240.0f, 0, 0, 902)) / 270; }
+bool in_rect(vec2 at) { return glm::all(glm::greaterThan(at, kLow)) && glm::all(glm::lessThan(at, kHigh)); }
+
+}   // namespace
+
+void begin_lake() { g_lake = true; }
+
+float with_lake(vec2 at, float height)
+{
+    if (!g_lake) return height;
+    const float off = across_moraine(at), ridge = kLevel + 17 + 6 * noise2(at / 150.0f, 0, 0, 901) + 2 * noise2(at / 37.0f, 0, 0, 903) - 34 * off * off;
+    return glm::mix(std::max(height, ridge), of_the_bank(at), on_bank(at));
+}
+float on_moraine(vec2 at) { return g_lake && ground_height(at) < kLevel + 30 && ground_height(at) > kLevel + 2 ? ramp(1, 0.8f, std::abs(across_moraine(at))) : 0; }
+
+// Whether the ground lies in the water, or so little above it that nothing grows there: on gravel nothing does.
+bool under_water(vec2 at, float margin)
+{
+    if (!g_lake || !in_rect(at)) return false;
+    const float uneven = 0.5f * noise2(at / 7.0f, 0, 0, 904) + 0.25f * noise2(at / 1.9f, 0, 0, 905);
+    return ground_height(at) < kLevel + margin + 0.2f * uneven || (on_bank(at) > 0.35f + 0.3f * uneven && at.y - kBank.y < 14 + 6 * uneven);
+}
+// The picture of the land from above: gravel along the shore, and further out mud, which one hardly sees.
+vec3 lake_floor(vec2 at, vec3 color)
+{
+    if (!g_lake || !in_rect(at)) return color;
+    const float above = ground_height(at) - kLevel + 0.4f * noise2(at / 11.0f, 0, 0, 906);
+    return glm::mix(glm::mix(vec3(0.10f, 0.095f, 0.075f), vec3(0.23f, 0.215f, 0.185f), ramp(-4, -0.8f, above)) * (1 + 0.2f * noise2(at / 3.0f, 0, 0, 907)), color, ramp(0.3f, 0.7f, above));
+}
+void lake_lines(std::vector<float>& xs, std::vector<float>& zs)
+{
+    if (!g_lake) return;
+    for (float x = kBank.x - 66; x <= kBank.x + 66; x += 4) xs.push_back(x);
+    for (float z = kBank.y - 96; z <= kBank.y + 52; z += 4) zs.push_back(z);
+    std::ranges::sort(xs), std::ranges::sort(zs);
+}
+// The ground is drawn a little lower where the finer bank lies on it, and not at all where so much water stands above it that nobody can see it.
+float below_bank(vec2 at) { return g_lake && std::abs(at.x - kBank.x) < kBankWide - 1 && at.y < kBank.y + kBankBack - 1 && at.y > kBank.y - kBankOut + 1 ? 0.5f : 0.0f; }
+bool too_deep(vec2 at) { return g_lake && in_rect(at) && ground_height(at) < kLevel - 14; }
+
+namespace {
+
+float bank_mesh_height(vec2 at)
+{
+    const float rim = std::min({kBankWide - std::abs(at.x - kBank.x), kBank.y + kBankBack - at.y, at.y - kBank.y + kBankOut});
+    return ground_height(at) - 0.6f * ramp(0.6f, 0, rim);                       // its rim goes into the ground
+}
+MeshData bank_mesh()
+{
+    constexpr float kStep = 0.25f, kRepeats = 2.5f;
+    const int wide = static_cast<int>(2 * kBankWide / kStep), deep = static_cast<int>((kBankBack + kBankOut) / kStep);
+    MeshData m;
+    for (int j = 0; j <= deep; ++j) {
+        for (int i = 0; i <= wide; ++i) {
+            const vec2 at(kBank.x - kBankWide + kStep * static_cast<float>(i), kBank.y - kBankOut + kStep * static_cast<float>(j)), e(0.1f, 0), f(0, 0.1f);
+            const vec3 n = glm::normalize(vec3(ground_height(at - e) - ground_height(at + e), 0.2f, ground_height(at - f) - ground_height(at + f)));
+            m.vertices.push_back({{at.x, bank_mesh_height(at), at.y}, n, at / kRepeats});
+        }
+    }
+    for (int j = 0; j < deep; ++j) {
+        for (int i = 0; i < wide; ++i) {
+            const auto a = static_cast<uint32_t>(j * (wide + 1) + i), b = a + static_cast<uint32_t>(wide) + 1;
+            m.indices.insert(m.indices.end(), {a, b, b + 1, a, b + 1, a + 1});
+        }
+    }
+    return m;
+}
+
+// The water: level above, and closed, so that light knows where it is in it. In three pieces, since a piece is what is asked whether it can be in the picture: the lake itself, and its bay in the south.
+MeshData piece_of_water(vec2 low, vec2 high)
+{
+    const vec3 a(low.x, kDeepest, low.y), b(high.x, kLevel, high.y);
+    MeshData m;
+    const auto side = [&](vec3 p, vec3 u, vec3 v) {
+        const auto n = static_cast<uint32_t>(m.vertices.size());
+        const vec3 up = glm::normalize(glm::cross(u, v));
+        for (const vec3 q : {p, p + u, p + u + v, p + v}) m.vertices.push_back({q, up, {}});
+        m.indices.insert(m.indices.end(), {n, n + 1, n + 2, n, n + 2, n + 3});
+    };
+    const vec3 x(b.x - a.x, 0, 0), y(0, b.y - a.y, 0), z(0, 0, b.z - a.z);
+    side({a.x, b.y, a.z}, z, x), side(a, x, z), side(a, y, x), side({a.x, a.y, b.z}, x, y), side(a, z, y), side({b.x, a.y, a.z}, y, z);
+    return m;
+}
+
+struct Pebble { const char* material; vec3 color; };
+// Stones of a river that comes out of mountains: grey limestone and slate, some sandstone, white quartz.
+constexpr Pebble kPebbles[] = {{"limestone", {0.33f, 0.32f, 0.30f}}, {"slate", {0.24f, 0.24f, 0.25f}}, {"marl", {0.45f, 0.42f, 0.37f}}, {"sandstone", {0.30f, 0.25f, 0.21f}},
+                               {"quartz", {0.56f, 0.55f, 0.52f}}, {"basalt", {0.20f, 0.19f, 0.18f}}, {"red sandstone", {0.38f, 0.31f, 0.26f}}, {"greenstone", {0.28f, 0.31f, 0.30f}}};
+
+// Rolled round by water and flat: a ball, cut by a few planes and pressed.
+MeshData pebble(uint64_t seed)
+{
+    Rng rng(seed);
+    MeshData m = boulder(seed, 20);
+    const vec3 pressed(1, rng.in(0.5f, 0.7f), rng.in(0.7f, 0.9f));
+    for (Vertex& v : m.vertices) v.position = glm::normalize(v.position) * glm::mix(1.0f, glm::length(v.position), 0.45f) * pressed;
+    set_normals(m, 80);
+    return m;
+}
+
+void stones()
+{
+    std::vector<int> meshes;
+    for (size_t k = 0; k < std::size(kPebbles); ++k) {
+        file().porosity[kPebbles[k].material] = 0.9f;
+        file().material({.name = kPebbles[k].material, .color = kPebbles[k].color, .roughness = 0.75f});
+        meshes.push_back(file().mesh("pebble", {{kPebbles[k].material, pebble(910 + k)}}));
+    }
+    Rng rng(911);
+    int left_out = 0;
+    // Most of them where the waves are at work; and thinly all over the bank.
+    for (int i = 0; i < 110000; ++i) {
+        const bool near = i < 60000;
+        const float u = rng.unit(), v = rng.unit(), size = near ? 0.012f + 0.030f * std::pow(u, 2.2f) : 0.02f + 0.07f * u * u * u, large = rng.unit() < 0.004f ? 3.5f : 1.0f;
+        const float out = near ? 3.0f * (-std::log(std::max(v, 1e-6f)) - std::log(std::max(rng.unit(), 1e-6f))) - 2.0f : rng.in(-12, 40), off = near ? 5.0f * (rng.unit() + rng.unit() + rng.unit() + rng.unit() - 2) : rng.in(-28, 28);
+        const vec2 at(kBank.x + off, kBank.y - out);
+        const float turns = rng.in(0, 360), tilts = rng.in(-0.2f, 0.2f);
+        const size_t kind = rng.next() % meshes.size();
+        if (out > kBankOut - 2 || std::abs(off) > kBankWide - 1) continue;
+        // In water of so many metres nobody sees such a small one.
+        if ((kLevel - ground_height(at)) * 0.02f > size * large) { ++left_out; continue; }
+        stand("pebble", meshes[kind], {.at = {at.x, bank_mesh_height(at) + 0.25f * size * large, at.y}, .turn = turned(turns) * glm::angleAxis(tilts, vec3(1, 0, 0)), .scale = vec3(size * large)});
+    }
+    std::printf("stones on the bank; %d left out, which would lie too deep to be seen\n", left_out);
+}
+
+}   // namespace
+
+// After everything else: what stands in the water by now is taken away.
+void lake()
+{
+    if (!g_lake) return;
+    const size_t drowned = forget_places([](const Place& p) { return p.at.y < kLevel + 0.12f && in_rect({p.at.x, p.at.z}); });
+    std::printf("the lake: %zu things would have stood in it\n", drowned);
+    file().porosity["shore"] = 1;
+    file().material({.name = "shore", .roughness = 0.93f, .base = "land_gravel.jpg", .normal = "land_gravel_n.jpg"});
+    file().tangents["shore"] = [](const Vertex& v) { return glm::vec4(glm::normalize(vec3(1, 0, 0) - v.normal * v.normal.x), 1); };
+    file().object("bank", {{"shore", bank_mesh()}});
+    stones();
+    // A clear lake below mountains: what a metre of it leaves of red, green and blue, as a hundredth root.
+    file().material({.name = "water", .color = glm::pow(vec3(0.742f, 0.918f, 0.851f), vec3(0.01f)), .roughness = 0, .clear = 1.333f});
+    file().object("lake", {{"water", piece_of_water(kLow, {kHigh.x, -300})}});
+    file().object("bay", {{"water", piece_of_water({kLow.x, -300}, {-1500, kHigh.y})}});
+}
+
+bool write_lake(const std::filesystem::path& dir)
+{
+    if (!g_lake) return true;
+    // How deep it is: 0 to 12.75 m in steps of 5 cm, from above.
+    constexpr int kWide = 2048, kDeep = 1024;
+    std::vector<uint8_t> depths(static_cast<size_t>(kWide) * kDeep);
+    const vec2 size = kHigh - kLow;
+    for (int z = 0; z < kDeep; ++z) {
+        for (int x = 0; x < kWide; ++x) {
+            const vec2 at = kLow + (vec2(x, z) + 0.5f) / vec2(kWide, kDeep) * size;
+            depths[static_cast<size_t>(z) * kWide + static_cast<size_t>(x)] = static_cast<uint8_t>(std::clamp((kLevel - (on_bank(at) > 0.5f ? ground_height(at) : mesh_height(at))) * 20.0f, 0.0f, 255.0f));
+        }
+    }
+    if (!write_grey_png(dir / "depths.png", kWide, kDeep, depths)) return false;
+    std::ofstream(dir / "water.txt", std::ios::binary) << std::format("# The lake (src/base/water.h). Written by make_land.\npool {:g} {:g} {:g} {:g} {:g} {:g}\nwind 4 330 400\nbody 0.004 0.020 0.017\ndepths {:g} {:g} {:g} {:g}\n",
+                                                                     kLow.x, kLow.y, kHigh.x, kHigh.y, kLevel, kDeepest, kLow.x, kLow.y, size.x, size.y);
+    struct Pose { const char* name; vec2 at; float eye, yaw, pitch; const char* what; };
+    static constexpr Pose poses[] = {{"shore", {-450, -369}, 1.7f, 0, -7, "at the water, looking across it"}, {"feet", {-450, -369}, 1.7f, 20, -32, "the ground through the water"},
+                                     {"west", {-450, -369}, 1.7f, 62, -4, "along the lake, to where the sun sets"}, {"above", {-455, -235}, 4, 0, -5, "from the slope behind the shore"},
+                                     {"low", {-446, -372.5f}, 0.5f, 35, -4, "close above the water"}};
+    std::string text = "# name | camera, for vkplay --model land.gltf --camera ...\n";
+    for (const Pose& p : poses) text += std::format("{} | {:.2f},{:.2f},{:.2f},{:g},{:g} | {}\n", p.name, p.at.x, std::max(ground_height(p.at), kLevel) + p.eye, p.at.y, p.yaw, p.pitch, p.what);
+    std::ofstream(dir / "poses.txt", std::ios::binary) << text;
+    // Along the water, 1.2 m a second.
+    std::string walk = "# Along the shore. seconds x y z yaw pitch\n";
+    for (int i = 0; i <= 20; ++i) {
+        const float along = -22 + 2.2f * static_cast<float>(i), seconds = 2.2f / 1.2f * static_cast<float>(i);
+        const vec2 at(kBank.x + along, kBank.y + 2.6f + 0.8f * std::sin(0.3f * along));
+        walk += std::format("{:.2f} {:.2f} {:.2f} {:.2f} {:.1f} {:.1f}\n", seconds, at.x, ground_height(at) + 1.65f, at.y, -40 + 95 * ramp(0, 20, static_cast<float>(i)), -9 + 4 * std::sin(0.5f * seconds / 2));
+    }
+    std::ofstream(dir / "walk.txt", std::ios::binary) << walk;
+    return std::filesystem::exists(dir / "walk.txt");
+}
+
+}   // namespace land

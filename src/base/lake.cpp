@@ -1,0 +1,269 @@
+#include "base/lake.h"
+
+#include "base/compute.h"
+#include "base/compute_images.h"
+#include "base/guides.h"
+#include "base/image_io.h"
+#include "base/layouts.h"
+#include "base/log.h"
+#include "base/vk_util.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <vector>
+
+namespace {
+
+// The bindings of set 1: up to 29 those of realtime_paths.slang, from 30 on those of lake.slang and lake_paths.slang.
+enum : uint32_t { kWorld = 6, kDiffuseLight = 7, kMirrorColor = 17, kMirrorDirect = 18, kSheets = 28, kFrame = 29,
+                  kWaveMap = 30, kAlong = 31, kFarShore = 32, kFarAway = 33, kBetween = 34, kDepths = 35, kLake = 36, kFirstGuide = 37, kShoreLight = 42, kShoreAway = 43, kAfter = 44 };
+
+// Must match LakeFrame in shaders/lake.slang.
+struct LakeFrame {
+    glm::vec4 shore, next_shore;
+    glm::uvec4 turn;
+    glm::vec4 depths, more;
+    VkDeviceAddress water, motion;
+};
+static_assert(sizeof(LakeFrame) == 96);
+// Must match AfterFrame in shaders/lake_after.slang.
+struct AfterFrame {
+    ViewRays whole, drawn;
+    PathLight light;
+    PathEnvironment environment;
+};
+static_assert(offsetof(AfterFrame, light) == 192 && offsetof(AfterFrame, environment) == 224 && sizeof(AfterFrame) >= 280);
+struct AfterPush {
+    uint32_t first[2], size[2];
+};
+
+constexpr uint32_t kLakeFeatures = kFastInShader | kWetInShader | kAgedInShader | kPanesInShader | kLeavesInShader | kBareInShader | kMovingHits | kDeformingHits;
+constexpr float kCalmer = 3;                // the network sees waves filtered over so many of its pixels
+constexpr float kNewPlace = 16;             // metres: the panorama is taken from places on a grid this wide
+constexpr VkPipelineStageFlags2 kCompute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+constexpr VkAccessFlags2 kBoth = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+
+std::array<const GpuImage*, 5> guide_images(const Lake& lake, const Guides* g)
+{
+    if (g) return {&g->diffuse_albedo, &g->specular_albedo, &g->normal_roughness, &g->motion, &g->depth};
+    const GpuImage* const other = &lake.shore[1 - lake.shown];
+    return {other, other, other, &lake.nothing, &lake.shore_away[1 - lake.shown]};
+}
+
+// What both passes read of the lake itself.
+struct LakeEntries {
+    VkDescriptorImageInfo maps[kWaveMaps], along, shore, away, between, depths;
+    VkDescriptorBufferInfo frame;
+    std::array<VkWriteDescriptorSet, 7> entries;
+    LakeEntries(const Lake& lake, uint32_t slot)
+    {
+        constexpr VkImageLayout kRead = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        for (uint32_t i = 0; i < kWaveMaps; ++i) maps[i] = {.imageView = lake.waves.maps[i].view, .imageLayout = kRead};
+        along = {.sampler = lake.along};
+        between = {.sampler = lake.between};
+        shore = {.imageView = lake.shore[lake.shown].view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL};
+        away = {.imageView = lake.shore_away[lake.shown].view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL};
+        depths = {.imageView = lake.depths.view, .imageLayout = kRead};
+        frame = {.buffer = lake.frames[slot].buffer, .range = sizeof(LakeFrame)};
+        entries = {image_entry(kWaveMap, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, maps[0]), image_entry(kAlong, VK_DESCRIPTOR_TYPE_SAMPLER, along), image_entry(kFarShore, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, shore),
+                   image_entry(kFarAway, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, away), image_entry(kBetween, VK_DESCRIPTOR_TYPE_SAMPLER, between), image_entry(kDepths, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, depths),
+                   uniform_entry(kLake, frame)};
+        entries[0].descriptorCount = kWaveMaps;
+    }
+    LakeEntries(const LakeEntries&) = delete;       // the entries point into this one
+};
+
+std::vector<VkDescriptorSetLayoutBinding> lake_bindings()
+{
+    std::vector<VkDescriptorSetLayoutBinding> b = {set_binding(kWaveMap, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE), set_binding(kAlong, VK_DESCRIPTOR_TYPE_SAMPLER), set_binding(kFarShore, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE),
+                                                   set_binding(kFarAway, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE), set_binding(kBetween, VK_DESCRIPTOR_TYPE_SAMPLER), set_binding(kDepths, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE),
+                                                   pass_frame_binding(kLake)};
+    b[0].descriptorCount = kWaveMaps;
+    return b;
+}
+
+bool read_depths(Gpu& gpu, const Pool& pool, const std::filesystem::path& model, Lake& out)
+{
+    const std::filesystem::path file = model.parent_path() / "depths.png";
+    if (pool.depths.z > 0 && texture_load(gpu, file, out.depths)) {
+        out.depths_place = {pool.depths.x, pool.depths.y, 1 / pool.depths.z, 1 / pool.depths.w};
+        return true;
+    }
+    if (pool.depths.z > 0) log_warn("the lake has no map of its depths, so its ground is looked for everywhere");
+    const uint8_t deepest[4] = {255, 255, 255, 255};
+    return texture_create(gpu, deepest, 1, 1, out.depths, false);
+}
+
+VkPipeline pipeline_for(Gpu& gpu, const Lake& lake, std::map<uint32_t, VkPipeline>& pipelines, uint32_t features, const char* entry)
+{
+    if (!pipelines.contains(features) && !compute_pipeline_create(gpu, "lake_paths.spv", entry, lake.layout, pipelines[features], features)) log_error("lake: no pipeline for {}", entry);
+    return pipelines[features];
+}
+
+}   // namespace
+
+bool lake_create(Gpu& gpu, VkDescriptorSetLayout textures, const Pool& pool, const std::filesystem::path& model, Lake& out)
+{
+    if (!wind_waves_create(gpu, pool.wind, out.waves) || !sampler_create(gpu, out.along) || !picture_sampler_create(gpu, out.between) || !read_depths(gpu, pool, model, out)) return false;
+    const VkImageUsageFlags usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    for (uint32_t i = 0; i < 2; ++i) {
+        if (!image_create(gpu, {.extent = kFarShoreSize, .format = VK_FORMAT_R16G16B16A16_SFLOAT, .usage = usage}, out.shore[i]) ||
+            !image_create(gpu, {.extent = kFarShoreSize, .format = VK_FORMAT_R32_SFLOAT, .usage = usage}, out.shore_away[i])) {
+            return false;
+        }
+    }
+    if (!image_create(gpu, {.extent = {1, 1}, .format = VK_FORMAT_R16G16_SFLOAT, .usage = usage}, out.nothing)) return false;
+    for (uint32_t i = 0; i < kFramesInFlight; ++i) {
+        if (!buffer_create(gpu, sizeof(LakeFrame), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true, out.frames[i]) || !buffer_create(gpu, sizeof(AfterFrame), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true, out.after_frames[i])) return false;
+    }
+    std::vector<VkDescriptorSetLayoutBinding> light = lake_bindings(), after = lake_bindings();
+    light.push_back(set_binding(kWorld, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR));
+    for (const uint32_t image : {uint32_t{kDiffuseLight}, uint32_t{kMirrorColor}, uint32_t{kMirrorDirect}, uint32_t{kShoreLight}, uint32_t{kShoreAway}}) light.push_back(set_binding(image, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE));
+    for (uint32_t i = 0; i < 5; ++i) light.push_back(set_binding(kFirstGuide + i, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE));
+    light.push_back(pass_frame_binding(kSheets));
+    light.push_back(pass_frame_binding(kFrame));
+    after.push_back(set_binding(kMirrorDirect, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE));
+    after.push_back(pass_frame_binding(kAfter));
+    return gbuffer_set_layout_create(gpu, out.set_layout, light) && pass_layout_create(gpu, textures, out.set_layout, sizeof(PathsPush), out.layout) &&
+           gbuffer_set_layout_create(gpu, out.after_set_layout, after) && pass_layout_create(gpu, textures, out.after_set_layout, sizeof(AfterPush), out.after_layout) &&
+           compute_pipeline_create(gpu, "lake_after.spv", "cs_lake_after", out.after_layout, out.after);
+}
+
+void lake_destroy(Gpu& gpu, Lake& lake)
+{
+    wind_waves_destroy(gpu, lake.waves);
+    for (const auto* pipelines : {&lake.light, &lake.panorama}) {
+        for (const auto& [features, pipeline] : *pipelines) {
+            if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
+        }
+    }
+    if (lake.after) vkDestroyPipeline(gpu.device, lake.after, nullptr);
+    for (VkPipelineLayout layout : {lake.layout, lake.after_layout}) {
+        if (layout) vkDestroyPipelineLayout(gpu.device, layout, nullptr);
+    }
+    for (VkDescriptorSetLayout layout : {lake.set_layout, lake.after_set_layout}) {
+        if (layout) vkDestroyDescriptorSetLayout(gpu.device, layout, nullptr);
+    }
+    for (VkSampler sampler : {lake.along, lake.between}) {
+        if (sampler) vkDestroySampler(gpu.device, sampler, nullptr);
+    }
+    for (uint32_t i = 0; i < kFramesInFlight; ++i) {
+        buffer_destroy(gpu, lake.frames[i]);
+        buffer_destroy(gpu, lake.after_frames[i]);
+    }
+    for (GpuImage* image : {&lake.shore[0], &lake.shore[1], &lake.shore_away[0], &lake.shore_away[1], &lake.nothing, &lake.depths}) image_destroy(gpu, *image);
+    lake = {};
+}
+
+void lake_waves(Lake& lake, const LakeNow& now)
+{
+    if (lake.fresh) {
+        for (const GpuImage* image : {&lake.shore[0], &lake.shore[1], &lake.shore_away[0], &lake.shore_away[1], &lake.nothing}) image_to_general(now.cmd, *image);
+        lake.fresh = false;
+    }
+    wind_waves_draw(lake.waves, now.cmd, now.timers, now.clock);
+}
+
+void lake_guides_wanted(const LakeNow& now, const Guides* guides)
+{
+    if (!guides) return;
+    for (const GpuImage* image : {&guides->diffuse_albedo, &guides->specular_albedo, &guides->normal_roughness, &guides->motion, &guides->depth}) {
+        image_barrier(now.cmd, image->image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, kCompute, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, kCompute, kBoth);
+    }
+}
+
+void lake_guides_ready(const LakeNow& now, const Guides* guides)
+{
+    if (!guides) return;
+    for (const GpuImage* image : {&guides->diffuse_albedo, &guides->specular_albedo, &guides->normal_roughness, &guides->motion, &guides->depth}) {
+        image_barrier(now.cmd, image->image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, kCompute, kBoth, kCompute, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    }
+}
+
+// book-begin: lake-light
+void lake_light(Gpu& gpu, Lake& lake, const LakeNow& now, const RealtimePaths& paths, uint32_t features, const PathScene& scene, const GBuffer& gbuffer, const GpuImage& hdr, const ViewRays& view,
+                VkDeviceAddress motion, const Guides* guides, const VkRect2D& area)
+{
+    features &= kLakeFeatures;
+    const bool small = (features & kSmallGroups) != 0;
+    const VkPipeline light = pipeline_for(gpu, lake, lake.light, features, small ? "cs_lake_small" : "cs_lake"), panorama = pipeline_for(gpu, lake, lake.panorama, features, "cs_far_shore");
+    if (!light || !panorama) return;
+
+    // One panorama is mirrored while the other is made, a few columns in each frame. The first one is made at once: a picture without it has no far shore.
+    lake.shown = lake.in_use;
+    const uint32_t next = 1 - lake.shown;
+    if (lake.turn == 0) lake.taken[next] = {glm::round(glm::vec2(view.camera.x, view.camera.z) / kNewPlace) * kNewPlace, 0};
+    const bool first = lake.taken[lake.shown].z == 0, whole = first && lake.turn == 0;
+    const glm::vec3 taken = lake.taken[lake.shown], other = lake.taken[next];
+    LakeFrame data = {
+        .shore = {taken, first ? 1e9f : kFarShoreFrom},
+        .next_shore = {other.x, other.y, 0, kFarShoreFrom},
+        .turn = {whole ? 0 : lake.turn, whole ? 1 : kFarShoreTurns, now.number, now.mistake},
+        .depths = lake.depths_place,
+        .more = {guides ? 1.0f : 0.0f, kCalmer, 0, 0},
+        .water = scene.water,
+        .motion = motion,
+    };
+    buffer_write(gpu, lake.frames[now.slot], &data, sizeof(data));
+
+    const LakeEntries both(lake, now.slot);
+    const WorldEntry world(kWorld, scene.tlas);
+    const VkDescriptorBufferInfo sheets = {.buffer = paths.sheets[now.slot].buffer, .range = VK_WHOLE_SIZE}, frame = {.buffer = paths.frames[now.slot].buffer, .range = sizeof(RealtimeFrame)};
+    std::vector<VkWriteDescriptorSet> entries(both.entries.begin(), both.entries.end());
+    entries.push_back(world.entry);
+    entries.push_back(uniform_entry(kSheets, sheets));
+    entries.push_back(uniform_entry(kFrame, frame));
+    const std::array<const GpuImage*, 5> guide = guide_images(lake, guides);
+    const std::pair<uint32_t, const GpuImage*> images[] = {{kDiffuseLight, &paths.signals.diffuse_light}, {kMirrorColor, &paths.signals.mirror_color}, {kMirrorDirect, &paths.signals.mirror_direct},
+                                                           {kShoreLight, &lake.shore[next]}, {kShoreAway, &lake.shore_away[next]},
+                                                           {kFirstGuide, guide[0]}, {kFirstGuide + 1, guide[1]}, {kFirstGuide + 2, guide[2]}, {kFirstGuide + 3, guide[3]}, {kFirstGuide + 4, guide[4]}};
+    VkDescriptorImageInfo infos[std::size(images)];
+    for (size_t i = 0; i < std::size(images); ++i) {
+        infos[i] = {.imageView = images[i].second->view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL};
+        entries.push_back(image_entry(images[i].first, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, infos[i]));
+    }
+    vkCmdBindDescriptorSets(now.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, lake.layout, 0, 1, &scene.textures, 0, nullptr);
+    gbuffer_push(now.cmd, lake.layout, 1, gbuffer, hdr, entries);
+
+    const uint32_t timer = gpu_timer_begin(now.timers, now.cmd, "lake");
+    const uint32_t rows = small ? 4 : 8;
+    const PathsPush push = {paths.frames[now.slot].address, static_cast<uint32_t>(area.offset.y), area.extent.height, static_cast<uint32_t>(area.offset.x), area.extent.width};
+    vkCmdPushConstants(now.cmd, lake.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
+    vkCmdBindPipeline(now.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, light);
+    vkCmdDispatch(now.cmd, (area.extent.width + 7) / 8, (area.extent.height + rows - 1) / rows, 1);
+    vkCmdBindPipeline(now.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, panorama);
+    vkCmdDispatch(now.cmd, (kFarShoreSize.width / (whole ? 1 : kFarShoreTurns) + 7) / 8, kFarShoreSize.height / 8, 1);
+    gpu_timer_end(now.timers, now.cmd, timer);
+
+    if (whole || ++lake.turn == kFarShoreTurns) {
+        lake.taken[next].z = 1;
+        lake.in_use = next;         // from the next frame on; before it all of this has to be done, as for everything that this frame leaves behind
+        lake.turn = 0;
+    }
+}
+// book-end: lake-light
+
+void lake_after(Gpu& gpu, Lake& lake, const LakeNow& now, const RealtimePaths& paths, const GBuffer& gbuffer, const GpuImage& picture, const ViewRays& whole, const ViewRays& drawn,
+                const PathScene& scene, const PathLight& light, const VkRect2D& area)
+{
+    const AfterFrame data = {whole, drawn, light, scene.environment};
+    buffer_write(gpu, lake.after_frames[now.slot], &data, sizeof(data));
+    const LakeEntries both(lake, now.slot);
+    const VkDescriptorBufferInfo frame = {.buffer = lake.after_frames[now.slot].buffer, .range = sizeof(AfterFrame)};
+    const VkDescriptorImageInfo lit = {.imageView = paths.signals.mirror_direct.view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL};
+    std::vector<VkWriteDescriptorSet> entries(both.entries.begin(), both.entries.end());
+    entries.push_back(uniform_entry(kAfter, frame));
+    entries.push_back(image_entry(kMirrorDirect, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, lit));
+    vkCmdBindDescriptorSets(now.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, lake.after_layout, 0, 1, &scene.textures, 0, nullptr);
+    gbuffer_push(now.cmd, lake.after_layout, 1, gbuffer, picture, entries);
+    compute_barrier(now.cmd);               // the picture
+    const uint32_t timer = gpu_timer_begin(now.timers, now.cmd, "fine waves");
+    const AfterPush push = {{static_cast<uint32_t>(area.offset.x), static_cast<uint32_t>(area.offset.y)}, {area.extent.width, area.extent.height}};
+    vkCmdPushConstants(now.cmd, lake.after_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
+    vkCmdBindPipeline(now.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, lake.after);
+    vkCmdDispatch(now.cmd, (area.extent.width + 7) / 8, (area.extent.height + 7) / 8, 1);
+    gpu_timer_end(now.timers, now.cmd, timer);
+    compute_barrier(now.cmd);
+}

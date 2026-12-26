@@ -74,7 +74,7 @@ cloud_shadows             yes      yes      yes      yes      yes       no      
 cloud_wind                nan     -inf   -1e+10     -2.5     -0.5        0      0.3        1      1.7      2.5        7       30      300     2000    1e+06    1e+10      inf
 cloud_wind_from           nan     -inf   -1e+10     -2.5     -0.5        0      0.3        1      1.7      2.5        7       30      300     2000    1e+06    1e+10      inf
 cloud_height              nan     -inf   -1e+10     -2.5     -0.5        0      0.3        1      1.7      2.5        7       30      300     2000    1e+06    1e+10      inf
-break                       0        0        0        0        0        0        0        1        1        2        7       30      300     1000     1000     1000     1000
+break                       0        0        0        0        0        0        0        1        1        2        7       30      300     1029     1029     1029     1029
 renderer                    0        0        0        0        0        0        0        1        1        2        2        2        2        2        2        2        2
 bounces                     1        1        1        1        1        1        1        1        1        2        7       16       16       16       16       16       16
 samples                     0        0        0        0        0        0        0        1        1        2        7       30      300     2000  1000000  1048576  1048576

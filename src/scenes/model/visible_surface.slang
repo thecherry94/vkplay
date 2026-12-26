@@ -13,6 +13,7 @@ import motion;
 import pbr;
 import rain_rings;
 import scene_data;
+import shore;
 import water;
 import wet;
 
@@ -43,9 +44,9 @@ public float level_around(Seen p, Material m) { return cone_level(fineness(p) - 
 
 // book-begin: surface
 // `moves`: its object can, and `came` is how far the point has come by itself since the last frame.
-// `rained`: there may be wet things, or rings on puddles, and `old`: used ones. A shader that can say no has less to carry.
+// `rained`: there may be wet things, or rings on puddles, `old`: used ones, and `lake`: a shore. A shader that can say no has less to carry.
 // `number`: of the object.
-public GBufferTargets visible_surface(FrameData* frame, StoredInstance* object, uint number, Material m, Seen p, Texels t, bool moves, float3 came, bool rained, bool old)
+public GBufferTargets visible_surface(FrameData* frame, StoredInstance* object, uint number, Material m, Seen p, Texels t, bool moves, float3 came, bool rained, bool old, bool lake)
 {
     float3 n = normalize(p.normal);
     const float3 facing = p.front ? n : -n;
@@ -92,6 +93,7 @@ public GBufferTargets visible_surface(FrameData* frame, StoredInstance* object, 
             if (s.finish == kBare) s.roughness = 1;         // no water has got there
         }
     }
+    if (lake && (flags & kClear) == 0) shore_on(s, frame.water, p.from_camera + frame.view.camera.xyz, m.porosity, frame.options.z);
     if (rained && frame.rain.amount > 0) {
         const ViewRays view = frame.view;
         const float footprint = level_footprint(p.from_camera, 2 * length(view.down.xyz) / float(view.size.y));

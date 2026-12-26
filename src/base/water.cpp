@@ -18,7 +18,7 @@ namespace {
 
 // Offsets as slangc lays Water out (water.slang).
 static_assert(offsetof(WaterData, level) == 16 && offsetof(WaterData, fall) == 32 && offsetof(WaterData, clearness) == 48 && offsetof(WaterData, rings) == 64 &&
-              offsetof(WaterData, swell) == 256 && offsetof(WaterData, churn) == 352 && sizeof(WaterData) == 368);
+              offsetof(WaterData, swell) == 256 && offsetof(WaterData, churn) == 352 && offsetof(WaterData, slopes) == 416 && sizeof(WaterData) == 432);
 
 // Must match Push in shaders/water_light.slang.
 struct Push {
@@ -49,7 +49,19 @@ bool parse_pool(std::string_view text, Pool& pool, uint32_t& line)
             out.level = v[4];
             out.bottom = v[5];
             found = true;
-            return within(v[2] - v[0], 0.1f, 1000) && within(v[3] - v[1], 0.1f, 1000) && within(v[4] - v[5], 0.01f, 100);
+            return within(v[2] - v[0], 0.1f, 8000) && within(v[3] - v[1], 0.1f, 8000) && within(v[4] - v[5], 0.01f, 100);
+        }
+        if (name == "wind" && count == 3) {
+            out.wind = {v[0], v[1], v[2]};
+            return within(v[0], 0.1f, 25) && within(v[1], -360, 360) && within(v[2], 10, 10000);
+        }
+        if (name == "body" && count == 3) {
+            out.body = {v[0], v[1], v[2]};
+            return within(v[0], 0, 1) && within(v[1], 0, 1) && within(v[2], 0, 1);
+        }
+        if (name == "depths" && count == 4) {
+            out.depths = {v[0], v[1], v[2], v[3]};
+            return within(v[2], 1, 10000) && within(v[3], 1, 10000);
         }
         if (name == "fall" && count == 5) {
             out.fall = {v[0], v[1]};
@@ -129,6 +141,12 @@ WaterData water_at(const Pool& pool, const MaterialData& material, double clock,
     w.fall = {pool.fall, pool.strength, pool.foam};
     w.clearness = {glm::vec3(material.base_color), material.clear > 0 ? material.clear : 1.333f};
     w.churn = {std::fmod(std::max(clock, 0.0), 2700.0), pool.from, 0, 0};         // 3000 lives of the foam
+    if (pool.wind.speed > 0) {
+        const glm::vec2 to = blows_to(pool.wind), drift = to * static_cast<float>(std::fmod(0.35 * pool.wind.speed * clock, 1e5));
+        w.lake = {1, 0, drift};
+        w.wind = {to, 1 / kWaveMapSize[0], 1 / kWaveMapSize[1]};
+        w.body = {pool.body, 1.4e-6f};          // the sun is a quarter of a degree wide to each side, and a facet has to lean by half of that
+    }
     const double depth = pool.level - pool.bottom;
     const auto phase = [&](double per_metre, double start) {
         return static_cast<float>(std::remainder(start - std::fmod(wave_speed(per_metre, depth) * clock, kTurn), kTurn));

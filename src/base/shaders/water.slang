@@ -19,7 +19,14 @@ public struct Water {
     public float4 rings[RINGS];             // 2 pi / length, slope, phase, 1 / reach
     public float4 swell[SWELL];             // 2 pi / length along x and z, slope, phase
     public float4 churn;                    // x: seconds, for foam and stream; y: from which height the stream falls; z: number of the pool's material + 1, 0: others are made of it too
+    // Where wind blows over it, it is a lake (base/lake.h), and all of this is meant; otherwise 0.
+    public float4 lake;                     // x: 1: it is one; y: variance of slopes too short for the maps of waves; zw: how far the breeze has moved, metres
+    public float4 wind;                     // xy: where it blows to, x and z; zw: 1 / size of the two maps of waves, metres
+    public float4 body;                     // rgb: share of daylight that deep water gives back; w: variance of slopes that the sun's own width stands for
+    public float2* slopes;                  // the maps as numbers: wave_slopes in base/wind_waves.h
+    public uint2 unused;
 };
+public bool is_lake(Water* w) { return w.lake.x > 0; }
 
 // Deliberate mistakes (--set break=N).
 public static const uint kWallsSwallow = 504,       // rings vanish at the walls
@@ -55,7 +62,7 @@ float2 ring_slopes(Water* w, float2 from, float share, uint count, float2 at, fl
 
 public float2 water_slope(Water* w, float2 at, float finest, uint mistake)
 {
-    if (!(w.level.z > 0)) return 0;
+    if (!(w.level.z > 0) || is_lake(w)) return 0;       // waves of a lake come after the G-buffer: lake.slang
     float2 slope = 0;
     if (w.fall.z > 0) {
         const float2 from = w.fall.xy;
@@ -91,7 +98,7 @@ uint foam_bits(int2 cell, uint number)
     return h ^ h >> 15;
 }
 // Two numbers from 0 to 1 that change smoothly from place to place.
-float2 foam_noise(float2 at, uint number)
+public float2 foam_noise(float2 at, uint number)
 {
     const int2 cell = int2(floor(at));
     float2 f = at - floor(at);
@@ -142,6 +149,57 @@ float2 churned(Water* w, float2 at)
     return slope * (0.16 * min(w.fall.z, 2) * exp(-r2));
 }
 // book-end: foam
+
+// book-begin: enters-water
+// Through which point of a level surface one sees a point below it. By Snell's law
+// sin(outside) = n sin(inside), one equation for one number: how far from the eye, along the water, the
+// point is. Newton's way finds it in a few steps from a good guess.
+public float3 enters_water(float3 eye, float3 thing, float level, float n)
+{
+    const float high = max(eye.y - level, 1e-3), deep = max(level - thing.y, 1e-4);
+    const float2 across = thing.xz - eye.xz;
+    const float far = length(across);
+    float x = far * high / (high + deep / n);
+    for (uint i = 0; i < 4; ++i) {
+        const float a = x * x + high * high, y = far - x, b = y * y + deep * deep;
+        const float off = x / sqrt(a) - n * y / sqrt(b);
+        const float slope = high * high / (a * sqrt(a)) + n * deep * deep / (b * sqrt(b));
+        x = clamp(x - off / slope, 0, far);
+    }
+    const float2 at = eye.xz + across * (far > 1e-5 ? x / far : 0);
+    return float3(at.x, level, at.y);
+}
+// book-end: enters-water
+
+// book-begin: breeze
+// A breeze lies on the water in patches: here it is nearly calm, there it is ruffled, and the patches move with the wind. Over so much water that several of them
+// lie in it, their mean.
+public float breeze(Water* w, float2 at, float reach)
+{
+    const float2 p = at - w.lake.zw;
+    const float here = smoothstep(0.30, 0.70, 0.6 * foam_noise(p / 38, 101).x + 0.4 * foam_noise(p / 13, 102).y);
+    return lerp(0.30, 1.25, lerp(here, 0.5, saturate(reach / 25)));
+}
+// book-end: breeze
+
+// The water's own colour, for a way of so many metres to what is seen in it. daylight: on a level square metre.
+public float3 lake_body(Water* w, float3 daylight, float metres) { return w.body.rgb * daylight / 3.14159265 * (1 - absorbed(w.clearness.rgb, 1.5 * metres, 0)); }
+
+// For the reference, which knows no maps but their numbers: how a lake leans at one place, along x and z.
+static const uint WAVE_CELLS = 256;
+public float2 lake_slope(Water* w, float2 at)
+{
+    const float2 wind = w.wind.xy, p = float2(dot(at, wind), wind.x * at.y - wind.y * at.x);
+    float2 sum = 0;
+    for (uint map = 0; map < 2; ++map) {
+        const float2 cell = p * (map == 0 ? w.wind.z : w.wind.w) * WAVE_CELLS - 0.5, low = floor(cell), part = cell - low;
+        const uint2 a = uint2(int2(low)) & (WAVE_CELLS - 1), b = (a + 1) & (WAVE_CELLS - 1);
+        float2* first = w.slopes + map * WAVE_CELLS * WAVE_CELLS;
+        sum += lerp(lerp(first[a.y * WAVE_CELLS + a.x], first[a.y * WAVE_CELLS + b.x], part.x), lerp(first[b.y * WAVE_CELLS + a.x], first[b.y * WAVE_CELLS + b.x], part.x), part.y);
+    }
+    sum *= breeze(w, at, 0);
+    return float2(wind.x * sum.x - wind.y * sum.y, wind.y * sum.x + wind.x * sum.y);
+}
 
 public float3 water_normal(Water* w, float2 at, float finest, uint mistake)
 {
@@ -227,7 +285,7 @@ public SunInWater sun_in_water(Water* w, float3 at, float3 to_sun, uint mistake)
 // What the picture says (`seen`): how much light there is of what still water would let through, and through where it comes.
 public float with_waves(Water* w, inout SunInWater s, float4 seen, uint mistake)
 {
-    if (!(w.level.z > 0)) return 1;
+    if (!(w.level.z > 0) || is_lake(w)) return 1;
     if (mistake != kShadowsStill) {
         const float2 at = s.enters.xz + seen.yz / max(seen.x, 1e-3) * s.gathered;
         s.enters.xz = clamp(at, w.rect.xy, w.rect.zw);

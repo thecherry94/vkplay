@@ -100,6 +100,7 @@
 11. [Glass that bends](05b-air-fire-water-glass/11-glass-that-bends.md)
 12. [Light through leaves](05b-air-fire-water-glass/12-light-through-leaves.md)
 13. [The rest of the frame](05b-air-fire-water-glass/13-the-rest-of-the-frame.md)
+14. [A lake](05b-air-fire-water-glass/14-a-lake.md)
 
 ## Part 6 — Moving worlds
 

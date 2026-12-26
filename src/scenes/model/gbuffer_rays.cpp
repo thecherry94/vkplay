@@ -20,7 +20,7 @@ static_assert(sizeof(Push) == 88);
 
 }   // namespace
 
-bool gbuffer_rays_create(Gpu& gpu, VkDescriptorSetLayout textures, bool moves, bool old, GBufferRays& out)
+bool gbuffer_rays_create(Gpu& gpu, VkDescriptorSetLayout textures, bool moves, uint32_t places, GBufferRays& out)
 {
     constexpr VkDescriptorType kTypes[] = {VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR};
     if (!push_set_layout_create(gpu, kTypes, VK_SHADER_STAGE_FRAGMENT_BIT, out.set_layout)) return false;
@@ -33,7 +33,7 @@ bool gbuffer_rays_create(Gpu& gpu, VkDescriptorSetLayout textures, bool moves, b
         .color_formats = gbuffer_color_formats(moves),
         .depth_format = kGBufferDepthFormat,
         .cull = VK_CULL_MODE_NONE,
-        .fragment_constant = old ? 1u : 0u,
+        .fragment_constant = places,
         .layout = out.layout,
     };
     if (!graphics_pipeline_create(gpu, desc, out.dry)) return false;

@@ -20,13 +20,6 @@ namespace {
 static_assert(offsetof(RealtimeFrame, options) == sizeof(PathFrame) && sizeof(PathFrame) % 16 == 0 &&
               sizeof(RealtimeFrame) == sizeof(PathFrame) + 32 + sizeof(WaysRef));
 
-// Must match PathsPush in shaders/realtime_paths.slang.
-struct PathsPush {
-    VkDeviceAddress frame;
-    uint32_t first_row, row_count;
-    uint32_t first_column = 0, column_count = 0;
-};
-
 // PathCounters in shaders/pathtrace.slang.
 struct Counters {
     uint32_t dropped, gave_up;

@@ -148,7 +148,7 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
         {"denoise_old_light", kAny, "how far old light may be off, in standard errors", &s.denoiser.old_light},
 
         heading("For tests and measurements"),
-        {"break", {0, 1000}, "a deliberate mistake, which a test must notice", &s.mistake},
+        {"break", {0, 1029}, "a deliberate mistake, which a test must notice", &s.mistake},
         {"rt_sum", kYesNo, "the mean of `samples` frames of renderer 2 without a filter", &s.add_up},
         {"furnace", kYesNo, "white surfaces in white light: nothing may be seen", &s.furnace},
         {"sweep", kYesNo, "another way to trace paths in every frame, each timed under its own name", &s.sweep},

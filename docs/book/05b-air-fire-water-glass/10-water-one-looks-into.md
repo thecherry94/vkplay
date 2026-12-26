@@ -94,7 +94,7 @@ with the height h of the eye above the water, the depth d of the tile, r, how fa
 four steps. Waves are left out: they make things tremble on the spot, and there is no movement in that to follow. Where more than half of the light is
 mirrored, the pixel gets the place and the way of [the mirror image](../05-real-time/11-mirrors.md) instead.
 
-{{code: src/base/shaders/guides_clear.slang#enters-water}}
+{{code: src/base/shaders/water.slang#enters-water}}
 
 **What is simplified.** Light from lamps and from the sky is taken to come straight down through still water, only weakened. In real time
 nothing is assumed to stand in the water. The water throws no net of light *up* at the walls, though real pools do.

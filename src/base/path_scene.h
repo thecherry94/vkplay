@@ -41,6 +41,7 @@ struct PathScene {
     AgeData age;                                         // how used things look
     bool deforms = false;                                // something in it has a skin that moves
     bool clear = false;                                  // there are clear bodies: solid glass, water
+    std::vector<VkRect2D> lake_areas;                    //   likewise the water of a lake, which has a pass of its own (lake.h)
     std::vector<VkRect2D> clear_areas, pool_areas;       //   in this frame at most here on the screen, those in the pool's own water apart; for real-time paths
     VkDeviceAddress water = 0;                           // the pool among them, if one is known (water.h),
     uint32_t water_moment = 0;                           //   and this number changes whenever its surface has

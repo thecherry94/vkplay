@@ -142,6 +142,12 @@ std::string realtime_settings_less(const RealtimeSettings& wanted, const Realtim
 std::vector<PathBand> realtime_bands(VkExtent2D extent, const RealtimeSettings& settings);
 // book-end: plan
 
+// Must match PathsPush in shaders/realtime_paths.slang.
+struct PathsPush {
+    VkDeviceAddress frame;
+    uint32_t first_row, row_count;
+    uint32_t first_column = 0, column_count = 0;
+};
 // Must match RealtimeFrame in shaders/realtime_frame.slang.
 struct RealtimeFrame {
     PathFrame paths;
