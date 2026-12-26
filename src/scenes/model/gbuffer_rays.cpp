@@ -40,16 +40,6 @@ void gbuffer_rays_destroy(Gpu& gpu, GBufferRays& rays)
     rays = {};
 }
 
-// book-begin: wait
-// Whoever draws triangles need not wait for the top level, and does not. View rays
-// search it: for them it must be built, and what a hit looks up must be there.
-void gbuffer_rays_wait(VkCommandBuffer cmd)
-{
-    memory_barrier(cmd, VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR | VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR | VK_ACCESS_2_TRANSFER_WRITE_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
-                   VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR | VK_ACCESS_2_SHADER_STORAGE_READ_BIT);
-}
-// book-end: wait
-
 // book-begin: fill
 void gbuffer_rays_fill(const GBufferRays& rays, VkCommandBuffer cmd, GBuffer& gbuffer, const GpuImage& hdr, VkDeviceAddress frame, const PathScene& scene, bool panes)
 {

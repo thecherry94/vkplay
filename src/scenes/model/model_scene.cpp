@@ -71,7 +71,7 @@ constexpr int kBreakFogBeginsAnew = 174;            // whenever the bloom comes 
 constexpr uint32_t kBreakDenoiserIgnoresCut = 66;
 // No picture need show these two, but validation does: view rays do not wait until the top level of this frame is built, and the picture is
 // put together before its light is there.
-constexpr uint32_t kBreakRaysTooEarly = 366, kBreakNobodyWaits = 341;
+constexpr uint32_t kBreakNobodyWaits = 341;
 
 // book-begin: sweep
 // --set sweep=1: another one of these every frame, each timed under its own
@@ -825,7 +825,6 @@ void ModelScene::through_the_gbuffer(const ThisFrame& now)
 
     // book-begin: passes
     uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "gbuffer");
-    if (by_view_rays() && moves() && now.mistake != kBreakRaysTooEarly) gbuffer_rays_wait(frame.cmd);
     if (by_view_rays()) {
         gbuffer_rays_fill(gbuffer_rays_, frame.cmd, gbuffer_, hdr_, frame_data, scene, !sees_through_panes(now.picture));
         if (frame.index == 0) log_info("view rays look for the surfaces of {} objects", model_.draws.size());
