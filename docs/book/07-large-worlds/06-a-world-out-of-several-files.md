@@ -79,7 +79,7 @@ meadow, 1.5 more or less. Then the program damages the scene in five ways: a roa
 
 | | whole frame | 95 of 100 frames below | slowest frame |
 |---|---|---|---|
-| on foot, from the lane into the meadow | 7.35 ms | 7.87 | 12.1 |
+| on foot, from the lane into the meadow (today the way begins at the end of the street) | 7.35 ms | 7.87 | 12.1 |
 | by car, 108 km/h along the valley | 6.75 ms | 7.52 | 10.5 |
 | flying low over everything, 360 km/h | 6.60 ms | 8.51 | 10.1 |
 

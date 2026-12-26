@@ -205,8 +205,8 @@ bool clear_of_sites(vec2 at, float margin)
 
 namespace {
 
-// A flight along these points (base/camera_path.h), at one pace in metres a second, looking where it goes.
-bool write_way(const std::filesystem::path& file, const char* what, const std::vector<vec3>& way, float pace, float eye, float pitch)
+// A flight along these points (base/camera_path.h), at one pace in metres a second, looking where it goes. rest: so many seconds it stands at its beginning.
+bool write_way(const std::filesystem::path& file, const char* what, const std::vector<vec3>& way, float pace, float eye, float pitch, float rest = 0)
 {
     std::string text = std::format("# {} seconds x y z yaw pitch\n", what);
     float seconds = 0;
@@ -218,7 +218,9 @@ bool write_way(const std::filesystem::path& file, const char* what, const std::v
         last = way[i];
         const size_t ahead = std::min(i + 2, way.size() - 1);
         const vec3 to = ahead > i ? way[ahead] - way[i] : way[i] - way[i - 1];
-        text += std::format("{:.2f} {:.2f} {:.2f} {:.2f} {:.1f} {:g}\n", seconds, way[i].x, way[i].y + eye, way[i].z, glm::degrees(std::atan2(-to.x, -to.z)), pitch);
+        const auto line = [&] { text += std::format("{:.2f} {:.2f} {:.2f} {:.2f} {:.1f} {:g}\n", seconds, way[i].x, way[i].y + eye, way[i].z, glm::degrees(std::atan2(-to.x, -to.z)), pitch); };
+        line();
+        if (i == 0 && rest > 0) seconds += rest, line();
     }
     std::ofstream out(file, std::ios::binary);
     out << text;
@@ -247,7 +249,8 @@ bool write_world(const std::filesystem::path& dir)
 
     // Ways through it, for people who want to see it and for tools/measure/world.py. All in the coordinates of the first quarter.
     const auto on_land = [&](vec2 at, float up) { const vec2 p = from_home(at); return vec3(p.x, mesh_height(at) + up - home.height, p.y); };
-    std::vector<vec3> walk = {{0.15f, 0, -8.4f}, {0.05f, 0, -12.4f}, {1.6f, 0, -17.6f}, {9.6f, 0, -18.7f}, {22.4f, 0, -18.9f}, {32, 0, -16}, {38.3f, 0, -8}, {38.5f, 0, 10}, {38.5f, 0, 30}};
+    // The walk begins 15 metres before the end of the southern street: there the first look has street, road, fields, the hamlet and the hills in it.
+    std::vector<vec3> walk = {{39.4f, 0, 21}, {39.6f, 0, 30}};
     for (const vec2 p : g_sites.front().road) walk.push_back(on_land(p + vec2(1.2f, 0), 0.10f));
     for (float along = track_length() - 3; along > beside_track({5, 84}).along; along -= 6) {
         vec2 to;
@@ -263,7 +266,7 @@ bool write_world(const std::filesystem::path& dir)
     // Over all of them, up over the meadow and back.
     std::vector<vec3> flight;
     for (const vec2 p : smooth({{-1300, -1300}, {-950, -1300}, {-400, -1150}, {60, -1080}, {430, -1380}, {620, -1100}, {420, -500}, {60, 40}, {-60, -60}, {-60, -500}, {90, -900}, {70, -1290}})) flight.push_back(on_land(p, 32));
-    if (!write_way(dir / "walk.txt", "From the lane through the town, down to the hamlet and up into the meadow.", walk, 2, 1.62f, 1) ||
+    if (!write_way(dir / "walk.txt", "Out of the southern street, down to the hamlet and up into the meadow.", walk, 2, 1.62f, 1, 2) ||
         !write_way(dir / "drive.txt", "By car, 108 km/h: out of one quarter, along the valley and into another.", drive, 30, 1.25f, 0) ||
         !write_way(dir / "flight.txt", "Low over everything, 360 km/h.", flight, 100, 0, -12)) {
         return false;
