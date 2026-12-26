@@ -140,12 +140,12 @@ PathLight light_now(const Surroundings& sky, const ModelSettings& settings)
     return {.to_sun = glm::vec4(to_light(sky, settings), std::tan(radius)), .sun_light = glm::vec4(strong, settings.sky)};
 }
 
-float noticed_now(const Surroundings& sky, const ModelSettings& settings)
+float daylight_now(const Surroundings& sky, const ModelSettings& settings)
 {
     const PathLight light = light_now(sky, settings);
     // Of a photograph or a formula: what comes from all around. A quarter of it falls on level ground.
     const float around = environment_now(sky, settings).params.x * light.sun_light.w, floor = in_day(sky, settings) ? around : around / 4;
-    return light_noticed(glm::dot(glm::vec3(light.sun_light), glm::vec3(0.2126f, 0.7152f, 0.0722f)), light.to_sun.y, floor, settings.seldom_lamps);
+    return glm::dot(glm::vec3(light.sun_light), glm::vec3(0.2126f, 0.7152f, 0.0722f)) * std::max(light.to_sun.y, 0.0f) + floor;
 }
 
 AirNearData air_now(const Surroundings& sky, const ModelSettings& settings) { return in_day(sky, settings) && settings.air ? sky.moment.air : AirNearData{}; }

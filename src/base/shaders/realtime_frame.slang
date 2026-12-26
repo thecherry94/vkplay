@@ -10,7 +10,8 @@ public struct RealtimeFrame {
                                 // z: looks aside of a mirror, w: look through mirrors
     public uint4 options;       // x: number of the frame, y: a sky ray from the visible surface, z: from later ones too,
                                 // w: points on lamps that later surfaces look at; the visible one: paths.lights.candidates
-    public uint4 show;          // x: debug view, y: number of pictures in the sum, 0: none is wanted
+    public uint4 show;          // x: debug view, y: number of pictures in the sum, 0: none is wanted. For cs_paths and cs_mirrors z: 1: two shaders
+                                // share the pixels, see others_business
     public WaysRef ways;        // if things move
 };
 
@@ -23,4 +24,5 @@ public static const uint kColorForgotten = 60, kFrozenNoise = 61, kSunByPathToo 
                          kRingsBlurred = 206,    // rings are softened by neighbours who look elsewhere
                          kLooksAtOnePixel = 177, // a look aside reads one pixel, whatever it stands for
                          kLooksReachBack = 178,  // or so many that those far out reach back over the middle
+                         kNobodysPixel = 853,    // of two shaders that share the picture neither takes what lies under the open sky
                          kLampInItsOwnLight = 223;   // a lamp that moves is said to cast a shadow wherever its far side was asked for light
