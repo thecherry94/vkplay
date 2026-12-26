@@ -11,7 +11,7 @@
 #include <cstring>
 #include <iterator>
 
-static_assert(sizeof(ExposurePush) == 56 && sizeof(ExposureMemory) == 4 * (128 * 9 + 4));
+static_assert(sizeof(ExposurePush) == 64 && sizeof(ExposureMemory) == 4 * (128 * 27 + 8));
 
 ExposureSettings exposure_settings_checked(ExposureSettings s)
 {
@@ -24,6 +24,7 @@ ExposureSettings exposure_settings_checked(ExposureSettings s)
     s.most = within(s.most, s.least, 16.0f, std::max(usual.most, s.least));
     s.lighter = within(s.lighter, 0.0f, 1000.0f, usual.lighter);
     s.darker = within(s.darker, 0.0f, 1000.0f, usual.darker);
+    s.white = within(s.white, 0.0f, 1.0f, usual.white);
     return s;
 }
 
@@ -46,7 +47,9 @@ ExposurePush exposure_push(VkExtent2D picture, const ExposureSettings& settings,
         .most = s.most,
         .to_lighter = share(s.lighter),
         .to_darker = share(s.darker),
+        .white = s.white,
         .mistake = s.mistake,
+        .unused = 0,
     };
 }
 // book-end: speed
@@ -60,7 +63,7 @@ bool auto_exposure_create(Gpu& gpu, AutoExposure& out)
     }
     constexpr VkBufferUsageFlags kUsage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
     ExposureMemory nothing = {};
-    nothing.factor = 1.0f;
+    nothing.factor = nothing.red = nothing.green = nothing.blue = 1.0f;
     const glm::vec2 no_report(0);
     for (GpuBuffer& report : out.reports) {
         if (!buffer_create(gpu, sizeof(no_report), kUsage, true, report) || !buffer_write(gpu, report, &no_report, sizeof(no_report))) return false;

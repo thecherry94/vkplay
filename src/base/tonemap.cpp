@@ -20,8 +20,9 @@ struct Push {
     float glow_share;
     uint32_t options;                                     // of these:
     glm::vec2 areas_size;
+    VkDeviceAddress white;
 };
-constexpr uint32_t kAutomatic = 1, kGlowAdded = 2, kByArea = 4;
+constexpr uint32_t kAutomatic = 1, kGlowAdded = 2, kByArea = 4, kWhite = 8;
 constexpr VkDescriptorType kBindings[] = {
     VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,   // the picture
     VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,   // its glow
@@ -96,8 +97,9 @@ void tonemap_draw(Tonemap& tonemap, VkCommandBuffer cmd, VkImageView hdr, VkImag
         .mapper = static_cast<uint32_t>(mapper),
         .glow_size = glows ? glm::vec2(lens.glow->extent.width, lens.glow->extent.height) : glm::vec2(1),
         .glow_share = glows ? lens.glow_share : 0.0f,
-        .options = (lens.exposure ? kAutomatic : 0) | (lens.glow_added ? kGlowAdded : 0) | (lens.areas ? kByArea : 0),
+        .options = (lens.exposure ? kAutomatic : 0) | (lens.glow_added ? kGlowAdded : 0) | (lens.areas ? kByArea : 0) | (lens.white ? kWhite : 0),
         .areas_size = lens.areas ? glm::vec2(lens.areas->extent.width, lens.areas->extent.height) : glm::vec2(1),
+        .white = lens.white,
     };
     vkCmdPushConstants(cmd, tonemap.layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
     vkCmdDraw(cmd, 3, 1, 0, 0);

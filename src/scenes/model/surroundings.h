@@ -19,6 +19,7 @@ struct Surroundings {
     Environment environment;                // the light of it, or of the computed day or night
     std::optional<NightSky> made_night;     // what `environment` was made for; nothing: not a night
     SkyColours night_colours = {};
+    float brightness = 0.0f;                // log2 of its mean light
 
     // With a time of day.
     DaySky day;                             // made when there first is one
@@ -33,7 +34,7 @@ void surroundings_destroy(Gpu& gpu, Surroundings& sky);
 
 // There is a time of day, and no photograph.
 bool in_day(const Surroundings& sky, const ModelSettings& settings);
-float noticed_now(const Surroundings& sky, const ModelSettings& settings);        // LightListRef::noticed
+float daylight_now(const Surroundings& sky, const ModelSettings& settings);       // luminance on level ground under the open sky, without lamps
 // The night that is to be; nothing if there shall be none.
 std::optional<NightSky> night_wanted(const Surroundings& sky, const ModelSettings& settings);
 // It never rains out of a blue sky.
@@ -55,3 +56,5 @@ AirNearData air_now(const Surroundings& sky, const ModelSettings& settings);
 CloudShade shade_now(const Surroundings& sky, const ModelSettings& settings);         // of its clouds, over the land
 // On top of the exposure that somebody chose: what the hour asks for. Not for the debug views of surfaces.
 float stops_of_the_hour(const Surroundings& sky, const ModelSettings& settings);
+// How strongly areas come closer to each other (base/local_tone.h) in this light, unless somebody has said that it is always the same.
+float local_tone_now(const Surroundings& sky, const ModelSettings& settings);

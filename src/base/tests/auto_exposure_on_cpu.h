@@ -36,5 +36,5 @@ public:
         cs_adapt(&one, nullptr, &globals);
         return {report.x, report.y, memory.factor};
     }
-    ExposureMemory memory = {.factor = 1.0f};
+    ExposureMemory memory = {.factor = 1.0f, .red = 1.0f, .green = 1.0f, .blue = 1.0f};
 };

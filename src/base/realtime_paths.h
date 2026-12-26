@@ -14,6 +14,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <future>
 #include <map>
 #include <string>
 #include <vector>
@@ -98,6 +99,8 @@ struct RealtimeSettings {
     bool later_sky_rays = false;    // and from the later ones too; every surface sends one to the sun
     uint32_t light_candidates = 4;  // points on lamps that the visible surface looks at before it sends a ray to one (light_list.h)
     uint32_t later_candidates = 1;  // the same for later surfaces; 0: lamps are found by chance
+    // By day what lies under the open sky gets a shader of its own, which finds lamps by chance. 0: never, 1: if the scene has a map of its roofs (rain_map.h), 2: also without, for tests
+    uint32_t lamps_by_chance = 1;
     bool moving_shadows = false;    // keep the shadows of moving things apart, if anything can move
     float most_light = 0.0f;        // limit for the light a path brings; 0: none. Darkens, but spares the filter bright dots
     uint32_t seed = 0;
@@ -147,10 +150,21 @@ struct RealtimeFrame {
     WaysRef ways;
 };
 
+// The second shader of the day (others_business in shaders/realtime_paths.slang). It is wanted in the middle of a run, when day breaks, and nobody waits for it:
+// today's goes on alone until it is there.
+struct OpenSkyShaders {
+    VkPipeline paths = VK_NULL_HANDLE, mirrors = VK_NULL_HANDLE;
+    std::future<bool> making;               // on another thread
+    bool ready = false;                     // asked for no more; one that could not be made stays 0
+};
+
 struct RealtimePaths {
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
     std::map<uint32_t, VkPipeline> trace;  // by what is on of FastFeature; created when first asked for, 0 at once
+    std::map<uint32_t, OpenSkyShaders> open_sky;                 // by the features of today's shader
+    bool two_shaders = false;                                    // in the frame before
+    bool patient = true;                                         // wait for them, so that every run has the same pictures. A window does not
     std::map<uint32_t, VkPipeline> mirrors, find_panes, panes;   // the last two only with kPanesInShader
     std::map<uint32_t, VkPipeline> clear, pool;                  // only with kClearInShader; the second for the pool alone
     VkPipeline compose = VK_NULL_HANDLE;
@@ -183,6 +197,8 @@ void realtime_paths_destroy(Gpu& gpu, RealtimePaths& paths);
 uint32_t realtime_features(const RealtimeSettings& s, const PathScene& scene, bool travels);
 // Makes that variant now, instead of in the first frame that wants it. These shaders are the largest of all, so
 // whoever knows early what they will be, while others are still being made, saves seconds at the first start.
+// The same for the second shader of the day, while others are made too (PipelineBatch): then it is there from the first picture on.
+void realtime_open_sky_prepare(Gpu& gpu, RealtimePaths& paths, uint32_t features);
 void realtime_paths_prepare(Gpu& gpu, RealtimePaths& paths, uint32_t features, bool pool = false);
 
 // Fills `signals`. The G-buffer must be readable (gbuffer_end). `hdr` is only

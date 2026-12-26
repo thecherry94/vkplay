@@ -51,7 +51,7 @@ float wetness(const AirEffects& air, const ModelSettings& settings);
 RainData rain_on_surfaces(const AirEffects& air, const ModelSettings& settings, double clock, bool rings_after);
 
 // Before a frame in which it may rain: what is made only then. Where there is no memory for it, there is no rain.
-void rain_prepare(Gpu& gpu, AirEffects& air, ModelSettings& settings, VkDescriptorSetLayout textures);
+void rain_prepare(Gpu& gpu, AirEffects& air, ModelSettings& settings, VkDescriptorSetLayout textures, bool only_the_map = false);
 void rain_on_panes(Gpu& gpu, AirEffects& air, ModelSettings& settings, VkDescriptorSetLayout textures);     // of that, the drops on window panes
 
 // Fire and signs with a loose contact shine as they do at this moment. Before anybody reads a lamp or a material.

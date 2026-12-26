@@ -29,6 +29,22 @@ add_test(NAME change_realtime_is_as_fast COMMAND ${CMAKE_COMMAND} -E compare_fil
 set_tests_properties(change_realtime_always change_realtime_later PROPERTIES FIXTURES_SETUP change_realtime)
 set_tests_properties(change_realtime_is_as_fast PROPERTIES FIXTURES_REQUIRED change_realtime)
 
+# By day a second shader takes what lies under the open sky (others_business in realtime_paths.slang). Wanted later it gives the pictures of a run that had it from the
+# start, and other ones than today's shader alone, or it would not be used at all.
+set(change_open_sky --model ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_alley.gltf --camera 0.15,1.62,4,0,1 --size 320x180 --validate --frames 8 --path cut:5,0.15,1.62,4,0,1
+    --set renderer=2 --set upscaler=0 --set denoise=0 --set time_of_day=12 --set day_speed=0 --set clouds=0 --set particles=1)          # as `show`; the lane has a loose contact, but no flame
+vkplay_run_test(change_open_sky_always CODE 0 REGEX "a second shader takes what lies under the open sky" WITHOUT "a second shader for what lies" ARGS ${change_open_sky} --screenshot ${TEST_OUT}/change_open_sky_always.pfm)
+vkplay_run_test(change_open_sky_later CODE 0 ARGS ${change_open_sky} --set rt_lamps_by_chance=0 --set rt_lamps_by_chance=1@2 --screenshot ${TEST_OUT}/change_open_sky_later.pfm)
+vkplay_run_test(change_open_sky_never CODE 0 ARGS ${change_open_sky} --set rt_lamps_by_chance=0 --screenshot ${TEST_OUT}/change_open_sky_never.pfm)
+set_tests_properties(change_open_sky_always change_open_sky_later change_open_sky_never PROPERTIES FIXTURES_SETUP change_open_sky TIMEOUT 240)
+add_test(NAME change_open_sky_is_the_same COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/change_open_sky_always.pfm ${TEST_OUT}/change_open_sky_later.pfm)
+add_test(NAME change_open_sky_is_used COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/change_open_sky_always.pfm ${TEST_OUT}/change_open_sky_never.pfm)
+set_tests_properties(change_open_sky_is_the_same change_open_sky_is_used PROPERTIES FIXTURES_REQUIRED change_open_sky)
+set_tests_properties(change_open_sky_is_used PROPERTIES WILL_FAIL ON)
+# Whoever sits before a window does not wait for it: today's shader goes on until the other thread is done.
+vkplay_run_test(change_open_sky_beside CODE 0 REGEX "a second shader for what lies under the open sky is made beside the pictures" ARGS ${change_open_sky} --set impatient=1
+    --set rt_lamps_by_chance=0 --set rt_lamps_by_chance=1@2 --screenshot ${TEST_OUT}/change_open_sky_beside.pfm)
+
 # The same with triangles in one piece where there are any: who begins with paths has them, who comes to paths later has none. Both must read equally coarse
 # textures after a bounce. Until 2026-12-26 the later one read the finest, and the run above could not see it: there both did. `sharp` is how that was.
 set(change_cones --model ${CMAKE_SOURCE_DIR}/assets/models/reference/mosaic.gltf --camera 1.5,1.7,2.6,28,-18 --size 160x96 --validate --frames 8 --path cut:5,1.5,1.7,2.6,28,-18

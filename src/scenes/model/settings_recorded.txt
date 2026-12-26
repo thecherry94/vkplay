@@ -30,6 +30,8 @@ fog_lamps                   0        0        0        0        0        0      
 fog_frames                  1        1        1        1        1        1        1        1        1        2        7       30       64       64       64       64       64
 fog_passes                  0        0        0        0        0        0        0        1        1        2        4        4        4        4        4        4        4
 local_tone                  0        0        0        0        0        0      0.3     0.65     0.65     0.65     0.65     0.65     0.65     0.65     0.65     0.65     0.65
+tone_by_sun               yes      yes      yes      yes      yes       no      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes
+white_balance               0        0        0        0        0        0      0.3        1        1        1        1        1        1        1        1        1        1
 tonemapper                  0        0        0        0        0        0        0        1        1        2        4        4        4        4        4        4        4
 view                        0        0        0        0        0        0        0        1        1        2        7       18       18       18       18       18       18
 culling                   yes      yes      yes      yes      yes       no      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes
@@ -96,6 +98,7 @@ rt_later_sky              yes      yes      yes      yes      yes       no      
 rt_light_candidates         0        0        0        0        0        0        0        1        1        2        7       30       32       32       32       32       32
 rt_later_candidates         0        0        0        0        0        0        0        1        1        2        7       30       32       32       32       32       32
 rt_seldom_lamps             0        0        0        0        0        0      0.3        1      1.7      2.5        7       30      300     2000    1e+06    1e+06    1e+06
+rt_lamps_by_chance          0        0        0        0        0        0        0        1        1        2        2        2        2        2        2        2        2
 rt_clamp                    0        0        0        0        0        0      0.3        1      1.7      2.5        7       30      300     2000    1e+06    1e+10      inf
 rt_sum                    yes      yes      yes      yes      yes       no      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes
 moving_shadows            yes      yes      yes      yes      yes       no      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes

@@ -9,7 +9,7 @@ Nobody ever leaned a bicycle against that wall.
 {{figure: figures/05-used-front.png}}
 
     vkplay --model assets/models/town/town.gltf --camera 36.2,2,-56.5,-75,16 --size 1920x1080 --frames 90
-        --set renderer=2 --set upscaler=3 --set quality=3 --set local_tone=0.5 --set bloom=0.05
+        --set renderer=2 --set upscaler=3 --set quality=3 --set local_tone=0.5 --set tone_by_sun=0 --set bloom=0.05
         --set time_of_day=11 --set day_of_year=170 --set day_speed=0 --set clouds=0.3 --set auto_exposure=1 --set exposure=1
     left: --set age=0
 

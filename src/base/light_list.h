@@ -148,15 +148,19 @@ constexpr uint32_t kMaxLightCandidates = 32;   // MAX_LIGHT_CANDIDATES in lights
 // book-begin: noticed
 // By day a lamp a kilometre away is nothing, and yet every point of a meadow would ask for one. So whoever stands where all lamps together bring less than
 // a thousandth of the daylight asks the more seldom the less they bring, but once in sixteen times at least (SELDOM in lights.slang), and what is found counts as many times
-// more. On average nothing changes. sun, up: what arrives from the strong light and the height it stands at; sky: what the sky lays on level ground.
+// more. On average nothing changes. daylight: on level ground under the open sky.
 constexpr float kNoticed = 1e-3f;
-constexpr float light_noticed(float sun, float up, float sky, float times = 1) { return times * kNoticed * (sun * std::max(up, 0.0f) + sky); }
+// And where daylight on the ground is so many times what the brightest lamp glows with, what lies under the open sky may find lamps by chance
+// (RealtimeSettings::lamps_by_chance): a path that meets one there brings hardly more than one that meets a wall.
+constexpr float kOutshines = 30;
+constexpr float light_noticed(float daylight, float times = 1) { return times * kNoticed * daylight; }
 // book-end: noticed
 
 struct LightList {
     GpuBuffer lights, table, first;
     GpuBuffer regions, groups, group_of, members, slots, arrives;   // may be missing
     uint32_t count = 0, by_region = 0;                     // light_regions_use
+    float brightest = 0;                                   // luminance of the lamp that glows most
 };
 // Everything about the lamps that needs no GPU, checked: what must not reach one is empty, and the log says why.
 struct LightListMade {
