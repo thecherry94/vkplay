@@ -20,7 +20,7 @@ struct AfterPush { uint2 first, size; };
 [[vk::push_constant]] ConstantBuffer<AfterPush> area;
 
 // Deliberate mistakes (--set break=N).
-static const uint kNoFineWaves = 1001, kGlitterIsEven = 1002;
+static const uint kNoFineWaves = 1001, kGlitterIsEven = 1002, kNoGlitter = 1005;
 
 uint bits(uint3 p)
 {
@@ -109,7 +109,7 @@ void cs_lake_after(uint3 id : SV_DispatchThreadID)
     WavesSeen calm;
     if (mistake != kNoFineWaves && calm_at(at, calm)) without = light_at_a_glance(glance(w, calm, v));
     float glint = 0;
-    if (f.to_sun.y > 0) glint = glitter(w, fine, all.seen, v, f.to_sun.xyz);
+    if (f.to_sun.y > 0 && mistake != kNoGlitter) glint = glitter(w, fine, all.seen, v, f.to_sun.xyz);
     const float covered = 1e4 * fine_angle * fine_angle * away * away / max(v.y, 1e-3), lost = fine.lost.x + fine.lost.y;
 
     for (uint i = 0; i < 2; ++i) {
