@@ -12,7 +12,7 @@ NVIDIA's network, which no version changes, and which is half of all the noise. 
 time from one frame to the next: all frames, also the slow ones, divided by their number.
 A build that opens a second faster lets the card rest a second less, and then seems 1 % slower
 in every pass (book, "Opening quickly"): compare builds that open equally fast.
---mean prints the means of a run instead of its medians: for work that is not done in every frame, such as trees that are bent now and then.
+--mean prints the means of a run instead of its medians: for work that is not done in every frame, such as trees that are bent now and then. (Of a build from before 2026-12-26, which does not tell them, the medians.)
 --write keeps the medians of one version, one view and one quality in a file; the book draws its map of a frame from one:
     python tools/measure/passes.py now=build/linux-release --view shown --quality 3 --write tools/book/frame_lane.json
 Needs the graphics card, for about 20 seconds a run. On Linux: scripts/dev.sh gpu python3 -B tools/measure/passes.py ...
@@ -83,7 +83,7 @@ def measure(version, view, quality, frames, out, kind="median"):
     passes = {}
     told = json.loads(file.read_text(encoding="utf-8"))
     for p in told["passes"]:
-        passes[p["name"]] = passes.get(p["name"], 0) + p[f"{kind}_ms"]
+        passes[p["name"]] = passes.get(p["name"], 0) + p.get(f"{kind}_ms", p["median_ms"])
     passes["all but upscale"] = passes["frame"] - passes.get("upscale", 0)
     passes["by the clock"] = told["wall_ms_per_frame"]
     version.card = told["gpu"]
