@@ -2,7 +2,7 @@
 
 ## Why
 
-The [town](03-a-town-of-parts.md) has 219 houses, shops one can look into, signs one can read. Somebody walked through it by day and said: nothing is small. They were right. A street in which people live and sell is full of paper, and ours had none. It was a street before the
+The [town](03-a-town-of-parts.md) has 219 houses, shops one can look into, signs one can read. Then we looked at it by day, and nothing in it was small. A street in which people live and sell is full of paper, and ours had none. It was a street before the
 first tenant.
 
 {{figure: figures/07-dressed.png}}
@@ -27,7 +27,7 @@ The same held for the rest. A bin is known by the flange that the lorry takes ho
 once which is the list of opening hours and which the lost cat.
 
 **Nobody hangs a paper straight.** In the first version each notice hung at the height of the eyes, with even gaps, turned by up to three degrees. It looked like a noticeboard in an office. Now they are up to nine degrees askew, some have a corner that has come loose, and the tape is not always there.
-More important is how many: a third of the walls has nothing at all, most have a few, and here and there is the one place where everybody hangs their papers, up to eight notices with prices and stickers between them, new ones over bleached ones over the corners of what was torn off. That the old ones are pale costs nothing: they are a material that is
+More important is how many: about a third of the walls has nothing at all, most have a few, and here and there is the one place where everybody hangs their papers, up to eight notices with prices and stickers between them, new ones over bleached ones over the corners of what was torn off. That the old ones are pale costs nothing: they are a material that is
 [old](../05b-air-fire-water-glass/06-used-things.md).
 
 **No print twice.** What holds for signs holds for paper: a print that one has just seen must not hang there again. Within 15 metres none does. For that each wall needs papers of its own, and they are stored, 1 MB for all of them.
@@ -40,6 +40,9 @@ More important is how many: a third of the walls has nothing at all, most have a
 Bicycles stand only where somebody would have left them: before a shutter that is down, by the stairs to the flats, by the laundry.
 
 **The gutter.** Water has put things there, and it leaves them where it goes away itself: along the kerb, and most by the drains. Six small heaps, put down 230 times.
+
+**Flags in the gust.** Each cloth hangs from the arm of its pole and [swings below it](../06-moving-worlds/09-wind-over-land.md) like washing. The first ones stood parallel to the houses. But in a street the wind comes along the street, so it would have pulled them sideways, through their own poles. Now they stand
+at 50 to 75 degrees to the wall: the gust meets the cloth, and whoever walks along the street can read it.
 
 **One wind.** There were two. Steam, rain and sparks go with a [gust](../05b-air-fire-water-glass/07-fire-and-sparks.md) that comes again every 24 seconds and walks down the street; grass and trees with [fronts](../06-moving-worlds/09-wind-over-land.md) that run over open land. A flag beside a steaming
 drain has to follow the steam. So where a scene has a street's gust, and nothing in it that the land's wind bends, everything that sways asks for that one.
@@ -56,7 +59,7 @@ drain has to follow the steam. So where a scene has a street's gust, and nothing
 
 {{code: tools/check_town.cpp#bare}}
 
-In the committed town that is 700 notices, 77 flags, 53 bicycles and 52 boards. The same print is never closer than 15.3 m. 3 of 264 fronts are bare.
+In the committed town that is 700 notices, and 184 flags, bicycles and boards. The same print is never closer than 15.3 m. 3 of 264 fronts are bare.
 
 Five damages must be noticed: a cleaned street, a bicycle on a kerb that is to stay free, one where somebody looks at fruit, a flag beside them, and the papers of one front hung up at the next one as well.
 
@@ -71,9 +74,9 @@ again two days later, with paper.)
 
 **A flag in somebody's shopping.** One flag stood exactly where a woman looks at fruit. Its foot was around her feet. No check had asked, since nothing had ever stood on that pavement before.
 
-**Shadows for sale.** By night the cans in the machines were black. They stood before a bright panel, and that was all the light there was. Real machines have a strip of light behind the edge of each shelf. Now ours do.
+**Shadows for sale.** By night the cans in the machines were black. They stood before a bright panel, and that was all the light there was. Now a strip of light hides behind the edge of each shelf and shines on them from the front.
 
-**Old faults, found by dice.** The check for surfaces in the same place tries random points. With new things in the town its dice fell differently, and it found two places that had been there from the start: a brace below the railway, and a shelf in the bar. Both were a millimetre's work.
+**Old faults, found by dice.** The check for surfaces in the same place tries random points. With new things in the town its dice fell differently, and it found two places that had been there from the start: a brace below the railway, and a shelf in the bar. It took two and four millimetres to part them.
 
 ## Try it yourself
 
@@ -85,7 +88,7 @@ again two days later, with paper.)
 
 **1.** 36. Twelve metres along and nine across make a diagonal of 15 m, so in such a piece no two notices are far enough apart to be the same print. The fullest piece has 24, the average 16. For twice as many one needs twice as many prints. Hanging the same ones closer is what we came from.
 
-ANSWER2
+**2.** `check_town` counts more than 700 pairs, and the closest are 2.5 m apart. That they are not closer still is the work of the second number, `kKindsApart`. And there are 830 notices instead of 700: the rule also decides that some papers find no print that may hang there.
 
 ## Further reading
 

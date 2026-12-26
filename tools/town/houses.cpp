@@ -456,11 +456,12 @@ void house(const House& h)
         for (float side : {-1.0f, 1.0f}) {
             const bool open = side < 0 ? h.open_left : h.open_right;
             const mat4 where = at(side * (h.width / 2 + 0.002f), 0, (kLap - kThick - h.depth) / 2) * turn_y(90 * side);       // 2 mm outside: not in one plane with the end of the front
+            const mat4 lower = at(0, -0.003f, 0);       // nor do their upper ends lie in one
             if (open) {
                 House other = h;
                 other.seed = h.seed * 7 + 5, other.signs = h.signs && roll(0.5f);
                 static constexpr Shop kinds[] = {Shop::Bar, Shop::Shutter, Shop::Noodles, Shop::Stairs, Shop::Garage, Shop::Door};
-                face(parts, other, h.place * where, where, h.depth - kThick + kLap, height, {static_cast<int>(kinds[dice.next() % 6]), static_cast<int>(kinds[dice.next() % 6])}, true);
+                face(parts, other, h.place * where * lower, where * lower, h.depth - kThick + kLap, height, {static_cast<int>(kinds[dice.next() % 6]), static_cast<int>(kinds[dice.next() % 6])}, true);
             } else {
                 put(parts, wall.side, sheet(1, 1, [&](float u, float v) { return vec3((u - 0.5f) * (h.depth - kThick + kLap), v * height - 0.1f * (1 - v), 0); }, [&](float u, float v) { return vec2(u * h.depth, -v * height) / wall.side_uv; }), where);
                 bare_side(h.place * where, h.depth - kThick, body, kGround + 1.0f);

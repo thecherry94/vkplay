@@ -226,19 +226,22 @@ MeshData paper(const Print& what, float scale, Rng& own, float loose, bool taped
         return vec3((u - 0.5f) * size.x, (v - 0.5f) * size.y, 0.0006f + loose * std::pow(saturate((a + b - 0.9f) / 1.1f), 1.7f) + slack * u * (1 - u) * 4 * v * (1 - v));
     }, [=](float u, float v) { return glm::mix(what.corner, what.opposite, vec2(u, 1 - v)); });
 }
-// What stays on a wall when somebody has torn a paper off: its corners, mostly.
+// What stays on a wall when somebody has torn a paper off: a corner of it, with two edges that are straight and one that is not, or its upper edge.
 MeshData torn(vec2 half, int plain, Rng& own)
 {
     MeshData m;
     const vec2 uv = on_sheet(128.0f * static_cast<float>(plain) + 64, kPlainTop + 22);
-    const auto vertex = [&](vec2 p) { m.vertices.push_back({{p.x, p.y, 0}, {0, 0, 1}, uv + p * 0.05f}); };
-    constexpr int kSides = 9;
-    vertex({0, 0});
-    for (int i = 0; i < kSides; ++i) {
-        const float a = 2 * kPi * static_cast<float>(i) / kSides, far_out = own.in(0.45f, 1.0f);
-        vertex(vec2(std::cos(a), std::sin(a)) * half * far_out);
+    const bool strip = own.next() % 3 == 0, left = own.next() % 2, up = strip || own.next() % 4;
+    constexpr int kTears = 7;
+    const auto vertex = [&](vec2 p) { m.vertices.push_back({{left ? p.x : -p.x, up ? p.y : -p.y, 0}, {0, 0, 1}, uv + p * 0.05f}); };
+    // Two rows: along the edge that stayed, and along the tear.
+    for (int i = 0; i <= kTears; ++i) {
+        const float u = static_cast<float>(i) / kTears, deep = strip ? 0.45f : 1.9f * std::pow(1 - u, 1.4f);
+        const float x = (2 * u - 1) * half.x;
+        vertex({x, half.y}), vertex({x, half.y * (1 - std::clamp(deep * own.in(0.70f, 1.15f), 0.03f, 1.95f))});
     }
-    for (int i = 1; i <= kSides; ++i) for (const int at : {0, i, i % kSides + 1}) m.indices.push_back(static_cast<uint32_t>(at));
+    for (uint32_t i = 0; i < kTears; ++i) for (const uint32_t at : {0u, 1u, 2u, 2u, 1u, 3u}) m.indices.push_back(2 * i + at);
+    if (left != up) for (size_t i = 0; i < m.indices.size(); i += 3) std::swap(m.indices[i + 1], m.indices[i + 2]);
     return m;
 }
 
