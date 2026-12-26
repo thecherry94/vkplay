@@ -325,6 +325,7 @@ as it rained in, and now 1 to 3 % (three samplings, 0.462 on average before and 
 | 212 | roofs keep nothing dry | 2 m under a roof it is wet |
 | 213 | drops stay behind when a thing moves | normals 0.18 apart |
 | 214 | drops finer than a pixel are drawn all the same | from afar a fifth of the surface is tilted, instead of nothing |
+| 870 | drops have one size on everything | on the coat up to 14.8 mm wide instead of 5.3 |
 | 215 | only what the camera sees is wet, not what light meets later | mean light 1.05 % off |
 | 216 | walls are as wet as the ground | over 0.9 where 0.27 is right |
 | 230 | walls keep no rain out, there are only roofs | the mender's bench is wet; mean light of a picture of it 4.8 % off |
@@ -345,6 +346,13 @@ with round stones).
 
 **Drops like dust.** The first drops were as large as real ones, 4 to 9 mm. In a picture of the bicycle they looked like
 noise. As with the [streaks](04-rain.md), more than the truth is needed: there is now a second, larger size.
+
+**Drops like blisters.** Three days later somebody looked at the lane as if for the first time, and what they saw first was a yellow raincoat, a metre before the camera, with blisters. What helps a crate three metres away is wrong on a back that fills a quarter of the picture:
+up to 15 mm, and on cloth, where cells are counted in texture coordinates, up to 21. Which size is right depends on how close one gets to a thing. So a material that soaks nothing up may say how large its drops are, by the same number that means the size of stones for asphalt:
+5 mm on the coats. Everything else keeps its large ones. (Mistake 870: one size on everything.)
+
+At first the size of the cells became a number that is read, where it had been one that is written in the shader. Everything else should have stayed as it was, bit for bit, and it did not: in the lane 0.014 % of the pixels were one step of 255 off. A compiler works out beforehand what is constant, and the card
+rounds differently when it has to divide by itself. Now not the drops get smaller, but the world gets larger for them, by a factor that is 1 for everything else. Times 1 changes nothing.
 
 **One drop as large as a sleeve.** On what bends, the cells are counted in texture coordinates. A reviewer asked what
 happens to a skin without any. All of it lies in one cell then: in the test, 608 of 4000 places tilted together like a single drop.

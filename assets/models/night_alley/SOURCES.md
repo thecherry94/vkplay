@@ -35,7 +35,7 @@ Make it again (the photographs are only needed for the textures):
 ## Painted by our own code (`tools/night_alley/textures.cpp`)
 
 `night_sky.hdr`, `drops_*`, `grime_*`, `signs_base`, `signs_light`, `posters_base`,
-`carton_base`, `menu_base`, `vending_side`, `windows_light`, `front_light`, `lantern_light`,
+`carton_base`, `menu_base`, `vending_side`, `windows_light`, `front_light`, `lantern_light`, `lantern_base`,
 `coat_*` (`raincoat.cpp`). `ground_*` too, with the
 stones and the colour of the asphalt taken from the photograph below.
 

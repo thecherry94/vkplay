@@ -53,6 +53,7 @@ struct SpareChance {
     Rng before = rng;
     ~SpareChance() { rng = before; }
 };
+inline constexpr glm::vec3 kSheet{0.72f, 0.72f, 0.70f};            // acrylic with tubes behind it, by day: so much of its picture's colour
 glm::vec2 anywhere();                                             // a random offset for textures
 MeshData box(glm::vec3 size, float bevel = 0.004f, float uv = 1.0f);
 MeshData block(glm::vec3 size);                                   // twelve triangles, no more: for lamps

@@ -32,7 +32,7 @@ without rain, `dusk` with a sun that sets behind clouds, `flight` with a camera 
 (the dyer's court by day, with a fire and falling leaves; `court-dusk`: the fire is its light),
 `scripts/show.ps1 town` (a flight through the quarter around the lane: 219 houses, a square, a long street; `town-day`: by day, a walk along that street),
 `scripts/show.ps1 land` (a walk through a meadow in the wind, with woods, hills and a hamlet; made at the first start, which takes half a minute more),
-`scripts/show.ps1 world` (three quarters of the town in that land: from the lane out into the meadow; made at the first start, about two minutes; 3.1 GiB on the card).
+`scripts/show.ps1 world` (three quarters of the town in that land: out of a street into the meadow; made at the first start, about two minutes; 3.1 GiB on the card).
 
 **GPU safety (after two driver resets on 2026-12-22, both very likely
 ours):** one program on the GPU at a time, also across agents (`ctest -j1`
@@ -261,6 +261,9 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   where water stays; the same in all renderers, before the rain wets it. Without them a scene keeps its bits and its shaders. `--set age=0..1` (1; "wear" in the panel). +0.10 ms in the long street. How high the ground is before a thing is found when the scene is loaded (`ages_find`): after a change to a scene
   read `test_ages look <file.gltf>`, a line for each kind of thing and what it stands on. How old a material is stands in `years` (`tools/night_alley/materials.cpp`, `tools/town/pictures.cpp`); paper, cloth, goods, plants, people, the ground and the whole court stay new. Mistakes 720-730. Tests: `ages_*`,
   `view_rays_used_*`; reference scene `worn`. `films.py --clip front`: a walk along a house front by day.
+- **Signs, roads, coats** (2026-12-26): whatever glows with a picture needs one as its paint as well (`shown` in `tools/night_alley/materials.cpp`, `tools/town/pictures.cpp`), or it is blank by day; `--catch blank` in `check_town` and `check_night_alley`. The town's roads are dry at the ends of their pictures, no piece is cut,
+  and a row of stones lies where a street meets another ground; `check_town --catch seam`. `"grain"` on a material that is not porous is the size of its largest drops (0: 15 mm; 5 mm on the coats; mistake 870).
+- In shaders a constant that becomes a number that is read changes the rounding: scale the input by a factor that is 1 for everything else, and ask `same-frames`.
 - **Thin glass** (`KHR_materials_transmission` in the glTF file; `glass.slang`, `panes.*`, `pane_sheets.slang`): panes that one looks through and that mirror. The G-buffer shows
   what is behind them; the eye finds them with a ray of its own, light passes them by arithmetic (at most 16 flat pieces at a time). Rays see panes only if
   they ask (`kPanes`); `renderer=0` draws them as plates. 0.24 ms in the lane on the RTX 3080 (`python tools/measure/glass.py`). Mistakes 190-199, 226. Not yet: frosted glass.
