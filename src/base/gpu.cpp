@@ -588,6 +588,8 @@ GpuMemory gpu_memory(const Gpu& gpu)
         all.taken += budgets[i].usage;
         all.allowed += budgets[i].budget;
         all.size += memory->memoryHeaps[i].size;
+        all.blocks += budgets[i].statistics.blockBytes;
+        all.used += budgets[i].statistics.allocationBytes;
     }
     return all;
 }

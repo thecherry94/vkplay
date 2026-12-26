@@ -54,6 +54,7 @@ struct MovingNode {
     glm::mat4 fixed = glm::mat4(1.0f);
 };
 
+struct Going;
 struct AnimationData {
     std::vector<float> times;              // seconds
     std::vector<glm::vec4> values;         // rotations: x, y, z, w
@@ -76,4 +77,5 @@ glm::mat4 pose_matrix(const NodePose& pose);
 
 // The place in the world of every node of `data`, `time` seconds after the
 // start. `poses` is only working memory, kept to avoid asking for it anew.
-void animation_worlds(const AnimationData& data, double time, std::vector<NodePose>& poses, std::vector<glm::mat4>& worlds);
+// `goings`: what is different for its people from what the clock says (people.h), or nullptr.
+void animation_worlds(const AnimationData& data, double time, std::vector<NodePose>& poses, std::vector<glm::mat4>& worlds, const std::vector<Going>* goings = nullptr);

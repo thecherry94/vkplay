@@ -593,6 +593,7 @@ void materials()
     for (const char* name : {"roof tiles", "roof tiles blue", "roof tiles brown", "roof green", "roof grey"}) f.years[name] = {0.55f, 0.25f};
     f.years.insert({{"brick brown", {0.45f, 0.20f}}, {"tiles white", {0.50f, 0.10f}}, {"cedar dark", {0.55f, 0.30f}}, {"cedar grey", {0.55f, 0.15f}}, {"boards", {0.50f, 0.15f}}});
     f.soft.insert({"ginkgo", "cloth white", "cloth blue", "washing red", "washing teal"});
+    small_materials();
     f.material(tinted("road a", "town_road_a", vec3(1), 1));
     f.material(tinted("road b", "town_road_b", vec3(1), 1));
     f.material(tinted("setts", "town_setts", vec3(1), 1));
@@ -627,6 +628,9 @@ void materials()
     f.material({.name = "goods", .roughness = 0.42f, .base = "town_goods_base.jpg"});
     for (const auto& [name, tint] : {std::pair{"far walls", vec3(1)}, {"far walls ochre", vec3(1.0f, 0.80f, 0.55f)}, {"far walls brick", vec3(0.95f, 0.55f, 0.42f)}, {"far walls green", vec3(0.62f, 0.80f, 0.70f)}, {"far walls blue", vec3(0.55f, 0.68f, 0.90f)}})
         f.material({.name = name, .color = tint, .roughness = 0.6f, .base = "town_far_base.jpg", .emissive = vec3(1.0f), .light = "town_far_light.jpg", .sheltered = true});
+    // A machine that sells drinks. Were the panel at its back as bright as in the lane, cans would be shadows before it.
+    f.material({.name = "vending panel", .color = vec3(0.60f), .emissive = vec3(1.2f, 1.6f, 1.9f)});
+    f.material({.name = "vending tube", .color = vec3(0.60f), .emissive = vec3(27.0f, 30.0f, 31.0f)});
     f.material({.name = "far roofs", .color = vec3(0.10f, 0.11f, 0.12f), .roughness = 0.45f, .sheltered = true});
     f.material({.name = "far ground", .color = vec3(0.04f), .roughness = 0.6f, .sheltered = true});
     f.material({.name = "bark", .color = vec3(0.30f, 0.26f, 0.22f), .roughness = 0.85f, .base = "rust_base.jpg", .normal = "rust_normal.jpg"});
@@ -724,6 +728,7 @@ bool write_textures(const std::filesystem::path& sources, const std::filesystem:
     roof_tiles();
     far_walls();
     setts();
+    small_pictures();
     return (sources.empty() || streets(sources)) && paint_ok();
 }
 

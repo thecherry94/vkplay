@@ -139,7 +139,7 @@ void bar_inside(const mat4& place)
     parts.clear();
     const float wall = 6.1f, middle = -1.25f, wide = 1.50f;
     put(parts, "back bar", picture(wide, 0.98f), at(wall - 0.030f, 1.66f, middle) * turn_y(-90));
-    for (float z : {-1.0f, 1.0f}) put(parts, "wood dark", plank({0.24f, 1.10f, 0.05f}, 0.004f), at(wall - 0.115f, 1.66f, middle + z * (wide / 2 + 0.02f)));
+    for (float z : {-1.0f, 1.0f}) put(parts, "wood dark", plank({0.24f, 1.10f, 0.05f}, 0.004f), at(wall - 0.117f, 1.66f, middle + z * (wide / 2 + 0.02f)));
     put(parts, "wood dark", box({0.26f, 0.06f, wide + 0.16f}, 0.004f), at(wall - 0.125f, 2.20f, middle));
     for (int row = 0; row < 3; ++row) {
         const float y = 1.155f + 0.335f * static_cast<float>(row);

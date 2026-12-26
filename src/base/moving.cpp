@@ -151,10 +151,16 @@ void moving_lamps_step(MovingScene& scene)
 // book-end: moving-lamps-step
 
 // book-begin: moving-step
-void moving_step(MovingScene& scene, double time, bool cut, int mistake, const std::function<glm::mat4(const glm::mat4&)>& afloat, const glm::vec3* visitor)
+void moving_step(MovingScene& scene, double time, bool cut, int mistake, const std::function<glm::mat4(const glm::mat4&)>& afloat, const Visitor& visitor)
 {
-    animation_worlds(scene.animation, time, scene.poses, scene.nodes);
-    if (visitor) glances_step(scene.glances, time, *visitor, scene.nodes, static_cast<uint32_t>(mistake));
+    const People* people = visitor.makes_way ? scene.animation.people.get() : nullptr;
+    if (people) {
+        if (scene.going.each.empty()) scene.going = going_round(*people);
+        glm::vec3 below(0);
+        going_round_step(scene.going, *people, time, visitor_below(*people, visitor.eyes, below) ? &below : nullptr, static_cast<uint32_t>(mistake));
+    }
+    animation_worlds(scene.animation, time, scene.poses, scene.nodes, people ? &scene.going.each : nullptr);
+    if (visitor.looked_at) glances_step(scene.glances, time, visitor.eyes, scene.nodes, static_cast<uint32_t>(mistake));
     const bool from_here = cut || !scene.started || mistake == kBreakNothingCame;
     bool changed = !scene.started;
     for (size_t i = 0; i < scene.objects.size(); ++i) {

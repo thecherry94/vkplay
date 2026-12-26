@@ -204,6 +204,7 @@ static void ui_and_assets_are_parsed()
     CHECK(parse({}).options.assets.empty());
     CHECK(parse({"--assets", "C:/somewhere"}).options.assets == "C:/somewhere");
     CHECK(!parse({"--assets"}).error.empty());
+    CHECK(parse({}).options.textures.empty() && parse({"--textures", "somewhere"}).options.textures == "somewhere" && !parse({"--textures"}).error.empty());
 }
 
 static void benchmark_is_parsed()

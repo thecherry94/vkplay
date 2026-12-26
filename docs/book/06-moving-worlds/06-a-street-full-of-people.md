@@ -18,8 +18,8 @@ And a film shows them for twenty seconds, at a few metres. Nobody will look for 
 
 ## The idea
 
-**A cast and a script.** A theatre has actors, and a sheet of paper that says who comes in when. We do the same. The *cast* is a glTF file: fourteen people, and
-49 recorded movements for men and as many for women. The *script* is a small text file beside the scene:
+**A cast and a script.** A theatre has actors, and a sheet of paper that says who comes in when. We do the same. The *cast* is a glTF file: thirty people, and
+65 recorded movements for men and as many for women. The *script* is a small text file beside the scene:
 
     person hood man_hood                      # no umbrella, and in a hurry
       drenched
@@ -86,8 +86,33 @@ it was recorded, 13 degrees from the vertical instead of 23, and passes every he
 
     python3 tools/films/faces.py film now B --moments 0.4,0.8,1.2,1.6
 
-**Who meets whom?** Two rounds of 83 and 125 seconds have met in every possible way after 250. A round may say how long it `takes`, and is played a little faster or slower for it. All rounds of the
-town fit into 500 seconds. So a program can follow everybody for 500 seconds and then knows that nobody will ever walk through anybody.
+**Who meets whom?** Two rounds of 50 and 75 seconds have met in every possible way after 150. A round may say how long it `takes`, and is played a little faster or slower for it. All rounds of the
+town fit into 150 seconds. So a program can follow everybody for 150 seconds and then knows that nobody will ever walk through anybody.
+
+**From twenty to seventy.** At first there were 21. That was enough for a film of the long street and not for somebody who stands in it: he saw five people, and then nobody for a while. Now 70 are out by day and 60 when it rains. They walk down the street and up again, cross the square, sit on benches and at the stalls,
+talk in twos and threes, wait for the laundry. Nobody can keep the plan of 70 people in their head, so a program writes it (`tools/people/street.py`). A person decides *what* people do and where. The program decides what is only arithmetic: when each of them begins, so that nobody meets, and who has which body.
+
+{{figure: figures/06-street-by-day.png}}
+
+    vkplay --model assets/models/town/town.gltf --camera 38,1.7,-64,0,3 --frames 240 --set people=1 --set time_of_day=14
+        --screenshot out/day.png                         (and the settings of scripts/show.sh town-day)
+
+**Nobody twice.** Thirty bodies for seventy people means that most are there two or three times. One of them may wear another jacket, other trousers and other hair (a dye is a colour times the picture), but a face is known again. How far away? We say up to 12 metres, where a head is 27 pixels high, and somebody
+with the same clothes up to 25. And two of the thirty have the face of another one, below another cap or other hair, so there are 28 faces.
+
+Then there are fourteen places: those where one stands most, and more of them all along the way through the street and across the square. For each two people the checker finds out whether they can be seen together from one of those, within that distance, in the same view, with nothing in between, for two seconds or more.
+What is left is an old puzzle: colour the points of a graph so that no line joins two of the same colour. Points are people, lines are "seen together", colours are faces. Two people out of five are joined by a line. Trying the best face for one after the other leaves a dozen conflicts. *Tabu search* does better: again and again
+somebody in conflict gets the face that causes the fewest others, and may not go back for a while, so the search cannot run in circles. With women for the parts of women and men for those of men there was always one conflict left. Then we noticed that hardly any part needs the one or the other: every recording exists for
+both. Since then nobody is twice in sight.
+
+**Children.** The library has two, and hardly a movement for them. So they walk like grown-ups: the same angles at every joint, on shorter bones, and everything the hips do is shorter by as much as the hips are lower. A step gets about a fifth shorter by that, and takes as long. So a child beside its mother has to take more steps than she does,
+and that is what children do: the mother strolls, and the girl walks as if she was in a hurry. None of them is alone. One walks beside her mother and one stands beside his.
+
+**Talking while walking.** The recordings of talking stand still. But arms, neck and head are borrowed from those already. Two who talk are the same round twice, 66 centimetres apart, and each knows where the other one is. Every ten seconds they look there for five, half with the neck and half with the head.
+
+**On a high stool.** Everybody in the library sits on a chair of 45 centimetres. The stools at our stalls are 65 high, with a ring for the feet. So the script says where the feet are, seen from the seat, and the legs find them as they find a print.
+
+**The weather** is a word at the end of a line. `carries umbrella_red hand_left umbrella_idle_01 rain`: by day the same woman walks with free hands, or with a bag. `comes dry`: nobody sits on a wet bench.
 
 **Wet through.** [Rain](../05b-air-fire-water-glass/05-wet.md) wets what faces up. A jacket that has been outside for half an hour is wet elsewhere, too: down the chest, the thighs that walk into the rain, the shins. The tool knows for each
 pixel of a jacket's picture which place on the body it covers, and paints a second picture of the same jacket, soaked. The script says who gets it: `drenched`.
@@ -95,7 +120,7 @@ pixel of a jacket's picture which place on the body it covers, and paints a seco
 **The cat.** Its shape is one formula like the [umbrella mender's cat](../05b-air-fire-water-glass/01-a-street-at-night.md#the-details), its skeleton has 30 joints, and its walk comes from a study that filmed walking cats 425 times. The hind paw comes down, a fifth of a stride later the forepaw of the same side,
 then the other side. Each paw stands for two thirds of the time. The hind paw lands almost in the print of the forepaw. Sitting down is the same walk with a clock that slows: paws come down as long as it runs, the last ones where a sitting cat has them.
 
-**Statues.** At any moment most of the 21 are behind the camera, or round the next corner. Their joints cost the processor little, and those go on moving. But the card moved
+**Statues.** At any moment most of them are behind the camera, or round the next corner. Their joints cost the processor little, and those go on moving. But the card moved
 all their vertices and mended all their trees in every frame, wherever they were. So whoever *could not be noticed* stays as they are: a statue, at the place where they were last bent.
 
 What can be noticed? Whatever is in the picture. But also what is above it, if there may be a puddle below: so the box around a body is made twice as tall, downwards. And a shadow: with a low sun it is long, so the box is drawn out to where the shadow
@@ -120,8 +145,20 @@ well, from the joints of the last frame.
 (The middle frame is calculated without the light in the [steam](../05b-air-fire-water-glass/03-steam.md), which got cheaper at the same time.) So most of what they still cost is rays that hit them. In a street where nobody is, they cost 0.22 ms as long as everybody was bent, and now 0.02. They take 183 MiB on the card, 134 of them pictures. The processor
 needs a third of a millisecond for all poses.
 
+That was with 21 people. With 70 by day and 60 in the rain, down the same street, medians of four pairs of runs that took turns:
+
+| ms more than with 21 | day, a quarter of the pixels | night and rain, a quarter | night and rain, four ninths |
+|---|---|---|---|
+| skins | 0.039 | 0.038 | 0.039 |
+| their trees | 0.045 | 0.044 | 0.043 |
+| paths | 0.09 | 0.07 | 0.21 |
+| whole frame | 0.22 of 6.6 | 0.20 of 7.2 | 0.32 of 11.4 |
+
+Three times as many people cost not even as much again as the first 21, because of the statues: most of the new ones are on the square, or round a corner. They need 150 MiB more by day: 78 for the pictures of the sixteen new bodies, and one and a half for each of the 49 people, for their vertices and their tree. All poses take the processor 0.5 to 0.6 ms.
+
 **Before the first picture** there is more to do as well: 98 movements to read and to look at, 21 rounds to work out. At first the town opened 0.4 seconds later for it. Now the people are read while another
 thread reads the town, everybody's round is worked out on a core of its own, and 0.17 seconds are left (`python tools/measure/opening.py`, see [Opening quickly](../07-large-worlds/02-opening-quickly.md)).
+Seventy people from thirty bodies need half a second, 1.68 seconds instead of 1.18 without anybody, on a computer that was busy with other things.
 
 ## In our code
 
@@ -155,11 +192,19 @@ Soles that hold, in the tool that makes the cast:
 
 {{code: tools/people/soles.cpp#hold-soles}}
 
+A grown-up's movement, done by a child:
+
+{{code: tools/people/bodies.cpp#on-child}}
+
 Who can be noticed, and who may stay as they are:
 
 {{code: src/base/unwatched.cpp#could-notice}}
 
 {{code: src/base/unwatched.cpp#leave-unwatched}}
+
+Whether a body can be seen twice:
+
+{{code: tools/check_people.cpp#twins}}
 
 How close somebody's own umbrella comes to them:
 
@@ -196,6 +241,11 @@ anything.
 | 482 | a round ends where its last step happens to end | `people`, `people_yard_break_482` |
 | 483 | whoever carries something lets the arm hang | `people` |
 | 484 | everybody is bent by the joints of the first | `people` |
+| 900 | everybody comes, whatever the weather | `people` |
+| 901 | feet on a high stool stay where a chair had them | `people`, `people_town_break_901` |
+| 902 | whoever talks while they walk looks straight ahead | `people` |
+| 903 | a child has the bones of a grown-up | `people_bodies_break_903` |
+| 904 | thick soles stay as they are | `people_bodies_break_904` |
 | 626 | the wrist is not bent: the stick goes through heads | `people_held_break_626` |
 | 162 | nobody is told how the vertices have come | `trails_gpu_cats_reconstruction`: 1.9 % |
 | 560 | nobody looks whether the statue is in view | `skin` |
@@ -226,6 +276,19 @@ every tree after 120 refits. That saves a tenth of a millisecond, and the rays a
 **The same program, twice.** Did anybody see that people far away stood still? We filmed two flights through the town with everybody bent and with only those who can be noticed, with the same random numbers. The pictures were not the same: 0.9 to 1.0
 steps of 255 apart, with an eye's measure of 6.2 and 7.8 (`seen`, [The denoiser](../05-real-time/05-denoising.md#checking-it)). That looked bad, until we filmed the *old* program twice. It differs from itself by as much, 0.9 steps, 6.0 and 7.5. For a
 hundred frames two runs are the same to the last bit. Then one pixel differs, we do not know why, and the network remembers it. With other random numbers it is 4.1 steps and 38. Without that second film we would have hunted a fault that is none.
+
+**Shoes as thick as a thumb.** Movements were laid on the ground for one pair of shoes. Two of the new women wear thicker ones, and theirs went 18 millimetres into the asphalt whenever a foot rolled over its toes. A shoemaker knows that: stiff soles are bent up at the tip, he calls it toe spring. The tool now does
+the same, by at most 14 millimetres, and only where a sole would get deeper than 8.
+
+**The man who was there twice.** Our check said that nobody is seen twice, from the five places where one stands most. Then we filmed something else, from the middle of the street, and there were two men in the same jeans jacket with the same face, five metres away, one coming and one going. Somebody in a beige cap stood on the left and also sat
+on the right. The check had been right: from those five places nobody could see it. But one does not only stand there, one walks. With fourteen places it found 20 pairs. In the same hour we saw at 1.5 metres that the man in the blue anorak and the man in the pale shirt are one man with two caps. The check compared names of bodies. A photograph of
+each face, compared with all others, found that pair at once, and a second one that we had not seen.
+
+**A man through a cart.** The first plan of the new ways was drawn on paper. In the check, people walked into lamp posts and through a cart, and somebody sat at a stall with his feet 20 centimetres above the ground. All of that is easy to repair and nearly impossible to see in a list of numbers. A picture of the town from above, with a line every two
+metres, was worth more than an hour of thinking.
+
+**Too short a time to look.** Everybody in the town came round after 500 seconds. But there is one more, the [one in the raincoat](05-somebody-walks.md), who walks through the lane every 30. 500 is not a multiple of 30. So "nobody will ever meet" was not proved for him. Since then all rounds fit into 150 seconds, his too, and the check takes
+a third of the time.
 
 **Dry in the rain.** The man in the checked shirt walked through a downpour and looked as if he had just come out of a door. Our rain wets what faces up, and of somebody who stands upright that is a cap and two shoulders.
 

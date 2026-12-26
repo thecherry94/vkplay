@@ -1,12 +1,13 @@
 // Checks the quarter around the mender's lane (tools/town) without a GPU:
 //   check_town <town.gltf> [--catch what]
 //   check_town <town.gltf> --ray x,y,z x,y,z      lists what lies between two points, to find out how a ray got somewhere
-//   what: texture, lamp, inside_out, coplanar, leak, blocked, twins, flicker, heavy, lids, seam, blank
+//   what: texture, lamp, inside_out, coplanar, leak, blocked, twins, flicker, heavy, lids, seam, blank, bare, kerb, way, face, prints
 // It reads poses.txt, flight.txt and walk.txt beside the file. As the checks of the other scenes: it loads without a warning, nothing
 // is inside out, no two surfaces lie in the same place, the cameras have room. Besides: whoever walks the main streets
 // finds no wall in the way, and does not come past the same sign twice in one view; and the whole stays within what we want to load,
 // store and light.
 // --catch damages the loaded scene first and succeeds only if that is noticed.
+#include "people_ways.h"
 #include "scene_checks.h"
 
 #include "base/particles.h"
@@ -70,7 +71,8 @@ void check_cost(const ModelData& m, const std::filesystem::path& folder)
         if (entry.file_size() > 10'000'000) problem("{} has {} bytes", entry.path().filename().string(), entry.file_size());
     }
     log_info("{:.1f} MB of files", static_cast<double>(bytes) / 1e6);
-    if (bytes > 30'000'000) problem("{} bytes of files", bytes);
+    // 30 at first, for a quarter of walls and lamps. The four more are for what people leave on them: notices, prices, flags, litter.
+    if (bytes > 34'000'000) problem("{} bytes of files", bytes);
 }
 
 // ---- Each part by itself ----------------------------------------------------------------
@@ -297,12 +299,102 @@ void check_flicker(const ModelData& m, const std::filesystem::path& file)
     }
 }
 
+// ---- Small things ---------------------------------------------------------------------------
+
+// book-begin: bare
+// A street where people sell is full of paper, but not everywhere alike: many walls have none. No print hangs twice where one sees both. What stands on the
+// pavement stands in nobody's way, cloth keeps an arm's length from every face, and before the workshop kerb and pavement stay free, for whoever unloads there.
+constexpr float kPaperNear = 3.4f;          // metres from the middle of a front, along the wall
+constexpr float kMostBare = 0.30f;          // so many of the fronts may have nothing on them or beside them
+constexpr float kPrintsApart = 15.0f;
+constexpr float kRoomToWalk = 0.30f, kFlagFromFace = 0.40f, kFlagReach = 0.47f;     // metres on each side of a way; how far a flag's cloth reaches out from its pole
+constexpr float kKept[][4] = {{40.0f, 43.8f, -70.0f, -66.0f}};       // x from .. to, z from .. to (tools/town/small.cpp)
+
+// Every notice in the town: which of the prints it shows, told from the part of the sheet that lies on it, and where it hangs.
+std::vector<std::vector<vec3>> notices_of(const ModelData& m)
+{
+    std::vector<std::vector<vec3>> places(36);
+    for (const Instance& instance : m.instances) {
+        const Primitive& p = m.primitives[instance.primitive];
+        const MaterialData& material = m.materials[p.material];
+        if (!material.name.starts_with("prints") || material.tex_base_color < 0) continue;
+        for (uint32_t i = 0; i < p.index_count; i += 3) {
+            vec2 uv(0);
+            vec3 at(0);
+            for (uint32_t k = 0; k < 3; ++k) {
+                const ModelVertex& v = m.vertices[p.first_vertex + m.indices[p.first_index + i + k]];
+                uv += vec2(v.u, v.v) / 3.0f, at += v.position / 3.0f;
+            }
+            const int column = static_cast<int>(uv.x * 2048 / 170), row = static_cast<int>(uv.y * 1024 / 241);
+            if (column > 11 || row > 2) continue;           // a sticker, a slip, a scrap
+            std::vector<vec3>& all = places[static_cast<size_t>(column + 12 * row)];
+            const vec3 here = instance.world * glm::vec4(at, 1);
+            if (std::ranges::none_of(all, [&](const vec3& q) { return glm::distance(here, q) < 0.6f; })) all.push_back(here);
+        }
+    }
+    return places;
+}
+
+void check_small_things(const ModelData& m, const std::filesystem::path& folder)
+{
+    std::vector<PeopleWay> ways;
+    if (!ways_of_people(folder / "people.txt", ways) || ways.empty()) problem("people.txt cannot be read");
+    std::vector<vec3> paper;
+    size_t shops = 0, bare = 0, all = 0;
+    const auto nearest = [&](vec3 p) { float best = 1e9f; for (const PeopleWay& way : ways) best = std::min(best, distance_to(way, {p.x, p.z})); return best; };
+    for (const NodeData& node : m.nodes) {
+        if (node.name == "small things") paper.push_back(node.world[3]);
+        const bool flag = node.name == "flag pole", bicycle = node.name == "bicycle";
+        if (!flag && !bicycle && node.name != "signboard") continue;
+        ++all;
+        const vec3 p = node.world[3], along(node.world[0]);
+        if (std::ranges::any_of(kKept, [&](const auto& k) { return p.x > k[0] && p.x < k[1] && p.z > k[2] && p.z < k[3]; })) problem("a {} stands on a kerb that is to stay free, at ({:.1f}, {:.1f})", node.name, p.x, p.z);
+        float room = nearest(p);
+        if (bicycle) room = std::min({room, nearest(p + 0.55f * along), nearest(p - 0.55f * along)});       // it is long
+        if (room < kRoomToWalk) problem("a {} at ({:.1f}, {:.1f}) stands where somebody stands or walks", node.name, p.x, p.z);
+        if (flag && std::min(nearest(p + kFlagReach * along), nearest(p + 0.5f * kFlagReach * along)) < kFlagFromFace) problem("the flag at ({:.1f}, {:.1f}) would wave in somebody's face", p.x, p.z);
+    }
+    for (const NodeData& node : m.nodes) {
+        if (node.name != "front") continue;
+        ++shops;
+        const vec3 p = node.world[3];
+        bare += std::ranges::none_of(paper, [&](const vec3& q) { return glm::distance(p, q) < kPaperNear; });
+    }
+    if (static_cast<float>(bare) > kMostBare * static_cast<float>(shops)) problem("{} of {} fronts are bare", bare, shops);
+    size_t notices = 0;
+    float closest = 1e9f;
+    for (const std::vector<vec3>& same : notices_of(m)) {
+        notices += same.size();
+        for (size_t i = 0; i < same.size(); ++i) for (size_t k = i + 1; k < same.size(); ++k) {
+            const float apart = glm::distance(same[i], same[k]);
+            closest = std::min(closest, apart);
+            if (apart < kPrintsApart) problem("the same print at ({:.1f}, {:.1f}, {:.1f}) and ({:.1f}, {:.1f}, {:.1f}), only {:.1f} m apart", same[i].x, same[i].y, same[i].z, same[k].x, same[k].y, same[k].z, apart);
+        }
+    }
+    log_info("{} notices, the same print never closer than {:.1f} m; {} of {} fronts are bare; {} flags, boards and bicycles", notices, closest, bare, shops, all);
+}
+// book-end: bare
+
 // ---- Damage for --catch ----------------------------------------------------------------------
 
 bool damage(ModelData& m, const std::string& what)
 {
     if (what == "texture") {
         m.textures[0].width -= 1;
+    } else if (what == "bare") {            // somebody has cleaned the long street
+        std::erase_if(m.nodes, [](const NodeData& node) { return node.name == "small things" && node.world[3].x > 30; });
+    } else if (what == "kerb" || what == "way" || what == "face") {     // a bicycle where nothing may stand, one where somebody looks at fruit, a flag beside them
+        const auto one = std::ranges::find_if(m.nodes, [&](const NodeData& node) { return node.name == (what == "face" ? "flag pole" : "bicycle"); });
+        if (one == m.nodes.end()) return false;
+        NodeData again = *one;
+        const vec3 along(again.world[0]);
+        again.world[3] = what == "kerb" ? glm::vec4(41.8f, 0.112f, -68, 1) : glm::vec4(vec3(34.38f, 0.112f, -58.0f) - (what == "face" ? 0.8f : 0.0f) * along, 1);
+        m.nodes.push_back(again);
+    } else if (what == "prints") {          // the papers of one front hang at the next one as well
+        const auto one = std::ranges::find_if(m.nodes, [&](const NodeData& node) { return node.name == "small things" && node.world[3].x > 30; });
+        if (one == m.nodes.end()) return false;
+        const MeshRange& mesh = m.meshes[one->mesh];
+        for (uint32_t i = 0; i < mesh.primitive_count; ++i) m.instances.push_back({mesh.first_primitive + i, glm::translate(mat4(1), vec3(0, 0, 6)) * one->world});
     } else if (what == "blank") {           // signs that one can read by night only
         signs_go_blank(m);
     } else if (what == "lids") {            // awnings that let no light through
@@ -367,7 +459,7 @@ int main(int argc, char** argv)
     const std::string catch_what = argc == 4 && std::string(argv[2]) == "--catch" ? argv[3] : "";
     const bool follow = argc == 5 && std::string(argv[2]) == "--ray";
     if (argc != 2 && catch_what.empty() && !follow) {
-        log_error("usage: check_town <town.gltf> [--catch texture|lamp|inside_out|coplanar|leak|blocked|twins|flicker|heavy|lids|seam|blank]");
+        log_error("usage: check_town <town.gltf> [--catch texture|lamp|inside_out|coplanar|leak|blocked|twins|flicker|heavy|lids|seam|blank|bare|kerb|way|face|prints]");
         return 2;
     }
     const std::filesystem::path file = argv[1], folder = file.parent_path();
@@ -395,6 +487,7 @@ int main(int argc, char** argv)
     if (asks({"heavy"})) check_cost(model, folder);
     if (asks({"texture", "lamp"})) check_materials(model, 32.0f);
     if (asks({"blank"})) check_signs(model);
+    if (asks({"bare", "kerb", "way", "face", "prints"})) check_small_things(model, folder);
     if (asks({"lids"})) check_cloth(model, {"awning ", "washing ", "cloth white", "cloth blue", "cloth signs", "canopy "}, {"tarpaulin", "sack", "raincoat", "trousers", "suit"});
     if (asks({"twins"})) check_twins(model);
     if (asks({"flicker"})) check_flicker(model, argv[1]);

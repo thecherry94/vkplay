@@ -1,7 +1,7 @@
 // Writes the quarter around the mender's lane: <dir>/town.gltf and town*.bin, its sky, and the pictures in <dir>/textures.
 //   make_town <lane.gltf> <dir> [<sources>|own|list]
 // <lane.gltf>: the lane that becomes one street of it, with or without somebody who walks there. It stays as it is; only the two walls
-// that closed its cross street are gone, because the street goes on now. <dir> holds crumpled.txt (blender/crumpled.py) already.
+// that closed its cross street are gone, because the street goes on now. <dir> holds crumpled.txt (blender/crumpled.py) and people.txt already.
 // <sources>: the downloaded pictures (cmake -P scripts/fetch-night-alley-sources.cmake); without them everything but the pictures is
 // written; own: the pictures that need none of them. list: also prints from where to look at each shop, to judge them all at close range.
 //   make_town --person <lane.gltf> <dir> <out>
@@ -22,6 +22,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+
+// What moves there: steam, fire, people, and where these have room to go round somebody.
+constexpr const char* kLivesThere[] = {"steam.txt", "particles.txt", "people.txt", "free_ground.png"};
 
 int main(int argc, char** argv)
 {
@@ -44,7 +47,7 @@ int main(int argc, char** argv)
         const bool is_fresh = age(out / (name + ".gltf")) > std::max(age(self), age(lane));
         error.clear();
         // Who walks there and what steams may have changed since, and that costs nothing to copy.
-        for (const char* what : {"steam.txt", "particles.txt", "people.txt"}) if (number == 1 && is_fresh) fs::copy_file(dir / what, out / what, fs::copy_options::overwrite_existing, error);
+        for (const char* what : kLivesThere) if (number == 1 && is_fresh) fs::copy_file(dir / what, out / what, fs::copy_options::overwrite_existing, error);
         if (is_fresh) return error ? 1 : 0;
         std::printf("making quarter %d of the town, once, in %s; that takes a few seconds\n", number, out.string().c_str());
         std::fflush(stdout);
@@ -61,6 +64,10 @@ int main(int argc, char** argv)
     if (!elsewhere && !town::write_sky(dir)) return 1;
     if (argc == 4 && !list && !town::write_textures(std::string(argv[3]) == "own" ? "" : argv[3], dir / "textures")) return 1;
     if (!town::read_crumpled(dir / "crumpled.txt")) return 1;
+    if (!fs::exists(dir / "people.txt") || !town::read_people(dir / "people.txt")) {       // without it another town would come out: flags and bicycles keep out of people's ways
+        std::printf("cannot read %s\n", path_text(dir / "people.txt").c_str());
+        return 1;
+    }
 
     alley::materials();     // for what is not in a file: which of them are smooth, and how much water they take
     if (!alley::file.begin_with(lane, shared, {"cross street end"})) return 1;
@@ -71,6 +78,7 @@ int main(int argc, char** argv)
     town::train();
     town::square();
     town::furniture();
+    town::small_things_in_the_street();
     town::far_town();
 
     for (const town::ShopPlaced& s : town::shops_placed) if (list) std::printf("%d %.2f,1.60,%.2f,%.1f,1\n", s.shop, s.stand.x, s.stand.y, s.yaw);
@@ -79,7 +87,7 @@ int main(int argc, char** argv)
                 town::house_count, f.triangles_stored, f.triangles_shown, f.material_count, f.mesh_count, f.node_count, f.bins.size());
     if (!f.write_after(out, name, "make_town")) return 1;
     // What lies beside the town's file is looked for beside this one as well. In a world only the first quarter has it, and ways through that are the world's own.
-    for (const char* what : {"steam.txt", "particles.txt", "people.txt"}) if (person || number == 1) fs::copy_file(dir / what, out / what, fs::copy_options::overwrite_existing, error);
+    for (const char* what : kLivesThere) if (person || number == 1) fs::copy_file(dir / what, out / what, fs::copy_options::overwrite_existing, error);
     for (const char* what : {"poses.txt", "flight.txt", "walk.txt", "square.txt"}) if (person) fs::copy_file(dir / what, out / what, fs::copy_options::overwrite_existing, error);
     return error ? 1 : 0;
 }
