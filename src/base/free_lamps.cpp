@@ -26,7 +26,7 @@ const uint32_t* place_of(const FreeLamps& l, Handle h) { return h && h.number < 
 struct CellsPush {
     FreeLampsRef lamps;
     VkDeviceAddress blocks;
-    uint32_t mistake, unused;
+    uint32_t mistake, words;
 };
 
 }   // namespace
@@ -166,7 +166,7 @@ bool cells_create(Gpu& gpu, FreeLampsPass& pass)
     return (pass.blocks.buffer || buffer_create(gpu, kFreeBlocks * sizeof(FreeBlock), usage, false, pass.blocks)) &&
            (pass.cells.buffer || buffer_create(gpu, kAllFreeCells * sizeof(FreeCell), usage, false, pass.cells)) &&
            (pass.layout || pipeline_layout_create(gpu, {}, VK_SHADER_STAGE_COMPUTE_BIT, sizeof(CellsPush), pass.layout)) &&
-           pass.shaders.there(gpu, pass.layout, {{"free_cells.spv", "cs_free_blocks"}, {"free_cells.spv", "cs_free_cells"}}, pass.patient);
+           pass.shaders.there(gpu, pass.layout, {{"free_cells.spv", "cs_free_least"}, {"free_cells.spv", "cs_free_blocks"}, {"free_cells.spv", "cs_free_cells"}}, pass.patient);
 }
 
 }   // namespace
@@ -205,9 +205,10 @@ FreeLampsRef free_lamps_draw(Gpu& gpu, FreeLampsPass& pass, VkCommandBuffer cmd,
 
     ref.grid = glm::vec4(eye, kFinestCell);
     ref.cells = pass.cells.address;
-    const CellsPush push = {ref, pass.blocks.address, mistake, 0};
+    const uint32_t words = static_cast<uint32_t>(count + 31) / 32;
+    const CellsPush push = {ref, pass.blocks.address, mistake, words};
     compute_barrier(cmd);                       // the frame before still reads them
-    for (const auto& [pipeline, groups] : {std::pair(pass.shaders[0], kFreeBlocks / 64), std::pair(pass.shaders[1], kFreeBlocks)}) {
+    for (const auto& [pipeline, groups] : {std::pair(pass.shaders[0], kFreeBlocks * kFreeBest / 64), std::pair(pass.shaders[1], (kFreeBlocks * words + 63) / 64), std::pair(pass.shaders[2], kFreeBlocks)}) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
         vkCmdPushConstants(cmd, pass.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
         vkCmdDispatch(cmd, groups, 1, 1);

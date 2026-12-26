@@ -1,16 +1,21 @@
 // Fills the cells of free_lamps.slang, anew in every frame. For 300 lamps and 49,152 cells it is too much to hold each against each. So blocks of
 // 4 x 4 x 4 cells come first: whoever is weaker in all of a block than eight others are anywhere in it can be the best of none of its cells.
+//
+// A card is quick only if many threads are at work, and there are but 768 blocks. When a thread went through all lamps for one block, three hundred steps
+// one after the other, the card had next to nothing to do and took as long as for all cells. So each thread takes a part of the lamps: an eighth of them for
+// what has to be beaten, and 32 for who beats it, which makes one number of 32 bits.
 import free_lamps;
 
+static const uint WORDS = MOST_FREE_LAMPS / 32;
 struct FreeBlock {              // as in base/free_lamps.h
-    uint count;
-    float others;
-    uint lamps[MOST_FREE_LAMPS];
+    float least[FREE_BEST];     // of each eighth of the lamps the one that brings most at least, wherever in the block one stands
+    uint keeps[WORDS];          // a bit for each lamp: worth a look in the cells
+    float others[WORDS];        // brightness that those of the 32 bring whose bit is not set, about
 };
 struct CellsPush {
     FreeLampsRef lamps;
     FreeBlock* blocks;
-    uint mistake, unused;
+    uint mistake, words;        // so many of `keeps` are used
 };
 [[vk::push_constant]] ConstantBuffer<CellsPush> push;
 
@@ -50,46 +55,64 @@ float mean_at(float bright, float away, float half_way) { return bright / (away 
 // book-end: free-weights
 
 // book-begin: free-blocks
+struct Block {
+    float3 middle;
+    float half_way;             // of its cells, from middle to corner
+    float reach;                // from the block's middle to those of the cells at its corners
+};
+Block block_of(uint number)
+{
+    const uint3 block = uint3(number % BLOCKS.x, number / BLOCKS.x % BLOCKS.y, number / (BLOCKS.x * BLOCKS.y) % BLOCKS.z);
+    const uint level = number / (BLOCKS.x * BLOCKS.y * BLOCKS.z);
+    const float4 grid = push.lamps.grid;
+    const float size = free_cell_size(grid, level);
+    return {free_corner(grid, level) + (float3(block) * 4 + 2) * size, HALF_WAY * size, 1.5 * 1.7320508 * size};
+}
+uint lamps_there() { return min(push.lamps.count, MOST_FREE_LAMPS); }
+
+// How strong is each lamp at least, wherever in the block one stands? Eight parts of the lamps, and the strongest of each: whoever is weaker than the weakest of these eight
+// has eight before it.
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void cs_free_least(uint3 id : SV_DispatchThreadID)
+{
+    const uint number = id.x / FREE_BEST;
+    if (number >= FREE_LEVELS * FREE_LEVEL / 64) return;
+    const Block b = block_of(number);
+    float least = 0;
+    for (uint i = id.x % FREE_BEST; i < lamps_there(); i += FREE_BEST) {
+        const FreeLamp l = push.lamps.lamps[i];
+        const float3 way = b.middle - l.place;
+        const float away = length(way);
+        if (cone_holds(l, way, away, b.reach)) least = max(least, weight_at(free_bright(l.light), away + b.reach, b.half_way));
+    }
+    push.blocks[number].least[id.x % FREE_BEST] = least;
+}
+
+// And who may be stronger than that somewhere?
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void cs_free_blocks(uint3 id : SV_DispatchThreadID)
 {
-    const FreeLampsRef f = push.lamps;
-    if (id.x >= FREE_LEVELS * FREE_LEVEL / 64) return;
-    const uint3 block = uint3(id.x % BLOCKS.x, id.x / BLOCKS.x % BLOCKS.y, id.x / (BLOCKS.x * BLOCKS.y) % BLOCKS.z);
-    const uint level = id.x / (BLOCKS.x * BLOCKS.y * BLOCKS.z);
-    const float size = free_cell_size(f.grid, level), half_way = HALF_WAY * size;
-    const float3 middle = free_corner(f.grid, level) + (float3(block) * 4 + 2) * size;
-    const float reach = 1.5 * 1.7320508 * size;         // to the middles of the cells at its corners
-    const uint count = min(f.count, MOST_FREE_LAMPS);
-
-    // How strong each lamp is at least, wherever in the block one stands. Eight groups of lamps, and the strongest of each: whoever is weaker than the
-    // weakest of these has eight before it. (To find the eighth of all would take a longer loop, and spares hardly anybody.)
-    float least[FREE_BEST];
-    for (uint i = 0; i < FREE_BEST; ++i) least[i] = 0;
-    for (uint i = 0; i < count; ++i) {
-        const FreeLamp l = f.lamps[i];
-        const float3 way = middle - l.place;
-        const float away = length(way);
-        if (cone_holds(l, way, away, reach)) least[i % FREE_BEST] = max(least[i % FREE_BEST], weight_at(free_bright(l.light), away + reach, half_way));
-    }
-    float to_beat = least[0];
-    for (uint i = 1; i < FREE_BEST; ++i) to_beat = min(to_beat, least[i]);
-    FreeBlock* b = push.blocks + id.x;
-    uint kept = 0;
+    const uint words = clamp(push.words, 1, WORDS), number = id.x / words, word = id.x % words;
+    if (number >= FREE_LEVELS * FREE_LEVEL / 64) return;
+    const Block b = block_of(number);
+    float to_beat = push.blocks[number].least[0];
+    for (uint i = 1; i < FREE_BEST; ++i) to_beat = min(to_beat, push.blocks[number].least[i]);
+    uint keeps = 0;
     float others = 0;
-    for (uint i = 0; i < count; ++i) {
-        const FreeLamp l = f.lamps[i];
-        const float3 way = middle - l.place;
+    for (uint i = 0; i < 32 && 32 * word + i < lamps_there(); ++i) {
+        const FreeLamp l = push.lamps.lamps[32 * word + i];
+        const float3 way = b.middle - l.place;
         const float away = length(way), bright = free_bright(l.light);
-        if (!cone_touches(l, way, away, reach + half_way)) continue;
-        const float most = weight_at(bright, push.mistake == kNarrowBlocks ? away : away - reach, half_way);
+        if (!cone_touches(l, way, away, b.reach + b.half_way)) continue;
+        const float most = weight_at(bright, push.mistake == kNarrowBlocks ? away : away - b.reach, b.half_way);
         if (!(most > 0)) continue;
-        if (most >= to_beat) b.lamps[kept++] = i;
-        else others += mean_at(bright, away, half_way);
+        if (most >= to_beat) keeps |= 1u << i;
+        else others += mean_at(bright, away, b.half_way);
     }
-    b.count = kept;
-    b.others = others;
+    push.blocks[number].keeps[word] = keeps;
+    push.blocks[number].others[word] = others;
 }
 // book-end: free-blocks
 
@@ -114,24 +137,29 @@ void cs_free_cells(uint3 id : SV_DispatchThreadID)
         best[i] = NO_FREE_LAMP;
         weights[i] = 0;
     }
-    float all = b.others;
-    for (uint i = 0; i < min(b.count, MOST_FREE_LAMPS); ++i) {
-        uint lamp = b.lamps[i];
-        const FreeLamp l = f.lamps[lamp];
-        const float3 way = middle - l.place;
-        const float away = length(way);
-        if (!cone_touches(l, way, away, half_way)) continue;
-        all += mean_at(free_bright(l.light), away, half_way);
-        float weight = weight_at(free_bright(l.light), away, half_way);
-        if (weight <= weights[FREE_BEST - 1]) continue;
-        for (uint k = 0; k < FREE_BEST; ++k) {
-            const float other = weights[k];
-            if (weight <= other) continue;
-            const uint its = best[k];
-            weights[k] = weight;
-            best[k] = lamp;
-            weight = other;
-            lamp = its;
+    float all = 0;
+    for (uint word = 0; word < min(push.words, WORDS); ++word) {
+        all += b.others[word];
+        uint keeps = b.keeps[word];
+        while (keeps != 0) {                    // 32 times at most: each time one of its bits goes
+            uint lamp = 32 * word + firstbitlow(keeps);
+            keeps &= keeps - 1;
+            const FreeLamp l = f.lamps[lamp];
+            const float3 way = middle - l.place;
+            const float away = length(way);
+            if (!cone_touches(l, way, away, half_way)) continue;
+            all += mean_at(free_bright(l.light), away, half_way);
+            float weight = weight_at(free_bright(l.light), away, half_way);
+            if (weight <= weights[FREE_BEST - 1]) continue;
+            for (uint k = 0; k < FREE_BEST; ++k) {
+                const float other = weights[k];
+                if (weight <= other) continue;
+                const uint its = best[k];
+                weights[k] = weight;
+                best[k] = lamp;
+                weight = other;
+                lamp = its;
+            }
         }
     }
 

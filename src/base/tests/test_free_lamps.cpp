@@ -7,6 +7,7 @@
 #include <glm/gtc/constants.hpp>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdio>
 #include <random>
@@ -249,11 +250,17 @@ double weight_of(const FreeLamp& l, dvec3 middle, double size)
 }
 struct CellFaults {
     uint32_t missing = 0, chances = 0, order = 0, most_in_block = 0;
+    uint64_t kept = 0;          // in all blocks together
 };
 CellFaults cell_faults(const Lamps& l, vec3 eye)
 {
     CellFaults out;
-    for (const FreeBlock& b : l.card.blocks) out.most_in_block = std::max(out.most_in_block, b.count);
+    for (const FreeBlock& b : l.card.blocks) {
+        uint32_t kept = 0;
+        for (uint32_t w = 0; w < (l.ref.count + 31) / 32; ++w) kept += static_cast<uint32_t>(std::popcount(b.keeps[w]));
+        out.most_in_block = std::max(out.most_in_block, kept);
+        out.kept += kept;
+    }
     for (uint32_t level = 0; level < kFreeLevels; ++level) {
         const double size = kFinestCell * std::pow(4.0, level);
         const dvec3 corner = (glm::floor(dvec3(eye) / size) - dvec3(kFreeCells / 2u)) * size;
@@ -293,7 +300,7 @@ void test_cells()
         const CellFaults f = cell_faults(l, eye);
         // Of 393,216 entries. At the edge of a cone the shader's 32 bits may say something else.
         expect(f.missing <= 20 && f.order == 0 && f.chances == 0,
-               text("%u lamps: each cell holds its strongest (%u entries differ), in their order, with chances that add up; at most %u of them are looked at in a block", count, f.missing, f.most_in_block));
+               text("%u lamps: each cell holds its strongest (%u entries differ), in their order, with chances that add up; %.0f of them are looked at in a block on average, at most %u", count, f.missing, static_cast<double>(f.kept) / kFreeBlocks, f.most_in_block));
     }
     const Lamps wrong(many_lamps(300, 60, 300), eye, kNarrowBlocks);
     expect(cell_faults(wrong, eye).missing > 200, text("mistake %u is noticed: %u entries differ", kNarrowBlocks, cell_faults(wrong, eye).missing));

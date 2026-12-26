@@ -87,9 +87,9 @@ struct FreeCell {
     uint32_t chances[2];                // of each of them, in 255ths, for whoever wants one only; what is missing is the chance of all others together
 };
 struct FreeBlock {
-    uint32_t count;
-    float others;                       // brightness that the lamps not listed bring there, about
-    uint32_t lamps[kMostFreeLamps];
+    float least[kFreeBest];             // see shaders/free_cells.slang
+    uint32_t keeps[kMostFreeLamps / 32];
+    float others[kMostFreeLamps / 32];
 };
 constexpr uint32_t kNoFreeLamp = 0xffff;
 
@@ -109,7 +109,7 @@ static_assert(sizeof(FreeLampsRef) == 64);
 
 struct FreeLampsPass {
     VkPipelineLayout layout = VK_NULL_HANDLE;
-    SoonPipelines shaders;              // for the blocks and for the cells
+    SoonPipelines shaders;              // two for the blocks, and one for the cells
     bool patient = true;                // wait for them, so that every run has the same pictures. A window does not, and has the first few lamps until then
     GpuBuffer lists[kFramesInFlight];   // FreeLampData and FreeSlot for each lamp
     GpuBuffer blocks, cells;            // only once there have been more than a few

@@ -28,7 +28,7 @@ add_executable(test_beams ../test_beams.cpp)
 target_link_libraries(test_beams PRIVATE vkplay_base)
 vkplay_shader_on_cpu(test_beams ${fog_dir}/fog.slang cs_scatter cs_remember cs_blur cs_apply)
 vkplay_shader_on_cpu(test_beams ${fog_dir}/beams.slang cs_beams cs_beams_seen cs_beams_mix)
-vkplay_shader_on_cpu(test_beams ${CMAKE_SOURCE_DIR}/src/base/shaders/free_cells.slang cs_free_blocks cs_free_cells)
+vkplay_shader_on_cpu(test_beams ${CMAKE_SOURCE_DIR}/src/base/shaders/free_cells.slang cs_free_least cs_free_blocks cs_free_cells)
 add_test(NAME beams_on_cpu COMMAND test_beams)
 set_tests_properties(beams_on_cpu PROPERTIES TIMEOUT 200)
 

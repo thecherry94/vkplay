@@ -114,10 +114,13 @@ TraceShaders trace_shaders(Gpu& gpu, RealtimePaths& paths, uint32_t& features, b
 
 // The light of free lamps on what one sees, and what lays it over the picture. The features that the first of these shaders asks for.
 constexpr uint32_t kFreeLightAsks = kSmallGroups | kPanesInShader | kClearInShader | kLeavesInShader | kBareInShader;
+// If the paths' own shaders for such lamps are there already, because the scene has had some from the start, this small one is waited for: else the picture would wait
+// for the paths' shaders without them, which are large.
 bool free_light_there(Gpu& gpu, RealtimePaths& paths, uint32_t features)
 {
+    const bool patient = paths.patient || paths.trace.contains(features);
     features &= kFreeLightAsks;
-    return paths.free_light[features].there(gpu, paths.layout, {{"free_light.spv", (features & kSmallGroups) != 0 ? "cs_free_light_small" : "cs_free_light", features}, {"realtime_compose.spv", "cs_lay_over"}}, paths.patient);
+    return paths.free_light[features].there(gpu, paths.layout, {{"free_light.spv", (features & kSmallGroups) != 0 ? "cs_free_light_small" : "cs_free_light", features}, {"realtime_compose.spv", "cs_lay_over"}}, patient);
 }
 
 // Their images.
@@ -345,7 +348,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     s.panes = scene.panes && out.pane.image;
     s.free_lamps = scene.lights.free.count > 0;
     // Until everything is there for them, it is as if they were not.
-    s.free_lamps = s.free_lamps && free_light_there(gpu, paths, realtime_features(s, scene, false)) && free_images_there(gpu, paths, cmd, s.free_apart);
+    s.free_lamps = s.free_lamps && free_light_there(gpu, paths, realtime_features(s, scene, out.lost_light.image != VK_NULL_HANDLE)) && free_images_there(gpu, paths, cmd, s.free_apart);
     paths.lays_over = s.free_lamps && s.free_apart;
     s = realtime_settings_checked(s, extent);
     collect_counters(gpu, paths, slot);

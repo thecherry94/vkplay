@@ -29,7 +29,7 @@ target_link_libraries(path_on_cpu PRIVATE vkplay_base)
 vkplay_shader_on_cpu(path_on_cpu ${CMAKE_SOURCE_DIR}/src/base/shaders/skin.slang cs_skin)
 vkplay_shader_on_cpu(path_on_cpu ${cpu_dir}/pathtrace.slang cs_trace)
 vkplay_shader_on_cpu(path_on_cpu ${cpu_dir}/pathfast.slang cs_fast)
-vkplay_shader_on_cpu(path_on_cpu ${CMAKE_SOURCE_DIR}/src/base/shaders/free_cells.slang cs_free_blocks cs_free_cells)
+vkplay_shader_on_cpu(path_on_cpu ${CMAKE_SOURCE_DIR}/src/base/shaders/free_cells.slang cs_free_least cs_free_blocks cs_free_cells)
 # The type exists on GPUs only; the stand-in never looks at it.
 set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/pathtrace_on_cpu.cpp ${CMAKE_CURRENT_BINARY_DIR}/pathfast_on_cpu.cpp PROPERTIES
     COMPILE_DEFINITIONS "RaytracingAccelerationStructure=void*")
@@ -58,7 +58,7 @@ vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/draw_gbuffer.slang cs_gbuff
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/realtime_paths.slang cs_paths cs_mirrors cs_find_panes cs_panes)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/clear_paths.slang cs_clear)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/free_light.slang cs_free_light)
-vkplay_shader_on_cpu(realtime_on_cpu ${CMAKE_SOURCE_DIR}/src/base/shaders/free_cells.slang cs_free_blocks cs_free_cells)
+vkplay_shader_on_cpu(realtime_on_cpu ${CMAKE_SOURCE_DIR}/src/base/shaders/free_cells.slang cs_free_least cs_free_blocks cs_free_cells)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/realtime_compose.slang cs_first_mirrors cs_shrink_mirrors cs_compose cs_lay_over)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/denoise.slang cs_accumulate cs_repair cs_filter cs_sun)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/moving_shadows.slang cs_shadow_tiles cs_shadow_ways cs_shadow_widen cs_shadow_remember
