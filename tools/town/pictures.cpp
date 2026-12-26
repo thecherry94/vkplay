@@ -632,12 +632,14 @@ void materials()
     f.material({.name = "bark", .color = vec3(0.30f, 0.26f, 0.22f), .roughness = 0.85f, .base = "rust_base.jpg", .normal = "rust_normal.jpg"});
     // Glass with something behind it, seen from outside where nobody is at home.
     f.material({.name = "window unlit", .color = vec3(0.16f, 0.17f, 0.19f), .roughness = 0.06f, .base = "town_windows_light.jpg"});
-    const auto lamp = [&](const char* name, vec3 light, const char* picture = nullptr, vec3 color = vec3(0.35f), float roughness = 0.4f) { f.material({.name = name, .color = color, .roughness = roughness, .emissive = light, .light = picture}); };
-    lamp("window lit", vec3(1.35f, 1.30f, 1.20f), "town_windows_light.jpg", vec3(0.05f), 0.08f);
-    lamp("window bright", vec3(2.3f, 2.2f, 2.0f), "town_windows_light.jpg", vec3(0.05f), 0.08f);
-    lamp("sign lit", vec3(2.2f), "town_signs_light.jpg", vec3(0.25f), 0.25f);
-    lamp("sign lit cold", vec3(1.7f, 2.2f, 2.8f), "town_signs_light.jpg", vec3(0.25f), 0.25f);
-    lamp("paper lit", vec3(1.15f, 0.78f, 0.42f), "lantern_light.jpg", vec3(0.4f), 0.8f);      // doors of paper
+    const auto lamp = [&](const char* name, vec3 light) { f.material({.name = name, .color = vec3(0.35f), .roughness = 0.4f, .emissive = light}); };
+    // Pictures that light shines through. By day nobody sees that light, but the picture.
+    const auto shown = [&](const char* name, vec3 light, const char* picture, const char* paint, vec3 color, float roughness) { f.material({.name = name, .color = color, .roughness = roughness, .base = paint, .emissive = light, .light = picture}); };
+    shown("window lit", vec3(1.35f, 1.30f, 1.20f), "town_windows_light.jpg", "town_windows_light.jpg", vec3(0.13f, 0.14f, 0.16f), 0.08f);
+    shown("window bright", vec3(2.3f, 2.2f, 2.0f), "town_windows_light.jpg", "town_windows_light.jpg", vec3(0.13f, 0.14f, 0.16f), 0.08f);
+    shown("sign lit", vec3(2.2f), "town_signs_light.jpg", "town_signs_light.jpg", alley::kSheet, 0.25f);
+    shown("sign lit cold", vec3(1.7f, 2.2f, 2.8f), "town_signs_light.jpg", "town_signs_light.jpg", alley::kSheet, 0.25f);
+    shown("paper lit", vec3(1.15f, 0.78f, 0.42f), "lantern_light.jpg", "lantern_base.jpg", vec3(0.75f), 0.8f);      // doors of paper
     lamp("glow pink", vec3(10.0f, 1.3f, 4.6f));
     lamp("glow violet", vec3(4.2f, 1.6f, 11.0f));
     lamp("glow green", vec3(1.0f, 8.5f, 1.9f));
@@ -652,7 +654,7 @@ void materials()
     lamp("globe amber", vec3(5.0f, 1.9f, 0.35f));
     lamp("globe rose", vec3(4.6f, 1.2f, 0.9f));
     lamp("globe teal", vec3(0.7f, 3.6f, 3.0f));
-    lamp("screen", vec3(1.6f, 2.0f, 2.6f), "town_windows_light.jpg");
+    shown("screen", vec3(1.6f, 2.0f, 2.6f), "town_windows_light.jpg", "town_windows_light.jpg", vec3(0.06f), 0.08f);
     lamp("warning lamp", vec3(9.0f, 0.30f, 0.12f));
     for (const auto& [name, tint] : {std::pair{"cloth white", vec3(0.62f, 0.60f, 0.55f)}, {"cloth blue", vec3(0.045f, 0.085f, 0.24f)}, {"washing red", vec3(0.42f, 0.03f, 0.025f)}, {"washing teal", vec3(0.04f, 0.20f, 0.22f)}}) f.material(thin({.name = name, .color = tint, .roughness = 0.85f, .both_sides = true}, 0.35f));
     for (const auto& [name, tint] : {std::pair{"awning red", vec3(0.45f, 0.035f, 0.025f)}, {"awning green", vec3(0.03f, 0.17f, 0.09f)}, {"awning blue", vec3(0.03f, 0.10f, 0.27f)}, {"awning cream", vec3(0.58f, 0.52f, 0.40f)}, {"awning orange", vec3(0.55f, 0.20f, 0.03f)}}) {

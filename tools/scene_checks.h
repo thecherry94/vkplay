@@ -50,6 +50,8 @@ glm::vec3 random_direction(Rng& rng);
 // only two that are seen from the same side can flicker.
 void check_overlaps(const RayScene& scene, bool facing_alike = false);
 void check_materials(const ModelData& model, float glow_limit);
+void check_signs(const ModelData& model);   // what glows with a picture shows one by day as well
+void signs_go_blank(ModelData& model);      // damage for that
 // Thin cloth lets a fifth to two fifths of the light through; clothes and canvas none. Materials whose names begin like these.
 void check_cloth(const ModelData& model, std::initializer_list<const char*> thin, std::initializer_list<const char*> thick);
 // Damage for that: cloth of these names lets as much through.

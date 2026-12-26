@@ -156,10 +156,12 @@ benchmark had to learn to say not only how slow the slowest frame was but *which
 
 {{code: tools/check_town.cpp#seams}}
 
+**Signs by day.** Whatever glows with a picture must have a picture as its colour, too. 17 materials do.
+
 **One loose contact.** The sign of the lane's noodle bar flickers now and then. A small file beside the model says which *material* does that, by its name. In the lane one sign has it. In the town, which took its colours from the lane, 17 other things had it as well, the gate and the tower among them, and all would have failed in the same
 moment. `town_scene` asks where such a material hangs, and how far from the contact.
 
-**Harm on purpose.** Eleven tests damage the town before they check it: a stall in the road, a missing ground, a sign beside its twin, a wall inside out. Each must be noticed.
+**Harm on purpose.** Twelve tests damage the town before they check it: a stall in the road, a missing ground, a sign beside its twin, a wall inside out. Each must be noticed.
 
 **The same file again.** `town_is_what_is_written` runs the program once more and compares every byte.
 
@@ -213,6 +215,9 @@ name for the same corners: now it is one.
 **Puddles with a straight edge.** By night nobody saw it. By day, in the first picture of the walk, a puddle ended right before one's feet in a line across the street, as if cut with a knife, and 11.2 metres further on there was the next. Each picture of a road
 fitted to its own other end, but two of them take turns: `b` had water across 31 % of both its ends, `a` had none. Looking for that with a program found more than eyes had. 87 of 94 ends were torn, up to 66 % of the width: every road ended with a piece that was cut
 somewhere, and at the mouths of streets the water stopped where the other ground began. Now both pictures are dry at their ends, with a ragged border, no piece is cut but all are stretched a little, and a row of stones lies across the mouth of a street, as it does in real ones.
+
+**Blank by day.** The signs were made for the night, as pictures of light. Their paint was an even grey. By day no lamp of ours can be seen against the sun, and 185 signs were 185 grey boards. The same picture as colour was nearly all it took. Only the lanterns needed one
+of their own: the light of a bulb behind paper is orange, and as paint it made them look like clay.
 
 **Toys.** The books in the bookshop were boxes in nine colours, and it looked like a shop for building blocks. One picture with 32 backs of books made a bookshop of it. It cost 90 kilobytes.
 
