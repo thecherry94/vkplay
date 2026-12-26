@@ -393,6 +393,8 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   `cmake -DBASELINE=benchmarks/<x>.json -DRESULT=<file> -P scripts/benchmark-compare.cmake`.
   Baseline: Sponza 1920x1080, 1.25 ms on the RTX 2000 Ada, shadow rays included.
 - Each test runs in `build/<preset>/test-out/runs/<name>`.
+- **Every scene has a limit in milliseconds** (Philipp, 2026-12-26: 60 frames a second at least, 100 as the goal on the RTX 3080, whose monitor has 2560x1440): `scripts/dev.sh gpu python3 -B tools/measure/limits.py` before a push, about a minute. Above it: first a saving, then the push. After a saving write the new time into it; limits only go down.
+  Measured that evening, `quality=3`: 10.0 to 11.3 ms at 2560x1440, 5.8 to 7.1 at 1920x1080. Ray Reconstruction takes 0.23 ms + 0.28 for each million pixels of the output + 3.6 for each million that are rendered (within 7 % at both sizes and `quality` 1 and 3): **the rendered pixels cost, the output hardly does.** What a feature costs is told at both sizes.
 - `--pace <n>` measures how evenly frames reach a real window, `--trace
   <file>` records the controls. GPU time alone says nothing about that.
 - `--scene <name>` picks the scene; the default is the first in
