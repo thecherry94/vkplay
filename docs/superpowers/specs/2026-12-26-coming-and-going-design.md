@@ -138,3 +138,4 @@ Steps 4 to 6 of the large design (the world in squares) then only decide *what* 
 - **A place rests for three frames** after it was emptied, counted from the change and not from the request.
 - **The mark for things with a lamp of their own** is not there: all 32 bits of an object's flags are taken, and nobody reads it yet. It comes with free lamps.
 - Things that rest in a scene where nothing else moves get the pair of top levels, and pay a refit in every frame.
+- **Empty places are parked, not empty** (later the same day): they keep a structure and have mask 0. A refit may change everything about an entry except whether it takes part, so nothing has to be built when things come and go. That took the 0.9 ms of part 1 out of the frame; the second queue and the partitions are not needed for it.

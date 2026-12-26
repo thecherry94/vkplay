@@ -15,25 +15,30 @@ A game does little else. A bottle is thrown and lies there in splinters, a car a
 
 Rays find a thing by its number, and with that number they look into half a dozen tables: where it stands, which triangles it has, how old it looks, how far it has come since the last frame. If numbers moved up whenever something leaves, all of these tables would have to be made anew, and every pass that has noted down a number would be wrong.
 
-So nobody moves up. **Places are reserved when the scene is loaded**, so many for things that rest, so many for what sways, so many for what moves. An empty place has a row in every table like everybody else. Only its entry in the [top level](../03-first-rays/01-acceleration-structures.md) names no structure, and then no ray ever finds it. Vulkan allows that.
+So nobody moves up. **Places are reserved when the scene is loaded**, so many for things that rest, so many for what sways, so many for what moves. An empty place has a row in every table like everybody else.
 
-And **changes are collected**. A top level is built from all objects of the scene. Whether one of them is new or a hundred makes no difference, but whether it is built or only refitted does. So whoever wants something says so at any time, and ten times a second at most it happens for all of them together.
+And an empty place is **parked**. In the [top level](../03-first-rays/01-acceleration-structures.md) it has a structure and a place in the world like all others, but its mask is 0: every ray asks for certain kinds of things, and this one is of no kind, so no ray ever finds it. That matters, because a top level can be built or refitted. A refit moves the boxes of the tree and costs a third of a build. It may change everything about an entry, its place, its mask, even its structure. Only one thing it may not do: bring in somebody who was not in the tree. Whoever is parked is in it.
+
+**Changes are collected** as well. Each of them has to reach the card, and two lists. So whoever wants something says so at any time, and ten times a second at most it happens for all of them together, with one copy and one barrier.
 
 ## The details
 
-**The price.** RTX 3080, 1920x1080, `quality=3`. Ten times a second so many drums come, or go again. The slowest frames but for one in twenty take so much longer than without them:
+**The price.** The town in the open land, with 310,000 objects. RTX 3080, 1920x1080, `quality=3`; ten times a second so many drums come, or go again. The 99th percentile, which is the time that only one frame in a hundred exceeds:
 
-| | one thing | a hundred | 5000 |
-|---|---|---|---|
-| lane, 900 objects | +0.1 ms | +0.0 | +0.4 |
-| town, 26,000 | +0.2 ms | +0.2 | +0.5 |
-| the town in the open land, 310,000 | +0.9 ms | +0.9 | +1.4 |
+| | nothing | one thing | a hundred | 5000 |
+|---|---|---|---|---|
+| a new top level at each change | 7.00 ms | 7.73 | 7.98 | 8.52 |
+| parked, and refitted | | 7.04 ms | 7.17 | 7.51 |
 
-It is paid in two frames that follow each other, for each frame in flight has a top level of its own. A game that cannot wait says `now`. Then it is this frame, whatever it costs.
+A parked place is not quite free, since a refit visits it: 10,000 of them cost about 0.05 ms in every frame.
+
+A game that cannot wait says `now`. Then it is this frame.
 
 **When is a place free again?** Not at once. The frame before may still be sending rays through the old rows, and the other top level only learns of the change in the next frame. So a place that was emptied rests for three frames. After that nobody can know its old tenant.
 
 **An old handle finds nobody.** Who puts something there gets a handle: the number of the place and how often it has been given out. Somebody who removes a thing twice, or asks for one that has long been replaced by another, holds a handle with an old count. Without it he would remove a stranger.
+
+**Whose structure?** A parked place must not keep the structure of the thing that has left. Its mesh may be thrown away, and then a refit would read memory that belongs to somebody else. So it gets one of the scene's own.
 
 **Motion vectors.** Something that appears has come from nowhere. If a place kept its old position, the new thing would seem to have flown there from where the last one stood, and the [upscaler](../05-real-time/01-motion-and-history.md) would look for its past in the wrong corner of the picture. So the way of whatever comes is 0 in its first frame.
 
@@ -95,11 +100,13 @@ One does not see a drum in it. By day a breath of its rim is left in the first p
 
 **A refusal that left traces.** If the second of several runs is refused, nothing may have been changed. The first run had already added its moving nodes to the animation. They would have done no harm, but a function that says no and does half of it is a trap for whoever calls it next.
 
+**A new tree for one drum.** At first an empty place had no structure at all. That is what the specification calls inactive, and it costs nothing. But an inactive entry cannot be brought back by a refit, so each change made the whole top level anew: 0.9 ms more in the open land, for a single drum. We looked for ways to build faster, or beside the picture. The answer was to read once more what a refit may change, and to let nobody ever leave the tree.
+
 **Partitions.** NVIDIA offers a [top level in partitions](https://docs.vulkan.org/features/latest/features/proposals/VK_NV_partitioned_acceleration_structure.html), of which only those parts are built anew in which something has changed. That sounds made for this. We measured it: in the open land it takes 7.2 ms instead of 6.3 in every frame, since the wind moves something in nearly every part all the time, and rays are 2 to 8 % slower. It stays out.
 
 ## Try it yourself
 
-**1. How often?** In the town in the open land the pass that builds costs 0.9 ms more than a refit. What does the mean frame pay if something changes ten times a second at 60 frames a second? And in every frame?
+**1. The wrong number.** Before places were parked, a change cost 0.9 ms more in each of two frames. What did the mean frame pay if something changed once a second, at 60 frames a second? What does somebody see of it on a screen that shows a picture every 5.9 ms, if the others take 5.5 ms?
 
 **2. Who is there?** A run has three places. A, B and C come, B goes in frame 100, and the change is made in frame 104. D wants to come in frame 105. Which place does it get, and what if it asks again in frame 107?
 
@@ -107,7 +114,7 @@ One does not see a drum in it. By day a breath of its rim is left in the first p
 
 ### Answers
 
-**1.** Ten changes make twenty dear frames of sixty, a third: 0.3 ms on average. In every frame it is the full 0.9 ms.
+**1.** Two dear frames of sixty: 0.03 ms on average, and nobody would have built anything against that. But both take 6.4 ms, longer than the screen waits. So the picture stumbles once a second. That is why such things are told as the 99th percentile and not as a mean.
 
 **2.** None in frame 105: two places are taken, and that of B rests until 104 + 3. In frame 107 it gets the place of B, with a new count, so that the handle of B still finds nobody.
 
@@ -116,4 +123,4 @@ One does not see a drum in it. By day a breath of its rim is left in the first p
 ## Further reading
 
 - The chapter [A town out of one street](../07-large-worlds/01-a-town-out-of-one-street.md): what the number of objects costs
-- Khronos, [Vulkan specification, top-level acceleration structures](https://docs.vulkan.org/spec/latest/chapters/accelstructures.html): inactive instances, and what an update may not change
+- Khronos, [Vulkan specification, top-level acceleration structures](https://docs.vulkan.org/spec/latest/chapters/accelstructures.html): inactive instances, and what an update may change; Microsoft, [DirectX Raytracing specification](https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html), which says the same in more words
