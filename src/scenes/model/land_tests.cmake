@@ -1,5 +1,5 @@
 # A piece of open land: wind (book, "Wind over land"), and air before far things ("Air before the hills"). Wind (base/sway.h) in the whole renderer. The parts are tested alone: sway (tables, and both shaders on the CPU). The scene is a
-# piece of the land that make_land writes: squares of meadow, a bush and birches that are bent, oaks that only lean, a stone that does neither.
+# piece of the land that make_land writes: squares of meadow and oaks that only lean, a bush and birches that are bent, a stone that does neither.
 # After changes to buffers begin with VKPLAY_GPU=none.
 set(wind_folder ${TEST_OUT}/land_patch)
 add_test(NAME wind_scene_is_made COMMAND make_land patch ${wind_folder})
@@ -21,6 +21,10 @@ foreach(mistake 0 533 163)
     set_tests_properties(${name}_content PROPERTIES FIXTURES_REQUIRED ${name})
 endforeach()
 set_tests_properties(wind_gpu_rays_533_content wind_gpu_rays_163_content PROPERTIES WILL_FAIL ON)
+# As long as grass can be bent blade by blade as well (--set blades_bend=1).
+wind_run(wind_gpu_rays_blades --frames 12 --set breeze=2 --set view=8 --set tonemapper=2 --set blades_bend=1)
+add_test(NAME wind_gpu_rays_blades_content COMMAND check_model ${TEST_OUT}/wind_gpu_rays_blades.png ${wind_pose} rays)
+set_tests_properties(wind_gpu_rays_blades_content PROPERTIES FIXTURES_REQUIRED wind_gpu_rays_blades)
 
 # wind_same(<a> <b> <differs>): the same to the last bit, or not.
 function(wind_same a b differs)

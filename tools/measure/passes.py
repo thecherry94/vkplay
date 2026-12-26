@@ -33,6 +33,7 @@ IN_TOWN = ["--model", TOWN / "town.gltf", "--environment", TOWN / "town_sky.hdr"
 TOWN_NIGHT = [*NIGHT, "rain=1", "particles=1", "wind=1"]
 COURT = ["--model", ROOT / "assets/models/showcase/showcase.gltf"]
 LAND = ["--model", ROOT / "assets/made/land/land.gltf"]
+WORLD = ["--model", ROOT / "assets/made/world/world.txt"]
 AFTERNOON = ["time_of_day=15.5", "day_of_year=170", "day_speed=0", "clouds=0.3", "haze=0.2", "cloud_shadows=1", "wind=1", "exposure=1", "auto_exposure=1"]
 # As scripts/show.sh shows them: arguments, settings, and how many frames.
 VIEWS = {
@@ -49,6 +50,10 @@ VIEWS = {
     # Made by `make_land fresh assets/made/land`, as show does: the meadow, and the middle of the hamlet with a smoking chimney in sight.
     "land": ([*LAND, "--camera", "-1.6,6.79,40,-9,1"], AFTERNOON, 600),
     "hamlet": ([*LAND, "--camera", "-86.79,-40.43,-732.04,8,5"], AFTERNOON, 600),
+    # Under the lime tree; down at the grass at one's feet; and the long walk through the larger world, which `show world` makes (assets/made/world).
+    "lime": ([*LAND, "--camera", "5.98,2.35,5.24,18.8,1.1"], AFTERNOON, 600),
+    "grass": ([*LAND, "--camera", "-2.2,8.3,51,16,-48"], AFTERNOON, 600),
+    "world": ([*WORLD, "--flight", ROOT / "assets/made/world/walk.txt"], [*AFTERNOON, "bloom=0.05", "steam=1", "particles=1", "people=1"], 1800),
     "fire": ([*COURT, "--camera", "0.5,1.2,-0.45,19,-11"], ["sun_azimuth=62", "sun_elevation=60", "sun_size=0.53", "bloom=0.05"], 600),
 }
 

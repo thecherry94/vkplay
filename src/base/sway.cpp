@@ -31,10 +31,25 @@ float chance(glm::vec2 p, uint32_t seed)
     return glm::mix(glm::mix(corner(0, 0), corner(1, 0), s.x), glm::mix(corner(0, 1), corner(1, 1), s.x), s.y);
 }
 
+// The first two of the three numbers of chance3 in gust.slang.
+glm::vec2 chance3(glm::vec3 p)
+{
+    const glm::vec3 cell = glm::floor(p), f = p - cell, s = f * f * f * (f * (f * 6.0f - 15.0f) + 10.0f);
+    const glm::uvec3 at(glm::ivec3{cell});
+    glm::vec2 sum(0);
+    for (uint32_t i = 0; i < 8; ++i) {
+        const glm::uvec3 o(i & 1, (i >> 1) & 1, i >> 2);
+        const uint32_t h = scrambled(at.x + o.x, at.y + o.y, at.z + o.z);
+        const glm::vec3 share = glm::mix(1.0f - s, s, glm::vec3(o));
+        sum += share.x * share.y * share.z * (glm::vec2(h & 0x3ff, (h >> 10) & 0x3ff) / 511.5f - 1.0f);
+    }
+    return sum;
+}
+
 constexpr float kGustSpeed = 6.5f, kFrontsApart = 42.0f;
 constexpr uint32_t kFew = 16;
 uint32_t way_word(const BendJob& job) { return job.first_way | job.turn << kTurnShift; }
-constexpr float kMostLean = 1.6f;       // of grass: all shares of lean_at together, in both directions
+constexpr float kMostLean = 1.8f;       // of grass: all shares of lean_at and tremble_at together, in both directions
 
 }   // namespace
 
@@ -80,6 +95,12 @@ glm::vec2 lean_at(const Wind& wind, glm::vec2 place, float clock, float ripples,
     const float rocks = std::sin(2.1f * clock + 40 * chance(place / 9.0f, 5));
     const float with = 0.08f + 0.95f * gust + (ripples > 0 ? ripples * (0.09f + 0.26f * gust) * wave : (0.03f + 0.08f * gust) * rocks);
     return wind.strength * (with * wind.way + (0.05f + 0.14f * gust) * (ripples > 0 ? ripples * aside : 0.5f * rocks * aside) * beside);
+}
+
+glm::vec2 tremble_at(const Wind& wind, glm::vec2 place, float clock, float ripples)
+{
+    const glm::vec2 slow = chance3({place * 0.9f, clock * 0.9f}), quick = chance3({place * 2.3f + 17.0f, clock * 2.7f});
+    return wind.strength * ripples * (0.13f * slow + 0.06f * quick);
 }
 
 std::vector<uint8_t> wind_turns(const ModelData& data)
@@ -149,6 +170,7 @@ SwayTables sway_tables(const ModelData& data, const PackedVertices& packed)
                             .instance = node.first_instance,
                             .listed = static_cast<uint32_t>(n)});
     }
+    t.trembles = std::ranges::none_of(data.meshes, [](const MeshRange& mesh) { return mesh.windy == Windy::Grass; });
     const std::vector<uint8_t> turns = wind_turns(data);
     for (size_t m = 0; m < data.meshes.size(); ++m) {
         const MeshRange& mesh = data.meshes[m];
@@ -326,7 +348,7 @@ void sway_record(Sway& sway, const SwayTables& tables, VkCommandBuffer cmd, cons
     memory_barrier(cmd, kCompute | kDrawn | kBuild | kCopy, kWrite | VK_ACCESS_2_TRANSFER_WRITE_BIT, kCompute, kRead | kWrite);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, sway.lean);
     const LeanPush lean = {.places = sway.places.address, .instances = to.instances, .movement = to.movement, .list = to.list, .wind = wind, .clock = now, .clock_before = before,
-                           .count = sway.count, .first_moving = to.first_moving, .mistake = mistake};
+                           .count = sway.count, .first_moving = to.first_moving, .mistake = mistake, .trembles = tables.trembles && wind.street <= 0 ? 1u : 0u};
     vkCmdPushConstants(cmd, sway.lean_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(lean), &lean);
     vkCmdDispatch(cmd, (sway.count + kSwayGroup - 1) / kSwayGroup, 1, 1);
     if (sway.bend) vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, sway.bend);

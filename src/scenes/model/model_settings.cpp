@@ -106,6 +106,7 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
         {"share_triangles", {0, 4}, "in one piece for rays: 0 each object its own, 1 repeated ones once, 2 all once, 3 like 0, or like 1 if they are more than a million, or none if there is no room, 4 none", &s.share_triangles},
         {"stream", {0, 3}, "1: textures only as fine as one sees them from here; finer ones come from the disk while one walks. 2: without a window, too, no frame waits for them. 3: like 1 in a window, if all would take more than 300 MiB. Set from the start", &s.stream},
         {"texture_memory", {16, 8192}, "with stream=1: MiB that all textures together may take", &s.texture_memory},
+        {"blades_bend", kYesNo, "the wind bends grass blade by blade; otherwise squares of a metre lean and tremble, for half a millisecond less", &s.blades_bend},
         {"round", kYesNo, "the sun sees round things of few triangles as if they were round", &s.round},
         {"compress_textures", kYesNo, "they take a quarter of the memory or less then", &s.compress_textures},
         {"impatient", kYesNo, "show new textures before they are compressed, and wait for no shader that is wanted later; if not said: in a window", &s.impatient},

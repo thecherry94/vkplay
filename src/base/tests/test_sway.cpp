@@ -38,6 +38,7 @@ struct Meadow {
     std::vector<GpuMovement> movement;
     std::vector<VkAccelerationStructureInstanceKHR> list;
     static constexpr uint32_t kStill = 3;
+    bool trembles = false;
 
     explicit Meadow(float ripples = 1, float sways = 1)
     {
@@ -57,7 +58,7 @@ struct Meadow {
     void step(float clock, float before, uint32_t mistake = 0)
     {
         const LeanPush push = {.places = address(places), .instances = address(instances), .movement = address(movement), .list = address(list), .wind = wind, .clock = clock,
-                               .clock_before = before, .count = static_cast<uint32_t>(places.size()), .first_moving = kStill, .mistake = mistake};
+                               .clock_before = before, .count = static_cast<uint32_t>(places.size()), .first_moving = kStill, .mistake = mistake, .trembles = trembles ? 1u : 0u};
         const LeanPush* globals = &push;
         CpuGroups groups = {{0, 0, 0}, {(push.count + kSwayGroup - 1) / kSwayGroup, 1, 1}};
         cs_lean(&groups, nullptr, &globals);
@@ -76,9 +77,10 @@ static bool feet_stay(uint32_t mistake)
     for (size_t i = 0; i < m.places.size(); ++i) ok = ok && glm::distance(m.foot(i), vec3(m.places[i].place.x, 0, m.places[i].place.y)) < 1e-6f;
     return ok;
 }
-static bool ways_are_true(uint32_t mistake)
+static bool ways_are_true(uint32_t mistake, bool trembles = false)
 {
     Meadow m;
+    m.trembles = trembles;
     m.step(12, 12, mistake);
     std::vector<vec3> before;
     for (size_t i = 0; i < m.places.size(); ++i) before.push_back(m.up(i));
@@ -128,6 +130,61 @@ static void test_street()
     // Where grass or trees bend it is the land's wind, and without a gust in particles.txt as well.
     CHECK(wind_of_scene({0.35f, -1.75f}, true, 0.8f).street == 0 && wind_of_scene({0, 0}, false, 0.8f).street == 0 && wind_of_scene({0, 0}, false, 0.8f).way == Wind().way);
     CHECK(glm::distance(wind_of_scene({0.35f, -1.75f}, false, 0.8f).way, glm::normalize(vec2(0.35f, -1.75f))) < 1e-6f && wind_of_scene({0.35f, -1.75f}, false, 0.8f).strength == 0.8f);
+}
+
+// ---- Trembling ----------------------------------------------------------------------
+
+// What trembling adds to the lean of squares that stand two metres apart, over half a minute.
+struct Trembling {
+    float size = 0;         // metres for each metre of height, on average
+    float alike = 0;        // 0: neighbours know nothing of each other, 1: they go together
+    float a_second = 0;     // how much of it is another a second later, 1: about all
+};
+static Trembling trembling(float ripples, uint32_t mistake)
+{
+    Meadow with(ripples), without(ripples);
+    with.trembles = true;
+    for (Meadow* m : {&with, &without}) for (SwayPlace& p : m->places) p.up = {0, 1, 0};
+    std::vector<std::vector<float>> seen(with.places.size() / 4);
+    for (int i = 0; i < 300; ++i) {
+        const float clock = 20 + 0.1f * static_cast<float>(i);
+        with.step(clock, clock, mistake), without.step(clock, clock);
+        for (size_t k = 0; k < seen.size(); ++k) seen[k].push_back(with.up(4 * k).x / with.up(4 * k).y - without.up(4 * k).x / without.up(4 * k).y);
+    }
+    const auto product = [](const std::vector<float>& a, const std::vector<float>& b, size_t later) {
+        float sum = 0;
+        for (size_t i = 0; i + later < a.size(); ++i) sum += a[i] * b[i + later];
+        return sum / static_cast<float>(a.size() - later);
+    };
+    float own = 0, beside = 0, later = 0;
+    for (size_t k = 0; k + 1 < seen.size(); ++k) own += product(seen[k], seen[k], 0), beside += product(seen[k], seen[k + 1], 0), later += product(seen[k], seen[k], 10);
+    return {std::sqrt(own / static_cast<float>(seen.size() - 1)), beside / std::max(own, 1e-20f), 1 - later / std::max(own, 1e-20f)};
+}
+static void test_trembling()
+{
+    const Trembling t = trembling(1, 0);
+    std::printf("squares of grass tremble by %.3f metres for each of height; those 2 m apart %.2f alike (940: %.2f); after a second %.2f of it is new\n", t.size, t.alike, trembling(1, kBreakAllTremble).alike, t.a_second);
+    CHECK(t.size > 0.02f && t.size < 0.08f && std::abs(t.alike) < 0.25f && t.a_second > 0.5f);
+    CHECK(trembling(1, kBreakAllTremble).alike > 0.95f);
+    CHECK(trembling(0.02f, 0).size < 0.002f);                   // eight metres wide: the mean of all that is in it
+    CHECK(ways_are_true(0, true) && !ways_are_true(kBreakTrembleUntold, true));
+    // Trees and washing do not, to the last bit; and what trembles keeps its length and its feet. The same in C++.
+    for (const auto& [ripples, up] : {std::pair{0.0f, vec3(0, 1, 0)}, {1.0f, vec3(0, -1, 0)}, {1.0f, vec3(0.1f, 0.9f, 0)}}) {
+        Meadow with(ripples, 0.85f), without(ripples, 0.85f);
+        with.trembles = true;
+        for (Meadow* m : {&with, &without}) for (SwayPlace& p : m->places) p.up = up;
+        with.step(33.3f, 33.2f), without.step(33.3f, 33.2f);
+        const bool grass = ripples > 0 && up.y > 0;
+        float worst = 0;
+        for (size_t i = 0; i < with.places.size(); ++i) {
+            CHECK(grass || (with.up(i) == without.up(i) && with.came(i) == without.came(i)));
+            CHECK(std::abs(glm::length(with.up(i)) - glm::length(up)) < 1e-5f && with.foot(i) == without.foot(i));
+            const vec2 at = with.places[i].place, lean = 0.85f * (lean_at(with.wind, at, 33.3f, ripples) + tremble_at(with.wind, at, 33.3f, ripples));
+            const vec3 to = up + vec3(lean.x, 0, lean.y) * up.y;
+            if (grass) worst = std::max(worst, glm::distance(to * (glm::length(up) / glm::length(to)), with.up(i)));
+        }
+        CHECK(worst < 2e-4f);
+    }
 }
 
 static float trees_lag(uint32_t mistake, bool cloth = false);     // seconds behind the grass; cloth: washing instead of trees
@@ -470,6 +527,7 @@ static void test_tables()
     CHECK(f.load(m) && m.meshes[0].windy == Windy::Tree);
     f.of_mesh = "\"extras\":{\"windy\":1},";
     CHECK(f.load(m) && m.meshes[0].windy == Windy::Grass && vertices_pack(m, packed));
+    CHECK(!sway_tables(m, packed).trembles);                     // blades do it by themselves
     AccelPlan plan;
     CHECK(accel_plan(m, plan) && plan.bending == 1 && plan.meshes.size() == 1 && plan.meshes[0].bends && plan.swaying == 4 && plan.moving == 0);
     t = sway_tables(m, packed);
@@ -537,6 +595,7 @@ int main(int argc, char** argv)
     test_gust();
     test_street();
     test_lean();
+    test_trembling();
     test_bend();
     test_touching();
     test_leaves();

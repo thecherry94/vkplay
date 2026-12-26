@@ -17,9 +17,9 @@
 
 // Deliberate mistakes (--set break=N) of the shaders: nothing ever leant differently; each has a clock of its own; the feet move;
 // structures lean as in the last frame; normals stay; the ways of bent vertices are forgotten; leaves turn about their tips; all alike; trees do not lag behind the gust; light falls on leaves as if they had not turned; what hangs is taken along at its line; flags in
-// a street wave in the gusts of the open land.
+// a street wave in the gusts of the open land; all squares of grass tremble alike; nobody is told how far they have come by that.
 constexpr uint32_t kBreakNothingLeant = 530, kBreakOwnClocks = 531, kBreakFeetSlide = 532, kBreakOldLean = 533, kBreakNormalsStiff = 534, kBreakNoWaysBent = 535,
-                   kBreakTurnsAboutTip = 700, kBreakAllAlike = 701, kBreakNoDelay = 702, kBreakLeavesUnlit = 703, kBreakHangsUpwards = 861, kBreakOtherGust = 871;
+                   kBreakTurnsAboutTip = 700, kBreakAllAlike = 701, kBreakNoDelay = 702, kBreakLeavesUnlit = 703, kBreakHangsUpwards = 861, kBreakOtherGust = 871, kBreakAllTremble = 940, kBreakTrembleUntold = 941;
 
 struct Wind {                       // must match Wind in gust.slang
     glm::vec2 way = {0.95f, -0.312f};      // where it blows to, along x and z
@@ -31,6 +31,7 @@ Wind wind_of_scene(glm::vec2 street_gust, bool land, float strength, uint32_t mi
 // As in gust.slang.
 float gust_at(const Wind& wind, glm::vec2 place, float clock);
 glm::vec2 lean_at(const Wind& wind, glm::vec2 place, float clock, float ripples, bool hangs = false);
+glm::vec2 tremble_at(const Wind& wind, glm::vec2 place, float clock, float ripples);     // of grass and corn, on top of that
 constexpr float kTrunkHertz = 0.25f, kTrunkDamping = 0.16f, kBoughHertz = 0.8f, kBoughDamping = 0.20f, kClothHertz = 0.55f, kClothDamping = 0.35f;
 float swing_at(const Wind& wind, glm::vec2 place, float clock, float hertz, float damping);      // the gust as something heavy feels it
 // Seconds that numbers in a shader can hold finely enough. All over again after 68 minutes.
@@ -68,7 +69,7 @@ struct LeanPush {                   // must match LeanPush in sway.slang
     Wind wind;
     float clock = 0, clock_before = 0;
     uint32_t count = 0, first_moving = 0;
-    uint32_t mistake = 0, unused = 0;
+    uint32_t mistake = 0, trembles = 0;
 };
 struct BendPush {                   // must match Push in bend.slang
     VkDeviceAddress rest = 0, vertices = 0, ways = 0;
@@ -93,6 +94,7 @@ struct SwayTables {
     std::vector<BendJob> jobs;
     std::vector<uint32_t> first_way;        // of each instance that sways: where the ways of its vertices begin, and above that its turn; kNoWay if it only leans
     uint32_t bent_vertices = 0;
+    bool trembles = true;                   // squares of grass and corn do so by their matrix; not if the wind bends blades (Windy::Grass)
 };
 constexpr uint32_t kNoWay = UINT32_MAX;
 std::vector<uint32_t> leaf_corners(const ModelData& data, const Primitive& leaves);

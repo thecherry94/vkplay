@@ -114,6 +114,7 @@ struct ModelSettings {
                                                // window each frame waits for them, so that pictures do not depend on a disk; 2: not even then, for measurements.
                                                // kStreamIfLarge: like 1 in a window, if all together would take more than kWorthStreaming
     int texture_memory = 512;                  // MiB that they may take then
+    bool blades_bend = false;                  // the wind bends grass blade by blade, where the file says so; otherwise squares of it lean and tremble (sway.h)
     bool round = true;                         // the sun sees round things of few triangles as round (roundness.h)
     bool people = false;                       // whoever people.txt beside the model puts into the streets
     uint32_t copies = 1;                       // the model so many times beside each other
