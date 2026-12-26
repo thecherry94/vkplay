@@ -1170,6 +1170,57 @@ def ray_offset():
     return d
 
 
+def rise_between(left, right, lean_left, lean_right, along):
+    """`rise_of` of roundness.slang for a surface that bends one way only: two corners on a line, how far their normals lean, a place between them."""
+    normals = [(math.sin(math.radians(g)), math.cos(math.radians(g))) for g in (lean_left, lean_right)]
+    wide = right - left
+    up = max(wide * normals[0][0], 0), max(-wide * normals[1][0], 0)
+    touch = (left - along) * normals[0][0], (right - along) * normals[1][0]
+    lowest = min(max(touch[0] + up[0], 0), max(touch[1] + up[1], 0))
+    share = (right - along) / wide
+    parabola = share * touch[0] + (1 - share) * touch[1]
+    return min(max(lowest, parabola / 2), wide * math.dist(*normals) / 2)
+
+
+def round_start():
+    """A round thing of few triangles that the sun grazes: rays from the flat side, and from the smooth surface above it."""
+    d = Drawing(176)
+    half, radius, sun = 15.0, 500.0, -93.0        # degrees; the sun stands 3 degrees behind the flat side in the middle
+    cx, cy = 220, 562
+    at = lambda g, r=radius: (cx + polar(g, r)[0], cy + polar(g, r)[1])
+    corners = [at(g) for g in (-3 * half, -half, half, 3 * half)]
+    # The two outer sides reach beyond the drawing.
+    share = (corners[1][0] - 4) / (corners[1][0] - corners[0][0])
+    edge = [corners[1][k] + (corners[0][k] - corners[1][k]) * share for k in (0, 1)]
+    outline = [edge, corners[1], corners[2], (440 - edge[0], edge[1])]
+    d.path([*outline, (436, 172), (4, 172)], "wash quiet", True), d.path(outline)
+    turn = math.degrees(math.asin(216 / radius))
+    d.path([at(-turn + 2 * turn * i / 60) for i in range(61)], "line dash quiet")
+    level, left, right = corners[1][1], corners[1][0], corners[2][0]
+    rise = lambda x: rise_between(left - cx, right - cx, -half, half, x - cx)
+    d.path([(left + (right - left) * i / 60, level - rise(left + (right - left) * i / 60)) for i in range(61)], "line view")
+    for g in (-half, half):
+        x, y = at(g)
+        d.arrow(x, y, *at(g, radius + 44), "normal", "line thin", 7)
+    to_sun = polar(sun)
+    # A place whose normal, blended from the two, still faces the sun.
+    x = cx - 62
+    lean = half * 62 / (right - cx)
+    d.dot(x, level, 3.2)
+    dive = 58
+    d.arrow(x, level, x + to_sun[0] * dive, level + to_sun[1] * dive, "light", "line thin", 7)
+    d.line(x, level, x, level - rise(x), "line view"), d.dot(x, level - rise(x), 3.2, "solid view")
+    d.arrow(x, level - rise(x), x + to_sun[0] * 152, level - rise(x) + to_sun[1] * 152, "light", "line", 9)
+    d.text(6, level - rise(x) - 16, "to the sun", "small light")
+    d.text(x - 50, level + 25, "from the triangle: into the thing itself", "small light")
+    d.text(cx, level - rise(cx) - 10, "from here instead", "small view middle")
+    d.text(434, 164, "the triangles", "small quiet end"), d.text(434, 24, "what they stand for", "small quiet end")
+    FACTS["round-start: rise and height of the arc in the middle, in radii; at the place"] = (
+        round(rise(cx) / radius, 4), round(1 - math.cos(math.radians(half)), 4), round(rise(x) / radius, 4))
+    FACTS["round-start: degrees between sun and blended normal at the place, and sun and triangle"] = (round(-sun - lean, 1), -sun)
+    return d
+
+
 # What a core of the RTX 3080 has for its threads (NVIDIA, "Ampere GA102 GPU Architecture", pages 11 to 14).
 CORE = {"quarters": 4, "registers": 256 * 1024, "shared": 48 * 1024, "slots": 16}
 BUNDLE = 32
@@ -3001,6 +3052,45 @@ def kerb_ramp():
     return d
 
 
+def world_rim():
+    """Where a town ends: concrete, a sheet of gravel and the meadow in section, at two places along the edge (rim_height in
+    tools/land/world.cpp). Heights are drawn 20 times too large."""
+    d = Drawing(300)
+    concrete, meadow = -3.0, -20.0           # cm
+
+    def sheet(out):
+        """Without bumps; `out`: metres from the plate's edge."""
+        if out < 0:
+            share = min(-out / 4, 1)
+            return concrete + 2.2 * (1 - share) - 8.5 * share
+        return concrete + 2.2 - 36 * (out / 10) ** 1.15
+
+    def crossing(bump, level, low, high):
+        inside = lambda out: sheet(out) + bump > level
+        for _ in range(40):
+            middle = (low + high) / 2
+            low, high = (middle, high) if inside(middle) == inside(low) else (low, middle)
+        return low
+
+    for top, bump, name in ((8, 2.5, "where it bulges by 2.5 cm"), (150, -1.5, "a few metres on, where it sags by 1.5 cm")):
+        c = Chart(d, 16, top + 20, 408, 100, (-4.4, 9.8), (-38, 6))
+        d.text(16, top + 12, name, "small quiet")
+        rows = [i / 20 for i in range(-88, 197)]
+        d.path([(c.x(-4.4), c.y(concrete)), (c.x(0), c.y(concrete)), (c.x(0), c.y(concrete) + 5), (c.x(-4.4), c.y(concrete) + 5)], "solid light", True)
+        d.path([(c.x(o), c.y(meadow)) for o in (-4.4, 9.8)] + [(c.x(9.8), c.y(-38)), (c.x(-4.4), c.y(-38))], "wash view", True)
+        d.line(c.x(-4.4), c.y(meadow), c.x(9.8), c.y(meadow), "line view")
+        starts, ends = crossing(bump, concrete, -4, 0), crossing(bump, meadow, 0, 10)
+        d.path([(c.x(o), c.y(sheet(o) + bump)) for o in rows if o >= -4], "line normal dash")
+        d.path([(c.x(o), c.y(sheet(o) + bump)) for o in rows if starts <= o <= ends], "line normal")
+        for at, level in ((starts, concrete), (ends, meadow)):
+            d.dot(c.x(at), c.y(level), 4)
+        d.text(c.x((starts + ends) / 2), c.y(2.5) - 4, f"gravel, {ends - starts:.1f} m", "small normal middle")
+        FACTS[f"world-rim: bump {bump} cm: gravel from and to, metres"] = (round(starts, 1), round(ends, 1))
+    d.text(20, 296, "concrete", "small light")
+    d.text(WIDTH - 16, 296, "meadow", "small view end")
+    return d
+
+
 # The passes of a frame in the night lane, in the order in which they are recorded (src/scenes/model/model_scene.cpp): the name
 # its timer has, what it reads and what it writes, by the numbers of FRAME_DATA; "*": it sends rays. A group shares one wait at its end.
 FRAME_DATA = ("vertices, places, lamps", "structures for rays", "G-buffer", "guides", "noisy light", "light in the air", "picture, 960 × 540", "picture, 1920 × 1080", "glow", "what is shown")
@@ -3235,7 +3325,7 @@ DIAGRAMS = {
     "program-map": program_map, "draw-call": draw_call, "frame-timeline": frame_timeline, "barrier": barrier, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
     "mipmaps": mipmaps, "microfacets": microfacets, "ggx": ggx, "hidden-facets": hidden_facets, "fresnel": fresnel,
     "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs, "vertex-words": vertex_words,
-    "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
+    "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset, "round-start": round_start,
     "core-bundles": core_bundles, "one-of-32": one_of_32,
     "path-times": path_times, "frame-side-by-side": frame_side_by_side, "frame-map": frame_map, "shared-ray": shared_ray, "mirror-place": mirror_place, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "area-curve": area_curve, "halo": halo, "lamp-angles": lamp_angles, "a-trous": a_trous, "alias-table": alias_table,
     "chosen-directions": chosen_directions, "two-ways": two_ways, "region-spread": region_spread, "eye-speeds": eye_speeds, "film-noise": film_noise,
@@ -3245,7 +3335,7 @@ DIAGRAMS = {
     "shadow-split": shadow_split, "shadow-way": shadow_way,
     "pool-light": pool_light,
     "drop-lens": drop_lens, "drip-times": drip_times, "glow-colors": glow_colors,
-    "town-triangles": town_triangles, "town-gbuffer": town_gbuffer, "town-plan": town_plan,
+    "town-triangles": town_triangles, "town-gbuffer": town_gbuffer, "town-plan": town_plan, "world-rim": world_rim,
     "sun-colours": sun_colours, "cloud-maps": cloud_maps, "cloud-square": cloud_square,
     "walker-rays": walker_rays, "kerb-ramp": kerb_ramp}
 

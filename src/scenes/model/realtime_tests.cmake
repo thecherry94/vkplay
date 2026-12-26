@@ -29,6 +29,7 @@ set(realtime_light_white --set sun_strength=0 --environment ${REFERENCE_MODELS}/
 # realtime_fast_<fast>.
 set(realtime_fast_few_rays --set fast_later_ray=1 --set fast_visible_ray=1 --set fast_roulette=1 --set light_regions=1
     --set rt_light_candidates=2 --set fast_one_lamp=1)
+set(realtime_fast_seldom ${realtime_fast_few_rays} --set rt_seldom_lamps=1e6)       # nearly everywhere one point in sixteen asks for a lamp
 function(realtime_converges name)
     reference_scene(scene ${name})
     set(bounces 16)
@@ -62,11 +63,13 @@ function(realtime_converges name)
     set(frames 512)
     if(name MATCHES "^squares2?$")
         set(frames 1024)            # a dark room; just enough to find what must be found
+    elseif(suffix MATCHES "seldom")
+        set(frames 1536)            # most points find no lamp, the others sixteen
     endif()
     add_test(NAME realtime_cpu_${suffix} COMMAND realtime_on_cpu ${model} ${scene_pose} ${settings} --exact 1 --frames ${frames} --out ${cpu})
     set_tests_properties(realtime_cpu_${suffix} PROPERTIES PROCESSORS 8 TIMEOUT 900)
     set(samples 2048)
-    if(suffix MATCHES "few_rays")
+    if(suffix MATCHES "few_rays|seldom")
         set(samples 6144)           # noisier
     endif()
     vkplay_run_test(realtime_gpu_converges_${suffix} CODE 0 ARGS --model ${model} --camera ${scene_pose} --validate
@@ -133,6 +136,11 @@ foreach(mistake 536 537 538)
 endforeach()
 realtime_converges(leaves_behind 539)     # nobody sees it from the other side
 realtime_converges(bare 630)              # what is bare mirrors, in the shader for scenes without leaves
+# Round things from few triangles: nothing is lifted, everything is however high the sun stands, edges shaded round as well, and normals that are not
+# turned with their object. (783, what bends two ways is not lifted, changes one region by 1.5 % and hides in the noise. roundness_on_cpu finds it, and 785.)
+foreach(mistake 780 781 782 784)
+    realtime_converges(round ${mistake})
+endforeach()
 # Lamps, found by chance as the paths did before they had a list of them; and
 # the mistakes of lights.slang.
 realtime_converges(lamps by_chance)
@@ -149,6 +157,10 @@ endforeach()
 foreach(name corner corner2 metals panel lamps squares2 lamps_day lamps_day2 leaves)
     realtime_converges(${name} few_rays)
 endforeach()
+# Where lamps are nothing beside daylight few ask for one: on average that must not change anything. 851: what they find does not count for the others.
+realtime_converges(lamps_day seldom)
+realtime_converges(lamps_day2 seldom)
+realtime_converges(lamps_day seldom 851)
 realtime_converges(lamps_day2 few_rays 140)
 realtime_converges(lamps few_rays 141)
 realtime_converges(corner few_rays 142)

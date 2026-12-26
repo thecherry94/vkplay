@@ -212,6 +212,13 @@ apart. A check only knows the mistakes one has thought of; so somebody still has
 **62 megabytes.** That was the first file. More than half of it were roofs, 35 MB: a roof of tiles has 30 000 triangles, and it had been stored anew for each width, each depth and each of twelve numbers for a colour, though there are three colours. Three widths, stretched a little, one slope placed twice, and colours by another
 name for the same corners: now it is one.
 
+{{figure: figures/07-town-by-day.png}}
+
+    vkplay --model assets/models/town/town.gltf --camera 36.9,1.62,-43,4,2 --size 1920x1080 --frames 90
+        --set renderer=2 --set upscaler=3 --set quality=3 --set local_tone=0.5 --set bloom=0.05 --set auto_exposure=1
+        --set exposure=1 --set steam=1 --set particles=1 --set wind=1 --set people=1 --set time_of_day=14
+        --set day_speed=0 --set clouds=0.4 --set time=20 --set time=-1@1
+
 **Puddles with a straight edge.** By night nobody saw it. By day, in the first picture of the walk, a puddle ended right before one's feet in a line across the street, as if cut with a knife, and 11.2 metres further on there was the next. Each picture of a road
 fitted to its own other end, but two of them take turns: `b` had water across 31 % of both its ends, `a` had none. Looking for that with a program found more than eyes had. 87 of 94 ends were torn, up to 66 % of the width: every road ended with a piece that was cut
 somewhere, and at the mouths of streets the water stopped where the other ground began. Now both pictures are dry at their ends, with a ragged border, no piece is cut but all are stretched a little, and a row of stones lies across the mouth of a street, as it does in real ones.

@@ -50,6 +50,8 @@ add_library(vkplay_base STATIC
     mesh_gpu.cpp
     model.cpp
     model_copies.cpp
+    world_file.cpp
+    texture_wishes.cpp
     model_data.cpp
     model_places.cpp
     sway.cpp
@@ -72,6 +74,7 @@ add_library(vkplay_base STATIC
     rain.cpp
     rain_map.cpp
     ages.cpp
+    roundness.cpp find_rise.cpp
     drips.cpp
     pane_drops.cpp
     panes.cpp
@@ -261,6 +264,11 @@ vkplay_shader_on_cpu(test_ages tests/aged_probe.slang cs_aged)
 add_test(NAME ages_on_cpu COMMAND test_ages)
 set_tests_properties(ages_on_cpu PROPERTIES TIMEOUT 120)
 
+add_executable(test_roundness tests/test_roundness.cpp)
+target_link_libraries(test_roundness PRIVATE vkplay_base)
+vkplay_shader_on_cpu(test_roundness tests/roundness_probe.slang ask_rise ask_mark)
+add_test(NAME roundness_on_cpu COMMAND test_roundness)
+
 add_executable(test_drips tests/test_drips.cpp)
 target_link_libraries(test_drips PRIVATE vkplay_base)
 add_test(NAME drips COMMAND test_drips ${CMAKE_SOURCE_DIR}/assets/models)
@@ -278,6 +286,14 @@ add_test(NAME sway COMMAND test_sway ${TEST_OUT}/runs/sway)
 add_executable(test_model_places tests/test_model_places.cpp)
 target_link_libraries(test_model_places PRIVATE vkplay_base)
 add_test(NAME model_places COMMAND test_model_places ${TEST_OUT}/runs/model_places)
+
+add_executable(test_world_file tests/test_world_file.cpp)
+target_link_libraries(test_world_file PRIVATE vkplay_base)
+add_test(NAME world_file COMMAND test_world_file ${CMAKE_CURRENT_BINARY_DIR}/world_file_test)
+
+add_executable(test_texture_wishes tests/test_texture_wishes.cpp)
+target_link_libraries(test_texture_wishes PRIVATE vkplay_base)
+add_test(NAME texture_wishes COMMAND test_texture_wishes)
 
 add_executable(test_model_copies tests/test_model_copies.cpp)
 target_link_libraries(test_model_copies PRIVATE vkplay_base)
@@ -298,7 +314,7 @@ add_subdirectory(tests/particles)
 
 # Shaders the foundation itself draws with.
 vkplay_compile_shaders(base_shaders shaders/first.slang shaders/tonemap.slang shaders/pathtrace.slang shaders/pathfast.slang shaders/sky_motion.slang
-    shaders/taa.slang shaders/guides.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
+    shaders/taa.slang shaders/guides.slang shaders/find_rise.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
     shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/local_tone.slang shaders/fog.slang shaders/steam.slang shaders/rain.slang shaders/rings_after.slang shaders/pane_drops.slang
     shaders/skin.slang shaders/sway.slang shaders/bend.slang shaders/moving_shadows.slang shaders/particles.slang shaders/flames_shared.slang shaders/day_sky.slang shaders/clouds.slang
     shaders/water_light.slang shaders/clear_paths.slang shaders/guides_clear.slang shaders/world_rays.slang)

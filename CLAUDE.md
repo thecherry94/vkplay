@@ -31,7 +31,8 @@ To see it: `scripts/show.ps1` (our night lane in the rain, somebody walks throug
 without rain, `dusk` with a sun that sets behind clouds, `flight` with a camera that walks by itself), `scripts/show.ps1 court`
 (the dyer's court by day, with a fire and falling leaves; `court-dusk`: the fire is its light),
 `scripts/show.ps1 town` (a flight through the quarter around the lane: 219 houses, a square, a long street; `town-day`: by day, a walk along that street),
-`scripts/show.ps1 land` (a walk through a meadow in the wind, with woods, hills and a hamlet; made at the first start, which takes half a minute more).
+`scripts/show.ps1 land` (a walk through a meadow in the wind, with woods, hills and a hamlet; made at the first start, which takes half a minute more),
+`scripts/show.ps1 world` (three quarters of the town in that land: from the lane out into the meadow; made at the first start, about two minutes; 3.1 GiB on the card).
 
 **GPU safety (after two driver resets on 2026-12-22, both very likely
 ours):** one program on the GPU at a time, also across agents (`ctest -j1`
@@ -233,7 +234,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   With it `clouds=0..1` (share of the sky; rain brings at least 0.8), `cloud_wind`, `cloud_wind_from`, `cloud_height`: a square map of the sky around the camera, finest at the horizon (`cloud_map.slang`), made anew in 256 frames. It lights the scene
   and covers the sun; pixels that show the sky read it themselves (`environment_seen`), light and puddles take a coarser picture. Shape: `cloud_shape.slang`, light: `cloud_light.slang`; 0.15 ms at `quality=3`. Mistakes 407-409, 544, 750-752, 760-763.
   `test_clouds look <file.ppm> <hour> <share> <yaw> <pitch> <texels>` draws it without a card. After changing the shape: `test_clouds curve` (`kCuts`), then `test_clouds places out/places.bin 6144 128` and `tools/sky/cloud_light.py out/places.bin` for the numbers of the light.
-  Weak: right overhead they are a little soft, some towers have crumbs beside them, `local_tone` greys their tops in the evening.
+  Their heads eat metres, not a share of the dome (`STEEP`, `relief_at`; mistake 753); `test_clouds shape` counts crumbs and narrow towers. Changing `kCuts` by 0.003 changes which clouds one sees: look at `show land` afterwards. Weak: right overhead they are a little soft, `local_tone` greys their tops in the evening.
 - `--set fog` (share of light lost per metre, 0 = off) with `fog_height`, `fog_forward`, `fog_lamps`
   (8 candidates; 0: lamps do not light it), `fog_frames` (32), `fog_passes` (3, and one more where the fog asks the regions: mistake 553). Not in the
   reference. Mistakes 130-136.
@@ -243,7 +244,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `--set wind=1`: one gust for rain, steam and sparks (`wind.*`), its strength in `particles.txt`. Mistakes 428, 429. Not the wind of the clouds, `cloud_wind`: a name has one meaning (test `model_settings`); after merging two branches
   look for names that both have invented.
 - `--set steam=1`: steam over the places in `steam.txt` beside the model, at most 8
-  (`steam.*`). Its light is kept in the world, not in the picture; plumes in the picture get new light in every frame, of the others one (`steam_turns`). Within 4 m of the camera it is thinned (`kSteamClose`). Mistakes 151-153, 566, 684.
+  (`steam.*`). Its light is kept in the world, not in the picture; plumes in the picture get new light in every frame, of the others one (`steam_turns`). Narrower than 2.5 pixels it sleeps, without any pass (`steam_shows`). Within 4 m of the camera it is thinned (`kSteamClose`). Mistakes 151-153, 566, 684, 850.
 - `--set rain=0..1`: streaks drawn after the upscaler (`rain.*`), dry under roofs by a height map
   from above (`rain_map.*`). `rings=1` (on with rain): rings on puddles, drawn after the upscaler as well
   (`rings_after.slang`), so that no denoiser smears them; 2 puts them into the surface, 0 leaves them
@@ -274,7 +275,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   material also means: does not count for the rain map and the lamp regions. In scenes with more than 128 groups of lamps the fog asks the regions too (`by_region` 2; mistakes 460-462).
   `python tools/measure/copies.py` prints what grows: 64 lanes cost 7 % more than one on the RTX 3080 (7.18 ms against 6.68). A share of the frame is true only for the scene it was measured in.
   Above 2^20 placed triangles three things change by themselves: one ray per pixel fills the G-buffer (`view_rays=0/1`; `gbuffer_rays.*`, `traced.slang`; both ways end in `visible_surface.slang`; mistakes 364-366),
-  repeated triangles are kept once (`share_triangles=0..3`), and of more than 16 panes light asks those that cover most of what the camera sees (`choose_panes`, mistakes 362, 363).
+  repeated triangles are kept once (`share_triangles`: 0 never, 1 repeated ones, 2 all, 3 decides, 4 no table at all; on any card there is none if table, scene, 1 GiB for the picture and 1.5 GiB for other programs do not fit into it, `compact_answer`; leaving it out in all large scenes was measured and refused, book, "Lighter triangles"), and of more than 16 panes light asks those that cover most of what the camera sees (`choose_panes`, mistakes 362, 363).
   How a world larger than memory is to be loaded while one walks: `docs/superpowers/specs/2026-12-26-large-worlds-design.md`. What bends has no entry in the table of triangles, its place says `kNoEntries` (book, "Lighter triangles"): whoever reads the table asks for that first, as `compact_surface` does. Mistakes 165, 800-859.
 - **Opening** (book, "Opening quickly"): the lane with the person shows its first picture after 0.6 s, 64 lanes after 1.1 s on the home PC. `python tools/measure/opening.py before=<folder> now=<folder> --scene lane lanes court --start second shaders first`
   measures it step by step; `opening_times <file> --copies 64` the processor's part, with checksums that must stay the same. While a `PipelineBatch` exists, `*_pipeline_create` only notes down what is wanted: the handles are
@@ -290,9 +291,18 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   (`land_is_made_the_same`), checked by `check_land` (`--catch <damage>`), which also follows every piece of a plant down to the ground. On foot: grass, leaves, twigs and water are `soft`; what sways is a wall, not somebody (`first_mover` in `world_rays.slang`, mistake 549). A look from the processor: `preview_model <land.gltf> <out.png> <pose of poses.txt>`. How fine a thing is depends on where people walk (trees by `from_people`, `kPoses`; the ground by `from_ways`), not on the camera.
   The track is in `track.cpp`, fields in `crops.cpp`, pictures of the ground in `floors.cpp`, painted in order on a `Canvas`. Stones, clods and crops are `soft` as well. It takes 1.26 GiB on the card; 1.6 are allowed. At most 8,388,608
   triangles may lie in one piece (`compact_triangles.h`), and what the wind or a skin bends is not among them (`kNoEntries`; book, "Lighter triangles"); how many are placed hardly matters. Things placed many times are one node with `EXT_mesh_gpu_instancing`, and our own `_SLOPE` and `_LEAN` (`model_places.*`).
+- **A world out of several files** (book, "A world out of several files"): `--model <world.txt>`, lines `place <file> x y z [yaw]`, at most 64 within 4 km. The first is the home and stands at 0 0 0: only what moves in it moves, and only its `people.txt`, `steam.txt`, `particles.txt` count. Joined in memory (`world_file.*`), each picture, material and mesh once.
+  Never committed: `make_land world <folder>` writes the land with sites for quarters, the roads to them and `walk.txt`, `drive.txt`, `flight.txt`; `make_town --world <lane> <town> <folder> <number>` writes a quarter; `show` does both into `assets/made/world`, the tests into `<build>/world`. How a quarter ends in gravel and grass: `tools/land/world.cpp`, checked by `check_world` (`--catch <damage>`).
+  To look at a change without the card: `preview_model <world.txt> ...`. `python tools/measure/world.py now=<folder>`: time, slowest frame and memory on those three ways.
+- **Lamps by day** (book, "Choosing lamps"): real-time paths ask seldom, 1 in 16 at least, for a lamp where all lamps together bring next to nothing beside daylight (`light_noticed`, `asks_for_lamp`), and what is found counts as many times more. `--set rt_seldom_lamps` (1; 0 always, more: seldom at brighter places). By night nothing changes, not a bit. Mistake 851. Tests: `realtime_*_seldom*`.
 - **Wind over land** (book, "Wind over land"): `--set wind=1`, `breeze` (0.8) how hard. `"extras": {"sways": x}` at a node: it leans; `{"windy": 1}` (grass), 2 (tree) or 3 (conifer) at a mesh: it is bent once for all its places (`sway.*`, `gust.slang`, `sway.slang`, `bend.slang`), half of the triangles in each frame
   (`wind_turns`). Swaying instances stand between those that rest and those that move. Leaves of a tree turn on their stalks: each must begin with the end of its stalk, then its tip (`leaf_corners`); trunks and boughs follow a gust later (`swing_at`). Where nothing but the wind moves things, the top level is only refitted. Mistakes 530-535, 700-703. Tests: `sway`, `wind_gpu_*`, `wind_cats_*` (with things that have joints). Their structures are built once and then only refitted (`accel_bend_work`). The gust of `wind.*` (lane) is another one.
-- **Light through leaves, things without a skin** (book, "Light through leaves"): `KHR_materials_diffuse_transmission` and `KHR_materials_specular` with factor 0 in the glTF file (`leaves.slang`, `leaf_side` in `pbr.slang`), in all renderers. In the G-buffer the HDR image's alpha is -1 - material there; ask only where a surface is. Mistakes 536-539. Thin cloth is the same: `thin(material, share)` in `tools/model_file.h`, 0.25 to 0.35 (umbrellas, awnings, washing); the scene checks know which names must have it (`check_cloth`, `--catch lids`, `ghost`).
+- **Light through leaves, things without a skin** (book, "Light through leaves"): `KHR_materials_diffuse_transmission` and `KHR_materials_specular` with factor 0 in the glTF file (`leaves.slang`, `leaf_side` in `pbr.slang`), in all renderers. Mistakes 536-539. Thin cloth is the same: `thin(material, share)` in `tools/model_file.h`, 0.25 to 0.35 (umbrellas, awnings, washing); the scene checks know which names must have it (`check_cloth`, `--catch lids`, `ghost`).
+- **Round things from few triangles** (book, same title; `roundness.*`, `find_rise.*`): on coarse meshes that the sun grazes, its rays start from the smooth surface that the corner normals describe, in all renderers. Only rays to the sun; nothing where the sun stands 30 degrees above the triangle or a corner
+  leans by 45. Which meshes are coarse is decided once when a scene is loaded (`is_coarse`: over a quarter of it 0.75 mm higher; a line in the log; `test_roundness look <file.gltf>` prints the heights); a scene without one, and a night without a sun, do not start the pass; `round=0`, set from the start, switches all of it off. In real time surfaces after a bounce stay as they were.
+  Corners and normals come from the vertices of this frame, never from the table of triangles. Mistakes 780-785, 21 of the reference on the processor. Tests: `roundness_on_cpu`, `reference_exact_round*`, reference scene `round`, `waiting_gpu_round_*`. Normals that do not belong to the shape, as our people have since their folds, keep small dark
+  pieces.
+- **The fourth number of the HDR image** says between the G-buffer and the light what kind of surface a pixel shows: ordinary, coarse, a leaf or something bare, glass. Written and read by `surface_mark.slang` alone; ask only where a surface is. Test: `roundness_on_cpu`.
 - **Air before far things** (book, "Air before the hills"): always with `time_of_day`, off with `--set air=0` (`air_near.slang`); `haze` is how much; it lies under the same clouds as the sky (`open` in `air_near`). Mistakes 540, 541, 543, 683.
 - **Shadows of clouds on the land** (book, "Clouds in the picture of the sky"): `--set cloud_shadows=1` (off; on in `show land`), a map from above, 0.1 ms (`clouds_shade`, `cloud_shade.slang`). Without it the sun is everywhere as bright as for the camera. Mistake 542.
 - `scripts/dev.sh gpu cmake -DBASE=build/before -P scripts/same-frames.cmake`: the same question for the whole renderer on the card, Ray Reconstruction, people, open land and settings that change on the way included; 20 short runs, two minutes. Before the
@@ -621,10 +631,12 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/particles.*`, `flames.slang`, `sparks.slang`, `wind.*` | Fire, sparks and failing signs over the finished picture, and as lamps; gusts |
 | `src/base/sway.*`, `gust.slang`, `bend.slang` | Wind over land: things that lean by their matrix, shared meshes that are bent |
 | `src/base/model_places.*` | A node that places its mesh many times |
+| `src/base/world_file.*`, `tools/land/world.cpp`, `tools/check_world.cpp` | Several models as one world; the sites, roads and rims for quarters of the town in the land; a check of where the town ends |
 | `src/base/rain.*`, `rain_map.*`, `rain_rings.slang` | Rain, where it falls, rings on puddles, splashes |
 | `src/base/pane_drops.*`, `pane_water.slang`, `drips.*` | Rain on window panes; water that drips from edges |
 | `src/base/rain_rooms.*` | Which squares under a roof a gust can reach; used once, by `rain_map_build` |
 | `src/base/ages.*`, `ages_data.h`, `aged.slang` | What age does to surfaces: the ground along the foot of things, marks in a grid, the look |
+| `src/base/roundness.*`, `roundness.slang`, `find_rise.*`, `surface_mark.slang` | Round things from few triangles: how far the smooth surface lies above, which meshes need it, the pass that notes it for the light; what the marks of the G-buffer mean |
 | `src/base/shaders/wet.slang` | What rain makes of a surface; where it is wet comes from `rain_map.*` (height, distance to the edge of a roof, distance to a kerb) |
 | `tools/run/`, `tools/films/showreel.py` | One program on the card at a time, all tests in two commands; the film of our scenes |
 | `src/base/ui.*` | Dear ImGui: setup, the base panel, drawing over the scene |
@@ -739,7 +751,7 @@ From the real-time paths (step 5):
 
 From step 3:
 
-- Coarse meshes show a faceted edge where light turns to shadow.
+- Lamps, the sky, surfaces after a bounce and what one sees through solid glass or mirrored in water still take coarse meshes for what their triangles are; nobody has seen it.
 - Soft shadows are grainy with few rays (denoising: step 5).
 - Masked parts read the finest texture level along rays, the rasterizer a
   filtered one: leaf edges differ slightly.

@@ -64,6 +64,7 @@ struct MaterialData {
     glm::vec3 leaf_tint = glm::vec3(1.0f);    //   in the base colour times this
     bool bare = false;                        // it has no skin that mirrors, whatever the angle (KHR_materials_specular, 0): a meadow far away
     int tex_base_color = -1, tex_metal_rough = -1, tex_normal = -1, tex_occlusion = -1, tex_emissive = -1;   // -1: none
+    bool operator==(const MaterialData&) const = default;
 };
 
 // A run of triangles with one material. Indices count from first_vertex.
@@ -72,6 +73,7 @@ struct Primitive {
     uint32_t first_vertex = 0, vertex_count = 0;
     uint32_t material = 0;
     glm::vec3 min = {}, max = {};   // bounds, before the instance's transform
+    float rise = 0.0f;              // how far the smooth surface lies above its triangles over a good part of it, if they are too few for a round thing (coarse_rise in roundness.h)
 };
 
 struct Instance {

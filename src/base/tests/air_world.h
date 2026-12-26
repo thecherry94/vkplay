@@ -70,7 +70,7 @@ struct World {
         if (sky.size.x > 0) s.environment = {at(sky.texels), at(sky.rows), at(sky.columns), sky.size, sky.params};
         if (!lamps.empty()) s.lights = {.lights = at(lamps), .table = at(table), .count = uint32_t(lamps.size())};
         if (!regions.slots.empty()) {
-            regions_ref = light_regions_ref(regions, at(regions.groups), at(regions.group_of), at(regions.members), at(regions.slots));
+            regions_ref = light_regions_ref(regions, at(regions.groups), at(regions.group_of), at(regions.members), at(regions.slots), at(regions.arrives));
             s.lights.regions = reinterpret_cast<VkDeviceAddress>(&regions_ref), s.lights.by_region = by_region;
         }
         return s;

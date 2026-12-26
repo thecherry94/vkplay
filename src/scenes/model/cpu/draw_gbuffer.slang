@@ -3,6 +3,8 @@
 // at their finest, without mip levels.
 import leaves;
 import clear;
+import surface_mark;
+import roundness;
 import gbuffer;
 import motion;
 import pathtrace;
@@ -74,7 +76,7 @@ void cs_gbuffer(uint3 id : SV_DispatchThreadID)
         p.surface.base_color = dark_colour(p.surface.base_color);
         if (has_pool(*f)) p.surface.n = seen_normal(waved(f->water, p.surface.n, p.position, p.wet.footprint, f->options.z), -ray, p.geometric_normal);
     }
-    const uint material = f->scene.instances[hit.instance].material_flags & 0xffffff;
+    const uint material = material_of(f->scene.instances[hit.instance].material_flags);
     const bool leafy = p.leaf.share > 0 || p.surface.finish != kSkin;
     if (p.surface.finish == kBare) p.surface.roughness = 1;
     const float3 from_camera = p.position - f->view.camera.xyz;
@@ -85,7 +87,9 @@ void cs_gbuffer(uint3 id : SV_DispatchThreadID)
     if (f->options.z == kBreakDrawOrder && hit.instance < drawing.ways.first_moving && (instance_flags(f->scene, hit.instance) & kMasked) != 0) {
         moved_out[id.xy] = float4(way_behind(hit, f->scene, f->view.camera.xyz, ray), 1);
     }
-    light_out[id.xy] = clear_body ? float4(0, 0, 0, kClearMark + float(material)) : float4(o.light.rgb, leafy ? leaf_mark(material) : 1);
+    // How far the smooth surface lies above the triangle is known here at once; on a card find_rise.slang looks for it.
+    const float rise = rise_at(f->scene, hit.instance, hit.triangle, p.position, p.geometric_normal, f->view.camera.xyz, f->options.z);
+    light_out[id.xy] = clear_body ? float4(0, 0, 0, write_mark(kClearBody, material)) : float4(o.light.rgb, leafy ? write_mark(kSkinless, material) : rise > 0 ? write_mark(kRisen, 0, rise) : write_mark(kOrdinary));
     depth_out[id.xy] = f->view.camera.w / dot(from_camera, f->view.ahead.xyz);
     base_metal_out[id.xy] = o.base_metal;
     normal_out[id.xy] = o.normal;

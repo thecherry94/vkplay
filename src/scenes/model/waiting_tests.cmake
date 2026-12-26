@@ -22,6 +22,18 @@ foreach(way raster:0:1:1:0 own:2:1:1:0 plain:2:0:0:0 reconstructed:2:3:1:0 view_
     set_tests_properties(waiting_gpu_${name} PROPERTIES RUN_SERIAL ON TIMEOUT 120)
 endforeach()
 
+# How far coarse things lie below their smooth surface is found out between the G-buffer and whoever lights it (find_rise.h): only where the sun shines.
+# (That the light waits for it cannot be asked here: both write the same image, and validation takes that for work side by side, validation_is_side_by_side.)
+foreach(way raster:0:1:0 own:2:1:0 reconstructed:2:3:0 view_rays:2:1:1)
+    string(REPLACE ":" ";" way ${way})
+    list(POP_FRONT way name renderer upscaler view_rays)
+    if(upscaler EQUAL 3 AND NOT VKPLAY_DLSS_RR)
+        continue()
+    endif()
+    vkplay_run_test(waiting_gpu_round_${name} CODE 0 ARGS --model ${REFERENCE_MODELS}/round.gltf --camera -1.75,1.2,1.95,-42,-15 --size 320x186 --frames 4
+        --set renderer=${renderer} --set upscaler=${upscaler} --set view_rays=${view_rays} --validate-shaders --screenshot ${TEST_OUT}/waiting_gpu_round_${name}.png)
+    set_tests_properties(waiting_gpu_round_${name} PROPERTIES RUN_SERIAL ON TIMEOUT 120)
+endforeach()
 # 341: the picture is put together before its light is there. The frame is refused
 # before it gets to the card.
 vkplay_run_test(waiting_gpu_break_341 CODE 1 REGEX "READ_AFTER_WRITE hazard" ARGS --scene model --size 160x96 --frames 2 --set renderer=2 --set denoise=0

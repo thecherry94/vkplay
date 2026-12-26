@@ -272,12 +272,15 @@ public void wetted(inout Surface s, Rain rain, WetPlace p)
     const float on_top = wet.drops * (1 - p.porosity);
     if (!(on_top > 0)) return;
     const float share = COVERED * (LARGE_CHANCE + SMALL_CHANCE) * on_top, rinsed = lerp(s.roughness, RINSED * s.roughness, on_top);
-    const float2 sizes = p.grain > 0 && rain.mistake != kOneSizeOfDrops ? p.grain * float2(1, SMALL_DROPS / LARGE_DROPS) : float2(LARGE_DROPS, SMALL_DROPS);
-    const float2 clear = 1 - smoothstep(0.25 * sizes, 0.7 * sizes, p.footprint);
+    // Smaller drops are the same ones in a world that is larger by as much.
+    const float finer = p.grain > 0 && rain.mistake != kOneSizeOfDrops ? LARGE_DROPS / p.grain : 1;
+    Home home = p.home;
+    home.at *= finer;
+    const float2 clear = 1 - smoothstep(0.25 * float2(LARGE_DROPS, SMALL_DROPS), 0.7 * float2(LARGE_DROPS, SMALL_DROPS), p.footprint * finer);
     s.roughness = lerp(seen_from_afar(rinsed, STANDING, share, DROPS_LEAN), rinsed, clear.x);
     float seen = 0;
-    if (clear.x > 0 && round_at(p.home, sizes.x, 40000, LARGE_CHANCE * on_top, 1, p.facing, lean, own)) seen = clear.x;
-    else if (clear.y > 0 && round_at(p.home, sizes.y, 50000, SMALL_CHANCE * on_top, 1, p.facing, lean, own)) seen = clear.y;
+    if (clear.x > 0 && round_at(home, LARGE_DROPS, 40000, LARGE_CHANCE * on_top, 1, p.facing, lean, own)) seen = clear.x;
+    else if (clear.y > 0 && round_at(home, SMALL_DROPS, 50000, SMALL_CHANCE * on_top, 1, p.facing, lean, own)) seen = clear.y;
     if (seen > 0) {
         s.roughness = lerp(s.roughness, STANDING, seen);
         s.n = normalize(s.n + DROPS_LEAN * seen * lean);

@@ -140,6 +140,13 @@ float some_side(Rng& rng) { return rng.unit() < 0.5f ? -1.0f : 1.0f; }
 
 }   // namespace
 
+int gravel_mesh(uint64_t any)
+{
+    static std::vector<int> made;
+    for (uint64_t i = made.size(); i < 7; ++i) made.push_back(file().mesh("gravel", {{"pebbles", handful(i)}}));
+    return made[any % made.size()];
+}
+
 void track()
 {
     ModelFile& f = file();
@@ -152,13 +159,13 @@ void track()
         const auto [low, high] = std::ranges::minmax_element(m.vertices, {}, [](const Vertex& v) { return v.position.y; });
         stones[i % 3].push_back({f.mesh("stone", {{"pebbles", m}}), low->position.y, high->position.y});
     }
-    std::vector<int> handfuls, clods, straws;
-    for (uint64_t i = 0; i < 7; ++i) handfuls.push_back(f.mesh("gravel", {{"pebbles", handful(i)}}));
+    std::vector<int> clods, straws;
     for (uint64_t i = 0; i < 6; ++i) clods.push_back(f.mesh("clod", {{"clods", clod(i)}}));
     for (uint64_t i = 0; i < 6; ++i) straws.push_back(f.mesh("straw", {{"meadow", strewn(i, 9, i < 3 ? 1 : 4, 0.22f)}}));
     Rng rng(25);
     Taken taken;
-    const float end = track_length();
+    float end = track_length();             // where the asphalt of the road begins
+    for (vec2 way; end > 0 && beside_roads(on_track(end, way), 9) < 0.15f;) end -= 0.1f;
     // book-begin: stones
     size_t lie = 0;
     for (float along = kBegins; along < end; along += (along < kFineTo ? 0.026f : 0.20f)) {
@@ -184,7 +191,7 @@ void track()
         const float sideways = some_side(rng), across = sideways * (kRut + some_side(rng) * rng.in(0.20f, 0.36f));
         if (noise2({along / 1.9f, sideways * 5}, 0, 0, 202) + rng.in(-0.3f, 0.3f) < -0.05f) continue;
         const Spot on = spot(along, across);
-        stand("gravel", handfuls[rng.next() % handfuls.size()], {.at = {on.at.x, on.high, on.at.y}, .turn = turned(rng.in(0, 360)), .scale = vec3(rng.in(0.8f, 1.15f)), .slope = on.slope});
+        stand("gravel", gravel_mesh(rng.next()), {.at = {on.at.x, on.high, on.at.y}, .turn = turned(rng.in(0, 360)), .scale = vec3(rng.in(0.8f, 1.15f)), .slope = on.slope});
     }
     for (float along = kBegins; along < end; along += (along < kFineTo ? 0.22f : 0.7f)) {
         const float across = some_side(rng) * (rng.unit() < 0.3f ? rng.in(0.0f, 0.45f) : rng.in(1.02f, 1.50f)), size = 0.022f + 0.050f * rng.unit() * rng.unit();

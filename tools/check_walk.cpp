@@ -1,6 +1,6 @@
 // Can one walk in a scene? Several walkers (base/walker.h) go wherever chance sends them, for a long time and always
 // the same way, on the CPU. None may get into a wall, below the ground, or stuck for good.
-//   check_walk <scene.gltf> [minutes=60] [seed=1] [break=N] from=x,y,z [from=...] [trace=N after=seconds]
+//   check_walk <scene.gltf|world.txt> [minutes=60] [seed=1] [break=N] from=x,y,z [from=...] [trace=N after=seconds]
 //   check_walk <scene.gltf> people=1 from=...     one of them among the people of people.txt, who go on walking
 //   check_walk <scene.gltf> walk=<file>       somebody who follows a script (vkplay --walk), and where he is every half second
 //   check_walk <scene.gltf> camera=x,y,z,yaw,pitch path=walk:0,1 frames=120       where vkplay with the same words ends
@@ -11,6 +11,7 @@
 #include "base/people.h"
 #include "base/platform.h"
 #include "base/walker.h"
+#include "base/world_file.h"
 
 #include <algorithm>
 #include <cmath>
@@ -315,7 +316,9 @@ int main(int argc, char** argv)
     }
     ModelData model;
     const bool people = set["people"] > 0;
-    if (!model_load(argv[1], model) || (people && !people_of_model(argv[1], model, {}))) return 1;
+    WorldFile world;                    // several models: the people are those of the first
+    if (is_world(argv[1]) ? !world_read(argv[1], VKPLAY_SOURCE_ASSETS, world) || !world_load(world, model, {}) : !model_load(argv[1], model)) return 1;
+    if (people && !people_of_model(world.models.empty() ? std::filesystem::path(argv[1]) : world.models.front().file, model, {})) return 1;
     if (people && from.size() > 1) return std::printf("with people only one at a time can walk\n"), 2;
     const size_t all = model.instances.size();
     Scene scene;

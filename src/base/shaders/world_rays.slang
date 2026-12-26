@@ -55,7 +55,7 @@ void cs_world_rays(uint3 id : SV_DispatchThreadID)
             }
             if (q.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE) continue;
             const uint instance = q.CandidateInstanceID() + q.CandidateGeometryIndex();
-            const uint flags = instance_flags(push.scene, instance), material = push.scene.instances[instance].material_flags & 0xffffff;
+            const uint flags = instance_flags(push.scene, instance), material = material_of(push.scene.instances[instance].material_flags);
             if ((push.soft[material / 32] >> (material % 32) & 1) != 0 && push.mistake != SOFT_IS_HARD) continue;
             if ((flags & kMasked) != 0 && !solid_at(push.scene, instance, q.CandidatePrimitiveIndex(), q.CandidateTriangleBarycentrics())) continue;
             // What can move is only written down: the search goes on to the wall behind it.

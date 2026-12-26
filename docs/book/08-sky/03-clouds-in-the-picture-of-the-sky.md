@@ -33,7 +33,7 @@ should have said.
 So a cloud is made of *domes* that stand on a level. They come from a picture of noise in three dimensions, in two sizes, a kilometre wide and half a kilometre. A wide, soft pattern says how much cloud there is in a region. Where there is little, only the tips of the domes stand out, and they are flat. Where there is much, they grow together
 and tower up. That is one line of arithmetic: a place belongs to the cloud if the dome there is larger than what is asked for at this height.
 
-**Heads on heads.** From these domes a second noise eats. It has round heads in five sizes, from 230 metres down to 15. They are read with two reads, since a picture has four channels and one can keep a size in each. Above, the heads stand out as in a cauliflower. At the lower side, where a cloud dissolves, wisps take their place. {{code: src/base/shaders/cloud_shape.slang#shape}}
+**Heads on heads.** From these domes a second noise eats. It has round heads in five sizes, from 230 metres down to 15. They are read with two reads, since a picture has four channels and one can keep a size in each. Above, the heads stand out as in a cauliflower. At the lower side, where a cloud dissolves, wisps take their place. How deep they eat is counted in metres. So one has to know how steep the dome is at this place, and that follows from the noise that has been read anyway, since the form of the domes is known. {{code: src/base/shaders/cloud_shape.slang#shape}}
 
 **A cloud has an edge.** Within twenty or thirty metres it goes from nothing to thick. If it takes a hundred metres instead, all the heads are there and nobody sees them.
 
@@ -170,7 +170,8 @@ Settings: `clouds` (share of the sky they cover), `cloud_wind` (m/s), `cloud_win
 
 `clouds_on_cpu` runs without a card, in half a minute.
 
-- *Shape.* From above, on ten by ten kilometres: undersides are level but for 15 metres. 80 towers, and 200 metres below their tops half of them are more than 880 metres wide; one in 27 is a spike. If the clouds are twice as high (mistake 752), one in 5 is.
+- *Shape.* From above, on ten by ten kilometres: undersides are level but for 15 metres. 57 towers, and 200 metres below their tops half of them are more than 890 metres wide; one in 28 is a spike, narrower than a single head. If the clouds are twice as high (mistake 752), one in 5 is.
+- *Clear air is clear.* In eight skies the test counts crumbs, pieces of cloud of less than 40 texels that hang there by themselves: 26 in a sky on average. With heads that eat as deep on a flat dome as on a steep one (mistake 753) there are 84.
 - *Steps.* Whoever takes four times as many steps, a quarter as long, sees the same but for 0.6 % of the sky. If the steps are used up before a ray is through (750), 2.4 % of the sky are open that should not be.
 - *Light*: the table above. If no cloud stands in the shadow of another one (751), the evening has twice the light it should have.
 - *The square*: there and back a place moves by a thousandth of a texel.
@@ -205,6 +206,8 @@ a measure with errors learns to trust it less. So it says something in the middl
 **Terraces.** Then there were level bands in the shade of each cloud, as on a map of a mountain. The steps towards the sun double in length, 15 metres, 30, 60, up to half a kilometre. Each asks one place, which is either cloud or not. So the outline of the cloud was stamped onto its own shade once for each step. Now a long step asks how *full* its half kilometre is, and near an outline the answer is something between.
 
 **Towers like church spires.** The first domes were cones, then balls that were cut off, and both end in a point as soon as they are stretched. A real tower is as wide at its shoulders as below. The noise now holds domes with steep sides and flat tops, and a test counts spikes.
+
+**Crumbs beside the towers.** Right of the highest cloud of the meadow hung a swarm of a dozen crumbs, and on its top stood something like grey smoke. The heads took a fixed share of `s`, and on the flat top of a dome `s` hardly grows: the same share is half a kilometre deep there, and nothing is left but what lies between the heads. Now the depth is counted in metres: 26 crumbs in a sky instead of 82, one tower in 28 a spike instead of one in 11, and an outline that is a little less ragged, 1.09 instead of 1.15. None of eleven other settings that we tried kept the old raggedness without the swarm.
 
 **Clouds like watercolour.** The very first version had an outline as smooth as a pebble. It was cut off where the pattern of the cover ended, instead of fading out there, so the pattern drew the outline, and it is made of waves many kilometres long. Ever since it is the domes that end a cloud.
 
@@ -253,4 +256,4 @@ since a single number says what the clouds leave of the sun, and the grey wall i
 - John C. Hart, Sphere Tracing: A Geometric Method for the Antialiased Ray Tracing of Implicit Surfaces, The Visual Computer 12, 1996: steps as long as the way that is certainly free.
 - E. R. Woodcock and others, Techniques Used in the GEM Code for Monte Carlo Neutronics Calculations, 1965: how to walk by chance through something of uneven thickness, without error.
 - Craig F. Bohren, Multiple scattering of light and some of its observable consequences, American Journal of Physics 55, 1987: why a cloud is white above and grey below, with a straight line and little else.
-- Shaun Lovejoy, [Area-Perimeter Relation for Rain and Cloud Areas](https://doi.org/10.1126/science.216.4542.185), Science 216, 1982: how ragged the outline of a cloud is, from one kilometre to a thousand. Real ones have a fractal dimension of 1.35, ours 1.17, a pebble 1.
+- Shaun Lovejoy, [Area-Perimeter Relation for Rain and Cloud Areas](https://doi.org/10.1126/science.216.4542.185), Science 216, 1982: how ragged the outline of a cloud is, from one kilometre to a thousand. Real ones have a fractal dimension of 1.35, ours 1.09, a pebble 1.

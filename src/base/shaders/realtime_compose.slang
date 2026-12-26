@@ -3,6 +3,7 @@
 // of the parts alone.
 import air_near;
 import clear;
+import surface_mark;
 import cloud_shade;
 import environment;
 import gbuffer;
@@ -35,7 +36,7 @@ struct ComposePush {
 
 // Thin glass: what light passes it, and in alpha how much it mirrors.
 [[vk::binding(23, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> pane_image;
-bool clear_here(RealtimeFrame* f, uint2 pixel) { return (uint(f->paths.limits.y) & kClearInShader) != 0 && lit[pixel].a >= kClearMark; }
+bool clear_here(RealtimeFrame* f, uint2 pixel) { return (uint(f->paths.limits.y) & kClearInShader) != 0 && read_mark(lit[pixel].a).kind == kClearBody; }
 float4 pane_here(RealtimeFrame* f, uint2 pixel) { return (uint(f->paths.limits.y) & kPanesInShader) != 0 ? pane_image[pixel] : float4(0); }
 // Where there is none, the image holds the colour that other panes give the sun here.
 float3 sun_tint(float4 pane) { return pane.a > 0 || all(pane.rgb == 0) ? float3(1) : pane.rgb; }
