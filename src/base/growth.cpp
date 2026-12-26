@@ -57,7 +57,8 @@ struct Chooser {
         }
         return 2 * others < n * n;
     }
-    // Whether corn and something else meet there. The front of a field is dark or bright, and grass stands before it: if either ends in another place, one sees it from further away.
+    // Whether corn and something else meet there. The front of a field is dark or bright, and grass stands before it: if either ends in another place, or lets more light through, one sees it from further away.
+    // So both stay as they are up to GrowthReach::middle.
     bool at_a_wall(glm::vec2 middle, float metres) const
     {
         const auto wall = [&](uint32_t what) { return what != 0 && map.kinds[what - 1].wall != 0; };
@@ -126,8 +127,8 @@ struct Chooser {
                 for (const glm::vec2 side : {glm::vec2(-1, -1), {1, -1}, {-1, 1}, {1, 1}}) {
                     const glm::vec2 quarter = at + side * (middle / 2);
                     const float from = glm::distance(quarter, own);
-                    const bool coarse = from > edges && (from > reach.middle || !at_a_wall(quarter, middle + 2));
-                    if (from > reach.fine && fits(quarter, middle, coarse, kHangsOver)) {
+                    const bool wall = from > reach.fine && from < reach.middle && at_a_wall(quarter, middle + 2), coarse = from > edges && !wall;
+                    if (from > reach.fine && !wall && fits(quarter, middle, coarse, kHangsOver)) {
                         put(1, quarter);
                         continue;
                     }

@@ -33,7 +33,8 @@ public:
 
     struct Facts {
         uint32_t there = 0, most = 0, steps = 0;    // things now, at most, and how often they were chosen anew
-        float chosen_in = 0, handed_in = 0;         // milliseconds at most, but for the first time: beside the frames, and within one
+        // Milliseconds at most, but for the first time: what choosing took beside the frames, how long a frame has waited because it was not done yet, and what handing in took of a frame.
+        float chosen_in = 0, waited = 0, handed_in = 0;
     };
     const Facts& facts() const { return facts_; }
 

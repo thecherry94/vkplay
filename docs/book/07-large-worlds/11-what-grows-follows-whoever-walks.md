@@ -6,10 +6,11 @@ Our [land](04-open-land.md) had grass where we thought that somebody would walk:
 
 {{figure: figures/07-grows.png}}
 
-    vkplay --model assets/made/land/land.gltf --camera -272,-41.22,-430,90,-5 --size 1920x1080 --frames 90 \
+    vkplay --model assets/made/land/land.gltf --camera -272,-41.22,-430,90,-5 --size 1280x720 --frames 90 \
         --set renderer=2 --set upscaler=3 --set quality=3 --set local_tone=0.4 --set time_of_day=15.5 \
         --set day_of_year=170 --set day_speed=0 --set clouds=0.3 --set haze=0.2 --set cloud_shadows=1 \
-        --set wind=1 --set exposure=1 --set auto_exposure=1 --set bloom=0.05
+        --set wind=1 --set exposure=1 --set auto_exposure=1 --set bloom=0.05 --screenshot grows.png
+    (as above, with) --set grow=0        what was there before
 
 But whoever leaves the track stands on that sheet after a minute, and an engine for games cannot know where somebody will walk. The other way round is cheaper *and* better: plants only stand where somebody is, and there they always do.
 
@@ -29,6 +30,10 @@ But whoever leaves the track stands on that sheet after a minute, and an engine 
 
 **One kind of small square.** Beside the track there had been three, with fewer blades from 5 metres on, and again from 12. As long as they lay still nobody saw it. When they travel with the camera, everybody does: in a film in which only the squares moved, that change was seventeen times as visible as what is *just* visible. At 45 and 90 metres it is two. So there is one kind up to 45 metres. No fading from one to the next: it would need both at once.
 
+**Where corn and grass meet** both keep their edges in single metres up to 90 metres, not only to 45. A field of wheat ends in a wall, and from most sides that wall is dark. If the squares before it or in it end a metre earlier than a moment ago, a dark band gets wider or narrower, and that is seen from far away. A border between two meadows is not.
+
+**From above** distance counts as well, not only the way over the ground. Whoever flies sees where one size of square ends and the next begins, as a patch that travels along below them. So the fine ones draw in as one climbs, twice as fast as the distance alone would ask for, and at 48 metres only the largest are left.
+
 **Its feet on the ground.** The map knows no heights. They come from the triangles of the ground that is drawn, for the middle of each square and for its slope, so a meadow stands on what one sees. The ground has 405,000 triangles, most of them in the ruts of the track, where some are a centimetre wide. A grid of 8 metres finds the right one, and where it has more than 24 in a cell, a second grid within that cell.
 
 {{code: src/base/growth.cpp#growth-ground}}
@@ -37,7 +42,7 @@ But whoever leaves the track stands on that sheet after a minute, and an engine 
 
 {{code: src/base/growing.cpp#growing-step}}
 
-**Coming and going** is not a matter of grass. [Things that come and go](../06-moving-worlds/11-things-that-come-and-go.md) have reserved places, 20,000 for what sways here, and changes are collected. A place needs 13,000 of them on an average and 18,152 at most: `check_land` looks for the greediest one.
+**Coming and going** is not a matter of grass. [Things that come and go](../06-moving-worlds/11-things-that-come-and-go.md) have reserved places, 20,000 for what sways here, and changes are collected. A place needs 13,000 of them on an average and 18,887 at most: `check_land` looks for the greediest one.
 
 **Small things.** Stones in the ruts, tufts beside a wall, straw: 51,000 of them, each put there by hand or by a rule that knows the wall. They cannot come from a map with a number for each metre. So they are a list, sorted by pieces of 32 metres, and each says from which distance on nobody will miss it: 30 metres for a pebble, 110 for a tussock along a wall.
 

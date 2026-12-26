@@ -133,7 +133,12 @@ void Growing::step(Comings& comings, glm::vec3 eye, float seconds, bool cut, con
     if (chosen_.valid()) {
         waited_ += seconds;
         if (jumped) chosen_.get();                          // for a place where nobody is any more
-        else if (waited_ >= kThinks) hand_in(comings, chosen_.get(), false, mistake);
+        else if (waited_ >= kThinks) {
+            const auto began = std::chrono::steady_clock::now();
+            chosen_.wait();
+            facts_.waited = std::max(facts_.waited, std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - began).count());
+            hand_in(comings, chosen_.get(), false, mistake);
+        }
         else return;
     }
     const glm::vec2 to = jumped ? glm::round(at * 2.0f) / 2.0f : growth_step(stands_, at, speed);

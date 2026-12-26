@@ -1203,7 +1203,8 @@ void ModelScene::destroy(Gpu& gpu)
     }
     if (growing_.any()) {
         const Growing::Facts& grown = growing_.facts();
-        log_info("grown around the camera: {} things now, at most {}, chosen anew {} times; that took {:.2f} ms at most beside the frames and {:.2f} ms within one", grown.there, grown.most, grown.steps, grown.chosen_in, grown.handed_in);
+        log_info("grown around the camera: {} things now, at most {}, chosen anew {} times; that took {:.2f} ms at most beside the frames, and a frame {:.2f} ms to wait for it and {:.2f} to hand it in", grown.there, grown.most, grown.steps, grown.chosen_in,
+                 grown.waited, grown.handed_in);
     }
     comings_.destroy(gpu);
     enlarging_destroy(gpu, enlarging_);     // NVIDIA's library goes before everything it was handed
