@@ -94,7 +94,7 @@ struct Chooser {
     // book-begin: growth-squares
     void choose() const
     {
-        const float large = grid.metres[2], middle = grid.metres[1], fine = grid.metres[0], edges = 0.5f * (reach.fine + reach.middle);
+        const float large = grid.metres[2], middle = grid.metres[1], fine = grid.metres[0], edges = grid.walls ? reach.middle : 0.5f * (reach.fine + reach.middle);
         const int parts = static_cast<int>(std::lround(middle / fine));
         const glm::vec2 own(glm::dot(eye, grid.rows), glm::dot(eye, glm::vec2(-grid.rows.y, grid.rows.x)));
         const glm::ivec2 low = glm::ivec2(glm::floor((own - reach.last) / large)), high = glm::ivec2(glm::floor((own + reach.last) / large));
@@ -114,7 +114,7 @@ struct Chooser {
                         put(1, quarter);
                         continue;
                     }
-                    // Not close by an edge may end up to three metres too early: what the land is painted with has the same colour.
+                    // Not close by an edge may end up to three metres too early: what the land is painted with has the same colour. A wall of corn may do so later than grass.
                     if (from > edges && mistake != kBreakGrowsTwice) continue;
                     for (int j = 0; j < parts; ++j) for (int i = 0; i < parts; ++i) put(0, quarter + fine * (glm::vec2(i, j) + 0.5f) - middle / 2);
                 }
@@ -160,6 +160,7 @@ std::vector<GrowthGrid> growth_grids(const GrowthMap& map)
             on = grids.end() - 1;
         }
         on->has[i + 1] = 1;
+        on->walls = on->walls || kind.wall != 0;
     }
     return grids;
 }
@@ -189,8 +190,8 @@ GrowthReach growth_from_above(const GrowthReach& reach, float above)
 {
     constexpr float kStep = 8;
     const float high = kStep * std::floor(std::max(above, 0.0f) / kStep);
-    const auto nearer = [&](float metres) { return std::sqrt(std::max(metres * metres - high * high, 0.0f)); };
-    return high > kStep ? GrowthReach{nearer(reach.fine), nearer(reach.middle), nearer(reach.last)} : reach;
+    const auto nearer = [&](float metres, float by) { return std::sqrt(std::max(metres * metres - by * by, 0.0f)); };
+    return high > kStep ? GrowthReach{nearer(reach.fine, 2 * high), nearer(reach.middle, 2 * high), nearer(reach.last, high)} : reach;
 }
 
 glm::vec2 growth_step(glm::vec2 last, glm::vec2 eye, float metres_a_second)

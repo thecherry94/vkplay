@@ -62,7 +62,7 @@ GrowthMap made_up()
     };
     kind({.family = 1, .turns = 4, .sways = 0.85f, .leans = 1, .least = 0.6f, .most = 1.4f}, 1, 4, 0);
     kind({.family = 1, .turns = 4, .sways = 0.85f, .leans = 1, .least = 0.5f, .most = 1.2f}, 1, 4, 0);
-    kind({.rows = kRows, .family = 2, .turns = 2, .sways = 0.5f, .least = 0.9f, .most = 1.1f, .lanes = 18}, 1, 4, 2);
+    kind({.rows = kRows, .family = 2, .turns = 2, .sways = 0.5f, .least = 0.9f, .most = 1.1f, .lanes = 18, .wall = 1}, 1, 4, 2);
     kind({.rows = {-kRows.y, kRows.x}, .family = 3, .turns = 2, .sways = 0.3f, .least = 0.7f, .most = 1.3f}, 1.5f, 4.5f, 0);
     for (size_t i = 0; i < map.tall.size(); ++i) map.tall[i] = static_cast<uint8_t>(i * 37 % 256);
     // Tufts and stones by chance, some of them outside.
@@ -134,7 +134,7 @@ void test_squares(int mistake)
                 on += out < half, seam = seam || std::abs(out - half) < 1e-3f;
             }
             // At a border between two grids squares end in steps. Close by these are a metre high at most, further out half of a large square.
-            const float edges = 0.5f * (reach.fine + reach.middle), margin = r > edges - 8 ? 6.0f : r > reach.fine - 4 ? 3.0f : 1.1f;
+            const float edges = what == Wheat ? reach.middle : 0.5f * (reach.fine + reach.middle), margin = r > edges - 8 ? 6.0f : r > reach.fine - 4 ? 3.0f : 1.1f;
             bool inside = true, road = true;
             for (int k = 0; k < 16; ++k) {
                 for (const float share : {1.0f, 0.5f}) {
@@ -244,7 +244,7 @@ void test_steps()
     CHECK(at == first, "somebody who stands changes the squares");
     const GrowthReach usual;
     CHECK(growth_from_above(usual, -3) == usual && growth_from_above(usual, 12) == usual, "a hill is no flight");
-    CHECK(growth_from_above(usual, 60).fine == 0 && growth_from_above(usual, 60).middle > 60 && growth_from_above(usual, 60).last > 290 && growth_from_above(usual, 400).last == 0, "wrong squares below a flight");
+    CHECK(growth_from_above(usual, 30).fine == 0 && growth_from_above(usual, 30).middle > 60 && growth_from_above(usual, 60).middle == 0 && growth_from_above(usual, 60).last > 290 && growth_from_above(usual, 400).last == 0, "wrong squares below a flight");
     CHECK(growth_step({0, 0}, {3.5f, 0}, 30) == vec2(0, 0) && growth_step({0, 0}, {4.5f, 0}, 30) == vec2(4.5f, 0), "wrong steps in a car");
 }
 

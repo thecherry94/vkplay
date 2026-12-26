@@ -106,7 +106,7 @@ void kinds_grow(GrowthMap& map, const std::function<bool(int kind)>& wanted)
         const bool corn = crop == Crop::Wheat || crop == Crop::Barley, maize = crop == Crop::Maize;
         for (const bool crosses : {false, true}) {
             kind(kFirstCrop + i, crosses ? vec2(-kRowsRun.y, kRowsRun.x) : kRowsRun,
-                 {.family = 3 + static_cast<uint32_t>(2 * i + crosses), .turns = 2, .sways = corn ? 0.5f : 0.3f, .least = corn ? 0.92f : maize ? 0.8f : 1.0f, .most = corn ? 1.06f : maize ? 1.25f : 1.0f, .lanes = crop == Crop::Hay ? kSwathsApart : corn ? 18.0f : 0.0f});
+                 {.family = 3 + static_cast<uint32_t>(2 * i + crosses), .turns = 2, .sways = corn ? 0.5f : 0.3f, .least = corn ? 0.92f : maize ? 0.8f : 1.0f, .most = corn ? 1.06f : maize ? 1.25f : 1.0f, .lanes = crop == Crop::Hay ? kSwathsApart : corn ? 18.0f : 0.0f, .wall = corn || maize ? 1u : 0u});
         }
     }
 }
