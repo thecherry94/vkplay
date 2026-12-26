@@ -106,7 +106,7 @@ void cs_measure(uint3 id : SV_DispatchThreadID)
     uint* counted = &push.memory->counted[(id.x % kCopies) * kBins + bin];
     add_to(counted, kWhole - upper);
     add_to(counted + 1, upper);
-    if (push.white > 0) look_for_white(c, id.xy, bin, float(upper) / kWhole);
+    if (push.white > 0 && (id.x + id.y) % 2 == 0) look_for_white(c, id.xy, bin, float(upper) / kWhole);     // half of them say enough
 }
 
 // One histogram from the copies, which are emptied for the next frame.
