@@ -114,6 +114,7 @@ void materials()
     plain("glass green", vec3(0.025f, 0.085f, 0.035f), 0.06f);
     plain("glass brown", vec3(0.085f, 0.030f, 0.012f), 0.06f);
     plain("lens red", vec3(0.45f, 0.02f, 0.02f), 0.10f);
+    crate_materials();
     used("plastic red", vec3(0.50f, 0.030f, 0.022f), 0.46f);
     used("plastic orange", vec3(0.62f, 0.20f, 0.025f), 0.46f);
     used("plastic yellow", vec3(0.62f, 0.42f, 0.030f), 0.51f);

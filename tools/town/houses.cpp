@@ -223,8 +223,12 @@ void clutter(const mat4& place, float x, float room, bool bright)
         break;
     case 2: thing("tall plant", 0, 0, 0, 0.30f, dice.in(0, 360), dice.in(0.85f, 1.2f)), thing("small plant", 0, 0.42f, 0, 0.28f, dice.in(0, 360), dice.in(0.9f, 1.3f)); break;
     case 3:
-        for (int i = 0; i < 3; ++i) thing(i == 1 ? "crate, plastic yellow, full" : i ? "crate, plastic red" : "crate, plastic blue", 0, 0, 0.272f * static_cast<float>(i), 0.25f, dice.in(-5, 5));
-        if (room > 1.0f) thing("crate, plastic green, full", 0, 0.50f, 0, 0.26f, dice.in(-9, 9));
+        // A stack is of one colour, some of it older; a stray one stands beside it.
+        for (int i = 0, red = static_cast<int>(std::abs(place[3].z)) % 2; i < 3; ++i) {
+            static constexpr const char* kStacks[2][3] = {{"crate, plastic blue, full", "crate, plastic blue, old, full", "crate, plastic blue, old"}, {"crate, plastic red", "crate, plastic red, old", "crate, plastic red"}};
+            thing(kStacks[red][i], 0, 0, 0.272f * static_cast<float>(i), 0.25f, dice.in(-5, 5));
+        }
+        if (room > 1.0f) thing(static_cast<int>(std::abs(place[3].z) / 3) % 2 ? "crate, plastic green, full" : "crate, plastic yellow, old, full", 0, 0.50f, 0, 0.26f, dice.in(-9, 9));
         break;
     case 4: case 5:
         if (room > 1.7f) file().node("bicycle", lane_mesh("bicycle"), here * at(-0.5f, 0, 0.36f) * turn_y(dice.in(-3, 3)) * turn(-9, {1, 0, 0}));

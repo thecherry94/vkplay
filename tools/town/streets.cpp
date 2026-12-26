@@ -295,6 +295,19 @@ int vending(int variant)
         put(parts, "steel", cuboid({0.15f, 0.28f, 0.016f}), at(0.32f, 0.62f, d));
         put(parts, "soot", cuboid({0.05f, 0.008f, 0.006f}), at(0.32f, 0.70f, d + 0.009f));
         put(parts, "steel dark", cuboid({0.68f, 0.18f, 0.02f}), at(-0.05f, 0.26f, d) * turn(-6, {1, 0, 0}));
+        // A dark foot, the gap around the door, hinges, a strip of prices under each row, and what somebody has stuck on it.
+        put(parts, "soot", cuboid({w - 0.02f, 0.052f, 0.012f}), at(0, 0.030f, d - 0.001f));
+        for (float s : {-1.0f, 1.0f}) put(parts, "soot", cuboid({0.005f, h - 0.13f, 0.004f}), at(s * (w / 2 - 0.018f), h / 2 + 0.03f, d + 0.0005f));
+        put(parts, "soot", cuboid({w - 0.036f, 0.005f, 0.004f}), at(0, h - 0.034f, d + 0.0005f));
+        for (float y : {0.16f, 0.95f, 1.70f}) put(parts, "steel", cuboid({0.022f, 0.075f, 0.022f}), at(-w / 2 + 0.006f, y, d - 0.008f));
+        for (int row = 0; row < 3; ++row) {
+            for (int i = 0; i < 9; ++i) {
+                const float x = -0.38f + 0.095f * static_cast<float>(i), y = 0.855f + 0.28f * static_cast<float>(row);
+                put(parts, "porcelain", picture(0.052f, 0.022f), at(x, y, d - 0.0440f));
+                put(parts, (i * 3 + row) % 4 ? "soot" : "plastic red", picture(0.030f, 0.007f), at(x + 0.004f, y + 0.002f, d - 0.0434f));
+            }
+        }
+        put(parts, "posters", picture(0.25f, 0.36f, {0.25f * static_cast<float>(variant % 4) + 0.002f, 0.002f}, {0.25f * static_cast<float>(variant % 4) + 0.248f, 0.998f}), at(w / 2 + 0.001f, 0.98f, 0.26f) * turn_y(90) * turn(1.6f, {0, 0, 1}));
     });
 }
 

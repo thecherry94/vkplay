@@ -323,9 +323,24 @@ void arcade(Parts& parts, int variant)   // 4.4 x 2.6: screens and claws in a da
     }
     for (float s : {-1.0f, 1.0f}) {     // two glass boxes with prizes, by the door
         const float x = s * 1.45f, z = -0.72f;
-        put(parts, bodies[(variant + (s > 0)) % 5], cuboid({0.86f, 0.78f, 0.80f}), at(x, foot + 0.39f, z));
-        put(parts, bodies[(variant + (s > 0)) % 5], cuboid({0.88f, 0.26f, 0.82f}), at(x, foot + 1.86f, z));
-        put(parts, glows[(variant + (s > 0 ? 3 : 0)) % 5], cuboid({0.80f, 0.13f, 0.02f}), at(x, foot + 1.86f, z + 0.415f));
+        const char* body = bodies[(variant + (s > 0)) % 5];
+        put(parts, body, cuboid({0.86f, 0.70f, 0.80f}), at(x, foot + 0.43f, z));
+        put(parts, "soot", cuboid({0.80f, 0.08f, 0.74f}), at(x, foot + 0.04f, z));
+        put(parts, body, cuboid({0.88f, 0.26f, 0.82f}), at(x, foot + 1.86f, z));
+        put(parts, glows[(variant + (s > 0 ? 3 : 0)) % 5], cuboid({0.80f, 0.035f, 0.02f}), at(x, foot + 1.965f, z + 0.415f));
+        put(parts, "sign lit", sign_picture(kUprights + (variant * 5 + (s > 0 ? 9 : 2)) % 16, 0.76f, 0.19f), at(x, foot + 1.845f, z + 0.4115f));
+        // Its front: where the prizes come out, where the coins go in, a stick and a button to steer, and what it calls itself.
+        const float face = z + 0.4005f;
+        put(parts, "steel dark", cuboid({0.30f, 0.23f, 0.012f}), at(x - 0.22f, foot + 0.30f, face));
+        put(parts, "lacquer", cuboid({0.255f, 0.185f, 0.012f}), at(x - 0.22f, foot + 0.30f, face + 0.0035f) * turn(-3, {1, 0, 0}));
+        put(parts, "steel", cuboid({0.17f, 0.25f, 0.014f}), at(x + 0.27f, foot + 0.31f, face));
+        put(parts, "soot", cuboid({0.045f, 0.007f, 0.006f}), at(x + 0.27f, foot + 0.38f, face + 0.0085f));
+        put(parts, "chrome", cuboid({0.050f, 0.036f, 0.008f}), at(x + 0.27f, foot + 0.27f, face + 0.0085f));
+        put(parts, "sign lit", sign_picture(kUprights + (variant * 5 + (s > 0 ? 9 : 2)) % 16, 0.68f, 0.17f), at(x, foot + 0.57f, face + 0.0012f));
+        put(parts, "lacquer", cuboid({0.82f, 0.045f, 0.17f}), at(x, foot + 0.765f, z + 0.455f) * turn(14, {1, 0, 0}));
+        put(parts, "chrome", rod({x - 0.17f, foot + 0.78f, z + 0.47f}, {x - 0.172f, foot + 0.845f, z + 0.485f}, 0.006f, 6));
+        put(parts, "plastic red", ball(0.019f, 9, 6), at(x - 0.172f, foot + 0.855f, z + 0.487f));
+        for (const float b : {0.10f, 0.19f}) put(parts, "plastic yellow", turned({{0.026f, 0, true}, {0.023f, 0.014f, true}, {0, 0.017f}}, 12, 1, 1, 1), at(x + b, foot + 0.783f, z + 0.465f) * turn(14, {1, 0, 0}));
         put(parts, "shop white", cuboid({0.70f, 0.02f, 0.10f}), at(x, foot + 1.715f, z + 0.28f));
         for (float a : {-1.0f, 1.0f}) for (float b : {-1.0f, 1.0f}) put(parts, "chrome", cuboid({0.03f, 0.97f, 0.03f}), at(x + a * 0.4135f, foot + 1.26f, z + b * 0.3835f));
         for (int i = 0; i < 26; ++i) put(parts, prizes[chance.next() % 6], ball(chance.in(0.05f, 0.09f), 7, 4), at(x + chance.in(-0.32f, 0.32f), foot + 0.82f + chance.in(0, 0.13f), z + chance.in(-0.30f, 0.30f)));
