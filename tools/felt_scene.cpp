@@ -40,12 +40,12 @@ void felt_scene_build(ModelData&& model, double seconds, FeltScene& out)
     out.moves = ray_scene_build(m, out.first_moving);
 }
 
-void felt_scene_move(FeltScene& scene, double seconds, glm::vec3 around, float radius)
+void felt_scene_move(FeltScene& scene, double seconds, glm::vec3 around, float radius, const std::vector<Going>* goings)
 {
     ModelData& m = scene.model;
     std::vector<NodePose> poses;
     std::vector<glm::mat4> worlds;
-    animation_worlds(m.animation, seconds, poses, worlds);
+    animation_worlds(m.animation, seconds, poses, worlds, goings);
     uint32_t end = scene.first_moving;
     for (const FeltScene::Moving& thing : scene.moving) {
         const glm::vec3 at = worlds[thing.node][3];
