@@ -72,6 +72,21 @@ lies *over* a stone, and the shadow in the picture and the relief agree.
 
 **Fields.** Beside the track to the hamlet the ground was the picture of the land from above, forty centimetres to a dot: from an aeroplane a field, from a path a green sheet. Now each crop has squares of its own within some forty metres of the way, laid along its rows: wheat 12.5 cm from row to row with an ear on each stalk, hay raked into swaths, stubs of a mown meadow.
 
+**How bright is a field?** From afar the land is a picture, and somebody has to say how bright a field is in it. A blade of grass throws back a tenth of the green light and lets another tenth through. A field of such blades is much darker, since most light that gets in among them does not come out again. So we asked our own meadow: the path tracer's shader, on the processor, sends sun and sky at a piece of it and divides what comes back by what a white sheet would send.
+Then we looked for fields that somebody has measured. In per cent of red, green and blue light, as our colours count them, seen from above:
+
+| | ours, blade by blade | measured in the field | the painted land before | and now |
+|---|---|---|---|---|
+| meadow, six kinds | 3–5, 5, 1–2 | 4–6, 6–7, 2–5 (three grasses) | 11, 17, 5 | 5.3, 6.4, 2.2 |
+| lawn | 5, 6, 2 | 6, 6, 2 (one of these grasses) | | 5.8, 6.6, 2.5 |
+| wheat with ears | 4, 4, 2 | 4–6, 4–6, 2–3 | 9, 14, 6 | 4.0, 4.9, 2.4 |
+| barley | 8, 7, 3 | 10, 9, 4 | 24, 24, 11 | 9.1, 7.9, 3.7 |
+| maize | 5, 6, 3 | 9, 7, 3 (taller than ours) | 13, 13, 6 | 5.6, 6.7, 2.9 |
+
+The blades had been right, and the paint two to three times too bright. It had been mixed by eye, from what one *believes* a meadow looks like. Seen at a low angle a meadow is brighter than from above, by two thirds, and wheat by a third, for then one sees tips in the sun and not the dark between them. Paint knows no such difference, so it got the middle.
+
+{{code: tools/land/growing.cpp#sheet-colours}}
+
 **Bark and leaves.** Ridges of bark are cells of a pattern, three centimetres wide and twenty long, whose borders are as wide in every direction. On the lowest three metres of the lime beside the track the ridges are real as well, or its outline against the sky would be a ruler's. Its leaves have twenty triangles as high as one can reach, eight above that and two further up, so the tree has no more of them than before. Each hangs on a stalk, and
 the stalk on a twig.
 
@@ -117,6 +132,8 @@ found nobody stuck or inside of anything (`check_walk`). In deep grass a ray loo
 The slowest frame is that of a cool card. After some minutes under load it slows itself down for moments, and then single frames take up to 10.5. The paths take 0.8 to 3.3 of the time. In the lane, which has 330,000 triangles and not two thousand million, they take 2.8 at `quality=1`; here 1.5 to 5.8. On the card the scene took 1.56 GB; by now it is 1.26 ([Lighter triangles](05-lighter-triangles.md)). All that lies and grows at one's feet, with
 the leaves that turn, costs 0.2 ms more than the land without it. Part of that was paid by the meadow, whose squares have half of the blades from twelve metres on.
 
+**Light.** `python3 tools/measure/canopy.py` prints the table above, and compares squares of 4 and 8 metres with those of one: from 20 degrees above the ground they give back between 0.8 and 1.1 times as much, from straight above up to 1.2 times. The test `land_gives_back_its_light` allows a quarter.
+
 **Opening.** The first picture comes after 2.3 to 2.4 seconds on a computer that has other work to do, if the shaders have been made before and the files are still in the computer's memory. Reading takes 0.7 of it. The parts of the model are read side by side, which made that step a quarter shorter. Packing and sending everything to the card takes 0.7 as well, putting its triangles into one piece 0.34, building the
 trees of boxes 0.1. Some of that runs side by side. The images the renderer needs for itself take 0.4. The very first time, when 310 MB come from a hard disk, it was 6 seconds.
 
@@ -134,6 +151,11 @@ grains, all daisies, which had no calyx, the petals of clover, the seeds of sorr
 **Turf.** Where lush, tall grass met other kinds, it looked as if somebody had laid turf: one step, and everything was a hand's breadth higher and leant the other way. Each square had asked only for its own kind. Now it asks for its neighbour's as well.
 
 **Somebody looked down.** All of the land had been judged from the track, looking along it. A critic who had not built it looked at the ground and wrote: *pebbles are smooth pills, all of one kind; an edge like a carpet's; between the blades a plain green sheet*. The pebbles had been domes in a picture, one formula in two sizes. Each of these had been in view all the time.
+
+**A chessboard from the air.** From sixty metres up the meadow was a pattern of light and dark squares. Those of eight metres were twice as bright as those of one, since they have few blades, and between them one saw the bright picture of the land. On foot nobody had noticed, as one looks along the blades there and not down between them. With bare earth below it was no better, only brown. What was needed was
+a ground as dark as the meadow itself.
+
+**Corn like snow.** Squares of wheat and barley for far looks have a sheet inside, half a metre above the ground, that stands for all the dark leaves in there. It had the material of leaves, and leaves shine. Against the sun it was a mirror: two and a half times as much light as a field gives back, and nearly white. Now it is dull, and has the colour of the field.
 
 **Mud like stained glass.** Dried mud is drawn with cells around strewn points, and so was the first bark. Both looked like a church window: lines of one width, all closed. In real mud a crack begins where three meet, is widest there and thins out; many never arrive. And in cells that are long and narrow a line that is thin at the sides is thick at the ends, unless one asks how far away the border is in metres and not in cells.
 
@@ -165,6 +187,8 @@ and looks at all 210 000 objects each time. Nobody would do that by eye.
 
 ## Further reading
 
+- David Bowker and others, *Spectral Reflectances of Natural Targets for Use in Remote Sensing Studies*, NASA RP-1139, 1985: 156 curves with their numbers, grass, corn, stubble and soils among them ([here](https://ntrs.nasa.gov/citations/19850022138)). We used numbers 5, 6, 15, 71, 74 and 76
+- Larry Hinzman, Marvin Bauer and Craig Daughtry, *Growth and Reflectance Characteristics of Winter Wheat Canopies*, 1984: the same field from May to July ([here](https://www.lars.purdue.edu/home/references/LTR_111484.pdf)), figure 2
 - Robert Cook, John Halstead, Maxwell Planck and David Ryu, "Stochastic Simplification of Aggregate Detail", 2007: fewer leaves, but larger ones
 - Adam Runions, Brendan Lane and Przemyslaw Prusinkiewicz, "Modeling Trees with a Space Colonization Algorithm", 2007
 - Guillaume Cordonnier and others, "Large Scale Terrain Generation from Tectonic Uplift and Fluvial Erosion", 2016
