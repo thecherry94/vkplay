@@ -148,7 +148,7 @@ Which of the court's walls are coarse? And what would be if a tenth of the surfa
 
 **1.** It is a wedge now that reaches up to the lath. The rays start as if the pillar bulged out there by up to 5 cm, and that is where the lath stands. The sun is 27 degrees above this side of the pillar, so its neighbours can hardly shade it, and without the mistake a ray is lifted by a seventh of that.
 
-**2.** None: all of them have 0.00 at 25 %. At 10 % most have between 1 and 3 millimetres, since their edges are rounded, and they would all be coarse.
+**2.** None: all of them have 0.00 at 25 %. At 10 % seven of the ten large ones have more than 2 millimetres, because their edges are rounded, and would be coarse; those walls fill half of a picture. The walls of the pool are flat tiles and have 0 everywhere.
 
 **3.** r (1 − cos(180°/n)) = 22.8 mm, and r / cos(180°/n) − r cos(180°/n) = 47.6 mm at the highest place. The test looks at the middle of each triangle, a third of the way from an edge, and finds 29.3 mm.
 
