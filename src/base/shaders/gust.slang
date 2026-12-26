@@ -80,7 +80,8 @@ public static const float CLOTH_HERTZ = 0.55, CLOTH_DAMPING = 0.35;     // of a 
 // after it as well, but sooner, and has waves of its own.
 public float2 lean_at(Wind wind, float2 place, float clock, float ripples, bool stiff = false, bool hangs = false)
 {
-    const float gust = stiff || (ripples > 0 && !hangs) ? gust_at(wind, place, clock) : swing_at(wind, place, clock, hangs ? CLOTH_HERTZ : TRUNK_HERTZ, hangs ? CLOTH_DAMPING : TRUNK_DAMPING);
+    float gust = ripples > 0 || stiff ? gust_at(wind, place, clock) : swing_at(wind, place, clock, TRUNK_HERTZ, TRUNK_DAMPING);
+    if (hangs && !stiff) gust = swing_at(wind, place, clock, CLOTH_HERTZ, CLOTH_DAMPING);       // by itself: numbers chosen while it runs would change the last digit of everything that stands
     const float2 beside = float2(-wind.way.y, wind.way.x);
     const float along = dot(place, wind.way) - 0.62 * GUST_SPEED * clock, across = dot(place, beside);
     const float wave = chance(float2(along / 3.1, across / 6.5), 3), aside = chance(float2(along / 5.3, across / 4.1), 4);
