@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstring>
 #include <format>
+#include <utility>
 
 namespace {
 
@@ -249,9 +250,12 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
         .shade = {.light = scene.shade.light, .place = scene.shade.place},
     };
     frame.lights.candidates = s.light_candidates;
+    // Clouds are read from a place of its own in every frame (EnvironmentRef::params.w says which). What stands there is the same, or somebody would have said that the sum begins anew.
+    const float clouds = std::exchange(frame.environment.params.w, frame.environment.params.w > 0.0f ? 1.0f : 0.0f);
     if (!tracer.used || std::memcmp(&frame, &tracer.last, sizeof(frame)) != 0) tracer.progress = {};
     tracer.used = true;
     tracer.last = frame;
+    frame.environment.params.w = clouds;
     frame.counters = tracer.counters[slot].address;
     frame.water = scene.water;              // another buffer in every frame
     frame.shade.map = scene.shade.map;      // likewise

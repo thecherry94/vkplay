@@ -225,6 +225,8 @@ During these measurements the clouds were drawn twice in every frame, by an old 
 **A reference that never began.** Clouds drift, so the sky was painted anew in every frame, also when the clock was held. A picture that adds up samples starts again whenever the sky changes. It would have stayed at its first sample for ever. Now everything rests when both maps are what one would make
 now. When the maps learned to follow the camera, this nearly came back: every centimetre would have been another place. So they are made for places on a grid 16 metres wide.
 
+**A reference that never began, again.** When eyes learned to read the map of the clouds themselves, the picture of the sky got a note that says where to find it, and that is another place in each of two frames. The path tracer compares all it is told with what it was told in the frame before, saw 1, 2, 1, 2, and began anew each time. Every reference under clouds had only the samples of its last frame, 4 instead of 256, and looked like a somewhat noisy picture. No test counted. One does now, and the tool that makes films refuses a truth that has fewer samples than it was asked for.
+
 **White flecks in a grey bank.** Over the woods at the horizon lay small white bars in the grey clouds. They were gaps, one row of the map high. A cloud far away is seen through a hundred kilometres of air, and we had made that air darker, for it lies in the shade of the clouds. In the gap beside it the same air was as bright as under a clear sky. Air does not know whether there is a cloud behind it.
 Now both have the same air before them.
 
