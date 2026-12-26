@@ -716,9 +716,6 @@ From step 2:
   anything: interiors are too bright until step 4.
 - Objects hidden behind others are still drawn in small scenes (large ones use view rays instead of occlusion culling).
 
-From the town: its road has two pictures of 11.2 m that are laid in turns and turned round, and the second one has puddles over both of its ends (30 % of its width). So a puddle is cut off in a straight line wherever the two meet, for example in the southern street at z = 26.4. To repair it let the ground rise towards the ends in `streets()` (`tools/town/pictures.cpp`);
-that needs the photographs `asphalt_02` and changes the town's pictures.
-
 From the people (step 6): somebody out of the picture and over 20 m away stands still in a shop window's mirror image; nobody reacts to anybody but the camera; a painted head is a smooth ball against the light; 14 bodies for 21 people.
 
 From motion and TAA (step 5):
