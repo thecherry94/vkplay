@@ -263,6 +263,9 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     collect_counters(gpu, paths, slot);
     uint32_t features = realtime_features(s, scene, out.lost_light.image != VK_NULL_HANDLE);
     const TracePipelines trace = trace_pipelines(gpu, paths, features, scene.water != 0);
+    const bool shared = (features & kLampsInShader) != 0 && (s.lamps_by_chance == 2 || (s.lamps_by_chance == 1 && scene.rain.squares != 0));
+    uint32_t by_chance = features & ~uint32_t{kLampsInShader};
+    const TracePipelines open_sky = shared ? trace_pipelines(gpu, paths, by_chance, scene.water != 0) : trace;
     paths.moving_shadows = (features & kMovingShadows) != 0;
 
     RealtimeFrame data = {
@@ -289,6 +292,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
                 .shade = scene.shade,
             },
         .options = {frame, s.sky_ray ? 1u : 0u, s.later_sky_rays ? 1u : 0u, s.later_candidates},
+        .show = {0, 0, shared ? 1 : 0, 0},
         .ways = scene.ways,
     };
     data.paths.lights.candidates = s.light_candidates;
@@ -386,8 +390,13 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
         vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, paths.layout, 1, 1, &moved);
     }
     const bool coloured_sun = panes && glm::any(glm::greaterThan(glm::vec3(light.sun_light), glm::vec3(0.0f)));
-    for (const VkPipeline pipeline : {trace.paths, trace.mirrors}) {
-        if (coloured_sun && pipeline == trace.mirrors) compute_barrier(cmd);
+    // Of two that share the picture each leaves the other's pixels alone (others_business), so they need not wait for each other either.
+    std::vector<VkPipeline> pipelines = {trace.paths, trace.mirrors};
+    if (shared) pipelines = {open_sky.paths, trace.paths, open_sky.mirrors, trace.mirrors};
+    const size_t first_mirrors = pipelines.size() / 2;
+    for (size_t i = 0; i < pipelines.size(); ++i) {
+        const VkPipeline pipeline = pipelines[i];
+        if (coloured_sun && i == first_mirrors) compute_barrier(cmd);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
         for (const PathBand& band : realtime_bands(extent, s)) {
             const PathsPush push = {paths.frames[slot].address, band.first_row, band.row_count};

@@ -553,6 +553,8 @@ LightListData light_list_create(Gpu& gpu, LightListMade made, LightList& out)
         return {};
     }
     out.count = static_cast<uint32_t>(list.lights.size());
+    out.brightest = 0;
+    for (const LightTriangle& l : list.lights) out.brightest = std::max(out.brightest, glm::dot(l.light, glm::vec3(0.2126f, 0.7152f, 0.0722f)));
     log_info("{} glowing triangles to choose from", out.count);
     if (regions.groups.empty()) return std::move(list);
     bool ok = upload(regions.groups, out.groups) && upload(regions.group_of, out.group_of) && upload(regions.members, out.members) &&

@@ -30,6 +30,7 @@ set(realtime_light_white --set sun_strength=0 --environment ${REFERENCE_MODELS}/
 set(realtime_fast_few_rays --set fast_later_ray=1 --set fast_visible_ray=1 --set fast_roulette=1 --set light_regions=1
     --set rt_light_candidates=2 --set fast_one_lamp=1)
 set(realtime_fast_seldom ${realtime_fast_few_rays} --set rt_seldom_lamps=1e6)       # nearly everywhere one point in sixteen asks for a lamp
+set(realtime_fast_open ${realtime_fast_few_rays} --set rt_lamps_by_chance=2)         # everything lies under the open sky: the second shader draws it all
 function(realtime_converges name)
     reference_scene(scene ${name})
     set(bounces 16)
@@ -63,13 +64,13 @@ function(realtime_converges name)
     set(frames 512)
     if(name MATCHES "^squares2?$")
         set(frames 1024)            # a dark room; just enough to find what must be found
-    elseif(suffix MATCHES "seldom")
-        set(frames 1536)            # most points find no lamp, the others sixteen
+    elseif(suffix MATCHES "seldom|open")
+        set(frames 1536)            # most points find no lamp, the others sixteen; or whoever meets one
     endif()
     add_test(NAME realtime_cpu_${suffix} COMMAND realtime_on_cpu ${model} ${scene_pose} ${settings} --exact 1 --frames ${frames} --out ${cpu})
     set_tests_properties(realtime_cpu_${suffix} PROPERTIES PROCESSORS 8 TIMEOUT 900)
     set(samples 2048)
-    if(suffix MATCHES "few_rays|seldom")
+    if(suffix MATCHES "few_rays|seldom|open")
         set(samples 6144)           # noisier
     endif()
     vkplay_run_test(realtime_gpu_converges_${suffix} CODE 0 ARGS --model ${model} --camera ${scene_pose} --validate
@@ -161,6 +162,10 @@ endforeach()
 realtime_converges(lamps_day seldom)
 realtime_converges(lamps_day2 seldom)
 realtime_converges(lamps_day seldom 851)
+# The shader for what lies under the open sky finds lamps by chance. 853: neither of the two takes a pixel.
+realtime_converges(lamps_day open)
+realtime_converges(leaves open)
+realtime_converges(lamps_day open 853)
 realtime_converges(lamps_day2 few_rays 140)
 realtime_converges(lamps few_rays 141)
 realtime_converges(corner few_rays 142)

@@ -98,6 +98,8 @@ struct RealtimeSettings {
     bool later_sky_rays = false;    // and from the later ones too; every surface sends one to the sun
     uint32_t light_candidates = 4;  // points on lamps that the visible surface looks at before it sends a ray to one (light_list.h)
     uint32_t later_candidates = 1;  // the same for later surfaces; 0: lamps are found by chance
+    // By day what lies under the open sky gets a shader of its own, which finds lamps by chance. 0: never, 1: if the scene has a map of its roofs (rain_map.h), 2: also without, for tests
+    uint32_t lamps_by_chance = 1;
     bool moving_shadows = false;    // keep the shadows of moving things apart, if anything can move
     float most_light = 0.0f;        // limit for the light a path brings; 0: none. Darkens, but spares the filter bright dots
     uint32_t seed = 0;
