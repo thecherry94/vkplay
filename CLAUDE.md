@@ -397,6 +397,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   Measured that evening, `quality=3`: 10.0 to 11.3 ms at 2560x1440, 5.8 to 7.1 at 1920x1080. Ray Reconstruction takes 0.23 ms + 0.28 for each million pixels of the output + 3.6 for each million that are rendered (within 7 % at both sizes and `quality` 1 and 3): **the rendered pixels cost, the output hardly does.** What a feature costs is told at both sizes.
 - `--pace <n>` measures how evenly frames reach a real window, `--trace
   <file>` records the controls. GPU time alone says nothing about that.
+  The number that counts for Philipp is his own screen (2560x1440, 170 Hz, variable refresh): `scripts/dev.sh show town --fullscreen --pace 600`. It needs the desktop unlocked, so it is his to start. Never write a time that belongs to one screen into the frame loop: ask for its refresh rate (`pictures_in_line`).
 - `--scene <name>` picks the scene; the default is the first in
   `src/scenes/scenes.cpp` (currently `shapes`).
 - `--camera x,y,z,yaw,pitch` places the camera (metres, degrees). Look at
@@ -443,7 +444,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - A fresh machine: `scripts/setup-toolchain.ps1` (needs UAC, Visual Studio closed).
 - Interactive controls: hold the right mouse button to look, W A S D move, F switches between walking and flying. On foot Shift runs, Space jumps, C kneels;
   flying E / Q go up and down, Shift 4x, mouse wheel changes speed. F1 hides the
-  panel, F2 starts a flight again, Esc closes. Never start the interactive mode yourself: it does
+  panel, F2 starts a flight again, F11 (`--fullscreen` at the start) takes all of the screen, on Wayland always the fastest one, Esc closes. Never start the interactive mode yourself: it does
   not end by itself.
 
 ## Two halves
@@ -714,7 +715,7 @@ From the step-0 review:
 
 From step 1:
 
-- Real keys and a real mouse are tested on Linux only, on a virtual screen (`keys_selftest`, not part of runs with `-E selftest`); F1 and the wheel not at all.
+- Real keys and a real mouse are tested on Linux only, on a virtual screen (`keys_selftest`, not part of runs with `-E selftest`; F11 too); F1 and the wheel not at all. Fullscreen on Wayland and Windows was never tried.
 - `texture_create` does not ask whether the format can be blitted with
   filtering (true for 8-bit sRGB on desktop GPUs; not for compressed formats).
 - Nothing checks that per-frame uniform data exists once per frame slot
