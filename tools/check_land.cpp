@@ -19,7 +19,7 @@ using glm::mat4, glm::vec2, glm::vec3;
 
 namespace {
 
-constexpr size_t kMostStored = 8'000'000;       // compact_triangles.h can hold 8,388,608
+constexpr size_t kMostStored = 8'000'000;       // for the sake of memory: compact_triangles.h can hold 8,388,608, and what the wind bends is not among them
 constexpr size_t kMostObjects = 230'000;
 const std::string kTrees[] = {"lime", "oak", "birch", "spruce", "bush"};
 

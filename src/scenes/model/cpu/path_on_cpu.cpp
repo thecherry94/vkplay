@@ -105,7 +105,7 @@ int main(int argc, char** argv)
         }
     }
     static Scene scene;
-    if (!load(argv[1], scene, set["animation"])) return 1;
+    if (!load(argv[1], scene, set["animation"], {}, static_cast<uint32_t>(std::max(set["break"], 0.0f)))) return 1;
     move(scene, set["time"], true, static_cast<uint32_t>(set["break"]));
 
     const auto count = [&](const char* name) { return static_cast<uint32_t>(std::max(set[name], 0.0f)); };
@@ -125,7 +125,7 @@ int main(int argc, char** argv)
     const float wet = set["wet"] >= 0 ? set["wet"] : set["rain"] > 0 ? 1.0f : 0.0f;
     const uint32_t features = fast_possible(fast_features(fast, false), true, false,
                                             scene.compact.placed && set["break"] != kBreakNotPlaced,
-                                            !scene.jobs.empty() && set["break"] != kBreakUnbent) |
+                                            scene.compact.bent) |
                               (checked.light_candidates > 0 ? kLampsInShader : 0) | (wet > 0 ? kWetInShader : 0) | (model_has_panes(scene.data) ? kPanesInShader : 0) | (model_leaves(scene.data) != kNoLeaves ? kLeavesInShader : 0) |
                               (model_has_clear(scene.data) ? kClearInShader : 0);
     PathFrame frame = {

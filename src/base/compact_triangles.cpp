@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <format>
 
 namespace {
 
@@ -90,9 +91,11 @@ struct Sharing {
 
 }   // namespace
 
-bool compact_triangles(const ModelData& data, CompactTriangles& out, ShareTriangles share)
+bool compact_triangles(const ModelData& data, CompactTriangles& out, ShareTriangles share, uint32_t mistake)
 {
     out = {};
+    const std::vector<uint32_t> flags = motion_flags(data);
+    const auto bends = [&](size_t n) { return (flags[n] & kInstanceBends) != 0 && mistake != kBreakUnbent; };
     const Sharing sharing(data, share);
     const auto in_the_world = [&](size_t n) { return sharing.in_the_world(data, n); };
     // Where the triangles of each begin, and whether they are to be written: those that
@@ -102,6 +105,12 @@ bool compact_triangles(const ModelData& data, CompactTriangles& out, ShareTriang
     std::vector<bool> writes(data.instances.size());
     uint64_t count = 0;
     for (size_t n = 0; n < data.instances.size(); ++n) {
+        out.placed = out.placed || !in_the_world(n);
+        if (bends(n)) {
+            out.first.push_back(kNoEntries);
+            out.bent = true;
+            continue;
+        }
         const uint32_t primitive = data.instances[n].primitive;
         uint64_t own = kNowhere, &once = in_the_world(n) ? own : kept[primitive];
         writes[n] = once == kNowhere;
@@ -110,21 +119,19 @@ bool compact_triangles(const ModelData& data, CompactTriangles& out, ShareTriang
             count += data.primitives[primitive].index_count / 3;
         }
         out.first.push_back(static_cast<uint32_t>(once));
-        out.placed = out.placed || !in_the_world(n);
     }
     if (count > kMaxCompactTriangles) {
         log_warn("{} triangles are too many to keep each in one piece (at most {})", count, kMaxCompactTriangles);
         out = {};
         return false;
     }
-    out.triangles.resize(static_cast<size_t>(count));
-    const std::vector<uint32_t> flags = motion_flags(data);
+    out.triangles.resize(static_cast<size_t>(std::max<uint64_t>(count, 1)));
     // Each object knows where its own begin, so the cores can share the work.
     share_work(static_cast<uint32_t>(data.instances.size()), work_threads(), [&](uint32_t n) {
         if (!writes[n]) return;
         const Instance& instance = data.instances[n];
         const Primitive& p = data.primitives[instance.primitive];
-        const uint32_t kind = (flags[n] & kInstanceBends) != 0 ? 2u : in_the_world(n) ? 0u : 1u;
+        const uint32_t kind = in_the_world(n) ? 0u : 1u;
         const glm::mat4 world = kind != 0 ? glm::mat4(1.0f) : instance.world;
         const glm::mat3 linear(world);
         const bool mirrored = glm::determinant(linear) < 0.0f;
@@ -163,6 +170,26 @@ bool compact_triangles(const ModelData& data, CompactTriangles& out, ShareTriang
     return true;
 }
 // book-end: compact
+
+std::string compact_triangles_problem(const ModelData& data, const CompactTriangles& compact)
+{
+    if (compact.first.size() != data.instances.size()) return std::format("it is made for {} objects, not for {}", compact.first.size(), data.instances.size());
+    const std::vector<uint32_t> flags = motion_flags(data);
+    for (size_t n = 0; n < compact.first.size(); ++n) {
+        const uint32_t first = compact.first[n];
+        const bool bends = (flags[n] & kInstanceBends) != 0;
+        if (first == kNoEntries) {
+            if (!bends) return std::format("object {} rests and has no triangles", n);
+            if (!compact.bent) return std::format("object {} bends, and nobody says so", n);
+            continue;
+        }
+        // By mistake 165 nothing seems to bend.
+        if (bends && compact.bent) return std::format("object {} bends and has triangles", n);
+        const uint64_t end = uint64_t{first} + data.primitives[data.instances[n].primitive].index_count / 3;
+        if (end > compact.triangles.size()) return std::format("the triangles of object {} lie outside", n);
+    }
+    return {};
+}
 
 bool compact_will_be_placed(const ModelData& data, ShareTriangles share)
 {

@@ -41,7 +41,7 @@ enum FastFeature : uint32_t {
     // Nobody's choice, but what there is in the scene. Each has a bit of its own, so that others keep their shader as it is.
     kLampsInShader = 1 << 8,      // lamps are chosen on purpose
     kMovingHits = 1 << 10,        // kCompactHits: triangles lie as their object has them, not in the world, because it moves or there are several of it
-    kDeformingHits = 1 << 11,     // likewise for skins: triangles that are bent cannot be kept in one piece
+    kDeformingHits = 1 << 11,     // likewise for skins and wind: triangles that are bent are not kept in one piece
     kMirrorsMove = 1 << 12,       // mirrors may show things that move
     kWetInShader = 1 << 13,       // rain has made something wet (RainData::wet)
     kPanesInShader = 1 << 14,     // there is thin glass (shaders/glass.slang)
@@ -125,7 +125,7 @@ std::string fast_text(uint32_t features);
 // compact_triangles.h on the GPU.
 struct FastTriangles {
     GpuBuffer triangles, first;
-    bool placed = false;                // see CompactTriangles
+    bool placed = false, bent = false;  // see CompactTriangles
 };
 // Leaves `out` empty if there are none, because the model has too many for this, or if there is
 // no memory: that is no failure, fast_possible then does without.

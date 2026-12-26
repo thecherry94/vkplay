@@ -4,9 +4,11 @@
 // directions, light and colours as reading object, indices and vertices
 // (surface_at), for any placement: turned, stretched, slanted, mirrored.
 // Both are the renderer's own shaders, translated to C++.
+// Of what bends nothing is kept in one piece. There both ways must be the very same.
 //   test_moving_hits <model.gltf>
 #include "scenes/model/cpu/cpu_scene.h"
 
+#include <cstring>
 #include <random>
 
 extern "C" void cs_hits(CpuGroups* groups, void* entry_parameters, void* globals);
@@ -39,6 +41,7 @@ struct Push {
 struct Worst {
     double position = 0, geometric = 0, normal = 0, color = 0, density = 0, home = 0;
 };
+int g_bent = 0;             // hits on things that bend
 
 Worst compare(Scene& scene, const std::vector<Asked>& asked, bool moves)
 {
@@ -59,6 +62,11 @@ Worst compare(Scene& scene, const std::vector<Asked>& asked, bool moves)
     };
     for (size_t i = 0; i < asked.size(); ++i) {
         const Answer &a = answers[2 * i], &b = answers[2 * i + 1];
+        if (scene.compact.first[asked[i].instance] == kNoEntries) {
+            CHECK(std::memcmp(&a, &b, sizeof(Answer)) == 0);
+            ++g_bent;
+            continue;
+        }
         apart(worst.position, a.position, b.position);
         apart(worst.geometric, a.geometric_normal, b.geometric_normal);
         apart(worst.normal, a.normal, b.normal);
@@ -118,8 +126,12 @@ int main(int argc, char** argv)
                 "normal %.2g, colours %.2g, fineness of the texture %.2g, place of the drops %.2g m\n",
                 mirrored, 200 * data.instances.size(), worst.position, worst.geometric, worst.normal, worst.color, worst.density, worst.home);
     CHECK(mirrored > 100);
-    CHECK(worst.position < 1e-5 && worst.geometric < 1e-2 && worst.normal < 1e-2 && worst.color < 1e-6 && worst.density < 1e-2 && worst.home < 1e-3);
+    // The scene with skins has a floor with a picture. Its coordinates have 16 bits in the vertices, and whole floats in one piece: up to a
+    // sixteenth of a texel apart (vertex_pack.h).
+    CHECK(worst.position < 1e-5 && worst.geometric < 1e-2 && worst.normal < 1e-2 && worst.color < (scene.compact.bent ? 1e-2 : 1e-6) && worst.density < 1e-2 && worst.home < 1e-3);
+    CHECK((g_bent > 10000) == scene.compact.bent);
     CHECK(unplaced.position > 0.5 && unplaced.normal > 0.5 && unplaced.density > 0.5);     // left where they were: noticed
+    std::printf("%d more hits were on things that bend\n", g_bent);
     std::printf(g_failures == 0 ? "hits on moving objects ok\n" : "hits on moving objects WRONG\n");
     return g_failures == 0 ? 0 : 1;
 }

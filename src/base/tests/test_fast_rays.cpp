@@ -71,11 +71,13 @@ void check_compact(const char* name, const ModelData& data, ShareTriangles share
     CompactTriangles compact;
     CHECK(compact_triangles(data, compact, share));
     CHECK(compact.first.size() == data.instances.size());
-    const size_t first_moving = data.instances.size() - data.moving_instances;
+    expect(name, compact_triangles_problem(data, compact), "");
+    const std::vector<uint32_t> flags = motion_flags(data);
+    const size_t first_moving = data.instances.size() - data.moving_instances - data.swaying_instances;
     std::vector<int> stands(data.primitives.size());        // so often without moving
     for (size_t n = 0; n < first_moving; ++n) ++stands[data.instances[n].primitive];
     std::vector<uint32_t> once(data.primitives.size(), UINT32_MAX);
-    bool placed = false;
+    bool placed = false, bent = false;
     double worst_place = 0, worst_normal = 0, worst_tangent = 0;
     size_t next = 0;
     for (size_t n = 0; n < data.instances.size() && g_failures == before; ++n) {
@@ -85,6 +87,12 @@ void check_compact(const char* name, const ModelData& data, ShareTriangles share
         const bool as_modelled = n >= first_moving || share == ShareTriangles::Always || (share == ShareTriangles::Repeated && stands[instance.primitive] > 1);
         const glm::mat4 world = as_modelled ? glm::mat4(1.0f) : instance.world;
         placed = placed || as_modelled;
+        // What a skin or the wind bends has other triangles in each frame, so none are kept of it.
+        if ((flags[n] & kInstanceBends) != 0) {
+            CHECK(compact.first[n] == kNoEntries);
+            bent = true;
+            continue;
+        }
         if (as_modelled && once[instance.primitive] != UINT32_MAX) {     // whoever comes later finds them where the first has them
             CHECK(compact.first[n] == once[instance.primitive]);
             continue;
@@ -122,7 +130,7 @@ void check_compact(const char* name, const ModelData& data, ShareTriangles share
             }
         }
     }
-    CHECK(next == compact.triangles.size() && placed == compact.placed);
+    CHECK(std::max<size_t>(next, 1) == compact.triangles.size() && placed == compact.placed && bent == compact.bent);
     CHECK(worst_place < 1e-5 && worst_normal < 2e-4 && worst_tangent < 3e-4);
     std::printf("%s in pieces, share_triangles=%d: %zu triangles, places off by at most %.2g m, normals %.2g, tangents %.2g, %d failures\n", name, static_cast<int>(share),
                 compact.triangles.size(), worst_place, worst_normal, worst_tangent, g_failures - before);
@@ -131,6 +139,41 @@ void check_compact(const char* name, const ModelData& data, ShareTriangles share
 void check_compact(const char* name, const ModelData& data)
 {
     for (const auto share : {ShareTriangles::Never, ShareTriangles::Repeated, ShareTriangles::Always}) check_compact(name, data, share);
+}
+
+// The last thing of a scene, taken for grass in the wind.
+ModelData in_the_wind(ModelData data)
+{
+    NodeData& last = data.nodes.back();
+    data.meshes.push_back(data.meshes[last.mesh]);
+    data.meshes.back().windy = Windy::Grass;
+    last.mesh = static_cast<uint32_t>(data.meshes.size() - 1);
+    last.sways = 1;
+    data.swaying_instances = data.meshes.back().primitive_count;
+    return data;
+}
+
+// Shaders follow the numbers of the table without asking. What does not fit the scene must be noticed before.
+void check_problems(const ModelData& data)
+{
+    CompactTriangles good;
+    CHECK(compact_triangles(data, good) && good.bent);
+    const size_t last = data.instances.size() - 1;
+    CHECK(good.first[0] != kNoEntries && good.first[last] == kNoEntries);
+    const auto broken = [&](const char* what, const char* want, const std::function<void(CompactTriangles&)>& change) {
+        CompactTriangles bad = good;
+        change(bad);
+        expect(what, compact_triangles_problem(data, bad), want);
+    };
+    broken("an object too few", "objects", [](CompactTriangles& t) { t.first.pop_back(); });
+    broken("a triangle too few", "outside", [](CompactTriangles& t) { t.triangles.pop_back(); });
+    broken("one that rests without entries", "rests", [](CompactTriangles& t) { t.first[0] = kNoEntries; });
+    broken("one that bends with entries", "bends", [&](CompactTriangles& t) { t.first[last] = 0; });
+    broken("nobody says that something bends", "bends", [](CompactTriangles& t) { t.bent = false; });
+    // The mistake takes bent things as they were loaded. That is wrong, but nothing in it leads nowhere.
+    CompactTriangles stiff;
+    CHECK(compact_triangles(data, stiff, ShareTriangles::IfMany, kBreakUnbent) && stiff.first[last] != kNoEntries && !stiff.bent);
+    CHECK(stiff.triangles.size() > good.triangles.size() && stiff.first[last] < stiff.triangles.size());
 }
 
 // However often a scene is repeated, it needs no more triangles than once.
@@ -404,6 +447,13 @@ int main(int argc, char** argv)
     CHECK(model_load(std::filesystem::path(VKPLAY_SOURCE_ASSETS) / "models" / "moving_scene.gltf", moving));
     CHECK(moving.moving_instances > 0 && moving.moving_instances < moving.instances.size());
     check_compact("moving scene", moving);
+    ModelData skins;
+    CHECK(model_load(std::filesystem::path(VKPLAY_SOURCE_ASSETS) / "models" / "skin_scene.gltf", skins) && !skins.skinned.empty());
+    check_compact("scene with skins", skins);
+    check_problems(skins);
+    const ModelData windy = in_the_wind(data);
+    check_compact("scene in the wind", windy);
+    check_problems(windy);
     check_copies(data);
     check_order();
     check_opacity("test scene", data);

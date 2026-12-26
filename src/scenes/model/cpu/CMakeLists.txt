@@ -21,6 +21,8 @@ vkplay_shader_on_cpu(test_moving_hits ${cpu_dir}/moving_hits.slang cs_hits)
 set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/moving_hits_on_cpu.cpp PROPERTIES
     COMPILE_DEFINITIONS "RaytracingAccelerationStructure=void*")
 add_test(NAME moving_hits COMMAND test_moving_hits ${CMAKE_SOURCE_DIR}/assets/models/test_scene.gltf)
+# With something that bends: nothing is kept of it, and both ways still say the same.
+add_test(NAME moving_hits_bent COMMAND test_moving_hits ${CMAKE_SOURCE_DIR}/assets/models/skin_scene.gltf)
 
 add_executable(path_on_cpu path_on_cpu.cpp)
 target_link_libraries(path_on_cpu PRIVATE vkplay_base)
