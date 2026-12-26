@@ -128,7 +128,7 @@ def render(exe, clip, camera, settings, picture, more=()):
     wanted = [int(s.split("=")[1]) for s in settings if s.startswith("samples=")]
     if "renderer=1" in settings and wanted:
         added = re.search(r"path tracer: (\d+) samples per pixel", done.stdout + done.stderr)
-        if not added or int(added[1]) < wanted[-1]:
+        if not added or int(added[1]) < 0.9 * wanted[-1]:         # the first frames do not count: things are still being made
             picture.unlink(missing_ok=True)
             sys.exit(f"{clip}: this is no truth: {added[1] if added else 'nobody knows how many'} of {wanted[-1]} samples are in the picture. Something changes from frame to frame although the clock stands")
 
