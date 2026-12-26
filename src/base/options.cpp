@@ -109,6 +109,9 @@ ParseResult parse_options(std::span<const char* const> args)
         } else if (arg == "--assets") {
             if (!value(v)) return result;
             o.assets = v;
+        } else if (arg == "--textures") {
+            if (!value(v)) return result;
+            o.textures = v;
         } else if (arg == "--model") {
             if (!value(v)) return result;
             o.model = v;
@@ -251,6 +254,8 @@ const char* usage_text()
            "  --ui                 draw the UI panel in screenshot mode too\n"
            "  --assets <dir>       folder with textures and models (default: 'assets' beside the\n"
            "                       executable, then the one in the source tree)\n"
+           "  --textures <dir>     keep compressed textures there, not in build/texture-cache: with an empty\n"
+           "                       folder one sees what the very first start looks like\n"
            "  --selftest           resize, minimise, restore and close on a script, then exit\n"
            "  --gpu <index|name>   pick a GPU by index or by part of its name\n"
            "  --list-gpus          list the GPUs and which one would be used, then exit\n"

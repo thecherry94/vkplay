@@ -40,7 +40,7 @@ void opening_start_reconstruction(Opening& opening, Gpu& gpu)
 bool opening_read(Opening& opening, const Gpu& gpu, const WorldFile& world, const std::filesystem::path& file, const ModelSettings& settings, bool interactive)
 {
     const auto mistake = static_cast<uint32_t>(settings.mistake);
-    const PictureSettings pictures = {.bake = true, .compress = settings.compress_textures && gpu.bc_textures, .cache = VKPLAY_TEXTURE_CACHE,
+    const PictureSettings pictures = {.bake = true, .compress = settings.compress_textures && gpu.bc_textures, .cache = opening.textures,
                                       .impatient = settings.impatient.value_or(interactive), .coarse = settings.stream ? 64u : 0u};
     std::future<PeopleRead> others;
     if (settings.people) others = std::async(std::launch::async, people_read, file, pictures);
@@ -80,11 +80,14 @@ void opening_begin(Opening& opening, const std::vector<LightTriangle>& flames, b
 }
 // book-end: beside
 
-void opening_finish_textures(Opening& opening, std::optional<TextureFinisher>& finisher)
+void opening_finish_textures(Opening& opening, std::optional<TextureFinisher>& finisher, TextureStream* stream)
 {
     std::vector<TextureFinisher::Texture> unfinished;
-    for (UncompressedTexture& t : opening.data.uncompressed) unfinished.push_back({std::move(opening.data.textures[t.number].baked), t.format, std::move(t.key)});
-    if (!unfinished.empty()) finisher.emplace().start(std::move(unfinished), VKPLAY_TEXTURE_CACHE);
+    for (UncompressedTexture& t : opening.data.uncompressed) unfinished.push_back({std::move(opening.data.textures[t.number].baked), t.format, std::move(t.key), t.number});
+    if (unfinished.empty()) return;
+    std::function<void(const TextureFinisher::Texture&)> done;
+    if (stream) done = [stream](const TextureFinisher::Texture& t) { stream->now_cached(t.number, t.key, t.format); };
+    finisher.emplace().start(std::move(unfinished), opening.textures, std::move(done));
 }
 
 void log_sizes(Gpu& gpu, const Model& model, const SceneAccel& accel, const FastTriangles& triangles, const LightList& lights)

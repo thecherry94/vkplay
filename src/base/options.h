@@ -33,6 +33,7 @@ struct Options {
     std::string model;              // glTF file for the model scene; a path, or one inside the assets folder
     std::string environment;        // .hdr photograph for the path tracer's surroundings
     std::vector<Setting> settings;  // for the scene, in order
+    std::string textures;           // folder of the compressed textures (base/texture_cache.h); empty = build/texture-cache
     std::string assets;             // assets folder; empty = look beside the executable, then in the source tree
     bool ui = false;                // draw the UI panel in screenshot mode too
     bool validate = false;

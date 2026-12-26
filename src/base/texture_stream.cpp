@@ -18,8 +18,21 @@ namespace {
 
 constexpr float kBetweenThoughts = 0.1f;        // seconds
 constexpr uint32_t kThreads = 2;                // a disk serves one after the other anyway
+constexpr int64_t kSlowFrame = 30'000;          // microseconds from one frame to the next: said in the log, with what the threads were doing
+constexpr uint32_t kSlowFramesSaid = 12;
+
+int64_t microseconds() { return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 uint32_t halved(uint32_t side, uint32_t times) { return std::max(side >> times, 1u); }
+
+std::vector<uint32_t> bytes_of_levels(const StreamedTexture& x)
+{
+    std::vector<uint32_t> bytes;
+    for (uint32_t w = x.width, h = x.height;; w = halved(w, 1), h = halved(h, 1)) {
+        bytes.push_back(static_cast<uint32_t>(level_bytes(x.format, w, h)));
+        if (w == 1 && h == 1) return bytes;
+    }
+}
 
 }   // namespace
 
@@ -27,18 +40,10 @@ uint32_t halved(uint32_t side, uint32_t times) { return std::max(side >> times, 
 StreamedModel streamed_model(const ModelData& data, const Model& model)
 {
     StreamedModel out = {.spots = texture_spots(data)};
-    std::vector<bool> leaves(data.textures.size());
     const auto of = [](const MaterialData& m) { return std::array{m.tex_base_color, m.tex_metal_rough, m.tex_normal, m.tex_emissive, m.tex_occlusion}; };
-    for (const NodeData& node : data.nodes) {
-        if (!node.travels && node.skin == kNoSkin) continue;
-        const MeshRange& mesh = data.meshes[node.mesh];
-        for (uint32_t i = 0; i < mesh.primitive_count; ++i) {
-            for (const int t : of(data.materials[data.primitives[mesh.first_primitive + i].material])) if (t >= 0) leaves[static_cast<size_t>(t)] = true;
-        }
-    }
     for (size_t t = 0; t < data.textures.size(); ++t) {
         const TextureData& x = data.textures[t];
-        out.textures.push_back({.key = x.cached, .format = x.baked.format, .srgb = x.srgb, .whole = (x.role.uses & kUseMask) != 0 || leaves[t], .width = x.width, .height = x.height,
+        out.textures.push_back({.key = x.cached, .format = x.baked.format, .srgb = x.srgb, .whole = (x.role.uses & kUseMask) != 0, .width = x.width, .height = x.height,
                                 .number = model.texture_places[t].number, .sampler = model.texture_places[t].sampler});
         out.there.push_back(x.coarse);
     }
@@ -63,22 +68,43 @@ bool TextureStream::create(Gpu& gpu, StreamedModel model, Settings settings)
     for (size_t t = 0; t < textures_.size(); ++t) {
         const StreamedTexture& x = textures_[t];
         TextureLevels levels = {.tail = stream_tail(x.width, x.height), .there = model.there[t], .coming = model.there[t], .whole = x.whole, .fixed = x.key.empty()};
-        for (uint32_t w = x.width, h = x.height;; w = halved(w, 1), h = halved(h, 1)) {
-            levels.bytes.push_back(static_cast<uint32_t>(level_bytes(x.format, w, h)));
-            if (w == 1 && h == 1) break;
-        }
+        levels.bytes = bytes_of_levels(x);
         held_.push_back(bytes_from(levels, levels.there));
         facts_.bytes += held_.back();
         levels_.push_back(std::move(levels));
         sizes_.push_back(std::sqrt(static_cast<float>(x.width) * static_cast<float>(x.height)));
     }
-    for (uint32_t i = 0; i < kThreads; ++i) threads_.emplace_back([this, &gpu] { work(gpu); });
+    for (uint32_t i = 0; i < kThreads; ++i) threads_.emplace_back([this, &gpu, i] { work(gpu, i); });
     return true;
 }
 
 // ---- The threads ----------------------------------------------------------------
 
-void TextureStream::work(Gpu& gpu)
+void TextureStream::now_at(uint32_t thread, Doing what)
+{
+    AtWork& w = at_work_[thread];
+    const int64_t now = microseconds();
+    if (const int before = w.what; before != Nothing) {
+        const int64_t took = now - w.since;
+        if (took > longest_[before]) longest_[before] = took;       // two at the same moment: one of them is enough
+    }
+    w.since = now;
+    w.what = what;
+}
+
+void TextureStream::say_if_slow(uint64_t number)
+{
+    const int64_t now = microseconds(), took = now - std::exchange(frame_before_, now);
+    int64_t longest[Nothing];
+    for (int i = 0; i < Nothing; ++i) longest[i] = longest_[i].exchange(0);
+    if (took < kSlowFrame || took == now || number == 0 || slow_frames_++ >= kSlowFramesSaid) return;
+    for (const AtWork& w : at_work_) if (const int what = w.what; what != Nothing) longest[what] = std::max(longest[what], now - w.since);
+    const auto ms = [&](Doing what) { return static_cast<double>(longest[what]) / 1000; };
+    log_info("frame {} took {:.1f} ms by the clock. Of the threads for textures the longest things then: thinking {:.1f} ms, reading {:.1f}, making an image {:.1f}, giving memory back {:.1f}", number - 1,
+             static_cast<double>(took) / 1000, ms(Thinks), ms(Reads), ms(MakesImage), ms(GivesBack));
+}
+
+void TextureStream::work(Gpu& gpu, uint32_t thread)
 {
     thread_steps_back();
     std::unique_lock lock(mutex_);
@@ -89,14 +115,18 @@ void TextureStream::work(Gpu& gpu)
             // Giving memory back to the driver can take milliseconds.
             std::vector<GpuImage> old = std::exchange(rubbish_, {});
             lock.unlock();
+            now_at(thread, GivesBack);
             for (GpuImage& image : old) image_destroy(gpu, image);
+            now_at(thread, Nothing);
             lock.lock();
         } else if (!orders_.empty()) {
             const TextureOrder order = orders_.front();
             orders_.pop_front();
-            fetch(gpu, order, lock);
+            fetch(gpu, thread, order, lock);
         } else {
+            now_at(thread, Thinks);
             think(lock);
+            now_at(thread, Nothing);
         }
         if (orders_.empty() && busy_ == 0 && !thinking_ && !asked_) all_there_.notify_all();
     }
@@ -106,15 +136,16 @@ void TextureStream::work(Gpu& gpu)
 // What is wanted from where somebody is now. Everything that takes time happens without the lock.
 void TextureStream::think(std::unique_lock<std::mutex>& lock)
 {
-    const Where where = *std::exchange(asked_, std::nullopt);
+    const Question asked = *std::exchange(asked_, std::nullopt);
+    const Where& where = asked.where;
     const float seconds = std::exchange(since_, 0.0f);
     std::vector<TextureLevels> levels = levels_;
     thinking_ = true;
     lock.unlock();
 
     const auto started = std::chrono::steady_clock::now();
-    const std::vector<uint8_t> wishes = texture_wishes(spots_, sizes_, {where.eye, where.eye + where.moves * settings_.ahead, where.pixels});
-    const std::vector<uint8_t> needed = texture_wishes(spots_, sizes_, {where.eye, where.eye, where.pixels});
+    const std::vector<uint8_t> wishes = texture_wishes(spots_, sizes_, {where.eye, where.eye + where.moves * settings_.ahead, where.pixels}, asked.moved);
+    const std::vector<uint8_t> needed = texture_wishes(spots_, sizes_, {where.eye, where.eye, where.pixels}, asked.moved);
     uint32_t behind = 0, late = 0;
     for (size_t t = 0; t < levels.size(); ++t) {
         TextureLevels& x = levels[t];
@@ -142,6 +173,7 @@ void TextureStream::think(std::unique_lock<std::mutex>& lock)
     for (const auto* orders : {&plan.fetch, &plan.drop}) {
         for (const TextureOrder& order : *orders) {
             levels_[order.texture].coming = order.first;
+            levels_[order.texture].renewing = levels_[order.texture].renew;
             orders_.push_back(order);
         }
     }
@@ -152,7 +184,7 @@ void TextureStream::think(std::unique_lock<std::mutex>& lock)
 // book-end: think
 
 // book-begin: fetch
-void TextureStream::fetch(Gpu& gpu, TextureOrder order, std::unique_lock<std::mutex>& lock)
+void TextureStream::fetch(Gpu& gpu, uint32_t thread, TextureOrder order, std::unique_lock<std::mutex>& lock)
 {
     const StreamedTexture& x = textures_[order.texture];
     ++busy_;
@@ -160,14 +192,22 @@ void TextureStream::fetch(Gpu& gpu, TextureOrder order, std::unique_lock<std::mu
     Arrival a = {.exchange = {.texture = order.texture, .first = order.first}};
     TextureImage& image = a.exchange.data;
     CachedPart part = {.first = order.first};
+    now_at(thread, Reads);
+    const int64_t began = microseconds();
     a.good = settings_.mistake != 852 && texture_cache_load_from(settings_.cache, x.key, part, image);
     // Another picture than the one the scene was opened with: somebody has been at the cache.
     a.good = a.good && image.format == x.format && image.srgb == x.srgb && image.levels[0].width == halved(x.width, order.first) && image.levels[0].height == halved(x.height, order.first) &&
              texture_image_problem(image).empty();
+    if (settings_.film) {
+        double& free_at = at_work_[thread].free_at;
+        a.when = free_at = std::max(free_at, scene_now_.load()) + static_cast<double>(microseconds() - began) / 1e6;
+    }
+    now_at(thread, MakesImage);
     a.good = a.good && image_create(gpu, {.extent = {image.levels[0].width, image.levels[0].height},
                                           .format = texture_vk_format(image.format, image.srgb),
                                           .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                                           .mip_levels = static_cast<uint32_t>(image.levels.size())}, a.image);
+    now_at(thread, Nothing);
     lock.lock();
     --busy_;
     fetched_ += image.bytes.size();
@@ -179,11 +219,47 @@ void TextureStream::fetch(Gpu& gpu, TextureOrder order, std::unique_lock<std::mu
     if (a.image.image) rubbish_.push_back(a.image);
     levels_[order.texture].coming = levels_[order.texture].there;
     levels_[order.texture].fixed = true;
+    levels_[order.texture].renew = levels_[order.texture].renewing = false;
     if (failed_++ == 0) log_warn("a texture could not be fetched and stays as coarse as it is ({}); others that follow are only counted", x.key);
 }
 // book-end: fetch
 
+void TextureStream::now_cached(uint32_t texture, const std::string& key, TextureFormat format)
+{
+    {
+        const std::lock_guard lock(mutex_);
+        StreamedTexture& x = textures_[texture];
+        x.key = key, x.format = format;
+        levels_[texture].bytes = bytes_of_levels(x);
+        levels_[texture].fixed = false, levels_[texture].renew = true;
+    }
+    wake_.notify_one();
+}
+
 // ---- The thread that draws ------------------------------------------------------
+
+TextureStream::Question TextureStream::question(const Where& where)
+{
+    Question q = {.where = where};
+    q.where.draws = {};                     // they change with the next frame
+    for (const ModelDraw& draw : where.draws) {
+        if (draw.instance < where.first_moving) continue;
+        const size_t part = draw.instance - where.first_moving;
+        if (part >= q.moved.size()) q.moved.resize(part + 1);
+        q.moved[part] = {draw.min, draw.max};
+    }
+    return q;
+}
+
+void TextureStream::tell_done()
+{
+    for (const auto& [t, level] : done_) {
+        levels_[t].there = level;
+        facts_.renewed += levels_[t].renewing;
+        levels_[t].renew = levels_[t].renewing = false;
+    }
+    done_.clear();
+}
 
 // book-begin: exchange
 void TextureStream::finish_one(VkCommandBuffer cmd, uint64_t number, std::vector<GpuImage>& images, Arrival& a)
@@ -227,6 +303,8 @@ void TextureStream::tell_materials(VkCommandBuffer cmd, const GpuBuffer& materia
 // book-begin: stream-frame
 void TextureStream::frame(Gpu& gpu, VkCommandBuffer cmd, uint32_t slot, uint64_t number, TextureTable& table, std::vector<GpuImage>& images, const GpuBuffer& materials, const Where& where)
 {
+    say_if_slow(number);
+    const auto started = std::chrono::steady_clock::now();
     // What no frame can be reading any more, and no table points to.
     std::vector<GpuImage> old;
     std::erase_if(retired_, [&](const Retired& r) {
@@ -235,30 +313,30 @@ void TextureStream::frame(Gpu& gpu, VkCommandBuffer cmd, uint32_t slot, uint64_t
         return gone;
     });
 
+    scene_now_ = scene_now_ + where.seconds;
     // A word with the threads, if they have time. If not: in the next frame.
     std::unique_lock lock(mutex_, std::defer_lock);
     if (settings_.patient) {
         lock.lock();
         // So many frames, so many thoughts, and all that was ordered has been read: the same pictures on every computer.
-        for (const auto& [t, level] : done_) levels_[t].there = level;
-        done_.clear();
-        asked_ = where, since_ += where.seconds;
+        tell_done();
+        asked_ = question(where), since_ += where.seconds;
         wake_.notify_all();
         all_there_.wait(lock, [&] { return !asked_ && !thinking_ && orders_.empty() && busy_ == 0; });
         std::ranges::sort(read_, {}, [](const Arrival& a) { return a.exchange.texture; });
     }
     waited_ += where.seconds;
     if (lock.owns_lock() || lock.try_lock()) {
-        for (const auto& [t, level] : done_) levels_[t].there = level;
-        done_.clear();
-        for (; !read_.empty(); read_.pop_front()) arriving_.push_back(std::move(read_.front()));
+        tell_done();
+        std::erase_if(read_, [&](Arrival& a) {
+            if (a.when > scene_now_) return false;
+            arriving_.push_back(std::move(a));
+            return true;
+        });
         rubbish_.insert(rubbish_.end(), old.begin(), old.end());
         old.clear();
-        if (!settings_.patient && !asked_ && !thinking_ && waited_ >= kBetweenThoughts) asked_ = where, since_ += std::exchange(waited_, 0.0f);
-        const uint32_t exchanged = facts_.exchanged;
-        const uint64_t bytes = facts_.bytes, most = facts_.most_in_a_frame;
-        facts_ = seen_;
-        facts_.exchanged = exchanged, facts_.bytes = bytes, facts_.most_in_a_frame = most;
+        if (!settings_.patient && !asked_ && !thinking_ && waited_ >= kBetweenThoughts) asked_ = question(where), since_ += std::exchange(waited_, 0.0f);
+        facts_.opened = seen_.opened, facts_.thoughts = seen_.thoughts, facts_.late = seen_.late, facts_.most_late = seen_.most_late, facts_.longest_thought = seen_.longest_thought;
         facts_.behind = behind_, facts_.coarser = coarser_, facts_.failed = failed_, facts_.fetched = fetched_;
         facts_.on_their_way = static_cast<uint32_t>(orders_.size()) + busy_;
         const bool work = !rubbish_.empty() || asked_;
@@ -298,6 +376,9 @@ void TextureStream::frame(Gpu& gpu, VkCommandBuffer cmd, uint32_t slot, uint64_t
     // This frame's table: the last frame that read it is done.
     for (const uint32_t t : stale_[slot]) texture_table_set(gpu, table, slot, textures_[t].number, images[t].view, textures_[t].sampler);
     stale_[slot].clear();
+    if (const float took = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - started).count(); took > facts_.longest_frame) {
+        facts_.longest_frame = took, facts_.longest_at = number;
+    }
 }
 // book-end: stream-frame
 

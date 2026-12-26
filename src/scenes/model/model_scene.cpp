@@ -288,6 +288,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     if (settings_.time_of_day >= 0.0f && !sky_.photograph.empty()) log_info("time_of_day is ignored: the photograph is the surroundings");
     opening_ = std::make_unique<Opening>(gpu, init.tell);
     Opening& opening = *opening_;
+    if (!init.textures.empty()) opening.textures = std::filesystem::absolute(init.textures);
     const ModelData& data = opening.data;
     // Shaders do not depend on the model, but for those of things that move. Others make them while this thread reads the file.
     if (!texture_table_create(gpu, table_) || !create_passes(gpu, init.target_format, file)) return false;
@@ -323,7 +324,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
         return false;
     }
     if (settings_.stream && !stream_.emplace().create(gpu, streamed_model(data, model_),
-                                                      {.cache = VKPLAY_TEXTURE_CACHE, .memory = static_cast<uint64_t>(settings_.texture_memory) << 20, .mistake = static_cast<uint32_t>(settings_.mistake), .patient = !settings_.impatient.value_or(init.interactive)})) {
+                                                      {.cache = opening.textures, .memory = static_cast<uint64_t>(settings_.texture_memory) << 20, .mistake = static_cast<uint32_t>(settings_.mistake), .film = !init.interactive && settings_.stream == 2, .patient = !init.interactive && settings_.stream != 2})) {
         return false;
     }
     opening.laps.lap("upload and sky");
@@ -425,7 +426,7 @@ bool ModelScene::create_for_rays(Gpu& gpu)
     log_sizes(gpu, model_, accel_, triangles_, lights_);
     log_info("loading in ms: {}", opening.laps.text());
     log_info("  of the rain, beside the others: {}", rain_took);
-    opening_finish_textures(opening, finisher_);
+    opening_finish_textures(opening, finisher_, stream_ ? &*stream_ : nullptr);
     return true;
 }
 
@@ -557,8 +558,10 @@ void ModelScene::fetch_textures(const SceneFrame& output)
     const bool finer = enlarging_.kind == UpscalerKind::Dlss || enlarging_.kind == UpscalerKind::RayReconstruction;
     const float pixels = 0.5f * static_cast<float>(output.extent.height) * std::abs(output.proj[1][1]) * std::exp2((finer ? 1.0f : 0.0f) - std::min(settings_.mip_bias, 0.0f));
     const uint32_t timer = gpu_timer_begin(output.timers, output.cmd, "textures");
+    // Whoever takes pictures wants the same ones from a slow computer: once the first are taken, all new textures get compressed.
+    if (finisher_ && stream_->patient() && since_cut_ == 2) finisher_->wait();
     stream_->frame(*gpu_, output.cmd, output.slot, output.index, table_, model_.textures, model_.materials,
-                   {.eye = eye, .moves = moves, .pixels = pixels, .seconds = output.dt});
+                   {.eye = eye, .moves = moves, .pixels = pixels, .seconds = output.dt, .draws = model_.draws, .first_moving = moving_.first_instance});
     gpu_timer_end(output.timers, output.cmd, timer);
 }
 
@@ -1143,12 +1146,13 @@ void ModelScene::destroy(Gpu& gpu)
 {
     // First whatever is still being made: from the model, with our layouts.
     opening_.reset();
+    finisher_.reset();                      // it tells the stream what is ready
     if (stream_) {
         const TextureStream::Facts facts = stream_->facts();
-        log_info("textures on the way: {} exchanged, {:.1f} MiB read, at most {:.2f} MiB copied in a frame; at the end {} coarser than wanted, {} levels less than wanted for all", facts.exchanged,
+        log_info("textures on the way: {} exchanged ({} of them were uncompressed), {:.1f} MiB read, at most {:.2f} MiB copied in a frame; at the end {} coarser than wanted, {} levels less than wanted for all", facts.exchanged, facts.renewed,
                  static_cast<double>(facts.fetched) / 1048576, static_cast<double>(facts.most_in_a_frame) / 1048576, facts.behind, facts.coarser);
-        log_info("textures before one's eyes: all there after {:.2f} s, then too coarse at {} of {} looks, at most {} at once; {} on the card for {:.1f} MiB, a thought took {:.1f} ms at most", facts.opened,
-                 facts.late, facts.thoughts, facts.most_late, model_.textures.size(), static_cast<double>(facts.bytes) / 1048576, facts.longest_thought);
+        log_info("textures before one's eyes: all there after {:.2f} s, then too coarse at {} of {} looks, at most {} at once; {} on the card for {:.1f} MiB, a thought took {:.1f} ms at most, a frame gave {:.2f} (frame {})", facts.opened,
+                 facts.late, facts.thoughts, facts.most_late, model_.textures.size(), static_cast<double>(facts.bytes) / 1048576, facts.longest_thought, facts.longest_frame, facts.longest_at);
         stream_->destroy(gpu);
         stream_.reset();
     }

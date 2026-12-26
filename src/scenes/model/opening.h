@@ -14,6 +14,7 @@
 #include "base/pipeline_batch.h"
 #include "base/rain_map.h"
 #include "base/texture_finisher.h"
+#include "base/texture_stream.h"
 #include "base/world_file.h"
 
 #include <filesystem>
@@ -53,6 +54,7 @@ struct Opening {
     std::future<CompactTriangles> triangles;              // only if somebody wants them
     std::future<DayMade> day;                             // needs nothing but the settings
     std::future<StartedReconstruction> reconstruction;    // likewise
+    std::filesystem::path textures = VKPLAY_TEXTURE_CACHE; // the folder of the compressed ones
     std::optional<PipelineBatch> pipelines;               // as long as it is there, pipelines are only noted down
 };
 
@@ -66,7 +68,8 @@ bool opening_read(Opening& opening, const Gpu& gpu, const WorldFile& world, cons
 // Begins all that is made from the data. flames: those that light the scene from the start. in_one_piece: triangles are wanted that way.
 void opening_begin(Opening& opening, const std::vector<LightTriangle>& flames, bool in_one_piece, const ModelSettings& settings);
 // Textures that were shown uncompressed first are compressed from now on, while frames are drawn. Takes them out of the data.
-void opening_finish_textures(Opening& opening, std::optional<TextureFinisher>& finisher);
+// stream: may be null; else it hears of each that is ready, and shows it.
+void opening_finish_textures(Opening& opening, std::optional<TextureFinisher>& finisher, TextureStream* stream);
 
 // What lies in the card's memory, by kind. tools/measure/copies.py reads this line.
 void log_sizes(Gpu& gpu, const Model& model, const SceneAccel& accel, const FastTriangles& triangles, const LightList& lights);

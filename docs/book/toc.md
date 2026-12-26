@@ -125,6 +125,7 @@
 4. [Open land](07-large-worlds/04-open-land.md)
 5. [Lighter triangles](07-large-worlds/05-lighter-triangles.md)
 6. [A world out of several files](07-large-worlds/06-a-world-out-of-several-files.md)
+7. [Textures by distance](07-large-worlds/07-textures-by-distance.md)
 
 ## Part 8 — The sky
 

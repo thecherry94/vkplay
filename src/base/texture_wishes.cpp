@@ -10,25 +10,39 @@
 
 namespace {
 
-// How densely a picture lies on a part: 90 of 100 parts of its area are not denser. One splinter with all of a picture on it shall not decide.
-float density_of(const ModelData& data, const Primitive& p)
+// How often a picture of this shape (width by height) lies on a metre of a triangle, as far as it matters: in the direction in which it lies more loosely. There a level that is
+// too coarse shows first, for along the other one the filter takes several samples, up to 16.
+float density_on(const ModelVertex& a, const ModelVertex& b, const ModelVertex& c, float shape)
+{
+    const glm::vec3 along = b.position - a.position, across = c.position - a.position;
+    const float width = glm::length(along), height = glm::length(glm::cross(along, across)) / width, slant = glm::dot(along, across) / width;
+    // What a metre along the first edge, and one square to it, are on the picture. As if it were square: its texels are, whatever its shape is.
+    const glm::vec2 fit = {std::sqrt(shape), 1 / std::sqrt(shape)};
+    const glm::vec2 x = glm::vec2(b.u - a.u, b.v - a.v) * fit / width, y = (glm::vec2(c.u - a.u, c.v - a.v) * fit - x * slant) / height;
+    // A circle of a metre becomes an ellipse there; its half axes are what is wanted.
+    const float sum = glm::dot(x, x) + glm::dot(y, y), apart = std::hypot(glm::dot(x, x) - glm::dot(y, y), 2 * glm::dot(x, y));
+    const float most = std::sqrt((sum + apart) / 2), least = std::sqrt(std::max(sum - apart, 0.0f) / 2);
+    return std::max(least, most / 16);
+}
+
+// The same for a whole part: nine tenths of its area have the picture lying at least as densely. One splinter with hardly any picture on it shall not decide.
+float density_of(const ModelData& data, const Primitive& p, float shape)
 {
     std::vector<std::pair<float, float>> found;         // density, area
     double all = 0;
     for (uint32_t i = 0; i + 2 < p.index_count; i += 3) {
         const ModelVertex* v[3];
         for (uint32_t k = 0; k < 3; ++k) v[k] = &data.vertices[p.first_vertex + data.indices[p.first_index + i + k]];
-        const glm::vec2 a(v[1]->u - v[0]->u, v[1]->v - v[0]->v), b(v[2]->u - v[0]->u, v[2]->v - v[0]->v);
-        const float area = glm::length(glm::cross(v[1]->position - v[0]->position, v[2]->position - v[0]->position)), on_picture = std::abs(a.x * b.y - a.y * b.x);
-        if (!(area > 0) || !(on_picture > 0) || !std::isfinite(on_picture / area)) continue;
-        found.push_back({std::sqrt(on_picture / area), area});
+        const float area = glm::length(glm::cross(v[1]->position - v[0]->position, v[2]->position - v[0]->position)), density = area > 0 ? density_on(*v[0], *v[1], *v[2], shape) : 0;
+        if (!(density > 0) || !std::isfinite(density)) continue;
+        found.push_back({density, area});
         all += area;
     }
     std::ranges::sort(found);
     double sum = 0;
     for (const auto& [density, area] : found) {
         sum += area;
-        if (sum >= 0.9 * all) return density;
+        if (sum >= 0.1 * all) return density;
     }
     return 0;
 }
@@ -40,7 +54,7 @@ std::array<int, 5> textures_of(const MaterialData& m) { return {m.tex_base_color
 // book-begin: find-spots
 TextureSpots texture_spots(const ModelData& data)
 {
-    std::vector<float> densities(data.primitives.size(), -1);
+    std::map<std::pair<uint32_t, float>, float> densities;              // of a part, for pictures of a shape
     TextureSpots out;
     std::map<std::tuple<int, int, int, uint32_t>, uint32_t> cubes;      // which spot is for this texture in this cube
     const size_t first_moving = data.instances.size() - data.moving_instances;
@@ -49,16 +63,20 @@ TextureSpots texture_spots(const ModelData& data)
         const Primitive& p = data.primitives[instance.primitive];
         const auto textures = textures_of(data.materials[p.material]);
         if (std::ranges::all_of(textures, [](int t) { return t < 0; })) continue;
-        float& density = densities[instance.primitive];
-        if (density < 0) density = density_of(data, p);
         // A thing made larger has a coarser picture.
-        const float larger = std::cbrt(std::abs(glm::determinant(glm::mat3(instance.world))));
-        TextureSpot spot = {.density = density / std::max(larger, 1e-6f)};
+        const glm::mat3 turned(instance.world);
+        const float larger = std::max({glm::length(turned[0]), glm::length(turned[1]), glm::length(turned[2]), 1e-6f});
+        TextureSpot spot;
         world_box(instance.world, p.min, p.max, spot.min, spot.max);
         const glm::ivec3 cube = glm::floor(glm::clamp((spot.min + spot.max) * (0.5f / kSpotsApart), glm::vec3(-1e8f), glm::vec3(1e8f)));
         for (size_t t = 0; t < textures.size(); ++t) {
             if (textures[t] < 0 || std::find(textures.begin(), textures.begin() + static_cast<ptrdiff_t>(t), textures[t]) != textures.begin() + static_cast<ptrdiff_t>(t)) continue;
             spot.texture = static_cast<uint32_t>(textures[t]);
+            const TextureData& picture = data.textures[spot.texture];
+            const float shape = picture.height > 0 ? static_cast<float>(picture.width) / static_cast<float>(picture.height) : 1.0f;
+            const auto [known_density, is_new_part] = densities.try_emplace({instance.primitive, shape}, 0.0f);
+            if (is_new_part) known_density->second = density_of(data, p, shape);
+            spot.density = known_density->second / larger;
             if (n >= first_moving) {
                 out.moving.push_back(spot);
                 out.part.push_back(static_cast<uint32_t>(n - first_moving));
@@ -72,7 +90,7 @@ TextureSpots texture_spots(const ModelData& data)
             TextureSpot& all = out.rest[known->second];
             all.min = glm::min(all.min, spot.min);
             all.max = glm::max(all.max, spot.max);
-            all.density = std::max(all.density, spot.density);
+            all.density = std::min(all.density, spot.density);
         }
     }
     return out;
@@ -80,7 +98,7 @@ TextureSpots texture_spots(const ModelData& data)
 // book-end: find-spots
 
 // book-begin: wishes
-std::vector<uint8_t> texture_wishes(const TextureSpots& spots, std::span<const float> sizes, const TextureViewer& viewer)
+std::vector<uint8_t> texture_wishes(const TextureSpots& spots, std::span<const float> sizes, const TextureViewer& viewer, std::span<const MovedBox> moved)
 {
     // For each texture the most texels that any thing has for a pixel, squared and turned round: the smaller, the finer it must be.
     std::vector<float> least(sizes.size(), INFINITY);
@@ -98,7 +116,11 @@ std::vector<uint8_t> texture_wishes(const TextureSpots& spots, std::span<const f
         least[s.texture] = std::min(least[s.texture], texels * away / viewer.pixels);
     };
     for (const TextureSpot& s : spots.rest) ask(s);
-    for (const TextureSpot& s : spots.moving) ask(s);
+    for (size_t i = 0; i < spots.moving.size(); ++i) {
+        TextureSpot s = spots.moving[i];
+        if (spots.part[i] < moved.size()) s.min = moved[spots.part[i]].min - kMayWalk, s.max = moved[spots.part[i]].max + kMayWalk;
+        ask(s);
+    }
     std::vector<uint8_t> wishes(sizes.size(), kNoWish);
     for (size_t t = 0; t < sizes.size(); ++t) {
         if (std::isinf(least[t])) continue;
@@ -142,27 +164,32 @@ TexturePlan texture_plan(std::span<const TextureLevels> textures, std::span<cons
     uint64_t taken = 0, settled = 0;            // now, and once all has arrived
     size_t on_their_way = 0;
     for (const TextureLevels& x : textures) {
-        taken += bytes_from(x, x.there) + (x.coming != x.there ? bytes_from(x, x.coming) : 0);
+        taken += bytes_from(x, x.there) + (on_its_way(x) ? bytes_from(x, x.coming) : 0);
         settled += bytes_from(x, x.coming);
-        on_their_way += x.coming != x.there;
+        on_their_way += on_its_way(x);
     }
     std::vector<uint32_t> missing, too_fine;
     for (uint32_t t = 0; t < textures.size(); ++t) {
         const TextureLevels& x = textures[t];
-        if (x.coming != x.there) continue;                    // one thing after the other
+        if (on_its_way(x)) continue;                          // one thing after the other
         const uint8_t want = wanted(t, plan.coarser);
-        if (want < x.there) missing.push_back(t);
-        if (want > x.there) too_fine.push_back(t);
+        if (want < x.there || x.renew) missing.push_back(t);
+        else if (want > x.there) too_fine.push_back(t);
     }
+    // One step for each: something of everything, before the finest of anything.
+    const auto next = [&](uint32_t t) {
+        const uint8_t want = wanted(t, plan.coarser), there = textures[t].there;
+        return static_cast<uint8_t>(there > want + kLevelsAtOnce ? there - kLevelsAtOnce : want);
+    };
     // Whoever is furthest from what it should be comes first; among equals the one that costs least.
     std::ranges::stable_sort(missing, [&](uint32_t a, uint32_t b) {
         const int behind_a = textures[a].there - wanted(a, plan.coarser), behind_b = textures[b].there - wanted(b, plan.coarser);
-        return behind_a != behind_b ? behind_a > behind_b : bytes_from(textures[a], wanted(a, plan.coarser)) < bytes_from(textures[b], wanted(b, plan.coarser));
+        return behind_a != behind_b ? behind_a > behind_b : bytes_from(textures[a], next(a)) < bytes_from(textures[b], next(b));
     });
     bool short_of_room = false;
     for (const uint32_t t : missing) {
         if (on_their_way == kMostOnTheirWay) break;
-        const uint8_t want = wanted(t, plan.coarser);
+        const uint8_t want = next(t);
         const uint64_t more = bytes_from(textures[t], want), less = bytes_from(textures[t], textures[t].there);
         if (settled + more - less > to_fill) short_of_room = true;          // others have to go first
         if (settled + more - less > to_fill || taken + more > memory) continue;
