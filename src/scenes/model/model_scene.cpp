@@ -895,8 +895,10 @@ LensLight ModelScene::through_the_lens(const ThisFrame& now, const GpuImage& lit
     const SceneFrame& output = now.output;
     LensLight lens;
     // Areas are made alike around the brightness that the eye has seen. So it looks for them as well, even where it decides nothing.
-    const bool areas = asked_.areas && settings_.view == 0, automatic = settings_.auto_exposure && settings_.view == 0;
-    if (automatic || areas) {
+    const float strength = asked_.areas ? local_tone_now(sky_, settings_) : 0.0f;
+    const bool areas = strength > 0.0f && settings_.view == 0, automatic = settings_.auto_exposure && settings_.view == 0;
+    const bool white = settings_.metering.white > 0.0f && settings_.view == 0;
+    if (automatic || areas || white) {
         const uint32_t timer = gpu_timer_begin(output.timers, output.cmd, "exposure");
         ExposureSettings settings = exposure_settings_checked(settings_.metering);
         settings.mistake = now.mistake;
@@ -905,6 +907,7 @@ LensLight ModelScene::through_the_lens(const ThisFrame& now, const GpuImage& lit
         settings.most += settings.strength * stops_of_the_hour(sky_, settings_);
         const VkDeviceAddress factor = auto_exposure_draw(*gpu_, metered_, output.cmd, output.slot, lit, settings, output.dt, now.number == 0);
         if (automatic) lens.exposure = factor;
+        if (white) lens.white = exposure_white(metered_);
         gpu_timer_end(output.timers, output.cmd, timer);
     } else {
         metered_.fresh = true;
@@ -918,8 +921,8 @@ LensLight ModelScene::through_the_lens(const ThisFrame& now, const GpuImage& lit
     }
     if (areas) {
         const uint32_t timer = gpu_timer_begin(output.timers, output.cmd, "local tone");
-        const LocalToneLight light = {.glow = lens.glow, .glow_share = lens.glow_share, .glow_added = lens.glow_added, .stops = now.exposure, .automatic = automatic, .eye = exposure_eye(metered_)};
-        lens.areas = &local_tone_draw(local_tone_, output.cmd, lit, {.strength = settings_.local_tone.strength, .mistake = now.mistake}, light);
+        const LocalToneLight light = {.glow = lens.glow, .glow_share = lens.glow_share, .glow_added = lens.glow_added, .stops = now.exposure, .automatic = automatic, .white = white, .eye = exposure_eye(metered_)};
+        lens.areas = &local_tone_draw(local_tone_, output.cmd, lit, {.strength = strength, .mistake = now.mistake}, light);
         gpu_timer_end(output.timers, output.cmd, timer);
     }
     return lens;
@@ -1064,6 +1067,7 @@ void ModelScene::ui()
         .sun_height = glm::degrees(std::asin(sky_.moment.to_sun.y)),
         .hour_stops = sky_.moment.stops,
         .eye_stops = metered_.stops,
+        .areas_now = local_tone_now(sky_, settings_),
         .old = ages_.data.things != 0,
         .can_rain = can_rain(air_),
         .steam = !air_.plumes.empty(),

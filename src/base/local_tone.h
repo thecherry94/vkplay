@@ -5,6 +5,7 @@
 // Works on the finished light at a quarter of its width and height, before the curve, and hands the tone-map pass a line for every
 // block of pixels (LensLight in base/tonemap.h). How bright a picture is as a whole is not decided here but by the
 // exposure alone: this takes the brightness which the automatic exposure has measured and got used to (base/auto_exposure.h).
+// Nor how strongly it acts: that follows from the light outside (local_tone_share), or from whoever sets it.
 #pragma once
 
 #include "base/gpu.h"
@@ -26,6 +27,11 @@ struct LocalToneSettings {
 // Within its limits, whatever it was.
 float local_tone_checked(float strength);
 
+// How much of the strength a scene wants while the sun is this high, in degrees: all of it from a low sun to a dusk, two fifths by day, none by night.
+float local_tone_share(float sun_height);
+// If all one has is a photograph of the surroundings: the height of a sun that would fit. brightness: log2 of its mean light.
+float sun_height_for(float brightness);
+
 // What it has to know about the picture.
 struct LocalToneLight {
     const GpuImage* glow = nullptr;       // as in LensLight, and readable by compute shaders
@@ -33,6 +39,7 @@ struct LocalToneLight {
     bool glow_added = false;
     float stops = 0.0f;                   // the exposure somebody has set,
     bool automatic = false;               // and whether that of the eye comes on top
+    bool white = false;                   // there is a white balance: the eye's as well
     VkDeviceAddress eye = 0;              // auto_exposure_draw's memory: ExposureEye
 };
 

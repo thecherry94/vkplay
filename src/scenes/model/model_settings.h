@@ -46,7 +46,8 @@ struct ModelSettings {
     bool auto_exposure = false;
     ExposureSettings metering;  // for that
     BloomSettings bloom;
-    LocalToneSettings local_tone;   // bright and dark areas closer to each other
+    LocalToneSettings local_tone;   // bright and dark areas closer to each other: at most so much,
+    bool tone_by_sun = true;        // and how much of it depends on the light outside; else it is all of it
     int tonemapper = 0;
 
     int upscaler = 0;           // UpscalerKind

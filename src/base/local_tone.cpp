@@ -13,7 +13,7 @@ static_assert(sizeof(LocalTonePush) == 56);
 
 namespace {
 
-constexpr uint32_t kAutomatic = 1, kFinest = 2, kCoarsest = 4, kGlowAdded = 8;     // local_tone.slang
+constexpr uint32_t kAutomatic = 1, kFinest = 2, kCoarsest = 4, kGlowAdded = 8, kWhite = 16;     // local_tone.slang
 
 // The entries of the set there, in their order.
 constexpr VkDescriptorType kEntries[] = {
@@ -32,6 +32,35 @@ glm::vec2 as_floats(VkExtent2D size) { return {static_cast<float>(size.width), s
 float local_tone_checked(float strength)
 {
     return strength > 0.0f ? std::min(strength, kMostLocalTone) : 0.0f;     // NaN becomes 0
+}
+
+// ---- How strongly --------------------------------------------------------------
+
+namespace {
+float smooth(float x, float from, float to)
+{
+    const float t = std::clamp((x - from) / (to - from), 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
+}   // namespace
+
+// book-begin: by-the-sun
+// Sky and land are furthest apart in brightness while the sun is low or just gone: it lights the one and hardly the other. High up it lights both,
+// and what is bright there is the sunshine itself, which nobody wants to lose. By night there is no bright sky, only lamps, and they are to be bright.
+constexpr float kNight = -9.0f, kDusk = -3.0f, kLowSun = 12.0f, kHighSun = 40.0f;     // degrees
+constexpr float kByDay = 0.4f;
+
+float local_tone_share(float sun_height)
+{
+    return smooth(sun_height, kNight, kDusk) * (1.0f - (1.0f - kByDay) * smooth(sun_height, kLowSun, kHighSun));
+}
+// book-end: by-the-sun
+
+// Our two night skies have 2^-5.9 and 2^-5.1, two photographs of days 2^-0.5 and 2^-0.2.
+float sun_height_for(float brightness)
+{
+    constexpr float kDark = -4.0f, kBright = -1.0f;
+    return kNight + (kHighSun - kNight) * std::clamp((brightness - kDark) / (kBright - kDark), 0.0f, 1.0f);
 }
 
 // ---- The plan ----------------------------------------------------------------
@@ -75,7 +104,7 @@ std::vector<LocalTonePass> local_tone_passes(VkExtent2D output, const LocalToneS
                               .unused = 0,
                           }});
     };
-    pass(ToneStep::Measure, 0, output, sizes[0], light.glow_added ? kGlowAdded : 0u);
+    pass(ToneStep::Measure, 0, output, sizes[0], (light.glow_added ? kGlowAdded : 0u) | (light.white ? kWhite : 0u));
     for (uint32_t i = 0; i < last; ++i) pass(ToneStep::Shrink, i, sizes[i], sizes[i + 1], i == 0 ? kFinest : 0u);
     for (uint32_t i = last; i-- > 0;) pass(ToneStep::Grow, i, sizes[i + 1], sizes[i], (i == 0 ? kFinest : 0u) | (i + 1 == last ? kCoarsest : 0u));
     pass(ToneStep::Fit, 0, sizes[0], sizes[0], 0);
