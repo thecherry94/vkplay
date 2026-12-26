@@ -26,6 +26,8 @@ public struct LakeFrame {
 [[vk::binding(33, 1)]] Texture2D<float> far_away;                   // metres to it along the ground, 0: sky
 [[vk::binding(34, 1)]] SamplerState between_texels;                 // linear, the edge goes on
 [[vk::binding(35, 1)]] Texture2D<float4> depth_map;                 // r: 0 to 1 for 0 to DEEPEST metres
+[[vk::binding(45, 1)]] Texture2D<float4> around;                    // lake_around.slang: sky and shore together, with coarser levels
+[[vk::binding(46, 1)]] SamplerState far_and_wide;                   // repeats sideways, 16 times anisotropic
 [[vk::binding(36, 1)]] public ConstantBuffer<LakeFrame, ScalarDataLayout> the_lake;
 
 public static const float DEEPEST = 12.75;
@@ -41,11 +43,12 @@ public struct WavesSeen {
     public float2 mean, lost;               // slope of the whole piece, and variance of the slopes in it
 };
 // Of the piece of water that a pixel covers: v: towards the viewer, wide: metres across at that distance. It is long in the direction of view.
-public WavesSeen waves_seen(Water* w, float2 at, float3 v, float wide)
+// columns: so many pixels side by side.
+public WavesSeen waves_seen(Water* w, float2 at, float3 v, float wide, float columns = 1)
 {
     const float2 wind = w.wind.xy, along = v.xz / max(length(v.xz), 1e-5);
     const float3 p = to_wind(wind, float3(at.x, 0, at.y)), a = to_wind(wind, float3(along.x, 0, along.y));
-    const float2 ahead = float2(a.x, a.z) * (wide / max(v.y, 1e-3)), across = float2(-a.z, a.x) * wide;
+    const float2 ahead = float2(a.x, a.z) * (wide / max(v.y, 1e-3)), across = float2(-a.z, a.x) * (wide * columns);
     WavesSeen s = {float2(0), float2(w.lake.y)};
     for (uint i = 0; i < 2; ++i) {
         const float per_metre = i == 0 ? w.wind.z : w.wind.w;
@@ -84,12 +87,20 @@ public float3 far_light(float2 from, float3 on, EnvironmentRef sky, float streng
 }
 // book-end: far-shore
 
-// Of slopes that vary like this only what leans towards the viewer is seen, and the more the steeper: the mean of max(0, a + s).
-float leaning(float a, float variance)
+// Of slopes that vary like this only what leans towards the viewer is seen, and the more the steeper. `a`: how much the whole is turned to the viewer; each facet by a + u.
+struct Leaning {
+    float seen;                             // the mean of max(0, a + u)
+    float shift, variance;                  // of u, for what is seen: its mean, and how much it varies around that
+};
+Leaning leaning(float a, float variance)
 {
     const float sigma = sqrt(max(variance, 1e-10)), x = a / sigma, density = 0.3989423 * exp(-0.5 * x * x);
     const float below = 0.5 * (1 + sign(x) * sqrt(max(1 - exp(-0.6366198 * x * x), 0)));        // the normal distribution, to 0.003
-    return a * below + sigma * density;
+    Leaning l;
+    l.seen = max(a * below + sigma * density, 1e-5);
+    l.shift = sigma * sigma * below / l.seen;
+    l.variance = max(sigma * sigma * sigma * (x * below + 2 * density) / l.seen - l.shift * l.shift, 0);
+    return l;
 }
 
 // book-begin: facets
@@ -108,7 +119,7 @@ public Mirrored mirrored(Water* w, WavesSeen s, float2 at, float3 v, float2 u, f
     const float3 back = to_wind(wind, v);
     Mirrored m = {};
     // How large all of them are together is known exactly. Taken from these few, it would be small just when few of them throw light back, and the water at the far shore 8 % too bright.
-    m.seen = max(leaning(dot(back, float3(-s.mean.x, 1, -s.mean.y)), dot(back.xz * back.xz, s.lost)), 1e-5);
+    m.seen = leaning(dot(back, float3(-s.mean.x, 1, -s.mean.y)), dot(back.xz * back.xz, s.lost)).seen;
     float3 through = 0;
     for (uint i = 0; i < FACETS; ++i) {
         const float r = sqrt(-2 * log(max((i + u.x) / FACETS, 1e-6))), turn = 6.2831853 * (u.y + i * 0.381966);
@@ -128,6 +139,57 @@ public Mirrored mirrored(Water* w, WavesSeen s, float2 at, float3 v, float2 u, f
     return m;
 }
 // book-end: facets
+
+// book-begin: glance
+// The same in one look: at the mean of the facets that one sees, into a picture of the surroundings (lake_around.slang) that is blurred by as much as they differ. At a flat angle that is mostly upwards: slopes
+// along the view tilt what is mirrored by twice their angle, those across hardly do. Hence the long streaks below every light on a lake.
+public static const uint2 AROUND_SIZE = uint2(512, 128);            // kAroundSize in base/lake.h. Across: all directions; up: from the horizon to the zenith, finest at the horizon
+public float3 direction_around(float2 at)
+{
+    const float turn = 6.2831853 * (at.x - 0.5), height = 1.5707963 * at.y * at.y;
+    return float3(sin(turn) * cos(height), sin(height), -cos(turn) * cos(height));
+}
+public struct Glance {
+    public float seen, thrown;              // as in Mirrored
+    public float2 at, wide;                 // where to look in `around`, and how wide
+};
+public Glance glance(Water* w, WavesSeen s, float3 v)
+{
+    Glance g;
+    const float3 back = to_wind(w.wind.xy, v);
+    const float2 across = float2(-back.z, back.x) / max(length(back.xz), 1e-4);
+    const float a = dot(back, float3(-s.mean.x, 1, -s.mean.y)), varied = max(dot(back.xz * back.xz, s.lost), 1e-10);
+    const Leaning l = leaning(a, varied);
+    g.seen = l.seen;
+    // What they throw back is not a straight line over their angle, so that is asked three times (Gauss and Hermite). Those at a flat angle throw back most, and that is where to look.
+    const float2 leans = back.xz * s.lost / varied, middle = s.mean - leans * l.shift;
+    const float cosine = 1 / sqrt(1 + dot(middle, middle)), apart = 1.7320508 * sqrt(l.variance);
+    g.thrown = 0;
+    float shift = 0, square = 0;
+    for (int i = -1; i <= 1; ++i) {
+        const float u = l.shift + i * apart, share = (i == 0 ? 2.0 / 3 : 1.0 / 6) * face_share(saturate(max(a + u, 1e-4) * cosine), 1 / w.clearness.a, 0);
+        g.thrown += share;
+        shift += share * u;
+        square += share * u * u;
+    }
+    shift /= g.thrown;
+    const float varies = sqrt(max(square / g.thrown - shift * shift, 0));
+    const float2 slope = s.mean - leans * shift;
+    const float steep = 1 / sqrt(1 + dot(slope, slope));
+    float3 on = from_wind(w.wind.xy, reflect(-back, float3(-slope.x, 1, -slope.y) * steep));
+    on.y = abs(on.y);
+    // An even blur over some width varies as much as a bell curve that is 3.46 times narrower. A facet that leans by one degree throws light two degrees further. In quarters of a turn:
+    const float height = asin(min(on.y, 1)), up = height / 1.5707963, half_way = max(3.46 * varies / 1.5707963, 1e-4);
+    const float tall = sqrt(min(up + half_way, 1)) - sqrt(max(up - half_way, 0));
+    // The picture is finest at the horizon, so what is even in it counts the horizon too often. Its middle lies where the mean height is right; what would be thrown down goes up.
+    const float mean = half_way > up ? (up * up + half_way * half_way) / (2 * half_way) : up;
+    const float aside = 6.92 * sqrt(dot(across * across, s.lost)) * back.y / max(cos(height), 0.1) / 6.2831853;
+    g.at = float2(atan2(on.x, -on.z) * 0.15915494 + 0.5, max(sqrt(max(mean - tall * tall / 12, 0)), 0.5 * tall));
+    g.wide = float2(aside, tall);
+    return g;
+}
+public float3 light_at_a_glance(Glance g) { return around.SampleGrad(far_and_wide, g.at, float2(g.wide.x, 0), float2(0, g.wide.y)).rgb * g.thrown; }
+// book-end: glance
 
 // book-begin: glitter
 // The sun in such a piece of water, for light of strength 1: so many of its facets lie just right for it.

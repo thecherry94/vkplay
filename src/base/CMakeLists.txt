@@ -341,7 +341,7 @@ vkplay_compile_shaders(base_shaders shaders/first.slang shaders/tonemap.slang sh
     shaders/taa.slang shaders/guides.slang shaders/find_rise.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
     shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/local_tone.slang shaders/fog.slang shaders/steam.slang shaders/rain.slang shaders/rings_after.slang shaders/pane_drops.slang
     shaders/skin.slang shaders/sway.slang shaders/bend.slang shaders/moving_shadows.slang shaders/particles.slang shaders/flames_shared.slang shaders/day_sky.slang shaders/clouds.slang
-    shaders/water_light.slang shaders/wind_waves.slang shaders/lake_paths.slang shaders/lake_after.slang shaders/clear_paths.slang shaders/guides_clear.slang shaders/world_rays.slang)
+    shaders/water_light.slang shaders/wind_waves.slang shaders/lake_paths.slang shaders/lake_after.slang shaders/lake_around.slang shaders/clear_paths.slang shaders/guides_clear.slang shaders/world_rays.slang)
 add_dependencies(vkplay_base base_shaders)
 
 # GPU tests: no window, but a GPU and the validation layers.

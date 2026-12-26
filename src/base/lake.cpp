@@ -12,13 +12,14 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <utility>
 #include <vector>
 
 namespace {
 
 // The bindings of set 1: up to 29 those of realtime_paths.slang, from 30 on those of lake.slang and lake_paths.slang.
 enum : uint32_t { kWorld = 6, kDiffuseLight = 7, kMirrorColor = 17, kMirrorDirect = 18, kSheets = 28, kFrame = 29,
-                  kWaveMap = 30, kAlong = 31, kFarShore = 32, kFarAway = 33, kBetween = 34, kDepths = 35, kLake = 36, kFirstGuide = 37, kShoreLight = 42, kShoreAway = 43, kAfter = 44 };
+                  kWaveMap = 30, kAlong = 31, kFarShore = 32, kFarAway = 33, kBetween = 34, kDepths = 35, kLake = 36, kFirstGuide = 37, kShoreLight = 42, kShoreAway = 43, kAfter = 44, kAround = 45, kFarAndWide = 46, kCalm = 47, kAroundLevel = 48 };
 
 // Must match LakeFrame in shaders/lake.slang.
 struct LakeFrame {
@@ -114,21 +115,47 @@ bool lake_create(Gpu& gpu, VkDescriptorSetLayout textures, const Pool& pool, con
             return false;
         }
     }
-    if (!image_create(gpu, {.extent = {1, 1}, .format = VK_FORMAT_R16G16_SFLOAT, .usage = usage}, out.nothing)) return false;
+    if (!image_create(gpu, {.extent = {1, 1}, .format = VK_FORMAT_R16G16_SFLOAT, .usage = usage}, out.nothing) ||
+        !image_create(gpu, {.extent = kAroundSize, .format = VK_FORMAT_R16G16B16A16_SFLOAT, .usage = usage, .mip_levels = kAroundLevels}, out.around) ||
+        !sampler_create(gpu, out.far_and_wide, VK_SAMPLER_ADDRESS_MODE_REPEAT, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)) {
+        return false;
+    }
+    for (uint32_t level = 0; level < kAroundLevels; ++level) {
+        const VkImageViewCreateInfo view = {.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = out.around.image, .viewType = VK_IMAGE_VIEW_TYPE_2D, .format = VK_FORMAT_R16G16B16A16_SFLOAT,
+                                            .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, level, 1, 0, 1}};
+        if (vkCreateImageView(gpu.device, &view, nullptr, &out.around_levels[level]) != VK_SUCCESS) return false;
+    }
     for (uint32_t i = 0; i < kFramesInFlight; ++i) {
         if (!buffer_create(gpu, sizeof(LakeFrame), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true, out.frames[i]) || !buffer_create(gpu, sizeof(AfterFrame), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true, out.after_frames[i])) return false;
     }
     std::vector<VkDescriptorSetLayoutBinding> light = lake_bindings(), after = lake_bindings();
     light.push_back(set_binding(kWorld, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR));
-    for (const uint32_t image : {uint32_t{kDiffuseLight}, uint32_t{kMirrorColor}, uint32_t{kMirrorDirect}, uint32_t{kShoreLight}, uint32_t{kShoreAway}}) light.push_back(set_binding(image, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE));
+    for (const uint32_t image : {uint32_t{kDiffuseLight}, uint32_t{kMirrorColor}, uint32_t{kMirrorDirect}, uint32_t{kShoreLight}, uint32_t{kShoreAway}, uint32_t{kCalm}}) light.push_back(set_binding(image, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE));
     for (uint32_t i = 0; i < 5; ++i) light.push_back(set_binding(kFirstGuide + i, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE));
     light.push_back(pass_frame_binding(kSheets));
     light.push_back(pass_frame_binding(kFrame));
+    // Apart, since a set may hold 32 entries.
+    VkDescriptorSetLayoutBinding around[] = {set_binding(kFarShore, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE), set_binding(kFarAway, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE), set_binding(kBetween, VK_DESCRIPTOR_TYPE_SAMPLER),
+                                             pass_frame_binding(kLake), pass_frame_binding(kFrame), set_binding(kAroundLevel, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE)};
+    around[5].descriptorCount = kAroundLevels;
+    if (!push_set_layout_create(gpu, around, out.around_set_layout)) return false;
+    const VkDescriptorSetLayout sets[] = {textures, out.around_set_layout};
     after.push_back(set_binding(kMirrorDirect, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE));
+    after.push_back(set_binding(kCalm, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE));
+    after.push_back(set_binding(kAround, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE));
+    after.push_back(set_binding(kFarAndWide, VK_DESCRIPTOR_TYPE_SAMPLER));
     after.push_back(pass_frame_binding(kAfter));
     return gbuffer_set_layout_create(gpu, out.set_layout, light) && pass_layout_create(gpu, textures, out.set_layout, sizeof(PathsPush), out.layout) &&
            gbuffer_set_layout_create(gpu, out.after_set_layout, after) && pass_layout_create(gpu, textures, out.after_set_layout, sizeof(AfterPush), out.after_layout) &&
-           compute_pipeline_create(gpu, "lake_after.spv", "cs_lake_after", out.after_layout, out.after);
+           compute_pipeline_create(gpu, "lake_after.spv", "cs_lake_after", out.after_layout, out.after) && 
+           pipeline_layout_create(gpu, sets, VK_SHADER_STAGE_COMPUTE_BIT, 0, out.around_layout) && compute_pipeline_create(gpu, "lake_around.spv", "cs_around", out.around_layout, out.all_around);
+}
+
+bool lake_resize(Gpu& gpu, VkExtent2D drawn, Lake& lake)
+{
+    image_destroy(gpu, lake.calm);
+    lake.fresh_size = true;
+    return drawn.width == 0 || image_create(gpu, {.extent = drawn, .format = VK_FORMAT_R16G16B16A16_SFLOAT, .usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT}, lake.calm);
 }
 
 void lake_destroy(Gpu& gpu, Lake& lake)
@@ -139,30 +166,31 @@ void lake_destroy(Gpu& gpu, Lake& lake)
             if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
         }
     }
-    if (lake.after) vkDestroyPipeline(gpu.device, lake.after, nullptr);
-    for (VkPipelineLayout layout : {lake.layout, lake.after_layout}) {
+    for (VkPipeline pipeline : {lake.after, lake.all_around}) {
+        if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
+    }
+    for (VkImageView view : lake.around_levels) {
+        if (view) vkDestroyImageView(gpu.device, view, nullptr);
+    }
+    for (VkPipelineLayout layout : {lake.layout, lake.after_layout, lake.around_layout}) {
         if (layout) vkDestroyPipelineLayout(gpu.device, layout, nullptr);
     }
-    for (VkDescriptorSetLayout layout : {lake.set_layout, lake.after_set_layout}) {
+    for (VkDescriptorSetLayout layout : {lake.set_layout, lake.after_set_layout, lake.around_set_layout}) {
         if (layout) vkDestroyDescriptorSetLayout(gpu.device, layout, nullptr);
     }
-    for (VkSampler sampler : {lake.along, lake.between}) {
+    for (VkSampler sampler : {lake.along, lake.between, lake.far_and_wide}) {
         if (sampler) vkDestroySampler(gpu.device, sampler, nullptr);
     }
     for (uint32_t i = 0; i < kFramesInFlight; ++i) {
         buffer_destroy(gpu, lake.frames[i]);
         buffer_destroy(gpu, lake.after_frames[i]);
     }
-    for (GpuImage* image : {&lake.shore[0], &lake.shore[1], &lake.shore_away[0], &lake.shore_away[1], &lake.nothing, &lake.depths}) image_destroy(gpu, *image);
+    for (GpuImage* image : {&lake.shore[0], &lake.shore[1], &lake.shore_away[0], &lake.shore_away[1], &lake.nothing, &lake.depths, &lake.around, &lake.calm}) image_destroy(gpu, *image);
     lake = {};
 }
 
 void lake_waves(Lake& lake, const LakeNow& now)
 {
-    if (lake.fresh) {
-        for (const GpuImage* image : {&lake.shore[0], &lake.shore[1], &lake.shore_away[0], &lake.shore_away[1], &lake.nothing}) image_to_general(now.cmd, *image);
-        lake.fresh = false;
-    }
     wind_waves_draw(lake.waves, now.cmd, now.timers, now.clock);
 }
 
@@ -191,6 +219,12 @@ void lake_light(Gpu& gpu, Lake& lake, const LakeNow& now, const RealtimePaths& p
     const VkPipeline light = pipeline_for(gpu, lake, lake.light, features, small ? "cs_lake_small" : "cs_lake"), panorama = pipeline_for(gpu, lake, lake.panorama, features, "cs_far_shore");
     if (!light || !panorama) return;
 
+    if (lake.fresh) {
+        for (const GpuImage* image : {&lake.shore[0], &lake.shore[1], &lake.shore_away[0], &lake.shore_away[1], &lake.nothing, &lake.around}) image_to_general(now.cmd, *image);
+        lake.fresh = false;
+    }
+    if (std::exchange(lake.fresh_size, false)) image_to_general(now.cmd, lake.calm);
+
     // One panorama is mirrored while the other is made, a few columns in each frame. The first one is made at once: a picture without it has no far shore.
     lake.shown = lake.in_use;
     const uint32_t next = 1 - lake.shown;
@@ -217,13 +251,18 @@ void lake_light(Gpu& gpu, Lake& lake, const LakeNow& now, const RealtimePaths& p
     entries.push_back(uniform_entry(kFrame, frame));
     const std::array<const GpuImage*, 5> guide = guide_images(lake, guides);
     const std::pair<uint32_t, const GpuImage*> images[] = {{kDiffuseLight, &paths.signals.diffuse_light}, {kMirrorColor, &paths.signals.mirror_color}, {kMirrorDirect, &paths.signals.mirror_direct},
-                                                           {kShoreLight, &lake.shore[next]}, {kShoreAway, &lake.shore_away[next]},
+                                                           {kShoreLight, &lake.shore[next]}, {kShoreAway, &lake.shore_away[next]}, {kCalm, &lake.calm},
                                                            {kFirstGuide, guide[0]}, {kFirstGuide + 1, guide[1]}, {kFirstGuide + 2, guide[2]}, {kFirstGuide + 3, guide[3]}, {kFirstGuide + 4, guide[4]}};
     VkDescriptorImageInfo infos[std::size(images)];
     for (size_t i = 0; i < std::size(images); ++i) {
         infos[i] = {.imageView = images[i].second->view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL};
         entries.push_back(image_entry(images[i].first, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, infos[i]));
     }
+    VkDescriptorImageInfo levels[kAroundLevels];
+    for (uint32_t level = 0; level < kAroundLevels; ++level) levels[level] = {.imageView = lake.around_levels[level], .imageLayout = VK_IMAGE_LAYOUT_GENERAL};
+    VkWriteDescriptorSet around[] = {image_entry(kFarShore, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, both.shore), image_entry(kFarAway, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, both.away), image_entry(kBetween, VK_DESCRIPTOR_TYPE_SAMPLER, both.between),
+                                     uniform_entry(kLake, both.frame), uniform_entry(kFrame, frame), image_entry(kAroundLevel, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, levels[0])};
+    around[5].descriptorCount = kAroundLevels;
     vkCmdBindDescriptorSets(now.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, lake.layout, 0, 1, &scene.textures, 0, nullptr);
     gbuffer_push(now.cmd, lake.layout, 1, gbuffer, hdr, entries);
 
@@ -235,6 +274,9 @@ void lake_light(Gpu& gpu, Lake& lake, const LakeNow& now, const RealtimePaths& p
     vkCmdDispatch(now.cmd, (area.extent.width + 7) / 8, (area.extent.height + rows - 1) / rows, 1);
     vkCmdBindPipeline(now.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, panorama);
     vkCmdDispatch(now.cmd, (kFarShoreSize.width / (whole ? 1 : kFarShoreTurns) + 7) / 8, kFarShoreSize.height / 8, 1);
+    vkCmdPushDescriptorSet(now.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, lake.around_layout, 1, static_cast<uint32_t>(std::size(around)), around);
+    vkCmdBindPipeline(now.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, lake.all_around);
+    vkCmdDispatch(now.cmd, kAroundSize.width / 32, kAroundSize.height / 32, 1);
     gpu_timer_end(now.timers, now.cmd, timer);
 
     if (whole || ++lake.turn == kFarShoreTurns) {
@@ -248,6 +290,7 @@ void lake_light(Gpu& gpu, Lake& lake, const LakeNow& now, const RealtimePaths& p
 void lake_after(Gpu& gpu, Lake& lake, const LakeNow& now, const RealtimePaths& paths, const GBuffer& gbuffer, const GpuImage& picture, const ViewRays& whole, const ViewRays& drawn,
                 const PathScene& scene, const PathLight& light, const VkRect2D& area)
 {
+    if (lake.fresh || lake.fresh_size) return;          // nobody has lit it
     const AfterFrame data = {whole, drawn, light, scene.environment};
     buffer_write(gpu, lake.after_frames[now.slot], &data, sizeof(data));
     const LakeEntries both(lake, now.slot);
@@ -256,6 +299,10 @@ void lake_after(Gpu& gpu, Lake& lake, const LakeNow& now, const RealtimePaths& p
     std::vector<VkWriteDescriptorSet> entries(both.entries.begin(), both.entries.end());
     entries.push_back(uniform_entry(kAfter, frame));
     entries.push_back(image_entry(kMirrorDirect, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, lit));
+    const VkDescriptorImageInfo calm = {.imageView = lake.calm.view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL}, around = {.imageView = lake.around.view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL}, wide = {.sampler = lake.far_and_wide};
+    entries.push_back(image_entry(kCalm, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, calm));
+    entries.push_back(image_entry(kAround, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, around));
+    entries.push_back(image_entry(kFarAndWide, VK_DESCRIPTOR_TYPE_SAMPLER, wide));
     vkCmdBindDescriptorSets(now.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, lake.after_layout, 0, 1, &scene.textures, 0, nullptr);
     gbuffer_push(now.cmd, lake.after_layout, 1, gbuffer, picture, entries);
     compute_barrier(now.cmd);               // the picture

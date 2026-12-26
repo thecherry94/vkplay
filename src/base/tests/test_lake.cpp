@@ -30,7 +30,7 @@ struct Question {
     glm::vec4 at, v, to_sun, slopes;
 };
 struct Answer {
-    glm::vec4 light, normal, slope, stone;
+    glm::vec4 light, normal, slope, stone, look, looked;
 };
 struct Push {
     const WaterData* water;
@@ -42,7 +42,7 @@ struct Push {
 struct Globals {
     const Push* push;
     void* waves[2];
-    void *along, *shore, *away, *between, *depths;
+    void *along, *shore, *away, *between, *depths, *around, *far_and_wide;
     const void* frame;
     void* gbuffer[5];
 };
@@ -105,7 +105,7 @@ void facets(const WaterData& water, const Sky& sky, uint32_t mistake)
     std::mt19937 bits(7);
     const auto chance = [&] { return (static_cast<double>(bits()) + 0.5) / 4294967296.0; };
     const glm::vec2 wind(water.wind);
-    double worst_light = 0, worst_share = 0, worst_area = 0;
+    double worst_light = 0, worst_share = 0, worst_area = 0, worst_look = 0, worst_look_share = 0;
     for (const float height : {2.0f, 5.0f, 12.0f, 30.0f, 70.0f}) {
         for (const float variance : {0.0005f, 0.004f, 0.014f}) {
             const glm::vec3 v = up_at(height, 0.9f);
@@ -134,10 +134,22 @@ void facets(const WaterData& water, const Sky& sky, uint32_t mistake)
             for (const Answer& a : ask(water, sky, questions, mistake)) got += glm::dvec3(a.light) / 1024.0, got_share += a.light.w / 1024.0, got_area += a.normal.w / 1024.0;
             const double off = got.g / (light.g / area) - 1, off_share = got_share / (share / area) - 1, off_area = got_area / (area / kMany) - 1;
             std::printf("  %4.0f degrees above the water, slopes vary by %.4f: light %+5.1f %%, share %.3f (%+5.1f %%), area %+5.1f %%\n", double(height), double(variance), 100 * off, share / area, 100 * off_share, 100 * off_area);
+            // One look instead: into the sky, evenly blurred over as much of it as the shader says.
+            const Answer one = ask(water, sky, {questions.front()}, mistake).front();
+            glm::dvec3 looked(0);
+            for (int i = 0; i < 64 * 16; ++i) {
+                const glm::vec2 p = glm::vec2(one.look) + (glm::vec2(i % 16, i / 16) + 0.5f - glm::vec2(8, 32)) / glm::vec2(16, 64) * glm::vec2(one.look.z, one.look.w);
+                const float turn = 2 * std::numbers::pi_v<float> * (p.x - 0.5f), up = 0.5f * std::numbers::pi_v<float> * p.y * p.y;
+                looked += glm::dvec3(sky_light({std::sin(turn) * std::cos(up), std::sin(up), -std::cos(turn) * std::cos(up)})) / 1024.0;
+            }
+            const double look = looked.g * double(one.looked.y) / (light.g / area) - 1, look_share = double(one.looked.y) / (share / area) - 1;
+            std::printf("        in one look: light %+5.1f %%, share %+5.1f %%, area %+5.1f %%\n", 100 * look, 100 * look_share, 100 * (double(one.looked.x) / (area / kMany) - 1));
+            worst_look = std::max(worst_look, std::abs(look)), worst_look_share = std::max(worst_look_share, std::abs(look_share));
             worst_light = std::max(worst_light, std::abs(off)), worst_share = std::max(worst_share, std::abs(off_share)), worst_area = std::max(worst_area, std::abs(off_area));
         }
     }
     expect(worst_light < 0.06 && worst_share < 0.06, "they throw back as much light");
+    expect(worst_look < 0.06 && worst_look_share < 0.04, "one look is close to them");
     expect(worst_area < 0.06, "and are as large for the viewer");
 }
 

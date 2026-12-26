@@ -15,6 +15,7 @@ struct AfterFrame {
 [[vk::binding(44, 1)]] ConstantBuffer<AfterFrame, ScalarDataLayout> f;
 [[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> picture;
 [[vk::binding(18, 1)]] Texture2D<float4> lit_water;         // a: below 0 where the sun gets to the water
+[[vk::binding(47, 1)]] Texture2D<float4> calm_waves;        // what the network was shown: lake_paths.slang
 struct AfterPush { uint2 first, size; };
 [[vk::push_constant]] ConstantBuffer<AfterPush> area;
 
@@ -49,46 +50,80 @@ float flashes(float mean, uint3 seed)
 
 static const float ONE_FLASH = 29;          // square centimetres of water in which one wave lies right for the sun: counted in the sum of many waves
 
+// Of the four pixels around this place in the small picture those that are water.
+bool calm_at(float2 at, out WavesSeen calm)
+{
+    // That picture was seen shifted by a part of a pixel.
+    const float3 off = f.drawn.forward.xyz - f.whole.forward.xyz, right = f.whole.right.xyz, below = f.whole.down.xyz;
+    const float2 shift = float2(dot(off, right) / dot(right, right), dot(off, below) / dot(below, below));
+    const float2 p = (at - 0.5 * shift) * float2(f.drawn.size.xy) - 0.5, low = floor(p), part = p - low;
+    float4 sum = 0;
+    float all_of = 0;
+    for (uint i = 0; i < 4; ++i) {
+        const float2 k = float2(i & 1, i >> 1), weight = lerp(1 - part, part, k);
+        const float4 one = calm_waves.Load(int3(clamp(int2(low + k), int2(0), int2(f.drawn.size.xy) - 1), 0));
+        const float counts = one.z > 0 ? weight.x * weight.y + 1e-4 : 0;
+        sum += counts * one;
+        all_of += counts;
+    }
+    if (!(all_of > 0)) {
+        calm = {};
+        return false;
+    }
+    calm.mean = sum.xy / all_of;
+    calm.lost = sum.zw / all_of;
+    return true;
+}
+float2 on_picture(float2 pixel) { return pixel / float2(f.whole.size.xy); }
+float3 ray_through(float2 at) { return normalize(f.whole.forward.xyz + (at.x * 2 - 1) * f.whole.right.xyz + (at.y * 2 - 1) * f.whole.down.xyz); }
+// Whether this pixel shows the water, and not a stone or a boat before it.
+bool shows_water(float2 at, Water* w, out uint2 drawn)
+{
+    drawn = min(uint2(at * float2(f.drawn.size.xy)), f.drawn.size.xy - 1);
+    const float metres = distance_at(drawn, f.drawn);
+    return metres > 0 && abs(f.whole.camera.y + (view_ray(drawn, f.drawn) * metres).y - w.level.x) <= 0.004 + 2e-4 * metres && normal_at(drawn).y >= 0.9;
+}
+
 // book-begin: lay-waves
+// Two pixels side by side share one look at the waves. From the shore a wave is a slat, one pixel high and three to nine wide: every row counts, but not every column.
 [shader("compute")]
-[numthreads(8, 8, 1)]
+[numthreads(4, 8, 1)]
 void cs_lake_after(uint3 id : SV_DispatchThreadID)
 {
-    const uint2 pixel = id.xy + area.first;
-    if (any(id.xy >= area.size) || any(pixel >= f.whole.size.xy)) return;
-    const float2 at = (float2(pixel) + 0.5) / float2(f.whole.size.xy);
-    const float3 ray = normalize(f.whole.forward.xyz + (at.x * 2 - 1) * f.whole.right.xyz + (at.y * 2 - 1) * f.whole.down.xyz);
-    if (ray.y > -1e-3) return;
+    const uint2 first = area.first + uint2(2 * id.x, id.y);
+    if (any(uint2(2 * id.x, id.y) >= area.size) || any(first >= f.whole.size.xy)) return;
     Water* w = the_lake.water;
-    const uint2 drawn = min(uint2(at * float2(f.drawn.size.xy)), f.drawn.size.xy - 1);
-    const float metres = distance_at(drawn, f.drawn);
-    if (!(metres > 0) || abs(f.whole.camera.y + (view_ray(drawn, f.drawn) * metres).y - w.level.x) > 0.004 + 2e-4 * metres || normal_at(drawn).y < 0.9) return;
-    const float away = (w.level.x - f.whole.camera.y) / ray.y;
-    const float2 place = f.whole.camera.xz + ray.xz * away;
-    const float3 v = -ray;
-    const float fine_angle = 2 * length(f.whole.down.xyz) / f.whole.size.y, drawn_angle = 2 * length(f.drawn.down.xyz) / f.drawn.size.y;
-    const WavesSeen fine = waves_seen(w, place, v, away * fine_angle), calm = waves_seen(w, place, v, away * drawn_angle * the_lake.more.y);
+    const float2 at = on_picture(float2(first) + float2(1, 0.5));
+    const float3 ray = ray_through(at), v = -ray;
+    if (ray.y > -1e-3) return;
+    uint2 drawn[2];
+    const bool2 water = bool2(shows_water(on_picture(float2(first) + 0.5), w, drawn[0]), first.x + 1 < f.whole.size.x && shows_water(on_picture(float2(first) + float2(1.5, 0.5)), w, drawn[1]));
+    if (!any(water)) return;
+
     const uint mistake = the_lake.turn.w;
-    float3 light = picture[pixel].rgb;
-    const float2 u = float2(0.5, 0.5);          // the same facets for both, so that only the waves make a difference
-    const Mirrored with = mirrored(w, fine, place, v, u, 0.5, f.environment, f.sun_light.w);
-    if (mistake != kNoFineWaves) {
-        const Mirrored without = mirrored(w, calm, place, v, u, 0.5, f.environment, f.sun_light.w);
+    const float away = (w.level.x - f.whole.camera.y) / ray.y, fine_angle = 2 * length(f.whole.down.xyz) / f.whole.size.y;
+    const WavesSeen fine = waves_seen(w, f.whole.camera.xz + ray.xz * away, v, away * fine_angle, 2);
+    const Glance all = glance(w, fine, v);
+    const float3 with = light_at_a_glance(all);
+    float3 without = with;
+    WavesSeen calm;
+    if (mistake != kNoFineWaves && calm_at(at, calm)) without = light_at_a_glance(glance(w, calm, v));
+    float glint = 0;
+    if (f.to_sun.y > 0) glint = glitter(w, fine, all.seen, v, f.to_sun.xyz);
+    const float covered = 1e4 * fine_angle * fine_angle * away * away / max(v.y, 1e-3), lost = fine.lost.x + fine.lost.y;
+
+    for (uint i = 0; i < 2; ++i) {
+        if (!water[i]) continue;
+        const uint2 pixel = first + uint2(i, 0);
+        const float4 was = picture[pixel];
         // Less of it where something close is mirrored that is darker than the sky.
         const float3 bright = float3(0.2126, 0.7152, 0.0722);
-        const float less = min(1, dot(light, bright) / max(dot(without.light, bright), 1e-5));
-        light = max(light + (with.light - without.light) * less, 0.25 * light);
-    }
-    if (lit_water.Load(int3(int2(drawn), 0)).a < 0 && f.to_sun.y > 0) {
-        float glint = glitter(w, fine, with.seen, v, f.to_sun.xyz);
-        if (glint > 1e-5) {
-            if (mistake != kGlitterIsEven) {
-                const float covered = 1e4 * fine_angle * fine_angle * away * away / max(v.y, 1e-3), lost = fine.lost.x + fine.lost.y;
-                glint *= lerp(1, flashes(covered / ONE_FLASH, uint3(pixel, the_lake.turn.z)), lost / (lost + 0.004));
-            }
-            light += f.sun_light.rgb * glint;
+        const float less = min(1, dot(was.rgb, bright) / max(dot(without, bright), 1e-5));
+        float3 light = max(was.rgb + (with - without) * less, 0.25 * was.rgb);
+        if (glint > 1e-5 && lit_water.Load(int3(int2(drawn[i]), 0)).a < 0) {
+            light += f.sun_light.rgb * glint * (mistake == kGlitterIsEven ? 1 : lerp(1, flashes(covered / ONE_FLASH, uint3(pixel, the_lake.turn.z)), lost / (lost + 0.004)));
         }
+        picture[pixel] = float4(min(light, 60000), was.a);
     }
-    picture[pixel] = float4(min(light, 60000), picture[pixel].a);
 }
 // book-end: lay-waves

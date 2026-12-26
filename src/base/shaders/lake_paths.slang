@@ -44,6 +44,8 @@ float3 plain_light(Frame f, Thing t, float3 emission, float3 sky, inout uint gav
 }
 float3 in_air_as_well(Frame f, float3 light, float3 direction, float metres) { return behind_air(f->paths.air, light, direction, metres, f->paths.to_sun.xyz, f->paths.options.z); }
 
+[[vk::binding(47, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> calm_waves;     // WavesSeen, for lake_after.slang; lost = 0: no water
+
 // book-begin: light-lake
 void light_lake(uint3 id)
 {
@@ -51,7 +53,10 @@ void light_lake(uint3 id)
     uint2 pixel;
     if (!in_area(id, pixel)) return;
     const SurfaceMark mark = read_mark(hdr_image[pixel].a);
-    if (mark.kind != kClearBody || f->paths.water.churn.z != mark.material + 1) return;
+    if (mark.kind != kClearBody || f->paths.water.churn.z != mark.material + 1) {
+        calm_waves[pixel] = 0;
+        return;
+    }
     const ViewRays view = f->paths.view;
     Water* w = f->paths.water;
     const float3 eye = view.camera.xyz, from_eye = view_ray(pixel, view) * distance_at(pixel, view), place = eye + from_eye;
@@ -64,6 +69,7 @@ void light_lake(uint3 id)
 
     // The network is shown calmer water than there is. The finest waves come after it (lake_after.slang): it could only smear them.
     const WavesSeen waves = waves_seen(w, place.xz, v, away * pixel_angle * the_lake.more.y);
+    calm_waves[pixel] = float4(waves.mean, waves.lost);
     const float2 u = float2(random_next(random), random_next(random));
     const Mirrored m = mirrored(w, waves, place.xz, v, u, random_next(random), f->paths.environment, strength);
     float3 light = m.light;

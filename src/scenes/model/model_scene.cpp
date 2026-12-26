@@ -490,6 +490,7 @@ bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
                         hdr_) &&
            make_bloom_images(gpu) && make_tone_images(gpu) && make_fog_images(gpu) && gbuffer_create(gpu, extent, gbuffer_, moves()) && pathtracer_resize(gpu, extent, paths_) &&
            realtime_paths_resize(gpu, asked_.realtime ? extent : VkExtent2D{}, realtime_, moves(), travels(), panes_) &&
+           (!lake_ || lake_resize(gpu, asked_.realtime ? extent : VkExtent2D{}, *lake_)) &&
            denoiser_resize(gpu, asked_.realtime && !asked_.sum && enlarging_.kind != UpscalerKind::RayReconstruction ? extent : VkExtent2D{}, denoiser_) &&
            moving_shadows_resize(gpu, asked_.realtime && !asked_.sum && travels() ? extent : VkExtent2D{}, shadows_);
 }

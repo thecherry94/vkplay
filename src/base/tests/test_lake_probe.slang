@@ -12,7 +12,7 @@ struct Question {
     float4 slopes;              // xy: mean, zw: variances, along the wind and across
 };
 struct Answer {
-    float4 light, normal, slope, stone;
+    float4 light, normal, slope, stone, look, looked;
 };
 struct Push {
     Water* water;
@@ -47,5 +47,8 @@ void ask_lake(uint3 id : SV_DispatchThreadID)
     a.normal = float4(m.through, m.seen);
     a.slope = float4(lake_slope(push.water, q.at.xy), glitter(push.water, s, m.seen, q.v.xyz, q.to_sun.xyz), 0);
     a.stone = float4(stone.base_color, stone.roughness);
+    const Glance g = glance(push.water, s, q.v.xyz);
+    a.look = float4(g.at, g.wide);
+    a.looked = float4(g.seen, g.thrown, 0, 0);
     push.answers[id.x] = a;
 }

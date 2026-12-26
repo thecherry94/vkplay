@@ -16,28 +16,33 @@
 
 struct Guides;
 
+constexpr VkExtent2D kAroundSize = {512, 128};              // sky and shore together, for the fine waves
+constexpr uint32_t kAroundLevels = 6;
 constexpr VkExtent2D kFarShoreSize = {1024, 128};           // of the panorama: 360 degrees by 30
 constexpr uint32_t kFarShoreTurns = 32;                     // frames in which it is made anew
 constexpr float kFarShoreFrom = 120;                        // metres: what stands closer to the water that mirrors it is found by a ray
 
 struct Lake {
     WindWaves waves;
-    VkDescriptorSetLayout set_layout = VK_NULL_HANDLE, after_set_layout = VK_NULL_HANDLE;
-    VkPipelineLayout layout = VK_NULL_HANDLE, after_layout = VK_NULL_HANDLE;
+    VkDescriptorSetLayout set_layout = VK_NULL_HANDLE, after_set_layout = VK_NULL_HANDLE, around_set_layout = VK_NULL_HANDLE;
+    VkPipelineLayout layout = VK_NULL_HANDLE, after_layout = VK_NULL_HANDLE, around_layout = VK_NULL_HANDLE;
     std::map<uint32_t, VkPipeline> light, panorama;         // by the features of the paths' shader
-    VkPipeline after = VK_NULL_HANDLE;
-    VkSampler along = VK_NULL_HANDLE, between = VK_NULL_HANDLE;
+    VkPipeline after = VK_NULL_HANDLE, all_around = VK_NULL_HANDLE;
+    VkSampler along = VK_NULL_HANDLE, between = VK_NULL_HANDLE, far_and_wide = VK_NULL_HANDLE;
+    GpuImage around, calm;                                  // calm: at render size, the waves that the network is shown
+    VkImageView around_levels[kAroundLevels] = {};
     GpuBuffer frames[kFramesInFlight], after_frames[kFramesInFlight];
     GpuImage shore[2], shore_away[2], nothing;              // `nothing`: stands where a guide is not wanted
     glm::vec3 taken[2] = {};                                // x, z of where each panorama was taken from; 1: it is complete
     uint32_t in_use = 0, turn = 0, shown = 0;               // the one that is mirrored next, which columns come next, and the one that this frame mirrors
     GpuImage depths;
     glm::vec4 depths_place = {};                            // LakeFrame::depths
-    bool fresh = true;
+    bool fresh = true, fresh_size = true;
 };
 // model: the file the scene comes from; beside it may lie depths.png, told of in water.txt.
 bool lake_create(Gpu& gpu, VkDescriptorSetLayout textures, const Pool& pool, const std::filesystem::path& model, Lake& out);
 void lake_destroy(Gpu& gpu, Lake& lake);
+bool lake_resize(Gpu& gpu, VkExtent2D drawn, Lake& lake);     // while the GPU is idle
 
 struct LakeNow {
     VkCommandBuffer cmd = VK_NULL_HANDLE;
