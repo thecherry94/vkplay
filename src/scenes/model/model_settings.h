@@ -107,6 +107,7 @@ struct ModelSettings {
     bool compress_textures = true;
     std::optional<bool> impatient;             // show new textures before they are compressed; if nobody has said, only in a window
     ShareTriangles share_triangles = ShareTriangles::IfMany;
+    bool round = true;                         // the sun sees round things of few triangles as round (roundness.h)
     bool people = false;                       // whoever people.txt beside the model puts into the streets
     uint32_t copies = 1;                       // the model so many times beside each other
     uint32_t animation = kAllAnimations;       // which of the file's plays; decided when it is loaded

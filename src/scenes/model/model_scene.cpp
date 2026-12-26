@@ -20,6 +20,7 @@
 #include "base/day_sky.h"
 #include "base/denoiser.h"
 #include "base/fast_paths.h"
+#include "base/find_rise.h"
 #include "base/frustum.h"
 #include "base/gbuffer.h"
 #include "base/hdr_readback.h"
@@ -33,6 +34,7 @@
 #include "base/panes.h"
 #include "base/pathtracer.h"
 #include "base/realtime_paths.h"
+#include "base/roundness.h"
 #include "base/skinning.h"
 #include "base/texture_finisher.h"
 #include "base/tonemap.h"
@@ -198,6 +200,7 @@ private:
     FastTriangles triangles_;                 // only if asked for at the start
     LightList lights_;                        // everything that glows, for renderers 1 and 2; may be empty
     uint64_t placed_triangles_ = 0;           // each copy counted
+    bool coarse_ = false;                     // some mesh has too few triangles for its roundness (roundness.h)
     bool clear_ = false;                      // there are clear bodies: solid glass, water
     Leafy leaves_ = kNoLeaves;                // light goes through some things, or they have no skin
     bool old_ = false;                        // some things look used,
@@ -224,6 +227,7 @@ private:
     Raster raster_;
     GBufferRays gbuffer_rays_;
     SkyMotion sky_motion_;
+    FindRise find_rise_;                      // exists only if something is coarse
     Lighting lighting_;
     PathTracer paths_;
     RealtimePaths realtime_;
@@ -290,6 +294,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     panes_ = model_has_panes(data);
     clear_ = model_has_clear(data);
     leaves_ = model_leaves(data);
+    coarse_ = say_what_is_coarse(data);
     old_ = ages_wanted(data);
     if (clear_) pool_ = pool_of_model(file);
     if (pool_) {
@@ -318,6 +323,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     if (moves() && !moving_create(gpu, moving_, model_, moving_buffers_)) return false;
     if (!skinning_create(gpu, moving_, model_, skinning_) || !sway_create(gpu, model_.sway, sway_)) return false;
     if (pool_ && !water_create(gpu, table_, water_)) return false;
+    if (coarse_ && !find_rise_create(gpu, table_.layout, find_rise_)) return false;
 
     for (GpuBuffer& buffer : frame_data_) {
         if (!buffer_create(gpu, sizeof(FrameData),
@@ -640,6 +646,8 @@ ThisFrame ModelScene::this_frame(const SceneFrame& output, VkAccelerationStructu
     now.rings_after = now.air_shows && rains() && settings_.rings == 1 && now.mirrors.image;
     now.scene = path_scene(tlas, frame, now.rings_after);
     if (pool_) now.scene.water = stir_water(now);
+    const glm::vec4 sun = now.scene.shade.light.w > 0.0f ? now.scene.shade.light : now.light.sun_light;       // as in cloud_shade.slang
+    now.sun_shines = std::max({sun.x, sun.y, sun.z}) > 0.0f;
     return now;
 }
 
@@ -792,6 +800,13 @@ void ModelScene::through_the_gbuffer(const ThisFrame& now)
         guides_draw(enlarging_.guides, frame.cmd, gbuffer_, hdr_, frame_data + offsetof(FrameData, view), frame_data + offsetof(FrameData, motion), scene,
                     static_cast<ReflectionGuide>(settings_.reflections), now.mistake);
         gpu_timer_end(frame.timers, frame.cmd, timer);
+    }
+    // From where the sun's rays will start on coarse meshes. The path tracer finds that out by itself.
+    if (coarse_ && now.sun_shines && now.picture != Picture::FreshPaths) {
+        timer = gpu_timer_begin(frame.timers, frame.cmd, "find rise");
+        find_rise_draw(find_rise_, frame.cmd, frame_data + offsetof(FrameData, view), scene, gbuffer_, hdr_, now.light.to_sun, now.mistake);
+        gpu_timer_end(frame.timers, frame.cmd, timer);
+        if (!lit_by_paths(now.picture)) compute_barrier(frame.cmd);      // the paths begin with one
     }
     // book-begin: side-by-side
     // Everything that sends rays runs side by side: first what lights the surfaces, then
@@ -1097,6 +1112,7 @@ void ModelScene::destroy(Gpu& gpu)
     bloom_destroy(gpu, bloom_);
     auto_exposure_destroy(gpu, metered_);
     water_destroy(gpu, water_);
+    find_rise_destroy(gpu, find_rise_);
     air_destroy(gpu, air_);
     sky_motion_destroy(gpu, sky_motion_);
     image_destroy(gpu, hdr_);
