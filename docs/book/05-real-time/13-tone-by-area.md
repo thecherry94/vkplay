@@ -210,7 +210,7 @@ To find out what is needed we asked photographs, 114 of them, and wrote down onl
 | our lane, always half | 27 | 51 | 105 | 208 |
 | nothing by night, and a quarter of a stop more light | 26 | 55 | 125 | 236 |
 
-(The middle one of the photographs in each column, and the mean of four views of ours.) By day we are where photographs are. By night the lamps shine again, but nothing is as black as in a photograph. That is another matter: a third of the light in the darkest corners of the lane is not on the walls but in the air before them. It is [fog](../05b-air-fire-water-glass/02-light-in-the-air.md).
+(The middle one of the photographs in each column, and the mean of four views of ours.) By day we are where photographs are. By night the lamps shine again, but nothing is as black as in a photograph. That is another matter. We took things out of the saved light one by one. A third of what one sees in the darkest corners of the lane is not on the walls but in the air before them, the light in the [fog](../05b-air-fire-water-glass/02-light-in-the-air.md). Nearly all of the rest is the light of lamps that has come there over other walls. Rain, sky and bloom have next to no share.
 
 **A middle for everybody.** The first trials drew all areas towards the mean of the picture. In the evening that mean lies high, since half of
 the picture is sky: the meadow became bright green and the sky hardly darker. Drawn towards middle grey, the sky was right, but
