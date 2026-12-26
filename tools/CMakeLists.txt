@@ -52,7 +52,7 @@ add_executable(make_town town/main.cpp town/shapes.cpp town/pictures.cpp town/wi
 target_link_libraries(make_town PRIVATE vkplay_base stb)
 
 # The land: a meadow, trees, hills. Not in Git; scripts/show.sh and the tests have it made.
-add_executable(make_land land/main.cpp land/shapes.cpp land/trees.cpp land/meadow.cpp land/clumps.cpp land/crops.cpp land/track.cpp land/canvas.cpp land/floors.cpp land/pictures.cpp land/relief.cpp land/ground.cpp land/fields.cpp land/places.cpp land/woods.cpp land/valley.cpp land/road.cpp land/parts.cpp land/houses.cpp land/around.cpp land/church.cpp land/world.cpp land/farm.cpp land/house_pictures.cpp land/trial.cpp model_file.cpp mesh_builder.cpp paint.cpp)
+add_executable(make_land land/main.cpp land/shapes.cpp land/trees.cpp land/meadow.cpp land/clumps.cpp land/crops.cpp land/track.cpp land/canvas.cpp land/floors.cpp land/pictures.cpp land/relief.cpp land/ground.cpp land/fields.cpp land/places.cpp land/woods.cpp land/valley.cpp land/road.cpp land/parts.cpp land/houses.cpp land/around.cpp land/church.cpp land/yards.cpp land/outskirts.cpp land/world.cpp land/farm.cpp land/house_pictures.cpp land/trial.cpp model_file.cpp mesh_builder.cpp paint.cpp)
 target_link_libraries(make_land PRIVATE vkplay_base stb)
 
 add_executable(check_land check_land.cpp scene_checks.cpp mesh_builder.cpp ray_scene.cpp)
@@ -242,12 +242,15 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
         set_tests_properties(world_has_${file} PROPERTIES FIXTURES_REQUIRED "world;world_land")
     endforeach()
     add_test(NAME world_edge COMMAND check_world ${world}/world.txt)
-    # The road deeper than the street, no gravel, gravel with a straight border, something in the way, kerbs that end as if sawn off.
-    foreach(damage sunk bare straight blocked kerb)
+    # The road deeper than the street, no gravel, gravel with a straight border, something in the way, kerbs that end as if sawn off. In the outskirts: a door without its wall, pallets in the air, a fence
+    # across the road, and a town without green around it.
+    foreach(damage sunk bare straight blocked kerb off_wall in_air across open)
         add_test(NAME world_check_catches_${damage} COMMAND check_world ${world}/world.txt --catch ${damage})
         list(APPEND world_checks world_check_catches_${damage})
     endforeach()
-    set_tests_properties(world_edge ${world_checks} PROPERTIES FIXTURES_REQUIRED "world;world_land" WORKING_DIRECTORY ${TEST_OUT}/runs/world PROCESSORS 2 TIMEOUT 120)
+    # Six people by chance between yards and allotments.
+    add_test(NAME world_on_foot COMMAND check_walk ${world}/world.txt minutes=24 seed=5 area=-60,2,104,108 from=38.5,1.7,44 from=20,1.8,41 from=54,1.8,30 from=90,2,30 from=30,2,70 from=43,2,60)
+    set_tests_properties(world_edge world_on_foot ${world_checks} PROPERTIES FIXTURES_REQUIRED "world;world_land" WORKING_DIRECTORY ${TEST_OUT}/runs/world PROCESSORS 2 TIMEOUT 120)
 endif()
 
 add_executable(check_showcase check_showcase.cpp scene_checks.cpp mesh_builder.cpp ray_scene.cpp)
