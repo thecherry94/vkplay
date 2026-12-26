@@ -14,13 +14,18 @@
 
 constexpr const char* kDefaultModel = "models/test_scene.gltf";
 
-bool opening_find(const std::filesystem::path& wanted, const std::filesystem::path& assets, std::filesystem::path& file)
+bool opening_find(const std::filesystem::path& wanted, const std::filesystem::path& assets, std::filesystem::path& file, WorldFile& world)
 {
     file = wanted;
     std::error_code ec;
-    if (!file.empty() && std::filesystem::is_regular_file(file, ec)) return true;
-    const std::string relative = file.empty() ? kDefaultModel : file.string();
-    return asset_path(assets, relative.c_str(), file);
+    if (file.empty() || !std::filesystem::is_regular_file(file, ec)) {
+        const std::string relative = file.empty() ? kDefaultModel : file.string();
+        if (!asset_path(assets, relative.c_str(), file)) return false;
+    }
+    if (!is_world(file)) return true;
+    if (!world_read(file, assets, world)) return false;
+    file = world.models.front().file;
+    return true;
 }
 
 void opening_start_reconstruction(Opening& opening, Gpu& gpu)
@@ -32,14 +37,14 @@ void opening_start_reconstruction(Opening& opening, Gpu& gpu)
     });
 }
 
-bool opening_read(Opening& opening, const Gpu& gpu, const std::filesystem::path& file, const ModelSettings& settings, bool interactive)
+bool opening_read(Opening& opening, const Gpu& gpu, const WorldFile& world, const std::filesystem::path& file, const ModelSettings& settings, bool interactive)
 {
     const auto mistake = static_cast<uint32_t>(settings.mistake);
     const PictureSettings pictures = {.bake = true, .compress = settings.compress_textures && gpu.bc_textures, .cache = VKPLAY_TEXTURE_CACHE,
                                       .impatient = settings.impatient.value_or(interactive)};
     std::future<PeopleRead> others;
     if (settings.people) others = std::async(std::launch::async, people_read, file, pictures);
-    if (!model_load(file, opening.data, pictures, settings.animation)) return false;
+    if (world.models.empty() ? !model_load(file, opening.data, pictures, settings.animation) : !world_load(world, opening.data, pictures, settings.animation)) return false;
     if (settings.people) people_join(opening.data, others.get(), settings.rain > 0.0f, mistake);    // damaged: it has said so, and nobody is there
     opening.laps.lap("file");
     if (!model_copies(opening.data, settings.copies, mistake)) return false;
@@ -101,6 +106,9 @@ void log_sizes(Gpu& gpu, const Model& model, const SceneAccel& accel, const Fast
              mib({&accel.blas_memory, &accel.micromap_memory, &accel.bent.memory, &accel.bent.scratch}), top, mib({&triangles.triangles, &triangles.first}),
              mib({&model.vertices, &model.rest}), mib({&model.indices}), mib({&model.instances, &model.materials}), textures,
              mib({&lights.lights, &lights.table, &lights.first}), mib({&lights.regions, &lights.groups, &lights.group_of, &lights.members, &lights.slots}));
+    const GpuMemory memory = gpu_memory(gpu);
+    constexpr double kMiB = 1024.0 * 1024.0;
+    log_info("with all else {:.0f} MiB of the card are ours, before the images for the picture; the driver would give us {:.0f}", static_cast<double>(memory.taken) / kMiB, static_cast<double>(memory.allowed) / kMiB);
 }
 
 CameraPose pose_for(const std::filesystem::path& file, glm::vec3 min, glm::vec3 max)

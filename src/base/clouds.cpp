@@ -127,6 +127,8 @@ CloudField cloud_field(const CloudSettings& s, double seconds, float north, glm:
     const auto gone = static_cast<float>(static_cast<double>(s.wind) * seconds / 1000.0);
     // Where the shader has to cut the pattern of clouds so that they cover 0, 10, 20 .. 100 % of the
     // sky: its curve, measured (test_clouds curve) and turned round. The last one is thick, too.
+    // Since heads eat less from flat domes (STEEP in cloud_shape.slang) the sky is up to 1.1 % less covered than asked for. A cut is also what decides
+    // which clouds one sees: 0.003 more, and smoke stands on the highest cloud of the meadow at clouds=0.3.
     constexpr float kCuts[] = {0.240f, 0.334f, 0.380f, 0.415f, 0.447f, 0.477f, 0.508f, 0.543f, 0.586f, 0.646f, 0.900f};
     const float place = s.amount * 10;
     const auto low = std::min(static_cast<uint32_t>(place), 9u);

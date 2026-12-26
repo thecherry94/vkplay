@@ -99,7 +99,7 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
             p = compact_surface(f->scene, f->triangles, f->first_triangles, hit, origin, direction, has(f, kTextureCones),
                                 has(f, kMovingHits), has(f, kDeformingHits), cone, has(f, kWetInShader) || has(f, kAgedInShader) ? kWetCloseBy : kDry);
         } else {
-            p = surface_at(f->scene, hit, direction, has(f, kWetInShader) || has(f, kAgedInShader) ? kWetCloseBy : kDry);
+            p = surface_in_cone(f->scene, hit, origin, direction, has(f, kTextureCones), cone, has(f, kWetInShader) || has(f, kAgedInShader) ? kWetCloseBy : kDry);
         }
         bool foamy = false;
         if (clear && is_clear(f->scene, hit.instance)) {

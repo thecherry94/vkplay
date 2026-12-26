@@ -1,5 +1,6 @@
 #include "base/compact_triangles.h"
 
+#include "base/light_list.h"
 #include "base/log.h"
 #include "base/model.h"
 #include "base/share_work.h"
@@ -69,6 +70,13 @@ uint32_t pack_texture_sizes(const ModelData& data, const MaterialData& m)
 // book-begin: compact
 namespace {
 
+uint64_t placed_triangles(const ModelData& data)
+{
+    uint64_t in_all = 0;
+    for (const Instance& instance : data.instances) in_all += data.primitives[instance.primitive].index_count / 3;
+    return in_all;
+}
+
 // Which objects have triangles of their own that lie in the world.
 struct Sharing {
     size_t still;                           // so many objects never move
@@ -78,9 +86,7 @@ struct Sharing {
     Sharing(const ModelData& data, ShareTriangles wanted)
         : still(data.instances.size() - std::min<size_t>(size_t{data.moving_instances} + data.swaying_instances, data.instances.size())), share(wanted), placed(data.primitives.size())
     {
-        uint64_t in_all = 0;                // if each had its own
-        for (const Instance& instance : data.instances) in_all += data.primitives[instance.primitive].index_count / 3;
-        if (share == ShareTriangles::IfMany) share = in_all > kMostInTheWorld ? ShareTriangles::Repeated : ShareTriangles::Never;
+        if (share == ShareTriangles::IfFew) share = placed_triangles(data) > kMostInTheWorld ? ShareTriangles::Repeated : ShareTriangles::Never;
         for (size_t n = 0; n < still; ++n) ++placed[data.instances[n].primitive];
     }
     bool in_the_world(const ModelData& data, size_t n) const
@@ -189,6 +195,48 @@ std::string compact_triangles_problem(const ModelData& data, const CompactTriang
         if (end > compact.triangles.size()) return std::format("the triangles of object {} lie outside", n);
     }
     return {};
+}
+
+// book-begin: table-answer
+TableAnswer compact_answer(const TableQuestion& q)
+{
+    if (q.share == ShareTriangles::Nowhere) return TableAnswer::NotWanted;
+    if (q.share != ShareTriangles::IfFew) return TableAnswer::Yes;                    // somebody insists
+    // One after the other, since a sum of them could begin again at 0.
+    uint64_t left = q.card;
+    for (const uint64_t needs : {q.table, q.others, kRoomForPictures, kRoomForOthers}) {
+        if (needs > left) return TableAnswer::NoRoom;
+        left -= needs;
+    }
+    return TableAnswer::Yes;
+}
+// book-end: table-answer
+
+TableQuestion compact_question(const ModelData& data, ShareTriangles share, uint64_t card)
+{
+    TableQuestion q = {.share = share, .card = card};
+    // As compact_triangles will count them.
+    const std::vector<uint32_t> flags = motion_flags(data);
+    const Sharing sharing(data, share);
+    std::vector<bool> kept(data.primitives.size());
+    uint64_t count = 0, glowing = 0;
+    for (size_t n = 0; n < data.instances.size(); ++n) {
+        const uint32_t primitive = data.instances[n].primitive;
+        const Primitive& p = data.primitives[primitive];
+        if (light_glows(data.materials[p.material])) glowing += p.index_count / 3;
+        if ((flags[n] & kInstanceBends) != 0) continue;
+        if (!sharing.in_the_world(data, n)) {
+            if (kept[primitive]) continue;
+            kept[primitive] = true;
+        }
+        count += p.index_count / 3;
+    }
+    q.table = std::max<uint64_t>(count, 1) * sizeof(CompactTriangle);
+    // About what log_sizes in opening.cpp finds afterwards, rather too much than too little.
+    constexpr uint64_t kVertex = 28, kIndex = 4, kStructure = 64, kObject = 850, kLamp = 460;
+    q.others = data.vertices.size() * kVertex + data.indices.size() * kIndex + data.indices.size() / 3 * kStructure + data.instances.size() * kObject + glowing * kLamp;
+    for (const TextureData& texture : data.textures) q.others += std::max(texture.baked.bytes.size(), texture.rgba.size());
+    return q;
 }
 
 bool compact_will_be_placed(const ModelData& data, ShareTriangles share)
