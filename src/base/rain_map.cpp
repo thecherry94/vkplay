@@ -151,7 +151,7 @@ RainTriangles::RainTriangles(const ModelData& data, bool also_sheltered) : data_
     for (uint32_t number = 0; number < data.instances.size(); ++number) {
         const Primitive& part = data.primitives[data.instances[number].primitive];
         const MaterialData& material = data.materials[part.material];
-        if (!bends[number] && !material.alpha_mask && (!material.sheltered || also_sheltered) && part.index_count >= 3) objects_.push_back(number);
+        if (!bends[number] && !data.instances[number].reserved && !material.alpha_mask && (!material.sheltered || also_sheltered) && part.index_count >= 3) objects_.push_back(number);
     }
 }
 

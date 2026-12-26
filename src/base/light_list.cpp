@@ -146,7 +146,7 @@ LightListData light_list_build(const ModelData& data, std::span<const LightTrian
     uint64_t count = unseen.size();
     for (const Instance& instance : data.instances) {
         const Primitive& p = data.primitives[instance.primitive];
-        if (light_glows(data.materials[p.material])) count += p.index_count / 3;
+        if (light_glows(data.materials[p.material]) && !instance.reserved) count += p.index_count / 3;
     }
     if (count == 0) return list;
     if (count > kMaxLights) {
@@ -176,7 +176,7 @@ LightListData light_list_build(const ModelData& data, std::span<const LightTrian
         const Instance& instance = data.instances[number];
         const Primitive& p = data.primitives[instance.primitive];
         const MaterialData& m = data.materials[p.material];
-        list.first.push_back(number < firm && light_glows(m) && p.index_count >= 3 ? static_cast<uint32_t>(list.lights.size()) : kNoLight);
+        list.first.push_back(number < firm && light_glows(m) && !instance.reserved && p.index_count >= 3 ? static_cast<uint32_t>(list.lights.size()) : kNoLight);
         if (list.first.back() == kNoLight) continue;
 
         const size_t texture = static_cast<size_t>(std::max(m.tex_emissive, 0));
@@ -446,6 +446,7 @@ LightRegionsData light_regions_build(const LightListData& list, const ModelData&
     glm::vec3 lo(1e30f), hi(-1e30f);
     for (const Instance& instance : data.instances) {
         const Primitive& p = data.primitives[instance.primitive];
+        if (instance.reserved) continue;
         if (data.materials[p.material].sheltered) continue;         // the houses at the end of the world, see rain_map.h
         for (int i = 0; i < 8; ++i) {
             const glm::vec3 corner = instance.world * glm::vec4(i & 1 ? p.max.x : p.min.x, i & 2 ? p.max.y : p.min.y, i & 4 ? p.max.z : p.min.z, 1.0f);

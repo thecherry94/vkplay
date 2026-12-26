@@ -25,7 +25,8 @@ struct Handle {
 // The places of one run. A place that has been left rests until no frame can be reading its rows any more.
 class ComingPlaces {
 public:
-    explicit ComingPlaces(uint32_t count = 0);
+    ComingPlaces() = default;
+    explicit ComingPlaces(uint32_t count);
     Handle take(uint64_t frame);                        // the lowest free one; nothing: all are taken, or still rest
     bool leave(Handle handle);                          // from now on its handle finds nobody. False: that was so before
     void emptied(uint32_t number, uint64_t frame);      // and in this frame the tables were changed: only now its rest begins

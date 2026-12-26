@@ -760,7 +760,7 @@ bool run_scene(const Options& options, Gpu& gpu, Scene& scene, bool headless, co
                     display_image_create(gpu, {options.width, options.height}, app.display) &&
                     (!want_ui || ui_create(gpu, app.window, !headless, app.ui)) && tell("reading the model") && lap("window") &&
                     apply_settings(app) &&
-                    scene.create(gpu, {.target_format = kDisplayFormat, .assets = app.assets, .textures = options.textures, .model = options.model,
+                    scene.create(gpu, {.target_format = kDisplayFormat, .assets = app.assets, .things = options.things, .textures = options.textures, .model = options.model,
                                        .environment = options.environment,
                                        .interactive = !headless && !options.selftest && options.pace_frames == 0, .tell = tell}) && lap("scene") &&
                     place_camera(app) &&
