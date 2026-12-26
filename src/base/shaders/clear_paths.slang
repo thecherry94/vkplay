@@ -154,7 +154,7 @@ Thing thing_at(Frame f, Hit hit, float3 origin, float3 direction, Cone cone, out
         p = compact_surface(scene, f->paths.triangles, f->paths.first_triangles, hit, origin, direction, has(f, kTextureCones),
                             has(f, kMovingHits), has(f, kDeformingHits), cone, has(f, kWetInShader) || has(f, kAgedInShader) ? kWetCloseBy : kDry);
     } else {
-        p = surface_at(scene, hit, direction, has(f, kWetInShader) || has(f, kAgedInShader) ? kWetCloseBy : kDry);
+        p = surface_in_cone(scene, hit, origin, direction, has(f, kTextureCones), cone, has(f, kWetInShader) || has(f, kAgedInShader) ? kWetCloseBy : kDry);
     }
     if (has(f, kAgedInShader)) age_on(p, f->paths.age, hit.instance, direction);
     if (has(f, kWetInShader)) rain_on_later(p, f->paths.rain, direction, true);

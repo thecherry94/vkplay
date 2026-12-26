@@ -4,11 +4,11 @@
 // How to use it. Somebody chooses (fast_set, fast_features), fast_possible
 // removes what this scene and GPU cannot do, and the rest is a sum of
 // FastFeature. kMicromaps goes to accel_build, and nothing else has to know.
-// For kCompactHits and kTextureCones call fast_triangles_create once per
+// For kCompactHits call fast_triangles_create once per
 // model, hand its two addresses to the shader, and let that ask
 // compact_surface instead of surface_at at every hit (shaders/
-// path_surface.slang); a Cone travels along the path and opens at each bounce
-// by cone_from. A path may start anywhere, also at a G-buffer: then the cone
+// path_surface.slang). For kTextureCones a Cone travels along the path and opens at each bounce
+// by cone_from; compact_surface takes it, and so does surface_in_cone. A path may start anywhere, also at a G-buffer: then the cone
 // begins there, with width 0. kBandsTogether and kEarlyRoulette are one line
 // each in the tracer: no barrier between dispatches that write different
 // pixels, and roulette from the second surface on. kSmallGroups is an entry
@@ -30,7 +30,7 @@ enum FastFeature : uint32_t {
     // Choices: ways to be faster.
     kBandsTogether = 1 << 0,      // the bands of one sample at the same time
     kCompactHits = 1 << 1,        // each triangle in one piece (compact_triangles.h)
-    kTextureCones = 1 << 2,       // coarser textures after a bounce; needs kCompactHits. Slightly biased
+    kTextureCones = 1 << 2,       // coarser textures after a bounce. Slightly biased
     kEarlyRoulette = 1 << 3,      // paths may end from the second surface on. More noise
     kMicromaps = 1 << 4,          // holes worked out beforehand (opacity.h); decided when the model is loaded
     kOneLaterRay = 1 << 5,        // sun, sky and lamp share one ray, at the surfaces after the visible one

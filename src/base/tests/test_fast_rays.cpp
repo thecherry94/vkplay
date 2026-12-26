@@ -172,7 +172,7 @@ void check_problems(const ModelData& data)
     broken("nobody says that something bends", "bends", [](CompactTriangles& t) { t.bent = false; });
     // The mistake takes bent things as they were loaded. That is wrong, but nothing in it leads nowhere.
     CompactTriangles stiff;
-    CHECK(compact_triangles(data, stiff, ShareTriangles::IfMany, kBreakUnbent) && stiff.first[last] != kNoEntries && !stiff.bent);
+    CHECK(compact_triangles(data, stiff, ShareTriangles::IfFew, kBreakUnbent) && stiff.first[last] != kNoEntries && !stiff.bent);
     CHECK(stiff.triangles.size() > good.triangles.size() && stiff.first[last] < stiff.triangles.size());
 }
 
@@ -186,6 +186,9 @@ void check_copies(const ModelData& data)
     CHECK(model_copies(copies, 100) && compact_triangles(copies, many) && compact_triangles(copies, each, ShareTriangles::Never));
     CHECK(!two.placed && many.placed && each.triangles.size() > kMostInTheWorld);
     CHECK(many.triangles.size() == data.indices.size() / 3);
+    // But so many get no table at all where it was measured to be worth nothing, unless somebody insists.
+    CHECK(compact_wanted(data, ShareTriangles::IfFew, true) && !compact_wanted(copies, ShareTriangles::IfFew, true) && compact_wanted(copies, ShareTriangles::IfFew, false));
+    CHECK(compact_wanted(copies, ShareTriangles::Repeated, true) && compact_wanted(copies, ShareTriangles::Never, true));
     std::printf("100 copies: %zu triangles, or %zu if each has its own\n", many.triangles.size(), each.triangles.size());
 }
 
@@ -352,7 +355,7 @@ void check_switches()
         together |= s.feature;
         // Alone, and as the only one missing, whichever is said first.
         const uint32_t alone = s.feature == kTextureCones ? kCompactHits | kTextureCones : uint32_t{s.feature};
-        const uint32_t missing = kFast & ~(s.feature == kCompactHits ? kCompactHits | kTextureCones : uint32_t{s.feature});
+        const uint32_t missing = kFast & ~uint32_t{s.feature};
         CHECK(chosen({{s.setting, 1.0f}}) == alone && chosen({{"fast", 0.0f}, {s.setting, 1.0f}}, true) == alone);
         CHECK(chosen({{s.setting, 0.0f}}) == 0 && chosen({{s.setting, 0.0f}}, true) == missing);
         CHECK(chosen({{"fast", 1.0f}, {s.setting, 0.0f}}) == missing && chosen({{s.setting, 0.0f}, {"fast", 1.0f}}) == missing);
@@ -360,7 +363,7 @@ void check_switches()
         CHECK(fast_text(s.feature) == s.setting);
     }
     CHECK(together == kAllFast);
-    CHECK(chosen({{"fast_cones", 1.0f}, {"fast_triangles", 0.0f}}) == 0);    // cannot be had
+    CHECK(chosen({{"fast_cones", 1.0f}, {"fast_triangles", 0.0f}}) == kTextureCones);     // cones do without
     CHECK(fast_text(0) == "off" && fast_text(kBandsTogether | kEarlyRoulette) == "fast_bands, fast_roulette");
     FastChoice choice;
     CHECK(!fast_set(choice, "fast_", 1) && !fast_set(choice, "rays", 1) && !fast_set(choice, "", 1));
@@ -376,7 +379,7 @@ void check_switches()
     CHECK(fast_set(without_roulette, "fast_roulette", 0));
     CHECK(fast_now(nothing_said, true, false, built) == (kFast & ~kMicromaps) && fast_now(nothing_said, true, true, built) == (kFastRealtime & ~kMicromaps));
     CHECK(fast_now(without_roulette, true, true, built) == (kFastRealtime & ~(kMicromaps | kEarlyRoulette)));
-    CHECK(fast_now(nothing_said, false, false, built) == 0 && !(fast_now(nothing_said, true, true, {}) & (kCompactHits | kTextureCones)));
+    CHECK(fast_now(nothing_said, false, false, built) == 0 && (fast_now(nothing_said, true, true, {}) & (kCompactHits | kTextureCones)) == kTextureCones);
     // What an NVIDIA card older than Ada leaves out, and what all others do. Asked
     // for by name it is there all the same; the reference stays the reference.
     for (const bool before_ada : {false, true}) {

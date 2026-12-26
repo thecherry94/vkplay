@@ -1,5 +1,5 @@
 // For test_moving_hits: what both ways of looking up a hit make of the same
-// one, on an object that moves (path_surface.slang).
+// one, on an object that moves (path_surface.slang). With `cones` both read their textures as coarsely as a path that has become wide.
 import path_surface;
 import raytrace;
 import scene_data;
@@ -20,7 +20,7 @@ struct HitsPush {
     CompactTriangle* triangles;
     uint* first_triangles;
     Asked* asked;
-    Answer* answers;            // two for each: surface_at, compact_surface
+    Answer* answers;            // two for each: from the vertices, compact_surface
     uint moves, cones;
 };
 [[vk::push_constant]] ConstantBuffer<HitsPush> hits;
@@ -42,8 +42,9 @@ void cs_hits(uint3 id : SV_DispatchThreadID)
     hit.triangle = a.triangle;
     hit.bary = a.bary;
     hit.front = a.front != 0;
-    hits.answers[2 * id.x] = answer(surface_at(hits.scene, hit, a.direction.xyz, kWetCloseBy));
-    Cone cone = {0, 0.01};
+    Cone cone = {0, 0.01}, other = cone;
+    if (hits.cones != 0) hits.answers[2 * id.x] = answer(surface_in_cone(hits.scene, hit, float3(0), a.direction.xyz, true, other, kWetCloseBy));
+    else hits.answers[2 * id.x] = answer(surface_at(hits.scene, hit, a.direction.xyz, kWetCloseBy));
     Answer second = answer(compact_surface(hits.scene, hits.triangles, hits.first_triangles, hit, 0, a.direction.xyz,
                                            hits.cones != 0, hits.moves != 0, true, cone, kWetCloseBy));
     // How fine the texture lies: once worked out from the corners in the world, once as the renderer does it.

@@ -69,6 +69,13 @@ uint32_t pack_texture_sizes(const ModelData& data, const MaterialData& m)
 // book-begin: compact
 namespace {
 
+uint64_t placed_triangles(const ModelData& data)
+{
+    uint64_t in_all = 0;
+    for (const Instance& instance : data.instances) in_all += data.primitives[instance.primitive].index_count / 3;
+    return in_all;
+}
+
 // Which objects have triangles of their own that lie in the world.
 struct Sharing {
     size_t still;                           // so many objects never move
@@ -78,9 +85,7 @@ struct Sharing {
     Sharing(const ModelData& data, ShareTriangles wanted)
         : still(data.instances.size() - std::min<size_t>(size_t{data.moving_instances} + data.swaying_instances, data.instances.size())), share(wanted), placed(data.primitives.size())
     {
-        uint64_t in_all = 0;                // if each had its own
-        for (const Instance& instance : data.instances) in_all += data.primitives[instance.primitive].index_count / 3;
-        if (share == ShareTriangles::IfMany) share = in_all > kMostInTheWorld ? ShareTriangles::Repeated : ShareTriangles::Never;
+        if (share == ShareTriangles::IfFew) share = placed_triangles(data) > kMostInTheWorld ? ShareTriangles::Repeated : ShareTriangles::Never;
         for (size_t n = 0; n < still; ++n) ++placed[data.instances[n].primitive];
     }
     bool in_the_world(const ModelData& data, size_t n) const
@@ -189,6 +194,11 @@ std::string compact_triangles_problem(const ModelData& data, const CompactTriang
         if (end > compact.triangles.size()) return std::format("the triangles of object {} lie outside", n);
     }
     return {};
+}
+
+bool compact_wanted(const ModelData& data, ShareTriangles share, bool rays_before_ada)
+{
+    return share != ShareTriangles::IfFew || !rays_before_ada || placed_triangles(data) <= kMostInTheWorld;
 }
 
 bool compact_will_be_placed(const ModelData& data, ShareTriangles share)

@@ -336,7 +336,7 @@ float3 arriving_light(Frame f, float3 origin, float3 direction, float found, int
             p = compact_surface(scene, f->paths.triangles, f->paths.first_triangles, hit, origin, direction, has(f, kTextureCones),
                                 has(f, kMovingHits), has(f, kDeformingHits), cone, has(f, kWetInShader) ? kWetOnAverage : kDry);
         } else {
-            p = surface_at(scene, hit, direction, has(f, kWetInShader) ? kWetOnAverage : kDry);
+            p = surface_in_cone(scene, hit, origin, direction, has(f, kTextureCones), cone, has(f, kWetInShader) ? kWetOnAverage : kDry);
         }
         if (has(f, kAgedInShader)) aged_on_average(p.surface, f->paths.age, hit.instance, p.wet.porosity);
         if (has(f, kWetInShader)) rain_on_later(p, f->paths.rain, direction, false);
@@ -632,7 +632,7 @@ void show_in_mirror(Frame f, uint2 pixel, Mirror mirror, inout Random random, in
         p = compact_surface(scene, f->paths.triangles, f->paths.first_triangles, hit, origin, direction, has(f, kTextureCones),
                             has(f, kMovingHits), has(f, kDeformingHits), mirror.cone, has(f, kWetInShader) || has(f, kAgedInShader) ? kWetCloseBy : kDry);
     } else {
-        p = surface_at(scene, hit, direction, has(f, kWetInShader) || has(f, kAgedInShader) ? kWetCloseBy : kDry);
+        p = surface_in_cone(scene, hit, origin, direction, has(f, kTextureCones), mirror.cone, has(f, kWetInShader) || has(f, kAgedInShader) ? kWetCloseBy : kDry);
     }
     if (has(f, kAgedInShader)) age_on(p, f->paths.age, hit.instance, direction);
     if (has(f, kWetInShader)) rain_on_later(p, f->paths.rain, direction, true);

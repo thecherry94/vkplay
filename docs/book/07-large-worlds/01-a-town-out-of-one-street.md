@@ -55,7 +55,7 @@ The cure was there already. Things that [move](../06-moving-worlds/01-things-tha
 to its place by the object's matrix. What stands in 64 places can be treated the same. The table then has 29 MiB, however many lanes there are.
 
 It is not free. To read the matrix and turn six directions takes the paths 9 % longer in the lane and 4 % in the dyer's court. So a scene that is small enough stays as it was: up to a million
-triangles, 96 MiB, everything lies in the world. The limit is one number, and it says what it buys.
+triangles, 96 MiB, everything lies in the world. The limit is one number, and it says what it buys. (Two days later we asked the same question once more, for the other side of the limit. There the table buys nothing at all, and is gone: [Lighter triangles](05-lighter-triangles.md).)
 
 **What stands behind walls.** The rasterizer takes every triangle in the camera's view, moves its corners, and finds out only then that a wall was in front.
 [Skipping what is out of view](../02-real-scenes/09-view-culling.md) does not help: with 64 lanes, 23 181 objects with 11.6 million triangles are in view, and we draw them twice, first for the depth

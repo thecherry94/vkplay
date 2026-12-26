@@ -100,7 +100,7 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
         {"animation", {0, 1e6f}, "which one of the file plays, counted from 0; else all of them", &s.animation},
         {"people", kYesNo, "whoever people.txt beside the model puts into the streets", &s.people},
         {"copies", {1, 1 << 20}, "the model so many times beside each other", &s.copies},
-        {"share_triangles", {0, 3}, "in one piece for rays: 0 each object its own, 1 repeated ones once, 2 all once, 3 like 1 if there are many", &s.share_triangles},
+        {"share_triangles", {0, 3}, "in one piece for rays: 0 each object its own, 1 repeated ones once, 2 all once, 3 like 0, but none at all if they are more than a million", &s.share_triangles},
         {"compress_textures", kYesNo, "they take a quarter of the memory or less then", &s.compress_textures},
         {"impatient", kYesNo, "show new textures before they are compressed; if not said: in a window", &s.impatient},
 

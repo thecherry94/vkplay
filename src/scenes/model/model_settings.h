@@ -106,7 +106,7 @@ struct ModelSettings {
     // Only before the scene is created: how it is made.
     bool compress_textures = true;
     std::optional<bool> impatient;             // show new textures before they are compressed; if nobody has said, only in a window
-    ShareTriangles share_triangles = ShareTriangles::IfMany;
+    ShareTriangles share_triangles = ShareTriangles::IfFew;
     bool people = false;                       // whoever people.txt beside the model puts into the streets
     uint32_t copies = 1;                       // the model so many times beside each other
     uint32_t animation = kAllAnimations;       // which of the file's plays; decided when it is loaded

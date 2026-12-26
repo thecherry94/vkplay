@@ -3,9 +3,10 @@
 // Read by shaders/compact.slang. No GPU involved.
 // The fastest is a triangle that lies in its place in the world already. But then
 // each copy of a thing needs its own, and a town out of one street 64 times as many.
-// So if that would be much, what is placed more than once is kept once, as it is in the
-// file, and the shader reads the object's matrix as well. The same goes for things
-// that move: they have no lasting place in the world.
+// Things that move have no lasting place in the world: they are kept once, as they are in the
+// file, and the shader reads the object's matrix as well. The same can be done with things that are placed more than once.
+// But where there are so many triangles that it would pay, none of all this made paths faster on the card we have measured. There large
+// scenes do without: rays ask the vertices, and up to a quarter of the scene's memory is free (compact_wanted).
 // Of what a skin or the wind bends nothing is kept: its triangles are others in every frame, and only its vertices know them.
 #pragma once
 
@@ -36,18 +37,22 @@ enum class ShareTriangles {
     Never,          // each object has its own, in the world
     Repeated,       // those of which there are several
     Always,
-    IfMany,         // Repeated, but Never as long as that takes no more than kMostInTheWorld
+    IfFew,          // Never; with more than kMostInTheWorld no table at all, or Repeated where compact_wanted still wants one
 };
-// 96 MiB. Paths take 9 % longer in the night lane and 4 % in the dyer's court if repeated
-// things are kept once (RTX 3080, 2026-12-24), so where memory is no matter they are not.
+// 96 MiB. Below it, paths take 9 % longer in the night lane and 4 % in the dyer's court if repeated things are kept once (RTX 3080, 2026-12-24).
+// Above it, on the same card two days later: with the table and without it, paths take 2.02 and 2.03 ms in the open land (306 MiB), 2.32 and 2.31 in the
+// town with its people (99 MiB).
 constexpr uint64_t kMostInTheWorld = 1u << 20;
 
 constexpr uint64_t kMaxCompactTriangles = 1u << 23;    // 768 MiB
 
+// Whether a scene shall have them at all. rays_before_ada: Gpu's. On Ada the table took 28 % off the paths in Sponza, on the RTX 3080 5 %, and nobody has
+// measured large scenes there. So all but the older cards keep it until somebody has: tools/measure/passes.py with share_triangles=1 against fast_triangles=0.
+bool compact_wanted(const ModelData& data, ShareTriangles share, bool rays_before_ada);
 // Whether CompactTriangles::placed will be set, without making them.
-bool compact_will_be_placed(const ModelData& data, ShareTriangles share = ShareTriangles::IfMany);
+bool compact_will_be_placed(const ModelData& data, ShareTriangles share = ShareTriangles::IfFew);
 // Logs the reason and returns false if there are too many.
-bool compact_triangles(const ModelData& data, CompactTriangles& out, ShareTriangles share = ShareTriangles::IfMany, uint32_t mistake = 0);
+bool compact_triangles(const ModelData& data, CompactTriangles& out, ShareTriangles share = ShareTriangles::IfFew, uint32_t mistake = 0);
 // A deliberate mistake (--set break=165): what bends is taken as it was loaded.
 constexpr uint32_t kBreakUnbent = 165;
 

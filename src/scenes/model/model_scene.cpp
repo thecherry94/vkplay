@@ -82,7 +82,7 @@ constexpr struct {
     {"reference", 0},
     {"fast", kFast},
     {"fast without bands", kFast & ~kBandsTogether},
-    {"fast without triangles", kFast & ~kCompactHits},   // and so without cones, which need them
+    {"fast without triangles", kFast & ~kCompactHits},
     {"fast without cones", kFast & ~kTextureCones},
     {"fast without small groups", kFast & ~kSmallGroups},
     {"fast with roulette", kFast | kEarlyRoulette},
@@ -111,7 +111,7 @@ private:
     // ---- From the file to the first picture
     bool create_all(Gpu& gpu, const SceneInit& init);
     bool create_passes(Gpu& gpu, VkFormat target, const std::filesystem::path& file);
-    void guess_shaders(bool flames);
+    void guess_shaders(bool flames, bool in_one_piece);
     void take_ages(Gpu& gpu, const AgesFound& found, size_t instances);
     bool create_for_rays(Gpu& gpu);
 
@@ -299,8 +299,10 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     pane_shapes_ = pane_shapes(data);
     // Flames light the scene if they burn from the start.
     const std::vector<LightTriangle> flames = burns() ? flame_lamps(air_.particles.lines, -1) : std::vector<LightTriangle>();
-    opening_begin(opening, flames, settings_.sweep || (fast() & kCompactHits) != 0, settings_);
-    if (realtime()) guess_shaders(!flames.empty());
+    const bool asked = settings_.sweep || (fast() & kCompactHits) != 0, in_one_piece = asked && (settings_.sweep || compact_wanted(data, settings_.share_triangles, gpu.rays_before_ada));
+    if (asked && !in_one_piece) log_info("more than {} triangles stand in the scene: none is kept in one piece, rays ask the vertices (--set share_triangles=1 keeps them)", kMostInTheWorld);
+    opening_begin(opening, flames, in_one_piece, settings_);
+    if (realtime()) guess_shaders(!flames.empty(), in_one_piece);
 
     // Entry 0 is white: a material without a texture multiplies by 1.
     const uint8_t white[4] = {255, 255, 255, 255};
@@ -342,12 +344,12 @@ bool ModelScene::create_passes(Gpu& gpu, VkFormat target, const std::filesystem:
 
 // book-begin: guess
 // The paths' shaders are the largest. Which variant the first frame will ask for can be told already.
-void ModelScene::guess_shaders(bool flames)
+void ModelScene::guess_shaders(bool flames, bool in_one_piece)
 {
     const ModelData& data = opening_->data;
     const bool moves = data.moving_instances + data.swaying_instances > 0, travels = data.travelling_instances > 0;
     const bool lamps = flames || std::ranges::any_of(data.instances, [&](const Instance& i) { return light_glows(data.materials[data.primitives[i.primitive].material]); });
-    PathScene scene = {.triangles = 1, .first_triangles = 1, .shared_triangles = compact_will_be_placed(data, settings_.share_triangles), .deforms = !data.skins.empty() || std::ranges::any_of(data.meshes, [](const MeshRange& m) { return m.windy != Windy::No; }),
+    PathScene scene = {.triangles = in_one_piece, .first_triangles = in_one_piece, .shared_triangles = compact_will_be_placed(data, settings_.share_triangles), .deforms = !data.skins.empty() || std::ranges::any_of(data.meshes, [](const MeshRange& m) { return m.windy != Windy::No; }),
                        .clear = clear_, .leaves = leaves_, .panes = panes_, .moves = moves};
     scene.rain.wet = settings_.mistake == kBreakGuessesDry ? 0.0f : settings_.wet >= 0.0f ? settings_.wet : settings_.rain;
     scene.age = {.things = old_ ? 1u : 0u, .much = settings_.age};

@@ -43,9 +43,7 @@ void fast_part(ModelSettings& s, const PanelFacts& facts)
     for (const FastSwitch& f : kFastSwitches) {
         if (!(here & f.feature)) continue;
         bool checked = (on & f.feature) != 0;
-        ImGui::BeginDisabled(f.feature == kTextureCones && !(on & kCompactHits));
         if (ImGui::Checkbox(f.label, &checked)) fast_set(s.fast, f.setting, checked ? 1.0f : 0.0f);
-        ImGui::EndDisabled();
     }
     ImGui::TextDisabled("opacity micromaps: %s", facts.micromaps ? "built" : "none");
     ImGui::Unindent();

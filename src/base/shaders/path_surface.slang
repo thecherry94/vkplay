@@ -1,6 +1,6 @@
 // What a path has to know about the place where it hit something, worked out
-// in two ways: surface_at as the reference does it, compact_surface from
-// triangles in one piece and with coarser textures (base/fast_paths.h). Both
+// in two ways: from an object, its indices and its vertices (surface_at, and surface_in_cone with coarser
+// textures), or from triangles in one piece (compact_surface; base/fast_paths.h). Both
 // must agree. Whoever imports this binds the texture table as set 0.
 module path_surface;
 
@@ -55,6 +55,12 @@ WetPlace wet_place(Material m, float2 uv, float density, float3 position, float3
 public static const uint kDry = 0, kWetOnAverage = 1, kWetCloseBy = 2;
 public PathSurface surface_at(SceneRef scene, Hit hit, float3 direction, uint wet = kDry)
 {
+    Cone none = {};
+    return surface_in_cone(scene, hit, float3(0), direction, false, none, wet);
+}
+// With `cones` textures are only as fine as the path is thin; without, `origin` and `cone` do not matter.
+public PathSurface surface_in_cone(SceneRef scene, Hit hit, float3 origin, float3 direction, bool cones, inout Cone cone, uint wet)
+{
     const Instance instance = load_instance(scene.instances + hit.instance);
     const float3 weights = float3(1 - hit.bary.x - hit.bary.y, hit.bary);
     float3 corners[3];
@@ -80,32 +86,38 @@ public PathSurface surface_at(SceneRef scene, Hit hit, float3 direction, uint we
 
     const Material m = load_material(scene.materials + instance.geometry.z);
     float3 n = normalize(normal);
+    float density = 0, level = -100;
+    if (cones || wet == kWetCloseBy) {
+        const float2 u1 = corner_uv[1] - corner_uv[0], u2 = corner_uv[2] - corner_uv[0];
+        density = 0.5 * log2(max(abs(u1.x * u2.y - u1.y * u2.x), 1e-20) / max(sqrt(length2), 1e-20));
+    }
+    if (cones) level = cone_reaches(cone, distance(p.position, origin), density, dot(p.geometric_normal, direction));
+    const uint sizes = m.more.y;
     p.wet = {};
     p.wet.porosity = m.porosity;
     if (wet == kWetOnAverage) p.wet = plain_place(m, p.position, hit.front ? n : -n);
     if (wet == kWetCloseBy) {
-        const float2 u1 = corner_uv[1] - corner_uv[0], u2 = corner_uv[2] - corner_uv[0];
-        const float density = 0.5 * log2(max(abs(u1.x * u2.y - u1.y * u2.x), 1e-20) / max(sqrt(length2), 1e-20));
         const float3 facing = hit.front ? n : -n;
         const uint flags = instance.geometry.w;
         const Home home = (flags & kBends) != 0 ? home_in_texture(uv, density, tangent, bitangent, facing) : (flags & kMoves) != 0 ? home_in_object(instance, p.position) : home_in_world(p.position);
         p.wet = wet_place(m, uv, density, p.position, facing, home);
+        if (cones) p.wet.footprint = cone.width;
     }
     if (m.textures.z != 0) {
-        float3 t = normal_from_map(sample_finest(m.textures.z, uv).xy);
+        float3 t = normal_from_map(sample_level(m.textures.z, uv, cones ? cone_level(level, sizes, 2) : 0).xy);
         t.xy *= m.params.y;
         n = normalize(normalize(tangent) * t.x + normalize(bitangent) * t.y + n * t.z);
     }
     if (!hit.front) n = -n;     // every surface has two sides for light; only the camera looks through some
     n = seen_normal(n, -direction, p.geometric_normal);
-    const float4 metal_rough = sample_finest(m.textures.y, uv);
-    p.surface.base_color = m.base_color.rgb * sample_finest(m.textures.x, uv).rgb;
+    const float4 metal_rough = sample_level(m.textures.y, uv, cones ? cone_level(level, sizes, 1) : 0);
+    p.surface.base_color = m.base_color.rgb * sample_level(m.textures.x, uv, cones ? cone_level(level, sizes, 0) : 0).rgb;
     p.surface.metallic = saturate(m.emissive_metallic.a * metal_rough.b);
     p.surface.roughness = saturate(m.params.x * metal_rough.g);
     p.surface.n = n;
     p.surface.finish = m.finish;
     p.leaf = m.leaf;
-    p.emission = m.emissive_metallic.rgb * sample_finest(m.more.x, uv).rgb;
+    p.emission = m.emissive_metallic.rgb * sample_level(m.more.x, uv, cones ? cone_level(level, sizes, 3) : 0).rgb;
     return p;
 }
 // book-end: hit-surface
@@ -144,9 +156,16 @@ public void rain_on_later(inout PathSurface p, Rain rain, float3 direction, bool
 // (Akenine-Moeller et al., "Improved Shader and Texture Level of Detail Using
 // Ray Cones", 2021.)
 public struct Cone {
-    public float width;         // where the ray starts, in metres; compact_surface moves it on to the hit
+    public float width;         // where the ray starts, in metres; surface_in_cone and compact_surface move it on to the hit
     public float spread;        // how much it grows per metre; add cone_from at each bounce
 };
+// Goes on to a hit `away` metres from there. Returns the level of a texture of one texel, for cone_level, that is as coarse as the cone is
+// wide. density: how finely the texture lies on the triangle; slant: the cosine between the two.
+float cone_reaches(inout Cone cone, float away, float density, float slant)
+{
+    cone.width += cone.spread * away;
+    return density + log2(max(cone.width, 1e-9) / max(abs(slant), 0.1));
+}
 
 // A direction chosen with density `pdf` stands for a solid angle of about
 // 1 / pdf. Claiming all of it would blur away what light depends on; a
@@ -185,10 +204,7 @@ public PathSurface compact_surface(SceneRef scene, CompactTriangle* triangles, u
 
     const Material m = load_material(scene.materials + c.material);
     float level = -100;
-    if (cones) {
-        cone.width += cone.spread * distance(c.position, origin);
-        level = c.density + log2(max(cone.width, 1e-9) / max(abs(dot(p.geometric_normal, direction)), 0.1));
-    }
+    if (cones) level = cone_reaches(cone, distance(c.position, origin), c.density, dot(p.geometric_normal, direction));
     const uint sizes = m.more.y;
 
     float3 n = normalize(c.normal);
