@@ -4,6 +4,7 @@
 // follows its numbers without asking.
 #pragma once
 
+#include "base/free_lamps.h"
 #include "base/buffer.h"
 #include "base/model_data.h"
 
@@ -141,8 +142,9 @@ struct LightListRef {
     VkDeviceAddress regions = 0;           // LightRegionsRef; 0: the same table everywhere
     uint32_t by_region = 0;                // 1: `regions` is there; 2: and the fog asks them, too (light_regions_use)
     float noticed = 0;                     // light_noticed: where lamps bring less than this, real-time paths ask for one only now and then. 0: always
+    FreeLampsRef free;                     // those that travel, change and vanish: not in the list, and nothing of the above is about them
 };
-static_assert(sizeof(LightListRef) == 48);
+static_assert(sizeof(LightListRef) == 96);
 constexpr uint32_t kMaxLightCandidates = 32;   // MAX_LIGHT_CANDIDATES in lights.slang
 
 // book-begin: noticed

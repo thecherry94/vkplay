@@ -51,7 +51,8 @@ enum FastFeature : uint32_t {
     kLeavesInShader = 1 << 19,    // there are leaves that light goes through, perhaps also things without a skin (shaders/leaves.slang)
     kBareInShader = 1 << 20,      // there are things without a skin that mirrors, such as hair, but no leaves. Only in real time: the others take the one above
     kAgedInShader = 1 << 21,      // there are things that look used (shaders/aged.slang)
-    kLastFeature = kAgedInShader,
+    kFreeInShader = 1 << 22,      // there are lamps that travel, change and vanish (shaders/free_lamps.slang)
+    kLastFeature = kFreeInShader,
 
     kAllFast = 255 | kOneLamp,
     // What `fast` stands for in the path tracer that adds up samples: there
@@ -62,7 +63,7 @@ static_assert(kLastFeature < 1 << 24, "the frame's data carry them in a float, w
 // What pathfast.slang does; the others need no other shader.
 constexpr uint32_t kFastInShader = kCompactHits | kTextureCones | kEarlyRoulette | kSmallGroups | kMovingHits | kDeformingHits;
 // And what it is told of the scene. Other bits would only make a second pipeline that does the same.
-constexpr uint32_t kSceneInPathfast = kLampsInShader | kWetInShader | kAgedInShader | kPanesInShader | kLeavesInShader | kClearInShader;
+constexpr uint32_t kSceneInPathfast = kLampsInShader | kWetInShader | kAgedInShader | kPanesInShader | kLeavesInShader | kClearInShader | kFreeInShader;
 // What realtime_paths.slang does. The other path tracers have nothing to share.
 constexpr uint32_t kFastInRealtime = kFastInShader | kOneLaterRay | kOneVisibleRay | kOneLamp;
 // What `fast` stands for there, judged by films (tools/films): behind a filter

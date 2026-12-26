@@ -118,6 +118,9 @@ ParseResult parse_options(std::span<const char* const> args)
         } else if (arg == "--environment") {
             if (!value(v)) return result;
             o.environment = v;
+        } else if (arg == "--lamps") {
+            if (!value(v)) return result;
+            o.lamps = v;
         } else if (arg == "--set") {
             if (!value(v)) return result;
             const size_t equals = v.find('=');
@@ -221,6 +224,7 @@ const char* usage_text()
            "  --model <file>       show this glTF file (.gltf or .glb), or several placed by a world.txt; implies --scene model\n"
            "  --environment <file> photograph of the surroundings (.hdr, 2:1) that lights the scene in\n"
            "                       the path tracer (--set renderer=1); without it, a computed sky\n"
+           "  --lamps <file>       lamps that travel, change, appear and vanish, by a script (base/lamp_script.h)\n"
            "  --set <name>=<value> change a scene's setting; may be repeated. Those of the scene\n"
            "                       'model' are listed below. <name>=<value>@<frame>: from that frame\n"
            "                       on, as if somebody used the panel\n"

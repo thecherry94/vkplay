@@ -23,6 +23,7 @@ struct SceneInit {
     std::filesystem::path textures;                 // --textures: where compressed textures are kept; empty: where they always are
     std::filesystem::path model;                    // --model; empty if not given
     std::filesystem::path environment;              // --environment: photograph (.hdr) that lights the scene; or empty
+    std::filesystem::path lamps;                    // --lamps: a script of lamps that come and go; or empty
     // Somebody sits in front of it. Otherwise it is a screenshot, a benchmark
     // or a script, whose results must not depend on what is comfortable.
     bool interactive = false;

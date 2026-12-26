@@ -11,6 +11,7 @@ import cloud_shade;
 import compact;
 import environment;
 import glass;
+import free_lamps;
 import gbuffer;         // ViewRays only: the G-buffer itself is not bound
 __exported import leaves;
 __exported import path_surface;
@@ -198,6 +199,20 @@ float lamp_weight(LightListRef lights, Hit hit, PathSurface p, float3 origin, fl
 }
 // book-end: lamps
 
+// Light from the lamps that travel and vanish. No bounce can hit one of them, so all of it comes from here.
+float3 free_lamp_light(PathFrame f, PathSurface p, float3 v, float3 origin, inout Random random, inout uint gave_up)
+{
+    float counts;
+    const uint number = free_any(f.lights.free, p.surface, v, origin, f.options.z, random, counts);
+    const float2 u = float2(random_next(random), random_next(random));
+    if (number == NO_FREE_LAMP) return 0;
+    const FreePoint at = free_point(f.lights.free.lamps[number], origin, u, f.options.z);
+    const float cosine = dot(p.surface.n, at.direction);
+    if (!(cosine > 0) || dot(p.geometric_normal, at.direction) <= 0 || !any(at.light > 0)) return 0;
+    const float3 share = light_through(world, f.scene, origin, at.ray, 0, 1, f.options.z, gave_up);
+    return brdf(p.surface, v, at.direction) * at.light * (cosine * counts) * share;
+}
+
 // book-begin: next-thing
 // The next thing in a path's way. At a pane chance decides: as often as the
 // pane mirrors, the path is thrown back there, and else it goes on as if
@@ -370,6 +385,7 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
         const bool in_water = has_pool(f) && any(medium < 1) && in_pool(f.water, p.position.xz) && p.position.y < f.water.level.x;
         light += through * direct_light(f, p, v, origin, random, gave_up, in_water);
         if (f.lights.candidates > 0) light += through * lamp_light(f, p, v, origin, random, gave_up);
+        if (f.lights.free.count > 0) light += through * free_lamp_light(f, p, v, origin, random, gave_up);
 
         // book-begin: bounce
         Surface s = p.surface;

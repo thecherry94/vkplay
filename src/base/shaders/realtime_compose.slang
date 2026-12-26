@@ -37,6 +37,8 @@ struct ComposePush {
 // Thin glass: what light passes it, and in alpha how much it mirrors.
 [[vk::binding(23, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> pane_image;
 bool clear_here(RealtimeFrame* f, uint2 pixel) { return (uint(f->paths.limits.y) & kClearInShader) != 0 && read_mark(lit[pixel].a).kind == kClearBody; }
+// What lamps that travel and vanish add, material included (free_light.slang).
+[[vk::binding(30, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> free_image;
 float4 pane_here(RealtimeFrame* f, uint2 pixel) { return (uint(f->paths.limits.y) & kPanesInShader) != 0 ? pane_image[pixel] : float4(0); }
 // Where there is none, the image holds the colour that other panes give the sun here.
 float3 sun_tint(float4 pane) { return pane.a > 0 || all(pane.rgb == 0) ? float3(1) : pane.rgb; }
@@ -266,6 +268,7 @@ void cs_compose(uint3 id : SV_DispatchThreadID)
         float3 back = v;
         if (leaf.share > 0) leaf_side(g.surface, g.geometric_normal, back, leaf, dot(g.geometric_normal, l) < 0);       // the side that the sun is on
         light += brdf(g.surface, back, l) * sunlight_on(f->paths.shade, sun_light.rgb, g.position) * (saturate(dot(g.surface.n, l)) * visible * (f->paths.options.z == kSunByPathToo ? 2 : 1)) * sun_tint(pane);
+        if (f->paths.lights.free.count > 0) light += free_image[pixel].rgb;
         light = in_air(f, g, light);
         if (pane.a > 0) light = through_pane(f, pixel, pane, light);
         if (f->show.x != 0) light = single_part(f->show.x, pixel, diffuse.rgb, specular, visible);

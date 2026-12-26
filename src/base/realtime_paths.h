@@ -84,6 +84,7 @@ struct LightSignals {
     // R16G16B16A16_SFLOAT, as the other.
     GpuImage lost_light;        // rgb: of the diffuse and the specular light together, each as much as the material makes of it
     GpuImage whole_light;       // rgb: what diffuse_light and specular_light hold, put together in the same way
+    GpuImage free_light;        // rgb: what lamps that travel and vanish bring to the surface, as it comes back from it (free_light.slang). Written only while there are some
     GpuImage shadow_way;        // xy: where that shadow was a frame ago, in pixels from here; z: metres to the thing that casts it, or 0
 };
 constexpr float kSkyDistance = 60000.0f;   // SKY_DISTANCE in realtime_paths.slang
@@ -93,6 +94,7 @@ struct RealtimeSettings {
     uint32_t bounces = 3;           // surfaces a path touches at most, the visible one included
     uint32_t more_for_metal = 5;    // and so many more if it goes from metal to metal at once; at most kMaxMoreForMetal
     bool sky_ray = true;            // from the visible surface, one ray to a bright part of the sky
+    bool free_lamps = false;        // there are lamps that travel and vanish: a ray more from each surface
     bool panes = false;             // there is thin glass in the scene (cs_find_panes, cs_panes)
     bool mirrors = true;            // look through smooth surfaces (cs_mirrors)
     uint32_t mirror_blur = 16;      // looks aside per pixel for what the surface's tiny facets add; 0: exact mirrors
@@ -119,7 +121,7 @@ constexpr uint32_t kMaxMoreForMetal = 8;       // MOST_MORE_FOR_METAL there
 // two shaders have to look with a ray of their own.
 constexpr uint32_t realtime_rays(const RealtimeSettings& s)
 {
-    return (2 + lamp_rays(s.light_candidates) + s.bounces + (s.bounces - 1) * ((s.later_sky_rays ? 2 : 1) + lamp_rays(s.later_candidates))) *
+    return (2 + lamp_rays(s.light_candidates) + s.bounces + (s.bounces - 1) * ((s.later_sky_rays ? 2 : 1) + lamp_rays(s.later_candidates)) + (s.free_lamps ? s.bounces + 1 : 0)) *
                (s.mirrors || s.panes ? 2 : 1) + (s.panes ? 2 : 0);
 }
 // Pieces of path per pixel in one dispatch, counted as more where lamps are
@@ -129,6 +131,7 @@ constexpr uint32_t realtime_segments(const RealtimeSettings& s)
 {
     RealtimeSettings plain = s;
     plain.light_candidates = plain.later_candidates = 0;
+    plain.free_lamps = false;
     const uint32_t usual = realtime_rays(plain);
     return (path_segments(s.bounces + s.more_for_metal) * realtime_rays(s) + usual - 1) / usual;
 }
@@ -158,15 +161,26 @@ struct OpenSkyShaders {
     bool ready = false;                     // asked for no more; one that could not be made stays 0
 };
 
+// The shaders of one choice of features.
+struct TraceShaders {
+    VkPipeline paths = VK_NULL_HANDLE, mirrors = VK_NULL_HANDLE, find_panes = VK_NULL_HANDLE, panes = VK_NULL_HANDLE, clear = VK_NULL_HANDLE, pool = VK_NULL_HANDLE;
+};
+// Likewise wanted in the middle of a run: when somebody switches a torch on. Until they are there the lamp lights what one sees (free_light.slang), and no light
+// of it bounces.
+struct SoonShaders {
+    TraceShaders shaders;
+    std::future<bool> making;
+};
+
 struct RealtimePaths {
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
-    std::map<uint32_t, VkPipeline> trace;  // by what is on of FastFeature; created when first asked for, 0 at once
+    std::map<uint32_t, TraceShaders> trace;  // by what is on of FastFeature; created when first asked for, 0 at once. The panes' only with kPanesInShader, those for glass and water with kClearInShader
     std::map<uint32_t, OpenSkyShaders> open_sky;                 // by the features of today's shader
+    std::map<uint32_t, SoonShaders> soon;                        // those with free lamps, while they are being made
     bool two_shaders = false;                                    // in the frame before
     bool patient = true;                                         // wait for them, so that every run has the same pictures. A window does not
-    std::map<uint32_t, VkPipeline> mirrors, find_panes, panes;   // the last two only with kPanesInShader
-    std::map<uint32_t, VkPipeline> clear, pool;                  // only with kClearInShader; the second for the pool alone
+    std::map<uint32_t, VkPipeline> free_light;                   // by those features that it asks for
     VkPipeline compose = VK_NULL_HANDLE;
     VkPipeline first_mirrors = VK_NULL_HANDLE, shrink_mirrors = VK_NULL_HANDLE;
     VkSampler between = VK_NULL_HANDLE;

@@ -143,6 +143,7 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
         const bool in_water = clear && has_pool(*f) && any(medium < 1) && in_pool(f->water, p.position.xz) && p.position.y < f->water.level.x;
         light += through * direct_light(*f, p, v, origin, random, gave_up, in_water);
         if (has(f, kLampsInShader)) light += through * lamp_light(*f, p, v, origin, random, gave_up);
+        if (has(f, kFreeInShader)) light += through * free_lamp_light(*f, p, v, origin, random, gave_up);
 
         Surface s = p.surface;
         if (mistake == kColorlessBounce) s.base_color = 1;

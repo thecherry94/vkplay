@@ -1,0 +1,46 @@
+# Lamps that travel, change, appear and vanish (base/free_lamps.h), in a room that nothing else lights. Whether the right lamps are chosen, and what each
+# counts for, is asked without any picture by free_lamps_on_cpu; here all passes together are held against the reference, which looks at every lamp.
+# Included after realtime_tests.cmake.
+set(FREE_ROOM ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf 0,1.5,3.5,0,0)
+set(FREE_DARK --size 96x54 --set sky=0 --set sun_strength=0)
+
+# free_same(<test> <verdict: ok or WRONG> <picture> <truth> <fixtures...>)
+function(free_same test verdict picture truth)
+    add_test(NAME ${test} COMMAND compare_light ${TEST_OUT}/${picture}.pfm ${TEST_OUT}/${truth}.pfm --exposure -1 --at-most 3 --mean-within 0.01)
+    set_tests_properties(${test} PROPERTIES FIXTURES_REQUIRED "${ARGN}" PASS_REGULAR_EXPRESSION "light ${verdict}")
+endfunction()
+
+list(GET FREE_ROOM 0 free_model)
+list(GET FREE_ROOM 1 free_pose)
+foreach(which few many)
+    set(lamps --lamps ${CMAKE_SOURCE_DIR}/tests/lamps/${which}.txt)
+    foreach(fast 0 1)
+        add_test(NAME path_cpu_free_${which}_${fast} COMMAND path_on_cpu ${FREE_ROOM} ${TEST_OUT}/path_cpu_free_${which}_${fast}.pfm ${FREE_DARK} ${lamps}
+            --set samples=512 --set bounces=8 --set time=1 --set fast=${fast})
+        set_tests_properties(path_cpu_free_${which}_${fast} PROPERTIES FIXTURES_SETUP path_cpu_free_${which}_${fast} PROCESSORS 4 TIMEOUT 600)
+        vkplay_run_test(path_gpu_free_${which}_${fast} CODE 0 REGEX "0 paths dropped" ARGS --model ${free_model} --validate --camera ${free_pose} ${FREE_DARK} ${lamps} --set renderer=1
+            --set samples=1024 --set bounces=8 --set time=1 --set fast=${fast} --screenshot ${TEST_OUT}/path_gpu_free_${which}_${fast}.pfm)
+        set_tests_properties(path_gpu_free_${which}_${fast} PROPERTIES FIXTURES_SETUP path_gpu_free_${which}_${fast} RUN_SERIAL ON TIMEOUT 120)
+    endforeach()
+    free_same(path_cpu_free_${which}_fast_as_reference ok path_cpu_free_${which}_1 path_cpu_free_${which}_0 "path_cpu_free_${which}_0;path_cpu_free_${which}_1")
+    foreach(fast 0 1)
+        free_same(path_gpu_free_${which}_${fast}_as_on_cpu ok path_gpu_free_${which}_${fast} path_cpu_free_${which}_0 "path_cpu_free_${which}_0;path_gpu_free_${which}_${fast}")
+    endforeach()
+    foreach(mistake 0 963 964)
+        set(name free_${which})
+        set(verdict ok)
+        if(mistake GREATER 0)
+            set(name free_${which}_break_${mistake})
+            set(verdict WRONG)
+        endif()
+        set(settings ${FREE_DARK} ${lamps} --set rt_sum=1 --set rt_bounces=8 --set rt_metal_bounces=0 --set time=1 --set break=${mistake})
+        add_test(NAME realtime_cpu_${name} COMMAND realtime_on_cpu ${FREE_ROOM} ${settings} --exact 1 --frames 384 --out ${TEST_OUT}/realtime_cpu_${name}.pfm)
+        set_tests_properties(realtime_cpu_${name} PROPERTIES FIXTURES_SETUP realtime_cpu_${name} PROCESSORS 8 TIMEOUT 900)
+        vkplay_run_test(realtime_gpu_${name} CODE 0 ARGS --model ${free_model} --camera ${free_pose} --validate --set renderer=2 ${settings} --set samples=1024
+            --screenshot ${TEST_OUT}/realtime_gpu_${name}.pfm)
+        set_tests_properties(realtime_gpu_${name} PROPERTIES FIXTURES_SETUP realtime_gpu_${name} RUN_SERIAL ON TIMEOUT 120)
+        foreach(device cpu gpu)
+            free_same(realtime_${device}_${name}_as_reference ${verdict} realtime_${device}_${name} path_cpu_free_${which}_0 "realtime_${device}_${name};path_cpu_free_${which}_0")
+        endforeach()
+    endforeach()
+endforeach()

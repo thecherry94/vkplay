@@ -15,7 +15,7 @@ namespace {
 
 // Offsets as slangc lays RainFrame out behind an address.
 static_assert(offsetof(RainFrame, grid) == 128 && offsetof(RainFrame, vertices) == 176 && offsetof(RainFrame, stored) == 208 &&
-              offsetof(RainFrame, environment) == 216 && offsetof(RainFrame, lights) == 272 && offsetof(RainFrame, rain) == 320 && offsetof(RainFrame, rows) == 368 && offsetof(RainFrame, splashes) == 376 && offsetof(RainFrame, drip_rows) == 400 && offsetof(RainFrame, leans) == 408 && sizeof(RainFrame) == 416);
+              offsetof(RainFrame, environment) == 216 && offsetof(RainFrame, lights) == 272 && offsetof(RainFrame, rain) == 368 && offsetof(RainFrame, rows) == 416 && offsetof(RainFrame, splashes) == 424 && offsetof(RainFrame, drip_rows) == 448 && offsetof(RainFrame, leans) == 456 && sizeof(RainFrame) == 464);
 static_assert(kRainCellCount * kRainTries * 3 <= kMaxPathSegmentsPerDispatch);
 static_assert(offsetof(RingsFrame, drawn) == 96 && offsetof(RingsFrame, rain) == 192 && offsetof(RingsFrame, work) == 240 && offsetof(RingsFrame, distance_in_x) == 264 && sizeof(RingsFrame) == 272);
 constexpr uint32_t kWorld = 6;              // binding in rain.slang

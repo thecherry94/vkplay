@@ -4,6 +4,7 @@
 // see lamp_light in pathtrace.slang.
 module lights;
 
+import free_lamps;
 import path_surface;
 import pbr;
 import random;
@@ -53,6 +54,7 @@ public struct LightListRef {
     public LightRegions* regions;   // or null: the same table everywhere
     public uint by_region;          // 1: there are regions (asking the address would take 64-bit integers). 2: so many lamps that the fog asks them, too
     public float noticed;       // light that nobody would miss; 0: ask always
+    public FreeLampsRef free;   // lamps that travel, change and vanish (free_lamps.slang); not among those above
 };
 static const uint kVaries = 1, kOneSided = 2, kLightMirrored = 4, kUnseen = 8;
 static const uint kNoLight = 0xffffffff;

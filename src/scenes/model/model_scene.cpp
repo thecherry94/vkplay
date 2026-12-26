@@ -25,6 +25,7 @@
 #include "base/gbuffer.h"
 #include "base/hdr_readback.h"
 #include "base/light_list.h"
+#include "base/lamp_script.h"
 #include "base/local_tone.h"
 #include "base/log.h"
 #include "base/model.h"
@@ -227,7 +228,12 @@ private:
     double clock_ = 0.0;                      // seconds since the start of the animation
     bool clock_runs_ = false;                 // something moved in the previous frame: things, or steam
 
+    // Lamps that travel, change, appear and vanish.
+    FreeLamps free_lamps_;
+    LampScript lamp_script_;                  // --lamps
+
     // The passes, in the order of a frame.
+    FreeLampsPass free_pass_;
     WorldRays world_rays_;                    // questions of the program, such as where a walker's ground is
     Raster raster_;
     GBufferRays gbuffer_rays_;
@@ -285,6 +291,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     WorldFile world;                      // empty: a model by itself
     if (!opening_find(init.model, init.assets, file, world)) return false;
     sky_.photograph = init.environment;
+    if (!init.lamps.empty() && !read_lamp_script(init.lamps, lamp_script_)) return false;
     if (settings_.night && !sky_.photograph.empty()) log_info("night=1 is ignored: the photograph is the surroundings");
     if (settings_.time_of_day >= 0.0f && !sky_.photograph.empty()) log_info("time_of_day is ignored: the photograph is the surroundings");
     opening_ = std::make_unique<Opening>(gpu, init.tell);
@@ -594,7 +601,7 @@ void ModelScene::advance_clock(float dt)
     // The first frame with something to see on it shows the clock's start.
     if (held) clock_ = settings_.hold;
     else if (clock_runs_) clock_ += static_cast<double>(dt) * static_cast<double>(settings_.speed);
-    clock_runs_ = moves() || steams(air_, settings_) || rains() || burns() || waves();
+    clock_runs_ = !lamp_script_.lamps.empty() || moves() || steams(air_, settings_) || rains() || burns() || waves();
     if (held || since_cut_ == 0 || !(rings || waves())) return;
     realtime_.in_sum = 0;               // no two frames have the same rings, or the same waves
     reference_restarts(rings ? "rings spread" : "water moves");
@@ -703,6 +710,18 @@ ThisFrame ModelScene::this_frame(const SceneFrame& output, VkAccelerationStructu
     // mirrored things are; elsewhere they are a matter of the surfaces.
     now.rings_after = now.air_shows && rains() && settings_.rings == 1 && now.mirrors.image;
     now.scene = path_scene(tlas, frame, now.rings_after);
+    const uint32_t lamps_before = free_lamps_.version;
+    lamp_script_play(lamp_script_, clock_, output.view, free_lamps_);
+    if (free_lamps_.version != lamps_before) {
+        realtime_.in_sum = 0;
+        if (since_cut_ > 0) reference_restarts("a lamp changes");
+    }
+    now.scene.version += free_lamps_.version;
+    if (!free_lamps_.lamps.empty()) {
+        const uint32_t timer = gpu_timer_begin(output.timers, output.cmd, "free lamps");
+        now.scene.lights.free = free_lamps_draw(*gpu_, free_pass_, output.cmd, output.slot, free_lamps_, output.camera_position, now.mistake);
+        gpu_timer_end(output.timers, output.cmd, timer);
+    }
     if (pool_) now.scene.water = stir_water(now);
     const glm::vec4 sun = now.scene.shade.light.w > 0.0f ? now.scene.shade.light : now.light.sun_light;       // as in cloud_shade.slang
     now.sun_shines = std::max({sun.x, sun.y, sun.z}) > 0.0f;
@@ -1196,6 +1215,7 @@ void ModelScene::destroy(Gpu& gpu)
     image_destroy(gpu, hdr_);
     gbuffer_destroy(gpu, gbuffer_);
     gbuffer_rays_destroy(gpu, gbuffer_rays_);
+    free_lamps_destroy(gpu, free_pass_);
     world_rays_destroy(gpu, world_rays_);
     for (GpuBuffer& buffer : frame_data_) buffer_destroy(gpu, buffer);
     ages_destroy(gpu, ages_);

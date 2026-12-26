@@ -26,6 +26,7 @@ struct PathSettings {
     uint32_t mistake = 0;            // a deliberate one, see pathtrace.slang
     uint32_t features = 0;           // FastFeature; 0: the reference, pathtrace.slang
     uint32_t light_candidates = 0;   // points on lamps looked at per surface, see light_list.h; 0: lamps are found by chance
+    uint32_t free_lamps = 0;         // lamps that travel and vanish; pathtracer_draw looks for itself
     bool panes = false;              // there is thin glass, or a clear body; pathtracer_draw looks for itself
     bool furnace = false;            // white metal everywhere in uniform light: all should look alike
     bool sun_by_chance = false;      // behind clear bodies the sun is found by chance only, bent as it should be, and very noisy unless it is large
@@ -52,19 +53,19 @@ constexpr uint64_t kMaxPathSegmentsPerDispatch = 1'000'000;
 // One path is at most `bounces` + 1 segments, and from each surface two more
 // rays go to the sun and to the surroundings. Where lamps are chosen, one more
 // goes to a lamp, and looking at eight of them counts as much as a ray; a
-// path's segments then count for more, in the same proportion.
+// path's segments then count for more, in the same proportion. Lamps that travel and vanish have a ray of their own, and all are looked at.
 constexpr uint32_t lamp_rays(uint32_t candidates) { return candidates > 0 ? 1 + (candidates + 7) / 8 : 0; }
-constexpr uint32_t path_rays(uint32_t bounces, uint32_t light_candidates = 0)
+constexpr uint32_t path_rays(uint32_t bounces, uint32_t light_candidates = 0, uint32_t free_lamps = 0)
 {
-    return 3 * bounces + 1 + bounces * lamp_rays(light_candidates);
+    return 3 * bounces + 1 + bounces * (lamp_rays(light_candidates) + lamp_rays(free_lamps));
 }
 // At each pane and each face of a clear body that it passes, a ray is traced anew. So many in a row are allowed
 // for in every dispatch; MAX_PANES + 1 of them, as rare as they are, take three times as long.
 constexpr uint32_t kPanesInARow = 3;
-constexpr uint32_t path_segments(uint32_t bounces, uint32_t light_candidates = 0)
+constexpr uint32_t path_segments(uint32_t bounces, uint32_t light_candidates = 0, uint32_t free_lamps = 0)
 {
     const uint32_t usual = path_rays(bounces);
-    return ((bounces + 1) * path_rays(bounces, light_candidates) + usual - 1) / usual;
+    return ((bounces + 1) * path_rays(bounces, light_candidates, free_lamps) + usual - 1) / usual;
 }
 
 // Where the sum stands: `sample` samples in every pixel, one more in the
