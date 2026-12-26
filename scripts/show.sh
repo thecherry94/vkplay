@@ -29,7 +29,7 @@ elif [ "$scene" = land ]; then
     options+=(--model "$folder/land.gltf" --flight "$folder/walk.txt" --set time_of_day=15.5 --set day_of_year=170 --set day_speed=0
         --set clouds=0.3 --set haze=0.2 --set cloud_shadows=1 --set wind=1 --set exposure=1 --set auto_exposure=1)
 elif [ "$scene" = world ]; then
-    # Three quarters of the town in the open land, each a file of its own: from the lane one walks out into the meadow. Made here as well.
+    # Three quarters of the town in the open land, each a file of its own: at the end of a street one looks out, and walks into the meadow. Made here as well.
     folder=assets/made/world
     build/linux-release/make_land world "$folder"
     lane=assets/models/night_alley/night_alley_walker.gltf
