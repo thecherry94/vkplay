@@ -18,6 +18,7 @@ struct SelfTest {
     Phase phase = Initial;
     uint64_t phase_start = 0;     // frames presented when the phase began
     double minimised_at = 0.0;
+    uint64_t presented_then = 0;  // frames presented when the window had been minimised for a moment
     double began = -1.0;          // when the first frame came, in seconds
 
     // Call once per loop iteration, also while minimised. Returns false if

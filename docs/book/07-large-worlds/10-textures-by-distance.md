@@ -55,6 +55,8 @@ Each of the two therefore has a table of its own. The order is:
 4. In the next frame the other table follows.
 5. Another frame later nobody can be reading the old image. A thread gives its memory back.
 
+**The one time that somebody waits.** Before the first picture the program has worked for a second or for twenty anyway. So in a window that picture waits until nothing in sight is more than one level too coarse, which nobody sees, but never longer than two seconds. On a disk that is slow or busy the rest arrives while one looks.
+
 **Shown in a hurry.** At the very first start nothing is in the cache. Compressing takes long, so new textures are [shown uncompressed](02-opening-quickly.md) and compressed meanwhile. They used to stay like that until the program ended, at four times the memory. Now that is one more exchange: as soon as the compressed file is there, the texture is fetched like any other.
 
 **Reading half a file.** In our [cache](../02-real-scenes/11-lean-scene-data.md) the smallest level has always come first. So the coarse part of a texture is the beginning of its file, one short read. Its checksum was one for the whole texture, though, and of no use for a part. Now each level has one of its own as well.
@@ -78,6 +80,10 @@ The thread that thinks holds the lock only to take a question and to leave an an
 A frame only tries the lock. If a thread has it just then, the frame goes on without, and asks again in the next one:
 
 {{code: src/base/texture_stream.cpp#stream-frame}}
+
+The first picture is the one that waits:
+
+{{code: src/base/texture_stream.cpp#first-look}}
 
 And the moment of the exchange:
 

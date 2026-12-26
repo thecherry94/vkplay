@@ -415,7 +415,7 @@ void write_trace(App& app, double now, float dt, const FlyInput& input, glm::vec
     if (!app.trace.is_open()) return;
     const CameraPose& c = app.camera;
     app.trace << std::format("{:.6f},{:.6f},{},{},{:.4f},{:.4f},{},{},{},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f}\n", now, dt, app.mouse_events, app.looking ? 1 : 0, looked.x, looked.y,
-                             input.move.x, input.move.y, input.move.z, c.position.x, c.position.y, c.position.z, c.yaw, c.pitch);
+                             input.move.x, input.move.y, input.move.z, c.position.x, c.position.y, c.position.z, c.yaw, c.pitch) << std::flush;      // somebody may be reading along (tests/press_keys.py)
 }
 
 // --path, --flight and --walk without a window: puts the camera where it belongs in this frame.
@@ -625,8 +625,10 @@ bool main_loop(App& app)
 
         int width = 0, height = 0;
         glfwGetFramebufferSize(app.window, &width, &height);
-        if (width == 0 || height == 0) {
-            glfwWaitEventsTimeout(0.05);   // minimised: render nothing, do not spin
+        // Minimised: render nothing, do not spin. On Windows the area is gone then; X11 keeps the area and says it in words. Wayland does not tell a program: there
+        // it goes on, as fast as the desktop takes the pictures of a window that nobody sees.
+        if (width == 0 || height == 0 || glfwGetWindowAttrib(app.window, GLFW_ICONIFIED)) {
+            glfwWaitEventsTimeout(0.05);
             continue;
         }
         if (!presenter_prepare(app.gpu, presenter, width, height)) return false;

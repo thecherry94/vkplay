@@ -345,6 +345,10 @@ if(Python3_Interpreter_FOUND)
         add_test(NAME keys_selftest COMMAND ${XVFB_RUN} -a -s "-screen 0 800x600x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/press_keys.py $<TARGET_FILE:vkplay> ${CMAKE_SOURCE_DIR}/assets/models/yard/yard.gltf
             ${TEST_OUT}/runs/keys_selftest)
         set_tests_properties(keys_selftest PROPERTIES RUN_SERIAL ON TIMEOUT 300)
+        # Textures that arrive while a real window draws, another size, minimised and back.
+        add_test(NAME stream_selftest COMMAND ${XVFB_RUN} -a -s "-screen 0 1280x800x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/window_streams.py $<TARGET_FILE:vkplay>
+            ${TEST_OUT}/runs/stream_selftest 2 --model ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_alley.gltf --camera 0.15,1.62,4,0,1 --size 480x300 --set renderer=0 --set stream=1)
+        set_tests_properties(stream_selftest PROPERTIES RUN_SERIAL ON TIMEOUT 300)
     endif()
     # What a shader remembers, on shaders small enough to count by hand.
     add_test(NAME live_values COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/measure/test_live.py ${SLANGC})
