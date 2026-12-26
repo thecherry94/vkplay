@@ -27,6 +27,10 @@ is added: what shines around the lamp is missing in the lamp.
 **Automatic exposure** measures how bright the picture is and multiplies it so
 that it can be shown well, a little late, as eyes do.
 
+**White balance** does the same for colour. A light bulb is orange, and whoever sits
+under it does not notice: a sheet of paper is white there. On a screen, which stands in other
+light, the paper is orange. So a part of that colour is taken away.
+
 ## The details
 
 **A wide blur, cheaply.** The glow reaches over half the picture. Blurring
@@ -102,6 +106,25 @@ That is a step of its own, which starts from what is measured here: [Tone by are
 frame, through the address of a buffer. The CPU gets a copy, a frame or two
 late, for the panel and for upscalers that only need a rough idea.
 
+**Which colour has the light?** From a picture alone nobody can tell: a brown wall in white light looks like a white wall in brown light. But
+most of what surrounds us, walls, streets, coats, is nearly grey. So every pixel has a say in what colour the light is, and the more colourful it
+looks, the less it counts. A red sign says something about paint, next to nothing about light.
+
+What glows because it is hot is red first, then orange, yellow, white and blue. Counted in stops, red over green and blue over green, these colours lie nearly on one line, daylight among them. We only look along
+that line: how many steps from white to the lamps is this picture? Whatever lies beside it, green or violet, is not a matter of lamps. Of these steps the setting `white_balance` takes away a share, and 0.4 is a good one. All of it, and a night would look like an office.
+
+Three limits belong to it. *Only warm light* is corrected: the blue of an evening is what one goes out for. *At most one stop*: that is a light bulb; a fire is warmer still and is meant to look it. And *slowly*, always at the speed of the way into the dark, or a street would change its colours whenever somebody turned round in it. The light of such a lamp stays as bright as it was, so the exposure has nothing to do with it.
+
+It is off unless one asks for it. Whether a street at night should be orange is not a question of right or wrong.
+
+{{figure: figures/05-white-balance.png}}
+
+    vkplay --model assets/models/night_alley/night_alley_walker.gltf --environment assets/models/night_alley/night_sky.hdr --camera 0.70,1.65,0.6,50,-4
+        --set renderer=2 --set upscaler=3 --set quality=3 --set sun_strength=0 --set bloom=0.05 --set steam=1 --set fog=0.04 --set fog_height=6 --set rain=1
+        --set particles=1 --set wind=1 --set time=6 --size 1920x1080 --frames 70 --screenshot lane.pfm
+    camera_on_cpu lane.pfm --auto 0.3 --exposure 1.25 --bloom 0.05 --out above.png
+    camera_on_cpu lane.pfm --auto 0.3 --exposure 1.25 --bloom 0.05 --white 0.4 --out below.png     (both cut out)
+
 **Eight tables instead of one.** Thousands of threads count at once, and
 pixels side by side are often equally bright: they would all queue for the
 same number. Neighbouring columns therefore count in different copies of the
@@ -134,6 +157,12 @@ The exposure:
 {{code: src/base/shaders/auto_exposure.slang#adapt}}
 
 {{code: src/base/auto_exposure.cpp#speed}}
+
+The colour of the light, pixel by pixel, and what follows from it:
+
+{{code: src/base/shaders/auto_exposure.slang#white}}
+
+{{code: src/base/shaders/auto_exposure.slang#whiter}}
 
 ## Checking it
 
@@ -169,6 +198,8 @@ it was.
 | pixels that are infinite or not a number | the glow stays finite, and right elsewhere |
 | exposure of evenly lit pictures | at most 0.08 stops off |
 | the way after one second, at 30 and 144 frames per second | 63.2 % both |
+| light 0.3, 0.64 and 0.92 stops warmer than white | found at most 0.011 off; 0.6 of it left with a white balance of 0.4 |
+| the same with red and green signs on a third of the walls | 0.003 off |
 
 `gpu_bloom` and `gpu_auto_exposure` compare the GPU with the CPU. The tests
 `lens_gpu_*` go through the whole renderer: they write the light of a picture
@@ -190,8 +221,19 @@ is also a way to try settings on a picture that took long to make:
 | 115 | no jump at a cut | the new place is far too dark or too bright at first |
 | 116 | black corners and lamps count too | the measured mean is 1.6 stops off |
 | 117 | the two speeds swapped | slow into the light |
+| 674 | paint says as much about the light as grey does | red signs make the light 0.36 stops warmer |
+| 675 | another colour at once | the street changes its colour whenever somebody turns round |
+| 676 | blue light is corrected as well | the evening is grey |
+| 677 | that of a fire is corrected like that of a lamp | see below |
+| 678 | tone by area works with the old colours | areas get the wrong brightness |
+| 679 | the brightness is not kept | the picture gets darker while the eye gets used to the colour |
 
 ## What went wrong
+
+**Violet copper.** The first white balance was right in the lane and painted a violet patch on the vat in the dyer's court. The fire below it is far warmer than a lamp: the picture lay 1.64 stops from white. So blue
+was made half as strong again. But that part of the vat does not mirror the fire. It mirrors the evening sky, which is blue, and copper makes violet out of blue. In the light that was still a pale grey violet. The curve
+*Neutral* made it a strong one: it takes away the 4 % that things mirror of white surroundings, and from a dark pixel nearly all of the colour that is weakest, here green. The patch had been faintly violet all along, and nobody had
+seen it. Since then the correction ends at one stop, and the patch is as dark a red as copper in the shade should be, with a trace of blue. The trace belongs to the curve: with `tonemapper=4` it is grey.
 
 **Off, where it was needed most.** This chapter begins with somebody who walks from a yard into a room. Our open land by day had automatic exposure, and so had the lane at dusk. The lane by night and the town did not: they had been tuned by hand, with 1.5 stops, for the view from the first step. Whoever turned round
 there and looked at a closed shop saw next to nothing. Six tenths of that picture were darker than a tenth of white, and people in the street were black shapes. A stranger listed it among the first five things. With `auto_exposure=1` and a strength of 0.3, not 0.8, it is a quarter of the picture, and the neon at the end of the lane is as bright as before.

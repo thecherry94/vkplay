@@ -41,8 +41,8 @@ blue of a pixel are multiplied by the same number.
 above it, where the last curve still has room for clouds. Dark areas come closer as well, but only by 0.6 of that, and not towards
 grey but towards the brightness which the eye has got used to. Lifted further, shadows turn grey and
 the picture looks like an advertisement for a camera. And at both ends the curve gives up: what lies more than about four stops away from
-grey is moved no further. The sun and a neon tube are not areas that ought to come closer. They are bright, and have to look it. The setting `local_tone` is the share: 0 leaves everything as it is, 0.5 is what we
-use, from 0.7 on leaves before the sky look pale.
+grey is moved no further. The sun and a neon tube are not areas that ought to come closer. They are bright, and have to look it. How much of the distance is taken away
+is a number, half in this example. With 0 everything stays as it is, from 0.7 on leaves before the sky look pale.
 
 **From a curve to a filter.** Take one brightness, say that of the meadow. Bend the whole picture by a curve that leaves everything close to
 that brightness as it is and pushes what is far from it to where the curve for areas wants it. In the meadow, this picture is right: all blades have their
@@ -81,6 +81,27 @@ stays night.
 And it follows as slowly. When the camera turns from a dark wall to a window, the exposure needs a second to get used to it. If the areas knew the new
 brightness at once, the wall would first jump up and then sink with the exposure: it would pump. Both use the same number, which goes its way once.
 As it turns out the pair is calmer than the exposure alone. A wall beside which a window comes into view gets 2.6 stops darker instead of 3.7.
+
+**How strongly, and when.** The strength follows the height of the sun: all of it while the sun is low or has just set, two fifths of it by day, nothing by night. For only with a low sun is
+the sky much brighter than the land; high up it lights both, and by night there are no bright areas, only lamps.
+
+{{diagram: diagrams/tone-by-sun.svg}}
+
+The setting `local_tone` is therefore a limit, *at most* so much, and our scenes take 0.4. Behind a photograph of the surroundings there is a sun as well, of which nobody knows the height. There the mean brightness of the photograph
+decides: a dark one is a night. And whoever knows better says `tone_by_sun=0`. Then the number holds, whatever shines.
+
+**Why it is not measured.** A picture knows by itself how far its areas are apart, so our first plan was to look: the brighter the bright part of a picture, the stronger the filter. It has two faults. The
+strength then changes with every turn of the head. And a dusk is not a bright picture. The sky is only two stops above grey, the rule finds next to nothing to do, and the sky stays white where it is needed most. For the first fault we
+turned a window over large saved pictures and followed one bright place in it:
+
+| How far one bright place moves on the screen, in stops | exposure alone | strength measured | strength by the sun |
+|---|---|---|---|
+| street by day, looking up and down | 1.56 | 2.11 | 1.32 |
+| lane at dusk, up and down | 0.86 | 1.23 | 0.52 |
+| lane at dusk, left and right | 0.97 | 1.42 | 0.58 |
+| evening in the land, up and down | 2.39 | 2.39 | 1.69 |
+
+Measured, the filter swings along with the exposure, and both together move more than the exposure alone. The sun does not care where one looks, so with it the pair is calmer than the exposure alone.
 
 **What it costs.** Twelve passes, each a few thousand to a hundred thousand pixels large: 0.077 ms at 1920×1080 on an RTX 3080, 0.115 ms at 2560×1440, and 0.004 to 0.006 ms
 in the tone mapping, which asks the lines. Where the automatic exposure is switched off, its measuring is needed all the same, and that is
@@ -127,7 +148,7 @@ A line for each block, and where the tone mapping asks it:
 
 ## Checking it
 
-Open the land in the evening and move the slider "areas alike":
+Open the land in the evening and move the slider "areas alike". Then move the hour. Beside the switch "as the sun asks" the panel says how much is left of it:
 
     scripts/dev.sh show land --set time_of_day=19.6 --set local_tone=0.5
 
@@ -146,7 +167,8 @@ agree to 0.0005 stops), then against what must hold:
 | the same view at two and four times the size | at most 0.012 stops |
 | a lantern that swings before a wall | the wall changes by at most 0.006 stops from frame to frame |
 
-`gpu_local_tone` compares the card with that, and `lens_gpu_local` goes through the whole renderer.
+`gpu_local_tone` compares the card with that, and `lens_gpu_local` goes through the whole renderer. How much of it holds in which light is asked by `surroundings`: at noon, with a low sun, at midnight, before
+photographs, and where somebody has set it.
 
 **Mistakes made on purpose**, each caught:
 
@@ -162,8 +184,27 @@ agree to 0.0005 stops), then against what must hold:
 | 668 | areas do not wait for the exposure | the wall beside a window pumps |
 | 670 | the nearest brightness instead of two | steps in soft slopes |
 | 671 | the curve has no end | the sun is a dull disc, holes turn grey |
+| 672 | the strength does not ask for the sun | noon is as flat as dusk |
+| 673 | a photograph of a night counts as a dusk | lanterns lose their light |
 
 ## What went wrong
+
+**Half, always.** For one day all our scenes had this filter with a strength of 0.5. It had been judged on evenings, where it was right. Then somebody saw all scenes for the first time, and wrote that the street at two in the afternoon
+looks like a holiday picture from a telephone that means too well: no sun in it. Of course not. What lies between a wall in the sun and a wall in the shade *is* the sun, and we had taken half of it away. By night the lanterns had
+become paper. Nothing was wrong with the filter. It did what it was built for, in places where nobody needed it.
+
+To find out what is needed we asked photographs, 114 of them, and wrote down only numbers. How bright are the darkest tenth of a picture, its middle, its brightest tenth and its brightest hundredth, from 0 to 255?
+
+| | darkest tenth | middle | brightest tenth | brightest hundredth |
+|---|---|---|---|---|
+| 28 photographs of streets by day | 24 | 107 | 220 | 253 |
+| our street at 14:00, always half | 32 | 98 | 166 | 228 |
+| by the sun, and 0.3 stops more light | 32 | 112 | 204 | 246 |
+| 28 photographs of streets by night | 5 | 42 | 163 | 248 |
+| our lane, always half | 27 | 51 | 105 | 208 |
+| nothing by night, and a quarter of a stop more light | 26 | 55 | 125 | 236 |
+
+(The middle one of the photographs in each column, and the mean of four views of ours.) By day we are where photographs are. By night the lamps shine again, but nothing is as black as in a photograph. That is another matter: a third of the light in the darkest corners of the lane is not on the walls but in the air before them. It is [fog](../05b-air-fire-water-glass/02-light-in-the-air.md).
 
 **A middle for everybody.** The first trials drew all areas towards the mean of the picture. In the evening that mean lies high, since half of
 the picture is sky: the meadow became bright green and the sky hardly darker. Drawn towards middle grey, the sky was right, but
@@ -190,15 +231,23 @@ and the right version with 0.02.
         --set renderer=2 --set time_of_day=17.5 --set north=100 --set clouds=0.35 --set exposure=0.8 --set auto_exposure=1 \
         --set local_tone=0.65 --set break=661 --screenshot x.png
 
-**2. How far apart?** A sky lies 3 stops above middle grey and a meadow 2 below it. How far apart are they with `local_tone=0.5`? The curve turns over softly, but
+**2. How far apart?** It is evening. A sky lies 3 stops above middle grey and a meadow 2 below it. How far apart are they with `local_tone=0.5`? The curve turns over softly, but
 both lie far enough from there: a bright area x stops above grey is shown at x/2, and a dark one loses 0.6 times as large a share of its distance. Calculate, then read the two numbers off
 the blue curve above.
+
+**3. Noon or evening?** Make this picture four times: with `time_of_day=12` and with 17.5, each with `local_tone=0.4` and with 0. At which hour does it change more?
+
+    vkplay --model assets/models/night_alley/night_alley.gltf --camera 0.3,1.5,-3.6,8,24 --size 640x360 --frames 30 \
+        --set renderer=2 --set time_of_day=12 --set north=100 --set clouds=0.35 --set exposure=0.8 --set auto_exposure=1 \
+        --set local_tone=0.4 --screenshot x.png
 
 ### Answers
 
 **1.** A halo, and a wide one. The umbrellas are nearly black and the sky between them is pale. They are smaller than the halo is wide, so not only their edges but all of them sink before the bright sky. Without the mistake they are as light as the walls beside them.
 
 **2.** 2.9 stops instead of 5. The sky is shown at 1.5, the meadow at −2 + 0.3 · 2 = −1.4.
+
+**3.** The evening. The sun is 5 degrees high then, and all of the 0.4 holds. At noon it is 42 degrees high, and two fifths are left, 0.16. What stands in the sun stays as much brighter than what stands in the shade as it was.
 
 ## Further reading
 
