@@ -21,7 +21,7 @@ A table that makes things faster is a **copy**. All that stands in it could be f
 
 ## The details
 
-**What nobody reads.** A path that hits a triangle wants its corners, normals and texture coordinates in one piece of 96 bytes. For a blade of grass that is no use: [the wind bends it](../06-moving-worlds/08-wind-over-land.md), and where it is now only its vertices know. The same goes for [whoever walks](../06-moving-worlds/04-skins.md). So the
+**What nobody reads.** A path that hits a triangle wants its corners, normals and texture coordinates in one piece of 96 bytes. For a blade of grass that is no use: [the wind bends it](../06-moving-worlds/09-wind-over-land.md), and where it is now only its vertices know. The same goes for [whoever walks](../06-moving-worlds/04-skins.md). So the
 shader read the 96 bytes, looked at one number in them that said *this one bends*, and went to the vertices.
 
 Half of the land's triangles bend. They took 305 MiB, to say one bit each, and the same bit for all triangles of a tree.
