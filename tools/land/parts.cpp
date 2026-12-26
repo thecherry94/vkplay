@@ -648,20 +648,22 @@ int washing(int which)
         const auto seed = static_cast<uint64_t>(900 + 7 * which);
         const auto shirt = [&](const char* material, float size) {
             // Hung by its hem: the sleeves hang down beside it.
-            MeshData body = cloth(0.52f * size, 0.72f * size, 0.14f, seed);
+            MeshData body = cloth(0.52f * size, 0.72f * size, 0.05f, seed);
             kit.add(material, body);
-            for (const float s : {-1.0f, 1.0f}) kit.add(material, moved(cloth(0.17f * size, 0.50f * size, 0.18f, seed + 3), at(s * 0.30f * size, -0.44f * size, 0.06f) * glm::rotate(mat4(1), s * 0.30f, vec3(0, 0, 1))));
+            for (const float s : {-1.0f, 1.0f}) kit.add(material, moved(cloth(0.17f * size, 0.50f * size, 0.08f, seed + 3), at(s * 0.30f * size, -0.44f * size, 0.06f) * glm::rotate(mat4(1), s * 0.30f, vec3(0, 0, 1))));
         };
         switch (which) {
-            case 0: kit.add("cloth white", cloth(1.55f, 1.35f, 0.12f, seed)); break;           // a sheet
-            case 1: kit.add("cloth blue", cloth(0.55f, 1.05f, 0.16f, seed)); break;            // a towel
+            case 0: kit.add("cloth white", cloth(1.55f, 1.35f, 0.04f, seed)); break;           // a sheet
+            case 1: kit.add("cloth blue", cloth(0.55f, 1.05f, 0.05f, seed)); break;            // a towel
             case 2: shirt("cloth white", 1); break;
-            case 3: kit.add("cloth red", cloth(0.80f, 0.80f, 0.15f, seed)); break;             // a pillow case
+            case 3: kit.add("cloth red", cloth(0.80f, 0.80f, 0.05f, seed)); break;             // a pillow case
             case 4: shirt("cloth blue", 1.05f); break;
-            default: kit.add("cloth cream", cloth(1.45f, 1.20f, 0.10f, seed)); break;
+            default: kit.add("cloth cream", cloth(1.45f, 1.20f, 0.04f, seed)); break;
         }
         const float w = which == 0 ? 1.55f : which == 5 ? 1.45f : which == 3 ? 0.80f : 0.54f;
         for (const float x : {-0.47f, 0.0f, 0.47f}) if (w > 1 || x != 0) kit.add("wood new", bar({x * w - 0.006f, -0.045f, -0.012f}, {x * w + 0.006f, 0.030f, 0.012f}));
+        // Its axis points down, along itself: so the wind takes its lower end along (base/sway.h). Whoever places it turns it over again.
+        for (Part& p : kit.parts) p.mesh = moved(p.mesh, glm::rotate(mat4(1), kPi, vec3(1, 0, 0)));
     });
 }
 

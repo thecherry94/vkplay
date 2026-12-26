@@ -59,9 +59,9 @@ float swing_at(const Wind& wind, glm::vec2 place, float clock, float hertz, floa
     return sum / all;
 }
 
-glm::vec2 lean_at(const Wind& wind, glm::vec2 place, float clock, float ripples)
+glm::vec2 lean_at(const Wind& wind, glm::vec2 place, float clock, float ripples, bool hangs)
 {
-    const float gust = ripples > 0 ? gust_at(wind, place, clock) : swing_at(wind, place, clock, kTrunkHertz, kTrunkDamping);
+    const float gust = ripples > 0 && !hangs ? gust_at(wind, place, clock) : swing_at(wind, place, clock, hangs ? kClothHertz : kTrunkHertz, hangs ? kClothDamping : kTrunkDamping);
     const glm::vec2 beside(-wind.way.y, wind.way.x);
     const float along = glm::dot(place, wind.way) - 0.62f * kGustSpeed * clock, across = glm::dot(place, beside);
     const float wave = chance({along / 3.1f, across / 6.5f}, 3), aside = chance({along / 5.3f, across / 4.1f}, 4);

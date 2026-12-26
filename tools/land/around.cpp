@@ -118,7 +118,7 @@ void washing_line(const Spot& s)
     struct Hung { int what; float at, line; };
     for (const Hung h : {Hung{0, 0.17f, 0.58f}, {2, 0.38f, 0.58f}, {1, 0.50f, 0.58f}, {3, 0.63f, 0.58f}, {4, 0.79f, 0.58f}, {5, 0.40f, -0.2f}, {1, 0.68f, -0.2f}}) {
         const vec2 on = s.ground({2 * kHalf * (h.at - 0.5f), h.line}), from = on - a;
-        stand("washing", washing(h.what), {.at = {on.x, mesh_height(a) + glm::dot(slope, from) + 1.94f - 0.34f * h.at * (1 - h.at), on.y}, .turn = turned(s.turn)});
+        stand("washing", washing(h.what), {.at = {on.x, mesh_height(a) + glm::dot(slope, from) + 1.94f - 0.34f * h.at * (1 - h.at), on.y}, .turn = turned(s.turn) * kHangs}, 0.45f);
     }
 }
 

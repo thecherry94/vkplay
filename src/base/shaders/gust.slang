@@ -72,13 +72,15 @@ public float swing_at(Wind wind, float2 place, float clock, float hertz, float d
     return sum / all;
 }
 public static const float TRUNK_HERTZ = 0.25, TRUNK_DAMPING = 0.16, BOUGH_HERTZ = 0.8, BOUGH_DAMPING = 0.20;    // of a lime of 19 metres in leaf, about
+public static const float CLOTH_HERTZ = 0.55, CLOTH_DAMPING = 0.35;     // of a sheet on a line: a pendulum of 1.3 metres, which the air soon stops
 // book-end: swing
 
 // How far something leans to the side, in metres for each metre of height, if it gives way as much as grass.
-// ripples: 1 for grass, where waves of three metres run inside a gust; 0 for a tree, which swings after it. stiff: it does not (a deliberate mistake).
-public float2 lean_at(Wind wind, float2 place, float clock, float ripples, bool stiff = false)
+// ripples: 1 for grass, where waves of three metres run inside a gust; 0 for a tree, which swings after it. stiff: it does not (a deliberate mistake). hangs: washing, which swings
+// after it as well, but sooner, and has waves of its own.
+public float2 lean_at(Wind wind, float2 place, float clock, float ripples, bool stiff = false, bool hangs = false)
 {
-    const float gust = ripples > 0 || stiff ? gust_at(wind, place, clock) : swing_at(wind, place, clock, TRUNK_HERTZ, TRUNK_DAMPING);
+    const float gust = stiff || (ripples > 0 && !hangs) ? gust_at(wind, place, clock) : swing_at(wind, place, clock, hangs ? CLOTH_HERTZ : TRUNK_HERTZ, hangs ? CLOTH_DAMPING : TRUNK_DAMPING);
     const float2 beside = float2(-wind.way.y, wind.way.x);
     const float along = dot(place, wind.way) - 0.62 * GUST_SPEED * clock, across = dot(place, beside);
     const float wave = chance(float2(along / 3.1, across / 6.5), 3), aside = chance(float2(along / 5.3, across / 4.1), 4);
