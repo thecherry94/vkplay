@@ -479,6 +479,14 @@ void check_collisions(const ModelData& model, const RayScene& still, double seco
 }
 // book-end: collisions
 
+// Bodies of the library that have the face of another one, below another cap or other hair.
+std::string face_of(const std::string& body)
+{
+    static const std::map<std::string, std::string> same = {{"man_cap", "man_anorak"}, {"man_black", "man_jumper"}};
+    const auto other = same.find(body);
+    return other == same.end() ? body : other->second;
+}
+
 // book-begin: twins
 // Nobody may notice the same person twice. From places where one stands and looks around: who can be seen together with whom, both near enough to be told apart, and is the
 // same body among them? Their clothes may be dyed, but a face is a face.
@@ -547,9 +555,9 @@ void check_twins(const ModelData& model, const RayScene& still, const std::vecto
         if (all.seconds == 0) continue;
         const std::string &name_a = people.persons[a].name, &name_b = people.persons[b].name;
         table += std::format("{} {} {:.1f} {:.1f}\n", name_a, name_b, all.seconds, all.distance);
-        if (bodies[a] != bodies[b] || (dyes[a] != dyes[b] && all.distance > kDyedWithin)) continue;
+        if (face_of(bodies[a]) != face_of(bodies[b]) || ((bodies[a] != bodies[b] || dyes[a] != dyes[b]) && all.distance > kDyedWithin)) continue;
         ++twins;
-        expect(false, std::format("{} and {} are both '{}', and can be seen together for {:.0f} s of {:.0f}, first after {:.0f} s; from place {} both within {:.0f} m", name_a, name_b, bodies[a], all.seconds, seconds, all.first, all.place + 1, all.distance));
+        expect(false, std::format("{} and {} have the face of '{}', and can be seen together for {:.0f} s of {:.0f}, first after {:.0f} s; from place {} both within {:.0f} m", name_a, name_b, face_of(bodies[a]), all.seconds, seconds, all.first, all.place + 1, all.distance));
     }
     if (twins == 0) expect(true, std::format("from none of {} places can a body be seen twice", places.size()));
     if (!file.empty()) if (std::ofstream out(file); !(out << table)) expect(false, "could not write " + file);

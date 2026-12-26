@@ -22,7 +22,7 @@ LOOKS = {
     "man_jacket": [{}, dict(tint=(1.5, 1.2, .8), trousers=(.55, .5, .5)), dict(tint=(.6, .75, 1.3), trousers=(1.6, 1.3, .9))],
     "man_vest": [{}, dict(tint=(.50, .70, .60), trousers=(.6, .7, .9)), dict(tint=(.75, .45, .38))],
     "man_suit": [{}, dict(tint=(2.0, 1.5, 1.0), trousers=(1.9, 1.45, 1.0), hair=(1.6, 1.3, 1.1)), dict(tint=(1.5, 1.6, 1.5), trousers=(.5, .5, .5))],
-    "man_beard": [{}, dict(tint=(.30, .55, 1.6), trousers=(.55, .5, .5)), dict(tint=(.45, 1.5, .8), trousers=(1.3, 1.1, .8))],
+    "man_beard": [{}, dict(tint=(.42, .48, .55), trousers=(.55, .5, .5)), dict(tint=(1.0, .85, .55), trousers=(1.3, 1.1, .8))],
     "man_denim": [{}, dict(tint=(.40, .38, .36), trousers=(.38, .38, .42)), dict(tint=(1.6, 1.15, .75), trousers=(.7, .7, .8))],
     "man_old": [{}, dict(tint=(.65, .75, 1.05), trousers=(2.4, 2.1, 1.7)), dict(tint=(1.25, 1.0, .7))],
     "man_anorak": [{}, dict(tint=(.95, .40, .30), trousers=(.6, .6, .6)), dict(tint=(.55, .90, .50), trousers=(1.4, 1.2, .9))],
@@ -36,20 +36,23 @@ LOOKS = {
     "woman_coat": [{}, dict(tint=(1.5, .75, .60), trousers=(1.5, 1.5, 1.7), hair=(.45, .4, .4)), dict(tint=(.60, .85, .90), hair=(1.7, 1.4, .9))],
     "woman_knit": [{}, dict(tint=(.60, .70, 1.05), trousers=(1.5, 1.2, .9), hair=(.40, .36, .34)), dict(tint=(.95, .50, .42), hair=(1.6, 1.4, 1.0))],
     "woman_boots": [{}, dict(tint=(.65, 1.5, 1.5), trousers=(.55, .5, .55), hair=(1.7, 1.2, .8)), dict(tint=(2.6, 2.2, 1.7), hair=(.45, .4, .4))],
-    "woman_glasses": [{}, dict(tint=(.35, 1.1, 1.5), trousers=(1.5, 1.5, 1.7), hair=(.75, .75, .8)), dict(tint=(1.1, 1.9, 1.0), hair=(.45, .33, .25))],
-    "woman_skirt": [{}, dict(tint=(.45, .62, .95), trousers=(.45, .62, .95), hair=(2.0, 1.5, 1.1)), dict(tint=(1.25, .75, .65), trousers=(.4, .4, .45))],
+    "woman_glasses": [{}, dict(tint=(.35, 1.1, 1.5), trousers=(1.5, 1.5, 1.7), hair=(.75, .75, .8)), dict(tint=(1.15, 1.35, .85), hair=(.45, .33, .25))],
+    "woman_skirt": [{}, dict(tint=(.45, .62, .95), hair=(2.0, 1.5, 1.1)), dict(tint=(1.25, .75, .65))],
     "woman_cook": [{}, dict(tint=(.45, .55, .75))],
     "woman_pink": [{}, dict(tint=(.45, .85, 1.0), trousers=(.40, .40, .45), hair=(2.0, 1.4, .9)), dict(tint=(.85, .95, .55), trousers=(1.5, 1.35, 1.1))],
-    "woman_jumper": [{}, dict(tint=(.62, .28, .26), trousers=(.5, .5, .5), hair=(1.8, 1.4, 1.0)), dict(tint=(.45, .62, .52), trousers=(1.5, 1.2, .9))],
-    "woman_shorts": [{}, dict(tint=(2.6, 1.2, 1.2), hair=(.5, .45, .45)), dict(tint=(1.6, 2.0, 3.0), trousers=(.6, .55, .5))],
-    "woman_blouse": [{}, dict(tint=(1.6, 1.2, .55), trousers=(1.8, 1.4, 1.2), hair=(.45, .5, .6)), dict(tint=(1.7, .75, .55), hair=(1.4, 1.5, 1.6))],
+    "woman_jumper": [{}, dict(tint=(.62, .28, .26), hair=(1.8, 1.4, 1.0)), dict(tint=(.45, .62, .52))],
+    "woman_shorts": [{}, dict(tint=(2.6, 1.2, 1.2), hair=(.5, .45, .45)), dict(tint=(1.6, 2.0, 3.0))],
+    "woman_blouse": [{}, dict(tint=(1.6, 1.2, .55), hair=(.45, .5, .6)), dict(tint=(1.7, .75, .55), hair=(1.4, 1.5, 1.6))],
     "woman_black": [{}, dict(tint=(3.2, 1.0, 1.1), trousers=(1.2, 1.1, 1.1)), dict(tint=(1.7, 2.2, 3.0), trousers=(1.7, 2.2, 3.0))],
     "woman_scarf": [{}, dict(tint=(.50, .55, .95), trousers=(.5, .55, .95)), dict(tint=(1.2, .55, .55), trousers=(.6, .5, .5))],
-    "girl": [{}, dict(tint=(.30, 2.4, .55), trousers=(.5, .55, .7), hair=(.45, .35, .28))],
+    "girl": [{}, dict(tint=(.55, .80, .75), trousers=(.5, .55, .7), hair=(.45, .35, .28))],
     "boy": [{}, dict(tint=(2.4, .8, .35), trousers=(1.2, 1.0, .75), hair=(1.8, 1.4, 1.0))],
 }
 DYED = 12                                               # metres: up to here one knows a face again, in other clothes and with other hair
-BIG_HAIR = ["man_curls"]                                # an umbrella does not fit over it
+SAME_FACE = {"man_cap": "man_anorak", "man_black": "man_jumper"}      # one face below two caps, and with two kinds of hair
+BIG_HAIR = ["man_curls", "man_anorak", "man_cap"]        # an umbrella does not fit over it, nor over the peak of a cap
+BARE_LEGS = ["woman_jumper", "woman_skirt", "woman_shorts", "woman_blouse"]      # a dye for the skirt would colour their skin
+assert not any("trousers" in look for b in BARE_LEGS for look in LOOKS[b])
 MEN = [b for b in LOOKS if b.startswith("man_") and b != "man_works"]
 WOMEN = [b for b in LOOKS if b.startswith("woman_") and b != "woman_cook"]
 
@@ -333,6 +336,10 @@ def plan(files, choices):
 
 # ---- Who has which body? --------------------------------------------------------------------------------
 
+def face(body):
+    return SAME_FACE.get(body, body)
+
+
 def cast(files, choices):
     """The same body never where it can be seen twice: colouring a graph, by changing whoever is in conflict, and not changing back for a while (tabu search)."""
     people = everybody()
@@ -354,7 +361,7 @@ def cast(files, choices):
         tabu = {}
 
         def wrong(n, body):
-            return sum(1 + s / WHOLE for m, s in near[n].items() if bodies[m] == body)
+            return sum(1 + s / WHOLE for m, s in near[n].items() if face(bodies[m]) == face(body))
 
         def seldom(n, body):
             return sum(1 for m in further[n] if bodies[m] == body)
@@ -373,7 +380,7 @@ def cast(files, choices):
     bodies = best
     for _ in range(200):
         count = {b: list(bodies.values()).count(b) for b in LOOKS}
-        moves = [(count[bodies[n]] - count[b], n, b) for n in bodies for b in may[n] if count[bodies[n]] > count[b] + 1 and not any(bodies[m] == b for m in (*near[n], *further[n]))]
+        moves = [(count[bodies[n]] - count[b], n, b) for n in bodies for b in may[n] if count[bodies[n]] > count[b] + 1 and not any(face(bodies[m]) == face(b) for m in near[n]) and not any(bodies[m] == b for m in further[n])]
         if not moves:
             break
         _, n, b = max(moves)
@@ -385,7 +392,7 @@ def cast(files, choices):
         used[body] = look + 1
         chosen[one.name] = [body, look % len(LOOKS[body])]
         for other, seconds in near[one.name].items():
-            if bodies[other] == body and other < one.name:
+            if face(bodies[other]) == face(body) and other < one.name:
                 print(f"  {other} and {one.name} are both {body}, together in sight for {seconds:.0f} s")
     print(f"{len(used)} bodies for {len(people)} people, each at most {max(used.values())} times")
     choices["bodies"] = chosen
