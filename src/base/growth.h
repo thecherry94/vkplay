@@ -5,7 +5,6 @@
 #include "base/growth_map.h"
 #include "base/model_data.h"
 
-#include <functional>
 #include <vector>
 
 // Deliberate mistakes (--set break=N).
@@ -57,7 +56,8 @@ glm::vec2 growth_step(glm::vec2 last, glm::vec2 eye, float metres_a_second);
 struct GrowthGround {
     glm::vec2 corner = {};
     glm::ivec2 cells = {};
-    std::vector<uint32_t> first, in_cell;       // for each cell where its triangles begin, and at the end how many there are; their numbers
+    std::vector<uint32_t> number;               // of each cell's list of triangles, or 2^31 and more: that of the first of 32 by 32 lists
+    std::vector<uint32_t> first, in_cell;       // where each list begins, and at the end how many there are; numbers of triangles
     std::vector<glm::vec3> corners;             // three for each triangle, in the world
 
     // Of the highest triangle there; 0 where there is none.
@@ -66,5 +66,13 @@ struct GrowthGround {
 // `place`: where the mesh stands. Only what lies within the map is kept.
 GrowthGround growth_ground(const GrowthMap& map, const ModelData& data, uint32_t mesh, const glm::mat4& place);
 
-// How a square is placed: on the ground, whose height is asked for at the middles of its sides, upright, as tall as the map says and leaning with it.
-glm::mat4 growth_stands(const GrowthMap& map, const GrownSquare& square, const std::function<float(glm::vec2)>& ground, int mistake = 0);
+// How a square is placed: on the ground, whose height is asked for at the middles of its sides, upright, as tall as the map says and leaning with it. `ground`: a GrowthGround, or
+// any other function of a place.
+glm::mat4 growth_upright(const GrowthMap& map, const GrownSquare& square, float height, glm::vec2 slope);
+template <typename Ground> glm::mat4 growth_stands(const GrowthMap& map, const GrownSquare& square, const Ground& ground, int mistake = 0)
+{
+    if (square.kind == kSmallThing) return growth_upright(map, square, 0, {});         // it brings its own height
+    const float half = map.kinds[square.kind].sizes[square.size].metres / 2;
+    const glm::vec2 x(half, 0), z(0, half), rises(ground(square.at + x) - ground(square.at - x), ground(square.at + z) - ground(square.at - z));
+    return growth_upright(map, square, ground(square.at), mistake == kBreakGrowsLevel ? glm::vec2(0) : rises / (2 * half));
+}

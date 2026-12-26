@@ -7,6 +7,7 @@ namespace {
 
 constexpr float kHangsOver = 0.25f;
 constexpr float kGroundCell = 8;             // metres
+constexpr uint32_t kFewTriangles = 24, kFineParts = 32, kFineCells = 1u << 31;       // a cell with more than a few triangles is cut into 32 by 32
 
 uint64_t scrambled(uint64_t x)
 {
@@ -194,9 +195,13 @@ glm::vec2 growth_step(glm::vec2 last, glm::vec2 eye, float metres_a_second)
 // book-begin: growth-ground
 float GrowthGround::operator()(glm::vec2 at) const
 {
-    const glm::vec2 cell = glm::floor((at - corner) / kGroundCell);
+    const glm::vec2 in = (at - corner) / kGroundCell, cell = glm::floor(in);
     if (!(cell.x >= 0 && cell.y >= 0 && cell.x < static_cast<float>(cells.x) && cell.y < static_cast<float>(cells.y))) return 0;
-    const size_t c = static_cast<size_t>(cell.y) * static_cast<size_t>(cells.x) + static_cast<size_t>(cell.x);
+    uint32_t c = number[static_cast<size_t>(cell.y) * static_cast<size_t>(cells.x) + static_cast<size_t>(cell.x)];
+    if (c >= kFineCells) {                                          // many small triangles: beside a track, in a yard
+        const glm::uvec2 part = glm::min(glm::uvec2((in - cell) * static_cast<float>(kFineParts)), glm::uvec2(kFineParts - 1));
+        c = c - kFineCells + part.y * kFineParts + part.x;
+    }
     float highest = -INFINITY;
     for (uint32_t i = first[c]; i < first[c + 1]; ++i) {
         const glm::vec3 *const t = &corners[size_t{in_cell[i]} * 3], a = t[1] - t[0], b = t[2] - t[0];
@@ -210,12 +215,15 @@ float GrowthGround::operator()(glm::vec2 at) const
 GrowthGround growth_ground(const GrowthMap& map, const ModelData& data, uint32_t mesh, const glm::mat4& place)
 {
     GrowthGround ground = {.corner = glm::vec2(map.corner), .cells = map.pieces * (kGrowthPiece / static_cast<int>(kGroundCell))};
-    const auto each_cell = [&](size_t triangle, const auto& f) {
-        const glm::vec3* const t = &ground.corners[triangle * 3];
-        const glm::vec2 low = glm::min(glm::vec2(t[0].x, t[0].z), glm::min(glm::vec2(t[1].x, t[1].z), glm::vec2(t[2].x, t[2].z))), high = glm::max(glm::vec2(t[0].x, t[0].z), glm::max(glm::vec2(t[1].x, t[1].z), glm::vec2(t[2].x, t[2].z)));
-        const glm::ivec2 from = glm::ivec2(glm::clamp(glm::floor((low - ground.corner) / kGroundCell), glm::vec2(0), glm::vec2(ground.cells))), to = glm::ivec2(glm::clamp(glm::floor((high - ground.corner) / kGroundCell), glm::vec2(-1), glm::vec2(ground.cells - 1)));
-        for (int z = from.y; z <= to.y; ++z) for (int x = from.x; x <= to.x; ++x) f(static_cast<size_t>(z) * static_cast<size_t>(ground.cells.x) + static_cast<size_t>(x));
+    // The box of a triangle, in cells and from the corner of the map; f(x, z) for each cell of `parts` in a large one that it touches.
+    const auto each = [&](const glm::vec3* t, float parts, glm::ivec2 low, glm::ivec2 high, const auto& f) {
+        const glm::vec2 a(t[0].x, t[0].z), b(t[1].x, t[1].z), c(t[2].x, t[2].z);
+        const glm::vec2 from = glm::floor((glm::min(a, glm::min(b, c)) - ground.corner) / kGroundCell * parts), to = glm::floor((glm::max(a, glm::max(b, c)) - ground.corner) / kGroundCell * parts);
+        const glm::ivec2 begin = glm::ivec2(glm::clamp(from, glm::vec2(low), glm::vec2(high))), end = glm::ivec2(glm::clamp(to, glm::vec2(low - 1), glm::vec2(high - 1)));
+        for (int z = begin.y; z <= end.y; ++z) for (int x = begin.x; x <= end.x; ++x) f(x, z);
     };
+    const auto cell = [&](int x, int z) { return static_cast<size_t>(z) * static_cast<size_t>(ground.cells.x) + static_cast<size_t>(x); };
+    std::vector<uint32_t> many(static_cast<size_t>(ground.cells.x) * static_cast<size_t>(ground.cells.y), 0);
     for (uint32_t p = 0; p < data.meshes[mesh].primitive_count; ++p) {
         const Primitive& part = data.primitives[data.meshes[mesh].first_primitive + p];
         for (uint32_t i = 0; i + 2 < part.index_count; i += 3) {
@@ -223,42 +231,50 @@ GrowthGround growth_ground(const GrowthMap& map, const ModelData& data, uint32_t
             for (uint32_t k = 0; k < 3; ++k) c[k] = place * glm::vec4(data.vertices[part.first_vertex + data.indices[part.first_index + i + k]].position, 1);
             const glm::vec3 a = c[1] - c[0], b = c[2] - c[0];
             if (!(std::abs(a.x * b.z - a.z * b.x) > 1e-6f)) continue;         // it stands upright
-            ground.corners.insert(ground.corners.end(), c, c + 3);
             bool inside = false;
-            each_cell(ground.corners.size() / 3 - 1, [&](size_t) { inside = true; });
-            if (!inside) ground.corners.resize(ground.corners.size() - 3);
+            each(c, 1, {0, 0}, ground.cells, [&](int x, int z) { inside = true, ++many[cell(x, z)]; });
+            if (inside) ground.corners.insert(ground.corners.end(), c, c + 3);
         }
     }
-    ground.first.assign(static_cast<size_t>(ground.cells.x) * static_cast<size_t>(ground.cells.y) + 1, 0);
-    const size_t triangles = ground.corners.size() / 3;
-    for (size_t t = 0; t < triangles; ++t) each_cell(t, [&](size_t c) { ++ground.first[c + 1]; });
-    for (size_t c = 1; c < ground.first.size(); ++c) ground.first[c] += ground.first[c - 1];
-    ground.in_cell.resize(ground.first.back());
-    std::vector<uint32_t> next(ground.first.begin(), ground.first.end() - 1);
-    for (size_t t = 0; t < triangles; ++t) each_cell(t, [&](size_t c) { ground.in_cell[next[c]++] = static_cast<uint32_t>(t); });
+    uint32_t lists = 0;
+    for (const uint32_t n : many) {
+        ground.number.push_back(n > kFewTriangles ? kFineCells + lists : lists);
+        lists += n > kFewTriangles ? kFineParts * kFineParts : 1;
+    }
+    // Twice: how many there are in each list, and then which.
+    ground.first.assign(size_t{lists} + 1, 0);
+    std::vector<uint32_t> next;
+    for (const bool counts : {true, false}) {
+        for (size_t t = 0; t < ground.corners.size() / 3; ++t) {
+            const auto put = [&](uint32_t list) { if (counts) ++ground.first[list + 1]; else ground.in_cell[next[list]++] = static_cast<uint32_t>(t); };
+            each(&ground.corners[t * 3], 1, {0, 0}, ground.cells, [&](int x, int z) {
+                const uint32_t list = ground.number[cell(x, z)];
+                if (list < kFineCells) return put(list);
+                const glm::ivec2 low = glm::ivec2(x, z) * static_cast<int>(kFineParts);
+                each(&ground.corners[t * 3], static_cast<float>(kFineParts), low, low + static_cast<int>(kFineParts), [&](int i, int j) { put(list - kFineCells + static_cast<uint32_t>(j - low.y) * kFineParts + static_cast<uint32_t>(i - low.x)); });
+            });
+        }
+        if (!counts) break;
+        for (size_t c = 1; c < ground.first.size(); ++c) ground.first[c] += ground.first[c - 1];
+        ground.in_cell.resize(ground.first.back());
+        next.assign(ground.first.begin(), ground.first.end() - 1);
+    }
     return ground;
 }
 // book-end: growth-ground
 
-glm::mat4 growth_stands(const GrowthMap& map, const GrownSquare& square, const std::function<float(glm::vec2)>& ground, int mistake)
+glm::mat4 growth_upright(const GrowthMap& map, const GrownSquare& square, float height, glm::vec2 slope)
 {
     if (square.kind == kSmallThing) {
         const glm::vec4* const r = thing_of(map, square).rows;
         return glm::transpose(glm::mat4(r[0], r[1], r[2], glm::vec4(0, 0, 0, 1)));
     }
     const GrowthKind& kind = map.kinds[square.kind];
-    const float half = kind.sizes[square.size].metres / 2;
     const glm::vec2 lean = kind.leans * growth_lean(map, square.at);
     const float tall = glm::mix(kind.least, kind.most, growth_tall(map, square.at));
-    glm::vec2 slope(0);
-    if (mistake != kBreakGrowsLevel) {
-        slope = {ground(square.at + glm::vec2(half, 0)) - ground(square.at - glm::vec2(half, 0)), ground(square.at + glm::vec2(0, half)) - ground(square.at - glm::vec2(0, half))};
-        slope /= 2 * half;
-    }
     // Its X axis along the rows, then on by quarters; Z is to the right of it, seen from above.
     glm::vec2 x = kind.rows;
     for (int i = 0; i < square.quarters; ++i) x = {x.y, -x.x};
     const glm::vec2 z(-x.y, x.x);
-    return {glm::vec4(x.x, glm::dot(slope, x), x.y, 0), glm::vec4(lean.x * tall, tall, lean.y * tall, 0), glm::vec4(z.x, glm::dot(slope, z), z.y, 0),
-            glm::vec4(square.at.x, ground(square.at), square.at.y, 1)};
+    return {glm::vec4(x.x, glm::dot(slope, x), x.y, 0), glm::vec4(lean.x * tall, tall, lean.y * tall, 0), glm::vec4(z.x, glm::dot(slope, z), z.y, 0), glm::vec4(square.at.x, height, square.at.y, 1)};
 }
