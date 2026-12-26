@@ -69,7 +69,7 @@ bool opening_find(const std::filesystem::path& wanted, const std::filesystem::pa
 void opening_start_reconstruction(Opening& opening, Gpu& gpu);
 // The file, the people in it, its copies. interactive: somebody waits for the first picture.
 bool opening_read(Opening& opening, const Gpu& gpu, const WorldFile& world, const std::filesystem::path& file, const ModelSettings& settings, bool interactive);
-// Reserves the places that a script asks for. After everything else about the model is known, and before anybody uses it.
+// Reserves the places that a script asks for, if there is one, and those for what grows. After everything else about the model is known, and before anybody uses it.
 bool opening_things(Opening& opening, const std::filesystem::path& script);
 // Begins all that is made from the data. flames: those that light the scene from the start. in_one_piece: triangles are wanted that way.
 void opening_begin(Opening& opening, const std::vector<LightTriangle>& flames, bool in_one_piece, const ModelSettings& settings);

@@ -1,5 +1,7 @@
 #include "base/world_file.h"
 
+#include "base/growing.h"
+
 #include "base/log.h"
 #include "base/platform.h"
 #include "base/text_lines.h"
@@ -154,6 +156,10 @@ std::string model_join(ModelData& to, const ModelData& from, std::span<const glm
     // Only what is needed: nobody who walks, and no picture that only they wear.
     std::vector<bool> placed(from.meshes.size()), worn(from.materials.size()), shown(from.textures.size());
     for (const NodeData& n : from.nodes) if (stays(n)) placed[n.mesh] = true;
+    if (from.growth) {
+        placed[from.growth->ground] = true;
+        for (const uint32_t mesh : from.growth->meshes) placed[mesh] = true;
+    }
     for (size_t m = 0; m < from.meshes.size(); ++m) {
         for (uint32_t i = 0; placed[m] && i < from.meshes[m].primitive_count; ++i) worn[from.primitives[from.meshes[m].first_primitive + i].material] = true;
     }
@@ -222,17 +228,27 @@ std::string model_join(ModelData& to, const ModelData& from, std::span<const glm
     }
 
     to.zero_area_triangles += from.zero_area_triangles;
+    if (from.growth && !places.empty()) {
+        if (to.growth || places.size() > 1) return "things grow on two of its parts, and only one map of that is possible";
+        GrowthMap map = *from.growth;
+        if (std::string problem = growth_move(map, places[0], mesh_now); !problem.empty()) return problem;
+        to.growth = std::make_shared<const GrowthMap>(std::move(map));
+    }
     return place_all(to, from.nodes, mesh_now, places);
 }
 // book-end: join
 
-bool world_load(const WorldFile& world, ModelData& out, const PictureSettings& pictures, uint32_t animation)
+bool world_load(const WorldFile& world, ModelData& out, const PictureSettings& pictures, uint32_t animation, bool grows)
 {
     // Each file by itself, and all at once: the largest decides how long it takes.
     std::vector<ModelData> models(world.models.size());
     std::vector<std::future<bool>> read;
     for (size_t i = 0; i < models.size(); ++i) {
-        read.push_back(std::async(std::launch::async, [&, i] { return model_load(world.models[i].file, models[i], pictures, animation); }));
+        read.push_back(std::async(std::launch::async, [&, i] {
+            if (!model_load(world.models[i].file, models[i], pictures, animation)) return false;
+            if (grows) growth_read(world.models[i].file, models[i]);
+            return true;
+        }));
     }
     bool ok = true;
     for (std::future<bool>& r : read) ok = r.get() && ok;

@@ -45,4 +45,5 @@ bool world_read(const std::filesystem::path& file, const std::filesystem::path& 
 std::string model_join(ModelData& to, const ModelData& from, std::span<const glm::mat4> places);
 
 // All models of a world as one, read side by side.
-bool world_load(const WorldFile& world, ModelData& out, const PictureSettings& pictures, uint32_t animation = kAllAnimations);
+// grows: with the map of what grows on one of them (growing.h).
+bool world_load(const WorldFile& world, ModelData& out, const PictureSettings& pictures, uint32_t animation = kAllAnimations, bool grows = false);

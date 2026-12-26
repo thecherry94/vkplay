@@ -11,6 +11,7 @@
 #include "base/denoiser.h"
 #include "base/fast_paths.h"
 #include "base/fog.h"
+#include "base/growth.h"
 #include "base/guides.h"
 #include "base/local_tone.h"
 #include "base/model_data.h"
@@ -96,6 +97,9 @@ struct ModelSettings {
     bool wind = false;          // gusts, whose strength is in particles.txt beside the model
     float breeze = 0.8f;        // how hard the wind blows over land: 1 is a fresh breeze
     bool particles = false;     // fire and sparks
+    bool grow = true;           // plants around the camera, if there is a map of them beside the model
+    GrowthReach reach;
+    float grow_drift = 0;       // metres a second; for tools/measure/growing.py
     ParticleSettings fire;
 
     // What moves.

@@ -132,6 +132,7 @@
 8. [Where a town ends](07-large-worlds/08-where-a-town-ends.md)
 9. [Small things](07-large-worlds/09-small-things.md)
 10. [Textures by distance](07-large-worlds/10-textures-by-distance.md)
+11. [What grows follows whoever walks](07-large-worlds/11-what-grows-follows-whoever-walks.md)
 
 ## Part 8 — The sky
 

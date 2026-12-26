@@ -23,6 +23,7 @@
 #include "base/find_rise.h"
 #include "base/frustum.h"
 #include "base/gbuffer.h"
+#include "base/growing.h"
 #include "base/hdr_readback.h"
 #include "base/light_list.h"
 #include "base/local_tone.h"
@@ -196,6 +197,8 @@ private:
     bool all_there_ = false;                  // for the first time; said once
     Comings comings_;                         // what comes and goes while the scene runs
     ThingsPlayer things_;                     //   and who says what
+    Growing growing_;                         //   and what grows around whoever looks
+    float drifted_ = 0;                       // metres; ModelSettings::grow_drift
     ComingTargets coming_targets() { return {model_, accel_, moving_, skinning_, sway_, triangles_, ages_}; }
     std::optional<TextureFinisher> finisher_; // goes on while frames are drawn
     CameraPose start_;
@@ -302,7 +305,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     if (in_day()) opening.day = std::async(std::launch::async, day_make, day_wanted(sky_, settings_, rains()));
     if (wanted_images().enlarging.kind == UpscalerKind::RayReconstruction) opening_start_reconstruction(opening, gpu);
     if (!opening_read(opening, gpu, world, file, settings_, init.interactive)) return false;
-    if (!init.things.empty() && !opening_things(opening, init.things)) return false;
+    if (!opening_things(opening, init.things)) return false;
     opening.tell("handing it to the graphics card");
 
     air_.flickers = flickers_of(air_.particles.lines, opening.data);
@@ -426,9 +429,10 @@ bool ModelScene::create_for_rays(Gpu& gpu)
     const CompactTriangles triangles = opening.triangles.valid() ? opening.triangles.get() : CompactTriangles();
     if (!triangles.triangles.empty()) fast_triangles_create(gpu, triangles, triangles_);
     opening.laps.lap("triangles");
-    if (!opening.things.runs.empty()) {
+    if (!opening.things.runs.empty() || opening.data.growth) {
         if (!comings_.create(gpu, opening.data, coming_targets(), triangles_.first.buffer ? triangles.first : std::vector<uint32_t>(), ages_.things.buffer ? ages.things : std::vector<AgedThing>())) return false;
         things_.start(std::move(opening.things), std::move(opening.thing_meshes));
+        growing_.start(opening.data, comings_);
     }
     opening.tell("looking where rain can fall");
     Weather weather = opening.weather.get();
@@ -545,6 +549,8 @@ bool ModelScene::draw(const SceneFrame& output)
     if (stream_) fetch_textures(output);
     if (comings_.any()) {
         things_.step(comings_, output.time);
+        drifted_ = since_cut_ == 0 ? 0.0f : drifted_ + output.dt * settings_.grow_drift;
+        growing_.step(comings_, output.camera_position + glm::vec3(drifted_, 0, 0), output.dt, since_cut_ == 0, settings_.reach, settings_.mistake);
         if (comings_.record(*gpu_, output.cmd, output.slot, output.index, output.time, coming_targets(), static_cast<uint32_t>(settings_.mistake))) {
             sums_begin_again();
             reference_restarts("things come and go");
@@ -1229,6 +1235,10 @@ void ModelScene::destroy(Gpu& gpu)
         log_info("textures and all else: {} MiB of the card are held, {} of them in use", memory.blocks >> 20, memory.used >> 20);
         stream_->destroy(gpu);
         stream_.reset();
+    }
+    if (growing_.any()) {
+        const Growing::Facts& grown = growing_.facts();
+        log_info("grown around the camera: {} things now, at most {}, chosen anew {} times; that took {:.2f} ms at most beside the frames and {:.2f} ms within one", grown.there, grown.most, grown.steps, grown.chosen_in, grown.handed_in);
     }
     comings_.destroy(gpu);
     enlarging_destroy(gpu, enlarging_);     // NVIDIA's library goes before everything it was handed

@@ -26,6 +26,37 @@ set_tests_properties(things_gpu_break_855 PROPERTIES FIXTURES_SETUP things_rays 
 add_test(NAME things_gpu_break_855_is_caught COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/things_rays_from_the_start.png ${TEST_OUT}/things_break_855.png)
 set_tests_properties(things_gpu_break_855_is_caught PROPERTIES FIXTURES_REQUIRED things_rays WILL_FAIL ON)
 
+# ---- What grows around the camera (base/growing.h) --------------------------------------------------------------------------------------------------------------------------------
+# Somebody walks through a small scene with a map (make_land growing), and somebody else has stood at the end of that way from the start. Then both see the same, bit for bit: the same squares, though
+# hundreds of others have come and gone meanwhile and every place in the tables has another tenant. In the wind, and with short reaches, so that every size of square is in the picture.
+set(growing_folder ${TEST_OUT}/growing)
+add_test(NAME growing_scene_is_made COMMAND make_land growing ${growing_folder})
+set_tests_properties(growing_scene_is_made PROPERTIES FIXTURES_SETUP growing_scene TIMEOUT 300)
+set(growing_scene --model ${growing_folder}/growing.gltf --size 480x270 --validate --frames 60 --set upscaler=0 --set wind=1 --set grow_fine=8 --set grow_middle=16 --set grow_far=40)
+function(growing_run name way)
+    vkplay_run_test(${name} CODE 0 REGEX "grown around the camera" ARGS ${growing_scene} --flight ${CMAKE_SOURCE_DIR}/tests/things/grows_${way}.txt ${ARGN} --screenshot ${TEST_OUT}/${name}.png)
+    set_tests_properties(${name} PROPERTIES FIXTURES_REQUIRED growing_scene FIXTURES_SETUP ${name} TIMEOUT 240)
+endfunction()
+function(growing_same a b differs)
+    add_test(NAME ${a}_same_picture COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/${a}.png ${TEST_OUT}/${b}.png)
+    set_tests_properties(${a}_same_picture PROPERTIES FIXTURES_REQUIRED "${a};${b}" WILL_FAIL ${differs})
+endfunction()
+foreach(way "raster --set renderer=0 --set view_rays=0" "paths --set renderer=2 --set denoise=0")
+    separate_arguments(way)
+    list(POP_FRONT way name)
+    growing_run(growing_gpu_${name}_stands stands ${way})
+    growing_run(growing_gpu_${name}_walks walks ${way})
+    growing_same(growing_gpu_${name}_walks growing_gpu_${name}_stands OFF)
+endforeach()
+growing_run(growing_gpu_late walks --set renderer=0 --set view_rays=0 --late)
+growing_same(growing_gpu_late growing_gpu_raster_stands OFF)
+vkplay_run_test(growing_gpu_none CODE 0 WITHOUT "room for" ARGS ${growing_scene} --flight ${CMAKE_SOURCE_DIR}/tests/things/grows_stands.txt --set renderer=0 --set view_rays=0 --set grow=0 --screenshot ${TEST_OUT}/growing_gpu_none.png)
+set_tests_properties(growing_gpu_none PROPERTIES FIXTURES_REQUIRED growing_scene FIXTURES_SETUP growing_gpu_none TIMEOUT 240)
+growing_same(growing_gpu_none growing_gpu_raster_stands ON)
+foreach(mistake 915 916)
+    growing_run(growing_gpu_break_${mistake} walks --set renderer=0 --set view_rays=0 --set break=${mistake})
+    growing_same(growing_gpu_break_${mistake} growing_gpu_raster_stands ON)
+endforeach()
 # Both of those scripts take the same way, so a mistake that everybody makes who comes would be in both pictures. Therefore once more against scenes that have the same things in their file, as
 # ordinary objects. What the file knows and a thing that comes does not is left out: the dirt along its foot (age), and triangles that lie in the world already (share_triangles).
 find_package(Python3 3.9 COMPONENTS Interpreter)
