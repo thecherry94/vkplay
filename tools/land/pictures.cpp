@@ -58,7 +58,7 @@ void plants(const char* name, const vec3 (&swatches)[16], const std::function<ve
     constexpr int kWide = 1024, kHigh = 512, kBlade = kWide / 32;
     save_color(name, kWide, kHigh, [&](int px, int py) {
         const float t = static_cast<float>(py) / kHigh * 2;
-        if (py >= kHigh - 6) return 0.28f * swatches[px * 16 / kWide];          // deep in the shade of all others (deep_shade)
+        if (py >= kHigh - 6) return 0.25f * swatches[px * 16 / kWide];          // deep in the shade of all others (deep_shade)
         if (t >= 1) return swatches[px * 16 / kWide] * (0.62f + 0.42f * (t - 1));
         const float across = std::abs(static_cast<float>(px % kBlade) + 0.5f - kBlade / 2) / 13;           // 0 its middle, 1 its edge
         vec3 c = blades(px / kBlade, t);

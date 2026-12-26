@@ -44,7 +44,7 @@ void corn(MeshData& to, Rng& rng, vec3 root, bool barley, float wider, bool simp
     append(to, stem);
     // The ear: four sides, thickest below its middle.
     const vec3 along = glm::normalize(path[2] - path[1] + (barley ? vec3(std::cos(a), -0.4f, std::sin(a)) * 0.5f : vec3(0)));
-    const float length = (barley ? 0.075f : 0.085f) * rng.in(0.85f, 1.15f), thick = (barley ? 0.0052f : 0.0062f) * wider;
+    const float length = (barley ? 0.075f : 0.085f) * rng.in(0.85f, 1.15f), thick = (barley ? 0.0052f : 0.0062f) * wider * (simple ? 1.5f : 1.0f);        // a flat one is seen from its edge as well
     const mat4 stands = frame(path.back() - 0.004f * along, along, vec3(std::cos(b), 0.2f, std::sin(b)));
     const auto at = [&](float x, vec2 o) { return vec3(stands * glm::vec4(x * length, thick * o.x, thick * o.y, 1)); };
     const int color = barley ? BarleyEar : WheatEar;
@@ -123,7 +123,7 @@ MeshData crop(Crop kind, float size, uint64_t seed, float density, vec2 gap)
     if (density < 0.1f && kind <= Crop::Wheat && kind >= Crop::Barley) {
         // So few stalks let the sun in between them. What a dense field hides is this: its inside, dark but not black, for it gives back as much light as all of the field.
         constexpr int kCells = 8;
-        for (int j = 0; j <= kCells; ++j) for (int i = 0; i <= kCells; ++i) m.vertices.push_back({{size * (static_cast<float>(i) / kCells - 0.5f), 0.52f + 0.05f * noise2({static_cast<float>(i) * 0.7f, static_cast<float>(j) * 0.7f}, 0, 0, 908), size * (static_cast<float>(j) / kCells - 0.5f)}, {0, 1, 0}, deep_shade(kind == Crop::Wheat ? WheatStem : BarleyStem)});
+        for (int j = 0; j <= kCells; ++j) for (int i = 0; i <= kCells; ++i) m.vertices.push_back({{size * (static_cast<float>(i) / kCells - 0.5f), 0.52f + 0.05f * noise2({static_cast<float>(i) * 0.7f, static_cast<float>(j) * 0.7f}, 0, 0, 908), size * (static_cast<float>(j) / kCells - 0.5f)}, {0, 1, 0}, deep_shade(kind == Crop::Wheat ? WheatEar : BarleyEar)});
         for (uint32_t j = 0; j < kCells; ++j) for (uint32_t i = 0; i < kCells; ++i) { const uint32_t a = j * (kCells + 1) + i, c = a + kCells + 1; m.indices.insert(m.indices.end(), {a, c, c + 1, a, c + 1, a + 1}); }
     }
     switch (kind) {
