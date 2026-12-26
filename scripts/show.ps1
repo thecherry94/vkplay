@@ -41,6 +41,9 @@ if ($Scene -eq "land") {
     $model = "$folder/town.gltf"
     $person = Join-Path $root "assets/downloaded/town_person/town_person.gltf"
     if (Test-Path $person) { $model = $person }
+    if (-not (Test-Path (Join-Path $root "assets/downloaded/people/people.gltf"))) {
+        Write-Host "Nobody is in the streets yet but two cats. To get the people, once: cmake -P scripts/fetch-people.cmake"
+    }
     $options += @("--model", $model, "--set", "bloom=0.05", "--set", "auto_exposure=1", "--set", "steam=1", "--set", "particles=1", "--set", "wind=1", "--set", "people=1")
     # By day it has just rained, and one walks along the long street.
     if ($Scene -eq "town-day") {

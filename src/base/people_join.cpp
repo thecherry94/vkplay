@@ -311,7 +311,7 @@ PeopleRead people_read(const std::filesystem::path& model, const PictureSettings
             if (std::filesystem::is_regular_file(up / name, error)) found = up / name;
         }
         if (found.empty()) {
-            log_info("'{}' has not been fetched (scripts/fetch-people.cmake); whoever is in it stays away", name);
+            log_info("'{}' has not been fetched, so whoever is in it stays away. To get them, once: cmake -P scripts/fetch-people.cmake", name);
             continue;
         }
         if (!model_load(found, read.casts.emplace_back(), pictures, kEveryAnimation)) {

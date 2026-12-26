@@ -33,6 +33,7 @@ elif [ "$scene" = town ] || [ "$scene" = town-day ]; then
     model=$folder/town.gltf
     person=assets/downloaded/town_person/town_person.gltf
     [ -f "$person" ] && model=$person
+    [ -f assets/downloaded/people/people.gltf ] || echo "Nobody is in the streets yet but two cats. To get the people, once: scripts/dev.sh people"
     options+=(--model "$model" --set bloom=0.05 --set auto_exposure=1 --set steam=1 --set particles=1 --set wind=1 --set people=1)
     # By day it has just rained, and one walks along the long street.
     if [ "$scene" = town-day ]; then
