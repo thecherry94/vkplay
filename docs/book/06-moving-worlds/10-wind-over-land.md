@@ -68,7 +68,7 @@ still stand in their buffer. So whoever reads them asks first whose turn it was.
 {{code: src/base/sway.cpp#sway-record}}
 
 **There is another wind.** In streets rain, steam and sparks go with a [gust](../05b-air-fire-water-glass/07-fire-and-sparks.md) of their own: three sines that come again every 24 seconds, since the umbrellas of the lane swing to them in a recorded movement, and such a movement has to repeat. Flags in a street [ask for that
-one](../07-large-worlds/08-small-things.md), so that they agree with the steam. But where a town stands in open land they follow the land's wind and the steam does not: before a steaming drain one could see the two disagree. One wind for both would need three things. Steam and rain ask the processor, which knows this field
+one](../07-large-worlds/09-small-things.md), so that they agree with the steam. But where a town stands in open land they follow the land's wind and the steam does not: before a steaming drain one could see the two disagree. One wind for both would need three things. Steam and rain ask the processor, which knows this field
 already; sparks ask on the card, which knows it as well. The umbrellas would have to give up their recorded movement and lean like everything else. And the field would have to know houses, for behind them it is calm.
 
 **Before the card may do that** the processor follows every number once, when the scene is loaded: that a job writes only into vertices that are its own, and a place only into the matrix of an object that sways. A wrong number there would write somewhere into the memory of the card.

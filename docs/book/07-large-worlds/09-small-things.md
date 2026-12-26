@@ -44,10 +44,10 @@ Bicycles stand only where somebody would have left them: before a shutter that i
 
 **The gutter.** Water has put things there, and it leaves them where it goes away itself: along the kerb, and most by the drains. Six small heaps, put down 230 times.
 
-**Flags in the gust.** Each cloth hangs from the arm of its pole and [swings below it](../06-moving-worlds/09-wind-over-land.md) like washing. The first ones stood parallel to the houses. But in a street the wind comes along the street, so it would have pulled them sideways, through their own poles. Now they stand
+**Flags in the gust.** Each cloth hangs from the arm of its pole and [swings below it](../06-moving-worlds/10-wind-over-land.md) like washing. The first ones stood parallel to the houses. But in a street the wind comes along the street, so it would have pulled them sideways, through their own poles. Now they stand
 nearly square to the wall, at 68 to 88 degrees: the gust meets the cloth, and whoever walks along the street can read it.
 
-**One wind.** There were two. Steam, rain and sparks go with a [gust](../05b-air-fire-water-glass/07-fire-and-sparks.md) that comes again every 24 seconds and walks down the street; grass and trees with [fronts](../06-moving-worlds/09-wind-over-land.md) that run over open land. A flag beside a steaming
+**One wind.** There were two. Steam, rain and sparks go with a [gust](../05b-air-fire-water-glass/07-fire-and-sparks.md) that comes again every 24 seconds and walks down the street; grass and trees with [fronts](../06-moving-worlds/10-wind-over-land.md) that run over open land. A flag beside a steaming
 drain has to follow the steam. So where a scene has a street's gust, and nothing in it that the land's wind bends, everything that sways asks for that one.
 
 ## In our code
