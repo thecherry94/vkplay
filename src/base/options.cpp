@@ -199,8 +199,8 @@ ParseResult parse_options(std::span<const char* const> args)
         result.error = "--fullscreen needs a window, and one whose size no test changes";
     } else if (!o.path.empty() && o.screenshot_path.empty() && o.benchmark_path.empty()) {
         result.error = "--path needs --screenshot or --benchmark";
-    } else if (!o.flight.empty() && (!o.path.empty() || o.selftest || o.pace_frames > 0)) {
-        result.error = "--flight cannot be combined with --path, --selftest or --pace";
+    } else if (!o.flight.empty() && (!o.path.empty() || o.selftest)) {
+        result.error = "--flight cannot be combined with --path or --selftest";
     } else if (!o.walk.empty() && (!o.flight.empty() || !o.path.empty() || o.selftest || o.pace_frames > 0)) {
         result.error = "--walk cannot be combined with --flight, --path, --selftest or --pace";
     } else if (o.record > 0 && o.screenshot_path.empty()) {
@@ -219,8 +219,8 @@ const char* usage_text()
 {
     return "Usage: vkplay [options]\n"
            "\n"
-           "  --pace <n>           open a window, turn the camera for n frames, report how evenly\n"
-           "                       they reached the screen, exit\n"
+           "  --pace <n>           open a window, turn the camera for n frames (with --flight: fly), report\n"
+           "                       how evenly they reached the screen, exit\n"
            "  --trace <file>       write what mouse and keys delivered in each frame, and where the camera\n"
            "                       was, as CSV; without a window for whoever goes on foot\n"
            "  --present <mode>     fifo, mailbox or immediate: how frames wait for the display\n"

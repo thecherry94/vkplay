@@ -188,6 +188,7 @@ static void path_is_parsed()
     CHECK(parse({"--flight", "a.txt", "--screenshot", "x.png"}).error.empty());
     CHECK(!parse({"--flight", "a.txt", "--path", "turn:1", "--screenshot", "x.png"}).error.empty());
     CHECK(!parse({"--flight", "a.txt", "--selftest"}).error.empty());
+    CHECK(parse({"--flight", "a.txt", "--pace", "200"}).error.empty());        // how even is it on the way
     CHECK(parse({"--walk", "a.txt", "--screenshot", "x.png"}).options.walk == "a.txt");
     CHECK(!parse({"--walk", "a.txt", "--flight", "b.txt"}).error.empty());
     CHECK(!parse({"--walk", "a.txt", "--path", "turn:1", "--screenshot", "x.png"}).error.empty());

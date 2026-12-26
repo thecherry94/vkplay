@@ -724,7 +724,7 @@ bool main_loop(App& app)
             FlyInput input = read_fly_input(app);
             const glm::vec2 raw_look = input.look;
             input.look = smooth_look(app.look_smoother, input.look, dt);
-            if (app.options.pace_frames > 0) input = {.look = {40.0f * dt, 0.0f}};   // turns by itself
+            if (app.options.pace_frames > 0) input = {.look = {app.flying ? 0.0f : 40.0f * dt, 0.0f}};   // turns or flies by itself
             move_camera(app, presenter.frame_index, input, dt);
             write_trace(app, now, dt, input, raw_look);
             app.mouse_events = 0;
