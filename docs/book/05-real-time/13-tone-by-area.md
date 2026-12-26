@@ -146,6 +146,12 @@ A line for each block, and where the tone mapping asks it:
 
 {{code: src/base/shaders/tonemap.slang#by-area}}
 
+How strongly, by the height of the sun, and which sun that is:
+
+{{code: src/base/local_tone.cpp#by-the-sun}}
+
+{{code: src/scenes/model/surroundings.cpp#by-the-light}}
+
 ## Checking it
 
 Open the land in the evening and move the slider "areas alike". Then move the hour. Beside the switch "as the sun asks" the panel says how much is left of it:
