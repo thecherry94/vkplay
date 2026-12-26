@@ -56,10 +56,16 @@ A droplet sends light almost straight on. After a few droplets it is still rough
 
 {{code: src/base/shaders/cloud_light.slang#many-times}}
 
-These parts have eight numbers. To find them, light walks by chance: from a point in a cloud from droplet to droplet, 256 times, at thirteen thousand points and five hours of the day. {{code: src/base/tests/test_cloud_walk.slang#walk}} A small program then looks for the numbers that agree best (`tools/sky/cloud_light.py`).
+These parts have eight numbers. To find them, light walks by chance: from a point in a cloud from droplet to droplet, 128 times, at more than ten thousand points and five hours of the day. {{code: src/base/tests/test_cloud_walk.slang#walk}} A small program then looks for the numbers that agree best (`tools/sky/cloud_light.py`).
 
 **Clouds in the shadow of clouds.** In the evening the sun stands so low that one cloud lies in the shadow of another, kilometres away. A read there says either cloud or no cloud. Our first version took the mean of what may be there. That is wrong, and one sees it: light that finds a gap comes through completely, and the mean of a gap and of a cloud is a thin cloud,
 everywhere. So four reads further away now give a *share*: that much of the sunlight arrives, and arrives undimmed. {{code: src/base/shaders/cloud_light.slang#others}}
+
+{{figure: figures/08-clouds.png}}
+
+    vkplay --model assets/models/night_alley/night_alley.gltf --camera 0,8.6,6.6,0,9 --size 1280x720 --frames 90 \
+        --set renderer=2 --set upscaler=3 --set quality=1 --set north=100 --set time_of_day=17.95 --set day_speed=0 --set clouds=0.5 --set steam=1 \
+        --set exposure=0.8 --set auto_exposure=1 --set exposure_strength=0.5 --set bloom=0.05 --screenshot x.png
 
 **Light from above and from below** wanders in from both sides and shares the cloud between them, by the same straight line. It gives a cloud its grey belly. How much cloud lies above a point and below it needs no reads at all: the shape knows how high it is.
 
@@ -67,11 +73,11 @@ Here is what that makes of the sun's light, against the walk by chance. A third 
 
 | | the darkest third | the brightest third | all |
 |---|---|---|---|
-| 14:00, single clouds | 0.59 | 1.10 | 0.95 |
-| 17:00 | 0.71 | 1.23 | 1.08 |
-| 18:30 | 0.58 | 1.39 | 1.10 |
-| 18:30, 70 % covered | 0.69 | 0.84 | 0.81 |
-| noon, closed | 0.88 | 1.00 | 0.98 |
+| 14:00, single clouds | 0.74 | 1.22 | 1.08 |
+| 17:00 | 0.56 | 1.31 | 1.02 |
+| 18:30 | 0.51 | 1.01 | 0.89 |
+| 18:30, 70 % covered | 0.89 | 0.82 | 0.81 |
+| noon, closed | 0.83 | 0.99 | 0.92 |
 
 ### A square map
 
@@ -97,6 +103,8 @@ How far up *is* the cloud? Its lower side is at 1300 metres and its top perhaps 
 There was room for that. A map has four numbers per texel, and one of them was not needed: whatever does not show the sky is lit from above or from below, so the light from below is what is left.
 
 **From where one stands.** A map shows the sky from one place. If that is always the middle of the world, somebody in a village a kilometre away sees the clouds over the middle of the world, while the shadows on the fields come from the clouds over the village. So the map is made for where the camera is.
+
+**Other clouds.** Whoever asks for many clouds instead of few sees the sky fade into them within three seconds. Their shadows on the land come with them. They could be there at once, and in our first film they were: the meadow went dark under a blue sky.
 
 **The sun behind a cloud.** The sun is no part of the picture; every surface sends its own ray to it. So the card looks at the clouds in 32 directions around the sun and tells the processor what is left, two frames later. One number for the whole scene. Since it looks at a disc a little wider than the sun, the light fades and does not
 switch.
@@ -144,15 +152,15 @@ Settings: `clouds` (share of the sky they cover), `cloud_wind` (m/s), `cloud_win
 
 `clouds_on_cpu` runs without a card, in half a minute.
 
-- *Shape.* From above, on ten by ten kilometres: undersides are level but for 15 metres. 82 towers, and 200 metres below their tops they are 930 metres wide on average; one in 27 is a spike. If the clouds are twice as high (mistake 752), one in 5 is.
-- *Steps.* Whoever takes four times as many steps, a quarter as long, sees the same but for 0.6 % of the sky. If the steps are used up before a ray is through (750), 2.6 % of the sky are open that should not be.
+- *Shape.* From above, on ten by ten kilometres: undersides are level but for 15 metres. 80 towers, and 200 metres below their tops half of them are more than 880 metres wide; one in 27 is a spike. If the clouds are twice as high (mistake 752), one in 5 is.
+- *Steps.* Whoever takes four times as many steps, a quarter as long, sees the same but for 0.6 % of the sky. If the steps are used up before a ray is through (750), 2.4 % of the sky are open that should not be.
 - *Light*: the table above. If no cloud stands in the shadow of another one (751), the evening has twice the light it should have.
 - *The square*: there and back a place moves by a thousandth of a texel.
-- *Moving.* A map that is ten seconds old, made 150 metres away, against one that is made here and now: 1.9 % off, high towers 11 %. Without the wind (408) 8.2 and 24, with all clouds on one level (760) 2.2 and 16.
+- *Moving.* A map that is ten seconds old, made 150 metres away, against one that is made here and now: 2.1 % off, high towers 11 %. Without the wind (408) 8.7 and 25, with all clouds on one level (760) 2.3 and 17.
 - *Turns.* Each map says when it was made, so what is shown is a time as well. It has to run as evenly as the clock. If a finished map is shown at once (407), it jumps by four seconds.
 - *Shadows.* Whoever stands in the shadow of a cloud sees it before the sun. So the map of the land must say of a place what the sky's picture, made for somebody who stands there, says in the direction of the sun, although one walks up from the ground and the other out from the eye. For 240 skies and as many places up to 1.7 kilometres from the middle they contradict each other
-  in 3 of 100, at edges. If the sky stays behind when one walks away (761) it is 29, and if shadows lie straight below their clouds (542) 37.
-- `clouds=0.5` covers 48 % of the sky on average, 0.8 covers 81 %. A closed cover lets 11 % of the sunlight through, as a dull day does.
+  in 3 of 100, at edges. If the sky stays behind when one walks away (761) it is 29, and if shadows lie straight below their clouds (542) 38.
+- `clouds=0.5` covers 49 % of the sky on average, 0.8 covers 82 %. A closed cover lets 11 % of the sunlight through, as a dull day does.
 - On the card, `day_gpu_*`: clouds that have drifted for five seconds against a run that begins at that moment; the sky 900 metres to windward against the one that the wind brings from there; and that eyes do not get the coarse picture (762).
 - Under clouds that let 60 % of the light through, a gap 2.5 degrees above the horizon has 0.75 of the light of a clear sky, and one at 40 degrees 0.96 (`day_sky_on_cpu`). With mistake 544 it is 0.99 and 1.00.
 - For eyes: `test_clouds look out/sky.ppm 17.95 0.5 0 20 1536 1920` draws a part of the sky as the map holds it, on the processor and without a renderer, a denoiser or an upscaler behind it.
@@ -215,9 +223,10 @@ Now both have the same air before them.
 
 ### Answers
 
-**1.** @@ANSWER1@@
+**1.** It gets brighter and loses its blue. A cloud in the sun is much brighter than blue sky, and it shines into the shade: on the screen the red wall is 7.7 times as bright as the grey one without clouds, and 4.3 times with them. Without clouds the grey wall is almost four times as blue as it is red, with them not even one and a half times. With 0.9 there are no shadows any more, in the whole town at once,
+since a single number says what the clouds leave of the sun, and the grey wall is the brighter one of the two. That holds for a town. For [open land](../07-large-worlds/04-open-land.md) it does not.
 
-**2.** @@ANSWER2@@
+**2.** Only the edges of the clouds, and their small heads: they get softer, by about three pixels. In less than one of a hundred pixels of the sky the difference is larger than 8 of 255 steps. The ground does not change by a single bit, since it has always been lit by the picture, and the picture is right on average.
 
 ## Further reading
 

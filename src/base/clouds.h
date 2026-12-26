@@ -59,6 +59,7 @@ glm::vec3 cloud_map_direction(glm::vec2 place);
 struct CloudTurns {
     uint32_t older = 0, newer = 1, making = 2;
     uint32_t done = 0, frames = kCloudFrames;   // of the map that is being made: pieces that are finished, and frames it takes
+    uint32_t before = 0;                        // the pieces that were finished before this frame: as far has the blend come
     CloudField fields[3];                       // what each map was made for,
     glm::vec3 lights[3] = {};                   //   and lit from where
     glm::vec2 last = {};                        // where the clouds were in the last frame, as CloudField::offset
@@ -76,10 +77,13 @@ CloudWork cloud_turn(CloudTurns& turns, const CloudField& now, glm::vec3 to_ligh
 bool clouds_rest(const CloudTurns& turns, const CloudField& now, glm::vec3 to_light);
 // 0: the older map alone, 1: the newer one.
 float cloud_blend(const CloudTurns& turns, uint32_t mistake = 0);
+// Somebody wants other clouds, and the sky fades into them within three seconds. As they are on the way there, for their shadows on the land: `now`, but only as many clouds as one sees.
+CloudField clouds_shown(const CloudTurns& turns, const CloudField& now);
 
 // Deliberate mistakes: a finished map is shown at once; the wind is forgotten when a map is
-// read; the sun shines through clouds; the clouds in the sky are always those over the middle of the world, wherever one goes.
-constexpr uint32_t kBreakCloudsJump = 407, kBreakNoWind = 408, kBreakSunThroughClouds = 409, kBreakSkyStaysBehind = 761;
+// read; the sun shines through clouds; the clouds in the sky are always those over the middle of the world, wherever one goes;
+// the shadows of other clouds are on the land before one sees them.
+constexpr uint32_t kBreakCloudsJump = 407, kBreakNoWind = 408, kBreakSunThroughClouds = 409, kBreakSkyStaysBehind = 761, kBreakShadowsFirst = 763;
 
 // Shadows of clouds on the land: a map from above, one for each frame, 16 km wide. Must match CloudShade in shaders/cloud_shade.slang; all 0: none.
 struct CloudShade {

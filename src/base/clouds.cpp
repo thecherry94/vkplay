@@ -163,15 +163,16 @@ CloudWork cloud_turn(CloudTurns& t, const CloudField& now, glm::vec3 to_light, f
         t.making = oldest;
         t.done = 0;
     }
+    t.before = t.done;
     if (t.done == 0) {
         if (clouds_rest(t, now, to_light)) return {};
         t.fields[t.making] = now;
         t.lights[t.making] = to_light;
         const float light = kFarthestLight / std::max(moved, 1e-6f), wind = std::max(kFarthestWind / std::max(carried, 1e-6f), kFewestForWind);
         t.frames = static_cast<uint32_t>(std::clamp(std::min(light, wind), 1.0f, static_cast<float>(kCloudFrames)));
-        // Somebody wants other clouds: a second for each map instead of four.
-        if (t.fields[t.newer].layer != now.layer) t.frames = std::min(t.frames, 64u);
     }
+    // Somebody wants other clouds: a second for each map instead of four, and for what is left of this one.
+    if (t.fields[t.older].layer != now.layer || t.fields[t.newer].layer != now.layer) t.frames = std::min(t.frames, 64u);
     const uint32_t each = (kPieces + t.frames - 1) / t.frames;
     const CloudWork work = {.first = t.done, .count = std::min(each, kPieces - t.done)};
     t.done += work.count;
@@ -181,8 +182,15 @@ CloudWork cloud_turn(CloudTurns& t, const CloudField& now, glm::vec3 to_light, f
 float cloud_blend(const CloudTurns& t, uint32_t mistake)
 {
     if (mistake == kBreakCloudsJump) return 1.0f;
-    const uint32_t each = (kPieces + t.frames - 1) / t.frames;
-    return t.done == 0 ? 0.0f : static_cast<float>((t.done - 1) / each * each) / static_cast<float>(kPieces);     // before this frame's tiles
+    return static_cast<float>(t.before) / static_cast<float>(kPieces);
+}
+
+CloudField clouds_shown(const CloudTurns& t, const CloudField& now)
+{
+    const CloudField &older = t.fields[t.older], &newer = t.fields[t.newer];
+    if (t.fresh || (older.layer == now.layer && newer.layer == now.layer)) return now;
+    const float blend = cloud_blend(t);
+    return {.layer = glm::mix(older.layer, newer.layer, blend), .offset = {now.offset.x, now.offset.y, now.offset.z, glm::mix(older.offset.w, newer.offset.w, blend)}};
 }
 // book-end: turns
 

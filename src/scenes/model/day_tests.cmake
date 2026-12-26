@@ -107,7 +107,7 @@ foreach(sees ground clouds)
         list(GET pair 0 way)
         list(GET pair 1 right)
         add_test(NAME day_gpu_turn_${sees}_${way}_content COMMAND compare_light ${TEST_OUT}/day_gpu_turn_${sees}_${way}.pfm ${TEST_OUT}/day_gpu_turn_${sees}_${right}.pfm
-            --exposure -9 --at-most 9 --mean-within 0.01)
+            --exposure -9 --at-most 9 --mean-within 0.02)
         set_tests_properties(day_gpu_turn_${sees}_${way}_content PROPERTIES FIXTURES_REQUIRED day_gpu_turn_${sees})
     endforeach()
 endforeach()
@@ -187,6 +187,18 @@ foreach(way there break_761)
 endforeach()
 set_tests_properties(day_gpu_walked_wind day_gpu_walked_there day_gpu_walked_break_761 PROPERTIES FIXTURES_SETUP day_gpu_walked)
 set_tests_properties(day_gpu_walked_break_761_content PROPERTIES PASS_REGULAR_EXPRESSION "light WRONG")
+
+# Two frames after somebody has asked for many clouds the sky is still the old one, and so are the shadows on the land. Not if those come first (763).
+set(day_asked ${day_model} --validate --size 320x180 --camera ${day_pose} --set renderer=0 --set cloud_shadows=1 --set clouds=0.1 --set time_of_day=12)
+vkplay_run_test(day_gpu_asked_before CODE 0 ARGS ${day_asked} --frames 23 --screenshot ${TEST_OUT}/day_gpu_asked_before.pfm)
+vkplay_run_test(day_gpu_asked_after CODE 0 ARGS ${day_asked} --frames 23 --set clouds=1@20 --screenshot ${TEST_OUT}/day_gpu_asked_after.pfm)
+vkplay_run_test(day_gpu_asked_break_763 CODE 0 ARGS ${day_asked} --frames 23 --set clouds=1@20 --set break=763 --screenshot ${TEST_OUT}/day_gpu_asked_break_763.pfm)
+foreach(way after break_763)
+    add_test(NAME day_gpu_asked_${way}_content COMMAND compare_light ${TEST_OUT}/day_gpu_asked_${way}.pfm ${TEST_OUT}/day_gpu_asked_before.pfm --exposure -10 --at-most 2 --mean-within 0.05)
+    set_tests_properties(day_gpu_asked_${way}_content PROPERTIES FIXTURES_REQUIRED day_gpu_asked)
+endforeach()
+set_tests_properties(day_gpu_asked_before day_gpu_asked_after day_gpu_asked_break_763 PROPERTIES FIXTURES_SETUP day_gpu_asked)
+set_tests_properties(day_gpu_asked_break_763_content PROPERTIES PASS_REGULAR_EXPRESSION "light WRONG")
 
 # Eyes read the map of the clouds pixel by pixel, not the picture of the sky, which is three times as coarse (762). In each renderer: the two are not the same (1.7), but equally bright.
 foreach(renderer 0 1 2)

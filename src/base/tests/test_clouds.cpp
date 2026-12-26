@@ -76,6 +76,29 @@ void turns(uint32_t mistake = 0)
     expect(most == 3 && rows == 3 * 1999, text("every frame does the same work: %u pieces of a map", most));
 }
 
+// Somebody wants many clouds instead of few. The sky fades into them, and their shadows on the land come with them and not before.
+void other_clouds()
+{
+    std::printf("other clouds\n");
+    CloudTurns t;
+    const auto field = [](uint32_t frame) { return cloud_field(clouds_checked({.amount = frame < 300 ? 0.2f : 0.8f}), frame / 60.0, 180); };
+    const vec3 light = {0, 1, 0};
+    float before = field(0).layer.z, step = 0, blend_step = 0, shown_before = 0;
+    uint32_t begins = 0, ends = 0;
+    for (uint32_t i = 0; i < 700; ++i) {
+        const uint32_t newer = t.newer;
+        cloud_turn(t, field(i), light, 0);
+        const float cut = clouds_shown(t, field(i)).layer.z, blend = cloud_blend(t);
+        step = std::max(step, std::abs(cut - before));
+        if (i > 0 && t.newer == newer) blend_step = std::max(blend_step, blend - shown_before);
+        if (cut != before && begins == 0) begins = i;
+        if (cut != before) ends = i;
+        before = cut, shown_before = blend;
+    }
+    expect(before == field(700).layer.z && begins > 300 && ends < 300 + 200, text("wanted in frame 300, they come from frame %u to frame %u", begins, ends));
+    expect(step < 0.006f && blend_step < 0.02f, text("from frame to frame by at most %.4f of the pattern, and the blend by %.3f", static_cast<double>(step), static_cast<double>(blend_step)));
+}
+
 void rest()
 {
     std::printf("a held clock\n");
@@ -670,6 +693,7 @@ int main(int argc, char** argv)
     }
     turns();
     rest();
+    other_clouds();
     square();
     light_and_cover();
     outline();
