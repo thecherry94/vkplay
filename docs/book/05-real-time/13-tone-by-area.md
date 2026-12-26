@@ -82,8 +82,8 @@ And it follows as slowly. When the camera turns from a dark wall to a window, th
 brightness at once, the wall would first jump up and then sink with the exposure: it would pump. Both use the same number, which goes its way once.
 As it turns out the pair is calmer than the exposure alone. A wall beside which a window comes into view gets 2.6 stops darker instead of 3.7.
 
-**How strongly, and when.** The strength follows the height of the sun: all of it while the sun is low or has just set, two fifths of it by day, nothing by night. For only with a low sun is
-the sky much brighter than the land; high up it lights both, and by night there are no bright areas, only lamps.
+**How strongly, and when.** The strength follows the height of the sun: all of it while the sun is low and by night, two fifths of it by day. For with a low sun the sky is much brighter than the land, and by night
+lamps are much brighter than their street; but a high sun lights everything, and what lies between light and shade is the sunshine itself.
 
 {{diagram: diagrams/tone-by-sun.svg}}
 
@@ -191,13 +191,12 @@ photographs, and where somebody has set it.
 | 670 | the nearest brightness instead of two | steps in soft slopes |
 | 671 | the curve has no end | the sun is a dull disc, holes turn grey |
 | 672 | the strength does not ask for the sun | noon is as flat as dusk |
-| 673 | a photograph of a night counts as a dusk | lanterns lose their light |
+| 673 | a photograph of a night counts as a day | lanterns turn pink, signs cannot be read |
 
 ## What went wrong
 
 **Half, always.** For one day all our scenes had this filter with a strength of 0.5. It had been judged on evenings, where it was right. Then somebody saw all scenes for the first time, and wrote that the street at two in the afternoon
-looks like a holiday picture from a telephone that means too well: no sun in it. Of course not. What lies between a wall in the sun and a wall in the shade *is* the sun, and we had taken half of it away. By night the lanterns had
-become paper. Nothing was wrong with the filter. It did what it was built for, in places where nobody needed it.
+looks like a holiday picture from a telephone that means too well: no sun in it. Of course not. What lies between a wall in the sun and a wall in the shade *is* the sun, and we had taken half of it away. Nothing was wrong with the filter. It did what it was built for, in places where nobody needed it.
 
 To find out what is needed we asked photographs, 114 of them, and wrote down only numbers. How bright are the darkest tenth of a picture, its middle, its brightest tenth and its brightest hundredth, from 0 to 255?
 
@@ -208,9 +207,28 @@ To find out what is needed we asked photographs, 114 of them, and wrote down onl
 | by the sun, and 0.3 stops more light | 32 | 112 | 204 | 246 |
 | 28 photographs of streets by night | 5 | 42 | 163 | 248 |
 | our lane, always half | 27 | 51 | 105 | 208 |
-| nothing by night, and a quarter of a stop more light | 26 | 55 | 125 | 236 |
+| our lane, 0.4 | 26 | 50 | 107 | 215 |
 
-(The middle one of the photographs in each column, and the mean of four views of ours.) By day we are where photographs are. By night the lamps shine again, but nothing is as black as in a photograph. That is another matter. We took things out of the saved light one by one. A third of what one sees in the darkest corners of the lane is not on the walls but in the air before them, the light in the [fog](../05b-air-fire-water-glass/02-light-in-the-air.md). Nearly all of the rest is the light of lamps that has come there over other walls. Rain, sky and bloom have next to no share.
+(The middle one of the photographs in each column, and the mean of four views of ours.) By day we are where photographs are. By night we are not, neither in the bright places nor in the dark ones. The bright ones have a story of their own, the next one.
+
+The dark ones are another matter. We took things out of the saved light one by one. A third of what one sees in the darkest corners of the lane is not on the walls but in the air before them, the light in the [fog](../05b-air-fire-water-glass/02-light-in-the-air.md). Nearly all of the rest is the light of lamps that has come there over other walls. Rain, sky and bloom have next to no share.
+
+**The numbers were met, and the picture was worse.** By night photographs have brighter lamps than we do, so the first rule for the night was: no tone by area at all, and a quarter of a stop more light. The brightest hundredth of the lane rose from 208 to 236, close to the 248 of photographs.
+Then somebody looked at the film. The paper lanterns of the bar, orange until then, were salmon pink. With the other curve, that of *Gran Turismo 7*, the sign over the fruit shop was a white board without a word on it. It took one second to see and was in none of our numbers. So two numbers joined them. How colourful is a lantern? How far
+are the letters of a lit sign from its board, in steps that an eye can just tell apart?
+
+| | how bright a lantern is, of 1 | how colourful | letters and board, in steps |
+|---|---|---|---|
+| neutral, always half | 0.80 | 0.121 | 8.7 |
+| neutral, nothing, and more light | 0.89 | 0.059 | 4.3 |
+| neutral, 0.4 | 0.82 | 0.110 | 8.0 |
+| Gran Turismo 7, nothing, and more light | 1.00 | 0.005 | 0.0 |
+| Gran Turismo 7, 0.4 | 0.90 | 0.122 | 7.7 |
+
+(Brightness and colourfulness in the colour space Oklab, where equal steps look equal; 0.02 is a step that one just sees side by side.) We had expected a wrong hue. It was not that: the neutral curve turns the orange by 9 degrees towards red, less than one can see in so pale a colour. It takes the colour away, since
+it adds white to whatever is bright, and a pale orange is what we call pink. No setting helps against that, for with this curve the brightness of a lantern decides how much colour is left. At the same brightness, 0.9, the other curve leaves twice as much of it, but turns the lantern by 31 degrees towards yellow. That one would see side by side, and nobody minded: hotter things are yellower.
+
+So by night the filter is needed as much as at dusk, for lamps instead of a sky. What the numbers of photographs are good for is to notice that something is wrong. Whether it is right now, they do not say.
 
 **A middle for everybody.** The first trials drew all areas towards the mean of the picture. In the evening that mean lies high, since half of
 the picture is sky: the meadow became bright green and the sky hardly darker. Drawn towards middle grey, the sky was right, but

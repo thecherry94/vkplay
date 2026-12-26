@@ -3269,17 +3269,17 @@ def tone_by_sun():
     """How much of tone by area a scene gets, by the height of its sun: local_tone_share in local_tone.cpp."""
     d = Drawing(236)
     smooth = lambda x, a, b: (lambda t: t * t * (3 - 2 * t))(max(0.0, min(1.0, (x - a) / (b - a))))
-    share = lambda e: smooth(e, -9, -3) * (1 - 0.6 * smooth(e, 12, 40))
+    share = lambda e: 1 - 0.6 * smooth(e, 12, 40)
     c = Chart(d, 46, 40, 384, 150, (-20, 60), (0, 1))
-    c.axes((-20, -9, -3, 12, 40, 60), (0, 0.4, 1), lambda v: f"{v}°".replace("-", "−"), lambda v: f"{100 * v:.0f} %")
+    c.axes((-20, 0, 12, 40, 60), (0, 0.4, 1), lambda v: f"{v}°".replace("-", "−"), lambda v: f"{100 * v:.0f} %")
     d.line(c.x(0), c.y(0), c.x(0), c.y(1) - 8, "line thin dash quiet")
     d.text(c.x(0), c.y(1) - 13, "horizon", "small quiet middle")
     c.curve(share, "line view", 400)
-    for e, name, up in ((-14.5, "night", 0.1), (4.5, "low sun", 0.8), (50, "day", 0.5)):
+    for e, name, up in ((-11, "night", 0.85), (6, "low sun", 0.85), (50, "day", 0.5)):
         d.text(c.x(e), c.y(up), name, "small view middle")
     d.text(430, 230, "height of the sun", "small quiet end")
     d.text(0, 14, "share of local_tone", "small quiet")
-    FACTS["tone-by-sun: share at -9, -6, -3, 5, 12, 26, 35, 40, 60 degrees"] = [round(share(e), 2) for e in (-9, -6, -3, 5, 12, 26, 35, 40, 60)]
+    FACTS["tone-by-sun: share at 5, 12, 26, 35, 40, 60 degrees"] = [round(share(e), 2) for e in (5, 12, 26, 35, 40, 60)]
     return d
 
 
