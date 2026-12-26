@@ -52,6 +52,8 @@ older. So we ask the gust for the last ten seconds, sixteen times, and add them 
 
 {{code: src/base/shaders/gust.slang#swing}}
 
+**Washing stands on its head.** What hangs on a line has its feet above. Turn the matrix over, so that "up" points down, and the same shear holds the upper edge and takes the lower one along. One sign has to go for that: the wind pushes by how long a thing is along that axis, whichever way it points. A sheet is a pendulum of 1.3 metres which the air soon stops. It comes after the grass and before the trees.
+
 **Which way does it face now?** A surface that is bent turns its normal. If space is bent by a function, that is easy to find out: take two small steps along the surface, look where they are taken, and see what plane they span.
 
 **How far has a point come?** Its object has leant, and its mesh has been bent as well. The way of the point is the sum of the two. But the bending is measured inside the mesh, and the object may stand turned and leaning. So that part has to be turned as the object stood *in the last frame*: that is where the old point was. {{file: src/base/shaders/way_within.slang}}
@@ -97,6 +99,7 @@ what is drawn; the same moment is the same picture; after the wind everything st
 | 701 | all leaves turn alike | `sway` |
 | 702 | trees do not wait: they lean with the gust | `sway` |
 | 703 | leaves turn, but the light does not know | `sway` |
+| 861 | washing swings about its lower edge, against the wind | `sway` |
 
 **What it costs**, RTX 3080, for 74,000 things that lean and 3.3 million triangles that are bent:
 

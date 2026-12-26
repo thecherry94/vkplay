@@ -389,6 +389,19 @@ std::vector<Said> follow(const ModelData& model, size_t n, double seconds, doubl
     return said;
 }
 
+// The nearest thing that a body does not go through: grass and leaves say of themselves that it does (MaterialData::soft).
+RayHit nearest_solid(const RayScene& scene, vec3 from, vec3 way, float t_min, float t_max)
+{
+    for (int i = 0; i < 200; ++i) {
+        const RayHit hit = ray_nearest(scene, from, way, t_min, t_max);
+        if (!hit.found) return hit;
+        const ModelData& m = *scene.model;
+        if (!m.materials[m.primitives[m.instances[ray_triangle(scene, hit).instance].primitive].material].soft) return hit;
+        t_min = hit.t + 1e-4f;
+    }
+    return {};
+}
+
 // Every foot must stand on something: a kerb is where the scene has one, not where people.txt believes it. On the thin ring of a stool it is enough if some part of the sole does.
 void check_ground(const People& people, const RayScene& still)
 {
@@ -401,7 +414,7 @@ void check_ground(const People& people, const RayScene& still)
                 // A sole covers the joints between slabs, a centimetre wide; and the thin ring of a stool may be anywhere under it.
                 for (int k = 0; k < (p.rests ? 27 : 9); ++k) {
                     const vec3 on_sole = p.rests ? vec3(0.03f * static_cast<float>(k % 3 - 1), 0, 0.06f - 0.03f * static_cast<float>(k / 3)) : 0.015f * vec3(static_cast<float>(k % 3 - 1), 0, static_cast<float>(k / 3 - 1));
-                    const RayHit hit = ray_nearest(still, print.place(on_sole) + vec3(0, 0.3f, 0), vec3(0, -1, 0), 0, 1);
+                    const RayHit hit = nearest_solid(still, print.place(on_sole) + vec3(0, 0.3f, 0), vec3(0, -1, 0), 0, 1);
                     if (hit.found && std::abs(hit.t - 0.3f) < std::abs(off)) off = hit.t - 0.3f;
                 }
                 if (std::abs(off) > std::abs(worst)) worst = off, there = print.place.at;
@@ -455,7 +468,7 @@ void check_collisions(const ModelData& model, const RayScene& still, double seco
                     for (int k = 0; k < 8; ++k) {
                         const float angle = static_cast<float>(k) * 0.785398f;
                         const vec3 out(std::cos(angle), 0, std::sin(angle));
-                        const RayHit hit = ray_nearest(still, at[n] + vec3(0, height, 0), out, 0, small ? 0.08f : height > 0.5f ? 0.13f : kThick);
+                        const RayHit hit = nearest_solid(still, at[n] + vec3(0, height, 0), out, 0, small ? 0.08f : height > 0.5f ? 0.13f : kThick);
                         if (hit.found) bump(p.name + " walks into something", std::format("after {:.1f} s at {:.2f} {:.2f} {:.2f}", t, at[n].x, at[n].y + height, at[n].z));
                     }
                 }
@@ -598,7 +611,7 @@ FreeGround map_ground(const People& people, const RayScene& still, float reach =
             const vec3 middle(map.corner.x + kSquare * (static_cast<float>(x) + 0.5f), 0, map.corner.y + kSquare * (static_cast<float>(z) + 0.5f));
             float height = -9;             // the highest of some places close together: not the bottom of a joint
             for (int k = 0; k < 9; ++k) {
-                const RayHit below = ray_nearest(still, middle + vec3(0.02f * static_cast<float>(k % 3 - 1), 1.2f, 0.02f * static_cast<float>(k / 3 - 1)), vec3(0, -1, 0), 0, 2);
+                const RayHit below = nearest_solid(still, middle + vec3(0.02f * static_cast<float>(k % 3 - 1), 1.2f, 0.02f * static_cast<float>(k / 3 - 1)), vec3(0, -1, 0), 0, 2);
                 if (below.found) height = std::max(height, 1.2f - below.t);
             }
             if (height < -0.4f || height > 0.4f) continue;
@@ -606,7 +619,7 @@ FreeGround map_ground(const People& people, const RayScene& still, float reach =
             for (const float up : {0.15f, 0.45f, 0.95f, 1.3f, 1.65f}) {
                 for (int k = 0; k < 8 && room; ++k) {
                     const float angle = static_cast<float>(k) * 0.785398f;
-                    room = !ray_is_blocked(still, middle + vec3(0, height + up, 0), vec3(std::cos(angle), 0, std::sin(angle)), 0, up < 0.3f ? 0.12f : 0.27f);
+                    room = !nearest_solid(still, middle + vec3(0, height + up, 0), vec3(std::cos(angle), 0, std::sin(angle)), 0, up < 0.3f ? 0.12f : 0.27f).found;
                 }
             }
             if (room) map.what[square] = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround(100 * height)) + kGroundZero, 1, 255));
@@ -701,7 +714,7 @@ void check_going_round(const ModelData& model, const RayScene& still, int times,
                 if (!p.ways.empty() && people.skeletons[p.skeleton].legs.size() == 2 && glm::distance(at[n], stands) < 16 && (!round.each[n].detours.empty() || round.each[n].late != 0)) {
                     for (int side = 0; side < 8; ++side) {
                         const float angle = static_cast<float>(side) * 0.785398f;
-                        if (trial.wrong.size() < 5 && ray_is_blocked(still, at[n] + vec3(0, 0.3f, 0), vec3(std::cos(angle), 0, std::sin(angle)), 0, 0.2f)) trial.wrong.push_back(where + std::format("{} walks into something after {:.1f} s at {:.2f} {:.2f}", p.name, t, at[n].x, at[n].z)), side = 8;
+                        if (trial.wrong.size() < 5 && nearest_solid(still, at[n] + vec3(0, 0.3f, 0), vec3(std::cos(angle), 0, std::sin(angle)), 0, 0.2f).found) trial.wrong.push_back(where + std::format("{} walks into something after {:.1f} s at {:.2f} {:.2f}", p.name, t, at[n].x, at[n].z)), side = 8;
                     }
                     for (size_t m = 0; m < at.size(); ++m) {
                         if (m == n || people.skeletons[people.persons[m].skeleton].legs.size() > 2) continue;
@@ -780,7 +793,7 @@ int main(int argc, char** argv)
     }
     if (!tracks.empty()) return write_tracks(model, tracks);
     const People& people = *model.animation.people;
-    const RayScene still = ray_scene_build(model, 0, static_cast<uint32_t>(model.instances.size()) - model.moving_instances);
+    const RayScene still = ray_scene_build(model, 0, static_cast<uint32_t>(model.instances.size()) - model.moving_instances, placed_triangles(model) > kMostPlaced);
     if (!ground.empty()) {
         const FreeGround map = map_ground(people, still);
         std::printf("ground %s %g %g %g        # %d x %d squares\n", std::filesystem::path(ground).filename().string().c_str(), static_cast<double>(map.corner.x), static_cast<double>(map.corner.y), static_cast<double>(map.square), map.width, map.depth);

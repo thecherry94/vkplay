@@ -1,5 +1,5 @@
 // Checks "open land" (tools/land/) without a GPU, on what is stored: two thousand million triangles cannot be looked at one by one.
-//   check_land <land.gltf> [--catch gap|twice|floats|blocked|thin|heavy|inside_out|loose|stone_up|stones_meet|stumble|bare|no_twig|sunk|overgrown]
+//   check_land <land.gltf> [--catch gap|twice|floats|blocked|thin|heavy|inside_out|loose|stone_up|stones_meet|stumble|bare|no_twig|sunk|overgrown|sown|hangs|no_wall|gate_shut]
 // --catch damages the scene first; then something must be noticed.
 #include "scene_checks.h"
 
@@ -20,7 +20,7 @@ using glm::mat4, glm::vec2, glm::vec3;
 namespace {
 
 constexpr size_t kMostStored = 8'000'000;       // for the sake of memory: compact_triangles.h can hold 8,388,608, and what the wind bends is not among them
-constexpr size_t kMostObjects = 230'000;
+constexpr size_t kMostObjects = 240'000;         // each takes 850 bytes on the card. 10,000 more than before there was a hamlet: 8 MiB and 0.01 ms
 const std::string kTrees[] = {"lime", "oak", "birch", "spruce", "bush"};
 
 bool is_tree(const std::string& name) { return std::ranges::find(kTrees, name) != std::end(kTrees); }
@@ -142,7 +142,7 @@ void check_plants(const ModelData& m)
 // book-end: loose
 
 // book-begin: carpet
-// Meadow is laid in squares of 1, 4 and 8 metres. On a map with cells of half a metre none may be missing between others, and none may lie on another.
+// Meadow and lawns are laid in squares of 1, 2, 4 and 8 metres. On a map with cells of half a metre none may be missing between others, and none may lie on another.
 void check_carpet(const ModelData& m)
 {
     constexpr float kCell = 0.5f;
@@ -150,7 +150,7 @@ void check_carpet(const ModelData& m)
     const vec2 corner(-350, -1050);
     std::vector<uint8_t> squares(static_cast<size_t>(kWide) * kHigh, 0), covered = squares, sown = squares;      // sown: beside crops, whose squares lie askew, the ground may show
     for (const NodeData& n : m.nodes) {
-        const bool trodden = n.name == "short grass";
+        const bool mown = n.name == "mown grass", trodden = n.name == "short grass" || mown;
         if (n.name == "crop") {
             const vec2 at = (vec2(n.world[3].x, n.world[3].z) - corner) / kCell;
             const Primitive& p = first_part(m, n);
@@ -160,7 +160,30 @@ void check_carpet(const ModelData& m)
             }
             continue;
         }
-        const bool way = n.name == "track" || n.name == "road";
+        if (n.name == "farmhouse" || n.name == "barn" || n.name == "shed" || n.name == "church") {        // what lies under a roof
+            glm::vec3 lo(1e9f), hi(-1e9f);
+            const MeshRange& mesh = m.meshes[n.mesh];
+            for (uint32_t k = 0; k < mesh.primitive_count; ++k) lo = glm::min(lo, m.primitives[mesh.first_primitive + k].min), hi = glm::max(hi, m.primitives[mesh.first_primitive + k].max);
+            for (float z = lo.z; z <= hi.z; z += 0.5f * kCell) {
+                for (float x = lo.x; x <= hi.x; x += 0.5f * kCell) {
+                    const vec3 w = n.world * glm::vec4(x, 0, z, 1);
+                    const vec2 at = (vec2(w.x, w.z) - corner) / kCell;
+                    if (at.x >= 0 && at.y >= 0 && at.x < kWide && at.y < kHigh) covered[static_cast<size_t>(at.y) * kWide + static_cast<size_t>(at.x)] = 1;
+                }
+            }
+            continue;
+        }
+        if (n.name == "grass row") {                    // stands along the foot of a wall
+            for (float x = -0.75f; x <= 0.75f; x += 0.15f) {
+                for (const float z : {-0.35f, 0.0f, 0.35f}) {
+                    const vec3 w = n.world * glm::vec4(x, 0, z, 1);
+                    const vec2 at = (vec2(w.x, w.z) - corner) / kCell;
+                    if (at.x >= 0 && at.y >= 0 && at.x < kWide && at.y < kHigh) covered[static_cast<size_t>(at.y) * kWide + static_cast<size_t>(at.x)] = 1;
+                }
+            }
+            continue;
+        }
+        const bool way = n.name == "track" || n.name == "road" || n.name == "yard" || n.name == "garden";
         if (n.name != "meadow" && !trodden && !way) continue;
         if (way) {
             const MeshRange& mesh = m.meshes[n.mesh];
@@ -181,7 +204,7 @@ void check_carpet(const ModelData& m)
             continue;
         }
         const Primitive& p = first_part(m, n);
-        const float reach = p.max.x - p.min.x, size = reach < 3 ? 1.0f : reach < 6.5f ? 4.0f : 8.0f;       // blades lean over the edge
+        const float reach = p.max.x - p.min.x, size = reach < 2.05f ? 1.0f : reach < 3.6f ? 2.0f : reach < 6.5f ? 4.0f : 8.0f;       // blades lean over the edge
         const glm::mat2 back = glm::inverse(glm::mat2(n.world[0].x, n.world[0].z, n.world[2].x, n.world[2].z));       // seen from above; lean and slope do not move the feet sideways
         const vec2 at(n.world[3].x, n.world[3].z), low = (at - 0.75f * size - corner) / kCell, high = (at + 0.75f * size - corner) / kCell;
         for (int z = std::max(static_cast<int>(low.y), 0); z <= std::min(static_cast<int>(high.y), kHigh - 1); ++z) {
@@ -233,7 +256,7 @@ void check_standing(const ModelData& m, const Ground& ground)
         if (is_tree(n.name) || n.name == "wood" || n.name == "bale") {
             const float above = foot.y - ground({foot.x, foot.z}) - (n.name == "bale" ? 0.66f : 0.0f);
             if (above < -0.45f || above > 0.12f) problem("{} at ({:.1f}, {:.1f}) stands {:.2f} m above the ground", n.name, foot.x, foot.z, above);
-        } else if (n.name == "house") {
+        } else if (n.name == "house" || n.name == "farmhouse") {
             const Primitive& p = first_part(m, n);
             for (int c = 0; c < 4; ++c) {
                 const vec3 at(n.world * glm::vec4(c & 1 ? p.max.x : p.min.x, 0, c & 2 ? p.max.z : p.min.z, 1));
@@ -252,40 +275,45 @@ void check_standing(const ModelData& m, const Ground& ground)
 void check_roads(const ModelData& m, const Ground& ground)
 {
     constexpr float kCell = 0.25f;
-    std::set<std::pair<int, int>> asphalt;
+    std::set<std::pair<int, int>> asphalt, yards;
     size_t looked = 0;
     for (const NodeData& n : m.nodes) {
-        if (n.name != "road") continue;
+        if (n.name != "road" && n.name != "yard" && n.name != "garden") continue;
+        auto& into = n.name == "road" ? asphalt : yards;
         const MeshRange& mesh = m.meshes[n.mesh];
         for (uint32_t k = 0; k < mesh.primitive_count; ++k) {
             const Primitive& p = m.primitives[mesh.first_primitive + k];
-            if (m.materials[p.material].name != "road") continue;
+            if (m.materials[p.material].name != "road" && n.name == "road") continue;
             const auto rim = [&](const ModelVertex& v) { return std::abs(v.u - 0.5f) * 5.9f - 2.3f; };          // road_floor in tools/land/road.cpp
             for (uint32_t i = 0; i < p.index_count; i += 3) {
                 const ModelVertex* c[3];
                 for (uint32_t j = 0; j < 3; ++j) c[j] = &m.vertices[p.first_vertex + m.indices[p.first_index + i + j]];
-                if (std::max({rim(*c[0]), rim(*c[1]), rim(*c[2])}) > 0) continue;
+                if (n.name == "road" && std::max({rim(*c[0]), rim(*c[1]), rim(*c[2])}) > 0) continue;
                 const vec3 a = c[0]->position, b = c[1]->position - a, d = c[2]->position - a, middle = a + (b + d) / 3.0f;
-                if (++looked % 7 == 0) if (const float above = middle.y - ground({middle.x, middle.z}); above < 0.004f || above > 0.2f) problem("a road lies {:.2f} m above the ground at ({:.1f}, {:.1f})", above, middle.x, middle.z);
+                if (n.name == "road" && ++looked % 7 == 0) if (const float above = middle.y - ground({middle.x, middle.z}); above < 0.004f || above > 0.2f) problem("a road lies {:.2f} m above the ground at ({:.1f}, {:.1f})", above, middle.x, middle.z);
                 const int steps = std::min(static_cast<int>(2 * std::max(glm::length(b), glm::length(d)) / kCell) + 1, 60);
                 for (int x = 0; x <= steps; ++x) for (int y = 0; x + y <= steps; ++y) {
                     const vec3 at = a + (b * static_cast<float>(x) + d * static_cast<float>(y)) / static_cast<float>(steps);
-                    asphalt.insert({static_cast<int>(std::floor(at.x / kCell)), static_cast<int>(std::floor(at.z / kCell))});
+                    into.insert({static_cast<int>(std::floor(at.x / kCell)), static_cast<int>(std::floor(at.z / kCell))});
                 }
             }
         }
     }
     for (const NodeData& n : m.nodes) {
         if (n.name != "crop" && n.name != "meadow" && n.name != "short grass" && !is_tree(n.name)) continue;
-        if (asphalt.contains({static_cast<int>(std::floor(n.world[3].x / kCell)), static_cast<int>(std::floor(n.world[3].z / kCell))})) problem("a {} stands on a road at ({:.1f}, {:.1f})", n.name, n.world[3].x, n.world[3].z);
+        const std::pair<int, int> cell = {static_cast<int>(std::floor(n.world[3].x / kCell)), static_cast<int>(std::floor(n.world[3].z / kCell))};
+        if (n.name == "crop" && yards.contains(cell)) problem("the farmer has sown a yard at ({:.1f}, {:.1f})", n.world[3].x, n.world[3].z);
+        if (asphalt.contains(cell)) problem("a {} stands on a road at ({:.1f}, {:.1f})", n.name, n.world[3].x, n.world[3].z);
     }
     log_info("{} pieces of asphalt lie on the ground", looked);
 }
 
 // Nobody who walks along walk.txt runs into anything but grass, and the cameras are at the height of somebody's eyes.
-void check_way(const ModelData& m, const RayScene& scene, const Ground& ground, const std::filesystem::path& folder)
+// Somebody whose eyes follow a flight and who is `reach` metres wide to each side.
+void walk_is_free(const ModelData& m, const RayScene& scene, const Ground& ground, const std::filesystem::path& flight, float reach)
 {
-    const std::vector<CameraKey> keys = read_flight(folder / "walk.txt");
+    const std::vector<CameraKey> keys = read_flight(flight);
+    if (keys.size() < 2) problem("there is no walk in {}", flight.filename().string());
     size_t steps = 0;
     for (size_t k = 0; k + 1 < keys.size(); ++k) {
         for (int s = 0; s < 8; ++s, ++steps) {
@@ -297,7 +325,7 @@ void check_way(const ModelData& m, const RayScene& scene, const Ground& ground, 
                     const float angle = static_cast<float>(a) * std::numbers::pi_v<float> / 4;
                     const vec3 from = eye - vec3(0, down, 0), way(std::cos(angle), 0, std::sin(angle));
                     std::vector<RayHit> hits;
-                    ray_all(scene, from, way, 0, 0.45f, hits);
+                    ray_all(scene, from, way, 0, reach, hits);
                     for (const RayHit& hit : hits) {
                         const std::string& material = m.materials[m.primitives[m.instances[ray_triangle(scene, hit).instance].primitive].material].name;
                         if (material != "meadow" && material != "crops") problem("something of '{}' is in the way at ({:.1f}, {:.1f})", material, eye.x, eye.z);
@@ -306,11 +334,15 @@ void check_way(const ModelData& m, const RayScene& scene, const Ground& ground, 
             }
         }
     }
+    log_info("{} steps of {} are free", steps, flight.filename().string());
+}
+void check_way(const ModelData& m, const RayScene& scene, const Ground& ground, const std::filesystem::path& folder)
+{
+    walk_is_free(m, scene, ground, folder / "walk.txt", 0.45f);
     for (const NamedPose& view : read_poses(folder / "poses.txt")) {
         const float high = view.pose.position.y - ground({view.pose.position.x, view.pose.position.z});
         if (high < 0.4f || high > 2.2f) problem("the camera '{}' is {:.2f} m above the ground", view.name, high);
     }
-    log_info("{} steps of the walk are free", steps);
 }
 
 // book-begin: stones
@@ -505,6 +537,55 @@ void check_solids(const ModelData& m)
     }
 }
 
+// book-begin: farms
+// What a hand puts down can lie wrong in ways that no arithmetic notices: a bench hangs in the air, a window has lost its wall, a gate is shut across the way.
+void check_farms(const ModelData& m, const RayScene& scene)
+{
+    static const std::set<std::string> kStands = {"bench", "barrel", "cans", "trailer", "firewood", "compost", "flower pot", "post", "wire pole", "gravestone", "round bench", "trough", "notice board", "bus shelter", "stop sign", "iron gate", "door steps", "low wall", "stone wall"};
+    const auto part_of = [&](const RayHit& hit) { return ray_triangle(scene, hit).instance; };
+    size_t things = 0, windows = 0;
+    for (const NodeData& n : m.nodes) {
+        const auto itself = [&](const RayHit& hit) { const uint32_t i = part_of(hit); return i >= n.first_instance && i < n.first_instance + m.meshes[n.mesh].primitive_count; };
+        if (kStands.contains(n.name)) {
+            // From its middle down: the next thing below its lowest point is close, or it reaches into the ground.
+            vec3 low(1e9f), high(-1e9f);
+            for (uint32_t k = 0; k < m.meshes[n.mesh].primitive_count; ++k) {
+                const Primitive& p = m.primitives[m.meshes[n.mesh].first_primitive + k];
+                low = glm::min(low, p.min), high = glm::max(high, p.max);
+            }
+            const vec3 middle = n.world * glm::vec4((low.x + high.x) / 2, high.y, (low.z + high.z) / 2, 1), foot = n.world * glm::vec4((low.x + high.x) / 2, low.y, (low.z + high.z) / 2, 1);
+            std::vector<RayHit> hits;
+            ray_all(scene, middle, {0, -1, 0}, 0, middle.y - foot.y + 0.12f, hits);
+            if (std::ranges::all_of(hits, itself)) problem("a {} at ({:.1f}, {:.1f}) stands on nothing", n.name, foot.x, foot.z);
+            ++things;
+        } else if (n.name == "window" || n.name == "church window" || n.name == "bell window" || n.name == "shutters" || n.name == "front door" || n.name == "church door") {
+            // Beside it on both sides, a hand's breadth away, there is a wall, and it is where it should be.
+            float left = 1e9f, right = -1e9f, low = 1e9f, high = -1e9f;
+            for (uint32_t k = 0; k < m.meshes[n.mesh].primitive_count; ++k) {
+                const Primitive& p = m.primitives[m.meshes[n.mesh].first_primitive + k];
+                left = std::min(left, p.min.x), right = std::max(right, p.max.x), low = std::min(low, p.min.y), high = std::max(high, p.max.y);
+            }
+            const vec3 in = -glm::normalize(vec3(n.world[2]));
+            for (const float x : {left - 0.06f, right + 0.06f}) {
+                const vec3 from = vec3(n.world * glm::vec4(x, (low + high) / 2, 0, 1)) - 0.30f * in;
+                std::vector<RayHit> hits;
+                ray_all(scene, from, in, 0, 0.36f, hits);
+                if (hits.empty()) problem("there is no wall beside a {} at ({:.1f}, {:.1f}, {:.1f})", n.name, n.world[3].x, n.world[3].y, n.world[3].z);
+            }
+            if (n.name.ends_with("door")) {             // nothing stands before it, and no daylight comes through between its boards
+                for (const float x : {-0.31f, -0.16f, 0.0f, 0.155f, 0.31f}) {
+                    const RayHit hit = ray_nearest(scene, vec3(n.world * glm::vec4(x, 0.30f, 1.0f, 1)), in, 0, 3);
+                    if (!hit.found || !itself(hit)) problem("a {} at ({:.1f}, {:.1f}) has something before it, or a gap", n.name, n.world[3].x, n.world[3].z);
+                }
+            }
+            ++windows;
+        }
+    }
+    if (things == 0 || windows == 0) problem("there is no hamlet");
+    log_info("{} things of the hamlet stand on something, {} windows and doors are in walls", things, windows);
+}
+// book-end: farms
+
 bool damage(ModelData& m, const std::string& what)
 {
     const auto one = [&](const std::string& name) { return std::ranges::find(m.nodes, name, &NodeData::name); };
@@ -559,6 +640,18 @@ bool damage(ModelData& m, const std::string& what)
     } else if (what == "overgrown") {           // a square of wheat in its middle
         NodeData& crop = *one("crop");
         move(crop, vec3(-60, crop.world[3].y, -772.4f) - vec3(crop.world[3]));
+    } else if (what == "sown") {                // and one before the door of the first farm
+        const vec3 steps = one("door steps")->world[3];
+        NodeData& crop = *one("crop");
+        move(crop, vec3(steps.x, crop.world[3].y, steps.z) + 3.0f * glm::normalize(vec3(one("door steps")->world[2])) - vec3(crop.world[3].x, crop.world[3].y, crop.world[3].z));
+    } else if (what == "hangs") {               // a bench two hands above the gravel
+        move(*one("bench"), {0, 0.25f, 0});
+    } else if (what == "no_wall") {             // a window that has come out of its hole
+        move(*one("window"), 0.4f * glm::normalize(vec3(one("window")->world[2])));
+    } else if (what == "gate_shut") {           // the one that the walk goes through
+        NodeData& gate = *one("garden gate");
+        gate.world = gate.world * glm::rotate(mat4(1), glm::radians(-84.0f), vec3(0, 1, 0));
+        move(gate, {});
     } else if (what == "inside_out") {
         const Primitive& p = first_part(m, *one("rock"));
         for (uint32_t i = p.first_index; i < p.first_index + p.index_count; i += 3) std::swap(m.indices[i + 1], m.indices[i + 2]);
@@ -574,7 +667,7 @@ int main(int argc, char** argv)
 {
     const std::string caught = argc == 4 && std::string(argv[2]) == "--catch" ? argv[3] : "";
     if (argc != 2 && caught.empty()) {
-        log_error("usage: check_land <land.gltf> [--catch gap|twice|floats|blocked|thin|heavy|inside_out|loose|stone_up|stones_meet|stumble|bare|no_twig|sunk|overgrown]");
+        log_error("usage: check_land <land.gltf> [--catch gap|twice|floats|blocked|thin|heavy|inside_out|loose|stone_up|stones_meet|stumble|bare|no_twig|sunk|overgrown|sown|hangs|no_wall|gate_shut]");
         return 2;
     }
     const std::filesystem::path file = argv[1];
@@ -590,15 +683,17 @@ int main(int argc, char** argv)
     if (asks({"loose"})) check_plants(model);
     if (asks({"no_twig"})) check_twigs(model);
     if (asks({"stone_up", "stones_meet"})) check_track(model);
-    if (asks({"floats", "blocked", "stumble", "bare", "sunk", "overgrown"})) {
+    if (asks({"floats", "blocked", "stumble", "bare", "sunk", "overgrown", "sown", "hangs", "no_wall", "gate_shut"})) {
         const Ground ground = ground_of(model);
         if (asks({"floats"})) check_standing(model, ground);
         if (asks({"bare"})) check_floor(model, ground);
-        if (asks({"sunk", "overgrown"})) check_roads(model, ground);
-        if (asks({"blocked", "stumble"})) {
+        if (asks({"sunk", "overgrown", "sown"})) check_roads(model, ground);
+        if (asks({"blocked", "stumble", "hangs", "no_wall", "gate_shut"})) {
             const RayScene scene = ray_scene_build(model, 0, UINT32_MAX, true);
             if (asks({"blocked"})) check_way(model, scene, ground, file.parent_path());
             if (asks({"stumble"})) check_free_track(model, scene);
+            if (asks({"hangs", "no_wall"})) check_farms(model, scene);
+            if (asks({"gate_shut"})) walk_is_free(model, scene, ground, file.parent_path() / "hamlet.txt", 0.30f);
         }
     }
     if (!caught.empty()) {

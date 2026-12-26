@@ -26,9 +26,10 @@ static const float LARGE_CHANCE = 0.40, SMALL_CHANCE = 0.45;    // and how many 
 // lost; metal and paint soak water up, too; roofs keep nothing dry; drops stay
 // behind when a thing moves; drops finer than a pixel are drawn all the same;
 // walls are as wet as the ground; stones are as round as drops. 215 is in
-// path_surface.slang, 230 in rain_map.h. A hood keeps nothing dry: 320. Drops
-// have one size on everything: 870.
-static const uint kLightLost = 210, kEverythingSoaks = 211, kNoRoofs = 212, kDropsStayBehind = 213, kDropsTooFine = 214, kWallsLikeGround = 216, kStonesLikeBeads = 231, kNoHoods = 320, kOneSizeOfDrops = 870;
+// path_surface.slang, 230 in rain_map.h. A hood keeps nothing dry: 320. What
+// has no skin that mirrors gets none from water either: 860. Drops have one
+// size on everything: 870.
+static const uint kLightLost = 210, kEverythingSoaks = 211, kNoRoofs = 212, kDropsStayBehind = 213, kDropsTooFine = 214, kWallsLikeGround = 216, kStonesLikeBeads = 231, kNoHoods = 320, kStaysBare = 860, kOneSizeOfDrops = 870;
 
 // ---- Where a pattern sticks ------------------------------------------------------
 
@@ -236,6 +237,12 @@ float3 soaked_color(float3 color, uint mistake)
     return (1 - SENT_BACK) * color / (mistake == kLightLost ? float3(1) : 1 - SENT_BACK * color);
 }
 
+// Dry soil has no skin that mirrors (kBare in pbr.slang). Water on it is one.
+void skin_of_water(inout Surface s, float reached, uint mistake)
+{
+    if (s.finish == kBare && reached > 0 && mistake != kStaysBare) s.finish = kSkin;
+}
+
 public void wetted(inout Surface s, Rain rain, WetPlace p)
 {
     if (rain.mistake == kDropsStayBehind) p.home = home_in_world(p.position);
@@ -243,6 +250,7 @@ public void wetted(inout Surface s, Rain rain, WetPlace p)
     if (p.home.lost) p.footprint = 1;
     if (p.grain < 0 && rain.mistake != kNoHoods) return;
     const Wetness wet = wetness(rain, p);
+    skin_of_water(s, wet.soaked + wet.water + wet.drops, rain.mistake);
     const float into = rain.mistake == kEverythingSoaks ? 1 : p.porosity * (1 - s.metallic);
     s.base_color = lerp(s.base_color, soaked_color(s.base_color, rain.mistake), wet.soaked * into);
     if (s.roughness <= 0.1) return;                         // a puddle, glass: as smooth as water already
@@ -305,6 +313,7 @@ public void wetted_on_average(inout Surface s, Rain r, float3 position, float3 f
     const float height = position.y - square.height;
     const float reached = r.wet * (height > -0.03 || r.mistake == kNoRoofs ? 1 : blown_in(square, position.y, 0));
     if (!(reached > 0)) return;
+    skin_of_water(s, reached, r.mistake);
     const float level = r.mistake == kWallsLikeGround ? 1 : smoothstep(0.1, 0.6, facing.y);
     const float spray = height > -0.03 ? 1 - smoothstep(0.1, 0.5, height) : 0;
     const float soaked = reached * lerp(max(spray, 0.8 * STREAKS), has_stones(porosity, grain) ? 1 : BLOTCHES, level);

@@ -125,7 +125,8 @@
 3. [A town of parts](07-large-worlds/03-a-town-of-parts.md)
 4. [Open land](07-large-worlds/04-open-land.md)
 5. [Lighter triangles](07-large-worlds/05-lighter-triangles.md)
-6. [A world out of several files](07-large-worlds/06-a-world-out-of-several-files.md)
+6. [A hamlet one can walk into](07-large-worlds/06-a-hamlet.md)
+7. [A world out of several files](07-large-worlds/07-a-world-out-of-several-files.md)
 
 ## Part 8 — The sky
 

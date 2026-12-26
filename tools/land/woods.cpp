@@ -19,7 +19,7 @@ namespace {
 constexpr int kDifferent = 3;
 const Tree& grown(const TreeKind& kind, int which)
 {
-    static const TreeKind kinds[] = {kLime, kOak, kBirch, kSpruce, kBush};
+    static const TreeKind kinds[] = {kLime, kOak, kBirch, kSpruce, kBush, kApple};
     static const std::vector<Tree> all = [] {
         std::vector<Tree> trees(std::size(kinds) * kDifferent);
         share_work(static_cast<uint32_t>(trees.size()), work_threads(), [&](uint32_t i) { trees[i] = grow(kinds[i / kDifferent], 1 + i % kDifferent); });
