@@ -131,6 +131,18 @@ if(VKPLAY_DLSS AND VKPLAY_DLSS_RR)
         set_tests_properties(${name}_content PROPERTIES FIXTURES_REQUIRED "${name};${right}" LABELS dlss
             PASS_REGULAR_EXPRESSION "pictures ${verdict}")
     endforeach()
+
+    # So many lines, which none of its modes offers (render_lines, upscaler_set_up): it takes the size, and its picture is the same view.
+    vkplay_run_test(dlss_rr_lines CODE 0 REGEX "Ray Reconstruction: performance, 240x135 to 640x360" WITHOUT "${DLSS_IS_OUT}|refuses"
+        ARGS ${rr_scene} --camera 0,1.5,3.5,0,0 --path move:0.01,0,0 --frames 60 --set renderer=1 --set upscaler=3 --set quality=1 --set render_lines=135
+        --screenshot ${TEST_OUT}/dlss_rr_lines.png)
+    add_test(NAME dlss_rr_lines_content COMMAND check_path near ${TEST_OUT}/dlss_rr_lines.png ${TEST_OUT}/dlss_rr_yardstick_lines.png ${NEAR_LIMITS})
+    vkplay_run_test(dlss_rr_yardstick_lines CODE 0 ARGS ${rr_scene} --camera 0.59,1.5,3.5,0,0 --set renderer=1 --set samples=256 --screenshot ${TEST_OUT}/dlss_rr_yardstick_lines.png)
+    vkplay_run_test(dlss_lines CODE 0 REGEX "DLSS: performance, 240x135 to 640x360" WITHOUT "${DLSS_IS_OUT}|refuses"
+        ARGS ${rr_scene} --camera 0,1.5,3.5,0,0 --set upscaler=2 --set quality=1 --set render_lines=135 --frames 32 --screenshot ${TEST_OUT}/dlss_lines.png)
+    set_tests_properties(dlss_rr_lines dlss_rr_yardstick_lines PROPERTIES FIXTURES_SETUP dlss_rr_lines)
+    set_tests_properties(dlss_rr_lines dlss_rr_yardstick_lines dlss_lines PROPERTIES RUN_SERIAL ON LABELS dlss TIMEOUT 120)
+    set_tests_properties(dlss_rr_lines_content PROPERTIES FIXTURES_REQUIRED dlss_rr_lines LABELS dlss PASS_REGULAR_EXPRESSION "pictures ok")
 endif()
 
 # After a cut nothing of the old picture may be left: five frames later the

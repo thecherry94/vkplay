@@ -31,6 +31,7 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
         heading("Fewer pixels, enlarged afterwards"),
         {"upscaler", {0, 3}, "0 none, 1 our own, 2 DLSS, 3 DLSS Ray Reconstruction, which removes the noise as well", &s.upscaler},
         {"quality", {0, kUpscalerQualityCount - 1}, "for 2 and 3: 0 all pixels, 1 quality, 2 balanced, 3 performance (a quarter of them), 4 a ninth", &s.quality},
+        {"render_lines", {0, 4320}, "for 2 and 3: so many lines instead, whatever the size of the output, but at least a third of its own; 0: as quality says", &s.render_lines},
         {"scale", {0.25f, 1}, "for 1: width of the small picture, as a share", &s.scale, {0.5f, 1}},
         {"mip_bias", {-8, 8}, "levels added to those of the textures", &s.mip_bias},
         {"reflections", {0, 2}, "what 3 is told of mirrors: 0 nothing, 1 how far away things are, 2 to look through them", &s.reflections},
@@ -206,7 +207,7 @@ bool model_setting_set(ModelSettings& s, std::string_view name, float value)
     if (found == settings.end()) return fast_set(s.fast, name, value);
     put(*found, value);
 
-    // Three of them are not done with that.
+    // Four of them are not done with that.
     if (name == "time_of_day") {
         s.time_of_day = std::isfinite(value) && value >= 0.0f ? std::fmod(value, 24.0f) : -1.0f;
         s.day_hours = 0.0;       // the day begins there
@@ -214,6 +215,8 @@ bool model_setting_set(ModelSettings& s, std::string_view name, float value)
         s.day_speed = 0.0f;      // the hour is a sum of it, and would never be a number again
     } else if (name == "animation" && !(value >= 0.0f && value < found->limits.most)) {
         s.animation = kAllAnimations;
+    } else if (name == "quality") {
+        s.render_lines = 0;      // whoever names a mode wants its size
     }
     return true;
 }

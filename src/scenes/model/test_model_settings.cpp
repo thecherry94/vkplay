@@ -156,6 +156,8 @@ static void odd_ones()
     CHECK(model_setting_set(s, "fast", 1.0f) && s.fast.all == true);
     CHECK(model_setting_set(s, "fast_cones", 0.0f) && s.fast.off == kTextureCones && s.fast.on == 0);
     CHECK(model_setting_set(s, "fast_cones", 1.0f) && s.fast.on == kTextureCones && s.fast.off == 0);
+    // Of a number of lines and a mode the later one counts.
+    CHECK(model_setting_set(s, "render_lines", 540.0f) && s.render_lines == 540 && model_setting_set(s, "quality", 1.0f) && s.render_lines == 0 && s.quality == 1);
     // The hour wraps around, and a day that has run begins again.
     s.day_hours = 3.0;
     CHECK(model_setting_set(s, "day_speed", 60.0f) && s.day_hours == 3.0);

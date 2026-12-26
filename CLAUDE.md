@@ -73,6 +73,8 @@ Philipp likes to work.
 - **`quality=3` is the standard to look at** (2026-12-24): in a blind test of the walk through the lane at `quality` 1, 2, 3 and 4 Philipp said "All look fine". `show` uses 3, a quarter of the pixels. 4, a ninth, is
   too few: in a second blind test, close up, Philipp said of six clips that one "is a little more blurry", and it was the face at 4. On the vat it was not noticed, and it flickers no more than the others. It stays the way
   out for a card that is too slow. Measurements of a change go on at 1 **and** 3, as `passes.py` does.
+- **540 lines are rendered, whatever the screen** (2026-12-27): `--set render_lines=540`, in `show`. At 1920x1080 that is `quality=3`, bit for bit; at 2560x1440 it is 960x540 (0.375 of the height) instead of 1280x720. In a blind test on the phone, films at
+  2560x1440 of a face at 1.3 m, the lane at night and the land, from 1280x720, 960x540 and 853x480 above each other in an order of their own, Philipp "couldn't notice any real difference" but for a glint in an eye, which all three had. On a 4K screen it becomes 1280x720, the smallest of NVIDIA's modes.
 - Licensing is no concern for now, it is a side project. (Still do not
   commit other people's models, SDKs or binaries: CMake fetches them.)
 - Work with many parallel agents, at full speed; only one program on the
@@ -384,6 +386,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `--set upscaler=N`: 0 none, 1 our own TAA with `scale` (render size,
   0.25-1), 2 DLSS with `quality` 0-4 (DLAA, quality, balanced, performance,
   ultra performance); without DLSS our own takes over and the log says why.
+  `render_lines=N` (0): so many lines instead of what `quality` says, for 2 and 3, at least a third of the output's (`upscaler_set_up`). NVIDIA names no such sizes, but its library takes them; if a later one refuses, the next larger mode takes over with a warning. Of `quality` and `render_lines` the later one counts.
   3 DLSS Ray Reconstruction: denoises and enlarges in one, for `renderer=1` with
   one fresh path per pixel and frame. `reflections` (2): what it is told of mirrors: 0 nothing, 1 how far away
   things are, 2 depth and motion of the image in smooth mirrors, motion vectors for mirrored light elsewhere (mistakes 250, 251). Measured 2026-12-22, dyer's court, 1920x1080 output, `fast=1`:
@@ -396,7 +399,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   Baseline: Sponza 1920x1080, 1.25 ms on the RTX 2000 Ada, shadow rays included.
 - Each test runs in `build/<preset>/test-out/runs/<name>`.
 - **Every scene has a limit in milliseconds** (Philipp, 2026-12-26: 60 frames a second at least, 100 as the goal on the RTX 3080, whose monitor has 2560x1440): `scripts/dev.sh gpu python3 -B tools/measure/limits.py` before a push, about a minute. Above it: first a saving, then the push. After a saving write the new time into it; limits only go down.
-  Measured that evening, `quality=3`: 10.0 to 11.3 ms at 2560x1440, 5.8 to 7.1 at 1920x1080. Ray Reconstruction takes 0.23 ms + 0.28 for each million pixels of the output + 3.6 for each million that are rendered (within 7 % at both sizes and `quality` 1 and 3): **the rendered pixels cost, the output hardly does.** What a feature costs is told at both sizes.
+  Measured on 2026-12-27 with `render_lines=540`: lane 6.4 ms, town 7.2, town by day 6.9, land 7.5, world 7.0 at 2560x1440. The evening before, `quality=3`: 10.0 to 11.3 ms there, 5.8 to 7.1 at 1920x1080. Ray Reconstruction takes 0.23 ms + 0.28 for each million pixels of the output + 3.6 for each million that are rendered (within 7 % at both sizes and `quality` 1 and 3): **the rendered pixels cost, the output hardly does.** What a feature costs is told at both sizes.
 - `--pace <n>` measures how evenly frames reach a real window, `--trace
   <file>` records the controls. GPU time alone says nothing about that.
   The number that counts for Philipp is his own screen (2560x1440, 170 Hz, variable refresh): `scripts/dev.sh show town --fullscreen --pace 600`. It needs the desktop unlocked, so it is his to start. Never write a time that belongs to one screen into the frame loop: ask for its refresh rate (`pictures_in_line`).
