@@ -101,6 +101,8 @@ ParseResult parse_options(std::span<const char* const> args)
                 return result;
             }
             o.present = v;
+        } else if (arg == "--fullscreen") {
+            o.fullscreen = true;
         } else if (arg == "--scene") {
             if (!value(v)) return result;
             o.scene = v;
@@ -193,6 +195,8 @@ ParseResult parse_options(std::span<const char* const> args)
     if (int(!o.screenshot_path.empty()) + int(!o.benchmark_path.empty()) + int(o.selftest) +
             int(o.pace_frames > 0) > 1) {
         result.error = "--screenshot, --benchmark, --pace and --selftest cannot be combined";
+    } else if (o.fullscreen && (!o.screenshot_path.empty() || !o.benchmark_path.empty() || o.selftest)) {
+        result.error = "--fullscreen needs a window, and one whose size no test changes";
     } else if (!o.path.empty() && o.screenshot_path.empty() && o.benchmark_path.empty()) {
         result.error = "--path needs --screenshot or --benchmark";
     } else if (!o.flight.empty() && (!o.path.empty() || o.selftest || o.pace_frames > 0)) {
@@ -220,6 +224,7 @@ const char* usage_text()
            "  --trace <file>       write what mouse and keys delivered in each frame, and where the camera\n"
            "                       was, as CSV; without a window for whoever goes on foot\n"
            "  --present <mode>     fifo, mailbox or immediate: how frames wait for the display\n"
+           "  --fullscreen         begin with all of the screen, on the fastest one if there are several\n"
            "  --scene <name>       which scene to show (default: the first one listed below)\n"
            "  --model <file>       show this glTF file (.gltf or .glb), or several placed by a world.txt; implies --scene model\n"
            "  --environment <file> photograph of the surroundings (.hdr, 2:1) that lights the scene in\n"
@@ -275,7 +280,7 @@ const char* usage_text()
            "  --help               show this text\n"
            "\n"
            "Keys in a window: hold the right mouse button to look; W A S D move, Shift is faster, Esc\n"
-           "closes, F1 hides the panel. F switches between flying and walking. Flying: E and Q go up\n"
+           "closes, F1 hides the panel, F11 takes all of the screen and gives it back. F switches between flying and walking. Flying: E and Q go up\n"
            "and down, the mouse wheel changes the speed. On foot: Space jumps, C kneels.\n"
            "\n"
            "Exit codes: 0 ok, 1 runtime failure, 2 bad command line, 3 validation errors.\n";

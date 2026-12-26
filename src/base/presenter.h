@@ -43,6 +43,10 @@ void presenter_destroy(Gpu& gpu, Presenter& p);
 // returns true and p.stale stays set, so check it before presenter_frame.
 bool presenter_prepare(Gpu& gpu, Presenter& p, int framebuffer_width, int framebuffer_height);
 
+// How many finished pictures may wait in line for the screen. None, and a picture is as fresh as it can be; but a frame that needs more than half of
+// the time between two refreshes would then miss every second one, and at 170 Hz (5.9 ms) that is any frame above 3 ms.
+uint32_t pictures_in_line(double gpu_ms, double refresh_ms);
+
 // Waits until the picture before the newest `queued` ones is on the screen,
 // if the GPU can tell. Keeps the program in step with the display: without
 // it, frames may be drawn in pairs, 1 ms and 32 ms apart, and motion jerks

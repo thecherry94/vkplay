@@ -1,5 +1,6 @@
 // Unit tests for the camera maths. Plain executable: returns the failure count.
 #include "base/camera.h"
+#include "base/presenter.h"
 
 #include <algorithm>
 #include <cmath>
@@ -215,6 +216,13 @@ static void uneven_frames_give_even_steps()
     CHECK(alike(smooth_step(s, 0.0166f), 0.0166f)); // which is not carried into the next steps
 }
 
+// A frame of the lane at 1920x1080 takes 5.9 ms: on a screen of 60 Hz it can wait for the picture before it, on one of 170 Hz it cannot.
+static void a_fast_screen_gets_a_line()
+{
+    CHECK(pictures_in_line(5.9, 1000.0 / 60) == 0 && pictures_in_line(5.9, 1000.0 / 170) == 1);
+    CHECK(pictures_in_line(10, 1000.0 / 60) == 1 && pictures_in_line(2, 1000.0 / 170) == 0);
+}
+
 static void time_step_is_clamped()
 {
     CHECK(alike(clamp_time_step(5.0), 0.1f));
@@ -237,6 +245,7 @@ int main()
     fly_look_turns_and_pitch_is_clamped();
     mouse_movement_is_evened_out();
     uneven_frames_give_even_steps();
+    a_fast_screen_gets_a_line();
     time_step_is_clamped();
 
     if (g_failures == 0) std::printf("all camera tests passed\n");

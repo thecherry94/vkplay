@@ -252,6 +252,8 @@ static void pace_present_and_trace_are_parsed()
     CHECK(!parse({"--pace", "5"}).error.empty() && !parse({"--pace"}).error.empty());
     CHECK(!parse({"--pace", "200", "--selftest"}).error.empty());
     CHECK(parse({"--present", "mailbox"}).options.present == "mailbox");
+    CHECK(parse({"--fullscreen", "--pace", "200"}).options.fullscreen && parse({"--fullscreen", "--pace", "200"}).error.empty());
+    CHECK(!parse({"--fullscreen", "--screenshot", "a.png"}).error.empty() && !parse({"--fullscreen", "--selftest"}).error.empty());
     CHECK(!parse({"--present", "soon"}).error.empty());
     CHECK(parse({"--trace", "t.csv"}).options.trace_path == "t.csv");
 }
