@@ -1153,6 +1153,8 @@ void ModelScene::destroy(Gpu& gpu)
                  static_cast<double>(facts.fetched) / 1048576, static_cast<double>(facts.most_in_a_frame) / 1048576, facts.behind, facts.coarser);
         log_info("textures before one's eyes: all there after {:.2f} s, then too coarse at {} of {} looks, at most {} at once; {} on the card for {:.1f} MiB, a thought took {:.1f} ms at most, a frame gave {:.2f} (frame {})", facts.opened,
                  facts.late, facts.thoughts, facts.most_late, model_.textures.size(), static_cast<double>(facts.bytes) / 1048576, facts.longest_thought, facts.longest_frame, facts.longest_at);
+        const GpuMemory memory = gpu_memory(gpu);
+        log_info("textures and all else: {} MiB of the card are held, {} of them in use", memory.blocks >> 20, memory.used >> 20);
         stream_->destroy(gpu);
         stream_.reset();
     }
