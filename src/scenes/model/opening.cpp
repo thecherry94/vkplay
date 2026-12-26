@@ -41,7 +41,7 @@ bool opening_read(Opening& opening, const Gpu& gpu, const WorldFile& world, cons
 {
     const auto mistake = static_cast<uint32_t>(settings.mistake);
     const PictureSettings pictures = {.bake = true, .compress = settings.compress_textures && gpu.bc_textures, .cache = VKPLAY_TEXTURE_CACHE,
-                                      .impatient = settings.impatient.value_or(interactive)};
+                                      .impatient = settings.impatient.value_or(interactive), .coarse = settings.stream ? 64u : 0u};
     std::future<PeopleRead> others;
     if (settings.people) others = std::async(std::launch::async, people_read, file, pictures);
     if (world.models.empty() ? !model_load(file, opening.data, pictures, settings.animation) : !world_load(world, opening.data, pictures, settings.animation)) return false;

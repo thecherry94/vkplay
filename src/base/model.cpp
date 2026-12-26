@@ -46,6 +46,7 @@ bool upload_textures(Gpu& gpu, Uploader& uploader, const ModelData& data, Textur
         if (!uploaded) return false;
         numbers.push_back(texture_table_add(gpu, table, image.view, out.samplers[it - descs.begin()]));
         if (numbers.back() == UINT32_MAX) return false;
+        out.texture_places.push_back({numbers.back(), out.samplers[static_cast<size_t>(it - descs.begin())]});
     }
     return true;
 }

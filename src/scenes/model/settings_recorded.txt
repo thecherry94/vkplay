@@ -43,6 +43,8 @@ animation            4294967295 4294967295 4294967295 4294967295 4294967295     
 people                    yes      yes      yes      yes      yes       no      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes
 copies                      1        1        1        1        1        1        1        1        1        2        7       30      300     2000  1000000  1048576  1048576
 share_triangles             0        0        0        0        0        0        0        1        1        2        4        4        4        4        4        4        4
+stream                    yes      yes      yes      yes      yes       no      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes
+texture_memory             16       16       16       16       16       16       16       16       16       16       16       30      300     2000     8192     8192     8192
 round                     yes      yes      yes      yes      yes       no      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes
 compress_textures         yes      yes      yes      yes      yes       no      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes
 impatient                 yes      yes      yes      yes      yes       no      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes

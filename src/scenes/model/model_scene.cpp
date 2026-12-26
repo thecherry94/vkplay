@@ -37,6 +37,7 @@
 #include "base/roundness.h"
 #include "base/skinning.h"
 #include "base/texture_finisher.h"
+#include "base/texture_stream.h"
 #include "base/tonemap.h"
 #include "base/unwatched.h"
 #include "base/vk_util.h"
@@ -115,6 +116,7 @@ private:
     bool create_passes(Gpu& gpu, VkFormat target, const std::filesystem::path& file);
     bool table_of_triangles(const Gpu& gpu, const ModelData& data) const;
     void guess_shaders(bool flames, bool in_one_piece);
+    void fetch_textures(const SceneFrame& output);
     void take_ages(Gpu& gpu, const AgesFound& found, size_t instances);
     bool create_for_rays(Gpu& gpu);
 
@@ -189,6 +191,7 @@ private:
     ModelSettings settings_;                  // by panel or --set
     Gpu* gpu_ = nullptr;
     std::unique_ptr<Opening> opening_;        // until the first `resize` has made what depends on it
+    std::optional<TextureStream> stream_;     // textures that get finer while somebody walks
     std::optional<TextureFinisher> finisher_; // goes on while frames are drawn
     CameraPose start_;
 
@@ -317,6 +320,10 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
         !texture_create(gpu, white, 1, 1, white_, false) ||
         texture_table_add(gpu, table_, white_.view, sampler_) != 0 || !model_upload(gpu, data, table_, model_) ||
         !surroundings_make(gpu, sky_, settings_, rains(), opening.day.valid() ? opening.day.get() : DayMade{})) {
+        return false;
+    }
+    if (settings_.stream && !stream_.emplace().create(gpu, streamed_model(data, model_),
+                                                      {.cache = VKPLAY_TEXTURE_CACHE, .memory = static_cast<uint64_t>(settings_.texture_memory) << 20, .mistake = static_cast<uint32_t>(settings_.mistake), .patient = !settings_.impatient.value_or(init.interactive)})) {
         return false;
     }
     opening.laps.lap("upload and sky");
@@ -503,6 +510,7 @@ bool ModelScene::draw(const SceneFrame& output)
     // Time goes on, and everything is brought to where it is now.
     advance_clock(output.dt);
     if (flicker(air_, settings_, clock_, output.cmd, model_.materials, lights_.lights)) sums_begin_again();
+    if (stream_) fetch_textures(output);
     const VkAccelerationStructureKHR tlas = moves() ? move_things(output) : accel_.tlas;
     if (tlas == VK_NULL_HANDLE) {         // never seen, and never to be handed to a GPU
         log_error("there is no structure for rays to search");
@@ -540,6 +548,19 @@ bool ModelScene::draw(const SceneFrame& output)
     return true;
 }
 // book-end: draw
+
+void ModelScene::fetch_textures(const SceneFrame& output)
+{
+    const glm::vec3 eye = output.camera_position;
+    const glm::vec3 moves = output.cut || output.dt <= 0 ? glm::vec3(0) : (eye - output.previous.position) / output.dt;
+    // NVIDIA's upscalers want textures one level finer than the finished picture has pixels.
+    const bool finer = enlarging_.kind == UpscalerKind::Dlss || enlarging_.kind == UpscalerKind::RayReconstruction;
+    const float pixels = 0.5f * static_cast<float>(output.extent.height) * std::abs(output.proj[1][1]) * std::exp2((finer ? 1.0f : 0.0f) - std::min(settings_.mip_bias, 0.0f));
+    const uint32_t timer = gpu_timer_begin(output.timers, output.cmd, "textures");
+    stream_->frame(*gpu_, output.cmd, output.slot, output.index, table_, model_.textures, model_.materials,
+                   {.eye = eye, .moves = moves, .pixels = pixels, .seconds = output.dt});
+    gpu_timer_end(output.timers, output.cmd, timer);
+}
 
 bool ModelScene::prepare_surroundings()
 {
@@ -680,7 +701,7 @@ PathScene ModelScene::path_scene(VkAccelerationStructureKHR tlas, const SceneFra
 {
     PathScene scene = {
         .tlas = tlas,
-        .textures = table_.set,
+        .textures = table_.sets[frame.slot],
         .vertices = model_.vertices.address,
         .indices = model_.indices.address,
         .instances = model_.instances.address,
@@ -807,7 +828,7 @@ void ModelScene::through_the_gbuffer(const ThisFrame& now)
         gbuffer_rays_draw(gbuffer_rays_, frame.cmd, frame_data, scene, !sees_through_panes(now.picture));
         if (frame.index == 0) log_info("view rays look for the surfaces of {} objects", model_.draws.size());
     } else {
-        drawn_ = raster_draw(raster_, frame.cmd, frame_data, frame.view_proj, {model_, moving_, skinning_, sway_, moves(), table_.set},
+        drawn_ = raster_draw(raster_, frame.cmd, frame_data, frame.view_proj, {model_, moving_, skinning_, sway_, moves(), table_.sets[frame.slot]},
                              {settings_.culling, settings_.depth_first, !sees_through_panes(now.picture), now.mistake});
         if (frame.index == 0) log_info("drawing {} of {} objects", drawn_, model_.draws.size());
     }
@@ -1122,6 +1143,15 @@ void ModelScene::destroy(Gpu& gpu)
 {
     // First whatever is still being made: from the model, with our layouts.
     opening_.reset();
+    if (stream_) {
+        const TextureStream::Facts facts = stream_->facts();
+        log_info("textures on the way: {} exchanged, {:.1f} MiB read, at most {:.2f} MiB copied in a frame; at the end {} coarser than wanted, {} levels less than wanted for all", facts.exchanged,
+                 static_cast<double>(facts.fetched) / 1048576, static_cast<double>(facts.most_in_a_frame) / 1048576, facts.behind, facts.coarser);
+        log_info("textures before one's eyes: all there after {:.2f} s, then too coarse at {} of {} looks, at most {} at once; {} on the card for {:.1f} MiB, a thought took {:.1f} ms at most", facts.opened,
+                 facts.late, facts.thoughts, facts.most_late, model_.textures.size(), static_cast<double>(facts.bytes) / 1048576, facts.longest_thought);
+        stream_->destroy(gpu);
+        stream_.reset();
+    }
     enlarging_destroy(gpu, enlarging_);     // NVIDIA's library goes before everything it was handed
     raster_destroy(gpu, raster_);
     lighting_destroy(gpu, lighting_);

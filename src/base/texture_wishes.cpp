@@ -122,6 +122,7 @@ TexturePlan texture_plan(std::span<const TextureLevels> textures, std::span<cons
     TexturePlan plan;
     const auto wanted = [&](size_t t, uint8_t coarser) {
         const TextureLevels& x = textures[t];
+        if (x.fixed) return x.there;
         if (x.whole) return uint8_t{0};
         const int wish = t < wishes.size() ? wishes[t] : kNoWish;
         return static_cast<uint8_t>(std::min<int>(wish == kNoWish ? x.tail : wish + coarser, x.tail));

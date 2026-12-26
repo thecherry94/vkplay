@@ -107,6 +107,8 @@ struct ModelSettings {
     bool compress_textures = true;
     std::optional<bool> impatient;             // show new textures before they are compressed; if nobody has said, only in a window
     ShareTriangles share_triangles = ShareTriangles::IfFew;
+    bool stream = false;                       // textures only as fine as one sees them from here, and the rest from the disk while one walks (texture_stream.h)
+    int texture_memory = 512;                  // MiB that they may take then
     bool round = true;                         // the sun sees round things of few triangles as round (roundness.h)
     bool people = false;                       // whoever people.txt beside the model puts into the streets
     uint32_t copies = 1;                       // the model so many times beside each other

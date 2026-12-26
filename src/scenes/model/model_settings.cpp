@@ -101,6 +101,8 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
         {"people", kYesNo, "whoever people.txt beside the model puts into the streets", &s.people},
         {"copies", {1, 1 << 20}, "the model so many times beside each other", &s.copies},
         {"share_triangles", {0, 4}, "in one piece for rays: 0 each object its own, 1 repeated ones once, 2 all once, 3 like 0, or like 1 if they are more than a million, or none if there is no room, 4 none", &s.share_triangles},
+        {"stream", kYesNo, "textures only as fine as one sees them from here; finer ones come from the disk while one walks. Set from the start", &s.stream},
+        {"texture_memory", {16, 8192}, "with stream=1: MiB that all textures together may take", &s.texture_memory},
         {"round", kYesNo, "the sun sees round things of few triangles as if they were round", &s.round},
         {"compress_textures", kYesNo, "they take a quarter of the memory or less then", &s.compress_textures},
         {"impatient", kYesNo, "show new textures before they are compressed, and wait for no shader that is wanted later; if not said: in a window", &s.impatient},

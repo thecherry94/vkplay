@@ -46,6 +46,7 @@ struct TextureLevels {
     uint8_t there = 0;                     // the finest level that is there now
     uint8_t coming = 0;                    // and will be, once what is on its way has arrived; the same if nothing is
     bool whole = false;                    // always all of it: a picture with holes in it, which rays read at its finest
+    bool fixed = false;                    // nobody can exchange it: it counts, and stays as it is
     float idle = 0;                        // seconds for which it has been finer than anybody needs
 };
 struct TextureOrder {

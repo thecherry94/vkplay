@@ -112,7 +112,7 @@ int one_start(const char* file, bool together)
     int wrong = 0;
     for (const Shader& s : shaders) {
         glm::uvec2 hits = {};
-        if (!shoot(gpu, s, table.set, model, accel.tlas, rays, results, hits)) return 2;
+        if (!shoot(gpu, s, table.sets[0], model, accel.tlas, rays, results, hits)) return 2;
         if (hits != glm::uvec2(kRays)) {
             std::printf("  shader %d: of %u rays that fall onto the scene %u find it, and for %u it is in the way\n", static_cast<int>(&s - shaders.data()), kRays, hits.x, hits.y);
             wrong = 1;
