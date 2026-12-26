@@ -9,6 +9,20 @@ cd "$(dirname "$0")/.."
 scene=lane
 case "${1:-}" in lane | dry | dusk | flight | still | court | court-dusk | town | town-day | land | world) scene=$1; shift ;; esac
 
+# The person of the lane is made on this computer, out of the lane's files. Once those have changed he no longer fits them, and his
+# file cannot be loaded. The scene starts without him then.
+#   fits <his file> <what it was made of>...
+fits() {
+    local person=$1 part again=
+    [ -f "$person" ] || return 1
+    for part in "${@:2}"; do
+        [ "$part" -nt "$person" ] || continue
+        [ -f assets/downloaded/people/people.gltf ] && again=", then scripts/dev.sh people"
+        echo "show.sh: the lane or its town has changed since the person in it was made, so he stays away. To make him anew: scripts/dev.sh person$again" >&2
+        return 1
+    done
+}
+
 # One path per pixel, cleaned up and enlarged by Ray Reconstruction from a quarter of the pixels (quality=3): in a
 # blind test nobody could tell it from quality=1, and it takes two thirds of the time. Without
 # DLSS the program takes our own denoiser and says so.
@@ -37,7 +51,7 @@ elif [ "$scene" = world ]; then
     lane=assets/models/night_alley/night_alley_walker.gltf
     person=assets/downloaded/night_alley_person/night_alley_person.gltf
     world=$folder/world.txt
-    [ -f "$person" ] && lane=$person && world=$folder/world_person.txt
+    fits "$person" assets/models/night_alley/night_alley.gltf assets/models/night_alley/night_alley.bin && lane=$person && world=$folder/world_person.txt
     build/linux-release/make_town --world "$lane" assets/models/town "$folder" 1
     for number in 2 3; do build/linux-release/make_town --world assets/models/night_alley/night_alley.gltf assets/models/town "$folder" "$number"; done
     options+=(--model "$world" --flight "$folder/walk.txt" --set time_of_day=15.5 --set day_of_year=170 --set day_speed=0
@@ -47,7 +61,7 @@ elif [ "$scene" = town ] || [ "$scene" = town-day ]; then
     folder=assets/models/town
     model=$folder/town.gltf
     person=assets/downloaded/town_person/town_person.gltf
-    [ -f "$person" ] && model=$person
+    fits "$person" assets/models/night_alley/night_alley.gltf assets/models/night_alley/night_alley.bin $folder/town.gltf $folder/town.bin && model=$person
     options+=(--model "$model" --set bloom=0.05 --set auto_exposure=1 --set steam=1 --set particles=1 --set wind=1 --set people=1)
     # By day it has just rained, and one walks along the long street.
     if [ "$scene" = town-day ]; then
@@ -62,8 +76,8 @@ else
     model=$folder/night_alley_walker.gltf
     # A real person walks there once scripts/fetch-person.cmake has fetched him.
     person=assets/downloaded/night_alley_person/night_alley_person.gltf
-    [ -f "$person" ] && model=$person
-    [ "$scene" = still ] && model=$folder/night_alley.gltf
+    if [ "$scene" = still ]; then model=$folder/night_alley.gltf
+    elif fits "$person" $folder/night_alley.gltf $folder/night_alley.bin; then model=$person; fi
     options+=(--model "$model" --set bloom=0.05 --set fog_height=6 --set steam=1
         --set particles=1 --set wind=1)
     if [ "$scene" = dusk ]; then

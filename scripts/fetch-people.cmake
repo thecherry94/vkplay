@@ -9,6 +9,16 @@ get_filename_component(root ${CMAKE_CURRENT_LIST_DIR}/.. ABSOLUTE)
 set(url https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9)
 set(from ${root}/assets/downloaded/rocketbox)
 
+# The town gets a copy of the person of the lane. If the lane has changed since he was made, he no longer fits it.
+set(lane ${root}/assets/downloaded/night_alley_person/night_alley_person.gltf)
+if(EXISTS ${lane} AND NOT ONLY_FETCH)
+    foreach(part night_alley.gltf night_alley.bin)
+        if(${root}/assets/models/night_alley/${part} IS_NEWER_THAN ${lane} AND NOT ${lane} IS_NEWER_THAN ${root}/assets/models/night_alley/${part})
+            message(FATAL_ERROR "The lane has changed since its person was made. Make the person first: cmake -P scripts/fetch-person.cmake (on Linux scripts/dev.sh person), then run this again.")
+        endif()
+    endforeach()
+endif()
+
 file(STRINGS ${CMAKE_CURRENT_LIST_DIR}/people.sha256 lines)
 list(LENGTH lines count)
 set(number 0)
@@ -59,7 +69,6 @@ endif()
 message("made assets/downloaded/people/people.gltf")
 
 # The town has the lane in it, and so the person who walks there.
-set(lane ${root}/assets/downloaded/night_alley_person/night_alley_person.gltf)
 if(EXISTS ${lane})
     execute_process(COMMAND ${root}/build/${built}/make_town${ending} --person ${lane} ${root}/assets/models/town ${root}/assets/downloaded/town_person RESULT_VARIABLE code)
 else()

@@ -28,6 +28,20 @@ if (Test-Path (Join-Path $root "build/release/unfinished")) {
     throw "The last build failed or is not finished, so shaders and program may not belong together. Build again: scripts/build.ps1 -Preset release"
 }
 
+# The person of the lane is made on this computer, out of the lane's files. Once those have changed he no longer fits them, and his
+# file cannot be loaded. The scene starts without him then.
+function Fits([string]$Person, [string[]]$MadeOf) {
+    if (-not (Test-Path $Person)) { return $false }
+    $made = (Get-Item $Person).LastWriteTimeUtc
+    foreach ($part in $MadeOf) {
+        if ((Get-Item (Join-Path $root $part)).LastWriteTimeUtc -le $made) { continue }
+        $again = if (Test-Path (Join-Path $root "assets/downloaded/people/people.gltf")) { ", then cmake -P scripts/fetch-people.cmake" } else { "" }
+        Write-Host "show.ps1: the lane or its town has changed since the person in it was made, so he stays away. To make him anew: cmake -P scripts/fetch-person.cmake$again"
+        return $false
+    }
+    return $true
+}
+
 # One path per pixel, cleaned up and enlarged by Ray Reconstruction. Without
 # DLSS the program takes our own denoiser and says so.
 # Areas come closer to each other by 0.4 at the most, by night by 0.5: the usual curve takes the more colour out of a lamp the brighter it is shown.
@@ -49,7 +63,7 @@ if ($Scene -eq "land") {
     $lane = Join-Path $root "assets/models/night_alley/night_alley_walker.gltf"
     $person = Join-Path $root "assets/downloaded/night_alley_person/night_alley_person.gltf"
     $world = "$folder/world.txt"
-    if (Test-Path $person) { $lane = $person; $world = "$folder/world_person.txt" }
+    if (Fits $person "assets/models/night_alley/night_alley.gltf", "assets/models/night_alley/night_alley.bin") { $lane = $person; $world = "$folder/world_person.txt" }
     $town = Join-Path $root "assets/models/town"
     foreach ($number in 1, 2, 3) {
         if ($number -gt 1) { $lane = Join-Path $root "assets/models/night_alley/night_alley.gltf" }
@@ -63,7 +77,7 @@ if ($Scene -eq "land") {
     $folder = Join-Path $root "assets/models/town"
     $model = "$folder/town.gltf"
     $person = Join-Path $root "assets/downloaded/town_person/town_person.gltf"
-    if (Test-Path $person) { $model = $person }
+    if (Fits $person "assets/models/night_alley/night_alley.gltf", "assets/models/night_alley/night_alley.bin", "assets/models/town/town.gltf", "assets/models/town/town.bin") { $model = $person }
     $options += @("--model", $model, "--set", "bloom=0.05", "--set", "auto_exposure=1", "--set", "steam=1", "--set", "particles=1", "--set", "wind=1", "--set", "people=1")
     # By day it has just rained, and one walks along the long street.
     if ($Scene -eq "town-day") {
@@ -77,8 +91,8 @@ if ($Scene -eq "land") {
     $model = "$folder/night_alley_walker.gltf"
     # A real person walks there once scripts/fetch-person.cmake has fetched him.
     $person = Join-Path $root "assets/downloaded/night_alley_person/night_alley_person.gltf"
-    if (Test-Path $person) { $model = $person }
     if ($Scene -eq "still") { $model = "$folder/night_alley.gltf" }
+    elseif (Fits $person "assets/models/night_alley/night_alley.gltf", "assets/models/night_alley/night_alley.bin") { $model = $person }
     $options += @("--model", $model, "--set", "bloom=0.05", "--set", "fog_height=6", "--set", "steam=1",
                   "--set", "particles=1", "--set", "wind=1")
     # At dusk there is a real sky with clouds, and a day takes twelve minutes: first the sun sets.
