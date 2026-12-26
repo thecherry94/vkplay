@@ -44,7 +44,7 @@ void begin_world()
     for (Site& s : g_sites) {
         s.road = smooth(s.road);
         s.road.insert(s.road.begin(), s.road.front() - vec2(0, 0.25f));         // a little under the end of the street
-        road(s.road, kRoadWide, &s == &g_sites.front());                // by the first one people arrive
+        road(s.road, kRoadWide, true);                  // people walk where they like: the fields beside the second and third take about 38 MiB
         Flat f = {s.middle + kQuarterLow, s.middle + kQuarterHigh, 0};
         for (int i = 0; i < 49; ++i) f.height += ground_height(glm::mix(f.low, f.high, vec2(i % 7, i / 7) / 6.0f)) / 49;      // as it was: g_flats does not know this one yet
         g_flats.push_back(f);
@@ -135,6 +135,8 @@ float rim_height(const Site& s, float street, vec2 at)
     if (out > -0.5f && across < 5) h = std::max(h, road_on_land(land, 0) - street - 0.014f - 0.055f * std::max(across - 2.8f, 0.0f) + 0.3f * bumps * ramp(2.8f, 4, across));
     return h - 0.12f * ramp(2.75f, 2.3f, across);
 }
+
+// book-end: joint
 
 // fine: where people arrive its points are 25 cm apart, or one would see straight sides and corners in its border.
 MeshData rim(const Site& s, float street, bool fine)

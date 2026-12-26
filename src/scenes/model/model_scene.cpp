@@ -693,6 +693,7 @@ PathScene ModelScene::path_scene(VkAccelerationStructureKHR tlas, const SceneFra
     };
     scene.age.much = scene.age.things != 0 ? settings_.age : 0.0f;
     scene.age.mistake = static_cast<uint32_t>(settings_.mistake);
+    scene.lights.noticed = noticed_now(sky_, settings_);
     // Where on the screen paths have to look for such things, and what light has to pass.
     if (clear_ && realtime()) {
         scene.clear_areas = clear_areas(model_.draws, frame.view_proj, frame.extent);

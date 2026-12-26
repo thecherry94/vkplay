@@ -33,6 +33,7 @@ void surroundings_destroy(Gpu& gpu, Surroundings& sky);
 
 // There is a time of day, and no photograph.
 bool in_day(const Surroundings& sky, const ModelSettings& settings);
+float noticed_now(const Surroundings& sky, const ModelSettings& settings);        // LightListRef::noticed
 // The night that is to be; nothing if there shall be none.
 std::optional<NightSky> night_wanted(const Surroundings& sky, const ModelSettings& settings);
 // It never rains out of a blue sky.

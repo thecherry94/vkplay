@@ -94,6 +94,7 @@ rt_mirror_blur              0        0        0        0        0        0      
 rt_later_sky              yes      yes      yes      yes      yes       no      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes
 rt_light_candidates         0        0        0        0        0        0        0        1        1        2        7       30       32       32       32       32       32
 rt_later_candidates         0        0        0        0        0        0        0        1        1        2        7       30       32       32       32       32       32
+rt_seldom_lamps             0        0        0        0        0        0      0.3        1      1.7      2.5        7       30      300     2000    1e+06    1e+06    1e+06
 rt_clamp                    0        0        0        0        0        0      0.3        1      1.7      2.5        7       30      300     2000    1e+06    1e+10      inf
 rt_sum                    yes      yes      yes      yes      yes       no      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes
 moving_shadows            yes      yes      yes      yes      yes       no      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes

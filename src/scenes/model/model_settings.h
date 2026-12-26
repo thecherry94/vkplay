@@ -119,6 +119,7 @@ struct ModelSettings {
     bool choose_lights = true;  // choose lamps on purpose, not only find them by chance
     std::optional<bool> light_regions;         // from a table of the region one stands in
     bool by_region() const { return light_regions.value_or(renderer == 2); }   // the reference stays simple
+    float seldom_lamps = 1;     // where lamps are nothing beside daylight, real-time paths seldom ask for one (light_noticed); 0: always, 1e6: seldom nearly everywhere, for tests
     // The reference.
     int bounces = 8, samples_per_frame = 1;
     int samples = 0;            // per pixel, then stop; 0: 64 in a screenshot, no end in a window

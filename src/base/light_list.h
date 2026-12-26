@@ -96,6 +96,7 @@ struct LightRegionsData {
     std::vector<uint32_t> group_of;         // per lamp
     std::vector<LightSlot> members;         // per group an alias table over its lamps; numbers as in `lights`
     std::vector<RegionSlot> slots;          // groups.size() per region
+    std::vector<float> arrives;             // per region, about how much light all lamps together bring there if nothing is in the way, on a surface that faces them
 };
 // Empty if the list is. lo, hi: the space in which surfaces lie; outside, the
 // closest region is used.
@@ -125,11 +126,12 @@ std::string light_list_problem(const ModelData& data, const LightListData& list)
 struct LightRegionsRef {
     glm::vec4 corner = {};                 // w: per_metre
     glm::uvec4 size = {};                  // w: number of groups
-    VkDeviceAddress groups = 0, group_of = 0, members = 0, slots = 0;
+    VkDeviceAddress groups = 0, group_of = 0, members = 0, slots = 0, arrives = 0;
+    uint64_t unused = 0;
 };
-static_assert(sizeof(LightRegionsRef) == 64);
+static_assert(sizeof(LightRegionsRef) == 80);
 LightRegionsRef light_regions_ref(const LightRegionsData& regions, VkDeviceAddress groups, VkDeviceAddress group_of, VkDeviceAddress members,
-                                  VkDeviceAddress slots);
+                                  VkDeviceAddress slots, VkDeviceAddress arrives);
 
 // Must match LightListRef in shaders/lights.slang, behind an address.
 struct LightListRef {
@@ -138,14 +140,22 @@ struct LightListRef {
     uint32_t candidates = 0;               // points looked at per choice; 0: do not choose, wait for chance
     VkDeviceAddress regions = 0;           // LightRegionsRef; 0: the same table everywhere
     uint32_t by_region = 0;                // 1: `regions` is there; 2: and the fog asks them, too (light_regions_use)
-    uint32_t unused = 0;                   // so that structs that end with this stay multiples of 16 bytes
+    float noticed = 0;                     // light_noticed: where lamps bring less than this, real-time paths ask for one only now and then. 0: always
 };
 static_assert(sizeof(LightListRef) == 48);
 constexpr uint32_t kMaxLightCandidates = 32;   // MAX_LIGHT_CANDIDATES in lights.slang
 
+// book-begin: noticed
+// By day a lamp a kilometre away is nothing, and yet every point of a meadow would ask for one. So whoever stands where all lamps together bring less than
+// a thousandth of the daylight asks the more seldom the less they bring, but once in sixteen times at least (SELDOM in lights.slang), and what is found counts as many times
+// more. On average nothing changes. sun, up: what arrives from the strong light and the height it stands at; sky: what the sky lays on level ground.
+constexpr float kNoticed = 1e-3f;
+constexpr float light_noticed(float sun, float up, float sky, float times = 1) { return times * kNoticed * (sun * std::max(up, 0.0f) + sky); }
+// book-end: noticed
+
 struct LightList {
     GpuBuffer lights, table, first;
-    GpuBuffer regions, groups, group_of, members, slots;   // may be missing
+    GpuBuffer regions, groups, group_of, members, slots, arrives;   // may be missing
     uint32_t count = 0, by_region = 0;                     // light_regions_use
 };
 // Everything about the lamps that needs no GPU, checked: what must not reach one is empty, and the log says why.

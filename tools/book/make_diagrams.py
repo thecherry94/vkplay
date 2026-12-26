@@ -3030,7 +3030,7 @@ def world_rim():
         d.line(c.x(-4.4), c.y(meadow), c.x(9.8), c.y(meadow), "line view")
         starts, ends = crossing(bump, concrete, -4, 0), crossing(bump, meadow, 0, 10)
         d.path([(c.x(o), c.y(sheet(o) + bump)) for o in rows if o >= -4], "line normal dash")
-        d.path([(c.x(o), c.y(sheet(o) + bump)) for o in rows if starts <= o <= ends], "line normal", stroke_width=3)
+        d.path([(c.x(o), c.y(sheet(o) + bump)) for o in rows if starts <= o <= ends], "line normal")
         for at, level in ((starts, concrete), (ends, meadow)):
             d.dot(c.x(at), c.y(level), 4)
         d.text(c.x((starts + ends) / 2), c.y(2.5) - 4, f"gravel, {ends - starts:.1f} m", "small normal middle")

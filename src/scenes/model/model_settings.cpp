@@ -131,6 +131,7 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
         {"rt_mirror_blur", {0, 64}, "looks aside per pixel for their softness", &s.realtime.mirror_blur},
         {"rt_light_candidates", up_to(kMaxLightCandidates), "points on lamps looked at from the visible surface", &s.realtime.light_candidates},
         {"rt_later_candidates", up_to(kMaxLightCandidates), "and from later ones", &s.realtime.later_candidates},
+        {"rt_seldom_lamps", {0, 1e6f}, "ask seldom for lamps where they are nothing beside daylight; 0: always", &s.seldom_lamps},
         {"rt_clamp", {0, kNoLimit}, "most light a path may bring; 0: no limit", &s.realtime.most_light},
         {"denoise", kYesNo, "our own filter", &s.denoise},
         {"denoise_steps", up_to(kAllDenoiseStages), "a sum of its parts, DenoiseStage in denoiser.h", &s.denoiser.stages},
