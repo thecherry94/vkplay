@@ -174,7 +174,7 @@ int gravestone(int which)                   // its back at z = 0, a bed of 1.7 m
         kit.add(stone, bar({-0.47f, -0.2f, 1.85f}, {0.47f, 0.09f, 1.95f}, 0.01f, false));
         kit.add("pot soil", bar({-0.38f, -0.2f, 0.3f}, {0.38f, 0.055f, 1.86f}, 0, false));
         MeshData low;                       // what covers it, and something that flowers
-        for (int i = 0; i < 9; ++i) { const float size = rng.in(0.5f, 0.9f); append(low, moved(clump(rng.unit() < 0.7f ? Clump::Clover : Clump::Turf, rng.next() % 5), at(rng.in(-0.25f, 0.25f), 0.05f, 0.5f + 0.15f * static_cast<float>(i)) * turn_by(rng.in(0, 360)) * glm::scale(mat4(1), vec3(size)))); }
+        for (int i = 0; i < 5; ++i) { const float size = rng.in(0.65f, 1.0f); append(low, moved(clump(rng.unit() < 0.7f ? Clump::Clover : Clump::Turf, rng.next() % 5), at(rng.in(-0.25f, 0.25f), 0.05f, 0.5f + 0.27f * static_cast<float>(i)) * turn_by(rng.in(0, 360)) * glm::scale(mat4(1), vec3(size)))); }
         kit.add("meadow", low);
     });
 }

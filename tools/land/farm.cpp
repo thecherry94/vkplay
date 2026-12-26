@@ -116,7 +116,7 @@ Farm along_the_way(int house, int barn)
 // Two that are no farms. The square: a lime tree older than all houses, water, a board, the stop of the bus.
 Farm square()
 {
-    return {.plot = {{0.9f, -13.5f}, {15.5f, 12.5f}}, .lawn = {{0.9f, -13.5f}, {15.5f, 12.5f}}, .houses = {}, .barns = {}, .sheds = {}, .gravel = {{{0, -11.5f}, {9.0f, 8.4f}}, {{6, -9.2f}, {12.5f, -2.6f}}, {{5, -4}, {10.9f, 4.6f}}}, .paths = {}, .gardens = {}, .ways = {{{0, 0}, {5, 0}}, {{5, 0}, {5, -8}}, {{5, -8}, {2, -9}}, {{5, 0}, {7.2f, 0.8f}}, {{5, 0}, {5, 6}}, {{5, -4}, {10.2f, -6}}},
+    return {.plot = {{0.9f, -13.5f}, {15.5f, 12.5f}}, .lawn = {{0.9f, -13.5f}, {15.5f, 12.5f}}, .houses = {}, .barns = {}, .sheds = {}, .gravel = {{{0, -11.5f}, {8.6f, 5.6f}}, {{6, -9.2f}, {12.5f, -2.6f}}, {{5, -4}, {10.9f, 4.6f}}, {{1.8f, 3}, {7.2f, 9.6f}}}, .paths = {}, .gardens = {}, .ways = {{{0, 0}, {5, 0}}, {{5, 0}, {5, -8}}, {{5, -8}, {2, -9}}, {{5, 0}, {7.2f, 0.8f}}, {{5, 0}, {5, 6}}, {{5, -4}, {10.2f, -6}}},
             .borders = {}, .gates = {}, .things = {{What::OldLime, {8.6f, 1.2f}, 15}, {What::RoundBench, {8.6f, 1.2f}, 0}, {What::Trough, {11.4f, -6.2f}, -90}, {What::Board, {5.6f, 7.6f}, -110}, {What::Shelter, {3.0f, -10.2f}, -90}, {What::StopSign, {1.0f, -7.6f}, -90}}, .flowers = {}, .apples = {}, .open = true};
 }
 // The churchyard, counted from the middle of the church: X to the choir, Z to the south.

@@ -110,7 +110,7 @@ void meadow()
     Rng rng(21);
     // Each kind in a few squares: close up, near, from twelve metres on, further, far.
     struct Fine { float size, density; Look look; int different; };
-    static constexpr Fine fines[] = {{1, 1, Look::Close, 3}, {1, 1, Look::Near, 3}, {1, 0.55f, Look::Near, 2}, {2, 0.42f, Look::Far, 2}, {4, 0.30f, Look::Far, 2}, {8, 0.075f, Look::Far, 1}};
+    static constexpr Fine fines[] = {{1, 1, Look::Close, 3}, {1, 1, Look::Near, 3}, {1, 0.55f, Look::Near, 2}, {2, 0.36f, Look::Far, 2}, {4, 0.30f, Look::Far, 2}, {8, 0.075f, Look::Far, 1}};
     constexpr int kOneMetre = 2, kDetails = 6;      // the last of those that are one metre wide
     std::vector<int> made[kDetails][6];
     for (int d = 0; d < kDetails; ++d) {
@@ -174,11 +174,12 @@ void meadow()
     });
 
     // Lawns. On the same grid as the meadow, so that nothing is left between the two; over the edge of gravel it hangs a little. Away from where people walk in larger pieces.
+    Rng dice(27);                                   // of their own: what grows beside the track does not ask how large a lawn is
     std::vector<int> mown[2];                       // of 4 and of 2 metres
-    for (uint64_t i = 0; i < 3; ++i) {
+    for (uint64_t i = 0; i < 2; ++i) {
         for (int k = 0; k < 2; ++k) {
             std::vector<Part> parts;
-            sward(parts, Sward::Short, k ? 2.0f : 4.0f, 9100 + i + 10 * static_cast<uint64_t>(k), k ? 0.55f : 0.34f, k ? Look::Near : Look::Far);
+            sward(parts, Sward::Short, k ? 2.0f : 4.0f, 9100 + i + 10 * static_cast<uint64_t>(k), k ? 0.36f : 0.20f, Look::Far);
             mown[k].push_back(f.mesh("mown grass", parts));
         }
     }
@@ -199,19 +200,19 @@ void meadow()
                 return;
             }
             const std::vector<int>& pieces = mown[size > 2 ? 0 : 1];
-            stand("mown grass", pieces[rng.next() % pieces.size()], on_slope(at, size, 90.0f * static_cast<float>(rng.next() % 4), tall), 0.4f);
+            stand("mown grass", pieces[dice.next() % pieces.size()], on_slope(at, size, 90.0f * static_cast<float>(dice.next() % 4), tall), 0.4f);
             return;
         }
         if (!lawn_at(at, true) || !free) return;
-        Place piece = on_slope(at, 1, 90.0f * static_cast<float>(rng.next() % 4), tall);
+        Place piece = on_slope(at, 1, 90.0f * static_cast<float>(dice.next() % 4), tall);
         if (ground_at(at) != Ground::Lawn) {                // over the edge of gravel: turned by any angle, or it is an edge of steps
-            const float wide = rng.in(0.65f, 0.95f);
-            piece.turn = piece.turn * turned(rng.in(0, 90)), piece.scale.x *= wide, piece.scale.z *= wide;
+            const float wide = dice.in(0.65f, 0.95f);
+            piece.turn = piece.turn * turned(dice.in(0, 90)), piece.scale.x *= wide, piece.scale.z *= wide;
         }
-        stand("short grass", short_grass(rng.next()), piece, 0.4f);
-        if (rng.unit() < 0.10f && from_ways(at) < 30) {
-            const vec2 beside = at + vec2(rng.in(-0.5f, 0.5f), rng.in(-0.5f, 0.5f));
-            stand("clump", clump_mesh(rng.unit() < 0.5f ? Clump::Clover : Clump::Dandelion, rng.next()), {.at = {beside.x, mesh_height(beside), beside.y}, .turn = turned(rng.in(0, 360)), .scale = vec3(rng.in(0.7f, 1.1f))}, 0.55f);
+        stand("short grass", short_grass(dice.next()), piece, 0.4f);
+        if (dice.unit() < 0.10f && from_ways(at) < 30) {
+            const vec2 beside = at + vec2(dice.in(-0.5f, 0.5f), dice.in(-0.5f, 0.5f));
+            stand("clump", clump_mesh(dice.unit() < 0.5f ? Clump::Clover : Clump::Dandelion, dice.next()), {.at = {beside.x, mesh_height(beside), beside.y}, .turn = turned(dice.in(0, 360)), .scale = vec3(dice.in(0.7f, 1.1f))}, 0.55f);
         }
     };
     for (float z = -872; z < -632; z += 4) for (float x = -312; x < 144; x += 4) mow(mow, {x, z}, 4);
