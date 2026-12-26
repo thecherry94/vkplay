@@ -112,6 +112,7 @@ std::optional<double> clock_part(ModelSettings& s, const PanelFacts& facts, cons
     float now = facts.clock;
     const bool moved = ImGui::SliderFloat("clock", &now, 0.0f, facts.clip, "%.2f s");
     if (facts.faces) ImGui::Checkbox("people look at you", &s.glances);
+    if (facts.people) ImGui::Checkbox("people go round you", &s.make_way);
     if (!moved) return {};
     s.hold = -1.0f;         // to a moment, and stay there
     s.speed = 0.0f;

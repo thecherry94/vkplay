@@ -8,6 +8,7 @@
 #include "base/animation.h"
 #include "base/buffer.h"
 #include "base/glances.h"
+#include "base/going_round.h"
 #include "base/light_list.h"
 #include "base/model.h"
 
@@ -68,6 +69,7 @@ struct MovingScene {
     std::vector<Bending> bending;          //   all follow, unless leave_unwatched is asked (unwatched.h)
     std::vector<BendBox> lies;             //   where its vertices were last put
     Glances glances;                       // faces that may look at somebody
+    GoingRound going;                      // and who goes round him
     // book-end: moving-skins
 
     // The last frame moving_step was called for.
@@ -119,8 +121,12 @@ void moving_lamps_step(MovingScene& scene);
 // last picture to compare with. An object that is flat, or beyond all sensible
 // numbers, is not shown: rays need the inverse of its transform.
 // afloat: what else moves a thing, given where the animation has it; for what lies on water.
-// visitor: whom people look at when they come close (glances.h). nullptr: nobody
-void moving_step(MovingScene& scene, double time, bool cut, int mistake = 0, const std::function<glm::mat4(const glm::mat4&)>& afloat = {}, const glm::vec3* visitor = nullptr);
+// visitor: whom people look at when they come close (glances.h), and whom they go round if he stands in their way (going_round.h).
+struct Visitor {
+    glm::vec3 eyes = {};
+    bool looked_at = false, makes_way = false;
+};
+void moving_step(MovingScene& scene, double time, bool cut, int mistake = 0, const std::function<glm::mat4(const glm::mat4&)>& afloat = {}, const Visitor& visitor = {});
 
 // Brings the draw calls up to date: bounds, winding, whether to draw at all.
 void moving_draws(const MovingScene& scene, std::vector<ModelDraw>& draws, int mistake = 0);
