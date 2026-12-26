@@ -7,7 +7,10 @@ first tenant.
 
 {{figure: figures/07-dressed.png}}
 
-FIGURE1
+    vkplay --model assets/models/town/town.gltf --camera 36.35,1.62,-49.35,90,-2 --size 1920x1080 --frames 90
+        --set renderer=2 --set upscaler=3 --set quality=3 --set local_tone=0.5 --set bloom=0.05 --set auto_exposure=1
+        --set exposure=1 --set steam=1 --set particles=1 --set wind=1 --set people=1 --set time_of_day=14
+        --set day_speed=0 --set clouds=0.4 --set time=20 --set time=-1@1
 
 ## The idea
 
