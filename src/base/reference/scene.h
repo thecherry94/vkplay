@@ -20,6 +20,7 @@ struct Triangle {
     Corner corners[3];
     dvec3 normal;             // of its plane, towards the side its winding faces
     uint32_t material = 0;
+    bool coarse = false;      // of a mesh with too few triangles for its roundness (base/roundness.h)
 };
 
 struct Node {
@@ -58,6 +59,7 @@ struct SceneRules {            // deliberate mistakes, see tracer.h
     bool colour_squared = false, back_not_flipped = false, normal_map_ignored = false, holes_filled = false;
     bool one_face = false, panes_block = false;
     bool straight_on = false, no_absorption = false, radiance_kept = false;
+    bool nothing_round = false;
 };
 
 void scene_from_model(const ModelData& model, Scene& out);
@@ -73,5 +75,8 @@ Hit closest_hit_slow(const Scene& scene, dvec3 origin, dvec3 direction, bool bac
 dvec3 light_through(const Scene& scene, dvec3 origin, dvec3 direction, const SceneRules& rules);
 
 SurfacePoint surface_at(const Scene& scene, const Hit& hit, dvec3 origin, dvec3 direction, const SceneRules& rules);
+// From where the sun is asked for at that point: the point itself, but on a coarse mesh that the sun grazes the smooth surface above it.
+// False: the sun stands behind it, for its triangle and for that surface.
+bool sun_start(const Scene& scene, const Hit& hit, const SurfacePoint& p, dvec3 to_sun, const SceneRules& rules, dvec3& start);
 
 }   // namespace ref

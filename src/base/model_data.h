@@ -71,6 +71,7 @@ struct Primitive {
     uint32_t first_vertex = 0, vertex_count = 0;
     uint32_t material = 0;
     glm::vec3 min = {}, max = {};   // bounds, before the instance's transform
+    float rise = 0.0f;              // how far the smooth surface lies above its triangles over a good part of it, if they are too few for a round thing (coarse_rise in roundness.h)
 };
 
 struct Instance {

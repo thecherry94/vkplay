@@ -1170,6 +1170,57 @@ def ray_offset():
     return d
 
 
+def rise_between(left, right, lean_left, lean_right, along):
+    """`rise_of` of roundness.slang for a surface that bends one way only: two corners on a line, how far their normals lean, a place between them."""
+    normals = [(math.sin(math.radians(g)), math.cos(math.radians(g))) for g in (lean_left, lean_right)]
+    wide = right - left
+    up = max(wide * normals[0][0], 0), max(-wide * normals[1][0], 0)
+    touch = (left - along) * normals[0][0], (right - along) * normals[1][0]
+    lowest = min(max(touch[0] + up[0], 0), max(touch[1] + up[1], 0))
+    share = (right - along) / wide
+    parabola = share * touch[0] + (1 - share) * touch[1]
+    return min(max(lowest, parabola / 2), wide * math.dist(*normals) / 2)
+
+
+def round_start():
+    """A round thing of few triangles that the sun grazes: rays from the flat side, and from the smooth surface above it."""
+    d = Drawing(176)
+    half, radius, sun = 15.0, 500.0, -93.0        # degrees; the sun stands 3 degrees behind the flat side in the middle
+    cx, cy = 220, 562
+    at = lambda g, r=radius: (cx + polar(g, r)[0], cy + polar(g, r)[1])
+    corners = [at(g) for g in (-3 * half, -half, half, 3 * half)]
+    # The two outer sides reach beyond the drawing.
+    share = (corners[1][0] - 4) / (corners[1][0] - corners[0][0])
+    edge = [corners[1][k] + (corners[0][k] - corners[1][k]) * share for k in (0, 1)]
+    outline = [edge, corners[1], corners[2], (440 - edge[0], edge[1])]
+    d.path([*outline, (436, 172), (4, 172)], "wash quiet", True), d.path(outline)
+    turn = math.degrees(math.asin(216 / radius))
+    d.path([at(-turn + 2 * turn * i / 60) for i in range(61)], "line dash quiet")
+    level, left, right = corners[1][1], corners[1][0], corners[2][0]
+    rise = lambda x: rise_between(left - cx, right - cx, -half, half, x - cx)
+    d.path([(left + (right - left) * i / 60, level - rise(left + (right - left) * i / 60)) for i in range(61)], "line view")
+    for g in (-half, half):
+        x, y = at(g)
+        d.arrow(x, y, *at(g, radius + 44), "normal", "line thin", 7)
+    to_sun = polar(sun)
+    # A place whose normal, blended from the two, still faces the sun.
+    x = cx - 62
+    lean = half * 62 / (right - cx)
+    d.dot(x, level, 3.2)
+    dive = 58
+    d.arrow(x, level, x + to_sun[0] * dive, level + to_sun[1] * dive, "light", "line thin", 7)
+    d.line(x, level, x, level - rise(x), "line view"), d.dot(x, level - rise(x), 3.2, "solid view")
+    d.arrow(x, level - rise(x), x + to_sun[0] * 152, level - rise(x) + to_sun[1] * 152, "light", "line", 9)
+    d.text(6, level - rise(x) - 16, "to the sun", "small light")
+    d.text(x - 50, level + 25, "from the triangle: into the thing itself", "small light")
+    d.text(cx, level - rise(cx) - 10, "from here instead", "small view middle")
+    d.text(434, 164, "the triangles", "small quiet end"), d.text(434, 24, "what they stand for", "small quiet end")
+    FACTS["round-start: rise and height of the arc in the middle, in radii; at the place"] = (
+        round(rise(cx) / radius, 4), round(1 - math.cos(math.radians(half)), 4), round(rise(x) / radius, 4))
+    FACTS["round-start: degrees between sun and blended normal at the place, and sun and triangle"] = (round(-sun - lean, 1), -sun)
+    return d
+
+
 # What a core of the RTX 3080 has for its threads (NVIDIA, "Ampere GA102 GPU Architecture", pages 11 to 14).
 CORE = {"quarters": 4, "registers": 256 * 1024, "shared": 48 * 1024, "slots": 16}
 BUNDLE = 32
@@ -3235,7 +3286,7 @@ DIAGRAMS = {
     "program-map": program_map, "draw-call": draw_call, "frame-timeline": frame_timeline, "barrier": barrier, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
     "mipmaps": mipmaps, "microfacets": microfacets, "ggx": ggx, "hidden-facets": hidden_facets, "fresnel": fresnel,
     "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs, "vertex-words": vertex_words,
-    "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
+    "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset, "round-start": round_start,
     "core-bundles": core_bundles, "one-of-32": one_of_32,
     "path-times": path_times, "frame-side-by-side": frame_side_by_side, "frame-map": frame_map, "shared-ray": shared_ray, "mirror-place": mirror_place, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "area-curve": area_curve, "halo": halo, "lamp-angles": lamp_angles, "a-trous": a_trous, "alias-table": alias_table,
     "chosen-directions": chosen_directions, "two-ways": two_ways, "region-spread": region_spread, "eye-speeds": eye_speeds, "film-noise": film_noise,

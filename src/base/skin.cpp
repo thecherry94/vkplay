@@ -91,6 +91,15 @@ float skin_side(std::span<const JointMatrix> joints)
     return mirrored > 0 ? -1.0f : 1.0f;
 }
 
+float skin_scale(std::span<const JointMatrix> joints)
+{
+    float most = 0.0f;
+    for (const JointMatrix& m : joints) {
+        for (int axis = 0; axis < 3; ++axis) most = std::max(most, glm::length(glm::vec3(m.rows[0][axis], m.rows[1][axis], m.rows[2][axis])));
+    }
+    return most;
+}
+
 // ---- For the GPU --------------------------------------------------------------
 
 std::vector<uint32_t> skin_pack(const ModelData& data)

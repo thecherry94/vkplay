@@ -150,8 +150,9 @@ float3 direct_light(PathFrame f, PathSurface p, float3 v, float3 origin, inout R
     float cosine = dot(s.n, l);
     if (in_water && !sun_by_chance_only(f)) {
         if (f.options.w == 0 && l.y > 0 && sun_shines(f.shade, f.sun_light.rgb)) light += sun_under_water(f, p, v, origin, l, gave_up);
-    } else if (f.options.w == 0 && cosine > 0 && dot(p.geometric_normal, l) > 0 && sun_shines(f.shade, f.sun_light.rgb)) {
-        const float3 share = arriving(f, origin, l, gave_up, !sun_by_chance_only(f));
+    } else if (f.options.w == 0 && cosine > 0 && sun_shines(f.shade, f.sun_light.rgb)) {
+        const float lifted = lifted_for_sun(f.scene, p, l, origin, mistake);
+        const float3 share = lifted > 0 || dot(p.geometric_normal, l) > 0 ? arriving(f, origin + p.geometric_normal * lifted, l, gave_up, !sun_by_chance_only(f)) : float3(0);
         if (any(share > 0)) light += brdf(s, v, l) * sunlight_on(f.shade, f.sun_light.rgb, p.position) * (mistake == kNoCosine ? 1 : cosine) * (mistake == kSunTwice ? 2 : 1) * share;
     }
     // book-end: sun
@@ -260,7 +261,7 @@ float3 sun_by_chance(PathFrame f, float3 direction)
 // and all of it counts.
 void cross_face(SceneRef scene, Hit hit, PathSurface p, uint mistake, inout float3 origin, inout float3 direction, inout float3 through, inout float3 medium, inout Random random)
 {
-    const Material m = load_material(scene.materials + (scene.instances[hit.instance].material_flags & 0xffffff));
+    const Material m = load_material(scene.materials + material_of(scene.instances[hit.instance].material_flags));
     const float index = max(-m.emissive_metallic.a, 1), ratio = hit.front ? 1 / index : index;
     const float share = face_share(dot(p.surface.n, -direction), ratio, mistake);
     float3 on;

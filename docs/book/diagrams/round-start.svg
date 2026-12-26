@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 176">
+<path class="wash quiet" d="M4 129L90.6 79L349.4 79L436 129L436 172L4 172Z"/>
+<path class="line" d="M4 129L90.6 79L349.4 79L436 129"/>
+<path class="line dash quiet" d="M4 111.1L10.7 107.9L17.5 104.8L24.4 101.9L31.2 99L38.1 96.2L45.1 93.6L52.1 91L59.1 88.6L66.2 86.2L73.3 84L80.4 81.9L87.6 79.9L94.8 77.9L102 76.1L109.2 74.4L116.5 72.8L123.8 71.3L131.1 70L138.5 68.7L145.8 67.5L153.2 66.5L160.6 65.5L168 64.7L175.4 64L182.8 63.4L190.2 62.9L197.7 62.5L205.1 62.2L212.6 62.1L220 62L227.4 62.1L234.9 62.2L242.3 62.5L249.8 62.9L257.2 63.4L264.6 64L272 64.7L279.4 65.5L286.8 66.5L294.2 67.5L301.5 68.7L308.9 70L316.2 71.3L323.5 72.8L330.8 74.4L338 76.1L345.2 77.9L352.4 79.9L359.6 81.9L366.7 84L373.8 86.2L380.9 88.6L387.9 91L394.9 93.6L401.9 96.2L408.8 99L415.6 101.9L422.5 104.8L429.3 107.9L436 111.1"/>
+<path class="line view" d="M90.6 79L94.9 77.9L99.2 76.8L103.5 75.7L107.8 74.6L112.2 73.5L116.5 72.3L120.8 71.2L125.1 70.1L129.4 69L133.7 67.9L138 66.8L142.4 65.6L146.7 64.5L151 63.4L155.3 62.3L159.6 61.2L163.9 60.1L168.2 58.9L172.5 57.8L176.9 56.7L181.2 55.6L185.5 54.5L189.8 53.4L194.1 52.2L198.4 51.1L202.7 50L207.1 48.9L211.4 47.8L215.7 46.7L220 45.5L224.3 46.7L228.6 47.8L232.9 48.9L237.3 50L241.6 51.1L245.9 52.2L250.2 53.4L254.5 54.5L258.8 55.6L263.1 56.7L267.5 57.8L271.8 58.9L276.1 60.1L280.4 61.2L284.7 62.3L289 63.4L293.3 64.5L297.6 65.6L302 66.8L306.3 67.9L310.6 69L314.9 70.1L319.2 71.2L323.5 72.3L327.8 73.5L332.2 74.6L336.5 75.7L340.8 76.8L345.1 77.9L349.4 79"/>
+<path class="line thin normal" d="M90.6 79L81 43.3"/>
+<path class="solid normal" d="M79.2 36.5L83.9 42.5L78.2 44.1Z"/>
+<path class="line thin normal" d="M349.4 79L359 43.3"/>
+<path class="solid normal" d="M360.8 36.5L361.8 44.1L356.1 42.5Z"/>
+<circle class="solid" cx="158" cy="79" r="3.2"/>
+<path class="line thin light" d="M158 79L107.1 81.7"/>
+<path class="solid light" d="M100.1 82.1L106.9 78.8L107.2 84.6Z"/>
+<path class="line view" d="M158 79L158 61.6"/>
+<circle class="solid view" cx="158" cy="61.6" r="3.2"/>
+<path class="line light" d="M158 61.6L15.2 69.1"/>
+<path class="solid light" d="M6.2 69.5L15 65.3L15.4 72.8Z"/>
+<text class="small light" x="6" y="45.6">to the sun</text>
+<text class="small light" x="108" y="104">from the triangle: into the thing itself</text>
+<text class="small view middle" x="220" y="35.5">from here instead</text>
+<text class="small quiet end" x="434" y="164">the triangles</text>
+<text class="small quiet end" x="434" y="24">what they stand for</text>
+</svg>

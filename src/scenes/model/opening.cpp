@@ -44,6 +44,7 @@ bool opening_read(Opening& opening, const Gpu& gpu, const std::filesystem::path&
     opening.laps.lap("file");
     if (!model_copies(opening.data, settings.copies, mistake)) return false;
     opening.laps.lap("copies");
+    if (!settings.round) for (Primitive& p : opening.data.primitives) p.rise = 0.0f;
     return true;
 }
 

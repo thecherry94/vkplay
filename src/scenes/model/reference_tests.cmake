@@ -64,7 +64,7 @@ endforeach()
 # Its fast twin on the card. What there is in a scene is told to that shader when it is made, a bit for each kind of thing; the tests on the
 # processor below ask while they run, and so cannot notice a bit that never gets there. That was so for leaves: with fast=1 no light went through them.
 # And for clear bodies the slow shader was taken without a word, for a day: so it must not be the same picture to the last bit, either.
-foreach(name leaves panes bottles bottles_night clear)
+foreach(name leaves panes bottles bottles_night clear round)
     set(file ${TEST_OUT}/pathtrace_fast_${name}.pfm)
     pathtrace_picture(pathtrace_fast_${name} ${name} ${file} --set fast=1 --set fast_cones=0)
     add_test(NAME pathtrace_fast_${name}_is_right COMMAND reference compare ${file} ${REFERENCE_PICTURES}/${name} ${PATHTRACE_ALLOWANCE_${name}})
@@ -139,6 +139,7 @@ endforeach()
 # Leaves, and clear bodies.
 foreach(fast 0 1)
     path_cpu_reference(leaves_fast_${fast} leaves 512 fast=${fast})
+    path_cpu_reference(round_fast_${fast} round 512 fast=${fast})
     path_cpu_reference(leaves_night_fast_${fast} leaves_night 1024 fast=${fast})
     path_cpu_reference(bottles_fast_${fast} bottles 1024 fast=${fast})
     path_cpu_reference(bottles_night_fast_${fast} bottles_night 1024 fast=${fast})
@@ -169,7 +170,7 @@ endforeach()
 # the shader's own numbers; src/base/reference/CMakeLists.txt shows which
 # scene is best at which kind of mistake. A picture that is merely too noisy
 # to judge does not count as caught: smooth metals make mistake 21 explode.
-set(PATHTRACE_MISTAKES 20:floor 21:sphere 22:metals 23:sheet 24:floor 25:corner 26:corner 190:panes 191:panes 192:glass 193:glass 194:panes_metal 500:bottles_night 501:bottles_night 502:bottles_night 503:clear 536:leaves 537:leaves 538:leaves)
+set(PATHTRACE_MISTAKES 20:floor 21:sphere 22:metals 23:sheet 24:floor 25:corner 26:corner 190:panes 191:panes 192:glass 193:glass 194:panes_metal 500:bottles_night 501:bottles_night 502:bottles_night 503:clear 536:leaves 537:leaves 538:leaves 780:round 781:round 782:round 784:round)
 foreach(pair ${PATHTRACE_MISTAKES})
     string(REPLACE ":" ";" pair ${pair})
     list(GET pair 0 mistake)

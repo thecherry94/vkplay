@@ -85,6 +85,7 @@ public float distance_at(uint2 pixel, ViewRays view)
     const float depth = depth_image.Load(int3(int2(pixel), 0));
     return depth > 0 ? view.camera.w / depth : 0;
 }
+public float3 normal_at(uint2 pixel) { return oct_decode(normal_image.Load(int3(int2(pixel), 0))); }     // as it is shaded
 public float3 geometric_normal_at(uint2 pixel) { return oct_decode(geometric_normal_image.Load(int3(int2(pixel), 0))); }
 
 // book-begin: load-surface
