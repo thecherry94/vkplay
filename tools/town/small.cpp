@@ -681,7 +681,7 @@ void small_things_in_the_street()
             const int kind = number++ * 3 % kFlags;
             const float side = coin(0.5f) ? 1.0f : -1.0f;
             for (int i = 0; i < 1 + static_cast<int>(coin(0.6f)); ++i) {
-                const float x = side * (f.width / 2 - 0.15f - 0.75f * static_cast<float>(i)), angle = own.in(50, 75);       // so that who walks along the street can read it, and the gust, which comes along the street, meets the cloth
+                const float x = side * (f.width / 2 - 0.15f - 0.75f * static_cast<float>(i)), angle = own.in(68, 88);       // so that who walks along the street can read it, and the gust, which comes along the street, meets the cloth
                 if (!put_down("flag pole", flag_pole(), f.place, x, 1.35f, angle, 0.22f, mat4(1), kFlagWide + 0.03f)) continue;
                 const mat4 top = f.place * at(x, kPave + kFlagTop, 1.35f) * turn_y(angle) * turn(180, {1, 0, 0});
                 hanging[static_cast<size_t>(kind)].push_back({vec3(top[3]), glm::quat_cast(glm::mat3(top)), vec3(1)});
