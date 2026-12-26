@@ -282,9 +282,13 @@ void add_lamp(Frame f, Surface s, float3 position, float3 geometric_normal, floa
               inout Lights lights, inout Random random, inout uint gave_up)
 {
     if (!has(f, kLampsInShader) || f->paths.lights.candidates == 0) return;
+    const LightListRef lamps = lamps_for(f, true);
+    float counts;
+    if (!asks_for_lamp(lamps, origin, f->paths.options.z, random, counts)) return;
     const PathSurface here = {s, position, geometric_normal, float3(0)};
-    const ChosenLight lamp = lamp_from(f, lamps_for(f, true), here, v, origin, scattered, false, random);
+    ChosenLight lamp = lamp_from(f, lamps, here, v, origin, scattered, false, random);
     if (!any(lamp.light > 0)) return;
+    lamp.light *= counts;
     promise(f, lights, origin, lamp.ray, 1, (brdf_diffuse(s, v, lamp.direction) + brdf_multiple(s, v, lamp.direction)) * lamp.light,
             brdf_specular(s, v, lamp.direction) * lamp.light, random, gave_up, lamp.instance);
 }
@@ -338,7 +342,7 @@ float3 arriving_light(Frame f, float3 origin, float3 direction, float found, int
             p = compact_surface(scene, f->paths.triangles, f->paths.first_triangles, hit, origin, direction, has(f, kTextureCones),
                                 has(f, kMovingHits), has(f, kDeformingHits), cone, has(f, kWetInShader) ? kWetOnAverage : kDry);
         } else {
-            p = surface_at(scene, hit, direction, has(f, kWetInShader) ? kWetOnAverage : kDry);
+            p = surface_in_cone(scene, hit, origin, direction, has(f, kTextureCones), cone, has(f, kWetInShader) ? kWetOnAverage : kDry);
         }
         if (has(f, kAgedInShader)) aged_on_average(p.surface, f->paths.age, hit.instance, p.wet.porosity);
         if (has(f, kWetInShader)) rain_on_later(p, f->paths.rain, direction, false);
@@ -355,8 +359,10 @@ float3 arriving_light(Frame f, float3 origin, float3 direction, float found, int
         lamps = lamps_for(f, false);
         Lights lights = no_light_yet(has(f, kOneLaterRay));
         light_at(f, p, v, origin, lights, random, gave_up);
-        if (has(f, kLampsInShader) && lamps.candidates > 0) {
-            const ChosenLight lamp = lamp_from(f, lamps, p, v, origin, false, has(f, kOneLamp), random);
+        float counts;
+        if (has(f, kLampsInShader) && lamps.candidates > 0 && asks_for_lamp(lamps, origin, f->paths.options.z, random, counts)) {
+            ChosenLight lamp = lamp_from(f, lamps, p, v, origin, false, has(f, kOneLamp), random);
+            lamp.light *= counts;
             if (any(lamp.light > 0)) promise(f, lights, origin, lamp.ray, 1, brdf(p.surface, v, lamp.direction) * lamp.light, 0, random, gave_up, lamp.instance);
         }
         // book-begin: way-on-first
@@ -635,7 +641,7 @@ void show_in_mirror(Frame f, uint2 pixel, Mirror mirror, inout Random random, in
         p = compact_surface(scene, f->paths.triangles, f->paths.first_triangles, hit, origin, direction, has(f, kTextureCones),
                             has(f, kMovingHits), has(f, kDeformingHits), mirror.cone, has(f, kWetInShader) || has(f, kAgedInShader) ? kWetCloseBy : kDry);
     } else {
-        p = surface_at(scene, hit, direction, has(f, kWetInShader) || has(f, kAgedInShader) ? kWetCloseBy : kDry);
+        p = surface_in_cone(scene, hit, origin, direction, has(f, kTextureCones), mirror.cone, has(f, kWetInShader) || has(f, kAgedInShader) ? kWetCloseBy : kDry);
     }
     if (has(f, kAgedInShader)) age_on(p, f->paths.age, hit.instance, direction);
     if (has(f, kWetInShader)) rain_on_later(p, f->paths.rain, direction, true);

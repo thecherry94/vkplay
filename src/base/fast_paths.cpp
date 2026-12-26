@@ -22,7 +22,7 @@ uint32_t fast_features(const FastChoice& choice, bool otherwise, uint32_t all)
 {
     uint32_t features = choice.all.value_or(otherwise) ? all : 0;
     features |= choice.on;
-    if (choice.on & kTextureCones) features |= kCompactHits;   // who asks for one gets what it needs
+    if (choice.on & kTextureCones) features |= kCompactHits;   // where there are any, cones are cheaper with them
     features &= ~choice.off;
     return fast_possible(features, true, true);
 }
@@ -31,7 +31,6 @@ uint32_t fast_possible(uint32_t features, bool has_triangles, bool has_micromaps
 {
     features &= kAllFast;
     if (!has_triangles) features &= ~uint32_t{kCompactHits};
-    if (!(features & kCompactHits)) features &= ~uint32_t{kTextureCones};
     if (!has_micromaps) features &= ~uint32_t{kMicromaps};
     if (shared && (features & kCompactHits)) features |= kMovingHits;
     if (deforms && (features & kCompactHits)) features |= kDeformingHits;

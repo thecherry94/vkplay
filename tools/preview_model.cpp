@@ -1,7 +1,7 @@
 // Shows a glTF file without a GPU: a small path tracer for looking at a
 // scene while building it. It imitates the renderer's sun, sky and material
 // roughly; the renderer's own reference picture is another program's job.
-//   preview_model <model.gltf> <out.png> <x,y,z,yaw,pitch> [name=value ...]
+//   preview_model <model.gltf|world.txt> <out.png> <x,y,z,yaw,pitch> [name=value ...]
 //       [environment=<file.hdr>]
 // name: view (0 lit, 1 base colour, 2 normals, 3 depth, 4 base colour with
 //       sun and shadow, 5 geometric normals), width, height, samples, bounces, threads, exposure,
@@ -15,6 +15,7 @@
 #include "base/log.h"
 #include "base/people.h"
 #include "base/pfm.h"
+#include "base/world_file.h"
 #include "ray_scene.h"
 
 #include <algorithm>
@@ -344,7 +345,8 @@ int main(int argc, char** argv)
         set[text.substr(0, eq)] = std::strtof(text.c_str() + eq + 1, nullptr);
     }
     ModelData model;
-    if (!model_load(argv[1], model)) return 1;
+    WorldFile world;
+    if (is_world(argv[1]) ? !world_read(argv[1], VKPLAY_SOURCE_ASSETS, world) || !world_load(world, model, {}) : !model_load(argv[1], model)) return 1;
     if (set["people"] != 0 && !people_of_model(argv[1], model, {})) return 1;
     pose_model(model, set["time"]);
     const uint64_t placed = placed_triangles(model);

@@ -33,8 +33,9 @@ struct Push { CloudFrame* frame; };
 [[vk::binding(2, 0)]] SamplerState around;
 [[vk::binding(3, 0)]] [[vk::image_format("rgba8")]] RWTexture3D<float4> made;
 
-// Deliberate mistakes: shadows lie straight below their clouds; steps through clear air are as short as in a cloud, so that they are used up before the ray is through; no cloud stands in the shadow of another one.
-static const uint kShadeBelow = 542, kStepsRunOut = 750, kNoOthers = 751;
+// Deliberate mistakes: shadows lie straight below their clouds; steps through clear air are as short as in a cloud, so that they are used up before the ray is through; no cloud stands in the shadow of another one;
+// heads eat a fixed share of `s`, however flat the dome is.
+static const uint kShadeBelow = 542, kStepsRunOut = 750, kNoOthers = 751, kHeadsTooDeep = 753;
 
 // ---- Noise ----------------------------------------------------------------------
 
@@ -145,7 +146,8 @@ float4 look_through(CloudFrame* f, float3 d, float start)
         const float height = height_after(eye, d.y, t);
         const float2 place = d.xz * t;
         const float cover = cloud_cover(lumps, around, field, place);
-        const Inside at = inside_at(lumps, around, field, place, height, cover);
+        Inside at = inside_at(lumps, around, field, place, height, cover);
+        if (mistake == kHeadsTooDeep) at.slope = 10;
         // In clear air as far as the next cloud is away at least; in a cloud and at its edge steps of eight metres, further away as long as a texel is wide.
         const float least = max(0.008, 0.0025 * t) / patience;
         if (at.s > nearest) {

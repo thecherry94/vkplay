@@ -186,7 +186,7 @@ inline bool load(const char* file, Scene& scene, float animation = -1.0f, const 
     const std::string problem = scene_data_problem(data, scene.vertices, scene.materials, scene.instances,
                                                    static_cast<uint32_t>(sizes.size()));
     if (!problem.empty()) std::printf("%s\n", problem.c_str());
-    if (!problem.empty() || !compact_triangles(data, scene.compact, ShareTriangles::IfMany, mistake)) return false;
+    if (!problem.empty() || !compact_triangles(data, scene.compact, ShareTriangles::IfFew, mistake)) return false;
     if (const std::string wrong = compact_triangles_problem(data, scene.compact); !wrong.empty()) {
         std::printf("the triangles in one piece are wrong: %s\n", wrong.c_str());
         return false;
