@@ -60,6 +60,7 @@ void gpu_destroy(Gpu& gpu);
 // Gpu::memory_budget only what our allocator knows of, which leaves out NVIDIA's network. Cheap enough for every frame.
 struct GpuMemory {
     uint64_t taken = 0, allowed = 0;
+    uint64_t size = 0;                // all that the card has: the same at every start, whoever else is running
 };
 GpuMemory gpu_memory(const Gpu& gpu);
 

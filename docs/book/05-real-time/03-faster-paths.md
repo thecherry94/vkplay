@@ -240,6 +240,8 @@ micromaps on the RTX 3080 it is `fast` with them against `fast`:
 | micromaps | 93 % | 116 % | 89 % | 98 % | 102 % |
 | small groups | not measured | 92 % | not measured | 94 % | 78 % |
 
+(Cones needed the triangles in one piece when this was measured. Since 2026-12-26 they [do without](../07-large-worlds/05-lighter-triangles.md#the-details).)
+
 So a gain belongs to a card and to a scene. Micromaps pay on one card and cost on the other, in
 the same Sponza. They also take time before the first frame: 3.4 seconds instead of 5 milliseconds for
 building Sponza's structures, on a processor with other work to do. Small groups are worth three times as much where lamps are chosen. And bands

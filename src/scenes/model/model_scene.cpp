@@ -111,6 +111,7 @@ private:
     // ---- From the file to the first picture
     bool create_all(Gpu& gpu, const SceneInit& init);
     bool create_passes(Gpu& gpu, VkFormat target, const std::filesystem::path& file);
+    bool table_of_triangles(const Gpu& gpu, const ModelData& data) const;
     void guess_shaders(bool flames, bool in_one_piece);
     void take_ages(Gpu& gpu, const AgesFound& found, size_t instances);
     bool create_for_rays(Gpu& gpu);
@@ -299,8 +300,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     pane_shapes_ = pane_shapes(data);
     // Flames light the scene if they burn from the start.
     const std::vector<LightTriangle> flames = burns() ? flame_lamps(air_.particles.lines, -1) : std::vector<LightTriangle>();
-    const bool asked = settings_.sweep || (fast() & kCompactHits) != 0, in_one_piece = asked && (settings_.sweep || compact_wanted(data, settings_.share_triangles, gpu.rays_before_ada));
-    if (asked && !in_one_piece) log_info("more than {} triangles stand in the scene: none is kept in one piece, rays ask the vertices (--set share_triangles=1 keeps them)", kMostInTheWorld);
+    const bool in_one_piece = settings_.sweep || ((fast() & kCompactHits) != 0 && table_of_triangles(gpu, data));
     opening_begin(opening, flames, in_one_piece, settings_);
     if (realtime()) guess_shaders(!flames.empty(), in_one_piece);
 
@@ -340,6 +340,18 @@ bool ModelScene::create_passes(Gpu& gpu, VkFormat target, const std::filesystem:
            pathtracer_create(gpu, table_.layout, paths_) && realtime_paths_create(gpu, table_.layout, realtime_) &&
            denoiser_create(gpu, denoiser_) && enlarging_create(gpu, table_.layout, enlarging_) &&
            surroundings_create(gpu, sky_, settings_);
+}
+
+// Whether rays get every triangle in one piece, and if not, why.
+bool ModelScene::table_of_triangles(const Gpu& gpu, const ModelData& data) const
+{
+    const TableQuestion q = compact_question(data, settings_.share_triangles, gpu_memory(gpu).size);
+    const TableAnswer answer = compact_answer(q);
+    const auto mib = [](uint64_t bytes) { return bytes / (1024 * 1024); };
+    log_info("triangles in one piece: {} MiB beside about {} for the rest of the scene, {} for the picture and {} for other programs, on a card of {}: {}", mib(q.table), mib(q.others),
+             mib(kRoomForPictures), mib(kRoomForOthers), mib(q.card),
+             answer == TableAnswer::Yes ? "yes" : answer == TableAnswer::NoRoom ? "no room, so rays ask the vertices (--set share_triangles=1 insists)" : "not wanted, so rays ask the vertices");
+    return answer == TableAnswer::Yes;
 }
 
 // book-begin: guess

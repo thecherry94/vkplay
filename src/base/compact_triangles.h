@@ -5,8 +5,8 @@
 // each copy of a thing needs its own, and a town out of one street 64 times as many.
 // Things that move have no lasting place in the world: they are kept once, as they are in the
 // file, and the shader reads the object's matrix as well. The same can be done with things that are placed more than once.
-// But where there are so many triangles that it would pay, none of all this made paths faster on the card we have measured. There large
-// scenes do without: rays ask the vertices, and up to a quarter of the scene's memory is free (compact_wanted).
+// Where there is no room for it, scenes do without: rays ask the vertices, which costs a little time (compact_answer). There, what the wind bends gets ray cones as
+// well, and the light of the open land is 1.72 % off the reference instead of 1.69.
 // Of what a skin or the wind bends nothing is kept: its triangles are others in every frame, and only its vertices know them.
 #pragma once
 
@@ -32,23 +32,39 @@ struct CompactTriangles {
     bool bent = false;                 // some objects have no entries; whoever reads the table must ask for that
 };
 
-// Which things that stand still are kept as they are in the file (--set share_triangles=0 to 3).
+// Which things that stand still are kept as they are in the file (--set share_triangles=0 to 4).
 enum class ShareTriangles {
     Never,          // each object has its own, in the world
     Repeated,       // those of which there are several
     Always,
-    IfFew,          // Never; with more than kMostInTheWorld no table at all, or Repeated where compact_wanted still wants one
+    IfFew,          // compact_answer decides whether there is a table; if so, Never up to kMostInTheWorld, and Repeated above
+    Nowhere,        // no table, however few they are
 };
 // 96 MiB. Below it, paths take 9 % longer in the night lane and 4 % in the dyer's court if repeated things are kept once (RTX 3080, 2026-12-24).
-// Above it, on the same card two days later: with the table and without it, paths take 2.02 and 2.03 ms in the open land (306 MiB), 2.32 and 2.31 in the
-// town with its people (99 MiB).
+// Above it, on the same card, with the table and without it, paths take 2.01 and 1.98 ms in the open land (306 MiB), 2.39 and 2.23 in the town with its people
+// (99 MiB), but 2.01 and 2.08 in a flight over the town, ten rounds of ten: 3.8 % more, and 3 % was the limit for leaving it out there (2026-12-26).
 constexpr uint64_t kMostInTheWorld = 1u << 20;
 
 constexpr uint64_t kMaxCompactTriangles = 1u << 23;    // 768 MiB
 
-// Whether a scene shall have them at all. rays_before_ada: Gpu's. On Ada the table took 28 % off the paths in Sponza, on the RTX 3080 5 %, and nobody has
-// measured large scenes there. So all but the older cards keep it until somebody has: tools/measure/passes.py with share_triangles=1 against fast_triangles=0.
-bool compact_wanted(const ModelData& data, ShareTriangles share, bool rays_before_ada);
+// book-begin: table-choice
+// Whether a scene shall have the table at all: arithmetic, so that a test can ask for any card, and the same answer at every start.
+struct TableQuestion {
+    ShareTriangles share = ShareTriangles::IfFew;
+    uint64_t table = 0, others = 0;    // bytes: the table, and about what the rest of the scene takes
+    uint64_t card = 0;                 // bytes that the card has in all
+};
+enum class TableAnswer {
+    Yes,
+    NoRoom,                            // it would not fit beside everything else, whatever the card
+    NotWanted,                         // Nowhere
+};
+TableAnswer compact_answer(const TableQuestion& question);
+TableQuestion compact_question(const ModelData& data, ShareTriangles share, uint64_t card);
+// What is left free: for what a scene needs beside its own data (the images of the picture, NVIDIA's network, the passes' tables), and for whatever else
+// uses the card: the desktop, a browser. What is free at the moment is not asked, or the same scene would get the table at one start and none at the next.
+constexpr uint64_t kRoomForPictures = 1ull << 30, kRoomForOthers = 3ull << 29;
+// book-end: table-choice
 // Whether CompactTriangles::placed will be set, without making them.
 bool compact_will_be_placed(const ModelData& data, ShareTriangles share = ShareTriangles::IfFew);
 // Logs the reason and returns false if there are too many.

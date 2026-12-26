@@ -42,7 +42,7 @@ refits                      0        0        0        0        0        0      
 animation            4294967295 4294967295 4294967295 4294967295 4294967295        0        0        1        1        2        7       30      300     2000 4294967295 4294967295 4294967295
 people                    yes      yes      yes      yes      yes       no      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes
 copies                      1        1        1        1        1        1        1        1        1        2        7       30      300     2000  1000000  1048576  1048576
-share_triangles             0        0        0        0        0        0        0        1        1        2        3        3        3        3        3        3        3
+share_triangles             0        0        0        0        0        0        0        1        1        2        4        4        4        4        4        4        4
 compress_textures         yes      yes      yes      yes      yes       no      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes
 impatient                 yes      yes      yes      yes      yes       no      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes
 sun_azimuth               nan     -inf   -1e+10     -2.5     -0.5        0      0.3        1      1.7      2.5        7       30      300     2000    1e+06    1e+10      inf

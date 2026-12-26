@@ -186,10 +186,36 @@ void check_copies(const ModelData& data)
     CHECK(model_copies(copies, 100) && compact_triangles(copies, many) && compact_triangles(copies, each, ShareTriangles::Never));
     CHECK(!two.placed && many.placed && each.triangles.size() > kMostInTheWorld);
     CHECK(many.triangles.size() == data.indices.size() / 3);
-    // But so many get no table at all where it was measured to be worth nothing, unless somebody insists.
-    CHECK(compact_wanted(data, ShareTriangles::IfFew, true) && !compact_wanted(copies, ShareTriangles::IfFew, true) && compact_wanted(copies, ShareTriangles::IfFew, false));
-    CHECK(compact_wanted(copies, ShareTriangles::Repeated, true) && compact_wanted(copies, ShareTriangles::Never, true));
+    // What the choice between them is told: counted without making the table.
+    for (const ShareTriangles share : {ShareTriangles::Never, ShareTriangles::Repeated, ShareTriangles::Always, ShareTriangles::IfFew}) {
+        CompactTriangles made;
+        CHECK(compact_triangles(copies, made, share) && compact_question(copies, share, 0).table == made.triangles.size() * sizeof(CompactTriangle));
+    }
+    const uint64_t one = compact_question(data, ShareTriangles::IfFew, 0).others, hundred = compact_question(copies, ShareTriangles::IfFew, 0).others;
+    CHECK(one > 0 && hundred > one);
     std::printf("100 copies: %zu triangles, or %zu if each has its own\n", many.triangles.size(), each.triangles.size());
+}
+
+// Whether a scene gets the table: memory in, an answer out.
+void check_choice()
+{
+    constexpr uint64_t kMiB = 1u << 20, kGiB = 1u << 30;
+    const auto ask = [](uint64_t table, uint64_t others, uint64_t card, ShareTriangles share = ShareTriangles::IfFew) {
+        return compact_answer({.share = share, .table = table, .others = others, .card = card});
+    };
+    // What does not fit is left out. To the byte, with what is kept free.
+    const uint64_t table = 500 * kMiB, others = 1500 * kMiB, just = table + others + kRoomForPictures + kRoomForOthers;
+    CHECK(ask(table, others, just) == TableAnswer::Yes && ask(table, others, just + 1) == TableAnswer::Yes && ask(table, others, just - 1) == TableAnswer::NoRoom);
+    CHECK(ask(table, others, 0) == TableAnswer::NoRoom && ask(0, 0, kRoomForPictures + kRoomForOthers) == TableAnswer::Yes);
+    // The scenes we have, on the cards we have (8188 and 10240 MiB as the drivers count them): the largest is the land with 306 and about 1000 MiB.
+    for (const uint64_t card : {8188 * kMiB, 10240 * kMiB}) CHECK(ask(306 * kMiB, 1000 * kMiB, card) == TableAnswer::Yes && ask(306 * kMiB, 5500 * kMiB, 8188 * kMiB) == TableAnswer::NoRoom);
+    // Whoever says what they want gets it, whatever we think of it.
+    for (const uint64_t card : {uint64_t{0}, uint64_t{1}, 8 * kGiB}) {
+        for (const ShareTriangles share : {ShareTriangles::Never, ShareTriangles::Repeated, ShareTriangles::Always}) CHECK(ask(table, others, card, share) == TableAnswer::Yes);
+        CHECK(ask(table, others, card, ShareTriangles::Nowhere) == TableAnswer::NotWanted);
+    }
+    // Numbers so large that a sum of them would begin again at 0.
+    CHECK(ask(UINT64_MAX - 5, 10, 8 * kGiB) == TableAnswer::NoRoom && ask(10, UINT64_MAX - 5, 8 * kGiB) == TableAnswer::NoRoom);
 }
 
 // ---- Opacity maps -----------------------------------------------------------
@@ -458,6 +484,7 @@ int main(int argc, char** argv)
     check_compact("scene in the wind", windy);
     check_problems(windy);
     check_copies(data);
+    check_choice();
     check_order();
     check_opacity("test scene", data);
     check_opacity("awkward scene", awkward);

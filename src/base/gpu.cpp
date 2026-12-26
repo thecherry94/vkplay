@@ -587,6 +587,7 @@ GpuMemory gpu_memory(const Gpu& gpu)
         if (!(memory->memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)) continue;
         all.taken += budgets[i].usage;
         all.allowed += budgets[i].budget;
+        all.size += memory->memoryHeaps[i].size;
     }
     return all;
 }
