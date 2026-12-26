@@ -1,6 +1,12 @@
 # Free lamps: lamps that travel, change, appear and vanish. Design
 
-2026-12-26, stage 1: numbers from a probe, and a plan. Nothing here is decided yet, and nothing of the probe is meant to stay.
+2026-12-26, stage 1: numbers from a probe, and a plan. Approved the same evening, with step 3 before step 2. **What was built is in the book, "Lamps that come and go".** Where it differs from this plan:
+
+- **A pass of its own** for the light on what one sees (`free_light.slang`), beside the paths. In the shader of the paths, as in the probe, the first lamp alone cost 0.38 ms without a single ray more.
+- **Cells by blocks:** who can be strong in a block of 4 x 4 x 4 cells is found first, by many short threads.
+- **The beam in fog is worked out**, not found by chance. Only whether something is in its way is remembered, for 8 frames.
+- **The body of a lamp** is weighed against the lamp, as lamps of the list are against a bounce; no rule by roughness.
+- **A soft border** between the second lamp and the third, as guessed here.
 
 Where a number comes from: **[M]** measured with the probe on the RTX 3080 (driver 620.70.06, 1920x1080 or 1280x720, `quality=3`, a busy computer); **[B]** our book or notes; **[Q]** quoted, link at the end; **[C]** calculated; **[G]** a guess.
 

@@ -148,6 +148,8 @@ For lamps with bodies we have a better judge. The scene `bodies` holds two balls
 
 **Squares that flashed.** At first each cell drew the one lamp that stands for all others, for all its pixels together. On average that is as right. But the street was full of bright squares with sharp edges, a cell each, that came and went. A denoiser takes for noise what differs from pixel to pixel. This did not. Now each pixel draws for itself.
 
+{{figure: figures/06-cells-that-flash.png}}
+
 **A shader that knew every way.** The first version held several ways side by side, to compare them, in the shader of the paths. One torch cost 0.38 ms. The first guess was the arithmetic; it was the company. See "A pass of its own" above.
 
 **Haze that was missing.** With 40 lamps in a street the fog was 17 % too dark. The eight best of a cell are asked, and they stand for all others: a cell knows how much those bring. First guess: too long pieces of the line for one cell. Shorter ones did not help. Neither did larger cells. Eight lamps alone were right, and sixteen were not, so it was the lists. A cell weighs each lamp
