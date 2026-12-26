@@ -218,6 +218,7 @@ void mouth(const Edge& e, std::span<const Back> backs, size_t site)
     if (site == 0) {
         // The largest wall of all looks at whoever arrives. Somebody has used that once.
         hang(e, "old sign", old_sign(), 44.35f, 6.25f, {41.2f, 50.5f, 30.0f, 13});
+        green(e, {103.6f, 2}, {106.4f, 35}, rng), screen(e, {105, 34}, {105, 3}, rng);          // what is painted begins behind them
         put(e, "boat", boat(), {51.0f, 40.4f}, 14), put(e, "heap", heap(1), {46.9f, 43.6f}, 70), put(e, "planks", planks(1), {55.5f, 37.4f}, 8);
         for (int i = 0; i < 26; ++i) { const float a = rng.in(0, 2 * kPi), r = rng.in(0.8f, 1.9f); stand("clump", clump_mesh(rng.unit() < 0.5f ? Clump::Tall : Clump::Rye, rng.next()), e.spot({46.9f + r * std::cos(a), 43.6f + r * std::sin(a)}, rng.in(0, 360)).place({0, 0.95f * std::max(1 - r / 1.55f, 0.0f) - 0.04f, 0}, 0, vec3(rng.in(0.6f, 1.1f))), 0.4f); }
     }

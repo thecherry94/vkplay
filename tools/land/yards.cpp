@@ -343,13 +343,13 @@ int thicket(int which)
             const float x = rng.in(-kThicket / 2 - 0.3f, kThicket / 2 + 0.3f), a = kPi * rng.unit(), high = high_at(x), deep = deep_at(x), in = 1 - 0.22f * rng.unit() * rng.unit();
             const vec3 at_leaf(x, high * std::pow(std::max(std::sin(a), 0.0f), 0.55f) * in * (rng.unit() < 0.35f ? rng.unit() : 1.0f), deep * std::cos(a) * in), out = glm::normalize(vec3(0, 0.35f + std::sin(a), 1.4f * std::cos(a)));
             MeshData leaf;
-            const float size = rng.in(0.15f, 0.24f);
+            const float size = rng.in(0.20f, 0.31f);
             broad_leaf(leaf, rng, {}, rng.in(0, 2 * kPi), size, 0.75f * size, 0.1f, 0.3f, 0.45f, 1);
-            const float light = saturate(0.20f + 0.22f * at_leaf.y + rng.in(-0.15f, 0.18f));
+            const float light = saturate(0.26f + 0.24f * at_leaf.y + rng.in(-0.15f, 0.18f));
             for (Vertex& v : leaf.vertices) v.uv = swatch(light > 0.6f ? kLeafGreen : kDarkLeaf, light);
             append(leaves, moved(leaf, frame(at_leaf, glm::normalize(glm::cross(out, vec3(0.2f, 0.3f, 1))), out + 0.6f * anywhere_on_ball(rng))));
         }
-        MeshData dark = finish(sheet(22, 8, [&](float u, float v) { const float x = (u - 0.5f) * kThicket, a = kPi * v; return vec3(x, 0.80f * high_at(x) * std::pow(std::max(std::sin(a), 0.0f), 0.55f), -0.78f * deep_at(x) * std::cos(a)); }, [](float u, float v) { return vec2(u, v); }));
+        MeshData dark = finish(sheet(22, 8, [&](float u, float v) { const float x = (u - 0.5f) * kThicket, a = kPi * v; return vec3(x, 0.66f * high_at(x) * std::pow(std::max(std::sin(a), 0.0f), 0.55f), -0.62f * deep_at(x) * std::cos(a)); }, [](float u, float v) { return vec2(u, v); }));
         for (Vertex& v : dark.vertices) v.uv = swatch(kDarkLeaf, 0.02f);
         append(leaves, dark);
         kit.add("crops", leaves);

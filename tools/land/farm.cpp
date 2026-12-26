@@ -349,8 +349,9 @@ MeshData floor_mesh(const Farm& f, const Box& b, float apart, float picture, con
 void garden(const Farm& f, const Box& g, uint64_t seed)
 {
     constexpr float kPath = 0.55f, kBetween = 0.32f, kFlowersWide = 0.85f;
+    const bool open = from_sites(f.middle) < 110;            // in the hamlet a fence stands around it
     const vec2 size = g.high - g.low, middle = (g.low + g.high) * 0.5f;
-    file().object("garden", {{"yard", floor_mesh(f, g, 0.45f, 3.2f, [](vec2) { return true; }, [&](vec2 p) { return floor_height(f.spot.ground(p)) + 0.036f; })}});
+    file().object("garden", {{"yard", floor_mesh(f, g, 0.45f, 3.2f, [](vec2) { return true; }, [&](vec2 p) { return floor_height(f.spot.ground(p)) + 0.036f - (open && inside(g, p) < 0.05f ? 0.10f : 0.0f); })}});       // open: its border goes down into the lawn
     static constexpr Bed kinds[] = {Bed::Lettuce, Bed::Onions, Bed::Carrots, Bed::Cabbage, Bed::Lettuce, Bed::Cabbage, Bed::Beans, Bed::Carrots, Bed::Marigolds, Bed::Potatoes, Bed::Potatoes, Bed::Onions};
     const bool flowers = size.x > 8 && size.y > 8;
     size_t next = seed * 5;
