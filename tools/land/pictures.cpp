@@ -199,6 +199,7 @@ void covers()
         const vec3 meadow = kMeadowSheet * (1 + 0.30f * fbm2(at / 30.0f, 0, 0, 5, 103) + 0.18f * fbm2(at / 6.0f, 0, 0, 3, 104));
         const vec3 land = glm::mix(glm::mix(meadow, field_color(at), ramp(-1, -4, inside_meadow(at))), vec3(0.032f, 0.052f, 0.014f), wooded(at));
         const float road = beside_roads(at, 5);
+        if (under_water(at, 1)) return lake_floor(at, land);
         return road > 4.1f ? land : glm::mix(land, meadow, ramp(3.4f, 2.4f, road + 0.6f * noise2(at / 3.0f, 0, 0, 907)));       // a verge on both sides of a road
     };
     for (const auto& [name, wide, size] : {std::tuple{"land_near.jpg", kNearCover, 4096}, {"land_far.jpg", kFarCover, 2048}}) {
@@ -322,12 +323,12 @@ void materials(bool of_a_tree)
 }
 
 // all: also those that a single tree does not need. Side by side, the slowest first.
-bool write_pictures(const std::filesystem::path& out, bool all, bool world)
+bool write_pictures(const std::filesystem::path& out, bool all, bool gravel)
 {
     paint_into(out);
     std::vector<std::function<void()>> pictures = {soil_floor, [] { leaves("land_leaves.jpg"); }, bark, birch_bark};
     if (all) pictures.insert(pictures.begin(), {covers, road_floor, track_floor, field_floor, cut_floor, pebble_faces, rock_faces, house_pictures, [] { meadow_colours("land_meadow.png"); }, [] { crop_colours("land_crops.png"); }});
-    if (world) pictures.push_back(gravel_floor), pictures.push_back(paint_old_sign);
+    if (gravel) pictures.push_back(gravel_floor), pictures.push_back(paint_old_sign);
     share_work(static_cast<uint32_t>(pictures.size()), work_threads(), [&](uint32_t i) { pictures[i](); });
     return paint_ok();
 }

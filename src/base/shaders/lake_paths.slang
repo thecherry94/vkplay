@@ -91,7 +91,7 @@ void light_lake(uint3 id)
     float rough = 0.9, metres = deep / -down.y;
     bool sunny = false, asked = false, seen = max(left_of_it.x, max(left_of_it.y, left_of_it.z)) > LEAST_SEEN;
     if (seen) {
-        const float3 below = float3(place.x, w.level.x - 1e-3, place.z);
+        const float3 below = float3(place.x, w.level.x, place.z);        // not a millimetre deeper: at the edge there is no more
         const Hit hit = trace_closest_checked(scene_world, f->paths.scene, below, down, 0, FURTHEST_DOWN, too_many);
         gave_up += too_many ? 1 : 0;
         seen = hit.found;

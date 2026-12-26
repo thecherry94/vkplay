@@ -39,7 +39,7 @@ uint8_t what_grows(vec2 at, const Around& around)
 {
     const float in = inside_meadow(at), road = around.roads ? beside_roads(at, 9) : 9.0f, across = around.track ? std::abs(beside_track(at).across) : 1e9f;
     const auto meadow = [&] { return static_cast<uint8_t>(1 + static_cast<int>(growing_at(at))); };
-    if (across < 1.80f + 0.30f * noise2(at / 1.7f, 0, 0, 67)) return 0;
+    if (across < 1.80f + 0.30f * noise2(at / 1.7f, 0, 0, 67) || under_water(at)) return 0;
     const Ground ground = around.tended ? ground_at(at) : Ground::Wild;
     if (around.tended && ground != Ground::Built && ground != Ground::Yard) {        // a strip between a wall and a yard: there is a door, and people go in and out
         for (const vec2 off : {vec2(1.2f, 0), {-1.2f, 0}, {0, 1.2f}, {0, -1.2f}}) if (ground_at(at + off) == Ground::Built && ground_at(at - off) == Ground::Yard) return 0;
@@ -63,7 +63,7 @@ uint8_t what_grows(vec2 at, const Around& around)
 // Small things, and from how far away nobody misses one of them.
 float reach_of(const std::string& name)
 {
-    static const std::map<std::string, float> reach = {{"stone", 30.0f}, {"gravel", 30.0f}, {"clod", 30.0f}, {"grit", 30.0f}, {"straw", 30.0f}, {"clump", 60.0f}, {"grass row", 110.0f}, {"short grass", 90.0f}, {"corn beside a way", 300.0f}};
+    static const std::map<std::string, float> reach = {{"stone", 30.0f}, {"gravel", 30.0f}, {"pebble", 45.0f}, {"clod", 30.0f}, {"grit", 30.0f}, {"straw", 30.0f}, {"clump", 60.0f}, {"grass row", 110.0f}, {"short grass", 90.0f}, {"corn beside a way", 300.0f}};
     const auto found = reach.find(name);
     return found == reach.end() ? 0 : found->second;
 }

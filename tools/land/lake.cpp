@@ -3,7 +3,9 @@
 // Without begin_lake there is no lake, and all of these do nothing.
 #include "land.h"
 
-#include "../image_file.h"
+#include "../paint.h"
+
+#include "base/image_io.h"
 
 #include <algorithm>
 #include <cmath>
@@ -16,7 +18,7 @@ namespace {
 
 bool g_lake = false;
 constexpr float kLevel = -44, kDeepest = -84;                                   // metres
-constexpr vec2 kLow(-3400, -3300), kHigh(3500, 460);                            // the piece of land in which water stands
+constexpr vec2 kLow(-3080, -3300), kHigh(3440, 460);                            // the piece of land in which water stands: in the west it ends inside the moraine
 constexpr vec2 kBank(-450, -372);                                               // where one comes to it
 constexpr float kBankWide = 30, kBankOut = 60, kBankBack = 20;                  // of the shore that is finely made: to both sides, into the water, and up the land
 constexpr float kFalls = 1 / 18.0f;                                             // how steep it is
@@ -26,12 +28,13 @@ float of_the_bank(vec2 at)
 {
     return kLevel - kFalls * (kBank.y - at.y) + 0.05f * std::sin(0.9f * at.x + 1.3f * std::sin(0.4f * at.y)) + 0.035f * std::sin(2.1f * at.x + 1.7f * at.y) + 0.12f * std::sin(0.21f * at.x + 0.5f) * std::cos(0.13f * at.y);
 }
+float square(float x) { return x * x; }
 float on_bank(vec2 at)
 {
     return ramp(kBankWide + 25, kBankWide, std::abs(at.x - kBank.x)) * ramp(kBankBack + 25, kBankBack, at.y - kBank.y) * ramp(kBankOut + 40, kBankOut, kBank.y - at.y);
 }
 // How far a place is from the middle of the moraine, as a share of half its width.
-float across_moraine(vec2 at) { return (at.x + 3080 - 130 * std::sin(at.y / 420) - 60 * noise2(at / 240.0f, 0, 0, 902)) / 270; }
+float across_moraine(vec2 at) { return (at.x + 3080 - 90 * std::sin(at.y / 420) - 40 * noise2(at / 240.0f, 0, 0, 902)) / 270; }
 bool in_rect(vec2 at) { return glm::all(glm::greaterThan(at, kLow)) && glm::all(glm::lessThan(at, kHigh)); }
 
 }   // namespace
@@ -42,7 +45,9 @@ float with_lake(vec2 at, float height)
 {
     if (!g_lake) return height;
     const float off = across_moraine(at), ridge = kLevel + 17 + 6 * noise2(at / 150.0f, 0, 0, 901) + 2 * noise2(at / 37.0f, 0, 0, 903) - 34 * off * off;
-    return glm::mix(std::max(height, ridge), of_the_bank(at), on_bank(at));
+    // In the east the land itself is nearly high enough.
+    const float sill = kLevel + 5 + 2 * noise2(at / 90.0f, 0, 0, 908) - 9 * square((at.x - kHigh.x) / 200);
+    return glm::mix(std::max({height, ridge, sill}), of_the_bank(at), on_bank(at));
 }
 float on_moraine(vec2 at) { return g_lake && ground_height(at) < kLevel + 30 && ground_height(at) > kLevel + 2 ? ramp(1, 0.8f, std::abs(across_moraine(at))) : 0; }
 
@@ -124,7 +129,7 @@ constexpr Pebble kPebbles[] = {{"limestone", {0.33f, 0.32f, 0.30f}}, {"slate", {
 MeshData pebble(uint64_t seed)
 {
     Rng rng(seed);
-    MeshData m = boulder(seed, 20);
+    MeshData m = boulder(seed, 9);
     const vec3 pressed(1, rng.in(0.5f, 0.7f), rng.in(0.7f, 0.9f));
     for (Vertex& v : m.vertices) v.position = glm::normalize(v.position) * glm::mix(1.0f, glm::length(v.position), 0.45f) * pressed;
     set_normals(m, 80);
@@ -171,9 +176,9 @@ void lake()
     file().object("bank", {{"shore", bank_mesh()}});
     stones();
     // A clear lake below mountains: what a metre of it leaves of red, green and blue, as a hundredth root.
-    file().material({.name = "water", .color = glm::pow(vec3(0.742f, 0.918f, 0.851f), vec3(0.01f)), .roughness = 0, .clear = 1.333f});
-    file().object("lake", {{"water", piece_of_water(kLow, {kHigh.x, -300})}});
-    file().object("bay", {{"water", piece_of_water({kLow.x, -300}, {-1500, kHigh.y})}});
+    file().material({.name = "lake", .color = glm::pow(vec3(0.742f, 0.918f, 0.851f), vec3(0.01f)), .roughness = 0, .clear = 1.333f});
+    file().object("lake", {{"lake", piece_of_water(kLow, {kHigh.x, -300})}});
+    file().object("bay", {{"lake", piece_of_water({kLow.x, -300}, {-1500, kHigh.y})}});
 }
 
 bool write_lake(const std::filesystem::path& dir)
@@ -189,7 +194,9 @@ bool write_lake(const std::filesystem::path& dir)
             depths[static_cast<size_t>(z) * kWide + static_cast<size_t>(x)] = static_cast<uint8_t>(std::clamp((kLevel - (on_bank(at) > 0.5f ? ground_height(at) : mesh_height(at))) * 20.0f, 0.0f, 255.0f));
         }
     }
-    if (!write_grey_png(dir / "depths.png", kWide, kDeep, depths)) return false;
+    std::vector<uint8_t> rgba(depths.size() * 4, 255);
+    for (size_t i = 0; i < depths.size(); ++i) rgba[4 * i] = rgba[4 * i + 1] = rgba[4 * i + 2] = depths[i];
+    if (!write_png(dir / "depths.png", kWide, kDeep, rgba.data())) return false;
     std::ofstream(dir / "water.txt", std::ios::binary) << std::format("# The lake (src/base/water.h). Written by make_land.\npool {:g} {:g} {:g} {:g} {:g} {:g}\nwind 4 330 400\nbody 0.004 0.020 0.017\ndepths {:g} {:g} {:g} {:g}\n",
                                                                      kLow.x, kLow.y, kHigh.x, kHigh.y, kLevel, kDeepest, kLow.x, kLow.y, size.x, size.y);
     struct Pose { const char* name; vec2 at; float eye, yaw, pitch; const char* what; };

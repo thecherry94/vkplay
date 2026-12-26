@@ -278,7 +278,7 @@ public SunInWater sun_in_water(Water* w, float3 at, float3 to_sun, uint mistake)
     const float passes = 1 - face_share(to_sun.y, ratio, 0);
     s.share = passes * to_sun.y / max(s.direction.y, 0.05) * (mistake == kSunUndimmed ? float3(1) : absorbed(w.clearness.rgb, way, mistake));
     s.pattern = (s.enters.xz - w.rect.xy) / max(w.rect.zw - w.rect.xy, 1e-3);
-    s.enters.y -= 0.005;
+    if (!is_lake(w)) s.enters.y -= 0.005;           // a lake has a shore: there that would be in the ground already
     s.gathered = mistake == kNoFocus ? 0 : saturate((w.level.x - at.y) / max(w.level.x - w.level.y, 1e-3));
     return s;
 }

@@ -204,6 +204,7 @@ int short_grass(uint64_t any);              // a square metre of it, one of a fe
 void crops();                               // crops.cpp: fields beside the ways
 Place on_slope(vec2 at, float size, float turn, float tall, vec2 lean = {});      // of a flat square laid on the ground: feet follow it, plants stay upright
 void rocks();
+MeshData boulder(uint64_t seed, int fine);     // about 1 m wide, round its origin
 // Earth and tall grass around something that comes out of the ground, `reach` metres wide in each direction: soil has washed against it, and nobody mows there.
 void settle(vec2 at, const std::function<float(float)>& reach, uint64_t seed);
 void woods();                               // woods.cpp: trees, woods, hedges
@@ -222,9 +223,20 @@ float road_on_land(vec2 at, float above);       // how high a road lies that is 
 void site_lines(std::vector<float>& xs, std::vector<float>& zs);        // more lines for the grid of the ground
 void site_rims();                               // gravel around each quarter
 bool write_world(const std::filesystem::path& dir);
+// A lake in the valley (lake.cpp). Without begin_lake there is none, and all of these do nothing.
+void begin_lake();
+float with_lake(vec2 at, float height);         // the ground: a bank of gravel, and a moraine that dams the valley
+float on_moraine(vec2 at);                      // 0 to 1: a wood stands on it
+bool under_water(vec2 at, float margin = 0.35f);        // or so little above it, metres, that nothing grows
+vec3 lake_floor(vec2 at, vec3 color);
+void lake_lines(std::vector<float>& xs, std::vector<float>& zs);        // more lines for the grid of the ground
+float below_bank(vec2 at);
+bool too_deep(vec2 at);                         // nobody sees the ground there
+void lake();                                    // the water, its bank and its stones. After everything else: it takes away what would stand in it
+bool write_lake(const std::filesystem::path& dir);      // water.txt, depths.png, poses.txt and walk.txt
 bool write_poses(const std::filesystem::path& dir);     // poses.txt: where to stand; walk.txt: a way along the track
 void materials(bool of_a_tree = false);
-bool write_pictures(const std::filesystem::path& out, bool all = true, bool world = false);      // world: also what lies around a town
+bool write_pictures(const std::filesystem::path& out, bool all = true, bool gravel = false);      // gravel: also what lies around a town, and at a lake
 
 // ---- What covers the ground in squares (growing.cpp) --------------------------------
 
@@ -245,6 +257,7 @@ vec2 laid_down(vec2 at);                    // which way rain and wind have laid
 bool write_growing(const std::filesystem::path& dir);       // growth.cpp: a small scene with such a map, for tests
 bool write_growth(const std::filesystem::path& dir);        // land.growth, a map of all of it for the engine, and what `stand` has collected of small things. Before all_stand
 void forget_standing(const std::function<bool(const std::string& name)>& which);
+size_t forget_places(const std::function<bool(const Place& place)>& which);      // how many
 void each_standing(const std::function<void(const std::string& name, int mesh, const Place& place, float sways)>& each);
 bool write_field(int kind, int size, vec3 ground, const std::filesystem::path& dir);        // to measure how much light it gives back (tools/measure/canopy.py)
 

@@ -38,10 +38,11 @@ struct Grid {
     Grid()
     {
         site_lines(xs, zs);
+        lake_lines(xs, zs);
         for (float z : zs) {
             for (float x : xs) {
                 const float side = std::abs(beside_track({x, z}).across);
-                height.push_back(ground_height({x, z}) - 0.30f * ramp(1.50f, 1.05f, side) * ramp(275, 262, -z));      // the track lies above
+                height.push_back(ground_height({x, z}) - 0.30f * ramp(1.50f, 1.05f, side) * ramp(275, 262, -z) - below_bank({x, z}));      // the track lies above, and the bank of a lake
             }
         }
     }
@@ -134,7 +135,7 @@ float ground_height(vec2 at)
 {
     static const float base = carved_height(kPlace);
     const float small = 0.75f * noise2(at / 31.0f, 0, 0, 51) + 0.22f * noise2(at / 9.0f, 0, 0, 52) + 0.05f * noise2(at / 2.6f, 0, 0, 53);
-    return with_sites(at, carved_height(kPlace + at) - base + small * ramp(500, 250, glm::length(at)));
+    return with_lake(at, with_sites(at, carved_height(kPlace + at) - base + small * ramp(500, 250, glm::length(at))));
 }
 
 // Where the grid is coarse the track lies on it like a low dam, and its ruts are less deep.
@@ -248,6 +249,7 @@ void grounds()
         for (size_t j = 0; j + 1 < g.zs.size(); ++j) {
             for (size_t i = 0; i + 1 < row; ++i) {
                 if (floor[j * row + i] != which) continue;
+                if (too_deep({g.xs[i], g.zs[j]}) && too_deep({g.xs[i + 1], g.zs[j + 1]}) && too_deep({g.xs[i], g.zs[j + 1]}) && too_deep({g.xs[i + 1], g.zs[j]})) continue;
                 const uint32_t a = corner(i, j), b = corner(i, j + 1), c = corner(i + 1, j + 1), d = corner(i + 1, j);
                 m.indices.insert(m.indices.end(), {a, b, c, a, c, d});
             }

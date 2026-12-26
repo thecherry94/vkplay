@@ -52,7 +52,7 @@ add_executable(make_town town/main.cpp town/shapes.cpp town/pictures.cpp town/wi
 target_link_libraries(make_town PRIVATE vkplay_base stb)
 
 # The land: a meadow, trees, hills. Not in Git; scripts/show.sh and the tests have it made.
-add_executable(make_land land/main.cpp land/shapes.cpp land/trees.cpp land/meadow.cpp land/clumps.cpp land/crops.cpp land/growing.cpp land/growth.cpp land/track.cpp land/canvas.cpp land/floors.cpp land/pictures.cpp land/relief.cpp land/ground.cpp land/fields.cpp land/places.cpp land/woods.cpp land/valley.cpp land/road.cpp land/parts.cpp land/houses.cpp land/around.cpp land/church.cpp land/yards.cpp land/outskirts.cpp land/world.cpp land/farm.cpp land/house_pictures.cpp land/trial.cpp model_file.cpp mesh_builder.cpp paint.cpp)
+add_executable(make_land land/main.cpp land/shapes.cpp land/trees.cpp land/meadow.cpp land/clumps.cpp land/crops.cpp land/growing.cpp land/growth.cpp land/track.cpp land/canvas.cpp land/floors.cpp land/pictures.cpp land/relief.cpp land/ground.cpp land/fields.cpp land/places.cpp land/woods.cpp land/valley.cpp land/road.cpp land/parts.cpp land/houses.cpp land/around.cpp land/church.cpp land/yards.cpp land/outskirts.cpp land/world.cpp land/lake.cpp land/farm.cpp land/house_pictures.cpp land/trial.cpp model_file.cpp mesh_builder.cpp paint.cpp)
 target_link_libraries(make_land PRIVATE vkplay_base stb)
 
 add_executable(check_land check_land.cpp scene_checks.cpp mesh_builder.cpp ray_scene.cpp)
