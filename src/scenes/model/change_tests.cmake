@@ -29,6 +29,19 @@ add_test(NAME change_realtime_is_as_fast COMMAND ${CMAKE_COMMAND} -E compare_fil
 set_tests_properties(change_realtime_always change_realtime_later PROPERTIES FIXTURES_SETUP change_realtime)
 set_tests_properties(change_realtime_is_as_fast PROPERTIES FIXTURES_REQUIRED change_realtime)
 
+# The same with triangles in one piece where there are any: who begins with paths has them, who comes to paths later has none. Both must read equally coarse
+# textures after a bounce. Until 2026-12-26 the later one read the finest, and the run above could not see it: there both did. `sharp` is how that was.
+set(change_cones --model ${CMAKE_SOURCE_DIR}/assets/models/reference/mosaic.gltf --camera 1.5,1.7,2.6,28,-18 --size 160x96 --validate --frames 8 --path cut:5,1.5,1.7,2.6,28,-18
+    --set fast_micromaps=0 --set upscaler=0 --set denoise=0)
+vkplay_run_test(change_cones_always CODE 0 REGEX "triangles in one piece each" ARGS ${change_cones} --set renderer=2 --screenshot ${TEST_OUT}/change_cones_always.pfm)
+vkplay_run_test(change_cones_later CODE 0 WITHOUT "triangles in one piece each" ARGS ${change_cones} --set renderer=2@2 --screenshot ${TEST_OUT}/change_cones_later.pfm)
+vkplay_run_test(change_cones_sharp CODE 0 WITHOUT "triangles in one piece each" ARGS ${change_cones} --set renderer=2@2 --set fast_cones=0 --screenshot ${TEST_OUT}/change_cones_sharp.pfm)
+set_tests_properties(change_cones_always change_cones_later change_cones_sharp PROPERTIES FIXTURES_SETUP change_cones)
+add_test(NAME change_cones_are_the_same COMMAND compare_light ${TEST_OUT}/change_cones_later.pfm ${TEST_OUT}/change_cones_always.pfm --at-most 0.5 --mean-within 0.001)
+add_test(NAME change_cones_without_differ COMMAND compare_light ${TEST_OUT}/change_cones_sharp.pfm ${TEST_OUT}/change_cones_always.pfm --at-most 0.5 --mean-within 0.001)
+set_tests_properties(change_cones_are_the_same change_cones_without_differ PROPERTIES FIXTURES_REQUIRED change_cones)
+set_tests_properties(change_cones_without_differ PROPERTIES PASS_REGULAR_EXPRESSION "light WRONG")
+
 # Bloom and fog come and go without disturbing anybody: the reference goes on
 # adding up. (Both runs show the reference, which has no fog, without bloom.)
 set(change_sum ${change_scene} --set renderer=1 --set samples=16)

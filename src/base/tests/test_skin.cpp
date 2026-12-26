@@ -153,6 +153,8 @@ static void test_like_rigid()
         const JointMatrix joints[2] = {joint_matrix(world, glm::mat4(1.0f)), joint_matrix(world, glm::mat4(1.0f))};
         const float side = skin_side(joints);
         CHECK(side == (determinant < 0 ? -1.0f : 1.0f));
+        const float longest = std::max({glm::length(glm::vec3(world[0])), glm::length(glm::vec3(world[1])), glm::length(glm::vec3(world[2]))});
+        CHECK(std::abs(skin_scale(joints) - longest) < 1e-5f * longest);
         ModelVertex v = {};
         v.position = {any(random), any(random), any(random)};
         v.normal = glm::normalize(glm::vec3(any(random), any(random), any(random)));

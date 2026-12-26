@@ -23,7 +23,7 @@ public struct StoredInstance {
     public uint first_index;
     public uint first_vertex;          // position number in the vertex buffer
     public uint first_attribute;       // word in the vertex buffer
-    public uint material_flags;        // material: lower 24 bits; flags: upper 8
+    public uint material_flags;        // see material_of and is_coarse; flags: upper 8
     public float2 uv_offset, uv_step;
 };
 
@@ -54,6 +54,9 @@ public struct StoredMaterial {
 // book-end: stored
 
 public static const uint kMasked = 1, kDoubleSided = 2, kMirrored = 4, kWideUv = 8, kMoves = 16, kBends = 32, kPane = 64, kClear = 128;   // InstanceFlags in model.h
+static const uint kCoarseMesh = 1 << 23;    // in material_flags, as there
+public uint material_of(uint material_flags) { return material_flags & (kCoarseMesh - 1); }
+public bool is_coarse(uint material_flags) { return (material_flags & kCoarseMesh) != 0; }      // too few triangles for its roundness (roundness.slang)
 
 // The buffers of a Model.
 public struct SceneRef {
@@ -154,7 +157,7 @@ public Instance load_instance(StoredInstance* stored)
 {
     const StoredInstance s = *stored;
     Instance i;
-    i.geometry = uint4(s.first_index, s.first_vertex, s.material_flags & 0xffffff, s.material_flags >> 24);
+    i.geometry = uint4(s.first_index, s.first_vertex, material_of(s.material_flags), s.material_flags >> 24);
     i.first_attribute = s.first_attribute;
     i.uv_offset = s.uv_offset;
     i.uv_step = s.uv_step;
@@ -254,6 +257,7 @@ public uint instance_flags(SceneRef scene, uint instance)
 {
     return scene.instances[instance].material_flags >> 24;
 }
+public bool is_coarse(SceneRef scene, uint instance) { return is_coarse(scene.instances[instance].material_flags); }
 
 // Corner `corner` of the instance's triangles: 3 * triangle + 0, 1 or 2.
 public Vertex load_corner(SceneRef scene, Instance instance, uint corner)

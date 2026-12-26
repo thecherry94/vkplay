@@ -612,7 +612,9 @@ void quarter()
     row({95, -27}, {95, -15}, {{1}, kQuiet, 5, false, false, 0});
     row({36, 30}, {36, 4}, {old, kQuiet, 3});
     row({41, 4}, {41, 30}, {old, kQuiet, 4});
-    row({43, 30}, {33.5f, 30}, {{1, 3}, kQuiet, 5, false, false, 0});
+    if (!in_a_world) {              // there it leads out
+        row({43, 30}, {33.5f, 30}, {{1, 3}, kQuiet, 5, false, false, 0});
+    }
     // Between the streets.
     behind({-34, -82}, {23, -46.5f}, 4);
     behind({-34, -46.5f}, {14, -31.5f}, 4);

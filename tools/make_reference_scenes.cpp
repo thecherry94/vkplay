@@ -20,6 +20,8 @@
 // Small mixtures, for comparing two path tracers:
 //   corner   a white box between a red and a green wall: light that bounced
 //   bare     things without a skin and things with one, but no leaves
+//   round    round things of few triangles in the sun: a pillar, a ball, a cloth that bends two ways, a box shaded as if it were round; and far
+//            away a pillar whose light is known
 //   leaves   a leaf, soil without a skin, leaves of white and red; and far away a wall and a floor behind leaves
 //   sheet    a sheet with holes, seen from below; a wall with a normal map;
 //            a sphere with smoothed normals
@@ -47,7 +49,7 @@
 // And two environment pictures for the renderer, white.hdr (1 everywhere) and
 // black.hdr.
 //
-// Everything but the sphere's facets is made of flat pieces without vertex
+// Everything but `round` and a few balls is made of flat pieces without vertex
 // normals, so shading normal and plane agree. All single sheets have two
 // sides. Emission is given with KHR_materials_emissive_strength.
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -692,6 +694,72 @@ File make_bare()
     return f;
 }
 
+// Standing upright, with as few sides as said, each a flat piece between normals that point away from the axis. Must match add_round_probes in
+// src/base/reference/exact.cpp.
+Mesh pillar(vec3 foot, float radius, float height, int sides, float first_degrees)
+{
+    Mesh mesh;
+    for (int i = 0; i <= sides; ++i) {
+        const float a = glm::radians(first_degrees + 360.0f * float(i % sides) / float(sides));
+        const vec3 n = {std::sin(a), 0, std::cos(a)};
+        for (const float y : {0.0f, height}) mesh.positions.push_back(foot + n * radius + vec3(0, y, 0)), mesh.normals.push_back(n);
+    }
+    for (int i = 0; i < sides; ++i) {
+        const auto k = uint16_t(2 * i);
+        for (const int c : {0, 2, 3, 0, 3, 1}) mesh.indices.push_back(uint16_t(k + c));
+    }
+    return mesh;
+}
+
+// Round things from few triangles (base/roundness.h) in the sun, seen across its light. The sun stands at 47 degrees.
+File make_round()
+{
+    File f;
+    constexpr float kSun = 47.49f;
+    const auto facing = [](float degrees) { return vec3(std::sin(glm::radians(degrees)), 0, std::cos(glm::radians(degrees))); };
+    f.add(pillar({100, 0, 0}, 0.5f, 2, 8, kSun + 100.0f - 22.5f), {.base = {0.5f, 0.4f, 0.3f}, .roughness = 0.6f}, "pillar far away");
+    f.add(sheet({-2, 0, 1.6f}, {4, 0, 0}, {0, 0, -3.6f}), {.base = {0.456411f, 0.401978f, 0.300544f}, .roughness = 0.8f}, "floor");
+    // It is turned by its object, so its normals have to be turned as well. The side one looks at faces away from the sun by 10 degrees. A lath stands
+    // 5 cm before the next one: its shadow must not get lost.
+    const vec3 foot = {-0.185f, 0, 0.065f}, before = facing(kSun - 55.0f), beside = facing(kSun + 35.0f);
+    f.add(pillar({0, 0, 0}, 0.3f, 0.8f, 8, 0), {.base = vec3(0.597202f), .roughness = 0.6f}, "pillar", "\"translation\": [-0.185, 0, 0.065], \"rotation\": [0, -0.6088325, 0, 0.7932989]");
+    f.add(sheet(foot + before * (0.3f * std::cos(glm::radians(22.5f)) + 0.05f) - beside * 0.03f, beside * 0.06f, {0, 0.8f, 0}), {.base = {0.208637f, 0.162029f, 0.120f}}, "lath");
+    // Nearly edge-on to the sun, bent one way along and the other way across.
+    Mesh cloth;
+    constexpr int kAlong = 5, kUp = 4;
+    const vec3 out = facing(kSun - 84.0f), along = {out.z, 0, -out.x};
+    for (int j = 0; j <= kUp; ++j) {
+        for (int i = 0; i <= kAlong; ++i) {
+            const float x = (float(i) / kAlong - 0.5f) * 1.3f, y = (float(j) / kUp - 0.5f) * 1.1f;
+            cloth.positions.push_back(vec3(0.03f, 0.7f, -1.15f) + along * x + vec3(0, y, 0) + out * (0.42f * (y * y - x * x) + 0.03f * std::sin(9 * x)));
+            cloth.normals.push_back(glm::normalize(out - along * (-0.84f * x + 0.27f * std::cos(9 * x)) - vec3(0, 0.84f * y, 0)));
+        }
+    }
+    for (int j = 0; j < kUp; ++j) {
+        for (int i = 0; i < kAlong; ++i) {
+            const int k = j * (kAlong + 1) + i;
+            for (const int c : {0, 1, kAlong + 2, 0, kAlong + 2, kAlong + 1}) cloth.indices.push_back(uint16_t(k + c));
+        }
+    }
+    f.add(cloth, {.base = {0.597202f, 0.208637f, 0.162029f}, .roughness = 0.9f}, "cloth");
+    // A box with the normals of a ball and no roundness: rays that started a hand's breadth above its sides would know nothing of the lath beside it. In
+    // one mesh with a knob and a ball, which are round, or nobody would ask about it at all.
+    Mesh crate = box({0, 0.25f, 0}, vec3(0.5f), kSun - 75.0f);
+    for (const vec3 p : crate.positions) crate.normals.push_back(glm::normalize(p - vec3(0, 0.25f, 0)));
+    for (const Mesh& round : {ball({0.05f, 0.52f, 0}, 0.12f, 1, false, true), ball({0.98f, 0.25f, -0.8f}, 0.25f, 1, false, true)}) {
+        append(crate, round);
+        crate.normals.insert(crate.normals.end(), round.normals.begin(), round.normals.end());
+    }
+    crate.uvs.clear();
+    f.add(crate, {.base = {0.208637f, 0.332452f, 0.428690f}, .roughness = 0.7f}, "ball, and box shaded round", "\"translation\": [-0.17, 0, 1.02]");
+    f.add(sheet(vec3(-0.17f, 0, 1.02f) + facing(kSun - 75.0f) * 0.29f + facing(kSun + 15.0f) * 0.15f, facing(kSun + 15.0f) * 0.12f, {0, 0.44f, 0}), {.base = {0.208637f, 0.162029f, 0.120f}}, "lath beside it");
+    // With its back to the sun, and that is dull: a mirror in the sun is a patch of light on the floor that paths hardly ever find.
+    const vec3 to_mirror = {1.07f, 0.1f, -1.08f}, wide = {0.45f, 0, 0.78f}, high = {0, 1.4f, 0};
+    f.add(sheet(to_mirror, wide, high), {.base = vec3(0.9f), .metallic = 1.0f, .roughness = 0.0f}, "mirror");
+    f.add(sheet(to_mirror + vec3(0.009f, 0, -0.005f), wide, high), {.base = {0.208637f, 0.162029f, 0.120f}}, "back of the mirror");
+    return f;
+}
+
 // Must match add_clear_probes in src/base/reference/exact.cpp.
 File make_clear()
 {
@@ -841,7 +909,7 @@ int main(int argc, char** argv)
                     make_lamps().write(dir / "lamps.gltf") && make_water().write(dir / "water.gltf") &&
                     make_puddles().write(dir / "puddles.gltf") && make_bumps().write(dir / "bumps.gltf") &&
                     make_panes().write(dir / "panes.gltf") && make_glass().write(dir / "glass.gltf") &&
-                    make_clear().write(dir / "clear.gltf") && make_leaves().write(dir / "leaves.gltf") && make_bare().write(dir / "bare.gltf") && make_worn().write(dir / "worn.gltf") && make_bottles().write(dir / "bottles.gltf") &&
+                    make_clear().write(dir / "clear.gltf") && make_leaves().write(dir / "leaves.gltf") && make_bare().write(dir / "bare.gltf") && make_round().write(dir / "round.gltf") && make_worn().write(dir / "worn.gltf") && make_bottles().write(dir / "bottles.gltf") &&
                     make_pool().write(dir / "pool.gltf");       // its place is assets/models/pool, beside its water.txt
     const auto environment = [&](const char* name, float light) {
         const std::vector<float> pixels(16 * 8 * 3, light);

@@ -74,7 +74,7 @@ bool solid_here(ViewRays view, float3 ray, uint number, uint triangle, float2 ba
         uvs[i] = load_uv(push.scene, number, 3 * triangle + i);
     }
     const OnTriangle o = on_triangle(view, ray, corners, uvs, bary);
-    const Material m = load_material(push.scene.materials + (object.material_flags & 0xffffff));
+    const Material m = load_material(push.scene.materials + material_of(object.material_flags));
     return m.base_color.a * pictures[NonUniformResourceIndex(m.textures.x)].SampleGrad(o.uv, o.uv_x, o.uv_y).a >= m.params.w;
 }
 

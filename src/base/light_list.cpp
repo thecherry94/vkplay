@@ -409,6 +409,9 @@ LightRegionsData light_regions_build(const LightListData& list, glm::vec3 lo, gl
     constexpr double kEverywhere = 0.2;
     const double half_region = 0.5 * std::sqrt(3.0) * side;
     r.slots.resize(size_t{r.size.x} * r.size.y * r.size.z * pieces.size());
+    r.arrives.resize(size_t{r.size.x} * r.size.y * r.size.z);
+    double light = 0;                   // of all lamps: luminance times area
+    for (const LightTriangle& l : list.lights) light += glm::dot(l.light, glm::vec3(0.2126f, 0.7152f, 0.0722f)) * 0.5 * glm::length(glm::cross(glm::dvec3(l.edge1), glm::dvec3(l.edge2)));
     share_work(r.size.y * r.size.z, work_threads(), [&](uint32_t row) {
         std::vector<double> weights(pieces.size());
         RegionSlot* slot = &r.slots[size_t{row} * r.size.x * pieces.size()];
@@ -421,6 +424,7 @@ LightRegionsData light_regions_build(const LightListData& list, glm::vec3 lo, gl
                 weights[i] = pieces[i].power > 0 ? pieces[i].power / (glm::dot(gap, gap) + half_group * half_group + half_region * half_region) : 0;
                 sum += weights[i];
             }
+            r.arrives[size_t{row} * r.size.x + x] = static_cast<float>(std::min(sum / all * light, 1e30));
             double total = 0;
             for (size_t i = 0; i < pieces.size(); ++i) {
                 weights[i] = (1 - kEverywhere) * weights[i] / sum + kEverywhere * pieces[i].power / all;
@@ -453,9 +457,10 @@ LightRegionsData light_regions_build(const LightListData& list, const ModelData&
     return light_regions_build(list, lo, hi);
 }
 
-LightRegionsRef light_regions_ref(const LightRegionsData& r, VkDeviceAddress groups, VkDeviceAddress group_of, VkDeviceAddress members, VkDeviceAddress slots)
+LightRegionsRef light_regions_ref(const LightRegionsData& r, VkDeviceAddress groups, VkDeviceAddress group_of, VkDeviceAddress members, VkDeviceAddress slots,
+                                  VkDeviceAddress arrives)
 {
-    return {glm::vec4(r.corner, r.per_metre), glm::uvec4(r.size, static_cast<uint32_t>(r.groups.size())), groups, group_of, members, slots};
+    return {glm::vec4(r.corner, r.per_metre), glm::uvec4(r.size, static_cast<uint32_t>(r.groups.size())), groups, group_of, members, slots, arrives};
 }
 
 std::string light_regions_problem(const LightListData& list, const LightRegionsData& r)
@@ -465,6 +470,8 @@ std::string light_regions_problem(const LightListData& list, const LightRegionsD
     if (groups == 0 || groups > kMaxLightGroups) return std::format("{} groups", groups);
     const uint64_t regions = std::min<uint64_t>(r.size.x, 1u << 16) * std::min<uint64_t>(r.size.y, 1u << 16) * std::min<uint64_t>(r.size.z, 1u << 16);
     if (regions == 0 || regions > kMaxLightRegions) return std::format("{} regions", regions);
+    if (r.arrives.size() != regions) return std::format("the light of {} regions, but there are {}", r.arrives.size(), regions);
+    for (const float light : r.arrives) if (!(light >= 0) || !std::isfinite(light)) return "a region with impossible light";
     if (r.slots.size() != regions * groups) return std::format("{} slots for {} regions and {} groups", r.slots.size(), regions, groups);
     if (r.members.size() != lights || r.group_of.size() != lights) return "not every light has a group";
     if (!plain(r.corner) || !(r.per_metre > 0) || !std::isfinite(r.per_metre)) return "the regions have no place";
@@ -549,15 +556,15 @@ LightListData light_list_create(Gpu& gpu, LightListMade made, LightList& out)
     log_info("{} glowing triangles to choose from", out.count);
     if (regions.groups.empty()) return std::move(list);
     bool ok = upload(regions.groups, out.groups) && upload(regions.group_of, out.group_of) && upload(regions.members, out.members) &&
-              upload(regions.slots, out.slots);
+              upload(regions.slots, out.slots) && upload(regions.arrives, out.arrives);
     if (ok) {
         const LightRegionsRef ref = light_regions_ref(regions, out.groups.address, out.group_of.address,
-                                                      out.members.address, out.slots.address);
+                                                      out.members.address, out.slots.address, out.arrives.address);
         ok = buffer_create_with_data(gpu, usage, &ref, sizeof(ref), out.regions);
     }
     if (!ok) {
         log_warn("no memory for the regions of the lights, going on without");
-        for (GpuBuffer* buffer : {&out.regions, &out.groups, &out.group_of, &out.members, &out.slots}) buffer_destroy(gpu, *buffer);
+        for (GpuBuffer* buffer : {&out.regions, &out.groups, &out.group_of, &out.members, &out.slots, &out.arrives}) buffer_destroy(gpu, *buffer);
         return std::move(list);
     }
     out.by_region = light_regions_use(regions.groups.size());
@@ -575,7 +582,7 @@ LightListRef light_list_ref(const LightList& list, bool by_region)
 
 void light_list_destroy(Gpu& gpu, LightList& list)
 {
-    for (GpuBuffer* buffer : {&list.lights, &list.table, &list.first, &list.regions, &list.groups, &list.group_of, &list.members, &list.slots}) {
+    for (GpuBuffer* buffer : {&list.lights, &list.table, &list.first, &list.regions, &list.groups, &list.group_of, &list.members, &list.slots, &list.arrives}) {
         buffer_destroy(gpu, *buffer);
     }
     list.count = 0;

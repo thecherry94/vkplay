@@ -14,6 +14,7 @@
 #include "base/pipeline_batch.h"
 #include "base/rain_map.h"
 #include "base/texture_finisher.h"
+#include "base/world_file.h"
 
 #include <filesystem>
 #include <functional>
@@ -55,12 +56,13 @@ struct Opening {
     std::optional<PipelineBatch> pipelines;               // as long as it is there, pipelines are only noted down
 };
 
-// The model that was asked for: a path as given, or one inside the assets folder. False if there is none.
-bool opening_find(const std::filesystem::path& wanted, const std::filesystem::path& assets, std::filesystem::path& file);
+// The model that was asked for: a path as given, or one inside the assets folder. False if there is none. If it is a list of several (world_file.h), `file` is
+// the home among them: what lies beside it as text (people, steam, fires, water) belongs to the scene.
+bool opening_find(const std::filesystem::path& wanted, const std::filesystem::path& assets, std::filesystem::path& file, WorldFile& world);
 // NVIDIA's library reads its network from the disk. That takes as long as all the rest.
 void opening_start_reconstruction(Opening& opening, Gpu& gpu);
 // The file, the people in it, its copies. interactive: somebody waits for the first picture.
-bool opening_read(Opening& opening, const Gpu& gpu, const std::filesystem::path& file, const ModelSettings& settings, bool interactive);
+bool opening_read(Opening& opening, const Gpu& gpu, const WorldFile& world, const std::filesystem::path& file, const ModelSettings& settings, bool interactive);
 // Begins all that is made from the data. flames: those that light the scene from the start. in_one_piece: triangles are wanted that way.
 void opening_begin(Opening& opening, const std::vector<LightTriangle>& flames, bool in_one_piece, const ModelSettings& settings);
 // Textures that were shown uncompressed first are compressed from now on, while frames are drawn. Takes them out of the data.

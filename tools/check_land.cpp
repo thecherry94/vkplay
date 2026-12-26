@@ -1,5 +1,5 @@
 // Checks "open land" (tools/land/) without a GPU, on what is stored: two thousand million triangles cannot be looked at one by one.
-//   check_land <land.gltf> [--catch gap|twice|floats|blocked|thin|heavy|inside_out|loose|stone_up|stones_meet|stumble|bare|no_twig]
+//   check_land <land.gltf> [--catch gap|twice|floats|blocked|thin|heavy|inside_out|loose|stone_up|stones_meet|stumble|bare|no_twig|sunk|overgrown]
 // --catch damages the scene first; then something must be noticed.
 #include "scene_checks.h"
 
@@ -160,12 +160,23 @@ void check_carpet(const ModelData& m)
             }
             continue;
         }
-        if (n.name != "meadow" && !trodden && n.name != "track") continue;
-        if (n.name == "track") {
-            const Primitive& p = first_part(m, n);
-            for (uint32_t v = p.first_vertex; v < p.first_vertex + p.vertex_count; ++v) {
-                const vec2 at = (vec2(m.vertices[v].position.x, m.vertices[v].position.z) - corner) / kCell;
-                if (at.x >= 0 && at.y >= 0 && at.x < kWide && at.y < kHigh) covered[static_cast<size_t>(at.y) * kWide + static_cast<size_t>(at.x)] = 1;
+        const bool way = n.name == "track" || n.name == "road";
+        if (n.name != "meadow" && !trodden && !way) continue;
+        if (way) {
+            const MeshRange& mesh = m.meshes[n.mesh];
+            for (uint32_t k = 0; k < mesh.primitive_count; ++k) {
+                const Primitive& p = m.primitives[mesh.first_primitive + k];
+                for (uint32_t i = 0; i < p.index_count; i += 3) {
+                    vec2 c[3];
+                    for (uint32_t j = 0; j < 3; ++j) { const vec3 at = m.vertices[p.first_vertex + m.indices[p.first_index + i + j]].position; c[j] = (vec2(at.x, at.z) - corner) / kCell; }
+                    const int steps = std::min(static_cast<int>(1.5f * std::max(glm::distance(c[0], c[1]), glm::distance(c[0], c[2]))) + 1, 40);
+                    for (int a = 0; a <= steps; ++a) {
+                        for (int b = 0; a + b <= steps; ++b) {
+                            const vec2 at = c[0] + ((c[1] - c[0]) * static_cast<float>(a) + (c[2] - c[0]) * static_cast<float>(b)) / static_cast<float>(steps);
+                            if (at.x >= 0 && at.y >= 0 && at.x < kWide && at.y < kHigh) covered[static_cast<size_t>(at.y) * kWide + static_cast<size_t>(at.x)] = 1;
+                        }
+                    }
+                }
             }
             continue;
         }
@@ -235,6 +246,40 @@ void check_standing(const ModelData& m, const Ground& ground)
         ++looked;
     }
     log_info("{} things stand on the ground", looked);
+}
+
+// A road lies on the ground, by a few centimetres, and nothing grows on it but at its rim.
+void check_roads(const ModelData& m, const Ground& ground)
+{
+    constexpr float kCell = 0.25f;
+    std::set<std::pair<int, int>> asphalt;
+    size_t looked = 0;
+    for (const NodeData& n : m.nodes) {
+        if (n.name != "road") continue;
+        const MeshRange& mesh = m.meshes[n.mesh];
+        for (uint32_t k = 0; k < mesh.primitive_count; ++k) {
+            const Primitive& p = m.primitives[mesh.first_primitive + k];
+            if (m.materials[p.material].name != "road") continue;
+            const auto rim = [&](const ModelVertex& v) { return std::abs(v.u - 0.5f) * 5.9f - 2.3f; };          // road_floor in tools/land/road.cpp
+            for (uint32_t i = 0; i < p.index_count; i += 3) {
+                const ModelVertex* c[3];
+                for (uint32_t j = 0; j < 3; ++j) c[j] = &m.vertices[p.first_vertex + m.indices[p.first_index + i + j]];
+                if (std::max({rim(*c[0]), rim(*c[1]), rim(*c[2])}) > 0) continue;
+                const vec3 a = c[0]->position, b = c[1]->position - a, d = c[2]->position - a, middle = a + (b + d) / 3.0f;
+                if (++looked % 7 == 0) if (const float above = middle.y - ground({middle.x, middle.z}); above < 0.004f || above > 0.2f) problem("a road lies {:.2f} m above the ground at ({:.1f}, {:.1f})", above, middle.x, middle.z);
+                const int steps = std::min(static_cast<int>(2 * std::max(glm::length(b), glm::length(d)) / kCell) + 1, 60);
+                for (int x = 0; x <= steps; ++x) for (int y = 0; x + y <= steps; ++y) {
+                    const vec3 at = a + (b * static_cast<float>(x) + d * static_cast<float>(y)) / static_cast<float>(steps);
+                    asphalt.insert({static_cast<int>(std::floor(at.x / kCell)), static_cast<int>(std::floor(at.z / kCell))});
+                }
+            }
+        }
+    }
+    for (const NodeData& n : m.nodes) {
+        if (n.name != "crop" && n.name != "meadow" && n.name != "short grass" && !is_tree(n.name)) continue;
+        if (asphalt.contains({static_cast<int>(std::floor(n.world[3].x / kCell)), static_cast<int>(std::floor(n.world[3].z / kCell))})) problem("a {} stands on a road at ({:.1f}, {:.1f})", n.name, n.world[3].x, n.world[3].z);
+    }
+    log_info("{} pieces of asphalt lie on the ground", looked);
 }
 
 // Nobody who walks along walk.txt runs into anything but grass, and the cameras are at the height of somebody's eyes.
@@ -508,6 +553,12 @@ bool damage(ModelData& m, const std::string& what)
             Primitive& p = m.primitives[m.meshes[ground.mesh].first_primitive + i];
             if (m.materials[p.material].name == "cut grass") p.material = static_cast<uint32_t>(std::ranges::find(m.materials, "near cover", &MaterialData::name) - m.materials.begin());
         }
+    } else if (what == "sunk") {                // a road that the ground comes through
+        const Primitive& p = m.primitives[m.meshes[one("road")->mesh].first_primitive + 2];
+        for (uint32_t v = p.first_vertex; v < p.first_vertex + p.vertex_count; ++v) m.vertices[v].position.y -= 0.08f;
+    } else if (what == "overgrown") {           // a square of wheat in its middle
+        NodeData& crop = *one("crop");
+        move(crop, vec3(-60, crop.world[3].y, -772.4f) - vec3(crop.world[3]));
     } else if (what == "inside_out") {
         const Primitive& p = first_part(m, *one("rock"));
         for (uint32_t i = p.first_index; i < p.first_index + p.index_count; i += 3) std::swap(m.indices[i + 1], m.indices[i + 2]);
@@ -523,7 +574,7 @@ int main(int argc, char** argv)
 {
     const std::string caught = argc == 4 && std::string(argv[2]) == "--catch" ? argv[3] : "";
     if (argc != 2 && caught.empty()) {
-        log_error("usage: check_land <land.gltf> [--catch gap|twice|floats|blocked|thin|heavy|inside_out|loose|stone_up|stones_meet|stumble|bare|no_twig]");
+        log_error("usage: check_land <land.gltf> [--catch gap|twice|floats|blocked|thin|heavy|inside_out|loose|stone_up|stones_meet|stumble|bare|no_twig|sunk|overgrown]");
         return 2;
     }
     const std::filesystem::path file = argv[1];
@@ -539,10 +590,11 @@ int main(int argc, char** argv)
     if (asks({"loose"})) check_plants(model);
     if (asks({"no_twig"})) check_twigs(model);
     if (asks({"stone_up", "stones_meet"})) check_track(model);
-    if (asks({"floats", "blocked", "stumble", "bare"})) {
+    if (asks({"floats", "blocked", "stumble", "bare", "sunk", "overgrown"})) {
         const Ground ground = ground_of(model);
         if (asks({"floats"})) check_standing(model, ground);
         if (asks({"bare"})) check_floor(model, ground);
+        if (asks({"sunk", "overgrown"})) check_roads(model, ground);
         if (asks({"blocked", "stumble"})) {
             const RayScene scene = ray_scene_build(model, 0, UINT32_MAX, true);
             if (asks({"blocked"})) check_way(model, scene, ground, file.parent_path());

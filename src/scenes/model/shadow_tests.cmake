@@ -4,6 +4,9 @@
 # View 7 shows how much of the sun reaches each pixel, without lighting:
 # white 255, black 0 (also for surfaces turned away from the sun), sky 128 as
 # stored. Tone mapper 2 is "none".
+#
+# The checker takes the ball in this scene for what its triangles are, and round=0 makes the renderer do so too (round_tests.cmake asks
+# about round things).
 function(shadow_test name)
     string(REGEX MATCH "^([a-z]+):(.+)$" ignored ${SHADOW_${name}})
     set(mode ${CMAKE_MATCH_1})
@@ -17,7 +20,7 @@ function(shadow_test name)
     set(file ${TEST_OUT}/shadow_${name}.png)
     vkplay_run_test(shadow_${name} CODE 0
         ARGS --model ${CMAKE_SOURCE_DIR}/assets/models/shadow_scene.gltf --validate --camera ${camera}
-             --set view=7 --set tonemapper=2 --screenshot ${file} ${ARGN})
+             --set view=7 --set tonemapper=2 --set round=0 --screenshot ${file} ${ARGN})
     add_test(NAME shadow_${name}_content COMMAND check_shadows ${file} ${camera} ${judge_options})
     set_tests_properties(shadow_${name} PROPERTIES FIXTURES_SETUP shadow_${name})
     set_tests_properties(shadow_${name}_content PROPERTIES FIXTURES_REQUIRED shadow_${name})
@@ -60,7 +63,7 @@ foreach(case "10;wide" "1;wide" "2;box" "3;shelf" "4;shelf" "5;shelf" "6;room" "
     set(file ${TEST_OUT}/break_${mistake}.png)
     vkplay_run_test(break_${mistake} CODE 0
         ARGS --model ${CMAKE_SOURCE_DIR}/assets/models/shadow_scene.gltf --validate --camera ${camera}
-             --set view=7 --set tonemapper=2 --set break=${mistake} ${more} --screenshot ${file})
+             --set view=7 --set tonemapper=2 --set round=0 --set break=${mistake} ${more} --screenshot ${file})
     add_test(NAME break_${mistake}_is_caught COMMAND check_shadows ${file} ${camera} ${judge})
     set_tests_properties(break_${mistake} PROPERTIES FIXTURES_SETUP break_${mistake})
     set_tests_properties(break_${mistake}_is_caught PROPERTIES FIXTURES_REQUIRED break_${mistake}
@@ -75,7 +78,7 @@ foreach(case "lit;3" "sunless;0")
     list(GET case 1 strength)
     vkplay_run_test(shade_${name} CODE 0
         ARGS --model ${CMAKE_SOURCE_DIR}/assets/models/shadow_scene.gltf --validate --camera ${camera}
-             --set sun_strength=${strength} --set tonemapper=2 --screenshot ${TEST_OUT}/shade_${name}.png)
+             --set sun_strength=${strength} --set tonemapper=2 --set round=0 --screenshot ${TEST_OUT}/shade_${name}.png)
     set_tests_properties(shade_${name} PROPERTIES FIXTURES_SETUP shade)
 endforeach()
 add_test(NAME shade_uses_the_shadows COMMAND check_model ${TEST_OUT}/shade_lit.png ${camera} shade
