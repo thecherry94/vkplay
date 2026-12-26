@@ -97,8 +97,14 @@ for name, value in (("minimised", 3), ("and back", 1)):
     x11.XChangeProperty(display, ctypes.c_ulong(window), ctypes.c_ulong(state), ctypes.c_ulong(state), 32, 0, (ctypes.c_long * 2)(value, 0), 2)
     x11.XFlush(display)
     if value == 3:
-        time.sleep(3)           # on X11 the program goes on drawing meanwhile: it only rests when its area is gone, as on Windows
-    draws_on(name)
+        time.sleep(3)           # for whatever was on its way
+        before = frames()
+        time.sleep(5)
+        if frames() > before:
+            fail(f"minimised it goes on drawing: {frames() - before} frames in 5 seconds")
+        print("  ok minimised, and it rests", flush=True)
+    else:
+        draws_on("and back")
 end = time.monotonic() + seconds
 while time.monotonic() < end and app.poll() is None:
     time.sleep(0.2)

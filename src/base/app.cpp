@@ -625,8 +625,10 @@ bool main_loop(App& app)
 
         int width = 0, height = 0;
         glfwGetFramebufferSize(app.window, &width, &height);
-        if (width == 0 || height == 0) {
-            glfwWaitEventsTimeout(0.05);   // minimised: render nothing, do not spin
+        // Minimised: render nothing, do not spin. On Windows the area is gone then; X11 keeps the area and says it in words. Wayland does not tell a program: there
+        // it goes on, as fast as the desktop takes the pictures of a window that nobody sees.
+        if (width == 0 || height == 0 || glfwGetWindowAttrib(app.window, GLFW_ICONIFIED)) {
+            glfwWaitEventsTimeout(0.05);
             continue;
         }
         if (!presenter_prepare(app.gpu, presenter, width, height)) return false;
