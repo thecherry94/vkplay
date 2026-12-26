@@ -57,7 +57,7 @@ uint8_t what_grows(vec2 at, const Around& around)
 // Small things, and from how far away nobody misses one of them.
 float reach_of(const std::string& name)
 {
-    static const std::map<std::string, float> reach = {{"stone", 30.0f}, {"gravel", 30.0f}, {"clod", 30.0f}, {"grit", 30.0f}, {"straw", 30.0f}, {"clump", 60.0f}, {"grass row", 110.0f}};
+    static const std::map<std::string, float> reach = {{"stone", 30.0f}, {"gravel", 30.0f}, {"clod", 30.0f}, {"grit", 30.0f}, {"straw", 30.0f}, {"clump", 60.0f}, {"grass row", 110.0f}, {"short grass", 90.0f}, {"swath", 160.0f}, {"corn beside a way", 300.0f}};
     const auto found = reach.find(name);
     return found == reach.end() ? 0 : found->second;
 }
@@ -144,7 +144,8 @@ bool write_growth(const std::filesystem::path& dir)
         return false;
     }
     const std::vector<uint8_t> bytes = growth_bytes(map);
-    std::ofstream out(dir / "growth.bin", std::ios::binary);
+    forget_standing([](const std::string& name) { return reach_of(name) > 0; });
+    std::ofstream out(dir / "land.growth", std::ios::binary);
     out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
     std::printf("what grows: %.1f MB for %d x %d m, %zu of %zu pieces are mixed, %zu small things\n", static_cast<double>(bytes.size()) / 1e6, kWide, kDeep, map.cells.size() / (kGrowthPiece * kGrowthPiece), map.piece.size(), map.things.size());
     return static_cast<bool>(out);

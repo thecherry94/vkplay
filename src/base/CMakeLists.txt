@@ -39,6 +39,7 @@ add_library(vkplay_base STATIC
     gltf_skins.cpp
     gpu.cpp
     gpu_timers.cpp
+    growing.cpp
     growth.cpp
     growth_map.cpp
     guides.cpp

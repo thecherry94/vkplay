@@ -133,7 +133,7 @@ void test_squares(int mistake)
                 on += out < half, seam = seam || std::abs(out - half) < 1e-3f;
             }
             // At a border between two grids squares end in steps. Close by these are a metre high at most, further out half of a large square.
-            const float margin = r > reach.middle - 8 ? 6.0f : r > reach.fine - 4 ? 3.0f : 1.1f;
+            const float edges = 0.5f * (reach.fine + reach.middle), margin = r > edges - 8 ? 6.0f : r > reach.fine - 4 ? 3.0f : 1.1f;
             bool inside = true, road = true;
             for (int k = 0; k < 16; ++k) {
                 for (const float share : {1.0f, 0.5f}) {
@@ -143,7 +143,7 @@ void test_squares(int mistake)
                 road = road && growth_at(map, spot + 0.75f * vec2(std::cos(0.3927f * static_cast<float>(k)), std::sin(0.3927f * static_cast<float>(k)))) == 0;
             }
             if (what == 0) {
-                over += road && on > 0 && r < reach.middle - 3;
+                over += road && on > 0 && r < edges - 3;
                 continue;
             }
             if (!inside || seam) continue;

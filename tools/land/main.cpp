@@ -25,7 +25,6 @@ namespace fs = std::filesystem;
 // The whole land. world: with places for a town, which begin_world has made.
 bool make(const fs::path& dir, bool world = false)
 {
-    const bool maps = std::getenv("VKPLAY_GROWS") != nullptr;         // until the engine can use it
     land::materials(false);
     land::grounds();
     land::rocks();
@@ -34,7 +33,7 @@ bool make(const fs::path& dir, bool world = false)
     land::meadow();
     land::crops();
     land::track();
-    if (maps && !land::write_growth(dir)) return false;
+    if (land::grows() && !land::write_growth(dir)) return false;
     land::all_stand();
     const ModelFile& f = land::file();
     std::printf("%zu triangles stored, %zu shown; %d meshes, %d objects\n", f.triangles_stored, f.triangles_shown, f.mesh_count, f.node_count);

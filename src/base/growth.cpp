@@ -92,7 +92,7 @@ struct Chooser {
     // book-begin: growth-squares
     void choose() const
     {
-        const float large = grid.metres[2], middle = grid.metres[1], fine = grid.metres[0];
+        const float large = grid.metres[2], middle = grid.metres[1], fine = grid.metres[0], edges = 0.5f * (reach.fine + reach.middle);
         const int parts = static_cast<int>(std::lround(middle / fine));
         const glm::vec2 own(glm::dot(eye, grid.rows), glm::dot(eye, glm::vec2(-grid.rows.y, grid.rows.x)));
         const glm::ivec2 low = glm::ivec2(glm::floor((own - reach.far) / large)), high = glm::ivec2(glm::floor((own + reach.far) / large));
@@ -108,12 +108,12 @@ struct Chooser {
                 for (const glm::vec2 side : {glm::vec2(-1, -1), {1, -1}, {-1, 1}, {1, 1}}) {
                     const glm::vec2 quarter = at + side * (middle / 2);
                     const float from = glm::distance(quarter, own);
-                    if (from > reach.fine && fits(quarter, middle, from > reach.middle, kHangsOver)) {
+                    if (from > reach.fine && fits(quarter, middle, from > edges, kHangsOver)) {
                         put(1, quarter);
                         continue;
                     }
-                    // Far away an edge may end up to three metres too early: what the land is painted with has the same colour.
-                    if (from > reach.middle && mistake != kBreakGrowsTwice) continue;
+                    // Not close by an edge may end up to three metres too early: what the land is painted with has the same colour.
+                    if (from > edges && mistake != kBreakGrowsTwice) continue;
                     for (int j = 0; j < parts; ++j) for (int i = 0; i < parts; ++i) put(0, quarter + fine * (glm::vec2(i, j) + 0.5f) - middle / 2);
                 }
             }

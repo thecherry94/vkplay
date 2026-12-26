@@ -311,8 +311,7 @@ void materials(bool of_a_tree)
                        {.name = "crack", .color = vec3(0.022f, 0.020f, 0.018f)},
                        {.name = "water", .color = vec3(0.020f, 0.028f, 0.018f), .roughness = 0.08f},
                        {.name = "hay", .color = vec3(0.42f, 0.33f, 0.155f)},
-                       {.name = "inside of wheat", .color = sheet_color(kFirstCrop + 3), .bare = true},
-                       {.name = "inside of barley", .color = sheet_color(kFirstCrop + 2), .bare = true},
+                       {.name = "corn from afar", .base = "land_crops.png", .both_sides = true, .leaf = 0.5f, .leaf_tint = kThroughLeaves, .bare = true},
                        {.name = "near cover", .base = "land_near.jpg", .bare = true},
                        {.name = "far cover", .base = "land_far.jpg", .bare = true}}) {
         m.sheltered = true;

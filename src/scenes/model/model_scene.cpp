@@ -23,6 +23,7 @@
 #include "base/find_rise.h"
 #include "base/frustum.h"
 #include "base/gbuffer.h"
+#include "base/growing.h"
 #include "base/hdr_readback.h"
 #include "base/light_list.h"
 #include "base/local_tone.h"
@@ -195,6 +196,7 @@ private:
     bool all_there_ = false;                  // for the first time; said once
     Comings comings_;                         // what comes and goes while the scene runs
     ThingsPlayer things_;                     //   and who says what
+    Growing growing_;                         //   and what grows around whoever looks
     ComingTargets coming_targets() { return {model_, accel_, moving_, skinning_, sway_, triangles_, ages_}; }
     std::optional<TextureFinisher> finisher_; // goes on while frames are drawn
     CameraPose start_;
@@ -299,7 +301,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     if (in_day()) opening.day = std::async(std::launch::async, day_make, day_wanted(sky_, settings_, rains()));
     if (wanted_images().enlarging.kind == UpscalerKind::RayReconstruction) opening_start_reconstruction(opening, gpu);
     if (!opening_read(opening, gpu, world, file, settings_, init.interactive)) return false;
-    if (!init.things.empty() && !opening_things(opening, init.things)) return false;
+    if (!opening_things(opening, init.things)) return false;
     opening.tell("handing it to the graphics card");
 
     air_.flickers = flickers_of(air_.particles.lines, opening.data);
@@ -421,9 +423,10 @@ bool ModelScene::create_for_rays(Gpu& gpu)
     const CompactTriangles triangles = opening.triangles.valid() ? opening.triangles.get() : CompactTriangles();
     if (!triangles.triangles.empty()) fast_triangles_create(gpu, triangles, triangles_);
     opening.laps.lap("triangles");
-    if (!opening.things.runs.empty()) {
+    if (!opening.things.runs.empty() || opening.data.growth) {
         if (!comings_.create(gpu, opening.data, coming_targets(), triangles_.first.buffer ? triangles.first : std::vector<uint32_t>(), ages_.things.buffer ? ages.things : std::vector<AgedThing>())) return false;
         things_.start(std::move(opening.things), std::move(opening.thing_meshes));
+        growing_.start(opening.data, opening.first_grown);
     }
     opening.tell("looking where rain can fall");
     Weather weather = opening.weather.get();
@@ -528,6 +531,7 @@ bool ModelScene::draw(const SceneFrame& output)
     if (stream_) fetch_textures(output);
     if (comings_.any()) {
         things_.step(comings_, output.time);
+        growing_.step(comings_, output.camera_position, output.dt, since_cut_ == 0, settings_.reach, settings_.mistake);
         if (comings_.record(*gpu_, output.cmd, output.slot, output.index, output.time, coming_targets(), static_cast<uint32_t>(settings_.mistake))) {
             sums_begin_again();
             reference_restarts("things come and go");

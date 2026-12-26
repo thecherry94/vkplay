@@ -57,6 +57,7 @@ struct Opening {
     std::future<StartedReconstruction> reconstruction;    // likewise
     ThingsScript things;                                  // what will come and go, and what its meshes are called
     std::map<std::string, uint32_t> thing_meshes;
+    uint32_t first_grown = 0;                             // the first run of what grows (growing.h); those of `things` come before it
     bool streams = false;                                 // only the coarse levels were read, the others come while one walks
     std::filesystem::path textures = VKPLAY_TEXTURE_CACHE; // the folder of the compressed ones
     std::optional<PipelineBatch> pipelines;               // as long as it is there, pipelines are only noted down
@@ -68,7 +69,7 @@ bool opening_find(const std::filesystem::path& wanted, const std::filesystem::pa
 // NVIDIA's library reads its network from the disk. That takes as long as all the rest.
 void opening_start_reconstruction(Opening& opening, Gpu& gpu);
 // The file, the people in it, its copies. interactive: somebody waits for the first picture.
-// Reserves the places that a script asks for. After everything else about the model is known, and before anybody uses it.
+// Reserves the places that a script asks for, if there is one, and those for what grows. After everything else about the model is known, and before anybody uses it.
 bool opening_things(Opening& opening, const std::filesystem::path& script);
 bool opening_read(Opening& opening, const Gpu& gpu, const WorldFile& world, const std::filesystem::path& file, const ModelSettings& settings, bool interactive);
 // Begins all that is made from the data. flames: those that light the scene from the start. in_one_piece: triangles are wanted that way.

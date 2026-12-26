@@ -107,7 +107,7 @@ void lying(MeshData& to, Rng& rng, vec3 at, float length, float wide, float rise
 }
 
 // A square of a field around the origin; its rows run along X. gap: a wheel has gone along there, from z to z.
-MeshData crop(Crop kind, float size, uint64_t seed, float density, vec2 gap, MeshData& inside)
+MeshData crop(Crop kind, float size, uint64_t seed, float density, vec2 gap)
 {
     Rng rng(seed * 811 + 19);
     MeshData m;
@@ -121,10 +121,10 @@ MeshData crop(Crop kind, float size, uint64_t seed, float density, vec2 gap, Mes
         }
     };
     if (density < 0.1f && kind <= Crop::Wheat && kind >= Crop::Barley) {
-        // So few stalks let the sun in between them. What a dense field hides is this: its inside, which gives back as much light as all of it.
+        // So few stalks let the sun in between them. What a dense field hides is this: its inside, dark but not black, for it gives back as much light as all of the field.
         constexpr int kCells = 8;
-        for (int j = 0; j <= kCells; ++j) for (int i = 0; i <= kCells; ++i) inside.vertices.push_back({{size * (static_cast<float>(i) / kCells - 0.5f), 0.52f + 0.05f * noise2({static_cast<float>(i) * 0.7f, static_cast<float>(j) * 0.7f}, 0, 0, 908), size * (static_cast<float>(j) / kCells - 0.5f)}, {0, 1, 0}, {}});
-        for (uint32_t j = 0; j < kCells; ++j) for (uint32_t i = 0; i < kCells; ++i) { const uint32_t a = j * (kCells + 1) + i, c = a + kCells + 1; inside.indices.insert(inside.indices.end(), {a, c, c + 1, a, c + 1, a + 1}); }
+        for (int j = 0; j <= kCells; ++j) for (int i = 0; i <= kCells; ++i) m.vertices.push_back({{size * (static_cast<float>(i) / kCells - 0.5f), 0.52f + 0.05f * noise2({static_cast<float>(i) * 0.7f, static_cast<float>(j) * 0.7f}, 0, 0, 908), size * (static_cast<float>(j) / kCells - 0.5f)}, {0, 1, 0}, deep_shade(kind == Crop::Wheat ? WheatStem : BarleyStem)});
+        for (uint32_t j = 0; j < kCells; ++j) for (uint32_t i = 0; i < kCells; ++i) { const uint32_t a = j * (kCells + 1) + i, c = a + kCells + 1; m.indices.insert(m.indices.end(), {a, c, c + 1, a, c + 1, a + 1}); }
     }
     switch (kind) {
         case Crop::Wheat: in_rows(0.125f, 330, 0.022f, [&](vec3 at) { corn(m, rng, at, false, wider, simple); }); break;
@@ -171,10 +171,10 @@ MeshData swath(float length, uint64_t seed, float density)
 
 std::vector<Part> crop_square(Crop kind, float size, uint64_t seed, float density, int wheel)
 {
-    MeshData inside, plants = crop(kind, size, seed + 40 * static_cast<uint64_t>(wheel), density, wheel == 1 ? vec2(0.16f, 0.5f) : wheel == 2 ? vec2(-0.5f, -0.24f) : vec2(0), inside);
     std::vector<Part> parts;
-    parts.push_back({"crops", std::move(plants)});
-    if (!inside.indices.empty()) parts.push_back({kind == Crop::Wheat ? "inside of wheat" : "inside of barley", std::move(inside)});
+    // Far away corn mirrors nothing: the sheet inside of it would, and the whole field would be white against the sun.
+    parts.push_back({density < 0.1f && (kind == Crop::Wheat || kind == Crop::Barley) ? "corn from afar" : "crops",
+                     crop(kind, size, seed + 40 * static_cast<uint64_t>(wheel), density, wheel == 1 ? vec2(0.16f, 0.5f) : wheel == 2 ? vec2(-0.5f, -0.24f) : vec2(0))});
     return parts;
 }
 
@@ -220,14 +220,14 @@ void crops()
         };
         const float most = sizes[2];
         const auto may_be = [](vec2 at) { return (at.x > -290 && at.x < 60 && at.y > -1050 && at.y < -190) || from_walked_roads(at) < 54; };       // where any of it can be, quickly asked
-        for (float v = -1300; v < 300; v += most) for (float u = -900; u < 500; u += most) if (const vec2 at = rows * (u + most / 2) + over * (v + most / 2); may_be(at) && from_ways(at) < kFieldsReach + 1.2f * most) fill(fill, 2, {u, v});
+        for (float v = grows() ? 300.0f : -1300.0f; v < 300; v += most) for (float u = -900; u < 500; u += most) if (const vec2 at = rows * (u + most / 2) + over * (v + most / 2); may_be(at) && from_ways(at) < kFieldsReach + 1.2f * most) fill(fill, 2, {u, v});
         // Along ways where somebody walks a row of its own, that follows them: the farmer turns there, and no field ends in steps.
         const auto hem = [&](vec2 at, vec2 way) {
             const Acre acre = field_at(at);
             if ((acre.crop == Crop::Maize) != maize || acre.crosses != turned_rows || acre.crop == Crop::Meadow || acre.edge < 1.6f || inside_meadow(at) > -3 || wooded(at) > 0.05f || !clear_of_houses(at, 0.5f * unit) || std::abs(beside_track(at).across) < 1.9f + 0.45f * unit) return;
             const int which = static_cast<int>(rng.next() % 3);
             const int number = grown_mesh(kFirstCrop + static_cast<int>(acre.crop) - static_cast<int>(Crop::Mown), 0, which);
-            stand("crop", number, on_slope(at, unit, glm::degrees(std::atan2(-way.y, way.x)) + 180.0f * static_cast<float>(rng.next() % 2), acre.crop == Crop::Wheat || acre.crop == Crop::Barley ? 0.96f + 0.12f * noise2(at / 14.0f, 0, 0, 215) : 1.0f), 0.4f);
+            stand("corn beside a way", number, on_slope(at, unit, glm::degrees(std::atan2(-way.y, way.x)) + 180.0f * static_cast<float>(rng.next() % 2), acre.crop == Crop::Wheat || acre.crop == Crop::Barley ? 0.96f + 0.12f * noise2(at / 14.0f, 0, 0, 215) : 1.0f), 0.4f);
         };
         beside_walked_roads(kVerge + 0.5f * unit, 0.96f * unit, hem);
         for (float along = 0; along < track_length(); along += 0.96f * unit) {
@@ -246,7 +246,7 @@ void crops()
                 if (acre.crop != Crop::Hay || acre.crosses != turned_rows || acre.edge < 3.5f || inside_meadow(at) > -6 || !clear_of_houses(at, 1.5f) || beside_roads(at) < 3.2f || std::abs(beside_track(at).across) < 3.2f || wooded(at) > 0.05f) continue;
                 const int d = away > 30 ? 1 : 0, which = static_cast<int>(rng.next() % 3);
                 const int number = mesh(100, d, 0, which, [&] { return swath(1.08f, static_cast<uint64_t>(10 * d + which), kDensity[d]); });
-                stand("crop", number, on_slope(at, 1, yaw + 180.0f * static_cast<float>(rng.next() % 2) + rng.in(-4, 4), rng.in(0.75f, 1.15f)), 0.1f);
+                stand("swath", number, on_slope(at, 1, yaw + 180.0f * static_cast<float>(rng.next() % 2) + rng.in(-4, 4), rng.in(0.75f, 1.15f)), 0.1f);
             }
         }
     };
