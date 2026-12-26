@@ -20,7 +20,7 @@ std::string growth_move(GrowthMap& map, const glm::mat4& place, std::span<const 
 // What has to be reserved. Empty without a map.
 std::vector<ComingWish> growth_wishes(const ModelData& data);
 
-// Deliberate mistakes (--set break=N): what goes is forgotten, but stays; whoever stays is taken for a neighbour.
+// Deliberate mistakes (--set break=N): what goes is forgotten, but stays; whoever stays is taken for somebody else.
 constexpr int kBreakGrowsOn = 915, kBreakGrowsMixed = 916;
 
 class Growing {
@@ -29,7 +29,7 @@ public:
     void start(const ModelData& data, const Comings& comings);
     bool any() const { return map_ != nullptr; }
     // Once in a frame, before Comings::record. seconds: since the frame before. cut: the camera has jumped, so everything has to be there at once.
-    void step(Comings& comings, glm::vec3 eye, float seconds, bool cut, const GrowthReach& reach, int mistake = 0);
+    void step(Comings& comings, glm::vec3 eye, float seconds, bool cut, const GrowthReach& wanted, int mistake = 0);
 
     struct Facts {
         uint32_t there = 0, most = 0, steps = 0;    // things now, at most, and how often they were chosen anew

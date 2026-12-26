@@ -227,6 +227,9 @@ void test_steps()
     const vec2 first = at;
     for (int i = 0; i < 100; ++i) at = growth_step(at, {10.26f + 0.2f * std::sin(static_cast<float>(i)), 5.1f}, 0.3f);
     CHECK(at == first, "somebody who stands changes the squares");
+    const GrowthReach usual;
+    CHECK(growth_from_above(usual, -3) == usual && growth_from_above(usual, 12) == usual, "a hill is no flight");
+    CHECK(growth_from_above(usual, 60).fine == 0 && growth_from_above(usual, 60).middle > 60 && growth_from_above(usual, 60).far > 290 && growth_from_above(usual, 400).far == 0, "wrong squares below a flight");
     CHECK(growth_step({0, 0}, {3.5f, 0}, 30) == vec2(0, 0) && growth_step({0, 0}, {4.5f, 0}, 30) == vec2(4.5f, 0), "wrong steps in a car");
 }
 

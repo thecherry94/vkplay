@@ -183,6 +183,14 @@ GrowthChange growth_change(const std::vector<GrownSquare>& before, const std::ve
     return change;
 }
 
+GrowthReach growth_from_above(const GrowthReach& reach, float above)
+{
+    constexpr float kStep = 8;
+    const float high = kStep * std::floor(std::max(above, 0.0f) / kStep);
+    const auto nearer = [&](float metres) { return std::sqrt(std::max(metres * metres - high * high, 0.0f)); };
+    return high > kStep ? GrowthReach{nearer(reach.fine), nearer(reach.middle), nearer(reach.far)} : reach;
+}
+
 glm::vec2 growth_step(glm::vec2 last, glm::vec2 eye, float metres_a_second)
 {
     // On a grid, so that two who come to the same place from different sides see the same; and only once the eye has really left the last one, or somebody who
