@@ -9,7 +9,7 @@ them is a hundred times as bright as the other. The glow is how a photograph
 tells us.
 
 The second thing a camera does for us is choosing how much light to let in. In
-our scenes a number has to be typed. The dyer's court needs 1.5 stops by day
+our scenes a number has to be typed. The dyer's court needs about 2 stops by day
 and about 5 at night, and somebody who walks from the yard into a room would
 have to type while walking. (A [stop](../02-real-scenes/04-hdr-and-tone-mapping.md#the-details) more is twice the light.)
 
@@ -113,7 +113,7 @@ looks, the less it counts. A red sign says something about paint, next to nothin
 What glows because it is hot is red first, then orange, yellow, white and blue. Counted in stops, red over green and blue over green, these colours lie nearly on one line, daylight among them. We only look along
 that line: how many steps from white to the lamps is this picture? Whatever lies beside it, green or violet, is not a matter of lamps. Of these steps the setting `white_balance` takes away a share, and 0.4 is a good one. All of it, and a night would look like an office.
 
-Three limits belong to it. *Only warm light* is corrected: the blue of an evening is what one goes out for. *At most one stop*: that is a light bulb; a fire is warmer still and is meant to look it. And *slowly*, always at the speed of the way into the dark, or a street would change its colours whenever somebody turned round in it. The light of such a lamp stays as bright as it was, so the exposure has nothing to do with it.
+Three limits belong to it. *Only warm light* is corrected: the blue of an evening is what one goes out for. *At most one stop*: that is a light bulb; a fire is warmer still and is meant to look it. And *slowly*, always at the speed of the way into the dark, or a street would change its colours whenever somebody turned round in it. (Four views of the lane lie 0.67, 0.92, 0.68 and 0.97 stops from white. Between them blue changes by a tenth of a stop, and takes a second or two for it.) The light of such a lamp stays as bright as it was, so the exposure has nothing to do with it.
 
 It is off unless one asks for it. Whether a street at night should be orange is not a question of right or wrong.
 
@@ -233,7 +233,7 @@ is also a way to try settings on a picture that took long to make:
 **Violet copper.** The first white balance was right in the lane and painted a violet patch on the vat in the dyer's court. The fire below it is far warmer than a lamp: the picture lay 1.64 stops from white. So blue
 was made half as strong again. But that part of the vat does not mirror the fire. It mirrors the evening sky, which is blue, and copper makes violet out of blue. In the light that was still a pale grey violet. The curve
 *Neutral* made it a strong one: it takes away the 4 % that things mirror of white surroundings, and from a dark pixel nearly all of the colour that is weakest, here green. The patch had been faintly violet all along, and nobody had
-seen it. Since then the correction ends at one stop, and the patch is as dark a red as copper in the shade should be, with a trace of blue. The trace belongs to the curve: with `tonemapper=4` it is grey.
+seen it. Since then the correction ends at one stop. Red, green and blue of the patch, from 0 to 255, were 37, 12 and 10 without a white balance and 27, 9 and 28 with the first one. Now they are 31, 9 and 20: a dark red with a trace of blue. The trace belongs to the curve. With `tonemapper=4` the patch is nearly grey.
 
 **Off, where it was needed most.** This chapter begins with somebody who walks from a yard into a room. Our open land by day had automatic exposure, and so had the lane at dusk. The lane by night and the town did not: they had been tuned by hand, with 1.5 stops, for the view from the first step. Whoever turned round
 there and looked at a closed shop saw next to nothing. Six tenths of that picture were darker than a tenth of white, and people in the street were black shapes. A stranger listed it among the first five things. With `auto_exposure=1` and a strength of 0.3, not 0.8, it is a quarter of the picture, and the neon at the end of the lane is as bright as before.
