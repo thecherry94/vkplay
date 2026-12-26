@@ -163,6 +163,7 @@ struct RealtimePaths {
     VkPipelineLayout layout = VK_NULL_HANDLE;
     std::map<uint32_t, VkPipeline> trace;  // by what is on of FastFeature; created when first asked for, 0 at once
     std::map<uint32_t, OpenSkyShaders> open_sky;                 // by the features of today's shader
+    bool two_shaders = false;                                    // in the frame before
     bool patient = true;                                         // wait for them, so that every run has the same pictures. A window does not
     std::map<uint32_t, VkPipeline> mirrors, find_panes, panes;   // the last two only with kPanesInShader
     std::map<uint32_t, VkPipeline> clear, pool;                  // only with kClearInShader; the second for the pool alone

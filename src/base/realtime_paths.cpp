@@ -301,6 +301,10 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     const TracePipelines trace = trace_pipelines(gpu, paths, features, scene.water != 0);
     const OpenSkyShaders* open_sky = nullptr;
     if ((features & kLampsInShader) != 0 && (s.lamps_by_chance == 2 || (s.lamps_by_chance == 1 && scene.rain.squares != 0))) open_sky = open_sky_shaders(gpu, paths, features);
+    if ((open_sky != nullptr) != paths.two_shaders) {
+        paths.two_shaders = open_sky != nullptr;
+        log_info("real-time paths: {}", paths.two_shaders ? "daylight outshines the lamps, a second shader takes what lies under the open sky" : "lamps count again, one shader does all");
+    }
     paths.moving_shadows = (features & kMovingShadows) != 0;
 
     RealtimeFrame data = {

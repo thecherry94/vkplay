@@ -147,12 +147,12 @@ By night there is no daylight, so everybody asks. Then no random number is drawn
 
 **Two shaders for one picture.** In a street by day this rule brings next to nothing, although hardly any lamp is to be noticed there. What costs time is not that somebody asks. It is that the shader *could* ask: it has to keep in mind what it needs for that, at every ray, whether it uses it or not ([How a GPU runs a shader](02-how-a-gpu-runs-a-shader.md)). Only a shader without that code is quicker.
 
-There is one, and it is not wrong. Without the list a lamp is found when a path meets it by chance, as at the beginning of this chapter. That is right on average as well. It was noisy because a lamp in a dark room is hundreds of times as bright as all else. By day the brightest lamp of the town glows with 20, and a sunlit wall sends back some hundreds. A path that meets the lamp
+There is one, and it is not wrong. Without the list a lamp is found when a path meets it by chance, as at the beginning of this chapter. That is right on average as well. It was noisy because a lamp in a dark room is hundreds of times as bright as all else. By day the brightest lamp of the town glows with 14, and a sunlit wall sends back some hundreds. A path that meets the lamp
 brings *less* than one that meets the wall.
 
 So by day both shaders go over the whole picture, one after the other, and each leaves the other's pixels alone. What lies under the open sky belongs to the one without the list. What lies deeper than a metre under a roof, in a room or an arcade, belongs to the one with it, because there lamps are what one sees by. Where the roofs are the map knows that was made for the [rain](../05b-air-fire-water-glass/04-rain.md).
 
-Both are right on average, so between them there is no edge in the light, at most one in the noise. When does it start? As soon as daylight on the ground is 60 times what the brightest lamp glows with. Flames are the exception. No ray can hit them, so chance never finds them, and as long as something burns the old shader does all.
+Both are right on average, so between them there is no edge in the light, at most one in the noise. When does it start? As soon as daylight on the ground is 30 times what the brightest lamp glows with. Flames are the exception. No ray can hit them, so chance never finds them, and as long as something burns the old shader does all.
 
 This is where the list matters most. A filter can calm noise, but not light
 that one pixel in many meets by chance. That is what
@@ -477,6 +477,9 @@ sign falls to 1/14.
 
 **A switch that was always off.** The second shader of the day was built, its light compared with the reference on the processor, and all was right. It was about to be measured. One small test asked first whether the picture with it differs from the one without. It did not, not in a single bit. A later pass writes the number of the debug view into the same buffer, and it had always written four
 numbers where two belong to it. The third was our switch. The program writes both before the card reads any of it, so there both shaders were sent off and the second one had nothing to do. Measured like that, the new way would have cost 0.08 ms and brought nothing, and we would have thrown it away.
+
+Then it was measured, and all seven views took as long as before, to within 0.05 ms. This time the program itself had never chosen the second shader. It kept away from it wherever a file of flames and sparks was loaded, and the town has one, with a loose contact in it but no flame. And the limit was too high: 60 times the brightest lamp is more than remains when a cloud covers the sun, 659 in the lane at two in the afternoon. Now it asks for flames, the limit is 30 times, and
+the log says which way is taken. The measurement reads that line and prints it beside each number.
 
 ## Try it yourself
 

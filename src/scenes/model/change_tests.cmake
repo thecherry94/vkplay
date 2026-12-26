@@ -32,8 +32,8 @@ set_tests_properties(change_realtime_is_as_fast PROPERTIES FIXTURES_REQUIRED cha
 # By day a second shader takes what lies under the open sky (others_business in realtime_paths.slang). Wanted later it gives the pictures of a run that had it from the
 # start, and other ones than today's shader alone, or it would not be used at all.
 set(change_open_sky --model ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_alley.gltf --camera 0.15,1.62,4,0,1 --size 320x180 --validate --frames 8 --path cut:5,0.15,1.62,4,0,1
-    --set renderer=2 --set upscaler=0 --set denoise=0 --set time_of_day=12 --set day_speed=0 --set clouds=0)
-vkplay_run_test(change_open_sky_always CODE 0 REGEX "rain over .* squares" WITHOUT "a second shader for what lies" ARGS ${change_open_sky} --screenshot ${TEST_OUT}/change_open_sky_always.pfm)
+    --set renderer=2 --set upscaler=0 --set denoise=0 --set time_of_day=12 --set day_speed=0 --set clouds=0 --set particles=1)          # as `show`; the lane has a loose contact, but no flame
+vkplay_run_test(change_open_sky_always CODE 0 REGEX "a second shader takes what lies under the open sky" WITHOUT "a second shader for what lies" ARGS ${change_open_sky} --screenshot ${TEST_OUT}/change_open_sky_always.pfm)
 vkplay_run_test(change_open_sky_later CODE 0 ARGS ${change_open_sky} --set rt_lamps_by_chance=0 --set rt_lamps_by_chance=1@2 --screenshot ${TEST_OUT}/change_open_sky_later.pfm)
 vkplay_run_test(change_open_sky_never CODE 0 ARGS ${change_open_sky} --set rt_lamps_by_chance=0 --screenshot ${TEST_OUT}/change_open_sky_never.pfm)
 set_tests_properties(change_open_sky_always change_open_sky_later change_open_sky_never PROPERTIES FIXTURES_SETUP change_open_sky TIMEOUT 240)

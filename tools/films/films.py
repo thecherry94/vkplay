@@ -59,7 +59,7 @@ SCENES["street"] = (MODELS / "town/town.gltf", [], ["time_of_day=11", "day_of_ye
 SCENES["world"] = (ROOT / "assets/made/world/world.txt", [], ["time_of_day=15.5", "day_of_year=170", "day_speed=0", "clouds=0.3", "haze=0.2", "wind=1"])
 SCENES["dusk"] = (SCENES["world"][0], [], ["time_of_day=18.5", *SCENES["world"][2][1:]])
 # The same street when daylight is just strong enough to outshine its lamps (kOutshines in base/light_list.h).
-SCENES["evening"] = (SCENES["street"][0], [], ["time_of_day=18.25", *SCENES["street"][2][1:]])
+SCENES["evening"] = (SCENES["street"][0], [], ["time_of_day=19.1", *SCENES["street"][2][1:]])
 RUNNING = ("court", "land", "street", "world", "dusk", "evening")               # there water runs, or wind blows: a truth holds the clock where the film has it in this frame
 SIZE = "1280x720"
 FRAMES = range(55, 55 + eye.FRAMES_PER_SECOND)      # one second; the history is full by then
@@ -79,7 +79,7 @@ CLIPS = {
     "front": ((38.0, 1.6, -52.0, -97, 8), ("move", 0, 0, -0.02), 1.0, "street"),         # past house fronts, 4 m away: used walls (base/ages.h)
     "arcade": ((38.5, 1.6, -59.4, -81, 1), ("move", 0.0, 0, -0.012), 1.0, "street"),     # its mouth: daylight outside, lamps inside
     "lamps": ((32.2, 1.6, -10.1, 189, 1), ("move", 0.012, 0, 0), 1.0, "street"),         # a shop full of them, seen from the square
-    "home": ((38.0, 1.6, -52.0, -8, 3), ("move", 0, 0, -0.02), 1.0, "evening"),          # along the long street a little after six
+    "home": ((38.0, 1.6, -52.0, -8, 3), ("move", 0, 0, -0.02), 1.0, "evening"),          # along the long street a little after seven
     "late": ((38.5, 1.6, -59.4, -81, 1), ("move", 0.0, 0, -0.012), 1.0, "evening"),      # and past the arcade
     "hill": ((-57.0, 46.5, 1013.0, -6, -1), ("move", 0, 0, -0.0225), 1.0, "world"),       # the town a kilometre away, by day
     "arrival": ((39.8, 1.6, 150.0, 0, 2), ("move", 0, 0, -0.0225), 1.0, "dusk"),          # up to it at half past six, 110 m before the first houses

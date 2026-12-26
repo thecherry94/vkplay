@@ -1000,7 +1000,7 @@ RealtimeSettings ModelScene::wanted_realtime(bool lamps, UpscalerKind upscaler, 
     settings.moving_shadows = shadows_apart;
     if (!settings_.choose_lights || !lamps) settings.light_candidates = settings.later_candidates = 0;
     // Flames cannot be found by chance: no ray hits them. And the mean of many frames keeps to one way.
-    if (settings.lamps_by_chance == 1 && (!lamps || settings_.add_up || burns() || !(daylight_now(sky_, settings_) >= kOutshines * std::max(lights_.brightest, 1e-6f)))) settings.lamps_by_chance = 0;
+    if (settings.lamps_by_chance == 1 && (!lamps || settings_.add_up || (burns() && air_.flame_lamps > 0) || !(daylight_now(sky_, settings_) >= kOutshines * std::max(lights_.brightest, 1e-6f)))) settings.lamps_by_chance = 0;
     // The mean of many frames is to be exact. And Ray Reconstruction is told of
     // the mirror, not of what stands in it; with less noise than it expects its
     // picture got worse (error 8.1 -> 9.4 of 255, 2026-12-22).

@@ -152,7 +152,7 @@ constexpr uint32_t kMaxLightCandidates = 32;   // MAX_LIGHT_CANDIDATES in lights
 constexpr float kNoticed = 1e-3f;
 // And where daylight on the ground is so many times what the brightest lamp glows with, what lies under the open sky may find lamps by chance
 // (RealtimeSettings::lamps_by_chance): a path that meets one there brings hardly more than one that meets a wall.
-constexpr float kOutshines = 60;
+constexpr float kOutshines = 30;
 constexpr float light_noticed(float daylight, float times = 1) { return times * kNoticed * daylight; }
 // book-end: noticed
 
