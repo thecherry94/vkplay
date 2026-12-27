@@ -96,23 +96,25 @@ The same command, with `--set fog=0.05`.
 **Late light on surfaces.** The light of these lamps is worked out for this very frame, and has nearly no noise in it. And yet the light of a car that drives past at 12 m/s lies two metres behind the car. It is not our light that is late, but the [network that removes the noise](../05-real-time/07-ray-reconstruction.md). It keeps what it has shown before, and mixes in
 what is new. That is how it gets calm, and it cannot know that this light needs no calming. Better light does not help: we gave it light without any noise, and it was as late.
 
-There is a door past it. The network takes a second picture, meant for things such as smoke, which it only enlarges and lays over its own. If alpha is 0 there, it is added. So the two lamps that are brightest at a surface can go that way, `--set lamps_apart=1`. What has bounced, and all other lamps, go the usual way.
+There is a door past it. The network takes a second picture, meant for things such as smoke, which it only enlarges and lays over its own. If alpha is 0 there, it is added. So the light of these lamps on what one sees can go that way, `--set lamps_apart=1`. What has bounced goes the usual way.
 
 | frames late | the usual way | past the denoiser |
 |---|---|---|
-| a car at 12 m/s | @@ | @@ |
-| a torch in the hand of somebody who walks | @@ | @@ |
-| 20 lamps that wander at 2 m/s | 12.5 | 2.8 |
+| a car at 12 m/s | 4.9 | 1.8 |
+| a torch in the hand of somebody who walks | 4.0 | 2.4 |
+| a beam in fog that turns | 4.5 | 1.3 |
 
-Whoever goes past the denoiser has to do without it. Two things are left to do by hand.
+Whoever goes past the denoiser has to do without it. So as little as possible may be left to chance.
 
-*The edge of soft shadows* is a matter of chance: one ray for each pixel ends at a random point of the ball. So the pixel asks 24 neighbours on the same surface, as far away as the edge is wide. How wide that is, it knows from whoever close by was in the shadow, and how far away the thing was that threw it. Nothing is remembered, so nothing is late. No edge is made sharper than about a
-pixel, because this picture is a quarter of the pixels, and is enlarged as it is: a harder edge would show steps.
+*How bright it is without shadows* we know. A surface looks at all eight lamps of its cell anyway, to choose from them. If it calculates in full what each of them brings, and adds that up, the sum has no noise at all.
 
-*From two lamps to three.* Say a lamp is second today and third tomorrow, because another one has overtaken it. Its light would leave one way and take the other from one frame to the next. The network shows new light late and old light for too long, so the place would flicker each time. Hence the border is soft. The closer the third lamp comes to the second, the more of the second one's light goes the usual way. Where they are as bright
-as each other, it all does, for both, and nothing happens when they change places.
+*How much of it is blocked* only rays can say. The two brightest lamps have one each, and one of the others is asked for all of them. Where nothing is in the way, no ray changes anything, and there is no noise either. What is left is the edge of soft shadows, where one ray for each pixel ends at a random point of the ball. There the pixel asks its neighbours on the same surface, as far away as the edge
+is wide. How wide that is, it knows from whoever close by was in the shadow, and how far away the thing was that threw it. It asks which *share* of the light is missing, not how much light there is, or the pattern of the ground would be blurred as well. And it asks for each colour by itself: where a red lamp is blocked and a blue one is not, the shadow is blue. Eight neighbours come first, and sixteen
+more only where those do not agree. Nothing is remembered, so nothing is late.
 
-What does the sharpness cost? The picture that is laid over has a quarter of the pixels, and the network adds nothing to it. While the light moves nobody sees that. When it rests, asphalt in the beam is a little coarser than next to it. That is why it is a switch.
+No edge is made sharper than about a pixel, because this picture is a quarter of the pixels, and is enlarged as it is: a harder edge would show steps.
+
+What does it cost? The network adds nothing to this picture. While the light moves nobody sees that. When it rests, asphalt in the beam is a little coarser than next to it. That is why it is a switch.
 
 ## In our code
 
@@ -172,6 +174,14 @@ everything after it had moved. The C++ side knew only the first. The validation 
 
 **Black stretches in a small picture.** A test on the card lacked 1.2 % of the light, and the same test on the processor nothing. The difference sat in two upright stretches of the picture, at both edges of a tile 32 pixels wide, which were black in the first 255 frames. They were black only if triangles are drawn into the G-buffer, not if rays fill it, and only in pictures as small as this one. Why, we do not know yet. The lamps
 have nothing to do with it, though that is where we looked first. Comparing single frames, both ways, showed it at once.
+
+**A soft border that flickered.** In the first version only the two brightest lamps went past the denoiser. All others went the usual way. But then a lamp that is overtaken by another one changes its way, and the denoiser shows new light late, and old light for too long. We thought of that, and made the border soft: the closer the third lamp came to the second, the more of the second one's light went the
+usual way. A test with a lamp that swells and fades beside another one said that this was hardly better than a hard border. 6.7 % of the light flickered, 7.0 % with the hard one, and 2.3 % if everything goes the usual way. A single place showed why. Its light fell to 86 % and rose to 110 % each time the two changed places. The soft border itself moved light from the quick way to the slow one, and back. A border
+between two ways that take a different time flickers, however soft it is. Now there is none.
+
+**Purple shadows.** That version kept one number for each pixel, how much of the light gets here. With a red lamp and a blue one all shadows were a darker purple. The headlights of a car have the same colour, so no picture of ours had shown it. It came up when we read the code again because of the flicker.
+
+**A test that passed on yesterday's program.** After that change all tests were fine at the first try. Only the new deliberate mistake was not noticed, and it changed not a single bit. The build had been cut off half way: its messages went through `head -30`, which closes the pipe after thirty lines. All those good results belonged to the old shader. A mistake that must be noticed also checks whether one tests what one thinks.
 
 **The test was wrong, twice.** It said that rays to a ball end too close to its middle. The numbers were right, their sum was not: 200,000 numbers near 1, added up in 32 bits, lose what makes them differ from 1. And it said that the path tracer finds 5 % too much light at one place in sixty. There the only lamp had half set behind the surface. The test counted its middle, which was still up. The path tracer had counted the ball.
 
