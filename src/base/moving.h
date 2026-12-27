@@ -155,7 +155,7 @@ struct WaysRef {
     VkDeviceAddress first_way = 0;         // uint32_t per instance from first_moving on: where its vertices begin in `bent`
     uint32_t first_moving = UINT32_MAX;    // instances from this one on sway or move
     uint32_t first_traveller = UINT32_MAX; // and those from this one on leave their place
-    uint32_t turns = 0;                    // whose turn it was to be bent by the wind (Sway::turns)
+    uint32_t turns = 0;                    // which hands the wind has bent in this frame (Sway::turns)
     uint32_t unused = 0;
 };
 // Where `movement` lies in Model::instances, in bytes: first of those that sway, then of those that move.

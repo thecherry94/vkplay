@@ -27,9 +27,17 @@ public struct Seen {
     public float3 plane;                        // the triangle's own normal, on the viewer's side
     public bool front;
     public float2 uv_x, uv_y;                   // how much that changes to the next pixel right, and down,
-    public float3 at_x, at_y;                   //   on the plane of the triangle,
-    public float3 n_x, n_y;                     //   and how the normal turns
+    public float3 at_x, at_y;                   //   on the plane of the triangle
+    public float spread;                        // how much rougher it looks because its normal turns within the pixel: spread_within
 };
+// n_x, n_y: how the normal turns to the next pixel right, and down. Asked before the textures are read, since then one number has to be remembered meanwhile and not six (tools/measure/live.py): with
+// six the view rays took 0.90 instead of 0.65 ms in the open land, on an RTX 3080 (tests remembered_cs_traced_*).
+public float spread_within(FrameData* frame, float3 normal, float3 n_x, float3 n_y)
+{
+    if (!(frame.jitter.w > 0)) return 0;
+    const float turns = frame.jitter.w / max(length(normal), 1e-6);
+    return spread_added(n_x * turns, n_y * turns);
+}
 // What its textures show there, each filtered over the pixel.
 public struct Texels {
     public float4 base, metal_rough, normal, occlusion, emissive;
@@ -99,10 +107,7 @@ public GBufferTargets visible_surface(FrameData* frame, StoredInstance* object, 
         const float footprint = level_footprint(p.from_camera, 2 * length(view.down.xyz) / float(view.size.y));
         s.n = seen_normal(ringed(frame.rain, s.n, s.roughness, p.from_camera + view.camera.xyz, footprint), -normalize(p.from_camera), p.plane);
     }
-    if (frame.jitter.w > 0 && s.finish != kBare) {
-        const float turns = frame.jitter.w / max(length(p.normal), 1e-6);
-        s.roughness = spread_roughness(s.roughness, p.n_x * turns, p.n_y * turns);
-    }
+    if (s.finish != kBare) s.roughness = spread_by(s.roughness, p.spread);
     const float occlusion = 1 + m.params.z * (t.occlusion.r - 1);
     const float3 emissive = m.emissive_metallic.rgb * t.emissive.rgb;
 

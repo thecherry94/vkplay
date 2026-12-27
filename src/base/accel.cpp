@@ -182,7 +182,7 @@ bool Builder::make_bent()
         sizes.push_back(b.size);
         bent.triangles.push_back(static_cast<uint32_t>(total));
         bent.ages.push_back(kNeverBuilt);
-        bent.turns.push_back(plan.meshes[plan.meshes.size() - bent.blas.size() + bent.turns.size()].turn);
+        bent.hands.push_back(plan.meshes[plan.meshes.size() - bent.blas.size() + bent.hands.size()].hand);
     }
     if (!create_structures(gpu, sizes, VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, bent.memory, out.blas)) return false;
     const VkDeviceSize alignment = limits.minAccelerationStructureScratchOffsetAlignment;
@@ -528,7 +528,7 @@ bool accel_bend(SceneAccel& accel, VkCommandBuffer cmd, uint32_t every, std::spa
 {
     AccelBent& bent = accel.bent;
     if (bending.size() > bent.blas.size()) return safe("nobody knows which structures bend");
-    const auto [rests, builds] = accel_bend_work(bent.ages, bent.triangles, bent.turns, bending, turns, every);
+    const auto [rests, builds] = accel_bend_work(bent.ages, bent.triangles, bent.hands, bending, turns, every);
     if (!safe(accel_bend_problem(bent.ages, builds, bent.blas.size()))) return false;
     const VkAccelerationStructureKHR* structures = accel.blas.data() + (accel.blas.size() - bent.blas.size());
     const VkDeviceAddress scratch = bent.scratch.address;

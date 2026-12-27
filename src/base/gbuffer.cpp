@@ -4,6 +4,7 @@
 #include "base/log.h"
 #include "base/vk_util.h"
 
+#include <utility>
 #include <vector>
 
 namespace {
@@ -19,7 +20,7 @@ std::vector<const GpuImage*> color_images(const GBuffer& g)
     return images;
 }
 
-bool target_create(Gpu& gpu, VkExtent2D extent, VkFormat format, bool depth, GpuImage& out)
+bool target_create(Gpu& gpu, VkExtent2D extent, VkFormat format, bool depth, bool stored, GpuImage& out)
 {
     // Not every format we use must be drawable by the letter of the
     // specification; on desktop GPUs all of them are.
@@ -40,8 +41,18 @@ bool target_create(Gpu& gpu, VkExtent2D extent, VkFormat format, bool depth, Gpu
     if (depth) {
         desc.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
         desc.aspect = VK_IMAGE_ASPECT_DEPTH_BIT;
+    } else if (stored && format == VK_FORMAT_R8G8B8A8_SRGB) {
+        desc.raw = VK_FORMAT_R8G8B8A8_UNORM;
+    } else if (stored) {
+        desc.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
     }
     return image_create(gpu, desc, out);
+}
+
+constexpr VkFormat kStoredDepthFormat = VK_FORMAT_R32_SFLOAT;
+void use_depth(GBuffer& gbuffer, VkFormat format)
+{
+    if (gbuffer.depth.format != format) std::swap(gbuffer.depth, gbuffer.other_depth);
 }
 
 }   // namespace
@@ -79,28 +90,26 @@ Frustum frustum_from(const ViewRays& view)
     return {{side(down, -right), side(down, right), side(right, -down), side(right, down), plane(ahead, view.camera.w)}};
 }
 
-bool gbuffer_create(Gpu& gpu, VkExtent2D extent, GBuffer& out, bool moves)
+bool gbuffer_create(Gpu& gpu, VkExtent2D extent, GBuffer& out, bool moves, bool stored)
 {
-    return target_create(gpu, extent, kGBufferDepthFormat, true, out.depth) &&
-           target_create(gpu, extent, kGBufferColorFormats[1], false, out.base_metal) &&
-           target_create(gpu, extent, kGBufferColorFormats[2], false, out.normal) &&
-           target_create(gpu, extent, kGBufferColorFormats[3], false, out.geometric_normal) &&
-           target_create(gpu, extent, kGBufferColorFormats[4], false, out.rough_occlusion) &&
-           target_create(gpu, extent, kGBufferColorFormats[5], false, out.motion) &&
-           (!moves || target_create(gpu, extent, kGBufferColorFormats[6], false, out.moved));
+    const auto create = [&](VkFormat format, GpuImage& image) { return target_create(gpu, extent, format, format == kGBufferDepthFormat, stored, image); };
+    return create(kGBufferDepthFormat, out.depth) && create(kGBufferColorFormats[1], out.base_metal) && create(kGBufferColorFormats[2], out.normal) &&
+           create(kGBufferColorFormats[3], out.geometric_normal) && create(kGBufferColorFormats[4], out.rough_occlusion) && create(kGBufferColorFormats[5], out.motion) &&
+           (!moves || create(kGBufferColorFormats[6], out.moved)) && (!stored || create(kStoredDepthFormat, out.other_depth));
 }
 
 void gbuffer_destroy(Gpu& gpu, GBuffer& gbuffer)
 {
     for (GpuImage* image : {&gbuffer.depth, &gbuffer.base_metal, &gbuffer.normal, &gbuffer.geometric_normal,
-                            &gbuffer.rough_occlusion, &gbuffer.motion, &gbuffer.moved}) {
+                            &gbuffer.rough_occlusion, &gbuffer.motion, &gbuffer.moved, &gbuffer.other_depth}) {
         image_destroy(gpu, *image);
     }
 }
 
 // book-begin: begin
-void gbuffer_begin(VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hdr)
+void gbuffer_begin(VkCommandBuffer cmd, GBuffer& gbuffer, const GpuImage& hdr)
 {
+    use_depth(gbuffer, kGBufferDepthFormat);
     const VkPipelineStageFlags2 output = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
     // The previous frame's compute passes must have finished reading.
     image_barrier(cmd, gbuffer.depth.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
@@ -172,6 +181,47 @@ void gbuffer_end(VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hd
                   VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
 }
 // book-end: end
+
+// book-begin: stored
+void gbuffer_open(VkCommandBuffer cmd, GBuffer& gbuffer, const GpuImage& hdr)
+{
+    use_depth(gbuffer, kStoredDepthFormat);
+    // As in gbuffer_begin: whoever read them in the last frame must be done. What was in them is forgotten.
+    constexpr VkPipelineStageFlags2 kReaders = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+    const auto open = [&](const GpuImage& image) {
+        image_barrier(cmd, image.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, kReaders, 0, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+    };
+    open(gbuffer.depth), open(hdr);
+    for (const GpuImage* image : color_images(gbuffer)) open(*image);
+}
+
+void gbuffer_close(VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hdr)
+{
+    constexpr VkPipelineStageFlags2 kCompute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+    const auto close = [&](const GpuImage& image) {
+        image_barrier(cmd, image.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, kCompute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, kCompute, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    };
+    close(gbuffer.depth);
+    for (const GpuImage* image : color_images(gbuffer)) close(*image);
+    image_barrier(cmd, hdr.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, kCompute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, kCompute, VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+    // book-begin: front-wait
+    // Nothing that follows reads its orders from a buffer, so this wait is not needed. But without it the paths, two passes later, take 1.93 instead of 1.75 ms in the open land, on an RTX 3080 with
+    // driver 620.70.06, and most of what a compute shader saves here is lost again. Why, the driver does not say. A wait for shaders alone changes nothing, one for everything does the same as this.
+    memory_barrier(cmd, kCompute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT, VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT);
+    // book-end: front-wait
+}
+
+void gbuffer_push_stored(VkCommandBuffer cmd, VkPipelineLayout layout, uint32_t set, const GBuffer& gbuffer, const GpuImage& hdr, uint32_t first, std::span<const VkWriteDescriptorSet> more)
+{
+    std::vector<const GpuImage*> images = color_images(gbuffer);
+    images.insert(images.begin(), {&gbuffer.depth, &hdr});
+    std::vector<VkDescriptorImageInfo> infos;
+    for (const GpuImage* image : images) infos.push_back({.imageView = image->raw ? image->raw : image->view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL});
+    std::vector<VkWriteDescriptorSet> writes(more.begin(), more.end());
+    for (uint32_t i = 0; i < infos.size(); ++i) writes.push_back(image_entry(first + i, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, infos[i]));
+    vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout, set, static_cast<uint32_t>(writes.size()), writes.data());
+}
+// book-end: stored
 
 bool gbuffer_set_layout_create(Gpu& gpu, VkDescriptorSetLayout& out,
                                std::span<const VkDescriptorSetLayoutBinding> more)

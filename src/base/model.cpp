@@ -173,7 +173,7 @@ std::vector<uint32_t> motion_flags(const ModelData& data)
     std::fill(flags.end() - static_cast<ptrdiff_t>(data.skinned.size()), flags.end(), uint32_t{kInstanceBends});
     for (const NodeData& node : data.nodes) {
         const MeshRange& mesh = data.meshes[node.mesh];
-        if (mesh.windy != Windy::No) std::fill_n(flags.begin() + node.first_instance, mesh.primitive_count, uint32_t{kInstanceBends});
+        if (bends(mesh.windy)) std::fill_n(flags.begin() + node.first_instance, mesh.primitive_count, uint32_t{kInstanceBends});
     }
     return flags;
 }

@@ -11,6 +11,7 @@ struct GpuImage {
     VkImage image = VK_NULL_HANDLE;
     VmaAllocation allocation = VK_NULL_HANDLE;
     VkImageView view = VK_NULL_HANDLE;   // the whole image, all mip levels
+    VkImageView raw = VK_NULL_HANDLE;    // of an sRGB image that a compute shader writes (ImageDesc::raw): the same bytes as plain numbers
     VkFormat format = VK_FORMAT_UNDEFINED;
     VkExtent2D extent = {};
     uint32_t mip_levels = 0;
@@ -22,6 +23,7 @@ struct ImageDesc {
     VkImageUsageFlags usage = 0;
     VkImageAspectFlags aspect = VK_IMAGE_ASPECT_COLOR_BIT;   // DEPTH for a depth buffer
     uint32_t mip_levels = 1;
+    VkFormat raw = VK_FORMAT_UNDEFINED;     // no shader can store into an sRGB image; through a view of this format it can, and does the encoding itself
     bool shared = false;             // the second queue fills it (beside.h)
 };
 

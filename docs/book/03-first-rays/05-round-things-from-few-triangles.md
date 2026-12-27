@@ -44,7 +44,7 @@ start never rises by more than the normals *differ* from corner to corner. A fla
 **Which side of the horizon.** A triangle that the sun stands behind sends no ray at all ([Shadows by ray](03-shadows-by-ray.md#the-details)). In the drawing the sun stands 3 degrees behind the middle triangle, and still that part of the ball should be lit: the blended normal there has the sun 4 degrees above its horizon. So on a round triangle the blended normal decides, down to where
 the sun stands 45 degrees behind.
 
-**Three limits.** Lifting is a repair for one fault, and everywhere else it does harm. We first lifted every ray of every surface, and this is what came of it (each time as it was, lifted, and with the limits):
+**Three limits.** Lifting is a repair for one fault, and everywhere else it does harm. We first lifted every ray of every surface, and this is what came of it (each time as it was, lifted, and with the limits; the pictures are from that first version, and the program can no longer draw the middle ones):
 
 {{figure: figures/03-round-wrong.png}}
 

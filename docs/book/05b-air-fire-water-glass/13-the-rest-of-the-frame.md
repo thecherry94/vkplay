@@ -43,7 +43,7 @@ itself. Its header says what must be done before and what after, and a test watc
 
 **The order matters, and we do not know why.** At first the same three ran side by side *before* the paths. They saved just as much there. But the paths
 became 0.15 to 0.23 ms slower, even with a barrier directly before them, and all in all nothing was gained. After the paths they harm
-nobody. Whatever it is that they leave behind, the passes that follow now do not mind.
+nobody. Whatever it is that they leave behind, the passes that follow now do not mind. (Later the G-buffer did the same to the paths, and there we found [a wait that helps](../07-large-worlds/01-a-town-out-of-one-street.md#what-went-wrong), if not the reason.)
 
 **What a queue cannot do side by side.** The structures for what moves are built by compute work, and the G-buffer is drawn by the rasterizer. Neither needs the other. We let
 them run without a barrier between them, in both orders, and gained nothing at all. NVIDIA explains it: on one queue, changing between

@@ -71,7 +71,7 @@ GBufferTargets surface_of(VsOut i, bool front, bool masked, bool moves = false, 
     t.occlusion = sample(m.textures.w, i.uv);
     t.emissive = sample(m.more.x, i.uv);
     const Seen p = {i.from_camera, i.normal, i.tangent, i.bitangent, i.uv, triangle_normal(i.from_camera), front,
-                    ddx(i.uv), ddy(i.uv), ddx(i.from_camera), ddy(i.from_camera), ddx(i.normal), ddy(i.normal)};
+                    ddx(i.uv), ddy(i.uv), ddx(i.from_camera), ddy(i.from_camera), spread_within(push.frame, i.normal, ddx(i.normal), ddy(i.normal))};
     if (push.frame.rain.wet > 0) t.smooth_around = textures[m.textures.y].SampleLevel(i.uv, level_around(p, m)).g;
     return visible_surface(push.frame, push.instance, push.number, m, p, t, moves, came, true, shows_age != 0);
 }

@@ -73,7 +73,7 @@ constexpr int kBreakFogBeginsAnew = 174;            // whenever the bloom comes 
 constexpr uint32_t kBreakDenoiserIgnoresCut = 66;
 // No picture need show these two, but validation does: view rays do not wait until the top level of this frame is built, and the picture is
 // put together before its light is there.
-constexpr uint32_t kBreakRaysTooEarly = 366, kBreakNobodyWaits = 341;
+constexpr uint32_t kBreakNobodyWaits = 341;
 
 // book-begin: sweep
 // --set sweep=1: another one of these every frame, each timed under its own
@@ -394,7 +394,7 @@ void ModelScene::guess_shaders(bool flames, bool in_one_piece)
     const ModelData& data = opening_->data;
     const bool moves = data.moving_instances + data.swaying_instances > 0, travels = data.travelling_instances > 0;
     const bool lamps = flames || std::ranges::any_of(data.instances, [&](const Instance& i) { return light_glows(data.materials[data.primitives[i.primitive].material]); });
-    PathScene scene = {.triangles = in_one_piece, .first_triangles = in_one_piece, .shared_triangles = compact_will_be_placed(data, settings_.share_triangles), .deforms = !data.skins.empty() || std::ranges::any_of(data.meshes, [](const MeshRange& m) { return m.windy != Windy::No; }),
+    PathScene scene = {.triangles = in_one_piece, .first_triangles = in_one_piece, .shared_triangles = compact_will_be_placed(data, settings_.share_triangles), .deforms = !data.skins.empty() || std::ranges::any_of(data.meshes, [](const MeshRange& m) { return ::bends(m.windy); }),
                        .clear = clear_, .leaves = leaves_, .panes = panes_, .moves = moves};
     scene.rain.wet = settings_.mistake == kBreakGuessesDry ? 0.0f : settings_.wet >= 0.0f ? settings_.wet : settings_.rain;
     scene.age = {.things = old_ ? 1u : 0u, .much = settings_.age};
@@ -490,7 +490,7 @@ bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
                          .format = kHdrFormat,
                          .usage = kGBufferHdrUsage | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT},
                         hdr_) &&
-           make_bloom_images(gpu) && make_tone_images(gpu) && make_fog_images(gpu) && gbuffer_create(gpu, extent, gbuffer_, moves()) && pathtracer_resize(gpu, extent, paths_) &&
+           make_bloom_images(gpu) && make_tone_images(gpu) && make_fog_images(gpu) && gbuffer_create(gpu, extent, gbuffer_, moves(), true) && pathtracer_resize(gpu, extent, paths_) &&
            realtime_paths_resize(gpu, asked_.realtime ? extent : VkExtent2D{}, realtime_, moves(), travels(), panes_) &&
            denoiser_resize(gpu, asked_.realtime && !asked_.sum && enlarging_.kind != UpscalerKind::RayReconstruction ? extent : VkExtent2D{}, denoiser_) &&
            moving_shadows_resize(gpu, asked_.realtime && !asked_.sum && travels() ? extent : VkExtent2D{}, shadows_);
@@ -665,9 +665,9 @@ VkAccelerationStructureKHR ModelScene::move_things(const SceneFrame& frame)
     // book-begin: bend
     // First the vertices, then the structures around them, then the top level.
     bool ok = true, changed = false, swayed = false;
+    const Onlooker onlooker = {.view = frustum_from(frame.view_proj), .place = frame.camera_position, .to_sun = settings_.sun_strength > 0 || in_day() || night_wanted(sky_, settings_) ? to_light(sky_, settings_) : glm::vec3(0)};
     if (deforms()) {
         // The reference bends everybody: it is what the others are compared with.
-        const Onlooker onlooker = {.view = frustum_from(frame.view_proj), .place = frame.camera_position, .to_sun = settings_.sun_strength > 0 || in_day() || night_wanted(sky_, settings_) ? to_light(sky_, settings_) : glm::vec3(0)};
         leave_unwatched(moving_, model_.draws, path_tracing() || settings_.bend_unseen ? nullptr : &onlooker, settings_.mistake);
         const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "skins");
         ok = skinning_record(*gpu_, skinning_, frame.cmd, frame.slot, moving_, model_, since_cut_ == 0, static_cast<uint32_t>(settings_.mistake), changed);
@@ -680,7 +680,7 @@ VkAccelerationStructureKHR ModelScene::move_things(const SceneFrame& frame)
         sway_record(sway_, model_.sway, frame.cmd,
                     {.instances = instances, .movement = instances + movement_offset(all), .list = accel_.turns[frame.slot].list.address,
                      .vertices = model_.vertices.address, .ways = skinning_ways_of_wind(skinning_, model_), .first_moving = moving_.first_instance - moving_.swaying},
-                    wind_of_scene(air_.particles.lines.wind, !model_.sway.jobs.empty(), settings_.wind ? settings_.breeze : 0.0f, static_cast<uint32_t>(settings_.mistake)), clock_, since_cut_ == 0, static_cast<uint32_t>(settings_.mistake), swayed);
+                    settings_.bend_unseen ? nullptr : &onlooker, wind_of_scene(air_.particles.lines.wind, model_.sway.land, settings_.wind ? settings_.breeze : 0.0f, static_cast<uint32_t>(settings_.mistake)), clock_, since_cut_ == 0, static_cast<uint32_t>(settings_.mistake), swayed);
         gpu_timer_end(frame.timers, frame.cmd, timer);
         if (swayed) ++moving_.version, realtime_.in_sum = 0;      // both means know one moment only
     }
@@ -884,18 +884,17 @@ void ModelScene::through_the_gbuffer(const ThisFrame& now)
 
     // book-begin: passes
     uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "gbuffer");
-    if (by_view_rays() && moves() && now.mistake != kBreakRaysTooEarly) gbuffer_rays_wait(frame.cmd);
-    gbuffer_begin(frame.cmd, gbuffer_, hdr_);
     if (by_view_rays()) {
-        gbuffer_rays_draw(gbuffer_rays_, frame.cmd, frame_data, scene, !sees_through_panes(now.picture));
+        gbuffer_rays_fill(gbuffer_rays_, frame.cmd, gbuffer_, hdr_, frame_data, scene, !sees_through_panes(now.picture));
         if (frame.index == 0) log_info("view rays look for the surfaces of {} objects", model_.draws.size());
     } else {
+        gbuffer_begin(frame.cmd, gbuffer_, hdr_);
         drawn_ = raster_draw(raster_, frame.cmd, frame_data, frame.view_proj, {model_, moving_, skinning_, sway_, moves(), table_.sets[frame.slot]},
                              {settings_.culling, settings_.depth_first, !sees_through_panes(now.picture), now.mistake});
         if (frame.index == 0) log_info("drawing {} of {} objects", drawn_, model_.draws.size());
+        sky_motion_draw(sky_motion_, frame.cmd, frame_data + offsetof(FrameData, view), frame_data + offsetof(FrameData, motion));
+        gbuffer_end(frame.cmd, gbuffer_, hdr_);
     }
-    sky_motion_draw(sky_motion_, frame.cmd, frame_data + offsetof(FrameData, view), frame_data + offsetof(FrameData, motion));
-    gbuffer_end(frame.cmd, gbuffer_, hdr_);
     gpu_timer_end(frame.timers, frame.cmd, timer);
 
     if (enlarging_.kind == UpscalerKind::RayReconstruction) {

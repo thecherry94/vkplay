@@ -109,7 +109,7 @@ struct ModelSettings {
     float speed = 1.0f;         // --set animate: 0 = everything rests, 1 = as in the file
     bool glances = false;       // people look at the camera for a moment when it comes close
     bool make_way = false;      // and go round it when it stands in their way
-    bool bend_unseen = false;   // also those whom nobody can see (unwatched.h)
+    bool bend_unseen = false;   // also those whom nobody can see (unwatched.h), and far trees like near ones (wind_pace in sway.h)
     uint32_t refits = kRefits;  // between two builds of what bends; 0: never anew
 
     // Only before the scene is created: how it is made.
@@ -120,6 +120,7 @@ struct ModelSettings {
                                                // window each frame waits for them, so that pictures do not depend on a disk; 2: not even then, for measurements.
                                                // kStreamIfLarge: like 1 in a window, if all together would take more than kWorthStreaming
     int texture_memory = 512;                  // MiB that they may take then
+    bool blades_bend = false;                  // the wind bends grass blade by blade, where the file says so; otherwise squares of it lean and tremble (sway.h)
     bool round = true;                         // the sun sees round things of few triangles as round (roundness.h)
     bool people = false;                       // whoever people.txt beside the model puts into the streets
     uint32_t copies = 1;                       // the model so many times beside each other

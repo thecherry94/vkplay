@@ -305,6 +305,7 @@ add_executable(test_sway tests/test_sway.cpp)
 target_link_libraries(test_sway PRIVATE vkplay_base)
 vkplay_shader_on_cpu(test_sway shaders/sway.slang cs_lean)
 vkplay_shader_on_cpu(test_sway shaders/bend.slang cs_bend)
+vkplay_shader_on_cpu(test_sway tests/ways_probe.slang cs_ways_probe)
 add_test(NAME sway COMMAND test_sway ${TEST_OUT}/runs/sway)
 
 add_executable(test_model_places tests/test_model_places.cpp)

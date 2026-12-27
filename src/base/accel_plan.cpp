@@ -134,7 +134,7 @@ bool accel_plan(const ModelData& data, AccelPlan& out)
     uint64_t moving_parts = 0, swaying_parts = 0;
     // Meshes that bend get the last numbers. Those bent by a skin come last anyway; those that wind bends are put aside.
     std::vector<AccelMesh> windy;
-    const std::vector<uint8_t> turns = wind_turns(data);
+    const std::vector<uint8_t> hands = wind_hands(data);
     std::vector<std::pair<size_t, uint32_t>> places_of_windy;           // object, number in `windy`
     for (const NodeData& node : data.nodes) {
         const MeshRange& range = data.meshes[node.mesh];
@@ -143,14 +143,14 @@ bool accel_plan(const ModelData& data, AccelPlan& out)
         // Something that moves is flat for a moment at most, and is left out then.
         const bool baked = !moves && !sways && needs_baking(node.world);
         uint32_t number = baked ? UINT32_MAX : shared[node.mesh];
-        if (range.windy != Windy::No) {
+        if (bends(range.windy)) {
             if (!sways || needs_baking(node.world)) {
                 log_error("acceleration structures: an object that wind bends does not lean in it, or is flat");
                 return false;
             }
             if (number == UINT32_MAX) {
                 number = shared[node.mesh] = static_cast<uint32_t>(windy.size());
-                windy.push_back({.turn = turns[node.mesh], .bends = true});
+                windy.push_back({.hand = hands[node.mesh], .bends = true});
                 for (uint32_t i = 0; i < range.primitive_count; ++i) if (!add_part(data, range.first_primitive + i, nullptr, out, windy.back())) return false;
             }
             places_of_windy.push_back({out.instances.size(), number});
@@ -414,14 +414,14 @@ std::vector<uint8_t> accel_choose_builds(std::span<const uint32_t> ages, std::sp
 // book-end: choose-builds
 
 // book-begin: bend-work
-BendWork accel_bend_work(std::span<const uint32_t> ages, std::span<const uint32_t> triangles, std::span<const uint8_t> turns, std::span<const Bending> bending, uint32_t turns_now, uint32_t every)
+BendWork accel_bend_work(std::span<const uint32_t> ages, std::span<const uint32_t> triangles, std::span<const uint8_t> hands, std::span<const Bending> bending, uint32_t turns_now, uint32_t every)
 {
     BendWork work = {.rests = std::vector<uint8_t>(ages.size()), .builds = {}};
     std::vector<uint32_t> old(ages.begin(), ages.end());
     for (size_t i = 0; i < ages.size(); ++i) {
         if (ages[i] == kNeverBuilt) continue;               // whatever else is true: there is nothing yet
-        const bool windy = turns[i] != 0;
-        work.rests[i] = windy ? (turns[i] & turns_now) == 0 : i < bending.size() && bending[i] == Bending::Stays;
+        const bool windy = hands[i] != 0;
+        work.rests[i] = windy ? (turns_now >> hands[i] & 1) == 0 : i < bending.size() && bending[i] == Bending::Stays;
         if (windy || work.rests[i]) old[i] = 0;             // does not wait to be built
     }
     work.builds = accel_choose_builds(old, triangles, every);
