@@ -243,6 +243,10 @@ SwayTables sway_tables(const ModelData& data, const PackedVertices& packed)
     for (const NodeData& node : data.nodes) {
         const MeshRange& mesh = data.meshes[node.mesh];
         if (!bends(mesh.windy)) continue;
+        if (node.reserved != 0) {               // for something that comes later (comings.h), and nobody knows where to: it may be close by at any time
+            t.bend_places.push_back({glm::vec3(-1e30f), glm::vec3(1e30f), hands[node.mesh]});
+            continue;
+        }
         BendPlace place = {glm::vec3(1e30f), glm::vec3(-1e30f), hands[node.mesh]};
         for (uint32_t i = 0; i < mesh.primitive_count; ++i) {
             const Primitive& p = data.primitives[mesh.first_primitive + i];

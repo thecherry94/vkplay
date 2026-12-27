@@ -334,6 +334,15 @@ if(Python3_Interpreter_FOUND)
     # What starts all these tests, one program on the graphics card at a time.
     add_test(NAME test_runner
         COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/run/test_run.py)
+    # Squares of 8 m and what the land is painted with give back as much light as a fine field, within three tenths in each colour. On bare earth they do not, and that must be noticed.
+    if(CMAKE_BUILD_TYPE STREQUAL "Release")
+        foreach(on "" "--earth")
+            string(REPLACE "--" "_catches_" suffix "${on}")
+            add_test(NAME land_gives_back_its_light${suffix} COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/measure/canopy.py --build ${CMAKE_RUNTIME_OUTPUT_DIRECTORY} --land ${CMAKE_BINARY_DIR}/land --kind tall --sizes 0 2 --samples 12 --check 0.3 ${on})
+            set_tests_properties(land_gives_back_its_light${suffix} PROPERTIES FIXTURES_REQUIRED land WORKING_DIRECTORY ${TEST_OUT}/runs/land PROCESSORS 6 TIMEOUT 300)
+        endforeach()
+        set_tests_properties(land_gives_back_its_light_catches_earth PROPERTIES WILL_FAIL TRUE)
+    endif()
     # Who is in the town's streets: written by a program, and never by hand.
     add_test(NAME people_town_is_what_is_written COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/people/street.py --check)
     # They take seconds, but over a minute where a container reads them from a Windows folder.

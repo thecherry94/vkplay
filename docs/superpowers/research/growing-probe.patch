@@ -1,0 +1,437 @@
+Grass that follows whoever walks (docs/superpowers/specs/2026-12-26-growing-design.md). A throwaway program, never merged. Fits commit 683ba80: git switch --detach 683ba80; git apply <this file>.
+VKPLAY_PROBE=1 make_land <dir> puts every fineness of every square into one open field (2: earth below it, 3: the picture from above as dark as the meadow; that one needs `pictures`). The camera: -272,-41.22,-430,90,-5.
+VKPLAY_RINGS=5,12,30,66,250 vkplay ... shows one of them at each place: where the first, second, third and fourth end, and the last. VKPLAY_RINGS_MOVE=-5,0,20.9 lets the rings travel (metres a second along x and z, from this second of the clock on)
+while the camera rests. VKPLAY_RINGS_BUILD=1 with --set refits=1 builds the top level every second time.
+Measured on the RTX 3080 on 2026-12-26.
+
+diff --git a/src/base/accel_plan.cpp b/src/base/accel_plan.cpp
+index 2743171..563bb2c 100644
+--- a/src/base/accel_plan.cpp
++++ b/src/base/accel_plan.cpp
+@@ -4,6 +4,7 @@
+ #include "base/sway.h"
+ 
+ #include <algorithm>
++#include <cstdlib>
+ #include <cmath>
+ #include <format>
+ 
+@@ -380,7 +381,8 @@ std::string accel_moving_problem(std::span<const AccelPlaced> now, std::span<con
+ // book-begin: may-refit
+ bool accel_may_refit(std::span<const AccelPlaced> now, std::span<const AccelPlaced> before, uint32_t age, uint32_t every)
+ {
+-    if (age == kNeverBuilt || (every > 0 && !now.empty() && age >= every) || now.size() != before.size()) return false;
++    static const bool probe = std::getenv("VKPLAY_RINGS_BUILD") != nullptr;            // PROBE: built anew although only squares have changed
++    if (age == kNeverBuilt || (every > 0 && (probe || !now.empty()) && age >= every) || now.size() != before.size()) return false;
+     for (size_t i = 0; i < now.size(); ++i) {
+         if ((now[i].accelerationStructureReference == 0) != (before[i].accelerationStructureReference == 0)) return false;
+     }
+diff --git a/src/base/shaders/sway.slang b/src/base/shaders/sway.slang
+index 0f3a289..d0fe533 100644
+--- a/src/base/shaders/sway.slang
++++ b/src/base/shaders/sway.slang
+@@ -10,7 +10,7 @@ struct SwayPlace {
+     float3 up;                      // the second column of its matrix, when there is no wind
+     uint parts;                     // so many instances, one for each material of its mesh,
+     uint instance, listed;          // from this one on; and its number in the list of the top level
+-    uint2 unused;
++    uint2 parents;                  // PROBE: where the squares of 4 and of 8 metres stand that this one is part of
+ };
+ // Deliberate mistakes (--set break=N). None changes what memory is read or written.
+ static const uint kNothingLeant = 530, kOwnClocks = 531, kFeetSlide = 532, kOldTree = 533, kNoDelay = 702, kHangsUpwards = 861;     // the others are in bend.slang
+@@ -24,7 +24,10 @@ struct LeanPush {
+     Wind wind;
+     float clock, clock_before;
+     uint count, first_moving;
+-    uint mistake;
++    uint mistake, unused;
++    float2 eye;
++    float4 rings;
++    float ends, pad;
+ };
+ [[vk::push_constant]] ConstantBuffer<LeanPush> push;
+ 
+@@ -36,6 +39,22 @@ float3 leaning(SwayPlace p, float2 lean)
+     return to * sqrt(dot(p.up, p.up) / max(dot(to, to), 1e-12));
+ }
+ 
++float to_eye(uint place) { return distance(float2(int2(int(place << 16) >> 16, int(place) >> 16)) / 16.0, push.eye); }
++// PROBE. Every place is shown exactly once: by the largest square that is whole and far enough away.
++bool is_shown(SwayPlace p)
++{
++    const int level = int(p.listed >> 28) - 1;
++    if (level < 0) return true;
++    const uint kNone = 0x80008000u;
++    const float own = distance(p.place, push.eye);
++    if (own > push.ends) return false;
++    if (level == 5) return own > push.rings.w;
++    if (p.parents.y != kNone && to_eye(p.parents.y) > push.rings.w) return false;
++    if (level == 4) return own > push.rings.z;
++    if (p.parents.x != kNone && to_eye(p.parents.x) > push.rings.z) return false;
++    return level == 6 || (level == 0 ? own <= push.rings.x : level == 1 ? own > push.rings.x && own <= push.rings.y : own > push.rings.y);
++}
++
+ [shader("compute")]
+ [numthreads(64, 1, 1)]
+ void cs_lean(uint3 id : SV_DispatchThreadID)
+@@ -47,7 +66,11 @@ void cs_lean(uint3 id : SV_DispatchThreadID)
+     const float3 now = leaning(p, p.sways * lean_at(push.wind, p.place, push.clock + own, p.ripples, stiff, hangs));
+     const float3 before = push.mistake == kNothingLeant ? now : leaning(p, p.sways * lean_at(push.wind, p.place, push.clock_before + own, p.ripples, stiff, hangs));
+     const float2 slides = push.mistake == kFeetSlide ? 0.5 * now.xz : float2(0);
+-    float4* listed = push.list + 4 * p.listed;
++    float4* listed = push.list + 4 * (p.listed & 0x0fffffffu);
++    if (p.listed >> 28 != 0) {
++        uint* word = (uint*)listed + 12;
++        *word = (*word & 0x00ffffffu) | (is_shown(p) ? 5u : 0u) << 24;
++    }
+     for (uint row = 0; row < 3; ++row) {
+         listed[row].y = push.mistake == kOldTree ? before[row] : now[row];
+         if (push.mistake == kFeetSlide && row != 1) listed[row].w = p.place[row / 2] + slides[row / 2];
+diff --git a/src/base/sway.cpp b/src/base/sway.cpp
+index e7456f0..f3490ec 100644
+--- a/src/base/sway.cpp
++++ b/src/base/sway.cpp
+@@ -7,10 +7,14 @@
+ #include "base/vk_util.h"
+ 
+ #include <algorithm>
++#include <array>
+ #include <cmath>
++#include <cstdio>
++#include <cstdlib>
+ #include <cstring>
+ #include <format>
+ #include <numeric>
++#include <set>
+ #include <utility>
+ 
+ namespace {
+@@ -137,6 +141,33 @@ SwayTables sway_tables(const ModelData& data, const PackedVertices& packed)
+                             .instance = node.first_instance,
+                             .listed = static_cast<uint32_t>(n)});
+     }
++    // PROBE: how fine each square is, and which larger ones stand for it. The larger ones are found by where they stand.
++    {
++        const auto key = [](glm::vec2 at) { return (static_cast<int64_t>(std::lround(at.x * 4)) << 32) ^ static_cast<uint32_t>(std::lround(at.y * 4)); };
++        std::set<int64_t> large[2];
++        const auto level = [&](const SwayPlace& p) { const std::string& name = data.nodes[p.listed].name; return name.starts_with("probe") && name.size() == 6 ? name[5] - '0' : -1; };
++        for (const SwayPlace& p : t.places) if (const int l = level(p); l == 4 || l == 5) large[l - 4].insert(key(p.place));
++        const auto packed_place = [](glm::vec2 at) { return (static_cast<uint32_t>(std::lround(at.x * 16)) & 0xffffu) | static_cast<uint32_t>(std::lround(at.y * 16)) << 16; };
++        size_t probes[8] = {}, without = 0;
++        for (SwayPlace& p : t.places) {
++            const int l = level(p);
++            if (l < 0) continue;
++            ++probes[l];
++            const glm::vec3 x = glm::vec3(data.nodes[p.listed].world[0]);
++            glm::vec2 rows(1, 0), side = glm::normalize(glm::vec2(x.x, x.z));
++            constexpr glm::vec2 kRows(0.90230f, 0.43110f);
++            if (std::abs(side.x) > 0.01f && std::abs(side.y) > 0.01f) rows = std::abs(glm::dot(side, kRows)) > 0.9f ? kRows : glm::vec2(-kRows.y, kRows.x);
++            const glm::vec2 over(-rows.y, rows.x), in(glm::dot(p.place, rows), glm::dot(p.place, over));
++            for (int k = 0; k < 2; ++k) {
++                const float size = k ? 8.0f : 4.0f;
++                const glm::vec2 c = (glm::floor(in / size) + 0.5f) * size, at = rows * c.x + over * c.y;
++                p.unused[k] = l < 4 + k && large[k].contains(key(at)) ? packed_place(at) : 0x80008000u;
++                if (l < 4 + k && p.unused[k] == 0x80008000u) ++without;
++            }
++            p.listed |= static_cast<uint32_t>(l + 1) << 28;
++        }
++        log_info("PROBE: {} {} {} | {} {} | {} squares, {} parents missing", probes[0], probes[1], probes[2] + probes[6], probes[4], probes[5], probes[6], without);
++    }
+     const std::vector<uint8_t> turns = wind_turns(data);
+     for (size_t m = 0; m < data.meshes.size(); ++m) {
+         const MeshRange& mesh = data.meshes[m];
+@@ -198,8 +229,9 @@ std::string sway_problem(const ModelData& data, const PackedVertices& packed, co
+     for (size_t i = 0; i < t.places.size(); ++i) {
+         const SwayPlace& p = t.places[i];
+         const auto bad = [&](const char* what) { return std::format("swaying object {}: {}", i, what); };
+-        if (p.listed >= data.nodes.size() || p.instance >= last) return bad("is not one that sways");
+-        const NodeData& node = data.nodes[p.listed];
++        const uint32_t listed = p.listed & 0x0fffffffu;
++        if (listed >= data.nodes.size() || p.instance >= last) return bad("is not one that sways");
++        const NodeData& node = data.nodes[listed];
+         if (node.first_instance != p.instance || p.parts != data.meshes[node.mesh].primitive_count) return bad("points at another object");
+         if (p.instance != next) return bad("is out of order");          // so none is changed twice, and none that stands still
+         next += p.parts;
+@@ -294,7 +326,8 @@ void sway_record(Sway& sway, const SwayTables& tables, VkCommandBuffer cmd, cons
+     if (sway.count == 0) return;
+     const float now = wind_clock(clock), before = fresh || !sway.started ? now : sway.clock;
+     // Without wind, or while the clock is held: once more for each frame slot, whose lists differ, and for each turn.
+-    const bool still = (wind.strength <= 0 || now == before) && wind.strength == sway.strength;
++    static const glm::vec3 moves = [] { glm::vec3 m(0); if (const char* text = std::getenv("VKPLAY_RINGS_MOVE")) std::sscanf(text, "%f,%f,%f", &m.x, &m.y, &m.z); return m; }();       // PROBE: the rings go on while the camera rests: x, z metres a second, from this clock on
++    const bool still = (wind.strength <= 0 || now == before) && wind.strength == sway.strength && moves == glm::vec3(0);
+     sway.strength = wind.strength;
+     sway.calm = still ? sway.calm + 1 : 0;
+     sway.clock = now;
+@@ -313,8 +346,13 @@ void sway_record(Sway& sway, const SwayTables& tables, VkCommandBuffer cmd, cons
+     constexpr VkAccessFlags2 kRead = VK_ACCESS_2_SHADER_STORAGE_READ_BIT, kWrite = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+     memory_barrier(cmd, kCompute | kDrawn | kBuild | kCopy, kWrite | VK_ACCESS_2_TRANSFER_WRITE_BIT, kCompute, kRead | kWrite);
+     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, sway.lean);
++    static const std::array<float, 5> rings = [] {
++        std::array<float, 5> r = {5, 12, 30, 66, 250};
++        if (const char* text = std::getenv("VKPLAY_RINGS")) std::sscanf(text, "%f,%f,%f,%f,%f", &r[0], &r[1], &r[2], &r[3], &r[4]);
++        return r;
++    }();
+     const LeanPush lean = {.places = sway.places.address, .instances = to.instances, .movement = to.movement, .list = to.list, .wind = wind, .clock = now, .clock_before = before,
+-                           .count = sway.count, .first_moving = to.first_moving, .mistake = mistake};
++                           .count = sway.count, .first_moving = to.first_moving, .mistake = mistake, .eye = to.eye + glm::vec2(moves.x, moves.y) * std::max(now - moves.z, 0.0f), .rings = {rings[0], rings[1], rings[2], rings[3]}, .ends = rings[4]};
+     vkCmdPushConstants(cmd, sway.lean_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(lean), &lean);
+     vkCmdDispatch(cmd, (sway.count + kSwayGroup - 1) / kSwayGroup, 1, 1);
+     if (sway.bend) vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, sway.bend);
+diff --git a/src/base/sway.h b/src/base/sway.h
+index 0b31338..9986282 100644
+--- a/src/base/sway.h
++++ b/src/base/sway.h
+@@ -66,6 +66,9 @@ struct LeanPush {                   // must match LeanPush in sway.slang
+     float clock = 0, clock_before = 0;
+     uint32_t count = 0, first_moving = 0;
+     uint32_t mistake = 0, unused = 0;
++    glm::vec2 eye = {};             // PROBE: only squares as fine as this distance asks for are shown
++    glm::vec4 rings = {};
++    float ends = 0, pad = 0;
+ };
+ struct BendPush {                   // must match Push in bend.slang
+     VkDeviceAddress rest = 0, vertices = 0, ways = 0;
+@@ -79,7 +82,7 @@ struct BendPush {                   // must match Push in bend.slang
+     float swing = 0;
+     uint32_t unused = 0;
+ };
+-static_assert(sizeof(LeanPush) == 72 && sizeof(BendPush) == 96);
++static_assert(sizeof(LeanPush) == 104 && sizeof(BendPush) == 96);
+ constexpr uint32_t kSwayGroup = 64; // places or vertices per workgroup; numthreads in both shaders
+ constexpr uint32_t kBendRestWords = 5;
+ 
+@@ -120,6 +123,7 @@ void sway_destroy(Gpu& gpu, Sway& sway);
+ struct SwayTargets {
+     VkDeviceAddress instances = 0, movement = 0, list = 0, vertices = 0, ways = 0;
+     uint32_t first_moving = 0;
++    glm::vec2 eye = {};             // PROBE
+ };
+ // Not while rendering, before structures are refitted and the top level is built. fresh: there is no last frame to compare with. `changed`: whether
+ // anything stands differently now; without wind nothing does, after a few frames.
+diff --git a/src/scenes/model/model_scene.cpp b/src/scenes/model/model_scene.cpp
+index 64d2e29..bbe01d6 100644
+--- a/src/scenes/model/model_scene.cpp
++++ b/src/scenes/model/model_scene.cpp
+@@ -599,7 +599,7 @@ VkAccelerationStructureKHR ModelScene::move_things(const SceneFrame& frame)
+         const VkDeviceAddress instances = model_.instances.address;
+         sway_record(sway_, model_.sway, frame.cmd,
+                     {.instances = instances, .movement = instances + movement_offset(all), .list = accel_.turns[frame.slot].list.address,
+-                     .vertices = model_.vertices.address, .ways = skinning_ways_of_wind(skinning_, model_), .first_moving = moving_.first_instance - moving_.swaying},
++                     .vertices = model_.vertices.address, .ways = skinning_ways_of_wind(skinning_, model_), .first_moving = moving_.first_instance - moving_.swaying, .eye = {frame.camera_position.x, frame.camera_position.z}},
+                     {.strength = settings_.wind ? settings_.breeze : 0.0f}, clock_, since_cut_ == 0, static_cast<uint32_t>(settings_.mistake), swayed);
+         gpu_timer_end(frame.timers, frame.cmd, timer);
+         if (swayed) ++moving_.version, realtime_.in_sum = 0;      // both means know one moment only
+diff --git a/tools/land/crops.cpp b/tools/land/crops.cpp
+index a99888d..0536a3f 100644
+--- a/tools/land/crops.cpp
++++ b/tools/land/crops.cpp
+@@ -6,6 +6,7 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <format>
+ #include <map>
+ #include <tuple>
+ 
+@@ -150,6 +151,7 @@ MeshData crop(Crop kind, float size, uint64_t seed, float density, vec2 gap)
+             break;
+         }
+     }
++    if (probing() && density > 0.1f && density < 0.5f && (kind == Crop::Wheat || kind == Crop::Barley)) for (Vertex& v : m.vertices) if (v.uv.y > 0.5f && v.uv.y < 0.99f) v.uv.y = 0.5f + 0.62f * (v.uv.y - 0.5f);        // PROBE: as dark as squares of one metre
+     if (density < 0.1f && kind != Crop::Mown && kind != Crop::Hay) for (Vertex& v : m.vertices) if (v.uv.y > 0.5f && v.uv.y < 0.99f) v.uv.y = 0.5f + 0.3f * (v.uv.y - 0.5f);        // stalks and ears, too, stand in each other's shade
+     return m;
+ }
+@@ -247,4 +249,49 @@ void crops()
+ }
+ // book-end: fields
+ 
++void probe_crops()
++{
++    ModelFile& f = file();
++    static constexpr float kDensity[] = {1, 0.30f, 0.075f}, sizes[] = {1, 4, 8};
++    std::map<std::tuple<int, int, int, int>, int> made;
++    for (const bool turned_rows : {false, true}) {
++        const vec2 rows = turned_rows ? vec2(-kRowsRun.y, kRowsRun.x) : kRowsRun, over(-rows.y, rows.x);
++        const float yaw = glm::degrees(std::atan2(-rows.y, rows.x));
++        const auto grows = [&](vec2 at, float size) {
++            const float reach = 0.71f * size;
++            if (from_ways(at) <= kFieldsReach || wooded(at) > 0.05f || inside_meadow(at) > -3 || !clear_of_houses(at, size > 1 ? reach : 0.5f)) return false;
++            const Acre acre = field_at(at);
++            return acre.crop != Crop::Meadow && acre.crop != Crop::Maize && acre.crosses == turned_rows && acre.edge > (size > 1 ? 1.2f + 1.1f * reach : 1.2f);
++        };
++        const auto grow = [&](int d, vec2 in) {
++            const vec2 at = rows * in.x + over * in.y;
++            const Acre acre = field_at(at);
++            Rng dice(static_cast<uint64_t>((static_cast<int64_t>(std::lround(in.x * 2)) + 40000) * 100000 + static_cast<int64_t>(std::lround(in.y * 2)) + 40000) * 8 + static_cast<uint64_t>(d));
++            const float lane = in.y - 18 * std::round(in.y / 18);
++            const bool rows_of_corn = acre.crop == Crop::Wheat || acre.crop == Crop::Barley;
++            const int wheel = d == 0 && rows_of_corn ? (std::abs(std::abs(lane) - 0.5f) < 0.1f ? 1 : std::abs(std::abs(lane) - 1.5f) < 0.1f ? 2 : 0) : 0, which = wheel ? 0 : static_cast<int>(dice.next() % (d == 0 ? 3 : 2));
++            const vec2 gap = wheel == 1 ? vec2(0.16f, 0.5f) : wheel == 2 ? vec2(-0.5f, -0.24f) : vec2(0);
++            const auto [found, isnew] = made.try_emplace({static_cast<int>(acre.crop), d, wheel, which});
++            if (isnew) found->second = f.mesh("probe crop", {{"crops", crop(acre.crop, sizes[d], static_cast<uint64_t>(100 * static_cast<int>(acre.crop) + 10 * d + which + 40 * wheel), kDensity[d], gap)}});
++            const float half_turn = wheel ? (lane < 0 ? 180.0f : 0.0f) : 180.0f * static_cast<float>(dice.next() % 2);
++            stand(std::format("probe{}", d == 0 ? 6 : d + 3), found->second, on_slope(at, sizes[d], yaw + half_turn, rows_of_corn ? 0.96f + 0.12f * noise2(at / 14.0f, 0, 0, 215) : 1.0f), rows_of_corn ? 0.5f : 0.3f);
++        };
++        for (float v = -1600; v < 1600; v += 8) for (float u = -1600; u < 1600; u += 8) {
++            const vec2 low(u, v), in = low + 4.0f, middle = rows * in.x + over * in.y;
++            if (middle.x < -664 || middle.x > -40 || middle.y < -760 || middle.y > -100) continue;
++            const float away = from_probe(middle);
++            const bool whole = grows(middle, 8);
++            if (whole) grow(2, in);
++            if (whole && away > 100) continue;
++            for (int q = 0; q < 4; ++q) {
++                const vec2 four = low + 4.0f * vec2(q % 2, q / 2) + 2.0f;
++                const bool four_whole = grows(rows * four.x + over * four.y, 4);
++                if (four_whole) grow(1, four);
++                if (four_whole && away > 84) continue;
++                for (int n = 0; n < 16; ++n) if (const vec2 one = four - 2.0f + vec2(n % 4, n / 4) + 0.5f; grows(rows * one.x + over * one.y, 1)) grow(0, one);
++            }
++        }
++    }
++}
++
+ }   // namespace land
+diff --git a/tools/land/fields.cpp b/tools/land/fields.cpp
+index 680d05f..03647d0 100644
+--- a/tools/land/fields.cpp
++++ b/tools/land/fields.cpp
+@@ -4,6 +4,7 @@
+ #include "../paint.h"
+ 
+ #include <cmath>
++#include <cstdlib>
+ 
+ namespace land {
+ 
+@@ -52,6 +53,7 @@ vec3 field_color(vec2 at)
+         case Crop::Maize: c = glm::mix(vec3(0.150f, 0.120f, 0.078f), vec3(0.080f, 0.135f, 0.035f), 0.35f + 0.25f * large + 0.15f * std::sin(f.across * 2 * kPi / 0.75f)); break;
+         default: c = vec3(0.112f, 0.165f, 0.048f); break;
+     }
++    if (probing() && std::getenv("VKPLAY_PROBE")[0] == '3' && f.crop == Crop::Meadow) c *= vec3(0.40f, 0.39f, 0.22f);        // PROBE: as dark as the meadow that grows on it, seen from above
+     c *= light * (1 + 0.22f * large + 0.20f * fine);
+     return glm::mix(c, vec3(0.120f, 0.160f, 0.055f), ramp(3.5f, 1.5f, f.edge));     // a green strip between two fields
+ }
+diff --git a/tools/land/ground.cpp b/tools/land/ground.cpp
+index e1c1db6..689f5c6 100644
+--- a/tools/land/ground.cpp
++++ b/tools/land/ground.cpp
+@@ -6,6 +6,7 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <cstdlib>
+ 
+ namespace land {
+ 
+@@ -218,6 +219,7 @@ void grounds()
+     static constexpr Floor floors[] = {{"soil", 2}, {"near cover", 0}, {"far cover", 0}, {"cut grass", 2}, {"field soil", 3}};
+     const auto floor_of = [&](size_t i, size_t j) {
+         const vec2 mid((g.xs[i] + g.xs[i + 1]) / 2, (g.zs[j] + g.zs[j + 1]) / 2);
++        if (probing() && std::getenv("VKPLAY_PROBE")[0] == '2' && from_probe(mid) < 330 && wooded(mid) < 0.05f) return field_at(mid).crop == Crop::Meadow ? 0 : 4;      // PROBE: earth below what grows, not the picture from above
+         if (std::max({std::abs(g.xs[i]), std::abs(g.xs[i + 1]), std::abs(g.zs[j]), std::abs(g.zs[j + 1])}) > kNearCover / 2 && from_ways(mid) > kFieldsReach) return 2;
+         if (std::abs(mid.x) < 25.6f && mid.y > -262 && mid.y < 130) return 0;
+         if (inside_meadow(mid) > 2) return from_ways(mid) < 66 ? 0 : 1;
+diff --git a/tools/land/land.h b/tools/land/land.h
+index c2062cd..ee6d5e7 100644
+--- a/tools/land/land.h
++++ b/tools/land/land.h
+@@ -15,6 +15,7 @@
+ #include <glm/gtc/constants.hpp>
+ 
+ #include <filesystem>
++#include <algorithm>
+ #include <functional>
+ #include <string>
+ #include <vector>
+@@ -199,6 +200,12 @@ std::vector<vec2> smooth(const std::vector<vec2>& points);
+ 
+ void meadow();                              // places.cpp
+ int short_grass(uint64_t any);              // a square metre of it, one of a few
++// PROBE (what grows follows whoever walks): every fineness of one open field at once, as nodes "probe0" to "probe5"; the wind's pass shows one of them at each place.
++inline constexpr vec2 kProbeFrom(-140, -430), kProbeTo(-330, -430);        // the way through it
++inline float from_probe(vec2 at) { return glm::distance(at, vec2(std::clamp(at.x, kProbeTo.x, kProbeFrom.x), kProbeFrom.y)); }
++bool probing();
++void probe_meadow();
++void probe_crops();
+ void crops();                               // crops.cpp: fields beside the ways
+ Place on_slope(vec2 at, float size, float turn, float tall, vec2 lean = {});      // of a flat square laid on the ground: feet follow it, plants stay upright
+ void rocks();
+diff --git a/tools/land/main.cpp b/tools/land/main.cpp
+index e504dbe..b1a128b 100644
+--- a/tools/land/main.cpp
++++ b/tools/land/main.cpp
+@@ -31,6 +31,7 @@ bool make(const fs::path& dir, bool world = false)
+     land::meadow();
+     land::crops();
+     land::track();
++    if (land::probing()) land::probe_meadow(), land::probe_crops();
+     land::all_stand();
+     const ModelFile& f = land::file();
+     std::printf("%zu triangles stored, %zu shown; %d meshes, %d objects\n", f.triangles_stored, f.triangles_shown, f.mesh_count, f.node_count);
+diff --git a/tools/land/places.cpp b/tools/land/places.cpp
+index 33830c6..218a160 100644
+--- a/tools/land/places.cpp
++++ b/tools/land/places.cpp
+@@ -7,6 +7,7 @@
+ #include <algorithm>
+ #include <cmath>
+ #include <cstdio>
++#include <cstdlib>
+ #include <format>
+ #include <fstream>
+ #include <initializer_list>
+@@ -250,6 +251,54 @@ void meadow()
+ }
+ // book-end: meadow
+ 
++bool probing() { static const bool is = std::getenv("VKPLAY_PROBE") != nullptr; return is; }
++static Rng dice_of(vec2 at, int d) { return Rng(static_cast<uint64_t>((static_cast<int64_t>(std::lround(at.x * 2)) + 40000) * 100000 + static_cast<int64_t>(std::lround(at.y * 2)) + 40000) * 8 + static_cast<uint64_t>(d)); }
++void probe_meadow()
++{
++    ModelFile& f = file();
++    struct Fine { float size, density; Look look; int different; };
++    static constexpr Fine fines[] = {{1, 1, Look::Close, 3}, {1, 1, Look::Near, 3}, {1, 0.55f, Look::Near, 2}, {2, 0.36f, Look::Far, 2}, {4, 0.30f, Look::Far, 2}, {8, 0.075f, Look::Far, 1}};
++    std::vector<int> made[6][6];
++    for (const int d : {0, 1, 2, 4, 5}) for (int k = 0; k < 6; ++k) for (int i = 0; i < fines[d].different; ++i) {
++        std::vector<Part> parts;
++        sward(parts, static_cast<Sward>(k), fines[d].size, static_cast<uint64_t>(1000 * d + 100 * k + i), fines[d].density, fines[d].look);
++        made[d][k].push_back(f.mesh("probe meadow", parts));
++        if (d <= 2) f.bends_in_wind(made[d][k].back(), 1);
++    }
++    const auto grows = [](vec2 at, float size) {
++        if (from_ways(at) <= kFieldsReach || wooded(at) > 0.05f || inside_meadow(at) > -3 || !clear_of_houses(at, 0.7f * size)) return false;
++        const Acre acre = field_at(at);
++        return acre.crop == Crop::Meadow ? acre.edge > 0.8f * size - 0.8f : size < 2 && acre.edge < 1.2f;
++    };
++    const auto grow = [&](int d, vec2 at) {
++        Rng dice = dice_of(at, d);
++        const auto [kind, rise] = growing(at, dice);
++        const std::vector<int>& of = made[d][static_cast<int>(kind)];
++        const float turn = 90.0f * static_cast<float>(dice.next() % 4);
++        stand(std::format("probe{}", d), of[dice.next() % of.size()], on_slope(at, fines[d].size, turn, tallness(at) * rise, leaning(at, kind)), kind == Sward::Dry ? 0.55f : 0.85f);
++    };
++    for (float z = -760; z < -100; z += 8) for (float x = -664; x < -40; x += 8) {
++        const vec2 low(x, z), middle = low + 4.0f;
++        const float away = from_probe(middle);
++        const bool whole = grows(middle, 8);
++        if (whole) grow(5, middle);
++        if (whole && away > 100) continue;
++        for (int j = 0; j < 2; ++j) for (int i = 0; i < 2; ++i) {
++            const vec2 four = low + 4.0f * vec2(i, j) + 2.0f;
++            const bool four_whole = grows(four, 4);
++            if (four_whole) grow(4, four);
++            if (four_whole && away > 84) continue;
++            for (int n = 0; n < 16; ++n) {
++                const vec2 one = four - 2.0f + vec2(n % 4, n / 4) + 0.5f;
++                if (!grows(one, 1)) continue;
++                const float near_by = from_probe(one);
++                if (near_by < 40) grow(0, one), grow(1, one);
++                grow(2, one);
++            }
++        }
++    }
++}
++
+ // A boulder: a ball from which planes have cut pieces, and frost the edges.
+ static MeshData boulder(uint64_t seed, int fine)
+ {

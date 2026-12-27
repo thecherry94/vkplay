@@ -5,6 +5,7 @@
 #include "base/camera.h"
 #include "base/camera_path.h"
 #include "base/display_image.h"
+#include "base/frame_stamps.h"
 #include "base/gpu.h"
 #include "base/headless.h"
 #include "base/image_io.h"
@@ -605,13 +606,16 @@ bool run_benchmark(App& app)
         if (index > Benchmark::kWarmupFrames) benchmark.clock.push_back(std::chrono::duration<double, std::milli>(begin - last).count());
         last = begin;
         if (gpu_timers_begin_frame(app.timers, cmd, slot)) benchmark_add(benchmark, app.timers.results);
+        frame_stamp("reading the card's times");
         follow_path(app, slot, index);
         const bool ui_on = prepare_ui(app, dt);
         record_frame(app, cmd, slot, index, dt, ui_on);
         app.scene_time += dt;
         if (index >= Benchmark::kWarmupFrames) at_work += Clock::now() - begin;
         vmaSetCurrentFrameIndex(app.gpu.allocator, static_cast<uint32_t>(index));       // or it would remember older numbers for a while
+        frame_stamp("recording");
         benchmark.memory.push_back(static_cast<double>(gpu_memory(app.gpu).taken) / (1024.0 * 1024.0));
+        frame_stamp("asking for the card's memory");
     });
     if (!ok || app.failed) return false;
     const std::chrono::duration<double, std::milli> elapsed = Clock::now() - start;

@@ -12,7 +12,6 @@
 
 struct Summary {
     double median = 0.0;
-    double mean = 0.0;  // of work that is not done in every frame the median says nothing
     double p95 = 0.0;   // 95 of 100 samples are no larger than this
     double min = 0.0, max = 0.0;
     size_t max_at = 0;  // which sample was the largest: does it happen in the same frame every time?

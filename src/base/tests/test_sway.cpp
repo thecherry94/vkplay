@@ -688,6 +688,16 @@ static void test_tables()
         // Where it stands: at four places, each with room for the wind.
         CHECK(t.bend_places.size() == 4);
         for (const BendPlace& p : t.bend_places) CHECK(p.hand == 1 && p.max.y - p.min.y > 1.5f * sway_reach(0.5f, 0));
+        // Places kept for what comes later may be anywhere: whoever looks from far away has to expect it close by.
+        ModelData more = m;
+        for (int i = 0; i < 2; ++i) more.nodes.push_back({.mesh = 0, .sways = 1, .name = "reserved", .reserved = 1});
+        model_moving_last(more);
+        Sway sway;
+        const Onlooker far_off = {.view = frustum_from(glm::perspective(1.0f, 1.8f, 0.1f, 1000.0f)), .place = {5000, 2, 5000}};
+        sway_choose(sway, t, &far_off, 1, 3, false, true);
+        CHECK(sway.hands[1].share == 0);
+        sway_choose(sway, sway_tables(more, packed), &far_off, 1, 3, false, true);
+        CHECK(sway.hands[1].share == 1);
     }
     const auto refused = [&](const auto& harm, const char* why) {
         SwayTables lies = t;

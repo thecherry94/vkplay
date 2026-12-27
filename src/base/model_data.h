@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <vector>
 
 // Texture coordinates sit in the gaps so that the shader can read this as
@@ -130,6 +131,8 @@ struct UncompressedTexture {
     std::string key;                       // its name in the cache
 };
 
+struct GrowthMap;                       // growth_map.h
+
 struct ModelData {
     std::vector<ModelVertex> vertices;
     std::vector<uint32_t> indices;
@@ -152,6 +155,7 @@ struct ModelData {
     std::vector<SkinWeights> weights;      // of each of these
     uint32_t zero_area_triangles = 0;      // kept, but useless; in the meshes, not counted per placement
     std::vector<UncompressedTexture> uncompressed;      // see PictureSettings::impatient
+    std::shared_ptr<const GrowthMap> growth;            // what grows on it, if somebody has asked (growing.h); its meshes stand nowhere else
 };
 
 // What becomes of the pictures.
