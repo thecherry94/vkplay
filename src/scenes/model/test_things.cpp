@@ -25,7 +25,9 @@ void script()
     CHECK(s.events[0].who == "a" && s.events[0].what == What::Comes && s.events[0].mesh == "door cloth" && s.events[0].place == glm::vec3(1, 0, -3) && s.events[0].yaw == 90 && s.events[0].size == 2 &&
           s.events[0].sways == 0.5f && s.events[0].count == 1);
     CHECK(s.events[1].what == What::Moves && s.events[2].count == 25 && s.events[3].what == What::Goes);          // in the order of time
-    for (const char* bad : {"walk 1", "run", "run flies 3 crate", "run rests crate", "run rests 0 crate", "run rests 5", "run rests 1e9 crate", "at", "at x a goes", "at -1 a goes", "at 1", "at 1 a", "at 1 a sings",
+    CHECK(things_read("room 1000 500\nrun rests 10 *4\nat 1 car arrives a/car.gltf\nat 2 a comes car 1 2 3\nat 9 car leaves\n", s).empty() && s.room && s.room->vertices == 1000 && s.room->triangles == 500 && s.room->textures == 64);
+    CHECK(s.runs[0].parts == 4 && s.runs[0].meshes.empty() && s.events[0].what == What::Arrives && s.events[0].mesh == "a/car.gltf" && s.events[2].what == What::Leaves);
+    for (const char* bad : {"room", "room 5", "room 0 5", "room 5 5 -1", "room 5 5 1 1 0", "run rests 3 *", "run rests 3 *0", "run rests 3 *65", "run rests 3 *2 crate", "at 1 car arrives", "walk 1", "run", "run flies 3 crate", "run rests crate", "run rests 0 crate", "run rests 5", "run rests 1e9 crate", "at", "at x a goes", "at -1 a goes", "at 1", "at 1 a", "at 1 a sings",
                             "at 1 a comes crate", "at 1 a comes crate 1 2", "at 1 a comes crate 1 2 nan", "at 1 a comes crate 1 2 3 0 0", "at 1 a moves 1 2", "at 1 a comes crate 1 2 1e30"}) {
         const std::string why = things_read(std::string("run rests 1 crate\n") + bad, s);
         if (!why.starts_with("line 2: ")) std::printf("  '%s': '%s'\n", bad, why.c_str());
@@ -67,6 +69,14 @@ void places()
     CHECK(refused({{Kind::Rests, 5, {3}}}));                 // glass
     CHECK(refused({{Kind::Rests, 5, {4}}}) && !refused({{Kind::Sways, 5, {4}}}));
     CHECK(refused({{Kind::Moves, 5, {0}}, {Kind::Rests, 5, {9}}}) && refused({{Kind::Rests, kMostPlaces, {0}}}));
+    CHECK(refused({{Kind::Rests, 5, {}, kMostParts + 1}}) && refused({{Kind::Rests, 0, {}, 3}}) && refused({{Kind::Rests, 5, {}, 3}, {Kind::Rests, 5, {9}}}));
+    {
+        // Places for what arrives: a mesh of as many parts stands in for it, and shows nothing that is there.
+        ModelData m = some_meshes();
+        CHECK(comings_reserve(m, std::vector<ComingWish>{{Kind::Rests, 5, {}, 3}, {Kind::Sways, 2, {}, 1}}).empty());
+        CHECK(m.meshes.size() == 7 && m.meshes[5].primitive_count == 3 && m.meshes[6].primitive_count == 1 && m.nodes.size() == 9 && m.instances.size() == 3 + 15 + 2 && m.nodes[2].mesh == 5);
+        CHECK(meshes_reserve(m, {.vertices = 100, .triangles = 50}).empty() && m.room.indices == 150 && m.room.attributes == 400 && !meshes_reserve(m, {}).empty() && !meshes_reserve(m, {.vertices = 1, .triangles = 1, .textures = 5000}).empty());
+    }
 
     ModelData m = some_meshes();
     const std::vector<ComingWish> wishes = {{Kind::Moves, 3, {0}}, {Kind::Rests, 5, {0, 1}}, {Kind::Sways, 4, {4}}, {Kind::Rests, 2, {2}}};

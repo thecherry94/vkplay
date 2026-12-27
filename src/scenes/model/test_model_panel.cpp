@@ -56,7 +56,7 @@ int main()
                     expect(!has("not in the table"), "a slider without limits", where);
                     expect(has("exposure") && has("fog height") && has("bloom width") && has("areas alike") && has("white balance"), "what is always of use is there", where);
                     expect(has("at most 0.40") == settings.tone_by_sun && has("0.40") && has("now 0.16"), "the slider says whether it is a limit, and what holds now", where);
-                    expect(has("surfaces per path") == (renderer == 2) && has("bounces") == (renderer == 1) && has("draw depth first") == (renderer != 1), "each renderer has its own", where);
+                    expect(has("surfaces per path") == (renderer == 2) && has("small round mirrors") == (renderer == 2) && has("bounces") == (renderer == 1) && has("draw depth first") == (renderer != 1), "each renderer has its own", where);
                     expect(has("choose lamps on purpose") == (all && renderer != 0) && has("fire and sparks") == all && has("clock") == all && has("waves") == all,
                            "only what the scene has", where);
                     expect(has("17.25") == (hour > 0) && has("latitude") == (hour > 0), "the hour", where);

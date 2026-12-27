@@ -44,6 +44,7 @@ struct OnTriangle {
     float2 uv, uv_x, uv_y;      // the slopes with the bias for pictures that will be enlarged
     float3 at_x, at_y;
     float3 across;              // at right angles to it
+    float2 share_x, share_y;    // how the shares of the second and the third corner change
 };
 OnTriangle on_triangle(ViewRays view, float3 ray, float3 corners[3], float2 uvs[3], float2 bary)     // corners: from the camera
 {
@@ -60,6 +61,8 @@ OnTriangle on_triangle(ViewRays view, float3 ray, float3 corners[3], float2 uvs[
     const float finer = push.frame.options.z == kFinestTexels ? 0 : exp2(push.frame.jitter.z);
     o.uv_x = (dot(cross(o.at_x, e2), o.across) * u1 + dot(cross(e1, o.at_x), o.across) * u2) * (to_shares * finer);
     o.uv_y = (dot(cross(o.at_y, e2), o.across) * u1 + dot(cross(e1, o.at_y), o.across) * u2) * (to_shares * finer);
+    o.share_x = float2(dot(cross(o.at_x, e2), o.across), dot(cross(e1, o.at_x), o.across)) * to_shares;
+    o.share_y = float2(dot(cross(o.at_y, e2), o.across), dot(cross(e1, o.at_y), o.across)) * to_shares;
     return o;
 }
 // book-end: slopes
@@ -130,7 +133,7 @@ GBufferTargets traced(ViewRays view, float3 ray, Hit hit, bool rained, out float
     StoredInstance* object = push.scene.instances + hit.instance;
     const Instance instance = load_instance(object);
     const float3 weights = float3(1 - hit.bary.x - hit.bary.y, hit.bary);
-    float3 corners[3];
+    float3 corners[3], normals[3];
     float2 uvs[3];
     Seen p = {};
     for (uint i = 0; i < 3; ++i) {
@@ -138,6 +141,7 @@ GBufferTargets traced(ViewRays view, float3 ray, Hit hit, bool rained, out float
         const TangentFrame f = tangent_frame(instance, v);
         corners[i] = corner_at(object, v.position_u.xyz);
         uvs[i] = float2(v.position_u.w, v.normal_v.w);
+        normals[i] = f.normal;
         p.normal += weights[i] * f.normal;
         p.tangent += weights[i] * f.tangent;
         p.bitangent += weights[i] * f.bitangent;
@@ -150,6 +154,8 @@ GBufferTargets traced(ViewRays view, float3 ray, Hit hit, bool rained, out float
     p.uv_y = o.uv_y;
     p.at_x = o.at_x;
     p.at_y = o.at_y;
+    p.n_x = o.share_x.x * (normals[1] - normals[0]) + o.share_x.y * (normals[2] - normals[0]);
+    p.n_y = o.share_y.x * (normals[1] - normals[0]) + o.share_y.y * (normals[2] - normals[0]);
     const float length2 = dot(o.across, o.across);
     p.plane = length2 > 0 ? o.across * ((dot(o.across, ray) > 0 ? -1 : 1) / sqrt(length2)) : -normalize(ray);
 

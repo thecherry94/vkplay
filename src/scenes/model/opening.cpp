@@ -72,8 +72,9 @@ bool opening_things(Opening& opening, const std::filesystem::path& script)
         if (problem.empty() && !things_wishes(opening.things, opening.data, wishes, opening.thing_meshes)) return false;
     }
     for (ComingWish& wish : growth_wishes(opening.data)) wishes.push_back(std::move(wish));
-    if (problem.empty() && wishes.empty()) return true;
+    if (problem.empty() && wishes.empty() && !opening.things.room) return true;
     if (problem.empty()) problem = comings_reserve(opening.data, wishes);
+    if (problem.empty() && opening.things.room) problem = meshes_reserve(opening.data, *opening.things.room);
     if (!problem.empty()) log_error("things: '{}': {}", path_text(script), problem);
     return problem.empty();
 }

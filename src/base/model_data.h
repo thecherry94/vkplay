@@ -131,6 +131,13 @@ struct UncompressedTexture {
     std::string key;                       // its name in the cache
 };
 
+// Of the tables on the card that hold meshes: how much of each something takes, or the first number of its own in each.
+struct ArrivalRoom {
+    uint32_t vertices = 0, attributes = 0;      // attributes: 32-bit words
+    uint32_t indices = 0, triangles = 0, materials = 0;
+    bool operator==(const ArrivalRoom&) const = default;
+};
+
 struct GrowthMap;                       // growth_map.h
 
 struct ModelData {
@@ -155,6 +162,7 @@ struct ModelData {
     std::vector<SkinWeights> weights;      // of each of these
     uint32_t zero_area_triangles = 0;      // kept, but useless; in the meshes, not counted per placement
     std::vector<UncompressedTexture> uncompressed;      // see PictureSettings::impatient
+    ArrivalRoom room;                      // to be left free in the tables, for meshes that arrive while the scene runs (meshes.h)
     std::shared_ptr<const GrowthMap> growth;            // what grows on it, if somebody has asked (growing.h); its meshes stand nowhere else
 };
 

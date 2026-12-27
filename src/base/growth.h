@@ -10,7 +10,7 @@
 // Deliberate mistakes (--set break=N).
 constexpr int kBreakGrowsTwice = 911;       // a large square stays when it is divided
 constexpr int kBreakOverRoads = 912;        // large squares ask only what grows in their middle
-constexpr int kBreakOtherBlades = 913;      // which blades stand there depends on how one got there
+constexpr int kBreakOtherBlades = 919;      // which blades stand there depends on how one got there
 constexpr int kBreakGrowsLevel = 914;       // feet do not follow the ground
 
 // How far the squares of each size reach, in metres from whoever looks. The first and the second end where the change to the next one is not seen (docs/book, "What grows follows whoever walks").

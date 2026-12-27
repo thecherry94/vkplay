@@ -183,6 +183,18 @@ std::vector<uint32_t> leaf_corners(const ModelData& data, const Primitive& p)
 }
 // book-end: leaf-corners
 
+float sway_ripples(const ModelData& data, const MeshRange& mesh, float sways)
+{
+    // Waves in the grass are three metres long. What is larger than that takes their mean, which is none.
+    float wide = 0, high = 0;
+    for (uint32_t i = 0; i < mesh.primitive_count; ++i) {
+        const Primitive& p = data.primitives[mesh.first_primitive + i];
+        wide = std::max(wide, p.max.x - p.min.x), high = std::max(high, p.max.y);
+    }
+    const bool grass = high < 2.5f && sways > 0.2f;
+    return grass ? std::clamp(1.3f - wide / 6.0f, 0.02f, 1.0f) : 0.0f;
+}
+
 SwayTables sway_tables(const ModelData& data, const PackedVertices& packed)
 {
     SwayTables t;
@@ -192,16 +204,9 @@ SwayTables sway_tables(const ModelData& data, const PackedVertices& packed)
         const MeshRange& mesh = data.meshes[node.mesh];
         ++times[node.mesh];
         if (node.sways <= 0) continue;
-        // Waves in the grass are three metres long. What is larger than that takes their mean, which is none.
-        float wide = 0, high = 0;
-        for (uint32_t i = 0; i < mesh.primitive_count; ++i) {
-            const Primitive& p = data.primitives[mesh.first_primitive + i];
-            wide = std::max(wide, p.max.x - p.min.x), high = std::max(high, p.max.y);
-        }
-        const bool grass = high < 2.5f && node.sways > 0.2f;
         t.places.push_back({.place = {node.world[3].x, node.world[3].z},
                             .sways = node.sways,
-                            .ripples = grass ? std::clamp(1.3f - wide / 6.0f, 0.02f, 1.0f) : 0.0f,
+                            .ripples = sway_ripples(data, mesh, node.sways),
                             .up = glm::vec3(node.world[1]),
                             .parts = mesh.primitive_count,
                             .instance = node.first_instance,

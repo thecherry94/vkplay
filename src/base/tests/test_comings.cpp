@@ -1,8 +1,10 @@
-// Places that are given out and come back, by the rules and then by chance; and changes that are collected.
+// Places and room that are given out and come back, by the rules and then by chance; and changes that are collected.
 #include "base/comings_plan.h"
+#include "base/room.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <algorithm>
 #include <cstdio>
 #include <random>
 #include <set>
@@ -122,12 +124,59 @@ void changes()
     CHECK(d.in_a_row() == 0);
 }
 
+void room()
+{
+    Room r(100, 50);
+    CHECK(r.left() == 50 && r.largest() == 50 && !r.take(0, 0) && !r.take(51, 0) && !Room().take(1, 0));
+    const auto a = r.take(20, 0), b = r.take(20, 0), c = r.take(10, 0);
+    CHECK(a == 100u && b == 120u && c == 140u && r.left() == 0 && !r.take(1, 0));
+    CHECK(r.give_back(120, 5) && !r.give_back(120, 5) && !r.give_back(121, 5) && !r.take(1, 7));        // it rests
+    CHECK(r.take(5, 8) == 120u && r.largest() == 15);
+    CHECK(r.give_back(100, 10) && r.give_back(120, 10) && r.take(41, 20) == std::nullopt && r.largest() == 40);       // three gaps became one
+    CHECK(r.take(40, 20) == 100u);
+
+    // By chance, held against a list of who has which number.
+    std::mt19937 random(9);
+    Room q(7, 1000);
+    std::vector<uint32_t> owner(1007, 0);                       // 0: free
+    std::vector<uint64_t> left(1007, 0);                        // when it was given back last
+    std::map<uint32_t, uint32_t> there;
+    uint32_t next = 1;
+    for (uint64_t frame = kPlaceRests; frame < 60'000; ++frame) {
+        if (random() % 2) {
+            const uint32_t count = 1 + random() % 90;
+            const auto first = q.take(count, frame);
+            if (!first) {                                       // then there is really no gap that large
+                uint32_t gap = 0, most = 0;
+                for (uint32_t i = 7; i < 1007; ++i) most = std::max(most, gap = owner[i] == 0 && (left[i] == 0 || frame >= left[i] + kPlaceRests) ? gap + 1 : 0);
+                CHECK(most < count && most == q.largest());
+                continue;
+            }
+            CHECK(*first >= 7 && *first + count <= 1007);
+            for (uint32_t i = *first; i < *first + count; ++i) {
+                CHECK(owner[i] == 0 && (left[i] == 0 || frame >= left[i] + kPlaceRests));
+                owner[i] = next;
+            }
+            there[*first] = count;
+            ++next;
+        } else if (!there.empty()) {
+            const auto who = std::next(there.begin(), static_cast<ptrdiff_t>(random() % there.size()));
+            CHECK(q.give_back(who->first, frame));
+            for (uint32_t i = who->first; i < who->first + who->second; ++i) owner[i] = 0, left[i] = frame;
+            there.erase(who);
+        }
+    }
+    for (const auto& [first, count] : there) CHECK(q.give_back(first, 60'000));
+    CHECK(q.take(1000, 70'000) == 7u);                          // everything has come back, in one piece
+}
+
 }   // namespace
 
 int main()
 {
     places();
     changes();
+    room();
     std::printf(g_failures == 0 ? "whoever comes finds a place, and whoever goes leaves it\n" : "comings are WRONG\n");
     return g_failures == 0 ? 0 : 1;
 }

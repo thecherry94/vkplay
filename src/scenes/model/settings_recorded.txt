@@ -88,6 +88,7 @@ light_candidates            1        1        1        1        1        1      
 sweep                     yes      yes      yes      yes      yes       no      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes
 furnace                   yes      yes      yes      yes      yes       no      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes
 upscaler                    0        0        0        0        0        0        0        1        1        2        3        3        3        3        3        3        3
+shine_spread                0        0        0        0        0        0      0.3        1      1.7        2        2        2        2        2        2        2        2
 reflections                 0        0        0        0        0        0        0        1        1        2        2        2        2        2        2        2        2
 quality                     0        0        0        0        0        0        0        1        1        2        4        4        4        4        4        4        4
 render_lines                0        0        0        0        0        0        0        1        1        2        7       30      300     2000     4320     4320     4320

@@ -60,7 +60,7 @@ But whoever leaves the track stands on that sheet after a minute, and an engine 
 
 ## Checking it
 
-- `growth`: the choice of squares, on a made-up map with roads, fields and corn that lies askew. For some thousand spots around many places: is there exactly one square where something grows, and none where nothing does? Mistakes 911 to 914: a large square stays when it is divided; large ones ask only for their middle; which blades stand there depends on the way; feet do not follow the ground. And damaged files are refused.
+- `growth`: the choice of squares, on a made-up map with roads, fields and corn that lies askew. For some thousand spots around many places: is there exactly one square where something grows, and none where nothing does? Mistakes 911, 912, 914 and 919: a large square stays when it is divided; large ones ask only for their middle; feet do not follow the ground; which blades stand there depends on the way. And damaged files are refused.
 - `land_*`: `check_land` puts up all that the map says between the meadow and the hamlet, a square for each metre, and then asks what it always asked: is there a hole in the meadow, does grass stand in a stone, is a door overgrown?
 - `growing_gpu_*`: somebody walks through a small scene, and somebody else has stood at the end of that way from the start. Both pictures are the same, bit for bit. 915: what goes stays there; 916: whoever stays is taken for somebody else.
 - `grows_selftest_*`: a real window on a screen that nobody sees. The choosing is held up until five frames have asked for it in vain (917). No frame may have waited, and when somebody has stood still for a while, the squares are those that a run without a window has at that place. 918: the window waits after all.

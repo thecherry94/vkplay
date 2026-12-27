@@ -45,7 +45,7 @@ function Fits([string]$Person, [string[]]$MadeOf) {
 # One path per pixel, cleaned up and enlarged by Ray Reconstruction from 960x540 pixels, whatever the screen: a quarter of 1920x1080, a seventh of
 # 2560x1440. In blind tests nobody could tell either from more. Without DLSS the program takes our own denoiser and says so.
 # Areas come closer to each other by 0.4 at the most, by night by 0.5: the usual curve takes the more colour out of a lamp the brighter it is shown.
-$options = @("--set", "renderer=2", "--set", "upscaler=3", "--set", "render_lines=540", "--set", "local_tone=0.4", "--size", "1920x1080", "--on-foot")
+$options = @("--set", "renderer=2", "--set", "upscaler=3", "--set", "render_lines=540", "--set", "shine_spread=1", "--set", "local_tone=0.4", "--size", "1920x1080", "--on-foot")
 if ($Scene -eq "land") {
     # An afternoon in June. This scene is not in Git: it is made here, at first and whenever its program has changed.
     $folder = Join-Path $root "assets/made/land"

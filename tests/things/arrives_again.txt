@@ -1,0 +1,26 @@
+# At the end as in there.txt, but the same room has had others before: meshes come, leave, and what is no mesh at all is refused.
+room 26000 26000
+run moves 2 *2
+run rests 6 *8
+at 0 nothing arrives no_such_file.gltf
+at 0 rubbish arrives arrives.txt
+at 0 z comes nothing 0 0 0
+at 0 old arrives bicycle.gltf
+at 0 x comes old 0 0.02 1 0
+at 0 seat arrives stool.gltf
+at 0 y comes seat 0 0.02 2 0
+at 1 x goes
+at 1 y goes
+at 1 old leaves
+at 1 seat leaves
+at 1.5 puss arrives cat.gltf
+at 1.5 e comes puss 0.45 0.44 1.6 200
+at 2.2 e goes
+at 2.2 puss leaves
+at 2.7 bike arrives bicycle.gltf
+at 2.7 d comes bike -0.3 0.02 0.5 65
+at 2.7 barrel arrives drum.gltf
+at 2.7 a comes barrel -0.55 0.02 2.3 20 0.4
+at 2.7 b comes barrel 0.45 0.02 1.6 20
+at 2.7 stool arrives stool.gltf
+at 2.7 c comes stool 0.9 0.02 0.4 75 1.5
