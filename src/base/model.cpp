@@ -286,12 +286,20 @@ bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& o
     }
     const VkBufferUsageFlags shader = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
     const VkBufferUsageFlags geometry = shader | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
-    const auto upload = [&](const auto& items, VkBufferUsageFlags usage, GpuBuffer& buffer) {
-        return upload_buffer(uploader, usage, {reinterpret_cast<const uint8_t*>(items.data()), items.size() * sizeof(items[0])}, buffer);
+    const auto upload = [&](const auto& items, VkBufferUsageFlags usage, GpuBuffer& buffer, uint64_t room = 0) {
+        return upload_buffer(uploader, usage, {reinterpret_cast<const uint8_t*>(items.data()), items.size() * sizeof(items[0])}, buffer, room * sizeof(items[0]));
     };
-    ok = ok && upload(packed.words, geometry, out.vertices) &&
-         upload(data.indices, geometry | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, out.indices) &&
-         upload(materials, shader, out.materials) && upload(instances, shader, out.instances) &&
+    // Room behind what is there. A vertex is found at three times its number, whatever lies before it.
+    const auto first_vertex = static_cast<uint32_t>((packed.words.size() + kPositionWords - 1) / kPositionWords);
+    out.first_free = {.vertices = first_vertex, .attributes = (first_vertex + data.room.vertices) * kPositionWords, .indices = static_cast<uint32_t>(data.indices.size()), .materials = static_cast<uint32_t>(materials.size())};
+    const uint64_t more_words = data.room.vertices > 0 ? uint64_t{out.first_free.attributes} + data.room.attributes - packed.words.size() : 0;
+    if (ok && more_words + packed.words.size() > UINT32_MAX) {
+        log_error("the model is not uploaded: too much room is wanted for vertices");
+        ok = false;
+    }
+    ok = ok && upload(packed.words, geometry, out.vertices, more_words) &&
+         upload(data.indices, geometry | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, out.indices, data.room.indices) &&
+         upload(materials, shader, out.materials, data.room.materials) && upload(instances, shader, out.instances) &&
          (rest.empty() || upload(rest, shader, out.rest));
     ok = uploader_finish(uploader) && ok;   // in any case
     // book-end: upload

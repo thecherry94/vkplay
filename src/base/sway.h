@@ -97,6 +97,8 @@ struct SwayTables {
 constexpr uint32_t kNoWay = UINT32_MAX;
 std::vector<uint32_t> leaf_corners(const ModelData& data, const Primitive& leaves);
 SwayTables sway_tables(const ModelData& data, const PackedVertices& packed);
+// How much the waves in the grass move a thing of this mesh (SwayPlace::ripples).
+float sway_ripples(const ModelData& data, const MeshRange& mesh, float sways);
 // Says why the shaders must not be given these; empty = nothing found. Follows every number: only objects that
 // sway may be changed, each once, and only vertices of meshes that nothing else uses.
 std::string sway_problem(const ModelData& data, const PackedVertices& packed, const SwayTables& tables);
