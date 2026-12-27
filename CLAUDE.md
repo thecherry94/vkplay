@@ -845,7 +845,7 @@ RenderDoc is installed for frame inspection.
 
 From step 2 on, performance is checked the way images are: frame-time
 numbers for a fixed scene, size and camera, and a regression fails. `max_at` in the JSON is the frame of the slowest reading; a single slow one some seconds after
-the start is the heat of the RTX 3080 (see `dev.sh`, `heat`), not the code.
+the start is the heat of the RTX 3080 (see `dev.sh`, `heat`), not the code. So are pauses of 200 to 450 ms later on, spent in the driver with "0.0 at work" in the log: ask `clocks_event_reasons_counters.hw_thermal_slowdown` before looking for them in the code. Under load that card brakes itself from 1950 to 1665 MHz.
 Target on this laptop GPU: 1080p output with at least 60 frames per second,
 also with path-traced light (upscaling allowed). `src/base` is the
 engine in embryo: a capability enters it when a scene first needs it.
