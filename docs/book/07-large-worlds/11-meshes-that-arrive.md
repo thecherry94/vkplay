@@ -22,19 +22,17 @@ So a file has to be read, checked, compressed, brought to the card and built int
 
 **Large meshes.** The structure of 100,000 triangles is built beside the picture without a trace: 7.30 ms instead of 7.29 for the slowest frame in a hundred. Within the frame it was 7.71. With 500,000 triangles even the second queue leaves one, 7.98 ms. Nobody can interrupt a build. So a mesh with more than 100,000 triangles is halved where its triangles lie farthest apart, and its halves again, until each piece is small enough. The pieces lie side by side, their boxes hardly overlap, and rays do not mind. For whoever put it into the scene it is still one thing.
 
-**What it comes to.** The town in the open land, 2560x1440 with 540 lines rendered, RTX 3080. Twice a second a mesh arrives, and two seconds later it leaves again:
+**What it comes to.** The town in the open land with its table of triangles, 2560x1440 with 540 lines rendered, RTX 3080. A mesh arrives every half second by the clock, and leaves again a second later. Five runs of ten seconds of the scene each, 3000 frames for each line, in turns:
 
-| | median | 99 % |
-|---|---|---|
-| nothing arrives | 7.21 ms | 8.49 |
-| 4,900 triangles, three pictures of 1024 x 1024 | 7.29 | 8.57 |
-| 90,000 triangles | 7.33 | 8.51 |
-| 90,000 and three pictures | 7.38 | 8.56 |
-| 400,000 and three pictures | 7.44 | 8.64 |
+| | median | 99 % | slowest | 99 % by the clock |
+|---|---|---|---|---|
+| nothing arrives | 6.27 ms | 8.85 | 10.52 | 8.89 |
+| 90,000 triangles, three pictures of 1024 x 1024 | 6.43 | 8.61 | 9.18 | 8.72 |
+| 200,000 and three pictures | 6.52 | 8.59 | 9.39 | 8.77 |
 
-These are the times of the card. By the clock, 400,000 triangles did leave a trace at first: 10.4 ms instead of 8.5 for the slowest frame in a hundred. The threads that cut up the mesh took the processor's cores away from the one that draws. Since they step back behind it, it is 8.9 against 8.7.
+So the slowest frames in a hundred are not the fault of what arrives: two runs of five had a slower spell, without arrivals just as with them, and the other runs had 7.5 to 7.9 ms there. The middle frame takes 0.16 to 0.25 ms longer. The meshes also stand in the picture, and we have not taken that apart. In the frame itself the processor worked 0.8 ms at most for them.
 
-One thing is missing in this measurement. The room asked for was so large that the world had to do without its table of triangles, which may have 8,388,608 entries at most. So those entries were not copied, 96 bytes for each triangle. In a frame it is one MiB at most either way, but a mesh would take more frames to arrive.
+**Not more room than there is.** The table of triangles has 8,388,608 entries, and today's world leaves 968,094 of them. Whoever asks for more, or for so much that the table would no longer fit into the card's memory, gets no room at all, and the log says why in one sentence. The scene stays as it is. Before, it lost the table, and all its rays took the longer way.
 
 **Compacting.** How large a structure will be is not known beforehand, only how large it can be at most. So it is built in borrowed memory first, the card says how large it has become, and a copy without the gaps moves to where it stays. For the night lane that makes 37 MiB of 80. The next piece is built in the meantime.
 
@@ -69,6 +67,12 @@ And what a frame does for it:
 **With one** (tests `things_gpu_arrives_*`): drum, stool, bicycle and cat are cut out of the lane into files of their own. Then they arrive in the same lane, and the picture has to have the same bits as if the lane's own things had been put there. Once more with every mesh in pieces of at most 700 triangles, and once in room that others have used before, with two files in between that are no meshes at all.
 
 ## What went wrong
+
+**Ten milliseconds that nobody worked.** Now and then the part of a frame that looks after arriving meshes took 4 to 10 ms. Before looking for a repair we put finer stamps into it, with two clocks: the one on the wall, and the one that counts what the processor gave to this thread. With fourteen other programs at work, up to 3.2 ms went by in a step that had nothing to do, and the second clock said 0.00. The thread had been pushed off the processor. The same happened without a single arrival, 2.1 ms. On a quiet computer it was 1.4 ms at most, from a cold disk 0.6. So there was nothing to repair. We never saw the 10 ms again.
+
+**A measurement without the table.** For the first times in this chapter so much room was asked for that the world went without its table of triangles. One warning in the log said so, and nobody read it. The entries for the table, two thirds of what a mesh brings along, were never copied. Now such a wish is refused.
+
+**Twice a second, but whose second?** A measurement runs as fast as the card can, a scene's second takes 0.4 by the clock. Meshes were called for twice a second in the scene, five times by the clock, and sent away before they had been read. In one table of ours not a single one had arrived.
 
 **A test that was right by luck.** To compare two heaps of triangles we sorted them, and took two corners for the same if they were less than a tenth of a millimetre apart. That is no order: A can be like B and B like C, but A not like C, and then the result of sorting depends on where one begins. For a drum it went well. For a cat of 19,360 triangles it found 8758 in the wrong place, and every one of them was right.
 

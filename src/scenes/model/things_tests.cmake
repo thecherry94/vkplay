@@ -34,6 +34,14 @@ foreach(case few:0 masses:2)
     set_tests_properties(things_gpu_${name} PROPERTIES TIMEOUT 240)
 endforeach()
 
+# Too much room is refused with a sentence and costs the scene nothing, above all not its table of triangles.
+vkplay_run_test(things_gpu_too_much_room CODE 0 REGEX "no mesh will arrive in this scene: room for 8388000 triangles is wanted" WITHOUT "going on without the table"
+    ARGS ${things_lane} --set renderer=0 --set view_rays=1 --set share_triangles=1 --things ${things_scripts}/too_much_room.txt --screenshot ${TEST_OUT}/things_too_much_room.png)
+vkplay_run_test(things_gpu_no_room CODE 0 REGEX "triangles in one piece each" ARGS ${things_lane} --set renderer=0 --set view_rays=1 --set share_triangles=1 --screenshot ${TEST_OUT}/things_no_room.png)
+set_tests_properties(things_gpu_too_much_room things_gpu_no_room PROPERTIES FIXTURES_SETUP things_too_much_room TIMEOUT 240)
+add_test(NAME things_gpu_too_much_room_same COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/things_too_much_room.png ${TEST_OUT}/things_no_room.png)
+set_tests_properties(things_gpu_too_much_room_same PROPERTIES FIXTURES_REQUIRED things_too_much_room)
+
 # Both of those scripts take the same way, so a mistake that everybody makes who comes would be in both pictures. Therefore once more against scenes that have the same things in their file, as
 # ordinary objects. What the file knows and a thing that comes does not is left out: the dirt along its foot (age), and triangles that lie in the world already (share_triangles).
 find_package(Python3 3.9 COMPONENTS Interpreter)

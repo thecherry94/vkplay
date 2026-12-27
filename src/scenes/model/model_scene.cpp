@@ -326,7 +326,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     if (in_day()) opening.day = std::async(std::launch::async, day_make, day_wanted(sky_, settings_, rains()));
     if (wanted_images().enlarging.kind == UpscalerKind::RayReconstruction) opening_start_reconstruction(opening, gpu);
     if (!opening_read(opening, gpu, world, file, settings_, init.interactive)) return false;
-    if (!opening_things(opening, init.things)) return false;
+    if (!opening_things(opening, init.things, settings_.share_triangles, gpu_memory(gpu).size)) return false;
     things_folder_ = init.things.parent_path();
     patient_ = !init.interactive && settings_.stream != 2;
     opening.tell("handing it to the graphics card");

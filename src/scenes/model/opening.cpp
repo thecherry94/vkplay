@@ -62,7 +62,7 @@ bool opening_read(Opening& opening, const Gpu& gpu, const WorldFile& world, cons
     return true;
 }
 
-bool opening_things(Opening& opening, const std::filesystem::path& script)
+bool opening_things(Opening& opening, const std::filesystem::path& script, ShareTriangles share, uint64_t card)
 {
     std::vector<uint8_t> text;
     std::string problem;
@@ -74,6 +74,12 @@ bool opening_things(Opening& opening, const std::filesystem::path& script)
     for (ComingWish& wish : growth_wishes(opening.data)) wishes.push_back(std::move(wish));
     if (problem.empty() && wishes.empty() && !opening.things.room) return true;
     if (problem.empty()) problem = comings_reserve(opening.data, wishes);
+    if (problem.empty() && opening.things.room) {
+        if (const std::string why = meshes_room_problem(compact_question(opening.data, share, card), opening.things.room->triangles); !why.empty()) {
+            log_warn("no mesh will arrive in this scene: {}", why);
+            opening.things.room.reset();
+        }
+    }
     if (problem.empty() && opening.things.room) problem = meshes_reserve(opening.data, *opening.things.room);
     if (!problem.empty()) log_error("things: '{}': {}", path_text(script), problem);
     return problem.empty();

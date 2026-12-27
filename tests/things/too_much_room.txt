@@ -1,0 +1,5 @@
+# More room than the table of triangles has: it is refused, and the scene stays as it is without this script (meshes_room_problem in meshes.h).
+room 1000 8388000
+run rests 2 *1
+at 0 never arrives never.gltf
+at 0 a comes never 0 0 0

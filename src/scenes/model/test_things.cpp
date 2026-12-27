@@ -90,12 +90,33 @@ void places()
     for (int i = 0; i < 3; ++i) CHECK(m.nodes[13 + i].reserved == 1 && m.nodes[13 + i].moving == static_cast<uint32_t>(i));
 }
 
+// Room that would cost the scene its table of triangles.
+void room()
+{
+    constexpr uint64_t kEntry = sizeof(CompactTriangle), kGiB = 1ull << 30;
+    TableQuestion q = {.table = 6'858'361 * kEntry, .others = 2 * kGiB, .card = 10 * kGiB};         // the world on a card of 10 GiB
+    CHECK(meshes_room_problem(q, 1'000'000).empty() && meshes_room_problem(q, 1'530'247).empty());
+    const std::string why = meshes_room_problem(q, 1'530'248);
+    CHECK(why.find("1530248") != std::string::npos && why.find("1530247") != std::string::npos);    // what is wanted, and what there is
+    // Enough entries, but the card's memory would no longer do.
+    q.others = 10 * kGiB - kRoomForPictures - kRoomForOthers - q.table - 100 * kEntry;
+    CHECK(compact_answer(q) == TableAnswer::Yes && meshes_room_problem(q, 100).empty() && !meshes_room_problem(q, 101).empty());
+    q.share = ShareTriangles::Repeated;                 // somebody insists on the table: only its entries count
+    CHECK(meshes_room_problem(q, 101).empty() && !meshes_room_problem(q, 1'530'248).empty());
+    // Where there is no table, none can be lost.
+    q.share = ShareTriangles::Nowhere;
+    CHECK(meshes_room_problem(q, 5'000'000).empty());
+    q.share = ShareTriangles::IfFew, q.others = 10 * kGiB;
+    CHECK(meshes_room_problem(q, 5'000'000).empty());
+}
+
 }   // namespace
 
 int main()
 {
     script();
     places();
+    room();
     std::printf(g_failures == 0 ? "the script means what it says\n" : "the script is WRONG\n");
     return g_failures == 0 ? 0 : 1;
 }
