@@ -34,6 +34,7 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
         {"render_lines", {0, 4320}, "for 2 and 3: so many lines instead, whatever the size of the output, but at least a third of its own; 0: as quality says", &s.render_lines},
         {"scale", {0.25f, 1}, "for 1: width of the small picture, as a share", &s.scale, {0.5f, 1}},
         {"mip_bias", {-8, 8}, "levels added to those of the textures", &s.mip_bias},
+        {"shine_spread", {0, 2}, "for renderer 2: a small round mirror, such as an eye, is as rough as its normal turns within so much of a pixel; 0: as painted, and lamps in it flash", &s.shine_spread},
         {"reflections", {0, 2}, "what 3 is told of mirrors: 0 nothing, 1 how far away things are, 2 to look through them", &s.reflections},
 
         heading("Sun, sky and night"),

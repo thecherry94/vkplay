@@ -184,6 +184,7 @@ include(light_tests.cmake)
 include(realtime_tests.cmake)
 include(glass_tests.cmake)
 include(round_tests.cmake)
+include(shine_tests.cmake)
 include(clear_tests.cmake)
 
 # ---- Night --------------------------------------------------------------------

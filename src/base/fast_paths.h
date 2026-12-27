@@ -127,8 +127,10 @@ std::string fast_text(uint32_t features);
 struct FastTriangles {
     GpuBuffer triangles, first;
     bool placed = false, bent = false;  // see CompactTriangles
+    uint32_t first_free = 0;            // where the room for those of other meshes begins
 };
 // Leaves `out` empty if there are none, because the model has too many for this, or if there is
 // no memory: that is no failure, fast_possible then does without.
-void fast_triangles_create(Gpu& gpu, const CompactTriangles& compact, FastTriangles& out);
+// room: for so many triangles more (ModelData::room).
+void fast_triangles_create(Gpu& gpu, const CompactTriangles& compact, FastTriangles& out, uint32_t room = 0);
 void fast_triangles_destroy(Gpu& gpu, FastTriangles& triangles);

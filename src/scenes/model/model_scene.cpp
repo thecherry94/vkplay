@@ -196,6 +196,9 @@ private:
     std::optional<TextureStream> stream_;     // textures that get finer while somebody walks
     bool all_there_ = false;                  // for the first time; said once
     Comings comings_;                         // what comes and goes while the scene runs
+    Meshes meshes_;                           //   also from files that are read meanwhile
+    std::filesystem::path things_folder_;
+    bool patient_ = false;                    // without a window: pictures shall not depend on a disk
     ThingsPlayer things_;                     //   and who says what
     Growing growing_;                         //   and what grows around whoever looks
     float drifted_ = 0;                       // metres; ModelSettings::grow_drift
@@ -304,6 +307,8 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     if (wanted_images().enlarging.kind == UpscalerKind::RayReconstruction) opening_start_reconstruction(opening, gpu);
     if (!opening_read(opening, gpu, world, file, settings_, init.interactive)) return false;
     if (!opening_things(opening, init.things)) return false;
+    things_folder_ = init.things.parent_path();
+    patient_ = !init.interactive && settings_.stream != 2;
     opening.tell("handing it to the graphics card");
 
     air_.flickers = flickers_of(air_.particles.lines, opening.data);
@@ -423,11 +428,12 @@ bool ModelScene::create_for_rays(Gpu& gpu)
     if (!ages.things.empty()) take_ages(gpu, ages, opening.data.instances.size());
     opening.laps.lap("ages");
     const CompactTriangles triangles = opening.triangles.valid() ? opening.triangles.get() : CompactTriangles();
-    if (!triangles.triangles.empty()) fast_triangles_create(gpu, triangles, triangles_);
+    if (!triangles.triangles.empty()) fast_triangles_create(gpu, triangles, triangles_, opening.data.room.triangles);
     opening.laps.lap("triangles");
     if (!opening.things.runs.empty() || opening.data.growth) {
         if (!comings_.create(gpu, opening.data, coming_targets(), triangles_.first.buffer ? triangles.first : std::vector<uint32_t>(), ages_.things.buffer ? ages.things : std::vector<AgedThing>())) return false;
-        things_.start(std::move(opening.things), std::move(opening.thing_meshes));
+        if (opening.things.room && !meshes_.create(gpu, *opening.things.room, {model_, triangles_, table_, settings_.compress_textures && gpu.bc_textures, opening.textures})) return false;
+        things_.start(std::move(opening.things), std::move(opening.thing_meshes), things_folder_);
         growing_.start(opening.data, comings_, fast_by_itself_);          // which is so in a window
     }
     opening.tell("looking where rain can fall");
@@ -535,7 +541,9 @@ bool ModelScene::draw(const SceneFrame& output)
     if (stream_) fetch_textures(output);
     frame_stamp("textures on their way");
     if (comings_.any()) {
-        things_.step(comings_, output.time);
+        if (patient_) meshes_.wait_for_threads();
+        meshes_.frame(*gpu_, output.cmd, output.slot, output.index);
+        things_.step(comings_, meshes_, output.time);
         drifted_ = since_cut_ == 0 ? 0.0f : drifted_ + output.dt * settings_.grow_drift;
         growing_.step(comings_, output.camera_position + glm::vec3(drifted_, 0, 0), output.dt, since_cut_ == 0, settings_.reach, settings_.mistake);
         frame_stamp("handing in what grows");
@@ -867,6 +875,9 @@ void ModelScene::through_the_gbuffer(const ThisFrame& now)
         .air = scene.air,
         .shade = scene.shade,
     };
+    if (now.picture == Picture::RealTime || (now.picture == Picture::Drawn && settings_.view > 0)) {       // the reference finds every lamp in time
+        data.jitter.w = settings_.shine_spread * static_cast<float>(frame.extent.height) / static_cast<float>(now.output.extent.height);
+    }
     add_motion(enlarging_, frame, settings_, data);
     buffer_write(*gpu_, frame_data_[frame.slot], &data, sizeof(data));
     const VkDeviceAddress frame_data = frame_data_[frame.slot].address;
@@ -1217,6 +1228,7 @@ void ModelScene::destroy(Gpu& gpu)
                  grown.steps, grown.chosen_in, grown.waited, grown.handed_in, grown.late, grown.around.x, grown.around.y, grown.sum);
     }
     comings_.destroy(gpu);
+    meshes_.destroy(gpu);
     enlarging_destroy(gpu, enlarging_);     // NVIDIA's library goes before everything it was handed
     raster_destroy(gpu, raster_);
     lighting_destroy(gpu, lighting_);

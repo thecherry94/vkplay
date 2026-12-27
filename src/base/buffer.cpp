@@ -17,6 +17,10 @@ bool buffer_create(Gpu& gpu, VkDeviceSize size, VkBufferUsageFlags usage, bool h
         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
         .size = size,
         .usage = usage,
+        // Both queues may use every buffer (beside.h). For buffers that costs nothing; images have to ask for it (ImageDesc::shared).
+        .sharingMode = gpu.beside ? VK_SHARING_MODE_CONCURRENT : VK_SHARING_MODE_EXCLUSIVE,
+        .queueFamilyIndexCount = gpu.beside ? 2u : 0u,
+        .pQueueFamilyIndices = gpu.families,
     };
     VmaAllocationCreateInfo alloc_info = {.usage = VMA_MEMORY_USAGE_AUTO};
     if (host_visible) {
@@ -59,13 +63,13 @@ bool buffer_create_to_read(Gpu& gpu, VkDeviceSize size, VkBufferUsageFlags usage
 }
 
 // book-begin: staging-upload
-bool buffer_create_with_data(Gpu& gpu, VkBufferUsageFlags usage, const void* data, VkDeviceSize size, GpuBuffer& out)
+bool buffer_create_with_data(Gpu& gpu, VkBufferUsageFlags usage, const void* data, VkDeviceSize size, GpuBuffer& out, VkDeviceSize room)
 {
     GpuBuffer staging;
     if (!buffer_create(gpu, size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, staging)) return false;
 
     bool ok = buffer_write(gpu, staging, data, size) &&
-              buffer_create(gpu, size, usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, out);
+              buffer_create(gpu, size + room, usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, out);
     if (ok) {
         ok = gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
             const VkBufferCopy region = {.size = size};

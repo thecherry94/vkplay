@@ -13,6 +13,8 @@ add_library(vkplay_base STATIC
     camera.cpp
     clouds.cpp
     camera_path.cpp
+    arrival.cpp
+    beside.cpp
     comings.cpp
     comings_plan.cpp
     compact_triangles.cpp
@@ -54,6 +56,7 @@ add_library(vkplay_base STATIC
     log.cpp
     mesh_data.cpp
     mesh_gpu.cpp
+    meshes.cpp
     model.cpp
     model_copies.cpp
     world_file.cpp
@@ -80,6 +83,7 @@ add_library(vkplay_base STATIC
     rain.cpp
     rain_map.cpp
     ages.cpp
+    room.cpp
     roundness.cpp find_rise.cpp
     drips.cpp
     pane_drops.cpp
@@ -281,6 +285,10 @@ add_executable(test_roundness tests/test_roundness.cpp)
 target_link_libraries(test_roundness PRIVATE vkplay_base)
 vkplay_shader_on_cpu(test_roundness tests/roundness_probe.slang ask_rise ask_mark)
 add_test(NAME roundness_on_cpu COMMAND test_roundness)
+add_executable(test_spread tests/test_spread.cpp)
+target_link_libraries(test_spread PRIVATE vkplay_base)
+vkplay_shader_on_cpu(test_spread tests/spread_probe.slang ask_spread ask_shine)
+add_test(NAME spread_on_cpu COMMAND test_spread)
 
 add_executable(test_drips tests/test_drips.cpp)
 target_link_libraries(test_drips PRIVATE vkplay_base)
@@ -315,6 +323,10 @@ add_test(NAME texture_wishes COMMAND test_texture_wishes)
 add_executable(test_comings tests/test_comings.cpp)
 target_link_libraries(test_comings PRIVATE vkplay_base)
 add_test(NAME comings COMMAND test_comings)
+
+add_executable(test_arrival tests/test_arrival.cpp)
+target_link_libraries(test_arrival PRIVATE vkplay_base)
+add_test(NAME arrival COMMAND test_arrival ${CMAKE_SOURCE_DIR}/assets/models/yard/yard.gltf ${CMAKE_SOURCE_DIR}/assets/models/reference/round.gltf)
 
 add_executable(test_texture_stream tests/test_texture_stream.cpp)
 target_link_libraries(test_texture_stream PRIVATE vkplay_base)

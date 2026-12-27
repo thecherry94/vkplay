@@ -131,7 +131,7 @@ void add_motion(Enlarging& e, const SceneFrame& frame, const ModelSettings& sett
                               : e.kind == UpscalerKind::Taa ? upscaling_mip_bias(frame.extent.width, e.output.width)
                                                            : upscaler_mip_bias(frame.extent, e.output);
     const float bias = settings.mistake == kBreakNoMipBias ? 0.0f : wanted_bias;
-    data.jitter = {e.jitter, std::clamp(bias + settings.mip_bias, -8.0f, 8.0f), 0.0f};
+    data.jitter = {e.jitter, std::clamp(bias + settings.mip_bias, -8.0f, 8.0f), data.jitter.w};
     if (settings.mistake == kBreakRaysNotJittered) data.view = view_rays(frame.view, now.proj, frame.camera_position, frame.extent);
     e.depth_terms = previous_depth_terms(data.motion, data.view);
     e.depth_of_moved = previous_depth_of_moved(data.motion, data.view);

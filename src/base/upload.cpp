@@ -145,13 +145,13 @@ bool uploader_create(Gpu& gpu, Uploader& out, VkDeviceSize segment_size)
     return begin(out);
 }
 
-bool upload_buffer(Uploader& u, VkBufferUsageFlags usage, std::span<const uint8_t> data, GpuBuffer& out)
+bool upload_buffer(Uploader& u, VkBufferUsageFlags usage, std::span<const uint8_t> data, GpuBuffer& out, VkDeviceSize room)
 {
     if (u.failed) return false;
     const StagingCursor before = u.cursor;
     const std::vector<UploadCopy> copies = plan_buffer_upload(data.size(), u.cursor);
     if (!safe(u, upload_problem(copies, nullptr, data.size(), before))) return false;
-    if (!buffer_create(*u.gpu, data.size(), usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, out)) {
+    if (!buffer_create(*u.gpu, data.size() + room, usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, out)) {
         u.failed = true;
         return false;
     }
