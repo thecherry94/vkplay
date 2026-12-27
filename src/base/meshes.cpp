@@ -133,6 +133,7 @@ struct Meshes::Parts {
     // Threads: everything that needs neither a queue nor a frame.
     void work()
     {
+        thread_steps_back();                        // the frame comes first
         std::unique_lock own(lock);
         while (true) {
             wakes.wait(own, [&] { return ends || !wanted.empty(); });
