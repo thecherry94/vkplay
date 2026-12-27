@@ -169,6 +169,7 @@ include(taa_tests.cmake)
 include(change_tests.cmake)
 include(stream_tests.cmake)
 include(things_tests.cmake)
+include(growing_tests.cmake)
 
 # ---- Bloom and automatic exposure ----------------------------------------------
 include(lens_tests.cmake)
@@ -183,6 +184,7 @@ include(light_tests.cmake)
 include(realtime_tests.cmake)
 include(glass_tests.cmake)
 include(round_tests.cmake)
+include(shine_tests.cmake)
 include(clear_tests.cmake)
 
 # ---- Night --------------------------------------------------------------------

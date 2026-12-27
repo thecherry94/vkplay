@@ -49,6 +49,9 @@ bool image_create(Gpu& gpu, const ImageDesc& desc, GpuImage& out)
         .samples = VK_SAMPLE_COUNT_1_BIT,
         .tiling = VK_IMAGE_TILING_OPTIMAL,
         .usage = desc.usage,
+        .sharingMode = desc.shared && gpu.beside ? VK_SHARING_MODE_CONCURRENT : VK_SHARING_MODE_EXCLUSIVE,
+        .queueFamilyIndexCount = desc.shared && gpu.beside ? 2u : 0u,
+        .pQueueFamilyIndices = gpu.families,
         .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
     };
     const VmaAllocationCreateInfo alloc_info = {.usage = VMA_MEMORY_USAGE_AUTO};

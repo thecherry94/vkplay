@@ -48,6 +48,7 @@
 //   puddles  wet ground that is water in every second place, a hand wide
 //   pond     a small lake, with stones at its edge and a far shore
 //   far      black water, polished metal beside it, and a dark wall 1.5 km behind both, for the air between them
+//   eyes     smooth dark balls the size of a few pixels, a chrome pipe, and small strong lamps behind the camera: lamps in the balls flash
 // And two environment pictures for the renderer, white.hdr (1 everywhere) and
 // black.hdr.
 //
@@ -829,6 +830,22 @@ File make_bottles()
     return f;
 }
 
+// Seen from the origin, along -z. Behind them it is dark, so that a lamp in an eye is the brightest thing there is.
+File make_eyes()
+{
+    File f;
+    f.add(sheet({-1.5f, -0.6f, -2.6f}, {3, 0, 0}, {0, 1.2f, 0}), {.base = vec3(0.05f), .roughness = 0.9f}, "wall");
+    for (int i = 0; i < 27; ++i) {
+        const vec3 at = {-0.96f + 0.24f * float(i % 9), -0.2f + 0.2f * float(i / 9), -2.2f};
+        f.add(ball(at, 0.04f, 2, false, true), {.base = vec3(0.04f), .roughness = 0.06f}, "eye");
+    }
+    f.add(turned({1.2f, -0.5f, -2.2f}, {{0, 0}, {0.04f, 0}, {0.04f, 1}, {0, 1}}, 32), {.base = vec3(0.6f), .metallic = 1.0f, .roughness = 0.1f}, "pipe");
+    for (const vec3 at : {vec3(-1.5f, 1.2f, 0.8f), vec3(-0.4f, 1.6f, 0.3f), vec3(0.7f, 1.1f, 1.0f), vec3(1.6f, 0.5f, 0.2f)}) {
+        f.add(ball(at, 0.03f, 1, false, false), {.base = vec3(0), .emission = {500, 400, 280}}, "lamp");
+    }
+    return f;
+}
+
 // A pool 1.6 x 1 m and 45 cm deep, with squares painted on its ground and a board that shades half of it. Its
 // surface moves as assets/models/pool/water.txt says.
 File make_pool()
@@ -938,7 +955,7 @@ int main(int argc, char** argv)
                     make_lamps().write(dir / "lamps.gltf") && make_water().write(dir / "water.gltf") &&
                     make_puddles().write(dir / "puddles.gltf") && make_bumps().write(dir / "bumps.gltf") &&
                     make_panes().write(dir / "panes.gltf") && make_glass().write(dir / "glass.gltf") &&
-                    make_clear().write(dir / "clear.gltf") && make_leaves().write(dir / "leaves.gltf") && make_bare().write(dir / "bare.gltf") && make_round().write(dir / "round.gltf") && make_worn().write(dir / "worn.gltf") && make_bottles().write(dir / "bottles.gltf") && make_far().write(dir / "far.gltf") &&
+                    make_clear().write(dir / "clear.gltf") && make_leaves().write(dir / "leaves.gltf") && make_bare().write(dir / "bare.gltf") && make_round().write(dir / "round.gltf") && make_worn().write(dir / "worn.gltf") && make_bottles().write(dir / "bottles.gltf") && make_far().write(dir / "far.gltf") && make_eyes().write(dir / "eyes.gltf") &&
                     make_pool().write(dir / "pool.gltf") && make_pond().write(dir / "pond.gltf");       // their places are assets/models/pool and pond, beside a water.txt
     const auto environment = [&](const char* name, float light) {
         const std::vector<float> pixels(16 * 8 * 3, light);

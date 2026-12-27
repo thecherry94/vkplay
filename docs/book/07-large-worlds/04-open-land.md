@@ -20,7 +20,7 @@ close to where rays are calculated.
 
 So everything in this land is a repetition, and the whole art is to choose what is repeated:
 
-1. **Of near things a few pieces, placed often.** 18 different squares of meadow, one metre each, stand some thousands of times around whoever looks: turned by quarter turns, scaled in height, leaning, following the slope. Which of them stand where is a [chapter of its own](11-what-grows-follows-whoever-walks.md).
+1. **Of near things a few pieces, placed often.** 18 different squares of meadow, one metre each, stand some thousands of times around whoever looks: turned by quarter turns, scaled in height, leaning, following the slope. Which of them stand where is a [chapter of its own](12-what-grows-follows-whoever-walks.md).
 2. **Of far things fewer leaves, but larger ones.** Not other things, not pictures: the same trees.
 3. **How fine something is depends on where people walk,** not on where the camera is. So nothing is ever exchanged while one looks at it.
 
@@ -146,7 +146,7 @@ trees of boxes 0.1. Some of that runs side by side. The images the renderer need
 It did not end there. In the first pictures with wind, grains hung above the end of their stalk. One suspected the wind, and it was the model again: the last few of each head had been put on a line that went on where the stalk ended. So `check_land` now follows every piece down to the ground, from what it touches to what that touches. Of 111,000 pieces of plants 16,000 hung on nothing: those
 grains, all daisies, which had no calyx, the petals of clover, the seeds of sorrel, and flowers of sage five centimetres above their stalk. Nobody had noticed any of these.
 
-**The right grass in the wrong place.** The fine grass for close looks stood only beside the track. That was the rule: fineness goes by where people walk. But the camera among the flowers stands twelve metres off the track, and it had the coarse grass before its lens. So places where a camera stands counted as well. In the end the camera alone was left, wherever it is: [what grows follows whoever walks](11-what-grows-follows-whoever-walks.md).
+**The right grass in the wrong place.** The fine grass for close looks stood only beside the track. That was the rule: fineness goes by where people walk. But the camera among the flowers stands twelve metres off the track, and it had the coarse grass before its lens. So places where a camera stands counted as well. In the end the camera alone was left, wherever it is: [what grows follows whoever walks](12-what-grows-follows-whoever-walks.md).
 
 **Turf.** Where lush, tall grass met other kinds, it looked as if somebody had laid turf: one step, and everything was a hand's breadth higher and leant the other way. Each square had asked only for its own kind. Now it asks for its neighbour's as well.
 

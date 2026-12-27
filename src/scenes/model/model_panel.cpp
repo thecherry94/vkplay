@@ -94,6 +94,7 @@ void realtime_part(ModelSettings& s, const PanelFacts& facts, const Sliders& sli
     ImGui::Checkbox("look through mirrors", &s.realtime.mirrors);
     ImGui::Checkbox("sky rays from later surfaces", &s.realtime.later_sky_rays);
     if (facts.travels) ImGui::Checkbox("shadows of moving things apart", &s.moving_shadows);
+    slider(s.shine_spread, "small round mirrors", s.shine_spread > 0.0f ? "spread by %.2f pixels" : "as painted");
     lamps_part(s, facts, slider);
     fast_part(s, facts);
     ImGui::Checkbox("denoise", &s.denoise);

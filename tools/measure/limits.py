@@ -11,12 +11,14 @@ frame, with 3 % for a warm card. They only ever go down: after a saving, write t
 import json
 import subprocess
 import sys
+import time
 
 from passes import ROOT
 
 SIZE = "2560x1440"
 GOAL = 8.0
-LIMITS = {"lane": 6.6, "town": 7.4, "town-day": 7.1, "land": 7.8, "world": 7.2}
+LIMITS = {"lane": 6.6, "town": 7.4, "town-day": 7.1, "land": 7.3, "world": 7.0}
+REST = 30           # seconds, before a scene above its limit is measured again: a card that has worked for long is up to 6 % slower
 LARGEST = 4         # so many passes are named, the dearest first
 
 
@@ -42,6 +44,7 @@ def main():
     for scene in scenes:
         times = measure(scene, settings)
         if times["frame"] > LIMITS[scene]:      # the card may have been hot
+            time.sleep(REST)
             times = min(times, measure(scene, settings), key=lambda t: t["frame"])
         frame = times.pop("frame")
         times.pop("scene", None)                # all of the frame but the last step
