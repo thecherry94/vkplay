@@ -5,6 +5,13 @@
 [The pool](10-water-one-looks-into.md) is a metre and a half wide. Its rings come from one stream, and one stands before it and looks down. A lake is another thing. One stands at its edge and looks *across*. The water begins at one's feet with stones in it, and it ends three kilometres
 away as a bright line below the other shore. In between lies everything that water can look like.
 
+{{figure: figures/05-lake.png}}
+
+    scripts/dev.sh show lake, or without a window, once the land is made:
+    vkplay --model assets/made/lake/land.gltf --camera -450,-42.2,-369,62,-4 --size 2560x1440
+        --set time_of_day=19 --set day_of_year=170 --set day_speed=0 --set clouds=0.3 --set haze=0.2 --set cloud_shadows=1 --set wind=1
+        --set exposure=1 --set auto_exposure=1 --set local_tone=0.4 --set renderer=2 --set upscaler=3 --set render_lines=540 --frames 60
+
 ## The idea
 
 Take a photograph of a lake and ask of each part of the water: what am I looking at? There are only four answers.
@@ -87,6 +94,20 @@ before it has met any colour. That is why pebbles are so much more beautiful in 
 
 **The light** (`lake_on_cpu`). Five facets are held against a hundred thousand, at five heights above the water and in three winds: they are at most 0.7 % off. And the sun must not bring more light than there is. Suns everywhere, one beside the other, are an even sky. So their images in the water, all added up, must be as bright as the share of light that the water throws back: 0.1249 against
 0.1250, and so on for six cases.
+
+**The small pond** (`lake_gpu_*`). Its water, added up over many frames, has the light of the path tracer to 1.7 % on the whole. 1003, stones that stay dry in the water, makes that 26 %. Towards the sun 1 % is missing, and 6.6 % if there is no glitter (1005).
+
+**What it costs**, on an RTX 3080, 540 lines rendered, 58 % of the picture water, against the same view of the same valley without it:
+
+| | 1920x1080 | 2560x1440 |
+|---|---|---|
+| the waves of this moment | 0.03 ms | 0.03 ms |
+| the light of the water, and the panorama | 0.23 | 0.23 |
+| fine waves and glitter, at full size | 0.11 | 0.19 |
+| everything else: this ground needs no paths now, and the clouds are made beside the water | -0.56 | -0.57 |
+| **the whole frame** | **-0.19** | **-0.13** |
+
+So from the shore water is cheaper than land. From the slope behind it, with less of it in the picture, it costs 0.11 ms. The first trial cost 2.4 ms. Whoever looks away starts none of these passes, and scenes without a lake keep every bit.
 
 ## What went wrong
 
