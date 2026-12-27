@@ -25,8 +25,8 @@ constexpr int kBreakGrowsOn = 915, kBreakGrowsMixed = 916;
 
 class Growing {
 public:
-    // comings: in which growth_wishes have been reserved.
-    void start(const ModelData& data, const Comings& comings);
+    // comings: in which growth_wishes have been reserved. somebody_waits: squares that are late are better than a frame that is. Without anybody each film has to be the same.
+    void start(const ModelData& data, const Comings& comings, bool somebody_waits);
     bool any() const { return map_ != nullptr; }
     // Once in a frame, before Comings::record. seconds: since the frame before. cut: the camera has jumped, so everything has to be there at once.
     void step(Comings& comings, glm::vec3 eye, float seconds, bool cut, const GrowthReach& wanted, int mistake = 0);
@@ -58,6 +58,7 @@ private:
     glm::vec2 stands_ = {}, before_ = {};
     GrowthReach reach_;
     float waited_ = 0;                              // seconds since somebody began to choose
+    bool in_a_hurry_ = false;
     Facts facts_;
     std::future<Chosen> chosen_;                    // the last member: it reads the others until it is done
 };
