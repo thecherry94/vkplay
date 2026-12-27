@@ -56,6 +56,7 @@ struct ModelSettings {
     uint32_t render_lines = 0;  // so many instead, whatever the size of the output; 0: as `quality` says
     float scale = 1.0f;         // render size / output size, for our own upscaler
     float mip_bias = 0.0f;      // on top of what the scale asks for
+    float shine_spread = 0.0f;  // a small round mirror looks as rough as its normal turns within so much of a pixel that is shown (spread.slang); with renderer 2
     int reflections = static_cast<int>(ReflectionGuide::ThroughMirrors);   // what Ray Reconstruction is told about mirrors
 
     // How the G-buffer is filled.

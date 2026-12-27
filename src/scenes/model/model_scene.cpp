@@ -851,6 +851,9 @@ void ModelScene::through_the_gbuffer(const ThisFrame& now)
         .air = scene.air,
         .shade = scene.shade,
     };
+    if (now.picture == Picture::RealTime || (now.picture == Picture::Drawn && settings_.view > 0)) {       // the reference finds every lamp in time
+        data.jitter.w = settings_.shine_spread * static_cast<float>(frame.extent.height) / static_cast<float>(now.output.extent.height);
+    }
     add_motion(enlarging_, frame, settings_, data);
     buffer_write(*gpu_, frame_data_[frame.slot], &data, sizeof(data));
     const VkDeviceAddress frame_data = frame_data_[frame.slot].address;

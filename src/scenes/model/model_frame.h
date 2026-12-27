@@ -18,7 +18,7 @@ struct FrameData {
     glm::vec4 to_sun, sun_light;
     glm::uvec4 options;
     MotionCamera motion;
-    glm::vec4 jitter;   // xy: pixels, z: added to the texture level
+    glm::vec4 jitter;   // xy: pixels, z: added to the texture level, w: how much the shine of curved things is spread
     glm::vec4 night_zenith, night_horizon, night_ground;   // SkyColours
     RainData rain;
     AgeData age;
