@@ -1,0 +1,1020 @@
+Ray Reconstruction in every second frame (denoiser-price/3-less-often.md). A probe, never merged. Fits commit 8afe326a: git switch --detach 8afe326a; git apply <this file>.
+RR_SECOND set in the environment: the network runs in every second frame, in between second_probe.slang moves its last picture along the motion vectors. PROBE_FPS=100: the time step of films. RR_SKIP: the same passes left out without an upscaler.
+The first version caused a driver fault (Xid 13, 2026-12-27): sparks were drawn from a buffer that a pass left out had never written. The guards against that are in here, and in main since 7278d748. Even so: RR_SKIP=1 with VKPLAY_GPU=none first, whenever a pass is left out.
+No film has been judged yet; that is the next step.
+
+diff --git a/docs/book/05-real-time/07-ray-reconstruction.md b/docs/book/05-real-time/07-ray-reconstruction.md
+index 2ec06234..f3b274af 100644
+--- a/docs/book/05-real-time/07-ray-reconstruction.md
++++ b/docs/book/05-real-time/07-ray-reconstruction.md
+@@ -120,6 +120,27 @@ Super Resolution, and 6.26 ms from 1280x720. NVIDIA's tables name 1.33 ms for an
+ of memory. The guide images take 40 bytes per render
+ pixel, 20.7 MB at 960x540.
+ 
++**Which pixels cost?** The larger part of a frame is this network, so we asked what its price depends on. Seventeen pairs of sizes on an RTX 3080 fit one line, at most 0.25 ms off:
++
++    ms = 0.2 + 0.26 · (million pixels shown) + 3.9 · (million pixels rendered)
++
++What comes out is nearly free, what goes in is not. So a large screen is not the trouble, but that people render more for it. A screen of 2560×1440, in ms:
++
++| Rendered | Share of the height | Ray Reconstruction | Whole frame, dry lane at night |
++|---|---|---|---|
++| 1280×720 | 0.5 | 4.82 | 9.33 |
++| 960×540 | 0.375 | 3.08 | 5.67 |
++| 853×480 | 0.333 | 2.69 | 4.88 |
++
++The middle one is no mode of NVIDIA's. Asked which sizes it allows, the library names 1280×720 as the smallest for "performance" and nothing but 853×480 for "ultra performance". It takes the one between them all the same, and the picture is where one expects it: in a
++view of the lane it is 7.6 steps of 255 away from the reference, those of its neighbours 7.0 and 7.9. With `render_lines=540` so many lines are rendered whatever the screen. Since nobody promises that this will go on, a refusal is no disaster: the smallest mode takes over that has at least as many lines. Everything that
++depends on the size has to follow the *true* one: the jitter goes through 57 places instead of 32, and textures are read 1.4 levels finer than their size on the small picture would ask for, and another one finer as in all modes.
++
++{{code: src/base/upscaler.h#set-up}}
++
++What else we tried, all on the same card: older versions of the network (`D` and `E` in NVIDIA's list) save 0.35 ms at most of 4.9, and leave twice as much of an old mirror image. Its sibling without a denoiser, Super Resolution, takes half the time and leaves blotches on every wall when it gets noisy light. And the network
++can be told to work on a part of the picture only: without a sky that fills the upper 40 % it takes 2.97 ms instead of 4.61, with no seam in a still picture. But the size of that part has to stay the same from frame to frame. Rows of nothing but sky are a quarter of the picture on a walk through open land, and none in a town.
++
+ ## In our code
+ 
+ What goes in:
+diff --git a/src/base/CMakeLists.txt b/src/base/CMakeLists.txt
+index de2e3b0f..a8342f64 100644
+--- a/src/base/CMakeLists.txt
++++ b/src/base/CMakeLists.txt
+@@ -277,6 +277,9 @@ add_executable(test_roundness tests/test_roundness.cpp)
+ target_link_libraries(test_roundness PRIVATE vkplay_base)
+ vkplay_shader_on_cpu(test_roundness tests/roundness_probe.slang ask_rise ask_mark)
+ add_test(NAME roundness_on_cpu COMMAND test_roundness)
++add_executable(test_skipped_passes tests/test_skipped_passes.cpp)
++target_link_libraries(test_skipped_passes PRIVATE vkplay_base)
++add_test(NAME skipped_passes COMMAND test_skipped_passes)
+ 
+ add_executable(test_drips tests/test_drips.cpp)
+ target_link_libraries(test_drips PRIVATE vkplay_base)
+@@ -334,7 +337,7 @@ vkplay_compile_shaders(base_shaders shaders/first.slang shaders/tonemap.slang sh
+     shaders/taa.slang shaders/guides.slang shaders/find_rise.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
+     shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/local_tone.slang shaders/fog.slang shaders/steam.slang shaders/rain.slang shaders/rings_after.slang shaders/pane_drops.slang
+     shaders/skin.slang shaders/sway.slang shaders/bend.slang shaders/moving_shadows.slang shaders/particles.slang shaders/flames_shared.slang shaders/day_sky.slang shaders/clouds.slang
+-    shaders/water_light.slang shaders/clear_paths.slang shaders/guides_clear.slang shaders/world_rays.slang)
++    shaders/water_light.slang shaders/clear_paths.slang shaders/guides_clear.slang shaders/world_rays.slang shaders/second_probe.slang)
+ add_dependencies(vkplay_base base_shaders)
+ 
+ # GPU tests: no window, but a GPU and the validation layers.
+diff --git a/src/base/app.cpp b/src/base/app.cpp
+index 7afa462e..329af15a 100644
+--- a/src/base/app.cpp
++++ b/src/base/app.cpp
+@@ -23,13 +23,14 @@
+ #include <array>
+ #include <chrono>
+ #include <cmath>
++#include <cstdlib>
+ #include <format>
+ #include <fstream>
+ #include <vector>
+ 
+ namespace {
+ 
+-constexpr double kFixedTimeStep = 1.0 / 60.0;
++const double kFixedTimeStep = std::getenv("PROBE_FPS") ? 1.0 / std::atof(std::getenv("PROBE_FPS")) : 1.0 / 60.0;     // PROBE
+ #ifdef NDEBUG
+ constexpr bool kDebugBuild = false;
+ #else
+diff --git a/src/base/guides.cpp b/src/base/guides.cpp
+index 67076440..c207e16e 100644
+--- a/src/base/guides.cpp
++++ b/src/base/guides.cpp
+@@ -68,7 +68,7 @@ bool guides_create(Gpu& gpu, VkDescriptorSetLayout textures, Guides& out)
+ bool guides_resize(Gpu& gpu, VkExtent2D render_size, Guides& guides)
+ {
+     guides_free_images(gpu, guides);
+-    const VkImageUsageFlags usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT;
++    const VkImageUsageFlags usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;     // PROBE: the last
+     // Eight bytes each. An 8-bit albedo would be coarse in the dark (it must
+     // be linear, not sRGB), and the guide wants 16-bit normals.
+     for (GpuImage* image : {&guides.diffuse_albedo, &guides.specular_albedo, &guides.normal_roughness}) {
+diff --git a/src/base/moving_shadows.cpp b/src/base/moving_shadows.cpp
+index e187ef13..acc4447e 100644
+--- a/src/base/moving_shadows.cpp
++++ b/src/base/moving_shadows.cpp
+@@ -7,6 +7,7 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <utility>
+ #include <vector>
+ 
+ namespace {
+@@ -184,6 +185,7 @@ void moving_shadows_find(Gpu& gpu, MovingShadows& s, VkCommandBuffer cmd, uint32
+     gpu_timer_end(timers, cmd, timer);
+ 
+     s.newest = 1 - s.newest;
++    s.found = true;
+     s.past = {true, now.frame, now.view};
+ }
+ // book-end: find
+@@ -191,6 +193,7 @@ void moving_shadows_find(Gpu& gpu, MovingShadows& s, VkCommandBuffer cmd, uint32
+ void moving_shadows_lay(MovingShadows& s, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer,
+                         const GpuImage& picture)
+ {
++    if (!std::exchange(s.found, false)) return;
+     const uint32_t timer = gpu_timer_begin(timers, cmd, "lay shadows");
+     compute_barrier(cmd);
+     const VkDescriptorImageInfo between = {.sampler = s.between};
+diff --git a/src/base/moving_shadows.h b/src/base/moving_shadows.h
+index 7140e7a5..baf79f5a 100644
+--- a/src/base/moving_shadows.h
++++ b/src/base/moving_shadows.h
+@@ -71,6 +71,7 @@ struct MovingShadows {
+     // Of pixels: how much of the light is left.
+     GpuImage left[2];
+     uint32_t newest = 0;
++    bool found = false;                     // moving_shadows_find has written this frame's data for moving_shadows_lay
+     MovingShadowPast past;                  // `exists`: something was written since the images were made
+ };
+ 
+diff --git a/src/base/particles.cpp b/src/base/particles.cpp
+index 1567a413..d14be210 100644
+--- a/src/base/particles.cpp
++++ b/src/base/particles.cpp
+@@ -416,6 +416,7 @@ void particles_trace(Gpu& gpu, Particles& p, VkCommandBuffer cmd, uint32_t slot,
+     p.rectangles = data.more.y;
+     p.copies = data.more.z;
+     buffer_write(gpu, p.frames[slot], &data, sizeof(data));
++    p.traced = true;
+     if (p.count == 0) return;
+     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, p.layout, 0, 1, &scene.textures, 0, nullptr);
+     push(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, p, slot, gbuffer, nullptr, scene.tlas);
+@@ -430,7 +431,8 @@ void particles_trace(Gpu& gpu, Particles& p, VkCommandBuffer cmd, uint32_t slot,
+ void particles_draw(Particles& p, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer, const GpuImage& picture,
+                     const MirrorDistance& distance, const PathScene& scene, VkPipelineStageFlags2 readers)
+ {
+-    if (p.count == 0 && p.rectangles == 0) return;
++    // Without this frame's data the sparks would be read from an address that nobody has written.
++    if (!std::exchange(p.traced, false) || (p.count == 0 && p.rectangles == 0)) return;
+     const uint32_t timer = gpu_timer_begin(timers, cmd, "fire and sparks");
+     const VkPipelineStageFlags2 drawing = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+     const VkImageLayout readable = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, target = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+diff --git a/src/base/particles.h b/src/base/particles.h
+index 6a886026..a2599a9e 100644
+--- a/src/base/particles.h
++++ b/src/base/particles.h
+@@ -167,6 +167,7 @@ struct Particles {
+     GpuBuffer states;                       // SparkState of each spark
+     uint32_t rectangles = 0, copies = 0;    // of this frame: fires to draw, and how often each spark: itself, and in each water
+     uint32_t count = 0;                     // sparks
++    bool traced = false;                    // particles_trace has written this frame's data for particles_draw
+ };
+ // Without lines it makes nothing. picture: the format of what it is drawn into.
+ bool particles_create(Gpu& gpu, VkDescriptorSetLayout textures, VkFormat picture, ParticleLines lines, Particles& out);
+diff --git a/src/base/realtime_paths.cpp b/src/base/realtime_paths.cpp
+index 336b30e7..a663dfa1 100644
+--- a/src/base/realtime_paths.cpp
++++ b/src/base/realtime_paths.cpp
+@@ -14,6 +14,7 @@
+ #include <cstddef>
+ #include <cstring>
+ #include <format>
++#include <utility>
+ 
+ namespace {
+ 
+@@ -338,6 +339,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
+     paths.soft_mirrors = s.mirrors && s.mirror_blur > 0;
+     buffer_write(gpu, paths.frames[slot], &data, sizeof(data));
+     buffer_write(gpu, paths.sheets[slot], &scene.pane_sheets, sizeof(scene.pane_sheets));
++    paths.traced = true;
+ 
+     // The previous frame's passes must have finished with the images.
+     if (paths.fresh) {
+@@ -461,6 +463,7 @@ FilteredLight unfiltered(const RealtimePaths& paths)
+ bool realtime_compose(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, uint32_t slot, const GBuffer& gbuffer,
+                       const GpuImage& hdr, const FilteredLight& light, uint32_t view, bool add_up)
+ {
++    if (!std::exchange(paths.traced, false)) return true;       // nothing to put together
+     const VkExtent2D extent = hdr.extent;
+     if (!paths.sum.image) {
+         // The descriptor must name something even while nothing is added up.
+diff --git a/src/base/realtime_paths.h b/src/base/realtime_paths.h
+index 5a4daa07..cbe71b61 100644
+--- a/src/base/realtime_paths.h
++++ b/src/base/realtime_paths.h
+@@ -176,6 +176,7 @@ struct RealtimePaths {
+     LightSignals signals;
+     GpuImage mirror_levels;                // what mirrors show, and smaller pictures of it, for realtime_compose
+     bool soft_mirrors = false;             // this frame wants them
++    bool traced = false;                   // realtime_paths_draw has written this frame's data for realtime_compose
+     bool moving_shadows = false;           // this frame's signals hold them
+     GpuImage sum;                          // 32-bit float; exists once it was asked for
+     bool fresh = true;                     // the images have no layout yet
+diff --git a/src/base/shaders/second_probe.slang b/src/base/shaders/second_probe.slang
+new file mode 100644
+index 00000000..87fd7c49
+--- /dev/null
++++ b/src/base/shaders/second_probe.slang
+@@ -0,0 +1,106 @@
++// PROBE, not for main. Ray Reconstruction in every second frame. In the frames between, its last picture is fetched along the motion of what is
++// seen now (cs_fetch); and in the frames in which it runs it has to know the way since it ran last, which is two steps (cs_two_steps).
++import taa_core;
++
++struct Push {
++    float2 render_size, output_size;
++    float2 jitter;                  // cs_fetch: of the frame whose picture is fetched; cs_two_steps: of this one
++    uint options;                   // 1: no holes are filled, 2: holes are shown
++    uint unused;
++};
++[[vk::push_constant]] ConstantBuffer<Push> push;
++[[vk::binding(0, 0)]] Texture2D<float4> picture;            // the last one, at output size, before anything was drawn over it
++[[vk::binding(1, 0)]] Texture2D<float2> motion;             // of what is seen now: before minus now, render pixels
++[[vk::binding(2, 0)]] Texture2D<float> depth;               // near / distance
++[[vk::binding(3, 0)]] Texture2D<float2> motion_before;      // cs_two_steps: of the frame between
++[[vk::binding(4, 0)]] Texture2D<float> depth_before;
++[[vk::binding(5, 0)]] SamplerState between;
++[[vk::binding(6, 0)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> to;
++[[vk::binding(7, 0)]] [[vk::image_format("rg16f")]] RWTexture2D<float2> to_motion;
++
++int2 inside(int2 at) { return clamp(at, int2(0), int2(push.render_size) - 1); }
++
++float3 sharp(float2 position)
++{
++    const float2 centre = floor(position - 0.5) + 0.5;
++    float2 w0, w1, w2, w3;
++    catmull_rom(position - centre, w0, w1, w2, w3);
++    const float2 middle = w1 + w2;
++    const float2 at[3] = { centre - 1, centre + w2 / middle, centre + 2 };
++    const float2 weight[3] = { w0, middle, w3 };
++    float3 sum = 0, least = 1e9, most = 0;
++    for (int y = 0; y < 3; ++y) for (int x = 0; x < 3; ++x) {
++        const float2 from = clamp(float2(at[x].x, at[y].y), 0.5, push.output_size - 0.5);
++        const float3 c = picture.SampleLevel(between, from / push.output_size, 0).rgb;
++        // Beside something very bright the curve would ring: as in the TAA, on a scale that has an end.
++        const float3 s = c / (1 + max(c.r, max(c.g, c.b)));
++        sum += weight[x].x * weight[y].y * s;
++        if (x == 1 || y == 1) least = min(least, s), most = max(most, s);
++    }
++    sum = clamp(sum, least, most);
++    return sum / max(1 - max(sum.r, max(sum.g, sum.b)), 1e-5);
++}
++
++// Was something nearer at this place (render pixels, without jitter) in the picture before?
++bool hidden(float2 place, float now)
++{
++    const int2 corner = int2(floor(place + push.jitter - 0.5));
++    for (int i = 0; i < 4; ++i) if (depth_before.Load(int3(inside(corner + int2(i & 1, i >> 1)), 0)) <= now * 1.05 + 1e-6) return false;
++    return true;
++}
++
++[shader("compute")]
++[numthreads(8, 8, 1)]
++void cs_fetch(uint3 id : SV_DispatchThreadID)
++{
++    if (any(id.xy >= uint2(push.output_size))) return;
++    const float2 scale = push.output_size / push.render_size, here = float2(id.xy) + 0.5, small = here / scale;
++    // The nearest thing around decides, or edges would be cut out of the wrong picture.
++    const int2 centre = int2(small);
++    int2 nearest = centre;
++    float now = 0;
++    for (int y = -1; y <= 1; ++y) for (int x = -1; x <= 1; ++x) {
++        const float d = depth.Load(int3(inside(centre + int2(x, y)), 0));
++        if (d > now && all(abs(float2(centre + int2(x, y)) + 0.5 - small) < 1)) now = d, nearest = inside(centre + int2(x, y));
++    }
++    const float2 step = motion.Load(int3(nearest, 0)), then = small + step;
++    float3 c = sharp(here + step * scale);
++    const float own = depth.Load(int3(inside(centre), 0));
++    const bool outside = any(then < 0) || any(then >= push.render_size);
++    if ((push.options & 1) == 0 && !outside && hidden(small + motion.Load(int3(inside(centre), 0)), own)) {
++        // Nobody has seen this place yet. What lies beside it at the same distance is the best guess.
++        float3 sum = 0;
++        float found = 0;
++        const float2 base = small + motion.Load(int3(inside(centre), 0));
++        for (float r = 1.5; r < 40 && found == 0; r *= 1.8) {
++            for (int i = 0; i < 8; ++i) {
++                const float2 at = base + r * float2(cos(i * 0.785398), sin(i * 0.785398));
++                if (any(at < 0) || any(at >= push.render_size) || hidden(at, own)) continue;
++                sum += picture.SampleLevel(between, at / push.render_size, 0).rgb;
++                found += 1;
++            }
++        }
++        if (found > 0) c = sum / found;
++        if ((push.options & 2) != 0) c = float3(8, 0, 8);
++    }
++    to[id.xy] = float4(c, 1);
++}
++
++[shader("compute")]
++[numthreads(8, 8, 1)]
++void cs_two_steps(uint3 id : SV_DispatchThreadID)
++{
++    if (any(id.xy >= uint2(push.render_size))) return;
++    const float2 last = motion.Load(int3(id.xy, 0)), place = float2(id.xy) + 0.5 - push.jitter + last;       // where it was in the frame between, which had no jitter
++    // Of the four pixels around, the one whose distance fits best.
++    const float d = depth.Load(int3(id.xy, 0));
++    const int2 corner = int2(floor(place - 0.5));
++    float best = 1e9;
++    float2 first = last;
++    for (int i = 0; i < 4; ++i) {
++        const int2 at = inside(corner + int2(i & 1, i >> 1));
++        const float off = abs(depth_before.Load(int3(at, 0)) - d) + 1e-7 * length(float2(at) + 0.5 - place);
++        if (off < best) best = off, first = motion_before.Load(int3(at, 0));
++    }
++    to_motion[id.xy] = last + (best > 0.1 * d + 1e-6 ? last : first);        // hidden there: as if it went on evenly
++}
+diff --git a/src/base/tests/test_skipped_passes.cpp b/src/base/tests/test_skipped_passes.cpp
+new file mode 100644
+index 00000000..2514dd5c
+--- /dev/null
++++ b/src/base/tests/test_skipped_passes.cpp
+@@ -0,0 +1,36 @@
++// Some things are drawn in two steps: early in a frame rays are sent and the data of this frame are written, late something is laid over the picture that reads
++// them. If the first step was left out, the second must not run: it would read addresses that nobody has written, and that costs the graphics card
++// (Xid 13 on 2026-12-27; the sparks). No GPU here: no function of Vulkan is loaded, so whoever records anything crashes.
++#include "base/fog.h"
++#include "base/moving_shadows.h"
++#include "base/particles.h"
++#include "base/rain.h"
++#include "base/realtime_paths.h"
++#include "base/steam.h"
++
++#include <cstdio>
++
++int main()
++{
++    Gpu gpu;
++    const GBuffer gbuffer;
++    const GpuImage picture;
++    const auto alone = [](const char* what, const auto& second_step) {
++        std::printf("%s without its first step ...", what);
++        std::fflush(stdout);
++        second_step();
++        std::printf(" draws nothing\n");
++    };
++    alone("fog", [&] { Fog fog; fog_draw(fog, VK_NULL_HANDLE, 1, nullptr, gbuffer, picture); });
++    alone("steam", [&] { Steam steam; steam_draw(steam, VK_NULL_HANDLE, 1, nullptr, gbuffer, picture, nullptr); });
++    alone("rain", [&] { RainPass rain; rain_draw(rain, VK_NULL_HANDLE, 1, nullptr, gbuffer, picture); });
++    alone("moving shadows", [&] { MovingShadows shadows; shadows.past.exists = true; moving_shadows_lay(shadows, VK_NULL_HANDLE, 1, nullptr, gbuffer, picture); });
++    alone("light by paths", [&] { RealtimePaths paths; realtime_compose(gpu, paths, VK_NULL_HANDLE, 1, gbuffer, picture, {}, 0, false); });
++    alone("fire and sparks", [&] {
++        Particles particles;        // as the frame before has left them
++        particles.count = 40, particles.copies = 1, particles.rectangles = 2;
++        particles_draw(particles, VK_NULL_HANDLE, 1, nullptr, gbuffer, picture, {}, {}, 0);
++    });
++    std::printf("all checks passed\n");
++    return 0;
++}
+diff --git a/src/base/tests/test_upscaler.cpp b/src/base/tests/test_upscaler.cpp
+index b5802f71..f423f789 100644
+--- a/src/base/tests/test_upscaler.cpp
++++ b/src/base/tests/test_upscaler.cpp
+@@ -54,6 +54,48 @@ void sizes()
+     CHECK(upscaler_mip_bias(full, full) == -1.0f);
+ }
+ 
++// An upscaler that takes some sizes and not others.
++struct Picky {
++    bool refuses_others = false, refuses_all = false;
++    VkExtent2D made = {};
++    UpscalerQuality mode = UpscalerQuality::Dlaa;
++    int asked = 0;
++    VkExtent2D render_size(VkExtent2D output, UpscalerQuality quality) { return upscaler_render_size(output, quality); }
++    bool resize(VkExtent2D render, VkExtent2D output, UpscalerQuality quality)
++    {
++        ++asked;
++        const VkExtent2D named = upscaler_render_size(output, quality);
++        if (refuses_all || (refuses_others && (render.width != named.width || render.height != named.height))) return false;
++        made = render, mode = quality;
++        return true;
++    }
++};
++
++// So many lines, whatever the modes offer; and what happens if that is refused.
++void lines()
++{
++    const VkExtent2D full = {2560, 1440};
++    const auto same = [](VkExtent2D a, uint32_t width, uint32_t height) { return a.width == width && a.height == height; };
++    CHECK(same(upscaler_size_of_lines(full, 540), 960, 540) && same(upscaler_size_of_lines(full, 480), 853, 480) && same(upscaler_size_of_lines({1920, 1080}, 540), 960, 540));
++    CHECK(same(upscaler_size_of_lines(full, 1440), 2560, 1440) && same(upscaler_size_of_lines(full, 5000), 2560, 1440) && same(upscaler_size_of_lines({3440, 1440}, 540), 1290, 540));
++    CHECK(same(upscaler_size_of_lines({3, 1000}, 1), 1, 1));
++    CHECK(upscaler_jitter_phases({960, 540}, full) == 57 && std::abs(upscaler_mip_bias({960, 540}, full) - (std::log2(0.375f) - 1)) < 1e-6f);
++
++    VkExtent2D render = {};
++    Picky takes_all;
++    CHECK(upscaler_set_up(takes_all, "a test", full, UpscalerQuality::Quality, 0, render) && same(render, 1707, 960) && takes_all.mode == UpscalerQuality::Quality && takes_all.asked == 1);
++    CHECK(upscaler_set_up(takes_all, "a test", full, UpscalerQuality::Quality, 540, render) && same(render, 960, 540) && same(takes_all.made, 960, 540) && takes_all.mode == UpscalerQuality::Performance);
++    CHECK(upscaler_set_up(takes_all, "a test", full, UpscalerQuality::Quality, 300, render) && same(render, 533, 300) && takes_all.mode == UpscalerQuality::UltraPerformance);
++    CHECK(upscaler_set_up(takes_all, "a test", full, UpscalerQuality::Quality, 1300, render) && same(render, 2311, 1300) && takes_all.mode == UpscalerQuality::Dlaa);
++    Picky strict = {.refuses_others = true};
++    CHECK(upscaler_set_up(strict, "a test", full, UpscalerQuality::Quality, 540, render) && same(render, 1280, 720) && strict.mode == UpscalerQuality::Performance && strict.asked == 2);
++    CHECK(upscaler_set_up(strict, "a test", full, UpscalerQuality::Quality, 720, render) && same(render, 1280, 720));
++    Picky none = {.refuses_all = true};
++    render = {7, 7};
++    CHECK(!upscaler_set_up(none, "a test", full, UpscalerQuality::Quality, 540, render) && same(render, 7, 7));
++    CHECK(!upscaler_set_up(none, "a test", full, UpscalerQuality::Quality, 0, render) && same(render, 7, 7));
++}
++
+ // The guide's definitions, applied to a real camera of ours.
+ void signs()
+ {
+@@ -266,6 +308,7 @@ int main()
+ {
+     whose_mistake();
+     sizes();
++    lines();
+     signs();
+     moving_picture();
+     noisy_picture();
+diff --git a/src/base/upscaler.cpp b/src/base/upscaler.cpp
+index 654b946b..46b52ff7 100644
+--- a/src/base/upscaler.cpp
++++ b/src/base/upscaler.cpp
+@@ -31,6 +31,13 @@ VkExtent2D upscaler_render_size(VkExtent2D output, UpscalerQuality quality)
+     return {scaled(output.width), scaled(output.height)};
+ }
+ 
++VkExtent2D upscaler_size_of_lines(VkExtent2D output, uint32_t lines)
++{
++    if (lines >= output.height) return output;
++    const double share = static_cast<double>(lines) / output.height;
++    return {std::max(static_cast<uint32_t>(std::lround(output.width * share)), 1u), std::max(lines, 1u)};
++}
++
+ uint32_t upscaler_jitter_phases(VkExtent2D render, VkExtent2D output)
+ {
+     // Section 3.7.1.1: 8 * (target / render)^2, here as the ratio of areas.
+diff --git a/src/base/upscaler.h b/src/base/upscaler.h
+index 6349453f..452dce2b 100644
+--- a/src/base/upscaler.h
++++ b/src/base/upscaler.h
+@@ -5,6 +5,8 @@
+ 
+ #include "base/image.h"
+ 
++#include "base/log.h"
++
+ #include <glm/glm.hpp>
+ 
+ // DLSS writes its output from a compute shader and, at full resolution,
+@@ -66,6 +68,35 @@ struct Upscaler {
+ // their own.
+ VkExtent2D upscaler_render_size(VkExtent2D output, UpscalerQuality quality);
+ 
++// So many lines, whatever the modes offer, as wide as the output is; never more than are shown.
++VkExtent2D upscaler_size_of_lines(VkExtent2D output, uint32_t lines);
++
++// book-begin: set-up
++// Sets an Upscaler or a RayReconstruction up, and says at which size to render. lines: 0 for the size of the mode `quality`. NVIDIA names five sizes and
++// promises no others. Its library takes those in between all the same, but the next one may not. Whatever it refuses, the smallest mode takes over
++// that has at least as many lines. False: not even that.
++template <typename T>
++bool upscaler_set_up(T& upscaler, const char* name, VkExtent2D output, UpscalerQuality quality, uint32_t lines, VkExtent2D& render)
++{
++    const VkExtent2D wanted = upscaler_size_of_lines(output, lines);
++    if (lines > 0) {
++        for (uint32_t mode = kUpscalerQualityCount; mode-- > 0;) {
++            quality = static_cast<UpscalerQuality>(mode);
++            if (upscaler.render_size(output, quality).height >= wanted.height) break;
++        }
++        if (upscaler.resize(wanted, output, quality)) {
++            render = wanted;
++            return true;
++        }
++    }
++    const VkExtent2D size = upscaler.render_size(output, quality);
++    if (lines > 0) log_warn("{} refuses to make {}x{} out of {}x{}; the mode '{}' takes over with {}x{}", name, output.width, output.height, wanted.width, wanted.height, upscaler_quality_name(quality), size.width, size.height);
++    if (size.width == 0 || !upscaler.resize(size, output, quality)) return false;
++    render = size;
++    return true;
++}
++// book-end: set-up
++
+ // How many different jitter positions to go through before starting over:
+ // 8 per output pixel.
+ uint32_t upscaler_jitter_phases(VkExtent2D render, VkExtent2D output);
+diff --git a/src/scenes/model/CMakeLists.txt b/src/scenes/model/CMakeLists.txt
+index f94e9581..9484ad04 100644
+--- a/src/scenes/model/CMakeLists.txt
++++ b/src/scenes/model/CMakeLists.txt
+@@ -20,6 +20,9 @@ add_test(NAME model_panel COMMAND test_model_panel)
+ add_executable(test_surroundings test_surroundings.cpp)
+ target_link_libraries(test_surroundings PRIVATE vkplay_scenes)
+ add_test(NAME surroundings COMMAND test_surroundings)
++add_executable(test_enlarging test_enlarging.cpp)
++target_link_libraries(test_enlarging PRIVATE vkplay_scenes)
++add_test(NAME enlarging COMMAND test_enlarging)
+ 
+ # model_test(<name> <mode> [extra vkplay args...]): render the test scene,
+ # then inspect the picture.
+diff --git a/src/scenes/model/change_tests.cmake b/src/scenes/model/change_tests.cmake
+index be0b06c0..977a08d3 100644
+--- a/src/scenes/model/change_tests.cmake
++++ b/src/scenes/model/change_tests.cmake
+@@ -124,13 +124,13 @@ vkplay_run_test(change_unknown CODE 1 REGEX "no setting 'nonsense'" ARGS ${chang
+ # happens when they refuse (break=49): one black frame, then our own.
+ if(VKPLAY_DLSS)
+     vkplay_run_test(change_dlss CODE 0 WITHOUT "${DLSS_IS_OUT}" ARGS ${change_scene} --frames 20
+-        --set upscaler=2 --set quality=3@4 --set quality=0@7 --set upscaler=1@10 --set upscaler=2@13 --set upscaler=0@16 --screenshot ${TEST_OUT}/change_dlss.png)
++        --set upscaler=2 --set quality=3@4 --set render_lines=200@6 --set render_lines=0@7 --set quality=0@7 --set upscaler=1@10 --set upscaler=2@13 --set upscaler=0@16 --screenshot ${TEST_OUT}/change_dlss.png)
+     vkplay_run_test(change_dlss_refuses CODE 0 REGEX "DLSS gave up" ARGS ${change_scene} --frames 20 --set upscaler=2
+         --set break=49@5 --screenshot ${TEST_OUT}/change_dlss_refuses.png)
+     set(names change_dlss change_dlss_refuses)
+     if(VKPLAY_DLSS_RR)
+         vkplay_run_test(change_dlss_rr CODE 0 WITHOUT "${DLSS_IS_OUT}" ARGS ${change_scene} --frames 20 --set renderer=1 --set upscaler=3
+-            --set quality=3@4 --set upscaler=2@7 --set upscaler=3@9 --set renderer=2@11 --set upscaler=2@13 --set renderer=0@15 --set upscaler=0@16
++            --set quality=3@4 --set render_lines=135@5 --set upscaler=2@7 --set upscaler=3@9 --set render_lines=0@10 --set renderer=2@11 --set upscaler=2@13 --set renderer=0@15 --set upscaler=0@16
+             --screenshot ${TEST_OUT}/change_dlss_rr.png)
+         vkplay_run_test(change_dlss_rr_refuses CODE 0 REGEX "Ray Reconstruction gave up" ARGS ${change_scene} --frames 20
+             --set renderer=1 --set upscaler=3 --set break=49@5 --screenshot ${TEST_OUT}/change_dlss_rr_refuses.png)
+diff --git a/src/scenes/model/enlarging.cpp b/src/scenes/model/enlarging.cpp
+index 81b4c7b2..86be2a33 100644
+--- a/src/scenes/model/enlarging.cpp
++++ b/src/scenes/model/enlarging.cpp
+@@ -2,13 +2,17 @@
+ 
+ #include "scenes/model/model_settings.h"
+ 
++#include "base/compute.h"
++#include "base/compute_images.h"
+ #include "base/dlss.h"
++#include "base/layouts.h"
+ #include "base/log.h"
+ #include "base/motion.h"
+ #include "base/vk_util.h"
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <cstdlib>
+ 
+ namespace {
+ 
+@@ -25,10 +29,9 @@ void none_here(const char* upscaler, const std::string& why_not, bool& failed)
+     failed = true;
+ }
+ 
+-// Sets one of NVIDIA's upscalers up for this output size and says at which
+-// size to render. On false there is none here (`failed`), or not at this size.
++// Sets one of NVIDIA's upscalers up for this output size and says at which size to render. On false there is none here (`failed`), or not at this size.
+ template <typename T>
+-bool start(Gpu& gpu, std::unique_ptr<T>& upscaler, std::unique_ptr<T> (*create)(Gpu&, std::string&, bool), const char* name, bool& failed, int wanted,
++bool start(Gpu& gpu, std::unique_ptr<T>& upscaler, std::unique_ptr<T> (*create)(Gpu&, std::string&, bool), const char* name, bool& failed, const EnlargingWish& wish,
+            VkExtent2D output, VkExtent2D& render)
+ {
+     if (!upscaler) {
+@@ -39,17 +42,84 @@ bool start(Gpu& gpu, std::unique_ptr<T>& upscaler, std::unique_ptr<T> (*create)(
+             return false;
+         }
+     }
+-    const auto quality = static_cast<UpscalerQuality>(wanted);
+-    const VkExtent2D size = upscaler->render_size(output, quality);
+-    if (size.width == 0 || !upscaler->resize(size, output, quality)) return false;
+-    render = size;
+-    return true;
++    return upscaler_set_up(*upscaler, name, output, static_cast<UpscalerQuality>(wish.quality), wish.lines, render);
+ }
+ 
+ }   // namespace
+ 
++// ---- PROBE: Ray Reconstruction in every second frame -------------------------------
++namespace {
++struct SecondPush { glm::vec2 render_size, output_size, jitter; uint32_t options, unused; };
++bool second_create(Gpu& gpu, Enlarging& e)
++{
++    e.every_second = std::getenv("RR_SECOND") != nullptr;
++    if (!e.every_second) return true;
++    constexpr VkDescriptorType kTypes[] = {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
++                                           VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_DESCRIPTOR_TYPE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE};
++    return push_set_layout_create(gpu, kTypes, VK_SHADER_STAGE_COMPUTE_BIT, e.second_set) &&
++           pipeline_layout_create(gpu, {&e.second_set, 1}, VK_SHADER_STAGE_COMPUTE_BIT, sizeof(SecondPush), e.second_layout) && picture_sampler_create(gpu, e.second_sampler) &&
++           compute_pipeline_create(gpu, "second_probe.spv", "cs_fetch", e.second_layout, e.fetch) &&
++           compute_pipeline_create(gpu, "second_probe.spv", "cs_two_steps", e.second_layout, e.two_steps);
++}
++bool second_resize(Gpu& gpu, Enlarging& e, VkExtent2D render)
++{
++    for (GpuImage* image : {&e.clean, &e.before_depth, &e.half_depth, &e.half_motion, &e.two_motion}) image_destroy(gpu, *image);
++    if (!e.every_second || e.kind != UpscalerKind::RayReconstruction) return true;
++    constexpr VkImageUsageFlags kUsage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
++    const bool ok = image_create(gpu, {.extent = e.output, .format = kHdrFormat, .usage = kUsage}, e.clean) && image_create(gpu, {.extent = render, .format = VK_FORMAT_R32_SFLOAT, .usage = kUsage}, e.before_depth) &&
++                    image_create(gpu, {.extent = render, .format = VK_FORMAT_R32_SFLOAT, .usage = kUsage}, e.half_depth) && image_create(gpu, {.extent = render, .format = VK_FORMAT_R16G16_SFLOAT, .usage = kUsage}, e.half_motion) &&
++                    image_create(gpu, {.extent = render, .format = VK_FORMAT_R16G16_SFLOAT, .usage = kUsage}, e.two_motion);
++    if (!ok) return false;
++    return gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
++        for (const GpuImage* image : {&e.clean, &e.before_depth, &e.half_depth, &e.half_motion, &e.two_motion}) image_to_general(cmd, *image);
++    });
++}
++void second_run(const Enlarging& e, VkCommandBuffer cmd, VkPipeline pipeline, const GpuImage& depth_before, const GpuImage& picture_to, VkExtent2D render, glm::vec2 jitter, VkExtent2D size)
++{
++    const auto read = [](const GpuImage& image, bool guide = false) { return VkDescriptorImageInfo{.imageView = image.view, .imageLayout = guide ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_GENERAL}; };
++    const VkDescriptorImageInfo infos[8] = {read(e.clean), read(e.guides.motion, true), read(e.guides.depth, true), read(e.half_motion), read(depth_before), {.sampler = e.second_sampler}, read(picture_to), read(e.two_motion)};
++    VkWriteDescriptorSet writes[8];
++    for (uint32_t i = 0; i < 8; ++i) writes[i] = image_entry(i, i < 5 ? VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE : i == 5 ? VK_DESCRIPTOR_TYPE_SAMPLER : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, infos[i]);
++    vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, e.second_layout, 0, 8, writes);
++    const char* options = std::getenv("RR_SECOND");
++    const SecondPush push = {{render.width, render.height}, {e.output.width, e.output.height}, jitter, static_cast<uint32_t>(std::atoi(options)) >> 1, 0};
++    vkCmdPushConstants(cmd, e.second_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
++    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
++    vkCmdDispatch(cmd, (size.width + 7) / 8, (size.height + 7) / 8, 1);
++}
++void copy(VkCommandBuffer cmd, const GpuImage& from, VkImageLayout layout, const GpuImage& to)
++{
++    // The guides are begun anew in every frame, so they may stay like this.
++    if (layout != VK_IMAGE_LAYOUT_GENERAL) image_barrier(cmd, from.image, layout, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
++    const VkImageCopy region = {.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .extent = {from.extent.width, from.extent.height, 1}};
++    vkCmdCopyImage(cmd, from.image, VK_IMAGE_LAYOUT_GENERAL, to.image, VK_IMAGE_LAYOUT_GENERAL, 1, &region);
++}
++void everything_waits(VkCommandBuffer cmd)
++{
++    memory_barrier(cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
++}
++}   // namespace
++
++// RR_SKIP: the same passes left out without an upscaler, so that the processor can show whether somebody misses their data.
++bool is_between(const Enlarging& e, uint64_t number) { return ((e.every_second && e.kind == UpscalerKind::RayReconstruction) || std::getenv("RR_SKIP")) && number % 2 == 1; }
++
++const GpuImage& fetch_picture(Enlarging& e, const ThisFrame& now)
++{
++    const SceneFrame& frame = now.frame;
++    const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "fetch");
++    image_barrier(frame.cmd, e.picture.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, kLightReaders, 0, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
++    everything_waits(frame.cmd);
++    second_run(e, frame.cmd, e.fetch, e.before_depth, e.picture, frame.extent, e.clean_jitter, e.output);
++    copy(frame.cmd, e.guides.motion, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, e.half_motion);
++    copy(frame.cmd, e.guides.depth, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, e.half_depth);
++    everything_waits(frame.cmd);
++    gpu_timer_end(frame.timers, frame.cmd, timer);
++    return e.picture;
++}
++
+ bool enlarging_create(Gpu& gpu, VkDescriptorSetLayout textures, Enlarging& out)
+ {
++    if (!second_create(gpu, out)) return false;
+     return taa_create(gpu, out.taa) && guides_create(gpu, textures, out.guides);
+ }
+ 
+@@ -60,15 +130,21 @@ void enlarging_destroy(Gpu& gpu, Enlarging& e)
+     guides_destroy(gpu, e.guides);
+     taa_destroy(gpu, e.taa);
+     image_destroy(gpu, e.picture);
++    e.kind = UpscalerKind::None;
++    second_resize(gpu, e, {});
++    for (VkPipeline p : {e.fetch, e.two_steps}) vkDestroyPipeline(gpu.device, p, nullptr);
++    vkDestroyPipelineLayout(gpu.device, e.second_layout, nullptr);
++    vkDestroyDescriptorSetLayout(gpu.device, e.second_set, nullptr);
++    vkDestroySampler(gpu.device, e.second_sampler, nullptr);
+ }
+ 
+ EnlargingWish enlarging_wanted(const Enlarging& e, const ModelSettings& settings, bool adding_up)
+ {
+     if (settings.upscaler == 0 || adding_up) return {};
+-    if (settings.upscaler == 3 && !e.no_reconstruction) return {.kind = UpscalerKind::RayReconstruction, .quality = settings.quality, .paths = settings.path_tracing()};
++    if (settings.upscaler == 3 && !e.no_reconstruction) return {.kind = UpscalerKind::RayReconstruction, .quality = settings.quality, .lines = settings.render_lines, .paths = settings.path_tracing()};
+     // Otherwise the reference collects samples of its own and stays untouched.
+     if (settings.path_tracing()) return {};
+-    if (settings.upscaler >= 2 && !e.no_dlss) return {.kind = UpscalerKind::Dlss, .quality = settings.quality};
++    if (settings.upscaler >= 2 && !e.no_dlss) return {.kind = UpscalerKind::Dlss, .quality = settings.quality, .lines = settings.render_lines};
+     return {.kind = UpscalerKind::Taa, .scale = settings.scale};
+ }
+ 
+@@ -84,16 +160,17 @@ bool enlarging_resize(Gpu& gpu, Enlarging& e, const EnlargingWish& wish, VkExten
+     e.kind = wish.kind;
+     render = output;
+     if (e.kind == UpscalerKind::RayReconstruction &&
+-        !start(gpu, e.reconstruction, dlss_rr_create, kReconstruction, e.no_reconstruction, wish.quality, output, render)) {
++        !start(gpu, e.reconstruction, dlss_rr_create, kReconstruction, e.no_reconstruction, wish, output, render)) {
+         e.kind = wish.paths ? UpscalerKind::None : UpscalerKind::Dlss;
+     }
+-    if (e.kind == UpscalerKind::Dlss && !start(gpu, e.dlss, dlss_create, "DLSS", e.no_dlss, wish.quality, output, render)) e.kind = UpscalerKind::Taa;
++    if (e.kind == UpscalerKind::Dlss && !start(gpu, e.dlss, dlss_create, "DLSS", e.no_dlss, wish, output, render)) e.kind = UpscalerKind::Taa;
+     if (e.kind == UpscalerKind::Taa) {
+         const auto scaled = [&](uint32_t n) { return std::max(static_cast<uint32_t>(std::lround(static_cast<float>(n) * wish.scale)), 1u); };
+         render = {scaled(output.width), scaled(output.height)};
+     }
+     image_destroy(gpu, e.picture);
+     guides_free_images(gpu, e.guides);
++    if (!second_resize(gpu, e, render)) return false;
+     if (e.kind == UpscalerKind::None) return true;
+     if (e.kind == UpscalerKind::RayReconstruction && !guides_resize(gpu, render, e.guides)) return false;
+     const VkImageUsageFlags usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | kUpscalerOutputUsage | (drawn_into ? VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT : 0u);
+@@ -110,6 +187,8 @@ SceneFrame at_render_size(Enlarging& e, const SceneFrame& output, VkExtent2D ren
+     e.jitter = {};
+     if (e.kind == UpscalerKind::None && !adding_up) return frame;
+     frame.extent = render;
++    if (is_between(e, number)) return frame;
++    if (e.every_second && e.kind == UpscalerKind::RayReconstruction) number /= 2;
+     e.jitter = jitter_at(number, static_cast<float>(frame.extent.width) / static_cast<float>(output.extent.width),
+                         e.kind == UpscalerKind::RayReconstruction ? kRayReconstructionJitters : 1);
+     if (adding_up) {   // every frame another place in the pixel, as in the path tracer
+@@ -150,6 +229,23 @@ static bool reconstruct(Enlarging& e, const ThisFrame& now, const UpscalerInputs
+     proj[2][0] = proj[2][1] = 0.0f;   // it wants the camera without jitter
+     UpscalerInputs seen = inputs;
+     if (looks_through) seen.depth = &e.guides.depth, seen.motion = &e.guides.motion;
++    if (e.every_second) {
++        if (now.number > 1) {
++            second_run(e, now.frame.cmd, e.two_steps, e.half_depth, e.picture, now.frame.extent, e.jitter, now.frame.extent);
++            everything_waits(now.frame.cmd);
++            image_barrier(now.frame.cmd, e.two_motion.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
++            seen.motion = &e.two_motion;
++        }
++        seen.dt *= 2;
++        const bool ok = e.reconstruction->evaluate({.frame = seen, .diffuse_albedo = &e.guides.diffuse_albedo, .specular_albedo = &e.guides.specular_albedo, .normal_roughness = &e.guides.normal_roughness,
++                                                    .specular_distance = nullptr, .specular_motion = seen.motion, .view = now.frame.view, .proj = proj});
++        if (now.number > 1) image_barrier(now.frame.cmd, e.two_motion.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, 0, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
++        copy(now.frame.cmd, e.picture, VK_IMAGE_LAYOUT_GENERAL, e.clean);
++        copy(now.frame.cmd, e.guides.depth, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, e.before_depth);
++        everything_waits(now.frame.cmd);
++        e.clean_jitter = e.jitter;
++        return ok;
++    }
+     return e.reconstruction->evaluate({
+         .frame = seen,
+         .diffuse_albedo = &e.guides.diffuse_albedo,
+diff --git a/src/scenes/model/enlarging.h b/src/scenes/model/enlarging.h
+index f78b3487..f2e01507 100644
+--- a/src/scenes/model/enlarging.h
++++ b/src/scenes/model/enlarging.h
+@@ -19,6 +19,7 @@ struct ModelSettings;
+ struct EnlargingWish {
+     UpscalerKind kind = UpscalerKind::None;
+     int quality = 0;
++    uint32_t lines = 0;                     // to render, instead of what `quality` says; 0: as it says
+     float scale = 1.0f;
+     bool paths = false;                     // Ray Reconstruction of path-traced light: without it there is no upscaling at all
+     bool operator==(const EnlargingWish&) const = default;
+@@ -33,6 +34,14 @@ struct Enlarging {
+     bool no_reconstruction = false;                  // then DLSS does, or for path-traced light nothing
+     Guides guides;                                   // its images exist while Ray Reconstruction is used
+     GpuImage picture;                                // HDR, of the full size; exists while there is an upscaler
++    // PROBE: every second frame only.
++    bool every_second = false;
++    GpuImage clean, before_depth, half_depth, half_motion, two_motion;     // the network's picture; depth of its frame; of the frame between
++    VkDescriptorSetLayout second_set = VK_NULL_HANDLE;
++    VkPipelineLayout second_layout = VK_NULL_HANDLE;
++    VkPipeline fetch = VK_NULL_HANDLE, two_steps = VK_NULL_HANDLE;
++    VkSampler second_sampler = VK_NULL_HANDLE;
++    glm::vec2 clean_jitter = {};
+     VkExtent2D output = {};
+     glm::vec2 jitter = {}, previous_jitter = {};     // pixels
+     glm::vec4 depth_terms = {};                      // of this frame, see previous_depth_terms
+@@ -53,5 +62,8 @@ SceneFrame at_render_size(Enlarging& e, const SceneFrame& output, VkExtent2D ren
+ // How everything moves between two frames, and which level of the textures is sharp enough.
+ void add_motion(Enlarging& e, const SceneFrame& frame, const ModelSettings& settings, FrameData& data);
+ 
++// PROBE: whether this one is a frame between; and its picture.
++bool is_between(const Enlarging& e, uint64_t number);
++const GpuImage& fetch_picture(Enlarging& e, const ThisFrame& now);
+ // From `hdr` at render size (GENERAL) to `picture`, which it returns: in GENERAL, written by compute shaders or cleared. moves: the G-buffer has `moved`.
+ const GpuImage& enlarge(Enlarging& e, const ThisFrame& now, GpuImage& hdr, GBuffer& gbuffer, bool moves, const ModelSettings& settings);
+diff --git a/src/scenes/model/model_panel.cpp b/src/scenes/model/model_panel.cpp
+index 707b6e08..072d876d 100644
+--- a/src/scenes/model/model_panel.cpp
++++ b/src/scenes/model/model_panel.cpp
+@@ -5,6 +5,7 @@
+ #include <imgui.h>
+ 
+ #include <algorithm>
++#include <string>
+ #include <type_traits>
+ #include <vector>
+ 
+@@ -146,8 +147,20 @@ void upscaler_part(ModelSettings& s, const PanelFacts& facts, const Sliders& sli
+     ImGui::Combo("upscaler", &s.upscaler, "none\0our own\0DLSS\0DLSS Ray Reconstruction\0");
+     if (s.upscaler == 0) return;
+     const bool nvidia = (s.upscaler == 3 && !facts.no_reconstruction) || (s.upscaler >= 2 && !facts.no_dlss);
+-    if (nvidia) ImGui::Combo("quality", &s.quality, "DLAA\0quality\0balanced\0performance\0ultra performance\0");
+-    else slider(s.scale, "render scale", "%.2f");
++    if (nvidia) {
++        ImGui::BeginDisabled(s.render_lines > 0);
++        ImGui::Combo("quality", &s.quality, "DLAA\0quality\0balanced\0performance\0ultra performance\0");
++        ImGui::EndDisabled();
++        // No slider: each new size sets the network up anew.
++        if (ImGui::BeginCombo("lines rendered", s.render_lines > 0 ? std::to_string(s.render_lines).c_str() : "by quality")) {
++            for (const uint32_t lines : {0u, 480u, 540u, 600u, 720u, 1080u}) {
++                if (ImGui::Selectable(lines > 0 ? std::to_string(lines).c_str() : "by quality", lines == s.render_lines)) s.render_lines = lines;
++            }
++            ImGui::EndCombo();
++        }
++    } else {
++        slider(s.scale, "render scale", "%.2f");
++    }
+     if (s.upscaler == 3 && facts.no_reconstruction) ImGui::TextUnformatted("no Ray Reconstruction here (see the log)");
+     else if (s.upscaler == 3) ImGui::Combo("it is told of mirrors", &s.reflections, "nothing\0how far away things are\0to look through them\0");
+     if (s.upscaler >= 2 && facts.no_dlss) ImGui::TextUnformatted("no DLSS here (see the log): our own instead");
+diff --git a/src/scenes/model/model_scene.cpp b/src/scenes/model/model_scene.cpp
+index 990bc37d..014e557b 100644
+--- a/src/scenes/model/model_scene.cpp
++++ b/src/scenes/model/model_scene.cpp
+@@ -554,7 +554,7 @@ bool ModelScene::draw(const SceneFrame& output)
+     }
+ 
+     // A picture of the full size, and over it what no filter and no memory may see.
+-    const GpuImage& lit = enlarging_.kind == UpscalerKind::None ? hdr_ : enlarge(enlarging_, now, hdr_, gbuffer_, moves(), settings_);
++    const GpuImage& lit = enlarging_.kind == UpscalerKind::None ? hdr_ : now.between ? fetch_picture(enlarging_, now) : enlarge(enlarging_, now, hdr_, gbuffer_, moves(), settings_);
+     if (now.shadows_apart) moving_shadows_lay(shadows_, frame.cmd, frame.slot, frame.timers, gbuffer_, lit);
+     image_barrier(frame.cmd, lit.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                   VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
+@@ -697,6 +697,7 @@ ThisFrame ModelScene::this_frame(const SceneFrame& output, VkAccelerationStructu
+         .clock = clock_,
+         .mistake = static_cast<uint32_t>(settings_.mistake),
+     };
++    now.between = is_between(enlarging_, since_cut_);
+     const SceneFrame& frame = now.frame;
+     now.view = view_rays(frame.view, frame.proj, frame.camera_position, frame.extent);
+     now.whole = view_rays(output.view, output.proj, output.camera_position, output.extent);
+@@ -877,6 +878,7 @@ void ModelScene::through_the_gbuffer(const ThisFrame& now)
+                     static_cast<ReflectionGuide>(settings_.reflections), now.mistake);
+         gpu_timer_end(frame.timers, frame.cmd, timer);
+     }
++    if (now.between) return;        // PROBE
+     // From where the sun's rays will start on coarse meshes. The path tracer finds that out by itself.
+     if (coarse_ && now.sun_shines && now.picture != Picture::FreshPaths) {
+         timer = gpu_timer_begin(frame.timers, frame.cmd, "find rise");
+diff --git a/src/scenes/model/model_settings.cpp b/src/scenes/model/model_settings.cpp
+index 456c7f9f..9de64d72 100644
+--- a/src/scenes/model/model_settings.cpp
++++ b/src/scenes/model/model_settings.cpp
+@@ -31,6 +31,7 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
+         heading("Fewer pixels, enlarged afterwards"),
+         {"upscaler", {0, 3}, "0 none, 1 our own, 2 DLSS, 3 DLSS Ray Reconstruction, which removes the noise as well", &s.upscaler},
+         {"quality", {0, kUpscalerQualityCount - 1}, "for 2 and 3: 0 all pixels, 1 quality, 2 balanced, 3 performance (a quarter of them), 4 a ninth", &s.quality},
++        {"render_lines", {0, 4320}, "for 2 and 3: so many lines instead, whatever the size of the output; 0: as quality says", &s.render_lines},
+         {"scale", {0.25f, 1}, "for 1: width of the small picture, as a share", &s.scale, {0.5f, 1}},
+         {"mip_bias", {-8, 8}, "levels added to those of the textures", &s.mip_bias},
+         {"reflections", {0, 2}, "what 3 is told of mirrors: 0 nothing, 1 how far away things are, 2 to look through them", &s.reflections},
+diff --git a/src/scenes/model/model_settings.h b/src/scenes/model/model_settings.h
+index 09905902..683777d2 100644
+--- a/src/scenes/model/model_settings.h
++++ b/src/scenes/model/model_settings.h
+@@ -53,6 +53,7 @@ struct ModelSettings {
+ 
+     int upscaler = 0;           // UpscalerKind
+     int quality = 1;            // UpscalerQuality, for DLSS and Ray Reconstruction
++    uint32_t render_lines = 0;  // so many instead, whatever the size of the output; 0: as `quality` says
+     float scale = 1.0f;         // render size / output size, for our own upscaler
+     float mip_bias = 0.0f;      // on top of what the scale asks for
+     int reflections = static_cast<int>(ReflectionGuide::ThroughMirrors);   // what Ray Reconstruction is told about mirrors
+diff --git a/src/scenes/model/settings_recorded.txt b/src/scenes/model/settings_recorded.txt
+index af996208..2520e22c 100644
+--- a/src/scenes/model/settings_recorded.txt
++++ b/src/scenes/model/settings_recorded.txt
+@@ -89,6 +89,7 @@ furnace                   yes      yes      yes      yes      yes       no
+ upscaler                    0        0        0        0        0        0        0        1        1        2        3        3        3        3        3        3        3
+ reflections                 0        0        0        0        0        0        0        1        1        2        2        2        2        2        2        2        2
+ quality                     0        0        0        0        0        0        0        1        1        2        4        4        4        4        4        4        4
++render_lines                0        0        0        0        0        0        0        1        1        2        7       30      300     2000     4320     4320     4320
+ scale                    0.25     0.25     0.25     0.25     0.25     0.25      0.3        1        1        1        1        1        1        1        1        1        1
+ mip_bias                   -8       -8       -8     -2.5     -0.5        0      0.3        1      1.7      2.5        7        8        8        8        8        8        8
+ rt_bounces                  1        1        1        1        1        1        1        1        1        2        7       16       16       16       16       16       16
+diff --git a/src/scenes/model/taa_tests.cmake b/src/scenes/model/taa_tests.cmake
+index 80bff285..acb8aa70 100644
+--- a/src/scenes/model/taa_tests.cmake
++++ b/src/scenes/model/taa_tests.cmake
+@@ -131,6 +131,18 @@ if(VKPLAY_DLSS AND VKPLAY_DLSS_RR)
+         set_tests_properties(${name}_content PROPERTIES FIXTURES_REQUIRED "${name};${right}" LABELS dlss
+             PASS_REGULAR_EXPRESSION "pictures ${verdict}")
+     endforeach()
++
++    # So many lines, which none of its modes offers (render_lines, upscaler_set_up): it takes the size, and its picture is the same view.
++    vkplay_run_test(dlss_rr_lines CODE 0 REGEX "Ray Reconstruction: performance, 240x135 to 640x360" WITHOUT "${DLSS_IS_OUT}|refuses"
++        ARGS ${rr_scene} --camera 0,1.5,3.5,0,0 --path move:0.01,0,0 --frames 60 --set renderer=1 --set upscaler=3 --set quality=1 --set render_lines=135
++        --screenshot ${TEST_OUT}/dlss_rr_lines.png)
++    add_test(NAME dlss_rr_lines_content COMMAND check_path near ${TEST_OUT}/dlss_rr_lines.png ${TEST_OUT}/dlss_rr_yardstick_lines.png ${NEAR_LIMITS})
++    vkplay_run_test(dlss_rr_yardstick_lines CODE 0 ARGS ${rr_scene} --camera 0.59,1.5,3.5,0,0 --set renderer=1 --set samples=256 --screenshot ${TEST_OUT}/dlss_rr_yardstick_lines.png)
++    vkplay_run_test(dlss_lines CODE 0 REGEX "DLSS: performance, 240x135 to 640x360" WITHOUT "${DLSS_IS_OUT}|refuses"
++        ARGS ${rr_scene} --camera 0,1.5,3.5,0,0 --set upscaler=2 --set quality=1 --set render_lines=135 --frames 32 --screenshot ${TEST_OUT}/dlss_lines.png)
++    set_tests_properties(dlss_rr_lines dlss_rr_yardstick_lines PROPERTIES FIXTURES_SETUP dlss_rr_lines)
++    set_tests_properties(dlss_rr_lines dlss_rr_yardstick_lines dlss_lines PROPERTIES RUN_SERIAL ON LABELS dlss TIMEOUT 120)
++    set_tests_properties(dlss_rr_lines_content PROPERTIES FIXTURES_REQUIRED dlss_rr_lines LABELS dlss PASS_REGULAR_EXPRESSION "pictures ok")
+ endif()
+ 
+ # After a cut nothing of the old picture may be left: five frames later the
+diff --git a/src/scenes/model/test_enlarging.cpp b/src/scenes/model/test_enlarging.cpp
+new file mode 100644
+index 00000000..fb49bd1a
+--- /dev/null
++++ b/src/scenes/model/test_enlarging.cpp
+@@ -0,0 +1,59 @@
++// The jitter and the sharpness of the textures follow the size that is really rendered (enlarging.h), not the mode it goes by the name of. No GPU.
++#include "scenes/model/enlarging.h"
++#include "scenes/model/model_settings.h"
++
++#include "base/camera.h"
++
++#include <cmath>
++#include <cstdio>
++#include <set>
++#include <utility>
++
++static int g_failures = 0;
++
++static void expect(bool ok, const char* what, VkExtent2D render, double got, double want)
++{
++    std::printf("%s %ux%u, %s: %.3f, wanted %.3f\n", ok ? "  ok" : "FAIL", render.width, render.height, what, got, want);
++    if (!ok) ++g_failures;
++}
++
++static void size(VkExtent2D render, int mistake = 0)
++{
++    const VkExtent2D output = {2560, 1440};
++    Enlarging e;
++    e.kind = UpscalerKind::RayReconstruction;
++    e.output = output;
++    SceneFrame frame = {};
++    frame.extent = output;
++    frame.view = camera_view(CameraPose{});
++    frame.proj = camera_projection(60.0f, 16.0f / 9.0f);
++    std::set<std::pair<float, float>> places;
++    for (uint64_t number = 0; number < 400; ++number) {
++        const SceneFrame small = at_render_size(e, frame, render, number, false);
++        places.insert({e.jitter.x, e.jitter.y});
++        if (small.extent.width != render.width || small.extent.height != render.height) ++g_failures;
++    }
++    const double share = static_cast<double>(render.width) / output.width, count = std::ceil(8 / (share * share) - 1e-3);
++    expect(static_cast<double>(places.size()) == std::max(count, 32.0), "places of the jitter", render, static_cast<double>(places.size()), std::max(count, 32.0));
++
++    ModelSettings settings;
++    settings.mistake = mistake;
++    FrameData data = {};
++    SceneFrame small = at_render_size(e, frame, render, 0, false);
++    small.previous = {small.view, small.proj, small.camera_position};
++    add_motion(e, small, settings, data);
++    expect(std::abs(data.jitter.z - (std::log2(share) - 1)) < 1e-3, "added to the texture level", render, data.jitter.z, std::log2(share) - 1);
++}
++
++int main()
++{
++    size({1280, 720});
++    size({960, 540});       // no mode of NVIDIA's
++    size({853, 480});
++    std::printf("mistake 47, textures as if nothing were enlarged; the next FAIL is wanted\n");
++    const int before = g_failures;
++    size({960, 540}, 47);
++    g_failures = g_failures > before ? before : before + 1;
++    if (g_failures == 0) std::printf("all checks passed\n");
++    return g_failures;
++}
+diff --git a/src/scenes/model/test_model_panel.cpp b/src/scenes/model/test_model_panel.cpp
+index f11ab5c9..afc40b87 100644
+--- a/src/scenes/model/test_model_panel.cpp
++++ b/src/scenes/model/test_model_panel.cpp
+@@ -60,7 +60,7 @@ int main()
+                     expect(has("choose lamps on purpose") == (all && renderer != 0) && has("fire and sparks") == all && has("clock") == all && has("waves") == all,
+                            "only what the scene has", where);
+                     expect(has("17.25") == (hour > 0) && has("latitude") == (hour > 0), "the hour", where);
+-                    expect(has("quality") == (upscaler >= 2) && has("render scale") == (upscaler == 1), "the upscaler's own", where);
++                    expect(has("lines rendered") == (upscaler >= 2) && has("quality") == (upscaler >= 2) && has("render scale") == (upscaler == 1), "the upscaler's own", where);
+                     expect(settings.renderer == renderer && settings.hour() == ModelSettings{.time_of_day = hour}.hour() && settings.wet < 0, "looking changes nothing", where);
+                 }
+             }
+diff --git a/src/scenes/model/this_frame.h b/src/scenes/model/this_frame.h
+index fe23ed0f..d92ac200 100644
+--- a/src/scenes/model/this_frame.h
++++ b/src/scenes/model/this_frame.h
+@@ -44,5 +44,6 @@ struct ThisFrame {
+     bool sun_shines = false;        // or the moon
+     bool air_shows = false;         // fog, steam, fire and rain; the views of parts show surfaces, and the exact sum knows no fog
+     bool rings_after = false;       // rings on puddles are drawn over the finished picture
++    bool between = false;           // PROBE: no paths and no network, only the G-buffer and the last picture
+     bool shadows_apart = false;     // those of moving things, see moving_shadows.h
+ };
+diff --git a/tools/measure/limits.py b/tools/measure/limits.py
+index 6c2110b9..3d23369d 100644
+--- a/tools/measure/limits.py
++++ b/tools/measure/limits.py
+@@ -2,6 +2,7 @@
+ 
+     scripts/dev.sh gpu python3 -B tools/measure/limits.py            all of them, about a minute
+     scripts/dev.sh gpu python3 -B tools/measure/limits.py town land
++    scripts/dev.sh gpu python3 -B tools/measure/limits.py land -- render_lines=540          with other settings than those of show.sh
+ 
+ The size is that of Philipp's monitor at home, the card his RTX 3080, the settings are those of scripts/show.sh. LIMITS holds milliseconds of the graphics card for the median
+ frame. They began at what was measured on 2026-12-26, with 3 % for a warm card, and only ever go down: after a saving, write the new time in here. 10 ms are 100 frames a
+@@ -19,26 +20,29 @@ LIMITS = {"lane": 10.5, "town": 11.5, "town-day": 10.6, "land": 11.6, "world": 1
+ LARGEST = 4         # so many passes are named, the dearest first
+ 
+ 
+-def measure(scene):
++def measure(scene, settings):
+     file = ROOT / f"build/measure/limits/{scene}.json"
+     file.parent.mkdir(parents=True, exist_ok=True)
+     file.unlink(missing_ok=True)
+-    done = subprocess.run([ROOT / "scripts/show.sh", scene, "--size", SIZE, "--benchmark", file], cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
++    done = subprocess.run([ROOT / "scripts/show.sh", scene, "--size", SIZE, "--benchmark", file, *(word for s in settings for word in ("--set", s))], cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
+     if done.returncode or not file.exists():
+         sys.exit(f"{scene}: exit code {done.returncode}\n{(done.stdout + done.stderr)[-2000:]}")
+     return {p["name"]: p["median_ms"] for p in json.loads(file.read_text(encoding="utf-8"))["passes"]}
+ 
+ 
+ def main():
+-    scenes = sys.argv[1:] or list(LIMITS)
++    words, settings = sys.argv[1:], []
++    if "--" in words:
++        words, settings = words[:words.index("--")], words[words.index("--") + 1:]
++    scenes = words or list(LIMITS)
+     if unknown := [s for s in scenes if s not in LIMITS]:
+         sys.exit(f"no limit for {', '.join(unknown)}; there are {', '.join(LIMITS)}")
+     above = []
+     print(f"{SIZE}      ms   limit   a second   most of it")
+     for scene in scenes:
+-        times = measure(scene)
++        times = measure(scene, settings)
+         if times["frame"] > LIMITS[scene]:      # the card may have been hot
+-            times = min(times, measure(scene), key=lambda t: t["frame"])
++            times = min(times, measure(scene, settings), key=lambda t: t["frame"])
+         frame = times.pop("frame")
+         times.pop("scene", None)                # all of the frame but the last step
+         dearest = sorted(times.items(), key=lambda t: -t[1])[:LARGEST]

@@ -1,16 +1,16 @@
 ---
 name: research-on-the-web
-description: For vkplay Philipp encourages gathering knowledge and techniques from the web (articles, papers, GitHub)
+description: For vkplay Philipp encourages gathering knowledge from the web, but only today's best practices, nothing obsolete
 metadata:
   type: feedback
 ---
 
-For vkplay, look for knowledge and techniques on the web (articles, papers, GitHub code) without asking first, whenever they can improve the engine.
+For vkplay, look for knowledge and techniques on the web (articles, papers, talks, GitHub code) without asking first, whenever they can improve the engine. **Dig for gold: only the best knowledge of today.**
 
-**Why:** Philipp said on 2026-12-22: "you are free to, and even encouraged, to gather knowledge and techniques from the web that can help us improve the aspects of our 'engine'".
+**Why:** Philipp said on 2026-12-22: "you are free to, and even encouraged, to gather knowledge and techniques from the web that can help us improve the aspects of our 'engine'". On 2026-12-23, after I had started downloading 38 talks from 2012 on: "Don't bother too much on wasting time on researching old and obsolete stuff. We are mostly interested in the best practices that produce the highest possibly quality as efficiently as possible. If some old techniques are still valuable today alright we keep them or consider them but we are digging for gold here. The best possible knowledge to implement."
 
-**How to apply:** Before building a larger technique, let a research agent collect the state of the art with sources; keep results in docs/superpowers/research. Never send project or personal details in requests. See [[may-download-and-install]] and [[use-subagents-in-parallel]].
-
-Philipp also offered (2026-12-22) to download extremely valuable sources I cannot reach: keep the list in docs/superpowers/research/wanted.md, and mention new entries in the reply. Delivered files go into the git-ignored docs-private/.
-
-On 2026-12-23 Philipp asked for more of it: research "as many valuable resources as you can from the web and github implementations. Maybe we can frankenstein together the best parts of each project and technique on the web. In a good way." So read the source code of other renderers, not only articles, and look before building anything larger. The repository is public: take code only from freely licensed projects (MIT, BSD, Apache, CC0), with its origin; from others only the idea.
+**How to apply:**
+- Newest first (the last two or three years: finished games and engines). Something older only if it is still the standard and nothing newer explains it better; say why. Few excellent sources, not many. Judge a find by what it would do for our picture or our speed.
+- Before building a larger technique, let a research agent collect the state of the art with sources; keep results in docs/superpowers/research. Never send project or personal details in requests. See [[may-download-and-install]] and [[use-subagents-in-parallel]].
+- Philipp likes slides with speaker notes, and downloads what refuses programs: keep that list in docs/superpowers/research/wanted.md, short, and mention new entries in the reply. Delivered files go into the git-ignored docs-private/library/incoming/. Never search Philipp's own folders for them.
+- On 2026-12-23 also: research "as many valuable resources as you can from the web and github implementations. Maybe we can frankenstein together the best parts of each project and technique on the web. In a good way." So read the source code of other renderers, not only articles. The repository is public: take code only from freely licensed projects (MIT, BSD, Apache, CC0), with its origin; from others only the idea.

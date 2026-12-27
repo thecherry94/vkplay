@@ -1,5 +1,8 @@
 - [Use subagents in parallel](use-subagents-in-parallel.md) — spread independent work over agents by default, but only where each adds value; about four at once here
 - [May download and install](may-download-and-install.md) — for vkplay: directly, else via browser, else ask with a link
-- [Research on the web](research-on-the-web.md) — encouraged for vkplay: articles, papers, GitHub, without asking
+- [Research on the web](research-on-the-web.md) — encouraged for vkplay, but gold only: the best practices of today, newest first, nothing obsolete
 - [NVIDIA updater pile-up](nvidia-updater-pile-up.md) — lost GPU or "out of heap space": check memory and nvngx_update.exe first
 - [Messages to Philipp](messages-to-philipp.md) — short, plain, result first, for a phone; real questions only, at the end
+- [Why we optimise](why-we-optimise.md) — squeeze the cards Philipp has, GPUs only get dearer; after a solid base, experiments nobody has done
+- [Visible first](visible-first.md) — a repair counts only if a person sees it at normal view; show a before/after film before polishing
+- [Engine first](engine-first.md) — 2026-12-26: speed, scale and what games need come first; people must look real, but their behaviour and more scene content rest

@@ -1,0 +1,349 @@
+Takes the old bending of grass, blade by blade, out of the code (blades_bend, Windy::Blades). To be applied to main once Philipp has said that grass which only leans looks right: git apply <this file>. Fits 2b09e90b. Run sway, wind_gpu_* and model_settings again.
+
+diff --git a/CLAUDE.md b/CLAUDE.md
+index c2761ca5..c81d3ba3 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -329,7 +329,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
+   Things that hang are turned over (`kHangs`), so that their axis points down; then `sways` moves their lower end (mistake 861). Water gives soil without a skin its shine back (`skin_of_water`, mistake 860).
+ - **Wind over land** (book, "Wind over land"): `--set wind=1`, `breeze` (0.8) how hard. `"extras": {"sways": x}` at a node: it leans by its matrix, and what stands in squares, as grass and corn do, trembles that way too (`tremble_at`). `{"windy": 1}` at a mesh says that it is grass, 2 a tree, 3 a conifer:
+   trees are bent, once for all their places (`sway.*`, `gust.slang`, `sway.slang`, `bend.slang`), as often as one can notice from where the nearest of them stands (`wind_pace`): in every second frame, from 30 m on in every fourth, from 60 m in every eighth, and beyond 140 m they only lean. So a median says nothing about these passes: `passes.py --mean`.
+-  `bend_unseen=1` bends all of them as if they stood close by. `blades_bend=1` bends grass blade by blade, as it was until 2026-12-26 (`Windy::Blades`; to be taken out when Philipp has seen the blind film). Swaying instances stand between those that rest and those that move. Leaves of a tree turn on their stalks: each must begin with the
++  `bend_unseen=1` bends all of them as if they stood close by. Swaying instances stand between those that rest and those that move. Leaves of a tree turn on their stalks: each must begin with the
+   end of its stalk, then its tip (`leaf_corners`); trunks and boughs follow a gust later (`swing_at`). Where nothing but the wind moves things, the top level is only refitted. Mistakes 530-535, 700-703, 940, 941. Tests: `sway`, `wind_gpu_*`, `wind_cats_*` (with things that have joints). Their structures are built once and then only refitted (`accel_bend_work`).
+   The gust of `wind.*` (lane) is another one.
+ - **Light through leaves, things without a skin** (book, "Light through leaves"): `KHR_materials_diffuse_transmission` and `KHR_materials_specular` with factor 0 in the glTF file (`leaves.slang`, `leaf_side` in `pbr.slang`), in all renderers. Mistakes 536-539. Thin cloth is the same: `thin(material, share)` in `tools/model_file.h`, 0.25 to 0.35 (umbrellas, awnings, washing); the scene checks know which names must have it (`check_cloth`, `--catch lids`, `ghost`).
+diff --git a/docs/book/06-moving-worlds/10-wind-over-land.md b/docs/book/06-moving-worlds/10-wind-over-land.md
+index 20cb1093..8fb0f58a 100644
+--- a/docs/book/06-moving-worlds/10-wind-over-land.md
++++ b/docs/book/06-moving-worlds/10-wind-over-land.md
+@@ -89,7 +89,7 @@ On an RTX 6000 Ada its authors measure 0.80 ms for 8.4 million animated triangle
+ 
+ ## In our code
+ 
+-A file says what sways and how far, `"extras": {"sways": 0.85}` at an object, and what is bent, `"extras": {"windy": 2}` at a mesh, 2 for a tree, 3 for a conifer, whose needles do not turn; 1 is grass, which is bent only with `--set blades_bend=1`. The wind blows with `--set wind=1`, like the gusts of [Fire and sparks](../05b-air-fire-water-glass/07-fire-and-sparks.md) in the lane; `breeze` is how hard it blows over land. `--set bend_unseen=1` bends all trees as if they stood close by, for comparing.
++A file says what sways and how far, `"extras": {"sways": 0.85}` at an object, and what is bent, `"extras": {"windy": 2}` at a mesh, 2 for a tree, 3 for a conifer, whose needles do not turn; 1 is grass, which only leans and trembles. The wind blows with `--set wind=1`, like the gusts of [Fire and sparks](../05b-air-fire-water-glass/07-fire-and-sparks.md) in the lane; `breeze` is how hard it blows over land. `--set bend_unseen=1` bends all trees as if they stood close by, for comparing.
+ 
+ | What | Where |
+ |---|---|
+diff --git a/src/base/model_data.h b/src/base/model_data.h
+index 9363f772..8e5fd02c 100644
+--- a/src/base/model_data.h
++++ b/src/base/model_data.h
+@@ -92,10 +92,10 @@ constexpr uint32_t kMostLeafMaterial = 2046;
+ 
+ // The primitives one mesh of the file became. All of them are panes, or all clear bodies, or none is either:
+ // a mesh of the file with several kinds became as many, each placed by a node of its own.
+-// windy: what wind does to it ("extras": {"windy": 1}, 2 or 3 at the mesh, sway.h). Grass: a square of it leans and trembles, as a whole. All others are bent vertex by vertex: leaves of a Tree turn
+-// on their stalks; of a Conifer nothing does, its needles sit on twigs. Blades: grass as it was until 2026-12-26, each blade for itself (--set blades_bend=1).
+-enum class Windy : uint8_t { No, Grass, Blades, Tree, Conifer };
+-constexpr bool bends(Windy windy) { return windy >= Windy::Blades; }
++// windy: what wind does to it ("extras": {"windy": 1}, 2 or 3 at the mesh, sway.h). Grass: a square of it leans and trembles, as a whole. The others are bent vertex by vertex: leaves of a Tree turn
++// on their stalks; of a Conifer nothing does, its needles sit on twigs.
++enum class Windy : uint8_t { No, Grass, Tree, Conifer };
++constexpr bool bends(Windy windy) { return windy >= Windy::Tree; }
+ struct MeshRange {
+     uint32_t first_primitive = 0, primitive_count = 0;
+     Windy windy = Windy::No;
+diff --git a/src/base/shaders/bend.slang b/src/base/shaders/bend.slang
+index 7f35bcb8..b62e5ca1 100644
+--- a/src/base/shaders/bend.slang
++++ b/src/base/shaders/bend.slang
+@@ -1,4 +1,4 @@
+-// The few meshes that all near plants share, bent vertex by vertex in every frame before anything reads them (base/sway.h): blades tremble, boughs swing,
++// The few trees that stand near, bent vertex by vertex before anything reads them (base/sway.h): boughs swing,
+ // leaves turn on their stalks. There is no skeleton. The wind is a field, and each vertex goes where the field at its place takes it: so what touches stays together,
+ // and nobody has to say which bough a leaf hangs on.
+ import gust;
+@@ -15,7 +15,7 @@ struct Push {
+     uint count, first_rest, first_way, first_vertex, first_attribute, attribute_words;
+     float2 wind;                    // seen from the mesh: where it blows to, times how hard; 0 for one that stands in many places
+     float gust, strength;           // 0 to 1; the gust as it is now, which leaves and twigs follow
+-    float height, reach;            // of the mesh; reach 0: it is grass
++    float height, reach;            // of the mesh: up, and to the side
+     float clock;
+     uint leaves;                    // 1: each turns on its stalk
+     uint fresh, mistake;            // fresh, 1: there is no last frame
+@@ -46,12 +46,6 @@ float3 about(float3 axis, float angle, float3 v)
+ float3 taken(float3 p)
+ {
+     const float t = push.clock;
+-    if (push.reach <= 0) {          // grass: nothing at the root, more with every centimetre
+-        const float high = max(p.y, 0), gives = high * high / (high + 0.35);
+-        const float3 slow = chance3(float3(p.x * 2.1, p.z * 2.1, t * 0.9)), quick = chance3(float3(p.x * 6.5 + 17, p.z * 6.5, t * 2.7));
+-        const float2 aside = push.strength * (0.13 * slow.xy + 0.05 * quick.xy) * gives;
+-        return float3(aside.x, -0.5 * dot(aside, aside) / max(high, 0.02), aside.y);
+-    }
+     // A tree: the trunk gives way a little, boughs the more the further out and some time after the gust, twigs at once.
+     const float up = saturate(p.y / push.height), out = saturate(length(p.xz) / push.reach), far_out = push.strength * up * out * sqrt(out);
+     float3 way = float3(push.wind.x, 0, push.wind.y) * (0.018 * push.height * up * up);
+diff --git a/src/base/shaders/sway.slang b/src/base/shaders/sway.slang
+index e0e0598a..2e5e1b67 100644
+--- a/src/base/shaders/sway.slang
++++ b/src/base/shaders/sway.slang
+@@ -25,7 +25,7 @@ struct LeanPush {
+     float clock, clock_before;
+     uint count, first_moving;
+     uint mistake;
+-    uint trembles;                  // 0: blades do that by themselves (bend.slang), or there are none
++    uint trembles;                  // 1: grass and corn do; 0: this is a street, where flags wave and nothing else is as light
+ };
+ [[vk::push_constant]] ConstantBuffer<LeanPush> push;
+ 
+diff --git a/src/base/sway.cpp b/src/base/sway.cpp
+index 6a5df2be..1c17f180 100644
+--- a/src/base/sway.cpp
++++ b/src/base/sway.cpp
+@@ -212,7 +212,6 @@ SwayTables sway_tables(const ModelData& data, const PackedVertices& packed)
+                             .instance = node.first_instance,
+                             .listed = static_cast<uint32_t>(n)});
+     }
+-    t.trembles = std::ranges::none_of(data.meshes, [](const MeshRange& mesh) { return mesh.windy == Windy::Blades; });
+     t.land = std::ranges::any_of(data.meshes, [](const MeshRange& mesh) { return mesh.windy != Windy::No; });
+     const std::vector<uint8_t> hands = wind_hands(data);
+     t.hand_triangles.assign(1 + (hands.empty() ? 0 : *std::ranges::max_element(hands)), 0);
+@@ -235,7 +234,7 @@ SwayTables sway_tables(const ModelData& data, const PackedVertices& packed)
+                               .first_attribute = at.first_attribute,
+                               .attribute_words = at.attribute_words(),
+                               .height = std::max(height, 0.1f),
+-                              .reach = mesh.windy == Windy::Blades ? 0.0f : std::max(reach, 0.1f),
++                              .reach = std::max(reach, 0.1f),
+                               .leaves = mesh.windy == Windy::Tree && data.materials[p.material].double_sided && data.materials[p.material].tex_normal < 0 ? 1u : 0u,
+                               .place = {stands->world[3].x, stands->world[3].z},
+                               .turned = std::atan2(-stands->world[0].z, stands->world[0].x),
+@@ -328,7 +327,7 @@ std::string sway_problem(const ModelData& data, const PackedVertices& packed, co
+             if (corner > v || v - corner + 1 >= j.count) return bad("a leaf that begins outside of it");
+         }
+         rest += j.count;
+-        if (!(j.height > 0 && j.height < 1e4f && j.reach >= 0 && j.reach < 1e4f)) return bad("an impossible size");
++        if (!(j.height > 0 && j.height < 1e4f && j.reach > 0 && j.reach < 1e4f)) return bad("an impossible size");
+     }
+     if (rest != t.bent_vertices) return "resting vertices nobody asks for";
+     // Vertices that are written belong to one part alone.
+@@ -407,7 +406,7 @@ void sway_record(Sway& sway, const SwayTables& tables, VkCommandBuffer cmd, cons
+     memory_barrier(cmd, kCompute | kDrawn | kBuild | kCopy, kWrite | VK_ACCESS_2_TRANSFER_WRITE_BIT, kCompute, kRead | kWrite);
+     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, sway.lean);
+     const LeanPush lean = {.places = sway.places.address, .instances = to.instances, .movement = to.movement, .list = to.list, .wind = wind, .clock = now, .clock_before = before,
+-                           .count = sway.count, .first_moving = to.first_moving, .mistake = mistake, .trembles = tables.trembles && wind.street <= 0 ? 1u : 0u};
++                           .count = sway.count, .first_moving = to.first_moving, .mistake = mistake, .trembles = wind.street <= 0 ? 1u : 0u};
+     vkCmdPushConstants(cmd, sway.lean_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(lean), &lean);
+     vkCmdDispatch(cmd, (sway.count + kSwayGroup - 1) / kSwayGroup, 1, 1);
+     if (sway.bend) vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, sway.bend);
+diff --git a/src/base/sway.h b/src/base/sway.h
+index 0477bdb0..f0d02988 100644
+--- a/src/base/sway.h
++++ b/src/base/sway.h
+@@ -68,7 +68,7 @@ std::vector<uint32_t> wind_phases(std::span<const uint32_t> triangles, std::span
+ // One mesh that is bent: one job for each of its materials.
+ struct BendJob {
+     uint32_t count = 0, first_rest = 0, first_way = 0, first_vertex = 0, first_attribute = 0, attribute_words = 0;
+-    float height = 1, reach = 0;    // reach 0: grass
++    float height = 1, reach = 1;
+     uint32_t leaves = 0;            // 1: its vertices are leaves, one after the other, each beginning with the end of its stalk and its tip
+     glm::vec2 place = {};           // where it stands, or the first of those that share it
+     float turned = 0;               // and how far its X axis is turned to the left, in radians
+@@ -113,7 +113,6 @@ struct SwayTables {
+     std::vector<BendPlace> bend_places;
+     std::vector<uint32_t> hand_triangles;   // of each hand, from 0 on
+     uint32_t bent_vertices = 0;
+-    bool trembles = true;                   // squares of grass and corn do so by their matrix; not if the wind bends blades (Windy::Blades)
+     bool land = false;                      // there are grass or trees of open land: its gusts blow, not those of a street (wind_of_scene)
+ };
+ constexpr uint32_t kNoWay = UINT32_MAX;
+diff --git a/src/base/tests/test_sway.cpp b/src/base/tests/test_sway.cpp
+index 75bc4784..68f1cab0 100644
+--- a/src/base/tests/test_sway.cpp
++++ b/src/base/tests/test_sway.cpp
+@@ -325,11 +325,12 @@ struct Bent {
+ // The mean angle between the normals of the shader and those of the triangles as they are now, in degrees.
+ static float normals_off(uint32_t mistake)
+ {
+-    Bent b(0.6f, 0.9f, 0.01f, 0);
++    Bent b(8, 12, 0.05f, 4);
++    b.push.gust = b.push.swing = 1;
+     b.step(3, true, mistake);
+     float sum = 0, turned = 0;
+     int count = 0;
+-    for (uint32_t i = b.across * 40; i + b.across + 1 < b.push.count; ++i) {
++    for (uint32_t i = b.across * 160; i + b.across + 1 < b.push.count; ++i) {
+         if (i % b.across + 1 >= b.across) continue;
+         const vec3 n = glm::normalize(glm::cross(b.at(i + 1) - b.at(i), b.at(i + b.across) - b.at(i)));
+         sum += glm::degrees(std::acos(std::clamp(glm::dot(n, b.normal(i)), -1.0f, 1.0f)));
+@@ -342,34 +343,32 @@ static float normals_off(uint32_t mistake)
+ 
+ static void test_bend()
+ {
+-    for (const float reach : {0.0f, 6.0f}) {
+-        Bent b(reach > 0 ? 8.0f : 1.0f, reach > 0 ? 12.0f : 0.9f, reach > 0 ? 0.05f : 0.01f, reach);
+-        b.step(7, true);
+-        float most = 0, foot = 0, tears = 0;
+-        for (uint32_t i = 0; i < b.push.count; ++i) {
+-            const float gone = glm::distance(b.at(i), b.rested(i));
+-            most = std::max(most, gone);
+-            if (b.rested(i).y <= 0) foot = std::max(foot, gone);
+-            if (i % b.across > 0) tears = std::max(tears, std::abs(glm::distance(b.at(i), b.at(i - 1)) / glm::distance(b.rested(i), b.rested(i - 1)) - 1));
+-        }
+-        std::printf("bent like %s: up to %.3f m, feet %.4f m, stretched by %.2f at most\n", reach > 0 ? "a tree" : "grass", most, foot, tears);
+-        CHECK(foot < (reach > 0 ? 0.03f : 1e-6f) && most > 0.02f && most < sway_reach(0, b.push.height) && tears < 0.7f);
+-        // How far each vertex has come is the difference of two frames, and nothing in the first one.
+-        for (const vec3& way : b.ways) CHECK(way == vec3(0));
+-        std::vector<vec3> before;
+-        for (uint32_t i = 0; i < b.push.count; ++i) before.push_back(b.at(i));
+-        const auto wrong = [&](uint32_t mistake) {
+-            b.step(7, false);
+-            b.step(7.1f, false, mistake);
+-            float worst = 0;
+-            for (uint32_t i = 0; i < b.push.count; ++i) worst = std::max(worst, glm::distance(b.at(i) - b.ways[i], before[i]));
+-            return worst;
+-        };
+-        CHECK(wrong(0) < 1e-5f && wrong(kBreakNoWaysBent) > 1e-3f);
+-        b.push.strength = 0;
+-        b.step(9, false);
+-        for (uint32_t i = 0; i < b.push.count; i += 17) CHECK(glm::distance(b.at(i), b.rested(i)) < 1e-6f);
++    Bent b(8, 12, 0.05f, 6);
++    b.step(7, true);
++    float most = 0, foot = 0, tears = 0;
++    for (uint32_t i = 0; i < b.push.count; ++i) {
++        const float gone = glm::distance(b.at(i), b.rested(i));
++        most = std::max(most, gone);
++        if (b.rested(i).y <= 0) foot = std::max(foot, gone);
++        if (i % b.across > 0) tears = std::max(tears, std::abs(glm::distance(b.at(i), b.at(i - 1)) / glm::distance(b.rested(i), b.rested(i - 1)) - 1));
+     }
++    std::printf("a tree is bent by up to %.3f m, its foot by %.4f m, stretched by %.2f at most\n", most, foot, tears);
++    CHECK(foot < 0.03f && most > 0.02f && most < sway_reach(0, b.push.height) && tears < 0.7f);
++    // How far each vertex has come is the difference of two frames, and nothing in the first one.
++    for (const vec3& way : b.ways) CHECK(way == vec3(0));
++    std::vector<vec3> before;
++    for (uint32_t i = 0; i < b.push.count; ++i) before.push_back(b.at(i));
++    const auto wrong = [&](uint32_t mistake) {
++        b.step(7, false);
++        b.step(7.1f, false, mistake);
++        float worst = 0;
++        for (uint32_t i = 0; i < b.push.count; ++i) worst = std::max(worst, glm::distance(b.at(i) - b.ways[i], before[i]));
++        return worst;
++    };
++    CHECK(wrong(0) < 1e-5f && wrong(kBreakNoWaysBent) > 1e-3f);
++    b.push.strength = 0;
++    b.step(9, false);
++    for (uint32_t i = 0; i < b.push.count; i += 17) CHECK(glm::distance(b.at(i), b.rested(i)) < 1e-6f);
+     CHECK(normals_off(0) < 2.0f && normals_off(kBreakNormalsStiff) > 4.0f);
+ }
+ 
+@@ -377,25 +376,23 @@ static void test_bend()
+ // a millimetre apart, none may part. (Leaves: below.)
+ static void test_touching()
+ {
+-    for (const float reach : {0.0f, 7.0f}) {
+-        const float high = reach > 0 ? 19.0f : 1.0f, wide = reach > 0 ? 7.0f : 0.5f;
+-        Bent one(1, 1, 0.05f, reach), other(1, 1, 0.05f, reach);
+-        uint32_t seed = 7;
+-        const auto random = [&seed] { return static_cast<float>((seed = seed * 1664525u + 1013904223u) >> 8) / 16777216.0f; };
+-        float apart = 0;
+-        for (int round = 0; round < 60; ++round) {
+-            for (uint32_t i = 0; i < one.push.count; ++i) {
+-                const vec3 at((2 * random() - 1) * wide, random() * high, (2 * random() - 1) * wide), beside = at + 0.001f * glm::normalize(vec3(random(), random(), random()) - 0.5f);
+-                std::memcpy(&one.rest[i * kBendRestWords], &at, 12);
+-                std::memcpy(&other.rest[i * kBendRestWords], &beside, 12);
+-            }
+-            for (Bent* b : {&one, &other}) b->push.height = high, b->push.gust = b->push.swing = 1, b->push.strength = 1, b->push.wind = {0.7f, 0.7f};
+-            one.step(3.7f * static_cast<float>(round), true), other.step(3.7f * static_cast<float>(round), true);
+-            for (uint32_t i = 0; i < one.push.count; ++i) apart = std::max(apart, glm::distance(one.at(i), other.at(i)));
++    constexpr float high = 19, wide = 7;
++    Bent one(1, 1, 0.05f, wide), other(1, 1, 0.05f, wide);
++    uint32_t seed = 7;
++    const auto random = [&seed] { return static_cast<float>((seed = seed * 1664525u + 1013904223u) >> 8) / 16777216.0f; };
++    float apart = 0;
++    for (int round = 0; round < 60; ++round) {
++        for (uint32_t i = 0; i < one.push.count; ++i) {
++            const vec3 at((2 * random() - 1) * wide, random() * high, (2 * random() - 1) * wide), beside = at + 0.001f * glm::normalize(vec3(random(), random(), random()) - 0.5f);
++            std::memcpy(&one.rest[i * kBendRestWords], &at, 12);
++            std::memcpy(&other.rest[i * kBendRestWords], &beside, 12);
+         }
+-        std::printf("%s in the strongest gust: 1 mm at rest is %.2f mm at most\n", reach > 0 ? "a tree" : "grass", 1000 * apart);
+-        CHECK(apart < 0.002f);
++        for (Bent* b : {&one, &other}) b->push.height = high, b->push.gust = b->push.swing = 1, b->push.strength = 1, b->push.wind = {0.7f, 0.7f};
++        one.step(3.7f * static_cast<float>(round), true), other.step(3.7f * static_cast<float>(round), true);
++        for (uint32_t i = 0; i < one.push.count; ++i) apart = std::max(apart, glm::distance(one.at(i), other.at(i)));
+     }
++    std::printf("a tree in the strongest gust: 1 mm at rest is %.2f mm at most\n", 1000 * apart);
++    CHECK(apart < 0.002f);
+ }
+ 
+ // book-begin: leaves-turn
+@@ -657,11 +654,10 @@ static void test_tables()
+     {
+         const SwayTables leans = sway_tables(m, packed);            // as a whole; nothing is bent, and the wind is that of the land
+         AccelPlan stiff;
+-        CHECK(leans.jobs.empty() && leans.trembles && leans.land && sway_problem(m, packed, leans).empty() && leans.places.size() == 4);
++        CHECK(leans.jobs.empty() && leans.land && sway_problem(m, packed, leans).empty() && leans.places.size() == 4);
+         CHECK(accel_plan(m, stiff) && stiff.bending == 0 && stiff.meshes.size() == 1);
+     }
+-    m.meshes[0].windy = Windy::Blades;
+-    CHECK(!sway_tables(m, packed).trembles && sway_tables(m, packed).land);          // each blade for itself
++    m.meshes[0].windy = Windy::Tree;
+     AccelPlan plan;
+     CHECK(accel_plan(m, plan) && plan.bending == 1 && plan.meshes.size() == 1 && plan.meshes[0].bends && plan.swaying == 4 && plan.moving == 0);
+     t = sway_tables(m, packed);
+diff --git a/src/scenes/model/land_tests.cmake b/src/scenes/model/land_tests.cmake
+index 69649a2a..54c2cffd 100644
+--- a/src/scenes/model/land_tests.cmake
++++ b/src/scenes/model/land_tests.cmake
+@@ -21,10 +21,6 @@ foreach(mistake 0 533 163)
+     set_tests_properties(${name}_content PROPERTIES FIXTURES_REQUIRED ${name})
+ endforeach()
+ set_tests_properties(wind_gpu_rays_533_content wind_gpu_rays_163_content PROPERTIES WILL_FAIL ON)
+-# As long as grass can be bent blade by blade as well (--set blades_bend=1).
+-wind_run(wind_gpu_rays_blades --frames 12 --set breeze=2 --set view=8 --set tonemapper=2 --set blades_bend=1)
+-add_test(NAME wind_gpu_rays_blades_content COMMAND check_model ${TEST_OUT}/wind_gpu_rays_blades.png ${wind_pose} rays)
+-set_tests_properties(wind_gpu_rays_blades_content PROPERTIES FIXTURES_REQUIRED wind_gpu_rays_blades)
+ 
+ # wind_same(<a> <b> <differs>): the same to the last bit, or not.
+ function(wind_same a b differs)
+diff --git a/src/scenes/model/model_settings.cpp b/src/scenes/model/model_settings.cpp
+index a5b8282b..b703d5fa 100644
+--- a/src/scenes/model/model_settings.cpp
++++ b/src/scenes/model/model_settings.cpp
+@@ -113,7 +113,6 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
+         {"share_triangles", {0, 4}, "in one piece for rays: 0 each object its own, 1 repeated ones once, 2 all once, 3 like 0, or like 1 if they are more than a million, or none if there is no room, 4 none", &s.share_triangles},
+         {"stream", {0, 3}, "1: textures only as fine as one sees them from here; finer ones come from the disk while one walks. 2: without a window, too, no frame waits for them. 3: like 1 in a window, if all would take more than 300 MiB. Set from the start", &s.stream},
+         {"texture_memory", {16, 8192}, "with stream=1: MiB that all textures together may take", &s.texture_memory},
+-        {"blades_bend", kYesNo, "the wind bends grass blade by blade; otherwise squares of a metre lean and tremble, for half a millisecond less", &s.blades_bend},
+         {"round", kYesNo, "the sun sees round things of few triangles as if they were round", &s.round},
+         {"compress_textures", kYesNo, "they take a quarter of the memory or less then", &s.compress_textures},
+         {"impatient", kYesNo, "show new textures before they are compressed, and wait for no shader that is wanted later; if not said: in a window", &s.impatient},
+diff --git a/src/scenes/model/model_settings.h b/src/scenes/model/model_settings.h
+index d7537bb5..8d428581 100644
+--- a/src/scenes/model/model_settings.h
++++ b/src/scenes/model/model_settings.h
+@@ -120,7 +120,6 @@ struct ModelSettings {
+                                                // window each frame waits for them, so that pictures do not depend on a disk; 2: not even then, for measurements.
+                                                // kStreamIfLarge: like 1 in a window, if all together would take more than kWorthStreaming
+     int texture_memory = 512;                  // MiB that they may take then
+-    bool blades_bend = false;                  // the wind bends grass blade by blade, where the file says so; otherwise squares of it lean and tremble (sway.h)
+     bool round = true;                         // the sun sees round things of few triangles as round (roundness.h)
+     bool people = false;                       // whoever people.txt beside the model puts into the streets
+     uint32_t copies = 1;                       // the model so many times beside each other
+diff --git a/src/scenes/model/opening.cpp b/src/scenes/model/opening.cpp
+index 4e4216a3..d87a8ae9 100644
+--- a/src/scenes/model/opening.cpp
++++ b/src/scenes/model/opening.cpp
+@@ -58,7 +58,6 @@ bool opening_read(Opening& opening, const Gpu& gpu, const WorldFile& world, cons
+     if (!model_copies(opening.data, settings.copies, mistake)) return false;
+     opening.laps.lap("copies");
+     if (!settings.round) for (Primitive& p : opening.data.primitives) p.rise = 0.0f;
+-    if (settings.blades_bend) for (MeshRange& mesh : opening.data.meshes) if (mesh.windy == Windy::Grass) mesh.windy = Windy::Blades;
+     return true;
+ }
+ 
+diff --git a/src/scenes/model/settings_recorded.txt b/src/scenes/model/settings_recorded.txt
+index f04ed5bf..a0ee38cd 100644
+--- a/src/scenes/model/settings_recorded.txt
++++ b/src/scenes/model/settings_recorded.txt
+@@ -47,7 +47,6 @@ copies                      1        1        1        1        1        1
+ share_triangles             0        0        0        0        0        0        0        1        1        2        4        4        4        4        4        4        4
+ stream                      0        0        0        0        0        0        0        1        1        2        3        3        3        3        3        3        3
+ texture_memory             16       16       16       16       16       16       16       16       16       16       16       30      300     2000     8192     8192     8192
+-blades_bend               yes      yes      yes      yes      yes       no      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes
+ round                     yes      yes      yes      yes      yes       no      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes
+ compress_textures         yes      yes      yes      yes      yes       no      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes
+ impatient                 yes      yes      yes      yes      yes       no      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes
