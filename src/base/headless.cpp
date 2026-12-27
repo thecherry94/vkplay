@@ -1,5 +1,6 @@
 #include "base/headless.h"
 
+#include "base/frame_stamps.h"
 #include "base/log.h"
 
 namespace {
@@ -62,6 +63,7 @@ bool headless_run(Gpu& gpu, uint32_t frames,
     for (uint64_t index = 0; ok && index < frames; ++index) {
         const uint32_t i = static_cast<uint32_t>(index % kFramesInFlight);
         Slot& slot = slots[i];
+        frame_stamps_begin(index);
 
         // The only thing that ever holds the CPU back: the slot's previous
         // frame must be finished before its command buffer is reused.
@@ -70,6 +72,7 @@ bool headless_run(Gpu& gpu, uint32_t frames,
             ok = false;
             break;
         }
+        frame_stamp("the fence of an earlier frame");
         vkResetFences(gpu.device, 1, &slot.done);
         vkResetCommandPool(gpu.device, slot.pool, 0);
 
@@ -82,6 +85,7 @@ bool headless_run(Gpu& gpu, uint32_t frames,
             const uint32_t errors = validation_error_count();
             record(slot.cmd, i, index);
             result = vkEndCommandBuffer(slot.cmd);
+            frame_stamp("the end of recording");
             if (validation_error_count() != errors) {
                 log_error("frame {} is not sent to the GPU: validation found it to be wrong", index);
                 ok = false;
@@ -91,6 +95,7 @@ bool headless_run(Gpu& gpu, uint32_t frames,
         if (result == VK_SUCCESS && kept) result = slot_submit(gpu, *kept);
         kept = late ? &slot : nullptr;
         if (result == VK_SUCCESS && (!late || index + 1 == frames)) result = slot_submit(gpu, slot);
+        frame_stamp("handing it to the card");
         if (result != VK_SUCCESS) {
             log_error("cannot record or submit frame {} (VkResult {})", index, static_cast<int>(result));
             ok = false;

@@ -122,9 +122,26 @@ MeshData crop(Crop kind, float size, uint64_t seed, float density, vec2 gap)
     };
     if (density < 0.1f && kind <= Crop::Wheat && kind >= Crop::Barley) {
         // So few stalks let the sun in between them. What a dense field hides is this: its inside, dark but not black, for it gives back as much light as all of the field.
-        constexpr int kCells = 8;
-        for (int j = 0; j <= kCells; ++j) for (int i = 0; i <= kCells; ++i) m.vertices.push_back({{size * (static_cast<float>(i) / kCells - 0.5f), 0.52f + 0.05f * noise2({static_cast<float>(i) * 0.7f, static_cast<float>(j) * 0.7f}, 0, 0, 908), size * (static_cast<float>(j) / kCells - 0.5f)}, {0, 1, 0}, deep_shade(kind == Crop::Wheat ? WheatEar : BarleyEar)});
+        constexpr uint32_t kCells = 8;
+        const vec2 color = deep_shade(kind == Crop::Wheat ? WheatEar : BarleyEar);
+        const auto along = [&](uint32_t i) { return size * (static_cast<float>(i) / kCells - 0.5f); };
+        const auto height = [](uint32_t i, uint32_t j) { return 0.52f + 0.05f * noise2({static_cast<float>(i) * 0.7f, static_cast<float>(j) * 0.7f}, 0, 0, 908); };
+        for (uint32_t j = 0; j <= kCells; ++j) for (uint32_t i = 0; i <= kCells; ++i) m.vertices.push_back({{along(i), height(i, j), along(j)}, {0, 1, 0}, color});
         for (uint32_t j = 0; j < kCells; ++j) for (uint32_t i = 0; i < kCells; ++i) { const uint32_t a = j * (kCells + 1) + i, c = a + kCells + 1; m.indices.insert(m.indices.end(), {a, c, c + 1, a, c + 1, a + 1}); }
+        // And four sides down to the ground, or at the end of a field one looks under it, into a black gap.
+        for (int side = 0; side < 4; ++side) {
+            const auto first = static_cast<uint32_t>(m.vertices.size()), end = side % 2 * kCells;
+            const float out = side % 2 ? 1.0f : -1.0f;
+            for (uint32_t i = 0; i <= kCells; ++i) {
+                const float top = side < 2 ? height(end, i) : height(i, end);
+                for (const float y : {top, 0.0f}) m.vertices.push_back(side < 2 ? Vertex{{along(end), y, along(i)}, {out, 0, 0}, color} : Vertex{{along(i), y, along(end)}, {0, 0, out}, color});
+            }
+            for (uint32_t i = 0; i < kCells; ++i) {
+                const uint32_t a = first + 2 * i;
+                if ((side == 0) || side == 3) m.indices.insert(m.indices.end(), {a, a + 1, a + 3, a, a + 3, a + 2});
+                else m.indices.insert(m.indices.end(), {a, a + 3, a + 1, a, a + 2, a + 3});
+            }
+        }
     }
     switch (kind) {
         case Crop::Wheat: in_rows(0.125f, 330, 0.022f, [&](vec3 at) { corn(m, rng, at, false, wider, simple); }); break;

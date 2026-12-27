@@ -32,6 +32,7 @@ struct GrowthKind {
     // beside its middle, which is at their edge on the side of -Z, and next to those. Two squares of the second size from one lane to the next: they have one at the same edge.
     float lanes = 0;
     uint32_t first_lane = 0;
+    uint32_t wall = 0;                          // 1: a field of it ends in a wall, light or in the shade, which is seen from further away than single blades, and so are the edges of what grows before it
 };
 // book-end: growth-kind
 

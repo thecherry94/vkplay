@@ -57,6 +57,23 @@ struct Chooser {
         }
         return 2 * others < n * n;
     }
+    // Whether corn and something else meet there. The front of a field is dark or bright, and grass stands before it: if either ends in another place, or lets more light through, one sees it from further away.
+    // So both stay as they are up to GrowthReach::middle.
+    bool at_a_wall(glm::vec2 middle, float metres) const
+    {
+        const auto wall = [&](uint32_t what) { return what != 0 && map.kinds[what - 1].wall != 0; };
+        const uint32_t own = growth_at(map, world(middle));
+        if (alone(middle, metres, own)) return false;
+        bool some = false, others = false;
+        const int n = static_cast<int>(std::ceil(metres));
+        for (int j = 0; j < n; ++j) {
+            for (int i = 0; i < n; ++i) {
+                const uint32_t what = growth_at(map, world(middle + metres * ((glm::vec2(i, j) + 0.5f) / static_cast<float>(n) - 0.5f)));
+                some = some || wall(what), others = others || !wall(what);
+            }
+        }
+        return some && others;
+    }
     // book-end: growth-fits
 
     // Quickly asked: whether it lies in pieces of the map in which nothing else grows.
@@ -110,12 +127,13 @@ struct Chooser {
                 for (const glm::vec2 side : {glm::vec2(-1, -1), {1, -1}, {-1, 1}, {1, 1}}) {
                     const glm::vec2 quarter = at + side * (middle / 2);
                     const float from = glm::distance(quarter, own);
-                    if (from > reach.fine && fits(quarter, middle, from > edges, kHangsOver)) {
+                    const bool wall = from > reach.fine && from < reach.middle && at_a_wall(quarter, middle + 2), coarse = from > edges && !wall;
+                    if (from > reach.fine && !wall && fits(quarter, middle, coarse, kHangsOver)) {
                         put(1, quarter);
                         continue;
                     }
                     // Not close by an edge may end up to three metres too early: what the land is painted with has the same colour.
-                    if (from > edges && mistake != kBreakGrowsTwice) continue;
+                    if (coarse && mistake != kBreakGrowsTwice) continue;
                     for (int j = 0; j < parts; ++j) for (int i = 0; i < parts; ++i) put(0, quarter + fine * (glm::vec2(i, j) + 0.5f) - middle / 2);
                 }
             }
@@ -189,8 +207,8 @@ GrowthReach growth_from_above(const GrowthReach& reach, float above)
 {
     constexpr float kStep = 8;
     const float high = kStep * std::floor(std::max(above, 0.0f) / kStep);
-    const auto nearer = [&](float metres) { return std::sqrt(std::max(metres * metres - high * high, 0.0f)); };
-    return high > kStep ? GrowthReach{nearer(reach.fine), nearer(reach.middle), nearer(reach.last)} : reach;
+    const auto nearer = [&](float metres, float by) { return std::sqrt(std::max(metres * metres - by * by, 0.0f)); };
+    return high > kStep ? GrowthReach{nearer(reach.fine, 2 * high), nearer(reach.middle, 2 * high), nearer(reach.last, high)} : reach;
 }
 
 glm::vec2 growth_step(glm::vec2 last, glm::vec2 eye, float metres_a_second)

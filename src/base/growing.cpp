@@ -1,5 +1,6 @@
 #include "base/growing.h"
 
+#include "base/frame_stamps.h"
 #include "base/log.h"
 #include "base/platform.h"
 
@@ -68,9 +69,10 @@ std::vector<ComingWish> growth_wishes(const ModelData& data)
     return wishes;
 }
 
-void Growing::start(const ModelData& data, const Comings& comings)
+void Growing::start(const ModelData& data, const Comings& comings, bool somebody_waits)
 {
     map_ = data.growth;
+    in_a_hurry_ = somebody_waits;
     if (!map_) return;
     grids_ = growth_grids(*map_);
     glm::mat4 place(1);
@@ -129,11 +131,18 @@ void Growing::step(Comings& comings, glm::vec3 eye, float seconds, bool cut, con
     const float speed = glm::distance(at, before_) / std::max(seconds, 1e-3f);
     before_ = at;
     // To go through three square kilometres of map takes longer than a frame may: another thread does it. What it has found always comes in as many seconds later, whether it was ready
-    // before or not, so the same way gives the same film.
+    // before or not, so the same way gives the same film. Only in a window no frame waits for it.
     if (chosen_.valid()) {
         waited_ += seconds;
         if (jumped) chosen_.get();                          // for a place where nobody is any more
-        else if (waited_ >= kThinks) hand_in(comings, chosen_.get(), false, mistake);
+        else if (waited_ >= kThinks && !(in_a_hurry_ && chosen_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)) {
+            const auto began = std::chrono::steady_clock::now();
+            frame_stamp("before what grows");
+            chosen_.wait();
+            frame_stamp("waiting for whoever chooses what grows");
+            facts_.waited = std::max(facts_.waited, std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - began).count());
+            hand_in(comings, chosen_.get(), false, mistake);
+        }
         else return;
     }
     const glm::vec2 to = jumped ? glm::round(at * 2.0f) / 2.0f : growth_step(stands_, at, speed);

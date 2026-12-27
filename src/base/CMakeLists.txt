@@ -50,6 +50,7 @@ add_library(vkplay_base STATIC
     light_list.cpp
     local_tone.cpp
     load_warnings.cpp
+    frame_stamps.cpp
     log.cpp
     mesh_data.cpp
     mesh_gpu.cpp

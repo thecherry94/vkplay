@@ -18,7 +18,8 @@ struct GrowthReach {
     float fine = 45, middle = 90, last = 300;
     bool operator==(const GrowthReach&) const = default;
 };
-// The same for somebody who is so many metres above the ground: what lies below them is that far away as well, and needs no fine squares. In steps, so that not every beat of a wing
+// The same for somebody who is so many metres above the ground: what lies below them is that far away as well, and needs no fine squares. They go twice as fast
+// as the distance asks for, since from above one sees where they end: at 48 metres only the largest are left. In steps, so that not every beat of a wing
 // changes everything; a hill or a roof counts as nothing.
 GrowthReach growth_from_above(const GrowthReach& reach, float above);
 constexpr uint32_t kMostGrown = 20'000;     // squares and small things at one time

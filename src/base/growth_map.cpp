@@ -20,7 +20,7 @@ struct Head {
     glm::ivec2 corner, pieces;
     uint32_t kinds, meshes, mixed, things, ground, names;
 };
-static_assert(sizeof(Head) == 48 && sizeof(GrowthKind) == 76 && sizeof(GrowthThing) == 64 && std::is_trivially_copyable_v<GrowthKind>);
+static_assert(sizeof(Head) == 48 && sizeof(GrowthKind) == 80 && sizeof(GrowthThing) == 64 && std::is_trivially_copyable_v<GrowthKind>);
 
 glm::ivec2 corners(glm::ivec2 pieces, int every) { return pieces * (kGrowthPiece / every) + 1; }
 size_t count(glm::ivec2 n) { return static_cast<size_t>(n.x) * static_cast<size_t>(n.y); }
@@ -142,6 +142,7 @@ std::string growth_problem(const GrowthMap& map, size_t meshes)
         if (k.turns != 1 && k.turns != 2 && k.turns != 4) return bad("it cannot be turned like that");
         if (!(k.sways >= 0 && k.sways <= 4) || !(k.leans >= 0 && k.leans <= 1) || !(k.least > 0 && k.least <= kMostTall) || !(k.most > 0 && k.most <= kMostTall)) return bad("impossible numbers");
         if (!(k.lanes == 0 || (k.lanes >= 6 && k.lanes <= 100)) || (k.lanes > 0 && !there(k.first_lane, 2))) return bad("impossible lanes");
+        if (k.wall > 1) return bad("impossible numbers");
     }
     return {};
 }
