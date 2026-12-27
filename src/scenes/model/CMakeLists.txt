@@ -169,6 +169,7 @@ include(taa_tests.cmake)
 include(change_tests.cmake)
 include(stream_tests.cmake)
 include(things_tests.cmake)
+include(growing_tests.cmake)
 
 # ---- Bloom and automatic exposure ----------------------------------------------
 include(lens_tests.cmake)

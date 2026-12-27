@@ -38,7 +38,7 @@ But whoever leaves the track stands on that sheet after a minute, and an engine 
 
 {{code: src/base/growth.cpp#growth-ground}}
 
-**A step.** The squares are chosen for a point that follows the camera in steps of half a metre, or of what it covers in a tenth of a second, if that is more. In between nothing is done. A step on foot changes about 120 squares of 13,000. To find out which ones takes 5 to 7 milliseconds, as long as a whole picture may take, so another thread does it. Its answer is always handed in 0.04 seconds after the question, even if it was ready before: then the same walk gives the same film, on every computer.
+**A step.** The squares are chosen for a point that follows the camera in steps of half a metre, or of what it covers in a tenth of a second, if that is more. In between nothing is done. A step on foot changes about 120 squares of 13,000. To find out which ones takes 5 to 7 milliseconds, as long as a whole picture may take, so another thread does it. Its answer is always handed in 0.04 seconds after the question, even if it was ready before: then the same walk gives the same film, on every computer. Only in a window no frame waits, whatever happens. If the answer is late, the squares are late, and nobody sees that. A late frame is seen by everybody.
 
 {{code: src/base/growing.cpp#growing-step}}
 
@@ -63,13 +63,27 @@ But whoever leaves the track stands on that sheet after a minute, and an engine 
 - `growth`: the choice of squares, on a made-up map with roads, fields and corn that lies askew. For some thousand spots around many places: is there exactly one square where something grows, and none where nothing does? Mistakes 911 to 914: a large square stays when it is divided; large ones ask only for their middle; which blades stand there depends on the way; feet do not follow the ground. And damaged files are refused.
 - `land_*`: `check_land` puts up all that the map says between the meadow and the hamlet, a square for each metre, and then asks what it always asked: is there a hole in the meadow, does grass stand in a stone, is a door overgrown?
 - `growing_gpu_*`: somebody walks through a small scene, and somebody else has stood at the end of that way from the start. Both pictures are the same, bit for bit. 915: what goes stays there; 916: whoever stays is taken for somebody else.
+- `grows_selftest_*`: a real window on a screen that nobody sees. The choosing is held up until five frames have asked for it in vain (917). No frame may have waited, and when somebody has stood still for a while, the squares are those that a run without a window has at that place. 918: the window waits after all.
 - `tools/measure/growing.py`: does one see it? The strictest test there is: the camera rests, no wind blows, and only the squares travel (`grow_drift`).
+
+**What it costs**, on the RTX 3080 at 2560×1440, 960×540 of it rendered, in ms. The land before had its squares beside the ways only, and there both cameras go. Four rounds of 600 frames for each number, old and new in turns:
+
+| | on foot, before | on foot, now | by car, before | by car, now |
+|---|---|---|---|---|
+| median | 8.00 | 7.38 | 8.18 | 7.70 |
+| 99 of 100 frames below | 9.2 | 8.6 | 11.4 | 11.6 |
+| a frame in which squares change | | 7.95 | | 8.26 |
+
+It is faster because the top level has more than a third fewer entries, and because the finest of the old squares are gone. The card holds 160 MiB less. In the open field, where there had been nothing, a frame costs 6.9 instead of 5.1 ms (1920×1080, 960×540 of it rendered).
 
 ## What went wrong
 
 - **The tests looked where the grass was.** All of our films had been made beside the track. The pale mint of the valley, the corn like snow from above, the flicker at 5 and 12 metres: everything was there before, and nobody had stood in a place where one sees it.
 - **27,000 instead of 13,000.** Where a square of 8 metres does not fit it is divided, down to single metres, also 250 metres away. Along the edges of the fields these small ones were more than all others together. Now nothing is divided that far from halfway between 45 and 90 metres on; an edge may end up to three metres too early there, over land that is painted in the same colour.
 - **A strip without grass at each door.** Between a wall and a gravel yard one metre was left, and the map said "meadow". From the inside it looked like a door that nobody has opened in years. `check_land` found it, since it asks for free doors; the old land had gravel there by chance.
+- **A field that was right from three sides.** Far wheat became a dark green slab when one looked against the sun, though its light had been measured. The test had asked for green only ([How bright is a field?](04-open-land.md)).
+- **The dark front of a field.** In the strictest film one strip was still nine times as visible as what is just visible, when all the rest had gone quiet: where a meadow meets wheat. Two guesses were wrong. It was neither the wheat's colour nor the wheat's edge, but the grass before it, which got thinner and showed more of the shade behind.
+- **The culprit that was none.** Some runs had single frames of a tenth of a second and more, and the old land seemed to have none. The thread that chooses was the natural suspect. So the program learned to say where a slow frame has spent its time (`frame_stamps.h`), and old and new took turns: all of them stood inside the graphics driver, no frame had waited for the squares, and the old land had one as well.
 - **Runs that changed their numbers.** First what rests was reserved, then what sways, so said the list, but the model sorts its objects the other way round. Each square was offered to a run for stones and politely refused, and the picture showed bare earth.
 
 ## Further reading

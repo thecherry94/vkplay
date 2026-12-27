@@ -355,11 +355,13 @@ std::vector<AccelPlaced> accel_place_moving(std::span<const AccelPlaced> checked
 {
     std::vector<AccelPlaced> list(checked.begin(), checked.end());
     for (size_t i = 0; i < list.size(); ++i) {
-        // Address 0 means: not there. Vulkan allows it, and allows it to
-        // change from build to build; only an update in place would not.
+        // Whoever is not there is parked: he stays where he was, and no ray sees him. A refit can bring him back. Without a
+        // structure (address 0) he would be out of the tree, and to come back into it takes a new one
+        // (VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-03663 and -03664). See accel_put for what a refit may change.
         const bool there = i < worlds.size() && i < shown.size() && shown[i];
-        if (there) set_transform(list[i], worlds[i]);
+        if (i < worlds.size() && accel_usable(worlds[i])) set_transform(list[i], worlds[i]);
         else list[i].accelerationStructureReference = 0;
+        if (!there) list[i].mask = 0;
     }
     return list;
 }
@@ -370,7 +372,7 @@ std::string accel_moving_problem(std::span<const AccelPlaced> now, std::span<con
     for (size_t i = 0; i < now.size(); ++i) {
         const AccelPlaced &a = now[i], &b = checked[i];
         if (a.instanceCustomIndex != b.instanceCustomIndex) return "a moving object has another number";
-        if (a.mask != b.mask || a.flags != b.flags || a.instanceShaderBindingTableRecordOffset != b.instanceShaderBindingTableRecordOffset) {
+        if ((a.mask != b.mask && a.mask != 0) || a.flags != b.flags || a.instanceShaderBindingTableRecordOffset != b.instanceShaderBindingTableRecordOffset) {
             return "a moving object has other flags";
         }
         if (a.accelerationStructureReference == 0) continue;      // left out: nobody reads the rest
