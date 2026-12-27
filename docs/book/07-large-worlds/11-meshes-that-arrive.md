@@ -70,7 +70,7 @@ And what a frame does for it:
 
 **Ten milliseconds that nobody worked.** Now and then the part of a frame that looks after arriving meshes took 4 to 10 ms. Before looking for a repair we put finer stamps into it, with two clocks: the one on the wall, and the one that counts what the processor gave to this thread. With fourteen other programs at work, up to 3.2 ms went by in a step that had nothing to do, and the second clock said 0.00. The thread had been pushed off the processor. The same happened without a single arrival, 2.1 ms. On a quiet computer it was 1.4 ms at most, from a cold disk 0.6. So there was nothing to repair. We never saw the 10 ms again.
 
-**A measurement without the table.** For the first times in this chapter so much room was asked for that the world went without its table of triangles. One warning in the log said so, and nobody read it. The entries for the table, two thirds of what a mesh brings along, were never copied. Now such a wish is refused.
+**A measurement without the table.** For the first times in this chapter so much room was asked for that the world went without its table of triangles. One warning in the log said so, and nobody read it. The entries for the table, more than half of what a mesh brings along, were never copied. Now such a wish is refused.
 
 **Twice a second, but whose second?** A measurement runs as fast as the card can, a scene's second takes 0.4 by the clock. Meshes were called for twice a second in the scene, five times by the clock, and sent away before they had been read. In one table of ours not a single one had arrived.
 
