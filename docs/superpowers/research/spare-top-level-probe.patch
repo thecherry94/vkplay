@@ -1,0 +1,360 @@
+What a top level built by the second queue would save, while the pictures go on (book, "Things that come and go": "Not built"). A probe, never merged. It fits the commit before it on the
+branch `meshes` (it needs src/base/beside.*): git apply. VKPLAY_TOP=frame builds in the frame, as today; beside: by the second queue; force: the same detour through one queue, for checking it without a card.
+How it goes: a frame copies the list of its slot; in the copy whatever bends in every frame gets a box of fixed shape, since the second queue may read nothing that the first one writes;
+two frames later the second queue builds; the slot takes the new tree, and the refit of that frame gives everybody his own structure and place back. Same bits in lane and land, clean under validation.
+Measured on the RTX 3080 on 2026-12-27, world with 14,000 plants around somebody who walks, 2560x1440, 540 lines rendered, two rounds, ms (median, 99 %):
+  without plants 7.35, 8.45; a build at each change 7.96, 10.21; beside 8.32, 9.80. The pass that builds went from 2.29 to 0.77 (99 %), but the paths from 1.70 to 2.10.
+Half of the difference was the condition for building it; it is a quarter. In a run of 150 frames (1280x720, with validation) 33 trees were finished, so each of the two slots
+kept its own for some nine frames, and about 5 strangers come in each. Worth another look if the second queue could
+begin within the same frame (a semaphore between the queues instead of waiting for two frames), or if trees get cheaper to build. At best about 9.1 would be left, since the plants themselves cost 0.6.
+
+diff --git a/src/base/accel.cpp b/src/base/accel.cpp
+index ddee2f18..814e0b7e 100644
+--- a/src/base/accel.cpp
++++ b/src/base/accel.cpp
+@@ -5,7 +5,12 @@
+ #include "base/opacity.h"
+ #include "base/vk_util.h"
+ 
++#include <glm/gtc/matrix_transform.hpp>
++
+ #include <algorithm>
++#include <cstdlib>
++#include <cstring>
++#include <string>
+ #include <chrono>
+ #include <cmath>
+ 
+@@ -49,6 +54,7 @@ struct Builder {
+     bool compact();
+     bool build_tlas();
+     bool make_turns();
++    void make_spare(const std::vector<uint8_t>& bends);
+     void clean_up();
+ };
+ 
+@@ -398,7 +404,7 @@ bool Builder::make_turns()
+         GpuBuffer first;                                    // brings the whole list there, once
+         const bool listed = made && create_aligned(gpu, scratch, alignment, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false, turn.scratch) &&
+             create_aligned(gpu, bytes, kInstanceAlignment,
+-                           VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, turn.list) &&
++                           VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, false, turn.list) &&
+             buffer_create(gpu, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, first) && buffer_write(gpu, first, plan.instances.data(), bytes) &&
+             (plan.moving == 0 || buffer_create(gpu, plan.moving * sizeof(plan.instances[0]), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, turn.fresh)) &&
+             (out.reserved.empty() || buffer_create(gpu, out.reserved.size() * sizeof(plan.instances[0]), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, turn.comers)) &&
+@@ -424,6 +430,82 @@ bool Builder::make_turns()
+ }
+ // book-end: make-turns
+ 
++// Without it nothing is wrong, only slower now and then. So whatever fails here is no failure.
++void Builder::make_spare(const std::vector<uint8_t>& bends)
++{
++    AccelSpare& spare = out.spare;
++    const std::string where = std::getenv("VKPLAY_TOP") ? std::getenv("VKPLAY_TOP") : "beside";       // PROBE: frame | beside | force (also with one queue)
++    if (where == "frame" || (!gpu.beside && where != "force")) return;
++    // The box: eight corners, twelve triangles.
++    const float corners[8][3] = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {1, 1, 0}, {0, 0, 1}, {1, 0, 1}, {0, 1, 1}, {1, 1, 1}};
++    const uint32_t sides[36] = {0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3};
++    std::vector<uint32_t> words(24 + 36);
++    std::memcpy(words.data(), corners, sizeof(corners));
++    std::memcpy(words.data() + 24, sides, sizeof(sides));
++    AccelBlas box;
++    if (!buffer_create_with_data(gpu, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, words.data(), words.size() * 4, spare.box_corners)) return;
++    VkAccelerationStructureGeometryKHR triangles = {.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR, .geometryType = VK_GEOMETRY_TYPE_TRIANGLES_KHR, .flags = VK_GEOMETRY_OPAQUE_BIT_KHR};
++    triangles.geometry.triangles = {.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR, .vertexFormat = VK_FORMAT_R32G32B32_SFLOAT, .vertexData = {.deviceAddress = spare.box_corners.address},
++                                    .vertexStride = 12, .maxVertex = 7, .indexType = VK_INDEX_TYPE_UINT32, .indexData = {.deviceAddress = spare.box_corners.address + 24 * 4}};
++    box.geometries = {triangles}, box.ranges = {{.primitiveCount = 12}};
++    VkAccelerationStructureBuildGeometryInfoKHR info = build_info(box);
++    const uint32_t twelve = 12;
++    VkAccelerationStructureBuildSizesInfoKHR size = {.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR};
++    vkGetAccelerationStructureBuildSizesKHR(gpu.device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &info, &twelve, &size);
++    const VkDeviceSize alignment = limits.minAccelerationStructureScratchOffsetAlignment;
++    GpuBuffer work;
++    std::vector<VkAccelerationStructureKHR> created;
++    bool good = create_structures(gpu, {size.accelerationStructureSize}, VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, spare.box_memory, created) &&
++                create_aligned(gpu, size.buildScratchSize, alignment, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false, work);
++    if (!created.empty()) spare.box = created[0];
++    good = good && gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
++        info.dstAccelerationStructure = spare.box, info.scratchData.deviceAddress = work.address;
++        const VkAccelerationStructureBuildRangeInfoKHR* ranges = box.ranges.data();
++        vkCmdBuildAccelerationStructuresKHR(cmd, 1, &info, &ranges);
++        memory_barrier(cmd, kBuild, kWrite, kBuild, kRead);
++    });
++    buffer_destroy(gpu, work);
++    if (!good) return;
++
++    // Whatever bends gets this box, as large as its mesh is at rest.
++    const VkDeviceAddress address = structure_address(gpu, spare.box);
++    const size_t first_moving = plan.instances.size() - plan.moving;
++    std::vector<AccelPlaced> rows;
++    for (size_t i = 0; i < plan.instances.size(); ++i) {
++        if (!bends[i]) continue;
++        const NodeData& node = data.nodes[i];
++        if (node.reserved) return;          // PROBE: such places change, and their rows would have to follow
++        if (i >= first_moving) {
++            spare.bodies.push_back(static_cast<uint32_t>(i - first_moving));
++            continue;
++        }
++        glm::vec3 lo(1e30f), hi(-1e30f);
++        const MeshRange& mesh = data.meshes[node.mesh];
++        for (uint32_t k = 0; k < mesh.primitive_count; ++k) lo = glm::min(lo, data.primitives[mesh.first_primitive + k].min), hi = glm::max(hi, data.primitives[mesh.first_primitive + k].max);
++        AccelPlaced row = plan.instances[i];
++        row.accelerationStructureReference = address;
++        accel_place(row, glm::scale(glm::translate(node.world, lo), glm::max(hi - lo, glm::vec3(1e-3f))));
++        const VkDeviceSize to = i * sizeof(AccelPlaced);
++        if (!spare.bent.empty() && spare.bent.back().dstOffset + spare.bent.back().size == to) spare.bent.back().size += sizeof(AccelPlaced);
++        else spare.bent.push_back({rows.size() * sizeof(AccelPlaced), to, sizeof(AccelPlaced)});
++        rows.push_back(row);
++    }
++    const auto count = static_cast<uint32_t>(plan.instances.size());
++    const VkAccelerationStructureGeometryKHR no_list = list_geometry(0);
++    const VkAccelerationStructureBuildGeometryInfoKHR top = top_build_info(no_list, true);
++    vkGetAccelerationStructureBuildSizesKHR(gpu.device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &top, &count, &size);
++    created.clear();
++    good = create_structures(gpu, {size.accelerationStructureSize}, VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR, spare.memory, created);
++    if (!created.empty()) spare.tlas = created[0];
++    good = good && create_aligned(gpu, size.buildScratchSize, alignment, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false, spare.scratch) &&
++           create_aligned(gpu, count * sizeof(AccelPlaced), kInstanceAlignment, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, spare.list) &&
++           (rows.empty() || buffer_create_with_data(gpu, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, rows.data(), rows.size() * sizeof(AccelPlaced), spare.at_rest)) &&
++           (spare.bodies.empty() || buffer_create(gpu, spare.bodies.size() * sizeof(AccelPlaced), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, spare.bodies_now));
++    if (!good) return;
++    spare.state = AccelSpare::State::Idle;
++    log_info("a spare top level can be built beside the picture: {} objects, for {} of them whose structures bend a box in {} pieces, for {} bodies one of the moment", count, rows.size(), spare.bent.size(), spare.bodies.size());
++}
++
+ bool Builder::build_tlas()
+ {
+     // The plan names each object's bottom-level structure by its number.
+@@ -431,6 +513,8 @@ bool Builder::build_tlas()
+     std::vector<VkDeviceAddress> addresses;
+     for (VkAccelerationStructureKHR structure : out.blas) addresses.push_back(structure_address(gpu, structure));
+     std::vector<VkAccelerationStructureInstanceKHR>& placed = plan.instances;
++    std::vector<uint8_t> bends;             // of each entry: its structure
++    for (const VkAccelerationStructureInstanceKHR& instance : placed) bends.push_back(plan.meshes[static_cast<size_t>(instance.accelerationStructureReference)].bends);
+     for (VkAccelerationStructureInstanceKHR& instance : placed) {
+         instance.accelerationStructureReference = addresses[static_cast<size_t>(instance.accelerationStructureReference)];
+     }
+@@ -441,7 +525,11 @@ bool Builder::build_tlas()
+         out.reserved.push_back(placed[i]);
+         placed[i].mask = 0;
+     }
+-    if (plan.moving + plan.swaying > 0 || !out.reserved.empty()) return make_turns();
++    if (plan.moving + plan.swaying > 0 || !out.reserved.empty()) {
++        if (!make_turns()) return false;
++        make_spare(bends);
++        return true;
++    }
+     const uint32_t count = static_cast<uint32_t>(placed.size());
+     const VkDeviceSize bytes = placed.size() * sizeof(placed[0]);
+     if (!create_aligned(gpu, bytes, kInstanceAlignment, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR,
+@@ -582,7 +670,7 @@ bool accel_put(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t slot,
+     memory_barrier(cmd, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, kBuild | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                    VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+     // Otherwise a refit is enough: everybody was in the tree before.
+-    if (turn.strangers > most_strangers && turn.age != kNeverBuilt) {
++    if (turn.strangers > (accel.spare.state != AccelSpare::State::None ? kMostStrangersAside : most_strangers) && turn.age != kNeverBuilt) {
+         turn.age = kNeverBuilt;
+         ++accel.built_for_strangers;
+     }
+@@ -590,9 +678,58 @@ bool accel_put(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t slot,
+ }
+ // book-end: accel-put
+ 
++// book-begin: accel-spare-asked
++// The next step on the way of the spare one: the frame copies the list, and when that is done, the second queue builds.
++static bool ask_for_spare(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t slot, const std::vector<AccelPlaced>& moving, uint32_t every, const AccelAside& aside)
++{
++    using State = AccelSpare::State;
++    AccelSpare& spare = accel.spare;
++    const AccelTurn& turn = accel.turns[slot];
++    if (spare.state == State::Copied && aside.frame >= spare.copied + kFramesInFlight) {
++        const bool sent = beside_send(gpu, spare.queue, [&](VkCommandBuffer own) {
++            const VkAccelerationStructureGeometryKHR geometry = list_geometry(spare.list.address);
++            VkAccelerationStructureBuildGeometryInfoKHR info = top_build_info(geometry, true);
++            info.dstAccelerationStructure = spare.tlas, info.scratchData.deviceAddress = spare.scratch.address;
++            const VkAccelerationStructureBuildRangeInfoKHR range = {.primitiveCount = accel.objects};
++            const VkAccelerationStructureBuildRangeInfoKHR* ranges = &range;
++            memory_barrier(own, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, kBuild, VK_ACCESS_2_SHADER_READ_BIT | kRead | kWrite);
++            vkCmdBuildAccelerationStructuresKHR(own, 1, &info, &ranges);
++        }, [&spare] { spare.state = State::Ready; });
++        spare.state = sent ? State::Builds : State::None;           // the log says why; from now on the frames build again
++        return true;
++    }
++    if (spare.state != State::Idle || !((every > 0 && turn.age >= every) || turn.strangers > aside.strangers)) return true;
++    std::vector<AccelPlaced> bodies;
++    std::vector<VkBufferCopy> places;
++    const size_t first_moving = accel.objects - moving.size();
++    const VkDeviceAddress box = structure_address(gpu, spare.box);
++    for (const uint32_t i : spare.bodies) {
++        glm::vec3 lo(0), hi(1);
++        aside.box_of(i, lo, hi);
++        AccelPlaced row = moving[i];
++        row.accelerationStructureReference = box;
++        const glm::mat4 world = glm::scale(glm::translate(glm::mat4(1.0f), lo), glm::max(hi - lo, glm::vec3(1e-3f)));
++        accel_place(row, accel_usable(world) ? world : glm::mat4(1.0f));
++        places.push_back({bodies.size() * sizeof(AccelPlaced), (first_moving + i) * sizeof(AccelPlaced), sizeof(AccelPlaced)});
++        bodies.push_back(row);
++    }
++    if (!bodies.empty() && !buffer_write(gpu, spare.bodies_now, bodies.data(), bodies.size() * sizeof(AccelPlaced))) return false;
++    const VkBufferCopy all = {.size = accel.objects * sizeof(AccelPlaced)};
++    constexpr VkPipelineStageFlags2 kCopy = VK_PIPELINE_STAGE_2_COPY_BIT;
++    memory_barrier(cmd, kCopy | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, kCopy, VK_ACCESS_2_TRANSFER_READ_BIT);
++    vkCmdCopyBuffer(cmd, turn.list.buffer, spare.list.buffer, 1, &all);
++    memory_barrier(cmd, kCopy, VK_ACCESS_2_TRANSFER_WRITE_BIT, kCopy, VK_ACCESS_2_TRANSFER_WRITE_BIT);
++    if (!spare.bent.empty()) vkCmdCopyBuffer(cmd, spare.at_rest.buffer, spare.list.buffer, static_cast<uint32_t>(spare.bent.size()), spare.bent.data());
++    if (!places.empty()) vkCmdCopyBuffer(cmd, spare.bodies_now.buffer, spare.list.buffer, static_cast<uint32_t>(places.size()), places.data());
++    spare.state = State::Copied, spare.copied = aside.frame, spare.slot = slot;
++    spare.placed = moving, spare.strangers = turn.strangers, spare.builds = turn.builds;
++    return true;
++}
++// book-end: accel-spare-asked
++
+ // book-begin: accel-move
+ VkAccelerationStructureKHR accel_move(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t slot,
+-                                      std::span<const glm::mat4> worlds, std::span<const uint8_t> shown, uint32_t every)
++                                      std::span<const glm::mat4> worlds, std::span<const uint8_t> shown, uint32_t every, const AccelAside* aside)
+ {
+     AccelTurn& turn = accel.turns[slot];
+     const std::vector<AccelPlaced> moving = accel_place_moving(accel.moving, worlds, shown);
+@@ -604,16 +741,32 @@ VkAccelerationStructureKHR accel_move(Gpu& gpu, SceneAccel& accel, VkCommandBuff
+         memory_barrier(cmd, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, kBuild, VK_ACCESS_2_SHADER_READ_BIT);
+     }
+ 
++    using State = AccelSpare::State;
++    AccelSpare& spare = accel.spare;
++    const bool has_spare = aside && spare.state != State::None;
++    if (has_spare) {
++        beside_poll(gpu, spare.queue, cmd, aside->frame);
++        if (spare.state == State::Ready && spare.slot == slot) {
++            spare.state = State::Idle;
++            // Unless this slot has got one within a frame meanwhile, which knows more.
++            if (turn.age != kNeverBuilt && turn.builds == spare.builds && accel_may_refit(moving, spare.placed, 0, 0)) {
++                std::swap(turn.tlas, spare.tlas), std::swap(turn.memory, spare.memory);
++                turn.placed = spare.placed, turn.age = 0, turn.strangers -= spare.strangers;
++                ++spare.taken;
++            }
++        }
++    }
++
+     const VkAccelerationStructureGeometryKHR geometry = list_geometry(turn.list.address);
+     VkAccelerationStructureBuildGeometryInfoKHR info = top_build_info(geometry, true);
+     info.dstAccelerationStructure = turn.tlas;
+-    const bool refit = accel_may_refit(moving, turn.placed, turn.age, every);
++    const bool refit = accel_may_refit(moving, turn.placed, turn.age, has_spare ? 0 : every);
+     if (refit) {                                // in place, as in accel_bend
+         info.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR;
+         info.srcAccelerationStructure = turn.tlas;
+     }
+     turn.age = refit ? turn.age + 1 : 0;
+-    if (!refit) turn.strangers = 0;
++    if (!refit) turn.strangers = 0, ++turn.builds;
+     turn.placed = moving;
+     info.scratchData.deviceAddress = turn.scratch.address;
+     const VkAccelerationStructureBuildRangeInfoKHR range = {.primitiveCount = accel.objects};
+@@ -623,12 +776,17 @@ VkAccelerationStructureKHR accel_move(Gpu& gpu, SceneAccel& accel, VkCommandBuff
+     memory_barrier(cmd, kBuild, kWrite, kBuild, kRead | kWrite);
+     vkCmdBuildAccelerationStructuresKHR(cmd, 1, &info, &ranges);
+     memory_barrier(cmd, kBuild, kWrite, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, kRead);
++    if (has_spare && !ask_for_spare(gpu, accel, cmd, slot, moving, every, *aside)) return VK_NULL_HANDLE;
+     return turn.tlas;
+ }
+ // book-end: accel-move
+ 
+ void accel_destroy(Gpu& gpu, SceneAccel& accel)
+ {
++    if (accel.spare.taken > 0) log_info("{} top levels were built beside the picture", accel.spare.taken);
++    beside_destroy(gpu, accel.spare.queue);
++    for (VkAccelerationStructureKHR structure : {accel.spare.tlas, accel.spare.box}) if (structure) vkDestroyAccelerationStructureKHR(gpu.device, structure, nullptr);
++    for (GpuBuffer* buffer : {&accel.spare.memory, &accel.spare.list, &accel.spare.scratch, &accel.spare.box_memory, &accel.spare.box_corners, &accel.spare.at_rest, &accel.spare.bodies_now}) buffer_destroy(gpu, *buffer);
+     if (accel.tlas) vkDestroyAccelerationStructureKHR(gpu.device, accel.tlas, nullptr);
+     for (AccelTurn& turn : accel.turns) {
+         if (turn.tlas) vkDestroyAccelerationStructureKHR(gpu.device, turn.tlas, nullptr);
+diff --git a/src/base/accel.h b/src/base/accel.h
+index f7fc45bb..dc9921bf 100644
+--- a/src/base/accel.h
++++ b/src/base/accel.h
+@@ -4,6 +4,7 @@
+ #pragma once
+ 
+ #include "base/accel_plan.h"
++#include "base/beside.h"
+ #include "base/buffer.h"
+ #include "base/model.h"
+ #include "base/moving.h"
+@@ -18,9 +19,34 @@ struct AccelTurn {
+     GpuBuffer comers;                                       // the same way for what comes and goes (accel_put); none if nothing can
+     std::vector<AccelPlaced> placed;                        // those that move, as they were at its last turn
+     uint32_t age = kNeverBuilt;                             // refits since it was built
++    uint32_t builds = 0;                                    // so often it was built within a frame
+     uint32_t strangers = 0;                                 // things that have come from afar since then (comes_as_stranger in comings_plan.h)
+ };
+ 
++// book-begin: accel-spare
++// A new top level, built by the second queue (beside.h) while the pictures go on: from a copy of a slot's list. When it is done that slot takes it, and the refit of that very frame
++// brings it up to date. So no frame has to build one, except for the first two and after a jump.
++//
++// The second queue may read nothing that the first one writes meanwhile. In the copy, entries whose structures bend in every frame therefore name a box that never changes, as large as
++// their mesh is at rest. The builder wants to know no more of them than that; the refit gives them back their own.
++struct AccelSpare {
++    enum class State : uint8_t { None, Idle, Copied, Builds, Ready } state = State::None;      // None: there is no second queue, or nothing that moves
++    VkAccelerationStructureKHR tlas = VK_NULL_HANDLE;
++    GpuBuffer memory, list, scratch;
++    VkAccelerationStructureKHR box = VK_NULL_HANDLE;                                           // from 0 to 1 along each axis
++    GpuBuffer box_memory, box_corners;
++    GpuBuffer at_rest;                                      // rows for all that the wind bends, one after the other,
++    std::vector<VkBufferCopy> bent;                         //   and where they go
++    std::vector<uint32_t> bodies;                           // of the things that move, those that bend: people. Their boxes are those of the moment
++    GpuBuffer bodies_now;
++    std::vector<AccelPlaced> placed;                        // AccelTurn::placed, when the list was copied
++    uint32_t slot = 0, strangers = 0, builds = 0;           // for whom; and what AccelTurn said by then
++    uint64_t copied = 0;                                    // in this frame
++    Beside queue;
++    uint32_t taken = 0;                                     // so many have been built and used
++};
++// book-end: accel-spare
++
+ // book-begin: accel-bent
+ // The structures of meshes that bend, and what every build of them needs. The
+ // descriptions never change: the vertices are always at the same addresses.
+@@ -36,6 +62,7 @@ struct AccelBent {
+ struct SceneAccel {
+     VkAccelerationStructureKHR tlas = VK_NULL_HANDLE;       // the scene: every node, placed. None if something moves:
+     AccelTurn turns[kFramesInFlight];                       //   then one per frame slot, empty until accel_move
++    AccelSpare spare;                                       // the next one, for one of them
+     std::vector<VkAccelerationStructureInstanceKHR> moving; // the last entries of the lists, as they were checked
+     uint32_t objects = 0;                                   // entries in a list
+     std::vector<VkAccelerationStructureInstanceKHR> reserved;   // of the empty places (NodeData::reserved), in their order: checked. In the lists they are parked: no ray sees them (mask 0)
+@@ -77,6 +104,13 @@ bool accel_put(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t slot,
+ // at these places. `every`: refits between two builds, 0 = never again. Returns it, ready for compute shaders that come later in `cmd`; or
+ // nothing, and the reason in the log, if that would not be safe: then no ray
+ // may be traced in this frame. The slot's last frame must have finished.
++// aside: a new one is built beside the picture when this one is `every` refits old or has more than `strangers` in it, if there is a queue for that (AccelSpare).
++struct AccelAside {
++    uint64_t frame = 0;                                     // counts up
++    uint32_t strangers = 0;
++    std::function<void(uint32_t moving, glm::vec3& min, glm::vec3& max)> box_of;       // where this one of those that move is now
++};
++constexpr uint32_t kMostStrangersAside = 500;               // with more nobody waits for the second queue, and the frame builds
+ VkAccelerationStructureKHR accel_move(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t slot,
+-                                      std::span<const glm::mat4> worlds, std::span<const uint8_t> shown, uint32_t every = kRefits);
++                                      std::span<const glm::mat4> worlds, std::span<const uint8_t> shown, uint32_t every = kRefits, const AccelAside* aside = nullptr);
+ void accel_destroy(Gpu& gpu, SceneAccel& accel);
+diff --git a/src/scenes/model/model_scene.cpp b/src/scenes/model/model_scene.cpp
+index adee5c16..90a6b076 100644
+--- a/src/scenes/model/model_scene.cpp
++++ b/src/scenes/model/model_scene.cpp
+@@ -680,7 +680,13 @@ VkAccelerationStructureKHR ModelScene::move_things(const SceneFrame& frame)
+     // The tables first: the build does not read them, and so they need not wait for it.
+     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "moving");
+     ok = moving_upload(*gpu_, moving_buffers_, frame.cmd, frame.slot, moving_, model_, lights_);
+-    const VkAccelerationStructureKHR tlas = accel_move(*gpu_, accel_, frame.cmd, frame.slot, old_worlds.empty() ? moving_.worlds : old_worlds, moving_.shown, settings_.refits);
++    const AccelAside aside = {.frame = frame.index, .strangers = kMostStrangers, .box_of = [this](uint32_t object, glm::vec3& min, glm::vec3& max) {
++        const MovingObject& o = moving_.objects[object];
++        glm::vec3 lo(1e30f), hi(-1e30f);
++        for (uint32_t k = o.first; k < o.first + o.count; ++k) if (const ModelDraw& d = model_.draws[moving_.parts[k].draw]; d.min.x <= d.max.x) lo = glm::min(lo, d.min), hi = glm::max(hi, d.max);
++        if (lo.x <= hi.x) min = lo, max = hi;
++    }};
++    const VkAccelerationStructureKHR tlas = accel_move(*gpu_, accel_, frame.cmd, frame.slot, old_worlds.empty() ? moving_.worlds : old_worlds, moving_.shown, settings_.refits, &aside);
+     gpu_timer_end(frame.timers, frame.cmd, timer);
+     return ok ? tlas : VK_NULL_HANDLE;
+ }

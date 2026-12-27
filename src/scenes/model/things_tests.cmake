@@ -26,6 +26,14 @@ set_tests_properties(things_gpu_break_855 PROPERTIES FIXTURES_SETUP things_rays 
 add_test(NAME things_gpu_break_855_is_caught COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/things_rays_from_the_start.png ${TEST_OUT}/things_break_855.png)
 set_tests_properties(things_gpu_break_855_is_caught PROPERTIES FIXTURES_REQUIRED things_rays WILL_FAIL ON)
 
+# When a top level is built and not only refitted: not for a few, and for masses once in each frame slot.
+foreach(case few:0 masses:2)
+    string(REPLACE ":" ";" case ${case})
+    list(POP_FRONT case name builds)
+    vkplay_run_test(things_gpu_${name} CODE 0 REGEX "; ${builds} top levels were built anew" ARGS --model ${things_model} ${things_view} --frames 70 --set renderer=0 --set view_rays=1 --things ${things_scripts}/${name}.txt --screenshot ${TEST_OUT}/things_${name}.png)
+    set_tests_properties(things_gpu_${name} PROPERTIES TIMEOUT 240)
+endforeach()
+
 # Both of those scripts take the same way, so a mistake that everybody makes who comes would be in both pictures. Therefore once more against scenes that have the same things in their file, as
 # ordinary objects. What the file knows and a thing that comes does not is left out: the dirt along its foot (age), and triangles that lie in the world already (share_triangles).
 find_package(Python3 3.9 COMPONENTS Interpreter)
