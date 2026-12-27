@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstring>
 #include <format>
+#include <utility>
 
 namespace {
 
@@ -338,6 +339,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     paths.soft_mirrors = s.mirrors && s.mirror_blur > 0;
     buffer_write(gpu, paths.frames[slot], &data, sizeof(data));
     buffer_write(gpu, paths.sheets[slot], &scene.pane_sheets, sizeof(scene.pane_sheets));
+    paths.traced = true;
 
     // The previous frame's passes must have finished with the images.
     if (paths.fresh) {
@@ -461,6 +463,7 @@ FilteredLight unfiltered(const RealtimePaths& paths)
 bool realtime_compose(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, uint32_t slot, const GBuffer& gbuffer,
                       const GpuImage& hdr, const FilteredLight& light, uint32_t view, bool add_up)
 {
+    if (!std::exchange(paths.traced, false)) return true;       // nothing to put together
     const VkExtent2D extent = hdr.extent;
     if (!paths.sum.image) {
         // The descriptor must name something even while nothing is added up.

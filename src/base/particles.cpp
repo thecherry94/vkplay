@@ -416,6 +416,7 @@ void particles_trace(Gpu& gpu, Particles& p, VkCommandBuffer cmd, uint32_t slot,
     p.rectangles = data.more.y;
     p.copies = data.more.z;
     buffer_write(gpu, p.frames[slot], &data, sizeof(data));
+    p.traced = true;
     if (p.count == 0) return;
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, p.layout, 0, 1, &scene.textures, 0, nullptr);
     push(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, p, slot, gbuffer, nullptr, scene.tlas);
@@ -430,7 +431,8 @@ void particles_trace(Gpu& gpu, Particles& p, VkCommandBuffer cmd, uint32_t slot,
 void particles_draw(Particles& p, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer, const GpuImage& picture,
                     const MirrorDistance& distance, const PathScene& scene, VkPipelineStageFlags2 readers)
 {
-    if (p.count == 0 && p.rectangles == 0) return;
+    // Without this frame's data the sparks would be read from an address that nobody has written.
+    if (!std::exchange(p.traced, false) || (p.count == 0 && p.rectangles == 0)) return;
     const uint32_t timer = gpu_timer_begin(timers, cmd, "fire and sparks");
     const VkPipelineStageFlags2 drawing = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
     const VkImageLayout readable = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, target = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;

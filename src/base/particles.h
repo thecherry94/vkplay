@@ -167,6 +167,7 @@ struct Particles {
     GpuBuffer states;                       // SparkState of each spark
     uint32_t rectangles = 0, copies = 0;    // of this frame: fires to draw, and how often each spark: itself, and in each water
     uint32_t count = 0;                     // sparks
+    bool traced = false;                    // particles_trace has written this frame's data for particles_draw
 };
 // Without lines it makes nothing. picture: the format of what it is drawn into.
 bool particles_create(Gpu& gpu, VkDescriptorSetLayout textures, VkFormat picture, ParticleLines lines, Particles& out);
