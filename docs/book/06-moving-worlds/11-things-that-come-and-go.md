@@ -42,7 +42,7 @@ A few such strangers do no harm. Many do. 14,000 plants stand within 40 m around
 | a new top level at each change | 10.95 | 11.63 |
 | only refitted, built after 120 refits | 14.29 | 36.86 |
 
-Right after a build the paths took 3.4 ms, 100 frames later 5.2, and 100 later 6.5. Where the places had been parked made no difference worth mentioning. So we count them: whatever appears more than two metres from where its place was is a stranger, and with more than 32 of them the tree is built anew. Whoever flickers, or comes back to the same spot, is none.
+Right after a build the paths took 3.4 ms, 100 frames later 5.2, and 100 later 6.5. Where the places had been parked made no difference worth mentioning. So we count them: whatever appears more than two metres from where its place was is a stranger, and with more than 32 of them the tree is built anew. Whoever flickers, or comes back to the same spot, is none. With this rule the walk costs what it cost with a build at each change, and single things come for nothing.
 
 A game that cannot wait says `now`. Then it is this frame.
 
@@ -113,6 +113,8 @@ One does not see a drum in it. By day a breath of its rim is left in the first p
 **A refusal that left traces.** If the second of several runs is refused, nothing may have been changed. The first run had already added its moving nodes to the animation. They would have done no harm, but a function that says no and does half of it is a trap for whoever calls it next.
 
 **The drum that proved too much.** Parking was measured with drums that came and went at one spot, and it looked like a gift. Then somebody asked where the empty places are parked, and whether a box that reaches from there to the new spot would not harm the rays. The disc of plants was made to answer that. It made the frame a third longer, and while driving three times as long. A measurement shows only what is in it.
+
+**Not built: a tree beside the picture.** The card has a second queue, which can work while the first one draws. Could it build the tree, so that no frame has to? It can. Half a day later every picture had the right bits, and the frames that used to build were quick. But a tree made elsewhere is some frames old when it is finished, and strangers come in every one of them. The rays paid for that what the builds had cost: of the 1.8 ms that the slowest frames took longer with the plants, 1.4 were left. We had said beforehand that half of it would have to go, and so it was not built.
 
 **A new tree for one drum.** At first an empty place had no structure at all. That is what the specification calls inactive, and it costs nothing. But an inactive entry cannot be brought back by a refit, so each change made the whole top level anew: 0.9 ms more in the open land, for a single drum. We looked for ways to build faster, or beside the picture. For single things the answer was to read once more what a refit may change, and to let nobody ever leave the tree.
 
