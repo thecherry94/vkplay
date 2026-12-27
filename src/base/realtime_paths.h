@@ -176,6 +176,7 @@ struct RealtimePaths {
     LightSignals signals;
     GpuImage mirror_levels;                // what mirrors show, and smaller pictures of it, for realtime_compose
     bool soft_mirrors = false;             // this frame wants them
+    bool traced = false;                   // realtime_paths_draw has written this frame's data for realtime_compose
     bool moving_shadows = false;           // this frame's signals hold them
     GpuImage sum;                          // 32-bit float; exists once it was asked for
     bool fresh = true;                     // the images have no layout yet

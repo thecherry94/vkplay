@@ -124,4 +124,33 @@ Two lessons [I]. Shipped games run RR some 30 to 80 times a second, so 68 is ord
 3. **Low latency mode** (`VK_NV_low_latency2`): works in native Linux programs ([NVIDIA](https://docs.nvidia.com/datacenter/tesla/driver-installation-guide/620/gaming.html)); [driver 615 repaired it on Wayland](https://www.khronos.org/news/permalink/nvidia-615.71.09-linux-driver-features-vulkan-improvements) [E]. Then our own frame warp.
 4. FSR 3.1 interpolation only when somebody asks for a "smoother" switch.
 
+## First try, 2026-12-27: a driver fault, no film yet
+
+The probe (branch `second-frame-probe`, local) left out everything after the G-buffer in every second frame. Its first run ended with Xid 13, an MMU fault in a shader of the graphics pipeline. **Cause: the sparks.** `particles_trace` writes the frame's data, the address of the sparks among them; `particles_draw` reads them later in the same frame. Frame 1
+was the first without the first step and the first to use the second frame slot, so its buffer had never been written. The number of sparks was still that of frame 0, and so they were drawn, from an address of 0.
+
+Shown on the processor (lavapipe, the lane at 160x90, 14 frames, `--validate --validate-shaders`): all passes, clean; passes left out and `particles=1`, segmentation fault, with rain and without; passes left out, `particles=0 rain=1`, clean. **Validation said nothing in any of them:** it does not look behind addresses. That the fault on the card was the same one
+is concluded from this, not measured there.
+
+**Who writes what for whom.** Any later try needs this list. "Guard": the second step does nothing if the first has not run in this frame (test `skipped_passes`).
+
+| Left out | What it writes | Who reads that | If it is missing |
+|---|---|---|---|
+| `particles_trace` | data of the slot, places of the sparks | `particles_draw`, the same frame | **was the fault**; guard since then |
+| `rain_trace` | data of the slot, drips, light in the cells, rows of drops | `rain_draw` | guard: no streaks, splashes or drips in that frame, so rain flickers. It has to run in every frame |
+| `fog_trace` | data, rays | `fog_draw`; its mean, the next `fog_trace` | guard; but the fetched picture brings its fog along, and the mean gets every second frame |
+| `steam_trace` | data, light in the cells | `steam_draw`, the next `steam_trace` | guard; the same |
+| `realtime_paths_draw` | data, noisy light, mirrors of this and the past frame, counters | `realtime_compose`, `denoise`, `guides_clear`, `guides_panes`, `moving_shadows_find` | guard in `realtime_compose` only; the others must be left out with it. Its past is two frames old |
+| `realtime_compose` | the picture before the network | the network | leave both out together |
+| `guides_clear` | depth and motion for water and solid glass, over those of `guides_draw` | fetching the last picture | no fault, but wrong motion there: it reads the paths' signals and needs another way |
+| `guides_panes` | colours of thin glass for the network | the network | nothing, leave it out as well |
+| `moving_shadows_find` | data, how much light is left | `moving_shadows_lay` | guard since then: no shadow of moving things in that frame, so it flickers |
+| `find_rise_draw` | marks in the HDR image | the paths | nothing, if they are left out too |
+| `clouds_draw` | a strip of the map of the sky | paths, sky, light | the next frame overwrites the noted `work`, strips are missing; `day_sky_clouds` logs an error. Paint in every frame |
+| the network | its own memory, `picture` | itself; everything drawn over it | it needs the motion of *two* frames (`cs_two_steps` in the probe) and twice the time step |
+
+Not left out, they write their own data before they read them: `rings_draw`, `pane_drops_draw`, exposure, bloom, tone by area, water, world rays, everything that moves.
+
+**So for the next try:** in the frames between, still run clouds, rain and sparks. First on the processor: the probe takes `RR_SKIP=1` with `upscaler=0` for that. NVIDIA's network does not run there, so fetching and the motion of two steps are untested, and only the card will show whether they work.
+
 **Not found out:** no reviewer who looked at interpolation in path-traced scenes in particular; no measured frame generation time on an RTX 3080 anywhere; no independent picture tests of Reflex 2 yet; whether two RR instances of half size leave a seam; the refresh rate of the owner's monitor, which decides what more than 100 is worth.

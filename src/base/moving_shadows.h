@@ -71,6 +71,7 @@ struct MovingShadows {
     // Of pixels: how much of the light is left.
     GpuImage left[2];
     uint32_t newest = 0;
+    bool found = false;                     // moving_shadows_find has written this frame's data for moving_shadows_lay
     MovingShadowPast past;                  // `exists`: something was written since the images were made
 };
 
