@@ -17,7 +17,7 @@ beside the track begins to rustle.
 
 Everything that moves asks this same function, the grass, the birch, the bush. So the wave in the meadow *is* the one that arrives in the tree. Nobody has to arrange that.
 
-**Two layers.** The [open land](../07-large-worlds/04-open-land.md) of the next part has 38,000 squares of meadow, each one metre wide. They cannot be bent blade by blade: that is a thousand million triangles. So:
+**Two layers.** In the [open land](../07-large-worlds/04-open-land.md) of the next part 17,000 squares of grass and corn [stand around whoever walks](../07-large-worlds/12-what-grows-follows-whoever-walks.md), those close by one metre wide and of some 17,000 triangles each. Nobody can bend all that blade by blade. So:
 
 1. **Each square leans as a whole,** and each tree does, by its matrix. That is where the gust is, and in the grass also what is smaller than a gust: each square trembles for itself. A matrix costs next to nothing.
 2. **A few trees are bent as well,** vertex by vertex, once for all the places where they stand: boughs swing, leaves turn. It is the same swinging in each of them, and nobody notices, because the lean is not.
@@ -63,7 +63,7 @@ older. So we ask the gust for the last ten seconds, sixteen times, and add them 
 
 **How far has a point come?** Its object has leant, and its mesh has been bent as well. The way of the point is the sum of the two. But the bending is measured inside the mesh, and the object may stand turned and leaning. So that part has to be turned as the object stood *in the last frame*: that is where the old point was. {{file: src/base/shaders/way_within.slang}}
 
-**How often?** To lean 74,000 things takes 0.06 milliseconds. To bend a lime of 1.3 million triangles and to refit the boxes around them takes 0.4. So a mesh is bent as often as somebody can notice, and what counts is the nearest of the places where it stands. Within 30 metres that is every second frame. Further off a bough goes a quarter of a pixel meanwhile, so
+**How often?** To lean 23,000 things takes 0.03 milliseconds. To bend a lime of 1.3 million triangles and to refit the boxes around them takes 0.4. So a mesh is bent as often as somebody can notice, and what counts is the nearest of the places where it stands. Within 30 metres that is every second frame. Further off a bough goes a quarter of a pixel meanwhile, so
 every fourth frame is enough, and from 60 metres on every eighth. Between 100 and 140 metres the wind in a crown dies down until the tree only leans, and then it costs nothing at all. No step in that is seen: whenever a mesh is bent it goes to where it should be at this moment, and the wind dies down over forty metres of walking.
 
 {{code: src/base/sway.h#wind-pace}}
@@ -72,7 +72,7 @@ If all trees took the same frame, that one would be long. So each gets a frame o
 
 A mesh that rests in this frame has not moved, and its motion vectors must say so. But the ways it came when it was last bent still stand in their buffer. So whoever reads them asks first whether it was bent in this frame.
 
-**Everything on the card.** The processor would have to work out and send 74,000 matrices in each frame. It sends one block of 72 bytes instead: strength, direction, clock. A compute pass writes the matrices straight into the list of which the [top level](../03-first-rays/01-acceleration-structures.md) is built.
+**Everything on the card.** The processor would have to work out and send 23,000 matrices in each frame. It sends one block of 72 bytes instead: strength, direction, clock. A compute pass writes the matrices straight into the list of which the [top level](../03-first-rays/01-acceleration-structures.md) is built.
 
 {{code: src/base/sway.cpp#sway-record}}
 
@@ -123,9 +123,9 @@ what is drawn; the same moment is the same picture; after the wind everything st
 
 | | all bent, in two turns | grass leans, trees by distance |
 |---|---|---|
-| leaning and bending | 0.26 ms | 0.09 |
-| refitting the boxes around what was bent | 0.30 | 0.10 |
-| paths | 1.90 | 1.73 |
+| leaning and bending | 0.25 ms | 0.09 |
+| refitting the boxes around what was bent | 0.31 | 0.10 |
+| paths | 1.88 | 1.72 |
 
 The last line was a surprise. Boxes that are refitted for ever are never as good as those that were built once and [with care](04-skins.md), and nearly every ray goes through the grass. Now that grass rests it gets those, and a place in the [table of triangles](../07-large-worlds/05-lighter-triangles.md) as well.
 
@@ -174,7 +174,8 @@ the bending was worth: squares that tremble as a whole, sixty times a second, by
 
 **1.** 67 cm, 12 % too long. Made as long as before, the column is (0.45, 0.89), so the tip is 27 cm to the side and 54 cm high: 6 cm lower than in calm air. Leave that out, and a meadow in the wind grows with every gust.
 
-**2.** On an RTX 3080 the frame goes from 5.9 to 6.5 ms. Two lines account for all of that: `wind`, which bends the meshes and writes the matrices, 0.31, and `bent structures`, which refits the boxes, 0.33. The paths stay at 2.0 ms. A ray does not care whether a blade has moved, as long as its box fits.
+**2.** On an RTX 3080 the frame goes from 5.6 to 5.9 ms, in the mean. `wind`, which writes the matrices and bends the trees, takes 0.09 of that, `bent structures`, which refits the boxes, another 0.09. The paths take 0.08 longer: boxes that are refitted are a little too large. But look at `each_ms` in the file, and not at the medians: from here the lime is bent in every fourth frame, which then takes 0.45 ms for both, and
+the three frames between them take 0.03 to 0.10.
 
 ## Further reading
 

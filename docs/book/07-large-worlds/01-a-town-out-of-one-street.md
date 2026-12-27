@@ -88,7 +88,7 @@ the object allows it.
 
 **No triangle at all.** At first the rays still went through the rasterizer: one large triangle over the whole picture, and its pixel shader sent the ray. That was the shortest way to the images of the G-buffer, which are made to be drawn into. But a rasterizer hands out pixels in blocks of two by two, for the sake of neighbours that we do not ask, and behind each pixel shader stand steps that we do not need: a
 depth to compare, colours to blend. A *compute shader* leaves all that out, and writes into the same images as numbers. Two of them had to give way. No shader can store into a depth buffer, so there is a second image for the depth, of plain numbers with 32 bits. And none can store a colour with the steps of sRGB, so the shader does that sum itself and writes through a second view of the same bytes. The sky is
-written in the same go. In the [open land](04-open-land.md) the G-buffer then takes 0.69 ms instead of 0.94, in the town 0.21 instead of 0.33.
+written in the same go. In the [open land](04-open-land.md) the G-buffer then takes 0.65 ms instead of 0.91, in the town 0.26 instead of 0.32.
 
 {{code: src/base/gbuffer.cpp#stored}}
 
