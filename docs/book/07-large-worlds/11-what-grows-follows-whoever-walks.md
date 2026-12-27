@@ -74,7 +74,7 @@ But whoever leaves the track stands on that sheet after a minute, and an engine 
 | 99 of 100 frames below | 9.2 | 8.6 | 11.4 | 11.6 |
 | a frame in which squares change | | 7.95 | | 8.26 |
 
-It is faster because the top level has 40 per cent fewer entries, and because the finest of the old squares are gone. The card holds 160 MiB less. In the open field, where there had been nothing, a frame costs 6.9 instead of 5.1 ms (1920×1080, 640×360 rendered).
+It is faster because the top level has more than a third fewer entries, and because the finest of the old squares are gone. The card holds 160 MiB less. In the open field, where there had been nothing, a frame costs 6.9 instead of 5.1 ms (1920×1080, 960×540 of it rendered).
 
 ## What went wrong
 
@@ -82,7 +82,7 @@ It is faster because the top level has 40 per cent fewer entries, and because th
 - **27,000 instead of 13,000.** Where a square of 8 metres does not fit it is divided, down to single metres, also 250 metres away. Along the edges of the fields these small ones were more than all others together. Now nothing is divided that far from halfway between 45 and 90 metres on; an edge may end up to three metres too early there, over land that is painted in the same colour.
 - **A strip without grass at each door.** Between a wall and a gravel yard one metre was left, and the map said "meadow". From the inside it looked like a door that nobody has opened in years. `check_land` found it, since it asks for free doors; the old land had gravel there by chance.
 - **A field that was right from three sides.** Far wheat became a dark green slab when one looked against the sun, though its light had been measured. The test had asked for green only ([How bright is a field?](04-open-land.md)).
-- **The dark front of a field.** In the strictest film one strip was still seen nine times too well when everything else had gone quiet: where a meadow meets wheat. Two guesses were wrong. It was neither the wheat's colour nor the wheat's edge, but the grass before it, which got thinner and showed more of the shade behind.
+- **The dark front of a field.** In the strictest film one strip was still nine times as visible as what is just visible, when all the rest had gone quiet: where a meadow meets wheat. Two guesses were wrong. It was neither the wheat's colour nor the wheat's edge, but the grass before it, which got thinner and showed more of the shade behind.
 - **The culprit that was none.** Some runs had single frames of a tenth of a second and more, and the old land seemed to have none. The thread that chooses was the natural suspect. So the program learned to say where a slow frame has spent its time (`frame_stamps.h`), and old and new took turns: all of them stood inside the graphics driver, no frame had waited for the squares, and the old land had one as well.
 - **Runs that changed their numbers.** First what rests was reserved, then what sways, so said the list, but the model sorts its objects the other way round. Each square was offered to a run for stones and politely refused, and the picture showed bare earth.
 
