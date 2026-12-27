@@ -77,6 +77,7 @@ public:
     struct Facts {
         uint64_t came = 0, went = 0, changes = 0;       // changes: frames in which the tables were changed
         uint32_t most_at_once = 0;
+        uint32_t builds = 0;                            // SceneAccel::built_for_strangers
     };
     const Facts& facts() const { return facts_; }
 
@@ -99,6 +100,7 @@ private:
     };
     std::vector<ComingRun> runs_;
     std::vector<std::vector<Pattern>> patterns_;        // of each run, for each of its meshes
+    std::vector<glm::mat4> where_;                      // of each place: where whoever is there stands, or whoever was there last stood
     std::vector<uint32_t> draw_of_;                     // which of Model::draws belongs to a row
     ComingChanges changes_;
     std::vector<AccelRow> rows_now_, rows_later_;       // entries for the list of this slot, and those of the frame before for the other one

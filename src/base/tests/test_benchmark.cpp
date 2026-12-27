@@ -34,13 +34,13 @@ int main()
     std::vector<double> hundred;
     for (int i = 100; i >= 1; --i) hundred.push_back(i);
     s = summarize(hundred);
-    CHECK(same(s.p95, 95.0) && same(s.median, 50.5));
+    CHECK(same(s.p95, 95.0) && same(s.p99, 99.0) && same(s.median, 50.5));
 
     s = summarize({7.0});
-    CHECK(s.count == 1 && same(s.median, 7.0) && same(s.p95, 7.0));
+    CHECK(s.count == 1 && same(s.median, 7.0) && same(s.p95, 7.0) && same(s.p99, 7.0));
 
     s = summarize({});
-    CHECK(s.count == 0 && same(s.median, 0.0) && same(s.p95, 0.0));
+    CHECK(s.count == 0 && same(s.median, 0.0) && same(s.p95, 0.0) && same(s.p99, 0.0));
 
     CHECK(benchmark_settings({}) == "");
     Options run;

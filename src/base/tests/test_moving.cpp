@@ -185,8 +185,10 @@ static void test_hidden()
     CHECK(scene.shown[0] && scene.shown[1] && !scene.shown[2] && scene.version != version);
     CHECK(u.draws[scene.parts[2].draw].hidden && !u.draws[scene.parts[0].draw].hidden);
     CHECK(std::memcmp(&last, &scene.instances[2], sizeof(last)) == 0);
+    // It is parked: where it was, with its structure, and no ray sees it. So a refit is enough for it to go and to come back.
     std::vector<AccelPlaced> list = u.list();
-    CHECK(list[2].accelerationStructureReference == 0 && list[1].accelerationStructureReference != 0 && accel_moving_problem(list, u.checked()).empty());
+    CHECK(list[2].accelerationStructureReference != 0 && list[2].mask == 0 && list[1].mask != 0 && accel_moving_problem(list, u.checked()).empty());
+    CHECK(list[2].transform.matrix[0][3] == last.world[0].w && list[2].transform.matrix[1][1] == last.world[1].y && accel_may_refit(list, u.checked(), 1, 2) && accel_may_refit(u.checked(), list, 1, 2));
     moving_step(scene, 1.5, false);
     moving_draws(scene, u.draws);
     CHECK(scene.shown[2] && !u.draws[scene.parts[2].draw].hidden && u.draws[scene.parts[2].draw].mirrored);
@@ -274,6 +276,8 @@ static void test_list()
     check("infinitely far", "inverse", [&](List& l) { l[0].transform.matrix[1][3] = inf; });
     check("flat", "inverse", [](List& l) { for (auto& row : l[0].transform.matrix) row[1] = 0; });
     check("left out", "", [](List& l) { l[1].accelerationStructureReference = 0; });
+    check("parked", "", [](List& l) { l[1].mask = 0; });
+    check("parked nowhere", "inverse", [&](List& l) { l[1].mask = 0, l[1].transform.matrix[0][0] = nan; });
     check("left out, whatever its place", "", [&](List& l) {
         l[1].accelerationStructureReference = 0;
         l[1].transform.matrix[0][0] = nan;
