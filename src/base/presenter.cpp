@@ -122,6 +122,8 @@ bool presenter_prepare(Gpu& gpu, Presenter& p, int framebuffer_width, int frameb
 // book-end: prepare
 
 // book-begin: frame
+uint32_t pictures_in_line(double gpu_ms, double refresh_ms) { return gpu_ms < 0.5 * refresh_ms ? 0 : 1; }
+
 void presenter_wait_shown(Gpu& gpu, Presenter& p, uint32_t queued)
 {
     if (!gpu.present_wait || p.last_id <= queued) return;

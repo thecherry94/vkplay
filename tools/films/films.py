@@ -124,6 +124,13 @@ def render(exe, clip, camera, settings, picture, more=()):
     done = subprocess.run(command, cwd=Path(exe).parent, capture_output=True, text=True)
     if done.returncode:
         sys.exit(f"{clip}: exit code {done.returncode}\n{done.stdout[-1500:]}{done.stderr[-500:]}")
+    # A truth in which the sum has started again on the way is noise, and looks like a picture all the same.
+    wanted = [int(s.split("=")[1]) for s in settings if s.startswith("samples=")]
+    if "renderer=1" in settings and wanted:
+        added = re.search(r"path tracer: (\d+) samples per pixel", done.stdout + done.stderr)
+        if not added or int(added[1]) < 0.9 * wanted[-1]:         # the first frames do not count: things are still being made
+            picture.unlink(missing_ok=True)
+            sys.exit(f"{clip}: this is no truth: {added[1] if added else 'nobody knows how many'} of {wanted[-1]} samples are in the picture. Something changes from frame to frame although the clock stands")
 
 
 def frames(clip, name):

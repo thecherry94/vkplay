@@ -78,7 +78,7 @@ namespace {
 uint64_t placed_triangles(const ModelData& data)
 {
     uint64_t in_all = 0;
-    for (const Instance& instance : data.instances) in_all += data.primitives[instance.primitive].index_count / 3;
+    for (const Instance& instance : data.instances) in_all += instance.reserved ? 0 : data.primitives[instance.primitive].index_count / 3;
     return in_all;
 }
 
@@ -92,11 +92,12 @@ struct Sharing {
         : still(data.instances.size() - std::min<size_t>(size_t{data.moving_instances} + data.swaying_instances, data.instances.size())), share(wanted), placed(data.primitives.size())
     {
         if (share == ShareTriangles::IfFew) share = placed_triangles(data) > kMostInTheWorld ? ShareTriangles::Repeated : ShareTriangles::Never;
-        for (size_t n = 0; n < still; ++n) ++placed[data.instances[n].primitive];
+        for (size_t n = 0; n < still; ++n) placed[data.instances[n].primitive] += !data.instances[n].reserved;
     }
     bool in_the_world(const ModelData& data, size_t n) const
     {
-        return n < still && (share == ShareTriangles::Never || (share == ShareTriangles::Repeated && placed[data.instances[n].primitive] == 1));
+        // Whatever may come has its triangles once, wherever it will stand.
+        return n < still && !data.instances[n].reserved && (share == ShareTriangles::Never || (share == ShareTriangles::Repeated && placed[data.instances[n].primitive] == 1));
     }
 };
 

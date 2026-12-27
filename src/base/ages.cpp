@@ -166,7 +166,7 @@ void look_down(const ModelData& data, std::vector<Look>& looks)
     share_work(static_cast<uint32_t>(data.nodes.size()), work_threads(), [&](uint32_t number) {
         const NodeData& node = data.nodes[number];
         const MeshRange& mesh = data.meshes[node.mesh];
-        for (uint32_t k = 0; k < mesh.primitive_count; ++k) {
+        for (uint32_t k = 0; k < mesh.primitive_count && !node.reserved; ++k) {
             const Primitive& part = data.primitives[mesh.first_primitive + k];
             if (part.index_count < 3 || !is_ground(data, node, part)) continue;
             glm::vec3 lo, hi;
@@ -345,7 +345,7 @@ AgesFound ages_find(const ModelData& data, uint32_t mistake)
         }
         Stander s = {.node = number};
         float bottom = 0, height = 0;
-        if (!old || (!still(node) && mistake != kBreakFootMoves) || !box_of(data, node, s, bottom, height)) continue;
+        if (!old || node.reserved || (!still(node) && mistake != kBreakFootMoves) || !box_of(data, node, s, bottom, height)) continue;
         s.first = static_cast<uint32_t>(looks.size());
         const std::vector<Look> own = looks_of(s, bottom, height);
         looks.insert(looks.end(), own.begin(), own.end());

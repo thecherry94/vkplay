@@ -23,6 +23,7 @@ struct Options {
     uint32_t pace_frames = 0;       // --pace: frames to time in a real window with a moving camera; 0 = no
     std::string trace_path;         // --trace: CSV of what the controls delivered in each frame
     std::string present;            // fifo, mailbox or immediate; empty = our choice
+    bool fullscreen = false;        // --fullscreen: the window begins as large as its screen (F11)
     std::string gpu;                // empty = auto; all digits = index; else case-insensitive substring
     std::string scene;              // empty = the default scene; main() resolves the name
     std::string camera;             // "x,y,z,yaw,pitch", already checked; empty = the scene's own start pose
@@ -33,6 +34,7 @@ struct Options {
     std::string model;              // glTF file for the model scene; a path, or one inside the assets folder
     std::string environment;        // .hdr photograph for the path tracer's surroundings
     std::vector<Setting> settings;  // for the scene, in order
+    std::string things;             // a script of things that come and go; empty = none
     std::string textures;           // folder of the compressed textures (base/texture_cache.h); empty = build/texture-cache
     std::string assets;             // assets folder; empty = look beside the executable, then in the source tree
     bool ui = false;                // draw the UI panel in screenshot mode too

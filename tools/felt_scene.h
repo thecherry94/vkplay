@@ -19,5 +19,6 @@ struct FeltScene {
 // Everything where it is `seconds` after the start. Takes the model.
 void felt_scene_build(ModelData&& model, double seconds, FeltScene& out);
 // Later: what can move and is now at most `radius` metres away from a place, seen from above. Nothing else moves any more.
-void felt_scene_move(FeltScene& scene, double seconds, glm::vec3 around, float radius);
+// goings: what is different for people from what the clock says (base/going_round.h), or nullptr.
+void felt_scene_move(FeltScene& scene, double seconds, glm::vec3 around, float radius, const std::vector<Going>* goings = nullptr);
 WorldHit felt_answer(const FeltScene& scene, const WorldRay& ray);

@@ -71,6 +71,10 @@ somebody comes along who is stronger than the space that is left, he walks throu
 
 And people are soft at the edge. A wall stops whoever walks into it at once, as it should. But when somebody's elbow brushed past, the camera jumped aside by a centimetre and a half, in a single frame. So the last five centimetres before a person do not stop anybody. In them the walker makes room, as one does, within a tenth of a second: back, and to the side on which there is less of the other. If somebody comes straight on, to the right.
 
+That is for somebody who is brushed. Whoever wants to get *past* somebody does more: they step aside. So as long as a key says where he wants to go, and a person is in that direction, he moves across his own way as well, at 0.4 of his speed. That is 1.7 metres per second for somebody who runs.
+
+{{code: src/base/walker.cpp#make-room}}
+
 **Falling.** It is a real fall, with 9.81 metres per second squared. A jump is 37 centimetres high. When the feet arrive, the eyes go on as fast as before, and a spring catches them, like knees:
 
     x(t) = (x₀ + (v₀ + 10 x₀) t) · e^(−10 t)
@@ -160,6 +164,8 @@ that carries the cloth in the door of the bar, and the edges of awnings. They sl
 
 Among people it is the same program with `people=1`, and with everybody's shape made anew for each frame. In half an hour somebody came closer than 40 centimetres to his eyes 66 times, and never closer than 22. Nobody walked through him.
 
+And `check_walk <scene> people=1 into=60` holds "forwards" and runs straight at somebody, at places found by chance. It counts the seconds in which he is close, not yet past them, and slower than 2.5 metres per second.
+
 And the script of the film, once on the card and once on the processor, both with all 21 people in the street: in 27 seconds, with three kerbs up, two down, a wall and four people who are in the way, the two cameras are at no moment further apart than 0.15 *millimetres*.
 
 **The card against the processor.** `world_rays_gpu_lane` asks the card 29 400 rays from places in the lane, some of them in the middle of things, and the processor the same. 42 of them pass so close to an edge that a millimetre decides what they hit, and there each of the two may be right. One other did not agree. In the court all 29 400 did.
@@ -180,6 +186,7 @@ And the script of the film, once on the card and once on the processor, both wit
 | 587 | whoever falls out of the world goes on falling | `walker` |
 | 588 | panes are air | `world_rays_gpu_lane_break_588` |
 | 589 | leaves and cloth are walls | `world_rays_gpu_*_break_589`, `on_foot_gpu_bar_break_589` |
+| 913 | he only slides along whoever is in his way | `walk_into_people_break_913` |
 | 549 | a tree that rocks in the wind is somebody who comes along | `world_rays_gpu_meadow_break_549` |
 
 **What it costs.** On the RTX 3080, in the long street with 21 people about, the 490 rays take 0.014 milliseconds of a frame of 6.6, whatever the size of the picture. They run beside the paths, so the frame gets longer by about as much; three runs with and
@@ -198,6 +205,22 @@ had arrived in the middle of a jump, and could not leave because standing he was
 
 **Pushed down the street.** The test with somebody who walks into the walker had passed from the first day. Then half an hour among the people of the town, and twice somebody walked right through his eyes. They had come from behind, exactly in his line, and a little faster than a wall may push. The test had known one speed, and had let that person pass ten centimetres beside
 him. What is more, whoever came slowly enough did not pass at all, but pushed him along before him like a trolley. So now he steps aside, and the test has three speeds, three lines, and somebody who stands or walks.
+
+**Face to face for seven seconds.** People in the town had learned to [step aside](../06-moving-worlds/09-somebody-in-the-way.md), and a check said so: at 587 places nobody stood face to face for longer than 1.6 seconds. Then we made a film of somebody who runs down the street, and for its first seven seconds it shows a man in a suit. He stops, as one does. He steps
+to his left. But the walker gives way to his own right, which is the same side. Then both try the other one.
+
+The check could not see that. It pushed a *point* against people, and a point does not give way. Only with the real walker there were two to dance. And they danced so long because the walker hardly gave way at all: only as far as his five soft centimetres were pressed in, which is a few centimetres a second. With people who take no notice of him it was no better, only
+nobody had asked. Running straight at somebody at 114 places in the town, he was held up for so long:
+
+| seconds | in the mean | 9 of 10 | at most |
+|---|---|---|---|
+| people take no notice | 0.75 | 1.97 | 9.2 |
+| the same, and he steps aside | 0.16 | 0.30 | 2.2 |
+| people step aside | 0.34 | 0.90 | 9.3 |
+| the same, and he does, too | 0.09 | 0.20 | 2.3 |
+
+Three other repairs came first, and none of them stayed. He kept to the side that he had chosen: at 38 places that took a third off the mean, at 114 nothing. Whoever stands was no longer a wall to him: on its own it helped a little, beside the step nothing. People never stepped to the side that he was on: not one number changed. If we had stopped at 38 places, the first of them
+would be in the engine today.
 
 **A rubber band.** Half way up the iron stairs of the lane somebody stood still, although nothing touched him. Every other frame he went two centimetres forward and was thrown back. A ray from above had found something at a distance of 30 centimetres, just as much as he needs. But it only knows that the thing begins somewhere *before* that place. Taken at its word it pushed him back to where he had
 been when he asked. Now such an answer may stop him, but it cannot move him.

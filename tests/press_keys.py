@@ -103,6 +103,26 @@ for _ in range(20):
     time.sleep(0.02)
 wait("and the mouse: he looks to the right and up", lambda r: r[-1]["yaw"] < before["yaw"] - 5 and r[-1]["pitch"] > before["pitch"] + 2)
 xtst.XTestFakeButtonEvent(display, 3, 0, 0)
+
+
+def says(what, words, times):
+    """Until the program has written these words so often, and draws on."""
+    end = time.monotonic() + 60
+    while (out / "vkplay.txt").read_text().count(words) < times:
+        if app.poll() is not None or time.monotonic() > end:
+            app.kill()
+            sys.exit(f"FAIL {what}")
+        time.sleep(0.05)
+    frames = len(rows())
+    wait(what, lambda r: len(r) > frames + 5)
+
+
+# Twice, and back in between: the second time it has to find the window's own size again.
+for times in (1, 2):
+    press("F11", "F11", lambda r: True)
+    says("and he has all of the screen", "drawing 800x600", times)
+    press("F11", "F11 again", lambda r: True)
+    says("and his window", "drawing 640x400", times + 1)
 key("Escape", True)
 key("Escape", False)
 code = app.wait(30)

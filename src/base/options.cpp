@@ -101,6 +101,8 @@ ParseResult parse_options(std::span<const char* const> args)
                 return result;
             }
             o.present = v;
+        } else if (arg == "--fullscreen") {
+            o.fullscreen = true;
         } else if (arg == "--scene") {
             if (!value(v)) return result;
             o.scene = v;
@@ -109,6 +111,9 @@ ParseResult parse_options(std::span<const char* const> args)
         } else if (arg == "--assets") {
             if (!value(v)) return result;
             o.assets = v;
+        } else if (arg == "--things") {
+            if (!value(v)) return result;
+            o.things = v;
         } else if (arg == "--textures") {
             if (!value(v)) return result;
             o.textures = v;
@@ -190,10 +195,12 @@ ParseResult parse_options(std::span<const char* const> args)
     if (int(!o.screenshot_path.empty()) + int(!o.benchmark_path.empty()) + int(o.selftest) +
             int(o.pace_frames > 0) > 1) {
         result.error = "--screenshot, --benchmark, --pace and --selftest cannot be combined";
+    } else if (o.fullscreen && (!o.screenshot_path.empty() || !o.benchmark_path.empty() || o.selftest)) {
+        result.error = "--fullscreen needs a window, and one whose size no test changes";
     } else if (!o.path.empty() && o.screenshot_path.empty() && o.benchmark_path.empty()) {
         result.error = "--path needs --screenshot or --benchmark";
-    } else if (!o.flight.empty() && (!o.path.empty() || o.selftest || o.pace_frames > 0)) {
-        result.error = "--flight cannot be combined with --path, --selftest or --pace";
+    } else if (!o.flight.empty() && (!o.path.empty() || o.selftest)) {
+        result.error = "--flight cannot be combined with --path or --selftest";
     } else if (!o.walk.empty() && (!o.flight.empty() || !o.path.empty() || o.selftest || o.pace_frames > 0)) {
         result.error = "--walk cannot be combined with --flight, --path, --selftest or --pace";
     } else if (o.record > 0 && o.screenshot_path.empty()) {
@@ -212,11 +219,12 @@ const char* usage_text()
 {
     return "Usage: vkplay [options]\n"
            "\n"
-           "  --pace <n>           open a window, turn the camera for n frames, report how evenly\n"
-           "                       they reached the screen, exit\n"
+           "  --pace <n>           open a window, turn the camera for n frames (with --flight: fly), report\n"
+           "                       how evenly they reached the screen, exit\n"
            "  --trace <file>       write what mouse and keys delivered in each frame, and where the camera\n"
            "                       was, as CSV; without a window for whoever goes on foot\n"
            "  --present <mode>     fifo, mailbox or immediate: how frames wait for the display\n"
+           "  --fullscreen         begin with all of the screen, on the fastest one if there are several\n"
            "  --scene <name>       which scene to show (default: the first one listed below)\n"
            "  --model <file>       show this glTF file (.gltf or .glb), or several placed by a world.txt; implies --scene model\n"
            "  --environment <file> photograph of the surroundings (.hdr, 2:1) that lights the scene in\n"
@@ -254,6 +262,7 @@ const char* usage_text()
            "  --ui                 draw the UI panel in screenshot mode too\n"
            "  --assets <dir>       folder with textures and models (default: 'assets' beside the\n"
            "                       executable, then the one in the source tree)\n"
+           "  --things <file>      what comes and goes while the scene runs (scenes/model/things_script.h)\n"
            "  --textures <dir>     keep compressed textures there, not in build/texture-cache: with an empty\n"
            "                       folder one sees what the very first start looks like\n"
            "  --selftest           resize, minimise, restore and close on a script, then exit\n"
@@ -271,7 +280,7 @@ const char* usage_text()
            "  --help               show this text\n"
            "\n"
            "Keys in a window: hold the right mouse button to look; W A S D move, Shift is faster, Esc\n"
-           "closes, F1 hides the panel. F switches between flying and walking. Flying: E and Q go up\n"
+           "closes, F1 hides the panel, F11 takes all of the screen and gives it back. F switches between flying and walking. Flying: E and Q go up\n"
            "and down, the mouse wheel changes the speed. On foot: Space jumps, C kneels.\n"
            "\n"
            "Exit codes: 0 ok, 1 runtime failure, 2 bad command line, 3 validation errors.\n";

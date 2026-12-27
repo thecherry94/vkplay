@@ -5,7 +5,11 @@
 
 #include "base/image.h"
 
+#include "base/log.h"
+
 #include <glm/glm.hpp>
+
+#include <algorithm>
 
 // DLSS writes its output from a compute shader and, at full resolution,
 // clears it first.
@@ -65,6 +69,36 @@ struct Upscaler {
 // The render size by the factors above, for upscalers without an opinion of
 // their own.
 VkExtent2D upscaler_render_size(VkExtent2D output, UpscalerQuality quality);
+
+// So many lines, whatever the modes offer, as wide as the output is; never more than are shown.
+VkExtent2D upscaler_size_of_lines(VkExtent2D output, uint32_t lines);
+
+// book-begin: set-up
+// Sets an Upscaler or a RayReconstruction up, and says at which size to render. lines: 0 for the size of the mode `quality`; otherwise so many, but
+// never fewer than the smallest mode has, since below that nobody has judged the pictures. NVIDIA names five sizes and promises no others. Its library
+// takes those in between all the same, but the next one may not. Whatever it refuses, the smallest mode takes over that has at least as many lines.
+// False: not even that.
+template <typename T>
+bool upscaler_set_up(T& upscaler, const char* name, VkExtent2D output, UpscalerQuality quality, uint32_t lines, VkExtent2D& render)
+{
+    const VkExtent2D wanted = upscaler_size_of_lines(output, lines > 0 ? std::max(lines, upscaler.render_size(output, UpscalerQuality::UltraPerformance).height) : 0);
+    if (lines > 0) {
+        for (uint32_t mode = kUpscalerQualityCount; mode-- > 0;) {
+            quality = static_cast<UpscalerQuality>(mode);
+            if (upscaler.render_size(output, quality).height >= wanted.height) break;
+        }
+        if (upscaler.resize(wanted, output, quality)) {
+            render = wanted;
+            return true;
+        }
+    }
+    const VkExtent2D size = upscaler.render_size(output, quality);
+    if (lines > 0) log_warn("{} refuses to make {}x{} out of {}x{}; the mode '{}' takes over with {}x{}", name, output.width, output.height, wanted.width, wanted.height, upscaler_quality_name(quality), size.width, size.height);
+    if (size.width == 0 || !upscaler.resize(size, output, quality)) return false;
+    render = size;
+    return true;
+}
+// book-end: set-up
 
 // How many different jitter positions to go through before starting over:
 // 8 per output pixel.

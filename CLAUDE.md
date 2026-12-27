@@ -73,6 +73,8 @@ Philipp likes to work.
 - **`quality=3` is the standard to look at** (2026-12-24): in a blind test of the walk through the lane at `quality` 1, 2, 3 and 4 Philipp said "All look fine". `show` uses 3, a quarter of the pixels. 4, a ninth, is
   too few: in a second blind test, close up, Philipp said of six clips that one "is a little more blurry", and it was the face at 4. On the vat it was not noticed, and it flickers no more than the others. It stays the way
   out for a card that is too slow. Measurements of a change go on at 1 **and** 3, as `passes.py` does.
+- **540 lines are rendered, whatever the screen** (2026-12-27): `--set render_lines=540`, in `show`. At 1920x1080 that is `quality=3`, bit for bit; at 2560x1440 it is 960x540 (0.375 of the height) instead of 1280x720. In a blind test on the phone, films at
+  2560x1440 of a face at 1.3 m, the lane at night and the land, from 1280x720, 960x540 and 853x480 above each other in an order of their own, Philipp "couldn't notice any real difference" but for a glint in an eye, which all three had. On a 4K screen it becomes 1280x720, the smallest of NVIDIA's modes.
 - Licensing is no concern for now, it is a side project. (Still do not
   commit other people's models, SDKs or binaries: CMake fetches them.)
 - Work with many parallel agents, at full speed; only one program on the
@@ -284,8 +286,11 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   Above 2^20 placed triangles three things change by themselves: one ray per pixel fills the G-buffer (`view_rays=0/1`; `gbuffer_rays.*`, `traced.slang`, a compute shader; both ways end in `visible_surface.slang`; mistakes 364, 365, 942),
   repeated triangles are kept once (`share_triangles`: 0 never, 1 repeated ones, 2 all, 3 decides, 4 no table at all; on any card there is none if table, scene, 1 GiB for the picture and 1.5 GiB for other programs do not fit into it, `compact_answer`; leaving it out in all large scenes was measured and refused, book, "Lighter triangles"), and of more than 16 panes light asks those that cover most of what the camera sees (`choose_panes`, mistakes 362, 363).
   How a world larger than memory is to be loaded while one walks: `docs/superpowers/specs/2026-12-26-large-worlds-design.md`. What bends has no entry in the table of triangles, its place says `kNoEntries` (book, "Lighter triangles"): whoever reads the table asks for that first, as `compact_surface` does. Mistakes 165, 800-859.
+- **Things that come and go** (book, same title; `comings_plan.*` arithmetic, `comings.*` the tables): places are reserved when the scene is loaded, in runs by kind (`Rests`, `Sways`, `Moves`) and for named meshes; an empty place is an ordinary object without a structure (`NodeData::reserved`), so numbers never move up.
+  `spawn`, `remove`, `move` at any time; the tables change for all of them at once, ten times a second at most, since a new top level costs what the whole scene costs (0.1 ms in the lane, 0.9 in the world, in two frames), one thing as much as a hundred; `now` does it in this frame. **A new table with a row per object has to be written in `Comings::put`; whoever goes
+  through all objects when a scene is loaded skips `reserved`.** Not yet: panes, clear bodies, lamps in the list, the rain map. `--things <file>` is a script that stands in for a game (`things_script.h`, `tests/things/`). Mistake 855. Tests: `comings`, `things`, `things_gpu_*`; `things_gpu_file_*` compare with a scene that has the same things in its file (`tests/things/into_the_file.py`), since two scripts share the mistakes of everybody who comes. Partitioned top levels were measured and stay out: `docs/superpowers/specs/2026-12-26-coming-and-going-design.md`.
 - **Textures by distance** (book, same title): in a window, where all textures would take more than 300 MiB, only the levels are on the card that one can see from here, the finer ones come from the cache's files while one walks (`texture_wishes.*` what is wanted, arithmetic; `texture_stream.*` two threads and at most 4 MiB a frame). `--set stream` 0 never, 1 always (without a window each frame
-  waits for what was ordered: the same pictures everywhere), 2 the same without waiting, for measurements, 3 by itself (default; without a window: off). `texture_memory` (512 MiB). A frame never waits for the disk or a lock; late means blurred. The log says at the end what was late. `--textures <dir>`: another cache; with an empty one, the very first start. A texture's image, its entry
+  waits for what was ordered: the same pictures everywhere), 2 the same without waiting, for measurements, 3 by itself (default; without a window: off). `texture_memory` (512 MiB). A frame never waits for the disk or a lock; late means blurred. Only the first picture of a window waits, 2 s at most (`first_look`). The log says at the end what was late. `--textures <dir>`: another cache; with an empty one, the very first start. A texture's image, its entry
   in the table (one table per frame in flight) and its size in the materials change together: whoever keeps a view of a model's texture somewhere else breaks that. Mistakes 852, 854. Tests: `texture_wishes`, `texture_stream`, `stream_*`. `tools/measure/world.py` prints what the stream says.
 - **Opening** (book, "Opening quickly"): the lane with the person shows its first picture after 0.6 s, 64 lanes after 1.1 s on the home PC. `python tools/measure/opening.py before=<folder> now=<folder> --scene lane lanes court --start second shaders first`
   measures it step by step; `opening_times <file> --copies 64` the processor's part, with checksums that must stay the same. While a `PipelineBatch` exists, `*_pipeline_create` only notes down what is wanted: the handles are
@@ -327,7 +332,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - **Air before far things** (book, "Air before the hills"): always with `time_of_day`, off with `--set air=0` (`air_near.slang`); `haze` is how much; it lies under the same clouds as the sky (`open` in `air_near`). Mistakes 540, 541, 543, 683.
 - **Shadows of clouds on the land** (book, "Clouds in the picture of the sky"): `--set cloud_shadows=1` (off; on in `show land`), a map from above, 0.1 ms (`clouds_shade`, `cloud_shade.slang`). Without it the sun is everywhere as bright as for the camera. Mistake 542.
 - `scripts/dev.sh gpu cmake -DBASE=build/before -P scripts/same-frames.cmake`: the same question for the whole renderer on the card, Ray Reconstruction, people, open land and settings that change on the way included; 20 short runs, two minutes. Before the
-  change: `mkdir build/before; cp -a build/linux-release/{vkplay,shaders,*.so.*} build/before/`. Use it for anything that shall change nothing, above all when code moves.
+  change: `mkdir build/before; cp -a build/linux-release/{vkplay,shaders,*.so.*} build/before/`. Built from `git archive` instead: unpack with `tar -x -m`, else the files are older than the last objects and nothing is compiled (2026-12-26: a wrong DIFFERENT in `town`). Use it for anything that shall change nothing, above all when code moves.
 - With rain: `pane_drops` (1), drops that sit and run on window panes within 3.2 m, drawn after the upscaler (`pane_drops.*`, `pane_water.slang`; mistakes 300-305);
   `drips` (1), strings of drops from edges, found when the scene is loaded (`drips.*`, drawn in the pass "rain"; mistakes 310-314, 440). 0.10 to 0.18 ms and 0.06 to 0.09 ms on the
   RTX 3080 (`python tools/measure/water.py time`). Still water for tests: `streaks=0 splashes=0 drips=0 pane_drops=0`.
@@ -383,6 +388,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `--set upscaler=N`: 0 none, 1 our own TAA with `scale` (render size,
   0.25-1), 2 DLSS with `quality` 0-4 (DLAA, quality, balanced, performance,
   ultra performance); without DLSS our own takes over and the log says why.
+  `render_lines=N` (0): so many lines instead of what `quality` says, for 2 and 3, at least a third of the output's (`upscaler_set_up`). NVIDIA names no such sizes, but its library takes them; if a later one refuses, the next larger mode takes over with a warning. Of `quality` and `render_lines` the later one counts.
   3 DLSS Ray Reconstruction: denoises and enlarges in one, for `renderer=1` with
   one fresh path per pixel and frame. `reflections` (2): what it is told of mirrors: 0 nothing, 1 how far away
   things are, 2 depth and motion of the image in smooth mirrors, motion vectors for mirrored light elsewhere (mistakes 250, 251). Measured 2026-12-22, dyer's court, 1920x1080 output, `fast=1`:
@@ -394,8 +400,11 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   `cmake -DBASELINE=benchmarks/<x>.json -DRESULT=<file> -P scripts/benchmark-compare.cmake`.
   Baseline: Sponza 1920x1080, 1.25 ms on the RTX 2000 Ada, shadow rays included.
 - Each test runs in `build/<preset>/test-out/runs/<name>`.
+- **Every scene has a limit in milliseconds** (Philipp, 2026-12-26: 60 frames a second at least, 100 as the goal on the RTX 3080, whose monitor has 2560x1440): `scripts/dev.sh gpu python3 -B tools/measure/limits.py` before a push, about a minute. Above it: first a saving, then the push. After a saving write the new time into it; limits only go down.
+  Measured on 2026-12-27 with `render_lines=540`: lane 6.4 ms, town 7.2, town by day 6.9, land 7.5, world 7.0 at 2560x1440. The evening before, `quality=3`: 10.0 to 11.3 ms there, 5.8 to 7.1 at 1920x1080. Ray Reconstruction takes 0.23 ms + 0.28 for each million pixels of the output + 3.6 for each million that are rendered (within 7 % at both sizes and `quality` 1 and 3): **the rendered pixels cost, the output hardly does.** What a feature costs is told at both sizes.
 - `--pace <n>` measures how evenly frames reach a real window, `--trace
   <file>` records the controls. GPU time alone says nothing about that.
+  The number that counts for Philipp is his own screen (2560x1440, 170 Hz, variable refresh): `scripts/dev.sh show town --fullscreen --pace 600`. It needs the desktop unlocked, so it is his to start. Never write a time that belongs to one screen into the frame loop: ask for its refresh rate (`pictures_in_line`).
 - `--scene <name>` picks the scene; the default is the first in
   `src/scenes/scenes.cpp` (currently `shapes`).
 - `--camera x,y,z,yaw,pitch` places the camera (metres, degrees). Look at
@@ -442,7 +451,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - A fresh machine: `scripts/setup-toolchain.ps1` (needs UAC, Visual Studio closed).
 - Interactive controls: hold the right mouse button to look, W A S D move, F switches between walking and flying. On foot Shift runs, Space jumps, C kneels;
   flying E / Q go up and down, Shift 4x, mouse wheel changes speed. F1 hides the
-  panel, F2 starts a flight again, Esc closes. Never start the interactive mode yourself: it does
+  panel, F2 starts a flight again, F11 (`--fullscreen` at the start) takes all of the screen, on Wayland always the fastest one, Esc closes. Never start the interactive mode yourself: it does
   not end by itself.
 
 ## Two halves
@@ -611,6 +620,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/tangents.*`, `load_warnings.*` | MikkTSpace and averaged tangents; one warning per kind and file |
 | `src/base/vertex_pack.*` | Vertices as the GPU gets them, positions first |
 | `src/base/texture_bake.*`, `texture_cache.*`, `texture_image.*` | Mip levels by meaning, BC4/5/7, KTX2 files in `build/texture-cache` (may be deleted any time). Raise `kBakeVersion` in `gltf_pictures.cpp` when the same picture leads to other bytes |
+| `src/base/comings*` | Things that come and go while the scene runs: places, handles, one change for everybody |
 | `src/base/texture_wishes.*`, `texture_stream*` | Textures that get finer and coarser while one walks |
 | `src/base/upload.*`, `upload_plan.*`, `share_work.h` | The staging ring and its checks; work spread over all cores |
 | `src/base/model.*`, `texture_table.*` | That data on the GPU; the one table of all textures |
@@ -712,7 +722,7 @@ From the step-0 review:
 
 From step 1:
 
-- Real keys and a real mouse are tested on Linux only, on a virtual screen (`keys_selftest`, not part of runs with `-E selftest`); F1 and the wheel not at all.
+- Real keys and a real mouse are tested on Linux only, on a virtual screen (`keys_selftest`, not part of runs with `-E selftest`; F11 too); F1 and the wheel not at all. Fullscreen on Wayland and Windows was never tried.
 - `texture_create` does not ask whether the format can be blitted with
   filtering (true for 8-bit sRGB on desktop GPUs; not for compressed formats).
 - Nothing checks that per-frame uniform data exists once per frame slot

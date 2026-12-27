@@ -82,6 +82,7 @@ struct Walker {
     double clock = 0;                      // seconds since he began. A float would stand still after a day, and nobody be forgotten any more
     using Walls = std::array<Wall, kWalkerDirections * (kWalkerHeights.size() + 2) + 128>;
     Walls walls, moving;                   // what there is this time, and what he remembers
+    glm::vec2 wants = {};                  // metres per second over the ground: what the keys say
     uint32_t wall_count = 0, moving_count = 0;
     std::array<Ground, kWalkerDirections * kWalkerRings.size() + 1> ground;
     uint32_t ground_count = 0;
@@ -124,3 +125,4 @@ constexpr uint32_t kBreakWallsFirst = 584;             // what moves has the las
 constexpr uint32_t kBreakNoHeights = 585;              // walls are only what the rays to the sides meet
 constexpr uint32_t kBreakStiffKnees = 586;             // the eyes stop with the feet
 constexpr uint32_t kBreakNeverBack = 587;              // whoever falls out of the world goes on falling
+constexpr uint32_t kBreakNoSidestep = 913;             // he only slides along whoever is in his way

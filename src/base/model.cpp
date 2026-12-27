@@ -87,6 +87,7 @@ std::vector<ModelDraw> model_draws(const ModelData& data)
             .mirrored = is_mirrored(instance.world),
             .pane = data.materials[p.material].pane > 0.0f,
             .clear = data.materials[p.material].clear > 0.0f,
+            .hidden = instance.reserved,
         };
         world_box(instance.world, p.min, p.max, draw.min, draw.max);
         if (const float gives = sways[draws.size()]; gives > 0) {           // room for where the wind takes it
@@ -240,11 +241,13 @@ bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& o
     out.max = glm::vec3(-1e30f);
     out.draws = model_draws(data);
     for (const ModelDraw& draw : out.draws) {
+        if (draw.hidden) continue;
         out.min = glm::min(out.min, draw.min);
         out.max = glm::max(out.max, draw.max);
     }
     const std::vector<uint32_t> flags = motion_flags(data);
     for (size_t i = 0; i < data.instances.size(); ++i) instances.push_back(gpu_instance(data, packed, data.instances[i], flags[i]));
+    for (size_t i = 0; i < instances.size(); ++i) if (data.instances[i].reserved) out.reserved.push_back(instances[i]);
     const auto packed_at = Clock::now();
 
     // book-begin: upload

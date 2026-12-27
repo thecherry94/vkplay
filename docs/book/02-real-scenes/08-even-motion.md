@@ -38,10 +38,15 @@ where there should be six.
 
 **The cure: keep in step with the display.** An extension
 (`VK_KHR_present_wait`) tells when a picture has reached the screen. We wait
-for the previous one before starting the next. (When a frame keeps the GPU
-busy for 8 ms or more we let one queue up, or every second refresh would be
-missed.) Where it is missing, as on our Intel GPU, the mean of the last eight
-steps serves instead.
+for the previous one before starting the next. Where it is missing, as on our
+Intel GPU, the mean of the last eight steps serves instead.
+
+**But not on a fast screen.** Whoever waits for a picture to be shown and
+then draws for 6 ms is too late for a screen that wants one every 5.9 ms
+(170 Hz), and gets every second refresh: 85 pictures a second from a card that
+could draw 160. So a frame that needs more than half of the time between two
+refreshes lets one finished picture wait in line. It is then a refresh older,
+which at such rates is 6 ms.
 
 **Uneven mouse reports.** The mouse on the test machine reported 125
 times a second. Two reports fall into most frames, one or three into
@@ -58,6 +63,13 @@ display. By the time the frame was handed over, the movement was
 {{code: src/base/camera.cpp#smooth-look}}
 
 {{code: src/base/app.cpp#main-loop}}
+
+A game is played on all of the screen. F11, or `--fullscreen` at the start,
+takes it in the mode it has. Then the desktop can hand our pictures to the
+screen without composing them first, and a screen with a variable refresh
+rate can follow us instead of the other way round.
+
+{{code: src/base/app.cpp#fullscreen}}
 
 ## Checking it
 
@@ -76,6 +88,11 @@ was true and answered another question. It was the person flying who
 noticed. The first test then turned the camera more slowly than the
 person had, looked smooth, and nearly led to blaming the mouse alone.
 Only recording every single step showed the pairs.
+
+**A number that belonged to one screen.** The first rule said "8 ms or more",
+half of a refresh at 60 Hz, written down as if it were true everywhere. It was
+read again when a screen of 170 Hz became the one that counts. By then frames
+took 6 to 7 ms, below the 8 and above the 5.9.
 
 ## Further reading
 

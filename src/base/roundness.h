@@ -34,6 +34,9 @@ float coarse_rise(std::span<const ModelVertex> vertices, std::span<const uint32_
 bool may_be_coarse(const MaterialData& material);
 // Decided once for each object, by its size and not by how far away it is: nothing may change while somebody walks up to it.
 bool is_coarse(const ModelData& data, const Instance& instance);
+// The same in two halves, for things that get their place later (comings.h): the rise of a part of a mesh, 0 if it does not count, and whether that shows at this size.
+float rise_of(const ModelData& data, uint32_t primitive);
+bool rise_shows(float rise, const glm::mat4& world);
 // Whether there is anything of the kind, and a line about it in the log.
 bool say_what_is_coarse(const ModelData& data);
 // book-end: coarse

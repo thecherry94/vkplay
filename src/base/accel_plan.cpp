@@ -109,6 +109,9 @@ VkAccelerationStructureInstanceKHR place(uint32_t number, const NodeData& node, 
 
 }   // namespace
 
+glm::mat4 accel_transform(const VkAccelerationStructureInstanceKHR& instance) { return transform_of(instance); }
+void accel_place(VkAccelerationStructureInstanceKHR& instance, const glm::mat4& world) { set_transform(instance, world); }
+
 bool accel_usable(const glm::mat4& world)
 {
     for (int i = 0; i < 4; ++i) {
