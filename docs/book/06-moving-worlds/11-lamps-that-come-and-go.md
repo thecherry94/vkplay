@@ -53,11 +53,11 @@ runs beside the paths. A torch then costs 0.17 ms.
 
 | RTX 3080, long street of the town by night, 1920 × 1080, `quality=3` | whole frame | more than without |
 |---|---|---|
-| no such lamp | @@ | |
-| a torch | @@ | @@ |
-| two headlights | @@ | @@ |
-| 20 lamps | @@ | @@ |
-| 300 lamps | @@ | @@ |
+| no such lamp | 5.5 ms | |
+| a torch | 5.7 ms | 0.17 ms |
+| two headlights | 5.7 ms | 0.23 ms |
+| 20 lamps | 6.0 ms | 0.51 ms |
+| 300 lamps | 6.1 ms | 0.62 to 0.66 ms |
 
 Where there is none, a scene has the shaders that it always had, and the same picture to the last bit.
 
@@ -108,13 +108,19 @@ Whoever goes past the denoiser has to do without it. So as little as possible ma
 
 *How bright it is without shadows* we know. A surface looks at all eight lamps of its cell anyway, to choose from them. If it calculates in full what each of them brings, and adds that up, the sum has no noise at all.
 
+*Sharp highlights* stay with the denoiser. The image of a lamp on a chrome rail is smaller than a pixel: one frame hits it, and the next one misses it. Only somebody who remembers can make that calm. So the highlight on anything smooth (roughness below 0.35 as a whole, up to 0.6 in part) goes the usual way, and is as late as it always was. Everything broad goes past.
+
+{{code: src/base/shaders/free_lamps.slang#free-returned}}
+
 *How much of it is blocked* only rays can say. The two brightest lamps have one each, and one of the others is asked for all of them. Where nothing is in the way, no ray changes anything, and there is no noise either. What is left is the edge of soft shadows, where one ray for each pixel ends at a random point of the ball. There the pixel asks its neighbours on the same surface, as far away as the edge
-is wide. How wide that is, it knows from whoever close by was in the shadow, and how far away the thing was that threw it. It asks which *share* of the light is missing, not how much light there is, or the pattern of the ground would be blurred as well. And it asks for each colour by itself: where a red lamp is blocked and a blue one is not, the shadow is blue. Eight neighbours come first, and sixteen
+is wide. How wide that is, it knows from whoever close by was in the shadow, and how far away the thing was that threw it. It asks which *share* of the light is missing, not how much light there is, or the pattern of the ground would be blurred as well. And it asks for each colour by itself: where a red lamp is blocked and a blue one is not, the shadow is blue. Four neighbours come first, and eight
 more only where those do not agree. Nothing is remembered, so nothing is late.
 
 No edge is made sharper than about a pixel, because this picture is a quarter of the pixels, and is enlarged as it is: a harder edge would show steps.
 
-What does it cost? The network adds nothing to this picture. While the light moves nobody sees that. When it rests, asphalt in the beam is a little coarser than next to it. That is why it is a switch.
+What does it cost? In time 0.17 ms more for a torch, and 0.4 to 0.5 ms more for 20 or 300 lamps. The network alone takes 0.1 to 0.15 ms of that for its second picture, however little is in it. The rest is the third ray, eight lamps in full, and the neighbours.
+
+And the network adds nothing to this picture. While the light moves nobody sees that. When it rests, asphalt in the beam is a little coarser than next to it. That is why it is a switch.
 
 ## In our code
 
@@ -156,6 +162,8 @@ The tests `*_free_*` hold whole pictures against the path tracer, which looks at
 
 For lamps with bodies we have a better judge. The scene `bodies` holds two balls that glow, each around a lamp that gives exactly as much light. Our [independent path tracer](../04-path-tracing/03-proving-it-right.md) has never heard of the lamps. It finds the balls by chance, as it finds everything. If both agree, nothing counts twice (mistake 966 does).
 
+`free_gpu_overtaking_*` films two lamps that change places in the lane, past the denoiser, and asks how much of the light does anything but swell and fade as the lamp does (mistake 975: sharp highlights go past as well). `free_gpu_passing_*` measures how late the light of a lamp is that somebody carries at 6 m/s. Both depend on what NVIDIA's network does with its second picture, which may change with any version of it.
+
 `beams_on_cpu` adds up the fog along each line of sight in 2000 small steps. A torch that turns by 180 degrees in a second has a beam that is 0.08 frames late.
 
 ## What went wrong
@@ -175,11 +183,13 @@ everything after it had moved. The C++ side knew only the first. The validation 
 **Black stretches in a small picture.** A test on the card lacked 1.2 % of the light, and the same test on the processor nothing. The difference sat in two upright stretches of the picture, at both edges of a tile 32 pixels wide, which were black in the first 255 frames. They were black only if triangles are drawn into the G-buffer, not if rays fill it, and only in pictures as small as this one. Why, we do not know yet. The lamps
 have nothing to do with it, though that is where we looked first. Comparing single frames, both ways, showed it at once.
 
-**A soft border that flickered.** In the first version only the two brightest lamps went past the denoiser. All others went the usual way. But then a lamp that is overtaken by another one changes its way, and the denoiser shows new light late, and old light for too long. We thought of that, and made the border soft: the closer the third lamp came to the second, the more of the second one's light went the
-usual way. A test with a lamp that swells and fades beside another one said that this was hardly better than a hard border. 6.7 % of the light flickered, 7.0 % with the hard one, and 2.3 % if everything goes the usual way. A single place showed why. Its light fell to 86 % and rose to 110 % each time the two changed places. The soft border itself moved light from the quick way to the slow one, and back. A border
-between two ways that take a different time flickers, however soft it is. Now there is none.
+**Flicker, and the wrong culprit.** In the first version only the two brightest lamps went past the denoiser, and all others the usual way. A lamp that is overtaken then changes its way, and we expected it to flicker. So the border was made soft: the closer the third lamp came to the second, the more of the second one's light went the usual way. A test with two lamps that change places again and again
+found 6.7 % of the light flickering, against 2.3 % in the usual way. At one place light fell to 86 % and rose to 110 % at each change: the soft border itself moved light from the quick way to the slow one, and back. We removed the border, let all lamps go past, and had explained everything. Then we measured again. It was 7.4 %.
 
-**Purple shadows.** That version kept one number for each pixel, how much of the light gets here. With a red lamp and a blue one all shadows were a darker purple. The headlights of a car have the same colour, so no picture of ours had shown it. It came up when we read the code again because of the flicker.
+The mean of all places had been made by a few of them. For the place in the middle of the list the border did count: 2.4 % with the soft one, 1.4 % without any, and also 1.4 % with a hard one, which nobody had expected. But at one place in a hundred it was over 28 %, and at the worst 122 %. Those were the legs of the bar stools, a pipe and a bicycle: highlights on thin metal. With the sharp highlights back at the denoiser it is
+2.7 %. One number for a whole picture says that something is wrong, and not where.
+
+**Purple shadows.** That version kept one number for each pixel, how much of the light gets here. With a red lamp and a blue one all shadows were a darker purple (mistake 972). The headlights of a car have the same colour, so no picture of ours had shown it. It came up when we read the code again because of the flicker, and it is the better reason for the new way.
 
 **A test that passed on yesterday's program.** After that change all tests were fine at the first try. Only the new deliberate mistake was not noticed, and it changed not a single bit. The build had been cut off half way: its messages went through `head -30`, which closes the pipe after thirty lines. All those good results belonged to the old shader. A mistake that must be noticed also checks whether one tests what one thinks.
 

@@ -114,8 +114,9 @@ endif()
 set(free_lane ${CMAKE_SOURCE_DIR}/assets/models/night_alley)
 if(VKPLAY_DLSS_RR AND Python3_Interpreter_FOUND AND NOT without_numpy)
     set(free_lane --model ${free_lane}/night_alley.gltf --environment ${free_lane}/night_sky.hdr --camera 0.1,1.6,4.6,0,-6 --size 640x360 --set sun_strength=0 --set renderer=2 --set upscaler=3 --set quality=1)
-    # Two lamps change places again and again. Past the denoiser that must not be seen. 967: only the two brightest go that way, so that light changes its way each time.
-    foreach(mistake 0 967)
+    # Two lamps change places again and again. Past the denoiser that must not be seen, and nothing else may flicker there. 975: sharp highlights go that
+    # way, too, and on thin rails they flash.
+    foreach(mistake 0 975)
         set(film ${TEST_OUT}/free_overtaking_${mistake})
         file(MAKE_DIRECTORY ${film})
         vkplay_run_test(free_gpu_overtaking_${mistake} CODE 0 ARGS ${free_lane} --lamps ${CMAKE_SOURCE_DIR}/tests/lamps/overtaking.txt --set lamps_apart=1 --set break=${mistake} --frames 96 --record 48
@@ -125,10 +126,10 @@ if(VKPLAY_DLSS_RR AND Python3_Interpreter_FOUND AND NOT without_numpy)
         foreach(frame RANGE 48 95)
             list(APPEND files ${film}/f_00${frame}.pfm)
         endforeach()
-        add_test(NAME free_gpu_overtaking_${mistake}_is_calm COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/films/late_light.py flicker 24 ${files} --at-most 4)
+        add_test(NAME free_gpu_overtaking_${mistake}_is_calm COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/films/late_light.py flicker 24 ${files} --at-most 3.5)
         set_tests_properties(free_gpu_overtaking_${mistake}_is_calm PROPERTIES FIXTURES_REQUIRED free_overtaking_${mistake})
     endforeach()
-    set_tests_properties(free_gpu_overtaking_967_is_calm PROPERTIES PASS_REGULAR_EXPRESSION "WRONG")
+    set_tests_properties(free_gpu_overtaking_975_is_calm PROPERTIES PASS_REGULAR_EXPRESSION "WRONG")
 
     # How late the light of a lamp is that is carried down the lane at 6 m/s: behind the denoiser some frames, past it fewer.
     foreach(way usual apart)

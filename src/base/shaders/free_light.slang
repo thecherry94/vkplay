@@ -26,8 +26,7 @@ import surface_mark;
 [[vk::binding(31, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> free_over;
 [[vk::binding(24, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> free_blocked;        // the paths have something else there
 
-static const uint kTwoGoPast = 967,         // only the two brightest go past the denoiser, and the others the usual way
-                  kFreeSeldomUnpaid = 969;  // by day a ray to a weak lamp is sent now and then, and counts once
+static const uint kFreeSeldomUnpaid = 969;  // by day a ray to a weak lamp is sent now and then, and counts once
 static const float FREE_SELDOM = 1.0 / 16;
 
 // The light of a pixel on its two ways.
@@ -64,10 +63,10 @@ void from_lamps(Frame f, Surface s, float3 plane, float3 v, float3 origin, float
         bool past = apart;
         if (apart && i == 2) {
             left = max(left, 0);
-            past = !c.drawn && mistake != kTwoGoPast;
+            past = !c.drawn;
             if (past) returns = left;                               // one ray says for all of them whether they get here
-            else returns *= times;
-            if (!past && mistake != kTwoGoPast) {
+            else {
+                returns *= times;                                   // it stands for lamps that are not among the best: those go the usual way
                 sum.over += left;
                 sum.unknown += left;
             }
