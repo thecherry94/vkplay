@@ -87,6 +87,8 @@ What was a peak that grows without end beside the lamp is now as even as can be.
 
 Only whether something stands in the beam is still a question for a ray, one for each pixel of the fog. Its answer is yes or no, and the mean of eight frames makes a share of it. That share is all that is remembered. The light is multiplied with it afterwards and belongs to this very frame. So the beam turns with the torch at once, and only shadows within it are a few frames late.
 
+The denoiser that comes after the fog is late with the beam, though, as it is with all light. If the lamps go past it (see below), so does the beam.
+
 {{figure: figures/06-beam.png}}
 
 The same command, with `--set fog=0.05`.
@@ -164,6 +166,12 @@ For lamps with bodies we have a better judge. The scene `bodies` holds two balls
 
 **Haze that was missing.** With 40 lamps in a street the fog was 17 % too dark. The eight best of a cell are asked, and they stand for all others: a cell knows how much those bring. First guess: too long pieces of the line for one cell. Shorter ones did not help. Neither did larger cells. Eight lamps alone were right, and sixteen were not, so it was the lists. A cell weighs each lamp
 by its *closest* point, which is right for the question who may be strong here. For the question how much the others bring it flatters whoever is close: near lamps seemed twice as strong as they are on average, and the others half. With the mean over the cell the haze is 7 % too dark, which nobody sees.
+
+**One struct, two layouts.** What a shader needs to know of these lamps is a struct of 64 bytes, which lies in a buffer for some passes and travels as a push constant for another. It ended with three unused numbers, written as one vector of three. Behind an address such a vector may begin at any multiple of 4 bytes; in a push constant it begins at a multiple of 16, and
+everything after it had moved. The C++ side knew only the first. The validation layers said so, on the driver for the processor, where a wrong address does no harm. Now the unused numbers are plain ones, and nothing with a new layout goes to the card before it has run there.
+
+**Black stretches in a small picture.** A test on the card lacked 1.2 % of the light, and the same test on the processor nothing. The difference sat in two upright stretches of the room, 32 pixels apart, which were black in the first 255 frames. They were black only if triangles are drawn into the G-buffer, not if rays fill it, and only in pictures as small as this one. Why, we do not know yet. The lamps
+have nothing to do with it, but we first looked for the cause among them for hours. Comparing single frames, both ways, showed it at once.
 
 **The test was wrong, twice.** It said that rays to a ball end too close to its middle. The numbers were right, their sum was not: 200,000 numbers near 1, added up in 32 bits, lose what makes them differ from 1. And it said that the path tracer finds 5 % too much light at one place in sixty. There the only lamp had half set behind the surface. The test counted its middle, which was still up. The path tracer had counted the ball.
 
