@@ -22,6 +22,18 @@ So a file has to be read, checked, compressed, brought to the card and built int
 
 **Large meshes.** The structure of 100,000 triangles is built beside the picture without a trace: 7.30 ms instead of 7.29 for the slowest frame in a hundred. Within the frame it was 7.71. With 500,000 triangles even the second queue leaves one, 7.98 ms. Nobody can interrupt a build. So a mesh with more than 100,000 triangles is halved where its triangles lie farthest apart, and its halves again, until each piece is small enough. The pieces lie side by side, their boxes hardly overlap, and rays do not mind. For whoever put it into the scene it is still one thing.
 
+**What it comes to.** The town in the open land, 2560x1440 with 540 lines rendered, RTX 3080. Twice a second a mesh arrives, and two seconds later it leaves again:
+
+| | median | 99 % |
+|---|---|---|
+| nothing arrives | 7.21 ms | 8.49 |
+| 4,900 triangles, three pictures of 1024 x 1024 | 7.29 | 8.57 |
+| 90,000 triangles | 7.33 | 8.51 |
+| 90,000 and three pictures | 7.38 | 8.56 |
+| 400,000 and three pictures | 7.44 | 8.64 |
+
+These are the times of the card. By the clock, 400,000 triangles do leave a trace: 10.4 ms instead of 8.5 for the slowest frame in a hundred. The threads that cut up the mesh take the processor's cores away from the one that draws.
+
 **Compacting.** How large a structure will be is not known beforehand, only how large it can be at most. So it is built in borrowed memory first, the card says how large it has become, and a copy without the gaps moves to where it stays. For the night lane that makes 37 MiB of 80. The next piece is built in the meantime.
 
 **Going.** A mesh may only leave when nothing of it stands in the scene. Then its room rests for some frames, like the [places](../06-moving-worlds/11-things-that-come-and-go.md) of things, since frames that are still being drawn may read it.
@@ -52,7 +64,7 @@ And what a frame does for it:
 
 **Without a card.** The test `arrival` puts a file into the middle of large buffers full of random numbers and reads every triangle back the way a shader would. Each must be there once, in its place, not turned around, whether the file is cut into one piece or into sixteen. The test `comings` hands out room by chance over 60,000 frames and holds it against a list of who has which number.
 
-**With one** (tests `things_gpu_arrives_*`): drum, stool, bicycle and cat are cut out of the lane into files of their own. Then they arrive in the same lane, and the picture has to have the same bits as if the lane's own things had been put there. Once more with every mesh in pieces of 700 triangles, and once in room that others have used before, with two files in between that are no meshes at all.
+**With one** (tests `things_gpu_arrives_*`): drum, stool, bicycle and cat are cut out of the lane into files of their own. Then they arrive in the same lane, and the picture has to have the same bits as if the lane's own things had been put there. Once more with every mesh in pieces of at most 700 triangles, and once in room that others have used before, with two files in between that are no meshes at all.
 
 ## What went wrong
 
