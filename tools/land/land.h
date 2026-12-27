@@ -145,12 +145,14 @@ struct Acre {
     bool crosses;                           // its rows run across those of most others
 };
 inline constexpr vec2 kRowsRun(0.90230f, 0.43110f);      // rows of most fields
-inline constexpr float kSwathsApart = 6.5f;          // of hay, in metres
+inline constexpr float kSwathsApart = 8;             // of hay, in metres
 Acre field_at(vec2 at);
+inline constexpr vec3 kMeadowSheet(0.056f, 0.075f, 0.028f);      // of all six kinds together (sheet_color)
 vec3 field_color(vec2 at);
 
 inline constexpr float kNearCover = 1600, kFarCover = 13400;    // metres that the pictures of the land from above are wide
 void grounds();
+inline int g_ground_mesh = 0;               // which mesh of the file it is
 MeshData track_mesh();
 float on_track_mesh(const Beside& b);       // how high its triangles are there, for what lies on them
 
@@ -223,6 +225,28 @@ bool write_world(const std::filesystem::path& dir);
 bool write_poses(const std::filesystem::path& dir);     // poses.txt: where to stand; walk.txt: a way along the track
 void materials(bool of_a_tree = false);
 bool write_pictures(const std::filesystem::path& out, bool all = true, bool world = false);      // world: also what lies around a town
+
+// ---- What covers the ground in squares (growing.cpp) --------------------------------
+
+// Kinds: the first six of Sward, lawn, and then the crops from Mown to Maize.
+inline constexpr int kGrowing = 12, kLawn = 6, kFirstCrop = 7;
+struct GrownSize { float metres, density; Look look; int different; };
+const char* grown_name(int kind);
+vec3 sheet_color(int kind);                         // the light that a field of it gives back as a whole
+GrownSize grown_size(int kind, int size);           // 0: all of it, from close by; 1 and 2: larger and thinner, from afar
+std::vector<Part> grown_square(int kind, int size, int which, int wheel = 0);       // wheel: 1 or 2, one has gone beside its middle or at its edge
+std::vector<Part> crop_square(Crop kind, float size, uint64_t seed, float density, int wheel = 0);       // crops.cpp
+int grown_mesh(int kind, int size, int which, int wheel = 0);       // in the model, made when it is first asked for
+// What the meadow is like at a place (places.cpp).
+inline constexpr float kMeadowHigh[] = {0.78f, 0.71f, 0.86f, 0.48f, 0.62f, 0.71f};      // metres, of each kind on the whole
+Sward growing_at(vec2 at);                  // in this very square metre
+float meadow_height(vec2 at);               // metres, whatever kind it is: where two of them meet both are as high
+vec2 laid_down(vec2 at);                    // which way rain and wind have laid it, in metres for each metre of height
+bool write_growing(const std::filesystem::path& dir);       // growth.cpp: a small scene with such a map, for tests
+bool write_growth(const std::filesystem::path& dir);        // land.growth, a map of all of it for the engine, and what `stand` has collected of small things. Before all_stand
+void forget_standing(const std::function<bool(const std::string& name)>& which);
+void each_standing(const std::function<void(const std::string& name, int mesh, const Place& place, float sways)>& each);
+bool write_field(int kind, int size, vec3 ground, const std::filesystem::path& dir);        // to measure how much light it gives back (tools/measure/canopy.py)
 
 // ---- Trials (trial.cpp): the forms among which was chosen --------------------------------------
 

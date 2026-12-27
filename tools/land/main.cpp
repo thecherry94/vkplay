@@ -5,12 +5,15 @@
 //   make_land map <dir>                map.png, the land from above: squares of 500 m, lines of 20 m
 //   make_land tree <kind> <dir>        lime, oak, birch, spruce or bush, as it is seen from four distances, beside each other
 //   make_land patch <dir>              a small piece of land for tests (trial.cpp)
+//   make_land growing <dir>            a smaller one with a map of what grows on it (growth.cpp)
+//   make_land field <kind> <size> <dir> [r g b]     a field of one thing that grows (growing.cpp), on ground of that colour or on earth
 //   make_land trial "<form>" <dir>     a trial (trial.cpp): the same plants in one of several forms
 #include "land.h"
 
 #include "base/platform.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <string>
@@ -31,6 +34,7 @@ bool make(const fs::path& dir, bool world = false)
     land::meadow();
     land::crops();
     land::track();
+    if (!land::write_growth(dir)) return false;
     land::all_stand();
     const ModelFile& f = land::file();
     std::printf("%zu triangles stored, %zu shown; %d meshes, %d objects\n", f.triangles_stored, f.triangles_shown, f.mesh_count, f.node_count);
@@ -95,7 +99,16 @@ int run(int argc, char** argv)
     const std::string what = argc > 1 ? argv[1] : "";
     if (argc == 3 && what == "map") return land::write_map(argv[2]) ? 0 : 1;
     if (argc == 3 && (what == "fresh" || what == "world")) return freshen(argv[2], what == "world") ? 0 : 1;
-    const bool patch = argc == 3 && what == "patch", one_tree = argc == 4 && what == "tree", trial = argc == 4 && (one_tree || what == "trial"), pictures = argc == 3 && std::string(argv[2]) == "pictures";
+    if ((argc == 5 || argc == 8) && what == "field") {
+        const fs::path dir = argv[4];
+        fs::create_directories(dir);
+        land::materials(false);
+        const glm::vec3 ground = argc == 8 ? glm::vec3(std::atof(argv[5]), std::atof(argv[6]), std::atof(argv[7])) : glm::vec3(-1);
+        const int kind = std::atoi(argv[2]), size = std::atoi(argv[3]);
+        if (kind < 0 || kind >= land::kGrowing || size < 0 || size > 3) return 2;
+        return land::write_field(kind, size, ground, dir) ? 0 : 1;
+    }
+    const bool growing = argc == 3 && what == "growing", patch = argc == 3 && (what == "patch" || growing), one_tree = argc == 4 && what == "tree", trial = argc == 4 && (one_tree || what == "trial"), pictures = argc == 3 && std::string(argv[2]) == "pictures";
     if (!trial && !patch && argc != 2 && !pictures) {
         std::printf("usage: make_land <dir> [pictures]\n       make_land fresh <dir>\n       make_land world <dir>\n       make_land map <dir>\n       make_land patch <dir>\n       make_land tree lime|oak|birch|spruce|bush <dir>\n"
                     "       make_land trial \"leaves six|two|card|boughs|few\"|\"meadow 1|2|4|8|thin|one\" <dir>\n");
@@ -106,7 +119,7 @@ int run(int argc, char** argv)
     if (!trial && !patch) return (pictures ? make_all(dir) : make(dir)) ? 0 : 1;
     if (!land::write_pictures(dir / "textures", !one_tree)) return 1;
     land::materials(one_tree);
-    return (patch ? land::write_patch(dir) : one_tree ? land::write_tree(argv[2], dir) : land::write_trial(argv[2], dir)) ? 0 : 1;
+    return (growing ? land::write_growing(dir) : patch ? land::write_patch(dir) : one_tree ? land::write_tree(argv[2], dir) : land::write_trial(argv[2], dir)) ? 0 : 1;
 }
 
 }   // namespace

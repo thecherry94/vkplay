@@ -41,6 +41,9 @@ add_library(vkplay_base STATIC
     gltf_skins.cpp
     gpu.cpp
     gpu_timers.cpp
+    growing.cpp
+    growth.cpp
+    growth_map.cpp
     guides.cpp
     hdr_readback.cpp
     headless.cpp
@@ -49,6 +52,7 @@ add_library(vkplay_base STATIC
     light_list.cpp
     local_tone.cpp
     load_warnings.cpp
+    frame_stamps.cpp
     log.cpp
     mesh_data.cpp
     mesh_gpu.cpp
@@ -307,6 +311,10 @@ add_test(NAME model_places COMMAND test_model_places ${TEST_OUT}/runs/model_plac
 add_executable(test_world_file tests/test_world_file.cpp)
 target_link_libraries(test_world_file PRIVATE vkplay_base)
 add_test(NAME world_file COMMAND test_world_file ${CMAKE_CURRENT_BINARY_DIR}/world_file_test)
+
+add_executable(test_growth tests/test_growth.cpp)
+target_link_libraries(test_growth PRIVATE vkplay_base)
+add_test(NAME growth COMMAND test_growth)
 
 add_executable(test_texture_wishes tests/test_texture_wishes.cpp)
 target_link_libraries(test_texture_wishes PRIVATE vkplay_base)

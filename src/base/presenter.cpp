@@ -1,5 +1,6 @@
 #include "base/presenter.h"
 
+#include "base/frame_stamps.h"
 #include "base/log.h"
 #include "base/vk_util.h"
 
@@ -134,6 +135,7 @@ void presenter_wait_shown(Gpu& gpu, Presenter& p, uint32_t queued)
 FrameResult presenter_acquire(Gpu& gpu, Presenter& p)
 {
     FrameSlot& frame = p.frames[p.frame_index];
+    frame_stamps_begin(p.presented);
 
     VkResult result = vkWaitForFences(gpu.device, 1, &frame.done, VK_TRUE, UINT64_MAX);
     if (result != VK_SUCCESS) {
@@ -141,6 +143,7 @@ FrameResult presenter_acquire(Gpu& gpu, Presenter& p)
         return FrameResult::Failed;
     }
 
+    frame_stamp("the fence of an earlier frame");
     result = vkAcquireNextImageKHR(gpu.device, p.swapchain.handle, UINT64_MAX, frame.acquired,
                                             VK_NULL_HANDLE, &p.image_index);
     if (result == VK_ERROR_OUT_OF_DATE_KHR) {
@@ -162,6 +165,7 @@ FrameResult presenter_frame(Gpu& gpu, Presenter& p, VkImage source, VkExtent2D s
     FrameSlot& frame = p.frames[p.frame_index];
     const uint32_t image_index = p.image_index;
 
+    frame_stamp("an image of the window, keys and mouse");
     // Only now: an out-of-date acquire above must leave the fence signalled.
     vkResetFences(gpu.device, 1, &frame.done);
     vkResetCommandPool(gpu.device, frame.pool, 0);
@@ -175,6 +179,7 @@ FrameResult presenter_frame(Gpu& gpu, Presenter& p, VkImage source, VkExtent2D s
     record(frame.cmd);
     record_blit_to_swapchain(frame.cmd, source, source_extent, p.swapchain.images[image_index], p.swapchain.extent);
     vkEndCommandBuffer(frame.cmd);
+    frame_stamp("recording");
     if (validation_error_count() != errors) {
         log_error("the frame is not sent to the GPU: validation found it to be wrong");
         return FrameResult::Failed;
@@ -225,6 +230,7 @@ FrameResult presenter_frame(Gpu& gpu, Presenter& p, VkImage source, VkExtent2D s
         .pImageIndices = &image_index,
     };
     result = vkQueuePresentKHR(gpu.queue, &present);
+    frame_stamp("handing it to the card and to the window");
     p.frame_index = (p.frame_index + 1) % kFramesInFlight;
 
     if (result == VK_ERROR_OUT_OF_DATE_KHR) {

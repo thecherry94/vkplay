@@ -132,6 +132,7 @@
 9. [Small things](07-large-worlds/09-small-things.md)
 10. [Textures by distance](07-large-worlds/10-textures-by-distance.md)
 11. [Meshes that arrive](07-large-worlds/11-meshes-that-arrive.md)
+12. [What grows follows whoever walks](07-large-worlds/12-what-grows-follows-whoever-walks.md)
 
 ## Part 8 — The sky
 

@@ -254,7 +254,8 @@ void grounds()
         }
         parts.push_back({floors[which].material, std::move(m)});
     }
-    file().object("ground", parts);
+    g_ground_mesh = file().mesh("ground", parts);
+    file().node("ground", g_ground_mesh, mat4(1));
 }
 
 namespace {
