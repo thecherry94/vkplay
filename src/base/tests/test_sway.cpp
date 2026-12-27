@@ -514,6 +514,22 @@ static void test_pace()
     }
     CHECK(every == 2 && share == 1 && step < 0.005f && wind_pace(400, true).share == 0 && wind_pace(25, false).every == kSeldomest && wind_pace(25, false).share == 1);
 
+    // How far boughs go in a picture of 1920x1080 until their mesh is bent the next time: the outer half of a crown in a strong gust.
+    const auto goes = [](float away, uint32_t frames) {
+        Bent b(8, 16, 0.25f, 4);
+        b.push.gust = b.push.swing = 1, b.push.strength = 0.8f;
+        double sum = 0;
+        int count = 0;
+        for (int k = 0; k < 40; ++k) {
+            const float clock = 3.1f * static_cast<float>(k);
+            b.step(clock, true), b.step(clock + static_cast<float>(frames) / 60, false);
+            for (uint32_t i = 0; i < b.push.count; ++i) if (b.rested(i).y > 8 && std::abs(b.rested(i).x) > 2) sum += glm::length(b.ways[i]), ++count;
+        }
+        return static_cast<float>(sum / count) / away * 935;            // pixels for each metre of width one metre away
+    };
+    std::printf("between two bendings boughs go %.2f pixels at 5 m, %.2f at 30, %.2f at 60, %.2f at 100\n", goes(5, wind_pace(5, true).every), goes(30, wind_pace(30, true).every), goes(60, wind_pace(60, true).every), goes(100, wind_pace(100, true).every));
+    CHECK(goes(30, wind_pace(30, true).every) < 0.5f && goes(60, wind_pace(60, true).every) < 0.5f);
+
     // Nobody waits longer than their pace says, and no frame has much more to do than the others: a hand that is too large for that is alone in its frame.
     uint32_t seed = 5;
     const auto random = [&seed](uint32_t n) { return static_cast<uint32_t>(((seed = seed * 1664525u + 1013904223u) >> 8) % n); };
