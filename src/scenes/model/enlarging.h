@@ -19,6 +19,7 @@ struct ModelSettings;
 struct EnlargingWish {
     UpscalerKind kind = UpscalerKind::None;
     int quality = 0;
+    uint32_t lines = 0;                     // to render, instead of what `quality` says; 0: as it says
     float scale = 1.0f;
     bool paths = false;                     // Ray Reconstruction of path-traced light: without it there is no upscaling at all
     bool operator==(const EnlargingWish&) const = default;

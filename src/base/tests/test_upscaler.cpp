@@ -54,6 +54,52 @@ void sizes()
     CHECK(upscaler_mip_bias(full, full) == -1.0f);
 }
 
+// An upscaler that takes some sizes and not others.
+struct Picky {
+    bool refuses_others = false, refuses_all = false;
+    VkExtent2D made = {};
+    UpscalerQuality mode = UpscalerQuality::Dlaa;
+    int asked = 0;
+    VkExtent2D render_size(VkExtent2D output, UpscalerQuality quality) { return upscaler_render_size(output, quality); }
+    bool resize(VkExtent2D render, VkExtent2D output, UpscalerQuality quality)
+    {
+        ++asked;
+        const VkExtent2D named = upscaler_render_size(output, quality);
+        if (refuses_all || (refuses_others && (render.width != named.width || render.height != named.height))) return false;
+        made = render, mode = quality;
+        return true;
+    }
+};
+
+// So many lines, whatever the modes offer; and what happens if that is refused.
+void lines()
+{
+    const VkExtent2D full = {2560, 1440};
+    const auto same = [](VkExtent2D a, uint32_t width, uint32_t height) { return a.width == width && a.height == height; };
+    CHECK(same(upscaler_size_of_lines(full, 540), 960, 540) && same(upscaler_size_of_lines(full, 480), 853, 480) && same(upscaler_size_of_lines({1920, 1080}, 540), 960, 540));
+    CHECK(same(upscaler_size_of_lines(full, 1440), 2560, 1440) && same(upscaler_size_of_lines(full, 5000), 2560, 1440) && same(upscaler_size_of_lines({3440, 1440}, 540), 1290, 540));
+    CHECK(same(upscaler_size_of_lines({3, 1000}, 1), 1, 1));
+    CHECK(upscaler_jitter_phases({960, 540}, full) == 57 && std::abs(upscaler_mip_bias({960, 540}, full) - (std::log2(0.375f) - 1)) < 1e-6f);
+
+    VkExtent2D render = {};
+    Picky takes_all;
+    CHECK(upscaler_set_up(takes_all, "a test", full, UpscalerQuality::Quality, 0, render) && same(render, 1707, 960) && takes_all.mode == UpscalerQuality::Quality && takes_all.asked == 1);
+    CHECK(upscaler_set_up(takes_all, "a test", full, UpscalerQuality::Quality, 540, render) && same(render, 960, 540) && same(takes_all.made, 960, 540) && takes_all.mode == UpscalerQuality::Performance);
+    CHECK(upscaler_set_up(takes_all, "a test", full, UpscalerQuality::Quality, 500, render) && same(render, 889, 500) && takes_all.mode == UpscalerQuality::Performance);
+    // Never fewer than the smallest mode: 540 lines are a quarter of a 4K screen, a third of it are 720.
+    CHECK(upscaler_set_up(takes_all, "a test", {3840, 2160}, UpscalerQuality::Quality, 540, render) && same(render, 1280, 720) && takes_all.mode == UpscalerQuality::UltraPerformance);
+    // On a screen of 1080 lines it is what the mode "performance" has always been.
+    CHECK(upscaler_set_up(takes_all, "a test", {1920, 1080}, UpscalerQuality::Quality, 540, render) && same(render, 960, 540) && takes_all.mode == UpscalerQuality::Performance);
+    CHECK(upscaler_set_up(takes_all, "a test", full, UpscalerQuality::Quality, 1300, render) && same(render, 2311, 1300) && takes_all.mode == UpscalerQuality::Dlaa);
+    Picky strict = {.refuses_others = true};
+    CHECK(upscaler_set_up(strict, "a test", full, UpscalerQuality::Quality, 540, render) && same(render, 1280, 720) && strict.mode == UpscalerQuality::Performance && strict.asked == 2);
+    CHECK(upscaler_set_up(strict, "a test", full, UpscalerQuality::Quality, 720, render) && same(render, 1280, 720));
+    Picky none = {.refuses_all = true};
+    render = {7, 7};
+    CHECK(!upscaler_set_up(none, "a test", full, UpscalerQuality::Quality, 540, render) && same(render, 7, 7));
+    CHECK(!upscaler_set_up(none, "a test", full, UpscalerQuality::Quality, 0, render) && same(render, 7, 7));
+}
+
 // The guide's definitions, applied to a real camera of ours.
 void signs()
 {
@@ -266,6 +312,7 @@ int main()
 {
     whose_mistake();
     sizes();
+    lines();
     signs();
     moving_picture();
     noisy_picture();

@@ -20,6 +20,9 @@ add_test(NAME model_panel COMMAND test_model_panel)
 add_executable(test_surroundings test_surroundings.cpp)
 target_link_libraries(test_surroundings PRIVATE vkplay_scenes)
 add_test(NAME surroundings COMMAND test_surroundings)
+add_executable(test_enlarging test_enlarging.cpp)
+target_link_libraries(test_enlarging PRIVATE vkplay_scenes)
+add_test(NAME enlarging COMMAND test_enlarging)
 
 # model_test(<name> <mode> [extra vkplay args...]): render the test scene,
 # then inspect the picture.
