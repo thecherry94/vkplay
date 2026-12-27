@@ -100,15 +100,18 @@ There is a door past it. The network takes a second picture, meant for things su
 
 | frames late | the usual way | past the denoiser |
 |---|---|---|
-| a car at 12 m/s | 4.9 | 1.8 |
+| a car at 12 m/s | 4.9 | 1.9 |
 | a torch in the hand of somebody who walks | 4.0 | 2.4 |
-| a beam in fog that turns | 4.5 | 1.3 |
+| a beam in fog that turns | 4.5 | 1.4 |
+| 20 small lamps that wander over a wet street | 12.9 | 11.8 |
 
 Whoever goes past the denoiser has to do without it. So as little as possible may be left to chance.
 
 *How bright it is without shadows* we know. A surface looks at all eight lamps of its cell anyway, to choose from them. If it calculates in full what each of them brings, and adds that up, the sum has no noise at all.
 
 *Sharp highlights* stay with the denoiser. The image of a lamp on a chrome rail is smaller than a pixel: one frame hits it, and the next one misses it. Only somebody who remembers can make that calm. So the highlight on anything smooth (roughness below 0.35 as a whole, up to 0.6 in part) goes the usual way, and is as late as it always was. Everything broad goes past.
+
+That has a price, and the last line of the table shows it. Of a small lamp over a wet street one sees little but its highlight on the asphalt. With all highlights past the denoiser (mistake 975) those lamps are 2.9 frames late instead of 11.8, and the bar stools flash. A rule that tells a thin rail from a flat street would have both; we have none yet.
 
 {{code: src/base/shaders/free_lamps.slang#free-returned}}
 
