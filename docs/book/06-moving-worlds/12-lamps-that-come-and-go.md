@@ -125,6 +125,8 @@ What does it cost? In time 0.17 ms more for a torch, and 0.4 to 0.5 ms more for 
 
 And the network adds nothing to this picture. While the light moves nobody sees that. When it rests, asphalt in the beam is a little coarser than next to it. That is why it is a switch.
 
+**Not on the lake.** The [lake](../05b-air-fire-water-glass/14-a-lake.md) has a pass of its own, which asks for the sky, the sun and what stands close, and does not know these lamps. A torch at its shore lights the stones up to the edge of the water. What lies under the water stays dark, and the water does not mirror the lamp. A pool and solid glass do know them.
+
 ## In our code
 
 The list with its handles is {{file: src/base/free_lamps.h}}. A handle has a number and a turn: whoever keeps one after its lamp is gone finds nobody, even if the number has been given out again.
