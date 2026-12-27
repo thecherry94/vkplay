@@ -30,7 +30,7 @@ struct Push {
 [[vk::binding(12, 1)]] [[vk::image_format("rg8")]] RWTexture2D<float2> to_rough_occlusion;
 [[vk::binding(13, 1)]] [[vk::image_format("rg16f")]] RWTexture2D<float2> to_motion;
 [[vk::binding(14, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> to_moved;
-[[vk::constant_id(0)]] const uint shows_age = 0;    // as in model.slang
+[[vk::constant_id(0)]] const uint kinds_of_place = 0;      // as in model.slang
 
 // Deliberate mistakes (--set break=N).
 static const uint kFinestTexels = 364,      // textures are read as finely as they are, however far away
@@ -174,7 +174,7 @@ GBufferTargets traced(ViewRays view, float3 ray, Hit hit, bool rained, out float
     const Texels t = {read[0], read[1], read[2], read[3], read[4], wet ? read[5].g : 0};
     const bool moves = (instance.geometry.w & (kMoves | kBends)) != 0;
     moved = moves ? float4(way_of(hit, push.scene, push.ways), 1) : float4(0);
-    return visible_surface(push.frame, object, hit.instance, m, p, t, moves, moved.xyz, rained, shows_age != 0);
+    return visible_surface(push.frame, object, hit.instance, m, p, t, moves, moved.xyz, rained, (kinds_of_place & 1) != 0, (kinds_of_place & 2) != 0);
 }
 // book-end: traced
 

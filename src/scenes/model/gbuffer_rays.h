@@ -18,7 +18,7 @@ struct GBufferRays {
     VkPipeline dry = VK_NULL_HANDLE, wet = VK_NULL_HANDLE;
 };
 // textures: the layout of the table of all textures. moves: the G-buffer has the image `moved`. old: some things look used.
-bool gbuffer_rays_create(Gpu& gpu, VkDescriptorSetLayout textures, bool moves, bool old, GBufferRays& out);
+bool gbuffer_rays_create(Gpu& gpu, VkDescriptorSetLayout textures, bool moves, uint32_t places, GBufferRays& out);
 void gbuffer_rays_destroy(Gpu& gpu, GBufferRays& rays);
 
 // Instead of gbuffer_begin, everything that draws, and gbuffer_end. The top level and the tables of this frame must be ready for compute shaders, as accel_move and

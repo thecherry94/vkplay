@@ -232,7 +232,7 @@ float seen_from_afar(float flat, float round, float share, float lean)
 // from below, and part of it is sent down again and again: a geometric
 // series. (Angstrom 1925; Lekner and Dorf, "Why some things are darker when
 // wet", 1988.)
-float3 soaked_color(float3 color, uint mistake)
+public float3 soaked_color(float3 color, uint mistake)
 {
     return (1 - SENT_BACK) * color / (mistake == kLightLost ? float3(1) : 1 - SENT_BACK * color);
 }

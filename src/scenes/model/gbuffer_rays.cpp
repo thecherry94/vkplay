@@ -20,15 +20,15 @@ constexpr uint32_t kGroupWide = 8, kGroupHigh = 4;       // numthreads in traced
 
 }   // namespace
 
-bool gbuffer_rays_create(Gpu& gpu, VkDescriptorSetLayout textures, bool moves, bool old, GBufferRays& out)
+bool gbuffer_rays_create(Gpu& gpu, VkDescriptorSetLayout textures, bool moves, uint32_t places, GBufferRays& out)
 {
     std::vector<VkDescriptorSetLayoutBinding> bindings = {set_binding(kWorld, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR)};
     for (uint32_t i = 0; i < kGBufferStored; ++i) bindings.push_back(set_binding(kFirstImage + i, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE));
     if (!push_set_layout_create(gpu, bindings, out.set_layout)) return false;
     const VkDescriptorSetLayout sets[] = {textures, out.set_layout};
     return pipeline_layout_create(gpu, sets, VK_SHADER_STAGE_COMPUTE_BIT, sizeof(Push), out.layout) &&
-           compute_pipeline_create(gpu, "traced.spv", moves ? "cs_traced_moving" : "cs_traced", out.layout, out.dry, old ? 1u : 0u) &&
-           compute_pipeline_create(gpu, "traced.spv", moves ? "cs_traced_moving_wet" : "cs_traced_wet", out.layout, out.wet, old ? 1u : 0u);
+           compute_pipeline_create(gpu, "traced.spv", moves ? "cs_traced_moving" : "cs_traced", out.layout, out.dry, places) &&
+           compute_pipeline_create(gpu, "traced.spv", moves ? "cs_traced_moving_wet" : "cs_traced_wet", out.layout, out.wet, places);
 }
 
 void gbuffer_rays_destroy(Gpu& gpu, GBufferRays& rays)

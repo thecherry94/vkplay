@@ -68,7 +68,7 @@ float wooded(vec2 at)
     float likes = 5.0f * (steep - 0.15f) + 0.0022f * (high - 160) + 0.95f * noise2(at / 520.0f, 0, 0, 56) + 0.35f * noise2(at / 130.0f, 0, 0, 57) + 0.10f * noise2(at / 38.0f, 0, 0, 59);
     likes -= 1.1f * ramp(0.42f, 0.62f, noise2(at / 260.0f, 0, 0, 60)) + 2.0f * ramp(330, 250, glm::distance(at, kHamlet));
     likes += 1.2f * ramp(20, 120, at.y) * ramp(700, 300, glm::length(at));           // behind us it begins at the edge of the meadow
-    return ramp(0.0f, 0.06f, likes) * ramp(8, 16, -in);
+    return under_water(at, 1) ? 0 : std::max(ramp(0.0f, 0.06f, likes) * ramp(8, 16, -in), on_moraine(at));
 }
 
 bool in_spruces(vec2 at)

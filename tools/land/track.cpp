@@ -140,6 +140,8 @@ float some_side(Rng& rng) { return rng.unit() < 0.5f ? -1.0f : 1.0f; }
 
 }   // namespace
 
+MeshData river_stone(uint64_t seed, int fine) { return stone(Stone::Round, seed, fine, -0.12f); }
+
 int gravel_mesh(uint64_t any)
 {
     static std::vector<int> made;

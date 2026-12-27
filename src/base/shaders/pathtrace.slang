@@ -21,6 +21,7 @@ import rain_data;
 import random;
 import raytrace;
 import scene_data;
+import shore;
 import sun_ray;
 import water;
 __exported import lights;
@@ -280,11 +281,45 @@ void cross_face(SceneRef scene, Hit hit, PathSurface p, uint mistake, inout floa
 }
 // book-end: cross-face
 
+// book-begin: lake-reference
+// A lake for the reference. Its surface is level, and its normals lean as the waves do. A pixel shows each piece of it as large as it is turned to the
+// eye (the rest hides behind it), so that is what a sample counts for. Lights: daylight for the water's own colour, and the sun.
+float3 lake_daylight(PathFrame f, float3 position, float2 u)
+{
+    const float flat = sqrt(u.x), turn = 6.2831853 * u.y;
+    return environment_light(f.environment, float3(flat * cos(turn), sqrt(1 - u.x), flat * sin(turn))) * f.sun_light.w * kPi + sunlight_on(f.shade, f.sun_light.rgb, position) * max(f.to_sun.y, 0);
+}
+float3 lake_deep(Water* w, float3 daylight, float metres) { return any(daylight > 0) ? lake_body(w, daylight, metres) * (w.clearness.a * w.clearness.a) : float3(0); }
+// The sun in a wave, from a hundredth of what the pixel covers around this place: by chance nobody would find it. How much the slopes differ in it follows from three of them.
+float lake_glint(Water* w, float2 at, float3 v, float3 l, float wide, float counts)
+{
+    const float3 h = normalize(v + l);
+    if (h.y < 0.05) return 0;
+    const float2 along = v.xz / max(length(v.xz), 1e-5), here = lake_slope(w, at);
+    const float2 a = lake_slope(w, at + along * (wide / max(v.y, 1e-3))) - here, b = lake_slope(w, at + float2(-along.y, along.x) * wide) - here, off = -h.xz / h.y - here;
+    const float still = w.body.w + w.lake.y, xx = a.x * a.x + b.x * b.x + still, zz = a.y * a.y + b.y * b.y + still, xz = a.x * a.y + b.x * b.y, det = max(xx * zz - xz * xz, 1e-14);
+    const float q = (zz * off.x * off.x + xx * off.y * off.y - 2 * xz * off.x * off.y) / det;
+    if (q > 40) return 0;
+    return face_share(dot(h, v), 1 / w.clearness.a, 0) * exp(-0.5 * q) / (6.2831853 * sqrt(det)) / (4 * h.y * h.y * h.y * h.y * max(counts, 1e-4));
+}
+float3 lake_sun(PathFrame f, float3 position, float3 direction, float away, float counts, inout uint gave_up)
+{
+    const float3 l = f.to_sun.xyz;
+    if (!(l.y > 0)) return 0;
+    const float glint = lake_glint(f.water, position.xz, -direction, l, 0.029 * 2 * length(f.view.down.xyz) / f.view.size.y * away, counts);
+    if (!(glint > 0)) return 0;
+    return glint * sunlight_on(f.shade, f.sun_light.rgb, position) * arriving(f, position + float3(0, 1e-3, 0), l, gave_up);
+}
+// book-end: lake-reference
+
 // book-begin: path
 // The light that one random path brings to a pixel. At most `bounces`
 // surfaces scatter it.
-float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave_up)
+float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave_up, out float counts)
 {
+    counts = 1;
+    bool glitters = false;
+    float3 deep = 0;            // daylight on the lake, for what is in it
     const uint mistake = f.options.z;
     const uint bounces = clamp(f.options.x, 1, MAX_BOUNCES);
 
@@ -310,7 +345,11 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
         const Hit hit = next_thing(f.scene, camera, origin, camera ? ray : direction, camera ? f.view.camera.w : 0, f.options.w == 0, mistake, random, way);
         gave_up += way.lost ? 1 : 0;
         through *= way.through;
-        if (hit.found && any(medium < 1)) through *= absorbed(medium, hit.t, mistake);
+        if (hit.found && any(medium < 1)) {
+            light += through * lake_deep(f.water, deep, hit.t);
+            deep = 0;
+            through *= absorbed(medium, hit.t, mistake);
+        }
         else if (hit.found && f.air.lost.w > 0) {
             const float metres = hit.t * (camera ? length(ray) : 1);
             light += through * air_adds(f.air, direction, metres, f.to_sun.xyz, mistake);
@@ -321,7 +360,7 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
             if (i > 0 && !bent && mistake != kNoMisWeight) weight = mis_weight(found_by_bounce, environment_pdf(f.environment, direction));
             if (camera) light += through * sky_behind_all(f, direction);
             else if (f.sun_light.w > 0) light += through * surroundings(f, direction) * weight;
-            if (bent && (i == 0 || sun_by_chance_only(f))) light += through * sun_by_chance(f, direction);     // else the last surface has asked
+            if (bent && !glitters && (i == 0 || sun_by_chance_only(f))) light += through * sun_by_chance(f, direction);     // else the last surface has asked
         }
         if (!hit.found) break;
         bool foamy = false;
@@ -332,6 +371,17 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
                 const float white = hit.front && on_pool(f.water, face.surface.n, face.position) ? foam_at(f.water, face.position.xz) : 0;
                 foamy = white > 0 && random_next(random) < white;
                 face.surface.n = waved(f.water, face.surface.n, face.position, 0, mistake);
+                if (is_lake(f.water) && on_pool(f.water, face.geometric_normal, face.position)) {
+                    const float2 slope = lake_slope(f.water, face.position.xz);
+                    face.surface.n = normalize(float3(-slope.x, 1, -slope.y)) * (face.geometric_normal.y > 0 ? 1 : -1);
+                    if (camera && hit.front) {
+                        counts = max(-dot(direction, face.surface.n) / face.surface.n.y, 0);
+                        if (counts <= 0) return 0;
+                        deep = lake_daylight(f, face.position, float2(random_next(random), random_next(random)));
+                        light += through * lake_sun(f, face.position, direction, hit.t * length(ray), counts, gave_up);
+                        glitters = true;
+                    }
+                }
             }
             if (!foamy) {
                 cross_face(f.scene, hit, face, mistake, origin, direction, through, medium, random);
@@ -347,6 +397,7 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
         PathSurface p = surface_at(f.scene, hit, direction, f.rain.wet > 0 || old ? kWetCloseBy : kDry);
         if (old) age_on(p, f.age, hit.instance, direction);
         if (!way.mirrored) rain_on(p, f.rain, direction, 0, f.rain.wet > 0);       // panes stay dry
+        if (has_pool(f) && is_lake(f.water)) shore_on(p.surface, f.water, p.position, p.wet.porosity, mistake);
         if (f.options.w != 0 || way.mirrored) {  // the furnace: every surface a white metal that does not glow
             p.surface.base_color = 1;
             p.surface.metallic = 1;
@@ -421,7 +472,8 @@ void cs_trace(uint3 id : SV_DispatchThreadID)
 
     Random random = random_start(pixel, push.sample + f.options.y * 0x9E3779B9u);
     uint gave_up = 0;
-    float3 light = trace_path(f, pixel, random, gave_up);
+    float counts;
+    float3 light = trace_path(f, pixel, random, gave_up, counts);
     if (gave_up > 0) add_to(&f.counters->gave_up, gave_up);
 
     float4 total = push.sample == 0 ? float4(0) : sum[pixel];
@@ -430,7 +482,7 @@ void cs_trace(uint3 id : SV_DispatchThreadID)
     } else {
         const float brightest = max(light.x, max(light.y, light.z));
         if (f.limits.x > 0 && brightest > f.limits.x) light *= f.limits.x / brightest;
-        total += float4(light, 1);
+        total += float4(light * counts, counts);
     }
     sum[pixel] = total;
 }

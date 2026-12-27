@@ -1,0 +1,4 @@
+# The lake of the test scene (make_pond in tools/make_reference_scenes.cpp). Metres; see src/base/water.h.
+pool  -155 -198 155 16  0 -14
+wind  4 330 400
+body  0.004 0.020 0.017

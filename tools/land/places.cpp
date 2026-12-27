@@ -41,6 +41,14 @@ void forget_standing(const std::function<bool(const std::string&)>& which)
     std::erase_if(g_standing, [&](const auto& standing) { return which(std::get<2>(standing.first)); });
 }
 
+size_t forget_places(const std::function<bool(const Place&)>& which)
+{
+    size_t gone = 0;
+    for (auto& [of, places] : g_standing) gone += std::erase_if(places, which);
+    std::erase_if(g_standing, [](const auto& standing) { return standing.second.empty(); });
+    return gone;
+}
+
 void all_stand()
 {
     for (const auto& [of, places] : g_standing) file().many(std::get<2>(of), std::get<0>(of), places, std::get<1>(of));
@@ -172,7 +180,7 @@ void meadow()
 }
 
 // A boulder: a ball from which planes have cut pieces, and frost the edges.
-static MeshData boulder(uint64_t seed, int fine)
+MeshData boulder(uint64_t seed, int fine)
 {
     Rng rng(seed);
     MeshData m = mesh_sphere(1, static_cast<uint32_t>(fine * 2), static_cast<uint32_t>(fine));
