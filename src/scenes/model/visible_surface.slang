@@ -13,6 +13,7 @@ import motion;
 import pbr;
 import rain_rings;
 import scene_data;
+import spread;
 import water;
 import wet;
 
@@ -26,7 +27,8 @@ public struct Seen {
     public float3 plane;                        // the triangle's own normal, on the viewer's side
     public bool front;
     public float2 uv_x, uv_y;                   // how much that changes to the next pixel right, and down,
-    public float3 at_x, at_y;                   //   on the plane of the triangle
+    public float3 at_x, at_y;                   //   on the plane of the triangle,
+    public float3 n_x, n_y;                     //   and how the normal turns
 };
 // What its textures show there, each filtered over the pixel.
 public struct Texels {
@@ -96,6 +98,10 @@ public GBufferTargets visible_surface(FrameData* frame, StoredInstance* object, 
         const ViewRays view = frame.view;
         const float footprint = level_footprint(p.from_camera, 2 * length(view.down.xyz) / float(view.size.y));
         s.n = seen_normal(ringed(frame.rain, s.n, s.roughness, p.from_camera + view.camera.xyz, footprint), -normalize(p.from_camera), p.plane);
+    }
+    if (frame.jitter.w > 0 && s.finish != kBare) {
+        const float turns = frame.jitter.w / max(length(p.normal), 1e-6);
+        s.roughness = spread_roughness(s.roughness, p.n_x * turns, p.n_y * turns);
     }
     const float occlusion = 1 + m.params.z * (t.occlusion.r - 1);
     const float3 emissive = m.emissive_metallic.rgb * t.emissive.rgb;
