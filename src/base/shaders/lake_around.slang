@@ -7,6 +7,8 @@ import realtime_frame;
 [[vk::binding(48, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> levels[6];
 [[vk::binding(29, 1)]] ConstantBuffer<RealtimeFrame, ScalarDataLayout> frame;
 
+[[vk::binding(50, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> daylight;     // one texel: what sky and shore bring to a level square metre of water. For the next frame
+
 groupshared float4 half_size[16][16];
 groupshared float4 next[8][8];
 
@@ -16,6 +18,15 @@ groupshared float4 next[8][8];
 void cs_around(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID)
 {
     const uint2 id = thread.xy, corner = 2 * (group.xy * 16 + id);
+    // One thread adds up 64 directions, each standing for as much light as the others (evenly in the square of the sine). The zenith alone would not do: a clear sky is darkest there.
+    if (all(group.xy == 0) && all(id == 0)) {
+        float3 all_of_it = 0;
+        for (uint i = 0; i < 64; ++i) {
+            const float up = sqrt((i + 0.5) / 64), turn = 2.3999632 * i, flat = sqrt(1 - up * up);
+            all_of_it += far_light(the_lake.shore.xy, float3(flat * cos(turn), up, flat * sin(turn)), frame.paths.environment, frame.paths.sun_light.w);
+        }
+        daylight[uint2(0)] = float4(all_of_it * (3.14159265 / 64), 1);
+    }
     float4 sum = 0;
     for (uint i = 0; i < 4; ++i) {
         const uint2 at = corner + uint2(i & 1, i >> 1);

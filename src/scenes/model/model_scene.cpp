@@ -837,7 +837,7 @@ VkDeviceAddress ModelScene::stir_water(const ThisFrame& now)
     const bool sun = glm::any(glm::greaterThan(glm::vec3(now.light.sun_light), glm::vec3(0))) && now.light.to_sun.y > 0;
     if (lake_) {
         // Whoever has no water in the picture makes no waves either.
-        if (in_view) lake_waves(*lake_, lake_now(now));
+        if (path_tracing() || !now.scene.lake_areas.empty()) lake_waves(*lake_, lake_now(now));
         water.lake.y = lake_->waves.rest;
         water.slopes = lake_->waves.slopes.address;
         return water_draw(*gpu_, water_, frame.cmd, frame.slot, frame.timers, water, now.light.to_sun, false, now.mistake);
@@ -965,12 +965,15 @@ void ModelScene::trace_light(const ThisFrame& now, const ViewRays& view)
     if (lake) lake_guides_wanted(lake_now(now), guides);
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "paths");
     realtime_paths_draw(*gpu_, realtime_, frame.cmd, frame.slot, now.scene, gbuffer_, hdr_, view, now.light,
-                        now.number, now.realtime, [&] { paint_clouds(now); });
+                        now.number, now.realtime, [&] {
+        // Beside the paths, and before the clouds: those are painted into the picture whose marks tell where the water is.
+        if (lake) {
+            lake_light(*gpu_, *lake_, lake_now(now), realtime_, realtime_features(now.realtime, now.scene, false), now.scene, gbuffer_, hdr_, view, frame_data_[frame.slot].address + offsetof(FrameData, motion), guides,
+                       now.scene.lake_areas.front());
+        }
+        paint_clouds(now);
+    });
     gpu_timer_end(frame.timers, frame.cmd, timer);
-    if (lake) {
-        lake_light(*gpu_, *lake_, lake_now(now), realtime_, realtime_features(now.realtime, now.scene, false), now.scene, gbuffer_, hdr_, view, frame_data_[frame.slot].address + offsetof(FrameData, motion), guides,
-                   now.scene.lake_areas.front());
-    }
 }
 
 FilteredLight ModelScene::put_together(const ThisFrame& now, const ViewRays& view, VkDeviceAddress frame_data)

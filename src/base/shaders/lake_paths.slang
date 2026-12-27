@@ -35,7 +35,12 @@ import water;
 static const float LEAST_SEEN = 0.01;       // of the light of the ground: below that nobody looks for it
 static const float FURTHEST_DOWN = 60;      // metres that a ray looks for it
 
-float3 of_sky(Frame f) { return environment_light(f->paths.environment, float3(0.196, 0.981, 0)) * (f->paths.sun_light.w * kPi); }
+[[vk::binding(50, 1)]] Texture2D<float4> sky_light;                // lake_around.slang, of the last frame; a = 0: there was none
+float3 of_sky(Frame f)
+{
+    const float4 known = sky_light.Load(int3(0));
+    return known.a > 0 ? known.rgb : environment_light(f->paths.environment, float3(0.196, 0.981, 0)) * (f->paths.sun_light.w * kPi);
+}
 
 // What a thing that is mirrored sends here, without a path of its own: the sun, and the sky as if half of it were free.
 float3 plain_light(Frame f, Thing t, float3 emission, float3 sky, inout uint gave_up)
@@ -52,15 +57,15 @@ void light_lake(uint3 id)
     Frame f = whole_frame;
     uint2 pixel;
     if (!in_area(id, pixel)) return;
-    const SurfaceMark mark = read_mark(hdr_image[pixel].a);
-    if (mark.kind != kClearBody || f->paths.water.churn.z != mark.material + 1) {
-        calm_waves[pixel] = 0;
-        return;
-    }
     const ViewRays view = f->paths.view;
     Water* w = f->paths.water;
     const float3 eye = view.camera.xyz, from_eye = view_ray(pixel, view) * distance_at(pixel, view), place = eye + from_eye;
     const float away = length(from_eye), pixel_angle = 2 * length(view.down.xyz) / view.size.y;
+    // Nothing else lies at the level and is perfectly smooth. (There is a mark for it in the picture, but the clouds are painted into that beside this, and one would have to wait.)
+    if (!(away > 0) || roughness_at(pixel) > 0 || abs(place.y - w.level.x) > 0.004 + 2e-4 * away) {
+        calm_waves[pixel] = 0;
+        return;
+    }
     const float3 ray = from_eye / away, v = -ray, to_sun = f->paths.to_sun.xyz;
     const float index = w.clearness.a, strength = f->paths.sun_light.w;
     const float3 origin = float3(place.x, w.level.x + 1e-3, place.z);
@@ -83,7 +88,7 @@ void light_lake(uint3 id)
     if (close.found) {
         float3 emission;
         const Thing t = thing_at(f, close, origin, m.one, mirror_cone(f, away, 0.3), emission);
-        light += (in_air_as_well(f, plain_light(f, t, emission, sky, gave_up), m.one, close.t) - far_light(place.xz, m.one, f->paths.environment, strength)) * m.thrown;
+        light = in_air_as_well(f, plain_light(f, t, emission, sky, gave_up), m.one, close.t) * m.thrown;     // one facet speaks for all, and those that see further speak in other frames
         mirrored_way = close.t;
     }
 

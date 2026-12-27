@@ -284,9 +284,10 @@ void cross_face(SceneRef scene, Hit hit, PathSurface p, uint mistake, inout floa
 // book-begin: lake-reference
 // A lake for the reference. Its surface is level, and its normals lean as the waves do. A pixel shows each piece of it as large as it is turned to the
 // eye (the rest hides behind it), so that is what a sample counts for. Lights: daylight for the water's own colour, and the sun.
-float3 lake_daylight(PathFrame f, float3 position)
+float3 lake_daylight(PathFrame f, float3 position, float2 u)
 {
-    return environment_light(f.environment, float3(0.196, 0.981, 0)) * f.sun_light.w * kPi + sunlight_on(f.shade, f.sun_light.rgb, position) * max(f.to_sun.y, 0);
+    const float flat = sqrt(u.x), turn = 6.2831853 * u.y;
+    return environment_light(f.environment, float3(flat * cos(turn), sqrt(1 - u.x), flat * sin(turn))) * f.sun_light.w * kPi + sunlight_on(f.shade, f.sun_light.rgb, position) * max(f.to_sun.y, 0);
 }
 float3 lake_deep(Water* w, float3 daylight, float metres) { return any(daylight > 0) ? lake_body(w, daylight, metres) * (w.clearness.a * w.clearness.a) : float3(0); }
 // The sun in a wave, from a hundredth of what the pixel covers around this place: by chance nobody would find it. How much the slopes differ in it follows from three of them.
@@ -376,7 +377,7 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
                     if (camera && hit.front) {
                         counts = max(-dot(direction, face.surface.n) / face.surface.n.y, 0);
                         if (counts <= 0) return 0;
-                        deep = lake_daylight(f, face.position);
+                        deep = lake_daylight(f, face.position, float2(random_next(random), random_next(random)));
                         light += through * lake_sun(f, face.position, direction, hit.t * length(ray), counts, gave_up);
                         glitters = true;
                     }

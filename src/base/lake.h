@@ -29,12 +29,12 @@ struct Lake {
     std::map<uint32_t, VkPipeline> light, panorama;         // by the features of the paths' shader
     VkPipeline after = VK_NULL_HANDLE, all_around = VK_NULL_HANDLE;
     VkSampler along = VK_NULL_HANDLE, between = VK_NULL_HANDLE, far_and_wide = VK_NULL_HANDLE;
-    GpuImage around, calm;                                  // calm: at render size, the waves that the network is shown
+    GpuImage around, daylight[2], calm;                                  // calm: at render size, the waves that the network is shown
     VkImageView around_levels[kAroundLevels] = {};
     GpuBuffer frames[kFramesInFlight], after_frames[kFramesInFlight];
     GpuImage shore[2], shore_away[2], nothing;              // `nothing`: stands where a guide is not wanted
     glm::vec3 taken[2] = {};                                // x, z of where each panorama was taken from; 1: it is complete
-    uint32_t in_use = 0, turn = 0, shown = 0;               // the one that is mirrored next, which columns come next, and the one that this frame mirrors
+    uint32_t in_use = 0, turn = 0, day = 0, shown = 0;               // the one that is mirrored next, which columns come next, and the one that this frame mirrors
     GpuImage depths, edge;
     glm::vec4 depths_place = {}, edge_place = {};           // LakeFrame::depths and edge
     bool fresh = true, fresh_size = true;
