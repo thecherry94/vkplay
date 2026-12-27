@@ -207,7 +207,8 @@ The mean of all places had been made by a few of them. For the place in the midd
 
 ### Answers
 
-**1.** @@
+**1.** About two fifths of its light, and most of it on the walls in the back and on the left, where many lamps are about as bright as each other. The patches on the ceiling and on the right stay: there one lamp is much closer than all others, and it has a ray to itself. The dots are gone as well. They were lamps that are drawn seldom, and count many times for that.
+(This picture comes from our own denoiser, which does not see the light of these lamps: with few of them there is hardly any noise in it. With many there is, and Ray Reconstruction takes it out.)
 
 **2.** The angle covers 60 degrees, or 1.047. Light divided by how close the line passes is 100 / 2 = 50, so 50 · 1.047 = 52. No integral is needed, and no square of a distance.
 
