@@ -96,6 +96,7 @@ set(REFERENCE_FEW_bottles --must-find 0.05)
 set(REFERENCE_FEW_bottles_night --must-find 0.05)
 set(REFERENCE_FEW_leaves_night --must-find 0.15)      # 128 samples hardly find its lamp
 set(REFERENCE_FEW_leaves_behind --must-find 0.006)    # 128 samples find 0.501 %
+set(REFERENCE_FEW_bodies --must-find 0.03)            # nor these balls: 2.892 %
 foreach(name ${REFERENCE_SCENES} ${REFERENCE_PLAIN_SCENES})
     reference_check(reference_passes_${name} catch ${name} 128 0)
 endforeach()

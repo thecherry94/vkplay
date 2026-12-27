@@ -74,6 +74,7 @@ are the chance per solid angle of either. For the lamp it is 1 divided by the so
     share of the lamp = p_lamp^2 / (p_lamp^2 + p_bounce^2)
 
 A rough table hardly ever hits the glass: the lamp gives nearly everything, and there is no noise. A wet floor nearly always hits it where its image lies: there the lamp stands back, and one sees the glass mirrored as it is. In the file nobody has to say any of this. Whatever glows on the node of a lamp, or hangs on it, is its body.
+Such a lamp does not need the rougher material either: what is left of its highlight is worked out for the point that the ray goes to, on the surface as it is.
 
 **In fog.** All other light in our [fog](../05b-air-fire-water-glass/02-light-in-the-air.md) is found by chance, one place on each line of sight per frame, and it is the mean of 32 frames that makes it calm. A torch that turns would leave its beam behind for half a second. Yet nothing about this beam is a matter of chance.
 
@@ -165,7 +166,7 @@ Lamps come from four places: a program that uses `lamp_add`, `lamp_change` and `
 
 The tests `*_free_*` hold whole pictures against the path tracer, which looks at every lamp and has no cells. In a room with 40 lamps the real-time paths come to the same mean light within 0.03 %.
 
-For lamps with bodies we have a better judge. The scene `bodies` holds two balls that glow, each around a lamp that gives exactly as much light. Our [independent path tracer](../04-path-tracing/03-proving-it-right.md) has never heard of the lamps. It finds the balls by chance, as it finds everything. If both agree, nothing counts twice (mistake 966 does).
+For lamps with bodies we have a better judge. The scene `bodies` holds two balls that glow, each around a lamp that gives exactly as much light. Our [independent path tracer](../04-path-tracing/03-proving-it-right.md) has never heard of the lamps. It finds the balls by chance, as it finds everything. If both agree, nothing counts twice (mistake 966 does), and no highlight is wider than it should be (976).
 
 `free_gpu_overtaking_*` films two lamps that change places in the lane, past the denoiser, and asks how much of the light does anything but swell and fade as the lamp does (mistake 975: sharp highlights go past as well). `free_gpu_passing_*` measures how late the light of a lamp is that somebody carries at 6 m/s. Both depend on what NVIDIA's network does with its second picture, which may change with any version of it.
 
@@ -199,6 +200,10 @@ The mean of all places had been made by a few of them. For the place in the midd
 **A test that passed on yesterday's program.** After that change all tests were fine at the first try. Only the new deliberate mistake was not noticed, and it changed not a single bit. The build had been cut off half way: its messages went through `head -30`, which closes the pipe after thirty lines. All those good results belonged to the old shader. A mistake that must be noticed also checks whether one tests what one thinks.
 
 **The test was wrong, twice.** It said that rays to a ball end too close to its middle. The numbers were right, their sum was not: 200,000 numbers near 1, added up in 32 bits, lose what makes them differ from 1. And it said that the path tracer finds 5 % too much light at one place in sixty. There the only lamp had half set behind the surface. The test counted its middle, which was still up. The path tracer had counted the ball.
+
+**A glow that nobody had asked for.** The scene `bodies` had been made for the path tracer, and the tests of the real-time paths take every scene of that kind by themselves. Nobody had run those before the lamps went into the main program. There the picture was 1.5 % too bright, on the card and on the processor alike. Seen as a whole that is nothing. By regions it was one thing only: the wet floor before the
+balls, dark but for their images, had up to 2.3 times its light. The rougher material for highlights was to blame. It has the right width in the middle, but far outside a rough surface returns much more than a smooth one, and there the bounce did not stand up for its share. With the highlight worked out where the ray goes, 0.13 % are left, and the noise is a quarter of what it was (0.04 % instead of
+0.17 % for the mean of the whole picture). Lamps without a body still have the rougher material. They need it, since no bounce ever finds them.
 
 ## Try it yourself
 

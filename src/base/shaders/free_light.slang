@@ -57,7 +57,8 @@ void from_lamps(Frame f, Surface s, float3 plane, float3 v, float3 origin, float
         const FreeLamp lamp = lamps.lamps[c.lamps[i]];
         const FreeLight l = free_light(lamp, origin, mistake);
         // Before the ray, so that nothing of the surface has to be remembered while it is under way.
-        const Returned both = returned(l, s, v, mistake);
+        Returned both = returned(l, s, v, mistake);
+        if (l.claim > 0 && mistake != kBodyBlurred) both.sharp = sharp_beside_body(lamp, s, v, origin, u, mistake);
         const float times = i == 2 ? c.counts : 1;
         float3 returns = apart ? both.broad : (both.broad + both.sharp) * times, usual = apart ? both.sharp * times : float3(0);
         bool past = apart;

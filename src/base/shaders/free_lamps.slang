@@ -47,6 +47,7 @@ public static const uint kConeForgotten = 960,      // every lamp shines to all 
                          kSecondAlone = 964,        // the second ray stands for all lamps but the brightest, and counts for one
                          kSparks = 975,             // sharp highlights go past the denoiser, too
                          kBodyTwice = 966,          // light of a lamp counts, and that of its body as well
+                         kBodyBlurred = 976,        // the highlight of a lamp with a body as if it had none: a glow around its image
                          kNarrowBlocks = 965;       // a block keeps the lamps that are strong in its middle, and not those that may be strong anywhere in it
 
 // ---- The cells ----------------------------------------------------------------------
@@ -201,6 +202,16 @@ public Returned returned(FreeLight l, Surface s, float3 v, uint mistake)
     const float3 highlight = brdf_specular(wide, v, l.direction) * light;
     const float is_broad = mistake == kSparks ? 1 : smoothstep(0.35, 0.6, s.roughness);
     return {(brdf_diffuse(wide, v, l.direction) + brdf_multiple(wide, v, l.direction)) * light + is_broad * highlight, (1 - is_broad) * highlight};
+}
+// A lamp with a body needs no such help: its highlight is its body's image, most of which the bounce brings. What is left is worked out where the ray goes, on the surface as it
+// is. The rougher one would lay a faint glow around that image, wider than the material makes it.
+public float3 sharp_beside_body(FreeLamp lamp, Surface s, float3 v, float3 origin, float2 u, uint mistake)
+{
+    const FreePoint p = free_point(lamp, origin, u, mistake);
+    const float cosine = dot(s.n, p.direction);
+    if (!(cosine > 0)) return 0;
+    const FreeLight l = {p.direction, p.light, 0, p.claim};
+    return returned(l, s, v, mistake).sharp;
 }
 // book-end: free-returned
 

@@ -21,7 +21,7 @@ vkplay_shader_on_cpu(test_fog ${fog_dir}/beams.slang cs_beams cs_beams_seen cs_b
 set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/fog_on_cpu.cpp ${CMAKE_CURRENT_BINARY_DIR}/beams_on_cpu.cpp PROPERTIES
     COMPILE_DEFINITIONS "RaytracingAccelerationStructure=void*")
 add_test(NAME fog_on_cpu COMMAND test_fog)
-set_tests_properties(fog_on_cpu PROPERTIES TIMEOUT 120)
+set_tests_properties(fog_on_cpu PROPERTIES TIMEOUT 300)       # 41 s alone, three times that beside five others
 
 # Beams of lamps that come and go.
 add_executable(test_beams ../test_beams.cpp)

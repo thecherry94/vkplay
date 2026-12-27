@@ -110,6 +110,9 @@ function(realtime_converges name)
                 set(must_find 0.025)
             endif()
         endif()
+        if(name STREQUAL "bodies")
+            set(must_find 0.01)         # 0.64 % can be found
+        endif()
         if(suffix MATCHES "by_chance$")
             set(must_find 0.015)        # they are noisier still
         endif()
@@ -144,6 +147,7 @@ foreach(mistake 780 781 782 784)
 endforeach()
 # Lamps, found by chance as the paths did before they had a list of them; and
 # the mistakes of lights.slang.
+realtime_converges(bodies 976)            # a glow around the image of a lamp's body
 realtime_converges(lamps by_chance)
 realtime_converges(squares by_chance)
 foreach(mistake 80 81 82 83)
