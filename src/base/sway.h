@@ -51,7 +51,7 @@ std::vector<uint8_t> wind_hands(const ModelData& data);
 constexpr uint32_t kHands = 32, kHandShift = 27;     // the hand of a mesh stands above the place of its ways (ways.slang)
 
 // book-begin: wind-pace
-// To bend a lime of 1.3 million triangles and to refit the boxes around it takes 0.7 ms on an RTX 3080. So a mesh is bent as often as one can notice from where the nearest
+// To bend a lime of 1.3 million triangles and to refit the boxes around it takes 0.4 ms on an RTX 3080. So a mesh is bent as often as one can notice from where the nearest
 // of its places is: near ones in every second frame; further off, where a bough goes less than a third of a pixel meanwhile, more seldom; and far away the wind in it dies
 // down until it only leans, which costs nothing. How plants lean is new in every frame. Whoever can be noticed nowhere, not even by a shadow, has time as well.
 struct WindPace {
