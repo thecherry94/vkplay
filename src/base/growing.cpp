@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <thread>
 #include <utility>
 
 namespace {
@@ -91,6 +92,12 @@ Growing::Chosen Growing::choose(glm::vec2 at, int mistake) const
 {
     const auto began = std::chrono::steady_clock::now();
     Chosen chosen;
+    if ((mistake == kBreakChoosesSlowly || mistake == kBreakWindowWaits) && facts_.steps > 0) {
+        const uint32_t until = asked_before_ + (mistake == kBreakChoosesSlowly ? 5 : 1);         // twenty seconds at most
+        for (int i = 0; i < 2000 && asked_ < until; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        if (mistake == kBreakWindowWaits) std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    }
+    chosen.around = at;
     growth_squares(*map_, grids_, at, reach_, chosen.squares, mistake);
     chosen.change = growth_change(now_, chosen.squares);
     chosen.places.reserve(chosen.change.comes.size());
@@ -116,6 +123,8 @@ void Growing::hand_in(Comings& comings, Chosen chosen, bool at_once, int mistake
         kept[which] = comings.spawn(runs_[s.mesh], s.mesh, chosen.places[i], std::max(growth_sways(*map_, s), kLeast), at_once);
     }
     now_ = std::move(chosen.squares), handles_ = std::move(kept);
+    facts_.around = chosen.around, facts_.sum = 14695981039346656037u;
+    for (const GrownSquare& s : now_) for (const uint64_t n : {s.place, uint64_t{s.mesh}}) facts_.sum = (facts_.sum ^ n) * 1099511628211u;
     facts_.there = static_cast<uint32_t>(now_.size()), facts_.most = std::max(facts_.most, facts_.there);
     if (facts_.steps++ == 0) return;
     facts_.chosen_in = std::max(facts_.chosen_in, chosen.took);
@@ -135,19 +144,23 @@ void Growing::step(Comings& comings, glm::vec3 eye, float seconds, bool cut, con
     if (chosen_.valid()) {
         waited_ += seconds;
         if (jumped) chosen_.get();                          // for a place where nobody is any more
-        else if (waited_ >= kThinks && !(in_a_hurry_ && chosen_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)) {
+        else if (waited_ < kThinks) return;
+        else if (in_a_hurry_ && mistake != kBreakWindowWaits && chosen_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+            ++facts_.late, ++asked_;
+            return;
+        } else {
             const auto began = std::chrono::steady_clock::now();
             frame_stamp("before what grows");
+            ++asked_;
             chosen_.wait();
             frame_stamp("waiting for whoever chooses what grows");
             facts_.waited = std::max(facts_.waited, std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - began).count());
             hand_in(comings, chosen_.get(), false, mistake);
         }
-        else return;
     }
     const glm::vec2 to = jumped ? glm::round(at * 2.0f) / 2.0f : growth_step(stands_, at, speed);
     if (!jumped && to == stands_ && reach == reach_) return;
-    stands_ = to, reach_ = reach, waited_ = 0;
+    stands_ = to, reach_ = reach, waited_ = 0, asked_before_ = asked_;
     if (jumped) hand_in(comings, choose(to, mistake), true, mistake);
     else chosen_ = std::async(std::launch::async, &Growing::choose, this, to, mistake);
 }

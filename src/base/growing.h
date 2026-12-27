@@ -5,6 +5,7 @@
 #include "base/comings.h"
 #include "base/growth.h"
 
+#include <atomic>
 #include <filesystem>
 #include <future>
 #include <memory>
@@ -21,7 +22,8 @@ std::string growth_move(GrowthMap& map, const glm::mat4& place, std::span<const 
 std::vector<ComingWish> growth_wishes(const ModelData& data);
 
 // Deliberate mistakes (--set break=N): what goes is forgotten, but stays; whoever stays is taken for somebody else.
-constexpr int kBreakGrowsOn = 915, kBreakGrowsMixed = 916;
+// 917: choosing goes on until five frames have asked for it in vain; 918: it takes half a second from the moment a frame asks, and a window waits for it all the same.
+constexpr int kBreakGrowsOn = 915, kBreakGrowsMixed = 916, kBreakChoosesSlowly = 917, kBreakWindowWaits = 918;
 
 class Growing {
 public:
@@ -33,6 +35,9 @@ public:
 
     struct Facts {
         uint32_t there = 0, most = 0, steps = 0;    // things now, at most, and how often they were chosen anew
+        uint32_t late = 0;                          // frames in a window that went on with the old ones, since the new ones were not chosen yet
+        glm::vec2 around = {};                      // for which place, and a sum over all of them: the same place, the same sum
+        uint64_t sum = 0;
         // Milliseconds at most, but for the first time: what choosing took beside the frames, how long a frame has waited because it was not done yet, and what handing in took of a frame.
         float chosen_in = 0, waited = 0, handed_in = 0;
     };
@@ -42,6 +47,7 @@ private:
     // What stands around a place, and what has to be done for that.
     struct Chosen {
         std::vector<GrownSquare> squares;
+        glm::vec2 around = {};
         GrowthChange change;
         std::vector<glm::mat4> places;              // of those that come
         float took = 0;                             // milliseconds
@@ -60,5 +66,7 @@ private:
     float waited_ = 0;                              // seconds since somebody began to choose
     bool in_a_hurry_ = false;
     Facts facts_;
+    std::atomic<uint32_t> asked_ = 0;               // how often a frame wanted what was perhaps not chosen yet, for the threads of mistakes 917 and 918
+    uint32_t asked_before_ = 0;                     // what it was when that thread was sent off
     std::future<Chosen> chosen_;                    // the last member: it reads the others until it is done
 };

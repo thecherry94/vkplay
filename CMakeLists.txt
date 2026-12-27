@@ -358,6 +358,13 @@ if(Python3_Interpreter_FOUND)
         add_test(NAME stream_selftest COMMAND ${XVFB_RUN} -a -s "-screen 0 1280x800x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/window_streams.py $<TARGET_FILE:vkplay>
             ${TEST_OUT}/runs/stream_selftest 2 --model ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_alley.gltf --camera 0.15,1.62,4,0,1 --size 480x300 --set renderer=0 --set stream=1)
         set_tests_properties(stream_selftest PROPERTIES RUN_SERIAL ON TIMEOUT 300)
+        # Squares of grass that are chosen too late, while a real window draws. 918: it waits for them.
+        foreach(mistake 917 918)
+            add_test(NAME grows_selftest_${mistake} COMMAND ${XVFB_RUN} -a -s "-screen 0 800x600x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/window_grows.py $<TARGET_FILE:vkplay>
+                ${TEST_OUT}/growing/growing.gltf ${TEST_OUT}/runs/grows_selftest_${mistake} ${mistake})
+            set_tests_properties(grows_selftest_${mistake} PROPERTIES RUN_SERIAL ON TIMEOUT 600 FIXTURES_REQUIRED growing_scene)
+        endforeach()
+        set_tests_properties(grows_selftest_918 PROPERTIES PASS_REGULAR_EXPRESSION "FAIL a frame has waited for whoever chooses the squares")
     endif()
     # What a shader remembers, on shaders small enough to count by hand.
     add_test(NAME live_values COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/measure/test_live.py ${SLANGC})
