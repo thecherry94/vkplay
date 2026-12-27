@@ -31,6 +31,9 @@ struct MeshRoom {
 constexpr uint32_t kMostMeshesThatArrive = 1024;
 // Says why not; empty: done. Whoever puts the model on the card leaves the room free.
 std::string meshes_reserve(ModelData& data, const MeshRoom& room);
+// Whether the scene keeps its table of triangles (compact_answer) with room for so many more in it. q: as asked for the scene alone. Says why not; whoever hears that reserves nothing,
+// since without the table all rays of the scene take longer. Where there is none anyway, any room will do.
+std::string meshes_room_problem(const TableQuestion& q, uint32_t triangles);
 
 // One that is on the card. A large one lies there in pieces (kMostTrianglesInOne), each with a structure of its own, since a single one would take too long to build.
 struct ArrivedPiece {

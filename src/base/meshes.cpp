@@ -57,6 +57,17 @@ std::string meshes_reserve(ModelData& data, const MeshRoom& room)
     return {};
 }
 
+std::string meshes_room_problem(const TableQuestion& q, uint32_t triangles)
+{
+    if (compact_answer(q) != TableAnswer::Yes) return {};
+    const uint64_t taken = q.table / sizeof(CompactTriangle), left = kMaxCompactTriangles - std::min(taken, kMaxCompactTriangles);
+    if (triangles > left) return std::format("room for {} triangles is wanted, but beside those of the scene its table has only {} entries left", triangles, left);
+    TableQuestion with = q;
+    with.table += triangles * sizeof(CompactTriangle);
+    if (compact_answer(with) != TableAnswer::Yes) return std::format("room for {} triangles is wanted, and with that the scene's table of triangles would no longer fit into the memory of this card", triangles);
+    return {};
+}
+
 struct Meshes::Parts {
     enum class State : uint8_t { Waits, IsRead, OnItsWay, Ready, Refused };
     struct Item {
