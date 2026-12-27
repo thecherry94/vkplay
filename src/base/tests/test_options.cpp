@@ -188,6 +188,7 @@ static void path_is_parsed()
     CHECK(parse({"--flight", "a.txt", "--screenshot", "x.png"}).error.empty());
     CHECK(!parse({"--flight", "a.txt", "--path", "turn:1", "--screenshot", "x.png"}).error.empty());
     CHECK(!parse({"--flight", "a.txt", "--selftest"}).error.empty());
+    CHECK(parse({"--flight", "a.txt", "--pace", "200"}).error.empty());        // how even is it on the way
     CHECK(parse({"--walk", "a.txt", "--screenshot", "x.png"}).options.walk == "a.txt");
     CHECK(!parse({"--walk", "a.txt", "--flight", "b.txt"}).error.empty());
     CHECK(!parse({"--walk", "a.txt", "--path", "turn:1", "--screenshot", "x.png"}).error.empty());
@@ -204,6 +205,7 @@ static void ui_and_assets_are_parsed()
     CHECK(parse({}).options.assets.empty());
     CHECK(parse({"--assets", "C:/somewhere"}).options.assets == "C:/somewhere");
     CHECK(!parse({"--assets"}).error.empty());
+    CHECK(parse({}).options.things.empty() && parse({"--things", "a.txt"}).options.things == "a.txt" && !parse({"--things"}).error.empty());
     CHECK(parse({}).options.textures.empty() && parse({"--textures", "somewhere"}).options.textures == "somewhere" && !parse({"--textures"}).error.empty());
 }
 
@@ -251,6 +253,8 @@ static void pace_present_and_trace_are_parsed()
     CHECK(!parse({"--pace", "5"}).error.empty() && !parse({"--pace"}).error.empty());
     CHECK(!parse({"--pace", "200", "--selftest"}).error.empty());
     CHECK(parse({"--present", "mailbox"}).options.present == "mailbox");
+    CHECK(parse({"--fullscreen", "--pace", "200"}).options.fullscreen && parse({"--fullscreen", "--pace", "200"}).error.empty());
+    CHECK(!parse({"--fullscreen", "--screenshot", "a.png"}).error.empty() && !parse({"--fullscreen", "--selftest"}).error.empty());
     CHECK(!parse({"--present", "soon"}).error.empty());
     CHECK(parse({"--trace", "t.csv"}).options.trace_path == "t.csv");
 }

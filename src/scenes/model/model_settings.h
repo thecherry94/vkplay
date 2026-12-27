@@ -11,6 +11,7 @@
 #include "base/denoiser.h"
 #include "base/fast_paths.h"
 #include "base/fog.h"
+#include "base/growth.h"
 #include "base/guides.h"
 #include "base/local_tone.h"
 #include "base/model_data.h"
@@ -53,8 +54,10 @@ struct ModelSettings {
 
     int upscaler = 0;           // UpscalerKind
     int quality = 1;            // UpscalerQuality, for DLSS and Ray Reconstruction
+    uint32_t render_lines = 0;  // so many instead, whatever the size of the output; 0: as `quality` says
     float scale = 1.0f;         // render size / output size, for our own upscaler
     float mip_bias = 0.0f;      // on top of what the scale asks for
+    float shine_spread = 0.0f;  // a small round mirror looks as rough as its normal turns within so much of a pixel that is shown (spread.slang); with renderer 2
     int reflections = static_cast<int>(ReflectionGuide::ThroughMirrors);   // what Ray Reconstruction is told about mirrors
 
     // How the G-buffer is filled.
@@ -96,6 +99,9 @@ struct ModelSettings {
     bool wind = false;          // gusts, whose strength is in particles.txt beside the model
     float breeze = 0.8f;        // how hard the wind blows over land: 1 is a fresh breeze
     bool particles = false;     // fire and sparks
+    bool grow = true;           // plants around the camera, if there is a map of them beside the model
+    GrowthReach reach;
+    float grow_drift = 0;       // metres a second; for tools/measure/growing.py
     ParticleSettings fire;
 
     // What moves.
@@ -106,7 +112,7 @@ struct ModelSettings {
     bool lamps_apart = false;   // their light goes past the denoiser (RealtimeSettings::free_apart)
     bool glances = false;       // people look at the camera for a moment when it comes close
     bool make_way = false;      // and go round it when it stands in their way
-    bool bend_unseen = false;   // also those whom nobody can see (unwatched.h)
+    bool bend_unseen = false;   // also those whom nobody can see (unwatched.h), and far trees like near ones (wind_pace in sway.h)
     uint32_t refits = kRefits;  // between two builds of what bends; 0: never anew
 
     // Only before the scene is created: how it is made.
@@ -117,6 +123,7 @@ struct ModelSettings {
                                                // window each frame waits for them, so that pictures do not depend on a disk; 2: not even then, for measurements.
                                                // kStreamIfLarge: like 1 in a window, if all together would take more than kWorthStreaming
     int texture_memory = 512;                  // MiB that they may take then
+    bool blades_bend = false;                  // the wind bends grass blade by blade, where the file says so; otherwise squares of it lean and tremble (sway.h)
     bool round = true;                         // the sun sees round things of few triangles as round (roundness.h)
     bool people = false;                       // whoever people.txt beside the model puts into the streets
     uint32_t copies = 1;                       // the model so many times beside each other

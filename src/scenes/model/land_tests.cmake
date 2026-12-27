@@ -1,5 +1,5 @@
 # A piece of open land: wind (book, "Wind over land"), and air before far things ("Air before the hills"). Wind (base/sway.h) in the whole renderer. The parts are tested alone: sway (tables, and both shaders on the CPU). The scene is a
-# piece of the land that make_land writes: squares of meadow, a bush and birches that are bent, oaks that only lean, a stone that does neither.
+# piece of the land that make_land writes: squares of meadow and oaks that only lean, a bush and birches that are bent, a stone that does neither.
 # After changes to buffers begin with VKPLAY_GPU=none.
 set(wind_folder ${TEST_OUT}/land_patch)
 add_test(NAME wind_scene_is_made COMMAND make_land patch ${wind_folder})
@@ -21,6 +21,10 @@ foreach(mistake 0 533 163)
     set_tests_properties(${name}_content PROPERTIES FIXTURES_REQUIRED ${name})
 endforeach()
 set_tests_properties(wind_gpu_rays_533_content wind_gpu_rays_163_content PROPERTIES WILL_FAIL ON)
+# As long as grass can be bent blade by blade as well (--set blades_bend=1).
+wind_run(wind_gpu_rays_blades --frames 12 --set breeze=2 --set view=8 --set tonemapper=2 --set blades_bend=1)
+add_test(NAME wind_gpu_rays_blades_content COMMAND check_model ${TEST_OUT}/wind_gpu_rays_blades.png ${wind_pose} rays)
+set_tests_properties(wind_gpu_rays_blades_content PROPERTIES FIXTURES_REQUIRED wind_gpu_rays_blades)
 
 # wind_same(<a> <b> <differs>): the same to the last bit, or not.
 function(wind_same a b differs)
@@ -107,3 +111,18 @@ endforeach()
 add_test(NAME air_gpu_drawn_content COMMAND compare_light ${TEST_OUT}/air_gpu_drawn.pfm ${TEST_OUT}/air_gpu_truth.pfm --exposure -10 --better-than ${TEST_OUT}/air_gpu_drawn_none.pfm 0.9)
 set_tests_properties(air_gpu_real_content air_gpu_none_content air_gpu_break_540_content air_gpu_drawn_content PROPERTIES FIXTURES_REQUIRED air_gpu)
 set_tests_properties(air_gpu_none_content air_gpu_break_540_content PROPERTIES PASS_REGULAR_EXPRESSION "light WRONG")
+
+# And on the way from a mirror to what it shows: far.gltf is black water, polished metal beside it, and a dark wall 1.5 km behind both, pale with haze. 1000: there is no air on that way, and the wall in both is dark.
+set(air_far --model ${REFERENCE_MODELS}/far.gltf --validate --camera 0,1.7,4,0,-3 --size 240x136 --set time_of_day=15.5 --set day_of_year=170 --set day_speed=0 --set haze=0.5 --set exposure=1)
+set(air_far_truth ${air_far} --set renderer=1 --set fast=1 --set samples=2048 --set samples_per_frame=16)
+set(air_far_real ${air_far} --set renderer=2 --set rt_sum=1 --set samples=16)
+set(air_far_break_1000 ${air_far_real} --set break=1000)
+foreach(name truth real break_1000)
+    vkplay_run_test(air_gpu_far_${name} CODE 0 ARGS ${air_far_${name}} --screenshot ${TEST_OUT}/air_gpu_far_${name}.pfm)
+    set_tests_properties(air_gpu_far_${name} PROPERTIES FIXTURES_SETUP air_gpu_far TIMEOUT 120)
+endforeach()
+foreach(name real break_1000)
+    add_test(NAME air_gpu_far_${name}_content COMMAND compare_light ${TEST_OUT}/air_gpu_far_${name}.pfm ${TEST_OUT}/air_gpu_far_truth.pfm --exposure -10 --at-most 2)
+    set_tests_properties(air_gpu_far_${name}_content PROPERTIES FIXTURES_REQUIRED air_gpu_far)
+endforeach()
+set_tests_properties(air_gpu_far_break_1000_content PROPERTIES PASS_REGULAR_EXPRESSION "light WRONG")

@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <vector>
 
 // Texture coordinates sit in the gaps so that the shader can read this as
@@ -81,6 +82,7 @@ struct Primitive {
 struct Instance {
     uint32_t primitive = 0;
     glm::mat4 world = glm::mat4(1.0f);
+    bool reserved = false;          // NodeData::reserved
 };
 
 // Pixels of clear bodies carry the number of their material in half a float (clear.slang), which is exact up to here.
@@ -90,8 +92,10 @@ constexpr uint32_t kMostLeafMaterial = 2046;
 
 // The primitives one mesh of the file became. All of them are panes, or all clear bodies, or none is either:
 // a mesh of the file with several kinds became as many, each placed by a node of its own.
-// windy: wind bends its vertices ("extras": {"windy": 1}, 2 or 3 at the mesh, sway.h). Leaves of a Tree turn on their stalks; of a Conifer nothing does, its needles sit on twigs.
-enum class Windy : uint8_t { No, Grass, Tree, Conifer };
+// windy: what wind does to it ("extras": {"windy": 1}, 2 or 3 at the mesh, sway.h). Grass: a square of it leans and trembles, as a whole. All others are bent vertex by vertex: leaves of a Tree turn
+// on their stalks; of a Conifer nothing does, its needles sit on twigs. Blades: grass as it was until 2026-12-26, each blade for itself (--set blades_bend=1).
+enum class Windy : uint8_t { No, Grass, Blades, Tree, Conifer };
+constexpr bool bends(Windy windy) { return windy >= Windy::Blades; }
 struct MeshRange {
     uint32_t first_primitive = 0, primitive_count = 0;
     Windy windy = Windy::No;
@@ -118,6 +122,7 @@ struct NodeData {
     bool travels = false;                    // it can move and leaves its place, instead of only swaying or turning there
     std::string name = {};                   // as in the file, or empty
     float body = 0.0f;                       // not 0: what glows of it is the body of a lamp of this radius among ModelData::lamps, which gives its light
+    uint32_t reserved = 0;                   // not 0: an empty place, of the run of this number, counted from 1: nothing is there until somebody puts it there while the scene runs (comings.h). Its mesh is one that may come
 };
 
 constexpr float kLampRadius = 0.02f;
@@ -140,6 +145,15 @@ struct UncompressedTexture {
     TextureFormat format = TextureFormat::Bc7;
     std::string key;                       // its name in the cache
 };
+
+// Of the tables on the card that hold meshes: how much of each something takes, or the first number of its own in each.
+struct ArrivalRoom {
+    uint32_t vertices = 0, attributes = 0;      // attributes: 32-bit words
+    uint32_t indices = 0, triangles = 0, materials = 0;
+    bool operator==(const ArrivalRoom&) const = default;
+};
+
+struct GrowthMap;                       // growth_map.h
 
 struct ModelData {
     std::vector<ModelVertex> vertices;
@@ -164,6 +178,8 @@ struct ModelData {
     std::vector<SkinWeights> weights;      // of each of these
     uint32_t zero_area_triangles = 0;      // kept, but useless; in the meshes, not counted per placement
     std::vector<UncompressedTexture> uncompressed;      // see PictureSettings::impatient
+    ArrivalRoom room;                      // to be left free in the tables, for meshes that arrive while the scene runs (meshes.h)
+    std::shared_ptr<const GrowthMap> growth;            // what grows on it, if somebody has asked (growing.h); its meshes stand nowhere else
 };
 
 // What becomes of the pictures.

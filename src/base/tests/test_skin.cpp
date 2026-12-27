@@ -652,15 +652,15 @@ static void test_structures()
     // Three with joints, and behind them three that the wind bends in turns, one of them a tree with more than a million triangles. The second one with joints is a
     // statue for a while. Nothing in the wind is ever built again, and nothing keeps those with joints from it.
     const std::vector<uint32_t> sizes = {9000, 9000, 9000, 40000, 1292567, 40000};
-    const std::vector<uint8_t> turns = {0, 0, 0, 1, 2, 1};
+    const std::vector<uint8_t> hands = {0, 0, 0, 1, 2, 1};
     std::vector<uint32_t> since(6, kNeverBuilt), built(6), done(6);
-    const BendWork first = accel_bend_work(since, sizes, turns, std::vector<Bending>(3, Bending::Stays), 0, 30);
+    const BendWork first = accel_bend_work(since, sizes, hands, std::vector<Bending>(3, Bending::Stays), 0, 30);
     CHECK(first.builds == std::vector<uint8_t>(6, 1) && first.rests == std::vector<uint8_t>(6, 0));     // also whoever stays, and whose turn it is not
     since.assign(6, 0);
     uint32_t oldest = 0;
     for (uint32_t frame = 0; frame < 1000; ++frame) {
         const std::vector<Bending> bending = {Bending::Follows, frame < 500 ? Bending::Stays : Bending::Follows, Bending::Follows};
-        const BendWork work = accel_bend_work(since, sizes, turns, bending, 1 + frame % 2, 30);
+        const BendWork work = accel_bend_work(since, sizes, hands, bending, 2u << frame % 2, 30);
         for (size_t i = 0; i < 6; ++i) {
             CHECK(!(work.rests[i] && work.builds[i]) && (i != 1 || work.rests[i] == (frame < 500)));
             built[i] += work.builds[i];

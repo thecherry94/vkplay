@@ -16,6 +16,15 @@ add_executable(test_reference ../tests/test_reference.cpp)
 target_link_libraries(test_reference PRIVATE vkplay_reference)
 add_test(NAME reference_parts COMMAND test_reference ${scenes} ${TEST_OUT}/runs/reference_parts)
 
+# What a lake looks like in one pixel: five facets for all of its waves, the sun in it, its edge.
+add_executable(test_lake ../tests/test_lake.cpp)
+target_link_libraries(test_lake PRIVATE vkplay_reference)
+vkplay_shader_on_cpu(test_lake ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_lake_probe.slang ask_lake)
+add_test(NAME lake_on_cpu COMMAND test_lake)
+# 1003: neither water nor waves make a stone wet.
+add_test(NAME lake_on_cpu_1003 COMMAND test_lake 1003)
+set_tests_properties(lake_on_cpu_1003 PROPERTIES PASS_REGULAR_EXPRESSION "[1-9][0-9]* wrong")
+
 # Water and the faces of glass: the shader's own code against this library's formulas, single rays and known numbers.
 add_executable(test_water ../tests/test_water.cpp)
 target_link_libraries(test_water PRIVATE vkplay_reference)

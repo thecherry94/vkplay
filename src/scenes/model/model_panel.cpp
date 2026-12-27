@@ -6,6 +6,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <string>
 #include <type_traits>
 #include <vector>
 
@@ -94,6 +95,7 @@ void realtime_part(ModelSettings& s, const PanelFacts& facts, const Sliders& sli
     ImGui::Checkbox("look through mirrors", &s.realtime.mirrors);
     ImGui::Checkbox("sky rays from later surfaces", &s.realtime.later_sky_rays);
     if (facts.travels) ImGui::Checkbox("shadows of moving things apart", &s.moving_shadows);
+    slider(s.shine_spread, "small round mirrors", s.shine_spread > 0.0f ? "spread by %.2f pixels" : "as painted");
     lamps_part(s, facts, slider);
     fast_part(s, facts);
     ImGui::Checkbox("denoise", &s.denoise);
@@ -154,8 +156,20 @@ void upscaler_part(ModelSettings& s, const PanelFacts& facts, const Sliders& sli
     ImGui::Combo("upscaler", &s.upscaler, "none\0our own\0DLSS\0DLSS Ray Reconstruction\0");
     if (s.upscaler == 0) return;
     const bool nvidia = (s.upscaler == 3 && !facts.no_reconstruction) || (s.upscaler >= 2 && !facts.no_dlss);
-    if (nvidia) ImGui::Combo("quality", &s.quality, "DLAA\0quality\0balanced\0performance\0ultra performance\0");
-    else slider(s.scale, "render scale", "%.2f");
+    if (nvidia) {
+        ImGui::BeginDisabled(s.render_lines > 0);
+        ImGui::Combo("quality", &s.quality, "DLAA\0quality\0balanced\0performance\0ultra performance\0");
+        ImGui::EndDisabled();
+        // No slider: each new size sets the network up anew.
+        if (ImGui::BeginCombo("lines rendered", s.render_lines > 0 ? std::to_string(s.render_lines).c_str() : "by quality")) {
+            for (const uint32_t lines : {0u, 480u, 540u, 600u, 720u, 1080u}) {
+                if (ImGui::Selectable(lines > 0 ? std::to_string(lines).c_str() : "by quality", lines == s.render_lines)) s.render_lines = lines;
+            }
+            ImGui::EndCombo();
+        }
+    } else {
+        slider(s.scale, "render scale", "%.2f");
+    }
     if (s.upscaler == 3 && facts.no_reconstruction) ImGui::TextUnformatted("no Ray Reconstruction here (see the log)");
     else if (s.upscaler == 3) ImGui::Combo("it is told of mirrors", &s.reflections, "nothing\0how far away things are\0to look through them\0");
     if (s.upscaler >= 2 && facts.no_dlss) ImGui::TextUnformatted("no DLSS here (see the log): our own instead");

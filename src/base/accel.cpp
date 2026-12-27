@@ -141,7 +141,7 @@ bool Builder::describe()
     }
     const auto memory = [](const GpuBuffer& buffer) { return AccelMemory{buffer.address, buffer.size}; };
     // Only the positions: the attributes behind them are no business of a build.
-    const AccelInputs inputs = {{model.vertices.address, model.position_bytes}, memory(model.indices), memory(baked)};
+    const AccelInputs inputs = {{model.vertices.address, model.position_bytes}, {model.indices.address, data.indices.size() * sizeof(uint32_t)}, memory(baked)};
     blas = accel_describe(plan, inputs);
     return safe(accel_inputs_problem(data, blas, inputs));
 }
@@ -182,7 +182,7 @@ bool Builder::make_bent()
         sizes.push_back(b.size);
         bent.triangles.push_back(static_cast<uint32_t>(total));
         bent.ages.push_back(kNeverBuilt);
-        bent.turns.push_back(plan.meshes[plan.meshes.size() - bent.blas.size() + bent.turns.size()].turn);
+        bent.hands.push_back(plan.meshes[plan.meshes.size() - bent.blas.size() + bent.hands.size()].hand);
     }
     if (!create_structures(gpu, sizes, VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, bent.memory, out.blas)) return false;
     const VkDeviceSize alignment = limits.minAccelerationStructureScratchOffsetAlignment;
@@ -401,6 +401,7 @@ bool Builder::make_turns()
                            VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, turn.list) &&
             buffer_create(gpu, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, first) && buffer_write(gpu, first, plan.instances.data(), bytes) &&
             (plan.moving == 0 || buffer_create(gpu, plan.moving * sizeof(plan.instances[0]), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, turn.fresh)) &&
+            (out.reserved.empty() || buffer_create(gpu, out.reserved.size() * sizeof(plan.instances[0]), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, turn.comers)) &&
             gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
                 const VkBufferCopy all = {.size = bytes};
                 vkCmdCopyBuffer(cmd, first.buffer, turn.list.buffer, 1, &all);
@@ -434,7 +435,13 @@ bool Builder::build_tlas()
         instance.accelerationStructureReference = addresses[static_cast<size_t>(instance.accelerationStructureReference)];
     }
     if (!safe(accel_instances_problem(plan, data, addresses))) return false;
-    if (plan.moving + plan.swaying > 0) return make_turns();
+    // Empty places: what was checked just now is kept for whoever comes. They are parked, as in accel_place_moving.
+    for (size_t i = 0; i < placed.size(); ++i) {
+        if (!data.nodes[i].reserved) continue;
+        out.reserved.push_back(placed[i]);
+        placed[i].mask = 0;
+    }
+    if (plan.moving + plan.swaying > 0 || !out.reserved.empty()) return make_turns();
     const uint32_t count = static_cast<uint32_t>(placed.size());
     const VkDeviceSize bytes = placed.size() * sizeof(placed[0]);
     if (!create_aligned(gpu, bytes, kInstanceAlignment, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR,
@@ -521,7 +528,7 @@ bool accel_bend(SceneAccel& accel, VkCommandBuffer cmd, uint32_t every, std::spa
 {
     AccelBent& bent = accel.bent;
     if (bending.size() > bent.blas.size()) return safe("nobody knows which structures bend");
-    const auto [rests, builds] = accel_bend_work(bent.ages, bent.triangles, bent.turns, bending, turns, every);
+    const auto [rests, builds] = accel_bend_work(bent.ages, bent.triangles, bent.hands, bending, turns, every);
     if (!safe(accel_bend_problem(bent.ages, builds, bent.blas.size()))) return false;
     const VkAccelerationStructureKHR* structures = accel.blas.data() + (accel.blas.size() - bent.blas.size());
     const VkDeviceAddress scratch = bent.scratch.address;
@@ -553,6 +560,36 @@ bool accel_bend(SceneAccel& accel, VkCommandBuffer cmd, uint32_t every, std::spa
 }
 // book-end: accel-bend
 
+// book-begin: accel-put
+bool accel_put(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t slot, std::span<const AccelRow> rows, uint32_t most_strangers)
+{
+    if (rows.empty()) return true;
+    AccelTurn& turn = accel.turns[slot];
+    if (rows.size() > accel.reserved.size() || !turn.comers.buffer) return safe("more things come than there are places");
+    std::vector<AccelPlaced> list;
+    std::vector<VkBufferCopy> copies;       // neighbours in one
+    for (const AccelRow& r : rows) {
+        if (r.entry >= accel.objects) return safe("a thing comes to a place that does not exist");
+        if (r.row.accelerationStructureReference == 0 || !accel_usable(accel_transform(r.row))) return safe("a thing that comes or goes has no structure or no usable place");
+        const VkDeviceSize to = VkDeviceSize{r.entry} * sizeof(AccelPlaced);
+        if (!copies.empty() && copies.back().dstOffset + copies.back().size == to) copies.back().size += sizeof(AccelPlaced);
+        else copies.push_back({list.size() * sizeof(AccelPlaced), to, sizeof(AccelPlaced)});
+        list.push_back(r.row);
+        turn.strangers += r.stranger;
+    }
+    if (!buffer_write(gpu, turn.comers, list.data(), list.size() * sizeof(AccelPlaced))) return false;
+    vkCmdCopyBuffer(cmd, turn.comers.buffer, turn.list.buffer, static_cast<uint32_t>(copies.size()), copies.data());
+    memory_barrier(cmd, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, kBuild | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                   VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+    // Otherwise a refit is enough: everybody was in the tree before.
+    if (turn.strangers > most_strangers && turn.age != kNeverBuilt) {
+        turn.age = kNeverBuilt;
+        ++accel.built_for_strangers;
+    }
+    return true;
+}
+// book-end: accel-put
+
 // book-begin: accel-move
 VkAccelerationStructureKHR accel_move(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t slot,
                                       std::span<const glm::mat4> worlds, std::span<const uint8_t> shown, uint32_t every)
@@ -576,6 +613,7 @@ VkAccelerationStructureKHR accel_move(Gpu& gpu, SceneAccel& accel, VkCommandBuff
         info.srcAccelerationStructure = turn.tlas;
     }
     turn.age = refit ? turn.age + 1 : 0;
+    if (!refit) turn.strangers = 0;
     turn.placed = moving;
     info.scratchData.deviceAddress = turn.scratch.address;
     const VkAccelerationStructureBuildRangeInfoKHR range = {.primitiveCount = accel.objects};
@@ -594,7 +632,7 @@ void accel_destroy(Gpu& gpu, SceneAccel& accel)
     if (accel.tlas) vkDestroyAccelerationStructureKHR(gpu.device, accel.tlas, nullptr);
     for (AccelTurn& turn : accel.turns) {
         if (turn.tlas) vkDestroyAccelerationStructureKHR(gpu.device, turn.tlas, nullptr);
-        for (GpuBuffer* buffer : {&turn.memory, &turn.list, &turn.scratch, &turn.fresh}) buffer_destroy(gpu, *buffer);
+        for (GpuBuffer* buffer : {&turn.memory, &turn.list, &turn.scratch, &turn.fresh, &turn.comers}) buffer_destroy(gpu, *buffer);
     }
     for (VkAccelerationStructureKHR structure : accel.blas) vkDestroyAccelerationStructureKHR(gpu.device, structure, nullptr);
     if (accel.micromap) vkDestroyMicromapEXT(gpu.device, accel.micromap, nullptr);

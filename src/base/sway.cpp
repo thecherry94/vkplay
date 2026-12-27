@@ -3,7 +3,9 @@
 #include "base/compute.h"
 #include "base/layouts.h"
 #include "base/log.h"
+#include "base/model.h"
 #include "base/share_work.h"
+#include "base/unwatched.h"
 #include "base/vk_util.h"
 #include "base/wind.h"
 
@@ -31,10 +33,25 @@ float chance(glm::vec2 p, uint32_t seed)
     return glm::mix(glm::mix(corner(0, 0), corner(1, 0), s.x), glm::mix(corner(0, 1), corner(1, 1), s.x), s.y);
 }
 
+// The first two of the three numbers of chance3 in gust.slang.
+glm::vec2 chance3(glm::vec3 p)
+{
+    const glm::vec3 cell = glm::floor(p), f = p - cell, s = f * f * f * (f * (f * 6.0f - 15.0f) + 10.0f);
+    const glm::uvec3 at(glm::ivec3{cell});
+    glm::vec2 sum(0);
+    for (uint32_t i = 0; i < 8; ++i) {
+        const glm::uvec3 o(i & 1, (i >> 1) & 1, i >> 2);
+        const uint32_t h = scrambled(at.x + o.x, at.y + o.y, at.z + o.z);
+        const glm::vec3 share = glm::mix(1.0f - s, s, glm::vec3(o));
+        sum += share.x * share.y * share.z * (glm::vec2(h & 0x3ff, (h >> 10) & 0x3ff) / 511.5f - 1.0f);
+    }
+    return sum;
+}
+
 constexpr float kGustSpeed = 6.5f, kFrontsApart = 42.0f;
 constexpr uint32_t kFew = 16;
-uint32_t way_word(const BendJob& job) { return job.first_way | job.turn << kTurnShift; }
-constexpr float kMostLean = 1.6f;       // of grass: all shares of lean_at together, in both directions
+uint32_t way_word(const BendJob& job) { return job.first_way | job.hand << kHandShift; }
+constexpr float kMostLean = 1.8f;       // of grass: all shares of lean_at and tremble_at together, in both directions
 
 }   // namespace
 
@@ -82,27 +99,68 @@ glm::vec2 lean_at(const Wind& wind, glm::vec2 place, float clock, float ripples,
     return wind.strength * (with * wind.way + (0.05f + 0.14f * gust) * (ripples > 0 ? ripples * aside : 0.5f * rocks * aside) * beside);
 }
 
-std::vector<uint8_t> wind_turns(const ModelData& data)
+glm::vec2 tremble_at(const Wind& wind, glm::vec2 place, float clock, float ripples)
 {
-    std::vector<uint8_t> turns(data.meshes.size(), 0);
-    std::vector<uint64_t> triangles(data.meshes.size(), 0);
-    std::vector<size_t> windy;
-    for (size_t m = 0; m < data.meshes.size(); ++m) {
-        const MeshRange& mesh = data.meshes[m];
-        if (mesh.windy == Windy::No) continue;
-        windy.push_back(m);
-        for (uint32_t i = 0; i < mesh.primitive_count; ++i) triangles[m] += data.primitives[mesh.first_primitive + i].index_count / 3;
-    }
-    // The largest first, each to whoever has less.
-    std::ranges::stable_sort(windy, std::greater<>(), [&](size_t m) { return triangles[m]; });
-    uint64_t load[2] = {};
-    for (const size_t m : windy) {
-        const size_t turn = load[1] < load[0] ? 1 : 0;
-        load[turn] += triangles[m];
-        turns[m] = static_cast<uint8_t>(turn + 1);
-    }
-    return turns;
+    const glm::vec2 slow = chance3({place * 0.9f, clock * 0.9f}), quick = chance3({place * 2.3f + 17.0f, clock * 2.7f});
+    return wind.strength * ripples * (0.13f * slow + 0.06f * quick);
 }
+
+std::vector<uint8_t> wind_hands(const ModelData& data)
+{
+    std::vector<uint8_t> hands(data.meshes.size(), 0);
+    uint32_t next = 0;
+    for (size_t m = 0; m < hands.size(); ++m) if (bends(data.meshes[m].windy)) hands[m] = static_cast<uint8_t>(1 + next++ % (kHands - 1));
+    return hands;
+}
+
+// book-begin: how-often
+WindPace wind_pace(float away, bool noticed)
+{
+    return {.every = !noticed ? kSeldomest : away < kOftenWithin ? 2u : away < kSometimesWithin ? 4u : kSeldomest, .share = 1 - glm::smoothstep(kDiesDownFrom, kOnlyLeansFrom, away)};
+}
+
+std::vector<uint32_t> wind_phases(std::span<const uint32_t> triangles, std::span<const uint32_t> every)
+{
+    std::vector<uint32_t> phases(triangles.size(), 0), order(triangles.size());
+    std::iota(order.begin(), order.end(), 0u);
+    std::ranges::stable_sort(order, std::greater<>(), [&](uint32_t h) { return triangles[h]; });       // the largest first, each to where there is least
+    uint64_t load[kSeldomest] = {};
+    for (const uint32_t h : order) {
+        uint64_t least = UINT64_MAX;
+        for (uint32_t phase = 0; phase < every[h]; ++phase) {
+            uint64_t most = 0;
+            for (uint32_t f = phase; f < kSeldomest; f += every[h]) most = std::max(most, load[f]);
+            if (most < least) least = most, phases[h] = phase;
+        }
+        for (uint32_t f = phases[h]; f < kSeldomest; f += every[h]) load[f] += triangles[h];
+    }
+    return phases;
+}
+
+void sway_choose(Sway& sway, const SwayTables& tables, const Onlooker* who, float strength, float now, bool still, bool all)
+{
+    const size_t count = tables.hand_triangles.size();
+    sway.hands.resize(count);
+    std::vector<uint32_t> every(count, kSeldomest), triangles = tables.hand_triangles;
+    for (Sway::Hand& hand : sway.hands) hand.share = 0;
+    for (const BendPlace& place : tables.bend_places) {
+        const WindPace pace = who ? wind_pace(glm::distance(who->place, glm::clamp(who->place, place.min, place.max)), could_notice(*who, place.min, place.max)) : wind_pace(0, true);
+        every[place.hand] = std::min(every[place.hand], pace.every), sway.hands[place.hand].share = std::max(sway.hands[place.hand].share, pace.share);
+    }
+    for (size_t h = 0; h < count; ++h) if (sway.hands[h].share <= 0) triangles[h] = 0;
+    const std::vector<uint32_t> phases = wind_phases(triangles, every);
+    ++sway.frames;
+    sway.turns = 0;
+    for (size_t h = 1; h < count; ++h) {
+        Sway::Hand& hand = sway.hands[h];
+        const float blows = strength * hand.share;
+        const bool as_it_should = hand.blows == blows && (blows == 0 || hand.clock == now);        // where no wind blows it is always the same
+        if (as_it_should || !(all || still || (sway.frames + phases[h]) % every[h] == 0)) continue;
+        sway.turns |= 1u << h;
+        hand.clock = now, hand.blows = blows;
+    }
+}
+// book-end: how-often
 
 // book-begin: leaf-corners
 // Which corner of its leaf each vertex is, counted from the end of the stalk. A leaf is a run of vertices that no triangle leaves. One that is too small to have a tip belongs to the one before it.
@@ -125,6 +183,18 @@ std::vector<uint32_t> leaf_corners(const ModelData& data, const Primitive& p)
 }
 // book-end: leaf-corners
 
+float sway_ripples(const ModelData& data, const MeshRange& mesh, float sways)
+{
+    // Waves in the grass are three metres long. What is larger than that takes their mean, which is none.
+    float wide = 0, high = 0;
+    for (uint32_t i = 0; i < mesh.primitive_count; ++i) {
+        const Primitive& p = data.primitives[mesh.first_primitive + i];
+        wide = std::max(wide, p.max.x - p.min.x), high = std::max(high, p.max.y);
+    }
+    const bool grass = high < 2.5f && sways > 0.2f;
+    return grass ? std::clamp(1.3f - wide / 6.0f, 0.02f, 1.0f) : 0.0f;
+}
+
 SwayTables sway_tables(const ModelData& data, const PackedVertices& packed)
 {
     SwayTables t;
@@ -134,25 +204,21 @@ SwayTables sway_tables(const ModelData& data, const PackedVertices& packed)
         const MeshRange& mesh = data.meshes[node.mesh];
         ++times[node.mesh];
         if (node.sways <= 0) continue;
-        // Waves in the grass are three metres long. What is larger than that takes their mean, which is none.
-        float wide = 0, high = 0;
-        for (uint32_t i = 0; i < mesh.primitive_count; ++i) {
-            const Primitive& p = data.primitives[mesh.first_primitive + i];
-            wide = std::max(wide, p.max.x - p.min.x), high = std::max(high, p.max.y);
-        }
-        const bool grass = high < 2.5f && node.sways > 0.2f;
         t.places.push_back({.place = {node.world[3].x, node.world[3].z},
                             .sways = node.sways,
-                            .ripples = grass ? std::clamp(1.3f - wide / 6.0f, 0.02f, 1.0f) : 0.0f,
+                            .ripples = sway_ripples(data, mesh, node.sways),
                             .up = glm::vec3(node.world[1]),
                             .parts = mesh.primitive_count,
                             .instance = node.first_instance,
                             .listed = static_cast<uint32_t>(n)});
     }
-    const std::vector<uint8_t> turns = wind_turns(data);
+    t.trembles = std::ranges::none_of(data.meshes, [](const MeshRange& mesh) { return mesh.windy == Windy::Blades; });
+    t.land = std::ranges::any_of(data.meshes, [](const MeshRange& mesh) { return mesh.windy != Windy::No; });
+    const std::vector<uint8_t> hands = wind_hands(data);
+    t.hand_triangles.assign(1 + (hands.empty() ? 0 : *std::ranges::max_element(hands)), 0);
     for (size_t m = 0; m < data.meshes.size(); ++m) {
         const MeshRange& mesh = data.meshes[m];
-        if (mesh.windy == Windy::No || times[m] == 0) continue;
+        if (!bends(mesh.windy) || times[m] == 0) continue;
         float height = 0, reach = 0;
         for (uint32_t i = 0; i < mesh.primitive_count; ++i) {
             const Primitive& p = data.primitives[mesh.first_primitive + i];
@@ -169,15 +235,33 @@ SwayTables sway_tables(const ModelData& data, const PackedVertices& packed)
                               .first_attribute = at.first_attribute,
                               .attribute_words = at.attribute_words(),
                               .height = std::max(height, 0.1f),
-                              .reach = mesh.windy == Windy::Grass ? 0.0f : std::max(reach, 0.1f),
+                              .reach = mesh.windy == Windy::Blades ? 0.0f : std::max(reach, 0.1f),
                               .leaves = mesh.windy == Windy::Tree && data.materials[p.material].double_sided && data.materials[p.material].tex_normal < 0 ? 1u : 0u,
                               .place = {stands->world[3].x, stands->world[3].z},
                               .turned = std::atan2(-stands->world[0].z, stands->world[0].x),
                               .alone = times[m] == 1,
                               .few = times[m] <= kFew,
-                              .turn = turns[m]});
-            t.bent_vertices += p.vertex_count;
+                              .hand = hands[m]});
+            t.bent_vertices += p.vertex_count, t.hand_triangles[hands[m]] += p.index_count / 3;
         }
+    }
+    for (const NodeData& node : data.nodes) {
+        const MeshRange& mesh = data.meshes[node.mesh];
+        if (!bends(mesh.windy)) continue;
+        if (node.reserved != 0) {               // for something that comes later (comings.h), and nobody knows where to: it may be close by at any time
+            t.bend_places.push_back({glm::vec3(-1e30f), glm::vec3(1e30f), hands[node.mesh]});
+            continue;
+        }
+        BendPlace place = {glm::vec3(1e30f), glm::vec3(-1e30f), hands[node.mesh]};
+        for (uint32_t i = 0; i < mesh.primitive_count; ++i) {
+            const Primitive& p = data.primitives[mesh.first_primitive + i];
+            glm::vec3 min, max;
+            world_box(node.world, p.min, p.max, min, max);
+            place.min = glm::min(place.min, min), place.max = glm::max(place.max, max);
+        }
+        const glm::vec3 reach(sway_reach(node.sways, place.max.y - place.min.y));
+        place.min -= reach, place.max += reach;
+        t.bend_places.push_back(place);
     }
     // As they are now, they rest: position, normal and tangent, which the vertices on the card have in the same form.
     t.rest.resize(size_t{t.bent_vertices} * kBendRestWords);
@@ -194,7 +278,7 @@ SwayTables sway_tables(const ModelData& data, const PackedVertices& packed)
     });
     std::vector<uint32_t> first_job(data.meshes.size(), kNoWay);
     uint32_t job = 0;
-    for (size_t m = 0; m < data.meshes.size(); ++m) if (data.meshes[m].windy != Windy::No && times[m] > 0) first_job[m] = job, job += data.meshes[m].primitive_count;
+    for (size_t m = 0; m < data.meshes.size(); ++m) if (bends(data.meshes[m].windy) && times[m] > 0) first_job[m] = job, job += data.meshes[m].primitive_count;
     for (const NodeData& node : data.nodes) {
         if (node.sways <= 0) continue;
         for (uint32_t i = 0; i < data.meshes[node.mesh].primitive_count; ++i) t.first_way.push_back(first_job[node.mesh] == kNoWay ? kNoWay : way_word(t.jobs[first_job[node.mesh] + i]));
@@ -236,8 +320,8 @@ std::string sway_problem(const ModelData& data, const PackedVertices& packed, co
         const PackedPart& at = packed.parts[number];
         if (std::exchange(taken[number], uint8_t{1})) return bad("two jobs write the same vertices");
         if (j.first_attribute != at.first_attribute || j.attribute_words != at.attribute_words()) return bad("it would write into other vertices");
-        if (j.first_rest != rest || j.first_way != rest || uint64_t{rest} + j.count >= (1u << kTurnShift)) return bad("its resting vertices are those of another");
-        if (j.turn != 1 && j.turn != 2) return bad("it is never its turn");
+        if (j.first_rest != rest || j.first_way != rest || uint64_t{rest} + j.count >= (1u << kHandShift)) return bad("its resting vertices are those of another");
+        if (j.hand == 0 || j.hand >= kHands || j.hand >= t.hand_triangles.size()) return bad("it is never its turn");
         // A leaf asks for the end of its stalk and for its tip, in front of it or behind it: both must be there.
         for (uint32_t v = 0; j.leaves != 0 && v < j.count; ++v) {
             const uint32_t corner = t.rest[size_t{j.first_rest + v} * kBendRestWords + 4];
@@ -299,23 +383,20 @@ void sway_destroy(Gpu& gpu, Sway& sway)
 }
 
 // book-begin: sway-record
-void sway_record(Sway& sway, const SwayTables& tables, VkCommandBuffer cmd, const SwayTargets& to, const Wind& wind, double clock, bool fresh, uint32_t mistake,
+void sway_record(Sway& sway, const SwayTables& tables, VkCommandBuffer cmd, const SwayTargets& to, const Onlooker* who, const Wind& wind, double clock, bool fresh, uint32_t mistake,
                  bool& changed)
 {
     changed = false;
     if (sway.count == 0) return;
     const float now = wind_clock(clock, wind.street > 0), before = fresh || !sway.started ? now : sway.clock;
-    // Without wind, or while the clock is held: once more for each frame slot, whose lists differ, and for each turn.
+    // Without wind, or while the clock is held: once more for each frame slot, whose lists differ. Then only what is bent more or less because the camera has moved.
     const bool still = (wind.strength <= 0 || now == before) && wind.strength == sway.strength;
     sway.strength = wind.strength;
     sway.calm = still ? sway.calm + 1 : 0;
     sway.clock = now;
     const bool first = fresh || !sway.started;
-    sway.turns = first ? 3 : 1 + ++sway.frames % 2;
-    if (still && sway.started && sway.calm > kFramesInFlight + 1) {
-        sway.turns = 0;
-        return;
-    }
+    sway_choose(sway, tables, who, wind.strength, now, still, first);
+    if (still && sway.started && sway.calm > kFramesInFlight + 1 && sway.turns == 0) return;
     changed = true;
     sway.started = true;
 
@@ -326,13 +407,15 @@ void sway_record(Sway& sway, const SwayTables& tables, VkCommandBuffer cmd, cons
     memory_barrier(cmd, kCompute | kDrawn | kBuild | kCopy, kWrite | VK_ACCESS_2_TRANSFER_WRITE_BIT, kCompute, kRead | kWrite);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, sway.lean);
     const LeanPush lean = {.places = sway.places.address, .instances = to.instances, .movement = to.movement, .list = to.list, .wind = wind, .clock = now, .clock_before = before,
-                           .count = sway.count, .first_moving = to.first_moving, .mistake = mistake};
+                           .count = sway.count, .first_moving = to.first_moving, .mistake = mistake, .trembles = tables.trembles && wind.street <= 0 ? 1u : 0u};
     vkCmdPushConstants(cmd, sway.lean_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(lean), &lean);
     vkCmdDispatch(cmd, (sway.count + kSwayGroup - 1) / kSwayGroup, 1, 1);
     if (sway.bend) vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, sway.bend);
     for (const BendJob& job : tables.jobs) {
-        if ((job.turn & sway.turns) == 0) continue;
-        BendPush bend = bend_push(job, wind, now);
+        if ((sway.turns >> job.hand & 1) == 0) continue;
+        Wind in_crown = wind;
+        in_crown.strength *= sway.hands[job.hand].share;
+        BendPush bend = bend_push(job, in_crown, now);
         bend.rest = sway.rest.address, bend.vertices = to.vertices, bend.ways = to.ways;
         bend.fresh = first, bend.mistake = mistake;
         vkCmdPushConstants(cmd, sway.bend_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(bend), &bend);

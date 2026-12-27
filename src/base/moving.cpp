@@ -47,6 +47,10 @@ MovingScene moving_scene(ModelData& data, std::vector<GpuInstance> instances, co
     if (data.travelling_instances > 0) scene.first_traveller = static_cast<uint32_t>(data.instances.size()) - data.travelling_instances;
     for (const NodeData& node : data.nodes) {
         if (node.moving == kNoNode) continue;
+        if (node.reserved) {
+            if (scene.by_hand.empty()) scene.first_by_hand = static_cast<uint32_t>(scene.objects.size());
+            scene.by_hand.emplace_back();
+        }
         scene.objects.push_back({node.moving, node.first_instance - scene.first_instance, data.meshes[node.mesh].primitive_count});
         scene.worlds.push_back(node.world);
     }
@@ -165,8 +169,10 @@ void moving_step(MovingScene& scene, double time, bool cut, int mistake, const s
     bool changed = !scene.started;
     for (size_t i = 0; i < scene.objects.size(); ++i) {
         const MovingObject& object = scene.objects[i];
-        const glm::mat4 before = scene.worlds[i], now = afloat ? afloat(scene.nodes[object.node]) : scene.nodes[object.node];
-        const uint8_t shown = accel_usable(now);
+        MovingScene::ByHand* hand = i - scene.first_by_hand < scene.by_hand.size() ? &scene.by_hand[i - scene.first_by_hand] : nullptr;
+        const glm::mat4 now = hand ? hand->world : afloat ? afloat(scene.nodes[object.node]) : scene.nodes[object.node];
+        const glm::mat4 before = hand && std::exchange(hand->fresh, false) ? now : scene.worlds[i];
+        const uint8_t shown = accel_usable(now) && (!hand || hand->there);
         changed = changed || shown != scene.shown[i] || (shown && now != before);
         scene.shown[i] = shown;
         // What is not shown keeps the last place that could be, so that no

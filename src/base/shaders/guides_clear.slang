@@ -37,27 +37,6 @@ struct ClearPush {
 static const uint kSurfaceMoves = 511,      // what is in the water moves as the surface of the water does
                   kUnbentPast = 512;        // or as if it were seen through air
 
-// book-begin: enters-water
-// Through which point of a level surface one sees a point below it. By Snell's law
-// sin(outside) = n sin(inside), one equation for one number: how far from the eye, along the water, the
-// point is. Newton's way finds it in a few steps from a good guess.
-float3 enters_water(float3 eye, float3 thing, float level, float n)
-{
-    const float high = max(eye.y - level, 1e-3), deep = max(level - thing.y, 1e-4);
-    const float2 across = thing.xz - eye.xz;
-    const float far = length(across);
-    float x = far * high / (high + deep / n);
-    for (uint i = 0; i < 4; ++i) {
-        const float a = x * x + high * high, y = far - x, b = y * y + deep * deep;
-        const float off = x / sqrt(a) - n * y / sqrt(b);
-        const float slope = high * high / (a * sqrt(a)) + n * deep * deep / (b * sqrt(b));
-        x = clamp(x - off / slope, 0, far);
-    }
-    const float2 at = eye.xz + across * (far > 1e-5 ? x / far : 0);
-    return float3(at.x, level, at.y);
-}
-// book-end: enters-water
-
 // book-begin: guides-clear
 [shader("compute")]
 [numthreads(8, 8, 1)]

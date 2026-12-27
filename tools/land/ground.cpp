@@ -38,10 +38,11 @@ struct Grid {
     Grid()
     {
         site_lines(xs, zs);
+        lake_lines(xs, zs);
         for (float z : zs) {
             for (float x : xs) {
                 const float side = std::abs(beside_track({x, z}).across);
-                height.push_back(ground_height({x, z}) - 0.30f * ramp(1.50f, 1.05f, side) * ramp(275, 262, -z));      // the track lies above
+                height.push_back(ground_height({x, z}) - 0.30f * ramp(1.50f, 1.05f, side) * ramp(275, 262, -z) - below_bank({x, z}));      // the track lies above, and the bank of a lake
             }
         }
     }
@@ -134,7 +135,7 @@ float ground_height(vec2 at)
 {
     static const float base = carved_height(kPlace);
     const float small = 0.75f * noise2(at / 31.0f, 0, 0, 51) + 0.22f * noise2(at / 9.0f, 0, 0, 52) + 0.05f * noise2(at / 2.6f, 0, 0, 53);
-    return with_sites(at, carved_height(kPlace + at) - base + small * ramp(500, 250, glm::length(at)));
+    return with_lake(at, with_sites(at, carved_height(kPlace + at) - base + small * ramp(500, 250, glm::length(at))));
 }
 
 // Where the grid is coarse the track lies on it like a low dam, and its ruts are less deep.
@@ -157,6 +158,7 @@ float track_height(vec2 at, const Beside& b)
 
 float mesh_height(vec2 at)
 {
+    if (below_bank(at) > 0) return ground_height(at);            // the finer bank lies there
     const Grid& g = grid();
     const auto cell = [](const std::vector<float>& l, float x) { return static_cast<size_t>(std::clamp<std::ptrdiff_t>(std::ranges::upper_bound(l, x) - l.begin() - 1, 0, static_cast<std::ptrdiff_t>(l.size()) - 2)); };
     const size_t i = cell(g.xs, at.x), j = cell(g.zs, at.y);
@@ -248,13 +250,15 @@ void grounds()
         for (size_t j = 0; j + 1 < g.zs.size(); ++j) {
             for (size_t i = 0; i + 1 < row; ++i) {
                 if (floor[j * row + i] != which) continue;
+                if (too_deep({g.xs[i], g.zs[j]}) && too_deep({g.xs[i + 1], g.zs[j + 1]}) && too_deep({g.xs[i], g.zs[j + 1]}) && too_deep({g.xs[i + 1], g.zs[j]})) continue;
                 const uint32_t a = corner(i, j), b = corner(i, j + 1), c = corner(i + 1, j + 1), d = corner(i + 1, j);
                 m.indices.insert(m.indices.end(), {a, b, c, a, c, d});
             }
         }
         parts.push_back({floors[which].material, std::move(m)});
     }
-    file().object("ground", parts);
+    g_ground_mesh = file().mesh("ground", parts);
+    file().node("ground", g_ground_mesh, mat4(1));
 }
 
 namespace {

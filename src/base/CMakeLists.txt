@@ -13,6 +13,10 @@ add_library(vkplay_base STATIC
     camera.cpp
     clouds.cpp
     camera_path.cpp
+    arrival.cpp
+    beside.cpp
+    comings.cpp
+    comings_plan.cpp
     compact_triangles.cpp
     compute.cpp
     compute_images.cpp
@@ -40,6 +44,9 @@ add_library(vkplay_base STATIC
     gltf_skins.cpp
     gpu.cpp
     gpu_timers.cpp
+    growing.cpp
+    growth.cpp
+    growth_map.cpp
     guides.cpp
     hdr_readback.cpp
     headless.cpp
@@ -48,9 +55,11 @@ add_library(vkplay_base STATIC
     light_list.cpp
     local_tone.cpp
     load_warnings.cpp
+    frame_stamps.cpp
     log.cpp
     mesh_data.cpp
     mesh_gpu.cpp
+    meshes.cpp
     model.cpp
     model_copies.cpp
     world_file.cpp
@@ -77,6 +86,7 @@ add_library(vkplay_base STATIC
     rain.cpp
     rain_map.cpp
     ages.cpp
+    room.cpp
     roundness.cpp find_rise.cpp
     drips.cpp
     pane_drops.cpp
@@ -92,7 +102,7 @@ add_library(vkplay_base STATIC
     selftest.cpp
     shader.cpp
     shader_stats.cpp
-    steam.cpp water.cpp
+    steam.cpp water.cpp wind_waves.cpp lake.cpp
     swapchain.cpp
     taa.cpp
     texture_bake.cpp
@@ -278,6 +288,13 @@ add_executable(test_roundness tests/test_roundness.cpp)
 target_link_libraries(test_roundness PRIVATE vkplay_base)
 vkplay_shader_on_cpu(test_roundness tests/roundness_probe.slang ask_rise ask_mark)
 add_test(NAME roundness_on_cpu COMMAND test_roundness)
+add_executable(test_skipped_passes tests/test_skipped_passes.cpp)
+target_link_libraries(test_skipped_passes PRIVATE vkplay_base)
+add_test(NAME skipped_passes COMMAND test_skipped_passes)
+add_executable(test_spread tests/test_spread.cpp)
+target_link_libraries(test_spread PRIVATE vkplay_base)
+vkplay_shader_on_cpu(test_spread tests/spread_probe.slang ask_spread ask_shine)
+add_test(NAME spread_on_cpu COMMAND test_spread)
 
 add_executable(test_drips tests/test_drips.cpp)
 target_link_libraries(test_drips PRIVATE vkplay_base)
@@ -299,6 +316,7 @@ add_executable(test_sway tests/test_sway.cpp)
 target_link_libraries(test_sway PRIVATE vkplay_base)
 vkplay_shader_on_cpu(test_sway shaders/sway.slang cs_lean)
 vkplay_shader_on_cpu(test_sway shaders/bend.slang cs_bend)
+vkplay_shader_on_cpu(test_sway tests/ways_probe.slang cs_ways_probe)
 add_test(NAME sway COMMAND test_sway ${TEST_OUT}/runs/sway)
 
 add_executable(test_model_places tests/test_model_places.cpp)
@@ -309,9 +327,21 @@ add_executable(test_world_file tests/test_world_file.cpp)
 target_link_libraries(test_world_file PRIVATE vkplay_base)
 add_test(NAME world_file COMMAND test_world_file ${CMAKE_CURRENT_BINARY_DIR}/world_file_test)
 
+add_executable(test_growth tests/test_growth.cpp)
+target_link_libraries(test_growth PRIVATE vkplay_base)
+add_test(NAME growth COMMAND test_growth)
+
 add_executable(test_texture_wishes tests/test_texture_wishes.cpp)
 target_link_libraries(test_texture_wishes PRIVATE vkplay_base)
 add_test(NAME texture_wishes COMMAND test_texture_wishes)
+
+add_executable(test_comings tests/test_comings.cpp)
+target_link_libraries(test_comings PRIVATE vkplay_base)
+add_test(NAME comings COMMAND test_comings)
+
+add_executable(test_arrival tests/test_arrival.cpp)
+target_link_libraries(test_arrival PRIVATE vkplay_base)
+add_test(NAME arrival COMMAND test_arrival ${CMAKE_SOURCE_DIR}/assets/models/yard/yard.gltf ${CMAKE_SOURCE_DIR}/assets/models/reference/round.gltf)
 
 add_executable(test_texture_stream tests/test_texture_stream.cpp)
 target_link_libraries(test_texture_stream PRIVATE vkplay_base)
@@ -339,7 +369,7 @@ vkplay_compile_shaders(base_shaders shaders/first.slang shaders/tonemap.slang sh
     shaders/taa.slang shaders/guides.slang shaders/find_rise.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
     shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/local_tone.slang shaders/fog.slang shaders/steam.slang shaders/rain.slang shaders/rings_after.slang shaders/pane_drops.slang
     shaders/skin.slang shaders/sway.slang shaders/bend.slang shaders/moving_shadows.slang shaders/particles.slang shaders/flames_shared.slang shaders/day_sky.slang shaders/clouds.slang
-    shaders/water_light.slang shaders/clear_paths.slang shaders/guides_clear.slang shaders/world_rays.slang shaders/free_cells.slang shaders/free_light.slang shaders/beams.slang)
+    shaders/water_light.slang shaders/wind_waves.slang shaders/lake_paths.slang shaders/lake_after.slang shaders/lake_around.slang shaders/clear_paths.slang shaders/guides_clear.slang shaders/world_rays.slang shaders/free_cells.slang shaders/free_light.slang shaders/beams.slang)
 add_dependencies(vkplay_base base_shaders)
 
 # GPU tests: no window, but a GPU and the validation layers.
@@ -370,7 +400,7 @@ endforeach()
 
 # ---- Between the scene and the eye, and the sky of the day ---------------------
 # On the CPU first; the GPU is then compared with it.
-foreach(test bloom auto_exposure local_tone day_sky)
+foreach(test bloom auto_exposure local_tone day_sky wind_waves)
     add_executable(test_${test} tests/test_${test}.cpp)
     target_link_libraries(test_${test} PRIVATE vkplay_base)
     add_dependencies(test_${test} base_shaders)

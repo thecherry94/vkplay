@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Opens one of our own scenes in a window: the same as show.ps1, with the same
 # words and settings (the test show_scripts_agree compares them). Runs inside
-# the container; from outside: scripts/dev.sh show [dry|dusk|flight|still|court|court-dusk|town|town-day|land|world]
+# the container; from outside: scripts/dev.sh show [dry|dusk|flight|still|court|court-dusk|town|town-day|land|lake|world]
 # One walks there (W A S D, Shift runs, Space jumps, C kneels); F switches to flying, L is a torch.
 set -eu
 cd "$(dirname "$0")/.."
 
 scene=lane
-case "${1:-}" in lane | dry | dusk | flight | still | court | court-dusk | town | town-day | land | world) scene=$1; shift ;; esac
+case "${1:-}" in lane | dry | dusk | flight | still | court | court-dusk | town | town-day | land | lake | world) scene=$1; shift ;; esac
 
 # The person of the lane is made on this computer, out of the lane's files. Once those have changed he no longer fits them, and his
 # file cannot be loaded. The scene starts without him then.
@@ -23,11 +23,10 @@ fits() {
     done
 }
 
-# One path per pixel, cleaned up and enlarged by Ray Reconstruction from a quarter of the pixels (quality=3): in a
-# blind test nobody could tell it from quality=1, and it takes two thirds of the time. Without
-# DLSS the program takes our own denoiser and says so.
+# One path per pixel, cleaned up and enlarged by Ray Reconstruction from 960x540 pixels, whatever the screen: a quarter of 1920x1080, a seventh of
+# 2560x1440. In blind tests nobody could tell either from more. Without DLSS the program takes our own denoiser and says so.
 # Areas come closer to each other by 0.4 at the most, by night by 0.5: the usual curve takes the more colour out of a lamp the brighter it is shown.
-options=(--set renderer=2 --set upscaler=3 --set quality=3 --set local_tone=0.4 --size 1920x1080 --on-foot)
+options=(--set renderer=2 --set upscaler=3 --set render_lines=540 --set shine_spread=1 --set local_tone=0.4 --size 1920x1080 --on-foot)
 if [ "$scene" = court ] || [ "$scene" = court-dusk ]; then
     options+=(--model assets/models/showcase/showcase_leaves.gltf --camera 4.2,1.65,3.75,50,-3 --set bloom=0.05 --set particles=1)
     # At dusk the fire is the light of the court. The hour stands still.
@@ -44,6 +43,13 @@ elif [ "$scene" = land ]; then
     options+=(--model "$folder/land.gltf" --flight "$folder/walk.txt" --set time_of_day=15.5 --set day_of_year=170 --set day_speed=0
         --set clouds=0.3 --set haze=0.2 --set cloud_shadows=1 --set wind=1 --set exposure=1 --set auto_exposure=1
         --set steam=1 --set people=1)     # smoke from two chimneys, and two cats
+elif [ "$scene" = lake ]; then
+    # The same land with a lake in its valley: a walk along the shore. Made here as well.
+    folder=assets/made/lake
+    build/linux-release/make_land lake "$folder"
+    options+=(--model "$folder/land.gltf" --flight "$folder/walk.txt" --set time_of_day=15.5 --set day_of_year=170 --set day_speed=0
+        --set clouds=0.3 --set haze=0.2 --set cloud_shadows=1 --set wind=1 --set exposure=1 --set auto_exposure=1
+        --set steam=1 --set people=1)
 elif [ "$scene" = world ]; then
     # Three quarters of the town in the open land, each a file of its own: at the end of a street one looks out, and walks into the meadow. Made here as well.
     folder=assets/made/world

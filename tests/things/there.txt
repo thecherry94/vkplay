@@ -1,0 +1,10 @@
+# What arrives.txt brings, here from the scene itself.
+run rests 2 drum
+run rests 2 stool
+run rests 2 bicycle
+run rests 2 cat
+at 0 a comes drum -0.55 0.02 2.3 20 0.4
+at 0 b comes drum 0.45 0.02 1.6 20
+at 0 c comes stool 0.9 0.02 0.4 75 1.5
+at 0 d comes bicycle -0.3 0.02 0.5 65
+at 0 e comes cat 0.45 0.44 1.6 200

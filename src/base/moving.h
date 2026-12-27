@@ -72,6 +72,14 @@ struct MovingScene {
     GoingRound going;                      // and who goes round him
     // book-end: moving-skins
 
+    // Places for things that somebody moves while the scene runs (comings.h): `by_hand` of `objects`, from this one on.
+    struct ByHand {
+        glm::mat4 world = glm::mat4(1.0f);
+        bool there = false, fresh = false;  // fresh: it appears in this frame, and has come from nowhere
+    };
+    std::vector<ByHand> by_hand;
+    uint32_t first_by_hand = 0;
+
     // The last frame moving_step was called for.
     std::vector<glm::mat4> worlds;         // per object
     std::vector<uint8_t> shown;            // per object; 0: it cannot be drawn, see moving_step
@@ -147,7 +155,7 @@ struct WaysRef {
     VkDeviceAddress first_way = 0;         // uint32_t per instance from first_moving on: where its vertices begin in `bent`
     uint32_t first_moving = UINT32_MAX;    // instances from this one on sway or move
     uint32_t first_traveller = UINT32_MAX; // and those from this one on leave their place
-    uint32_t turns = 0;                    // whose turn it was to be bent by the wind (Sway::turns)
+    uint32_t turns = 0;                    // which hands the wind has bent in this frame (Sway::turns)
     uint32_t unused = 0;
 };
 // Where `movement` lies in Model::instances, in bytes: first of those that sway, then of those that move.

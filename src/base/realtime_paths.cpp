@@ -14,18 +14,12 @@
 #include <cstddef>
 #include <cstring>
 #include <format>
+#include <utility>
 
 namespace {
 
 static_assert(offsetof(RealtimeFrame, options) == sizeof(PathFrame) && sizeof(PathFrame) % 16 == 0 &&
               sizeof(RealtimeFrame) == sizeof(PathFrame) + 32 + sizeof(WaysRef));
-
-// Must match PathsPush in shaders/realtime_paths.slang.
-struct PathsPush {
-    VkDeviceAddress frame;
-    uint32_t first_row, row_count;
-    uint32_t first_column = 0, column_count = 0;
-};
 
 // PathCounters in shaders/pathtrace.slang.
 struct Counters {
@@ -398,6 +392,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     paths.soft_mirrors = s.mirrors && s.mirror_blur > 0;
     buffer_write(gpu, paths.frames[slot], &data, sizeof(data));
     buffer_write(gpu, paths.sheets[slot], &scene.pane_sheets, sizeof(scene.pane_sheets));
+    paths.traced = true;
 
     // The previous frame's passes must have finished with the images.
     if (paths.fresh) {
@@ -549,6 +544,7 @@ const GpuImage* realtime_lay_over(RealtimePaths& paths, VkCommandBuffer cmd, uin
 bool realtime_compose(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, uint32_t slot, const GBuffer& gbuffer,
                       const GpuImage& hdr, const FilteredLight& light, uint32_t view, bool add_up)
 {
+    if (!std::exchange(paths.traced, false)) return true;       // nothing to put together
     const VkExtent2D extent = hdr.extent;
     if (!paths.sum.image) {
         // The descriptor must name something even while nothing is added up.

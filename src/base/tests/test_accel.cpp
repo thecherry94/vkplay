@@ -584,10 +584,10 @@ void check_moving(Gpu& gpu, const ModelData& data)
     MovingScene scene = moving_scene(own, loaded.model.moving, loaded.model.draws);
     CHECK(loaded.accel.tlas == VK_NULL_HANDLE && !scene.objects.empty() && moving_create(gpu, scene, loaded.model, buffers));
     // 1 s: the flipper has no width; from then on it is its own mirror image.
-    // The slots take turns. Built anew are both at first, the one that sees the
-    // flipper go and come, and the other after two refits.
+    // The slots take turns. Built anew are both at first, and then after two
+    // refits. The flipper goes and comes by a refit: it is parked meanwhile.
     const double moments[] = {0, 0.37, 1, 1.7, 2.9, 2.9, 3.5, 3.9};
-    const uint32_t ages[] = {0, 0, 0, 1, 0, 2, 1, 0};
+    const uint32_t ages[] = {0, 0, 1, 1, 2, 2, 0, 0};
     uint32_t frame = 0;
     size_t hidden = 0, mirrored = 0;
     for (const double time : moments) {

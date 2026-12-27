@@ -64,17 +64,22 @@ std::string fast_text(uint32_t features)
     return text.empty() ? "off" : text;
 }
 
-void fast_triangles_create(Gpu& gpu, const CompactTriangles& compact, FastTriangles& out)
+void fast_triangles_create(Gpu& gpu, const CompactTriangles& compact, FastTriangles& out, uint32_t room)
 {
     if (compact.triangles.empty()) return;
     const VkBufferUsageFlags usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
     const VkDeviceSize bytes = compact.triangles.size() * sizeof(CompactTriangle);
-    if (!buffer_create_with_data(gpu, usage, compact.triangles.data(), bytes, out.triangles) ||
+    if (compact.triangles.size() + room > kMaxCompactTriangles) {
+        log_warn("no room for {} triangles that may arrive beside {} in one piece, going on without the table", room, compact.triangles.size());
+        return;
+    }
+    if (!buffer_create_with_data(gpu, usage, compact.triangles.data(), bytes, out.triangles, room * sizeof(CompactTriangle)) ||
         !buffer_create_with_data(gpu, usage, compact.first.data(), compact.first.size() * sizeof(uint32_t), out.first)) {
         log_warn("no room for the triangles in one piece ({:.1f} MiB), going on without", static_cast<double>(bytes) / (1024.0 * 1024.0));
         fast_triangles_destroy(gpu, out);
         return;
     }
+    out.first_free = static_cast<uint32_t>(compact.triangles.size());
     out.placed = compact.placed;
     out.bent = compact.bent;
     log_info("{} triangles in one piece each, {:.1f} MiB", compact.triangles.size(), static_cast<double>(bytes) / (1024.0 * 1024.0));

@@ -47,6 +47,7 @@ copies                      1        1        1        1        1        1      
 share_triangles             0        0        0        0        0        0        0        1        1        2        4        4        4        4        4        4        4
 stream                      0        0        0        0        0        0        0        1        1        2        3        3        3        3        3        3        3
 texture_memory             16       16       16       16       16       16       16       16       16       16       16       30      300     2000     8192     8192     8192
+blades_bend               yes      yes      yes      yes      yes       no      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes
 round                     yes      yes      yes      yes      yes       no      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes
 compress_textures         yes      yes      yes      yes      yes       no      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes
 impatient                 yes      yes      yes      yes      yes       no      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes
@@ -74,7 +75,7 @@ cloud_shadows             yes      yes      yes      yes      yes       no      
 cloud_wind                nan     -inf   -1e+10     -2.5     -0.5        0      0.3        1      1.7      2.5        7       30      300     2000    1e+06    1e+10      inf
 cloud_wind_from           nan     -inf   -1e+10     -2.5     -0.5        0      0.3        1      1.7      2.5        7       30      300     2000    1e+06    1e+10      inf
 cloud_height              nan     -inf   -1e+10     -2.5     -0.5        0      0.3        1      1.7      2.5        7       30      300     2000    1e+06    1e+10      inf
-break                       0        0        0        0        0        0        0        1        1        2        7       30      300     1000     1000     1000     1000
+break                       0        0        0        0        0        0        0        1        1        2        7       30      300     1029     1029     1029     1029
 renderer                    0        0        0        0        0        0        0        1        1        2        2        2        2        2        2        2        2
 bounces                     1        1        1        1        1        1        1        1        1        2        7       16       16       16       16       16       16
 samples                     0        0        0        0        0        0        0        1        1        2        7       30      300     2000  1000000  1048576  1048576
@@ -87,8 +88,10 @@ light_candidates            1        1        1        1        1        1      
 sweep                     yes      yes      yes      yes      yes       no      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes
 furnace                   yes      yes      yes      yes      yes       no      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes      yes
 upscaler                    0        0        0        0        0        0        0        1        1        2        3        3        3        3        3        3        3
+shine_spread                0        0        0        0        0        0      0.3        1      1.7        2        2        2        2        2        2        2        2
 reflections                 0        0        0        0        0        0        0        1        1        2        2        2        2        2        2        2        2
 quality                     0        0        0        0        0        0        0        1        1        2        4        4        4        4        4        4        4
+render_lines                0        0        0        0        0        0        0        1        1        2        7       30      300     2000     4320     4320     4320
 scale                    0.25     0.25     0.25     0.25     0.25     0.25      0.3        1        1        1        1        1        1        1        1        1        1
 mip_bias                   -8       -8       -8     -2.5     -0.5        0      0.3        1      1.7      2.5        7        8        8        8        8        8        8
 rt_bounces                  1        1        1        1        1        1        1        1        1        2        7       16       16       16       16       16       16

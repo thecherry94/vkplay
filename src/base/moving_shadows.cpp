@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -184,6 +185,7 @@ void moving_shadows_find(Gpu& gpu, MovingShadows& s, VkCommandBuffer cmd, uint32
     gpu_timer_end(timers, cmd, timer);
 
     s.newest = 1 - s.newest;
+    s.found = true;
     s.past = {true, now.frame, now.view};
 }
 // book-end: find
@@ -191,6 +193,7 @@ void moving_shadows_find(Gpu& gpu, MovingShadows& s, VkCommandBuffer cmd, uint32
 void moving_shadows_lay(MovingShadows& s, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer,
                         const GpuImage& picture)
 {
+    if (!std::exchange(s.found, false)) return;
     const uint32_t timer = gpu_timer_begin(timers, cmd, "lay shadows");
     compute_barrier(cmd);
     const VkDescriptorImageInfo between = {.sampler = s.between};

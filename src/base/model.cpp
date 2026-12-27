@@ -87,6 +87,7 @@ std::vector<ModelDraw> model_draws(const ModelData& data)
             .mirrored = is_mirrored(instance.world),
             .pane = data.materials[p.material].pane > 0.0f,
             .clear = data.materials[p.material].clear > 0.0f,
+            .hidden = instance.reserved,
         };
         world_box(instance.world, p.min, p.max, draw.min, draw.max);
         if (const float gives = sways[draws.size()]; gives > 0) {           // room for where the wind takes it
@@ -172,7 +173,7 @@ std::vector<uint32_t> motion_flags(const ModelData& data)
     std::fill(flags.end() - static_cast<ptrdiff_t>(data.skinned.size()), flags.end(), uint32_t{kInstanceBends});
     for (const NodeData& node : data.nodes) {
         const MeshRange& mesh = data.meshes[node.mesh];
-        if (mesh.windy != Windy::No) std::fill_n(flags.begin() + node.first_instance, mesh.primitive_count, uint32_t{kInstanceBends});
+        if (bends(mesh.windy)) std::fill_n(flags.begin() + node.first_instance, mesh.primitive_count, uint32_t{kInstanceBends});
     }
     return flags;
 }
@@ -240,11 +241,13 @@ bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& o
     out.max = glm::vec3(-1e30f);
     out.draws = model_draws(data);
     for (const ModelDraw& draw : out.draws) {
+        if (draw.hidden) continue;
         out.min = glm::min(out.min, draw.min);
         out.max = glm::max(out.max, draw.max);
     }
     const std::vector<uint32_t> flags = motion_flags(data);
     for (size_t i = 0; i < data.instances.size(); ++i) instances.push_back(gpu_instance(data, packed, data.instances[i], flags[i]));
+    for (size_t i = 0; i < instances.size(); ++i) if (data.instances[i].reserved) out.reserved.push_back(instances[i]);
     const auto packed_at = Clock::now();
 
     // book-begin: upload
@@ -283,12 +286,20 @@ bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& o
     }
     const VkBufferUsageFlags shader = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
     const VkBufferUsageFlags geometry = shader | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
-    const auto upload = [&](const auto& items, VkBufferUsageFlags usage, GpuBuffer& buffer) {
-        return upload_buffer(uploader, usage, {reinterpret_cast<const uint8_t*>(items.data()), items.size() * sizeof(items[0])}, buffer);
+    const auto upload = [&](const auto& items, VkBufferUsageFlags usage, GpuBuffer& buffer, uint64_t room = 0) {
+        return upload_buffer(uploader, usage, {reinterpret_cast<const uint8_t*>(items.data()), items.size() * sizeof(items[0])}, buffer, room * sizeof(items[0]));
     };
-    ok = ok && upload(packed.words, geometry, out.vertices) &&
-         upload(data.indices, geometry | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, out.indices) &&
-         upload(materials, shader, out.materials) && upload(instances, shader, out.instances) &&
+    // Room behind what is there. A vertex is found at three times its number, whatever lies before it.
+    const auto first_vertex = static_cast<uint32_t>((packed.words.size() + kPositionWords - 1) / kPositionWords);
+    out.first_free = {.vertices = first_vertex, .attributes = (first_vertex + data.room.vertices) * kPositionWords, .indices = static_cast<uint32_t>(data.indices.size()), .materials = static_cast<uint32_t>(materials.size())};
+    const uint64_t more_words = data.room.vertices > 0 ? uint64_t{out.first_free.attributes} + data.room.attributes - packed.words.size() : 0;
+    if (ok && more_words + packed.words.size() > UINT32_MAX) {
+        log_error("the model is not uploaded: too much room is wanted for vertices");
+        ok = false;
+    }
+    ok = ok && upload(packed.words, geometry, out.vertices, more_words) &&
+         upload(data.indices, geometry | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, out.indices, data.room.indices) &&
+         upload(materials, shader, out.materials, data.room.materials) && upload(instances, shader, out.instances) &&
          (rest.empty() || upload(rest, shader, out.rest));
     ok = uploader_finish(uploader) && ok;   // in any case
     // book-end: upload

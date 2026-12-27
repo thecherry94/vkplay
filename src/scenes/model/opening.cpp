@@ -4,7 +4,9 @@
 
 #include "base/accel.h"
 #include "base/assets.h"
+#include "base/growing.h"
 #include "base/log.h"
+#include "base/platform.h"
 #include "base/model.h"
 #include "base/model_copies.h"
 #include "base/people.h"
@@ -45,7 +47,8 @@ bool opening_read(Opening& opening, const Gpu& gpu, const WorldFile& world, cons
                                       .impatient = settings.impatient.value_or(interactive), .coarse = opening.streams ? 64u : 0u};
     std::future<PeopleRead> others;
     if (settings.people) others = std::async(std::launch::async, people_read, file, pictures);
-    if (world.models.empty() ? !model_load(file, opening.data, pictures, settings.animation) : !world_load(world, opening.data, pictures, settings.animation)) return false;
+    if (world.models.empty() ? !model_load(file, opening.data, pictures, settings.animation) : !world_load(world, opening.data, pictures, settings.animation, settings.grow)) return false;
+    if (world.models.empty() && settings.grow) growth_read(file, opening.data);
     if (settings.people) people_join(opening.data, others.get(), settings.rain > 0.0f, mistake);    // damaged: it has said so, and nobody is there
     if (opening.streams && settings.stream == kStreamIfLarge && textures_as_a_whole(opening.data) <= kWorthStreaming) {
         opening.streams = false;
@@ -55,7 +58,25 @@ bool opening_read(Opening& opening, const Gpu& gpu, const WorldFile& world, cons
     if (!model_copies(opening.data, settings.copies, mistake)) return false;
     opening.laps.lap("copies");
     if (!settings.round) for (Primitive& p : opening.data.primitives) p.rise = 0.0f;
+    if (settings.blades_bend) for (MeshRange& mesh : opening.data.meshes) if (mesh.windy == Windy::Grass) mesh.windy = Windy::Blades;
     return true;
+}
+
+bool opening_things(Opening& opening, const std::filesystem::path& script)
+{
+    std::vector<uint8_t> text;
+    std::string problem;
+    std::vector<ComingWish> wishes;
+    if (!script.empty()) {
+        problem = read_file(script, text) ? things_read({reinterpret_cast<const char*>(text.data()), text.size()}, opening.things) : "it cannot be read";
+        if (problem.empty() && !things_wishes(opening.things, opening.data, wishes, opening.thing_meshes)) return false;
+    }
+    for (ComingWish& wish : growth_wishes(opening.data)) wishes.push_back(std::move(wish));
+    if (problem.empty() && wishes.empty() && !opening.things.room) return true;
+    if (problem.empty()) problem = comings_reserve(opening.data, wishes);
+    if (problem.empty() && opening.things.room) problem = meshes_reserve(opening.data, *opening.things.room);
+    if (!problem.empty()) log_error("things: '{}': {}", path_text(script), problem);
+    return problem.empty();
 }
 
 // book-begin: beside

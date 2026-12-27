@@ -5,6 +5,7 @@
 #include "base/camera.h"
 #include "base/camera_path.h"
 #include "base/display_image.h"
+#include "base/frame_stamps.h"
 #include "base/gpu.h"
 #include "base/headless.h"
 #include "base/image_io.h"
@@ -48,6 +49,8 @@ struct App {
     Gpu& gpu;
     Scene& scene;
     GLFWwindow* window = nullptr;
+    int windowed[4] = {};        // x, y, width and height of the window, while it has all of the screen
+    double refresh_ms = 0;       // between two pictures of its screen; 0: to be asked, which takes time, so only after it has moved
     VkSurfaceKHR surface = VK_NULL_HANDLE;
     Presenter presenter;
     DisplayImage display;
@@ -104,12 +107,64 @@ void set_on_foot(App& app, bool on_foot)
     if (on_foot) app.walker = walker_begin(app.camera);
 }
 
+// book-begin: fullscreen
+// The screen a window is on. Wayland does not tell a program where its window is: then the one that shows the most pictures a second.
+GLFWmonitor* screen_of(GLFWwindow* window)
+{
+    if (GLFWmonitor* all_of_it = glfwGetWindowMonitor(window)) return all_of_it;
+    int x = 0, y = 0, width = 0, height = 0, count = 0;
+    const bool knows = glfwGetPlatform() != GLFW_PLATFORM_WAYLAND;
+    if (knows) glfwGetWindowPos(window, &x, &y);
+    glfwGetWindowSize(window, &width, &height);
+    GLFWmonitor** screens = glfwGetMonitors(&count);
+    GLFWmonitor* fastest = nullptr;
+    int most = 0;
+    for (int i = 0; i < count; ++i) {
+        const GLFWvidmode* mode = glfwGetVideoMode(screens[i]);
+        if (!mode) continue;
+        int left = 0, top = 0;
+        glfwGetMonitorPos(screens[i], &left, &top);
+        const int across = x + width / 2 - left, down = y + height / 2 - top;       // the middle of the window decides
+        if (knows && across >= 0 && across < mode->width && down >= 0 && down < mode->height) return screens[i];
+        if (!fastest || mode->refreshRate > most) fastest = screens[i], most = mode->refreshRate;
+    }
+    return fastest;
+}
+
+int refresh_rate(GLFWwindow* window)
+{
+    GLFWmonitor* screen = screen_of(window);
+    const GLFWvidmode* mode = screen ? glfwGetVideoMode(screen) : nullptr;
+    return mode && mode->refreshRate > 0 ? mode->refreshRate : 60;
+}
+
+// All of the screen, in the mode it has: no other program notices. The swapchain follows, as it does with any other size.
+void set_fullscreen(App& app, bool on)
+{
+    if (on == (glfwGetWindowMonitor(app.window) != nullptr)) return;
+    app.refresh_ms = 0;
+    auto& [x, y, width, height] = app.windowed;
+    if (!on) {
+        glfwSetWindowMonitor(app.window, nullptr, x, y, width, height, GLFW_DONT_CARE);
+        return;
+    }
+    GLFWmonitor* screen = screen_of(app.window);
+    const GLFWvidmode* mode = screen ? glfwGetVideoMode(screen) : nullptr;
+    if (!mode) return log_warn("no screen to fill");
+    if (glfwGetPlatform() != GLFW_PLATFORM_WAYLAND) glfwGetWindowPos(app.window, &x, &y);
+    glfwGetWindowSize(app.window, &width, &height);
+    glfwSetWindowMonitor(app.window, screen, 0, 0, mode->width, mode->height, mode->refreshRate);
+    log_info("full screen: {}x{} at {} Hz", mode->width, mode->height, mode->refreshRate);
+}
+// book-end: fullscreen
+
 void on_key(GLFWwindow* window, int key, int, int action, int)
 {
     if (action != GLFW_PRESS) return;
     App& app = *static_cast<App*>(glfwGetWindowUserPointer(window));
     if (key == GLFW_KEY_ESCAPE) glfwSetWindowShouldClose(window, GLFW_TRUE);
     if (key == GLFW_KEY_F1) app.ui.visible = !app.ui.visible;
+    if (key == GLFW_KEY_F11) set_fullscreen(app, glfwGetWindowMonitor(window) == nullptr);
     if (key == GLFW_KEY_F && !ui_wants_keyboard(app.ui)) set_on_foot(app, !app.on_foot);
     // GLFW's numbers for letters are those of ASCII.
     if (key >= GLFW_KEY_A && key <= GLFW_KEY_Z && std::string_view("WASDEQCF").find(static_cast<char>(key)) == std::string_view::npos && !ui_wants_keyboard(app.ui)) app.scene.pressed(static_cast<char>(key));
@@ -119,6 +174,8 @@ void on_mouse_move(GLFWwindow* window, double, double)
 {
     ++static_cast<App*>(glfwGetWindowUserPointer(window))->mouse_events;
 }
+
+void on_window_move(GLFWwindow* window, int, int) { static_cast<App*>(glfwGetWindowUserPointer(window))->refresh_ms = 0; }
 
 void on_scroll(GLFWwindow* window, double, double y)
 {
@@ -179,6 +236,7 @@ FlyInput read_fly_input(App& app)
 bool create_window(App& app)
 {
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);   // no OpenGL context
+    glfwWindowHint(GLFW_AUTO_ICONIFY, GLFW_FALSE);  // whoever clicks on another screen still wants to see this one
     const std::string title = "vkplay - " + app.gpu.name;
     app.window = glfwCreateWindow(static_cast<int>(app.options.width), static_cast<int>(app.options.height),
                                   title.c_str(), nullptr, nullptr);
@@ -192,6 +250,8 @@ bool create_window(App& app)
     glfwSetKeyCallback(app.window, on_key);
     glfwSetScrollCallback(app.window, on_scroll);
     glfwSetCursorPosCallback(app.window, on_mouse_move);
+    glfwSetWindowPosCallback(app.window, on_window_move);
+    if (app.options.fullscreen) set_fullscreen(app, true);
 
     if (glfwCreateWindowSurface(app.gpu.instance, app.window, nullptr, &app.surface) != VK_SUCCESS) {
         log_error("cannot create the window surface");
@@ -246,6 +306,7 @@ bool resize_scene(App& app)
     if (size.width == app.scene_size.width && size.height == app.scene_size.height) return true;
     vkDeviceWaitIdle(app.gpu.device);
     app.scene_size = size;
+    log_info("drawing {}x{}", size.width, size.height);
     return app.scene.resize(app.gpu, size);
 }
 
@@ -547,13 +608,16 @@ bool run_benchmark(App& app)
         if (index > Benchmark::kWarmupFrames) benchmark.clock.push_back(std::chrono::duration<double, std::milli>(begin - last).count());
         last = begin;
         if (gpu_timers_begin_frame(app.timers, cmd, slot)) benchmark_add(benchmark, app.timers.results);
+        frame_stamp("reading the card's times");
         follow_path(app, slot, index);
         const bool ui_on = prepare_ui(app, dt);
         record_frame(app, cmd, slot, index, dt, ui_on);
         app.scene_time += dt;
         if (index >= Benchmark::kWarmupFrames) at_work += Clock::now() - begin;
         vmaSetCurrentFrameIndex(app.gpu.allocator, static_cast<uint32_t>(index));       // or it would remember older numbers for a while
+        frame_stamp("recording");
         benchmark.memory.push_back(static_cast<double>(gpu_memory(app.gpu).taken) / (1024.0 * 1024.0));
+        frame_stamp("asking for the card's memory");
     });
     if (!ok || app.failed) return false;
     const std::chrono::duration<double, std::milli> elapsed = Clock::now() - start;
@@ -587,12 +651,10 @@ bool report_pace(App& app, const std::vector<double>& starts)
     const Summary s = summarize(gaps);
     size_t late = 0;
     for (double gap : gaps) late += gap > s.median * 1.5 + 0.5;
-    GLFWmonitor* monitor = glfwGetPrimaryMonitor();
-    const GLFWvidmode* mode = monitor ? glfwGetVideoMode(monitor) : nullptr;
     const Swapchain& sc = app.presenter.swapchain;
-    log_info("pace: {:.1f} frames per second on a {} Hz primary screen, {}x{}, present mode {}, {} images",
+    log_info("pace: {:.1f} frames per second on a {} Hz screen, {}x{}{}, present mode {}, {} images",
              1000.0 * static_cast<double>(gaps.size()) / ((starts.back() - starts.front()) * 1000.0),
-             mode ? mode->refreshRate : 0, sc.extent.width, sc.extent.height,
+             refresh_rate(app.window), sc.extent.width, sc.extent.height, glfwGetWindowMonitor(app.window) ? " (all of it)" : "",
              sc.mode == VK_PRESENT_MODE_MAILBOX_KHR     ? "mailbox"
              : sc.mode == VK_PRESENT_MODE_IMMEDIATE_KHR ? "immediate"
                                                         : "fifo",
@@ -643,11 +705,11 @@ bool main_loop(App& app)
         // the other way round, a movement would be a whole frame old before
         // anything is drawn with it.
         // While the GPU needs little of the time between two pictures, wait
-        // for the newest one; otherwise let one queue up, or every second
-        // refresh would be missed.
+        // for the newest one; otherwise let one queue up.
         double gpu_ms = 0.0;
         for (const PassTime& pass : app.timers.results) gpu_ms = std::max(gpu_ms, pass.ms);
-        presenter_wait_shown(app.gpu, presenter, gpu_ms < 8.0 ? 0 : 1);
+        if (app.refresh_ms == 0) app.refresh_ms = 1000.0 / refresh_rate(app.window);
+        presenter_wait_shown(app.gpu, presenter, pictures_in_line(gpu_ms, app.refresh_ms));
         const FrameResult ready = presenter_acquire(app.gpu, presenter);
         if (ready == FrameResult::Failed) return false;
         if (ready == FrameResult::Skipped) continue;
@@ -668,7 +730,7 @@ bool main_loop(App& app)
             FlyInput input = read_fly_input(app);
             const glm::vec2 raw_look = input.look;
             input.look = smooth_look(app.look_smoother, input.look, dt);
-            if (app.options.pace_frames > 0) input = {.look = {40.0f * dt, 0.0f}};   // turns by itself
+            if (app.options.pace_frames > 0) input = {.look = {app.flying ? 0.0f : 40.0f * dt, 0.0f}};   // turns or flies by itself
             move_camera(app, presenter.frame_index, input, dt);
             write_trace(app, now, dt, input, raw_look);
             app.mouse_events = 0;
@@ -762,7 +824,7 @@ bool run_scene(const Options& options, Gpu& gpu, Scene& scene, bool headless, co
                     display_image_create(gpu, {options.width, options.height}, app.display) &&
                     (!want_ui || ui_create(gpu, app.window, !headless, app.ui)) && tell("reading the model") && lap("window") &&
                     apply_settings(app) &&
-                    scene.create(gpu, {.target_format = kDisplayFormat, .assets = app.assets, .textures = options.textures, .model = options.model,
+                    scene.create(gpu, {.target_format = kDisplayFormat, .assets = app.assets, .things = options.things, .textures = options.textures, .model = options.model,
                                        .environment = options.environment, .lamps = options.lamps,
                                        .interactive = !headless && !options.selftest && options.pace_frames == 0, .tell = tell}) && lap("scene") &&
                     place_camera(app) &&

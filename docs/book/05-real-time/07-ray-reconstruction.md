@@ -120,6 +120,27 @@ Super Resolution, and 6.26 ms from 1280x720. NVIDIA's tables name 1.33 ms for an
 of memory. The guide images take 40 bytes per render
 pixel, 20.7 MB at 960x540.
 
+**Which pixels cost?** The larger part of a frame is this network, so we asked what its price depends on. Seventeen pairs of sizes on an RTX 3080 fit one line, at most 0.25 ms off:
+
+    ms = 0.2 + 0.26 · (million pixels shown) + 3.9 · (million pixels rendered)
+
+What comes out is nearly free, what goes in is not. So a large screen is not the trouble, but that people render more for it. A screen of 2560×1440, in ms:
+
+| Rendered | Share of the height | Ray Reconstruction | Whole frame, dry lane at night |
+|---|---|---|---|
+| 1280×720 | 0.5 | 4.82 | 9.33 |
+| 960×540 | 0.375 | 3.08 | 5.67 |
+| 853×480 | 0.333 | 2.69 | 4.88 |
+
+The middle one is no mode of NVIDIA's. Asked which sizes it allows, the library names 1280×720 as the smallest for "performance" and nothing but 853×480 for "ultra performance". It takes the one between them all the same, and the picture is where one expects it: in a
+view of the lane it is 7.6 steps of 255 away from the reference, those of its neighbours 7.0 and 7.9. With `render_lines=540` so many lines are rendered whatever the screen. Since nobody promises that this will go on, a refusal is no disaster: the smallest mode takes over that has at least as many lines. Everything that
+depends on the size has to follow the *true* one: the jitter goes through 57 places instead of 32, and textures are read 1.4 levels finer than their size on the small picture would ask for, and another one finer as in all modes.
+
+{{code: src/base/upscaler.h#set-up}}
+
+What else we tried, all on the same card: older versions of the network (`D` and `E` in NVIDIA's list) save 0.35 ms at most of 4.9, and leave twice as much of an old mirror image. Its sibling without a denoiser, Super Resolution, takes half the time and leaves blotches on every wall when it gets noisy light. And the network
+can be told to work on a part of the picture only: without a sky that fills the upper 40 % it takes 2.97 ms instead of 4.61, with no seam in a still picture. But the size of that part has to stay the same from frame to frame. Rows of nothing but sky are a quarter of the picture on a walk through open land, and none in a town.
+
 ## In our code
 
 What goes in:

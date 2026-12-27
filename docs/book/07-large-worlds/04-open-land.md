@@ -15,12 +15,12 @@ How many? A square metre of meadow has a thousand blades. A lime has a hundred t
 
 ## The idea
 
-**A ray does not mind.** To find what it hits it goes down a [tree of boxes](../03-first-rays/01-acceleration-structures.md), and a thousand times as many triangles make that tree only ten steps deeper. So the number of triangles that stand there hardly matters. What matters is how many are stored: seven and a half million here. They have to fit into memory, and, more than that, into the small fast memory
+**A ray does not mind.** To find what it hits it goes down a [tree of boxes](../03-first-rays/01-acceleration-structures.md), and a thousand times as many triangles make that tree only ten steps deeper. So the number of triangles that stand there hardly matters. What matters is how many are stored: seven million here. They have to fit into memory, and, more than that, into the small fast memory
 close to where rays are calculated.
 
 So everything in this land is a repetition, and the whole art is to choose what is repeated:
 
-1. **Of near things a few pieces, placed often.** 56 different squares of meadow, one metre each, are placed 36,000 times: turned by quarter turns, scaled in height, leaning, following the slope.
+1. **Of near things a few pieces, placed often.** 18 different squares of meadow, one metre each, stand some thousands of times around whoever looks: turned by quarter turns, scaled in height, leaning, following the slope. Which of them stand where is a [chapter of its own](12-what-grows-follows-whoever-walks.md).
 2. **Of far things fewer leaves, but larger ones.** Not other things, not pictures: the same trees.
 3. **How fine something is depends on where people walk,** not on where the camera is. So nothing is ever exchanged while one looks at it.
 
@@ -38,9 +38,9 @@ Eight times the triangles, and a quarter less time.
 
 **How large a square?** Grass that is cut into pieces overlaps at the seams, and where boxes overlap a ray must look into both. So large squares should be faster. They are not: with squares of one metre the paths took 1.51 ms, with eight metres 2.12. All rays read the same few megabytes again and again when little is stored. That outweighs the seams.
 
-**A share of the leaves.** Take a quarter of the leaves away and make the others larger by √(4/3), and just as much light gets through the crown. Robert Cook and others found that in 2007 for a film. At 18, 130 and 480 metres from the track a lime goes from 1.3 million triangles to 203,000, then 53,000, then 11,000. Grass thins out in the same way at 12, 30 and 66 metres. Beyond that a whole piece of wood, 46 metres wide, is one object.
+**A share of the leaves.** Take a quarter of the leaves away and make the others larger by √(4/3), and just as much light gets through the crown. Robert Cook and others found that in 2007 for a film. At 18, 130 and 480 metres from the track a lime goes from 1.3 million triangles to 203,000, then 53,000, then 11,000. Grass thins out in the same way, at 45 and 90 metres from the camera. Beyond that a whole piece of wood, 46 metres wide, is one object.
 
-**A place has more than a position.** 185,000 things are placed. (The card counts 210,000 objects, since a tree is several: its wood, its twigs and its leaves.) As objects of a glTF file, each with its line of text, that would be a file of 45 MB, and slow to read. The extension `EXT_mesh_gpu_instancing` puts them into lists of numbers: position, turn, scale. We add two of our own, which others ignore: how much the ground rises here, along x and z, and how far a plant leans. A square of meadow on a slope is not tilted. It is
+**A place has more than a position.** 97,000 things are placed, and that is without the grass, which comes and goes. (The card counts 125,000 objects, since a tree is several: its wood, its twigs and its leaves.) As objects of a glTF file, each with its line of text, that would be a file of more than 20 MB, and slow to read. The extension `EXT_mesh_gpu_instancing` puts them into lists of numbers: position, turn, scale. We add two of our own, which others ignore: how much the ground rises here, along x and z, and how far a plant leans. A square of meadow on a slope is not tilted. It is
 sheared: its feet go up and down with the ground, and its blades go on standing upright.
 
 **Trees grow.** A crown is a cloud of points that want light. Twigs grow towards the nearest ones, each point that is reached disappears, and so on until none is left (Runions and others 2007). The thickness of a branch follows from what hangs on it. A lime, an oak, a birch and a bush differ in a table of thirty numbers: the shape of the cloud, how far twigs droop, how
@@ -70,7 +70,22 @@ lies *over* a stone, and the shadow in the picture and the relief agree.
 
 **No edge.** The track was a carpet with an edge as one cuts it with scissors. Now its picture ends, left and right, in the same dark soil with the same dead blades as the floor of the meadow, and where the one mesh dips below the other is hidden by grass that hangs over. The edge is still there. One cannot say where.
 
-**Fields.** Beside the track to the hamlet the ground was the picture of the land from above, forty centimetres to a dot: from an aeroplane a field, from a path a green sheet. Now each crop has squares of its own within some forty metres of the way, laid along its rows: wheat 12.5 cm from row to row with an ear on each stalk, hay raked into swaths, stubs of a mown meadow.
+**Fields.** Beside the track to the hamlet the ground was the picture of the land from above, forty centimetres to a dot: from an aeroplane a field, from a path a green sheet. Now each crop has squares of its own, laid along its rows: wheat 12.5 cm from row to row with an ear on each stalk, hay raked into swaths, stubs of a mown meadow.
+
+**How bright is a field?** From afar the land is a picture, and somebody has to say how bright a field is in it. A blade of grass throws back a tenth of the green light and lets another tenth through. A field of such blades is much darker, since most light that gets in among them does not come out again. So we asked our own meadow: the path tracer's shader, on the processor, sends sun and sky at a piece of it and divides what comes back by what a white sheet would send.
+Then we looked for fields that somebody has measured. In per cent of red, green and blue light, as our colours count them, seen from above:
+
+| | ours, blade by blade | measured in the field | the painted land before | and now |
+|---|---|---|---|---|
+| meadow, six kinds | 4–5, 5–6, 2 | 4–6, 6–7, 2–5 (three grasses) | 11, 17, 5 | 5.6, 7.5, 2.8 |
+| lawn | 6, 6, 3 | 6, 6, 2 (one of these grasses) | | 6.1, 7.5, 2.9 |
+| wheat with ears | 4, 5, 2.5 | 4–6, 4–6, 2–3 | 9, 14, 6 | 4.7, 5.6, 2.7 |
+| barley | 8.5, 7, 3.5 | 10, 9, 4 | 24, 24, 11 | 9.7, 8.1, 3.9 |
+| maize | 8, 7, 4 | 9, 7, 3 (taller than ours) | 13, 13, 6 | 8.2, 7.9, 4.1 |
+
+The blades had been nearly right, a little poor in green and blue, and the paint two to three times too bright. It had been mixed by eye, from what one *believes* a meadow looks like. Seen at a low angle a meadow is brighter than from above, by two thirds, and wheat by a third, for then one sees tips in the sun and not the dark between them. Paint knows no such difference, so it got the middle.
+
+{{code: tools/land/growing.cpp#sheet-colours}}
 
 **Bark and leaves.** Ridges of bark are cells of a pattern, three centimetres wide and twenty long, whose borders are as wide in every direction. On the lowest three metres of the lime beside the track the ridges are real as well, or its outline against the sky would be a ruler's. Its leaves have twenty triangles as high as one can reach, eight above that and two further up, so the tree has no more of them than before. Each hangs on a stalk, and
 the stalk on a twig.
@@ -79,7 +94,7 @@ the stalk on a twig.
 
     (as above, with) --camera 8.2,-1.45,-23.5,-80,38
 
-**No scene in Git.** The files have 440 MB. The program that writes it has 7800 lines, nearly half of them for [the hamlet](06-a-hamlet.md), and needs a minute on three cores. So we keep the program, and `make_land fresh` writes the land wherever it is wanted, if it is not there or older than the program. `scripts/show.sh land` does that by itself.
+**No scene in Git.** The files have 440 MB. The program that writes it has 9400 lines, nearly half of them for [the hamlet](06-a-hamlet.md), and needs a minute on three cores. So we keep the program, and `make_land fresh` writes the land wherever it is wanted, if it is not there or older than the program. `scripts/show.sh land` does that by itself.
 
 {{code: tools/land/meadow.cpp#sward}}
 
@@ -87,9 +102,9 @@ the stalk on a twig.
 
 | What | Where |
 |---|---|
-| Which square of meadow stands where | {{code: tools/land/places.cpp#meadow}} |
+| What grows where | {{code: tools/land/growth.cpp#what-grows}} |
 | The shape of the track | {{code: tools/land/ground.cpp#track-height}} |
-| Fields | {{code: tools/land/crops.cpp#fields}} |
+| Rows of corn along a way | {{code: tools/land/crops.cpp#fields}} |
 | Reading lists of places | {{file: src/base/model_places.cpp}} |
 | Reading the meshes side by side | {{code: src/base/gltf_geometry.cpp#complete-all}} |
 
@@ -115,7 +130,9 @@ found nobody stuck or inside of anything (`check_walk`). In deep grass a ray loo
 | the walk, slowest of 900 frames | | 7.4 | |
 
 The slowest frame is that of a cool card. After some minutes under load it slows itself down for moments, and then single frames take up to 10.5. The paths take 0.8 to 3.3 of the time. In the lane, which has 330,000 triangles and not two thousand million, they take 2.8 at `quality=1`; here 1.5 to 5.8. On the card the scene took 1.56 GB; by now it is 1.26 ([Lighter triangles](05-lighter-triangles.md)). All that lies and grows at one's feet, with
-the leaves that turn, costs 0.2 ms more than the land without it. Part of that was paid by the meadow, whose squares have half of the blades from twelve metres on.
+the leaves that turn, costs 0.2 ms more than the land without it.
+
+**Light.** `python3 tools/measure/canopy.py` prints the table above, and compares squares of 4 and 8 metres with those of one: in green, squares of a meadow give back between 0.8 and 1.0 times as much from 20 degrees above the ground, and up to 1.2 times from straight above. The test `land_gives_back_its_light` allows three tenths in each colour.
 
 **Opening.** The first picture comes after 2.3 to 2.4 seconds on a computer that has other work to do, if the shaders have been made before and the files are still in the computer's memory. Reading takes 0.7 of it. The parts of the model are read side by side, which made that step a quarter shorter. Packing and sending everything to the card takes 0.7 as well, putting its triangles into one piece 0.34, building the
 trees of boxes 0.1. Some of that runs side by side. The images the renderer needs for itself take 0.4. The very first time, when 310 MB come from a hard disk, it was 6 seconds.
@@ -129,11 +146,16 @@ trees of boxes 0.1. Some of that runs side by side. The images the renderer need
 It did not end there. In the first pictures with wind, grains hung above the end of their stalk. One suspected the wind, and it was the model again: the last few of each head had been put on a line that went on where the stalk ended. So `check_land` now follows every piece down to the ground, from what it touches to what that touches. Of 111,000 pieces of plants 16,000 hung on nothing: those
 grains, all daisies, which had no calyx, the petals of clover, the seeds of sorrel, and flowers of sage five centimetres above their stalk. Nobody had noticed any of these.
 
-**The right grass in the wrong place.** The fine grass for close looks stood only beside the track. That was the rule: fineness goes by where people walk. But the camera among the flowers stands twelve metres off the track, and it had the coarse grass before its lens. Places where a camera stands count now as well.
+**The right grass in the wrong place.** The fine grass for close looks stood only beside the track. That was the rule: fineness goes by where people walk. But the camera among the flowers stands twelve metres off the track, and it had the coarse grass before its lens. So places where a camera stands counted as well. In the end the camera alone was left, wherever it is: [what grows follows whoever walks](12-what-grows-follows-whoever-walks.md).
 
 **Turf.** Where lush, tall grass met other kinds, it looked as if somebody had laid turf: one step, and everything was a hand's breadth higher and leant the other way. Each square had asked only for its own kind. Now it asks for its neighbour's as well.
 
 **Somebody looked down.** All of the land had been judged from the track, looking along it. A critic who had not built it looked at the ground and wrote: *pebbles are smooth pills, all of one kind; an edge like a carpet's; between the blades a plain green sheet*. The pebbles had been domes in a picture, one formula in two sizes. Each of these had been in view all the time.
+
+**A chessboard from the air.** From sixty metres up the meadow was a pattern of light and dark squares. Those of eight metres were twice as bright as those of one, since they have few blades, and between them one saw the bright picture of the land. On foot nobody had noticed, as one looks along the blades there and not down between them. With bare earth below it was no better, only brown. What was needed was
+a ground as dark as the meadow itself.
+
+**Corn like snow.** Squares of wheat and barley for far looks have a sheet inside, half a metre above the ground, that stands for all the dark leaves in there. It had the material of leaves, and leaves shine. Against the sun it was a mirror: two and a half times as much light as a field gives back, and nearly white. So it was made dull, and with it the leaves above it lost the light that goes *through* them. Now the same field was a dark green slab against the sun. The measurement had said so, in red and in blue: 0.63 of what it should have been. The test asked only for green, and there it was 0.9. Now it asks for all three.
 
 **Mud like stained glass.** Dried mud is drawn with cells around strewn points, and so was the first bark. Both looked like a church window: lines of one width, all closed. In real mud a crack begins where three meet, is widest there and thins out; many never arrive. And in cells that are long and narrow a line that is thin at the sides is thick at the ends, unless one asks how far away the border is in metres and not in cells.
 
@@ -161,10 +183,12 @@ file says so, and nothing has to be found out.
 **1.** They grow by 1/√0.38 = 1.6, by 4.5 and by 13, and are 12, 33 and 96 cm long. That is 7, 3 and 2 pixels. A leaf of a metre would be a joke beside the track, but over there it is smaller on the screen than the leaves in front of it, and nobody who keeps to the track gets closer.
 
 **2.** It finds holes at (−21, −21) and says that 4 square metres are missing. It does not know what was there. A hole is a place without meadow that has some within three metres on all four sides; the edge of the land has not. With `floats` an oak stands 94 cm above the ground, with `blocked` leaves hang where people walk. Such a check is written once
-and looks at all 210 000 objects each time. Nobody would do that by eye.
+and looks at all of it each time. Nobody would do that by eye.
 
 ## Further reading
 
+- David Bowker and others, *Spectral Reflectances of Natural Targets for Use in Remote Sensing Studies*, NASA RP-1139, 1985: 156 curves with their numbers, grass, corn, stubble and soils among them ([here](https://ntrs.nasa.gov/citations/19850022138)). We used numbers 5, 6, 15, 71, 74 and 76
+- Larry Hinzman, Marvin Bauer and Craig Daughtry, *Growth and Reflectance Characteristics of Winter Wheat Canopies*, 1984: the same field from May to July ([here](https://www.lars.purdue.edu/home/references/LTR_111484.pdf)), figure 2
 - Robert Cook, John Halstead, Maxwell Planck and David Ryu, "Stochastic Simplification of Aggregate Detail", 2007: fewer leaves, but larger ones
 - Adam Runions, Brendan Lane and Przemyslaw Prusinkiewicz, "Modeling Trees with a Space Colonization Algorithm", 2007
 - Guillaume Cordonnier and others, "Large Scale Terrain Generation from Tectonic Uplift and Fluvial Erosion", 2016

@@ -27,6 +27,7 @@
 #   VKPLAY_WINDOW=x11        X11 (XWayland) although there is Wayland
 #   VKPLAY_OPTIONS="..."     more options for docker run, such as --cpus 6
 #   JOBS=6                   compile only so many files at a time (memory runs out)
+#   VKPLAY_FRONT=1           before all others in the line for the card (see stand_in_line)
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -179,12 +180,13 @@ heat() { nvidia-smi --query-gpu=clocks_event_reasons_counters.hw_thermal_slowdow
 # First come, first served. With the lock alone, a dozen programs waited, each
 # gave up after ten minutes and began anew behind the others, some for an hour.
 # A ticket is an empty file, named after the time and the process that waits.
+# VKPLAY_FRONT=1 goes before all others: for the one run that a decision waits for, and only if whoever divides the work says so.
 line=${XDG_RUNTIME_DIR:-/tmp}/vkplay-gpu.line
 ticket=
 stand_in_line() {
     local first told=
     mkdir -p "$line"
-    ticket=$line/$(date +%s%N).$$
+    ticket=$line/${VKPLAY_FRONT:+0}$(date +%s%N).$$
     : > "$ticket"
     while [ -e "$ticket" ] && first=$(LC_ALL=C ls "$line" | head -n 1) && [ "$line/$first" != "$ticket" ]; do
         [ -d "/proc/${first##*.}" ] || { rm -f "$line/$first"; continue; }   # killed while it waited

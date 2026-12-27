@@ -18,7 +18,7 @@ struct Push {
 };
 [[vk::push_constant]] ConstantBuffer<Push> push;
 [[vk::binding(0, 0)]] Sampler2D textures[];
-[[vk::constant_id(0)]] const uint shows_age = 0;    // there are things that look used
+[[vk::constant_id(0)]] const uint kinds_of_place = 0;       // 1: there are things that look used, 2: there is a lake
 
 struct VsOut {
     float4 position : SV_Position;
@@ -71,9 +71,9 @@ GBufferTargets surface_of(VsOut i, bool front, bool masked, bool moves = false, 
     t.occlusion = sample(m.textures.w, i.uv);
     t.emissive = sample(m.more.x, i.uv);
     const Seen p = {i.from_camera, i.normal, i.tangent, i.bitangent, i.uv, triangle_normal(i.from_camera), front,
-                    ddx(i.uv), ddy(i.uv), ddx(i.from_camera), ddy(i.from_camera)};
+                    ddx(i.uv), ddy(i.uv), ddx(i.from_camera), ddy(i.from_camera), spread_within(push.frame, i.normal, ddx(i.normal), ddy(i.normal))};
     if (push.frame.rain.wet > 0) t.smooth_around = textures[m.textures.y].SampleLevel(i.uv, level_around(p, m)).g;
-    return visible_surface(push.frame, push.instance, push.number, m, p, t, moves, came, true, shows_age != 0);
+    return visible_surface(push.frame, push.instance, push.number, m, p, t, moves, came, true, (kinds_of_place & 1) != 0, (kinds_of_place & 2) != 0);
 }
 // book-end: drawn-surface
 

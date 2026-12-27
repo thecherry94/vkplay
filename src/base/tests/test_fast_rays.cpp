@@ -141,12 +141,12 @@ void check_compact(const char* name, const ModelData& data)
     for (const auto share : {ShareTriangles::Never, ShareTriangles::Repeated, ShareTriangles::Always}) check_compact(name, data, share);
 }
 
-// The last thing of a scene, taken for grass in the wind.
-ModelData in_the_wind(ModelData data)
+// The last thing of a scene, taken for a tree in the wind, or for grass.
+ModelData in_the_wind(ModelData data, Windy how = Windy::Tree)
 {
     NodeData& last = data.nodes.back();
     data.meshes.push_back(data.meshes[last.mesh]);
-    data.meshes.back().windy = Windy::Grass;
+    data.meshes.back().windy = how;
     last.mesh = static_cast<uint32_t>(data.meshes.size() - 1);
     last.sways = 1;
     data.swaying_instances = data.meshes.back().primitive_count;
@@ -482,6 +482,7 @@ int main(int argc, char** argv)
     check_problems(skins);
     const ModelData windy = in_the_wind(data);
     check_compact("scene in the wind", windy);
+    check_compact("scene with grass", in_the_wind(data, Windy::Grass));
     check_problems(windy);
     check_copies(data);
     check_choice();

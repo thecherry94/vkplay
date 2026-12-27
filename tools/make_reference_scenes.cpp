@@ -48,6 +48,9 @@
 //   water    three strips of ground side by side, like water, a little rougher,
 //            and gold; in white light they show how much they reflect
 //   puddles  wet ground that is water in every second place, a hand wide
+//   pond     a small lake, with stones at its edge and a far shore
+//   far      black water, polished metal beside it, and a dark wall 1.5 km behind both, for the air between them
+//   eyes     smooth dark balls the size of a few pixels, a chrome pipe, and small strong lamps behind the camera: lamps in the balls flash
 // And two environment pictures for the renderer, white.hdr (1 everywhere) and
 // black.hdr.
 //
@@ -107,7 +110,7 @@ struct Look {
     float leaf = 0.0f;                      // this share of the light inside comes out on the far side,
     vec3 leaf_tint = vec3(1.0f);            //   in the base colour times this
     bool bare = false;                      // without a skin that mirrors
-    float age = 0.0f, pale = 0.0f, rust = 0.0f, porosity = 0.0f;     // how used it looks (base/ages.h); porosity is said only with an age
+    float age = 0.0f, pale = 0.0f, rust = 0.0f, porosity = 0.0f;     // how used it looks (base/ages.h)
 };
 
 struct File {
@@ -148,6 +151,7 @@ struct File {
         if (look.emission_texture >= 0) text += std::format(", \"emissiveTexture\": {{\"index\": {}}}", look.emission_texture);
         if (look.masked) text += ", \"alphaMode\": \"MASK\", \"alphaCutoff\": 0.5";
         if (look.age > 0.0f) text += std::format(", \"extras\": {{\"porosity\": {}, \"age\": {}, \"pale\": {}, \"rust\": {}}}", look.porosity, look.age, look.pale, look.rust);
+        else if (look.porosity > 0.0f) text += std::format(", \"extras\": {{\"porosity\": {}}}", look.porosity);
         const float most = std::max({look.emission.r, look.emission.g, look.emission.b});
         if (most > 0.0f) {
             const vec3 e = look.emission / most;
@@ -860,6 +864,22 @@ File make_bottles()
     return f;
 }
 
+// Seen from the origin, along -z. Behind them it is dark, so that a lamp in an eye is the brightest thing there is.
+File make_eyes()
+{
+    File f;
+    f.add(sheet({-1.5f, -0.6f, -2.6f}, {3, 0, 0}, {0, 1.2f, 0}), {.base = vec3(0.05f), .roughness = 0.9f}, "wall");
+    for (int i = 0; i < 27; ++i) {
+        const vec3 at = {-0.96f + 0.24f * float(i % 9), -0.2f + 0.2f * float(i / 9), -2.2f};
+        f.add(ball(at, 0.04f, 2, false, true), {.base = vec3(0.04f), .roughness = 0.06f}, "eye");
+    }
+    f.add(turned({1.2f, -0.5f, -2.2f}, {{0, 0}, {0.04f, 0}, {0.04f, 1}, {0, 1}}, 32), {.base = vec3(0.6f), .metallic = 1.0f, .roughness = 0.1f}, "pipe");
+    for (const vec3 at : {vec3(-1.5f, 1.2f, 0.8f), vec3(-0.4f, 1.6f, 0.3f), vec3(0.7f, 1.1f, 1.0f), vec3(1.6f, 0.5f, 0.2f)}) {
+        f.add(ball(at, 0.03f, 1, false, false), {.base = vec3(0), .emission = {500, 400, 280}}, "lamp");
+    }
+    return f;
+}
+
 // A pool 1.6 x 1 m and 45 cm deep, with squares painted on its ground and a board that shades half of it. Its
 // surface moves as assets/models/pool/water.txt says.
 File make_pool()
@@ -910,6 +930,32 @@ File make_puddles()
     return f;
 }
 
+// A lake as small as it can be: ground that goes down into it, stones at its edge, and a far shore of two colours. Its place is assets/models/pond, beside a water.txt with a wind in it.
+File make_pond()
+{
+    File f;
+    f.add(sheet({-160, 1, 18}, {320, 0, 0}, {0, -12, -216}), {.base = {0.42f, 0.38f, 0.30f}, .porosity = 1.0f}, "ground");
+    // One half is found by rays, the other is so far away (kFarShoreFrom in base/lake.h) that it comes from the panorama.
+    f.add(sheet({-100, -6, -78}, {100, 0, 0}, {0, 20, 0}), {.base = {0.10f, 0.22f, 0.06f}}, "left half of the shore");
+    f.add(sheet({0, -12, -190}, {160, 0, 0}, {0, 38, 0}), {.base = {0.50f, 0.42f, 0.33f}}, "right half");
+    for (int i = 0; i < 60; ++i) {
+        const float across = float(i * 37 % 60) / 60 * 9 - 4.5f, out = float(i * 23 % 60) / 60 * 5 - 1.5f, size = 0.05f + 0.09f * float(i * 7 % 11) / 11;
+        const float tone = 0.18f + 0.4f * float(i * 5 % 7) / 7;
+        f.add(ball({across, -out / 18 + 0.3f * size, -out}, size, 2, false, true), {.base = {tone, 0.92f * tone, 0.8f * tone}, .roughness = 0.7f, .porosity = 1.0f}, "stone");
+    }
+    f.add(box({0, -7, -91}, {310, 14, 214}, 0.0f), {.base = {0.99702f, 0.99914f, 0.99839f}, .clear = 1.333f}, "lake");
+    return f;
+}
+
+File make_far()
+{
+    File f;
+    f.add(box({-15, -1, -40}, {30, 2, 90}, 0.0f), {.base = vec3(0.2f), .clear = 1.33f}, "black water");
+    f.add(sheet({0, 0, 5}, {30, 0, 0}, {0, 0, -90}), {.base = vec3(1.0f), .metallic = 1.0f, .roughness = 0.0f}, "polished metal");
+    f.add(sheet({-500, 0, -1500}, {1000, 0, 0}, {0, 120, 0}), {.base = vec3(0.05f)}, "wall");
+    return f;
+}
+
 }   // namespace
 
 int main(int argc, char** argv)
@@ -943,8 +989,8 @@ int main(int argc, char** argv)
                     make_lamps().write(dir / "lamps.gltf") && make_water().write(dir / "water.gltf") &&
                     make_puddles().write(dir / "puddles.gltf") && make_bumps().write(dir / "bumps.gltf") &&
                     make_panes().write(dir / "panes.gltf") && make_glass().write(dir / "glass.gltf") &&
-                    make_clear().write(dir / "clear.gltf") && make_leaves().write(dir / "leaves.gltf") && make_bare().write(dir / "bare.gltf") && make_round().write(dir / "round.gltf") && make_worn().write(dir / "worn.gltf") && make_bottles().write(dir / "bottles.gltf") &&
-                    make_pool().write(dir / "pool.gltf");       // its place is assets/models/pool, beside its water.txt
+                    make_clear().write(dir / "clear.gltf") && make_leaves().write(dir / "leaves.gltf") && make_bare().write(dir / "bare.gltf") && make_round().write(dir / "round.gltf") && make_worn().write(dir / "worn.gltf") && make_bottles().write(dir / "bottles.gltf") && make_far().write(dir / "far.gltf") && make_eyes().write(dir / "eyes.gltf") &&
+                    make_pool().write(dir / "pool.gltf") && make_pond().write(dir / "pond.gltf");       // their places are assets/models/pool and pond, beside a water.txt
     const auto environment = [&](const char* name, float light) {
         const std::vector<float> pixels(16 * 8 * 3, light);
         std::vector<uint8_t> bytes;

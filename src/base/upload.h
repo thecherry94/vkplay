@@ -37,7 +37,8 @@ bool uploader_create(Gpu& gpu, Uploader& out, VkDeviceSize segment_size = kUploa
 
 // Creates a buffer in GPU memory and starts filling it. `data` is no longer
 // needed on return; the buffer can be used after uploader_finish.
-bool upload_buffer(Uploader& uploader, VkBufferUsageFlags usage, std::span<const uint8_t> data, GpuBuffer& out);
+// `room`: so many bytes more behind them, for what comes later (meshes.h).
+bool upload_buffer(Uploader& uploader, VkBufferUsageFlags usage, std::span<const uint8_t> data, GpuBuffer& out, VkDeviceSize room = 0);
 
 // The same for a texture with its mip levels, to be sampled by any shader.
 // `also`: what else it is for (the test copies it back).

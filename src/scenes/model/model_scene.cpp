@@ -22,8 +22,10 @@
 #include "base/fast_paths.h"
 #include "base/file_lamps.h"
 #include "base/find_rise.h"
+#include "base/frame_stamps.h"
 #include "base/frustum.h"
 #include "base/gbuffer.h"
+#include "base/growing.h"
 #include "base/hdr_readback.h"
 #include "base/light_list.h"
 #include "base/lamp_script.h"
@@ -43,6 +45,7 @@
 #include "base/tonemap.h"
 #include "base/unwatched.h"
 #include "base/vk_util.h"
+#include "base/lake.h"
 #include "base/water.h"
 #include "base/world_rays.h"
 
@@ -73,7 +76,7 @@ constexpr int kBreakFogBeginsAnew = 174;            // whenever the bloom comes 
 constexpr uint32_t kBreakDenoiserIgnoresCut = 66;
 // No picture need show these two, but validation does: view rays do not wait until the top level of this frame is built, and the picture is
 // put together before its light is there.
-constexpr uint32_t kBreakRaysTooEarly = 366, kBreakNobodyWaits = 341;
+constexpr uint32_t kBreakNobodyWaits = 341;
 
 // book-begin: sweep
 // --set sweep=1: another one of these every frame, each timed under its own
@@ -202,6 +205,14 @@ private:
     std::unique_ptr<Opening> opening_;        // until the first `resize` has made what depends on it
     std::optional<TextureStream> stream_;     // textures that get finer while somebody walks
     bool all_there_ = false;                  // for the first time; said once
+    Comings comings_;                         // what comes and goes while the scene runs
+    Meshes meshes_;                           //   also from files that are read meanwhile
+    std::filesystem::path things_folder_;
+    bool patient_ = false;                    // without a window: pictures shall not depend on a disk
+    ThingsPlayer things_;                     //   and who says what
+    Growing growing_;                         //   and what grows around whoever looks
+    float drifted_ = 0;                       // metres; ModelSettings::grow_drift
+    ComingTargets coming_targets() { return {model_, accel_, moving_, skinning_, sway_, triangles_, ages_}; }
     std::optional<TextureFinisher> finisher_; // goes on while frames are drawn
     CameraPose start_;
 
@@ -225,6 +236,8 @@ private:
     MaterialData water_material_;
     uint32_t pool_material_ = 0;              // see mark_pool
     Water water_;
+    std::optional<Lake> lake_;                // where wind blows over that water
+    LakeNow lake_now(const ThisFrame& now) const { return {now.frame.cmd, now.frame.slot, now.frame.timers, now.clock, now.number, now.mistake}; }
     Surroundings sky_;
     AirEffects air_;
 
@@ -313,6 +326,9 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     if (in_day()) opening.day = std::async(std::launch::async, day_make, day_wanted(sky_, settings_, rains()));
     if (wanted_images().enlarging.kind == UpscalerKind::RayReconstruction) opening_start_reconstruction(opening, gpu);
     if (!opening_read(opening, gpu, world, file, settings_, init.interactive)) return false;
+    if (!opening_things(opening, init.things)) return false;
+    things_folder_ = init.things.parent_path();
+    patient_ = !init.interactive && settings_.stream != 2;
     opening.tell("handing it to the graphics card");
 
     air_.flickers = flickers_of(air_.particles.lines, opening.data);
@@ -351,13 +367,14 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
         log_info("textures by distance: on, {} MiB if all were there, {} at most", textures_as_a_whole(data) >> 20, settings_.texture_memory);
     }
     opening.laps.lap("upload and sky");
-    for (const ModelDraw& draw : model_.draws) placed_triangles_ += draw.index_count / 3;
+    for (const ModelDraw& draw : model_.draws) placed_triangles_ += draw.hidden ? 0 : draw.index_count / 3;
     if (pool_) pool_material_ = mark_pool(*pool_, model_.draws);
     start_ = pose_for(file, model_.min, model_.max);
     moving_ = moving_scene(opening.data, std::move(model_.moving), model_.draws);
     if (moves() && !moving_create(gpu, moving_, model_, moving_buffers_)) return false;
     if (!skinning_create(gpu, moving_, model_, skinning_) || !sway_create(gpu, model_.sway, sway_)) return false;
     if (pool_ && !water_create(gpu, table_, water_)) return false;
+    if (pool_ && pool_->wind.speed > 0 && !lake_create(gpu, table_.layout, *pool_, file, lake_.emplace())) return false;
     if (coarse_ && !find_rise_create(gpu, table_.layout, find_rise_)) return false;
 
     for (GpuBuffer& buffer : frame_data_) {
@@ -366,7 +383,8 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
             return false;
         }
     }
-    return sky_motion_create(gpu, sky_motion_, moves()) && raster_create(gpu, table_.layout, moves(), bends(), old_, raster_) && gbuffer_rays_create(gpu, table_.layout, moves(), old_, gbuffer_rays_) &&
+    const uint32_t places = (old_ ? 1u : 0u) | (lake_ ? 2u : 0u);        // kinds_of_place in model.slang
+    return sky_motion_create(gpu, sky_motion_, moves()) && raster_create(gpu, table_.layout, moves(), bends(), places, raster_) && gbuffer_rays_create(gpu, table_.layout, moves(), places, gbuffer_rays_) &&
            world_rays_create(gpu, table_.layout, data.materials, world_rays_) &&
            (!travels() || moving_shadows_create(gpu, shadows_));
 }
@@ -400,7 +418,7 @@ void ModelScene::guess_shaders(bool flames, bool in_one_piece)
     const ModelData& data = opening_->data;
     const bool moves = data.moving_instances + data.swaying_instances > 0, travels = data.travelling_instances > 0;
     const bool lamps = flames || std::ranges::any_of(data.instances, [&](const Instance& i) { return light_glows(data.materials[data.primitives[i.primitive].material]); });
-    PathScene scene = {.triangles = in_one_piece, .first_triangles = in_one_piece, .shared_triangles = compact_will_be_placed(data, settings_.share_triangles), .deforms = !data.skins.empty() || std::ranges::any_of(data.meshes, [](const MeshRange& m) { return m.windy != Windy::No; }),
+    PathScene scene = {.triangles = in_one_piece, .first_triangles = in_one_piece, .shared_triangles = compact_will_be_placed(data, settings_.share_triangles), .deforms = !data.skins.empty() || std::ranges::any_of(data.meshes, [](const MeshRange& m) { return ::bends(m.windy); }),
                        .clear = clear_, .leaves = leaves_, .panes = panes_, .moves = moves};
     scene.rain.wet = settings_.mistake == kBreakGuessesDry ? 0.0f : settings_.wet >= 0.0f ? settings_.wet : settings_.rain;
     scene.age = {.things = old_ ? 1u : 0u, .much = settings_.age};
@@ -432,10 +450,18 @@ bool ModelScene::create_for_rays(Gpu& gpu)
     moving_lamps(moving_, opening.data, lamps);
     if (!moving_lamps_create(gpu, moving_, lights_, moving_buffers_)) return false;
     opening.laps.lap("lamps");
-    if (opening.ages.valid()) take_ages(gpu, opening.ages.get(), opening.data.instances.size());
+    const AgesFound ages = opening.ages.valid() ? opening.ages.get() : AgesFound();
+    if (!ages.things.empty()) take_ages(gpu, ages, opening.data.instances.size());
     opening.laps.lap("ages");
-    if (opening.triangles.valid()) fast_triangles_create(gpu, opening.triangles.get(), triangles_);
+    const CompactTriangles triangles = opening.triangles.valid() ? opening.triangles.get() : CompactTriangles();
+    if (!triangles.triangles.empty()) fast_triangles_create(gpu, triangles, triangles_, opening.data.room.triangles);
     opening.laps.lap("triangles");
+    if (!opening.things.runs.empty() || opening.data.growth) {
+        if (!comings_.create(gpu, opening.data, coming_targets(), triangles_.first.buffer ? triangles.first : std::vector<uint32_t>(), ages_.things.buffer ? ages.things : std::vector<AgedThing>())) return false;
+        if (opening.things.room && !meshes_.create(gpu, *opening.things.room, {model_, triangles_, table_, settings_.compress_textures && gpu.bc_textures, opening.textures})) return false;
+        things_.start(std::move(opening.things), std::move(opening.thing_meshes), things_folder_);
+        growing_.start(opening.data, comings_, fast_by_itself_);          // which is so in a window
+    }
     opening.tell("looking where rain can fall");
     Weather weather = opening.weather.get();
     const std::string rain_took = weather.laps.text();
@@ -490,8 +516,9 @@ bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
                          .format = kHdrFormat,
                          .usage = kGBufferHdrUsage | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT},
                         hdr_) &&
-           make_bloom_images(gpu) && make_tone_images(gpu) && make_fog_images(gpu) && gbuffer_create(gpu, extent, gbuffer_, moves()) && pathtracer_resize(gpu, extent, paths_) &&
+           make_bloom_images(gpu) && make_tone_images(gpu) && make_fog_images(gpu) && gbuffer_create(gpu, extent, gbuffer_, moves(), true) && pathtracer_resize(gpu, extent, paths_) &&
            realtime_paths_resize(gpu, asked_.realtime ? extent : VkExtent2D{}, realtime_, moves(), travels(), panes_) &&
+           (!lake_ || lake_resize(gpu, asked_.realtime ? extent : VkExtent2D{}, *lake_)) &&
            denoiser_resize(gpu, asked_.realtime && !asked_.sum && enlarging_.kind != UpscalerKind::RayReconstruction ? extent : VkExtent2D{}, denoiser_) &&
            moving_shadows_resize(gpu, asked_.realtime && !asked_.sum && travels() ? extent : VkExtent2D{}, shadows_);
 }
@@ -525,6 +552,18 @@ bool ModelScene::prepare_images(const SceneFrame& output)
 
 // ---- A frame -----------------------------------------------------------------------
 
+// The same piece of a picture of another size, and a little around it.
+static VkRect2D enlarged_area(const VkRect2D& a, VkExtent2D from, VkExtent2D to)
+{
+    const auto side = [](int32_t offset, uint32_t size, uint32_t was, uint32_t is) {
+        const auto first = static_cast<uint32_t>(uint64_t{static_cast<uint32_t>(offset)} * is / was), last = std::min<uint32_t>(is, static_cast<uint32_t>((uint64_t{offset + size} * is + was - 1) / was));
+        return std::pair(first, last - first);
+    };
+    const auto [x, width] = side(a.offset.x, a.extent.width, from.width, to.width);
+    const auto [y, height] = side(a.offset.y, a.extent.height, from.height, to.height);
+    return {{static_cast<int32_t>(x), static_cast<int32_t>(y)}, {width, height}};
+}
+
 // book-begin: draw
 bool ModelScene::draw(const SceneFrame& output)
 {
@@ -533,11 +572,28 @@ bool ModelScene::draw(const SceneFrame& output)
     if (!prepare_images(output) || !prepare_surroundings()) return false;
     rain_prepare(*gpu_, air_, settings_, table_.layout, realtime() && wanted_realtime().lamps_by_chance == 1);
 
+    frame_stamp("images, sky, rain");
+
     // Time goes on, and everything is brought to where it is now.
     advance_clock(output.dt);
     if (flicker(air_, settings_, clock_, output.cmd, model_.materials, lights_.lights)) sums_begin_again();
     if (stream_) fetch_textures(output);
-    const VkAccelerationStructureKHR tlas = moves() ? move_things(output) : accel_.tlas;
+    frame_stamp("textures on their way");
+    if (comings_.any()) {
+        if (patient_) meshes_.wait_for_threads();
+        meshes_.frame(*gpu_, output.cmd, output.slot, output.index);
+        things_.step(comings_, meshes_, output.time);
+        drifted_ = since_cut_ == 0 ? 0.0f : drifted_ + output.dt * settings_.grow_drift;
+        growing_.step(comings_, output.camera_position + glm::vec3(drifted_, 0, 0), output.dt, since_cut_ == 0, settings_.reach, settings_.mistake);
+        frame_stamp("handing in what grows");
+        if (comings_.record(*gpu_, output.cmd, output.slot, output.index, output.time, coming_targets(), static_cast<uint32_t>(settings_.mistake))) {
+            sums_begin_again();
+            reference_restarts("things come and go");
+        }
+        frame_stamp("things that come and go");
+    }
+    const VkAccelerationStructureKHR tlas = moves() || comings_.any() ? move_things(output) : accel_.tlas;
+    frame_stamp("moving, bending, the top level");
     if (tlas == VK_NULL_HANDLE) {         // never seen, and never to be handed to a GPU
         log_error("there is no structure for rays to search");
         return false;
@@ -564,9 +620,15 @@ bool ModelScene::draw(const SceneFrame& output)
         gpu_timer_end(frame.timers, frame.cmd, timer);
     }
     if (now.air_shows) fog_lay_beams(air_.fog, frame.cmd, frame.slot, frame.timers, gbuffer_, enlarging_.laid_over ? *enlarging_.laid_over : hdr_);
+    frame_stamp("the light");
+
     // A picture of the full size, and over it what no filter and no memory may see.
     const GpuImage& lit = enlarging_.kind == UpscalerKind::None ? hdr_ : enlarge(enlarging_, now, hdr_, gbuffer_, moves(), settings_);
+    frame_stamp("the upscaler");
     if (now.shadows_apart) moving_shadows_lay(shadows_, frame.cmd, frame.slot, frame.timers, gbuffer_, lit);
+    if (lake_ && !now.scene.lake_areas.empty() && now.picture == Picture::RealTime && settings_.view == 0) {
+        lake_after(*gpu_, *lake_, lake_now(now), realtime_, gbuffer_, lit, now.whole, now.view, now.scene, now.light, enlarged_area(now.scene.lake_areas.front(), frame.extent, output.extent));
+    }
     image_barrier(frame.cmd, lit.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                   VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
                   kLightReaders, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
@@ -652,9 +714,9 @@ VkAccelerationStructureKHR ModelScene::move_things(const SceneFrame& frame)
     // book-begin: bend
     // First the vertices, then the structures around them, then the top level.
     bool ok = true, changed = false, swayed = false;
+    const Onlooker onlooker = {.view = frustum_from(frame.view_proj), .place = frame.camera_position, .to_sun = settings_.sun_strength > 0 || in_day() || night_wanted(sky_, settings_) ? to_light(sky_, settings_) : glm::vec3(0)};
     if (deforms()) {
         // The reference bends everybody: it is what the others are compared with.
-        const Onlooker onlooker = {.view = frustum_from(frame.view_proj), .place = frame.camera_position, .to_sun = settings_.sun_strength > 0 || in_day() || night_wanted(sky_, settings_) ? to_light(sky_, settings_) : glm::vec3(0)};
         leave_unwatched(moving_, model_.draws, path_tracing() || settings_.bend_unseen ? nullptr : &onlooker, settings_.mistake);
         const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "skins");
         ok = skinning_record(*gpu_, skinning_, frame.cmd, frame.slot, moving_, model_, since_cut_ == 0, static_cast<uint32_t>(settings_.mistake), changed);
@@ -667,7 +729,7 @@ VkAccelerationStructureKHR ModelScene::move_things(const SceneFrame& frame)
         sway_record(sway_, model_.sway, frame.cmd,
                     {.instances = instances, .movement = instances + movement_offset(all), .list = accel_.turns[frame.slot].list.address,
                      .vertices = model_.vertices.address, .ways = skinning_ways_of_wind(skinning_, model_), .first_moving = moving_.first_instance - moving_.swaying},
-                    wind_of_scene(air_.particles.lines.wind, !model_.sway.jobs.empty(), settings_.wind ? settings_.breeze : 0.0f, static_cast<uint32_t>(settings_.mistake)), clock_, since_cut_ == 0, static_cast<uint32_t>(settings_.mistake), swayed);
+                    settings_.bend_unseen ? nullptr : &onlooker, wind_of_scene(air_.particles.lines.wind, model_.sway.land, settings_.wind ? settings_.breeze : 0.0f, static_cast<uint32_t>(settings_.mistake)), clock_, since_cut_ == 0, static_cast<uint32_t>(settings_.mistake), swayed);
         gpu_timer_end(frame.timers, frame.cmd, timer);
         if (swayed) ++moving_.version, realtime_.in_sum = 0;      // both means know one moment only
     }
@@ -801,7 +863,7 @@ PathScene ModelScene::path_scene(VkAccelerationStructureKHR tlas, const SceneFra
     // Where on the screen paths have to look for such things, and what light has to pass.
     if (clear_ && realtime()) {
         scene.clear_areas = clear_areas(model_.draws, frame.view_proj, frame.extent);
-        scene.pool_areas = pool_areas(model_.draws, frame.view_proj, frame.extent);
+        (lake_ ? scene.lake_areas : scene.pool_areas) = pool_areas(model_.draws, frame.view_proj, frame.extent);
     }
     if (panes_ && realtime()) {
         scene.pane_areas = pane_areas(model_.draws, frame.view_proj, frame.extent);
@@ -834,6 +896,13 @@ VkDeviceAddress ModelScene::stir_water(const ThisFrame& now)
     // In real time only the eye asks for the pattern on the ground; so only while the pool may be in the picture.
     const bool in_view = path_tracing() || frustum_sees_box(frustum_from(frame.view_proj), {pool_->rect.x, pool_->bottom, pool_->rect.y}, {pool_->rect.z, pool_->level, pool_->rect.w});
     const bool sun = glm::any(glm::greaterThan(glm::vec3(now.light.sun_light), glm::vec3(0))) && now.light.to_sun.y > 0;
+    if (lake_) {
+        // Whoever has no water in the picture makes no waves either.
+        if (path_tracing() || !now.scene.lake_areas.empty()) lake_waves(*lake_, lake_now(now));
+        water.lake.y = lake_->waves.rest;
+        water.slopes = lake_->waves.slopes.address;
+        return water_draw(*gpu_, water_, frame.cmd, frame.slot, frame.timers, water, now.light.to_sun, false, now.mistake);
+    }
     return water_draw(*gpu_, water_, frame.cmd, frame.slot, frame.timers, water, now.light.to_sun, sun && in_view, now.mistake);
 }
 
@@ -887,24 +956,26 @@ void ModelScene::through_the_gbuffer(const ThisFrame& now)
         .air = scene.air,
         .shade = scene.shade,
     };
+    if (now.picture == Picture::RealTime || (now.picture == Picture::Drawn && settings_.view > 0)) {       // the reference finds every lamp in time
+        data.jitter.w = settings_.shine_spread * static_cast<float>(frame.extent.height) / static_cast<float>(now.output.extent.height);
+    }
     add_motion(enlarging_, frame, settings_, data);
     buffer_write(*gpu_, frame_data_[frame.slot], &data, sizeof(data));
     const VkDeviceAddress frame_data = frame_data_[frame.slot].address;
 
     // book-begin: passes
     uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "gbuffer");
-    if (by_view_rays() && moves() && now.mistake != kBreakRaysTooEarly) gbuffer_rays_wait(frame.cmd);
-    gbuffer_begin(frame.cmd, gbuffer_, hdr_);
     if (by_view_rays()) {
-        gbuffer_rays_draw(gbuffer_rays_, frame.cmd, frame_data, scene, !sees_through_panes(now.picture));
+        gbuffer_rays_fill(gbuffer_rays_, frame.cmd, gbuffer_, hdr_, frame_data, scene, !sees_through_panes(now.picture));
         if (frame.index == 0) log_info("view rays look for the surfaces of {} objects", model_.draws.size());
     } else {
+        gbuffer_begin(frame.cmd, gbuffer_, hdr_);
         drawn_ = raster_draw(raster_, frame.cmd, frame_data, frame.view_proj, {model_, moving_, skinning_, sway_, moves(), table_.sets[frame.slot]},
                              {settings_.culling, settings_.depth_first, !sees_through_panes(now.picture), now.mistake});
         if (frame.index == 0) log_info("drawing {} of {} objects", drawn_, model_.draws.size());
+        sky_motion_draw(sky_motion_, frame.cmd, frame_data + offsetof(FrameData, view), frame_data + offsetof(FrameData, motion));
+        gbuffer_end(frame.cmd, gbuffer_, hdr_);
     }
-    sky_motion_draw(sky_motion_, frame.cmd, frame_data + offsetof(FrameData, view), frame_data + offsetof(FrameData, motion));
-    gbuffer_end(frame.cmd, gbuffer_, hdr_);
     gpu_timer_end(frame.timers, frame.cmd, timer);
 
     if (enlarging_.kind == UpscalerKind::RayReconstruction) {
@@ -953,9 +1024,19 @@ void ModelScene::trace_light(const ThisFrame& now, const ViewRays& view)
 {
     const SceneFrame& frame = now.frame;
     realtime_.show_unwritten = settings_.add_up;
+    const Guides* const guides = enlarging_.kind == UpscalerKind::RayReconstruction ? &enlarging_.guides : nullptr;
+    const bool lake = lake_ && !now.scene.lake_areas.empty();
+    if (lake) lake_guides_wanted(lake_now(now), guides);
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "paths");
     realtime_paths_draw(*gpu_, realtime_, frame.cmd, frame.slot, now.scene, gbuffer_, hdr_, view, now.light,
-                        now.number, now.realtime, [&] { paint_clouds(now); });
+                        now.number, now.realtime, [&] {
+        // Beside the paths, and before the clouds: those are painted into the picture whose marks tell where the water is.
+        if (lake) {
+            lake_light(*gpu_, *lake_, lake_now(now), realtime_, realtime_features(now.realtime, now.scene, false), now.scene, gbuffer_, hdr_, view, frame_data_[frame.slot].address + offsetof(FrameData, motion), guides,
+                       now.scene.lake_areas.front());
+        }
+        paint_clouds(now);
+    });
     gpu_timer_end(frame.timers, frame.cmd, timer);
 }
 
@@ -964,6 +1045,7 @@ FilteredLight ModelScene::put_together(const ThisFrame& now, const ViewRays& vie
     const SceneFrame& frame = now.frame;
     uint32_t timer = 0;
     if (enlarging_.kind == UpscalerKind::RayReconstruction) {
+        if (lake_ && !now.scene.lake_areas.empty()) lake_guides_ready(lake_now(now), &enlarging_.guides);
         if (clear_) {
             guides_clear(enlarging_.guides, frame.cmd, gbuffer_, hdr_, realtime_.signals, now.scene, frame_data + offsetof(FrameData, view),
                          frame_data + offsetof(FrameData, motion), now.mistake);
@@ -1233,6 +1315,13 @@ void ModelScene::destroy(Gpu& gpu)
         stream_->destroy(gpu);
         stream_.reset();
     }
+    if (growing_.any()) {
+        const Growing::Facts& grown = growing_.facts();
+        log_info("grown around the camera: {} things now, at most {}, chosen anew {} times; that took {:.2f} ms at most beside the frames, and a frame {:.2f} ms to wait for it and {:.2f} to hand it in; late in {} frames; around {:.1f} {:.1f} they are {:016x}", grown.there, grown.most,
+                 grown.steps, grown.chosen_in, grown.waited, grown.handed_in, grown.late, grown.around.x, grown.around.y, grown.sum);
+    }
+    comings_.destroy(gpu);
+    meshes_.destroy(gpu);
     enlarging_destroy(gpu, enlarging_);     // NVIDIA's library goes before everything it was handed
     raster_destroy(gpu, raster_);
     lighting_destroy(gpu, lighting_);
@@ -1245,6 +1334,8 @@ void ModelScene::destroy(Gpu& gpu)
     bloom_destroy(gpu, bloom_);
     auto_exposure_destroy(gpu, metered_);
     water_destroy(gpu, water_);
+    if (lake_) lake_destroy(gpu, *lake_);
+    lake_.reset();
     find_rise_destroy(gpu, find_rise_);
     air_destroy(gpu, air_);
     sky_motion_destroy(gpu, sky_motion_);

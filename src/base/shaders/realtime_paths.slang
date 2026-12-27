@@ -7,6 +7,7 @@
 //
 // Set 0 is the texture table, set 1 the G-buffer and what is declared here.
 import aged;
+import air_near;
 import clear;
 import surface_mark;
 import roundness;
@@ -360,6 +361,11 @@ float3 arriving_light(Frame f, float3 origin, float3 direction, float found, int
         if (has(f, kWetInShader)) rain_on_later(p, f->paths.rain, direction, false);
         if (distance_to_hit == 0) {     // the first
             distance_to_hit = min(distance(p.position, origin), SKY_DISTANCE);
+            // The way there leads through air. Only this one does so far enough to be seen: it may be that of a mirror, and end at a hill.
+            if (f->paths.air.lost.w > 0 && f->paths.options.z != kNoAirInMirrors) {
+                light += through * air_adds(f->paths.air, direction, distance_to_hit, f->paths.to_sun.xyz, f->paths.options.z);
+                through *= air_leaves(f->paths.air, distance_to_hit);
+            }
             if (p.surface.metallic <= MOSTLY_METAL) i = max(i, behind);     // never back, so that the loop ends whatever a distance is
         }
         if (has(f, kLampsInShader) || has(f, kFreeInShader)) p.emission *= lamp_weight(lamps, hit, p, origin, found, has(f, kFreeInShader), f->paths.options.z);
@@ -691,6 +697,9 @@ void show_in_mirror(Frame f, uint2 pixel, Mirror mirror, inout Random random, in
         const float3 arrives = lifted > 0 || dot(p.geometric_normal, to_sun) > 0 ? reaching(f, leaving + p.geometric_normal * lifted, to_sun, 1e9, gave_up) : float3(0);
         if (any(arrives > 0)) direct += brdf(p.surface, back, to_sun) * sunlight_on(f->paths.shade, f->paths.sun_light.rgb, p.position) * height * arrives * counts;
     }
+    // There is air on the way from the mirror to that surface as well, and hills in it are as pale as beside it.
+    const bool airy = f->paths.air.lost.w > 0 && f->paths.options.z != kNoAirInMirrors;
+    if (airy) direct = behind_air(f->paths.air, direct, direction, away, to_sun, f->paths.options.z);
     direct = direct * tints + mirror.glint;
     if (!mirror.before_sky) mirror_direct[pixel] = float4(usable(f, direct), 0);
 
@@ -717,6 +726,7 @@ void show_in_mirror(Frame f, uint2 pixel, Mirror mirror, inout Random random, in
     const float3 color = has(f, kLeavesInShader) ? whole : returned(p.surface, back);
     settle(f, lights, leaving, gave_up);
     light = (light + (lights.diffuse + lights.specular)) * tints * counts;
+    if (airy) light *= air_leaves(f->paths.air, away);
     if (mirror.before_sky) {
         mirror_direct[pixel] = float4(usable(f, direct + light), 0);
         light = 0;

@@ -31,8 +31,10 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
         heading("Fewer pixels, enlarged afterwards"),
         {"upscaler", {0, 3}, "0 none, 1 our own, 2 DLSS, 3 DLSS Ray Reconstruction, which removes the noise as well", &s.upscaler},
         {"quality", {0, kUpscalerQualityCount - 1}, "for 2 and 3: 0 all pixels, 1 quality, 2 balanced, 3 performance (a quarter of them), 4 a ninth", &s.quality},
+        {"render_lines", {0, 4320}, "for 2 and 3: so many lines instead, whatever the size of the output, but at least a third of its own; 0: as quality says", &s.render_lines},
         {"scale", {0.25f, 1}, "for 1: width of the small picture, as a share", &s.scale, {0.5f, 1}},
         {"mip_bias", {-8, 8}, "levels added to those of the textures", &s.mip_bias},
+        {"shine_spread", {0, 2}, "for renderer 2: a small round mirror, such as an eye, is as rough as its normal turns within so much of a pixel; 0: as painted, and lamps in it flash", &s.shine_spread},
         {"reflections", {0, 2}, "what 3 is told of mirrors: 0 nothing, 1 how far away things are, 2 to look through them", &s.reflections},
 
         heading("Sun, sky and night"),
@@ -82,6 +84,11 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
         {"waves", kYesNo, "of the pool of water.txt beside the model", &s.waves},
         {"wind", kYesNo, "gusts for rain, steam, sparks and plants", &s.wind},
         {"breeze", {0, 2}, "how hard it blows over land; 1: a fresh breeze", &s.breeze},
+        {"grow", kYesNo, "plants around the camera, from the map beside the model", &s.grow},
+        {"grow_fine", {5, 200}, "metres up to which they stand in squares of one metre", &s.reach.fine},
+        {"grow_middle", {10, 400}, "and in squares of four; further out in those of eight", &s.reach.middle},
+        {"grow_far", {20, 1000}, "and there they end", &s.reach.last},
+        {"grow_drift", {-50, 50}, "a test: metres a second by which they travel on while the camera rests", &s.grow_drift},
         {"particles", kYesNo, "fire and sparks of particles.txt beside the model", &s.particles},
         {"flames", kYesNo, "the fire of them", &s.fire.flames},
         {"sparks", kYesNo, "and the sparks", &s.fire.sparks},
@@ -98,7 +105,7 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
         {"refits", {0, 100000}, "frames between two builds of the structures of what bends; 0: never anew", &s.refits},
         {"glances", kYesNo, "people look at the camera for a moment when it comes close", &s.glances},
         {"make_way", kYesNo, "people go round the camera when it stands in their way, or wait", &s.make_way},
-        {"bend_unseen", kYesNo, "bend also whoever nobody can see", &s.bend_unseen},
+        {"bend_unseen", kYesNo, "bend also whoever nobody can see, and trees that are far away as if they stood close by", &s.bend_unseen},
         {"moving_shadows", kYesNo, "keep the shadows of what moves apart, for renderer 2", &s.moving_shadows},
         {"moving_frames", from_1_to(kMaxShadowFrames), "in their mean", &s.shadows.most_frames},
         {"moving_passes", up_to(kMaxShadowPasses), "of their blur", &s.shadows.passes},
@@ -111,6 +118,7 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
         {"share_triangles", {0, 4}, "in one piece for rays: 0 each object its own, 1 repeated ones once, 2 all once, 3 like 0, or like 1 if they are more than a million, or none if there is no room, 4 none", &s.share_triangles},
         {"stream", {0, 3}, "1: textures only as fine as one sees them from here; finer ones come from the disk while one walks. 2: without a window, too, no frame waits for them. 3: like 1 in a window, if all would take more than 300 MiB. Set from the start", &s.stream},
         {"texture_memory", {16, 8192}, "with stream=1: MiB that all textures together may take", &s.texture_memory},
+        {"blades_bend", kYesNo, "the wind bends grass blade by blade; otherwise squares of a metre lean and tremble, for half a millisecond less", &s.blades_bend},
         {"round", kYesNo, "the sun sees round things of few triangles as if they were round", &s.round},
         {"compress_textures", kYesNo, "they take a quarter of the memory or less then", &s.compress_textures},
         {"impatient", kYesNo, "show new textures before they are compressed, and wait for no shader that is wanted later; if not said: in a window", &s.impatient},
@@ -153,7 +161,7 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
         {"denoise_old_light", kAny, "how far old light may be off, in standard errors", &s.denoiser.old_light},
 
         heading("For tests and measurements"),
-        {"break", {0, 1000}, "a deliberate mistake, which a test must notice", &s.mistake},
+        {"break", {0, 1029}, "a deliberate mistake, which a test must notice", &s.mistake},
         {"rt_sum", kYesNo, "the mean of `samples` frames of renderer 2 without a filter", &s.add_up},
         {"furnace", kYesNo, "white surfaces in white light: nothing may be seen", &s.furnace},
         {"sweep", kYesNo, "another way to trace paths in every frame, each timed under its own name", &s.sweep},
@@ -211,7 +219,7 @@ bool model_setting_set(ModelSettings& s, std::string_view name, float value)
     if (found == settings.end()) return fast_set(s.fast, name, value);
     put(*found, value);
 
-    // Three of them are not done with that.
+    // Four of them are not done with that.
     if (name == "time_of_day") {
         s.time_of_day = std::isfinite(value) && value >= 0.0f ? std::fmod(value, 24.0f) : -1.0f;
         s.day_hours = 0.0;       // the day begins there
@@ -219,6 +227,8 @@ bool model_setting_set(ModelSettings& s, std::string_view name, float value)
         s.day_speed = 0.0f;      // the hour is a sum of it, and would never be a number again
     } else if (name == "animation" && !(value >= 0.0f && value < found->limits.most)) {
         s.animation = kAllAnimations;
+    } else if (name == "quality") {
+        s.render_lines = 0;      // whoever names a mode wants its size
     }
     return true;
 }

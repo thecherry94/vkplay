@@ -1,0 +1,14 @@
+# The things of there.txt, but from files that are read while the scene runs. The files are written by out_of_the_file.py, beside this one.
+room 60000 60000
+run moves 2 *2
+run rests 6 *8
+at 0 barrel arrives drum.gltf
+at 0 seat arrives stool.gltf
+at 0.05 bike arrives bicycle.gltf
+at 0.1 puss arrives cat.gltf
+at 0 a comes barrel -0.55 0.02 2.3 20 0.4
+at 0 b comes barrel 0.45 0.02 1.6 20
+at 0 c comes seat 0.9 0.02 0.4 75 1.5
+at 0.05 d comes bike -0.3 0.02 0.5 65
+at 0.1 e comes puss 0.45 0.44 1.6 200
+at 0.1 barrel leaves

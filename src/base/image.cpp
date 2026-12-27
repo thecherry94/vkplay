@@ -39,8 +39,13 @@ void mip_barrier(VkCommandBuffer cmd, VkImage image, uint32_t first_level, uint3
 
 bool image_create(Gpu& gpu, const ImageDesc& desc, GpuImage& out)
 {
+    // Only the second view may be stored into: hence EXTENDED_USAGE, which lets the image have a usage that its own format does not allow.
+    const VkFormat both[] = {desc.format, desc.raw};
+    const VkImageFormatListCreateInfo formats = {.sType = VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO, .viewFormatCount = 2, .pViewFormats = both};
     const VkImageCreateInfo image_info = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+        .pNext = desc.raw ? &formats : nullptr,
+        .flags = desc.raw ? VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT | VK_IMAGE_CREATE_EXTENDED_USAGE_BIT : VkImageCreateFlags{0},
         .imageType = VK_IMAGE_TYPE_2D,
         .format = desc.format,
         .extent = {desc.extent.width, desc.extent.height, 1},
@@ -48,7 +53,10 @@ bool image_create(Gpu& gpu, const ImageDesc& desc, GpuImage& out)
         .arrayLayers = 1,
         .samples = VK_SAMPLE_COUNT_1_BIT,
         .tiling = VK_IMAGE_TILING_OPTIMAL,
-        .usage = desc.usage,
+        .usage = desc.usage | (desc.raw ? VK_IMAGE_USAGE_STORAGE_BIT : VkImageUsageFlags{0}),
+        .sharingMode = desc.shared && gpu.beside ? VK_SHARING_MODE_CONCURRENT : VK_SHARING_MODE_EXCLUSIVE,
+        .queueFamilyIndexCount = desc.shared && gpu.beside ? 2u : 0u,
+        .pQueueFamilyIndices = gpu.families,
         .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
     };
     const VmaAllocationCreateInfo alloc_info = {.usage = VMA_MEMORY_USAGE_AUTO};
@@ -61,14 +69,21 @@ bool image_create(Gpu& gpu, const ImageDesc& desc, GpuImage& out)
         return false;
     }
 
-    const VkImageViewCreateInfo view_info = {
+    const VkImageViewUsageCreateInfo usual = {.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO, .usage = desc.usage};
+    VkImageViewCreateInfo view_info = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+        .pNext = desc.raw ? &usual : nullptr,
         .image = out.image,
         .viewType = VK_IMAGE_VIEW_TYPE_2D,
         .format = desc.format,
         .subresourceRange = {desc.aspect, 0, desc.mip_levels, 0, 1},
     };
     result = vkCreateImageView(gpu.device, &view_info, nullptr, &out.view);
+    if (result == VK_SUCCESS && desc.raw) {
+        const VkImageViewUsageCreateInfo stored = {.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO, .usage = VK_IMAGE_USAGE_STORAGE_BIT};
+        view_info.pNext = &stored, view_info.format = desc.raw;
+        result = vkCreateImageView(gpu.device, &view_info, nullptr, &out.raw);
+    }
     if (result != VK_SUCCESS) {
         log_error("cannot create an image view (VkResult {})", static_cast<int>(result));
         image_destroy(gpu, out);
@@ -83,6 +98,7 @@ bool image_create(Gpu& gpu, const ImageDesc& desc, GpuImage& out)
 void image_destroy(Gpu& gpu, GpuImage& image)
 {
     if (image.view) vkDestroyImageView(gpu.device, image.view, nullptr);
+    if (image.raw) vkDestroyImageView(gpu.device, image.raw, nullptr);
     if (image.image) vmaDestroyImage(gpu.allocator, image.image, image.allocation);
     image = {};
 }

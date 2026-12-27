@@ -145,7 +145,7 @@ bool Dlss::evaluate(const UpscalerInputs& in)
     }
     const ValidationOrigin origin("NGX evaluate");
     NVSDK_NGX_Resource_VK color = ngx_resource(*in.color, VK_IMAGE_ASPECT_COLOR_BIT, false);
-    NVSDK_NGX_Resource_VK depth = ngx_resource(*in.depth, VK_IMAGE_ASPECT_DEPTH_BIT, false);
+    NVSDK_NGX_Resource_VK depth = ngx_resource(*in.depth, in.depth->format == VK_FORMAT_R32_SFLOAT ? VK_IMAGE_ASPECT_COLOR_BIT : VK_IMAGE_ASPECT_DEPTH_BIT, false);
     NVSDK_NGX_Resource_VK motion = ngx_resource(*in.motion, VK_IMAGE_ASPECT_COLOR_BIT, false);
     NVSDK_NGX_Resource_VK output = ngx_resource(*in.output, VK_IMAGE_ASPECT_COLOR_BIT, true);
     const DlssOffsets offsets = dlss_offsets(in.jitter);

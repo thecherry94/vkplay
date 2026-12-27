@@ -98,3 +98,13 @@ public float2 lean_at(Wind wind, float2 place, float clock, float ripples, bool 
     return wind.strength * (with * wind.way + (0.05 + 0.14 * gust) * (ripples > 0 ? ripples * aside : 0.5 * rocks * aside) * beside);
 }
 // book-end: gust
+
+// book-begin: tremble
+// The small movement of grass and corn, in metres for each metre of height, on top of lean_at: a slow noise and a quick one. Each square has its own, and all blades in it go along. Squares wider than a
+// step or two take the mean of what is in them (ripples), and that is little.
+public float2 tremble_at(Wind wind, float2 place, float clock, float ripples)
+{
+    const float2 slow = chance3(float3(place * 0.9, clock * 0.9)).xy, quick = chance3(float3(place * 2.3 + 17, clock * 2.7)).xy;
+    return wind.strength * ripples * (0.13 * slow + 0.06 * quick);
+}
+// book-end: tremble

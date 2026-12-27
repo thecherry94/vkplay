@@ -300,6 +300,16 @@ void floating(uint32_t mistake)
         refused = refused && !parse_pool(text, pool, wrong_line);
     }
     expect(refused && pool.level == 0.1f, "damaged ones are refused, and leave the pool as it was");
+
+    // With a wind it is a lake: level for the G-buffer and for light, and as large as a lake is.
+    Pool lake;
+    expect(parse_pool("pool -3500 -3400 3500 -300 -44 -84\nwind 4 330 400\nbody 0.004 0.02 0.017\ndepths -3500 -3400 7000 3100\n", lake, line) && lake.wind.speed == 4 && lake.wind.from == 330 && lake.wind.fetch == 400 && lake.body.y == 0.02f && lake.depths.z == 7000,
+           "a lake is read");
+    const WaterData still = water_at(pool, filling(), 3, true), windy = water_at(lake, filling(), 3, true);
+    expect(still.lake.x == 0 && still.slopes == 0 && windy.lake.x == 1 && std::abs(glm::length(glm::vec2(windy.wind)) - 1) < 1e-5f && windy.wind.y > 0.8f, "only there it is one, and the wind blows away from where it comes from");
+    refused = true;
+    for (const char* text : {"wind 0 330 400", "wind 4 330", "wind 4 330 1", "wind 99 330 400", "body 0.1 0.1 2", "body -1 0 0", "depths 0 0 0 10", "depths 0 0 10"}) refused = refused && !parse_pool((std::string("pool 0 0 200 100 0 -4\n") + text).c_str(), pool, wrong_line);
+    expect(refused && pool.wind.speed == 0, "and what makes no sense is refused");
 }
 
 }   // namespace

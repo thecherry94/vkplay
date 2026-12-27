@@ -1,8 +1,10 @@
 // The G-buffer by one ray per pixel, instead of drawing every triangle that is in
-// view, hidden or not. A triangle over the whole picture, whose pixel shader leaves what
-// model.slang would have left there: the same images, the same depth.
+// view, hidden or not. A compute shader that leaves what model.slang and sky_motion.slang
+// would have left: the same images, the same depth.
 import gbuffer;
 import model_frame;
+import motion;
+import pbr;
 import raytrace;
 import scene_data;
 import visible_surface;
@@ -18,18 +20,22 @@ struct Push {
 };
 [[vk::push_constant]] ConstantBuffer<Push> push;
 [[vk::binding(0, 0)]] Sampler2D pictures[];
-[[vk::binding(0, 1)]] RaytracingAccelerationStructure world;
-[[vk::constant_id(0)]] const uint shows_age = 0;    // as in model.slang
+[[vk::binding(6, 1)]] RaytracingAccelerationStructure world;
+// In the order of gbuffer_push_stored. Below 6 lies what gbuffer.slang declares for those who read.
+[[vk::binding(7, 1)]] [[vk::image_format("r32f")]] RWTexture2D<float> to_depth;
+[[vk::binding(8, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> to_light;
+[[vk::binding(9, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> to_base_metal;
+[[vk::binding(10, 1)]] [[vk::image_format("rg16_snorm")]] RWTexture2D<float2> to_normal;
+[[vk::binding(11, 1)]] [[vk::image_format("rg16_snorm")]] RWTexture2D<float2> to_geometric_normal;
+[[vk::binding(12, 1)]] [[vk::image_format("rg8")]] RWTexture2D<float2> to_rough_occlusion;
+[[vk::binding(13, 1)]] [[vk::image_format("rg16f")]] RWTexture2D<float2> to_motion;
+[[vk::binding(14, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> to_moved;
+[[vk::constant_id(0)]] const uint kinds_of_place = 0;      // as in model.slang
 
 // Deliberate mistakes (--set break=N).
 static const uint kFinestTexels = 364,      // textures are read as finely as they are, however far away
-                  kBacksSeen = 365;         // one-sided things are seen from behind
-
-[shader("vertex")]
-float4 vs_whole(uint id : SV_VertexID) : SV_Position
-{
-    return float4(id == 1 ? 3.0 : -1.0, id == 2 ? 3.0 : -1.0, 0.0, 1.0);
-}
+                  kBacksSeen = 365,         // one-sided things are seen from behind
+                  kLinearSteps = 942;       // colours are stored as they are, not in steps as the eye sees them
 
 // book-begin: slopes
 // The rays through the next pixels, right and down, meet the plane of the triangle
@@ -38,6 +44,7 @@ struct OnTriangle {
     float2 uv, uv_x, uv_y;      // the slopes with the bias for pictures that will be enlarged
     float3 at_x, at_y;
     float3 across;              // at right angles to it
+    float2 share_x, share_y;    // how the shares of the second and the third corner change
 };
 OnTriangle on_triangle(ViewRays view, float3 ray, float3 corners[3], float2 uvs[3], float2 bary)     // corners: from the camera
 {
@@ -54,6 +61,8 @@ OnTriangle on_triangle(ViewRays view, float3 ray, float3 corners[3], float2 uvs[
     const float finer = push.frame.options.z == kFinestTexels ? 0 : exp2(push.frame.jitter.z);
     o.uv_x = (dot(cross(o.at_x, e2), o.across) * u1 + dot(cross(e1, o.at_x), o.across) * u2) * (to_shares * finer);
     o.uv_y = (dot(cross(o.at_y, e2), o.across) * u1 + dot(cross(e1, o.at_y), o.across) * u2) * (to_shares * finer);
+    o.share_x = float2(dot(cross(o.at_x, e2), o.across), dot(cross(e1, o.at_x), o.across)) * to_shares;
+    o.share_y = float2(dot(cross(o.at_y, e2), o.across), dot(cross(e1, o.at_y), o.across)) * to_shares;
     return o;
 }
 // book-end: slopes
@@ -118,18 +127,13 @@ Hit find_visible(ViewRays view, float3 ray)
 // book-begin: traced
 // The view ray is as long as one step along the viewing direction. So the way to
 // the hit, counted in such rays, is what the depth buffer holds the inverse of.
-GBufferTargets traced(float4 at, bool rained, out float depth, out Hit hit)
+// moved: how far the point has come by itself, and 1 if its object is one that can move.
+GBufferTargets traced(ViewRays view, float3 ray, Hit hit, bool rained, out float4 moved)
 {
-    const ViewRays view = push.frame.view;
-    const float3 ray = view_ray(uint2(at.xy), view);
-    hit = find_visible(view, ray);
-    depth = hit.found ? view.camera.w / hit.t : 0;      // 0: the sky, which sky_motion.slang draws
-    // Where nothing was found, all that follows is done with the first object, and nobody
-    // reads it. A second way out would cost more than it saves: 32 pixels wait for each other.
     StoredInstance* object = push.scene.instances + hit.instance;
     const Instance instance = load_instance(object);
     const float3 weights = float3(1 - hit.bary.x - hit.bary.y, hit.bary);
-    float3 corners[3];
+    float3 corners[3], normals[3];
     float2 uvs[3];
     Seen p = {};
     for (uint i = 0; i < 3; ++i) {
@@ -137,6 +141,7 @@ GBufferTargets traced(float4 at, bool rained, out float depth, out Hit hit)
         const TangentFrame f = tangent_frame(instance, v);
         corners[i] = corner_at(object, v.position_u.xyz);
         uvs[i] = float2(v.position_u.w, v.normal_v.w);
+        normals[i] = f.normal;
         p.normal += weights[i] * f.normal;
         p.tangent += weights[i] * f.tangent;
         p.bitangent += weights[i] * f.bitangent;
@@ -149,6 +154,8 @@ GBufferTargets traced(float4 at, bool rained, out float depth, out Hit hit)
     p.uv_y = o.uv_y;
     p.at_x = o.at_x;
     p.at_y = o.at_y;
+    p.spread = spread_within(push.frame, p.normal, o.share_x.x * (normals[1] - normals[0]) + o.share_x.y * (normals[2] - normals[0]),
+                             o.share_y.x * (normals[1] - normals[0]) + o.share_y.y * (normals[2] - normals[0]));
     const float length2 = dot(o.across, o.across);
     p.plane = length2 > 0 ? o.across * ((dot(o.across, ray) > 0 ? -1 : 1) / sqrt(length2)) : -normalize(ray);
 
@@ -166,39 +173,50 @@ GBufferTargets traced(float4 at, bool rained, out float depth, out Hit hit)
     }
     const Texels t = {read[0], read[1], read[2], read[3], read[4], wet ? read[5].g : 0};
     const bool moves = (instance.geometry.w & (kMoves | kBends)) != 0;
-    return visible_surface(push.frame, object, hit.instance, m, p, t, moves, moves && hit.found ? way_of(hit, push.scene, push.ways) : float3(0), rained, shows_age != 0);
+    moved = moves ? float4(way_of(hit, push.scene, push.ways), 1) : float4(0);
+    return visible_surface(push.frame, object, hit.instance, m, p, t, moves, moved.xyz, rained, (kinds_of_place & 1) != 0, (kinds_of_place & 2) != 0);
 }
 // book-end: traced
 
-// Dry and wet apart: the mere presence of the code for wet ground takes 0.08 ms of 0.35.
-[shader("fragment")]
-GBufferTargets fs_traced(float4 at : SV_Position, out float depth : SV_Depth)
+// book-begin: store
+// What the hardware does behind a pixel shader: colours are kept as the eye sees steps, close together where it is dark.
+float3 as_srgb(float3 light)
 {
-    Hit hit;
-    return traced(at, false, depth, hit);
+    const float3 c = saturate(light);
+    return select(c <= 0.0031308, c * 12.92, 1.055 * pow(max(c, 0.0031308), 1 / 2.4) - 0.055);
 }
-[shader("fragment")]
-GBufferTargets fs_traced_wet(float4 at : SV_Position, out float depth : SV_Depth)
+void store(uint2 pixel, GBufferTargets o, float depth)
 {
-    Hit hit;
-    return traced(at, true, depth, hit);
+    to_depth[pixel] = depth;
+    to_light[pixel] = o.light;
+    to_base_metal[pixel] = float4(push.frame.options.z == kLinearSteps ? o.base_metal.rgb : as_srgb(o.base_metal.rgb), o.base_metal.a);
+    to_normal[pixel] = o.normal;
+    to_geometric_normal[pixel] = o.geometric_normal;
+    to_rough_occlusion[pixel] = o.rough_occlusion;
+    to_motion[pixel] = o.motion;
 }
 
-// Where things can move there is one image more, see model.slang.
-struct MovingTargets {
-    GBufferTargets o;
-    float4 moved : SV_Target6;
-};
-MovingTargets traced_moving(float4 at, bool rained, out float depth)
+// Returns what belongs into `moved`. That image is there only where things can move, so nobody else may as much as mention it.
+float4 one_pixel(uint2 pixel, bool rained)
 {
-    MovingTargets o;
-    Hit hit;
-    o.o = traced(at, rained, depth, hit);
-    const bool moves = hit.found && (instance_flags(push.scene, hit.instance) & (kMoves | kBends)) != 0;
-    o.moved = moves ? float4(way_of(hit, push.scene, push.ways), 1) : float4(0);
-    return o;
+    if (any(pixel >= push.frame.view.size.xy)) return 0;
+    const ViewRays view = push.frame.view;
+    const float3 ray = view_ray(pixel, view);
+    const Hit hit = find_visible(view, ray);
+    float4 moved = 0;
+    if (hit.found) {
+        store(pixel, traced(view, ray, hit, rained, moved), view.camera.w / hit.t);
+    } else {                    // the sky: only how it has moved in the picture is read
+        Surface nothing = {};
+        nothing.n = float3(0, 1, 0);
+        store(pixel, gbuffer_pack(nothing, float3(0, 1, 0), 0, 0, motion_vector(ray, ray, push.frame.motion)), 0);
+    }
+    return moved;
 }
-[shader("fragment")]
-MovingTargets fs_traced_moving(float4 at : SV_Position, out float depth : SV_Depth) { return traced_moving(at, false, depth); }
-[shader("fragment")]
-MovingTargets fs_traced_moving_wet(float4 at : SV_Position, out float depth : SV_Depth) { return traced_moving(at, true, depth); }
+// book-end: store
+
+// Dry and wet apart: the mere presence of the code for wet ground takes 0.08 ms of 0.35. And where things can move there is one image more, see model.slang.
+[shader("compute")] [numthreads(8, 4, 1)] void cs_traced(uint2 pixel : SV_DispatchThreadID) { one_pixel(pixel, false); }
+[shader("compute")] [numthreads(8, 4, 1)] void cs_traced_wet(uint2 pixel : SV_DispatchThreadID) { one_pixel(pixel, true); }
+[shader("compute")] [numthreads(8, 4, 1)] void cs_traced_moving(uint2 pixel : SV_DispatchThreadID) { to_moved[pixel] = one_pixel(pixel, false); }
+[shader("compute")] [numthreads(8, 4, 1)] void cs_traced_moving_wet(uint2 pixel : SV_DispatchThreadID) { to_moved[pixel] = one_pixel(pixel, true); }

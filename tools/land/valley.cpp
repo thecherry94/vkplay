@@ -43,7 +43,7 @@ void valley()
     std::vector<Part> water;
     for (std::vector<vec2> brook : streams(1.3e6f)) {
         for (vec2& p : brook) p -= kPlace;
-        std::erase_if(brook, [](vec2 p) { return glm::length(p) > 3400; });
+        std::erase_if(brook, [](vec2 p) { return glm::length(p) > 3400 || under_water(p, 0); });
         if (brook.size() < 8) continue;
         water.push_back({"water", strip(brook, 2.4f, 2, 4, [](vec2 p, float) { return mesh_height(p) + 0.05f; })});
         for (size_t i = 0; i + 1 < brook.size(); ++i) {

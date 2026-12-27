@@ -1,0 +1,7 @@
+# A few things, again and again, here and there: the tree of the scene is only refitted (kMostStrangers in comings_plan.h).
+run rests 8 drum
+at 0.2 a comes drum -3 0 -3
+at 0.4 b comes drum 0 0 1.5
+at 0.5 a goes
+at 0.6 c comes drum 0.5 0 -8
+at 0.8 c goes

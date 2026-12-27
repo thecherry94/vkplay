@@ -125,6 +125,21 @@ a facet returns is known exactly. Their mean is what the mirror returns.
 
 **How rough may a mirror be?** Up to 0.1. That is a measured limit, see below.
 
+**Mirrors smaller than a pixel.** An eye is a mirror too, but a tiny ball. At 1.3 metres a rendered pixel covers almost 3 mm of it, and within these 3 mm its surface turns by 20 degrees. So the pixel sees lamps in a wide cone of directions, all at once. Our path asks one
+place of it, somewhere in the pixel. Hardly ever does a lamp stand just where this one place mirrors it, and when it does, its light is far too strong: 370 times what the pixel as a whole shows of the lamp. Over a thousand frames the mean is right. In a film it is a dark eye that
+flashes once in a while.
+
+The way out is old: what is too small to be seen as a shape counts as roughness. If the normals within a pixel point in many directions, the pixel looks as if its surface were rough. How rough follows from how far the normal turns to the next pixel, right and down. The variance
+of the directions is added to that of the microfacets:
+
+    α² = α₀² + 2 · 0.16 · (turn per pixel)²
+
+The 0.16 is the variance of a round pixel with soft edges. Which pixel? The one that is *shown*. The network puts many frames together, each shifted a little, and so it resolves more than a pixel that is rendered. At 2560×1440 from 960×540 an eye painted
+with a roughness of 0.06 becomes one of 0.27, as the light sees it. The lamp now shines a little into every frame, and [the choice of lamps](08-choosing-lamps.md) finds it on purpose.
+
+The formula is from Kaplanyan and Tokuyoshi, with one change. The normal turns by one amount to the right and by another downwards, and they add up both. For a ball that is twice too much. We take the smaller one, seen along the two axes of the bend. For a ball the brightest spot
+then has just the strength it should have. A pipe is bent in one direction only, and stays as it is to the last bit, like everything flat. That is on purpose: a lamp in a chrome pipe is a line along all of it, some pixel finds it in every frame, and chrome lives by such lines.
+
 ## In our code
 
 One ray into the mirror, and the surface it finds:
@@ -154,6 +169,10 @@ Where an image was, and what Ray Reconstruction gets of it:
 What counts as a mirror:
 
 {{file: src/base/shaders/mirrors.slang}}
+
+How a curved thing smaller than a pixel gets rougher:
+
+{{code: src/base/shaders/spread.slang#spread}}
 
 ## Checking it
 
@@ -309,6 +328,18 @@ walks past the lamps, where one pair differs from the next by up to 5 %.
 
 It costs 0.01 to 0.02 ms per frame at 1920x1080. `trails_gpu_puddle_reconstruction` asks for less than 15 %.
 
+**Eyes.** Twenty-seven smooth dark balls a few pixels wide, and four small strong lamps behind the camera. Every row is another frame, six frames later:
+
+{{figure: figures/05-eyes.png}}
+
+    vkplay --model assets/models/reference/eyes.gltf --camera 0,0,0,0,0 --size 320x180 --set renderer=2 --set upscaler=1 --set scale=1 --set sky=0
+           --set sun_strength=0 --set tonemapper=2 --set exposure=2.5 --set shine_spread=1 --frames 48 --record 24 --screenshot eyes.png
+
+On the left the eyes are as painted: most are dark, and now this one, now that one lights up as a whole. On the right each has its small lights, in every frame. `check_flashes` adds up how much brighter pixels get for a moment than they are on average: with the shine spread it is a sixth, and all the
+light together is the same within 2 %. The test `shine_gpu_calm` asks for less than 0.4. `shine_gpu_mirror_is_left_alone` and `shine_gpu_puddles_is_left_alone` compare a mirror and puddles byte for byte. `spread_on_cpu` looks at one pixel on a ball, asked at 200,000 places, and at pipes, which must not change.
+
+In a film of an old man's face at 1.3 metres, 2560×1440 from 960×540, 5 seconds, the mirrored light alone and both his eyes: 24 frames had a spot brighter by more than 15 steps of 255 than was usual around them, the strongest by 109. With the shine spread there was none.
+
 ### Mistakes made on purpose
 
 | N | Mistake | Noticed by |
@@ -417,6 +448,12 @@ curves send them to the wrong places. Over three flights with metal in the
 picture the error rose: 7.04 with a limit of 0.1, 7.41 with 0.2, 7.62 with
 0.3.
 
+**A flash in an eye.** Somebody compared three films of a face, made to find out how few pixels are enough, and saw no difference between them, but something else: "his left pupil flickered briefly weirdly brightly white for a moment". It was in all three, in some frames, and the film with the fewest
+pixels had the least of it. So it had nothing to do with the question of the test. A white spot of two pixels stood in the eye for one frame, 87 steps of 255 brighter than before, and faded in the next. No measure of ours had noticed it: two pixels in one frame of 300 vanish in every mean.
+
+**Dull chrome.** The first repair spread the shine over the whole rendered pixel, and in every direction, as the papers say. The eyes were calm, and beside them the legs of the bar stools had turned from chrome to grey plastic. The picture of what had changed showed little else. Against the reference their error had risen from 8.2 to 9.8
+steps of 255. Spread over the pixel that is shown it was still 8.8. But chrome pipes had never flashed: a lamp is mirrored along all their length. Since only what is bent both ways counts, they are left alone.
+
 ## Try it yourself
 
 **1. The water itself.** Here we walk to the right, 2 cm in each frame, and our own filter works on the light of the *water*, not on what is seen in it. What will become of the images in the puddles, and what of the puddles' edges? Then run it with `rt_mirrors=1`.
@@ -441,6 +478,8 @@ picture the error rose: 7.04 with a limit of 0.1, 7.41 with 0.2, 7.62 with
 
 ## Further reading
 
+- Kaplanyan, Hill, Patney and Lefohn 2016, "Filtering Distributions of Normals for Shading Antialiasing", and Tokuyoshi and Kaplanyan 2019, "Improved Geometric Specular Antialiasing", for curved mirrors smaller than a pixel. Their paper of 2021, "Stable Geometric Specular
+  Antialiasing with Projected-Space NDF Filtering", repairs what goes wrong at flat angles if the turning is taken from neighbouring pixels.
 - Colbert and Křivánek, "GPU-Based Importance Sampling", GPU Gems 3,
   chapter 20: a sample reads the mean over the area it stands for.
 - Jimenez, "Next Generation Post Processing in Call of Duty: Advanced

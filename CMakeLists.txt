@@ -334,6 +334,15 @@ if(Python3_Interpreter_FOUND)
     # What starts all these tests, one program on the graphics card at a time.
     add_test(NAME test_runner
         COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/run/test_run.py)
+    # Squares of 8 m and what the land is painted with give back as much light as a fine field, within three tenths in each colour. On bare earth they do not, and that must be noticed.
+    if(CMAKE_BUILD_TYPE STREQUAL "Release")
+        foreach(on "" "--earth")
+            string(REPLACE "--" "_catches_" suffix "${on}")
+            add_test(NAME land_gives_back_its_light${suffix} COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/measure/canopy.py --build ${CMAKE_RUNTIME_OUTPUT_DIRECTORY} --land ${CMAKE_BINARY_DIR}/land --kind tall --sizes 0 2 --samples 12 --check 0.3 ${on})
+            set_tests_properties(land_gives_back_its_light${suffix} PROPERTIES FIXTURES_REQUIRED land WORKING_DIRECTORY ${TEST_OUT}/runs/land PROCESSORS 6 TIMEOUT 300)
+        endforeach()
+        set_tests_properties(land_gives_back_its_light_catches_earth PROPERTIES WILL_FAIL TRUE)
+    endif()
     # Who is in the town's streets: written by a program, and never by hand.
     add_test(NAME people_town_is_what_is_written COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/people/street.py --check)
     # They take seconds, but over a minute where a container reads them from a Windows folder.
@@ -349,6 +358,13 @@ if(Python3_Interpreter_FOUND)
         add_test(NAME stream_selftest COMMAND ${XVFB_RUN} -a -s "-screen 0 1280x800x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/window_streams.py $<TARGET_FILE:vkplay>
             ${TEST_OUT}/runs/stream_selftest 2 --model ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_alley.gltf --camera 0.15,1.62,4,0,1 --size 480x300 --set renderer=0 --set stream=1)
         set_tests_properties(stream_selftest PROPERTIES RUN_SERIAL ON TIMEOUT 300)
+        # Squares of grass that are chosen too late, while a real window draws. 918: it waits for them.
+        foreach(mistake 917 918)
+            add_test(NAME grows_selftest_${mistake} COMMAND ${XVFB_RUN} -a -s "-screen 0 800x600x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/window_grows.py $<TARGET_FILE:vkplay>
+                ${TEST_OUT}/growing/growing.gltf ${TEST_OUT}/runs/grows_selftest_${mistake} ${mistake})
+            set_tests_properties(grows_selftest_${mistake} PROPERTIES RUN_SERIAL ON TIMEOUT 600 FIXTURES_REQUIRED growing_scene)
+        endforeach()
+        set_tests_properties(grows_selftest_918 PROPERTIES PASS_REGULAR_EXPRESSION "FAIL a frame has waited for whoever chooses the squares")
     endif()
     # What a shader remembers, on shaders small enough to count by hand.
     add_test(NAME live_values COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/measure/test_live.py ${SLANGC})
@@ -360,12 +376,14 @@ if(Python3_Interpreter_FOUND)
     # 32238: a lamp is weighed against none; then it was too much.
     # The rays in the air have registers enough since their frame comes from a
     # uniform buffer; behind an address the fog needed 332 bytes, the others 420 and 376.
+    # The view rays: with 348 bytes they take 0.65 ms in the open land, with 360, twelve more, 0.90.
     # Glass and water, for the court: 459246 is the pool alone, which fills pictures and has to fit; 197102 bottles and streams, few pixels.
     foreach(case "realtime_paths cs_paths_small 97774 540" "realtime_paths cs_mirrors_small 97774 580" "realtime_paths cs_panes_small 97774 590"
             "realtime_paths cs_paths_small 622062 540" "realtime_paths cs_mirrors_small 622062 580"
             "realtime_paths cs_paths_small 1146350 540" "realtime_paths cs_mirrors_small 1146350 580"
             "realtime_paths cs_paths_small 3243502 540" "realtime_paths cs_mirrors_small 3243502 580"
             "realtime_paths cs_paths_small 32238 540" "fog cs_scatter_small 0 310" "steam cs_steam_light 0 390" "rain cs_rain_light 0 370"
+            "traced cs_traced_moving 0 350" "traced cs_traced_moving_wet 0 424"
             "clear_paths cs_clear_small 459246 540" "clear_paths cs_clear_small 197102 690")
         string(REPLACE " " ";" case ${case})
         list(GET case 0 file)

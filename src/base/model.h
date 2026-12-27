@@ -103,6 +103,8 @@ struct Model {
         VkSampler sampler = VK_NULL_HANDLE;
     };
     std::vector<TexturePlace> texture_places;    // of each texture
+    ArrivalRoom first_free;            // where ModelData::room begins in each table; triangles: in FastTriangles::first_free
+    std::vector<GpuInstance> reserved; // the rows of the empty places (comings.h), as uploaded
     std::vector<ModelDraw> draws;      // what stands still, then what can move; of both, opaque ones first
     std::vector<GpuInstance> moving;   // the instances that can move, as uploaded; see base/moving.h
     GpuBuffer rest;                    // undeformed vertices of meshes with skins (skin.h); empty if there are none

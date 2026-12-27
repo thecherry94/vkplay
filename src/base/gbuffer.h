@@ -15,7 +15,7 @@
 // book-begin: formats
 // 22 bytes per pixel, plus the HDR image.
 struct GBuffer {
-    GpuImage depth;              // D32_SFLOAT: near / distance, 0 = nothing there
+    GpuImage depth;              // D32_SFLOAT: near / distance, 0 = nothing there. R32_SFLOAT if view rays have written it: no shader can store into a depth buffer
     GpuImage base_metal;         // R8G8B8A8_SRGB: base colour; alpha, which stays linear: metalness
     GpuImage normal;             // R16G16_SNORM: shading normal, octahedral
     GpuImage geometric_normal;   // R16G16_SNORM: the triangle's own normal, octahedral
@@ -24,6 +24,7 @@ struct GBuffer {
     GpuImage moved;              // R16G16B16A16_SFLOAT, only where things move: how far the point has come through the
                                  //   world since the last frame, in metres. 0 where nothing that can move
                                  //   was drawn; alpha tells that from things that rest, for which it is 1
+    GpuImage other_depth;        // the one of these two that is not in use; see gbuffer_open
 };
 
 constexpr VkFormat kGBufferDepthFormat = VK_FORMAT_D32_SFLOAT;
@@ -59,7 +60,8 @@ ViewRays view_rays(const glm::mat4& view, const glm::mat4& proj, glm::vec3 camer
 Frustum frustum_from(const ViewRays& view);
 
 // `moves`: there are things that move by themselves, so with `moved`.
-bool gbuffer_create(Gpu& gpu, VkExtent2D extent, GBuffer& out, bool moves = false);
+// `stored`: a compute shader may fill it as well (gbuffer_open).
+bool gbuffer_create(Gpu& gpu, VkExtent2D extent, GBuffer& out, bool moves = false, bool stored = false);
 void gbuffer_destroy(Gpu& gpu, GBuffer& gbuffer);
 
 // Between these two the G-buffer is drawn: all attachments bound, depth
@@ -70,8 +72,15 @@ void gbuffer_destroy(Gpu& gpu, GBuffer& gbuffer);
 // G-buffer is readable by compute shaders and `hdr` is in GENERAL, for them
 // to read and write. The motion of the sky is written by sky_motion_draw
 // (base/motion.h). gbuffer_push does not bind `motion` and `moved`.
-void gbuffer_begin(VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hdr);
+void gbuffer_begin(VkCommandBuffer cmd, GBuffer& gbuffer, const GpuImage& hdr);
 void gbuffer_end(VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hdr);
+
+// The same for a compute shader that writes all of it, the sky included: every pixel of every image. In between it stands in the
+// layout GENERAL. Bindings of the images: `first` is the depth, then `hdr` and the others in the order of GBuffer; without `moved` there are 7.
+constexpr uint32_t kGBufferStored = 8;
+void gbuffer_open(VkCommandBuffer cmd, GBuffer& gbuffer, const GpuImage& hdr);
+void gbuffer_close(VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hdr);
+void gbuffer_push_stored(VkCommandBuffer cmd, VkPipelineLayout layout, uint32_t set, const GBuffer& gbuffer, const GpuImage& hdr, uint32_t first, std::span<const VkWriteDescriptorSet> more);
 
 // The descriptor set through which compute shaders read it, given at
 // recording time (push descriptors): bindings 0 to 4 the G-buffer, 5 the HDR

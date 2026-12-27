@@ -100,6 +100,7 @@
 11. [Glass that bends](05b-air-fire-water-glass/11-glass-that-bends.md)
 12. [Light through leaves](05b-air-fire-water-glass/12-light-through-leaves.md)
 13. [The rest of the frame](05b-air-fire-water-glass/13-the-rest-of-the-frame.md)
+14. [A lake](05b-air-fire-water-glass/14-a-lake.md)
 
 ## Part 6 — Moving worlds
 
@@ -115,7 +116,8 @@
 8. [Clothes with folds](06-moving-worlds/08-clothes-with-folds.md)
 9. [Somebody in the way](06-moving-worlds/09-somebody-in-the-way.md)
 10. [Wind over land](06-moving-worlds/10-wind-over-land.md)
-11. [Lamps that come and go](06-moving-worlds/11-lamps-that-come-and-go.md)
+11. [Things that come and go](06-moving-worlds/11-things-that-come-and-go.md)
+12. [Lamps that come and go](06-moving-worlds/12-lamps-that-come-and-go.md)
 
 ## Part 7 — Large worlds
 
@@ -131,6 +133,8 @@
 8. [Where a town ends](07-large-worlds/08-where-a-town-ends.md)
 9. [Small things](07-large-worlds/09-small-things.md)
 10. [Textures by distance](07-large-worlds/10-textures-by-distance.md)
+11. [Meshes that arrive](07-large-worlds/11-meshes-that-arrive.md)
+12. [What grows follows whoever walks](07-large-worlds/12-what-grows-follows-whoever-walks.md)
 
 ## Part 8 — The sky
 

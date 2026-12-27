@@ -13,7 +13,7 @@ struct Raster {
     VkPipeline bent_opaque = VK_NULL_HANDLE, bent_masked = VK_NULL_HANDLE;       // likewise: for what bends, by joints or in the wind
 };
 // textures: the layout of the table of all textures. moves: the G-buffer has the image `moved`. old: some things look used.
-bool raster_create(Gpu& gpu, VkDescriptorSetLayout textures, bool moves, bool bends, bool old, Raster& out);
+bool raster_create(Gpu& gpu, VkDescriptorSetLayout textures, bool moves, bool bends, uint32_t places, Raster& out);
 void raster_destroy(Gpu& gpu, Raster& raster);
 
 struct RasterScene {

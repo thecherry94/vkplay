@@ -56,6 +56,11 @@ foreach(renderer 0 1)
     endforeach()
 endforeach()
 
+# A clock that stands lets the reference add up, also under clouds: all 24 samples are in the picture. For a day every such picture had only those of its last frame, since the
+# clouds are read from another place in every frame.
+vkplay_run_test(day_gpu_adds_up_under_clouds CODE 0 REGEX "path tracer: 24 samples per pixel" ARGS ${day_model} --camera ${day_pose} --size 160x90 ${day_evening} --set clouds=0.4
+    --set cloud_shadows=1 --set time=3 --set renderer=1 --set samples=24 --set samples_per_frame=2 --screenshot ${TEST_OUT}/day_gpu_adds_up_under_clouds.png)
+
 # And when there is no hour any more, nothing of it stays: neither its light nor the shadows of its clouds, which hold the light of the
 # sun they were made for.
 foreach(way never over)

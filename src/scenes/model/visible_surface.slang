@@ -13,6 +13,8 @@ import motion;
 import pbr;
 import rain_rings;
 import scene_data;
+import shore;
+import spread;
 import water;
 import wet;
 
@@ -27,7 +29,16 @@ public struct Seen {
     public bool front;
     public float2 uv_x, uv_y;                   // how much that changes to the next pixel right, and down,
     public float3 at_x, at_y;                   //   on the plane of the triangle
+    public float spread;                        // how much rougher it looks because its normal turns within the pixel: spread_within
 };
+// n_x, n_y: how the normal turns to the next pixel right, and down. Asked before the textures are read, since then one number has to be remembered meanwhile and not six (tools/measure/live.py): with
+// six the view rays took 0.90 instead of 0.65 ms in the open land, on an RTX 3080 (tests remembered_cs_traced_*).
+public float spread_within(FrameData* frame, float3 normal, float3 n_x, float3 n_y)
+{
+    if (!(frame.jitter.w > 0)) return 0;
+    const float turns = frame.jitter.w / max(length(normal), 1e-6);
+    return spread_added(n_x * turns, n_y * turns);
+}
 // What its textures show there, each filtered over the pixel.
 public struct Texels {
     public float4 base, metal_rough, normal, occlusion, emissive;
@@ -43,9 +54,9 @@ public float level_around(Seen p, Material m) { return cone_level(fineness(p) - 
 
 // book-begin: surface
 // `moves`: its object can, and `came` is how far the point has come by itself since the last frame.
-// `rained`: there may be wet things, or rings on puddles, and `old`: used ones. A shader that can say no has less to carry.
+// `rained`: there may be wet things, or rings on puddles, `old`: used ones, and `lake`: a shore. A shader that can say no has less to carry.
 // `number`: of the object.
-public GBufferTargets visible_surface(FrameData* frame, StoredInstance* object, uint number, Material m, Seen p, Texels t, bool moves, float3 came, bool rained, bool old)
+public GBufferTargets visible_surface(FrameData* frame, StoredInstance* object, uint number, Material m, Seen p, Texels t, bool moves, float3 came, bool rained, bool old, bool lake)
 {
     float3 n = normalize(p.normal);
     const float3 facing = p.front ? n : -n;
@@ -92,11 +103,13 @@ public GBufferTargets visible_surface(FrameData* frame, StoredInstance* object, 
             if (s.finish == kBare) s.roughness = 1;         // no water has got there
         }
     }
+    if (lake && (flags & kClear) == 0) shore_on(s, frame.water, p.from_camera + frame.view.camera.xyz, m.porosity, frame.options.z);
     if (rained && frame.rain.amount > 0) {
         const ViewRays view = frame.view;
         const float footprint = level_footprint(p.from_camera, 2 * length(view.down.xyz) / float(view.size.y));
         s.n = seen_normal(ringed(frame.rain, s.n, s.roughness, p.from_camera + view.camera.xyz, footprint), -normalize(p.from_camera), p.plane);
     }
+    if (s.finish != kBare) s.roughness = spread_by(s.roughness, p.spread);
     const float occlusion = 1 + m.params.z * (t.occlusion.r - 1);
     const float3 emissive = m.emissive_metallic.rgb * t.emissive.rgb;
 
