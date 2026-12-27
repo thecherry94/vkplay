@@ -17,6 +17,7 @@
 constexpr uint32_t kSwitchedOn[] = {
     1,      // Shader: every GPU
     49,     // StorageImageExtendedFormats: shaderStorageImageExtendedFormats
+    50,     // ImageQuery: every GPU, no feature (GetDimensions in lake_paths)
     4427,   // DrawParameters: shaderDrawParameters
     4472,   // RayQueryKHR: rayQuery
     5301,   // ShaderNonUniform: Vulkan 1.2 has it

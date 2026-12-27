@@ -155,7 +155,7 @@ LightListData light_list_build(const ModelData& data, std::span<const LightTrian
     uint64_t count = unseen.size();
     for (size_t i = 0; i < data.instances.size(); ++i) {
         const Primitive& p = data.primitives[data.instances[i].primitive];
-        if (!light_glows(data.materials[p.material]) || data.instances[i].reserved) continue;        // who comes later says so then (comings.h)
+        if (!light_glows(data.materials[p.material]) || data.instances[i].reserved) body[i] = 0;        // who comes later says so then (comings.h)
         else if (body[i] > 0) ++list.bodies;
         else count += p.index_count / 3;
     }
