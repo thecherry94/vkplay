@@ -46,6 +46,7 @@
 //   water    three strips of ground side by side, like water, a little rougher,
 //            and gold; in white light they show how much they reflect
 //   puddles  wet ground that is water in every second place, a hand wide
+//   far      black water, polished metal beside it, and a dark wall 1.5 km behind both, for the air between them
 // And two environment pictures for the renderer, white.hdr (1 everywhere) and
 // black.hdr.
 //
@@ -876,6 +877,15 @@ File make_puddles()
     return f;
 }
 
+File make_far()
+{
+    File f;
+    f.add(box({-15, -1, -40}, {30, 2, 90}, 0.0f), {.base = vec3(0.2f), .clear = 1.33f}, "black water");
+    f.add(sheet({0, 0, 5}, {30, 0, 0}, {0, 0, -90}), {.base = vec3(1.0f), .metallic = 1.0f, .roughness = 0.0f}, "polished metal");
+    f.add(sheet({-500, 0, -1500}, {1000, 0, 0}, {0, 120, 0}), {.base = vec3(0.05f)}, "wall");
+    return f;
+}
+
 }   // namespace
 
 int main(int argc, char** argv)
@@ -909,7 +919,7 @@ int main(int argc, char** argv)
                     make_lamps().write(dir / "lamps.gltf") && make_water().write(dir / "water.gltf") &&
                     make_puddles().write(dir / "puddles.gltf") && make_bumps().write(dir / "bumps.gltf") &&
                     make_panes().write(dir / "panes.gltf") && make_glass().write(dir / "glass.gltf") &&
-                    make_clear().write(dir / "clear.gltf") && make_leaves().write(dir / "leaves.gltf") && make_bare().write(dir / "bare.gltf") && make_round().write(dir / "round.gltf") && make_worn().write(dir / "worn.gltf") && make_bottles().write(dir / "bottles.gltf") &&
+                    make_clear().write(dir / "clear.gltf") && make_leaves().write(dir / "leaves.gltf") && make_bare().write(dir / "bare.gltf") && make_round().write(dir / "round.gltf") && make_worn().write(dir / "worn.gltf") && make_bottles().write(dir / "bottles.gltf") && make_far().write(dir / "far.gltf") &&
                     make_pool().write(dir / "pool.gltf");       // its place is assets/models/pool, beside its water.txt
     const auto environment = [&](const char* name, float light) {
         const std::vector<float> pixels(16 * 8 * 3, light);
