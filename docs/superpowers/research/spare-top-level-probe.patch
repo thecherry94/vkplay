@@ -4,7 +4,8 @@ How it goes: a frame copies the list of its slot; in the copy whatever bends in 
 two frames later the second queue builds; the slot takes the new tree, and the refit of that frame gives everybody his own structure and place back. Same bits in lane and land, clean under validation.
 Measured on the RTX 3080 on 2026-12-27, world with 14,000 plants around somebody who walks, 2560x1440, 540 lines rendered, two rounds, ms (median, 99 %):
   without plants 7.35, 8.45; a build at each change 7.96, 10.21; beside 8.32, 9.80. The pass that builds went from 2.29 to 0.77 (99 %), but the paths from 1.70 to 2.10.
-Half of the difference was the condition for building it; it is a quarter. A tree is some ten frames old when it is replaced, and 5 strangers come in each. Worth another look if the second queue could
+Half of the difference was the condition for building it; it is a quarter. In a run of 150 frames (1280x720, with validation) 33 trees were finished, so each of the two slots
+kept its own for some nine frames, and about 5 strangers come in each. Worth another look if the second queue could
 begin within the same frame (a semaphore between the queues instead of waiting for two frames), or if trees get cheaper to build. At best about 9.1 would be left, since the plants themselves cost 0.6.
 
 diff --git a/src/base/accel.cpp b/src/base/accel.cpp
