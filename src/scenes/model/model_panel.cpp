@@ -1,5 +1,6 @@
 #include "scenes/model/model_panel.h"
 
+#include "base/lamp_script.h"
 #include "scenes/model/model_settings.h"
 
 #include <imgui.h>
@@ -106,6 +107,13 @@ void realtime_part(ModelSettings& s, const PanelFacts& facts, const Sliders& sli
     stage("repair short histories", kRepairShort);
     stage("replace old light", kAntiLag);
     stage("follow mirrored things", kMirrorMotion);
+}
+
+void torch_part(ModelSettings& s)
+{
+    bool on = s.torch > 0;
+    if (ImGui::Checkbox("torch (L)", &on)) s.torch = on ? kTorchLight : 0.0f;
+    if (s.upscaler == 3) ImGui::Checkbox("light of torches past the denoiser", &s.lamps_apart);
 }
 
 std::optional<double> clock_part(ModelSettings& s, const PanelFacts& facts, const Sliders& slider)
@@ -223,6 +231,7 @@ std::optional<double> model_panel(ModelSettings& s, const PanelFacts& facts)
     if (s.path_tracing()) reference_part(s, facts, slider);
     else drawing_part(s, facts);
     if (s.realtime_paths()) realtime_part(s, facts, slider);
+    torch_part(s);
     if (facts.moves) moment = clock_part(s, facts, slider);
     lens_part(s, facts, slider);
     ImGui::Combo("view", &s.view, "lit\0base colour\0normals\0roughness\0metalness\0occlusion\0geometric normals\0sun visibility\0rays against raster\0"

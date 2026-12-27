@@ -22,7 +22,7 @@ a laptop's RTX 2000 Ada. Every technique is explained in a book that grows with 
 
 Both open a night lane in the rain. `show court`, `show flight` and others are listed at the top of the scripts. Hold
 the right mouse button to look, W A S D to walk, Shift runs, Space jumps, F
-switches to flying, F11 takes all of the screen, Esc closes.
+switches to flying, L is a torch, F11 takes all of the screen, Esc closes.
 
 ## Find your way
 

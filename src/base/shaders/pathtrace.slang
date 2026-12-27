@@ -11,6 +11,7 @@ import cloud_shade;
 import compact;
 import environment;
 import glass;
+import free_lamps;
 import gbuffer;         // ViewRays only: the G-buffer itself is not bound
 __exported import leaves;
 __exported import path_surface;
@@ -192,12 +193,27 @@ float3 lamp_light(PathFrame f, PathSurface p, float3 v, float3 origin, inout Ran
 
 // How much of a lamp's light counts that a ray from `origin` found: all of it
 // if nobody chooses lamps, or if the ray comes from the camera (`found` = 0).
-float lamp_weight(LightListRef lights, Hit hit, PathSurface p, float3 origin, float found, uint mistake)
+float lamp_weight(LightListRef lights, Hit hit, PathSurface p, float3 origin, float found, bool bodies, uint mistake)
 {
-    if (lights.candidates == 0 || !(found > 0) || !any(p.emission > 0) || mistake == kNoLampWeight) return 1;
-    return mis_weight(found, light_claim(lights, hit, p, origin, mistake));
+    if ((lights.candidates == 0 && (!bodies || lights.free.bodies == 0)) || !(found > 0) || !any(p.emission > 0) || mistake == kNoLampWeight) return 1;
+    return mis_weight(found, light_claim(lights, hit, p, origin, bodies, mistake));
 }
 // book-end: lamps
+
+// Light from the lamps that travel and vanish. No bounce can hit one of them, so all of it comes from here.
+float3 free_lamp_light(PathFrame f, PathSurface p, float3 v, float3 origin, inout Random random, inout uint gave_up)
+{
+    float counts;
+    const uint number = free_any(f.lights.free, p.surface, v, origin, f.options.z, random, counts);
+    const float2 u = float2(random_next(random), random_next(random));
+    if (number == NO_FREE_LAMP) return 0;
+    const FreePoint at = free_point(f.lights.free.lamps[number], origin, u, f.options.z);
+    const float cosine = dot(p.surface.n, at.direction);
+    if (!(cosine > 0) || dot(p.geometric_normal, at.direction) <= 0 || !any(at.light > 0)) return 0;
+    const float3 share = light_through(world, f.scene, origin, at.ray, 0, 1, f.options.z, gave_up);
+    const float weight = at.claim > 0 && f.options.z != kBodyTwice ? mis_weight(at.claim, brdf_pdf(p.surface, v, at.direction)) : 1;
+    return brdf(p.surface, v, at.direction) * at.light * (cosine * counts * weight) * share;
+}
 
 // book-begin: next-thing
 // The next thing in a path's way. At a pane chance decides: as often as the
@@ -405,7 +421,7 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
         }
         if (foamy) p.surface = foam_surface();
         if (f.options.w != 0 || way.mirrored || foamy) p.leaf.share = 0, p.surface.finish = kSkin;
-        light += through * p.emission * lamp_weight(f.lights, hit, p, origin, found_by_bounce, mistake);
+        light += through * p.emission * lamp_weight(f.lights, hit, p, origin, found_by_bounce, true, mistake);
         // The last surface scattered this ray to where only light counts that
         // starts there: the surroundings, or something that glows.
         if (i == bounces) break;
@@ -421,6 +437,7 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
         const bool in_water = has_pool(f) && any(medium < 1) && in_pool(f.water, p.position.xz) && p.position.y < f.water.level.x;
         light += through * direct_light(f, p, v, origin, random, gave_up, in_water);
         if (f.lights.candidates > 0) light += through * lamp_light(f, p, v, origin, random, gave_up);
+        if (f.lights.free.count > 0) light += through * free_lamp_light(f, p, v, origin, random, gave_up);
 
         // book-begin: bounce
         Surface s = p.surface;

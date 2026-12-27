@@ -123,6 +123,9 @@ ParseResult parse_options(std::span<const char* const> args)
         } else if (arg == "--environment") {
             if (!value(v)) return result;
             o.environment = v;
+        } else if (arg == "--lamps") {
+            if (!value(v)) return result;
+            o.lamps = v;
         } else if (arg == "--set") {
             if (!value(v)) return result;
             const size_t equals = v.find('=');
@@ -229,6 +232,7 @@ const char* usage_text()
            "  --model <file>       show this glTF file (.gltf or .glb), or several placed by a world.txt; implies --scene model\n"
            "  --environment <file> photograph of the surroundings (.hdr, 2:1) that lights the scene in\n"
            "                       the path tracer (--set renderer=1); without it, a computed sky\n"
+           "  --lamps <file>       lamps that travel, change, appear and vanish, by a script (base/lamp_script.h)\n"
            "  --set <name>=<value> change a scene's setting; may be repeated. Those of the scene\n"
            "                       'model' are listed below. <name>=<value>@<frame>: from that frame\n"
            "                       on, as if somebody used the panel\n"
@@ -281,7 +285,7 @@ const char* usage_text()
            "\n"
            "Keys in a window: hold the right mouse button to look; W A S D move, Shift is faster, Esc\n"
            "closes, F1 hides the panel, F11 takes all of the screen and gives it back. F switches between flying and walking. Flying: E and Q go up\n"
-           "and down, the mouse wheel changes the speed. On foot: Space jumps, C kneels.\n"
+           "and down, the mouse wheel changes the speed. On foot: Space jumps, C kneels. L is a torch.\n"
            "\n"
            "Exit codes: 0 ok, 1 runtime failure, 2 bad command line, 3 validation errors.\n";
 }

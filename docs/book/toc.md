@@ -117,6 +117,7 @@
 9. [Somebody in the way](06-moving-worlds/09-somebody-in-the-way.md)
 10. [Wind over land](06-moving-worlds/10-wind-over-land.md)
 11. [Things that come and go](06-moving-worlds/11-things-that-come-and-go.md)
+12. [Lamps that come and go](06-moving-worlds/12-lamps-that-come-and-go.md)
 
 ## Part 7 — Large worlds
 

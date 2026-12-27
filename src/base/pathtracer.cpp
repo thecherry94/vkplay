@@ -19,9 +19,9 @@ namespace {
 static_assert(sizeof(PathEnvironment) == 56 && offsetof(PathEnvironment, size) == 24);
 static_assert(offsetof(PathFrame, options) == 128 && offsetof(PathFrame, vertices) == 160 &&
               offsetof(PathFrame, counters) == 192 && offsetof(PathFrame, environment) == 200 && offsetof(PathFrame, triangles) == 256 &&
-              offsetof(PathFrame, lights) == 272 && offsetof(PathFrame, rain) == 320 && offsetof(PathFrame, age) == 368 && offsetof(PathFrame, water) == 448 &&
-              offsetof(PathFrame, behind_glass) == 456 && offsetof(PathFrame, water_moment) == 460 &&
-              sizeof(PathFrame) == 576);
+              offsetof(PathFrame, lights) == 272 && offsetof(PathFrame, rain) == 384 && offsetof(PathFrame, age) == 432 && offsetof(PathFrame, water) == 512 &&
+              offsetof(PathFrame, behind_glass) == 520 && offsetof(PathFrame, water_moment) == 524 &&
+              sizeof(PathFrame) == 640);
 
 // Must match PathCounters in shaders/pathtrace.slang.
 struct PathCounters {
@@ -65,14 +65,14 @@ void counters_collect(Gpu& gpu, PathTracer& tracer, uint32_t slot)
 // picture has, for several samples.
 uint64_t rows_per_frame(VkExtent2D extent, const PathSettings& s)
 {
-    const uint64_t rays_per_row = uint64_t{std::max(extent.width, 1u)} * path_rays(s.bounces, s.light_candidates);
+    const uint64_t rays_per_row = uint64_t{std::max(extent.width, 1u)} * path_rays(s.bounces, s.light_candidates, s.free_lamps);
     const uint64_t wanted = uint64_t{s.samples_per_frame} * extent.height;
     return std::clamp<uint64_t>(wanted, 1, std::max<uint64_t>((s.one_frame ? kMaxPictureRays : kMaxPathRaysPerFrame) / rays_per_row, 1));
 }
 
 uint32_t rows_per_dispatch(VkExtent2D extent, const PathSettings& s)
 {
-    const uint64_t segments = uint64_t{path_segments(s.bounces, s.light_candidates)} * (s.panes ? kPanesInARow : 1);
+    const uint64_t segments = uint64_t{path_segments(s.bounces, s.light_candidates, s.free_lamps)} * (s.panes ? kPanesInARow : 1);
     const uint64_t rows = kMaxPathSegmentsPerDispatch / (std::max(extent.width, 1u) * segments);
     return static_cast<uint32_t>(rows >= 8 ? rows / 8 * 8 : std::max<uint64_t>(rows, 1));   // whole groups of 8x8 if possible
 }
@@ -101,6 +101,7 @@ PathSettings path_settings_checked(PathSettings s)
     s.samples_per_frame = std::clamp(s.samples_per_frame, 1u, kMaxSamplesPerFrame);
     if (!(s.most_light > 0.0f) || !std::isfinite(s.most_light)) s.most_light = 0.0f;
     s.light_candidates = s.furnace ? 0 : std::min(s.light_candidates, kMaxLightCandidates);   // nothing glows in the furnace
+    s.free_lamps = s.furnace ? 0 : std::min(s.free_lamps, kMostFreeLamps);
     return s;
 }
 
@@ -217,12 +218,13 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
     PathSettings s = path_settings_checked(settings);
     if (scene.lights.count == 0) s.light_candidates = 0;
     s.panes = scene.panes || scene.clear;
+    s.free_lamps = s.furnace ? 0 : scene.lights.free.count;
     counters_collect(gpu, tracer, slot);   // of the frame last recorded in this slot, which has finished
 
     const uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, gpu.micromaps,
                                             scene.shared_triangles && s.mistake != kBreakNotPlaced, scene.deforms) |
                               (s.light_candidates > 0 ? kLampsInShader : 0) | (scene.rain.wet > 0.0f ? kWetInShader : 0) | (ages_show(scene.age) ? kAgedInShader : 0) | (scene.panes ? kPanesInShader : 0) | (scene.leaves != kNoLeaves ? kLeavesInShader : 0) |
-                              (scene.clear ? kClearInShader : 0);
+                              (scene.clear ? kClearInShader : 0) | (s.free_lamps > 0 ? kFreeInShader : 0);
     const VkPipeline fast = fast_pipeline(gpu, tracer, features);
     const uint32_t group_rows = fast && (features & kSmallGroups) ? 4 : 8;
 
@@ -250,6 +252,7 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
         .shade = {.light = scene.shade.light, .place = scene.shade.place},
     };
     frame.lights.candidates = s.light_candidates;
+    frame.lights.free = {.count = s.free_lamps};     // whether they are the same as before says scene.version; they lie elsewhere in every other frame
     // Clouds are read from a place of its own in every frame (EnvironmentRef::params.w says which). What stands there is the same, or somebody would have said that the sum begins anew.
     const float clouds = std::exchange(frame.environment.params.w, frame.environment.params.w > 0.0f ? 1.0f : 0.0f);
     if (!tracer.used || std::memcmp(&frame, &tracer.last, sizeof(frame)) != 0) tracer.progress = {};
@@ -259,6 +262,7 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
     frame.counters = tracer.counters[slot].address;
     frame.water = scene.water;              // another buffer in every frame
     frame.shade.map = scene.shade.map;      // likewise
+    if (s.free_lamps > 0) frame.lights.free = scene.lights.free;
     buffer_write(gpu, tracer.frames[slot], &frame, sizeof(frame));
 
     const VkPipelineStageFlags2 compute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;

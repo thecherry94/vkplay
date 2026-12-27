@@ -13,6 +13,7 @@ import surface_mark;
 import roundness;
 import cloud_shade;
 import environment;
+import free_lamps;
 import gbuffer;
 import glass;
 import guides_core;     // mirror_direction
@@ -296,6 +297,16 @@ void add_lamp(Frame f, Surface s, float3 position, float3 geometric_normal, floa
 }
 // book-end: lamps
 
+// One of the lamps that travel and vanish, for a surface that a path has reached, or that a mirror shows. through: what else takes light away on its way.
+void add_free_lamp(Frame f, Surface s, float3 geometric_normal, float3 v, float3 origin, inout Lights lights, inout Random random, inout uint gave_up)
+{
+    const FreeLampsRef lamps = f->paths.lights.free;
+    const FreeOne one = free_one(lamps, s.n, geometric_normal, origin, f->paths.options.z, random);
+    const float2 u = float2(random_next(random), random_next(random));
+    if (one.lamp == NO_FREE_LAMP) return;
+    promise(f, lights, origin, ray_to_ball(lamps.lamps[one.lamp], origin, u), 1, of_one_lamp(one, s, v, f->paths.options.z), 0, random, gave_up);
+}
+
 // book-begin: arriving
 // The light that arrives at the visible surface from `direction`, along one
 // random path. `found`: the probability with which the direction was chosen.
@@ -357,7 +368,7 @@ float3 arriving_light(Frame f, float3 origin, float3 direction, float found, int
             }
             if (p.surface.metallic <= MOSTLY_METAL) i = max(i, behind);     // never back, so that the loop ends whatever a distance is
         }
-        if (has(f, kLampsInShader)) p.emission *= lamp_weight(lamps, hit, p, origin, found, f->paths.options.z);
+        if (has(f, kLampsInShader) || has(f, kFreeInShader)) p.emission *= lamp_weight(lamps, hit, p, origin, found, has(f, kFreeInShader), f->paths.options.z);
         light += through * p.emission * lamp_through;
         if (i == bounces) break;    // beyond the last surface only the sky counts, and what glows
         float3 v = -direction;
@@ -372,6 +383,7 @@ float3 arriving_light(Frame f, float3 origin, float3 direction, float found, int
             lamp.light *= counts;
             if (any(lamp.light > 0)) promise(f, lights, origin, lamp.ray, 1, brdf(p.surface, v, lamp.direction) * lamp.light, 0, random, gave_up, lamp.instance);
         }
+        if (has(f, kFreeInShader)) add_free_lamp(f, p.surface, p.geometric_normal, v, origin, lights, random, gave_up);
         // book-begin: way-on-first
         // The way on is drawn before the ray to the lights is sent. That takes the
         // whole surface, and nobody needs the surface afterwards: so it need not
@@ -710,6 +722,7 @@ void show_in_mirror(Frame f, uint2 pixel, Mirror mirror, inout Random random, in
         }
     }
     if (lit) add_lamp(f, p.surface, p.position, p.geometric_normal, back, leaving, false, lights, random, gave_up);
+    if (lit && has(f, kFreeInShader)) add_free_lamp(f, p.surface, p.geometric_normal, back, leaving, lights, random, gave_up);
     const float3 color = has(f, kLeavesInShader) ? whole : returned(p.surface, back);
     settle(f, lights, leaving, gave_up);
     light = (light + (lights.diffuse + lights.specular)) * tints * counts;

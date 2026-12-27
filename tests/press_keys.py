@@ -87,6 +87,7 @@ rest = wait("he stands", lambda r: len(r) > 9 and abs(r[-1]["x"] - r[-9]["x"]) <
 press("space", "Space: he jumps", lambda r: any(x["y"] > rest["y"] + 0.25 for x in r if x["time"] > rest["time"]))
 wait("and lands", lambda r: abs(r[-1]["y"] - rest["y"]) < 0.01)
 press("c", "C: he kneels", lambda r: r[-1]["y"] < rest["y"] - 0.45)
+press("l", "L: the torch", lambda r: "torch on" in (out / "vkplay.txt").read_text(errors="replace"))
 press("f", "F", lambda r: True)
 high = press("e", "E: he flies up", lambda r: r[-1]["y"] > 4)
 time.sleep(0.5)

@@ -94,6 +94,11 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
         {"sparks", kYesNo, "and the sparks", &s.fire.sparks},
         {"glow", {0, 10, -1}, "holds whatever flickers at this strength; below 0: it flickers", &s.fire.glow},
 
+        heading("Lamps that come and go"),
+        {"torch", {0, 100000}, "light of the one in your hand, a metre ahead; L switches it to 300 and back to 0", &s.torch, {0, 1000}},
+        {"lamps_apart", kYesNo, "light of all these on what one sees goes past the denoiser, with upscaler 3: it is there at once then, and a little coarser", &s.lamps_apart},
+        {"file_lamps", kYesNo, "lamps of the file that have no triangles (KHR_lights_punctual)", &s.file_lamps},
+
         heading("What moves"),
         {"time", {0, 1e6f, -1}, "holds the clock at this second; below 0: it runs", &s.hold},
         {"animate", {0, 100}, "how fast things move; 0: they rest", &s.speed, {0, 4}},

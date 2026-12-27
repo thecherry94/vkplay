@@ -3,6 +3,8 @@
 #include "base/log.h"
 #include "base/share_work.h"
 
+#include <glm/gtc/packing.hpp>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -139,19 +141,33 @@ bool light_glows(const MaterialData& m)
     return plain(e) && e.r >= 0 && e.g >= 0 && e.b >= 0 && glm::dot(e, kLuminance) > 0;
 }
 
+uint32_t light_first_of_body(float radius) { return kLightBodies | glm::packHalf1x16(std::clamp(radius, 1e-3f, 100.0f)); }
+
 // book-begin: build
 LightListData light_list_build(const ModelData& data, std::span<const LightTriangle> unseen)
 {
     LightListData list;
-    uint64_t count = unseen.size();
-    for (const Instance& instance : data.instances) {
-        const Primitive& p = data.primitives[instance.primitive];
-        if (light_glows(data.materials[p.material]) && !instance.reserved) count += p.index_count / 3;
+    // What is the body of a lamp without triangles sends out nothing by itself.
+    std::vector<float> body(data.instances.size());
+    for (const NodeData& n : data.nodes) {
+        if (n.body > 0) std::fill_n(body.begin() + n.first_instance, data.meshes[n.mesh].primitive_count, n.body);
     }
-    if (count == 0) return list;
+    uint64_t count = unseen.size();
+    for (size_t i = 0; i < data.instances.size(); ++i) {
+        const Primitive& p = data.primitives[data.instances[i].primitive];
+        if (!light_glows(data.materials[p.material]) || data.instances[i].reserved) body[i] = 0;        // who comes later says so then (comings.h)
+        else if (body[i] > 0) ++list.bodies;
+        else count += p.index_count / 3;
+    }
+    const auto only_bodies = [&] {
+        LightListData without = {.bodies = list.bodies};
+        for (size_t i = 0; i < body.size() && list.bodies > 0; ++i) without.first.push_back(body[i] > 0 ? light_first_of_body(body[i]) : kNoLight);
+        return without;
+    };
+    if (count == 0) return only_bodies();
     if (count > kMaxLights) {
         log_warn("{} glowing triangles are too many to choose from (at most {}): paths find them by chance only", count, kMaxLights);
-        return list;
+        return only_bodies();
     }
 
     // A lamp that is bent has its corners only on the GPU. It is left out:
@@ -176,6 +192,10 @@ LightListData light_list_build(const ModelData& data, std::span<const LightTrian
         const Instance& instance = data.instances[number];
         const Primitive& p = data.primitives[instance.primitive];
         const MaterialData& m = data.materials[p.material];
+        if (body[number] > 0) {
+            list.first.push_back(light_first_of_body(body[number]));
+            continue;
+        }
         list.first.push_back(number < firm && light_glows(m) && !instance.reserved && p.index_count >= 3 ? static_cast<uint32_t>(list.lights.size()) : kNoLight);
         if (list.first.back() == kNoLight) continue;
 
@@ -214,7 +234,7 @@ LightListData light_list_build(const ModelData& data, std::span<const LightTrian
             list.lights.push_back({at[0], 0.0f, at[1] - at[0], number, at[2] - at[0], i, glm::vec3(light), flags});
         }
     }
-    if (!(sum > 0) || !std::isfinite(sum)) return {};   // black pictures, or nothing with a size
+    if (!(sum > 0) || !std::isfinite(sum)) return only_bodies();   // black pictures, or nothing with a size
 
     // Chance / area = (area x brightness / sum) / area: the area cancels.
     for (size_t i = 0; i < power.size(); ++i) {
@@ -222,7 +242,7 @@ LightListData light_list_build(const ModelData& data, std::span<const LightTrian
         light.density = power[i] > 0 ? static_cast<float>(glm::dot(glm::dvec3(light.light), kLuminance) / sum) : 0.0f;
         if (power[i] > 0 && !std::isnormal(light.density)) {
             log_warn("lamps too large or too small to choose from: paths find them by chance only");
-            return {};
+            return only_bodies();
         }
     }
     list.table = alias_table(power, sum);
@@ -234,13 +254,15 @@ LightListData light_list_build(const ModelData& data, std::span<const LightTrian
 std::string light_list_problem(const ModelData& data, const LightListData& list)
 {
     const size_t count = list.lights.size();
-    if (count == 0) return list.table.empty() && list.first.empty() ? "" : "tables without lights";
+    const auto bodies = std::ranges::count_if(list.first, [](uint32_t first) { return first >= kLightBodies && first != kNoLight; });
+    if (static_cast<size_t>(bodies) != list.bodies) return std::format("{} bodies of lamps instead of {}", bodies, list.bodies);
+    if (count == 0) return list.table.empty() && list.first.size() == (list.bodies > 0 ? data.instances.size() : 0) ? "" : "tables without lights";
     if (count > kMaxLights || list.table.size() != count) return std::format("{} slots for {} lights", list.table.size(), count);
     if (list.first.size() != data.instances.size()) return std::format("{} instances instead of {}", list.first.size(), data.instances.size());
     size_t next = list.unseen;
     if (next > count) return "more flames than lights";
     for (size_t n = 0; n < list.first.size(); ++n) {
-        if (list.first[n] == kNoLight) continue;
+        if (list.first[n] >= kLightBodies) continue;
         const uint32_t triangles = data.primitives[data.instances[n].primitive].index_count / 3;
         if (list.first[n] != next || triangles > count - next) return std::format("instance {} has no place in the list", n);
         for (uint32_t i = 0; i < triangles; ++i, ++next) {
@@ -529,7 +551,7 @@ LightListMade light_list_make(const ModelData& data, std::span<const LightTriang
         log_error("the list of lights is wrong and not used: {}", problem);
         return {};
     }
-    if (made.list.lights.empty()) return {};
+    if (made.list.lights.empty()) return made;
     // Without these the choice is the same everywhere.
     made.regions = light_regions_build(made.list, data);
     if (const std::string wrong = light_regions_problem(made.list, made.regions); !wrong.empty()) {
@@ -543,17 +565,23 @@ LightListData light_list_create(Gpu& gpu, LightListMade made, LightList& out)
 {
     LightListData& list = made.list;
     const LightRegionsData& regions = made.regions;
-    if (list.lights.empty()) return {};
+    if (list.lights.empty() && list.bodies == 0) return {};
     const VkBufferUsageFlags usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
     const auto upload = [&](const auto& items, GpuBuffer& buffer) {
         return buffer_create_with_data(gpu, usage, items.data(), items.size() * sizeof(items[0]), buffer);
     };
+    if (list.lights.empty()) {
+        if (upload(list.first, out.first)) out.bodies = list.bodies;
+        else log_warn("no memory for the bodies of lamps, whose light counts twice");
+        return std::move(list);
+    }
     if (!upload(list.lights, out.lights) || !upload(list.table, out.table) || !upload(list.first, out.first)) {
         log_warn("no memory for the list of lights, paths find lamps by chance");
         light_list_destroy(gpu, out);
         return {};
     }
     out.count = static_cast<uint32_t>(list.lights.size());
+    out.bodies = list.bodies;
     out.brightest = 0;
     for (const LightTriangle& l : list.lights) out.brightest = std::max(out.brightest, glm::dot(l.light, glm::vec3(0.2126f, 0.7152f, 0.0722f)));
     log_info("{} glowing triangles to choose from, the brightest of {:.1f}", out.count, out.brightest);
@@ -578,7 +606,7 @@ LightListData light_list_create(Gpu& gpu, LightListMade made, LightList& out)
 
 LightListRef light_list_ref(const LightList& list, bool by_region)
 {
-    if (list.count == 0) return {};
+    if (list.count == 0) return {.first = list.first.address};
     return {list.lights.address, list.table.address, list.first.address, list.count, 0,
             by_region ? list.regions.address : 0, by_region && list.regions.buffer ? list.by_region : 0};
 }
@@ -588,5 +616,5 @@ void light_list_destroy(Gpu& gpu, LightList& list)
     for (GpuBuffer* buffer : {&list.lights, &list.table, &list.first, &list.regions, &list.groups, &list.group_of, &list.members, &list.slots, &list.arrives}) {
         buffer_destroy(gpu, *buffer);
     }
-    list.count = 0;
+    list.count = list.bodies = 0;
 }

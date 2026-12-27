@@ -121,9 +121,24 @@ struct NodeData {
     float sways = 0.0f;                      // how far it gives way to the wind, as "extras": {"sways": x} at its node; 1: like grass, 0: not at all
     bool travels = false;                    // it can move and leaves its place, instead of only swaying or turning there
     std::string name = {};                   // as in the file, or empty
+    float body = 0.0f;                       // not 0: what glows of it is the body of a lamp of this radius among ModelData::lamps, which gives its light
     uint32_t reserved = 0;                   // not 0: an empty place, of the run of this number, counted from 1: nothing is there until somebody puts it there while the scene runs (comings.h). Its mesh is one that may come
 };
 
+constexpr float kLampRadius = 0.02f;
+// Lamps of our scenes glow with 10 to 30, which their exposure is made for. Held against real ones, light of 1 a metre away stands for so many candela.
+constexpr float kCandelaPerUnit = 13.0f;
+constexpr size_t kMostFileLamps = 448;       // some of the 512 of free_lamps.h are left for others: a torch, a script
+// A lamp without triangles, as KHR_lights_punctual has them. It becomes a FreeLamp (free_lamps.h), so it goes where its node goes. It shines along the node's -z.
+struct LampData {
+    glm::vec3 light = glm::vec3(0);          // a metre away, straight ahead, in our units (kCandelaPerUnit)
+    float radius = kLampRadius;              // "extras": {"radius": metres} at the light; the extension knows points only
+    float cone = 0.0f, edge = 0.0f;          // as in FreeLamp
+    glm::mat4 world = glm::mat4(1.0f);       // before anything has moved
+    uint32_t moving = kNoNode;               // its MovingNode in ModelData::animation, if it can move
+    std::string name = {};
+    bool body = false;                       // something that glows is on its node, or hangs on it
+};
 // A texture that is still to be compressed for the cache.
 struct UncompressedTexture {
     uint32_t number = 0;                   // in ModelData::textures
@@ -154,6 +169,7 @@ struct ModelData {
     uint32_t moving_instances = 0;         // how many of `instances` can move; they are the last ones
     uint32_t travelling_instances = 0;     // how many of these leave their place; the last ones again
     AnimationData animation;               // empty if nothing moves
+    std::vector<LampData> lamps;           // without triangles
     // Meshes that are deformed. Skins whose joints never move are not here:
     // their meshes are ordinary ones, in the shape the joints give them.
     std::vector<SkinData> skins;

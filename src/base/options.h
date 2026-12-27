@@ -33,6 +33,7 @@ struct Options {
     bool on_foot = false;           // --on-foot: whoever takes the controls walks instead of flying
     std::string model;              // glTF file for the model scene; a path, or one inside the assets folder
     std::string environment;        // .hdr photograph for the path tracer's surroundings
+    std::string lamps;              // a script of lamps that come and go (lamp_script.h); empty = none
     std::vector<Setting> settings;  // for the scene, in order
     std::string things;             // a script of things that come and go; empty = none
     std::string textures;           // folder of the compressed textures (base/texture_cache.h); empty = build/texture-cache

@@ -74,6 +74,8 @@ void cs_steam_light(uint3 id : SV_DispatchThreadID)
         const float half_cell = steam_widest(p, share.y) / float(CELLS.x);
         const float3 way = normalize(at - f.view.camera.xyz);
         float3 one = sun_and_sky(world, air, at, way, random);
+        // These first: the ray to the other lamps has most to remember, and need not remember the place for one more.
+        one += free_lamp_at(world, air, f.lights.free, at, way, half_cell, f.options.w, random);
         one += lamp_at(world, air, f.lights, at, way, half_cell, f.options.w, random);
         light += select(one > 0, min(one, 65000), float3(0));      // not a number: a comparison with it is false
     }

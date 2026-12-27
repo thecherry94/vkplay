@@ -125,7 +125,7 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
             p.emission = 0;
         }
         if (foamy) p.surface = foam_surface();
-        if (has(f, kLampsInShader)) p.emission *= lamp_weight(f->lights, hit, p, origin, found_by_bounce, mistake);
+        if (has(f, kLampsInShader) || has(f, kFreeInShader)) p.emission *= lamp_weight(f->lights, hit, p, origin, found_by_bounce, has(f, kFreeInShader), mistake);
         light += through * p.emission;
         if (i == bounces) break;
 
@@ -143,6 +143,7 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
         const bool in_water = clear && has_pool(*f) && any(medium < 1) && in_pool(f->water, p.position.xz) && p.position.y < f->water.level.x;
         light += through * direct_light(*f, p, v, origin, random, gave_up, in_water);
         if (has(f, kLampsInShader)) light += through * lamp_light(*f, p, v, origin, random, gave_up);
+        if (has(f, kFreeInShader)) light += through * free_lamp_light(*f, p, v, origin, random, gave_up);
 
         Surface s = p.surface;
         if (mistake == kColorlessBounce) s.base_color = 1;

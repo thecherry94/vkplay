@@ -7,19 +7,14 @@
 
 #include "base/gpu.h"
 
+#include "base/handle.h"
+
 #include <glm/glm.hpp>
 
 #include <cstdint>
 #include <deque>
 #include <map>
 #include <vector>
-
-// Whoever has one can ask for its thing. turn: how often the place has been given out; an old handle finds nobody.
-struct Handle {
-    uint32_t number = 0, turn = 0;          // turn 0: nothing
-    explicit operator bool() const { return turn != 0; }
-    bool operator==(const Handle&) const = default;
-};
 
 // book-begin: places
 // The places of one run. A place that has been left rests until no frame can be reading its rows any more.

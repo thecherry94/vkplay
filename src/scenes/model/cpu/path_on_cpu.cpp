@@ -2,7 +2,7 @@
 // shaders/pathfast.slang with --set fast=1 or one of its parts), translated to
 // C++ by slangc and run on the CPU. Only following a ray and reading a texture
 // are done another way (cpu/raytrace.slang).
-//   path_on_cpu <model.gltf> <x,y,z,yaw,pitch> <out.png> [--size WxH] [--set name=value]...
+//   path_on_cpu <model.gltf> <x,y,z,yaw,pitch> <out.png> [--size WxH] [--lamps <file>] [--set name=value]...
 // With <out.pfm> it writes the light itself, for `reference compare`. Several cameras with a / between them share the time that loading
 // takes; then only their mean light is told, and no picture written.
 // Takes the model scene's settings that concern the path tracer and writes
@@ -15,13 +15,16 @@
 #include "base/ages.h"
 #include "base/camera.h"
 #include "base/fast_paths.h"
+#include "base/file_lamps.h"
 #include "base/image_io.h"
+#include "base/lamp_script.h"
 #include "base/light_list.h"
 #include "base/pathtracer.h"
 #include "base/platform.h"
 #include "base/rain.h"
 #include "base/water.h"
 #include "base/pfm.h"
+#include "base/tests/free_lamps_on_cpu.h"
 #include "scenes/model/cpu/cpu_scene.h"
 
 #include <algorithm>
@@ -83,8 +86,9 @@ int main(int argc, char** argv)
         {"bounces", 8.0f},       {"samples", 64.0f},      {"seed", 0.0f},     {"clamp", 0.0f},       {"break", 0.0f},
         {"furnace", 0.0f},       {"sky", 1.0f},           {"sun_size", 0.0f}, {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f},
         {"sun_elevation", 36.39f}, {"exposure", 0.0f},       {"centred", 0.0f},
-        {"lights", 1.0f},        {"light_regions", 0.0f}, {"rain", 0.0f}, {"rings", 1.0f}, {"wet", -1.0f}, {"age", 1.0f}, {"light_candidates", 8.0f}, {"time", 0.0f}, {"animation", -1.0f}, {"fov", 0.0f}, {"sun_by_chance", 0.0f}, {"waves", 1.0f}};
+        {"lights", 1.0f},        {"light_regions", 0.0f}, {"rain", 0.0f}, {"rings", 1.0f}, {"wet", -1.0f}, {"age", 1.0f}, {"light_candidates", 8.0f}, {"time", 0.0f}, {"animation", -1.0f}, {"fov", 0.0f}, {"sun_by_chance", 0.0f}, {"file_lamps", 1.0f}, {"waves", 1.0f}};
     FastChoice fast;
+    LampScript lamp_script;
     std::vector<CameraPose> poses;
     if (argc < 4) return usage();
     for (std::string_view rest = argv[2]; !rest.empty();) {
@@ -104,6 +108,8 @@ int main(int argc, char** argv)
                 extent.height - 1 > 8191) {
                 return usage();
             }
+        } else if (option == "--lamps") {
+            if (!read_lamp_script(argv[i + 1], lamp_script)) return 1;
         } else if (option != "--set" || std::sscanf(argv[i + 1], "%31[a-z_]=%f%c", name, &value, &end) != 2 ||
                    !(value >= -1e6f && value <= 1e6f)) {
             return usage();
@@ -139,7 +145,12 @@ int main(int argc, char** argv)
                                                 scene.compact.placed && set["break"] != kBreakNotPlaced,
                                                 scene.compact.bent) |
                                   (checked.light_candidates > 0 ? kLampsInShader : 0) | (wet > 0 ? kWetInShader : 0) | (ages_show(age) ? kAgedInShader : 0) | (model_has_panes(scene.data) ? kPanesInShader : 0) | (model_leaves(scene.data) != kNoLeaves ? kLeavesInShader : 0) |
-                                  (model_has_clear(scene.data) ? kClearInShader : 0);
+                                  (model_has_clear(scene.data) ? kClearInShader : 0) | (!lamp_script.lamps.empty() || (!scene.data.lamps.empty() && set["file_lamps"] != 0) ? kFreeInShader : 0);
+        FreeLamps free_lamps;
+        CpuFreeLamps card;
+        FileLamps file_lamps = {scene.data.lamps, {}};
+        file_lamps_play(file_lamps, scene.moving.nodes, set["file_lamps"] != 0, free_lamps);
+        lamp_script_play(lamp_script, set["time"], view, free_lamps);
         PathFrame frame = {
             .view = view_rays(view, proj, pose.position, extent),
             .light = {.to_sun = {std::sin(azimuth) * std::cos(elevation), std::sin(elevation), std::cos(azimuth) * std::cos(elevation),
@@ -155,8 +166,9 @@ int main(int argc, char** argv)
             .first_triangles = address(scene.compact.first),
             .lights = {address(lights.lights), address(lights.table), address(lights.first), static_cast<uint32_t>(lights.lights.size()),
                        checked.light_candidates, set["light_regions"] != 0 && !lights.lights.empty() ? reinterpret_cast<VkDeviceAddress>(&regions) : 0,
-                       set["light_regions"] != 0 && !lights.lights.empty() ? 1u : 0u},
+                       set["light_regions"] != 0 && !lights.lights.empty() ? 1u : 0u, 0, card.draw(free_lamps.lamps, pose.position, count("break"))},
         };
+        frame.lights.free.bodies = lights.bodies;
         const RainMap rain_map = rain_map_build(scene.data, count("break"));
         frame.rain = rain_data(rain_map, address(rain_map.squares), set["rings"] != 0 ? set["rain"] : 0.0f, set["time"], count("break"), wet);
         frame.age = age;

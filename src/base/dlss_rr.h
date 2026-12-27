@@ -42,6 +42,9 @@ struct RayReconstructionInputs {
     GpuImage* specular_distance = nullptr;  // R16_SFLOAT or R32_SFLOAT, metres in the world from the surface to what
                                             // it mirrors; nothing there: kNoReflection
     GpuImage* specular_motion = nullptr;    // R16G16_SFLOAT, as `motion`, for the mirrored thing
+    // R16G16B16A16_SFLOAT, of the size of `color` and not part of it: light that is only enlarged and then added, without being denoised or remembered. The library calls it
+    // a layer of transparent things: it covers what is behind it as far as its alpha says, which is 0 here. Or null.
+    const GpuImage* laid_over = nullptr;
 
     // Needed with specular_distance only. As the renderer uses them, but
     // without jitter: world to view, and view to clip with reversed infinite

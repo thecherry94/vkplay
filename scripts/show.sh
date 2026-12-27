@@ -2,7 +2,7 @@
 # Opens one of our own scenes in a window: the same as show.ps1, with the same
 # words and settings (the test show_scripts_agree compares them). Runs inside
 # the container; from outside: scripts/dev.sh show [dry|dusk|flight|still|court|court-dusk|town|town-day|land|lake|world]
-# One walks there (W A S D, Shift runs, Space jumps, C kneels); F switches to flying.
+# One walks there (W A S D, Shift runs, Space jumps, C kneels); F switches to flying, L is a torch.
 set -eu
 cd "$(dirname "$0")/.."
 

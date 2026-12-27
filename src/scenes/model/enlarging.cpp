@@ -145,16 +145,24 @@ static bool reconstruct(Enlarging& e, const ThisFrame& now, const UpscalerInputs
     proj[2][0] = proj[2][1] = 0.0f;   // it wants the camera without jitter
     UpscalerInputs seen = inputs;
     if (looks_through) seen.depth = &e.guides.depth, seen.motion = &e.guides.motion;
-    return e.reconstruction->evaluate({
+    const VkPipelineStageFlags2 compute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+    const auto hand_over = [&](VkImageLayout from, VkAccessFlags2 done, VkImageLayout to, VkAccessFlags2 next) {
+        if (e.laid_over) image_barrier(inputs.cmd, e.laid_over->image, from, to, compute, done, compute, next);
+    };
+    hand_over(VK_IMAGE_LAYOUT_GENERAL, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    const bool done = e.reconstruction->evaluate({
         .frame = seen,
         .diffuse_albedo = &e.guides.diffuse_albedo,
         .specular_albedo = &e.guides.specular_albedo,
         .normal_roughness = &e.guides.normal_roughness,
         .specular_distance = settings.reflections && !looks_through ? &e.guides.reflection_distance : nullptr,
         .specular_motion = looks_through ? &e.guides.motion : nullptr,     // mirrored light moves as the pixel does
+        .laid_over = e.laid_over,
         .view = now.frame.view,
         .proj = proj,
     });
+    hand_over(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, VK_IMAGE_LAYOUT_GENERAL, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+    return done;
 }
 // book-end: reconstruct
 

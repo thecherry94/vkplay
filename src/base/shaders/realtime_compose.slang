@@ -37,6 +37,8 @@ struct ComposePush {
 // Thin glass: what light passes it, and in alpha how much it mirrors.
 [[vk::binding(23, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> pane_image;
 bool clear_here(RealtimeFrame* f, uint2 pixel) { return (uint(f->paths.limits.y) & kClearInShader) != 0 && read_mark(lit[pixel].a).kind == kClearBody; }
+// What lamps that travel and vanish add, material included (free_light.slang).
+[[vk::binding(30, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> free_image;
 float4 pane_here(RealtimeFrame* f, uint2 pixel) { return (uint(f->paths.limits.y) & kPanesInShader) != 0 ? pane_image[pixel] : float4(0); }
 // Where there is none, the image holds the colour that other panes give the sun here.
 float3 sun_tint(float4 pane) { return pane.a > 0 || all(pane.rgb == 0) ? float3(1) : pane.rgb; }
@@ -228,6 +230,85 @@ float3 in_air(RealtimeFrame* f, GSurface g, float3 light)
     return behind_air(f->paths.air, light, normalize(way), length(way), f->paths.to_sun.xyz, f->paths.options.z);
 }
 
+// book-begin: lay-over
+// The light that goes past the denoiser. How bright it is without shadows is known (free_light.slang). How much of it is blocked, one ray says for each lamp, and at the edge of a soft
+// shadow that is a matter of chance: ragged. So many neighbours are asked there, more than lie within the edge, which share of their light is missing, for each colour by itself: where a red
+// lamp is blocked and a blue one is not, the shadow is blue. Nothing is remembered: what is here is never late. All of this comes after fog and steam, which leave in the alpha of the
+// picture how much of the surface they let through.
+[[vk::binding(24, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> free_calm;
+[[vk::binding(31, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> free_over;
+[[vk::binding(30, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> free_blocked;        // cs_compose has something else there
+static const uint kRaggedEdges = 968,       // nobody asks the neighbours
+                  kGreyShadows = 972;       // the share that is missing is the same for all colours
+
+// How much of the light that a pixel knows of does not get there, 0 to 1.
+float missing_share(float4 blocked, float4 over)
+{
+    const float3 bright = float3(0.2126, 0.7152, 0.0722);
+    return dot(blocked.rgb, bright) / max(dot(over.rgb, bright) * (1 - blocked.a), 1e-9);
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void cs_lay_over(uint3 id : SV_DispatchThreadID)
+{
+    RealtimeFrame* f = compose.frame;
+    const uint2 pixel = id.xy;
+    if (any(pixel >= f->paths.view.size.xy)) return;
+    const float4 here = free_over[pixel];
+    if (!any(here.rgb > 0)) {
+        free_calm[pixel] = 0;
+        return;
+    }
+    const int2 size = int2(f->paths.view.size.xy);
+    const GSurface g = load_surface(pixel, f->paths.view);
+    // How wide the edge is: whoever stands in the light cannot know, but somebody close by does.
+    float width = 0;
+    for (int y = -2; y <= 2; ++y) {
+        for (int x = -2; x <= 2; ++x) width = max(width, free_over[uint2(clamp(int2(pixel) + 4 * int2(x, y), int2(0), size - 1))].a);
+    }
+    const float4 mine = free_blocked[pixel];
+    float3 blocked = mine.rgb, known = here.rgb * (1 - mine.a);
+    if (width > 0 && f->paths.options.z != kRaggedEdges) {
+        const float away = max(dot(g.position - f->paths.view.camera.xyz, f->paths.view.ahead.xyz), 0.01);
+        const float a_metre = f->paths.view.size.y / (2 * length(f->paths.view.down.xyz) * away);       // in pixels
+        const float radius = clamp(0.5 * width * a_metre, 1.2, 12);     // a pixel to each side at least: this is enlarged as it is, and a hard edge would show steps
+        const float turn = 6.2831853 * even_noise(pixel, f->options.x, 0);
+        // Many pixels are close to an edge, and few are within one. So four looks come first, spread over the whole disc, and if all of them say the same there are no others.
+        const float own = missing_share(mine, here);
+        float least = own, most = own;
+        for (uint k = 0; k < 12; ++k) {
+            if (k == 4 && most - least < 0.02) break;
+            const uint i = 3 * (k % 4) + (1 + k / 4) % 3;
+            const float r = radius * sqrt((float(i) + 0.5) / 12), phi = turn + 2.3999632 * float(i);
+            const int2 at = int2(pixel) + int2(round(r * float2(cos(phi), sin(phi))));
+            if (any(at < 0) || any(at >= size)) continue;
+            const float4 there = free_over[uint2(at)];
+            if (!any(there.rgb > 0)) continue;
+            const GSurface n = load_surface(uint2(at), f->paths.view);
+            const float off = abs(dot(n.position - g.position, g.geometric_normal)) * a_metre;
+            const float weight = n.exists ? saturate(1.5 - 0.5 * off) * saturate(4 * dot(n.geometric_normal, g.geometric_normal) - 3) : 0;
+            const float4 its = free_blocked[uint2(at)];
+            if (weight > 0) {
+                least = min(least, missing_share(its, there));
+                most = max(most, missing_share(its, there));
+            }
+            blocked += weight * its.rgb;
+            known += weight * there.rgb * (1 - its.a);
+        }
+    }
+    if (f->paths.options.z == kGreyShadows) {
+        blocked = dot(blocked, float3(0.2126, 0.7152, 0.0722));
+        known = dot(known, float3(0.2126, 0.7152, 0.0722));
+    }
+    float3 light = here.rgb * saturate(1 - blocked / max(known, 1e-9));
+    const float4 pane = pane_here(f, pixel);
+    light = in_air(f, g, light) - in_air(f, g, float3(0));          // only what the air leaves of it
+    if (pane.a > 0) light *= pane.rgb;
+    free_calm[pixel] = float4(light * lit[pixel].a, 0);
+}
+// book-end: lay-over
+
 // book-begin: compose
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -266,6 +347,7 @@ void cs_compose(uint3 id : SV_DispatchThreadID)
         float3 back = v;
         if (leaf.share > 0) leaf_side(g.surface, g.geometric_normal, back, leaf, dot(g.geometric_normal, l) < 0);       // the side that the sun is on
         light += brdf(g.surface, back, l) * sunlight_on(f->paths.shade, sun_light.rgb, g.position) * (saturate(dot(g.surface.n, l)) * visible * (f->paths.options.z == kSunByPathToo ? 2 : 1)) * sun_tint(pane);
+        if (f->paths.lights.free.count > 0) light += free_image[pixel].rgb;
         light = in_air(f, g, light);
         if (pane.a > 0) light = through_pane(f, pixel, pane, light);
         if (f->show.x != 0) light = single_part(f->show.x, pixel, diffuse.rgb, specular, visible);

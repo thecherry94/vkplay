@@ -20,6 +20,7 @@
 #include "base/day_sky.h"
 #include "base/denoiser.h"
 #include "base/fast_paths.h"
+#include "base/file_lamps.h"
 #include "base/find_rise.h"
 #include "base/frame_stamps.h"
 #include "base/frustum.h"
@@ -27,6 +28,7 @@
 #include "base/growing.h"
 #include "base/hdr_readback.h"
 #include "base/light_list.h"
+#include "base/lamp_script.h"
 #include "base/local_tone.h"
 #include "base/log.h"
 #include "base/model.h"
@@ -111,6 +113,12 @@ public:
     std::span<const WorldHit> answers(uint32_t slot) override { return world_rays_answers(*gpu_, world_rays_, slot); }
     uint32_t least_frames() const override;
     bool read_light(Gpu& gpu, FloatImage& out) override;
+    void pressed(char letter) override
+    {
+        if (letter != 'L') return;
+        settings_.torch = settings_.torch > 0 ? 0.0f : kTorchLight;
+        log_info("torch {}", settings_.torch > 0 ? "on" : "off");
+    }
     void destroy(Gpu& gpu) override;
 
 private:
@@ -152,6 +160,7 @@ private:
     void advance_day(const SceneFrame& frame);
     ThisFrame this_frame(const SceneFrame& output, VkAccelerationStructureKHR tlas);
     Picture picture() const;
+    void move_lamps(const glm::mat4& view);
     PathScene path_scene(VkAccelerationStructureKHR tlas, const SceneFrame& frame, bool rings_after) const;
     WaysRef ways() const;
     VkDeviceAddress stir_water(const ThisFrame& now);
@@ -240,7 +249,14 @@ private:
     double clock_ = 0.0;                      // seconds since the start of the animation
     bool clock_runs_ = false;                 // something moved in the previous frame: things, or steam
 
+    // Lamps that travel, change, appear and vanish.
+    FreeLamps free_lamps_;
+    LampScript lamp_script_;                  // --lamps
+    FileLamps file_lamps_;                    // of the model
+    Handle torch_;
+
     // The passes, in the order of a frame.
+    FreeLampsPass free_pass_;
     WorldRays world_rays_;                    // questions of the program, such as where a walker's ground is
     Raster raster_;
     GBufferRays gbuffer_rays_;
@@ -291,13 +307,14 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     // reference unless it says otherwise. Real-time paths are always meant to
     // be fast, except where their mean is held against the reference.
     fast_by_itself_ = init.interactive;
-    realtime_.patient = !settings_.impatient.value_or(init.interactive);
+    realtime_.patient = free_pass_.patient = air_.fog.patient = !settings_.impatient.value_or(init.interactive);
     fast_built_ = {true, true, fast_worth_it(gpu.rays_before_ada)};   // all of it can still be made
 
     std::filesystem::path file;
     WorldFile world;                      // empty: a model by itself
     if (!opening_find(init.model, init.assets, file, world)) return false;
     sky_.photograph = init.environment;
+    if (!init.lamps.empty() && !read_lamp_script(init.lamps, lamp_script_)) return false;
     if (settings_.night && !sky_.photograph.empty()) log_info("night=1 is ignored: the photograph is the surroundings");
     if (settings_.time_of_day >= 0.0f && !sky_.photograph.empty()) log_info("time_of_day is ignored: the photograph is the surroundings");
     opening_ = std::make_unique<Opening>(gpu, init.tell);
@@ -315,6 +332,8 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     opening.tell("handing it to the graphics card");
 
     air_.flickers = flickers_of(air_.particles.lines, opening.data);
+    file_lamps_ = {data.lamps, {}};
+    if (!data.lamps.empty()) log_info("{} lamps without triangles", data.lamps.size());
     panes_ = model_has_panes(data);
     clear_ = model_has_clear(data);
     leaves_ = model_leaves(data);
@@ -403,7 +422,9 @@ void ModelScene::guess_shaders(bool flames, bool in_one_piece)
                        .clear = clear_, .leaves = leaves_, .panes = panes_, .moves = moves};
     scene.rain.wet = settings_.mistake == kBreakGuessesDry ? 0.0f : settings_.wet >= 0.0f ? settings_.wet : settings_.rain;
     scene.age = {.things = old_ ? 1u : 0u, .much = settings_.age};
-    const RealtimeSettings settings = wanted_realtime(lamps, wanted_images().enlarging.kind, settings_.moving_shadows && travels && !adding_up());
+    scene.lights.free.count = lamp_script_.lamps.empty() && file_lamps_.lamps.empty() && settings_.torch <= 0 ? 0 : 1;
+    RealtimeSettings settings = wanted_realtime(lamps, wanted_images().enlarging.kind, settings_.moving_shadows && travels && !adding_up());
+    settings.free_lamps = scene.lights.free.count > 0;
     const uint32_t features = realtime_features(settings, scene, travels);
     realtime_paths_prepare(*gpu_, realtime_, features, pool_.has_value());
     // By day a second shader shares the picture with it. How bright the day will be nobody has worked out yet.
@@ -592,6 +613,13 @@ bool ModelScene::draw(const SceneFrame& output)
         through_the_gbuffer(now);
     }
 
+    enlarging_.laid_over = nullptr;
+    if (lit_by_paths(now.picture) && realtime_.lays_over) {
+        const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "lay over");
+        enlarging_.laid_over = realtime_lay_over(realtime_, frame.cmd, frame.slot, gbuffer_, hdr_);
+        gpu_timer_end(frame.timers, frame.cmd, timer);
+    }
+    if (now.air_shows) fog_lay_beams(air_.fog, frame.cmd, frame.slot, frame.timers, gbuffer_, enlarging_.laid_over ? *enlarging_.laid_over : hdr_);
     frame_stamp("the light");
 
     // A picture of the full size, and over it what no filter and no memory may see.
@@ -656,7 +684,7 @@ void ModelScene::advance_clock(float dt)
     // The first frame with something to see on it shows the clock's start.
     if (held) clock_ = settings_.hold;
     else if (clock_runs_) clock_ += static_cast<double>(dt) * static_cast<double>(settings_.speed);
-    clock_runs_ = moves() || steams(air_, settings_) || rains() || burns() || waves();
+    clock_runs_ = !lamp_script_.lamps.empty() || moves() || steams(air_, settings_) || rains() || burns() || waves();
     if (held || since_cut_ == 0 || !(rings || waves())) return;
     realtime_.in_sum = 0;               // no two frames have the same rings, or the same waves
     reference_restarts(rings ? "rings spread" : "water moves");
@@ -731,6 +759,23 @@ void ModelScene::advance_day(const SceneFrame& frame)
     if (settings_.hold < 0.0f && sky_.frames > 1) reference_restarts("the sky changes", "clock and clouds");
 }
 
+// The lamps that travel, change, appear and vanish, as they are in this frame: those of the file, those of the script, and the torch.
+void ModelScene::move_lamps(const glm::mat4& view)
+{
+    const uint32_t before = free_lamps_.version;
+    file_lamps_play(file_lamps_, moving_.nodes, settings_.file_lamps, free_lamps_);
+    lamp_script_play(lamp_script_, clock_, view, free_lamps_);
+    if (settings_.torch > 0) {
+        const FreeLamp torch = torch_in_hand(view, settings_.torch);
+        if (!lamp_change(free_lamps_, torch_, torch)) torch_ = lamp_add(free_lamps_, torch);
+    } else {
+        lamp_remove(free_lamps_, torch_);
+    }
+    if (free_lamps_.version == before) return;
+    realtime_.in_sum = 0;
+    if (since_cut_ > 0) reference_restarts("a lamp changes");
+}
+
 // Once everything has moved to its place and the sky is that of this frame.
 ThisFrame ModelScene::this_frame(const SceneFrame& output, VkAccelerationStructureKHR tlas)
 {
@@ -765,6 +810,14 @@ ThisFrame ModelScene::this_frame(const SceneFrame& output, VkAccelerationStructu
     // mirrored things are; elsewhere they are a matter of the surfaces.
     now.rings_after = now.air_shows && rains() && settings_.rings == 1 && now.mirrors.image;
     now.scene = path_scene(tlas, frame, now.rings_after);
+    move_lamps(output.view);
+    now.scene.version += free_lamps_.version;
+    if (const std::vector<FreeLamp> lamps = lamps_noticed(free_lamps_.lamps, now.picture == Picture::Reference ? 0 : now.scene.lights.noticed); !lamps.empty()) {
+        const uint32_t timer = gpu_timer_begin(output.timers, output.cmd, "free lamps");
+        now.scene.lights.free = free_lamps_draw(*gpu_, free_pass_, output.cmd, output.slot, lamps, output.camera_position, now.mistake);
+        now.scene.lights.free.bodies = lights_.bodies;
+        gpu_timer_end(output.timers, output.cmd, timer);
+    }
     if (pool_) now.scene.water = stir_water(now);
     const glm::vec4 sun = now.scene.shade.light.w > 0.0f ? now.scene.shade.light : now.light.sun_light;       // as in cloud_shade.slang
     now.sun_shines = std::max({sun.x, sun.y, sun.z}) > 0.0f;
@@ -953,6 +1006,7 @@ void ModelScene::through_the_gbuffer(const ThisFrame& now)
         lighting_draw(lighting_, frame.cmd, frame_data, scene, gbuffer_, hdr_, in_day() || sky_.made_night ? environment_ref(environment_now(sky_, settings_)) : EnvironmentRef{}, data.options.y);
         gpu_timer_end(frame.timers, frame.cmd, timer);
     }
+    air_.fog.beams_apart = lit_by_paths(now.picture) && realtime_.lays_over;       // the beams of lamps go wherever their light on surfaces goes
     air_trace(*gpu_, air_, now, gbuffer_, hdr_, settings_, (fast() & kSmallGroups) != 0);
     if (now.mistake != kBreakNobodyWaits) compute_barrier(frame.cmd);
     FilteredLight light;
@@ -1122,6 +1176,7 @@ RealtimeSettings ModelScene::wanted_realtime(bool lamps, UpscalerKind upscaler, 
     settings.features = fast();
     settings.panes = panes_;
     settings.moving_shadows = shadows_apart;
+    settings.free_apart = settings_.lamps_apart && upscaler == UpscalerKind::RayReconstruction && !settings_.add_up;      // nobody else can lay it over
     if (!settings_.choose_lights || !lamps) settings.light_candidates = settings.later_candidates = 0;
     // Flames cannot be found by chance: no ray hits them. And the mean of many frames keeps to one way.
     if (settings.lamps_by_chance == 1 && (!lamps || settings_.add_up || (burns() && air_.flame_lamps > 0) || !(daylight_now(sky_, settings_) >= kOutshines * std::max(lights_.brightest, 1e-6f)))) settings.lamps_by_chance = 0;
@@ -1287,6 +1342,7 @@ void ModelScene::destroy(Gpu& gpu)
     image_destroy(gpu, hdr_);
     gbuffer_destroy(gpu, gbuffer_);
     gbuffer_rays_destroy(gpu, gbuffer_rays_);
+    free_lamps_destroy(gpu, free_pass_);
     world_rays_destroy(gpu, world_rays_);
     for (GpuBuffer& buffer : frame_data_) buffer_destroy(gpu, buffer);
     ages_destroy(gpu, ages_);

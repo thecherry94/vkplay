@@ -35,7 +35,8 @@ struct FogFrame {
     float4 switched;            // xyz: a lamp that has just been switched, w: so many metres around it forget; 0: none
     uint4 options;              // x: number of the frame, y: 1 = there is a past, z: most frames in the mean, w: deliberate mistake
     SceneRef scene;
-    uint2 unused;               // puts the four-component members of `environment` where Vulkan wants them
+    uint beams;                 // bits. 1: the images of beams.slang hold the frame before, 2: beams go past the denoiser, and have to be calm by themselves
+    uint unused;                // puts the four-component members of `environment` where Vulkan wants them
     EnvironmentRef environment;
     LightListRef lights;        // candidates: 0 = lamps do not light the fog
 };

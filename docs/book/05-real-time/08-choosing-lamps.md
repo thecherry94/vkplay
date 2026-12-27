@@ -119,6 +119,7 @@ point. Every lamp shines from both sides, because that is how a bounce sees
 it. Triangles without area stay in the list, so that places can be counted
 off, with a chance of zero. Lamps on things that move stand at the end of the list, and their corners
 [follow them](../06-moving-worlds/02-the-past-of-moving-things.md).
+Lamps that leave their place, appear and vanish have a [list of their own](../06-moving-worlds/12-lamps-that-come-and-go.md).
 
 **The last surface** chooses a lamp like all others. The weights assume that
 the bounce is followed too, so the ray that leaves the last surface must still

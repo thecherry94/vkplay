@@ -4,6 +4,7 @@
 // see lamp_light in pathtrace.slang.
 module lights;
 
+import free_lamps;
 import path_surface;
 import pbr;
 import random;
@@ -53,9 +54,10 @@ public struct LightListRef {
     public LightRegions* regions;   // or null: the same table everywhere
     public uint by_region;          // 1: there are regions (asking the address would take 64-bit integers). 2: so many lamps that the fog asks them, too
     public float noticed;       // light that nobody would miss; 0: ask always
+    public FreeLampsRef free;   // lamps that travel, change and vanish (free_lamps.slang); not among those above
 };
 static const uint kVaries = 1, kOneSided = 2, kLightMirrored = 4, kUnseen = 8;
-static const uint kNoLight = 0xffffffff;
+static const uint kNoLight = 0xffffffff, kLightBodies = 0xffff0000;
 static const uint MAX_LIGHT_CANDIDATES = 32;   // kMaxLightCandidates
 // Both sides of a surface glow, as a bounce finds it. But the back of a
 // material that is not made to be seen from behind is mostly the inside of a
@@ -131,10 +133,15 @@ uint tries(LightListRef list) { return min(list.candidates, MAX_LIGHT_CANDIDATES
 // weighing it against that ray: the chance per solid angle that it looks at
 // this point, times the number of points it looks at. 0 if it never does.
 // Weights may be any numbers, as long as both sides use the same ones.
-public float light_claim(LightListRef list, Hit hit, PathSurface p, float3 origin, uint mistake)
+// bodies: there may be things that are the body of a free lamp (body_claim). A shader for scenes without such lamps says false, and has less to remember.
+public float light_claim(LightListRef list, Hit hit, PathSurface p, float3 origin, bool bodies, uint mistake)
 {
     const uint first = list.first[hit.instance];
-    if (first == kNoLight) return 0;
+    if (!bodies && first >= kLightBodies) return 0;
+    if (bodies && first >= kLightBodies) {
+        if (first == kNoLight || list.free.count == 0 || mistake == kBodyTwice) return 0;
+        return body_claim(unpackHalf2x16ToFloat(first & 0xffff).x, origin, p.position, p.geometric_normal);
+    }
     const LightTriangle t = list.lights[first + hit.triangle];
     const float density = claimed_density(list, t, mistake) * region_factor(list, first + hit.triangle, origin);
     return tries(list) * per_solid_angle(density, p.position - origin, p.geometric_normal, mistake);

@@ -11,6 +11,7 @@ import cloud_shade;
 import clear;
 import surface_mark;
 import environment;
+import free_lamps;
 import gbuffer;
 import glass;
 import guides_core;
@@ -229,6 +230,13 @@ float3 rest_of_light(Frame f, Thing t, float3 clearness, float3 times, inout Ran
         const ChosenLight lamp = choose_light(lamps_for(f, true), f->paths.scene, here, t.back, origin, mistake, random);
         if (any(lamp.light > 0)) promise(f, lights, origin, lamp.ray, 1, brdf(t.surface, t.back, lamp.direction) * lamp.light * straight_down(f, origin, lamp.direction, in_water, clearness),
                                          0, random, gave_up, lamp.instance);
+    }
+    if (has(f, kFreeInShader)) {
+        const FreeLampsRef lamps = f->paths.lights.free;
+        const FreeOne one = free_one(lamps, t.surface.n, t.geometric_normal, origin, mistake, random);
+        const float2 where = float2(random_next(random), random_next(random));
+        if (one.lamp != NO_FREE_LAMP) promise(f, lights, origin, ray_to_ball(lamps.lamps[one.lamp], origin, where), 1, of_one_lamp(one, t.surface, t.back, mistake) *
+                                              straight_down(f, origin, one.direction, in_water, clearness), 0, random, gave_up);
     }
     settle(f, lights, origin, gave_up);
     float3 light = (lights.diffuse + lights.specular) * times;

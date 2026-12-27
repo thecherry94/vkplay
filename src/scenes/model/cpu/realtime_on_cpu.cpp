@@ -12,6 +12,7 @@
 //                           Things that move do so by 1/60 s per picture, unless
 //                           time=<seconds> or animate=<how fast> says otherwise;
 //                           from=<seconds>: the moment of the first picture
+//     --lamps <file>        lamps that travel, change, appear and vanish (base/lamp_script.h)
 //     --environment <file>  light from a photograph (.hdr)
 //     --exact 1             keeps the visible surfaces as they are; otherwise as the G-buffer's
 //                           8-bit colours and roughness keep them
@@ -50,8 +51,10 @@
 #include "base/camera.h"
 #include "base/camera_path.h"
 #include "base/fast_paths.h"
+#include "base/file_lamps.h"
 #include "base/fog.h"
 #include "base/image_io.h"
+#include "base/lamp_script.h"
 #include "base/light_list.h"
 #include "base/motion.h"
 #include "base/night_sky.h"
@@ -60,6 +63,7 @@
 #include "base/realtime_paths.h"
 #include "base/tests/denoiser_on_cpu.h"
 #include "base/tests/fog_on_cpu.h"
+#include "base/tests/free_lamps_on_cpu.h"
 #include "base/tests/moving_shadows_on_cpu.h"
 #include "base/tests/picture_error.h"
 #include "base/tests/pane_drops_on_cpu.h"
@@ -93,9 +97,11 @@ ENTRY(cs_panes);
 ENTRY(cs_paths);
 ENTRY(cs_mirrors);
 ENTRY(cs_clear);
+ENTRY(cs_free_light);
 ENTRY(cs_first_mirrors);
 ENTRY(cs_shrink_mirrors);
 ENTRY(cs_compose);
+ENTRY(cs_lay_over);
 #undef ENTRY
 
 namespace {
@@ -151,7 +157,7 @@ public:
         hdr = half;
         diffuse_light = specular_light = lost_light = whole_light = shadow_way = half;
         mirror_place = mirror_normals = mirror_color = mirror_direct = past_mirror_place = past_mirror_normals = mirror_came = half;
-        pane = half;
+        pane = free_light = free_over = free_blocked = free_calm = half;
         panes_ = model_has_panes(scene.data);
         scene_.clear = model_has_clear(scene.data);
         scene_.leaves = model_leaves(scene.data);
@@ -173,6 +179,9 @@ public:
         filled_ = *filled;
     }
 
+    // Lamps that come and go, from the next picture on.
+    void lamps(const FreeLamps& lamps) { free_lamps_ = lamps.lamps; }
+
     // The camera's next picture, with things where `move` has put them.
     // since_cut: 0 = nothing of the past may be used.
     void draw(const CameraPose& pose, const CameraPose& before, uint32_t since_cut, double clock, const Settings& s)
@@ -183,6 +192,9 @@ public:
         scene_.age = ages_on_cpu(ages_, s.age, s.paths.mistake);
         last_ = {pose, before, since_cut, rings, after};
         cpu_scene_ = {objects_.nodes.data(), objects_.triangles.data(), objects_.textures.data(), nullptr, objects_.moving.first_traveller};
+        scene_.lights.free = free_.draw(free_lamps_, pose.position, s.paths.mistake);
+        scene_.lights.free.bodies = objects_.lights.bodies;
+        scene_.lights.free.apart = scene_.lights.free.count > 0 && s.paths.free_apart && !s.add_up ? 1 : 0;
         if (objects_.moving.version != version_) in_sum_ = 0;
         version_ = objects_.moving.version;
         scene_.pane_sheets = pane_sheets(pane_shapes_, objects_.moving.instances, pose.position, s.paths.mistake);
@@ -212,6 +224,7 @@ public:
         const bool foggy = s.fog.density > 0;
         if (foggy) fog_.draw(gbuffer_, hdr, scene_, view_, light_, since_cut, s.fog);
         steam_.draw(gbuffer_, hdr, foggy ? fog_.light() : nullptr, scene_, view_, light_, since_cut, clock, s.fire.wind ? plumes_blown(s.plumes, s.particles.wind, clock, s.paths.mistake) : s.plumes, s.steam, s.fog);
+        if (scene_.lights.free.apart != 0) compose(*r.diffuse, *r.specular, *r.sun, *r.history, s, true);
         if (s.paths.moving_shadows && travels()) {
             shadows_.draw({.gbuffer = &gbuffer_, .lost = &lost_light, .whole = &whole_light, .way = &shadow_way, .pane = &pane, .diffuse = r.diffuse, .specular = r.specular,
                            .now = {.frame = drawn_, .view = view_, .output = extent_, .reset = since_cut == 0, .panes = panes_}}, hdr, s.shadows);
@@ -272,7 +285,7 @@ public:
     }
 
     CpuImage hdr, diffuse_light, specular_light, sun_visibility, sum;
-    CpuImage mirror_place, mirror_normals, mirror_color, mirror_direct, past_mirror_place, past_mirror_normals, mirror_came, lost_light, whole_light, shadow_way, pane;
+    CpuImage mirror_place, mirror_normals, mirror_color, mirror_direct, past_mirror_place, past_mirror_normals, mirror_came, lost_light, whole_light, shadow_way, pane, free_light, free_over, free_blocked, free_calm;
     std::atomic<uint32_t> dropped = 0, cut_off = 0;
     std::atomic<uint64_t> rays = 0;     // but for those of the G-buffer
     uint32_t ring_tiles = 0;            // of 8 x 8 pixels in the last picture
@@ -340,18 +353,18 @@ private:
     // The mean light of paths_per_pixel paths; all else is the last one's.
     void trace_all(uint32_t frame, Settings s)
     {
-        std::vector<glm::vec4> sums[4];
+        std::vector<glm::vec4> sums[5];
         for (uint32_t i = 0; i < s.paths_per_pixel; ++i, s.paths.seed += 0x10001) {
             trace(frame, s);
             if (s.paths_per_pixel == 1) return;
-            const CpuImage* const images[4] = {&diffuse_light, &specular_light, &lost_light, &whole_light};
-            for (int k = 0; k < 4; ++k) {
+            const CpuImage* const images[5] = {&diffuse_light, &specular_light, &lost_light, &whole_light, &free_light};
+            for (int k = 0; k < 5; ++k) {
                 sums[k].resize(images[k]->pixels.size());
                 for (size_t j = 0; j < sums[k].size(); ++j) sums[k][j] += images[k]->pixels[j];
             }
         }
-        CpuImage* const images[4] = {&diffuse_light, &specular_light, &lost_light, &whole_light};
-        for (int k = 0; k < 4; ++k) {
+        CpuImage* const images[5] = {&diffuse_light, &specular_light, &lost_light, &whole_light, &free_light};
+        for (int k = 0; k < 5; ++k) {
             for (size_t j = 0; j < sums[k].size(); ++j) {
                 images[k]->pixels[j] = glm::vec4(glm::vec3(sums[k][j]) / static_cast<float>(s.paths_per_pixel), images[k]->pixels[j].a);
             }
@@ -374,6 +387,8 @@ private:
         if (scene_.rain.wet > 0) s.features |= kWetInShader;
         if (ages_show(scene_.age)) s.features |= kAgedInShader;
         if (s.moving_shadows && travels()) s.features |= kMovingShadows;
+        const bool free_lamps = scene_.lights.free.count > 0;
+        if (free_lamps) s.features |= kFreeInShader;
         frame_ = {
             .paths = {.view = view_, .light = light_, .options = {s.bounces, s.seed, s.mistake, s.more_for_metal}, .limits = {s.most_light, static_cast<float>(s.features), static_cast<float>(s.mirror_blur), s.mirrors ? 1.0f : 0.0f},
                       .vertices = scene_.vertices, .indices = scene_.indices, .instances = scene_.instances, .materials = scene_.materials,
@@ -391,6 +406,7 @@ private:
         if (shared) passes = {cs_paths, cs_mirrors, cs_paths, cs_mirrors};       // the first two are for what lies under the open sky
         if (panes_) passes.insert(passes.begin(), {cs_find_panes, cs_panes});
         if (scene_.clear) passes.push_back(cs_clear);     // whose globals come in another order
+        if (free_lamps) passes.push_back(cs_free_light);  // likewise
         int for_open_sky = shared ? 2 : 0;
         for (const CpuEntry entry : passes) {
         const bool without_lamps = (entry == cs_paths || entry == cs_mirrors) && for_open_sky-- > 0;
@@ -427,17 +443,23 @@ private:
                 uint32_t pipeline_features;
             } clear_globals = {globals.gbuffer, globals.imported, &push, &mine, nullptr, &diffuse_light, &specular_light, &sun_visibility, &hdr, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct,
                                &mirror_came, &pane, &lost_light, &shadow_way, &whole_light, &gbuffer_.moved, &scene_.pane_sheets, 0};
+            struct {
+                CpuImage *free_light, *free_over, *free_blocked;
+                decltype(clear_globals) others;
+            } free_globals = {&free_light, &free_over, &free_blocked, clear_globals};
             if (entry == cs_clear) go(&clear_globals);
+            else if (entry == cs_free_light) go(&free_globals);
             else go(&globals);
             rays += my_rays;
             dropped += counters[0];
             cut_off += counters[1];
         });
         }
-        for (CpuImage* image : {&diffuse_light, &specular_light, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came, &lost_light, &whole_light, &shadow_way, &pane}) image->store();
+        for (CpuImage* image : {&diffuse_light, &specular_light, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came, &lost_light, &whole_light, &shadow_way, &pane, &free_light, &free_over, &free_blocked}) image->store();
     }
 
-    void compose(CpuImage& diffuse, CpuImage& specular, CpuImage& sun, CpuImage& history, const Settings& s)
+    // over: not the picture itself, but the light that goes past the denoiser, onto the picture.
+    void compose(CpuImage& diffuse, CpuImage& specular, CpuImage& sun, CpuImage& history, const Settings& s, bool over = false)
     {
         frame_.show = {s.shadows.show ? 0 : s.view, in_sum_, 0, 0};
         struct {
@@ -446,12 +468,19 @@ private:
         } push = {&frame_, 0};
         struct {
             const void* push;
-            CpuImage *lit, *diffuse, *specular, *sun, *history, *sum, *mirror_place, *mirror_color, *mirror_direct, *pane, *levels, *levels_read;
+            CpuImage *lit, *diffuse, *specular, *sun, *history, *sum, *mirror_place, *mirror_color, *mirror_direct, *pane, *free_light, *levels, *levels_read;
             void* sampler;
+            CpuImage *free_calm, *free_over, *free_blocked;
             CpuGBufferImages gbuffer;
             ImportedGlobals imported;
-        } globals = {&push, &hdr, &diffuse, &specular, &sun, &history, &sum, &mirror_place, &mirror_color, &mirror_direct, &pane, &mirror_levels_, &mirror_levels_, nullptr,
+        } globals = {&push, &hdr, &diffuse, &specular, &sun, &history, &sum, &mirror_place, &mirror_color, &mirror_direct, &pane, &free_light, &mirror_levels_, &mirror_levels_, nullptr, &free_calm, &free_over, &free_blocked,
                      CpuGBufferImages(gbuffer_), {{}, &cpu_scene_}};
+        if (over) {
+            cpu_dispatch(cs_lay_over, extent_, [&](const auto& go) { go(&globals); });
+            free_calm.store();
+            for (size_t i = 0; i < hdr.pixels.size(); ++i) hdr.pixels[i] += glm::vec4(glm::vec3(free_calm.pixels[i]), 0);
+            return;
+        }
         for (; push.level < 6; ++push.level) {
             const auto shader = push.level == 0 ? cs_first_mirrors : cs_shrink_mirrors;
             cpu_dispatch(shader, {(extent_.width >> push.level) + 1, (extent_.height >> push.level) + 1}, [&](const auto& go) { go(&globals); });
@@ -461,6 +490,8 @@ private:
         hdr.store();
     }
 
+    std::vector<FreeLamp> free_lamps_;
+    CpuFreeLamps free_;
     VkExtent2D extent_;
     PathLight light_;
     struct {
@@ -635,7 +666,7 @@ int main(int argc, char** argv)
                 {"lights", 1.0f}, {"light_regions", 1.0f}, {"rt_light_candidates", as_float(p.light_candidates)}, {"rt_later_candidates", as_float(p.later_candidates)}, {"rt_seldom_lamps", 1.0f}, {"rt_lamps_by_chance", as_float(p.lamps_by_chance)},
                 {"denoise_steps", as_float(d.stages)}, {"denoise_frames", as_float(d.most_frames)}, {"denoise_passes", as_float(d.passes)},
                 {"denoise_difference", d.difference}, {"denoise_old_light", d.old_light},
-                {"moving_shadows", p.moving_shadows ? 1.0f : 0.0f}, {"moving_frames", as_float(m.most_frames)}, {"moving_passes", as_float(m.passes)}, {"moving_softness", m.softness},
+                {"file_lamps", 1.0f}, {"lamps_apart", 0.0f}, {"moving_shadows", p.moving_shadows ? 1.0f : 0.0f}, {"moving_frames", as_float(m.most_frames)}, {"moving_passes", as_float(m.passes)}, {"moving_softness", m.softness},
                 {"steam", 0.0f}, {"particles", 0.0f}, {"flames", 1.0f}, {"sparks", 1.0f}, {"glow", -1.0f}, {"fire_coarse", 0.0f}, {"wind", 0.0f}, {"rain", 0.0f}, {"rings", 1.0f}, {"streaks", 1.0f}, {"splashes", 1.0f}, {"drips", 1.0f}, {"pane_drops", 1.0f}, {"wet", -1.0f}, {"age", 1.0f}, {"fog", no_fog.density}, {"fog_height", no_fog.height}, {"fog_forward", no_fog.forward},
                 {"fog_frames", as_float(no_fog.frames)}, {"fog_passes", as_float(no_fog.passes)}, {"fog_lamps", as_float(no_fog.lamps)}});
     FastChoice fast;
@@ -646,6 +677,8 @@ int main(int argc, char** argv)
     uint32_t frames = 1, truth_count = 0, paths_per_pixel = 1, noisy = 0, late_paths = 0;
     double at_most = 0, mean_within = 0, swim_at_most = 0, late_at_most = 0;
     bool exact = false;
+    LampScript lamp_script;
+    FreeLamps free_lamps;
     std::string truth_file, out, out_before, environment_file, mask_file, mean_file, film;
     for (int i = 3; i < argc; i += 2) {
         const std::string option = argv[i], value = argv[i + 1];
@@ -677,7 +710,9 @@ int main(int argc, char** argv)
         else if (option == "--before") out_before = value;
         else if (option == "--fov") start.fov_y = static_cast<float>(std::clamp(std::atof(value.c_str()), 1.0, 120.0));
         else if (option == "--environment") environment_file = value;
-        else if (option == "--exact") exact = value == "1";
+        else if (option == "--lamps") {
+            if (!read_lamp_script(value, lamp_script)) return 1;
+        } else if (option == "--exact") exact = value == "1";
         else return usage("unknown option");
     }
     if (!film.empty() && noisy == 0) return usage("--film writes the pictures that --noise looks at");
@@ -717,7 +752,7 @@ int main(int argc, char** argv)
                                         std::tan(glm::radians(set["sun_size"]) * 0.5f)},
                              .sun_light = glm::vec4(night ? moon_light(set["moon"]) : glm::vec3(1.0f, 0.96f, 0.90f) * set["sun_strength"], set["sky"])};
     const Settings settings = {
-        .paths = {.bounces = count("rt_bounces"), .more_for_metal = count("rt_metal_bounces"), .sky_ray = set["rt_sky_ray"] != 0, .mirrors = set["rt_mirrors"] != 0 && set["rt_sum"] == 0, .mirror_blur = count("rt_mirror_blur"),
+        .paths = {.bounces = count("rt_bounces"), .more_for_metal = count("rt_metal_bounces"), .sky_ray = set["rt_sky_ray"] != 0, .free_apart = set["lamps_apart"] != 0, .mirrors = set["rt_mirrors"] != 0 && set["rt_sum"] == 0, .mirror_blur = count("rt_mirror_blur"),
                   .later_sky_rays = set["rt_later_sky"] != 0, .light_candidates = set["lights"] != 0 ? count("rt_light_candidates") : 0,
                   .later_candidates = set["lights"] != 0 ? count("rt_later_candidates") : 0, .lamps_by_chance = count("rt_lamps_by_chance"), .moving_shadows = set["moving_shadows"] != 0 && set["rt_sum"] == 0 && (set["view"] == 0 || set["view"] == 18), .most_light = set["rt_clamp"], .seed = count("seed"), .mistake = count("break"),
                   .features = fast_possible(fast_features(fast, set["rt_sum"] == 0, kFastRealtime), true, false,
@@ -759,6 +794,7 @@ int main(int argc, char** argv)
     }
     const LightRegionsRef regions = light_regions_ref(region_data, address(region_data.groups), address(region_data.group_of), address(region_data.members),
                                                       address(region_data.slots), address(region_data.arrives));
+    FileLamps file_lamps = {scene.data.lamps, {}};
     static Renderer renderer(scene, lights, set["light_regions"] != 0 ? &regions : nullptr, environment, extent, light, count("break"));
     renderer.fill(path_from_text(argv[1]));
     std::unique_ptr<Renderer> other;
@@ -790,6 +826,9 @@ int main(int argc, char** argv)
         const double clock = set["time"] >= 0 ? set["time"] : set["from"] + frame / 60.0 * std::max(set["animate"], 0.0f);
         move(scene, clock, since_cut == 0, count("break"));
         if (burns) burn(clock);
+        file_lamps_play(file_lamps, scene.moving.nodes, set["file_lamps"] != 0, free_lamps);
+        lamp_script_play(lamp_script, clock, camera_view(pose), free_lamps);
+        for (Renderer* r : {&renderer, other.get(), many.get()}) if (r) r->lamps(free_lamps);
         if (many && (frame + 1 == frames || frame + 16 == frames)) {
             many->draw(pose, before, since_cut, clock, many_settings);
             if (frame + 16 == frames) late = {LateLight::means(light_of(*many, many_settings), extent), many->depth().pixels};

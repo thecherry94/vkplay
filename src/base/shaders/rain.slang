@@ -136,6 +136,8 @@ void cs_rain_light(uint3 id : SV_DispatchThreadID)
         // what is not a number is false.
         light += sensible(sun_and_sky(world, air, at, up, random, from));
         // As if no lamp were closer than a cell is wide: one drop beside it must not outshine it.
+        // Lamps that travel first: the ray to the others has most to remember, and need not remember the place for one more.
+        light += sensible(free_lamp_at(world, air, f.lights.free, at, up, 1 / f.grid.w, f.rain.mistake, random, from));
         light += sensible(lamp_at(world, air, f.lights, at, up, 1 / f.grid.w, f.rain.mistake, random, from));
     }
     from = select(abs(from) < 65000, from, float3(0));

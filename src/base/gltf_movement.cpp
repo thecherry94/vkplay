@@ -164,9 +164,15 @@ void gltf_keep_what_shows(ModelData& data)
     for (NodeData& node : data.nodes) {
         if (node.skin == kNoSkin && node.moving != kNoNode && !keyed[node.moving]) node.moving = kNoNode;
     }
+    for (LampData& lamp : data.lamps) {
+        if (lamp.moving != kNoNode && !keyed[lamp.moving]) lamp.moving = kNoNode;
+    }
     std::vector<bool> shows(a.nodes.size()), moves(a.rest.size());
     for (const NodeData& node : data.nodes) {
         if (node.moving != kNoNode) shows[node.moving] = true;
+    }
+    for (const LampData& lamp : data.lamps) {
+        if (lamp.moving != kNoNode) shows[lamp.moving] = true;
     }
     for (const SkinData& skin : data.skins) {
         for (const uint32_t joint : skin.joints) shows[joint] = true;
@@ -190,6 +196,9 @@ void gltf_keep_what_shows(ModelData& data)
     a.names = std::move(names);
     for (NodeData& node : data.nodes) {
         if (node.moving != kNoNode) node.moving = number[node.moving];
+    }
+    for (LampData& lamp : data.lamps) {
+        if (lamp.moving != kNoNode) lamp.moving = number[lamp.moving];
     }
     for (SkinData& skin : data.skins) {
         for (uint32_t& joint : skin.joints) joint = number[joint];

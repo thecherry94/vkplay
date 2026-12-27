@@ -166,6 +166,8 @@ void on_key(GLFWwindow* window, int key, int, int action, int)
     if (key == GLFW_KEY_F1) app.ui.visible = !app.ui.visible;
     if (key == GLFW_KEY_F11) set_fullscreen(app, glfwGetWindowMonitor(window) == nullptr);
     if (key == GLFW_KEY_F && !ui_wants_keyboard(app.ui)) set_on_foot(app, !app.on_foot);
+    // GLFW's numbers for letters are those of ASCII.
+    if (key >= GLFW_KEY_A && key <= GLFW_KEY_Z && std::string_view("WASDEQCF").find(static_cast<char>(key)) == std::string_view::npos && !ui_wants_keyboard(app.ui)) app.scene.pressed(static_cast<char>(key));
 }
 
 void on_mouse_move(GLFWwindow* window, double, double)
@@ -823,7 +825,7 @@ bool run_scene(const Options& options, Gpu& gpu, Scene& scene, bool headless, co
                     (!want_ui || ui_create(gpu, app.window, !headless, app.ui)) && tell("reading the model") && lap("window") &&
                     apply_settings(app) &&
                     scene.create(gpu, {.target_format = kDisplayFormat, .assets = app.assets, .things = options.things, .textures = options.textures, .model = options.model,
-                                       .environment = options.environment,
+                                       .environment = options.environment, .lamps = options.lamps,
                                        .interactive = !headless && !options.selftest && options.pace_frames == 0, .tell = tell}) && lap("scene") &&
                     place_camera(app) &&
                     resize_scene(app) && lap("its images") &&

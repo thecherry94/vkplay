@@ -139,6 +139,7 @@ int main()
     // Choosing lamps costs extra, not choosing any changes nothing.
     expect(path_rays(8) == 25 && path_segments(8) == 9, "without lamps the plan is what it was");
     expect(path_rays(8, 1) == 41 && path_rays(8, 32) == 65 && path_segments(8, 1) == 15, "lamps count");
+    expect(path_rays(8, 0, 1) == 41 && path_rays(8, 8, 300) == 353, "and those that travel and vanish, all of which are looked at");
     expect(path_settings_checked({.light_candidates = 99}).light_candidates == kMaxLightCandidates, "candidates have a limit");
     expect(path_settings_checked({.light_candidates = 8, .furnace = true}).light_candidates == 0, "nothing glows in the furnace");
     if (g_failures == 0) std::printf("all path plan tests passed\n");

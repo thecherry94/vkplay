@@ -3338,6 +3338,70 @@ def halo():
     return d
 
 
+def lamp_cells():
+    """free_cells.slang: the three grids from above, to scale, and which lamps of a block are worth a look in its cells."""
+    d = Drawing(262)
+    size, cells = 512.0, 32                                     # metres and cells along a side of the coarsest
+    left, top, scale = 14, 34, 200 / 512.0
+    middle = (left + 100, top + 100)
+    d.text(left + 100, 20, "from above", "small strong middle")
+    for level, metres in enumerate((16.0, 4.0, 1.0)):
+        half = metres * cells / 2 * scale
+        if metres * scale >= 1.5:                               # finer lines would be a grey area
+            for i in range(cells + 1):
+                at = -half + i * metres * scale
+                d.line(middle[0] + at, middle[1] - half, middle[0] + at, middle[1] + half, "faint")
+                d.line(middle[0] - half, middle[1] + at, middle[0] + half, middle[1] + at, "faint")
+        d.box(middle[0] - half, middle[1] - half, 2 * half, 2 * half, "line" if level < 2 else "solid view")
+    d.text(middle[0], top + 218, "cells of 16 m, 4 m and 1 m", "small quiet middle")
+
+    # A block of 4 x 4 x 4 cells of one metre, and lamps around it: the light that each brings at least and at most, as the shader has it.
+    draw = random.Random(2)
+    half_way, reach = 0.8660254, 1.5 * math.sqrt(3)
+    weight = lambda bright, away: bright / max(away - half_way, 0.5 * half_way) ** 2
+    lamps = [(10 ** draw.uniform(0, 1.3), draw.uniform(3, 60)) for _ in range(36)]
+    ranges = [(weight(b, away + reach), weight(b, away - reach)) for b, away in lamps]
+    beat = min(max(least for least, _ in ranges[k::8]) for k in range(8))
+    ranges.sort(key=lambda r: -r[1])
+    x0, x1, lo, hi = 250, 430, math.log10(min(r[0] for r in ranges)), math.log10(max(r[1] for r in ranges))
+    x = lambda w: x0 + (x1 - x0) * (math.log10(w) - lo) / (hi - lo)
+    d.text((x0 + x1) / 2, 20, "36 lamps, seen from a block", "small strong middle")
+    for i, (least, most) in enumerate(ranges):
+        y = top + 4 + i * 5.3
+        d.box(x(least), y, x(most) - x(least), 3.4, "solid light" if most >= beat else "wash quiet")
+    d.line(x(beat), top - 4, x(beat), top + 196, "line dash view")
+    d.text(x(beat), top + 210, "eight bring more", "small view middle")
+    d.text(x1, top + 224, "light, least to most", "small quiet end")
+    FACTS["lamps of the block that its cells look at"] = sum(most >= beat for _, most in ranges)
+    return d
+
+
+def beam_angles():
+    """fog_lamps.slang, add_beam: the piece of a line of sight in the cone of a lamp, in steps of equal angle."""
+    d = Drawing(236)
+    line, lamp, shines, cone, steps = 62, (150, 196), 24.0, 34.0, 6     # the lamp shines to the upper right
+    beside = lamp[1] - line
+    d.arrow(14, line, 428, line, "view")
+    d.dot(14, line, 4.5, "solid light"), d.text(14, line - 14, "camera", "small")
+    d.text(428, line - 14, "line of sight", "small view end")
+    at = lambda angle: lamp[0] + beside * math.tan(math.radians(angle))
+    first, last = shines - cone, shines + cone
+    d.path([lamp, (at(first), line), (at(last), line)], "wash light", True)
+    for i in range(steps + 1):
+        angle = first + (last - first) * i / steps
+        d.line(*lamp, at(angle), line, "line light" if i in (0, steps) else "line thin light")
+    for i in range(steps):
+        d.dot(at(first + (last - first) * (i + 0.5) / steps), line, 3.2, "solid light")
+    d.line(*lamp, lamp[0], line, "line thin dash")
+    d.text(lamp[0] - 24, line + 78, "h", "slant end")
+    d.arc(*lamp, 46, first, last, "line view")
+    d.dot(*lamp, 5, "solid light"), d.text(lamp[0], lamp[1] + 24, "lamp", "small middle")
+    d.text(at(shines) + 44, line + 100, "steps of equal angle", "small")
+    pieces = [at(first + (last - first) * (i + 1) / steps) - at(first + (last - first) * i / steps) for i in range(steps)]
+    FACTS["beam: the longest step on the line to the shortest"] = round(max(pieces) / min(pieces), 1)
+    return d
+
+
 DIAGRAMS = {
     "opening-order": opening_order,
     "program-map": program_map, "draw-call": draw_call, "frame-timeline": frame_timeline, "barrier": barrier, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
@@ -3345,7 +3409,7 @@ DIAGRAMS = {
     "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs, "vertex-words": vertex_words,
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset, "round-start": round_start,
     "core-bundles": core_bundles, "one-of-32": one_of_32,
-    "path-times": path_times, "frame-side-by-side": frame_side_by_side, "frame-map": frame_map, "shared-ray": shared_ray, "mirror-place": mirror_place, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "area-curve": area_curve, "tone-by-sun": tone_by_sun, "halo": halo, "lamp-angles": lamp_angles, "a-trous": a_trous, "alias-table": alias_table,
+    "path-times": path_times, "frame-side-by-side": frame_side_by_side, "frame-map": frame_map, "shared-ray": shared_ray, "mirror-place": mirror_place, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "area-curve": area_curve, "tone-by-sun": tone_by_sun, "halo": halo, "lamp-angles": lamp_angles, "lamp-cells": lamp_cells, "beam-angles": beam_angles, "a-trous": a_trous, "alias-table": alias_table,
     "chosen-directions": chosen_directions, "two-ways": two_ways, "region-spread": region_spread, "eye-speeds": eye_speeds, "film-noise": film_noise,
     "path-rays": path_rays, "reservoir-family": reservoir_family, "reservoir-floor": reservoir_floor,
     "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "worn-foot": worn_foot, "pane": pane, "sheet": sheet, "rain-rooms": rain_rooms,

@@ -4,6 +4,7 @@
 // follows its numbers without asking.
 #pragma once
 
+#include "base/free_lamps.h"
 #include "base/buffer.h"
 #include "base/model_data.h"
 
@@ -42,9 +43,14 @@ struct LightSlot {
 };
 
 constexpr uint32_t kNoLight = 0xffffffff;
+// Among the numbers of LightListData::first: what glows here is the body of a free lamp of this radius (free_lamps.h), and that lamp gives its light. The radius as half a float in the lower
+// 16 bits; the list never gets that long. Whoever finds the body by chance weighs its light against the lamp's.
+constexpr uint32_t kLightBodies = 0xffff0000;
+uint32_t light_first_of_body(float radius);
 struct LightListData {
     std::vector<LightTriangle> lights;
     uint32_t unseen = 0;                   // the first so many of them are kLightUnseen and belong to no instance
+    uint32_t bodies = 0;                   // instances that are light_first_of_body in `first`. With them there is `first` even if `lights` is empty
     std::vector<LightSlot> table;          // one slot per light
     // Per instance: the number of its first triangle in `lights`, the others
     // follow in order. kNoLight: it does not glow.
@@ -141,8 +147,9 @@ struct LightListRef {
     VkDeviceAddress regions = 0;           // LightRegionsRef; 0: the same table everywhere
     uint32_t by_region = 0;                // 1: `regions` is there; 2: and the fog asks them, too (light_regions_use)
     float noticed = 0;                     // light_noticed: where lamps bring less than this, real-time paths ask for one only now and then. 0: always
+    FreeLampsRef free;                     // those that travel, change and vanish: not in the list, and nothing of the above is about them
 };
-static_assert(sizeof(LightListRef) == 48);
+static_assert(sizeof(LightListRef) == 112);
 constexpr uint32_t kMaxLightCandidates = 32;   // MAX_LIGHT_CANDIDATES in lights.slang
 
 // book-begin: noticed
@@ -161,6 +168,7 @@ struct LightList {
     GpuBuffer regions, groups, group_of, members, slots, arrives;   // may be missing
     uint32_t count = 0, by_region = 0;                     // light_regions_use
     float brightest = 0;                                   // luminance of the lamp that glows most
+    uint32_t bodies = 0;                                   // as in LightListData
 };
 // Everything about the lamps that needs no GPU, checked: what must not reach one is empty, and the log says why.
 struct LightListMade {
