@@ -428,7 +428,7 @@ bool ModelScene::create_for_rays(Gpu& gpu)
     if (!opening.things.runs.empty() || opening.data.growth) {
         if (!comings_.create(gpu, opening.data, coming_targets(), triangles_.first.buffer ? triangles.first : std::vector<uint32_t>(), ages_.things.buffer ? ages.things : std::vector<AgedThing>())) return false;
         things_.start(std::move(opening.things), std::move(opening.thing_meshes));
-        growing_.start(opening.data, comings_, init.interactive);
+        growing_.start(opening.data, comings_, fast_by_itself_);          // which is so in a window
     }
     opening.tell("looking where rain can fall");
     Weather weather = opening.weather.get();
