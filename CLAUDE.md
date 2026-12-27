@@ -222,7 +222,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   one lamp unweighed). `fast_groups` acts there too. RTX 3080, `upscaler=3 quality=1`, 1920x1080: 2.84 ms in the lane, 3.71 in the court. Mistakes 280, 281.
 - **What the path shader remembers across rays is its price.** `tools/measure/live.py <spv> <entry> <features>` counts it without a card; the tests `remembered_*` hold it below a
   limit (`live_values`: mistakes 282-284). If one fails, measure before raising it. Data that every ray reads belongs in a uniform buffer. A new layout of shader data runs with
-  `VKPLAY_GPU=none` first, on the processor.
+  `VKPLAY_GPU=none` first, on the processor. So does whatever leaves out a pass in some frames: on 2026-12-27 a probe that did was the cause of a driver fault (Xid 13, MMU fault in a shader; probably an address that the pass left out would have written).
 - `--set bloom` (share of all light, 0.05), `bloom_width`, `auto_exposure` (0/1),
   `exposure_strength`; `night` (0/1) with `clouds`, `city`, `city_azimuth`, `stars`, `moon`.
   Mistakes 110-119.
