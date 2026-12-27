@@ -20,6 +20,11 @@ A lamp here is a ball that glows, to all sides or through a cone. It has no tria
 
 A torch in the lane, which is the key L. The light that it throws on the wall lights the rest of the lane in turn: that part comes from the paths, as for every other lamp.
 
+    vkplay --model assets/models/night_alley/night_alley.gltf \
+        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 \
+        --set renderer=2 --set upscaler=3 --set quality=1 --set tonemapper=4 --set torch=300 \
+        --camera 0.1,1.6,4.6,0,-6 --size 1280x720 --frames 60 --screenshot torch.png
+
 With one lamp there is nothing to choose. With three hundred, each surface needs those that matter where it is. They travel, so no table can be made beforehand. But the card can make one in a
 tenth of a millisecond, if the question is asked in the right order.
 
@@ -83,6 +88,8 @@ What was a peak that grows without end beside the lamp is now as even as can be.
 Only whether something stands in the beam is still a question for a ray, one for each pixel of the fog. Its answer is yes or no, and the mean of eight frames makes a share of it. That share is all that is remembered. The light is multiplied with it afterwards and belongs to this very frame. So the beam turns with the torch at once, and only shadows within it are a few frames late.
 
 {{figure: figures/06-beam.png}}
+
+The same command, with `--set fog=0.05`.
 
 **Late light on surfaces.** The light of these lamps is worked out for this very frame, and has nearly no noise in it. And yet the light of a car that drives past at 12 m/s lies two metres behind the car. It is not our light that is late, but the [network that removes the noise](../05-real-time/07-ray-reconstruction.md). It keeps what it has shown before, and mixes in
 what is new. That is how it gets calm, and it cannot know that this light needs no calming. Better light does not help: we gave it light without any noise, and it was as late.

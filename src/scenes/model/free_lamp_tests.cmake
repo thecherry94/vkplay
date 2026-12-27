@@ -2,8 +2,6 @@
 # counts for, is asked without any picture by free_lamps_on_cpu; here all passes together are held against the reference, which looks at every lamp.
 # Included after realtime_tests.cmake.
 set(FREE_ROOM ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf 0,1.5,3.5,0,0)
-# Not 96x54: with a depth image of that size NVIDIA's driver (620.70.06) hands compute shaders wrong depths in a tile of 32 pixels, for the first 255 frames. 96x56 is right, and so is every
-# larger size that was tried.
 set(FREE_DARK --size 96x56 --set sky=0 --set sun_strength=0)
 
 # free_same(<test> <verdict: ok or WRONG> <picture> <truth> <fixtures...>). FREE_NOISE: how far single pixels may be apart, in steps of 255; the mean light always by 1 %.
@@ -39,7 +37,9 @@ foreach(which few many)
         set(settings ${FREE_DARK} ${lamps} --set rt_sum=1 --set rt_bounces=8 --set rt_metal_bounces=0 --set time=1 --set break=${mistake})
         add_test(NAME realtime_cpu_${name} COMMAND realtime_on_cpu ${FREE_ROOM} ${settings} --exact 1 --frames 384 --out ${TEST_OUT}/realtime_cpu_${name}.pfm)
         set_tests_properties(realtime_cpu_${name} PROPERTIES FIXTURES_SETUP realtime_cpu_${name} PROCESSORS 8 TIMEOUT 900)
-        vkplay_run_test(realtime_gpu_${name} CODE 0 ARGS --model ${free_model} --camera ${free_pose} --validate --set renderer=2 ${settings} --set samples=1024
+        # The G-buffer by rays. Drawn, so small a picture has black stretches in the first 255 frames on an RTX 3080 (driver 620.70.06): in one tile of 32 pixels compute shaders
+        # get wrong depths of all but one surface. It was so before there were such lamps, and larger pictures (320x180 to 1920x1080) have been right to 0.01 % wherever anybody looked.
+        vkplay_run_test(realtime_gpu_${name} CODE 0 ARGS --model ${free_model} --camera ${free_pose} --validate --set renderer=2 --set view_rays=1 ${settings} --set samples=1024
             --screenshot ${TEST_OUT}/realtime_gpu_${name}.pfm)
         set_tests_properties(realtime_gpu_${name} PROPERTIES FIXTURES_SETUP realtime_gpu_${name} RUN_SERIAL ON TIMEOUT 120)
         free_same(realtime_cpu_${name}_as_reference ${verdict} realtime_cpu_${name} path_cpu_free_${which}_0 "realtime_cpu_${name};path_cpu_free_${which}_0")
