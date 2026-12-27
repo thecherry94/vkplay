@@ -274,13 +274,13 @@ void cs_lay_over(uint3 id : SV_DispatchThreadID)
         const float a_metre = f->paths.view.size.y / (2 * length(f->paths.view.down.xyz) * away);       // in pixels
         const float radius = clamp(0.5 * width * a_metre, 1.2, 12);     // a pixel to each side at least: this is enlarged as it is, and a hard edge would show steps
         const float turn = 6.2831853 * even_noise(pixel, f->options.x, 0);
-        // Many pixels are close to an edge, and few are within one. So eight looks come first, spread over the whole disc, and if all of them say the same there are no others.
+        // Many pixels are close to an edge, and few are within one. So four looks come first, spread over the whole disc, and if all of them say the same there are no others.
         const float own = missing_share(mine, here);
         float least = own, most = own;
-        for (uint k = 0; k < 24; ++k) {
-            if (k == 8 && most - least < 0.02) break;
-            const uint i = 3 * (k % 8) + (1 + k / 8) % 3;
-            const float r = radius * sqrt((float(i) + 0.5) / 24), phi = turn + 2.3999632 * float(i);
+        for (uint k = 0; k < 12; ++k) {
+            if (k == 4 && most - least < 0.02) break;
+            const uint i = 3 * (k % 4) + (1 + k / 4) % 3;
+            const float r = radius * sqrt((float(i) + 0.5) / 12), phi = turn + 2.3999632 * float(i);
             const int2 at = int2(pixel) + int2(round(r * float2(cos(phi), sin(phi))));
             if (any(at < 0) || any(at >= size)) continue;
             const float4 there = free_over[uint2(at)];

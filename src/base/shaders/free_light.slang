@@ -58,13 +58,16 @@ void from_lamps(Frame f, Surface s, float3 plane, float3 v, float3 origin, float
         const FreeLamp lamp = lamps.lamps[c.lamps[i]];
         const FreeLight l = free_light(lamp, origin, mistake);
         // Before the ray, so that nothing of the surface has to be remembered while it is under way.
-        float3 returns = returned(l, s, v, mistake) * (i == 2 ? c.counts : 1);
+        const Returned both = returned(l, s, v, mistake);
+        const float times = i == 2 ? c.counts : 1;
+        float3 returns = apart ? both.broad : (both.broad + both.sharp) * times, usual = apart ? both.sharp * times : float3(0);
         bool past = apart;
         if (apart && i == 2) {
             left = max(left, 0);
             past = !c.drawn && mistake != kTwoGoPast;
             if (past) returns = left;                               // one ray says for all of them whether they get here
-            else if (mistake != kTwoGoPast) {
+            else returns *= times;
+            if (!past && mistake != kTwoGoPast) {
                 sum.over += left;
                 sum.unknown += left;
             }
@@ -79,10 +82,8 @@ void from_lamps(Frame f, Surface s, float3 plane, float3 v, float3 origin, float
         }
         float blocked_at;
         const float3 share = reaching(f, origin, ray_to_ball(lamp, origin, u), 1, gave_up, blocked_at);
-        if (!past) {
-            sum.usual += returns * share;
-            continue;
-        }
+        sum.usual += (past ? usual : usual + returns) * share;
+        if (!past) continue;
         sum.over += returns;
         sum.blocked += returns * (1 - share);
         if (any(share > 0)) continue;

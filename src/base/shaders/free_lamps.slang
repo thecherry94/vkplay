@@ -45,6 +45,7 @@ public static const uint kConeForgotten = 960,      // every lamp shines to all 
                          kOthersTwice = 962,        // and it is taken also when it is one of the best, which have been asked already
                          kChanceUnpaid = 963,       // after a bounce one lamp is taken for all, and counts once
                          kSecondAlone = 964,        // the second ray stands for all lamps but the brightest, and counts for one
+                         kSparks = 975,             // sharp highlights go past the denoiser, too
                          kBodyTwice = 966,          // light of a lamp counts, and that of its body as well
                          kNarrowBlocks = 965;       // a block keeps the lamps that are strong in its middle, and not those that may be strong anywhere in it
 
@@ -187,12 +188,21 @@ public float body_claim(float radius, float3 origin, float3 hit, float3 outside)
 }
 // book-end: beside-body
 
-// What the surface sends towards v of the light of one lamp, if nothing is in the way.
-public float3 returned(FreeLight l, Surface s, float3 v, uint mistake)
+// book-begin: free-returned
+// What the surface sends towards v of the light of one lamp, if nothing is in the way. The sharp part is the highlight on something smooth. On a thin rail it is smaller than a pixel,
+// and is hit in one frame and missed in the next: only the denoiser, which remembers, can make it calm. Which part is which depends on the material alone, so no light ever changes its way.
+public struct Returned {
+    public float3 broad, sharp;
+};
+public Returned returned(FreeLight l, Surface s, float3 v, uint mistake)
 {
     const Surface wide = widened(s, l.widens);
-    return brdf(wide, v, l.direction) * l.light * (max(dot(s.n, l.direction), 0) * beside_body(l, wide, v, mistake));
+    const float3 light = l.light * (max(dot(s.n, l.direction), 0) * beside_body(l, wide, v, mistake));
+    const float3 highlight = brdf_specular(wide, v, l.direction) * light;
+    const float is_broad = mistake == kSparks ? 1 : smoothstep(0.35, 0.6, s.roughness);
+    return {(brdf_diffuse(wide, v, l.direction) + brdf_multiple(wide, v, l.direction)) * light + is_broad * highlight, (1 - is_broad) * highlight};
 }
+// book-end: free-returned
 
 // ---- Which ones ---------------------------------------------------------------------
 
@@ -258,7 +268,7 @@ public struct FreeChoice {
     public float counts;        // how many times the last one counts
     public float likely;        //   how likely it was to be the one
     public bool drawn;          //   it is none of the best of this cell (any_other)
-    public float3 all;          // only with alone = 2: what the surface returns of all the best together, without shadows. No chance is in that
+    public float3 all;          // only with alone = 2: the broad part of what the surface returns of all the best together, without shadows. No chance is in that
 };
 public FreeChoice free_choose(FreeLampsRef f, Surface s, float3 plane, float3 v, float3 origin, uint alone, uint mistake, inout Random random)
 {
@@ -277,12 +287,13 @@ public FreeChoice free_choose(FreeLampsRef f, Surface s, float3 plane, float3 v,
         const FreeLight l = free_light(f.lamps[number], origin, mistake);
         if (!(dot(plane, l.direction) > 0)) continue;
         const bool drawn = cells && i == FREE_BEST;
-        const float3 returns = alone > 1 ? returned(l, s, v, mistake) : float3(0);
-        float bright = (alone > 1 ? free_bright(returns) : guessed(widened(s, l.widens), v, l.direction) * free_bright(l.light)) * counts;
+        Returned returns = {float3(0), float3(0)};
+        if (alone > 1) returns = returned(l, s, v, mistake);
+        float bright = (alone > 1 ? free_bright(returns.broad + returns.sharp) : guessed(widened(s, l.widens), v, l.direction) * free_bright(l.light)) * counts;
         if (!(bright > 0)) continue;
         // The brightest have a ray to themselves. One that was drawn for many never gets that: it is there by chance, and would flicker.
         if (!drawn) {
-            c.all += returns;
+            c.all += returns.broad;
             for (uint k = 0; k < alone; ++k) {
                 if (!(bright > first[k])) continue;
                 const uint its_number = c.lamps[k];
