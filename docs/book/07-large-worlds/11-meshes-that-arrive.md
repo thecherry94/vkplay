@@ -32,7 +32,9 @@ So a file has to be read, checked, compressed, brought to the card and built int
 | 90,000 and three pictures | 7.38 | 8.56 |
 | 400,000 and three pictures | 7.44 | 8.64 |
 
-These are the times of the card. By the clock, 400,000 triangles do leave a trace: 10.4 ms instead of 8.5 for the slowest frame in a hundred. The threads that cut up the mesh take the processor's cores away from the one that draws.
+These are the times of the card. By the clock, 400,000 triangles did leave a trace at first: 10.4 ms instead of 8.5 for the slowest frame in a hundred. The threads that cut up the mesh took the processor's cores away from the one that draws. Since they step back behind it, it is 8.9 against 8.7.
+
+One thing is missing in this measurement. The room asked for was so large that the world had to do without its table of triangles, which may have 8,388,608 entries at most. So those entries were not copied, 96 bytes for each triangle. In a frame it is one MiB at most either way, but a mesh would take more frames to arrive.
 
 **Compacting.** How large a structure will be is not known beforehand, only how large it can be at most. So it is built in borrowed memory first, the card says how large it has become, and a copy without the gaps moves to where it stays. For the night lane that makes 37 MiB of 80. The next piece is built in the meantime.
 
