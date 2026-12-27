@@ -158,6 +158,7 @@ float track_height(vec2 at, const Beside& b)
 
 float mesh_height(vec2 at)
 {
+    if (below_bank(at) > 0) return ground_height(at);            // the finer bank lies there
     const Grid& g = grid();
     const auto cell = [](const std::vector<float>& l, float x) { return static_cast<size_t>(std::clamp<std::ptrdiff_t>(std::ranges::upper_bound(l, x) - l.begin() - 1, 0, static_cast<std::ptrdiff_t>(l.size()) - 2)); };
     const size_t i = cell(g.xs, at.x), j = cell(g.zs, at.y);

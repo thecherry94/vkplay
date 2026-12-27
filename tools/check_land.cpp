@@ -28,20 +28,23 @@ bool is_tree(const std::string& name) { return std::ranges::find(kTrees, name) !
 const Primitive& first_part(const ModelData& m, const NodeData& n) { return m.primitives[m.meshes[n.mesh].first_primitive]; }
 
 struct Ground {
-    RayScene scene;
+    RayScene scene, bank;                   // bank: a finer piece of shore, which lies on the ground (lake.cpp)
     float operator()(vec2 at) const
     {
         const RayHit hit = ray_nearest(scene, {at.x, 3000, at.y}, {0, -1, 0}, 0, 6000);
         if (!hit.found) problem("there is no ground at ({:.1f}, {:.1f})", at.x, at.y);
         else if (!hit.front) problem("the ground is inside out at ({:.1f}, {:.1f})", at.x, at.y);
-        return 3000 - hit.t;
+        const RayHit finer = ray_nearest(bank, {at.x, 3000, at.y}, {0, -1, 0}, 0, 6000);
+        return 3000 - (finer.found ? std::min(finer.t, hit.t) : hit.t);
     }
 };
 Ground ground_of(const ModelData& m)
 {
-    const auto node = std::ranges::find(m.nodes, "ground", &NodeData::name);
-    if (node == m.nodes.end()) return {};
-    return {ray_scene_build(m, node->first_instance, node->first_instance + m.meshes[node->mesh].primitive_count)};
+    const auto scene_of = [&](const char* name) {
+        const auto node = std::ranges::find(m.nodes, name, &NodeData::name);
+        return node == m.nodes.end() ? RayScene() : ray_scene_build(m, node->first_instance, node->first_instance + m.meshes[node->mesh].primitive_count);
+    };
+    return {scene_of("ground"), scene_of("bank")};
 }
 
 void check_cost(const ModelData& m)

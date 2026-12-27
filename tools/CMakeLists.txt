@@ -70,6 +70,12 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")         # without optimisation it takes 
         add_test(NAME land_check_catches_${damage} COMMAND check_land ${land}/land.gltf --catch ${damage})
         list(APPEND land_checks land_check_catches_${damage})
     endforeach()
+    # The same land with a lake in its valley (land/lake.cpp).
+    add_test(NAME lake_land_is_made COMMAND make_land lake ${CMAKE_BINARY_DIR}/lake)
+    set_tests_properties(lake_land_is_made PROPERTIES FIXTURES_SETUP lake_land PROCESSORS 8 TIMEOUT 400)
+    # Three bare spots of half a metre beside the hamlet's road are known; whatever else the check finds is new.
+    add_test(NAME lake_land_scene COMMAND check_land ${CMAKE_BINARY_DIR}/lake/land.gltf)
+    set_tests_properties(lake_land_scene PROPERTIES FIXTURES_REQUIRED lake_land PASS_REGULAR_EXPRESSION " [0-3] problems" FAIL_REGULAR_EXPRESSION "wall|above the ground|stands|floats|runs into")
     # Into the hamlet on foot, through both gates of a garden to the door of the church; and its two cats.
     add_test(NAME land_on_foot COMMAND check_walk ${land}/land.gltf walk=${land}/hamlet.txt)
     add_test(NAME land_cats COMMAND check_people ${land}/land.gltf seconds=70)

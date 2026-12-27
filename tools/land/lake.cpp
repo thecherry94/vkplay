@@ -47,7 +47,9 @@ float with_lake(vec2 at, float height)
     const float off = across_moraine(at), ridge = kLevel + 17 + 6 * noise2(at / 150.0f, 0, 0, 901) + 2 * noise2(at / 37.0f, 0, 0, 903) - 34 * off * off;
     // In the east the land itself is nearly high enough.
     const float sill = kLevel + 5 + 2 * noise2(at / 90.0f, 0, 0, 908) - 9 * square((at.x - kHigh.x) / 200);
-    return glm::mix(std::max({height, ridge, sill}), of_the_bank(at), on_bank(at));
+    // The hamlet stands on a tongue of land a little higher than it was, or its lowest house would be in the water.
+    const float dry = glm::mix(height, std::max(height, kLevel + 1.6f), ramp(330, 230, glm::distance(at, kHamlet)));
+    return glm::mix(std::max({dry, ridge, sill}), of_the_bank(at), on_bank(at));
 }
 float on_moraine(vec2 at) { return g_lake && ground_height(at) < kLevel + 30 && ground_height(at) > kLevel + 2 ? ramp(1, 0.8f, std::abs(across_moraine(at))) : 0; }
 
@@ -55,7 +57,7 @@ float on_moraine(vec2 at) { return g_lake && ground_height(at) < kLevel + 30 && 
 bool under_water(vec2 at, float margin)
 {
     if (!g_lake || !in_rect(at)) return false;
-    const float uneven = 0.5f * noise2(at / 7.0f, 0, 0, 904) + 0.25f * noise2(at / 1.9f, 0, 0, 905);
+    const float uneven = 0.5f * noise2(at / 7.0f, 0, 0, 904);       // nothing finer, or single metres stay bare in the meadow
     return ground_height(at) < kLevel + margin + 0.2f * uneven || (on_bank(at) > 0.35f + 0.3f * uneven && at.y - kBank.y < 14 + 6 * uneven);
 }
 // The picture of the land from above: gravel along the shore, and further out mud, which one hardly sees.

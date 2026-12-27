@@ -301,11 +301,11 @@ void verge(size_t which, float from, float to)
 
 }   // namespace
 
-// Where a lake stands in the valley its road only leads through the hamlet, from shore to shore.
+// Where a lake stands in the valley its road only leads through the hamlet, and at both ends into the water, where boats are let in.
 static std::vector<vec2> on_dry_land(const std::vector<vec2>& way)
 {
     std::vector<vec2> dry;
-    for (const vec2 p : way) if (!under_water(p, 1.2f)) dry.push_back(p);
+    for (const vec2 p : way) if (!under_water(p, -1)) dry.push_back(p);
     return dry;
 }
 const std::vector<vec2>& valley_road()
