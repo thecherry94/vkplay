@@ -37,7 +37,9 @@ constexpr uint32_t kWorld = 6, kDiffuseOut = 7, kSpecularOut = 8, kSunOut = 9, k
                    kHistoryIn = 13, kSum = 14, kMirrorPlace = 15, kMirrorNormals = 16, kMirrorColor = 17, kMirrorDirect = 18,
                    kMirrorCame = 19, kMirrorLevelsOut = 20, kMirrorLevelsIn = 21, kBetween = 22, kPane = 23,
                    kLostLight = 24, kShadowWay = 25, kMoved = 26, kWholeLight = 27, kSheets = 28, kFrame = 29,     // only paths
-                   kFreeLight = 30, kFreeOver = 31, kFreeCalm = 24;     // the last in realtime_compose, which has no lost light
+                   kFreeLight = 30, kFreeOver = 31,
+                   kFreeCalm = 24, kBlockedIn = 30,         // in cs_lay_over, which knows no lost light and no free_light
+                   kBlockedOut = kLostLight;                // in free_light.slang, which knows none either
 constexpr uint32_t kMirrorLevels = 6;       // the same in shaders/realtime_compose.slang
 
 std::array<GpuImage*, 9> signal_images(LightSignals& s)
@@ -46,7 +48,7 @@ std::array<GpuImage*, 9> signal_images(LightSignals& s)
             &s.mirror_direct, &s.past_mirror_place, &s.past_mirror_normals};
 }
 
-std::array<GpuImage*, 3> images_of_free_lamps(LightSignals& s) { return {&s.free_light, &s.free_over, &s.free_calm}; }
+std::array<GpuImage*, 4> images_of_free_lamps(LightSignals& s) { return {&s.free_light, &s.free_over, &s.free_blocked, &s.free_calm}; }
 
 // Those that exist only where something can move; all but the first only where something leaves its place.
 std::array<GpuImage*, 4> images_of_movement(LightSignals& s) { return {&s.mirror_came, &s.lost_light, &s.whole_light, &s.shadow_way}; }
@@ -489,7 +491,15 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
         vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, paths.layout, 1, 1, &moved);
     }
     // Lamps that come and go, on what one sees: few rays, sent off before the many. Nobody waits for them until the picture is put together.
-    if (s.free_lamps) within({{{0, 0}, extent}}, paths.free_light[paths.light_features][0], (paths.light_features & kSmallGroups) != 0 ? 4 : 8);
+    if (s.free_lamps) {
+        const auto lend = [&](const GpuImage& image) {          // there are only so many places for images
+            const PassImage one[] = {{kBlockedOut, &image, true}};
+            pass_images_push(cmd, paths.layout, one);
+        };
+        if (paths.lays_over) lend(out.free_blocked);
+        within({{{0, 0}, extent}}, paths.free_light[paths.light_features][0], (paths.light_features & kSmallGroups) != 0 ? 4 : 8);
+        if (paths.lays_over) lend(out.lost_light.image ? out.lost_light : out.mirror_direct);
+    }
     const bool coloured_sun = panes && glm::any(glm::greaterThan(glm::vec3(light.sun_light), glm::vec3(0.0f)));
     // Of two that share the picture each leaves the other's pixels alone (others_business), so they need not wait for each other either.
     std::vector<VkPipeline> pipelines = {trace.paths, trace.mirrors};
@@ -525,7 +535,7 @@ const GpuImage* realtime_lay_over(RealtimePaths& paths, VkCommandBuffer cmd, uin
     if (!paths.lays_over) return nullptr;
     const VkExtent2D extent = hdr.extent;
     gbuffer_push(cmd, paths.layout, 1, gbuffer, hdr);
-    const PassImage images[] = {{kFreeCalm, &paths.signals.free_calm, true}, {kFreeOver, &paths.signals.free_over, true},
+    const PassImage images[] = {{kFreeCalm, &paths.signals.free_calm, true}, {kFreeOver, &paths.signals.free_over, true}, {kBlockedIn, &paths.signals.free_blocked, true},
                                 {kPane, paths.signals.pane.image ? &paths.signals.pane : &paths.signals.mirror_direct, true}};
     pass_images_push(cmd, paths.layout, images);
     const PathsPush push = {paths.frames[slot].address, 0, 0};

@@ -20,51 +20,56 @@ import surface_mark;
 
 [[vk::binding(30, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> free_image;
 
-// What is laid over the finished picture. a: how much of the light gets here, 0 to 1, and 2 for each 2 cm that the edge of a shadow is wide here.
+// What is laid over the finished picture, for cs_lay_over (realtime_compose.slang).
+// free_over: light without any shadow, which has no noise. a: how wide the edge of a shadow is here, in metres; 0: nothing is in the way.
+// free_blocked: how much of that light does not get here. a: the share of it of which this pixel does not know.
 [[vk::binding(31, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> free_over;
+[[vk::binding(24, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> free_blocked;        // the paths have something else there
 
-static const uint kHardBorder = 967,        // a lamp's light is laid over or not, and nothing in between
+static const uint kTwoGoPast = 967,         // only the two brightest go past the denoiser, and the others the usual way
                   kFreeSeldomUnpaid = 969;  // by day a ray to a weak lamp is sent now and then, and counts once
 static const float FREE_SELDOM = 1.0 / 16;
 
 // The light of a pixel on its two ways.
 struct FreeSum {
     float3 usual;               // with all other light, to the denoiser
-    float3 over;                // past it, as it is without shadows,
-    float all, seen, width;     //   how bright that is, how much of it gets here, and metres
+    float3 over, blocked;       // past it: as it is without shadows, and what is missing of that
+    float3 unknown;             //   the part of `over` that no ray was sent for
+    float width;                // of the shadow's edge, metres
 };
 
-// book-begin: soft-border
-// Which share of a lamp's light goes past the denoiser. All of it, if nobody else comes close. But a lamp that is overtaken by a third one must not change its way
-// from one frame to the next: the denoiser takes some frames to show what it gets, and light that has just been taken from it stays for as long. So the way
-// changes little by little, and where the second lamp and the third are as bright as each other it is the usual one for both.
-float goes_past(FreeChoice c, uint i, uint mistake)
-{
-    if (i > 1 || !(c.bright[i] > 0)) return 0;
-    if (mistake == kHardBorder) return 1;
-    return saturate(2 * (c.bright[i] - c.bright.z) / c.bright[i]);
-}
-// book-end: soft-border
-
 // book-begin: free-rays
-// The lamp that is brightest here has a ray to itself, and all others share one. If light may go past the denoiser, the two brightest have one each and there is a third for the
-// others, if there are any. Chance has a part only in where on the ball a ray ends, which makes the edges of shadows soft, and in which of the others is asked. What a
-// lamp lights is worked out from its middle.
-void from_lamps(Frame f, Surface s, float3 plane, float3 v, float3 origin, inout Random random, inout uint gave_up, inout FreeSum sum)
+// The lamp that is brightest here has a ray to itself, and all others share one. Chance has a part only in where on the ball a ray ends, which makes the edges of shadows soft,
+// and in which of the others is asked. What a lamp lights is worked out from its middle.
+//
+// If the light is to go past the denoiser, the two brightest have a ray each, and there is a third for the others, if there are any. Then what all of the best bring is added up
+// without any chance, and the rays only say how much of it is blocked. All of them take this way, however many: a lamp that had to change its way when another overtakes it would
+// flicker, since the denoiser takes some frames to show what it gets, and to forget what it no longer gets. pixel: how large one is on this surface, metres.
+void from_lamps(Frame f, Surface s, float3 plane, float3 v, float3 origin, float pixel, inout Random random, inout uint gave_up, inout FreeSum sum)
 {
     const FreeLampsRef lamps = f->paths.lights.free;
     const uint mistake = f->paths.options.z;
     const bool apart = lamps.apart != 0;
     const FreeChoice c = free_choose(lamps, s, plane, v, origin, apart ? 2 : 1, mistake, random);
+    float3 left = c.all;
     for (uint i = 0; i < 3; ++i) {
         const float2 u = float2(random_next(random), random_next(random));
         if (c.lamps[i] == NO_FREE_LAMP) continue;
         const FreeLamp lamp = lamps.lamps[c.lamps[i]];
         const FreeLight l = free_light(lamp, origin, mistake);
         // Before the ray, so that nothing of the surface has to be remembered while it is under way.
-        const Surface wide = widened(s, l.widens);
-        float3 returns = brdf(wide, v, l.direction) * l.light * (max(dot(s.n, l.direction), 0) * (i == 2 ? c.counts : 1) * beside_body(l, wide, v, mistake));
-        const float past = apart ? goes_past(c, i, mistake) : 0;
+        float3 returns = returned(l, s, v, mistake) * (i == 2 ? c.counts : 1);
+        bool past = apart;
+        if (apart && i == 2) {
+            left = max(left, 0);
+            past = !c.drawn && mistake != kTwoGoPast;
+            if (past) returns = left;                               // one ray says for all of them whether they get here
+            else if (mistake != kTwoGoPast) {
+                sum.over += left;
+                sum.unknown += left;
+            }
+        }
+        left -= returns;
         // By day most of what a torch lights is nothing beside daylight. There a ray goes only now and then, and counts for more (`seldom` in lights.slang).
         const float noticed = f->paths.lights.noticed;
         if (noticed > 0 && !apart) {
@@ -74,13 +79,16 @@ void from_lamps(Frame f, Surface s, float3 plane, float3 v, float3 origin, inout
         }
         float blocked_at;
         const float3 share = reaching(f, origin, ray_to_ball(lamp, origin, u), 1, gave_up, blocked_at);
-        const bool gets_here = any(share > 0);
-        sum.usual += returns * share * (1 - past);
-        if (!(past > 0)) continue;
-        sum.over += returns * past * (gets_here ? share : float3(1));
-        sum.all += c.bright[i] * past;
-        if (gets_here) sum.seen += c.bright[i] * past;
-        else sum.width = max(sum.width, 2 * abs(lamp.radius) * blocked_at / max(1 - blocked_at, 0.02));
+        if (!past) {
+            sum.usual += returns * share;
+            continue;
+        }
+        sum.over += returns;
+        sum.blocked += returns * (1 - share);
+        if (any(share > 0)) continue;
+        sum.width = max(sum.width, 2 * abs(lamp.radius) * blocked_at / max(1 - blocked_at, 0.02));
+        // Where one of several is asked by chance, neighbours have asked others, and more of them have to be heard.
+        if (i == 2) sum.width = max(sum.width, 12 * pixel * (1 - c.likely));
     }
 }
 // book-end: free-rays
@@ -105,7 +113,7 @@ void light_pixel(uint3 id)
     GSurface g = load_surface(pixel, f->paths.view);
     if (!g.exists || shows_clear(f, pixel)) {           // glass and water: clear_paths.slang
         free_image[pixel] = 0;
-        if (f->paths.lights.free.apart != 0) free_over[pixel] = 0;
+        if (f->paths.lights.free.apart != 0) free_over[pixel] = free_blocked[pixel] = 0;
         return;
     }
     const uint mistake = f->paths.options.z;
@@ -116,16 +124,20 @@ void light_pixel(uint3 id)
     if (has(f, kLeavesInShader)) leaf = leaf_at(hdr_image[pixel].a, f->paths.scene.materials, g.surface, mistake);      // and says so if it is without a skin
     if (has(f, kBareInShader)) g.surface.finish = finish_at(hdr_image[pixel].a, mistake);
     uint gave_up = 0;
-    FreeSum sum = {float3(0), float3(0), 0, 0, 0};
+    FreeSum sum = {float3(0), float3(0), float3(0), float3(0), 0};
+    const float size = 2 * length(f->paths.view.down.xyz) * max(dot(g.position - eye, f->paths.view.ahead.xyz), 0.01) / f->paths.view.size.y;
     // Cloth and leaves have two sides, and both are lit: paths choose one by chance, but here nothing else is left to chance.
     for (uint side = 0; side < (leaf.share > 0 ? 2 : 1); ++side) {
         Surface s = g.surface;
         float3 plane = g.geometric_normal, v = normalize(eye - g.position);
         if (leaf.share > 0) leaf_side(s, plane, v, leaf, side == 1);
-        from_lamps(f, s, plane, v, g.position + plane * offset, random, gave_up, sum);
+        from_lamps(f, s, plane, v, g.position + plane * offset, size, random, gave_up, sum);
     }
     free_image[pixel] = float4(usable(f, sum.usual), 1);
-    if (f->paths.lights.free.apart != 0) free_over[pixel] = float4(usable(f, sum.over), (sum.all > 0 ? sum.seen / sum.all : 1) + 2 * min(ceil(sum.width * 50), 31));
+    if (f->paths.lights.free.apart != 0) {
+        free_over[pixel] = float4(usable(f, sum.over), sum.width);
+        free_blocked[pixel] = float4(usable(f, sum.blocked), saturate(free_bright(sum.unknown) / max(free_bright(sum.over), 1e-9)));
+    }
     if (gave_up > 0) add_to(&f->paths.counters->gave_up, gave_up);
 }
 

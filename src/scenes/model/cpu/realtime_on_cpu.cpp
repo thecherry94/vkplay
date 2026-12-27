@@ -157,7 +157,7 @@ public:
         hdr = half;
         diffuse_light = specular_light = lost_light = whole_light = shadow_way = half;
         mirror_place = mirror_normals = mirror_color = mirror_direct = past_mirror_place = past_mirror_normals = mirror_came = half;
-        pane = free_light = free_over = free_calm = half;
+        pane = free_light = free_over = free_blocked = free_calm = half;
         panes_ = model_has_panes(scene.data);
         scene_.clear = model_has_clear(scene.data);
         scene_.leaves = model_leaves(scene.data);
@@ -285,7 +285,7 @@ public:
     }
 
     CpuImage hdr, diffuse_light, specular_light, sun_visibility, sum;
-    CpuImage mirror_place, mirror_normals, mirror_color, mirror_direct, past_mirror_place, past_mirror_normals, mirror_came, lost_light, whole_light, shadow_way, pane, free_light, free_over, free_calm;
+    CpuImage mirror_place, mirror_normals, mirror_color, mirror_direct, past_mirror_place, past_mirror_normals, mirror_came, lost_light, whole_light, shadow_way, pane, free_light, free_over, free_blocked, free_calm;
     std::atomic<uint32_t> dropped = 0, cut_off = 0;
     std::atomic<uint64_t> rays = 0;     // but for those of the G-buffer
     uint32_t ring_tiles = 0;            // of 8 x 8 pixels in the last picture
@@ -444,9 +444,9 @@ private:
             } clear_globals = {globals.gbuffer, globals.imported, &push, &mine, nullptr, &diffuse_light, &specular_light, &sun_visibility, &hdr, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct,
                                &mirror_came, &pane, &lost_light, &shadow_way, &whole_light, &gbuffer_.moved, &scene_.pane_sheets, 0};
             struct {
-                CpuImage *free_light, *free_over;
+                CpuImage *free_light, *free_over, *free_blocked;
                 decltype(clear_globals) others;
-            } free_globals = {&free_light, &free_over, clear_globals};
+            } free_globals = {&free_light, &free_over, &free_blocked, clear_globals};
             if (entry == cs_clear) go(&clear_globals);
             else if (entry == cs_free_light) go(&free_globals);
             else go(&globals);
@@ -455,7 +455,7 @@ private:
             cut_off += counters[1];
         });
         }
-        for (CpuImage* image : {&diffuse_light, &specular_light, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came, &lost_light, &whole_light, &shadow_way, &pane, &free_light, &free_over}) image->store();
+        for (CpuImage* image : {&diffuse_light, &specular_light, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came, &lost_light, &whole_light, &shadow_way, &pane, &free_light, &free_over, &free_blocked}) image->store();
     }
 
     // over: not the picture itself, but the light that goes past the denoiser, onto the picture.
@@ -470,10 +470,10 @@ private:
             const void* push;
             CpuImage *lit, *diffuse, *specular, *sun, *history, *sum, *mirror_place, *mirror_color, *mirror_direct, *pane, *free_light, *levels, *levels_read;
             void* sampler;
-            CpuImage *free_calm, *free_over;
+            CpuImage *free_calm, *free_over, *free_blocked;
             CpuGBufferImages gbuffer;
             ImportedGlobals imported;
-        } globals = {&push, &hdr, &diffuse, &specular, &sun, &history, &sum, &mirror_place, &mirror_color, &mirror_direct, &pane, &free_light, &mirror_levels_, &mirror_levels_, nullptr, &free_calm, &free_over,
+        } globals = {&push, &hdr, &diffuse, &specular, &sun, &history, &sum, &mirror_place, &mirror_color, &mirror_direct, &pane, &free_light, &mirror_levels_, &mirror_levels_, nullptr, &free_calm, &free_over, &free_blocked,
                      CpuGBufferImages(gbuffer_), {{}, &cpu_scene_}};
         if (over) {
             cpu_dispatch(cs_lay_over, extent_, [&](const auto& go) { go(&globals); });

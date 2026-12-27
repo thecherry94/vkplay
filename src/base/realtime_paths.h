@@ -87,7 +87,8 @@ struct LightSignals {
     GpuImage whole_light;       // rgb: what diffuse_light and specular_light hold, put together in the same way
     // Lamps that travel and vanish (free_light.slang), as their light comes back from the surface. They exist once there has been one.
     GpuImage free_light;        // rgb: light that is added to all other
-    GpuImage free_over;         // rgb: light for `free_calm`, without shadows; a: see there. This and the next only with RealtimeSettings::free_apart
+    GpuImage free_over;         // rgb: light for `free_calm`, without shadows. This and the next two only with RealtimeSettings::free_apart
+    GpuImage free_blocked;      // rgb: how much of that does not get here; the alphas: see free_light.slang
     GpuImage free_calm;         // rgb: light to be laid over the enlarged picture, a: 0
     GpuImage shadow_way;        // xy: where that shadow was a frame ago, in pixels from here; z: metres to the thing that casts it, or 0
 };
@@ -99,7 +100,7 @@ struct RealtimeSettings {
     uint32_t more_for_metal = 5;    // and so many more if it goes from metal to metal at once; at most kMaxMoreForMetal
     bool sky_ray = true;            // from the visible surface, one ray to a bright part of the sky
     bool free_lamps = false;        // there are lamps that travel and vanish: a ray more from each surface
-    bool free_apart = false;        // the light of the brightest of them does not go to the denoiser, but into LightSignals::free_calm (realtime_lay_over)
+    bool free_apart = false;        // their light on what one sees does not go to the denoiser, but into LightSignals::free_calm (realtime_lay_over)
     bool panes = false;             // there is thin glass in the scene (cs_find_panes, cs_panes)
     bool mirrors = true;            // look through smooth surfaces (cs_mirrors)
     uint32_t mirror_blur = 16;      // looks aside per pixel for what the surface's tiny facets add; 0: exact mirrors

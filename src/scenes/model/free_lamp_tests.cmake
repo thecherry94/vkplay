@@ -47,22 +47,28 @@ foreach(which few many)
     endforeach()
 endforeach()
 
-# The light of the brightest goes past the denoiser (`lamps_apart`): laid over the picture, it must be the same light. The mean of many noisy pictures, since
-# the exact sum knows no second way.
+# The light on what one sees goes past the denoiser (`lamps_apart`): laid over the picture, it must be the same light. The mean of many noisy pictures, since
+# the exact sum knows no second way. 972: the same share is missing of all colours, so that where a red lamp is blocked and a blue one is not, the shadow is grey.
+add_test(NAME path_cpu_free_colours_0 COMMAND path_on_cpu ${FREE_ROOM} ${TEST_OUT}/path_cpu_free_colours_0.pfm ${FREE_DARK} --lamps ${CMAKE_SOURCE_DIR}/tests/lamps/colours.txt --set time=1 --set samples=512 --set bounces=8)
+set_tests_properties(path_cpu_free_colours_0 PROPERTIES FIXTURES_SETUP path_cpu_free_colours_0 PROCESSORS 4 TIMEOUT 600)
 set(FREE_NOISE 7)
-foreach(which few many)
-    foreach(mistake 0 964)
-        set(name free_${which}_apart)
-        set(verdict ok)
-        if(mistake GREATER 0)
-            set(name ${name}_break_${mistake})
-            set(verdict WRONG)
-        endif()
-        add_test(NAME realtime_cpu_${name} COMMAND realtime_on_cpu ${FREE_ROOM} ${FREE_DARK} --lamps ${CMAKE_SOURCE_DIR}/tests/lamps/${which}.txt --exact 1 --set lamps_apart=1 --set rt_bounces=8
-            --set rt_metal_bounces=0 --set rt_mirrors=0 --set denoise=0 --set fast=0 --set jitter=1 --set time=1 --set break=${mistake} --frames 192 --noise 192 --mean ${TEST_OUT}/realtime_cpu_${name}.pfm)
-        set_tests_properties(realtime_cpu_${name} PROPERTIES FIXTURES_SETUP realtime_cpu_${name} PROCESSORS 8 TIMEOUT 900)
-        free_same(realtime_cpu_${name}_as_reference ${verdict} realtime_cpu_${name} path_cpu_free_${which}_0 "realtime_cpu_${name};path_cpu_free_${which}_0")
-    endforeach()
+foreach(case few many colours colours_break_972)
+    string(REGEX REPLACE "_break.*" "" which ${case})
+    set(mistake 0)
+    set(verdict ok)
+    if(case MATCHES "_break_([0-9]+)")
+        set(mistake ${CMAKE_MATCH_1})
+        set(verdict WRONG)
+    endif()
+    set(name realtime_cpu_free_apart_${case})
+    set(FREE_NOISE 7)
+    if(which STREQUAL "colours")
+        set(FREE_NOISE 2.35)        # 1.94, and 2.78 with grey shadows
+    endif()
+    add_test(NAME ${name} COMMAND realtime_on_cpu ${FREE_ROOM} ${FREE_DARK} --lamps ${CMAKE_SOURCE_DIR}/tests/lamps/${which}.txt --exact 1 --set lamps_apart=1 --set rt_bounces=8
+        --set rt_metal_bounces=0 --set rt_mirrors=0 --set denoise=0 --set fast=0 --set jitter=1 --set time=1 --set break=${mistake} --frames 192 --noise 192 --mean ${TEST_OUT}/${name}.pfm)
+    set_tests_properties(${name} PROPERTIES FIXTURES_SETUP ${name} PROCESSORS 8 TIMEOUT 900)
+    free_same(${name}_as_reference ${verdict} ${name} path_cpu_free_${which}_0 "${name};path_cpu_free_${which}_0")
 endforeach()
 
 set(FREE_NOISE 3)

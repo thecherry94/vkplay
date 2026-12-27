@@ -231,14 +231,15 @@ float3 in_air(RealtimeFrame* f, GSurface g, float3 light)
 }
 
 // book-begin: lay-over
-// The light that goes past the denoiser. One ray per pixel says whether a lamp is seen, and at the edge of a soft shadow that is a matter of chance:
-// ragged. So many neighbours are asked there, more than lie within the edge, and nothing is remembered: what is here is never late. All of this comes after fog and
-// steam, which leave in the alpha of the picture how much of the surface they let through.
+// The light that goes past the denoiser. How bright it is without shadows is known (free_light.slang). How much of it is blocked, one ray says for each lamp, and at the edge of a soft
+// shadow that is a matter of chance: ragged. So many neighbours are asked there, more than lie within the edge, which share of their light is missing, for each colour by itself: where a red
+// lamp is blocked and a blue one is not, the shadow is blue. Nothing is remembered: what is here is never late. All of this comes after fog and steam, which leave in the alpha of the
+// picture how much of the surface they let through.
 [[vk::binding(24, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> free_calm;
 [[vk::binding(31, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> free_over;
-float seen_of(float packed) { return packed - 2 * floor(packed / 2); }
-float width_of(float packed) { return floor(packed / 2) * 0.02; }
-static const uint kRaggedEdges = 968;       // nobody asks the neighbours
+[[vk::binding(30, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> free_blocked;        // cs_compose has something else there
+static const uint kRaggedEdges = 968,       // nobody asks the neighbours
+                  kGreyShadows = 972;       // the share that is missing is the same for all colours
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -257,9 +258,10 @@ void cs_lay_over(uint3 id : SV_DispatchThreadID)
     // How wide the edge is: whoever stands in the light cannot know, but somebody close by does.
     float width = 0;
     for (int y = -2; y <= 2; ++y) {
-        for (int x = -2; x <= 2; ++x) width = max(width, width_of(free_over[uint2(clamp(int2(pixel) + 4 * int2(x, y), int2(0), size - 1))].a));
+        for (int x = -2; x <= 2; ++x) width = max(width, free_over[uint2(clamp(int2(pixel) + 4 * int2(x, y), int2(0), size - 1))].a);
     }
-    float sum = seen_of(here.a), all = 1;
+    const float4 mine = free_blocked[pixel];
+    float3 blocked = mine.rgb, known = here.rgb * (1 - mine.a);
     if (width > 0 && f->paths.options.z != kRaggedEdges) {
         const float away = max(dot(g.position - f->paths.view.camera.xyz, f->paths.view.ahead.xyz), 0.01);
         const float a_metre = f->paths.view.size.y / (2 * length(f->paths.view.down.xyz) * away);       // in pixels
@@ -274,11 +276,16 @@ void cs_lay_over(uint3 id : SV_DispatchThreadID)
             const GSurface n = load_surface(uint2(at), f->paths.view);
             const float off = abs(dot(n.position - g.position, g.geometric_normal)) * a_metre;
             const float weight = n.exists ? saturate(1.5 - 0.5 * off) * saturate(4 * dot(n.geometric_normal, g.geometric_normal) - 3) : 0;
-            sum += weight * seen_of(there.a);
-            all += weight;
+            const float4 its = free_blocked[uint2(at)];
+            blocked += weight * its.rgb;
+            known += weight * there.rgb * (1 - its.a);
         }
     }
-    float3 light = here.rgb * (sum / all);
+    if (f->paths.options.z == kGreyShadows) {
+        blocked = dot(blocked, float3(0.2126, 0.7152, 0.0722));
+        known = dot(known, float3(0.2126, 0.7152, 0.0722));
+    }
+    float3 light = here.rgb * saturate(1 - blocked / max(known, 1e-9));
     const float4 pane = pane_here(f, pixel);
     light = in_air(f, g, light) - in_air(f, g, float3(0));          // only what the air leaves of it
     if (pane.a > 0) light *= pane.rgb;

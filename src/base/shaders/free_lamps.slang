@@ -187,6 +187,13 @@ public float body_claim(float radius, float3 origin, float3 hit, float3 outside)
 }
 // book-end: beside-body
 
+// What the surface sends towards v of the light of one lamp, if nothing is in the way.
+public float3 returned(FreeLight l, Surface s, float3 v, uint mistake)
+{
+    const Surface wide = widened(s, l.widens);
+    return brdf(wide, v, l.direction) * l.light * (max(dot(s.n, l.direction), 0) * beside_body(l, wide, v, mistake));
+}
+
 // ---- Which ones ---------------------------------------------------------------------
 
 // book-begin: any-other
@@ -249,11 +256,14 @@ public uint free_any(FreeLampsRef f, Surface s, float3 v, float3 origin, uint mi
 public struct FreeChoice {
     public uint3 lamps;         // the brightest, the next if it is wanted, the one for the others. NO_FREE_LAMP: none
     public float counts;        // how many times the last one counts
-    public float3 bright;       // how bright the first two make the surface, and the brightest of the others
+    public float likely;        //   how likely it was to be the one
+    public bool drawn;          //   it is none of the best of this cell (any_other)
+    public float3 all;          // only with alone = 2: what the surface returns of all the best together, without shadows. No chance is in that
 };
 public FreeChoice free_choose(FreeLampsRef f, Surface s, float3 plane, float3 v, float3 origin, uint alone, uint mistake, inout Random random)
 {
-    FreeChoice c = {uint3(NO_FREE_LAMP), 0, float3(0)};
+    FreeChoice c = {uint3(NO_FREE_LAMP), 0, 1, false, float3(0)};
+    float2 first = 0;                                           // how bright the first two make the surface
     const bool cells = f.grid.w > 0;
     FreeCell cell = {};
     if (cells) cell = f.cells[free_cell_at(f.grid, origin)];
@@ -266,20 +276,22 @@ public FreeChoice free_choose(FreeLampsRef f, Surface s, float3 plane, float3 v,
         if (number == NO_FREE_LAMP) continue;
         const FreeLight l = free_light(f.lamps[number], origin, mistake);
         if (!(dot(plane, l.direction) > 0)) continue;
-        float bright = guessed(widened(s, l.widens), v, l.direction) * free_bright(l.light) * counts;
+        const bool drawn = cells && i == FREE_BEST;
+        const float3 returns = alone > 1 ? returned(l, s, v, mistake) : float3(0);
+        float bright = (alone > 1 ? free_bright(returns) : guessed(widened(s, l.widens), v, l.direction) * free_bright(l.light)) * counts;
         if (!(bright > 0)) continue;
         // The brightest have a ray to themselves. One that was drawn for many never gets that: it is there by chance, and would flicker.
-        if (!(cells && i == FREE_BEST)) {
+        if (!drawn) {
+            c.all += returns;
             for (uint k = 0; k < alone; ++k) {
-                if (!(bright > c.bright[k])) continue;
+                if (!(bright > first[k])) continue;
                 const uint its_number = c.lamps[k];
-                const float its_brightness = c.bright[k];
+                const float its_brightness = first[k];
                 c.lamps[k] = number;
-                c.bright[k] = bright;
+                first[k] = bright;
                 number = its_number;
                 bright = its_brightness;
             }
-            c.bright.z = max(c.bright.z, bright);
         }
         // Of the others one is kept, each as likely as the light that it promises.
         if (!(bright > 0)) continue;
@@ -288,7 +300,9 @@ public FreeChoice free_choose(FreeLampsRef f, Surface s, float3 plane, float3 v,
         c.lamps.z = number;
         kept = bright;
         c.counts = counts;
+        c.drawn = drawn;
     }
+    if (sum > 0) c.likely = kept / sum;
     if (sum > 0) c.counts = mistake == kSecondAlone ? 1 : c.counts * sum / kept;
     return c;
 }
