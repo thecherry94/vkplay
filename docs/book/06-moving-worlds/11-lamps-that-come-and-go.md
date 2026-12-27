@@ -21,7 +21,7 @@ A lamp here is a ball that glows, to all sides or through a cone. It has no tria
 A torch in the lane, which is the key L. The light that it throws on the wall lights the rest of the lane in turn: that part comes from the paths, as for every other lamp.
 
 With one lamp there is nothing to choose. With three hundred, each surface needs those that matter where it is. They travel, so no table can be made beforehand. But the card can make one in a
-fifth of a millisecond, if the question is asked in the right order.
+tenth of a millisecond, if the question is asked in the right order.
 
 ## The details
 
@@ -31,7 +31,10 @@ cell the card finds the eight lamps that are strongest there. A lamp counts with
 {{diagram: diagrams/lamp-cells.svg}}
 
 **Blocks first.** 49,152 cells times 300 lamps are fifteen million questions. Most of them are pointless: what is weak in one cell is weak in its neighbours, too. So blocks of 4 × 4 × 4 cells come first. For each lamp we calculate the least that it brings anywhere in the block,
-and the most. Take eight lamps, and the least that the weakest of them brings: whoever brings less than that even at its best place is beaten by eight others in every cell of the block. What is left is a short list, and only that is looked at cell by cell.
+and the most. Take eight lamps, and the least that the weakest of them brings: whoever brings less than that even at its best place is beaten by eight others in every cell of the block. What is left is a short list, 50 lamps of 300 on average, and only that is looked at cell by cell.
+
+The first version of this was no quicker than all cells at once. A thread for each block went through 300 lamps one after the other, and there are only 768 blocks: next to nothing for a card that has room for some ten thousand threads at a time. Now a thread takes 32 lamps of a block, or an eighth of them, and the list of a block is a bit for each lamp. Nobody has to count how
+long the list is, and it has the same order each time. That took the cells for 300 lamps from 0.27 ms to 0.11.
 
 **All others.** Eight lamps of a cell are not all lamps, and to forget the rest would be a mistake that adds up. So each pixel also draws one lamp out of all, the bright ones more often, from an alias table as in [Choosing lamps](../05-real-time/08-choosing-lamps.md#the-details). If it is one of the eight, it has been asked already, and
 nobody is asked this time. If not, it counts as many times as it was unlikely. On average that is all the light there is.
@@ -39,7 +42,7 @@ nobody is asked this time. If not, it counts as many times as it was unlikely. O
 **Two rays where one looks.** The lamp that is brightest at a surface has a ray to itself. All others share the second: one of them is kept, as likely as the light that it promises, and stands for all. The lamp that was drawn for many never gets the first ray, however bright it seems: it is there by chance, and would flicker.
 
 **A pass of its own.** These two rays could be sent by the shader of the paths, which asks for all other lamps, too. In the first version they were, and a single torch cost 0.38 ms without a single ray more. That shader has so much to [remember](../05-real-time/02-how-a-gpu-runs-a-shader.md) that each thing more slows down all of it. Nothing ties the two together, so the rays for free lamps are a small shader that
-runs beside the paths. A torch then costs @@ ms.
+runs beside the paths. A torch then costs 0.17 ms.
 
 **One lamp after a bounce.** Light that has bounced is weaker, and is spread out. There one lamp is drawn from the cell before anybody looks at the surface, each as likely as it is strong in this cell, and shares the ray that goes to the other lights anyway ([One ray for all lights](../05-real-time/10-one-ray-for-all-lights.md)).
 

@@ -85,11 +85,23 @@ void from_lamps(Frame f, Surface s, float3 plane, float3 v, float3 origin, inout
 }
 // book-end: free-rays
 
+// Never: these are not features that anybody has.
+bool never()
+{
+    __target_switch
+    {
+    case cpp: return false;
+    default: return pipeline_features == 0xffffffff;
+    }
+}
+
 void light_pixel(uint3 id)
 {
     Frame f = whole_frame;
     const uint2 pixel = uint2(id.x, id.y + band.first_row);
     if (any(pixel >= f->paths.view.size.xy) || id.y >= band.row_count) return;
+    // For the validation layers, who take the paths beside this for writers of that image, and this for a reader who does not wait: see clear_paths.slang.
+    if (never()) hdr_image[pixel] = 0;
     GSurface g = load_surface(pixel, f->paths.view);
     if (!g.exists || shows_clear(f, pixel)) {           // glass and water: clear_paths.slang
         free_image[pixel] = 0;

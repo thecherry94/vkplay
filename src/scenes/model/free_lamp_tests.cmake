@@ -2,13 +2,14 @@
 # counts for, is asked without any picture by free_lamps_on_cpu; here all passes together are held against the reference, which looks at every lamp.
 # Included after realtime_tests.cmake.
 set(FREE_ROOM ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf 0,1.5,3.5,0,0)
-set(FREE_DARK --size 96x54 --set sky=0 --set sun_strength=0)
+# Not 96x54: with a depth image of that size NVIDIA's driver (620.70.06) hands compute shaders wrong depths in a tile of 32 pixels, for the first 255 frames. 96x56 is right, and so is every
+# larger size that was tried.
+set(FREE_DARK --size 96x56 --set sky=0 --set sun_strength=0)
 
 # free_same(<test> <verdict: ok or WRONG> <picture> <truth> <fixtures...>). FREE_NOISE: how far single pixels may be apart, in steps of 255; the mean light always by 1 %.
 set(FREE_NOISE 3)
-set(FREE_MEAN 0.01)
 function(free_same test verdict picture truth)
-    add_test(NAME ${test} COMMAND compare_light ${TEST_OUT}/${picture}.pfm ${TEST_OUT}/${truth}.pfm --exposure -1 --at-most ${FREE_NOISE} --mean-within ${FREE_MEAN})
+    add_test(NAME ${test} COMMAND compare_light ${TEST_OUT}/${picture}.pfm ${TEST_OUT}/${truth}.pfm --exposure -1 --at-most ${FREE_NOISE} --mean-within 0.01)
     set_tests_properties(${test} PROPERTIES FIXTURES_REQUIRED "${ARGN}" PASS_REGULAR_EXPRESSION "light ${verdict}")
 endfunction()
 
@@ -42,10 +43,7 @@ foreach(which few many)
             --screenshot ${TEST_OUT}/realtime_gpu_${name}.pfm)
         set_tests_properties(realtime_gpu_${name} PROPERTIES FIXTURES_SETUP realtime_gpu_${name} RUN_SERIAL ON TIMEOUT 120)
         free_same(realtime_cpu_${name}_as_reference ${verdict} realtime_cpu_${name} path_cpu_free_${which}_0 "realtime_cpu_${name};path_cpu_free_${which}_0")
-        # On the card surfaces are read from the G-buffer, whose colours have 8 bits.
-        set(FREE_MEAN 0.02)
         free_same(realtime_gpu_${name}_as_reference ${verdict} realtime_gpu_${name} path_cpu_free_${which}_0 "realtime_gpu_${name};path_cpu_free_${which}_0")
-        set(FREE_MEAN 0.01)
     endforeach()
 endforeach()
 
@@ -84,7 +82,7 @@ foreach(fast 0 1)
 endforeach()
 
 # By day: the sun shines into the room, and most rays to the lamps are sent now and then only (rt_seldom_lamps makes that more seldom than usual). 969: and count once.
-set(free_day --size 96x54 --lamps ${CMAKE_SOURCE_DIR}/tests/lamps/few.txt --set sun_strength=0.3 --set sky=0.3 --set time=1)
+set(free_day --size 96x56 --lamps ${CMAKE_SOURCE_DIR}/tests/lamps/few.txt --set sun_strength=0.3 --set sky=0.3 --set time=1)
 add_test(NAME path_cpu_free_day COMMAND path_on_cpu ${FREE_ROOM} ${TEST_OUT}/path_cpu_free_day.pfm ${free_day} --set samples=512 --set bounces=8)
 set_tests_properties(path_cpu_free_day PROPERTIES FIXTURES_SETUP path_cpu_free_day PROCESSORS 4 TIMEOUT 600)
 foreach(mistake 0 969)
@@ -101,6 +99,7 @@ endforeach()
 
 # Past the denoiser only the light of the two brightest lamps goes. Here the second and the third change places again and again; the way of their light has to change little by
 # little (soft-border in free_light.slang). 967: at once.
+find_package(Python3 3.9 COMPONENTS Interpreter)
 if(VKPLAY_DLSS_RR AND Python3_Interpreter_FOUND)
     execute_process(COMMAND ${Python3_EXECUTABLE} -c "import numpy" RESULT_VARIABLE without_numpy OUTPUT_QUIET ERROR_QUIET)
 endif()
@@ -119,4 +118,24 @@ if(VKPLAY_DLSS_RR AND Python3_Interpreter_FOUND AND NOT without_numpy)
         set_tests_properties(free_gpu_overtaking_${mistake}_is_smooth PROPERTIES FIXTURES_REQUIRED free_overtaking_${mistake})
     endforeach()
     set_tests_properties(free_gpu_overtaking_967_is_smooth PROPERTIES PASS_REGULAR_EXPRESSION "WRONG")
+
+    # How late the light of a lamp is that passes a wall: behind the denoiser some frames, past it hardly any. What NVIDIA's network makes of either nobody has promised, so each new
+    # version of it has to pass here.
+    foreach(way usual apart)
+        set(passing ${free_model} --camera ${free_pose} --size 640x360 --set sky=0 --set sun_strength=0 --set renderer=2 --set upscaler=3 --set quality=1 --lamps ${CMAKE_SOURCE_DIR}/tests/lamps/passing.txt)
+        set(most 8)
+        if(way STREQUAL "apart")
+            list(APPEND passing --set lamps_apart=1)
+            set(most 3)
+        endif()
+        set(late ${TEST_OUT}/free_passing_${way})
+        vkplay_run_test(free_gpu_passing_${way} CODE 0 ARGS --model ${passing} --frames 61 --screenshot ${late}_film.pfm)
+        vkplay_run_test(free_gpu_passing_${way}_still CODE 0 ARGS --model ${passing} --set time=1 --frames 60 --screenshot ${late}_still.pfm)
+        vkplay_run_test(free_gpu_passing_${way}_before CODE 0 ARGS --model ${passing} --set time=0.75 --frames 60 --screenshot ${late}_before.pfm)
+        foreach(run "" _still _before)
+            set_tests_properties(free_gpu_passing_${way}${run} PROPERTIES FIXTURES_SETUP free_passing_${way} RUN_SERIAL ON TIMEOUT 120)
+        endforeach()
+        add_test(NAME free_gpu_passing_${way}_in_time COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/films/late_light.py ${late}_film.pfm ${late}_still.pfm ${late}_before.pfm 15 --at-most ${most})
+        set_tests_properties(free_gpu_passing_${way}_in_time PROPERTIES FIXTURES_REQUIRED free_passing_${way})
+    endforeach()
 endif()
