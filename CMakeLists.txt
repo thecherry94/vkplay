@@ -376,12 +376,14 @@ if(Python3_Interpreter_FOUND)
     # 32238: a lamp is weighed against none; then it was too much.
     # The rays in the air have registers enough since their frame comes from a
     # uniform buffer; behind an address the fog needed 332 bytes, the others 420 and 376.
+    # The view rays: with 348 bytes they take 0.65 ms in the open land, with 360, twelve more, 0.90.
     # Glass and water, for the court: 459246 is the pool alone, which fills pictures and has to fit; 197102 bottles and streams, few pixels.
     foreach(case "realtime_paths cs_paths_small 97774 540" "realtime_paths cs_mirrors_small 97774 580" "realtime_paths cs_panes_small 97774 590"
             "realtime_paths cs_paths_small 622062 540" "realtime_paths cs_mirrors_small 622062 580"
             "realtime_paths cs_paths_small 1146350 540" "realtime_paths cs_mirrors_small 1146350 580"
             "realtime_paths cs_paths_small 3243502 540" "realtime_paths cs_mirrors_small 3243502 580"
             "realtime_paths cs_paths_small 32238 540" "fog cs_scatter_small 0 310" "steam cs_steam_light 0 390" "rain cs_rain_light 0 370"
+            "traced cs_traced_moving 0 350" "traced cs_traced_moving_wet 0 424"
             "clear_paths cs_clear_small 459246 540" "clear_paths cs_clear_small 197102 690")
         string(REPLACE " " ";" case ${case})
         list(GET case 0 file)

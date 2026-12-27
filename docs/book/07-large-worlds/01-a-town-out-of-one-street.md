@@ -236,6 +236,9 @@ run. NVIDIA does not say what else happens there. With it the paths take 1.75 in
 
 We had met it before, without knowing. When fog, steam and rain sent their rays *before* the paths, the paths became slower by the same amount, and we [wrote](../05b-air-fire-water-glass/13-the-rest-of-the-frame.md#the-details) that we did not know why. We still do not. But whoever looks at the time of one pass alone, and not at the frame, never notices.
 
+**Twelve bytes too many.** A day later the gain was gone. The G-buffer took 0.90 ms again, and nobody had touched the waits. Somebody had taught both ways to a surface how rough a [small round thing](../05-real-time/11-mirrors.md) looks, for which they need to know how the normal turns to the next pixel, to the right and down: six numbers. They were worked out with the corners and used
+after the textures, so each thread had to remember them in between, and there was no register left. For the pixel shader it had been the same price all along, so nobody could see it there. Now the six become one *before* the textures are read. The same picture, 0.65 ms. A test counts what this shader remembers, [as for the paths](../05-real-time/02-how-a-gpu-runs-a-shader.md), and it fails before anybody has to measure.
+
 **The table that was to be small everywhere.** At first, whatever stands in two places was kept once, always. It cost one lane 9 % of its paths to save 13 MiB that nobody missed. The limit came after that.
 
 **A driver that crashes at the second look.** Our tests also run on computers without a graphics card, where Mesa's Vulkan driver *lavapipe* lets the processor draw. There the pixel shader died as soon as it read *two* textures whose

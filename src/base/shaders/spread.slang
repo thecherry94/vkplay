@@ -13,15 +13,20 @@ static const float kMost = 0.18;            // of alpha squared: more than that 
 static const float kFlat = 1e-7;            // what rounding makes of a flat thing
 
 // book-begin: spread
-// n_x, n_y: how much the normal changes to the next pixel right, and down. What is flat or bent one way only stays as it is, to the last bit.
-public float spread_roughness(float roughness, float3 n_x, float3 n_y)
+// n_x, n_y: how much the normal changes to the next pixel right, and down. Of alpha squared: so much is added. Nothing for what is flat or bent one way only.
+public float spread_added(float3 n_x, float3 n_y)
 {
     // Of the ellipse of normals that a round pixel sees, the shorter half axis, squared: the area of both, divided by the longer one.
     const float a = dot(n_x, n_x), b = dot(n_x, n_y), c = dot(n_y, n_y), longer = 0.5 * (a + c + sqrt((a - c) * (a - c) + 4 * b * b));
     const float3 area = cross(n_x, n_y);
-    const float added = min(2 * kSoftSpot * dot(area, area) / max(longer, 1e-20), kMost) - kFlat;
+    return min(2 * kSoftSpot * dot(area, area) / max(longer, 1e-20), kMost) - kFlat;
+}
+// Where nothing is added it stays as it is, to the last bit.
+public float spread_by(float roughness, float added)
+{
     if (!(added > 0)) return roughness;
     const float alpha = roughness * roughness;
     return min(sqrt(sqrt(alpha * alpha + added)), 1);
 }
+public float spread_roughness(float roughness, float3 n_x, float3 n_y) { return spread_by(roughness, spread_added(n_x, n_y)); }
 // book-end: spread

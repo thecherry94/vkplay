@@ -154,8 +154,8 @@ GBufferTargets traced(ViewRays view, float3 ray, Hit hit, bool rained, out float
     p.uv_y = o.uv_y;
     p.at_x = o.at_x;
     p.at_y = o.at_y;
-    p.n_x = o.share_x.x * (normals[1] - normals[0]) + o.share_x.y * (normals[2] - normals[0]);
-    p.n_y = o.share_y.x * (normals[1] - normals[0]) + o.share_y.y * (normals[2] - normals[0]);
+    p.spread = spread_within(push.frame, p.normal, o.share_x.x * (normals[1] - normals[0]) + o.share_x.y * (normals[2] - normals[0]),
+                             o.share_y.x * (normals[1] - normals[0]) + o.share_y.y * (normals[2] - normals[0]));
     const float length2 = dot(o.across, o.across);
     p.plane = length2 > 0 ? o.across * ((dot(o.across, ray) > 0 ? -1 : 1) / sqrt(length2)) : -normalize(ray);
 
