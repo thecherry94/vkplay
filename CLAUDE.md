@@ -218,6 +218,10 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   (on with `renderer=2`): close lamps first, from a table per region. Lamps may sway around their
   place (in our scenes within 30 cm, same size); one that travels keeps its right light but gets
   noisier, since the regions are made once. Mistakes 80-83, 109, 140, 141.
+- **Lamps that come and go** (book, same title; `free_lamps.*`, `free_lamps.slang`, `free_cells.slang`, `free_light.slang`, `beams.slang`): a torch, headlights, a spell; at most 512 at a time, `lamp_add`, `lamp_change`, `lamp_remove` in any frame, with a `Handle`. A ball that glows, to all sides or through a cone; no ray can hit it. They are not in `light_list`,
+  which is made once. Up to 8 are looked at one by one, more by cells around the camera that the card fills in every frame. Key L or `--set torch=300`; `--lamps <file>` is a script (`lamp_script.h`, `tests/lamps/`); lamps without triangles in a glTF file (`KHR_lights_punctual`, `file_lamps=0` leaves them out). A thing that glows and has such a lamp in it: `body` (`light_first_of_body`), or its light counts twice.
+  In all renderers but `renderer=0`. **The lake does not know them yet** (`lake_paths.slang`). A torch costs 0.17 ms, 300 lamps about 0.65. In a window their shaders are made beside the pictures when the first lamp appears. `lamps_apart=1` (off, only with `upscaler=3`): their light on what one sees goes past Ray Reconstruction, 1.9 instead of 4.9 frames late, 0.17 to 0.49 ms, a little coarser
+  (`tools/films/late_light.py` measures it). Mistakes 960-966, 968-975. Tests: `free_lamps_on_cpu`, `beams_on_cpu`, `*_free_*`; reference scene `bodies`. No vectors of 2 or 3 numbers as padding in structs that are pushed; run a new one once with `VKPLAY_GPU=none --validate`.
 - What `fast` means in real time is `kFastRealtime`: it adds `fast_roulette`, `fast_later_ray` (sun and
   lamp share a ray after a bounce), `fast_visible_ray` (sky and lamp do at the visible surface) and `fast_one_lamp` (later surfaces take their
   one lamp unweighed). `fast_groups` acts there too. RTX 3080, `upscaler=3 quality=1`, 1920x1080: 2.84 ms in the lane, 3.71 in the court. Mistakes 280, 281.
@@ -464,7 +468,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   warnings (the tests do this).
 - A fresh machine: `scripts/setup-toolchain.ps1` (needs UAC, Visual Studio closed).
 - Interactive controls: hold the right mouse button to look, W A S D move, F switches between walking and flying. On foot Shift runs, Space jumps, C kneels;
-  flying E / Q go up and down, Shift 4x, mouse wheel changes speed. F1 hides the
+  flying E / Q go up and down, Shift 4x, mouse wheel changes speed. L is a torch. F1 hides the
   panel, F2 starts a flight again, F11 (`--fullscreen` at the start) takes all of the screen, on Wayland always the fastest one, Esc closes. Never start the interactive mode yourself: it does
   not end by itself.
 

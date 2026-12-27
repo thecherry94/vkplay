@@ -17,7 +17,7 @@ from passes import ROOT
 
 SIZE = "2560x1440"
 GOAL = 8.0
-LIMITS = {"lane": 6.6, "town": 7.4, "town-day": 7.1, "land": 7.3, "world": 7.0}
+LIMITS = {"lane": 6.6, "town": 7.3, "town-day": 7.0, "land": 6.5, "world": 6.4, "lake": 6.5}
 REST = 30           # seconds, before a scene above its limit is measured again: a card that has worked for long is up to 6 % slower
 LARGEST = 4         # so many passes are named, the dearest first
 
