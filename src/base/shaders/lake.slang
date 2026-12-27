@@ -65,12 +65,11 @@ public struct WavesSeen {
     public float2 mean, lost;               // slope of the whole piece, and variance of the slopes in it
 };
 // Of the piece of water that a pixel covers: v: towards the viewer, wide: metres across at that distance. It is long in the direction of view.
-// columns: so many pixels side by side.
-public WavesSeen waves_seen(Water* w, float2 at, float3 v, float wide, float columns = 1)
+public WavesSeen waves_seen(Water* w, float2 at, float3 v, float wide)
 {
     const float2 wind = w.wind.xy, along = v.xz / max(length(v.xz), 1e-5);
     const float3 p = to_wind(wind, float3(at.x, 0, at.y)), a = to_wind(wind, float3(along.x, 0, along.y));
-    const float2 ahead = float2(a.x, a.z) * (wide / max(v.y, 1e-3)), across = float2(-a.z, a.x) * (wide * columns);
+    const float2 ahead = float2(a.x, a.z) * (wide / max(v.y, 1e-3)), across = float2(-a.z, a.x) * wide;
     WavesSeen s = {float2(0), float2(w.lake.y)};
     for (uint i = 0; i < 2; ++i) {
         const float per_metre = i == 0 ? w.wind.z : w.wind.w;

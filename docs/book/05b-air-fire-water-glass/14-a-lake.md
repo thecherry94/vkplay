@@ -104,6 +104,14 @@ often. Now it is at most 4.2 % off, in all fifteen cases of the test.
 
 **A dark line along the water.** Every edge had one, and every stone that nearly reached the surface wore a dark ring. We worked out for each dark pixel how deep the water is there: 0 to 5 millimetres. The rays from the ground to the sun began 5 millimetres below the surface. That had been right for the pool, which has walls. A lake has a shore, and there 5 millimetres down one is in the gravel.
 
+**A sky that was only its zenith.** What lies under water is lit by the whole sky, and we had taken its light from straight above for all of it. On a clear day the sky is darkest there. In the big scene nobody saw it. The first test with a small pond did: its water was 15 to 22 % darker than that of the path tracer, and most of all in blue. Colour is a good witness. If all three colours are off by the same, look for a
+factor; if blue is off the most, look at the sky. Now 64 directions are added up, once in a frame for the whole lake.
+
+**Waves that were too tame.** Beside the truth our lake looked a little like oil. How strong are its waves, as a number? In the truth one cannot just measure the contrast from row to row, since its grain counts as well. So we made the same moment twice, with other random numbers. What both pictures have in common is waves, and what they have not is grain. Between 25 and 45 metres the truth has 0.11, and we had 0.03. Two
+guesses followed. The network sees calm waves, perhaps it smooths them away: a trial with much calmer water changed nothing. The filter of the texture is too soft: with half the footprint it was 0.06, and nearer to the truth at every distance. It is still too tame, but it is water.
+
+**Light below zero.** Where a ray had found something close, its light was put in place of what that facet would have seen without it: the mean of five facets, less one, plus the new one. On average that is right. In a single pixel it can be less than nothing, and in 821 of 57,600 it was. A picture with exposure and tone mapping hides that, since black is black. Only the test that compares light itself complained.
+
 **Two metres that were 27 centimetres.** The maps of the depth were loaded like all pictures, as colours, and colours are stored bent. Nothing looked wrong. The water only paid for rays to a ground that nobody could see.
 
 ## Further reading

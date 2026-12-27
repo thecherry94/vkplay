@@ -85,6 +85,9 @@ bool shows_water(float2 at, Water* w, out uint2 drawn)
 }
 
 // book-begin: lay-waves
+// The waves are read as if a pixel were smaller than it is. With its real size they were a quarter to a half as strong from row to row as those of the path tracer, 10 to 45 metres away; so it is a half to nine
+// tenths. (The waves of the truth without its grain: what two truths of one moment, made with other random numbers, have in common.)
+static const float SHARPER = 0.55;
 // Two pixels side by side share one look at the waves. From the shore a wave is a slat, one pixel high and three to nine wide: every row counts, but not every column.
 [shader("compute")]
 [numthreads(4, 8, 1)]
@@ -102,7 +105,7 @@ void cs_lake_after(uint3 id : SV_DispatchThreadID)
 
     const uint mistake = the_lake.turn.w;
     const float away = (w.level.x - f.whole.camera.y) / ray.y, fine_angle = 2 * length(f.whole.down.xyz) / f.whole.size.y;
-    const WavesSeen fine = waves_seen(w, f.whole.camera.xz + ray.xz * away, v, away * fine_angle, 2);
+    const WavesSeen fine = waves_seen(w, f.whole.camera.xz + ray.xz * away, v, away * fine_angle * SHARPER);
     const Glance all = glance(w, fine, v);
     const float3 with = light_at_a_glance(all);
     float3 without = with;
