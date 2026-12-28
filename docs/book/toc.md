@@ -162,3 +162,4 @@
 5. [Effects without memory](10-a-game/05-effects-without-memory.md)
 6. [Space around a ship](10-a-game/06-space-around-a-ship.md)
 7. [Sounds at places](10-a-game/07-sounds-at-places.md)
+8. [A ship out of a script](10-a-game/08-a-ship-out-of-a-script.md)
