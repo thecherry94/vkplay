@@ -131,6 +131,24 @@ void mine()
         }
     std::printf("barges: %.1f m from the mine, %.0f m from each other, at most %.0f m/s\n", static_cast<double>(closest), static_cast<double>(together), static_cast<double>(fastest));
     expect(closest > 4 && together > 60 && fastest < 250, "the barges' ways");
+
+    // The ships that cut: always a wall before their light and nothing else, room around them, and no barge comes through.
+    float room = 1e9f, apart = 1e9f, least = 1e9f, most = 0;
+    for (int i = 0; i < kMineTeams; ++i)
+        for (int k = 0; k < 4000; ++k) {
+            const double seconds = 0.5 * k;
+            const MineTeam t = mine_team(i, seconds);
+            const glm::vec3 to = glm::normalize(t.aims - t.lamp);
+            const auto away = static_cast<float>(ray_to_station(plain, t.lamp, to, 250, 0));
+            least = std::min(least, away), most = std::max(most, away);
+            room = std::min({room, static_cast<float>(station_distance(plain, t.miner[3])) - 13, static_cast<float>(station_distance(plain, t.catcher[3])) - 16});
+            for (int h = 0; h < kHaulers; ++h) {
+                const glm::vec3 barge = lowest(hauler_at(h, static_cast<float>(glm::fract(seconds / 150 + static_cast<double>(h) / kHaulers))));
+                apart = std::min({apart, glm::distance(barge, lowest(t.miner)), glm::distance(barge, lowest(t.catcher))});
+            }
+        }
+    std::printf("teams: %.1f m of room around them, light goes %.0f to %.0f m, barges pass %.0f m away\n", static_cast<double>(room), static_cast<double>(least), static_cast<double>(most), static_cast<double>(apart));
+    expect(room > 3 && least > 20 && most < 200 && apart > 36, "the ships that cut");
 }
 
 void marks()

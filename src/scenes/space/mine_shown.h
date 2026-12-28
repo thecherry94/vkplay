@@ -13,3 +13,11 @@ constexpr std::array<glm::vec3, 8> kMineBlinks = {{{225, 69, 540}, {52, 229, 540
 
 // One of the barges, which flies towards its own -Z. part: 0 to 1, of all of its way: in from far away, through the crown into the pit, there it turns round, and out again.
 glm::mat4 hauler_at(int which, float part);
+
+// Two ships that work together, hovering in the pit: one cuts the wall with light, the other one holds its mouth into the stream of pieces. No digger on wheels would do here: nothing has any weight.
+constexpr int kMineTeams = 4, kChunksOfTeam = 16;
+struct MineTeam {
+    glm::mat4 miner, catcher;                                   // both look along their own -Z
+    glm::vec3 lamp, aims, mouth;                                // where the light leaves the miner, a place on or behind the wall that it is turned to, and the middle of the catcher's mouth
+};
+MineTeam mine_team(int which, double seconds);

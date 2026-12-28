@@ -13,7 +13,7 @@
 #include <vector>
 
 // Rows of StageWish::runs, in this order.
-enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kMineRun, kHaulersRun };
+enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kMineRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun };
 std::vector<ThingsScript::Run> fight_runs();
 // Where the renderer puts the station, so that it is seen where the rules feel it. `turned`: cosine and sine.
 glm::mat4 station_matrix(const Station& station, const glm::dvec3& origin, const glm::dvec2& turned);
@@ -85,9 +85,11 @@ private:
     std::vector<Handle> rocks_;
     Handle station_;                    // or whatever else stands there
     uint32_t station_run_ = kStationRun, boats_run_ = kBoatsRun;
+    std::vector<Handle> miners_, catchers_, chunks_;        // of the mine: its ships that cut, those that catch, and the pieces between them
     std::vector<Handle> boats_;         // shuttles on their way to the station and back; they are only to be looked at
     void station_lives(Stage& stage, const FightView& v, const glm::mat4& station, std::vector<FreeLamp>& wanted);
     void mine_lives(Stage& stage, const FightView& v, const glm::mat4& mine, std::vector<FreeLamp>& wanted);       // mine_shown.cpp
+    void teams_work(Stage& stage, const FightView& v, const glm::mat4& mine, std::vector<FreeLamp>& wanted);
     std::vector<Handle> lamps_;
     std::vector<Beam> beams_;
     std::vector<Struck> struck_;

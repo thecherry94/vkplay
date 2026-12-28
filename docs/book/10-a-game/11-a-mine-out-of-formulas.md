@@ -28,7 +28,21 @@ Between the cells the distance is mixed from eight of them. That mixture may say
 
 **Lattices are solid.** A beam is 2.6 metres thick, and a cell has 8. The program that measures lets something like water pour in from outside, which keeps 7 metres away from every surface: between the beams of a girder it does not get through. No ship would either.
 
-**What moves** is not in the file: five barges that fetch ore, each through its own gap between the spokes of the crown; gas that burns off; the glow of the hole, sparks and dust out of it. All of it follows from the clock.
+**Nothing has any weight.** Our first pit was full of yellow diggers, and Philipp asked whether they made sense there. They did not. On a rock of this size a machine of 100 tons presses on the ground like four kilograms, and with its first bite it would push itself off into space. So whatever works here has to hold on, or fly:
+
+- Walkers with six legs, whose feet are drilled into the rock. Their up is wherever the rock ends, so they stand on walls as well.
+- Cutters with two drums, on rails that are bolted along the terraces.
+- Ships that hover and cut with light. Another ship holds a mouth of 24 metres into the stream of pieces, since nothing falls down.
+
+{{figure: figures/10-mine-work.png}}
+
+The pieces are remembered nowhere. Each has a number, and from that and the clock follow when it broke off, where the light met the wall at that moment, and how far it has come.
+
+{{code: src/scenes/space/mine_shown.cpp#teams}}
+
+The light goes to and fro along the wall, so the program that builds the mine keeps that strip free of machines.
+
+**What else moves** is not in the file either: five barges that fetch ore, each through its own gap between the spokes of the crown; gas that burns off; the glow of the hole, sparks and dust out of it. All of it follows from the clock.
 
 ## In our code
 
@@ -36,12 +50,15 @@ Between the cells the distance is mixed from eight of them. That mixture may say
 
 ## Checking it
 
-`mine_is_what_is_felt` sends 60,000 rays at what is seen and at what is felt. Nine in ten of those that hit both end within a metre of each other. 1.5 % meet a thin mast that nobody feels. If the picture is moved by ten metres, the test notices (`mine_break_moved`). `game_station` lets three ships crash into the rock and the pit: none gets in. `space_steering_and_marks` follows each barge for its whole way: none comes closer to the mine than 22 metres.
+`mine_is_what_is_felt` sends 60,000 rays at what is seen and at what is felt. Nine in ten of those that hit both end within a metre of each other. 1.5 % meet a thin mast that nobody feels. If the picture is moved by ten metres, the test notices (`mine_break_moved`). `game_station` lets three ships crash into the rock and the pit: none gets in. `space_steering_and_marks` follows each barge for its whole way: none comes closer to the mine than 20 metres.
 
-At 2560x1440 a frame before the pit takes 4.1 ms, and 4.6 ms in it, on an RTX 3080. In front of Kestrel it is 4.0.
+It does the same for the ships that cut: there is always a wall before their light, 40 to 90 metres away, and no barge comes through.
+
+At 2560x1440 a frame before the pit takes 4.3 ms, and 4.6 ms in it, on an RTX 3080. In front of Kestrel it is 4.2.
 
 ## What went wrong
 
+**Diggers on wheels**, as told above. Every check was green, and it took a person to ask.
 **A die.** The first picture showed magnificent machines around a rock with 20 flat sides. The loop that cuts edges stops when fewer than 40 are too long, and a die has only 30.
 
 **No end.** With that repaired the program ran for minutes. The roads wound down by a third of a step each round, so there was a cliff where a round closes. An edge across a cliff stays too long, however often one cuts it. Now the cliff is gone, and an edge that is short as seen from the middle is not cut any more.

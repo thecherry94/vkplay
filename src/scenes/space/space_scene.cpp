@@ -157,7 +157,7 @@ void SpaceScene::begin()
         const auto put = [&](ShipKind kind, const dvec3& at, double turned) { world_add(fight_.world, tuning_, kind, kTheirs, me.place + me.facing * at, me.facing * glm::angleAxis(glm::radians(turned), dvec3(0, 1, 0))); };
         put(ShipKind::Light, {17, 7, -22}, -35), put(ShipKind::Light, {4, 12, -58}, 150), put(ShipKind::Heavy, {-32, 9, -55}, 215);
     } else if (mine && fight_.grid.station) {      // 5 before the mine's pit, 6 in it, 7 at its pier
-        constexpr dvec3 kFrom[] = {{330, -230, 820}, {95, -120, 345}, {250, 640, 420}}, kTo[] = {{0, 20, 260}, {-20, 40, 190}, {0, 520, 230}};
+        constexpr dvec3 kFrom[] = {{330, -230, 820}, {105, -60, 405}, {250, 640, 420}}, kTo[] = {{0, 20, 260}, {-35, -135, 325}, {0, 520, 230}};
         const Station& s = *fight_.grid.station;
         const auto which = static_cast<size_t>(std::min(visit_, 7) - 5);
         Ship& ship = *world_find(fight_.world, fight_.player);

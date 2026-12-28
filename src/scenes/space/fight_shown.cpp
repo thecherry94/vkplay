@@ -104,7 +104,10 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = kMostMissiles, .meshes = {"missile"}},
             {.kind = Kind::Moves, .count = 2 * kBoats, .meshes = {"boat"}},
             {.kind = Kind::Rests, .count = 4, .meshes = {"mine"}},
-            {.kind = Kind::Moves, .count = 2 * kHaulers, .meshes = {"hauler"}}};
+            {.kind = Kind::Moves, .count = 2 * kHaulers, .meshes = {"hauler"}},
+            {.kind = Kind::Moves, .count = 2 * kMineTeams, .meshes = {"miner"}},
+            {.kind = Kind::Moves, .count = 2 * kMineTeams, .meshes = {"catcher"}},
+            {.kind = Kind::Moves, .count = 2 * kMineTeams * kChunksOfTeam, .meshes = rocks}};
 }
 
 glm::mat4 station_matrix(const Station& s, const dvec3& origin, const glm::dvec2& turned)
@@ -118,7 +121,10 @@ void FightShown::goes(Stage& stage)
     for (const Handle h : rocks_) stage.remove(kRocksRun, h, true);
     if (station_) stage.remove(station_run_, station_, true);
     for (const Handle h : boats_) stage.remove(boats_run_, h, true);
-    rocks_.clear(), boats_.clear(), station_ = {};
+    for (const Handle h : miners_) stage.remove(kMinersRun, h, true);
+    for (const Handle h : catchers_) stage.remove(kCatchersRun, h, true);
+    for (const Handle h : chunks_) stage.remove(kChunksRun, h, true);
+    rocks_.clear(), boats_.clear(), miners_.clear(), catchers_.clear(), chunks_.clear(), station_ = {};
 }
 
 void FightShown::comes(Stage& stage, const RockGrid& things, const dvec3& origin)

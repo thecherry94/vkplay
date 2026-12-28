@@ -73,7 +73,7 @@
 - [ ] `Stage::arrives(file)`, `Stage::leaves(...)`; rocks scattered on another thread; at most 600 things a frame. Test: there and back five times, the card's memory is what it was after the first; no frame above 16 ms. Commit.
 
 ### Task 10: The mine
-Done 2026-12-28: `mine.py`, `girders.py`, measured by `hulls.py` into `assets/game/places/mine.hull`; barges, gas, drill in `mine_shown.*`; 4.1 ms before the pit, 4.6 in it at 2560x1440. Owed: barges are only to be looked at.
+Done 2026-12-28: `mine.py`, `girders.py`, measured by `hulls.py` into `assets/game/places/mine.hull`; barges, gas, drill in `mine_shown.*`; 4.3 ms before the pit, 4.6 in it at 2560x1440. Philipp, of the first version with diggers on wheels: "In this setting does it even make sense to have mining vehicles like these on surface in micro-gravity?" So: anchored walkers, cutters on rails, and pairs of ships that cut with light and catch the pieces (`mine_team`). Owed: all ships there are only to be looked at.
 - [x] `tools/space/mine.py` with the station's kit; `check_station`'s way of asking whether one hits what one sees. Pictures looked at. Commit.
 
 ### Task 11: How it feels

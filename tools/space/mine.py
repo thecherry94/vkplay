@@ -3,7 +3,7 @@ pier with freighters, and radiators behind. Everything that Kestrel is not: heav
 
     python3 tools/space/mine.py assets/models/space
 
-Writes mine.gltf and mine.bin: `mine`, its pit open towards +Z; `hauler`, a barge for ore that flies towards -Z. Needs numpy.
+Writes mine.gltf and mine.bin: `mine`, its pit open towards +Z; and what flies there, towards its own -Z: `hauler`, a barge for ore; `miner`, which cuts with light; `catcher`, which gathers the pieces. Needs numpy.
 """
 import math
 import sys
@@ -227,25 +227,111 @@ for r0, material, z in ((17, "molten", 3.6), (44, "dark", 2.4)):    # the glowin
     ring = np.vstack([[0, 0, bottom + z], np.stack([r0 * (1 + 0.12 * np.sin(5 * q)) * np.cos(q), r0 * (1 + 0.12 * np.cos(4 * q)) * np.sin(q), np.full(39, bottom + z)], 1)])
     put(material, ring, np.tile(Z, (40, 1)), np.tile([1.0, 0, 0, 1], (40, 1)), ring[:, :2] / METRES, np.stack([np.zeros(39, int), 1 + np.arange(39), 1 + (np.arange(39) + 1) % 39], 1).reshape(-1))
 
-# ---- On the terraces: machines, lamps on masts ------------------------------------------------------------------
-for i in range(64):
-    share, a = rng.uniform(0.25, 1.0), rng.uniform(0, 2 * math.pi)
-    d = np.array([math.sin(PIT * share) * math.cos(a), math.sin(PIT * share) * math.sin(a), math.cos(PIT * share)])
-    p, _ = ground(d)
-    along, out = np.array([-math.sin(a), math.cos(a), 0]), np.array([math.cos(a), math.sin(a), 0])
-    if i % 3 == 0:                                                  # an excavator: body, cab, arm with a wheel
-        s = rng.uniform(1.0, 1.7)
+# ---- On the terraces -------------------------------------------------------------------------------------------
+# Nothing here has any weight: a machine of 100 tons presses on this rock like four kilograms, and would push itself off with its first bite. So all of them hold on to it,
+# and up is wherever the rock ends: walkers with their feet drilled in, cutters on rails that are bolted on, lamps on anchored masts. The rest is done by ships (mine_shown.cpp).
+def in_pit(share, a):
+    t = PIT * share
+    return ground([math.sin(t) * math.cos(a), math.sin(t) * math.sin(a), math.cos(t)])
+
+
+taken_by = []                                               # places that somebody has, and how much room it needs
+
+
+def is_free(p, room):
+    """Not on top of others, and not where the light of the ships goes to and fro (mine_team in mine_shown.cpp)."""
+    share, a = math.acos(p[2] / np.linalg.norm(p)) / PIT, math.atan2(p[1], p[0]) % (2 * math.pi)
+    cut = any(abs(a - 0.3 - math.pi / 3 * (k + 1)) < 0.40 for k in range(4)) and 0.50 < share < 0.80
+    return not cut and all(np.linalg.norm(p - q) > room + other for q, other in taken_by)
+
+
+def walker(p, n, ahead, s):
+    """Six legs, a body, and a head that cuts. False where its feet would find no hold."""
+    f = unit(ahead - (ahead @ n) * n)
+    side = np.cross(f, n)
+    feet = [(k, z, *ground(p + side * k * 14 * s + f * z * 11 * s)) for k in (-1, 1) for z in (-1, 0, 1)]
+    if max(abs((q - p) @ n) for _, _, q, _ in feet) > 8 * s:
+        return False
+    body = p + 9 * s * n
+    box("machine", body, f, side, n, (7.5 * s, 3.8 * s, 2.4 * s), 0.9 * s)
+    box("dark", body - 2.6 * s * n, f, side, n, (6 * s, 3 * s, 0.8 * s), 0.3)
+    box("hull lit", body + 3.6 * s * n + 3.4 * s * f, f, side, n, (2.4 * s, 2.2 * s, 1.5 * s), 0.4)
+    box("light sodium", body + 2.0 * s * n + 7.6 * s * f, f, side, n, (0.3, 2.6 * s, 0.4))
+    for k in (-1, 1):
+        tube("rust", body - f * 6 * s + side * k * 2 * s + 2.8 * s * n, body + f * 0.5 * s + side * k * 2 * s + 2.8 * s * n, 1.3 * s, n=10)
+    for k, z, q, m in feet:
+        hip = body + side * k * 3.8 * s + f * z * 5 * s
+        knee = 0.45 * hip + 0.55 * q + n * 7.5 * s + side * k * 2.5 * s
+        beam(hip, knee, 0.95 * s, "machine")
+        beam(knee, q + m * 1.5, 0.75 * s)
+        ball("dark", knee, 1.35 * s, 8)
+        tube("dark", q - m * 0.5, q + m * 1.6 * s, 2.5 * s, 1.5 * s, n=10)
+        tube("steel", q + m * 3 * s, q - m * 3, 0.55 * s, n=6)                          # the anchor, right through the foot
+    bite, m = ground(p + f * 17 * s)
+    beam(body + f * 7 * s, bite + m * 7 * s, 1.2 * s, "machine")
+    tube("rust", bite + m * 7.5 * s, bite - m * 0.8, 3.6 * s, 1.8 * s, n=12)
+    box("molten", bite + m * 0.4, f, np.cross(m, f), m, (2.6 * s, 2.6 * s, 0.25))
+    return True
+
+
+def rail(share, a0, a1, at):
+    """Two rails on bolts, a cable beside them, and a cutter with a drum as high as a house. at: where on its way it is, 0 to 1."""
+    many = int((a1 - a0) / 0.045)
+    found = [in_pit(share, a0 + (a1 - a0) * i / many) for i in range(many + 1)]
+    p, n = np.array([x[0] for x in found]), np.array([x[1] for x in found])
+    for _ in range(3):                                                                    # a rail does not follow each bump
+        n[1:-1] = (n[:-2] + 2 * n[1:-1] + n[2:]) / 4
+    n /= np.linalg.norm(n, axis=1, keepdims=True)
+    q = p + n * 6
+    for _ in range(3):
+        q[1:-1] = (q[:-2] + 2 * q[1:-1] + q[2:]) / 4
+    way = np.gradient(q, axis=0)
+    way /= np.linalg.norm(way, axis=1, keepdims=True)
+    side = np.cross(way, n)
+    for i in range(many + 1):
         for k in (-1, 1):
-            box("dark", p + 1.6 * s * Z + out * 3 * s * k, along, out, Z, (6 * s, 1.3 * s, 1.6 * s), 0.4)
-        box("machine", p + 6 * s * Z, along, out, Z, (6.5 * s, 4 * s, 3 * s), 0.8)
-        box("hull lit", p + 10 * s * Z + along * 3 * s, along, out, Z, (2.2 * s, 2 * s, 1.6 * s), 0.3)
-        tip = p + along * 21 * s + 7 * s * Z
-        beam(p + along * 5 * s + 8 * s * Z, tip, 0.9 * s, "machine")
-        tube("rust", tip - out * 1.4 * s, tip + out * 1.4 * s, 4.2 * s, n=12)
-        box("light sodium", p + 11.9 * s * Z + along * 5 * s, along, out, Z, (0.4, 1.6 * s, 0.4))
-    else:
-        beam(p - 2 * Z, p + 17 * Z, 0.45)
-        box("light sodium", p + 17 * Z, along, out, Z, (2.0, 0.8, 0.5))
+            beam(q[i] + side[i] * 2.4 * k, p[i] + side[i] * 4.5 * k - n[i] * 4, 0.45)
+            if i < many:
+                beam(q[i] + side[i] * 2.4 * k, q[i + 1] + side[i + 1] * 2.4 * k, 0.62)
+        beam(q[i] - side[i] * 2.6, q[i] + side[i] * 2.6, 0.5)
+        if i < many:
+            beam(q[i] + side[i] * 4.4 - n[i], q[i + 1] + side[i + 1] * 4.4 - n[i + 1], 0.5, "rust")
+    taken_by.extend((x, 8) for x in p)
+    i = int(at * many)
+    taken_by.append((p[i], 18))
+    f, u = way[i], unit(n[i] - (n[i] @ way[i]) * way[i])
+    s = np.cross(f, u)
+    c = q[i] + u * 5
+    box("dark", c - u * 3.2, f, s, u, (9, 3.6, 1.2), 0.4)
+    box("machine", c, f, s, u, (8, 4.4, 2.8), 0.9)
+    box("hull lit", c + u * 4 - f * 3, f, s, u, (3, 2.6, 1.6), 0.4)
+    for k in (-1, 1):                                                                     # one drum on either side
+        d = c + s * k * 15
+        g, m = ground(d)
+        d = g + m * 5.0
+        beam(c + s * k * 4, d, 1.3, "machine")
+        tube("rust", d - f * 7, d + f * 7, 5.6, n=18)
+        for z in (-5.2, -1.8, 1.8, 5.2):
+            tube("steel", d + f * (z - 0.5), d + f * (z + 0.5), 6.3, n=18)
+        box("light sodium", c + s * k * 4.7 + u * 1.5, f, s, u, (3, 0.3, 0.5))
+
+
+for share, a0, a1, at in ((0.93, 0.85, 2.15, 0.35), (0.90, 2.4, 3.7, 0.7), (0.43, 2.2, 3.9, 0.3), (0.41, 4.4, 5.9, 0.45), (0.90, 4.4, 5.5, 0.6)):
+    rail(share, a0, a1, at)
+count = 0
+while count < 11:
+    p, n = in_pit(rng.uniform(0.28, 1.02), rng.uniform(0.75, 5.6))      # not below the conveyors
+    s = rng.uniform(0.95, 1.4)
+    if is_free(p, 17 * s) and walker(p, n, unit(rng.normal(size=3)), s):
+        taken_by.append((p, 17 * s))
+        count += 1
+for _ in range(60):
+    p, n = in_pit(rng.uniform(0.25, 1.0), rng.uniform(0, 2 * math.pi))
+    if not is_free(p, 1):
+        continue
+    f = unit(np.cross(n, X))
+    beam(p - 3 * n, p + 15 * n, 0.45)
+    box("light sodium", p + 15 * n, f, np.cross(n, f), n, (2.0, 0.8, 0.5))
 
 # ---- Conveyors: covered bridges from the pit to the refinery -----------------------------------------------------
 yard, out0, along0, _ = rim(0.0, 1.42)
@@ -372,7 +458,47 @@ box("dark", (0, 0, 15), X, Y, Z, (6.5, 2.4, 2.6), 0.6)
 for s in (-1, 1):
     tube("dark", (4.2 * s, 0, 17), (4.2 * s, 0, 21), 1.8, 2.3, n=14, caps=False)
     tube("light sodium", (4.2 * s, 0, 18.0), (4.2 * s, 0, 18.2), 1.7, n=14)
+hauler = taken()
+
+# A ship that cuts with light: a heavy frame around a lamp of 12 metres, a cabin on one side, tanks on the other. It hovers, and gets smaller by nothing it cuts.
+box("machine", (0, 0, 1), X, Y, Z, (4.2, 3.4, 9), 1.2)
+box("dark", (0, 0, -9.5), X, Y, Z, (2.6, 2.6, 2.2), 0.6)
+tube("steel", (0, 0, -7), (0, 0, -19), 1.7, 1.1, n=14)
+for z in (-10.5, -13, -15.5, -18):
+    tube("dark", (0, 0, z - 0.45), (0, 0, z + 0.45), 2.3, n=14)
+tube("mark", (0, 0, -19), (0, 0, -19.3), 0.9, n=14)
+for a in range(3):
+    o = np.array([math.cos(2.0944 * a + 0.52), math.sin(2.0944 * a + 0.52), 0])
+    beam(o * 3.6 - 6 * Z, o * 2.3 - 18 * Z, 0.4, "machine")
+box("hull lit", (6.6, 1.6, -4), X, Y, Z, (2.3, 2.0, 3.6), 0.9)
+box("light warm", (6.6, 2.1, -7.7), X, Y, Z, (1.5, 0.6, 0.1))
+box("steel", (4.4, 0.8, -3), X, Y, Z, (1.0, 1.0, 1.6), 0.2)
+for y in (-2.2, 2.2):
+    tube("rust", (-6.4, y, -6), (-6.4, y, 7), 2.0, n=14)
+box("steel", (-4.4, 0, 0), X, Y, Z, (0.8, 3, 1.2), 0.2)
+for x in (-1, 1):                                                   # it is pushed back by what it boils off, so its engines look both ways
+    for y in (-1, 1):
+        tube("dark", (x * 8.6, y * 5.4, 3), (x * 8.6, y * 5.4, 9), 1.5, 1.9, n=12)
+        beam((x * 3.6, y * 2.8, 5), (x * 8.6, y * 5.4, 6), 0.6)
+        tube("light blue", (x * 8.6, y * 5.4, 9), (x * 8.6, y * 5.4, 9.1), 1.4, n=12)
+miner = taken()
+
+# What catches the pieces: a mouth of 24 metres, a sack of girders behind it, engines. Its mouth is at -Z.
+for r0, r1, z0, z1 in ((12, 11.4, -13, -10.5), (11.4, 6, -10.5, 1)):
+    tube("machine" if z0 == -13 else "rust", (0, 0, z0), (0, 0, z1), r0, r1, n=12, caps=False)
+    tube("dark", (0, 0, z0), (0, 0, z1), r0 - 0.35, r1 - 0.35, n=12, caps=False, inside=True)
+tube("dark", (0, 0, 1), (0, 0, 1.4), 6, n=12)
+box("rust", (0, 0, 9), X, Y, Z, (6.2, 6.2, 7.6), 1.5)
+for x in (-1, 1):
+    for y in (-1, 1):
+        beam((x * 6.3, y * 6.3, 1.5), (x * 6.3, y * 6.3, 16), 0.5)
+        tube("dark", (x * 5, y * 5, 16), (x * 5, y * 5, 20), 1.6, 2.0, n=12)
+        tube("light sodium", (x * 5, y * 5, 17.6), (x * 5, y * 5, 17.7), 1.5, n=12)
+box("hull lit", (0, 7.4, 6), X, Y, Z, (2.4, 1.6, 3), 0.6)
+for a in range(6):
+    o = np.array([math.cos(math.pi / 3 * a), math.sin(math.pi / 3 * a), 0])
+    box("light white", o * 12.1 - 12 * Z, np.cross(Z, o), o, Z, (0.9, 0.3, 0.5))
 
 own = "station/textures/"
-write(sys.argv[1], "mine", {"mine": mine, "hauler": taken()}, [own + n for n in ("plate_color.jpg", "plate_normal.png", "plate_orm.jpg", "hull_color.jpg", "hull_normal.png", "hull_orm.jpg", "hull_light.png")] +
+write(sys.argv[1], "mine", {"mine": mine, "hauler": hauler, "miner": miner, "catcher": taken()}, [own + n for n in ("plate_color.jpg", "plate_normal.png", "plate_orm.jpg", "hull_color.jpg", "hull_normal.png", "hull_orm.jpg", "hull_light.png")] +
       [f"textures/{n}" for n in ("rock_nor_gl.jpg", "rock_arm.jpg", "rock_diff.jpg")], "mine ", small=True)
