@@ -338,8 +338,12 @@ def thin(line, error):
     return [line[k] for k in keep]
 
 
+LINES = []      # every groove that was asked for: dirt gathers there, and paint knows it
+
+
 def groove(line, width=0.03, depth=0.035, closed=False, substance="gap"):
     """The tool that cuts a groove along a line on a surface."""
+    LINES.append(([(tuple(p), tuple(n)) for p, n in line] + ([(tuple(line[0][0]), tuple(line[0][1]))] if closed else []), width))
     if closed and (line[0][0] - line[-1][0]).length < 1e-4:
         line = line[:-1]
     n = len(line)

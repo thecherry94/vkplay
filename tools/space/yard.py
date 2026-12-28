@@ -219,13 +219,17 @@ class Ship:
         a = self.a
         data, views, accessors, primitives = bytearray(), [], [], []
 
-        def put(array, kind, target, bounds=False):
+        def put(array, kind, target, bounds=False, stride=0):
             while len(data) % 4:
                 data.append(0)
             raw = array.tobytes()
             views.append({"buffer": 0, "byteOffset": len(data), "byteLength": len(raw), "target": target})
             data.extend(raw)
-            what = {"bufferView": len(views) - 1, "componentType": {"f": 5126, "H": 5123, "I": 5125}[array.dtype.char], "count": int(array.shape[0]), "type": kind}
+            if stride:
+                views[-1]["byteStride"] = stride
+            what = {"bufferView": len(views) - 1, "componentType": {"f": 5126, "H": 5123, "I": 5125, "h": 5122}[array.dtype.char], "count": int(array.shape[0]), "type": kind}
+            if array.dtype.char == "h" or kind == "VEC2":
+                what["normalized"] = True
             if bounds:
                 what["min"], what["max"] = [float(x) for x in array.min(axis=0)], [float(x) for x in array.max(axis=0)]
             accessors.append(what)
@@ -247,6 +251,8 @@ class Ship:
             tangent = tangent - normal * np.sum(tangent * normal, axis=1)[:, None]
             long = np.linalg.norm(tangent, axis=1)
             other = np.cross(normal, np.where(np.abs(normal[:, :1]) < 0.7, [[1.0, 0, 0]], [[0, 1.0, 0]]))
+            long = np.where(np.repeat(a["tile"][which], 3), 0, long)                        # their normal map is flat: any tangent will do, so one that corners can share
+            sign = np.where(np.repeat(a["tile"][which], 3), 1, sign)
             tangent = np.where(long[:, None] > 1e-4, tangent / np.maximum(long, 1e-9)[:, None], other / np.linalg.norm(other, axis=1)[:, None])
             uv = a["uv"][which].reshape(-1, 2)
             row = np.column_stack((np.round(a["at"][which].reshape(-1, 3), 5), np.round(normal, 3), np.round(tangent, 2), np.where(sign < 0, -1, 1), np.round(uv, 6)))
@@ -256,9 +262,11 @@ class Ship:
             again[order] = np.arange(len(first))
             first, back = first[order], again[back.reshape(-1)]
             place = a["at"][which].reshape(-1, 3)[first].astype(np.float32)
-            t4 = np.column_stack((tangent[first], np.where(sign[first] < 0, -1, 1))).astype(np.float32)
-            uv = np.column_stack((uv[first, 0], 1 - uv[first, 1])).astype(np.float32)
-            primitives.append({"attributes": {"POSITION": put(place, "VEC3", 34962, True), "NORMAL": put(normal[first].astype(np.float32), "VEC3", 34962),
+            short = lambda x: np.round(np.clip(x, -1, 1) * 32767).astype(np.int16)          # KHR_mesh_quantization: 32 bytes a corner instead of 48
+            t4 = short(np.column_stack((tangent[first], np.where(sign[first] < 0, -1, 1))))
+            n4 = short(np.column_stack((normal[first], np.zeros(len(first)))))
+            uv = np.round(np.clip(np.column_stack((uv[first, 0], 1 - uv[first, 1])), 0, 1) * 65535).astype(np.uint16)
+            primitives.append({"attributes": {"POSITION": put(place, "VEC3", 34962, True), "NORMAL": put(n4, "VEC3", 34962, stride=8),
                                               "TANGENT": put(t4, "VEC4", 34962), "TEXCOORD_0": put(uv, "VEC2", 34962)},
                                "indices": put(back.astype(np.uint16 if len(first) < 65535 else np.uint32), "SCALAR", 34963), "material": number})
             total, points = total + k // 3, points + len(first)
@@ -269,8 +277,8 @@ class Ship:
                 "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}],
                 "textures": [{"sampler": 0, "source": i} for i in range(len(images))], "images": [{"uri": i, "name": i.rsplit(".", 1)[0]} for i in images],
                 "buffers": [{"uri": f"{self.name}.bin", "byteLength": len(data)}], "bufferViews": views, "accessors": accessors}
-        if used:
-            file["extensionsUsed"] = used
+        file["extensionsUsed"] = used + ["KHR_mesh_quantization"]
+        file["extensionsRequired"] = ["KHR_mesh_quantization"]
         os.makedirs(folder, exist_ok=True)
         with open(os.path.join(folder, f"{self.name}.bin"), "wb") as f:
             f.write(data)
