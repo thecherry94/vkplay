@@ -188,6 +188,7 @@ heat() { nvidia-smi --query-gpu=clocks_event_reasons_counters.hw_thermal_slowdow
 # First come, first served. With the lock alone, a dozen programs waited, each
 # gave up after ten minutes and began anew behind the others, some for an hour.
 # A ticket is an empty file, named after the time and the process that waits.
+# VKPLAY_YIELDS=1 (tests in the background) is ended when somebody starts `show`, and has to begin again.
 # VKPLAY_FRONT=1 goes before all others: for the one run that a decision waits for, and only if whoever divides the work says so.
 line=${XDG_RUNTIME_DIR:-/tmp}/vkplay-gpu.line
 ticket=
@@ -238,11 +239,19 @@ on_card() {
     may_draw "$@"
     stand_in_line
     exec 9> "${XDG_RUNTIME_DIR:-/tmp}/vkplay-gpu.lock"
+    local who=${XDG_RUNTIME_DIR:-/tmp}/vkplay-gpu.who
     if ! flock --nonblock 9; then
-        say "dev.sh: another vkplay program has the graphics card; waiting up to half an hour"
+        # Whoever wants to play goes before tests that run in the background and have said that they give way (VKPLAY_YIELDS=1). They begin that part anew later.
+        if { [ "$command" = show ] || [ -n "${VKPLAY_FRONT:-}" ]; } && [ "$(head -n 1 "$who" 2> /dev/null)" = yields ]; then
+            say "dev.sh: tests in the background have the graphics card (they show no window). They give way now; a few seconds"
+            "$engine" stop -t 2 vkplay-on-the-card > /dev/null 2>&1 || true
+        else
+            say "dev.sh: another run of vkplay has the graphics card, perhaps without a window: $(tail -n 1 "$who" 2> /dev/null | cut -c1-90). Waiting up to half an hour"
+        fi
         flock --timeout "${VKPLAY_WAIT:-1800}" 9 || { rm -f "$ticket"; fail "the graphics card is still taken (a window left open? see: $engine ps)"; }
     fi
     rm -f "$ticket"
+    printf '%s\n%s\n' "${VKPLAY_YIELDS:+yields}" "$*" > "$who"
     may_draw "$@"       # once more: waiting may have taken half an hour
     room_for_shaders
     local before hot code=0
@@ -267,7 +276,7 @@ on_card() {
     name=
     local hotter
     hotter=$(heat)
-    if [ "${hotter:-0}" -gt "${hot:-0}" ]; then      # whoever is next in line waits as well: the card is still ours
+    if [ "${hotter:-0}" -gt "${hot:-0}" ] && [ -z "${VKPLAY_YIELDS:-}" ]; then      # whoever is next in line waits as well: the card is still ours
         say "dev.sh: the card was too hot for a moment and has slowed itself down; it rests for ${VKPLAY_REST:-30} s (times of this run may be too long)"
         sleep "${VKPLAY_REST:-30}" 9>&-
     fi
