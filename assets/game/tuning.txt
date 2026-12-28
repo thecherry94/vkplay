@@ -105,7 +105,7 @@ pilot.reach 1100             # metres: from there on they shoot
 pilot.close 90               # metres: then they break off. The closer, the faster they rush through the picture, and nobody can follow with a hand
 pilot.run 10                 # seconds that an attack takes at most
 pilot.rest 4                 # seconds that they stay away afterwards
-pilot.hides 0.5                 # the share of these times that they spend behind a large rock, if there is one
+pilot.hides 0.7                 # the share of these times that they spend behind a large rock, if there is one
 pilot.missile_every 15       # seconds between two missiles, on average
 
 fight.first 4                # seconds until the first wave

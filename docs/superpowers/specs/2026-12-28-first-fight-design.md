@@ -145,7 +145,7 @@ Philipp, 2026-12-28, after 3.5 minutes and two waves: "It was fun but the enemie
 
 `check_hand` is a made-up hand on a mouse, 0.22 s late and with a tremble. It said why: it hit with 23 % of its laser time and 9 % of its shots. The weapons did not reach where the pointer was (12 degrees), a hand cannot follow what rushes past at 90 metres, a hull 500 metres away is half a degree wide, and enemies spent much of the time behind rocks. Besides, the
 picture told it the wrong way round: when one hit somebody, one's own shield lit up and the edges of the picture turned red.
-Now a pointer within 3 degrees of an enemy hits him, the gun leads by itself, the weapons reach 24 degrees, light enemies fly 160 instead of 180 m/s and hide half as often, and a mark shows each hit: 53 % and 40 %. That enemies turn away earlier was tried and made it worse.
+Now a pointer within 3 degrees of an enemy hits him, the gun leads by itself, the weapons reach 24 degrees, light enemies fly 160 instead of 180 m/s and hide in 7 of 10 cases instead of always, and a mark shows each hit: 53 % and 33 %. Less hiding would not help more, and the fight would leave the rocks. That enemies turn away earlier was tried and made it worse.
 
 ## The order of work
 

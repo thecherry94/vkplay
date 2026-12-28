@@ -45,7 +45,7 @@ All that a pilot does is in `src/game/pilots/pilot.cpp`, waves and turns in `src
     check_fight fights=2000 seed=1        thousands of fights, and what is wrong in them
     check_fight trace=100001974           one of them, second by second
 
-In every step it looks for ships inside rocks, numbers that are none, more than two attackers, an enemy that has not shot for a minute, and a fight longer than ten minutes. The last run of 4000 fights found none of these:
+In every step it looks for ships inside rocks, numbers that are none, more than two attackers, an enemy that has not shot for a minute, and a fight longer than ten minutes. A run of 4000 fights with the first numbers found none of these (the numbers have changed since, see the end of *What went wrong*):
 
 | 4000 fights, a player of skill 0.5 | |
 |---|---|
@@ -70,6 +70,19 @@ clumps, and whoever flees looks for cover: 74 and 18 %. A check only finds what 
 either, and whoever has a clear line keeps his nose on it as long as he can.
 
 **The fight without an end.** Two enemies were nearly gone, and broke off in time, again and again, until ten minutes were over. Now whoever has little hull left stays. That makes the last enemy of a wave dangerous, and it is over sooner. With a player of skill 0.25 one of 200 fights still took longer than ten minutes.
+
+**Balanced, and yet frustrating.** Half of all fights were won, no fault was left, and the first person who flew said: "It was fun but the enemies are kind of hard to hit in a frustrating way." All players so far had been pilots of ours, who turn the ship with the precision of a program. So there is a second kind of made-up player now, `check_hand`: a hand on a mouse that sees everything 0.22 seconds late, glides
+after it and trembles. It hit in 23 % of the time that its laser was on, and with 9 % of its shots.
+
+It also said why. The weapons reached 12 degrees to each side, the pointer much farther, so one could point at an enemy and shoot past him. A hull at 500 metres is half a degree wide. And enemies hid behind a rock each time they broke off. The obvious cure, that they turn away earlier and do not rush past so closely, was tried and made it worse: then they are far away, and small.
+
+What helped: near an enemy the pointer is drawn onto him, the gun leads by itself, and the weapons reach 24 degrees.
+
+{{code: src/scenes/space/steering.cpp#help}}
+
+With that the same hand hits in 53 % of the time and with 33 % of its shots. The test `fight_can_be_aimed` holds it there. Between bots nothing has changed: they win 50 %.
+
+**A reversed event.** The list of what happened says for each hit who was hit and who did it. The picture read it the other way round. Whoever hit an enemy saw his own shield light up and the edges of his picture turn red. No test had asked, and in a film it looks as if everybody were being hit all the time.
 
 ## Further reading
 
