@@ -4,8 +4,8 @@ The memory of [the plan](2026-12-28-first-fight.md), for whoever goes on, on whi
 
 ## Next
 
-- Task 15 is under way: `show space` can be flown on Linux. **Ask Philipp one thing: do they want another round, and if not, what gets in the way.** Change `assets/game/tuning.txt` with them while they fly.
-- Owed: chapters "Effects without memory", "Space around a ship" and "Sounds at places" for part 10; `space` in `tools/measure/limits.py` (RTX 3080, 2560x1440: 3.9 ms, worst second 4.5); the whole test suites on card and processor; the test `shift_far_away` for a `Fight`; then task 0 on the laptop, and `fight` into `main`.
+- Task 15 is under way: `show space` can be flown on Linux. **Ask Philipp one thing: do they want another round, and if not, what gets in the way.** (On 2026-12-28 at 04:22 they answered "Another round!" by a button, two minutes after it was ready, and no log shows a flight: so that is no verdict yet. Ask again once they have flown.) Change `assets/game/tuning.txt` with them while they fly.
+- Owed: the whole test suites on card and processor (begun on 2026-12-28 at 04:25); the test `shift_far_away` for a `Fight`; then task 0 on the laptop, and `fight` into `main`.
 - After their yes: plans for how it is to look (at least like Elite Dangerous, better if we can): ships, rocks, planet, station, explosions.
 
 ## Done

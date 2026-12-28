@@ -17,7 +17,8 @@ from passes import ROOT
 
 SIZE = "2560x1440"
 GOAL = 8.0
-LIMITS = {"lane": 6.6, "town": 7.3, "town-day": 7.0, "land": 6.5, "world": 6.4, "lake": 5.5}
+LIMITS = {"lane": 6.6, "town": 7.3, "town-day": 7.0, "land": 6.5, "world": 6.4, "lake": 5.5, "space": 4.2}
+OWN = {"space": ["bot=1", "seed=1"]}          # settings that a scene needs to go by itself
 REST = 30           # seconds, before a scene above its limit is measured again: a card that has worked for long is up to 6 % slower
 LARGEST = 4         # so many passes are named, the dearest first
 
@@ -26,7 +27,7 @@ def measure(scene, settings):
     file = ROOT / f"build/measure/limits/{scene}.json"
     file.parent.mkdir(parents=True, exist_ok=True)
     file.unlink(missing_ok=True)
-    done = subprocess.run([ROOT / "scripts/show.sh", scene, "--size", SIZE, "--benchmark", file, *(word for s in settings for word in ("--set", s))], cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
+    done = subprocess.run([ROOT / "scripts/show.sh", scene, "--size", SIZE, "--benchmark", file, *(word for s in OWN.get(scene, []) + settings for word in ("--set", s))], cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
     if done.returncode or not file.exists():
         sys.exit(f"{scene}: exit code {done.returncode}\n{(done.stdout + done.stderr)[-2000:]}")
     return {p["name"]: p["median_ms"] for p in json.loads(file.read_text(encoding="utf-8"))["passes"]}

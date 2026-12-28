@@ -153,7 +153,12 @@
 
 ## Part 10 — A game
 
+{{figure: figures/10-fight.png}}
+
 1. [A world that steps](10-a-game/01-a-world-that-steps.md)
 2. [Rules that tell what happened](10-a-game/02-rules-that-tell-what-happened.md)
 3. [Pilots](10-a-game/03-pilots.md)
 4. [A middle that travels](10-a-game/04-a-middle-that-travels.md)
+5. [Effects without memory](10-a-game/05-effects-without-memory.md)
+6. [Space around a ship](10-a-game/06-space-around-a-ship.md)
+7. [Sounds at places](10-a-game/07-sounds-at-places.md)

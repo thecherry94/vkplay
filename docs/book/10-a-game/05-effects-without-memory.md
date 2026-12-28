@@ -1,0 +1,67 @@
+# Effects without memory
+
+## Why
+
+A fight is made of short bright things: shots, beams, flashes, sparks, smoke, a shield that lights up where it is hit. There may be a thousand of them in one picture, and most live for less than a second.
+
+[Fire and sparks](../05b-air-fire-water-glass/07-fire-and-sparks.md) can do some of that already, but it reads from a file, once, where something burns. A game wants to say at any moment: something bursts *here*.
+
+And there is an enemy in our own house. The denoiser makes one picture out of what it has seen in many. A shot of 900 metres a second is somewhere else in each of them. It would be smeared or wiped out.
+
+{{figure: figures/10-fight.png}}
+
+    vkplay --scene space --set bot=1 --set seed=3 --frames 907 --size 1280x720 --screenshot out/fight.png
+
+## The idea
+
+**Draw them last.** Effects are laid over the finished picture, after the denoiser and in its full size. Nothing smears them, since nobody remembers them. The depth of the picture below says what stands before them.
+
+**Remember nothing on the card.** Usually a graphics card keeps a list of particles and moves each a little in every frame. Ours keeps nothing. An effect is described by its birth: where, how fast, how bright, how large, how long. All that it is now follows from that and from the clock. The processor works it out anew for each frame and sends a list.
+
+So nothing can be left over from a fight that has ended. Nothing depends on how many frames were drawn. And when [the middle of the world jumps](04-a-middle-that-travels.md), that is one addition for each birth.
+
+**What is bright also has to give light.** A flash that leaves the hull beside it dark looks glued on. So the game puts [a lamp](../06-moving-worlds/12-lamps-that-come-and-go.md) where the brightest things are. The path tracer does the rest: an explosion throws moving shadows of a wing.
+
+## The details
+
+**Fast at first.** What bursts flies apart quickly and slows down. A cloud covers 70 % of its way in the first third of its life.
+
+{{code: src/base/effects.cpp#effect-at}}
+
+**Never thinner than a pixel.** A laser has a radius of 16 centimetres. At a kilometre that is a fifth of a pixel at 1440 lines, and it would come and go as pixels happen to hit it. Whatever has a radius of less than 0.8 pixels is drawn that wide, and as much fainter.
+
+**Nor as thick as the picture.** The other end was found by a friend whose beam went past the camera. At 30 centimetres from the eye the same 16 centimetres fill half of the picture. That is right, and unbearable. So a line is never seen wider than six thousandths of its distance.
+
+**Soft where it touches.** Two flat triangles that cut through a hull show a straight edge. The closer the surface behind it, the more an effect fades.
+
+**Smoke comes last, or first.** Light can be added in any order. Smoke hides what is behind it, so everything is sorted, the farthest first.
+
+**Dust.** Without anything close by one does not feel that one flies. Specks of dust stand still in space around the ship, in a cube of 180 metres that goes along with the eye. Those that it leaves behind come in again at the front. Each is drawn as a short line along the way of the ship.
+
+{{code: src/scenes/space/fight_shown.cpp#dust}}
+
+## In our code
+
+`effect_add` starts one, `effect_show` draws one for this frame only. {{code: src/base/effects.cpp#effects-draw}}
+
+What an explosion is made of stands in the scene, since it is a matter of taste: a flash, seven fireballs, ten clouds, 45 sparks and a lamp. {{code: src/scenes/space/fight_shown.cpp#explode}}
+
+## Checking it
+
+`effects_on_cpu` asks for size, place and brightness at given moments, fills the list beyond its 4096 places, and hands in numbers that are none. `stage_gpu_effects_shift` draws one of each kind before and after a jump of the middle, which must be the same picture; if they stay behind (`break=1015`) it is not.
+
+To look at an explosion: `vkplay --scene space --set bursts=2`, one every two seconds.
+
+A whole fight between bots, 15,000 pictures of 2560x1440 on the RTX 3080, takes 3.9 ms a picture in the median, and 4.5 in its worst second, with all effects, lamps and rays.
+
+## What went wrong
+
+**The green wedge.** See above: the first film had a beam that covered half of the picture.
+
+**A sun made of wool.** The sun was one large soft spot, and looked like a lamp in fog. Now it is a small hard disc, a bright glow around it and a very faint wide one. Between them they cover brightnesses of 5000 to 1, and an eye reads that as blinding.
+
+**One's own shots came out of one's own back.** A shot is drawn as a line back to where it was 22 milliseconds ago. When it is younger than that, the line ends behind the ship. It may be no longer than the way it has flown.
+
+## Further reading
+
+- William Reeves, *Particle Systems: A Technique for Modeling a Class of Fuzzy Objects* (1983): where births, lives and chance as a way to draw fire come from.
