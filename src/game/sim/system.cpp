@@ -93,7 +93,7 @@ std::string line_read(std::string_view line, System& s)
     if (place) {
         if (file.empty()) return "a place needs file=";
         if (const Near near = nearest_ground(s, b.place); near.above < kLowestPlace) return std::format("it is {:.0f} km above {}, and nothing is lower than {:.0f}", near.above / 1000, s.bodies[near.body].name, kLowestPlace / 1000);
-        s.places.push_back({b.name, file, of, b.place, glm::normalize(looks), nullptr});
+        s.places.push_back({b.name, file, of, b.place, glm::normalize(looks), true, nullptr});
         return {};
     }
     if (!(b.radius > 0)) return "it needs radius=";

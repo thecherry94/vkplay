@@ -27,7 +27,8 @@ struct Place {
     size_t body = 0;                    // near which one
     glm::dvec3 place = {};
     glm::dvec3 looks = {0, 0, 1};       // where its bay, its pit or whatever it has is open to, of length 1
-    std::shared_ptr<const HullShape> shape;     // what is solid of it, if there is <file>.hull; system_load reads it
+    bool held = true;                   // the drive minds it: it slows down there and lets go. Not so what is only there for a while
+    std::shared_ptr<const HullShape> shape = nullptr;     // what is solid of it, if there is <file>.hull; system_load reads it
 };
 struct System {
     std::vector<Body> bodies;           // the first is the sun

@@ -2,6 +2,7 @@
 // All places are counted from the middle of the sun, in metres.
 #pragma once
 
+#include "game/ambush.h"
 #include "game/fight.h"
 #include "game/sim/drive.h"
 #include "game/sim/system.h"
@@ -14,6 +15,12 @@ struct Journey {
     Drive drive;
     uint32_t wingman = 0;               // 0: lost, or none
     std::optional<size_t> here;         // the place whose things stand in fight.grid
+    size_t last_station = 0;            // where one begins again
+    Ambush ambush;
+    double caught = 0.33;               // on how many trips; 1: on each
+    bool rubble = false;                // the last one of system.places is where one has fallen out of fast flight
+    uint64_t chance = 1;
+    AmbushSays said = AmbushSays::Nothing;     // in the last step
 };
 constexpr double kPlaceShows = 1.5e6;   // metres: from here on what stands at a place is there, and beyond it is gone. A station of 1300 metres is a pixel wide then
 
@@ -28,4 +35,9 @@ void journey_at(Journey& journey, std::optional<size_t> place, RockGrid things);
 std::optional<size_t> journey_wants(const Journey& journey);
 
 // One step. pressed: the key of the drive, in this step. Returns what the drive has to say.
+// Parts of it, in ambush.cpp.
+void ambush_new_trip(Journey& journey);
+void ambush_falls_out(Journey& journey, bool torn, std::vector<Event>& events);
+AmbushSays ambush_in_flight(Journey& journey, std::vector<Event>& events);
+AmbushSays ambush_in_fight(Journey& journey, std::vector<Event>& events);
 DriveSays journey_step(Journey& journey, const ShipInput& player, bool pressed, std::vector<Event>& events);

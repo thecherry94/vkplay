@@ -21,6 +21,7 @@ ShipInput towards(const Ship& ship, const glm::dvec3& way)
 void there_and_back()
 {
     Journey j = journey_begin(3, g_system, g_tuning, false);
+    j.caught = 0;
     std::vector<Event> events;
     double worst_wing = 0;
     size_t goal = 1;

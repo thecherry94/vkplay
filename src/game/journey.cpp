@@ -26,6 +26,24 @@ RockGrid place_things(const System& system, size_t place, uint64_t seed)
         grid.station = station_at(p.place, kStationLooks);
         return grid;
     }
+    if (p.file == "rubble") {
+        // A few rocks in the middle of nowhere, none on the way of whoever is thrown out there.
+        std::vector<Rock> rocks;
+        uint64_t chance = seed * 77 + static_cast<uint64_t>(std::abs(p.place.x)) + 5;
+        for (int tries = 0; rocks.size() < 130 && tries < 4000; ++tries) {
+            Rock rock;
+            rock.size = static_cast<float>(3 / (1 - 0.95 * chance_share(chance)));
+            const glm::dvec3 off = chance_ball(chance) * 2600.0 + p.looks * 900.0;
+            rock.place = p.place + off, rock.shape = static_cast<uint32_t>(chance_next(chance) >> 32);
+            const double along = glm::dot(off, p.looks), beside = glm::length(off - along * p.looks), size = static_cast<double>(rock.size);
+            if (glm::length(off) < 320 + size || (along > 0 && beside < 170 + size)) continue;
+            const glm::dvec3 any = chance_ball(chance);
+            rock.turned = glm::normalize(glm::quat(static_cast<float>(chance_share(chance)) + 0.01f, glm::vec3(any)));
+            if (std::ranges::any_of(rocks, [&](const Rock& o) { return glm::distance(o.place, rock.place) < static_cast<double>(o.size + rock.size) + kRockGap; })) continue;
+            rocks.push_back(rock);
+        }
+        return RockGrid(std::move(rocks));
+    }
     // Rubble that somebody has dug out: a flat swarm around the place, with room in its middle.
     std::vector<Rock> rocks;
     uint64_t chance = seed * 31 + place;
@@ -49,6 +67,7 @@ Journey journey_begin(uint64_t seed, const System& system, const Tuning& tuning,
 {
     Journey j;
     j.system = system;
+    j.last_station = at, j.chance = seed * 0x9E3779B97F4A7C15ull + 11;
     const Place& p = system.places[at];
     // Outside, a little above, and looking at it.
     const glm::dvec3 out = p.shape ? p.looks : glm::normalize(kStationLooks), from = p.place + out * 3200.0 + glm::dvec3(0, 350, 0);
@@ -63,7 +82,9 @@ Journey journey_begin(uint64_t seed, const System& system, const Tuning& tuning,
 
 void journey_at(Journey& j, std::optional<size_t> place, RockGrid things)
 {
+    if (j.rubble && j.here == j.system.places.size() - 1 && place != j.here) j.system.places.pop_back(), j.rubble = false;      // nobody comes back to that
     j.here = place;
+    if (place && j.system.places[*place].held) j.last_station = *place;
     j.fight.grid = std::move(things);
 }
 
@@ -83,12 +104,19 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
 {
     World& world = j.fight.world;
     Ship* me = world_find(world, j.fight.player);
+    j.said = AmbushSays::Nothing;
     if (!me) return fight_step(j.fight, player, events), DriveSays::Nothing;
     DriveSays says = pressed ? drive_pressed(j.drive, *me, j.system) : DriveSays::Nothing;
     const ShipInput input = input_cleaned(player);
     bool flies = false;
     if (j.drive.state != Drive::State::Off)
         if (const DriveSays now = drive_step(j.drive, *me, input, j.system, j.fight.tuning, flies); now != DriveSays::Nothing) says = now;
+    if (says == DriveSays::Goes) ambush_new_trip(j);
+    if (const Ambush::State s = j.ambush.state; j.drive.state != Drive::State::On && (s == Ambush::State::Hunted || s == Ambush::State::Pulls)) {
+        // Let go on purpose, or arrived: then they come all the same, but nothing has been torn.
+        if (says == DriveSays::Arrives) j.ambush.state = Ambush::State::None;
+        else ambush_falls_out(j, false, events), j.said = AmbushSays::DroppedOut;
+    }
 
     if (flies) {
         // Nothing else happens so fast. The wingman hangs on; shots stay behind.
@@ -101,19 +129,21 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
             wing->facing = glm::normalize(glm::slerp(wing->facing, me->facing, 0.04)), wing->speed = me->speed, wing->rest = {}, wing->throttle = 1;
             mend(*wing, kMendsUnderWay, kMendsUpTo);
         }
+        if (j.said == AmbushSays::Nothing) j.said = ambush_in_flight(j, events);
         world.shots.clear(), world.missiles.clear(), world.flares.clear(), world.wrecks.clear();
         ++world.step;
         return says;
     }
 
     const size_t so_far = events.size();
-    fight_step(j.fight, player, events);
+    fight_step(j.fight, tumble_step(j.ambush.tumble, *me, input), events);
+    if (j.said == AmbushSays::Nothing) j.said = ambush_in_fight(j, events);
     for (size_t i = so_far; i < events.size(); ++i)
         if (events[i].ship == j.fight.player && (events[i].what == Event::What::HitShield || events[i].what == Event::What::HitHull)) drive_hit(j.drive);
     me = world_find(world, j.fight.player);
     for (Ship& ship : world.ships) {
         keeps_off_the_ground(ship, j.system);
-        const bool beside = std::ranges::any_of(j.system.places, [&](const Place& p) { return glm::distance(p.place, ship.place) < kRepairsWithin; });
+        const bool beside = std::ranges::any_of(j.system.places, [&](const Place& p) { return p.held && glm::distance(p.place, ship.place) < kRepairsWithin; });
         if (ship.side != kOurs || !beside || ship.unhurt < 5) continue;
         const ShipNumbers& n = j.fight.tuning.ships[static_cast<size_t>(ship.kind)];
         mend(ship, kRepairs, 1);

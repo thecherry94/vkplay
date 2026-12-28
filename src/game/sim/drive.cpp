@@ -26,7 +26,8 @@ double free_ahead(const System& s, const glm::dvec3& at, const glm::dvec3& nose)
         way = std::min(way, (away - radius) * (1 + 30 * std::max(0.0, 0.1 - ahead)));
     };
     for (const Body& b : s.bodies) counts(b.place, b.radius);
-    for (const Place& p : s.places) counts(p.place, 0);
+    for (const Place& p : s.places)
+        if (p.held) counts(p.place, 0);
     return way;
 }
 
@@ -35,7 +36,7 @@ std::pair<double, size_t> nearest_place(const System& s, const glm::dvec3& at)
 {
     std::pair<double, size_t> near = {1e300, 0};
     for (size_t i = 0; i < s.places.size(); ++i)
-        if (const double d = glm::distance(at, s.places[i].place); d < near.first) near = {d, i};
+        if (const double d = glm::distance(at, s.places[i].place); s.places[i].held && d < near.first) near = {d, i};
     return near;
 }
 
