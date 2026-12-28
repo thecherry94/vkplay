@@ -105,7 +105,7 @@ float4 fs_effects(Corner c) : SV_Target
     else if (look == DISC) shown = smoothstep(1, 0.9, sqrt(r2));
     else if (look == FLASH) {
         const float halo = saturate(1 - r2);
-        shown = 0.18 * halo * halo + exp(-14 * r2);
+        shown = 0.11 * halo * halo * halo + exp(-14 * r2);
         light = lerp(light, float3(dot(light, 0.4)), 0.5 * exp(-20 * r2));      // its middle is nearly white
     } else if (look == SMOKE) {
         const float soft = saturate(1 - r2);

@@ -1,12 +1,14 @@
 // Sounds at places, mixed into memory: no device is opened (base/sound.h).
-//   test_sound <folder of the sounds>
+//   test_sound <folder of the sounds> [device]      device: only says whether loudspeakers can be opened
 #include "base/sound.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <numbers>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -53,6 +55,13 @@ Heard listen(Sounds& sounds, double seconds)
 
 int main(int argc, char** argv)
 {
+    if (argc == 3) {                // are there loudspeakers? Nothing is played
+        Sounds real;
+        const bool ok = sound_open(real, argv[1], true);
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        sound_close(real);
+        return ok ? 0 : 1;
+    }
     const std::filesystem::path own = "sound-test";
     std::filesystem::create_directories(own);
     write_tone(own / "tone.wav", 24000, 1);

@@ -77,8 +77,9 @@ private:
     float since_begin_ = 0;
     uint64_t rounds_ = 0;
     uint32_t target_ = 0;
-    bool bot_ = false, first_person_ = false, show_hud_ = true, fresh_ = true, has_sound_ = false, paused_ = false;
-    float loud_ = 0.8f;
+    Fight::State told_ = Fight::State::Runs;
+    bool bot_ = false, first_person_ = false, show_hud_ = true, fresh_ = true, has_sound_ = false, paused_ = false, again_ = false;
+    float loud_ = 0.8f, bursts_ = 0;
     int seed_ = 1;
     glm::dquat last_facing_ = {1, 0, 0, 0};
     dvec3 last_place_ = {};             // of the ship; when it is gone the camera stays
@@ -114,7 +115,7 @@ void SpaceScene::begin()
     chase_begin(camera_, me.place, me.facing, first_person_);
     last_place_ = me.place, last_facing_ = me.facing;
     waits_ = 0, since_begin_ = 0, target_ = 0;
-    fresh_ = true;
+    fresh_ = true, again_ = false;
 }
 
 bool SpaceScene::set(std::string_view name, float value)
@@ -123,6 +124,8 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "bot") return bot_ = on, true;
     if (name == "seed") return seed_ = static_cast<int>(std::clamp(value, 0.0f, 1e6f)), true;
     if (name == "first_person") return first_person_ = on, true;
+    if (name == "again") return again_ = on, true;
+    if (name == "bursts") return bursts_ = std::max(value, 0.0f), true;
     if (name == "hud") return show_hud_ = on, true;
     if (name == "loud") return loud_ = value >= 0 ? std::min(value, 1.0f) : 0.0f, true;
     return stage_->set(name, value);
@@ -160,7 +163,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
 {
     Tuning fresh = tuning_;
     if (tuning_follow(tuning_file_, fresh)) tuning_ = fresh, fight_.tuning = fresh, log_info("other numbers for the game");
-    if (rounds_ == 0) begin();              // the places for things exist since the first `resize`
+    if (rounds_ == 0 || again_) begin();    // the places for things exist since the first `resize`
     if (controls.pressed.test('V')) first_person_ = !first_person_, fresh_ = true;
     if (controls.pressed.test('P')) paused_ = !paused_;
     if (controls.pressed.test(Controls::Enter) && fight_.state != Fight::State::Runs && since_begin_ > 1) begin();
@@ -184,6 +187,18 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         before_ = fight_.world;
         fight_step(fight_, input, events);
         stepped = true;
+    }
+    // --set bursts=2: something explodes every two seconds, 110 metres ahead; for looking at that.
+    if (bursts_ > 0 && std::floor(since_begin_ / bursts_) != std::floor((since_begin_ - passed) / bursts_)) {
+        const dvec3 at = last_place_ + last_facing_ * dvec3(12, 9, -110);
+        events.push_back({.what = Event::What::Explosion, .from = at, .at = at, .strength = 18}), stepped = true;
+    }
+    for (const Event& e : events) {
+        if (e.what == Event::What::ShipGone) log_info("after {:.1f} s: a ship is gone, {}", since_begin_, e.ship == fight_.player ? "the player's" : "somebody else's");
+    }
+    if (fight_.state != told_) {
+        told_ = fight_.state;
+        if (told_ != Fight::State::Runs) log_info("{} after {:.0f} s", told_ == Fight::State::Won ? "won" : "lost", since_begin_);
     }
     const double part = waits_ / kStep;
 
@@ -221,7 +236,8 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     // The sun's disc, as far away as makes no difference.
     const vec3 to_sun = direction_at(kSunAzimuth, kSunElevation);
     effect_show(stage_->effects(), {.look = Look::Disc, .place = view.position + 1e6f * to_sun, .light = vec3(900), .size = 1e6f * 0.0062f});
-    effect_show(stage_->effects(), {.look = Look::Dot, .place = view.position + 1e6f * to_sun, .light = vec3(0.9f, 0.85f, 0.75f), .size = 1e6f * 0.09f});
+    effect_show(stage_->effects(), {.look = Look::Dot, .place = view.position + 1e6f * to_sun, .light = vec3(5, 4.7f, 4.2f), .size = 1e6f * 0.022f});
+    effect_show(stage_->effects(), {.look = Look::Dot, .place = view.position + 1e6f * to_sun, .light = vec3(0.16f, 0.14f, 0.11f), .size = 1e6f * 0.16f});
 
     choose_target(controls, me);
     fill_facts(controls, me, view, passed);
@@ -272,6 +288,6 @@ std::unique_ptr<Scene> make_space_scene() { return std::make_unique<SpaceScene>(
 
 std::string space_settings_help()
 {
-    return "  bot            0 or 1: somebody else flies the player's ship\n  seed           which rocks and whose luck\n  first_person   0 or 1: from the nose\n  hud            0 or 1\n"
+    return "  bot            0 or 1: somebody else flies the player's ship\n  seed           which rocks and whose luck\n  first_person   0 or 1: from the nose\n  hud            0 or 1\n  again          1: another round begins, with other rocks\n  bursts         seconds from one explosion before the ship to the next; 0: none\n"
            "  loud           0 to 1; 0 from the start: no sound at all\n  and all of the scene 'model'\n";
 }
