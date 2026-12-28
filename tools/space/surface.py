@@ -537,12 +537,16 @@ def srgb(x):
     return np.where(x <= 0.0031308, 12.92 * x, 1.055 * np.maximum(x, 1e-9) ** (1 / 2.4) - 0.055)
 
 
-def save(folder, name, picture, levels, how="grid"):
-    """8 bits a channel, but with fewer different values, so that the file stays small: at most `levels` a channel, or so many colours in a table. The first row of a file is the top of the sheet."""
+def save(folder, name, picture, levels, how="grid", extra=()):
+    """8 bits a channel, but with fewer different values, so that the file stays small: at most `levels` a channel, or so many colours in a table. The first row of a file is the top of the sheet.
+    `extra`: colours the table must have, such as those between two paints, which are rare and yet make an edge smooth."""
     p = np.clip(picture[::-1], 0, 1)
     if how == "table":
         whole = Image.fromarray(np.round(p * 255).astype(np.uint8))
-        some = whole.resize((512, 512), Image.NEAREST).quantize(levels, Image.Quantize.MEDIANCUT)
+        some = whole.resize((1024, 1024), Image.NEAREST).quantize(levels - len(extra), Image.Quantize.MEDIANCUT, kmeans=2)
+        table = some.getpalette()[:3 * (levels - len(extra))] + [int(round(255 * float(x))) for c in extra for x in c]
+        some = Image.new("P", (1, 1))
+        some.putpalette(table + table[:3] * (256 - len(table) // 3))
         image = whole.quantize(palette=some, dither=Image.Dither.NONE)
         image.save(os.path.join(folder, name), optimize=True)
         return os.path.getsize(os.path.join(folder, name))

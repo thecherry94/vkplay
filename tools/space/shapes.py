@@ -341,6 +341,7 @@ def thin(line, error):
 LINES = []      # every groove that was asked for: dirt gathers there, and paint knows it
 
 
+# book-begin: groove-tool
 def groove(line, width=0.03, depth=0.035, closed=False, substance="gap"):
     """The tool that cuts a groove along a line on a surface."""
     LINES.append(([(tuple(p), tuple(n)) for p, n in line] + ([(tuple(line[0][0]), tuple(line[0][1]))] if closed else []), width))
@@ -370,6 +371,7 @@ def groove(line, width=0.03, depth=0.035, closed=False, substance="gap"):
     if not closed:
         faces += [(0, 1, 2, 3), tuple((n - 1) * m + i for i in range(m))]
     return body(vertices, faces, substance)
+# book-end: groove-tool
 
 
 def frame(place, normal, forward=(0, 0, -1)):

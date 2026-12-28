@@ -12,6 +12,7 @@ from mathutils import Matrix, Vector
 VIEWS = {   # where the camera is, what it looks at, how wide it sees (degrees, up and down), all in the game's axes
     "game": ((0, 8.5, 34), (0, 1.0, -20), 60),
     "chase": ((7, 8.5, 23), (0, 0, 0.5), 32),
+    "chase2": ((-7.6, 7.4, 21), (0.15, 0.1, 0.3), 29),
     "front": ((-9.5, 5.0, -18), (0, -0.1, 0.0), 34),
     "front2": ((11, 6.5, -17), (0, 0, 0.5), 34),
     "wing": ((5.6, 4.2, -3.2), (2.6, 0.1, 1.9), 48),
@@ -139,9 +140,9 @@ if __name__ == "__main__":
     if "sheet" in wish:                         # four views in one picture
         from PIL import Image
         whole = Image.new("RGB", (1920, 1080))
-        for i, view in enumerate(wish.get("views", "chase,front,wing,cockpit").split(",")):
+        for i, view in enumerate(wish.get("views", "chase2,front,wing2,cockpit2").split(",")):
             part = f"{words[1]}.{i}.jpg"
-            shoot(scene, view, part, (956, 536), samples, float(wish.get("exposure", 0.3)))
+            shoot(scene, view, part, (956, 536), samples, float(wish.get("exposure", 0.55)))
             whole.paste(Image.open(part), ((i % 2) * 964, (i // 2) * 544))
             os.remove(part)
         whole.save(words[1], quality=93)

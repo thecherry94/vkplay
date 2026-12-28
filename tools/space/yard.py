@@ -228,8 +228,8 @@ class Ship:
             data.extend(raw)
             if stride:
                 views[-1]["byteStride"] = stride
-            what = {"bufferView": len(views) - 1, "componentType": {"f": 5126, "H": 5123, "I": 5125, "h": 5122}[array.dtype.char], "count": int(array.shape[0]), "type": kind}
-            if array.dtype.char == "h" or kind == "VEC2":
+            what = {"bufferView": len(views) - 1, "componentType": {"f": 5126, "H": 5123, "I": 5125, "h": 5122, "b": 5120}[array.dtype.char], "count": int(array.shape[0]), "type": kind}
+            if array.dtype.char in "hb" or kind == "VEC2":
                 what["normalized"] = True
             if bounds:
                 what["min"], what["max"] = [float(x) for x in array.min(axis=0)], [float(x) for x in array.max(axis=0)]
@@ -263,8 +263,8 @@ class Ship:
             again[order] = np.arange(len(first))
             first, back = first[order], again[back.reshape(-1)]
             place = a["at"][which].reshape(-1, 3)[first].astype(np.float32)
-            short = lambda x: np.round(np.clip(x, -1, 1) * 32767).astype(np.int16)          # KHR_mesh_quantization: 32 bytes a corner instead of 48
-            t4 = short(np.column_stack((tangent[first], np.where(sign[first] < 0, -1, 1))))
+            short = lambda x: np.round(np.clip(x, -1, 1) * 32767).astype(np.int16)          # KHR_mesh_quantization: 28 bytes a corner instead of 48
+            t4 = np.round(np.column_stack((tangent[first], np.where(sign[first] < 0, -1, 1))) * 127).astype(np.int8)
             n4 = short(np.column_stack((normal[first], np.zeros(len(first)))))
             uv = np.round(np.clip(np.column_stack((uv[first, 0], 1 - uv[first, 1])), 0, 1) * 65535).astype(np.uint16)
             primitives.append({"attributes": {"POSITION": put(place, "VEC3", 34962, True), "NORMAL": put(n4, "VEC3", 34962, stride=8),

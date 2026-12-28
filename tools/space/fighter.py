@@ -126,7 +126,7 @@ def fuselage(ship):
     vent("top", 0.86, -2.35, 0.26, 0.62, 8)
     vent("side", 0.36, -4.45, 0.16, 0.55, 8)
     vent("side", -0.44, -3.55, 0.26, 0.90, 11)
-    vent("top", 0.70, 6.75, 0.34, 0.72, 9, stuff="steel")
+    vent("top", 0.70, 6.75, 0.34, 0.72, 9)
     vent("bottom", 0.62, -2.6, 0.30, 0.8, 10)
     vent("bottom", 0.60, 2.6, 0.34, 1.2, 14)
     # small nozzles for turning: a shallow scorched hollow with three of them
@@ -192,7 +192,7 @@ def fuselage(ship):
 
     # --- the nose: a window for eyes that see heat, probes, an eye under the chin
     ship.add(lathe([(0, 0.0), (0.075, 0.0), (0.095, 0.02), (0.095, 0.12), (0, 0.12)], 20, (0, -0.35, -9.44), "steel"), "sensors", "frame", limit=40)
-    ship.add(ball_at((0, -0.35, -9.42), 0.062, "visor"), "sensors", "frame", tile=True)
+    ship.add(kit.ball((0, -0.35, -9.42), (0.062, 0.062, 0.062), "visor", 16, 10), "sensors", "frame", tile=True)
     for x, y, q, long in ((0.40, -0.20, -8.62, 0.85), (0.33, -0.44, -8.6, 0.55)):
         w = skin.side(y, q)[0]
         ship.add(pipe([(w.x - 0.03, y, q), (w.x + 0.09, y - 0.02, q - 0.10), (w.x + 0.09, y - 0.02, q - long)], 0.013, "steel", 8, 0.06), "sensors", "frame", "half", tile=True)
@@ -211,16 +211,20 @@ def fuselage(ship):
     ship.add(laid(kit.antenna(0.30, 0.26), skin.bottom(0, -2.0)), "antennas", "frame", tile=True)
     ship.add(laid(kit.antenna(0.22, 0.20), skin.bottom(0, 2.4)), "antennas", "frame", tile=True)
     ship.add(laid(kit.lamp(0.07, 0.07, 0.03), skin.bottom(0, -0.75)), "beacon below", "frame", tile=True)
+    for a in (18, 52, 128, 162, 205, 245, 295, 335):                    # what holds the tail's ring, and bars across it
+        w = skin.around(math.radians(a), 7.72, middle=(0, 0.03))
+        ship.add(laid(box((0, 0, 0.012), (0.12, 0.34, 0.05), "steel", 0.014), w), "tail", "frame", tile=True)
+        for d in (-0.11, 0.11):
+            ship.add(laid(tube(0.022, 0.05, 8, (0, d, 0.01), "dark", 0.005), w), "tail", "frame", tile=True)
+    for y in (-0.22, 0.34):
+        ship.add(box((0, y, 7.98), (1.18 if y < 0 else 1.05, 0.045, 0.07), "steel", 0.012), "tail", "frame", tile=True)
+    ship.add(joined([box((0, -0.40, 8.02), (0.44, 0.10, 0.10), "dark", 0.02), box((-0.14, -0.40, 8.075), (0.10, 0.05, 0.02), "orange"), box((0.14, -0.40, 8.075), (0.10, 0.05, 0.02), "orange")]), "tail", "frame", tile=True)
     # the tail: a grille, two small exhausts
     ship.add(moved(kit.louvres(1.3, 0.9, 9, 0.06, "steel", 0.8), shift(0, 0.05, 7.80) @ Matrix.Rotation(0, 4, "X")), "tail", "frame", tile=True)
     for x in (-0.3, 0.3):
         ship.add(lathe([(0.10, 0), (0.15, 0.02), (0.155, 0.42), (0.13, 0.44), (0.115, 0.40), (0.10, 0.1)], 20, (x, 0.08, 7.74), "heat"), "tail", "frame", limit=40)
         ship.add(tube(0.11, 0.02, 16, (x, 0.08, 7.80), "gap"), "tail", "frame", tile=True)
     return skin
-
-
-def ball_at(at, r, stuff):
-    return kit.ball(at, (r, r, r), stuff, 16, 10)
 
 
 # ---------------------------------------------------------------- the canopy
@@ -390,10 +394,8 @@ def engine(ship):
     CORE["pod"] = grown(pod, -0.03)
     middle = (2.3, -0.1)
     # the mouth: cut slanting, the upper lip in front; then the duct, down to the first fan
-    slant = Vector((0, 0.5, 1)).normalized()
     cut(pod, laid(prism(rectangle(6, 6), 0, 5), (Vector((2.25, 0.55, -2.62)), Vector((0, -0.50, -1.0))), (0, 1, 0)))
-    duct = loft([pod_ring(q, 0.075 + 0.02 * k, 40) for k, q in enumerate((-3.4, -2.6, -1.8, -1.0, -0.3, 0.12))] if False else
-                [[(x, y, q) for x, y, _ in pod_ring(max(q, -2.75), less, 40)] for q, less in ((-3.6, 0.075), (-2.2, 0.075), (-1.7, 0.10), (-1.25, 0.14), (-0.95, 0.17))], "duct")
+    duct = loft([[(x, y, q) for x, y, _ in pod_ring(max(q, -2.75), less, 40)] for q, less in ((-3.6, 0.075), (-2.2, 0.075), (-1.7, 0.10), (-1.25, 0.14), (-0.95, 0.17))], "duct")
     cut(pod, duct)
     fan = [tube(0.80, 0.04, 28, (2.27, -0.11, -0.99), "gap"), lathe([(0.56, -0.10), (0.60, -0.13), (0.80, -0.10), (0.80, 0.0), (0.56, 0.0)], 36, (2.27, -0.11, -1.0), "steel"), lathe([(0, -0.34), (0.05, -0.32), (0.13, -0.18), (0.17, 0.0), (0, 0.0)], 20, (2.27, -0.11, -1.02), "steel")]
     for k in range(22):
@@ -467,7 +469,7 @@ def engine(ship):
         w = look.around(math.radians(150), q, middle=middle)[0]
         ship.add(pipe([w + Vector((0.12, -0.05, 0)), w + Vector((-0.12, 0.05, 0.02)), Vector((1.24, 0.62, q + 0.10)), Vector((1.02, 0.50, q + 0.12))], r, "rubber", 10, 0.14), "hoses", "frame", "half", tile=True)
         ship.add(laid(tube(r * 1.7, 0.06, 12, (0, 0, -0.02), "steel", 0.01), (w + Vector((-0.02, 0.0, 0)), Vector((-0.8, 0.6, 0)))), "hoses", "frame", "half", tile=True)
-    ship.add(laid(kit.antenna(0.20, 0.20), look.around(math.radians(90), 4.62, middle=middle)), "antennas", "frame", "half", tile=True)
+    ship.add(laid(kit.antenna(0.20, 0.20), look.around(math.radians(90), 5.32, middle=middle)), "antennas", "frame", "half", tile=True)
     parts = kit.nozzle(middle, 7.16, 8.6, 0.93, 0.765)
     ship.add(parts["petals"], "petals", "frame", "half", limit=30)
     ship.add(parts["inside"], "throat", "frame", "half", limit=30, weight=0.8)
@@ -484,10 +486,10 @@ WING = [(2.60, -1.75, 5.60, -0.17, 0.30), (3.10, -1.15, 5.72, -0.205, 0.285), (4
 
 
 def wing_at(x):
-    return between([(w[0], *w[1:]) for w in WING], x) if False else np.array([np.interp(x, [w[0] for w in WING], [w[k] for w in WING]) for k in range(1, 5)])
+    return np.array([np.interp(x, [w[0] for w in WING], [w[k] for w in WING]) for k in range(1, 5)])
 
 
-def wing(ship, chance):
+def wing(ship):
     def station(x):
         front, rear, y, t = wing_at(x)
         return ((x, y, front), (x, y, rear), (0.06, 1, 0), t)
@@ -498,13 +500,13 @@ def wing(ship, chance):
     along = lambda x, share: wing_at(x)[0] + (wing_at(x)[1] - wing_at(x)[0]) * share
     pockets = []
 
-    def open_at(view, x, z, w, l, d, seed=0, vent=0, stuff="steel", forward=(0, 0, -1)):
+    def open_at(view, x, z, w, l, d, seed=0, vent=0, stuff="steel", forward=(0, 0, -1), lean=0.6):
         w0 = getattr(look, view)(x, z)
         m = frame(*w0, forward)
         pockets.append(moved(kit.pocket(w, l, d, 0.03, "dark" if vent else "bay"), m))
-        ship.add(moved(kit.louvres(w, l, vent, d, stuff) if vent else kit.bay(w - 0.01, l - 0.01, d, seed), m), "bays", "frame", "half", tile=True)
+        ship.add(moved(kit.louvres(w, l, vent, d, stuff, lean) if vent else kit.bay(w - 0.01, l - 0.01, d, seed), m), "bays", "frame", "half", tile=True)
     # a radiator at the root, dense and dark; two narrow openings farther out
-    open_at("top", 3.92, 2.75, 0.74, 1.30, 0.07, vent=22, stuff="dark")
+    open_at("top", 3.92, 2.75, 0.74, 1.30, 0.10, vent=15, stuff="steel", lean=0.95)
     open_at("top", 3.92, 1.35, 0.62, 0.42, 0.09, 51, forward=(1, 0, 0))
     open_at("top", 5.10, 5.22, 0.16, 0.95, 0.06, 52, forward=(1, 0, 0))
     open_at("bottom", 4.2, 3.6, 0.6, 1.2, 0.08, 53)
@@ -659,7 +661,7 @@ def build():
     engine(ship)
     deck(ship)
     fin(ship)
-    wing_skin = wing(ship, random.Random(3))
+    wing_skin = wing(ship)
     gun(ship, wing_skin)
     for core in CORE.values():
         drop(core)

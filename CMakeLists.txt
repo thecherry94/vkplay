@@ -360,6 +360,8 @@ if(Python3_Interpreter_FOUND)
         endforeach()
         set_tests_properties(land_gives_back_its_light_catches_earth PROPERTIES WILL_FAIL TRUE)
     endif()
+    # Our ships as Blender wrote them (tools/space): counts, size, tangents, textures, engines and muzzles where the game knows them; and every damage it can think of is noticed.
+    add_test(NAME space_fighter_file COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/space/check_ship.py ${CMAKE_SOURCE_DIR}/assets/models/space/fighter/fighter.gltf --catch)
     # Who is in the town's streets: written by a program, and never by hand.
     add_test(NAME people_town_is_what_is_written COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/people/street.py --check)
     # They take seconds, but over a minute where a container reads them from a Windows folder.

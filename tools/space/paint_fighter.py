@@ -3,18 +3,13 @@ import math
 import os
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 import shapes
 import surface
 from surface import BARE, DIRT, PLAIN, PRIMER, SOOT, Drawing, Texels, mix, noise, rivets, rough_noise, step
-from yard import PRIMITIVES, STRIP
 
 WHITE, BLUE, GRAPHITE, GREY, ORANGE = (0.43, 0.415, 0.37), (0.030, 0.071, 0.150), (0.046, 0.048, 0.053), (0.165, 0.17, 0.17), (0.50, 0.125, 0.016)
-
-
-def both(points):
-    return [points, [(-p[0], *p[1:]) for p in points]]
 
 
 def drawings():
@@ -87,8 +82,8 @@ def drawings():
         for k in range(9):                                              # hatching where nobody may stand
             b = 4.80 + 0.10 * k
             wing.line("top", "orange", [(s * 3.12, b), (s * 3.30, b + 0.10)], 0.035)
-    wing.text("top", "light", "31", (6.17, 4.62), 0.62, -34, 0.17)
-    wing.text("top", "light", "K", (-6.17, 4.62), 0.62, 34, 0.17)
+    wing.text("top", "ink", "31", (5.03, 4.42), 0.52, 0, 0.17)
+    wing.text("top", "ink", "K", (-5.03, 4.42), 0.52, 0, 0.17)
     # --- fins: the side one looks at is drawn once for each side, so both have it
     for view in ("right", "left"):
         fin.area(view, "blue", [(2.0, 0.0), (9.0, 0.0), (9.0, 3.4), (2.0, 3.4)])
@@ -188,21 +183,23 @@ def painted(t, baked, names, log):
     colour *= ((0.76 + 0.32 * tone + 0.06 * tone2) * (0.90 + 0.20 * n1))[:, None]
     swapped = paint & (other < 0.035) & (layer["graphite"] < 0.5) & (layer["blue"] < 0.5)
     colour[swapped] = np.array((0.215, 0.205, 0.13), np.float32)        # a plate from the store, never painted
-    letters = lambda k: np.clip(layer[k] * (0.55 + 0.9 * step(0.30, 0.5, n2)), 0, 1)
+    letters = lambda k: layer[k] * (0.72 + 0.28 * step(0.36, 0.50, n2))
     colour = mix(colour, (0.55, 0.54, 0.49), letters("light"))
     colour = mix(colour, (0.030, 0.030, 0.034), letters("ink") * 0.9)
     colour = mix(colour, (0.42, 0.030, 0.015), letters("red"))
     rough = 0.40 + 0.12 * (tone - 0.5) + 0.10 * (n1 - 0.5) + 0.12 * layer["graphite"]
     metal = np.zeros(many, np.float32)
+    # book-begin: worn-through
     # --- worn through: at edges, in front, where boots and tools were
     front = np.clip(-n[:, 2] - 0.25, 0, 1)
-    want = edge * 1.25 + front * 0.22 + (n1 - 0.5) * 0.55 + (n2 - 0.5) * 0.75 + (n3 - 0.5) * 0.25 + 0.24 * step(0.05, 0.0, t.edge) - 0.62
+    want = edge * 1.25 + front * 0.22 + (n1 - 0.5) * 0.55 + (n2 - 0.5) * 0.75 + (n3 - 0.5) * 0.25 + 0.24 * step(0.05, 0.0, t.edge) - 0.57
     want += layer["scratch"] * 0.70 * step(0.42, 0.6, n1) + layer["strike"] * 0.9
     through = np.maximum(step(0.02, 0.10, want), step(0.5, 1, layer["bare"]) * 0.0)
     rim = step(-0.10, 0.0, want)
+    # book-end: worn-through
     colour = mix(colour, colour * 1.12 + 0.012, step(0.25, 0.9, edge) * 0.5)
     colour = mix(colour, PRIMER, rim * 0.75)
-    bare = np.maximum(through, step(0.4, 0.6, layer["bare"]) * (1 - 0.6 * step(0.62, 0.68, n2 * 0.6 + n1 * 0.4) * step(0.01, 0.05, t.edge)))
+    bare = np.maximum(through, step(0.4, 0.6, layer["bare"]) * (1 - 0.22 * step(0.62, 0.70, n2 * 0.6 + n1 * 0.4) * step(0.01, 0.05, t.edge)))
     colour = mix(colour, np.array(BARE) * 0.9, bare)
     rough = rough + (0.34 + 0.22 * (n2 - 0.3) - rough) * bare
     metal = metal + bare
@@ -227,7 +224,7 @@ def painted(t, baked, names, log):
     # --- heat: steel turns straw, then violet and blue, and the last hand's breadth is soot
     petals = t.is_part("petals", "throat", "ribs") & t.is_stuff("heat", "steel", "duct")
     if petals.any():
-        z = np.clip((p[:, 2] - 5.6) / 3.0 + (flow - 0.5) * 0.22 + (tone2 - 0.5) * 0.10, 0, 1)
+        z = np.clip((p[:, 2] - 5.6) / 3.0 + (n1 - 0.5) * 0.10 + (tone2 - 0.5) * 0.05, 0, 1)
         stops = np.array((0, 0.30, 0.50, 0.62, 0.72, 0.82, 0.93, 1.0))
         ramp = np.array(((0.36, 0.345, 0.32), (0.38, 0.33, 0.26), (0.42, 0.27, 0.13), (0.30, 0.13, 0.12), (0.13, 0.10, 0.22), (0.12, 0.16, 0.24), (0.12, 0.115, 0.115), (0.045, 0.042, 0.042)))
         burnt = np.stack([np.interp(z, stops, ramp[:, k]) for k in range(3)], 1).astype(np.float32) * (1.05 + 0.5 * n2)[:, None]
@@ -275,9 +272,18 @@ def painted(t, baked, names, log):
     return colour, np.clip(rough, 0.06, 0.95), np.clip(metal, 0, 1), ao, lean
 
 
+def between_paints():
+    """Colours on the way from one paint to another."""
+    letters, ink = (0.50, 0.49, 0.445), (0.030, 0.030, 0.034)
+    out = []
+    for a, b in ((BLUE, letters), (BLUE, WHITE), (WHITE, ink), (ORANGE, WHITE), (ORANGE, BLUE), (GRAPHITE, WHITE)):
+        for k in (0.2, 0.4, 0.6, 0.8):
+            out.append(surface.srgb((np.array(a) + (np.array(b) - np.array(a)) * k) * 0.94))
+    return out
+
+
 def lights_picture(size=256):
     """Small pictures that glow, 4 x 4 of them: lamps, strips, screens, the bottom of an engine."""
-    from PIL import ImageDraw
     image = Image.new("RGB", (size, size), 0)
     pen, c = ImageDraw.Draw(image), size // 4
     flat = {(0, 0): (255, 18, 10), (1, 0): (20, 255, 70), (2, 0): (255, 240, 215), (3, 0): (105, 150, 130), (0, 1): (255, 120, 20)}
@@ -360,7 +366,6 @@ def finish(ship, out, size, log):
     split_lamps(ship)
     surface.charts(ship, size, log)
     baked = surface.bake(ship, size, 16, log)
-    np.savez(os.path.join(out, "..", "baked.npz"), a=baked[0][1].astype(np.float16), b=baked[1][1].astype(np.float16)) if os.environ.get("KEEP") else None
     paints = drawings()
     log("drawn")
     files, total = [], 0
@@ -376,9 +381,9 @@ def finish(ship, out, size, log):
             k = c.shape[0]
             base[:k], normal[:k] = surface.srgb(c), (0.5, 0.5, 1)
             orm[:k] = np.stack((np.ones_like(r), r, m), -1)
-        for kind, picture, levels, how in (("base", base, 224, "table"), ("orm", orm, 200, "table"), ("normal", normal, 63, "normal")):
+        for kind, picture, levels, how in (("base", base, 256, "table"), ("orm", orm, 176, "table"), ("normal", normal, 63, "normal")):
             files.append(f"{name}_{kind}.png")
-            bytes_ = surface.save(out, files[-1], picture, levels, how)
+            bytes_ = surface.save(out, files[-1], picture, levels, how, between_paints() if kind == "base" else ())
             total += bytes_
             log(f"{files[-1]}: {bytes_ / 1e6:.2f} MB")
     lights_picture().save(os.path.join(out, "lights.png"), optimize=True)
