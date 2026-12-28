@@ -114,6 +114,10 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_BUILD_TYPE STREQUAL "Release")
         -DOUT=${TEST_OUT}/runs/cat_again -P ${CMAKE_SOURCE_DIR}/tests/cat_again.cmake)
 endif()
 
+# assets/sounds.
+add_executable(make_sounds make_sounds.cpp)
+target_link_libraries(make_sounds PRIVATE vkplay_game)
+
 # assets/models/space: plain shapes for a fight in space. The last digits differ between compilers, the committed files come from GCC.
 add_executable(make_space_shapes make_space_shapes.cpp model_file.cpp mesh_builder.cpp)
 target_link_libraries(make_space_shapes PRIVATE vkplay_base)

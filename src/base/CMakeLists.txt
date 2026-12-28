@@ -75,6 +75,7 @@ add_library(vkplay_base STATIC
     unwatched.cpp
     night_sky.cpp
     space_sky.cpp
+    sound.cpp
     effects.cpp
     ngx.cpp
     opacity.cpp
@@ -139,7 +140,7 @@ target_compile_definitions(vkplay_base PUBLIC
     VKPLAY_TEXTURE_CACHE="${VKPLAY_TEXTURE_CACHE}")
 target_link_libraries(vkplay_base
     PUBLIC vkplay_warnings volk glfw glm::glm GPUOpen::VulkanMemoryAllocator imgui
-    PRIVATE stb cgltf mikktspace bc7enc vkplay_blocks dlss_sdk)
+    PRIVATE stb cgltf mikktspace bc7enc vkplay_blocks dlss_sdk miniaudio)
 add_subdirectory(blocks)
 
 add_executable(test_options tests/test_options.cpp)
@@ -342,6 +343,11 @@ add_test(NAME growth COMMAND test_growth)
 add_executable(test_texture_wishes tests/test_texture_wishes.cpp)
 target_link_libraries(test_texture_wishes PRIVATE vkplay_base)
 add_test(NAME texture_wishes COMMAND test_texture_wishes)
+
+add_executable(test_sound tests/test_sound.cpp)
+target_link_libraries(test_sound PRIVATE vkplay_base)
+add_test(NAME sound COMMAND test_sound ${CMAKE_SOURCE_DIR}/assets/sounds)
+set_tests_properties(sound PROPERTIES WORKING_DIRECTORY ${TEST_OUT})
 
 add_executable(test_effects tests/test_effects.cpp)
 target_link_libraries(test_effects PRIVATE vkplay_base)

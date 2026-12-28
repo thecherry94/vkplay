@@ -1,0 +1,100 @@
+// What a pointer says to a ship, how the camera follows, and where marks lie on the screen: all without a card.
+#include "base/camera.h"
+#include "scenes/space/hud.h"
+#include "scenes/space/steering.h"
+
+#include <glm/gtc/matrix_transform.hpp>
+
+#include <cmath>
+#include <cstdio>
+
+namespace {
+
+int g_failures = 0;
+void expect(bool ok, const char* what)
+{
+    if (ok) return;
+    std::printf("FAIL %s\n", what);
+    ++g_failures;
+}
+
+void steering()
+{
+    expect(turn_from_pointer({0, 0}) == glm::vec2(0) && turn_from_pointer({0.02f, -0.02f}) == glm::vec2(0) && turn_from_pointer({NAN, 0}) == glm::vec2(0), "a hand at rest does not turn the ship");
+    const glm::vec2 right = turn_from_pointer({0.6f, 0}), up = turn_from_pointer({0, 3});
+    expect(std::abs(right.y + 1) < 1e-5f && std::abs(right.x) < 1e-6f, "far to the right: all to the right");
+    expect(std::abs(up.x - 1) < 1e-5f && std::abs(up.y) < 1e-6f, "above: nose up, and never more than all");
+    float before = 0;
+    for (float x = 0.04f; x < 0.7f; x += 0.01f) {
+        const float turns = -turn_from_pointer({x, 0}).y;
+        expect(turns >= before, "farther out turns harder");
+        before = turns;
+    }
+    expect(-turn_from_pointer({0.15f, 0}).y < 0.15f, "and gently near the middle");
+
+    const float most = glm::radians(12.0f);
+    expect(glm::distance(within_cone({0, 0, -5}, 12), {0, 0, -1}) < 1e-6f, "straight ahead stays");
+    const glm::vec3 d = within_cone({1, 0, 0}, 12);
+    expect(std::abs(glm::length(d) - 1) < 1e-5f && std::abs(std::acos(-d.z) - most) < 1e-4f && d.x > 0, "to the side: the edge of the cone");
+    expect(within_cone({0, 0, 3}, 12) == glm::vec3(0, 0, -1) && within_cone({NAN, 0, 0}, 12) == glm::vec3(0, 0, -1), "behind, or nonsense: ahead");
+
+    Controls c;
+    c.held.set('W'), c.held.set('A'), c.held.set(Controls::Space), c.held.set('Q');
+    c.buttons[1] = true;
+    const ShipInput in = input_from(c, {0, 0, -1});
+    expect(in.thrust == glm::vec3(-1, 0, 1) && in.turn.z == 1 && in.assist_off && in.gun && !in.laser && !in.boost, "keys mean what the first picture says");
+}
+
+void following()
+{
+    ChaseCamera c;
+    const glm::dvec3 ship = {1e9, 5, -3};
+    chase_begin(c, ship, {1, 0, 0, 0}, false);
+    expect(glm::distance(c.place, ship + glm::dvec3(0, 8.5, 34)) < 1e-3, "behind and above");
+    const glm::dquat turned = glm::angleAxis(1.0, glm::dvec3(0, 1, 0));
+    chase_step(c, ship, turned, false, false, 0.05f);
+    const double after_a_moment = glm::angle(glm::inverse(c.facing) * turned);
+    expect(after_a_moment > 0.4 && after_a_moment < 0.95, "it turns after the ship, late");
+    for (int i = 0; i < 100; ++i) chase_step(c, ship, turned, false, false, 0.02f);
+    expect(glm::angle(glm::inverse(c.facing) * turned) < 1e-3, "and gets there");
+    // Alike at any number of pictures a second.
+    ChaseCamera slow = c, fast = c;
+    for (int i = 0; i < 6; ++i) chase_step(slow, ship, {1, 0, 0, 0}, true, false, 1 / 30.0f);
+    for (int i = 0; i < 36; ++i) chase_step(fast, ship, {1, 0, 0, 0}, true, false, 1 / 180.0f);
+    expect(glm::angle(glm::inverse(slow.facing) * fast.facing) < 1e-5 && std::abs(slow.fov_y - fast.fov_y) < 1e-3f && slow.fov_y > 62, "whatever the frame rate");
+}
+
+void marks()
+{
+    const glm::vec2 size = {1920, 1080};
+    for (const float roll : {0.0f, 180.0f, 90.0f}) {
+        const glm::mat4 rolled = glm::rotate(glm::mat4(1), glm::radians(-roll), glm::vec3(0, 0, 1));
+        const glm::mat4 vp = camera_projection(60, 16 / 9.0f) * rolled;
+        const auto on_screen = [&](glm::vec2 d) {       // what is there in the world, as one sees it after the roll; y down
+            const glm::vec4 v = rolled * glm::vec4(d, 0, 0);
+            return glm::normalize(glm::vec2(v.x, -v.y));
+        };
+        const EdgeMark ahead = edge_mark(vp, {0, 0, -100}, size), up = edge_mark(vp, {0, 10, -100}, size);
+        expect(ahead.inside && glm::distance(ahead.at, size * 0.5f) < 0.01f, "straight ahead: the middle");
+        expect(up.inside && glm::dot(glm::normalize(up.at - size * 0.5f), on_screen({0, 1})) > 0.999f, "a little above: a little above");
+        for (const glm::vec3 place : {glm::vec3(100, 0, -5), glm::vec3(100, 0, 60), glm::vec3(3, 0, 60), glm::vec3(0, -50, 20)}) {
+            const EdgeMark m = edge_mark(vp, place, size);
+            expect(!m.inside && glm::dot(m.towards, on_screen(glm::vec2(place))) > 0.999f, "beside and behind: the way one has to turn");
+            const glm::vec2 off = glm::abs(m.at - size * 0.5f), edge = size * 0.5f - 0.06f * size.y;
+            expect(off.x < edge.x + 0.1f && off.y < edge.y + 0.1f && (off.x > edge.x - 0.1f || off.y > edge.y - 0.1f), "on the edge");
+        }
+        const EdgeMark behind = edge_mark(vp, {0, 0, 50}, size);
+        expect(!behind.inside && std::isfinite(behind.at.x) && std::isfinite(behind.at.y), "exactly behind: somewhere on the edge");
+    }
+}
+
+}   // namespace
+
+int main()
+{
+    steering();
+    following();
+    marks();
+    if (g_failures == 0) std::printf("hands, eyes and marks agree\n");
+    return g_failures ? 1 : 0;
+}

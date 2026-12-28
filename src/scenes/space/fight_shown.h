@@ -1,0 +1,76 @@
+// What of a fight is seen and heard: turns the state of the world and the list of what happened (game/sim/world.h) into things that move, lamps, effects and sounds. It never
+// writes back.
+#pragma once
+
+#include "base/sound.h"
+#include "game/fight.h"
+#include "scenes/model/stage.h"
+
+#include <map>
+#include <set>
+#include <vector>
+
+// Rows of StageWish::runs, in this order.
+enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun };
+std::vector<ThingsScript::Run> fight_runs();
+
+struct FightView {
+    const World& before;            // one step before `now`
+    const World& now;
+    double part;                    // the picture is this share of a step after `before`
+    glm::dvec3 origin;              // the middle that the picture counts from
+    uint32_t player;                // his ship
+    bool first_person;              // then it is not seen
+    float dt;                       // seconds since the last picture
+    glm::dvec3 eye;
+};
+
+class FightShown {
+public:
+    void begin(Stage& stage, Sounds& sounds, const Fight& fight, const glm::dvec3& origin);      // also for another round: whatever is there of the last one goes
+    void happened(Stage& stage, Sounds& sounds, const std::vector<Event>& events, const FightView& view);
+    void show(Stage& stage, Sounds& sounds, const FightView& view);
+    float hurt = 0;                 // 1 when something hits the player, fading; and when something bursts close by
+    float shakes = 0;               // to be taken by whoever holds the camera
+
+private:
+    struct Beam {
+        uint32_t ship;
+        uint8_t side;
+        glm::dvec3 at;
+        bool hits;
+    };
+    struct Struck {                 // a shield that glows where it was hit
+        uint32_t ship;
+        glm::vec3 from;             // direction in the ship's own frame
+        float light, left;
+    };
+    struct Burst {                  // a light that goes out
+        glm::dvec3 at;
+        glm::vec3 light;
+        float left, life, radius;
+    };
+    struct Late {                   // what bursts a little after the rest
+        glm::dvec3 at, speed;
+        float in, size;
+    };
+    void explode(Stage& stage, const glm::dvec3& at, const glm::dvec3& speed, float size, const FightView& view);
+    void sparks(Stage& stage, const glm::dvec3& at, const glm::dvec3& speed, glm::vec3 light, int count, float fast, const FightView& view);
+    void lamps(Stage& stage, const FightView& view, std::vector<FreeLamp> wanted);
+    glm::vec3 any_way();
+
+    std::map<uint32_t, Handle> ships_, pieces_, missiles_;
+    std::vector<Handle> rocks_;
+    Handle station_;
+    std::vector<Handle> lamps_;
+    std::vector<Beam> beams_;
+    std::vector<Struck> struck_;
+    std::vector<Burst> bursts_;
+    std::vector<Late> late_;
+    std::map<uint32_t, float> smoke_;   // of whoever trails some: seconds until the next puff
+    std::map<uint32_t, Handle> engines_;
+    std::map<uint32_t, float> guns_;    // seconds until the sound of a gun is heard again
+    std::map<uint32_t, Handle> hums_;   // of lasers
+    Handle boost_;
+    uint64_t chance_ = 77;              // for looks alone
+};

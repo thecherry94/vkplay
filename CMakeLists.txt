@@ -91,7 +91,13 @@ FetchContent_Declare(ufbx
     GIT_SHALLOW ON
     SOURCE_SUBDIR does-not-exist)
 
-FetchContent_MakeAvailable(volk glfw glm VulkanMemoryAllocator stb imgui cgltf mikktspace bc7enc ufbx)
+# miniaudio: opens the loudspeakers, on every system, in one C file. Public domain or MIT-0. This is 0.11.26.
+FetchContent_Declare(miniaudio
+    GIT_REPOSITORY https://github.com/mackron/miniaudio.git
+    GIT_TAG 877ea4a7c2601c7b0f2a44e83dfac42e6470fea6
+    SOURCE_SUBDIR does-not-exist)
+
+FetchContent_MakeAvailable(volk glfw glm VulkanMemoryAllocator stb imgui cgltf mikktspace bc7enc ufbx miniaudio)
 
 target_link_libraries(volk PUBLIC Vulkan::Headers)
 
@@ -111,6 +117,13 @@ add_subdirectory(cmake/bc7enc)
 
 add_library(ufbx STATIC ${ufbx_SOURCE_DIR}/ufbx.c)
 target_include_directories(ufbx SYSTEM PUBLIC ${ufbx_SOURCE_DIR})
+
+# Only what opens a device; mixing is done in base/sound.cpp. It looks for the system's own sound libraries when it runs, and needs none to be built.
+add_library(miniaudio STATIC ${miniaudio_SOURCE_DIR}/miniaudio.c)
+target_include_directories(miniaudio SYSTEM PUBLIC ${miniaudio_SOURCE_DIR})
+target_compile_definitions(miniaudio PUBLIC MA_NO_DECODING MA_NO_ENCODING MA_NO_GENERATION MA_NO_RESOURCE_MANAGER MA_NO_NODE_GRAPH MA_NO_ENGINE)
+find_package(Threads REQUIRED)
+target_link_libraries(miniaudio PUBLIC Threads::Threads ${CMAKE_DL_LIBS})
 
 # Dear ImGui with its GLFW and Vulkan backends. The Vulkan backend takes its
 # functions from volk, like the rest of the program.

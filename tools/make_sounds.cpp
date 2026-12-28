@@ -1,0 +1,185 @@
+// Computes the sounds of the fight in space: assets/sounds/*.wav, 16 bits, one channel, 32000 a second.
+//   make_sounds <folder>
+// Made of noise through filters, and of tones that glide. What bursts has a hard beginning, a deep body and a long tail; what runs on is a loop whose end meets its beginning.
+#include "game/sim/world.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace {
+
+constexpr double kRate = 32000, kPi = 3.14159265358979323846;
+using Wave = std::vector<double>;
+
+struct Noise {
+    uint64_t state;
+    double operator()() { return 2 * chance_share(state) - 1; }
+};
+// A filter of second order that lets pass what is around a frequency, or below it.
+struct Filter {
+    double low = 0, band = 0;
+    double step(double in, double hertz, double narrow, bool deep)      // Chamberlin's, twice per sample, so it stays calm up to 8 kHz
+    {
+        const double f = 2 * std::sin(kPi * std::min(hertz, 7800.0) / (2 * kRate)), q = 1 / narrow;
+        double high = 0;
+        for (int i = 0; i < 2; ++i) low += f * band, high = in - low - q * band, band += f * high;
+        return deep ? low : band * q;
+    }
+};
+Wave made(double seconds, const std::function<double(double)>& at)
+{
+    Wave w(static_cast<size_t>(seconds * kRate));
+    for (size_t i = 0; i < w.size(); ++i) w[i] = at(static_cast<double>(i) / kRate);
+    return w;
+}
+double glide(double from, double to, double x) { return from * std::pow(to / from, std::clamp(x, 0.0, 1.0)); }
+double soft(double x) { return std::tanh(x); }
+void add(Wave& to, const Wave& w, double loud, double after = 0)
+{
+    const auto first = static_cast<size_t>(after * kRate);
+    to.resize(std::max(to.size(), first + w.size()));
+    for (size_t i = 0; i < w.size(); ++i) to[first + i] += loud * w[i];
+}
+
+Wave explosion(double seconds, double deep, uint64_t seed)
+{
+    Noise noise{seed};
+    Filter body, crack, air;
+    double phase = 0;
+    return made(seconds, [&](double t) {
+        const double n = noise(), x = t / seconds;
+        phase += glide(deep * 2.2, deep * 0.55, t / 0.5) / kRate;
+        const double thump = std::sin(2 * kPi * phase) * std::exp(-t * 5.5 / seconds);
+        const double rumble = body.step(n, glide(900, 70, x * 1.6), 0.8, true) * std::exp(-t * 4.2 / seconds) * (1 + 0.35 * std::sin(2 * kPi * 7 * t + 3 * std::sin(5 * t)));
+        const double snap = crack.step(n, 2600, 0.7, false) * std::exp(-t * 45);
+        const double hiss = air.step(n, 1500, 0.6, false) * std::exp(-t * 7 / seconds) * 0.12;
+        return soft(1.6 * thump + 2.6 * rumble + 1.5 * snap + hiss) * std::min(1.0, t * 900) * (1 - x);
+    });
+}
+// Runs on for ever: its last part is blended into its beginning.
+Wave loop(double seconds, const std::function<double(double)>& at)
+{
+    constexpr double over = 0.25;
+    Wave w = made(seconds + over, at);
+    const auto n = static_cast<size_t>(seconds * kRate), m = static_cast<size_t>(over * kRate);
+    for (size_t i = 0; i < m; ++i) {
+        const double x = static_cast<double>(i) / static_cast<double>(m);
+        w[i] = w[i] * std::sqrt(x) + w[n + i] * std::sqrt(1 - x);
+    }
+    w.resize(n);
+    return w;
+}
+
+bool write(const std::filesystem::path& folder, const std::string& name, Wave w, double loud)
+{
+    double most = 1e-9;
+    for (const double v : w) most = std::max(most, std::abs(v));
+    std::ofstream out(folder / (name + ".wav"), std::ios::binary);
+    const auto put = [&](uint32_t n, int bytes) { for (int i = 0; i < bytes; ++i) out.put(static_cast<char>(n >> (8 * i) & 255)); };
+    const auto size = static_cast<uint32_t>(w.size() * 2), rate = static_cast<uint32_t>(kRate);
+    out << "RIFF", put(36 + size, 4), out << "WAVEfmt ", put(16, 4), put(1, 2), put(1, 2), put(rate, 4), put(rate * 2, 4), put(2, 2), put(16, 2), out << "data", put(size, 4);
+    for (const double v : w) put(static_cast<uint16_t>(static_cast<int16_t>(std::lround(v / most * loud * 32000))), 2);
+    return out.good();
+}
+
+}   // namespace
+
+int main(int argc, char** argv)
+{
+    if (argc != 2) return std::printf("make_sounds <folder>\n"), 2;
+    const std::filesystem::path to = argv[1];
+    bool ok = true;
+
+    Wave boom = explosion(3.4, 52, 11);
+    add(boom, explosion(1.6, 80, 12), 0.45, 0.16), add(boom, explosion(1.2, 95, 13), 0.3, 0.42);
+    ok &= write(to, "explosion", boom, 0.98);
+    ok &= write(to, "burst", explosion(1.3, 85, 14), 0.9);
+
+    {   // A short hard knock and the ring of a barrel.
+        Noise n{21};
+        Filter a, b;
+        double phase = 0;
+        ok &= write(to, "gun", made(0.22, [&](double t) {
+            phase += glide(240, 62, t / 0.07) / kRate;
+            const double v = n();
+            return soft(2.2 * std::sin(2 * kPi * phase) * std::exp(-t * 28) + 2.4 * a.step(v, 1900, 0.8, false) * std::exp(-t * 60) + 1.3 * b.step(v, 500, 1.0, true) * std::exp(-t * 24)) * std::min(1.0, t * 3000);
+        }), 0.8);
+    }
+    {   // A tone that beats, with a rough edge: a loop.
+        Noise n{31};
+        Filter f;
+        ok &= write(to, "laser", loop(1.0, [&](double t) {
+            const double hum = std::sin(2 * kPi * 220 * t) + 0.6 * std::sin(2 * kPi * 223 * t) + 0.45 * std::sin(2 * kPi * 440 * t + 0.6 * std::sin(2 * kPi * 31 * t)) + 0.25 * std::sin(2 * kPi * 1320 * t + 1.5 * std::sin(2 * kPi * 62 * t));
+            return soft(0.9 * hum) + 0.5 * f.step(n(), 3200, 1.4, false);
+        }), 0.55);
+    }
+    {
+        Noise n{41};
+        Filter f, g;
+        ok &= write(to, "missile", made(1.5, [&](double t) {
+            const double v = n(), rises = std::min(1.0, t * 22);
+            return soft(2.4 * f.step(v, glide(700, 2300, t / 0.35) * (t < 0.35 ? 1 : std::exp(-(t - 0.35) * 0.9)), 1.2, false) + 1.6 * g.step(v, 160, 0.9, true)) * rises * std::exp(-t * 2.4) * (1 - t / 1.5);
+        }), 0.85);
+    }
+    {   // A shield takes a hit: a bell of glass and water.
+        Noise n{51};
+        Filter f;
+        ok &= write(to, "shield", made(0.38, [&](double t) {
+            const double wobble = 1 + 0.02 * std::sin(2 * kPi * 38 * t);
+            double v = 0;
+            for (const auto& [hertz, loud] : {std::pair(410.0, 1.0), std::pair(637.0, 0.7), std::pair(1013.0, 0.45), std::pair(1571.0, 0.3)}) v += loud * std::sin(2 * kPi * hertz * wobble * t) * std::exp(-t * hertz / 45);
+            return (v + 1.2 * f.step(n(), 2100, 0.8, false) * std::exp(-t * 40)) * std::min(1.0, t * 1500) * (1 - t / 0.38);
+        }), 0.6);
+        double phase = 0;
+        ok &= write(to, "shield_down", made(0.9, [&](double t) {
+            phase += glide(900, 70, t / 0.75) / kRate;
+            return soft(1.8 * std::sin(2 * kPi * phase) + 0.9 * std::sin(6 * kPi * phase) + 1.4 * f.step(n(), glide(4000, 200, t / 0.7), 0.9, false)) * std::min(1.0, t * 800) * std::exp(-t * 2.2) * (1 - t / 0.9);
+        }), 0.85);
+        phase = 0;
+        ok &= write(to, "shield_back", made(0.8, [&](double t) {
+            phase += glide(180, 620, t / 0.6) / kRate;
+            return (std::sin(2 * kPi * phase) + 0.4 * std::sin(4 * kPi * phase)) * std::min(1.0, t * 12) * (1 - t / 0.8);
+        }), 0.45);
+    }
+    {   // Metal that is torn.
+        Noise n{61};
+        Filter f, g;
+        ok &= write(to, "hull", made(0.5, [&](double t) {
+            const double v = n();
+            double ring = 0;
+            for (const auto& [hertz, loud] : {std::pair(173.0, 1.0), std::pair(311.0, 0.8), std::pair(547.0, 0.6), std::pair(863.0, 0.5), std::pair(1409.0, 0.3)}) ring += loud * std::sin(2 * kPi * hertz * t + 0.4 * std::sin(2 * kPi * 23 * t)) * std::exp(-t * (9 + hertz / 90));
+            return soft(1.3 * ring + 2.4 * f.step(v, 1200, 0.8, false) * std::exp(-t * 32) + 2 * g.step(v, 220, 0.9, true) * std::exp(-t * 14)) * std::min(1.0, t * 2500) * (1 - t / 0.5);
+        }), 0.9);
+    }
+    {
+        Noise n{71};
+        Filter f, g;
+        ok &= write(to, "engine", loop(2.0, [&](double t) {
+            const double v = n(), tone = std::sin(2 * kPi * 58 * t) + 0.55 * std::sin(2 * kPi * 87 * t + 0.5 * std::sin(2 * kPi * 4 * t)) + 0.3 * std::sin(2 * kPi * 116 * t + 0.8);
+            return soft(0.75 * tone + 2.2 * f.step(v, 210, 0.9, true)) + 0.35 * g.step(v, 900, 0.7, false);
+        }), 0.6);
+        Filter h, k;
+        ok &= write(to, "boost", loop(1.5, [&](double t) { const double v = n(); return soft(2.6 * h.step(v, 420, 0.9, true) + 0.7 * std::sin(2 * kPi * 46 * t)) + 0.8 * k.step(v, 1700, 0.8, false); }), 0.7);
+    }
+    {
+        Noise n{81};
+        Filter f;
+        ok &= write(to, "flare", made(0.7, [&](double t) { return f.step(n(), glide(3600, 900, t / 0.6), 1.0, false) * std::min(1.0, t * 300) * std::exp(-t * 5) * (1 - t / 0.7); }), 0.6);
+        // Somebody falls out of the void: it comes up to a point, bangs, and rolls away.
+        Filter g;
+        double phase = 0;
+        Wave w = made(0.45, [&](double t) {
+            phase += glide(60, 900, t / 0.45) / kRate;
+            return (std::sin(2 * kPi * phase) + 1.5 * g.step(n(), glide(200, 5000, t / 0.45), 1.5, false)) * std::pow(t / 0.45, 2.2);
+        });
+        add(w, explosion(2.2, 60, 15), 1.3, 0.44);
+        ok &= write(to, "arrival", w, 0.85);
+    }
+    return ok ? 0 : 1;
+}

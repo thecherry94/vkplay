@@ -1,0 +1,49 @@
+// What a pilot reads: thin lines over the picture, no windows. The scene fills in the facts, hud_draw only draws them.
+#pragma once
+
+#include <glm/glm.hpp>
+
+#include <string>
+#include <vector>
+
+struct ImDrawList;
+
+// Where the mark for a thing belongs. x and y in the units of `size`.
+struct EdgeMark {
+    glm::vec2 at = {};
+    bool inside = false;        // it is in the picture, and that is where; otherwise this is the point of the edge that lies in its direction
+    glm::vec2 towards = {};     // on the screen, y down, of length 1, from the middle to it
+};
+// view_proj: of the camera, with y down as Vulkan has it. margin: how far the edge lies from that of the picture, as a share of its height.
+EdgeMark edge_mark(const glm::mat4& view_proj, glm::vec3 place, glm::vec2 size, float margin = 0.06f);
+
+struct HudFacts {
+    glm::mat4 view = glm::mat4(1);          // of the camera
+    float fov_y = 60;
+    bool alive = false, first_person = false;
+    glm::vec3 aim = {};                     // a place on the line on which the weapons shoot
+    glm::vec2 pointer = {};                 // as in Controls
+    bool drifting = false, boosting = false, overheated = false;
+    float speed = 0, throttle = 0, shield = 0, hull = 0, heat = 0;      // m/s; the others are shares
+    uint32_t missiles = 0, flares = 0;
+    float hurt = 0;                         // 1: something has just hit us, going down to 0
+    bool missile_comes = false;
+
+    struct Other {
+        glm::vec3 place = {};
+        float metres = 0, shield = 0, hull = 0, half_long = 9;
+        bool ours = false, target = false, heavy = false;
+    };
+    std::vector<Other> others;
+    bool has_lead = false;
+    glm::vec3 lead = {};                    // where to aim the gun at the target
+    float lock = 0;                         // 0 to 1: how far the missile's aim has come
+
+    int wave = 0, waves = 0, enemies = 0;
+    float next_wave = 0;                    // seconds; 0: one is here
+    float outside = 0;                      // seconds that one has been too far away
+    float outside_most = 20;
+    enum class End : uint8_t { None, Won, Lost } end = End::None;
+    float since_begin = 0;                  // seconds: at first it tells the keys
+};
+void hud_draw(const HudFacts& facts, ImDrawList& list, glm::vec2 size);

@@ -1,0 +1,179 @@
+#include "scenes/space/hud.h"
+
+#include "base/camera.h"
+
+#include <imgui.h>
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+
+// book-begin: edge-mark
+EdgeMark edge_mark(const glm::mat4& view_proj, glm::vec3 place, glm::vec2 size, float margin)
+{
+    const glm::vec4 clip = view_proj * glm::vec4(place, 1);
+    const glm::vec2 half = size * 0.5f, edge = half - glm::vec2(margin * size.y);
+    // Before the division by w: this way it points to the right side also for what lies behind.
+    glm::vec2 towards = glm::vec2(clip) * half;
+    const float length = glm::length(towards);
+    towards = length > 1e-6f ? towards / length : glm::vec2(0, 1);
+    if (clip.w > 1e-4f) {
+        const glm::vec2 at = glm::vec2(clip) / clip.w * half;
+        if (std::abs(at.x) <= edge.x && std::abs(at.y) <= edge.y) return {half + at, true, towards};
+    }
+    const float reach = std::min(edge.x / std::max(std::abs(towards.x), 1e-6f), edge.y / std::max(std::abs(towards.y), 1e-6f));
+    return {half + towards * reach, false, towards};
+}
+// book-end: edge-mark
+
+namespace {
+
+constexpr ImU32 kPlain = IM_COL32(190, 225, 255, 220), kDim = IM_COL32(150, 190, 225, 110), kBack = IM_COL32(20, 34, 48, 130);
+constexpr ImU32 kOurs = IM_COL32(90, 190, 255, 220), kTheirs = IM_COL32(255, 120, 60, 235), kWarn = IM_COL32(255, 70, 50, 255), kGood = IM_COL32(120, 255, 170, 235);
+ImU32 faded(ImU32 colour, float share)
+{
+    const auto alpha = static_cast<ImU32>(static_cast<float>(colour >> IM_COL32_A_SHIFT) * std::clamp(share, 0.0f, 1.0f));
+    return (colour & ~IM_COL32_A_MASK) | alpha << IM_COL32_A_SHIFT;
+}
+
+// Everything in shares of the picture's height, so it reads alike at 1080 and at 1440 lines.
+struct Pen {
+    ImDrawList& list;
+    glm::vec2 size;
+    glm::mat4 view_proj;
+    float unit(float share) const { return share * size.y; }
+    ImVec2 at(glm::vec2 p) const { return {p.x, p.y}; }
+    float thin() const { return std::max(1.0f, unit(0.0014f)); }
+
+    void line(glm::vec2 a, glm::vec2 b, ImU32 c, float thick = 1) { list.AddLine(at(a), at(b), c, thick * thin()); }
+    void ring(glm::vec2 m, float r, ImU32 c, float thick = 1) { list.AddCircle(at(m), r, c, 0, thick * thin()); }
+    void text(glm::vec2 m, float high, ImU32 c, const std::string& words, float align = 0.5f)
+    {
+        ImFont* font = ImGui::GetFont();
+        const float pixels = unit(high);
+        const ImVec2 wide = font->CalcTextSizeA(pixels, 1e9f, 0, words.c_str());
+        const ImVec2 to = {m.x - wide.x * align, m.y - wide.y * 0.5f};
+        list.AddText(font, pixels, {to.x + thin(), to.y + thin()}, faded(IM_COL32(0, 0, 0, 200), static_cast<float>(c >> IM_COL32_A_SHIFT) / 255), words.c_str());
+        list.AddText(font, pixels, to, c, words.c_str());
+    }
+    void bar(glm::vec2 from, glm::vec2 wide, float share, ImU32 c)
+    {
+        list.AddRectFilled(at(from), at(from + wide), kBack);
+        list.AddRectFilled(at(from), at(from + glm::vec2(wide.x * std::clamp(share, 0.0f, 1.0f), wide.y)), c);
+        list.AddRect(at(from), at(from + wide), faded(c, 0.5f), 0, 0, thin());
+    }
+    void corners(glm::vec2 m, float r, ImU32 c, float thick = 1)
+    {
+        const float l = r * 0.45f;
+        for (const glm::vec2 s : {glm::vec2(-1, -1), glm::vec2(1, -1), glm::vec2(1, 1), glm::vec2(-1, 1)}) {
+            line(m + s * r, m + s * r - glm::vec2(s.x * l, 0), c, thick);
+            line(m + s * r, m + s * r - glm::vec2(0, s.y * l), c, thick);
+        }
+    }
+};
+
+void others(const HudFacts& f, Pen& pen)
+{
+    for (const HudFacts::Other& o : f.others) {
+        const ImU32 colour = o.ours ? kOurs : kTheirs;
+        const EdgeMark mark = edge_mark(pen.view_proj, o.place, pen.size);
+        if (!mark.inside) {                                     // an arrow at the edge
+            if (o.ours) continue;
+            const glm::vec2 side = {-mark.towards.y, mark.towards.x};
+            const float r = pen.unit(o.target ? 0.020f : 0.014f), near = 1 - std::clamp(o.metres / 8000, 0.0f, 0.75f);
+            const glm::vec2 tip = mark.at + mark.towards * r;
+            pen.list.AddTriangleFilled(pen.at(tip), pen.at(mark.at + side * r * 0.7f - mark.towards * r * 0.3f), pen.at(mark.at - side * r * 0.7f - mark.towards * r * 0.3f), faded(colour, near));
+            if (o.target) pen.text(mark.at - mark.towards * pen.unit(0.032f), 0.017f, colour, std::format("{:.1f} km", o.metres / 1000));
+            continue;
+        }
+        const glm::vec4 clip = pen.view_proj * glm::vec4(o.place, 1);
+        const float seen = o.half_long * std::abs(pen.view_proj[1][1]) / std::max(clip.w, 1.0f) * pen.size.y * 0.7f;
+        const float r = std::clamp(seen, pen.unit(0.010f), pen.unit(0.12f));
+        if (o.ours) {
+            pen.ring(mark.at, pen.unit(0.006f), faded(colour, 0.7f));
+            continue;
+        }
+        pen.corners(mark.at, r, faded(colour, o.target ? 1.0f : 0.55f), o.target ? 2.0f : 1.0f);
+        if (!o.target) continue;
+        const float wide = std::max(2 * r, pen.unit(0.06f));
+        const glm::vec2 below = mark.at + glm::vec2(-wide / 2, r + pen.unit(0.008f));
+        pen.bar(below, {wide, pen.unit(0.005f)}, o.shield, kOurs);
+        pen.bar(below + glm::vec2(0, pen.unit(0.008f)), {wide, pen.unit(0.005f)}, o.hull, kTheirs);
+        pen.text(mark.at - glm::vec2(0, r + pen.unit(0.015f)), 0.018f, colour, o.metres < 1000 ? std::format("{}{:.0f} m", o.heavy ? "heavy  " : "", o.metres) : std::format("{}{:.1f} km", o.heavy ? "heavy  " : "", o.metres / 1000));
+        if (f.lock > 0) {                                       // it closes in
+            const bool ready = f.lock >= 1;
+            pen.corners(mark.at, r * (1.25f + 1.5f * (1 - std::min(f.lock, 1.0f))), ready ? kWarn : kPlain, ready ? 2.5f : 1.5f);
+            if (ready) pen.text(mark.at + glm::vec2(0, r + pen.unit(0.038f)), 0.018f, kWarn, "MISSILE READY");
+        }
+    }
+    if (f.has_lead) {
+        const EdgeMark lead = edge_mark(pen.view_proj, f.lead, pen.size, 0);
+        if (lead.inside) {
+            pen.ring(lead.at, pen.unit(0.011f), kGood, 1.6f);
+            pen.list.AddCircleFilled(pen.at(lead.at), pen.unit(0.0022f), kGood);
+        }
+    }
+}
+
+void own_ship(const HudFacts& f, Pen& pen)
+{
+    const glm::vec2 middle = pen.size * 0.5f, pointer = middle + glm::vec2(f.pointer.x, -f.pointer.y) * middle.y;
+    // Where the ship will turn to, and where its weapons shoot.
+    pen.line(middle + (pointer - middle) * 0.12f, middle + (pointer - middle) * 0.9f, faded(kDim, 0.45f));
+    pen.ring(pointer, pen.unit(0.007f), kPlain, 1.3f);
+    const EdgeMark aim = edge_mark(pen.view_proj, f.aim, pen.size, 0);
+    const float r = pen.unit(0.016f);
+    const ImU32 cross = f.overheated ? kWarn : kPlain;
+    for (const glm::vec2 d : {glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1)}) pen.line(aim.at + d * r * 0.45f, aim.at + d * r, cross, 1.6f);
+    pen.list.AddCircleFilled(pen.at(aim.at), pen.unit(0.0016f), cross);
+    if (f.heat > 0.02f) {                                       // a bow beside it
+        const float from = 2.4f, to = from + 1.5f * f.heat;
+        pen.list.PathArcTo(pen.at(aim.at), r * 1.5f, from, to, 16);
+        pen.list.PathStroke(f.heat > 0.8f || f.overheated ? kWarn : kTheirs, 0, 2.5f * pen.thin());
+    }
+
+    const float wide = pen.unit(0.24f), high = pen.unit(0.011f), left = middle.x - wide / 2, low = pen.size.y - pen.unit(0.075f);
+    pen.bar({left, low}, {wide, high}, f.shield, kOurs);
+    pen.bar({left, low + pen.unit(0.018f)}, {wide, high}, f.hull, f.hull < 0.34f ? kWarn : kGood);
+    pen.text({left - pen.unit(0.008f), low + high / 2}, 0.016f, kPlain, "shield", 1);
+    pen.text({left - pen.unit(0.008f), low + pen.unit(0.018f) + high / 2}, 0.016f, kPlain, "hull", 1);
+    pen.text({middle.x, low - pen.unit(0.020f)}, 0.024f, kPlain, std::format("{:.0f} m/s", f.speed));
+    if (f.drifting) pen.text({middle.x, low - pen.unit(0.046f)}, 0.018f, kGood, "DRIFTING");
+    else if (f.boosting) pen.text({middle.x, low - pen.unit(0.046f)}, 0.018f, kTheirs, "BOOST");
+    pen.text({left + wide + pen.unit(0.012f), low + high / 2}, 0.017f, f.missiles ? kPlain : kDim, std::format("missiles {}", f.missiles), 0);
+    pen.text({left + wide + pen.unit(0.012f), low + pen.unit(0.018f) + high / 2}, 0.017f, f.flares ? kPlain : kDim, std::format("flares {}", f.flares), 0);
+
+    if (f.hurt > 0) {                                           // the edges of the picture turn red
+        const ImU32 red = faded(IM_COL32(255, 40, 20, 110), f.hurt), none = IM_COL32(255, 40, 20, 0);
+        const float deep = pen.unit(0.16f), x = pen.size.x, y = pen.size.y;
+        pen.list.AddRectFilledMultiColor({0, 0}, {deep, y}, red, none, none, red);
+        pen.list.AddRectFilledMultiColor({x - deep, 0}, {x, y}, none, red, red, none);
+    }
+    if (f.missile_comes) pen.text({middle.x, middle.y + pen.unit(0.16f)}, 0.030f, kWarn, "MISSILE!  C: flare, or turn hard with boost");
+}
+
+}   // namespace
+
+void hud_draw(const HudFacts& f, ImDrawList& list, glm::vec2 size)
+{
+    if (!(size.x > 0 && size.y > 0)) return;
+    Pen pen{list, size, camera_projection(f.fov_y, size.x / size.y) * f.view};
+    const glm::vec2 middle = size * 0.5f;
+    others(f, pen);
+    if (f.alive) own_ship(f, pen);
+
+    const std::string wave = f.end != HudFacts::End::None ? "" : f.enemies > 0 ? std::format("wave {} of {}    {} {}", f.wave, f.waves, f.enemies, f.enemies == 1 ? "enemy" : "enemies")
+                             : f.wave < f.waves ? std::format("wave {} of {} in {:.0f}", f.wave + 1, f.waves, std::ceil(f.next_wave)) : "";
+    if (!wave.empty()) pen.text({middle.x, pen.unit(0.035f)}, 0.024f, kPlain, wave);
+    if (f.outside > 0 && f.end == HudFacts::End::None) pen.text({middle.x, middle.y - pen.unit(0.20f)}, 0.034f, kWarn, std::format("TOO FAR AWAY   turn back: {:.0f}", std::max(f.outside_most - f.outside, 0.0f)));
+    if (f.end != HudFacts::End::None) {
+        const bool won = f.end == HudFacts::End::Won;
+        pen.text({middle.x, middle.y - pen.unit(0.16f)}, 0.075f, won ? kGood : kWarn, won ? "WON" : "LOST");
+        pen.text({middle.x, middle.y - pen.unit(0.095f)}, 0.028f, kPlain, "Enter: another round");
+    } else if (f.since_begin < 14) {
+        const float share = std::min(1.0f, 14 - f.since_begin);
+        const char* const keys[] = {"mouse: turn and aim        left button: laser        right button: gun", "W S: speed        A D: sideways        Q E: roll        Shift: boost",
+                                    "hold Space: drift and turn freely", "R: missile        C: flare        T: next target        V: view"};
+        for (int i = 0; i < 4; ++i) pen.text({middle.x, middle.y + pen.unit(0.20f + 0.030f * static_cast<float>(i))}, 0.021f, faded(kPlain, share), keys[i]);
+    }
+}
