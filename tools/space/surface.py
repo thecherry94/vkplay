@@ -41,7 +41,7 @@ def hang_together(keys):
     return groups(t[1:][same], t[:-1][same], len(keys))
 
 
-def charts(ship, size, log, smallest=0.006):
+def charts(ship, size, log, smallest=0.010):
     a = ship.a
     a["uv"] = np.zeros((len(a["stuff"]), 3, 2))
     a["plate"], a["island"] = np.zeros(len(a["stuff"]), int), np.zeros(len(a["stuff"]), int)
@@ -73,7 +73,7 @@ def charts(ship, size, log, smallest=0.006):
         np.minimum.at(low, np.repeat(island, 3), corner), np.maximum.at(high, np.repeat(island, 3), corner)
         whole = np.bincount(island, face[which])
         scale = np.sqrt(whole / np.maximum(np.bincount(island, np.abs(np.cross(uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0])) / 2), 1e-12))
-        small = (whole < smallest) | (whole / np.maximum((high - low).max(axis=1) * scale, 1e-6) < 0.028)          # splinters, and walls as thin as a finger
+        small = (whole < smallest) | (whole / np.maximum((high - low).max(axis=1) * scale, 1e-6) < 0.034)          # splinters, and walls as thin as a finger
         if again and small.any():
             gone = np.flatnonzero(which)[small[island]]
             a["tile"][gone] = True
@@ -92,13 +92,24 @@ def charts(ship, size, log, smallest=0.006):
         bpy.ops.object.mode_set(mode="EDIT")
         bpy.ops.mesh.select_all(action="SELECT")
         bpy.ops.uv.select_all(action="SELECT")
-        bpy.ops.uv.pack_islands(udim_source="CLOSEST_UDIM", rotate=True, rotate_method="ANY", scale=True, margin_method="FRACTION", margin=2.2 / 2048, shape_method="CONCAVE")
+        best = 0
+        for turn, shape in (("ANY", "CONCAVE"), ("AXIS_ALIGNED", "CONCAVE"), ("ANY", "AABB"), ("AXIS_ALIGNED", "AABB")) if not again else ():       # the one that leaves the least empty
+            bpy.ops.uv.pack_islands(udim_source="CLOSEST_UDIM", rotate=True, rotate_method=turn, scale=True, margin_method="FRACTION", margin=1.9 / 2048, shape_method=shape)
+            bpy.ops.object.mode_set(mode="OBJECT")
+            now = np.zeros(k * 6, np.float32)
+            thing.data.uv_layers.active.uv.foreach_get("vector", now)
+            q = now.reshape(k, 3, 2)
+            filled = np.abs(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])).sum() / 2
+            if filled > best and q.min() > -0.001 and q.max() < 1.001:
+                best, chosen = filled, now
+            bpy.ops.object.mode_set(mode="EDIT")
         bpy.ops.object.mode_set(mode="OBJECT")
+        thing.data.uv_layers.active.uv.foreach_set("vector", chosen if best else uv.astype(np.float32).reshape(-1))
         uv = np.zeros(k * 6, np.float32)
         thing.data.uv_layers.active.uv.foreach_get("vector", uv)
         uv = uv.reshape(k, 3, 2).astype(float)
         if sheet == 1:                                                  # room for the strip of plain stuffs
-            uv = uv * (1 - STRIP - 0.002) + np.array((0, STRIP + 0.002))
+            uv = uv * np.array((1, 1 - STRIP - 0.002)) + np.array((0, STRIP + 0.002))
         a["uv"][which] = uv
         flat = np.abs(np.cross(uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0])) / 2
         dense = np.sqrt(np.bincount(island, flat) / np.maximum(true, 1e-12)) * size
@@ -417,7 +428,7 @@ class Drawing:
         def uneven(wide):
             coarse = c.random((rows.shape[0] // 60 + 2, k // wide + 2)).astype(np.float32)
             return np.asarray(Image.fromarray(coarse).resize((k, rows.shape[0]), Image.BICUBIC))
-        strong = np.clip(uneven(5) * 1.7 - 0.75, 0, 1) * np.clip(uneven(40) * 1.8 - 0.4, 0, 1)
+        strong = np.clip(uneven(5) * 1.9 - 0.65, 0, 1) * np.clip(uneven(40) * 1.9 - 0.3, 0, 1)
         hold = np.exp(-1 / (long * self.SCALE * (0.15 + 1.2 * uneven(3) ** 2)))
         out = np.zeros_like(rows)
         now = np.zeros(k, np.float32)

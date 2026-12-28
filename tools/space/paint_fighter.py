@@ -10,7 +10,7 @@ import surface
 from surface import BARE, DIRT, PLAIN, PRIMER, SOOT, Drawing, Texels, mix, noise, rivets, rough_noise, step
 from yard import PRIMITIVES, STRIP
 
-WHITE, BLUE, GRAPHITE, GREY, ORANGE = (0.50, 0.485, 0.435), (0.040, 0.098, 0.215), (0.050, 0.052, 0.057), (0.20, 0.205, 0.205), (0.55, 0.15, 0.018)
+WHITE, BLUE, GRAPHITE, GREY, ORANGE = (0.43, 0.415, 0.37), (0.030, 0.071, 0.150), (0.046, 0.048, 0.053), (0.165, 0.17, 0.17), (0.50, 0.125, 0.016)
 
 
 def both(points):
@@ -31,8 +31,12 @@ def drawings():
         body.area("top", "orange", [(s * 1.4, -1.45), (s * 3.3, -1.45), (s * 3.3, -1.36), (s * 1.4, -1.36)])
         body.area("top", "graphite", [(s * 0.0, 6.15), (s * 1.2, 6.15), (s * 1.2, 7.35), (s * 0.0, 7.35)])
         body.area("top", "bare", [(s * 0.0, 7.35), (s * 1.2, 7.35), (s * 1.2, 8.3), (s * 0.0, 8.3)])
-        body.area("top", "graphite", [(s * 1.88, -0.62), (s * 2.78, -0.62), (s * 2.78, 1.22), (s * 1.88, 1.22)], 0)
+        for x, z, w, l in ((2.75, 0.75, 0.40, 0.10), (2.30, 6.60, 0.9, 0.06), (0.70, 7.05, 0.34, 0.06), (0.86, -2.05, 0.26, 0.06), (0.0, 6.30, 0.22, 0.05), (0.80, 1.30, 0.40, 0.05), (0.80, 3.22, 0.40, 0.05)):
+            body.area("top", "vent", [(s * x - w / 2, z), (s * x + w / 2, z), (s * x + w / 2, z + l), (s * x - w / 2, z + l)])
+        wing.area("top", "vent", [(s * 3.55, 3.38), (s * 4.29, 3.38), (s * 4.29, 3.44), (s * 3.55, 3.44)])
     for view in ("right", "left"):
+        for z, y, h in ((-4.17, 0.36, 0.16), (-3.1, -0.44, 0.26), (-7.3, 0.10, 0.2), (-7.2, -0.40, 0.2)):
+            body.area(view, "vent", [(z, y - h / 2), (z + 0.05, y - h / 2), (z + 0.05, y + h / 2), (z, y + h / 2)])
         body.area(view, "graphite", [(-9.8, -1), (-8.30, -1), (-8.30, 1), (-9.8, 1)])
         body.area(view, "blue", [(-8.3, -0.12), (-6.35, 0.02), (-2.62, 0.18), (-2.62, 1.2), (-1.35, 1.2), (-1.35, -0.14), (-2.4, -0.14), (-6.35, -0.24), (-8.3, -0.31)])
         body.area(view, "orange", [(-1.35, -1.2), (-1.23, -1.2), (-1.23, 1.5), (-1.35, 1.5)])
@@ -53,7 +57,7 @@ def drawings():
             body.spot(view, "blue", (-4.1 + 0.11 * k, 0.12), 0.016)
         body.text(view, "ink", "K 4117 - 09", (4.75, 0.02), 0.075)
         body.text(view, "red", "HOT", (5.33, 0.35), 0.09)
-    body.text("top", "light", "TERN 31", (0.0, -2.0), 0.17)
+    body.text("top", "light", "TERN", (0.0, -1.62), 0.085)
     body.text("top", "ink", "HOIST", (0.0, 1.85), 0.045)
     body.text("top", "ink", "AIR LOCK OFF", (0.0, 2.42), 0.030)
     for s in (1, -1):
@@ -126,7 +130,8 @@ def drawings():
                     else:
                         d.line(view, "seam", [(s * p[0], p[2]), (s * q[0], q[2])], 0.02)
         for view in ("top", "bottom", "right", "left"):
-            d.smear(view, "seam", "streak", 7, 0.8)
+            d.smear(view, "seam", "streak", 7, 1.3)
+            d.smear(view, "vent", "smoke", 8, 2.2)
             chance = np.random.default_rng(31 + len(view))
             w, h = d.size(view)
             for _ in range(420):                                        # tiny strikes, scratches
@@ -140,7 +145,7 @@ def drawings():
     return body, wing, fin
 
 
-BURNT = [((0.40, 0.10, -7.55), 0.34, 0.9), ((0.42, -0.42, -7.45), 0.34, 0.9), ((3.6, -0.45, -6.5), 0.55, 0.9), ((3.6, -0.45, -3.2), 0.5, 0.45), ((7.02, -0.7, 6.3), 0.42, 0.9), ((0.0, 0.1, 8.1), 0.9, 0.9), ((2.3, -0.1, 7.1), 1.55, 0.75)]
+BURNT = [((0.40, 0.10, -7.55), 0.34, 0.9), ((0.42, -0.42, -7.45), 0.34, 0.9), ((3.6, -0.45, -6.5), 0.55, 0.9), ((3.6, -0.45, -3.2), 0.5, 0.45), ((7.02, -0.7, 6.3), 0.42, 0.9), ((0.0, 0.1, 8.1), 0.9, 0.9), ((2.3, -0.1, 7.1), 2.0, 0.80)]
 
 
 def painted(t, baked, names, log):
@@ -155,7 +160,7 @@ def painted(t, baked, names, log):
     fins, wings = t.is_part("fin", "fin cap"), t.is_part("wing", "humps", "wing tip") | (t.is_part("armour") & (np.abs(p[:, 0]) > 3.35))
     foot = t.is_part("foot")
     layer = {}
-    for name in ("blue", "graphite", "orange", "light", "ink", "red", "bare", "joint", "streak", "strike", "scratch"):
+    for name in ("blue", "graphite", "orange", "light", "ink", "red", "bare", "joint", "streak", "smoke", "strike", "scratch"):
         body, wing, fin = (d.seen(t, name) for d in names)
         layer[name] = np.where(fins, fin, np.where(wings, wing, body))
     layer["joint"][foot | t.is_part("wing tip", "humps", "fin cap", "frames", "hoop", "collar", "gun house", "deck")] = 0
@@ -164,7 +169,9 @@ def painted(t, baked, names, log):
         layer[name][bodywork & t.is_part("frames", "hoop", "gun house", "deck", "foot", "lip")] = 0
     layer["graphite"][t.is_part("frames", "hoop", "collar")] = 1
     layer["graphite"][t.is_part("deck")] = 0.0
-    grey = t.is_part("deck", "gun house", "foot").astype(np.float32)
+    grey = t.is_part("deck", "foot").astype(np.float32)
+    dark_plates = (t.is_part("armour") & (np.abs(p[:, 0]) > 1.4)) | t.is_part("gun house", "ribs' plates")
+    layer["graphite"] = np.maximum(layer["graphite"], dark_plates * 0.86)
     layer["blue"][t.is_part("wing tip")] = 0
     layer["blue"][t.is_part("pod") & (p[:, 2] > 5.16)] = 0
     # --- paint, plate by plate
@@ -175,7 +182,7 @@ def painted(t, baked, names, log):
     colour = mix(colour, GREY, ((other > 0.84) & (grey == 0)).astype(np.float32) * 0.80)
     blue = np.array(BLUE, np.float32) * (0.85 + 0.35 * tone)[:, None]
     faded = step(0.35, 0.85, n1) * 0.34
-    colour = mix(colour, mix(blue, (0.145, 0.20, 0.27), faded), layer["blue"])
+    colour = mix(colour, mix(blue, (0.115, 0.155, 0.205), faded), layer["blue"])
     colour = mix(colour, GRAPHITE, layer["graphite"])
     colour = mix(colour, ORANGE, layer["orange"])
     colour *= ((0.76 + 0.32 * tone + 0.06 * tone2) * (0.90 + 0.20 * n1))[:, None]
@@ -189,13 +196,13 @@ def painted(t, baked, names, log):
     metal = np.zeros(many, np.float32)
     # --- worn through: at edges, in front, where boots and tools were
     front = np.clip(-n[:, 2] - 0.25, 0, 1)
-    want = edge * 1.25 + front * 0.22 + (n1 - 0.5) * 0.55 + (n2 - 0.5) * 0.75 + (n3 - 0.5) * 0.25 + 0.22 * step(0.05, 0.0, t.edge) - 0.70
-    want += layer["scratch"] * 0.42 * step(0.42, 0.6, n1) + layer["strike"] * 0.9
+    want = edge * 1.25 + front * 0.22 + (n1 - 0.5) * 0.55 + (n2 - 0.5) * 0.75 + (n3 - 0.5) * 0.25 + 0.24 * step(0.05, 0.0, t.edge) - 0.62
+    want += layer["scratch"] * 0.70 * step(0.42, 0.6, n1) + layer["strike"] * 0.9
     through = np.maximum(step(0.02, 0.10, want), step(0.5, 1, layer["bare"]) * 0.0)
     rim = step(-0.10, 0.0, want)
     colour = mix(colour, colour * 1.12 + 0.012, step(0.25, 0.9, edge) * 0.5)
     colour = mix(colour, PRIMER, rim * 0.75)
-    bare = np.maximum(through, step(0.4, 0.6, layer["bare"]) * (1 - 0.8 * step(0.60, 0.66, n2 * 0.6 + n1 * 0.4) * step(0.01, 0.05, t.edge)))
+    bare = np.maximum(through, step(0.4, 0.6, layer["bare"]) * (1 - 0.6 * step(0.62, 0.68, n2 * 0.6 + n1 * 0.4) * step(0.01, 0.05, t.edge)))
     colour = mix(colour, np.array(BARE) * 0.9, bare)
     rough = rough + (0.34 + 0.22 * (n2 - 0.3) - rough) * bare
     metal = metal + bare
@@ -233,7 +240,7 @@ def painted(t, baked, names, log):
     close = step(0.030, 0.0, t.edge) * step(0.35, 0.7, n1) * 0.55 * paint
     patches = step(0.50, 0.80, n1) * step(0.35, 0.65, flow) * 0.26
     under = np.clip(-n[:, 1], 0, 1) * 0.10
-    dirt = np.clip(0.03 + hidden + close + patches + under + layer["streak"] * (0.55 + 0.75 * n1), 0, 0.92) * np.where(t.is_stuff("visor", "helmet"), 0.15, 1.0)
+    dirt = np.clip(0.03 + hidden + close + patches + under + layer["streak"] * (0.65 + 0.75 * n1) + layer["smoke"] * 0.9, 0, 0.92) * np.where(t.is_stuff("visor", "helmet"), 0.15, 1.0)
     dirt = dirt * (0.70 + 0.6 * n2)
     colour = mix(colour, DIRT, np.clip(dirt, 0, 0.9))
     rough = rough + 0.26 * dirt
