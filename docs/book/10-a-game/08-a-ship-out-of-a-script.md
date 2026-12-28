@@ -38,6 +38,18 @@ Somebody with years of practice builds that by hand in a few weeks. We cannot, a
 
 **Twelve megabytes.** That is the limit for one ship. Colours come from a table of 256 for each sheet, some of them reserved for the way from one paint to the next, since these are rare and yet make an edge smooth. Normals are kept in 16 bits, tangents in 8, which the extension `KHR_mesh_quantization` allows.
 
+**A family.** In a fight one has a moment to see who that is. So the others got a shadow of their own, and only then colours. Our fighter is round, blue and white, with a glass canopy and wings at its back. The raiders have flat armour with sharp edges, claws that point ahead, a back of plates that lie over each other, slits that glow instead of glass, and engines whose insides show between the plates. What makes the family lies in one file, `raider.py`, and each function there takes a size: the light ship has 18 metres, the heavy one 35, and both came out of the same functions. Pipes in an open bay grow along with the ship. When they did not, bays alone took 53,751 of the heavy ship's 128,779 triangles, for detail that nobody could have made out.
+
+{{code: tools/space/raider.py#back}}
+
+An engine without a skin sounds like more work than one with it, and is less: a drum, broad and narrow by turns, pipes along it, boxes between them, hoops, and at last a few flat plates that leave gaps.
+
+{{code: tools/space/raider.py#bare-engine}}
+
+Their mark is three strokes of a claw. It is drawn from above in metres, right across several plates, so the gaps cut through it as they would through real paint.
+
+{{code: tools/space/paint_raiders.py#claw-mark}}
+
 ## In our code
 
 | File in `tools/space` | What |
@@ -47,6 +59,8 @@ Somebody with years of practice builds that by hand in a few weeks. We cannot, a
 | `yard.py` | hidden triangles out, normals, the other side, the glTF file |
 | `surface.py` | places on the sheets, baking, drawings, letters, noise |
 | `fighter.py`, `paint_fighter.py` | this ship: its shape, its paint |
+| `raider.py`, `paint_raiders.py` | what all ships of the raiders share |
+| `skua.py`, `marabou.py` | their light and their heavy ship |
 | `look_at.py`, `check_ship.py` | pictures of the finished file; is it what the game needs? |
 
 To build and to look at it:
@@ -58,7 +72,7 @@ With `draft=1` after the folder it takes a minute instead of five, without textu
 
 ## Checking it
 
-The test `space_fighter_file` reads the glTF file without Blender: triangles, primitives, bytes, size, normals, tangents, whether every picture is there, whether engines and muzzles are where the game lets flames and shots begin. `--catch` damages the file in eight ways and wants to notice each.
+The tests `space_fighter_file`, `space_skua_file` and `space_marabou_file` read the glTF files without Blender: triangles, primitives, bytes, size, normals, tangents, whether every picture is there, whether engines and muzzles are where the game lets flames and shots begin. `--catch` damages the file in eight ways and wants to notice each.
 
 Whether it looks good no test can say. That took eight rounds of pictures from behind, from the front and from close by.
 
@@ -69,6 +83,8 @@ Whether it looks good no test can say. That took eight rounds of pictures from b
 **A ship with mould.** The right half was covered in grey spots, the left one was fine. The bodies from which the ship had been put together were still lying in the scene, exactly where its right half was. For the rays that ask how open a place is, everything there was covered. They are thrown away now before the baking.
 
 **Everything too bright.** Blender did not find its table of colours on this computer, said so in one line, and read all textures as if they were linear. The blue looked like chalk. `look_at.py` notices that now and turns the colours itself.
+
+**An engine without a fire.** The heavy ship's middle engine was black inside. The end of its hull had been hollowed out by half a metre, and the bottom of the nozzle, which glows, lay behind that wall. Nothing complains about such a thing: the rays that look for hidden triangles had rightly thrown the glow away. It was seen in the first picture from behind.
 
 ## Further reading
 

@@ -30,6 +30,12 @@ VIEWS = {   # where the camera is, what it looks at, how wide it sees (degrees, 
 }
 
 
+# The same for a larger ship: every distance times so much (big=2).
+def larger(by):
+    for name, (at, to, wide) in VIEWS.items():
+        VIEWS[name] = tuple(by * x for x in at), tuple(by * x for x in to), wide
+
+
 def game(p):                                    # Blender's importer turns y up into z up
     return Vector((p[0], -p[2], p[1]))
 
@@ -135,6 +141,7 @@ if __name__ == "__main__":
     words = sys.argv[sys.argv.index("--") + 1:]
     wish = dict(w.split("=", 1) for w in words[2:])
     size = tuple(int(x) for x in wish.get("size", "960x540").split("x"))
+    larger(float(wish.get("big", 1)))
     scene = open_scene(words[0])
     samples = int(wish.get("samples", 24))
     if "sheet" in wish:                         # four views in one picture

@@ -559,3 +559,41 @@ def save(folder, name, picture, levels, how="grid", extra=()):
     path = os.path.join(folder, name)
     image.save(path, optimize=True, compress_level=9)
     return os.path.getsize(path)
+
+
+def finish(ship, out, size, log, paint, between, lights, place_lights, fire):
+    """The two sheets, painted by `paint(texels, sheet)`, the lamps' picture, the materials and the glTF file. between: colours to be kept for soft edges; fire: the light of its engines."""
+    files, total = [], 0
+    for sheet, name in ((0, "hull"), (1, "frame")):
+        t = Texels(ship, sheet, size)
+        log(f"pixels of sheet {sheet} found")
+        colour, rough, metal, ao, lean = paint(t, sheet)
+        base = t.picture(srgb(colour), np.full(3, 0.35, np.float32))
+        orm = t.picture(np.stack((ao, rough, metal), 1), np.array((1, 0.5, 0), np.float32))
+        normal = t.picture(lean * 0.5 + 0.5, np.array((0.5, 0.5, 1), np.float32))
+        if sheet == 1:
+            c, r, m = strip_picture(size)
+            k = c.shape[0]
+            base[:k], normal[:k] = srgb(c), (0.5, 0.5, 1)
+            orm[:k] = np.stack((np.ones_like(r), r, m), -1)
+        for kind, picture, levels, how in (("base", base, 256, "table"), ("orm", orm, 176, "table"), ("normal", normal, 63, "normal")):
+            files.append(f"{name}_{kind}.png")
+            bytes_ = save(out, files[-1], picture, levels, how, between if kind == "base" else ())
+            total += bytes_
+            log(f"{files[-1]}: {bytes_ / 1e6:.2f} MB")
+    lights.save(os.path.join(out, "lights.png"), optimize=True)
+    files.append("lights.png")
+    place_lights(ship)
+    ship.twins()
+
+    def sheet_of(name, first):
+        return {"name": name, "pbrMetallicRoughness": {"baseColorTexture": {"index": first}, "metallicRoughnessTexture": {"index": first + 1}}, "normalTexture": {"index": first + 2}, "occlusionTexture": {"index": first + 1}}
+
+    def glows(name, strength, tint):
+        return {"name": name, "pbrMetallicRoughness": {"baseColorFactor": [0.02, 0.02, 0.022, 1], "metallicFactor": 0, "roughnessFactor": 0.4}, "emissiveTexture": {"index": 6}, "emissiveFactor": tint,
+                "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": strength}}}
+    materials = [sheet_of("hull", 0), sheet_of("frame", 3),
+                 {"name": "glass", "pbrMetallicRoughness": {"baseColorFactor": [0.012, 0.016, 0.02, 1], "metallicFactor": 0, "roughnessFactor": 0.06}, "doubleSided": True},      # dark: the engine has no thin glass yet on things that come and go
+                 glows("glow", 24, fire), glows("light", 5, [1, 1, 1])]
+    many, points = ship.write(out, materials, files)
+    log(f"{many} triangles, {points} corners, pictures {total / 1e6:.1f} MB, the shape {os.path.getsize(os.path.join(out, ship.name + '.bin')) / 1e6:.1f} MB")

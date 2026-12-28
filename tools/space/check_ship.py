@@ -10,7 +10,9 @@ import struct
 import sys
 
 # What the game fixes. engine: the place and the radius of its end; muzzle: where shots begin.
-SHIPS = {"fighter": {"triangles": 120000, "primitives": 5, "bytes": 12e6, "low": (-7.21, -1.7, -9.5), "high": (7.21, 3.2, 8.61), "long": (17.8, 18.2), "engine": ((2.3, -0.1, 8.6), 0.75), "muzzle": (3.6, -0.45, -6.6)}}
+SHIPS = {"fighter": {"triangles": 120000, "primitives": 5, "bytes": 12e6, "low": (-7.21, -1.7, -9.5), "high": (7.21, 3.2, 8.61), "long": (17.8, 18.2), "engine": ((2.3, -0.1, 8.6), 0.75), "muzzle": (3.6, -0.45, -6.6)},
+         "skua": {"triangles": 120000, "primitives": 5, "bytes": 12e6, "low": (-6.9, -2.2, -9.5), "high": (6.9, 2.2, 8.61), "long": (17.8, 18.2), "engine": ((2.3, -0.1, 8.6), 0.75), "muzzle": (1.4, -0.45, -6.6)},
+         "marabou": {"triangles": 120000, "primitives": 5, "bytes": 12e6, "low": (-11.2, -4.45, -17.5), "high": (11.2, 4.9, 17.41), "long": (34.7, 35.1), "engine": ((7.4, -1.1, 16.6), 1.5), "muzzle": (3.2, -1.6, -15.0)}}
 KIND = {5120: ("b", 1), 5121: ("B", 1), 5122: ("h", 2), 5123: ("H", 2), 5125: ("I", 4), 5126: ("f", 4)}
 WIDE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 
@@ -85,7 +87,7 @@ def faults(file, data, folder, say=lambda text: None):
         out.append(f"{triangles} triangles, {want['triangles']} are allowed")
     if any(l < a or h > b for l, h, a, b in zip(low, high, want["low"], want["high"])) or not want["long"][0] <= high[2] - low[2] <= want["long"][1]:
         out.append(f"from {[round(x, 2) for x in low]} to {[round(x, 2) for x in high]}: not the size the game knows")
-    if not end or not want["engine"][1] - 0.08 < max(r for r in end if r < 1.5) < want["engine"][1] + 0.08:
+    if not end or not want["engine"][1] - 0.08 < max((r for r in end if r < 2 * want["engine"][1]), default=0) < want["engine"][1] + 0.08:
         out.append("the engines do not end where their flames begin")
     if not mouth or min(mouth) > 0.2:
         out.append("no muzzle where shots begin")
@@ -126,7 +128,7 @@ def damaged(file, data):
     yield change("a primitive too few", lambda f, d: f["meshes"][0]["primitives"].pop())
     yield change("no tangents", lambda f, d: f["meshes"][0]["primitives"][0]["attributes"].pop("TANGENT"))
     yield change("tangents of zero", lambda f, d: d.__setitem__(slice(begin(first["attributes"]["TANGENT"]), begin(first["attributes"]["TANGENT"]) + 400), bytes(400)))
-    yield change("a corner far away", lambda f, d: struct.pack_into("<f", d, begin(first["attributes"]["POSITION"]), 9.0))
+    yield change("a corner far away", lambda f, d: struct.pack_into("<f", d, begin(first["attributes"]["POSITION"]), 99.0))
     yield change("turned inside out", turn)
     yield change("a picture that is not there", lambda f, d: f["images"][0].update(uri="nothing.png"))
     yield change("another name", lambda f, d: f["nodes"][0].update(name="figther"))
