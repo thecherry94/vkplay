@@ -60,6 +60,8 @@ struct ComingTargets {
 
 // A deliberate mistake (--set break=855): only the top level of one frame slot hears of a change.
 constexpr uint32_t kBreakOneList = 855;
+// And two of Comings::shift: what moves seems to have come all that way in one frame; what rests stays behind.
+constexpr uint32_t kBreakShiftMoves = 1010, kBreakRestStays = 1012;
 
 class Comings {
 public:
@@ -80,6 +82,10 @@ public:
     bool remove(uint32_t run, Handle handle, bool now = false);     // false: it is not there any more
     bool move(uint32_t run, Handle handle, const glm::mat4& world); // only Kind::Moves; seen in this frame
 
+    // Everything that is there, that waits to come, or that has been told to move, stands `by` further on from the next `record` on. That is no movement: what is remembered of the frame before
+    // goes along (moving), so nobody sees it. For a middle of the world that travels with whoever flies. Whatever is handed in afterwards counts from the new middle.
+    void shift(glm::vec3 by, MovingScene& moving, uint32_t mistake = 0);
+
     // Once in a frame, before anything moves or sways in it. seconds: a clock that never goes back. True: something is another thing now, so whoever adds up frames begins again.
     bool record(Gpu& gpu, VkCommandBuffer cmd, uint32_t slot, uint64_t frame, double seconds, const ComingTargets& to, uint32_t mistake = 0);
 
@@ -87,6 +93,7 @@ public:
         uint64_t came = 0, went = 0, changes = 0;       // changes: frames in which the tables were changed
         uint32_t most_at_once = 0;
         uint32_t builds = 0;                            // SceneAccel::built_for_strangers
+        uint32_t shifts = 0;
     };
     const Facts& facts() const { return facts_; }
 
@@ -123,7 +130,8 @@ private:
     std::map<uint32_t, Arrived> arrived_;               // by number
     std::map<uint32_t, uint32_t> wears_;                // which of them a place is of
     std::map<uint32_t, std::vector<Handle>> companions_;    // of the place of a first piece: where the others are
-    std::vector<glm::mat4> where_;                      // of each place: where whoever is there stands, or whoever was there last stood
+    std::vector<ComingChange> stands_;                  // of each place: who is there; if nobody is, still where and what the last one was
+    bool shifted_ = false;                              // since the last `record`
     std::vector<uint32_t> draw_of_;                     // which of Model::draws belongs to a row
     ComingChanges changes_;
     std::vector<AccelRow> rows_now_, rows_later_;       // entries for the list of this slot, and those of the frame before for the other one

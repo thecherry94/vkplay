@@ -61,6 +61,12 @@ Handle lamp_add(FreeLamps& l, const FreeLamp& lamp)
     return {number, ++l.turns[number]};
 }
 
+void lamps_shift(FreeLamps& lamps, glm::vec3 by)
+{
+    for (FreeLamp& lamp : lamps.lamps) lamp.place += by;
+    ++lamps.version;
+}
+
 bool lamp_remove(FreeLamps& l, Handle handle)
 {
     const uint32_t* found = place_of(l, handle);

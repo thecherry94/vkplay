@@ -44,6 +44,11 @@ void ComingChanges::want(uint32_t place, const ComingChange& change, bool now)
     now_ = now_ || now;
 }
 
+void ComingChanges::shift(glm::vec3 by)
+{
+    for (auto& [place, change] : waiting_) if (change.there) change.world[3] += glm::vec4(by, 0);
+}
+
 std::map<uint32_t, ComingChange> ComingChanges::take(double seconds)
 {
     if (waiting_.empty() || !(now_ || seconds - last_ >= kBetweenChanges)) {

@@ -75,6 +75,7 @@ constexpr int kBreakOldStructure = 100;             // rays meet things where th
 constexpr int kBreakNoRefit = 163;                  //   and bent ones as they were in the first frame. Structures stay valid, only old
 constexpr int kBreakFogBeginsAnew = 174;            // whenever the bloom comes or goes
 constexpr uint32_t kBreakDenoiserIgnoresCut = 66;
+constexpr int kBreakLampsStay = 1011;               // when the middle of the world moves
 // No picture need show these two, but validation does: view rays do not wait until the top level of this frame is built, and the picture is
 // put together before its light is there.
 constexpr uint32_t kBreakNobodyWaits = 341;
@@ -133,6 +134,13 @@ public:
     bool move(uint32_t run, Handle thing, const glm::mat4& world) override { return comings_.move(run, thing, world); }
     bool remove(uint32_t run, Handle thing, bool now) override { return comings_.remove(run, thing, now); }
     FreeLamps& lamps() override { return free_lamps_; }
+    bool shift(glm::vec3 by) override
+    {
+        if (!wish_.only_patterns) return log_error("a world with things that stand in its file cannot be moved"), false;
+        comings_.shift(by, moving_, static_cast<uint32_t>(settings_.mistake));
+        if (settings_.mistake != kBreakLampsStay) lamps_shift(free_lamps_, by);
+        return true;
+    }
 
 private:
     // ---- From the file to the first picture

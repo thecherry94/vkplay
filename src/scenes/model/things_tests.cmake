@@ -47,6 +47,24 @@ set_tests_properties(stage_gpu_not_nothing PROPERTIES WILL_FAIL ON)
 add_test(NAME stage_gpu_patterns COMMAND test_stage patterns ${things_model} ${TEST_OUT})
 set_tests_properties(stage_gpu_said stage_gpu_patterns PROPERTIES ENVIRONMENT "DISABLE_VULKAN_OBS_CAPTURE=1" WORKING_DIRECTORY ${CMAKE_BINARY_DIR} TIMEOUT 240)
 
+# The middle of the world jumps by 2.3 km while a camera, a drum and a lamp travel (Stage::shift). 1010: what moves seems to have come all that way; 1011: lamps stay behind; 1012: what rests does.
+set(stage_films ${TEST_OUT}/stage-shift)
+file(MAKE_DIRECTORY ${stage_films})
+foreach(film still:0 jumps-shift:0 break_1010-shift:1010 break_1011-shift:1011 break_1012-shift:1012)
+    string(REPLACE ":" ";" film ${film})
+    list(POP_FRONT film name mistake)
+    add_test(NAME stage_gpu_film_${name} COMMAND test_stage shift ${things_model} ${stage_films}/${name}.png ${mistake})
+    set_tests_properties(stage_gpu_film_${name} PROPERTIES FIXTURES_SETUP stage_film_${name} ENVIRONMENT "DISABLE_VULKAN_OBS_CAPTURE=1" WORKING_DIRECTORY ${CMAKE_BINARY_DIR} TIMEOUT 240)
+    if(name STREQUAL still)
+        continue()
+    endif()
+    add_test(NAME stage_gpu_shift_${name} COMMAND test_stage same ${stage_films}/still.png ${stage_films}/${name}.png)
+    set_tests_properties(stage_gpu_shift_${name} PROPERTIES FIXTURES_REQUIRED "stage_film_still;stage_film_${name}")
+    if(mistake)
+        set_tests_properties(stage_gpu_shift_${name} PROPERTIES WILL_FAIL ON)
+    endif()
+endforeach()
+
 # Too much room is refused with a sentence and costs the scene nothing, above all not its table of triangles.
 vkplay_run_test(things_gpu_too_much_room CODE 0 REGEX "no mesh will arrive in this scene: room for 8388000 triangles is wanted" WITHOUT "going on without the table"
     ARGS ${things_lane} --set renderer=2 --set denoise=0 --set share_triangles=1 --things ${things_scripts}/too_much_room.txt --screenshot ${TEST_OUT}/things_too_much_room.png)

@@ -1,5 +1,7 @@
 // A scene that steers the renderer through Stage, in the real frame loop.
 //   test_stage said <lane.gltf> <picture.png>       what tests/things/stage.txt says, by calls: must be the same picture
+//   test_stage shift <lane.gltf> <picture.png> [mistake]     a camera, a rope and a lamp travel; with -shift.png at the end the middle of the world jumps in frame 20
+//   test_stage same <picture.png> <picture-shift.png>          and nobody may see that
 //   test_stage patterns <lane.gltf> <folder>        only the names of the file count: an empty world, then a drum in it, then a lamp beside the drum
 #include "base/app.h"
 #include "base/image_io.h"
@@ -8,7 +10,10 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <string>
 #include <vector>
@@ -78,6 +83,83 @@ int as_the_script(const char* model, const char* picture)
     return g_failures;
 }
 
+// Drums by night beside a lamp, one of them on its way; whoever looks travels past them, a little on his side.
+struct Traveller final : Scene {
+    std::unique_ptr<Stage> stage = make_stage({.runs = {kRuns[0], {.kind = Kind::Moves, .count = 2, .meshes = {"drum"}}}, .only_patterns = true, .lamps = true});
+    bool jumps = false;
+    uint32_t frame = 0;
+    glm::vec3 middle = {};          // how far everything has been moved
+    Handle flies, lamp;
+    std::vector<Handle> drums;
+
+    bool create(Gpu& gpu, const SceneInit& init) override { return stage->create(gpu, init); }
+    bool resize(Gpu& gpu, VkExtent2D extent) override { return stage->resize(gpu, extent); }
+    bool set(std::string_view name, float value) override { return stage->set(name, value); }
+    void destroy(Gpu& gpu) override { stage->destroy(gpu); }
+    bool draw(const SceneFrame& f) override { return stage->draw(f); }
+    bool drives() const override { return true; }
+
+    SceneView drive(const Controls&, float) override
+    {
+        SceneView v;
+        if (jumps && frame == 20) {
+            v.shifted = {2048, 0, -1024};
+            middle += v.shifted;
+            expect(stage->shift(v.shifted), "the world moves");
+        }
+        const float t = static_cast<float>(frame) / 64;
+        const glm::mat4 now = placed(middle + glm::vec3(1.5f - 4 * t, 0.9f, 1.5f), 90 * t);
+        const FreeLamp shines = {.place = middle + glm::vec3(-0.5f + t, 1.2f, 3.5f), .light = glm::vec3(60, 40, 25)};
+        if (frame == 0) {
+            for (const float x : {-1.25f, 0.0f, 1.5f}) drums.push_back(stage->spawn(0, stage->mesh("drum"), placed(middle + glm::vec3(x, 0, -x), 20 * x), true));
+            flies = stage->spawn(1, stage->mesh("drum"), now, true);
+            lamp = lamp_add(stage->lamps(), shines);
+            lamp_add(stage->lamps(), {.place = middle + glm::vec3(-2, 1.5f, 1.5f), .light = glm::vec3(5, 5, 30)});       // nobody speaks of it again
+        }
+        if (frame == 10) stage->remove(0, drums[0]);
+        if (frame == 18) drums[0] = stage->spawn(0, stage->mesh("drum"), placed(middle + glm::vec3(-0.75f, 0, 1), 0));       // still waits when the world moves
+        stage->move(1, flies, now);
+        lamp_change(stage->lamps(), lamp, shines);
+        v.position = middle + glm::vec3(-0.5f + t, 1.0f, 4.5f);
+        const glm::mat4 turned = glm::rotate(glm::rotate(glm::mat4(1), -0.12f, glm::vec3(1, 0, 0)), 0.3f, glm::vec3(0, 0, 1));
+        v.view = glm::transpose(turned) * glm::translate(glm::mat4(1), -v.position);
+        ++frame;
+        return v;
+    }
+};
+
+int travel(const char* model, const std::string& picture, float mistake)
+{
+    Traveller scene;
+    scene.jumps = picture.ends_with("-shift.png");
+    Options o = options_for(model, picture);
+    o.frames = 40;
+    o.record = 24;
+    o.settings = {{"upscaler", 1}, {"renderer", 2}, {"scale", 1}, {"night", 1}, {"break", mistake}};
+    expect(app_run(o, scene) == 0, "it runs");
+    return g_failures;
+}
+
+// The two films of `travel`: may only differ by what rounding does to a ray here and there.
+int same_films(const std::string& one, const std::string& other)
+{
+    int worst = 0;
+    for (int f = 16; f < 40; ++f) {
+        std::vector<uint8_t> a, b;
+        uint32_t width = 0, height = 0;
+        const auto file = [f](const std::string& s) { return s.substr(0, s.size() - 4) + "_00" + std::to_string(f) + ".png"; };
+        expect(read_image(file(one), width, height, a) && read_image(file(other), width, height, b) && a.size() == b.size() && a.size() == size_t{320} * 180 * 4, "both films are there");
+        if (g_failures) return 1;
+        int differ = 0;
+        for (size_t p = 0; p < a.size(); p += 4) differ += std::max({std::abs(a[p] - b[p]), std::abs(a[p + 1] - b[p + 1]), std::abs(a[p + 2] - b[p + 2])}) > 8;
+        if (f < 20) expect(differ == 0, "until the jump they are the same");
+        worst = std::max(worst, differ);
+    }
+    std::printf("in the worst picture %d of 57600 pixels differ by more than 8 of 255\n", worst);
+    expect(worst <= 15, "nobody sees the middle of the world jump");
+    return g_failures;
+}
+
 int only_patterns(const char* model, const std::string& folder)
 {
     std::vector<uint8_t> pictures[3];
@@ -116,6 +198,8 @@ int only_patterns(const char* model, const std::string& folder)
 
 int main(int argc, char** argv)
 {
-    if (argc != 4) return 2;
+    if (argc < 4) return 2;
+    if (std::string(argv[1]) == "shift") return travel(argv[2], argv[3], argc > 4 ? static_cast<float>(std::atof(argv[4])) : 0.0f);
+    if (std::string(argv[1]) == "same") return same_films(argv[2], argv[3]);
     return std::string(argv[1]) == "said" ? as_the_script(argv[2], argv[3]) : only_patterns(argv[2], argv[3]);
 }

@@ -32,6 +32,9 @@ public:
     virtual bool move(uint32_t run, Handle thing, const glm::mat4& world) = 0;
     virtual bool remove(uint32_t run, Handle thing, bool now = false) = 0;
     virtual FreeLamps& lamps() = 0;
+    // The middle of the world has moved: everything there is, lamps too, stands `by` further on. Say it once between two frames, and give the same in SceneView::shifted; then nobody sees it.
+    // Whole metres keep the most digits. Only with only_patterns, since nothing else of a file can be moved; false: it cannot be done here.
+    virtual bool shift(glm::vec3 by) = 0;
 };
 
 std::unique_ptr<Stage> make_stage(StageWish wish);
