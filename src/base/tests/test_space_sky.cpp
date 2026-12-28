@@ -3,6 +3,8 @@
 
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 
 namespace {
 
@@ -36,7 +38,7 @@ int main()
 {
     SpaceSky sky = {.to_sun = glm::normalize(glm::vec3(0.3f, 0.8f, 0.5f)), .sun = 4, .to_planet = glm::normalize(glm::vec3(0.2f, -0.6f, -0.7f)), .planet_degrees = 60, .stars = 0, .nebulae = 0};
     EnvironmentData e;
-    expect(environment_build_space(sky, e) && e.size.x == 2048, "it is made");
+    expect(environment_build_space(sky, e) && e.size.x == 1024, "it is made");
     // Its mean light over its disc, seen from here, tells what a plate must get: the picture may lose nothing.
     glm::dvec3 mean(0);
     int count = 0;
@@ -69,6 +71,19 @@ int main()
     expect(!space_sun_hidden(sky) && !space_sun_hidden({.to_sun = {0, 1, 0}, .to_planet = {0, 1, 0}, .planet_degrees = 0}), "without a planet before it the sun shines");
     const SpaceSky odd = space_sky_checked({.to_sun = glm::vec3(NAN), .sun = NAN, .to_planet = {0, 0, 0}, .planet_degrees = 1e9f, .stars = -3});
     expect(odd.to_sun == glm::vec3(0, 1, 0) && odd.sun == 0 && odd.to_planet == glm::vec3(0, -1, 0) && odd.planet_degrees == 170 && odd.stars == 0, "odd numbers become sensible ones");
+    // Kept on the disk: the same again, also when somebody has damaged the file.
+    const std::filesystem::path folder = "nebulae-test";
+    std::filesystem::remove_all(folder);
+    const std::vector<uint32_t> map = nebula_map({}, 64);
+    expect(nebula_map_kept({}, 64, folder) == map && nebula_map_kept({}, 64, folder) == map, "made once, and read again");
+    for (const auto& file : std::filesystem::directory_iterator(folder)) {
+        std::fstream f(file.path(), std::ios::binary | std::ios::in | std::ios::out);
+        f.seekp(200);
+        f.put('x');
+    }
+    expect(nebula_map_kept({}, 64, folder) == map, "a damaged file is made anew");
+    expect(nebula_map_kept({.nebulae = 2}, 64, folder) != map, "others have a file of their own");
+    std::filesystem::remove_all(folder);
     if (g_failures == 0) std::printf("space is as it should be\n");
     return g_failures ? 1 : 0;
 }

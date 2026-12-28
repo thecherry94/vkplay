@@ -1,10 +1,15 @@
 #include "base/space_sky.h"
 
+#include "base/log.h"
+#include "base/platform.h"
 #include "base/share_work.h"
+#include "base/texture_cache.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <format>
+#include <fstream>
 
 namespace {
 
@@ -88,12 +93,19 @@ vec3 nebula_light(const SpaceSky& sky, vec3 d)
 }
 // book-end: nebula
 
+vec3 with_planet(const SpaceSky& sky, vec3 d, vec3 light);
+
 // book-begin: space-light
 vec3 space_light(const SpaceSky& sky, vec3 d)
 {
     // All stars together, a little more along a band.
     const float band = glm::dot(d, glm::normalize(vec3(0.35f, 0.80f, -0.48f)));
-    vec3 light = sky.stars * std::exp(-band * band * 14) * vec3(0.0022f, 0.0021f, 0.0022f) + nebula_light(sky, d);
+    return with_planet(sky, d, sky.stars * std::exp(-band * band * 14) * vec3(0.0022f, 0.0021f, 0.0022f) + nebula_light(sky, d));
+}
+
+// `light`: what is behind it.
+vec3 with_planet(const SpaceSky& sky, vec3 d, vec3 light)
+{
     if (!(sky.planet_degrees > 0)) return light;
 
     // A ball of radius 1, seen from outside. How close the ray passes its middle: 1 is its edge.
@@ -118,14 +130,19 @@ vec3 space_light(const SpaceSky& sky, vec3 d)
 bool environment_build_space(const SpaceSky& wanted, EnvironmentData& out)
 {
     const SpaceSky sky = space_sky_checked(wanted);
-    constexpr uint32_t width = 2048, height = width / 2;
+    constexpr uint32_t width = 1024, height = width / 2;
     std::vector<vec3> image(static_cast<size_t>(width) * height);
     share_work(height, work_threads(), [&](uint32_t y) {
         for (uint32_t x = 0; x < width; ++x) {
-            // Four looks for each texel, or its edge would be a staircase.
+            // Sixteen looks at the planet for each texel, or its edge would be a staircase; one at the nebulae, which are soft and dear.
+            const vec3 middle = direction_at(x + 0.5, y + 0.5, width);
+            const float band = glm::dot(middle, glm::normalize(vec3(0.35f, 0.80f, -0.48f)));
+            const vec3 behind = sky.stars * std::exp(-band * band * 14) * vec3(0.0022f, 0.0021f, 0.0022f) + nebula_light(sky, middle);
             vec3 sum(0);
-            for (int i = 0; i < 4; ++i) sum += space_light(sky, direction_at(x + 0.25 + 0.5 * (i % 2), y + 0.25 + 0.5 * (i / 2), width));
-            image[static_cast<size_t>(y) * width + x] = sum / 4.0f;
+            const bool close = sky.planet_degrees > 0 && glm::dot(middle, sky.to_planet) > std::cos(glm::radians(std::min(0.6f * sky.planet_degrees + 2, 179.0f)));
+            const int looks = close ? 4 : 1;
+            for (int i = 0; i < looks * looks; ++i) sum += with_planet(sky, direction_at(x + (i % looks + 0.5) / looks, y + (i / looks + 0.5) / looks, width), behind);
+            image[static_cast<size_t>(y) * width + x] = sum / static_cast<float>(looks * looks);
         }
     });
     return environment_build("space", width, height, image, out);
@@ -151,11 +168,44 @@ std::vector<uint32_t> nebula_map(const SpaceSky& sky, uint32_t side)
     return map;
 }
 
+std::vector<uint32_t> nebula_map_kept(const SpaceSky& sky, uint32_t side, const std::filesystem::path& folder)
+{
+    // What decides about it. Whoever changes nebula_light or nebula_map counts up kNebulaVersion.
+    const struct { uint32_t version, side; float stars, nebulae; } from = {kNebulaVersion, side, sky.stars, sky.nebulae};
+    const auto sum_of = [](const void* data, size_t size) { return hash_bytes({static_cast<const uint8_t*>(data), size}, 0); };
+    const std::filesystem::path file = folder / std::format("nebulae-{:016x}.bin", sum_of(&from, sizeof(from)));
+    const size_t size = size_t{side} * side * sizeof(uint32_t);
+    std::vector<uint8_t> bytes;
+    std::error_code ec;
+    if (std::filesystem::is_regular_file(file, ec) && read_file(file, bytes) && bytes.size() == size + sizeof(uint64_t)) {
+        uint64_t sum = 0;
+        std::memcpy(&sum, bytes.data(), sizeof(sum));
+        if (sum == sum_of(bytes.data() + sizeof(sum), size)) {
+            std::vector<uint32_t> map(size_t{side} * side);
+            std::memcpy(map.data(), bytes.data() + sizeof(sum), size);
+            return map;
+        }
+        log_warn("'{}' is damaged and is made anew", path_text(file));
+    }
+    std::vector<uint32_t> map = nebula_map(sky, side);
+    // Under another name first: nobody may find half a file.
+    std::filesystem::create_directories(folder, ec);
+    const std::filesystem::path part = std::filesystem::path(file).concat(".part");
+    const uint64_t sum = sum_of(map.data(), size);
+    std::ofstream out(part, std::ios::binary);
+    out.write(reinterpret_cast<const char*>(&sum), sizeof(sum));
+    out.write(reinterpret_cast<const char*>(map.data()), static_cast<std::streamsize>(size));
+    out.close();
+    if (out.good()) std::filesystem::rename(part, file, ec);
+    if (!out.good() || ec) log_warn("'{}' cannot be kept, so the nebulae are made at every start", path_text(file));
+    return map;
+}
+
 bool space_eyes_upload(Gpu& gpu, const SpaceSky& wanted, float pixel, EnvironmentData& data, GpuBuffer& out)
 {
     static_assert(sizeof(SpaceEyes) == 64 && sizeof(glm::vec2) == sizeof(VkDeviceAddress));
     const SpaceSky sky = space_sky_checked(wanted);
-    const std::vector<uint32_t> map = nebula_map(sky, kNebulaTexels);
+    const std::vector<uint32_t> map = nebula_map_kept(sky, kNebulaTexels, VKPLAY_TEXTURE_CACHE);
     std::vector<uint8_t> bytes(sizeof(SpaceEyes) + map.size() * sizeof(uint32_t));
     std::memcpy(bytes.data() + sizeof(SpaceEyes), map.data(), map.size() * sizeof(uint32_t));
     const VkBufferUsageFlags usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;

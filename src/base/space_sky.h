@@ -23,7 +23,7 @@ glm::vec3 space_light(const SpaceSky& sky, glm::vec3 d);
 constexpr glm::vec3 kRingAxis = {0.341f, 0.903f, 0.261f};
 // The planet stands before the sun.
 bool space_sun_hidden(const SpaceSky& sky);
-bool environment_build_space(const SpaceSky& sky, EnvironmentData& out);   // 2048 x 1024
+bool environment_build_space(const SpaceSky& sky, EnvironmentData& out);   // 1024 x 512
 
 // For eyes, who look at each pixel (shaders/space_eyes.slang): must match SpaceEyes there.
 struct SpaceEyes {
@@ -33,6 +33,9 @@ struct SpaceEyes {
 constexpr uint32_t kNebulaTexels = 2048;        // to a side
 // Clouds of gas that glow and of dust that hides them, over all directions folded into a square. 11, 11 and 10 bits a texel, roots of the light.
 std::vector<uint32_t> nebula_map(const SpaceSky& sky, uint32_t side);
+// The same from a file in this folder, if it has been made before: it takes seconds of all cores.
+constexpr uint32_t kNebulaVersion = 1;
+std::vector<uint32_t> nebula_map_kept(const SpaceSky& sky, uint32_t side, const std::filesystem::path& folder);
 glm::vec3 nebula_light(const SpaceSky& sky, glm::vec3 d);
 // The map and what the shader has to know, in one buffer; and `data` told where it lies, before it goes to the card. pixel: the angle that one covers, in radians.
 bool space_eyes_upload(Gpu& gpu, const SpaceSky& sky, float pixel, EnvironmentData& data, GpuBuffer& out);
