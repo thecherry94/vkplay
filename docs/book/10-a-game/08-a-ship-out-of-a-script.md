@@ -50,6 +50,10 @@ Their mark is three strokes of a claw. It is drawn from above in metres, right a
 
 {{code: tools/space/paint_raiders.py#claw-mark}}
 
+**What is left of it.** When a ship bursts, plates of nobody's colour used to fly away. Now a program without Blender tears each ship into eight pieces: every triangle goes to the nearest of eight places, but the distances are bent by noise, so the borders are jagged, and where two places are about as near it burnt away. The hull is only a skin. So each piece gets its own inner side, 6 centimetres farther in, and walls along every torn edge. Small things such as pipes and bolts are left out. All three ships together take 97,226 triangles.
+
+{{code: tools/space/wrecks.py#torn}}
+
 ## In our code
 
 | File in `tools/space` | What |
@@ -61,6 +65,7 @@ Their mark is three strokes of a claw. It is drawn from above in metres, right a
 | `fighter.py`, `paint_fighter.py` | this ship: its shape, its paint |
 | `raider.py`, `paint_raiders.py` | what all ships of the raiders share |
 | `skua.py`, `marabou.py` | their light and their heavy ship |
+| `wrecks.py` | pieces of all three, for when they burst |
 | `look_at.py`, `check_ship.py` | pictures of the finished file; is it what the game needs? |
 
 To build and to look at it:

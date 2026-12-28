@@ -20,7 +20,8 @@ constexpr double kDustAround = 90;              // metres: half the side of the 
 vec3 engine_light(uint8_t side) { return side == kOurs ? vec3(0.35f, 0.75f, 1.9f) : vec3(2.0f, 0.75f, 0.22f); }
 vec3 laser_light(uint8_t side) { return side == kOurs ? vec3(0.25f, 1.8f, 0.75f) : vec3(2.0f, 0.28f, 0.12f); }
 
-const char* mesh_of(const Ship& s) { return s.kind == ShipKind::Heavy ? "heavy_enemy" : s.side == kOurs ? "fighter" : "fighter_enemy"; }
+const char* ship_mesh(ShipKind kind, uint8_t side) { return kind == ShipKind::Heavy ? "marabou" : side == kOurs ? "fighter" : "skua"; }
+const char* mesh_of(const Ship& s) { return ship_mesh(s.kind, s.side); }
 
 // In the ship's own frame: where its engines end, and how wide they are.
 struct Engines {
@@ -38,6 +39,9 @@ vec3 muzzle_of(const Ship& s, int side)         // side: -1 or 1
     const float x = s.kind == ShipKind::Heavy ? 3.2f : s.side == kOurs ? 3.6f : 1.4f;
     return {static_cast<float>(side) * x, s.kind == ShipKind::Heavy ? -1.6f : -0.45f, s.kind == ShipKind::Heavy ? -15.0f : -6.6f};
 }
+
+constexpr uint32_t kPieces = 8;                 // of each ship
+std::string piece_of(const std::string& ship, uint32_t which) { return "wreck_" + ship + "_" + std::to_string(which % kPieces); }
 
 struct Pose {
     vec3 place;
@@ -84,13 +88,14 @@ void follow(Stage& stage, uint32_t run, std::map<uint32_t, Handle>& have, const 
 
 std::vector<ThingsScript::Run> fight_runs()
 {
-    std::vector<std::string> rocks, pieces;
+    std::vector<std::string> rocks, pieces;     // of the ships: tools/space/wrecks.py
     for (int i = 0; i < 20; ++i) rocks.push_back("rock_" + std::to_string(i));
-    for (int i = 0; i < 8; ++i) pieces.push_back("piece_" + std::to_string(i));
+    for (const char* ship : {"fighter", "skua", "marabou"})
+        for (uint32_t i = 0; i < kPieces; ++i) pieces.push_back(piece_of(ship, i));
     // Twice as many rocks as there are: another round has others, and a place rests for three frames before somebody else gets it.
     return {{.kind = Kind::Rests, .count = 2 * kMostRocks, .meshes = rocks},
             {.kind = Kind::Moves, .count = 4, .meshes = {"station"}},
-            {.kind = Kind::Moves, .count = kMostShips, .meshes = {"fighter", "fighter_enemy", "heavy_enemy"}},
+            {.kind = Kind::Moves, .count = kMostShips, .meshes = {"fighter", "skua", "marabou"}},
             {.kind = Kind::Moves, .count = kMostWreckage, .meshes = pieces},
             {.kind = Kind::Moves, .count = kMostMissiles, .meshes = {"missile"}},
             {.kind = Kind::Moves, .count = 2 * kBoats, .meshes = {"boat"}}};
@@ -349,8 +354,9 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         p.facing = p.facing * glm::angleAxis(std::clamp(0.32f * s.spin.y, -0.7f, 0.7f), vec3(0, 0, 1));
         return matrix(p);
     });
-    follow(stage, kPiecesRun, pieces_, v.now.wrecks, [](const Wreck& w) { return "piece_" + std::to_string(w.shape % 8); },
-           [&](const Wreck& w) -> std::optional<glm::mat4> { return matrix(pose_of(v, &World::wrecks, w), std::max(0.6f * w.size, 0.05f) * std::min(1.0f, w.left)); });
+    // The pieces of one ship have numbers that follow each other, so no two of them are the same one. At the end of its time a piece gets smaller until it is gone.
+    follow(stage, kPiecesRun, pieces_, v.now.wrecks, [](const Wreck& w) { return piece_of(ship_mesh(w.kind, w.side), w.id); },
+           [&](const Wreck& w) -> std::optional<glm::mat4> { return matrix(pose_of(v, &World::wrecks, w), std::clamp(w.left, 0.01f, 1.0f)); });
     follow(stage, kMissilesRun, missiles_, v.now.missiles, [](const Missile&) { return "missile"; }, [&](const Missile& m) -> std::optional<glm::mat4> {
         const dvec3 to = glm::normalize(m.speed + dvec3(0, 1e-9, 0));
         return matrix({vec3(place_of(v.before, &World::missiles, m, v.part) - v.origin), glm::quat(glm::quatLookAt(to, std::abs(to.y) < 0.99 ? dvec3(0, 1, 0) : dvec3(1, 0, 0)))});
@@ -460,7 +466,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         if (p == poses.end() || (s.ship == v.player && v.first_person)) continue;
         const Ship* ship = world_find(v.now, s.ship);
         const float size = ship->kind == ShipKind::Heavy ? 21.0f : 11.5f;
-        effect_show(fx, {.look = Look::Shield, .place = p->second.place, .other = p->second.facing * s.from, .light = s.light * s.left * s.left * (s.ship == v.player ? 0.28f : 0.8f) * (ship->side == kOurs ? vec3(0.8f, 2.4f, 6) : vec3(5, 2.6f, 1.0f)), .size = size});
+        effect_show(fx, {.look = Look::Shield, .place = p->second.place, .other = p->second.facing * s.from, .light = s.light * s.left * s.left * (s.ship == v.player ? 0.24f : 0.55f) * (ship->side == kOurs ? vec3(0.8f, 2.4f, 6) : vec3(5, 2.6f, 1.0f)), .size = size});
     }
     for (Struck& s : struck_) s.left -= dt / 0.45f;
     std::erase_if(struck_, [&](const Struck& s) { return s.left <= 0 || !world_find(v.now, s.ship); });
@@ -489,6 +495,13 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     if (const auto own = poses.find(v.player); own != poses.end() && !v.first_person) {
         const vec3 above = glm::normalize(eye - own->second.place) * 26.0f + own->second.facing * vec3(-14, 16, 0);
         wanted.push_back({.place = own->second.place + above, .radius = 4, .light = vec3(420, 440, 480)});
+    }
+    // The others get one, too, as long as they are close: who that is has to be seen on their dark side as well.
+    for (const Ship& s : v.now.ships) {
+        const vec3 at = poses[s.id].place;
+        const float away = glm::distance(at, eye), size = s.kind == ShipKind::Heavy ? 1.9f : 1.0f, fades = std::clamp(2.5f - away / 260, 0.0f, 1.0f) * std::clamp((away - 40) / 80, 0.0f, 1.0f);      // not so close that it lights the player's ship as well
+        if (s.id == v.player || fades <= 0 || away < 1) continue;
+        wanted.push_back({.place = at + size * (24.0f * (eye - at) / away + vec3(0, 16, 0)), .radius = 4, .light = fades * size * size * vec3(1300, 1300, 1350)});
     }
     lamps(stage, v, std::move(wanted));
 

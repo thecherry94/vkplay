@@ -51,6 +51,19 @@ float open_until(float2 pixel)
     return d > 0 ? frame.drawn.camera.w / d : 1e30;
 }
 
+// book-begin: soft-edges
+// How open the way is to something `ahead` metres away that fades out over `soft` metres where it goes into something. Each of the four pixels of
+// the G-buffer around this place is asked, and the answers are mixed, never the depths: edges stay edges, without the steps of a smaller picture.
+float open_to(float2 pixel, float ahead, float soft, float more)
+{
+    const float2 size = float2(frame.drawn.size.xy), at = clamp(pixel / float2(frame.view.size.xy) * size - 0.5, 0, size - 1), low = floor(at), part = at - low;
+    const int2 a = int2(low), b = min(a + 1, int2(size) - 1);
+    const float4 d = float4(depth.Load(int3(a, 0)), depth.Load(int3(b.x, a.y, 0)), depth.Load(int3(a.x, b.y, 0)), depth.Load(int3(b, 0)));
+    const float4 until = select(d > 0, frame.drawn.camera.w / max(d, 1e-12), float4(1e30)), open = saturate((until - ahead) / soft + more);
+    return lerp(lerp(open.x, open.y, part.x), lerp(open.z, open.w, part.x), part.y);
+}
+// book-end: soft-edges
+
 // book-begin: glare-seen
 // How much of a round light one sees: sixteen looks at the depth, spread over its disc. Outside of the picture nobody knows; there it is as good as gone when it is far out.
 float share_seen(float4 middle, float metres, float radius)
@@ -119,7 +132,7 @@ Corner vs_effects(uint vertex : SV_VertexID, uint number : SV_InstanceID)
     c.position = mul(frame.to_screen, float4(place, 1));
     if (c.ahead < 0.15) c.position = float4(2, 2, 0, 1);        // not into the eye
     c.light = e.light * light;
-    if (look == FIRE) stretched = wide;
+    if (look == FIRE || look == SHIELD) stretched = wide;
     c.more = float4(float(look), look == SMOKE ? 0.6 * wide : look == FLASH ? 0.3 * wide : 0.4, stretched, 0);
     return c;
 }
@@ -141,16 +154,18 @@ float noise(float3 p)
     const float2 n = lerp(m.xy, m.zw, s.y);
     return lerp(n.x, n.y, s.x);
 }
+// A turn about an odd axis. The noise has its values at the corners of cubes; when all sizes of lumps have the same cubes, fire looks like a printed circuit.
+static const float3x3 LEANS = float3x3(0.48, 0.64, -0.60, -0.80, 0.60, 0.0, 0.36, 0.48, 0.80);
 // Lumps on lumps, that roll outwards while it grows: cauliflower, as gas that pushes its way through other gas has it.
 float lumps(float3 p, float age, float own, int fine)
 {
     const float3 q = p * (2.6 - 0.9 * age) + own * 61.0 - normalize(p + 1e-4) * age * 1.1;
     float sum = 0, weight = 0.55;
-    float3 r = q;
+    float3 r = mul(LEANS, q);
     for (int i = 0; i < fine; ++i) {
         sum += weight * abs(2 * noise(r) - 1);
         weight *= 0.5;
-        r = r * 2.17 + float3(3.1, 7.7, 1.9);
+        r = mul(LEANS, r) * 2.17 + float3(3.1, 7.7, 1.9);
     }
     return 1 - sum;                             // 1 on the lumps, less in the folds between them
 }
@@ -229,9 +244,12 @@ float4 fs_effects(Corner c) : SV_Target
         const float deep = sqrt(1 - r2);
         const float3 n = normalize(frame.view.right.xyz) * c.at.x - normalize(frame.view.down.xyz) * c.at.y;
         const float3 before = n - frame.view.ahead.xyz * deep, behind = n + frame.view.ahead.xyz * deep;
-        const float rim = pow(1 - deep, 3), hit = exp(-9 * (1 - dot(before, c.towards))) + 0.5 * exp(-9 * (1 - dot(behind, c.towards)));
         const float2 cell = abs(frac(12 * c.at + float2(6 * c.at.y, 0)) - 0.5);
-        shown = 0.25 * rim + hit * (0.6 + 0.8 * smoothstep(0.40, 0.5, max(cell.x, cell.y)));
+        const float lines = 0.6 + 0.8 * smoothstep(0.40, 0.5, max(cell.x, cell.y)), half = deep * c.more.z;
+        // It goes all around the ship: one half lies before it, the other behind.
+        const float rim = 0.125 * pow(1 - deep, 3);
+        const float close = rim + exp(-9 * (1 - dot(before, c.towards))) * lines, far = rim + 0.5 * exp(-9 * (1 - dot(behind, c.towards))) * lines;
+        return float4(light * (close * open_to(c.position.xy, c.ahead - half, c.more.y, 1) + far * open_to(c.position.xy, c.ahead + half, c.more.y, 1)), 0);
     } else {                                                                    // along a line: round at its ends
         const float reach = c.more.z + 2, y = (c.at.y * 0.5 + 0.5) * reach - 1;   // in widths from its head
         const float beyond = max(max(-y, y - c.more.z), 0), across = c.at.x * c.at.x + beyond * beyond;
@@ -241,13 +259,13 @@ float4 fs_effects(Corner c) : SV_Target
             const float left = saturate(1 - y / max(c.more.z, 1e-3)), thin = lerp(0.35, 1, left);
             const float body = exp(-4 * across / (thin * thin)), core = exp(-22 * across / (thin * thin));
             const float knots = 1 + 0.9 * pow(0.5 + 0.5 * cos(3.4 * y), 4) * exp(-0.35 * max(y, 0));
-            return float4((light * body * left * left + float3(dot(light, 0.5)) * core * knots * left) * saturate((open_until(c.position.xy) - c.ahead) / 0.5 + 1), 0);
+            return float4((light * body * left * left + float3(dot(light, 0.5)) * core * knots * left) * open_to(c.position.xy, c.ahead, 0.5, 1), 0);
         }
         if (look == STREAK) shown *= saturate(1 - y / max(c.more.z, 1e-3));
         light = lerp(light, float3(dot(light, 0.4)), 0.6 * exp(-14 * across));
     }
     // Whatever stands before it hides it, and where it goes into something it fades out.
-    const float open = saturate((open_until(c.position.xy) - c.ahead) / c.more.y + (look == SMOKE || look == FLASH ? 0.5 : 1));
+    const float open = open_to(c.position.xy, c.ahead, c.more.y, look == SMOKE || look == FLASH ? 0.5 : 1);
     return look == SMOKE ? float4(light * shown, hides) * open : float4(light * shown * open, 0);
 }
 

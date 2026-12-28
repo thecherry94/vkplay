@@ -364,6 +364,8 @@ if(Python3_Interpreter_FOUND)
     foreach(ship fighter skua marabou)
         add_test(NAME space_${ship}_file COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/space/check_ship.py ${CMAKE_SOURCE_DIR}/assets/models/space/${ship}/${ship}.gltf --catch)
     endforeach()
+    # Their wreckage is torn out of these very ships: whoever changes one runs tools/space/wrecks.py as well.
+    add_test(NAME space_wrecks_are_what_is_written COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/space/wrecks.py ${CMAKE_SOURCE_DIR}/assets/models/space --check)
     # Who is in the town's streets: written by a program, and never by hand.
     add_test(NAME people_town_is_what_is_written COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/people/street.py --check)
     # They take seconds, but over a minute where a container reads them from a Windows folder.

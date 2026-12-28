@@ -2,3 +2,6 @@
 place shapes.gltf 0 0 0
 place station/station.gltf 0 0 0
 place fighter/fighter.gltf 0 0 0
+place skua/skua.gltf 0 0 0
+place marabou/marabou.gltf 0 0 0
+place wrecks.gltf 0 0 0

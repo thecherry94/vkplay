@@ -107,7 +107,11 @@ bool SpaceScene::create(Gpu& gpu, const SceneInit& init)
 void SpaceScene::begin()
 {
     fight_ = fight_begin(static_cast<uint64_t>(seed_) + 7919 * rounds_++, tuning_, bot_);
-    if (visit_ > 0) {                   // beside the station instead of where the fight begins: 1 before its bay, 2 at its ring, 3 in the bay
+    if (visit_ == 4) {                  // two raiders without a pilot stand before the ship, to be looked at from close by
+        const Ship me = *world_find(fight_.world, fight_.player);
+        const auto put = [&](ShipKind kind, const dvec3& at, double turned) { world_add(fight_.world, tuning_, kind, kTheirs, me.place + me.facing * at, me.facing * glm::angleAxis(glm::radians(turned), dvec3(0, 1, 0))); };
+        put(ShipKind::Light, {17, 7, -22}, -35), put(ShipKind::Light, {4, 12, -58}, 150), put(ShipKind::Heavy, {-32, 9, -55}, 215);
+    } else if (visit_ > 0) {            // beside the station instead of where the fight begins: 1 before its bay, 2 at its ring, 3 in the bay
         const dvec3 looks = glm::normalize(kStationLooks), side = glm::normalize(glm::cross(dvec3(0, 1, 0), looks)), middle = fight_.middle + kStation;
         Ship& ship = *std::ranges::find(fight_.world.ships, fight_.player, &Ship::id);
         ship.place = visit_ == 1 ? middle + 1500.0 * looks + 300.0 * side + dvec3(0, 160, 0) : visit_ == 2 ? middle + 330.0 * looks + 780.0 * side + dvec3(0, 60, 0) : middle + 330.0 * looks;

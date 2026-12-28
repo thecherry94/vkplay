@@ -56,6 +56,12 @@ A whole fight between bots, 15,000 pictures of 2560x1440 on the RTX 3080, takes 
 
 ## What went wrong
 
+**A fire like a circuit board.** Its lumps are noise in several sizes, added up. Such noise has its values at the corners of cubes, and the cubes of all sizes lay the same way. So the folds of all sizes ran along the same straight lines, and the first second of an explosion showed squares within squares. Now each size is turned about an odd axis before it is asked. That costs one multiplication with a small matrix.
+
+**A ship in front of its own shield.** A shield is a flat picture through the middle of the ship, and whatever lies nearer than that hid all of it. Around a small fighter nobody noticed. Around a ship of 35 metres one saw a black shape with a glow behind it. Now both halves are asked on their own, the near one at the front of the ball and the far one at its back. The black shape also had steps of three pixels at its edge, since the depths come from a picture with a third of the lines. Four of them around each place are asked now, and their answers mixed:
+
+{{code: src/base/shaders/effects.slang#soft-edges}}
+
 **The green wedge.** See above: the first film had a beam that covered half of the picture.
 
 **A sun made of wool.** The sun was one large soft spot, and looked like a lamp in fog. Now it is a small hard disc, a bright glow around it and a very faint wide one. Between them they cover brightnesses of 5000 to 1, and an eye reads that as blinding.
