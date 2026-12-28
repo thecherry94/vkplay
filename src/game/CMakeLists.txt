@@ -11,6 +11,7 @@ add_library(vkplay_game STATIC
     fight.cpp
     journey.cpp
     pilots/pilot.cpp
+    signs.cpp
     sim/drive.cpp
     sim/flight.cpp
     sim/hull.cpp

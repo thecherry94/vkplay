@@ -32,11 +32,11 @@ double free_ahead(const System& s, const glm::dvec3& at, const glm::dvec3& nose)
 }
 
 // Metres to the nearest place, and which one that is.
-std::pair<double, size_t> nearest_place(const System& s, const glm::dvec3& at)
+std::pair<double, size_t> nearest_place(const System& s, const glm::dvec3& at, std::optional<size_t> goal = {})
 {
     std::pair<double, size_t> near = {1e300, 0};
     for (size_t i = 0; i < s.places.size(); ++i)
-        if (const double d = glm::distance(at, s.places[i].place); s.places[i].held && d < near.first) near = {d, i};
+        if (const double d = glm::distance(at, s.places[i].place); (s.places[i].held || goal == i) && d < near.first) near = {d, i};
     return near;
 }
 
@@ -85,7 +85,7 @@ DriveSays drive_step(Drive& drive, Ship& ship, const ShipInput& input, const Sys
     ship.place = place, ship.rest = rest;
 
     const Near ground = nearest_ground(system, ship.place);
-    const auto [to_place, which] = nearest_place(system, ship.place);
+    const auto [to_place, which] = nearest_place(system, ship.place, drive.goal);
     DriveSays says = DriveSays::Nothing;
     if (ground.above < kPassesClose * system.bodies[ground.body].radius) {
         if (drive.charged <= 0) says = DriveSays::Charged;

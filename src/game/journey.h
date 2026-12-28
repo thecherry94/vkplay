@@ -4,6 +4,7 @@
 
 #include "game/ambush.h"
 #include "game/fight.h"
+#include "game/signs.h"
 #include "game/sim/drive.h"
 #include "game/sim/system.h"
 
@@ -18,7 +19,10 @@ struct Journey {
     size_t last_station = 0;            // where one begins again
     Ambush ambush;
     double caught = 0.33;               // on how many trips; 1: on each
-    bool rubble = false;                // the last one of system.places is where one has fallen out of fast flight
+    size_t fixed = 0;                   // so many of system.places are in its file. Behind them come those that are there for a while: signs, and where one has fallen out of fast flight. Their numbers stay, and
+                                        // whoever is done with one says `gone`
+    std::vector<Sign> signs;            // of this trip
+    size_t main_goal = 0;               // the last fixed one: after a sign one goes on to that
     uint64_t chance = 1;
     AmbushSays said = AmbushSays::Nothing;     // in the last step
 };
@@ -40,4 +44,8 @@ void ambush_new_trip(Journey& journey);
 void ambush_falls_out(Journey& journey, bool torn, std::vector<Event>& events);
 AmbushSays ambush_in_flight(Journey& journey, std::vector<Event>& events);
 AmbushSays ambush_in_fight(Journey& journey, std::vector<Event>& events);
+void signs_new_trip(Journey& journey);          // signs.cpp
+AmbushSays signs_step(Journey& journey, std::vector<Event>& events);
+// The next goal somebody may choose: a fixed place, or a sign one has not been to.
+size_t next_goal(const Journey& journey);
 DriveSays journey_step(Journey& journey, const ShipInput& player, bool pressed, std::vector<Event>& events);

@@ -24,9 +24,10 @@ double angle_between(const glm::dvec3& a, const glm::dvec3& b) { return glm::deg
 
 }   // namespace
 
-Pull pull_begin(const Ship& ship, uint64_t chance)
+Pull pull_begin(const Ship& ship, uint64_t chance, double strong)
 {
     Pull p;
+    p.strong = strong;
     p.chance = chance;
     p.about = nose_of(ship);
     // It begins a little beside the nose, so that there is something to do at once.
@@ -45,8 +46,8 @@ PullEnds pull_step(Pull& p, Ship& ship)
         p.turns_in = chance_in(p.chance, 0.8, 2.1);
         const glm::dvec3 any = glm::cross(p.to, chance_ball(p.chance));
         const double length = glm::length(any);
-        p.wants = length > 1e-3 ? any / length * glm::radians(chance_in(p.chance, 6, 20)) : glm::dvec3(0);
-        if (angle_between(p.to, p.about) > 0.7 * kLeaves) p.wants = glm::normalize(glm::cross(p.to, p.about)) * glm::radians(16.0);
+        p.wants = length > 1e-3 ? any / length * glm::radians(p.strong * chance_in(p.chance, 6, 20)) : glm::dvec3(0);
+        if (angle_between(p.to, p.about) > 0.7 * kLeaves) p.wants = glm::normalize(glm::cross(p.to, p.about)) * glm::radians(16.0 * p.strong);
     }
     p.drifts += (p.wants - p.drifts) * (1 - std::exp(-kStep / 0.45));
     p.to = turned(p.to, p.drifts * kStep);
@@ -55,11 +56,11 @@ PullEnds pull_step(Pull& p, Ship& ship)
     const glm::dvec3 off = glm::inverse(ship.facing) * p.to;            // the way out as the pilot sees it
     const double grip = 1 + std::max(0.0, p.since - kTires) * 0.05, slack = 0.75 + 0.25 * std::sin(2.1 * p.since);
     const glm::dvec3 away = glm::cross(off, glm::dvec3(0, 0, -1));
-    if (const double length = glm::length(away); length > 1e-6) turn(ship, away / length * (glm::radians(kDrags) * grip * slack * kStep));
+    if (const double length = glm::length(away); length > 1e-6) turn(ship, away / length * (glm::radians(kDrags * p.strong) * grip * slack * kStep));
     if ((p.jerks_in -= kStep) <= 0) {
         p.jerks_in = chance_in(p.chance, 0.9, 2.4);
-        const double side = chance_in(p.chance, 0, 1) < 0.5 ? -1 : 1, strong = glm::radians(chance_in(p.chance, 28, 58));
-        p.kick = glm::dvec3(chance_in(p.chance, -1, 1), side * chance_in(p.chance, 0.4, 1), 1.4 * side) * strong;
+        const double side = chance_in(p.chance, 0, 1) < 0.5 ? -1 : 1, much = glm::radians(p.strong * chance_in(p.chance, 28, 58));
+        p.kick = glm::dvec3(chance_in(p.chance, -1, 1), side * chance_in(p.chance, 0.4, 1), 1.4 * side) * much;
         p.jerk = 1;
     }
     turn(ship, p.kick * kStep);

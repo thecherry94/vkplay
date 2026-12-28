@@ -5,6 +5,7 @@
 #include "game/sim/world.h"
 
 struct Pull {
+    double strong = 1;                  // how hard and how wildly they pull
     double since = 0;                   // seconds
     double balance = 0.5;               // 1: free, 0: torn out
     double held = 0;                    // 0 to 1: how well the nose is in the way out just now
@@ -21,7 +22,7 @@ constexpr double kHoldsWithin = 9, kHoldsNot = 18;      // degrees from the way 
 
 enum class PullEnds : uint8_t { NotYet, Free, Torn };
 
-Pull pull_begin(const Ship& ship, uint64_t chance);
+Pull pull_begin(const Ship& ship, uint64_t chance, double strong);
 // One step, after the ship has been steered. Turns its nose, and nothing else of it.
 PullEnds pull_step(Pull& pull, Ship& ship);
 

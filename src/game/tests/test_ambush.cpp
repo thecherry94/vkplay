@@ -3,6 +3,7 @@
 #include "game/journey.h"
 #include "game/sim/flight.h"
 
+#include <algorithm>
 #include <cmath>
 #include <deque>
 
@@ -25,10 +26,10 @@ struct Struggle {
     bool free = false;
     double seconds = 0;
 };
-Struggle struggle(uint64_t seed, double late, double strong)
+Struggle struggle(uint64_t seed, double late, double strong, double pulls)
 {
     Ship ship;
-    Pull pull = pull_begin(ship, seed);
+    Pull pull = pull_begin(ship, seed, pulls);
     std::deque<glm::dvec3> seen;
     for (int i = 0; i < 120 * 60; ++i) {
         seen.push_back(glm::inverse(ship.facing) * pull.to);
@@ -44,27 +45,33 @@ Struggle struggle(uint64_t seed, double late, double strong)
 
 void hands()
 {
-    const auto tries = [](double late, double strong) {
+    const auto tries = [](double late, double strong, double pulls) {
+        uint64_t chance = 9;
         int free = 0;
         double all = 0, longest = 0;
         for (uint64_t seed = 1; seed <= 300; ++seed) {
-            const Struggle s = struggle(seed * 7919, late, strong);
+            const Struggle s = struggle(seed * 7919, late, strong, pulls * chance_in(chance, 0.92, 1.08));
             free += s.free, all += s.seconds, longest = std::max(longest, s.seconds);
         }
-        std::printf("a hand that is %.2f s late and steers by %.1f: free in %d of 300, %.1f s on average, %.1f at most\n", late, strong, free, all / 300, longest);
+        std::printf("against %.2f a hand that is %.2f s late and steers by %.1f: free in %d of 300, %.1f s on average, %.1f at most\n", pulls, late, strong, free, all / 300, longest);
         CHECK(longest < 40, "somebody hangs between them for %f s", longest);
         return free;
     };
     // 2.2: whoever only points at the ring. 3: whoever has noticed that one has to pull harder than that.
-    const int none = tries(-1, 0), points = tries(0.30, 2.2), pulls = tries(0.30, 3), slow = tries(0.50, 2.2);
-    CHECK(none == 0, "whoever does nothing gets away");
-    CHECK(points > 135 && points < 260 && pulls > 270 && slow < 60, "skill does not count");
+    const double novices = kPullsBy[0], veterans = kPullsBy[1], aces = kPullsBy[2];
+    CHECK(tries(-1, 0, novices) == 0, "whoever does nothing gets away");
+    const int pointed = tries(0.30, 2.2, novices), steady = tries(0.30, 3, novices), good = tries(0.22, 4, novices);
+    CHECK(pointed < 100 && steady > 150 && good > 290, "novices are beaten by whoever pulls against them");
+    const int steady_veterans = tries(0.30, 3, veterans), good_veterans = tries(0.22, 4, veterans);
+    CHECK(steady_veterans < 60 && good_veterans > 170 && good_veterans < 290, "veterans by a good hand, as a rule");
+    const int good_aces = tries(0.22, 4, aces), best_aces = tries(0.18, 5.5, aces);
+    CHECK(good_aces < 130 && best_aces > 200, "aces by the best");
 }
 
 void begins_the_same_again()
 {
     Ship a, b;
-    Pull p = pull_begin(a, 5), q = pull_begin(b, 5);
+    Pull p = pull_begin(a, 5, 1.2), q = pull_begin(b, 5, 1.2);
     for (int i = 0; i < 300; ++i) (void)pull_step(p, a), (void)pull_step(q, b);
     CHECK(p == q && a == b, "the same chance is another struggle");
 }
@@ -88,6 +95,7 @@ void trip(Does does)
         me = world_find(j.fight.world, j.fight.player);
         const glm::dvec3 off = g_system.places[1].place - me->place;
         const bool pulls = j.ambush.state == Ambush::State::Pulls;
+        if (j.said == AmbushSays::Hunted) j.ambush.rank = Ambush::Rank::Novices;
         ShipInput in = towards(*me, pulls && does == Does::Struggles ? j.ambush.pull.to : off);
         if (pulls && does != Does::Struggles) in = {};
         in.boost = j.drive.state == Drive::State::Off && !torn && !dropped;
@@ -122,7 +130,7 @@ void trip(Does does)
     if (does == Does::Struggles) CHECK(away && !torn && !dropped && arrivals == 0, "whoever struggles gets away and arrives");
     if (does == Does::Nothing) CHECK(torn && !away && arrivals >= 2 && tumbled > 2.5 && fastest_spin > 5, "torn out: %d raiders, %f s of tumbling, %f rad/s", arrivals, tumbled, fastest_spin);
     if (does == Does::LetsGo) CHECK(dropped && !torn && arrivals >= 2 && tumbled == 0, "let go on purpose: no tumbling, but they come");
-    if (does != Does::Struggles) CHECK(j.rubble && !j.fight.grid.rocks.empty(), "something lies about there");
+    if (does != Does::Struggles) CHECK(j.here && *j.here >= j.fixed && !j.fight.grid.rocks.empty(), "something lies about there");
     (void)clear;
 }
 
@@ -142,43 +150,101 @@ void how_often()
 // Fights after having been torn out, a pilot in the player's place.
 void fights()
 {
-    int won = 0, all = 0, runs = 0;
-    double seconds = 0;
-    for (uint64_t seed = 1; seed <= 60; ++seed) {
-        Journey j = journey_begin(seed, g_system, g_tuning, true);
-        ambush_new_trip(j);
-        Ship& me = *world_find(j.fight.world, j.fight.player);
-        me.place += glm::dvec3(3e7, 1e7, 0), world_find(j.fight.world, j.wingman)->place = me.place + glm::dvec3(30, 0, 0);
-        std::vector<Event> events;
-        ambush_falls_out(j, true, events);
-        journey_at(j, j.system.places.size() - 1, place_things(j.system, j.system.places.size() - 1, seed));
-        bool over = false;
-        for (int step = 0; step < 120 * 240 && !over; ++step) {
-            events.clear();
-            (void)journey_step(j, {}, false, events);
-            const bool alive = world_find(j.fight.world, j.fight.player) != nullptr;
-            over = !alive || j.said == AmbushSays::Clear;
-            won += over && alive, seconds += kStep;
+    int won_all = 0;
+    for (const auto rank : {Ambush::Rank::Novices, Ambush::Rank::Veterans, Ambush::Rank::Aces}) {
+        int won = 0, runs = 0;
+        double seconds = 0;
+        constexpr int kFights = 40;
+        for (uint64_t seed = 1; seed <= kFights; ++seed) {
+            Journey j = journey_begin(seed, g_system, g_tuning, true);
+            j.caught = 1;
+            do ambush_new_trip(j);
+            while (j.ambush.rank != rank);
+            Ship& me = *world_find(j.fight.world, j.fight.player);
+            me.place += glm::dvec3(3e7, 1e7, 0), world_find(j.fight.world, j.wingman)->place = me.place + glm::dvec3(30, 0, 0);
+            std::vector<Event> events;
+            ambush_falls_out(j, true, events);
+            journey_at(j, j.system.places.size() - 1, place_things(j.system, j.system.places.size() - 1, seed));
+            bool over = false;
+            for (int step = 0; step < 120 * 240 && !over; ++step) {
+                events.clear();
+                (void)journey_step(j, {}, false, events);
+                const bool alive = world_find(j.fight.world, j.fight.player) != nullptr;
+                over = !alive || j.said == AmbushSays::Clear;
+                won += over && alive, seconds += kStep;
+            }
+            runs += !over;
         }
-        ++all, runs += !over;
+        std::printf("rank %d: %d of %d fights are won, %d go on after four minutes, %.0f s on average\n", static_cast<int>(rank), won, kFights, runs, seconds / kFights);
+        CHECK(won > 0.3 * kFights && runs < 0.2 * kFights, "too hard, or endless");
+        won_all += won;
     }
-    std::printf("%d of %d fights after an ambush are won, %d go on after four minutes, %.0f s on average\n", won, all, runs, seconds / all);
-    CHECK(won > 0.55 * all && won < 0.95 * all && runs < 0.1 * all, "too hard, too easy, or endless");
+    CHECK(won_all < 0.92 * 120, "too easy");
+}
+
+// To each kind of sign, and what comes of it.
+void signs()
+{
+    int found[3] = {}, helped = 0, late = 0, trapped = 0, salvaged = 0, none = 0;
+    for (uint64_t seed = 1; seed <= 24; ++seed) {
+        Journey j = journey_begin(seed, g_system, g_tuning, true);
+        j.caught = 0, j.drive.goal = 1;
+        std::vector<Event> events;
+        bool seen = false, over = false, called = false, sprung = false;
+        size_t goal = 0;
+        for (int step = 0; step < 120 * 260 && !over; ++step) {
+            const Ship* me = world_find(j.fight.world, j.fight.player);
+            if (!me) break;
+            if (const auto wants = journey_wants(j); wants != j.here) journey_at(j, wants, wants ? place_things(j.system, *wants, 1) : RockGrid{});
+            const bool off = j.drive.state == Drive::State::Off;
+            if (!seen && !j.signs.empty() && j.drive.on_for > 1) {
+                j.drive.goal = next_goal(j), goal = *j.drive.goal, seen = true;
+                CHECK(goal >= j.fixed, "after the mine comes the first sign, not %zu", goal);
+            }
+            ShipInput in;
+            const glm::dvec3 way = j.system.places[seen ? goal : 1].place - me->place;
+            // Until something happens by hand; the pilot of the fight does the rest.
+            const bool by_hand = !called && !sprung;
+            Fight& f = j.fight;
+            if (by_hand) std::erase_if(f.pilots, [&](const Pilot& p) { return p.ship == f.player; });
+            else if (std::ranges::none_of(f.pilots, [&](const Pilot& p) { return p.ship == f.player; })) fight_joins(f, f.player, 0.5f, 0);
+            if (by_hand) in = towards(*me, way), in.boost = off && glm::length(way) > 900, in.thrust.z = glm::length(way) > 300 ? 1.0f : -0.3f;
+            const bool pressed = off && !seen && step % 60 == 0 && glm::dot(nose_of(*me), glm::normalize(way)) > 0.99;
+            events.clear();
+            (void)journey_step(j, in, pressed, events);
+            const auto kind = [&] { return std::ranges::find(j.signs, goal, &Sign::place)->kind; };
+            switch (j.said) {
+            case AmbushSays::Wreck: CHECK(kind() == Sign::Kind::Wreck && glm::length(way) < kSignBegins + 500, "a wreck"); break;
+            case AmbushSays::Call: called = kind() == Sign::Kind::Call, ++found[static_cast<size_t>(kind())]; break;
+            case AmbushSays::Trap: sprung = true, ++trapped; CHECK(kind() == Sign::Kind::Trap && std::ranges::count(j.fight.world.ships, kTheirs, &Ship::side) >= 3, "raiders"); break;
+            case AmbushSays::Salvaged: ++found[0], ++salvaged, over = true; CHECK(world_find(j.fight.world, j.fight.player)->missiles == 6, "missiles"); break;
+            case AmbushSays::Thanks: ++helped, over = true; CHECK(j.wingman != 0, "not alone any more"); break;
+            case AmbushSays::TooLate: ++late, over = true; break;
+            case AmbushSays::Clear: over = sprung; break;
+            default: break;
+            }
+        }
+        none += !seen;
+        if (seen && over) CHECK(j.drive.goal && *j.drive.goal == 1, "and on to the mine");
+    }
+    std::printf("24 trips to signs: %d wrecks (%d emptied), %d calls (%d helped, %d too late), %d traps (%d sprung); %d without any\n", found[0], salvaged, found[1], helped, late, found[2], trapped, none);
+    CHECK(none == 0 && found[0] >= 3 && salvaged == found[0] && found[1] >= 3 && helped + late > 0 && helped >= late && found[2] >= 2 && trapped == found[2], "signs");
 }
 
 }   // namespace
 
-int main()
+int main(int argc, char**)
 {
     if (const std::string problem = tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", g_tuning); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", g_tuning.hulls); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
-    hands();
+    if (argc < 2) hands();
     begins_the_same_again();
     trip(Does::Struggles);
     trip(Does::Nothing);
     trip(Does::LetsGo);
     how_often();
+    signs();
     fights();
     return all_checked("ambush");
 }

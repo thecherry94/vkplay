@@ -67,7 +67,7 @@ Journey journey_begin(uint64_t seed, const System& system, const Tuning& tuning,
 {
     Journey j;
     j.system = system;
-    j.last_station = at, j.chance = seed * 0x9E3779B97F4A7C15ull + 11;
+    j.fixed = system.places.size(), j.last_station = at, j.chance = seed * 0x9E3779B97F4A7C15ull + 11;
     const Place& p = system.places[at];
     // Outside, a little above, and looking at it.
     const glm::dvec3 out = p.shape ? p.looks : glm::normalize(kStationLooks), from = p.place + out * 3200.0 + glm::dvec3(0, 350, 0);
@@ -82,7 +82,7 @@ Journey journey_begin(uint64_t seed, const System& system, const Tuning& tuning,
 
 void journey_at(Journey& j, std::optional<size_t> place, RockGrid things)
 {
-    if (j.rubble && j.here == j.system.places.size() - 1 && place != j.here) j.system.places.pop_back(), j.rubble = false;      // nobody comes back to that
+    if (j.here && *j.here >= j.fixed && place != j.here) j.system.places[*j.here].gone = true;      // nobody comes back to that
     j.here = place;
     if (place && j.system.places[*place].held) j.last_station = *place;
     j.fight.grid = std::move(things);
@@ -95,8 +95,18 @@ std::optional<size_t> journey_wants(const Journey& j)
     std::optional<size_t> nearest;
     double least = kPlaceShows;
     for (size_t i = 0; i < j.system.places.size(); ++i)
-        if (const double away = glm::distance(j.system.places[i].place, me->place); away < least) least = away, nearest = i;
+        if (const double away = glm::distance(j.system.places[i].place, me->place); !j.system.places[i].gone && away < least) least = away, nearest = i;
     return nearest;
+}
+
+size_t next_goal(const Journey& j)
+{
+    const size_t now = j.drive.goal.value_or(0), all = j.system.places.size();
+    for (size_t k = 1; k <= all; ++k) {
+        const size_t i = (now + k) % all;
+        if (i < j.fixed || std::ranges::any_of(j.signs, [&](const Sign& s) { return s.place == i && s.state == Sign::State::Far; })) return i;
+    }
+    return now;
 }
 
 // book-begin: journey-step
@@ -111,7 +121,12 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     bool flies = false;
     if (j.drive.state != Drive::State::Off)
         if (const DriveSays now = drive_step(j.drive, *me, input, j.system, j.fight.tuning, flies); now != DriveSays::Nothing) says = now;
-    if (says == DriveSays::Goes) ambush_new_trip(j);
+    if (says == DriveSays::Goes) {
+        for (size_t i = j.fixed; i < j.system.places.size(); ++i) j.system.places[i].gone |= j.here != i && j.drive.goal != i;
+        ambush_new_trip(j), signs_new_trip(j);
+    }
+    if (j.drive.goal && *j.drive.goal < j.fixed) j.main_goal = *j.drive.goal;
+    else if (says == DriveSays::Arrives) j.drive.goal = j.main_goal;
     if (const Ambush::State s = j.ambush.state; j.drive.state != Drive::State::On && (s == Ambush::State::Hunted || s == Ambush::State::Pulls)) {
         // Let go on purpose, or arrived: then they come all the same, but nothing has been torn.
         if (says == DriveSays::Arrives) j.ambush.state = Ambush::State::None;
@@ -138,6 +153,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     const size_t so_far = events.size();
     fight_step(j.fight, tumble_step(j.ambush.tumble, *me, input), events);
     if (j.said == AmbushSays::Nothing) j.said = ambush_in_fight(j, events);
+    if (j.said == AmbushSays::Nothing) j.said = signs_step(j, events);
     for (size_t i = so_far; i < events.size(); ++i)
         if (events[i].ship == j.fight.player && (events[i].what == Event::What::HitShield || events[i].what == Event::What::HitHull)) drive_hit(j.drive);
     me = world_find(world, j.fight.player);

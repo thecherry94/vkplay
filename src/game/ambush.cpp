@@ -27,7 +27,7 @@ void raiders_come(Journey& j, std::vector<Event>& events)
         Ship& ship = world_add(fight.world, fight.tuning, ShipKind::Light, kTheirs, at, glm::quatLookAt(to, std::abs(to.y) < 0.99 ? glm::dvec3(0, 1, 0) : glm::dvec3(1, 0, 0)));
         ship.speed = to * static_cast<double>(fight.tuning.ships[static_cast<size_t>(ShipKind::Light)].boost), ship.throttle = 1;
         events.push_back({.what = Event::What::Arrival, .ship = ship.id, .from = at, .at = at, .normal = glm::vec3(to), .strength = 18});
-        fight_joins(fight, ship.id, fight.tuning.pilot.enemy_skill, 0);
+        fight_joins(fight, ship.id, kFliesBy[static_cast<size_t>(j.ambush.rank)], 0);
     }
 }
 
@@ -36,13 +36,16 @@ void raiders_come(Journey& j, std::vector<Event>& events)
 void ambush_new_trip(Journey& j)
 {
     Ambush& a = j.ambush;
-    // Whoever flees leaves them behind.
-    std::erase_if(j.fight.world.ships, [](const Ship& s) { return s.side == kTheirs; });
+    // Whoever flees leaves them behind, and whoever else is there.
+    std::erase_if(j.fight.world.ships, [&](const Ship& s) { return s.id != j.fight.player && s.id != j.wingman; });
     std::erase_if(j.fight.pilots, [&](const Pilot& p) { return !world_find(j.fight.world, p.ship); });
     const bool caught = j.caught >= 1 || (!a.last_time && chance_share(j.chance) < j.caught);
     const double many = chance_share(j.chance);
     a = {};
-    a.last_time = caught, a.raiders = many < 0.25 ? 2 : many < 0.75 ? 3 : 4;
+    a.last_time = caught;
+    const double rank = chance_share(j.chance);
+    a.rank = rank < 0.40 ? Ambush::Rank::Novices : rank < 0.80 ? Ambush::Rank::Veterans : Ambush::Rank::Aces;
+    a.raiders = a.rank == Ambush::Rank::Aces ? 3 : many < 0.5 ? 3 : 4;
     if (caught) a.caught_at = chance_in(j.chance, kNotBefore, kNotBefore + 4);
 }
 
@@ -61,10 +64,7 @@ void ambush_falls_out(Journey& j, bool torn, std::vector<Event>& events)
     }
     if (Ship* wing = world_find(j.fight.world, j.wingman)) wing->speed = way * kComesOutWith * 0.8, wing->place = me.place + me.facing * glm::dvec3(-140, 30, 60), wing->rest = {};
     // Something lies about there: rubble that one can hide behind, but not on the way on which one is thrown.
-    const size_t fixed = j.system.places.size() - (j.rubble ? 1 : 0);
-    j.system.places.resize(fixed);
-    j.system.places.push_back({.name = "", .file = "rubble", .place = me.place, .looks = way, .held = false, .shape = nullptr});
-    j.rubble = true;
+    j.system.places.push_back({.name = "", .file = "rubble", .place = me.place, .looks = way, .held = false});
 }
 
 // book-begin: ambush
@@ -83,7 +83,7 @@ AmbushSays ambush_in_flight(Journey& j, std::vector<Event>& events)
         a.behind = 9000 * std::pow(1 - std::min(a.since / kHuntFor, 1.0), 1.5) + 350;
         if (a.since < kHuntFor) return AmbushSays::Nothing;
         a.state = Ambush::State::Pulls, a.since = 0;
-        a.pull = pull_begin(me, chance_next(j.chance));
+        a.pull = pull_begin(me, chance_next(j.chance), kPullsBy[static_cast<size_t>(a.rank)] * chance_in(j.chance, 0.92, 1.08));
         return AmbushSays::Pulls;
     }
     if (a.state != Ambush::State::Pulls) return AmbushSays::Nothing;
@@ -108,10 +108,12 @@ AmbushSays ambush_in_fight(Journey& j, std::vector<Event>& events)
     if (a.state != Ambush::State::Fight) return AmbushSays::Nothing;
     a.since += kStep;
     if (a.come_in > 0) {
-        if ((a.come_in -= kStep) <= 0) raiders_come(j, events);
-        return AmbushSays::Nothing;
+        if ((a.come_in -= kStep) > 0) return AmbushSays::Nothing;
+        raiders_come(j, events);
+        return std::ranges::any_of(j.signs, [](const Sign& s) { return s.kind == Sign::Kind::Trap && s.state == Sign::State::There; }) ? AmbushSays::Trap : AmbushSays::Nothing;
     }
     if (std::ranges::any_of(j.fight.world.ships, [](const Ship& s) { return s.side == kTheirs; })) return AmbushSays::Nothing;
+    if (std::ranges::any_of(j.signs, [](const Sign& s) { return s.kind == Sign::Kind::Call && s.state == Sign::State::There; })) return AmbushSays::Nothing;     // he has something to say himself
     a.state = Ambush::State::None;
     return AmbushSays::Clear;
 }
