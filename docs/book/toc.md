@@ -166,3 +166,4 @@
 9. [Worlds that grow](10-a-game/09-worlds-that-grow.md)
 10. [Faster than light, by hand](10-a-game/10-faster-than-light-by-hand.md)
 11. [A mine out of formulas](10-a-game/11-a-mine-out-of-formulas.md)
+12. [Torn out of it](10-a-game/12-torn-out-of-it.md)

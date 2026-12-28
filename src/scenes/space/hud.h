@@ -60,6 +60,12 @@ struct HudFacts {
     glm::vec3 nose = {0, 0, -1};            // which way the ship looks
     std::string beside;                     // the place that one is at,
     float clear_in = 0;                     // and so many metres farther out the fast drive can be used; 0: here already
+    enum class Caught : uint8_t { No, Hunted, Pulls } caught = Caught::No;     // raiders, in fast flight
+    int raiders = 0;
+    float behind = 0;                       // metres, while they hunt
+    glm::vec3 way_out = {0, 0, -1};         // a direction
+    float balance = 0.5f, held = 0, jerk = 0;       // as in Pull
+    float dead = 0;                         // 1: nothing on board works, 0: all of it. Then the lines flicker
     bool fast = false;
     float loads = 0, charged = 0;           // shares
     std::string says;                       // what the drive has just said

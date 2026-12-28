@@ -82,3 +82,8 @@ Done 2026-12-28: `mine.py`, `girders.py`, measured by `hulls.py` into `assets/ga
 ## Philipp's first flight (2026-12-28)
 "This already feels extremely close to the sense of scale and depth from Elite: Dangerous with the flight controls of Freelancer." And: "I wasn't able to locate your mining station." The goal was a small green arrow at the edge of a large screen. Since then it has a colour of its own, an arrow around the middle, and a line at the top that says what to do next (`goal_advice` in `hud.cpp`). Whether the way there is fun when nothing happens is still to be answered.
 After the second flight, in which they reached the mine: "It looks good so far." The first time they had not flown close enough to the waypoint: "I could have located it so visibility was not an issue but you improved it anyway." So the marks were not at fault; that one can fly past a goal in empty space without noticing was.
+
+## Piece 3: ambushes and signs
+Philipp, 2026-12-28: "Ambushes and signs. [...] make the interception thrilling like in Elite Dangerous where it actually feels like you have to fight against the enemy trying to drag you out of your super-cruise. When the player fails it really should feel like you were ripped out of it tumbling about before going into normal flight."
+- [x] Ambushes: `pull.*`, `ambush.*`, `ambush_shown.cpp`, chapter "Torn out of it". Begins 8 to 12 s after the drive has gone (the design said not before 15: on the way to the mine one would be there before it is decided). `--set ambush=1`: on each trip.
+- [ ] Signs beside the way: a distress call (true or a trap), a wreck, somebody else's fight.

@@ -29,6 +29,8 @@ struct ChaseCamera {
     glm::dvec3 place = {};
     float fov_y = 60;               // degrees; wider with boost
     float shakes = 0;               // 0 to 1, after a hit
+    float loose = 0;                // 0 to 1: it does not keep up with a ship that spins, and one sees that ship turn over
+    float wider = 0;                // degrees on top of fov_y's own, fading: a jolt
     double clock = 0;
 };
 void chase_begin(ChaseCamera& camera, const glm::dvec3& ship, const glm::dquat& facing, bool first_person);

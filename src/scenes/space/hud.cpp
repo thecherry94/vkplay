@@ -94,6 +94,10 @@ std::string how_fast(double speed)
 std::string goal_advice(const HudFacts& f, const HudFacts::Goal& g)
 {
     constexpr double kThere = 6000, kWorthTheDrive = 1e5;
+    if (f.caught == HudFacts::Caught::Pulls) return "keep the nose in the blue ring   J: let go on purpose";
+    if (f.caught == HudFacts::Caught::Hunted) return "raiders are coming up behind you";
+    if (f.dead > 0.02f) return "controls are coming back";
+    if (f.enemies > 0 && f.loads <= 0) return std::format("{} {}   fight, or J: flee", f.enemies, f.enemies == 1 ? "raider" : "raiders");
     if (g.metres < kThere) return {};
     if (f.loads > 0) return "the drive loads: keep it ahead";
     const float ahead = glm::dot(glm::normalize(f.nose), g.towards);
@@ -192,6 +196,48 @@ void own_ship(const HudFacts& f, Pen& pen)
     if (f.missile_comes) pen.text({middle.x, middle.y + pen.unit(0.16f)}, 0.030f, kWarn, "MISSILE!  C: flare, or turn hard with boost");
 }
 
+// Raiders behind, and the pull: who wins just now, and where to hold the nose.
+void caught(const HudFacts& f, Pen& pen)
+{
+    const glm::vec2 middle = pen.size * 0.5f;
+    if (f.caught == HudFacts::Caught::No) return;
+    const float blinks = 0.55f + 0.45f * std::sin(11 * f.since_begin);
+    if (f.caught == HudFacts::Caught::Hunted) {
+        const glm::vec2 at = {middle.x, pen.unit(0.175f)};
+        for (const float low : {0.0f, 0.016f, 0.032f})
+            for (const float s : {-1.0f, 1.0f}) pen.line(at + glm::vec2(0, pen.unit(low + 0.024f)), at + glm::vec2(s * pen.unit(0.030f), pen.unit(low)), faded(kWarn, blinks), 3);
+        pen.text(at - glm::vec2(0, pen.unit(0.028f)), 0.036f, kWarn, std::format("{} RAIDERS BEHIND   {:.1f} km", f.raiders, f.behind / 1000));
+        return;
+    }
+    const glm::vec3 eye = glm::vec3(glm::inverse(f.view)[3]);
+    const EdgeMark way = edge_mark(pen.view_proj, eye + 1000.0f * f.way_out, pen.size, 0.12f), nose = edge_mark(pen.view_proj, eye + 1000.0f * f.nose, pen.size, 0.1f);
+    constexpr ImU32 kWayOut = IM_COL32(90, 190, 255, 255);
+    const ImU32 ring = f.held > 0.99f ? kGood : kWayOut;
+    const float r = std::tan(glm::radians(9.0f)) * std::abs(pen.view_proj[1][1]) * middle.y;       // whoever is in it holds with all strength
+    if (way.inside) {
+        pen.ring(way.at, r, ring, 3.2f), pen.ring(way.at, r * 0.12f, ring, 2);
+        for (const glm::vec2 d : {glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1)}) pen.line(way.at + d * r * 1.05f, way.at + d * r * 1.25f, ring, 3);
+    }
+    // From the nose to it: the way in which one has to pull.
+    if (const glm::vec2 off = way.at - nose.at; glm::length(off) > r) {
+        const glm::vec2 to = off / glm::length(off), side = {-to.y, to.x};
+        for (int i = 1; i <= 3; ++i) {
+            const glm::vec2 tip = nose.at + to * (pen.unit(0.035f) + pen.unit(0.020f) * static_cast<float>(i));
+            for (const float s : {-1.0f, 1.0f}) pen.line(tip, tip + (s * side - to) * pen.unit(0.014f), kWayOut, 3);
+        }
+    }
+    pen.ring(nose.at, pen.unit(0.012f), kPlain, 2);
+    // Ours from the left, theirs from the right; where they meet it is decided.
+    const glm::vec2 jolt = f.jerk * pen.unit(0.010f) * glm::vec2(std::sin(97 * f.since_begin), std::cos(83 * f.since_begin)), wide = {pen.unit(0.46f), pen.unit(0.020f)}, from = glm::vec2(middle.x - wide.x / 2, pen.size.y - pen.unit(0.160f)) + jolt;
+    const float meet = from.x + wide.x * f.balance;
+    pen.list.AddRectFilled(pen.at(from), {meet, from.y + wide.y}, kWayOut);
+    pen.list.AddRectFilled({meet, from.y}, pen.at(from + wide), f.balance < 0.3f ? faded(kWarn, blinks) : kTheirs);
+    pen.line({meet, from.y - pen.unit(0.010f)}, {meet, from.y + wide.y + pen.unit(0.010f)}, IM_COL32(255, 255, 255, 255), 3);
+    pen.text({from.x - pen.unit(0.012f), from.y + wide.y / 2}, 0.022f, kWayOut, "YOU", 1);
+    pen.text({from.x + wide.x + pen.unit(0.012f), from.y + wide.y / 2}, 0.022f, kTheirs, "RAIDERS", 0);
+    if (f.balance < 0.3f) pen.text({middle.x, from.y - pen.unit(0.030f)}, 0.026f, faded(kWarn, blinks), "THEY ARE TEARING YOU OUT");
+}
+
 void ways(const HudFacts& f, Pen& pen)
 {
     const glm::vec2 middle = pen.size * 0.5f;
@@ -240,8 +286,10 @@ void hud_draw(const HudFacts& f, ImDrawList& list, glm::vec2 size)
     if (!(size.x > 0 && size.y > 0)) return;
     Pen pen{list, size, camera_projection(f.fov_y, size.x / size.y) * f.view};
     const glm::vec2 middle = size * 0.5f;
+    // With the power gone the lines come back in flickers.
+    if (f.dead > 0.02f && std::sin(47 * f.since_begin) + std::sin(29 * f.since_begin + 1) < 3.2f * f.dead - 1.2f) return;
     others(f, pen);
-    if (f.under_way) ways(f, pen);
+    if (f.under_way) ways(f, pen), caught(f, pen);
     if (f.alive) own_ship(f, pen);
 
     const std::string wave = f.end != HudFacts::End::None || f.under_way ? "" : f.enemies > 0 ? std::format("wave {} of {}    {} {}", f.wave, f.waves, f.enemies, f.enemies == 1 ? "enemy" : "enemies")

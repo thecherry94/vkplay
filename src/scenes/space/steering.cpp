@@ -92,10 +92,11 @@ void chase_begin(ChaseCamera& c, const glm::dvec3& ship, const glm::dquat& facin
 void chase_step(ChaseCamera& c, const glm::dvec3& ship, const glm::dquat& facing, bool boosts, bool first_person, float dt, const RockGrid* walls)
 {
     c.clock += static_cast<double>(dt);
-    const double late = first_person ? 0.0 : kLate;
+    const double late = first_person ? 0.0 : kLate + 1.5 * static_cast<double>(c.loose * c.loose);
     c.facing = glm::normalize(glm::slerp(c.facing, facing, late > 0 ? 1 - std::exp(-static_cast<double>(dt) / late) : 1.0));
     if (dt <= 0) c.facing = facing;
-    c.fov_y += ((boosts ? 70.0f : 60.0f) - c.fov_y) * (1 - std::exp(-dt / 0.25f));
+    c.wider *= std::exp(-dt / 0.45f);
+    c.fov_y += ((boosts ? 70.0f : 60.0f) + c.wider - c.fov_y) * (1 - std::exp(-dt / (c.wider > 1 ? 0.06f : 0.25f)));
     c.shakes *= std::exp(-dt / 0.18f);
     const double s = 0.35 * static_cast<double>(c.shakes), t = c.clock;
     const glm::dvec3 trembles = {s * std::sin(61 * t), s * std::sin(47 * t + 1), 0};

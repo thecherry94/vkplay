@@ -5,7 +5,8 @@
 
 namespace {
 
-constexpr double kWayLeft = 2e7;        // metres to the goal and above any ground: with less one is there before anything is decided
+constexpr double kWayLeft = 2.5e7;      // metres to the goal: with less one is there before anything is decided
+constexpr double kAboveGround = 3e6;    // metres: nobody is thrown at a world
 constexpr double kTornShield = 0.45, kTornHull = 0.06;      // shares that it costs
 
 // They come out of fast flight behind whoever has fallen out of it, spread out.
@@ -42,7 +43,7 @@ void ambush_new_trip(Journey& j)
     const double many = chance_share(j.chance);
     a = {};
     a.last_time = caught, a.raiders = many < 0.25 ? 2 : many < 0.75 ? 3 : 4;
-    if (caught) a.caught_at = chance_in(j.chance, kNotBefore, kNotBefore + 5);
+    if (caught) a.caught_at = chance_in(j.chance, kNotBefore, kNotBefore + 4);
 }
 
 void ambush_falls_out(Journey& j, bool torn, std::vector<Event>& events)
@@ -74,7 +75,7 @@ AmbushSays ambush_in_flight(Journey& j, std::vector<Event>& events)
     a.since += kStep;
     if (a.state == Ambush::State::None) {
         const double left = j.drive.goal ? glm::distance(me.place, j.system.places[*j.drive.goal].place) : 1e300;
-        if (j.drive.on_for < a.caught_at || std::min(left, nearest_ground(j.system, me.place).above) < kWayLeft) return AmbushSays::Nothing;
+        if (j.drive.on_for < a.caught_at || left < kWayLeft || nearest_ground(j.system, me.place).above < kAboveGround) return AmbushSays::Nothing;
         a.state = Ambush::State::Hunted, a.since = 0, a.caught_at = 1e9;
         return AmbushSays::Hunted;
     }

@@ -215,5 +215,43 @@ int main(int argc, char** argv)
         add(out, explosion(1.4, 64, 27), 0.5);
         ok &= write(to, "drive_out", out, 0.85);
     }
+    // Caught in fast flight: a warning, the strain while they pull, the moment when it tears, and the other one when one gets away.
+    {
+        Noise n{133};
+        double phase = 0;
+        ok &= write(to, "hunted", made(1.5, [&](double t) {
+            const double beat = std::fmod(t, 0.5);
+            phase += (beat < 0.16 ? 620 : 465) / kRate;
+            return soft(2.2 * std::sin(2 * kPi * phase)) * (beat < 0.34 ? std::min(1.0, beat * 200) * std::min(1.0, (0.34 - beat) * 60) : 0.0) * 0.8;
+        }), 0.5);
+        Filter f, g, h;
+        ok &= write(to, "pulled", loop(5.0, [&](double t) {
+            // Metal under load: low tones that rub against each other, and groans that come and go.
+            const double v = n(), groan = std::pow(0.5 + 0.5 * std::sin(2 * kPi * 0.6 * t), 3), other = std::pow(0.5 + 0.5 * std::sin(2 * kPi * 0.8 * t + 2), 4);
+            const double rough = 0.6 + 0.4 * std::sin(2 * kPi * 23 * t);
+            return soft(1.3 * std::sin(2 * kPi * 47 * t + 1.6 * std::sin(2 * kPi * 6 * t)) + 0.9 * rough * std::sin(2 * kPi * 71 * t)) + 1.8 * groan * f.step(v, 210 + 40 * std::sin(2 * kPi * 1.2 * t), 9, false) + 1.3 * other * g.step(v, 520 + 90 * std::sin(2 * kPi * 0.8 * t), 12, false) + 0.35 * h.step(v, 1800, 0.8, false);
+        }), 0.7);
+        Filter a, b, c;
+        double down = 0, scream = 0;
+        Wave w = made(3.6, [&](double t) {
+            const double v = n(), x = t / 3.6;
+            down += glide(260, 26, t / 1.3) / kRate, scream += glide(2400, 300, t / 0.8) / kRate;
+            const double whirls = 0.5 + 0.5 * std::sin(2 * kPi * (2.6 * t - 0.30 * t * t));                  // the ship turns over and over, slower and slower
+            return std::min(1.0, t * 900) * (1.5 * std::sin(2 * kPi * down) * std::exp(-1.5 * t) + 0.55 * soft(3 * std::sin(2 * kPi * scream)) * std::exp(-4.5 * t) + 2.0 * a.step(v, glide(6500, 500, t / 0.7), 0.7, false) * std::exp(-3.5 * t)
+                + 1.5 * whirls * b.step(v, 260 + 500 * whirls, 1.4, false) * std::exp(-0.7 * t) + 0.8 * c.step(v, 120, 0.8, true) * (1 - x)) * std::min(1.0, (3.6 - t) * 3);
+        });
+        add(w, explosion(2.6, 44, 61), 1.4);
+        add(w, explosion(1.4, 70, 67), 0.7, 0.16);
+        ok &= write(to, "torn", w, 0.97);
+        Filter u;
+        double up = 0;
+        Wave free = made(1.7, [&](double t) {
+            const double v = n();
+            up += glide(90, 760, t / 0.5) / kRate;
+            return std::min(1.0, t * 500) * (0.9 * std::sin(2 * kPi * up) * std::exp(-3.2 * t) + 1.5 * u.step(v, glide(400, 6000, t / 0.45), 1.1, false) * std::exp(-2.6 * t)) * std::min(1.0, (1.7 - t) * 8);
+        });
+        add(free, explosion(1.1, 90, 71), 0.6);
+        ok &= write(to, "got_away", free, 0.85);
+    }
     return ok ? 0 : 1;
 }

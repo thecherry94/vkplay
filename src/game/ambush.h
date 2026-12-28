@@ -22,5 +22,5 @@ struct Ambush {
     Tumble tumble;
     double behind = 0;                  // metres, while they hunt
 };
-constexpr double kHuntFor = 5.5;        // seconds from the warning to the pull
-constexpr double kNotBefore = 14;       // seconds of fast flight
+constexpr double kHuntFor = 4.5;        // seconds from the warning to the pull
+constexpr double kNotBefore = 8;       // seconds of fast flight
