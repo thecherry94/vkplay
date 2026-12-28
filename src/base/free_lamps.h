@@ -44,6 +44,7 @@ struct FreeLamps {
 Handle lamp_add(FreeLamps& lamps, const FreeLamp& lamp);
 bool lamp_change(FreeLamps& lamps, Handle handle, const FreeLamp& lamp);    // false: it is not there any more, or would be no lamp: then it stays as it was
 bool lamp_remove(FreeLamps& lamps, Handle handle);                          // false: that was so before
+void lamps_shift(FreeLamps& lamps, glm::vec3 by);       // all of them, when the middle of the world moves
 const FreeLamp* lamp_find(const FreeLamps& lamps, Handle handle);
 // Why shaders must not be given this one; empty: nothing found.
 std::string free_lamp_problem(const FreeLamp& lamp);

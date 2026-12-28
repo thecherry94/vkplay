@@ -62,15 +62,20 @@ bool opening_read(Opening& opening, const Gpu& gpu, const WorldFile& world, cons
     return true;
 }
 
-bool opening_things(Opening& opening, const std::filesystem::path& script, ShareTriangles share, uint64_t card)
+bool opening_things(Opening& opening, const std::filesystem::path& script, std::span<const ThingsScript::Run> runs, bool only_patterns, ShareTriangles share, uint64_t card)
 {
     std::vector<uint8_t> text;
     std::string problem;
     std::vector<ComingWish> wishes;
     if (!script.empty()) {
         problem = read_file(script, text) ? things_read({reinterpret_cast<const char*>(text.data()), text.size()}, opening.things) : "it cannot be read";
-        if (problem.empty() && !things_wishes(opening.things, opening.data, wishes, opening.thing_meshes)) return false;
     }
+    if (problem.empty() && !runs.empty()) {
+        if (!script.empty()) problem = "this scene says itself what comes and goes";
+        opening.things.runs.assign(runs.begin(), runs.end());
+    }
+    if (problem.empty() && !things_wishes(opening.things, opening.data, wishes, opening.thing_meshes)) return false;
+    if (only_patterns) opening.data.nodes.clear();
     for (ComingWish& wish : growth_wishes(opening.data)) wishes.push_back(std::move(wish));
     if (problem.empty() && wishes.empty() && !opening.things.room) return true;
     if (problem.empty()) problem = comings_reserve(opening.data, wishes);

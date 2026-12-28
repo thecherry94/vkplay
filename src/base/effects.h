@@ -1,0 +1,87 @@
+// Light and smoke that a game starts at any time: shots, beams, flashes, engines, sparks, shields, and the stars behind all that. Drawn over the finished picture, where no
+// denoiser and no memory of earlier frames can smear them, and hidden by whatever stands before them.
+//
+// The card remembers nothing. Where an effect is and how bright follows from how it began and from the clock, and is worked out anew in every frame. So nothing can be left over, and when
+// the middle of the world moves (Stage::shift) that is one addition.
+//
+//     effect_add(effects, {.look = Look::Flash, .place = p, .light = {40, 20, 8}, .size = 12, .grows = 30, .life = 0.6f});       // lives by itself
+//     effect_show(effects, {.look = Look::Beam, .place = a, .other = b, .light = {0, 8, 20}, .size = 0.3f});                    // for this frame only
+//
+// They light nothing: what is to do that gets a lamp as well (free_lamps.h).
+#pragma once
+
+#include "base/buffer.h"
+#include "base/gbuffer.h"
+#include "base/gpu.h"
+#include "base/gpu_timers.h"
+
+#include <span>
+#include <vector>
+
+enum class Look : uint8_t {
+    Dot,        // a soft round light
+    Streak,     // a line of light from `place`, its bright head, back to `other`
+    Beam,       // the same, as bright from end to end
+    Flash,      // a hot middle and a wide halo
+    Smoke,      // hides what is behind it; `light` is its own colour in the light that there is
+    Shield,     // a shell of radius `size` around `place`, brightest where `other`, a direction, says
+    Disc,       // evenly bright with a sharp edge
+};
+struct EffectNow {
+    Look look = Look::Dot;
+    glm::vec3 place = {}, other = {};
+    glm::vec3 light = glm::vec3(1);     // in the units of the picture before exposure
+    float size = 1;                     // metres: its radius
+    float hides = 0;                    // Smoke: how much of what is behind it
+};
+struct EffectBirth {
+    Look look = Look::Dot;
+    glm::vec3 place = {}, speed = {};   // m/s
+    glm::vec3 light = glm::vec3(1);
+    float size = 1, grows = 0;          // metres, and metres a second at first; it slows down
+    float life = 1;                     // seconds
+    float hides = 0;
+    float tail = 0;                     // Streak: so many seconds of its way
+};
+constexpr uint32_t kMostEffects = 4096;         // of each of the two kinds
+
+struct StarField {
+    float strength = 0;                 // 0: none
+    glm::vec3 to_planet = {0, -1, 0};   // hides those behind it
+    float planet_degrees = 0;
+};
+
+struct Effects {
+    struct Living {
+        EffectBirth birth;
+        double born = 0;
+    };
+    std::vector<Living> living;
+    std::vector<EffectNow> now;         // of this frame
+    double clock = 0;
+    StarField stars;
+
+    VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
+    VkPipelineLayout layout = VK_NULL_HANDLE;
+    VkPipeline draw = VK_NULL_HANDLE, draw_stars = VK_NULL_HANDLE;
+    GpuBuffer frames[kFramesInFlight], list[kFramesInFlight];
+};
+
+// ---- What a game says -----------------------------------------------------------
+void effect_add(Effects& effects, const EffectBirth& birth);        // when it is full, whoever ends soonest makes room
+void effect_show(Effects& effects, const EffectNow& effect);
+void effects_shift(Effects& effects, glm::vec3 by);
+void effects_forget(Effects& effects);                              // all of them, at once
+
+// ---- Pure arithmetic ------------------------------------------------------------
+// How it looks at this age, from 0 to its life.
+EffectNow effect_at(const EffectBirth& birth, float age);
+// Everything that is to be drawn, the farthest first, since smoke hides what is behind it. Those behind the eye are left out.
+std::vector<EffectNow> effects_in_sight(const Effects& effects, glm::vec3 eye, glm::vec3 ahead);
+
+// ---- On the card ----------------------------------------------------------------
+bool effects_create(Gpu& gpu, VkFormat picture, Effects& out);
+void effects_destroy(Gpu& gpu, Effects& effects);
+// Adds them to `picture`, which is in SHADER_READ_ONLY_OPTIMAL and read by `readers`, before and after. output: its view, without jitter; drawn: that of the G-buffer. to_screen: from a place, seen from the camera, onto it. dt: seconds until the next frame.
+void effects_draw(Gpu& gpu, Effects& effects, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer, const GpuImage& picture, const ViewRays& output, const ViewRays& drawn,
+                  const glm::mat4& to_screen, float dt, VkPipelineStageFlags2 readers);

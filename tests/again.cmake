@@ -1,0 +1,16 @@
+# Lets a program write its files once more and compares them with the committed ones.
+#   cmake -DMAKER=<program> -DFILES=<a;b> -DCOMMITTED=<folder> -DOUT=<folder> -P again.cmake      the program gets OUT as its only word
+file(REMOVE_RECURSE ${OUT})
+file(MAKE_DIRECTORY ${OUT})
+execute_process(COMMAND ${MAKER} ${OUT} RESULT_VARIABLE code)
+set(wrong "")
+foreach(name ${FILES})
+    execute_process(COMMAND ${CMAKE_COMMAND} -E compare_files ${OUT}/${name} ${COMMITTED}/${name} RESULT_VARIABLE differs OUTPUT_QUIET ERROR_QUIET)
+    if(differs)
+        list(APPEND wrong ${name})
+    endif()
+endforeach()
+if(code OR wrong)
+    message(FATAL_ERROR "the program ended with ${code}; not as committed: ${wrong}")
+endif()
+message("the same byte for byte")

@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bitset>
 #include <chrono>
 #include <cmath>
 #include <format>
@@ -68,6 +69,8 @@ struct App {
     std::array<WorldRay, kWalkerRays> questions[kFramesInFlight];   // what the walker asked in the last frame of each slot
     std::vector<CameraKey> way;  // --walk
     bool on_its_way = false;     // and nobody has taken over yet
+    SceneView view;              // of the coming frame, by whoever moves the camera
+    std::bitset<128> pressed;    // Controls::pressed of the coming frame
     CameraState previous;        // the camera of the frame recorded last
     bool cut = true;             // the camera jumps to the next frame's pose
     double scene_time = 0.0;   // seconds
@@ -158,13 +161,32 @@ void set_fullscreen(App& app, bool on)
 }
 // book-end: fullscreen
 
+// Controls::Key; 0: nobody asks for this one.
+int key_of(int key)
+{
+    if ((key >= GLFW_KEY_A && key <= GLFW_KEY_Z) || (key >= GLFW_KEY_0 && key <= GLFW_KEY_9) || key == GLFW_KEY_SPACE) return key;      // as in ASCII
+    switch (key) {
+    case GLFW_KEY_LEFT_SHIFT: case GLFW_KEY_RIGHT_SHIFT: return Controls::Shift;
+    case GLFW_KEY_LEFT_CONTROL: case GLFW_KEY_RIGHT_CONTROL: return Controls::Ctrl;
+    case GLFW_KEY_TAB: return Controls::Tab;
+    case GLFW_KEY_ENTER: case GLFW_KEY_KP_ENTER: return Controls::Enter;
+    case GLFW_KEY_UP: return Controls::Up;
+    case GLFW_KEY_DOWN: return Controls::Down;
+    case GLFW_KEY_LEFT: return Controls::Left;
+    case GLFW_KEY_RIGHT: return Controls::Right;
+    default: return 0;
+    }
+}
+
 void on_key(GLFWwindow* window, int key, int, int action, int)
 {
     if (action != GLFW_PRESS) return;
     App& app = *static_cast<App*>(glfwGetWindowUserPointer(window));
+    if (const int named = key_of(key); named != 0) app.pressed.set(static_cast<size_t>(named));
     if (key == GLFW_KEY_ESCAPE) glfwSetWindowShouldClose(window, GLFW_TRUE);
     if (key == GLFW_KEY_F1) app.ui.visible = !app.ui.visible;
     if (key == GLFW_KEY_F11) set_fullscreen(app, glfwGetWindowMonitor(window) == nullptr);
+    if (app.scene.drives()) return;
     if (key == GLFW_KEY_F && !ui_wants_keyboard(app.ui)) set_on_foot(app, !app.on_foot);
     // GLFW's numbers for letters are those of ASCII.
     if (key >= GLFW_KEY_A && key <= GLFW_KEY_Z && std::string_view("WASDEQCF").find(static_cast<char>(key)) == std::string_view::npos && !ui_wants_keyboard(app.ui)) app.scene.pressed(static_cast<char>(key));
@@ -232,6 +254,42 @@ FlyInput read_fly_input(App& app)
     return input;
 }
 // book-end: fly-input
+
+// For a scene that drives. The panel goes first here as well.
+Controls read_controls(App& app)
+{
+    Controls c;
+    GLFWwindow* window = app.window;
+    if (glfwGetWindowAttrib(window, GLFW_FOCUSED)) {        // or a key would stay held that is let go somewhere else
+        if (!ui_wants_keyboard(app.ui)) {
+            c.pressed = app.pressed;
+            for (int key = GLFW_KEY_SPACE; key <= GLFW_KEY_LAST; ++key) {
+                if (const int named = key_of(key); named != 0 && glfwGetKey(window, key) == GLFW_PRESS) c.held.set(static_cast<size_t>(named));
+            }
+        }
+        if (!ui_wants_mouse(app.ui)) {
+            for (int i = 0; i < 3; ++i) c.buttons[i] = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT + i) == GLFW_PRESS;
+            c.wheel = static_cast<float>(app.wheel);
+        }
+    }
+    double x = 0, y = 0;
+    int width = 0, height = 0;
+    glfwGetCursorPos(window, &x, &y);
+    glfwGetWindowSize(window, &width, &height);
+    if (height > 0) c.pointer = glm::vec2(x - width * 0.5, height * 0.5 - y) / (static_cast<float>(height) * 0.5f);
+    app.pressed.reset();
+    app.wheel = 0;
+    return c;
+}
+
+// The scene says where it looks from.
+void let_scene_drive(App& app, const Controls& controls, float dt)
+{
+    app.view = app.scene.drive(controls, dt);
+    app.cut = app.cut || app.view.cut;
+    app.camera.position = app.view.position;       // for the panel and the trace; the angles are its own business
+    app.camera.fov_y = app.view.fov_y;
+}
 
 bool create_window(App& app)
 {
@@ -361,7 +419,9 @@ bool prepare_ui(App& app, float dt)
     if (!app.ui.created) return false;
     const VkExtent2D extent = app.display.extent;
     ui_begin_frame(app.ui, extent, dt);
-    if (!app.ui.visible) {
+    const bool drives = app.scene.drives();
+    if (drives) app.scene.hud(ui_size());
+    if (!app.ui.visible && !drives) {
         // Hidden with F1: nothing is built or drawn, but the UI must still
         // take in the mouse and key events the window keeps sending. Left
         // unprocessed they pile up, and the panel replays them all when it
@@ -369,12 +429,15 @@ bool prepare_ui(App& app, float dt)
         ui_cancel_frame();
         return false;
     }
+    if (drives) ui_hide_pointer(app.ui);
+    if (!app.ui.visible) return true;
     ui_begin_panel(app.ui, {
                                .gpu_name = app.gpu.name,
                                .extent = extent,
                                .frame_ms = app.frame_ms,
                                .camera = format_camera_pose(app.camera),
-                               .moving = app.flying    ? app.on_foot ? "a flight, until you walk" : "a flight, until you take over"
+                               .moving = drives ? std::string("the scene drives")
+                                         : app.flying    ? app.on_foot ? "a flight, until you walk" : "a flight, until you take over"
                                          : app.on_foot ? std::string("on foot, F: fly")
                                                        : std::format("flying {:.1f} m/s, F: walk", app.fly_speed),
                                .gpu_times = app.window ? std::span<const PassTime>(app.timers.results) : std::span<const PassTime>(),
@@ -412,11 +475,13 @@ void record_frame(App& app, VkCommandBuffer cmd, uint32_t slot, uint64_t index, 
         app.failed = true;
     }
     const float aspect = static_cast<float>(extent.width) / static_cast<float>(extent.height);
-    const glm::mat4 view = camera_view(app.camera);
+    const bool driven = app.scene.drives();
+    const glm::mat4 view = driven ? app.view.view : camera_view(app.camera);
     const glm::mat4 proj = camera_projection(app.camera.fov_y, aspect);
     const CameraState now = {view, proj, app.camera.position};
     const bool cut = app.cut;
     if (cut) app.previous = now;
+    else if (driven && app.view.shifted != glm::vec3(0)) app.previous = camera_shifted(app.previous, app.view.shifted);
 
     const uint32_t frame_timer = gpu_timer_begin(&app.timers, cmd, "frame");
     display_image_begin_frame(app.display, cmd);
@@ -485,6 +550,7 @@ void write_trace(App& app, double now, float dt, const FlyInput& input, glm::vec
 void follow_path(App& app, uint32_t slot, uint64_t index)
 {
     const float dt = static_cast<float>(kFixedTimeStep);
+    if (app.scene.drives()) return let_scene_drive(app, {}, dt);
     const float seconds = static_cast<float>(static_cast<double>(index) * kFixedTimeStep);
     if (app.on_foot && !app.flying) {
         // The first questions are answered after two frames. Until then nobody walks.
@@ -725,7 +791,11 @@ bool main_loop(App& app)
 
         // Only a person at the controls moves the camera; scripted runs keep
         // the pose they were started with.
-        if (!scripted) {
+        if (app.scene.drives()) {
+            app.input_at = glfwGetTime();
+            const Controls controls = read_controls(app);
+            let_scene_drive(app, scripted || app.options.pace_frames > 0 ? Controls{} : controls, dt);
+        } else if (!scripted) {
             app.input_at = glfwGetTime();
             FlyInput input = read_fly_input(app);
             const glm::vec2 raw_look = input.look;
@@ -734,7 +804,8 @@ bool main_loop(App& app)
             move_camera(app, presenter.frame_index, input, dt);
             write_trace(app, now, dt, input, raw_look);
             app.mouse_events = 0;
-
+        }
+        if (!scripted) {
             // The frame time shown is the real one, averaged so it is readable.
             ++app.stats_frames;
             if (now - app.stats_start >= kStatsInterval) {
@@ -813,7 +884,8 @@ bool run_scene(const Options& options, Gpu& gpu, Scene& scene, bool headless, co
     // The UI is shown in a window, and in a screenshot only when asked for,
     // so image tests see the scene alone. Without a window it gets no input
     // and no DPI scaling, so the picture does not depend on the machine.
-    const bool want_ui = !headless || options.ui;
+    const bool want_ui = !headless || options.ui || scene.drives();
+    app.ui.visible = !headless || options.ui;
 
     if (options.present == "mailbox") app.presenter.swapchain.wanted_mode = VK_PRESENT_MODE_MAILBOX_KHR;
     if (options.present == "immediate") app.presenter.swapchain.wanted_mode = VK_PRESENT_MODE_IMMEDIATE_KHR;

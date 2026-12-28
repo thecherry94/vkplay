@@ -135,7 +135,7 @@ bool Comings::create(Gpu& gpu, const ModelData& data, const ComingTargets& to, s
     }
     if (runs_.empty()) return true;
     draw_of_ = std::move(draw_of);
-    where_.assign(place, glm::mat4(1.0f));
+    stands_.assign(place, {});
     const VkDeviceSize most = VkDeviceSize{rows} * (sizeof(GpuInstance) + 2 * sizeof(uint32_t) + sizeof(AgedThing)) + VkDeviceSize{place} * sizeof(SwayPlace);
     for (GpuBuffer& staging : staging_) if (!buffer_create(gpu, most, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, staging)) return false;
     instances_.to = to.model.instances.buffer, triangles_.to = to.triangles.first.buffer, things_.to = to.ages.things.buffer, places_.to = to.sway.places.buffer, ways_.to = to.skinning.first_way.buffer;
@@ -256,6 +256,23 @@ bool Comings::move(uint32_t run, Handle handle, const glm::mat4& world)
     return true;
 }
 
+// book-begin: shift
+void Comings::shift(glm::vec3 by, MovingScene& moving, uint32_t mistake)
+{
+    const auto on = [&](glm::mat4& world) { world[3] += glm::vec4(by, 0); };
+    changes_.shift(by);
+    for (auto& [place, world] : hands_) on(world);
+    for (ComingChange& stands : stands_) on(stands.world);          // also those who have gone: their boxes are still in the tree, and would stretch it
+    for (size_t i = 0; i < moving.by_hand.size(); ++i) {
+        on(moving.by_hand[i].world);
+        // Where it was a frame ago. How far it has come is the difference.
+        if (moving.first_by_hand + i < moving.worlds.size() && mistake != kBreakShiftMoves) on(moving.worlds[moving.first_by_hand + i]);
+    }
+    shifted_ = mistake != kBreakRestStays;
+    ++facts_.shifts;
+}
+// book-end: shift
+
 ComingRun* Comings::run_of(uint32_t place)
 {
     for (ComingRun& run : runs_) if (place - run.first_place < run.count) return &run;
@@ -287,16 +304,17 @@ void Comings::put(const ComingRun& run, uint32_t place, const ComingChange& chan
     listed.instanceCustomIndex = row & 0xffffffu;
     // Whoever goes stays in the tree where he was, and no ray sees him; then a refit is enough for him to go and for the next one to come. But not with the structure he had, which
     // may be thrown away with its mesh: with that of the scene's own pattern.
-    const bool stranger = change.there && comes_as_stranger(where_[place], change.world);
-    if (change.there) where_[place] = change.world;
-    else listed.mask = 0;
-    accel_place(listed, where_[place]);
+    ComingChange& stands = stands_[place];
+    const bool stranger = change.there && comes_as_stranger(stands.world, change.world);
+    if (change.there) stands = change;
+    else stands.there = false, listed.mask = 0;
+    accel_place(listed, stands.world);
     const bool mirrored = is_mirrored(change.world);
     const glm::mat4 rows = glm::transpose(change.world);
     if (run.kind == Kind::Moves) {
         // Whatever moves is written anew in every frame from these lists.
         MovingScene::ByHand& hand = to.moving.by_hand[hands_before_[static_cast<size_t>(&run - runs_.data())] + number];
-        hand = {.world = where_[place], .there = change.there, .fresh = true};
+        hand = {.world = stands.world, .there = change.there, .fresh = true};
         listed.mask = p.entry.mask;                         // accel_place_moving parks him
         to.accel.moving[entry - (objects - moving)] = listed;
     } else {
@@ -365,6 +383,16 @@ bool Comings::record(Gpu& gpu, VkCommandBuffer cmd, uint32_t slot, uint64_t fram
         }
         ++(change.there ? facts_.came : facts_.went);
     }
+    // book-begin: shifted-rows
+    // All rows of whatever rests, once. Everything has moved alike, so nobody is a stranger to the tree, and a refit is enough.
+    if (std::exchange(shifted_, false)) {
+        for (const ComingRun& run : runs_) {
+            for (uint32_t place = run.first_place; run.kind != Kind::Moves && place < run.first_place + run.count; ++place) {
+                if (!changes.contains(place)) put(run, place, ComingChange(stands_[place]), to);
+            }
+        }
+    }
+    // book-end: shifted-rows
     // Somebody who is moved by hand is so in every frame, as soon as he is there.
     std::erase_if(hands_, [&](const auto& hand) {
         const ComingRun* run = run_of(hand.first);

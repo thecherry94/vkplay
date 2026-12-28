@@ -67,6 +67,7 @@ public:
     void want(uint32_t place, const ComingChange& change, bool now);        // place: counted over all runs
     // What this frame has to change: everything that has been handed in, or nothing yet. seconds: a clock that never goes back.
     std::map<uint32_t, ComingChange> take(double seconds);
+    void shift(glm::vec3 by);               // whatever waits comes to where it belongs after everything has been moved
     size_t waiting() const { return waiting_.size(); }
     uint32_t in_a_row() const { return in_a_row_; }     // frames that have all changed something
 

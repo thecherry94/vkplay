@@ -1,0 +1,9 @@
+# The same as src/scenes/model/test_stage.cpp says without a script.
+run rests 3 drum
+run moves 2 rope
+at 0.1 a comes drum -1 0.02 1.5 0
+at 0.1 r comes rope 2 1.5 -2 100
+at 0.15 b comes drum 0.6 0.02 0.6 75 1.2
+at 0.2 a goes
+at 0.3 r moves 0.4 1.5 -0.4 30
+at 0.31 r moves 0.4 1.5 -0.4 30

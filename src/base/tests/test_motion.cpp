@@ -9,6 +9,7 @@
 #include "base/pipeline.h"
 
 #include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -269,6 +270,41 @@ void motion_matches_double_precision(Gpu* gpu)
             expect(worst < 0.005, "motion is right to 0.005 pixels, however far from the origin");
         }
     }
+}
+
+// Somebody who flies may hang upside down, and the middle of the world may jump to where he is (Scene::drive): neither is a movement.
+void any_way_up_and_shifted(Gpu* gpu)
+{
+    const glm::vec3 shift = {-2048, 1024, 512};
+    double worst_ray = 0, worst_motion = 0;
+    for (int i = 0; i < 10; ++i) {
+        const float a = static_cast<float>(i);
+        const glm::mat3 turned = glm::mat3(glm::rotate(glm::mat4(1), 0.7f * a + 0.2f, glm::normalize(glm::vec3(std::sin(a), std::cos(2 * a), std::sin(3 * a + 1)))));      // columns: right, up, back
+        const auto state = [&](glm::mat3 axes, glm::vec3 place) {
+            CameraState s = {glm::mat4(glm::transpose(axes)), camera_projection(60, 16 / 9.0f), place};
+            s.view[3] = glm::vec4(-(glm::transpose(axes) * place), 1);
+            return s;
+        };
+        const glm::vec3 old_place = -shift + glm::vec3(0.25f * a, 3, -7);
+        const CameraState before = state(turned, old_place);
+        // In the frame of the shift he has gone on by a step and turned a little; everything has another place.
+        const glm::vec3 step = turned * glm::vec3(0.125f, 0, -2.5f);
+        const glm::mat3 now_turned = turned * glm::mat3(glm::rotate(glm::mat4(1), 0.01f, glm::vec3(0, 0.6f, 0.8f)));
+        const CameraState shifted = state(now_turned, old_place + step + shift), unshifted = state(now_turned, old_place + step);
+
+        const ViewRays rays = view_rays(shifted.view, shifted.proj, shifted.position, kSize);
+        const float tan_y = std::tan(glm::radians(30.0f));
+        worst_ray = std::max({worst_ray, double(glm::length(glm::vec3(rays.right) - now_turned[0] * tan_y * (16 / 9.0f))), double(glm::length(glm::vec3(rays.down) + now_turned[1] * tan_y)),
+                              double(glm::length(glm::vec3(rays.ahead) + now_turned[2]))});
+
+        std::vector<glm::vec4> points, with, without;
+        for (const float distance : {8.0f, 60.0f, 3000.0f}) points.push_back(glm::vec4(now_turned * glm::vec3(0.3f, -0.2f, -1) * distance, 1));
+        if (!run(gpu, motion_camera(shifted, camera_shifted(before, shift), kSize), points, with) || !run(gpu, motion_camera(unshifted, before, kSize), points, without)) return expect(false, "the motion probe runs");
+        for (size_t k = 0; k < points.size(); ++k) worst_motion = std::max(worst_motion, double(glm::length(glm::vec2(with[k]) - glm::vec2(without[k]))));
+    }
+    std::printf("any way up: rays off by at most %.2e; a shift of 2.3 km changes motion by at most %.5f pixels\n", worst_ray, worst_motion);
+    expect(worst_ray < 1e-6, "rays go where the view looks, also upside down");
+    expect(worst_motion < 0.05, "a shift is no movement");
 }
 
 void signs_are_right(Gpu* gpu)
@@ -547,6 +583,7 @@ void run_all(Gpu* gpu)
     motion_matches_double_precision(gpu);
     motion_in_mirrors_is_right(gpu);
     signs_are_right(gpu);
+    any_way_up_and_shifted(gpu);
     previous_depth_is_right();
     if (gpu) drawn_motion_is_right(*gpu);
 }

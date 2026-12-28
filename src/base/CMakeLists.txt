@@ -74,6 +74,8 @@ add_library(vkplay_base STATIC
     skinning.cpp
     unwatched.cpp
     night_sky.cpp
+    space_sky.cpp
+    effects.cpp
     ngx.cpp
     opacity.cpp
     options.cpp
@@ -155,6 +157,12 @@ add_test(NAME ui_layout COMMAND test_ui)
 add_executable(test_camera tests/test_camera.cpp)
 target_link_libraries(test_camera PRIVATE vkplay_base)
 add_test(NAME camera COMMAND test_camera)
+
+# A scene that takes keys, mouse and camera itself, in the real loop.
+add_executable(test_drive tests/test_drive.cpp)
+target_link_libraries(test_drive PRIVATE vkplay_base)
+add_test(NAME gpu_drive COMMAND test_drive ${TEST_OUT})
+set_tests_properties(gpu_drive PROPERTIES ENVIRONMENT "DISABLE_VULKAN_OBS_CAPTURE=1" WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 
 add_executable(test_camera_path tests/test_camera_path.cpp)
 target_link_libraries(test_camera_path PRIVATE vkplay_base)
@@ -335,6 +343,14 @@ add_executable(test_texture_wishes tests/test_texture_wishes.cpp)
 target_link_libraries(test_texture_wishes PRIVATE vkplay_base)
 add_test(NAME texture_wishes COMMAND test_texture_wishes)
 
+add_executable(test_effects tests/test_effects.cpp)
+target_link_libraries(test_effects PRIVATE vkplay_base)
+add_test(NAME effects_on_cpu COMMAND test_effects)
+
+add_executable(test_space_sky tests/test_space_sky.cpp)
+target_link_libraries(test_space_sky PRIVATE vkplay_base)
+add_test(NAME space_sky COMMAND test_space_sky)
+
 add_executable(test_comings tests/test_comings.cpp)
 target_link_libraries(test_comings PRIVATE vkplay_base)
 add_test(NAME comings COMMAND test_comings)
@@ -368,7 +384,7 @@ add_subdirectory(tests/particles)
 vkplay_compile_shaders(base_shaders shaders/first.slang shaders/tonemap.slang shaders/pathtrace.slang shaders/pathfast.slang shaders/sky_motion.slang
     shaders/taa.slang shaders/guides.slang shaders/find_rise.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
     shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/local_tone.slang shaders/fog.slang shaders/steam.slang shaders/rain.slang shaders/rings_after.slang shaders/pane_drops.slang
-    shaders/skin.slang shaders/sway.slang shaders/bend.slang shaders/moving_shadows.slang shaders/particles.slang shaders/flames_shared.slang shaders/day_sky.slang shaders/clouds.slang
+    shaders/skin.slang shaders/sway.slang shaders/bend.slang shaders/moving_shadows.slang shaders/particles.slang shaders/effects.slang shaders/flames_shared.slang shaders/day_sky.slang shaders/clouds.slang
     shaders/water_light.slang shaders/wind_waves.slang shaders/lake_paths.slang shaders/lake_after.slang shaders/lake_around.slang shaders/clear_paths.slang shaders/guides_clear.slang shaders/world_rays.slang shaders/free_cells.slang shaders/free_light.slang shaders/beams.slang)
 add_dependencies(vkplay_base base_shaders)
 

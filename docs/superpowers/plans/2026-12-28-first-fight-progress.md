@@ -4,8 +4,7 @@ The memory of [the plan](2026-12-28-first-fight.md), for whoever goes on, on whi
 
 ## Next
 
-- Branch `fight`: task 6 (the program hands over the controls), then 7 and 8.
-- Branch `fight-rules`: tasks 1 to 5.
+- Branch `fight`: task 9 (plain shapes), then 10 (space around it) and, once `fight-rules` is merged, 11.
 
 ## Done
 
@@ -13,7 +12,10 @@ The memory of [the plan](2026-12-28-first-fight.md), for whoever goes on, on whi
 - Task 2: numbers in `assets/game/tuning.txt`, read again while the game runs. `ctest --test-dir build/linux-release -R ^game_`: 2 of 2 passed.
 - Task 3: 5000 rocks from a seed, a grid that finds them, ships that bounce off rocks and each other. `ctest --test-dir build/linux-release -R ^game_`: 3 of 3 passed.
 - Task 4: laser, gun, missiles, flares, shield, hull, wrecks, events. `ctest --test-dir build/linux-release -R ^game_`: 4 of 4 passed.
-- Task 5: pilots, waves, recordings, `check_fight`. `ctest --test-dir build/linux-release -R "^(game_|fight_)"`: 7 of 7 passed; debug with undefined-behaviour traps: 6 of 6 (before variables were renamed). `check_fight fights=4000 seed=300`: no faults, 55.3 % won, median 237 s.
+- Task 5: pilots, waves, recordings, `check_fight`. `ctest --test-dir build/linux-release -R "^(game_|fight_)"`: 7 of 7 passed; debug with undefined-behaviour traps: 6 of 6. `check_fight fights=4000 seed=300`: no faults, 55.3 % won, median 237 s.
+- Task 6, the program hands over the controls: `gpu_drive`, `motion_on_cpu`, `gpu_motion`, `camera`; 42 tests of the program on the card; `same-frames` 20 of 20 the same bits. Two deliberate damages (no shift of what is remembered, no HUD) are caught by `gpu_drive`.
+- Task 7, the renderer as a game sees it (`src/scenes/model/stage.h`): `stage_gpu_*`; `things*`, `*_free_*`, `gpu_drive` on the card, 105 of 105; `same-frames` 20 of 20 the same bits.
+- Task 8, the shift of the origin (`Stage::shift`, `Comings::shift`, `camera_shifted`): `stage_gpu_shift_*` with mistakes 1010 to 1012; 101 card tests of what it touches; `same-frames` 20 of 20. RTX 3080, 2560x1440, 5,060 things up to 40 km away: 4.07 ms a frame, 4.93 with a shift (`test_stage field`). Chapter "A middle that travels".
 
 ## Decided on the way
 
@@ -37,5 +39,12 @@ The memory of [the plan](2026-12-28-first-fight.md), for whoever goes on, on whi
 - Ruling: `fight_record` and `fight_replay` write and read a `Recording` (seed, numbers, middle, one input a step); whoever plays it back calls `fight_begin` and `fight_step`. What the plan calls the test `fight_repeats` is part of `game_fight`.
 - Ruling: a new event `Arrival` for each ship of a wave, for the flash that the design asks for.
 - Ruling: `fight_by_chance` judges its 300 fights (3 seeds of 100) together. Each hundred alone would leave 40 to 60 % by mere luck now and then, above all on another system.
-- Ruling: two thirds of the rocks have a radius of 8 m or more (139 of 5000 above 100 m), and waves prefer directions with large rocks. With mostly small ones only 9 % of a fight was near a large rock. If wrong (too expensive to draw, too full): `rocks_scatter`.
+- Ruling: two thirds of the rocks have a radius of 8 m or more (142 of 5000 above 100 m with seed 1), and waves prefer directions with large rocks. With mostly small ones only 9 % of a fight was near a large rock. If wrong (too expensive to draw, too full): `rocks_scatter`.
 - Ruling: difficulty is set so that a bot of skill 0.5 wins about half. How that compares with a person nobody knows: `pilot.enemy_skill` (0.75) is the first number to change after Philipp has flown.
+- Ruling: no chapter for task 6 alone; how a scene drives is told in the chapter of task 8, which it is made for. If wrong: a page is missing for a while.
+- Ruling: keys while the window is not in front are left out in `read_controls` itself; the test the plan asks for in task 11 needs a window and goes to `press_keys.py`, on a virtual screen.
+- Ruling: `Stage` is a `Scene` with a few more functions, made by `make_stage(wish)`, instead of an object that holds one: the class in `model_scene.cpp` needs no friends that way. Settings go through `set`, the model through `SceneInit::model`, so the wish holds only runs, `only_patterns` and `lamps`.
+- Ruling: a shift refits the top level instead of building it anew as the plan says: everybody moves alike, so neighbours stay neighbours. Cheaper, and just as good a tree.
+- Ruling: `leaving_offset` stays as it is; no test at 40 km through a narrow field of view, no mistake 1013. It grows with the distance already, by 1 cm per km, and a picture of 5,000 things up to 40 km away shows no speckles. If wrong: a thin lit gap far away that only a telescope shows.
+- Ruling: the test `shift_far_away` belongs to `Fight` and comes with task 11, when both branches are together.
+- For task 9: models for space carry no `age`, or else whatever lies below height 0 gets a dirty foot.

@@ -51,6 +51,11 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
         {"stars", kAny, "their strength", &s.night_sky.stars, {0, 3}},
         {"land", kYesNo, "far streets below the horizon of the night, instead of one colour", &s.night_sky.land},
         {"moon", kAny, "its strength; at night it stands where the sun would", &s.moon, {0, 5}},
+        {"space", kYesNo, "no sky: black, with a planet; wins over night and time of day", &s.space},
+        {"planet_degrees", {0, 170}, "how wide the planet looks", &s.planet_degrees},
+        {"planet_azimuth", kAny, "degrees, as the sun's", &s.planet_azimuth, {-180, 360}},
+        {"planet_elevation", kAny, "degrees", &s.planet_elevation, {-90, 90}},
+        {"star_light", kAny, "how much light all stars give together", &s.star_light, {0, 20}},
 
         heading("A time of day"),
         {"time_of_day", {0, 24, -1}, "hours of sun time; below 0: none", &s.time_of_day},

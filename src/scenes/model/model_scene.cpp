@@ -9,6 +9,7 @@
 #include "scenes/model/model_settings.h"
 #include "scenes/model/opening.h"
 #include "scenes/model/raster.h"
+#include "scenes/model/stage.h"
 #include "scenes/model/surroundings.h"
 #include "scenes/model/this_frame.h"
 
@@ -74,6 +75,7 @@ constexpr int kBreakOldStructure = 100;             // rays meet things where th
 constexpr int kBreakNoRefit = 163;                  //   and bent ones as they were in the first frame. Structures stay valid, only old
 constexpr int kBreakFogBeginsAnew = 174;            // whenever the bloom comes or goes
 constexpr uint32_t kBreakDenoiserIgnoresCut = 66;
+constexpr int kBreakLampsStay = 1011, kBreakEffectsStay = 1015;     // when the middle of the world moves
 // No picture need show these two, but validation does: view rays do not wait until the top level of this frame is built, and the picture is
 // put together before its light is there.
 constexpr uint32_t kBreakNobodyWaits = 341;
@@ -101,8 +103,9 @@ constexpr struct {
 };
 // book-end: sweep
 
-class ModelScene final : public Scene {
+class ModelScene final : public Stage {
 public:
+    explicit ModelScene(StageWish wish) : wish_(std::move(wish)) {}
     bool create(Gpu& gpu, const SceneInit& init) override;
     bool resize(Gpu& gpu, VkExtent2D extent) override;
     bool draw(const SceneFrame& frame) override;
@@ -120,6 +123,26 @@ public:
         log_info("torch {}", settings_.torch > 0 ? "on" : "off");
     }
     void destroy(Gpu& gpu) override;
+
+    // For a scene that steers this one (stage.h).
+    uint32_t mesh(std::string_view name) const override
+    {
+        const auto found = things_.meshes().find(std::string(name));
+        return found == things_.meshes().end() ? UINT32_MAX : found->second;
+    }
+    Handle spawn(uint32_t run, uint32_t mesh, const glm::mat4& world, bool now) override { return comings_.spawn(run, mesh, world, 1, now); }
+    bool move(uint32_t run, Handle thing, const glm::mat4& world) override { return comings_.move(run, thing, world); }
+    bool remove(uint32_t run, Handle thing, bool now) override { return comings_.remove(run, thing, now); }
+    FreeLamps& lamps() override { return free_lamps_; }
+    Effects& effects() override { return effects_; }
+    bool shift(glm::vec3 by) override
+    {
+        if (!wish_.only_patterns) return log_error("a world with things that stand in its file cannot be moved"), false;
+        comings_.shift(by, moving_, static_cast<uint32_t>(settings_.mistake));
+        if (settings_.mistake != kBreakLampsStay) lamps_shift(free_lamps_, by);
+        if (settings_.mistake != kBreakEffectsStay) effects_shift(effects_, by);
+        return true;
+    }
 
 private:
     // ---- From the file to the first picture
@@ -200,6 +223,7 @@ private:
     bool deforms() const { return !moving_.skins.empty(); }                 // be bent by joints,
     bool bends() const { return deforms() || !model_.sway.jobs.empty(); }   //   or by the wind
 
+    const StageWish wish_;
     ModelSettings settings_;                  // by panel or --set
     Gpu* gpu_ = nullptr;
     std::unique_ptr<Opening> opening_;        // until the first `resize` has made what depends on it
@@ -257,6 +281,7 @@ private:
 
     // The passes, in the order of a frame.
     FreeLampsPass free_pass_;
+    Effects effects_;                         // what a game lets flash and burn
     WorldRays world_rays_;                    // questions of the program, such as where a walker's ground is
     Raster raster_;
     GBufferRays gbuffer_rays_;
@@ -326,7 +351,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     if (in_day()) opening.day = std::async(std::launch::async, day_make, day_wanted(sky_, settings_, rains()));
     if (wanted_images().enlarging.kind == UpscalerKind::RayReconstruction) opening_start_reconstruction(opening, gpu);
     if (!opening_read(opening, gpu, world, file, settings_, init.interactive)) return false;
-    if (!opening_things(opening, init.things, settings_.share_triangles, gpu_memory(gpu).size)) return false;
+    if (!opening_things(opening, init.things, wish_.runs, wish_.only_patterns, settings_.share_triangles, gpu_memory(gpu).size)) return false;
     things_folder_ = init.things.parent_path();
     patient_ = !init.interactive && settings_.stream != 2;
     opening.tell("handing it to the graphics card");
@@ -396,7 +421,7 @@ bool ModelScene::create_passes(Gpu& gpu, VkFormat target, const std::filesystem:
            lighting_create(gpu, table_.layout, lighting_) &&
            pathtracer_create(gpu, table_.layout, paths_) && realtime_paths_create(gpu, table_.layout, realtime_) &&
            denoiser_create(gpu, denoiser_) && enlarging_create(gpu, table_.layout, enlarging_) &&
-           surroundings_create(gpu, sky_, settings_);
+           surroundings_create(gpu, sky_, settings_) && (!wish_.effects || effects_create(gpu, kHdrFormat, effects_));
 }
 
 // Whether rays get every triangle in one piece, and if not, why.
@@ -422,7 +447,7 @@ void ModelScene::guess_shaders(bool flames, bool in_one_piece)
                        .clear = clear_, .leaves = leaves_, .panes = panes_, .moves = moves};
     scene.rain.wet = settings_.mistake == kBreakGuessesDry ? 0.0f : settings_.wet >= 0.0f ? settings_.wet : settings_.rain;
     scene.age = {.things = old_ ? 1u : 0u, .much = settings_.age};
-    scene.lights.free.count = lamp_script_.lamps.empty() && file_lamps_.lamps.empty() && settings_.torch <= 0 ? 0 : 1;
+    scene.lights.free.count = !wish_.lamps && lamp_script_.lamps.empty() && file_lamps_.lamps.empty() && settings_.torch <= 0 ? 0 : 1;
     RealtimeSettings settings = wanted_realtime(lamps, wanted_images().enlarging.kind, settings_.moving_shadows && travels && !adding_up());
     settings.free_lamps = scene.lights.free.count > 0;
     const uint32_t features = realtime_features(settings, scene, travels);
@@ -633,6 +658,9 @@ bool ModelScene::draw(const SceneFrame& output)
                   VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
                   kLightReaders, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     air_lay_over(*gpu_, air_, now, gbuffer_, lit, settings_, moving_.instances);
+    if (wish_.effects && settings_.view == 0) {
+        effects_draw(*gpu_, effects_, frame.cmd, frame.slot, frame.timers, gbuffer_, lit, now.whole, now.view, output.proj * glm::mat4(glm::mat3(output.view)), output.dt, kLightReaders);
+    }
 
     // Light becomes colours for a screen.
     const LensLight lens = through_the_lens(now, lit);
@@ -1003,7 +1031,7 @@ void ModelScene::through_the_gbuffer(const ThisFrame& now)
     } else {
         paint_clouds(now);
         timer = gpu_timer_begin(frame.timers, frame.cmd, "lighting");
-        lighting_draw(lighting_, frame.cmd, frame_data, scene, gbuffer_, hdr_, in_day() || sky_.made_night ? environment_ref(environment_now(sky_, settings_)) : EnvironmentRef{}, data.options.y);
+        lighting_draw(lighting_, frame.cmd, frame_data, scene, gbuffer_, hdr_, in_day() || sky_.made_night || sky_.made_space ? environment_ref(environment_now(sky_, settings_)) : EnvironmentRef{}, data.options.y);
         gpu_timer_end(frame.timers, frame.cmd, timer);
     }
     air_.fog.beams_apart = lit_by_paths(now.picture) && realtime_.lays_over;       // the beams of lamps go wherever their light on surfaces goes
@@ -1343,6 +1371,7 @@ void ModelScene::destroy(Gpu& gpu)
     gbuffer_destroy(gpu, gbuffer_);
     gbuffer_rays_destroy(gpu, gbuffer_rays_);
     free_lamps_destroy(gpu, free_pass_);
+    effects_destroy(gpu, effects_);
     world_rays_destroy(gpu, world_rays_);
     for (GpuBuffer& buffer : frame_data_) buffer_destroy(gpu, buffer);
     ages_destroy(gpu, ages_);
@@ -1364,5 +1393,10 @@ void ModelScene::destroy(Gpu& gpu)
 
 std::unique_ptr<Scene> make_model_scene()
 {
-    return std::make_unique<ModelScene>();
+    return make_stage({});
+}
+
+std::unique_ptr<Stage> make_stage(StageWish wish)
+{
+    return std::make_unique<ModelScene>(std::move(wish));
 }

@@ -50,6 +50,7 @@ public:
     void start(ThingsScript script, std::map<std::string, uint32_t> meshes, std::filesystem::path folder = {});
     // Everything that is due by now, counted in seconds of the scene.
     void step(Comings& comings, Meshes& arriving, double seconds);
+    const std::map<std::string, uint32_t>& meshes() const { return meshes_; }       // by the names of the objects that have them
 
 private:
     struct Thing {

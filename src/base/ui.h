@@ -57,6 +57,9 @@ UiLayout ui_layout(VkExtent2D image, glm::vec2 density);
 void ui_begin_frame(Ui& ui, VkExtent2D display_extent, float dt);
 void ui_begin_panel(Ui& ui, const UiStats& stats);
 void ui_end_panel();
+// Of the picture that is being drawn, in the units of the layout. And: no arrow over it in this frame, unless it is on the panel.
+glm::vec2 ui_size();
+void ui_hide_pointer(const Ui& ui);
 // Instead of the panel, in the middle of an otherwise empty window: what is being waited for.
 void ui_page(const Ui& ui, const std::string& title, const std::string& doing);
 void ui_render(Ui& ui, VkCommandBuffer cmd, VkImageView target, VkExtent2D extent);

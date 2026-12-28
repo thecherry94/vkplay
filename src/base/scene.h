@@ -4,6 +4,7 @@
 #pragma once
 
 #include "base/camera.h"
+#include "base/controls.h"
 #include "base/gpu.h"
 #include "base/gpu_timers.h"
 #include "base/pfm.h"
@@ -67,6 +68,18 @@ struct SceneFrame {
     std::span<const WorldRay> rays;
 };
 
+// book-begin: scene-view
+// Where a scene that drives itself looks from in the coming frame.
+struct SceneView {
+    glm::mat4 view = glm::mat4(1.0f);       // any orientation
+    glm::vec3 position = {};
+    float fov_y = 60.0f;                    // degrees
+    // Everything in the world has been moved by this much since the last frame, the camera too. Nobody sees that: what is remembered of the frame before moves along.
+    glm::vec3 shifted = {};
+    bool cut = false;                       // the last picture has nothing to do with this one
+};
+// book-end: scene-view
+
 class Scene {
 public:
     virtual ~Scene() = default;
@@ -105,6 +118,20 @@ public:
 
     // Somebody has pressed a letter that the program itself has no use for ('A' to 'Z').
     virtual void pressed(char letter) { (void)letter; }
+
+    // Whether it takes keys and mouse itself, as a game does. Always the same answer, also before create(). Then fly camera, walker, --camera and
+    // flights rest; Esc, F1 and F11 stay with the program.
+    virtual bool drives() const { return false; }
+    // Then, once before each draw(): what somebody does, and where the scene looks from now. dt as in SceneFrame.
+    virtual SceneView drive(const Controls& controls, float dt)
+    {
+        (void)controls;
+        (void)dt;
+        return {};
+    }
+    // And after that: lines and words over the finished picture, by Dear ImGui's draw lists. size: of the picture, in ImGui's units.
+    // The panel has nothing to do with it: F1 leaves it alone, and screenshots show it.
+    virtual void hud(glm::vec2 size) { (void)size; }
 
     // How many frames a screenshot takes at least; asked after resize(). For
     // scenes whose picture gets better over several frames.
