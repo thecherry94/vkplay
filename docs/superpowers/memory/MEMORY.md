@@ -6,3 +6,4 @@
 - [Why we optimise](why-we-optimise.md) — squeeze the cards Philipp has, GPUs only get dearer; after a solid base, experiments nobody has done
 - [Visible first](visible-first.md) — a repair counts only if a person sees it at normal view; show a before/after film before polishing
 - [Engine first](engine-first.md) — 2026-12-26: speed, scale and what games need come first; people must look real, but their behaviour and more scene content rest
+- [Films hide jumps](films-hide-jumps.md) — stills never show cuts or flicker: run tools/films/jumps.py and test for even motion before showing anything that moves
