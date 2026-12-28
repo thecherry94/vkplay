@@ -163,3 +163,5 @@
 6. [Space around a ship](10-a-game/06-space-around-a-ship.md)
 7. [Sounds at places](10-a-game/07-sounds-at-places.md)
 8. [A ship out of a script](10-a-game/08-a-ship-out-of-a-script.md)
+9. [Worlds that grow](10-a-game/09-worlds-that-grow.md)
+10. [Faster than light, by hand](10-a-game/10-faster-than-light-by-hand.md)

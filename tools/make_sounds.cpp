@@ -181,5 +181,39 @@ int main(int argc, char** argv)
         add(w, explosion(2.2, 60, 15), 1.3, 0.44);
         ok &= write(to, "arrival", w, 0.85);
     }
+    // The fast drive. It winds up in three seconds, tears one away, hums, and lets go.
+    {
+        Noise n{91};
+        Filter f, g;
+        double low = 0, high = 0;
+        ok &= write(to, "drive_loads", made(3.0, [&](double t) {
+            const double x = t / 3, v = n();
+            low += glide(42, 96, x) / kRate, high += glide(180, 1150, x * x) / kRate;
+            const double beats = 1 + 0.6 * std::sin(2 * kPi * (4 * t + 2.2 * t * t));
+            return (soft(1.4 * std::sin(2 * kPi * low)) + 0.30 * x * std::sin(2 * kPi * high) * beats + 0.5 * x * f.step(v, glide(300, 3200, x), 2.5, false)) * std::min(1.0, 4 * t) * (0.35 + 0.65 * x) * std::min(1.0, (3 - t) * 40);
+        }), 0.6);
+        double phase = 0;
+        Wave w = made(2.4, [&](double t) {
+            const double v = n();
+            phase += glide(150, 34, t / 0.9) / kRate;
+            return std::min(1.0, t * 400) * (1.2 * std::sin(2 * kPi * phase) * std::exp(-2.0 * t) + 1.5 * g.step(v, glide(5200, 260, t / 1.6), 0.9, false) * std::exp(-1.7 * t)) * std::min(1.0, (2.4 - t) * 8);
+        });
+        add(w, explosion(1.6, 50, 21), 0.8);
+        ok &= write(to, "drive_goes", w, 0.9);
+        Filter h, k;
+        ok &= write(to, "drive", loop(4.0, [&](double t) {
+            const double v = n(), sways = 1 + 0.25 * std::sin(2 * kPi * 0.5 * t);
+            return soft(0.9 * std::sin(2 * kPi * 41 * t) + 0.5 * std::sin(2 * kPi * 61.5 * t + 0.8 * std::sin(2 * kPi * 0.75 * t)) + 0.22 * std::sin(2 * kPi * 164 * t)) + sways * (0.9 * h.step(v, 340, 0.8, true) + 0.16 * k.step(v, 2300, 1.2, false));
+        }), 0.6);
+        Filter o;
+        double down = 0;
+        Wave out = made(1.5, [&](double t) {
+            const double v = n();
+            down += glide(620, 40, t / 0.5) / kRate;
+            return std::min(1.0, t * 500) * (0.9 * std::sin(2 * kPi * down) * std::exp(-4 * t) + 1.3 * o.step(v, glide(3000, 180, t / 0.8), 0.8, false) * std::exp(-3.2 * t)) * std::min(1.0, (1.5 - t) * 8);
+        });
+        add(out, explosion(1.4, 64, 27), 0.5);
+        ok &= write(to, "drive_out", out, 0.85);
+    }
     return ok ? 0 : 1;
 }

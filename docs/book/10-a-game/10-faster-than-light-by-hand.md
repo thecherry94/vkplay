@@ -1,0 +1,56 @@
+# Faster than light, by hand
+
+## Why
+
+From the station to the nearest moon it is 61,000 km. With the boost of our fighter that is 42 hours. Games solve that in two ways: they put the moon next door, or they cut from one place to the other. We want neither. One shall see how far it is, and steer all the way.
+
+## The idea
+
+**As fast as there is room.** Beside a station 400 m/s are much. Between two planets the speed of light is a crawl. So there is no one speed for a fast drive. It takes a share of the way: each second a third of the distance to whatever is nearest. Close to something one is slow, by itself, and far from everything one is fast without end.
+
+**What follows from that.** Whoever covers a third of the distance every second takes the same time from 4 km to 40 as from 40 million to 400 million. So each ten times farther costs seven seconds on the way out and seven on the way in, and a trip to a planet takes hardly twice as long as one to a moon:
+
+| Distance | Time | Top speed |
+|---|---|---|
+| 60,000 km | 49 s | 9,990 km/s |
+| 384,000 km | 61 s | 64,000 km/s |
+| 150 million km | 96 s | 83 times light |
+| 780 million km | 106 s | 433 times light |
+
+And nobody has to brake. In a well-known game one had to begin that seven seconds before the goal, or fly past it.
+
+## The details
+
+**A reason to steer.** If the straight line were always the best, one would point at a dot and wait. So whoever passes close to a moon, lower than a third of its radius, is thrown on: for twenty seconds nothing that lies behind holds the ship back, and the share is larger. In the test a trip past a moon takes 85 seconds straight on and 67 around it.
+
+{{code: src/game/sim/drive.cpp#drive-step}}
+
+**Two hundred kilometres above a ground** the drive lets go. It could never have reached the ground: the closer, the slower.
+
+**Places come and go.** What stands at a place, five thousand rocks and a station, is there from 1500 km on. From so far away the station is a pixel wide, so nobody sees it come. Which rock lies where is worked out by another thread before that.
+
+{{code: src/game/journey.cpp#journey-step}}
+
+**The middle goes along.** Near a place the [middle of the picture](04-a-middle-that-travels.md) jumps after the ship every 2 km. In fast flight that would be in every frame, by thousands of kilometres. But then there is nothing near that could stay behind. So the middle simply goes along with the ship, and to the picture the ship rests while the worlds around it grow.
+
+**Lines.** Nothing passes close by out there, so nothing would tell that one flies. Threads of light come out of the point one flies to and run past. Each one follows from the clock and its number, and nothing is remembered.
+
+{{code: src/scenes/space/fight_shown.cpp#lines-of-speed}}
+
+## In our code
+
+`src/game/sim/system.*` reads the star system from `assets/game/system.txt`, `src/game/sim/drive.*` is the drive, `src/game/journey.*` puts both around a fight that may or may not happen. None of it knows a graphics card.
+
+## Checking it
+
+`game_fast_drive` flies the four trips of the table. It flies a thousand more by chance, half of them aimed at the ground of some world: none came lower than 186 km. `game_journey` flies from the station to the mine and back with the wingman beside it, and counts that each place came and went once. On the card a whole trip at 2560x1440 took 3.9 ms a frame in the median, 5.1 for all but one frame in a hundred.
+
+## What went wrong
+
+**There already.** The first trip in the test ended after a moment, with a cheerful "arrived". One begins three kilometres from the station and looks at it, so one was flying towards a place, and close to it. Now whoever has a goal arrives only there.
+
+**A curve that lost.** At first the swing around a moon only made the share larger, from a third to nearly a half. It took 1.6 seconds longer than the straight line, since close to the moon the ship is slow, and on the way out it is held back once more. What had to go was the holding back.
+
+## Further reading
+
+- *Elite Dangerous* and its supercruise, for a speed that follows from what is near; *Freelancer* for flying with a mouse.

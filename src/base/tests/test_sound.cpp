@@ -116,7 +116,7 @@ int main(int argc, char** argv)
 
     if (argc > 1) {
         expect(sound_open(s, argv[1], false), "ours can be read");
-        for (const char* name : {"laser", "gun", "missile", "shield", "shield_down", "shield_back", "hull", "explosion", "burst", "engine", "boost", "flare", "arrival"}) {
+        for (const char* name : {"laser", "gun", "missile", "shield", "shield_down", "shield_back", "hull", "explosion", "burst", "engine", "boost", "flare", "arrival", "drive_loads", "drive_goes", "drive", "drive_out"}) {
             const uint32_t before = sound_voices(s);
             sound_play(s, name, {.own = true}, 1);
             expect(sound_voices(s) == before + 1, name);

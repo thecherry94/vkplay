@@ -81,9 +81,9 @@ private:
     Fight& fight_ = journey_.fight;     // the world as it is around the player
     std::future<RockGrid> coming_;      // what stands at a place that one will soon see
     std::optional<size_t> coming_which_;
-    bool arena_ = false, patient_ = true, approach_ = false, seen_things_ = false;
-    dvec3 origin_moves_ = {};
+    bool arena_ = false, patient_ = true, approach_ = false;
     std::string says_;
+    Handle drive_sound_;
     float says_for_ = 0;
     World before_;                      // the world one step ago
     FightShown shown_;
@@ -148,6 +148,7 @@ void SpaceScene::begin()
         journey_at(journey_, 0, place_things(journey_.system, 0, seed));
     }
     says_for_ = 0;
+    sound_stop(sounds_, drive_sound_);
     if (visit_ == 4) {                  // two raiders without a pilot stand before the ship, to be looked at from close by
         const Ship me = *world_find(fight_.world, fight_.player);
         const auto put = [&](ShipKind kind, const dvec3& at, double turned) { world_add(fight_.world, tuning_, kind, kTheirs, me.place + me.facing * at, me.facing * glm::angleAxis(glm::radians(turned), dvec3(0, 1, 0))); };
@@ -271,14 +272,16 @@ void SpaceScene::sky(const SceneView& view)
 void SpaceScene::drive_says(DriveSays says)
 {
     const auto say = [&](const char* words) { says_ = words, says_for_ = 2.5f; };
+    const auto lets_go = [&] { sound_stop(sounds_, drive_sound_), sound_play(sounds_, "drive_out", {.own = true}, 0.8f), camera_.shakes = 0.8f; };
     switch (says) {
-    case DriveSays::Nothing: case DriveSays::Loads: break;
-    case DriveSays::Stops: say("drive off"); break;
+    case DriveSays::Nothing: break;
+    case DriveSays::Loads: drive_sound_ = sound_loop(sounds_, "drive_loads", {.own = true}, 0.55f); break;
+    case DriveSays::Stops: say("drive off"), sound_stop(sounds_, drive_sound_); break;
     case DriveSays::TooClose: say("too close to a station for the drive"); break;
-    case DriveSays::Goes: sound_play(sounds_, "arrival", {.own = true}, 0.8f, 0.7f), camera_.shakes = 0.8f; break;
-    case DriveSays::Arrives: say(journey_.system.places[journey_.drive.goal.value_or(0)].name.c_str()), sound_play(sounds_, "arrival", {.own = true}, 0.7f, 1.2f), camera_.shakes = 0.8f; break;
-    case DriveSays::LetsGo: sound_play(sounds_, "arrival", {.own = true}, 0.6f, 1.2f), camera_.shakes = 0.6f; break;
-    case DriveSays::Ground: say("too low for the drive"), camera_.shakes = 0.8f; break;
+    case DriveSays::Goes: sound_stop(sounds_, drive_sound_), sound_play(sounds_, "drive_goes", {.own = true}, 0.9f), drive_sound_ = sound_loop(sounds_, "drive", {.own = true}, 0.4f), camera_.shakes = 0.9f; break;
+    case DriveSays::Arrives: say(journey_.system.places[journey_.drive.goal.value_or(0)].name.c_str()), lets_go(); break;
+    case DriveSays::LetsGo: lets_go(); break;
+    case DriveSays::Ground: say("too low for the drive"), lets_go(); break;
     case DriveSays::Charged: say("charged"); break;
     }
 }
@@ -405,6 +408,8 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
 
     choose_target(controls, me);
     says_for_ = std::max(0.0f, says_for_ - passed);
+    // The faster, the higher it hums: a tone for each ten times.
+    if (fast) sound_change(sounds_, drive_sound_, {.own = true}, journey_.drive.charged > 0 ? 0.6f : 0.42f, 0.7f + 0.06f * static_cast<float>(std::log10(std::max(journey_.drive.speed, 400.0) / 400)) + (journey_.drive.charged > 0 ? 0.12f : 0.0f));
     fill_facts(controls, me, view, passed);
     return view;
 }
