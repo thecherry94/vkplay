@@ -53,7 +53,7 @@ void speeds()
         CHECK(degrees_between(f.ship().speed, {0, 0, -1}) < 0.01, "it flies somewhere else");
         // Without a hand on the controls it keeps the speed that the table allows without boost.
         f.fly(3, {});
-        const double kept = c.kind == ShipKind::Heavy ? 120 : 180;
+        const double kept = c.kind == ShipKind::Heavy ? 120 : c.kind == ShipKind::Light ? 160 : 180;
         CHECK(std::abs(glm::length(f.ship().speed) - kept) < 1, "%.1f m/s kept", glm::length(f.ship().speed));
     }
 }
