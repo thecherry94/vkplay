@@ -33,3 +33,8 @@ def finish(ship, out, log):
     log(", ".join(f"{ship.names[i]} {k}" for i, k in sorted(zip(names, many), key=lambda x: -x[1])))
     at = ship.a["at"].reshape(-1, 3)
     log(f"from {at.min(axis=0).round(2)} to {at.max(axis=0).round(2)}")
+    a = ship.a
+    face = np.linalg.norm(np.cross(a["at"][:, 1] - a["at"][:, 0], a["at"][:, 2] - a["at"][:, 0]), axis=1) / 2
+    charted = ~a["tile"] & (a["sheet"] < 2)
+    half = ~a["shared"] & (a["share"] >= 2)
+    log("square metres with a chart: " + ", ".join(f"{n} {face[charted & (a['part'] == i)].sum():.1f}" for i, n in enumerate(ship.names) if (charted & (a["part"] == i)).any()))

@@ -30,6 +30,7 @@ def triangles_of(thing):
     b.from_mesh(thing.data)
     bmesh.ops.remove_doubles(b, verts=b.verts, dist=2e-4)
     bmesh.ops.dissolve_degenerate(b, edges=b.edges, dist=2e-4)
+    bmesh.ops.dissolve_limit(b, angle_limit=math.radians(0.4), verts=b.verts, edges=b.edges, delimit={"MATERIAL"})
     bmesh.ops.triangulate(b, faces=b.faces, quad_method="BEAUTY", ngon_method="BEAUTY")
     b.verts.index_update()
     v = np.array([p.co[:] for p in b.verts], float).reshape(-1, 3)
@@ -125,6 +126,9 @@ class Ship:
         for special in ("glass", "glow", "light"):
             a["sheet"][a["stuff"] == NUMBER[special]] = PRIMITIVES.index(special)
         a["tile"][a["stuff"] == NUMBER["gap"]] = True
+        face = np.cross(a["at"][:, 1] - a["at"][:, 0], a["at"][:, 2] - a["at"][:, 0])               # what looks down, or lies deep in a duct, needs less of the texture
+        up = face[:, 1] / np.maximum(np.linalg.norm(face, axis=1), 1e-20)
+        a["weight"] = a["weight"] * np.where(up < -0.3, 0.62, np.where(up < 0.2, 0.85, 1.0)) * np.where(a["stuff"] == NUMBER["duct"], 0.5, 1.0)
         a["sheet"][a["tile"] & (a["sheet"] == 0)] = 1
         log(f"built: {len(a['stuff'])} triangles on the right side and the middle")
         if cull:

@@ -31,6 +31,13 @@ def shift(x, y, z):
     return Matrix.Translation((x, y, z))
 
 
+CORE = {}       # large bodies a little smaller than they are: what lies inside of them nobody sees, and it is cut from others
+
+
+def trimmed(thing, *names):
+    return cut(thing, [CORE[n] for n in names], keep=True)
+
+
 def turned(thing, angle, axis, at=(0, 0, 0)):
     return moved(thing, Matrix.Translation(at) @ Matrix.Rotation(angle, 4, axis))
 
@@ -81,6 +88,7 @@ def fuselage(ship):
     whole = loft([hull_ring(q) for q in z])
     skin, smooth = Skin(whole), Smooth(whole)
     fat = grown(whole, 0.028)
+    CORE["hull"] = grown(whole, -0.03)
 
     # --- the cockpit's opening and larger pockets
     sill = [(-0.20, -5.98), (0.20, -5.98), (0.58, -4.72), (0.58, -3.22), (-0.58, -3.22), (-0.58, -4.72)]
@@ -169,12 +177,12 @@ def fuselage(ship):
     log("fuselage")
 
     # --- plates that lie on top
-    plates = [armour(fat, [(0.20, -6.9), (0.44, -6.6), (0.86, -4.5), (1.02, -3.2), (0.72, -3.2), (0.66, -4.7), (0.30, -6.25)], "top", low=0.0),
-              armour(fat, [(1.00, -1.2), (1.30, -0.9), (1.32, 1.0), (1.06, 1.25)], "top", low=0.1),
-              armour(fat, [(1.03, 1.52), (1.30, 1.6), (1.24, 3.9), (1.00, 4.02)], "top", low=0.1)]
+    plates = [armour(fat, [(0.20, -6.9), (0.44, -6.6), (0.86, -4.5), (1.02, -3.2), (0.72, -3.2), (0.66, -4.7), (0.30, -6.25)], "top", low=0.0, core=CORE["hull"]),
+              armour(fat, [(1.00, -1.2), (1.30, -0.9), (1.32, 1.0), (1.06, 1.25)], "top", low=0.1, core=CORE["hull"]),
+              armour(fat, [(1.03, 1.52), (1.30, 1.6), (1.24, 3.9), (1.00, 4.02)], "top", low=0.1, core=CORE["hull"])]
     for p in plates:
         ship.add(p, "armour", "hull", "both", skin=Smooth(fat))
-    belly = armour(fat, [(-0.30, -3.3), (0.30, -3.3), (0.44, -2.9), (0.44, -1.55), (-0.44, -1.55), (-0.44, -2.9)], "bottom")
+    belly = armour(fat, [(-0.30, -3.3), (0.30, -3.3), (0.44, -2.9), (0.44, -1.55), (-0.44, -1.55), (-0.44, -2.9)], "bottom", core=CORE["hull"])
     ship.add(belly, "armour", "hull", "centre", skin=Smooth(fat))
     drop(fat)
     # bridges across the troughs
@@ -231,6 +239,7 @@ def canopy(ship, skin):
     cut(collar, loft([[(x, y, q) for x, q in inside] for y in (-0.30, 3.0)], "dark"))
     lines = [groove([p for p in (look.side(y, q) for y in np.linspace(0.62 + e, 0.95 + e, 9)) if p and p[0].x < 1.0], 0.02, 0.03) for q, e in ((-3.95, -0.08), (-5.3, -0.2))]
     cut(collar, lines + [mirrored(l) for l in lines])
+    trimmed(collar, "hull")
     ship.add(collar, "collar", "hull", "centre")
 
     panes = [([W0, other(W0), other(R1), R1], False), ([W0, S1, H1], True), ([W0, H1, R1], True), ([S1, S2, H2, H1], True), ([H1, H2, R2, R1], True), ([R1, R2, other(R2), other(R1)], False)]
@@ -315,6 +324,7 @@ def spine(ship, skin):
     for q in (2.05,):
         lines.append(groove(look.line("top", rectangle_at(0, q, 0.26, 0.5, 0.05), closed=True), 0.018, 0.022, True))
     cut(ridge, lines)
+    trimmed(ridge, "hull")
     ship.add(ridge, "spine", "hull", "centre", skin=smooth)
     ship.add(slits, "bays", "frame", tile=True)
     ship.add(laid(kit.antenna(0.42, 0.30), look.top(0, -0.8)), "antennas", "frame", tile=True)
@@ -346,6 +356,7 @@ def deck(ship):
     cut(slab, pockets)
     lines = [groove(look.line("top", [(1.0, q), (2.2, q)]), 0.03, 0.04) for q in (-0.5, 1.38, 2.7, 4.9, 5.6)] + [groove(look.line("bottom", [(1.0, q), (2.2, q)]), 0.03, 0.04) for q in (0.2, 2.7, 5.2)]
     cut(slab, lines)
+    trimmed(slab, "hull", "pod")
     ship.add(slab, "deck", "frame", "auto", skin=smooth)
 
 
@@ -365,9 +376,10 @@ def pod_ring(z, less=0.0, sides=48):
 
 
 def engine(ship):
-    pod = loft([pod_ring(q) for q in np.concatenate((np.arange(-2.75, 3.0, 0.42), np.arange(3.0, 7.0, 0.6), [7.18]))])
+    pod = loft([pod_ring(q) for q in np.concatenate((np.arange(-2.75, 3.0, 0.5), np.arange(3.0, 7.0, 0.95), [7.18]))])
     look, smooth = Skin(pod), Smooth(pod)
     fat = grown(pod, 0.03)
+    CORE["pod"] = grown(pod, -0.03)
     middle = (2.3, -0.1)
     # the mouth: cut slanting, the upper lip in front; then the duct, down to the first fan
     slant = Vector((0, 0.5, 1)).normalized()
@@ -415,23 +427,22 @@ def engine(ship):
     open_at(38, 4.65, 0.30, 0.9, 0.12, 43)
     open_at(-90, 3.2, 0.5, 1.5, 0.14, 44)
     open_at(-60, 0.8, 0.30, 0.8, 0.09, 0, 9)
-    cut(pod, pockets)
     lines = []
     for q, w in ((-1.45, 0.034), (-0.55, 0.022), (1.38, 0.034), (2.62, 0.022), (4.10, 0.034), (5.15, 0.022)):
-        lines.append(groove(look.line("around", [(math.radians(a), q) for a in np.arange(0, 360, 3)], 0.5, True, middle=middle), w, 0.04, True))
+        lines.append(groove(look.line("around", [(math.radians(a), q) for a in np.arange(0, 360, 3.75)], 0.5, True, middle=middle), w, 0.04, True))
     for a, z0, z1 in ((90, -1.45, -0.55), (72, 1.38, 4.1), (104, -0.55, 2.62), (90, 4.1, 5.6), (22, -1.9, 1.38), (15, 1.38, 5.6), (138, 1.38, 4.1), (-30, -1.45, 5.6), (-75, -1.45, 2.62), (-110, 1.38, 5.6)):
         lines.append(groove(look.line("around", [(math.radians(a), z0), (math.radians(a), z1)], 0.4, middle=middle), 0.024, 0.032))
     for a, z, da, l in ((90, 2.05, 9, 0.62), (52, 3.3, 8, 0.7), (118, 0.6, 7, 0.5), (0, 2.2, 7, 0.7), (-52, 2.4, 9, 0.8)):
         pts = [(math.radians(a + p * da), z + q * l / 2) for p, q in ((-0.7, -1), (0.7, -1), (1, -0.8), (1, 0.8), (0.7, 1), (-0.7, 1), (-1, 0.8), (-1, -0.8))]
         lines.append(groove(look.line("around", pts, 0.07, True, middle=middle), 0.018, 0.022, True))
-    cut(pod, lines)
+    cut(pod, pockets + lines)
     ship.add(pod, "pod", "hull", "auto", skin=smooth)
     # plates on top, and a lip of bare metal around the mouth
-    plate = armour(fat, [(1.88, -0.42), (2.05, -0.62), (2.62, -0.62), (2.78, -0.42), (2.78, 1.05), (2.62, 1.22), (2.05, 1.22), (1.88, 1.05)], "top", low=0.4)
+    plate = armour(fat, [(1.88, -0.42), (2.05, -0.62), (2.62, -0.62), (2.78, -0.42), (2.78, 1.05), (2.62, 1.22), (2.05, 1.22), (1.88, 1.05)], "top", low=0.4, core=CORE["pod"])
     where = look.around(math.radians(62), 0.35, middle=middle)
     cut(plate, moved(kit.pocket(0.50, 0.96, 0.5, 0.035, "paint"), frame(*where)))
     ship.add(plate, "armour", "hull", "both", skin=Smooth(fat))
-    ship.add(armour(fat, [(1.95, 2.82), (2.68, 2.82), (2.80, 2.95), (2.80, 3.9), (2.45, 3.9), (2.30, 3.72), (1.95, 3.72)], "top", low=0.4), "armour", "hull", "both", skin=Smooth(fat))
+    ship.add(armour(fat, [(1.95, 2.82), (2.68, 2.82), (2.80, 2.95), (2.80, 3.9), (2.45, 3.9), (2.30, 3.72), (1.95, 3.72)], "top", low=0.4, core=CORE["pod"]), "armour", "hull", "both", skin=Smooth(fat))
     drop(fat)
     lip = loft([[(2.25 + (x - 2.25) * g, -0.12 + (y + 0.12) * g, -2.62 - 0.50 * (y - 0.55) + dz) for x, y, _ in pod_ring(-2.6, 0.0, 48)] for g, dz in ((1.012, 0.10), (1.012, 0.02), (0.96, -0.035), (0.90, 0.0), (0.88, 0.10))] , "metal", caps=False)
     ship.add(lip, "lip", "frame", "half", limit=50)
@@ -462,6 +473,7 @@ def wing(ship, chance):
     slab = kit.blade([station(x) for x in (2.60, 3.10, 3.83, 4.55, 5.35, 6.15, 6.92)])
     look, smooth = Skin(slab), Smooth(slab)
     fat = grown(slab, 0.022)
+    CORE["wing"] = grown(slab, -0.02)
     along = lambda x, share: wing_at(x)[0] + (wing_at(x)[1] - wing_at(x)[0]) * share
     pockets = []
 
@@ -495,11 +507,12 @@ def wing(ship, chance):
     for view, x, z, w, l in (("top", 5.05, 3.02, 0.34, 0.46), ("top", 6.20, 4.32, 0.30, 0.34), ("top", 5.05, 4.38, 0.42, 0.30), ("bottom", 5.0, 3.5, 0.5, 0.5), ("top", 3.90, 3.98, 0.5, 0.42)):
         lines.append(groove(look.line(view, rectangle_at(x, z, w, l, 0.05), 0.07, True), 0.018, 0.02, True))
     cut(slab, lines)
-    ship.add(slab, "wing", "hull", "auto", skin=smooth)
+    trimmed(slab, "pod")
+    ship.add(slab, "wing", "frame", "auto", skin=smooth)
     # what lies on it
-    ship.add(armour(fat, [(4.70, 1.75), (5.45, 2.40), (5.45, 2.95), (4.70, 2.42)], "top", low=-2), "armour", "hull", "both", skin=Smooth(fat))
-    ship.add(armour(fat, [(5.75, 4.42), (6.60, 4.85), (6.60, 5.42), (5.75, 5.14)], "top", low=-2), "armour", "hull", "both", skin=Smooth(fat))
-    ship.add(armour(fat, [(3.46, 4.24), (4.44, 4.24), (4.44, 4.60), (3.46, 4.52)], "top", low=-2), "armour", "hull", "both", skin=Smooth(fat))
+    ship.add(armour(fat, [(4.70, 1.75), (5.45, 2.40), (5.45, 2.95), (4.70, 2.42)], "top", low=-2, core=CORE["wing"]), "armour", "hull", "both", skin=Smooth(fat))
+    ship.add(armour(fat, [(5.75, 4.42), (6.60, 4.85), (6.60, 5.42), (5.75, 5.14)], "top", low=-2, core=CORE["wing"]), "armour", "hull", "both", skin=Smooth(fat))
+    ship.add(armour(fat, [(3.46, 4.24), (4.44, 4.24), (4.44, 4.60), (3.46, 4.52)], "top", low=-2, core=CORE["wing"]), "armour", "hull", "both", skin=Smooth(fat))
     drop(fat)
     # drives of the flaps: long low humps
     for x, z in ((4.10, 4.85), (5.55, 5.32), (6.35, 5.52)):
@@ -512,7 +525,7 @@ def wing(ship, chance):
     tip = lathe([(0, front - 0.62), (0.045, front - 0.60), (0.095, front - 0.35), (0.125, front + 0.1), (0.13, rear - 0.35), (0.115, rear + 0.10), (0.07, rear + 0.22), (0, rear + 0.22)], 20, (7.02, y, 0))
     look2 = Skin(tip)
     cut(tip, [groove(look2.line("around", [(math.radians(a), q) for a in range(0, 360, 12)], 0.5, True, middle=(7.02, y)), 0.02, 0.02, True) for q in (front - 0.2, front + 0.75, rear - 0.55)])
-    ship.add(tip, "wing tip", "hull", "both", limit=50)
+    ship.add(tip, "wing tip", "frame", "both", limit=50)
     lens = moved(kit.ball((0, 0, 0), (0.045, 0.045, 0.12), "light", 14, 8), shift(7.105, y + 0.02, front - 0.02))
     ship.add(lens, "tip lamp", "frame", "half", tile=True, limit=60)
     ship.add(box((7.09, y + 0.02, front - 0.02), (0.06, 0.12, 0.32), "dark", 0.02), "wing tip", "frame", "half", tile=True)
@@ -557,15 +570,15 @@ def fin(ship):
         pockets.append(moved(kit.pocket(0.24, 0.8, 0.05, 0.03, "dark"), frame(*p)))
         ship.add(moved(kit.louvres(0.24, 0.8, 11, 0.05, "steel"), frame(*p)), "bays", "frame", "half", tile=True)
     cut(slab, pockets + lines)
-    ship.add(slab, "fin", "hull", "both", skin=smooth)
+    ship.add(slab, "fin", "frame", "both", skin=smooth)
     # a cap that listens, a lamp, the foot
     f, r, _, _ = station(1.0)
     cap = loft([[tuple(f.lerp(r, a) + n * w * x + up * h * y) for x, y in ((1, 0), (0.8, 0.8), (0, 1), (-0.8, 0.8), (-1, 0), (-0.7, -0.7), (0.7, -0.7))] for a, w, h in ((-0.12, 0.01, 0.01), (0.0, 0.05, 0.05), (0.3, 0.085, 0.09), (0.85, 0.08, 0.08), (1.06, 0.04, 0.04))], "dark")
-    ship.add(cap, "fin cap", "hull", "both", limit=50)
+    ship.add(cap, "fin cap", "frame", "both", limit=50)
     ship.add(moved(kit.ball((0, 0, 0), (0.035, 0.035, 0.07), "light", 12, 8), Matrix.Translation(f.lerp(r, 1.07))), "tail lamp", "frame", "half", tile=True, limit=60)
     ship.add(moved(box((0, 0, 0), (0.03, 0.045, 0.55), "light", 0.004), Matrix.Translation(f.lerp(r, 0.42) - up * 0.42 + n * 0.075)), "strip lamps", "frame", "half", tile=True)
     foot = loft([[tuple(Vector((1.52, 0.25, 0)) + n * w * a + up * b + Vector((0, 0, q))) for a, b in ((-1, 0.0), (-0.6, h), (0.6, h), (1, 0.0), (1, -0.2), (-1, -0.2))] for q, w, h in ((2.45, 0.06, 0.20), (2.9, 0.20, 0.36), (4.5, 0.26, 0.42), (6.6, 0.24, 0.38), (7.25, 0.10, 0.22))])
-    ship.add(foot, "foot", "hull", "both", limit=30)
+    ship.add(foot, "foot", "frame", "both", limit=30)
     for q in (3.4, 4.2, 5.0, 5.8):
         for s in (1, -1):
             c = Vector((1.52, 0.25, q)) + n * s * 0.225 + up * 0.24
@@ -586,6 +599,7 @@ def gun(ship, wing_skin):
     ship.add(moved(kit.louvres(0.26, 0.7, 9, 0.05, "steel"), frame(*look.top(x, -2.0))), "bays", "frame", "half", tile=True)
     rings = [groove(look.line("around", [(math.radians(a), q) for a in range(0, 360, 4)], 0.5, True, middle=(x, y)), 0.026, 0.03, True) for q in (-2.5, -0.55, 0.25, 1.6)]
     cut(house, rings + [groove(look.line("side", [(y + 0.14, -0.55), (y + 0.14, 1.6)]), 0.018, 0.02), groove(look.line("bottom", [(x, -2.5), (x, 1.6)]), 0.018, 0.02)])
+    trimmed(house, "wing")
     ship.add(house, "gun house", "frame", "half", skin=smooth)
     # the barrel: jacket with slots, a second thin pipe for gas, a brake at the end
     s = "steel"
@@ -615,12 +629,14 @@ def build():
     skin = fuselage(ship)
     canopy(ship, skin)
     spine(ship, skin)
-    deck(ship)
     engine(ship)
+    deck(ship)
     fin(ship)
     wing_skin = wing(ship, random.Random(3))
     gun(ship, wing_skin)
-    # doors of the main wheels, under the engines
+    for core in CORE.values():
+        drop(core)
+    CORE.clear()
     return ship
 
 

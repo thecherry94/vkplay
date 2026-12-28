@@ -31,6 +31,8 @@ def body(vertices, faces, substance="paint", outward=True):
         b = bmesh.new()
         b.from_mesh(mesh)
         bmesh.ops.recalc_face_normals(b, faces=b.faces)
+        if b.calc_volume(signed=True) < 0:              # it guesses wrong for thin rings
+            bmesh.ops.reverse_faces(b, faces=b.faces)
         b.to_mesh(mesh)
         b.free()
     thing = bpy.data.objects.new("body", mesh)
@@ -78,6 +80,14 @@ def joined(things):
     return thing
 
 
+def volume(mesh):
+    b = bmesh.new()
+    b.from_mesh(mesh)
+    v = b.calc_volume(signed=True)
+    b.free()
+    return v
+
+
 def flat(thing):
     """Splits faces that are not flat: a cut puts the pieces of a face together again, and across a bent one its triangles would go astray."""
     b = bmesh.new()
@@ -96,18 +106,34 @@ def cut(thing, tools, how="DIFFERENCE", keep=False):
     tools = tools if isinstance(tools, (list, tuple)) else [tools]
     for t in [thing, *tools]:
         flat(t)
-    for begin in range(0, len(tools), 24):
-        some = tools[begin:begin + 24]
-        for t in some:
-            m = thing.modifiers.new("cut", "BOOLEAN")
-            m.operation, m.solver, m.object = how, "MANIFOLD", t
-        before = thing.data
+    size = volume(thing.data)
+    tool = tools[0] if len(tools) == 1 else joined([copy(t) for t in tools])
+    room = sum(volume(t.data) for t in tools)
+    best = None
+    for solver, nudge in (("EXACT", 0), ("EXACT", 0.0007), ("EXACT", 0.0012), ("MANIFOLD", 0)):     # seldom one fails; how much has gone tells
+        tool.data.transform(Matrix.Translation((0.4 * nudge, 0.6 * nudge, 1.3 * nudge)))
+        m = thing.modifiers.new("cut", "BOOLEAN")
+        m.operation, m.solver, m.object = how, solver, tool
+        m.use_self = len(tools) > 1
         mesh = bpy.data.meshes.new_from_object(thing.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-        if len(mesh.polygons) == 0:
-            raise RuntimeError("a cut left nothing")
         thing.modifiers.clear()
-        thing.data = mesh
-        bpy.data.meshes.remove(before)
+        now = volume(mesh) if len(mesh.polygons) else -1
+        fits = now > 0 and (size - room * 1.02 - 1e-5 <= now < size - 1e-7 if how == "DIFFERENCE" else now <= min(size, room) * 1.001 + 1e-5 if how == "INTERSECT" else now >= size - 1e-5)
+        if fits:
+            best = mesh
+            break
+        bpy.data.meshes.remove(mesh)
+    if best is None:
+        if len(tools) == 1:
+            raise RuntimeError(f"a cut failed at {tuple(round(x, 2) for x in tools[0].data.vertices[0].co)}")
+        drop(tool)
+        half = len(tools) // 2
+        cut(thing, tools[:half], how, keep)
+        return cut(thing, tools[half:], how, keep)
+    before, thing.data = thing.data, best
+    bpy.data.meshes.remove(before)
+    if len(tools) > 1:
+        drop(tool)
     if not keep:
         for t in tools:
             drop(t)
@@ -288,7 +314,7 @@ class Skin:
                 out.append(look(*(a + (b - a) * i / many), **more))
         if not closed:
             out.append(look(*pts[-1], **more))
-        return thin([o for o in out if o is not None], 0.0015)
+        return thin([o for o in out if o is not None], 0.0025)
 
 
 def thin(line, error):
@@ -377,8 +403,8 @@ def grown(thing, by):
     return twin
 
 
-def armour(thicker, outline, view, substance="paint", low=None, high=None):
-    """A plate that lies on a skin: what a prism cuts out of the same body grown thicker. `outline` in the view's two numbers."""
+def armour(thicker, outline, view, substance="paint", low=None, high=None, core=None):
+    """A plate that lies on a skin: what a prism cuts out of the same body grown thicker, without its `core`. `outline` in the view's two numbers."""
     if view in ("top", "bottom"):
         lo, hi = (0.0, 6.0) if view == "top" else (-6.0, 0.0)
         lo, hi = lo if low is None else low, hi if high is None else high
@@ -386,7 +412,8 @@ def armour(thicker, outline, view, substance="paint", low=None, high=None):
     else:
         lo, hi = 0.3 if low is None else low, 9.0 if high is None else high
         tool = loft([[(h, a, b) for a, b in outline] for h in (lo, hi)], substance)
-    return cut(tool, thicker, "INTERSECT", keep=True)
+    cut(tool, thicker, "INTERSECT", keep=True)
+    return cut(tool, core, keep=True) if core else tool
 
 
 def rounded(corners, radii, steps=3):
