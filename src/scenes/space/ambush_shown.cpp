@@ -90,7 +90,7 @@ void FightShown::ambush_shows(Stage& stage, const FightView& v, const glm::mat4&
 void FightShown::torn_out(Stage& stage, const FightView& v, const vec3& at, const vec3& ahead)
 {
     Effects& fx = stage.effects();
-    effect_add(fx, {.look = Look::Flash, .place = at + 30.0f * ahead, .light = {90, 110, 170}, .size = 40, .grows = 420, .life = 0.55f});
+    effect_add(fx, {.look = Look::Flash, .place = at + 30.0f * ahead, .light = {34, 44, 74}, .size = 120, .grows = 2600, .life = 0.26f});
     effect_add(fx, {.look = Look::Flash, .place = at, .light = {70, 26, 9}, .size = 14, .grows = 60, .life = 0.9f});
     for (int i = 0; i < 46; ++i) {
         const vec3 aside = any_way();
