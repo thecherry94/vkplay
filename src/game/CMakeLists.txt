@@ -7,14 +7,16 @@ target_include_directories(vkplay_game_words PUBLIC ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(vkplay_game_words PUBLIC vkplay_warnings)
 
 add_library(vkplay_game STATIC
+    fight.cpp
     sim/flight.cpp
+    sim/touch.cpp
     sim/tuning.cpp
     sim/world.cpp)
 target_link_libraries(vkplay_game PUBLIC glm::glm vkplay_game_words)
 
 # One test program for each file of rules. None needs a card, a window or a sound device.
 file(MAKE_DIRECTORY ${TEST_OUT}/runs/game)
-foreach(name flight tuning)
+foreach(name flight tuning touch)
     add_executable(test_${name} tests/test_${name}.cpp)
     target_link_libraries(test_${name} PRIVATE vkplay_game)
     target_compile_definitions(test_${name} PRIVATE VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")

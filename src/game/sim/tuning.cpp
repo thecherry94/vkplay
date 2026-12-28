@@ -25,8 +25,19 @@ constexpr OfShip kOfShips[] = {
     {"grip", &ShipNumbers::grip, 1, 5000},
     {"turning", &ShipNumbers::turning, 1, 720},
     {"rolling", &ShipNumbers::rolling, 1, 720},
+    {"mass", &ShipNumbers::mass, 0.1f, 1000},
 };
 // book-end: table
+struct Other {
+    const char* name;
+    float& (*number)(Tuning&);
+    float least, most;
+};
+constexpr Other kOthers[] = {
+    {"touch.safe_speed", [](Tuning& t) -> float& { return t.touch.safe_speed; }, 0, 1000},
+    {"touch.hull_per_speed", [](Tuning& t) -> float& { return t.touch.hull_per_speed; }, 0, 1},
+    {"touch.bounce", [](Tuning& t) -> float& { return t.touch.bounce; }, 0, 1},
+};
 constexpr const char* kKinds[kShipKinds] = {"fighter", "heavy", "light"};      // by ShipKind
 
 // All names with the place where their number belongs.
@@ -41,6 +52,7 @@ std::vector<Entry> entries_of(Tuning& tuning)
     std::vector<Entry> all;
     for (int kind = 0; kind < kShipKinds; ++kind)
         for (const OfShip& e : kOfShips) all.push_back({std::format("{}.{}", kKinds[kind], e.name), &(tuning.ships[kind].*e.number), e.least, e.most});
+    for (const Other& e : kOthers) all.push_back({e.name, &e.number(tuning), e.least, e.most});
     return all;
 }
 

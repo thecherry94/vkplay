@@ -18,13 +18,22 @@ struct ShipNumbers {
     float grip = 0;              // m/s^2: how hard the assist bends the way to where the nose points
     float turning = 0;           // degrees a second, for the nose
     float rolling = 0;           // the same around the long axis
+    float mass = 0;              // only against that of others: who is pushed away when two meet
     bool operator==(const ShipNumbers&) const = default;
 };
 
 constexpr int kShipKinds = 3;
 
+struct TouchNumbers {
+    float safe_speed = 0;        // m/s: a ship that is stopped by less loses nothing
+    float hull_per_speed = 0;    // the share of the hull that every m/s above it costs
+    float bounce = 0;            // the share of the speed with which one is thrown back
+    bool operator==(const TouchNumbers&) const = default;
+};
+
 struct Tuning {
     ShipNumbers ships[kShipKinds];      // by ShipKind
+    TouchNumbers touch;
     bool operator==(const Tuning&) const = default;
 };
 

@@ -13,6 +13,7 @@ fighter.sideways 90          # the highest speed sideways and upwards
 fighter.grip 240             # m/s^2: how hard the assist bends the way to where the nose points
 fighter.turning 90           # degrees a second
 fighter.rolling 150
+fighter.mass 1               # who is pushed away when two meet
 
 heavy.length 35
 heavy.speed 120
@@ -22,6 +23,7 @@ heavy.sideways 50
 heavy.grip 130
 heavy.turning 45
 heavy.rolling 80
+heavy.mass 4
 
 light.length 18
 light.speed 180
@@ -31,3 +33,9 @@ light.sideways 90
 light.grip 240
 light.turning 90
 light.rolling 150
+light.mass 1
+
+# ---- Rocks, and ships that touch each other ----
+touch.safe_speed 20          # m/s: whoever is stopped by less loses nothing
+touch.hull_per_speed 0.0016  # the share of the hull that each m/s above it costs: 0.26 at 180, 0.61 at 400
+touch.bounce 0.4             # the share of the speed with which one is thrown back

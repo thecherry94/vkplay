@@ -11,6 +11,7 @@ The memory of [the plan](2026-12-28-first-fight.md), for whoever goes on, on whi
 
 - Task 1, branch `fight-rules`: a ship that flies. `ctest --test-dir build/linux-release -R ^game_flight$`: passed. Build only these: `cmake --build --preset linux-release --target test_flight`.
 - Task 2: numbers in `assets/game/tuning.txt`, read again while the game runs. `ctest --test-dir build/linux-release -R ^game_`: 2 of 2 passed.
+- Task 3: 5000 rocks from a seed, a grid that finds them, ships that bounce off rocks and each other. `ctest --test-dir build/linux-release -R ^game_`: 3 of 3 passed.
 
 ## Decided on the way
 
@@ -22,3 +23,6 @@ The memory of [the plan](2026-12-28-first-fight.md), for whoever goes on, on whi
 - Ruling: `Ship::rest` keeps what rounding took from `place`. Without it a flight at 10^12 m is 4.9 mm away from the same one at 0 after a minute; the plan allows 1.
 - Ruling: boost has no limit in time or energy, since the spec names none. If wrong (everybody boosts always): a share like `heat`.
 - Ruling: a `Tuning` that was not read from the file is all zeros; the code holds no second set of numbers. If wrong: a program that forgets to load it has ships that do not move, seen at once.
+- Ruling: at least 25 m between any two rocks, so that a fighter (6 m thick) gets through everywhere and pilots never sit in a dead end. If wrong: `kRockGap` in `fight.h`, and the checksum in `test_touch`.
+- Ruling: one starts at (0, 0, 7300) from the middle of the field and looks along -Z at the nearest clump, at (0, 0, 5000) for every seed; the station is at (3000, 250, 8700), 3.3 km away. Constants in `fight.h`.
+- Ruling: a collision costs hull, never shield, by how much one's own speed changes: 0.0016 of the hull for each m/s above 20.

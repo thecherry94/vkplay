@@ -1,6 +1,7 @@
 #include "game/sim/world.h"
 
 #include "game/sim/flight.h"
+#include "game/sim/touch.h"
 #include "game/sim/tuning.h"
 
 #include <algorithm>
@@ -47,12 +48,16 @@ const Ship* world_find(const World& world, uint32_t id)
 
 Ship* world_find(World& world, uint32_t id) { return const_cast<Ship*>(world_find(std::as_const(world), id)); }
 
-void world_step(World& world, const RockGrid&, const Tuning& tuning, std::span<const Command> commands, std::vector<Event>&)
+void world_step(World& world, const RockGrid& rocks, const Tuning& tuning, std::span<const Command> commands, std::vector<Event>& events)
 {
+    std::vector<Before> before;
+    before.reserve(world.ships.size());
     for (Ship& ship : world.ships) {
         const auto said = std::find_if(commands.begin(), commands.end(), [&](const Command& c) { return c.ship == ship.id; });
         const ShipInput input = input_cleaned(said != commands.end() ? said->input : ShipInput{});
+        before.push_back({ship.place, ship.facing});
         flight_step(ship, input, tuning.ships[static_cast<size_t>(ship.kind)]);
     }
+    touch_step(world, before, rocks, tuning, events);
     ++world.step;
 }

@@ -83,16 +83,15 @@ void nonsense()
     refused(std::string(3, '\0'), 1, "zeros");
 
     // Saved half, at whatever byte: either refused, or nothing was lost but words.
-    int whole = 0;
+    const size_t last_line = good.rfind('\n', good.size() - 2);
     Tuning full;
     tuning_read(good, full);
     for (size_t cut = 0; cut < good.size(); ++cut) {
         Tuning t = before;
         const bool taken = tuning_read(std::string_view(good).substr(0, cut), t).empty();
         CHECK(taken ? t == full : t == before, "cut after %zu bytes", cut);
-        whole += taken;
+        CHECK(!taken || cut > last_line, "cut after %zu bytes, and taken for a whole file", cut);
     }
-    CHECK(whole < 3, "%d cuts were taken for a whole file", whole);
 }
 
 void followed()
