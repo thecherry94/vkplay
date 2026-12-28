@@ -22,13 +22,20 @@ struct EffectsFrame {
     glm::vec4 to_sun, sun;
     glm::vec4 to_planet;
     VkDeviceAddress list;
-    VkDeviceAddress pad;
+    VkDeviceAddress patches;
 };
 // Must match StoredEffect. Places are counted from the camera.
 struct StoredEffect {
     glm::vec4 place;            // w: size
     glm::vec4 other;            // w: the look
     glm::vec4 light;            // a: hides
+};
+
+// Must match StoredPatch.
+struct StoredPatch {
+    glm::vec4 light;            // w: radius
+    glm::vec4 more;             // x: how strong the shield is, y: how far the ring has come
+    glm::vec4 net[kPatchSide * kPatchSide][2];      // place from the camera, normal; w: the place among the cells
 };
 
 bool is_line(Look look) { return look == Look::Streak || look == Look::Beam || look == Look::Flame; }
@@ -38,7 +45,7 @@ bool usable(glm::vec3 v) { return glm::dot(v, v) < 1e20f; }     // not for NaN e
 
 void effect_add(Effects& e, const EffectBirth& birth)
 {
-    if (!(birth.life > 0) || !(birth.size >= 0) || !usable(birth.place) || !usable(birth.speed) || !usable(birth.light)) return;
+    if (!(birth.life > 0) || !(birth.size >= 0) || !usable(birth.place) || !usable(birth.speed) || !usable(birth.light) || !usable(birth.along)) return;
     if (e.living.size() >= kMostEffects) {
         const auto ends = [](const Effects::Living& l) { return l.born + static_cast<double>(l.birth.life); };
         const auto soonest = std::ranges::min_element(e.living, {}, ends);
@@ -54,8 +61,16 @@ void effect_show(Effects& e, const EffectNow& effect)
     if (e.now.size() < kMostEffects && usable(effect.place) && usable(effect.other) && usable(effect.light) && effect.size > 0) e.now.push_back(effect);
 }
 
+void effect_show(Effects& e, const EffectPatch& patch)
+{
+    if (e.patches.size() >= kMostPatches || !usable(patch.light) || !(patch.radius > 0) || !std::ranges::all_of(patch.corners, [](const EffectPatch::Corner& c) { return usable(c.place) && usable(c.normal); })) return;
+    e.patches.push_back(patch);
+}
+
 void effects_shift(Effects& e, glm::vec3 by)
 {
+    for (EffectPatch& p : e.patches)
+        for (EffectPatch::Corner& c : p.corners) c.place += by;
     for (Effects::Living& l : e.living) l.birth.place += by;
     for (EffectNow& n : e.now) {
         n.place += by;
@@ -67,6 +82,7 @@ void effects_forget(Effects& e)
 {
     e.living.clear();
     e.now.clear();
+    e.patches.clear();
 }
 
 // book-begin: effect-at
@@ -86,8 +102,7 @@ EffectNow effect_at(const EffectBirth& b, float age)
         n.other = {x, glm::fract(glm::dot(b.place, glm::vec3(0.317f, 0.539f, 0.713f)) + 13.7f * b.size), b.tail > 0 ? b.tail : 1.0f};
         break;
     case Look::Flash: n.light = b.light * left * left * left; break;
-    case Look::Shield: n.light = b.light * left * left, n.other = b.speed, n.place = b.place; break;
-    case Look::Streak: n.light = b.light * left, n.other = n.place - b.speed * std::min(b.tail, age); break;
+    case Look::Streak: n.light = b.light * left, n.other = n.place - (b.speed - b.along) * std::min(b.tail, age); break;
     default: n.light = b.light * left * left; break;
     }
     return n;
@@ -126,8 +141,13 @@ bool effects_create(Gpu& gpu, VkFormat picture, Effects& out)
     for (GpuBuffer& list : out.list) {
         if (!buffer_create(gpu, 2 * kMostEffects * sizeof(StoredEffect), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true, list)) return false;
     }
+    for (GpuBuffer& net : out.net) {
+        if (!buffer_create(gpu, kMostPatches * sizeof(StoredPatch), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true, net)) return false;
+    }
     GraphicsPipelineDesc desc = {.shader_file = "effects.spv", .vertex_entry = "vs_effects", .fragment_entry = "fs_effects", .color_format = picture, .cull = VK_CULL_MODE_NONE, .adds = true, .layout = out.layout};
     if (!graphics_pipeline_create(gpu, desc, out.draw)) return false;
+    desc.vertex_entry = "vs_patches", desc.fragment_entry = "fs_patches";
+    if (!graphics_pipeline_create(gpu, desc, out.draw_patches)) return false;
     desc.vertex_entry = "vs_stars", desc.fragment_entry = "fs_stars";
     return graphics_pipeline_create(gpu, desc, out.draw_stars);
 }
@@ -136,7 +156,8 @@ void effects_destroy(Gpu& gpu, Effects& e)
 {
     for (GpuBuffer& b : e.frames) buffer_destroy(gpu, b);
     for (GpuBuffer& b : e.list) buffer_destroy(gpu, b);
-    for (const VkPipeline p : {e.draw, e.draw_stars}) if (p) vkDestroyPipeline(gpu.device, p, nullptr);
+    for (GpuBuffer& b : e.net) buffer_destroy(gpu, b);
+    for (const VkPipeline p : {e.draw, e.draw_stars, e.draw_patches}) if (p) vkDestroyPipeline(gpu.device, p, nullptr);
     if (e.layout) vkDestroyPipelineLayout(gpu.device, e.layout, nullptr);
     if (e.set_layout) vkDestroyDescriptorSetLayout(gpu.device, e.set_layout, nullptr);
     e = {};
@@ -150,20 +171,28 @@ void effects_draw(Gpu& gpu, Effects& e, VkCommandBuffer cmd, uint32_t slot, GpuT
     const std::vector<EffectNow> seen = effects_in_sight(e, eye, glm::vec3(output.ahead));
     e.clock += static_cast<double>(dt);
     e.now.clear();
+    std::vector<StoredPatch> nets;
+    for (const EffectPatch& p : e.patches) {
+        StoredPatch& s = nets.emplace_back();
+        s.light = glm::vec4(p.light, p.radius), s.more = {p.strong, p.ring, 0, 0};
+        for (size_t i = 0; i < p.corners.size(); ++i) s.net[i][0] = glm::vec4(p.corners[i].place - eye, p.corners[i].cell.x), s.net[i][1] = glm::vec4(p.corners[i].normal, p.corners[i].cell.y);
+    }
+    e.patches.clear();
     std::erase_if(e.living, [&](const Effects::Living& l) { return e.clock - l.born >= static_cast<double>(l.birth.life); });
-    if (!e.draw || (seen.empty() && !(e.stars.strength > 0))) return;
+    if (!e.draw || (seen.empty() && nets.empty() && !(e.stars.strength > 0))) return;
 
     std::vector<StoredEffect> stored;
     stored.reserve(seen.size());
     for (const EffectNow& n : seen) {
-        const bool direction = n.look == Look::Shield || n.look == Look::Glare || n.look == Look::Ghost || n.look == Look::Fire;
+        const bool direction = n.look == Look::Glare || n.look == Look::Ghost || n.look == Look::Fire;
         stored.push_back({glm::vec4(n.place - eye, n.size), glm::vec4(direction ? n.other : n.other - eye, static_cast<float>(n.look)), glm::vec4(n.light, n.hides)});
     }
     const EffectsFrame frame = {.to_screen = to_screen, .view = output, .drawn = drawn,
                                 .stars = {e.stars.strength, e.stars.planet_degrees > 0 ? std::cos(glm::radians(e.stars.planet_degrees / 2)) : 2.0f, std::sin(glm::radians(e.stars.planet_degrees / 2)), 0},
                                 .ring = glm::vec4(e.stars.ring, 0), .to_sun = glm::vec4(e.to_sun, 0), .sun = glm::vec4(e.sun, 0),
-                                .to_planet = glm::vec4(e.stars.to_planet, 0), .list = e.list[slot].address, .pad = 0};
-    if (!buffer_write(gpu, e.frames[slot], &frame, sizeof(frame)) || (!stored.empty() && !buffer_write(gpu, e.list[slot], stored.data(), stored.size() * sizeof(StoredEffect)))) return;
+                                .to_planet = glm::vec4(e.stars.to_planet, 0), .list = e.list[slot].address, .patches = e.net[slot].address};
+    if (!buffer_write(gpu, e.frames[slot], &frame, sizeof(frame)) || (!stored.empty() && !buffer_write(gpu, e.list[slot], stored.data(), stored.size() * sizeof(StoredEffect))) ||
+        (!nets.empty() && !buffer_write(gpu, e.net[slot], nets.data(), nets.size() * sizeof(StoredPatch)))) return;
 
     const uint32_t timer = gpu_timer_begin(timers, cmd, "effects");
     const VkImageLayout readable = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, target = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -188,6 +217,10 @@ void effects_draw(Gpu& gpu, Effects& e, VkCommandBuffer cmd, uint32_t slot, GpuT
     if (!stored.empty()) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, e.draw);
         vkCmdDraw(cmd, 6, static_cast<uint32_t>(stored.size()), 0, 0);
+    }
+    if (!nets.empty()) {
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, e.draw_patches);
+        vkCmdDraw(cmd, 6 * (kPatchSide - 1) * (kPatchSide - 1), static_cast<uint32_t>(nets.size()), 0, 0);
     }
     vkCmdEndRendering(cmd);
     image_barrier(cmd, picture.image, target, readable, drawing, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, readers, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);

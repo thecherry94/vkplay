@@ -12,6 +12,12 @@ struct StoredEffect {
     float4 other;               // w: the look
     float4 light;               // a: hides
 };
+static const uint PATCH_SIDE = 13;              // kPatchSide
+struct StoredPatch {            // must match the one in effects.cpp
+    float4 light;               // w: radius
+    float4 more;                // x: how strong the shield is, y: how far the ring has come
+    float4 net[2 * PATCH_SIDE * PATCH_SIDE];        // place from the camera, normal; w: the place among the cells
+};
 // Must match EffectsFrame in effects.cpp.
 struct EffectsFrame {
     float4x4 to_screen;
@@ -21,12 +27,12 @@ struct EffectsFrame {
     float4 to_sun, sun;
     float4 to_planet;
     StoredEffect* list;
-    uint2 pad;
+    StoredPatch* patches;
 };
 [[vk::binding(0, 0)]] Texture2D<float> depth;
 [[vk::binding(1, 0)]] ConstantBuffer<EffectsFrame, ScalarDataLayout> frame;
 
-static const uint DOT = 0, STREAK = 1, BEAM = 2, FLASH = 3, SMOKE = 4, SHIELD = 5, DISC = 6, FLAME = 7, FIRE = 8, GLARE = 9, GHOST = 10;    // Look
+static const uint DOT = 0, STREAK = 1, BEAM = 2, FLASH = 3, SMOKE = 4, DISC = 5, FLAME = 6, FIRE = 7, GLARE = 8, GHOST = 9;    // Look
 
 struct Corner {
     float4 position : SV_Position;
@@ -132,7 +138,7 @@ Corner vs_effects(uint vertex : SV_VertexID, uint number : SV_InstanceID)
     c.position = mul(frame.to_screen, float4(place, 1));
     if (c.ahead < 0.15) c.position = float4(2, 2, 0, 1);        // not into the eye
     c.light = e.light * light;
-    if (look == FIRE || look == SHIELD) stretched = wide;
+    if (look == FIRE) stretched = wide;
     c.more = float4(float(look), look == SMOKE ? 0.6 * wide : look == FLASH ? 0.3 * wide : 0.4, stretched, 0);
     return c;
 }
@@ -239,17 +245,6 @@ float4 fs_effects(Corner c) : SV_Target
         const float soft = saturate(1 - r2);
         shown = soft * soft * saturate(0.35 + 1.1 * noise(float3(c.at * 2.3, 7 * frac(c.more.y * 3.7))) * (0.6 + 0.8 * noise(float3(c.at * 5.1, 3 * frac(c.more.y * 9.1)))));
         hides *= shown;
-    } else if (look == SHIELD) {
-        if (r2 > 1) discard;
-        const float deep = sqrt(1 - r2);
-        const float3 n = normalize(frame.view.right.xyz) * c.at.x - normalize(frame.view.down.xyz) * c.at.y;
-        const float3 before = n - frame.view.ahead.xyz * deep, behind = n + frame.view.ahead.xyz * deep;
-        const float2 cell = abs(frac(12 * c.at + float2(6 * c.at.y, 0)) - 0.5);
-        const float lines = 0.6 + 0.8 * smoothstep(0.40, 0.5, max(cell.x, cell.y)), half = deep * c.more.z;
-        // It goes all around the ship: one half lies before it, the other behind.
-        const float rim = 0.125 * pow(1 - deep, 3);
-        const float close = rim + exp(-9 * (1 - dot(before, c.towards))) * lines, far = rim + 0.5 * exp(-9 * (1 - dot(behind, c.towards))) * lines;
-        return float4(light * (close * open_to(c.position.xy, c.ahead - half, c.more.y, 1) + far * open_to(c.position.xy, c.ahead + half, c.more.y, 1)), 0);
     } else {                                                                    // along a line: round at its ends
         const float reach = c.more.z + 2, y = (c.at.y * 0.5 + 0.5) * reach - 1;   // in widths from its head
         const float beyond = max(max(-y, y - c.more.z), 0), across = c.at.x * c.at.x + beyond * beyond;
@@ -269,12 +264,6 @@ float4 fs_effects(Corner c) : SV_Target
     return look == SMOKE ? float4(light * shown, hides) * open : float4(light * shown * open, 0);
 }
 
-// ---- Stars -------------------------------------------------------------------------
-struct StarCorner {
-    float4 position : SV_Position;
-    float2 at : AT;
-    nointerpolation float3 light : LIGHT;
-};
 float chance(uint a, uint b)
 {
     uint h = a * 0x9E3779B1u ^ b * 0x85EBCA77u;
@@ -282,6 +271,70 @@ float chance(uint a, uint b)
     h = (h ^ (h >> 13)) * 0x27D4EB2Fu;
     return float((h ^ (h >> 16)) >> 8) / 16777216.0;
 }
+
+// ---- Where a shield is hit ------------------------------------------------------------------
+struct PatchCorner {
+    float4 position : SV_Position;
+    float2 at : AT;                             // -1 to 1 over the net
+    float2 cell : CELL;                         // metres
+    float3 normal : NORMAL;
+    float3 place : PLACE;                       // from the camera
+    nointerpolation float4 light : LIGHT;
+    nointerpolation float4 more : MORE;
+};
+[shader("vertex")]
+PatchCorner vs_patches(uint vertex : SV_VertexID, uint number : SV_InstanceID)
+{
+    const uint2 square = uint2(vertex / 6 % (PATCH_SIDE - 1), vertex / 6 / (PATCH_SIDE - 1)), corner = square + uint2(CORNERS[vertex % 6] * 0.5 + 0.5);
+    StoredPatch* patch = frame.patches + number;
+    const float4 place = patch.net[2 * (corner.y * PATCH_SIDE + corner.x)], normal = patch.net[2 * (corner.y * PATCH_SIDE + corner.x) + 1];
+    PatchCorner c;
+    c.position = mul(frame.to_screen, float4(place.xyz, 1));
+    c.at = 2 * float2(corner) / float(PATCH_SIDE - 1) - 1;
+    c.cell = float2(place.w, normal.w);
+    c.normal = normal.xyz;
+    c.place = place.xyz;
+    c.light = patch.light;
+    c.more = patch.more;
+    return c;
+}
+
+// book-begin: shield-spot
+// Six-sided cells. xy: which one, z: metres to its edge.
+float3 honeycomb(float2 p, float wide)
+{
+    const float2 s = float2(1, 1.7320508) * wide, a = p - s * round(p / s), b = p - s * (round(p / s - 0.5) + 0.5);
+    const float2 in_it = dot(a, a) < dot(b, b) ? a : b, q = abs(in_it);
+    return float3(p - in_it, 0.5 * wide - max(q.x, dot(q, float2(0.5, 0.8660254))));
+}
+// Only here does one ever see a shield: hot where it is hit, cells around that, a ring that runs outwards and is gone within an arm's length or two. Beyond the radius there is nothing.
+[shader("fragment")]
+float4 fs_patches(PatchCorner c) : SV_Target
+{
+    const float r = length(c.at);
+    if (r >= 1) discard;
+    const float radius = c.light.w, wide = 0.42 + 0.05 * radius;
+    const float3 cell = honeycomb(c.cell, wide);
+    const float luck = chance(uint(int(round(cell.x / wide * 2))) + 7919, uint(int(round(cell.y / wide * 2)))), pixel = max(fwidth(cell.z), 1e-4);
+    // The weaker the shield, the more cells stay dark, and the edges of these burn.
+    const float whole = smoothstep(-0.02, 0.10, c.more.x * 1.25 - 0.10 - luck);
+    const float edge = 1 - smoothstep(0.02 * wide, 0.07 * wide + pixel, cell.z);
+    const float out_there = 1 - r * r, ring = exp(-pow((r - c.more.y) / 0.09, 2)) * (1 - c.more.y);
+    const float cells = (0.10 + 0.55 * luck * luck) * whole + edge * (0.75 + 1.1 * (1 - whole));
+    const float shown = out_there * out_there * (cells * (0.25 + 0.75 * exp(-4 * r * r)) + 1.1 * ring * (0.35 + 0.65 * edge)) + 1.2 * exp(-26 * r * r);
+    // A thin layer is brighter where one looks along it.
+    const float along = clamp(1 / max(abs(dot(normalize(c.normal), normalize(c.place))), 1e-3), 1, 2.5);
+    const float3 light = lerp(c.light.rgb, float3(dot(c.light.rgb, 0.45)), 0.7 * exp(-30 * r * r));
+    return float4(light * shown * lerp(1, along, 0.6) * open_to(c.position.xy, dot(c.place, frame.view.ahead.xyz), 0.35, 1), 0);
+}
+// book-end: shield-spot
+
+// ---- Stars -------------------------------------------------------------------------
+struct StarCorner {
+    float4 position : SV_Position;
+    float2 at : AT;
+    nointerpolation float3 light : LIGHT;
+};
 
 // book-begin: stars-seen
 // Points of light: as many pixels wide everywhere, however the picture is turned. For each step of brightness there are a few times as many fainter ones.

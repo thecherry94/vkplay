@@ -60,13 +60,12 @@ bool finite(const glm::dvec3& v) { return std::isfinite(v.x) && std::isfinite(v.
 
 double deepest_in_rock(const Ship& ship, const RockGrid& grid, const Tuning& tuning, std::vector<uint32_t>& beside)
 {
-    const ShipNumbers& n = tuning.ships[static_cast<size_t>(ship.kind)];
     double deep = 0;
-    grid.rocks_beside(ship.place, ship.place, n.length / 2, beside);
+    grid.rocks_beside(ship.place, ship.place, ship_reach(ship, tuning), beside);
     for (const uint32_t i : beside)
-        for (const Ball& ball : ship_balls(ship, n)) deep = std::max(deep, ball.radius + grid.rocks[i].size - glm::length(ball.place - grid.rocks[i].place));
+        for (const Ball& ball : ship_balls(ship, tuning)) deep = std::max(deep, ball.radius + grid.rocks[i].size - glm::length(ball.place - grid.rocks[i].place));
     if (grid.station)
-        for (const Ball& ball : ship_balls(ship, n)) deep = std::max(deep, ball.radius - station_distance(*grid.station, ball.place));
+        for (const Ball& ball : ship_balls(ship, tuning)) deep = std::max(deep, ball.radius - station_distance(*grid.station, ball.place));
     return deep;
 }
 
@@ -227,7 +226,7 @@ int how_long_a_step_takes(int ships, double seconds, const Tuning& tuning)
 
 int main(int argc, char** argv)
 {
-    int fights = 100, seeds = 1, threads = 4, ships = 0;
+    int fights = 100, seeds = 1, threads = 4, ships = 0, hulls = 1;         // hulls=0: as if nobody had measured the ships
     long long seed = 1, trace = -1;
     double skill = 0.5, seconds = 60, least = -1, most = 101;
     std::string file, record;
@@ -247,11 +246,12 @@ int main(int argc, char** argv)
         else if (name == "seconds") good &= number(seconds);
         else if (name == "won") good &= std::sscanf(value.c_str(), "%lf,%lf", &least, &most) == 2;
         else if (name == "tuning") file = value;
+        else if (name == "hulls") good &= number(hulls);
         else if (name == "record") record = value;
         else good = false;
     }
     if (!good || fights < 1 || seeds < 1 || threads < 1 || skill < 0 || skill > 1) {
-        std::printf("usage: check_fight [fights=100] [seed=1] [seeds=1] [skill=0.5] [threads=4] [won=40,60] [trace=N] [ships=N seconds=60] [record=<file>] [tuning=<file>]\n");
+        std::printf("usage: check_fight [fights=100] [seed=1] [seeds=1] [skill=0.5] [threads=4] [won=40,60] [trace=N] [ships=N seconds=60] [record=<file>] [tuning=<file>] [hulls=1]\n");
         return 2;
     }
     Tuning tuning;
@@ -260,6 +260,8 @@ int main(int argc, char** argv)
         std::printf("FAIL %s: %s\n", path_text(path).c_str(), problem.c_str());
         return 1;
     }
+    if (hulls)
+        if (const std::string problem = hulls_load(std::filesystem::path(VKPLAY_SOURCE_ASSETS) / "game" / "hulls", tuning.hulls); !problem.empty()) return std::printf("FAIL %s\n", problem.c_str()), 1;
     if (ships > 0) return how_long_a_step_takes(ships, seconds, tuning);
     if (trace >= 0 || !record.empty()) {
         Recording recording;

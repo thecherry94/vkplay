@@ -43,6 +43,9 @@ Ship& world_add(World& world, const Tuning& tuning, ShipKind kind, uint8_t side,
     return world.ships.emplace_back(ship);
 }
 
+glm::quat lean_of(const Ship& ship) { return glm::angleAxis(std::clamp(0.32f * ship.spin.y, -0.7f, 0.7f), glm::vec3(0, 0, 1)); }
+glm::dquat stands(const Ship& ship) { return ship.facing * glm::dquat(lean_of(ship)); }
+
 const Ship* world_find(const World& world, uint32_t id)
 {
     const auto found = std::find_if(world.ships.begin(), world.ships.end(), [id](const Ship& s) { return s.id == id; });

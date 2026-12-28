@@ -31,7 +31,7 @@ heavy.grip 130
 heavy.turning 45
 heavy.rolling 80
 heavy.mass 4
-heavy.shield 260
+heavy.shield 285
 heavy.hull 260
 heavy.shield_back 0.04
 heavy.laser 14
@@ -48,7 +48,7 @@ light.grip 240
 light.turning 90
 light.rolling 150
 light.mass 1
-light.shield 60
+light.shield 68
 light.hull 60
 light.shield_back 0.05
 light.laser 8.5
@@ -70,14 +70,14 @@ laser.on_hull 0.6
 laser.range 1500
 laser.hot_after 4            # seconds of fire until it overheats; then it rests until half of the heat is gone
 laser.cold_after 4           # seconds from there to cold
-laser.width 1.5              # metres by which it may miss and still hits
+laser.width 2.5              # metres by which it may miss and still hits
 
 gun.on_shield 0.6
 gun.on_hull 1.5
 gun.speed 900
 gun.left 2                   # seconds that a shot flies
 gun.every 0.125
-gun.width 1.5
+gun.width 2.5            # the same for shots; with 1.5 a hand hits a third less often than when shields were balls
 
 missile.points 90
 missile.on_shield 0.8
@@ -97,7 +97,7 @@ flare.every 0.5
 
 # ---- Pilots and waves ----
 # Skill from 0 to 1. The numbers of a fight between bots: build/linux-release/check_fight fights=300
-pilot.enemy_skill 0.75
+pilot.enemy_skill 0.75 
 pilot.friend_skill 0.35
 pilot.wobble 4               # degrees by which a hand without any skill misses
 pilot.late 0.7               # seconds until such a hand notices that somebody flies another way

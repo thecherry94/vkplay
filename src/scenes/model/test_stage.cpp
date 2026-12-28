@@ -264,7 +264,13 @@ int effects(const char* model, const std::string& picture, float mistake)
         if (jumps && f.index == 5) s.shift(m);
         effect_show(e, {.look = Look::Beam, .place = m + glm::vec3(-6, -8, -30), .other = m + glm::vec3(-30, 10, -90), .light = {2, 14, 5}, .size = 0.25f});
         effect_show(e, {.look = Look::Streak, .place = m + glm::vec3(4, 8, -60), .other = m + glm::vec3(16, 12, -60), .light = {24, 14, 4}, .size = 0.35f});
-        effect_show(e, {.look = Look::Shield, .place = m + glm::vec3(12, -5, -40), .other = glm::normalize(glm::vec3(-1, 0.4f, 0.6f)), .light = {0.6f, 1.6f, 4}, .size = 11});
+        EffectPatch spot = {.light = {2, 6, 14}, .radius = 6, .strong = 0.7f, .ring = 0.5f};       // on a ball around the ship
+        for (uint32_t i = 0; i < spot.corners.size(); ++i) {
+            const glm::vec2 at = (glm::vec2(i % kPatchSide, i / kPatchSide) / static_cast<float>(kPatchSide - 1) * 2.0f - 1.0f) * spot.radius;
+            const glm::vec3 n = glm::normalize(glm::vec3(at.x - 4, at.y + 4, 9));
+            spot.corners[i] = {.place = m + glm::vec3(12, -5, -40) + 11.0f * n, .normal = n, .cell = at};
+        }
+        effect_show(e, spot);
         effect_show(e, {.look = Look::Dot, .place = m + glm::vec3(-14, -10, -50), .light = {4, 10, 30}, .size = 2});
     };
     if (jumps) scene.moved = [](uint64_t frame) { return frame >= 5 ? glm::vec3(4096, 0, 2048) : glm::vec3(0); };

@@ -1,9 +1,10 @@
 # The fight in space: the rules are src/game, the renderer is the scene "model" through its stage.h.
-target_sources(vkplay_scenes PRIVATE space_scene.cpp fight_shown.cpp hud.cpp steering.cpp)
+target_sources(vkplay_scenes PRIVATE space_scene.cpp fight_shown.cpp hud.cpp shield_spot.cpp steering.cpp)
 target_link_libraries(vkplay_scenes PUBLIC vkplay_game)
 
 add_executable(test_space test_space.cpp)
 target_link_libraries(test_space PRIVATE vkplay_scenes)
+target_compile_definitions(test_space PRIVATE VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")
 add_test(NAME space_steering_and_marks COMMAND test_space)
 
 # The fight itself, without a window: a pilot flies the player's ship. A second round begins while the first one runs, then a look from the nose; nothing may be left over or refused.

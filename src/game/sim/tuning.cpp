@@ -166,7 +166,8 @@ std::string tuning_read(std::string_view text, Tuning& out)
     }
     for (const Entry& e : entries)
         if (!e.said) return std::format("line {}: the file ends, and '{}' is missing", number, e.name);
-    out = read;
+    read.hulls = out.hulls;
+    out = std::move(read);
     return {};
 }
 

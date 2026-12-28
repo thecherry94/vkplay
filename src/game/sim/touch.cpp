@@ -100,11 +100,24 @@ glm::dvec3 normal_of(const RockGrid& grid, uint32_t which, const glm::dvec3& at)
 
 // ---- Balls that move --------------------------------------------------------------------
 
-std::array<Ball, 3> ship_balls(const Ship& ship, const ShipNumbers& numbers)
+Balls ship_balls(const Ship& ship, const Tuning& tuning)
 {
-    const glm::dvec3 third = nose_of(ship) * (static_cast<double>(numbers.length) / 3);
-    const double radius = static_cast<double>(numbers.length) / 6;
-    return {{{ship.place + third, radius}, {ship.place, radius}, {ship.place - third, radius}}};
+    Balls out;
+    if (const HullShape* shape = tuning.hulls.of[static_cast<size_t>(ship.kind)].get()) {
+        const glm::dmat3 turned = glm::mat3_cast(stands(ship));
+        for (const HullBall& b : shape->balls) out.all[out.count++] = {ship.place + turned * glm::dvec3(b.place), static_cast<double>(b.radius)};
+        return out;
+    }
+    const double length = static_cast<double>(tuning.ships[static_cast<size_t>(ship.kind)].length);
+    const glm::dvec3 third = nose_of(ship) * (length / 3);
+    for (const glm::dvec3& at : {ship.place + third, ship.place, ship.place - third}) out.all[out.count++] = {at, length / 6};
+    return out;
+}
+
+float ship_reach(const Ship& ship, const Tuning& tuning)
+{
+    const HullShape* shape = tuning.hulls.of[static_cast<size_t>(ship.kind)].get();
+    return shape ? shape->reach : tuning.ships[static_cast<size_t>(ship.kind)].length / 2;
 }
 
 // book-begin: sweep
@@ -153,13 +166,13 @@ void ships_against_ships(World& world, std::span<const Before> before, const Tun
             Ship &a = world.ships[i], &b = world.ships[k];
             const ShipNumbers &na = tuning.ships[static_cast<size_t>(a.kind)], &nb = tuning.ships[static_cast<size_t>(b.kind)];
             const glm::dvec3 way_a = a.place - before[i].place, way_b = b.place - before[k].place, way = way_a - way_b;
-            const double reach = (static_cast<double>(na.length) + nb.length) / 2 + glm::length(way);
+            const double reach = static_cast<double>(ship_reach(a, tuning)) + ship_reach(b, tuning) + glm::length(way);
             const glm::dvec3 off = a.place - b.place;
             if (glm::dot(off, off) > reach * reach) continue;
             const double share_a = nb.mass / (static_cast<double>(na.mass) + nb.mass), share_b = 1 - share_a;      // the lighter one gets the larger share
 
             // They meet on their way: both stay where they have met.
-            const std::array<Ball, 3> ends_a = ship_balls(a, na), ends_b = ship_balls(b, nb);
+            const Balls ends_a = ship_balls(a, tuning), ends_b = ship_balls(b, tuning);
             double first = 2;
             glm::dvec3 normal = {}, at = {};
             for (const Ball& p : ends_a)
@@ -182,8 +195,9 @@ void ships_against_ships(World& world, std::span<const Before> before, const Tun
             // And whoever has turned into the other is pushed out.
             for (int again = 0; again < 16; ++again) {
                 double deep = 0;
-                for (const Ball& p : ship_balls(a, na))
-                    for (const Ball& q : ship_balls(b, nb)) {
+                const Balls now_a = ship_balls(a, tuning), now_b = ship_balls(b, tuning);
+                for (const Ball& p : now_a)
+                    for (const Ball& q : now_b) {
                         const glm::dvec3 between = p.place - q.place;
                         const double apart = glm::length(between), in = p.radius + q.radius - apart;
                         if (in > deep) deep = in, normal = apart > 1e-9 ? between / apart : glm::dvec3(0, 1, 0);
@@ -197,9 +211,8 @@ void ships_against_ships(World& world, std::span<const Before> before, const Tun
 
 void ship_against_rocks(Ship& ship, const Before& before, const RockGrid& grid, const Tuning& tuning, std::vector<Event>& events)
 {
-    const ShipNumbers& numbers = tuning.ships[static_cast<size_t>(ship.kind)];
     thread_local std::vector<uint32_t> beside;
-    const float reach = numbers.length / 2;
+    const float reach = ship_reach(ship, tuning);
     grid.rocks_beside(before.place, ship.place, reach + 1, beside);
     if (beside.empty()) return;
 
@@ -207,7 +220,7 @@ void ship_against_rocks(Ship& ship, const Before& before, const RockGrid& grid, 
     const glm::dvec3 way = ship.place - before.place;
     double first = 2;
     glm::dvec3 normal = {}, at = {};
-    for (const Ball& ball : ship_balls(ship, numbers))
+    for (const Ball& ball : ship_balls(ship, tuning))
         for (const uint32_t i : beside) {
             const Rock& rock = grid.rocks[i];
             const glm::dvec3 off = ball.place - way - rock.place;
@@ -226,7 +239,7 @@ void ship_against_rocks(Ship& ship, const Before& before, const RockGrid& grid, 
     // It has also turned, and may have been pushed: out of whatever it is in, the deepest first.
     for (int again = 0; again < 16; ++again) {
         double deep = 0;
-        for (const Ball& ball : ship_balls(ship, numbers))
+        for (const Ball& ball : ship_balls(ship, tuning))
             for (const uint32_t i : beside) {
                 const glm::dvec3 between = ball.place - grid.rocks[i].place;
                 const double apart = glm::length(between), in = ball.radius + grid.rocks[i].size - apart;
@@ -246,10 +259,9 @@ void ship_against_rocks(Ship& ship, const Before& before, const RockGrid& grid, 
 // As with rocks, but this one has corners and halls, and it moves: a spoke comes along with 75 m/s at the most.
 void ship_against_station(Ship& ship, const Before& before, const Station& station, const Tuning& tuning, std::vector<Event>& events)
 {
-    const ShipNumbers& numbers = tuning.ships[static_cast<size_t>(ship.kind)];
     const glm::dvec3 way = ship.place - before.place;
     const double length = glm::length(way);
-    if (station_distance(station, ship.place) > static_cast<double>(numbers.length) + length + 2) return;
+    if (station_distance(station, ship.place) > 2 * static_cast<double>(ship_reach(ship, tuning)) + length + 2) return;
     const auto meets = [&](const glm::dvec3& normal, const glm::dvec3& at) {
         if (const double into = -glm::dot(ship.speed - station_speed(station, at), normal); into > 0) hurt(ship, 0, thrown_back(ship, normal, into, 1, tuning.touch), at, normal, tuning.touch, events);
     };
@@ -257,7 +269,7 @@ void ship_against_station(Ship& ship, const Before& before, const Station& stati
     if (length > 0) {
         double first = length;
         glm::dvec3 at = {};
-        for (const Ball& ball : ship_balls(ship, numbers)) {
+        for (const Ball& ball : ship_balls(ship, tuning)) {
             const glm::dvec3 from = ball.place - way;
             if (const double t = ray_to_station(station, from, way / length, first, ball.radius); t < first) first = t, at = from + way / length * t;
         }
@@ -271,7 +283,7 @@ void ship_against_station(Ship& ship, const Before& before, const Station& stati
     for (int again = 0; again < 32; ++again) {
         double deep = 0;
         Ball most;
-        for (const Ball& ball : ship_balls(ship, numbers))
+        for (const Ball& ball : ship_balls(ship, tuning))
             if (const double in = ball.radius - station_distance(station, ball.place); in > deep) deep = in, most = ball;
         if (deep <= 0) return;
         const glm::dvec3 normal = station_normal(station, most.place);

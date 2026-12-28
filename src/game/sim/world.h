@@ -95,7 +95,7 @@ struct Event {
         Arrival                         // `ship` has just come, at `at`: a flash that nobody can miss
     } what = What::Laser;
     uint32_t ship = 0, other = 0;       // whose it is; whom it met (0: nobody). HitShield, HitHull, ShieldDown: who has been hit; who did it
-    glm::dvec3 from = {}, at = {};
+    glm::dvec3 from = {}, at = {};      // HitShield, HitHull and ShieldDown by a weapon: `from` is the same place as `at`, in the ship's own frame as it stands
     glm::vec3 normal = {};
     float strength = 0;                 // hits: the share of shield or hull that is gone. Explosion: metres across
     bool operator==(const Event&) const = default;
@@ -124,6 +124,10 @@ void world_step(World& world, const RockGrid& rocks, const Tuning& tuning, std::
 Ship& world_add(World& world, const Tuning& tuning, ShipKind kind, uint8_t side, const glm::dvec3& place, const glm::dquat& facing = {1, 0, 0, 0});
 Ship* world_find(World& world, uint32_t id);              // nullptr: it is gone
 const Ship* world_find(const World& world, uint32_t id);
+
+// How it stands in space as one sees it: it leans into its turns, and a wing is hit where it is seen. Its nose points where it did.
+glm::quat lean_of(const Ship& ship);
+glm::dquat stands(const Ship& ship);
 
 inline glm::dvec3 nose_of(const Ship& ship) { return ship.facing * glm::dvec3(0, 0, -1); }
 

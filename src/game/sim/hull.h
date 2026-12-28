@@ -1,0 +1,54 @@
+// The real shape of a kind of ship, for whatever hits it: how far any place is from its hull. Measured from the ship's own file by tools/space/hulls.py, so that one
+// hits what one sees. Everything here is in the ship's own frame: x to the right, y up, the nose along -z.
+//
+//     hulls_load(assets / "game/hulls", tuning.hulls);                          // without them a ship is three balls in a row, and its shield is one large ball
+//     const double free = way_to_hull(shape, from, way, kShieldAbove, normal);  // the share of `way` after which it touches the shield, 2: never
+#pragma once
+
+#include <glm/glm.hpp>
+
+#include <array>
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <span>
+#include <string>
+#include <vector>
+
+struct HullBall {
+    glm::vec3 place = {};
+    float radius = 0;
+};
+constexpr size_t kMostHullBalls = 32;
+constexpr double kShieldAbove = 1.2;     // metres: a shield lies so far above the hull, everywhere
+
+struct HullShape {
+    glm::ivec3 cells = {};
+    float cell = 1;                      // metres
+    glm::vec3 low = {};                  // the middle of the first cell
+    float step = 1;                      // the metres that 1 of the stored numbers means
+    std::vector<int8_t> far;             // the distances, negative inside; 127: that much or more. x first, then y, then z
+    std::vector<HullBall> balls;         // that fill it: what touches rocks and others
+    float reach = 0;                     // metres from the middle to the farthest point of any ball
+};
+
+// One for each kind of ship. The same ones as long as nobody loads others.
+struct Hulls {
+    std::array<std::shared_ptr<const HullShape>, 3> of;
+    bool operator==(const Hulls&) const = default;
+};
+
+// From the bytes of such a file, which comes from outside: nothing in it is believed. Returns what is wrong, or nothing; then `out` is whole.
+std::string hull_read(std::span<const uint8_t> bytes, HullShape& out);
+// fighter.hull, heavy.hull and light.hull of a folder. What is wrong is returned; `out` changes only if all is well.
+std::string hulls_load(const std::filesystem::path& folder, Hulls& out);
+
+// Metres, negative inside. Beyond the measured box it is no more than the true distance.
+double hull_distance(const HullShape& shape, const glm::dvec3& at);
+// The same, and how it changes from there, of length 1 as a rule: quicker than hull_normal, but not as smooth.
+double hull_distance(const HullShape& shape, const glm::dvec3& at, glm::dvec3& slope);
+// Which way the hull looks there, of length 1.
+glm::dvec3 hull_normal(const HullShape& shape, const glm::dvec3& at);
+
+// A point goes from `from` by `way`: after which share of it is it `above` metres away from the hull? 2: not on this way. 0: it is that close already, and gets closer.
+double way_to_hull(const HullShape& shape, const glm::dvec3& from, const glm::dvec3& way, double above);

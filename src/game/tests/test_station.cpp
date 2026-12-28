@@ -14,7 +14,7 @@ const Station kPlain = station_at({}, {0, 0, 1});              // its own space 
 double deepest(const Station& s, const Ship& ship)
 {
     double deep = -1e300;
-    for (const Ball& b : ship_balls(ship, g_tuning.ships[static_cast<size_t>(ship.kind)])) deep = std::max(deep, b.radius - station_distance(s, b.place));
+    for (const Ball& b : ship_balls(ship, g_tuning)) deep = std::max(deep, b.radius - station_distance(s, b.place));
     return deep;
 }
 
@@ -168,6 +168,7 @@ void fights()
 int main()
 {
     if (const std::string problem = tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", g_tuning); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
+    if (const std::string problem = hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", g_tuning.hulls); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     shape();
     ships();
     shots_and_waves();

@@ -32,6 +32,9 @@ int main()
     const EffectNow streak = effect_at({.look = Look::Streak, .place = {0, 0, 0}, .speed = {0, 0, -100}, .life = 1, .tail = 0.1f}, 0.05f);
     expect(alike(streak.place, {0, 0, -5}) && alike(streak.other, {0, 0, 0}), "a streak is no longer than its way so far");
 
+    const EffectNow with_a_ship = effect_at({.look = Look::Streak, .speed = {300, 0, -20}, .life = 1, .tail = 0.1f, .along = {300, 0, 0}}, 0.5f);
+    expect(alike(with_a_ship.place, {150, 0, -10}) && alike(with_a_ship.other, {150, 0, -8}), "sparks from a fast ship: no longer than their own way");
+
     const EffectNow fire = effect_at({.look = Look::Fire, .place = {3, 1, 4}, .size = 2, .grows = 6, .life = 2}, 1);
     expect(fire.other.x == 0.5f && fire.other.y >= 0 && fire.other.y < 1 && fire.other.z == 1 && fire.size > 5, "a fire knows its age, and which one it is");
 

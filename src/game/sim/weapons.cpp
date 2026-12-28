@@ -23,11 +23,13 @@ double radians_between(const glm::dvec3& a, const glm::dvec3& b) { return std::a
 struct Met {
     Ship* ship = nullptr;                // nullptr: nobody
     double after = 2;                    // the share of the way
-    glm::dvec3 normal = {};
+    glm::dvec3 at = {}, normal = {};     // where on its shield or hull, and which way that looks there
+    glm::dvec3 own = {};                 // `at` in the ship's own frame
 };
 
-// The first ship of another side that something meets on its way. A shield is a ball around the whole ship; without one the three balls of the
-// hull have to be met. `before`: where ships were at the beginning of that way; empty if it takes no time.
+// The first ship of another side that something meets on its way. A shield lies close above the hull, everywhere; without one the hull itself has to be met. What passes by no farther than
+// `width` hits as well, and there the nearest place is the one that is hit. `before`: where ships were at the beginning of that way; empty if it takes no time.
+// Ships that nobody has measured are three balls in a row, and their shield is one large ball.
 Met first_met(World& world, std::span<const Before> before, const Tuning& tuning, uint8_t side, const glm::dvec3& from, const glm::dvec3& way, double width)
 {
     Met first;
@@ -37,15 +39,30 @@ Met first_met(World& world, std::span<const Before> before, const Tuning& tuning
         const ShipNumbers& n = numbers_of(tuning, ship);
         const glm::dvec3 its_way = before.empty() ? glm::dvec3(0) : ship.place - before[i].place;
         const glm::dvec3 passed = way - its_way, off = from - (ship.place - its_way);      // seen from the ship
+        // book-begin: who-is-hit
+        if (const HullShape* shape = tuning.hulls.of[static_cast<size_t>(ship.kind)].get()) {
+            const double above = ship.shield > 0 ? kShieldAbove : 0;
+            const double reach = static_cast<double>(shape->reach) + 2 + above + width, closest = std::clamp(-glm::dot(off, passed) / std::max(glm::dot(passed, passed), 1e-12), 0.0, 1.0);
+            if (glm::length(off + passed * closest) > reach) continue;
+            const glm::dmat3 turned = glm::mat3_cast(stands(ship)), back = glm::transpose(turned);
+            const glm::dvec3 own = back * off, own_way = back * passed;
+            const double t = way_to_hull(*shape, own, own_way, above + width);
+            if (t >= first.after) continue;
+            glm::dvec3 place = own + own_way * t, normal = hull_normal(*shape, place);
+            for (int again = 0; again < 3; ++again) place -= normal * (hull_distance(*shape, place) - above), normal = hull_normal(*shape, place);
+            first = {&ship, t, ship.place - its_way * (1 - t) + turned * place, turned * normal, place};
+            continue;
+        }
+        // book-end: who-is-hit
         const auto meet = [&](const glm::dvec3& ball, double radius) {
             const double t = touches_after(off - ball, passed, radius);
-            if (t < first.after) first = {&ship, t, glm::normalize(off - ball + passed * t)};
+            if (t < first.after) first = {&ship, t, from + way * t, glm::normalize(off - ball + passed * t), glm::inverse(stands(ship)) * (off + passed * t)};
         };
         const double around = 0.55 * static_cast<double>(n.length) + width;
         if (ship.shield > 0) {
             meet({}, around);
         } else if (touches_after(off, passed, around) <= 1 || glm::dot(off, off) < around * around) {
-            for (const Ball& ball : ship_balls(ship, n)) meet(ball.place - ship.place, ball.radius + width);
+            for (const Ball& ball : ship_balls(ship, tuning)) meet(ball.place - ship.place, ball.radius + width);
         }
     }
     return first;
@@ -53,7 +70,7 @@ Met first_met(World& world, std::span<const Before> before, const Tuning& tuning
 
 // book-begin: hurt
 // Points against a ship: the shield takes them first, and what it cannot take any more goes on to the hull.
-void hurt(Ship& ship, uint32_t by, float points, float on_shield, float on_hull, const glm::dvec3& at, const glm::vec3& normal, const Tuning& tuning, std::vector<Event>& events)
+void hurt(Ship& ship, uint32_t by, float points, float on_shield, float on_hull, const glm::dvec3& at, const glm::dvec3& own, const glm::vec3& normal, const Tuning& tuning, std::vector<Event>& events)
 {
     const ShipNumbers& n = numbers_of(tuning, ship);
     ship.unhurt = 0, ship.hurt_by = by;
@@ -61,15 +78,15 @@ void hurt(Ship& ship, uint32_t by, float points, float on_shield, float on_hull,
         const float takes = points * on_shield / n.shield;
         const float lost = std::min(takes, ship.shield);
         ship.shield -= lost;
-        tell(events, Event::What::HitShield, ship.id, by, at, at, normal, lost);
+        tell(events, Event::What::HitShield, ship.id, by, own, at, normal, lost);
         if (ship.shield > 0) return;
-        tell(events, Event::What::ShieldDown, ship.id, by, at, at, normal);
+        tell(events, Event::What::ShieldDown, ship.id, by, own, at, normal);
         points *= 1 - (takes > 0 ? lost / takes : 1);
         if (points <= 0) return;
     }
     const float lost = std::min(points * on_hull / n.hull, ship.hull);
     ship.hull -= lost;
-    tell(events, Event::What::HitHull, ship.id, by, at, at, normal, lost);
+    tell(events, Event::What::HitHull, ship.id, by, own, at, normal, lost);
 }
 // book-end: hurt
 
@@ -84,7 +101,7 @@ void shots_go_on(World& world, std::span<const Before> before, const RockGrid& r
         uint32_t rock = 0;
         const float free = ray_to_rock(rocks, shot.place, way / length, static_cast<float>(length), 0, &rock);
         if (met.ship && met.after * length <= static_cast<double>(free)) {
-            hurt(*met.ship, shot.ship, shot.points, tuning.gun.on_shield, tuning.gun.on_hull, shot.place + way * met.after, met.normal, tuning, events);
+            hurt(*met.ship, shot.ship, shot.points, tuning.gun.on_shield, tuning.gun.on_hull, met.at, met.own, met.normal, tuning, events);
             shot.left = 0;
         } else if (free < static_cast<float>(length)) {
             const glm::dvec3 at = shot.place + way * (static_cast<double>(free) / length);
@@ -138,8 +155,8 @@ void missiles_go_on(World& world, std::span<const Before> before, const RockGrid
         double ends = 2;
         if (met.ship && met.after * length <= static_cast<double>(free)) {
             ends = met.after;
-            const glm::dvec3 at = missile.place + way * ends;
-            hurt(*met.ship, missile.ship, n.points, n.on_shield, n.on_hull, at - met.normal * static_cast<double>(n.blast), met.normal, tuning, events);
+            const bool measured = tuning.hulls.of[static_cast<size_t>(met.ship->kind)] != nullptr;
+            hurt(*met.ship, missile.ship, n.points, n.on_shield, n.on_hull, measured ? met.at : met.at - met.normal * static_cast<double>(n.blast), met.own, met.normal, tuning, events);
         } else if (free < static_cast<float>(length)) {
             ends = static_cast<double>(free) / length;
         } else if (flares && touches_after(missile.place - flare->place, way - flare->speed * kStep, n.blast) <= 1) {
@@ -193,9 +210,9 @@ void laser_fires(World& world, Ship& ship, bool pressed, const RockGrid& rocks, 
     const float free = ray_to_rock(rocks, ship.place, aim, n.range, 0, &rock);
     const double to_ship = met.ship ? met.after * n.range : 1e300;
     const bool hits = to_ship <= static_cast<double>(free);
-    const glm::dvec3 at = ship.place + aim * (hits ? to_ship : static_cast<double>(free));
+    const glm::dvec3 at = hits ? met.at : ship.place + aim * static_cast<double>(free);
     tell(events, Event::What::Laser, ship.id, hits ? met.ship->id : 0, ship.place, at);
-    if (hits) hurt(*met.ship, ship.id, numbers_of(tuning, ship).laser * kDt, n.on_shield, n.on_hull, at, met.normal, tuning, events);
+    if (hits) hurt(*met.ship, ship.id, numbers_of(tuning, ship).laser * kDt, n.on_shield, n.on_hull, at, met.own, met.normal, tuning, events);
     else if (free < n.range) tell(events, Event::What::HitRock, ship.id, 0, at, at, normal_of(rocks, rock, at), 0);
 }
 

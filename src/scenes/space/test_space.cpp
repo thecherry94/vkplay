@@ -171,6 +171,34 @@ void explosions()
     expect(explosion_lamp({}, 36).radius > 5 && explosion_lamp({}, 36).radius < 6, "and a fighter as before");
 }
 
+// Where a shield is hit it glows on its own surface: every corner of that net lies on it, neighbours stay neighbours, and it runs around the edge of a wing.
+void spots()
+{
+    Hulls hulls;
+    expect(hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", hulls).empty(), "the ships' shapes");
+    uint64_t chance = 3;
+    int corners = 0, off = 0, far_apart = 0, around = 0;
+    for (int i = 0; i < 600; ++i) {
+        const HullShape& shape = *hulls.of[static_cast<size_t>(i % 3)];
+        const glm::dvec3 from = glm::normalize(chance_ball(chance)) * 60.0, way = chance_ball(chance) * 5.0 - from;
+        const double t = way_to_hull(shape, from, way * 2.0, kShieldAbove);
+        if (t > 1) continue;
+        const glm::vec3 at = from + way * 2.0 * t;
+        const EffectPatch spot = shield_spot(shape, at, 5);
+        const float step = 5.0f / static_cast<float>(kPatchSide / 2);
+        glm::vec3 least(1);
+        for (uint32_t k = 0; k < spot.corners.size(); ++k) {
+            const EffectPatch::Corner& c = spot.corners[k];
+            ++corners, off += std::abs(hull_distance(shape, c.place) - kShieldAbove) > 0.15;
+            if (k % kPatchSide) far_apart += glm::distance(c.place, spot.corners[k - 1].place) > 2 * step;
+            least = glm::min(least, glm::vec3(glm::dot(c.normal, spot.corners[spot.corners.size() / 2].normal)));
+        }
+        around += least.x < -0.5f;
+    }
+    std::printf("%d corners, %.2f %% off the shield, %.2f %% far from their neighbour; %d nets run around an edge\n", corners, 100.0 * off / corners, 100.0 * far_apart / corners, around);
+    expect(corners > 50000 && off < corners / 50 && far_apart < corners / 50 && around > 50, "a net lies on the shield");
+}
+
 }   // namespace
 
 int main()
@@ -181,6 +209,7 @@ int main()
     station();
     marks();
     explosions();
+    spots();
     if (g_failures == 0) std::printf("hands, eyes and marks agree\n");
     return g_failures ? 1 : 0;
 }

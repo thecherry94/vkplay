@@ -20,6 +20,8 @@ constexpr double kDustAround = 90;              // metres: half the side of the 
 vec3 engine_light(uint8_t side) { return side == kOurs ? vec3(0.35f, 0.75f, 1.9f) : vec3(2.0f, 0.75f, 0.22f); }
 vec3 laser_light(uint8_t side) { return side == kOurs ? vec3(0.25f, 1.8f, 0.75f) : vec3(2.0f, 0.28f, 0.12f); }
 
+vec3 shield_light(uint8_t side) { return side == kOurs ? vec3(1.6f, 5.0f, 12.0f) : vec3(12.0f, 5.2f, 1.6f); }
+
 const char* ship_mesh(ShipKind kind, uint8_t side) { return kind == ShipKind::Heavy ? "marabou" : side == kOurs ? "fighter" : "skua"; }
 const char* mesh_of(const Ship& s) { return ship_mesh(s.kind, s.side); }
 
@@ -138,7 +140,7 @@ void FightShown::sparks(Stage& stage, const dvec3& at, const dvec3& speed, vec3 
 {
     for (int i = 0; i < count; ++i) {
         const vec3 way = any_way();
-        effect_add(stage.effects(), {.look = Look::Streak, .place = vec3(at - v.origin), .speed = vec3(speed) + fast * way, .light = light, .size = 0.10f, .life = 0.25f + 0.7f * std::abs(way.y), .tail = 0.05f});
+        effect_add(stage.effects(), {.look = Look::Streak, .place = vec3(at - v.origin), .speed = vec3(speed) + fast * way, .light = light, .size = 0.10f, .life = 0.25f + 0.7f * std::abs(way.y), .tail = 0.05f, .along = vec3(speed)});
     }
 }
 
@@ -163,6 +165,24 @@ void FightShown::explode(Stage& stage, const dvec3& at, const dvec3& speed, floa
     bursts_.push_back({at, lamp.light, 0.7f, 0.7f, lamp.radius, size > 6 ? 1.0f : 0.0f});
 }
 // book-end: explode
+
+// A shield is only seen where something hits it. A laser stays on nearly the same place: then its spot goes along with it, and does not begin anew.
+void FightShown::shield_hit(const Event& e, const Ship& ship, const FightView& v, float radius, float light)
+{
+    const HullShape* shape = v.hulls.of[static_cast<size_t>(ship.kind)].get();
+    if (!shape) return;
+    const vec3 at = vec3(e.from);
+    if (ship.kind == ShipKind::Heavy) radius *= 1.35f;
+    const auto old = std::ranges::find_if(struck_, [&](const Struck& s) { return s.ship == e.ship && s.left > 0.6f && glm::distance(s.at, at) < 1.2f; });
+    if (old == struck_.end()) {
+        if (std::ranges::count(struck_, e.ship, &Struck::ship) >= 8) struck_.erase(std::ranges::find(struck_, e.ship, &Struck::ship));      // the oldest one
+        struck_.push_back({e.ship, shield_spot(*shape, at, radius), at, light, 1});
+        return;
+    }
+    old->left = 1, old->light = std::max(old->light, light);
+    radius = std::max(radius, old->spot.radius);
+    if (glm::distance(old->at, at) > 0.05f || radius > old->spot.radius) old->spot = shield_spot(*shape, at, radius), old->at = at;
+}
 
 void FightShown::happened(Stage& stage, Sounds& sounds, const std::vector<Event>& events, const FightView& v)
 {
@@ -189,12 +209,7 @@ void FightShown::happened(Stage& stage, Sounds& sounds, const std::vector<Event>
             break;
         case What::MissileAway: sound_play(sounds, "missile", own ? SoundPlace{.own = true} : here(e.at), 0.8f); break;
         case What::HitShield:
-            if (whose) {
-                const vec3 from = vec3(glm::inverse(whose->facing) * glm::normalize(e.at - whose->place + dvec3(0, 1e-6, 0)));
-                const auto old = std::ranges::find_if(struck_, [&](const Struck& s) { return s.ship == e.ship && glm::dot(s.from, from) > 0.8f; });
-                if (old != struck_.end()) old->from = glm::normalize(old->from + from), old->left = 1, old->light = std::min(old->light + 3 * e.strength, 1.0f);
-                else struck_.push_back({e.ship, from, std::clamp(0.25f + 6 * e.strength, 0.25f, 1.0f), 1});
-            }
+            if (whose) shield_hit(e, *whose, v, std::clamp(2.4f + 14 * e.strength, 2.4f, 6.5f), std::clamp(0.45f + 8 * e.strength, 0.45f, 1.6f));
             if (own) hurt = std::max(hurt, std::min(0.12f + 3 * e.strength, 0.5f)), shakes = std::max(shakes, std::min(5 * e.strength, 0.8f));
             if (e.strength > 0.02f) sound_play(sounds, "shield", own ? SoundPlace{.own = true} : here(e.at), own ? 0.55f : 0.35f);
             break;
@@ -213,7 +228,11 @@ void FightShown::happened(Stage& stage, Sounds& sounds, const std::vector<Event>
             }
             break;
         case What::ShieldDown:
-            effect_add(fx, {.look = Look::Flash, .place = at, .speed = whose ? vec3(whose->speed) : vec3(0), .light = {5, 14, 32}, .size = 9, .grows = 45, .life = 0.3f});
+            // Where the last blow went through it breaks: cells fly off, and a large piece of it burns once more.
+            if (whose) {
+                shield_hit(e, *whose, v, 6.5f, 2.0f);
+                sparks(stage, e.at, whose->speed + 12.0 * dvec3(e.normal), 5.0f * shield_light(whose->side), 40, 32, v);
+            }
             sound_play(sounds, "shield_down", own ? SoundPlace{.own = true} : here(e.at), own ? 0.9f : 0.5f);
             break;
         case What::ShieldBack: if (own) sound_play(sounds, "shield_back", {.own = true}, 0.5f); break;
@@ -349,9 +368,8 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
 
     follow(stage, kShipsRun, ships_, v.now.ships, mesh_of, [&](const Ship& s) -> std::optional<glm::mat4> {
         if (s.id == v.player && v.first_person) return std::nullopt;
-        // It leans into its turns. That is only for the eye: the rules know nothing of it.
         Pose p = poses[s.id];
-        p.facing = p.facing * glm::angleAxis(std::clamp(0.32f * s.spin.y, -0.7f, 0.7f), vec3(0, 0, 1));
+        p.facing = p.facing * lean_of(s);
         return matrix(p);
     });
     // The pieces of one ship have numbers that follow each other, so no two of them are the same one. At the end of its time a piece gets smaller until it is gone.
@@ -369,7 +387,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         const Engines engines = engines_of(s.kind);
         const float work = (s.boosts ? 1.7f : 0.25f + 0.75f * s.throttle) * (1 + 0.06f * static_cast<float>(std::sin(61.0 * static_cast<double>(v.now.step) * kStep + s.id)));
         const vec3 light = engine_light(s.side), back = p.facing * vec3(0, 0, 1);
-        const glm::quat leans = p.facing * glm::angleAxis(std::clamp(0.32f * s.spin.y, -0.7f, 0.7f), vec3(0, 0, 1));
+        const glm::quat leans = p.facing * lean_of(s);
         for (int i = 0; i < engines.count && !(s.id == v.player && v.first_person); ++i) {
             const vec3 at = p.place + leans * engines.at[i];
             effect_show(fx, {.look = Look::Flame, .place = at - 0.4f * back, .other = at + back * engines.wide * (5 + 12 * work), .light = (2.0f + 3.0f * work) * light, .size = engines.wide * 1.0f});
@@ -461,13 +479,18 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         wanted.push_back({.place = at, .radius = 0.4f, .light = flickers * vec3(1800, 1300, 800)});
     }
 
+    // book-begin: shields
     for (Struck& s : struck_) {
         const auto p = poses.find(s.ship);
-        if (p == poses.end() || (s.ship == v.player && v.first_person)) continue;
         const Ship* ship = world_find(v.now, s.ship);
-        const float size = ship->kind == ShipKind::Heavy ? 21.0f : 11.5f;
-        effect_show(fx, {.look = Look::Shield, .place = p->second.place, .other = p->second.facing * s.from, .light = s.light * s.left * s.left * (s.ship == v.player ? 0.24f : 0.55f) * (ship->side == kOurs ? vec3(0.8f, 2.4f, 6) : vec3(5, 2.6f, 1.0f)), .size = size});
+        if (p == poses.end() || !ship || (s.ship == v.player && v.first_person)) continue;
+        EffectPatch spot = spot_in_world(s.spot, p->second.place, p->second.facing * lean_of(*ship));
+        spot.light = s.light * s.left * s.left * (s.ship == v.player ? 0.6f : 1.0f) * shield_light(ship->side);
+        spot.strong = ship->shield, spot.ring = std::min(s.since / 0.35f, 1.0f);
+        effect_show(fx, spot);
+        s.since += dt;
     }
+    // book-end: shields
     for (Struck& s : struck_) s.left -= dt / 0.45f;
     std::erase_if(struck_, [&](const Struck& s) { return s.left <= 0 || !world_find(v.now, s.ship); });
 

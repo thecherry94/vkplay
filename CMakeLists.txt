@@ -364,6 +364,9 @@ if(Python3_Interpreter_FOUND)
     foreach(ship fighter skua marabou)
         add_test(NAME space_${ship}_file COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/space/check_ship.py ${CMAKE_SOURCE_DIR}/assets/models/space/${ship}/${ship}.gltf --catch)
     endforeach()
+    # The shapes that shots, shields and rocks meet, measured from the same files.
+    add_test(NAME space_hulls_are_what_is_written COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/space/hulls.py ${CMAKE_SOURCE_DIR}/assets --check)
+    set_tests_properties(space_hulls_are_what_is_written PROPERTIES PROCESSORS 3 TIMEOUT 300)
     # Their wreckage is torn out of these very ships: whoever changes one runs tools/space/wrecks.py as well.
     add_test(NAME space_wrecks_are_what_is_written COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/space/wrecks.py ${CMAKE_SOURCE_DIR}/assets/models/space --check)
     # Who is in the town's streets: written by a program, and never by hand.

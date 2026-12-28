@@ -40,6 +40,14 @@ So nothing can be left over from a fight that has ended. Nothing depends on how 
 
 {{code: src/scenes/space/fight_shown.cpp#dust}}
 
+**A shield one sees only where it is hit.** It lies on the ship like a skin, and nothing of it shows but a spot of a few metres around the place where a shot lands. For that spot a net of 13 x 13 corners is made on the processor, from the same table of distances that the shot has asked. It grows from its middle: each corner goes one step farther along the surface than the one before it, and is put onto it. So the net runs around the edge of a wing as a cloth would:
+
+{{code: src/scenes/space/shield_spot.cpp#shield-net}}
+
+It is made once for each hit, in the ship's own space, and goes along with the ship from then on. The card draws six-sided cells on it. They are counted by places on the ship, so they stay where they are when the next shot lands beside the first. The weaker the shield, the more of them are dark.
+
+{{code: src/base/shaders/effects.slang#shield-spot}}
+
 ## In our code
 
 `effect_add` starts one, `effect_show` draws one for this frame only. {{code: src/base/effects.cpp#effects-draw}}
@@ -58,7 +66,7 @@ A whole fight between bots, 15,000 pictures of 2560x1440 on the RTX 3080, takes 
 
 **A fire like a circuit board.** Its lumps are noise in several sizes, added up. Such noise has its values at the corners of cubes, and the cubes of all sizes lay the same way. So the folds of all sizes ran along the same straight lines, and the first second of an explosion showed squares within squares. Now each size is turned about an odd axis before it is asked. That costs one multiplication with a small matrix.
 
-**A ship in front of its own shield.** A shield is a flat picture through the middle of the ship, and whatever lies nearer than that hid all of it. Around a small fighter nobody noticed. Around a ship of 35 metres one saw a black shape with a glow behind it. Now both halves are asked on their own, the near one at the front of the ball and the far one at its back. The black shape also had steps of three pixels at its edge, since the depths come from a picture with a third of the lines. Four of them around each place are asked now, and their answers mixed:
+**A ship in front of its own shield.** A shield used to be a flat picture of a ball, through the middle of the ship, and whatever lies nearer than that hid all of it. Around a small fighter nobody noticed. Around a ship of 35 metres one saw a black shape with a glow behind it. Two halves, one before the ship and one behind it, were the first repair. The second was to have no ball any more (above, *A shield one sees only where it is hit*). The black shape also had steps of three pixels at its edge, since the depths come from a picture with a third of the lines. Four of them around each place are asked now, and their answers mixed:
 
 {{code: src/base/shaders/effects.slang#soft-edges}}
 
@@ -67,6 +75,10 @@ A whole fight between bots, 15,000 pictures of 2560x1440 on the RTX 3080, takes 
 **A sun made of wool.** The sun was one large soft spot, and looked like a lamp in fog. Now it is a small hard disc, a bright glow around it and a very faint wide one. Between them they cover brightnesses of 5000 to 1, and an eye reads that as blinding.
 
 **One's own shots came out of one's own back.** A shot is drawn as a line back to where it was 22 milliseconds ago. When it is younger than that, the line ends behind the ship. It may be no longer than the way it has flown.
+
+**A sheet beside the ship.** The first net was flat and fell onto the ship from where it lay. Beyond a wing there is nothing to fall on, and 5 metres from the hull the table of distances ends and says the same everywhere, so nobody could tell which way down was. After a large hit half a net hung in space beside the engine. That is why it grows now.
+
+**Sparks like rain.** The tail of a spark was as long as its way in a twentieth of a second. From a ship at 180 m/s that is 9 metres, all in the same direction. But whoever flies along sees only what the spark does on its own, and that is what its tail shows now.
 
 ## Further reading
 

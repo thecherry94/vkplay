@@ -15,6 +15,7 @@
 #include "base/gpu.h"
 #include "base/gpu_timers.h"
 
+#include <array>
 #include <span>
 #include <vector>
 
@@ -24,7 +25,6 @@ enum class Look : uint8_t {
     Beam,       // the same, as bright from end to end
     Flash,      // a hot middle and a wide halo
     Smoke,      // hides what is behind it; `light` is its own colour in the light that there is
-    Shield,     // a shell of radius `size` around `place`, brightest where `other`, a direction, says
     Disc,       // evenly bright with a sharp edge
     Flame,      // of an engine, from its nozzle at `place` to `other`: a white core with bright knots, thinner and fainter towards its end
     Fire,       // a ball of burning gas that turns into smoke, looked through step by step. `other`: x its age as a share of its life, y which one of many, z how hot it begins; light: of the hottest gas
@@ -47,8 +47,24 @@ struct EffectBirth {
     float life = 1;                     // seconds
     float hides = 0;
     float tail = 0;                     // Streak: so many seconds of its way. Fire: how hot it begins, 1 as a rule
+    glm::vec3 along = {};               // Streak: the part of its speed that whatever it came from had as well. Its tail shows only the rest, as somebody sees it who flies along
 };
 constexpr uint32_t kMostEffects = 4096;         // of each of the two kinds
+
+// A piece of a shield where something hits it: a net of corners that lies on whatever surface the game says, so it bends along with a ship. Nothing of it is seen beyond `radius`.
+constexpr uint32_t kPatchSide = 13;             // corners along each side; those at its edge lie `radius` away from the middle
+struct EffectPatch {
+    struct Corner {
+        glm::vec3 place = {}, normal = {};
+        glm::vec2 cell = {};                    // metres on the surface, by which its cells are counted: when these stay with the ship, so do the cells
+    };
+    std::array<Corner, kPatchSide * kPatchSide> corners;
+    glm::vec3 light = glm::vec3(1);
+    float radius = 1;                           // metres
+    float strong = 1;                           // of the shield, 0 to 1: the weaker, the more of its cells are dark
+    float ring = 0;                             // 0 to 1: how far a ring has run from the middle to the edge; 1: there is none
+};
+constexpr uint32_t kMostPatches = 32;
 
 struct StarField {
     float strength = 0;                 // 0: none
@@ -64,6 +80,7 @@ struct Effects {
     };
     std::vector<Living> living;
     std::vector<EffectNow> now;         // of this frame
+    std::vector<EffectPatch> patches;   // likewise
     double clock = 0;
     StarField stars;
     glm::vec3 to_sun = {0, 1, 0};       // of length 1; it lights the smoke of a fire,
@@ -71,13 +88,14 @@ struct Effects {
 
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
-    VkPipeline draw = VK_NULL_HANDLE, draw_stars = VK_NULL_HANDLE;
-    GpuBuffer frames[kFramesInFlight], list[kFramesInFlight];
+    VkPipeline draw = VK_NULL_HANDLE, draw_stars = VK_NULL_HANDLE, draw_patches = VK_NULL_HANDLE;
+    GpuBuffer frames[kFramesInFlight], list[kFramesInFlight], net[kFramesInFlight];
 };
 
 // ---- What a game says -----------------------------------------------------------
 void effect_add(Effects& effects, const EffectBirth& birth);        // when it is full, whoever ends soonest makes room
 void effect_show(Effects& effects, const EffectNow& effect);
+void effect_show(Effects& effects, const EffectPatch& patch);
 void effects_shift(Effects& effects, glm::vec3 by);
 void effects_forget(Effects& effects);                              // all of them, at once
 

@@ -5,6 +5,7 @@
 #include "base/sound.h"
 #include "game/fight.h"
 #include "scenes/model/stage.h"
+#include "scenes/space/shield_spot.h"
 
 #include <deque>
 #include <map>
@@ -28,6 +29,7 @@ struct FightView {
     float dt;                       // seconds since the last picture
     float shot_lasts;               // GunNumbers::left
     glm::dvec3 eye;
+    const Hulls& hulls;             // the shapes of ships: a shield lies on them
 };
 
 // The light of an explosion at its brightest. size: Event::strength, twice the length of the ship that is gone.
@@ -50,8 +52,10 @@ private:
     };
     struct Struck {                 // a shield that glows where it was hit
         uint32_t ship;
-        glm::vec3 from;             // direction in the ship's own frame
-        float light, left;
+        EffectPatch spot;           // in the ship's own frame
+        glm::vec3 at;               // its middle, there
+        float light, left;          // left: 1 when it is hit, 0 when nothing of it is seen any more
+        float since = 0;            // seconds since the first hit here
     };
     struct Burst {                  // a light that goes out
         glm::dvec3 at;
@@ -69,6 +73,7 @@ private:
     };
     void explode(Stage& stage, const glm::dvec3& at, const glm::dvec3& speed, float size, const FightView& view);
     void sparks(Stage& stage, const glm::dvec3& at, const glm::dvec3& speed, glm::vec3 light, int count, float fast, const FightView& view);
+    void shield_hit(const Event& event, const Ship& ship, const FightView& view, float radius, float light);
     void lamps(Stage& stage, const FightView& view, std::vector<FreeLamp> wanted);
     glm::vec3 any_way();
 

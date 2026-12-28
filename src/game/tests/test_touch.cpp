@@ -135,7 +135,7 @@ double deepest(const World& world, const RockGrid& grid)
 {
     double deep = -1e9;
     for (const Ship& ship : world.ships)
-        for (const Ball& ball : ship_balls(ship, g_tuning.ships[static_cast<int>(ship.kind)]))
+        for (const Ball& ball : ship_balls(ship, g_tuning))
             for (const Rock& rock : grid.rocks) deep = std::max(deep, ball.radius + rock.size - glm::length(ball.place - rock.place));
     return deep;
 }
@@ -232,8 +232,8 @@ void collided()
             world_step(world, nothing, g_tuning, {}, events);
             if (world.ships.size() < 2) break;
             double deep = -1e9;
-            for (const Ball& p : ship_balls(world.ships[0], g_tuning.ships[static_cast<int>(a)]))
-                for (const Ball& q : ship_balls(world.ships[1], g_tuning.ships[static_cast<int>(b)]))
+            for (const Ball& p : ship_balls(world.ships[0], g_tuning))
+                for (const Ball& q : ship_balls(world.ships[1], g_tuning))
                     deep = std::max(deep, p.radius + q.radius - glm::length(p.place - q.place));
             CHECK(deep < 1e-6, "step %d: %.4f m inside each other", i, deep);
         }

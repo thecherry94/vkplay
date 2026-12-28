@@ -14,7 +14,7 @@ fight is the same with a picture, without one, and in a recording.
 **A way, not a place.** At 120 steps a second a shot of the gun gets 9 metres further in each. A rock may be 2 metres thick. If one only looked where the shot is after every step, it would pass through most of them. So whatever moves is asked about its whole way: when does a ball that goes from here to there touch that other ball for the first time? If both move, one of them is taken as standing,
 and the other gets the difference of both ways.
 
-**Rock, ship, shot: all balls.** A rock is one ball, a ship three in a row, and while its shield is up it is one large one. Nobody sees that in a fight, and a ball is the only body whose question has an answer in one line.
+**Rock, ship, shot: all balls.** A rock is one ball, a ship three in a row, and while its shield is up it is one large one. For the first fights that was enough (what became of it stands below, *What one hits is what one sees*), and a ball is the only body whose question has an answer in one line.
 
 ## The details
 
@@ -69,6 +69,22 @@ At 22 nobody escapes, and at 8 anybody does who does something at any time. In b
 
 {{code: src/game/sim/weapons.cpp#forget}}
 
+**What one hits is what one sees.** As a ball a light ship's shield was 17 times as large as the ship looks from behind, and without a shield the three balls had no wings, and no outer half of the heavy ship's engines. So every ship is measured now. `tools/space/hulls.py` reads the file that is drawn, and writes down for the middles of small cubes, 40 centimetres wide, how far each is from the hull. The station's question again, but the answer comes out of a table, mixed from the eight cubes around a place:
+
+{{code: src/game/sim/hull.cpp#way-to-hull}}
+
+Inside or outside is the hard part, since a ship out of Blender is a skin with slits and hollows, and what nobody can see was cut away. So the space around it is filled as if with water that keeps a hand's breadth away from every surface. It cannot get through a slit. What it has not reached, less that breadth, is inside:
+
+{{code: tools/space/hulls.py#measured}}
+
+A shield is then nothing but all places 1.2 metres from the hull. A shot meets it, or the hull:
+
+{{code: src/game/sim/weapons.cpp#who-is-hit}}
+
+A rock is still a ball, and it has to meet a ship on the whole way of a step. For that the same program fills each hull with 32 balls. They hold nine tenths of it, wings included.
+
+The smaller target had its price: a made-up hand with a mouse hit a third less often. Laser and gun now forgive 2.5 metres instead of 1.5, and the hand hits about as often as before.
+
 ## In our code
 
 The whole order of a step, in one screen: {{code: src/game/sim/world.cpp#step}}
@@ -95,6 +111,8 @@ a missile vanish in the same step, in every combination and every order of the l
 **A test that tested nothing.** To see whether the last way out of rocks works, a ship pushed into a gap between four of them. All was well. All was still well when that way out was removed: it had never been needed. Now the ship sits in a cage in which it fits only aslant, and without the last way out the test fails after eleven steps.
 
 **Follows nobody, one step late.** When a flare burns out, whatever follows it has to forget it. That line could be removed as well, and no test minded, because a missile finds out by itself one step later. One step is enough for whoever draws the picture and looks up a number that names nobody. Now a test looks after every single step.
+
+**Empty space that stopped shots.** The box of cubes around a ship ended 2.8 metres from it. Beyond the box the rule answers with a distance that is certainly not too large, which is right for a shot that has far to go. But a shield 1.2 metres above the hull and weapons that forgive 2.5 metres ask for 3.7, and out there the careful answer was already less than that. Test shots 8 metres above a fighter hit it. The box is 4.8 metres larger than the ship now, on every side.
 
 ## Further reading
 

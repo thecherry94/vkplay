@@ -347,6 +347,7 @@ bool fight_replay(std::istream& in, Recording& recording)
         if (!(std::abs(r.middle[k]) <= 1e13)) return false;
     std::string numbers(static_cast<size_t>(letters), ' ');
     in.read(numbers.data(), static_cast<std::streamsize>(numbers.size()));
+    r.tuning.hulls = recording.tuning.hulls;                 // what is written down are numbers; the shapes of ships are whoever's who asks
     if (!in || !tuning_read(numbers, r.tuning).empty()) return false;
     ShipInput now;
     for (uint64_t i = 0; i < steps; ++i) {

@@ -1,6 +1,6 @@
 // Can a person hit anything? A made-up hand flies the player's ship through the same pointer, camera and help as a real one (scenes/space/steering.h): it sees everything a quarter of a second late,
 // its mouse glides after what it sees, and it trembles. Whole fights, without a picture.
-//   check_hand [fights=60] [seed=1] [late=0.22] [slow=0.14] [trembles=0.6] [helps_all=3] [helps_none=6.5] [at_least=N] [tuning=<file>]
+//   check_hand [fights=60] [seed=1] [late=0.22] [slow=0.14] [trembles=0.6] [helps_all=3] [helps_none=6.5] [at_least=N] [tuning=<file>] [hulls=1]
 //       late: seconds; slow: seconds until its mouse has done two thirds of a way; trembles: degrees; at_least: per cent of the laser's time that has to hit, or this fails
 // It is no person. What it is good for is the difference between two sets of numbers.
 #include "game/fight.h"
@@ -25,7 +25,7 @@
 namespace {
 
 struct Numbers {
-    int fights = 60, seed = 1;
+    int fights = 60, seed = 1, hulls = 1;       // hulls=0: ships are three balls in a row, and their shields one large one
     double late = 0.22, slow = 0.14, trembles = 0.6, at_least = 0;
     float helps_all = -1, helps_none = -1;
 };
@@ -165,7 +165,7 @@ int main(int argc, char** argv)
     std::string file = VKPLAY_SOURCE_ASSETS "/game/tuning.txt";
     const std::map<std::string, std::function<void(double)>> words = {
         {"fights", [&](double v) { n.fights = static_cast<int>(v); }}, {"seed", [&](double v) { n.seed = static_cast<int>(v); }}, {"late", [&](double v) { n.late = v; }}, {"slow", [&](double v) { n.slow = v; }},
-        {"trembles", [&](double v) { n.trembles = v; }}, {"helps_all", [&](double v) { n.helps_all = static_cast<float>(v); }}, {"helps_none", [&](double v) { n.helps_none = static_cast<float>(v); }}, {"at_least", [&](double v) { n.at_least = v; }}};
+        {"trembles", [&](double v) { n.trembles = v; }}, {"helps_all", [&](double v) { n.helps_all = static_cast<float>(v); }}, {"helps_none", [&](double v) { n.helps_none = static_cast<float>(v); }}, {"at_least", [&](double v) { n.at_least = v; }}, {"hulls", [&](double v) { n.hulls = static_cast<int>(v); }}};
     for (int i = 1; i < argc; ++i) {
         const std::string word = argv[i];
         const size_t is = word.find('=');
@@ -179,6 +179,8 @@ int main(int argc, char** argv)
     }
     Tuning tuning;
     if (const std::string problem = tuning_load(file, tuning); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
+    if (n.hulls > 0)
+        if (const std::string problem = hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", tuning.hulls); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (n.helps_all >= 0) tuning.hand.helps_all = n.helps_all;
     if (n.helps_none >= 0) tuning.hand.helps_none = n.helps_none;
 

@@ -1,16 +1,16 @@
-// Things that touch each other. For this a rock is a ball, and a ship is three balls in a row.
+// Things that touch each other. For this a rock is a ball, and a ship is up to 32 balls that fill its hull (hull.h), or three in a row if nobody has measured it.
 //
 // Whatever moves is followed along its whole way of a step, since at 400 m/s a step is 3.3 m long, and a small rock would
 // lie between two places.
 #pragma once
 
+#include "game/sim/hull.h"
 #include "game/sim/station.h"
 #include "game/sim/world.h"
 
 #include <array>
 #include <optional>
 
-struct ShipNumbers;
 
 struct Rock {
     glm::dvec3 place = {};
@@ -50,7 +50,15 @@ struct Ball {
     glm::dvec3 place = {};
     double radius = 0;
 };
-std::array<Ball, 3> ship_balls(const Ship& ship, const ShipNumbers& numbers);
+struct Balls {
+    std::array<Ball, kMostHullBalls> all;
+    size_t count = 0;
+    const Ball* begin() const { return all.data(); }
+    const Ball* end() const { return all.data() + count; }
+};
+Balls ship_balls(const Ship& ship, const Tuning& tuning);
+// Metres from its middle to the farthest point of any of them.
+float ship_reach(const Ship& ship, const Tuning& tuning);
 
 // A point goes from `from` by `way`, both seen from the middle of a ball: after which share of the way does it touch the ball? 2: not on
 // this way. 0: it is inside already and goes deeper.

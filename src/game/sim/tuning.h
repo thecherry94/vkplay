@@ -2,6 +2,8 @@
 // nowhere else: a Tuning that nobody has read from a file is all zeros.
 #pragma once
 
+#include "game/sim/hull.h"
+
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -108,6 +110,7 @@ struct Tuning {
     PilotNumbers pilot;
     FightNumbers fight;
     HandNumbers hand;
+    Hulls hulls;                        // not in that text: hulls_load reads them, and whoever reads numbers anew keeps them
     bool operator==(const Tuning&) const = default;
 };
 

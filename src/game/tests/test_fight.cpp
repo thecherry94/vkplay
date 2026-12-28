@@ -165,7 +165,7 @@ void far_out()
         fight_step(f, {}, events);
         std::vector<uint32_t> beside;
         for (const Ship& s : f.world.ships)
-            for (const Ball& ball : ship_balls(s, g_tuning.ships[static_cast<int>(s.kind)])) {
+            for (const Ball& ball : ship_balls(s, g_tuning)) {
                 f.grid.rocks_beside(ball.place, ball.place, static_cast<float>(ball.radius) + 20, beside);
                 for (const uint32_t r : beside) nearest = std::min(nearest, glm::length(ball.place - f.grid.rocks[r].place) - f.grid.rocks[r].size - ball.radius);
             }

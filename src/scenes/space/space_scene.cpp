@@ -96,6 +96,10 @@ bool SpaceScene::create(Gpu& gpu, const SceneInit& init)
         log_error("'{}': {}", path_text(numbers), problem);
         return false;
     }
+    if (const std::string problem = hulls_load(numbers.parent_path() / "hulls", tuning_.hulls); !problem.empty()) {
+        log_error("{}: {}", path_text(numbers.parent_path() / "hulls"), problem);
+        return false;
+    }
     SceneInit own = init;
     if (own.model.empty()) own.model = shapes;
     if (!stage_->create(gpu, own)) return false;
@@ -239,7 +243,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     if (std::exchange(fresh_, false)) chase_begin(camera_, last_place_, last_facing_, first_person_ && me), view.cut = true;
     else if (me) chase_step(camera_, last_place_, last_facing_, boosts, first_person_, passed, &fight_.grid);
 
-    const FightView shows = {.before = before_, .now = fight_.world, .station = *fight_.grid.station, .part = part, .origin = origin_, .player = fight_.player, .first_person = first_person_, .dt = passed, .shot_lasts = fight_.tuning.gun.left, .eye = camera_.place};
+    const FightView shows = {.before = before_, .now = fight_.world, .station = *fight_.grid.station, .part = part, .origin = origin_, .player = fight_.player, .first_person = first_person_, .dt = passed, .shot_lasts = fight_.tuning.gun.left, .eye = camera_.place, .hulls = fight_.tuning.hulls};
     if (stepped) shown_.happened(*stage_, sounds_, events, shows);
     shown_.show(*stage_, sounds_, shows);
     camera_.shakes = std::max(camera_.shakes, std::exchange(shown_.shakes, 0.0f));
