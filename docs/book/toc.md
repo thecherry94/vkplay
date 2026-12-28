@@ -167,3 +167,4 @@
 10. [Faster than light, by hand](10-a-game/10-faster-than-light-by-hand.md)
 11. [A mine out of formulas](10-a-game/11-a-mine-out-of-formulas.md)
 12. [Torn out of it](10-a-game/12-torn-out-of-it.md)
+13. [A lane with others in it](10-a-game/13-a-lane-with-others-in-it.md)

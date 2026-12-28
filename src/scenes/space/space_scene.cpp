@@ -157,7 +157,7 @@ void SpaceScene::begin()
         if (journey_.fixed > 0) journey_.system.places.resize(journey_.fixed);
         Journey fresh = journey_begin(seed, journey_.system, tuning_, false, at);
         journey_.fight = std::move(fresh.fight), journey_.drive = {}, journey_.wingman = fresh.wingman, journey_.here = {};
-        journey_.fixed = fresh.fixed, journey_.signs.clear(), journey_.ambush = {}, journey_.chance = fresh.chance, journey_.last_station = at, journey_.caught = static_cast<double>(caught_);
+        journey_.fixed = fresh.fixed, journey_.signs.clear(), journey_.ambush = {}, journey_.ride = {}, journey_.chance = fresh.chance, journey_.last_station = at, journey_.caught = static_cast<double>(caught_);
         journey_.drive.goal = at == 0 ? 1 : 0;
         journey_at(journey_, at, place_things(journey_.system, at, seed));
     }
@@ -320,6 +320,19 @@ bool SpaceScene::autopilot(ShipInput& input)
 {
     const Ship* me = world_find(fight_.world, fight_.player);
     if (!me || !journey_.drive.goal) return false;
+    if (approach_how_ == 4 && !journey_.system.lanes.empty()) {     // 4: through the lane, and at the other end back again
+        const Track t = track_of(journey_.system, 0, journey_.main_goal == journey_.system.lanes[0].a);
+        const dvec3 before = t.begin - me->place;
+        const double away = glm::dot(before, t.ahead);
+        // Straight at the ring from before it, else first to a place before it.
+        const dvec3 way = away > 0.5 * glm::length(before) ? before : before - t.ahead * 900.0;
+        const dvec3 to = glm::inverse(me->facing) * glm::normalize(way);
+        input = {};
+        input.turn = {static_cast<float>(std::clamp(to.y * 3, -0.6, 0.6)), static_cast<float>(std::clamp(-to.x * 3, -0.6, 0.6)), 0};
+        if (to.z > 0) input.turn.y = to.x > 0 ? -0.6f : 0.6f;
+        input.thrust.z = 1, input.boost = glm::length(way) > 1500 && -to.z > 0.97;
+        return false;
+    }
     if (approach_how_ == 3) {                                   // 3: to the first signal
         const auto far = std::ranges::find(journey_.signs, Sign::State::Far, &Sign::state), there = std::ranges::find(journey_.signs, Sign::State::There, &Sign::state);
         if (there != journey_.signs.end()) {
@@ -370,10 +383,17 @@ void SpaceScene::ambush_says(const FightView& view)
         case AmbushSays::Salvaged: say("missiles, flares and plates for the hull"), says_for_ = 4, sound_play(sounds_, "shield_back", {.own = true}, 0.8f); break;
         case AmbushSays::Thanks: say("\"Thank you. I owe you one.\""), says_for_ = 4, sound_play(sounds_, "signal", {.own = true}, 0.5f, 1.2f); break;
         case AmbushSays::TooLate: say("too late"); break;
+        case AmbushSays::LaneTakes: sound_play(sounds_, "drive_goes", {.own = true}, 0.8f), pull_sound_ = sound_loop(sounds_, "lane", {.own = true}, 0.6f), camera_.shakes = 0.8f, camera_.wider = 30; break;
+        case AmbushSays::LaneEnds: say(journey_.system.places[journey_.main_goal].name.c_str()), quiet(), sound_play(sounds_, "drive_out", {.own = true}, 0.8f), camera_.shakes = 0.6f; break;
+        case AmbushSays::LaneLeft: say("left the lane"), quiet(), sound_play(sounds_, "drive_out", {.own = true}, 0.8f), camera_.shakes = 0.8f; break;
+        case AmbushSays::LaneBroken:
+            quiet(), sound_play(sounds_, "torn", {.own = true}, 1.0f), say("raiders have broken the lane"), says_for_ = 5;
+            shown_.torn_out(*stage_, view, at, ahead), camera_.shakes = 1, camera_.wider = 46;
+            break;
         }
     const Ambush& a = journey_.ambush;
-    if (a.state != Ambush::State::Pulls && pull_sound_) quiet();
-    if (pull_sound_) sound_change(sounds_, pull_sound_, {.own = true}, 0.55f + 0.45f * static_cast<float>(1 - a.pull.balance), 0.85f + 0.55f * static_cast<float>(1 - a.pull.balance) + 0.25f * static_cast<float>(a.pull.jerk));
+    if (a.state != Ambush::State::Pulls && !journey_.ride.track && pull_sound_) quiet();
+    if (pull_sound_ && a.state == Ambush::State::Pulls) sound_change(sounds_, pull_sound_, {.own = true}, 0.55f + 0.45f * static_cast<float>(1 - a.pull.balance), 0.85f + 0.55f * static_cast<float>(1 - a.pull.balance) + 0.25f * static_cast<float>(a.pull.jerk));
 }
 
 void SpaceScene::goals_seen(HudFacts& f) const
@@ -390,6 +410,13 @@ void SpaceScene::goals_seen(HudFacts& f) const
     f.says = says_, f.says_share = says_for_ / 2.5f;
     const Ship* me = world_find(fight_.world, fight_.player);
     if (me) f.nose = vec3(nose_of(*me));
+    if (journey_.ride.track) f.rides = static_cast<float>(kLaneTakes - journey_.ride.since);
+    for (size_t i = 0; i < journey_.system.lanes.size() && !f.fast && f.rides <= 0; ++i)
+        for (const bool back : {false, true}) {
+            const Track t = track_of(journey_.system, i, back);
+            const dvec3 off = t.begin - camera_.place;
+            if (glm::length(off) < 40000) f.gates.push_back({.name = "lane to " + journey_.system.places[t.to].name, .towards = vec3(glm::normalize(off)), .metres = glm::length(off), .to_goal = d.goal == t.to});
+        }
     const std::optional<size_t> at = me ? flies_at(*me, journey_.system) : std::nullopt;
     for (size_t i = 0; i < journey_.system.places.size(); ++i) {
         const Place& p = journey_.system.places[i];
@@ -470,7 +497,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         boosts = me->boosts;
     }
     SceneView view;
-    const bool fast = journey_.drive.state == Drive::State::On;
+    const bool rides = journey_.ride.track.has_value(), fast = journey_.drive.state == Drive::State::On || rides;
     if (fast && !journey_.here) {
         // Nothing is near but one's own ship and whoever flies beside it: the middle of the picture goes along with them, and to the picture they rest.
         origin_ += last_place_ - place_before;
@@ -486,7 +513,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     else if (me) chase_step(camera_, last_place_, last_facing_, boosts, first_person_, passed, &fight_.grid);
 
     const FightView shows = {.before = before_, .now = fight_.world, .station = fight_.grid.station ? &*fight_.grid.station : nullptr, .part = part, .origin = origin_, .player = fight_.player, .first_person = first_person_, .dt = passed, .shot_lasts = fight_.tuning.gun.left, .eye = camera_.place, .hulls = fight_.tuning.hulls,
-                             .fast = fast ? static_cast<float>(std::min(1.0, journey_.drive.on_for / 2)) : 0.0f, .loads = journey_.drive.state == Drive::State::Loads ? static_cast<float>(journey_.drive.loaded / kDriveLoads) : 0.0f, .ambush = &journey_.ambush, .signs = &journey_.signs, .places = &journey_.system.places};
+                             .fast = rides ? static_cast<float>(std::clamp(std::min(journey_.ride.since, kLaneTakes - journey_.ride.since) / 2, 0.0, 1.0)) : fast ? static_cast<float>(std::min(1.0, journey_.drive.on_for / 2)) : 0.0f, .loads = journey_.drive.state == Drive::State::Loads ? static_cast<float>(journey_.drive.loaded / kDriveLoads) : 0.0f, .ambush = &journey_.ambush, .signs = &journey_.signs, .places = &journey_.system.places, .system = arena_ ? nullptr : &journey_.system, .ride = &journey_.ride};
     ambush_says(shows);
     if (stepped) shown_.happened(*stage_, sounds_, events, shows);
     shown_.show(*stage_, sounds_, shows);
@@ -503,7 +530,8 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     choose_target(controls, me);
     says_for_ = std::max(0.0f, says_for_ - passed);
     // The faster, the higher it hums: a tone for each ten times.
-    if (fast) sound_change(sounds_, drive_sound_, {.own = true}, journey_.drive.charged > 0 ? 0.6f : 0.42f, 0.7f + 0.06f * static_cast<float>(std::log10(std::max(journey_.drive.speed, 400.0) / 400)) + (journey_.drive.charged > 0 ? 0.12f : 0.0f));
+    if (rides) camera_.wider = std::max(camera_.wider, 16.0f), camera_.shakes = std::max(camera_.shakes, 0.10f);
+    else if (fast) sound_change(sounds_, drive_sound_, {.own = true}, journey_.drive.charged > 0 ? 0.6f : 0.42f, 0.7f + 0.06f * static_cast<float>(std::log10(std::max(journey_.drive.speed, 400.0) / 400)) + (journey_.drive.charged > 0 ? 0.12f : 0.0f));
     fill_facts(controls, me, view, passed);
     return view;
 }
@@ -556,5 +584,5 @@ std::unique_ptr<Scene> make_space_scene() { return std::make_unique<SpaceScene>(
 std::string space_settings_help()
 {
     return "  bot            0 or 1: somebody else flies the player's ship\n  seed           which rocks and whose luck\n  first_person   0 or 1: from the nose\n  hud            0 or 1\n  again          1: another round begins, with other rocks\n  bursts         seconds from one explosion before the ship to the next; 0: none\n"
-           "  arena          1: three waves of enemies beside the station; 0: under way in the system\n  begin_at       beside which place of system.txt one begins, 0: the first\n  ambush         0 to 1: on how many trips raiders come; 1: on each\n  approach       1: somebody else flies to the next place, with the fast drive; 2: and does nothing when raiders pull at him; 3: to the first signal on the way\n  signs          0: as they come; 1 only wrecks, 2 only calls for help, 3 only traps\n  visit          1 to 4: the arena, but before the bay, at the ring, in the bay, or before three raiders without pilots; 5 to 7: at the mine, before its pit, in it, at its pier\n  loud           0 to 1; 0 from the start: no sound at all\n  and all of the scene 'model'\n";
+           "  arena          1: three waves of enemies beside the station; 0: under way in the system\n  begin_at       beside which place of system.txt one begins, 0: the first\n  ambush         0 to 1: on how many trips raiders come; 1: on each\n  approach       1: somebody else flies to the next place, with the fast drive; 2: and does nothing when raiders pull at him; 3: to the first signal on the way; 4: through the lane\n  signs          0: as they come; 1 only wrecks, 2 only calls for help, 3 only traps\n  visit          1 to 4: the arena, but before the bay, at the ring, in the bay, or before three raiders without pilots; 5 to 7: at the mine, before its pit, in it, at its pier\n  loud           0 to 1; 0 from the start: no sound at all\n  and all of the scene 'model'\n";
 }

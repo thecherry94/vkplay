@@ -91,3 +91,7 @@ Philipp, 2026-12-28: "Ambushes and signs. [...] make the interception thrilling 
 Philipp after flying the ambush: "It feels very good! Escaping them is a little bit too easy but maybe that is just easy difficulty novice raiders AI or something. [...] You captured the core feeling of what I wanted!" So raiders have ranks since then: novices, veterans, aces. Of the raiders one sees beside the ship: "added a complete different feeling than what I am used from Elite Dangerous. I can't really say yet if that is better yet, though. We'll keep it for now." An open question, not a verdict: other ways would be to hide them until the pull, or to show only some ranks.
 
 Later the same evening: "The aces are fucking insane, [...] The way it should be for now." Aces stay as strong as they are. Of signals they flew past: "I kept shooting past the signals"; the game had forgotten them, mended. And of the trap: "Bro you nailed it with the fake signal and stuff."
+
+## Piece 4: lanes and traffic
+- [x] One lane, Kestrel to Pellworm: `sim/lane.*`, `lane_shown.cpp`, `gate.py`, chapter "A lane with others in it". Broken by raiders on two rides in five, with a patrol of two.
+- [ ] The shipyard, and with it the other two lanes. Others in the lane are only to be looked at: one cannot shoot them, and they do not fall out with the player when it breaks.

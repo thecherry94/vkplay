@@ -252,6 +252,12 @@ int main(int argc, char** argv)
         });
         add(free, explosion(1.1, 90, 71), 0.6);
         ok &= write(to, "got_away", free, 0.85);
+        // In a lane: a ring every quarter of a second goes past, over a high hum.
+        Filter w1, w2;
+        ok &= write(to, "lane", loop(4.21, [&](double t) {
+            const double v = n(), x = t * 3.8 - std::floor(t * 3.8), rush = std::exp(-22 * (x - 0.5) * (x - 0.5));
+            return soft(0.8 * std::sin(2 * kPi * 57 * t) + 0.4 * std::sin(2 * kPi * 114 * t + 0.9 * std::sin(2 * kPi * 0.95 * t)) + 0.16 * std::sin(2 * kPi * 342 * t)) + 2.0 * rush * w1.step(v, 380 + 900 * rush, 1.3, false) + 0.25 * w2.step(v, 2600, 0.9, false);
+        }), 0.6);
         // A voice nobody can understand, through a bad radio: three words, hiss, and a tone before and after.
         Filter low, high, hiss;
         double tone = 0;

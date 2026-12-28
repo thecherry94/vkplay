@@ -58,6 +58,14 @@ struct HudFacts {
         bool signal = false, looked_at = false, take = false;              // something beside the way; the nose is on it: the drive brakes for it, and the key makes it the goal; and there is something to be had, now, in its middle
     };
     std::vector<Goal> goals;
+    struct Gate {                           // the first ring of a lane
+        std::string name;
+        glm::vec3 towards = {};
+        double metres = 0;
+        bool to_goal = false;
+    };
+    std::vector<Gate> gates;
+    float rides = 0;                        // seconds until the lane ends in which one is; 0: in none
     glm::vec3 nose = {0, 0, -1};            // which way the ship looks
     std::string beside;                     // the place that one is at,
     float clear_in = 0;                     // and so many metres farther out the fast drive can be used; 0: here already

@@ -31,6 +31,7 @@ namespace {
 
 constexpr ImU32 kPlain = IM_COL32(190, 225, 255, 220), kDim = IM_COL32(150, 190, 225, 110), kBack = IM_COL32(20, 34, 48, 130);
 constexpr ImU32 kOurs = IM_COL32(90, 190, 255, 220), kTheirs = IM_COL32(255, 120, 60, 235), kWarn = IM_COL32(255, 70, 50, 255), kGood = IM_COL32(120, 255, 170, 235);
+constexpr ImU32 kLane = IM_COL32(110, 215, 255, 245);
 constexpr ImU32 kGoal = IM_COL32(255, 205, 70, 245);           // nothing else has this colour: neither friend nor enemy, and it is found before a planet and before rocks
 ImU32 faded(ImU32 colour, float share)
 {
@@ -102,6 +103,7 @@ std::string goal_advice(const HudFacts& f, const HudFacts::Goal& g)
         if (other.looked_at && !other.chosen && f.fast) return "the drive brakes for the signal ahead   G: make it the goal";
     for (const HudFacts::Goal& other : f.goals)
         if (other.take) return std::format("fly to the green mark in the middle of the wreck   {:.0f} m", other.metres);
+    if (f.rides > 0) return "in the lane   J: leave it";
     if (g.metres < kThere) return {};
     if (f.loads > 0) return "the drive loads: keep it ahead";
     const float ahead = glm::dot(glm::normalize(f.nose), g.towards);
@@ -269,9 +271,18 @@ void ways(const HudFacts& f, Pen& pen)
         pen.text({x, mark.at.y - pen.unit(0.010f)}, g.chosen ? 0.024f : 0.020f, colour, g.name, 0);
         pen.text({x, mark.at.y + pen.unit(0.011f)}, 0.016f, colour, how_far(g.metres) + (g.seconds > 0 ? std::format("   {:.0f} s", g.seconds) : ""), 0);
     }
+    for (const HudFacts::Gate& g : f.gates) {                    // three quarters of a ring
+        const EdgeMark mark = edge_mark(pen.view_proj, eye + 1000.0f * g.towards, pen.size);
+        if (!mark.inside) continue;
+        const float r = std::max(pen.unit(0.014f), static_cast<float>(75 / g.metres) * std::abs(pen.view_proj[1][1]) * middle.y);
+        if (r < pen.unit(0.3f)) pen.list.PathArcTo(pen.at(mark.at), r, 0.6f, 5.7f, 48), pen.list.PathStroke(g.to_goal ? kLane : kDim, 0, (g.to_goal ? 2.4f : 1.2f) * pen.thin());
+        pen.text({mark.at.x, mark.at.y - r - pen.unit(0.030f)}, g.to_goal ? 0.022f : 0.017f, g.to_goal ? kLane : kDim, g.name);
+        pen.text({mark.at.x, mark.at.y - r - pen.unit(0.011f)}, 0.016f, g.to_goal ? kLane : kDim, how_far(g.metres));
+    }
     for (const HudFacts::Goal& g : f.goals) {                    // where to, and what to do for it
         if (!g.chosen) continue;
-        pen.text({middle.x, pen.unit(0.040f)}, 0.026f, kGoal, std::format("{}   {}   {}{}", g.name, g.what, how_far(g.metres), g.seconds > 0 ? std::format("   {:.0f} s", g.seconds) : ""));
+        pen.text({middle.x, pen.unit(0.040f)}, 0.026f, kGoal, std::format("{}   {}   {}{}", g.name, g.what, how_far(g.metres), f.rides > 0 ? std::format("   {:.0f} s", f.rides) : g.seconds > 0 ? std::format("   {:.0f} s", g.seconds) : ""));
+        if (std::ranges::any_of(f.gates, &HudFacts::Gate::to_goal) && f.enemies == 0 && f.loads <= 0) pen.text({middle.x, pen.unit(0.108f)}, 0.020f, kLane, "or fly through the blue ring: the lane takes 25 s");
         if (const std::string advice = goal_advice(f, g); !advice.empty()) pen.text({middle.x, pen.unit(0.076f)}, 0.024f, kPlain, advice);
     }
     if (f.loads > 0) {                                          // a ring that closes

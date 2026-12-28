@@ -370,6 +370,7 @@ if(Python3_Interpreter_FOUND)
     # What large things in space look like is written by programs as well.
     add_test(NAME space_station_is_what_is_written COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/space/station.py ${CMAKE_SOURCE_DIR}/assets/models/space/station --check)
     add_test(NAME space_mine_is_what_is_written COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/space/mine.py ${CMAKE_SOURCE_DIR}/assets/models/space --check)
+    add_test(NAME space_gate_is_what_is_written COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/space/gate.py ${CMAKE_SOURCE_DIR}/assets/models/space --check)
     # Their wreckage is torn out of these very ships: whoever changes one runs tools/space/wrecks.py as well.
     add_test(NAME space_wrecks_are_what_is_written COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/space/wrecks.py ${CMAKE_SOURCE_DIR}/assets/models/space --check)
     # Who is in the town's streets: written by a program, and never by hand.

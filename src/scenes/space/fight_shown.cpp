@@ -1,6 +1,7 @@
 #include "scenes/space/fight_shown.h"
 
 #include "game/ambush.h"
+#include "game/sim/lane.h"
 #include "scenes/space/mine_shown.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -108,7 +109,10 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = 2 * kHaulers, .meshes = {"hauler"}},
             {.kind = Kind::Moves, .count = 2 * kMineTeams, .meshes = {"miner"}},
             {.kind = Kind::Moves, .count = 2 * kMineTeams, .meshes = {"catcher"}},
-            {.kind = Kind::Moves, .count = 2 * kMineTeams * kChunksOfTeam, .meshes = rocks}};
+            {.kind = Kind::Moves, .count = 2 * kMineTeams * kChunksOfTeam, .meshes = rocks},
+            {.kind = Kind::Moves, .count = 40, .meshes = {"lane_ring"}},
+            {.kind = Kind::Moves, .count = 28, .meshes = {"boat"}},
+            {.kind = Kind::Moves, .count = 28, .meshes = {"hauler"}}};
 }
 
 glm::mat4 station_matrix(const Station& s, const dvec3& origin, const glm::dvec2& turned)
@@ -145,7 +149,7 @@ glm::vec3 FightShown::any_way() { return vec3(chance_ball(chance_)); }
 
 void FightShown::begin(Stage& stage, Sounds& sounds, const Fight& fight, const dvec3& origin)
 {
-    goes(stage), hunters_go(stage), signs_go(stage);
+    goes(stage), hunters_go(stage), signs_go(stage), lanes_drop(stage, 0, 0, 0);
     for (auto* const all : {&ships_, &pieces_, &missiles_}) {
         const uint32_t run = all == &ships_ ? kShipsRun : all == &pieces_ ? kPiecesRun : kMissilesRun;
         for (const auto& [id, h] : *all) stage.remove(run, h, true);
@@ -424,6 +428,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     if (const auto me = poses.find(v.player); me != poses.end()) ambush_shows(stage, v, matrix(me->second), wanted);
     else hunters_go(stage);
     signs_show(stage, v, wanted);
+    lanes_show(stage, v, poses.contains(v.player) ? poses[v.player].place : vec3(v.eye - v.origin), wanted);
     // The pieces of one ship have numbers that follow each other, so no two of them are the same one. At the end of its time a piece gets smaller until it is gone.
     follow(stage, kPiecesRun, pieces_, v.now.wrecks, [](const Wreck& w) { return piece_of(ship_mesh(w.kind, w.side), w.id); },
            [&](const Wreck& w) -> std::optional<glm::mat4> { return matrix(pose_of(v, &World::wrecks, w), std::clamp(w.left, 0.01f, 1.0f)); });
@@ -586,7 +591,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     const Ship* me = world_find(v.now, v.player);
     const vec3 speed = me ? vec3(me->speed) : vec3(0);
     if (v.fast > 0 && me) {
-        lines_of_speed(fx, eye, vec3(me->facing * dvec3(0, 0, -1)), v.fast, (static_cast<double>(v.now.step) + v.part) * kStep,
+        lines_of_speed(fx, eye, v.ride && v.ride->track ? vec3(v.ride->track->ahead) : vec3(me->facing * dvec3(0, 0, -1)), v.fast, (static_cast<double>(v.now.step) + v.part) * kStep,
                        v.ambush && v.ambush->state == Ambush::State::Pulls ? glm::mix(vec3(2.4f, 0.55f, 0.25f), vec3(0.55f, 0.75f, 1.25f), static_cast<float>(v.ambush->pull.balance)) : vec3(0.55f, 0.75f, 1.25f));       // red as far as raiders are winning
         return;
     }
