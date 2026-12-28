@@ -145,7 +145,7 @@ glm::vec3 FightShown::any_way() { return vec3(chance_ball(chance_)); }
 
 void FightShown::begin(Stage& stage, Sounds& sounds, const Fight& fight, const dvec3& origin)
 {
-    goes(stage), hunters_go(stage);
+    goes(stage), hunters_go(stage), signs_go(stage);
     for (auto* const all : {&ships_, &pieces_, &missiles_}) {
         const uint32_t run = all == &ships_ ? kShipsRun : all == &pieces_ ? kPiecesRun : kMissilesRun;
         for (const auto& [id, h] : *all) stage.remove(run, h, true);
@@ -423,6 +423,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     });
     if (const auto me = poses.find(v.player); me != poses.end()) ambush_shows(stage, v, matrix(me->second), wanted);
     else hunters_go(stage);
+    signs_show(stage, v, wanted);
     // The pieces of one ship have numbers that follow each other, so no two of them are the same one. At the end of its time a piece gets smaller until it is gone.
     follow(stage, kPiecesRun, pieces_, v.now.wrecks, [](const Wreck& w) { return piece_of(ship_mesh(w.kind, w.side), w.id); },
            [&](const Wreck& w) -> std::optional<glm::mat4> { return matrix(pose_of(v, &World::wrecks, w), std::clamp(w.left, 0.01f, 1.0f)); });

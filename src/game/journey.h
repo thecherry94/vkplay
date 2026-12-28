@@ -22,6 +22,7 @@ struct Journey {
     size_t fixed = 0;                   // so many of system.places are in its file. Behind them come those that are there for a while: signs, and where one has fallen out of fast flight. Their numbers stay, and
                                         // whoever is done with one says `gone`
     std::vector<Sign> signs;            // of this trip
+    int only_signs = 0;                 // for looking at them: 1 wrecks, 2 calls, 3 traps; 0: as it comes
     size_t main_goal = 0;               // the last fixed one: after a sign one goes on to that
     uint64_t chance = 1;
     AmbushSays said = AmbushSays::Nothing;     // in the last step

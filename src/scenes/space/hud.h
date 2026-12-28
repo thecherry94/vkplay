@@ -50,11 +50,12 @@ struct HudFacts {
 
     bool under_way = false;                 // no waves: one travels
     struct Goal {
-        std::string name, what;             // what: such as "mine at Pell"
+        std::string name, what;             // what: such as "mine at Pell"; of a signal what it says it is
         glm::vec3 towards = {};             // a direction, from the camera
         double metres = 0;
         float seconds = 0;                  // until one is there, if one flies there now; 0: nobody knows
         bool chosen = false, in_the_way = false;        // a planet stands before it
+        bool signal = false, take = false;              // something beside the way; and there is something to be had, now, in its middle
     };
     std::vector<Goal> goals;
     glm::vec3 nose = {0, 0, -1};            // which way the ship looks
@@ -62,6 +63,7 @@ struct HudFacts {
     float clear_in = 0;                     // and so many metres farther out the fast drive can be used; 0: here already
     enum class Caught : uint8_t { No, Hunted, Pulls } caught = Caught::No;     // raiders, in fast flight
     int raiders = 0;
+    std::string rank;                       // such as "veterans"
     float behind = 0;                       // metres, while they hunt
     glm::vec3 way_out = {0, 0, -1};         // a direction
     float balance = 0.5f, held = 0, jerk = 0;       // as in Pull

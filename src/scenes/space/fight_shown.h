@@ -19,6 +19,8 @@ std::vector<ThingsScript::Run> fight_runs();
 glm::mat4 station_matrix(const Station& station, const glm::dvec3& origin, const glm::dvec2& turned);
 
 struct Ambush;
+struct Place;
+struct Sign;
 struct FightView {
     const World& before;            // one step before `now`
     const World& now;
@@ -34,6 +36,8 @@ struct FightView {
     float fast = 0;                 // 0 to 1: in fast flight
     float loads = 0;                // 0 to 1: how far the drive is loaded
     const Ambush* ambush = nullptr; // whether somebody hunts the player in fast flight, or holds him
+    const std::vector<Sign>* signs = nullptr;       // beside the way, and the places they name
+    const std::vector<Place>* places = nullptr;
 };
 
 // The light of an explosion at its brightest. size: Event::strength, twice the length of the ship that is gone.
@@ -91,6 +95,10 @@ private:
     std::vector<Handle> hunters_;       // raiders beside the ship, while it is in fast flight
     void ambush_shows(Stage& stage, const FightView& v, const glm::mat4& ship, std::vector<FreeLamp>& wanted);     // ambush_shown.cpp
     void hunters_go(Stage& stage);
+    Handle hulk_;                       // the wreck one has come to, and what drifts around it
+    std::vector<Handle> derelict_;
+    void signs_show(Stage& stage, const FightView& v, std::vector<FreeLamp>& wanted);     // signs_shown.cpp
+    void signs_go(Stage& stage);
     std::vector<Handle> miners_, catchers_, chunks_;        // of the mine: its ships that cut, those that catch, and the pieces between them
     std::vector<Handle> boats_;         // shuttles on their way to the station and back; they are only to be looked at
     void station_lives(Stage& stage, const FightView& v, const glm::mat4& station, std::vector<FreeLamp>& wanted);

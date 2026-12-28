@@ -252,6 +252,18 @@ int main(int argc, char** argv)
         });
         add(free, explosion(1.1, 90, 71), 0.6);
         ok &= write(to, "got_away", free, 0.85);
+        // A voice nobody can understand, through a bad radio: three words, hiss, and a tone before and after.
+        Filter low, high, hiss;
+        double tone = 0;
+        ok &= write(to, "signal", made(2.6, [&](double t) {
+            const double v = n(), word = t > 0.35 && t < 2.2 ? std::pow(std::max(0.0, std::sin(2 * kPi * (1.45 * t + 0.12 * std::sin(9 * t)))), 0.6) : 0;
+            tone += (118 + 26 * std::sin(5.1 * t) + 14 * std::sin(13 * t)) / kRate;
+            const double buzz = 2 * (tone - std::floor(tone)) - 1, vowel = 620 + 330 * std::sin(7.3 * t) + 160 * std::sin(17 * t);
+            const double voice = word * (2.2 * low.step(buzz, vowel, 5, false) + 0.9 * high.step(buzz + 0.4 * v, 1900 + 500 * std::sin(8.7 * t), 5, false));
+            const double beep = (t < 0.13 || (t > 2.3 && t < 2.43)) ? 0.5 * std::sin(2 * kPi * 1150 * t) : 0;
+            const double breaks = std::sin(2 * kPi * 3.7 * t + 4 * std::sin(2.2 * t)) > -0.72 ? 1 : 0.15;
+            return soft(1.6 * breaks * voice) + beep + (0.22 + 0.25 * (1 - breaks)) * hiss.step(v, 2400, 0.8, false) * std::min(1.0, (2.6 - t) * 10);
+        }), 0.5);
     }
     return ok ? 0 : 1;
 }

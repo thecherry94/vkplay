@@ -150,10 +150,10 @@ void SpaceScene::begin()
     } else {
         // Whoever is lost begins again where he was last.
         const size_t at = std::min(mine ? size_t{1} : rounds_ > 1 && fight_.state == Fight::State::Lost ? journey_.last_station : static_cast<size_t>(begin_at_), journey_.system.places.size() - 1);
-        if (journey_.rubble) journey_.system.places.pop_back();
+        if (journey_.fixed > 0) journey_.system.places.resize(journey_.fixed);
         Journey fresh = journey_begin(seed, journey_.system, tuning_, false, at);
         journey_.fight = std::move(fresh.fight), journey_.drive = {}, journey_.wingman = fresh.wingman, journey_.here = {};
-        journey_.rubble = false, journey_.ambush = {}, journey_.chance = fresh.chance, journey_.last_station = at, journey_.caught = static_cast<double>(caught_);
+        journey_.fixed = fresh.fixed, journey_.signs.clear(), journey_.ambush = {}, journey_.chance = fresh.chance, journey_.last_station = at, journey_.caught = static_cast<double>(caught_);
         journey_.drive.goal = at == 0 ? 1 : 0;
         journey_at(journey_, at, place_things(journey_.system, at, seed));
     }
@@ -201,6 +201,7 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "arena") return arena_ = on, true;
     if (name == "begin_at") return begin_at_ = static_cast<int>(std::clamp(value, 0.0f, 100.0f)), true;
     if (name == "approach") return approach_ = on, approach_how_ = static_cast<int>(value), true;
+    if (name == "signs") return journey_.only_signs = static_cast<int>(std::clamp(value, 0.0f, 3.0f)), true;
     if (name == "ambush") return caught_ = std::clamp(value, 0.0f, 1.0f), journey_.caught = static_cast<double>(caught_), true;
     if (name == "visit") return visit_ = static_cast<int>(value), true;
     if (name == "bursts") return bursts_ = std::max(value, 0.0f), true;
@@ -297,8 +298,13 @@ void SpaceScene::drive_says(DriveSays says)
     case DriveSays::Loads: drive_sound_ = sound_loop(sounds_, "drive_loads", {.own = true}, 0.55f); break;
     case DriveSays::Stops: say("drive off"), sound_stop(sounds_, drive_sound_); break;
     case DriveSays::TooClose: say("too close to a station for the drive"); break;
-    case DriveSays::Goes: sound_stop(sounds_, drive_sound_), sound_play(sounds_, "drive_goes", {.own = true}, 0.9f), drive_sound_ = sound_loop(sounds_, "drive", {.own = true}, 0.4f), camera_.shakes = 0.9f; break;
-    case DriveSays::Arrives: say(journey_.system.places[journey_.drive.goal.value_or(0)].name.c_str()), lets_go(); break;
+    case DriveSays::Goes: sound_stop(sounds_, drive_sound_), sound_play(sounds_, "drive_goes", {.own = true}, 0.9f), drive_sound_ = sound_loop(sounds_, "drive", {.own = true}, 0.4f), camera_.shakes = 0.9f;
+        if (!journey_.signs.empty()) say("signals beside the way   G: go and see"), says_for_ = 5;
+        break;
+    case DriveSays::Arrives:
+        if (journey_.here && *journey_.here < journey_.fixed) say(journey_.system.places[*journey_.here].name.c_str());
+        lets_go();
+        break;
     case DriveSays::LetsGo: lets_go(); break;
     case DriveSays::Ground: say("too low for the drive"), lets_go(); break;
     case DriveSays::Charged: say("charged"); break;
@@ -310,6 +316,18 @@ bool SpaceScene::autopilot(ShipInput& input)
 {
     const Ship* me = world_find(fight_.world, fight_.player);
     if (!me || !journey_.drive.goal) return false;
+    if (approach_how_ == 3) {                                   // 3: to the first signal
+        const auto far = std::ranges::find(journey_.signs, Sign::State::Far, &Sign::state), there = std::ranges::find(journey_.signs, Sign::State::There, &Sign::state);
+        if (there != journey_.signs.end()) {
+            const dvec3 off = journey_.system.places[there->place].place - me->place, to = glm::inverse(me->facing) * glm::normalize(off);
+            input = {};
+            input.turn = {static_cast<float>(std::clamp(to.y * 3, -0.6, 0.6)), static_cast<float>(std::clamp(-to.x * 3, -0.6, 0.6)), 0};
+            input.thrust.z = glm::length(off) > 700 ? 1.0f : -1.0f, input.boost = glm::length(off) > 1500;
+            if (glm::length(off) < 700 && me->throttle < 0.35f) input.thrust.z = 0;
+            return false;
+        }
+        if (far != journey_.signs.end() && far == journey_.signs.begin() && journey_.drive.on_for > 1) journey_.drive.goal = far->place;
+    }
     const dvec3 off = journey_.system.places[*journey_.drive.goal].place - me->place, to = glm::inverse(me->facing) * glm::normalize(off);
     input = {};
     if (journey_.ambush.state == Ambush::State::Pulls) {        // 1: he struggles, 2: he does nothing
@@ -342,6 +360,12 @@ void SpaceScene::ambush_says(const FightView& view)
             break;
         case AmbushSays::DroppedOut: say("let go: here they come"), quiet(); break;
         case AmbushSays::Clear: say("clear"); break;
+        case AmbushSays::Wreck: say("a wreck: fly to its middle"), sound_play(sounds_, "signal", {.own = true}, 0.4f, 0.7f); break;
+        case AmbushSays::Call: say("\"...anybody? Please...\""), says_for_ = 4, sound_play(sounds_, "signal", {.own = true}, 0.6f); break;
+        case AmbushSays::Trap: say("it was a trap"), sound_play(sounds_, "hunted", {.own = true}, 0.55f); break;
+        case AmbushSays::Salvaged: say("missiles, flares and plates for the hull"), says_for_ = 4, sound_play(sounds_, "shield_back", {.own = true}, 0.8f); break;
+        case AmbushSays::Thanks: say("\"Thank you. I owe you one.\""), says_for_ = 4, sound_play(sounds_, "signal", {.own = true}, 0.5f, 1.2f); break;
+        case AmbushSays::TooLate: say("too late"); break;
         }
     const Ambush& a = journey_.ambush;
     if (a.state != Ambush::State::Pulls && pull_sound_) quiet();
@@ -353,7 +377,8 @@ void SpaceScene::goals_seen(HudFacts& f) const
     const Drive& d = journey_.drive;
     const Ambush& a = journey_.ambush;
     f.caught = a.state == Ambush::State::Hunted ? HudFacts::Caught::Hunted : a.state == Ambush::State::Pulls ? HudFacts::Caught::Pulls : HudFacts::Caught::No;
-    f.raiders = a.raiders, f.behind = static_cast<float>(a.behind), f.way_out = vec3(a.pull.to);
+    constexpr const char* kRanks[] = {"NOVICES", "VETERANS", "ACES"};
+    f.rank = kRanks[static_cast<size_t>(a.rank)], f.raiders = a.raiders, f.behind = static_cast<float>(a.behind), f.way_out = vec3(a.pull.to);
     f.balance = static_cast<float>(a.pull.balance), f.held = static_cast<float>(a.pull.held), f.jerk = static_cast<float>(a.pull.jerk);
     f.dead = static_cast<float>(1 - tumble_answers(a.tumble));
     f.fast = d.state == Drive::State::On, f.loads = d.state == Drive::State::Loads ? static_cast<float>(d.loaded / kDriveLoads) : 0.0f;
@@ -363,12 +388,14 @@ void SpaceScene::goals_seen(HudFacts& f) const
     if (me) f.nose = vec3(nose_of(*me));
     for (size_t i = 0; i < journey_.system.places.size(); ++i) {
         const Place& p = journey_.system.places[i];
-        if (!p.held) continue;
-        if (const double room = me ? kNoDriveWithin - glm::distance(p.place, me->place) : 0; room > 0) f.beside = p.name, f.clear_in = static_cast<float>(room);
+        const auto sign = std::ranges::find(journey_.signs, i, &Sign::place);
+        if (p.gone || (i >= journey_.fixed && (sign == journey_.signs.end() || sign->state == Sign::State::Done))) continue;
+        if (const double room = me && p.held ? kNoDriveWithin - glm::distance(p.place, me->place) : 0; room > 0) f.beside = p.name, f.clear_in = static_cast<float>(room);
         const dvec3 off = p.place - camera_.place;
         const double metres = glm::length(off);
         const bool chosen = d.goal == i;
-        f.goals.push_back({.name = p.name, .what = std::format("{} at {}", p.shape ? "mine" : "station", journey_.system.bodies[p.body].name), .towards = vec3(off / metres), .metres = metres, .seconds = metres > 2 * kLetsGo ? static_cast<float>(f.fast ? std::log(metres / kLetsGo) / kShare : drive_time(metres)) : 0.0f, .chosen = chosen, .in_the_way = chosen && in_the_way(journey_.system, camera_.place, p.place, 1.02).has_value()});
+        f.goals.push_back({.name = p.name, .what = i < journey_.fixed ? std::format("{} at {}", p.shape ? "mine" : "station", journey_.system.bodies[p.body].name) : metres > kSignKnown ? "nobody knows" : sign->kind == Sign::Kind::Wreck ? "wreck" : "distress call", .towards = vec3(off / metres), .metres = metres, .seconds = metres > 2 * kLetsGo ? static_cast<float>(f.fast ? std::log(metres / kLetsGo) / kShare : drive_time(metres)) : 0.0f, .chosen = chosen, .in_the_way = chosen && in_the_way(journey_.system, camera_.place, p.place, 1.02).has_value(),
+                           .signal = i >= journey_.fixed, .take = i >= journey_.fixed && sign->state == Sign::State::There && sign->kind == Sign::Kind::Wreck});
     }
 }
 
@@ -381,7 +408,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     if (controls.pressed.test('V')) first_person_ = !first_person_, fresh_ = true;
     if (controls.pressed.test('P')) paused_ = !paused_;
     if (controls.pressed.test('J')) pressed_drive_ = true;
-    if (controls.pressed.test('G')) journey_.drive.goal = (journey_.drive.goal.value_or(0) + 1) % (journey_.system.places.size() - (journey_.rubble ? 1 : 0));
+    if (controls.pressed.test('G')) journey_.drive.goal = next_goal(journey_);
     if (controls.pressed.test(Controls::Enter) && fight_.state != Fight::State::Runs && since_begin_ > 1) begin();
     const float passed = paused_ ? 0.0f : std::min(dt, 0.1f);      // after a pause of the program the fight goes on where it was
     since_begin_ += passed;
@@ -453,7 +480,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     else if (me) chase_step(camera_, last_place_, last_facing_, boosts, first_person_, passed, &fight_.grid);
 
     const FightView shows = {.before = before_, .now = fight_.world, .station = fight_.grid.station ? &*fight_.grid.station : nullptr, .part = part, .origin = origin_, .player = fight_.player, .first_person = first_person_, .dt = passed, .shot_lasts = fight_.tuning.gun.left, .eye = camera_.place, .hulls = fight_.tuning.hulls,
-                             .fast = fast ? static_cast<float>(std::min(1.0, journey_.drive.on_for / 2)) : 0.0f, .loads = journey_.drive.state == Drive::State::Loads ? static_cast<float>(journey_.drive.loaded / kDriveLoads) : 0.0f, .ambush = &journey_.ambush};
+                             .fast = fast ? static_cast<float>(std::min(1.0, journey_.drive.on_for / 2)) : 0.0f, .loads = journey_.drive.state == Drive::State::Loads ? static_cast<float>(journey_.drive.loaded / kDriveLoads) : 0.0f, .ambush = &journey_.ambush, .signs = &journey_.signs, .places = &journey_.system.places};
     ambush_says(shows);
     if (stepped) shown_.happened(*stage_, sounds_, events, shows);
     shown_.show(*stage_, sounds_, shows);
@@ -523,5 +550,5 @@ std::unique_ptr<Scene> make_space_scene() { return std::make_unique<SpaceScene>(
 std::string space_settings_help()
 {
     return "  bot            0 or 1: somebody else flies the player's ship\n  seed           which rocks and whose luck\n  first_person   0 or 1: from the nose\n  hud            0 or 1\n  again          1: another round begins, with other rocks\n  bursts         seconds from one explosion before the ship to the next; 0: none\n"
-           "  arena          1: three waves of enemies beside the station; 0: under way in the system\n  begin_at       beside which place of system.txt one begins, 0: the first\n  ambush         0 to 1: on how many trips raiders come; 1: on each\n  approach       1: somebody else flies to the next place, with the fast drive; 2: and does nothing when raiders pull at him\n  visit          1 to 4: the arena, but before the bay, at the ring, in the bay, or before three raiders without pilots; 5 to 7: at the mine, before its pit, in it, at its pier\n  loud           0 to 1; 0 from the start: no sound at all\n  and all of the scene 'model'\n";
+           "  arena          1: three waves of enemies beside the station; 0: under way in the system\n  begin_at       beside which place of system.txt one begins, 0: the first\n  ambush         0 to 1: on how many trips raiders come; 1: on each\n  approach       1: somebody else flies to the next place, with the fast drive; 2: and does nothing when raiders pull at him; 3: to the first signal on the way\n  signs          0: as they come; 1 only wrecks, 2 only calls for help, 3 only traps\n  visit          1 to 4: the arena, but before the bay, at the ring, in the bay, or before three raiders without pilots; 5 to 7: at the mine, before its pit, in it, at its pier\n  loud           0 to 1; 0 from the start: no sound at all\n  and all of the scene 'model'\n";
 }

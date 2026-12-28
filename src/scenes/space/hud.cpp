@@ -98,6 +98,8 @@ std::string goal_advice(const HudFacts& f, const HudFacts::Goal& g)
     if (f.caught == HudFacts::Caught::Hunted) return "raiders are coming up behind you";
     if (f.dead > 0.02f) return "controls are coming back";
     if (f.enemies > 0 && f.loads <= 0) return std::format("{} {}   fight, or J: flee", f.enemies, f.enemies == 1 ? "raider" : "raiders");
+    for (const HudFacts::Goal& other : f.goals)
+        if (other.take) return std::format("fly to the green mark in the middle of the wreck   {:.0f} m", other.metres);
     if (g.metres < kThere) return {};
     if (f.loads > 0) return "the drive loads: keep it ahead";
     const float ahead = glm::dot(glm::normalize(f.nose), g.towards);
@@ -206,7 +208,7 @@ void caught(const HudFacts& f, Pen& pen)
         const glm::vec2 at = {middle.x, pen.unit(0.175f)};
         for (const float low : {0.0f, 0.016f, 0.032f})
             for (const float s : {-1.0f, 1.0f}) pen.line(at + glm::vec2(0, pen.unit(low + 0.024f)), at + glm::vec2(s * pen.unit(0.030f), pen.unit(low)), faded(kWarn, blinks), 3);
-        pen.text(at - glm::vec2(0, pen.unit(0.028f)), 0.036f, kWarn, std::format("{} RAIDERS BEHIND   {:.1f} km", f.raiders, f.behind / 1000));
+        pen.text(at - glm::vec2(0, pen.unit(0.028f)), 0.036f, kWarn, std::format("{} {} BEHIND   {:.1f} km", f.raiders, f.rank, f.behind / 1000));
         return;
     }
     const glm::vec3 eye = glm::vec3(glm::inverse(f.view)[3]);
@@ -244,8 +246,8 @@ void ways(const HudFacts& f, Pen& pen)
     const glm::vec3 eye = glm::vec3(glm::inverse(f.view)[3]);
     for (const HudFacts::Goal& g : f.goals) {
         const EdgeMark mark = edge_mark(pen.view_proj, eye + 1000.0f * g.towards, pen.size);
-        const ImU32 colour = g.chosen ? kGoal : kDim;
-        const float r = pen.unit(g.chosen ? 0.020f : 0.008f);
+        const ImU32 colour = g.take ? kGood : g.chosen ? kGoal : g.signal ? faded(kPlain, 0.8f) : kDim;
+        const float r = pen.unit(g.chosen || g.take ? 0.020f : g.signal ? 0.012f : 0.008f);
         if (!mark.inside) {
             if (!g.chosen) continue;
             // Around the middle, where one looks anyway. An arrow at the edge of a large screen was not seen in eight minutes.

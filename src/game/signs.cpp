@@ -35,7 +35,7 @@ void signs_new_trip(Journey& j)
             const glm::dvec3 at = me->place + way * chance_in(j.chance, i ? 0.55 : 0.28, i ? 0.75 : 0.45) + glm::normalize(any) * length * chance_in(j.chance, 0.05, 0.11);
             if (nearest_ground(j.system, at).above < kAbove) continue;
             const double what = chance_share(j.chance);
-            const Sign::Kind kind = what < 0.35 ? Sign::Kind::Wreck : what < 0.72 ? Sign::Kind::Call : Sign::Kind::Trap;
+            const Sign::Kind kind = j.only_signs > 0 ? static_cast<Sign::Kind>(std::min(j.only_signs, 3) - 1) : what < 0.35 ? Sign::Kind::Wreck : what < 0.72 ? Sign::Kind::Call : Sign::Kind::Trap;
             j.signs.push_back({.kind = kind, .place = j.system.places.size()});
             j.system.places.push_back({.name = "signal", .file = "rubble", .place = at, .looks = glm::normalize(at - me->place), .held = false});
             break;

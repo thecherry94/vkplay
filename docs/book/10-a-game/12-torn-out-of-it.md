@@ -12,7 +12,7 @@ A dice roll with a picture would not do. It has to be a contest that hands decid
 
 **A tug of war.** One number says who is winning, from 0 to 1, and it begins in the middle. Ahead of the ship a way out drifts about. As long as the nose is in it the number climbs, else it falls. At 1 one is free, at 0 one is torn out.
 
-**The ship has to pull back.** If one only had to follow a drifting mark, that would be a test of patience. So the raiders drag the nose away from the way out all the time, by 9 degrees a second, and every second or two they jerk it aside by several degrees at once. Whoever just points at the mark stays behind it. One has to pull past it. That is what makes it feel like strength.
+**The ship has to pull back.** If one only had to follow a drifting mark, that would be a test of patience. So the raiders drag the nose away from the way out all the time, by some ten degrees a second, and every second or two they jerk it aside by several degrees at once. Whoever just points at the mark stays behind it. One has to pull past it. That is what makes it feel like strength.
 
 {{code: src/game/sim/pull.cpp#pull}}
 
@@ -26,30 +26,47 @@ A dice roll with a picture would not do. It has to be a contest that hands decid
 
 **Torn out.** The ship is thrown into ordinary space at 400 m/s and spins, more than once around in the first second. For 1.3 seconds nothing answers, and all of it only after 3.4. The camera usually follows the ship within a tenth of a second. Now it is let go and needs a second and a half, so one sees one's own ship turn over instead of a whirling sky. The marks on the screen are dead too, and flicker back. The raiders arrive only after that first helpless moment: being shot without a chance to steer is not thrilling, it is unfair.
 
+**Ranks.** After his first flight Philipp said that getting away was a little too easy, "but maybe that is just easy difficulty novice raiders". So it is now. Novices pull with 1.15 times the strength he had met, veterans with 1.45, aces with 1.65. That does not sound like much. But there is a threshold: whoever steers just as fast as he is dragged stays where he is, and a little more makes the difference between always and never. So each pull is up to a twelfth stronger or weaker than its rank says. One reads who is coming before they are there.
+
 **Three ways through it.** Whoever wins is let go like a stone from a sling and is there sooner. Whoever loses pays with half a shield, a piece of hull and the tumbling. Whoever sees it coming can let go on purpose: no tumbling, but the raiders come all the same.
 
 {{code: src/game/ambush.cpp#ambush}}
 
+## Signals
+
+An ambush comes to the player. A signal is the other way round: he may go and see. On each longer trip there are two beside the way, a twentieth to a ninth of its length off it. From far away all are alike. From 1000 km on one hears what each says it is.
+
+- **A wreck**: a freighter among its pieces. Whoever flies into its middle finds missiles, flares and plates for the hull.
+- **A distress call**: a damaged fighter and three raiders. If it lives it stays, and whoever has lost his wingman has a new one.
+- **The same distress call**, but it comes from a buoy, and seconds later raiders are there. Nothing tells the two apart.
+
+{{code: src/game/signs.cpp#signs}}
+
+{{figure: figures/10-wreck.png}}
+
 ## In our code
 
-`src/game/sim/pull.*` is the contest and the tumbling, `src/game/ambush.*` decides when raiders come and what follows, `src/scenes/space/ambush_shown.cpp` shows it. `--set ambush=1` sends raiders on every trip; usually it is one trip in three, and never two in a row. With `approach=1` a program flies and struggles, with `approach=2` it does nothing.
+`src/game/sim/pull.*` is the contest and the tumbling, `src/game/ambush.*` decides when raiders come and what follows, `src/scenes/space/ambush_shown.cpp` shows it, `src/game/signs.*` and `signs_shown.cpp` are the signals (`--set signs=1` to `3`: only wrecks, calls or traps). `--set ambush=1` sends raiders on every trip; usually it is one trip in three, and never two in a row. With `approach=1` a program flies and struggles, with `approach=2` it does nothing.
 
 ## Checking it
 
-How hard is it? `game_ambush` lets made-up hands try 300 times each. They see everything 0.3 seconds late, as people do.
+How hard is it? `game_ambush` lets made-up hands try 300 times each. They see everything late, as people do, and steer more or less hard at what they saw. How often they get away:
 
-| Hand | Gets away |
-|---|---|
-| does nothing | never |
-| points at the way out | 200 of 300 |
-| pulls past it | 300 of 300 |
-| half a second late | 5 of 300 |
+| Hand | Novices | Veterans | Aces |
+|---|---|---|---|
+| does nothing | 0 % | | |
+| only points at the way out, 0.30 s late | 11 % | | |
+| pulls past it, 0.30 s late | 72 % | 1 % | |
+| pulls hard, 0.22 s late | 100 % | 83 % | 23 % |
+| pulls very hard, 0.18 s late | | | 91 % |
 
-A struggle takes 9 to 17 seconds. The same test flies whole trips for each of the three endings, and 60 fights after an ambush with a middling pilot in the player's place: 44 were won.
+The same test flies whole trips for each of the three endings, and 40 fights against each rank with a middling pilot in the player's place. He won 30 against novices, 25 against veterans and 23 against aces. It also visits 24 signals: 6 wrecks were emptied, 10 callers saved, 8 traps sprung.
 
 ## What went wrong
 
 **Nobody could win.** With the first numbers a hand that pointed at the way out lost every single time. The drag alone was 13 degrees a second, and the drift came on top. A person would have blamed himself.
+
+**Aces were the easiest.** At first only two of them came, for they were so good. An average pilot and his wingman won 39 of 40 fights against them. Numbers count for more than skill, so now three come.
 
 **Nobody came.** In the first film the raiders waited until the ship was 20,000 km from any ground, and in the second as well. From Kestrel to the mine there is hardly such a place. The pull would have begun five seconds before the goal.
 
