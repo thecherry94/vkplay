@@ -65,6 +65,18 @@ foreach(film still:0 jumps-shift:0 break_1010-shift:1010 break_1011-shift:1011 b
     endif()
 endforeach()
 
+# Space with one of each effect, before and after a jump. 1015: effects stay behind.
+foreach(film fx:0 fx-shift:0 break_1015-shift:1015)
+    string(REPLACE ":" ";" film ${film})
+    list(POP_FRONT film name mistake)
+    add_test(NAME stage_gpu_${name} COMMAND test_stage effects ${CMAKE_SOURCE_DIR}/assets/models/space/shapes.gltf ${stage_films}/${name}.png ${mistake})
+    set_tests_properties(stage_gpu_${name} PROPERTIES FIXTURES_SETUP stage_${name} ENVIRONMENT "DISABLE_VULKAN_OBS_CAPTURE=1" WORKING_DIRECTORY ${CMAKE_BINARY_DIR} TIMEOUT 240)
+endforeach()
+add_test(NAME stage_gpu_effects_shift COMMAND test_stage alike ${stage_films}/fx.png ${stage_films}/fx-shift.png 200)
+add_test(NAME stage_gpu_effects_stay COMMAND test_stage alike ${stage_films}/fx.png ${stage_films}/break_1015-shift.png 200)
+set_tests_properties(stage_gpu_effects_shift PROPERTIES FIXTURES_REQUIRED "stage_fx;stage_fx-shift")
+set_tests_properties(stage_gpu_effects_stay PROPERTIES FIXTURES_REQUIRED "stage_fx;stage_break_1015-shift" WILL_FAIL ON)
+
 # Too much room is refused with a sentence and costs the scene nothing, above all not its table of triangles.
 vkplay_run_test(things_gpu_too_much_room CODE 0 REGEX "no mesh will arrive in this scene: room for 8388000 triangles is wanted" WITHOUT "going on without the table"
     ARGS ${things_lane} --set renderer=2 --set denoise=0 --set share_triangles=1 --things ${things_scripts}/too_much_room.txt --screenshot ${TEST_OUT}/things_too_much_room.png)

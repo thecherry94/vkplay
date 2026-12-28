@@ -8,6 +8,7 @@
 #include "base/night_sky.h"
 #include "base/path_scene.h"
 #include "base/scene.h"
+#include "base/space_sky.h"
 
 #include <filesystem>
 #include <optional>
@@ -17,7 +18,8 @@ struct ModelSettings;
 struct Surroundings {
     std::filesystem::path photograph;       // --environment; empty: the sky is computed
     Environment environment;                // the light of it, or of the computed day or night
-    std::optional<NightSky> made_night;     // what `environment` was made for; nothing: not a night
+    std::optional<NightSky> made_night;     // what `environment` was made for; nothing: not a night,
+    std::optional<SpaceSky> made_space;     //   and not space
     SkyColours night_colours = {};
     float brightness = 0.0f;                // log2 of its mean light
 
@@ -37,6 +39,7 @@ bool in_day(const Surroundings& sky, const ModelSettings& settings);
 float daylight_now(const Surroundings& sky, const ModelSettings& settings);       // luminance on level ground under the open sky, without lamps
 // The night that is to be; nothing if there shall be none.
 std::optional<NightSky> night_wanted(const Surroundings& sky, const ModelSettings& settings);
+std::optional<SpaceSky> space_wanted(const Surroundings& sky, const ModelSettings& settings);
 // It never rains out of a blue sky.
 DaySettings day_wanted(const Surroundings& sky, const ModelSettings& settings, bool rains);
 

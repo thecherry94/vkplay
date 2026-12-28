@@ -3,6 +3,8 @@
 //   test_stage shift <lane.gltf> <picture.png> [mistake]     a camera, a rope and a lamp travel; with -shift.png at the end the middle of the world jumps in frame 20
 //   test_stage same <picture.png> <picture-shift.png>          and nobody may see that
 //   test_stage field <lane.gltf> <times.json|picture.png> [1]   for measuring: 5000 things that rest, up to 40 km away, and 60 that move; 1: the middle of the world jumps once a second
+//   test_stage effects <shapes.gltf> <picture[-shift].png> [mistake]     space, a rock, a ship and one of each effect; once more after a jump
+//   test_stage alike <a.png> <b.png> <pixels>        at most so many may differ
 //   test_stage patterns <lane.gltf> <folder>        only the names of the file count: an empty world, then a drum in it, then a lamp beside the drum
 #include "base/app.h"
 #include "base/image_io.h"
@@ -37,6 +39,7 @@ glm::mat4 placed(glm::vec3 at, float yaw, float size = 1)
 struct Steered final : Scene {
     std::unique_ptr<Stage> stage;
     std::function<void(Stage&, const SceneFrame&)> say;
+    std::function<glm::vec3(uint64_t)> moved;           // if given: how far the middle of the world has gone in this frame, and whoever looks with it
 
     bool create(Gpu& gpu, const SceneInit& init) override { return stage->create(gpu, init); }
     bool resize(Gpu& gpu, VkExtent2D extent) override { return stage->resize(gpu, extent); }
@@ -45,7 +48,12 @@ struct Steered final : Scene {
     bool draw(const SceneFrame& frame) override
     {
         say(*stage, frame);
-        return stage->draw(frame);
+        if (!moved) return stage->draw(frame);
+        SceneFrame there = frame;
+        const auto put = [](glm::mat4& view, glm::vec3& place, glm::vec3 by) { place += by, view[3] = glm::vec4(-(glm::mat3(view) * place), 1); };
+        put(there.view, there.camera_position, moved(frame.index)), put(there.previous.view, there.previous.position, moved(frame.index));
+        there.view_proj = there.proj * there.view;
+        return stage->draw(there);
     }
 };
 
@@ -221,6 +229,49 @@ int same_films(const std::string& one, const std::string& other)
     return g_failures;
 }
 
+int alike(const char* one, const char* other, int most)
+{
+    std::vector<uint8_t> a, b;
+    uint32_t width = 0, height = 0;
+    expect(read_image(one, width, height, a) && read_image(other, width, height, b) && a.size() == b.size(), "both pictures are there");
+    int differ = 0;
+    for (size_t p = 0; g_failures == 0 && p < a.size(); p += 4) differ += std::max({std::abs(a[p] - b[p]), std::abs(a[p + 1] - b[p + 1]), std::abs(a[p + 2] - b[p + 2])}) > 8;
+    std::printf("%d pixels differ by more than 8 of 255\n", differ);
+    expect(differ <= most, "they are alike");
+    return g_failures;
+}
+
+// Space with a rock and one of each effect, for looking at; and the same with the middle of the world somewhere else, which must be the same picture.
+int effects(const char* model, const std::string& picture, float mistake)
+{
+    Steered scene;
+    scene.stage = make_stage({.runs = {{.kind = Kind::Rests, .count = 4, .meshes = {"rock_3", "rock_4"}}, {.kind = Kind::Moves, .count = 1, .meshes = {"fighter"}}}, .only_patterns = true, .lamps = true, .effects = true});
+    const bool jumps = picture.ends_with("-shift.png");
+    Options o = options_for(model, picture);
+    o.width = 1280, o.height = 720, o.frames = 8;
+    o.camera = "0,0,0,0,0";
+    o.settings = {{"upscaler", 0}, {"renderer", 2}, {"denoise", 0}, {"space", 1}, {"planet_azimuth", 200}, {"planet_elevation", -12}, {"sun_azimuth", 60}, {"sun_elevation", 30}, {"break", mistake}};
+    scene.say = [&](Stage& s, const SceneFrame& f) {
+        const glm::vec3 m = jumps && f.index >= 5 ? glm::vec3(4096, 0, 2048) : glm::vec3(0);
+        Effects& e = s.effects();
+        if (f.index == 0) {
+            e.stars = {.strength = 1, .to_planet = glm::normalize(glm::vec3(std::sin(glm::radians(200.0f)) * std::cos(glm::radians(-12.0f)), std::sin(glm::radians(-12.0f)), std::cos(glm::radians(200.0f)) * std::cos(glm::radians(-12.0f)))), .planet_degrees = 60};
+            s.spawn(0, s.mesh("rock_3"), placed({-30, 10, -90}, 40, 14), true);
+            s.spawn(1, s.mesh("fighter"), placed({12, -5, -40}, 200), true);
+            effect_add(e, {.look = Look::Flash, .place = {-18, 16, -80}, .light = {30, 14, 5}, .size = 6, .grows = 20, .life = 0.5f});
+            effect_add(e, {.look = Look::Smoke, .place = {30, 14, -90}, .light = {0.5f, 0.45f, 0.4f}, .size = 7, .grows = 6, .life = 3, .hides = 0.9f});
+        }
+        if (jumps && f.index == 5) s.shift(m);
+        effect_show(e, {.look = Look::Beam, .place = m + glm::vec3(-6, -8, -30), .other = m + glm::vec3(-30, 10, -90), .light = {2, 14, 5}, .size = 0.25f});
+        effect_show(e, {.look = Look::Streak, .place = m + glm::vec3(4, 8, -60), .other = m + glm::vec3(16, 12, -60), .light = {24, 14, 4}, .size = 0.35f});
+        effect_show(e, {.look = Look::Shield, .place = m + glm::vec3(12, -5, -40), .other = glm::normalize(glm::vec3(-1, 0.4f, 0.6f)), .light = {0.6f, 1.6f, 4}, .size = 11});
+        effect_show(e, {.look = Look::Dot, .place = m + glm::vec3(-14, -10, -50), .light = {4, 10, 30}, .size = 2});
+    };
+    if (jumps) scene.moved = [](uint64_t frame) { return frame >= 5 ? glm::vec3(4096, 0, 2048) : glm::vec3(0); };
+    expect(app_run(o, scene) == 0, "it runs");
+    return g_failures;
+}
+
 int only_patterns(const char* model, const std::string& folder)
 {
     std::vector<uint8_t> pictures[3];
@@ -262,6 +313,8 @@ int main(int argc, char** argv)
     if (argc < 4) return 2;
     if (std::string(argv[1]) == "shift") return travel(argv[2], argv[3], argc > 4 ? static_cast<float>(std::atof(argv[4])) : 0.0f);
     if (std::string(argv[1]) == "field") return field(argv[2], argv[3], argc > 4);
+    if (std::string(argv[1]) == "alike") return argc == 5 ? alike(argv[2], argv[3], std::atoi(argv[4])) : 2;
+    if (std::string(argv[1]) == "effects") return effects(argv[2], argv[3], argc > 4 ? static_cast<float>(std::atof(argv[4])) : 0.0f);
     if (std::string(argv[1]) == "same") return same_films(argv[2], argv[3]);
     return std::string(argv[1]) == "said" ? as_the_script(argv[2], argv[3]) : only_patterns(argv[2], argv[3]);
 }

@@ -12,6 +12,7 @@
 namespace {
 
 // Deliberate mistakes, for tests: the sun shines at night; sums of many frames go on although the hour has changed.
+constexpr int kBreakSunThroughPlanet = 1014;
 constexpr int kBreakSunAtNight = 118, kBreakSumsGoOn = 404;
 // Areas come closer by day as they do at dusk; a photograph of a night counts as a day.
 constexpr int kBreakAlwaysDusk = 672, kBreakNoDarkPhotograph = 673;
@@ -38,12 +39,19 @@ void surroundings_destroy(Gpu& gpu, Surroundings& sky)
     if (sky.day.layout) day_sky_destroy(gpu, sky.day);
 }
 
-bool in_day(const Surroundings& sky, const ModelSettings& settings) { return settings.time_of_day >= 0.0f && sky.photograph.empty(); }
+bool in_day(const Surroundings& sky, const ModelSettings& settings) { return settings.time_of_day >= 0.0f && !settings.space && sky.photograph.empty(); }
 
 // book-begin: surroundings
 std::optional<NightSky> night_wanted(const Surroundings& sky, const ModelSettings& settings)
 {
-    return settings.night && sky.photograph.empty() ? std::optional(night_sky_checked(settings.night_sky)) : std::nullopt;
+    return settings.night && !settings.space && sky.photograph.empty() ? std::optional(night_sky_checked(settings.night_sky)) : std::nullopt;
+}
+
+std::optional<SpaceSky> space_wanted(const Surroundings& sky, const ModelSettings& settings)
+{
+    if (!settings.space || !sky.photograph.empty()) return std::nullopt;
+    return space_sky_checked({.to_sun = direction_at(settings.sun_azimuth, settings.sun_elevation), .sun = settings.sun_strength,
+                              .to_planet = direction_at(settings.planet_azimuth, settings.planet_elevation), .planet_degrees = settings.planet_degrees, .stars = settings.star_light});
 }
 
 DaySettings day_wanted(const Surroundings& sky, const ModelSettings& settings, bool rains)
@@ -63,7 +71,7 @@ DaySettings day_wanted(const Surroundings& sky, const ModelSettings& settings, b
 bool surroundings_changed(const Surroundings& sky, const ModelSettings& settings, bool rains)
 {
     if (in_day(sky, settings)) return day_sky_changes(sky.day, day_wanted(sky, settings, rains));
-    return !sky.environment.buffer.buffer || night_wanted(sky, settings) != sky.made_night;
+    return !sky.environment.buffer.buffer || night_wanted(sky, settings) != sky.made_night || space_wanted(sky, settings) != sky.made_space;
 }
 
 bool surroundings_make(Gpu& gpu, Surroundings& sky, const ModelSettings& settings, bool rains, DayMade made_day)
@@ -76,16 +84,19 @@ bool surroundings_make(Gpu& gpu, Surroundings& sky, const ModelSettings& setting
         return day_sky_prepare(gpu, sky.day, day_wanted(sky, settings, rains), std::move(made_day));
     }
     const std::optional<NightSky> night = night_wanted(sky, settings);
+    const std::optional<SpaceSky> space = space_wanted(sky, settings);
     EnvironmentData data;
     Environment made;
     const bool ok = !sky.photograph.empty() ? environment_read(sky.photograph, data)
+                    : space                 ? environment_build_space(*space, data)
                     : night                 ? environment_build_night(*night, data)
                                             : environment_build_sky(data);
     if (!ok || !environment_upload(gpu, data, made)) return false;
     environment_destroy(gpu, sky.environment);
     sky.environment = made;
     sky.made_night = night;
-    sky.night_colours = night ? sky_colours(data) : SkyColours{};
+    sky.made_space = space;
+    sky.night_colours = night || space ? sky_colours(data) : SkyColours{};
     sky.brightness = std::log2(std::max(made.params.x / (4.0f * glm::pi<float>()), 1e-10f));
     return true;
 }
@@ -136,7 +147,7 @@ PathLight light_now(const Surroundings& sky, const ModelSettings& settings)
     // At night the moon stands where the sun would.
     const bool night = night_wanted(sky, settings) && settings.mistake != kBreakSunAtNight;
     const float radius = glm::radians(day ? std::max(settings.sun_size, kRealSunSize) : settings.sun_size) * 0.5f;
-    const glm::vec3 strong = day ? sky.moment.light : night ? moon_light(settings.moon) : glm::vec3(1.0f, 0.96f, 0.90f) * settings.sun_strength;
+    const glm::vec3 strong = day ? sky.moment.light : night ? moon_light(settings.moon) : sky.made_space ? glm::vec3(space_sun_hidden(*sky.made_space) && settings.mistake != kBreakSunThroughPlanet ? 0.0f : settings.sun_strength) : glm::vec3(1.0f, 0.96f, 0.90f) * settings.sun_strength;
     return {.to_sun = glm::vec4(to_light(sky, settings), std::tan(radius)), .sun_light = glm::vec4(strong, settings.sky)};
 }
 

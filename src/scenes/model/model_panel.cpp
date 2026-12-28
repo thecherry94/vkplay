@@ -241,6 +241,8 @@ std::optional<double> model_panel(ModelSettings& s, const PanelFacts& facts)
 
     if (!facts.photograph) day_part(s, facts, slider);
     const bool in_day = s.time_of_day >= 0.0f && !facts.photograph;
+    if (!facts.photograph) ImGui::Checkbox("space", &s.space);
+    if (s.space && !facts.photograph) slider(s.planet_degrees, "planet size", "%.0f deg"), slider(s.planet_azimuth, "planet azimuth", "%.0f deg"), slider(s.planet_elevation, "planet elevation", "%.0f deg");
     if (!facts.photograph && !in_day) ImGui::Checkbox("night", &s.night);
     if (facts.night || in_day) night_part(s, slider);
     slider(s.sun_azimuth, "sun azimuth", "%.0f deg");

@@ -9,6 +9,7 @@
 // The scene that --model shows is a Stage without any wish, so there is only one renderer.
 #pragma once
 
+#include "base/effects.h"
 #include "base/free_lamps.h"
 #include "base/scene.h"
 #include "scenes/model/things_script.h"
@@ -21,6 +22,7 @@ struct StageWish {
     std::vector<ThingsScript::Run> runs;    // room for what comes and goes; meshes by the names of objects in the file of SceneInit::model
     bool only_patterns = false;             // the objects of the file say what the meshes are called and look like, and are not there themselves
     bool lamps = false;                     // some will burn soon: their shaders are made at the start
+    bool effects = false;                   // shots, flashes, smoke, stars (base/effects.h)
 };
 
 class Stage : public Scene {
@@ -32,6 +34,7 @@ public:
     virtual bool move(uint32_t run, Handle thing, const glm::mat4& world) = 0;
     virtual bool remove(uint32_t run, Handle thing, bool now = false) = 0;
     virtual FreeLamps& lamps() = 0;
+    virtual Effects& effects() = 0;         // only drawn if the wish has them
     // The middle of the world has moved: everything there is, lamps too, stands `by` further on. Say it once between two frames, and give the same in SceneView::shifted; then nobody sees it.
     // Whole metres keep the most digits. Only with only_patterns, since nothing else of a file can be moved; false: it cannot be done here.
     virtual bool shift(glm::vec3 by) = 0;

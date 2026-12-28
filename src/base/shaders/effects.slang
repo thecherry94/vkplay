@@ -1,0 +1,170 @@
+// Shots, beams, flashes, smoke, shields and stars over the finished picture (base/effects.h). Each is two triangles that face the eye.
+
+// Must match ViewRays in base/gbuffer.h. Not imported from there, since that module brings its own images along.
+struct ViewRays {
+    float4 camera, right, down, forward;
+    uint4 size;
+    float4 ahead;
+};
+
+struct StoredEffect {
+    float4 place;               // from the camera; w: size
+    float4 other;               // w: the look
+    float4 light;               // a: hides
+};
+// Must match EffectsFrame in effects.cpp.
+struct EffectsFrame {
+    float4x4 to_screen;
+    ViewRays view, drawn;
+    float4 stars;               // x: strength, y: cosine of the planet's edge
+    float4 to_planet;
+    StoredEffect* list;
+    uint2 pad;
+};
+[[vk::binding(0, 0)]] Texture2D<float> depth;
+[[vk::binding(1, 0)]] ConstantBuffer<EffectsFrame, ScalarDataLayout> frame;
+
+static const uint DOT = 0, STREAK = 1, BEAM = 2, FLASH = 3, SMOKE = 4, SHIELD = 5, DISC = 6;    // Look
+
+struct Corner {
+    float4 position : SV_Position;
+    float2 at : AT;                             // -1 to 1 over the two triangles; along a line y runs from its head to its end
+    nointerpolation float4 light : LIGHT;
+    nointerpolation float4 more : MORE;         // x: the look, y: over how many metres it fades where something stands in it, z: length over width of a line
+    nointerpolation float3 towards : TOWARDS;
+    float ahead : AHEAD;                        // metres from the eye, along the viewing direction
+};
+
+static const float2 CORNERS[6] = {float2(-1, -1), float2(1, -1), float2(1, 1), float2(-1, -1), float2(1, 1), float2(-1, 1)};
+static const float LEAST = 0.8;                 // pixels: nothing is drawn with a smaller radius; it gets fainter instead, or it would flicker
+
+float pixel_at(float metres) { return 2 * length(frame.view.down.xyz) / float(frame.view.size.y) * metres; }
+
+[shader("vertex")]
+Corner vs_effects(uint vertex : SV_VertexID, uint number : SV_InstanceID)
+{
+    const StoredEffect e = frame.list[number];
+    const float2 at = CORNERS[vertex];
+    const uint look = uint(e.other.w);
+    const float3 ahead = frame.view.ahead.xyz;
+    Corner c;
+    c.at = at;
+    c.towards = e.other.xyz;
+    float3 place = e.place.xyz;
+    float light = 1, wide = e.place.w, stretched = 1;
+    if (look == STREAK || look == BEAM) {
+        // The part of it that is before the eye.
+        float3 head = place, end = e.other.xyz;
+        const float h = dot(head, ahead), t = dot(end, ahead), least = 0.3;
+        if (h < least && t > least) head = lerp(head, end, (least - h) / (t - h));
+        else if (t < least && h > least) end = lerp(end, head, (least - t) / (h - t));
+        const float3 along = end - head;
+        const float3 mid = at.y < 0 ? head : end;
+        const float r = max(wide, LEAST * pixel_at(max(dot(mid, ahead), 0)));
+        light = wide / r;
+        const float3 side = cross(along, mid);
+        const float s = length(side), l = length(along);
+        place = mid + (s > 1e-6 * l ? side / s : float3(0, 1, 0)) * at.x * r + (l > 1e-6 ? along / l : ahead) * at.y * r;
+        stretched = l / r;
+        wide = r;
+    } else {
+        const float metres = max(dot(place, ahead), 0), r = max(wide, LEAST * pixel_at(metres));
+        light = (wide / r) * (wide / r);
+        wide = r;
+        place += (normalize(frame.view.right.xyz) * at.x - normalize(frame.view.down.xyz) * at.y) * r;
+    }
+    c.ahead = dot(place, ahead);
+    c.position = mul(frame.to_screen, float4(place, 1));
+    if (c.ahead < 0.15) c.position = float4(2, 2, 0, 1);        // not into the eye
+    c.light = e.light * light;
+    c.more = float4(float(look), look == SMOKE ? 0.6 * wide : look == FLASH ? 0.3 * wide : 0.4, stretched, 0);
+    return c;
+}
+
+float hash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+
+// How far one sees here, along the viewing direction. The G-buffer is smaller than the picture.
+float open_until(float2 pixel)
+{
+    const uint2 there = min(uint2(pixel / float2(frame.view.size.xy) * float2(frame.drawn.size.xy)), frame.drawn.size.xy - 1);
+    const float d = depth.Load(int3(int2(there), 0));
+    return d > 0 ? frame.drawn.camera.w / d : 1e30;
+}
+
+[shader("fragment")]
+float4 fs_effects(Corner c) : SV_Target
+{
+    const uint look = uint(c.more.x);
+    const float r2 = dot(c.at, c.at);
+    float shown = 0;
+    float3 light = c.light.rgb;
+    float hides = c.light.a;
+    if (look == DOT) shown = exp(-5 * r2) * saturate(2 - 2 * r2);
+    else if (look == DISC) shown = smoothstep(1, 0.9, sqrt(r2));
+    else if (look == FLASH) {
+        const float halo = saturate(1 - r2);
+        shown = 0.18 * halo * halo + exp(-14 * r2);
+        light = lerp(light, float3(dot(light, 0.4)), 0.5 * exp(-20 * r2));      // its middle is nearly white
+    } else if (look == SMOKE) {
+        const float soft = saturate(1 - r2);
+        shown = soft * soft * (0.75 + 0.25 * sin(7 * c.at.x + 3 * c.at.y) * sin(6 * c.at.y - 2 * c.at.x));
+        hides *= shown;
+    } else if (look == SHIELD) {
+        if (r2 > 1) discard;
+        const float deep = sqrt(1 - r2);
+        const float3 n = normalize(frame.view.right.xyz) * c.at.x - normalize(frame.view.down.xyz) * c.at.y;
+        const float3 before = n - frame.view.ahead.xyz * deep, behind = n + frame.view.ahead.xyz * deep;
+        const float rim = pow(1 - deep, 3), hit = exp(-9 * (1 - dot(before, c.towards))) + 0.5 * exp(-9 * (1 - dot(behind, c.towards)));
+        const float2 cell = abs(frac(12 * c.at + float2(6 * c.at.y, 0)) - 0.5);
+        shown = 0.25 * rim + hit * (0.6 + 0.8 * smoothstep(0.40, 0.5, max(cell.x, cell.y)));
+    } else {                                                                    // along a line: round at its ends
+        const float reach = c.more.z + 2, y = (c.at.y * 0.5 + 0.5) * reach - 1;   // in widths from its head
+        const float beyond = max(max(-y, y - c.more.z), 0), across = c.at.x * c.at.x + beyond * beyond;
+        shown = exp(-5 * across) * saturate(2 - 2 * across);
+        if (look == STREAK) shown *= saturate(1 - y / max(c.more.z, 1e-3));
+        light = lerp(light, float3(dot(light, 0.4)), 0.6 * exp(-14 * across));
+    }
+    // Whatever stands before it hides it, and where it goes into something it fades out.
+    const float open = saturate((open_until(c.position.xy) - c.ahead) / c.more.y + (look == SMOKE || look == FLASH ? 0.5 : 1));
+    return look == SMOKE ? float4(light * shown, hides) * open : float4(light * shown * open, 0);
+}
+
+// ---- Stars -------------------------------------------------------------------------
+struct StarCorner {
+    float4 position : SV_Position;
+    float2 at : AT;
+    nointerpolation float3 light : LIGHT;
+};
+float chance(uint a, uint b)
+{
+    uint h = a * 0x9E3779B1u ^ b * 0x85EBCA77u;
+    h = (h ^ (h >> 15)) * 0xC2B2AE3Du;
+    h = (h ^ (h >> 13)) * 0x27D4EB2Fu;
+    return float((h ^ (h >> 16)) >> 8) / 16777216.0;
+}
+
+// book-begin: stars-seen
+// Points of light: as many pixels wide everywhere, however the picture is turned. For each step of brightness there are a few times as many fainter ones.
+[shader("vertex")]
+StarCorner vs_stars(uint vertex : SV_VertexID, uint number : SV_InstanceID)
+{
+    const float y = 1 - 2 * chance(number, 1), a = 6.2831853 * chance(number, 2), r = sqrt(max(1 - y * y, 0));
+    const float3 way = float3(r * cos(a), y, r * sin(a));
+    const float strong = 0.02 * min(40, pow(1 - chance(number, 3), -0.8));
+    const float3 colour = lerp(float3(1.0, 0.78, 0.58), float3(0.70, 0.83, 1.0), chance(number, 4));
+    const float wide = 1.3 + 0.7 * saturate(strong);        // pixels
+    StarCorner c;
+    c.at = CORNERS[vertex];
+    c.light = frame.stars.x * strong * colour;
+    c.position = mul(frame.to_screen, float4(way * 1e6, 1));
+    c.position.xy += c.at * wide * 2 / float2(frame.view.size.xy) * c.position.w;
+    if (dot(way, frame.to_planet.xyz) > frame.stars.y || dot(way, frame.view.ahead.xyz) < 0) c.position = float4(2, 2, 0, 1);
+    return c;
+}
+[shader("fragment")]
+float4 fs_stars(StarCorner c) : SV_Target
+{
+    if (open_until(c.position.xy) < 1e29) discard;
+    return float4(c.light * exp(-3 * dot(c.at, c.at)), 0);
+}
+// book-end: stars-seen
