@@ -13,3 +13,6 @@ moon   Embla    of=Goliath at=-810000,-32000,700000 radius=2400 ground=rock seed
 # The first place is where one begins.
 place  Kestrel  of=Aster   at=5417,2931,8669 file=kestrel
 place  Pellworm of=Pell    at=3091,850,-469 file=mine looks=0.80,0.10,0.45
+
+# Rings that take one from here to there in 25 seconds.
+lane   Kestrel Pellworm

@@ -15,6 +15,25 @@ void mend(Ship& ship, double share, double most) { ship.hull = std::max(ship.hul
 
 }   // namespace
 
+namespace {
+
+// No rock in a lane.
+void free_the_lanes(const System& system, size_t place, std::vector<Rock>& rocks)
+{
+    for (size_t i = 0; i < system.lanes.size(); ++i)
+        for (const bool back : {false, true}) {
+            const Track t = track_of(system, i, back);
+            if (t.from != place && t.to != place) continue;
+            std::erase_if(rocks, [&](const Rock& r) {
+                const glm::dvec3 off = r.place - (t.from == place ? t.begin : t.end);
+                const double along = glm::dot(off, t.ahead) * (t.from == place ? 1 : -1);
+                return along > -2500 && glm::length(off - glm::dot(off, t.ahead) * t.ahead) < kLaneFree + static_cast<double>(r.size);
+            });
+        }
+}
+
+}   // namespace
+
 RockGrid place_things(const System& system, size_t place, uint64_t seed)
 {
     const Place& p = system.places[place];
@@ -22,6 +41,7 @@ RockGrid place_things(const System& system, size_t place, uint64_t seed)
         const glm::dvec3 middle = p.place - kStation;
         std::vector<Rock> rocks = rocks_scatter(seed);
         for (Rock& rock : rocks) rock.place += middle;
+        free_the_lanes(system, place, rocks);
         RockGrid grid(std::move(rocks));
         grid.station = station_at(p.place, kStationLooks);
         return grid;
@@ -58,6 +78,7 @@ RockGrid place_things(const System& system, size_t place, uint64_t seed)
         if (std::ranges::any_of(rocks, [&](const Rock& o) { return glm::distance(o.place, rock.place) < static_cast<double>(o.size + rock.size) + kRockGap; })) continue;
         rocks.push_back(rock);
     }
+    free_the_lanes(system, place, rocks);
     RockGrid grid(std::move(rocks));
     if (p.shape) grid.station = station_at(p.place, p.looks, p.shape);
     return grid;
@@ -117,6 +138,47 @@ size_t next_goal(const Journey& j, bool again)
     return at == all.end() || at + 1 == all.end() ? all[0].second : (at + 1)->second;
 }
 
+namespace {
+
+// Nothing else happens so fast. The wingman hangs on; shots stay behind.
+void goes_along(Journey& j, Ship& me, const glm::dvec3& moved)        // moved: in this step
+{
+    World& world = j.fight.world;
+    me.boosts = false, me.heat = 0;
+    mend(me, kMendsUnderWay, kMendsUpTo);
+    if (Ship* wing = world_find(world, j.wingman)) {
+        const glm::dvec3 beside = me.place + me.facing * kBeside;
+        // It closes up within a second or two, and then sways a little.
+        wing->place = glm::distance(wing->place, beside) > 3000 ? beside : glm::mix(wing->place + moved, beside, 0.02);
+        wing->facing = glm::normalize(glm::slerp(wing->facing, me.facing, 0.04)), wing->speed = me.speed, wing->rest = {}, wing->throttle = 1;
+        mend(*wing, kMendsUnderWay, kMendsUpTo);
+    }
+    world.shots.clear(), world.missiles.clear(), world.flares.clear(), world.wrecks.clear();
+    ++world.step;
+}
+
+// book-begin: ride
+void ride_goes_on(Journey& j, Ship& me, const ShipInput& input, bool pressed, std::vector<Event>& events)
+{
+    const glm::dvec3 before = me.place;
+    const bool on = ride_step(j.ride, me, input);
+    goes_along(j, me, me.place - before);
+    const bool broken = j.ride.since >= j.ride.breaks_at;
+    if (on && !broken && !pressed) return;
+    const glm::dvec3 ahead = j.ride.track->ahead;
+    j.ride.track.reset();
+    me.speed = ahead * kLaneEntry, me.rest = {};
+    if (!broken) return void(j.said = on ? AmbushSays::LaneLeft : AmbushSays::LaneEnds);
+    // Raiders have broken a ring: everybody who flies here falls out, and a patrol is among them.
+    ambush_falls_out(j, true, events);
+    patrol_joins(j);
+    j.ambush.raiders = chance_share(j.chance) < 0.5 ? 5 : 6;
+    j.said = AmbushSays::LaneBroken;
+}
+// book-end: ride
+
+}   // namespace
+
 // book-begin: journey-step
 DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::vector<Event>& events)
 {
@@ -124,8 +186,9 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     Ship* me = world_find(world, j.fight.player);
     j.said = AmbushSays::Nothing;
     if (!me) return fight_step(j.fight, player, events), DriveSays::Nothing;
-    DriveSays says = pressed ? drive_pressed(j.drive, *me, j.system) : DriveSays::Nothing;
     const ShipInput input = input_cleaned(player);
+    if (j.ride.track) return ride_goes_on(j, *me, input, pressed, events), DriveSays::Nothing;
+    DriveSays says = pressed ? drive_pressed(j.drive, *me, j.system) : DriveSays::Nothing;
     bool flies = false;
     if (j.drive.state != Drive::State::Off)
         if (const DriveSays now = drive_step(j.drive, *me, input, j.system, j.fight.tuning, flies); now != DriveSays::Nothing) says = now;
@@ -148,23 +211,13 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     }
 
     if (flies) {
-        // Nothing else happens so fast. The wingman hangs on; shots stay behind.
-        me->boosts = false, me->heat = 0;
-        mend(*me, kMendsUnderWay, kMendsUpTo);
-        if (Ship* wing = world_find(world, j.wingman)) {
-            const glm::dvec3 beside = me->place + me->facing * kBeside;
-            // It closes up within a second or two, and then sways a little.
-            wing->place = glm::distance(wing->place, beside) > 3000 ? beside : glm::mix(wing->place + me->speed * kStep, beside, 0.02);
-            wing->facing = glm::normalize(glm::slerp(wing->facing, me->facing, 0.04)), wing->speed = me->speed, wing->rest = {}, wing->throttle = 1;
-            mend(*wing, kMendsUnderWay, kMendsUpTo);
-        }
+            goes_along(j, *me, me->speed * kStep);
         if (j.said == AmbushSays::Nothing) j.said = ambush_in_flight(j, events);
-        world.shots.clear(), world.missiles.clear(), world.flares.clear(), world.wrecks.clear();
-        ++world.step;
         return says;
     }
 
     const size_t so_far = events.size();
+    const glm::dvec3 before = me->place;
     fight_step(j.fight, tumble_step(j.ambush.tumble, *me, input), events);
     if (j.said == AmbushSays::Nothing) j.said = ambush_in_fight(j, events);
     if (j.said == AmbushSays::Nothing) j.said = signs_step(j, events);
@@ -180,6 +233,16 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
         ship.missiles = static_cast<uint32_t>(n.missiles), ship.flares = static_cast<uint32_t>(n.flares);
     }
     if (!world_find(world, j.wingman)) j.wingman = 0;
+    // Into the first ring of a lane.
+    if (me && j.drive.state != Drive::State::On && tumble_answers(j.ambush.tumble) >= 1)
+        if (const auto track = lane_entered(j.system, before, me->place)) {
+            const bool may_break = j.caught > 0 && !j.broken_last && (j.caught >= 1 || chance_share(j.chance) < 0.4);
+            ambush_new_trip(j), j.ambush.caught_at = 1e9;
+            const std::optional<size_t> goal = track->to;
+            j.drive = {}, j.drive.goal = goal, j.main_goal = track->to;
+            j.ride = {.track = track, .breaks_at = may_break ? chance_in(j.chance, 0.36, 0.60) * kLaneTakes : 1e9, .which = chance_next(j.chance)};
+            j.broken_last = may_break, j.said = AmbushSays::LaneTakes;
+        }
     return says;
 }
 // book-end: journey-step

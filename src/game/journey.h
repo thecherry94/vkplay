@@ -6,6 +6,7 @@
 #include "game/fight.h"
 #include "game/signs.h"
 #include "game/sim/drive.h"
+#include "game/sim/lane.h"
 #include "game/sim/system.h"
 
 #include <optional>
@@ -18,6 +19,8 @@ struct Journey {
     std::optional<size_t> here;         // the place whose things stand in fight.grid
     size_t last_station = 0;            // where one begins again
     Ambush ambush;
+    Ride ride;                          // in a lane
+    bool broken_last = false;           // the last lane was broken: the next one is not
     double caught = 0.33;               // on how many trips; 1: on each
     size_t fixed = 0;                   // so many of system.places are in its file. Behind them come those that are there for a while: signs, and where one has fallen out of fast flight. Their numbers stay, and
                                         // whoever is done with one says `gone`
@@ -46,6 +49,7 @@ void ambush_falls_out(Journey& journey, bool torn, std::vector<Event>& events);
 AmbushSays ambush_in_flight(Journey& journey, std::vector<Event>& events);
 AmbushSays ambush_in_fight(Journey& journey, std::vector<Event>& events);
 void signs_new_trip(Journey& journey);          // signs.cpp
+void patrol_joins(Journey& journey);            // two of ours, where a lane has been broken
 AmbushSays signs_step(Journey& journey, std::vector<Event>& events);
 // The goal somebody means who presses the key: the place or signal closest to his nose; if that is his goal already, the one after it. again: he has just pressed it, and wants the next one.
 size_t next_goal(const Journey& journey, bool again);

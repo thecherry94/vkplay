@@ -47,6 +47,20 @@ std::string line_read(std::string_view line, System& s)
     line = line.substr(0, line.find('#'));
     const std::string_view kind = word(line);
     if (kind.empty()) return {};
+    if (kind == "lane") {
+        size_t ends[2] = {};
+        for (size_t& end : ends) {
+            const std::string_view name = word(line);
+            const auto found = std::ranges::find(s.places, name, &Place::name);
+            if (found == s.places.end()) return std::format("there is no place '{}' yet", name);
+            end = static_cast<size_t>(found - s.places.begin());
+        }
+        if (!word(line).empty() || ends[0] == ends[1]) return "a lane has two ends, and nothing else";
+        if (s.lanes.size() >= kMost) return "too many of them";
+        if (const auto body = in_the_way(s, s.places[ends[0]].place, s.places[ends[1]].place, 1.05)) return std::format("{} stands in its way", s.bodies[*body].name);
+        s.lanes.push_back({ends[0], ends[1]});
+        return {};
+    }
     const bool sun = kind == "sun", place = kind == "place";
     if (!sun && !place && kind != "planet" && kind != "moon") return std::format("what is '{}'?", kind);
     if (sun != s.bodies.empty()) return "the sun comes first, and there is one";

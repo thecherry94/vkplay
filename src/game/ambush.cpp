@@ -33,6 +33,17 @@ void raiders_come(Journey& j, std::vector<Event>& events)
 
 }   // namespace
 
+void patrol_joins(Journey& j)
+{
+    const Ship me = *world_find(j.fight.world, j.fight.player);
+    for (const double side : {-1.0, 1.0}) {
+        const glm::dvec3 at = me.place + me.facing * glm::dvec3(260 * side, 60, 180);
+        Ship& ship = world_add(j.fight.world, j.fight.tuning, ShipKind::Fighter, kOurs, at, me.facing);
+        ship.speed = 0.7 * me.speed, ship.throttle = 1;
+        fight_joins(j.fight, ship.id, j.fight.tuning.pilot.friend_skill, j.fight.player);
+    }
+}
+
 void ambush_new_trip(Journey& j)
 {
     Ambush& a = j.ambush;

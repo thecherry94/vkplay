@@ -1,0 +1,127 @@
+// The fast lane: a ride from ring to ring, by a hand, both ways; leaving it; and raiders who break it.
+#include "check.h"
+#include "game/journey.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace {
+
+Tuning g_tuning;
+System g_system;
+
+void ways()
+{
+    CHECK(g_system.lanes.size() == 1, "one lane so far");
+    for (const bool back : {false, true}) {
+        const Track t = track_of(g_system, 0, back);
+        CHECK(lane_way(t, 0) == 0 && std::abs(lane_way(t, kLaneTakes) - t.length) < 1 && std::abs(lane_way(t, kLaneTakes / 2) - t.length / 2) < 1, "from end to end");
+        double fastest = 0;
+        for (double s = 0; s < kLaneTakes; s += 0.01) {
+            const double measured = (lane_way(t, s + 1e-4) - lane_way(t, s)) / 1e-4;
+            fastest = std::max(fastest, measured);
+            CHECK(measured > 0 && std::abs(measured / lane_speed(t, s) - 1) < 2e-2, "at %f s it is %f m/s and says %f", s, measured, lane_speed(t, s));
+        }
+        CHECK(std::abs(lane_speed(t, 0) - kLaneEntry) < 1e-6 && std::abs(lane_speed(t, kLaneTakes) - kLaneEntry) < 1e-6, "slow at both ends");
+        std::printf("%.0f km in %.0f s, at most %.0f km/s\n", t.length / 1000, kLaneTakes, fastest / 1000);
+        const Track other = track_of(g_system, 0, !back);
+        CHECK(std::abs(glm::distance(t.begin, other.end) - kTracksApart) < 1 && t.from == other.to, "two tracks side by side");
+        // Nothing lies in them, and the places are not in their way.
+        for (const size_t place : {t.from, t.to}) {
+            const RockGrid grid = place_things(g_system, place, 1);
+            const glm::dvec3 from = place == t.from ? t.begin - t.ahead * 2000.0 : t.end + t.ahead * 2000.0, to = place == t.from ? t.ahead : -t.ahead;
+            CHECK(ray_to_rock(grid, from, to, 14000, 90) >= 14000, "something lies in the lane at place %zu", place);
+        }
+    }
+    const Track t = track_of(g_system, 0, false);
+    const glm::dvec3 up = glm::normalize(glm::cross(t.ahead, glm::dvec3(1, 0, 0)));
+    const auto enters = [&](double aside, double from, double to) { return lane_entered(g_system, t.begin + t.ahead * from + up * aside, t.begin + t.ahead * to + up * aside).has_value(); };
+    CHECK(enters(0, -1, 1) && enters(50, -1, 1) && !enters(120, -1, 1) && !enters(0, 1, -1) && !enters(0, 5, 8), "only through the first ring, and forwards");
+}
+
+enum class Does { Rides, Leaves, Breaks };
+void ride(Does does, bool back)
+{
+    Journey j = journey_begin(5, g_system, g_tuning, false, back ? 1 : 0);
+    j.caught = does == Does::Breaks ? 1 : 0;
+    const Track t = track_of(g_system, 0, back);
+    std::vector<Event> events;
+    Ship& me = *world_find(j.fight.world, j.fight.player);
+    me.place = t.begin - t.ahead * 700.0 + glm::dvec3(0, 25, 0), me.facing = glm::quatLookAt(t.ahead, glm::dvec3(0, 1, 0)), me.speed = t.ahead * 150.0;
+    bool in = false, over = false;
+    double seconds = 0, wing = 0;
+    for (int step = 0; step < 120 * 60 && !over; ++step) {
+        if (const auto wants = journey_wants(j); wants != j.here) journey_at(j, wants, wants ? place_things(j.system, *wants, 1) : RockGrid{});
+        ShipInput input;
+        input.thrust.z = 1, input.turn = {0.2f, 0.5f, 0};
+        if (!in) input.turn = {};
+        events.clear();
+        (void)journey_step(j, input, does == Does::Leaves && seconds > 8, events);
+        if (in) seconds += kStep;
+        const Ship* s = world_find(j.fight.world, j.fight.player);
+        CHECK(s != nullptr, "the ship");
+        if (!s) return;
+        if (j.said == AmbushSays::LaneTakes) in = true;
+        if (in && j.ride.track && seconds > 3) {
+            if (const Ship* w = world_find(j.fight.world, j.wingman)) wing = std::max(wing, glm::distance(w->place, s->place));
+            const glm::dvec3 off = s->place - t.begin;
+            CHECK(glm::length(off - glm::dot(off, t.ahead) * t.ahead) < kRingRadius - 20, "through the wall of the lane");
+        }
+        if (j.said == AmbushSays::LaneEnds) {
+            over = true;
+            CHECK(does == Does::Rides && std::abs(seconds - kLaneTakes) < 0.1 && glm::distance(s->place, t.end) < 100 && std::abs(glm::length(s->speed) - kLaneEntry) < 1, "it ends at the other end");
+            CHECK(j.main_goal == t.to, "and there one wanted to go");
+        }
+        if (j.said == AmbushSays::LaneLeft) {
+            over = true;
+            CHECK(does == Does::Leaves && seconds < 9, "left by the key");
+        }
+        if (j.said == AmbushSays::LaneBroken) {
+            over = true;
+            CHECK(does == Does::Breaks && seconds > 8 && seconds < 16, "broken after %f s", seconds);
+            CHECK(std::ranges::count(j.fight.world.ships, kOurs, &Ship::side) == 4, "a patrol is there");
+            for (int i = 0; i < 120 * 4; ++i) (void)journey_step(j, {}, false, events);
+            CHECK(std::ranges::count(j.fight.world.ships, kTheirs, &Ship::side) >= 3, "and so are they");
+        }
+    }
+    CHECK(in && over && wing < 80, "a ride: in %d, over %d, the wingman %f m away", in, over, wing);
+}
+
+// Those fights, a middling pilot in the player's place.
+void fights()
+{
+    int won = 0, runs = 0;
+    double seconds = 0;
+    constexpr int kFights = 40;
+    for (uint64_t seed = 1; seed <= kFights; ++seed) {
+        Journey j = journey_begin(seed, g_system, g_tuning, true);
+        ambush_new_trip(j);
+        for (Ship& s : j.fight.world.ships) s.place += glm::dvec3(3e7, 1e7, 0);
+        std::vector<Event> events;
+        ambush_falls_out(j, true, events), patrol_joins(j), j.ambush.raiders = seed % 2 ? 5 : 6;
+        journey_at(j, j.system.places.size() - 1, place_things(j.system, j.system.places.size() - 1, seed));
+        bool over = false;
+        for (int step = 0; step < 120 * 240 && !over; ++step, seconds += kStep) {
+            events.clear();
+            (void)journey_step(j, {}, false, events);
+            const bool alive = world_find(j.fight.world, j.fight.player) != nullptr;
+            over = !alive || j.said == AmbushSays::Clear, won += over && alive;
+        }
+        runs += !over;
+    }
+    std::printf("with a patrol: %d of %d fights are won, %d go on after four minutes, %.0f s on average\n", won, kFights, runs, seconds / kFights);
+    CHECK(won > 0.45 * kFights && won < kFights && runs < 0.25 * kFights, "too hard, too easy, or endless");
+}
+
+}   // namespace
+
+int main()
+{
+    if (const std::string problem = tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", g_tuning); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
+    if (const std::string problem = hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", g_tuning.hulls); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
+    if (const std::string problem = system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
+    ways();
+    for (const bool back : {false, true}) ride(Does::Rides, back), ride(Does::Leaves, back), ride(Does::Breaks, back);
+    fights();
+    return all_checked("lane");
+}

@@ -9,7 +9,8 @@
 #include <vector>
 
 // What a journey has to say besides its drive, for eyes and ears.
-enum class AmbushSays : uint8_t { Nothing, Hunted, Pulls, GotAway, TornOut, DroppedOut, Clear, Wreck, Call, Trap, Salvaged, Thanks, TooLate };        // the last six: signs.h
+enum class AmbushSays : uint8_t { Nothing, Hunted, Pulls, GotAway, TornOut, DroppedOut, Clear, Wreck, Call, Trap, Salvaged, Thanks, TooLate,         // signs.h
+                                  LaneTakes, LaneEnds, LaneLeft, LaneBroken };                       // sim/lane.h
 
 struct Ambush {
     enum class State : uint8_t { None, Hunted, Pulls, Fight } state = State::None;
