@@ -10,7 +10,7 @@
 
 namespace {
 
-constexpr uint32_t kStarCount = 6000;
+constexpr uint32_t kStarCount = 26000;
 constexpr uint32_t kDepth = 0, kFrame = 1;      // bindings in shaders/effects.slang
 
 // Must match EffectsFrame there.
@@ -29,6 +29,7 @@ struct StoredEffect {
     glm::vec4 light;            // a: hides
 };
 
+bool is_line(Look look) { return look == Look::Streak || look == Look::Beam || look == Look::Flame; }
 bool usable(glm::vec3 v) { return glm::dot(v, v) < 1e20f; }     // not for NaN either
 
 }   // namespace
@@ -56,7 +57,7 @@ void effects_shift(Effects& e, glm::vec3 by)
     for (Effects::Living& l : e.living) l.birth.place += by;
     for (EffectNow& n : e.now) {
         n.place += by;
-        if (n.look == Look::Streak || n.look == Look::Beam) n.other += by;
+        if (is_line(n.look)) n.other += by;
     }
 }
 
@@ -95,7 +96,7 @@ std::vector<EffectNow> effects_in_sight(const Effects& e, glm::vec3 eye, glm::ve
     };
     std::vector<Seen> seen;
     const auto look_at = [&](const EffectNow& n) {
-        const bool line = n.look == Look::Streak || n.look == Look::Beam;
+        const bool line = is_line(n.look);
         const float a = glm::dot(n.place - eye, ahead), b = line ? glm::dot(n.other - eye, ahead) : a;
         if (std::max(a, b) + n.size > 0 && (glm::dot(n.light, n.light) > 0 || n.hides > 0)) seen.push_back({0.5f * (a + b), n});
     };
@@ -149,7 +150,7 @@ void effects_draw(Gpu& gpu, Effects& e, VkCommandBuffer cmd, uint32_t slot, GpuT
     std::vector<StoredEffect> stored;
     stored.reserve(seen.size());
     for (const EffectNow& n : seen) {
-        const bool direction = n.look == Look::Shield;
+        const bool direction = n.look == Look::Shield || n.look == Look::Glare || n.look == Look::Ghost;
         stored.push_back({glm::vec4(n.place - eye, n.size), glm::vec4(direction ? n.other : n.other - eye, static_cast<float>(n.look)), glm::vec4(n.light, n.hides)});
     }
     const EffectsFrame frame = {.to_screen = to_screen, .view = output, .drawn = drawn,

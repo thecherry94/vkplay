@@ -34,7 +34,7 @@ glm::dvec3 on_plate(const EnvironmentData& e, glm::vec3 up)
 
 int main()
 {
-    SpaceSky sky = {.to_sun = glm::normalize(glm::vec3(0.3f, 0.8f, 0.5f)), .sun = 4, .to_planet = glm::normalize(glm::vec3(0.2f, -0.6f, -0.7f)), .planet_degrees = 60, .stars = 0};
+    SpaceSky sky = {.to_sun = glm::normalize(glm::vec3(0.3f, 0.8f, 0.5f)), .sun = 4, .to_planet = glm::normalize(glm::vec3(0.2f, -0.6f, -0.7f)), .planet_degrees = 60, .stars = 0, .nebulae = 0};
     EnvironmentData e;
     expect(environment_build_space(sky, e) && e.size.x == 2048, "it is made");
     // Its mean light over its disc, seen from here, tells what a plate must get: the picture may lose nothing.

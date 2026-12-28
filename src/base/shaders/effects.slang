@@ -24,7 +24,7 @@ struct EffectsFrame {
 [[vk::binding(0, 0)]] Texture2D<float> depth;
 [[vk::binding(1, 0)]] ConstantBuffer<EffectsFrame, ScalarDataLayout> frame;
 
-static const uint DOT = 0, STREAK = 1, BEAM = 2, FLASH = 3, SMOKE = 4, SHIELD = 5, DISC = 6;    // Look
+static const uint DOT = 0, STREAK = 1, BEAM = 2, FLASH = 3, SMOKE = 4, SHIELD = 5, DISC = 6, FLAME = 7, GLARE = 8, GHOST = 9;    // Look
 
 struct Corner {
     float4 position : SV_Position;
@@ -41,6 +41,30 @@ static const float LEAST = 0.8;                 // pixels: nothing is drawn with
 
 float pixel_at(float metres) { return 2 * length(frame.view.down.xyz) / float(frame.view.size.y) * metres; }
 
+// How far one sees here, along the viewing direction. The G-buffer is smaller than the picture.
+float open_until(float2 pixel)
+{
+    const uint2 there = min(uint2(pixel / float2(frame.view.size.xy) * float2(frame.drawn.size.xy)), frame.drawn.size.xy - 1);
+    const float d = depth.Load(int3(int2(there), 0));
+    return d > 0 ? frame.drawn.camera.w / d : 1e30;
+}
+
+// book-begin: glare-seen
+// How much of a round light one sees: sixteen looks at the depth, spread over its disc. Outside of the picture nobody knows; there it is as good as gone when it is far out.
+float share_seen(float4 middle, float metres, float radius)
+{
+    const float2 size = float2(frame.view.size.xy), at = (middle.xy / middle.w * 0.5 + 0.5) * size;
+    const float wide = max(radius / max(pixel_at(metres), 1e-9), 1.5);
+    float seen = 0;
+    for (uint i = 0; i < 16; ++i) {
+        const float a = 2.3999632 * float(i), r = wide * sqrt((float(i) + 0.5) / 16);
+        const float2 p = at + r * float2(cos(a), sin(a));
+        if (all(p >= 0) && all(p < size)) seen += open_until(p) > 0.98 * metres - radius ? 1.0 / 16 : 0;
+    }
+    return seen;
+}
+// book-end: glare-seen
+
 [shader("vertex")]
 Corner vs_effects(uint vertex : SV_VertexID, uint number : SV_InstanceID)
 {
@@ -53,7 +77,21 @@ Corner vs_effects(uint vertex : SV_VertexID, uint number : SV_InstanceID)
     c.towards = e.other.xyz;
     float3 place = e.place.xyz;
     float light = 1, wide = e.place.w, stretched = 1;
-    if (look == STREAK || look == BEAM) {
+    if (look == GLARE || look == GHOST) {
+        const float metres = dot(place, ahead);
+        const float4 middle = mul(frame.to_screen, float4(place, 1));
+        const float seen = metres > 0.15 ? share_seen(middle, metres, e.other.x) : 0;
+        const float2 where = middle.xy / max(middle.w, 1e-6) * (look == GHOST ? e.other.y : 1);
+        const float aspect = float(frame.view.size.y) / float(frame.view.size.x);
+        const float2 half = look == GLARE ? float2(max(5 * wide * aspect, wide * aspect), wide) : float2(wide * aspect, wide);
+        c.position = seen > 0 ? float4(where + at * 2 * half, 0.5, 1) : float4(2, 2, 0, 1);
+        c.at = look == GLARE ? at * float2(5, 1) : at;
+        c.ahead = 0;
+        c.light = e.light * seen;
+        c.more = float4(float(look), 1, 1, 0);
+        return c;
+    }
+    if (look == STREAK || look == BEAM || look == FLAME) {
         // The part of it that is before the eye.
         float3 head = place, end = e.other.xyz;
         const float h = dot(head, ahead), t = dot(end, ahead), least = 2.5;
@@ -83,16 +121,6 @@ Corner vs_effects(uint vertex : SV_VertexID, uint number : SV_InstanceID)
     return c;
 }
 
-float hash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
-
-// How far one sees here, along the viewing direction. The G-buffer is smaller than the picture.
-float open_until(float2 pixel)
-{
-    const uint2 there = min(uint2(pixel / float2(frame.view.size.xy) * float2(frame.drawn.size.xy)), frame.drawn.size.xy - 1);
-    const float d = depth.Load(int3(int2(there), 0));
-    return d > 0 ? frame.drawn.camera.w / d : 1e30;
-}
-
 [shader("fragment")]
 float4 fs_effects(Corner c) : SV_Target
 {
@@ -100,6 +128,17 @@ float4 fs_effects(Corner c) : SV_Target
     const float r2 = dot(c.at, c.at);
     float shown = 0;
     float3 light = c.light.rgb;
+    if (look == GLARE) {
+        const float r = sqrt(r2), a = atan2(c.at.y, c.at.x);
+        const float halo = 0.030 * pow(saturate(1 - r), 3) / (r + 0.03);
+        const float rays = pow(abs(cos(3 * a + 0.4)), 60) * pow(saturate(1 - r), 4) * 0.10 / (r + 0.08);
+        const float across = exp(-abs(c.at.y) * 170) * pow(saturate(1 - abs(c.at.x) / 5), 5) * 0.35;
+        return float4(light * (halo + rays) + light * across * float3(0.45, 0.7, 1.35), 0);
+    }
+    if (look == GHOST) {
+        const float r = sqrt(r2);
+        return float4(light * (0.35 * smoothstep(1, 0.96, r) + 0.65 * smoothstep(0.80, 0.97, r) * smoothstep(1, 0.97, r)), 0);
+    }
     float hides = c.light.a;
     if (look == DOT) shown = exp(-5 * r2) * saturate(2 - 2 * r2);
     else if (look == DISC) shown = smoothstep(1, 0.9, sqrt(r2));
@@ -123,6 +162,13 @@ float4 fs_effects(Corner c) : SV_Target
         const float reach = c.more.z + 2, y = (c.at.y * 0.5 + 0.5) * reach - 1;   // in widths from its head
         const float beyond = max(max(-y, y - c.more.z), 0), across = c.at.x * c.at.x + beyond * beyond;
         shown = exp(-5 * across) * saturate(2 - 2 * across);
+        if (look == FLAME) {
+            // Gas that shoots out faster than sound is squeezed and widens again, in even steps: that makes the knots.
+            const float left = saturate(1 - y / max(c.more.z, 1e-3)), thin = lerp(0.35, 1, left);
+            const float body = exp(-4 * across / (thin * thin)), core = exp(-22 * across / (thin * thin));
+            const float knots = 1 + 0.9 * pow(0.5 + 0.5 * cos(3.4 * y), 4) * exp(-0.35 * max(y, 0));
+            return float4((light * body * left * left + float3(dot(light, 0.5)) * core * knots * left) * saturate((open_until(c.position.xy) - c.ahead) / 0.5 + 1), 0);
+        }
         if (look == STREAK) shown *= saturate(1 - y / max(c.more.z, 1e-3));
         light = lerp(light, float3(dot(light, 0.4)), 0.6 * exp(-14 * across));
     }
@@ -151,8 +197,14 @@ float chance(uint a, uint b)
 StarCorner vs_stars(uint vertex : SV_VertexID, uint number : SV_InstanceID)
 {
     const float y = 1 - 2 * chance(number, 1), a = 6.2831853 * chance(number, 2), r = sqrt(max(1 - y * y, 0));
-    const float3 way = float3(r * cos(a), y, r * sin(a));
-    const float strong = 0.02 * min(40, pow(1 - chance(number, 3), -0.8));
+    float3 way = float3(r * cos(a), y, r * sin(a));
+    // Two of three belong to our own galaxy, seen from the inside: they are drawn towards its plane, and in places crowd together.
+    const float3 pole = normalize(float3(0.35, 0.80, -0.48));
+    if (number % 3 != 0) {
+        const float off = dot(way, pole), closer = off * (0.12 + 0.5 * chance(number, 5) * chance(number, 6));
+        way = normalize(way + pole * (closer - off));
+    }
+    const float strong = 0.014 * min(60, pow(1 - chance(number, 3), -0.8)) * (number % 3 != 0 ? 0.55 : 1);
     const float3 colour = lerp(float3(1.0, 0.78, 0.58), float3(0.70, 0.83, 1.0), chance(number, 4));
     const float wide = 1.3 + 0.7 * saturate(strong);        // pixels
     StarCorner c;

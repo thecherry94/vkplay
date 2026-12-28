@@ -39,7 +39,7 @@ public:
         // What --set may still change.
         for (const auto& [name, value] : std::initializer_list<std::pair<const char*, float>>{
                  {"renderer", 2}, {"upscaler", 3}, {"render_lines", 540}, {"space", 1}, {"sun_azimuth", kSunAzimuth}, {"sun_elevation", kSunElevation}, {"sun_strength", kSpaceSun}, {"sun_size", 0.5f},
-                 {"planet_azimuth", kPlanetAzimuth}, {"planet_elevation", kPlanetElevation}, {"planet_degrees", kPlanetDegrees}, {"star_light", 2.5f}, {"auto_exposure", 0}, {"exposure", 0.6f}, {"shine_spread", 1}, {"view_rays", 1}}) {
+                 {"planet_azimuth", kPlanetAzimuth}, {"planet_elevation", kPlanetElevation}, {"planet_degrees", kPlanetDegrees}, {"star_light", 2.5f}, {"nebulae", 0.5f}, {"bloom", 0.07f}, {"bloom_width", 0.86f}, {"auto_exposure", 0}, {"exposure", 0.6f}, {"shine_spread", 1}, {"view_rays", 1}}) {
             if (!stage_->set(name, value)) log_error("the renderer has no setting '{}'", name);
         }
     }
@@ -238,8 +238,10 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     // The sun's disc, as far away as makes no difference.
     const vec3 to_sun = direction_at(kSunAzimuth, kSunElevation);
     effect_show(stage_->effects(), {.look = Look::Disc, .place = view.position + 1e6f * to_sun, .light = vec3(900), .size = 1e6f * 0.0062f});
-    effect_show(stage_->effects(), {.look = Look::Dot, .place = view.position + 1e6f * to_sun, .light = vec3(5, 4.7f, 4.2f), .size = 1e6f * 0.022f});
-    effect_show(stage_->effects(), {.look = Look::Dot, .place = view.position + 1e6f * to_sun, .light = vec3(0.16f, 0.14f, 0.11f), .size = 1e6f * 0.16f});
+    const vec3 sun = view.position + 1e6f * to_sun;
+    effect_show(stage_->effects(), {.look = Look::Glare, .place = sun, .other = {1e6f * 0.0062f, 0, 0}, .light = vec3(1.5f, 1.4f, 1.25f), .size = 0.5f});
+    constexpr struct { float where, size; vec3 light; } kGhosts[] = {{-0.35f, 0.045f, {0.10f, 0.16f, 0.20f}}, {-0.62f, 0.10f, {0.05f, 0.09f, 0.06f}}, {0.42f, 0.03f, {0.20f, 0.12f, 0.06f}}, {-1.15f, 0.17f, {0.035f, 0.03f, 0.06f}}, {0.7f, 0.02f, {0.12f, 0.16f, 0.22f}}};
+    for (const auto& g : kGhosts) effect_show(stage_->effects(), {.look = Look::Ghost, .place = sun, .other = {1e6f * 0.0062f, g.where, 0}, .light = 0.16f * g.light, .size = g.size});
 
     choose_target(controls, me);
     fill_facts(controls, me, view, passed);

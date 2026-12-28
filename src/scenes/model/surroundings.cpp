@@ -36,6 +36,7 @@ bool surroundings_create(Gpu& gpu, Surroundings& sky, const ModelSettings& setti
 void surroundings_destroy(Gpu& gpu, Surroundings& sky)
 {
     environment_destroy(gpu, sky.environment);
+    buffer_destroy(gpu, sky.space_eyes);
     if (sky.day.layout) day_sky_destroy(gpu, sky.day);
 }
 
@@ -51,7 +52,7 @@ std::optional<SpaceSky> space_wanted(const Surroundings& sky, const ModelSetting
 {
     if (!settings.space || !sky.photograph.empty()) return std::nullopt;
     return space_sky_checked({.to_sun = direction_at(settings.sun_azimuth, settings.sun_elevation), .sun = settings.sun_strength,
-                              .to_planet = direction_at(settings.planet_azimuth, settings.planet_elevation), .planet_degrees = settings.planet_degrees, .stars = settings.star_light});
+                              .to_planet = direction_at(settings.planet_azimuth, settings.planet_elevation), .planet_degrees = settings.planet_degrees, .stars = settings.star_light, .ring = settings.planet_ring, .nebulae = settings.nebulae});
 }
 
 DaySettings day_wanted(const Surroundings& sky, const ModelSettings& settings, bool rains)
@@ -91,8 +92,11 @@ bool surroundings_make(Gpu& gpu, Surroundings& sky, const ModelSettings& setting
                     : space                 ? environment_build_space(*space, data)
                     : night                 ? environment_build_night(*night, data)
                                             : environment_build_sky(data);
-    if (!ok || !environment_upload(gpu, data, made)) return false;
+    GpuBuffer eyes;
+    if (!ok || (space && !space_eyes_upload(gpu, *space, 0.0012f, data, eyes)) || !environment_upload(gpu, data, made)) return false;
     environment_destroy(gpu, sky.environment);
+    buffer_destroy(gpu, sky.space_eyes);
+    sky.space_eyes = eyes;
     sky.environment = made;
     sky.made_night = night;
     sky.made_space = space;

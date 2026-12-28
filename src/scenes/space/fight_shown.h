@@ -6,6 +6,7 @@
 #include "game/fight.h"
 #include "scenes/model/stage.h"
 
+#include <deque>
 #include <map>
 #include <set>
 #include <vector>
@@ -50,6 +51,7 @@ private:
         glm::dvec3 at;
         glm::vec3 light;
         float left, life, radius;
+        float glare = 1;            // 0: too weak for the lens to show rays
     };
     struct Late {                   // what bursts a little after the rest
         glm::dvec3 at, speed;
@@ -68,6 +70,18 @@ private:
     std::vector<Struck> struck_;
     std::vector<Burst> bursts_;
     std::vector<Late> late_;
+    struct Trail {
+        struct Point {
+            glm::dvec3 at;
+            glm::quat facing;
+            double when;
+            float work;
+        };
+        std::deque<Point> at;           // the newest first
+        float wait = 0;
+    };
+    std::map<uint32_t, Trail> trails_;
+    double trail_time_ = 0;
     std::map<uint32_t, float> smoke_;   // of whoever trails some: seconds until the next puff
     std::map<uint32_t, Handle> engines_;
     std::map<uint32_t, float> guns_;    // seconds until the sound of a gun is heard again

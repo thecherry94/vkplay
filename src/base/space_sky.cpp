@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace {
 
@@ -66,18 +67,33 @@ SpaceSky space_sky_checked(const SpaceSky& wanted)
     // Written so that NaN gives the first value.
     const auto within = [](float x, float most) { return x > 0 ? std::min(x, most) : 0.0f; };
     const auto unit = [](vec3 d, vec3 otherwise) { const float l = glm::length(d); return l > 1e-6f && l < 1e6f ? d / l : otherwise; };
-    return {unit(wanted.to_sun, {0, 1, 0}), within(wanted.sun, 1000), unit(wanted.to_planet, {0, -1, 0}), within(wanted.planet_degrees, 170), within(wanted.stars, 1000)};
+    return {unit(wanted.to_sun, {0, 1, 0}), within(wanted.sun, 1000), unit(wanted.to_planet, {0, -1, 0}), within(wanted.planet_degrees, 170), within(wanted.stars, 1000), wanted.ring, within(wanted.nebulae, 1000)};
 }
 
 bool space_sun_hidden(const SpaceSky& sky) { return sky.planet_degrees > 0 && glm::dot(sky.to_sun, sky.to_planet) > std::cos(glm::radians(sky.planet_degrees / 2)); }
+
+// book-begin: nebula
+// Two clouds of gas, each with a colour of its own, and dust before them. Bent twice, so that they flow; ridges of the noise are the bright threads.
+vec3 nebula_light(const SpaceSky& sky, vec3 d)
+{
+    const vec3 bent = d + 0.45f * (vec3(layers(d * 1.7f + 3.0f, 4), layers(d * 1.7f + 31.0f, 4), layers(d * 1.7f + 77.0f, 4)) - 0.5f);
+    const vec3 finer = bent + 0.16f * (vec3(layers(bent * 5.0f + 9.0f, 4), layers(bent * 5.0f + 41.0f, 4), layers(bent * 5.0f + 63.0f, 4)) - 0.5f);
+    const auto threads = [](vec3 p) { const float n = 1 - std::abs(2 * layers(p, 6) - 1); return n * n * n; };
+    const float where = layers(d * 1.15f + 12.0f, 3), other = layers(d * 1.35f + 50.0f, 3);
+    const float first = smooth(0.44f, 0.72f, where) * (0.35f * layers(finer * 3.0f, 6) + 0.9f * threads(finer * 2.6f + 7.0f));
+    const float second = smooth(0.46f, 0.74f, other) * (0.45f * layers(finer * 3.6f + 21.0f, 6) + 0.6f * threads(finer * 3.4f + 33.0f));
+    const float dust = smooth(0.50f, 0.68f, layers(finer * 4.2f - 5.0f, 6));
+    const vec3 glow = first * vec3(0.110f, 0.034f, 0.060f) + first * first * vec3(0.16f, 0.09f, 0.05f) + second * vec3(0.012f, 0.050f, 0.085f) + second * second * vec3(0.03f, 0.10f, 0.13f);
+    return sky.nebulae * (glow * (1 - 0.82f * dust) + vec3(0.0011f, 0.0012f, 0.0019f));
+}
+// book-end: nebula
 
 // book-begin: space-light
 vec3 space_light(const SpaceSky& sky, vec3 d)
 {
     // All stars together, a little more along a band.
     const float band = glm::dot(d, glm::normalize(vec3(0.35f, 0.80f, -0.48f)));
-    const float dense = std::exp(-band * band * 22), knots = layers(d * 5.0f + 3.0f, 6), dark = layers(d * 9.0f - 20.0f, 6);
-    vec3 light = sky.stars * (vec3(0.0011f, 0.0012f, 0.0016f) + dense * std::max(1.9f * knots - 0.55f, 0.0f) * (1 - 0.75f * smooth(0.45f, 0.62f, dark)) * vec3(0.0085f, 0.0078f, 0.0080f));
+    vec3 light = sky.stars * std::exp(-band * band * 14) * vec3(0.0022f, 0.0021f, 0.0022f) + nebula_light(sky, d);
     if (!(sky.planet_degrees > 0)) return light;
 
     // A ball of radius 1, seen from outside. How close the ray passes its middle: 1 is its edge.
@@ -113,4 +129,45 @@ bool environment_build_space(const SpaceSky& wanted, EnvironmentData& out)
         }
     });
     return environment_build("space", width, height, image, out);
+}
+
+std::vector<uint32_t> nebula_map(const SpaceSky& sky, uint32_t side)
+{
+    std::vector<uint32_t> map(static_cast<size_t>(side) * side);
+    share_work(side, work_threads(), [&](uint32_t y) {
+        for (uint32_t x = 0; x < side; ++x) {
+            const glm::vec2 p = (glm::vec2(x, y) + 0.5f) / static_cast<float>(side) * 2.0f - 1.0f;
+            vec3 d = {p.x, 1 - std::abs(p.x) - std::abs(p.y), p.y};
+            if (d.y < 0) d.x = (1 - std::abs(p.y)) * (p.x >= 0 ? 1.0f : -1.0f), d.z = (1 - std::abs(p.x)) * (p.y >= 0 ? 1.0f : -1.0f);
+            d = glm::normalize(d);
+            const float band = glm::dot(d, glm::normalize(vec3(0.35f, 0.80f, -0.48f)));
+            const vec3 light = nebula_light(sky, d) + sky.stars * std::exp(-band * band * 14) * (0.4f + 0.9f * layers(d * 14.0f, 5)) * vec3(0.0034f, 0.0031f, 0.0030f);
+            // Half a step of chance, or slow changes would show as rings.
+            const float any = chance(static_cast<int>(x), static_cast<int>(y), 7) - 0.5f;
+            const glm::uvec3 v = glm::uvec3(glm::clamp(glm::sqrt(glm::min(light, vec3(1))) * vec3(2047, 2047, 1023) + 0.5f + any, vec3(0), vec3(2047, 2047, 1023)));
+            map[static_cast<size_t>(y) * side + x] = v.x | v.y << 11 | v.z << 22;
+        }
+    });
+    return map;
+}
+
+bool space_eyes_upload(Gpu& gpu, const SpaceSky& wanted, float pixel, EnvironmentData& data, GpuBuffer& out)
+{
+    static_assert(sizeof(SpaceEyes) == 64 && sizeof(glm::vec2) == sizeof(VkDeviceAddress));
+    const SpaceSky sky = space_sky_checked(wanted);
+    const std::vector<uint32_t> map = nebula_map(sky, kNebulaTexels);
+    std::vector<uint8_t> bytes(sizeof(SpaceEyes) + map.size() * sizeof(uint32_t));
+    std::memcpy(bytes.data() + sizeof(SpaceEyes), map.data(), map.size() * sizeof(uint32_t));
+    const VkBufferUsageFlags usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+    const SpaceEyes eyes = {.to_sun = glm::vec4(sky.to_sun, space_sun_hidden(sky) ? 0.0f : sky.sun),
+                            .to_planet = glm::vec4(sky.to_planet, std::sin(glm::radians(sky.planet_degrees / 2))),
+                            .ring = glm::vec4(glm::normalize(vec3(0.34f, 0.90f, 0.26f)), sky.ring ? 1.0f : 0.0f),
+                            .size = {kNebulaTexels, 0, 0, 0}};
+    std::memcpy(bytes.data(), &eyes, sizeof(eyes));
+    if (!buffer_create_with_data(gpu, usage, bytes.data(), bytes.size(), out)) return false;
+    glm::vec2 address;
+    std::memcpy(&address, &out.address, sizeof(address));
+    data.rows.push_back(address);           // behind the edges of the rows, where environment_seen looks
+    data.params.w = -pixel;
+    return true;
 }

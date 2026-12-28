@@ -145,7 +145,7 @@ void FightShown::explode(Stage& stage, const dvec3& at, const dvec3& speed, floa
         effect_add(e, {.look = Look::Smoke, .place = p + 0.2f * size * way, .speed = u + 0.45f * size * way, .light = {0.20f, 0.17f, 0.15f}, .size = 0.3f * size, .grows = 0.8f * size, .life = 1.6f + 1.8f * std::abs(way.y), .hides = 0.75f});
     }
     sparks(stage, at, 0.4 * speed, {30, 15, 5}, 45, 5.5f * size, v);
-    bursts_.push_back({at, vec3(1.0f, 0.62f, 0.32f) * 60.0f * size * size, 0.7f, 0.7f, 0.15f * size});
+    bursts_.push_back({at, vec3(1.0f, 0.62f, 0.32f) * 60.0f * size * size, 0.7f, 0.7f, 0.15f * size, size > 6 ? 1.0f : 0.0f});
 }
 // book-end: explode
 
@@ -269,8 +269,27 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         const glm::quat leans = p.facing * glm::angleAxis(std::clamp(0.32f * s.spin.y, -0.7f, 0.7f), vec3(0, 0, 1));
         for (int i = 0; i < engines.count && !(s.id == v.player && v.first_person); ++i) {
             const vec3 at = p.place + leans * engines.at[i];
-            effect_show(fx, {.look = Look::Streak, .place = at, .other = at + back * engines.wide * (3 + 9 * work), .light = 2.2f * work * light, .size = engines.wide * 0.8f});
-            effect_show(fx, {.look = Look::Dot, .place = at, .light = 1.6f * work * light, .size = engines.wide * (1.5f + 0.5f * work)});
+            effect_show(fx, {.look = Look::Flame, .place = at - 0.4f * back, .other = at + back * engines.wide * (5 + 12 * work), .light = (2.0f + 3.0f * work) * light, .size = engines.wide * 1.0f});
+            effect_show(fx, {.look = Look::Dot, .place = at, .light = 0.30f * work * light, .size = engines.wide * (2.0f + 1.0f * work)});
+        }
+        // What it leaves behind: a thread of light that hangs in space where it has flown, and goes out within a second or so.
+        Trail& trail = trails_[s.id];
+        if ((trail.wait -= dt) <= 0) {
+            trail.wait = 0.035f;
+            trail.at.push_front({dvec3(p.place) + v.origin, leans, trail_time_, work});
+        }
+        const float lasts = s.id == v.player ? 0.45f : 1.5f;
+        while (!trail.at.empty() && trail_time_ - trail.at.back().when > static_cast<double>(lasts)) trail.at.pop_back();
+        if (glm::distance(p.place, eye) < 4000 && !(s.id == v.player && v.first_person)) {
+            for (int i = 0; i < engines.count; ++i) {
+                vec3 from = p.place + leans * engines.at[i];
+                for (const Trail::Point& was : trail.at) {
+                    const vec3 to = vec3(was.at - v.origin) + was.facing * engines.at[i];
+                    const float left = std::max(1 - static_cast<float>(trail_time_ - was.when) / lasts, 0.0f);
+                    if (glm::distance(from, to) > 0.5f) effect_show(fx, {.look = Look::Beam, .place = from, .other = to, .light = (s.id == v.player ? 0.10f : 0.40f) * was.work * left * left * light, .size = engines.wide * (0.35f + 0.5f * (1 - left))});
+                    from = to;
+                }
+            }
         }
         wanted.push_back({.place = p.place + back * (engines.at[0].z + 1.5f), .radius = engines.wide, .light = 90.0f * engines.wide * engines.wide * work * light});
         const float far_away = glm::distance(p.place, eye);
@@ -296,6 +315,8 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     std::erase_if(engines_, [&](const auto& h) { return !humming.contains(h.first) && (sound_stop(sounds, h.second), true); });
     if (boost_ && !world_find(v.now, v.player)) sound_stop(sounds, boost_), boost_ = {};
     std::erase_if(smoke_, [&](const auto& s) { return !world_find(v.now, s.first); });
+    std::erase_if(trails_, [&](const auto& t) { return !world_find(v.now, t.first); });
+    trail_time_ += static_cast<double>(dt);
     for (auto& [id, wait] : guns_) wait -= dt;
 
     // Lasers.
@@ -352,6 +373,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     for (Burst& b : bursts_) {
         const float x = b.left / b.life;
         wanted.push_back({.place = vec3(b.at - v.origin), .radius = std::max(b.radius, 0.1f), .light = x * x * b.light});
+        if (b.glare > 0) effect_show(fx, {.look = Look::Glare, .place = vec3(b.at - v.origin), .other = {b.radius, 0, 0}, .light = 2.5f * x * x * b.light / std::max({b.light.r, b.light.g, b.light.b}), .size = 0.35f});
         b.left -= dt;
     }
     std::erase_if(bursts_, [](const Burst& b) { return b.left <= 0; });

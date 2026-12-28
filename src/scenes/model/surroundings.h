@@ -19,7 +19,8 @@ struct Surroundings {
     std::filesystem::path photograph;       // --environment; empty: the sky is computed
     Environment environment;                // the light of it, or of the computed day or night
     std::optional<NightSky> made_night;     // what `environment` was made for; nothing: not a night,
-    std::optional<SpaceSky> made_space;     //   and not space
+    std::optional<SpaceSky> made_space;     //   and not space,
+    GpuBuffer space_eyes;                   //     of which eyes see more than what lights things
     SkyColours night_colours = {};
     float brightness = 0.0f;                // log2 of its mean light
 

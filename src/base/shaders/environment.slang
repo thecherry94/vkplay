@@ -9,6 +9,7 @@
 // line: change both together.
 module environment;
 import sky_seen;
+import space_eyes;
 
 public struct EnvironmentRef {
     public float4* texels;    // rgb: light; w: chance per solid angle
@@ -17,7 +18,7 @@ public struct EnvironmentRef {
     public uint4 size;        // width, height of the picture; of the grid of cells one chooses from. All 0: no environment, black
     public float4 params;     // x: all light, summed over the sphere; y: the brightest texel; z: 1: an eye sees the sun's disc;
                               // then y is 1 / the share of the sun that clouds leave, and texels.w that share in each direction;
-                              // w: 1 or 2: behind the edges of the rows lie two addresses, and at this one of them stands how to see the clouds pixel by pixel (day_sky.h)
+                              // w: below 0: space, and the angle that a pixel covers (space_eyes.slang); 1 or 2: behind the edges of the rows lie two addresses, and at this one of them stands how to see the clouds pixel by pixel (day_sky.h)
 };
 
 public struct EnvironmentSample {
@@ -75,6 +76,10 @@ public float4 environment_seen(EnvironmentRef e, float3 ray)
         DayFrame** frames = (DayFrame**)(e.rows + 2 * e.size.w + 1);
         DayFrame* f = frames[uint(e.params.w) - 1];
         if (f->work.z != kPaintedForEyes) return sky_for_eyes(f, normalize(ray));
+    }
+    if (e.params.w < 0) {               // space: its own address stands where a sky has those of its frames
+        SpaceEyes* s = *(SpaceEyes**)(e.rows + 2 * e.size.w + 1);
+        return float4(space_for_eyes(s, normalize(ray), -e.params.w), 1);
     }
     const float3 light = environment_light(e, ray);
     if (e.params.z == 0 || any(e.size.xy == 0)) return float4(light, 0);

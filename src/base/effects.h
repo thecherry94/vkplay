@@ -26,6 +26,10 @@ enum class Look : uint8_t {
     Smoke,      // hides what is behind it; `light` is its own colour in the light that there is
     Shield,     // a shell of radius `size` around `place`, brightest where `other`, a direction, says
     Disc,       // evenly bright with a sharp edge
+    Flame,      // of an engine, from its nozzle at `place` to `other`: a white core with bright knots, thinner and fainter towards its end
+    Glare,      // what a lens makes of something very bright at `place`: a soft halo, six fine rays and a long line across. Nothing cuts it in two: it fades as a whole when the bright thing, `other.x` metres in radius,
+                // goes behind something. size: as a share of the picture's height, however far away it is
+    Ghost,      // the same light once more, thrown back between the glasses of the lens: a pale disc on the line through the middle of the picture. other.y: where on it, 1 is the bright thing, -1 opposite to it
 };
 struct EffectNow {
     Look look = Look::Dot;

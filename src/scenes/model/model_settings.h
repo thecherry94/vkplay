@@ -77,7 +77,8 @@ struct ModelSettings {
     NightSky night_sky;
     float moon = 0.0f;          // its strength; it takes the sun's place at night
     bool space = false;         // no sky at all: black, stars, and a planet (base/space_sky.h)
-    float planet_degrees = 60.0f, planet_azimuth = 200.0f, planet_elevation = -25.0f, star_light = 1.0f;
+    float planet_degrees = 60.0f, planet_azimuth = 200.0f, planet_elevation = -25.0f, star_light = 1.0f, nebulae = 1.0f;
+    bool planet_ring = true;
 
     // A time of day.
     float time_of_day = -1.0f;  // hours; negative: the older sky, whose sun stands where one puts it

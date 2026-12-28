@@ -55,6 +55,8 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
         {"planet_degrees", {0, 170}, "how wide the planet looks", &s.planet_degrees},
         {"planet_azimuth", kAny, "degrees, as the sun's", &s.planet_azimuth, {-180, 360}},
         {"planet_elevation", kAny, "degrees", &s.planet_elevation, {-90, 90}},
+        {"planet_ring", kYesNo, "a ring of ice around it", &s.planet_ring},
+        {"nebulae", kAny, "how bright they are, in space", &s.nebulae, {0, 5}},
         {"star_light", kAny, "how much light all stars give together", &s.star_light, {0, 20}},
 
         heading("A time of day"),
