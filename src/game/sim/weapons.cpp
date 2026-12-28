@@ -206,8 +206,8 @@ void missile_looks(const World& world, Ship& ship, const RockGrid& rocks, const 
     bool sees = false;
     if (target) {
         const glm::dvec3 off = target->place - ship.place;
-        const double far = glm::length(off);
-        sees = far < static_cast<double>(tuning.missile.range) && far > 1 && ray_to_rock(rocks, ship.place, off / far, static_cast<float>(far)) >= static_cast<float>(far);
+        const double distance = glm::length(off);
+        sees = distance < static_cast<double>(tuning.missile.range) && distance > 1 && ray_to_rock(rocks, ship.place, off / distance, static_cast<float>(distance)) >= static_cast<float>(distance);
     }
     if (!sees) ship.lock_on = 0, ship.lock = 0;
     else if (whom != ship.lock_on) ship.lock_on = whom, ship.lock = 0;
@@ -279,8 +279,8 @@ glm::dvec3 aim_of(const Ship& ship) { return glm::normalize(ship.facing * glm::d
 glm::vec3 aim_at(const Ship& ship, const glm::dvec3& place)
 {
     const glm::dvec3 to = glm::inverse(ship.facing) * (place - ship.place);
-    const double far = glm::length(to);
-    return far > 1e-6 ? glm::vec3(to / far) : glm::vec3(0, 0, -1);
+    const double distance = glm::length(to);
+    return distance > 1e-6 ? glm::vec3(to / distance) : glm::vec3(0, 0, -1);
 }
 
 uint32_t aimed_at(const World& world, const Ship& ship)

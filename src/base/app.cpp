@@ -88,7 +88,7 @@ struct App {
     bool looking = false;        // right mouse button held: the mouse turns the camera
     double look_x = 0.0, look_y = 0.0;
     glm::vec2 pointer = {};      // Controls::pointer, of a scene that drives
-    bool captured = false;       // and its mouse belongs to the window
+    int captured = 0;            // and its mouse belongs to the window, for so many frames already
 
     uint64_t pages = 0;          // frames that said what is being waited for, before the first picture
     std::chrono::steady_clock::time_point page_at = {};      // the last of them
@@ -277,19 +277,17 @@ Controls read_controls(App& app)
     // The mouse may not leave the window in the middle of a fight, or the next shot is a click on something else. So it is held, and the pointer is one of our own that ends at the
     // edge of the picture. With the panel open (F1) it is an ordinary one.
     const bool capture = !app.ui.visible && glfwGetWindowAttrib(window, GLFW_FOCUSED) != 0;
-    if (capture != app.captured) {
-        app.captured = capture;
-        glfwSetInputMode(window, GLFW_CURSOR, capture ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
-        glfwGetCursorPos(window, &app.look_x, &app.look_y);
-        app.pointer = {};
-    }
+    if (capture != (app.captured > 0)) glfwSetInputMode(window, GLFW_CURSOR, capture ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
+    app.captured = capture ? app.captured + 1 : 0;
+    const bool settles = capture && app.captured < 6;       // to take the mouse is a movement as well, which is told some frames later
     double x = 0, y = 0;
     int width = 0, height = 0;
     glfwGetCursorPos(window, &x, &y);
     glfwGetWindowSize(window, &width, &height);
     if (width > 0 && height > 0) {
         const float half = static_cast<float>(height) * 0.5f, aspect = static_cast<float>(width) / static_cast<float>(height);
-        if (capture) app.pointer += glm::vec2(x - app.look_x, app.look_y - y) / half;
+        if (settles) app.pointer = {};
+        else if (capture) app.pointer += glm::vec2(x - app.look_x, app.look_y - y) / half;
         else app.pointer = glm::vec2(x - width * 0.5, height * 0.5 - y) / half;
         app.pointer = glm::clamp(app.pointer, glm::vec2(-0.97f * aspect, -0.97f), glm::vec2(0.97f * aspect, 0.97f));
         app.look_x = x, app.look_y = y;
@@ -814,6 +812,7 @@ bool main_loop(App& app)
             const Controls controls = read_controls(app);
             let_scene_drive(app, scripted || app.options.pace_frames > 0 ? Controls{} : controls, dt);
             write_trace(app, now, dt, {}, controls.pointer);
+            app.mouse_events = 0;
         } else if (!scripted) {
             app.input_at = glfwGetTime();
             FlyInput input = read_fly_input(app);

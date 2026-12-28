@@ -148,8 +148,8 @@ Report one_fight(uint64_t seed, const Tuning& tuning, float skill, bool trace, R
             const Ship *me = world_find(fight.world, p.ship), *from = world_find(fight.world, p.whom);
             if (steps % 12 || p.aim != Pilot::Aim::BreakOff || !me || !from) continue;
             const glm::dvec3 off = from->place - me->place;
-            const float far = static_cast<float>(glm::length(off));
-            ++r.away, r.hidden += far > 1 && ray_to_rock(fight.grid, me->place, glm::normalize(off), far) < far;
+            const float distance = static_cast<float>(glm::length(off));
+            ++r.away, r.hidden += distance > 1 && ray_to_rock(fight.grid, me->place, glm::normalize(off), distance) < distance;
         }
 
         if (trace && steps % 120 == 0) {
@@ -161,8 +161,8 @@ Report one_fight(uint64_t seed, const Tuning& tuning, float skill, bool trace, R
                 bool hidden = false;
                 if (whom) {
                     const glm::dvec3 to = glm::normalize(whom->place - s.place);
-                    const float far = static_cast<float>(glm::length(whom->place - s.place));
-                    off = glm::degrees(std::acos(std::clamp(glm::dot(to, nose_of(s)), -1.0, 1.0))), hidden = ray_to_rock(fight.grid, s.place, to, far) < far;
+                    const float distance = static_cast<float>(glm::length(whom->place - s.place));
+                    off = glm::degrees(std::acos(std::clamp(glm::dot(to, nose_of(s)), -1.0, 1.0))), hidden = ray_to_rock(fight.grid, s.place, to, distance) < distance;
                 }
                 std::printf("          %s %2u  %-9s %2u  %5.0f m away, %3.0f degrees%s  %4.0f m/s  shield %.2f hull %.2f heat %.2f  from the player %5.0f m\n", s.side == kOurs ? "ours  " : "theirs", s.id,
                     p != fight.pilots.end() ? name_of(p->aim) : "", whom ? whom->id : 0, whom ? glm::length(whom->place - s.place) : 0.0, off, hidden ? " (hidden)" : "         ", glm::length(s.speed), s.shield, s.hull, s.heat,

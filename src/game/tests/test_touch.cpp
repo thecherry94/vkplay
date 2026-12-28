@@ -78,7 +78,12 @@ void found(const glm::dvec3& middle)
     uint64_t chance = 3;
     std::vector<uint32_t> beside;
     size_t all = 0;
-    for (int i = 0; i < 10000; ++i) {
+#ifdef NDEBUG
+    constexpr int kWays = 10000;
+#else
+    constexpr int kWays = 1000;                 // a search through all rocks takes its time there
+#endif
+    for (int i = 0; i < kWays; ++i) {
         // Short ways as ships have, long ones as lasers have, and some outside of the field.
         const glm::dvec3 anywhere = middle + chance_ball(chance) * glm::dvec3(12000, 3000, 12000);
         const glm::dvec3 from = i % 5 == 0 ? anywhere : rocks[chance_next(chance) % rocks.size()].place + chance_ball(chance) * 250.0;
@@ -104,7 +109,7 @@ void found(const glm::dvec3& middle)
         const float met = ray_to_rock(grid, from, glm::normalize(way), static_cast<float>(glm::length(way)), radius, &which);
         CHECK(std::abs(met - first) < 0.01, "ray %d: %.3f m instead of %.3f", i, met, first);
     }
-    CHECK(all > 5000, "%zu rocks met in all: too few to say anything", all);
+    CHECK(all > kWays / 2, "%zu rocks met in all: too few to say anything", all);
     // Nothing to find, and nothing to stumble over.
     const RockGrid nothing;
     nothing.rocks_beside({}, {0, 0, 1e6}, 10, beside);

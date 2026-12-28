@@ -180,7 +180,7 @@ const Ship* nearest_enemy(const World& world, const Ship& me)
         if (other.side == me.side) continue;
         // Whoever is in front counts as closer.
         const glm::dvec3 off = other.place - me.place;
-        const double far = glm::length(off), cost = far * (1.5 - 0.5 * glm::dot(off / std::max(far, 1.0), nose_of(me)));
+        const double distance = glm::length(off), cost = distance * (1.5 - 0.5 * glm::dot(off / std::max(distance, 1.0), nose_of(me)));
         if (cost < least) least = cost, nearest = &other;
     }
     return nearest;
@@ -219,7 +219,7 @@ void turns_are_given(Fight& fight)
             double least = 1e300;
             for (const Ship& s : fight.world.ships)
                 if (s.side != kTheirs && s.id != fight.player && attackers_of(s.id) < 2)
-                    if (const double far = glm::length(s.place - me->place); far < least) least = far, other = &s;
+                    if (const double distance = glm::length(s.place - me->place); distance < least) least = distance, other = &s;
             if (other) attack(*p, other->id, Pilot::Aim::Attack);
             else p->whom = player;
         } else {
