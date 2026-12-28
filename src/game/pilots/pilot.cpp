@@ -109,9 +109,11 @@ void breaks_off(Pilot& p, const World& world, const Ship& me, const RockGrid& ro
     p.way_until = 0, p.behind = -1;
     // Past the other one and aside, not back the way he came: that would be a target that stands still.
     p.refuge = me.place + direction(nose_of(me) + square_to(away, chance_share(p.chance)) * 1.2 + away * 0.3, away) * 1500.0;
-    // Better behind a large rock: the closest one, and rather one ahead than one for which he has to turn.
+    // Now and then behind a large rock: the closest one, and rather one ahead than one for which he has to turn. Not always: whoever hunts them wants to see them.
+    const bool hides = chance_share(p.chance) < static_cast<double>(tuning.pilot.hides);
     thread_local std::vector<uint32_t> beside;
-    rocks.rocks_beside(me.place, me.place, 2500, beside);
+    beside.clear();
+    if (hides) rocks.rocks_beside(me.place, me.place, 2500, beside);
     double best = 1e300;
     for (const uint32_t i : beside) {
         const Rock& rock = rocks.rocks[i];
@@ -183,7 +185,7 @@ ShipInput pilot_fly(Pilot& p, const World& world, const RockGrid& rocks, const T
         const bool beaten = p.has_shot && me.unhurt < 0.2f && me.shield < 0.25f && me.hull > 0.35f && chance_share(p.chance) < 0.01;
         if (distance > static_cast<double>(numbers.reach)) p.until = std::max(p.until, now + 0.7 * static_cast<double>(numbers.run));      // it begins when he is there
         if (!p.has_shot) p.until = std::max(p.until, now + 2);                                    // and is not over before he has shot
-        if (now >= p.until || distance < 90 + std::max(closing, 0.0) * 0.45 || beaten) breaks_off(p, world, me, rocks, tuning);
+        if (now >= p.until || distance < static_cast<double>(tuning.pilot.close) + std::max(closing, 0.0) * 0.45 || beaten) breaks_off(p, world, me, rocks, tuning);
     }
     if (p.aim == Aim::BreakOff && now >= p.until) p.aim = Aim::Position, p.until = now + chance_in(p.chance, 0, 1.5);
 

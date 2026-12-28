@@ -251,7 +251,7 @@ struct Chase { bool hit = false, went_off = false; double nearest = 1e9; };
 Chase chase(double distance, const glm::dvec3& turn, double moment, bool flares, glm::dvec3 speed = {0, 0, -150}, bool back = false)
 {
     Range r;
-    const uint32_t me = r.add(ShipKind::Fighter, 0, {}, {0, 0, -100}), you = r.add(ShipKind::Light, 1, {0, 0, -distance}, speed, back);
+    const uint32_t me = r.add(ShipKind::Fighter, 0, {}, {0, 0, -100}), you = r.add(ShipKind::Fighter, 1, {0, 0, -distance}, speed, back);
     r.hands[me] = shooter(you, false, false, true);
     CHECK(r.until(5, [&] { return !r.world.missiles.empty(); }) > 0, "no missile");
     r.world.ships.erase(r.world.ships.begin());              // one is enough

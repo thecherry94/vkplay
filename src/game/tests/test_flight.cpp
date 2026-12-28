@@ -39,7 +39,7 @@ void speeds()
 {
     struct Case { ShipKind kind; bool boost; double speed, after; };
     for (const Case c : {Case{ShipKind::Fighter, false, 180, 1.5}, {ShipKind::Fighter, true, 400, 1.5}, {ShipKind::Heavy, false, 120, 3},
-                         {ShipKind::Heavy, true, 220, 3}, {ShipKind::Light, false, 180, 1.5}}) {
+                         {ShipKind::Heavy, true, 220, 3}, {ShipKind::Light, false, 160, 1.5}}) {
         Flight f(c.kind);
         ShipInput in = ahead();
         in.boost = c.boost;

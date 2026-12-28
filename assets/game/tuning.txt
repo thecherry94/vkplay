@@ -3,7 +3,7 @@
 # Metres, seconds, degrees; shares from 0 to 1.
 
 # ---- Ships ----
-# fighter: the player and friends. light: most enemies; flies the same, but is weaker. heavy: one in the last wave.
+# fighter: the player and friends. light: most enemies; a little slower, so that one can catch them, and weaker. heavy: one in the last wave.
 
 fighter.length 18
 fighter.speed 180            # the highest without boost
@@ -40,8 +40,8 @@ heavy.missiles 4
 heavy.flares 2
 
 light.length 18
-light.speed 180
-light.boost 400
+light.speed 160
+light.boost 340
 light.full_after 1.5
 light.sideways 90
 light.grip 240
@@ -102,10 +102,17 @@ pilot.friend_skill 0.35
 pilot.wobble 4               # degrees by which a hand without any skill misses
 pilot.late 0.7               # seconds until such a hand notices that somebody flies another way
 pilot.reach 1100             # metres: from there on they shoot
+pilot.close 90               # metres: then they break off. The closer, the faster they rush through the picture, and nobody can follow with a hand
 pilot.run 10                 # seconds that an attack takes at most
 pilot.rest 4                 # seconds that they stay away afterwards
+pilot.hides 0.5                 # the share of these times that they spend behind a large rock, if there is one
 pilot.missile_every 15       # seconds between two missiles, on average
 
 fight.first 4                # seconds until the first wave
 fight.pause 6                # and from the last enemy of a wave to the next one
 fight.attackers 2            # how many may attack the player at the same time
+
+# ---- The player's hand ----
+# A pointer close to an enemy is drawn onto him, the gun's to where he will be. Degrees from the eye; the picture is 60 high.
+hand.helps_all 3             # so close: it hits, if the weapon can
+hand.helps_none 6.5          # from there on no help; both 0: none at all

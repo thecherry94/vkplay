@@ -87,7 +87,7 @@ Tests: the same view at 0 km and at 10^9 km from the middle gives the same pictu
 
 ## Flying [the mix: P, numbers: C]
 
-**With assist, like Freelancer:** the ship turns towards the mouse pointer and flies where its nose points. **Weapons shoot at the pointer**, as far as it lies within 12 degrees of the nose [C]; so an input holds turning, thrust, a direction of aim and the triggers. W and S are more and less speed, A and D slide sideways, Shift is the boost, the wheel rolls. **One key (Space) held: the assist is off.** The pointer still turns the ship, but the ship keeps its way, turns freely, and shoots backwards. Released, the engines bend its way back within one to two seconds.
+**With assist, like Freelancer:** the ship turns towards the mouse pointer and flies where its nose points. **Weapons shoot at the pointer**, as far as it lies within 24 degrees of the nose [C; 12 at first, see "The first flight"]; so an input holds turning, thrust, a direction of aim and the triggers. W and S are more and less speed, A and D slide sideways, Shift is the boost, the wheel rolls. **One key (Space) held: the assist is off.** The pointer still turns the ship, but the ship keeps its way, turns freely, and shoots backwards. Released, the engines bend its way back within one to two seconds.
 
 First numbers, all in one text file that is read again when it changes, so that they can be tuned while flying:
 
@@ -138,6 +138,14 @@ Each has a switch, a price measured before and after, a test with a deliberate m
   buy or pick a set: then it is fetched, never committed. Surfaces from Poly Haven (CC0), as in the lane.
 - Look [C, approved]: used, heavy, believable machines, bare metal and worn paint; colours tell the sides apart.
 - Before an own ship goes into the game it is shown to Philipp in one picture beside a photograph of real spacecraft.
+
+## The first flight
+
+Philipp, 2026-12-28, after 3.5 minutes and two waves: "It was fun but the enemies are kind of hard to hit in a frustrating way. But other than that it feels good". So steering, speed and camera stay.
+
+`check_hand` is a made-up hand on a mouse, 0.22 s late and with a tremble. It said why: it hit with 23 % of its laser time and 9 % of its shots. The weapons did not reach where the pointer was (12 degrees), a hand cannot follow what rushes past at 90 metres, a hull 500 metres away is half a degree wide, and enemies spent much of the time behind rocks. Besides, the
+picture told it the wrong way round: when one hit somebody, one's own shield lit up and the edges of the picture turned red.
+Now a pointer within 3 degrees of an enemy hits him, the gun leads by itself, the weapons reach 24 degrees, light enemies fly 160 instead of 180 m/s and hide half as often, and a mark shows each hit: 53 % and 40 %. That enemies turn away earlier was tried and made it worse.
 
 ## The order of work
 

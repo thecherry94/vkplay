@@ -42,7 +42,7 @@ void as_designed()
         return n.length == length && n.speed == speed && n.boost == boost && n.turning == turning && n.full_after == full_after;
     };
     CHECK(same(t.ships[static_cast<int>(ShipKind::Fighter)], 18, 180, 400, 90, 1.5f), "the design's table for fighters");
-    CHECK(same(t.ships[static_cast<int>(ShipKind::Light)], 18, 180, 400, 90, 1.5f), "light enemies fly like fighters");
+    CHECK(same(t.ships[static_cast<int>(ShipKind::Light)], 18, 160, 340, 90, 1.5f), "light enemies are a little slower than fighters, or nobody catches them (Philipp, 2026-12-28: \"hard to hit in a frustrating way\")");
     CHECK(same(t.ships[static_cast<int>(ShipKind::Heavy)], 35, 120, 220, 45, 3), "the design's table for heavy ships");
 
     Tuning again;

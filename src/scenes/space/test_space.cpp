@@ -88,11 +88,49 @@ void marks()
     }
 }
 
+void helping()
+{
+    Tuning tuning;
+    tuning.gun.speed = 900, tuning.gun.left = 2, tuning.laser.range = 1500, tuning.hand.helps_all = 3, tuning.hand.helps_none = 6.5f;
+    World world;
+    const Ship me = {.id = 1, .side = 0};
+    Ship enemy = {.id = 2, .side = 1, .place = {0, 0, -600}, .speed = {120, 0, 0}};
+    world.ships = {me, enemy, {.id = 3, .side = 0, .place = {60, 0, -500}}};
+    ChaseCamera camera;
+    chase_begin(camera, me.place, me.facing, false);
+    const auto pointer_at = [&](const glm::dvec3& place, float beside) {       // degrees to the right of it, as the eye sees it
+        const glm::dvec3 d = glm::angleAxis(glm::radians(-static_cast<double>(beside)), glm::dvec3(0, 1, 0)) * glm::normalize(place - camera.place);
+        return glm::vec2(d.x / -d.z, d.y / -d.z) / std::tan(glm::radians(30.0f));
+    };
+    const auto misses = [&](glm::vec3 aim, const glm::dvec3& place) { return glm::degrees(std::acos(std::min(glm::dot(glm::dvec3(aim), glm::normalize(place - me.place)), 1.0))); };
+    Aimed a = aim_from_pointer(world, me, camera, pointer_at(enemy.place, 2.5f), 2, false, tuning);
+    expect(a.at == 2 && misses(a.aim, enemy.place) < 0.05, "close beside an enemy: the laser is on him");
+    const glm::dvec3 meets = {80, 0, -600};         // two thirds of a second later
+    a = aim_from_pointer(world, me, camera, pointer_at(enemy.place, 1), 2, true, tuning);
+    expect(a.at == 2 && misses(a.aim, meets) < 0.6, "the gun aims at where he will be");
+    a = aim_from_pointer(world, me, camera, pointer_at(meets, 1), 2, true, tuning);
+    expect(a.at == 2 && misses(a.aim, meets) < 0.6, "also if the pointer lies on the mark for that");
+    a = aim_from_pointer(world, me, camera, pointer_at(enemy.place, 8), 2, false, tuning);
+    expect(a.at == 0 && misses(a.aim, enemy.place) > 5, "far beside him: the pointer alone decides");
+    double before = 0;
+    for (float beside = 0; beside < 9; beside += 0.25f) {
+        const double off = misses(aim_from_pointer(world, me, camera, pointer_at(enemy.place, beside), 2, false, tuning).aim, enemy.place);
+        expect(off >= before - 1e-3 && off < before + 1.5, "it lets go little by little");
+        before = off;
+    }
+    world.ships.erase(world.ships.begin() + 1);
+    expect(aim_from_pointer(world, me, camera, pointer_at({60, 0, -500}, 0.5f), 0, false, tuning).at == 0, "nobody is drawn onto a friend");
+    world.ships.push_back(enemy);
+    tuning.hand = {};
+    expect(aim_from_pointer(world, me, camera, pointer_at(enemy.place, 0.5f), 2, false, tuning).at == 0, "and it can be switched off");
+}
+
 }   // namespace
 
 int main()
 {
     steering();
+    helping();
     following();
     marks();
     if (g_failures == 0) std::printf("hands, eyes and marks agree\n");

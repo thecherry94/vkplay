@@ -124,9 +124,14 @@ void own_ship(const HudFacts& f, Pen& pen)
     pen.ring(pointer, pen.unit(0.007f), kPlain, 1.3f);
     const EdgeMark aim = edge_mark(pen.view_proj, f.aim, pen.size, 0);
     const float r = pen.unit(0.016f);
-    const ImU32 cross = f.overheated ? kWarn : kPlain;
+    const ImU32 cross = f.overheated ? kWarn : f.helped ? kGood : kPlain;
     for (const glm::vec2 d : {glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1)}) pen.line(aim.at + d * r * 0.45f, aim.at + d * r, cross, 1.6f);
     pen.list.AddCircleFilled(pen.at(aim.at), pen.unit(0.0016f), cross);
+    if (f.helped) pen.ring(aim.at, r * 1.15f, faded(kGood, 0.8f), 1.3f);
+    if (f.hit > 0) {                                            // four short strokes from the corners: it has landed
+        const float in = r * (0.75f + 0.5f * f.hit), out = in + r * 0.7f;
+        for (const glm::vec2 d : {glm::vec2(1, 1), glm::vec2(-1, 1), glm::vec2(1, -1), glm::vec2(-1, -1)}) pen.line(aim.at + d * in * 0.7071f, aim.at + d * out * 0.7071f, faded(IM_COL32(255, 255, 255, 255), f.hit), 2.2f);
+    }
     if (f.heat > 0.02f) {                                       // a bow beside it
         const float from = 2.4f, to = from + 1.5f * f.heat;
         pen.list.PathArcTo(pen.at(aim.at), r * 1.5f, from, to, 16);

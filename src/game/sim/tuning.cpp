@@ -76,12 +76,16 @@ constexpr Other kOthers[] = {
     {"pilot.wobble", [](Tuning& t) -> float& { return t.pilot.wobble; }, 0, 45},
     {"pilot.late", [](Tuning& t) -> float& { return t.pilot.late; }, 0, 5},
     {"pilot.reach", [](Tuning& t) -> float& { return t.pilot.reach; }, 50, 5000},
+    {"pilot.close", [](Tuning& t) -> float& { return t.pilot.close; }, 20, 2000},
     {"pilot.run", [](Tuning& t) -> float& { return t.pilot.run; }, 1, 60},
     {"pilot.rest", [](Tuning& t) -> float& { return t.pilot.rest; }, 0, 60},
+    {"pilot.hides", [](Tuning& t) -> float& { return t.pilot.hides; }, 0, 1},
     {"pilot.missile_every", [](Tuning& t) -> float& { return t.pilot.missile_every; }, 0.1f, 1000},
     {"fight.first", [](Tuning& t) -> float& { return t.fight.first; }, 0, 60},
     {"fight.pause", [](Tuning& t) -> float& { return t.fight.pause; }, 0, 60},
     {"fight.attackers", [](Tuning& t) -> float& { return t.fight.attackers; }, 1, 20},
+    {"hand.helps_all", [](Tuning& t) -> float& { return t.hand.helps_all; }, 0, 30},
+    {"hand.helps_none", [](Tuning& t) -> float& { return t.hand.helps_none; }, 0, 30},
 };
 constexpr const char* kKinds[kShipKinds] = {"fighter", "heavy", "light"};      // by ShipKind
 

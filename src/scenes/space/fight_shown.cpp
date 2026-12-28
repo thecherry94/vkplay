@@ -156,8 +156,7 @@ void FightShown::happened(Stage& stage, Sounds& sounds, const std::vector<Event>
     const auto here = [&](const dvec3& at) { return SoundPlace{.at = vec3(at - v.origin)}; };
     for (const Event& e : events) {
         const Ship* whose = world_find(v.now, e.ship);
-        const Ship* met = world_find(v.now, e.other);
-        const bool own = e.ship == v.player, on_us = e.other == v.player;
+        const bool own = e.ship == v.player;
         const vec3 at = vec3(e.at - v.origin);
         Effects& fx = stage.effects();
         switch (e.what) {
@@ -175,20 +174,20 @@ void FightShown::happened(Stage& stage, Sounds& sounds, const std::vector<Event>
             break;
         case What::MissileAway: sound_play(sounds, "missile", own ? SoundPlace{.own = true} : here(e.at), 0.8f); break;
         case What::HitShield:
-            if (met) {
-                const vec3 from = vec3(glm::inverse(met->facing) * glm::normalize(e.at - met->place + dvec3(0, 1e-6, 0)));
-                const auto old = std::ranges::find_if(struck_, [&](const Struck& s) { return s.ship == e.other && glm::dot(s.from, from) > 0.8f; });
+            if (whose) {
+                const vec3 from = vec3(glm::inverse(whose->facing) * glm::normalize(e.at - whose->place + dvec3(0, 1e-6, 0)));
+                const auto old = std::ranges::find_if(struck_, [&](const Struck& s) { return s.ship == e.ship && glm::dot(s.from, from) > 0.8f; });
                 if (old != struck_.end()) old->from = glm::normalize(old->from + from), old->left = 1, old->light = std::min(old->light + 3 * e.strength, 1.0f);
-                else struck_.push_back({e.other, from, std::clamp(0.25f + 6 * e.strength, 0.25f, 1.0f), 1});
+                else struck_.push_back({e.ship, from, std::clamp(0.25f + 6 * e.strength, 0.25f, 1.0f), 1});
             }
-            if (on_us) hurt = std::max(hurt, std::min(0.12f + 3 * e.strength, 0.5f)), shakes = std::max(shakes, std::min(5 * e.strength, 0.8f));
-            if (e.strength > 0.02f) sound_play(sounds, "shield", on_us ? SoundPlace{.own = true} : here(e.at), on_us ? 0.55f : 0.35f);
+            if (own) hurt = std::max(hurt, std::min(0.12f + 3 * e.strength, 0.5f)), shakes = std::max(shakes, std::min(5 * e.strength, 0.8f));
+            if (e.strength > 0.02f) sound_play(sounds, "shield", own ? SoundPlace{.own = true} : here(e.at), own ? 0.55f : 0.35f);
             break;
         case What::HitHull:
-            effect_add(fx, {.look = Look::Flash, .place = at, .speed = met ? vec3(met->speed) : vec3(0), .light = {18, 10, 4}, .size = 1.2f, .grows = 6, .life = 0.15f});
-            if (chance_share(chance_) < 0.5) sparks(stage, e.at, met ? met->speed : dvec3(0), {24, 13, 5}, e.strength > 0.02f ? 9 : 2, 45, v);
-            if (on_us) hurt = std::max(hurt, 0.95f), shakes = std::max(shakes, std::min(0.3f + 8 * e.strength, 1.0f));
-            if (e.strength > 0.02f) sound_play(sounds, "hull", on_us ? SoundPlace{.own = true} : here(e.at), on_us ? 0.8f : 0.4f, 0.85f + 0.3f * static_cast<float>(chance_share(chance_)));
+            effect_add(fx, {.look = Look::Flash, .place = at, .speed = whose ? vec3(whose->speed) : vec3(0), .light = {18, 10, 4}, .size = 1.2f, .grows = 6, .life = 0.15f});
+            if (chance_share(chance_) < 0.5) sparks(stage, e.at, whose ? whose->speed : dvec3(0), {24, 13, 5}, e.strength > 0.02f ? 9 : 2, 45, v);
+            if (own) hurt = std::max(hurt, 0.95f), shakes = std::max(shakes, std::min(0.3f + 8 * e.strength, 1.0f));
+            if (e.strength > 0.02f) sound_play(sounds, "hull", own ? SoundPlace{.own = true} : here(e.at), own ? 0.8f : 0.4f, 0.85f + 0.3f * static_cast<float>(chance_share(chance_)));
             break;
         case What::HitRock:
             if (chance_share(chance_) < 0.35) {

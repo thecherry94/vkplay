@@ -2,6 +2,7 @@
 #pragma once
 
 #include "base/controls.h"
+#include "game/sim/tuning.h"
 #include "game/sim/world.h"
 
 // What the pointer asks for: nothing within 3 % of the picture's height around the middle, everything from 60 % on, gently at first. x: nose up, y: nose left.
@@ -10,6 +11,15 @@ glm::vec2 turn_from_pointer(glm::vec2 pointer);
 glm::vec3 within_cone(glm::vec3 to, float degrees);
 // aim: where the weapons shall shoot, seen from the ship.
 ShipInput input_from(const Controls& controls, glm::vec3 aim);
+
+struct ChaseCamera;
+// Where the weapons shoot when the pointer lies there in the picture, seen from the ship. Whoever points close to an enemy means him: a hand on a mouse is late and trembles, and a hull 500 metres away
+// is as wide as half a degree. gun: then he is not aimed at where he is but where the shot meets him, also if the pointer lies on the mark for that.
+struct Aimed {
+    glm::vec3 aim = {0, 0, -1};
+    uint32_t at = 0;                // whom it has been drawn to; 0: nobody
+};
+Aimed aim_from_pointer(const World& world, const Ship& me, const ChaseCamera& camera, glm::vec2 pointer, uint32_t target, bool gun, const Tuning& tuning);
 
 // It follows the ship a little late, so that one feels turns.
 struct ChaseCamera {

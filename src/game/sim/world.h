@@ -26,9 +26,9 @@ struct ShipInput {                      // what a hand on the controls says; nev
     bool operator==(const ShipInput&) const = default;
 };
 // book-end: input
-constexpr float kAimCone = 12;          // degrees
+constexpr float kAimCone = 24;          // degrees
 
-// Light: flies like a fighter, but is weaker. Most enemies are of this kind.
+// Light: a little slower than a fighter, and weaker. Most enemies are of this kind.
 enum class ShipKind : uint8_t { Fighter, Heavy, Light };
 
 struct Ship {
@@ -94,7 +94,7 @@ struct Event {
         Laser, GunShot, MissileAway, HitShield, HitHull, HitRock, ShieldDown, ShieldBack, Explosion, ShipGone, FlareOut,
         Arrival                         // `ship` has just come, at `at`: a flash that nobody can miss
     } what = What::Laser;
-    uint32_t ship = 0, other = 0;       // whose it is; whom it met (0: nobody)
+    uint32_t ship = 0, other = 0;       // whose it is; whom it met (0: nobody). HitShield, HitHull, ShieldDown: who has been hit; who did it
     glm::dvec3 from = {}, at = {};
     glm::vec3 normal = {};
     float strength = 0;                 // hits: the share of shield or hull that is gone. Explosion: metres across

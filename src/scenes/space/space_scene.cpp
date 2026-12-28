@@ -76,7 +76,8 @@ private:
     double waits_ = 0;                  // seconds that the fight is behind the clock, less than a step
     float since_begin_ = 0;
     uint64_t rounds_ = 0;
-    uint32_t target_ = 0;
+    uint32_t target_ = 0, helped_ = 0;
+    float hit_ = 0;                     // 1 when a shot of ours lands, fading
     Fight::State told_ = Fight::State::Runs;
     bool bot_ = false, first_person_ = false, show_hud_ = true, fresh_ = true, has_sound_ = false, paused_ = false, again_ = false;
     float loud_ = 0.8f, bursts_ = 0;
@@ -170,15 +171,14 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     const float passed = paused_ ? 0.0f : std::min(dt, 0.1f);      // after a pause of the program the fight goes on where it was
     since_begin_ += passed;
 
-    // The pointer lies in the picture of the last frame. Whatever it points to 700 metres away, or as far as the target is, the weapons shoot at.
+    // The pointer lies in the picture of the last frame.
     const Ship* me = world_find(fight_.world, fight_.player);
     ShipInput input;
     if (me) {
-        const float tan_y = std::tan(glm::radians(camera_.fov_y) / 2);
-        const dvec3 ray = camera_.facing * glm::normalize(dvec3(controls.pointer * tan_y, -1));
-        const Ship* target = world_find(fight_.world, target_);
-        const double away = target ? std::clamp(glm::distance(target->place, camera_.place), 150.0, 1500.0) : 700.0;
-        input = input_from(controls, vec3(glm::inverse(me->facing) * (camera_.place + ray * away - me->place)));
+        // With both weapons at once the laser decides: it meets whoever is there now.
+        const Aimed aimed = aim_from_pointer(fight_.world, *me, camera_, controls.pointer, target_, controls.buttons[1] && !controls.buttons[0], fight_.tuning);
+        input = input_from(controls, aimed.aim);
+        helped_ = aimed.at;
     }
 
     std::vector<Event> events;
@@ -193,7 +193,9 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         const dvec3 at = last_place_ + last_facing_ * dvec3(12, 9, -110);
         events.push_back({.what = Event::What::Explosion, .from = at, .at = at, .strength = 18}), stepped = true;
     }
+    hit_ = std::max(0.0f, hit_ - passed / 0.18f);
     for (const Event& e : events) {
+        if ((e.what == Event::What::HitShield || e.what == Event::What::HitHull) && e.other == fight_.player) hit_ = 1;
         if (e.what == Event::What::ShipGone) log_info("after {:.1f} s: a ship is gone, {}", since_begin_, e.ship == fight_.player ? "the player's" : "somebody else's");
     }
     if (fight_.state != told_) {
@@ -270,6 +272,7 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     }
     if (!me) return;
     f.alive = true;
+    f.helped = helped_ != 0, f.hit = hit_;
     f.aim = local(last_place_ + last_facing_ * dvec3(me->aim) * 700.0);
     f.speed = static_cast<float>(glm::length(me->speed)), f.throttle = me->throttle, f.shield = me->shield, f.hull = me->hull, f.heat = me->heat;
     f.missiles = me->missiles, f.flares = me->flares, f.overheated = me->overheated, f.boosting = me->boosts;

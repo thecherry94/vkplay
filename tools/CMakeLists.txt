@@ -367,9 +367,15 @@ target_link_libraries(make_reference_scenes PRIVATE vkplay_warnings glm::glm stb
 add_executable(check_fight check_fight.cpp)
 target_link_libraries(check_fight PRIVATE vkplay_game)
 target_compile_definitions(check_fight PRIVATE VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")
+# The same with a made-up hand on a mouse in the player's seat: how much does it hit?
+add_executable(check_hand check_hand.cpp)
+target_link_libraries(check_hand PRIVATE vkplay_scenes)
+target_compile_definitions(check_hand PRIVATE VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
     add_test(NAME fight_by_chance COMMAND check_fight fights=100 seeds=3 won=40,60)
     add_test(NAME fight_is_cheap COMMAND check_fight ships=40 seconds=60)
+    add_test(NAME fight_can_be_aimed COMMAND check_hand fights=60 at_least=42)      # 23 without any help
+    set_tests_properties(fight_can_be_aimed PROPERTIES PROCESSORS 2 TIMEOUT 300)
     set_tests_properties(fight_by_chance PROPERTIES PROCESSORS 4 TIMEOUT 600)
 else()
     add_test(NAME fight_by_chance COMMAND check_fight fights=6)      # nobody asks for a share of so few

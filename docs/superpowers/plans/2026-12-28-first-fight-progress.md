@@ -21,6 +21,10 @@ The memory of [the plan](2026-12-28-first-fight.md), for whoever goes on, on whi
 - Task 9, plain shapes: `space_shapes_are_what_is_written`. Task 10, space around it: `space_sky`. Task 12, effects: `effects_on_cpu`, `stage_gpu_effects_*` with mistake 1015. Tasks 11, 13, 14, the scene, its marks and its sounds: `space_steering_and_marks`, `space_gpu_*`, `space_keys_selftest`, `sound`. 133 card tests of what all this touches, `same-frames` 20 of 20.
 - Three whole fights between bots (15,000 pictures each, RTX 3080, 2560x1440): no fault, no warning; 3.9 ms in the median, worst second 4.5, one processor core 0.33 ms, 604 MiB.
 
+## The first flight
+
+- 2026-12-28: "It was fun but the enemies are kind of hard to hit in a frustrating way. But other than that it feels good". Answered by help for the hand (`aim_from_pointer`, `hand.*` in `tuning.txt`), measured by `check_hand` (test `fight_can_be_aimed`); the story stands in the design. **Philipp has to try that version; if hitting is no longer frustrating, part 2 is done** and the plans for the look may begin.
+
 ## Decided on the way
 
 - Ruling: work began on the PC at home, before task 0 (the laptop is green), since Philipp said on 2026-12-28 "we can start working on this PC now, too". Task 0 is done whenever the laptop is next used, at the latest before task 15. If wrong: faults that only MSVC finds come late.

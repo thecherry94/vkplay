@@ -1,5 +1,7 @@
 #include "scenes/space/steering.h"
 
+#include "game/sim/weapons.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -47,6 +49,38 @@ ShipInput input_from(const Controls& c, glm::vec3 aim)
     in.missile = c.buttons[2] || held('R') > 0, in.flare = held('C') > 0;
     return in;
 }
+
+// book-begin: help
+Aimed aim_from_pointer(const World& world, const Ship& me, const ChaseCamera& camera, glm::vec2 pointer, uint32_t target, bool gun, const Tuning& tuning)
+{
+    const float tan_y = std::tan(glm::radians(camera.fov_y) / 2);
+    const glm::dvec3 ray = camera.facing * glm::normalize(glm::dvec3(pointer * tan_y, -1));
+    const Ship* chosen = world_find(world, target);
+    const double away = chosen ? std::clamp(glm::distance(chosen->place, camera.place), 150.0, 1500.0) : 700.0;
+    const glm::dvec3 meant = glm::normalize(camera.place + ray * away - me.place);
+
+    // The enemy that is closest to the pointer, as the eye sees it.
+    const double reach = static_cast<double>(gun ? tuning.gun.speed * tuning.gun.left : tuning.laser.range);
+    double closest = glm::radians(static_cast<double>(tuning.hand.helps_none));
+    glm::dvec3 goal = meant;
+    Aimed out;
+    for (const Ship& other : world.ships) {
+        if (other.side == me.side || glm::distance(other.place, me.place) > reach) continue;
+        const glm::dvec3 at = gun ? lead_place(me, other, static_cast<double>(tuning.gun.speed)) : other.place;
+        const auto beside = [&](const glm::dvec3& place) { return std::acos(std::clamp(glm::dot(ray, glm::normalize(place - camera.place)), -1.0, 1.0)); };
+        if (const double angle = std::min(beside(at), beside(other.place)); angle < closest) closest = angle, goal = glm::normalize(at - me.place), out.at = other.id;
+    }
+    glm::dvec3 way = meant;
+    if (out.at != 0) {
+        const double all = glm::radians(static_cast<double>(tuning.hand.helps_all)), none = glm::radians(static_cast<double>(tuning.hand.helps_none));
+        const double x = none > all ? std::clamp((none - closest) / (none - all), 0.0, 1.0) : 1.0, share = x * x * (3 - 2 * x);
+        way = glm::normalize(glm::mix(meant, goal, share));
+        if (share < 0.5) out.at = 0;            // the mark tells of help only where there is much of it
+    }
+    out.aim = within_cone(glm::vec3(glm::inverse(me.facing) * way), kAimCone * 0.999f);
+    return out;
+}
+// book-end: help
 
 void chase_begin(ChaseCamera& c, const glm::dvec3& ship, const glm::dquat& facing, bool first_person)
 {

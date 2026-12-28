@@ -77,10 +77,18 @@ struct PilotNumbers {
     float wobble = 0;            // degrees by which a hand without any skill misses
     float late = 0;              // seconds until it notices that somebody flies another way
     float reach = 0;             // m: from there on it shoots
+    float close = 0;             // m: closer than that it breaks off, and sooner when both come closer fast
     float run = 0;               // seconds that an attack takes at most
     float rest = 0;              // seconds that it stays away afterwards
+    float hides = 0;             // how often it does so behind a rock: a share
     float missile_every = 0;     // seconds between two missiles, on average
     bool operator==(const PilotNumbers&) const = default;
+};
+// What the scene does for somebody who aims with a mouse. The rules know nothing of it: they get a direction, whoever has found it.
+struct HandNumbers {
+    float helps_all = 0;         // degrees: a pointer that is so close to an enemy hits him, if the weapon can
+    float helps_none = 0;        // from there on it does not help; in between less and less
+    bool operator==(const HandNumbers&) const = default;
 };
 struct FightNumbers {
     float first = 0;             // seconds until the first wave
@@ -99,6 +107,7 @@ struct Tuning {
     FlareNumbers flare;
     PilotNumbers pilot;
     FightNumbers fight;
+    HandNumbers hand;
     bool operator==(const Tuning&) const = default;
 };
 
