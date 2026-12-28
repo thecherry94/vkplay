@@ -4,9 +4,8 @@ The memory of [the plan](2026-12-28-first-fight.md), for whoever goes on, on whi
 
 ## Next
 
-- Task 15 is under way: `show space` can be flown on Linux. **Ask Philipp one thing: do they want another round, and if not, what gets in the way.** (On 2026-12-28 at 04:22 they answered "Another round!" by a button, two minutes after it was ready, and no log shows a flight: so that is no verdict yet. Ask again once they have flown.) Change `assets/game/tuning.txt` with them while they fly.
+- Part 2 is done. The look: [plan](2026-12-28-the-look.md).
 - Owed: the whole test suites on card and processor (processor: 336 of 1236 passed, none failed, then stopped so that Philipp could play; the names of the others are in `out/suite_left.names` on the PC at home; card: not begun); the test `shift_far_away` for a `Fight`; then task 0 on the laptop, and `fight` into `main`.
-- After their yes: plans for how it is to look (at least like Elite Dangerous, better if we can): ships, rocks, planet, station, explosions.
 
 ## Done
 
@@ -23,7 +22,7 @@ The memory of [the plan](2026-12-28-first-fight.md), for whoever goes on, on whi
 
 ## The first flight
 
-- 2026-12-28: "It was fun but the enemies are kind of hard to hit in a frustrating way. But other than that it feels good". Answered by help for the hand (`aim_from_pointer`, `hand.*` in `tuning.txt`), measured by `check_hand` (test `fight_can_be_aimed`); the story stands in the design. **Philipp has to try that version; if hitting is no longer frustrating, part 2 is done** and the plans for the look may begin.
+- 2026-12-28: "It was fun but the enemies are kind of hard to hit in a frustrating way. But other than that it feels good". Answered by help for the hand (`aim_from_pointer`, `hand.*` in `tuning.txt`), measured by `check_hand` (test `fight_can_be_aimed`); the story stands in the design. Philipp flew that version the same day: "Yes, much better". **So part 2 is done**, and the look may begin.
 
 ## Decided on the way
 
