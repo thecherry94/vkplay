@@ -81,3 +81,4 @@ Done 2026-12-28: `mine.py`, `girders.py`, measured by `hulls.py` into `assets/ga
 
 ## Philipp's first flight (2026-12-28)
 "This already feels extremely close to the sense of scale and depth from Elite: Dangerous with the flight controls of Freelancer." And: "I wasn't able to locate your mining station." The goal was a small green arrow at the edge of a large screen. Since then it has a colour of its own, an arrow around the middle, and a line at the top that says what to do next (`goal_advice` in `hud.cpp`). Whether the way there is fun when nothing happens is still to be answered.
+After the second flight, in which they reached the mine: "It looks good so far." The first time they had not flown close enough to the waypoint: "I could have located it so visibility was not an issue but you improved it anyway." So the marks were not at fault; that one can fly past a goal in empty space without noticing was.
