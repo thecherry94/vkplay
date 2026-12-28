@@ -48,6 +48,7 @@ glm::mat4 camera_view(const CameraPose& pose)
 }
 // book-end: view
 
+// book-begin: shifted
 CameraState camera_shifted(const CameraState& camera, glm::vec3 by)
 {
     CameraState shifted = camera;
@@ -57,6 +58,7 @@ CameraState camera_shifted(const CameraState& camera, glm::vec3 by)
     shifted.view[3] = glm::vec4(-(turn * shifted.position), 1.0f);
     return shifted;
 }
+// book-end: shifted
 
 // book-begin: projection
 glm::mat4 camera_projection(float fov_y_degrees, float aspect, float near_plane)

@@ -2,6 +2,7 @@
 //   test_stage said <lane.gltf> <picture.png>       what tests/things/stage.txt says, by calls: must be the same picture
 //   test_stage shift <lane.gltf> <picture.png> [mistake]     a camera, a rope and a lamp travel; with -shift.png at the end the middle of the world jumps in frame 20
 //   test_stage same <picture.png> <picture-shift.png>          and nobody may see that
+//   test_stage field <lane.gltf> <times.json|picture.png> [1]   for measuring: 5000 things that rest, up to 40 km away, and 60 that move; 1: the middle of the world jumps once a second
 //   test_stage patterns <lane.gltf> <folder>        only the names of the file count: an empty world, then a drum in it, then a lamp beside the drum
 #include "base/app.h"
 #include "base/image_io.h"
@@ -128,6 +129,66 @@ struct Traveller final : Scene {
     }
 };
 
+// What a jump costs, and how things look that are up to 40 km away: 5000 that rest and 60 that move, large ones farther out.
+struct Field final : Scene {
+    static constexpr uint32_t kRests = 5000, kMoves = 60, kEvery = 60;
+    std::unique_ptr<Stage> stage = make_stage({.runs = {{.kind = Kind::Rests, .count = kRests, .meshes = {"drum"}}, {.kind = Kind::Moves, .count = kMoves, .meshes = {"drum"}}}, .only_patterns = true, .lamps = true});
+    bool jumps = false;
+    uint32_t frame = 0;
+    glm::dvec3 middle = {};
+    std::vector<Handle> flying;
+
+    bool create(Gpu& gpu, const SceneInit& init) override { return stage->create(gpu, init); }
+    bool resize(Gpu& gpu, VkExtent2D extent) override { return stage->resize(gpu, extent); }
+    bool set(std::string_view name, float value) override { return stage->set(name, value); }
+    void destroy(Gpu& gpu) override { stage->destroy(gpu); }
+    bool draw(const SceneFrame& f) override { return stage->draw(f); }
+    bool drives() const override { return true; }
+
+    static float chance(uint32_t i, uint32_t k) { return static_cast<float>(((i * 2654435761u) ^ (k * 40503u * (i + 77))) % 10007) / 10007.0f; }
+    glm::mat4 of_moving(uint32_t i) const
+    {
+        const float t = static_cast<float>(frame) / 60, a = 6.283f * chance(i, 5);
+        return placed(glm::vec3(glm::dvec3(60 * std::cos(a + t), 40 * chance(i, 6) - 20, -80 + 60 * std::sin(a + t)) + middle), 100 * t + 57 * a, 3);
+    }
+    SceneView drive(const Controls&, float) override
+    {
+        SceneView v;
+        if (jumps && frame % kEvery == kEvery - 1) {
+            v.shifted = (frame / kEvery) % 2 ? glm::vec3(-2048, 0, 1024) : glm::vec3(2048, 0, -1024);
+            middle += v.shifted;
+            expect(stage->shift(v.shifted), "the world moves");
+        }
+        for (uint32_t i = 0; frame == 0 && i < kRests; ++i) {
+            const float away = 60 * std::pow(700.0f, chance(i, 1)), across = (chance(i, 2) - 0.5f) * 1.9f, up = (chance(i, 3) - 0.5f) * 1.0f;
+            stage->spawn(0, stage->mesh("drum"), placed(glm::vec3(across, up, -1) * away, 360 * chance(i, 4), away * 0.02f + 2), true);
+        }
+        for (uint32_t i = 0; i < kMoves; ++i) {
+            if (frame == 0) flying.push_back(stage->spawn(1, stage->mesh("drum"), of_moving(i), true));
+            else stage->move(1, flying[i], of_moving(i));
+        }
+        v.position = glm::vec3(middle) + glm::vec3(0, 0, -0.5f * static_cast<float>(frame % kEvery));
+        v.view = glm::translate(glm::mat4(1), -v.position);
+        ++frame;
+        return v;
+    }
+};
+
+int field(const char* model, const std::string& out, bool jumps)
+{
+    Field scene;
+    scene.jumps = jumps;
+    Options o = options_for(model, "");
+    o.width = 2560, o.height = 1440, o.camera.clear();
+    o.validate = false;
+    o.frames = 600;
+    o.settings = {{"upscaler", 3}, {"renderer", 2}, {"render_lines", 540}, {"sun_elevation", 20}};
+    if (out.ends_with(".json")) o.benchmark_path = out;
+    else o.screenshot_path = out, o.frames = 30;
+    expect(app_run(o, scene) == 0, "it runs");
+    return g_failures;
+}
+
 int travel(const char* model, const std::string& picture, float mistake)
 {
     Traveller scene;
@@ -200,6 +261,7 @@ int main(int argc, char** argv)
 {
     if (argc < 4) return 2;
     if (std::string(argv[1]) == "shift") return travel(argv[2], argv[3], argc > 4 ? static_cast<float>(std::atof(argv[4])) : 0.0f);
+    if (std::string(argv[1]) == "field") return field(argv[2], argv[3], argc > 4);
     if (std::string(argv[1]) == "same") return same_films(argv[2], argv[3]);
     return std::string(argv[1]) == "said" ? as_the_script(argv[2], argv[3]) : only_patterns(argv[2], argv[3]);
 }

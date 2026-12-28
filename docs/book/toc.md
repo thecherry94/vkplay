@@ -150,3 +150,7 @@
 {{figure: figures/09-on-foot.png}}
 
 1. [On foot](09-in-the-world/01-on-foot.md)
+
+## Part 10 — A game
+
+1. [A middle that travels](10-a-game/01-a-middle-that-travels.md)

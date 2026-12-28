@@ -68,6 +68,7 @@ struct SceneFrame {
     std::span<const WorldRay> rays;
 };
 
+// book-begin: scene-view
 // Where a scene that drives itself looks from in the coming frame.
 struct SceneView {
     glm::mat4 view = glm::mat4(1.0f);       // any orientation
@@ -77,6 +78,7 @@ struct SceneView {
     glm::vec3 shifted = {};
     bool cut = false;                       // the last picture has nothing to do with this one
 };
+// book-end: scene-view
 
 class Scene {
 public:

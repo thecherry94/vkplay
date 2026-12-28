@@ -383,6 +383,7 @@ bool Comings::record(Gpu& gpu, VkCommandBuffer cmd, uint32_t slot, uint64_t fram
         }
         ++(change.there ? facts_.came : facts_.went);
     }
+    // book-begin: shifted-rows
     // All rows of whatever rests, once. Everything has moved alike, so nobody is a stranger to the tree, and a refit is enough.
     if (std::exchange(shifted_, false)) {
         for (const ComingRun& run : runs_) {
@@ -391,6 +392,7 @@ bool Comings::record(Gpu& gpu, VkCommandBuffer cmd, uint32_t slot, uint64_t fram
             }
         }
     }
+    // book-end: shifted-rows
     // Somebody who is moved by hand is so in every frame, as soon as he is there.
     std::erase_if(hands_, [&](const auto& hand) {
         const ComingRun* run = run_of(hand.first);
