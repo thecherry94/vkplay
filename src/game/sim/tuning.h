@@ -19,6 +19,11 @@ struct ShipNumbers {
     float turning = 0;           // degrees a second, for the nose
     float rolling = 0;           // the same around the long axis
     float mass = 0;              // only against that of others: who is pushed away when two meet
+    float shield = 0, hull = 0;  // points that it takes until they are gone
+    float shield_back = 0;       // the share of the shield that comes back in a second
+    float laser = 0;             // points a second
+    float gun = 0;               // points a shot
+    float missiles = 0, flares = 0;      // how many it carries
     bool operator==(const ShipNumbers&) const = default;
 };
 
@@ -31,9 +36,49 @@ struct TouchNumbers {
     bool operator==(const TouchNumbers&) const = default;
 };
 
+// Points count more against a shield, or more against a hull.
+struct LaserNumbers {
+    float on_shield = 0, on_hull = 0;
+    float range = 0;
+    float hot_after = 0;         // seconds of fire, from cold
+    float cold_after = 0;        // seconds of rest, from the highest heat
+    float width = 0;             // m by which it may miss and still hits
+    bool operator==(const LaserNumbers&) const = default;
+};
+struct GunNumbers {
+    float on_shield = 0, on_hull = 0;
+    float speed = 0;             // m/s, on top of the ship's
+    float left = 0;              // seconds that a shot flies
+    float every = 0;             // seconds from shot to shot
+    float width = 0;
+    bool operator==(const GunNumbers&) const = default;
+};
+struct MissileNumbers {
+    float points = 0, on_shield = 0, on_hull = 0;
+    float lock = 0;              // seconds of aim that it needs
+    float range = 0;             // of that aim
+    float speed = 0;
+    float turning = 0;           // degrees a second
+    float sees = 0;              // degrees from its nose
+    float blast = 0;             // m: it goes off that close to whatever it follows
+    float left = 0;              // seconds that it flies
+    float every = 0;
+    bool operator==(const MissileNumbers&) const = default;
+};
+struct FlareNumbers {
+    float reach = 0;             // m: missiles that are closer follow the flare
+    float left = 0, every = 0;
+    bool operator==(const FlareNumbers&) const = default;
+};
+
 struct Tuning {
     ShipNumbers ships[kShipKinds];      // by ShipKind
     TouchNumbers touch;
+    float shield_after = 0;             // seconds without a hit until a shield comes back
+    LaserNumbers laser;
+    GunNumbers gun;
+    MissileNumbers missile;
+    FlareNumbers flare;
     bool operator==(const Tuning&) const = default;
 };
 

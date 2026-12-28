@@ -14,6 +14,13 @@ fighter.grip 240             # m/s^2: how hard the assist bends the way to where
 fighter.turning 90           # degrees a second
 fighter.rolling 150
 fighter.mass 1               # who is pushed away when two meet
+fighter.shield 100           # points until it is gone
+fighter.hull 100
+fighter.shield_back 0.12     # the share that comes back in a second
+fighter.laser 30             # points a second
+fighter.gun 4                # points a shot
+fighter.missiles 6
+fighter.flares 6
 
 heavy.length 35
 heavy.speed 120
@@ -24,6 +31,13 @@ heavy.grip 130
 heavy.turning 45
 heavy.rolling 80
 heavy.mass 4
+heavy.shield 260
+heavy.hull 260
+heavy.shield_back 0.05
+heavy.laser 14
+heavy.gun 4
+heavy.missiles 4
+heavy.flares 2
 
 light.length 18
 light.speed 180
@@ -34,8 +48,49 @@ light.grip 240
 light.turning 90
 light.rolling 150
 light.mass 1
+light.shield 60
+light.hull 60
+light.shield_back 0.08
+light.laser 9
+light.gun 1.5
+light.missiles 1
+light.flares 1
 
 # ---- Rocks, and ships that touch each other ----
 touch.safe_speed 20          # m/s: whoever is stopped by less loses nothing
 touch.hull_per_speed 0.0016  # the share of the hull that each m/s above it costs: 0.26 at 180, 0.61 at 400
 touch.bounce 0.4             # the share of the speed with which one is thrown back
+
+# ---- Shield and weapons ----
+# on_shield, on_hull: how much a point counts against each.
+shield_after 4               # seconds without a hit until it comes back
+
+laser.on_shield 1.5
+laser.on_hull 0.6
+laser.range 1500
+laser.hot_after 4            # seconds of fire until it overheats; then it rests until half of the heat is gone
+laser.cold_after 4           # seconds from there to cold
+laser.width 1.5              # metres by which it may miss and still hits
+
+gun.on_shield 0.6
+gun.on_hull 1.5
+gun.speed 900
+gun.left 2                   # seconds that a shot flies
+gun.every 0.125
+gun.width 1.5
+
+missile.points 90
+missile.on_shield 0.8
+missile.on_hull 1
+missile.lock 2               # seconds of aim that it needs
+missile.range 2500           # of that aim
+missile.speed 520
+missile.turning 16           # degrees a second: with 22 nobody can shake it off, with 8 anybody can at any time
+missile.sees 50              # degrees from its nose
+missile.blast 3              # metres: it goes off that close
+missile.left 8
+missile.every 1
+
+flare.reach 1000             # metres: missiles that are closer follow the flare
+flare.left 3
+flare.every 0.5

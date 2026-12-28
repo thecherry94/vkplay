@@ -17,7 +17,7 @@ int steps(double seconds) { return static_cast<int>(std::lround(seconds / kStep)
 
 struct Flight {
     World world;
-    explicit Flight(ShipKind kind = ShipKind::Fighter, glm::dvec3 place = {}) { world_add(world, kind, 0, place); }
+    explicit Flight(ShipKind kind = ShipKind::Fighter, glm::dvec3 place = {}) { world_add(world, g_tuning, kind, 0, place); }
     Ship& ship() { return world.ships[0]; }
     void fly(double seconds, const ShipInput& input)
     {
@@ -132,7 +132,7 @@ void rests()
     f.fly(1, {});
     const Ship before = f.ship();
     f.fly(600, {});
-    CHECK(f.ship() == before, "nobody has touched it");
+    CHECK(f.ship().place == before.place && f.ship().facing == before.facing && f.ship().speed == before.speed, "nobody has touched it");
     CHECK(std::abs(glm::length(f.ship().facing) - 1) < 1e-12, "|facing| = 1 + %g", glm::length(f.ship().facing) - 1);
     ShipInput in;
     in.turn = {0.3f, -0.7f, 0.2f};

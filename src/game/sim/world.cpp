@@ -3,6 +3,7 @@
 #include "game/sim/flight.h"
 #include "game/sim/touch.h"
 #include "game/sim/tuning.h"
+#include "game/sim/weapons.h"
 
 #include <algorithm>
 #include <utility>
@@ -29,7 +30,7 @@ glm::dvec3 chance_ball(uint64_t& state)
     return {};
 }
 
-Ship& world_add(World& world, ShipKind kind, uint8_t side, const glm::dvec3& place, const glm::dquat& facing)
+Ship& world_add(World& world, const Tuning& tuning, ShipKind kind, uint8_t side, const glm::dvec3& place, const glm::dquat& facing)
 {
     Ship ship;
     ship.id = world.next_id++;
@@ -37,6 +38,8 @@ Ship& world_add(World& world, ShipKind kind, uint8_t side, const glm::dvec3& pla
     ship.side = side;
     ship.place = place;
     ship.facing = facing;
+    ship.missiles = static_cast<uint32_t>(tuning.ships[static_cast<size_t>(kind)].missiles);
+    ship.flares = static_cast<uint32_t>(tuning.ships[static_cast<size_t>(kind)].flares);
     return world.ships.emplace_back(ship);
 }
 
@@ -48,16 +51,21 @@ const Ship* world_find(const World& world, uint32_t id)
 
 Ship* world_find(World& world, uint32_t id) { return const_cast<Ship*>(world_find(std::as_const(world), id)); }
 
+// book-begin: step
 void world_step(World& world, const RockGrid& rocks, const Tuning& tuning, std::span<const Command> commands, std::vector<Event>& events)
 {
     std::vector<Before> before;
-    before.reserve(world.ships.size());
+    std::vector<ShipInput> inputs;
+    before.reserve(world.ships.size()), inputs.reserve(world.ships.size());
     for (Ship& ship : world.ships) {
         const auto said = std::find_if(commands.begin(), commands.end(), [&](const Command& c) { return c.ship == ship.id; });
-        const ShipInput input = input_cleaned(said != commands.end() ? said->input : ShipInput{});
+        inputs.push_back(input_cleaned(said != commands.end() ? said->input : ShipInput{}));
         before.push_back({ship.place, ship.facing});
-        flight_step(ship, input, tuning.ships[static_cast<size_t>(ship.kind)]);
+        flight_step(ship, inputs.back(), tuning.ships[static_cast<size_t>(ship.kind)]);
     }
     touch_step(world, before, rocks, tuning, events);
+    weapons_step(world, before, inputs, rocks, tuning, events);
+    lost_step(world, tuning, events);
     ++world.step;
 }
+// book-end: step

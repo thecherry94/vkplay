@@ -69,6 +69,7 @@ void flight_step(Ship& ship, const ShipInput& input, const ShipNumbers& n)
     const glm::dvec3 turned = glm::dvec3(ship.spin) * kStep;
     if (const double angle = glm::length(turned); angle > 0) ship.facing = glm::normalize(ship.facing * glm::angleAxis(angle, turned / angle));
 
+    ship.boosts = input.boost;
     const double highest = input.boost ? n.boost : n.speed;
     const double push = highest / n.full_after;          // the acceleration that gets it there in time
     const double onward = input.boost ? 1.0 : static_cast<double>(input.thrust.z);

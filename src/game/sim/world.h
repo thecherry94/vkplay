@@ -41,7 +41,51 @@ struct Ship {
     glm::vec3 spin = {};                // rad/s, in its own frame
     float throttle = 0;                 // 0..1: the speed ahead that the assist keeps
     float shield = 1, hull = 1, heat = 0; // shares
+    bool overheated = false;            // the laser rests until half of the heat is gone
+    bool boosts = false;                // for the picture and the sound
+    glm::vec3 aim = {0, 0, -1};         // where its weapons point, in its own frame
+    uint32_t lock_on = 0;               // whom its missiles look at, and for how many seconds already
+    float lock = 0;
+    float gun_wait = 0, missile_wait = 0, flare_wait = 0;     // seconds until the next one
+    uint32_t missiles = 0, flares = 0;  // how many are left
+    float unhurt = 0;                   // seconds since something has hit it
+    uint32_t hurt_by = 0;               // who that was
     bool operator==(const Ship&) const = default;
+};
+
+// What flies about besides ships. `ship` is whose it was, 0 when that one is gone; `side` stays.
+struct Shot {
+    uint32_t ship = 0;
+    uint8_t side = 0;
+    glm::dvec3 place = {}, speed = {};
+    float points = 0;                   // what it costs whoever it hits
+    float left = 0;                     // seconds
+    bool operator==(const Shot&) const = default;
+};
+struct Missile {
+    uint32_t id = 0, ship = 0;
+    uint8_t side = 0;
+    uint32_t target = 0;                // a ship or a flare; 0: it has lost it and flies straight on
+    glm::dvec3 place = {}, speed = {};
+    float left = 0;
+    bool operator==(const Missile&) const = default;
+};
+struct Flare {
+    uint32_t id = 0, ship = 0;
+    glm::dvec3 place = {}, speed = {};
+    float left = 0;
+    bool operator==(const Flare&) const = default;
+};
+struct Wreck {                          // a piece of a ship that is gone
+    uint32_t id = 0;
+    ShipKind kind = ShipKind::Fighter;
+    uint8_t side = 0;
+    uint32_t shape = 0;                 // which of the renderer's pieces, any number
+    glm::dvec3 place = {}, speed = {};
+    glm::dquat facing = {1, 0, 0, 0};
+    glm::vec3 spin = {};
+    float size = 0, left = 0;           // m, s
+    bool operator==(const Wreck&) const = default;
 };
 
 // What happened in a step, for whoever draws it, plays its sounds or remembers it. Nobody writes back.
@@ -52,7 +96,7 @@ struct Event {
     uint32_t ship = 0, other = 0;       // whose it is; whom it met (0: nobody)
     glm::dvec3 from = {}, at = {};
     glm::vec3 normal = {};
-    float strength = 0;
+    float strength = 0;                 // hits: the share of shield or hull that is gone. Explosion: metres across
     bool operator==(const Event&) const = default;
 };
 
@@ -60,6 +104,10 @@ struct World {
     uint64_t step = 0, chance = 1;      // chance: see chance_next. There is no other source of it
     uint32_t next_id = 1;
     std::vector<Ship> ships;
+    std::vector<Shot> shots;
+    std::vector<Missile> missiles;
+    std::vector<Flare> flares;
+    std::vector<Wreck> wrecks;
     bool operator==(const World&) const = default;
 };
 
@@ -71,8 +119,8 @@ struct Command {
 // One step of kStep seconds. A ship without a command gets the input of somebody who lets go of everything. `events` are added to.
 void world_step(World& world, const RockGrid& rocks, const Tuning& tuning, std::span<const Command> commands, std::vector<Event>& events);
 
-// Puts a ship into it and gives it its number.
-Ship& world_add(World& world, ShipKind kind, uint8_t side, const glm::dvec3& place, const glm::dquat& facing = {1, 0, 0, 0});
+// Puts a ship into it, whole and with all its missiles, and gives it its number.
+Ship& world_add(World& world, const Tuning& tuning, ShipKind kind, uint8_t side, const glm::dvec3& place, const glm::dquat& facing = {1, 0, 0, 0});
 Ship* world_find(World& world, uint32_t id);              // nullptr: it is gone
 const Ship* world_find(const World& world, uint32_t id);
 

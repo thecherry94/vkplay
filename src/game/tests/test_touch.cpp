@@ -148,7 +148,7 @@ float ram(double speed, float size, double aside, bool boost = false)
     const double z = -(size + 12 + speed * 0.3);
     const RockGrid grid({rock_at({aside, 0, z}, size)});
     World world;
-    Ship& ship = world_add(world, ShipKind::Fighter, 0, {});
+    Ship& ship = world_add(world, g_tuning, ShipKind::Fighter, 0, {});
     ship.speed = {0, 0, -speed};
     ship.throttle = static_cast<float>(std::min(1.0, speed / 180));
     std::vector<Event> events;
@@ -193,7 +193,7 @@ void rammed()
     }
     const RockGrid cage(around);
     World world;
-    world_add(world, ShipKind::Fighter, 0, {}, glm::rotation(glm::dvec3(0, 0, -1), glm::normalize(glm::dvec3(1, 1, 1))));
+    world_add(world, g_tuning, ShipKind::Fighter, 0, {}, glm::rotation(glm::dvec3(0, 0, -1), glm::normalize(glm::dvec3(1, 1, 1))));
     std::vector<Event> events;
     uint64_t chance = 9;
     ShipInput in;
@@ -218,8 +218,8 @@ void collided()
 {
     const auto meet = [](ShipKind a, ShipKind b, double speed) {
         World world;
-        world_add(world, a, 0, {0.5, 0, 100}).speed = {0, 0, -speed};
-        world_add(world, b, 1, {0, 0, -100}, glm::angleAxis(glm::radians(180.0), glm::dvec3(0, 1, 0))).speed = {0, 0, speed};
+        world_add(world, g_tuning, a, 0, {0.5, 0, 100}).speed = {0, 0, -speed};
+        world_add(world, g_tuning, b, 1, {0, 0, -100}, glm::angleAxis(glm::radians(180.0), glm::dvec3(0, 1, 0))).speed = {0, 0, speed};
         for (Ship& s : world.ships) s.throttle = static_cast<float>(std::min(1.0, speed / (s.kind == ShipKind::Heavy ? 120 : 180)));
         std::vector<Event> events;
         const RockGrid nothing;

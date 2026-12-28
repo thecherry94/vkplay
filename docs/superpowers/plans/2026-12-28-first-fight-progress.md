@@ -12,6 +12,7 @@ The memory of [the plan](2026-12-28-first-fight.md), for whoever goes on, on whi
 - Task 1, branch `fight-rules`: a ship that flies. `ctest --test-dir build/linux-release -R ^game_flight$`: passed. Build only these: `cmake --build --preset linux-release --target test_flight`.
 - Task 2: numbers in `assets/game/tuning.txt`, read again while the game runs. `ctest --test-dir build/linux-release -R ^game_`: 2 of 2 passed.
 - Task 3: 5000 rocks from a seed, a grid that finds them, ships that bounce off rocks and each other. `ctest --test-dir build/linux-release -R ^game_`: 3 of 3 passed.
+- Task 4: laser, gun, missiles, flares, shield, hull, wrecks, events. `ctest --test-dir build/linux-release -R ^game_`: 4 of 4 passed.
 
 ## Decided on the way
 
@@ -26,3 +27,8 @@ The memory of [the plan](2026-12-28-first-fight.md), for whoever goes on, on whi
 - Ruling: at least 25 m between any two rocks, so that a fighter (6 m thick) gets through everywhere and pilots never sit in a dead end. If wrong: `kRockGap` in `fight.h`, and the checksum in `test_touch`.
 - Ruling: one starts at (0, 0, 7300) from the middle of the field and looks along -Z at the nearest clump, at (0, 0, 5000) for every seed; the station is at (3000, 250, 8700), 3.3 km away. Constants in `fight.h`.
 - Ruling: a collision costs hull, never shield, by how much one's own speed changes: 0.0016 of the hull for each m/s above 20.
+- Ruling: `world_add` also takes the `Tuning`, since a ship starts with its missiles and flares.
+- Ruling: nothing hurts one's own side, and shots pass through friends. If wrong: `first_met` in `weapons.cpp`, and pilots have to learn to hold their fire.
+- Ruling: a missile turns 16 degrees a second and goes off at 3 m. Then a hard turn with boost shakes it off from 0.6 to 1.7 s before the hit, and neither earlier nor later (table in the book). At 0.5 s it still hits; 30 of 36 cases from 0.5 to 1 s miss.
+- Ruling: a flare always draws away every missile that follows its ship within 1000 m; they are few instead (6).
+- Ruling: `Laser` is told in every step while it fires (from, to), `Explosion` also for missiles (`strength`: metres across); a ship's one is followed by `ShipGone`.
