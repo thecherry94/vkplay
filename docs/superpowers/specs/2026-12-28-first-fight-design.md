@@ -24,6 +24,8 @@ One starts the program and flies a small fighter in an asteroid field. A large s
 
 **It is good when** Philipp, after the first flights, wants another round. That is asked twice: with plain shapes (part 2), and at the end. If the answer in part 2 is no, the flying is changed, and nothing further is built until it is yes.
 
+**How it is to look** (Philipp, 2026-12-28): "We can use simplified models and effects for now but remember: Our bare minimum goal is at least the graphics fidelity of Elite Dangerous. We strive to surpass it." So parts 3 and 4 are done when our pictures of a ship close by, a station, rocks, the planet and an explosion hold up beside those of Elite.
+
 ### Not in this step
 
 Trade, jobs, factions, money, customising, saving; docking and walking; supercruise and jumps; mines and unguided rockets (the same machinery as missiles, later); landing on or flying close to the planet; multiplayer; speech, music; a gamepad.

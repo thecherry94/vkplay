@@ -36,6 +36,7 @@ struct Corner {
 };
 
 static const float2 CORNERS[6] = {float2(-1, -1), float2(1, -1), float2(1, 1), float2(-1, -1), float2(1, 1), float2(-1, 1)};
+static const float THICKEST = 0.006;            // of a line, seen from the eye: its radius over its distance
 static const float LEAST = 0.8;                 // pixels: nothing is drawn with a smaller radius; it gets fainter instead, or it would flicker
 
 float pixel_at(float metres) { return 2 * length(frame.view.down.xyz) / float(frame.view.size.y) * metres; }
@@ -55,13 +56,14 @@ Corner vs_effects(uint vertex : SV_VertexID, uint number : SV_InstanceID)
     if (look == STREAK || look == BEAM) {
         // The part of it that is before the eye.
         float3 head = place, end = e.other.xyz;
-        const float h = dot(head, ahead), t = dot(end, ahead), least = 0.3;
+        const float h = dot(head, ahead), t = dot(end, ahead), least = 2.5;
         if (h < least && t > least) head = lerp(head, end, (least - h) / (t - h));
         else if (t < least && h > least) end = lerp(end, head, (least - t) / (h - t));
         const float3 along = end - head;
         const float3 mid = at.y < 0 ? head : end;
-        const float r = max(wide, LEAST * pixel_at(max(dot(mid, ahead), 0)));
-        light = wide / r;
+        // Close to the eye a line a hand wide would fill half of the picture. Nobody wants to look through a laser: it is never seen wider than THICKEST.
+        const float metres = max(dot(mid, ahead), 0), r = max(min(wide, THICKEST * metres), LEAST * pixel_at(metres));
+        light = min(wide / r, 1);
         const float3 side = cross(along, mid);
         const float s = length(side), l = length(along);
         place = mid + (s > 1e-6 * l ? side / s : float3(0, 1, 0)) * at.x * r + (l > 1e-6 ? along / l : ahead) * at.y * r;

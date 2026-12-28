@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <string>
 
 using glm::dvec3;
@@ -11,7 +12,7 @@ using glm::vec3;
 
 namespace {
 
-constexpr uint32_t kMostShips = 48, kMostPieces = 200, kMostMissiles = 64, kMostRocks = 5000;
+constexpr uint32_t kMostShips = 48, kMostWreckage = 200, kMostMissiles = 64, kMostRocks = 5000;
 constexpr uint32_t kMostLamps = 40;
 constexpr double kDustAround = 90;              // metres: half the side of the cube of dust that goes along with the eye
 
@@ -90,7 +91,7 @@ std::vector<ThingsScript::Run> fight_runs()
     return {{.kind = Kind::Rests, .count = 2 * kMostRocks, .meshes = rocks},
             {.kind = Kind::Rests, .count = 4, .meshes = {"station"}},
             {.kind = Kind::Moves, .count = kMostShips, .meshes = {"fighter", "fighter_enemy", "heavy_enemy"}},
-            {.kind = Kind::Moves, .count = kMostPieces, .meshes = pieces},
+            {.kind = Kind::Moves, .count = kMostWreckage, .meshes = pieces},
             {.kind = Kind::Moves, .count = kMostMissiles, .meshes = {"missile"}}};
 }
 
@@ -180,7 +181,7 @@ void FightShown::happened(Stage& stage, Sounds& sounds, const std::vector<Event>
                 if (old != struck_.end()) old->from = glm::normalize(old->from + from), old->left = 1, old->light = std::min(old->light + 3 * e.strength, 1.0f);
                 else struck_.push_back({e.other, from, std::clamp(0.25f + 6 * e.strength, 0.25f, 1.0f), 1});
             }
-            if (on_us) hurt = std::max(hurt, std::min(0.25f + 4 * e.strength, 0.7f)), shakes = std::max(shakes, std::min(8 * e.strength, 1.0f));
+            if (on_us) hurt = std::max(hurt, std::min(0.12f + 3 * e.strength, 0.5f)), shakes = std::max(shakes, std::min(5 * e.strength, 0.8f));
             if (e.strength > 0.02f) sound_play(sounds, "shield", on_us ? SoundPlace{.own = true} : here(e.at), on_us ? 0.55f : 0.35f);
             break;
         case What::HitHull:
@@ -269,8 +270,8 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         const glm::quat leans = p.facing * glm::angleAxis(std::clamp(0.32f * s.spin.y, -0.7f, 0.7f), vec3(0, 0, 1));
         for (int i = 0; i < engines.count && !(s.id == v.player && v.first_person); ++i) {
             const vec3 at = p.place + leans * engines.at[i];
-            effect_show(fx, {.look = Look::Streak, .place = at, .other = at + back * engines.wide * (3 + 9 * work), .light = 7.0f * work * light, .size = engines.wide * 1.05f});
-            effect_show(fx, {.look = Look::Dot, .place = at, .light = 5.0f * work * light, .size = engines.wide * (1.6f + 0.6f * work)});
+            effect_show(fx, {.look = Look::Streak, .place = at, .other = at + back * engines.wide * (3 + 9 * work), .light = 2.2f * work * light, .size = engines.wide * 0.8f});
+            effect_show(fx, {.look = Look::Dot, .place = at, .light = 1.6f * work * light, .size = engines.wide * (1.5f + 0.5f * work)});
         }
         wanted.push_back({.place = p.place + back * (engines.at[0].z + 1.5f), .radius = engines.wide, .light = 90.0f * engines.wide * engines.wide * work * light});
         const float far_away = glm::distance(p.place, eye);
@@ -319,7 +320,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     // Shots have no names: each is where its speed has brought it.
     for (const Shot& s : v.now.shots) {
         const vec3 at = vec3(s.place - s.speed * kStep * (1 - v.part) - v.origin);
-        effect_show(fx, {.look = Look::Streak, .place = at, .other = at - 0.022f * vec3(s.speed), .light = s.side == kOurs ? vec3(26, 20, 8) : vec3(30, 10, 3), .size = 0.22f});
+        effect_show(fx, {.look = Look::Streak, .place = at, .other = at - std::clamp(v.shot_lasts - s.left - 0.012f, 0.0f, 0.022f) * vec3(s.speed), .light = s.side == kOurs ? vec3(26, 20, 8) : vec3(30, 10, 3), .size = 0.22f});
     }
     for (const Missile& m : v.now.missiles) {
         const vec3 at = vec3(place_of(v.before, &World::missiles, m, v.part) - v.origin), back = -glm::normalize(vec3(m.speed) + vec3(0, 1e-6f, 0));
@@ -342,7 +343,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         if (p == poses.end() || (s.ship == v.player && v.first_person)) continue;
         const Ship* ship = world_find(v.now, s.ship);
         const float size = ship->kind == ShipKind::Heavy ? 21.0f : 11.5f;
-        effect_show(fx, {.look = Look::Shield, .place = p->second.place, .other = p->second.facing * s.from, .light = s.light * s.left * s.left * (ship->side == kOurs ? vec3(0.8f, 2.4f, 6) : vec3(5, 2.6f, 1.0f)), .size = size});
+        effect_show(fx, {.look = Look::Shield, .place = p->second.place, .other = p->second.facing * s.from, .light = s.light * s.left * s.left * (s.ship == v.player ? 0.28f : 0.8f) * (ship->side == kOurs ? vec3(0.8f, 2.4f, 6) : vec3(5, 2.6f, 1.0f)), .size = size});
     }
     for (Struck& s : struck_) s.left -= dt / 0.45f;
     std::erase_if(struck_, [&](const Struck& s) { return s.left <= 0 || !world_find(v.now, s.ship); });
@@ -355,6 +356,11 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         b.left -= dt;
     }
     std::erase_if(bursts_, [](const Burst& b) { return b.left <= 0; });
+    // With the sun ahead one would see one's own ship as a black hole. A weak light goes along with the eye, as in every film.
+    if (const auto own = poses.find(v.player); own != poses.end() && !v.first_person) {
+        const vec3 above = glm::normalize(eye - own->second.place) * 26.0f + own->second.facing * vec3(-14, 16, 0);
+        wanted.push_back({.place = own->second.place + above, .radius = 4, .light = vec3(420, 440, 480)});
+    }
     lamps(stage, v, std::move(wanted));
 
     // book-begin: dust

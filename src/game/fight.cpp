@@ -1,0 +1,365 @@
+#include "game/fight.h"
+
+#include <algorithm>
+#include <bit>
+#include <cmath>
+#include <istream>
+#include <locale>
+#include <ostream>
+#include <sstream>
+#include <string>
+
+namespace {
+
+// Which rocks may be too close to a new one: cubes so large that only the neighbours of its own matter.
+class Placed {
+public:
+    bool room_for(const glm::dvec3& place, float size) const
+    {
+        const glm::ivec3 at = cube(place);
+        for (int z = std::max(at.z - 1, 0); z <= std::min(at.z + 1, kCount.z - 1); ++z)
+            for (int y = std::max(at.y - 1, 0); y <= std::min(at.y + 1, kCount.y - 1); ++y)
+                for (int x = std::max(at.x - 1, 0); x <= std::min(at.x + 1, kCount.x - 1); ++x)
+                    for (const Rock& other : cubes_[number({x, y, z})])
+                        if (glm::length(other.place - place) < static_cast<double>(size) + other.size + kRockGap) return false;
+        return true;
+    }
+    void add(const Rock& rock) { cubes_[number(cube(rock.place))].push_back(rock); }
+
+private:
+    static constexpr double kCube = 2 * 200 + kRockGap;
+    static constexpr glm::ivec3 kCount = {48, 10, 48};
+    static glm::ivec3 cube(const glm::dvec3& p) { return glm::min(glm::ivec3((p + kFieldHalf) / kCube), kCount - 1); }
+    static size_t number(const glm::ivec3& c) { return static_cast<size_t>((c.z * kCount.y + c.y) * kCount.x + c.x); }
+    std::vector<std::vector<Rock>> cubes_ = std::vector<std::vector<Rock>>(static_cast<size_t>(kCount.x * kCount.y * kCount.z));
+};
+
+bool stays_free(const glm::dvec3& place, float size)
+{
+    return glm::length(place - kStart) >= kStartFree + static_cast<double>(size) && glm::length(place - kStation) >= kStationFree + static_cast<double>(size);
+}
+
+}   // namespace
+
+std::vector<glm::dvec3> field_clumps(uint64_t seed)
+{
+    uint64_t chance = seed ^ 0xc1u;
+    const glm::dvec3 room = kFieldHalf - kClumpRadius;
+    for (;;) {
+        std::vector<glm::dvec3> clumps = {kNearestClump};
+        for (int tries = 0; tries < 1000 && clumps.size() < static_cast<size_t>(kClumps); ++tries) {
+            const double x = chance_in(chance, -room.x, room.x), y = chance_in(chance, -room.y, room.y), z = chance_in(chance, -room.z, room.z);
+            const glm::dvec3 at = {x, y, z};
+            const bool apart = std::all_of(clumps.begin(), clumps.end(), [&](const glm::dvec3& c) { return glm::length(at - c) > 2 * kClumpRadius + 200; });
+            if (apart && glm::length(at - kStation) > kClumpRadius + kStationFree && glm::length(at - kStart) > kClumpRadius + kStartFree) clumps.push_back(at);
+        }
+        if (clumps.size() == static_cast<size_t>(kClumps)) return clumps;
+    }
+}
+
+std::vector<Rock> rocks_scatter(uint64_t seed, uint32_t count)
+{
+    const std::vector<glm::dvec3> clumps = field_clumps(seed);
+    uint64_t chance = seed;
+    // One in three is small, down to a metre. Of the others half are smaller than 16 m, one in eight larger than 50, one in 24 larger than 100: those
+    // are what one hides behind. The large ones first, as long as there is room.
+    std::vector<float> sizes(count);
+    for (float& size : sizes) {
+        const double least = chance_share(chance) < 1.0 / 3 ? 1 : 8;
+        size = static_cast<float>(least / (1 - chance_share(chance) * (1 - least / 200)));
+    }
+    std::sort(sizes.begin(), sizes.end(), std::greater<>());
+
+    Placed placed;
+    std::vector<Rock> rocks;
+    rocks.reserve(count);
+    for (uint32_t i = 0; i < count; ++i) {
+        Rock rock;
+        rock.size = sizes[i];
+        for (int tries = 0;; ++tries) {
+            // 17 of 20 belong to a clump, each clump in its turn, and are denser towards its middle.
+            if (i % 20 < 17) {
+                const glm::dvec3 in = chance_ball(chance);
+                rock.place = clumps[(i / 20 * 17 + i % 20) % clumps.size()] + in * (std::sqrt(glm::length(in)) * kClumpRadius);
+            } else {
+                const double x = chance_in(chance, -1, 1), y = chance_in(chance, -1, 1), z = chance_in(chance, -1, 1);
+                rock.place = glm::dvec3(x, y, z) * kFieldHalf;
+            }
+            if (stays_free(rock.place, rock.size) && placed.room_for(rock.place, rock.size)) break;
+            if (tries >= 200) rock.size = std::max(2.0f, rock.size / 2), tries = 0;      // no room for one so large
+        }
+        rock.shape = static_cast<uint32_t>(chance_next(chance) >> 32);
+        // Evenly among all rotations: a point on the ball in four dimensions.
+        glm::dvec4 q;
+        double square = 0;
+        do {
+            for (int k = 0; k < 4; ++k) q[k] = chance_in(chance, -1, 1);
+            square = glm::dot(q, q);
+        } while (square > 1 || square < 0.01);
+        rock.turned = glm::quat(glm::normalize(glm::dquat(q.w, q.x, q.y, q.z)));
+        placed.add(rock);
+        rocks.push_back(rock);
+    }
+    return rocks;
+}
+
+// ---- The fight ------------------------------------------------------------------------------
+
+namespace {
+
+double seconds(const World& world) { return static_cast<double>(world.step) * kStep; }
+
+glm::dquat looking(const glm::dvec3& to)
+{
+    const glm::dvec3 up = std::abs(to.y) < 0.99 ? glm::dvec3(0, 1, 0) : glm::dvec3(1, 0, 0);
+    return glm::normalize(glm::quatLookAt(to, up));
+}
+
+Pilot& pilot_for(Fight& fight, const Ship& ship, float skill)
+{
+    Pilot pilot;
+    pilot.ship = ship.id;
+    pilot.skill = skill;
+    pilot.chance = chance_next(fight.chance);
+    return fight.pilots.emplace_back(pilot);
+}
+
+// book-begin: wave
+// A wave comes out of the direction in which the player looks, close to each other, at full speed, and straight at him: through a clump
+// of rocks, if there is one in that direction.
+void wave_comes(Fight& fight, std::vector<Event>& events)
+{
+    const Ship* player = world_find(fight.world, fight.player);
+    if (!player) return;
+    ++fight.wave;
+    const glm::dvec3 from = player->place, nose = nose_of(*player);
+    std::vector<uint32_t> beside;
+    const auto room = [&](const glm::dvec3& at, float around) {
+        fight.grid.rocks_beside(at, at, around, beside);
+        return beside.empty();
+    };
+    // How much there is to hide behind where both will meet.
+    const auto cover = [&](const glm::dvec3& at) {
+        fight.grid.rocks_beside(at, at, 800, beside);
+        return std::count_if(beside.begin(), beside.end(), [&](uint32_t i) { return fight.grid.rocks[i].size >= 25; });
+    };
+    glm::dvec3 middle = from + nose * 3000.0;
+    std::ptrdiff_t most = -1;
+    for (int tries = 0; tries < 60 || (most < 0 && tries < 1000); ++tries) {
+        // Within 25 degrees: a ball of radius sin(25) around a point at distance 1. Where rocks leave some room, and there are many around.
+        const glm::dvec3 to = glm::normalize(nose + chance_ball(fight.chance) * 0.38), at = from + to * chance_in(fight.chance, 2650, 3350);
+        if (!room(at, 60)) continue;
+        if (const std::ptrdiff_t rocks = cover((from + at) * 0.5) + cover(at); rocks > most) most = rocks, middle = at;
+    }
+    const int count = fight.wave + 1;
+    for (int i = 0; i < count; ++i) {
+        const ShipKind kind = fight.wave == kWaves && i == 0 ? ShipKind::Heavy : ShipKind::Light;
+        glm::dvec3 at = middle;
+        for (int tries = 0; tries < 200; ++tries) {
+            at = middle + chance_ball(fight.chance) * (tries < 100 ? 130.0 : 400.0);
+            const bool apart = std::all_of(fight.world.ships.begin(), fight.world.ships.end(), [&](const Ship& s) { return glm::length(s.place - at) > 50; });
+            if (apart && room(at, 25)) break;
+        }
+        const glm::dvec3 to = glm::normalize(from - at);
+        Ship& ship = world_add(fight.world, fight.tuning, kind, kTheirs, at, looking(to));
+        ship.speed = to * static_cast<double>(fight.tuning.ships[static_cast<size_t>(kind)].boost);
+        ship.throttle = 1;
+        pilot_for(fight, ship, fight.tuning.pilot.enemy_skill);
+        Event e;
+        e.what = Event::What::Arrival, e.ship = ship.id, e.from = e.at = at, e.normal = to, e.strength = fight.tuning.ships[static_cast<size_t>(kind)].length;
+        events.push_back(e);
+    }
+}
+// book-end: wave
+
+const Ship* nearest_enemy(const World& world, const Ship& me)
+{
+    const Ship* nearest = nullptr;
+    double least = 1e300;
+    for (const Ship& other : world.ships) {
+        if (other.side == me.side) continue;
+        // Whoever is in front counts as closer.
+        const glm::dvec3 off = other.place - me.place;
+        const double far = glm::length(off), cost = far * (1.5 - 0.5 * glm::dot(off / std::max(far, 1.0), nose_of(me)));
+        if (cost < least) least = cost, nearest = &other;
+    }
+    return nearest;
+}
+
+// book-begin: turns
+// Who attacks whom. Pilots say when they are done; here it is decided who is next.
+void turns_are_given(Fight& fight)
+{
+    const double now = seconds(fight.world);
+    // The player's ship is not counted: nobody can know what a player is up to.
+    const auto attackers_of = [&](uint32_t whom) {
+        return std::count_if(fight.pilots.begin(), fight.pilots.end(), [&](const Pilot& p) { return attacks(p) && p.whom == whom && p.ship != fight.player; });
+    };
+    const auto attack = [&](Pilot& p, uint32_t whom, Pilot::Aim aim) {
+        p.aim = aim, p.whom = whom, p.way_until = 0, p.has_shot = false;
+        p.until = now + static_cast<double>(fight.tuning.pilot.run) * chance_in(p.chance, 0.7, 1.3);
+    };
+    const uint32_t player = world_find(fight.world, fight.player) ? fight.player : 0;
+    // Those who have waited longest come first.
+    std::vector<Pilot*> free;
+    for (Pilot& p : fight.pilots)
+        if (p.aim == Pilot::Aim::Position && now >= p.until) free.push_back(&p);
+    std::sort(free.begin(), free.end(), [](const Pilot* a, const Pilot* b) { return a->rested != b->rested ? a->rested < b->rested : a->ship < b->ship; });
+
+    for (Pilot* p : free) {
+        const Ship* me = world_find(fight.world, p->ship);
+        if (!me) continue;
+        if (me->side == kTheirs) {
+            if (player && attackers_of(player) < static_cast<int>(fight.tuning.fight.attackers)) {
+                attack(*p, player, Pilot::Aim::Attack);
+                continue;
+            }
+            // The others take on the player's friends, or wait near him.
+            const Ship* other = nullptr;
+            double least = 1e300;
+            for (const Ship& s : fight.world.ships)
+                if (s.side != kTheirs && s.id != fight.player && attackers_of(s.id) < 2)
+                    if (const double far = glm::length(s.place - me->place); far < least) least = far, other = &s;
+            if (other) attack(*p, other->id, Pilot::Aim::Attack);
+            else p->whom = player;
+        } else {
+            // A friend looks after whoever attacks the player and has nobody behind him yet; else the nearest enemy.
+            const Ship* enemy = nullptr;
+            Pilot::Aim aim = Pilot::Aim::Attack;
+            if (me->id != fight.player)
+                for (const Pilot& e : fight.pilots)
+                    if (attacks(e) && e.whom == fight.player && attackers_of(e.ship) == 0 && world_find(fight.world, e.ship)) enemy = world_find(fight.world, e.ship), aim = Pilot::Aim::Help;
+            if (!enemy) enemy = nearest_enemy(fight.world, *me);
+            if (enemy) attack(*p, enemy->id, aim);
+            else if (me->id != fight.player) p->whom = player;
+        }
+    }
+}
+// book-end: turns
+
+}   // namespace
+
+Fight fight_begin(uint64_t seed, const Tuning& tuning, bool player_is_a_pilot, glm::dvec3 middle, float player_skill)
+{
+    Fight fight;
+    fight.tuning = tuning;
+    fight.middle = middle;
+    fight.chance = seed ^ 0xf19u;
+    fight.world.chance = seed ^ 0x3b9aca07u;
+    std::vector<Rock> rocks = rocks_scatter(seed);
+    for (Rock& rock : rocks) rock.place += middle;
+    fight.grid = RockGrid(std::move(rocks));
+
+    fight.player = world_add(fight.world, tuning, ShipKind::Fighter, kOurs, middle + kStart).id;
+    // The player's own luck is drawn in any case, so that a recording of a bot can be played back as if by hand.
+    pilot_for(fight, *world_find(fight.world, fight.player), player_skill);
+    if (!player_is_a_pilot) fight.pilots.pop_back();
+    for (int i = 0; i < kFriends; ++i) {
+        const Ship& ship = world_add(fight.world, tuning, ShipKind::Fighter, kOurs, middle + kStart + glm::dvec3(i % 2 ? 90 : -90, 15, 60));
+        pilot_for(fight, ship, tuning.pilot.friend_skill).whom = fight.player;
+    }
+    fight.next_wave = tuning.fight.first;
+    return fight;
+}
+
+void fight_step(Fight& fight, const ShipInput& player, std::vector<Event>& events)
+{
+    if (fight.state == Fight::State::Runs) {
+        const bool alone = std::none_of(fight.world.ships.begin(), fight.world.ships.end(), [](const Ship& s) { return s.side == kTheirs; });
+        if (alone && fight.wave == kWaves) fight.state = Fight::State::Won;
+        else if (alone && (fight.next_wave -= kStep) <= 0) wave_comes(fight, events), fight.next_wave = fight.tuning.fight.pause;
+    }
+    turns_are_given(fight);
+
+    std::vector<Command> commands = {{fight.player, player}};
+    for (Pilot& pilot : fight.pilots) {
+        const ShipInput input = pilot_fly(pilot, fight.world, fight.grid, fight.tuning);
+        if (pilot.ship == fight.player) commands[0].input = input;
+        else commands.push_back({pilot.ship, input});
+    }
+    fight.said = commands[0].input;
+    const size_t ships = fight.world.ships.size();
+    world_step(fight.world, fight.grid, fight.tuning, commands, events);
+    if (fight.world.ships.size() != ships) {
+        std::erase_if(fight.pilots, [&](const Pilot& p) { return !world_find(fight.world, p.ship); });
+        for (Pilot& p : fight.pilots) pilot_forgets(p, fight.world);
+    }
+
+    if (fight.state != Fight::State::Runs) return;
+    const Ship* me = world_find(fight.world, fight.player);
+    fight.outside = me && glm::length(me->place - fight.middle) > kTooFar ? fight.outside + kStep : 0;
+    if (!me || fight.outside >= kTooLong) fight.state = Fight::State::Lost;
+}
+
+// ---- Recordings -------------------------------------------------------------------------------
+// A line of text, the numbers of the game as in tuning.txt, and then for each step one byte: six triggers, and whether turning, thrust and aim
+// differ from the step before. If so, all nine of their numbers follow, 32 bits each, the lowest byte first.
+
+namespace {
+
+constexpr uint32_t kLongest = 2 * 3600 * 120;              // two hours
+
+glm::vec3* axes_of(ShipInput& in, int which) { return which == 0 ? &in.turn : which == 1 ? &in.thrust : &in.aim; }
+
+}   // namespace
+
+bool fight_record(std::ostream& out, const Recording& r)
+{
+    const std::string numbers = tuning_text(r.tuning);
+    std::ostringstream head;
+    head.imbue(std::locale::classic());
+    head.precision(17);
+    head << "vkplay-fight 1 " << r.seed << ' ' << r.middle.x << ' ' << r.middle.y << ' ' << r.middle.z << ' ' << r.inputs.size() << ' ' << numbers.size() << '\n';
+    out << head.str() << numbers;
+    ShipInput last;
+    for (ShipInput in : r.inputs) {
+        const auto bits = [](const ShipInput& i, int which, int k) { return std::bit_cast<uint32_t>((*axes_of(const_cast<ShipInput&>(i), which))[k]); };
+        bool moved = false;                                  // by bits: a NaN differs from itself, and has to come back all the same
+        for (int which = 0; which < 3; ++which)
+            for (int k = 0; k < 3; ++k) moved |= bits(in, which, k) != bits(last, which, k);
+        const int buttons = in.boost | in.assist_off << 1 | in.laser << 2 | in.gun << 3 | in.missile << 4 | in.flare << 5 | moved << 6;
+        out.put(static_cast<char>(buttons));
+        for (int which = 0; moved && which < 3; ++which)
+            for (int k = 0; k < 3; ++k)
+                for (int byte = 0; byte < 4; ++byte) out.put(static_cast<char>(bits(in, which, k) >> (8 * byte) & 255));
+        last = in;
+    }
+    return static_cast<bool>(out);
+}
+
+bool fight_replay(std::istream& in, Recording& recording)
+{
+    std::string line, word;
+    for (int c = 0; line.size() < 300 && (c = in.get()) != '\n';) {
+        if (c == std::istream::traits_type::eof()) return false;
+        line += static_cast<char>(c);
+    }
+    std::istringstream head(line);
+    head.imbue(std::locale::classic());
+    Recording r;
+    uint64_t steps = 0, letters = 0;
+    int version = 0;
+    head >> word >> version >> r.seed >> r.middle.x >> r.middle.y >> r.middle.z >> steps >> letters;
+    if (!head || word != "vkplay-fight" || version != 1 || steps > kLongest || letters > 100000) return false;
+    for (int k = 0; k < 3; ++k)
+        if (!(std::abs(r.middle[k]) <= 1e13)) return false;
+    std::string numbers(static_cast<size_t>(letters), ' ');
+    in.read(numbers.data(), static_cast<std::streamsize>(numbers.size()));
+    if (!in || !tuning_read(numbers, r.tuning).empty()) return false;
+    ShipInput now;
+    for (uint64_t i = 0; i < steps; ++i) {
+        const int buttons = in.get();
+        if (!in || buttons > 127) return false;
+        now.boost = buttons & 1, now.assist_off = buttons & 2, now.laser = buttons & 4, now.gun = buttons & 8, now.missile = buttons & 16, now.flare = buttons & 32;
+        for (int which = 0; (buttons & 64) && which < 3; ++which)
+            for (int k = 0; k < 3; ++k) {
+                uint32_t bits = 0;
+                for (int byte = 0; byte < 4; ++byte) bits |= static_cast<uint32_t>(in.get() & 255) << (8 * byte);
+                (*axes_of(now, which))[k] = std::bit_cast<float>(bits);
+            }
+        if (!in) return false;
+        r.inputs.push_back(now);
+    }
+    recording = std::move(r);
+    return true;
+}

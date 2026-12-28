@@ -22,6 +22,7 @@ struct FightView {
     uint32_t player;                // his ship
     bool first_person;              // then it is not seen
     float dt;                       // seconds since the last picture
+    float shot_lasts;               // GunNumbers::left
     glm::dvec3 eye;
 };
 

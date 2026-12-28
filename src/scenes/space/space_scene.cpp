@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <utility>
 
 using glm::dvec3;
 using glm::vec3;
@@ -38,7 +39,7 @@ public:
         // What --set may still change.
         for (const auto& [name, value] : std::initializer_list<std::pair<const char*, float>>{
                  {"renderer", 2}, {"upscaler", 3}, {"render_lines", 540}, {"space", 1}, {"sun_azimuth", kSunAzimuth}, {"sun_elevation", kSunElevation}, {"sun_strength", kSpaceSun}, {"sun_size", 0.5f},
-                 {"planet_azimuth", kPlanetAzimuth}, {"planet_elevation", kPlanetElevation}, {"planet_degrees", kPlanetDegrees}, {"auto_exposure", 0}, {"exposure", 0}, {"shine_spread", 1}, {"view_rays", 1}}) {
+                 {"planet_azimuth", kPlanetAzimuth}, {"planet_elevation", kPlanetElevation}, {"planet_degrees", kPlanetDegrees}, {"star_light", 2.5f}, {"auto_exposure", 0}, {"exposure", 0.6f}, {"shine_spread", 1}, {"view_rays", 1}}) {
             if (!stage_->set(name, value)) log_error("the renderer has no setting '{}'", name);
         }
     }
@@ -96,7 +97,6 @@ bool SpaceScene::create(Gpu& gpu, const SceneInit& init)
     if (own.model.empty()) own.model = shapes;
     if (!stage_->create(gpu, own)) return false;
     has_sound_ = loud_ > 0 && sound_open(sounds_, init.assets / "sounds", init.interactive);
-    begin();
     return true;
 }
 
@@ -160,6 +160,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
 {
     Tuning fresh = tuning_;
     if (tuning_follow(tuning_file_, fresh)) tuning_ = fresh, fight_.tuning = fresh, log_info("other numbers for the game");
+    if (rounds_ == 0) begin();              // the places for things exist since the first `resize`
     if (controls.pressed.test('V')) first_person_ = !first_person_, fresh_ = true;
     if (controls.pressed.test('P')) paused_ = !paused_;
     if (controls.pressed.test(Controls::Enter) && fight_.state != Fight::State::Runs && since_begin_ > 1) begin();
@@ -206,7 +207,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     if (std::exchange(fresh_, false)) chase_begin(camera_, last_place_, last_facing_, first_person_ && me), view.cut = true;
     else if (me) chase_step(camera_, last_place_, last_facing_, boosts, first_person_, passed);
 
-    const FightView shows = {.before = before_, .now = fight_.world, .part = part, .origin = origin_, .player = fight_.player, .first_person = first_person_, .dt = passed, .eye = camera_.place};
+    const FightView shows = {.before = before_, .now = fight_.world, .part = part, .origin = origin_, .player = fight_.player, .first_person = first_person_, .dt = passed, .shot_lasts = fight_.tuning.gun.left, .eye = camera_.place};
     if (stepped) shown_.happened(*stage_, sounds_, events, shows);
     shown_.show(*stage_, sounds_, shows);
     camera_.shakes = std::max(camera_.shakes, std::exchange(shown_.shakes, 0.0f));
@@ -220,7 +221,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     // The sun's disc, as far away as makes no difference.
     const vec3 to_sun = direction_at(kSunAzimuth, kSunElevation);
     effect_show(stage_->effects(), {.look = Look::Disc, .place = view.position + 1e6f * to_sun, .light = vec3(900), .size = 1e6f * 0.0062f});
-    effect_show(stage_->effects(), {.look = Look::Dot, .place = view.position + 1e6f * to_sun, .light = vec3(9, 8.6f, 8), .size = 1e6f * 0.05f});
+    effect_show(stage_->effects(), {.look = Look::Dot, .place = view.position + 1e6f * to_sun, .light = vec3(0.9f, 0.85f, 0.75f), .size = 1e6f * 0.09f});
 
     choose_target(controls, me);
     fill_facts(controls, me, view, passed);

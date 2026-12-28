@@ -12,6 +12,7 @@
 #include <cstring>
 #include <map>
 #include <mutex>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -81,7 +82,7 @@ struct SoundMixer {
     {
         if (v.place.own) return glm::vec2(v.loud * 0.8f);
         const glm::vec3 seen = glm::vec3(view * glm::vec4(v.place.at, 1));
-        const float away = glm::length(seen), near = std::max(away, kFullWithin), loudness = v.loud * std::pow(kFullWithin / near, 0.8f);
+        const float away = glm::length(seen), loudness = v.loud * std::pow(kFullWithin / std::max(away, kFullWithin), 0.8f);
         const float side = away > 1e-3f ? std::clamp(seen.x / away, -1.0f, 1.0f) * 0.85f : 0.0f, angle = (side + 1) * 0.25f * 3.14159265f;
         return loudness * glm::vec2(std::cos(angle), std::sin(angle));
     }

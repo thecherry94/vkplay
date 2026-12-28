@@ -153,4 +153,9 @@
 
 ## Part 10 — A game
 
+<<<<<<< HEAD
 1. [A middle that travels](10-a-game/01-a-middle-that-travels.md)
+=======
+1. [A world that steps](10-a-game/01-a-world-that-steps.md)
+2. [Rules that tell what happened](10-a-game/02-rules-that-tell-what-happened.md)
+>>>>>>> fight-rules

@@ -1,0 +1,71 @@
+#include "game/sim/world.h"
+
+#include "game/sim/flight.h"
+#include "game/sim/touch.h"
+#include "game/sim/tuning.h"
+#include "game/sim/weapons.h"
+
+#include <algorithm>
+#include <utility>
+
+uint64_t chance_next(uint64_t& state)
+{
+    uint64_t z = (state += 0x9e3779b97f4a7c15ull);
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+    return z ^ (z >> 31);
+}
+
+double chance_share(uint64_t& state) { return static_cast<double>(chance_next(state) >> 11) * 0x1p-53; }
+
+double chance_in(uint64_t& state, double low, double high) { return low + (high - low) * chance_share(state); }
+
+glm::dvec3 chance_ball(uint64_t& state)
+{
+    // Half of all points of a cube lie in its ball. 64 misses in a row: 1 in 10^20.
+    for (int i = 0; i < 64; ++i) {
+        const double x = chance_in(state, -1, 1), y = chance_in(state, -1, 1), z = chance_in(state, -1, 1);
+        if (x * x + y * y + z * z <= 1) return {x, y, z};
+    }
+    return {};
+}
+
+Ship& world_add(World& world, const Tuning& tuning, ShipKind kind, uint8_t side, const glm::dvec3& place, const glm::dquat& facing)
+{
+    Ship ship;
+    ship.id = world.next_id++;
+    ship.kind = kind;
+    ship.side = side;
+    ship.place = place;
+    ship.facing = facing;
+    ship.missiles = static_cast<uint32_t>(tuning.ships[static_cast<size_t>(kind)].missiles);
+    ship.flares = static_cast<uint32_t>(tuning.ships[static_cast<size_t>(kind)].flares);
+    return world.ships.emplace_back(ship);
+}
+
+const Ship* world_find(const World& world, uint32_t id)
+{
+    const auto found = std::find_if(world.ships.begin(), world.ships.end(), [id](const Ship& s) { return s.id == id; });
+    return id != 0 && found != world.ships.end() ? &*found : nullptr;
+}
+
+Ship* world_find(World& world, uint32_t id) { return const_cast<Ship*>(world_find(std::as_const(world), id)); }
+
+// book-begin: step
+void world_step(World& world, const RockGrid& rocks, const Tuning& tuning, std::span<const Command> commands, std::vector<Event>& events)
+{
+    std::vector<Before> before;
+    std::vector<ShipInput> inputs;
+    before.reserve(world.ships.size()), inputs.reserve(world.ships.size());
+    for (Ship& ship : world.ships) {
+        const auto said = std::find_if(commands.begin(), commands.end(), [&](const Command& c) { return c.ship == ship.id; });
+        inputs.push_back(input_cleaned(said != commands.end() ? said->input : ShipInput{}));
+        before.push_back({ship.place, ship.facing});
+        flight_step(ship, inputs.back(), tuning.ships[static_cast<size_t>(ship.kind)]);
+    }
+    touch_step(world, before, rocks, tuning, events);
+    weapons_step(world, before, inputs, rocks, tuning, events);
+    lost_step(world, tuning, events);
+    ++world.step;
+}
+// book-end: step

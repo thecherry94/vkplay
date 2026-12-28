@@ -535,7 +535,7 @@ bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
     gbuffer_destroy(gpu, gbuffer_);
     air_forget_size(gpu, air_);
     VkExtent2D extent = output;
-    if (!enlarging_resize(gpu, enlarging_, asked_.enlarging, output, !air_.particles.lines.empty(), extent)) return false;
+    if (!enlarging_resize(gpu, enlarging_, asked_.enlarging, output, wish_.effects || !air_.particles.lines.empty(), extent)) return false;
     return image_create(gpu,
                         {.extent = extent,
                          .format = kHdrFormat,

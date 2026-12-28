@@ -1,0 +1,198 @@
+#include "game/sim/tuning.h"
+
+#include "base/log.h"
+#include "base/platform.h"
+
+#include <charconv>
+#include <format>
+#include <system_error>
+#include <vector>
+
+namespace {
+
+// book-begin: table
+struct OfShip {
+    const char* name;
+    float ShipNumbers::*number;
+    float least, most;
+};
+constexpr OfShip kOfShips[] = {
+    {"length", &ShipNumbers::length, 2, 100},
+    {"speed", &ShipNumbers::speed, 10, 1000},
+    {"boost", &ShipNumbers::boost, 10, 1000},
+    {"full_after", &ShipNumbers::full_after, 0.1f, 30},
+    {"sideways", &ShipNumbers::sideways, 0, 1000},
+    {"grip", &ShipNumbers::grip, 1, 5000},
+    {"turning", &ShipNumbers::turning, 1, 720},
+    {"rolling", &ShipNumbers::rolling, 1, 720},
+    {"mass", &ShipNumbers::mass, 0.1f, 1000},
+    {"shield", &ShipNumbers::shield, 1, 100000},
+    {"hull", &ShipNumbers::hull, 1, 100000},
+    {"shield_back", &ShipNumbers::shield_back, 0, 10},
+    {"laser", &ShipNumbers::laser, 0, 10000},
+    {"gun", &ShipNumbers::gun, 0, 10000},
+    {"missiles", &ShipNumbers::missiles, 0, 100},
+    {"flares", &ShipNumbers::flares, 0, 100},
+};
+// book-end: table
+struct Other {
+    const char* name;
+    float& (*number)(Tuning&);
+    float least, most;
+};
+constexpr Other kOthers[] = {
+    {"touch.safe_speed", [](Tuning& t) -> float& { return t.touch.safe_speed; }, 0, 1000},
+    {"touch.hull_per_speed", [](Tuning& t) -> float& { return t.touch.hull_per_speed; }, 0, 1},
+    {"touch.bounce", [](Tuning& t) -> float& { return t.touch.bounce; }, 0, 1},
+    {"shield_after", [](Tuning& t) -> float& { return t.shield_after; }, 0, 60},
+    {"laser.on_shield", [](Tuning& t) -> float& { return t.laser.on_shield; }, 0, 100},
+    {"laser.on_hull", [](Tuning& t) -> float& { return t.laser.on_hull; }, 0, 100},
+    {"laser.range", [](Tuning& t) -> float& { return t.laser.range; }, 10, 20000},
+    {"laser.hot_after", [](Tuning& t) -> float& { return t.laser.hot_after; }, 0.1f, 1000},
+    {"laser.cold_after", [](Tuning& t) -> float& { return t.laser.cold_after; }, 0.1f, 1000},
+    {"laser.width", [](Tuning& t) -> float& { return t.laser.width; }, 0, 50},
+    {"gun.on_shield", [](Tuning& t) -> float& { return t.gun.on_shield; }, 0, 100},
+    {"gun.on_hull", [](Tuning& t) -> float& { return t.gun.on_hull; }, 0, 100},
+    {"gun.speed", [](Tuning& t) -> float& { return t.gun.speed; }, 50, 10000},
+    {"gun.left", [](Tuning& t) -> float& { return t.gun.left; }, 0.1f, 30},
+    {"gun.every", [](Tuning& t) -> float& { return t.gun.every; }, 0.01f, 10},
+    {"gun.width", [](Tuning& t) -> float& { return t.gun.width; }, 0, 50},
+    {"missile.points", [](Tuning& t) -> float& { return t.missile.points; }, 0, 100000},
+    {"missile.on_shield", [](Tuning& t) -> float& { return t.missile.on_shield; }, 0, 100},
+    {"missile.on_hull", [](Tuning& t) -> float& { return t.missile.on_hull; }, 0, 100},
+    {"missile.lock", [](Tuning& t) -> float& { return t.missile.lock; }, 0, 60},
+    {"missile.range", [](Tuning& t) -> float& { return t.missile.range; }, 10, 20000},
+    {"missile.speed", [](Tuning& t) -> float& { return t.missile.speed; }, 50, 5000},
+    {"missile.turning", [](Tuning& t) -> float& { return t.missile.turning; }, 0, 720},
+    {"missile.sees", [](Tuning& t) -> float& { return t.missile.sees; }, 1, 180},
+    {"missile.blast", [](Tuning& t) -> float& { return t.missile.blast; }, 0.1f, 200},
+    {"missile.left", [](Tuning& t) -> float& { return t.missile.left; }, 0.1f, 60},
+    {"missile.every", [](Tuning& t) -> float& { return t.missile.every; }, 0.05f, 60},
+    {"flare.reach", [](Tuning& t) -> float& { return t.flare.reach; }, 0, 20000},
+    {"flare.left", [](Tuning& t) -> float& { return t.flare.left; }, 0.1f, 60},
+    {"flare.every", [](Tuning& t) -> float& { return t.flare.every; }, 0.05f, 60},
+    {"pilot.enemy_skill", [](Tuning& t) -> float& { return t.pilot.enemy_skill; }, 0, 1},
+    {"pilot.friend_skill", [](Tuning& t) -> float& { return t.pilot.friend_skill; }, 0, 1},
+    {"pilot.wobble", [](Tuning& t) -> float& { return t.pilot.wobble; }, 0, 45},
+    {"pilot.late", [](Tuning& t) -> float& { return t.pilot.late; }, 0, 5},
+    {"pilot.reach", [](Tuning& t) -> float& { return t.pilot.reach; }, 50, 5000},
+    {"pilot.run", [](Tuning& t) -> float& { return t.pilot.run; }, 1, 60},
+    {"pilot.rest", [](Tuning& t) -> float& { return t.pilot.rest; }, 0, 60},
+    {"pilot.missile_every", [](Tuning& t) -> float& { return t.pilot.missile_every; }, 0.1f, 1000},
+    {"fight.first", [](Tuning& t) -> float& { return t.fight.first; }, 0, 60},
+    {"fight.pause", [](Tuning& t) -> float& { return t.fight.pause; }, 0, 60},
+    {"fight.attackers", [](Tuning& t) -> float& { return t.fight.attackers; }, 1, 20},
+};
+constexpr const char* kKinds[kShipKinds] = {"fighter", "heavy", "light"};      // by ShipKind
+
+// All names with the place where their number belongs.
+struct Entry {
+    std::string name;
+    float* number;
+    float least, most;
+    bool said = false;
+};
+std::vector<Entry> entries_of(Tuning& tuning)
+{
+    std::vector<Entry> all;
+    for (int kind = 0; kind < kShipKinds; ++kind)
+        for (const OfShip& e : kOfShips) all.push_back({std::format("{}.{}", kKinds[kind], e.name), &(tuning.ships[kind].*e.number), e.least, e.most});
+    for (const Other& e : kOthers) all.push_back({e.name, &e.number(tuning), e.least, e.most});
+    return all;
+}
+
+bool blank(char c) { return c == ' ' || c == '\t' || c == '\r'; }
+std::string_view next_word(std::string_view& rest)
+{
+    while (!rest.empty() && blank(rest.front())) rest.remove_prefix(1);
+    size_t end = 0;
+    while (end < rest.size() && !blank(rest[end])) ++end;
+    const std::string_view word = rest.substr(0, end);
+    rest.remove_prefix(end);
+    return word;
+}
+// Whatever somebody has typed, short enough for a line in the log.
+std::string shown(std::string_view word)
+{
+    std::string out;
+    for (const char c : word.substr(0, 40)) out += c >= 32 && c < 127 ? c : '?';
+    return out;
+}
+
+// What is wrong with this line, or nothing. `last`: no end of a line comes after it.
+std::string line_read(std::string_view line, bool last, std::vector<Entry>& entries)
+{
+    const size_t comment = line.find('#');
+    const bool ends = !last || comment != std::string_view::npos;
+    std::string_view rest = line.substr(0, comment);
+    const std::string_view name = next_word(rest), number = next_word(rest);
+    if (name.empty()) return {};
+    Entry* entry = nullptr;
+    for (Entry& e : entries)
+        if (e.name == name) entry = &e;
+    if (!entry) return std::format("there is no number '{}'", shown(name));
+    if (number.empty()) return std::format("'{}' has no number", entry->name);
+    if (entry->said) return std::format("'{}' is there a second time", entry->name);
+    float value = 0;
+    const auto [end, problem] = std::from_chars(number.data(), number.data() + number.size(), value);
+    if (problem != std::errc() || end != number.data() + number.size()) return std::format("'{}' is not a number for '{}'", shown(number), entry->name);
+    if (!(value >= entry->least && value <= entry->most))        // this way round, or nan would pass
+        return std::format("'{}' has to be from {} to {}, not {}", entry->name, entry->least, entry->most, value);
+    if (std::string_view more = rest; !next_word(more).empty()) return std::format("something stands behind the number of '{}'", entry->name);
+    // 18 may be the beginning of 180.
+    if (!ends && rest.empty()) return std::format("the file ends in the middle of '{}' (or lacks a last line end)", entry->name);
+    *entry->number = value;
+    entry->said = true;
+    return {};
+}
+
+}   // namespace
+
+std::string tuning_read(std::string_view text, Tuning& out)
+{
+    Tuning read;
+    std::vector<Entry> entries = entries_of(read);
+    int number = 1;
+    for (;; ++number) {
+        const size_t end = text.find('\n');
+        const bool last = end == std::string_view::npos;
+        if (const std::string wrong = line_read(text.substr(0, end), last, entries); !wrong.empty()) return std::format("line {}: {}", number, wrong);
+        if (last) break;
+        text.remove_prefix(end + 1);
+    }
+    for (const Entry& e : entries)
+        if (!e.said) return std::format("line {}: the file ends, and '{}' is missing", number, e.name);
+    out = read;
+    return {};
+}
+
+std::string tuning_text(const Tuning& tuning)
+{
+    Tuning copy = tuning;
+    std::string text;
+    for (const Entry& e : entries_of(copy)) text += std::format("{} {}\n", e.name, *e.number);      // the shortest text that gives the same bits
+    return text;
+}
+
+std::string tuning_load(const std::filesystem::path& file, Tuning& out)
+{
+    std::vector<uint8_t> bytes;
+    if (!read_file(file, bytes)) return "it cannot be read";
+    return tuning_read({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, out);
+}
+
+bool tuning_follow(TuningFile& file, Tuning& out)
+{
+    const auto now = std::chrono::steady_clock::now();
+    if (now < file.next) return false;
+    file.next = now + std::chrono::seconds(1);
+    std::error_code gone;
+    const auto changed = std::filesystem::last_write_time(file.path, gone);
+    if (gone) return false;                              // some editors remove a file and write a new one
+    const auto size = std::filesystem::file_size(file.path, gone);
+    if (gone || (changed == file.changed && size == file.size)) return false;
+    file.changed = changed, file.size = size;
+    const std::string wrong = tuning_load(file.path, out);
+    if (!wrong.empty()) log_warn("{}: {}. The last good numbers stay", path_text(file.path), wrong);
+    return wrong.empty();
+}

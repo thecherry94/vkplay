@@ -1,0 +1,326 @@
+// Hundreds of fights between pilots of our own, without a picture, as fast as they go. Is anybody ever in a rock, does every fight end, does
+// a player of middling skill win about half of them, and is there always something to do?
+//   check_fight [fights=100] [seed=1] [seeds=1] [skill=0.5] [threads=4] [won=40,60]
+//       fights: for each seed. won: how many per cent have to be won; without it nobody asks
+//   check_fight ... trace=N          the fight of seed N, second by second, and what happened in it
+//   check_fight ships=40 [seconds=60]     how long a step takes with so many ships that fight each other
+//   check_fight ... record=<file>    writes down the fight of `seed`, for fight_replay
+// The numbers of the game come from assets/game/tuning.txt, or from tuning=<file>.
+#include "base/platform.h"
+#include "game/fight.h"
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <charconv>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <map>
+#include <mutex>
+#include <set>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace {
+
+constexpr double kLongestFight = 600, kSilent = 60, kClose = 3000;        // seconds, seconds, metres
+
+struct Report {
+    uint64_t seed = 0;
+    bool won = false;
+    double length = 0;                       // seconds
+    std::vector<double> first_shot;          // of the enemies of each wave, seconds after it has come
+    double quiet = 0, quiet_at = 0;          // the longest time without any action within kClose of the player
+    double hull = 0;                         // that the player has left
+    double shot_at = 0;                      // share of the time in which somebody attacks him
+    double rock_close = 0;                   // share of the time with a rock of 15 m or more within 300 m of the player
+    double enemy_close = 0;                  // share of the time with an enemy within 1 km
+    int away = 0, hidden = 0;                // looks at somebody who breaks off: how often a rock was between him and whom he flees from
+    int rocks = 0;                           // how often somebody has lost hull to a rock
+    int friends_left = 0, missiles = 0, missiles_hit = 0, lost_to_rocks = 0;
+    std::map<std::string, std::string> wrong;      // what, and where first
+};
+
+const char* name_of(Event::What what)
+{
+    constexpr const char* names[] = {"Laser", "GunShot", "MissileAway", "HitShield", "HitHull", "HitRock", "ShieldDown", "ShieldBack", "Explosion", "ShipGone", "FlareOut", "Arrival"};
+    return names[static_cast<int>(what)];
+}
+const char* name_of(Pilot::Aim aim)
+{
+    constexpr const char* names[] = {"position", "attack", "break off", "help", "dodge"};
+    return names[static_cast<int>(aim)];
+}
+
+bool finite(const glm::dvec3& v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
+
+double deepest_in_rock(const Ship& ship, const RockGrid& grid, const Tuning& tuning, std::vector<uint32_t>& beside)
+{
+    const ShipNumbers& n = tuning.ships[static_cast<size_t>(ship.kind)];
+    double deep = 0;
+    grid.rocks_beside(ship.place, ship.place, n.length / 2, beside);
+    for (const uint32_t i : beside)
+        for (const Ball& ball : ship_balls(ship, n)) deep = std::max(deep, ball.radius + grid.rocks[i].size - glm::length(ball.place - grid.rocks[i].place));
+    return deep;
+}
+
+Report one_fight(uint64_t seed, const Tuning& tuning, float skill, bool trace, Recording* recording = nullptr)
+{
+    Report r;
+    r.seed = seed;
+    Fight fight = fight_begin(seed, tuning, true, {}, skill);
+    if (recording) recording->seed = seed, recording->tuning = tuning;
+    std::vector<Event> events;
+    std::vector<uint32_t> beside;
+    std::map<uint32_t, double> last_shot;            // of each enemy; when it came if it has not shot yet
+    std::map<uint32_t, double> aimed_at_player;      // when each enemy has shot last at the player
+    std::map<uint32_t, float> hulls;
+    double wave_came = 0, last_action = 0;
+    bool wave_has_shot = true;
+    int steps = 0;
+    const auto wrong = [&](const std::string& what, uint32_t ship) {
+        char where[120];
+        std::snprintf(where, sizeof where, "seed %llu, %.2f s, ship %u", static_cast<unsigned long long>(seed), steps * kStep, ship);
+        r.wrong.try_emplace(what, where);
+    };
+    for (; fight.state == Fight::State::Runs; ++steps) {
+        const double now = steps * kStep;
+        if (now > kLongestFight) {
+            wrong("a fight without an end", 0);
+            break;
+        }
+        events.clear();
+        const int wave = fight.wave;
+        fight_step(fight, {}, events);
+        if (recording) recording->inputs.push_back(fight.said);
+        if (fight.wave != wave) wave_came = now, wave_has_shot = false;
+
+        const Ship* player = world_find(fight.world, fight.player);
+        bool action = false;
+        for (const Event& e : events) {
+            const Ship* ship = world_find(fight.world, e.ship);
+            const bool shot = e.what == Event::What::Laser || e.what == Event::What::GunShot || e.what == Event::What::MissileAway;
+            if (e.what == Event::What::Arrival) last_shot[e.ship] = now;
+            else if (e.what != Event::What::ShieldBack && player && glm::length(e.at - player->place) < kClose) action = true;
+            if (shot && ship && ship->side == kTheirs) {
+                last_shot[e.ship] = now;
+                if (!wave_has_shot) wave_has_shot = true, r.first_shot.push_back(now - wave_came);
+                const auto pilot = std::find_if(fight.pilots.begin(), fight.pilots.end(), [&](const Pilot& p) { return p.ship == e.ship; });
+                if (pilot != fight.pilots.end() && pilot->whom == fight.player) aimed_at_player[e.ship] = now;
+            }
+            if (e.what == Event::What::HitRock && e.other == 0 && e.strength > 0) ++r.rocks;
+            if (e.what == Event::What::HitRock && e.strength > 0 && !ship) ++r.lost_to_rocks;
+            r.missiles += e.what == Event::What::MissileAway;
+            r.missiles_hit += e.what == Event::What::Explosion && e.other && std::none_of(events.begin(), events.end(), [&](const Event& g) { return g.what == Event::What::ShipGone && g.ship == e.ship && g.at == e.at; });
+            if (trace && !(e.what == Event::What::Laser || e.what == Event::What::GunShot || e.what == Event::What::HitShield || e.what == Event::What::HitRock || (e.what == Event::What::HitHull && e.strength < 0.05f)))
+                std::printf("%8.2f  %s of %u, %u, %.2f\n", now, name_of(e.what), e.ship, e.other, e.strength);
+        }
+        if (action) last_action = now;
+        else if (now - last_action > r.quiet) r.quiet = now - last_action, r.quiet_at = now;
+
+        int attackers = 0;
+        for (const Pilot& p : fight.pilots) attackers += attacks(p) && p.whom == fight.player;
+        if (attackers > static_cast<int>(tuning.fight.attackers)) wrong("too many attack the player", 0);
+        std::erase_if(aimed_at_player, [&](const auto& a) { return now - a.second > 0.02; });
+        if (aimed_at_player.size() > static_cast<size_t>(tuning.fight.attackers)) wrong("too many shoot at the player", 0);
+        r.shot_at += attackers > 0;
+
+        bool close = false;
+        for (const Ship& s : fight.world.ships) {
+            if (!finite(s.place) || !finite(s.speed) || !finite(s.spin) || !std::isfinite(s.hull + s.shield + s.heat + s.throttle) || !std::isfinite(glm::length(s.facing))) wrong("a number that is none", s.id);
+            if (deepest_in_rock(s, fight.grid, tuning, beside) > 1e-6) wrong("a ship inside a rock", s.id);
+            if (s.side == kTheirs && now - last_shot[s.id] > kSilent) wrong("an enemy that does not shoot for a minute", s.id);
+            if (s.side == kTheirs && player && glm::length(s.place - player->place) < 1000) close = true;
+        }
+        r.enemy_close += close;
+        if (player) {
+            fight.grid.rocks_beside(player->place, player->place, 300, beside);
+            r.rock_close += std::any_of(beside.begin(), beside.end(), [&](uint32_t i) { return fight.grid.rocks[i].size >= 15; });
+        }
+        for (const Shot& s : fight.world.shots) if (!finite(s.place)) wrong("a shot that is nowhere", s.ship);
+        for (const Missile& m : fight.world.missiles) if (!finite(m.place)) wrong("a missile that is nowhere", m.ship);
+
+        for (const Pilot& p : fight.pilots) {
+            const Ship *me = world_find(fight.world, p.ship), *from = world_find(fight.world, p.whom);
+            if (steps % 12 || p.aim != Pilot::Aim::BreakOff || !me || !from) continue;
+            const glm::dvec3 off = from->place - me->place;
+            const float far = static_cast<float>(glm::length(off));
+            ++r.away, r.hidden += far > 1 && ray_to_rock(fight.grid, me->place, glm::normalize(off), far) < far;
+        }
+
+        if (trace && steps % 120 == 0) {
+            std::printf("%8.2f  wave %d\n", now, fight.wave);
+            for (const Ship& s : fight.world.ships) {
+                const auto p = std::find_if(fight.pilots.begin(), fight.pilots.end(), [&](const Pilot& q) { return q.ship == s.id; });
+                const Ship* whom = p != fight.pilots.end() ? world_find(fight.world, p->whom) : nullptr;
+                double off = 0;
+                bool hidden = false;
+                if (whom) {
+                    const glm::dvec3 to = glm::normalize(whom->place - s.place);
+                    const float far = static_cast<float>(glm::length(whom->place - s.place));
+                    off = glm::degrees(std::acos(std::clamp(glm::dot(to, nose_of(s)), -1.0, 1.0))), hidden = ray_to_rock(fight.grid, s.place, to, far) < far;
+                }
+                std::printf("          %s %2u  %-9s %2u  %5.0f m away, %3.0f degrees%s  %4.0f m/s  shield %.2f hull %.2f heat %.2f  from the player %5.0f m\n", s.side == kOurs ? "ours  " : "theirs", s.id,
+                    p != fight.pilots.end() ? name_of(p->aim) : "", whom ? whom->id : 0, whom ? glm::length(whom->place - s.place) : 0.0, off, hidden ? " (hidden)" : "         ", glm::length(s.speed), s.shield, s.hull, s.heat,
+                    player ? glm::length(s.place - player->place) : 0.0);
+            }
+        }
+    }
+    r.won = fight.state == Fight::State::Won;
+    r.length = steps * kStep;
+    r.shot_at /= std::max(steps, 1), r.enemy_close /= std::max(steps, 1), r.rock_close /= std::max(steps, 1);
+    if (const Ship* player = world_find(fight.world, fight.player)) r.hull = player->hull;
+    for (const Ship& s : fight.world.ships) r.friends_left += s.side == kOurs && s.id != fight.player;
+    return r;
+}
+
+double middle_of(std::vector<double> all, double share = 0.5)
+{
+    if (all.empty()) return 0;
+    std::sort(all.begin(), all.end());
+    return all[std::min(all.size() - 1, static_cast<size_t>(share * static_cast<double>(all.size())))];
+}
+
+// So many ships, half on each side, all of them pilots, in the clump beside the start.
+int how_long_a_step_takes(int ships, double seconds, const Tuning& tuning)
+{
+    Fight fight = fight_begin(1, tuning, true);
+    uint64_t chance = 5;
+    std::vector<uint32_t> beside;
+    while (fight.world.ships.size() < static_cast<size_t>(ships)) {
+        const glm::dvec3 at = kNearestClump + chance_ball(chance) * 1400.0;
+        fight.grid.rocks_beside(at, at, 30, beside);
+        if (!beside.empty()) continue;
+        const uint8_t side = fight.world.ships.size() % 2 ? kOurs : kTheirs;
+        Pilot pilot;
+        pilot.ship = world_add(fight.world, tuning, ShipKind::Fighter, side, at).id;
+        pilot.skill = 0.5f, pilot.chance = chance_next(chance);
+        fight.pilots.push_back(pilot);
+    }
+    std::vector<Event> events;
+    double all = 0, worst = 0;
+    const int steps = static_cast<int>(seconds / kStep);
+    size_t told = 0;
+    for (int i = 0; i < steps; ++i) {
+        for (Ship& s : fight.world.ships) s.hull = 1;         // nobody leaves
+        events.clear();
+        const double before = thread_worked_ms();              // what this thread has worked: others may be busy on this computer
+        fight_step(fight, {}, events);
+        const double took = thread_worked_ms() - before;
+        all += took, worst = std::max(worst, took);
+        told += events.size();
+    }
+    const double mean = all / steps;
+    std::printf("%zu ships for %.0f s: %.4f ms a step in the mean, %.3f at worst; %.1f events a step\n", fight.world.ships.size(), seconds, mean, worst, static_cast<double>(told) / steps);
+    if (mean < 0.25) return 0;
+    std::printf("FAIL a step takes longer than 0.25 ms\n");
+    return 1;
+}
+
+}   // namespace
+
+int main(int argc, char** argv)
+{
+    int fights = 100, seeds = 1, threads = 4, ships = 0;
+    long long seed = 1, trace = -1;
+    double skill = 0.5, seconds = 60, least = -1, most = 101;
+    std::string file, record;
+    bool good = true;
+    for (int i = 1; i < argc; ++i) {
+        const std::string word = argv[i];
+        const size_t equals = word.find('=');
+        const std::string name = word.substr(0, equals), value = equals == std::string::npos ? "" : word.substr(equals + 1);
+        const auto number = [&](auto& out) { return std::from_chars(value.data(), value.data() + value.size(), out).ptr == value.data() + value.size() && !value.empty(); };
+        if (name == "fights") good &= number(fights);
+        else if (name == "seed") good &= number(seed);
+        else if (name == "seeds") good &= number(seeds);
+        else if (name == "threads") good &= number(threads);
+        else if (name == "ships") good &= number(ships);
+        else if (name == "trace") good &= number(trace);
+        else if (name == "skill") good &= number(skill);
+        else if (name == "seconds") good &= number(seconds);
+        else if (name == "won") good &= std::sscanf(value.c_str(), "%lf,%lf", &least, &most) == 2;
+        else if (name == "tuning") file = value;
+        else if (name == "record") record = value;
+        else good = false;
+    }
+    if (!good || fights < 1 || seeds < 1 || threads < 1 || skill < 0 || skill > 1) {
+        std::printf("usage: check_fight [fights=100] [seed=1] [seeds=1] [skill=0.5] [threads=4] [won=40,60] [trace=N] [ships=N seconds=60] [record=<file>] [tuning=<file>]\n");
+        return 2;
+    }
+    Tuning tuning;
+    const std::filesystem::path path = file.empty() ? std::filesystem::path(VKPLAY_SOURCE_ASSETS) / "game" / "tuning.txt" : path_from_text(file);
+    if (const std::string problem = tuning_load(path, tuning); !problem.empty()) {
+        std::printf("FAIL %s: %s\n", path_text(path).c_str(), problem.c_str());
+        return 1;
+    }
+    if (ships > 0) return how_long_a_step_takes(ships, seconds, tuning);
+    if (trace >= 0 || !record.empty()) {
+        Recording recording;
+        const Report r = one_fight(static_cast<uint64_t>(trace >= 0 ? trace : seed), tuning, static_cast<float>(skill), trace >= 0, &recording);
+        std::printf("%s after %.1f s\n", r.won ? "won" : "lost", r.length);
+        for (const auto& [what, where] : r.wrong) std::printf("FAIL %s (%s)\n", what.c_str(), where.c_str());
+        if (!record.empty()) {
+            std::ofstream out(path_from_text(record), std::ios::binary);
+            if (!fight_record(out, recording)) return std::printf("FAIL %s cannot be written\n", record.c_str()), 1;
+        }
+        return r.wrong.empty() ? 0 : 1;
+    }
+
+    // The fights of seed s are those with the numbers s * 1000000 + i.
+    std::vector<Report> reports(static_cast<size_t>(fights) * static_cast<size_t>(seeds));
+    std::atomic<size_t> next = 0;
+    std::vector<std::thread> workers;
+    for (int t = 0; t < threads; ++t)
+        workers.emplace_back([&] {
+            for (size_t i; (i = next++) < reports.size();)
+                reports[i] = one_fight((static_cast<uint64_t>(seed) + i / static_cast<size_t>(fights)) * 1000000 + i % static_cast<size_t>(fights), tuning, static_cast<float>(skill), false);
+        });
+    for (std::thread& t : workers) t.join();
+
+    std::vector<double> lengths, lengths_won, quiet, hull, shots[kWaves];
+    int won = 0, rocks = 0, missiles = 0, hits = 0, friends = 0, to_rocks = 0;
+    double attacked = 0, close = 0, among = 0, away = 0, hidden = 0;
+    std::map<std::string, std::pair<int, std::string>> wrong;
+    const Report* quietest = &reports[0];
+    for (const Report& r : reports) {
+        won += r.won, rocks += r.rocks, missiles += r.missiles, hits += r.missiles_hit, friends += r.friends_left, to_rocks += r.lost_to_rocks;
+        away += r.away, hidden += r.hidden;
+        attacked += r.shot_at, close += r.enemy_close, among += r.rock_close;
+        lengths.push_back(r.length), quiet.push_back(r.quiet);
+        if (r.won) lengths_won.push_back(r.length), hull.push_back(r.hull);
+        for (size_t w = 0; w < r.first_shot.size() && w < kWaves; ++w) shots[w].push_back(r.first_shot[w]);
+        if (r.quiet > quietest->quiet) quietest = &r;
+        for (const auto& [what, where] : r.wrong) {
+            auto& [often, first] = wrong[what];
+            if (often++ == 0) first = where;
+        }
+    }
+    const double all = static_cast<double>(reports.size()), share = 100 * won / all;
+    std::printf("%zu fights, skill %.2f: %.1f %% won\n", reports.size(), skill, share);
+    std::printf("length: median %.0f s, 1 of 10 below %.0f, 1 of 10 above %.0f; of those won %.0f; longest %.0f\n", middle_of(lengths), middle_of(lengths, 0.1), middle_of(lengths, 0.9), middle_of(lengths_won), middle_of(lengths, 1));
+    for (int w = 0; w < kWaves; ++w) std::printf("wave %d: in %zu fights, its first shot after %.1f s (median), %.1f at the latest\n", w + 1, shots[w].size(), middle_of(shots[w]), middle_of(shots[w], 1));
+    std::printf("longest time without action within 3 km: median %.1f s, at worst %.1f (seed %llu, until %.0f s)\n", middle_of(quiet), quietest->quiet, static_cast<unsigned long long>(quietest->seed), quietest->quiet_at);
+    std::printf("the player is attacked for %.0f %% of the time and has an enemy within 1 km for %.0f %%; winners keep %.0f %% of their hull, and %.1f friends are left\n", 100 * attacked / all, 100 * close / all, 100 * middle_of(hull), friends / all);
+    std::printf("a fight has %.1f missiles, of which %.0f %% hit; %.1f times somebody hits a rock hard, %.2f ships are lost that way\n", missiles / all, missiles ? 100.0 * hits / missiles : 0, rocks / all, to_rocks / all);
+
+    std::printf("the player has a large rock within 300 m for %.0f %% of the time; ", 100 * among / all);
+    std::printf("whoever breaks off has a rock between him and the other for %.0f %% of that time\n", 100 * hidden / std::max(away, 1.0));
+    for (const auto& [what, found] : wrong) std::printf("FAIL %s, in %d fights; first in seed %s\n", what.c_str(), found.first, found.second.c_str());
+    int failed = static_cast<int>(wrong.size());
+    const auto demand = [&](bool holds, const char* what) {
+        if (!holds) ++failed, std::printf("FAIL %s\n", what);
+    };
+    if (least >= 0) {
+        demand(share >= least && share <= most, "as many fights won as asked for");
+        demand(middle_of(lengths) >= 180 && middle_of(lengths) <= 300, "three to five minutes, in the median");
+        for (const std::vector<double>& w : shots) demand(!w.empty() && middle_of(w, 1) <= 20, "a wave shoots for the first time after 20 s at the latest");
+        demand(among / all >= 0.5, "the fight happens among rocks");
+        demand(quietest->quiet < 30, "never 30 s without action");
+    }
+    return failed ? 1 : 0;
+}

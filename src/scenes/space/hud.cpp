@@ -80,9 +80,9 @@ void others(const HudFacts& f, Pen& pen)
         if (!mark.inside) {                                     // an arrow at the edge
             if (o.ours) continue;
             const glm::vec2 side = {-mark.towards.y, mark.towards.x};
-            const float r = pen.unit(o.target ? 0.020f : 0.014f), near = 1 - std::clamp(o.metres / 8000, 0.0f, 0.75f);
+            const float r = pen.unit(o.target ? 0.020f : 0.014f), strong = 1 - std::clamp(o.metres / 8000, 0.0f, 0.75f);
             const glm::vec2 tip = mark.at + mark.towards * r;
-            pen.list.AddTriangleFilled(pen.at(tip), pen.at(mark.at + side * r * 0.7f - mark.towards * r * 0.3f), pen.at(mark.at - side * r * 0.7f - mark.towards * r * 0.3f), faded(colour, near));
+            pen.list.AddTriangleFilled(pen.at(tip), pen.at(mark.at + side * r * 0.7f - mark.towards * r * 0.3f), pen.at(mark.at - side * r * 0.7f - mark.towards * r * 0.3f), faded(colour, strong));
             if (o.target) pen.text(mark.at - mark.towards * pen.unit(0.032f), 0.017f, colour, std::format("{:.1f} km", o.metres / 1000));
             continue;
         }

@@ -362,3 +362,16 @@ target_link_libraries(make_motion_scene PRIVATE vkplay_base stb)
 # assets/models/reference/*
 add_executable(make_reference_scenes make_reference_scenes.cpp)
 target_link_libraries(make_reference_scenes PRIVATE vkplay_warnings glm::glm stb)
+
+# Fights between pilots of our own (src/game), hundreds of them, without a picture.
+add_executable(check_fight check_fight.cpp)
+target_link_libraries(check_fight PRIVATE vkplay_game)
+target_compile_definitions(check_fight PRIVATE VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")
+if(CMAKE_BUILD_TYPE STREQUAL "Release")
+    add_test(NAME fight_by_chance COMMAND check_fight fights=100 seeds=3 won=40,60)
+    add_test(NAME fight_is_cheap COMMAND check_fight ships=40 seconds=60)
+    set_tests_properties(fight_by_chance PROPERTIES PROCESSORS 4 TIMEOUT 600)
+else()
+    add_test(NAME fight_by_chance COMMAND check_fight fights=6)      # nobody asks for a share of so few
+    set_tests_properties(fight_by_chance PROPERTIES PROCESSORS 4 TIMEOUT 900)
+endif()

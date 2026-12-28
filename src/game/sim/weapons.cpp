@@ -1,0 +1,343 @@
+#include "game/sim/weapons.h"
+
+#include "game/sim/tuning.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace {
+
+constexpr float kDt = static_cast<float>(kStep);
+
+const ShipNumbers& numbers_of(const Tuning& tuning, const Ship& ship) { return tuning.ships[static_cast<size_t>(ship.kind)]; }
+
+void tell(std::vector<Event>& events, Event::What what, uint32_t ship, uint32_t other, const glm::dvec3& from, const glm::dvec3& at, const glm::vec3& normal = {}, float strength = 0)
+{
+    events.push_back({what, ship, other, from, at, normal, strength});
+}
+
+double radians_between(const glm::dvec3& a, const glm::dvec3& b) { return std::atan2(glm::length(glm::cross(a, b)), glm::dot(a, b)); }
+
+// ---- Who is hit -----------------------------------------------------------------------------
+
+struct Met {
+    Ship* ship = nullptr;                // nullptr: nobody
+    double after = 2;                    // the share of the way
+    glm::dvec3 normal = {};
+};
+
+// The first ship of another side that something meets on its way. A shield is a ball around the whole ship; without one the three balls of the
+// hull have to be met. `before`: where ships were at the beginning of that way; empty if it takes no time.
+Met first_met(World& world, std::span<const Before> before, const Tuning& tuning, uint8_t side, const glm::dvec3& from, const glm::dvec3& way, double width)
+{
+    Met first;
+    for (size_t i = 0; i < world.ships.size(); ++i) {
+        Ship& ship = world.ships[i];
+        if (ship.side == side) continue;
+        const ShipNumbers& n = numbers_of(tuning, ship);
+        const glm::dvec3 its_way = before.empty() ? glm::dvec3(0) : ship.place - before[i].place;
+        const glm::dvec3 passed = way - its_way, off = from - (ship.place - its_way);      // seen from the ship
+        const auto meet = [&](const glm::dvec3& ball, double radius) {
+            const double t = touches_after(off - ball, passed, radius);
+            if (t < first.after) first = {&ship, t, glm::normalize(off - ball + passed * t)};
+        };
+        const double around = 0.55 * static_cast<double>(n.length) + width;
+        if (ship.shield > 0) {
+            meet({}, around);
+        } else if (touches_after(off, passed, around) <= 1 || glm::dot(off, off) < around * around) {
+            for (const Ball& ball : ship_balls(ship, n)) meet(ball.place - ship.place, ball.radius + width);
+        }
+    }
+    return first;
+}
+
+// book-begin: hurt
+// Points against a ship: the shield takes them first, and what it cannot take any more goes on to the hull.
+void hurt(Ship& ship, uint32_t by, float points, float on_shield, float on_hull, const glm::dvec3& at, const glm::vec3& normal, const Tuning& tuning, std::vector<Event>& events)
+{
+    const ShipNumbers& n = numbers_of(tuning, ship);
+    ship.unhurt = 0, ship.hurt_by = by;
+    if (ship.shield > 0) {
+        const float takes = points * on_shield / n.shield;
+        const float lost = std::min(takes, ship.shield);
+        ship.shield -= lost;
+        tell(events, Event::What::HitShield, ship.id, by, at, at, normal, lost);
+        if (ship.shield > 0) return;
+        tell(events, Event::What::ShieldDown, ship.id, by, at, at, normal);
+        points *= 1 - (takes > 0 ? lost / takes : 1);
+        if (points <= 0) return;
+    }
+    const float lost = std::min(points * on_hull / n.hull, ship.hull);
+    ship.hull -= lost;
+    tell(events, Event::What::HitHull, ship.id, by, at, at, normal, lost);
+}
+// book-end: hurt
+
+// ---- Things that fly ----------------------------------------------------------------------------
+
+void shots_go_on(World& world, std::span<const Before> before, const RockGrid& rocks, const Tuning& tuning, std::vector<Event>& events)
+{
+    for (Shot& shot : world.shots) {
+        const glm::dvec3 way = shot.speed * kStep;
+        const double length = glm::length(way);
+        const Met met = first_met(world, before, tuning, shot.side, shot.place, way, tuning.gun.width);
+        uint32_t rock = 0;
+        const float free = ray_to_rock(rocks, shot.place, way / length, static_cast<float>(length), 0, &rock);
+        if (met.ship && met.after * length <= static_cast<double>(free)) {
+            hurt(*met.ship, shot.ship, shot.points, tuning.gun.on_shield, tuning.gun.on_hull, shot.place + way * met.after, met.normal, tuning, events);
+            shot.left = 0;
+        } else if (free < static_cast<float>(length)) {
+            const glm::dvec3 at = shot.place + way * (static_cast<double>(free) / length);
+            tell(events, Event::What::HitRock, shot.ship, 0, at, at, glm::normalize(at - rocks.rocks[rock].place), 0);
+            shot.left = 0;
+        }
+        shot.place += way;
+        shot.left -= kDt;
+    }
+    std::erase_if(world.shots, [](const Shot& s) { return s.left <= 0; });
+}
+
+// book-begin: missile
+// A missile looks ahead: it flies to where both will meet, but it can turn only so fast, and it sees only what is in front of it.
+void missile_turns(Missile& missile, const glm::dvec3& target, const glm::dvec3& target_speed, const MissileNumbers& n)
+{
+    const glm::dvec3 off = target - missile.place;
+    double speed = glm::length(missile.speed);
+    const glm::dvec3 nose = missile.speed / speed;
+    if (radians_between(nose, off) > glm::radians(static_cast<double>(n.sees))) {
+        missile.target = 0;
+        return;
+    }
+    const double time = glm::length(off) / std::max(50.0, glm::dot(missile.speed - target_speed, glm::normalize(off)));
+    const glm::dvec3 to = off + target_speed * std::min(time, 3.0);
+    const double angle = radians_between(nose, to), most = glm::radians(static_cast<double>(n.turning)) * kStep;
+    const glm::dvec3 axis = glm::cross(nose, to);
+    if (angle > 1e-9 && glm::length(axis) > 0) missile.speed = glm::angleAxis(std::min(angle, most), glm::normalize(axis)) * missile.speed;
+}
+// book-end: missile
+
+void missiles_go_on(World& world, std::span<const Before> before, const RockGrid& rocks, const Tuning& tuning, std::vector<Event>& events)
+{
+    const MissileNumbers& n = tuning.missile;
+    for (Missile& missile : world.missiles) {
+        // Whom does it follow, and is that one still there?
+        const Ship* ship = world_find(world, missile.target);
+        const auto flare = std::find_if(world.flares.begin(), world.flares.end(), [&](const Flare& f) { return f.id == missile.target; });
+        const bool flares = !ship && missile.target && flare != world.flares.end();
+        if (ship) missile_turns(missile, ship->place, ship->speed, n);
+        else if (flares) missile_turns(missile, flare->place, flare->speed, n);
+        else missile.target = 0;
+        // Up to its own speed within half a second or so, whatever that of its ship was.
+        const double speed = glm::length(missile.speed);
+        missile.speed *= (speed + std::clamp(static_cast<double>(n.speed) - speed, -800 * kStep, 800 * kStep)) / speed;
+
+        const glm::dvec3 way = missile.speed * kStep;
+        const double length = glm::length(way);
+        const Met met = first_met(world, before, tuning, missile.side, missile.place, way, n.blast);
+        const float free = ray_to_rock(rocks, missile.place, way / length, static_cast<float>(length));
+        double ends = 2;
+        if (met.ship && met.after * length <= static_cast<double>(free)) {
+            ends = met.after;
+            const glm::dvec3 at = missile.place + way * ends;
+            hurt(*met.ship, missile.ship, n.points, n.on_shield, n.on_hull, at - met.normal * static_cast<double>(n.blast), met.normal, tuning, events);
+        } else if (free < static_cast<float>(length)) {
+            ends = static_cast<double>(free) / length;
+        } else if (flares && touches_after(missile.place - flare->place, way - flare->speed * kStep, n.blast) <= 1) {
+            ends = 1;
+            flare->left = 0;
+        }
+        missile.left -= kDt;
+        if (ends > 1 && missile.left <= 0) ends = 1;
+        missile.place += way * std::min(ends, 1.0);
+        if (ends > 1) continue;
+        missile.left = 0;
+        tell(events, Event::What::Explosion, missile.ship, met.ship ? met.ship->id : 0, missile.place, missile.place, {}, 2 * n.blast);
+    }
+    std::erase_if(world.missiles, [](const Missile& m) { return m.left <= 0; });
+}
+
+void rest_goes_on(World& world, const RockGrid& rocks)
+{
+    for (Flare& flare : world.flares) flare.place += flare.speed * kStep, flare.left -= kDt;
+    std::erase_if(world.flares, [](const Flare& f) { return f.left <= 0; });
+    for (Wreck& wreck : world.wrecks) {
+        const glm::dvec3 way = wreck.speed * kStep;
+        const double length = glm::length(way);
+        if (length > 0 && ray_to_rock(rocks, wreck.place, way / length, static_cast<float>(length)) < static_cast<float>(length)) wreck.left = 0;
+        wreck.place += way, wreck.left -= kDt;
+        if (const float turn = glm::length(wreck.spin); turn > 0)
+            wreck.facing = glm::normalize(wreck.facing * glm::angleAxis(static_cast<double>(turn) * kStep, glm::dvec3(wreck.spin / turn)));
+    }
+    std::erase_if(world.wrecks, [](const Wreck& w) { return w.left <= 0; });
+    // Whoever has followed a flare that has burnt out follows nobody.
+    for (Missile& m : world.missiles)
+        if (m.target && !world_find(world, m.target) && std::none_of(world.flares.begin(), world.flares.end(), [&](const Flare& f) { return f.id == m.target; })) m.target = 0;
+}
+
+// ---- Triggers ---------------------------------------------------------------------------------------
+
+void laser_fires(World& world, Ship& ship, bool pressed, const RockGrid& rocks, const Tuning& tuning, std::vector<Event>& events)
+{
+    const LaserNumbers& n = tuning.laser;
+    if (ship.heat <= 0.5f) ship.overheated = false;
+    if (!pressed || ship.overheated) {
+        ship.heat = std::max(0.0f, ship.heat - kDt / n.cold_after);
+        return;
+    }
+    ship.heat = std::min(1.0f, ship.heat + kDt / n.hot_after);
+    if (ship.heat >= 1) ship.overheated = true;
+
+    const glm::dvec3 aim = aim_of(ship);
+    const Met met = first_met(world, {}, tuning, ship.side, ship.place, aim * static_cast<double>(n.range), n.width);
+    uint32_t rock = 0;
+    const float free = ray_to_rock(rocks, ship.place, aim, n.range, 0, &rock);
+    const double to_ship = met.ship ? met.after * n.range : 1e300;
+    const bool hits = to_ship <= static_cast<double>(free);
+    const glm::dvec3 at = ship.place + aim * (hits ? to_ship : static_cast<double>(free));
+    tell(events, Event::What::Laser, ship.id, hits ? met.ship->id : 0, ship.place, at);
+    if (hits) hurt(*met.ship, ship.id, numbers_of(tuning, ship).laser * kDt, n.on_shield, n.on_hull, at, met.normal, tuning, events);
+    else if (free < n.range) tell(events, Event::What::HitRock, ship.id, 0, at, at, glm::normalize(at - rocks.rocks[rock].place), 0);
+}
+
+void missile_looks(const World& world, Ship& ship, const RockGrid& rocks, const Tuning& tuning)
+{
+    const uint32_t whom = ship.missiles > 0 ? aimed_at(world, ship) : 0;
+    const Ship* target = world_find(world, whom);
+    bool sees = false;
+    if (target) {
+        const glm::dvec3 off = target->place - ship.place;
+        const double far = glm::length(off);
+        sees = far < static_cast<double>(tuning.missile.range) && far > 1 && ray_to_rock(rocks, ship.place, off / far, static_cast<float>(far)) >= static_cast<float>(far);
+    }
+    if (!sees) ship.lock_on = 0, ship.lock = 0;
+    else if (whom != ship.lock_on) ship.lock_on = whom, ship.lock = 0;
+    else ship.lock = std::min(ship.lock + kDt, tuning.missile.lock);
+}
+
+void triggers(World& world, const std::span<const ShipInput> inputs, const RockGrid& rocks, const Tuning& tuning, std::vector<Event>& events)
+{
+    for (size_t i = 0; i < world.ships.size(); ++i) {
+        Ship& ship = world.ships[i];
+        const ShipInput& input = inputs[i];
+        const ShipNumbers& n = numbers_of(tuning, ship);
+        ship.aim = input.aim;
+        const glm::dvec3 aim = aim_of(ship), muzzle = ship.place + aim * (0.5 * static_cast<double>(n.length));
+        for (float* wait : {&ship.gun_wait, &ship.missile_wait, &ship.flare_wait}) *wait = std::max(0.0f, *wait - kDt);
+
+        laser_fires(world, ship, input.laser, rocks, tuning, events);
+        if (input.gun && ship.gun_wait <= 0) {
+            ship.gun_wait = tuning.gun.every;
+            world.shots.push_back({ship.id, ship.side, muzzle, ship.speed + aim * static_cast<double>(tuning.gun.speed), n.gun, tuning.gun.left});
+            tell(events, Event::What::GunShot, ship.id, 0, muzzle, muzzle, aim);
+        }
+        missile_looks(world, ship, rocks, tuning);
+        if (input.missile && ship.missile_wait <= 0 && ship.lock_on && ship.lock >= tuning.missile.lock) {
+            --ship.missiles;
+            ship.missile_wait = tuning.missile.every, ship.lock = 0;
+            const double least = std::max(100.0, glm::dot(ship.speed, aim) + 50);        // away from its ship, however fast that is
+            world.missiles.push_back({world.next_id++, ship.id, ship.side, ship.lock_on, muzzle, aim * least, tuning.missile.left});
+            tell(events, Event::What::MissileAway, ship.id, ship.lock_on, muzzle, muzzle, aim);
+        }
+        if (input.flare && ship.flare_wait <= 0 && ship.flares > 0) {
+            --ship.flares;
+            ship.flare_wait = tuning.flare.every;
+            const Flare flare = {world.next_id++, ship.id, ship.place, ship.speed * 0.5 + ship.facing * glm::dvec3(0, -40, 0), tuning.flare.left};
+            world.flares.push_back(flare);
+            tell(events, Event::What::FlareOut, ship.id, 0, flare.place, flare.place);
+            for (Missile& m : world.missiles)
+                if (m.target == ship.id && glm::length(m.place - ship.place) < static_cast<double>(tuning.flare.reach)) m.target = flare.id;
+        }
+    }
+}
+
+void shields_come_back(World& world, const Tuning& tuning, std::vector<Event>& events)
+{
+    for (Ship& ship : world.ships) {
+        ship.unhurt = std::min(ship.unhurt + kDt, 1000.0f);
+        if (ship.unhurt < tuning.shield_after || ship.shield >= 1) continue;
+        if (ship.shield <= 0) tell(events, Event::What::ShieldBack, ship.id, 0, ship.place, ship.place);
+        ship.shield = std::min(1.0f, ship.shield + numbers_of(tuning, ship).shield_back * kDt);
+    }
+}
+
+}   // namespace
+
+glm::dvec3 lead_place(const Ship& from, const Ship& to, double shot_speed)
+{
+    // book-begin: lead
+    // Seen from the shooter the target is at p and flies with v. The shot is there after t if |p + v t| = s t.
+    const glm::dvec3 p = to.place - from.place, v = to.speed - from.speed;
+    const double a = shot_speed * shot_speed - glm::dot(v, v), b = glm::dot(p, v), c = glm::dot(p, p);
+    if (a <= 0) return to.place;
+    const double t = (b + std::sqrt(b * b + a * c)) / a;
+    return to.place + v * t;
+    // book-end: lead
+}
+
+glm::dvec3 aim_of(const Ship& ship) { return glm::normalize(ship.facing * glm::dvec3(ship.aim)); }
+
+glm::vec3 aim_at(const Ship& ship, const glm::dvec3& place)
+{
+    const glm::dvec3 to = glm::inverse(ship.facing) * (place - ship.place);
+    const double far = glm::length(to);
+    return far > 1e-6 ? glm::vec3(to / far) : glm::vec3(0, 0, -1);
+}
+
+uint32_t aimed_at(const World& world, const Ship& ship)
+{
+    const glm::dvec3 aim = aim_of(ship), nose = nose_of(ship);
+    double nearest = 1e9;
+    uint32_t whom = 0;
+    for (const Ship& other : world.ships) {
+        if (other.side == ship.side || other.id == ship.id) continue;
+        const glm::dvec3 off = other.place - ship.place;
+        if (radians_between(nose, off) > glm::radians(static_cast<double>(kAimCone))) continue;
+        if (const double angle = radians_between(aim, off); angle < nearest) nearest = angle, whom = other.id;
+    }
+    return whom;
+}
+
+void weapons_step(World& world, std::span<const Before> before, std::span<const ShipInput> inputs, const RockGrid& rocks, const Tuning& tuning, std::vector<Event>& events)
+{
+    shots_go_on(world, before, rocks, tuning, events);
+    missiles_go_on(world, before, rocks, tuning, events);
+    rest_goes_on(world, rocks);
+    triggers(world, inputs, rocks, tuning, events);
+    shields_come_back(world, tuning, events);
+}
+
+void lost_step(World& world, const Tuning& tuning, std::vector<Event>& events)
+{
+    std::vector<uint32_t> gone;
+    for (const Ship& ship : world.ships) {
+        if (ship.hull > 0) continue;
+        gone.push_back(ship.id);
+        const float length = numbers_of(tuning, ship).length;
+        tell(events, Event::What::Explosion, ship.id, ship.hurt_by, ship.place, ship.place, {}, 2 * length);
+        tell(events, Event::What::ShipGone, ship.id, ship.hurt_by, ship.place, ship.place, {}, length);
+        const int pieces = 4 + static_cast<int>(chance_next(world.chance) % 5);
+        for (int i = 0; i < pieces; ++i) {
+            const glm::dvec3 off = chance_ball(world.chance);
+            Wreck w;
+            w.id = world.next_id++;
+            w.kind = ship.kind, w.side = ship.side;
+            w.shape = static_cast<uint32_t>(chance_next(world.chance) >> 32);
+            w.place = ship.place + off * (0.3 * static_cast<double>(length)), w.speed = ship.speed + off * 30.0;
+            w.facing = ship.facing, w.spin = chance_ball(world.chance) * 3.0;
+            w.size = length * static_cast<float>(chance_in(world.chance, 0.15, 0.4)), w.left = static_cast<float>(chance_in(world.chance, 15, 40));
+            world.wrecks.push_back(w);
+        }
+    }
+    if (gone.empty()) return;
+    // book-begin: forget
+    const auto forget = [&](uint32_t& id) { if (std::find(gone.begin(), gone.end(), id) != gone.end()) id = 0; };
+    std::erase_if(world.ships, [](const Ship& s) { return s.hull <= 0; });
+    for (Ship& s : world.ships) {
+        forget(s.hurt_by), forget(s.lock_on);
+        if (!s.lock_on) s.lock = 0;
+    }
+    for (Shot& s : world.shots) forget(s.ship);
+    for (Missile& m : world.missiles) forget(m.ship), forget(m.target);
+    for (Flare& f : world.flares) forget(f.ship);
+    // book-end: forget
+}

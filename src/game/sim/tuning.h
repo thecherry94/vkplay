@@ -1,0 +1,125 @@
+// All numbers of the game that somebody may want to change while flying. They stand in assets/game/tuning.txt and
+// nowhere else: a Tuning that nobody has read from a file is all zeros.
+#pragma once
+
+#include <chrono>
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <string_view>
+
+// What a kind of ship can do. Metres, seconds, degrees.
+struct ShipNumbers {
+    float length = 0;
+    float speed = 0;             // the highest one without boost; against physics, so that a fight stays where one sees it
+    float boost = 0;             // the highest one with it
+    float full_after = 0;        // seconds from rest to either of them
+    float sideways = 0;          // the highest speed sideways and upwards
+    float grip = 0;              // m/s^2: how hard the assist bends the way to where the nose points
+    float turning = 0;           // degrees a second, for the nose
+    float rolling = 0;           // the same around the long axis
+    float mass = 0;              // only against that of others: who is pushed away when two meet
+    float shield = 0, hull = 0;  // points that it takes until they are gone
+    float shield_back = 0;       // the share of the shield that comes back in a second
+    float laser = 0;             // points a second
+    float gun = 0;               // points a shot
+    float missiles = 0, flares = 0;      // how many it carries
+    bool operator==(const ShipNumbers&) const = default;
+};
+
+constexpr int kShipKinds = 3;
+
+struct TouchNumbers {
+    float safe_speed = 0;        // m/s: a ship that is stopped by less loses nothing
+    float hull_per_speed = 0;    // the share of the hull that every m/s above it costs
+    float bounce = 0;            // the share of the speed with which one is thrown back
+    bool operator==(const TouchNumbers&) const = default;
+};
+
+// Points count more against a shield, or more against a hull.
+struct LaserNumbers {
+    float on_shield = 0, on_hull = 0;
+    float range = 0;
+    float hot_after = 0;         // seconds of fire, from cold
+    float cold_after = 0;        // seconds of rest, from the highest heat
+    float width = 0;             // m by which it may miss and still hits
+    bool operator==(const LaserNumbers&) const = default;
+};
+struct GunNumbers {
+    float on_shield = 0, on_hull = 0;
+    float speed = 0;             // m/s, on top of the ship's
+    float left = 0;              // seconds that a shot flies
+    float every = 0;             // seconds from shot to shot
+    float width = 0;
+    bool operator==(const GunNumbers&) const = default;
+};
+struct MissileNumbers {
+    float points = 0, on_shield = 0, on_hull = 0;
+    float lock = 0;              // seconds of aim that it needs
+    float range = 0;             // of that aim
+    float speed = 0;
+    float turning = 0;           // degrees a second
+    float sees = 0;              // degrees from its nose
+    float blast = 0;             // m: it goes off that close to whatever it follows
+    float left = 0;              // seconds that it flies
+    float every = 0;
+    bool operator==(const MissileNumbers&) const = default;
+};
+struct FlareNumbers {
+    float reach = 0;             // m: missiles that are closer follow the flare
+    float left = 0, every = 0;
+    bool operator==(const FlareNumbers&) const = default;
+};
+
+// Those who fly by themselves. Skill goes from 0 to 1.
+struct PilotNumbers {
+    float enemy_skill = 0, friend_skill = 0;
+    float wobble = 0;            // degrees by which a hand without any skill misses
+    float late = 0;              // seconds until it notices that somebody flies another way
+    float reach = 0;             // m: from there on it shoots
+    float run = 0;               // seconds that an attack takes at most
+    float rest = 0;              // seconds that it stays away afterwards
+    float missile_every = 0;     // seconds between two missiles, on average
+    bool operator==(const PilotNumbers&) const = default;
+};
+struct FightNumbers {
+    float first = 0;             // seconds until the first wave
+    float pause = 0;             // seconds from the last enemy of a wave to the next wave
+    float attackers = 0;         // how many may attack the player at the same time
+    bool operator==(const FightNumbers&) const = default;
+};
+
+struct Tuning {
+    ShipNumbers ships[kShipKinds];      // by ShipKind
+    TouchNumbers touch;
+    float shield_after = 0;             // seconds without a hit until a shield comes back
+    LaserNumbers laser;
+    GunNumbers gun;
+    MissileNumbers missile;
+    FlareNumbers flare;
+    PilotNumbers pilot;
+    FightNumbers fight;
+    bool operator==(const Tuning&) const = default;
+};
+
+// Lines such as `fighter.speed 180`, and comments behind a #. Every number has to be there, once and within its limits. Returns
+// nothing if all is well; else what is wrong and in which line, and `out` stays as it was.
+std::string tuning_read(std::string_view text, Tuning& out);
+
+// The same numbers as such a text, exact to the last bit.
+std::string tuning_text(const Tuning& tuning);
+
+// The same from a file, once. What is wrong is returned, and nothing is logged.
+std::string tuning_load(const std::filesystem::path& file, Tuning& out);
+
+// A file that somebody changes while the game runs.
+struct TuningFile {
+    std::filesystem::path path;
+    std::filesystem::file_time_type changed = {};
+    std::uintmax_t size = 0;
+    std::chrono::steady_clock::time_point next = {};       // when to look again
+};
+
+// Looks once a second whether the file has changed. True: `out` has new numbers. If they are not good, one line in the log says
+// which line of the file is wrong, once for each change, and the last good numbers stay.
+bool tuning_follow(TuningFile& file, Tuning& out);

@@ -1,0 +1,24 @@
+// Weapons, shields and hulls: who hits whom, and what that costs.
+//
+// A laser hits at once and is good against shields. Shots of the gun fly, carry the speed of their ship and are good against hulls. A
+// missile needs some seconds of aim, follows its target, and turns badly: whoever turns hard at the right moment, or throws a flare, is
+// rid of it. Nothing hurts one's own side, and nothing goes through rocks.
+#pragma once
+
+#include "game/sim/touch.h"
+
+// Everything that flies goes on by a step, then all triggers. Ships have moved already; `before` says from where.
+void weapons_step(World& world, std::span<const Before> before, std::span<const ShipInput> inputs, const RockGrid& rocks, const Tuning& tuning, std::vector<Event>& events);
+
+// Takes away the ships that have no hull left, and with them every mention of them. Pieces of them fly on.
+void lost_step(World& world, const Tuning& tuning, std::vector<Event>& events);
+
+// Where `from` has to aim so that a shot of this speed meets `to`, if both go on as they do. Without such a place: where `to` is.
+glm::dvec3 lead_place(const Ship& from, const Ship& to, double shot_speed);
+
+// The enemy that is nearest to where the ship aims, among those within kAimCone of its nose. 0: nobody.
+uint32_t aimed_at(const World& world, const Ship& ship);
+
+// The aim of a ship as a direction in the world, and the other way round: what to put into ShipInput::aim to aim at a place.
+glm::dvec3 aim_of(const Ship& ship);
+glm::vec3 aim_at(const Ship& ship, const glm::dvec3& place);

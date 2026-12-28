@@ -76,7 +76,8 @@ vec3 space_light(const SpaceSky& sky, vec3 d)
 {
     // All stars together, a little more along a band.
     const float band = glm::dot(d, glm::normalize(vec3(0.35f, 0.80f, -0.48f)));
-    vec3 light = sky.stars * vec3(0.0020f, 0.0021f, 0.0026f) * (1 + 2.5f * std::exp(-band * band * 30) * layers(d * 6.0f, 4));
+    const float dense = std::exp(-band * band * 22), knots = layers(d * 5.0f + 3.0f, 6), dark = layers(d * 9.0f - 20.0f, 6);
+    vec3 light = sky.stars * (vec3(0.0011f, 0.0012f, 0.0016f) + dense * std::max(1.9f * knots - 0.55f, 0.0f) * (1 - 0.75f * smooth(0.45f, 0.62f, dark)) * vec3(0.0085f, 0.0078f, 0.0080f));
     if (!(sky.planet_degrees > 0)) return light;
 
     // A ball of radius 1, seen from outside. How close the ray passes its middle: 1 is its edge.

@@ -193,8 +193,10 @@ endfunction()
 
 # ---- Our code --------------------------------------------------------------
 # src/base    the foundation: window, device, presentation, helpers
+# src/game    the rules of the space game: no Vulkan, no window
 # src/scenes  the project side: one folder per scene
 add_subdirectory(src/base)
+add_subdirectory(src/game)
 
 add_executable(vkplay src/main.cpp)
 target_link_libraries(vkplay PRIVATE vkplay_base vkplay_scenes)
