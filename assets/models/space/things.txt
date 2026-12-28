@@ -1,0 +1,3 @@
+# What the fight in space is made of. Nothing stands where it is written here: the game puts it into the world by its name.
+place shapes.gltf 0 0 0
+place station/station.gltf 0 0 0

@@ -82,7 +82,7 @@ private:
     Fight::State told_ = Fight::State::Runs;
     bool bot_ = false, first_person_ = false, show_hud_ = true, fresh_ = true, has_sound_ = false, paused_ = false, again_ = false;
     float loud_ = 0.8f, bursts_ = 0;
-    int seed_ = 1;
+    int seed_ = 1, visit_ = 0;
     glm::dquat last_facing_ = {1, 0, 0, 0};
     dvec3 last_place_ = {};             // of the ship; when it is gone the camera stays
 };
@@ -90,7 +90,7 @@ private:
 bool SpaceScene::create(Gpu& gpu, const SceneInit& init)
 {
     std::filesystem::path shapes, numbers;
-    if (!asset_path(init.assets, "models/space/shapes.gltf", shapes) || !asset_path(init.assets, "game/tuning.txt", numbers)) return false;
+    if (!asset_path(init.assets, "models/space/things.txt", shapes) || !asset_path(init.assets, "game/tuning.txt", numbers)) return false;
     tuning_file_.path = numbers;
     if (const std::string problem = tuning_load(numbers, tuning_); !problem.empty()) {
         log_error("'{}': {}", path_text(numbers), problem);
@@ -107,6 +107,14 @@ bool SpaceScene::create(Gpu& gpu, const SceneInit& init)
 void SpaceScene::begin()
 {
     fight_ = fight_begin(static_cast<uint64_t>(seed_) + 7919 * rounds_++, tuning_, bot_);
+    if (visit_ > 0) {                   // beside the station instead of where the fight begins: 1 before its bay, 2 at its ring, 3 in the bay
+        const dvec3 looks = station_looks(), side = glm::normalize(glm::cross(dvec3(0, 1, 0), looks)), middle = fight_.middle + kStation;
+        Ship& ship = *std::ranges::find(fight_.world.ships, fight_.player, &Ship::id);
+        ship.place = visit_ == 1 ? middle + 1500.0 * looks + 300.0 * side + dvec3(0, 160, 0) : visit_ == 2 ? middle + 330.0 * looks + 780.0 * side + dvec3(0, 60, 0) : middle + 330.0 * looks;
+        const dvec3 to = visit_ == 2 ? middle + 330.0 * side : middle;
+        ship.facing = glm::quatLookAt(glm::normalize(to - ship.place), dvec3(0, 1, 0));
+        ship.speed = dvec3(0);
+    }
     before_ = fight_.world;
     const Ship& me = *world_find(fight_.world, fight_.player);
     const dvec3 origin = glm::round(me.place);
@@ -128,6 +136,7 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "seed") return seed_ = static_cast<int>(std::clamp(value, 0.0f, 1e6f)), true;
     if (name == "first_person") return first_person_ = on, true;
     if (name == "again") return again_ = on, true;
+    if (name == "visit") return visit_ = static_cast<int>(value), true;
     if (name == "bursts") return bursts_ = std::max(value, 0.0f), true;
     if (name == "hud") return show_hud_ = on, true;
     if (name == "loud") return loud_ = value >= 0 ? std::min(value, 1.0f) : 0.0f, true;

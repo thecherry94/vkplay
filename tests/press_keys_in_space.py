@@ -48,9 +48,9 @@ def wait(what, until, seconds=90):
 
 
 def way(r, frames=8):
-    """How it moves: metres a second along x, y and z, of the last frames in which the middle of the world did not jump."""
-    a, b = r[-frames], r[-1]
-    return [(b[k] - a[k]) / max(b["time"] - a["time"], 1e-6) for k in "xyz"]
+    """How it moves: metres a second along x, y and z, of the last frames. Seconds of the game, which stays behind the clock where a picture takes longer than a tenth of one."""
+    a, b, passed = r[-frames], r[-1], sum(row["dt"] for row in r[-frames + 1:])
+    return [(b[k] - a[k]) / max(passed, 1e-6) for k in "xyz"]
 
 
 environment = {**os.environ, "VK_DRIVER_FILES": "/usr/share/vulkan/icd.d/lvp_icd.x86_64.json", "VK_LOADER_DRIVERS_DISABLE": "", "XDG_RUNTIME_DIR": str(out)}
@@ -63,13 +63,21 @@ key("w", True)
 wait("W: it flies ahead", lambda r: way(r)[2] < -60)
 key("w", False)
 before = rows()[-1]
-for _ in range(12):
-    xtst.XTestFakeRelativeMotionEvent(display, 5, 0, 0)
-    x11.XFlush(display)
-    time.sleep(0.03)
+
+
+def mouse(by):
+    for _ in range(12):
+        xtst.XTestFakeRelativeMotionEvent(display, by, 0, 0)
+        x11.XFlush(display)
+        time.sleep(0.03)
+
+
+mouse(5)
 wait("the mouse to the right: it turns that way", lambda r: r[-1]["look_x"] > 0.2 and way(r)[0] > 30)
+# Back to the middle: a ship that turns where it stands takes the camera round with it, and that is what the trace tells of.
+mouse(-5)
 key("s", True)
-wait("S: it comes to rest", lambda r: math.hypot(*way(r)) < 5)
+wait("S: it comes to rest", lambda r: abs(r[-1]["look_x"]) < 0.2 and math.hypot(*way(r)) < 5)
 key("s", False)
 key("Escape", True)
 key("Escape", False)

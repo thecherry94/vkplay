@@ -89,10 +89,19 @@ std::vector<ThingsScript::Run> fight_runs()
     for (int i = 0; i < 8; ++i) pieces.push_back("piece_" + std::to_string(i));
     // Twice as many rocks as there are: another round has others, and a place rests for three frames before somebody else gets it.
     return {{.kind = Kind::Rests, .count = 2 * kMostRocks, .meshes = rocks},
-            {.kind = Kind::Rests, .count = 4, .meshes = {"station"}},
+            {.kind = Kind::Moves, .count = 4, .meshes = {"station"}},
             {.kind = Kind::Moves, .count = kMostShips, .meshes = {"fighter", "fighter_enemy", "heavy_enemy"}},
             {.kind = Kind::Moves, .count = kMostWreckage, .meshes = pieces},
             {.kind = Kind::Moves, .count = kMostMissiles, .meshes = {"missile"}}};
+}
+
+// Its bay looks past those who begin, so that they see into it and along the hub.
+dvec3 station_looks() { return glm::normalize(kStart - kStation + dvec3(900, 500, 0)); }
+// At the rim one weighs as much as on Earth: 575 metres from the middle that takes 48 seconds for a turn.
+glm::mat4 FightShown::station_now(const dvec3& origin, double seconds) const
+{
+    const float turned = static_cast<float>(std::fmod(seconds / 48.1, 1.0) * 2 * 3.141592653589793);
+    return glm::translate(glm::mat4(1), vec3(station_at_ - origin)) * station_stands_ * glm::rotate(glm::mat4(1), turned, vec3(0, 0, 1));
 }
 
 glm::vec3 FightShown::any_way() { return vec3(chance_ball(chance_)); }
@@ -118,8 +127,9 @@ void FightShown::begin(Stage& stage, Sounds& sounds, const Fight& fight, const d
         const uint32_t mesh = stage.mesh("rock_" + std::to_string(r.shape % 20));
         rocks_.push_back(stage.spawn(kRocksRun, mesh, matrix({vec3(r.place - origin), r.turned}, r.size), true));
     }
-    const glm::mat4 turned = glm::rotate(glm::rotate(glm::mat4(1), 0.9f, vec3(0, 1, 0)), 0.35f, vec3(1, 0, 0));
-    station_ = stage.spawn(kStationRun, stage.mesh("station"), glm::translate(glm::mat4(1), vec3(fight.middle + kStation - origin)) * turned, true);
+    station_at_ = fight.middle + kStation;
+    station_stands_ = glm::mat4(glm::inverse(glm::mat3(glm::lookAt(vec3(0), -vec3(station_looks()), vec3(0, 1, 0)))));
+    station_ = stage.spawn(kStationRun, stage.mesh("station"), station_now(origin, 0), true);
 }
 
 void FightShown::sparks(Stage& stage, const dvec3& at, const dvec3& speed, vec3 light, int count, float fast, const FightView& v)
@@ -242,6 +252,14 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     const vec3 eye = vec3(v.eye - v.origin);
     hurt = std::max(0.0f, hurt - 2.2f * dt);
     std::vector<FreeLamp> wanted;
+    const glm::mat4 station = station_now(v.origin, (static_cast<double>(v.now.step) + static_cast<double>(v.part)) * kStep);
+    stage.move(kStationRun, station_, station);
+    // Its hall is lit, and its reactor glows: what shines there is large, a few lamps stand for all of it.
+    for (int i = 0; i < 4; ++i) {
+        const float a = 1.5708f * static_cast<float>(i);
+        wanted.push_back({.place = vec3(station * glm::vec4(48 * std::cos(a), 48 * std::sin(a), i % 2 ? 160 : 212, 1)), .radius = 3, .light = vec3(1, 0.90f, 0.76f) * 2300.0f});
+    }
+    wanted.push_back({.place = vec3(station * glm::vec4(0, 0, -522, 1)), .radius = 6, .light = vec3(0.3f, 0.62f, 1) * 6000.0f});
     std::map<uint32_t, Pose> poses;
     for (const Ship& s : v.now.ships) poses[s.id] = pose_of(v, &World::ships, s);
 

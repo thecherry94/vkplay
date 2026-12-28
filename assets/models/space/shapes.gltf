@@ -3,7 +3,7 @@
   "extensionsUsed": ["KHR_materials_emissive_strength", "KHR_mesh_quantization"],
   "extensionsRequired": ["KHR_mesh_quantization"],
   "scene": 0,
-  "scenes": [{"nodes": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32]}],
+  "scenes": [{"nodes": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]}],
   "nodes": [
     {"name": "fighter", "mesh": 0, "matrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10, 0, 0, 1]},
     {"name": "fighter_enemy", "mesh": 1, "matrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 30, 0, 0, 1]},
@@ -36,8 +36,7 @@
     {"name": "piece_5", "mesh": 28, "matrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 157.5, 0, 0, 1]},
     {"name": "piece_6", "mesh": 29, "matrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 162.5, 0, 0, 1]},
     {"name": "piece_7", "mesh": 30, "matrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 167.5, 0, 0, 1]},
-    {"name": "missile", "mesh": 31, "matrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 171.5, 0, 0, 1]},
-    {"name": "station", "mesh": 32, "matrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 823, 0, 0, 1]}
+    {"name": "missile", "mesh": 31, "matrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 171.5, 0, 0, 1]}
   ],
   "materials": [
     {"name": "paint ours", "pbrMetallicRoughness": {"baseColorFactor": [0.1, 0.24, 0.52, 1], "metallicFactor": 0, "roughnessFactor": 0.45}},
@@ -50,8 +49,7 @@
     {"name": "rock dark", "extras": {"stone": 1}, "normalTexture": {"index": 0, "scale": 1}, "occlusionTexture": {"index": 1}, "pbrMetallicRoughness": {"baseColorFactor": [0.075, 0.072, 0.072, 1], "metallicFactor": 0, "roughnessFactor": 1, "baseColorTexture": {"index": 2}, "metallicRoughnessTexture": {"index": 1}}},
     {"name": "rock red", "extras": {"stone": 1}, "normalTexture": {"index": 0, "scale": 1}, "occlusionTexture": {"index": 1}, "pbrMetallicRoughness": {"baseColorFactor": [0.205, 0.125, 0.08, 1], "metallicFactor": 0, "roughnessFactor": 1, "baseColorTexture": {"index": 2}, "metallicRoughnessTexture": {"index": 1}}},
     {"name": "glow ours", "emissiveFactor": [0.125, 0.375, 1], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 24}}, "pbrMetallicRoughness": {"baseColorFactor": [0.02, 0.02, 0.02, 1], "metallicFactor": 0, "roughnessFactor": 1}},
-    {"name": "glow theirs", "emissiveFactor": [1, 0.3077, 0.07692], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 26}}, "pbrMetallicRoughness": {"baseColorFactor": [0.02, 0.02, 0.02, 1], "metallicFactor": 0, "roughnessFactor": 1}},
-    {"name": "window", "emissiveFactor": [1, 0.76, 0.48], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 5}}, "pbrMetallicRoughness": {"baseColorFactor": [0.1, 0.1, 0.1, 1], "metallicFactor": 0, "roughnessFactor": 1}}
+    {"name": "glow theirs", "emissiveFactor": [1, 0.3077, 0.07692], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 26}}, "pbrMetallicRoughness": {"baseColorFactor": [0.02, 0.02, 0.02, 1], "metallicFactor": 0, "roughnessFactor": 1}}
   ],
   "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}],
   "images": [
@@ -96,8 +94,7 @@
     {"name": "piece_5", "primitives": [{"attributes": {"POSITION": 180, "NORMAL": 181, "TEXCOORD_0": 182}, "indices": 183, "material": 4}]},
     {"name": "piece_6", "primitives": [{"attributes": {"POSITION": 184, "NORMAL": 185, "TEXCOORD_0": 186}, "indices": 187, "material": 2}]},
     {"name": "piece_7", "primitives": [{"attributes": {"POSITION": 188, "NORMAL": 189, "TEXCOORD_0": 190}, "indices": 191, "material": 4}]},
-    {"name": "missile", "primitives": [{"attributes": {"POSITION": 192, "NORMAL": 193, "TEXCOORD_0": 194}, "indices": 195, "material": 10}, {"attributes": {"POSITION": 196, "NORMAL": 197, "TEXCOORD_0": 198}, "indices": 199, "material": 1}, {"attributes": {"POSITION": 200, "NORMAL": 201, "TEXCOORD_0": 202}, "indices": 203, "material": 2}]},
-    {"name": "station", "primitives": [{"attributes": {"POSITION": 204, "NORMAL": 205, "TEXCOORD_0": 206}, "indices": 207, "material": 3}, {"attributes": {"POSITION": 208, "NORMAL": 209, "TEXCOORD_0": 210}, "indices": 211, "material": 2}, {"attributes": {"POSITION": 212, "NORMAL": 213, "TEXCOORD_0": 214}, "indices": 215, "material": 11}]}
+    {"name": "missile", "primitives": [{"attributes": {"POSITION": 192, "NORMAL": 193, "TEXCOORD_0": 194}, "indices": 195, "material": 10}, {"attributes": {"POSITION": 196, "NORMAL": 197, "TEXCOORD_0": 198}, "indices": 199, "material": 1}, {"attributes": {"POSITION": 200, "NORMAL": 201, "TEXCOORD_0": 202}, "indices": 203, "material": 2}]}
   ],
   "accessors": [
     {"bufferView": 0, "componentType": 5126, "count": 132, "type": "VEC3", "min": [-0.62, 0.5, -5.2], "max": [0.62, 1.55, 0.8]},
@@ -303,19 +300,7 @@
     {"bufferView": 200, "componentType": 5126, "count": 148, "type": "VEC3", "min": [-0.18, -0.18, -1.4], "max": [0.18, 0.18, 1.2]},
     {"bufferView": 201, "componentType": 5122, "count": 148, "type": "VEC3", "normalized": true},
     {"bufferView": 202, "componentType": 5126, "count": 148, "type": "VEC2"},
-    {"bufferView": 203, "componentType": 5123, "count": 180, "type": "SCALAR"},
-    {"bufferView": 204, "componentType": 5126, "count": 960, "type": "VEC3", "min": [-600, -600, -45], "max": [600, 600, 45]},
-    {"bufferView": 205, "componentType": 5120, "count": 960, "type": "VEC3", "normalized": true},
-    {"bufferView": 206, "componentType": 5126, "count": 960, "type": "VEC2"},
-    {"bufferView": 207, "componentType": 5123, "count": 3672, "type": "SCALAR"},
-    {"bufferView": 208, "componentType": 5126, "count": 540, "type": "VEC3", "min": [-612, -612, -190], "max": [612, 612, 330]},
-    {"bufferView": 209, "componentType": 5122, "count": 540, "type": "VEC3", "normalized": true},
-    {"bufferView": 210, "componentType": 5126, "count": 540, "type": "VEC2"},
-    {"bufferView": 211, "componentType": 5123, "count": 972, "type": "SCALAR"},
-    {"bufferView": 212, "componentType": 5126, "count": 5760, "type": "VEC3", "min": [-530.94495, -530.7157, -25.5], "max": [530.94495, 530.94495, 160]},
-    {"bufferView": 213, "componentType": 5120, "count": 5760, "type": "VEC3", "normalized": true},
-    {"bufferView": 214, "componentType": 5126, "count": 5760, "type": "VEC2"},
-    {"bufferView": 215, "componentType": 5123, "count": 24624, "type": "SCALAR"}
+    {"bufferView": 203, "componentType": 5123, "count": 180, "type": "SCALAR"}
   ],
   "bufferViews": [
     {"buffer": 0, "byteOffset": 0, "byteLength": 1584},
@@ -521,19 +506,7 @@
     {"buffer": 0, "byteOffset": 10807192, "byteLength": 1776},
     {"buffer": 0, "byteOffset": 10808968, "byteLength": 1184, "byteStride": 8},
     {"buffer": 0, "byteOffset": 10810152, "byteLength": 1184},
-    {"buffer": 0, "byteOffset": 10811336, "byteLength": 360},
-    {"buffer": 0, "byteOffset": 10811696, "byteLength": 11520},
-    {"buffer": 0, "byteOffset": 10823216, "byteLength": 3840, "byteStride": 4},
-    {"buffer": 0, "byteOffset": 10827056, "byteLength": 7680},
-    {"buffer": 0, "byteOffset": 10834736, "byteLength": 7344},
-    {"buffer": 0, "byteOffset": 10842080, "byteLength": 6480},
-    {"buffer": 0, "byteOffset": 10848560, "byteLength": 4320, "byteStride": 8},
-    {"buffer": 0, "byteOffset": 10852880, "byteLength": 4320},
-    {"buffer": 0, "byteOffset": 10857200, "byteLength": 1944},
-    {"buffer": 0, "byteOffset": 10859144, "byteLength": 69120},
-    {"buffer": 0, "byteOffset": 10928264, "byteLength": 23040, "byteStride": 4},
-    {"buffer": 0, "byteOffset": 10951304, "byteLength": 46080},
-    {"buffer": 0, "byteOffset": 10997384, "byteLength": 49248}
+    {"buffer": 0, "byteOffset": 10811336, "byteLength": 360}
   ],
-  "buffers": [{"uri": "shapes.bin", "byteLength": 11046632}]
+  "buffers": [{"uri": "shapes.bin", "byteLength": 10811696}]
 }

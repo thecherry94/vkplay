@@ -13,8 +13,8 @@
 constexpr glm::dvec3 kFieldHalf = {10000, 2000, 10000};
 constexpr int kClumps = 12;
 constexpr double kClumpRadius = 1500;
-// One starts at the edge, looks along -Z at the nearest clump, and has the station to the right.
-constexpr glm::dvec3 kStart = {0, 0, 7300}, kNearestClump = {0, 0, 5000}, kStation = {3000, 250, 8700};
+// One starts at the edge, looks along -Z at the nearest clump, and has the station behind that, to the right.
+constexpr glm::dvec3 kStart = {0, 0, 7300}, kNearestClump = {0, 0, 5000}, kStation = {2000, 350, 4300};
 constexpr double kStartFree = 300, kStationFree = 1500;      // no rock is closer than that
 constexpr double kRockGap = 25;                              // between any two rocks: a fighter gets through
 

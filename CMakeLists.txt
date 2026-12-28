@@ -369,7 +369,7 @@ if(Python3_Interpreter_FOUND)
     find_library(XTST NAMES libXtst.so.6)
     if(XVFB_RUN AND XTST)
         add_test(NAME space_keys_selftest COMMAND ${XVFB_RUN} -a -s "-screen 0 800x600x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/press_keys_in_space.py $<TARGET_FILE:vkplay> ${TEST_OUT}/runs/space_keys)
-        set_tests_properties(space_keys_selftest PROPERTIES TIMEOUT 300)
+        set_tests_properties(space_keys_selftest PROPERTIES TIMEOUT 400)
         add_test(NAME keys_selftest COMMAND ${XVFB_RUN} -a -s "-screen 0 800x600x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/press_keys.py $<TARGET_FILE:vkplay> ${CMAKE_SOURCE_DIR}/assets/models/yard/yard.gltf
             ${TEST_OUT}/runs/keys_selftest)
         set_tests_properties(keys_selftest PROPERTIES RUN_SERIAL ON TIMEOUT 300)

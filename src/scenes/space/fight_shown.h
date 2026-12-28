@@ -14,6 +14,7 @@
 // Rows of StageWish::runs, in this order.
 enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun };
 std::vector<ThingsScript::Run> fight_runs();
+glm::dvec3 station_looks();     // the way out of its bay
 
 struct FightView {
     const World& before;            // one step before `now`
@@ -69,6 +70,9 @@ private:
     std::map<uint32_t, Handle> ships_, pieces_, missiles_;
     std::vector<Handle> rocks_;
     Handle station_;
+    glm::dvec3 station_at_ = {};
+    glm::mat4 station_stands_ = glm::mat4(1);
+    glm::mat4 station_now(const glm::dvec3& origin, double seconds) const;
     std::vector<Handle> lamps_;
     std::vector<Beam> beams_;
     std::vector<Struck> struck_;

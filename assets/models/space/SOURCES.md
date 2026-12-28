@@ -2,3 +2,5 @@
 
 - `shapes.gltf`, `shapes.bin`: written by `make_space_shapes <this folder>` (`tools/make_space_shapes.cpp`), our own.
 - `textures/rock_diff.jpg`, `rock_nor_gl.jpg`, `rock_arm.jpg`: "Rock Face 03" from [Poly Haven](https://polyhaven.com/a/rock_face_03), CC0, 2048 x 2048, unchanged (fetched on 2026-12-28).
+- `things.txt`: the files the game takes its things from.
+- `station/`: our own. The pictures of the hull are painted by `tools/space/panels.py`, `station.gltf` and `station.bin` are built by `tools/space/station.py`; both need numpy and give the same again.

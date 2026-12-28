@@ -207,36 +207,6 @@ MeshData rock(uint32_t number)
     return finish(m, 75);
 }
 
-// A ring of 1.2 km with six spokes and a hub, whose axis is Z; one flies through it.
-std::vector<Part> station()
-{
-    MeshData ring, trim, windows, hub, spokes, lights;
-    constexpr int kSides = 48;
-    const auto bent = [](float from, float to, float inner, float outer, float half) {       // a piece of the ring between two angles
-        std::vector<Slice> s;
-        MeshData m;
-        for (const float a : {from, to}) for (const vec2 c : {vec2(inner, -half), vec2(outer, -half * 0.7f), vec2(outer, half * 0.7f), vec2(inner, half)}) m.vertices.push_back({{c.x * std::cos(a), c.x * std::sin(a), c.y}, vec3(0), vec2(0)});
-        for (const auto& f : {std::array<uint32_t, 4>{0, 1, 5, 4}, {1, 2, 6, 5}, {2, 3, 7, 6}, {3, 0, 4, 7}, {3, 2, 1, 0}, {4, 5, 6, 7}}) m.indices.insert(m.indices.end(), {f[0], f[1], f[2], f[0], f[2], f[3]});
-        return outwards(m);
-    };
-    for (int i = 0; i < kSides; ++i) {
-        const float step = 2 * kPi / kSides, a = step * static_cast<float>(i);
-        append(ring, bent(a, a + step, 530, 600, 45));
-        if (i % 4 == 0) append(trim, bent(a, a + step * 0.5f, 515, 612, 55));
-        for (int k = 0; k < 6; ++k) {
-            if ((i * 7 + k * 5) % 9 < 3) continue;                       // not all are at home
-            const float b = a + step * (0.12f + 0.14f * static_cast<float>(k));
-            for (const float z : {-22.0f, 0.0f, 22.0f}) append(windows, moved(bent(b, b + step * 0.07f, 528, 531, 3.5f), at(0, 0, z)));
-        }
-    }
-    for (int i = 0; i < 6; ++i) append(spokes, moved(rounded_box({470, 26, 30}, 2, {}), turn(60.0f * static_cast<float>(i), {0, 0, 1}) * at(300, 0, 0)));
-    append(hub, pipe(95, -190, 190, {0, 0}));
-    append(hub, pipe(130, -60, 60, {0, 0}));
-    append(hub, pipe(60, 190, 330, {0, 0}, 0.6f));
-    for (int i = 0; i < 12; ++i) append(lights, moved(rounded_box({3, 14, 120}, 0.5f, {}), turn(30.0f * static_cast<float>(i) + 15, {0, 0, 1}) * at(94.6f, 0, 100)));
-    return {{"hull", hard(ring)}, {"steel", hard(trim)}, {"window", hard(windows)}, {"hull", hard(spokes)}, {"steel", hard(hub)}, {"window", hard(lights)}};
-}
-
 // What is left of a ship: torn plates.
 MeshData piece(uint32_t number)
 {
@@ -282,7 +252,6 @@ int main(int argc, char** argv)
     file.material(other);
     file.material({.name = "glow ours", .color = glm::vec3(0.02f), .emissive = {3, 9, 24}});
     file.material({.name = "glow theirs", .color = glm::vec3(0.02f), .emissive = {26, 8, 2}});
-    file.material({.name = "window", .color = glm::vec3(0.1f), .emissive = {5, 3.8f, 2.4f}});
     float x = 0;
     const auto shape = [&](const std::string& name, const std::vector<Part>& parts, float room) {
         file.object(name, parts, at(x + room / 2, 0, 0));
@@ -294,7 +263,6 @@ int main(int argc, char** argv)
     for (uint32_t i = 0; i < 20; ++i) shape("rock_" + std::to_string(i), {{i % 5 == 1 || i % 5 == 3 ? "rock dark" : i % 5 == 4 ? "rock red" : "rock grey", rock(i)}}, 3);
     for (uint32_t i = 0; i < 8; ++i) shape("piece_" + std::to_string(i), {part(i % 2 ? "dark" : "steel", piece(i))}, 5);
     shape("missile", {part("steel", pipe(0.18f, -1.4f, 1.2f, {0, 0})), part("paint theirs", pipe(0.18f, -1.9f, -1.4f, {0, 0}, 1)), part("glow theirs", pipe(0.15f, 1.2f, 1.25f, {0, 0}))}, 3);
-    shape("station", station(), 1300);
     if (!file.write(argv[1], "shapes", "make_space_shapes")) return 1;
     std::printf("%zu triangles\n", file.triangles_stored);
     return 0;
