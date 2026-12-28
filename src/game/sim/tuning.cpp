@@ -1,0 +1,141 @@
+#include "game/sim/tuning.h"
+
+#include "base/log.h"
+#include "base/platform.h"
+
+#include <charconv>
+#include <format>
+#include <system_error>
+#include <vector>
+
+namespace {
+
+// book-begin: table
+struct OfShip {
+    const char* name;
+    float ShipNumbers::*number;
+    float least, most;
+};
+constexpr OfShip kOfShips[] = {
+    {"length", &ShipNumbers::length, 2, 100},
+    {"speed", &ShipNumbers::speed, 10, 1000},
+    {"boost", &ShipNumbers::boost, 10, 1000},
+    {"full_after", &ShipNumbers::full_after, 0.1f, 30},
+    {"sideways", &ShipNumbers::sideways, 0, 1000},
+    {"grip", &ShipNumbers::grip, 1, 5000},
+    {"turning", &ShipNumbers::turning, 1, 720},
+    {"rolling", &ShipNumbers::rolling, 1, 720},
+};
+// book-end: table
+constexpr const char* kKinds[kShipKinds] = {"fighter", "heavy", "light"};      // by ShipKind
+
+// All names with the place where their number belongs.
+struct Entry {
+    std::string name;
+    float* number;
+    float least, most;
+    bool said = false;
+};
+std::vector<Entry> entries_of(Tuning& tuning)
+{
+    std::vector<Entry> all;
+    for (int kind = 0; kind < kShipKinds; ++kind)
+        for (const OfShip& e : kOfShips) all.push_back({std::format("{}.{}", kKinds[kind], e.name), &(tuning.ships[kind].*e.number), e.least, e.most});
+    return all;
+}
+
+bool blank(char c) { return c == ' ' || c == '\t' || c == '\r'; }
+std::string_view next_word(std::string_view& rest)
+{
+    while (!rest.empty() && blank(rest.front())) rest.remove_prefix(1);
+    size_t end = 0;
+    while (end < rest.size() && !blank(rest[end])) ++end;
+    const std::string_view word = rest.substr(0, end);
+    rest.remove_prefix(end);
+    return word;
+}
+// Whatever somebody has typed, short enough for a line in the log.
+std::string shown(std::string_view word)
+{
+    std::string out;
+    for (const char c : word.substr(0, 40)) out += c >= 32 && c < 127 ? c : '?';
+    return out;
+}
+
+// What is wrong with this line, or nothing. `last`: no end of a line comes after it.
+std::string line_read(std::string_view line, bool last, std::vector<Entry>& entries)
+{
+    const size_t comment = line.find('#');
+    const bool ends = !last || comment != std::string_view::npos;
+    std::string_view rest = line.substr(0, comment);
+    const std::string_view name = next_word(rest), number = next_word(rest);
+    if (name.empty()) return {};
+    Entry* entry = nullptr;
+    for (Entry& e : entries)
+        if (e.name == name) entry = &e;
+    if (!entry) return std::format("there is no number '{}'", shown(name));
+    if (number.empty()) return std::format("'{}' has no number", entry->name);
+    if (entry->said) return std::format("'{}' is there a second time", entry->name);
+    float value = 0;
+    const auto [end, problem] = std::from_chars(number.data(), number.data() + number.size(), value);
+    if (problem != std::errc() || end != number.data() + number.size()) return std::format("'{}' is not a number for '{}'", shown(number), entry->name);
+    if (!(value >= entry->least && value <= entry->most))        // this way round, or nan would pass
+        return std::format("'{}' has to be from {} to {}, not {}", entry->name, entry->least, entry->most, value);
+    if (std::string_view more = rest; !next_word(more).empty()) return std::format("something stands behind the number of '{}'", entry->name);
+    // 18 may be the beginning of 180.
+    if (!ends && rest.empty()) return std::format("the file ends in the middle of '{}' (or lacks a last line end)", entry->name);
+    *entry->number = value;
+    entry->said = true;
+    return {};
+}
+
+}   // namespace
+
+std::string tuning_read(std::string_view text, Tuning& out)
+{
+    Tuning read;
+    std::vector<Entry> entries = entries_of(read);
+    int number = 1;
+    for (;; ++number) {
+        const size_t end = text.find('\n');
+        const bool last = end == std::string_view::npos;
+        if (const std::string wrong = line_read(text.substr(0, end), last, entries); !wrong.empty()) return std::format("line {}: {}", number, wrong);
+        if (last) break;
+        text.remove_prefix(end + 1);
+    }
+    for (const Entry& e : entries)
+        if (!e.said) return std::format("line {}: the file ends, and '{}' is missing", number, e.name);
+    out = read;
+    return {};
+}
+
+std::string tuning_text(const Tuning& tuning)
+{
+    Tuning copy = tuning;
+    std::string text;
+    for (const Entry& e : entries_of(copy)) text += std::format("{} {}\n", e.name, *e.number);      // the shortest text that gives the same bits
+    return text;
+}
+
+std::string tuning_load(const std::filesystem::path& file, Tuning& out)
+{
+    std::vector<uint8_t> bytes;
+    if (!read_file(file, bytes)) return "it cannot be read";
+    return tuning_read({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, out);
+}
+
+bool tuning_follow(TuningFile& file, Tuning& out)
+{
+    const auto now = std::chrono::steady_clock::now();
+    if (now < file.next) return false;
+    file.next = now + std::chrono::seconds(1);
+    std::error_code gone;
+    const auto changed = std::filesystem::last_write_time(file.path, gone);
+    if (gone) return false;                              // some editors remove a file and write a new one
+    const auto size = std::filesystem::file_size(file.path, gone);
+    if (gone || (changed == file.changed && size == file.size)) return false;
+    file.changed = changed, file.size = size;
+    const std::string wrong = tuning_load(file.path, out);
+    if (!wrong.empty()) log_warn("{}: {}. The last good numbers stay", path_text(file.path), wrong);
+    return wrong.empty();
+}

@@ -3,13 +3,14 @@
 #include "game/sim/touch.h"
 #include "game/sim/tuning.h"
 #include "game/tests/check.h"
+#include "game/tests/numbers.h"
 
 #include <cmath>
 #include <limits>
 
 namespace {
 
-const Tuning g_tuning;
+const Tuning g_tuning = committed_tuning();
 const RockGrid g_nothing;
 
 int steps(double seconds) { return static_cast<int>(std::lround(seconds / kStep)); }

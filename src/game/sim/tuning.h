@@ -1,5 +1,12 @@
-// All numbers of the game that somebody may want to change while flying.
+// All numbers of the game that somebody may want to change while flying. They stand in assets/game/tuning.txt and
+// nowhere else: a Tuning that nobody has read from a file is all zeros.
 #pragma once
+
+#include <chrono>
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <string_view>
 
 // What a kind of ship can do. Metres, seconds, degrees.
 struct ShipNumbers {
@@ -11,12 +18,34 @@ struct ShipNumbers {
     float grip = 0;              // m/s^2: how hard the assist bends the way to where the nose points
     float turning = 0;           // degrees a second, for the nose
     float rolling = 0;           // the same around the long axis
+    bool operator==(const ShipNumbers&) const = default;
 };
 
+constexpr int kShipKinds = 3;
+
 struct Tuning {
-    ShipNumbers ships[3] = {
-        {18, 180, 400, 1.5f, 90, 240, 90, 150},
-        {35, 120, 220, 3, 50, 130, 45, 80},
-        {18, 180, 400, 1.5f, 90, 240, 90, 150},
-    };
+    ShipNumbers ships[kShipKinds];      // by ShipKind
+    bool operator==(const Tuning&) const = default;
 };
+
+// Lines such as `fighter.speed 180`, and comments behind a #. Every number has to be there, once and within its limits. Returns
+// nothing if all is well; else what is wrong and in which line, and `out` stays as it was.
+std::string tuning_read(std::string_view text, Tuning& out);
+
+// The same numbers as such a text, exact to the last bit.
+std::string tuning_text(const Tuning& tuning);
+
+// The same from a file, once. What is wrong is returned, and nothing is logged.
+std::string tuning_load(const std::filesystem::path& file, Tuning& out);
+
+// A file that somebody changes while the game runs.
+struct TuningFile {
+    std::filesystem::path path;
+    std::filesystem::file_time_type changed = {};
+    std::uintmax_t size = 0;
+    std::chrono::steady_clock::time_point next = {};       // when to look again
+};
+
+// Looks once a second whether the file has changed. True: `out` has new numbers. If they are not good, one line in the log says
+// which line of the file is wrong, once for each change, and the last good numbers stay.
+bool tuning_follow(TuningFile& file, Tuning& out);

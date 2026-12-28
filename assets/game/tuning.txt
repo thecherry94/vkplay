@@ -1,0 +1,33 @@
+# The numbers of the game. The program reads this file again when it changes, also in the middle of a fight; what is wrong in it
+# is said in the log, and the last good numbers stay. Every number must be there once. Limits: src/game/sim/tuning.cpp.
+# Metres, seconds, degrees; shares from 0 to 1.
+
+# ---- Ships ----
+# fighter: the player and friends. light: most enemies; flies the same, but is weaker. heavy: one in the last wave.
+
+fighter.length 18
+fighter.speed 180            # the highest without boost
+fighter.boost 400            # and with it
+fighter.full_after 1.5       # seconds from rest to either
+fighter.sideways 90          # the highest speed sideways and upwards
+fighter.grip 240             # m/s^2: how hard the assist bends the way to where the nose points
+fighter.turning 90           # degrees a second
+fighter.rolling 150
+
+heavy.length 35
+heavy.speed 120
+heavy.boost 220
+heavy.full_after 3
+heavy.sideways 50
+heavy.grip 130
+heavy.turning 45
+heavy.rolling 80
+
+light.length 18
+light.speed 180
+light.boost 400
+light.full_after 1.5
+light.sideways 90
+light.grip 240
+light.turning 90
+light.rolling 150

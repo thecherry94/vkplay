@@ -10,6 +10,7 @@ The memory of [the plan](2026-12-28-first-fight.md), for whoever goes on, on whi
 ## Done
 
 - Task 1, branch `fight-rules`: a ship that flies. `ctest --test-dir build/linux-release -R ^game_flight$`: passed. Build only these: `cmake --build --preset linux-release --target test_flight`.
+- Task 2: numbers in `assets/game/tuning.txt`, read again while the game runs. `ctest --test-dir build/linux-release -R ^game_`: 2 of 2 passed.
 
 ## Decided on the way
 
@@ -20,3 +21,4 @@ The memory of [the plan](2026-12-28-first-fight.md), for whoever goes on, on whi
 - Ruling: `ShipNumbers` has `grip`, how hard the assist bends the way (fighter 240 m/s²), beside the time to full speed. With the acceleration of the table alone (120) a half turn needs 3 s to be taken back, and the spec says 1 to 2.
 - Ruling: `Ship::rest` keeps what rounding took from `place`. Without it a flight at 10^12 m is 4.9 mm away from the same one at 0 after a minute; the plan allows 1.
 - Ruling: boost has no limit in time or energy, since the spec names none. If wrong (everybody boosts always): a share like `heat`.
+- Ruling: a `Tuning` that was not read from the file is all zeros; the code holds no second set of numbers. If wrong: a program that forgets to load it has ships that do not move, seen at once.
