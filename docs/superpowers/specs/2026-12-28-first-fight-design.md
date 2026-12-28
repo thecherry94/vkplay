@@ -1,7 +1,7 @@
 # The first fight: a space game as the test of the engine
 
 28 December 2026. Marks: **[P]** said or chosen by Philipp, **[C]** my call, to be corrected by Philipp or by what is measured. Everything without a mark is a fact about the code of 07803559.
-State: read by a fresh reviewer, corrected, **waits for Philipp's approval; nothing is built before that.**
+State: read by a fresh reviewer, corrected, **approved by Philipp on 2026-12-28.** The plan: [first fight](../plans/2026-12-28-first-fight.md).
 
 ## Why
 
@@ -98,7 +98,7 @@ First numbers, all in one text file that is read again when it changes, so that 
 
 There is a highest speed, against physics and on purpose: fights happen where one sees the other. Things collide: ships are a few balls and boxes for this, asteroids balls or convex shapes. Rocks hurt, and push away.
 
-**Camera** [C, a question to Philipp]: behind the ship, as in Freelancer, a little late, so that one feels turns; V looks from the nose without a cockpit. A modelled cockpit would come with step 4.
+**Camera** [C, approved]: behind the ship, as in Freelancer, a little late, so that one feels turns; V looks from the nose without a cockpit. A modelled cockpit would come with step 4.
 
 ## Fighting [weapons and shields: P, the rest: C]
 
@@ -134,7 +134,7 @@ Each has a switch, a price measured before and after, a test with a deliberate m
 - **Rocks:** shapes measured by NASA (Bennu and others; [free to use](https://science.nasa.gov/3d-resources/), credit asked), fetched by a script, and our own by Blender. Which file has which terms is read before it is taken.
 - **Ships and station:** own ones, by Blender without a window, from scripts in `tools/space/` that can be run again: one fighter for the player, one light and one heavy enemy, one station of repeated parts. A search on 28 December found no realistic ones under a clear free licence; the free sets are toy-like, realistic ones are sold or need an account. If our own look poor, Philipp may
   buy or pick a set: then it is fetched, never committed. Surfaces from Poly Haven (CC0), as in the lane.
-- Look [C, a question to Philipp]: used, heavy, believable machines, bare metal and worn paint; colours tell the sides apart.
+- Look [C, approved]: used, heavy, believable machines, bare metal and worn paint; colours tell the sides apart.
 - Before an own ship goes into the game it is shown to Philipp in one picture beside a photograph of real spacecraft.
 
 ## The order of work
