@@ -86,8 +86,8 @@ Danger danger_of(const World& world, const Ship& me)
     for (const Missile& m : world.missiles) {
         if (m.target != me.id) continue;
         const dvec3 off = me.place - m.place;
-        const double far = glm::length(off), closing = glm::dot(m.speed - me.speed, off) / std::max(far, 1.0);
-        if (closing > 1 && far / closing < d.after) d = {&m, far / closing};
+        const double distance = glm::length(off), closing = glm::dot(m.speed - me.speed, off) / std::max(distance, 1.0);
+        if (closing > 1 && distance / closing < d.after) d = {&m, distance / closing};
     }
     return d;
 }
@@ -116,8 +116,8 @@ void breaks_off(Pilot& p, const World& world, const Ship& me, const RockGrid& ro
     for (const uint32_t i : beside) {
         const Rock& rock = rocks.rocks[i];
         const dvec3 off = rock.place - me.place;
-        const double far = glm::length(off) - static_cast<double>(rock.size), cost = far * (1.6 - glm::dot(direction(off, nose_of(me)), nose_of(me)));
-        if (rock.size < 25 || far < 60 || cost > best) continue;
+        const double distance = glm::length(off) - static_cast<double>(rock.size), cost = distance * (1.6 - glm::dot(direction(off, nose_of(me)), nose_of(me)));
+        if (rock.size < 25 || distance < 60 || cost > best) continue;
         best = cost;
         p.behind = i;
         p.refuge = behind(rock, tuning.ships[static_cast<size_t>(me.kind)], from ? from->place : me.place);
@@ -177,13 +177,13 @@ ShipInput pilot_fly(Pilot& p, const World& world, const RockGrid& rocks, const T
     if (p.aim == Aim::Dodge && now >= p.until) breaks_off(p, world, me, rocks, tuning), p.until = now + 1;
     if (attacks(p) && target) {
         const dvec3 off = target->place - me.place;
-        const double far = glm::length(off), closing = glm::dot(me.speed - target->speed, off) / std::max(far, 1.0);
+        const double distance = glm::length(off), closing = glm::dot(me.speed - target->speed, off) / std::max(distance, 1.0);
         // Under fire without a shield he leaves, within a second or so. Not before he has shot himself, and not
         // when he has nothing left to lose: or some never shoot, and others never fall.
         const bool beaten = p.has_shot && me.unhurt < 0.2f && me.shield < 0.25f && me.hull > 0.35f && chance_share(p.chance) < 0.01;
-        if (far > static_cast<double>(numbers.reach)) p.until = std::max(p.until, now + 0.7 * static_cast<double>(numbers.run));      // it begins when he is there
+        if (distance > static_cast<double>(numbers.reach)) p.until = std::max(p.until, now + 0.7 * static_cast<double>(numbers.run));      // it begins when he is there
         if (!p.has_shot) p.until = std::max(p.until, now + 2);                                    // and is not over before he has shot
-        if (now >= p.until || far < 90 + std::max(closing, 0.0) * 0.45 || beaten) breaks_off(p, world, me, rocks, tuning);
+        if (now >= p.until || distance < 90 + std::max(closing, 0.0) * 0.45 || beaten) breaks_off(p, world, me, rocks, tuning);
     }
     if (p.aim == Aim::BreakOff && now >= p.until) p.aim = Aim::Position, p.until = now + chance_in(p.chance, 0, 1.5);
 
@@ -194,12 +194,12 @@ ShipInput pilot_fly(Pilot& p, const World& world, const RockGrid& rocks, const T
     bool hurries = false;
     if (attacks(p) && target) {
         const dvec3 off = target->place - me.place;
-        const double far = glm::length(off);
+        const double distance = glm::length(off);
         wanted = direction(lead_place(me, *target, tuning.gun.speed) - me.place, nose);
         // Not faster than needed to stay behind somebody, or he is past him at once.
-        const double its_speed = glm::dot(target->speed, off / std::max(far, 1.0));
-        speed = std::clamp(its_speed + (far - 250) * 0.6, 0.4 * n.speed, static_cast<double>(n.speed));
-        hurries = far > 0.9 * numbers.reach, way_to_go = far;
+        const double its_speed = glm::dot(target->speed, off / std::max(distance, 1.0));
+        speed = std::clamp(its_speed + (distance - 250) * 0.6, 0.4 * n.speed, static_cast<double>(n.speed));
+        hurries = distance > 0.9 * numbers.reach, way_to_go = distance;
     } else if (p.aim == Aim::Dodge) {
         wanted = p.refuge, speed = n.speed, hurries = true;
     } else if (p.aim == Aim::BreakOff) {
@@ -213,25 +213,25 @@ ShipInput pilot_fly(Pilot& p, const World& world, const RockGrid& rocks, const T
     } else if (target) {
         // Around him, at some distance.
         const dvec3 off = me.place - target->place;
-        const double far = glm::length(off), wants = target->side == me.side ? 250 : 900;
+        const double distance = glm::length(off), wants = target->side == me.side ? 250 : 900;
         const dvec3 out = direction(off, -nose), round = direction(glm::cross(dvec3(0.2, 1, 0.1), out), nose);
-        wanted = direction(round + out * std::clamp((wants - far) / wants, -3.0, 1.0), nose);
-        hurries = far > 2.5 * wants;
+        wanted = direction(round + out * std::clamp((wants - distance) / wants, -3.0, 1.0), nose);
+        hurries = distance > 2.5 * wants;
         speed = n.speed;
     }
 
     // ---- Not into a rock. He looks around fifteen times a second.
     const double fast = std::max(glm::length(me.speed), 60.0);
     if (now >= p.way_until) {
-        double far = fast * 2.2, least = 120;
+        double distance = fast * 2.2, least = 120;
         if (attacks(p) && target) {
             // Whoever is before his guns keeps his nose there as long as he can: he goes round what is close, not what will be.
             const dvec3 off = target->place - me.place;
             const float line = static_cast<float>(glm::length(off));
-            far = std::min(far, glm::length(off));
-            if (line < numbers.reach && ray_to_rock(rocks, me.place, direction(off, nose), line) >= line) far = std::min(far, fast * 1.1), least = 50;
+            distance = std::min(distance, glm::length(off));
+            if (line < numbers.reach && ray_to_rock(rocks, me.place, direction(off, nose), line) >= line) distance = std::min(distance, fast * 1.1), least = 50;
         }
-        p.way = way_round(me, rocks, n, wanted, static_cast<float>(std::max(far, least)));
+        p.way = way_round(me, rocks, n, wanted, static_cast<float>(std::max(distance, least)));
         p.way_until = now + chance_in(p.chance, 0.05, 0.08);
         const float room = std::min(static_cast<float>(way_to_go), 1.5f * n.boost);
         p.way_is_long = hurries && free_for(me, rocks, n, p.way, room) >= room;
@@ -273,22 +273,22 @@ ShipInput pilot_fly(Pilot& p, const World& world, const RockGrid& rocks, const T
         believed.speed = p.seen_speed;
         believed.place -= (target->speed - p.seen_speed) * late;
         const dvec3 gun_at = lead_place(me, believed, tuning.gun.speed);
-        const double far = glm::length(believed.place - me.place);
+        const double distance = glm::length(believed.place - me.place);
         // The laser needs no lead, the gun does: whichever does more, now.
         const bool for_hull = target->shield < 0.15f;
         const dvec3 at = for_hull ? gun_at : believed.place;
-        const double misses = glm::radians(static_cast<double>(numbers.wobble)) * clumsy * far;
+        const double misses = glm::radians(static_cast<double>(numbers.wobble)) * clumsy * distance;
         const dvec3 to = direction(at - me.place, nose), up = square_to(to, 0), side = glm::cross(to, up);
         in.aim = aim_at(me, at + (up * p.wobble.x + side * p.wobble.y) * misses);
         // book-end: aim
         const bool in_front = glm::dot(nose, to) > std::cos(glm::radians(static_cast<double>(kAimCone)));
         const float line = static_cast<float>(glm::length(target->place - me.place));
-        if (in_front && far < static_cast<double>(numbers.reach) && ray_to_rock(rocks, me.place, direction(target->place - me.place, nose), line) >= line) {
+        if (in_front && distance < static_cast<double>(numbers.reach) && ray_to_rock(rocks, me.place, direction(target->place - me.place, nose), line) >= line) {
             in.laser = !for_hull || me.heat < 0.6f;
-            in.gun = for_hull || far < 0.6 * static_cast<double>(numbers.reach);
+            in.gun = for_hull || distance < 0.6 * static_cast<double>(numbers.reach);
         }
         p.has_shot |= in.laser || in.gun;
-        in.missile = me.lock >= tuning.missile.lock && far > 450 && chance_share(p.chance) < kStep / static_cast<double>(numbers.missile_every);
+        in.missile = me.lock >= tuning.missile.lock && distance > 450 && chance_share(p.chance) < kStep / static_cast<double>(numbers.missile_every);
     }
     return in;
 }

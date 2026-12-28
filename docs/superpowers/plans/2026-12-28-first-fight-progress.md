@@ -13,6 +13,7 @@ The memory of [the plan](2026-12-28-first-fight.md), for whoever goes on, on whi
 - Task 2: numbers in `assets/game/tuning.txt`, read again while the game runs. `ctest --test-dir build/linux-release -R ^game_`: 2 of 2 passed.
 - Task 3: 5000 rocks from a seed, a grid that finds them, ships that bounce off rocks and each other. `ctest --test-dir build/linux-release -R ^game_`: 3 of 3 passed.
 - Task 4: laser, gun, missiles, flares, shield, hull, wrecks, events. `ctest --test-dir build/linux-release -R ^game_`: 4 of 4 passed.
+- Task 5: pilots, waves, recordings, `check_fight`. `ctest --test-dir build/linux-release -R "^(game_|fight_)"`: 7 of 7 passed; debug with undefined-behaviour traps: 6 of 6 (before variables were renamed). `check_fight fights=4000 seed=300`: no faults, 55.3 % won, median 237 s.
 
 ## Decided on the way
 
@@ -32,3 +33,9 @@ The memory of [the plan](2026-12-28-first-fight.md), for whoever goes on, on whi
 - Ruling: a missile turns 16 degrees a second and goes off at 3 m. Then a hard turn with boost shakes it off from 0.6 to 1.7 s before the hit, and neither earlier nor later (table in the book). At 0.5 s it still hits; 30 of 36 cases from 0.5 to 1 s miss.
 - Ruling: a flare always draws away every missile that follows its ship within 1000 m; they are few instead (6).
 - Ruling: `Laser` is told in every step while it fires (from, to), `Explosion` also for missiles (`strength`: metres across); a ship's one is followed by `ShipGone`.
+- Ruling: every pilot has a `chance` of his own, instead of one that `pilot_fly` is given: only so a fight flown by a bot can be played back by `fight_replay` without that bot.
+- Ruling: `fight_record` and `fight_replay` write and read a `Recording` (seed, numbers, middle, one input a step); whoever plays it back calls `fight_begin` and `fight_step`. What the plan calls the test `fight_repeats` is part of `game_fight`.
+- Ruling: a new event `Arrival` for each ship of a wave, for the flash that the design asks for.
+- Ruling: `fight_by_chance` judges its 300 fights (3 seeds of 100) together. Each hundred alone would leave 40 to 60 % by mere luck now and then, above all on another system.
+- Ruling: two thirds of the rocks have a radius of 8 m or more (139 of 5000 above 100 m), and waves prefer directions with large rocks. With mostly small ones only 9 % of a fight was near a large rock. If wrong (too expensive to draw, too full): `rocks_scatter`.
+- Ruling: difficulty is set so that a bot of skill 0.5 wins about half. How that compares with a person nobody knows: `pilot.enemy_skill` (0.75) is the first number to change after Philipp has flown.

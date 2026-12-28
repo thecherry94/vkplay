@@ -134,10 +134,10 @@ void heat()
 void gun()
 {
     // Whoever flies steadily is hit where the mark says, at any distance, whatever both do.
-    for (const double far : {200.0, 800.0, 1500.0})
+    for (const double distance : {200.0, 800.0, 1500.0})
         for (const glm::dvec3 speed : {glm::dvec3(0), glm::dvec3(120, 30, 0), glm::dvec3(0, 0, -180), glm::dvec3(-100, 0, 60)}) {
             Range r;
-            const uint32_t me = r.add(ShipKind::Fighter, 0, {}, {0, 0, -180}), you = r.add(ShipKind::Heavy, 1, {0, 0, -far});
+            const uint32_t me = r.add(ShipKind::Fighter, 0, {}, {0, 0, -180}), you = r.add(ShipKind::Heavy, 1, {0, 0, -distance});
             Ship* target = world_find(r.world, you);
             target->speed = speed;
             bool fired = false;
@@ -151,7 +151,7 @@ void gun()
             const double lead = glm::degrees(std::acos(glm::dot(glm::normalize(lead_place(*r.ship(me), *r.ship(you), 900)), glm::dvec3(0, 0, -1))));
             if (lead > kAimCone) continue;
             const double after = r.until(2.5, [&] { return r.count(Event::What::HitShield) > 0; });
-            CHECK(after > 0, "missed at %.0f m, target at (%.0f, %.0f, %.0f) m/s", far, speed.x, speed.y, speed.z);
+            CHECK(after > 0, "missed at %.0f m, target at (%.0f, %.0f, %.0f) m/s", distance, speed.x, speed.y, speed.z);
             CHECK(r.count(Event::What::GunShot) == 1, "%d shots", r.count(Event::What::GunShot));
         }
     // A shot carries the speed of its ship.
@@ -248,10 +248,10 @@ void aims()
 
 // One missile from behind at somebody who flies on, and does something when it is that many seconds away. True: hit.
 struct Chase { bool hit = false, went_off = false; double nearest = 1e9; };
-Chase chase(double far, const glm::dvec3& turn, double moment, bool flares, glm::dvec3 speed = {0, 0, -150}, bool back = false)
+Chase chase(double distance, const glm::dvec3& turn, double moment, bool flares, glm::dvec3 speed = {0, 0, -150}, bool back = false)
 {
     Range r;
-    const uint32_t me = r.add(ShipKind::Fighter, 0, {}, {0, 0, -100}), you = r.add(ShipKind::Light, 1, {0, 0, -far}, speed, back);
+    const uint32_t me = r.add(ShipKind::Fighter, 0, {}, {0, 0, -100}), you = r.add(ShipKind::Light, 1, {0, 0, -distance}, speed, back);
     r.hands[me] = shooter(you, false, false, true);
     CHECK(r.until(5, [&] { return !r.world.missiles.empty(); }) > 0, "no missile");
     r.world.ships.erase(r.world.ships.begin());              // one is enough
@@ -302,26 +302,26 @@ void missiles()
     CHECK(r.count(Event::What::MissileAway) == static_cast<int>(numbers(ShipKind::Fighter).missiles) || !r.ship(you), "%d missiles", r.count(Event::What::MissileAway));
 
     // Whoever flies on is hit: away, across, towards it, and with boost.
-    for (const double far : {700.0, 1500.0}) {
-        CHECK(chase(far, {}, 0, false).hit, "flies away, %.0f m", far);
-        CHECK(chase(far, {}, 0, false, {0, 0, 150}, true).hit, "comes closer, %.0f m", far);
+    for (const double distance : {700.0, 1500.0}) {
+        CHECK(chase(distance, {}, 0, false).hit, "flies away, %.0f m", distance);
+        CHECK(chase(distance, {}, 0, false, {0, 0, 150}, true).hit, "comes closer, %.0f m", distance);
     }
     CHECK(chase(700, {0, 0.1, 0}, 9, false, {0, 0, -100}).hit, "a slow turn is not enough");
     // A hard turn with boost at the right moment.
     int missed = 0, all = 0;
-    for (const double far : {800.0, 1400.0})
+    for (const double distance : {800.0, 1400.0})
         for (const glm::dvec3 turn : {glm::dvec3(1, 0, 0), glm::dvec3(0, 1, 0), glm::dvec3(-0.7, 0.7, 0)})
             for (const double moment : {0.5, 0.6, 0.7, 0.8, 0.9, 1.0}) {
-                const Chase c = chase(far, turn, moment, false);
+                const Chase c = chase(distance, turn, moment, false);
                 missed += !c.hit, ++all;
-                if (c.hit) std::printf("  hit all the same: %.0f m, a turn %.1f s before\n", far, moment);
+                if (c.hit) std::printf("  hit all the same: %.0f m, a turn %.1f s before\n", distance, moment);
                 CHECK(c.went_off, "it goes off somewhere");
             }
     std::printf("a hard turn 0.5 to 1 s before: %d of %d missiles miss\n", missed, all);
     CHECK(missed * 10 >= all * 8, "only %d of %d miss", missed, all);
     // Too early does not help, and too late neither.
     int early = 0, late = 0;
-    for (const double far : {800.0, 1400.0}) early += chase(far, {1, 0, 0}, 2.5, false).hit, late += chase(far, {1, 0, 0}, 0.1, false).hit;
+    for (const double distance : {800.0, 1400.0}) early += chase(distance, {1, 0, 0}, 2.5, false).hit, late += chase(distance, {1, 0, 0}, 0.1, false).hit;
     std::printf("2.5 s before: %d of 2 hit; 0.1 s before: %d of 2\n", early, late);
     CHECK(early == 2 && late == 2, "there is a right moment, and it is neither early nor late");
     // A flare, whenever.

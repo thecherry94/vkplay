@@ -45,8 +45,8 @@ void waves()
             for (const Ship& s : f.world.ships) {
                 if (s.side != kTheirs) continue;
                 heavy += s.kind == ShipKind::Heavy;
-                const double far = glm::length(s.place - me.place), aside = degrees_between(nose_of(me), s.place - me.place);
-                CHECK(far > 2480 && far < 3520 && aside < 26, "seed %llu: %.0f m away, %.0f degrees aside", static_cast<unsigned long long>(seed), far, aside);
+                const double distance = glm::length(s.place - me.place), aside = degrees_between(nose_of(me), s.place - me.place);
+                CHECK(distance > 2480 && distance < 3520 && aside < 26, "seed %llu: %.0f m away, %.0f degrees aside", static_cast<unsigned long long>(seed), distance, aside);
                 CHECK(degrees_between(nose_of(s), me.place - s.place) < 2, "it does not come straight at him");
                 std::vector<uint32_t> beside;
                 f.grid.rocks_beside(s.place, s.place, 15, beside);
@@ -88,10 +88,10 @@ void lost()
     // Too far away: 20 seconds, counted anew when he has come back.
     Fight g = fight_begin(4, g_tuning, false, {5e11, 0, 1e10});
     g.next_wave = 1e9;
-    const auto stays = [&](double far, double seconds) {
+    const auto stays = [&](double distance, double seconds) {
         for (int i = 0; i < static_cast<int>(seconds / kStep) && g.state == Fight::State::Runs; ++i) {
             Ship& me = *world_find(g.world, g.player);
-            me.place = g.middle + glm::dvec3(0, far, 0), me.speed = {};
+            me.place = g.middle + glm::dvec3(0, distance, 0), me.speed = {};
             fight_step(g, {}, events);
         }
     };
