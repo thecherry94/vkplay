@@ -1,0 +1,79 @@
+# One solar system, pieces 1 and 2: Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task (Philipp's way since the first fight: here, by whoever leads, no agent per task). Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** One flies from Kestrel to a mine at a moon, by hand, in about a minute, and sees worlds grow on the way.
+
+**Architecture:** The game knows the system in 64 bits and says in every frame where each body stands, how large it is and what its ground is like. The renderer draws bodies per pixel in the sky's shader and gives them motion of their own; their light follows on another thread. The drive is a rule like flying; places are files that arrive while one is under way.
+
+**Tech Stack:** as before: C++20, Vulkan 1.4, Slang; rules in `src/game` without Vulkan.
+
+**Spec:** [One solar system](../specs/2026-12-28-solar-system-design.md)
+
+## Global Constraints
+
+- 60 frames a second at least on both cards; the arena's limit in `tools/measure/limits.py` stays; no frame above 16 ms on the RTX 3080 during a trip.
+- Every scene without `space=1` keeps its bits: `scripts/same-frames.cmake` against `build/before-main`.
+- Trips: 60,000 km 54 s, 384,000 km 65 s, 150 million km 101 s, 780 million km 111 s, each within a tenth. Drive: 1/3 of the distance per second, 0.45 for 20 s after passing a body below a third of its radius; loads 3 s; lets go 4 km from a place, 200 km above a ground; ship turned away at 50 km.
+- `src/game` includes nothing of Vulkan, no scene. Files from outside are checked. New data layouts on the card run with `VKPLAY_GPU=none --validate` first.
+- One program on the card at a time; Philipp uses this computer: four threads stay free.
+
+## Review Focus
+
+- The nose exactly on a body's middle, or the camera inside its air: no NaN, no black pixel.
+- Two bodies on top of each other, a ring between them: the nearer one hides.
+- Turning the drive off beside nothing at all, millions of kilometres from anywhere: one can fly, turn it on again, and is not lost.
+- The window closed, or the ship destroyed, while a place is loading.
+- A goal behind a planet: the straight way leads through it.
+
+---
+
+### Task 1: Bodies as data
+**Files:** create `src/base/space_bodies.{h,cpp}`, `src/base/tests/test_space_bodies.cpp`; modify `src/base/CMakeLists.txt`.
+**Produces:** `enum class Ground : uint8_t { Seas, Rock, Gas, Ice }`; `struct SkyBody { glm::vec3 to; float half; Ground ground; float seed; glm::vec3 axis; float ring, air; glm::vec3 tint; glm::vec3 was; float half_was; }` (`to`: of length 1; `half`: sine of half its width; `was`, `half_was`: a frame ago); `constexpr uint32_t kMostBodies = 8`; `struct SpaceBodies { glm::vec3 to_sun; float sun; std::vector<SkyBody> all; }`; `SkyBody body_seen(glm::dvec3 from, glm::dvec3 middle, double radius)`; `float sun_left(const SpaceBodies&, float sun_half)`: the share of the sun's disc that no body hides, with a soft edge; `SpaceBodies bodies_checked(...)`: odd numbers become sensible ones, the farthest first.
+- [ ] Test `space_bodies_on_cpu`: a moon of 1737 km seen from 384,400 km is 0.518 degrees wide; `sun_left` is 1 beside, 0 behind, 0.5 +- 0.03 at the edge; NaN and 20 bodies are survived; order is by distance.
+- [ ] Watch it fail, implement, pass, commit.
+
+### Task 2: Eyes see all of them
+**Files:** `src/base/shaders/space_eyes.slang`, `src/base/space_sky.{h,cpp}`, `src/scenes/model/surroundings.{h,cpp}`, `model_scene.cpp`, `stage.h`.
+**Produces:** `virtual void Stage::bodies(const SpaceBodies&)`, said once a frame; without it the settings' one planet stands there as today. The list is written into the buffer of `space_eyes` by `vkCmdUpdateBuffer` at the start of the frame, with a barrier on both sides.
+- [ ] `test_stage bodies`: three bodies at known directions, one before another, picture without a denoiser; the middle of each has its colour, the pixel count of each disc is within 2 % of the calculation, the nearer hides the farther. `VKPLAY_GPU=none --validate` first.
+- [ ] The grounds: `Seas` as today; `Rock` with craters in four sizes; `Gas` in bands that are stirred; `Ice` with cracks. Detail down to a pixel at 200 km above the ground (13 layers).
+- [ ] Look at each from 5, 1.5 and 1.03 radii. Commit.
+
+### Task 3: They move, and Ray Reconstruction knows
+**Files:** `src/scenes/model/traced.slang`, `src/base/shaders/sky_motion.slang` (rays only; the rasterizer's way stays infinitely far and says so in a comment).
+- [ ] Test in `test_motion` (processor): a body that comes 1 % closer moves its edge by what a calculation says.
+- [ ] A film of an approach at a third of the distance per second with `upscaler=3`, with and without that motion; the ground must be sharper with it. Mistake 1020: no motion of bodies. Commit.
+
+### Task 4: Their light follows
+**Files:** `src/base/space_bodies.*`, `src/scenes/model/surroundings.*`.
+**Produces:** a picture of 256 x 128 for light, made on another thread whenever a body has moved by 2 degrees or grown by 5 %, copied inside a frame into the one of two buffers that is not in use; the sun times `sun_left`, reddened by the air it passes.
+- [ ] Test: a white plate beside a planet gets within 3 % of what `test_space_sky` calculates; a trip in 600 frames makes no frame wait (`each_ms`). Commit.
+
+### Task 5: Piece 1 is seen
+- [ ] `--set approach=1` in the scene `space`: a camera that goes from Kestrel to the moon in 54 s by the drive's rule. A film, time per frame, chapter "Worlds that grow" in `docs/book/10-a-game`, progress, push. Film to Philipp.
+
+### Task 6: The system in a file
+**Files:** create `src/game/sim/system.{h,cpp}`, `assets/game/system.txt`, `src/game/tests/test_system.cpp`.
+**Produces:** `struct Body { std::string name; glm::dvec3 place; double radius; ... }`, `struct Place { std::string name, file; glm::dvec3 place; int body; }`, `std::string system_read(std::string_view, System&)`; `double nearest_ground(const System&, glm::dvec3)`.
+- [ ] Damaged files are refused with the line; the committed one holds a sun, three planets, four moons, two places, none lower than 1000 km, none inside a body. Commit.
+
+### Task 7: The drive
+**Files:** create `src/game/sim/drive.{h,cpp}`, `src/game/tests/test_drive.cpp`, `tools/check_trips.cpp`.
+**Produces:** `struct Drive { enum { Off, Loads, On } state; float loaded, charged; }` in `Ship`; `void drive_step(World&, const System&, ...)`; ships in fast flight are left out of `touch_step` and `weapons_step`.
+- [ ] Trips take the times above; the curve around a moon is quicker than the straight line; 1000 trips flown by chance end nowhere inside a body; the same inputs give the same trip. Commit.
+
+### Task 8: A world without a fight
+**Files:** `src/game/fight.*`, `src/scenes/space/*`.
+- [ ] `World` and the player outlive a fight; pilots without one follow the player (one wingman); `arena=1` is today's fight, `check_fight` within its limits (won 40 to 60 of 100, median 180 to 300 s). Repairs near a station. Commit.
+
+### Task 9: Places that arrive
+**Files:** `src/scenes/model/stage.h`, `model_scene.cpp`, `src/scenes/space/place.{h,cpp}`, `assets/game/places/{kestrel,mine}.txt`.
+- [ ] `Stage::arrives(file)`, `Stage::leaves(...)`; rocks scattered on another thread; at most 600 things a frame. Test: there and back five times, the card's memory is what it was after the first; no frame above 16 ms. Commit.
+
+### Task 10: The mine
+- [ ] `tools/space/mine.py` with the station's kit; `check_station`'s way of asking whether one hits what one sees. Pictures looked at. Commit.
+
+### Task 11: How it feels
+- [ ] Loading, the jump, stretched stars, the glow on the hull, a wider angle, letting go; sounds; the goal's mark with distance and seconds; the key J. Film, limits, chapter "Faster than light, by hand". Then **Philipp flies: is it fun, even when nothing happens?**

@@ -1,7 +1,7 @@
 # One solar system: getting from place to place
 
 28 December 2026. Marks as in the design of the [first fight](2026-12-28-first-fight-design.md): **[P]** said or chosen by Philipp, **[C]** my call, to be corrected. Everything without a mark is a fact about the code or a calculation.
-State: read by a fresh reader and corrected; waits for Philipp's approval.
+State: read by a fresh reader and corrected; **approved by Philipp on 2026-12-28** ("Build it").
 
 ## Why
 
