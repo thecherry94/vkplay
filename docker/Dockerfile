@@ -41,6 +41,8 @@ RUN dnf -y --setopt=install_weak_deps=False install \
         gdb python3-numpy python3-pillow \
     && dnf clean all
 COPY --from=layers /installed/ /
+# What miniaudio looks for when it opens the loudspeakers. By itself, so that a change here does not fetch all of the above again.
+RUN dnf -y --setopt=install_weak_deps=False install pulseaudio-libs alsa-lib && dnf clean all
 # Nobody works as root in here. dev.sh and VS Code give this user the number
 # of the person outside, so that files in the project stay theirs.
 RUN useradd --create-home vkplay && install -d -o vkplay -g vkplay /vkplay /vkplay/build

@@ -8,7 +8,7 @@
 #                                       build/linux-release/test-out/suite-*.txt
 #   scripts/dev.sh test [debug] -R x    only those with x in their name (words for ctest)
 #   scripts/dev.sh show [...]           the night lane in a window, like show.ps1:
-#                                       dry, dusk, flight, still, court, court-dusk, town, town-day, land, world
+#                                       dry, dusk, flight, still, court, court-dusk, town, town-day, land, lake, world, space
 #   scripts/dev.sh run [debug] [...]    vkplay itself: run --screenshot out/a.png
 #   scripts/dev.sh gpu <command>        any command that draws, such as a measuring script
 #   scripts/dev.sh shell [command]      a shell in the container, without the graphics card
@@ -135,6 +135,14 @@ find_screen() {
         [ "$screen" = X11 ] && screen="Wayland, or X11" || screen=Wayland
         screen_options+=(-e XDG_RUNTIME_DIR=/tmp/run -e WAYLAND_DISPLAY=wayland-0 -v "$socket:/tmp/run/wayland-0")
     fi
+}
+
+# ---- the sound -------------------------------------------------------------------
+# Only for a window that somebody sits in front of. PipeWire and PulseAudio both listen at this socket.
+find_sound() {
+    local socket=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pulse/native
+    [ -z "$on_windows" ] && [ -S "$socket" ] && screen_options+=(-e PULSE_SERVER=unix:/tmp/pulse-native -v "$socket:/tmp/pulse-native")
+    return 0
 }
 
 # ---- running something in the container ----------------------------------------------
@@ -340,6 +348,7 @@ test)
 show)
     find_gpu
     find_screen
+    find_sound
     [ "$gpu" = none ] && fail "$gpu_problem"
     [ "$screen" = none ] && fail "no screen: neither WAYLAND_DISPLAY nor DISPLAY leads to one. Start this from the desktop, not over ssh"
     need_image

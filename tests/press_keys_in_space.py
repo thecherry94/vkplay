@@ -1,0 +1,77 @@
+"""Flies with real keys and a real mouse in a real window on a virtual screen: the way from the hand to the ship (read_controls in src/base/app.cpp). Linux only, drawn by the processor.
+
+    xvfb-run -a -s "-screen 0 800x600x24" python3 press_keys_in_space.py <vkplay> <folder for its files>
+"""
+import ctypes
+import math
+import os
+import pathlib
+import subprocess
+import sys
+import time
+
+program, out = sys.argv[1], pathlib.Path(sys.argv[2])
+out.mkdir(parents=True, exist_ok=True)
+trace = out / "trace.csv"
+trace.unlink(missing_ok=True)
+x11, xtst = ctypes.CDLL("libX11.so.6"), ctypes.CDLL("libXtst.so.6")
+x11.XOpenDisplay.restype = ctypes.c_void_p
+x11.XStringToKeysym.restype = ctypes.c_ulong
+x11.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+display = ctypes.c_void_p(x11.XOpenDisplay(None))
+if not display.value:
+    sys.exit("no screen: start this with xvfb-run")
+
+
+def key(name, down):
+    xtst.XTestFakeKeyEvent(display, x11.XKeysymToKeycode(display, x11.XStringToKeysym(name.encode())), int(down), 0)
+    x11.XFlush(display)
+
+
+def rows():
+    if not trace.exists():
+        return []
+    lines = trace.read_text().split("\n")[:-1]
+    return [dict(zip(lines[0].split(","), map(float, line.split(",")))) for line in lines[1:]] if lines else []
+
+
+def wait(what, until, seconds=90):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end and app.poll() is None:
+        found = rows()
+        if len(found) > 5 and until(found):
+            print(f"  ok {what}")
+            return found[-1]
+        time.sleep(0.1)
+    app.kill()
+    sys.exit(f"FAIL {what}; the last frame: {rows()[-1:]}")
+
+
+def way(r, frames=8):
+    """How it moves: metres a second along x, y and z, of the last frames in which the middle of the world did not jump."""
+    a, b = r[-frames], r[-1]
+    return [(b[k] - a[k]) / max(b["time"] - a["time"], 1e-6) for k in "xyz"]
+
+
+environment = {**os.environ, "VK_DRIVER_FILES": "/usr/share/vulkan/icd.d/lvp_icd.x86_64.json", "VK_LOADER_DRIVERS_DISABLE": "", "XDG_RUNTIME_DIR": str(out)}
+for name in ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "XDG_SESSION_TYPE", "PULSE_SERVER"):
+    environment.pop(name, None)
+app = subprocess.Popen([program, "--scene", "space", "--size", "320x200", "--set", "renderer=0", "--set", "upscaler=0", "--set", "loud=0", "--trace", str(trace)], cwd=out, env=environment,
+                       stdout=open(out / "vkplay.txt", "w"), stderr=subprocess.STDOUT)
+wait("it draws, and nobody moves", lambda r: len(r) > 15 and math.hypot(*way(r)) < 1)
+key("w", True)
+wait("W: it flies ahead", lambda r: way(r)[2] < -60)
+key("w", False)
+before = rows()[-1]
+for _ in range(12):
+    xtst.XTestFakeRelativeMotionEvent(display, 5, 0, 0)
+    x11.XFlush(display)
+    time.sleep(0.03)
+wait("the mouse to the right: it turns that way", lambda r: r[-1]["look_x"] > 0.2 and way(r)[0] > 30)
+key("s", True)
+wait("S: it comes to rest", lambda r: math.hypot(*way(r)) < 5)
+key("s", False)
+key("Escape", True)
+key("Escape", False)
+code = app.wait(30)
+sys.exit(f"FAIL exit code {code}" if code else 0)

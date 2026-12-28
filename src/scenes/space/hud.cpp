@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <iterator>
 
 // book-begin: edge-mark
 EdgeMark edge_mark(const glm::mat4& view_proj, glm::vec3 place, glm::vec2 size, float margin)
@@ -170,10 +171,10 @@ void hud_draw(const HudFacts& f, ImDrawList& list, glm::vec2 size)
         const bool won = f.end == HudFacts::End::Won;
         pen.text({middle.x, middle.y - pen.unit(0.16f)}, 0.075f, won ? kGood : kWarn, won ? "WON" : "LOST");
         pen.text({middle.x, middle.y - pen.unit(0.095f)}, 0.028f, kPlain, "Enter: another round");
-    } else if (f.since_begin < 14) {
-        const float share = std::min(1.0f, 14 - f.since_begin);
-        const char* const keys[] = {"mouse: turn and aim        left button: laser        right button: gun", "W S: speed        A D: sideways        Q E: roll        Shift: boost",
-                                    "hold Space: drift and turn freely", "R: missile        C: flare        T: next target        V: view"};
-        for (int i = 0; i < 4; ++i) pen.text({middle.x, middle.y + pen.unit(0.20f + 0.030f * static_cast<float>(i))}, 0.021f, faded(kPlain, share), keys[i]);
+    } else if (f.since_begin < 20) {
+        const float share = std::min(1.0f, 20 - f.since_begin);
+        const char* const keys[] = {"mouse          turn and aim", "left button    laser, against shields", "right button   gun, against hulls", "R              missile, once it is ready", "C              flare", "W S            speed", "A D            sideways", "Q E            roll",
+                                    "Shift          boost", "Space, held    drift and turn freely", "T              next target", "V  P  F1       view, pause, panel"};
+        for (size_t i = 0; i < std::size(keys); ++i) pen.text({pen.unit(0.04f), pen.unit(0.60f + 0.032f * static_cast<float>(i))}, 0.020f, faded(kPlain, share), keys[i], 0);
     }
 }

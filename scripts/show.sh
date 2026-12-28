@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Opens one of our own scenes in a window: the same as show.ps1, with the same
 # words and settings (the test show_scripts_agree compares them). Runs inside
-# the container; from outside: scripts/dev.sh show [dry|dusk|flight|still|court|court-dusk|town|town-day|land|lake|world]
+# the container; from outside: scripts/dev.sh show [dry|dusk|flight|still|court|court-dusk|town|town-day|land|lake|world|space]
 # One walks there (W A S D, Shift runs, Space jumps, C kneels); F switches to flying, L is a torch.
 set -eu
 cd "$(dirname "$0")/.."
 
 scene=lane
-case "${1:-}" in lane | dry | dusk | flight | still | court | court-dusk | town | town-day | land | lake | world) scene=$1; shift ;; esac
+case "${1:-}" in lane | dry | dusk | flight | still | court | court-dusk | town | town-day | land | lake | world | space) scene=$1; shift ;; esac
+
+# A fight in space. All its settings are its own (src/scenes/space/space_scene.cpp).
+[ "$scene" = space ] && exec build/linux-release/vkplay --scene space --size 1920x1080 "$@"
 
 # The person of the lane is made on this computer, out of the lane's files. Once those have changed he no longer fits them, and his
 # file cannot be loaded. The scene starts without him then.

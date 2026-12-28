@@ -87,6 +87,8 @@ struct App {
     double wheel = 0.0;          // mouse wheel notches since the last frame
     bool looking = false;        // right mouse button held: the mouse turns the camera
     double look_x = 0.0, look_y = 0.0;
+    glm::vec2 pointer = {};      // Controls::pointer, of a scene that drives
+    bool captured = false;       // and its mouse belongs to the window
 
     uint64_t pages = 0;          // frames that said what is being waited for, before the first picture
     std::chrono::steady_clock::time_point page_at = {};      // the last of them
@@ -272,11 +274,27 @@ Controls read_controls(App& app)
             c.wheel = static_cast<float>(app.wheel);
         }
     }
+    // The mouse may not leave the window in the middle of a fight, or the next shot is a click on something else. So it is held, and the pointer is one of our own that ends at the
+    // edge of the picture. With the panel open (F1) it is an ordinary one.
+    const bool capture = !app.ui.visible && glfwGetWindowAttrib(window, GLFW_FOCUSED) != 0;
+    if (capture != app.captured) {
+        app.captured = capture;
+        glfwSetInputMode(window, GLFW_CURSOR, capture ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
+        glfwGetCursorPos(window, &app.look_x, &app.look_y);
+        app.pointer = {};
+    }
     double x = 0, y = 0;
     int width = 0, height = 0;
     glfwGetCursorPos(window, &x, &y);
     glfwGetWindowSize(window, &width, &height);
-    if (height > 0) c.pointer = glm::vec2(x - width * 0.5, height * 0.5 - y) / (static_cast<float>(height) * 0.5f);
+    if (width > 0 && height > 0) {
+        const float half = static_cast<float>(height) * 0.5f, aspect = static_cast<float>(width) / static_cast<float>(height);
+        if (capture) app.pointer += glm::vec2(x - app.look_x, app.look_y - y) / half;
+        else app.pointer = glm::vec2(x - width * 0.5, height * 0.5 - y) / half;
+        app.pointer = glm::clamp(app.pointer, glm::vec2(-0.97f * aspect, -0.97f), glm::vec2(0.97f * aspect, 0.97f));
+        app.look_x = x, app.look_y = y;
+    }
+    c.pointer = app.pointer;
     app.pressed.reset();
     app.wheel = 0;
     return c;
@@ -795,6 +813,7 @@ bool main_loop(App& app)
             app.input_at = glfwGetTime();
             const Controls controls = read_controls(app);
             let_scene_drive(app, scripted || app.options.pace_frames > 0 ? Controls{} : controls, dt);
+            write_trace(app, now, dt, {}, controls.pointer);
         } else if (!scripted) {
             app.input_at = glfwGetTime();
             FlyInput input = read_fly_input(app);
@@ -885,7 +904,7 @@ bool run_scene(const Options& options, Gpu& gpu, Scene& scene, bool headless, co
     // so image tests see the scene alone. Without a window it gets no input
     // and no DPI scaling, so the picture does not depend on the machine.
     const bool want_ui = !headless || options.ui || scene.drives();
-    app.ui.visible = !headless || options.ui;
+    app.ui.visible = options.ui || (!headless && !scene.drives());
 
     if (options.present == "mailbox") app.presenter.swapchain.wanted_mode = VK_PRESENT_MODE_MAILBOX_KHR;
     if (options.present == "immediate") app.presenter.swapchain.wanted_mode = VK_PRESENT_MODE_IMMEDIATE_KHR;

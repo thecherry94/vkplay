@@ -307,7 +307,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         const Pose& p = poses[b.ship];
         const vec3 at = vec3(b.at - v.origin), light = laser_light(b.side);
         for (const int side : {-1, 1}) effect_show(fx, {.look = Look::Beam, .place = p.place + p.facing * muzzle_of(*s, side), .other = at, .light = 9.0f * light, .size = 0.16f});
-        if (b.hits) effect_show(fx, {.look = Look::Flash, .place = at, .light = 12.0f * light, .size = 2.6f});
+        if (b.hits) effect_show(fx, {.look = Look::Flash, .place = at, .light = 9.0f * light, .size = 1.5f});
         wanted.push_back({.place = b.hits ? at + 1.5f * glm::normalize(p.place - at) : p.place + p.facing * vec3(0, 0, -9), .radius = 0.3f, .light = 160.0f * light});
         fires.insert(b.ship);
         Handle& hum = hums_[b.ship];

@@ -15,11 +15,12 @@
 #   scripts/show.ps1 lake            a walk along the shore of a lake in the valley of that land; made at the first start as well
 #   scripts/show.ps1 world           three quarters of the town in that land: out of a street into the meadow. Needs 3 GB
 #                                    on the graphics card, and a minute more at the first start
+#   scripts/show.ps1 space           a fight in space: the mouse turns the ship and aims, the first picture tells the keys
 # Hold the right mouse button to look, W A S D to walk, Shift to run, Space to
 # jump, C to kneel: that ends a flight, F2 starts it again. F switches between
 # walking and flying. Esc closes. Further words go to vkplay as they are, for
 # example: scripts/show.ps1 lane --set upscaler=2
-param([ValidateSet("lane", "dry", "dusk", "flight", "still", "court", "court-dusk", "town", "town-day", "land", "lake", "world")][string]$Scene = "lane", [Parameter(ValueFromRemainingArguments)][string[]]$More)
+param([ValidateSet("lane", "dry", "dusk", "flight", "still", "court", "court-dusk", "town", "town-day", "land", "lake", "world", "space")][string]$Scene = "lane", [Parameter(ValueFromRemainingArguments)][string[]]$More)
 $ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
@@ -27,6 +28,12 @@ $program = Join-Path $root "build/release/vkplay.exe"
 if (-not (Test-Path $program)) { throw "Build it first: scripts/build.ps1 -Preset release" }
 if (Test-Path (Join-Path $root "build/release/unfinished")) {
     throw "The last build failed or is not finished, so shaders and program may not belong together. Build again: scripts/build.ps1 -Preset release"
+}
+
+# A fight in space. All its settings are its own (src/scenes/space/space_scene.cpp).
+if ($Scene -eq "space") {
+    & $program --scene space --size 1920x1080 @More
+    exit $LASTEXITCODE
 }
 
 # The person of the lane is made on this computer, out of the lane's files. Once those have changed he no longer fits them, and his
