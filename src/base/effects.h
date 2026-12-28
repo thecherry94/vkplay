@@ -27,6 +27,7 @@ enum class Look : uint8_t {
     Shield,     // a shell of radius `size` around `place`, brightest where `other`, a direction, says
     Disc,       // evenly bright with a sharp edge
     Flame,      // of an engine, from its nozzle at `place` to `other`: a white core with bright knots, thinner and fainter towards its end
+    Fire,       // a ball of burning gas that turns into smoke, looked through step by step. `other`: x its age as a share of its life, y which one of many, z how hot it begins; light: of the hottest gas
     Glare,      // what a lens makes of something very bright at `place`: a soft halo, six fine rays and a long line across. Nothing cuts it in two: it fades as a whole when the bright thing, `other.x` metres in radius,
                 // goes behind something. size: as a share of the picture's height, however far away it is
     Ghost,      // the same light once more, thrown back between the glasses of the lens: a pale disc on the line through the middle of the picture. other.y: where on it, 1 is the bright thing, -1 opposite to it
@@ -45,7 +46,7 @@ struct EffectBirth {
     float size = 1, grows = 0;          // metres, and metres a second at first; it slows down
     float life = 1;                     // seconds
     float hides = 0;
-    float tail = 0;                     // Streak: so many seconds of its way
+    float tail = 0;                     // Streak: so many seconds of its way. Fire: how hot it begins, 1 as a rule
 };
 constexpr uint32_t kMostEffects = 4096;         // of each of the two kinds
 
@@ -65,6 +66,8 @@ struct Effects {
     std::vector<EffectNow> now;         // of this frame
     double clock = 0;
     StarField stars;
+    glm::vec3 to_sun = {0, 1, 0};       // of length 1; it lights the smoke of a fire,
+    glm::vec3 sun = glm::vec3(1);       //   this strongly
 
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;

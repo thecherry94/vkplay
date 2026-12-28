@@ -32,6 +32,9 @@ int main()
     const EffectNow streak = effect_at({.look = Look::Streak, .place = {0, 0, 0}, .speed = {0, 0, -100}, .life = 1, .tail = 0.1f}, 0.05f);
     expect(alike(streak.place, {0, 0, -5}) && alike(streak.other, {0, 0, 0}), "a streak is no longer than its way so far");
 
+    const EffectNow fire = effect_at({.look = Look::Fire, .place = {3, 1, 4}, .size = 2, .grows = 6, .life = 2}, 1);
+    expect(fire.other.x == 0.5f && fire.other.y >= 0 && fire.other.y < 1 && fire.other.z == 1 && fire.size > 5, "a fire knows its age, and which one it is");
+
     Effects e;
     for (uint32_t i = 0; i < kMostEffects + 900; ++i) effect_add(e, {.place = {0, 0, -1}, .life = 1 + static_cast<float>(i % 5000) * 0.001f});
     float shortest = 1e9f;

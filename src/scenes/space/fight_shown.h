@@ -53,6 +53,10 @@ private:
         float left, life, radius;
         float glare = 1;            // 0: too weak for the lens to show rays
     };
+    struct Ember {
+        glm::dvec3 at, speed;
+        float left, wait;
+    };
     struct Late {                   // what bursts a little after the rest
         glm::dvec3 at, speed;
         float in, size;
@@ -70,6 +74,7 @@ private:
     std::vector<Struck> struck_;
     std::vector<Burst> bursts_;
     std::vector<Late> late_;
+    std::vector<Ember> embers_;
     struct Trail {
         struct Point {
             glm::dvec3 at;

@@ -168,3 +168,9 @@ Now a pointer within 3 degrees of an enemy hits him, the gun leads by itself, th
 ## Left to whoever builds it
 
 Names, files, how the interface looks in detail, the structure of the effects' pool, how pilots choose, all numbers after tuning.
+
+## Ideas for later
+
+- **Giants with caves** (Philipp, 2026-12-28: "spicing things up with a few rare HUGE ASS GIGANTIC asteroids that are so large they even have small caves you can fly through. Just for the future; not priority."). One to three in a field, one to five kilometres wide, with tunnels of 40 to 80 metres, halls, daylight at the end; a chase through one, somebody who lies in wait, later a pirates' base.
+  What it takes: for the rules such a rock can be no ball (`touch.*`, `ray_to_rock`): a field of distances that both the game and the mesh are made from, so that what one sees is what one hits. Pilots need ways through it, or have to stay outside and wait at the exits. The mesh in pieces, finer than the small rocks, since one flies at ten metres from the walls. In the dark inside only lamps, engines and shots
+  give light: that is where traced light is at its best.

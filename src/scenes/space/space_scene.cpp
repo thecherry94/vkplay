@@ -113,6 +113,7 @@ void SpaceScene::begin()
     origin_ = origin;
     shown_.begin(*stage_, sounds_, fight_, origin_);
     Effects& effects = stage_->effects();
+    effects.to_sun = direction_at(kSunAzimuth, kSunElevation), effects.sun = vec3(kSpaceSun);
     effects.stars = {.strength = 1.6f, .to_planet = direction_at(kPlanetAzimuth, kPlanetElevation), .planet_degrees = kPlanetDegrees, .ring = glm::normalize(kRingAxis)};
     chase_begin(camera_, me.place, me.facing, first_person_);
     last_place_ = me.place, last_facing_ = me.facing;
@@ -189,9 +190,9 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         fight_step(fight_, input, events);
         stepped = true;
     }
-    // --set bursts=2: something explodes every two seconds, 110 metres ahead; for looking at that.
+    // --set bursts=2: something explodes every two seconds, 230 metres ahead; for looking at that.
     if (bursts_ > 0 && std::floor(since_begin_ / bursts_) != std::floor((since_begin_ - passed) / bursts_)) {
-        const dvec3 at = last_place_ + last_facing_ * dvec3(12, 9, -110);
+        const dvec3 at = last_place_ + last_facing_ * dvec3(14, 14, -230);
         events.push_back({.what = Event::What::Explosion, .from = at, .at = at, .strength = 18}), stepped = true;
     }
     hit_ = std::max(0.0f, hit_ - passed / 0.18f);

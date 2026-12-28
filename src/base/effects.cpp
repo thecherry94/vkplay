@@ -19,6 +19,7 @@ struct EffectsFrame {
     ViewRays view, drawn;
     glm::vec4 stars;            // x: strength, y: cosine of the planet's edge, z: sine of half its width
     glm::vec4 ring;
+    glm::vec4 to_sun, sun;
     glm::vec4 to_planet;
     VkDeviceAddress list;
     VkDeviceAddress pad;
@@ -79,6 +80,10 @@ EffectNow effect_at(const EffectBirth& b, float age)
     case Look::Smoke:
         n.hides = b.hides * left * std::min(1.0f, 12 * x);          // it does not pop into being
         n.light = b.light * n.hides;
+        break;
+    case Look::Fire:
+        n.light = b.light;
+        n.other = {x, glm::fract(glm::dot(b.place, glm::vec3(0.317f, 0.539f, 0.713f)) + 13.7f * b.size), b.tail > 0 ? b.tail : 1.0f};
         break;
     case Look::Flash: n.light = b.light * left * left * left; break;
     case Look::Shield: n.light = b.light * left * left, n.other = b.speed, n.place = b.place; break;
@@ -151,12 +156,12 @@ void effects_draw(Gpu& gpu, Effects& e, VkCommandBuffer cmd, uint32_t slot, GpuT
     std::vector<StoredEffect> stored;
     stored.reserve(seen.size());
     for (const EffectNow& n : seen) {
-        const bool direction = n.look == Look::Shield || n.look == Look::Glare || n.look == Look::Ghost;
+        const bool direction = n.look == Look::Shield || n.look == Look::Glare || n.look == Look::Ghost || n.look == Look::Fire;
         stored.push_back({glm::vec4(n.place - eye, n.size), glm::vec4(direction ? n.other : n.other - eye, static_cast<float>(n.look)), glm::vec4(n.light, n.hides)});
     }
     const EffectsFrame frame = {.to_screen = to_screen, .view = output, .drawn = drawn,
                                 .stars = {e.stars.strength, e.stars.planet_degrees > 0 ? std::cos(glm::radians(e.stars.planet_degrees / 2)) : 2.0f, std::sin(glm::radians(e.stars.planet_degrees / 2)), 0},
-                                .ring = glm::vec4(e.stars.ring, 0),
+                                .ring = glm::vec4(e.stars.ring, 0), .to_sun = glm::vec4(e.to_sun, 0), .sun = glm::vec4(e.sun, 0),
                                 .to_planet = glm::vec4(e.stars.to_planet, 0), .list = e.list[slot].address, .pad = 0};
     if (!buffer_write(gpu, e.frames[slot], &frame, sizeof(frame)) || (!stored.empty() && !buffer_write(gpu, e.list[slot], stored.data(), stored.size() * sizeof(StoredEffect)))) return;
 

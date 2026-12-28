@@ -135,15 +135,15 @@ void FightShown::explode(Stage& stage, const dvec3& at, const dvec3& speed, floa
 {
     Effects& e = stage.effects();
     const vec3 p = vec3(at - v.origin), u = 0.35f * vec3(speed);
-    effect_add(e, {.look = Look::Flash, .place = p, .speed = u, .light = {90, 60, 34}, .size = 0.9f * size, .grows = 5 * size, .life = 0.28f});
-    for (int i = 0; i < 7; ++i) {
+    effect_add(e, {.look = Look::Flash, .place = p, .speed = u, .light = {60, 42, 26}, .size = 0.6f * size, .grows = 3 * size, .life = 0.13f});
+    // One large ball of fire, and smaller ones that burst out of it.
+    effect_add(e, {.look = Look::Fire, .place = p, .speed = u, .light = vec3(7.5f, 6.8f, 6.0f), .size = 0.55f * size, .grows = 1.35f * size, .life = 2.4f});
+    for (int i = 0; i < (size > 10 ? 4 : 1); ++i) {
         const vec3 way = any_way();
-        effect_add(e, {.look = Look::Flash, .place = p + 0.3f * size * way, .speed = u + 0.9f * size * way, .light = {22, 8.5f, 2.4f}, .size = 0.35f * size, .grows = 1.1f * size, .life = 0.5f + 0.5f * std::abs(way.x)});
+        effect_add(e, {.look = Look::Fire, .place = p + 0.35f * size * way, .speed = u + 0.55f * size * way, .light = vec3(7.5f, 6.8f, 6.0f), .size = 0.25f * size, .grows = 0.8f * size, .life = 1.3f + 0.7f * std::abs(way.x), .tail = 1.1f});
     }
-    for (int i = 0; i < 10; ++i) {
-        const vec3 way = any_way();
-        effect_add(e, {.look = Look::Smoke, .place = p + 0.2f * size * way, .speed = u + 0.45f * size * way, .light = {0.20f, 0.17f, 0.15f}, .size = 0.3f * size, .grows = 0.8f * size, .life = 1.6f + 1.8f * std::abs(way.y), .hides = 0.75f});
-    }
+    // Burning pieces that draw a line of smoke behind them.
+    for (int i = 0; size > 10 && i < 9; ++i) embers_.push_back({at, 0.5 * speed + dvec3(any_way()) * (1.6 * static_cast<double>(size)), 0.8f + 0.9f * static_cast<float>(chance_share(chance_)), 0});
     sparks(stage, at, 0.4 * speed, {30, 15, 5}, 45, 5.5f * size, v);
     bursts_.push_back({at, vec3(1.0f, 0.62f, 0.32f) * 60.0f * size * size, 0.7f, 0.7f, 0.15f * size, size > 6 ? 1.0f : 0.0f});
 }
@@ -368,12 +368,23 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     for (Struck& s : struck_) s.left -= dt / 0.45f;
     std::erase_if(struck_, [&](const Struck& s) { return s.left <= 0 || !world_find(v.now, s.ship); });
 
+    for (Ember& b : embers_) {
+        b.at += b.speed * static_cast<double>(dt);
+        b.left -= dt;
+        const vec3 at = vec3(b.at - v.origin);
+        effect_show(fx, {.look = Look::Dot, .place = at, .light = std::min(b.left, 1.0f) * vec3(24, 11, 4), .size = 0.7f});
+        if ((b.wait -= dt) <= 0) {
+            b.wait = 0.03f;
+            effect_add(fx, {.look = Look::Smoke, .place = at, .speed = 0.12f * vec3(b.speed) + 1.2f * any_way(), .light = {0.13f, 0.11f, 0.095f}, .size = 0.6f, .grows = 2.2f, .life = 1.1f, .hides = 0.55f});
+        }
+    }
+    std::erase_if(embers_, [](const Ember& b) { return b.left <= 0; });
     for (Late& l : late_) if ((l.in -= dt) <= 0) explode(stage, l.at, l.speed, l.size, v);
     std::erase_if(late_, [](const Late& l) { return l.in <= 0; });
     for (Burst& b : bursts_) {
         const float x = b.left / b.life;
         wanted.push_back({.place = vec3(b.at - v.origin), .radius = std::max(b.radius, 0.1f), .light = x * x * b.light});
-        if (b.glare > 0) effect_show(fx, {.look = Look::Glare, .place = vec3(b.at - v.origin), .other = {b.radius, 0, 0}, .light = 2.5f * x * x * b.light / std::max({b.light.r, b.light.g, b.light.b}), .size = 0.35f});
+        if (b.glare > 0) effect_show(fx, {.look = Look::Glare, .place = vec3(b.at - v.origin), .other = {b.radius, 0, 0}, .light = 1.1f * x * x * x * x * x * b.light / std::max({b.light.r, b.light.g, b.light.b}), .size = 0.35f});
         b.left -= dt;
     }
     std::erase_if(bursts_, [](const Burst& b) { return b.left <= 0; });

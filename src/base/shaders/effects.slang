@@ -18,6 +18,7 @@ struct EffectsFrame {
     ViewRays view, drawn;
     float4 stars;               // x: strength, y: cosine of the planet's edge, z: sine of half its width
     float4 ring;
+    float4 to_sun, sun;
     float4 to_planet;
     StoredEffect* list;
     uint2 pad;
@@ -25,7 +26,7 @@ struct EffectsFrame {
 [[vk::binding(0, 0)]] Texture2D<float> depth;
 [[vk::binding(1, 0)]] ConstantBuffer<EffectsFrame, ScalarDataLayout> frame;
 
-static const uint DOT = 0, STREAK = 1, BEAM = 2, FLASH = 3, SMOKE = 4, SHIELD = 5, DISC = 6, FLAME = 7, GLARE = 8, GHOST = 9;    // Look
+static const uint DOT = 0, STREAK = 1, BEAM = 2, FLASH = 3, SMOKE = 4, SHIELD = 5, DISC = 6, FLAME = 7, FIRE = 8, GLARE = 9, GHOST = 10;    // Look
 
 struct Corner {
     float4 position : SV_Position;
@@ -118,9 +119,80 @@ Corner vs_effects(uint vertex : SV_VertexID, uint number : SV_InstanceID)
     c.position = mul(frame.to_screen, float4(place, 1));
     if (c.ahead < 0.15) c.position = float4(2, 2, 0, 1);        // not into the eye
     c.light = e.light * light;
+    if (look == FIRE) stretched = wide;
     c.more = float4(float(look), look == SMOKE ? 0.6 * wide : look == FLASH ? 0.3 * wide : 0.4, stretched, 0);
     return c;
 }
+
+// book-begin: fire
+float lattice(int3 p)
+{
+    uint h = uint(p.x) * 0x9E3779B1u ^ uint(p.y) * 0x85EBCA77u ^ uint(p.z) * 0xC2B2AE3Du;
+    h = (h ^ (h >> 15)) * 0x2C1B3C6Du;
+    return float((h ^ (h >> 13)) >> 8) / 16777216.0;
+}
+float noise(float3 p)
+{
+    const float3 low = floor(p), part = p - low, s = part * part * (3 - 2 * part);
+    const int3 c = int3(low);
+    const float4 a = float4(lattice(c), lattice(c + int3(1, 0, 0)), lattice(c + int3(0, 1, 0)), lattice(c + int3(1, 1, 0)));
+    const float4 b = float4(lattice(c + int3(0, 0, 1)), lattice(c + int3(1, 0, 1)), lattice(c + int3(0, 1, 1)), lattice(c + int3(1, 1, 1)));
+    const float4 m = lerp(a, b, s.z);
+    const float2 n = lerp(m.xy, m.zw, s.y);
+    return lerp(n.x, n.y, s.x);
+}
+// Lumps on lumps, that roll outwards while it grows: cauliflower, as gas that pushes its way through other gas has it.
+float lumps(float3 p, float age, float own, int fine)
+{
+    const float3 q = p * (2.6 - 0.9 * age) + own * 61.0 - normalize(p + 1e-4) * age * 1.1;
+    float sum = 0, weight = 0.55;
+    float3 r = q;
+    for (int i = 0; i < fine; ++i) {
+        sum += weight * abs(2 * noise(r) - 1);
+        weight *= 0.5;
+        r = r * 2.17 + float3(3.1, 7.7, 1.9);
+    }
+    return 1 - sum;                             // 1 on the lumps, less in the folds between them
+}
+float gas(float3 p, float age, float lump)
+{
+    const float r = length(p);
+    return saturate(3.4 * (1 - r) - 2.9 * (1 - lump) * (0.60 + 0.9 * age) - 0.5 * age * age);
+}
+// What gas of this heat sends out: dark red, orange, nearly white. 1 is as hot as it gets.
+float3 glow_of(float heat)
+{
+    return float3(1.0, 0.27, 0.045) * pow(heat, 2.6) + float3(0.9, 0.95, 0.65) * pow(heat, 7);
+}
+// rgb: its light, a: how much of what is behind it it hides. `until`: how far one can look into it, in its radii from its middle.
+float4 burning(Corner c, float until)
+{
+    const float r2 = dot(c.at, c.at);
+    if (r2 >= 1) return 0;
+    const float age = c.towards.x, own = c.towards.y, deep = sqrt(1 - r2), to = min(deep, until);
+    if (to <= -deep) return 0;
+    const float3 right = normalize(frame.view.right.xyz), up = -normalize(frame.view.down.xyz), ahead = frame.view.ahead.xyz;
+    const uint steps = 11;
+    const float step = (to + deep) / float(steps), start = frac(52.9829189 * frac(dot(floor(c.position.xy), float2(0.06711056, 0.00583715))));
+    float3 light = 0;
+    float through = 1;
+    for (uint i = 0; i < steps && through > 0.02; ++i) {
+        const float z = -deep + (float(i) + start) * step;
+        const float3 p = right * c.at.x + up * c.at.y + ahead * z;
+        const float lump = lumps(p, age, own, 3), dense = gas(p, age, lump);
+        if (dense <= 0) continue;
+        const float stops = 1 - exp(-dense * step * 7.5);
+        // It cools from the outside, and in the folds one looks at what is still hot.
+        const float heat = saturate(c.towards.z * 1.04 - 1.55 * age - 0.42 * length(p) + 1.9 * (0.60 - lump));
+        const float shade = exp(-2.4 * gas(p + 0.28 * frame.to_sun.xyz, age, lumps(p + 0.28 * frame.to_sun.xyz, age, own, 1)));
+        const float3 soot = 0.055 * frame.sun.rgb / 3.14159 * (0.12 + 0.88 * shade);
+        light += through * stops * (c.light.rgb * glow_of(heat) + soot);
+        through *= 1 - stops;
+    }
+    const float fades = smoothstep(1, 0.62, age);
+    return float4(light, 1 - through) * fades;
+}
+// book-end: fire
 
 [shader("fragment")]
 float4 fs_effects(Corner c) : SV_Target
@@ -136,6 +208,7 @@ float4 fs_effects(Corner c) : SV_Target
         const float across = exp(-abs(c.at.y) * 170) * pow(saturate(1 - abs(c.at.x) / 5), 5) * 0.35;
         return float4(light * (halo + rays) + light * across * float3(0.45, 0.7, 1.35), 0);
     }
+    if (look == FIRE) return burning(c, (open_until(c.position.xy) - c.ahead) / max(c.more.z, 1e-3));
     if (look == GHOST) {
         const float r = sqrt(r2);
         return float4(light * (0.35 * smoothstep(1, 0.96, r) + 0.65 * smoothstep(0.80, 0.97, r) * smoothstep(1, 0.97, r)), 0);
@@ -149,7 +222,7 @@ float4 fs_effects(Corner c) : SV_Target
         light = lerp(light, float3(dot(light, 0.4)), 0.5 * exp(-20 * r2));      // its middle is nearly white
     } else if (look == SMOKE) {
         const float soft = saturate(1 - r2);
-        shown = soft * soft * (0.75 + 0.25 * sin(7 * c.at.x + 3 * c.at.y) * sin(6 * c.at.y - 2 * c.at.x));
+        shown = soft * soft * saturate(0.35 + 1.1 * noise(float3(c.at * 2.3, 7 * frac(c.more.y * 3.7))) * (0.6 + 0.8 * noise(float3(c.at * 5.1, 3 * frac(c.more.y * 9.1)))));
         hides *= shown;
     } else if (look == SHIELD) {
         if (r2 > 1) discard;
