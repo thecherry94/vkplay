@@ -137,6 +137,8 @@ void FightShown::sparks(Stage& stage, const dvec3& at, const dvec3& speed, vec3 
     }
 }
 
+FreeLamp explosion_lamp(const vec3& at, float size) { return {.place = at, .radius = std::min(0.15f * size, 10.0f), .light = vec3(1.0f, 0.62f, 0.32f) * 60.0f * size * size}; }
+
 // book-begin: explode
 void FightShown::explode(Stage& stage, const dvec3& at, const dvec3& speed, float size, const FightView& v)
 {
@@ -152,7 +154,8 @@ void FightShown::explode(Stage& stage, const dvec3& at, const dvec3& speed, floa
     // Burning pieces that draw a line of smoke behind them.
     for (int i = 0; size > 10 && i < 9; ++i) embers_.push_back({at, 0.5 * speed + dvec3(any_way()) * (1.6 * static_cast<double>(size)), 0.8f + 0.9f * static_cast<float>(chance_share(chance_)), 0});
     sparks(stage, at, 0.4 * speed, {30, 15, 5}, 45, 5.5f * size, v);
-    bursts_.push_back({at, vec3(1.0f, 0.62f, 0.32f) * 60.0f * size * size, 0.7f, 0.7f, 0.15f * size, size > 6 ? 1.0f : 0.0f});
+    const FreeLamp lamp = explosion_lamp(p, size);
+    bursts_.push_back({at, lamp.light, 0.7f, 0.7f, lamp.radius, size > 6 ? 1.0f : 0.0f});
 }
 // book-end: explode
 

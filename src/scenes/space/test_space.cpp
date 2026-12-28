@@ -164,6 +164,13 @@ void helping()
     expect(aim_from_pointer(world, me, camera, pointer_at(enemy.place, 0.5f), 2, false, tuning).at == 0, "and it can be switched off");
 }
 
+// The largest ship burst without any light, and its lamp's place stayed dark for others (2026-12-28: 0.15 * 70 m is more than a lamp may have).
+void explosions()
+{
+    for (const float length : {2.0f, 18.0f, 35.0f, 100.0f}) expect(free_lamp_problem(explosion_lamp({}, 2 * length)).empty(), "every ship that bursts gives light");      // 2 to 100 m is what tuning.txt may say
+    expect(explosion_lamp({}, 36).radius > 5 && explosion_lamp({}, 36).radius < 6, "and a fighter as before");
+}
+
 }   // namespace
 
 int main()
@@ -173,6 +180,7 @@ int main()
     following();
     station();
     marks();
+    explosions();
     if (g_failures == 0) std::printf("hands, eyes and marks agree\n");
     return g_failures ? 1 : 0;
 }

@@ -30,6 +30,9 @@ struct FightView {
     glm::dvec3 eye;
 };
 
+// The light of an explosion at its brightest. size: Event::strength, twice the length of the ship that is gone.
+FreeLamp explosion_lamp(const glm::vec3& at, float size);
+
 class FightShown {
 public:
     void begin(Stage& stage, Sounds& sounds, const Fight& fight, const glm::dvec3& origin);      // also for another round: whatever is there of the last one goes
