@@ -383,8 +383,8 @@ void SpaceScene::ambush_says(const FightView& view)
         case AmbushSays::Salvaged: say("missiles, flares and plates for the hull"), says_for_ = 4, sound_play(sounds_, "shield_back", {.own = true}, 0.8f); break;
         case AmbushSays::Thanks: say("\"Thank you. I owe you one.\""), says_for_ = 4, sound_play(sounds_, "signal", {.own = true}, 0.5f, 1.2f); break;
         case AmbushSays::TooLate: say("too late"); break;
-        case AmbushSays::LaneTakes: sound_play(sounds_, "drive_goes", {.own = true}, 0.8f), pull_sound_ = sound_loop(sounds_, "lane", {.own = true}, 0.6f), camera_.shakes = 0.8f, camera_.wider = 30; break;
-        case AmbushSays::LaneEnds: say(journey_.system.places[journey_.main_goal].name.c_str()), quiet(), sound_play(sounds_, "drive_out", {.own = true}, 0.8f), camera_.shakes = 0.6f; break;
+        case AmbushSays::LaneTakes: sound_play(sounds_, "drive_goes", {.own = true}, 0.8f), pull_sound_ = sound_loop(sounds_, "lane", {.own = true}, 0.1f), camera_.shakes = 0.25f; break;
+        case AmbushSays::LaneEnds: say(journey_.system.places[journey_.main_goal].name.c_str()), quiet(), sound_play(sounds_, "drive_out", {.own = true}, 0.45f), camera_.shakes = 0.2f; break;
         case AmbushSays::LaneLeft: say("left the lane"), quiet(), sound_play(sounds_, "drive_out", {.own = true}, 0.8f), camera_.shakes = 0.8f; break;
         case AmbushSays::LaneBroken:
             quiet(), sound_play(sounds_, "torn", {.own = true}, 1.0f), say("raiders have broken the lane"), says_for_ = 5;
@@ -513,7 +513,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     else if (me) chase_step(camera_, last_place_, last_facing_, boosts, first_person_, passed, &fight_.grid);
 
     const FightView shows = {.before = before_, .now = fight_.world, .station = fight_.grid.station ? &*fight_.grid.station : nullptr, .part = part, .origin = origin_, .player = fight_.player, .first_person = first_person_, .dt = passed, .shot_lasts = fight_.tuning.gun.left, .eye = camera_.place, .hulls = fight_.tuning.hulls,
-                             .fast = rides ? static_cast<float>(std::clamp(std::min(journey_.ride.since, kLaneTakes - journey_.ride.since) / 2, 0.0, 1.0)) : fast ? static_cast<float>(std::min(1.0, journey_.drive.on_for / 2)) : 0.0f, .loads = journey_.drive.state == Drive::State::Loads ? static_cast<float>(journey_.drive.loaded / kDriveLoads) : 0.0f, .ambush = &journey_.ambush, .signs = &journey_.signs, .places = &journey_.system.places, .system = arena_ ? nullptr : &journey_.system, .ride = &journey_.ride};
+                             .fast = rides ? static_cast<float>(glm::smoothstep(0.6, 4.0, std::min(journey_.ride.since, kLaneTakes - journey_.ride.since))) : fast ? static_cast<float>(std::min(1.0, journey_.drive.on_for / 2)) : 0.0f, .loads = journey_.drive.state == Drive::State::Loads ? static_cast<float>(journey_.drive.loaded / kDriveLoads) : 0.0f, .ambush = &journey_.ambush, .signs = &journey_.signs, .places = &journey_.system.places, .system = arena_ ? nullptr : &journey_.system, .ride = &journey_.ride};
     ambush_says(shows);
     if (stepped) shown_.happened(*stage_, sounds_, events, shows);
     shown_.show(*stage_, sounds_, shows);
@@ -530,7 +530,12 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     choose_target(controls, me);
     says_for_ = std::max(0.0f, says_for_ - passed);
     // The faster, the higher it hums: a tone for each ten times.
-    if (rides) camera_.wider = std::max(camera_.wider, 16.0f), camera_.shakes = std::max(camera_.shakes, 0.10f);
+    if (rides) {
+        // The faster, the wider: it opens and closes with the speed, and nobody notices when it begins.
+        const auto deep = static_cast<float>(glm::smoothstep(0.0, 5.0, std::min(journey_.ride.since, kLaneTakes - journey_.ride.since)));
+        camera_.wider = std::max(camera_.wider, 18 * deep), camera_.shakes = std::max(camera_.shakes, 0.10f * deep);
+        if (pull_sound_) sound_change(sounds_, pull_sound_, {.own = true}, 0.10f + 0.5f * deep, 0.75f + 0.3f * deep);
+    }
     else if (fast) sound_change(sounds_, drive_sound_, {.own = true}, journey_.drive.charged > 0 ? 0.6f : 0.42f, 0.7f + 0.06f * static_cast<float>(std::log10(std::max(journey_.drive.speed, 400.0) / 400)) + (journey_.drive.charged > 0 ? 0.12f : 0.0f));
     fill_facts(controls, me, view, passed);
     return view;

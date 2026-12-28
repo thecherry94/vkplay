@@ -69,7 +69,7 @@ void ride(Does does, bool back)
         }
         if (j.said == AmbushSays::LaneEnds) {
             over = true;
-            CHECK(does == Does::Rides && std::abs(seconds - kLaneTakes) < 0.1 && glm::distance(s->place, t.end) < 100 && std::abs(glm::length(s->speed) - kLaneEntry) < 1, "it ends at the other end");
+            CHECK(does == Does::Rides && std::abs(seconds - kLaneTakes) < 0.1 && glm::distance(s->place, t.end) < 250 && std::abs(glm::length(s->speed) - kLaneEntry) < 2, "it ends at the other end");
             CHECK(j.main_goal == t.to, "and there one wanted to go");
         }
         if (j.said == AmbushSays::LaneLeft) {
@@ -85,6 +85,51 @@ void ride(Does does, bool back)
         }
     }
     CHECK(in && over && wing < 80, "a ride: in %d, over %d, the wingman %f m away", in, over, wing);
+}
+
+// A film cannot be looked at by a test, but a jump is a number: between two pictures nothing moves, turns or gets faster at once. In at 180 m/s, 45 metres beside the middle and not quite straight.
+void no_jumps()
+{
+    for (const bool back : {false, true}) {
+        Journey j = journey_begin(5, g_system, g_tuning, false, back ? 1 : 0);
+        j.caught = 0;
+        const Track t = track_of(g_system, 0, back);
+        const glm::dvec3 up = glm::normalize(glm::cross(t.ahead, glm::dvec3(1, 0, 0)));
+        Ship& me = *world_find(j.fight.world, j.fight.player);
+        const glm::dvec3 towards = glm::normalize(t.ahead + 0.12 * up);
+        me.place = t.begin - towards * 400.0 + up * 45.0, me.facing = glm::quatLookAt(towards, glm::dvec3(0, 1, 0)), me.speed = towards * 180.0, me.throttle = 1;
+        std::vector<Event> events;
+        glm::dvec3 place = me.place, speed = me.speed;
+        glm::dquat facing = me.facing;
+        double jumps = 0, faster = 0, turns = 0, rings = 0, nearest_new = 1e9, was[kRings] = {}, went[kRings] = {};
+        bool rode = false, ends = false;
+        int after = 0;
+        for (int step = 0; step < 120 * 45 && after < 240; ++step) {
+            const bool in = j.ride.track.has_value();
+            (void)journey_step(j, {}, false, events);
+            const Ship& s = *world_find(j.fight.world, j.fight.player);
+            const bool now_in = j.ride.track.has_value();
+            const double fast = std::max(glm::length(speed), glm::length(s.speed));
+            // Away from where it should be, by both speeds; as a share of what it may gain in a step.
+            jumps = std::max(jumps, glm::distance(s.place, place + 0.5 * (speed + s.speed) * kStep) / (1 + 0.002 * fast * kStep));
+            faster = std::max(faster, glm::distance(s.speed, speed) / std::max(fast, 180.0));
+            turns = std::max(turns, static_cast<double>(glm::degrees(glm::angle(glm::normalize(glm::inverse(facing) * s.facing)))));
+            for (int i = 0; i < kRings; ++i) {
+                const double z = now_in ? ring_seen(j.ride, j.ride.since, i) : ring_place(t, i) - glm::dot(s.place - t.begin, t.ahead);
+                // It may go fast, but not all at once: how much it goes differs little from one step to the next.
+                if (step > 1 && std::abs(z) < 6000 && std::abs(was[i]) < 6000) rings = std::max(rings, std::abs((z - was[i]) - went[i]));
+                went[i] = z - was[i];
+                if (step > 0 && std::abs(z) < 6000 && std::abs(was[i]) >= 6000) nearest_new = std::min(nearest_new, std::abs(z));
+                was[i] = z;
+            }
+            rode |= now_in, ends |= in && !now_in, after += ends;
+            place = s.place, speed = s.speed, facing = s.facing;
+        }
+        std::printf("in and out: %.2f m beside its way, %.1f %% faster in a step, %.2f degrees; rings change their way by %.1f m from step to step, and none appears closer than %.0f m\n", jumps, 100 * faster, turns, rings, nearest_new);
+        CHECK(rode && ends, "a ride");
+        CHECK(jumps < 0.1 && faster < 0.035 && turns < 1.2, "the ship jumps");
+        CHECK(rings < 9 && nearest_new > 5800, "a ring jumps");
+    }
 }
 
 // Those fights, a middling pilot in the player's place.
@@ -122,6 +167,7 @@ int main()
     if (const std::string problem = system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     ways();
     for (const bool back : {false, true}) ride(Does::Rides, back), ride(Does::Leaves, back), ride(Does::Breaks, back);
+    no_jumps();
     fights();
     return all_checked("lane");
 }

@@ -167,7 +167,8 @@ void ride_goes_on(Journey& j, Ship& me, const ShipInput& input, bool pressed, st
     if (on && !broken && !pressed) return;
     const glm::dvec3 ahead = j.ride.track->ahead;
     j.ride.track.reset();
-    me.speed = ahead * kLaneEntry, me.rest = {};
+    if (broken || on) me.speed = ahead * kLaneEntry;            // at its end it has that speed already
+    me.rest = {};
     if (!broken) return void(j.said = on ? AmbushSays::LaneLeft : AmbushSays::LaneEnds);
     // Raiders have broken a ring: everybody who flies here falls out, and a patrol is among them.
     ambush_falls_out(j, true, events);
@@ -240,7 +241,8 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
             ambush_new_trip(j), j.ambush.caught_at = 1e9;
             const std::optional<size_t> goal = track->to;
             j.drive = {}, j.drive.goal = goal, j.main_goal = track->to;
-            j.ride = {.track = track, .breaks_at = may_break ? chance_in(j.chance, 0.36, 0.60) * kLaneTakes : 1e9, .which = chance_next(j.chance)};
+            j.ride = ride_begin(*track, *me);
+            j.ride.breaks_at = may_break ? chance_in(j.chance, 0.36, 0.60) * kLaneTakes : 1e9, j.ride.which = chance_next(j.chance);
             j.broken_last = may_break, j.said = AmbushSays::LaneTakes;
         }
     return says;

@@ -94,4 +94,5 @@ Later the same evening: "The aces are fucking insane, [...] The way it should be
 
 ## Piece 4: lanes and traffic
 - [x] One lane, Kestrel to Pellworm: `sim/lane.*`, `lane_shown.cpp`, `gate.py`, chapter "A lane with others in it". Broken by raiders on two rides in five, with a patrol of two.
+- [x] Philipp of the first version: "The lane rings are too closely spaced together. Also the transitions are off. Kind of feel like cut off and abrupt." One ring a second now, one set of rings inside and outside, nothing jumps (`no_jumps` in `test_lane`, `tools/films/jumps.py`).
 - [ ] The shipyard, and with it the other two lanes. Others in the lane are only to be looked at: one cannot shoot them, and they do not fall out with the player when it breaks.

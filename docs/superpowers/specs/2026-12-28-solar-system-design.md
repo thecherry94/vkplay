@@ -114,3 +114,10 @@ Names, files, exact numbers after flying, how the drive looks and sounds, how th
 
 Philipp, 2026-12-28, about the first approach to the moon: "Will we also be able to approach and visit planets like in Elite Dangerous? The sense of scale in this game is insane. I want to capture this feeling." So this is a goal, not an idea: down through the air, low over mountains, and landing. It gets a design of its own.
 What it takes: ground as a mesh that gets finer around whoever comes down, made on the card from the same formulas that draw the world from far away, so that nothing changes when the one takes over from the other (somewhere between 200 and 50 km); structures for rays over it that are built while one flies; gravity, air that brakes and burns; places on the ground. The open land (`tools/land`) and its grass around the camera are the other end of that road.
+
+## Worlds that move, and lanes [C, asked by Philipp on 2026-12-28, not decided yet]
+
+"How are we going to manage these lanes into the lore when planets move around a star's orbit and moons around planet orbit's? Or should we go for a simpler model like Freelancer with some Elite Dangerous feeling?"
+The proposal: worlds stand still while one plays, as they do now. What it would be otherwise, with an Earth's mass for Aster: the planet 30 km/s around its sun, Pell 2.7 km/s around the planet (once in 37 hours), Kestrel, were it in a free orbit, once in three hours. In the 25 seconds of a ride Pell moves 66 km.
+And in the lore: lanes only exist between places around the same planet. That whole family flies around the sun together, so between its members only the slow movement is left, and the rings follow it with engines of their own. Between planets no lane can last, for these drift by tens of kilometres each second against each other. So there one needs the fast drive, and lanes are what makes the neighbourhood of a planet a neighbourhood. The stations hold their place with engines as well.
+

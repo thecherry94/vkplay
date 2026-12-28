@@ -282,7 +282,7 @@ void ways(const HudFacts& f, Pen& pen)
     for (const HudFacts::Goal& g : f.goals) {                    // where to, and what to do for it
         if (!g.chosen) continue;
         pen.text({middle.x, pen.unit(0.040f)}, 0.026f, kGoal, std::format("{}   {}   {}{}", g.name, g.what, how_far(g.metres), f.rides > 0 ? std::format("   {:.0f} s", f.rides) : g.seconds > 0 ? std::format("   {:.0f} s", g.seconds) : ""));
-        if (std::ranges::any_of(f.gates, &HudFacts::Gate::to_goal) && f.enemies == 0 && f.loads <= 0) pen.text({middle.x, pen.unit(0.108f)}, 0.020f, kLane, "or fly through the blue ring: the lane takes 25 s");
+        if (std::ranges::any_of(f.gates, &HudFacts::Gate::to_goal) && f.enemies == 0 && f.loads <= 0) pen.text({middle.x, pen.unit(0.108f)}, 0.020f, kLane, "or through the rings of the lane: 25 s");
         if (const std::string advice = goal_advice(f, g); !advice.empty()) pen.text({middle.x, pen.unit(0.076f)}, 0.024f, kPlain, advice);
     }
     if (f.loads > 0) {                                          // a ring that closes

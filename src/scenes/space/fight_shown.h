@@ -4,6 +4,7 @@
 
 #include "base/sound.h"
 #include "game/fight.h"
+#include "game/sim/lane.h"
 #include "scenes/model/stage.h"
 #include "scenes/space/shield_spot.h"
 
@@ -20,7 +21,6 @@ glm::mat4 station_matrix(const Station& station, const glm::dvec3& origin, const
 
 struct Ambush;
 struct Place;
-struct Ride;
 struct Sign;
 struct System;
 struct FightView {
@@ -103,9 +103,16 @@ private:
     std::vector<Handle> derelict_;
     void signs_show(Stage& stage, const FightView& v, std::vector<FreeLamp>& wanted);     // signs_shown.cpp
     void signs_go(Stage& stage);
-    std::vector<Handle> rings_, lane_boats_, lane_haulers_;       // of the lanes, in this picture
+    struct LaneThing {
+        uint32_t run = 0;
+        Handle is;
+    };
+    std::map<int, LaneThing> lane_things_;      // rings and ships of the lanes, by numbers of their own
+    std::set<int> lane_now_;            // those of this picture
+    Ride ride_;                         // the last one, and for a while after its end
+    double ride_since_ = 0;             // seconds of it, at this picture
     void lanes_show(Stage& stage, const FightView& v, const glm::vec3& ours, std::vector<FreeLamp>& wanted);     // lane_shown.cpp
-    void lanes_drop(Stage& stage, size_t rings, size_t boats, size_t haulers);
+    void lanes_drop(Stage& stage);
     std::vector<Handle> miners_, catchers_, chunks_;        // of the mine: its ships that cut, those that catch, and the pieces between them
     std::vector<Handle> boats_;         // shuttles on their way to the station and back; they are only to be looked at
     void station_lives(Stage& stage, const FightView& v, const glm::mat4& station, std::vector<FreeLamp>& wanted);

@@ -149,7 +149,7 @@ glm::vec3 FightShown::any_way() { return vec3(chance_ball(chance_)); }
 
 void FightShown::begin(Stage& stage, Sounds& sounds, const Fight& fight, const dvec3& origin)
 {
-    goes(stage), hunters_go(stage), signs_go(stage), lanes_drop(stage, 0, 0, 0);
+    goes(stage), hunters_go(stage), signs_go(stage), lane_now_.clear(), lanes_drop(stage);
     for (auto* const all : {&ships_, &pieces_, &missiles_}) {
         const uint32_t run = all == &ships_ ? kShipsRun : all == &pieces_ ? kPiecesRun : kMissilesRun;
         for (const auto& [id, h] : *all) stage.remove(run, h, true);
