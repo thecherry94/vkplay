@@ -114,6 +114,14 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_BUILD_TYPE STREQUAL "Release")
         -DOUT=${TEST_OUT}/runs/cat_again -P ${CMAKE_SOURCE_DIR}/tests/cat_again.cmake)
 endif()
 
+# assets/models/space: plain shapes for a fight in space. The last digits differ between compilers, the committed files come from GCC.
+add_executable(make_space_shapes make_space_shapes.cpp model_file.cpp mesh_builder.cpp)
+target_link_libraries(make_space_shapes PRIVATE vkplay_base)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_BUILD_TYPE STREQUAL "Release")
+    add_test(NAME space_shapes_are_what_is_written COMMAND ${CMAKE_COMMAND} -DMAKER=$<TARGET_FILE:make_space_shapes> "-DFILES=shapes.gltf;shapes.bin" -DCOMMITTED=${CMAKE_SOURCE_DIR}/assets/models/space
+        -DOUT=${TEST_OUT}/runs/space_again -P ${CMAKE_SOURCE_DIR}/tests/again.cmake)
+endif()
+
 add_executable(check_people check_people.cpp held_things.cpp ray_scene.cpp)
 target_link_libraries(check_people PRIVATE vkplay_base)
 # Everybody in the town, for as long as it takes until all of them have met in every way there is. Without the people of
