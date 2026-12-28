@@ -40,6 +40,8 @@ An ambush comes to the player. A signal is the other way round: he may go and se
 - **A distress call**: a damaged fighter and three raiders. If it lives it stays, and whoever has lost his wingman has a new one.
 - **The same distress call**, but it comes from a buoy, and seconds later raiders are there. Nothing tells the two apart.
 
+**Getting there.** The drive minds what is near, but signals would slow down everybody who passes one. So it minds a signal only for whoever flies at it, within 4 degrees of the nose, or has made it his goal by looking at it and pressing a key. Then it brakes as it does for a station. And whoever brings the mouse to the middle is turned to his goal, if it was less than 8 degrees off: at such speeds a hand trembles past anything.
+
 {{code: src/game/signs.cpp#signs}}
 
 {{figure: figures/10-wreck.png}}
@@ -60,13 +62,17 @@ How hard is it? `game_ambush` lets made-up hands try 300 times each. They see ev
 | pulls hard, 0.22 s late | 100 % | 83 % | 23 % |
 | pulls very hard, 0.18 s late | | | 91 % |
 
-The same test flies whole trips for each of the three endings, and 40 fights against each rank with a middling pilot in the player's place. He won 30 against novices, 25 against veterans and 23 against aces. It also visits 24 signals: 6 wrecks were emptied, 10 callers saved, 8 traps sprung.
+The same test flies whole trips for each of the three endings, and 40 fights against each rank with a middling pilot in the player's place. He won 30 against novices, 25 against veterans and 23 against aces. It also visits 24 signals: 7 wrecks were emptied, 6 of 7 callers saved, 10 traps sprung.
 
 ## What went wrong
 
 **Nobody could win.** With the first numbers a hand that pointed at the way out lost every single time. The drag alone was 13 degrees a second, and the drift came on top. A person would have blamed himself.
 
 **Aces were the easiest.** At first only two of them came, for they were so good. An average pilot and his wingman won 39 of 40 fights against them. Numbers count for more than skill, so now three come.
+
+**Forgotten signals.** Philipp chose one, was torn out by aces on the way, fled into fast flight at once, "but I kept shooting past the signals". Each time the drive went, all signals were thrown away and new ones made; and as his goal was one of the old ones, none were made at all. Nothing was left to brake for. A test that flies it as he did reached 0 of 12. Now it is 12.
+
+**Always the same dice.** He also met nobody but aces. Each start of the program began with the same number for chance. Now a window takes the clock.
 
 **Nobody came.** In the first film the raiders waited until the ship was 20,000 km from any ground, and in the second as well. From Kestrel to the mine there is hardly such a place. The pull would have begun five seconds before the goal.
 

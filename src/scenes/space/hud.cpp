@@ -99,13 +99,15 @@ std::string goal_advice(const HudFacts& f, const HudFacts::Goal& g)
     if (f.dead > 0.02f) return "controls are coming back";
     if (f.enemies > 0 && f.loads <= 0) return std::format("{} {}   fight, or J: flee", f.enemies, f.enemies == 1 ? "raider" : "raiders");
     for (const HudFacts::Goal& other : f.goals)
+        if (other.looked_at && !other.chosen && f.fast) return "the drive brakes for the signal ahead   G: make it the goal";
+    for (const HudFacts::Goal& other : f.goals)
         if (other.take) return std::format("fly to the green mark in the middle of the wreck   {:.0f} m", other.metres);
     if (g.metres < kThere) return {};
     if (f.loads > 0) return "the drive loads: keep it ahead";
     const float ahead = glm::dot(glm::normalize(f.nose), g.towards);
     if (ahead < (f.fast ? 0.996f : 0.985f)) return f.fast ? "steer towards the yellow mark" : "turn towards the yellow mark";
     if (g.in_the_way) return "a world stands in the way: fly past its edge";
-    if (f.fast) return {};
+    if (f.fast) return g.signal ? "mouse to the middle: the drive holds the course and brakes by itself" : "";
     if (g.metres < kWorthTheDrive) return "Shift: boost";
     if (f.clear_in > 0) return std::format("get clear of {} first: {:.0f} m to go   Shift: boost", f.beside, std::ceil(f.clear_in / 10) * 10);
     return "press J: fast drive";
@@ -262,6 +264,7 @@ void ways(const HudFacts& f, Pen& pen)
         // A square that stands on its corner: neither friend nor enemy.
         const glm::vec2 c[4] = {{0, -r}, {r, 0}, {0, r}, {-r, 0}};
         for (int i = 0; i < 4; ++i) pen.line(mark.at + c[i], mark.at + c[(i + 1) % 4], colour, g.chosen ? 2.6f : 1.2f);
+        if (g.looked_at && !g.chosen) pen.ring(mark.at, pen.unit(0.026f), kGoal, 1.8f), pen.text({mark.at.x, mark.at.y + pen.unit(0.040f)}, 0.020f, kGoal, "G");
         const float x = mark.at.x + r + pen.unit(0.010f);
         pen.text({x, mark.at.y - pen.unit(0.010f)}, g.chosen ? 0.024f : 0.020f, colour, g.name, 0);
         pen.text({x, mark.at.y + pen.unit(0.011f)}, 0.016f, colour, how_far(g.metres) + (g.seconds > 0 ? std::format("   {:.0f} s", g.seconds) : ""), 0);

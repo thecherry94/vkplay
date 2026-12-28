@@ -99,14 +99,22 @@ std::optional<size_t> journey_wants(const Journey& j)
     return nearest;
 }
 
-size_t next_goal(const Journey& j)
+size_t next_goal(const Journey& j, bool again)
 {
-    const size_t now = j.drive.goal.value_or(0), all = j.system.places.size();
-    for (size_t k = 1; k <= all; ++k) {
-        const size_t i = (now + k) % all;
-        if (i < j.fixed || std::ranges::any_of(j.signs, [&](const Sign& s) { return s.place == i && s.state == Sign::State::Far; })) return i;
+    const Ship* me = world_find(j.fight.world, j.fight.player);
+    const size_t now = j.drive.goal.value_or(0);
+    if (!me) return now;
+    std::vector<std::pair<double, size_t>> all;         // how far beside the nose, and which
+    for (size_t i = 0; i < j.system.places.size(); ++i) {
+        if (i >= j.fixed && std::ranges::none_of(j.signs, [&](const Sign& s) { return s.place == i && s.state == Sign::State::Far; })) continue;
+        const glm::dvec3 off = j.system.places[i].place - me->place;
+        if (glm::length(off) > kLetsGo) all.push_back({-glm::dot(nose_of(*me), glm::normalize(off)), i});
     }
-    return now;
+    if (all.empty()) return now;
+    std::ranges::sort(all);
+    if (!again && all[0].second != now) return all[0].second;
+    const auto at = std::ranges::find(all, now, &std::pair<double, size_t>::second);
+    return at == all.end() || at + 1 == all.end() ? all[0].second : (at + 1)->second;
 }
 
 // book-begin: journey-step
@@ -122,7 +130,13 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     if (j.drive.state != Drive::State::Off)
         if (const DriveSays now = drive_step(j.drive, *me, input, j.system, j.fight.tuning, flies); now != DriveSays::Nothing) says = now;
     if (says == DriveSays::Goes) {
-        for (size_t i = j.fixed; i < j.system.places.size(); ++i) j.system.places[i].gone |= j.here != i && j.drive.goal != i;
+        for (size_t i = j.fixed; i < j.system.places.size(); ++i) {
+            // Rubble is forgotten, and so is a signal that has been seen to or that lies farther away than where one goes.
+            Place& p = j.system.places[i];
+            const auto sign = std::ranges::find(j.signs, i, &Sign::place);
+            const bool waits = sign != j.signs.end() && sign->state == Sign::State::Far && glm::distance(p.place, me->place) < 1.1 * glm::distance(j.system.places[j.main_goal].place, me->place);
+            p.gone |= j.here != i && j.drive.goal != i && !waits;
+        }
         ambush_new_trip(j), signs_new_trip(j);
     }
     if (j.drive.goal && *j.drive.goal < j.fixed) j.main_goal = *j.drive.goal;

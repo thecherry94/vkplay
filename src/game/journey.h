@@ -47,6 +47,6 @@ AmbushSays ambush_in_flight(Journey& journey, std::vector<Event>& events);
 AmbushSays ambush_in_fight(Journey& journey, std::vector<Event>& events);
 void signs_new_trip(Journey& journey);          // signs.cpp
 AmbushSays signs_step(Journey& journey, std::vector<Event>& events);
-// The next goal somebody may choose: a fixed place, or a sign one has not been to.
-size_t next_goal(const Journey& journey);
+// The goal somebody means who presses the key: the place or signal closest to his nose; if that is his goal already, the one after it. again: he has just pressed it, and wants the next one.
+size_t next_goal(const Journey& journey, bool again);
 DriveSays journey_step(Journey& journey, const ShipInput& player, bool pressed, std::vector<Event>& events);

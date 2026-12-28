@@ -24,6 +24,7 @@ constexpr double kDriveLoads = 3;                       // seconds
 constexpr double kShare = 1.0 / 3, kShareCharged = 0.45;     // of the way, each second
 constexpr double kChargedFor = 20;                      // seconds
 constexpr double kPassesClose = 1.0 / 3;                // of its radius above a ground: closer, and the drive is charged
+constexpr double kFliesAt = 4, kHoldsCourse = 8;        // degrees beside the nose: closer, and the drive minds a signal; closer, and it turns to the goal by itself while nobody steers
 constexpr double kLetsGo = 4000;                        // metres from a place
 constexpr double kStaysAbove = 200e3;                   // metres above a ground: there it lets go as well
 constexpr double kComesOutWith = 400;                   // m/s
@@ -38,6 +39,8 @@ void drive_hit(Drive& drive);
 // One step of a ship. While the drive is off or loads, the ship flies as always and is somebody else's business; `true` in `flies`: this has moved it. `input` is a cleaned one.
 DriveSays drive_step(Drive& drive, Ship& ship, const ShipInput& input, const System& system, const Tuning& tuning, bool& flies);
 
+// The signal at which that ship flies, if there is one.
+std::optional<size_t> flies_at(const Ship& ship, const System& system);
 // Seconds until one is there if one flies straight to it; no more than an estimate.
 double drive_time(double metres, bool charged = false);
 // Nobody lands: whoever is lower than 50 km is led away, gently and always.

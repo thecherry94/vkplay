@@ -198,8 +198,8 @@ void signs()
             if (const auto wants = journey_wants(j); wants != j.here) journey_at(j, wants, wants ? place_things(j.system, *wants, 1) : RockGrid{});
             const bool off = j.drive.state == Drive::State::Off;
             if (!seen && !j.signs.empty() && j.drive.on_for > 1) {
-                j.drive.goal = next_goal(j), goal = *j.drive.goal, seen = true;
-                CHECK(goal >= j.fixed, "after the mine comes the first sign, not %zu", goal);
+                j.drive.goal = next_goal(j, false), goal = *j.drive.goal, seen = true;
+                CHECK(goal >= j.fixed, "the mine is the goal already, so it is a signal, not %zu", goal);
             }
             ShipInput in;
             const glm::dvec3 way = j.system.places[seen ? goal : 1].place - me->place;
@@ -231,6 +231,73 @@ void signs()
     CHECK(none == 0 && found[0] >= 3 && salvaged == found[0] && found[1] >= 3 && helped + late > 0 && helped >= late && found[2] >= 2 && trapped == found[2], "signs");
 }
 
+// As Philipp flew it: on the way to a signal, torn out by raiders, off again at once. The signal has to be there still, and the drive has to brake for it.
+void signal_after_an_ambush()
+{
+    int reached = 0;
+    double longest = 0;
+    for (uint64_t seed = 1; seed <= 12; ++seed) {
+        Journey j = journey_begin(seed, g_system, g_tuning, false);
+        j.caught = 0, j.only_signs = 1, j.drive.goal = 1;
+        std::vector<Event> events;
+        size_t goal = 0;
+        bool torn = false, there = false;
+        double since = 0;
+        for (int step = 0; step < 120 * 200 && !there; ++step) {
+            Ship* me = world_find(j.fight.world, j.fight.player);
+            if (!me) break;
+            me->hull = me->shield = 1;                                  // this is not about the fight
+            if (const auto wants = journey_wants(j); wants != j.here) journey_at(j, wants, wants ? place_things(j.system, *wants, 1) : RockGrid{});
+            const bool off = j.drive.state == Drive::State::Off;
+            if (goal == 0 && !j.signs.empty() && j.drive.on_for > 2) {
+                // He looks at it and presses the key.
+                goal = j.signs[0].place;
+                me->facing = glm::quatLookAt(glm::normalize(j.system.places[goal].place - me->place), glm::dvec3(0, 1, 0));
+                j.drive.goal = next_goal(j, false);
+                CHECK(j.drive.goal == goal, "the one he looks at");
+            }
+            if (goal && !torn && j.drive.on_for > 5) {
+                torn = true;
+                const auto was = j.drive.goal;
+                j.drive = {}, j.drive.goal = was;
+                ambush_falls_out(j, true, events);
+            }
+            const glm::dvec3 way = j.system.places[goal ? goal : 1].place - me->place;
+            ShipInput in = towards(*me, way);
+            in.boost = off;
+            events.clear();
+            (void)journey_step(j, in, off && step % 60 == 0 && glm::dot(nose_of(*me), glm::normalize(way)) > 0.99 && (!torn || tumble_answers(j.ambush.tumble) >= 1), events);
+            if (torn) since += kStep;
+            if (j.said == AmbushSays::Wreck) there = true;
+        }
+        CHECK(torn, "torn out on the way");
+        reached += there, longest = std::max(longest, since);
+    }
+    std::printf("%d of 12 signals are reached after an ambush, within %.0f s\n", reached, longest);
+    CHECK(reached == 12, "a signal is forgotten");
+}
+
+// Without any key: whoever flies straight at a signal is braked for, and whoever flies roughly at his goal and lets go of the mouse gets there.
+void by_eye()
+{
+    Journey j = journey_begin(4, g_system, g_tuning, false);
+    j.caught = 0, j.only_signs = 1, j.drive.goal = 1;
+    std::vector<Event> events;
+    bool there = false;
+    for (int step = 0; step < 120 * 120 && !there; ++step) {
+        const Ship& me = *world_find(j.fight.world, j.fight.player);
+        const bool off = j.drive.state == Drive::State::Off, sees = !j.signs.empty() && j.drive.on_for > 2;
+        const glm::dvec3 way = j.system.places[!j.signs.empty() ? j.signs[0].place : 1].place - me.place;
+        const double beside = glm::degrees(std::acos(std::clamp(glm::dot(nose_of(me), glm::normalize(way)), -1.0, 1.0)));
+        ShipInput in = sees && beside < 2.5 ? ShipInput{} : towards(me, way);
+        in.boost = off && !there;
+        (void)journey_step(j, in, off && step % 60 == 0 && beside < 5, events);
+        there = j.said == AmbushSays::Wreck;
+        CHECK(j.drive.goal == size_t{1}, "nobody has pressed a key");
+    }
+    CHECK(there, "flown past a signal that was straight ahead");
+}
+
 }   // namespace
 
 int main(int argc, char**)
@@ -245,6 +312,8 @@ int main(int argc, char**)
     trip(Does::LetsGo);
     how_often();
     signs();
+    signal_after_an_ambush();
+    by_eye();
     fights();
     return all_checked("ambush");
 }

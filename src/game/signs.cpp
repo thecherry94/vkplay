@@ -22,7 +22,9 @@ void raider_at(Journey& j, const glm::dvec3& at, const glm::dvec3& looks_at)
 // Two beside the way to the goal, one in its first half and one in its second.
 void signs_new_trip(Journey& j)
 {
-    j.signs.clear();
+    // Those that one has not been to stay where they are, also for somebody who has been torn out on his way to one. Only when none is left there are new ones.
+    std::erase_if(j.signs, [&](const Sign& s) { return s.state != Sign::State::Far || j.system.places[s.place].gone; });
+    if (!j.signs.empty()) return;
     const Ship* me = world_find(j.fight.world, j.fight.player);
     if (!me || !j.drive.goal || *j.drive.goal >= j.fixed) return;
     const glm::dvec3 way = j.system.places[*j.drive.goal].place - me->place;
@@ -37,7 +39,7 @@ void signs_new_trip(Journey& j)
             const double what = chance_share(j.chance);
             const Sign::Kind kind = j.only_signs > 0 ? static_cast<Sign::Kind>(std::min(j.only_signs, 3) - 1) : what < 0.35 ? Sign::Kind::Wreck : what < 0.72 ? Sign::Kind::Call : Sign::Kind::Trap;
             j.signs.push_back({.kind = kind, .place = j.system.places.size()});
-            j.system.places.push_back({.name = "signal", .file = "rubble", .place = at, .looks = glm::normalize(at - me->place), .held = false});
+            j.system.places.push_back({.name = "signal", .file = "rubble", .place = at, .looks = glm::normalize(at - me->place), .held = false, .signal = true});
             break;
         }
 }

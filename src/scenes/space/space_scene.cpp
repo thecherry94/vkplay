@@ -84,6 +84,8 @@ private:
     std::optional<size_t> coming_which_;
     bool arena_ = false, patient_ = true, approach_ = false;
     int begin_at_ = 0, approach_how_ = 1;
+    bool seed_said_ = false;
+    float goal_for_ = 0;                // seconds in which another press of the key means: the next one
     float caught_ = 0.33f;              // on how many trips raiders come
     std::vector<AmbushSays> ambush_said_;       // since the last picture
     Handle pull_sound_;
@@ -129,6 +131,8 @@ bool SpaceScene::create(Gpu& gpu, const SceneInit& init)
         return false;
     }
     patient_ = !init.interactive;
+    // Another start is another day, unless somebody wants to see the same one again.
+    if (init.interactive && !seed_said_) seed_ = 1 + static_cast<int>(std::chrono::system_clock::now().time_since_epoch() / std::chrono::milliseconds(1) % 1000000), log_info("the dice: --set seed={}", seed_);
     SceneInit own = init;
     if (own.model.empty()) own.model = shapes;
     if (!stage_->create(gpu, own)) return false;
@@ -195,7 +199,7 @@ bool SpaceScene::set(std::string_view name, float value)
 {
     const bool on = value != 0;
     if (name == "bot") return bot_ = on, true;
-    if (name == "seed") return seed_ = static_cast<int>(std::clamp(value, 0.0f, 1e6f)), true;
+    if (name == "seed") return seed_said_ = true, seed_ = static_cast<int>(std::clamp(value, 0.0f, 1e6f)), true;
     if (name == "first_person") return first_person_ = on, true;
     if (name == "again") return again_ = on, true;
     if (name == "arena") return arena_ = on, true;
@@ -299,7 +303,7 @@ void SpaceScene::drive_says(DriveSays says)
     case DriveSays::Stops: say("drive off"), sound_stop(sounds_, drive_sound_); break;
     case DriveSays::TooClose: say("too close to a station for the drive"); break;
     case DriveSays::Goes: sound_stop(sounds_, drive_sound_), sound_play(sounds_, "drive_goes", {.own = true}, 0.9f), drive_sound_ = sound_loop(sounds_, "drive", {.own = true}, 0.4f), camera_.shakes = 0.9f;
-        if (!journey_.signs.empty()) say("signals beside the way   G: go and see"), says_for_ = 5;
+        if (!journey_.signs.empty()) say("signals beside the way   look at one and press G"), says_for_ = 5;
         break;
     case DriveSays::Arrives:
         if (journey_.here && *journey_.here < journey_.fixed) say(journey_.system.places[*journey_.here].name.c_str());
@@ -386,6 +390,7 @@ void SpaceScene::goals_seen(HudFacts& f) const
     f.says = says_, f.says_share = says_for_ / 2.5f;
     const Ship* me = world_find(fight_.world, fight_.player);
     if (me) f.nose = vec3(nose_of(*me));
+    const std::optional<size_t> at = me ? flies_at(*me, journey_.system) : std::nullopt;
     for (size_t i = 0; i < journey_.system.places.size(); ++i) {
         const Place& p = journey_.system.places[i];
         const auto sign = std::ranges::find(journey_.signs, i, &Sign::place);
@@ -395,7 +400,7 @@ void SpaceScene::goals_seen(HudFacts& f) const
         const double metres = glm::length(off);
         const bool chosen = d.goal == i;
         f.goals.push_back({.name = p.name, .what = i < journey_.fixed ? std::format("{} at {}", p.shape ? "mine" : "station", journey_.system.bodies[p.body].name) : metres > kSignKnown ? "nobody knows" : sign->kind == Sign::Kind::Wreck ? "wreck" : "distress call", .towards = vec3(off / metres), .metres = metres, .seconds = metres > 2 * kLetsGo ? static_cast<float>(f.fast ? std::log(metres / kLetsGo) / kShare : drive_time(metres)) : 0.0f, .chosen = chosen, .in_the_way = chosen && in_the_way(journey_.system, camera_.place, p.place, 1.02).has_value(),
-                           .signal = i >= journey_.fixed, .take = i >= journey_.fixed && sign->state == Sign::State::There && sign->kind == Sign::Kind::Wreck});
+                           .signal = i >= journey_.fixed, .looked_at = at == i, .take = i >= journey_.fixed && sign->state == Sign::State::There && sign->kind == Sign::Kind::Wreck});
     }
 }
 
@@ -408,7 +413,8 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     if (controls.pressed.test('V')) first_person_ = !first_person_, fresh_ = true;
     if (controls.pressed.test('P')) paused_ = !paused_;
     if (controls.pressed.test('J')) pressed_drive_ = true;
-    if (controls.pressed.test('G')) journey_.drive.goal = next_goal(journey_);
+    if (controls.pressed.test('G')) journey_.drive.goal = next_goal(journey_, goal_for_ > 0), goal_for_ = 2.5f;
+    goal_for_ = std::max(0.0f, goal_for_ - dt);
     if (controls.pressed.test(Controls::Enter) && fight_.state != Fight::State::Runs && since_begin_ > 1) begin();
     const float passed = paused_ ? 0.0f : std::min(dt, 0.1f);      // after a pause of the program the fight goes on where it was
     since_begin_ += passed;

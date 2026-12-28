@@ -40,6 +40,15 @@ std::pair<double, size_t> nearest_place(const System& s, const glm::dvec3& at, s
     return near;
 }
 
+// Turns the nose to a place that it nearly looks at, by no more than so many degrees a second.
+void holds_course(Ship& ship, const glm::dvec3& place)
+{
+    const glm::dvec3 nose = nose_of(ship), to = glm::normalize(place - ship.place), about = glm::cross(nose, to);
+    const double sine = glm::length(about), angle = std::atan2(sine, glm::dot(nose, to));
+    if (sine < 1e-9 || angle > glm::radians(kHoldsCourse)) return;
+    ship.facing = glm::normalize(glm::angleAxis(std::min(angle, glm::radians(12.0) * kStep), about / sine) * ship.facing);
+}
+
 void lets_go(Drive& drive, Ship& ship)
 {
     ship.speed = nose_of(ship) * std::min(drive.speed, kComesOutWith);
@@ -49,6 +58,17 @@ void lets_go(Drive& drive, Ship& ship)
 }
 
 }   // namespace
+
+std::optional<size_t> flies_at(const Ship& ship, const System& s)
+{
+    std::optional<size_t> best;
+    double most = std::cos(glm::radians(kFliesAt));
+    for (size_t i = 0; i < s.places.size(); ++i) {
+        if (!s.places[i].signal || s.places[i].gone) continue;
+        if (const double d = glm::dot(glm::normalize(s.places[i].place - ship.place), nose_of(ship)); d > most) most = d, best = i;
+    }
+    return best;
+}
 
 DriveSays drive_pressed(Drive& drive, Ship& ship, const System& system)
 {
@@ -83,9 +103,12 @@ DriveSays drive_step(Drive& drive, Ship& ship, const ShipInput& input, const Sys
     const glm::dvec3 place = ship.place, rest = ship.rest;
     flight_step(ship, steers, tuning.ships[static_cast<size_t>(ship.kind)]);
     ship.place = place, ship.rest = rest;
+    // Whoever has chosen something else as his goal and flies at a signal means the signal.
+    const std::optional<size_t> at = flies_at(ship, system), means = at ? at : drive.goal;
+    if (means && glm::length(glm::vec2(input.turn)) < 0.10f) holds_course(ship, system.places[*means].place);
 
     const Near ground = nearest_ground(system, ship.place);
-    const auto [to_place, which] = nearest_place(system, ship.place, drive.goal);
+    const auto [to_place, which] = nearest_place(system, ship.place, means);
     DriveSays says = DriveSays::Nothing;
     if (ground.above < kPassesClose * system.bodies[ground.body].radius) {
         if (drive.charged <= 0) says = DriveSays::Charged;
@@ -93,7 +116,7 @@ DriveSays drive_step(Drive& drive, Ship& ship, const ShipInput& input, const Sys
     } else drive.charged = std::max(0.0, drive.charged - kStep);
 
     double way = drive.charged > 0 ? free_ahead(system, ship.place, nose_of(ship)) : std::min(ground.above, to_place * leaves(glm::dot(glm::normalize(system.places[which].place - ship.place), nose_of(ship)), to_place));
-    if (drive.goal) way = std::min(way, glm::distance(ship.place, system.places[*drive.goal].place));
+    if (means) way = std::min(way, glm::distance(ship.place, system.places[*means].place));
     drive.speed = std::clamp(way * (drive.charged > 0 ? kShareCharged : kShare), kComesOutWith, drive.speed * std::exp((drive.charged > 0 ? kThrown : kGrows) * kStep));
     ship.speed = nose_of(ship) * drive.speed;
     ship.throttle = 1;
@@ -101,7 +124,7 @@ DriveSays drive_step(Drive& drive, Ship& ship, const ShipInput& input, const Sys
 
     // It lets go at a place that one is coming to, but not at the one that one has just left. Whoever has a goal flies past others, unless he would hit what stands there.
     if (nearest_ground(system, ship.place).above < kStaysAbove) return lets_go(drive, ship), DriveSays::Ground;
-    if (const glm::dvec3 off = system.places[which].place - ship.place; glm::length(off) < (!drive.goal || *drive.goal == which ? kLetsGo : kPassesPlaces) && glm::dot(off, ship.speed) > 0) return lets_go(drive, ship), DriveSays::Arrives;
+    if (const glm::dvec3 off = system.places[which].place - ship.place; glm::length(off) < (!means || *means == which ? kLetsGo : kPassesPlaces) && glm::dot(off, ship.speed) > 0) return lets_go(drive, ship), DriveSays::Arrives;
     return says;
 }
 // book-end: drive-step

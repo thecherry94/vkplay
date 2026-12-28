@@ -55,7 +55,7 @@ struct HudFacts {
         double metres = 0;
         float seconds = 0;                  // until one is there, if one flies there now; 0: nobody knows
         bool chosen = false, in_the_way = false;        // a planet stands before it
-        bool signal = false, take = false;              // something beside the way; and there is something to be had, now, in its middle
+        bool signal = false, looked_at = false, take = false;              // something beside the way; the nose is on it: the drive brakes for it, and the key makes it the goal; and there is something to be had, now, in its middle
     };
     std::vector<Goal> goals;
     glm::vec3 nose = {0, 0, -1};            // which way the ship looks
