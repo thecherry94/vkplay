@@ -73,6 +73,21 @@ struct Pen {
     }
 };
 
+std::string how_far(double metres)
+{
+    if (metres < 1e4) return std::format("{:.0f} m", metres);
+    if (metres < 1e6) return std::format("{:.0f} km", metres / 1e3);
+    if (metres < 1e9) return std::format("{:.0f} thousand km", metres / 1e6);
+    return std::format("{:.1f} million km", metres / 1e9);
+}
+std::string how_fast(double speed)
+{
+    constexpr double kLight = 299792458;
+    if (speed < 1e4) return std::format("{:.0f} m/s", speed);
+    if (speed < 0.1 * kLight) return std::format("{:.0f} km/s", speed / 1e3);
+    return std::format("{:.1f} times light", speed / kLight);
+}
+
 void others(const HudFacts& f, Pen& pen)
 {
     for (const HudFacts::Other& o : f.others) {
@@ -143,7 +158,7 @@ void own_ship(const HudFacts& f, Pen& pen)
     pen.bar({left, low + pen.unit(0.018f)}, {wide, high}, f.hull, f.hull < 0.34f ? kWarn : kGood);
     pen.text({left - pen.unit(0.008f), low + high / 2}, 0.016f, kPlain, "shield", 1);
     pen.text({left - pen.unit(0.008f), low + pen.unit(0.018f) + high / 2}, 0.016f, kPlain, "hull", 1);
-    pen.text({middle.x, low - pen.unit(0.020f)}, 0.024f, kPlain, std::format("{:.0f} m/s", f.speed));
+    pen.text({middle.x, low - pen.unit(0.020f)}, 0.024f, kPlain, how_fast(f.speed));
     if (f.drifting) pen.text({middle.x, low - pen.unit(0.046f)}, 0.018f, kGood, "DRIFTING");
     else if (f.boosting) pen.text({middle.x, low - pen.unit(0.046f)}, 0.018f, kTheirs, "BOOST");
     pen.text({left + wide + pen.unit(0.012f), low + high / 2}, 0.017f, f.missiles ? kPlain : kDim, std::format("missiles {}", f.missiles), 0);
@@ -158,6 +173,39 @@ void own_ship(const HudFacts& f, Pen& pen)
     if (f.missile_comes) pen.text({middle.x, middle.y + pen.unit(0.16f)}, 0.030f, kWarn, "MISSILE!  C: flare, or turn hard with boost");
 }
 
+void ways(const HudFacts& f, Pen& pen)
+{
+    const glm::vec2 middle = pen.size * 0.5f;
+    const glm::vec3 eye = glm::vec3(glm::inverse(f.view)[3]);
+    for (const HudFacts::Goal& g : f.goals) {
+        const EdgeMark mark = edge_mark(pen.view_proj, eye + 1000.0f * g.towards, pen.size);
+        const ImU32 colour = g.chosen ? kGood : kDim;
+        const float r = pen.unit(g.chosen ? 0.013f : 0.008f);
+        if (!mark.inside) {
+            if (!g.chosen) continue;
+            const glm::vec2 side = {-mark.towards.y, mark.towards.x};
+            pen.list.AddTriangleFilled(pen.at(mark.at + mark.towards * r), pen.at(mark.at + side * r * 0.7f), pen.at(mark.at - side * r * 0.7f), colour);
+            pen.text(mark.at - mark.towards * pen.unit(0.035f), 0.018f, colour, g.name);
+            continue;
+        }
+        // A square that stands on its corner: neither friend nor enemy.
+        const glm::vec2 c[4] = {{0, -r}, {r, 0}, {0, r}, {-r, 0}};
+        for (int i = 0; i < 4; ++i) pen.line(mark.at + c[i], mark.at + c[(i + 1) % 4], colour, g.chosen ? 2.0f : 1.2f);
+        const float x = mark.at.x + r + pen.unit(0.010f);
+        pen.text({x, mark.at.y - pen.unit(0.010f)}, 0.020f, colour, g.name, 0);
+        pen.text({x, mark.at.y + pen.unit(0.011f)}, 0.016f, colour, how_far(g.metres) + (g.seconds > 0 ? std::format("   {:.0f} s", g.seconds) : ""), 0);
+        if (g.in_the_way) pen.text({x, mark.at.y + pen.unit(0.031f)}, 0.016f, kWarn, "something stands in the way", 0);
+    }
+    if (f.loads > 0) {                                          // a ring that closes
+        const float from = -1.5707963f, r = pen.unit(0.055f);
+        pen.list.PathArcTo(pen.at(middle), r, from, from + 6.2831853f * f.loads, 64);
+        pen.list.PathStroke(kGood, 0, 3 * pen.thin());
+        pen.text({middle.x, middle.y + pen.unit(0.085f)}, 0.022f, kGood, "DRIVE LOADS");
+    }
+    if (f.charged > 0) pen.text({middle.x, pen.size.y - pen.unit(0.145f)}, 0.022f, kGood, std::format("CHARGED  {:.0f}", std::ceil(f.charged)));
+    if (f.says_share > 0 && !f.says.empty()) pen.text({middle.x, middle.y - pen.unit(0.20f)}, 0.028f, faded(kPlain, f.says_share * 2), f.says);
+}
+
 }   // namespace
 
 void hud_draw(const HudFacts& f, ImDrawList& list, glm::vec2 size)
@@ -166,9 +214,10 @@ void hud_draw(const HudFacts& f, ImDrawList& list, glm::vec2 size)
     Pen pen{list, size, camera_projection(f.fov_y, size.x / size.y) * f.view};
     const glm::vec2 middle = size * 0.5f;
     others(f, pen);
+    if (f.under_way) ways(f, pen);
     if (f.alive) own_ship(f, pen);
 
-    const std::string wave = f.end != HudFacts::End::None ? "" : f.enemies > 0 ? std::format("wave {} of {}    {} {}", f.wave, f.waves, f.enemies, f.enemies == 1 ? "enemy" : "enemies")
+    const std::string wave = f.end != HudFacts::End::None || f.under_way ? "" : f.enemies > 0 ? std::format("wave {} of {}    {} {}", f.wave, f.waves, f.enemies, f.enemies == 1 ? "enemy" : "enemies")
                              : f.wave < f.waves ? std::format("wave {} of {} in {:.0f}", f.wave + 1, f.waves, std::ceil(f.next_wave)) : "";
     if (!wave.empty()) pen.text({middle.x, pen.unit(0.035f)}, 0.024f, kPlain, wave);
     if (f.outside > 0 && f.end == HudFacts::End::None) pen.text({middle.x, middle.y - pen.unit(0.20f)}, 0.034f, kWarn, std::format("TOO FAR AWAY   turn back: {:.0f}", std::max(f.outside_most - f.outside, 0.0f)));
@@ -179,7 +228,7 @@ void hud_draw(const HudFacts& f, ImDrawList& list, glm::vec2 size)
     } else if (f.since_begin < 20) {
         const float share = std::min(1.0f, 20 - f.since_begin);
         const char* const keys[] = {"mouse          turn and aim", "left button    laser, against shields", "right button   gun, against hulls", "R              missile, once it is ready", "C              flare", "W S            speed", "A D            sideways", "Q E            roll",
-                                    "Shift          boost", "Space, held    drift and turn freely", "T              next target", "V  P  F1       view, pause, panel"};
-        for (size_t i = 0; i < std::size(keys); ++i) pen.text({pen.unit(0.04f), pen.unit(0.60f + 0.032f * static_cast<float>(i))}, 0.020f, faded(kPlain, share), keys[i], 0);
+                                    "Shift          boost", "Space, held    drift and turn freely", "T              next target", "V  P  F1       view, pause, panel", "J              fast drive, on and off", "G              next goal"};
+        for (size_t i = 0; i < std::size(keys) - (f.under_way ? 0 : 2); ++i) pen.text({pen.unit(0.04f), pen.unit(0.52f + 0.032f * static_cast<float>(i))}, 0.020f, faded(kPlain, share), keys[i], 0);
     }
 }

@@ -26,6 +26,7 @@ struct EffectsFrame {
     float4 ring;
     float4 to_sun, sun;
     float4 to_planet;
+    float4 others[8];           // more of them: a direction, w: the sine of half its width
     StoredEffect* list;
     StoredPatch* patches;
 };
@@ -361,7 +362,9 @@ StarCorner vs_stars(uint vertex : SV_VertexID, uint number : SV_InstanceID)
     const float slope = dot(way, frame.ring.xyz), until = slope != 0 ? dot(frame.to_planet.xyz, frame.ring.xyz) / (max(frame.stars.z, 1e-3) * slope) : -1;
     const float from_middle = length(way * until - frame.to_planet.xyz / max(frame.stars.z, 1e-3));
     if (until > 0 && from_middle > 1.36 && from_middle < 2.34) c.light *= 0.12;
-    if (dot(way, frame.to_planet.xyz) > frame.stars.y || dot(way, frame.view.ahead.xyz) < 0) c.position = float4(2, 2, 0, 1);
+    bool hidden = dot(way, frame.to_planet.xyz) > frame.stars.y || dot(way, frame.view.ahead.xyz) < 0;
+    for (uint i = 0; i < 8; ++i) hidden |= frame.others[i].w > 0 && dot(way, frame.others[i].xyz) > sqrt(1 - frame.others[i].w * frame.others[i].w);
+    if (hidden) c.position = float4(2, 2, 0, 1);
     return c;
 }
 [shader("fragment")]

@@ -21,7 +21,7 @@ glm::mat4 station_matrix(const Station& station, const glm::dvec3& origin, const
 struct FightView {
     const World& before;            // one step before `now`
     const World& now;
-    const Station& station;
+    const Station* station;         // nullptr: there is none
     double part;                    // the picture is this share of a step after `before`
     glm::dvec3 origin;              // the middle that the picture counts from
     uint32_t player;                // his ship
@@ -30,6 +30,8 @@ struct FightView {
     float shot_lasts;               // GunNumbers::left
     glm::dvec3 eye;
     const Hulls& hulls;             // the shapes of ships: a shield lies on them
+    float fast = 0;                 // 0 to 1: in fast flight
+    float loads = 0;                // 0 to 1: how far the drive is loaded
 };
 
 // The light of an explosion at its brightest. size: Event::strength, twice the length of the ship that is gone.
@@ -38,6 +40,8 @@ FreeLamp explosion_lamp(const glm::vec3& at, float size);
 class FightShown {
 public:
     void begin(Stage& stage, Sounds& sounds, const Fight& fight, const glm::dvec3& origin);      // also for another round: whatever is there of the last one goes
+    void comes(Stage& stage, const RockGrid& things, const glm::dvec3& origin);        // rocks and a station, at once
+    void goes(Stage& stage);
     void happened(Stage& stage, Sounds& sounds, const std::vector<Event>& events, const FightView& view);
     void show(Stage& stage, Sounds& sounds, const FightView& view);
     float hurt = 0;                 // 1 when something hits the player, fading; and when something bursts close by

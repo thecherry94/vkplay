@@ -12,6 +12,9 @@ constexpr double kGrows = 1.2;          // the speed grows by no more than e to 
 constexpr double kThrown = 2.4;         // and to this if the drive is charged
 constexpr double kTurns = 0.5;          // of the ship's usual turning
 constexpr double kLed = 50e3;           // metres above a ground
+constexpr double kPassesPlaces = 1300;  // metres
+// A place that one leaves behind holds one back less than one that lies ahead: who sets off wants to be off.
+double leaves(double ahead, double metres) { return 1 + (metres < 1e5 ? 1.2 * std::max(0.0, -ahead) : 0.0); }
 
 // As far as the nearest thing that lies ahead: a ground, a place. Something behind counts the less the more it lies behind.
 double free_ahead(const System& s, const glm::dvec3& at, const glm::dvec3& nose)
@@ -88,16 +91,16 @@ DriveSays drive_step(Drive& drive, Ship& ship, const ShipInput& input, const Sys
         drive.charged = kChargedFor;
     } else drive.charged = std::max(0.0, drive.charged - kStep);
 
-    double way = drive.charged > 0 ? free_ahead(system, ship.place, nose_of(ship)) : std::min(ground.above, to_place);
+    double way = drive.charged > 0 ? free_ahead(system, ship.place, nose_of(ship)) : std::min(ground.above, to_place * leaves(glm::dot(glm::normalize(system.places[which].place - ship.place), nose_of(ship)), to_place));
     if (drive.goal) way = std::min(way, glm::distance(ship.place, system.places[*drive.goal].place));
     drive.speed = std::clamp(way * (drive.charged > 0 ? kShareCharged : kShare), kComesOutWith, drive.speed * std::exp((drive.charged > 0 ? kThrown : kGrows) * kStep));
     ship.speed = nose_of(ship) * drive.speed;
     ship.throttle = 1;
     go_on(ship.place, ship.rest, ship.speed * kStep);
 
-    // It lets go at a place that one is coming to, but not at the one that one has just left.
+    // It lets go at a place that one is coming to, but not at the one that one has just left. Whoever has a goal flies past others, unless he would hit what stands there.
     if (nearest_ground(system, ship.place).above < kStaysAbove) return lets_go(drive, ship), DriveSays::Ground;
-    if (const glm::dvec3 off = system.places[which].place - ship.place; glm::length(off) < kLetsGo && glm::dot(off, ship.speed) > 0) return lets_go(drive, ship), DriveSays::Arrives;
+    if (const glm::dvec3 off = system.places[which].place - ship.place; glm::length(off) < (!drive.goal || *drive.goal == which ? kLetsGo : kPassesPlaces) && glm::dot(off, ship.speed) > 0) return lets_go(drive, ship), DriveSays::Arrives;
     return says;
 }
 // book-end: drive-step

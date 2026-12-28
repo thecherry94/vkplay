@@ -41,9 +41,14 @@ struct Fight {
     double outside = 0;                  // seconds that the player has been too far away: a warning while it is above 0
     uint64_t chance = 1;
     ShipInput said;                      // what the player's ship was told in the last step
+    bool peace = false;                  // no waves, no end, and nobody is too far away
 };
 
 Fight fight_begin(uint64_t seed, const Tuning& tuning, bool player_is_a_pilot, glm::dvec3 middle = {}, float player_skill = 0.5f);
+
+// The player alone, nowhere in particular: no rocks, no station, no enemies. More ships are added by world_add, and flown if fight_joins is told.
+Fight fight_in_peace(uint64_t seed, const Tuning& tuning, bool player_is_a_pilot, const glm::dvec3& place, const glm::dquat& facing);
+void fight_joins(Fight& fight, uint32_t ship, float skill, uint32_t beside);
 
 // One step. It also goes on after somebody has won, with whoever is left. `events` are added to.
 void fight_step(Fight& fight, const ShipInput& player, std::vector<Event>& events);

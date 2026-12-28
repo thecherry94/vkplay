@@ -263,10 +263,25 @@ Fight fight_begin(uint64_t seed, const Tuning& tuning, bool player_is_a_pilot, g
     return fight;
 }
 
+Fight fight_in_peace(uint64_t seed, const Tuning& tuning, bool player_is_a_pilot, const glm::dvec3& place, const glm::dquat& facing)
+{
+    Fight fight;
+    fight.tuning = tuning, fight.middle = place, fight.peace = true;
+    fight.chance = seed, fight.world.chance = seed ^ 0x5DEECE66Dull;
+    fight.player = world_add(fight.world, tuning, ShipKind::Fighter, kOurs, place, facing).id;
+    if (player_is_a_pilot) pilot_for(fight, fight.world.ships.back(), 0.5f);
+    return fight;
+}
+
+void fight_joins(Fight& fight, uint32_t ship, float skill, uint32_t beside)
+{
+    if (const Ship* s = world_find(fight.world, ship)) pilot_for(fight, *s, skill).whom = beside;
+}
+
 void fight_step(Fight& fight, const ShipInput& player, std::vector<Event>& events)
 {
     if (fight.grid.station) fight.grid.station->turned = station_turned(fight.world.step);
-    if (fight.state == Fight::State::Runs) {
+    if (fight.state == Fight::State::Runs && !fight.peace) {
         const bool alone = std::none_of(fight.world.ships.begin(), fight.world.ships.end(), [](const Ship& s) { return s.side == kTheirs; });
         if (alone && fight.wave == kWaves) fight.state = Fight::State::Won;
         else if (alone && (fight.next_wave -= kStep) <= 0) wave_comes(fight, events), fight.next_wave = fight.tuning.fight.pause;
@@ -289,7 +304,7 @@ void fight_step(Fight& fight, const ShipInput& player, std::vector<Event>& event
 
     if (fight.state != Fight::State::Runs) return;
     const Ship* me = world_find(fight.world, fight.player);
-    fight.outside = me && glm::length(me->place - fight.middle) > kTooFar ? fight.outside + kStep : 0;
+    fight.outside = me && !fight.peace && glm::length(me->place - fight.middle) > kTooFar ? fight.outside + kStep : 0;
     if (!me || fight.outside >= kTooLong) fight.state = Fight::State::Lost;
 }
 

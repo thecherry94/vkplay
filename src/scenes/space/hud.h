@@ -47,5 +47,19 @@ struct HudFacts {
     float outside_most = 20;
     enum class End : uint8_t { None, Won, Lost } end = End::None;
     float since_begin = 0;                  // seconds: at first it tells the keys
+
+    bool under_way = false;                 // no waves: one travels
+    struct Goal {
+        std::string name;
+        glm::vec3 towards = {};             // a direction, from the camera
+        double metres = 0;
+        float seconds = 0;                  // until one is there, if one flies there now; 0: nobody knows
+        bool chosen = false, in_the_way = false;        // a planet stands before it
+    };
+    std::vector<Goal> goals;
+    bool fast = false;
+    float loads = 0, charged = 0;           // shares
+    std::string says;                       // what the drive has just said
+    float says_share = 0;                   // 1 when it says so, fading
 };
 void hud_draw(const HudFacts& facts, ImDrawList& list, glm::vec2 size);

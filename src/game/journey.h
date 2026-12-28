@@ -1,0 +1,31 @@
+// Under way in a star system: the player and a wingman, the drive that takes them from place to place, and what stands around them where they are. Fights happen on the way; none is needed.
+// All places are counted from the middle of the sun, in metres.
+#pragma once
+
+#include "game/fight.h"
+#include "game/sim/drive.h"
+#include "game/sim/system.h"
+
+#include <optional>
+
+struct Journey {
+    System system;
+    Fight fight;                        // the world as it is around the player, in peace or not
+    Drive drive;
+    uint32_t wingman = 0;               // 0: lost, or none
+    std::optional<size_t> here;         // the place whose things stand in fight.grid
+};
+constexpr double kPlaceShows = 1.5e6;   // metres: from here on what stands at a place is there, and beyond it is gone. A station of 1300 metres is a pixel wide then
+
+// Rocks and the station of a place, as they stand in space. It takes some milliseconds: for another thread.
+RockGrid place_things(const System& system, size_t place, uint64_t seed);
+
+// One begins beside the first place, or beside `at`.
+Journey journey_begin(uint64_t seed, const System& system, const Tuning& tuning, bool player_is_a_pilot, size_t at = 0);
+// The things of a place are there from now on, or nobody's.
+void journey_at(Journey& journey, std::optional<size_t> place, RockGrid things);
+// Which place's things should be there now, or soon. While they are not there yet, one flies through empty space.
+std::optional<size_t> journey_wants(const Journey& journey);
+
+// One step. pressed: the key of the drive, in this step. Returns what the drive has to say.
+DriveSays journey_step(Journey& journey, const ShipInput& player, bool pressed, std::vector<Event>& events);

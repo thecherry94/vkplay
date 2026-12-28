@@ -109,13 +109,29 @@ glm::mat4 station_matrix(const Station& s, const dvec3& origin, const glm::dvec2
     return glm::translate(glm::mat4(1), vec3(s.place - origin)) * glm::mat4(about);
 }
 
+void FightShown::goes(Stage& stage)
+{
+    for (const Handle h : rocks_) stage.remove(kRocksRun, h, true);
+    if (station_) stage.remove(kStationRun, station_, true);
+    for (const Handle h : boats_) stage.remove(kBoatsRun, h, true);
+    rocks_.clear(), boats_.clear(), station_ = {};
+}
+
+void FightShown::comes(Stage& stage, const RockGrid& things, const dvec3& origin)
+{
+    goes(stage);
+    for (const Rock& r : things.rocks) {
+        const uint32_t mesh = stage.mesh("rock_" + std::to_string(r.shape % 20));
+        rocks_.push_back(stage.spawn(kRocksRun, mesh, matrix({vec3(r.place - origin), r.turned}, r.size), true));
+    }
+    if (things.station) station_ = stage.spawn(kStationRun, stage.mesh("station"), station_matrix(*things.station, origin, {1, 0}), true);
+}
+
 glm::vec3 FightShown::any_way() { return vec3(chance_ball(chance_)); }
 
 void FightShown::begin(Stage& stage, Sounds& sounds, const Fight& fight, const dvec3& origin)
 {
-    for (const Handle h : rocks_) stage.remove(kRocksRun, h, true);
-    stage.remove(kStationRun, station_, true);
-    for (const Handle h : boats_) stage.remove(kBoatsRun, h, true);
+    goes(stage);
     for (auto* const all : {&ships_, &pieces_, &missiles_}) {
         const uint32_t run = all == &ships_ ? kShipsRun : all == &pieces_ ? kPiecesRun : kMissilesRun;
         for (const auto& [id, h] : *all) stage.remove(run, h, true);
@@ -129,11 +145,7 @@ void FightShown::begin(Stage& stage, Sounds& sounds, const Fight& fight, const d
     *this = {};
     chance_ = chance;
 
-    for (const Rock& r : fight.grid.rocks) {
-        const uint32_t mesh = stage.mesh("rock_" + std::to_string(r.shape % 20));
-        rocks_.push_back(stage.spawn(kRocksRun, mesh, matrix({vec3(r.place - origin), r.turned}, r.size), true));
-    }
-    station_ = stage.spawn(kStationRun, stage.mesh("station"), station_matrix(*fight.grid.station, origin, {1, 0}), true);
+    comes(stage, fight.grid, origin);
 }
 
 void FightShown::sparks(Stage& stage, const dvec3& at, const dvec3& speed, vec3 light, int count, float fast, const FightView& v)
@@ -220,7 +232,7 @@ void FightShown::happened(Stage& stage, Sounds& sounds, const std::vector<Event>
             if (e.strength > 0.02f) sound_play(sounds, "hull", own ? SoundPlace{.own = true} : here(e.at), own ? 0.8f : 0.4f, 0.85f + 0.3f * static_cast<float>(chance_share(chance_)));
             break;
         case What::HitRock:
-            if (station_distance(v.station, e.at) < 1) {      // metal: no dust, more sparks
+            if (v.station && station_distance(*v.station, e.at) < 1) {      // metal: no dust, more sparks
                 if (chance_share(chance_) < 0.5) sparks(stage, e.at, dvec3(e.normal) * 15.0, {16, 11, 5}, 5, 30, v);
             } else if (chance_share(chance_) < 0.35) {
                 effect_add(fx, {.look = Look::Smoke, .place = at + vec3(e.normal), .speed = 7.0f * e.normal + 3.0f * any_way(), .light = {0.30f, 0.26f, 0.22f}, .size = 1.2f, .grows = 5, .life = 1.1f, .hides = 0.6f});
@@ -262,6 +274,7 @@ void FightShown::lamps(Stage& stage, const FightView& v, std::vector<FreeLamp> w
 {
     const vec3 eye = vec3(v.eye - v.origin);
     const auto seen = [&](const FreeLamp& l) { return glm::dot(l.light, vec3(1)) / (100 + glm::dot(l.place - eye, l.place - eye)); };
+    std::erase_if(wanted, [&](const FreeLamp& l) { return glm::distance(l.place, eye) > 1e5f; });       // of a station that one leaves behind
     std::ranges::stable_sort(wanted, std::greater(), seen);
     if (wanted.size() > kMostLamps) wanted.resize(kMostLamps);
     for (size_t i = 0; i < wanted.size(); ++i) {
@@ -346,6 +359,25 @@ void FightShown::station_lives(Stage& stage, const FightView& v, const glm::mat4
     }
 }
 
+// book-begin: lines-of-speed
+// In fast flight nothing is near. What says that one flies are threads of light that come out of the point one flies to, and pass: each with its own way and its own turn, so nothing has to be remembered.
+static void lines_of_speed(Effects& fx, const vec3& eye, const vec3& ahead, float strong, double now)
+{
+    const vec3 right = glm::normalize(glm::cross(ahead, std::abs(ahead.y) < 0.9f ? vec3(0, 1, 0) : vec3(1, 0, 0))), up = glm::cross(right, ahead);
+    uint64_t chance = 77;
+    for (int i = 0; i < 150; ++i) {
+        const double turn = now * (0.45 + 0.5 * chance_share(chance)) + chance_share(chance);
+        const auto which = static_cast<uint64_t>(turn);
+        uint64_t own = which * 9973 + static_cast<uint64_t>(i) * 31337;
+        const float part = static_cast<float>(turn - std::floor(turn)), angle = 6.2831853f * static_cast<float>(chance_share(own)), beside = 14 + 70 * static_cast<float>(chance_share(own));
+        const vec3 off = beside * (std::cos(angle) * right + std::sin(angle) * up);
+        const float z = 900 * (1 - part) * (1 - part) - 60 * part;              // it gets faster as it comes closer
+        const float shown = std::min(1.0f, 5 * part) * strong * (0.25f + 0.75f * static_cast<float>(chance_share(own)));
+        effect_show(fx, {.look = Look::Beam, .place = eye + off + z * ahead, .other = eye + off + (z + 30 + 160 * strong * (1 - part)) * ahead, .light = 0.55f * shown * vec3(0.55f, 0.75f, 1.25f), .size = 0.10f});
+    }
+}
+// book-end: lines-of-speed
+
 void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
 {
     Effects& fx = stage.effects();
@@ -353,16 +385,18 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     const vec3 eye = vec3(v.eye - v.origin);
     hurt = std::max(0.0f, hurt - 2.2f * dt);
     std::vector<FreeLamp> wanted;
-    // `now` is the world after a step, in which the station stood as at its beginning.
-    const glm::mat4 station = station_matrix(v.station, v.origin, glm::normalize(glm::mix(station_turned(v.now.step + kStationSteps - 2), station_turned(v.now.step + kStationSteps - 1), v.part)));
-    stage.move(kStationRun, station_, station);
-    // Its hall is lit, and its reactor glows: what shines there is large, a few lamps stand for all of it.
-    for (int i = 0; i < 4; ++i) {
-        const float a = 1.5708f * static_cast<float>(i);
-        wanted.push_back({.place = vec3(station * glm::vec4(48 * std::cos(a), 48 * std::sin(a), i % 2 ? 160 : 212, 1)), .radius = 3, .light = vec3(1, 0.90f, 0.76f) * 2300.0f});
+    if (v.station && station_) {
+        // `now` is the world after a step, in which the station stood as at its beginning.
+        const glm::mat4 station = station_matrix(*v.station, v.origin, glm::normalize(glm::mix(station_turned(v.now.step + kStationSteps - 2), station_turned(v.now.step + kStationSteps - 1), v.part)));
+        stage.move(kStationRun, station_, station);
+        // Its hall is lit, and its reactor glows: what shines there is large, a few lamps stand for all of it.
+        for (int i = 0; i < 4; ++i) {
+            const float a = 1.5708f * static_cast<float>(i);
+            wanted.push_back({.place = vec3(station * glm::vec4(48 * std::cos(a), 48 * std::sin(a), i % 2 ? 160 : 212, 1)), .radius = 3, .light = vec3(1, 0.90f, 0.76f) * 2300.0f});
+        }
+        wanted.push_back({.place = vec3(station * glm::vec4(0, 0, -522, 1)), .radius = 6, .light = vec3(0.3f, 0.62f, 1) * 6000.0f});
+        station_lives(stage, v, station, wanted);
     }
-    wanted.push_back({.place = vec3(station * glm::vec4(0, 0, -522, 1)), .radius = 6, .light = vec3(0.3f, 0.62f, 1) * 6000.0f});
-    station_lives(stage, v, station, wanted);
     std::map<uint32_t, Pose> poses;
     for (const Ship& s : v.now.ships) poses[s.id] = pose_of(v, &World::ships, s);
 
@@ -395,6 +429,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         }
         // What it leaves behind: a thread of light that hangs in space where it has flown, and goes out within a second or so.
         Trail& trail = trails_[s.id];
+        if (v.fast > 0) trail.at.clear();
         if ((trail.wait -= dt) <= 0) {
             trail.wait = 0.035f;
             trail.at.push_front({dvec3(p.place) + v.origin, leans, trail_time_, work});
@@ -532,6 +567,10 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     // Without anything close by one does not feel that one flies. Specks of dust stand still in space, and those that the cube around the eye leaves behind come in again at its front.
     const Ship* me = world_find(v.now, v.player);
     const vec3 speed = me ? vec3(me->speed) : vec3(0);
+    if (v.fast > 0 && me) {
+        lines_of_speed(fx, eye, vec3(me->facing * dvec3(0, 0, -1)), v.fast, (static_cast<double>(v.now.step) + v.part) * kStep);
+        return;
+    }
     uint64_t dust = 4242;
     for (int i = 0; i < 220; ++i) {
         const dvec3 own = kDustAround * (2.0 * dvec3(chance_share(dust), chance_share(dust), chance_share(dust)) - 1.0);

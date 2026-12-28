@@ -56,7 +56,7 @@ def way(r, frames=8):
 environment = {**os.environ, "VK_DRIVER_FILES": "/usr/share/vulkan/icd.d/lvp_icd.x86_64.json", "VK_LOADER_DRIVERS_DISABLE": "", "XDG_RUNTIME_DIR": str(out)}
 for name in ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "XDG_SESSION_TYPE", "PULSE_SERVER"):
     environment.pop(name, None)
-app = subprocess.Popen([program, "--scene", "space", "--size", "320x200", "--set", "renderer=0", "--set", "upscaler=0", "--set", "loud=0", "--trace", str(trace)], cwd=out, env=environment,
+app = subprocess.Popen([program, "--scene", "space", "--set", "arena=1", "--size", "320x200", "--set", "renderer=0", "--set", "upscaler=0", "--set", "loud=0", "--trace", str(trace)], cwd=out, env=environment,
                        stdout=open(out / "vkplay.txt", "w"), stderr=subprocess.STDOUT)
 wait("it draws, and nobody moves", lambda r: len(r) > 15 and math.hypot(*way(r)) < 1)
 key("w", True)

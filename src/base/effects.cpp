@@ -21,6 +21,7 @@ struct EffectsFrame {
     glm::vec4 ring;
     glm::vec4 to_sun, sun;
     glm::vec4 to_planet;
+    glm::vec4 others[8];
     VkDeviceAddress list;
     VkDeviceAddress patches;
 };
@@ -187,10 +188,11 @@ void effects_draw(Gpu& gpu, Effects& e, VkCommandBuffer cmd, uint32_t slot, GpuT
         const bool direction = n.look == Look::Glare || n.look == Look::Ghost || n.look == Look::Fire;
         stored.push_back({glm::vec4(n.place - eye, n.size), glm::vec4(direction ? n.other : n.other - eye, static_cast<float>(n.look)), glm::vec4(n.light, n.hides)});
     }
-    const EffectsFrame frame = {.to_screen = to_screen, .view = output, .drawn = drawn,
+    EffectsFrame frame = {.to_screen = to_screen, .view = output, .drawn = drawn,
                                 .stars = {e.stars.strength, e.stars.planet_degrees > 0 ? std::cos(glm::radians(e.stars.planet_degrees / 2)) : 2.0f, std::sin(glm::radians(e.stars.planet_degrees / 2)), 0},
                                 .ring = glm::vec4(e.stars.ring, 0), .to_sun = glm::vec4(e.to_sun, 0), .sun = glm::vec4(e.sun, 0),
-                                .to_planet = glm::vec4(e.stars.to_planet, 0), .list = e.list[slot].address, .patches = e.net[slot].address};
+                                .to_planet = glm::vec4(e.stars.to_planet, 0), .others = {}, .list = e.list[slot].address, .patches = e.net[slot].address};
+    std::ranges::copy(e.stars.others, frame.others);
     if (!buffer_write(gpu, e.frames[slot], &frame, sizeof(frame)) || (!stored.empty() && !buffer_write(gpu, e.list[slot], stored.data(), stored.size() * sizeof(StoredEffect))) ||
         (!nets.empty() && !buffer_write(gpu, e.net[slot], nets.data(), nets.size() * sizeof(StoredPatch)))) return;
 

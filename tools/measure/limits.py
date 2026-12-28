@@ -18,7 +18,7 @@ from passes import ROOT
 SIZE = "2560x1440"
 GOAL = 8.0
 LIMITS = {"lane": 6.6, "town": 7.3, "town-day": 7.0, "land": 6.5, "world": 6.4, "lake": 5.5, "space": 4.2}
-OWN = {"space": ["bot=1", "seed=1"]}          # settings that a scene needs to go by itself
+OWN = {"space": ["arena=1", "bot=1", "seed=1"]}          # settings that a scene needs to go by itself
 REST = 30           # seconds, before a scene above its limit is measured again: a card that has worked for long is up to 6 % slower
 LARGEST = 4         # so many passes are named, the dearest first
 

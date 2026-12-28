@@ -4,7 +4,7 @@ sun    Halden   radius=696000
 
 planet Cinder   of=Halden  at=52444084,-1748136,24473906 radius=2440 ground=rock seed=4 tint=1.5,1.15,0.95
 planet Aster    of=Halden  at=-120669269,-60847802,64160989 radius=6400 ground=seas seed=0 air=1 ring=1 axis=0.341,0.903,0.261
-moon   Pell     of=Aster   at=43184,9023,-38844 radius=1740 ground=rock seed=1 tint=1.6,1.55,1.5
+moon   Pell     of=Aster   at=-54620,13524,6573 radius=1740 ground=rock seed=1 tint=1.6,1.55,1.5
 moon   Ivo      of=Aster   at=-247121,55602,-169896 radius=1100 ground=ice seed=2
 planet Goliath  of=Halden  at=273976385,15655793,-727994393 radius=69900 ground=gas seed=3 air=0.25 axis=0.05,0.99,0.1
 moon   Thule    of=Goliath at=402000,21000,540000 radius=1560 ground=ice seed=6 tint=1.05,1,0.9
@@ -12,4 +12,4 @@ moon   Embla    of=Goliath at=-810000,-32000,700000 radius=2400 ground=rock seed
 
 # The first place is where one begins.
 place  Kestrel  of=Aster   at=5417,2931,8669 file=kestrel
-place  Pellworm of=Pell    at=-1133,1133,2816 file=mine
+place  Pellworm of=Pell    at=3091,850,-469 file=mine

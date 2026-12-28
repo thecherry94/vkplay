@@ -5,6 +5,7 @@
 #include "base/platform.h"
 #include "base/space_sky.h"
 #include "game/fight.h"
+#include "game/journey.h"
 #include "game/sim/weapons.h"
 #include "scenes/model/stage.h"
 #include "scenes/space/fight_shown.h"
@@ -14,8 +15,11 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <format>
+#include <future>
+#include <optional>
 #include <utility>
 
 using glm::dvec3;
@@ -61,6 +65,11 @@ public:
 private:
     void begin();
     void choose_target(const Controls& controls, const Ship* me);
+    void things_come_and_go();
+    void sky(const SceneView& view);
+    void drive_says(DriveSays says);
+    bool autopilot(ShipInput& input);
+    void goals_seen(HudFacts& facts) const;
     void fill_facts(const Controls& controls, const Ship* me, const SceneView& view, float dt);
     vec3 local(const dvec3& place) const { return vec3(place - origin_); }
 
@@ -68,12 +77,20 @@ private:
     Sounds sounds_;
     TuningFile tuning_file_;
     Tuning tuning_;
-    Fight fight_;
+    Journey journey_;
+    Fight& fight_ = journey_.fight;     // the world as it is around the player
+    std::future<RockGrid> coming_;      // what stands at a place that one will soon see
+    std::optional<size_t> coming_which_;
+    bool arena_ = false, patient_ = true, approach_ = false, seen_things_ = false;
+    dvec3 origin_moves_ = {};
+    std::string says_;
+    float says_for_ = 0;
     World before_;                      // the world one step ago
     FightShown shown_;
     HudFacts facts_;
     ChaseCamera camera_;
     dvec3 origin_ = {};                 // whole metres
+    bool pressed_drive_ = false;
     double waits_ = 0;                  // seconds that the fight is behind the clock, less than a step
     float since_begin_ = 0;
     uint64_t rounds_ = 0;
@@ -100,6 +117,13 @@ bool SpaceScene::create(Gpu& gpu, const SceneInit& init)
         log_error("{}: {}", path_text(numbers.parent_path() / "hulls"), problem);
         return false;
     }
+    std::filesystem::path system;
+    if (!asset_path(init.assets, "game/system.txt", system)) return false;
+    if (const std::string problem = system_load(system, journey_.system); !problem.empty()) {
+        log_error("'{}': {}", path_text(system), problem);
+        return false;
+    }
+    patient_ = !init.interactive;
     SceneInit own = init;
     if (own.model.empty()) own.model = shapes;
     if (!stage_->create(gpu, own)) return false;
@@ -110,7 +134,20 @@ bool SpaceScene::create(Gpu& gpu, const SceneInit& init)
 // Another round, with other rocks and other luck.
 void SpaceScene::begin()
 {
-    fight_ = fight_begin(static_cast<uint64_t>(seed_) + 7919 * rounds_++, tuning_, bot_);
+    const uint64_t seed = static_cast<uint64_t>(seed_) + 7919 * rounds_++;
+    if (coming_.valid()) coming_.wait();
+    coming_ = {};
+    if (arena_ || visit_ > 0) {         // three waves in the field beside the station
+        const System system = journey_.system;
+        journey_.drive = {}, journey_.wingman = 0, journey_.here = 0;
+        fight_ = fight_begin(seed, tuning_, bot_, system.places[0].place - kStation);
+    } else {
+        Journey fresh = journey_begin(seed, journey_.system, tuning_, false);
+        journey_.fight = std::move(fresh.fight), journey_.drive = {}, journey_.wingman = fresh.wingman, journey_.here = {};
+        journey_.drive.goal = 1;
+        journey_at(journey_, 0, place_things(journey_.system, 0, seed));
+    }
+    says_for_ = 0;
     if (visit_ == 4) {                  // two raiders without a pilot stand before the ship, to be looked at from close by
         const Ship me = *world_find(fight_.world, fight_.player);
         const auto put = [&](ShipKind kind, const dvec3& at, double turned) { world_add(fight_.world, tuning_, kind, kTheirs, me.place + me.facing * at, me.facing * glm::angleAxis(glm::radians(turned), dvec3(0, 1, 0))); };
@@ -129,8 +166,7 @@ void SpaceScene::begin()
     origin_ = origin;
     shown_.begin(*stage_, sounds_, fight_, origin_);
     Effects& effects = stage_->effects();
-    effects.to_sun = direction_at(kSunAzimuth, kSunElevation), effects.sun = vec3(kSpaceSun);
-    effects.stars = {.strength = 1.6f, .to_planet = direction_at(kPlanetAzimuth, kPlanetElevation), .planet_degrees = kPlanetDegrees, .ring = glm::normalize(kRingAxis)};
+    effects.stars.strength = 1.6f;
     chase_begin(camera_, me.place, me.facing, first_person_);
     last_place_ = me.place, last_facing_ = me.facing;
     waits_ = 0, since_begin_ = 0, target_ = 0;
@@ -144,6 +180,8 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "seed") return seed_ = static_cast<int>(std::clamp(value, 0.0f, 1e6f)), true;
     if (name == "first_person") return first_person_ = on, true;
     if (name == "again") return again_ = on, true;
+    if (name == "arena") return arena_ = on, true;
+    if (name == "approach") return approach_ = on, true;
     if (name == "visit") return visit_ = static_cast<int>(value), true;
     if (name == "bursts") return bursts_ = std::max(value, 0.0f), true;
     if (name == "hud") return show_hud_ = on, true;
@@ -178,6 +216,101 @@ void SpaceScene::choose_target(const Controls& controls, const Ship* me)
     }
 }
 
+// What stands at a place is worked out by another thread while one is still far away.
+void SpaceScene::things_come_and_go()
+{
+    if (arena_ || visit_ > 0) return;
+    const std::optional<size_t> wants = journey_wants(journey_);
+    if (wants == journey_.here) return;
+    if (journey_.here) shown_.goes(*stage_), journey_at(journey_, {}, {});
+    if (!wants) return;
+    if (!coming_.valid() || coming_which_ != wants) {
+        if (coming_.valid()) coming_.wait();
+        coming_which_ = wants;
+        coming_ = std::async(std::launch::async, place_things, journey_.system, *wants, static_cast<uint64_t>(seed_));
+    }
+    if (patient_) coming_.wait();
+    if (coming_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    // From now on the middle of the picture rests again, near the ship, in whole metres.
+    journey_at(journey_, wants, coming_.get());
+    shown_.comes(*stage_, fight_.grid, origin_);
+}
+
+// Sun, planets and moons as they stand for whoever looks.
+void SpaceScene::sky(const SceneView& view)
+{
+    const std::vector<Body>& bodies = journey_.system.bodies;
+    const dvec3 eye = camera_.place;
+    const dvec3 to_sun = bodies[0].place - eye;
+    const double away = glm::length(to_sun);
+    SpaceBodies seen = {.to_sun = vec3(to_sun / away), .sun = kSpaceSun * static_cast<float>(std::clamp(std::pow(1.496e11 / away, 0.7), 0.35, 1.8)), .all = {}};
+    Effects& effects = stage_->effects();
+    effects.stars.others = {};
+    size_t hides = 0;
+    for (size_t i = 1; i < bodies.size(); ++i) {
+        const Body& b = bodies[i];
+        SkyBody s = body_seen(eye, b.place, b.radius);
+        s.ground = static_cast<Ground>(b.ground), s.seed = static_cast<float>(b.seed), s.axis = vec3(b.axis), s.ring = static_cast<float>(b.ring), s.air = static_cast<float>(b.air), s.tint = vec3(b.tint);
+        seen.all.push_back(s);
+        if (b.ring > 0) effects.stars.to_planet = s.to, effects.stars.planet_degrees = 2 * glm::degrees(std::asin(s.half)), effects.stars.ring = s.axis;
+        else if (hides < effects.stars.others.size() && s.half > 1e-4f) effects.stars.others[hides++] = glm::vec4(s.to, s.half);
+    }
+    stage_->bodies(seen);
+    effects.to_sun = seen.to_sun, effects.sun = vec3(seen.sun);
+
+    // The sun's disc, as far away as makes no difference, and what a lens makes of it.
+    const float half = static_cast<float>(bodies[0].radius / away) * 1.33f;
+    const vec3 through = sun_through(seen, half), sun = view.position + 1e6f * seen.to_sun;
+    if (glm::dot(through, vec3(1)) < 1e-4f) return;
+    effect_show(effects, {.look = Look::Disc, .place = sun, .light = 900.0f * through, .size = 1e6f * half});
+    effect_show(effects, {.look = Look::Glare, .place = sun, .other = {1e6f * half, 0, 0}, .light = through * vec3(1.5f, 1.4f, 1.25f), .size = 0.5f});
+    constexpr struct { float where, size; vec3 light; } kGhosts[] = {{-0.35f, 0.045f, {0.10f, 0.16f, 0.20f}}, {-0.62f, 0.10f, {0.05f, 0.09f, 0.06f}}, {0.42f, 0.03f, {0.20f, 0.12f, 0.06f}}, {-1.15f, 0.17f, {0.035f, 0.03f, 0.06f}}, {0.7f, 0.02f, {0.12f, 0.16f, 0.22f}}};
+    for (const auto& g : kGhosts) effect_show(effects, {.look = Look::Ghost, .place = sun, .other = {1e6f * half, g.where, 0}, .light = 0.16f * g.light * through, .size = g.size});
+}
+
+void SpaceScene::drive_says(DriveSays says)
+{
+    const auto say = [&](const char* words) { says_ = words, says_for_ = 2.5f; };
+    switch (says) {
+    case DriveSays::Nothing: case DriveSays::Loads: break;
+    case DriveSays::Stops: say("drive off"); break;
+    case DriveSays::TooClose: say("too close to a station for the drive"); break;
+    case DriveSays::Goes: sound_play(sounds_, "arrival", {.own = true}, 0.8f, 0.7f), camera_.shakes = 0.8f; break;
+    case DriveSays::Arrives: say(journey_.system.places[journey_.drive.goal.value_or(0)].name.c_str()), sound_play(sounds_, "arrival", {.own = true}, 0.7f, 1.2f), camera_.shakes = 0.8f; break;
+    case DriveSays::LetsGo: sound_play(sounds_, "arrival", {.own = true}, 0.6f, 1.2f), camera_.shakes = 0.6f; break;
+    case DriveSays::Ground: say("too low for the drive"), camera_.shakes = 0.8f; break;
+    case DriveSays::Charged: say("charged"); break;
+    }
+}
+
+// Somebody who flies to the goal by himself, for films and measurements. Returns whether he presses the drive's key.
+bool SpaceScene::autopilot(ShipInput& input)
+{
+    const Ship* me = world_find(fight_.world, fight_.player);
+    if (!me || !journey_.drive.goal) return false;
+    const dvec3 off = journey_.system.places[*journey_.drive.goal].place - me->place, to = glm::inverse(me->facing) * glm::normalize(off);
+    input = {};
+    input.turn = {static_cast<float>(std::clamp(to.y * 3, -0.6, 0.6)), static_cast<float>(std::clamp(-to.x * 3, -0.6, 0.6)), 0};
+    if (to.z > 0) input.turn.y = to.x > 0 ? -0.6f : 0.6f;
+    input.thrust.z = 1;
+    return journey_.drive.state == Drive::State::Off && glm::length(off) > 1e6 && -to.z > 0.999;
+}
+
+void SpaceScene::goals_seen(HudFacts& f) const
+{
+    const Drive& d = journey_.drive;
+    f.fast = d.state == Drive::State::On, f.loads = d.state == Drive::State::Loads ? static_cast<float>(d.loaded / kDriveLoads) : 0.0f;
+    f.charged = f.fast ? static_cast<float>(d.charged) : 0.0f;
+    f.says = says_, f.says_share = says_for_ / 2.5f;
+    for (size_t i = 0; i < journey_.system.places.size(); ++i) {
+        const Place& p = journey_.system.places[i];
+        const dvec3 off = p.place - camera_.place;
+        const double metres = glm::length(off);
+        const bool chosen = d.goal == i;
+        f.goals.push_back({.name = p.name, .towards = vec3(off / metres), .metres = metres, .seconds = metres > 2 * kLetsGo ? static_cast<float>(f.fast ? std::log(metres / kLetsGo) / kShare : drive_time(metres)) : 0.0f, .chosen = chosen, .in_the_way = chosen && in_the_way(journey_.system, camera_.place, p.place, 1.02).has_value()});
+    }
+}
+
 // book-begin: drive
 SceneView SpaceScene::drive(const Controls& controls, float dt)
 {
@@ -186,6 +319,8 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     if (rounds_ == 0 || again_) begin();    // the places for things exist since the first `resize`
     if (controls.pressed.test('V')) first_person_ = !first_person_, fresh_ = true;
     if (controls.pressed.test('P')) paused_ = !paused_;
+    if (controls.pressed.test('J')) pressed_drive_ = true;
+    if (controls.pressed.test('G')) journey_.drive.goal = (journey_.drive.goal.value_or(0) + 1) % journey_.system.places.size();
     if (controls.pressed.test(Controls::Enter) && fight_.state != Fight::State::Runs && since_begin_ > 1) begin();
     const float passed = paused_ ? 0.0f : std::min(dt, 0.1f);      // after a pause of the program the fight goes on where it was
     since_begin_ += passed;
@@ -204,7 +339,12 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     bool stepped = false;
     for (waits_ += static_cast<double>(passed); waits_ >= kStep; waits_ -= kStep) {
         before_ = fight_.world;
-        fight_step(fight_, input, events);
+        if (arena_ || visit_ > 0) fight_step(fight_, input, events);
+        else {
+            bool pressed = std::exchange(pressed_drive_, false);
+            if (approach_) pressed = autopilot(input);
+            drive_says(journey_step(journey_, input, pressed, events));
+        }
         stepped = true;
     }
     // --set bursts=2: something explodes every two seconds, 230 metres ahead; for looking at that.
@@ -222,8 +362,10 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         if (told_ != Fight::State::Runs) log_info("{} after {:.0f} s", told_ == Fight::State::Won ? "won" : "lost", since_begin_);
     }
     const double part = waits_ / kStep;
+    things_come_and_go();
 
     // Where the ship is in this picture, between the last two steps, and the camera behind it.
+    const dvec3 place_before = last_place_;
     me = world_find(fight_.world, fight_.player);
     bool boosts = false;
     if (me) {
@@ -233,7 +375,11 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         boosts = me->boosts;
     }
     SceneView view;
-    if (glm::distance(last_place_, origin_) > kShiftAfter) {
+    const bool fast = journey_.drive.state == Drive::State::On;
+    if (fast && !journey_.here) {
+        // Nothing is near but one's own ship and whoever flies beside it: the middle of the picture goes along with them, and to the picture they rest.
+        origin_ += last_place_ - place_before;
+    } else if (glm::distance(last_place_, origin_) > kShiftAfter) {
         const dvec3 origin = glm::round(last_place_);
         view.shifted = vec3(origin_ - origin);
         origin_ = origin;
@@ -243,7 +389,8 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     if (std::exchange(fresh_, false)) chase_begin(camera_, last_place_, last_facing_, first_person_ && me), view.cut = true;
     else if (me) chase_step(camera_, last_place_, last_facing_, boosts, first_person_, passed, &fight_.grid);
 
-    const FightView shows = {.before = before_, .now = fight_.world, .station = *fight_.grid.station, .part = part, .origin = origin_, .player = fight_.player, .first_person = first_person_, .dt = passed, .shot_lasts = fight_.tuning.gun.left, .eye = camera_.place, .hulls = fight_.tuning.hulls};
+    const FightView shows = {.before = before_, .now = fight_.world, .station = fight_.grid.station ? &*fight_.grid.station : nullptr, .part = part, .origin = origin_, .player = fight_.player, .first_person = first_person_, .dt = passed, .shot_lasts = fight_.tuning.gun.left, .eye = camera_.place, .hulls = fight_.tuning.hulls,
+                             .fast = fast ? static_cast<float>(std::min(1.0, journey_.drive.on_for / 2)) : 0.0f, .loads = journey_.drive.state == Drive::State::Loads ? static_cast<float>(journey_.drive.loaded / kDriveLoads) : 0.0f};
     if (stepped) shown_.happened(*stage_, sounds_, events, shows);
     shown_.show(*stage_, sounds_, shows);
     camera_.shakes = std::max(camera_.shakes, std::exchange(shown_.shakes, 0.0f));
@@ -254,15 +401,10 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     view.view = glm::mat4(glm::transpose(turned));
     view.view[3] = glm::vec4(-(glm::transpose(turned) * view.position), 1);
     sound_ears(sounds_, view.view, paused_ ? 0.0f : loud_);
-    // The sun's disc, as far away as makes no difference.
-    const vec3 to_sun = direction_at(kSunAzimuth, kSunElevation);
-    effect_show(stage_->effects(), {.look = Look::Disc, .place = view.position + 1e6f * to_sun, .light = vec3(900), .size = 1e6f * 0.0062f});
-    const vec3 sun = view.position + 1e6f * to_sun;
-    effect_show(stage_->effects(), {.look = Look::Glare, .place = sun, .other = {1e6f * 0.0062f, 0, 0}, .light = vec3(1.5f, 1.4f, 1.25f), .size = 0.5f});
-    constexpr struct { float where, size; vec3 light; } kGhosts[] = {{-0.35f, 0.045f, {0.10f, 0.16f, 0.20f}}, {-0.62f, 0.10f, {0.05f, 0.09f, 0.06f}}, {0.42f, 0.03f, {0.20f, 0.12f, 0.06f}}, {-1.15f, 0.17f, {0.035f, 0.03f, 0.06f}}, {0.7f, 0.02f, {0.12f, 0.16f, 0.22f}}};
-    for (const auto& g : kGhosts) effect_show(stage_->effects(), {.look = Look::Ghost, .place = sun, .other = {1e6f * 0.0062f, g.where, 0}, .light = 0.16f * g.light, .size = g.size});
+    sky(view);
 
     choose_target(controls, me);
+    says_for_ = std::max(0.0f, says_for_ - passed);
     fill_facts(controls, me, view, passed);
     return view;
 }
@@ -291,7 +433,9 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
         if (metres > 8000) continue;
         f.others.push_back({.place = local(at), .metres = metres, .shield = s.shield, .hull = s.hull, .half_long = fight_.tuning.ships[static_cast<size_t>(s.kind)].length / 2, .ours = ours, .target = s.id == target_, .heavy = s.kind == ShipKind::Heavy});
     }
+    f.under_way = !arena_ && visit_ == 0;
     if (!me) return;
+    if (f.under_way) goals_seen(f);
     f.alive = true;
     f.helped = helped_ != 0, f.hit = hit_;
     f.aim = local(last_place_ + last_facing_ * dvec3(me->aim) * 700.0);
@@ -313,5 +457,5 @@ std::unique_ptr<Scene> make_space_scene() { return std::make_unique<SpaceScene>(
 std::string space_settings_help()
 {
     return "  bot            0 or 1: somebody else flies the player's ship\n  seed           which rocks and whose luck\n  first_person   0 or 1: from the nose\n  hud            0 or 1\n  again          1: another round begins, with other rocks\n  bursts         seconds from one explosion before the ship to the next; 0: none\n"
-           "  loud           0 to 1; 0 from the start: no sound at all\n  and all of the scene 'model'\n";
+           "  arena          1: three waves of enemies beside the station; 0: under way in the system\n  approach       1: somebody else flies to the next place, with the fast drive\n  visit          1 to 4: the arena, but before the bay, at the ring, in the bay, or before three raiders without pilots\n  loud           0 to 1; 0 from the start: no sound at all\n  and all of the scene 'model'\n";
 }

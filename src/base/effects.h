@@ -71,6 +71,7 @@ struct StarField {
     glm::vec3 to_planet = {0, -1, 0};   // hides those behind it
     float planet_degrees = 0;
     glm::vec3 ring = {};                // axis of a ring around it, which hides them as well; 0: none
+    std::array<glm::vec4, 8> others = {};       // other bodies that hide them: a direction, w: the sine of half its width; 0: none
 };
 
 struct Effects {
