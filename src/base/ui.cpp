@@ -134,6 +134,17 @@ void ui_end_panel()
 }
 // book-end: panel
 
+glm::vec2 ui_size()
+{
+    const ImVec2 size = ImGui::GetIO().DisplaySize;
+    return {size.x, size.y};
+}
+
+void ui_hide_pointer(const Ui& ui)
+{
+    if (!ui_wants_mouse(ui)) ImGui::SetMouseCursor(ImGuiMouseCursor_None);
+}
+
 void ui_page(const Ui& ui, const std::string& title, const std::string& doing)
 {
     const ImVec2 size = ImGui::GetIO().DisplaySize;

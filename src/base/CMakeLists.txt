@@ -156,6 +156,12 @@ add_executable(test_camera tests/test_camera.cpp)
 target_link_libraries(test_camera PRIVATE vkplay_base)
 add_test(NAME camera COMMAND test_camera)
 
+# A scene that takes keys, mouse and camera itself, in the real loop.
+add_executable(test_drive tests/test_drive.cpp)
+target_link_libraries(test_drive PRIVATE vkplay_base)
+add_test(NAME gpu_drive COMMAND test_drive ${TEST_OUT})
+set_tests_properties(gpu_drive PROPERTIES ENVIRONMENT "DISABLE_VULKAN_OBS_CAPTURE=1" WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+
 add_executable(test_camera_path tests/test_camera_path.cpp)
 target_link_libraries(test_camera_path PRIVATE vkplay_base)
 add_test(NAME camera_path COMMAND test_camera_path)

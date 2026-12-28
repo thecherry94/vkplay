@@ -299,6 +299,7 @@ As the spec's HUD: aim, mark for leading (`lead_place`), own shield and hull, sp
 
 Sounds: laser, gun, missile away, hit on shield, hit on hull, explosion near and far, engine (loop), boost, warning, aim found. Computed by the tool. A window opens the device, runs without one do not, `--set sound=0` neither.
 
+- [ ] Claude cannot hear: each sound is looked at as a spectrogram beside that of a freely licensed recording of the like (length, attack, where the energy lies), and Philipp judges by ear (they asked on 2026-12-28 whether spectrograms could be painted and turned into sound: possible, but the phase has to be guessed and it blurs; calculated sounds first).
 - [ ] Test without a device, mixing into memory: silence when nothing plays; a sound on the left is louder on the left; 64 at once do not clip (limiter); one that ends frees its place; a missing file is one line in the log.
 - [ ] `dev.sh show`: hands the PipeWire/PulseAudio socket of whoever is logged in to the container if there is one, nothing else.
 - [ ] Chapter; commit, push.

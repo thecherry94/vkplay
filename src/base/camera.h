@@ -36,6 +36,8 @@ struct CameraState {
     glm::mat4 proj = glm::mat4(1.0f);
     glm::vec3 position = {};
 };
+// The same camera, after everything in the world has been moved by `by`: what it saw stays where it was in its picture.
+CameraState camera_shifted(const CameraState& camera, glm::vec3 by);
 
 // "x,y,z,yaw,pitch", as --camera takes it and as the UI shows it. fov_y is
 // not part of it and is left as it is. Returns false, leaving pose untouched,
