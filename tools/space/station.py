@@ -3,7 +3,7 @@ antennas and a reactor. From boxes, tubes and beams, whose surfaces have coordin
 
     python3 tools/space/station.py assets/models/space/station
 
-Writes station.gltf and station.bin: one object `station`, its axis along Z, its bay open towards +Z. Needs numpy.
+Writes station.gltf and station.bin: `station`, its axis along Z, its bay open towards +Z; and `boat`, a shuttle that flies towards -Z. Needs numpy.
 """
 import json
 import math
@@ -45,6 +45,8 @@ def box(material, middle, x, y, z, half, cut=0.0, sides=None):
     """x, y, z: its axes. cut: edges are taken off by so many metres."""
     middle = np.asarray(middle, float)
     axes = [unit(x), unit(y), unit(z)]
+    if np.dot(np.cross(axes[0], axes[1]), axes[2]) < 0:            # or it would be inside out
+        axes[0] = -axes[0]
     c = min(cut, 0.45 * min(half))
     for k in range(3):
         u, v = axes[(k + 1) % 3], axes[(k + 2) % 3]
@@ -199,18 +201,175 @@ def small_things(middle, out, along, up, wide, deep, count, high=(0.5, 3.5)):
             tube("hull", p, p + out * h, rng.uniform(1, 2.6), n=12)
 
 
+# ---- What tells that somebody lives here ------------------------------------------------------------
+FONT = {"K": "10001 10010 10100 11000 10100 10010 10001", "E": "11111 10000 10000 11110 10000 10000 11111", "S": "01111 10000 10000 01110 00001 00001 11110", "T": "11111 00100 00100 00100 00100 00100 00100",
+        "R": "11110 10001 10001 11110 10100 10010 10001", "L": "10000 10000 10000 10000 10000 10000 11111", "0": "01110 10001 10011 10101 11001 10001 01110", "1": "00100 01100 00100 00100 00100 00100 01110",
+        "2": "01110 10001 00001 00110 01000 10000 11111", "3": "11110 00001 00001 01110 00001 00001 11110", "4": "00010 00110 01010 10010 11111 00010 00010", "5": "11111 10000 11110 00001 00001 10001 01110",
+        "6": "00110 01000 10000 11110 10001 10001 01110", "7": "11111 00001 00010 00100 01000 01000 01000", "8": "01110 10001 10001 01110 10001 10001 01110", "9": "01110 10001 10001 01111 00001 00010 01100"}
+
+
+def letters(text):
+    """Bars of the letters: from, to and row, in cells, counted from the middle of the text."""
+    wide = 6 * len(text) - 1
+    for k, letter in enumerate(text):
+        for row, line in enumerate(FONT[letter].split()):
+            x = 0
+            while x < 5:
+                if line[x] == "0":
+                    x += 1
+                    continue
+                e = x
+                while e < 5 and line[e] == "1":
+                    e += 1
+                yield 6 * k + x - wide / 2, 6 * k + e - wide / 2, 3 - row
+                x = e
+
+
+def text_on(text, middle, right, up, out, cell, material):
+    for x0, x1, row in letters(text):
+        box(material, middle + right * (x0 + x1) / 2 * cell + up * row * cell, right, up, out, ((x1 - x0) / 2 * cell, cell / 2, 0.35))
+
+
+def ball(material, middle, radius, n=9, flat=1.0):
+    middle = np.asarray(middle, float)
+    u, v = np.meshgrid(np.linspace(0, 2 * math.pi, n + 1), np.linspace(0, math.pi, n // 2 + 1))
+    p = np.stack([np.sin(v) * np.cos(u), np.sin(v) * np.sin(u), np.cos(v)], 2).reshape(-1, 3)
+    along = np.stack([-np.sin(u), np.cos(u), 0 * u, 1 + 0 * u], 2).reshape(-1, 4)
+    tris = []
+    for j in range(n // 2):
+        for i in range(n):
+            a, b, c, d = j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i
+            tris += ([a, d, c] if j < n // 2 - 1 else []) + ([a, c, b] if j else [])
+    put(material, middle + p * radius, p, along, np.stack([u.reshape(-1) / 6, v.reshape(-1) / 6], 1), tris)
+
+
+def boat(place, ahead, up, size=1.0, paint="cargo blue"):
+    """A shuttle of 16 metres: cabin, body, stub wings, two engines."""
+    ahead, up = unit(ahead), unit(up)
+    side = np.cross(ahead, up)
+    at = lambda x, y, z: np.asarray(place) + (side * x + up * y + ahead * z) * size
+    s = lambda *h: tuple(v * size for v in h)
+    box("hull", at(0, 0, 0), side, up, ahead, s(1.9, 1.5, 5.5), 0.5 * size)
+    box(paint, at(0, 1.1, -0.8), side, up, ahead, s(1.3, 0.8, 4.0), 0.3 * size)
+    box("hull", at(0, -0.1, 6.4), side, up, ahead, s(1.4, 1.1, 1.7), 0.6 * size)
+    box("light white", at(0, 0.55, 7.7), side, up, ahead, s(1.0, 0.25, 0.45))
+    box("steel", at(0, -0.4, -1.5), side, up, ahead, s(5.2, 0.22, 1.7), 0.1 * size)
+    for x in (-1, 1):
+        tube("dark", at(4.3 * x, -0.3, -4.4), at(4.3 * x, -0.3, 1.6), 0.95 * size, 0.8 * size, n=12)
+        tube("light blue", at(4.3 * x, -0.3, -4.45), at(4.3 * x, -0.3, -4.38), 0.66 * size, n=12)
+        box(paint, at(4.3 * x, 1.2, -2.9), side, up, ahead, s(0.16, 1.2, 1.1), 0.05 * size)
+
+
+def containers(middle, x, y, z, count, room=0.86):
+    """Stacked goods: `count` of them along each axis, 12 x 4.6 x 4.6 metres each, some are missing."""
+    half = np.array([5.8, 2.15, 2.15])
+    for i in range(count[0]):
+        for k in range(count[2]):
+            high = count[1] if rng.random() < 0.55 else rng.integers(1, count[1] + 1)
+            for j in range(high):
+                if rng.random() > room and j == high - 1:
+                    continue
+                o = np.array([(i - (count[0] - 1) / 2) * 12.2, j * 4.6 + 2.3, (k - (count[2] - 1) / 2) * 4.9])
+                m = rng.choice(["cargo red", "cargo blue", "cargo yellow", "cargo green", "hull", "steel"], p=[0.23, 0.24, 0.18, 0.13, 0.12, 0.10])
+                box(m, middle + x * o[0] + y * o[1] + z * o[2], x, y, z, tuple(half), 0.12)
+
+
+def garden(p, out, along, up, long):
+    """A park under ribs: earth, a pond, trees, paths of light. What keeps the air in is not seen."""
+    box("hull", p + out * 2.5, along, up, out, (0.8 * long, 19, 2.6), 0.6)
+    box("soil", p + out * 5.2, along, up, out, (0.77 * long, 17.6, 0.5), 0.3)
+    box("pond", p + out * 5.75 + along * 3 + up * 4, along, up, out, (7.5, 3.6, 0.08))
+    for s in (-1, 1):
+        box("light white", p + out * 5.9 + up * s * 12.6, along, up, out, (0.72 * long, 0.18, 0.12))
+    for _ in range(70):
+        x, z = rng.uniform(-0.73, 0.73) * long, rng.uniform(-16.5, 16.5)
+        if abs(x - 3) < 9 and abs(z - 4) < 5 or abs(abs(z) - 12.6) < 1.2:
+            continue
+        h = rng.uniform(2.2, 6.5) * (1 - 0.35 * abs(z) / 17)
+        q = p + along * x + up * z + out * 5.6
+        tube("soil", q, q + out * h * 0.6, 0.16, 0.10, n=5, caps=False)
+        for _ in range(3):
+            ball("leaf" if rng.random() < 0.7 else "leaf light", q + out * h * rng.uniform(0.6, 0.95) + along * rng.uniform(-0.25, 0.25) * h + up * rng.uniform(-0.25, 0.25) * h, h * rng.uniform(0.2, 0.34), n=7)
+    ribs = 9
+    arc = lambda x, a: p + along * x + out * (5 + 14.2 * math.sin(a)) + up * 18.4 * math.cos(a)
+    for i in range(ribs):
+        x = (2 * i / (ribs - 1) - 1) * 0.78 * long
+        for k in range(8):
+            beam(arc(x, math.pi * k / 8), arc(x, math.pi * (k + 1) / 8), 0.32, "hull")
+        if i < ribs - 1:
+            e = (2 * (i + 1) / (ribs - 1) - 1) * 0.78 * long
+            for k in range(1, 8):
+                beam(arc(x, math.pi * k / 8), arc(e, math.pi * k / 8), 0.16)
+            box("light warm", (arc(x, math.pi / 2) + arc(e, math.pi / 2)) / 2 - out * 0.5, along, up, out, (1.5, 0.35, 0.15))
+
+
+def freighter(place, ahead, up):
+    """160 metres of somebody else's ship, moored."""
+    ahead, up = unit(ahead), unit(up)
+    side = np.cross(ahead, up)
+    at = lambda x, y, z: np.asarray(place) + side * x + up * y + ahead * z
+    lattice(at(0, 0, -52), at(0, 0, 48), 3.6, 14, 0.5, up=up)
+    for s in (1, -1):                                               # goods above and below its spine
+        for k in range(4):
+            containers(at(0, s * 4.4, -36 + 24.8 * k), ahead, up * s, side, (2, 2, 5), 0.95)
+    box("hull lit", at(0, 0, 60), side, up, ahead, (9, 10, 12), 2.5)
+    box("hull", at(0, 11, 63), side, up, ahead, (6, 3, 6), 1.2)
+    box("light warm", at(0, 11.6, 69.2), side, up, ahead, (5, 0.7, 0.2))
+    box("paint", at(0, 0, 47), side, up, ahead, (9.6, 10.6, 1.2), 0.5)
+    tube("steel", at(0, 0, 72), at(0, 0, 77), 5, 2.4, n=20)
+    box("hull", at(0, 0, -62), side, up, ahead, (13, 9, 10), 2)
+    small_things(at(0, 9, -62), up, ahead, side, 8, 10, 12, (0.6, 2.6))
+    small_things(at(0, 10, 58), up, ahead, side, 5, 7, 6, (0.4, 2))
+    for x in (-8, 8):
+        for y in (-4.4, 4.4):
+            tube("dark", at(x, y, -72), at(x, y, -80), 3.2, 4.1, n=20, caps=False)
+            tube("steel", at(x, y, -80), at(x, y, -72), 3.9, 2.9, n=20, caps=False, inside=True)
+            tube("dark", at(x, y, -73), at(x, y, -72.6), 3.0, n=20)
+
+
+def building_site(a0, a1, first, last):
+    """A sector that is not finished: ribs, floors, a few plates of the hull."""
+    n = 6
+    corners = [(556, -30), (548, -18), (548, 18), (556, 30), (586, 36), (597, 22), (597, -22), (586, -36)]
+    for i in range(n + 1):
+        a = a0 + (a1 - a0) * i / n
+        for k in range(len(corners)):
+            (r0, z0), (r1, z1) = corners[k], corners[(k + 1) % len(corners)]
+            beam(frame_at(a, r0, z0)[0], frame_at(a, r1, z1)[0], 0.8, "cargo yellow" if i % 3 == 0 else "steel")
+            if i < n:
+                b = a0 + (a1 - a0) * (i + 1) / n
+                beam(frame_at(a, r0, z0)[0], frame_at(b, r0, z0)[0], 0.55)
+        beam(frame_at(a, 572, -34)[0], frame_at(a, 572, 34)[0], 0.6)
+        if i < n and rng.random() < 0.7:                            # floors
+            b = a0 + (a1 - a0) * (i + 1) / n
+            z = rng.uniform(-14, 14)
+            swept("dark", [(585, z + 14), (586, z + 14), (586, z - 14), (585, z - 14)], a, b, 1)
+            swept("dark", [(585, z - 14), (585, z + 14)], a, b, 1)
+        for k in range(len(corners)):
+            if i < n and rng.random() < 0.26:
+                b = a0 + (a1 - a0) * (i + 1) / n
+                swept("hull", [corners[k], corners[(k + 1) % len(corners)]] if k != 7 else [corners[7], corners[0]], a, b, 1)
+
+
 # ---- The ring where people live ---------------------------------------------------------------------
 SECTORS = 48
 step = 2 * math.pi / SECTORS
 body = [(556, -30), (548, -18), (548, 18), (556, 30), (586, 36), (597, 22), (597, 9), (590, 7), (590, -7), (597, -9), (597, -22), (586, -36), (556, -30)]
 for i in range(SECTORS):
     a0, a1 = i * step, (i + 1) * step
+    site = i in (33, 34, 35)
+    if site:
+        building_site(a0, a1, i == 33, i == 35)
+    swept_ = swept
+    if site:                                                        # the same calls, and nothing comes of them
+        swept = lambda *a, **k: None
     swept("hull lit" if (i // 2) % 3 else "hull", body[0:4], a0, a1, 3)                         # the side that looks at the hub: windows
     swept("hull lit" if i % 5 in (1, 2) else "hull", body[3:5], a0, a1, 3)
     swept("hull", body[4:8], a0, a1, 3)
     swept("dark", body[7:9], a0, a1, 3)                             # a trench all the way round
     swept("hull", body[8:11], a0, a1, 3)
     swept("hull lit" if i % 4 == 2 else "hull", body[11:13], a0, a1, 3)
+    swept = swept_
     for z in (-3.4, 0, 3.4):                                        # pipes in it
         p0, p1 = frame_at(a0, 592, z)[0], frame_at(a1, 592, z)[0]
         tube("steel", p0, p1, 1.1, n=8, caps=False)
@@ -238,10 +397,29 @@ for i in range(SECTORS):
 
     # What stands on it.
     mid = (a0 + a1) / 2
-    kind = [0, 1, 0, 2, 3, 0, 1, 4][i % 8]
+    kind = "site" if site else [0, 1, 5, 2, 3, 0, 6, 4, 0, 1, 0, 2, 3, 5, 1, 4][i % 16]
     long = 573 * step / 2 - 5
     p, out, along, up = frame_at(mid, 597)
-    if kind == 0:                                                   # houses, in steps
+    if kind == "site":                                              # cranes, and what they are to build in
+        q = p + out * 1 + along * (-10 if i == 34 else 9)
+        lattice(q, q + out * 58, 1.9, 12, 0.3, up=up)
+        lattice(q + out * 55 - along * 14, q + out * 55 + along * 36, 1.4, 11, 0.25, up=out)
+        beam(q + out * 55 + along * 30, q + out * 24 + along * 30, 0.15)
+        box("hull", q + out * 21 + along * 30, along, up, out, (6, 7, 2.6), 0.5)
+        box("cargo yellow", q + out * 55 - along * 12, along, up, out, (3, 2.4, 2.4), 0.3)
+        box("light red", q + out * 59, along, up, out, (0.7, 0.7, 0.5))
+        box("light warm", q + out * 30 + up * 2.6, along, up, out, (1.2, 0.3, 0.9))
+        containers(p - along * 4 + up * 12, along, out, up, (2, 2, 2))
+    elif kind == 5:
+        garden(p, out, along, up, long)
+    elif kind == 6:                                                 # a yard for goods, with a crane over it
+        box("dark", p + out * 0.8, along, up, out, (long, 22, 1), 0.3)
+        containers(p + out * 1.8 - up * 9.5, along, out, up, (5, 3, 3))
+        containers(p + out * 1.8 + up * 9.5, along, out, up, (5, 3, 3))
+        for s in (-1, 1):
+            beam(p + up * s * 20.5 + along * 8, p + up * s * 20.5 + along * 8 + out * 19, 0.8, "cargo yellow")
+        lattice(p + along * 8 - up * 21 + out * 19, p + along * 8 + up * 21 + out * 19, 1.2, 9, 0.28, up=out)
+    elif kind == 0:                                                 # houses, in steps
         box("hull lit", p + out * 9, along, up, out, (long * 0.80, 19, 11), 1.2)
         box("hull lit", p + out * 24, along, up, out, (long * 0.52, 13, 7), 1.0)
         box("hull", p + out * 33 + along * 6, along, up, out, (long * 0.2, 7, 4), 0.6)
@@ -281,11 +459,25 @@ for i in range(SECTORS):
     else:                                                           # a landing deck for small craft
         box("hull", p + out * 6, along, up, out, (long * 0.95, 30, 6), 1.2)
         box("dark", p + out * 12.2, along, up, out, (long * 0.72, 22, 0.4), 0.1)
+        for k in range(3):
+            c = p + along * (k - 1) * 14.5
+            for w in range(16):                                     # a ring on the floor for each
+                b = 2 * math.pi * w / 16
+                d = along * math.cos(b) + up * math.sin(b)
+                box("mark", c + d * 6.6 + out * 12.7, np.cross(out, d), d, out, (0.9, 0.22, 0.08))
+            if (k + i // 8) % 3:
+                boat(c + out * 14.9, along * rng.choice([-1, 1]) * 0.3 + up, out, 0.95, rng.choice(["cargo blue", "cargo red", "paint"]))
         for s in (-1, 1):
             for k in np.linspace(-0.7, 0.7, 9):
                 box("light white", p + out * 12.8 + along * k * long + up * s * 22.5, along, up, out, (0.8, 0.35, 0.25))
             box("hull lit", p + out * 18 + along * s * long * 0.84, along, up, out, (5, 20, 9), 0.8)
+    if i % 2 == 0 and not site:                                     # its number, to be read from the front
+        flank, rise = unit(-6 * out + 30 * up), unit(30 * out + 6 * up)
+        box("dark", frame_at(mid, 571, 33.6)[0], -along, rise, flank, (17, 11.5, 0.5), 0.3)
+        text_on(f"{i // 2 + 1:02d}", frame_at(mid, 571, 34)[0] + flank * 0.4, -along, unit(30 * out + 6 * up), unit(-6 * out + 30 * up), 2.6, "mark")
     for s in (-1, 1):                                               # on its flanks
+        if site or (s == 1 and i % 2 == 0):
+            continue
         q, o, l, u = frame_at(mid, 577, s * 34)
         small_things(q, s * u, l, o, long * 0.9, 7, 7, (0.4, 2.4))
         box(rng.choice(["hull", "dark", "steel"]), q + l * rng.uniform(-0.4, 0.4) * long + s * u * 0.5, l, o, u, (rng.uniform(7, 20), rng.uniform(4, 8), 2.6), 0.7)
@@ -334,13 +526,28 @@ for i in range(24):                                                  # what stan
     p, out, along, up = frame_at(a + 0.05, 95, -104)
     small_things(p, out, along, up, 9, 28, 7, (0.5, 2.5))
 
+for k in range(3):                                                   # its name, three times around the bay
+    a = 2 * math.pi * k / 3 + 0.5
+    swept("dark", [(108, 206), (114, 205), (114, 173), (108, 172)], a - 0.60, a + 0.60, 10)
+    for x0, x1, row in letters("KESTREL"):
+        mid, wide = a + (x0 + x1) / 2 * 3.0 / 114, (x1 - x0) / 2 * 3.0
+        p, out, along, up = frame_at(mid, 114.5, 189 + 3.0 * row)
+        box("sign", p, along, up, out, (wide, 1.5, 0.4))
+for z in (62, 126):                                                  # stripes of paint
+    swept("paint", [(107, z + 4), (108, z + 3.6), (108, z - 3.6), (107, z - 4)], 0, 2 * math.pi, 96)
+# Somebody's ship, moored between two spokes, and the way to it.
+p, out, along, up = frame_at(math.radians(33.75), 158, -125)
+freighter(p, up, out)
+tube("hull lit", p - out * 62 + up * 30, p - out * 9 + up * 60, 3.2, n=14, caps=False)
+tube("steel", p - out * 62 - up * 20, p - out * 4 - up * 20, 1.4, n=10, caps=False)
+
 # The bay: a hall of 130 metres, open to the front, lit from inside.
 tube("steel", (0, 0, 250), (0, 0, 246), 98, 76, n=64, caps=False, inside=True)
 tube("dark", (0, 0, 246), (0, 0, 118), 76, 76, n=48, caps=False, inside=True)
 armour(120, 244, 76, 24, lit=0.4, high=1.6, inside=True)
 back = np.arange(48) / 48 * 2 * math.pi
 q = np.vstack([[0, 0, 118], np.stack([76 * np.cos(back), 76 * np.sin(back), np.full(48, 118.0)], 1)])
-put("hull lit", q, np.tile([0, 0, 1.0], (49, 1)), np.tile([1.0, 0, 0, 1], (49, 1)), q[:, :2] / METRES, np.stack([np.zeros(48, int), 1 + np.arange(48), 1 + (np.arange(48) + 1) % 48], 1).reshape(-1))
+put("dark", q, np.tile([0, 0, 1.0], (49, 1)), np.tile([1.0, 0, 0, 1], (49, 1)), q[:, :2] / METRES, np.stack([np.zeros(48, int), 1 + np.arange(48), 1 + (np.arange(48) + 1) % 48], 1).reshape(-1))
 for i in range(12):
     a = 2 * math.pi * i / 12
     p, out, along, up = frame_at(a, 75, 184)
@@ -351,6 +558,24 @@ for i in range(12):
         for s in (-1, 1):
             box("light blue", p - out * 8.3 + along * s * 13 + up * 6, along, up, out, (0.4, 24, 0.25))
         small_things(p - out * 1 - up * 38, -out, along, up, 14, 14, 8, (1, 6))
+for i in range(12):
+    a = 2 * math.pi * i / 12                                        # a ship on most berths
+    if i % 2 and i != 7:
+        p, out, along, up = frame_at(a, 75, 184)
+        for s in ((-1, 1) if i % 4 == 1 else (0,)):
+            boat(p - out * 10.6 + up * (6 + 13 * s) + along * 2 * s, up, -out, 1.0 if s else 1.45, ("cargo red", "cargo blue", "paint", "cargo green")[(i + s) % 4])
+# On its floor: rings, a cross and a round gate, by which one sees where the middle is.
+for w in range(32):
+    b = 2 * math.pi * w / 32
+    d, l = np.array([math.cos(b), math.sin(b), 0]), np.array([-math.sin(b), math.cos(b), 0])
+    box("mark" if w % 4 else "light blue", d * 47 + [0, 0, 136.3], l, d, (0, 0, 1), (3.1, 0.8, 0.3))
+    if w % 2 == 0:
+        box("paint", d * 57 + [0, 0, 136.3], l, d, (0, 0, 1), (3.0, 2.0, 0.25))
+for w in range(8):
+    b = 2 * math.pi * (w + 0.5) / 8
+    d, l = np.array([math.cos(b), math.sin(b), 0]), np.array([-math.sin(b), math.cos(b), 0])
+    box("hull", d * 17 + [0, 0, 137], l, unit(d + 0.35 * l), (0, 0, 1), (5.2, 13, 1.4), 0.5)
+    box("light warm", d * 33 + [0, 0, 137], l, d, (0, 0, 1), (4.5, 0.4, 0.6))
 for i in range(36):                                                  # lights around the mouth
     p, out, along, up = frame_at(2 * math.pi * i / 36, 90, 249.5)
     box("light blue" if i % 3 else "light white", p, along, out, up, (2.4, 0.6, 0.6))
@@ -383,18 +608,22 @@ for i in range(3):
     box("light red", p + out * 70 + up * 40, along, up, out, (0.8, 0.8, 0.8))
 
 # ---- The file -----------------------------------------------------------------------------------------
-textures = [{"source": i, "sampler": 0} for i in range(4)]
+textures = [{"source": i, "sampler": 0} for i in range(7)]
 hull = {"baseColorTexture": {"index": 0}, "metallicRoughnessTexture": {"index": 2}, "metallicFactor": 1, "roughnessFactor": 1}
 more = {"normalTexture": {"index": 1}, "occlusionTexture": {"index": 2}}
 shine = lambda c, s: {"emissiveFactor": c, "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": s}}, "pbrMetallicRoughness": {"baseColorFactor": [0.05, 0.05, 0.05, 1], "metallicFactor": 0}}
 tinted = lambda c, r=1.0: {"pbrMetallicRoughness": {**hull, "baseColorFactor": [*c, 1], "roughnessFactor": r}, **more}
 materials = {
     "hull": tinted((0.95, 0.95, 0.93)),
-    "hull lit": {**tinted((0.95, 0.95, 0.93)), "emissiveTexture": {"index": 3}, "emissiveFactor": [1, 1, 1], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 7}}},
+    "hull lit": {"pbrMetallicRoughness": {"baseColorTexture": {"index": 3}, "metallicRoughnessTexture": {"index": 5}, "metallicFactor": 1, "roughnessFactor": 1, "baseColorFactor": [0.95, 0.95, 0.93, 1]}, "normalTexture": {"index": 4}, "occlusionTexture": {"index": 5}, "emissiveTexture": {"index": 6}, "emissiveFactor": [1, 1, 1], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 7}}},
     "steel": tinted((0.62, 0.64, 0.68), 0.8), "dark": tinted((0.26, 0.27, 0.29)), "paint": tinted((1.0, 0.45, 0.13)),
     "radiator": {"pbrMetallicRoughness": {"baseColorFactor": [0.40, 0.39, 0.37, 1], "metallicFactor": 0.2, "roughnessFactor": 0.38}, "normalTexture": {"index": 1}},
+    "mark": {"emissiveFactor": [1, 0.96, 0.88], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 0.5}}, "pbrMetallicRoughness": {"baseColorFactor": [0.80, 0.78, 0.72, 1], "metallicFactor": 0, "roughnessFactor": 0.55}}, "cargo red": tinted((0.95, 0.16, 0.09)), "cargo blue": tinted((0.10, 0.30, 0.85)), "cargo yellow": tinted((1.0, 0.62, 0.05)), "cargo green": tinted((0.12, 0.55, 0.25)),
+    "leaf": {"pbrMetallicRoughness": {"baseColorFactor": [0.045, 0.15, 0.03, 1], "metallicFactor": 0, "roughnessFactor": 0.8}}, "leaf light": {"pbrMetallicRoughness": {"baseColorFactor": [0.12, 0.24, 0.04, 1], "metallicFactor": 0, "roughnessFactor": 0.8}},
+    "soil": {"pbrMetallicRoughness": {"baseColorFactor": [0.07, 0.10, 0.03, 1], "metallicFactor": 0, "roughnessFactor": 0.95}}, "pond": {"pbrMetallicRoughness": {"baseColorFactor": [0.02, 0.06, 0.07, 1], "metallicFactor": 0, "roughnessFactor": 0.04}},
+    "sign": shine([0.75, 0.9, 1], 9), "light warm": shine([1, 0.66, 0.32], 24),
     "light white": shine([1, 0.93, 0.80], 22), "light blue": shine([0.30, 0.62, 1], 22), "light red": shine([1, 0.12, 0.05], 26)}
-data, views, accessors, primitives, names = bytearray(), [], [], [], []
+data, views, accessors = bytearray(), [], []
 
 
 def accessor(array, kind, component, target, bounds=False):
@@ -411,18 +640,21 @@ def accessor(array, kind, component, target, bounds=False):
 
 
 triangles = 0
-for name, m in parts.items():
-    names.append(name)
+station_parts, parts = parts, {}
+boat((0, 0, 0), (0, 0, -1), (0, 1, 0), 1.0, "cargo yellow")
+names = list(dict.fromkeys([*station_parts, *parts]))
+meshes = {"station": [], "boat": []}
+for mesh, name, m in [("station", *x) for x in station_parts.items()] + [("boat", *x) for x in parts.items()]:
     i = np.concatenate(m["i"])
     triangles += len(i) // 3
-    primitives.append({"material": len(names) - 1, "indices": accessor(i, "SCALAR", 5125, 34963), "attributes": {
+    meshes[mesh].append({"material": names.index(name), "indices": accessor(i, "SCALAR", 5125, 34963), "attributes": {
         "POSITION": accessor(np.concatenate(m["p"]), "VEC3", 5126, 34962, True), "NORMAL": accessor(np.concatenate(m["n"]), "VEC3", 5126, 34962),
         "TANGENT": accessor(np.concatenate(m["t"]), "VEC4", 5126, 34962), "TEXCOORD_0": accessor(np.concatenate(m["uv"]), "VEC2", 5126, 34962)}})
 to = pathlib.Path(sys.argv[1])
-gltf = {"asset": {"version": "2.0", "generator": "tools/space/station.py"}, "extensionsUsed": ["KHR_materials_emissive_strength"], "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"name": "station", "mesh": 0}],
-        "meshes": [{"name": "station", "primitives": primitives}], "materials": [{"name": "station " + n, **materials[n]} for n in names],
-        "textures": textures, "samplers": [{}], "images": [{"uri": f"textures/hull_{n}"} for n in ("color.jpg", "normal.png", "orm.jpg", "light.png")],
+gltf = {"asset": {"version": "2.0", "generator": "tools/space/station.py"}, "extensionsUsed": ["KHR_materials_emissive_strength"], "scene": 0, "scenes": [{"nodes": [0, 1]}], "nodes": [{"name": "station", "mesh": 0}, {"name": "boat", "mesh": 1}],
+        "meshes": [{"name": n, "primitives": p} for n, p in meshes.items()], "materials": [{"name": "station " + n, **materials[n]} for n in names],
+        "textures": textures, "samplers": [{}], "images": [{"uri": f"textures/{n}"} for n in ("plate_color.jpg", "plate_normal.png", "plate_orm.jpg", "hull_color.jpg", "hull_normal.png", "hull_orm.jpg", "hull_light.png")],
         "buffers": [{"uri": "station.bin", "byteLength": len(data)}], "bufferViews": views, "accessors": accessors}
 (to / "station.bin").write_bytes(data)
 (to / "station.gltf").write_text(json.dumps(gltf, indent=1) + "\n")
-print(f"{triangles} triangles, {len(primitives)} parts, {len(data) / 1e6:.1f} MB")
+print(f"{triangles} triangles, {len(names)} materials, {len(data) / 1e6:.1f} MB")

@@ -13,7 +13,7 @@ using glm::vec3;
 namespace {
 
 constexpr uint32_t kMostShips = 48, kMostWreckage = 200, kMostMissiles = 64, kMostRocks = 5000;
-constexpr uint32_t kMostLamps = 40;
+constexpr uint32_t kMostLamps = 40, kBoats = 6;
 constexpr double kDustAround = 90;              // metres: half the side of the cube of dust that goes along with the eye
 
 // Light of our side and of the others.
@@ -92,7 +92,8 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = 4, .meshes = {"station"}},
             {.kind = Kind::Moves, .count = kMostShips, .meshes = {"fighter", "fighter_enemy", "heavy_enemy"}},
             {.kind = Kind::Moves, .count = kMostWreckage, .meshes = pieces},
-            {.kind = Kind::Moves, .count = kMostMissiles, .meshes = {"missile"}}};
+            {.kind = Kind::Moves, .count = kMostMissiles, .meshes = {"missile"}},
+            {.kind = Kind::Moves, .count = 2 * kBoats, .meshes = {"boat"}}};
 }
 
 glm::mat4 station_matrix(const Station& s, const dvec3& origin, const glm::dvec2& turned)
@@ -107,6 +108,7 @@ void FightShown::begin(Stage& stage, Sounds& sounds, const Fight& fight, const d
 {
     for (const Handle h : rocks_) stage.remove(kRocksRun, h, true);
     stage.remove(kStationRun, station_, true);
+    for (const Handle h : boats_) stage.remove(kBoatsRun, h, true);
     for (auto* const all : {&ships_, &pieces_, &missiles_}) {
         const uint32_t run = all == &ships_ ? kShipsRun : all == &pieces_ ? kPiecesRun : kMissilesRun;
         for (const auto& [id, h] : *all) stage.remove(run, h, true);
@@ -242,6 +244,81 @@ void FightShown::lamps(Stage& stage, const FightView& v, std::vector<FreeLamp> w
     for (; lamps_.size() > wanted.size(); lamps_.pop_back()) lamp_remove(stage.lamps(), lamps_.back());
 }
 
+// ---- What goes on around the station ------------------------------------------------------------
+// All of it is counted in the station's own space, which turns: whoever wants to get in has to turn with it.
+
+namespace {
+
+// On its way: from 2600 metres outside, slower and slower, into the hall; there it turns round, and goes out again. `part`: 0 to 1, of all of its way.
+glm::mat4 boat_at(int which, float part)
+{
+    const float lane = 1.05f * static_cast<float>(which) + 0.4f;
+    const auto way = [](float x) { return 176 + 2424 * x * x; };          // x: 1 far out, 0 in the hall
+    const float in = std::clamp(part / 0.44f, 0.0f, 1.0f), out = std::clamp((part - 0.56f) / 0.44f, 0.0f, 1.0f), turn = glm::smoothstep(0.42f, 0.58f, part);
+    const float z = part < 0.5f ? way(1 - in) : way(out);
+    const float angle = lane + 0.5f * turn + 0.0003f * z, r = 33 + 0.05f * (z - 176);
+    const vec3 outwards = {std::cos(angle), std::sin(angle), 0}, up = -outwards, ahead = glm::normalize(glm::angleAxis(3.14159265f * turn, up) * vec3(0, 0, -1)), side = glm::cross(ahead, up);
+    const float there = std::max(0.02f, std::min(1.0f, 25 * std::min(part, 1 - part)));      // it comes out of nowhere where nobody can see it
+    return glm::mat4(glm::vec4(side * there, 0), glm::vec4(up * there, 0), glm::vec4(-ahead * there, 0), glm::vec4(outwards * r + vec3(0, 0, z), 1));
+}
+float some_number(uint32_t n)       // 0 to 1, always the same one
+{
+    n = (n ^ 61u ^ (n >> 16)) * 9u;
+    n = (n ^ (n >> 4)) * 0x27d4eb2du;
+    return static_cast<float>((n ^ (n >> 15)) & 0xffffu) / 65535.0f;
+}
+
+}   // namespace
+
+void FightShown::station_lives(Stage& stage, const FightView& v, const glm::mat4& station, std::vector<FreeLamp>& wanted)
+{
+    Effects& fx = stage.effects();
+    const double now = (static_cast<double>(v.now.step) + v.part) * kStep;
+    const auto fract = [](double x) { return static_cast<float>(x - std::floor(x)); };
+    const auto place = [&](float angle, float r, float z) { return vec3(station * glm::vec4(r * std::cos(angle), r * std::sin(angle), z, 1)); };
+    const auto shines = [&](const vec3& at, const vec3& light, float size) { effect_show(fx, {.look = Look::Dot, .place = at, .light = light, .size = size}); };
+    constexpr float kTurn = 6.2831853f, kSector = kTurn / 48;
+
+    // book-begin: boats
+    for (uint32_t i = 0; i < kBoats; ++i) {
+        const float part = fract(now / 96 + static_cast<double>(i) / kBoats);
+        const glm::mat4 at = station * boat_at(static_cast<int>(i), part);
+        if (i == boats_.size()) boats_.push_back(stage.spawn(kBoatsRun, stage.mesh("boat"), at, true));
+        else stage.move(kBoatsRun, boats_[i], at);
+        const float work = part < 0.40f ? 0.45f : part < 0.60f ? 0.15f : 1.0f;
+        const auto on_it = [&](const vec3& p) { return vec3(at * glm::vec4(p, 1)); };
+        for (const float x : {-4.3f, 4.3f}) effect_show(fx, {.look = Look::Flame, .place = on_it({x, -0.3f, 4.2f}), .other = on_it({x, -0.3f, 5 + 9 * work}), .light = (1 + 2 * work) * vec3(0.5f, 0.8f, 1.5f), .size = 0.6f});
+        shines(on_it({-5.4f, -0.4f, 1.5f}), {5, 0.3f, 0.2f}, 0.8f);
+        shines(on_it({5.4f, -0.4f, 1.5f}), {0.3f, 5, 0.8f}, 0.8f);
+        if (fract(now / 1.3 + 0.37 * i) < 0.07f) shines(on_it({0, 2.2f, 3}), vec3(16), 2.2f);
+    }
+    // book-end: boats
+
+    // Whatever sticks out blinks, all at once; a light runs along the arms and shows the way in.
+    const float blink = std::exp(-5 * fract(now / 1.6));
+    for (int i = 0; i < 3; ++i) shines(place(kTurn / 3 * static_cast<float>(i) + 0.5f, 174, 190), blink * vec3(14, 1.4f, 0.7f), 4);
+    for (int i = 0; i < 4; ++i) shines(place(kTurn / 8 + kTurn / 4 * static_cast<float>(i), 206, -340), blink * vec3(14, 1.4f, 0.7f), 5);
+    for (int i = 0; i < 6; ++i) shines(place((8 * static_cast<float>(i) + 4.5f) * kSector, 623, 0), blink * vec3(14, 1.4f, 0.7f), 4);
+    for (int i = 0; i < 4; ++i)
+        for (int k = 0; k <= 8; ++k) {
+            const float far_out = static_cast<float>(k) / 8, runs = std::exp(-7 * fract(now * 0.9 + static_cast<double>(far_out)));
+            shines(place(kTurn / 8 + kTurn / 4 * static_cast<float>(i), 101 + 14 * far_out - 5, 236 + 92 * far_out), (0.4f + 9 * runs) * vec3(0.35f, 0.75f, 1.3f), 1.6f + 1.5f * runs);
+        }
+
+    // Three sectors are being built: somebody welds here for a few seconds, then there.
+    for (uint32_t i = 0; i < 5; ++i) {
+        const double turn = now / 3.1 + 0.29 * i;
+        const uint32_t which = static_cast<uint32_t>(turn) * 5 + i;
+        if (some_number(which) < 0.35f || fract(turn) > 0.35f + 0.6f * some_number(which + 1000)) continue;
+        const float bright = 0.35f + 0.65f * some_number(static_cast<uint32_t>(now * 47) * 5 + i);       // an arc is never still
+        const vec3 at = place((33.1f + 2.8f * some_number(which + 2000)) * kSector, 553 + 42 * some_number(which + 3000), 60 * some_number(which + 4000) - 30);
+        shines(at, bright * vec3(20, 28, 42), 2.6f);
+        wanted.push_back({.place = at, .radius = 0.4f, .light = bright * vec3(0.55f, 0.75f, 1.2f) * 900.0f});
+        if (chance_share(chance_) < 14 * static_cast<double>(v.dt) && glm::distance(at, vec3(v.eye - v.origin)) < 900)
+            sparks(stage, dvec3(at) + v.origin, dvec3(0), {16, 10, 4}, 3, 14, v);
+    }
+}
+
 void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
 {
     Effects& fx = stage.effects();
@@ -258,6 +335,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         wanted.push_back({.place = vec3(station * glm::vec4(48 * std::cos(a), 48 * std::sin(a), i % 2 ? 160 : 212, 1)), .radius = 3, .light = vec3(1, 0.90f, 0.76f) * 2300.0f});
     }
     wanted.push_back({.place = vec3(station * glm::vec4(0, 0, -522, 1)), .radius = 6, .light = vec3(0.3f, 0.62f, 1) * 6000.0f});
+    station_lives(stage, v, station, wanted);
     std::map<uint32_t, Pose> poses;
     for (const Ship& s : v.now.ships) poses[s.id] = pose_of(v, &World::ships, s);
 

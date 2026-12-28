@@ -3,7 +3,7 @@ of it, 2048 x 2048, and it goes on without a seam.
 
     python3 tools/space/panels.py assets/models/space/station/textures
 
-Writes hull_color.jpg, hull_normal.png, hull_orm.jpg (occlusion, roughness, metal) and hull_light.png (what shines, for the material that has windows). Needs numpy and Pillow.
+Writes plate_color.jpg, plate_normal.png and plate_orm.jpg (occlusion, roughness, metal), and the same with rows of windows: hull_color.jpg, hull_normal.png, hull_orm.jpg and hull_light.png, what shines. Needs numpy and Pillow.
 """
 import pathlib
 import sys
@@ -109,6 +109,54 @@ def split(x, y, w, h, level, least):
 
 split(0, 0, N, N, 0, 4.6)
 
+def smooth(a, r):
+    """Blurred, and round the edge of the picture."""
+    f = np.fft.rfft2(a)
+    fy, fx = np.fft.fftfreq(N)[:, None], np.fft.rfftfreq(N)[None, :]
+    return np.fft.irfft2(f * np.exp(-2 * (np.pi * r) ** 2 * (fx * fx + fy * fy)), s=a.shape).astype(np.float32)
+
+
+def cloud(seed, scale):
+    n = np.random.default_rng(seed).standard_normal((N, N)).astype(np.float32)
+    n = smooth(n, scale)
+    return (n - n.mean()) / n.std()
+
+
+def write(name, height, tone, rough, metal, warm):
+    """Relief, dirt and wear of what was laid out, as pictures."""
+    height = smooth(height, 0.8)
+    dy, dx = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) * PX / 2, (np.roll(height, -1, 1) - np.roll(height, 1, 1)) * PX / 2
+    normal = np.dstack([-dx, dy, np.ones_like(dx)])                 # y up, as glTF has it
+    normal /= np.linalg.norm(normal, axis=2, keepdims=True)
+    closed = np.clip(1 - 7.0 * np.maximum(smooth(height, 9) - height, 0) - 4.0 * np.maximum(smooth(height, 3) - height, 0), 0.15, 1)
+
+    # Dirt sits in corners and runs down; edges are rubbed bright.
+    edges = np.clip((height - smooth(height, 3)) * 26, 0, 1)
+    down = np.zeros_like(height)
+    drops = np.maximum(cloud(5, 2.0) - 1.6, 0)
+    for i in range(1, 90, 3):
+        down += np.roll(drops, i, 0) * (1 - i / 90)
+    dirt = np.clip(0.30 * (1 - closed) + 0.10 * cloud(1, 60) + 0.07 * cloud(2, 14) + 0.05 * down + 0.10, 0, 0.75)
+    grain = 0.02 * cloud(3, 1.2)
+    base = tone * (1 - dirt) + 0.10 * dirt + grain + 0.16 * edges
+    colour = np.dstack([base * 0.95, base * 0.965, base]) * 0.62
+    paint = np.array([0.62, 0.26, 0.07])
+    kept = warm * np.clip(1.15 - 1.5 * dirt - 0.9 * edges + 0.12 * cloud(4, 5), 0, 1)
+    colour = colour * (1 - kept[..., None]) + paint * (0.55 + 0.6 * tone[..., None]) * kept[..., None]
+    colour = np.clip(colour, 0.012, 0.9)
+    rough = np.clip(rough + 0.30 * dirt - 0.20 * edges + 0.03 * cloud(6, 8), 0.14, 0.95)
+    metal = np.clip(metal * (1 - 0.8 * dirt) + 0.5 * edges, 0, 1) * (1 - 0.8 * kept)
+    srgb = np.where(colour <= 0.0031308, 12.92 * colour, 1.055 * np.maximum(colour, 1e-6) ** (1 / 2.4) - 0.055)
+    Image.fromarray(eight(srgb)).save(to / f"{name}_color.jpg", quality=90)
+    Image.fromarray(eight(normal * 0.5 + 0.5)).save(to / f"{name}_normal.png", optimize=True)
+    Image.fromarray(eight(np.dstack([closed, rough, metal]))).save(to / f"{name}_orm.jpg", quality=88)
+
+
+to = pathlib.Path(sys.argv[1])
+to.mkdir(parents=True, exist_ok=True)
+eight = lambda a: (np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)
+write("plate", height, tone, rough, metal, warm)
+
 # Decks with windows: at certain heights, so that they make long rows.
 for deck in range(8):
     y = int((deck + 0.5) / 8 * N) - int(0.6 * PX)
@@ -134,48 +182,5 @@ for deck in range(8):
             x += wide + int(0.45 * PX)
         x += int(rng.uniform(0.8, 3) * PX)
 
-
-def smooth(a, r):
-    """Blurred, and round the edge of the picture."""
-    f = np.fft.rfft2(a)
-    fy, fx = np.fft.fftfreq(N)[:, None], np.fft.rfftfreq(N)[None, :]
-    return np.fft.irfft2(f * np.exp(-2 * (np.pi * r) ** 2 * (fx * fx + fy * fy)), s=a.shape).astype(np.float32)
-
-
-def cloud(seed, scale):
-    n = np.random.default_rng(seed).standard_normal((N, N)).astype(np.float32)
-    n = smooth(n, scale)
-    return (n - n.mean()) / n.std()
-
-
-height = smooth(height, 0.8)
-dy, dx = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) * PX / 2, (np.roll(height, -1, 1) - np.roll(height, 1, 1)) * PX / 2
-normal = np.dstack([-dx, dy, np.ones_like(dx)])                 # y up, as glTF has it
-normal /= np.linalg.norm(normal, axis=2, keepdims=True)
-closed = np.clip(1 - 7.0 * np.maximum(smooth(height, 9) - height, 0) - 4.0 * np.maximum(smooth(height, 3) - height, 0), 0.15, 1)
-
-# Dirt sits in corners and runs down; edges are rubbed bright.
-edges = np.clip((height - smooth(height, 3)) * 26, 0, 1)
-down = np.zeros_like(height)
-drops = np.maximum(cloud(5, 2.0) - 1.6, 0)
-for i in range(1, 90, 3):
-    down += np.roll(drops, i, 0) * (1 - i / 90)
-dirt = np.clip(0.30 * (1 - closed) + 0.10 * cloud(1, 60) + 0.07 * cloud(2, 14) + 0.05 * down + 0.10, 0, 0.75)
-grain = 0.02 * cloud(3, 1.2)
-base = tone * (1 - dirt) + 0.10 * dirt + grain + 0.16 * edges
-colour = np.dstack([base * 0.95, base * 0.965, base]) * 0.62
-paint = np.array([0.62, 0.26, 0.07])
-kept = warm * np.clip(1.15 - 1.5 * dirt - 0.9 * edges + 0.12 * cloud(4, 5), 0, 1)
-colour = colour * (1 - kept[..., None]) + paint * (0.55 + 0.6 * tone[..., None]) * kept[..., None]
-colour = np.clip(colour, 0.012, 0.9)
-rough = np.clip(rough + 0.30 * dirt - 0.20 * edges + 0.03 * cloud(6, 8), 0.14, 0.95)
-metal = np.clip(metal * (1 - 0.8 * dirt) + 0.5 * edges, 0, 1) * (1 - 0.8 * kept)
-
-to = pathlib.Path(sys.argv[1])
-to.mkdir(parents=True, exist_ok=True)
-srgb = np.where(colour <= 0.0031308, 12.92 * colour, 1.055 * np.maximum(colour, 1e-6) ** (1 / 2.4) - 0.055)
-eight = lambda a: (np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)
-Image.fromarray(eight(srgb)).save(to / "hull_color.jpg", quality=92)
-Image.fromarray(eight(normal * 0.5 + 0.5)).save(to / "hull_normal.png", optimize=True)
-Image.fromarray(eight(np.dstack([closed, rough, metal]))).save(to / "hull_orm.jpg", quality=90)
+write("hull", height, tone, rough, metal, warm)
 Image.fromarray(eight(light ** (1 / 2.2))).resize((1024, 1024), Image.LANCZOS).save(to / "hull_light.png", optimize=True)

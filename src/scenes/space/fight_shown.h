@@ -12,7 +12,7 @@
 #include <vector>
 
 // Rows of StageWish::runs, in this order.
-enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun };
+enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun };
 std::vector<ThingsScript::Run> fight_runs();
 // Where the renderer puts the station, so that it is seen where the rules feel it. `turned`: cosine and sine.
 glm::mat4 station_matrix(const Station& station, const glm::dvec3& origin, const glm::dvec2& turned);
@@ -72,6 +72,8 @@ private:
     std::map<uint32_t, Handle> ships_, pieces_, missiles_;
     std::vector<Handle> rocks_;
     Handle station_;
+    std::vector<Handle> boats_;         // shuttles on their way to the station and back; they are only to be looked at
+    void station_lives(Stage& stage, const FightView& v, const glm::mat4& station, std::vector<FreeLamp>& wanted);
     std::vector<Handle> lamps_;
     std::vector<Beam> beams_;
     std::vector<Struck> struck_;

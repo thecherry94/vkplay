@@ -69,7 +69,7 @@ int main(int argc, char** argv)
     std::sort(most.rbegin(), most.rend());
     for (size_t i = 0; i < std::min<size_t>(most.size(), 12); ++i)
         std::printf("  %4.1f %% are flown into by more than 3 m, %d m from the axis and %d m along it\n", 100.0 * most[i].first / std::max(both, 1), 25 * most[i].second.first, 25 * most[i].second.second);
-    const bool right = share(through, 0.99) < 5 && share(block, 0.5) < 1.5 && share(block, 0.9) < 9.5 && only_felt < 0.12 * hits && only_seen < 0.015 * hits;
+    const bool right = share(through, 0.99) < 5 && share(through, 0.998) < 12 && share(block, 0.5) < 1.5 && share(block, 0.9) < 9.5 && only_felt < 0.12 * hits && only_seen < 0.015 * hits;
     std::printf(right ? "both are the same station\n" : "WRONG: they are not the same\n");
     return right ? 0 : 1;
 }
