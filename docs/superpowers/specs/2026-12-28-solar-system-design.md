@@ -109,3 +109,8 @@ Places and bodies with names and in files (step 3: who owns them), traffic as sh
 ## Left to whoever builds it
 
 Names, files, exact numbers after flying, how the drive looks and sounds, how the ring of the pull is drawn.
+
+## After this step: visiting worlds
+
+Philipp, 2026-12-28, about the first approach to the moon: "Will we also be able to approach and visit planets like in Elite Dangerous? The sense of scale in this game is insane. I want to capture this feeling." So this is a goal, not an idea: down through the air, low over mountains, and landing. It gets a design of its own.
+What it takes: ground as a mesh that gets finer around whoever comes down, made on the card from the same formulas that draw the world from far away, so that nothing changes when the one takes over from the other (somewhere between 200 and 50 km); structures for rays over it that are built while one flies; gravity, air that brakes and burns; places on the ground. The open land (`tools/land`) and its grass around the camera are the other end of that road.
