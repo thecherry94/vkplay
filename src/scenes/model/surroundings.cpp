@@ -11,6 +11,8 @@
 
 namespace {
 
+constexpr float kSpacePixel = 0.0012f;      // the angle that a pixel covers, for the details of planets
+
 // Deliberate mistakes, for tests: the sun shines at night; sums of many frames go on although the hour has changed.
 constexpr int kBreakSunThroughPlanet = 1014;
 constexpr int kBreakSunAtNight = 118, kBreakSumsGoOn = 404;
@@ -37,6 +39,7 @@ void surroundings_destroy(Gpu& gpu, Surroundings& sky)
 {
     environment_destroy(gpu, sky.environment);
     buffer_destroy(gpu, sky.space_eyes);
+    space_live_destroy(gpu, sky.live);
     if (sky.day.layout) day_sky_destroy(gpu, sky.day);
 }
 
@@ -93,7 +96,7 @@ bool surroundings_make(Gpu& gpu, Surroundings& sky, const ModelSettings& setting
                     : night                 ? environment_build_night(*night, data)
                                             : environment_build_sky(data);
     GpuBuffer eyes;
-    if (!ok || (space && !space_eyes_upload(gpu, *space, 0.0012f, data, eyes)) || !environment_upload(gpu, data, made)) return false;
+    if (!ok || (space && !space_eyes_upload(gpu, *space, kSpacePixel, data, eyes)) || !environment_upload(gpu, data, made)) return false;
     environment_destroy(gpu, sky.environment);
     buffer_destroy(gpu, sky.space_eyes);
     sky.space_eyes = eyes;
@@ -106,8 +109,24 @@ bool surroundings_make(Gpu& gpu, Surroundings& sky, const ModelSettings& setting
 }
 // book-end: surroundings
 
+void surroundings_say(Surroundings& sky, const SpaceBodies& bodies)
+{
+    SpaceBodies said = bodies;
+    for (size_t i = 0; i < said.all.size(); ++i) {
+        const bool known = sky.said_before.size() == said.all.size();
+        said.all[i].was = known ? sky.said_before[i].to : glm::vec3(0), said.all[i].half_was = known ? sky.said_before[i].half : 0.0f;
+    }
+    sky.said_before = bodies.all;
+    sky.bodies = bodies_checked(said);
+}
+
 bool surroundings_draw(Gpu& gpu, Surroundings& sky, const SceneFrame& frame, ModelSettings& settings, bool rains)
 {
+    if (sky.bodies && sky.made_space) {
+        space_eyes_say(frame.cmd, sky.space_eyes, *sky.bodies);
+        return space_live_step(gpu, sky.live, frame.cmd, *sky.made_space, *sky.bodies, sky.space_eyes.address, kSpacePixel, sky.patient);
+    }
+    if (!in_day(sky, settings)) return false;
     const auto mistake = static_cast<uint32_t>(settings.mistake);
     // Added up from frame to frame: another speed counts from now on, not for the time that has passed. In a time lapse
     // clouds race, too, though not as fast as the sun: they would only flicker.
@@ -136,13 +155,13 @@ bool surroundings_draw(Gpu& gpu, Surroundings& sky, const SceneFrame& frame, Mod
     return day_sky_draw(gpu, day, frame.cmd, frame.slot, frame.timers, wanted, sky.moment, mistake) && settings.mistake != kBreakSumsGoOn;
 }
 
-const Environment& environment_now(const Surroundings& sky, const ModelSettings& settings) { return in_day(sky, settings) ? sky.day.environment : sky.environment; }
+const Environment& environment_now(const Surroundings& sky, const ModelSettings& settings) { return in_day(sky, settings) ? sky.day.environment : sky.bodies && sky.live.shown >= 0 ? sky.live.rooms[sky.live.shown] : sky.environment; }
 
 SkyColours colours_now(const Surroundings& sky, const ModelSettings& settings) { return in_day(sky, settings) ? sky.moment.sky : sky.night_colours; }
 
 glm::vec3 to_light(const Surroundings& sky, const ModelSettings& settings)
 {
-    return in_day(sky, settings) ? sky.moment.to_light : direction_at(settings.sun_azimuth, settings.sun_elevation);
+    return in_day(sky, settings) ? sky.moment.to_light : sky.bodies && sky.made_space ? sky.bodies->to_sun : direction_at(settings.sun_azimuth, settings.sun_elevation);
 }
 
 PathLight light_now(const Surroundings& sky, const ModelSettings& settings)
@@ -151,7 +170,7 @@ PathLight light_now(const Surroundings& sky, const ModelSettings& settings)
     // At night the moon stands where the sun would.
     const bool night = night_wanted(sky, settings) && settings.mistake != kBreakSunAtNight;
     const float radius = glm::radians(day ? std::max(settings.sun_size, kRealSunSize) : settings.sun_size) * 0.5f;
-    const glm::vec3 strong = day ? sky.moment.light : night ? moon_light(settings.moon) : sky.made_space ? glm::vec3(space_sun_hidden(*sky.made_space) && settings.mistake != kBreakSunThroughPlanet ? 0.0f : settings.sun_strength) : glm::vec3(1.0f, 0.96f, 0.90f) * settings.sun_strength;
+    const glm::vec3 strong = day ? sky.moment.light : night ? moon_light(settings.moon) : sky.bodies && sky.made_space ? sky.bodies->sun * sun_through(*sky.bodies, std::sin(radius)) : sky.made_space ? glm::vec3(space_sun_hidden(*sky.made_space) && settings.mistake != kBreakSunThroughPlanet ? 0.0f : settings.sun_strength) : glm::vec3(1.0f, 0.96f, 0.90f) * settings.sun_strength;
     return {.to_sun = glm::vec4(to_light(sky, settings), std::tan(radius)), .sun_light = glm::vec4(strong, settings.sky)};
 }
 

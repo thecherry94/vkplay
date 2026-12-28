@@ -13,8 +13,9 @@ struct Push {
     VkDeviceAddress vertices, indices, instances, materials;   // SceneRef in raytrace.slang
     WaysRef ways;
     uint32_t kinds, unused;
+    VkDeviceAddress space;
 };
-static_assert(sizeof(Push) == 88);
+static_assert(sizeof(Push) == 96);
 constexpr uint32_t kWorld = kGBufferFirstFreeBinding, kFirstImage = kWorld + 1;
 constexpr uint32_t kGroupWide = 8, kGroupHigh = 4;       // numthreads in traced.slang
 
@@ -41,14 +42,14 @@ void gbuffer_rays_destroy(Gpu& gpu, GBufferRays& rays)
 }
 
 // book-begin: fill
-void gbuffer_rays_fill(const GBufferRays& rays, VkCommandBuffer cmd, GBuffer& gbuffer, const GpuImage& hdr, VkDeviceAddress frame, const PathScene& scene, bool panes)
+void gbuffer_rays_fill(const GBufferRays& rays, VkCommandBuffer cmd, GBuffer& gbuffer, const GpuImage& hdr, VkDeviceAddress frame, const PathScene& scene, bool panes, VkDeviceAddress space)
 {
     gbuffer_open(cmd, gbuffer, hdr);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, scene.rain.wet > 0.0f || scene.rain.amount > 0.0f ? rays.wet : rays.dry);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, rays.layout, 0, 1, &scene.textures, 0, nullptr);
     const WorldEntry world(kWorld, scene.tlas);
     gbuffer_push_stored(cmd, rays.layout, 1, gbuffer, hdr, kFirstImage, {&world.entry, 1});
-    const Push push = {frame, scene.vertices, scene.indices, scene.instances, scene.materials, scene.ways, kClearThings | (panes ? kSolidThings | kPanes : kSolidThings), 0};
+    const Push push = {frame, scene.vertices, scene.indices, scene.instances, scene.materials, scene.ways, kClearThings | (panes ? kSolidThings | kPanes : kSolidThings), 0, space};
     vkCmdPushConstants(cmd, rays.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
     const VkExtent2D size = gbuffer.depth.extent;
     vkCmdDispatch(cmd, (size.width + kGroupWide - 1) / kGroupWide, (size.height + kGroupHigh - 1) / kGroupHigh, 1);

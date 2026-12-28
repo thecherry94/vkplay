@@ -1,0 +1,47 @@
+// A star system: a sun, planets, moons, and the places one can go to. All at their real distances, in metres from the middle of the sun; nothing of it moves.
+#pragma once
+
+#include <glm/glm.hpp>
+
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+struct Body {
+    enum class Ground : uint8_t { Seas, Rock, Gas, Ice, Sun } ground = Ground::Rock;       // the first four as in base/space_bodies.h
+    std::string name;
+    glm::dvec3 place = {};
+    double radius = 0;
+    double seed = 0, ring = 0, air = 0;
+    glm::dvec3 axis = {0, 1, 0}, tint = {1, 1, 1};
+};
+// Somewhere to go to: a station, a wreck, a belt.
+struct Place {
+    std::string name, file;             // file: what stands there, of assets/game/places
+    size_t body = 0;                    // near which one
+    glm::dvec3 place = {};
+};
+struct System {
+    std::vector<Body> bodies;           // the first is the sun
+    std::vector<Place> places;          // the first is where one begins
+};
+constexpr double kLowestPlace = 1e6;    // metres above a ground
+
+// Lines such as
+//     sun    Halden  radius=696000
+//     planet Aster   of=Halden at=1000,0,-149600000 radius=6400 ground=seas air=1 ring=1
+//     place  Kestrel of=Aster at=8000,2000,-9000 file=kestrel
+// in kilometres, `at` counted from the middle of whatever it belongs to, and comments behind a #. Returns what is wrong and in which line, or nothing; `out` changes only if all is well.
+std::string system_read(std::string_view text, System& out);
+std::string system_load(const std::filesystem::path& file, System& out);
+
+struct Near {
+    size_t body = 0;
+    double above = 0;                   // metres above its ground; negative: inside
+};
+Near nearest_ground(const System& system, const glm::dvec3& at);
+// Which body stands in the way from one place to another, if any does. room: so many of its radii one keeps from its middle.
+std::optional<size_t> in_the_way(const System& system, const glm::dvec3& from, const glm::dvec3& to, double room = 1);

@@ -4,6 +4,7 @@
 //   test_stage same <picture.png> <picture-shift.png>          and nobody may see that
 //   test_stage field <lane.gltf> <times.json|picture.png> [1]   for measuring: 5000 things that rest, up to 40 km away, and 60 that move; 1: the middle of the world jumps once a second
 //   test_stage effects <shapes.gltf> <picture[-shift].png> [mistake]     space, a rock, a ship and one of each effect; once more after a jump
+//   test_stage bodies <shapes.gltf> <picture.png>    three bodies in the sky, one before another: each covers the pixels that it has to, and the nearer hides the farther
 //   test_stage alike <a.png> <b.png> <pixels>        at most so many may differ
 //   test_stage patterns <lane.gltf> <folder>        only the names of the file count: an empty world, then a drum in it, then a lamp beside the drum
 #include "base/app.h"
@@ -278,6 +279,53 @@ int effects(const char* model, const std::string& picture, float mistake)
     return g_failures;
 }
 
+int bodies(const char* model, const std::string& picture)
+{
+    const auto towards = [](float right, float up) { return glm::normalize(glm::vec3(std::tan(glm::radians(right)), std::tan(glm::radians(up)), -1)); };
+    const auto wide = [](float degrees) { return std::sin(glm::radians(degrees / 2)); };
+    // The sun behind whoever looks: all of them are full. The pale moon looks smaller than the planet that it covers in part, and stands nearer.
+    const SpaceBodies seen = {.to_sun = glm::normalize(glm::vec3(0.1f, 0.1f, 1)), .sun = 4, .all = {
+        {.to = towards(20, 4), .half = wide(8), .away = 2e8f, .ground = Ground::Ice, .seed = 2, .air = 0},
+        {.to = towards(-24, 2), .half = wide(16), .away = 4e8f, .ground = Ground::Rock, .seed = 1, .air = 0, .tint = glm::vec3(2.5f)},
+        {.to = towards(14, 0), .half = wide(24), .away = 9e9f, .ground = Ground::Gas, .seed = 3, .axis = glm::normalize(glm::vec3(0.2f, 1, 0.1f)), .air = 0}}};
+    Steered scene;
+    scene.stage = make_stage({.runs = {{.kind = Kind::Rests, .count = 4, .meshes = {"rock_3", "rock_4"}}}, .only_patterns = true, .effects = true});
+    Options o = options_for(model, picture);
+    o.width = 960, o.height = 540, o.frames = 4;
+    o.camera = "0,0,0,0,0";
+    o.settings = {{"upscaler", 0}, {"renderer", 0}, {"space", 1}, {"nebulae", 0}, {"star_light", 0}, {"bloom", 0}, {"auto_exposure", 0}};
+    scene.say = [&](Stage& s, const SceneFrame&) { s.bodies(seen); };
+    expect(app_run(o, scene) == 0, "it runs");
+    uint32_t width = 0, height = 0;
+    std::vector<uint8_t> pixels;
+    expect(read_image(o.screenshot_path, width, height, pixels) && width == 960, "there is a picture");
+    if (g_failures) return 1;
+    const float up = std::tan(glm::radians(30.0f)), side = up * 960 / 540;
+    int in_one[3] = {}, dark[3] = {}, stray = 0, moon_pale = 0, planet_warm = 0;
+    for (uint32_t y = 0; y < height; ++y)
+        for (uint32_t x = 0; x < width; ++x) {
+            const glm::vec3 d = glm::normalize(glm::vec3(((static_cast<float>(x) + 0.5f) / 480 - 1) * side, (1 - (static_cast<float>(y) + 0.5f) / 270) * up, -1));
+            const uint8_t* p = &pixels[(size_t{y} * width + x) * 4];
+            int of = -1;                                // the nearest that this pixel shows; they are said in that order
+            bool at_an_edge = false;
+            for (int i = 2; i >= 0; --i) {
+                const float off = glm::length(glm::cross(d, seen.all[static_cast<size_t>(i)].to)), half = seen.all[static_cast<size_t>(i)].half;
+                if (off < half) of = i;
+                at_an_edge |= std::abs(off - half) < 0.004f;
+            }
+            if (at_an_edge) continue;
+            const int light = p[0] + p[1] + p[2];
+            if (of < 0) stray += light > 24;
+            else ++in_one[of], dark[of] += light < 24, moon_pale += of == 0 && p[2] + 25 >= p[0], planet_warm += of == 2 && p[0] > p[2] + 12;
+        }
+    std::printf("moon %d pixels, %d dark, %d pale; rock %d, %d dark; planet %d, %d dark, %d warm; %d bright ones beside them\n", in_one[0], dark[0], moon_pale, in_one[1], dark[1], in_one[2], dark[2], planet_warm, stray);
+    expect(in_one[0] > 3000 && in_one[1] > 15000 && in_one[2] > 25000, "all are in the picture");
+    for (int i = 0; i < 3; ++i) expect(dark[i] < in_one[i] / 50, "each covers the pixels that it has to");
+    expect(stray < 100, "and no others");
+    expect(moon_pale > in_one[0] * 8 / 10 && planet_warm > in_one[2] * 8 / 10, "the nearer one hides the farther one");
+    return g_failures;
+}
+
 int only_patterns(const char* model, const std::string& folder)
 {
     std::vector<uint8_t> pictures[3];
@@ -321,6 +369,7 @@ int main(int argc, char** argv)
     if (std::string(argv[1]) == "field") return field(argv[2], argv[3], argc > 4);
     if (std::string(argv[1]) == "alike") return argc == 5 ? alike(argv[2], argv[3], std::atoi(argv[4])) : 2;
     if (std::string(argv[1]) == "effects") return effects(argv[2], argv[3], argc > 4 ? static_cast<float>(std::atof(argv[4])) : 0.0f);
+    if (std::string(argv[1]) == "bodies") return bodies(argv[2], argv[3]);
     if (std::string(argv[1]) == "same") return same_films(argv[2], argv[3]);
     return std::string(argv[1]) == "said" ? as_the_script(argv[2], argv[3]) : only_patterns(argv[2], argv[3]);
 }

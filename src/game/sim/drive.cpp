@@ -1,0 +1,119 @@
+#include "game/sim/drive.h"
+
+#include "game/sim/flight.h"
+#include "game/sim/tuning.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace {
+
+constexpr double kGrows = 1.2;          // the speed grows by no more than e to this in a second: one sees oneself leaving
+constexpr double kThrown = 2.4;         // and to this if the drive is charged
+constexpr double kTurns = 0.5;          // of the ship's usual turning
+constexpr double kLed = 50e3;           // metres above a ground
+
+// As far as the nearest thing that lies ahead: a ground, a place. Something behind counts the less the more it lies behind.
+double free_ahead(const System& s, const glm::dvec3& at, const glm::dvec3& nose)
+{
+    double way = 1e300;
+    const auto counts = [&](const glm::dvec3& middle, double radius) {
+        const glm::dvec3 off = middle - at;
+        const double away = glm::length(off), ahead = glm::dot(off, nose) / std::max(away, 1.0);
+        way = std::min(way, (away - radius) * (1 + 30 * std::max(0.0, 0.1 - ahead)));
+    };
+    for (const Body& b : s.bodies) counts(b.place, b.radius);
+    for (const Place& p : s.places) counts(p.place, 0);
+    return way;
+}
+
+// Metres to the nearest place, and which one that is.
+std::pair<double, size_t> nearest_place(const System& s, const glm::dvec3& at)
+{
+    std::pair<double, size_t> near = {1e300, 0};
+    for (size_t i = 0; i < s.places.size(); ++i)
+        if (const double d = glm::distance(at, s.places[i].place); d < near.first) near = {d, i};
+    return near;
+}
+
+void lets_go(Drive& drive, Ship& ship)
+{
+    ship.speed = nose_of(ship) * std::min(drive.speed, kComesOutWith);
+    ship.rest = {};
+    const std::optional<size_t> goal = drive.goal;
+    drive = {}, drive.goal = goal;
+}
+
+}   // namespace
+
+DriveSays drive_pressed(Drive& drive, Ship& ship, const System& system)
+{
+    if (drive.state == Drive::State::On) return lets_go(drive, ship), DriveSays::LetsGo;
+    if (drive.state == Drive::State::Loads) return drive.state = Drive::State::Off, drive.loaded = 0, DriveSays::Stops;
+    if (nearest_place(system, ship.place).first < kNoDriveWithin) return DriveSays::TooClose;
+    return drive.state = Drive::State::Loads, drive.loaded = 0, DriveSays::Loads;
+}
+
+void drive_hit(Drive& drive)
+{
+    if (drive.state == Drive::State::Loads) drive.loaded = std::max(0.0, drive.loaded - 1);
+}
+
+// book-begin: drive-step
+DriveSays drive_step(Drive& drive, Ship& ship, const ShipInput& input, const System& system, const Tuning& tuning, bool& flies)
+{
+    flies = false;
+    if (drive.state == Drive::State::Off) return DriveSays::Nothing;
+    if (drive.state == Drive::State::Loads) {
+        if ((drive.loaded += kStep) < kDriveLoads) return DriveSays::Nothing;
+        const std::optional<size_t> goal = drive.goal;
+        drive = {.state = Drive::State::On, .speed = std::max(glm::length(ship.speed), kComesOutWith), .goal = goal};
+        return DriveSays::Goes;
+    }
+
+    flies = true;
+    drive.on_for += kStep;
+    // The nose, as always but slower; whatever flight_step does to its place and speed is replaced.
+    ShipInput steers;
+    steers.turn = input.turn * static_cast<float>(kTurns), steers.turn.z = input.turn.z;
+    const glm::dvec3 place = ship.place, rest = ship.rest;
+    flight_step(ship, steers, tuning.ships[static_cast<size_t>(ship.kind)]);
+    ship.place = place, ship.rest = rest;
+
+    const Near ground = nearest_ground(system, ship.place);
+    const auto [to_place, which] = nearest_place(system, ship.place);
+    DriveSays says = DriveSays::Nothing;
+    if (ground.above < kPassesClose * system.bodies[ground.body].radius) {
+        if (drive.charged <= 0) says = DriveSays::Charged;
+        drive.charged = kChargedFor;
+    } else drive.charged = std::max(0.0, drive.charged - kStep);
+
+    double way = drive.charged > 0 ? free_ahead(system, ship.place, nose_of(ship)) : std::min(ground.above, to_place);
+    if (drive.goal) way = std::min(way, glm::distance(ship.place, system.places[*drive.goal].place));
+    drive.speed = std::clamp(way * (drive.charged > 0 ? kShareCharged : kShare), kComesOutWith, drive.speed * std::exp((drive.charged > 0 ? kThrown : kGrows) * kStep));
+    ship.speed = nose_of(ship) * drive.speed;
+    ship.throttle = 1;
+    go_on(ship.place, ship.rest, ship.speed * kStep);
+
+    // It lets go at a place that one is coming to, but not at the one that one has just left.
+    if (nearest_ground(system, ship.place).above < kStaysAbove) return lets_go(drive, ship), DriveSays::Ground;
+    if (const glm::dvec3 off = system.places[which].place - ship.place; glm::length(off) < kLetsGo && glm::dot(off, ship.speed) > 0) return lets_go(drive, ship), DriveSays::Arrives;
+    return says;
+}
+// book-end: drive-step
+
+double drive_time(double metres, bool charged)
+{
+    // Out and back in, each a way that grows by the same share every second, from kLetsGo to the middle.
+    const double share = charged ? kShareCharged : kShare;
+    return metres <= 2 * kLetsGo ? metres / kComesOutWith : 2 / share * std::log(metres / (2 * kLetsGo));
+}
+
+void keeps_off_the_ground(Ship& ship, const System& system)
+{
+    const Near near = nearest_ground(system, ship.place);
+    if (near.above >= kLed) return;
+    const glm::dvec3 up = glm::normalize(ship.place - system.bodies[near.body].place);
+    const double sinks = -glm::dot(ship.speed, up), least = 60 * (1 - near.above / kLed);       // the lower, the more firmly
+    if (sinks > -least) ship.speed += up * (sinks + least);
+}

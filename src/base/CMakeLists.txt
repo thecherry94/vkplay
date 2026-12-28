@@ -74,6 +74,8 @@ add_library(vkplay_base STATIC
     skinning.cpp
     unwatched.cpp
     night_sky.cpp
+    space_bodies.cpp
+    space_live.cpp
     space_sky.cpp
     sound.cpp
     effects.cpp
@@ -353,6 +355,9 @@ add_executable(test_effects tests/test_effects.cpp)
 target_link_libraries(test_effects PRIVATE vkplay_base)
 add_test(NAME effects_on_cpu COMMAND test_effects)
 
+add_executable(test_space_bodies tests/test_space_bodies.cpp)
+target_link_libraries(test_space_bodies PRIVATE vkplay_base)
+add_test(NAME space_bodies_on_cpu COMMAND test_space_bodies)
 add_executable(test_space_sky tests/test_space_sky.cpp)
 target_link_libraries(test_space_sky PRIVATE vkplay_base)
 add_test(NAME space_sky COMMAND test_space_sky)

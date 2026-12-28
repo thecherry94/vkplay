@@ -7,6 +7,7 @@ import motion;
 import pbr;
 import raytrace;
 import scene_data;
+import space_eyes;
 import visible_surface;
 import ways;
 
@@ -17,6 +18,7 @@ struct Push {
     WaysRef ways;               // all 0 if nothing can move
     uint kinds;                 // of things a ray stops at: kSolidThings and kClearThings, or panes as well
     uint unused;
+    SpaceEyes* space;           // what stands in the sky; only with 8 in kinds_of_place
 };
 [[vk::push_constant]] ConstantBuffer<Push> push;
 [[vk::binding(0, 0)]] Sampler2D pictures[];
@@ -30,12 +32,13 @@ struct Push {
 [[vk::binding(12, 1)]] [[vk::image_format("rg8")]] RWTexture2D<float2> to_rough_occlusion;
 [[vk::binding(13, 1)]] [[vk::image_format("rg16f")]] RWTexture2D<float2> to_motion;
 [[vk::binding(14, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> to_moved;
-[[vk::constant_id(0)]] const uint kinds_of_place = 0;      // as in model.slang, and 4: there is bare rock (stone_on)
+[[vk::constant_id(0)]] const uint kinds_of_place = 0;      // as in model.slang, 4: there is bare rock (stone_on), 8: this is space, with bodies in the sky
 
 // Deliberate mistakes (--set break=N).
 static const uint kFinestTexels = 364,      // textures are read as finely as they are, however far away
                   kBacksSeen = 365,         // one-sided things are seen from behind
-                  kLinearSteps = 942;       // colours are stored as they are, not in steps as the eye sees them
+                  kLinearSteps = 942,        // colours are stored as they are, not in steps as the eye sees them
+                  kBodiesRest = 1020;       // planets do not come closer
 
 // book-begin: slopes
 // The rays through the next pixels, right and down, meet the plane of the triangle
@@ -261,7 +264,9 @@ float4 one_pixel(uint2 pixel, bool rained)
     } else {                    // the sky: only how it has moved in the picture is read
         Surface nothing = {};
         nothing.n = float3(0, 1, 0);
-        store(pixel, gbuffer_pack(nothing, float3(0, 1, 0), 0, 0, motion_vector(ray, ray, push.frame.motion)), 0);
+        float3 now = ray, before = ray;
+        if ((kinds_of_place & 8) != 0 && push.frame.options.z != kBodiesRest) body_motion(push.space, normalize(ray), now, before);
+        store(pixel, gbuffer_pack(nothing, float3(0, 1, 0), 0, 0, motion_vector(now, before, push.frame.motion)), 0);
     }
     return moved;
 }

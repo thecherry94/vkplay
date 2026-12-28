@@ -1,0 +1,44 @@
+// The fast drive: from place to place at real distances, by hand, in a minute or two.
+//
+// How fast follows from what is near. Each second one covers a share of the way to the nearest ground or place, and no more than that share of the way to one's goal. So beside a moon one can still
+// steer, far out one is many times faster than light, and nobody has to brake.
+#pragma once
+
+#include "game/sim/system.h"
+#include "game/sim/world.h"
+
+#include <optional>
+
+struct Tuning;
+
+struct Drive {
+    enum class State : uint8_t { Off, Loads, On } state = State::Off;
+    double loaded = 0;                  // seconds it has been loading
+    double charged = 0;                 // seconds for which it is still charged: whoever passes close to a body earns them. Then nothing that lies behind holds the ship back any more, and it takes the larger share
+    double speed = 0;                   // m/s, while it is on
+    double on_for = 0;                  // seconds
+    std::optional<size_t> goal;         // a place of the system
+    bool operator==(const Drive&) const = default;
+};
+constexpr double kDriveLoads = 3;                       // seconds
+constexpr double kShare = 1.0 / 3, kShareCharged = 0.45;     // of the way, each second
+constexpr double kChargedFor = 20;                      // seconds
+constexpr double kPassesClose = 1.0 / 3;                // of its radius above a ground: closer, and the drive is charged
+constexpr double kLetsGo = 4000;                        // metres from a place
+constexpr double kStaysAbove = 200e3;                   // metres above a ground: there it lets go as well
+constexpr double kComesOutWith = 400;                   // m/s
+constexpr double kNoDriveWithin = 3000;                 // metres of a place: too close to load it
+
+enum class DriveSays : uint8_t { Nothing, Loads, Stops, TooClose, Goes, Arrives, LetsGo, Ground, Charged };        // what has just happened, for eyes and ears
+
+// Somebody has pressed the key: it begins to load, or stops loading, or lets go.
+DriveSays drive_pressed(Drive& drive, Ship& ship, const System& system);
+// A hit throws the loading back by a second.
+void drive_hit(Drive& drive);
+// One step of a ship. While the drive is off or loads, the ship flies as always and is somebody else's business; `true` in `flies`: this has moved it. `input` is a cleaned one.
+DriveSays drive_step(Drive& drive, Ship& ship, const ShipInput& input, const System& system, const Tuning& tuning, bool& flies);
+
+// Seconds until one is there if one flies straight to it; no more than an estimate.
+double drive_time(double metres, bool charged = false);
+// Nobody lands: whoever is lower than 50 km is led away, gently and always.
+void keeps_off_the_ground(Ship& ship, const System& system);

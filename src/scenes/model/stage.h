@@ -12,6 +12,7 @@
 #include "base/effects.h"
 #include "base/free_lamps.h"
 #include "base/scene.h"
+#include "base/space_bodies.h"
 #include "scenes/model/things_script.h"
 
 #include <memory>
@@ -35,6 +36,8 @@ public:
     virtual bool remove(uint32_t run, Handle thing, bool now = false) = 0;
     virtual FreeLamps& lamps() = 0;
     virtual Effects& effects() = 0;         // only drawn if the wish has them
+    // In space (setting `space`): suns' planets and moons as they stand in the next frame (base/space_bodies.h). Say it in every frame, always in the same order; without it there is the one planet of the settings.
+    virtual void bodies(const SpaceBodies& bodies) = 0;
     // The middle of the world has moved: everything there is, lamps too, stands `by` further on. Say it once between two frames, and give the same in SceneView::shifted; then nobody sees it.
     // Whole metres keep the most digits. Only with only_patterns, since nothing else of a file can be moved; false: it cannot be done here.
     virtual bool shift(glm::vec3 by) = 0;

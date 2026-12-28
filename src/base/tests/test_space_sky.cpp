@@ -59,6 +59,19 @@ int main()
     expect(want.y > 0.02 * 4 && want.y < 0.35 * 4, "that is a sensible share of the sun's light");
     expect(glm::length(on_plate(e, -sky.to_planet)) < 1e-4 * glm::length(got), "whatever faces away gets nothing but the stars");
 
+    // The small picture that is made anew while one travels gives a plate the same light, and that of a moon beside it.
+    SpaceBodies bodies = bodies_of(sky);
+    EnvironmentData small;
+    expect(space_light_of(bodies, space_behind(sky), small) && small.size.x == kSpaceLightWide, "a small one is made");
+    const glm::dvec3 again = on_plate(small, sky.to_planet);
+    for (int c = 0; c < 3; ++c) expect(std::abs(again[c] / got[c] - 1) < 0.03, "the small picture lights as the large one does");
+    bodies.all.push_back({.to = -sky.to_planet, .half = 0.02f, .ground = Ground::Ice, .air = 0});
+    bodies.to_sun = sky.to_planet;                  // full, seen from here
+    expect(space_light_of(bodies_checked(bodies), space_behind(sky), small), "with a moon");
+    const double moon = on_plate(small, -sky.to_planet).y, full = 4 * 0.61 * (2.0 / 3) * 0.02 * 0.02;      // a white ball that is lit from here throws back two thirds of what a plate would
+    std::printf("a moon of two degrees gives %.6f, the calculation says %.6f\n", moon, full);
+    expect(std::abs(moon / full - 1) < 0.05, "a moon that is hardly wider than a texel gives as much as it has to");
+
     const auto edge = [&](float degrees_towards_sun) {      // a look at the planet, so far from its middle towards the side of the sun
         const glm::vec3 to = glm::normalize(sky.to_sun - glm::dot(sky.to_sun, sky.to_planet) * sky.to_planet);
         const float a = glm::radians(degrees_towards_sun);

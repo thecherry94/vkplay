@@ -8,7 +8,7 @@
 #include "base/night_sky.h"
 #include "base/path_scene.h"
 #include "base/scene.h"
-#include "base/space_sky.h"
+#include "base/space_live.h"
 
 #include <filesystem>
 #include <optional>
@@ -21,6 +21,10 @@ struct Surroundings {
     std::optional<NightSky> made_night;     // what `environment` was made for; nothing: not a night,
     std::optional<SpaceSky> made_space;     //   and not space,
     GpuBuffer space_eyes;                   //     of which eyes see more than what lights things
+    std::optional<SpaceBodies> bodies;      // in space: what stands there in this frame, if somebody says so anew in each (surroundings_say); else the planet of the settings
+    std::vector<SkyBody> said_before;
+    SpaceLive live;                         //     and the light of these
+    bool patient = true;                    // frames wait for it: for pictures, not for windows
     SkyColours night_colours = {};
     float brightness = 0.0f;                // log2 of its mean light
 
@@ -48,6 +52,8 @@ DaySettings day_wanted(const Surroundings& sky, const ModelSettings& settings, b
 // made: if somebody has done the processor's part of a day already.
 bool surroundings_changed(const Surroundings& sky, const ModelSettings& settings, bool rains);
 bool surroundings_make(Gpu& gpu, Surroundings& sky, const ModelSettings& settings, bool rains, DayMade made = {});
+// In space: these bodies stand there from the next frame on, in place of the one planet of the settings. Say them once a frame and always in the same order: how each has moved follows from that.
+void surroundings_say(Surroundings& sky, const SpaceBodies& bodies);
 // With a time of day, in every frame, before anybody reads the sky. Moves hour and clouds on. True: the light is not that of the frame before.
 bool surroundings_draw(Gpu& gpu, Surroundings& sky, const SceneFrame& frame, ModelSettings& settings, bool rains);
 

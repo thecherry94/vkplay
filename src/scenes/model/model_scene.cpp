@@ -135,6 +135,7 @@ public:
     bool remove(uint32_t run, Handle thing, bool now) override { return comings_.remove(run, thing, now); }
     FreeLamps& lamps() override { return free_lamps_; }
     Effects& effects() override { return effects_; }
+    void bodies(const SpaceBodies& bodies) override { surroundings_say(sky_, bodies); }
     bool shift(glm::vec3 by) override
     {
         if (!wish_.only_patterns) return log_error("a world with things that stand in its file cannot be moved"), false;
@@ -200,7 +201,7 @@ private:
     bool realtime() const { return settings_.realtime_paths(); }
     bool adding_up() const { return realtime() && settings_.add_up; }
     uint32_t fast() const { return settings_.fast_paths(fast_by_itself_, fast_built_); }
-    bool by_view_rays() const { return settings_.by_view_rays(placed_triangles_ > kMostTrianglesDrawn); }
+    bool by_view_rays() const { return settings_.by_view_rays(placed_triangles_ > kMostTrianglesDrawn || settings_.space); }
     bool in_day() const { return ::in_day(sky_, settings_); }
     bool rains() const { return ::rains(air_, settings_); }
     bool burns() const { return ::burns(air_, settings_); }
@@ -333,6 +334,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     // be fast, except where their mean is held against the reference.
     fast_by_itself_ = init.interactive;
     realtime_.patient = free_pass_.patient = air_.fog.patient = !settings_.impatient.value_or(init.interactive);
+    sky_.patient = !settings_.impatient.value_or(init.interactive);
     fast_built_ = {true, true, fast_worth_it(gpu.rays_before_ada)};   // all of it can still be made
 
     std::filesystem::path file;
@@ -408,7 +410,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
             return false;
         }
     }
-    const uint32_t places = (old_ ? 1u : 0u) | (lake_ ? 2u : 0u) | (std::ranges::any_of(data.materials, &MaterialData::stone) ? 4u : 0u);        // kinds_of_place in model.slang
+    const uint32_t places = (old_ ? 1u : 0u) | (lake_ ? 2u : 0u) | (std::ranges::any_of(data.materials, &MaterialData::stone) ? 4u : 0u) | (settings_.space ? 8u : 0u);        // kinds_of_place in model.slang
     return sky_motion_create(gpu, sky_motion_, moves()) && raster_create(gpu, table_.layout, moves(), bends(), places, raster_) && gbuffer_rays_create(gpu, table_.layout, moves(), places, gbuffer_rays_) &&
            world_rays_create(gpu, table_.layout, data.materials, world_rays_) &&
            (!travels() || moving_shadows_create(gpu, shadows_));
@@ -623,7 +625,7 @@ bool ModelScene::draw(const SceneFrame& output)
         log_error("there is no structure for rays to search");
         return false;
     }
-    if (in_day()) advance_day(output);
+    if (in_day() || sky_.bodies) advance_day(output);
 
     // From here on nothing about this frame changes any more.
     const ThisFrame now = this_frame(output, tlas);
@@ -994,7 +996,7 @@ void ModelScene::through_the_gbuffer(const ThisFrame& now)
     // book-begin: passes
     uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "gbuffer");
     if (by_view_rays()) {
-        gbuffer_rays_fill(gbuffer_rays_, frame.cmd, gbuffer_, hdr_, frame_data, scene, !sees_through_panes(now.picture));
+        gbuffer_rays_fill(gbuffer_rays_, frame.cmd, gbuffer_, hdr_, frame_data, scene, !sees_through_panes(now.picture), sky_.space_eyes.address);
         if (frame.index == 0) log_info("view rays look for the surfaces of {} objects", model_.draws.size());
     } else {
         gbuffer_begin(frame.cmd, gbuffer_, hdr_);

@@ -9,6 +9,7 @@ struct Push {
 };
 [[vk::push_constant]] ConstantBuffer<Push> push;
 
+// Bodies in the sky of space move otherwise, but there view rays fill the G-buffer (traced.slang).
 // Infinitely far away: depth 0 passes the test only where nothing was drawn.
 [shader("vertex")]
 float4 vs_main(uint id : SV_VertexID) : SV_Position
