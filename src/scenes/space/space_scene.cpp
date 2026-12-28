@@ -3,6 +3,7 @@
 #include "base/assets.h"
 #include "base/log.h"
 #include "base/platform.h"
+#include "base/space_sky.h"
 #include "game/fight.h"
 #include "game/sim/weapons.h"
 #include "scenes/model/stage.h"
@@ -112,7 +113,7 @@ void SpaceScene::begin()
     origin_ = origin;
     shown_.begin(*stage_, sounds_, fight_, origin_);
     Effects& effects = stage_->effects();
-    effects.stars = {.strength = 1.6f, .to_planet = direction_at(kPlanetAzimuth, kPlanetElevation), .planet_degrees = kPlanetDegrees};
+    effects.stars = {.strength = 1.6f, .to_planet = direction_at(kPlanetAzimuth, kPlanetElevation), .planet_degrees = kPlanetDegrees, .ring = glm::normalize(kRingAxis)};
     chase_begin(camera_, me.place, me.facing, first_person_);
     last_place_ = me.place, last_facing_ = me.facing;
     waits_ = 0, since_begin_ = 0, target_ = 0;

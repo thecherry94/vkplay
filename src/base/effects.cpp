@@ -17,7 +17,8 @@ constexpr uint32_t kDepth = 0, kFrame = 1;      // bindings in shaders/effects.s
 struct EffectsFrame {
     glm::mat4 to_screen;        // for places seen from the camera
     ViewRays view, drawn;
-    glm::vec4 stars;            // x: strength, y: cosine of the planet's edge
+    glm::vec4 stars;            // x: strength, y: cosine of the planet's edge, z: sine of half its width
+    glm::vec4 ring;
     glm::vec4 to_planet;
     VkDeviceAddress list;
     VkDeviceAddress pad;
@@ -154,7 +155,8 @@ void effects_draw(Gpu& gpu, Effects& e, VkCommandBuffer cmd, uint32_t slot, GpuT
         stored.push_back({glm::vec4(n.place - eye, n.size), glm::vec4(direction ? n.other : n.other - eye, static_cast<float>(n.look)), glm::vec4(n.light, n.hides)});
     }
     const EffectsFrame frame = {.to_screen = to_screen, .view = output, .drawn = drawn,
-                                .stars = {e.stars.strength, e.stars.planet_degrees > 0 ? std::cos(glm::radians(e.stars.planet_degrees / 2)) : 2.0f, 0, 0},
+                                .stars = {e.stars.strength, e.stars.planet_degrees > 0 ? std::cos(glm::radians(e.stars.planet_degrees / 2)) : 2.0f, std::sin(glm::radians(e.stars.planet_degrees / 2)), 0},
+                                .ring = glm::vec4(e.stars.ring, 0),
                                 .to_planet = glm::vec4(e.stars.to_planet, 0), .list = e.list[slot].address, .pad = 0};
     if (!buffer_write(gpu, e.frames[slot], &frame, sizeof(frame)) || (!stored.empty() && !buffer_write(gpu, e.list[slot], stored.data(), stored.size() * sizeof(StoredEffect)))) return;
 

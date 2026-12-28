@@ -16,7 +16,8 @@ struct StoredEffect {
 struct EffectsFrame {
     float4x4 to_screen;
     ViewRays view, drawn;
-    float4 stars;               // x: strength, y: cosine of the planet's edge
+    float4 stars;               // x: strength, y: cosine of the planet's edge, z: sine of half its width
+    float4 ring;
     float4 to_planet;
     StoredEffect* list;
     uint2 pad;
@@ -212,6 +213,10 @@ StarCorner vs_stars(uint vertex : SV_VertexID, uint number : SV_InstanceID)
     c.light = frame.stars.x * strong * colour;
     c.position = mul(frame.to_screen, float4(way * 1e6, 1));
     c.position.xy += c.at * wide * 2 / float2(frame.view.size.xy) * c.position.w;
+    // The ring lies in a plane through the middle of the planet, from 1.35 to 2.35 of its radii (space_eyes.slang).
+    const float slope = dot(way, frame.ring.xyz), until = slope != 0 ? dot(frame.to_planet.xyz, frame.ring.xyz) / (max(frame.stars.z, 1e-3) * slope) : -1;
+    const float from_middle = length(way * until - frame.to_planet.xyz / max(frame.stars.z, 1e-3));
+    if (until > 0 && from_middle > 1.36 && from_middle < 2.34) c.light *= 0.12;
     if (dot(way, frame.to_planet.xyz) > frame.stars.y || dot(way, frame.view.ahead.xyz) < 0) c.position = float4(2, 2, 0, 1);
     return c;
 }

@@ -30,7 +30,7 @@ struct Push {
 [[vk::binding(12, 1)]] [[vk::image_format("rg8")]] RWTexture2D<float2> to_rough_occlusion;
 [[vk::binding(13, 1)]] [[vk::image_format("rg16f")]] RWTexture2D<float2> to_motion;
 [[vk::binding(14, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> to_moved;
-[[vk::constant_id(0)]] const uint kinds_of_place = 0;      // as in model.slang
+[[vk::constant_id(0)]] const uint kinds_of_place = 0;      // as in model.slang, and 4: there is bare rock (stone_on)
 
 // Deliberate mistakes (--set break=N).
 static const uint kFinestTexels = 364,      // textures are read as finely as they are, however far away
@@ -124,6 +124,57 @@ Hit find_visible(ViewRays view, float3 ray)
 }
 // book-end: find-visible
 
+// book-begin: stone
+// Bare rock without a picture of its own. A rock may be two hundred metres wide or two, and no picture that is wrapped around it would be fine enough on the one and calm enough on the other. So one
+// photograph is laid on from three sides, each as far as the surface looks that way, in metres and not in shares of the rock: once with a repetition of a few metres, once of some forty. It turns
+// with the rock, and each rock has another piece of it.
+static const float STONE_FINE = 7.3, STONE_WIDE = 41.0;     // metres
+void stone_on(StoredInstance* object, uint number, Material m, inout Seen p, inout Texels t)
+{
+    const float4 r0 = object.world[0], r1 = object.world[1], r2 = object.world[2];
+    const float3x3 columns = float3x3(float3(r0.x, r1.x, r2.x), float3(r0.y, r1.y, r2.y), float3(r0.z, r1.z, r2.z));
+    const float size = max(length(columns[0]), 1e-6);
+    const float3x3 back = columns / size;               // from the world into the rock, without its size
+    const float3 place = p.from_camera + push.frame.view.camera.xyz - float3(r0.w, r1.w, r2.w);
+    const float3 own = float3((number * uint3(97, 57, 131)) & 1023) * 0.37;
+    const float3 at = mul(back, place) + own, x = mul(back, p.at_x), y = mul(back, p.at_y);
+    float3 n = normalize(mul(back, p.normal));
+    float3 share = pow(abs(n), 5);
+    share /= share.x + share.y + share.z;
+    const float finer = exp2(push.frame.jitter.z);
+
+    float3 bump = 0, colour = 0;
+    float2 rough = 0;                                   // occlusion, roughness
+    float wide_light = 0;
+    const uint pictures_of[3] = {m.textures.x, m.textures.z, m.textures.y};
+    [loop]
+    for (uint i = 0; i < 18; ++i) {                     // two scales, three sides, three pictures
+        const uint side = (i / 3) % 3, what = i % 3;
+        const bool wide = i >= 9;
+        if (share[side] < 0.02) continue;
+        const float per = 1 / (wide ? STONE_WIDE : STONE_FINE), much = share[side];
+        const float2 uv = side == 0 ? at.zy : side == 1 ? at.xz : at.xy, dx = side == 0 ? x.zy : side == 1 ? x.xz : x.xy, dy = side == 0 ? y.zy : side == 1 ? y.xz : y.xy;
+        const float4 read = pictures[NonUniformResourceIndex(pictures_of[what])].SampleGrad(uv * per, dx * per * finer, dy * per * finer);
+        if (what == 0) {
+            if (wide) wide_light += much * dot(read.rgb, 1.0 / 3);
+            else colour += much * read.rgb;
+        } else if (what == 1) {
+            const float3 b = normal_from_map(read.xy);
+            const float2 tilt = b.xy / max(b.z, 0.2) * (wide ? 1.5 : 1.0) * much;
+            bump += side == 0 ? float3(0, tilt.y, tilt.x) : side == 1 ? float3(tilt.x, 0, tilt.y) : float3(tilt.x, tilt.y, 0);
+        } else rough += much * read.rg * (wide ? 0.4 : 0.6);
+    }
+    n = normalize(n + bump);
+    p.normal = mul(n, back);                            // transposed: into the world again
+    // The photograph gives light and dark, the material its colour; a little of the photograph's own stays.
+    const float light = dot(colour, 1.0 / 3), mean = 0.135;
+    t.base = float4(lerp(float3(light), colour, 0.45) / mean * clamp(wide_light / mean, 0.45, 1.9), 1);
+    t.metal_rough = float4(1, lerp(0.72, 1, rough.y), 0, 1);
+    t.occlusion = float4(rough.x);
+    t.normal = float4(0.5, 0.5, 1, 1);
+}
+// book-end: stone
+
 // book-begin: traced
 // The view ray is as long as one step along the viewing direction. So the way to
 // the hit, counted in such rays, is what the depth buffer holds the inverse of.
@@ -171,7 +222,8 @@ GBufferTargets traced(ViewRays view, float3 ray, Hit hit, bool rained, out float
         const float2 uv_x = i == 5 ? float2(around, 0) : p.uv_x, uv_y = i == 5 ? float2(0, around) : p.uv_y;
         read[i] = pictures[NonUniformResourceIndex(numbers[i])].SampleGrad(p.uv, uv_x, uv_y);
     }
-    const Texels t = {read[0], read[1], read[2], read[3], read[4], wet ? read[5].g : 0};
+    Texels t = {read[0], read[1], read[2], read[3], read[4], wet ? read[5].g : 0};
+    if ((kinds_of_place & 4) != 0 && m.grain > 0) stone_on(object, hit.instance, m, p, t);
     const bool moves = (instance.geometry.w & (kMoves | kBends)) != 0;
     moved = moves ? float4(way_of(hit, push.scene, push.ways), 1) : float4(0);
     return visible_surface(push.frame, object, hit.instance, m, p, t, moves, moved.xyz, rained, (kinds_of_place & 1) != 0, (kinds_of_place & 2) != 0);

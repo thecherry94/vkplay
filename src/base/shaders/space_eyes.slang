@@ -89,7 +89,7 @@ float ring_dense(float r, float footprint)
     const float edge = smoothstep(1.35, 1.40, r) * smoothstep(2.35, 2.30, r);
     const float wide = noise(float3(r * 7, 3.5, 0.5)), middle = noise(float3(r * 31, 8.5, 0.5)), fine = lerp(0.5, noise(float3(r * 140, 1.5, 0.5)), saturate(1.5 - 200 * footprint));
     const float gap = smoothstep(0.0, 0.012, abs(r - 1.93) - 0.022);
-    return edge * gap * saturate(1.5 * (0.45 * wide + 0.35 * middle + 0.35 * fine) - 0.20);
+    return edge * gap * saturate(2.9 * (0.50 * wide + 0.33 * middle + 0.30 * fine) - 0.95);
 }
 // book-end: ring
 

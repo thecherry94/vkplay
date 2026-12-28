@@ -53,6 +53,7 @@ struct StarField {
     float strength = 0;                 // 0: none
     glm::vec3 to_planet = {0, -1, 0};   // hides those behind it
     float planet_degrees = 0;
+    glm::vec3 ring = {};                // axis of a ring around it, which hides them as well; 0: none
 };
 
 struct Effects {

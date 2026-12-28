@@ -66,6 +66,8 @@ MaterialData numbers_of(const cgltf_material& source)
     m.porosity = std::clamp(gltf_extra(extras, "\"porosity\"", (1.0f - m.metallic) * glm::smoothstep(0.4f, 0.8f, m.roughness)), 0.0f, 1.0f);
     m.grain = std::clamp(gltf_extra(extras, "\"grain\"", 0.0f), 0.0f, 1.0f);
     m.age = std::clamp(gltf_extra(extras, "\"age\"", 0.0f), 0.0f, 1.0f);
+    m.stone = gltf_extra(extras, "\"stone\"", 0.0f) != 0.0f;
+    if (m.stone) m.grain = 0.01f;
     m.pale = std::clamp(gltf_extra(extras, "\"pale\"", 0.0f), 0.0f, 1.0f);
     m.rust = std::clamp(gltf_extra(extras, "\"rust\"", 0.0f), 0.0f, 1.0f);
     m.sheltered = gltf_extra(extras, "\"sheltered\"", 0.0f) > 0.0f;

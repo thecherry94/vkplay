@@ -161,7 +161,7 @@ bool space_eyes_upload(Gpu& gpu, const SpaceSky& wanted, float pixel, Environmen
     const VkBufferUsageFlags usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
     const SpaceEyes eyes = {.to_sun = glm::vec4(sky.to_sun, space_sun_hidden(sky) ? 0.0f : sky.sun),
                             .to_planet = glm::vec4(sky.to_planet, std::sin(glm::radians(sky.planet_degrees / 2))),
-                            .ring = glm::vec4(glm::normalize(vec3(0.34f, 0.90f, 0.26f)), sky.ring ? 1.0f : 0.0f),
+                            .ring = glm::vec4(glm::normalize(kRingAxis), sky.ring ? 1.0f : 0.0f),
                             .size = {kNebulaTexels, 0, 0, 0}};
     std::memcpy(bytes.data(), &eyes, sizeof(eyes));
     if (!buffer_create_with_data(gpu, usage, bytes.data(), bytes.size(), out)) return false;

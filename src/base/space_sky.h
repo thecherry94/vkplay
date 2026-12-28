@@ -19,6 +19,8 @@ SpaceSky space_sky_checked(const SpaceSky& wanted);
 
 // The light that comes from direction d, of length 1.
 glm::vec3 space_light(const SpaceSky& sky, glm::vec3 d);
+// The axis of the planet's ring.
+constexpr glm::vec3 kRingAxis = {0.341f, 0.903f, 0.261f};
 // The planet stands before the sun.
 bool space_sun_hidden(const SpaceSky& sky);
 bool environment_build_space(const SpaceSky& sky, EnvironmentData& out);   // 2048 x 1024

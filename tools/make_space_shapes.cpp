@@ -138,14 +138,14 @@ std::vector<Part> heavy()
     return parts;
 }
 
-// An icosahedron whose triangles are cut in four three times: 1280.
+// An icosahedron whose triangles are cut in four five times: 20,480.
 MeshData ball()
 {
     const float g = (1 + std::sqrt(5.0f)) / 2;
     std::vector<vec3> p = {{-1, g, 0}, {1, g, 0}, {-1, -g, 0}, {1, -g, 0}, {0, -1, g}, {0, 1, g}, {0, -1, -g}, {0, 1, -g}, {g, 0, -1}, {g, 0, 1}, {-g, 0, -1}, {-g, 0, 1}};
     std::vector<uint32_t> t = {0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8, 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1};
     for (vec3& v : p) v = glm::normalize(v);
-    for (int cut = 0; cut < 3; ++cut) {
+    for (int cut = 0; cut < 5; ++cut) {
         std::map<std::pair<uint32_t, uint32_t>, uint32_t> middles;
         const auto middle = [&](uint32_t a, uint32_t b) {
             const auto [it, fresh] = middles.try_emplace({std::min(a, b), std::max(a, b)}, static_cast<uint32_t>(p.size()));
@@ -164,30 +164,47 @@ MeshData ball()
     m.indices = std::move(t);
     return m;
 }
-// Longer one way than the other, with dents and bumps. Nothing of it is farther out than 1: that is the ball by which the game knows it.
+// A body that was broken out of a larger one, and hit ever since: flat faces with worn edges, ledges, craters with rims, cracks. Nothing of it is farther out than 1: that is the ball by which the game knows it.
 MeshData rock(uint32_t number)
 {
     Rng chance(number + 1000);
     MeshData m = ball();
-    const vec3 stretch = {1, chance.in(0.62f, 0.95f), chance.in(0.62f, 0.95f)}, shift = vec3(chance.in(-50, 50), chance.in(-50, 50), chance.in(-50, 50));
-    std::vector<glm::vec4> craters;
-    for (int i = 0; i < 7; ++i) {
+    const vec3 stretch = {1, chance.in(0.60f, 0.92f), chance.in(0.60f, 0.92f)}, shift = vec3(chance.in(-50, 50), chance.in(-50, 50), chance.in(-50, 50));
+    const auto any = [&] {
         const float y = chance.in(-1, 1), a = chance.in(0, 2 * kPi), r = std::sqrt(1 - y * y);
-        craters.push_back({r * std::cos(a), y, r * std::sin(a), chance.in(0.25f, 0.6f)});
-    }
+        return vec3(r * std::cos(a), y, r * std::sin(a));
+    };
+    std::vector<glm::vec4> faces, craters;
+    for (int i = 0; i < 17; ++i) faces.push_back({any(), chance.in(0.72f, 1.05f)});
+    const int hits = 16 + static_cast<int>(chance.in(0, 14));
+    for (int i = 0; i < hits; ++i) craters.push_back({any(), 0.05f + 0.42f * std::pow(chance.unit(), 2.6f)});
+    const auto ridges = [&](vec3 p, uint32_t seed) { return 1 - std::abs(noise3(p, seed)); };
     float most = 0;
     for (Vertex& v : m.vertices) {
-        const vec3 d = v.position;
-        float high = 1 + 0.30f * noise3(d * 1.3f + shift, number) + 0.14f * noise3(d * 3.1f + shift, number + 7) + 0.06f * noise3(d * 7.3f + shift, number + 13);
-        for (const glm::vec4& c : craters) {
-            const float away = glm::length(d - vec3(c)) / c.w;
-            if (away < 1.3f) high += c.w * (away < 1 ? -0.28f * (1 - away * away) + 0.05f : 0.05f * (1.3f - away) / 0.3f);
+        const vec3 d = v.position, bent = d + 0.13f * vec3(noise3(d * 2.3f + shift, number + 50), noise3(d * 2.3f + shift, number + 51), noise3(d * 2.3f + shift, number + 52));
+        // The closest of all faces, and edges that are worn round.
+        float sum = 0;
+        for (const glm::vec4& f : faces) {
+            const float along = glm::dot(glm::normalize(bent), vec3(f));
+            if (along > 0.05f) sum += std::pow(along / f.w, 22.0f);
         }
-        v.position = d * stretch * high;
+        float high = std::pow(std::max(sum, 1e-6f), -1.0f / 22);
+        high = std::min(high, 1.5f);
+        // Ledges and lumps, coarse to fine; ridges are what is left standing between pieces that broke off.
+        const vec3 p = d * 1.0f + shift;
+        high += 0.17f * noise3(p * 1.7f, number) + 0.085f * (ridges(p * 3.4f, number + 7) - 0.7f) + 0.045f * noise3(p * 7.1f, number + 13) + 0.026f * (ridges(p * 13.0f, number + 17) - 0.7f) + 0.011f * noise3(p * 27.0f, number + 19);
+        const float crack = ridges(bent * 2.1f + shift + 9.0f, number + 23);
+        if (crack > 0.93f) high -= 0.75f * (crack - 0.93f);
+        for (const glm::vec4& c : craters) {
+            const float away = glm::length(d - vec3(c)) / c.w * (1 + 0.16f * noise3(d * 6.0f + shift, number + 29));
+            if (away < 1.6f) high += c.w * (away < 1 ? -0.26f * (1 - away * away) + 0.055f : 0.055f * std::pow((1.6f - away) / 0.6f, 2.0f));
+        }
+        v.position = d * stretch * std::max(high, 0.25f);
+        v.uv = {6 * std::atan2(d.x, d.z) / kPi, 6 * d.y};           // only what a mirror shows of it asks for these
         most = std::max(most, glm::length(v.position));
     }
     for (Vertex& v : m.vertices) v.position /= most;
-    return finish(m, 50);
+    return finish(m, 75);
 }
 
 // A ring of 1.2 km with six spokes and a hub, whose axis is Z; one flies through it.
@@ -254,7 +271,15 @@ int main(int argc, char** argv)
     file.material({.name = "hull", .color = {0.50f, 0.50f, 0.48f}, .roughness = 0.7f});
     file.material({.name = "dark", .color = {0.05f, 0.05f, 0.055f}, .roughness = 0.6f});
     file.material({.name = "canopy", .color = {0.015f, 0.018f, 0.022f}, .roughness = 0.08f});
-    file.material({.name = "rock", .color = {0.20f, 0.175f, 0.15f}, .roughness = 1});
+    // One photograph for all (Poly Haven, "Rock Face 03", CC0), three kinds of stone.
+    for (const char* name : {"rock grey", "rock dark", "rock red"}) file.stone.insert(name), file.tangents[name] = [](const Vertex&) { return glm::vec4(1, 0, 0, 1); };
+    const Material stone = {.name = "rock grey", .color = {0.185f, 0.170f, 0.155f}, .roughness = 1, .base = "rock_diff.jpg", .normal = "rock_nor_gl.jpg", .orm = "rock_arm.jpg"};
+    file.material(stone);
+    Material other = stone;
+    other.name = "rock dark", other.color = {0.075f, 0.072f, 0.072f};
+    file.material(other);
+    other.name = "rock red", other.color = {0.205f, 0.125f, 0.080f};
+    file.material(other);
     file.material({.name = "glow ours", .color = glm::vec3(0.02f), .emissive = {3, 9, 24}});
     file.material({.name = "glow theirs", .color = glm::vec3(0.02f), .emissive = {26, 8, 2}});
     file.material({.name = "window", .color = glm::vec3(0.1f), .emissive = {5, 3.8f, 2.4f}});
@@ -266,7 +291,7 @@ int main(int argc, char** argv)
     shape("fighter", fighter("paint ours", "glow ours", false), 20);
     shape("fighter_enemy", fighter("paint theirs", "glow theirs", true), 20);
     shape("heavy_enemy", heavy(), 30);
-    for (uint32_t i = 0; i < 20; ++i) shape("rock_" + std::to_string(i), {{"rock", rock(i)}}, 3);
+    for (uint32_t i = 0; i < 20; ++i) shape("rock_" + std::to_string(i), {{i % 5 == 1 || i % 5 == 3 ? "rock dark" : i % 5 == 4 ? "rock red" : "rock grey", rock(i)}}, 3);
     for (uint32_t i = 0; i < 8; ++i) shape("piece_" + std::to_string(i), {part(i % 2 ? "dark" : "steel", piece(i))}, 5);
     shape("missile", {part("steel", pipe(0.18f, -1.4f, 1.2f, {0, 0})), part("paint theirs", pipe(0.18f, -1.9f, -1.4f, {0, 0}, 1)), part("glow theirs", pipe(0.15f, 1.2f, 1.25f, {0, 0}))}, 3);
     shape("station", station(), 1300);

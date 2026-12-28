@@ -1,0 +1,4 @@
+# Where this comes from
+
+- `shapes.gltf`, `shapes.bin`: written by `make_space_shapes <this folder>` (`tools/make_space_shapes.cpp`), our own.
+- `textures/rock_diff.jpg`, `rock_nor_gl.jpg`, `rock_arm.jpg`: "Rock Face 03" from [Poly Haven](https://polyhaven.com/a/rock_face_03), CC0, 2048 x 2048, unchanged (fetched on 2026-12-28).

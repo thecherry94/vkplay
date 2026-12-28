@@ -89,6 +89,7 @@ void ModelFile::material(const Material& m)
         if (m.sheltered) more += ", \"sheltered\": 1";
     }
     if (soft.contains(m.name)) more += ", \"soft\": 1";
+    if (stone.contains(m.name)) more += ", \"stone\": 1";
     if (const auto old = years.find(m.name); old != years.end()) {
         more += std::format(", \"age\": {:.4g}, \"pale\": {:.4g}", old->second.age, old->second.pale);
         if (old->second.rust > 0) more += std::format(", \"rust\": {:.4g}", old->second.rust);

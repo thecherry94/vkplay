@@ -51,6 +51,8 @@ struct MaterialData {
     // guess; and the size in metres of stones that stick out of a film of water, too fine for its textures;
     // of what is not porous, the size of the largest drops on it (0: 15 mm).
     float porosity = 0.0f, grain = 0.0f;
+    // "extras": {"stone": 1}: bare rock, whose pictures are laid on from three sides instead of by texture coordinates (traced.slang). Only view rays do so; for them it is told by `grain`, so such a scene has no rain.
+    bool stone = false;
     // How used it looks, "extras": {"age": x, "pale": y, "rust": z}, each 0 to 1: dirt that sticks to it, how much of its colour the weather has
     // taken, and how readily it rusts where its paint is off (ages.h). Without a word: as new.
     float age = 0.0f, pale = 0.0f, rust = 0.0f;

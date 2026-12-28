@@ -116,6 +116,7 @@ struct ModelFile {
     // Which way a picture runs along +U (xyz) and on which side +V is (w, 1 or -1), for materials with a normal map whose pictures are laid on in a way that is known. Without it whoever reads the file
     // has to find out, triangle by triangle, and for a large part that is what everybody waits for.
     std::map<std::string, std::function<glm::vec4(const Vertex&)>> tangents;
+    std::set<std::string> stone;             // bare rock, whose pictures are laid on from three sides ("extras": {"stone": 1})
     std::set<std::string> soft;              // materials that a body goes through ("extras": {"soft": 1}): leaves, cloth that hangs
 
     void material(const Material& m);
