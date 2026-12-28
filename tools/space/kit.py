@@ -63,7 +63,7 @@ def nozzle(at, z0, z1, r0, r1, petals=16, bottom=0.55, seed=1):
         r = (r1 - 0.05) + (bottom + 0.03 - (r1 - 0.05)) * t ** 1.5
         lining += [(r + 0.028, z + 0.055), (r, z + 0.05), (r - 0.004, z)]
     lining += [(bottom + 0.03, deep - 0.05)]
-    out["inside"].append(lathe(lining, 48, (x, y, 0), "duct"))
+    out["inside"].append(lathe(lining, 40, (x, y, 0), "duct"))
     out["glow"].append(lathe([(0, deep - 0.05), (bottom + 0.035, deep - 0.05), (bottom + 0.035, deep), (0.2, deep + 0.01), (0, deep + 0.01)], 40, (x, y, 0), "glow"))
     # rings and spokes that hold the fire, and a cone in the middle
     for r, w in ((bottom * 0.86, 0.022), (bottom * 0.58, 0.022)):

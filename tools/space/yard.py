@@ -121,6 +121,7 @@ class Ship:
             rows["share"].append(np.full(k, ["centre", "both", "half", "auto"].index(p["share"])))
             rows["vertex"].append(t + many)
             many += len(v)
+            bpy.data.objects.remove(p["thing"])         # or it would lie in the light when we bake
         a = {k: np.concatenate(v) for k, v in rows.items()}
         self.names, self.vertices = names, many
         for special in ("glass", "glow", "light"):
@@ -128,7 +129,7 @@ class Ship:
         a["tile"][a["stuff"] == NUMBER["gap"]] = True
         face = np.cross(a["at"][:, 1] - a["at"][:, 0], a["at"][:, 2] - a["at"][:, 0])               # what looks down, or lies deep in a duct, needs less of the texture
         up = face[:, 1] / np.maximum(np.linalg.norm(face, axis=1), 1e-20)
-        a["weight"] = a["weight"] * np.where(up < -0.3, 0.62, np.where(up < 0.2, 0.85, 1.0)) * np.where(a["stuff"] == NUMBER["duct"], 0.5, 1.0)
+        a["weight"] = a["weight"] * np.where(up < -0.3, 0.62, np.where(up < 0.2, 0.85, 1.0)) * np.where(np.isin(a["stuff"], [NUMBER["duct"], NUMBER["dark"], NUMBER["bay"]]), 0.5, 1.0)
         a["sheet"][a["tile"] & (a["sheet"] == 0)] = 1
         log(f"built: {len(a['stuff'])} triangles on the right side and the middle")
         if cull:

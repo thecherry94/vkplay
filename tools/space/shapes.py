@@ -11,7 +11,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
-SUBSTANCES = ["paint", "metal", "dark", "heat", "gap", "rubber", "copper", "blanket", "orange", "red", "seat", "helmet", "visor", "bay", "steel", "duct", "glass", "glow", "light"]
+SUBSTANCES = ["paint", "metal", "dark", "heat", "gap", "rubber", "copper", "blanket", "orange", "red", "seat", "helmet", "visor", "bay", "steel", "duct", "glass", "glow", "light", "edge"]
 NUMBER = {name: i for i, name in enumerate(SUBSTANCES)}
 
 

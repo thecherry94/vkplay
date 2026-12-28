@@ -53,6 +53,19 @@ def open_scene(path, fill=0.35):
             edge.inputs[0].default_value = 1.5
             l.new(edge.outputs[0], mix.inputs[0]), l.new(clear.outputs[0], mix.inputs[1]), l.new(shine.outputs[0], mix.inputs[2]), l.new(mix.outputs[0], out.inputs[0])
 
+    names = [i.name for i in scene.view_settings.bl_rna.properties["view_transform"].enum_items]
+    if "AgX" not in names:                      # this Blender did not find its colours (it says so at the start) and reads sRGB pictures as if they were linear
+        for m in bpy.data.materials:
+            tree = m.node_tree
+            for link in list(tree.links) if tree else []:
+                if link.from_node.type == "TEX_IMAGE" and link.from_node.image and link.from_node.image.colorspace_settings.name != "Non-Color" and link.from_socket.name == "Color":
+                    if "orm" in link.from_node.image.name or "normal" in link.from_node.image.name:
+                        continue
+                    source, target = link.from_socket, link.to_socket
+                    curve = tree.nodes.new("ShaderNodeGamma")
+                    curve.inputs["Gamma"].default_value = 2.2
+                    tree.links.new(source, curve.inputs["Color"]), tree.links.new(curve.outputs["Color"], target)
+
     def sun(way, strength, colour, size):
         light = bpy.data.lights.new("sun", "SUN")
         light.energy, light.color, light.angle = strength, colour, math.radians(size)

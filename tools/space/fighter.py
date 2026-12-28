@@ -206,7 +206,7 @@ def fuselage(ship):
     # --- small things: grips, steps, lamps, blades that listen
     for y, q in ((0.30, -4.95), (0.16, -5.0), (0.02, -5.05)):
         ship.add(laid(kit.grip(0.20, 0.035), skin.side(y, q)), "grips", "frame", "half", tile=True)
-    for view, a, b, w, l in (("side", -0.05, -6.62, 0.035, 0.42), ("side", 0.50, -1.85, 0.035, 0.55)):
+    for view, a, b, w, l in (("side", -0.05, -6.62, 0.018, 0.42), ("side", 0.50, -1.85, 0.018, 0.50)):
         ship.add(laid(kit.lamp(w, l, 0.016), getattr(skin, view)(a, b)), "strip lamps", "frame", "half", tile=True)
     ship.add(laid(kit.antenna(0.30, 0.26), skin.bottom(0, -2.0)), "antennas", "frame", tile=True)
     ship.add(laid(kit.antenna(0.22, 0.20), skin.bottom(0, 2.4)), "antennas", "frame", tile=True)
@@ -385,23 +385,23 @@ def engine(ship):
     slant = Vector((0, 0.5, 1)).normalized()
     cut(pod, laid(prism(rectangle(6, 6), 0, 5), (Vector((2.25, 0.55, -2.62)), Vector((0, -0.50, -1.0))), (0, 1, 0)))
     duct = loft([pod_ring(q, 0.075 + 0.02 * k, 40) for k, q in enumerate((-3.4, -2.6, -1.8, -1.0, -0.3, 0.12))] if False else
-                [[(x, y, q) for x, y, _ in pod_ring(max(q, -2.75), less, 40)] for q, less in ((-3.6, 0.075), (-2.2, 0.075), (-1.4, 0.12), (-0.6, 0.18), (0.15, 0.22))], "duct")
+                [[(x, y, q) for x, y, _ in pod_ring(max(q, -2.75), less, 40)] for q, less in ((-3.6, 0.075), (-2.2, 0.075), (-1.7, 0.10), (-1.25, 0.14), (-0.95, 0.17))], "duct")
     cut(pod, duct)
-    fan = [tube(0.70, 0.04, 28, (2.29, -0.10, 0.09), "gap"), lathe([(0, -0.34), (0.05, -0.32), (0.13, -0.18), (0.17, 0.0), (0, 0.0)], 20, (2.29, -0.10, 0.08), "steel")]
+    fan = [tube(0.80, 0.04, 28, (2.27, -0.11, -0.99), "gap"), lathe([(0.56, -0.10), (0.60, -0.13), (0.80, -0.10), (0.80, 0.0), (0.56, 0.0)], 36, (2.27, -0.11, -1.0), "steel"), lathe([(0, -0.34), (0.05, -0.32), (0.13, -0.18), (0.17, 0.0), (0, 0.0)], 20, (2.27, -0.11, -1.02), "steel")]
     for k in range(22):
         a = 2 * math.pi * k / 22
-        blade_ = box((0.42, 0, 0), (0.56, 0.115, 0.012), "metal", 0, Matrix.Rotation(0.75, 3, "X"))
-        fan.append(moved(blade_, shift(2.29, -0.10, 0.04) @ Matrix.Rotation(a, 4, "Z")))
+        blade_ = box((0.36, 0, 0), (0.46, 0.105, 0.012), "metal", 0, Matrix.Rotation(0.75, 3, "X"))
+        fan.append(moved(blade_, shift(2.27, -0.11, -1.07) @ Matrix.Rotation(a, 4, "Z")))
     ship.add(fan, "fan", "frame", "half", tile=True)
-    for q, less in ((-1.75, 0.10), (-0.95, 0.15)):                      # struts across the mouth
-        ship.add(box((2.26, -0.11, q), (1.5, 0.03, 0.16), "duct", 0.012), "fan", "frame", "half", tile=True)
+    for q, less in ((-1.95, 0.10),):                      # struts across the mouth
+        ship.add(box((2.26, -0.11, q), (1.5, 0.035, 0.22), "steel", 0.012), "fan", "frame", "half", tile=True)
 
     # bared ribs in front of the nozzle, all around; three plates cover part of them again
     cut(pod, lathe([(0.86, 5.62), (1.3, 5.62), (1.3, 7.00), (0.84, 7.00)], 48, (*middle, 0), "heat"))
     for k in range(9):
         z = 5.70 + 0.145 * k
         r = 0.955 - 0.004 * k
-        ship.add(lathe([(0.84, z), (r - 0.012, z), (r, z + 0.012), (r, z + 0.045), (r - 0.012, z + 0.057), (0.84, z + 0.057)], 48, (*middle, 0), "heat"), "ribs", "frame", "half", limit=30)
+        ship.add(lathe([(0.84, z), (r - 0.012, z), (r, z + 0.012), (r, z + 0.045), (r - 0.012, z + 0.057), (0.84, z + 0.057)], 40, (*middle, 0), "heat"), "ribs", "frame", "half", limit=30)
     c = random.Random(8)
     for k in range(14):                                                 # pipes along them
         a = math.radians(-60 + 360 * k / 14 + c.uniform(-6, 6))
@@ -576,7 +576,7 @@ def fin(ship):
     cap = loft([[tuple(f.lerp(r, a) + n * w * x + up * h * y) for x, y in ((1, 0), (0.8, 0.8), (0, 1), (-0.8, 0.8), (-1, 0), (-0.7, -0.7), (0.7, -0.7))] for a, w, h in ((-0.12, 0.01, 0.01), (0.0, 0.05, 0.05), (0.3, 0.085, 0.09), (0.85, 0.08, 0.08), (1.06, 0.04, 0.04))], "dark")
     ship.add(cap, "fin cap", "frame", "both", limit=50)
     ship.add(moved(kit.ball((0, 0, 0), (0.035, 0.035, 0.07), "light", 12, 8), Matrix.Translation(f.lerp(r, 1.07))), "tail lamp", "frame", "half", tile=True, limit=60)
-    ship.add(moved(box((0, 0, 0), (0.03, 0.045, 0.55), "light", 0.004), Matrix.Translation(f.lerp(r, 0.42) - up * 0.42 + n * 0.075)), "strip lamps", "frame", "half", tile=True)
+    ship.add(moved(box((0, 0, 0), (0.03, 0.022, 0.55), "light", 0.004), Matrix.Translation(f.lerp(r, 0.42) - up * 0.42 + n * 0.075)), "strip lamps", "frame", "half", tile=True)
     foot = loft([[tuple(Vector((1.52, 0.25, 0)) + n * w * a + up * b + Vector((0, 0, q))) for a, b in ((-1, 0.0), (-0.6, h), (0.6, h), (1, 0.0), (1, -0.2), (-1, -0.2))] for q, w, h in ((2.45, 0.06, 0.20), (2.9, 0.20, 0.36), (4.5, 0.26, 0.42), (6.6, 0.24, 0.38), (7.25, 0.10, 0.22))])
     ship.add(foot, "foot", "frame", "both", limit=30)
     for q in (3.4, 4.2, 5.0, 5.8):

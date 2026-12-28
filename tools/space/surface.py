@@ -41,13 +41,13 @@ def hang_together(keys):
     return groups(t[1:][same], t[:-1][same], len(keys))
 
 
-def charts(ship, size, log):
+def charts(ship, size, log, smallest=0.006):
     a = ship.a
     a["uv"] = np.zeros((len(a["stuff"]), 3, 2))
     a["plate"], a["island"] = np.zeros(len(a["stuff"]), int), np.zeros(len(a["stuff"]), int)
     face = np.linalg.norm(np.cross(a["at"][:, 1] - a["at"][:, 0], a["at"][:, 2] - a["at"][:, 0]), axis=1) / 2
     ship.dense = {}
-    for sheet in (0, 1):
+    for sheet, again in ((0, True), (1, True), (0, False), (1, False)):          # first to find what is too small for a chart of its own
         which = (a["sheet"] == sheet) & ~a["tile"]
         thing = ship.mesh(which, "charts")
         bpy.context.view_layer.objects.active = thing
@@ -68,6 +68,19 @@ def charts(ship, size, log):
         key = np.column_stack((vertex.reshape(-1), np.round(uv.reshape(-1, 2) * 20000).astype(int)))
         key = np.unique(key, axis=0, return_inverse=True)[1].reshape(k, 3)
         island = hang_together(key)
+        corner = uv.reshape(-1, 2)
+        low, high = np.full((island.max() + 1, 2), 1e9), np.full((island.max() + 1, 2), -1e9)
+        np.minimum.at(low, np.repeat(island, 3), corner), np.maximum.at(high, np.repeat(island, 3), corner)
+        whole = np.bincount(island, face[which])
+        scale = np.sqrt(whole / np.maximum(np.bincount(island, np.abs(np.cross(uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0])) / 2), 1e-12))
+        small = (whole < smallest) | (whole / np.maximum((high - low).max(axis=1) * scale, 1e-6) < 0.028)          # splinters, and walls as thin as a finger
+        if again and small.any():
+            gone = np.flatnonzero(which)[small[island]]
+            a["tile"][gone] = True
+            a["stuff"][gone] = np.where(a["stuff"][gone] == NUMBER["paint"], NUMBER["edge"], a["stuff"][gone])
+            a["sheet"][gone] = 1
+            bpy.data.objects.remove(thing)
+            continue
         a["island"][which] = island + 1 + 100000 * sheet
         a["plate"][which] = hang_together(vertex) + 1 + 100000 * sheet
         # every island at its true size, times how much it matters
@@ -146,9 +159,15 @@ def bake(ship, size, samples, log):
         bevel.samples, bevel.inputs["Radius"].default_value = 8, 0.013
         l.new(bevel.outputs[0], plain.inputs["Normal"])
         light, three = t.new("ShaderNodeEmission"), t.new("ShaderNodeCombineColor")
-        for i, (away, inside) in enumerate(((1.5, False), (0.05, True), (0.12, False))):
+        # an edge: where the surface, rounded with 3 cm, looks elsewhere than it does
+        soft, sharp, lean, less = t.new("ShaderNodeBevel"), t.new("ShaderNodeNewGeometry"), t.new("ShaderNodeVectorMath"), t.new("ShaderNodeMath")
+        soft.samples, soft.inputs["Radius"].default_value = 8, 0.030
+        lean.operation, less.operation = "DOT_PRODUCT", "SUBTRACT"
+        less.inputs[0].default_value = 1
+        l.new(soft.outputs[0], lean.inputs[0]), l.new(sharp.outputs["Normal"], lean.inputs[1]), l.new(lean.outputs["Value"], less.inputs[1]), l.new(less.outputs[0], three.inputs[1])
+        for i, away in ((0, 1.5), (2, 0.12)):
             open_ = t.new("ShaderNodeAmbientOcclusion")
-            open_.samples, open_.inside, open_.only_local = 4, inside, inside
+            open_.samples = 4
             open_.inputs["Distance"].default_value = away
             l.new(open_.outputs["AO"], three.inputs[i])
         l.new(three.outputs[0], light.inputs["Color"])
@@ -195,7 +214,9 @@ def noise(p, seed=0):
 
 def rough_noise(p, seed=0, octaves=4):
     total, weight = 0, 0
+    turn = np.array(((0.36, 0.48, -0.8), (-0.8, 0.6, 0.0), (0.48, 0.64, 0.6)), np.float32)      # each octave turned, or its grid shows
     for o in range(octaves):
+        p = p @ turn
         total = total + noise(p * 2.03**o, seed + o) * 0.55**o
         weight += 0.55**o
     return total / weight
@@ -466,7 +487,8 @@ def rivets(t, which, inset=0.040, pitch=0.13, r=0.0085):
     return np.where(which, 1 - step(r * 0.7, r * 1.25, d), 0).astype(np.float32)
 
 
-PLAIN = {   # colour (linear), roughness, metal: what a stuff is where nothing happened to it
+PLAIN = {
+    "edge": ((0.30, 0.29, 0.27), 0.45, 0.7),   # colour (linear), roughness, metal: what a stuff is where nothing happened to it
     "metal": ((0.46, 0.45, 0.43), 0.36, 1.0), "dark": ((0.030, 0.031, 0.034), 0.56, 0.0), "heat": ((0.30, 0.255, 0.22), 0.40, 1.0), "gap": ((0.012, 0.012, 0.012), 0.85, 0.0), "rubber": ((0.018, 0.018, 0.019), 0.72, 0.0),
     "copper": ((0.52, 0.27, 0.14), 0.38, 1.0), "blanket": ((0.44, 0.36, 0.20), 0.42, 0.0), "orange": ((0.52, 0.13, 0.015), 0.5, 0.0), "red": ((0.36, 0.02, 0.012), 0.45, 0.0), "seat": ((0.050, 0.055, 0.042), 0.85, 0.0),
     "helmet": ((0.62, 0.62, 0.60), 0.28, 0.0), "visor": ((0.030, 0.018, 0.006), 0.08, 0.0), "bay": ((0.050, 0.052, 0.050), 0.62, 0.5), "steel": ((0.27, 0.275, 0.28), 0.40, 1.0), "duct": ((0.12, 0.112, 0.105), 0.55, 0.85),
@@ -495,8 +517,14 @@ def srgb(x):
 
 
 def save(folder, name, picture, levels, how="grid"):
-    """8 bits a channel, but with fewer different values, so that the file stays small. The first row of a file is the top of the sheet."""
+    """8 bits a channel, but with fewer different values, so that the file stays small: at most `levels` a channel, or so many colours in a table. The first row of a file is the top of the sheet."""
     p = np.clip(picture[::-1], 0, 1)
+    if how == "table":
+        whole = Image.fromarray(np.round(p * 255).astype(np.uint8))
+        some = whole.resize((512, 512), Image.NEAREST).quantize(levels, Image.Quantize.MEDIANCUT)
+        image = whole.quantize(palette=some, dither=Image.Dither.NONE)
+        image.save(os.path.join(folder, name), optimize=True)
+        return os.path.getsize(os.path.join(folder, name))
     if how == "normal":                                                 # 128 means straight up, exactly
         k = (levels - 1) // 2
         q = np.clip(np.round((p * 2 - 1) * k) * (127 // k) + 128, 0, 255)

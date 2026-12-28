@@ -29,14 +29,16 @@ def drawings():
         body.area("top", "blue", [(s * 1.35, 4.10), (s * 3.4, 4.10), (s * 3.4, 5.15), (s * 1.35, 5.15)])          # collars around the engines
         body.area("top", "blue", [(s * 1.4, -2.9), (s * 3.3, -2.9), (s * 3.3, -1.45), (s * 1.4, -1.45)])
         body.area("top", "orange", [(s * 1.4, -1.45), (s * 3.3, -1.45), (s * 3.3, -1.36), (s * 1.4, -1.36)])
-        body.area("top", "graphite", [(s * 0.0, 6.15), (s * 1.2, 6.15), (s * 1.2, 8.3), (s * 0.0, 8.3)])
+        body.area("top", "graphite", [(s * 0.0, 6.15), (s * 1.2, 6.15), (s * 1.2, 7.35), (s * 0.0, 7.35)])
+        body.area("top", "bare", [(s * 0.0, 7.35), (s * 1.2, 7.35), (s * 1.2, 8.3), (s * 0.0, 8.3)])
         body.area("top", "graphite", [(s * 1.88, -0.62), (s * 2.78, -0.62), (s * 2.78, 1.22), (s * 1.88, 1.22)], 0)
     for view in ("right", "left"):
         body.area(view, "graphite", [(-9.8, -1), (-8.30, -1), (-8.30, 1), (-9.8, 1)])
         body.area(view, "blue", [(-8.3, -0.12), (-6.35, 0.02), (-2.62, 0.18), (-2.62, 1.2), (-1.35, 1.2), (-1.35, -0.14), (-2.4, -0.14), (-6.35, -0.24), (-8.3, -0.31)])
         body.area(view, "orange", [(-1.35, -1.2), (-1.23, -1.2), (-1.23, 1.5), (-1.35, 1.5)])
         body.area(view, "blue", [(-3.0, -1.2), (-1.45, -1.2), (-1.45, 1.0), (-3.0, 1.0)], 0)
-        body.area(view, "graphite", [(6.15, -1.2), (8.6, -1.2), (8.6, 1.4), (6.15, 1.4)])
+        body.area(view, "graphite", [(6.15, -1.2), (7.35, -1.2), (7.35, 1.4), (6.15, 1.4)])
+        body.area(view, "bare", [(7.35, -1.2), (8.6, -1.2), (8.6, 1.4), (7.35, 1.4)])
         # words
         body.text(view, "light", "31", (-5.62, -0.13), 0.20, 0)
         body.text(view, "ink", "TERN", (-4.32, -0.33), 0.17, 0, slant=0.2)
@@ -144,7 +146,8 @@ BURNT = [((0.40, 0.10, -7.55), 0.34, 0.9), ((0.42, -0.42, -7.45), 0.34, 0.9), ((
 def painted(t, baked, names, log):
     """All pixels of a sheet: colour, roughness, metal, how open, normal."""
     normal, shape = t.of(baked[0]) * 2 - 1, t.of(baked[1])
-    wide, edge, near = shape[:, 0], np.clip(1 - shape[:, 1], 0, 1), shape[:, 2]
+    wide, edge, near = shape[:, 0], np.clip(shape[:, 1] * 3.2, 0, 1), shape[:, 2]
+    log("edges: " + " ".join(f"{x:.3f}" for x in np.quantile(shape[:, 1], (0.1, 0.3, 0.5, 0.7, 0.8, 0.9, 0.95, 0.99))) + "; near: " + " ".join(f"{x:.2f}" for x in np.quantile(near, (0.05, 0.1, 0.3, 0.5, 0.9))))
     p, n = t.at, t.normal
     many = len(p)
     n1, n2, n3 = rough_noise(p * 2.2, 1, 4), rough_noise(p * 11, 5, 3), rough_noise(p * 34, 9, 2)
@@ -170,13 +173,13 @@ def painted(t, baked, names, log):
     tone2 = t.share_per_plate(5, t.island)
     colour = np.tile(np.array(WHITE, np.float32), (many, 1))
     colour = mix(colour, GREY, grey)
-    colour = mix(colour, GREY, ((other > 0.86) & (grey == 0)).astype(np.float32) * 0.55)
+    colour = mix(colour, GREY, ((other > 0.84) & (grey == 0)).astype(np.float32) * 0.80)
     blue = np.array(BLUE, np.float32) * (0.85 + 0.35 * tone)[:, None]
-    faded = step(0.40, 0.78, n1) * 0.40
+    faded = step(0.35, 0.85, n1) * 0.34
     colour = mix(colour, mix(blue, (0.145, 0.20, 0.27), faded), layer["blue"])
     colour = mix(colour, GRAPHITE, layer["graphite"])
     colour = mix(colour, ORANGE, layer["orange"])
-    colour *= (0.86 + 0.20 * tone + 0.08 * tone2)[:, None]
+    colour *= (0.78 + 0.30 * tone + 0.06 * tone2)[:, None]
     swapped = paint & (other < 0.035) & (layer["graphite"] < 0.5) & (layer["blue"] < 0.5)
     colour[swapped] = np.array((0.215, 0.205, 0.13), np.float32)        # a plate from the store, never painted
     letters = lambda k: np.clip(layer[k] * (0.55 + 0.9 * step(0.30, 0.5, n2)), 0, 1)
@@ -187,7 +190,7 @@ def painted(t, baked, names, log):
     metal = np.zeros(many, np.float32)
     # --- worn through: at edges, in front, where boots and tools were
     front = np.clip(-n[:, 2] - 0.25, 0, 1)
-    want = edge * 1.10 + front * 0.30 + (n1 - 0.5) * 0.75 + (n2 - 0.5) * 0.85 + (n3 - 0.5) * 0.35 + 0.16 * step(0.05, 0.0, t.edge) - 0.62
+    want = edge * 1.25 + front * 0.22 + (n1 - 0.5) * 0.55 + (n2 - 0.5) * 0.75 + (n3 - 0.5) * 0.25 + 0.18 * step(0.05, 0.0, t.edge) - 0.80
     want += layer["scratch"] * 0.42 * step(0.42, 0.6, n1) + layer["strike"] * 0.9
     through = np.maximum(step(0.02, 0.10, want), step(0.5, 1, layer["bare"]) * 0.0)
     rim = step(-0.10, 0.0, want)
@@ -197,6 +200,8 @@ def painted(t, baked, names, log):
     colour = mix(colour, np.array(BARE) * 0.9, bare)
     rough = rough + (0.34 + 0.22 * (n2 - 0.3) - rough) * bare
     metal = metal + bare
+    tail = t.is_part("fuselage", "spine") * step(7.1, 8.1, p[:, 2]) * bare
+    colour = mix(colour, (0.30, 0.20, 0.13), tail * (0.35 + 0.5 * flow))
     # --- what is not painted
     for name, (c, r, m) in PLAIN.items():
         which = t.is_stuff(name)
@@ -223,10 +228,10 @@ def painted(t, baked, names, log):
     # --- dirt: in corners, behind joints, in patches
     hidden = step(0.25, 0.95, 1 - near) * 0.75 + step(0.35, 1.0, 1 - wide) * 0.30
     close = step(0.030, 0.0, t.edge) * step(0.35, 0.7, n1) * 0.55 * paint
-    patches = step(0.52, 0.80, n1) * step(0.35, 0.65, flow) * 0.45
+    patches = step(0.50, 0.80, n1) * step(0.35, 0.65, flow) * 0.26
     under = np.clip(-n[:, 1], 0, 1) * 0.10
-    dirt = np.clip(0.06 + hidden + close + patches + under + layer["streak"] * (0.35 + 0.55 * n1), 0, 0.92) * np.where(t.is_stuff("visor", "helmet"), 0.15, 1.0)
-    dirt = dirt * (0.62 + 0.6 * n3)
+    dirt = np.clip(0.03 + hidden + close + patches + under + layer["streak"] * (0.35 + 0.55 * n1), 0, 0.92) * np.where(t.is_stuff("visor", "helmet"), 0.15, 1.0)
+    dirt = dirt * (0.70 + 0.6 * n2)
     colour = mix(colour, DIRT, np.clip(dirt, 0, 0.9))
     rough = rough + 0.26 * dirt
     metal = metal * (1 - 0.75 * np.clip(dirt * 1.2, 0, 1))
@@ -265,7 +270,7 @@ def lights_picture(size=256):
     from PIL import ImageDraw
     image = Image.new("RGB", (size, size), 0)
     pen, c = ImageDraw.Draw(image), size // 4
-    flat = {(0, 0): (255, 18, 10), (1, 0): (20, 255, 70), (2, 0): (255, 240, 215), (3, 0): (130, 220, 190), (0, 1): (255, 120, 20)}
+    flat = {(0, 0): (255, 18, 10), (1, 0): (20, 255, 70), (2, 0): (255, 240, 215), (3, 0): (105, 150, 130), (0, 1): (255, 120, 20)}
     for (i, j), colour in flat.items():
         pen.rectangle((i * c, j * c, i * c + c - 1, j * c + c - 1), fill=colour)
     amber, cyan, dim = (255, 150, 40), (90, 220, 255), (40, 70, 80)
@@ -342,6 +347,7 @@ def finish(ship, out, size, log):
     split_lamps(ship)
     surface.charts(ship, size, log)
     baked = surface.bake(ship, size, 16, log)
+    np.savez(os.path.join(out, "..", "baked.npz"), a=baked[0][1].astype(np.float16), b=baked[1][1].astype(np.float16)) if os.environ.get("KEEP") else None
     paints = drawings()
     log("drawn")
     files, total = [], 0
@@ -357,7 +363,7 @@ def finish(ship, out, size, log):
             k = c.shape[0]
             base[:k], normal[:k] = surface.srgb(c), (0.5, 0.5, 1)
             orm[:k] = np.stack((np.ones_like(r), r, m), -1)
-        for kind, picture, levels, how in (("base", base, 40, "grid"), ("orm", orm, (9, 22, 8), "grid"), ("normal", normal, 63, "normal")):
+        for kind, picture, levels, how in (("base", base, 224, "table"), ("orm", orm, 200, "table"), ("normal", normal, 63, "normal")):
             files.append(f"{name}_{kind}.png")
             bytes_ = surface.save(out, files[-1], picture, levels, how)
             total += bytes_
