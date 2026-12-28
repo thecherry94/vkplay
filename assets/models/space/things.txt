@@ -5,3 +5,4 @@ place fighter/fighter.gltf 0 0 0
 place skua/skua.gltf 0 0 0
 place marabou/marabou.gltf 0 0 0
 place wrecks.gltf 0 0 0
+place mine.gltf 0 0 0

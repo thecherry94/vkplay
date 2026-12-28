@@ -24,7 +24,7 @@ std::string hull_read(std::span<const uint8_t> bytes, HullShape& out)
     const auto within = [](float x, float least, float most) { return x >= least && x <= most; };       // false for a NaN
     for (int k = 0; k < 3; ++k)
         if (s.cells[k] < 2 || s.cells[k] > 256 || !within(s.low[k], -1000, 1000)) return "a box that no ship has";
-    if (!within(s.cell, 0.01f, 10) || !within(s.step, 0.0001f, 1) || balls < 1 || balls > kMostHullBalls) return "cells or balls that no ship has";
+    if (!within(s.cell, 0.01f, 10) || !within(s.step, 0.0001f, 1) || balls > kMostHullBalls) return "cells or balls that no ship has";
     for (size_t i = 0; i < balls; ++i) {
         HullBall b;
         head >> b.place.x >> b.place.y >> b.place.z >> b.radius;
@@ -32,6 +32,8 @@ std::string hull_read(std::span<const uint8_t> bytes, HullShape& out)
         s.balls.push_back(b);
         s.reach = std::max(s.reach, glm::length(b.place) + b.radius);
     }
+    const glm::vec3 high = s.low + glm::vec3(s.cells - 1) * s.cell;
+    if (balls == 0) s.reach = glm::length(glm::max(glm::abs(s.low), glm::abs(high)));
     if (head >> word) return "more in front of the cells than belongs there";
     const size_t begin = end + kEnd.size(), many = static_cast<size_t>(s.cells.x) * static_cast<size_t>(s.cells.y) * static_cast<size_t>(s.cells.z);
     if (bytes.size() - begin != many) return "too many cells, or too few";
@@ -41,15 +43,20 @@ std::string hull_read(std::span<const uint8_t> bytes, HullShape& out)
     return {};
 }
 
+std::string hull_load(const std::filesystem::path& file, HullShape& out)
+{
+    std::vector<uint8_t> bytes;
+    return read_file(file, bytes) ? hull_read(bytes, out) : "it cannot be read";
+}
+
 std::string hulls_load(const std::filesystem::path& folder, Hulls& out)
 {
     Hulls all;
     constexpr const char* kFiles[] = {"fighter.hull", "heavy.hull", "light.hull"};      // by ShipKind
     for (size_t i = 0; i < all.of.size(); ++i) {
-        std::vector<uint8_t> bytes;
         auto shape = std::make_shared<HullShape>();
-        if (!read_file(folder / kFiles[i], bytes)) return std::string(kFiles[i]) + " cannot be read";
-        if (const std::string wrong = hull_read(bytes, *shape); !wrong.empty()) return std::string(kFiles[i]) + ": " + wrong;
+        if (const std::string wrong = hull_load(folder / kFiles[i], *shape); !wrong.empty()) return std::string(kFiles[i]) + ": " + wrong;
+        if (shape->balls.empty()) return std::string(kFiles[i]) + ": a ship without balls touches nothing";
         all.of[i] = std::move(shape);
     }
     out = std::move(all);

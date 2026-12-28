@@ -1,23 +1,29 @@
-// The space station as the rules know it: a shape that answers how far it is to its surface. Balls would not do: one flies through its ring and into its bay.
+// A space station as the rules know it: a shape that answers how far it is to its surface. Balls would not do: one flies through its ring and into its bay.
 //
-// Its numbers are those of tools/space/station.py, which builds what one sees; tools/check_station.cpp compares both. What is thinner than
-// two metres, such as an antenna, is not in it.
+// Without a `shape` it is Kestrel. Its numbers are those of tools/space/station.py, which builds what one sees; tools/check_station.cpp compares both. What is thinner than
+// two metres, such as an antenna, is not in it. With one it is whatever has been measured, such as the mine, and rests.
 #pragma once
+
+#include "game/sim/hull.h"
 
 #include <glm/glm.hpp>
 
 #include <cstdint>
+#include <memory>
 
 struct Station {
     glm::dvec3 place = {};
     glm::dmat3 stands = glm::dmat3(1);        // its own axes in the world; it turns around the third, and its bay is open towards that
     glm::dvec2 turned = {1, 0};               // cosine and sine of how far it has turned
+    std::shared_ptr<const HullShape> shape;
 };
 // At the rim one weighs as much as on Earth: 575 metres from the middle that takes 48 seconds for a turn.
 constexpr uint64_t kStationSteps = 5772;      // of the world, for a turn
-constexpr double kStationReach = 850;         // m: nothing of it is farther from its middle
+constexpr double kStationReach = 850;         // m: nothing of Kestrel is farther from its middle
 
-Station station_at(const glm::dvec3& place, const glm::dvec3& looks);
+Station station_at(const glm::dvec3& place, const glm::dvec3& looks, std::shared_ptr<const HullShape> shape = nullptr);
+// As it stands in that step of the world.
+void station_turns(Station& station, uint64_t step);
 // Cosine and sine, the same on every computer: libraries differ in the last digit.
 glm::dvec2 station_turned(uint64_t step);
 

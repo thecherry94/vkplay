@@ -82,6 +82,7 @@ private:
     std::future<RockGrid> coming_;      // what stands at a place that one will soon see
     std::optional<size_t> coming_which_;
     bool arena_ = false, patient_ = true, approach_ = false;
+    int begin_at_ = 0;
     std::string says_;
     Handle drive_sound_;
     float says_for_ = 0;
@@ -137,15 +138,17 @@ void SpaceScene::begin()
     const uint64_t seed = static_cast<uint64_t>(seed_) + 7919 * rounds_++;
     if (coming_.valid()) coming_.wait();
     coming_ = {};
-    if (arena_ || visit_ > 0) {         // three waves in the field beside the station
+    const bool mine = visit_ > 4;
+    if (arena_ || (visit_ > 0 && !mine)) {         // three waves in the field beside the station
         const System system = journey_.system;
         journey_.drive = {}, journey_.wingman = 0, journey_.here = 0;
         fight_ = fight_begin(seed, tuning_, bot_, system.places[0].place - kStation);
     } else {
-        Journey fresh = journey_begin(seed, journey_.system, tuning_, false);
+        const size_t at = std::min(mine ? size_t{1} : static_cast<size_t>(begin_at_), journey_.system.places.size() - 1);
+        Journey fresh = journey_begin(seed, journey_.system, tuning_, false, at);
         journey_.fight = std::move(fresh.fight), journey_.drive = {}, journey_.wingman = fresh.wingman, journey_.here = {};
-        journey_.drive.goal = 1;
-        journey_at(journey_, 0, place_things(journey_.system, 0, seed));
+        journey_.drive.goal = at == 0 ? 1 : 0;
+        journey_at(journey_, at, place_things(journey_.system, at, seed));
     }
     says_for_ = 0;
     sound_stop(sounds_, drive_sound_);
@@ -153,6 +156,13 @@ void SpaceScene::begin()
         const Ship me = *world_find(fight_.world, fight_.player);
         const auto put = [&](ShipKind kind, const dvec3& at, double turned) { world_add(fight_.world, tuning_, kind, kTheirs, me.place + me.facing * at, me.facing * glm::angleAxis(glm::radians(turned), dvec3(0, 1, 0))); };
         put(ShipKind::Light, {17, 7, -22}, -35), put(ShipKind::Light, {4, 12, -58}, 150), put(ShipKind::Heavy, {-32, 9, -55}, 215);
+    } else if (mine && fight_.grid.station) {      // 5 before the mine's pit, 6 in it, 7 at its pier
+        constexpr dvec3 kFrom[] = {{330, -230, 820}, {95, -120, 345}, {250, 640, 420}}, kTo[] = {{0, 20, 260}, {-20, 40, 190}, {0, 520, 230}};
+        const Station& s = *fight_.grid.station;
+        const auto which = static_cast<size_t>(std::min(visit_, 7) - 5);
+        Ship& ship = *world_find(fight_.world, fight_.player);
+        ship.place = s.place + s.stands * kFrom[which], ship.speed = dvec3(0);
+        ship.facing = glm::quatLookAt(glm::normalize(s.stands * (kTo[which] - kFrom[which])), s.stands[1]);
     } else if (visit_ > 0) {            // beside the station instead of where the fight begins: 1 before its bay, 2 at its ring, 3 in the bay
         const dvec3 looks = glm::normalize(kStationLooks), side = glm::normalize(glm::cross(dvec3(0, 1, 0), looks)), middle = fight_.middle + kStation;
         Ship& ship = *std::ranges::find(fight_.world.ships, fight_.player, &Ship::id);
@@ -182,6 +192,7 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "first_person") return first_person_ = on, true;
     if (name == "again") return again_ = on, true;
     if (name == "arena") return arena_ = on, true;
+    if (name == "begin_at") return begin_at_ = static_cast<int>(std::clamp(value, 0.0f, 100.0f)), true;
     if (name == "approach") return approach_ = on, true;
     if (name == "visit") return visit_ = static_cast<int>(value), true;
     if (name == "bursts") return bursts_ = std::max(value, 0.0f), true;
@@ -220,7 +231,7 @@ void SpaceScene::choose_target(const Controls& controls, const Ship* me)
 // What stands at a place is worked out by another thread while one is still far away.
 void SpaceScene::things_come_and_go()
 {
-    if (arena_ || visit_ > 0) return;
+    if (arena_ || (visit_ > 0 && visit_ < 5)) return;
     const std::optional<size_t> wants = journey_wants(journey_);
     if (wants == journey_.here) return;
     if (journey_.here) shown_.goes(*stage_), journey_at(journey_, {}, {});
@@ -462,5 +473,5 @@ std::unique_ptr<Scene> make_space_scene() { return std::make_unique<SpaceScene>(
 std::string space_settings_help()
 {
     return "  bot            0 or 1: somebody else flies the player's ship\n  seed           which rocks and whose luck\n  first_person   0 or 1: from the nose\n  hud            0 or 1\n  again          1: another round begins, with other rocks\n  bursts         seconds from one explosion before the ship to the next; 0: none\n"
-           "  arena          1: three waves of enemies beside the station; 0: under way in the system\n  approach       1: somebody else flies to the next place, with the fast drive\n  visit          1 to 4: the arena, but before the bay, at the ring, in the bay, or before three raiders without pilots\n  loud           0 to 1; 0 from the start: no sound at all\n  and all of the scene 'model'\n";
+           "  arena          1: three waves of enemies beside the station; 0: under way in the system\n  begin_at       beside which place of system.txt one begins, 0: the first\n  approach       1: somebody else flies to the next place, with the fast drive\n  visit          1 to 4: the arena, but before the bay, at the ring, in the bay, or before three raiders without pilots; 5 to 7: at the mine, before its pit, in it, at its pier\n  loud           0 to 1; 0 from the start: no sound at all\n  and all of the scene 'model'\n";
 }

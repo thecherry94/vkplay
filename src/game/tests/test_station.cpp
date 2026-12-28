@@ -2,6 +2,7 @@
 #include "check.h"
 #include "game/fight.h"
 #include "game/sim/station.h"
+#include "game/sim/system.h"
 
 #include <cmath>
 #include <vector>
@@ -123,6 +124,54 @@ void shots_and_waves()
     CHECK(fight.grid.station && glm::length(fight.grid.station->turned - station_turned(239)) < 1e-12, "it does not turn");
 }
 
+// The mine: measured from its file, not written down. Its rock is solid, one gets into its pit, and nothing about it moves.
+void mine()
+{
+    System system;
+    const std::string wrong = system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", system);
+    CHECK(wrong.empty() && system.places[1].shape && !system.places[0].shape, "the mine has a shape, and Kestrel its own numbers: %s", wrong.c_str());
+    if (!system.places[1].shape) return;
+    Station s = station_at({1e9, 0, 0}, {0, 0, 1}, system.places[1].shape);
+    station_turns(s, 1443);
+    CHECK(s.turned == glm::dvec2(1, 0) && station_speed(s, {1e9 + 500, 0, 0}) == glm::dvec3(0), "it rests");
+    const auto far_from = [&](double x, double y, double z) { return station_distance(s, {1e9 + x, y, z}); };
+    CHECK(far_from(0, 0, 0) < -50 && far_from(0, 0, -300) < -40, "the rock is solid: %f", far_from(0, 0, 0));
+    CHECK(far_from(60, -60, 330) > 15, "there is no room in the pit: %f", far_from(60, -60, 330));
+    CHECK(far_from(3000, 0, 0) > 2000 && far_from(3000, 0, 0) < 3000, "far away: %f", far_from(3000, 0, 0));
+    int touched = 0;
+    uint64_t chance = 5;
+    for (int i = 0; i < 3000; ++i) {
+        const glm::dvec3 from = s.place + chance_ball(chance) * 1500.0, to = glm::normalize(s.place + chance_ball(chance) * 500.0 - from);
+        if (station_distance(s, from) < 3) continue;
+        const double t = ray_to_station(s, from, to, 3000, 2.5);
+        if (t >= 3000) continue;
+        ++touched;
+        const double left = station_distance(s, from + to * t) - 2.5;
+        CHECK(std::abs(left) < 0.3, "a ray stops %f m before it", left);
+        for (double way = 0; way < t; way += 7) CHECK(station_distance(s, from + to * way) > 2, "a ray has gone through something at %f of %f", way, t);
+    }
+    CHECK(touched > 1000, "only %d rays have met it", touched);
+    for (const glm::dvec3 from : {glm::dvec3(40, -900, 60), glm::dvec3(60, -60, 900), glm::dvec3(-900, 100, -80)}) {
+        const glm::dvec3 speed = glm::normalize(glm::dvec3(60, -60, 0) - from) * 180.0;
+        RockGrid grid;
+        grid.station = s;
+        World world;
+        const uint32_t id = world_add(world, g_tuning, ShipKind::Fighter, 0, s.place + from, glm::quatLookAt(glm::normalize(speed), glm::dvec3(0.1, 1, 0))).id;
+        world_find(world, id)->speed = speed, world_find(world, id)->throttle = 1;
+        std::vector<Event> events;
+        int hits = 0;
+        double deep = -1e300;
+        for (int i = 0; i < 120 * 8 && world_find(world, id); ++i) {
+            events.clear();
+            const Command command = {id, {}};
+            world_step(world, grid, g_tuning, {&command, 1}, events);
+            for (const Event& e : events) hits += e.what == Event::What::HitRock;
+            if (const Ship* ship = world_find(world, id)) deep = std::max(deep, deepest(s, *ship));
+        }
+        CHECK(hits > 0 && deep < 0.05, "from %.0f %.0f %.0f: %d hits, %f m inside the mine", from.x, from.y, from.z, hits, deep);
+    }
+}
+
 // Whole fights in the middle of it, where no fight begins: nobody may end up in a wall, and pilots have to see it.
 void fights()
 {
@@ -172,6 +221,7 @@ int main()
     shape();
     ships();
     shots_and_waves();
+    mine();
     fights();
     return all_checked("station");
 }

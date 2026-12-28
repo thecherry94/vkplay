@@ -44,7 +44,8 @@ void damaged()
     refused("sun S", "star S", 1), refused("sun S radius=700000\n", "", 1), refused("planet P", "sun P", 2), refused("moon M", "moon P", 3), refused("moon M", "moon M/..", 3);
     refused("of=S", "of=X", 2), refused("of=S ", "", 2), refused("at=150000000,0,0", "at=150000000,0", 2), refused("at=150000000,0,0", "at=nan,0,0", 2), refused("at=150000000,0,0", "at=0,0,0", 2), refused("at=150000000,0,0", "at=1e300,0,0", 2);
     refused("radius=6400", "radius=-1", 2), refused("radius=6400", "radius=6400km", 2), refused("radius=6400", "", 2), refused("ground=seas", "ground=cheese", 2), refused("ring=1", "ring", 2), refused("ring=1", "rings=1", 2);
-    refused("at=0,9000,0", "at=0,7000,0", 4), refused("file=a", "", 4), refused("file=a", "file=../a", 4);
+    refused("at=0,9000,0", "at=0,7000,0", 4), refused("file=a", "", 4), refused("file=a", "file=../a", 4), refused("file=a", "file=a looks=0,0,0", 4), refused("file=a", "file=a looks=0,1,0", 4), refused("of=S", "looks=1,0,0 of=S", 2);
+    CHECK(system_read(kSmall.substr(0, kSmall.size() - 1) + " looks=0,0,-0.5", s).empty() && s.places[0].looks == glm::dvec3(0, 0, -1) && !s.places[0].shape, "where it looks");
     System none;
     CHECK(!system_read("", none).empty() && !system_read("sun S radius=700000", none).empty(), "nowhere to begin");
     std::string many = "sun S radius=700000\n";

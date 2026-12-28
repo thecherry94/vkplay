@@ -1,5 +1,5 @@
-// The real shape of a kind of ship, for whatever hits it: how far any place is from its hull. Measured from the ship's own file by tools/space/hulls.py, so that one
-// hits what one sees. Everything here is in the ship's own frame: x to the right, y up, the nose along -z.
+// The real shape of a kind of ship, or of a place such as a mine, for whatever hits it: how far any place is from its hull. Measured from its own file by tools/space/hulls.py, so that
+// one hits what one sees. Everything here is in the ship's own frame: x to the right, y up, the nose along -z.
 //
 //     hulls_load(assets / "game/hulls", tuning.hulls);                          // without them a ship is three balls in a row, and its shield is one large ball
 //     const double free = way_to_hull(shape, from, way, kShieldAbove, normal);  // the share of `way` after which it touches the shield, 2: never
@@ -28,8 +28,8 @@ struct HullShape {
     glm::vec3 low = {};                  // the middle of the first cell
     float step = 1;                      // the metres that 1 of the stored numbers means
     std::vector<int8_t> far;             // the distances, negative inside; 127: that much or more. x first, then y, then z
-    std::vector<HullBall> balls;         // that fill it: what touches rocks and others
-    float reach = 0;                     // metres from the middle to the farthest point of any ball
+    std::vector<HullBall> balls;         // that fill a ship: what touches rocks and others. A place has none
+    float reach = 0;                     // metres from the middle to the farthest point of any ball; without balls, to the farthest corner
 };
 
 // One for each kind of ship. The same ones as long as nobody loads others.
@@ -40,6 +40,7 @@ struct Hulls {
 
 // From the bytes of such a file, which comes from outside: nothing in it is believed. Returns what is wrong, or nothing; then `out` is whole.
 std::string hull_read(std::span<const uint8_t> bytes, HullShape& out);
+std::string hull_load(const std::filesystem::path& file, HullShape& out);
 // fighter.hull, heavy.hull and light.hull of a folder. What is wrong is returned; `out` changes only if all is well.
 std::string hulls_load(const std::filesystem::path& folder, Hulls& out);
 

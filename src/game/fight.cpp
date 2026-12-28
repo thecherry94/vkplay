@@ -280,7 +280,7 @@ void fight_joins(Fight& fight, uint32_t ship, float skill, uint32_t beside)
 
 void fight_step(Fight& fight, const ShipInput& player, std::vector<Event>& events)
 {
-    if (fight.grid.station) fight.grid.station->turned = station_turned(fight.world.step);
+    if (fight.grid.station) station_turns(*fight.grid.station, fight.world.step);
     if (fight.state == Fight::State::Runs && !fight.peace) {
         const bool alone = std::none_of(fight.world.ships.begin(), fight.world.ships.end(), [](const Ship& s) { return s.side == kTheirs; });
         if (alone && fight.wave == kWaves) fight.state = Fight::State::Won;

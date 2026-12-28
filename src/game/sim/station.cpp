@@ -164,10 +164,15 @@ double own_distance(const dvec3& p)
 
 }   // namespace
 
-Station station_at(const glm::dvec3& place, const glm::dvec3& looks)
+Station station_at(const glm::dvec3& place, const glm::dvec3& looks, std::shared_ptr<const HullShape> shape)
 {
     const dvec3 z = glm::normalize(looks), x = glm::normalize(glm::cross(dvec3(0, 1, 0), z));
-    return {.place = place, .stands = glm::dmat3(x, glm::cross(z, x), z)};
+    return {.place = place, .stands = glm::dmat3(x, glm::cross(z, x), z), .shape = std::move(shape)};
+}
+
+void station_turns(Station& station, uint64_t step)
+{
+    if (!station.shape) station.turned = station_turned(step);
 }
 
 glm::dvec2 station_turned(uint64_t step)
@@ -176,10 +181,20 @@ glm::dvec2 station_turned(uint64_t step)
     return cos_sin(a > kPi ? a - 2 * kPi : a);
 }
 
-double station_distance(const Station& station, const glm::dvec3& at) { return own_distance(own_place(station, at)); }
+double station_distance(const Station& station, const glm::dvec3& at)
+{
+    const dvec3 own = own_place(station, at);
+    return station.shape ? hull_distance(*station.shape, own) : own_distance(own);
+}
 
 glm::dvec3 station_normal(const Station& station, const glm::dvec3& at)
 {
+    if (station.shape) {
+        dvec3 slope;
+        hull_distance(*station.shape, own_place(station, at), slope);
+        const double steep = glm::length(slope);
+        return steep > 1e-9 ? station.stands * (slope / steep) : station.stands[2];
+    }
     constexpr double kStepAside = 1e-3;
     dvec3 n = {};
     for (int i = 0; i < 3; ++i) {
@@ -193,6 +208,7 @@ glm::dvec3 station_normal(const Station& station, const glm::dvec3& at)
 
 glm::dvec3 station_speed(const Station& station, const glm::dvec3& at)
 {
+    if (station.shape) return dvec3(0);
     return glm::cross(station.stands[2], at - station.place) * (2 * kPi * 120 / static_cast<double>(kStationSteps));
 }
 
@@ -202,16 +218,17 @@ double ray_to_station(const Station& station, const glm::dvec3& from, const glm:
     // Most rays come nowhere near it.
     const dvec3 off = station.place - from;
     const double nearest = std::clamp(glm::dot(off, direction), 0.0, length);
-    if (glm::length(off - direction * nearest) > kStationReach + radius) return length;
+    if (glm::length(off - direction * nearest) > (station.shape ? static_cast<double>(station.shape->reach) : kStationReach) + radius) return length;
 
-    // Nothing is closer than the distance says, so one may go that far, look again, and so on.
+    // Nothing is closer than the distance says, so one may go that far, look again, and so on. Between measured cells it says a little too much here and there.
+    const double trusted = station.shape ? 0.7 : 1;
     constexpr double kTouches = 1e-3;
     double t = 0;
     for (int looks = 0; looks < 2000 && t < length; ++looks) {
         const dvec3 at = from + direction * t;
         const double free = station_distance(station, at) - radius;
         if (free < kTouches && glm::dot(station_normal(station, at), direction) < 0) return t;
-        t += std::max(free, 0.02);
+        t += std::max(free * trusted, 0.02);
     }
     return std::min(t, length);
 }

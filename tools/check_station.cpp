@@ -1,6 +1,6 @@
 // Is the station of the rules (src/game/sim/station.cpp) the one that is seen? Sends rays by chance at both.
 //
-//     check_station <station.gltf> [rays=200000] [catch=moved]
+//     check_station <station.gltf> [rays=200000] [catch=moved] [hull=<file>]       hull: a place that has been measured, such as the mine
 //
 // Says how far apart the two surfaces are. `catch=moved` shifts what is seen by ten metres: that must be noticed.
 #include "base/model_data.h"
@@ -20,17 +20,22 @@ int main(int argc, char** argv)
 {
     int rays = 200000;
     double moved = 0;
+    std::shared_ptr<HullShape> shape;
     for (int i = 2; i < argc; ++i) {
         const std::string word = argv[i];
         if (word.starts_with("rays=")) rays = std::clamp(std::atoi(argv[i] + 5), 1, 10'000'000);
         else if (word == "catch=moved") moved = 10;
+        else if (word.starts_with("hull=")) {
+            shape = std::make_shared<HullShape>();
+            if (const std::string wrong = hull_load(word.substr(5), *shape); !wrong.empty()) return std::printf("%s: %s\n", word.c_str() + 5, wrong.c_str()), 1;
+        }
         else argc = 0;
     }
     ModelData model;
     if (argc < 2) return std::printf("check_station <station.gltf> [rays=200000] [catch=moved]\n"), 2;
     if (!model_load(argv[1], model)) return 1;
     const RayScene scene = ray_scene_build(model);
-    const Station rules = station_at({}, {0, 0, 1});
+    const Station rules = station_at({}, {0, 0, 1}, shape);
 
     // Where one flies: a ray begins outside of both. What a ship of 2.5 m would run into without seeing it, and what it sees and flies through.
     // `through`: seen, and felt only so much farther on. `block`: felt before it is seen, as with a lattice, whose beams leave no room for a ship.
@@ -69,7 +74,7 @@ int main(int argc, char** argv)
     std::sort(most.rbegin(), most.rend());
     for (size_t i = 0; i < std::min<size_t>(most.size(), 12); ++i)
         std::printf("  %4.1f %% are flown into by more than 3 m, %d m from the axis and %d m along it\n", 100.0 * most[i].first / std::max(both, 1), 25 * most[i].second.first, 25 * most[i].second.second);
-    const bool right = share(through, 0.99) < 5 && share(through, 0.998) < 12 && share(block, 0.5) < 1.5 && share(block, 0.9) < 9.5 && only_felt < 0.12 * hits && only_seen < 0.015 * hits;
+    const bool right = share(through, 0.99) < 5 && share(through, 0.998) < 12 && share(block, 0.5) < 1.5 && share(block, 0.9) < 9.5 && only_felt < 0.12 * hits && only_seen < (shape ? 0.02 : 0.015) * hits;       // what has been measured in cells of 8 metres misses a few thin masts
     std::printf(right ? "both are the same station\n" : "WRONG: they are not the same\n");
     return right ? 0 : 1;
 }

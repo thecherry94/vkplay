@@ -1,5 +1,5 @@
 # The fight in space: the rules are src/game, the renderer is the scene "model" through its stage.h.
-target_sources(vkplay_scenes PRIVATE space_scene.cpp fight_shown.cpp hud.cpp shield_spot.cpp steering.cpp)
+target_sources(vkplay_scenes PRIVATE space_scene.cpp fight_shown.cpp hud.cpp mine_shown.cpp shield_spot.cpp steering.cpp)
 target_link_libraries(vkplay_scenes PUBLIC vkplay_game)
 
 add_executable(test_space test_space.cpp)
@@ -10,6 +10,8 @@ add_test(NAME space_steering_and_marks COMMAND test_space)
 # The fight itself, without a window: a pilot flies the player's ship. A second round begins while the first one runs, then a look from the nose; nothing may be left over or refused.
 vkplay_run_test(space_gpu_rounds CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set arena=1 --set bot=1 --size 640x360 --set upscaler=1 --frames 110 --set again=1@40 --set first_person=1@70 --set bursts=0.5
     --screenshot ${TEST_OUT}/space_rounds.png)
+# The mine and what goes on there.
+vkplay_run_test(space_gpu_mine CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set begin_at=1 --size 640x360 --set upscaler=1 --frames 60 --screenshot ${TEST_OUT}/space_mine.png)
 # Twice the same fight is the same picture: nothing depends on how long a frame took.
 foreach(name one two)
     vkplay_run_test(space_gpu_${name} CODE 0 ARGS --scene space --set arena=1 --set bot=1 --size 640x360 --set upscaler=1 --frames 400 --screenshot ${TEST_OUT}/space_${name}.png)
@@ -17,4 +19,4 @@ endforeach()
 add_test(NAME space_gpu_same COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/space_one.png ${TEST_OUT}/space_two.png)
 set_tests_properties(space_gpu_one space_gpu_two PROPERTIES FIXTURES_SETUP space_twice)
 set_tests_properties(space_gpu_same PROPERTIES FIXTURES_REQUIRED space_twice)
-set_tests_properties(space_gpu_rounds space_gpu_one space_gpu_two PROPERTIES TIMEOUT 300)
+set_tests_properties(space_gpu_rounds space_gpu_mine space_gpu_one space_gpu_two PROPERTIES TIMEOUT 300)

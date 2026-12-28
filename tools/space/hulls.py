@@ -1,6 +1,6 @@
 """How far any place is from a ship's hull, for the rules of the game: hits, shields, and what touches rocks. No Blender, only numpy.
   python3 tools/space/hulls.py assets [--check]
-reads the ships in <assets>/models/space and writes <assets>/game/hulls/<kind>.hull; --check only compares.
+reads the ships in <assets>/models/space and writes <assets>/game/hulls/<kind>.hull, and what one can fly around and into, <assets>/game/places/<file>.hull; --check only compares.
 
 A file: `hull 1`, a line with the number of cells along x, y, z, a line with their size and the lowest corner in metres, a line with the metres that 1 of the
 stored numbers means, the number of balls, a line for each (x y z radius), then `cells`, and one signed byte for each cell, x first, then y, then z:
@@ -17,14 +17,15 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from wrecks import read
 
 SHIPS = {"fighter": ("fighter", 0.4), "light": ("skua", 0.4), "heavy": ("marabou", 0.8)}     # by the kind that tuning.txt knows: whose shape, metres of a cell
+PLACES = {"mine": ("mine.gltf", 8.0)}                       # by `file=` in system.txt. Lattices count as solid: no ship fits between their beams. No balls: nobody asks what a place touches
 FINER, AROUND, MOST_BALLS = 3, 12, 32                       # small cells in a large one while we measure; large cells around the ship: beyond them distances are only guessed, and shield and `width` together are 3.7 m; balls
 
 
-def points_of(folder, name, apart):
-    """Points all over the ship's surface."""
-    with open(os.path.join(folder, name, f"{name}.gltf")) as f:
+def points_of(path, apart):
+    """Points all over the surface of the first mesh in that file."""
+    with open(path) as f:
         file = json.load(f)
-    with open(os.path.join(folder, name, f"{name}.bin"), "rb") as f:
+    with open(path.replace(".gltf", ".bin"), "rb") as f:
         data = f.read()
     at = []
     for p in file["meshes"][0]["primitives"]:
@@ -40,7 +41,7 @@ def points_of(folder, name, apart):
 
 def nearest(marked, most):
     """For each cell how far it is from the nearest marked one, in cells, and the number of that one. One axis after the other: along a line it is enough to know the nearest one of each cell of that line. Beyond `most` nobody asks."""
-    best, who = np.where(marked, 0.0, 1e12), np.where(marked, np.arange(marked.size).reshape(marked.shape), 0)
+    best, who = np.where(marked, 0, 1e12).astype(np.float32), np.where(marked, np.arange(marked.size, dtype=np.int32).reshape(marked.shape), 0).astype(np.int32)      # whole numbers, so 32 bits are exact
     for axis in range(3):
         n = marked.shape[axis]
         old, old_who = np.moveaxis(best, axis, 0), np.moveaxis(who, axis, 0)
@@ -51,13 +52,13 @@ def nearest(marked, most):
                 new[to] = np.where(closer, old[of] + step * step, new[to])
                 new_who[to] = np.where(closer, old_who[of], new_who[to])
         best, who = np.moveaxis(new, 0, axis), np.moveaxis(new_who, 0, axis)
-    return np.sqrt(best), who
+    return np.sqrt(best.astype(float)), who
 
 
 def poured_in(free):
-    """What can be reached from one side of the box through free cells."""
-    reached = np.zeros(free.shape, bool)
-    reached[0] = free[0]
+    """What can be reached from the sides of the box through free cells."""
+    reached = free.copy()
+    reached[1:-1, 1:-1, 1:-1] = False
     while True:
         more = reached.copy()
         for axis in range(3):
@@ -72,20 +73,20 @@ def poured_in(free):
 
 
 # book-begin: measured
-def measured(at, cell):
+def measured(at, cell, finer, around, most):
     """The signed distances in large cells, and where these are. Our ships are skins with slits and holes in them. So whatever pours in from outside keeps a hand's breadth away from every
     surface, which closes the holes; what lies within that breadth of it is outside as well, and all the rest is inside."""
-    h, breadth = cell / FINER, cell * 0.9
-    low = np.floor(at.min(axis=0) / cell - AROUND) * cell
-    fine = (np.round((np.ceil(at.max(axis=0) / cell + AROUND) * cell - low) / cell).astype(int) + 1) * FINER
+    h, breadth = cell / finer, cell * 0.9
+    low = np.floor(at.min(axis=0) / cell - around) * cell
+    fine = (np.round((np.ceil(at.max(axis=0) / cell + around) * cell - low) / cell).astype(int) + 1) * finer
     flat = np.ravel_multi_index(np.floor((at - low) / h).astype(int).T, fine)
     count = np.bincount(flat, minlength=fine.prod()).astype(float)
     middle = np.stack([np.bincount(flat, at[:, k], fine.prod()) for k in range(3)], 1) / np.maximum(count, 1)[:, None]
     wall = (count > 0).reshape(fine)
-    away, who = nearest(wall, int(13 * FINER))
+    away, who = nearest(wall, most)
     close, _ = nearest(poured_in(away * h > breadth), int(breadth / h) + 3)
     inside = close * h > breadth + 0.5 * h
-    some = tuple(slice(FINER // 2, None, FINER) for _ in range(3))
+    some = tuple(slice(finer // 2, None, finer) for _ in range(3))
     grid = np.stack(np.meshgrid(*[low[k] + (np.arange(fine[k]) + 0.5) * h for k in range(3)], indexing="ij"), -1)[some]
     far = np.where(away[some] < 1e5, np.linalg.norm(grid - middle[who[some]], axis=-1), 1e3)
     return np.where(inside[some], -far, far), grid
@@ -112,12 +113,15 @@ def balls_in(far, grid, unit):
     return out, 1 - left.mean()
 
 
-def build(folder, name, cell):
-    at = points_of(folder, name, cell / FINER / 2)
-    far, grid = measured(np.concatenate((at, at * (-1, 1, 1))), cell)        # alike on both sides, or a ship would be easier to hit from one of them
+def build(path, cell, ship):
+    name, finer = os.path.basename(path), FINER if ship else 2
+    at = points_of(path, cell / finer / 2)
+    if ship:
+        at = np.concatenate((at, at * (-1, 1, 1)))
+    far, grid = measured(at, cell, finer, AROUND if ship else 2, 13 * finer if ship else 14)        # 14 small cells are 56 m, and no more than 51 can be stored      # alike on both sides, or a ship would be easier to hit from one of them
     unit = cell / 0.4
-    balls, share = balls_in(far, grid, unit)
-    step = 0.04 * unit
+    balls, share = balls_in(far, grid, unit) if ship else ([], 0)
+    step = (0.04 if ship else 0.02) * unit
     stored = np.clip(np.round(far / step), -127, 127).astype(np.int8)
     head = [f"hull 1", " ".join(str(n) for n in far.shape), " ".join(f"{x:.6g}" for x in (cell, *grid[0, 0, 0])), f"{step:.6g}", str(len(balls))]
     head += [" ".join(f"{x:.4g}" for x in b) for b in balls] + ["cells"]
@@ -131,17 +135,18 @@ def one(job):
 
 if __name__ == "__main__":
     assets, wrong = sys.argv[1], 0
-    os.makedirs(os.path.join(assets, "game", "hulls"), exist_ok=True)
+    models, game = os.path.join(assets, "models", "space"), os.path.join(assets, "game")
+    jobs = {os.path.join(game, "places", f"{file}.hull"): (os.path.join(models, model), cell, False) for file, (model, cell) in PLACES.items()}
+    jobs.update({os.path.join(game, "hulls", f"{kind}.hull"): (os.path.join(models, name, f"{name}.gltf"), cell, True) for kind, (name, cell) in SHIPS.items()})
     with ProcessPoolExecutor(3) as pool:
-        files = pool.map(one, [(os.path.join(assets, "models", "space"), name, cell) for name, cell in SHIPS.values()])
-        for kind, data in zip(SHIPS, files):
-            path = os.path.join(assets, "game", "hulls", f"{kind}.hull")
+        for path, data in zip(jobs, pool.map(one, jobs.values())):
             if "--check" not in sys.argv:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
                 with open(path, "wb") as f:
                     f.write(data)
                 continue
             with open(path, "rb") as f:
                 if f.read() != data:
-                    print(f"{path}: the ship has changed, run tools/space/hulls.py")
+                    print(f"{path}: what it was measured from has changed, run tools/space/hulls.py")
                     wrong = 1
     sys.exit(wrong)

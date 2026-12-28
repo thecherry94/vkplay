@@ -73,7 +73,8 @@
 - [ ] `Stage::arrives(file)`, `Stage::leaves(...)`; rocks scattered on another thread; at most 600 things a frame. Test: there and back five times, the card's memory is what it was after the first; no frame above 16 ms. Commit.
 
 ### Task 10: The mine
-- [ ] `tools/space/mine.py` with the station's kit; `check_station`'s way of asking whether one hits what one sees. Pictures looked at. Commit.
+Done 2026-12-28: `mine.py`, `girders.py`, measured by `hulls.py` into `assets/game/places/mine.hull`; barges, gas, drill in `mine_shown.*`; 4.1 ms before the pit, 4.6 in it at 2560x1440. Owed: barges are only to be looked at.
+- [x] `tools/space/mine.py` with the station's kit; `check_station`'s way of asking whether one hits what one sees. Pictures looked at. Commit.
 
 ### Task 11: How it feels
 - [ ] Loading, the jump, stretched stars, the glow on the hull, a wider angle, letting go; sounds; the goal's mark with distance and seconds; the key J. Film, limits, chapter "Faster than light, by hand". Then **Philipp flies: is it fun, even when nothing happens?**

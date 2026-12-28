@@ -1,9 +1,10 @@
 """What large things in space are built from: boxes, tubes, beams, lattices, plates, goods, shuttles, freighters, letters; and the file they end in. Surfaces have coordinates in metres for the
-hull of panels.py. Whoever builds with it imports everything, calls `seed` first, and `write` last (station.py, mine.py). Needs numpy.
+hull of panels.py. Whoever builds with it imports everything, calls `seed` first, and `write` last (station.py, mine.py), which with --check on the command line only compares. Needs numpy.
 """
 import json
 import math
 import pathlib
+import sys
 
 import numpy as np
 
@@ -414,6 +415,10 @@ def write(to, name, objects, pictures, called="station ", small=False):
             "meshes": [{"name": n, "primitives": p} for n, p in meshes.items()], "materials": [{"name": called + n, **materials[n]} for n in names],
             "textures": [{"source": i, "sampler": 0} for i in range(len(pictures))], "samplers": [{}], "images": [{"uri": n} for n in pictures],
             "buffers": [{"uri": f"{name}.bin", "byteLength": len(data)}], "bufferViews": views, "accessors": accessors}
-    (to / f"{name}.bin").write_bytes(data)
-    (to / f"{name}.gltf").write_text(json.dumps(gltf, indent=1) + "\n")
+    files = {f"{name}.bin": bytes(data), f"{name}.gltf": (json.dumps(gltf, indent=1) + "\n").encode()}
+    if "--check" in sys.argv:                                   # is it what is committed?
+        wrong = [n for n, all_ in files.items() if (to / n).read_bytes() != all_]
+        sys.exit(f"{wrong}: tools/space/{name}.py would write something else now" if wrong else 0)
+    for n, all_ in files.items():
+        (to / n).write_bytes(all_)
     print(f"{triangles} triangles, {len(names)} materials, {len(data) / 1e6:.1f} MB")

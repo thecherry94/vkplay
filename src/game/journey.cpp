@@ -34,13 +34,15 @@ RockGrid place_things(const System& system, size_t place, uint64_t seed)
         rock.size = static_cast<float>(3 / (1 - 0.96 * chance_share(chance)));
         rock.place = p.place + chance_ball(chance) * glm::dvec3(6000, 900, 6000);
         rock.shape = static_cast<uint32_t>(chance_next(chance) >> 32);
-        if (glm::distance(rock.place, p.place) < 900 + static_cast<double>(rock.size)) continue;
+        if (glm::distance(rock.place, p.place) < 1150 + static_cast<double>(rock.size)) continue;
         const glm::dvec3 any = chance_ball(chance);
         rock.turned = glm::normalize(glm::quat(static_cast<float>(chance_share(chance)) + 0.01f, glm::vec3(any)));
         if (std::ranges::any_of(rocks, [&](const Rock& o) { return glm::distance(o.place, rock.place) < static_cast<double>(o.size + rock.size) + kRockGap; })) continue;
         rocks.push_back(rock);
     }
-    return RockGrid(std::move(rocks));
+    RockGrid grid(std::move(rocks));
+    if (p.shape) grid.station = station_at(p.place, p.looks, p.shape);
+    return grid;
 }
 
 Journey journey_begin(uint64_t seed, const System& system, const Tuning& tuning, bool player_is_a_pilot, size_t at)
@@ -49,7 +51,7 @@ Journey journey_begin(uint64_t seed, const System& system, const Tuning& tuning,
     j.system = system;
     const Place& p = system.places[at];
     // Outside, a little above, and looking at it.
-    const glm::dvec3 out = glm::normalize(kStationLooks), from = p.place + out * 3200.0 + glm::dvec3(0, 350, 0);
+    const glm::dvec3 out = p.shape ? p.looks : glm::normalize(kStationLooks), from = p.place + out * 3200.0 + glm::dvec3(0, 350, 0);
     j.fight = fight_in_peace(seed, tuning, player_is_a_pilot, from, glm::quatLookAt(glm::normalize(p.place - from), glm::dvec3(0, 1, 0)));
     const Ship& me = *world_find(j.fight.world, j.fight.player);
     const glm::dvec3 beside = me.place + me.facing * kBeside;

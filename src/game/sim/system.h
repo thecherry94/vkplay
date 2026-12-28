@@ -1,10 +1,13 @@
 // A star system: a sun, planets, moons, and the places one can go to. All at their real distances, in metres from the middle of the sun; nothing of it moves.
 #pragma once
 
+#include "game/sim/hull.h"
+
 #include <glm/glm.hpp>
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -23,6 +26,8 @@ struct Place {
     std::string name, file;             // file: what stands there, of assets/game/places
     size_t body = 0;                    // near which one
     glm::dvec3 place = {};
+    glm::dvec3 looks = {0, 0, 1};       // where its bay, its pit or whatever it has is open to, of length 1
+    std::shared_ptr<const HullShape> shape;     // what is solid of it, if there is <file>.hull; system_load reads it
 };
 struct System {
     std::vector<Body> bodies;           // the first is the sun
@@ -33,9 +38,10 @@ constexpr double kLowestPlace = 1e6;    // metres above a ground
 // Lines such as
 //     sun    Halden  radius=696000
 //     planet Aster   of=Halden at=1000,0,-149600000 radius=6400 ground=seas air=1 ring=1
-//     place  Kestrel of=Aster at=8000,2000,-9000 file=kestrel
+//     place  Kestrel of=Aster at=8000,2000,-9000 file=kestrel looks=0.8,0.1,0.5
 // in kilometres, `at` counted from the middle of whatever it belongs to, and comments behind a #. Returns what is wrong and in which line, or nothing; `out` changes only if all is well.
 std::string system_read(std::string_view text, System& out);
+// The same from a file, and with the shapes in the folder `places` beside it.
 std::string system_load(const std::filesystem::path& file, System& out);
 
 struct Near {

@@ -165,3 +165,4 @@
 8. [A ship out of a script](10-a-game/08-a-ship-out-of-a-script.md)
 9. [Worlds that grow](10-a-game/09-worlds-that-grow.md)
 10. [Faster than light, by hand](10-a-game/10-faster-than-light-by-hand.md)
+11. [A mine out of formulas](10-a-game/11-a-mine-out-of-formulas.md)

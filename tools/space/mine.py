@@ -17,7 +17,7 @@ R, PIT, STEP = 430.0, math.radians(43), 24.0                # metres of the rock
 X, Y, Z = np.eye(3)
 materials.update({
     "rock": {"extras": {"stone": 1}, "normalTexture": {"index": 7}, "occlusionTexture": {"index": 8}, "pbrMetallicRoughness": {"baseColorFactor": [0.120, 0.110, 0.101, 1], "metallicFactor": 0, "roughnessFactor": 1, "baseColorTexture": {"index": 9}, "metallicRoughnessTexture": {"index": 8}}},
-    "fresh rock": {"extras": {"stone": 1}, "normalTexture": {"index": 7}, "occlusionTexture": {"index": 8}, "pbrMetallicRoughness": {"baseColorFactor": [0.185, 0.128, 0.088, 1], "metallicFactor": 0, "roughnessFactor": 1, "baseColorTexture": {"index": 9}, "metallicRoughnessTexture": {"index": 8}}},
+    "fresh rock": {"extras": {"stone": 1}, "normalTexture": {"index": 7}, "occlusionTexture": {"index": 8}, "pbrMetallicRoughness": {"baseColorFactor": [0.135, 0.104, 0.082, 1], "metallicFactor": 0, "roughnessFactor": 1, "baseColorTexture": {"index": 9}, "metallicRoughnessTexture": {"index": 8}}},
     "ore": {"extras": {"stone": 1}, "normalTexture": {"index": 7}, "occlusionTexture": {"index": 8}, "pbrMetallicRoughness": {"baseColorFactor": [0.125, 0.205, 0.215, 1], "metallicFactor": 0.6, "roughnessFactor": 0.45, "baseColorTexture": {"index": 9}, "metallicRoughnessTexture": {"index": 8}}},
     "rust": {"pbrMetallicRoughness": {**hull, "baseColorFactor": [0.55, 0.27, 0.13, 1], "roughnessFactor": 1.0}, **more},
     "machine": {"pbrMetallicRoughness": {**hull, "baseColorFactor": [0.92, 0.52, 0.08, 1], "roughnessFactor": 0.95}, **more},
@@ -60,7 +60,7 @@ def bowls(d):
 
 
 # book-begin: pit
-def height(d):
+def carved(d):
     """How far the ground is from the middle in the directions d, and whether somebody has dug there."""
     lump = d * np.array([1.0, 1.25, 1.1])
     r = R * (1 + 0.17 * layers(lump * 1.3, 2, 1) + 0.075 * layers(d * 3.7, 3, 11) - 0.055 * np.abs(layers(d * 6.1, 2, 21)) + 0.012 * layers(d * 19, 3, 31))
@@ -73,12 +73,25 @@ def height(d):
     floor = R * (0.30 + 0.72 * share ** 0.85)
     slope = floor / STEP + around / (2 * math.pi)                    # the roads wind down, one terrace in each round: so there is no jump where a round closes
     part = slope - np.floor(slope)
-    terrace = STEP * (np.floor(slope) + np.clip((part - 0.62) / 0.38, 0, 1)) - STEP * around / (2 * math.pi)
-    terrace = terrace + 1.6 * layers(d * 40, 2, 41)
+    terrace = STEP * (np.floor(slope) + np.clip((part - 0.5) / 0.5, 0, 1)) - STEP * around / (2 * math.pi)
+    terrace = terrace + 1.3 * layers(d * 26, 2, 41)
     return np.minimum(terrace, r), terrace < r
 # book-end: pit
 
 
+def height(d):
+    """The same, as a mean over five metres: a wall that is steeper than triangles are large would fall into shards."""
+    r, dug = carved(d)
+    side = np.cross(np.where(np.abs(d[:, 1:2]) < 0.9, [[0, 1.0, 0]], [[1.0, 0, 0]]), d)
+    side /= np.linalg.norm(side, axis=1, keepdims=True)
+    other = np.cross(d, side)
+    for k in range(6):
+        q = d + 0.012 * (math.cos(math.pi / 3 * k) * side + math.sin(math.pi / 3 * k) * other)
+        r = r + carved(q / np.linalg.norm(q, axis=1, keepdims=True))[0]
+    return r / 7, dug
+
+
+# book-begin: finer
 def finer(v, t, limit):
     """Cuts all edges that are longer than limit(their middle); neighbours agree, so nothing gapes."""
     while True:
@@ -90,7 +103,7 @@ def finer(v, t, limit):
         middle = (a + b) / 2
         most = limit(middle / np.linalg.norm(middle, axis=1, keepdims=True))
         apart = np.linalg.norm(a - b, axis=1) * R                   # seen from the middle: a wall alone is no reason to cut for ever
-        long_ = (np.linalg.norm(a * height(a)[0][:, None] - b * height(b)[0][:, None], axis=1) > most) & (apart > 0.45 * most)
+        long_ = (np.linalg.norm(a * carved(a)[0][:, None] - b * carved(b)[0][:, None], axis=1) > most) & (apart > 0.45 * most)
         if long_.sum() < 40 and len(t) > 5000:              # a handful that is a little too long may stay
             return v, t
         number = np.full(len(ends), -1)
@@ -110,6 +123,7 @@ def finer(v, t, limit):
         q, n = t[count == 3], m[count == 3]
         out += [np.stack([q[:, 0], n[:, 0], n[:, 2]], 1), np.stack([n[:, 0], q[:, 1], n[:, 1]], 1), np.stack([n[:, 2], n[:, 1], q[:, 2]], 1), n]
         t = np.concatenate(out)
+# book-end: finer
 
 
 def rock():
@@ -119,17 +133,23 @@ def rock():
     t = np.array([(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)])
     v, t = finer(v, t, lambda d: np.where(np.arccos(np.clip(d[:, 2], -1, 1)) < PIT * 1.12, 7.0, 15.0))
     r, dug = height(v)
-    p = v * r[:, None]
-    face = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
     fresh = dug[t].sum(1) >= 2
+    ends = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
+    for turn in range(40):                                          # whatever still looks away from its neighbours is pulled to the mean of those around it
+        p = v * r[:, None]
+        face = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+        n = np.stack([np.bincount(t.reshape(-1), np.repeat(face[:, k], 3), len(p)) for k in range(3)], 1)
+        n /= np.linalg.norm(n, axis=1, keepdims=True)
+        bad = np.unique(t[((face / np.linalg.norm(face, axis=1, keepdims=True))[:, None] * n[t]).sum(2).min(1) < 0.4])
+        if len(bad) == 0:
+            break
+        around = np.bincount(ends[:, 0], r[ends[:, 1]], len(p)) / np.bincount(ends[:, 0], minlength=len(p))
+        r[bad] = around[bad]
+    print(f"the rock: {len(t)} triangles, {len(bad)} corners in shards after {turn} rounds")
     middle = p[t].mean(1)
     vein = np.abs(layers(middle / 95 + [0, 0, 3.1], 3, 61)) < 0.026    # thin sheets of ore, cut open by the pit
     for name, which in (("rock", ~fresh), ("fresh rock", fresh & ~vein), ("ore", fresh & vein)):
-        n = np.zeros_like(p)
-        for k in range(3):
-            np.add.at(n, t[:, k], face)                             # of all faces, so that the seam between old and fresh rock is not seen
-        n /= np.linalg.norm(n, axis=1, keepdims=True)
-        some, back = np.unique(t[which], return_inverse=True)
+        some, back = np.unique(t[which], return_inverse=True)       # the normals are those of all faces, so that the seam between old and fresh rock is not seen
         q, m = p[some], n[some]
         side = np.cross(np.where(np.abs(m[:, 1:2]) < 0.9, [[0, 1.0, 0]], [[1.0, 0, 0]]), m)
         side /= np.linalg.norm(side, axis=1, keepdims=True)

@@ -57,6 +57,7 @@ std::string line_read(std::string_view line, System& s)
     if ((place ? s.places.size() : s.bodies.size()) >= kMost) return "too many of them";
 
     Body b;
+    glm::dvec3 looks = {0, 0, 1};
     b.name = name, b.ground = sun ? Body::Ground::Sun : Body::Ground::Rock;
     std::string file;
     size_t of = 0;
@@ -72,6 +73,7 @@ std::string line_read(std::string_view line, System& s)
             of = static_cast<size_t>(found - s.bodies.begin()), has_of = true;
         } else if (what == "at" && !sun) good = three(value, kFarthest, b.place), has_at = true;
         else if (what == "file" && place) good = plain(value), file = value;
+        else if (what == "looks" && place) good = three(value, 1, looks) && glm::length(looks) > 0.1 && std::abs(looks.y) < 0.99 * glm::length(looks);
         else if (what == "radius" && !place) good = number(value, 1, 1e7, b.radius);
         else if (what == "seed" && !place) good = number(value, 0, 1000, b.seed);
         else if (what == "ring" && !place) good = number(value, 0, 1, b.ring);
@@ -91,7 +93,7 @@ std::string line_read(std::string_view line, System& s)
     if (place) {
         if (file.empty()) return "a place needs file=";
         if (const Near near = nearest_ground(s, b.place); near.above < kLowestPlace) return std::format("it is {:.0f} km above {}, and nothing is lower than {:.0f}", near.above / 1000, s.bodies[near.body].name, kLowestPlace / 1000);
-        s.places.push_back({b.name, file, of, b.place});
+        s.places.push_back({b.name, file, of, b.place, glm::normalize(looks), nullptr});
         return {};
     }
     if (!(b.radius > 0)) return "it needs radius=";
@@ -121,7 +123,17 @@ std::string system_load(const std::filesystem::path& file, System& out)
 {
     std::vector<uint8_t> bytes;
     if (!read_file(file, bytes)) return "it cannot be read";
-    return system_read({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, out);
+    System read;
+    if (std::string wrong = system_read({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, read); !wrong.empty()) return wrong;
+    for (Place& place : read.places) {
+        const std::filesystem::path solid = file.parent_path() / "places" / (place.file + ".hull");
+        if (std::error_code none; !std::filesystem::exists(solid, none)) continue;
+        auto shape = std::make_shared<HullShape>();
+        if (const std::string wrong = hull_load(solid, *shape); !wrong.empty()) return std::format("{}.hull: {}", place.file, wrong);
+        place.shape = std::move(shape);
+    }
+    out = std::move(read);
+    return {};
 }
 
 Near nearest_ground(const System& s, const glm::dvec3& at)

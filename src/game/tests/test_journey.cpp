@@ -61,7 +61,8 @@ void things()
 {
     const RockGrid a = place_things(g_system, 1, 1), b = place_things(g_system, 1, 1);
     CHECK(a.rocks == b.rocks && a.rocks.size() > 500, "a place is always the same: %zu rocks", a.rocks.size());
-    for (const Rock& r : a.rocks) CHECK(glm::distance(r.place, g_system.places[1].place) > 900, "room in its middle");
+    for (const Rock& r : a.rocks) CHECK(glm::distance(r.place, g_system.places[1].place) > 1150, "room in its middle");
+    CHECK(a.station && a.station->shape && a.station->place == g_system.places[1].place, "the mine stands there");
     CHECK(place_things(g_system, 0, 1).rocks.size() == 5000, "Kestrel has the field it had");
 }
 

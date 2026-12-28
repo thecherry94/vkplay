@@ -1,7 +1,9 @@
 // What a pointer says to a ship, how the camera follows, and where marks lie on the screen: all without a card.
 #include "base/camera.h"
+#include "game/sim/system.h"
 #include "scenes/space/fight_shown.h"
 #include "scenes/space/hud.h"
+#include "scenes/space/mine_shown.h"
 #include "scenes/space/steering.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -101,6 +103,34 @@ void station()
     expect(glm::distance(c.place, free) < 20, "it does not jump back");
     for (int i = 0; i < 300; ++i) chase_step(c, free, out_of_it, false, false, 0.02f, &walls);
     expect(glm::distance(c.place, free) > 34, "but gets there");
+}
+
+void mine()
+{
+    System system;
+    expect(system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", system).empty() && system.places[1].shape, "the mine's shape");
+    if (!system.places[1].shape) return;
+    const Station plain = station_at({}, {0, 0, 1}, system.places[1].shape);
+    // The numbers in mine_shown.h meet what the file has: gas burns on top of its stacks, lamps sit on the thing.
+    for (const glm::vec3& p : kGasBurns) expect(std::abs(station_distance(plain, p)) < 6, "a stack");
+    for (const glm::vec3& p : kMineBlinks) expect(std::abs(station_distance(plain, p)) < 8, "a red lamp");
+    expect(std::abs(station_distance(plain, glm::vec3(0, 0, kPitFloor))) < 25 && station_distance(plain, glm::vec3(0, 0, kPitFloor - 40)) < -10, "the ground of the pit");
+    // Barges are 42 metres long and 17 wide. None touches the mine or another one, none jumps, and all fly forwards but for the time in which they turn round.
+    const auto lowest = [](const glm::mat4& m) { return glm::vec3(m[3]); };
+    float closest = 1e9f, together = 1e9f, fastest = 0;
+    for (int i = 0; i < kHaulers; ++i)
+        for (int k = 0; k < 3000; ++k) {
+            const float part = static_cast<float>(k) / 3000;
+            const glm::mat4 now = hauler_at(i, part), next = hauler_at(i, part + 1.0f / 3000);
+            for (const glm::vec3 corner : {glm::vec3(8.4f, 3, 21), {-8.4f, 3, 21}, {8.4f, -3, -20}, {-8.4f, -3, -20}, {0, 0, 0}}) closest = std::min(closest, static_cast<float>(station_distance(plain, now * glm::vec4(corner, 1))));
+            const glm::vec3 way = lowest(next) - lowest(now);
+            fastest = std::max(fastest, glm::length(way) / (150.0f / 3000));
+            if ((part < 0.40f || part > 0.60f) && glm::length(way) > 1e-3f) expect(glm::dot(glm::normalize(way), -glm::normalize(glm::vec3(now[2]))) > 0.97f, "a barge flies sideways");
+            for (int other = i + 1; other < kHaulers; ++other)
+                together = std::min(together, glm::distance(lowest(now), lowest(hauler_at(other, glm::fract(part + static_cast<float>(other - i) / kHaulers)))));
+        }
+    std::printf("barges: %.1f m from the mine, %.0f m from each other, at most %.0f m/s\n", static_cast<double>(closest), static_cast<double>(together), static_cast<double>(fastest));
+    expect(closest > 4 && together > 60 && fastest < 250, "the barges' ways");
 }
 
 void marks()
@@ -207,6 +237,7 @@ int main()
     helping();
     following();
     station();
+    mine();
     marks();
     explosions();
     spots();
