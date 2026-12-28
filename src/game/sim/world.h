@@ -1,0 +1,87 @@
+// The world of the game, and the one function that makes it go on. It knows nothing of pictures, windows or
+// clocks: the same world and the same commands give the same next world, byte for byte.
+//
+// Places are metres from the middle of the star system, in 64 bits. At the Earth's distance from the sun two
+// neighbouring numbers are 0.03 mm apart; with 32 bits they would be 16 km apart.
+#pragma once
+
+#include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
+
+#include <cstdint>
+#include <span>
+#include <vector>
+
+struct RockGrid;
+struct Tuning;
+
+constexpr double kStep = 1.0 / 120;
+
+// book-begin: input
+struct ShipInput {                      // what a hand on the controls says; never what is to happen
+    glm::vec3 turn = {};                // -1..1: nose up, nose left, roll left
+    glm::vec3 thrust = {};              // -1..1: right, up, ahead
+    glm::vec3 aim = {0, 0, -1};         // where weapons point, seen from the ship; at most kAimCone from the nose
+    bool boost = false, assist_off = false, laser = false, gun = false, missile = false, flare = false;
+    bool operator==(const ShipInput&) const = default;
+};
+// book-end: input
+constexpr float kAimCone = 12;          // degrees
+
+// Light: flies like a fighter, but is weaker. Most enemies are of this kind.
+enum class ShipKind : uint8_t { Fighter, Heavy, Light };
+
+struct Ship {
+    uint32_t id = 0;                    // never given out twice
+    ShipKind kind = ShipKind::Fighter;
+    uint8_t side = 0;
+    glm::dvec3 place = {}, speed = {};  // m, m/s
+    glm::dvec3 rest = {};               // what did not fit into the last digit of `place`
+    glm::dquat facing = {1, 0, 0, 0};   // looks along -Z, like the camera
+    glm::vec3 spin = {};                // rad/s, in its own frame
+    float throttle = 0;                 // 0..1: the speed ahead that the assist keeps
+    float shield = 1, hull = 1, heat = 0; // shares
+    bool operator==(const Ship&) const = default;
+};
+
+// What happened in a step, for whoever draws it, plays its sounds or remembers it. Nobody writes back.
+struct Event {
+    enum class What : uint8_t {
+        Laser, GunShot, MissileAway, HitShield, HitHull, HitRock, ShieldDown, ShieldBack, Explosion, ShipGone, FlareOut
+    } what = What::Laser;
+    uint32_t ship = 0, other = 0;       // whose it is; whom it met (0: nobody)
+    glm::dvec3 from = {}, at = {};
+    glm::vec3 normal = {};
+    float strength = 0;
+    bool operator==(const Event&) const = default;
+};
+
+struct World {
+    uint64_t step = 0, chance = 1;      // chance: see chance_next. There is no other source of it
+    uint32_t next_id = 1;
+    std::vector<Ship> ships;
+    bool operator==(const World&) const = default;
+};
+
+struct Command {
+    uint32_t ship = 0;
+    ShipInput input;
+};
+
+// One step of kStep seconds. A ship without a command gets the input of somebody who lets go of everything. `events` are added to.
+void world_step(World& world, const RockGrid& rocks, const Tuning& tuning, std::span<const Command> commands, std::vector<Event>& events);
+
+// Puts a ship into it and gives it its number.
+Ship& world_add(World& world, ShipKind kind, uint8_t side, const glm::dvec3& place, const glm::dquat& facing = {1, 0, 0, 0});
+Ship* world_find(World& world, uint32_t id);              // nullptr: it is gone
+const Ship* world_find(const World& world, uint32_t id);
+
+inline glm::dvec3 nose_of(const Ship& ship) { return ship.facing * glm::dvec3(0, 0, -1); }
+
+// splitmix64: the next of 2^64 numbers, and one evenly from [0, 1) or [low, high). Not std::uniform_real_distribution,
+// whose numbers differ from one compiler to another.
+uint64_t chance_next(uint64_t& state);
+double chance_share(uint64_t& state);
+double chance_in(uint64_t& state, double low, double high);
+// Evenly from a ball of radius 1. Without sine and cosine, whose last digits differ between libraries.
+glm::dvec3 chance_ball(uint64_t& state);

@@ -1,0 +1,58 @@
+#include "game/sim/world.h"
+
+#include "game/sim/flight.h"
+#include "game/sim/tuning.h"
+
+#include <algorithm>
+#include <utility>
+
+uint64_t chance_next(uint64_t& state)
+{
+    uint64_t z = (state += 0x9e3779b97f4a7c15ull);
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+    return z ^ (z >> 31);
+}
+
+double chance_share(uint64_t& state) { return static_cast<double>(chance_next(state) >> 11) * 0x1p-53; }
+
+double chance_in(uint64_t& state, double low, double high) { return low + (high - low) * chance_share(state); }
+
+glm::dvec3 chance_ball(uint64_t& state)
+{
+    // Half of all points of a cube lie in its ball. 64 misses in a row: 1 in 10^20.
+    for (int i = 0; i < 64; ++i) {
+        const double x = chance_in(state, -1, 1), y = chance_in(state, -1, 1), z = chance_in(state, -1, 1);
+        if (x * x + y * y + z * z <= 1) return {x, y, z};
+    }
+    return {};
+}
+
+Ship& world_add(World& world, ShipKind kind, uint8_t side, const glm::dvec3& place, const glm::dquat& facing)
+{
+    Ship ship;
+    ship.id = world.next_id++;
+    ship.kind = kind;
+    ship.side = side;
+    ship.place = place;
+    ship.facing = facing;
+    return world.ships.emplace_back(ship);
+}
+
+const Ship* world_find(const World& world, uint32_t id)
+{
+    const auto found = std::find_if(world.ships.begin(), world.ships.end(), [id](const Ship& s) { return s.id == id; });
+    return id != 0 && found != world.ships.end() ? &*found : nullptr;
+}
+
+Ship* world_find(World& world, uint32_t id) { return const_cast<Ship*>(world_find(std::as_const(world), id)); }
+
+void world_step(World& world, const RockGrid&, const Tuning& tuning, std::span<const Command> commands, std::vector<Event>&)
+{
+    for (Ship& ship : world.ships) {
+        const auto said = std::find_if(commands.begin(), commands.end(), [&](const Command& c) { return c.ship == ship.id; });
+        const ShipInput input = input_cleaned(said != commands.end() ? said->input : ShipInput{});
+        flight_step(ship, input, tuning.ships[static_cast<size_t>(ship.kind)]);
+    }
+    ++world.step;
+}
