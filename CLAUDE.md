@@ -24,6 +24,8 @@ Steps 0 to 3 are done (tags `step-0-foundation`, `step-1-interactive-core`,
 `step-2-real-scenes`, `step-3-first-rays`). On top of them: the reference path
 tracer (step 4), path-traced light in real time with lamps, mirrors, fog, bloom
 and a night sky (most of step 5), and things that move (the beginning of step 6).
+**What it is for** (Philipp, 2026-12-28): a space game like Elite Dangerous, but intense and full of action; the engine stays the main thing, the game is its test. Under way: `docs/superpowers/plans/2026-12-28-first-fight.md`, on the branch `fight`, with its progress beside it.
+**Changing the computer:** `python tools/run/switch.py leave "where it stopped"` here, `... arrive <branch>` there.
 **Read `docs/superpowers/plans/2026-12-23-handoff.md` first**: it says what is
 tested, what is open and in which order to go on.
 

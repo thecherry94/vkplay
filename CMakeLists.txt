@@ -334,6 +334,8 @@ if(Python3_Interpreter_FOUND)
     # What starts all these tests, one program on the graphics card at a time.
     add_test(NAME test_runner
         COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/run/test_run.py)
+    add_test(NAME switch_computers
+        COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/run/test_switch.py)
     # Squares of 8 m and what the land is painted with give back as much light as a fine field, within three tenths in each colour. On bare earth they do not, and that must be noticed.
     if(CMAKE_BUILD_TYPE STREQUAL "Release")
         foreach(on "" "--earth")
