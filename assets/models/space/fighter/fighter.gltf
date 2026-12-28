@@ -113,20 +113,15 @@
    "name": "glass",
    "pbrMetallicRoughness": {
     "baseColorFactor": [
-     0.62,
-     0.72,
-     0.72,
+     0.012,
+     0.016,
+     0.02,
      1
     ],
     "metallicFactor": 0,
-    "roughnessFactor": 0.04
+    "roughnessFactor": 0.06
    },
-   "doubleSided": true,
-   "extensions": {
-    "KHR_materials_transmission": {
-     "transmissionFactor": 0.92
-    }
-   }
+   "doubleSided": true
   },
   {
    "name": "glow",
@@ -631,7 +626,6 @@
  ],
  "extensionsUsed": [
   "KHR_materials_emissive_strength",
-  "KHR_materials_transmission",
   "KHR_mesh_quantization"
  ],
  "extensionsRequired": [

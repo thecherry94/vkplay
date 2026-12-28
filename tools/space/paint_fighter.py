@@ -398,7 +398,7 @@ def finish(ship, out, size, log):
         return {"name": name, "pbrMetallicRoughness": {"baseColorFactor": [0.02, 0.02, 0.022, 1], "metallicFactor": 0, "roughnessFactor": 0.4}, "emissiveTexture": {"index": 6}, "emissiveFactor": tint,
                 "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": strength}}}
     materials = [sheet("hull", 0), sheet("frame", 3),
-                 {"name": "glass", "pbrMetallicRoughness": {"baseColorFactor": [0.62, 0.72, 0.72, 1], "metallicFactor": 0, "roughnessFactor": 0.04}, "doubleSided": True, "extensions": {"KHR_materials_transmission": {"transmissionFactor": 0.92}}},
+                 {"name": "glass", "pbrMetallicRoughness": {"baseColorFactor": [0.012, 0.016, 0.02, 1], "metallicFactor": 0, "roughnessFactor": 0.06}, "doubleSided": True},
                  glows("glow", 24, [0.16, 0.42, 1.0]), glows("light", 5, [1, 1, 1])]
     many, points = ship.write(out, materials, files)
     log(f"{many} triangles, {points} corners, pictures {total / 1e6:.1f} MB, the shape {os.path.getsize(os.path.join(out, ship.name + '.bin')) / 1e6:.1f} MB")

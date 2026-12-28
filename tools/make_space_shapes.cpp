@@ -257,7 +257,7 @@ int main(int argc, char** argv)
         file.object(name, parts, at(x + room / 2, 0, 0));
         x += room;
     };
-    shape("fighter", fighter("paint ours", "glow ours", false), 20);
+    shape("fighter_plain", fighter("paint ours", "glow ours", false), 20);
     shape("fighter_enemy", fighter("paint theirs", "glow theirs", true), 20);
     shape("heavy_enemy", heavy(), 30);
     for (uint32_t i = 0; i < 20; ++i) shape("rock_" + std::to_string(i), {{i % 5 == 1 || i % 5 == 3 ? "rock dark" : i % 5 == 4 ? "rock red" : "rock grey", rock(i)}}, 3);

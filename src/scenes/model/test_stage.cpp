@@ -245,7 +245,7 @@ int alike(const char* one, const char* other, int most)
 int effects(const char* model, const std::string& picture, float mistake)
 {
     Steered scene;
-    scene.stage = make_stage({.runs = {{.kind = Kind::Rests, .count = 4, .meshes = {"rock_3", "rock_4"}}, {.kind = Kind::Moves, .count = 1, .meshes = {"fighter"}}}, .only_patterns = true, .lamps = true, .effects = true});
+    scene.stage = make_stage({.runs = {{.kind = Kind::Rests, .count = 4, .meshes = {"rock_3", "rock_4"}}, {.kind = Kind::Moves, .count = 1, .meshes = {"fighter_plain"}}}, .only_patterns = true, .lamps = true, .effects = true});
     const bool jumps = picture.ends_with("-shift.png");
     Options o = options_for(model, picture);
     o.width = 1280, o.height = 720, o.frames = 8;
@@ -257,7 +257,7 @@ int effects(const char* model, const std::string& picture, float mistake)
         if (f.index == 0) {
             e.stars = {.strength = 1, .to_planet = glm::normalize(glm::vec3(std::sin(glm::radians(200.0f)) * std::cos(glm::radians(-12.0f)), std::sin(glm::radians(-12.0f)), std::cos(glm::radians(200.0f)) * std::cos(glm::radians(-12.0f)))), .planet_degrees = 60};
             s.spawn(0, s.mesh("rock_3"), placed({-30, 10, -90}, 40, 14), true);
-            s.spawn(1, s.mesh("fighter"), placed({12, -5, -40}, 200), true);
+            s.spawn(1, s.mesh("fighter_plain"), placed({12, -5, -40}, 200), true);
             effect_add(e, {.look = Look::Flash, .place = {-18, 16, -80}, .light = {30, 14, 5}, .size = 6, .grows = 20, .life = 0.5f});
             effect_add(e, {.look = Look::Smoke, .place = {30, 14, -90}, .light = {0.5f, 0.45f, 0.4f}, .size = 7, .grows = 6, .life = 3, .hides = 0.9f});
         }
