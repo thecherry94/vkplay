@@ -250,7 +250,7 @@ ShipInput pilot_fly(Pilot& p, const World& world, const RockGrid& rocks, const T
     const float soon = static_cast<float>(fast * 1.2);
     dvec3 push = {};
     if (const float free = ray_to_rock(rocks, me.place, ahead, soon, n.length / 2 + 6, &which); free < soon) {
-        const dvec3 off = me.place - rocks.rocks[which].place;
+        const dvec3 off = which == kTheStation ? normal_of(rocks, which, me.place + ahead * static_cast<double>(free)) : me.place - rocks.rocks[which].place;
         push = direction(off - ahead * glm::dot(off, ahead), square_to(ahead, 0));
         in.boost = false;
         if (static_cast<double>(free) < fast * 0.7) in.thrust.z = -1;

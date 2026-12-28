@@ -108,7 +108,7 @@ void SpaceScene::begin()
 {
     fight_ = fight_begin(static_cast<uint64_t>(seed_) + 7919 * rounds_++, tuning_, bot_);
     if (visit_ > 0) {                   // beside the station instead of where the fight begins: 1 before its bay, 2 at its ring, 3 in the bay
-        const dvec3 looks = station_looks(), side = glm::normalize(glm::cross(dvec3(0, 1, 0), looks)), middle = fight_.middle + kStation;
+        const dvec3 looks = glm::normalize(kStationLooks), side = glm::normalize(glm::cross(dvec3(0, 1, 0), looks)), middle = fight_.middle + kStation;
         Ship& ship = *std::ranges::find(fight_.world.ships, fight_.player, &Ship::id);
         ship.place = visit_ == 1 ? middle + 1500.0 * looks + 300.0 * side + dvec3(0, 160, 0) : visit_ == 2 ? middle + 330.0 * looks + 780.0 * side + dvec3(0, 60, 0) : middle + 330.0 * looks;
         const dvec3 to = visit_ == 2 ? middle + 330.0 * side : middle;
@@ -233,9 +233,9 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         sound_shift(sounds_, view.shifted);
     }
     if (std::exchange(fresh_, false)) chase_begin(camera_, last_place_, last_facing_, first_person_ && me), view.cut = true;
-    else if (me) chase_step(camera_, last_place_, last_facing_, boosts, first_person_, passed);
+    else if (me) chase_step(camera_, last_place_, last_facing_, boosts, first_person_, passed, &fight_.grid);
 
-    const FightView shows = {.before = before_, .now = fight_.world, .part = part, .origin = origin_, .player = fight_.player, .first_person = first_person_, .dt = passed, .shot_lasts = fight_.tuning.gun.left, .eye = camera_.place};
+    const FightView shows = {.before = before_, .now = fight_.world, .station = *fight_.grid.station, .part = part, .origin = origin_, .player = fight_.player, .first_person = first_person_, .dt = passed, .shot_lasts = fight_.tuning.gun.left, .eye = camera_.place};
     if (stepped) shown_.happened(*stage_, sounds_, events, shows);
     shown_.show(*stage_, sounds_, shows);
     camera_.shakes = std::max(camera_.shakes, std::exchange(shown_.shakes, 0.0f));

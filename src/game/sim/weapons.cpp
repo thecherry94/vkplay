@@ -88,7 +88,7 @@ void shots_go_on(World& world, std::span<const Before> before, const RockGrid& r
             shot.left = 0;
         } else if (free < static_cast<float>(length)) {
             const glm::dvec3 at = shot.place + way * (static_cast<double>(free) / length);
-            tell(events, Event::What::HitRock, shot.ship, 0, at, at, glm::normalize(at - rocks.rocks[rock].place), 0);
+            tell(events, Event::What::HitRock, shot.ship, 0, at, at, normal_of(rocks, rock, at), 0);
             shot.left = 0;
         }
         shot.place += way;
@@ -196,7 +196,7 @@ void laser_fires(World& world, Ship& ship, bool pressed, const RockGrid& rocks, 
     const glm::dvec3 at = ship.place + aim * (hits ? to_ship : static_cast<double>(free));
     tell(events, Event::What::Laser, ship.id, hits ? met.ship->id : 0, ship.place, at);
     if (hits) hurt(*met.ship, ship.id, numbers_of(tuning, ship).laser * kDt, n.on_shield, n.on_hull, at, met.normal, tuning, events);
-    else if (free < n.range) tell(events, Event::What::HitRock, ship.id, 0, at, at, glm::normalize(at - rocks.rocks[rock].place), 0);
+    else if (free < n.range) tell(events, Event::What::HitRock, ship.id, 0, at, at, normal_of(rocks, rock, at), 0);
 }
 
 void missile_looks(const World& world, Ship& ship, const RockGrid& rocks, const Tuning& tuning)

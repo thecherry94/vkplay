@@ -89,7 +89,7 @@ void chase_begin(ChaseCamera& c, const glm::dvec3& ship, const glm::dquat& facin
     chase_step(c, ship, facing, false, first_person, 0);
 }
 
-void chase_step(ChaseCamera& c, const glm::dvec3& ship, const glm::dquat& facing, bool boosts, bool first_person, float dt)
+void chase_step(ChaseCamera& c, const glm::dvec3& ship, const glm::dquat& facing, bool boosts, bool first_person, float dt, const RockGrid* walls)
 {
     c.clock += static_cast<double>(dt);
     const double late = first_person ? 0.0 : kLate;
@@ -100,4 +100,10 @@ void chase_step(ChaseCamera& c, const glm::dvec3& ship, const glm::dquat& facing
     const double s = 0.35 * static_cast<double>(c.shakes), t = c.clock;
     const glm::dvec3 trembles = {s * std::sin(61 * t), s * std::sin(47 * t + 1), 0};
     c.place = ship + c.facing * ((first_person ? glm::dvec3(0, 0.6, -kNose) : glm::dvec3(0, kAbove, kBehind)) + trembles);
+    if (first_person || !walls) return;
+    // Close to a wall there is no room behind the ship: then it comes closer, at once, and takes its time to go back.
+    const glm::dvec3 off = c.place - ship;
+    const double length = glm::length(off), free = static_cast<double>(ray_to_rock(*walls, ship, off / length, static_cast<float>(length), 1.2f)) / length;
+    c.out = free < c.out || dt <= 0 ? free : c.out + (free - c.out) * (1 - std::exp(-static_cast<double>(dt) / 0.5));
+    c.place = ship + off * c.out;
 }

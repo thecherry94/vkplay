@@ -95,13 +95,10 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = kMostMissiles, .meshes = {"missile"}}};
 }
 
-// Its bay looks past those who begin, so that they see into it and along the hub.
-dvec3 station_looks() { return glm::normalize(kStart - kStation + dvec3(900, 500, 0)); }
-// At the rim one weighs as much as on Earth: 575 metres from the middle that takes 48 seconds for a turn.
-glm::mat4 FightShown::station_now(const dvec3& origin, double seconds) const
+glm::mat4 station_matrix(const Station& s, const dvec3& origin, const glm::dvec2& turned)
 {
-    const float turned = static_cast<float>(std::fmod(seconds / 48.1, 1.0) * 2 * 3.141592653589793);
-    return glm::translate(glm::mat4(1), vec3(station_at_ - origin)) * station_stands_ * glm::rotate(glm::mat4(1), turned, vec3(0, 0, 1));
+    const glm::mat3 about = glm::mat3(s.stands * glm::dmat3(turned.x, turned.y, 0, -turned.y, turned.x, 0, 0, 0, 1));
+    return glm::translate(glm::mat4(1), vec3(s.place - origin)) * glm::mat4(about);
 }
 
 glm::vec3 FightShown::any_way() { return vec3(chance_ball(chance_)); }
@@ -127,9 +124,7 @@ void FightShown::begin(Stage& stage, Sounds& sounds, const Fight& fight, const d
         const uint32_t mesh = stage.mesh("rock_" + std::to_string(r.shape % 20));
         rocks_.push_back(stage.spawn(kRocksRun, mesh, matrix({vec3(r.place - origin), r.turned}, r.size), true));
     }
-    station_at_ = fight.middle + kStation;
-    station_stands_ = glm::mat4(glm::inverse(glm::mat3(glm::lookAt(vec3(0), -vec3(station_looks()), vec3(0, 1, 0)))));
-    station_ = stage.spawn(kStationRun, stage.mesh("station"), station_now(origin, 0), true);
+    station_ = stage.spawn(kStationRun, stage.mesh("station"), station_matrix(*fight.grid.station, origin, {1, 0}), true);
 }
 
 void FightShown::sparks(Stage& stage, const dvec3& at, const dvec3& speed, vec3 light, int count, float fast, const FightView& v)
@@ -200,7 +195,9 @@ void FightShown::happened(Stage& stage, Sounds& sounds, const std::vector<Event>
             if (e.strength > 0.02f) sound_play(sounds, "hull", own ? SoundPlace{.own = true} : here(e.at), own ? 0.8f : 0.4f, 0.85f + 0.3f * static_cast<float>(chance_share(chance_)));
             break;
         case What::HitRock:
-            if (chance_share(chance_) < 0.35) {
+            if (station_distance(v.station, e.at) < 1) {      // metal: no dust, more sparks
+                if (chance_share(chance_) < 0.5) sparks(stage, e.at, dvec3(e.normal) * 15.0, {16, 11, 5}, 5, 30, v);
+            } else if (chance_share(chance_) < 0.35) {
                 effect_add(fx, {.look = Look::Smoke, .place = at + vec3(e.normal), .speed = 7.0f * e.normal + 3.0f * any_way(), .light = {0.30f, 0.26f, 0.22f}, .size = 1.2f, .grows = 5, .life = 1.1f, .hides = 0.6f});
                 sparks(stage, e.at, dvec3(e.normal) * 15.0, {14, 9, 4}, 2, 22, v);
             }
@@ -252,7 +249,8 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     const vec3 eye = vec3(v.eye - v.origin);
     hurt = std::max(0.0f, hurt - 2.2f * dt);
     std::vector<FreeLamp> wanted;
-    const glm::mat4 station = station_now(v.origin, (static_cast<double>(v.now.step) + static_cast<double>(v.part)) * kStep);
+    // `now` is the world after a step, in which the station stood as at its beginning.
+    const glm::mat4 station = station_matrix(v.station, v.origin, glm::normalize(glm::mix(station_turned(v.now.step + kStationSteps - 2), station_turned(v.now.step + kStationSteps - 1), v.part)));
     stage.move(kStationRun, station_, station);
     // Its hall is lit, and its reactor glows: what shines there is large, a few lamps stand for all of it.
     for (int i = 0; i < 4; ++i) {

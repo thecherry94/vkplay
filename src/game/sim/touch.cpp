@@ -84,7 +84,18 @@ float ray_to_rock(const RockGrid& grid, const glm::dvec3& from, const glm::dvec3
         first = t;
         if (which) *which = i;
     }
-    return static_cast<float>(first) * length;
+    float free = static_cast<float>(first) * length;
+    if (grid.station)
+        if (const double t = ray_to_station(*grid.station, from, direction, static_cast<double>(free), static_cast<double>(radius)); t < static_cast<double>(free)) {
+            free = static_cast<float>(t);
+            if (which) *which = kTheStation;
+        }
+    return free;
+}
+
+glm::dvec3 normal_of(const RockGrid& grid, uint32_t which, const glm::dvec3& at)
+{
+    return which == kTheStation ? station_normal(*grid.station, at) : glm::normalize(at - grid.rocks[which].place);
 }
 
 // ---- Balls that move --------------------------------------------------------------------
@@ -232,11 +243,55 @@ void ship_against_rocks(Ship& ship, const Before& before, const RockGrid& grid, 
     // book-end: out-again
 }
 
+// As with rocks, but this one has corners and halls, and it moves: a spoke comes along with 75 m/s at the most.
+void ship_against_station(Ship& ship, const Before& before, const Station& station, const Tuning& tuning, std::vector<Event>& events)
+{
+    const ShipNumbers& numbers = tuning.ships[static_cast<size_t>(ship.kind)];
+    const glm::dvec3 way = ship.place - before.place;
+    const double length = glm::length(way);
+    if (station_distance(station, ship.place) > static_cast<double>(numbers.length) + length + 2) return;
+    const auto meets = [&](const glm::dvec3& normal, const glm::dvec3& at) {
+        if (const double into = -glm::dot(ship.speed - station_speed(station, at), normal); into > 0) hurt(ship, 0, thrown_back(ship, normal, into, 1, tuning.touch), at, normal, tuning.touch, events);
+    };
+
+    if (length > 0) {
+        double first = length;
+        glm::dvec3 at = {};
+        for (const Ball& ball : ship_balls(ship, numbers)) {
+            const glm::dvec3 from = ball.place - way;
+            if (const double t = ray_to_station(station, from, way / length, first, ball.radius); t < first) first = t, at = from + way / length * t;
+        }
+        if (first < length) {
+            const glm::dvec3 normal = station_normal(station, at);
+            put(ship, before.place + way * (first / length) + normal * kApart);
+            meets(normal, at - normal * station_distance(station, at));
+        }
+    }
+    // It has turned, or the station has: out of it, the deepest first.
+    for (int again = 0; again < 32; ++again) {
+        double deep = 0;
+        Ball most;
+        for (const Ball& ball : ship_balls(ship, numbers))
+            if (const double in = ball.radius - station_distance(station, ball.place); in > deep) deep = in, most = ball;
+        if (deep <= 0) return;
+        const glm::dvec3 normal = station_normal(station, most.place);
+        put(ship, ship.place + normal * (deep + kApart));
+        meets(normal, most.place - normal * (most.radius - deep));
+    }
+    // A corner that is too narrow for it. Back to where it had room, and away from there with whatever moves.
+    put(ship, before.place);
+    ship.facing = before.facing;
+    ship.speed = station_speed(station, ship.place), ship.spin = {};
+}
+
 }   // namespace
 
 void touch_step(World& world, std::span<const Before> before, const RockGrid& rocks, const Tuning& tuning, std::vector<Event>& events)
 {
     // Rocks last: they never give way.
     ships_against_ships(world, before, tuning, events);
-    for (size_t i = 0; i < world.ships.size(); ++i) ship_against_rocks(world.ships[i], before[i], rocks, tuning, events);
+    for (size_t i = 0; i < world.ships.size(); ++i) {
+        ship_against_rocks(world.ships[i], before[i], rocks, tuning, events);
+        if (rocks.station) ship_against_station(world.ships[i], before[i], *rocks.station, tuning, events);
+    }
 }

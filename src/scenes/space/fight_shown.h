@@ -14,11 +14,13 @@
 // Rows of StageWish::runs, in this order.
 enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun };
 std::vector<ThingsScript::Run> fight_runs();
-glm::dvec3 station_looks();     // the way out of its bay
+// Where the renderer puts the station, so that it is seen where the rules feel it. `turned`: cosine and sine.
+glm::mat4 station_matrix(const Station& station, const glm::dvec3& origin, const glm::dvec2& turned);
 
 struct FightView {
     const World& before;            // one step before `now`
     const World& now;
+    const Station& station;
     double part;                    // the picture is this share of a step after `before`
     glm::dvec3 origin;              // the middle that the picture counts from
     uint32_t player;                // his ship
@@ -70,9 +72,6 @@ private:
     std::map<uint32_t, Handle> ships_, pieces_, missiles_;
     std::vector<Handle> rocks_;
     Handle station_;
-    glm::dvec3 station_at_ = {};
-    glm::mat4 station_stands_ = glm::mat4(1);
-    glm::mat4 station_now(const glm::dvec3& origin, double seconds) const;
     std::vector<Handle> lamps_;
     std::vector<Beam> beams_;
     std::vector<Struck> struck_;

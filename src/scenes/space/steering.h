@@ -2,6 +2,7 @@
 #pragma once
 
 #include "base/controls.h"
+#include "game/sim/touch.h"
 #include "game/sim/tuning.h"
 #include "game/sim/world.h"
 
@@ -23,6 +24,7 @@ Aimed aim_from_pointer(const World& world, const Ship& me, const ChaseCamera& ca
 
 // It follows the ship a little late, so that one feels turns.
 struct ChaseCamera {
+    double out = 1;                     // which share of its distance it has: less before a wall
     glm::dquat facing = {1, 0, 0, 0};
     glm::dvec3 place = {};
     float fov_y = 60;               // degrees; wider with boost
@@ -30,4 +32,4 @@ struct ChaseCamera {
     double clock = 0;
 };
 void chase_begin(ChaseCamera& camera, const glm::dvec3& ship, const glm::dquat& facing, bool first_person);
-void chase_step(ChaseCamera& camera, const glm::dvec3& ship, const glm::dquat& facing, bool boosts, bool first_person, float dt);
+void chase_step(ChaseCamera& camera, const glm::dvec3& ship, const glm::dquat& facing, bool boosts, bool first_person, float dt, const RockGrid* walls = nullptr);

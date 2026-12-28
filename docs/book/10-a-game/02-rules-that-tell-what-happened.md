@@ -36,6 +36,16 @@ somewhere, and where it was one step ago there was room. So it is put back there
 
 {{code: src/game/sim/touch.cpp#out-again}}
 
+**A shape that is no ball.** Rocks may be balls, a space station may not: one flies through its ring and into its hall. So it has one function that answers a single question: from this place, how far is it to the surface? For a box or a rod that is a line of arithmetic, for many of them it is the smallest answer. Inside, the answer is negative. The direction in which it grows fastest is the direction in which the wall pushes. A ship is three balls, and a ball touches the wall when the distance of its middle equals its radius.
+
+A ray uses the same question. If nothing is closer than 40 metres, one may go 40 metres without looking, ask again, and so on: large steps through empty space, small ones along a wall. Shots, missiles, lasers, pieces of wrecks and the eyes of pilots all ask the function that knew only rocks before, and none of them had to be changed for it.
+{{code: src/game/sim/station.cpp#march}}
+
+The answer may be too small, never too large, or a ray jumps through a wall. That allows shortcuts: far from the ring its box is good enough, and close to it only the two nearest of its 48 sectors count.
+{{code: src/game/sim/station.cpp#sector}}
+
+The station turns, once in 48 seconds. Its speed at the place of the hit is taken off the ship's before anybody asks how hard it was, so a spoke that comes round takes along a ship that rests in its way. Cosine and sine come from a series of our own: those of two libraries differ in the last digit, and a recorded fight would end otherwise on the other computer.
+
 **Where to aim.** Seen from the shooter, the target is at **p** and moves with **v**, the difference of both speeds. A shot with the speed s is there after a time t if |**p** + **v** t| = s t. The same kind of equation, and its answer is the mark on the screen: aim there, and if the other flies on as before, it is hit. Shots carry the speed of their ship, otherwise that mark would be wrong for everybody who moves.
 
 {{code: src/game/sim/weapons.cpp#lead}}
@@ -71,11 +81,15 @@ The file is looked at once a second, and read again if it has changed. So one ca
 
 ## Checking it
 
+`check_station` compares the station of the rules with the one that is seen, by 200,000 rays: 99 of 100 meet the visible surface less than 2.8 metres before the felt one, and half of them are stopped at most 1.2 metres before they see it. Its lattices are blocks for the rules, since no ship fits between the beams.
+
 `game_touch`: ships that ram rocks of 1 to 200 metres with up to 400 metres a second, and one that is caught between six of them and turns wildly for a minute. Is anybody ever inside? `game_weapons`: does what is aimed at the mark hit at 200, 800 and 1500 metres? How long does somebody last under a steady laser? A light enemy 6.7 seconds, the player under two enemies 23. And three ships and
 a missile vanish in the same step, in every combination and every order of the list; no number may name anybody who is gone, then and for twelve seconds after. `game_tuning` cuts the file off after every single byte.
 
 ## What went wrong
 
+- **A test in which nothing happened.** Twelve whole fights around the station: no hit in 1757 seconds. That was too good. The fights had wandered off, nobody had been closer to a wall than 126 metres, and pilots who could not see the station did just as well. Now the station is put between both sides whenever a wave comes. Pilots who see it hit it 24 times in 1800 seconds and lose no ship; blind ones 838 times in 655 seconds, and 18 ships.
+- **The floor that was somewhere else.** The program that builds what one sees and the rules have the same numbers in two files. The hall was 18 metres too deep in the rules, because a deck that was meant as a collar closes it. No test of the rules could know; `check_station`, which sends rays at both, said it at once.
 **Nobody could shake off a missile.** With the first numbers, 28 degrees a second and a fuse that goes off at 8 metres, 36 of 36 hit. The mistake was to think of the missile as slow to turn. At 520 metres a second even 28 degrees are 254 metres per second squared, as much as the best a fighter has. What is a bad turner has to be calculated from its speed.
 
 **A test that tested nothing.** To see whether the last way out of rocks works, a ship pushed into a gap between four of them. All was well. All was still well when that way out was removed: it had never been needed. Now the ship sits in a cage in which it fits only aslant, and without the last way out the test fails after eleven steps.

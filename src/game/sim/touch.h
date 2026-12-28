@@ -4,9 +4,11 @@
 // lie between two places.
 #pragma once
 
+#include "game/sim/station.h"
 #include "game/sim/world.h"
 
 #include <array>
+#include <optional>
 
 struct ShipNumbers;
 
@@ -18,12 +20,13 @@ struct Rock {
     bool operator==(const Rock&) const = default;
 };
 
-// All rocks, and which of them lie in which cube of the space they fill. They never move.
+// All that stands in the way. The rocks, and which of them lie in which cube of the space they fill: they never move. And the station, if there is one.
 struct RockGrid {
     RockGrid() = default;
     explicit RockGrid(std::vector<Rock> all);
 
     std::vector<Rock> rocks;
+    std::optional<Station> station;       // no rock is close to it
 
     // The numbers of all rocks that a ball of this radius touches on its way, in rising order. `out` is emptied first.
     void rocks_beside(glm::dvec3 from, glm::dvec3 to, float radius, std::vector<uint32_t>& out) const;
@@ -36,8 +39,12 @@ private:
 };
 
 // How far a ball of this radius gets in that direction (of length 1) before it touches a rock: `length` if it touches none.
-// `which`: the number of that rock.
+// `which`: the number of that rock, or kTheStation.
+constexpr uint32_t kTheStation = UINT32_MAX;
 float ray_to_rock(const RockGrid& rocks, const glm::dvec3& from, const glm::dvec3& direction, float length, float radius = 0, uint32_t* which = nullptr);
+
+// Where its surface looks to there, for whoever has touched it.
+glm::dvec3 normal_of(const RockGrid& rocks, uint32_t which, const glm::dvec3& at);
 
 struct Ball {
     glm::dvec3 place = {};

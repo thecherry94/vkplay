@@ -15,6 +15,7 @@ constexpr int kClumps = 12;
 constexpr double kClumpRadius = 1500;
 // One starts at the edge, looks along -Z at the nearest clump, and has the station behind that, to the right.
 constexpr glm::dvec3 kStart = {0, 0, 7300}, kNearestClump = {0, 0, 5000}, kStation = {2000, 350, 4300};
+constexpr glm::dvec3 kStationLooks = kStart - kStation + glm::dvec3(900, 500, 0);     // the way out of its bay: past those who begin, so that they see into it and along the hub
 constexpr double kStartFree = 300, kStationFree = 1500;      // no rock is closer than that
 constexpr double kRockGap = 25;                              // between any two rocks: a fighter gets through
 
@@ -30,7 +31,7 @@ constexpr double kTooFar = 30000, kTooLong = 20;             // metres from the 
 struct Fight {
     World world;
     Tuning tuning;                       // may be changed at any time
-    RockGrid grid;
+    RockGrid grid;                       // the rocks, and the station as it stands in this step
     std::vector<Pilot> pilots;           // of all ships but the player's, unless that one flies by itself, too
     uint32_t player = 0;                 // stays the same when that ship is gone
     int wave = 0;                        // how many have come

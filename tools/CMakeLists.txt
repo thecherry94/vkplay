@@ -381,3 +381,10 @@ else()
     add_test(NAME fight_by_chance COMMAND check_fight fights=6)      # nobody asks for a share of so few
     set_tests_properties(fight_by_chance PROPERTIES PROCESSORS 4 TIMEOUT 900)
 endif()
+
+# The station that is seen and the one that the rules know have the same numbers in two files.
+add_executable(check_station check_station.cpp ray_scene.cpp)
+target_link_libraries(check_station PRIVATE vkplay_base vkplay_game)
+add_test(NAME station_is_what_is_felt COMMAND check_station ${CMAKE_SOURCE_DIR}/assets/models/space/station/station.gltf rays=60000)
+add_test(NAME station_break_moved COMMAND check_station ${CMAKE_SOURCE_DIR}/assets/models/space/station/station.gltf rays=60000 catch=moved)
+set_tests_properties(station_break_moved PROPERTIES WILL_FAIL ON)

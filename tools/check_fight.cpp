@@ -65,6 +65,8 @@ double deepest_in_rock(const Ship& ship, const RockGrid& grid, const Tuning& tun
     grid.rocks_beside(ship.place, ship.place, n.length / 2, beside);
     for (const uint32_t i : beside)
         for (const Ball& ball : ship_balls(ship, n)) deep = std::max(deep, ball.radius + grid.rocks[i].size - glm::length(ball.place - grid.rocks[i].place));
+    if (grid.station)
+        for (const Ball& ball : ship_balls(ship, n)) deep = std::max(deep, ball.radius - station_distance(*grid.station, ball.place));
     return deep;
 }
 
@@ -132,7 +134,7 @@ Report one_fight(uint64_t seed, const Tuning& tuning, float skill, bool trace, R
         bool close = false;
         for (const Ship& s : fight.world.ships) {
             if (!finite(s.place) || !finite(s.speed) || !finite(s.spin) || !std::isfinite(s.hull + s.shield + s.heat + s.throttle) || !std::isfinite(glm::length(s.facing))) wrong("a number that is none", s.id);
-            if (deepest_in_rock(s, fight.grid, tuning, beside) > 1e-6) wrong("a ship inside a rock", s.id);
+            if (deepest_in_rock(s, fight.grid, tuning, beside) > 1e-6) wrong("a ship inside a rock or the station", s.id);
             if (s.side == kTheirs && now - last_shot[s.id] > kSilent) wrong("an enemy that does not shoot for a minute", s.id);
             if (s.side == kTheirs && player && glm::length(s.place - player->place) < 1000) close = true;
         }

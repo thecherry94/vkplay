@@ -136,7 +136,7 @@ void wave_comes(Fight& fight, std::vector<Event>& events)
     std::vector<uint32_t> beside;
     const auto room = [&](const glm::dvec3& at, float around) {
         fight.grid.rocks_beside(at, at, around, beside);
-        return beside.empty();
+        return beside.empty() && !(fight.grid.station && station_distance(*fight.grid.station, at) < static_cast<double>(around));
     };
     // How much there is to hide behind where both will meet.
     const auto cover = [&](const glm::dvec3& at) {
@@ -249,6 +249,7 @@ Fight fight_begin(uint64_t seed, const Tuning& tuning, bool player_is_a_pilot, g
     std::vector<Rock> rocks = rocks_scatter(seed);
     for (Rock& rock : rocks) rock.place += middle;
     fight.grid = RockGrid(std::move(rocks));
+    fight.grid.station = station_at(middle + kStation, kStationLooks);
 
     fight.player = world_add(fight.world, tuning, ShipKind::Fighter, kOurs, middle + kStart).id;
     // The player's own luck is drawn in any case, so that a recording of a bot can be played back as if by hand.
@@ -264,6 +265,7 @@ Fight fight_begin(uint64_t seed, const Tuning& tuning, bool player_is_a_pilot, g
 
 void fight_step(Fight& fight, const ShipInput& player, std::vector<Event>& events)
 {
+    if (fight.grid.station) fight.grid.station->turned = station_turned(fight.world.step);
     if (fight.state == Fight::State::Runs) {
         const bool alone = std::none_of(fight.world.ships.begin(), fight.world.ships.end(), [](const Ship& s) { return s.side == kTheirs; });
         if (alone && fight.wave == kWaves) fight.state = Fight::State::Won;

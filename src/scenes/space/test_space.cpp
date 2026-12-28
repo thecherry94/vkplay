@@ -1,5 +1,6 @@
 // What a pointer says to a ship, how the camera follows, and where marks lie on the screen: all without a card.
 #include "base/camera.h"
+#include "scenes/space/fight_shown.h"
 #include "scenes/space/hud.h"
 #include "scenes/space/steering.h"
 
@@ -62,6 +63,44 @@ void following()
     for (int i = 0; i < 6; ++i) chase_step(slow, ship, {1, 0, 0, 0}, true, false, 1 / 30.0f);
     for (int i = 0; i < 36; ++i) chase_step(fast, ship, {1, 0, 0, 0}, true, false, 1 / 180.0f);
     expect(glm::angle(glm::inverse(slow.facing) * fast.facing) < 1e-5 && std::abs(slow.fov_y - fast.fov_y) < 1e-3f && slow.fov_y > 62, "whatever the frame rate");
+}
+
+void station()
+{
+    // Whatever belongs to the station is seen in the place where the rules feel it, however it has turned.
+    const Station plain = station_at({}, {0, 0, 1});
+    Station there = station_at({2000, 350, 4300}, kStationLooks);
+    there.turned = station_turned(700);
+    const glm::dvec3 origin = {1500, 300, 4000};
+    const glm::mat4 shown = station_matrix(there, origin, there.turned);
+    uint64_t chance = 5;
+    double worst = 0, unturned = 0;
+    for (int i = 0; i < 2000; ++i) {
+        const glm::dvec3 own = chance_ball(chance) * 650.0;
+        const glm::dvec3 at = origin + glm::dvec3(shown * glm::vec4(glm::vec3(own), 1));
+        worst = std::max(worst, std::abs(station_distance(there, at) - station_distance(plain, own)));
+        Station still = there;
+        still.turned = {1, 0};
+        unturned = std::max(unturned, std::abs(station_distance(still, at) - station_distance(plain, own)));
+    }
+    expect(worst < 1e-2, "seen where it is felt");
+    expect(unturned > 5, "and that notices if one of them does not turn");
+
+    // A ship in front of a wall: the camera stays before it, and goes back to its place later.
+    RockGrid walls;
+    walls.station = plain;
+    ChaseCamera c;
+    const glm::dvec3 ship = {0, 0, 146};                     // in the hall, its floor ten metres behind it
+    const glm::dquat out_of_it = glm::angleAxis(glm::pi<double>(), glm::dvec3(0, 1, 0));
+    chase_begin(c, ship, out_of_it, false);
+    chase_step(c, ship, out_of_it, false, false, 0.02f, &walls);
+    expect(station_distance(plain, c.place) > 1, "no camera in a wall");
+    expect(glm::distance(c.place, ship) < 15, "it comes closer");
+    const glm::dvec3 free = ship + glm::dvec3(0, 0, 300);
+    chase_step(c, free, out_of_it, false, false, 0.02f, &walls);
+    expect(glm::distance(c.place, free) < 20, "it does not jump back");
+    for (int i = 0; i < 300; ++i) chase_step(c, free, out_of_it, false, false, 0.02f, &walls);
+    expect(glm::distance(c.place, free) > 34, "but gets there");
 }
 
 void marks()
@@ -132,6 +171,7 @@ int main()
     steering();
     helping();
     following();
+    station();
     marks();
     if (g_failures == 0) std::printf("hands, eyes and marks agree\n");
     return g_failures ? 1 : 0;
