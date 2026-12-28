@@ -34,6 +34,19 @@ foreach(case few:0 masses:2)
     set_tests_properties(things_gpu_${name} PROPERTIES TIMEOUT 240)
 endforeach()
 
+# Said by a program (stage.h) instead of a script.
+add_executable(test_stage test_stage.cpp)
+target_link_libraries(test_stage PRIVATE vkplay_scenes)
+add_test(NAME stage_gpu_said COMMAND test_stage said ${things_model} ${TEST_OUT}/stage_said.png)
+vkplay_run_test(stage_gpu_script CODE 0 REGEX "things came" ARGS ${things_lane} --set renderer=0 --set view_rays=1 --things ${things_scripts}/stage.txt --screenshot ${TEST_OUT}/stage_script.png)
+set_tests_properties(stage_gpu_said stage_gpu_script PROPERTIES FIXTURES_SETUP stage TIMEOUT 240)
+add_test(NAME stage_gpu_as_script COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/stage_said.png ${TEST_OUT}/stage_script.png)
+add_test(NAME stage_gpu_not_nothing COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/stage_said.png ${TEST_OUT}/things_rays_none.png)
+set_tests_properties(stage_gpu_as_script stage_gpu_not_nothing PROPERTIES FIXTURES_REQUIRED "stage;things_rays")
+set_tests_properties(stage_gpu_not_nothing PROPERTIES WILL_FAIL ON)
+add_test(NAME stage_gpu_patterns COMMAND test_stage patterns ${things_model} ${TEST_OUT})
+set_tests_properties(stage_gpu_said stage_gpu_patterns PROPERTIES ENVIRONMENT "DISABLE_VULKAN_OBS_CAPTURE=1" WORKING_DIRECTORY ${CMAKE_BINARY_DIR} TIMEOUT 240)
+
 # Too much room is refused with a sentence and costs the scene nothing, above all not its table of triangles.
 vkplay_run_test(things_gpu_too_much_room CODE 0 REGEX "no mesh will arrive in this scene: room for 8388000 triangles is wanted" WITHOUT "going on without the table"
     ARGS ${things_lane} --set renderer=2 --set denoise=0 --set share_triangles=1 --things ${things_scripts}/too_much_room.txt --screenshot ${TEST_OUT}/things_too_much_room.png)

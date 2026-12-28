@@ -9,6 +9,7 @@
 #include "scenes/model/model_settings.h"
 #include "scenes/model/opening.h"
 #include "scenes/model/raster.h"
+#include "scenes/model/stage.h"
 #include "scenes/model/surroundings.h"
 #include "scenes/model/this_frame.h"
 
@@ -101,8 +102,9 @@ constexpr struct {
 };
 // book-end: sweep
 
-class ModelScene final : public Scene {
+class ModelScene final : public Stage {
 public:
+    explicit ModelScene(StageWish wish) : wish_(std::move(wish)) {}
     bool create(Gpu& gpu, const SceneInit& init) override;
     bool resize(Gpu& gpu, VkExtent2D extent) override;
     bool draw(const SceneFrame& frame) override;
@@ -120,6 +122,17 @@ public:
         log_info("torch {}", settings_.torch > 0 ? "on" : "off");
     }
     void destroy(Gpu& gpu) override;
+
+    // For a scene that steers this one (stage.h).
+    uint32_t mesh(std::string_view name) const override
+    {
+        const auto found = things_.meshes().find(std::string(name));
+        return found == things_.meshes().end() ? UINT32_MAX : found->second;
+    }
+    Handle spawn(uint32_t run, uint32_t mesh, const glm::mat4& world, bool now) override { return comings_.spawn(run, mesh, world, 1, now); }
+    bool move(uint32_t run, Handle thing, const glm::mat4& world) override { return comings_.move(run, thing, world); }
+    bool remove(uint32_t run, Handle thing, bool now) override { return comings_.remove(run, thing, now); }
+    FreeLamps& lamps() override { return free_lamps_; }
 
 private:
     // ---- From the file to the first picture
@@ -200,6 +213,7 @@ private:
     bool deforms() const { return !moving_.skins.empty(); }                 // be bent by joints,
     bool bends() const { return deforms() || !model_.sway.jobs.empty(); }   //   or by the wind
 
+    const StageWish wish_;
     ModelSettings settings_;                  // by panel or --set
     Gpu* gpu_ = nullptr;
     std::unique_ptr<Opening> opening_;        // until the first `resize` has made what depends on it
@@ -326,7 +340,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     if (in_day()) opening.day = std::async(std::launch::async, day_make, day_wanted(sky_, settings_, rains()));
     if (wanted_images().enlarging.kind == UpscalerKind::RayReconstruction) opening_start_reconstruction(opening, gpu);
     if (!opening_read(opening, gpu, world, file, settings_, init.interactive)) return false;
-    if (!opening_things(opening, init.things, settings_.share_triangles, gpu_memory(gpu).size)) return false;
+    if (!opening_things(opening, init.things, wish_.runs, wish_.only_patterns, settings_.share_triangles, gpu_memory(gpu).size)) return false;
     things_folder_ = init.things.parent_path();
     patient_ = !init.interactive && settings_.stream != 2;
     opening.tell("handing it to the graphics card");
@@ -422,7 +436,7 @@ void ModelScene::guess_shaders(bool flames, bool in_one_piece)
                        .clear = clear_, .leaves = leaves_, .panes = panes_, .moves = moves};
     scene.rain.wet = settings_.mistake == kBreakGuessesDry ? 0.0f : settings_.wet >= 0.0f ? settings_.wet : settings_.rain;
     scene.age = {.things = old_ ? 1u : 0u, .much = settings_.age};
-    scene.lights.free.count = lamp_script_.lamps.empty() && file_lamps_.lamps.empty() && settings_.torch <= 0 ? 0 : 1;
+    scene.lights.free.count = !wish_.lamps && lamp_script_.lamps.empty() && file_lamps_.lamps.empty() && settings_.torch <= 0 ? 0 : 1;
     RealtimeSettings settings = wanted_realtime(lamps, wanted_images().enlarging.kind, settings_.moving_shadows && travels && !adding_up());
     settings.free_lamps = scene.lights.free.count > 0;
     const uint32_t features = realtime_features(settings, scene, travels);
@@ -1364,5 +1378,10 @@ void ModelScene::destroy(Gpu& gpu)
 
 std::unique_ptr<Scene> make_model_scene()
 {
-    return std::make_unique<ModelScene>();
+    return make_stage({});
+}
+
+std::unique_ptr<Stage> make_stage(StageWish wish)
+{
+    return std::make_unique<ModelScene>(std::move(wish));
 }
