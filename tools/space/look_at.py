@@ -33,7 +33,7 @@ def game(p):                                    # Blender's importer turns y up 
     return Vector((p[0], -p[2], p[1]))
 
 
-def open_scene(path, fill=0.35):
+def open_scene(path, fill=0.8):
     for thing in list(bpy.data.objects):
         bpy.data.objects.remove(thing)
     bpy.ops.import_scene.gltf(filepath=path)

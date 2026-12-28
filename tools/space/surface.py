@@ -296,6 +296,16 @@ class Texels:
     def of(self, picture):
         return picture.reshape(-1, picture.shape[-1])[self.index] if picture.ndim == 3 else picture.reshape(-1)[self.index]
 
+    def spread(self, picture, by=6):
+        """Baked numbers carried over the rim of each island."""
+        out, known = picture.copy(), self.covered & (np.abs(picture).sum(axis=-1) > 1e-6)
+        for _ in range(by):
+            for dy, dx in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+                near = np.roll(known, (dy, dx), (0, 1)) & ~known
+                out[near] = np.roll(out, (dy, dx), (0, 1))[near]
+                known = known | near
+        return out
+
     def picture(self, values, empty):
         out = np.empty((self.size * self.size,) + np.shape(empty), np.float32)
         out[:] = empty
@@ -490,8 +500,8 @@ def rivets(t, which, inset=0.040, pitch=0.13, r=0.0085):
 PLAIN = {
     "edge": ((0.30, 0.29, 0.27), 0.45, 0.7),   # colour (linear), roughness, metal: what a stuff is where nothing happened to it
     "metal": ((0.46, 0.45, 0.43), 0.36, 1.0), "dark": ((0.030, 0.031, 0.034), 0.56, 0.0), "heat": ((0.30, 0.255, 0.22), 0.40, 1.0), "gap": ((0.012, 0.012, 0.012), 0.85, 0.0), "rubber": ((0.018, 0.018, 0.019), 0.72, 0.0),
-    "copper": ((0.52, 0.27, 0.14), 0.38, 1.0), "blanket": ((0.44, 0.36, 0.20), 0.42, 0.0), "orange": ((0.52, 0.13, 0.015), 0.5, 0.0), "red": ((0.36, 0.02, 0.012), 0.45, 0.0), "seat": ((0.050, 0.055, 0.042), 0.85, 0.0),
-    "helmet": ((0.62, 0.62, 0.60), 0.28, 0.0), "visor": ((0.030, 0.018, 0.006), 0.08, 0.0), "bay": ((0.050, 0.052, 0.050), 0.62, 0.5), "steel": ((0.27, 0.275, 0.28), 0.40, 1.0), "duct": ((0.12, 0.112, 0.105), 0.55, 0.85),
+    "copper": ((0.52, 0.27, 0.14), 0.38, 1.0), "blanket": ((0.44, 0.36, 0.20), 0.42, 0.0), "orange": ((0.52, 0.13, 0.015), 0.5, 0.0), "red": ((0.36, 0.02, 0.012), 0.45, 0.0), "seat": ((0.13, 0.125, 0.085), 0.85, 0.0),
+    "helmet": ((0.62, 0.62, 0.60), 0.28, 0.0), "visor": ((0.030, 0.018, 0.006), 0.08, 0.0), "bay": ((0.13, 0.14, 0.125), 0.62, 0.0), "steel": ((0.27, 0.275, 0.28), 0.40, 1.0), "duct": ((0.12, 0.112, 0.105), 0.55, 0.85),
     "glass": ((0.02, 0.022, 0.025), 0.05, 0.0), "glow": ((0.02, 0.02, 0.02), 0.5, 0.0), "light": ((0.02, 0.02, 0.02), 0.4, 0.0), "paint": ((0.5, 0.5, 0.47), 0.45, 0.0)}
 BARE, PRIMER, DIRT, SOOT = (0.50, 0.49, 0.47), (0.20, 0.17, 0.085), (0.052, 0.045, 0.036), (0.012, 0.011, 0.011)
 

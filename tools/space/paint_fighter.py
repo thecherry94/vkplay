@@ -145,9 +145,8 @@ BURNT = [((0.40, 0.10, -7.55), 0.34, 0.9), ((0.42, -0.42, -7.45), 0.34, 0.9), ((
 
 def painted(t, baked, names, log):
     """All pixels of a sheet: colour, roughness, metal, how open, normal."""
-    normal, shape = t.of(baked[0]) * 2 - 1, t.of(baked[1])
+    normal, shape = t.of(t.spread(baked[0])) * 2 - 1, t.of(t.spread(baked[1]))
     wide, edge, near = shape[:, 0], np.clip(shape[:, 1] * 3.2, 0, 1), shape[:, 2]
-    log("edges: " + " ".join(f"{x:.3f}" for x in np.quantile(shape[:, 1], (0.1, 0.3, 0.5, 0.7, 0.8, 0.9, 0.95, 0.99))) + "; near: " + " ".join(f"{x:.2f}" for x in np.quantile(near, (0.05, 0.1, 0.3, 0.5, 0.9))))
     p, n = t.at, t.normal
     many = len(p)
     n1, n2, n3 = rough_noise(p * 2.2, 1, 4), rough_noise(p * 11, 5, 3), rough_noise(p * 34, 9, 2)
@@ -179,7 +178,7 @@ def painted(t, baked, names, log):
     colour = mix(colour, mix(blue, (0.145, 0.20, 0.27), faded), layer["blue"])
     colour = mix(colour, GRAPHITE, layer["graphite"])
     colour = mix(colour, ORANGE, layer["orange"])
-    colour *= (0.78 + 0.30 * tone + 0.06 * tone2)[:, None]
+    colour *= ((0.76 + 0.32 * tone + 0.06 * tone2) * (0.90 + 0.20 * n1))[:, None]
     swapped = paint & (other < 0.035) & (layer["graphite"] < 0.5) & (layer["blue"] < 0.5)
     colour[swapped] = np.array((0.215, 0.205, 0.13), np.float32)        # a plate from the store, never painted
     letters = lambda k: np.clip(layer[k] * (0.55 + 0.9 * step(0.30, 0.5, n2)), 0, 1)
@@ -190,13 +189,13 @@ def painted(t, baked, names, log):
     metal = np.zeros(many, np.float32)
     # --- worn through: at edges, in front, where boots and tools were
     front = np.clip(-n[:, 2] - 0.25, 0, 1)
-    want = edge * 1.25 + front * 0.22 + (n1 - 0.5) * 0.55 + (n2 - 0.5) * 0.75 + (n3 - 0.5) * 0.25 + 0.18 * step(0.05, 0.0, t.edge) - 0.80
+    want = edge * 1.25 + front * 0.22 + (n1 - 0.5) * 0.55 + (n2 - 0.5) * 0.75 + (n3 - 0.5) * 0.25 + 0.22 * step(0.05, 0.0, t.edge) - 0.70
     want += layer["scratch"] * 0.42 * step(0.42, 0.6, n1) + layer["strike"] * 0.9
     through = np.maximum(step(0.02, 0.10, want), step(0.5, 1, layer["bare"]) * 0.0)
     rim = step(-0.10, 0.0, want)
     colour = mix(colour, colour * 1.12 + 0.012, step(0.25, 0.9, edge) * 0.5)
     colour = mix(colour, PRIMER, rim * 0.75)
-    bare = np.maximum(through, step(0.4, 0.6, layer["bare"]) * (1 - 0.35 * step(0.55, 0.7, n2)))
+    bare = np.maximum(through, step(0.4, 0.6, layer["bare"]) * (1 - 0.8 * step(0.60, 0.66, n2 * 0.6 + n1 * 0.4) * step(0.01, 0.05, t.edge)))
     colour = mix(colour, np.array(BARE) * 0.9, bare)
     rough = rough + (0.34 + 0.22 * (n2 - 0.3) - rough) * bare
     metal = metal + bare
@@ -212,6 +211,10 @@ def painted(t, baked, names, log):
         if m < 0.5 and name not in ("visor", "seat", "gap"):
             w = np.where(which, step(0.05, 0.14, edge * 0.8 + (n2 - 0.5) * 0.9 - 0.52), 0)
             colour, rough, metal = mix(colour, np.array(BARE) * 0.7, w), rough + (0.38 - rough) * w, metal + (1 - metal) * w
+    mouth = t.is_part("pod") & t.is_stuff("duct")                       # intakes are white inside, and sooty farther in
+    deep = step(-1.9, -1.0, p[:, 2])
+    colour[mouth] = (np.array((0.44, 0.44, 0.42), np.float32) * (1 - 0.55 * deep * (0.5 + n1))[:, None])[mouth]
+    rough[mouth], metal[mouth] = 0.42, 0
     helmet = t.is_stuff("helmet")
     colour[helmet & (np.abs(p[:, 0]) < 0.028)] = np.array(BLUE, np.float32)
     # --- heat: steel turns straw, then violet and blue, and the last hand's breadth is soot
@@ -220,7 +223,7 @@ def painted(t, baked, names, log):
         z = np.clip((p[:, 2] - 5.6) / 3.0 + (flow - 0.5) * 0.22 + (tone2 - 0.5) * 0.10, 0, 1)
         stops = np.array((0, 0.30, 0.50, 0.62, 0.72, 0.82, 0.93, 1.0))
         ramp = np.array(((0.36, 0.345, 0.32), (0.38, 0.33, 0.26), (0.42, 0.27, 0.13), (0.30, 0.13, 0.12), (0.13, 0.10, 0.22), (0.12, 0.16, 0.24), (0.12, 0.115, 0.115), (0.045, 0.042, 0.042)))
-        burnt = np.stack([np.interp(z, stops, ramp[:, k]) for k in range(3)], 1).astype(np.float32) * (0.8 + 0.4 * n2)[:, None]
+        burnt = np.stack([np.interp(z, stops, ramp[:, k]) for k in range(3)], 1).astype(np.float32) * (1.05 + 0.5 * n2)[:, None]
         outside = petals & ~t.is_part("throat")
         colour[outside], rough[outside], metal[outside] = burnt[outside], (0.33 + 0.25 * step(0.85, 1, z) + 0.12 * (n1 - 0.5))[outside], 1.0
         inside = t.is_part("throat")
@@ -230,7 +233,7 @@ def painted(t, baked, names, log):
     close = step(0.030, 0.0, t.edge) * step(0.35, 0.7, n1) * 0.55 * paint
     patches = step(0.50, 0.80, n1) * step(0.35, 0.65, flow) * 0.26
     under = np.clip(-n[:, 1], 0, 1) * 0.10
-    dirt = np.clip(0.03 + hidden + close + patches + under + layer["streak"] * (0.35 + 0.55 * n1), 0, 0.92) * np.where(t.is_stuff("visor", "helmet"), 0.15, 1.0)
+    dirt = np.clip(0.03 + hidden + close + patches + under + layer["streak"] * (0.55 + 0.75 * n1), 0, 0.92) * np.where(t.is_stuff("visor", "helmet"), 0.15, 1.0)
     dirt = dirt * (0.70 + 0.6 * n2)
     colour = mix(colour, DIRT, np.clip(dirt, 0, 0.9))
     rough = rough + 0.26 * dirt
@@ -319,6 +322,9 @@ def place_lights(ship):
             if sheet == 3:                                              # 2.3, -0.1 is the middle of the engine
                 d = at[k][:, :2] - np.array((2.3 if m[0] > 0 else -2.3, -0.1))
                 uv[k] = np.array((0.25, 0.25)) + d / 0.62 * 0.235
+                continue
+            if part == "cockpit" and m[1] > 1.2:
+                uv[k] = np.array((2.3 * c, 1 - 0.7 * c)) + np.array(((0, 0), (0.3, 0), (0, 0.3))) * c
                 continue
             if part == "cockpit":
                 box = 1 if abs(m[0]) < 0.14 else 2 if m[0] > 0 else 3
