@@ -316,12 +316,15 @@ void SpaceScene::goals_seen(HudFacts& f) const
     f.fast = d.state == Drive::State::On, f.loads = d.state == Drive::State::Loads ? static_cast<float>(d.loaded / kDriveLoads) : 0.0f;
     f.charged = f.fast ? static_cast<float>(d.charged) : 0.0f;
     f.says = says_, f.says_share = says_for_ / 2.5f;
+    const Ship* me = world_find(fight_.world, fight_.player);
+    if (me) f.nose = vec3(nose_of(*me));
     for (size_t i = 0; i < journey_.system.places.size(); ++i) {
         const Place& p = journey_.system.places[i];
+        if (const double room = me ? kNoDriveWithin - glm::distance(p.place, me->place) : 0; room > 0) f.beside = p.name, f.clear_in = static_cast<float>(room);
         const dvec3 off = p.place - camera_.place;
         const double metres = glm::length(off);
         const bool chosen = d.goal == i;
-        f.goals.push_back({.name = p.name, .towards = vec3(off / metres), .metres = metres, .seconds = metres > 2 * kLetsGo ? static_cast<float>(f.fast ? std::log(metres / kLetsGo) / kShare : drive_time(metres)) : 0.0f, .chosen = chosen, .in_the_way = chosen && in_the_way(journey_.system, camera_.place, p.place, 1.02).has_value()});
+        f.goals.push_back({.name = p.name, .what = std::format("{} at {}", p.shape ? "mine" : "station", journey_.system.bodies[p.body].name), .towards = vec3(off / metres), .metres = metres, .seconds = metres > 2 * kLetsGo ? static_cast<float>(f.fast ? std::log(metres / kLetsGo) / kShare : drive_time(metres)) : 0.0f, .chosen = chosen, .in_the_way = chosen && in_the_way(journey_.system, camera_.place, p.place, 1.02).has_value()});
     }
 }
 

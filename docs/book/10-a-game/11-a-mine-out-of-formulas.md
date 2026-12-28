@@ -50,7 +50,7 @@ The light goes to and fro along the wall, so the program that builds the mine ke
 
 ## Checking it
 
-`mine_is_what_is_felt` sends 60,000 rays at what is seen and at what is felt. Nine in ten of those that hit both end within a metre of each other. 1.5 % meet a thin mast that nobody feels. If the picture is moved by ten metres, the test notices (`mine_break_moved`). `game_station` lets three ships crash into the rock and the pit: none gets in. `space_steering_and_marks` follows each barge for its whole way: none comes closer to the mine than 20 metres.
+`mine_is_what_is_felt` sends 60,000 rays at what is seen and at what is felt. Nine in ten of those that hit both end within a metre of each other. 1.5 % meet a thin mast that nobody feels. If the picture is moved by ten metres, the test notices (`mine_break_moved`). `game_station` lets three ships crash into the rock and the pit: none gets in. `space_steering_and_marks` follows each barge for its whole way: none comes closer to the mine than 15 metres.
 
 It does the same for the ships that cut: there is always a wall before their light, 40 to 90 metres away, and no barge comes through.
 

@@ -50,16 +50,21 @@ struct HudFacts {
 
     bool under_way = false;                 // no waves: one travels
     struct Goal {
-        std::string name;
+        std::string name, what;             // what: such as "mine at Pell"
         glm::vec3 towards = {};             // a direction, from the camera
         double metres = 0;
         float seconds = 0;                  // until one is there, if one flies there now; 0: nobody knows
         bool chosen = false, in_the_way = false;        // a planet stands before it
     };
     std::vector<Goal> goals;
+    glm::vec3 nose = {0, 0, -1};            // which way the ship looks
+    std::string beside;                     // the place that one is at,
+    float clear_in = 0;                     // and so many metres farther out the fast drive can be used; 0: here already
     bool fast = false;
     float loads = 0, charged = 0;           // shares
     std::string says;                       // what the drive has just said
     float says_share = 0;                   // 1 when it says so, fading
 };
+// What to do next to get to that goal, in a few words; nothing once one is there.
+std::string goal_advice(const HudFacts& facts, const HudFacts::Goal& goal);
 void hud_draw(const HudFacts& facts, ImDrawList& list, glm::vec2 size);

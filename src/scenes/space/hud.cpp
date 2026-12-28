@@ -31,6 +31,7 @@ namespace {
 
 constexpr ImU32 kPlain = IM_COL32(190, 225, 255, 220), kDim = IM_COL32(150, 190, 225, 110), kBack = IM_COL32(20, 34, 48, 130);
 constexpr ImU32 kOurs = IM_COL32(90, 190, 255, 220), kTheirs = IM_COL32(255, 120, 60, 235), kWarn = IM_COL32(255, 70, 50, 255), kGood = IM_COL32(120, 255, 170, 235);
+constexpr ImU32 kGoal = IM_COL32(255, 205, 70, 245);           // nothing else has this colour: neither friend nor enemy, and it is found before a planet and before rocks
 ImU32 faded(ImU32 colour, float share)
 {
     const auto alpha = static_cast<ImU32>(static_cast<float>(colour >> IM_COL32_A_SHIFT) * std::clamp(share, 0.0f, 1.0f));
@@ -87,6 +88,24 @@ std::string how_fast(double speed)
     if (speed < 0.1 * kLight) return std::format("{:.0f} km/s", speed / 1e3);
     return std::format("{:.1f} times light", speed / kLight);
 }
+
+}   // namespace
+
+std::string goal_advice(const HudFacts& f, const HudFacts::Goal& g)
+{
+    constexpr double kThere = 6000, kWorthTheDrive = 1e5;
+    if (g.metres < kThere) return {};
+    if (f.loads > 0) return "the drive loads: keep it ahead";
+    const float ahead = glm::dot(glm::normalize(f.nose), g.towards);
+    if (ahead < (f.fast ? 0.996f : 0.985f)) return f.fast ? "steer towards the yellow mark" : "turn towards the yellow mark";
+    if (g.in_the_way) return "a world stands in the way: fly past its edge";
+    if (f.fast) return {};
+    if (g.metres < kWorthTheDrive) return "Shift: boost";
+    if (f.clear_in > 0) return std::format("get clear of {} first: {:.0f} m to go   Shift: boost", f.beside, std::ceil(f.clear_in / 10) * 10);
+    return "press J: fast drive";
+}
+
+namespace {
 
 void others(const HudFacts& f, Pen& pen)
 {
@@ -179,22 +198,30 @@ void ways(const HudFacts& f, Pen& pen)
     const glm::vec3 eye = glm::vec3(glm::inverse(f.view)[3]);
     for (const HudFacts::Goal& g : f.goals) {
         const EdgeMark mark = edge_mark(pen.view_proj, eye + 1000.0f * g.towards, pen.size);
-        const ImU32 colour = g.chosen ? kGood : kDim;
-        const float r = pen.unit(g.chosen ? 0.013f : 0.008f);
+        const ImU32 colour = g.chosen ? kGoal : kDim;
+        const float r = pen.unit(g.chosen ? 0.020f : 0.008f);
         if (!mark.inside) {
             if (!g.chosen) continue;
-            const glm::vec2 side = {-mark.towards.y, mark.towards.x};
-            pen.list.AddTriangleFilled(pen.at(mark.at + mark.towards * r), pen.at(mark.at + side * r * 0.7f), pen.at(mark.at - side * r * 0.7f), colour);
-            pen.text(mark.at - mark.towards * pen.unit(0.035f), 0.018f, colour, g.name);
+            // Around the middle, where one looks anyway. An arrow at the edge of a large screen was not seen in eight minutes.
+            const glm::vec2 side = {-mark.towards.y, mark.towards.x}, on = middle + mark.towards * pen.unit(0.20f);
+            for (const float back : {0.0f, 0.016f}) {
+                const glm::vec2 tip = on + mark.towards * (pen.unit(0.022f) - pen.unit(back));
+                for (const float s : {-1.0f, 1.0f}) pen.line(tip, tip + (s * side - mark.towards) * pen.unit(0.020f), colour, 3);
+            }
+            pen.text(on + mark.towards * pen.unit(0.022f) + glm::vec2(mark.towards.x * pen.unit(0.060f), mark.towards.y * pen.unit(0.030f)), 0.022f, colour, g.name);
             continue;
         }
         // A square that stands on its corner: neither friend nor enemy.
         const glm::vec2 c[4] = {{0, -r}, {r, 0}, {0, r}, {-r, 0}};
-        for (int i = 0; i < 4; ++i) pen.line(mark.at + c[i], mark.at + c[(i + 1) % 4], colour, g.chosen ? 2.0f : 1.2f);
+        for (int i = 0; i < 4; ++i) pen.line(mark.at + c[i], mark.at + c[(i + 1) % 4], colour, g.chosen ? 2.6f : 1.2f);
         const float x = mark.at.x + r + pen.unit(0.010f);
-        pen.text({x, mark.at.y - pen.unit(0.010f)}, 0.020f, colour, g.name, 0);
+        pen.text({x, mark.at.y - pen.unit(0.010f)}, g.chosen ? 0.024f : 0.020f, colour, g.name, 0);
         pen.text({x, mark.at.y + pen.unit(0.011f)}, 0.016f, colour, how_far(g.metres) + (g.seconds > 0 ? std::format("   {:.0f} s", g.seconds) : ""), 0);
-        if (g.in_the_way) pen.text({x, mark.at.y + pen.unit(0.031f)}, 0.016f, kWarn, "something stands in the way", 0);
+    }
+    for (const HudFacts::Goal& g : f.goals) {                    // where to, and what to do for it
+        if (!g.chosen) continue;
+        pen.text({middle.x, pen.unit(0.040f)}, 0.026f, kGoal, std::format("{}   {}   {}{}", g.name, g.what, how_far(g.metres), g.seconds > 0 ? std::format("   {:.0f} s", g.seconds) : ""));
+        if (const std::string advice = goal_advice(f, g); !advice.empty()) pen.text({middle.x, pen.unit(0.076f)}, 0.024f, kPlain, advice);
     }
     if (f.loads > 0) {                                          // a ring that closes
         const float from = -1.5707963f, r = pen.unit(0.055f);

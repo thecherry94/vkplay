@@ -78,3 +78,6 @@ Done 2026-12-28: `mine.py`, `girders.py`, measured by `hulls.py` into `assets/ga
 
 ### Task 11: How it feels
 - [ ] Loading, the jump, stretched stars, the glow on the hull, a wider angle, letting go; sounds; the goal's mark with distance and seconds; the key J. Film, limits, chapter "Faster than light, by hand". Then **Philipp flies: is it fun, even when nothing happens?**
+
+## Philipp's first flight (2026-12-28)
+"This already feels extremely close to the sense of scale and depth from Elite: Dangerous with the flight controls of Freelancer." And: "I wasn't able to locate your mining station." The goal was a small green arrow at the edge of a large screen. Since then it has a colour of its own, an arrow around the middle, and a line at the top that says what to do next (`goal_advice` in `hud.cpp`). Whether the way there is fun when nothing happens is still to be answered.

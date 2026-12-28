@@ -151,6 +151,32 @@ void mine()
     expect(room > 3 && least > 20 && most < 200 && apart > 36, "the ships that cut");
 }
 
+void advice()
+{
+    // From the start to the goal: whoever does what it says gets there.
+    HudFacts f;
+    f.under_way = true, f.nose = {0, 0, -1};
+    HudFacts::Goal g = {.name = "Pellworm", .what = "mine at Pell", .towards = {-1, 0, 0}, .metres = 6e7, .seconds = 49, .chosen = true};
+    const auto says = [&](const char* words) { expect(goal_advice(f, g).find(words) != std::string::npos, words); };
+    says("turn towards");
+    g.towards = {0, 0, -1}, f.beside = "Kestrel", f.clear_in = 512;
+    says("get clear of Kestrel first: 520 m");
+    f.clear_in = 0;
+    says("press J");
+    g.in_the_way = true;
+    says("in the way");
+    g.in_the_way = false, f.loads = 0.5f;
+    says("loads");
+    f.loads = 0, f.fast = true;
+    expect(goal_advice(f, g).empty(), "on its way");
+    g.towards = glm::normalize(glm::vec3(0.2f, 0, -1));
+    says("steer towards");
+    f.fast = false, g.towards = {0, 0, -1}, g.metres = 4e4;
+    says("boost");
+    g.metres = 3000;
+    expect(goal_advice(f, g).empty(), "there");
+}
+
 void marks()
 {
     const glm::vec2 size = {1920, 1080};
@@ -257,6 +283,7 @@ int main()
     station();
     mine();
     marks();
+    advice();
     explosions();
     spots();
     if (g_failures == 0) std::printf("hands, eyes and marks agree\n");
