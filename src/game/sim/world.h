@@ -91,7 +91,8 @@ struct Wreck {                          // a piece of a ship that is gone
 // What happened in a step, for whoever draws it, plays its sounds or remembers it. Nobody writes back.
 struct Event {
     enum class What : uint8_t {
-        Laser, GunShot, MissileAway, HitShield, HitHull, HitRock, ShieldDown, ShieldBack, Explosion, ShipGone, FlareOut
+        Laser, GunShot, MissileAway, HitShield, HitHull, HitRock, ShieldDown, ShieldBack, Explosion, ShipGone, FlareOut,
+        Arrival                         // `ship` has just come, at `at`: a flash that nobody can miss
     } what = What::Laser;
     uint32_t ship = 0, other = 0;       // whose it is; whom it met (0: nobody)
     glm::dvec3 from = {}, at = {};

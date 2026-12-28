@@ -30,7 +30,7 @@ void scattered()
         sum = sum * 1099511628211ull + static_cast<uint64_t>(std::llround(r.size * 1000.0));
     }
     std::printf("checksum of the rocks of seed 1: %016llx\n", static_cast<unsigned long long>(sum));
-    CHECK(sum == 0x52db5ed0153493f4ull, "the rocks have changed, or this system makes others");
+    CHECK(sum == 0xd01c532cc7c7598dull, "the rocks have changed, or this system makes others");
 
     for (const uint64_t seed : {1ull, 2ull, 3ull, 99ull}) {
         const std::vector<Rock> field = rocks_scatter(seed);

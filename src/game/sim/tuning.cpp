@@ -71,6 +71,17 @@ constexpr Other kOthers[] = {
     {"flare.reach", [](Tuning& t) -> float& { return t.flare.reach; }, 0, 20000},
     {"flare.left", [](Tuning& t) -> float& { return t.flare.left; }, 0.1f, 60},
     {"flare.every", [](Tuning& t) -> float& { return t.flare.every; }, 0.05f, 60},
+    {"pilot.enemy_skill", [](Tuning& t) -> float& { return t.pilot.enemy_skill; }, 0, 1},
+    {"pilot.friend_skill", [](Tuning& t) -> float& { return t.pilot.friend_skill; }, 0, 1},
+    {"pilot.wobble", [](Tuning& t) -> float& { return t.pilot.wobble; }, 0, 45},
+    {"pilot.late", [](Tuning& t) -> float& { return t.pilot.late; }, 0, 5},
+    {"pilot.reach", [](Tuning& t) -> float& { return t.pilot.reach; }, 50, 5000},
+    {"pilot.run", [](Tuning& t) -> float& { return t.pilot.run; }, 1, 60},
+    {"pilot.rest", [](Tuning& t) -> float& { return t.pilot.rest; }, 0, 60},
+    {"pilot.missile_every", [](Tuning& t) -> float& { return t.pilot.missile_every; }, 0.1f, 1000},
+    {"fight.first", [](Tuning& t) -> float& { return t.fight.first; }, 0, 60},
+    {"fight.pause", [](Tuning& t) -> float& { return t.fight.pause; }, 0, 60},
+    {"fight.attackers", [](Tuning& t) -> float& { return t.fight.attackers; }, 1, 20},
 };
 constexpr const char* kKinds[kShipKinds] = {"fighter", "heavy", "light"};      // by ShipKind
 

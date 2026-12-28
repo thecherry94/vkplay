@@ -71,6 +71,24 @@ struct FlareNumbers {
     bool operator==(const FlareNumbers&) const = default;
 };
 
+// Those who fly by themselves. Skill goes from 0 to 1.
+struct PilotNumbers {
+    float enemy_skill = 0, friend_skill = 0;
+    float wobble = 0;            // degrees by which a hand without any skill misses
+    float late = 0;              // seconds until it notices that somebody flies another way
+    float reach = 0;             // m: from there on it shoots
+    float run = 0;               // seconds that an attack takes at most
+    float rest = 0;              // seconds that it stays away afterwards
+    float missile_every = 0;     // seconds between two missiles, on average
+    bool operator==(const PilotNumbers&) const = default;
+};
+struct FightNumbers {
+    float first = 0;             // seconds until the first wave
+    float pause = 0;             // seconds from the last enemy of a wave to the next wave
+    float attackers = 0;         // how many may attack the player at the same time
+    bool operator==(const FightNumbers&) const = default;
+};
+
 struct Tuning {
     ShipNumbers ships[kShipKinds];      // by ShipKind
     TouchNumbers touch;
@@ -79,6 +97,8 @@ struct Tuning {
     GunNumbers gun;
     MissileNumbers missile;
     FlareNumbers flare;
+    PilotNumbers pilot;
+    FightNumbers fight;
     bool operator==(const Tuning&) const = default;
 };
 

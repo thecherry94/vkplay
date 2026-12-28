@@ -1,8 +1,12 @@
 // One fight: the place where it happens, who takes part, and who wins.
 #pragma once
 
+#include "game/pilots/pilot.h"
 #include "game/sim/touch.h"
+#include "game/sim/tuning.h"
 #include "game/sim/world.h"
+
+#include <iosfwd>
 
 // ---- The place ------------------------------------------------------------------
 // A layer of rocks, 20 x 20 km wide and 4 km thick, with a dozen dense clumps. Everything here is counted from its middle.
@@ -16,3 +20,41 @@ constexpr double kRockGap = 25;                              // between any two 
 
 std::vector<glm::dvec3> field_clumps(uint64_t seed);
 std::vector<Rock> rocks_scatter(uint64_t seed, uint32_t count = 5000);
+
+// ---- The fight --------------------------------------------------------------------
+constexpr uint8_t kOurs = 0, kTheirs = 1;                    // sides
+constexpr int kWaves = 3;                                    // of 2, 3 and 4 enemies, the last with a heavy one
+constexpr int kFriends = 2;
+constexpr double kTooFar = 30000, kTooLong = 20;             // metres from the middle, and seconds beyond that until the fight is lost
+
+struct Fight {
+    World world;
+    Tuning tuning;                       // may be changed at any time
+    RockGrid grid;
+    std::vector<Pilot> pilots;           // of all ships but the player's, unless that one flies by itself, too
+    uint32_t player = 0;                 // stays the same when that ship is gone
+    int wave = 0;                        // how many have come
+    enum class State : uint8_t { Runs, Won, Lost } state = State::Runs;
+    glm::dvec3 middle = {};              // of the field
+    double next_wave = 0;                // seconds until it comes, while no enemy is left
+    double outside = 0;                  // seconds that the player has been too far away: a warning while it is above 0
+    uint64_t chance = 1;
+    ShipInput said;                      // what the player's ship was told in the last step
+};
+
+Fight fight_begin(uint64_t seed, const Tuning& tuning, bool player_is_a_pilot, glm::dvec3 middle = {}, float player_skill = 0.5f);
+
+// One step. It also goes on after somebody has won, with whoever is left. `events` are added to.
+void fight_step(Fight& fight, const ShipInput& player, std::vector<Event>& events);
+
+// Everything that a fight needs to happen again: how it began, and what the player's hand said in each step.
+struct Recording {
+    uint64_t seed = 0;
+    Tuning tuning;
+    glm::dvec3 middle = {};
+    std::vector<ShipInput> inputs;
+    bool operator==(const Recording&) const = default;
+};
+bool fight_record(std::ostream& out, const Recording& recording);
+// False if that is no such recording, or a damaged one; `recording` stays as it was.
+bool fight_replay(std::istream& in, Recording& recording);

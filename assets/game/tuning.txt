@@ -17,8 +17,8 @@ fighter.mass 1               # who is pushed away when two meet
 fighter.shield 100           # points until it is gone
 fighter.hull 100
 fighter.shield_back 0.12     # the share that comes back in a second
-fighter.laser 30             # points a second
-fighter.gun 4                # points a shot
+fighter.laser 33             # points a second
+fighter.gun 4.5              # points a shot
 fighter.missiles 6
 fighter.flares 6
 
@@ -33,7 +33,7 @@ heavy.rolling 80
 heavy.mass 4
 heavy.shield 260
 heavy.hull 260
-heavy.shield_back 0.05
+heavy.shield_back 0.04
 heavy.laser 14
 heavy.gun 4
 heavy.missiles 4
@@ -50,9 +50,9 @@ light.rolling 150
 light.mass 1
 light.shield 60
 light.hull 60
-light.shield_back 0.08
-light.laser 9
-light.gun 1.5
+light.shield_back 0.05
+light.laser 8.5
+light.gun 0.6
 light.missiles 1
 light.flares 1
 
@@ -94,3 +94,18 @@ missile.every 1
 flare.reach 1000             # metres: missiles that are closer follow the flare
 flare.left 3
 flare.every 0.5
+
+# ---- Pilots and waves ----
+# Skill from 0 to 1. The numbers of a fight between bots: build/linux-release/check_fight fights=300
+pilot.enemy_skill 0.75
+pilot.friend_skill 0.35
+pilot.wobble 4               # degrees by which a hand without any skill misses
+pilot.late 0.7               # seconds until such a hand notices that somebody flies another way
+pilot.reach 1100             # metres: from there on they shoot
+pilot.run 10                 # seconds that an attack takes at most
+pilot.rest 4                 # seconds that they stay away afterwards
+pilot.missile_every 15       # seconds between two missiles, on average
+
+fight.first 4                # seconds until the first wave
+fight.pause 6                # and from the last enemy of a wave to the next one
+fight.attackers 2            # how many may attack the player at the same time
