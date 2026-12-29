@@ -81,6 +81,7 @@ enum class Does { Nothing, Struggles, LetsGo };
 void trip(Does does)
 {
     Journey j = journey_begin(3, g_system, g_tuning, false);
+    j.holds_drive = true;               // the whole drive
     j.caught = 1;
     j.drive.goal = 1;
     std::vector<Event> events;
@@ -137,6 +138,7 @@ void trip(Does does)
 void how_often()
 {
     Journey j = journey_begin(3, g_system, g_tuning, false);
+    j.holds_drive = true;               // the whole drive
     int caught = 0, twice = 0;
     bool last = false;
     for (int i = 0; i < 3000; ++i) {
@@ -157,6 +159,7 @@ void fights()
         constexpr int kFights = 40;
         for (uint64_t seed = 1; seed <= kFights; ++seed) {
             Journey j = journey_begin(seed, g_system, g_tuning, true);
+            j.holds_drive = true;               // the whole drive
             j.caught = 1;
             do ambush_new_trip(j);
             while (j.ambush.rank != rank);
@@ -188,6 +191,7 @@ void signs()
     int found[3] = {}, helped = 0, late = 0, trapped = 0, salvaged = 0, none = 0;
     for (uint64_t seed = 1; seed <= 24; ++seed) {
         Journey j = journey_begin(seed, g_system, g_tuning, true);
+        j.holds_drive = true;               // the whole drive
         j.caught = 0, j.drive.goal = 1;
         std::vector<Event> events;
         bool seen = false, over = false, called = false, sprung = false;
@@ -238,6 +242,7 @@ void signal_after_an_ambush()
     double longest = 0;
     for (uint64_t seed = 1; seed <= 12; ++seed) {
         Journey j = journey_begin(seed, g_system, g_tuning, false);
+        j.holds_drive = true;               // the whole drive
         j.caught = 0, j.only_signs = 1, j.drive.goal = 1;
         std::vector<Event> events;
         size_t goal = 0;
@@ -281,6 +286,7 @@ void signal_after_an_ambush()
 void by_eye()
 {
     Journey j = journey_begin(4, g_system, g_tuning, false);
+    j.holds_drive = true;               // the whole drive
     j.caught = 0, j.only_signs = 1, j.drive.goal = 1;
     std::vector<Event> events;
     bool there = false;

@@ -31,7 +31,7 @@ std::string parts_read(std::string_view text, std::array<ShipParts, kPartShips>&
         const auto within = [](float x, float least, float most) { return x >= least && x <= most; };
         if (!within(p.place.x, -2000, 2000) || !within(p.place.y, -2000, 2000) || !within(p.place.z, -2000, 2000) || !within(p.radius, 0.05f, 200) || !within(p.points, 0.1f, 1e6f)) return wrong("numbers that no part has");
         p.kind = static_cast<PartKind>(kind - std::begin(kPartWords));
-        if (all[whose].size() == kMostParts) return wrong("more parts than a ship may have");
+        if (all[whose].size() == kMostShipParts) return wrong("more parts than a ship may have");
         all[whose].push_back(p);
     }
     out = std::move(all);

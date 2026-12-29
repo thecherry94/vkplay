@@ -322,7 +322,7 @@ void hunt(Journey& j, std::vector<Event>& events)
         return true;
     });
     if (feels(c.standing[Owner::Watch]) != Feels::Hostile || j.caught <= 0) return void(c.hunts = 0);
-    if (!c.hunters.empty() || fight_enemies(j.fight) > 0) return;
+    if (!c.hunters.empty() || fight_enemies(j.fight) > 0 || j.drive.state == Drive::State::On || j.carried.tube >= 0) return;
     const double before = c.hunt_in;
     c.hunt_in -= kStep;
     if (before > 4 && c.hunt_in <= 4) says(j, "Rook Control", "Fighter, this is the Watch. Engines off and weapons cold, or we do it for you.");

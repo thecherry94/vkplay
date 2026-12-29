@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace {
 
@@ -224,11 +225,10 @@ bool weapons_held(const Journey& j) { return j.drive.state != Drive::State::Off 
 namespace {
 
 // Nothing else happens so fast. The wingman hangs on; shots stay behind.
-void goes_along(Journey& j, Ship& me, const glm::dvec3& moved, std::vector<Event>& events)        // moved: in this step
+void wing_hangs_on(Journey& j, Ship& me, const glm::dvec3& moved, std::vector<Event>& events)
 {
     World& world = j.fight.world;
     me.boosts = false, me.heat = 0;
-    mounts_step(me, false, j.fight.tuning, events);
     mend(me, kMendsUnderWay, kMendsUpTo);
     if (Ship* wing = world_find(world, j.wingman)) {
         const glm::dvec3 beside = me.place + me.facing * kBeside;
@@ -238,11 +238,53 @@ void goes_along(Journey& j, Ship& me, const glm::dvec3& moved, std::vector<Event
         mounts_step(*wing, false, j.fight.tuning, events);
         mend(*wing, kMendsUnderWay, kMendsUpTo);
     }
+}
+
+void goes_along(Journey& j, Ship& me, const glm::dvec3& moved, std::vector<Event>& events)        // moved: in this step
+{
+    World& world = j.fight.world;
+    mounts_step(me, false, j.fight.tuning, events);
+    wing_hangs_on(j, me, moved, events);
     world.shots.clear(), world.missiles.clear(), world.flares.clear(), world.wrecks.clear();
     parts_step(me, j.fight.tuning.hulls.parts[static_cast<size_t>(me.kind)], events);
     fight_breathes(j.fight);
     ++world.step;
 }
+
+// book-begin: passes-by
+// He flies past, carried by something else, but he is still here: whoever fights fights on. To them he is out of reach meanwhile, and nothing that lies about can hit him.
+void passes_by(Journey& j, const glm::dvec3& moved, std::vector<Event>& events)
+{
+    traffic_step(j);
+    const Ship was = *world_find(j.fight.world, j.fight.player);
+    const Ship* wing = world_find(j.fight.world, j.wingman);
+    const Ship beside = wing ? *wing : Ship{};
+    world_find(j.fight.world, j.fight.player)->place.y += 1e9;
+    fight_step(j.fight, {}, events);
+    Ship* me = world_find(j.fight.world, j.fight.player);
+    if (!me) return;                                    // no air
+    me->place = was.place, me->rest = was.rest, me->speed = was.speed, me->facing = was.facing, me->spin = was.spin, me->throttle = was.throttle, me->hull = std::min(me->hull, was.hull);
+    if (Ship* w = world_find(j.fight.world, j.wingman)) w->place = beside.place, w->rest = beside.rest, w->facing = beside.facing;       // he flies along, whatever his pilot meant to do
+    wing_hangs_on(j, *me, moved, events);
+    if (j.said == AmbushSays::Nothing) raid_step(j, events);
+    purse_step(j, events), contact_step(j, j.hand, events);
+}
+
+// What his nose points at, of all that is close by and no place of its own: a small station, or somebody who is being attacked.
+std::optional<Drive::Nearby> points_at(const Journey& j, const Ship& me)
+{
+    std::optional<Drive::Nearby> best;
+    if (!j.traffic.life || j.here != j.traffic.place) return best;
+    double most = std::cos(glm::radians(5.0));
+    const auto looks = [&](const glm::dvec3& at, double lets_go) {
+        const glm::dvec3 off = at - me.place;
+        if (const double away = glm::length(off), d = glm::dot(off / std::max(away, 1.0), nose_of(me)); d > most && away > lets_go) most = d, best = Drive::Nearby{at, lets_go};
+    };
+    if (const Ship* prey = j.raid.state == Raid::State::On ? world_find(j.fight.world, j.raid.ship) : nullptr) looks(prey->place, 1400);
+    for (const Post& p : j.traffic.life->posts) if (p.keeps_away > 0 && p.kind != Post::Kind::Port) looks(j.system.places[j.traffic.place].place + p.at, p.keeps_away + 1100);
+    return best;
+}
+// book-end: passes-by
 
 // book-begin: ride
 void ride_goes_on(Journey& j, const ShipInput& input, bool pressed, std::vector<Event>& events)
@@ -271,14 +313,14 @@ void ride_goes_on(Journey& j, const ShipInput& input, bool pressed, std::vector<
 
 void carried_goes_on(Journey& j, const ShipInput& input, bool pressed, std::vector<Event>& events)
 {
-    traffic_step(j), contact_step(j, j.hand, events);
     Ship& me = *world_find(j.fight.world, j.fight.player);
     const glm::dvec3 before = me.place;
     ShipInput hand = input;
     if (pressed) hand.thrust.z = -1;            // the key of the drive lets go of the highway as well
     const bool on = tube_step(j.carried, j.traffic.life->highway, j.system.places[j.traffic.place].place, me, hand);
-    goes_along(j, me, me.place - before, events);
-    if (!on) j.said = AmbushSays::TubeLeft;
+    const glm::dvec3 moved = me.place - before;
+    passes_by(j, moved, events);
+    if (!on && j.said == AmbushSays::Nothing) j.said = AmbushSays::TubeLeft;
 }
 
 }   // namespace
@@ -303,11 +345,29 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
         if (desk_step(j, j.desk_hand)) contact_leaves(j);
         return DriveSays::Nothing;
     }
-    DriveSays says = pressed ? drive_pressed(j.drive, *me, j.system) : DriveSays::Nothing;
+    // book-begin: tap-or-hold
+    DriveSays says = DriveSays::Nothing;
+    if (pressed) {
+        j.held_drive = 0;
+        if (j.drive.state == Drive::State::Off) {
+            if ((says = drive_pressed(j.drive, *me, j.system)) == DriveSays::Loads) j.drive.cruise = true;
+        } else if (j.drive.cruise) j.taps_drive = true;
+        else says = drive_pressed(j.drive, *me, j.system);
+    }
+    if (j.holds_drive && j.drive.state != Drive::State::Off && j.drive.cruise && (j.held_drive += kStep) >= kHoldsFor) j.drive.cruise = j.taps_drive = false, says = DriveSays::Whole;
+    if (!j.holds_drive && std::exchange(j.taps_drive, false) && j.drive.state != Drive::State::Off) says = drive_pressed(j.drive, *me, j.system);
+    // book-end: tap-or-hold
     bool flies = false;
+    j.drive.nearby = j.drive.state == Drive::State::On && j.leaves ? points_at(j, *me) : std::nullopt;
     if (j.drive.state != Drive::State::Off)
         if (const DriveSays now = drive_step(j.drive, *me, input, j.system, j.fight.tuning, flies); now != DriveSays::Nothing) says = now;
-    if (says == DriveSays::Goes) {
+    // Around a place that is always there he can use the drive like any other way to fly: nothing is lost. The trip begins when he is far away.
+    if (says == DriveSays::Goes) docking_ends(j), j.leaves = j.here && *j.here < j.fixed && j.ambush.state == Ambush::State::None ? j.here : std::nullopt;
+    const bool around = j.leaves.has_value();           // also in the step in which the drive lets go
+    if (j.drive.state != Drive::State::On) j.leaves.reset();
+    const bool sets_off = j.leaves ? glm::distance(me->place, j.system.places[*j.leaves].place) > (j.drive.cruise ? kPlaceShows : kLeftBehind) : says == DriveSays::Goes;
+    if (sets_off) {
+        j.leaves.reset();
         for (size_t i = j.fixed; i < j.system.places.size(); ++i) {
             // Rubble is forgotten, and so is a signal that has been seen to or that lies farther away than where one goes.
             Place& p = j.system.places[i];
@@ -315,7 +375,8 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
             const bool waits = sign != j.signs.end() && sign->state == Sign::State::Far && glm::distance(p.place, me->place) < 1.1 * glm::distance(j.system.places[j.main_goal].place, me->place);
             p.gone |= j.here != i && j.drive.goal != i && !waits;
         }
-        docking_ends(j), j.node.reset(), raid_left(j), ambush_new_trip(j), signs_new_trip(j);
+        j.node.reset(), raid_left(j), ambush_new_trip(j), signs_new_trip(j);
+        j.ambush.caught_at += j.drive.on_for;
         me = world_find(world, j.fight.player);
     }
     if (j.drive.goal && *j.drive.goal < j.fixed) j.main_goal = *j.drive.goal;
@@ -326,6 +387,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
         else ambush_falls_out(j, false, events), j.said = AmbushSays::DroppedOut;
     }
 
+    if (flies && around && !sets_off) return passes_by(j, me->speed * kStep, events), says;
     if (flies) {
         traffic_rests(j), me = world_find(world, j.fight.player);
         goes_along(j, *me, me->speed * kStep, events);
@@ -358,7 +420,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     }
     if (!world_find(world, j.wingman)) j.wingman = 0;
     // Into the highway, from anywhere.
-    if (me && j.drive.state == Drive::State::Off && j.traffic.life && j.here == j.traffic.place && j.ambush.state == Ambush::State::None && tube_enters(j.carried, j.traffic.life->highway, j.system.places[j.traffic.place].place, *me)) raid_left(j), me = world_find(world, j.fight.player), j.said = AmbushSays::TubeTakes;
+    if (me && j.drive.state == Drive::State::Off && j.traffic.life && j.here == j.traffic.place && j.ambush.state == Ambush::State::None && tube_enters(j.carried, j.traffic.life->highway, j.system.places[j.traffic.place].place, *me)) j.said = AmbushSays::TubeTakes;
     // Whoever drifts away from one node is nearer to another one.
     if (me && j.node && glm::distance(me->place, j.node->begin) > 1.3 * kNodeEach) j.node = lane_from_node(track_of(j.system, j.node->lane, j.node->back), me->place);
     if (me && j.node && j.here && *j.here < j.fixed && glm::distance(me->place, j.system.places[*j.here].place) < 60000) j.node.reset();       // he is there, or back where he began

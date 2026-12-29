@@ -13,6 +13,7 @@
 #include "scenes/space/fight_shown.h"
 #include "scenes/space/hud.h"
 #include "scenes/space/place_loader.h"
+#include "scenes/space/ship_outline.h"
 #include "scenes/space/steering.h"
 
 #include <imgui.h>
@@ -128,12 +129,18 @@ private:
     ChaseCamera camera_;
     dvec3 origin_ = {};                 // whole metres
     bool pressed_drive_ = false;
+    int hurts_ = 0;                         // for looking at damage: 1, and parts of his ship and of the target are hurt or out
     int close_ = 0, trigger_ = 0;           // for looking at a ship from close by, and for shooting without a hand
     bool weapons_out_ = false;              // what the player wants; the rules say when they are
     double waits_ = 0;                  // seconds that the fight is behind the clock, less than a step
     float since_begin_ = 0;
     uint64_t rounds_ = 0;
     uint32_t target_ = 0, helped_ = 0;
+    uint32_t parts_of_ = 0;             // whose part he has chosen, and which; -1: all of the ship
+    int part_ = -1;
+    std::map<ShipKind, ShipOutline> outlines_;
+    HudFacts::Body body_of(const Ship& ship);
+    void choose_part(bool next);
     float hit_ = 0;                     // 1 when a shot of ours lands, fading
     Fight::State told_ = Fight::State::Runs;
     bool bot_ = false, first_person_ = false, show_hud_ = true, fresh_ = true, has_sound_ = false, paused_ = false, again_ = false;
@@ -339,6 +346,7 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "raid") return raid_soon_ = value, true;
     if (name == "ambush") return caught_ = std::clamp(value, 0.0f, 1.0f), journey_.caught = static_cast<double>(caught_), true;
     if (name == "visit") return visit_ = static_cast<int>(value), true;
+    if (name == "hurts") return hurts_ = static_cast<int>(value), true;
     if (name == "close") return close_ = static_cast<int>(value), true;
     if (name == "trigger") return trigger_ = static_cast<int>(value), true;
     if (name == "bursts") return bursts_ = std::max(value, 0.0f), true;
@@ -520,6 +528,7 @@ void SpaceScene::drive_says(DriveSays says)
     case DriveSays::LetsGo: lets_go(); break;
     case DriveSays::Ground: say("too low for the drive"), lets_go(); break;
     case DriveSays::Charged: say("charged"); break;
+    case DriveSays::Whole: say("full drive"), sound_play(sounds_, "drive_goes", {.own = true}, 0.6f, 1.25f), camera_.shakes = std::max(camera_.shakes, 0.5f); break;
     }
 }
 
@@ -766,7 +775,7 @@ void SpaceScene::goals_seen(HudFacts& f) const
     f.rank = kRanks[static_cast<size_t>(a.rank)], f.raiders = a.raiders, f.behind = static_cast<float>(a.behind), f.way_out = vec3(a.pull.to);
     f.balance = static_cast<float>(a.pull.balance), f.held = static_cast<float>(a.pull.held), f.jerk = static_cast<float>(a.pull.jerk);
     f.dead = static_cast<float>(1 - tumble_answers(a.tumble));
-    f.fast = d.state == Drive::State::On, f.loads = d.state == Drive::State::Loads ? static_cast<float>(d.loaded / kDriveLoads) : 0.0f;
+    f.cruise = d.cruise, f.fast = d.state == Drive::State::On, f.loads = d.state == Drive::State::Loads ? static_cast<float>(d.loaded / kDriveLoads) : 0.0f;
     f.charged = f.fast ? static_cast<float>(d.charged) : 0.0f;
     f.says = says_, f.says_share = says_for_ / 2.5f;
     const Ship* me = world_find(fight_.world, fight_.player);
@@ -806,6 +815,12 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     if (controls.pressed.test('P')) paused_ = !paused_;
     if (controls.pressed.test('J')) pressed_drive_ = true;
     if (controls.pressed.test('F')) weapons_out_ = !weapons_out_;
+    choose_part(controls.pressed.test('N'));
+    if (hurts_ > 0 && world_find(fight_.world, fight_.player) && world_find(fight_.world, target_)) {
+        hurts_ = 0;
+        Ship &me = *world_find(fight_.world, fight_.player), &it = *world_find(fight_.world, target_);
+        me.parts[1] = 0, me.parts[5] = 0.3f, me.parts[4] = 0.7f, me.parts[7] = 0, me.hull = 0.5f, it.parts[0] = 0, it.parts[2] = 0.4f, it.shield = 0, it.hull = 0.7f, part_ = 1, parts_of_ = target_;
+    }
     {   // Whom he talks to and looks at: the ship before him, or else the station that is nearest to his nose.
         ContactHand& hand = journey_.hand;
         if (const Ship* me = contact_ > 0 ? world_find(fight_.world, fight_.player) : nullptr; me && !target_) {
@@ -861,7 +876,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     ShipInput input;
     if (me) {
         // With both weapons at once the laser decides: it meets whoever is there now.
-        const Aimed aimed = aim_from_pointer(fight_.world, *me, camera_, controls.pointer, target_, controls.buttons[1] && !controls.buttons[0], fight_.tuning);
+        const Aimed aimed = aim_from_pointer(fight_.world, *me, camera_, controls.pointer, target_, controls.buttons[1] && !controls.buttons[0], fight_.tuning, part_);
         input = input_from(controls, aimed.aim);
         input.laser |= trigger_ == 1, input.gun |= trigger_ == 2, input.armed |= trigger_ > 0;
         if (trigger_ > 0 && close_ > 0) input.aim = within_cone({0.42f * std::sin(3.14159265f * since_begin_ + 3.14159265f), 0, -1}, kAimCone);      // from one side to the other, to see them turn
@@ -881,6 +896,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         if (arena_ || (visit_ > 0 && visit_ < 12)) fight_step(fight_, input, events);
         else {
             bool pressed = std::exchange(pressed_drive_, false);
+            journey_.holds_drive = controls.held.test('J') || approach_;
             if (approach_) pressed = autopilot(input);
             drive_says(journey_step(journey_, input, pressed, events));
             if (journey_.said != AmbushSays::Nothing) ambush_said_.push_back(journey_.said);
@@ -895,6 +911,14 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     hit_ = std::max(0.0f, hit_ - passed / 0.18f);
     for (const Event& e : events) {
         if ((e.what == Event::What::HitShield || e.what == Event::What::HitHull) && e.other == fight_.player) hit_ = 1;
+        if (e.what == Event::What::PartOut || e.what == Event::What::PartBack)
+            if (const Ship* ship = world_find(fight_.world, e.ship); ship && (e.ship == fight_.player || e.other == fight_.player)) {
+                const std::string name = part_name(fight_.tuning.hulls.parts[static_cast<size_t>(ship->kind)], static_cast<size_t>(e.strength));
+                const bool out = e.what == Event::What::PartOut, own = e.ship == fight_.player;
+                says_ = (own ? "" : "their ") + name + (out ? " out" : " works again"), says_for_ = own ? 4.0f : 2.5f;
+                if (own) sound_play(sounds_, out ? "power_down" : "shield_back", {.own = true}, out ? 0.5f : 0.4f, out ? 1.4f : 1.2f);
+                log_info("after {:.1f} s: {}", since_begin_, says_);
+            }
         if (e.what == Event::What::WeaponsLock && e.ship == fight_.player) log_info("after {:.1f} s: weapons {}", since_begin_, e.strength > 0 ? "out" : "in");
         if (e.what == Event::What::ShipGone) log_info("after {:.1f} s: a ship is gone, {}", since_begin_, e.ship == fight_.player ? "the player's" : "somebody else's");
     }
@@ -939,7 +963,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     }
 
     const FightView shows = {.before = before_, .now = fight_.world, .station = fight_.grid.station ? &*fight_.grid.station : nullptr, .part = part, .origin = origin_, .player = fight_.player, .first_person = first_person_, .dt = passed, .shot_lasts = fight_.tuning.gun.left, .eye = camera_.place, .hulls = fight_.tuning.hulls,
-                             .fast = rides ? static_cast<float>(glm::smoothstep(0.6, 4.0, std::min(journey_.ride.since, kLaneTakes - journey_.ride.since))) : fast ? static_cast<float>(std::min(1.0, journey_.drive.on_for / 2)) : 0.0f, .loads = journey_.drive.state == Drive::State::Loads ? static_cast<float>(journey_.drive.loaded / kDriveLoads) : 0.0f, .ambush = &journey_.ambush, .signs = &journey_.signs, .places = &journey_.system.places, .system = arena_ ? nullptr : &journey_.system, .ride = &journey_.ride, .nest = &journey_.nest, .den = journey_.here ? journey_.system.places[*journey_.here].den.get() : nullptr, .traffic = &journey_.traffic, .docking = &journey_.docking, .node = journey_.node ? &*journey_.node : nullptr, .node_dark = fight_enemies(fight_) > 0};
+                             .fast = rides ? static_cast<float>(glm::smoothstep(0.6, 4.0, std::min(journey_.ride.since, kLaneTakes - journey_.ride.since))) : fast ? static_cast<float>(std::min(1.0, journey_.drive.on_for / 2)) * (journey_.drive.cruise ? 0.45f : 1.0f) : 0.0f, .loads = journey_.drive.state == Drive::State::Loads ? static_cast<float>(journey_.drive.loaded / kDriveLoads) : 0.0f, .ambush = &journey_.ambush, .signs = &journey_.signs, .places = &journey_.system.places, .system = arena_ ? nullptr : &journey_.system, .ride = &journey_.ride, .nest = &journey_.nest, .den = journey_.here ? journey_.system.places[*journey_.here].den.get() : nullptr, .traffic = &journey_.traffic, .docking = &journey_.docking, .node = journey_.node ? &*journey_.node : nullptr, .node_dark = fight_enemies(fight_) > 0};
     radio(events, passed);
     ambush_says(shows);
     if (stepped) shown_.happened(*stage_, sounds_, events, shows);
@@ -970,6 +994,36 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     return view;
 }
 // book-end: drive
+
+// N goes from one part of the target to the next, past those that are out already, and after the last one back to all of it.
+void SpaceScene::choose_part(bool next)
+{
+    const Ship* target = world_find(fight_.world, target_);
+    if (target_ != parts_of_) parts_of_ = target_, part_ = -1;
+    const auto many = target ? static_cast<int>(fight_.tuning.hulls.parts[static_cast<size_t>(target->kind)].size()) : 0;
+    if (part_ >= many) part_ = -1;
+    if (part_ >= 0 && target->parts[static_cast<size_t>(part_)] <= 0) part_ = -1;       // that is done
+    if (!next || many == 0) return;
+    do ++part_; while (part_ < many && target->parts[static_cast<size_t>(part_)] <= 0);
+    if (part_ >= many) part_ = -1;
+}
+
+HudFacts::Body SpaceScene::body_of(const Ship& ship)
+{
+    const Hulls& hulls = fight_.tuning.hulls;
+    const auto kind = static_cast<size_t>(ship.kind);
+    HudFacts::Body b;
+    if (hulls.parts[kind].empty() || !hulls.of[kind]) return b;
+    auto known = outlines_.find(ship.kind);
+    if (known == outlines_.end()) known = outlines_.emplace(ship.kind, outline_of(*hulls.of[kind])).first;
+    b.outline = &known->second, b.shield = ship.shield, b.hull = ship.hull;
+    for (size_t i = 0; i < hulls.parts[kind].size(); ++i) {
+        const PartNumbers& p = hulls.parts[kind][i];
+        b.parts.push_back({part_name(hulls.parts[kind], i), {p.place.x, p.place.z}, p.radius, ship.parts[i]});
+        if (b.mending < 0 && ship.parts[i] <= 0 && ship.mending > 0 && !(ship.mended >> i & 1)) b.mending = static_cast<int>(i), b.mended_in = kMendsAfter - ship.mending;
+    }
+    return b;
+}
 
 void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const SceneView& view, float)
 {
@@ -1067,9 +1121,26 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     f.missiles = me->missiles, f.flares = me->flares, f.overheated = me->overheated, f.boosting = me->boosts;
     f.drifting = fight_.said.assist_off;
     f.missile_comes = std::ranges::any_of(fight_.world.missiles, [&](const Missile& m) { return m.target == fight_.player; });
+    const ShipParts& own = fight_.tuning.hulls.parts[static_cast<size_t>(me->kind)];
+    if (std::any_of(me->parts.begin(), me->parts.begin() + static_cast<ptrdiff_t>(own.size()), [](float p) { return p < 0.98f; })) f.own = body_of(*me);
+    f.air = fight_.air < kAir ? static_cast<float>(fight_.air) : -1;
+    // Without sensors the marks wander.
+    const float blind = 1 - works(*me, own, PartKind::Sensors);
+    const vec3 wanders = blind * 0.03f * vec3(std::sin(3.1f * since_begin_) + std::sin(7.3f * since_begin_), std::sin(4.3f * since_begin_ + 1) + std::sin(8.9f * since_begin_), 0);
+    if (target && target->side == kTheirs) {
+        f.theirs = body_of(*target), f.theirs.chosen = part_;
+        const bool watch = std::ranges::find(journey_.contact.hunters, target->id) != journey_.contact.hunters.end();
+        f.theirs.title = watch ? "Aster Watch" : target->kind == ShipKind::Heavy ? "Marabou" : "Skua", f.theirs.note = std::format("{}, {}", watch ? "patrol" : target->kind == ShipKind::Heavy ? "heavy raider" : "raider", how_far(glm::distance(target->place, me->place)));
+    }
+    Ship meant = target ? *target : Ship{};
+    if (target && part_ >= 0) {
+        meant.place = part_place(*target, fight_.tuning.hulls.parts[static_cast<size_t>(target->kind)][static_cast<size_t>(part_)]);
+        const Ship* old = world_find(before_, target->id);
+        f.part_seen = true, f.part_at = local(meant.place - target->place + (old ? glm::mix(old->place, target->place, waits_ / kStep) : target->place));
+    }
     if (target && target->side != me->side) {
         const double reach = static_cast<double>(fight_.tuning.gun.speed * fight_.tuning.gun.left);
-        if (glm::distance(target->place, me->place) < reach) f.has_lead = true, f.lead = local(lead_place(*me, *target, static_cast<double>(fight_.tuning.gun.speed)));
+        if (glm::distance(target->place, me->place) < reach) f.has_lead = true, f.lead = local(lead_place(*me, meant, static_cast<double>(fight_.tuning.gun.speed))), f.lead += static_cast<float>(glm::distance(target->place, me->place)) * (glm::mat3_cast(glm::quat(camera_.facing)) * wanders);
         if (me->lock_on == target_ && me->missiles > 0) f.lock = me->lock / fight_.tuning.missile.lock;
     }
 }
@@ -1080,6 +1151,6 @@ std::unique_ptr<Scene> make_space_scene() { return std::make_unique<SpaceScene>(
 
 std::string space_settings_help()
 {
-    return "  bot            0 or 1: somebody else flies the player's ship\n  close          1 to 4: his ship from close by: the belly, the belly from ahead, an engine from ahead, an engine from behind; 0: not\n  trigger        1: the laser is held, 2: the gun\n  weapons        0 or 1: they are out, or in, as with F\n  seed           which rocks and whose luck\n  first_person   0 or 1: from the nose\n  hud            0 or 1\n  again          1: another round begins, with other rocks\n  reactor, dish  0: that of the raiders' nest bursts, from then on\n  bursts         seconds from one explosion before the ship to the next; 0: none\n"
+    return "  bot            0 or 1: somebody else flies the player's ship\n  hurts          1: parts of his ship and of the target are hurt, to look at\n  close          1 to 4: his ship from close by: the belly, the belly from ahead, an engine from ahead, an engine from behind; 0: not\n  trigger        1: the laser is held, 2: the gun\n  weapons        0 or 1: they are out, or in, as with F\n  seed           which rocks and whose luck\n  first_person   0 or 1: from the nose\n  hud            0 or 1\n  again          1: another round begins, with other rocks\n  reactor, dish  0: that of the raiders' nest bursts, from then on\n  bursts         seconds from one explosion before the ship to the next; 0: none\n"
            "  arena          1: three waves of enemies beside the station; 0: under way in the system\n  begin_at       beside which place of system.txt one begins, 0: the first\n  ambush         0 to 1: on how many trips raiders come; 1: on each, 0: never, and the nest sleeps\n  approach       1: somebody else flies to the next place, with the fast drive; 2: and does nothing when raiders pull at him; 3: to the first signal on the way; 4: through the lanes, round and round; 5, with begin_at=3: through the raiders' caves\n  signs          0: as they come; 1 only wrecks, 2 only calls for help, 3 only traps\n  visit          1 to 4: the arena, but before the bay, at the ring, in the bay, or before three raiders without pilots; 5 to 7: at the mine, before its pit, in it, at its pier; 8 to 11: at the shipyard, before its dock, in the ribs of the cruiser, behind it, over the bow; 12 to 21: at the raiders' nest, before its throat, in it, in the hall, at the shaft, before the back door; 17 at its bar, 18 before the trophies, 19 its reactor, 20 its dish, 21 a turret\n  loud           0 to 1; 0 from the start: no sound at all\n  and all of the scene 'model'\n";
 }

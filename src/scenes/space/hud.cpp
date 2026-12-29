@@ -2,6 +2,7 @@
 
 #include "base/camera.h"
 #include "scenes/space/pen.h"
+#include "scenes/space/ship_outline.h"
 
 #include <imgui.h>
 
@@ -44,11 +45,11 @@ std::string goal_advice(const HudFacts& f, const HudFacts::Goal& g)
     if (f.loads > 0) return "the drive loads: keep it ahead";
     const float ahead = glm::dot(glm::normalize(f.nose), g.towards);
     if (ahead < (f.fast ? 0.996f : 0.985f)) return f.fast ? "steer towards the yellow mark" : "turn towards the yellow mark";
+    if (f.cruise && f.fast && g.metres > kWorthTheDrive) return "hold J: full drive";
     if (g.in_the_way) return "a world stands in the way: fly past its edge";
     if (f.fast) return g.signal ? "mouse to the middle: the drive holds the course and brakes by itself" : "";
-    if (g.metres < kWorthTheDrive) return "Shift: boost";
     if (f.clear_in > 0) return std::format("get clear of {} first: {:.0f} m to go   Shift: boost", f.beside, std::ceil(f.clear_in / 10) * 10);
-    return "press J: fast drive";
+    return g.metres < kWorthTheDrive ? "tap J: cruise" : "hold J: full drive";
 }
 
 namespace {
@@ -170,6 +171,7 @@ void own_ship(const HudFacts& f, Pen& pen)
     pen.text({middle.x, low - pen.unit(0.022f)}, 0.062f, IM_COL32(255, 255, 255, 255), fast.substr(0, gap), 0.5f, UiFace::Bold);
     pen.text({middle.x, low + pen.unit(0.016f)}, 0.0205f, kSoft, capitals(fast.substr(std::min(gap + 1, fast.size()))));
     if (f.drifting) pen.text({middle.x, low - pen.unit(0.060f)}, 0.0225f, kGood, "DRIFTING", 0.5f, UiFace::Bold);
+    else if (f.fast && f.cruise) pen.text({middle.x, low - pen.unit(0.060f)}, 0.0225f, kGood, "CRUISE", 0.5f, UiFace::Bold);
     else if (f.boosting) pen.text({middle.x, low - pen.unit(0.060f)}, 0.0225f, kAmber, "BOOST", 0.5f, UiFace::Bold);
 
     if (f.hurt > 0) {                                           // the edges of the picture turn red
@@ -401,7 +403,7 @@ void ways(const HudFacts& f, Pen& pen)
         const float from = -1.5707963f, r = pen.unit(0.055f);
         pen.list.PathArcTo(pen.at(middle), r, from, from + 6.2831853f * f.loads, 64);
         pen.list.PathStroke(kGood, 0, 3 * pen.thin());
-        pen.text({middle.x, middle.y + pen.unit(0.085f)}, 0.022f, kGood, "DRIVE LOADS");
+        pen.text({middle.x, middle.y + pen.unit(0.085f)}, 0.022f, kGood, f.cruise ? "CRUISE   hold J: full drive" : "FULL DRIVE");
     }
     if (f.charged > 0) pen.text({middle.x, pen.size.y - pen.unit(0.145f)}, 0.022f, kGood, std::format("CHARGED  {:.0f}", std::ceil(f.charged)));
     if (f.says_share > 0 && !f.says.empty()) pen.banner({middle.x, middle.y - pen.unit(0.20f)}, 0.0290f, faded(kPlain, f.says_share * 2), f.says);
@@ -431,6 +433,81 @@ void purse(const HudFacts& f, Pen& pen)
 }
 }   // namespace
 
+namespace {
+
+ImU32 part_colour(float whole) { return whole <= 0 ? kWarn : whole < 0.5f ? kAmber : whole < 0.98f ? kPale : kOurs; }
+
+// book-begin: body
+// A ship from above: its outline, and each of its parts as a ring that is as full as it is whole. from, to: the glass on which it lies.
+void body(const HudFacts::Body& b, Pen& pen, glm::vec2 from, glm::vec2 to, bool large)
+{
+    pen.panel(from, to, 1, 0.022f);
+    const float pad = pen.unit(0.016f), head = large ? pen.unit(0.062f) : pen.unit(0.012f), foot = large ? pen.unit(0.070f) : pen.unit(0.054f);
+    if (large) {
+        pen.text({from.x + pad, from.y + pen.unit(0.024f)}, 0.0250f, kPlain, b.title, 0, UiFace::Bold);
+        pen.text({from.x + pad, from.y + pen.unit(0.047f)}, 0.0200f, kSoft, b.note, 0, UiFace::Medium);
+    }
+    const glm::vec2 low = from + glm::vec2(pad, head), room = to - glm::vec2(pad, foot) - low, size = b.outline->high - b.outline->low;
+    const float scale = std::min(room.x / size.x, room.y / size.y);
+    const glm::vec2 middle = low + room * 0.5f, centre = (b.outline->low + b.outline->high) * 0.5f;
+    const auto at = [&](glm::vec2 p) { return middle + (p - centre) * scale; };
+    const ImU32 edge = b.shield > 0 ? faded(kOurs, 0.35f + 0.65f * b.shield) : faded(kPlain, 0.55f);
+    for (const glm::vec4& l : b.outline->lines) pen.line(at({l.x, l.y}), at({l.z, l.w}), edge, 1.1f);
+    for (size_t i = 0; i < b.parts.size(); ++i) {
+        const HudFacts::Body::Part& p = b.parts[i];
+        const float r = std::max(p.radius * scale, pen.unit(0.0058f));
+        const ImU32 c = part_colour(p.whole);
+        const glm::vec2 m = at(p.at);
+        if (p.whole <= 0) {                                     // out: crossed
+            for (const float s : {-1.0f, 1.0f}) pen.line(m + r * glm::vec2(-0.75f, -0.75f * s), m + r * glm::vec2(0.75f, 0.75f * s), c, 1.8f);
+        } else {
+            pen.list.AddCircleFilled(pen.at(m), r * std::sqrt(p.whole), faded(c, 0.38f));
+        }
+        pen.ring(m, r, c, 1.2f);
+        if (b.chosen == static_cast<int>(i)) pen.corners(m, r * 1.7f, kPlain, 1.8f);
+    }
+    // What is chosen, or what is worst.
+    const float y = to.y - foot + pen.unit(0.016f);
+    size_t worst = 0;
+    for (size_t i = 1; i < b.parts.size(); ++i) if (b.parts[i].whole < b.parts[worst].whole) worst = i;
+    if (large) {
+        const bool one = b.chosen >= 0 && static_cast<size_t>(b.chosen) < b.parts.size();
+        const float whole = one ? b.parts[static_cast<size_t>(b.chosen)].whole : b.hull;
+        pen.text({from.x + pad, y}, 0.0225f, one ? kPlain : kSoft, one ? b.parts[static_cast<size_t>(b.chosen)].name : "whole ship", 0);
+        pen.bar({from.x + pad, y + pen.unit(0.014f)}, {to.x - from.x - 2 * pad, pen.unit(0.0065f)}, whole, one ? part_colour(whole) : kTheirs);
+        const float x = pen.key({from.x + pad, y + pen.unit(0.034f)}, "N", 0.0180f);
+        pen.text({x + pen.unit(0.008f), y + pen.unit(0.034f)}, 0.0195f, kSoft, "next part", 0, UiFace::Medium);
+    } else {
+        if (b.parts[worst].whole < 0.5f) pen.text({from.x + pad, y}, 0.0205f, part_colour(b.parts[worst].whole), b.parts[worst].name + (b.parts[worst].whole <= 0 ? " out" : " damaged"), 0);
+        if (b.mending >= 0) pen.text({from.x + pad, y + pen.unit(0.018f)}, 0.0185f, kSoft, std::format("repair: {:.0f} s", std::ceil(b.mended_in)), 0, UiFace::Medium);
+    }
+}
+// book-end: body
+
+void bodies(const HudFacts& f, Pen& pen)
+{
+    if (f.theirs.outline) {
+        const glm::vec2 to = {pen.size.x - pen.unit(0.055f), pen.size.y - pen.unit(0.125f)};
+        body(f.theirs, pen, to - glm::vec2(pen.unit(0.250f), pen.unit(0.383f)), to, true);
+    }
+    if (f.own.outline && f.choices.empty()) {
+        const glm::vec2 from = {pen.unit(0.045f), pen.size.y - pen.unit(0.275f)};
+        body(f.own, pen, from, from + glm::vec2(pen.unit(0.205f), pen.unit(0.235f)), false);
+    }
+    if (f.part_seen) {                                          // the part itself, on the ship
+        const EdgeMark m = edge_mark(pen.view_proj, f.part_at, pen.size, 0);
+        const float r = pen.unit(0.0065f);
+        if (m.inside) for (const glm::vec2 d : {glm::vec2(1, 0), glm::vec2(0, 1), glm::vec2(-1, 0), glm::vec2(0, -1)}) pen.line(m.at + d * r, m.at + glm::vec2(-d.y, d.x) * r, kPlain, 1.5f);
+    }
+    if (f.air >= 0) {
+        const int left = static_cast<int>(std::ceil(f.air));
+        const bool soon = left <= 30 && std::fmod(f.since_begin, 1.0f) > 0.55f;
+        pen.banner({pen.size.x * 0.5f, pen.size.y * 0.5f - pen.unit(0.335f)}, 0.034f, soon ? kPlain : kWarn, std::format("LIFE SUPPORT OUT   air for {}:{:02}", left / 60, left % 60), UiFace::Bold);
+    }
+}
+
+}   // namespace
+
 static void draw(const HudFacts& f, ImDrawList& list, glm::vec2 size)
 {
     Pen pen{list, size, camera_projection(f.fov_y, size.x / size.y) * f.view};
@@ -442,7 +519,7 @@ static void draw(const HudFacts& f, ImDrawList& list, glm::vec2 size)
     if (f.under_way) ways(f, pen), caught(f, pen);
     if (f.loads <= 0) tasks(f, pen);
     pen.above(true);
-    if (f.alive && !f.desk.on) own_ship(f, pen), purse(f, pen);
+    if (f.alive && !f.desk.on) own_ship(f, pen), purse(f, pen), bodies(f, pen);
     if (f.desk.on) hud_desk(f, pen);
     else hud_talk(f, pen), hud_radio(f, pen);
 
@@ -454,10 +531,10 @@ static void draw(const HudFacts& f, ImDrawList& list, glm::vec2 size)
         const bool won = f.end == HudFacts::End::Won;
         pen.text({middle.x, middle.y - pen.unit(0.16f)}, 0.075f, won ? kGood : kWarn, won ? "WON" : "LOST");
         pen.text({middle.x, middle.y - pen.unit(0.095f)}, 0.028f, kPlain, "Enter: another round");
-    } else if (f.since_begin < 20 && f.choices.empty() && !f.dock.on) {
+    } else if (f.since_begin < 20 && f.choices.empty() && !f.dock.on && !f.own.outline) {
         const float share = std::min(1.0f, 20 - f.since_begin);
         constexpr std::pair<const char*, const char*> kKeys[] = {{"Mouse", "turn and aim"}, {"Left", "laser, against shields"}, {"Right", "gun, against hulls"}, {"R", "missile, once it is ready"}, {"C", "flare"}, {"F", "weapons out, or in"}, {"W S", "speed"}, {"A D", "sideways"}, {"Q E", "roll"},
-                                                                 {"Shift", "boost"}, {"Space", "hold to drift"}, {"T", "choose a ship or a station"}, {"V P F1", "view, pause, panel"}, {"J", "fast drive, on and off"}, {"G", "next goal"}, {"H", "hail, ask to dock"}, {"X", "hold to scan"}};
+                                                                 {"Shift", "boost"}, {"Space", "hold to drift"}, {"T", "choose a ship or a station"}, {"N", "next part of a ship"}, {"V P F1", "view, pause, panel"}, {"J", "cruise; hold: full drive"}, {"G", "next goal"}, {"H", "hail, ask to dock"}, {"X", "hold to scan"}};
         if (share < 1) return;                                  // all at once: half a panel cannot be read anyway
         const size_t many = std::size(kKeys) - (f.under_way ? 0 : 4);
         const glm::vec2 a = {pen.unit(0.045f), pen.unit(0.36f)};

@@ -8,6 +8,7 @@
 #include "scenes/space/mine_shown.h"
 #include "scenes/space/mounts.h"
 #include "scenes/space/nest_shown.h"
+#include "scenes/space/ship_outline.h"
 #include "base/voice.h"
 #include "scenes/space/yard_shown.h"
 #include "scenes/space/steering.h"
@@ -191,6 +192,32 @@ void nothing_clips(const std::filesystem::path& file)
         std::printf("  %s: %.0f cm, %.2f out, aim %.1f %.1f, at %.2f %.2f %.2f\n", what.c_str(), 100.0 * static_cast<double>(w.deep), static_cast<double>(w.armed), static_cast<double>(w.turns.x), static_cast<double>(w.turns.y), static_cast<double>(w.at.x), static_cast<double>(w.at.y), static_cast<double>(w.at.z));
     expect(into.empty(), "nothing of a weapon goes through a lid or the hull");
     expect(points.size() == 12, "all parts are there");
+}
+
+// Ships from above, out of their measured shapes: closed lines, as wide and as long as the ship, wings included, and every part lies inside.
+void outlines()
+{
+    Hulls hulls;
+    expect(hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", hulls).empty(), "shapes and parts");
+    for (const auto& [kind, wide, high] : {std::tuple{ShipKind::Fighter, 14.3f, 18.1f}, {ShipKind::Light, 13.7f, 18.0f}, {ShipKind::Heavy, 22.2f, 34.8f}}) {
+        const auto k = static_cast<size_t>(kind);
+        const ShipOutline o = outline_of(*hulls.of[k]);
+        expect(std::abs(o.high.x - o.low.x - wide) < 1.3f && std::abs(o.high.y - o.low.y - high) < 1.6f, "as large as the ship");
+        std::map<std::pair<int, int>, int> ends;
+        for (const glm::vec4& l : o.lines) for (const glm::vec2 p : {glm::vec2(l.x, l.y), glm::vec2(l.z, l.w)}) ++ends[{static_cast<int>(std::lround(p.x * 500)), static_cast<int>(std::lround(p.y * 500))}];
+        int loose = 0;
+        for (const auto& [at, many] : ends) loose += many % 2;
+        expect(loose <= 4, "the lines close");             // rounding may tear one apart
+        // From inside, a line to the left crosses the outline an odd number of times.
+        for (size_t i = 0; i < hulls.parts[k].size(); ++i) {
+            const glm::vec3 p = hulls.parts[k][i].place;
+            int crossed = 0;
+            for (const glm::vec4& l : o.lines) if ((l.y < p.z) != (l.w < p.z) && l.x + (p.z - l.y) / (l.w - l.y) * (l.z - l.x) < p.x) ++crossed;
+            expect(crossed % 2 == 1, part_name(hulls.parts[k], i).c_str());
+        }
+    }
+    const ShipParts& f = hulls.parts[0];
+    expect(part_name(f, 0) == "left engine" && part_name(f, 1) == "right engine" && part_name(f, 4) == "gun" && part_name(hulls.parts[1], 2) == "middle engine", "names");
 }
 
 void following()
@@ -397,17 +424,20 @@ void advice()
     g.towards = {0, 0, -1}, f.beside = "Kestrel", f.clear_in = 512;
     says("get clear of Kestrel first: 520 m");
     f.clear_in = 0;
-    says("press J");
+    says("hold J");
     g.in_the_way = true;
     says("in the way");
     g.in_the_way = false, f.loads = 0.5f;
     says("loads");
     f.loads = 0, f.fast = true;
     expect(goal_advice(f, g).empty(), "on its way");
+    f.cruise = true;
+    says("hold J: full drive");
+    f.cruise = false;
     g.towards = glm::normalize(glm::vec3(0.2f, 0, -1));
     says("steer towards");
     f.fast = false, g.towards = {0, 0, -1}, g.metres = 4e4;
-    says("boost");
+    says("tap J");
     g.metres = 3000;
     expect(goal_advice(f, g).empty(), "there");
 }
@@ -547,6 +577,7 @@ int main(int argc, char** argv)
     if (argc == 2) return nothing_clips(argv[1]), g_failures ? 1 : 0;       // test_space <fighter.gltf>: a draft
     steering();
     mounts();
+    outlines();
     nothing_clips(VKPLAY_SOURCE_ASSETS "/models/space/fighter/fighter.gltf");
     helping();
     following();

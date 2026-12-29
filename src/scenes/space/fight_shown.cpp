@@ -332,6 +332,16 @@ void FightShown::happened(Stage& stage, Sounds& sounds, const std::vector<Event>
         }
         case What::ShipGone: break;
         case What::FlareOut: sound_play(sounds, "flare", own ? SoundPlace{.own = true} : here(e.at), 0.6f); break;
+        case What::PartOut:
+            if (whose) {
+                const vec3 there = vec3(place_of(v.before, &World::ships, *whose, v.part) - v.origin) + vec3(stands(*whose) * e.from);
+                effect_add(fx, {.look = Look::Fire, .place = there, .speed = vec3(whose->speed), .light = vec3(7.0f, 6.0f, 5.0f), .size = 0.8f, .grows = 4, .life = 0.7f});
+                sparks(stage, dvec3(there) + v.origin, whose->speed, {26, 14, 5}, 22, 38, v);
+                sound_play(sounds, "burst", own ? SoundPlace{.own = true} : here(e.at), own ? 0.8f : 0.7f, 1.25f);
+                if (own) shakes = std::max(shakes, 0.7f);
+            }
+            break;
+        case What::PartBack: break;
         case What::WeaponsMove: sound_play(sounds, "servo", own ? SoundPlace{.own = true} : here(e.at), own ? 0.42f : 0.5f, e.strength > 0 ? 1.0f : 1.18f); break;
         case What::WeaponsLock:
             if (own) shakes = std::max(shakes, 0.12f);
@@ -566,8 +576,22 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         const float work = (s.boosts ? 1.7f : 0.25f + 0.75f * s.throttle) * (1 + 0.06f * static_cast<float>(std::sin(61.0 * static_cast<double>(v.now.step) * kStep + s.id)));
         const vec3 light = engine_light(s.side), back = p.facing * vec3(0, 0, 1);
         const glm::quat leans = p.facing * lean_of(s);
+        const ShipParts& made_of = v.hulls.parts[static_cast<size_t>(s.kind)];
+        float each[3] = {1, 1, 1};                              // how well each engine runs: they are the first parts of its list, in the same order
+        for (size_t i = 0; i < std::min<size_t>(3, made_of.size()); ++i) if (made_of[i].kind == PartKind::Engine) each[i] = part_works(s.parts[i]);
+        for (size_t i = 0; i < made_of.size(); ++i) {           // what is badly hurt smokes, what is out spits sparks as well
+            if (s.parts[i] >= 0.4f || glm::distance(p.place, eye) > 3000) continue;
+            float& wait = part_smoke_[{s.id, static_cast<uint32_t>(i)}];
+            if ((wait -= dt) > 0) continue;
+            wait = s.parts[i] <= 0 ? 0.06f : 0.13f;
+            const dvec3 at = dvec3(p.place + leans * (made_of[i].place + 0.8f * made_of[i].radius * vec3(0, 1, 0))) + v.origin;
+            effect_add(fx, {.look = Look::Smoke, .place = vec3(at - v.origin), .speed = 0.8f * vec3(s.speed) + 3.0f * any_way(), .light = {0.10f, 0.095f, 0.09f}, .size = 0.5f + 0.3f * made_of[i].radius, .grows = 3, .life = 1.1f, .hides = 0.55f});
+            if (s.parts[i] <= 0 && chance_share(chance_) < 0.22) sparks(stage, at, s.speed, {18, 11, 5}, 3, 16, v);
+        }
         for (int i = 0; i < engines.count && !(s.id == v.player && v.first_person); ++i) {
             const vec3 at = p.place + leans * engines.at[i];
+            const float runs = each[i];
+            if (runs <= 0 || (runs < 1 && chance_share(chance_) > 0.35 + 0.65 * static_cast<double>(runs))) continue;      // a hurt one misfires
             effect_show(fx, {.look = Look::Flame, .place = at - 0.4f * back, .other = at + back * engines.wide * (5 + 12 * work), .light = (2.0f + 3.0f * work) * light, .size = engines.wide * 1.0f});
             effect_show(fx, {.look = Look::Dot, .place = at, .light = 0.30f * work * light, .size = engines.wide * (2.0f + 1.0f * work)});
         }
@@ -615,6 +639,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     std::erase_if(engines_, [&](const auto& h) { return !humming.contains(h.first) && (sound_stop(sounds, h.second), true); });
     if (boost_ && !world_find(v.now, v.player)) sound_stop(sounds, boost_), boost_ = {};
     std::erase_if(smoke_, [&](const auto& s) { return !world_find(v.now, s.first); });
+    std::erase_if(part_smoke_, [&](const auto& s) { return !world_find(v.now, s.first.first); });
     std::erase_if(trails_, [&](const auto& t) { return !world_find(v.now, t.first); });
     trail_time_ += static_cast<double>(dt);
     for (auto& [id, wait] : guns_) wait -= dt;
@@ -628,7 +653,15 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         const vec3 at = vec3(b.at - v.origin), light = laser_light(b.side);
         const auto aimed = mounted_.find(b.ship);
         const Mounts mounts = mounts_of(s->kind, s->side, s->armed, aimed != mounted_.end() ? aimed->second.aim : s->aim);
-        for (const vec3& mouth : mounts.lasers) effect_show(fx, {.look = Look::Beam, .place = p.place + p.facing * lean_of(*s) * mouth, .other = at, .light = 9.0f * light, .size = 0.16f});
+        const ShipParts& has = v.hulls.parts[static_cast<size_t>(s->kind)];
+        size_t which = 0;
+        for (const vec3& mouth : mounts.lasers) {
+            size_t i = 0, seen = 0;                             // the part that makes this beam
+            for (; i < has.size(); ++i) if ((has[i].kind == PartKind::Laser || has[i].kind == PartKind::Weapon) && seen++ == which) break;
+            ++which;
+            if (i < has.size() && s->parts[i] <= 0) continue;
+            effect_show(fx, {.look = Look::Beam, .place = p.place + p.facing * lean_of(*s) * mouth, .other = at, .light = 9.0f * light, .size = 0.16f});
+        }
         if (b.hits) effect_show(fx, {.look = Look::Flash, .place = at, .light = 9.0f * light, .size = 1.5f});
         wanted.push_back({.place = b.hits ? at + 1.5f * glm::normalize(p.place - at) : p.place + p.facing * vec3(0, 0, -9), .radius = 0.3f, .light = 160.0f * light});
         fires.insert(b.ship);

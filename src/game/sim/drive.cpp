@@ -91,7 +91,7 @@ DriveSays drive_step(Drive& drive, Ship& ship, const ShipInput& input, const Sys
     if (drive.state == Drive::State::Loads) {
         if ((drive.loaded += kStep) < kDriveLoads) return DriveSays::Nothing;
         const std::optional<size_t> goal = drive.goal, awaited = drive.awaited;
-        drive = {.state = Drive::State::On, .speed = std::max(glm::length(ship.speed), kComesOutWith), .goal = goal, .awaited = awaited};
+        drive = {.state = Drive::State::On, .cruise = drive.cruise, .speed = std::max(glm::length(ship.speed), kComesOutWith), .goal = goal, .awaited = awaited};
         return DriveSays::Goes;
     }
 
@@ -105,7 +105,10 @@ DriveSays drive_step(Drive& drive, Ship& ship, const ShipInput& input, const Sys
     ship.place = place, ship.rest = rest;
     // Whoever has chosen something else as his goal and flies at a signal means the signal.
     const std::optional<size_t> at = flies_at(ship, system), means = at ? at : drive.goal;
-    if (means && glm::length(glm::vec2(input.turn)) < 0.10f) holds_course(ship, system.places[*means].place);
+    if (glm::length(glm::vec2(input.turn)) < 0.10f) {
+        if (drive.nearby) holds_course(ship, drive.nearby->at);
+        else if (means) holds_course(ship, system.places[*means].place);
+    }
 
     const Near ground = nearest_ground(system, ship.place);
     const auto [to_place, which] = nearest_place(system, ship.place, means);
@@ -117,15 +120,18 @@ DriveSays drive_step(Drive& drive, Ship& ship, const ShipInput& input, const Sys
 
     double way = drive.charged > 0 ? free_ahead(system, ship.place, nose_of(ship)) : std::min(ground.above, to_place * leaves(glm::dot(glm::normalize(system.places[which].place - ship.place), nose_of(ship)), to_place));
     if (means) way = std::min(way, glm::distance(ship.place, system.places[*means].place));
+    if (drive.nearby) way = std::min(way, glm::distance(ship.place, drive.nearby->at));
     if (drive.awaited) way = std::min(way, std::max(glm::distance(ship.place, system.places[*drive.awaited].place) - kWaitsAt, 0.0));
-    drive.speed = std::clamp(way * (drive.charged > 0 ? kShareCharged : kShare), kComesOutWith, drive.speed * std::exp((drive.charged > 0 ? kThrown : kGrows) * kStep));
+    drive.speed = std::clamp(way * (drive.charged > 0 ? kShareCharged : drive.cruise ? kShareCruise : kShare), kComesOutWith, drive.speed * std::exp((drive.charged > 0 ? kThrown : kGrows) * kStep));
+    if (drive.cruise) drive.speed = std::min(drive.speed, kCruiseMost);
     ship.speed = nose_of(ship) * drive.speed;
     ship.throttle = 1;
     go_on(ship.place, ship.rest, ship.speed * kStep);
 
+    if (drive.nearby && glm::distance(ship.place, drive.nearby->at) < drive.nearby->lets_go + 0.25 * drive.speed) return lets_go(drive, ship), DriveSays::LetsGo;
     // It lets go at a place that one is coming to, but not at the one that one has just left. Whoever has a goal flies past others, unless he would hit what stands there.
     if (nearest_ground(system, ship.place).above < kStaysAbove) return lets_go(drive, ship), DriveSays::Ground;
-    if (const glm::dvec3 off = system.places[which].place - ship.place; glm::length(off) < (!means || *means == which ? kLetsGo : kPassesPlaces) && glm::dot(off, ship.speed) > 0) return lets_go(drive, ship), DriveSays::Arrives;
+    if (const glm::dvec3 off = system.places[which].place - ship.place; glm::length(off) < (!drive.nearby && (!means || *means == which) ? kLetsGo : kPassesPlaces) && glm::dot(off, ship.speed) > 0) return lets_go(drive, ship), DriveSays::Arrives;
     return says;
 }
 // book-end: drive-step

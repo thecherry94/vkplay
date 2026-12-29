@@ -21,6 +21,7 @@ ShipInput towards(const Ship& ship, const glm::dvec3& way)
 void there_and_back()
 {
     Journey j = journey_begin(3, g_system, g_tuning, false);
+    j.holds_drive = true;               // the whole drive
     j.caught = 0;
     std::vector<Event> events;
     double worst_wing = 0;
@@ -49,6 +50,7 @@ void there_and_back()
 void weapons_in()
 {
     Journey j = journey_begin(3, g_system, g_tuning, false);
+    j.holds_drive = true;               // the whole drive
     j.caught = 0;
     std::vector<Event> events;
     ShipInput in;
@@ -71,9 +73,95 @@ void weapons_in()
     CHECK(told == 1, "told %d times", told);
 }
 
+// Philipp, 2026-12-29: he wanted to help somebody a few kilometres away, used the fast drive for it, "and when I exited cruise mode they were all gone". Around a place everything goes on.
+void stays()
+{
+    int began = 0, helped = 0;
+    for (uint64_t seed = 1; seed <= 6; ++seed) {
+        Journey j = journey_begin(seed, g_system, g_tuning, false);
+        journey_at(j, 0, place_things(g_system, 0, seed));
+        j.raid.next = 0.1, j.ambush.state = Ambush::State::None;
+        std::vector<Event> events;
+        const auto step = [&](const ShipInput& in, bool pressed) { events.clear(); return journey_step(j, in, pressed, events); };
+        const auto me = [&]() -> Ship& { return *world_find(j.fight.world, j.fight.player); };
+        me().place = g_system.places[0].place + glm::dvec3(2500, 900, 4200), me().speed = {}, me().throttle = 0, j.carried = {.not_again = 1e9};
+        for (int i = 0; i < 120 * 90 && fight_enemies(j.fight) == 0; ++i) (void)step({}, false);
+        const uint32_t prey = j.raid.ship;
+        if (fight_enemies(j.fight) == 0 || !world_find(j.fight.world, prey)) continue;
+        ++began;
+        const int enemies = fight_enemies(j.fight);
+        // From nine kilometres away, with his nose at them.
+        const auto at = [&] { const Ship* p = world_find(j.fight.world, prey); return p ? p->place : glm::dvec3(0); };
+        glm::dvec3 off = glm::normalize(at() - g_system.places[0].place + glm::dvec3(1, 0, 0));
+        me().place = at() + off * 9000.0, me().speed = {}, me().unhurt = 100;
+        me().facing = glm::quatLookAt(-off, std::abs(off.y) < 0.9 ? glm::dvec3(0, 1, 0) : glm::dvec3(1, 0, 0));
+        CHECK(step({}, true) == DriveSays::Loads, "the drive loads");
+        bool flew = false, let_go = false;
+        double seconds = 0, nearest = 1e9, fastest = 0;
+        for (int i = 0; i < 120 * 40 && !let_go && world_find(j.fight.world, prey); ++i) {
+            ShipInput in = towards(me(), at() - me().place);
+            in.turn *= 0.09f;                               // a quiet hand: the drive holds the course
+            if (!flew) me().facing = glm::quatLookAt(glm::normalize(at() - me().place), glm::dvec3(0, 1, 0));
+            const DriveSays says = step(in, false);
+            flew |= j.drive.state == Drive::State::On, seconds += flew ? kStep : 0;
+            let_go = flew && j.drive.state == Drive::State::Off;
+            nearest = glm::distance(me().place, at()), fastest = std::max(fastest, j.drive.speed);
+            CHECK(says != DriveSays::Arrives, "it is no place");
+        }
+        if (!world_find(j.fight.world, prey)) { std::printf("  seed %llu: too late after %.1f s, %.0f m\n", static_cast<unsigned long long>(seed), seconds, nearest); continue; }
+        CHECK(let_go && nearest > 900 && nearest < 2600, "seed %llu: it lets go %.0f m from them", static_cast<unsigned long long>(seed), nearest);
+        CHECK(j.raid.state == Raid::State::On && fight_enemies(j.fight) >= 1 && fight_enemies(j.fight) <= enemies, "seed %llu: %d raiders of %d are there, and he whom they attack", static_cast<unsigned long long>(seed), fight_enemies(j.fight), enemies);
+        CHECK(fastest <= kCruiseMost && fastest > 1000, "%.0f m/s", fastest);
+        CHECK(seconds < 12, "it takes %.0f s", seconds);
+        ++helped;
+
+        // Far away the trip begins, and it is left behind.
+        me().unhurt = 100, me().facing = glm::quatLookAt(off, std::abs(off.y) < 0.9 ? glm::dvec3(0, 1, 0) : glm::dvec3(1, 0, 0)), me().spin = {};
+        j.caught = 0, j.holds_drive = true, (void)step({}, true);
+        bool with_him = false;
+        for (int i = 0; i < 120 * 60 && j.raid.state != Raid::State::None; ++i) {
+            with_him |= j.drive.state == Drive::State::On && glm::distance(me().place, g_system.places[0].place) > 1e5;
+            (void)step({}, false);
+            if (glm::distance(me().place, g_system.places[0].place) > 1.1 * kLeftBehind) break;
+        }
+        CHECK(with_him || j.raid.state == Raid::State::None, "a hundred kilometres away they still fight");
+        for (int i = 0; i < 120 && j.drive.state == Drive::State::On; ++i) (void)step({}, false);
+        if (glm::distance(me().place, g_system.places[0].place) > kLeftBehind) CHECK(fight_enemies(j.fight) == 0, "far away it is left behind");
+    }
+    std::printf("raids: %d began, %d times he was there in time with the fast drive\n", began, helped);
+    CHECK(began >= 4 && helped >= 3, "too few to say anything");
+}
+
+// A tap: a cruise with an end to its speed; another tap: out. Holding it: the whole drive, from the start or later on.
+void tap_or_hold()
+{
+    Journey j = journey_begin(3, g_system, g_tuning, false);
+    j.caught = 0;
+    std::vector<Event> events;
+    Ship& me = *world_find(j.fight.world, j.fight.player);
+    j.wingman = 0;
+    me.place = g_system.places[0].place + glm::normalize(g_system.places[1].place - g_system.places[0].place) * 60000.0;
+    me.facing = glm::quatLookAt(glm::normalize(g_system.places[1].place - me.place), glm::dvec3(0, 1, 0)), j.drive.goal = 1;
+    const auto run = [&](double seconds, bool holds) { DriveSays said = DriveSays::Nothing; j.holds_drive = holds; for (int i = 0; i < static_cast<int>(seconds / kStep); ++i) if (const DriveSays s = journey_step(j, {}, false, events); s != DriveSays::Nothing) said = s; return said; };
+    const auto press = [&] { j.holds_drive = true; return journey_step(j, {}, true, events); };
+    CHECK(press() == DriveSays::Loads, "it loads");
+    run(0.2, true), run(12, false);
+    CHECK(j.drive.state == Drive::State::On && j.drive.cruise && std::abs(j.drive.speed - kCruiseMost) < 1, "a cruise: %.0f m/s", j.drive.speed);
+    press(), run(0.2, true);
+    CHECK(j.drive.state == Drive::State::On, "he may still want the whole of it");
+    CHECK(run(0.1, false) == DriveSays::LetsGo && j.drive.state == Drive::State::Off, "a tap ends it");
+    press(), run(0.2, true), run(8, false), press();
+    const double before = j.drive.speed;
+    CHECK(run(0.6, true) == DriveSays::Whole && j.drive.state == Drive::State::On && !j.drive.cruise && j.drive.speed >= before, "held: the whole drive, without a break");
+    run(4, false);
+    CHECK(j.drive.speed > 3 * kCruiseMost, "%.0f m/s", j.drive.speed);
+    CHECK(press() == DriveSays::LetsGo && j.drive.state == Drive::State::Off, "and out of that at once");
+}
+
 void repairs()
 {
     Journey j = journey_begin(3, g_system, g_tuning, false);
+    j.holds_drive = true;               // the whole drive
     std::vector<Event> events;
     Ship& me = *world_find(j.fight.world, j.fight.player);
     me.hull = 0.2f, me.missiles = 0, me.unhurt = 100;
@@ -104,6 +192,8 @@ int main()
     if (const std::string problem = system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     there_and_back();
     weapons_in();
+    tap_or_hold();
+    stays();
     repairs();
     things();
     return all_checked("journey");

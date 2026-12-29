@@ -21,8 +21,8 @@ void lists()
     for (const char* bad : {"fighter engine 0 0 0 1", "fighter engine 0 0 0 1 2 3", "figther engine 0 0 0 1 2", "fighter engin 0 0 0 1 2", "fighter engine 0 0 0 0 2", "fighter engine nan 0 0 1 2", "fighter engine 0 0 0 1 -2", "fighter engine 0 0 1e9 1 2"})
         CHECK(!parts_read(bad, out).empty() && out[0].size() == 1, "'%s' is taken", bad);
     std::string many;
-    for (size_t i = 0; i < kMostParts; ++i) many += "heavy engine 0 0 0 1 2 # one more\n";
-    CHECK(parts_read(many, out).empty() && out[1].size() == kMostParts && out[0].empty(), "as many as a ship may have");
+    for (size_t i = 0; i < kMostShipParts; ++i) many += "heavy engine 0 0 0 1 2 # one more\n";
+    CHECK(parts_read(many, out).empty() && out[1].size() == kMostShipParts && out[0].empty(), "as many as a ship may have");
     CHECK(!parts_read(many + "heavy engine 0 0 0 1 2", out).empty(), "and not one more");
     // All of ours lie in their ships.
     for (const ShipKind kind : {ShipKind::Fighter, ShipKind::Light, ShipKind::Heavy}) {
@@ -154,6 +154,7 @@ void breathes()
     const size_t air = first(ShipKind::Fighter, PartKind::Air);
     for (const bool flies_fast : {false, true}) {
         Journey j = journey_begin(3, system, g_tuning, false);
+        j.holds_drive = true;               // the whole drive
         j.caught = 0;
         std::vector<Event> events;
         const auto me = [&] { return world_find(j.fight.world, j.fight.player); };

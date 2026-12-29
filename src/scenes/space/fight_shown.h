@@ -178,6 +178,7 @@ private:
     std::map<uint32_t, Trail> trails_;
     double trail_time_ = 0;
     std::map<uint32_t, float> smoke_;   // of whoever trails some: seconds until the next puff
+    std::map<std::pair<uint32_t, uint32_t>, float> part_smoke_;     // the same for its parts
     std::map<uint32_t, Handle> engines_;
     std::map<uint32_t, float> guns_;    // seconds until the sound of a gun is heard again
     std::map<uint32_t, Handle> hums_;   // of lasers

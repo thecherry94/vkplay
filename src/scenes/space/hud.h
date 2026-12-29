@@ -7,6 +7,7 @@
 #include <vector>
 
 struct ImDrawList;
+struct ShipOutline;
 
 // Where the mark for a thing belongs. x and y in the units of `size`.
 struct EdgeMark {
@@ -45,6 +46,23 @@ struct HudFacts {
         std::string name, note;             // of somebody who only has his own business: who he is, whom he belongs to and what he does
     };
     std::vector<Other> others;
+    struct Body {                           // a ship from above, with what it is made of
+        const ShipOutline* outline = nullptr;       // nullptr: it is not shown
+        std::string title, note;
+        float shield = 1, hull = 1;
+        struct Part {
+            std::string name;
+            glm::vec2 at = {};              // x and z, metres
+            float radius = 1, whole = 1;
+        };
+        std::vector<Part> parts;
+        int chosen = -1;                    // the part he aims at
+        int mending = -1;                   // the one that somebody on board works on,
+        float mended_in = 0;                // and for how many seconds more
+    } theirs, own;
+    bool part_seen = false;                 // that part, in the world
+    glm::vec3 part_at = {};
+    float air = -1;                         // seconds that he can still breathe; below 0: his life support works
     bool has_lead = false;
     glm::vec3 lead = {};                    // where to aim the gun at the target
     float lock = 0;                         // 0 to 1: how far the missile's aim has come
@@ -97,7 +115,7 @@ struct HudFacts {
     glm::vec3 way_out = {0, 0, -1};         // a direction
     float balance = 0.5f, held = 0, jerk = 0;       // as in Pull
     float dead = 0;                         // 1: nothing on board works, 0: all of it. Then the lines flicker
-    bool fast = false;
+    bool fast = false, cruise = false;      // cruise: no more than that, around a place
     float loads = 0, charged = 0;           // shares
     std::string says;                       // what the drive has just said
     struct Radio {                          // somebody talks

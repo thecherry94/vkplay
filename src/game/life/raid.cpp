@@ -85,7 +85,7 @@ void raid_step(Journey& j, std::vector<Event>& events)
             r.patrol.clear();
             return;
         }
-        if (j.caught <= 0 || j.ambush.state != Ambush::State::None || fight_enemies(j.fight) > 0 || !r.patrol.empty()) return;
+        if (j.caught <= 0 || j.ambush.state != Ambush::State::None || fight_enemies(j.fight) > 0 || !r.patrol.empty() || j.drive.state == Drive::State::On || j.carried.tube >= 0) return;
         if ((r.next -= kStep) <= 0) is_chosen(j);
         return;
     }

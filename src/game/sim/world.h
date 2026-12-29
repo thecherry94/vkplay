@@ -38,9 +38,9 @@ enum class ShipKind : uint8_t { Fighter, Heavy, Light, Turret, Reactor, Dish, Sh
 constexpr bool flies(ShipKind kind) { return kind < ShipKind::Turret; }
 constexpr bool on_rails(ShipKind kind) { return kind >= ShipKind::Shuttle; }
 
-constexpr std::array<float, kMostParts> whole_parts()
+constexpr std::array<float, kMostShipParts> whole_parts()
 {
-    std::array<float, kMostParts> all{};
+    std::array<float, kMostShipParts> all{};
     for (float& p : all) p = 1;
     return all;
 }
@@ -53,7 +53,7 @@ struct Ship {
     glm::dvec3 rest = {};               // what did not fit into the last digit of `place`
     glm::dquat facing = {1, 0, 0, 0};   // looks along -Z, like the camera
     glm::vec3 spin = {};                // rad/s, in its own frame
-    std::array<float, kMostParts> parts = whole_parts();      // how whole each of its parts is (parts.h), by their numbers in the list of its kind
+    std::array<float, kMostShipParts> parts = whole_parts();      // how whole each of its parts is (parts.h), by their numbers in the list of its kind
     float mending = 0;                  // seconds that somebody on board has worked on one that is out
     uint64_t mended = 0;                // which of them he has brought back already: he can do that once for each
     float throttle = 0;                 // 0..1: the speed ahead that the assist keeps

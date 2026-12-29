@@ -45,10 +45,15 @@ struct Journey {
                                         // whoever is done with one says `gone`
     std::vector<Sign> signs;            // of this trip
     int only_signs = 0;                 // for looking at them: 1 wrecks, 2 calls, 3 traps; 0: as it comes
+    std::optional<size_t> leaves;       // in fast flight, but still around this place, where everything goes on without him. Behind kPlaceShows the trip begins, and it is all left behind
+    bool holds_drive = false;           // its key is down, said by whoever holds the controls
+    double held_drive = 0;              // seconds
+    bool taps_drive = false;            // he has pressed it while it flies: whether he wants out or the whole drive is known when he lets go of the key
     size_t main_goal = 0;               // the last fixed one: after a sign one goes on to that
     uint64_t chance = 1;
     AmbushSays said = AmbushSays::Nothing;     // in the last step
 };
+constexpr double kLeftBehind = 3e5;     // metres: whoever uses the whole drive has left a place when he is so far from it, and it no longer goes on without him
 constexpr double kPlaceShows = 1.5e6;   // metres: from here on what stands at a place is there, and beyond it is gone. A station of 1300 metres is a pixel wide then
 
 // Rocks and the station of a place, as they stand in space. It takes some milliseconds: for another thread.
@@ -61,7 +66,8 @@ void journey_at(Journey& journey, std::optional<size_t> place, RockGrid things);
 // Which place's things should be there now, or soon. While they are not there yet, one flies through empty space.
 std::optional<size_t> journey_wants(const Journey& journey);
 
-// One step. pressed: the key of the drive, in this step. Returns what the drive has to say.
+// One step. pressed: the key of the drive has gone down, in this step; `holds_drive`: it is down. A tap is for a cruise, which keeps everything around him alive, and ends it again; whoever holds it gets the
+// whole drive, without a break. Returns what the drive has to say.
 // Parts of it, in ambush.cpp.
 void ambush_new_trip(Journey& journey);
 void ambush_falls_out(Journey& journey, bool torn, std::vector<Event>& events);
