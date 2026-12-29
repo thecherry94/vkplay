@@ -192,14 +192,35 @@ void cantina_and_yard()
     }
     CHECK(warned && v.j.purse.jobs.empty() && v.j.purse.credits < money && v.j.contact.standing[Owner::Watch] < stood - 10, "caught");
 
+    // The tank: Enter fills it and leaves, as far as his money goes, and what he takes is missing there.
+    for (const double money : {5000.0, 60.0}) {
+        Visit f(4);
+        f.lands(f.post("Kestrel"));
+        f.j.purse.fuel = 1, f.j.purse.credits = money;
+        const DeskSeen seen = f.page(Desk::Page::Leave);
+        const Post& p = f.life().posts[f.post("Kestrel")];
+        const auto w = static_cast<size_t>(Ware::Fuel);
+        const double there = p.has[w], price = fuel_price(p, f.j.contact.standing[p.owner]), should = std::min(3.0, money / price);
+        CHECK(seen.rows.size() == 2 && seen.rows[0].more == "Fill and go" && seen.rows[1].more == "Leave", "two ways to leave");
+        f.hand({.does = 2});
+        CHECK(f.j.docking.state == Docking::State::None && std::abs(f.j.purse.fuel - 1 - should) < 0.01 && std::abs(f.j.purse.credits - (money - should * price)) < 0.5, "%.2f t in it, %.0f credits left", f.j.purse.fuel, f.j.purse.credits);
+        CHECK(p.has[w] < there + 1 && p.has[w] > there - should - 1, "out of their store");
+        CHECK(price * 4 > 120 && price * 4 < 600, "a whole tank costs %.0f credits", price * 4);
+    }
+    {
+        Visit f(4);
+        f.lands(f.post("Kestrel"));
+        CHECK(f.page(Desk::Page::Leave).rows.size() == 1, "with a full tank nobody asks");
+    }
+
     // The yard.
     Visit y(4);
     y.lands(y.post("Kestrel")), (void)y.page(Desk::Page::Yard);
     y.hand({.row = 0, .does = 1});
     CHECK(y.j.purse.holds == 0 && !y.j.desk.good, "too dear");
     y.j.purse.credits = 50000;
-    for (int row = 0; row < 3; ++row) for (int i = 0; i < 3; ++i) y.hand({.row = row, .does = 1});
-    CHECK(y.j.purse.holds == 2 && y.j.purse.racks == 2 && y.j.purse.coils == 2 && hold_room(y.j.purse) == 28 && world_find(y.j.fight.world, y.j.fight.player)->missiles == 10, "twice each, and no more: %u missiles", world_find(y.j.fight.world, y.j.fight.player)->missiles);
+    for (int row = 0; row < 4; ++row) for (int i = 0; i < 3; ++i) y.hand({.row = row, .does = 1});
+    CHECK(y.j.purse.holds == 2 && y.j.purse.racks == 2 && y.j.purse.coils == 2 && y.j.purse.tanks == 2 && tank_room(y.j.purse) == 8 && hold_room(y.j.purse) == 28 && world_find(y.j.fight.world, y.j.fight.player)->missiles == 10, "twice each, and no more: %u missiles", world_find(y.j.fight.world, y.j.fight.player)->missiles);
     y.j.purse.hold[1] = 5, purse_lost(y.j.purse);
     CHECK(hold_used(y.j.purse) == 0 && y.j.purse.credits > 300 && y.j.purse.holds == 2, "a new ship, and nothing in it");
 }

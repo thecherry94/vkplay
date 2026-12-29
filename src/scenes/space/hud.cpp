@@ -178,7 +178,7 @@ void own_ship(const HudFacts& f, Pen& pen)
     pen.text({middle.x, low - pen.unit(0.022f)}, 0.062f, IM_COL32(255, 255, 255, 255), fast.substr(0, gap), 0.5f, UiFace::Bold);
     pen.text({middle.x, low + pen.unit(0.016f)}, 0.0205f, kSoft, capitals(fast.substr(std::min(gap + 1, fast.size()))));
     if (f.drifting) pen.text({middle.x, low - pen.unit(0.060f)}, 0.0225f, kGood, "DRIFTING", 0.5f, UiFace::Bold);
-    else if (f.fast && f.cruise) pen.text({middle.x, low - pen.unit(0.060f)}, 0.0225f, kGood, "CRUISE", 0.5f, UiFace::Bold);
+    else if (f.fast && f.cruise) pen.text({middle.x, low - pen.unit(0.060f)}, 0.0225f, kGood, f.limit > 0 ? std::format("CRUISE   limit {:.0f} m/s", std::round(f.limit / 50) * 50) : "CRUISE", 0.5f, UiFace::Bold);
     else if (f.boosting) pen.text({middle.x, low - pen.unit(0.060f)}, 0.0225f, kAmber, "BOOST", 0.5f, UiFace::Bold);
 
     if (f.hurt > 0) {                                           // the edges of the picture turn red
@@ -424,6 +424,12 @@ void purse(const HudFacts& f, Pen& pen)
 {
     const float x = pen.size.x - pen.unit(0.055f);
     if (!f.purse.empty()) pen.text({x, pen.size.y - pen.unit(0.077f)}, 0.0290f, kPale, f.purse, 1, UiFace::Bold), pen.text({x, pen.size.y - pen.unit(0.046f)}, 0.0225f, kSoft, "hold " + f.hold, 1);
+    if (!f.purse.empty() && f.under_way) {                      // the tank, beside it
+        const float wide = pen.unit(0.115f), left = x - pen.unit(0.225f) - wide, y = pen.size.y - pen.unit(0.050f);
+        const ImU32 c = f.fuel < 0.02f ? kWarn : f.fuel < 0.2f ? kAmber : kPale;
+        pen.text({left, y - pen.unit(0.020f)}, 0.0205f, f.fuel < 0.2f ? c : kSoft, f.fuel < 0.02f ? "TANK EMPTY" : "FUEL", 0);
+        pen.bar({left, y}, {wide, pen.unit(0.0075f)}, f.fuel, c);
+    }
     if (!f.jobs.empty() && !f.dock.on) {
         float wide = pen.unit(0.30f);
         for (const auto& [name, note] : f.jobs) wide = std::max({wide, pen.width(name, 0.0275f), pen.width(note, 0.0225f, UiFace::Medium)});

@@ -158,6 +158,98 @@ void tap_or_hold()
     CHECK(press() == DriveSays::LetsGo && j.drive.state == Drive::State::Off, "and out of that at once");
 }
 
+// From one small station to another: with his own drive, slow beside both of them, and along the highway. Neither is so much quicker that nobody would take the other.
+void ways_between()
+{
+    const Journey first = journey_begin(3, g_system, g_tuning, false);
+    double own = 0, public_ = 0, most = 0;
+    int trips = 0;
+    Journey j = first;
+    j.caught = 0, j.wingman = 0;
+    journey_at(j, 0, place_things(g_system, 0, 3));
+    std::vector<Event> events;
+    const auto step = [&](const ShipInput& in, bool pressed) { events.clear(); return journey_step(j, in, pressed, events); };
+    const auto me = [&]() -> Ship& { return *world_find(j.fight.world, j.fight.player); };
+    (void)step({}, false);
+    const std::vector<Post> posts = j.traffic.life->posts;
+    const glm::dvec3 middle = g_system.places[0].place;
+    for (size_t a = 1; a < posts.size(); ++a) {
+        const Post& from = posts[a];
+        if (from.keeps_away <= 0) continue;
+        CHECK(speed_limit(j, [&] { Ship s = me(); s.place = middle + from.at + glm::dvec3(from.keeps_away + 700, 0, 0); return s; }()) == kLimitSpeed, "%s: a crawl beside it", from.name.c_str());
+        const Post* to = nullptr;
+        for (const Post& p : posts) if (&p != &from && p.keeps_away > 0 && p.kind != Post::Kind::Port && glm::distance(p.at, from.at) > 9000 && (!to || glm::distance(p.at, from.at) < glm::distance(to->at, from.at))) to = &p;
+        if (!to) continue;
+        const glm::dvec3 way = glm::normalize(to->at - from.at);
+        Ship& s = me();
+        s.place = middle + from.at + way * (from.keeps_away + 1300.0), s.speed = {}, s.throttle = 0, s.facing = glm::quatLookAt(way, glm::dvec3(0, 1, 0)), s.unhurt = 100, j.carried = {.not_again = 1e9}, j.drive = {}, j.raid.next = 1e9;
+        if (step({}, true) != DriveSays::Loads) continue;
+        double seconds = 0, fastest = 0;
+        for (; seconds < 90 && (j.drive.state != Drive::State::Off); seconds += kStep) {
+            ShipInput in = towards(me(), middle + to->at - me().place);
+            in.turn *= 0.09f;
+            (void)step(in, false);
+            fastest = std::max(fastest, j.drive.speed);
+            if (j.drive.state == Drive::State::On) CHECK(j.drive.speed <= std::max(speed_limit(j, me()), kComesOutWith) * 1.05, "%.0f m/s where %.0f are allowed", j.drive.speed, speed_limit(j, me()));
+        }
+        CHECK(glm::distance(me().place, middle + to->at) < to->keeps_away + 1500, "%s to %s: it lets go %.0f m away", from.name.c_str(), to->name.c_str(), glm::distance(me().place, middle + to->at));
+        // The same way along the highway, from the nearest place of it to the nearest one there.
+        const Highway& h = j.traffic.life->highway;
+        double best = 1e9;
+        for (int t = 0; t < 2; ++t) {
+            const Tube& tube = h.tubes[static_cast<size_t>(t)];
+            const TubeNear in = tube_near(tube, from.at), out = tube_near(tube, to->at);
+            Carried c{.tube = t, .along = in.along, .speed = 180};
+            Ship rider = me();
+            double took = 0, gone = 0, long_ = std::fmod(out.along - in.along + tube.length(), tube.length());
+            for (; gone < long_ - 1100 && took < 200; took += kStep) {
+                double near = 1e300;
+                for (const Post& p : posts) if (p.keeps_away > 0) near = std::min(near, glm::distance(middle + p.at, rider.place) - p.keeps_away);
+                (void)tube_step(c, h, middle, rider, {}, near);
+                gone += c.speed * kStep;
+            }
+            best = std::min(best, took);
+        }
+        own += seconds, public_ += best, most = std::max(most, fastest), ++trips;
+    }
+    std::printf("%d ways between small stations: %.1f s with his own drive (at most %.0f m/s), %.1f s along the highway\n", trips, own / trips, most, public_ / trips);
+    CHECK(trips >= 5 && most > 5000 && public_ < 1.4 * own && own < 2.5 * public_, "one of them is useless");
+
+    // Nobody puts up signs at a raiders' nest.
+    for (const Place& p : g_system.places) {
+        Ship s = me();
+        s.place = p.place + glm::dvec3(0, 1400, 0);
+        CHECK((speed_limit(j, s) < 1000) == (p.held && !p.raiders), "%s: %.0f m/s", p.name.c_str(), speed_limit(j, s));
+    }
+}
+
+// What a trip costs, and what happens without any fuel.
+void fuel()
+{
+    double seconds[2] = {}, cost = 0;
+    for (const bool empty : {false, true}) {
+        Journey j = journey_begin(3, g_system, g_tuning, false);
+        j.holds_drive = true, j.caught = 0, j.drive.goal = 1;
+        if (empty) j.purse.fuel = 0;
+        std::vector<Event> events;
+        Ship& me = *world_find(j.fight.world, j.fight.player);
+        me.place = g_system.places[0].place + glm::normalize(g_system.places[1].place - g_system.places[0].place) * 9000.0;
+        me.facing = glm::quatLookAt(glm::normalize(g_system.places[1].place - me.place), glm::dvec3(0, 1, 0));
+        const double before = j.purse.fuel;
+        (void)journey_step(j, {}, true, events);
+        DriveSays says = DriveSays::Nothing;
+        double& t = seconds[empty];
+        for (; t < 400 && says != DriveSays::Arrives; t += kStep) says = journey_step(j, {}, false, events);
+        CHECK(says == DriveSays::Arrives, "he gets there, with fuel or without");
+        if (!empty) cost = before - j.purse.fuel;
+        CHECK(j.purse.fuel >= 0 && (empty || cost > 0.3), "%.2f t burnt", cost);
+        CHECK(j.drive.weak == empty, "and knows it");
+    }
+    std::printf("to Pellworm: %.0f s and %.2f t of fuel, or %.0f s without any\n", seconds[0], cost, seconds[1]);
+    CHECK(tank_room({}) / cost > 3.5 && tank_room({}) / cost < 7, "a tank is good for %.1f trips", tank_room({}) / cost);
+    CHECK(seconds[1] > 1.5 * seconds[0] && seconds[1] < 3 * seconds[0], "slower, but no punishment");
+}
+
 void repairs()
 {
     Journey j = journey_begin(3, g_system, g_tuning, false);
@@ -194,6 +286,8 @@ int main()
     weapons_in();
     tap_or_hold();
     stays();
+    ways_between();
+    fuel();
     repairs();
     things();
     return all_checked("journey");

@@ -45,6 +45,18 @@ And nobody has to brake. In a well-known game one had to begin that seven second
 
 {{code: src/game/journey.cpp#passes-by}}
 
+**A right to exist.** With the cruise the [highway](19-everybody-is-on-his-way.md) was no longer worth the way to it: 1.4 km/s against 12. Whoever builds something new has to look at what it makes useless. Three things put that right.
+
+*A limit.* Around everything where people live a drive may do no more than 450 m/s, and the limit grows with the square of the distance until it is gone 3.8 km out. So the speed is to be had between stations and not beside them. Raiders put up no signs.
+
+{{code: src/game/journey.cpp#speed-limit}}
+
+*The highway itself.* It now carries the player at up to 6 km/s, above all who earn their money there, and slows down near a station, so that he can get off. In the test a way between two neighbours takes 9 seconds with one's own drive, three of them until it is loaded, and less than 5 along the highway, once one is in it.
+
+*Fuel.* The highway and the lanes are free, and one's own drive is not. A tank is good for five long trips. A station sells what it has in its stores, for the price that follows from them, so a tanker that did not arrive is noticed. Without fuel nobody is stranded: the drive then runs weakly, and a trip takes twice as long.
+
+{{code: src/game/life/purse.cpp#fuel}}
+
 ## In our code
 
 `src/game/sim/system.*` reads the star system from `assets/game/system.txt`, `src/game/sim/drive.*` is the drive, `src/game/journey.*` puts both around a fight that may or may not happen. None of it knows a graphics card.
@@ -60,6 +72,8 @@ And nobody has to brake. In a well-known game one had to begin that seven second
 **A curve that lost.** At first the swing around a moon only made the share larger, from a third to nearly a half. It took 1.6 seconds longer than the straight line, since close to the moon the ship is slow, and on the way out it is held back once more. What had to go was the holding back.
 
 **All gone.** Somebody called for help near Kestrel, a few kilometres away, and the player used the fast drive to get there. "When I exited cruise mode they were all gone." Setting off had always meant a new trip, and a new trip clears away what belongs to the old one. That was right for a flight to another planet, and nobody had thought of a flight around the corner.
+
+**A limit without an end.** At first the zone of a station was seven kilometres wide. Neighbours stand some ten kilometres apart, so two zones met in the middle, and the fastest cruise between them reached 3.8 km/s of its 12. The number had been chosen for one station, and there are nine.
 
 ## Further reading
 

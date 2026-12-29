@@ -25,10 +25,13 @@ struct Drive {
         double lets_go = 1500;          // metres from it
         bool operator==(const Nearby&) const = default;
     };
+    double limit = 1e300;               // m/s that are allowed here, and
+    bool weak = false;                  // no fuel: it still goes, but slowly. Both to be said anew in each step
     std::optional<Nearby> nearby;       // to be said anew in each step: the drive brakes for it, holds its course and lets go there
     bool operator==(const Drive&) const = default;
 };
 constexpr double kCruiseMost = 12e3;                    // m/s: across everything that stands around Kestrel in some seconds
+constexpr double kWeakCruise = 2e3, kWeakShare = 0.5;   // the same without fuel, and which share of its speed is left to the whole drive
 constexpr double kHoldsFor = 0.45;                      // seconds that one holds the key for the whole drive
 constexpr double kDriveLoads = 3;                       // seconds
 constexpr double kShare = 1.0 / 3, kShareCharged = 0.45, kShareCruise = 0.6;     // of the way, each second

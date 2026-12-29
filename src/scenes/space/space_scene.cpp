@@ -346,6 +346,7 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "raid") return raid_soon_ = value, true;
     if (name == "ambush") return caught_ = std::clamp(value, 0.0f, 1.0f), journey_.caught = static_cast<double>(caught_), true;
     if (name == "visit") return visit_ = static_cast<int>(value), true;
+    if (name == "fuel") return journey_.purse.fuel = std::clamp(static_cast<double>(value), 0.0, 1.0) * tank_room(journey_.purse), true;
     if (name == "hurts") return hurts_ = static_cast<int>(value), true;
     if (name == "close") return close_ = static_cast<int>(value), true;
     if (name == "trigger") return trigger_ = static_cast<int>(value), true;
@@ -515,7 +516,9 @@ void SpaceScene::drive_says(DriveSays says)
     const auto lets_go = [&] { sound_stop(sounds_, drive_sound_), sound_play(sounds_, "drive_out", {.own = true}, 0.8f), camera_.shakes = 0.8f; };
     switch (says) {
     case DriveSays::Nothing: break;
-    case DriveSays::Loads: drive_sound_ = sound_loop(sounds_, "drive_loads", {.own = true}, 0.55f); break;
+    case DriveSays::Loads:
+        if (journey_.drive.weak) say("the tank is empty: the drive runs weakly");
+        drive_sound_ = sound_loop(sounds_, "drive_loads", {.own = true}, 0.55f); break;
     case DriveSays::Stops: say("drive off"), sound_stop(sounds_, drive_sound_); break;
     case DriveSays::TooClose: say("too close to a station for the drive"); break;
     case DriveSays::Goes: sound_stop(sounds_, drive_sound_), sound_play(sounds_, "drive_goes", {.own = true}, 0.9f), drive_sound_ = sound_loop(sounds_, "drive", {.own = true}, 0.4f), camera_.shakes = 0.9f;
@@ -692,7 +695,7 @@ void SpaceScene::neighbours(HudFacts& f) const
         if (on) {
             const Tube& tube = h.tubes[static_cast<size_t>(journey_.carried.tube)];
             const double left = std::fmod(tube_near(tube, p.at).along - journey_.carried.along + 2 * tube.length(), tube.length());
-            n.seconds = static_cast<float>(left / kTubeSpeed);
+            n.seconds = static_cast<float>(left / (0.6 * kTubeFast));
         }
         n.wanted = std::ranges::any_of(journey_.purse.jobs, [&](const Job& job) { return job.count == 0 && job.kind != Job::Kind::Nest && &t.life->posts[job.to] == &p; });
         if (p.kind != Post::Kind::Port || on || n.wanted) f.neighbours.push_back(std::move(n));      // the large one is a goal, and marked as that
@@ -999,7 +1002,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         camera_.wider = std::max(camera_.wider, 18 * deep), camera_.shakes = std::max(camera_.shakes, 0.10f * deep);
         if (pull_sound_) sound_change(sounds_, pull_sound_, {.own = true}, 0.10f + 0.5f * deep, 0.75f + 0.3f * deep);
     }
-    else if (carried) camera_.wider = std::max(camera_.wider, 10 * static_cast<float>(journey_.carried.speed / kTubeSpeed)), camera_.shakes = std::max(camera_.shakes, 0.05f);
+    else if (carried) camera_.wider = std::max(camera_.wider, 10 * static_cast<float>(journey_.carried.speed / kTubeFast)), camera_.shakes = std::max(camera_.shakes, 0.05f);
     else if (fast) sound_change(sounds_, drive_sound_, {.own = true}, journey_.drive.charged > 0 ? 0.6f : 0.42f, 0.7f + 0.06f * static_cast<float>(std::log10(std::max(journey_.drive.speed, 400.0) / 400)) + (journey_.drive.charged > 0 ? 0.12f : 0.0f));
     fill_facts(controls, me, view, passed);
     return view;
@@ -1082,7 +1085,8 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     {
         const Purse& p = journey_.purse;
         const Life* life = journey_.traffic.life ? &*journey_.traffic.life : nullptr;
-        f.purse = thousands(p.credits) + " credits", f.hold = std::format("{:.0f} / {:.0f} t", hold_used(p), hold_room(p));
+        f.purse = thousands(p.credits) + " credits", f.hold = std::format("{:.0f} / {:.0f} t", hold_used(p), hold_room(p)), f.fuel = static_cast<float>(p.fuel / tank_room(p));
+        if (journey_.drive.state == Drive::State::On && journey_.drive.limit < 1e5) f.limit = static_cast<float>(journey_.drive.limit);
         for (const Job& job : p.jobs) {
             if (!life) break;
             std::string how = job.count > 0 ? std::format("{} of {} shot down, ", job.done, job.count) : "";
@@ -1162,6 +1166,6 @@ std::unique_ptr<Scene> make_space_scene() { return std::make_unique<SpaceScene>(
 
 std::string space_settings_help()
 {
-    return "  bot            0 or 1: somebody else flies the player's ship\n  hurts          1: parts of his ship and of the target are hurt, to look at\n  close          1 to 4: his ship from close by: the belly, the belly from ahead, an engine from ahead, an engine from behind; 0: not\n  trigger        1: the laser is held, 2: the gun\n  weapons        0 or 1: they are out, or in, as with F\n  seed           which rocks and whose luck\n  first_person   0 or 1: from the nose\n  hud            0 or 1\n  again          1: another round begins, with other rocks\n  reactor, dish  0: that of the raiders' nest bursts, from then on\n  bursts         seconds from one explosion before the ship to the next; 0: none\n"
+    return "  bot            0 or 1: somebody else flies the player's ship\n  fuel           0 to 1: how full his tank is; said later than at the start (fuel=0.3@20)\n  hurts          1: parts of his ship and of the target are hurt, to look at\n  close          1 to 4: his ship from close by: the belly, the belly from ahead, an engine from ahead, an engine from behind; 0: not\n  trigger        1: the laser is held, 2: the gun\n  weapons        0 or 1: they are out, or in, as with F\n  seed           which rocks and whose luck\n  first_person   0 or 1: from the nose\n  hud            0 or 1\n  again          1: another round begins, with other rocks\n  reactor, dish  0: that of the raiders' nest bursts, from then on\n  bursts         seconds from one explosion before the ship to the next; 0: none\n"
            "  arena          1: three waves of enemies beside the station; 0: under way in the system\n  begin_at       beside which place of system.txt one begins, 0: the first\n  ambush         0 to 1: on how many trips raiders come; 1: on each, 0: never, and the nest sleeps\n  approach       1: somebody else flies to the next place, with the fast drive; 2: and does nothing when raiders pull at him; 3: to the first signal on the way; 4: through the lanes, round and round; 5, with begin_at=3: through the raiders' caves\n  signs          0: as they come; 1 only wrecks, 2 only calls for help, 3 only traps\n  visit          1 to 4: the arena, but before the bay, at the ring, in the bay, or before three raiders without pilots; 5 to 7: at the mine, before its pit, in it, at its pier; 8 to 11: at the shipyard, before its dock, in the ribs of the cruiser, behind it, over the bow; 12 to 21: at the raiders' nest, before its throat, in it, in the hall, at the shaft, before the back door; 17 at its bar, 18 before the trophies, 19 its reactor, 20 its dish, 21 a turret\n  loud           0 to 1; 0 from the start: no sound at all\n  and all of the scene 'model'\n";
 }

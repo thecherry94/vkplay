@@ -25,7 +25,9 @@ constexpr double kTubePiece = 100;
 constexpr double kTubeRadius = 90;      // metres
 constexpr double kTubesApart = 420;
 constexpr double kTubeFree = 300;       // metres around it: no rock lies there
-constexpr double kTubeSpeed = 1400;     // m/s
+constexpr double kTubeSpeed = 1400;     // m/s, of all who earn their money there
+constexpr double kTubeFast = 6000;      // of the player, who flies above them; and so much of it is left beside a station, for whoever wants to get off
+constexpr double kTubeSlows = 1800;
 constexpr float kTubeLongest = 50;      // metres: longer ships do not fit
 
 // Something that it passes, and how many metres it keeps away from that.
@@ -61,5 +63,5 @@ struct Carried {
 // Has that step taken him in? around: the place of the large station.
 bool tube_enters(Carried& c, const Highway& highway, const glm::dvec3& around, const Ship& ship);
 // One step; moves and turns the ship. False: it is over, he has flown out through its side, or has braked.
-bool tube_step(Carried& c, const Highway& highway, const glm::dvec3& around, Ship& ship, const ShipInput& input);
+bool tube_step(Carried& c, const Highway& highway, const glm::dvec3& around, Ship& ship, const ShipInput& input, double to_station = 1e300);      // metres to the nearest one
 constexpr double kTubeLeaves = 420;     // m/s that he keeps

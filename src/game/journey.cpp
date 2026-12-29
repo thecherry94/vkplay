@@ -316,14 +316,30 @@ void carried_goes_on(Journey& j, const ShipInput& input, bool pressed, std::vect
     Ship& me = *world_find(j.fight.world, j.fight.player);
     const glm::dvec3 before = me.place;
     ShipInput hand = input;
+    double to_station = 1e300;
+    for (const Post& p : j.traffic.life->posts) if (p.keeps_away > 0) to_station = std::min(to_station, glm::distance(j.system.places[j.traffic.place].place + p.at, me.place) - p.keeps_away);
     if (pressed) hand.thrust.z = -1;            // the key of the drive lets go of the highway as well
-    const bool on = tube_step(j.carried, j.traffic.life->highway, j.system.places[j.traffic.place].place, me, hand);
+    const bool on = tube_step(j.carried, j.traffic.life->highway, j.system.places[j.traffic.place].place, me, hand, to_station);
     const glm::dvec3 moved = me.place - before;
     passes_by(j, moved, events);
     if (!on && j.said == AmbushSays::Nothing) j.said = AmbushSays::TubeLeft;
 }
 
 }   // namespace
+
+// book-begin: speed-limit
+// Around everything where people live somebody has put up a limit: a crawl right beside it, and all that a drive can do a few kilometres farther out. Raiders have none.
+double speed_limit(const Journey& j, const Ship& me)
+{
+    double free = 1e300;                    // metres to the nearest one
+    if (j.traffic.life && j.here == j.traffic.place)
+        for (const Post& p : j.traffic.life->posts) if (p.keeps_away > 0) free = std::min(free, glm::distance(j.system.places[j.traffic.place].place + p.at, me.place) - p.keeps_away);
+    for (const Place& p : j.system.places) if (p.held && !p.raiders && !p.gone) free = std::min(free, glm::distance(p.place, me.place) - 700);
+    if (free > kLimitEnds) return 1e300;
+    const double x = std::clamp((free - kLimitBegins) / (kLimitEnds - kLimitBegins), 0.0, 1.0);
+    return kLimitSpeed + (kCruiseMost - kLimitSpeed) * x * x;
+}
+// book-end: speed-limit
 
 // book-begin: journey-step
 DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::vector<Event>& events)
@@ -335,6 +351,8 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     if (me->hull <= 0) j.ride.track.reset(), j.carried.tube = -1, j.drive = {.goal = j.drive.goal}, j.docking = {};        // no air left on the way: nothing carries him any more, and the fight below does the rest
     const ShipInput input = input_cleaned(player);
     j.fight.weapons_in = weapons_held(j);
+    fuel_step(j);
+    j.drive.limit = j.drive.state == Drive::State::On ? speed_limit(j, *me) : 1e300;
     if (j.ride.track) return ride_goes_on(j, input, pressed, events), DriveSays::Nothing;
     if (j.carried.tube >= 0 && j.traffic.life && j.here == j.traffic.place) return carried_goes_on(j, input, pressed, events), DriveSays::Nothing;
     // While a station holds the ship no hand moves it.

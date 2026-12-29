@@ -22,10 +22,11 @@ bool stands_still(const Post& p) { return p.keeps_away > 0; }
 
 }   // namespace
 
-const Fitting kFittings[3] = {
+const Fitting kFittings[4] = {
     {"Larger hold", "Two flat containers under the wings, eight tonnes in all. The ship flies as before; they only make it a little wider.", &Purse::holds, {2600, 6800}},
     {"Missile racks", "One more rail on each side, for two missiles more. Every station fills them when you dock, and asks nothing for it.", &Purse::racks, {1900, 4800}},
     {"Shield coils", "Heavier coils around the generator. After a hit the shield comes back half as fast again, which is the difference between one more pass and going home.", &Purse::coils, {3200, 8200}},
+    {"Larger tank", "Two tonnes more for the drive, behind the seat. That is two or three long trips more before you have to look for a station.", &Purse::tanks, {1500, 3900}},
 };
 
 double hold_room(const Purse& p) { return 12 + 8 * p.holds; }
@@ -167,6 +168,47 @@ void purse_lands(Journey& j, uint32_t post)
 }
 // book-end: jobs
 
+// book-begin: fuel
+double tank_room(const Purse& p) { return 4 + 2 * p.tanks; }
+
+void fuel_step(Journey& j)
+{
+    Purse& p = j.purse;
+    Drive& d = j.drive;
+    if (d.state == Drive::State::On) {
+        if (!d.cruise && !p.burns) p.fuel -= kBurnsToBegin;
+        p.burns = !d.cruise;
+        p.fuel -= (d.cruise ? kBurnsCruise : kBurnsWhole) * kStep;
+    } else p.burns = false;
+    // Whoever has set off arrives as fast as he began: it gets weaker only for the next time.
+    if (p.fuel < 0) p.fuel = 0;
+    if (d.state != Drive::State::On || p.fuel > 0) d.weak = p.fuel <= 0;
+}
+
+double fuel_price(const Post& post, double standing)
+{
+    const double middle = post.most[static_cast<size_t>(Ware::Fuel)] > 0 ? price_middle(post, Ware::Fuel) : 1.8 * kWorth[static_cast<size_t>(Ware::Fuel)];      // brought there for the few who ask
+    return middle * (1.05 - 0.0006 * std::clamp(standing, -50.0, 100.0));
+}
+
+double fuel_would_fill(const Journey& j, uint32_t post)
+{
+    const Post& p = j.traffic.life->posts[post];
+    const auto w = static_cast<size_t>(Ware::Fuel);
+    const double there = p.most[w] > 0 ? p.has[w] : 1e9;
+    return std::max(0.0, std::min({tank_room(j.purse) - j.purse.fuel, there, j.purse.credits / fuel_price(p, j.contact.standing[p.owner])}));
+}
+
+double fuel_filled(Journey& j, uint32_t post)
+{
+    Post& p = j.traffic.life->posts[post];
+    const double tonnes = fuel_would_fill(j, post);
+    j.purse.credits = std::max(0.0, j.purse.credits - tonnes * fuel_price(p, j.contact.standing[p.owner])), j.purse.fuel += tonnes;
+    if (const auto w = static_cast<size_t>(Ware::Fuel); p.most[w] > 0) p.has[w] -= tonnes;
+    return tonnes;
+}
+// book-end: fuel
+
 void purse_step(Journey& j, const std::vector<Event>& events)
 {
     if (!j.traffic.life) return;
@@ -205,6 +247,6 @@ void purse_step(Journey& j, const std::vector<Event>& events)
 
 void purse_lost(Purse& p)
 {
-    p.hold = {}, p.jobs.clear(), p.watched = 0;
+    p.hold = {}, p.jobs.clear(), p.watched = 0, p.fuel = tank_room(p), p.burns = false;
     p.credits = std::max(300.0, 0.9 * p.credits);       // a new ship is insured, mostly
 }

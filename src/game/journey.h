@@ -53,6 +53,7 @@ struct Journey {
     uint64_t chance = 1;
     AmbushSays said = AmbushSays::Nothing;     // in the last step
 };
+constexpr double kLimitSpeed = 450, kLimitBegins = 800, kLimitEnds = 3800;       // m/s beside a station, and metres from its hull: up to there, and from there on none
 constexpr double kLeftBehind = 3e5;     // metres: whoever uses the whole drive has left a place when he is so far from it, and it no longer goes on without him
 constexpr double kPlaceShows = 1.5e6;   // metres: from here on what stands at a place is there, and beyond it is gone. A station of 1300 metres is a pixel wide then
 
@@ -81,4 +82,6 @@ AmbushSays nest_step(Journey& journey, std::vector<Event>& events);            /
 size_t next_goal(const Journey& journey, bool again);
 // Something else moves the ship, or will in a moment: its weapons go in and stay there.
 bool weapons_held(const Journey& journey);
+// m/s that a drive may do there; 1e300: as much as it can.
+double speed_limit(const Journey& journey, const Ship& ship);
 DriveSays journey_step(Journey& journey, const ShipInput& player, bool pressed, std::vector<Event>& events);

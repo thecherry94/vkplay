@@ -54,7 +54,9 @@ void lets_go(Drive& drive, Ship& ship)
     ship.speed = nose_of(ship) * std::min(drive.speed, kComesOutWith);
     ship.rest = {};
     const std::optional<size_t> goal = drive.goal;
-    drive = {}, drive.goal = goal;
+    const double limit = drive.limit;
+    const bool weak = drive.weak;
+    drive = {}, drive.goal = goal, drive.limit = limit, drive.weak = weak;
 }
 
 }   // namespace
@@ -91,7 +93,7 @@ DriveSays drive_step(Drive& drive, Ship& ship, const ShipInput& input, const Sys
     if (drive.state == Drive::State::Loads) {
         if ((drive.loaded += kStep) < kDriveLoads) return DriveSays::Nothing;
         const std::optional<size_t> goal = drive.goal, awaited = drive.awaited;
-        drive = {.state = Drive::State::On, .cruise = drive.cruise, .speed = std::max(glm::length(ship.speed), kComesOutWith), .goal = goal, .awaited = awaited};
+        drive = {.state = Drive::State::On, .cruise = drive.cruise, .speed = std::max(glm::length(ship.speed), kComesOutWith), .goal = goal, .awaited = awaited, .limit = drive.limit, .weak = drive.weak};
         return DriveSays::Goes;
     }
 
@@ -122,8 +124,9 @@ DriveSays drive_step(Drive& drive, Ship& ship, const ShipInput& input, const Sys
     if (means) way = std::min(way, glm::distance(ship.place, system.places[*means].place));
     if (drive.nearby) way = std::min(way, glm::distance(ship.place, drive.nearby->at));
     if (drive.awaited) way = std::min(way, std::max(glm::distance(ship.place, system.places[*drive.awaited].place) - kWaitsAt, 0.0));
-    drive.speed = std::clamp(way * (drive.charged > 0 ? kShareCharged : drive.cruise ? kShareCruise : kShare), kComesOutWith, drive.speed * std::exp((drive.charged > 0 ? kThrown : kGrows) * kStep));
-    if (drive.cruise) drive.speed = std::min(drive.speed, kCruiseMost);
+    drive.speed = std::clamp(way * (drive.charged > 0 ? kShareCharged : drive.cruise ? kShareCruise : drive.weak ? kWeakShare * kShare : kShare), kComesOutWith, drive.speed * std::exp((drive.charged > 0 ? kThrown : kGrows) * kStep));
+    if (drive.cruise) drive.speed = std::min(drive.speed, drive.weak ? kWeakCruise : kCruiseMost);
+    drive.speed = std::min(drive.speed, std::max(drive.limit, kComesOutWith));
     ship.speed = nose_of(ship) * drive.speed;
     ship.throttle = 1;
     go_on(ship.place, ship.rest, ship.speed * kStep);

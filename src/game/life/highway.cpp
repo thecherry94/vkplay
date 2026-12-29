@@ -218,16 +218,18 @@ bool tube_enters(Carried& c, const Highway& h, const dvec3& around, const Ship& 
     return false;
 }
 
-bool tube_step(Carried& c, const Highway& h, const dvec3& around, Ship& ship, const ShipInput& input)
+bool tube_step(Carried& c, const Highway& h, const dvec3& around, Ship& ship, const ShipInput& input, double to_station)
 {
     const Tube& t = h.tubes[static_cast<size_t>(c.tube)];
     c.since += kStep;
-    c.speed += (kTubeSpeed - c.speed) * (1 - std::exp(-kStep / 0.9));
+    const double wants = glm::mix(kTubeSlows, kTubeFast, glm::smoothstep(1000.0, 3000.0, to_station));
+    c.speed += (wants - c.speed) * (1 - std::exp(-kStep / (wants > c.speed ? 1.3 : 0.45)));
     c.along = round_and_round(t, c.along + c.speed * kStep);
     // The hand pushes the ship aside; let go, and it swims back to the middle. Held for more than a second it carries the ship out through the side.
     const dvec2 hand = {-static_cast<double>(input.turn.y), static_cast<double>(input.turn.x)};
     constexpr double kSpring = 1.5;
-    c.sways += (kSpring * kSpring * (hand * 215.0 - c.aside) - 2 * kSpring * c.sways) * kStep;
+    const dvec2 lane = {0, 46};             // above all who are slower
+    c.sways += (kSpring * kSpring * (hand * 215.0 + lane - c.aside) - 2 * kSpring * c.sways) * kStep;
     c.aside += c.sways * kStep;
     dvec3 right, up;
     tube_sides(t, c.along, right, up);

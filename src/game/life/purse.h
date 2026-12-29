@@ -21,7 +21,9 @@ struct Job {
 struct Purse {
     double credits = 1200;
     Goods hold = {};                    // tonnes, his own
-    int holds = 0, racks = 0, coils = 0;        // what the yard has built in: each at most twice
+    int holds = 0, racks = 0, coils = 0, tanks = 0;     // what the yard has built in: each at most twice
+    double fuel = 4;                    // tonnes in his tank
+    bool burns = false;                 // the whole drive has set in
     std::vector<Job> jobs;
     struct News {
         std::string text;
@@ -34,6 +36,15 @@ struct Purse {
 double hold_room(const Purse& purse);       // tonnes in all
 double hold_used(const Purse& purse);       // with what he carries for others
 constexpr size_t kMostJobs = 4;
+
+// Fuel is for his own drive; the highway and the lanes cost nothing. Whoever has none left still gets everywhere, slowly.
+double tank_room(const Purse& purse);       // tonnes
+constexpr double kBurnsCruise = 0.005, kBurnsWhole = 0.009, kBurnsToBegin = 0.30;       // tonnes a second, and once when the whole drive sets in
+void fuel_step(Journey& journey);           // once in a step
+double fuel_price(const Post& post, double standing);       // credits for a tonne, into the tank. Every station has some, but not every one has much of it
+// As much as goes into it, as is there and as he can pay. Returns how much it was.
+double fuel_filled(Journey& journey, uint32_t post);
+double fuel_would_fill(const Journey& journey, uint32_t post);
 
 // Credits for a tonne. Dear where little is left, cheap where the stores are full.
 double price_middle(const Post& post, Ware ware);
@@ -60,4 +71,4 @@ struct Fitting {
     int Purse::* has;
     double price[2];
 };
-extern const Fitting kFittings[3];
+extern const Fitting kFittings[4];

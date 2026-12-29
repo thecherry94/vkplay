@@ -146,7 +146,7 @@ DeskSeen desk_seen(const Journey& j)
     case Desk::Page::Yard:
         for (const Fitting& f : kFittings) {
             const int has = j.purse.*(f.has);
-            const std::string effect = f.has == &Purse::holds ? std::format("{:.0f} t to {:.0f} t", hold_room(j.purse), hold_room(j.purse) + (has < 2 ? 8 : 0)) : f.has == &Purse::racks ? std::format("{} to {} missiles", 6 + 2 * has, 6 + 2 * std::min(has + 1, 2)) : std::format("{} percent", 100 + 50 * std::min(has + 1, 2));
+            const std::string effect = f.has == &Purse::holds ? std::format("{:.0f} t to {:.0f} t", hold_room(j.purse), hold_room(j.purse) + (has < 2 ? 8 : 0)) : f.has == &Purse::racks ? std::format("{} to {} missiles", 6 + 2 * has, 6 + 2 * std::min(has + 1, 2)) : f.has == &Purse::tanks ? std::format("{:.0f} t to {:.0f} t of fuel", tank_room(j.purse), tank_room(j.purse) + (has < 2 ? 2 : 0)) : std::format("{} percent", 100 + 50 * std::min(has + 1, 2));
             out.rows.push_back({.sub = std::format("{} of 2 built in", has), .value = has < 2 ? thousands(f.price[has]) : "", .about = {.kind = "FITTING", .title = f.name, .by = p.name + " yard", .text = f.does, .facts = {{"Price", has < 2 ? thousands(f.price[has]) + " credits" : "all built in"}, {"Built in", std::format("{} of 2", has)}, {"Effect", effect}}, .icon = 'f'}, .less = "", .more = has < 2 ? "Build in" : "", .his = has > 0});
         }
         break;
@@ -155,6 +155,16 @@ DeskSeen desk_seen(const Journey& j)
         DeskRow row{.sub = "your ship is ready", .value = "", .about = {.kind = "SHIP", .title = "Back out there", .by = p.name + " Control", .text = "Hull and shield are mended, missiles and flares are as many as the racks hold. The pad has turned you round: the way out is right ahead, and the berth is given up when you leave.", .facts = {}, .icon = 'l'}, .less = "", .more = "Leave"};
         if (me) row.about.facts = {{"Missiles", std::format("{}", me->missiles)}, {"Flares", std::format("{}", me->flares)}, {"Hold", std::format("{:.0f} of {:.0f} t", hold_used(j.purse), hold_room(j.purse))}};
         for (const Owner o : {Owner::Port, Owner::Guild, Owner::Watch}) row.about.facts.push_back({kOwnerNames[static_cast<size_t>(o)], kFeelsWords[static_cast<size_t>(feels(j.contact.standing[o]))]});
+        // Filling up is one more key at most: Enter fills the tank and leaves.
+        const double tonnes = fuel_would_fill(j, j.docking.post), price = fuel_price(p, j.contact.standing[p.owner]);
+        row.about.facts.insert(row.about.facts.begin(), {"Fuel", std::format("{:.1f} of {:.0f} t", j.purse.fuel, tank_room(j.purse))});
+        if (tonnes > 0.05) {
+            DeskRow fill = row;
+            fill.sub = std::format("{:.1f} t of fuel", tonnes), fill.value = thousands(tonnes * price), fill.more = "Fill and go", fill.about.title = "Fill the tank, and go";
+            fill.about.text = std::format("A hose, a valve, two minutes. {} asks {:.0f} credits for a tonne today{}. Only your own drive burns it: the highway and the lanes are free.", p.name, price, price > 1.35 * 74 ? ", which is a lot" : price < 0.8 * 74 ? ", which is little" : "");
+            fill.about.facts.insert(fill.about.facts.begin(), {"Price", std::format("{} credits", thousands(tonnes * price))});
+            out.rows.push_back(std::move(fill)), row.sub = "without filling up";
+        }
         out.rows.push_back(std::move(row));
         break;
     }
@@ -220,7 +230,9 @@ bool desk_step(Journey& j, DeskHand& hand)
         if (Ship* me = world_find(j.fight.world, j.fight.player)) me->missiles = static_cast<uint32_t>(j.fight.tuning.ships[static_cast<size_t>(me->kind)].missiles) + 2u * static_cast<uint32_t>(j.purse.racks);
         break;
     }
-    case Desk::Page::Leave: return true;
+    case Desk::Page::Leave:
+        if (row.more == "Fill and go") (void)fuel_filled(j, j.docking.post);
+        return true;
     case Desk::Page::kCount: break;
     }
     return false;
