@@ -33,6 +33,7 @@ constexpr ImU32 kPlain = IM_COL32(190, 225, 255, 220), kDim = IM_COL32(150, 190,
 constexpr ImU32 kOurs = IM_COL32(90, 190, 255, 220), kTheirs = IM_COL32(255, 120, 60, 235), kWarn = IM_COL32(255, 70, 50, 255), kGood = IM_COL32(120, 255, 170, 235);
 constexpr ImU32 kLane = IM_COL32(110, 215, 255, 245);
 constexpr ImU32 kGoal = IM_COL32(255, 205, 70, 245);           // nothing else has this colour: neither friend nor enemy, and it is found before a planet and before rocks
+constexpr ImU32 kTask = IM_COL32(255, 120, 235, 255);          // nor has this one: what is to be broken in a raiders' nest, and the trail of lights that leads there
 ImU32 faded(ImU32 colour, float share)
 {
     const auto alpha = static_cast<ImU32>(static_cast<float>(colour >> IM_COL32_A_SHIFT) * std::clamp(share, 0.0f, 1.0f));
@@ -98,7 +99,6 @@ std::string goal_advice(const HudFacts& f, const HudFacts::Goal& g)
     if (f.caught == HudFacts::Caught::Pulls) return "keep the nose in the blue ring   J: let go on purpose";
     if (f.caught == HudFacts::Caught::Hunted) return "raiders are coming up behind you";
     if (f.dead > 0.02f) return "controls are coming back";
-    if (!f.warns.empty() && f.loads <= 0) return f.warns;
     if (f.enemies > 0 && f.loads <= 0) return std::format("{} {}   fight, or J: flee", f.enemies, f.enemies == 1 ? "raider" : "raiders");
     for (const HudFacts::Goal& other : f.goals)
         if (other.looked_at && !other.chosen && f.fast) return "the drive brakes for the signal ahead   G: make it the goal";
@@ -320,11 +320,51 @@ void caught(const HudFacts& f, Pen& pen)
     if (f.balance < 0.3f) pen.text({middle.x, from.y - pen.unit(0.030f)}, 0.026f, faded(kWarn, blinks), "THEY ARE TEARING YOU OUT");
 }
 
+// book-begin: tasks
+// What is to be done here. On the screen: a six-sided mark with its name. Beside it, above or behind: an arrow around the middle, where one looks anyway.
+void tasks(const HudFacts& f, Pen& pen)
+{
+    const glm::vec2 middle = pen.size * 0.5f;
+    float line = 0.040f;
+    if (!f.tasks.empty()) {                                     // before sunlit rock one could not read it
+        const float half = pen.unit(0.40f), high = pen.unit(0.032f * static_cast<float>(f.tasks.size() + (f.enemies > 0)) + 0.012f), top = pen.unit(0.020f);
+        constexpr ImU32 kDark = IM_COL32(8, 10, 16, 165), kNone = IM_COL32(8, 10, 16, 0);
+        pen.list.AddRectFilledMultiColor({middle.x - half, top}, {middle.x, top + high}, kNone, kDark, kDark, kNone);
+        pen.list.AddRectFilledMultiColor({middle.x, top}, {middle.x + half, top + high}, kDark, kNone, kNone, kDark);
+    }
+    if (!f.tasks.empty() && f.enemies > 0) pen.text({middle.x, pen.unit(line + 0.032f * static_cast<float>(f.tasks.size()))}, 0.022f, kPlain, std::format("{} {}   J: flee", f.enemies, f.enemies == 1 ? "raider" : "raiders"));
+    for (const HudFacts::Task& t : f.tasks) {
+        const std::string far = how_far(t.metres) + (t.by_caves ? " by the caves" : "");
+        pen.text({middle.x, pen.unit(line)}, 0.024f, kTask, std::format("{}   {}   {}", t.name, far, t.note));
+        line += 0.032f;
+        const EdgeMark mark = edge_mark(pen.view_proj, t.place, pen.size);
+        if (mark.inside) {
+            const float r = pen.unit(0.021f);
+            for (int i = 0; i < 6; ++i) {
+                const auto corner = [&](int k) { return mark.at + r * glm::vec2(std::sin(1.0471976f * static_cast<float>(k)), std::cos(1.0471976f * static_cast<float>(k))); };
+                pen.line(corner(i), corner(i + 1), kTask, 2.6f);
+            }
+            pen.list.AddCircleFilled(pen.at(mark.at), pen.unit(0.0032f), kTask);
+            pen.text({mark.at.x + r + pen.unit(0.010f), mark.at.y - pen.unit(0.010f)}, 0.022f, kTask, t.name, 0);
+            pen.text({mark.at.x + r + pen.unit(0.010f), mark.at.y + pen.unit(0.011f)}, 0.017f, kTask, far, 0);
+            continue;
+        }
+        const glm::vec2 side = {-mark.towards.y, mark.towards.x}, on = middle + mark.towards * pen.unit(0.20f);
+        for (const float back : {0.0f, 0.016f}) {
+            const glm::vec2 tip = on + mark.towards * (pen.unit(0.022f) - pen.unit(back));
+            for (const float s : {-1.0f, 1.0f}) pen.line(tip, tip + (s * side - mark.towards) * pen.unit(0.020f), kTask, 3);
+        }
+        pen.text(on + mark.towards * pen.unit(0.022f) + glm::vec2(mark.towards.x * pen.unit(0.070f), mark.towards.y * pen.unit(0.030f)), 0.021f, kTask, t.name);
+    }
+}
+// book-end: tasks
+
 void ways(const HudFacts& f, Pen& pen)
 {
     const glm::vec2 middle = pen.size * 0.5f;
     const glm::vec3 eye = glm::vec3(glm::inverse(f.view)[3]);
     for (const HudFacts::Goal& g : f.goals) {
+        if (!f.tasks.empty() && f.loads <= 0) break;            // here is enough to do: where one goes afterwards can wait
         const EdgeMark mark = edge_mark(pen.view_proj, eye + 1000.0f * g.towards, pen.size);
         const ImU32 colour = g.take ? kGood : g.chosen ? kGoal : g.signal ? faded(kPlain, 0.8f) : kDim;
         const float r = pen.unit(g.chosen || g.take ? 0.020f : g.signal ? 0.012f : 0.008f);
@@ -356,7 +396,7 @@ void ways(const HudFacts& f, Pen& pen)
         pen.text({mark.at.x, mark.at.y - r - pen.unit(0.011f)}, 0.016f, g.to_goal ? kLane : kDim, how_far(g.metres));
     }
     for (const HudFacts::Goal& g : f.goals) {                    // where to, and what to do for it
-        if (!g.chosen) continue;
+        if (!g.chosen || (!f.tasks.empty() && f.loads <= 0)) continue;
         pen.text({middle.x, pen.unit(0.040f)}, 0.026f, kGoal, std::format("{}   {}   {}{}", g.name, g.what, how_far(g.metres), f.rides > 0 ? std::format("   {:.0f} s", f.rides) : g.seconds > 0 ? std::format("   {:.0f} s", g.seconds) : ""));
         if (std::ranges::any_of(f.gates, &HudFacts::Gate::to_goal) && f.enemies == 0 && f.loads <= 0) pen.text({middle.x, pen.unit(0.108f)}, 0.020f, kLane, "or through the rings of the lane: 25 s");
         if (const std::string advice = goal_advice(f, g); !advice.empty()) pen.text({middle.x, pen.unit(0.076f)}, 0.024f, kPlain, advice);
@@ -382,6 +422,7 @@ void hud_draw(const HudFacts& f, ImDrawList& list, glm::vec2 size)
     if (f.dead > 0.02f && std::sin(47 * f.since_begin) + std::sin(29 * f.since_begin + 1) < 3.2f * f.dead - 1.2f) return;
     others(f, pen);
     if (f.under_way) ways(f, pen), caught(f, pen);
+    if (f.loads <= 0) tasks(f, pen);
     if (f.alive) own_ship(f, pen);
     radio(f, pen);
 

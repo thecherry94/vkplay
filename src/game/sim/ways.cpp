@@ -131,9 +131,9 @@ std::shared_ptr<const Ways> ways_of(const std::shared_ptr<const HullShape>& shap
     return ways;
 }
 
-Way way_to(const Station& station, const glm::dvec3& from, const glm::dvec3& to, double half)
+Route way_to(const Station& station, const glm::dvec3& from, const glm::dvec3& to, double half)
 {
-    Way way;
+    Route way;
     if (sees(station, from, to, half + 1)) return {.found = true, .straight = true, .next = to, .length = glm::distance(from, to)};
     if (!station.ways) return way;
     const Ways& w = *station.ways;
@@ -156,6 +156,21 @@ Way way_to(const Station& station, const glm::dvec3& from, const glm::dvec3& to,
     way.next = station.place + station.stands * w.nodes[best].at;
     if (best == *last && glm::distance(me, w.nodes[best].at) < 20) way.next = to;
     return way;
+}
+
+std::vector<glm::dvec3> way_all(const Station& station, const glm::dvec3& from, const glm::dvec3& to, double half)
+{
+    std::vector<dvec3> out;
+    dvec3 at = from;
+    for (int i = 0; i < 40; ++i) {
+        const Route way = way_to(station, at, to, half);
+        if (!way.found) return {};
+        out.push_back(way.next);
+        if (way.straight || glm::distance(way.next, to) < 1e-6) return out;
+        if (glm::distance(way.next, at) < 1) break;             // it does not get on
+        at = way.next;
+    }
+    return {};
 }
 
 bool way_inside(const Station& station, const glm::dvec3& at)

@@ -150,7 +150,11 @@ void FightShown::nest_lives(Stage& stage, Sounds& sounds, const FightView& v, co
     if (const Ship* dish = world_find(v.now, v.nest->dish)) {
         const float calls = v.nest->call == Nest::Call::Sent ? 4.0f : 0.8f;
         const vec3 at = vec3(dish->place - v.origin) + 34.0f * glm::mat3_cast(glm::quat(dish->facing))[1];
-        shines(at, (0.2f + 10 * std::exp(-5 * static_cast<float>(fract(now * static_cast<double>(calls))))) * vec3(1, 0.12f, 0.06f), 5);
+        const float blinks = std::exp(-5 * static_cast<float>(fract(now * static_cast<double>(calls)))), away = glm::distance(at, eye);
+        shines(at, (0.6f + 12 * blinks) * vec3(1, 0.12f, 0.06f), 5 + 0.011f * away);                 // as large for the eye from two kilometres as from close by
+        // And a thread of red light that stands on it, to be seen over the edge of the rock. A radio beam has none, but nobody would find it.
+        const vec3 up = glm::mat3_cast(glm::quat(dish->facing))[1];
+        effect_show(fx, {.look = Look::Beam, .place = at, .other = at + 700.0f * up, .light = (0.35f + 0.9f * blinks) * vec3(1.6f, 0.16f, 0.08f), .size = 0.8f + 0.0016f * away});
         wanted.push_back({.place = at, .radius = 1, .light = vec3(1, 0.75f, 0.45f) * 5000.0f});
     }
 

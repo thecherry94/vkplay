@@ -8,6 +8,7 @@
 #include "game/chatter.h"
 #include "game/fight.h"
 #include "game/journey.h"
+#include "game/sim/ways.h"
 #include "game/sim/weapons.h"
 #include "scenes/model/stage.h"
 #include "scenes/space/fight_shown.h"
@@ -74,6 +75,7 @@ private:
     void ambush_says(const FightView& view);
     void goals_seen(HudFacts& facts) const;
     void radio(const std::vector<Event>& events, float dt);
+    void tasks(HudFacts& facts, float dt);
     void fill_facts(const Controls& controls, const Ship* me, const SceneView& view, float dt);
     vec3 local(const dvec3& place) const { return vec3(place - origin_); }
 
@@ -91,6 +93,11 @@ private:
     float goal_for_ = 0;                // seconds in which another press of the key means: the next one
     float caught_ = 0.33f;              // on how many trips raiders come
     std::vector<AmbushSays> ambush_said_;       // since the last picture
+    struct {
+        std::vector<dvec3> way;         // to the reactor, from corner to corner
+        float wait = 0;                 // seconds until it is looked for anew
+    } trail_;
+    double trail_time_ = 0;
     struct {
         Chatter chatter;
         Said said;
@@ -259,7 +266,7 @@ void SpaceScene::choose_target(const Controls& controls, const Ship* me)
     // Those who fly come first, then what stands close by, and the dish from anywhere.
     for (const bool flying : {true, false})
         for (const Ship& s : fight_.world.ships)
-            if (s.side != me->side && flies(s.kind) == flying && (flying || s.id == target_ || glm::distance(s.place, me->place) < (s.kind == ShipKind::Dish ? 6000 : 900))) enemies.push_back(s.id);
+            if (s.side != me->side && flies(s.kind) == flying && (flying || s.id == target_ || glm::distance(s.place, me->place) < (s.kind == ShipKind::Turret ? 900 : 6000))) enemies.push_back(s.id);
     if (enemies.empty()) return;
     if (controls.pressed.test('T') || controls.pressed.test(Controls::Tab)) {
         const auto now = std::ranges::find(enemies, target_);
@@ -430,7 +437,7 @@ void SpaceScene::ambush_says(const FightView& view)
         case AmbushSays::TooLate: say("too late"); break;
         case AmbushSays::NestSees: say("they have seen you"), sound_play(sounds_, "hunted", {.own = true}, 0.55f); break;
         case AmbushSays::NestMore: say("more of them"), sound_play(sounds_, "hunted", {.own = true}, 0.4f); break;
-        case AmbushSays::NestEmpty: say("the nest is empty: their stores are in the hall"), says_for_ = 6; break;
+        case AmbushSays::NestEmpty: say("the nest is empty"), says_for_ = 6; break;
         case AmbushSays::NestDark: say("their reactor is gone: the turrets are dead"), says_for_ = 5, sound_play(sounds_, "power_down", {.own = true}, 0.8f); break;
         case AmbushSays::NestCalls: say("they are calling for help"), says_for_ = 4, sound_play(sounds_, "hunted", {.own = true}, 0.5f); break;
         case AmbushSays::NestHelp: say("somebody has answered them"), says_for_ = 4; break;
@@ -446,6 +453,48 @@ void SpaceScene::ambush_says(const FightView& view)
     const Ambush& a = journey_.ambush;
     if (a.state != Ambush::State::Pulls && !journey_.ride.track && pull_sound_) quiet();
     if (pull_sound_ && a.state == Ambush::State::Pulls) sound_change(sounds_, pull_sound_, {.own = true}, 0.55f + 0.45f * static_cast<float>(1 - a.pull.balance), 0.85f + 0.55f * static_cast<float>(1 - a.pull.balance) + 0.25f * static_cast<float>(a.pull.jerk));
+}
+
+// Dish and reactor are easy to break and hard to find (Philipp, 2026-12-29: "I am having trouble finding the generator and coms station"). So both are marked, whatever stands before them, and a
+// trail of lights leads through the caves to the reactor. The lights hang in space, each at so many metres before its end, so they stay where they are while one follows them.
+void SpaceScene::tasks(HudFacts& f, float dt)
+{
+    const Nest& n = journey_.nest;
+    const Ship* me = world_find(fight_.world, fight_.player);
+    const bool on = me && fight_.grid.station && n.there && (n.state == Nest::State::Alarm || n.state == Nest::State::Empty || visit_ >= 12);
+    if (!on) return void(trail_ = {});
+    const bool over = n.state == Nest::State::Empty;             // then there is only what they have taken
+    if (const Ship* dish = over ? nullptr : world_find(fight_.world, n.dish))
+        f.tasks.push_back({.name = "DISH", .note = n.call == Nest::Call::No ? std::format("they call for help in {:.0f} s", std::max(0.0, n.calls_after - n.since)) : n.call == Nest::Call::Sent ? "help is on its way" : "", .place = local(dish->place + dish->facing * dvec3(0, 24, 0)), .metres = glm::distance(dish->place, me->place), .by_caves = false});
+    const Station& s = *fight_.grid.station;
+    const Ship* core = world_find(fight_.world, n.reactor);
+    const std::shared_ptr<const Den> den = journey_.here ? journey_.system.places[*journey_.here].den : nullptr;
+    if ((over && !den) || (!over && !core)) return void(trail_ = {});
+    const dvec3 goal = over ? s.place + s.stands * den->stores : core->place, before = over ? goal : goal + 30.0 * station_normal(s, goal);
+    if ((trail_.wait -= dt) <= 0) {
+        trail_.wait = 0.3f;
+        trail_.way = way_all(s, me->place, before, 9);
+    }
+    double all = trail_.way.empty() ? 0 : glm::distance(me->place, trail_.way[0]);
+    for (size_t i = 1; i < trail_.way.size(); ++i) all += glm::distance(trail_.way[i - 1], trail_.way[i]);
+    f.tasks.push_back({.name = over ? "STORES" : "GENERATOR", .note = over ? "missiles, flares, plates for the hull" : "feeds their turrets", .place = local(goal), .metres = trail_.way.empty() ? glm::distance(goal, me->place) : all, .by_caves = trail_.way.size() > 1});
+    if (!show_hud_ || trail_.way.size() < 2) return;            // in sight: the mark is enough
+    constexpr double kApart = 22, kShown = 620;
+    double left = all;
+    dvec3 at = me->place;
+    for (const dvec3& next : trail_.way) {
+        const double length = glm::distance(at, next);
+        for (double k = std::floor(left / kApart) * kApart; k > left - length && k > 0; k -= kApart) {
+            const dvec3 dot = glm::mix(at, next, (left - k) / std::max(length, 1e-6));
+            const double away = all - k;
+            if (away < 34 || away > kShown) continue;
+            // A wave of light runs along it, towards the end.
+            const float runs = std::exp(-7 * static_cast<float>(1 - (k / 180 + trail_time_ * 1.1 - std::floor(k / 180 + trail_time_ * 1.1)))), fades = static_cast<float>(1 - away / kShown);
+            effect_show(stage_->effects(), {.look = Look::Dot, .place = local(dot), .light = fades * (1.1f + 4.0f * runs) * vec3(2.4f, 0.55f, 2.0f), .size = 1.1f + 0.0035f * static_cast<float>(away)});
+        }
+        left -= length, at = next;
+    }
+    trail_time_ += static_cast<double>(dt);
 }
 
 // What they say: words for the eyes, and a voice for the ears that is made at that moment, in a few milliseconds.
@@ -466,9 +515,6 @@ void SpaceScene::radio(const std::vector<Event>& events, float dt)
 
 void SpaceScene::goals_seen(HudFacts& f) const
 {
-    const Nest& nest = journey_.nest;
-    if (nest.state == Nest::State::Alarm && nest.call == Nest::Call::No && nest.since > 12) f.warns = std::format("shoot their dish, or they call for help in {:.0f} s", std::max(0.0, nest.calls_after - nest.since));
-    else if (nest.state == Nest::State::Alarm && nest.call == Nest::Call::Sent) f.warns = "help is on its way: shoot the dish, now";
     const Drive& d = journey_.drive;
     const Ambush& a = journey_.ambush;
     f.caught = a.state == Ambush::State::Hunted ? HudFacts::Caught::Hunted : a.state == Ambush::State::Pulls ? HudFacts::Caught::Pulls : HudFacts::Caught::No;
@@ -614,7 +660,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
 }
 // book-end: drive
 
-void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const SceneView& view, float)
+void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const SceneView& view, float dt)
 {
     HudFacts& f = facts_;
     f = {};
@@ -635,7 +681,7 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
         const Ship* old = world_find(before_, s.id);
         const dvec3 at = old ? glm::mix(old->place, s.place, waits_ / kStep) : s.place;
         const auto metres = static_cast<float>(glm::distance(at, last_place_));
-        if (metres > (s.kind == ShipKind::Turret ? 900 : s.kind == ShipKind::Reactor ? 600 : 8000) && s.id != target_) continue;
+        if (s.id != target_ && (s.kind == ShipKind::Reactor || s.kind == ShipKind::Dish || metres > (s.kind == ShipKind::Turret ? 900 : 8000))) continue;       // the first two have marks of their own
         f.others.push_back({.place = local(at), .metres = metres, .shield = s.shield, .hull = s.hull, .half_long = fight_.tuning.ships[static_cast<size_t>(s.kind)].length / 2, .ours = ours, .target = s.id == target_, .heavy = s.kind == ShipKind::Heavy, .stands = stands});
     }
     f.under_way = !arena_ && visit_ == 0;
@@ -646,6 +692,7 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
         for (ptrdiff_t i = at - 23; i <= at; ++i) f.radio.loud.push_back(i >= 0 && i < std::ssize(r.loud) ? r.loud[static_cast<size_t>(i)] : 0.0f);
     }
     if (!me) return;
+    tasks(f, dt);
     if (f.under_way) goals_seen(f);
     f.alive = true;
     f.helped = helped_ != 0, f.hit = hit_;

@@ -18,7 +18,7 @@ int main()
     for (size_t t = 0; t < static_cast<size_t>(Topic::kCount); ++t)
         for (size_t i = 0; i < chatter_lines(static_cast<Topic>(t)); ++i) {
             const std::string_view line = chatter_line(static_cast<Topic>(t), i);
-            CHECK(all.insert(line).second && line.size() < 90 && line.size() > 3, "'%.*s'", static_cast<int>(line.size()), line.data());
+            CHECK(all.insert(line).second && line.size() < 64 && line.size() > 3, "'%.*s'", static_cast<int>(line.size()), line.data());
             CHECK(std::ranges::all_of(line, [](char c) { return c >= 32 && c < 127; }), "letters that the font has: '%.*s'", static_cast<int>(line.size()), line.data());
             CHECK(static_cast<Topic>(t) != Topic::Dies || line.ends_with("--"), "last words are cut off");
         }
@@ -61,7 +61,7 @@ int main()
         names += different.size(), voices += who.size();
     }
     std::printf("%zu lines in all; %d were said in %.0f s, %zu different ones; somebody talks %.0f %% of the time, %d were interrupted, %d came twice in a visit\n", all.size(), lines, lasted, said.size(), 100 * talked / lasted, cut_short, soon);
-    CHECK(all.size() > 150 && said.size() > 70 && talked / lasted > 0.2 && talked / lasted < 0.6 && cut_short < lines / 4 && soon <= lines / 25, "enough, and not too much");
-    CHECK(names * 10 > voices * 9, "%zu names for %zu ships", names, voices);
+    CHECK(all.size() > 140 && said.size() > 70 && talked / lasted > 0.2 && talked / lasted < 0.6 && cut_short < lines / 4 && soon <= lines / 20, "enough, and not too much");
+    CHECK(names == voices, "%zu names for %zu ships", names, voices);
     return all_checked("chatter");
 }

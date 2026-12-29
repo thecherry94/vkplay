@@ -11,38 +11,37 @@ namespace {
 
 using std::string_view;
 
-constexpr string_view kFirst[] = {"Two-Tooth", "Greasy", "Lucky", "Uncle", "Big", "Little", "Cousin", "Captain", "Mad", "Sweaty", "One-Eyed", "Doctor", "Old", "Polite", "Rusty", "Sad", "Nervous", "Loud", "Handsome", "Cheap"};
-constexpr string_view kSecond[] = {"Merl", "Gristle", "Pim", "Olga", "Bolt", "Dennis", "Vex", "Marge", "Knuckles", "Tibor", "Fishhook", "Wanda", "Crumb", "Boris", "Spanner", "Hilde", "Skid", "Mustard", "Yolanda", "Gus", "Pickle", "Ferro"};
-constexpr string_view kHome[] = {"Nest Control", "The cook", "Somebody in the bar", "Shrike's mother", "Lost and Found", "The night shift"};
+constexpr string_view kNames[] = {"Rask", "Dolan", "Vey", "Harker", "Moro", "Brandt", "Tanner", "Ketch", "Osei", "Varga", "Lund", "Reyes", "Kolt", "Sorin", "Maddox", "Ivers", "Quade", "Tamsin", "Orlov", "Bexley", "Crane", "Dufour", "Falk", "Grell", "Hask", "Juno", "Kerrig", "Lasko", "Menck", "Nadir", "Pryce", "Radek", "Stroud", "Teague", "Ulrik", "Voss", "Weller", "Yates", "Zoric", "Aldane", "Corrin"};
+constexpr string_view kHome = "Shrike Control";
 
 // ---- The words -------------------------------------------------------------------------------------------
-constexpr string_view kSpotted[] = {"Hey! We have a sign. It says KEEP OUT. It is not a big text.", "Visitor on the scope. Did anybody order anything?", "Unknown ship, you are trespassing on stolen property.", "Someone's at the door. Not it.", "If you are selling something, we steal here. We don't buy.",
-    "Boss, there's a clean ship outside. It's making the place look bad.", "Everybody up! Pants optional, helmets mandatory!", "That's not Dennis. Dennis flies worse.", "You have reached the Shrike. Please hold while we shoot you."};
-constexpr string_view kWaveOut[] = {"Coming out! Mind the thorns, mind the thorns!", "Who parked in front of my ship?!", "I left soup on for this.", "Finally. I was losing at cards.", "Fly casual. Then shoot.", "Last one to hit it cleans the airlock!", "Out of the way, out of the way, I can't brake!", "I call dibs on the engines.", "My turn! It's my turn, I wrote it on the list!", "Launch, launch! Somebody hold my drink!"};
-constexpr string_view kAttacks[] = {"Hold still, this is expensive ammunition.", "Nice ship. I'll take it.", "Nothing personal. Well. A little.", "I've got a good feeling about this one!", "Say goodbye to your paint!", "Look at me! Nobody ever looks at me!", "You fly like my grandmother. She was arrested for it.", "Smile! You're my rent.", "Peekaboo.", "I practised this in the mirror.", "Is this thing loaded? Oh. OH.", "I'm behind you. I just wanted to say it.", "Your insurance won't cover this.", "Target in sight! I think. The windscreen's filthy."};
-constexpr string_view kHurtsYou[] = {"Ha! Did you see that? Did anybody see that?", "Your shield's gone. Mine was a gift.", "That's going to leave a mark. On your whole everything.", "Knock knock.", "I hit something! I actually hit something!", "Ooh, sparks. Pretty.", "That one was for the soup.", "Want to surrender? I've never had one."};
-constexpr string_view kLosesShield[] = {"Ow! That's a rental!", "Shield's gone! Why is it always my shield?", "Rude!", "Hey, hey, hey! Let's talk about this!", "I just cleaned that!", "All right, who sold me this shield? ... Oh. Me.", "It's fine. It's fine! The red light is probably normal.", "That was my good side!", "Somebody get this lunatic off me!"};
-constexpr string_view kDies[] = {"Tell my wife I... actually, don't tell her where I w--", "I regret noth--", "Not the face! Not the f--", "Is it hot in here or is it j--", "I can fix this. I can fix thi--", "Does anybody smell burn--", "But I had a coup--", "Two days before retirem--", "Oh, that's what that button d--", "Worth i--", "Mum was ri--", "Pretty sure that's not the ejector se--", "You haven't seen the last of m--", "Dennis can have my s--", "Told you I'd never pay that lo--"};
-constexpr string_view kLosesFriend[] = {"He owed me money!", "That was my ride home!", "Nooo! He had the snacks!", "More loot for me, then.", "Did he say anything? Did he say where the key is?", "You'll pay for that! In instalments!", "I never liked him. But still!", "Now who's going to do the dishes?", "Okay. Okay. This one can actually shoot.", "So can I have his bunk?"};
-constexpr string_view kYouDie[] = {"And that's lunch.", "Somebody get a broom.", "Did you see my face when I did that? Someone should have filmed it.", "Finders keepers!", "Another one for the wall. Get the hammer.", "Aw. I was just getting warm."};
-constexpr string_view kYouComeIn[] = {"It's INSIDE. It's inside the house!", "Wipe your feet!", "Hey! Members only!", "Who left the door open? WHO LEFT THE DOOR OPEN?", "It's in the tunnels! Cut it off at the bar!", "Careful in there, my hammock's in there!", "Nobody shoot near the tanks! NOBODY shoot near the tanks!"};
-constexpr string_view kFollows[] = {"I know these tunnels. I was born in these tunnels. Long story.", "You can't hide, we live here!", "Come out! We have biscuits!", "Left. No, my left. The other left!", "Marco!", "I'll go round the back. You wait there.", "Lost? The exit's behind me. Pity.", "It went past the kitchen!"};
-constexpr string_view kTurretGone[] = {"That turret had a name!", "Do you know what those cost? Neither do I, I stole it.", "I just oiled that one!", "There goes the security deposit.", "Fine. I'll shoot you by hand."};
-constexpr string_view kDishGone[] = {"The dish! There goes the final match!", "Hello? Hello? ... Nobody can hear me. Typical.", "That was our only channel!", "Great. Now we really are on our own.", "It took me a week to point that thing!"};
-constexpr string_view kReactorHit[] = {"Not the reactor! Shoot anything else! Shoot HIM!", "Get away from that! It says DANGER on it!", "Do you have ANY idea what's in that thing?", "Stop! We only have the one!", "That's holding up my bunk!"};
-constexpr string_view kDark[] = {"Who turned off the lights?", "...did somebody forget to pay the bill?", "The turrets are dead! Everybody panic! In an orderly way!", "I can't see a thing. Is that my hand?", "The freezer! Think of the FREEZER!", "Okay, new plan: does anyone have a plan?"};
-constexpr string_view kCalls[] = {"Shrike to anyone: we have a pest problem.", "I'm calling my brother. You'll be sorry. So will I, he's awful.", "Help wanted! Good pay! ... Some pay!", "Hello, is this the Tuesday gang? It's an emergency. Bring dip."};
-constexpr string_view kHelpComes[] = {"The Tuesday gang is here! Where do we park?", "You called? This had better be good.", "Is this the party?", "Sorry we're late. Dennis was navigating."};
-constexpr string_view kHunts[] = {"Fresh meat on the fast lane.", "Slow down, friend. You dropped your wallet. It's in my hand.", "There's one. Quiet now. ... I SAID QUIET NOW!", "Beep beep. Pull over.", "Somebody's in a hurry. Let's fix that."};
-constexpr string_view kPulls[] = {"Got you! Stop wriggling!", "Hook's in! Pull! PULL!", "Come to uncle.", "It's like fishing, but with screaming!", "Don't fight it. My back can't take it."};
-constexpr string_view kTornOut[] = {"Welcome to the middle of nowhere. Population: us.", "Thank you for flying with us. Please leave your valuables.", "End of the line! Everybody out!", "And now for the unpleasant part."};
-constexpr string_view kGotAway[] = {"It got away. Nobody tell the boss.", "Come BACK!", "I had it. I had it! You bumped my arm!", "We'll get the next one. We say that every time."};
-constexpr string_view kMissile[] = {"Special delivery!", "Catch!", "That one's got your name on it. I spelled it wrong.", "Missile away! I think that was the right button."};
-constexpr string_view kHitsWall[] = {"That wall came out of nowhere!", "I meant to do that.", "Who put a rock there?", "Paint scratch! PAINT SCRATCH!"};
-constexpr string_view kWaits[] = {"So... come here often?", "You know there's a reward on you? No? There is now.", "Anyone else hungry?", "I'd like to file a complaint about the lighting out here.", "If I win this I'm buying a boat. A real one. With water.", "My horoscope said to stay in today.", "We used to be a mining company, you know.", "This is still better than my old job."};
-constexpr string_view kBeaten[] = {"Hello? Is it over? I'm only the cook.", "We surrender! There's just me and the cat left.", "Take what you want. Not the soup.", "This is the bar. You break it, you bought it. You broke it.", "Fine, you win. The shop is in the back. Mind the step."};
-constexpr string_view kRobbed[] = {"The sign says NO REFUNDS. It doesn't say no robbery. We should fix that sign.", "Hey! We stole that fair and square!", "Oh, that's nice. Robbing honest robbers.", "At least leave the good missiles! ... They left the bad ones."};
-constexpr string_view kTrap[] = {"Surprise! It was us the whole time!", "\"Help, help.\" Works every time.", "You stopped to help? Oh, that's adorable.", "Best actor again this year. Thank you, thank you."};
+// People who live by robbing others, and whom somebody shoots at: short, rough, tired. No jokes (Philipp, 2026-12-29: "No millenial quirky chungus style humor please").
+constexpr string_view kSpotted[] = {"Contact. One fighter, unmarked.", "Unknown ship, turn around. Last warning.", "We have company. All pilots to your ships.", "You're a long way from anyone who'd miss you.", "Someone found us. Make sure they don't leave.", "That's no freighter. Guns up.", "Ship on approach: there's nothing here for you.", "Proximity alert, north side. Wake everyone."};
+constexpr string_view kWaveOut[] = {"Clear of the rock. Going in.", "I see them. Forming up.", "Launching. Watch the thorns.", "On my way out. Keep them busy.", "Two minutes of sleep. Two.", "Weapons hot.", "Out of the tunnel. Where are they?", "Let's get this over with.", "Moving up. Stay off my line.", "Engines are cold. Give me a second."};
+constexpr string_view kAttacks[] = {"You're mine.", "Hold still.", "Wrong rock, friend.", "Got a clean line.", "Nobody comes out here by accident.", "Who sent you?", "You should have kept flying.", "Closing in.", "That ship will strip down nicely.", "On your six.", "Last chance to run.", "Shooting.", "You're alone out here. You know that?", "Stay on them. Don't let up."};
+constexpr string_view kHurtsYou[] = {"Shield's down. Finish it.", "They're open. Hit them now.", "That got through.", "Bleeding air yet?", "Got you.", "One more pass and they're done.", "Their shield's gone. All guns.", "Feel that?"};
+constexpr string_view kLosesShield[] = {"Shield's gone.", "I'm hit, I'm hit.", "Damn it. Get them off me.", "Taking fire. Somebody help me here.", "I need cover, now.", "They can shoot. Careful.", "Hull's exposed. Breaking off.", "Get this bastard off my tail."};
+constexpr string_view kDies[] = {"I'm losing it, I'm los--", "No, no, n--", "Engine's gone, I can't--", "Fire in the cabin. Fire in th--", "Tell my brother--", "Not like th--", "I can't hold h--", "Eject isn't--", "You'll pay for--", "Mayday, may--", "Damn y--", "Pull up, pull--", "It's breaking ap--"};
+constexpr string_view kLosesFriend[] = {"We lost one.", "They got him. Bastard got him.", "That's one of ours down.", "You'll pay for that.", "He's gone. Close the gap.", "Stop flying alone. That's how you die.", "I knew him nine years.", "No survivors on that one.", "Damn it. Who's left?", "Forget the ship. I want the pilot dead."};
+constexpr string_view kYouDie[] = {"Target destroyed. Back inside.", "That's done. Check the wreck.", "They should have turned around.", "Strip what's left.", "Clear. Back to your posts.", "Another one for the thorns."};
+constexpr string_view kYouComeIn[] = {"They're in the tunnels.", "They're inside. All ships, back in.", "Contact in the caves. Seal it off.", "Fly in here and you don't fly out.", "They're heading for the hall.", "Inside the rock? You're dead."};
+constexpr string_view kFollows[] = {"I know every turn in here. You don't.", "There's no way out down there.", "Keep running. It only gets narrower.", "I've got their exhaust. Following.", "Cut them off at the hall.", "Watch the walls. Stay on them.", "I can hear your engines.", "They're close. Slow down."};
+constexpr string_view kTurretGone[] = {"We lost a turret.", "Turret down. Cover that side.", "They're taking out the guns.", "Gun's dead. Do it yourselves."};
+constexpr string_view kDishGone[] = {"The dish is gone. We're cut off.", "No signal. Nobody's coming.", "They took out the dish. We're on our own.", "Long range is dead."};
+constexpr string_view kReactorHit[] = {"They're shooting at the reactor. Stop them.", "Get them away from the core.", "If that goes, we all go dark.", "Reactor's taking hits. Everyone back in, now."};
+constexpr string_view kDark[] = {"Power's gone. All turrets are down.", "Lights are out. I can't see the walls.", "We lost the core. We lost everything.", "Switch to batteries. Keep fighting.", "That was the reactor. Damn it."};
+constexpr string_view kCalls[] = {"Shrike to all ships in range: we're under attack.", "Requesting support. We'll pay double.", "Any ship, this is Shrike. We need guns here.", "Send everyone you have. Now."};
+constexpr string_view kHelpComes[] = {"Shrike, we're here. Where's the target?", "Dropping in. Point us at them.", "You're paying for this fuel.", "We got your call. One ship? Seriously?"};
+constexpr string_view kHunts[] = {"Got one in the fast lane. Moving in.", "Lone ship. Easy work.", "Stay behind them. Wait for it.", "They haven't seen us yet."};
+constexpr string_view kPulls[] = {"Hooked. Pull them out.", "Hold them. Hold them.", "You're not going anywhere.", "Don't fight it. You'll tear your ship apart."};
+constexpr string_view kTornOut[] = {"End of the line. Cut your engines.", "Drop your cargo and you might live.", "Nobody's coming out here for you.", "Surround them."};
+constexpr string_view kGotAway[] = {"Lost them.", "They're gone. Damn it.", "Let them go. There'll be others.", "Who let go? Who the hell let go?"};
+constexpr string_view kMissile[] = {"Missile away.", "Locked. Firing.", "Dodge this.", "Good tone. It's off."};
+constexpr string_view kHitsWall[] = {"Scraped the wall. I'm fine.", "Too tight in here.", "Damn rock.", "Lost some plating. Still flying."};
+constexpr string_view kWaits[] = {"Don't let them breathe.", "There's a price on ships like yours.", "You fight well. It won't matter.", "How much are they paying you?", "Somebody finish this.", "We were miners once. Then the company left.", "Keep the pressure on.", "You picked a bad place to be brave."};
+constexpr string_view kBeaten[] = {"That's everyone. There's nobody left to fight you.", "Take what you want and go.", "We're done. Don't shoot.", "No more pilots. The stores are in the back. Just leave us air."};
+constexpr string_view kRobbed[] = {"Enjoy it. We'll remember your ship.", "Take it. You'll see us again.", "We bled for that cargo.", "You're no better than us."};
+constexpr string_view kTrap[] = {"No distress. Just us.", "You stopped to help. That was your mistake.", "Works every time.", "Nobody here needs saving. Except you."};
 
 constexpr std::span<const string_view> kWords[] = {kSpotted, kWaveOut, kAttacks, kHurtsYou, kLosesShield, kDies, kLosesFriend, kYouDie, kYouComeIn, kFollows, kTurretGone, kDishGone, kReactorHit, kDark, kCalls, kHelpComes, kHunts, kPulls, kTornOut, kGotAway, kMissile, kHitsWall, kWaits, kBeaten, kRobbed, kTrap};
 static_assert(std::size(kWords) == static_cast<size_t>(Topic::kCount));
@@ -77,11 +76,10 @@ size_t chatter_lines(Topic topic) { return kWords[static_cast<size_t>(topic)].si
 std::string_view chatter_line(Topic topic, size_t which) { return kWords[static_cast<size_t>(topic)][which]; }
 double chatter_lasts(std::string_view words) { return std::clamp(1.3 + 0.058 * static_cast<double>(words.size()), 1.8, 6.0); }
 
-std::string chatter_name(uint32_t ship, uint64_t seed)
+std::string chatter_name(size_t which, uint64_t seed)
 {
-    uint64_t own = seed * 1000003 + ship * 7919;
-    const string_view first = kFirst[chance_next(own) % std::size(kFirst)], second = kSecond[chance_next(own) % std::size(kSecond)];
-    return std::string(first) + " " + std::string(second);
+    uint64_t own = seed;
+    return std::string(kNames[(chance_next(own) + which * 7) % std::size(kNames)]);       // 41 names, each once before any comes again
 }
 
 // book-begin: chatter
@@ -174,12 +172,12 @@ std::optional<Said> chatter_hears(Chatter& c, const Journey& j, const std::vecto
 
     Said said;
     said.words = kWords[which][line], said.ship = best.ship, said.cut = best.topic == Topic::Dies;
-    if (best.ship) said.who = chatter_name(best.ship, c.names), said.voice = best.ship * 2654435761u;
-    else {
-        const size_t home = best.topic == Topic::Beaten ? 1 : best.topic == Topic::Hunts || best.topic == Topic::Pulls || best.topic == Topic::TornOut || best.topic == Topic::GotAway ? 99 : chance_next(c.chance) % std::size(kHome);
-        said.who = home == 99 ? "Unknown ship" : std::string(kHome[home]), said.voice = static_cast<uint32_t>(home) * 40503u + 7;
-    }
     if (best.ship && std::ranges::find(c.met, best.ship) == c.met.end()) c.met.push_back(best.ship);
+    if (best.ship) said.who = chatter_name(static_cast<size_t>(std::ranges::find(c.met, best.ship) - c.met.begin()), c.names), said.voice = best.ship * 2654435761u;
+    else {
+        const bool far = best.topic == Topic::Hunts || best.topic == Topic::Pulls || best.topic == Topic::TornOut || best.topic == Topic::GotAway;
+        said.who = far ? "Unknown ship" : std::string(kHome), said.voice = far ? 40503u : 80007u;
+    }
     c.last = best.ship, c.weight = most, c.talks_for = chatter_lasts(said.words), c.quiet_for = 0;
     return said;
 }

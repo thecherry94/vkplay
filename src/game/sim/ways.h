@@ -5,7 +5,7 @@
 // them the first step of the shortest way.
 //
 //     station.ways = ways_of(station.shape);                       // a fifth of a second the first time: for another thread
-//     const Way way = way_to(station, me, other, 9);               // where to fly now
+//     const Route way = way_to(station, me, other, 9);               // where to fly now
 #pragma once
 
 #include "game/sim/station.h"
@@ -31,14 +31,17 @@ constexpr double kWayWide = 12;         // metres on all sides that every way ha
 
 std::shared_ptr<const Ways> ways_of(const std::shared_ptr<const HullShape>& shape);       // the same one for the same shape
 
-struct Way {
+struct Route {
     bool found = false;
     bool straight = false;              // nothing is between the two: `next` is where one wants to go
     glm::dvec3 next = {};               // to be flown at
     double length = 0;                  // metres of all of it
 };
 // half: of the one who flies, in metres: so much room he needs.
-Way way_to(const Station& station, const glm::dvec3& from, const glm::dvec3& to, double half);
+Route way_to(const Station& station, const glm::dvec3& from, const glm::dvec3& to, double half);
+
+// The whole way as places one after the other, for eyes: a rope pulled tight through the caves, so it cuts every corner that a ship of that size can cut. The last one is `to`; empty: there is no way.
+std::vector<glm::dvec3> way_all(const Station& station, const glm::dvec3& from, const glm::dvec3& to, double half);
 
 // Whether somebody there has walls around him.
 bool way_inside(const Station& station, const glm::dvec3& at);

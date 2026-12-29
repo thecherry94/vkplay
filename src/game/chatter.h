@@ -14,7 +14,7 @@
 #include <vector>
 
 struct Said {
-    std::string who;                    // such as "Two-Tooth Merl"
+    std::string who;                    // such as "Harker"
     std::string words;
     uint32_t ship = 0;                  // whose voice it is; 0: somebody in the nest
     uint32_t voice = 0;                 // any number: the same one sounds the same
@@ -30,7 +30,7 @@ struct Chatter {
     int weight = 0;                     // of the present one: only something heavier interrupts it
     uint64_t chance = 1, names = 1;     // names: another number, other names
     std::array<uint64_t, static_cast<size_t>(Topic::kCount)> used = {};      // which lines of a topic have been said: each once before any comes again
-    std::vector<uint32_t> met;          // ships that have said something already
+    std::vector<uint32_t> met;          // ships that have said something already, in that order
     uint32_t last = 0;                  // which ship
     bool inside = false, was_alive = false, reactor_hurt = false;
     size_t turrets = 0;
@@ -39,7 +39,7 @@ struct Chatter {
 
 std::optional<Said> chatter_hears(Chatter& chatter, const Journey& journey, const std::vector<Event>& events, double seconds);
 
-std::string chatter_name(uint32_t ship, uint64_t seed);
+std::string chatter_name(size_t which, uint64_t seed);       // which: the how manieth of those who have spoken
 size_t chatter_lines(Topic topic);
 std::string_view chatter_line(Topic topic, size_t which);
 // How long such a line stays: as long as it takes to read it.

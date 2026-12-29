@@ -233,7 +233,7 @@ ShipInput pilot_fly(Pilot& p, const World& world, const RockGrid& rocks, const T
         p.inside = way_inside(*caves, me.place), p.his_inside = target && way_inside(*caves, target->place);
         p.round = false;
         if ((p.inside || p.his_inside) && p.aim != Aim::Dodge && (target || p.aim == Aim::BreakOff)) {
-            const Way way = way_to(*caves, me.place, p.aim == Aim::BreakOff ? p.refuge : target->place, 0.5 * static_cast<double>(n.length));
+            const Route way = way_to(*caves, me.place, p.aim == Aim::BreakOff ? p.refuge : target->place, 0.5 * static_cast<double>(n.length));
             p.round = way.found && !way.straight, p.via = way.next, p.via_long = way.length;
         }
     }

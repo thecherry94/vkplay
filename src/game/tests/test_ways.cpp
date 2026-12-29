@@ -47,7 +47,7 @@ int main()
             const double said = way_to(s, at, goal, 9).length;
             for (int i = 0; i < 2000 && glm::distance(at, goal) > 12; ++i) {
                 const auto t = std::chrono::steady_clock::now();
-                const Way way = way_to(s, at, goal, 9);
+                const Route way = way_to(s, at, goal, 9);
                 microseconds += std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t).count(), ++asked;
                 if (!way.found) break;
                 const glm::dvec3 off = way.next - at;
@@ -61,6 +61,24 @@ int main()
         }
     std::printf("%d of %d ways lead there, %.1f m from a wall at the closest; %.0f microseconds to ask for one\n", arrived, tried, closest, microseconds / asked);
     CHECK(arrived == tried && closest > 7, "%d of %d, %.1f m", arrived, tried, closest);
+
+    // The same way at once, for whoever is to be shown it: it ends where it should, and no piece of it goes through a wall.
+    int whole = 0;
+    for (const glm::dvec3& from : kEnds)
+        for (const glm::dvec3& to : system.places[3].den->cores) {
+            // A reactor stands there: the way ends beside it.
+            const glm::dvec3 goal = world(to) + 30.0 * station_normal(s, world(to));
+            const std::vector<glm::dvec3> way = way_all(s, world(from), goal, 9);
+            CHECK(!way.empty() && way.size() < 25 && way.back() == goal, "%zu places", way.size());
+            glm::dvec3 at = world(from);
+            bool free = true;
+            for (const glm::dvec3& next : way) {
+                if (const double length = glm::distance(at, next); length > 1) free &= ray_to_station(s, at, (next - at) / length, length, 4) >= length;
+                at = next;
+            }
+            whole += free;
+        }
+    CHECK(whole == static_cast<int>(std::size(kEnds) * system.places[3].den->cores.size()), "%d whole ways to a reactor lead through no wall", whole);
 
     uint64_t chance = 5;
     for (int i = 0; i < 20; ++i) {

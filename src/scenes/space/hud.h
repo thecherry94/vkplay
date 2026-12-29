@@ -88,7 +88,13 @@ struct HudFacts {
         uint32_t voice = 0;                 // for his face
         std::vector<float> loud;            // of the last moments, the newest last, 0 to 1
     } radio;
-    std::string warns;                      // what they are up to in their nest, and what can be done about it
+    struct Task {                           // what is worth doing here: seen through every wall, and found from everywhere
+        std::string name, note;             // note: why, or how long there is time
+        glm::vec3 place = {};
+        double metres = 0;                  // of flight, if one has to go round something
+        bool by_caves = false;
+    };
+    std::vector<Task> tasks;
     float says_share = 0;                   // 1 when it says so, fading
 };
 // What to do next to get to that goal, in a few words; nothing once one is there.

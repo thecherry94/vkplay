@@ -34,6 +34,10 @@ What is kept is only the *next* node for each pair. A pilot who cannot see whom 
 
 **Two things to break.** All turrets hang on one reactor, deep inside. When it bursts they are dead, and so are the lamps, in jerks, within a second and a half; what burns red has a battery. For this the nest has its lights twice: one thing with everything that shines, and the same once more in dark glass, and one takes the place of the other. The dish stands outside, thin and easy to hit. Leave it alone, and after one or two minutes they call for help, and a quarter of a minute later somebody falls out of fast flight.
 
+**Found by everybody.** The way that pilots fly is good for a player, too. While they are awake a trail of lights hangs in the caves, from his ship to the reactor, pulled tight round every corner; each light hangs at so many metres before the end, so it stays where it is while one flies past. Dish and reactor have marks that show through rock. Without all that the first player who looked for them found neither: a dish of 50 metres is nothing on a rock of two kilometres.
+
+{{code: src/scenes/space/hud.cpp#tasks}}
+
 **Thrown anew.** After some hours a player knows a place by heart. So the rock has more than a visit needs: fifteen mounts for turrets, three cradles for the reactor, five slabs for the dish, four caves to come out of. At each visit it is thrown which of them are used, how many raiders there are and how well they fly (many bad ones, or few good ones), when they call, and who answers.
 
 {{code: src/game/nest.cpp#nest-thrown}}
