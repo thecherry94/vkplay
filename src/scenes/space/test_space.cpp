@@ -1,5 +1,6 @@
 // What a pointer says to a ship, how the camera follows, and where marks lie on the screen: all without a card.
 #include "base/camera.h"
+#include "base/effects.h"
 #include "base/model_data.h"
 #include "game/sim/system.h"
 #include "scenes/space/cockpit.h"
@@ -346,6 +347,38 @@ void cockpit()
     for (const FreeLamp& l : red) expect(free_lamp_problem(l).empty(), free_lamp_problem(l).c_str());
 }
 
+// One's own lasers from the pilot's seat, wherever he aims and however near it is: what he sees of a beam begins at the edge of the picture, or at its barrel, and never in the middle of nothing.
+// Philipp had to say it twice, since at first this was only tried straight ahead.
+void lasers_from_the_seat()
+{
+    const glm::vec3 eyes = glm::vec3(kEyes);
+    int aims = 0, bent = 0, cut = 0;
+    for (float yaw = -kAimCone; yaw <= kAimCone; yaw += 2) for (float pitch = -kAimCone; pitch <= kAimCone; pitch += 2) for (const float far : {25.0f, 150.0f, 1500.0f}) {
+        const glm::vec3 aim = within_cone({std::tan(glm::radians(yaw)), std::tan(glm::radians(pitch)), -1}, kAimCone), end = far * aim;
+        const Mounts mounts = mounts_of(ShipKind::Fighter, 0, 1, aim);
+        for (const glm::vec3& barrel : mounts.lasers) {
+            const glm::vec3 turns = beam_turns_at(barrel, end);
+            bent += std::abs(turns.x) == 1.6f, ++aims;
+            for (const float look : {0.0f, 0.5f, -0.5f, 1.2f, -1.2f}) {
+                const glm::mat3 back = glm::transpose(glm::mat3_cast(glm::angleAxis(look, glm::vec3(0, 1, 0))));
+                const auto in_picture = [&](glm::vec3 p) { const glm::vec3 q = back * p; return q.z < -0.15f && std::abs(q.x / q.z) < 1.24f && std::abs(q.y / q.z) < 0.70f; };        // 70 degrees high, 16 to 9
+                const LineSeen straight = line_before_eye(barrel - eyes, end - eyes, glm::transpose(back) * glm::vec3(0, 0, -1));
+                cut += glm::distance(straight.from, barrel - eyes) > 1e-3f && in_picture(straight.from);
+                for (const auto& [from, to] : {std::pair{barrel, turns}, {turns, end}}) {
+                    const glm::vec3 ahead = glm::transpose(back) * glm::vec3(0, 0, -1), a = from - eyes, b = to - eyes, way = b - a;
+                    const float t = glm::clamp(-glm::dot(a, way) / glm::dot(way, way), 0.0f, 1.0f);
+                    expect(glm::length(a + t * way) > 1.0f, "a beam through the pilot");
+                    const LineSeen seen = line_before_eye(a, b, ahead);
+                    const bool whole = glm::distance(seen.from, a) < 1e-3f;
+                    expect(whole || !in_picture(seen.from), ("a beam out of thin air: aim " + std::to_string(yaw) + " " + std::to_string(pitch) + ", look " + std::to_string(look)).c_str());
+                }
+            }
+        }
+    }
+    std::printf("lasers from the seat: %d aims, %d of them pass at the side; in a straight line %d looks would see one begin in the open\n", aims, bent, cut);
+    expect(aims > 3000 && bent < aims / 2 && cut > 100, "most go straight, and this would notice if they all did");
+}
+
 void station()
 {
     // Whatever belongs to the station is seen in the place where the rules feel it, however it has turned.
@@ -687,7 +720,7 @@ int main(int argc, char** argv)
     outlines();
     nothing_clips(VKPLAY_SOURCE_ASSETS "/models/space/fighter/fighter.gltf");
     helping();
-    following(), looking(), cockpit();
+    following(), looking(), cockpit(), lasers_from_the_seat();
     station();
     mine();
     yard();

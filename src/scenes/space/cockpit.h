@@ -30,5 +30,8 @@ struct StickAndThrottle {
     glm::mat4 stick, throttle;
 };
 StickAndThrottle hands(const CockpitState& state);
+// One's own laser, from its barrel on the wing to where it ends, both in the ship's frame. The barrels are three metres behind the pilot: whoever aims far to one side has the beam of the other wing go
+// right through his head. So it passes him at the side, and this is the place where it turns: beside the picture, when he looks ahead.
+glm::vec3 beam_turns_at(glm::vec3 barrel, glm::vec3 end);
 // The screens and the few lamps in here, in the ship's frame.
 std::vector<FreeLamp> cockpit_lamps(const CockpitState& state);

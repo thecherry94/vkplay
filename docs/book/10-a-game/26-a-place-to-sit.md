@@ -78,6 +78,12 @@ it is drawn in two pieces, with the knee where it has reached its full width.
 
 {{code: src/base/effects.cpp#line-before-eye}}
 
+A day later it was there again. The barrels are three metres behind the pilot, so whoever aims 20 degrees to the left has the right wing's beam go through his head, and there the rule still cut it. It had been
+tried straight ahead only, and pilots of our own seldom aim farther aside. One's own beams pass at the side of the canopy now, with a bend that lies beside the picture. And the test does not look at one
+aim but at all of them: 3750, each with the head turned five ways. A straight beam would have begun in the open in 1312 of those looks.
+
+{{code: src/scenes/space/cockpit.cpp#beam-turns}}
+
 ## Further reading
 
 Elite Dangerous showed that a display can hang in a cockpit and still be read in a fight. For what a real one looks like, photographs of an F-16: one frame, no struts ahead, everything else below the sill.

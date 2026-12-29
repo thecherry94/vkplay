@@ -704,7 +704,13 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
             for (; i < has.size(); ++i) if ((has[i].kind == PartKind::Laser || has[i].kind == PartKind::Weapon) && seen++ == which) break;
             ++which;
             if (i < has.size() && s->parts[i] <= 0) continue;
-            effect_show(fx, {.look = Look::Beam, .place = p.place + p.facing * lean(v, *s) * mouth, .other = at, .light = 9.0f * light, .size = v.first_person && b.ship == v.player ? 0.055f : 0.16f});
+            const vec3 from = p.place + p.facing * lean(v, *s) * mouth;
+            if (v.first_person && b.ship == v.player) {
+                const vec3 turns = p.place + p.facing * beam_turns_at(mouth, glm::inverse(p.facing) * (at - p.place));
+                for (const auto& [begins, ends] : {std::pair{from, turns}, {turns, at}}) effect_show(fx, {.look = Look::Beam, .place = begins, .other = ends, .light = 9.0f * light, .size = 0.055f});
+            } else {
+                effect_show(fx, {.look = Look::Beam, .place = from, .other = at, .light = 9.0f * light, .size = 0.16f});
+            }
         }
         const float dazzles = v.first_person ? glm::smoothstep(4.0f, 40.0f, glm::distance(at, eye)) : 1.0f;      // right before the canopy it would hide the whole fight
         if (b.hits) effect_show(fx, {.look = Look::Flash, .place = at, .light = (0.6f + 8.4f * dazzles) * light, .size = 0.5f + 1.0f * dazzles});

@@ -25,6 +25,19 @@ StickAndThrottle hands(const CockpitState& s)
     return {stick, throttle};
 }
 
+// book-begin: beam-turns
+vec3 beam_turns_at(vec3 barrel, vec3 end)
+{
+    constexpr float kAhead = 0.7f, kBeside = 1.6f;              // metres from the eyes: outside of the canopy, and of a picture that is twice and a half as wide as high
+    const vec3 eyes = vec3(kEyes);
+    const float z = eyes.z - kAhead, share = end.z < z && barrel.z > z ? (barrel.z - z) / (barrel.z - end.z) : 0.5f;
+    vec3 at = glm::mix(barrel, end, share);
+    const float side = barrel.x < 0 ? -1.0f : 1.0f;
+    at.x = side * std::max(side * at.x, kBeside);
+    return at;
+}
+// book-end: beam-turns
+
 std::vector<FreeLamp> cockpit_lamps(const CockpitState& s)
 {
     std::vector<FreeLamp> out;
