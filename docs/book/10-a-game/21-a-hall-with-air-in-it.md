@@ -44,7 +44,16 @@ Two more stations broke the highway. It had been drawn through a point beside ea
 
 `game_contact` asks for a berth at all nine stations, is taken in, and never comes closer than 12 metres to a wall. At two of them a careful pilot of a few lines flies in by hand. `game_life` follows all craft for 25 minutes and asks how far each is from every wall, the hall's included.
 
-MEASURED
+The picture at 2560x1440 on an RTX 3080 with 540 lines rendered, frames 60 to 500, by the clock:
+
+| where one looks | median | 99 of 100 |
+|---|---|---|
+| all of Kestrel | 4.52 ms | 5.23 |
+| the harbour from outside | 4.68 ms | 5.26 |
+| into the hall, from its mouth | 5.38 ms | 6.20 |
+| out of the hall | 5.21 ms | 6.70 |
+
+All of it with the new stations takes 1,406 MiB on the card.
 
 ## What went wrong
 
