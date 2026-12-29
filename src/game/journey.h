@@ -74,6 +74,7 @@ void ambush_new_trip(Journey& journey);
 void ambush_falls_out(Journey& journey, bool torn, std::vector<Event>& events);
 AmbushSays ambush_in_flight(Journey& journey, std::vector<Event>& events);
 AmbushSays ambush_in_fight(Journey& journey, std::vector<Event>& events);
+void ambush_shakes(Journey& journey);        // before each step of a fight: whoever was flung, and whoever did it
 void signs_new_trip(Journey& journey);          // signs.cpp
 void patrol_joins(Journey& journey);            // two of ours, where a lane has been broken
 AmbushSays signs_step(Journey& journey, std::vector<Event>& events);

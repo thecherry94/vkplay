@@ -9,11 +9,9 @@
 // book-begin: burst
 double burst_share(double t)
 {
-    if (t <= 0 || t >= kBurstLasts) return 0;
-    if (t < kBurstRises) return t / kBurstRises;
-    if (t < kBurstRises + kBurstHolds) return 1;
-    const double left = (kBurstLasts - t) / kBurstFalls;
-    return left * left;
+    // Soft at both ends: Philipp, about one that was there at once and gone at once: "too clunky".
+    const double x = std::clamp(t < kBurstRises + kBurstHolds ? t / kBurstRises : (kBurstLasts - t) / kBurstFalls, 0.0, 1.0);
+    return x * x * (3 - 2 * x);
 }
 
 double burst_free(const Ship& ship, const glm::dvec3& way, const World& world, const RockGrid& rocks, const Tuning& tuning, double most)
@@ -53,8 +51,8 @@ void burst_step(Ship& ship, const ShipInput& input, const ShipNumbers& n, const 
         if (says != BurstSays::Goes) return;
         ship.charges -= 1;
     }
-    ship.burst += static_cast<float>(kStep);
     const bool aside = ship.burst_to != glm::vec3(0);
+    ship.burst += static_cast<float>(aside ? kKickQuicker * kStep : kStep);
     const double stops = aside ? kKickStops : kBurstStops;
     if (aside) top = std::min(top, kKickMost);
     double way = top * burst_share(static_cast<double>(ship.burst));

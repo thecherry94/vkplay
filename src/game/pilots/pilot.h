@@ -33,6 +33,7 @@ struct Pilot {
     bool round = false;                  // what he wants is behind a wall: he flies to `via` first
     glm::dvec3 via = {};
     double via_until = 0, via_long = 0;  // when he looks again; metres of the whole way
+    bool hunts = false;                  // he has torn somebody out of fast flight, and bursts after him wherever he drifts
     int64_t behind = -1;                 // the number of the rock that he wants between him and the other
     bool operator==(const Pilot&) const = default;
 };

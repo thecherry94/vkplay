@@ -43,7 +43,7 @@ std::string goal_advice(const HudFacts& f, const HudFacts::Goal& g)
     if (f.caught == HudFacts::Caught::Pulls) return "keep the nose in the blue ring   J: let go on purpose";
     if (f.caught == HudFacts::Caught::Hunted) return "raiders are coming up behind you";
     if (f.dead > 0.02f) return "controls are coming back";
-    if (f.enemies > 0 && f.loads <= 0) return std::format("{} {}   {}", f.enemies, f.enemies == 1 ? "raider" : "raiders", f.fast ? "the drive lets go when you are there" : nearest_enemy(f) > 2500 ? "tap J: cruise to them" : "fight, or J: flee");
+    if (f.enemies > 0 && f.loads <= 0) return std::format("{} {}   {}", f.enemies, f.enemies == 1 ? "raider" : "raiders", f.fast ? "the drive lets go when you are there" : f.drive_out > 0 ? "they are coming for you" : nearest_enemy(f) > 2500 ? "tap J: cruise to them" : "fight, or J: flee");
     for (const HudFacts::Goal& other : f.goals)
         if (other.looked_at && !other.chosen && f.fast) return "the drive brakes for the signal ahead   G: make it the goal";
     for (const HudFacts::Goal& other : f.goals)
@@ -233,7 +233,7 @@ void caught(const HudFacts& f, Pen& pen)
     }
     pen.ring(nose.at, pen.unit(0.012f), kPlain, 2);
     // Ours from the left, theirs from the right; where they meet it is decided.
-    const glm::vec2 jolt = f.jerk * pen.unit(0.010f) * glm::vec2(std::sin(97 * f.since_begin), std::cos(83 * f.since_begin)), wide = {pen.unit(0.46f), pen.unit(0.020f)}, from = glm::vec2(middle.x - wide.x / 2, pen.size.y - pen.unit(0.160f)) + jolt;
+    const glm::vec2 jolt = f.jerk * pen.unit(0.010f) * glm::vec2(std::sin(97 * f.since_begin), std::cos(83 * f.since_begin)), wide = {pen.unit(0.46f), pen.unit(0.020f)}, from = glm::vec2(middle.x - wide.x / 2, pen.size.y - pen.unit(f.seated ? 0.350f : 0.160f)) + jolt;
     const float meet = from.x + wide.x * f.balance;
     pen.list.AddRectFilled(pen.at(from), {meet, from.y + wide.y}, kWayOut);
     pen.list.AddRectFilled({meet, from.y}, pen.at(from + wide), f.balance < 0.3f ? faded(kWarn, blinks) : kTheirs);
@@ -252,7 +252,7 @@ void tasks(const HudFacts& f, Pen& pen)
     std::string line;
     for (const HudFacts::Task& t : f.tasks) line += std::format("{}{} {}{}", line.empty() ? "" : "      ", t.name, how_far(t.metres), t.note.empty() ? "" : ", " + t.note);
     pen.banner({middle.x, pen.unit(0.040f)}, 0.0235f, kTask, line);
-    if (f.enemies > 0) pen.banner({middle.x, pen.unit(0.072f)}, 0.0235f, kPlain, std::format("{} {}   {}", f.enemies, f.enemies == 1 ? "raider" : "raiders", f.fast ? "the drive lets go when you are there" : nearest_enemy(f) > 2500 ? "tap J: cruise to them" : "J: flee"));
+    if (f.enemies > 0) pen.banner({middle.x, pen.unit(0.072f)}, 0.0235f, kPlain, std::format("{} {}   {}", f.enemies, f.enemies == 1 ? "raider" : "raiders", f.fast ? "the drive lets go when you are there" : f.drive_out > 0 ? "they are coming for you" : nearest_enemy(f) > 2500 ? "tap J: cruise to them" : "J: flee"));
     for (const HudFacts::Task& t : f.tasks) {
         const EdgeMark mark = edge_mark(pen.view_proj, t.place, pen.size);
         if (mark.inside) {
@@ -350,8 +350,8 @@ void neighbours(const HudFacts& f, Pen& pen)
         pen.text({mark.at.x + r + pen.unit(0.008f), mark.at.y + pen.unit(0.009f)}, 0.014f, faded(kPlain, 0.6f), how_far(n.metres), 0);
     }
     if (f.carried) {
-        pen.banner({middle.x, pen.size.y - pen.unit(0.185f)}, 0.0255f, kLane, next ? std::format("HIGHWAY   {} in {:.0f} s", next->name, std::ceil(next->seconds)) : "HIGHWAY");
-        pen.banner({middle.x, pen.size.y - pen.unit(0.152f)}, 0.0205f, kSoft, "steer out, or S, to leave");
+        pen.banner({middle.x, pen.size.y - pen.unit(f.seated ? 0.375f : 0.185f)}, 0.0255f, kLane, next ? std::format("HIGHWAY   {} in {:.0f} s", next->name, std::ceil(next->seconds)) : "HIGHWAY");
+        pen.banner({middle.x, pen.size.y - pen.unit(f.seated ? 0.342f : 0.152f)}, 0.0205f, kSoft, "steer out, or S, to leave");
     } else if (f.highway) {
         const EdgeMark mark = edge_mark(pen.view_proj, f.highway_at, pen.size);
         if (!mark.inside) return;
@@ -423,7 +423,8 @@ void ways(const HudFacts& f, Pen& pen)
         pen.list.PathStroke(kGood, 0, 3 * pen.thin());
         pen.text({middle.x, middle.y + pen.unit(0.085f)}, 0.022f, kGood, f.cruise ? "CRUISE   hold J: full drive" : "FULL DRIVE");
     }
-    if (f.charged > 0) pen.text({middle.x, pen.size.y - pen.unit(0.145f)}, 0.022f, kGood, std::format("CHARGED  {:.0f}", std::ceil(f.charged)));
+    if (f.drive_out > 0 && !f.seated) pen.text({middle.x, pen.size.y - pen.unit(0.158f)}, 0.022f, kWarn, std::format("DRIVE OUT  {:.0f} s", std::ceil(f.drive_out)));
+    if (f.charged > 0) pen.text({middle.x, pen.size.y - pen.unit(f.seated ? 0.345f : 0.145f)}, 0.022f, kGood, std::format("CHARGED  {:.0f}", std::ceil(f.charged)));
     if (f.says_share > 0 && !f.says.empty()) pen.banner({middle.x, middle.y - pen.unit(0.20f)}, 0.0290f, faded(kPlain, f.says_share * 2), f.says);
 }
 

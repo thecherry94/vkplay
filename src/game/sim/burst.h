@@ -5,17 +5,17 @@
 #include "game/sim/touch.h"
 
 // Seconds: until it is as fast as it gets, how long it stays so, and until the engines have caught it again.
-constexpr double kBurstRises = 0.18, kBurstHolds = 0.50, kBurstFalls = 0.85, kBurstLasts = kBurstRises + kBurstHolds + kBurstFalls;
+constexpr double kBurstRises = 0.35, kBurstHolds = 0.25, kBurstFalls = 1.15, kBurstLasts = kBurstRises + kBurstHolds + kBurstFalls;
 double burst_share(double since);                   // of its highest speed, since it began
 // How far that takes it, in seconds at its highest speed.
-constexpr double kBurstWay = kBurstRises / 2 + kBurstHolds + kBurstFalls / 3;
+constexpr double kBurstWay = kBurstRises / 2 + kBurstHolds + kBurstFalls / 2;
 
 // Before something solid it brakes: from so many metres on no burst is left, and before that it is so many times slower a second.
 constexpr double kBurstStops = 260, kBurstBrakes = 3.4, kBurstNeeds = 700;
 
 enum class BurstSays : uint8_t { Goes, Empty, Blocked, NoPower };
 // A kick aside gets as fast as this at most, whatever the nozzles are, and brakes later: with 700 metres it is out of a line of fire, and still in the fight.
-constexpr double kKickMost = 800, kKickStops = 70, kKickNeeds = 200;
+constexpr double kKickMost = 900, kKickQuicker = 1.4, kKickStops = 70, kKickNeeds = 200;
 
 // What would happen if somebody asked for one now. free: metres to whatever is ahead.
 BurstSays burst_asked(const Ship& ship, const ShipNumbers& n, double free, double needs = kBurstNeeds);

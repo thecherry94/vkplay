@@ -102,7 +102,7 @@ RockGrid place_things(const System& system, size_t place, uint64_t seed)
             const glm::dvec3 off = chance_ball(chance) * 2600.0 + p.looks * 900.0;
             rock.place = p.place + off, rock.shape = static_cast<uint32_t>(chance_next(chance) >> 32);
             const double along = glm::dot(off, p.looks), beside = glm::length(off - along * p.looks), size = static_cast<double>(rock.size);
-            if (glm::length(off) < 320 + size || (along > 0 && beside < 170 + size)) continue;
+            if (glm::length(off) < 320 + size || beside < (along > 0 ? 170 : 430) + size) continue;          // he comes flung through one half of it, with friends beside him
             const glm::dvec3 any = chance_ball(chance);
             rock.turned = glm::normalize(glm::quat(static_cast<float>(chance_share(chance)) + 0.01f, glm::vec3(any)));
             if (std::ranges::any_of(rocks, [&](const Rock& o) { return glm::distance(o.place, rock.place) < static_cast<double>(o.size + rock.size) + kRockGap; })) continue;
@@ -361,6 +361,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     me->burst_more = burst_more(j.purse);
     j.fight.weapons_in = weapons_held(j);
     fuel_step(j);
+    j.drive.out_for = std::max(0.0, j.drive.out_for - kStep);
     j.drive.limit = j.drive.state == Drive::State::On ? speed_limit(j, *me) : 1e300;
     if (j.ride.track) return ride_goes_on(j, input, pressed, events), DriveSays::Nothing;
     if (j.carried.tube >= 0 && j.traffic.life && j.here == j.traffic.place) return carried_goes_on(j, input, pressed, events), DriveSays::Nothing;
@@ -426,6 +427,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     traffic_step(j);
     me = world_find(world, j.fight.player);             // the list of ships may have moved
     const glm::dvec3 before = me->place;
+    ambush_shakes(j);
     fight_step(j.fight, tumble_step(j.ambush.tumble, *me, input), events);
     if (j.said == AmbushSays::Nothing) j.said = ambush_in_fight(j, events);
     if (j.said == AmbushSays::Nothing) j.said = signs_step(j, events);

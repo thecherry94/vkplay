@@ -32,6 +32,13 @@ A dice roll with a picture would not do. It has to be a contest that hands decid
 
 {{code: src/game/ambush.cpp#ambush}}
 
+**Flung away.** At first the raiders came out of fast flight a kilometre behind, two seconds later, and were upon somebody whose controls had not come back. Philipp wanted a rest of that speed: now the
+ship leaves the place at some 3000 metres a second, to one side, spinning, and is three or four kilometres away before it answers again. Its friends go with it. Those who have done it feel the jolt as well:
+they turn by a fraction of what it does, and what they had stored for a burst is gone for three seconds. In 60 tries the first of them could shoot after 6 to 10 seconds. That is time to turn round, to
+choose one, or to run; but not to leave, since the drive is out for nine seconds.
+
+{{code: src/game/ambush.cpp#flung}}
+
 ## Signals
 
 An ambush comes to the player. A signal is the other way round: he may go and see. On each longer trip there are two beside the way, a twentieth to a ninth of its length off it. From far away all are alike. From 1000 km on one hears what each says it is.

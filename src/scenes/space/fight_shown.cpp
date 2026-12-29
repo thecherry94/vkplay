@@ -355,7 +355,7 @@ void FightShown::happened(Stage& stage, Sounds& sounds, const std::vector<Event>
                 const bool aside = whose->burst_to != vec3(0);
                 sound_play(sounds, "kick", own ? SoundPlace{.own = true} : here(e.at), aside ? 0.7f : 1.0f, aside ? 1.35f : 1.0f);
                 const vec3 to = aside ? whose->burst_to : vec3(nose_of(*whose));
-                if (own) shakes = std::max(shakes, aside ? 0.45f : 0.8f);
+                if (own) shakes = std::max(shakes, aside ? 0.30f : 0.40f);
                 // What has pushed it stays behind as a ring of gas.
                 for (int i = 0; i < 10; ++i) effect_add(fx, {.look = Look::Smoke, .place = at - 7.0f * to, .speed = vec3(whose->speed) * 0.3f - 60.0f * to + 34.0f * any_way(), .light = {0.30f, 0.42f, 0.60f}, .size = 1.6f, .grows = 9, .life = 0.8f, .hides = 0.35f});
                 effect_add(fx, {.look = Look::Flash, .place = at - 9.0f * to, .speed = vec3(whose->speed), .light = {9, 17, 34}, .size = 4, .grows = 18, .life = 0.18f});
@@ -666,8 +666,9 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
             humming.insert(s.id);
         }
         if (s.id == v.player) {
-            if (s.boosts && !boost_) boost_ = sound_loop(sounds, "boost", {.own = true}, 0.45f);
-            if (!s.boosts && boost_) sound_stop(sounds, boost_), boost_ = {};
+            const bool roars = s.boosts && s.kick <= 0;                  // a burst has a sound of its own, and that ends by itself
+            if (roars && !boost_) boost_ = sound_loop(sounds, "boost", {.own = true}, 0.45f);
+            if (!roars && boost_) sound_stop(sounds, boost_), boost_ = {};
         }
         // Badly hurt: it trails smoke and sparks.
         if (s.hull < 0.34f && (smoke_[s.id] -= dt) <= 0) {
@@ -795,7 +796,9 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     // Without anything close by one does not feel that one flies. Specks of dust stand still in space, and those that the cube around the eye leaves behind come in again at its front.
     const Ship* me = world_find(v.now, v.player);
     const vec3 speed = me ? vec3(me->speed) : vec3(0);
-    if (me && v.fast <= 0 && me->kick > 0) lines_of_speed(fx, eye, glm::normalize(vec3(me->speed) + vec3(0, 0, 1e-3f)), 0.75f * std::min(1.0f, me->kick / 1600), (static_cast<double>(v.now.step) + v.part) * kStep, vec3(0.55f, 0.75f, 1.25f));
+    // Thrown ahead by a burst, or torn out of fast flight and flung away.
+    const float flung = me && v.ambush && tumble_answers(v.ambush->tumble) < 1 ? glm::smoothstep(400.0f, 2400.0f, glm::length(speed)) : 0.0f, rushes = me ? std::max(std::min(1.0f, me->kick / 1600), flung) : 0.0f;
+    if (me && v.fast <= 0 && rushes > 0) lines_of_speed(fx, eye, glm::normalize(vec3(me->speed) + vec3(0, 0, 1e-3f)), 0.75f * rushes, (static_cast<double>(v.now.step) + v.part) * kStep, vec3(0.55f, 0.75f, 1.25f));
     if (v.fast > 0 && me) {
         lines_of_speed(fx, eye, v.ride && v.ride->track ? vec3(v.ride->track->ahead) : vec3(me->facing * dvec3(0, 0, -1)), v.fast, (static_cast<double>(v.now.step) + v.part) * kStep,
                        v.ambush && v.ambush->state == Ambush::State::Pulls ? glm::mix(vec3(2.4f, 0.55f, 0.25f), vec3(0.55f, 0.75f, 1.25f), static_cast<float>(v.ambush->pull.balance)) : vec3(0.55f, 0.75f, 1.25f));       // red as far as raiders are winning

@@ -529,6 +529,7 @@ void SpaceScene::drive_says(DriveSays says)
         if (journey_.drive.weak) say("the tank is empty: the drive runs weakly");
         drive_sound_ = sound_loop(sounds_, "drive_loads", {.own = true}, 0.55f); break;
     case DriveSays::Stops: say("drive off"), sound_stop(sounds_, drive_sound_); break;
+    case DriveSays::Out: say("the drive is still out"); break;
     case DriveSays::TooClose: say("too close to a station for the drive"); break;
     case DriveSays::Goes: sound_stop(sounds_, drive_sound_), sound_play(sounds_, "drive_goes", {.own = true}, 0.9f), drive_sound_ = sound_loop(sounds_, "drive", {.own = true}, 0.4f), camera_.shakes = 0.9f;
         if (!journey_.signs.empty()) say("signals beside the way   look at one and press G"), says_for_ = 5;
@@ -797,7 +798,7 @@ void SpaceScene::goals_seen(HudFacts& f) const
     constexpr const char* kRanks[] = {"NOVICES", "VETERANS", "ACES"};
     f.rank = kRanks[static_cast<size_t>(a.rank)], f.raiders = a.raiders, f.behind = static_cast<float>(a.behind), f.way_out = vec3(a.pull.to);
     f.balance = static_cast<float>(a.pull.balance), f.held = static_cast<float>(a.pull.held), f.jerk = static_cast<float>(a.pull.jerk);
-    f.dead = static_cast<float>(1 - tumble_answers(a.tumble));
+    f.dead = static_cast<float>(1 - tumble_answers(a.tumble)), f.drive_out = static_cast<float>(journey_.drive.out_for);
     f.cruise = d.cruise, f.fast = d.state == Drive::State::On, f.loads = d.state == Drive::State::Loads ? static_cast<float>(d.loaded / kDriveLoads) : 0.0f;
     f.charged = f.fast ? static_cast<float>(d.charged) : 0.0f;
     f.says = says_, f.says_share = says_for_ / 2.5f;
@@ -937,8 +938,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     for (const Event& e : events) {
         if (e.what == Event::What::Burst && e.ship == fight_.player) {
             const auto says = static_cast<BurstSays>(static_cast<int>(e.strength));
-            if (says == BurstSays::Goes) camera_.wider = std::max(camera_.wider, me && me->burst_to != vec3(0) ? 10.0f : 34.0f);
-            else says_ = says == BurstSays::Blocked ? "burst: something is in the way" : says == BurstSays::Empty ? "burst: nothing is stored yet" : "burst: no power", says_for_ = 2.0f;
+            if (says != BurstSays::Goes) says_ = says == BurstSays::Blocked ? "burst: something is in the way" : says == BurstSays::Empty ? "burst: nothing is stored yet" : "burst: no power", says_for_ = 2.0f;
         }
         if ((e.what == Event::What::HitShield || e.what == Event::What::HitHull) && e.other == fight_.player) hit_ = 1;
         if (e.what == Event::What::PartOut || e.what == Event::What::PartBack)
@@ -983,6 +983,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         sound_shift(sounds_, view.shifted);
     }
     camera_.loose = static_cast<float>(1 - tumble_answers(journey_.ambush.tumble));
+    if (me && me->kick > 0) camera_.wider = std::max(camera_.wider, (me->burst_to != vec3(0) ? 9.0f : 30.0f) * std::min(1.0f, me->kick / 1600));       // with the speed, not before it
     if (me && passed > 0) {                             // what he feels: jumps of the drive and of the lanes are no push
         const dvec3 push = glm::inverse(last_facing_) * (me->speed - std::exchange(felt_speed_, me->speed)) / static_cast<double>(passed);
         camera_.felt = glm::length(push) < 400 ? push : dvec3(0);

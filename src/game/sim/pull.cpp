@@ -92,6 +92,7 @@ ShipInput tumble_step(Tumble& t, Ship& ship, const ShipInput& input)
     const double answers = tumble_answers(t);
     if (answers >= 1) return input;
     t.since += kStep;
+    if (const double fast = glm::length(ship.speed); fast > 260) ship.speed *= std::max(std::exp(-kStep / kFlungFades), 260 / fast);      // it was flung, and what holds everybody back in space holds it back
     // Whatever the engines do against it does little at first.
     turn(ship, t.spin * kStep);
     t.spin *= std::exp(-kStep * (0.45 + 2.6 * answers));

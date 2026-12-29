@@ -24,8 +24,15 @@ struct Ambush {
     Pull pull;
     Tumble tumble;
     double behind = 0;                  // metres, while they hunt
+    glm::dvec3 torn_at = {}, torn_way = {0, 0, -1};         // where one was torn out, and which way one flew
+    struct Shaken { uint32_t ship; glm::dvec3 spin; };      // whoever has torn somebody out: the jolt goes through them too, but they keep hold of their ships
+    std::vector<Shaken> shaken;
+    double shaken_for = 0;              // seconds since they came
 };
 constexpr double kPullsBy[] = {1.15, 1.45, 1.65};      // by rank: Pull::strong, give or take a twelfth
 constexpr float kFliesBy[] = {0.60f, 0.72f, 0.92f};     // and how good their pilots are
 constexpr double kHuntFor = 4.5;        // seconds from the warning to the pull
+// Torn out of fast flight, a ship keeps a rest of that speed: it is flung away from those who have done it, and has a few seconds before they are there.
+constexpr double kFlungLeast = 2600, kFlungMost = 3600, kFlungAside = 32;       // m/s, degrees beside the way
+constexpr double kDriveOut = 9;         // seconds before the drive can be loaded again: or he would be gone before they are there
 constexpr double kNotBefore = 8;       // seconds of fast flight

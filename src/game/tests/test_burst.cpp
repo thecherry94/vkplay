@@ -46,7 +46,7 @@ void far_and_fast()
         const double way = from - t.ship().place.z;
         t.fly(0.15, {});
         std::printf("%4.0f m/s: %.2f s and %.0f m, then %.0f m/s\n", t.most, until, way, glm::length(t.ship().speed));
-        CHECK(t.most > 0.97 * top && t.most < 1.01 * top && until < 1.7, "quick, and short");
+        CHECK(t.most > 0.97 * top && t.most < 1.01 * top && until < 1.9, "quick, and short");
         CHECK(std::abs(way - burst_reach(t.ship(), g_tuning.ships[0])) < 0.16 * way, "as far as the pilots think: %.0f", burst_reach(t.ship(), g_tuning.ships[0]));
         CHECK(glm::length(t.ship().speed) < 200, "and it is an ordinary ship again");
     }
@@ -80,7 +80,7 @@ void aside()
         CHECK(glm::degrees(std::acos(glm::dot(nose_of(t.ship()), glm::dvec3(0, 0, -1)))) > 30, "the nose turns as always");
         t.fly(1.4, {});
         const double moved = glm::dot(t.ship().place - from, way);
-        CHECK(moved > 350 && moved < 1000 && glm::length(t.ship().speed) < 260, "%.0f m: far enough, and still in the fight", moved);
+        CHECK(moved > 280 && moved < 1000 && glm::length(t.ship().speed) < 260, "%.0f m: far enough, and still in the fight", moved);
     }
     // A wall beside him.
     Try t;
@@ -99,7 +99,7 @@ void stored()
     holds.burst = true;
     t.fly(6, holds);
     CHECK(t.asked[0] == 1 && t.ship().charges < 3, "one press, one burst");
-    for (int i = 0; i < 4; ++i) t.fly(1.7, {}), t.press();
+    for (int i = 0; i < 4; ++i) t.fly(1.9, {}), t.press();
     CHECK(t.asked[static_cast<int>(BurstSays::Goes)] == 3 && t.asked[static_cast<int>(BurstSays::Empty)] == 2, "%d went, %d did not", t.asked[0], t.asked[1]);
     t.fly(16, {}), t.press();
     CHECK(t.asked[0] == 4, "another one is stored after a while");

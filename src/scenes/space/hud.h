@@ -124,6 +124,7 @@ struct HudFacts {
     float dead = 0;                         // 1: nothing on board works, 0: all of it. Then the lines flicker
     bool fast = false, cruise = false;      // cruise: no more than that, around a place
     float loads = 0, charged = 0;           // shares
+    float drive_out = 0;                    // seconds before the drive can be loaded again
     std::string says;                       // what the drive has just said
     struct Radio {                          // somebody talks
         std::string who, words;

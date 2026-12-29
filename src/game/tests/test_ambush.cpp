@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <deque>
 
 namespace {
@@ -87,6 +88,7 @@ void trip(Does does)
     std::vector<Event> events;
     bool hunted = false, pulled = false, clear = false, away = false, torn = false, dropped = false;
     double at = 0, tumbled = 0, shield = 1, fastest_spin = 0;
+    double nearest = 1e9;               // of a raider, while nothing answers
     int arrivals = 0;
     glm::dquat last = {1, 0, 0, 0};
     for (int step = 0; step < 120 * 90; ++step) {
@@ -115,12 +117,13 @@ void trip(Does does)
         if (j.said == AmbushSays::Clear) clear = true;
         if (j.said == AmbushSays::TornOut) {
             torn = true;
-            CHECK(j.drive.state == Drive::State::Off && std::abs(glm::length(me->speed) - kComesOutWith) < 1e-6, "out of it, and thrown on");
+            CHECK(j.drive.state == Drive::State::Off && glm::length(me->speed) > 2500 && glm::length(me->speed) < 3700, "out of it, and flung away");
+
             CHECK(static_cast<double>(me->shield) < shield - 0.3 && me->hull > 0.2f, "it costs something, but not the ship");
         } else if (torn && tumble_answers(j.ambush.tumble) < 1) {
             tumbled += kStep;
             fastest_spin = std::max(fastest_spin, static_cast<double>(glm::angle(glm::normalize(glm::inverse(last) * me->facing))) / kStep);
-            CHECK(!(tumble_answers(j.ambush.tumble) < 0.1) || arrivals == 0 || j.ambush.since > 1.5, "nobody shoots at somebody who cannot steer");
+            for (const Ship& s : j.fight.world.ships) if (s.side == kTheirs && j.ambush.since > 1.6) nearest = std::min(nearest, glm::distance(s.place, me->place));
         }
         last = me->facing;
         CHECK(std::isfinite(glm::length(me->place)), "it is somewhere");
@@ -130,6 +133,7 @@ void trip(Does does)
     CHECK(pulled && at >= kNotBefore, "warned, then pulled, and not at once: %f", at);
     if (does == Does::Struggles) CHECK(away && !torn && !dropped && arrivals == 0, "whoever struggles gets away and arrives");
     if (does == Does::Nothing) CHECK(torn && !away && arrivals >= 2 && tumbled > 2.5 && fastest_spin > 5, "torn out: %d raiders, %f s of tumbling, %f rad/s", arrivals, tumbled, fastest_spin);
+    if (does == Does::Nothing) CHECK(nearest > 1500, "nobody is upon somebody who cannot steer: %.0f m", nearest);
     if (does == Does::LetsGo) CHECK(dropped && !torn && arrivals >= 2 && tumbled == 0, "let go on purpose: no tumbling, but they come");
     if (does != Does::Struggles) CHECK(j.here && *j.here >= j.fixed && !j.fight.grid.rocks.empty(), "something lies about there");
     (void)clear;
@@ -183,6 +187,50 @@ void fights()
         won_all += won;
     }
     CHECK(won_all < 0.92 * 120, "too easy");
+}
+
+// Flung away: how far, whether he hits anything on the way, how much time he has until somebody can shoot at him, and that they are shaken, but not as he is.
+void flung()
+{
+    double least = 1e9, most = 0, soonest = 1e9, latest = 0, mean = 0, turned = 0;
+    int hits = 0, wings = 0, came = 0;
+    constexpr int kTries = 60;
+    for (uint64_t seed = 1; seed <= kTries; ++seed) {
+        Journey j = journey_begin(seed, g_system, g_tuning, false);
+        j.caught = 1, ambush_new_trip(j);
+        for (Ship& s : j.fight.world.ships) s.place += glm::dvec3(3e7, 1e7, 0);
+        std::vector<Event> events;
+        const glm::dvec3 from = world_find(j.fight.world, j.fight.player)->place;
+        ambush_falls_out(j, true, events);
+        journey_at(j, j.system.places.size() - 1, place_things(j.system, j.system.places.size() - 1, seed));
+        double there = 0;
+        std::map<uint32_t, glm::dquat> last;
+        for (int step = 0; step < 120 * 40 && there == 0; ++step) {
+            events.clear();
+            (void)journey_step(j, {}, step > 130 && step % 50 == 0 && step < 900, events);
+            const Ship* me = world_find(j.fight.world, j.fight.player);
+            if (!me) break;
+            for (const Event& e : events) hits += e.what == Event::What::HitRock && e.ship == me->id;
+            CHECK(j.drive.state == Drive::State::Off || step * kStep > kDriveOut, "gone before they are there");
+            for (const Ship& s : j.fight.world.ships) {
+                if (s.side != kTheirs) continue;
+                if (j.ambush.shaken_for < 1 && last.contains(s.id)) turned = std::max(turned, static_cast<double>(glm::angle(glm::normalize(glm::inverse(last[s.id]) * s.facing))) / kStep);
+                last[s.id] = s.facing;
+                if (glm::distance(s.place, me->place) < 900) there = step * kStep;
+            }
+            if (step == 120 * 3) {
+                const double gone = glm::distance(me->place, from);
+                least = std::min(least, gone), most = std::max(most, gone);
+                if (const Ship* wing = world_find(j.fight.world, j.wingman)) wings += glm::distance(wing->place, me->place) < 900;
+            }
+        }
+        if (there > 0) soonest = std::min(soonest, there), latest = std::max(latest, there), mean += there, ++came;
+    }
+    std::printf("flung %.0f to %.0f m in 3 s; the first raider within 900 m after %.1f s at the soonest, %.1f on average, %.1f at the latest; %d hits, %d of %d wingmen near; raiders turn by %.1f rad/s\n", least, most, soonest, mean / came, latest, hits, wings, kTries, turned);
+    CHECK(least > 2500 && most < 6500 && hits == 0, "away from them, and into nothing");
+    CHECK(soonest > 6 && latest < 25 && came > kTries - 5, "time to turn round, and no more than that");
+    CHECK(wings > kTries - 6, "with his wingman");
+    CHECK(turned > 0.8 && turned < 4, "they feel it, and keep hold of their ships");
 }
 
 // To each kind of sign, and what comes of it.
@@ -317,6 +365,7 @@ int main(int argc, char**)
     trip(Does::Nothing);
     trip(Does::LetsGo);
     how_often();
+    flung();
     signs();
     signal_after_an_ambush();
     by_eye();

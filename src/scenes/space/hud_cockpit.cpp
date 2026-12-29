@@ -81,8 +81,8 @@ void middle_screen(const HudFacts& f, Pen& outer)
     const size_t gap = std::min(fast.find(' '), fast.size());
     pen.text(s.at(0.035f, 0.895f), 0.175f, IM_COL32(255, 255, 255, 255), fast.substr(0, gap), 0, UiFace::Bold);
     pen.text({s.at(0.035f, 0).x + pen.width(fast.substr(0, gap), 0.175f, UiFace::Bold) + pen.unit(0.03f), s.at(0, 0.925f).y}, 0.070f, kSoft, capitals(fast.substr(std::min(gap + 1, fast.size()))), 0);
-    const std::string does = f.drifting ? "DRIFTING" : f.fast && f.cruise ? (f.limit > 0 ? std::format("LIMIT {:.0f}", std::round(f.limit / 50) * 50) : "CRUISE") : f.fast ? "FULL DRIVE" : f.bursting ? "BURST" : f.boosting ? "BOOST" : "";
-    if (!does.empty()) pen.text(s.at(0.965f, 0.905f), 0.092f, f.boosting || f.bursting ? kAmber : kGood, does, 1, UiFace::Bold);
+    const std::string does = f.drifting ? "DRIFTING" : f.fast && f.cruise ? (f.limit > 0 ? std::format("LIMIT {:.0f}", std::round(f.limit / 50) * 50) : "CRUISE") : f.fast ? "FULL DRIVE" : f.bursting ? "BURST" : f.boosting ? "BOOST" : f.drive_out > 0 ? std::format("DRIVE OUT {:.0f}", std::ceil(f.drive_out)) : "";
+    if (!does.empty()) pen.text(s.at(0.965f, 0.905f), 0.092f, f.boosting || f.bursting ? kAmber : f.drive_out > 0 ? kWarn : kGood, does, 1, UiFace::Bold);
     if (f.charges_most > 0) pen.charges(s.at(0.5f, 0) + vec2(-0.5f * 0.95f * pen.unit(0.085f) * static_cast<float>(f.charges_most), pen.unit(0.885f)), pen.unit(0.085f), f.charges, f.charges_most, f.bursting);
     if (f.heat > 0.02f) pen.bar(s.at(0.30f, 0.035f), {s.size.x * 0.40f, pen.unit(0.028f)}, f.heat, f.heat > 0.8f || f.overheated ? kWarn : kTheirs);
 }

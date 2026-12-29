@@ -280,7 +280,8 @@ ShipInput pilot_fly(Pilot& p, const World& world, const RockGrid& rocks, const T
     const bool goes_round = p.way != dvec3(0);
     steer(in, me, goes_round ? p.way : wanted);
     // Whoever has burst away is followed the same way. Only then: raiders who burst into every fight left a person 20 seconds less of it, and fewer shots that hit (check_hand).
-    in.burst = n.burst > 0 && target && target->charges < tuning.burst.charges && !p.inside && !goes_round && me.charges >= 1 && glm::distance(me.place, target->place) > burst_reach(me, n) + 700 && glm::dot(nose, wanted) > 0.985;
+    in.burst = n.burst > 0 && target && (p.hunts || (target->charges < tuning.burst.charges && (me.side != 0 || target->side == me.side))) &&      // a friend keeps up with friends, and leaves nobody alone for a raider
+               !p.inside && !goes_round && me.charges >= 1 && glm::distance(me.place, target->place) > burst_reach(me, n) + 700 && glm::dot(nose, wanted) > 0.985;
     in.boost = (p.aim == Aim::Dodge && !p.inside) || (p.way_is_long && glm::dot(nose, goes_round ? p.way : wanted) > 0.9);
     fly_at(in, me, goes_round ? std::min(speed, 0.7 * n.speed) : speed, n);
 

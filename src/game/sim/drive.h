@@ -25,6 +25,7 @@ struct Drive {
         double lets_go = 1500;          // metres from it
         bool operator==(const Nearby&) const = default;
     };
+    double out_for = 0;                 // seconds before it can be loaded: raiders have torn the ship out of its flight
     double limit = 1e300;               // m/s that are allowed here, and
     bool weak = false;                  // no fuel: it still goes, but slowly. Both to be said anew in each step
     std::optional<Nearby> nearby;       // to be said anew in each step: the drive brakes for it, holds its course and lets go there
@@ -44,7 +45,7 @@ constexpr double kWaitsAt = 40e3;                       // metres from a place t
 constexpr double kComesOutWith = 400;                   // m/s
 constexpr double kNoDriveWithin = 1300;                 // metres of a place: too close to load it. Its first seconds are slow, so nothing more is needed than to be clear of what stands there
 
-enum class DriveSays : uint8_t { Nothing, Loads, Stops, TooClose, Goes, Arrives, LetsGo, Ground, Charged, Whole };        // what has just happened, for eyes and ears
+enum class DriveSays : uint8_t { Nothing, Loads, Stops, TooClose, Goes, Arrives, LetsGo, Ground, Charged, Whole, Out };        // what has just happened, for eyes and ears
 
 // Somebody has pressed the key: it begins to load, or stops loading, or lets go.
 DriveSays drive_pressed(Drive& drive, Ship& ship, const System& system);

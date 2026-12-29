@@ -77,6 +77,7 @@ DriveSays drive_pressed(Drive& drive, Ship& ship, const System& system)
 {
     if (drive.state == Drive::State::On) return lets_go(drive, ship), DriveSays::LetsGo;
     if (drive.state == Drive::State::Loads) return drive.state = Drive::State::Off, drive.loaded = 0, DriveSays::Stops;
+    if (drive.out_for > 0) return DriveSays::Out;
     if (nearest_place(system, ship.place).first < kNoDriveWithin) return DriveSays::TooClose;
     return drive.state = Drive::State::Loads, drive.loaded = 0, DriveSays::Loads;
 }

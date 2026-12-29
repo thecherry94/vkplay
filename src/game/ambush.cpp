@@ -15,19 +15,28 @@ void raiders_come(Journey& j, std::vector<Event>& events)
     Fight& fight = j.fight;
     const Ship* me = world_find(fight.world, fight.player);
     if (!me) return;
+    Ambush& a = j.ambush;
+    const bool torn = a.tumble.since < 1e8;
     const glm::dvec3 from = me->place, way = glm::length(me->speed) > 1 ? glm::normalize(me->speed) : nose_of(*me);
-    for (int i = 0; i < j.ambush.raiders; ++i) {
+    a.shaken.clear(), a.shaken_for = 0;
+    for (int i = 0; i < a.raiders; ++i) {
         glm::dvec3 at = from;
         for (int tries = 0; tries < 200; ++tries) {
-            at = from + glm::normalize(chance_ball(j.chance) * 0.8 - way) * chance_in(j.chance, 1100, 1500);
+            at = torn ? a.torn_at + a.torn_way * chance_in(j.chance, -700, 100) + chance_ball(j.chance) * 550.0 : from + glm::normalize(chance_ball(j.chance) * 0.8 - way) * chance_in(j.chance, 1100, 1500);
             const bool apart = std::ranges::all_of(fight.world.ships, [&](const Ship& s) { return glm::distance(s.place, at) > 60; });
             if (apart && std::ranges::none_of(fight.grid.rocks, [&](const Rock& r) { return glm::distance(r.place, at) < static_cast<double>(r.size) + 40; })) break;
         }
         const glm::dvec3 to = glm::normalize(from - at);
         Ship& ship = world_add(fight.world, fight.tuning, ShipKind::Light, kTheirs, at, glm::quatLookAt(to, std::abs(to.y) < 0.99 ? glm::dvec3(0, 1, 0) : glm::dvec3(1, 0, 0)));
         ship.speed = to * static_cast<double>(fight.tuning.ships[static_cast<size_t>(ShipKind::Light)].boost), ship.throttle = 1;
+        if (torn) {                                         // out of the same flight, with a little of its speed left; what they had stored went into the tearing
+            ship.speed = a.torn_way * chance_in(j.chance, 100, 300) + chance_ball(j.chance) * 120.0, ship.charges = 0;
+            const double side = i % 2 ? 1 : -1;
+            a.shaken.push_back({ship.id, {chance_in(j.chance, -0.7, 0.7), side * chance_in(j.chance, 0.4, 0.9), side * chance_in(j.chance, 1.3, 2.2)}});
+        }
         events.push_back({.what = Event::What::Arrival, .ship = ship.id, .from = at, .at = at, .normal = glm::vec3(to), .strength = 18});
         fight_joins(fight, ship.id, kFliesBy[static_cast<size_t>(j.ambush.rank)], 0);
+        if (torn) fight.pilots.back().hunts = true;
     }
 }
 
@@ -39,7 +48,7 @@ void patrol_joins(Journey& j)
     for (const double side : {-1.0, 1.0}) {
         const glm::dvec3 at = me.place + me.facing * glm::dvec3(260 * side, 60, 180);
         Ship& ship = world_add(j.fight.world, j.fight.tuning, ShipKind::Fighter, kOurs, at, me.facing);
-        ship.speed = 0.7 * me.speed, ship.throttle = 1;
+        ship.speed = me.speed, ship.throttle = 1;
         fight_joins(j.fight, ship.id, j.fight.tuning.pilot.friend_skill, j.fight.player);
     }
 }
@@ -61,23 +70,31 @@ void ambush_new_trip(Journey& j)
     if (caught) a.caught_at = chance_in(j.chance, kNotBefore, kNotBefore + 4);
 }
 
+// book-begin: flung
 void ambush_falls_out(Journey& j, bool torn, std::vector<Event>& events)
 {
     Ambush& a = j.ambush;
     Ship& me = *world_find(j.fight.world, j.fight.player);
     const glm::dvec3 way = nose_of(me);
-    a.state = Ambush::State::Fight, a.since = 0, a.come_in = torn ? 2.6 : 1.6;
+    a.state = Ambush::State::Fight, a.since = 0, a.come_in = torn ? 0.9 : 1.6;
+    glm::dvec3 lies = me.place;
     if (torn) {
         a.tumble = tumble_begin(j.chance);
-        me.speed = way * kComesOutWith, me.rest = {}, me.throttle = 0;
+        // Flung: on, and to one side.
+        const glm::dvec3 any = chance_ball(j.chance), aside = glm::normalize(glm::cross(way, any + glm::dvec3(1e-3, 2e-3, 0)));
+        const double angle = glm::radians(chance_in(j.chance, 0.5, 1) * kFlungAside), fast = chance_in(j.chance, kFlungLeast, kFlungMost);
+        a.torn_at = me.place, a.torn_way = way;
+        me.speed = (way * std::cos(angle) + aside * std::sin(angle)) * fast, me.rest = {}, me.throttle = 0;
+        lies = me.place + me.speed * (kFlungFades * 0.9), j.drive.out_for = kDriveOut;
         me.shield = std::max(0.0f, me.shield - static_cast<float>(kTornShield)), me.hull = std::max(std::min(me.hull, 0.25f), me.hull - static_cast<float>(kTornHull));
         me.unhurt = 0;
         events.push_back({.what = Event::What::HitHull, .ship = me.id, .from = {}, .at = me.place, .normal = glm::vec3(-way), .strength = static_cast<float>(kTornHull)});
     }
-    if (Ship* wing = world_find(j.fight.world, j.wingman)) wing->speed = way * kComesOutWith * 0.8, wing->place = me.place + me.facing * glm::dvec3(-140, 30, 60), wing->rest = {};
+    if (Ship* wing = world_find(j.fight.world, j.wingman)) wing->speed = torn ? me.speed : way * kComesOutWith * 0.8, wing->place = me.place + me.facing * glm::dvec3(-140, 30, 60), wing->rest = {};
     // Something lies about there: rubble that one can hide behind, but not on the way on which one is thrown.
-    j.system.places.push_back({.name = "", .file = "rubble", .place = me.place, .looks = way, .held = false});
+    j.system.places.push_back({.name = "", .file = "rubble", .place = lies, .looks = torn ? glm::normalize(me.speed) : way, .held = false});
 }
+// book-end: flung
 
 // book-begin: ambush
 AmbushSays ambush_in_flight(Journey& j, std::vector<Event>& events)
@@ -113,6 +130,27 @@ AmbushSays ambush_in_flight(Journey& j, std::vector<Event>& events)
     return ambush_falls_out(j, true, events), AmbushSays::TornOut;
 }
 // book-end: ambush
+
+// Friends are flung the same way, and those who have done it are thrown about a little.
+void ambush_shakes(Journey& j)
+{
+    Ambush& a = j.ambush;
+    World& world = j.fight.world;
+    const Ship* me = world_find(world, j.fight.player);
+    if (me && tumble_answers(a.tumble) < 1 && glm::length(me->speed) > 500)
+        for (Ship& s : world.ships) if (s.id != me->id && s.side == kOurs && flies(s.kind) && glm::distance(s.place, me->place) < 2000) s.speed = me->speed;
+    if (a.shaken.empty()) return;
+    a.shaken_for += kStep;
+    const double left = std::exp(-a.shaken_for / 0.55);
+    for (const Ambush::Shaken& s : a.shaken)
+        if (Ship* ship = world_find(world, s.ship)) {
+            const glm::dvec3 turned = s.spin * (left * kStep);
+            if (const double angle = glm::length(turned); angle > 0) ship->facing = glm::normalize(ship->facing * glm::angleAxis(angle, turned / angle));
+        }
+    if (a.shaken_for <= 3.2) return;
+    for (const Ambush::Shaken& s : a.shaken) if (Ship* ship = world_find(world, s.ship)) ship->charges = std::max(ship->charges, 1.0f);       // one burst for the way to him
+    a.shaken.clear();
+}
 
 AmbushSays ambush_in_fight(Journey& j, std::vector<Event>& events)
 {

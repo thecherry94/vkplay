@@ -32,6 +32,7 @@ struct Tumble {
     double since = 1e9;                 // seconds
     bool operator==(const Tumble&) const = default;
 };
+constexpr double kFlungFades = 1.5;                      // seconds, for the speed with which it was thrown out
 constexpr double kDeadFor = 1.3, kBackAfter = 3.4;       // seconds: until then nothing answers, and until then not all of it
 Tumble tumble_begin(uint64_t& chance);
 // Which share of the controls answers. 1: it is over.

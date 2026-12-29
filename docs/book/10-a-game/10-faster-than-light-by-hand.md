@@ -58,9 +58,12 @@ And nobody has to brake. In a well-known game one had to begin that seven second
 {{code: src/game/life/purse.cpp#fuel}}
 
 **A burst.** Between 400 metres a second and the cruise there was nothing. Two kilometres are a boring way for the one and not worth the three seconds in which the other loads, and in a fight nobody
-could change his mind quickly. So a ship stores three bursts. One of them throws it ahead with 2000 metres a second, holds that for half a second and lets go: 1.8 kilometres in a second and a half. The
+could change his mind quickly. So a ship stores three bursts. One of them swells to 2000 metres a second within a third of a second and lets go again over more than one: two kilometres in less than two seconds. The
 yard sells nozzles for 3600 and 6000. With a hand on the keys for the sides or back it is a kick that way, slower and 700 metres long, whatever the nozzles are: enough to leave a line of fire, and not
 the fight. The nose turns freely meanwhile.
+
+At first it was there at once and gone at once. Philipp called it clunky, and the sound cut off. The curve is soft at both ends now, the camera follows the speed and not the key, and what had been cut
+off was not the sound of the burst: the loop of the ordinary boost ran below it, and stopped.
 
 Its speed is a curve over time and not a force, so the end is as certain as the beginning, also for somebody who drifts. And since no hand is quick enough at 50 metres a step, the ship looks ahead for
 him: the fewer metres are free, the slower it may be. Before a rock it ends as an ordinary flight, with room to turn away.
