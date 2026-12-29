@@ -99,6 +99,12 @@ Later the same evening: "The aces are fucking insane, [...] The way it should be
 - [x] The shipyard Morrow, and with it the other two lanes (2026-12-29): `shipyard.py`, `yard_shown.*`, chapter "A ship that is half done". 51,000 km from Kestrel, 54,000 from the mine. Philipp after two flights with it (2026-12-29): "Everything is looking good so far." Asked again on 2026-12-29 whether to keep lanes and whether planets should have orbits; Philipp's answer the same day: "Lanes, no orbits". Other places for the planets at each start was only an idea of Claude's; nobody has asked for it.
 - [ ] Others in the lane are only to be looked at: one cannot shoot them, and they do not fall out with the player when it breaks.
 
+## Piece 5: the other places
+- [x] The raiders' nest Shrike (2026-12-29): `stone.py`, `nest.py`, `src/game/nest.*`, `nest_shown.*`, chapter "A rock with holes in it". 196 million km from Kestrel, no lane. It is also the first of the giant asteroids with caves that Philipp had wished for. Not judged by Philipp yet.
+- [ ] The wreck of a very large ship; a lonely listening post; more of the belt.
+
 **Checked for `main` (2026-12-28, evening):** 1627 tests on the card at 45363ce9 (before the lane) without a failure; at 351974d5 again what the lane touches: 33 on the card, two runs of 35 and 37 on the processor (some tests in both), and the limits of all scenes at 2560x1440 (space 3.67 ms of 4.2).
 
 **Checked for `main` (2026-12-29):** the shipyard: 46 tests on the processor, 11 on the card, all limits (space 3.68 ms of 4.2; at the yard 3.9 to 4.8 at 2560x1440), no jump in 1520 pictures of film. Not run again: the long suite of the card, since of `src/base` only the words of one warning have changed. Open: once, in a flight of Philipp's with the program from before the yard, a lamp was refused because its place was no number; not found in 360,000 simulated steps, and the warning says now which one it was. Two pauses of 0.4 s in two flights: in the second one the card reported that it had been too hot.
+
+**Checked for `main` (2026-12-29, the nest):** 63 tests on the processor, 12 on the card, all limits, `same-frames.cmake`: 20 other scenes with the same bits (the shader for stone has changed), no jump in 1500 pictures of a flight through the caves; 5.1 ms in the median and 7.3 at most at 2560x1440. Not looked at in a film: a fight inside the caves; pilots do it in `game_nest` only as far as they follow somebody in there.
