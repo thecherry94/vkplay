@@ -40,9 +40,6 @@ struct Route {
 // half: of the one who flies, in metres: so much room he needs.
 Route way_to(const Station& station, const glm::dvec3& from, const glm::dvec3& to, double half);
 
-// The whole way as places one after the other, for eyes: a rope pulled tight through the caves, so it cuts every corner that a ship of that size can cut. The last one is `to`; empty: there is no way.
-std::vector<glm::dvec3> way_all(const Station& station, const glm::dvec3& from, const glm::dvec3& to, double half);
-
 // Whether somebody there has walls around him.
 bool way_inside(const Station& station, const glm::dvec3& at);
 // A place inside, `least` to `most` metres of flight away from `from`, and not closer to `other` than that: to hide, or to turn. `from` itself if there is none.

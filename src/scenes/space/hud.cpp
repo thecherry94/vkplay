@@ -33,7 +33,7 @@ constexpr ImU32 kPlain = IM_COL32(190, 225, 255, 220), kDim = IM_COL32(150, 190,
 constexpr ImU32 kOurs = IM_COL32(90, 190, 255, 220), kTheirs = IM_COL32(255, 120, 60, 235), kWarn = IM_COL32(255, 70, 50, 255), kGood = IM_COL32(120, 255, 170, 235);
 constexpr ImU32 kLane = IM_COL32(110, 215, 255, 245);
 constexpr ImU32 kGoal = IM_COL32(255, 205, 70, 245);           // nothing else has this colour: neither friend nor enemy, and it is found before a planet and before rocks
-constexpr ImU32 kTask = IM_COL32(255, 120, 235, 255);          // nor has this one: what is to be broken in a raiders' nest, and the trail of lights that leads there
+constexpr ImU32 kTask = IM_COL32(255, 135, 235, 205);          // nor has this one: what is to be broken in a raiders' nest
 ImU32 faded(ImU32 colour, float share)
 {
     const auto alpha = static_cast<ImU32>(static_cast<float>(colour >> IM_COL32_A_SHIFT) * std::clamp(share, 0.0f, 1.0f));
@@ -324,37 +324,31 @@ void caught(const HudFacts& f, Pen& pen)
 // What is to be done here. On the screen: a six-sided mark with its name. Beside it, above or behind: an arrow around the middle, where one looks anyway.
 void tasks(const HudFacts& f, Pen& pen)
 {
+    if (f.tasks.empty()) return;
     const glm::vec2 middle = pen.size * 0.5f;
-    float line = 0.040f;
-    if (!f.tasks.empty()) {                                     // before sunlit rock one could not read it
-        const float half = pen.unit(0.40f), high = pen.unit(0.032f * static_cast<float>(f.tasks.size() + (f.enemies > 0)) + 0.012f), top = pen.unit(0.020f);
-        constexpr ImU32 kDark = IM_COL32(8, 10, 16, 165), kNone = IM_COL32(8, 10, 16, 0);
-        pen.list.AddRectFilledMultiColor({middle.x - half, top}, {middle.x, top + high}, kNone, kDark, kDark, kNone);
-        pen.list.AddRectFilledMultiColor({middle.x, top}, {middle.x + half, top + high}, kDark, kNone, kNone, kDark);
-    }
-    if (!f.tasks.empty() && f.enemies > 0) pen.text({middle.x, pen.unit(line + 0.032f * static_cast<float>(f.tasks.size()))}, 0.022f, kPlain, std::format("{} {}   J: flee", f.enemies, f.enemies == 1 ? "raider" : "raiders"));
+    std::string line;
+    for (const HudFacts::Task& t : f.tasks) line += std::format("{}{} {}{}", line.empty() ? "" : "      ", t.name, how_far(t.metres), t.note.empty() ? "" : ", " + t.note);
+    // Before sunlit rock one could not read it.
+    const float half = pen.unit(0.36f), top = pen.unit(0.022f), high = pen.unit(f.enemies > 0 ? 0.060f : 0.034f);
+    constexpr ImU32 kDark = IM_COL32(8, 10, 16, 120), kNone = IM_COL32(8, 10, 16, 0);
+    pen.list.AddRectFilledMultiColor({middle.x - half, top}, {middle.x, top + high}, kNone, kDark, kDark, kNone);
+    pen.list.AddRectFilledMultiColor({middle.x, top}, {middle.x + half, top + high}, kDark, kNone, kNone, kDark);
+    pen.text({middle.x, pen.unit(0.040f)}, 0.021f, kTask, line);
+    if (f.enemies > 0) pen.text({middle.x, pen.unit(0.068f)}, 0.021f, kPlain, std::format("{} {}   J: flee", f.enemies, f.enemies == 1 ? "raider" : "raiders"));
     for (const HudFacts::Task& t : f.tasks) {
-        const std::string far = how_far(t.metres) + (t.by_caves ? " by the caves" : "");
-        pen.text({middle.x, pen.unit(line)}, 0.024f, kTask, std::format("{}   {}   {}", t.name, far, t.note));
-        line += 0.032f;
         const EdgeMark mark = edge_mark(pen.view_proj, t.place, pen.size);
         if (mark.inside) {
-            const float r = pen.unit(0.021f);
+            const float r = pen.unit(0.013f);
             for (int i = 0; i < 6; ++i) {
                 const auto corner = [&](int k) { return mark.at + r * glm::vec2(std::sin(1.0471976f * static_cast<float>(k)), std::cos(1.0471976f * static_cast<float>(k))); };
-                pen.line(corner(i), corner(i + 1), kTask, 2.6f);
+                pen.line(corner(i), corner(i + 1), kTask, 1.6f);
             }
-            pen.list.AddCircleFilled(pen.at(mark.at), pen.unit(0.0032f), kTask);
-            pen.text({mark.at.x + r + pen.unit(0.010f), mark.at.y - pen.unit(0.010f)}, 0.022f, kTask, t.name, 0);
-            pen.text({mark.at.x + r + pen.unit(0.010f), mark.at.y + pen.unit(0.011f)}, 0.017f, kTask, far, 0);
+            pen.text({mark.at.x + r + pen.unit(0.008f), mark.at.y}, 0.017f, kTask, t.name, 0);
             continue;
         }
-        const glm::vec2 side = {-mark.towards.y, mark.towards.x}, on = middle + mark.towards * pen.unit(0.20f);
-        for (const float back : {0.0f, 0.016f}) {
-            const glm::vec2 tip = on + mark.towards * (pen.unit(0.022f) - pen.unit(back));
-            for (const float s : {-1.0f, 1.0f}) pen.line(tip, tip + (s * side - mark.towards) * pen.unit(0.020f), kTask, 3);
-        }
-        pen.text(on + mark.towards * pen.unit(0.022f) + glm::vec2(mark.towards.x * pen.unit(0.070f), mark.towards.y * pen.unit(0.030f)), 0.021f, kTask, t.name);
+        const glm::vec2 side = {-mark.towards.y, mark.towards.x}, tip = middle + mark.towards * pen.unit(0.215f);
+        for (const float s : {-1.0f, 1.0f}) pen.line(tip, tip + (s * side - mark.towards) * pen.unit(0.012f), kTask, 1.8f);
+        pen.text(tip + glm::vec2(mark.towards.x * pen.unit(0.045f), mark.towards.y * pen.unit(0.020f)), 0.016f, kTask, t.name);
     }
 }
 // book-end: tasks

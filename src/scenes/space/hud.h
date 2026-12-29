@@ -91,8 +91,7 @@ struct HudFacts {
     struct Task {                           // what is worth doing here: seen through every wall, and found from everywhere
         std::string name, note;             // note: why, or how long there is time
         glm::vec3 place = {};
-        double metres = 0;                  // of flight, if one has to go round something
-        bool by_caves = false;
+        double metres = 0;
     };
     std::vector<Task> tasks;
     float says_share = 0;                   // 1 when it says so, fading

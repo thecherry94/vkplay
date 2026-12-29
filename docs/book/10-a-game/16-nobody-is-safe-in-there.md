@@ -34,7 +34,7 @@ What is kept is only the *next* node for each pair. A pilot who cannot see whom 
 
 **Two things to break.** All turrets hang on one reactor, deep inside. When it bursts they are dead, and so are the lamps, in jerks, within a second and a half; what burns red has a battery. For this the nest has its lights twice: one thing with everything that shines, and the same once more in dark glass, and one takes the place of the other. The dish stands outside, thin and easy to hit. Leave it alone, and after one or two minutes they call for help, and a quarter of a minute later somebody falls out of fast flight.
 
-**Found by everybody.** The way that pilots fly is good for a player, too. While they are awake a trail of lights hangs in the caves, from his ship to the reactor, pulled tight round every corner; each light hangs at so many metres before the end, so it stays where it is while one flies past. Dish and reactor have marks that show through rock. Without all that the first player who looked for them found neither: a dish of 50 metres is nothing on a rock of two kilometres.
+**Found by everybody.** The first player who looked for dish and reactor found neither: a dish of 50 metres is nothing on a rock of two kilometres. So both have a small mark that shows through rock. For one flight there was more: the way that pilots fly, drawn as a trail of lights through the caves. That was too much help. Whoever is led by the hand sees the lights and not the cave.
 
 {{code: src/scenes/space/hud.cpp#tasks}}
 

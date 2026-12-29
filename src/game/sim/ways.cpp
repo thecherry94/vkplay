@@ -158,21 +158,6 @@ Route way_to(const Station& station, const glm::dvec3& from, const glm::dvec3& t
     return way;
 }
 
-std::vector<glm::dvec3> way_all(const Station& station, const glm::dvec3& from, const glm::dvec3& to, double half)
-{
-    std::vector<dvec3> out;
-    dvec3 at = from;
-    for (int i = 0; i < 40; ++i) {
-        const Route way = way_to(station, at, to, half);
-        if (!way.found) return {};
-        out.push_back(way.next);
-        if (way.straight || glm::distance(way.next, to) < 1e-6) return out;
-        if (glm::distance(way.next, at) < 1) break;             // it does not get on
-        at = way.next;
-    }
-    return {};
-}
-
 bool way_inside(const Station& station, const glm::dvec3& at)
 {
     if (!station.ways || !station.shape || glm::distance(at, station.place) > static_cast<double>(station.shape->reach)) return false;
