@@ -1,0 +1,119 @@
+// The space around one large station, as it lives by itself: posts that turn wares into others, and craft that carry them. Nothing here is decoration, and nothing knows of the player: every post and
+// every craft belongs to somebody and follows an order. Whoever owns one later gives the orders (docs/superpowers/specs/2026-12-29-living-universe-design.md).
+//
+// It is a list, not a simulation of flight. A craft decides once, when something has ended; from then on its way is known, and where it is at any moment is worked out when somebody asks. So hundreds
+// of them cost next to nothing. Those near the player become ships in the full sense (traffic.h).
+//
+//     Life life = life_begin(posts, seed);
+//     life_until(life, seconds);                                    // everybody who has arrived by then unloads, and decides anew
+//     const Flown f = craft_at(life, life.craft[i], seconds);       // where it is, how fast, and which way it looks
+//
+// Places are metres from the middle of the large station; it does not matter where that is.
+#pragma once
+
+#include "game/life/wares.h"
+
+#include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
+
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
+// ---- Who there is -------------------------------------------------------------------------------------
+enum class Owner : uint8_t { Port, Miners, Guild, Watch };       // who a thing belongs to: the station itself, those who dig, those who trade, those who keep the peace
+constexpr const char* kOwnerNames[] = {"Kestrel Port", "Pell Diggers", "Halden Guild", "Aster Watch"};
+
+struct Dock {
+    glm::dvec3 at = {}, out = {0, 0, 1};       // where a craft stands, and which way is out, of length 1
+    float room = 200;                          // metres: the longest craft that fits
+};
+struct Post {
+    enum class Kind : uint8_t { Port, Habitat, Smelter, Farm, Depot, Store, Watch, Gate, Field } kind = Kind::Port;      // Gate: the ring of a lane, by which things come from elsewhere. Field: rocks in which one digs
+    std::string name;
+    Owner owner = Owner::Port;
+    glm::dvec3 at = {};
+    double keeps_away = 0;                     // metres around `at` through which no way leads, but for its own docks
+    std::vector<Dock> docks;
+    Goods has = {}, most = {}, coming = {};    // tonnes: in its stores, how much fits, and how much is on its way there
+    Goods makes = {};                          // tonnes an hour; negative: it needs that. All of it or nothing: whatever is short holds the rest up
+    double works = 0;                          // 0 to 1: how much of the last minutes it could work
+};
+
+enum class Trade : uint8_t { Shuttle, Courier, Hauler, Freighter, Tanker, Miner, Liner, Patrol, kCount };
+constexpr size_t kTrades = static_cast<size_t>(Trade::kCount);
+struct TradeNumbers {
+    const char* name;
+    float length;                              // metres
+    float speed;                               // m/s, on the way
+    float pull;                                // m/s^2: how fast it gets there, and stops
+    float hold;                                // tonnes
+    float stays;                               // seconds at a dock
+};
+extern const TradeNumbers kTradeNumbers[kTrades];
+
+// A way from dock to dock: straight out, over some corners, straight in. Never through a post.
+struct Course {
+    std::vector<glm::dvec3> over;              // all places of it, the first and the last are the docks
+    std::vector<double> far;                   // metres from its beginning to each of them
+    double length() const { return far.empty() ? 0 : far.back(); }
+};
+
+struct Craft {
+    uint32_t id = 0;                           // never given out twice
+    Trade trade = Trade::Shuttle;
+    Owner owner = Owner::Port;
+    std::string name;
+    // The order it follows.
+    enum class Order : uint8_t { Waits, Carries, Fetches, Digs, Rounds, Brings } order = Order::Waits;       // Fetches: it flies empty to where its load is. Brings: people
+    uint32_t from = 0, to = 0;                 // posts
+    uint32_t dock_from = 0, dock_to = 0;
+    Ware ware = Ware::Ore;
+    double tonnes = 0;                         // in its hold
+    uint32_t then_to = 0;                      // Fetches: where the load is to go
+    double leaves = 0, arrives = 0;            // seconds
+    double docked = -1e9;                      // since when it has been at the dock where it is, or was last
+    Course course;
+};
+
+struct Life {
+    std::vector<Post> posts;
+    std::vector<Craft> craft;
+    double now = 0;                            // seconds
+    uint32_t next_id = 1;
+    uint64_t chance = 1;
+    double next_tick = 0;                      // when the posts work again, a little at a time
+    struct Missing {
+        Trade trade;
+        Owner owner;
+        double again;                          // seconds: when another one may come
+    };
+    std::vector<Missing> missing;
+    struct Facts {
+        uint64_t trips = 0, lost = 0;
+        Goods carried = {};
+    } facts;
+};
+
+// How many of each kind there shall be. Lost ones are replaced after a while, by whoever they belonged to, if his post has the parts for one.
+using Fleet = std::array<uint32_t, kTrades>;
+Life life_begin(std::vector<Post> posts, const Fleet& fleet, uint64_t seed);
+// Time goes on. Never back. The same for whoever asks in one step or in a thousand.
+void life_until(Life& life, double seconds);
+
+struct Flown {
+    glm::dvec3 at = {}, speed = {};
+    glm::dquat facing = {1, 0, 0, 0};          // it looks along -Z
+    float work = 0;                            // 0 to 1: how hard its engines work; below 0: it brakes
+    bool docked = false;
+};
+Flown craft_at(const Life& life, const Craft& craft, double seconds);
+// It is gone, and what it carried. Whoever has waited for that waits longer.
+void craft_lost(Life& life, uint32_t id);
+const Craft* craft_find(const Life& life, uint32_t id);
+
+// What one reads who points at it, such as "40 t plates, Dipper to Kestrel".
+std::string craft_says(const Life& life, const Craft& craft);
+// The way between two docks. For tests, and for whoever wants to draw it.
+Course course_between(const std::vector<Post>& posts, uint32_t from, uint32_t dock_from, uint32_t to, uint32_t dock_to, float length, uint64_t& chance);

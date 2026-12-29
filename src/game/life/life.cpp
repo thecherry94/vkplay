@@ -1,0 +1,505 @@
+#include "game/life/life.h"
+
+#include "game/sim/world.h"
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+#include <optional>
+
+using glm::dvec3;
+
+const TradeNumbers kTradeNumbers[kTrades] = {
+    {"shuttle", 16, 125, 14, 4, 22},   {"courier", 22, 165, 18, 12, 18}, {"hauler", 46, 85, 7, 60, 34},  {"freighter", 165, 52, 2.6f, 320, 60},
+    {"tanker", 110, 58, 3.2f, 240, 50}, {"miner", 34, 90, 9, 45, 28},     {"liner", 140, 66, 3.5f, 30, 55}, {"patrol", 18, 150, 20, 0, 12},
+};
+
+namespace {
+
+constexpr double kTick = 10;                   // seconds: so often posts work
+constexpr double kTurns = 340;                 // metres before and behind a corner within which a way bends, at most
+constexpr double kDigsFor = 95;
+constexpr double kAnotherAfter = 150;          // seconds until somebody replaces a craft that is lost,
+constexpr double kAnotherCosts = 6;            // and tonnes of parts
+
+constexpr const char* kNames[] = {"Halcyon", "Marrow", "Sundown", "Old Bess", "Perdita", "Low Tide", "Ansel", "Carrow", "Dunlin", "East Wind", "Fallow", "Garnet", "Hollis", "Ironbark", "Juniper", "Kittiwake", "Lantern", "Merrow", "Northway", "Ostler",
+                                  "Penrose", "Quill", "Redshank", "Saltmarsh", "Tamar", "Umber", "Vesper", "Whitby", "Yarrow", "Zephyr", "Bramble", "Cordelia", "Dovetail", "Ember", "Foxglove", "Greyling", "Harrow", "Inverness", "Jackdaw", "Kelso"};
+
+double fly_seconds(const TradeNumbers& n, double metres)
+{
+    // Faster and faster, then even, then slower and slower; a short way has no even part.
+    const double v = n.speed, a = n.pull, both = v * v / a;
+    return metres >= both ? metres / v + v / a : 2 * std::sqrt(metres / a);
+}
+// Metres after t seconds of a way, and how fast it is then, and how hard the engines work.
+struct Gone {
+    double metres, speed, work;
+};
+Gone gone(const TradeNumbers& n, double metres, double t)
+{
+    const double all = fly_seconds(n, metres), a = n.pull, top = metres >= static_cast<double>(n.speed) * n.speed / a ? n.speed : std::sqrt(metres * a), up = top / a;
+    t = std::clamp(t, 0.0, all);
+    if (t < up) return {0.5 * a * t * t, a * t, 1};
+    if (t < all - up) return {0.5 * top * up + top * (t - up), top, 0.35};
+    const double left = all - t;
+    return {metres - 0.5 * a * left * left, a * left, -0.5};
+}
+
+// How far a straight piece passes from a place, and where on it.
+double passes(const dvec3& a, const dvec3& b, const dvec3& p, dvec3& nearest)
+{
+    const dvec3 way = b - a;
+    const double t = std::clamp(glm::dot(p - a, way) / std::max(glm::dot(way, way), 1e-9), 0.0, 1.0);
+    nearest = a + way * t;
+    return glm::distance(nearest, p);
+}
+
+// Mean of all places of the way between two distances: a corner becomes a bend, and the way has no kink.
+dvec3 mean_of(const Course& c, double from, double to)
+{
+    dvec3 sum = {};
+    for (size_t i = 1; i < c.over.size(); ++i) {
+        const double a = std::max(from, c.far[i - 1]), b = std::min(to, c.far[i]);
+        if (b <= a) continue;
+        const double piece = std::max(c.far[i] - c.far[i - 1], 1e-9), middle = (0.5 * (a + b) - c.far[i - 1]) / piece;
+        sum += (b - a) * glm::mix(c.over[i - 1], c.over[i], middle);
+    }
+    return sum / (to - from);
+}
+dvec3 place_on(const Course& c, double s)
+{
+    size_t i = 1;
+    while (i + 1 < c.far.size() && c.far[i] < s) ++i;
+    const double piece = std::max(c.far[i] - c.far[i - 1], 1e-9);
+    return glm::mix(c.over[i - 1], c.over[i], std::clamp((s - c.far[i - 1]) / piece, 0.0, 1.0));
+}
+
+bool is_far(const Post& p) { return p.kind == Post::Kind::Gate; }
+
+struct Deal {
+    uint32_t seller, buyer;
+    Ware ware;
+    double tonnes, worth;
+};
+
+bool carries(Trade t, Ware w)
+{
+    switch (t) {
+    case Trade::Courier: return w == Ware::Parts || w == Ware::Food;
+    case Trade::Hauler: return w == Ware::Ore || w == Ware::Ice || w == Ware::Plates || w == Ware::Food;
+    case Trade::Freighter: return w != Ware::Fuel;
+    case Trade::Tanker: return w == Ware::Fuel || w == Ware::Ice;
+    default: return false;
+    }
+}
+
+// Where the longest wait for something is, and the most of it lies near.
+std::optional<Deal> best_deal(const Life& life, const Craft& c, uint64_t& chance)
+{
+    std::optional<Deal> best;
+    const double hold = kTradeNumbers[static_cast<size_t>(c.trade)].hold, least = std::min(0.35 * hold, 50.0);      // for less nobody starts his engines
+    for (uint32_t s = 0; s < life.posts.size(); ++s)
+        for (size_t w = 0; w < kWares; ++w) {
+            const Post& from = life.posts[s];
+            if (!carries(c.trade, static_cast<Ware>(w)) || from.makes[w] <= 0) continue;
+            const double there = from.has[w] - 0.1 * from.most[w];           // nobody sells his last
+            if (there < least) continue;
+            for (uint32_t b = 0; b < life.posts.size(); ++b) {
+                const Post& to = life.posts[b];
+                if (b == s || to.makes[w] >= 0) continue;
+                const double room = to.most[w] - to.has[w] - to.coming[w], tonnes = std::min({hold, there, room});
+                if (tonnes < least) continue;
+                const double empty = 1 - (to.has[w] + to.coming[w]) / to.most[w], metres = glm::distance(life.posts[c.to].at, from.at) + glm::distance(from.at, to.at);
+                const double worth = tonnes * (0.15 + empty * empty) / (metres + 3000) * chance_in(chance, 0.75, 1.25);
+                if (!best || worth > best->worth) best = {s, b, static_cast<Ware>(w), tonnes, worth};
+            }
+        }
+    return best;
+}
+
+// Who is at a dock, or on his way there, and until when he will need it. Nobody keeps a book: it is asked anew each time, so it is always right.
+double dock_free_from(const Life& life, uint32_t post, uint32_t dock, uint32_t but)
+{
+    double from = -1e300;
+    for (const Craft& c : life.craft) {
+        if (c.id == but) continue;
+        const double stays = c.order == Craft::Order::Digs ? kDigsFor : kTradeNumbers[static_cast<size_t>(c.trade)].stays;
+        if (c.to == post && c.dock_to == dock) from = std::max(from, c.order == Craft::Order::Waits ? c.arrives + 12 : c.arrives + 1.4 * stays + 12);
+        if (c.from == post && c.dock_from == dock && c.order != Craft::Order::Waits) from = std::max(from, c.leaves + 12);       // it may still be loading
+    }
+    return from;
+}
+// When the next one comes to that dock.
+double dock_wanted_at(const Life& life, uint32_t post, uint32_t dock, uint32_t but)
+{
+    double at = 1e300;
+    for (const Craft& c : life.craft) if (c.id != but && c.to == post && c.dock_to == dock && c.order != Craft::Order::Waits) at = std::min(at, c.arrives);
+    return at;
+}
+// A dock that is long enough and free when somebody gets there.
+std::optional<uint32_t> free_dock(const Life& life, uint32_t post, float length, double when, uint32_t who)
+{
+    const std::vector<Dock>& docks = life.posts[post].docks;
+    const auto first = static_cast<uint32_t>((who * 7 + life.facts.trips) % docks.size());
+    for (uint32_t i = 0; i < docks.size(); ++i)
+        if (const auto d = static_cast<uint32_t>((first + i) % docks.size()); docks[d].room >= length && docks[d].room < 6 * length + 60 && dock_free_from(life, post, d, who) <= when) return d;
+    return {};
+}
+
+// It sets out for another post. False: there is no dock for it, now.
+bool sets_out(Life& life, Craft& c, uint32_t to, Craft::Order order)
+{
+    const TradeNumbers& n = kTradeNumbers[static_cast<size_t>(c.trade)];
+    const Post& goal = life.posts[to];
+    const double guess = life.now + fly_seconds(n, glm::distance(life.posts[c.to].at, goal.at));
+    const std::optional<uint32_t> dock = free_dock(life, to, n.length, guess, c.id);
+    if (!dock) return false;
+    c.from = c.to, c.dock_from = c.dock_to;
+    c.to = to, c.dock_to = *dock, c.order = order;
+    c.course = course_between(life.posts, c.from, c.dock_from, c.to, c.dock_to, n.length, life.chance);
+    c.leaves = life.now, c.arrives = life.now + fly_seconds(n, c.course.length());
+    ++life.facts.trips;
+    return true;
+}
+
+// Which posts a kind of craft goes to that carries no wares.
+uint32_t somewhere(Life& life, const Craft& c)
+{
+    const auto worth = [&](const Post& p) {
+        switch (c.trade) {
+        case Trade::Shuttle: return p.kind == Post::Kind::Field || is_far(p) ? 0.0 : p.kind == Post::Kind::Habitat ? 3.0 : p.kind == Post::Kind::Port ? 3.5 : 1.0;
+        case Trade::Liner: return p.kind == Post::Kind::Habitat || is_far(p) ? 2.0 : p.kind == Post::Kind::Port ? 3.0 : 0.0;
+        case Trade::Patrol: return p.kind == Post::Kind::Field ? 0.6 : p.kind == Post::Kind::Watch ? 0.7 : 1.0;
+        default: return p.kind == Post::Kind::Port ? 1.0 : 0.3;
+        }
+    };
+    double all = 0;
+    uint32_t found = c.to;
+    for (uint32_t i = 0; i < life.posts.size(); ++i) {
+        if (i == c.to) continue;
+        const double w = worth(life.posts[i]);
+        all += w;
+        if (w > 0 && chance_share(life.chance) * all < w) found = i;
+    }
+    return found;
+}
+
+// book-begin: decides
+// Somebody has nothing to do any more, and finds something. Where he is, is c.to.
+void decides(Life& life, Craft& c)
+{
+    using Order = Craft::Order;
+    const auto waits = [&](double seconds) {
+        // As long as nobody else is on his way to this dock. Else he makes room, and flies to wherever there is some.
+        if (const double must = dock_wanted_at(life, c.to, c.dock_to, c.id) - 12; life.now + seconds > must) {
+            seconds = must - life.now;
+            const uint64_t first = chance_next(life.chance);
+            for (uint32_t i = 0; seconds < 1 && i < life.posts.size(); ++i)
+                if (const auto to = static_cast<uint32_t>((first + i) % life.posts.size()); to != c.to && life.posts[to].kind != Post::Kind::Field && sets_out(life, c, to, c.trade == Trade::Patrol ? Order::Rounds : Order::Fetches)) {
+                    c.tonnes = 0, c.then_to = to;
+                    return;
+                }
+            seconds = std::max(seconds, 3.0);
+        }
+        c.order = Order::Waits, c.leaves = life.now, c.arrives = life.now + seconds, c.tonnes = 0;
+    };
+    const auto goes_anywhere = [&] {
+        const uint32_t to = somewhere(life, c);
+        if (to == c.to || !sets_out(life, c, to, c.trade == Trade::Patrol ? Order::Rounds : c.trade == Trade::Shuttle || c.trade == Trade::Liner ? Order::Brings : Order::Fetches)) waits(12);
+        else c.tonnes = 0, c.then_to = c.to;
+    };
+    switch (c.trade) {
+    case Trade::Miner: {
+        // Out to the rocks; from there with a full hold to whoever needs what is in them.
+        if (life.posts[c.to].kind != Post::Kind::Field) {
+            for (uint32_t i = 0; i < life.posts.size(); ++i)
+                if (life.posts[i].kind == Post::Kind::Field && sets_out(life, c, i, Order::Digs)) return void(c.tonnes = 0);
+            return waits(15);
+        }
+        std::optional<Deal> best;
+        for (const Ware w : {Ware::Ore, Ware::Ice})
+            for (uint32_t b = 0; b < life.posts.size(); ++b) {
+                Post& to = life.posts[b];
+                const auto k = static_cast<size_t>(w);
+                if (to.makes[k] >= 0 || is_far(to)) continue;
+                const double hold = kTradeNumbers[static_cast<size_t>(c.trade)].hold, room = to.most[k] - to.has[k] - to.coming[k], empty = room / to.most[k];
+                if (room >= hold && (!best || empty > best->worth)) best = {c.to, b, w, hold, empty};
+            }
+        if (!best || !sets_out(life, c, best->buyer, Order::Carries)) return waits(20);
+        c.ware = best->ware, c.tonnes = best->tonnes, life.posts[c.to].coming[static_cast<size_t>(c.ware)] += c.tonnes;
+        return;
+    }
+    case Trade::Courier: case Trade::Hauler: case Trade::Freighter: case Trade::Tanker: {
+        const std::optional<Deal> deal = best_deal(life, c, life.chance);
+        if (!deal) return chance_share(life.chance) < 0.25 && life.now > 60 ? goes_anywhere() : waits(chance_in(life.chance, 15, 40));
+        const auto w = static_cast<size_t>(deal->ware);
+        // What is agreed on is put aside at once, or ten would come for the same forty tonnes.
+        if (!sets_out(life, c, deal->seller == c.to ? deal->buyer : deal->seller, deal->seller == c.to ? Order::Carries : Order::Fetches)) return waits(12);
+        c.ware = deal->ware, c.tonnes = deal->tonnes, c.then_to = deal->buyer;
+        life.posts[deal->seller].has[w] -= deal->tonnes, life.posts[deal->buyer].coming[w] += deal->tonnes;
+        return;
+    }
+    default: return goes_anywhere();
+    }
+}
+// book-end: decides
+
+// Its order, or its wait, is at an end.
+void ended(Life& life, Craft& c)
+{
+    using Order = Craft::Order;
+    const TradeNumbers& n = kTradeNumbers[static_cast<size_t>(c.trade)];
+    const auto w = static_cast<size_t>(c.ware);
+    if (c.order != Order::Waits && c.leaves < c.arrives) c.docked = c.arrives;
+    switch (c.order) {
+    case Order::Waits: return decides(life, c);
+    case Order::Fetches:
+        if (c.tonnes > 0) {                    // it is loaded, and goes on with that
+            c.order = Order::Waits;
+            const double tonnes = c.tonnes;
+            const uint32_t buyer = c.then_to;
+            const double loads = std::clamp(dock_wanted_at(life, c.to, c.dock_to, c.id) - 12 - life.now, 0.5 * n.stays, static_cast<double>(n.stays));       // as long as nobody else waits for the dock, but it has to turn round
+            if (sets_out(life, c, buyer, Order::Carries)) {
+                // The time at the dock belongs to the way.
+                c.leaves += loads, c.arrives += loads, c.tonnes = tonnes;
+                return;
+            }
+            if (dock_wanted_at(life, c.to, c.dock_to, c.id) > life.now + 24) {
+                c.order = Order::Fetches, c.arrives = life.now + 10, c.leaves = life.now + 1e9;       // no dock there: a little later. leaves > arrives: it stands
+                return;
+            }
+            // And here he cannot stay either: the deal is off.
+            life.posts[c.to].has[w] += tonnes, life.posts[buyer].coming[w] = std::max(0.0, life.posts[buyer].coming[w] - tonnes);
+            c.order = Order::Waits, c.tonnes = 0, c.leaves = life.now, c.arrives = life.now + 0.6 * n.stays;
+            return;
+        }
+        break;
+    case Order::Carries: {
+        Post& post = life.posts[c.to];
+        post.coming[w] = std::max(0.0, post.coming[w] - c.tonnes), post.has[w] = std::min(post.most[w], post.has[w] + c.tonnes);
+        life.facts.carried[w] += c.tonnes;
+        break;
+    }
+    case Order::Digs:
+        c.order = Order::Waits, c.leaves = life.now, c.arrives = life.now + kDigsFor;
+        return;
+    case Order::Rounds: case Order::Brings: break;
+    }
+    c.order = Order::Waits, c.tonnes = 0, c.leaves = life.now, c.arrives = life.now + n.stays * chance_in(life.chance, 0.8, 1.4);
+}
+
+void posts_work(Life& life)
+{
+    for (Post& p : life.posts) {
+        double part = 1;
+        bool any = false;
+        for (size_t w = 0; w < kWares; ++w) {
+            const double tonnes = p.makes[w] * kTick / 3600;
+            if (tonnes < 0) part = std::min(part, p.has[w] / -tonnes), any = true;
+            if (tonnes > 0) part = std::min(part, (p.most[w] - p.has[w]) / tonnes), any = true;
+        }
+        if (!any) continue;
+        part = std::clamp(part, 0.0, 1.0);
+        for (size_t w = 0; w < kWares; ++w) p.has[w] = std::clamp(p.has[w] + part * p.makes[w] * kTick / 3600, 0.0, std::max(p.most[w], p.has[w]));
+        p.works += (part - p.works) * 0.04;
+    }
+}
+
+Craft& comes(Life& life, Trade trade, Owner owner, uint32_t post)
+{
+    Craft c;
+    c.id = life.next_id++, c.trade = trade, c.owner = owner;
+    c.name = std::format("{} {}", kNames[chance_next(life.chance) % std::size(kNames)], 1 + chance_next(life.chance) % 99);
+    c.from = c.to = post, c.then_to = post;
+    c.dock_from = c.dock_to = free_dock(life, post, kTradeNumbers[static_cast<size_t>(trade)].length, life.now, c.id).value_or(static_cast<uint32_t>(chance_next(life.chance) % life.posts[post].docks.size()));
+    c.leaves = life.now, c.arrives = life.now;
+    return life.craft.emplace_back(std::move(c));
+}
+Owner owner_of(Trade t, uint64_t& chance)
+{
+    if (t == Trade::Patrol) return Owner::Watch;
+    if (t == Trade::Miner) return Owner::Miners;
+    if (t == Trade::Shuttle || t == Trade::Liner) return Owner::Port;
+    return chance_share(chance) < 0.6 ? Owner::Guild : chance_share(chance) < 0.5 ? Owner::Port : Owner::Miners;
+}
+
+void another_comes(Life& life)
+{
+    for (auto it = life.missing.begin(); it != life.missing.end();) {
+        if (it->again > life.now) { ++it; continue; }
+        // It is built elsewhere and comes through a gate, but the port has to pay for it with parts.
+        const auto port = std::ranges::find(life.posts, Post::Kind::Port, &Post::kind);
+        std::vector<uint32_t> gates;
+        for (uint32_t i = 0; i < life.posts.size(); ++i) if (is_far(life.posts[i])) gates.push_back(i);
+        double& parts = port->has[static_cast<size_t>(Ware::Parts)];
+        if (parts < kAnotherCosts) {
+            it->again = life.now + 60, ++it;
+            continue;
+        }
+        parts -= kAnotherCosts;
+        comes(life, it->trade, it->owner, gates.empty() ? static_cast<uint32_t>(port - life.posts.begin()) : gates[chance_next(life.chance) % gates.size()]);
+        it = life.missing.erase(it);
+    }
+}
+
+}   // namespace
+
+// book-begin: course
+Course course_between(const std::vector<Post>& posts, uint32_t from, uint32_t dock_from, uint32_t to, uint32_t dock_to, float length, uint64_t& chance)
+{
+    const double first = 220 + 2.2 * static_cast<double>(length);      // metres straight out of a dock, before anybody turns
+    const Dock &a = posts[from].docks[dock_from], &b = posts[to].docks[dock_to];
+    const dvec3 out = a.at + a.out * first, in = b.at + b.out * first;
+    // Everybody keeps to his right, and not on the same line: whoever comes back passes on the other side.
+    const dvec3 way = in - out, side = glm::cross(way, dvec3(0, 1, 0)), right = glm::length(side) > 1 ? glm::normalize(side) : dvec3(1, 0, 0);
+    const dvec3 aside = right * chance_in(chance, 45, 130) + dvec3(0, chance_in(chance, -70, 70), 0);
+    std::vector<dvec3> all = {out, out + way * 0.12 + aside, in - way * 0.12 + aside, in};
+    for (size_t i = 1; i <= 2; ++i)
+        for (const Post& p : posts) if (const double away = glm::distance(all[i], p.at); away < 1.15 * p.keeps_away) all[i] = p.at + (away > 1 ? (all[i] - p.at) / away : dvec3(0, 1, 0)) * (1.2 * p.keeps_away);
+    // Whatever stands in the way is passed at some distance: a corner beside it, and then once more, for what stands beside that.
+    for (int round = 0; round < 40; ++round) {
+        bool clear = true;
+        for (size_t i = 1; i < all.size() && clear; ++i)
+            for (const Post& p : posts) {
+                dvec3 nearest;
+                // At its own post a craft begins and ends closer than that: there it just does not go deeper in.
+                const double least = p.keeps_away, need = std::min(least, 0.92 * std::min(glm::distance(all[i - 1], p.at), glm::distance(all[i], p.at)));
+                if (least <= 0 || passes(all[i - 1], all[i], p.at, nearest) >= need) continue;
+                // Halfway round it: between both ends as seen from its middle. So half a turn takes three corners, and never more.
+                dvec3 off = glm::normalize(all[i - 1] - p.at) + glm::normalize(all[i] - p.at);
+                off.y *= 0.3;                      // rather beside it than over it: nobody likes to stand on his nose
+                if (glm::length(off) < 0.1) off = glm::cross(all[i] - all[i - 1], dvec3(0.3, 1, 0.1));
+                all.insert(all.begin() + static_cast<ptrdiff_t>(i), p.at + glm::normalize(off) * (least * 1.22 + 60));
+                clear = false;
+                break;
+            }
+        if (clear) break;
+    }
+    all.insert(all.begin(), a.at), all.push_back(b.at);
+    // Nobody turns on the spot: whoever has to go back flies a loop, level, and before the last corner instead of behind it, so that he comes in straight.
+    for (size_t i = 1; i + 1 < all.size() && all.size() < 60; ++i) {
+        const dvec3 comes = glm::normalize(all[i] - all[i - 1]), goes = glm::normalize(all[i + 1] - all[i]);
+        if (glm::dot(comes, goes) > -0.35) continue;
+        const bool last = i + 2 == all.size();
+        const dvec3 along = last ? -goes : comes, back = last ? -comes : goes;
+        dvec3 beside = back - along * glm::dot(along, back);
+        beside.y = 0;
+        if (glm::length(beside) < 0.25) beside = glm::cross(along, dvec3(0, 1, 0));
+        beside = glm::length(beside) > 1e-3 ? glm::normalize(beside) : dvec3(1, 0, 0);
+        all.insert(all.begin() + static_cast<ptrdiff_t>(last ? i : i + 1), all[i] + beside * (550.0 + 5 * static_cast<double>(length)) + along * 80.0), ++i;
+    }
+    Course c;
+    for (const dvec3& p : all) {
+        if (!c.over.empty() && glm::distance(c.over.back(), p) < 0.5) continue;
+        c.far.push_back(c.over.empty() ? 0 : c.far.back() + glm::distance(c.over.back(), p));
+        c.over.push_back(p);
+    }
+    return c;
+}
+// book-end: course
+
+Life life_begin(std::vector<Post> posts, const Fleet& fleet, uint64_t seed)
+{
+    constexpr double kBefore = 1500;            // seconds that it has been going on when somebody comes: then everybody is somewhere on his way
+    Life life;
+    life.now = life.next_tick = -kBefore;
+    life.posts = std::move(posts), life.chance = seed * 0x9E3779B97F4A7C15ull + 5;
+    // Stores half full, more or less, or everybody would do the same thing first.
+    for (Post& p : life.posts) for (size_t w = 0; w < kWares; ++w) p.has[w] = p.most[w] * chance_in(life.chance, 0.25, 0.75);
+    std::vector<uint32_t> homes;
+    for (uint32_t i = 0; i < life.posts.size(); ++i) if (!life.posts[i].docks.empty() && life.posts[i].kind != Post::Kind::Field) homes.push_back(i);
+    if (homes.empty()) return life;
+    // One after the other, each where a dock is free: there are more craft than docks, since most of them are always under way.
+    std::vector<Trade> all;
+    for (size_t t = 0; t < kTrades; ++t) all.insert(all.end(), fleet[t], static_cast<Trade>(t));
+    for (size_t i = all.size(); i > 1; --i) std::swap(all[i - 1], all[chance_next(life.chance) % i]);
+    for (size_t i = 0; i < all.size(); ++i) {
+        life_until(life, -kBefore + 0.7 * kBefore * static_cast<double>(i) / static_cast<double>(all.size()));
+        uint32_t home = homes[chance_next(life.chance) % homes.size()];
+        const float length = kTradeNumbers[static_cast<size_t>(all[i])].length;
+        for (size_t k = 0; k < homes.size() && !free_dock(life, home, length, life.now, 0); ++k) home = homes[chance_next(life.chance) % homes.size()];
+        comes(life, all[i], owner_of(all[i], life.chance), home);
+    }
+    life_until(life, 0);
+    life.facts = {};
+    return life;
+}
+
+void life_until(Life& life, double seconds)
+{
+    while (true) {
+        // Whatever comes first: somebody has arrived, or the posts work.
+        Craft* first = nullptr;
+        for (Craft& c : life.craft) if (!first || c.arrives < first->arrives || (c.arrives == first->arrives && c.id < first->id)) first = &c;
+        const double next = std::min(first ? first->arrives : 1e300, life.next_tick);
+        if (next > seconds) break;
+        life.now = std::max(life.now, next);
+        if (first && first->arrives <= life.next_tick) ended(life, *first);
+        else posts_work(life), another_comes(life), life.next_tick += kTick;
+    }
+    life.now = std::max(life.now, seconds);
+}
+
+Flown craft_at(const Life& life, const Craft& c, double seconds)
+{
+    const TradeNumbers& n = kTradeNumbers[static_cast<size_t>(c.trade)];
+    // Its back stays up, however steep the way is: it only lifts its nose so far.
+    const auto looks = [](const dvec3& way) {
+        const double level = std::max(std::hypot(way.x, way.z), 1e-6);
+        return glm::quatLookAt(glm::normalize(dvec3(way.x, std::clamp(way.y, -1.6 * level, 1.6 * level), way.z)), dvec3(0, 1, 0));
+    };
+    const bool flies = c.order != Craft::Order::Waits && !c.course.over.empty() && c.leaves < c.arrives;
+    if (!flies || seconds < c.leaves) {
+        const Dock& d = life.posts[flies ? c.from : c.to].docks[flies ? c.dock_from : c.dock_to];
+        // It has come in with its nose ahead and goes out with its nose ahead: in between it turns round, slowly.
+        const double turned = glm::smoothstep(0.15, 0.75, std::clamp((seconds - c.docked) / (0.45 * n.stays), 0.0, 1.0));         // nobody leaves before half of the usual time
+        const glm::dquat in = looks(-d.out);
+        return {d.at, {}, glm::normalize(in * glm::angleAxis(turned * 3.14159265358979, dvec3(0, 1, 0))), 0, true};
+    }
+    const double all = c.course.length();
+    const Gone g = gone(n, all, seconds - c.leaves);
+    // The mean over some metres before and behind it. That shrinks to nothing at both ends, where it has to be exactly at the dock.
+    const double wide = std::min({kTurns * std::min(1.0, 0.68 + static_cast<double>(n.length) / 150), g.metres, all - g.metres});
+    if (wide < 0.5) {
+        const dvec3 way = glm::normalize(place_on(c.course, std::min(all, g.metres + 1)) - place_on(c.course, std::max(0.0, g.metres - 1)));
+        return {place_on(c.course, g.metres), way * g.speed, looks(way), static_cast<float>(g.work), false};
+    }
+    const dvec3 way = (place_on(c.course, g.metres + wide) - place_on(c.course, g.metres - wide)) / (2 * wide);
+    return {mean_of(c.course, g.metres - wide, g.metres + wide), way * g.speed, looks(glm::normalize(way + dvec3(0, 1e-9, 0))), static_cast<float>(g.work), false};
+}
+
+const Craft* craft_find(const Life& life, uint32_t id)
+{
+    const auto found = std::ranges::find(life.craft, id, &Craft::id);
+    return found == life.craft.end() ? nullptr : &*found;
+}
+
+void craft_lost(Life& life, uint32_t id)
+{
+    const auto c = std::ranges::find(life.craft, id, &Craft::id);
+    if (c == life.craft.end()) return;
+    const auto w = static_cast<size_t>(c->ware);
+    if (c->tonnes > 0) {
+        Post& waits = life.posts[c->order == Craft::Order::Fetches ? c->then_to : c->to];
+        waits.coming[w] = std::max(0.0, waits.coming[w] - c->tonnes);
+        if (c->order == Craft::Order::Fetches) life.posts[c->to].has[w] += c->tonnes;     // it had not been fetched yet
+    }
+    life.missing.push_back({c->trade, c->owner, life.now + kAnotherAfter * chance_in(life.chance, 0.7, 1.6)});
+    life.craft.erase(c);
+    ++life.facts.lost;
+}
+
+std::string craft_says(const Life& life, const Craft& c)
+{
+    using Order = Craft::Order;
+    const std::string &from = life.posts[c.from].name, &to = life.posts[c.to].name;
+    switch (c.order) {
+    case Order::Waits: return life.posts[c.to].kind == Post::Kind::Field ? "digging" : std::format("at {}", to);
+    case Order::Carries: return std::format("{:.0f} t {}, {} to {}", c.tonnes, kWareNames[static_cast<size_t>(c.ware)], from, to);
+    case Order::Fetches: return c.tonnes > 0 ? std::format("empty, fetches {} at {}", kWareNames[static_cast<size_t>(c.ware)], to) : std::format("empty, to {}", to);
+    case Order::Digs: return "empty, to the rocks";
+    case Order::Rounds: return std::format("on patrol, towards {}", to);
+    case Order::Brings: return std::format("passengers, {} to {}", from, to);
+    }
+    return {};
+}
