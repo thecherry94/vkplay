@@ -136,7 +136,7 @@ void fights()
 {
     int won = 0, runs = 0;
     double seconds = 0;
-    constexpr int kFights = 40;
+    constexpr int kFights = 100;             // 95 of 100 are won: with 40 of them it happened one time in eight that none was lost
     for (uint64_t seed = 1; seed <= kFights; ++seed) {
         Journey j = journey_begin(seed, g_system, g_tuning, true);
         ambush_new_trip(j);
