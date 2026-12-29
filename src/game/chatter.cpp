@@ -1,5 +1,7 @@
 #include "game/chatter.h"
 
+#include "game/life/talk.h"
+
 #include "game/sim/ways.h"
 
 #include <algorithm>
@@ -91,6 +93,7 @@ std::optional<Said> chatter_hears(Chatter& c, const Journey& j, const std::vecto
     if (c.talks_for <= 0) c.quiet_for = c.talks_for > -seconds ? 0 : c.quiet_for + seconds, c.weight = -1;
     c.looks -= seconds;
 
+    if (std::optional<Said> said = raid_says(c, j)) return c.last = 0, c.asked = 0, c.weight = 3, c.talks_for = chatter_lasts(said->words), c.quiet_for = 0, said;
     // Of all that has just happened the heaviest thing gets a word.
     struct Wish {
         Topic topic = Topic::kCount;
@@ -160,7 +163,13 @@ std::optional<Said> chatter_hears(Chatter& c, const Journey& j, const std::vecto
         else if (attacks(p) && p.has_shot) wants(Topic::Attacks, p.ship);
     }
     if (me && fight_enemies(j.fight) > 0) wants(Topic::Waits, anybody());
-    if (best.topic == Topic::kCount) return {};
+    if (best.topic == Topic::kCount) {
+        // Nobody fights: then one hears those who work here. An answer comes at once, anything else after a while.
+        if (c.talks_for > 0 || fight_enemies(j.fight) > 0 || c.quiet_for < (c.asked ? 0.7 : c.next_talk)) return {};
+        std::optional<Said> said = traffic_says(c, j);
+        if (said) c.weight = 0, c.talks_for = chatter_lasts(said->words), c.quiet_for = 0, c.next_talk = chance_in(c.chance, 14, 34);
+        return said;
+    }
 
     // Each line of a topic once, in any order, before one of them comes again.
     const size_t which = static_cast<size_t>(best.topic), lines = kWords[which].size();

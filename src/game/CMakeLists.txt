@@ -14,6 +14,8 @@ add_library(vkplay_game STATIC
     life/highway.cpp
     life/life.cpp
     life/posts.cpp
+    life/raid.cpp
+    life/talk.cpp
     life/traffic.cpp
     nest.cpp
     pilots/gunner.cpp

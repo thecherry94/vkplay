@@ -126,6 +126,7 @@ private:
     bool bot_ = false, first_person_ = false, show_hud_ = true, fresh_ = true, has_sound_ = false, paused_ = false, again_ = false;
     float loud_ = 0.8f, bursts_ = 0;
     int seed_ = 1, visit_ = 0;
+    float raid_soon_ = 0;               // seconds until raiders fall upon a freighter, if one does not want to wait for them
     size_t tour_ = 0;                   // which corner of the way through the nest comes next
     glm::dquat last_facing_ = {1, 0, 0, 0};
     dvec3 last_place_ = {};             // of the ship; when it is gone the camera stays
@@ -187,7 +188,7 @@ void SpaceScene::begin()
         if (journey_.fixed > 0) journey_.system.places.resize(journey_.fixed);
         Journey fresh = journey_begin(seed, journey_.system, tuning_, false, at);
         journey_.fight = std::move(fresh.fight), journey_.drive = {}, journey_.wingman = fresh.wingman, journey_.here = {};
-        journey_.fixed = fresh.fixed, journey_.signs.clear(), journey_.ambush = {}, journey_.ride = {}, journey_.nest = {}, tour_ = 0, journey_.chance = fresh.chance, journey_.last_station = fresh.last_station, journey_.caught = visits == 3 ? 0.0 : static_cast<double>(caught_);
+        journey_.fixed = fresh.fixed, journey_.signs.clear(), journey_.ambush = {}, journey_.raid = fresh.raid, journey_.carried = {}, journey_.traffic = {}, journey_.ride = {}, journey_.nest = {}, tour_ = 0, journey_.chance = fresh.chance, journey_.last_station = fresh.last_station, journey_.caught = visits == 3 ? 0.0 : static_cast<double>(caught_);
         journey_.drive.goal = at == 0 ? 1 : 0;
         journey_.here = at;                          // so that this one is brought first
         bring_places();
@@ -245,6 +246,7 @@ void SpaceScene::begin()
         ship.facing = glm::quatLookAt(glm::normalize(to - ship.place), dvec3(0, 1, 0));
         ship.speed = dvec3(0);
     }
+    if (raid_soon_ > 0) journey_.raid.next = static_cast<double>(raid_soon_), journey_.caught = std::max(journey_.caught, 0.01);
     before_ = fight_.world;
     const Ship& me = *world_find(fight_.world, fight_.player);
     const dvec3 origin = glm::round(me.place);
@@ -269,6 +271,7 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "begin_at") return begin_at_ = static_cast<int>(std::clamp(value, 0.0f, 100.0f)), true;
     if (name == "approach") return approach_ = on, approach_how_ = static_cast<int>(value), true;
     if (name == "signs") return journey_.only_signs = static_cast<int>(std::clamp(value, 0.0f, 3.0f)), true;
+    if (name == "raid") return raid_soon_ = value, true;
     if (name == "ambush") return caught_ = std::clamp(value, 0.0f, 1.0f), journey_.caught = static_cast<double>(caught_), true;
     if (name == "visit") return visit_ = static_cast<int>(value), true;
     if (name == "bursts") return bursts_ = std::max(value, 0.0f), true;
@@ -522,6 +525,9 @@ void SpaceScene::ambush_says(const FightView& view)
         case AmbushSays::LaneTakes: sound_play(sounds_, "drive_goes", {.own = true}, 0.8f), pull_sound_ = sound_loop(sounds_, "lane", {.own = true}, 0.1f), camera_.shakes = 0.25f; break;
         case AmbushSays::LaneEnds: say(journey_.system.places[journey_.main_goal].name.c_str()), quiet(), sound_play(sounds_, "drive_out", {.own = true}, 0.45f), camera_.shakes = 0.2f; break;
         case AmbushSays::LaneLeft: say("left the lane"), quiet(), sound_play(sounds_, "drive_out", {.own = true}, 0.8f), camera_.shakes = 0.8f; break;
+        case AmbushSays::RaidCalls: say("raiders on a freighter: look for the mark"), says_for_ = 5, sound_play(sounds_, "hunted", {.own = true}, 0.5f); break;
+        case AmbushSays::RaidPatrol: case AmbushSays::RaidLost: break;
+        case AmbushSays::RaidSaved: sound_play(sounds_, "signal", {.own = true}, 0.5f, 1.2f); break;
         case AmbushSays::TubeTakes: sound_play(sounds_, "drive_goes", {.own = true}, 0.5f, 1.25f), pull_sound_ = sound_loop(sounds_, "lane", {.own = true}, 0.3f), camera_.shakes = 0.3f, camera_.wider = 12; break;
         case AmbushSays::TubeLeft: quiet(), sound_play(sounds_, "drive_out", {.own = true}, 0.45f, 1.2f), camera_.shakes = 0.3f; break;
         case AmbushSays::LaneBroken:
@@ -540,6 +546,7 @@ void SpaceScene::tasks(HudFacts& f) const
 {
     const Nest& n = journey_.nest;
     const Ship* me = world_find(fight_.world, fight_.player);
+    if (const Ship* prey = me ? world_find(fight_.world, journey_.raid.ship) : nullptr) f.tasks.push_back({.name = journey_.raid.name, .note = std::format("hull {:.0f} %", 100 * prey->hull), .place = local(prey->place), .metres = glm::distance(prey->place, me->place)});
     if (!me || !fight_.grid.station || !n.there || (n.state != Nest::State::Alarm && n.state != Nest::State::Empty && (visit_ < 12 || visit_ > 21))) return;
     const auto marks = [&](const char* name, const dvec3& at, std::string note) { f.tasks.push_back({.name = name, .note = std::move(note), .place = local(at), .metres = glm::distance(at, me->place)}); };
     if (n.state == Nest::State::Empty) {                        // then there is only what they have taken

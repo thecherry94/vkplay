@@ -41,6 +41,7 @@ struct Fight {
     double outside = 0;                  // seconds that the player has been too far away: a warning while it is above 0
     uint64_t chance = 1;
     ShipInput said;                      // what the player's ship was told in the last step
+    uint32_t prey = 0;                   // somebody who only has his own business, and whom the enemies are after all the same
     bool peace = false;                  // no waves, no end, and nobody is too far away
 };
 

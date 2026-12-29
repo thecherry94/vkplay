@@ -1,5 +1,6 @@
 // The space around a large station, by itself: wares go round, nobody flies through a station, nobody jumps, and what is shot is missing.
 #include "check.h"
+#include "game/chatter.h"
 #include "game/journey.h"
 #include "game/life/life.h"
 #include "game/sim/world.h"
@@ -240,6 +241,45 @@ void highway()
     }
 }
 
+// Raiders fall upon a freighter: how that ends, with a player who only looks on; and what is said about it.
+void raids()
+{
+    Tuning tuning;
+    CHECK(tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", tuning).empty() && hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", tuning.hulls).empty(), "numbers and shapes");
+    int came = 0, saved = 0, lost = 0, alone = 0, open = 0;
+    double lasted = 0;
+    size_t words = 0;
+    for (uint64_t seed = 1; seed <= 12; ++seed) {
+        Journey j = journey_begin(seed, g_system, tuning, false, 0);
+        journey_at(j, 0, place_things(g_system, 0, seed));
+        Ship& me = *world_find(j.fight.world, j.fight.player);
+        me.place = g_system.places[0].place + glm::dvec3(2500, 900, 1200), me.speed = {};
+        j.wingman = 0, std::erase_if(j.fight.world.ships, [&](const Ship& s) { return s.id != j.fight.player; }), j.fight.pilots.clear();
+        j.raid.next = 5;
+        Chatter chatter{.chance = seed, .names = seed};
+        std::vector<Event> events;
+        bool on = false, done = false, patrol = false;
+        for (int step = 0; step < 120 * 150 && !done; ++step) {
+            events.clear();
+            (void)journey_step(j, {}, false, events);
+            if (const auto said = chatter_hears(chatter, j, events, kStep)) {
+                ++words;
+                if (seed < 3) std::printf("    %5.1f  %s: %s\n", step * kStep, said->who.c_str(), said->words.c_str());
+                CHECK(!said->words.empty() && said->words.size() < 90 && !said->who.empty(), "%s", said->words.c_str());
+            }
+            if (j.said == AmbushSays::RaidCalls) on = true, ++came;
+            patrol |= j.said == AmbushSays::RaidPatrol;
+            if (j.said == AmbushSays::RaidSaved) ++saved, done = true, lasted += j.raid.since;
+            if (j.said == AmbushSays::RaidLost) ++lost, alone += !patrol, done = true;
+            if (!world_find(j.fight.world, j.fight.player)) break;
+        }
+        open += on && !done;
+        if (on) { raid_left(j); CHECK(j.raid.state == Raid::State::None && fight_enemies(j.fight) == 0 && j.fight.prey == 0, "whoever leaves leaves all of it"); }
+    }
+    std::printf("raids: %d came, %d freighters saved, %d lost (%d before the patrol was there), %d undecided after 145 s; one that is saved takes %.0f s; %zu things said\n", came, saved, lost, alone, open, lasted / std::max(saved, 1), words);
+    CHECK(came >= 10 && saved >= 2 && lost >= 2 && open <= 3, "it goes the one way or the other");
+}
+
 int main()
 {
     if (const std::string problem = system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
@@ -248,5 +288,6 @@ int main()
     what_is_shot();
     among_them();
     highway();
+    raids();
     return all_checked("life");
 }

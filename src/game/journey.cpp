@@ -150,7 +150,7 @@ Journey journey_begin(uint64_t seed, const System& system, const Tuning& tuning,
 {
     Journey j;
     j.system = system;
-    j.fixed = system.places.size(), j.last_station = system.places[at].raiders ? 0 : at, j.chance = seed * 0x9E3779B97F4A7C15ull + 11;
+    j.fixed = system.places.size(), j.raid.next = 90 + static_cast<double>(seed % 80), j.last_station = system.places[at].raiders ? 0 : at, j.chance = seed * 0x9E3779B97F4A7C15ull + 11;
     const Place& p = system.places[at];
     // Outside, a little above, and looking at it.
     const glm::dvec3 out = p.shape ? p.looks : glm::normalize(kStationLooks), from = p.place + out * 3200.0 + glm::dvec3(0, 350, 0);
@@ -279,7 +279,8 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
             const bool waits = sign != j.signs.end() && sign->state == Sign::State::Far && glm::distance(p.place, me->place) < 1.1 * glm::distance(j.system.places[j.main_goal].place, me->place);
             p.gone |= j.here != i && j.drive.goal != i && !waits;
         }
-        ambush_new_trip(j), signs_new_trip(j);
+        raid_left(j), ambush_new_trip(j), signs_new_trip(j);
+        me = world_find(world, j.fight.player);
     }
     if (j.drive.goal && *j.drive.goal < j.fixed) j.main_goal = *j.drive.goal;
     else if (says == DriveSays::Arrives) j.drive.goal = j.main_goal;
@@ -304,6 +305,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     if (j.said == AmbushSays::Nothing) j.said = ambush_in_fight(j, events);
     if (j.said == AmbushSays::Nothing) j.said = signs_step(j, events);
     if (j.said == AmbushSays::Nothing) j.said = nest_step(j, events);
+    if (j.said == AmbushSays::Nothing) raid_step(j, events);
     for (size_t i = so_far; i < events.size(); ++i)
         if (events[i].ship == j.fight.player && (events[i].what == Event::What::HitShield || events[i].what == Event::What::HitHull)) drive_hit(j.drive);
     me = world_find(world, j.fight.player);
@@ -318,12 +320,13 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     }
     if (!world_find(world, j.wingman)) j.wingman = 0;
     // Into the highway, from anywhere.
-    if (me && j.drive.state == Drive::State::Off && j.traffic.life && j.here == j.traffic.place && j.ambush.state == Ambush::State::None && tube_enters(j.carried, j.traffic.life->highway, j.system.places[j.traffic.place].place, *me)) j.said = AmbushSays::TubeTakes;
+    if (me && j.drive.state == Drive::State::Off && j.traffic.life && j.here == j.traffic.place && j.ambush.state == Ambush::State::None && tube_enters(j.carried, j.traffic.life->highway, j.system.places[j.traffic.place].place, *me)) raid_left(j), me = world_find(world, j.fight.player), j.said = AmbushSays::TubeTakes;
     // Into the first ring of a lane.
     if (me && j.drive.state != Drive::State::On && tumble_answers(j.ambush.tumble) >= 1)
         if (const auto track = lane_entered(j.system, before, me->place)) {
             const bool may_break = j.caught > 0 && !j.broken_last && (j.caught >= 1 || chance_share(j.chance) < 0.4);
-            ambush_new_trip(j), j.ambush.caught_at = 1e9;
+            raid_left(j), ambush_new_trip(j), j.ambush.caught_at = 1e9;
+            me = world_find(world, j.fight.player);
             const std::optional<size_t> goal = track->to;
             j.drive = {}, j.drive.goal = goal, j.main_goal = track->to;
             j.ride = ride_begin(*track, *me);

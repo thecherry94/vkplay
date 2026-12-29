@@ -170,7 +170,7 @@ freighter.turning 1
 freighter.rolling 1
 freighter.mass 1000
 freighter.shield 200
-freighter.hull 900
+freighter.hull 1200
 freighter.shield_back 0.02
 freighter.laser 0
 freighter.gun 0
@@ -187,7 +187,7 @@ tanker.turning 1
 tanker.rolling 1
 tanker.mass 1000
 tanker.shield 120
-tanker.hull 420
+tanker.hull 620
 tanker.shield_back 0.02
 tanker.laser 0
 tanker.gun 0

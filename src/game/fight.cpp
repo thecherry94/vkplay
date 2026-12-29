@@ -175,12 +175,12 @@ void wave_comes(Fight& fight, std::vector<Event>& events)
 }
 // book-end: wave
 
-const Ship* nearest_enemy(const World& world, const Ship& me, bool leads)       // leads: he decides what is worth the way; whoever flies beside him stays with him
+const Ship* nearest_enemy(const World& world, const Ship& me, bool leads, uint32_t prey)       // leads: he decides what is worth the way; whoever flies beside him stays with him
 {
     const Ship* nearest = nullptr;
     double least = 1e300;
     for (const Ship& other : world.ships) {
-        if (other.side == me.side || other.side == kNobodys) continue;
+        if (other.side == me.side || (other.side == kNobodys && (other.id != prey || me.side != kTheirs))) continue;
         // Whoever is in front counts as closer. What cannot fly has time, and nobody goes far for it.
         const glm::dvec3 off = other.place - me.place;
         const double distance = glm::length(off), cost = distance * (1.5 - 0.5 * glm::dot(off / std::max(distance, 1.0), nose_of(me))) * (flies(other.kind) ? 1 : other.kind == ShipKind::Dish && leads ? 0.7 : 2.5);
@@ -214,6 +214,12 @@ void turns_are_given(Fight& fight)
         const Ship* me = world_find(fight.world, p->ship);
         if (!me || !flies(me->kind)) continue;
         if (me->side == kTheirs) {
+            // Raiders who have come for a freighter: two of them stay with it, and whoever else wants something from them has to come close.
+            const Ship* prey = fight.prey ? world_find(fight.world, fight.prey) : nullptr;
+            if (prey && (attackers_of(prey->id) < 2 || !player || glm::distance(world_find(fight.world, player)->place, me->place) > 1800)) {
+                attack(*p, prey->id, Pilot::Aim::Attack);
+                continue;
+            }
             const bool too_wide = me->kind == ShipKind::Heavy && player && fight.grid.station && way_inside(*fight.grid.station, world_find(fight.world, player)->place);       // for where he is
             if (player && !too_wide && attackers_of(player) < static_cast<int>(fight.tuning.fight.attackers)) {
                 attack(*p, player, Pilot::Aim::Attack);
@@ -223,7 +229,7 @@ void turns_are_given(Fight& fight)
             const Ship* other = nullptr;
             double least = 1e300;
             for (const Ship& s : fight.world.ships)
-                if (s.side != kTheirs && s.id != fight.player && attackers_of(s.id) < 2)
+                if (s.side != kTheirs && s.side != kNobodys && s.id != fight.player && attackers_of(s.id) < 2)
                     if (const double distance = glm::length(s.place - me->place); distance < least) least = distance, other = &s;
             if (other) attack(*p, other->id, Pilot::Aim::Attack);
             else p->whom = player;
@@ -234,7 +240,7 @@ void turns_are_given(Fight& fight)
             if (me->id != fight.player)
                 for (const Pilot& e : fight.pilots)
                     if (attacks(e) && e.whom == fight.player && attackers_of(e.ship) == 0 && world_find(fight.world, e.ship)) enemy = world_find(fight.world, e.ship), aim = Pilot::Aim::Help;
-            if (!enemy) enemy = nearest_enemy(fight.world, *me, me->id == fight.player);
+            if (!enemy) enemy = nearest_enemy(fight.world, *me, me->id == fight.player, fight.prey);
             if (enemy) attack(*p, enemy->id, aim);
             else if (me->id != fight.player) p->whom = player;
         }

@@ -4,6 +4,7 @@
 
 #include "game/ambush.h"
 #include "game/fight.h"
+#include "game/life/raid.h"
 #include "game/life/traffic.h"
 #include "game/nest.h"
 #include "game/signs.h"
@@ -24,6 +25,7 @@ struct Journey {
     Ride ride;                          // in a lane
     Nest nest;                          // of raiders, where one is
     Carried carried;                    // by the highway around the large station
+    Raid raid;                          // on one of them
     Traffic traffic;                    // of everybody else, around the large station
     bool broken_last = false;           // the last lane was broken: the next one is not
     double caught = 0.33;               // on how many trips; 1: on each

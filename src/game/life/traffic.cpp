@@ -28,7 +28,7 @@ void traffic_step(Journey& j)
         const Flown f = craft_at(*t.life, c, now);
         const double away = glm::distance(f.at, own);
         const bool hidden = f.carried || (f.docked && t.life->posts[c.leaves < c.arrives && c.order != Craft::Order::Waits ? c.from : c.to].kind == Post::Kind::Gate);
-        if (hidden || away > (near == t.near.end() ? kRealWithin : 1.15 * kRealWithin)) {
+        if (hidden || away > (c.id == j.raid.craft ? 12000 : near == t.near.end() ? kRealWithin : 1.15 * kRealWithin)) {
             if (near != t.near.end()) gone.push_back(near->second), t.near.erase(near);
             continue;
         }
