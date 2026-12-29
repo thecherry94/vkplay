@@ -179,6 +179,16 @@ void hud_desk(const HudFacts& f, Pen& whole)
         pen.text((a + b) * 0.5f, 0.0255f, chosen ? IM_COL32(255, 255, 255, 255) : lit ? kPlain : kLabel, capitals(d.pages[i]));
     }
 
+    // Over it what he has just been paid. It stays until he leaves: once it was gone after seven seconds, behind this screen, and Philipp had to ask whether he had got his money.
+    if (!f.paid.empty()) {
+        const glm::vec2 a = p.at(0, -0.076f), b = p.at(p.kWide, -0.012f);
+        const float middle = (a.y + b.y) * 0.5f;
+        pen.panel(a, b, 1, 0.020f), pen.line({a.x, b.y}, b, kGood, 2.4f);
+        const float x = p.at(0.040f, 0).x;
+        pen.text({x, middle}, 0.0300f, kGood, "PAID", 0, UiFace::Bold), pen.text({x + pen.unit(0.085f), middle}, 0.0400f, kPlain, f.paid, 0, UiFace::Bold);
+        pen.text({p.at(p.kTextTo, 0).x, middle}, 0.0265f, kCyan, f.paid_for, 1);
+    }
+
     // On the left what there is.
     const int first = p.first(d), rows = static_cast<int>(d.rows.size());
     for (int i = first; i < std::min(rows, first + p.kShown); ++i) {

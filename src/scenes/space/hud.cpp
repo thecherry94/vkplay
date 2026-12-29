@@ -473,7 +473,7 @@ void purse(const HudFacts& f, Pen& pen)
         const glm::vec2 a = {x - wide, pen.unit(0.040f)};
         pen.shade(a, a + glm::vec2(wide, pen.unit(0.010f + 0.046f * static_cast<float>(f.jobs.size()))));
         float y = a.y + pen.unit(0.018f);
-        for (const auto& [name, note] : f.jobs) pen.text({x - pen.unit(0.012f), y}, 0.0215f, kPlain, name, 1), pen.text({x - pen.unit(0.012f), y + pen.unit(0.0215f)}, 0.0185f, kSoft, note, 1, UiFace::Medium), y += pen.unit(0.046f);
+        for (const auto& [name, note] : f.jobs) pen.text({x - pen.unit(0.012f), y}, 0.0215f, kPlain, name, 1), pen.text({x - pen.unit(0.012f), y + pen.unit(0.0215f)}, 0.0185f, note.starts_with("DONE") ? kGood : kSoft, note, 1, UiFace::Medium), y += pen.unit(0.046f);
     }
     float y = pen.unit(0.205f);
     for (const auto& [words, good] : f.tidings) pen.banner({pen.size.x * 0.5f, y}, 0.0265f, good ? kGood : kWarn, words), y += pen.unit(0.036f);

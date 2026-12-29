@@ -164,6 +164,7 @@ private:
     int dock_ = 0, desk_page_ = -1;
     int contact_ = 0;                   // for looking at it: 1 hails whoever is there, 2 scans him
     int capital_ = 0;                   // 1: a corvette with two raiders comes for the player, 2: one without a pilot stands before him, to be looked at; 3: and it breaks up
+    bool owed_ = false;                 // for looking at it: he has done what he was asked for, and nobody has paid him yet
     float raid_soon_ = 0;               // seconds until raiders fall upon a freighter, if one does not want to wait for them
     size_t tour_ = 0;                   // which corner of the way through the nest comes next
     glm::dquat last_facing_ = {1, 0, 0, 0};
@@ -372,6 +373,7 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "contact") return contact_ = static_cast<int>(value), true;
     if (name == "standing") return journey_.contact.standing[Owner::Watch] = std::clamp(static_cast<double>(value), -100.0, 100.0), true;       // of the Watch; at @N, since a round begins with less anger
     if (name == "capital") return capital_ = static_cast<int>(value), true;
+    if (name == "owed") return owed_ = value > 0, true;
     if (name == "raid") return raid_soon_ = value, true;
     if (name == "ambush") return caught_ = std::clamp(value, 0.0f, 1.0f), journey_.caught = static_cast<double>(caught_), true;
     if (name == "visit") return visit_ = static_cast<int>(value), true;
@@ -897,6 +899,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         hand.hails |= controls.pressed.test('H') || (contact_ == 1 && target_ && std::exchange(contact_, 0));
         for (int i = 1; i <= 4; ++i) if (controls.pressed.test(static_cast<size_t>('0' + i))) hand.answer = i;
         if (desk_page_ >= 0 && journey_.docking.state == Docking::State::Docked && journey_.docking.since > 1) journey_.desk_hand = {.page = desk_page_ % 10, .row = 0, .does = desk_page_ > 9 ? 2 : 0}, desk_page_ = -1;          // 12: and Enter is pressed there
+        if (owed_ && journey_.traffic.life) owed_ = false, journey_.purse.jobs.push_back({.kind = Job::Kind::Corvette, .pay = 9000, .until = journey_.traffic.life->now + 5000, .done = 1, .who = "Rook Control", .text = "The raiders' corvette"});
         if (dock_ > 0 && fight_.world.step > 30 && fight_.world.step % 40 < 3) {       // for looking at it, without a hand
             const Docking::State s = journey_.docking.state;
             if (s == Docking::State::None && journey_.contact.choices.empty()) hand.post = 0, target_ = hand.target = 0, hand.hails = true;
@@ -1154,6 +1157,10 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
         if (journey_.drive.state == Drive::State::On && journey_.drive.limit < 1e5) f.limit = static_cast<float>(journey_.drive.limit);
         for (const Job& job : p.jobs) {
             if (!life) break;
+            if (job.done >= std::max(job.count, 1)) {
+                f.jobs.push_back({job.text, std::format("DONE   dock anywhere: {} credits", thousands(job.pay))});
+                continue;
+            }
             std::string how = job.count > 0 ? std::format("{} of {} shot down, ", job.done, job.count) : "";
             if (job.kind != Job::Kind::Raiders && job.kind != Job::Kind::Nest && job.kind != Job::Kind::Corvette) how += how_far(glm::distance(station_at_place(job.to), last_place_)) + ", ";
             f.jobs.push_back({job.text, std::format("{}{} left, {} credits", how, minutes(job.until - life->now), thousands(job.pay))});
@@ -1161,6 +1168,9 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
         for (const Purse::News& n : p.news) f.tidings.push_back({n.text, n.good});
         if (journey_.docking.state == Docking::State::Docked) {
             const DeskSeen seen = desk_seen(journey_);
+            double all = 0;
+            for (const Purse::Paid& paid : p.paid) all += paid.credits, f.paid_for += (f.paid_for.empty() ? "" : ", ") + paid.text;
+            if (all > 0) f.paid = std::format("{} credits", thousands(all));
             f.desk.on = true, f.desk.title = seen.title, f.desk.sub = seen.sub, f.desk.says = journey_.desk.says, f.desk.good = journey_.desk.good, f.desk.page = static_cast<int>(journey_.desk.page), f.desk.row = journey_.desk.row;
             f.desk.pages.assign(std::begin(kPages), std::end(kPages));
             for (const DeskRow& row : seen.rows) f.desk.rows.push_back({.title = row.about.title, .sub = row.sub, .value = row.value, .icon = row.about.icon, .his = row.his, .kind = row.about.kind, .by = row.about.by, .text = row.about.text, .facts = row.about.facts, .less = row.less, .more = row.more});

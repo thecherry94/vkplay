@@ -23,6 +23,7 @@ struct Saved {
     int holds = 0, racks = 0, coils = 0, tanks = 0, jets = 0;
     Powers power = {kPowerEven, kPowerEven, kPowerEven};        // of his ship
     double fuel = 1e9;                  // tonnes; more than fits: his tank is full, as it is for whoever comes from a time before there was any
+    double corvette = 0;                // seconds until there is a price on another corvette
     Goods hold = {};
     Standing standing;
     size_t place = 0;

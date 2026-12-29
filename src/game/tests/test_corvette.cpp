@@ -2,6 +2,7 @@
 #include "check.h"
 #include "game/fight.h"
 #include "game/journey.h"
+#include "game/save.h"
 #include "game/pilots/captain.h"
 #include "game/pilots/gunner.h"
 #include "game/sim/flight.h"
@@ -164,6 +165,16 @@ void the_job()
     const double had = j.purse.credits;
     purse_lands(j, 0);
     CHECK(j.purse.credits == had + wanted.pay, "and paid");
+    CHECK(j.purse.paid.size() == 1 && j.purse.paid[0].credits == wanted.pay, "and he can read it as long as he is there");
+    const auto offered = [&] {
+        for (uint32_t i = 0; i < j.traffic.life->posts.size(); ++i) for (const Job& job : jobs_at(j, i)) if (job.kind == Job::Kind::Corvette) return true;
+        return false;
+    };
+    CHECK(!offered(), "not the same one again at once");
+    Saved s;
+    CHECK(save_read(save_text(save_of(j)), s).empty() && s.corvette > kCorvetteRests - 60, "nor after a night: %.0f s", s.corvette);
+    j.purse.corvette_from = j.traffic.life->now;
+    CHECK(offered(), "but one day");
     (void)journey_step(j, {}, false, events);
     CHECK(std::ranges::none_of(j.signs, [](const Sign& s) { return s.kind == Sign::Kind::Corvette && s.state != Sign::State::Done; }), "there is no second one");
 }

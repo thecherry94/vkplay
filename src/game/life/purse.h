@@ -31,11 +31,15 @@ struct Purse {
         double at;
     };
     std::vector<News> news;             // for the eyes
+    struct Paid { std::string text; double credits; };
+    std::vector<Paid> paid;             // when he landed here: it stands over the station's screen until he leaves
+    double corvette_from = 0;           // seconds of Life: before that nobody has seen another one
     double watched = 0;                 // seconds that a patrol has been looking at him
 };
 double hold_room(const Purse& purse);       // tonnes in all
 double hold_used(const Purse& purse);       // with what he carries for others
 constexpr size_t kMostJobs = 4;
+constexpr double kCorvetteRests = 2700;     // seconds after one has been shot down until there is a price on the next
 
 // Fuel is for his own drive; the highway and the lanes cost nothing. Whoever has none left still gets everywhere, slowly.
 double tank_room(const Purse& purse);       // tonnes

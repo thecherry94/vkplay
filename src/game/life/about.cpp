@@ -116,19 +116,19 @@ About job_about(const Journey& j, const Job& job, bool his)
         a.kind = "BOUNTY", a.icon = 'r', a.by = "The Aster Watch";
         const auto& r = j.contact.last_raid;
         a.text = life.now - r.at < 3600 && !r.name.empty() ? std::format("Raiders fell upon {} {} ago, and {}. ", r.name, minutes(life.now - r.at), r.lost ? "nobody came home" : "it came through with holes in it") : std::string("Raiders have been seen around the freight routes again. ");
-        a.text += std::format("The Watch pays for {} of them, wherever you meet them. It counts only those that you shoot down yourself. When freighters call for help, a mark leads you there. The money lies at every station.", job.count);
-        fact("Shot down", std::format("{} of {}", job.done, job.count)), fact("Paid at", "any station"), fact("Danger", "medium"), fact("Standing", "Aster Watch +5");
+        a.text += std::format("The Watch pays for {} of them, wherever you meet them. It counts only those that you shoot down yourself. When freighters call for help, a mark leads you there. The money is paid by itself when you dock, at any station.", job.count);
+        fact("Shot down", std::format("{} of {}", job.done, job.count)), fact("Paid", "when you dock, anywhere"), fact("Danger", "medium"), fact("Standing", "Aster Watch +5");
         break;
     }
     case Job::Kind::Nest:
         a.kind = "BOUNTY", a.icon = 'n', a.by = "The Aster Watch";
         a.text = std::format("This is where they come from: a rock full of caves, far from here. {} There are turrets at the mouths and pilots inside. Their generator feeds the turrets, and their dish calls for help: break both first and the rest is easier. The job is done when nobody is left there who can fly.", job.done ? "It is done, and your money is waiting." : "The Watch has too few ships to go there itself.");
-        fact("Where", job.text.substr(job.text.rfind(' ') + 1)), fact("Paid at", "any station"), fact("Danger", "high"), fact("Standing", "Aster Watch +15");
+        fact("Where", job.text.substr(job.text.rfind(' ') + 1)), fact("Paid", "when you dock, anywhere"), fact("Danger", "high"), fact("Standing", "Aster Watch +15");
         break;
     case Job::Kind::Corvette:
         a.kind = "BOUNTY", a.icon = 'n', a.by = "The Aster Watch";
         a.text = "A warship of 150 metres, taken from a yard that no longer exists. Six turrets, two shield generators, and raiders who fly with it. Its shield covers the turrets; once that is down, shoot them off one by one, or go for its engines from behind. Your drive shows where it is. Two of ours will join you when the shooting starts.";
-        fact("Where", "marked for your drive"), fact("Paid at", "any station"), fact("Danger", "very high"), fact("Standing", "Aster Watch +15");
+        fact("Where", "marked for your drive"), fact("Paid", "when you dock, anywhere"), fact("Danger", "very high"), fact("Standing", "Aster Watch +15");
         break;
     case Job::Kind::Smuggle:
         a.kind = "NO PAPERS", a.icon = 's', a.by = job.who;

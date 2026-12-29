@@ -65,6 +65,7 @@ std::string line_read(std::string_view line, Saved& s)
         return s.power = p, "";
     }
     if (what == "fuel") return number(word(line), 0, 1e9, s.fuel) ? "" : wrong();
+    if (what == "corvette") return number(word(line), 0, 1e5, s.corvette) ? "" : wrong();
     if (what == "hold") {
         Ware w;
         if (!ware(word(line), w) || !number(word(line), 0, 1000, v)) return wrong();
@@ -125,9 +126,11 @@ Saved save_of(const Journey& j)
     if (!j.traffic.life) {                      // he has not been there in this evening: what he knew of it still holds
         if (j.waits) s.stores = j.waits->stores;
         if (j.waits && !lost) s.jobs = j.waits->jobs;
+        if (j.waits) s.corvette = j.waits->corvette;
         return s;
     }
     const Life& life = *j.traffic.life;
+    s.corvette = std::max(0.0, purse.corvette_from - life.now);
     if (!lost && j.docking.state == Docking::State::Docked) s.berth = life.posts[j.docking.post].name;
     for (const Post& p : life.posts) for (size_t w = 0; w < kWares; ++w) if (p.most[w] > 0) s.stores.push_back({p.name, static_cast<Ware>(w), p.has[w]});
     for (const Job& job : purse.jobs) s.jobs.push_back({job, life.posts[job.from].name, life.posts[job.to].name, std::max(0.0, job.until - life.now)});
@@ -140,6 +143,7 @@ std::string save_text(const Saved& s)
     out += std::format("credits {:.2f}\nholds {}\nracks {}\ncoils {}\ntanks {}\njets {}\npower {} {} {}\nfuel {:.3f}\nstanding", s.credits, s.holds, s.racks, s.coils, s.tanks, s.jets, s.power[0], s.power[1], s.power[2], s.fuel);
     for (const double x : s.standing.of) out += std::format(" {:.2f}", x);
     out += std::format("\nat {} {}\n", s.place, s.berth);
+    if (s.corvette > 0) out += std::format("corvette {:.0f}\n", s.corvette);
     for (size_t w = 0; w < kWares; ++w) if (s.hold[w] > 0) out += std::format("hold {} {:.3f}\n", kWareNames[w], s.hold[w]);
     for (const Saved::Promise& p : s.jobs)
         out += std::format("job {} {} {} {} {:.3f} {:.0f} {:.0f} {} {} | {} | {} | {}\n", kJobs[static_cast<size_t>(p.job.kind)], p.from, p.to, kWareNames[static_cast<size_t>(p.job.ware)], p.job.tonnes, p.job.pay, p.left, p.job.count, p.job.done, clean(p.job.who), clean(p.job.text), clean(p.job.why));
@@ -194,6 +198,7 @@ void save_stations(const Saved& s, Journey& j)
     const auto post = [&](const std::string& name) { return std::ranges::find(life.posts, name, &Post::name); };
     for (const Saved::Store& st : s.stores)
         if (const auto p = post(st.post); p != life.posts.end()) p->has[static_cast<size_t>(st.ware)] = std::min(st.tonnes, p->most[static_cast<size_t>(st.ware)]);
+    j.purse.corvette_from = life.now + s.corvette;
     for (const Saved::Promise& p : s.jobs) {
         const auto from = post(p.from), to = post(p.to);
         if (from == life.posts.end() || to == life.posts.end()) continue;       // that station is no more

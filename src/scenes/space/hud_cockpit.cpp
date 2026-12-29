@@ -208,7 +208,7 @@ void side_screens(const HudFacts& f, Pen& outer)
     float y = 0.31f;
     for (const auto& [name, note] : f.jobs) {
         if (y > 0.85f) break;
-        s.pen.text(s.at(0.06f, y), 0.088f, kPlain, name, 0), s.pen.text(s.at(0.06f, y + 0.105f), 0.076f, kSoft, note, 0, UiFace::Medium), y += 0.245f;
+        s.pen.text(s.at(0.06f, y), 0.088f, kPlain, name, 0), s.pen.text(s.at(0.06f, y + 0.105f), 0.076f, note.starts_with("DONE") ? kGood : kSoft, note, 0, UiFace::Medium), y += 0.245f;
     }
 }
 

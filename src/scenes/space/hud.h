@@ -178,7 +178,8 @@ struct HudFacts {
     std::string purse, hold;                // "1,240 credits", "3 / 12 t"
     float fuel = 1;                         // share of the tank
     float limit = 0;                        // m/s that are allowed here, while the drive runs; 0: as much as it can
-    std::vector<std::pair<std::string, std::string>> jobs;      // what he has promised, and how it stands
+    std::vector<std::pair<std::string, std::string>> jobs;      // what he has promised, and how it stands; a note that begins with DONE: only the money is missing
+    std::string paid, paid_for;                             // while he is docked: what has been paid when he landed, and for what
     std::vector<std::pair<std::string, bool>> tidings;      // and what has come of it; good or not
     float scan = 0;                         // 0 to 1: how far one has looked into the target's hold
     bool may_scan = false, may_hail = false;        // the keys for it are worth telling
