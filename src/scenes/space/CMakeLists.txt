@@ -39,6 +39,14 @@ vkplay_run_test(space_gpu_contact CODE 0 WITHOUT "could not come" ARGS --scene s
 vkplay_run_test(space_gpu_dock CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set ambush=0 --set visit=38 --set seed=2 --set dock=2 --size 640x360 --set upscaler=1 --frames 1100 --screenshot ${TEST_OUT}/space_dock.png)
 # In a berth: the pages of a station.
 vkplay_run_test(space_gpu_desk CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set ambush=0 --set visit=38 --set seed=2 --set dock=2 --set page=1 --size 640x360 --set upscaler=1 --frames 1300 --screenshot ${TEST_OUT}/space_desk.png)
+# A pilot who is taken in at Kestrel, and goes on there in another run.
+set(space_saves ${CMAKE_SOURCE_DIR}/saves)
+add_test(NAME space_gpu_save_none COMMAND ${CMAKE_COMMAND} -E rm -f ${space_saves}/test.txt ${space_saves}/test.txt.before)
+vkplay_run_test(space_gpu_save_first CODE 0 REGEX "a new pilot" ARGS --scene space --set save=2 --set ambush=0 --set seed=2 --set dock=2 --size 640x360 --set upscaler=1 --frames 3600 --screenshot ${TEST_OUT}/space_save_first.png)
+vkplay_run_test(space_gpu_save_again CODE 0 REGEX "in a berth at Kestrel" ARGS --scene space --set save=2 --set ambush=0 --set seed=7 --size 640x360 --set upscaler=1 --frames 60 --screenshot ${TEST_OUT}/space_save_again.png)
+set_tests_properties(space_gpu_save_none PROPERTIES FIXTURES_SETUP space_no_pilot)
+set_tests_properties(space_gpu_save_first PROPERTIES FIXTURES_REQUIRED space_no_pilot FIXTURES_SETUP space_pilot TIMEOUT 300)
+set_tests_properties(space_gpu_save_again PROPERTIES FIXTURES_REQUIRED space_pilot TIMEOUT 300)
 # Twice the same fight is the same picture: nothing depends on how long a frame took.
 foreach(name one two)
     vkplay_run_test(space_gpu_${name} CODE 0 ARGS --scene space --set arena=1 --set bot=1 --size 640x360 --set upscaler=1 --frames 400 --screenshot ${TEST_OUT}/space_${name}.png)

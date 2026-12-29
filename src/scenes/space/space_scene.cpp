@@ -58,6 +58,7 @@ public:
     void ui() override;
     void destroy(Gpu& gpu) override
     {
+        keeps(0, true);
         sound_close(sounds_);
         stage_->destroy(gpu);
     }
@@ -68,6 +69,12 @@ public:
 private:
     void begin();
     void choose_target(const Controls& controls, const Ship* me);
+    void keeps(float passed, bool now);
+    std::optional<Saved> saved_;        // from another evening
+    std::filesystem::path save_file_;   // empty: nothing is kept
+    std::array<double, 6> kept_ = {};
+    float keep_in_ = 5;
+    int saving_ = -1;
     void things_come_and_go();
     void sky(const SceneView& view);
     void drive_says(DriveSays says);
@@ -175,6 +182,16 @@ bool SpaceScene::create(Gpu& gpu, const SceneInit& init)
     SceneInit own = init;
     if (own.model.empty()) own.model = shapes;
     if (!stage_->create(gpu, own)) return false;
+    // A window goes on where he stopped; whatever takes pictures or measures begins anew, unless it asks for a pilot of its own.
+    if (init.interactive && saving_ < 0) saving_ = 1;
+    if (saving_ > 0 && !arena_ && visit_ == 0) {
+        save_file_ = init.assets.parent_path() / "saves" / (saving_ == 2 ? "test.txt" : "pilot.txt");
+        Saved read;
+        std::string says;
+        if (save_load(save_file_, read, says)) saved_ = std::move(read), log_info("goes on: {:.0f} credits, {}, from '{}'", saved_->credits, saved_->berth.empty() ? "out there" : "in a berth at " + saved_->berth, path_text(save_file_));
+        else log_info("a new pilot, who will be kept in '{}'", path_text(save_file_));
+        if (!says.empty()) log_warn("{}", says);
+    }
     has_sound_ = loud_ > 0 && sound_open(sounds_, init.assets / "sounds", init.interactive);
     return true;
 }
@@ -193,7 +210,7 @@ void SpaceScene::begin()
         fight_ = fight_begin(seed, tuning_, bot_, system.places[0].place - kStation);
     } else {
         // Whoever is lost begins again where he was last.
-        const size_t at = std::min(visits > 0 || around ? visits : rounds_ > 1 && fight_.state == Fight::State::Lost ? journey_.last_station : static_cast<size_t>(begin_at_), journey_.system.places.size() - 1);
+        const size_t at = std::min(visits > 0 || around ? visits : rounds_ > 1 && fight_.state == Fight::State::Lost ? journey_.last_station : rounds_ == 1 && saved_ && begin_at_ == 0 ? saved_->place : static_cast<size_t>(begin_at_), journey_.system.places.size() - 1);
         if (journey_.fixed > 0) journey_.system.places.resize(journey_.fixed);
         if (rounds_ > 1 && fight_.state == Fight::State::Lost) purse_lost(journey_.purse);
         Journey fresh = journey_begin(seed, journey_.system, tuning_, false, at);
@@ -202,6 +219,7 @@ void SpaceScene::begin()
         journey_.drive.goal = at == 0 ? 1 : 0;
         journey_.here = at;                          // so that this one is brought first
         bring_places();
+        if (rounds_ == 1 && saved_) save_continues(*saved_, journey_);
         if (is_here(at)) journey_at(journey_, at, place_things(journey_.system, at, seed));
         else journey_.here = {}, journey_.fight.grid = {};       // its berth is just being left: a few pictures later
     }
@@ -275,6 +293,17 @@ void SpaceScene::begin()
         ship.speed = dvec3(0);
     }
     if (raid_soon_ > 0) journey_.raid.next = static_cast<double>(raid_soon_), journey_.caught = std::max(journey_.caught, 0.01);
+    if (rounds_ == 1 && saved_ && journey_.traffic.life && !saved_->berth.empty()) {
+        // In the berth where he fell asleep.
+        const std::vector<Post>& posts = journey_.traffic.life->posts;
+        if (const auto post = std::ranges::find(posts, saved_->berth, &Post::name); post != posts.end() && post->keeps_away > 0 && docking_asks(journey_, static_cast<uint32_t>(post - posts.begin())).empty()) {
+            Docking& d = journey_.docking;
+            d.state = Docking::State::Docked, d.since = 60;
+            Ship& ship = *world_find(fight_.world, fight_.player);
+            ship.place = journey_.system.places[journey_.traffic.place].place + d.way.back(), ship.facing = glm::quatLookAt(d.out, std::abs(d.out.y) < 0.98 ? dvec3(0, 1, 0) : dvec3(1, 0, 0)), ship.speed = {}, ship.throttle = 0;
+        }
+    }
+    saved_.reset();
     before_ = fight_.world;
     const Ship& me = *world_find(fight_.world, fight_.player);
     const dvec3 origin = glm::round(me.place);
@@ -299,6 +328,7 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "begin_at") return begin_at_ = static_cast<int>(std::clamp(value, 0.0f, 100.0f)), true;
     if (name == "approach") return approach_ = on, approach_how_ = static_cast<int>(value), true;
     if (name == "signs") return journey_.only_signs = static_cast<int>(std::clamp(value, 0.0f, 3.0f)), true;
+    if (name == "save") return saving_ = static_cast<int>(value), true;                 // 0: nothing is read or kept, 2: a pilot for tests
     if (name == "page") return desk_page_ = static_cast<int>(value), true;             // of a station's screen, for looking at it
     if (name == "dock") return dock_ = static_cast<int>(value), true;                 // 1: asks for a berth at Kestrel, 2: and is taken in
     if (name == "contact") return contact_ = static_cast<int>(value), true;
@@ -324,8 +354,27 @@ void SpaceScene::ui()
     if (ImGui::IsItemDeactivatedAfterEdit()) begin();
     ImGui::SliderFloat("volume", &loud_, 0, 1, "%.2f");
     if (ImGui::Button("another round")) begin();
+    if (!save_file_.empty() && ImGui::Button("a new pilot")) {          // the old one stays beside it
+        std::error_code error;
+        std::filesystem::path old = save_file_;
+        old += ".retired";
+        std::filesystem::rename(save_file_, old, error);
+        journey_.purse = {}, journey_.contact = {}, journey_.waits.reset(), begin();
+    }
     ImGui::TextUnformatted("numbers: assets/game/tuning.txt, read again when saved");
     stage_->ui();
+}
+
+// Whenever something has changed that he would not like to do again, and once a minute.
+void SpaceScene::keeps(float passed, bool now)
+{
+    if (save_file_.empty() || rounds_ == 0) return;
+    const Purse& p = journey_.purse;
+    const std::array<double, 6> is = {p.credits, static_cast<double>(p.jobs.size()), hold_used(p), static_cast<double>(p.holds + 3 * p.racks + 9 * p.coils), static_cast<double>(journey_.docking.state == Docking::State::Docked), static_cast<double>(world_find(fight_.world, fight_.player) != nullptr)};
+    if (is != kept_) kept_ = is, keep_in_ = std::min(keep_in_, 0.7f);
+    if ((keep_in_ -= passed) > 0 && !now) return;
+    keep_in_ = 60;
+    if (const std::string wrong = save_write(save_file_, save_of(journey_)); !wrong.empty()) log_warn("the pilot is not saved: {}", wrong), says_ = "not saved: " + wrong, says_for_ = 5;
 }
 
 void SpaceScene::choose_target(const Controls& controls, const Ship* me)
@@ -885,6 +934,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     sky(view);
 
     choose_target(controls, me);
+    if (!paused_) keeps(passed, false);
     says_for_ = std::max(0.0f, says_for_ - passed);
     // The faster, the higher it hums: a tone for each ten times.
     if (rides) {

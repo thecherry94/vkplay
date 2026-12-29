@@ -10,6 +10,7 @@
 #include "game/life/raid.h"
 #include "game/life/traffic.h"
 #include "game/nest.h"
+#include "game/save.h"
 #include "game/signs.h"
 #include "game/sim/drive.h"
 #include "game/sim/lane.h"
@@ -31,6 +32,7 @@ struct Journey {
     Carried carried;                    // by the highway around the large station
     Raid raid;                          // on one of them
     Purse purse;                        // his money, his hold, his promises
+    std::optional<Saved> waits;         // from another evening, until the stations are there that it speaks of
     Desk desk;                          // of the station where he lies
     DeskHand desk_hand;                 // set by whoever holds the controls
     Docking docking;                    // at a station there

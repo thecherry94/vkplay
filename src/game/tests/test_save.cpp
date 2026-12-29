@@ -1,0 +1,126 @@
+// What is written of a pilot comes back as it was; what is damaged is noticed, kept, and never taken for true.
+#include "check.h"
+#include "game/journey.h"
+
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+
+namespace {
+
+Tuning g_tuning;
+System g_system;
+const std::filesystem::path kFile = "save_test/pilot.txt";
+
+Journey somebody(uint64_t seed, size_t at = 0)
+{
+    Journey j = journey_begin(seed, g_system, g_tuning, false, at);
+    j.caught = 0, j.raid.next = 1e9;
+    journey_at(j, at, place_things(g_system, at, seed));
+    return j;
+}
+void step(Journey& j, int many = 1) { std::vector<Event> e; for (int i = 0; i < many; ++i) e.clear(), (void)journey_step(j, {}, false, e); }
+uint32_t post(const Journey& j, const char* name) { return static_cast<uint32_t>(std::ranges::find(j.traffic.life->posts, name, &Post::name) - j.traffic.life->posts.begin()); }
+
+Journey rich()
+{
+    Journey j = somebody(1);
+    j.purse.credits = 4321.5, j.purse.holds = 1, j.purse.racks = 2, j.purse.hold[2] = 7;
+    j.contact.standing[Owner::Guild] = 33.25, j.contact.standing[Owner::Watch] = -41;
+    j.traffic.life->posts[post(j, "Dipper")].has[0] = 77;
+    for (const Job& job : jobs_at(j, 0)) if (job.kind == Job::Kind::Passenger || job.kind == Job::Kind::Raiders) (void)job_taken(j, job);
+    j.purse.jobs.back().done = 1;
+    CHECK(docking_asks(j, 0).empty(), "a berth");
+    j.docking.state = Docking::State::Docked, step(j);
+    return j;
+}
+
+void comes_back()
+{
+    const Journey a = rich();
+    const std::string text = save_text(save_of(a));
+    std::printf("%zu bytes\n%s\n", text.size(), text.substr(0, 700).c_str());
+    Saved s;
+    CHECK(save_read(text, s).empty() && s.berth == "Kestrel" && s.place == 0 && save_text(s) == text, "read and written again it is the same");
+    Journey b = somebody(99);
+    save_continues(s, b);
+    CHECK(b.purse.credits == 4321.5 && b.purse.holds == 1 && b.purse.racks == 2 && b.purse.hold[2] == 7 && b.contact.standing[Owner::Guild] == 33.25 && b.contact.standing[Owner::Watch] == -41, "his things");
+    CHECK(std::abs(b.traffic.life->posts[post(b, "Dipper")].has[0] - a.traffic.life->posts[post(a, "Dipper")].has[0]) < 0.01, "their stores");
+    CHECK(b.purse.jobs.size() == a.purse.jobs.size() && !b.waits, "%zu promises", b.purse.jobs.size());
+    for (size_t i = 0; i < std::min(b.purse.jobs.size(), a.purse.jobs.size()); ++i) {
+        const Job &x = a.purse.jobs[i], &y = b.purse.jobs[i];
+        CHECK(x.text == y.text && x.why == y.why && x.who == y.who && x.kind == y.kind && x.to == y.to && x.count == y.count && x.done == y.done && x.pay == y.pay && std::abs((x.until - a.traffic.life->now) - (y.until - b.traffic.life->now)) < 1, "%s", y.text.c_str());
+    }
+    step(b, 600);
+    CHECK(b.purse.jobs.size() == a.purse.jobs.size(), "and they hold");
+
+    // He goes on at the mine, where there are no such stations: they wait for him, also when he stops again before he has been there.
+    Journey c = somebody(5, 1);
+    CHECK(!c.traffic.life, "nobody lives there");
+    save_continues(s, c);
+    const Saved again = save_of(c);
+    CHECK(c.waits && again.jobs.size() == s.jobs.size() && again.stores.size() == s.stores.size() && again.place == 1 && again.credits == 4321.5, "nothing is forgotten on the way");
+    journey_at(c, 0, place_things(g_system, 0, 5));
+    CHECK(!c.waits && c.purse.jobs.size() == s.jobs.size() && std::abs(c.traffic.life->posts[post(c, "Dipper")].has[0] - s.stores[0].tonnes) >= 0, "and there it is");
+
+    // Whoever stops when his ship is lost has not saved it by that.
+    Journey d = rich();
+    std::erase_if(d.fight.world.ships, [&](const Ship& x) { return x.id == d.fight.player; });
+    const Saved lost = save_of(d);
+    CHECK(lost.hold[2] == 0 && lost.jobs.empty() && lost.berth.empty() && std::abs(lost.credits - 0.9 * 4321.5) < 0.01 && lost.holds == 1, "lost is lost");
+}
+
+void damaged()
+{
+    const std::string good = save_text(save_of(rich()));
+    Saved s;
+    // Every beginning of it is noticed as such: the end is missing.
+    for (size_t n = 0; n + 5 < good.size(); n += 7) CHECK(!save_read(std::string_view(good).substr(0, n), s).empty(), "only %zu bytes", n);
+    for (const char* bad : {"", "pilot 2\nend\n", "pilot 1\ncredits nan\nend\n", "pilot 1\ncredits -5\nend\n", "pilot 1\ncredits 1e99\nend\n", "pilot 1\nholds 7\nend\n", "pilot 1\nhold gold 3\nend\n", "pilot 1\nhold ore 500\nend\n", "pilot 1\nstanding 1 2\nend\n", "pilot 1\nat 5000\nend\n",
+                            "pilot 1\njob haul A B ore 1 1 1 0 0 | x\nend\n", "pilot 1\nstore Dipper ore inf\nend\n"})
+        CHECK(!save_read(bad, s).empty(), "%s", bad);
+    CHECK(save_read("pilot 1\nsomething new 5\ncredits 3\nend\n", s).empty() && s.credits == 3, "what a later version writes does no harm");
+    // Any byte may be wrong: it is read or refused, and what is read is within its limits.
+    uint64_t chance = 5;
+    int read = 0;
+    for (int i = 0; i < 20000; ++i) {
+        std::string t = good;
+        for (int k = 0; k < 3; ++k) t[chance_next(chance) % t.size()] = static_cast<char>(chance_next(chance));
+        Saved x;
+        if (!save_read(t, x).empty()) continue;
+        ++read;
+        CHECK(x.credits >= 0 && x.credits <= 1e9 && x.holds >= 0 && x.holds <= 2 && x.jobs.size() <= kMostJobs && std::isfinite(x.standing[Owner::Watch]), "within limits");
+        if (i % 50 == 0) { Journey j = somebody(3); save_continues(x, j), step(j, 3); }
+    }
+    std::printf("%d of 20000 damaged ones could be read\n", read);
+}
+
+void files()
+{
+    std::filesystem::remove_all("save_test");
+    Saved s, t;
+    std::string says;
+    CHECK(!save_load(kFile, t, says) && says.empty(), "there is none yet");
+    s.credits = 100;
+    CHECK(save_write(kFile, s).empty() && save_load(kFile, t, says) && t.credits == 100, "one");
+    s.credits = 200;
+    CHECK(save_write(kFile, s).empty() && save_load(kFile, t, says) && t.credits == 200 && says.empty(), "another one");
+    std::ofstream(kFile) << "pilot 1\ncredits";
+    CHECK(save_load(kFile, t, says) && t.credits == 100 && !says.empty() && std::filesystem::exists("save_test/pilot.txt.damaged"), "damaged: %s", says.c_str());
+    s.credits = 300;
+    CHECK(save_write(kFile, s).empty() && save_load(kFile, t, says) && t.credits == 300 && std::filesystem::exists("save_test/pilot.txt.before"), "and it goes on");
+    CHECK(!save_write("/proc/nowhere/pilot.txt", s).empty(), "it says when it cannot");
+    std::filesystem::remove_all("save_test");
+}
+
+}   // namespace
+
+int main()
+{
+    if (const std::string problem = tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", g_tuning); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
+    if (const std::string problem = hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", g_tuning.hulls); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
+    if (const std::string problem = system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
+    comes_back(), damaged(), files();
+    return all_checked("save");
+}

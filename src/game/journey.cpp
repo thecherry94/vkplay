@@ -183,7 +183,10 @@ void journey_at(Journey& j, std::optional<size_t> place, RockGrid things)
     j.here = place;
     if (place && j.system.places[*place].held && !j.system.places[*place].raiders) j.last_station = *place;
     j.fight.grid = std::move(things);
-    if (place && j.fight.grid.lives && !j.traffic.life) j.traffic.life = *j.fight.grid.lives, j.traffic.place = *place;       // the first time; afterwards it has gone on without the player
+    if (place && j.fight.grid.lives && !j.traffic.life) {
+        j.traffic.life = *j.fight.grid.lives, j.traffic.place = *place;       // the first time; afterwards it has gone on without the player
+        if (j.waits) save_stations(*j.waits, j), j.waits.reset();
+    }
 }
 
 std::optional<size_t> journey_wants(const Journey& j)
