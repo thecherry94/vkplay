@@ -137,7 +137,7 @@ void keys()
     System s;
     (void)system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", s);
     World world;
-    Ship ship = world_add(world, g_tuning, ShipKind::Fighter, 0, s.places[0].place + glm::dvec3(0, 2000, 0));
+    Ship ship = world_add(world, g_tuning, ShipKind::Fighter, 0, s.places[0].place + glm::dvec3(0, kNoDriveWithin - 100, 0));
     Drive drive;
     bool flies = false;
     CHECK(drive_pressed(drive, ship, s) == DriveSays::TooClose && drive.state == Drive::State::Off, "not beside a station");
