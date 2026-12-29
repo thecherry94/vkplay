@@ -36,6 +36,7 @@ struct HudFacts {
         float metres = 0, shield = 0, hull = 0, half_long = 9;
         bool ours = false, target = false, heavy = false;
         const char* stands = nullptr;       // what it is, if it cannot fly: "turret"
+        std::string name, note;             // of somebody who only has his own business: who he is, whom he belongs to and what he does
     };
     std::vector<Other> others;
     bool has_lead = false;
@@ -66,6 +67,16 @@ struct HudFacts {
         bool to_goal = false;
     };
     std::vector<Gate> gates;
+    struct Neighbour {                      // a smaller station
+        std::string name;
+        glm::vec3 place = {};
+        double metres = 0;
+        float seconds = 0;                  // on the highway: until he passes it
+    };
+    std::vector<Neighbour> neighbours;
+    bool carried = false, highway = false;  // he is on the highway; there is one near enough to be shown
+    glm::vec3 highway_at = {};
+    double highway_metres = 0;
     float rides = 0;                        // seconds until the lane ends in which one is; 0: in none
     glm::vec3 nose = {0, 0, -1};            // which way the ship looks
     std::string beside;                     // the place that one is at,

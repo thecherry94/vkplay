@@ -16,7 +16,7 @@
 #include <vector>
 
 // Rows of StageWish::runs, in this order.
-enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kPlacesRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun, kTugsRun, kPanelsRun, kParkedRun, kSpacersRun, kNestBoatsRun, kRemainsRun, kTurretsRun, kReactorsRun, kDishesRun };
+enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kPlacesRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun, kTugsRun, kPanelsRun, kParkedRun, kSpacersRun, kNestBoatsRun, kRemainsRun, kTurretsRun, kReactorsRun, kDishesRun, kPostsRun, kHighwayRun, kTrafficRun };
 std::vector<ThingsScript::Run> fight_runs();
 MeshRoom place_room();               // for the bodies of places, which arrive
 // Where the renderer puts the station, so that it is seen where the rules feel it. `turned`: cosine and sine.
@@ -28,6 +28,7 @@ struct Nest;
 struct Place;
 struct Sign;
 struct System;
+struct Traffic;
 struct FightView {
     const World& before;            // one step before `now`
     const World& now;
@@ -49,6 +50,7 @@ struct FightView {
     const Ride* ride = nullptr;
     const Nest* nest = nullptr;                     // how far one is with the raiders at home,
     const Den* den = nullptr;                       // and where everything is there
+    const Traffic* traffic = nullptr;               // around the large station
 };
 
 // The light of an explosion at its brightest. size: Event::strength, twice the length of the ship that is gone.
@@ -121,6 +123,11 @@ private:
     double ride_since_ = 0;             // seconds of it, at this picture
     void lanes_show(Stage& stage, const FightView& v, const glm::vec3& ours, std::vector<FreeLamp>& wanted);     // lane_shown.cpp
     void lanes_drop(Stage& stage);
+    std::vector<Handle> posts_, highway_;       // the smaller stations around a large one, and the rings of its highway
+    std::map<uint32_t, Handle> craft_;          // whoever is under way there, by the numbers of life/life.h
+    void posts_come(Stage& stage, const RockGrid& things, const glm::dvec3& origin);     // traffic_shown.cpp
+    void posts_go(Stage& stage);
+    void traffic_show(Stage& stage, const FightView& v, std::vector<FreeLamp>& wanted);
     std::vector<Handle> miners_, catchers_, chunks_;        // of the mine: its ships that cut, those that catch, and the pieces between them
     void yard_lives(Stage& stage, const FightView& v, const glm::mat4& yard, std::vector<FreeLamp>& wanted);       // yard_shown.cpp
     void nest_lives(Stage& stage, Sounds& sounds, const FightView& v, const glm::mat4& nest, std::vector<FreeLamp>& wanted);       // nest_shown.cpp

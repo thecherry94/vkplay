@@ -19,7 +19,7 @@ void traffic_step(Journey& j)
     life_until(*t.life, now);
     const Ship* me = world_find(w, j.fight.player);
     const bool there = j.here == t.place && me;
-    if (!there) return traffic_rests(j);
+    if (!there || j.carried.tube >= 0) return traffic_rests(j);       // the highway carries him past everybody
     const glm::dvec3 middle = j.system.places[t.place].place, own = me->place - middle;
     std::vector<uint32_t> gone;
     for (const Craft& c : t.life->craft) {
@@ -27,7 +27,7 @@ void traffic_step(Journey& j)
         // Whoever is under way for longer than his way to here is not asked where he is.
         const Flown f = craft_at(*t.life, c, now);
         const double away = glm::distance(f.at, own);
-        const bool hidden = f.docked && t.life->posts[c.leaves < c.arrives && c.order != Craft::Order::Waits ? c.from : c.to].kind == Post::Kind::Gate;
+        const bool hidden = f.carried || (f.docked && t.life->posts[c.leaves < c.arrives && c.order != Craft::Order::Waits ? c.from : c.to].kind == Post::Kind::Gate);
         if (hidden || away > (near == t.near.end() ? kRealWithin : 1.15 * kRealWithin)) {
             if (near != t.near.end()) gone.push_back(near->second), t.near.erase(near);
             continue;

@@ -46,6 +46,13 @@ Post worked(Post p)
 
 }   // namespace
 
+Highway highway_around(const std::vector<Post>& posts)
+{
+    std::vector<Passed> passed;
+    for (const Post& p : posts) if (p.keeps_away > 0) passed.push_back({p.at, p.keeps_away});
+    return highway_past(passed);
+}
+
 std::vector<Post> posts_around(const System& system, size_t place, std::vector<Dock> digs)
 {
     std::vector<Post> posts;

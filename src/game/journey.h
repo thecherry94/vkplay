@@ -23,6 +23,7 @@ struct Journey {
     Ambush ambush;
     Ride ride;                          // in a lane
     Nest nest;                          // of raiders, where one is
+    Carried carried;                    // by the highway around the large station
     Traffic traffic;                    // of everybody else, around the large station
     bool broken_last = false;           // the last lane was broken: the next one is not
     double caught = 0.33;               // on how many trips; 1: on each

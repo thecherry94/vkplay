@@ -1,5 +1,5 @@
 // Which places are on the card. A system may have any number of them, but only two at a time have their large bodies there: the one where somebody is or to which he flies, and the last friendly
-// station, where he begins again when he is lost. Everything else of a place, its pictures and the small things that fly about there, stays.
+// station, where he begins again when he is lost. A third berth is for the smaller stations around one of them. Everything else of a place, its pictures and the small things that fly about there, stays.
 //
 // It only decides; who brings meshes is a PlaceDoor, which is a Stage in the game and played by a test.
 #pragma once
@@ -15,7 +15,7 @@
 #include <string_view>
 #include <vector>
 
-constexpr uint32_t kBerths = 2;
+constexpr uint32_t kBerths = 3, kPlacesThere = 2;
 
 // What there is to be brought of a place: a file beside the ships', and objects in it. The first is the place itself. Empty: rubble, a wreck, a call; that is made of what is there.
 struct PlaceBody {
@@ -23,8 +23,10 @@ struct PlaceBody {
     std::vector<std::string> objects;
 };
 PlaceBody place_body(const Place& place);
+// The smaller stations around it, all of one file; empty where there are none.
+PlaceBody place_around(const System& system, size_t place);
 
-// The places whose bodies should be on the card now, the most wanted first, at most kBerths of them, none with the same body twice.
+// The places whose bodies should be on the card now, the most wanted first, at most kPlacesThere of them, none with the same body twice.
 std::vector<size_t> places_wanted(const Journey& journey);
 
 struct PlaceDoor {

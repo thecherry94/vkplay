@@ -126,11 +126,14 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Rests, .count = 4, .meshes = {"reactor_dead"}},
             {.kind = Kind::Moves, .count = 32, .meshes = {"turret"}},
             {.kind = Kind::Moves, .count = 4, .meshes = {"reactor"}},
-            {.kind = Kind::Moves, .count = 4, .meshes = {"dish"}}};
+            {.kind = Kind::Moves, .count = 4, .meshes = {"dish"}},
+            {.kind = Kind::Rests, .count = 2 * 14, .meshes = {}, .parts = 32},                             // the smaller stations; the largest of them arrives in two pieces
+            {.kind = Kind::Rests, .count = 700, .meshes = {"lane_ring"}},
+            {.kind = Kind::Moves, .count = 280, .meshes = {"boat", "courier", "hauler_craft", "freighter_craft", "tanker", "digger", "liner", "cutter"}}};
 }
 
-// Two berths. The nest is the largest place, with 366,000 triangles and twice 14,000 for its lights; how much a structure takes differs from card to card (31 bytes for a triangle on an RTX 3080, 100 on the processor), so there is room for the most.
-MeshRoom place_room() { return {.vertices = 900'000, .triangles = 900'000, .materials = 160, .textures = 32, .berths = kBerths}; }
+// Three berths. The nest is the largest place, with 366,000 triangles and twice 14,000 for its lights; the stations around Kestrel have 346,000 with 507,000 vertices; how much a structure takes differs from card to card (31 bytes for a triangle on an RTX 3080, 100 on the processor), so there is room for the most.
+MeshRoom place_room() { return {.vertices = 1'620'000, .triangles = 1'290'000, .materials = 270, .textures = 48, .berths = kBerths}; }
 
 glm::mat4 station_matrix(const Station& s, const dvec3& origin, const glm::dvec2& turned)
 {
@@ -143,6 +146,7 @@ void FightShown::goes(Stage& stage)
     for (const Handle h : rocks_) stage.remove(kRocksRun, h, true);
     if (station_) stage.remove(station_run_, station_, true);
     for (const Handle h : boats_) stage.remove(boats_run_, h, true);
+    posts_go(stage);
     for (const Handle h : miners_) stage.remove(kMinersRun, h, true);
     for (const Handle h : catchers_) stage.remove(kCatchersRun, h, true);
     for (const Handle h : chunks_) stage.remove(kChunksRun, h, true);
@@ -163,6 +167,7 @@ void FightShown::comes(Stage& stage, const RockGrid& things, const dvec3& origin
         const uint32_t mesh = stage.mesh("rock_" + std::to_string(r.shape % 20));
         rocks_.push_back(stage.spawn(kRocksRun, mesh, matrix({vec3(r.place - origin), r.turned}, r.size), true));
     }
+    posts_come(stage, things, origin);
     if (!things.station) return;
     // What stands at a place, and what flies there.
     const std::string& file = things.station->file;
@@ -457,6 +462,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     if (const auto me = poses.find(v.player); me != poses.end()) ambush_shows(stage, v, matrix(me->second), wanted);
     else hunters_go(stage);
     signs_show(stage, v, wanted);
+    traffic_show(stage, v, wanted);
     lanes_show(stage, v, poses.contains(v.player) ? poses[v.player].place : vec3(v.eye - v.origin), wanted);
     // The pieces of one ship have numbers that follow each other, so no two of them are the same one. At the end of its time a piece gets smaller until it is gone.
     follow(stage, kPiecesRun, pieces_, v.now.wrecks, [](const Wreck& w) { return piece_of(ship_mesh(w.kind, w.side), w.id); },
@@ -471,6 +477,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     for (const Ship& s : v.now.ships) {
         const Pose& p = poses[s.id];
         if (!flies(s.kind)) {
+            if (on_rails(s.kind) && s.hull > 0.4f) continue;
             if (s.hull < 0.4f && (smoke_[s.id] -= dt) <= 0) {
                 smoke_[s.id] = 0.08f;
                 effect_add(fx, {.look = Look::Smoke, .place = p.place + 0.3f * v.hulls.of[static_cast<size_t>(s.kind)]->reach * any_way(), .speed = 5.0f * any_way(), .light = {0.12f, 0.11f, 0.10f}, .size = 1.6f, .grows = 5, .life = 1.8f, .hides = 0.6f});

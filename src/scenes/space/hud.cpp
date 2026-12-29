@@ -31,6 +31,7 @@ namespace {
 
 constexpr ImU32 kPlain = IM_COL32(190, 225, 255, 220), kDim = IM_COL32(150, 190, 225, 110), kBack = IM_COL32(20, 34, 48, 130);
 constexpr ImU32 kOurs = IM_COL32(90, 190, 255, 220), kTheirs = IM_COL32(255, 120, 60, 235), kWarn = IM_COL32(255, 70, 50, 255), kGood = IM_COL32(120, 255, 170, 235);
+constexpr ImU32 kNobodys = IM_COL32(225, 232, 215, 235);       // somebody who only has his own business
 constexpr ImU32 kLane = IM_COL32(110, 215, 255, 245);
 constexpr ImU32 kGoal = IM_COL32(255, 205, 70, 245);           // nothing else has this colour: neither friend nor enemy, and it is found before a planet and before rocks
 constexpr ImU32 kTask = IM_COL32(255, 135, 235, 205);          // nor has this one: what is to be broken in a raiders' nest
@@ -121,7 +122,7 @@ namespace {
 void others(const HudFacts& f, Pen& pen)
 {
     for (const HudFacts::Other& o : f.others) {
-        const ImU32 colour = o.ours ? kOurs : kTheirs;
+        const ImU32 colour = o.ours ? kOurs : !o.name.empty() ? kNobodys : kTheirs;
         const EdgeMark mark = edge_mark(pen.view_proj, o.place, pen.size);
         if (!mark.inside) {                                     // an arrow at the edge
             if (o.ours || (o.stands && !o.target)) continue;
@@ -151,7 +152,8 @@ void others(const HudFacts& f, Pen& pen)
         pen.bar(below, {wide, pen.unit(0.005f)}, o.shield, kOurs);
         pen.bar(below + glm::vec2(0, pen.unit(0.008f)), {wide, pen.unit(0.005f)}, o.hull, kTheirs);
         pen.text(mark.at - glm::vec2(0, r + pen.unit(0.015f)), 0.018f, colour, (o.stands ? std::string(o.stands) + "  " : o.heavy ? "heavy  " : "") + (o.metres < 1000 ? std::format("{:.0f} m", o.metres) : std::format("{:.1f} km", o.metres / 1000)));
-        if (f.lock > 0) {                                       // it closes in
+        if (!o.name.empty()) pen.text(below + glm::vec2(0, pen.unit(0.026f)), 0.019f, colour, o.name, 0), pen.text(below + glm::vec2(0, pen.unit(0.046f)), 0.016f, faded(colour, 0.8f), o.note, 0);
+        if (f.lock > 0 && o.name.empty()) {                                       // it closes in
             const bool ready = f.lock >= 1;
             pen.corners(mark.at, r * (1.25f + 1.5f * (1 - std::min(f.lock, 1.0f))), ready ? kWarn : kPlain, ready ? 2.5f : 1.5f);
             if (ready) pen.text(mark.at + glm::vec2(0, r + pen.unit(0.038f)), 0.018f, kWarn, "MISSILE READY");
@@ -353,9 +355,34 @@ void tasks(const HudFacts& f, Pen& pen)
 }
 // book-end: tasks
 
+void neighbours(const HudFacts& f, Pen& pen)
+{
+    const glm::vec2 middle = pen.size * 0.5f;
+    const HudFacts::Neighbour* next = nullptr;
+    for (const HudFacts::Neighbour& n : f.neighbours) {
+        if (f.carried && (!next || n.seconds < next->seconds)) next = &n;
+        const EdgeMark mark = edge_mark(pen.view_proj, n.place, pen.size);
+        if (!mark.inside) continue;
+        const float r = pen.unit(0.006f);
+        pen.corners(mark.at, r, faded(kPlain, 0.7f));
+        pen.text({mark.at.x + r + pen.unit(0.008f), mark.at.y - pen.unit(0.008f)}, 0.017f, faded(kPlain, 0.8f), n.name, 0);
+        pen.text({mark.at.x + r + pen.unit(0.008f), mark.at.y + pen.unit(0.009f)}, 0.014f, faded(kPlain, 0.6f), how_far(n.metres), 0);
+    }
+    if (f.carried) {
+        pen.text({middle.x, pen.size.y - pen.unit(0.175f)}, 0.022f, kLane, next ? std::format("HIGHWAY   {} in {:.0f} s", next->name, std::ceil(next->seconds)) : "HIGHWAY");
+        pen.text({middle.x, pen.size.y - pen.unit(0.150f)}, 0.016f, faded(kLane, 0.7f), "steer out, or S, to leave");
+    } else if (f.highway) {
+        const EdgeMark mark = edge_mark(pen.view_proj, f.highway_at, pen.size);
+        if (!mark.inside) return;
+        pen.ring(mark.at, pen.unit(0.009f), faded(kLane, 0.8f), 1.4f);
+        pen.text({mark.at.x + pen.unit(0.016f), mark.at.y}, 0.016f, faded(kLane, 0.8f), "highway  " + how_far(f.highway_metres), 0);
+    }
+}
+
 void ways(const HudFacts& f, Pen& pen)
 {
     const glm::vec2 middle = pen.size * 0.5f;
+    neighbours(f, pen);
     const glm::vec3 eye = glm::vec3(glm::inverse(f.view)[3]);
     for (const HudFacts::Goal& g : f.goals) {
         if (!f.tasks.empty() && f.loads <= 0) break;            // here is enough to do: where one goes afterwards can wait

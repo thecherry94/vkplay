@@ -45,9 +45,11 @@ RockGrid place_things(const System& system, size_t place, uint64_t seed)
         free_the_lanes(system, place, rocks);
         // The smaller stations, room around them and between them, and rocks at which somebody digs.
         std::vector<Post> posts = posts_around(system, place, {});
+        const Highway highway = highway_around(posts);
         std::erase_if(rocks, [&](const Rock& r) {
             const glm::dvec3 at = r.place - p.place;
             const auto size = static_cast<double>(r.size);
+            for (const Tube& t : highway.tubes) if (highway.there() && tube_near(t, at).away < kTubeFree + size) return true;
             for (size_t a = 0; a < posts.size(); ++a) {
                 if (a > 0 && glm::distance(posts[a].at, at) < 950 + size) return true;
                 for (size_t b = a + 1; b < posts.size(); ++b) {
@@ -67,7 +69,7 @@ RockGrid place_things(const System& system, size_t place, uint64_t seed)
             out = glm::normalize(glm::dvec3(out.x, 0.3 * out.y, out.z) + glm::dvec3(1e-6, 0, 0));
             digs.push_back({at + out * (static_cast<double>(r.size) + 21), out, 40});
         }
-        auto life = std::make_shared<Life>(life_begin(posts_around(system, place, std::move(digs)), kFleet, seed));
+        auto life = std::make_shared<Life>(life_begin(posts_around(system, place, std::move(digs)), kFleet, seed, highway));
         RockGrid grid(std::move(rocks));
         grid.station = station_at(p.place, kStationLooks);
         grid.lives = std::move(life);
@@ -241,6 +243,18 @@ void ride_goes_on(Journey& j, const ShipInput& input, bool pressed, std::vector<
 }
 // book-end: ride
 
+void carried_goes_on(Journey& j, const ShipInput& input, bool pressed)
+{
+    traffic_step(j);
+    Ship& me = *world_find(j.fight.world, j.fight.player);
+    const glm::dvec3 before = me.place;
+    ShipInput hand = input;
+    if (pressed) hand.thrust.z = -1;            // the key of the drive lets go of the highway as well
+    const bool on = tube_step(j.carried, j.traffic.life->highway, j.system.places[j.traffic.place].place, me, hand);
+    goes_along(j, me, me.place - before);
+    if (!on) j.said = AmbushSays::TubeLeft;
+}
+
 }   // namespace
 
 // book-begin: journey-step
@@ -252,6 +266,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     if (!me) return traffic_step(j), fight_step(j.fight, player, events), DriveSays::Nothing;
     const ShipInput input = input_cleaned(player);
     if (j.ride.track) return ride_goes_on(j, input, pressed, events), DriveSays::Nothing;
+    if (j.carried.tube >= 0 && j.traffic.life && j.here == j.traffic.place) return carried_goes_on(j, input, pressed), DriveSays::Nothing;
     DriveSays says = pressed ? drive_pressed(j.drive, *me, j.system) : DriveSays::Nothing;
     bool flies = false;
     if (j.drive.state != Drive::State::Off)
@@ -302,6 +317,8 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
         ship.missiles = static_cast<uint32_t>(n.missiles), ship.flares = static_cast<uint32_t>(n.flares);
     }
     if (!world_find(world, j.wingman)) j.wingman = 0;
+    // Into the highway, from anywhere.
+    if (me && j.drive.state == Drive::State::Off && j.traffic.life && j.here == j.traffic.place && j.ambush.state == Ambush::State::None && tube_enters(j.carried, j.traffic.life->highway, j.system.places[j.traffic.place].place, *me)) j.said = AmbushSays::TubeTakes;
     // Into the first ring of a lane.
     if (me && j.drive.state != Drive::State::On && tumble_answers(j.ambush.tumble) >= 1)
         if (const auto track = lane_entered(j.system, before, me->place)) {

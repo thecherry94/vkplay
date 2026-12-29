@@ -11,6 +11,7 @@
 // Places are metres from the middle of the large station; it does not matter where that is.
 #pragma once
 
+#include "game/life/highway.h"
 #include "game/life/wares.h"
 #include "game/sim/system.h"
 
@@ -54,6 +55,7 @@ extern const TradeNumbers kTradeNumbers[kTrades];
 struct Course {
     std::vector<glm::dvec3> over;              // all places of it, the first and the last are the docks
     std::vector<double> far;                   // metres from its beginning to each of them
+    double fast_from = 0, fast_to = 0;         // metres: between them it goes along the highway; both 0: it does not
     double length() const { return far.empty() ? 0 : far.back(); }
 };
 
@@ -76,6 +78,7 @@ struct Craft {
 
 struct Life {
     std::vector<Post> posts;
+    Highway highway;
     std::vector<Craft> craft;
     double now = 0;                            // seconds
     uint32_t next_id = 1;
@@ -99,7 +102,9 @@ constexpr Fleet kFleet = {52, 22, 30, 22, 14, 28, 8, 24};
 // The posts around a place of a system: itself, the smaller stations near it (System::posts), where its lanes begin, and the rocks in which somebody digs. All of it counted from that place.
 // digs: docks beside rocks, from whoever has scattered them.
 std::vector<Post> posts_around(const System& system, size_t place, std::vector<Dock> digs);
-Life life_begin(std::vector<Post> posts, const Fleet& fleet, uint64_t seed);
+// The highway past all of them that stand still.
+Highway highway_around(const std::vector<Post>& posts);
+Life life_begin(std::vector<Post> posts, const Fleet& fleet, uint64_t seed, Highway highway = {});
 // Time goes on. Never back. The same for whoever asks in one step or in a thousand.
 void life_until(Life& life, double seconds);
 
@@ -108,6 +113,7 @@ struct Flown {
     glm::dquat facing = {1, 0, 0, 0};          // it looks along -Z
     float work = 0;                            // 0 to 1: how hard its engines work; below 0: it brakes
     bool docked = false;
+    bool carried = false;                      // by the highway
 };
 Flown craft_at(const Life& life, const Craft& craft, double seconds);
 // It is gone, and what it carried. Whoever has waited for that waits longer.
@@ -117,4 +123,4 @@ const Craft* craft_find(const Life& life, uint32_t id);
 // What one reads who points at it, such as "40 t plates, Dipper to Kestrel".
 std::string craft_says(const Life& life, const Craft& craft);
 // The way between two docks. For tests, and for whoever wants to draw it.
-Course course_between(const std::vector<Post>& posts, uint32_t from, uint32_t dock_from, uint32_t to, uint32_t dock_to, float length, uint64_t& chance);
+Course course_between(const std::vector<Post>& posts, const Highway& highway, uint32_t from, uint32_t dock_from, uint32_t to, uint32_t dock_to, float length, uint64_t& chance);

@@ -12,6 +12,13 @@ PlaceBody place_body(const Place& place)
     return {"models/space/" + place.file + ".gltf", {place.file}};
 }
 
+PlaceBody place_around(const System& system, size_t place)
+{
+    PlaceBody out;
+    for (const SmallStation& p : system.posts) if (p.near == place) out.file = "models/space/outposts.gltf", out.objects.push_back(p.file);
+    return out;
+}
+
 // book-begin: wanted
 std::vector<size_t> places_wanted(const Journey& j)
 {
@@ -20,7 +27,7 @@ std::vector<size_t> places_wanted(const Journey& j)
     const auto wants = [&](std::optional<size_t> place) {
         if (!place || *place >= j.system.places.size() || j.system.places[*place].gone) return;
         const std::string file = place_body(j.system.places[*place]).file;
-        if (file.empty() || out.size() >= kBerths || std::ranges::find(files, file) != files.end()) return;
+        if (file.empty() || out.size() >= kPlacesThere || std::ranges::find(files, file) != files.end()) return;
         out.push_back(*place), files.push_back(file);
     };
     const bool goes = j.drive.state == Drive::State::On || j.ride.track;

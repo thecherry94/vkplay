@@ -3,6 +3,7 @@
 #include "game/sim/world.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <optional>
@@ -31,18 +32,47 @@ double fly_seconds(const TradeNumbers& n, double metres)
     const double v = n.speed, a = n.pull, both = v * v / a;
     return metres >= both ? metres / v + v / a : 2 * std::sqrt(metres / a);
 }
+// A way in pieces, on each of which the speed grows or falls evenly.
+struct Piece {
+    double metres, from, to;                   // m/s at both ends
+    double seconds() const { return metres <= 0 ? 0 : 2 * metres / std::max(from + to, 1e-9); }
+};
+constexpr double kTubePulls = 320;             // m/s^2: so hard the highway takes hold of somebody
+std::array<Piece, 7> pieces_of(const TradeNumbers& n, const Course& c)
+{
+    const double all = c.length(), v = n.speed, a = n.pull;
+    if (c.fast_to <= c.fast_from) {
+        const double top = std::min(v, std::sqrt(all * a)), up = top * top / (2 * a);
+        return {{{up, 0, top}, {all - 2 * up, top, top}, {up, top, 0}}};
+    }
+    const double rest = all - c.fast_to, between = c.fast_to - c.fast_from, in = std::min(v, std::sqrt(2 * a * c.fast_from)), out = std::min(v, std::sqrt(2 * a * rest));
+    const double top = std::min(kTubeSpeed, std::sqrt(kTubePulls * between + (in * in + out * out) / 2)), up = in * in / (2 * a), down = out * out / (2 * a);
+    const double faster = (top * top - in * in) / (2 * kTubePulls), slower = (top * top - out * out) / (2 * kTubePulls);
+    return {{{up, 0, in}, {c.fast_from - up, in, in}, {faster, in, top}, {between - faster - slower, top, top}, {slower, top, out}, {rest - down, out, out}, {down, out, 0}}};
+}
+double fly_seconds(const TradeNumbers& n, const Course& c)
+{
+    double all = 0;
+    for (const Piece& p : pieces_of(n, c)) all += p.seconds();
+    return all;
+}
 // Metres after t seconds of a way, and how fast it is then, and how hard the engines work.
 struct Gone {
     double metres, speed, work;
 };
-Gone gone(const TradeNumbers& n, double metres, double t)
+Gone gone(const TradeNumbers& n, const Course& c, double t)
 {
-    const double all = fly_seconds(n, metres), a = n.pull, top = metres >= static_cast<double>(n.speed) * n.speed / a ? n.speed : std::sqrt(metres * a), up = top / a;
-    t = std::clamp(t, 0.0, all);
-    if (t < up) return {0.5 * a * t * t, a * t, 1};
-    if (t < all - up) return {0.5 * top * up + top * (t - up), top, 0.35};
-    const double left = all - t;
-    return {metres - 0.5 * a * left * left, a * left, -0.5};
+    double far = 0;
+    t = std::max(t, 0.0);
+    for (const Piece& p : pieces_of(n, c)) {
+        const double takes = p.seconds();
+        if (t < takes) {
+            const double a = (p.to - p.from) / takes;
+            return {far + p.from * t + 0.5 * a * t * t, p.from + a * t, a > 0 ? 1 : a < 0 ? -0.5 : 0.35};
+        }
+        t -= takes, far += std::max(p.metres, 0.0);
+    }
+    return {c.length(), 0, 0};
 }
 
 // How far a straight piece passes from a place, and where on it.
@@ -58,7 +88,7 @@ double passes(const dvec3& a, const dvec3& b, const dvec3& p, dvec3& nearest)
 dvec3 mean_of(const Course& c, double from, double to)
 {
     dvec3 sum = {};
-    for (size_t i = 1; i < c.over.size(); ++i) {
+    for (size_t i = std::max<size_t>(1, static_cast<size_t>(std::ranges::lower_bound(c.far, from) - c.far.begin())); i < c.over.size() && c.far[i - 1] < to; ++i) {
         const double a = std::max(from, c.far[i - 1]), b = std::min(to, c.far[i]);
         if (b <= a) continue;
         const double piece = std::max(c.far[i] - c.far[i - 1], 1e-9), middle = (0.5 * (a + b) - c.far[i - 1]) / piece;
@@ -68,8 +98,7 @@ dvec3 mean_of(const Course& c, double from, double to)
 }
 dvec3 place_on(const Course& c, double s)
 {
-    size_t i = 1;
-    while (i + 1 < c.far.size() && c.far[i] < s) ++i;
+    const size_t i = std::clamp<size_t>(static_cast<size_t>(std::ranges::lower_bound(c.far, s) - c.far.begin()), 1, c.far.size() - 1);
     const double piece = std::max(c.far[i] - c.far[i - 1], 1e-9);
     return glm::mix(c.over[i - 1], c.over[i], std::clamp((s - c.far[i - 1]) / piece, 0.0, 1.0));
 }
@@ -81,6 +110,7 @@ double gentlest(const Course& c, float length)
 {
     double least = 1;
     for (double s = 40; s < c.length() - 40; s += 40) {
+        if (s > c.fast_from + 800 && s < c.fast_to - 800) s = c.fast_to - 800;       // the highway itself bends gently
         const double wide = averaged(c, s, length);
         const dvec3 way = place_on(c, s + wide) - place_on(c, s - wide);
         least = std::min(least, std::hypot(way.x, way.z) / (2 * wide));
@@ -165,13 +195,14 @@ bool sets_out(Life& life, Craft& c, uint32_t to, Craft::Order order)
 {
     const TradeNumbers& n = kTradeNumbers[static_cast<size_t>(c.trade)];
     const Post& goal = life.posts[to];
-    const double guess = life.now + fly_seconds(n, glm::distance(life.posts[c.to].at, goal.at));
+    // When it is there at the earliest: small ones may find a way along the highway.
+    const double straight = glm::distance(life.posts[c.to].at, goal.at), sooner = n.length <= kTubeLongest && life.highway.there() ? 1.6 * n.speed / n.pull + straight / kTubeSpeed : 1e300, guess = life.now + std::min(fly_seconds(n, straight), sooner);
     const std::optional<uint32_t> dock = free_dock(life, to, n.length, guess, c.id);
     if (!dock) return false;
     c.from = c.to, c.dock_from = c.dock_to;
     c.to = to, c.dock_to = *dock, c.order = order;
-    c.course = course_between(life.posts, c.from, c.dock_from, c.to, c.dock_to, n.length, life.chance);
-    c.leaves = life.now, c.arrives = life.now + fly_seconds(n, c.course.length());
+    c.course = course_between(life.posts, life.highway, c.from, c.dock_from, c.to, c.dock_to, n.length, life.chance);
+    c.leaves = life.now, c.arrives = life.now + fly_seconds(n, c.course);
     ++life.facts.trips;
     return true;
 }
@@ -359,18 +390,9 @@ void another_comes(Life& life)
 }   // namespace
 
 namespace {
-Course course_once(const std::vector<Post>& posts, uint32_t from, uint32_t dock_from, uint32_t to, uint32_t dock_to, float length, uint64_t& chance)
+// Whatever stands in the way is passed at some distance: a corner beside it, and then once more, for what stands beside that.
+void goes_round(const std::vector<Post>& posts, std::vector<dvec3>& all)
 {
-    const double first = 220 + 2.2 * static_cast<double>(length);      // metres straight out of a dock, before anybody turns
-    const Dock &a = posts[from].docks[dock_from], &b = posts[to].docks[dock_to];
-    const dvec3 out = a.at + a.out * first, in = b.at + b.out * first;
-    // Everybody keeps to his right, and not on the same line: whoever comes back passes on the other side.
-    const dvec3 way = in - out, side = glm::cross(way, dvec3(0, 1, 0)), right = glm::length(side) > 1 ? glm::normalize(side) : dvec3(1, 0, 0);
-    const dvec3 aside = right * chance_in(chance, 45, 130) + dvec3(0, chance_in(chance, -70, 70), 0);
-    std::vector<dvec3> all = {out, out + way * 0.12 + aside, in - way * 0.12 + aside, in};
-    for (size_t i = 1; i <= 2; ++i)
-        for (const Post& p : posts) if (const double away = glm::distance(all[i], p.at); away < 1.15 * p.keeps_away) all[i] = p.at + (away > 1 ? (all[i] - p.at) / away : dvec3(0, 1, 0)) * (1.2 * p.keeps_away);
-    // Whatever stands in the way is passed at some distance: a corner beside it, and then once more, for what stands beside that.
     for (int round = 0; round < 40; ++round) {
         bool clear = true;
         for (size_t i = 1; i < all.size() && clear; ++i)
@@ -389,7 +411,62 @@ Course course_once(const std::vector<Post>& posts, uint32_t from, uint32_t dock_
             }
         if (clear) break;
     }
-    all.insert(all.begin(), a.at), all.push_back(b.at);
+}
+
+// Which part of the highway shortens the time between two places, if any does.
+struct ByTube {
+    size_t which;
+    double from, metres;
+};
+std::optional<ByTube> by_tube(const Highway& h, const dvec3& out, const dvec3& in)
+{
+    std::optional<ByTube> best;
+    double least = glm::distance(out, in) - 2500;                          // metres at the speed of the engines
+    for (size_t i = 0; i < 2 && h.there(); ++i) {
+        const Tube& t = h.tubes[i];
+        const TubeNear a = tube_near(t, out), b = tube_near(t, in);
+        // It swings in and out at a slant.
+        const double from = a.along + std::max(700.0, 1.1 * a.away), to = b.along - std::max(700.0, 1.1 * b.away), all = t.length();
+        double metres = std::fmod(to - from, all);
+        if (metres < 0) metres += all;
+        if (metres < 4500 || metres > 0.8 * all) continue;
+        if (const double as_if = 1.5 * (a.away + b.away) + 1400 + 0.09 * metres; as_if < least) least = as_if, best = {i, from, metres};
+    }
+    return best;
+}
+
+Course course_once(const std::vector<Post>& posts, const Highway& highway, uint32_t from, uint32_t dock_from, uint32_t to, uint32_t dock_to, float length, uint64_t& chance)
+{
+    const double straight = 220 + 2.2 * static_cast<double>(length);      // metres straight out of a dock, before anybody turns
+    const Dock &a = posts[from].docks[dock_from], &b = posts[to].docks[dock_to];
+    const dvec3 out = a.at + a.out * straight, in = b.at + b.out * straight;
+    // Everybody keeps to his right, and not on the same line: whoever comes back passes on the other side.
+    const dvec3 way = in - out, side = glm::cross(way, dvec3(0, 1, 0)), right = glm::length(side) > 1 ? glm::normalize(side) : dvec3(1, 0, 0);
+    const dvec3 aside = right * chance_in(chance, 45, 130) + dvec3(0, chance_in(chance, -70, 70), 0);
+    std::vector<dvec3> all = {out, out + way * 0.12 + aside, in - way * 0.12 + aside, in};
+    for (size_t i = 1; i <= 2; ++i)
+        for (const Post& p : posts) if (const double away = glm::distance(all[i], p.at); away < 1.15 * p.keeps_away) all[i] = p.at + (away > 1 ? (all[i] - p.at) / away : dvec3(0, 1, 0)) * (1.2 * p.keeps_away);
+    size_t first = 0, last = 0;                // of `all`: from the one to the other it goes along the highway
+    if (const std::optional<ByTube> tube = length <= kTubeLongest ? by_tube(highway, out, in) : std::nullopt) {
+        const Tube& t = highway.tubes[tube->which];
+        const double high = chance_in(chance, -50, 50), right_of = chance_in(chance, -50, 50);
+        std::vector<dvec3> along;
+        const int steps = std::max(2, static_cast<int>(tube->metres / 380));
+        for (int i = 0; i <= steps; ++i) {
+            const double at = tube->from + tube->metres * i / steps;
+            dvec3 r, u;
+            tube_sides(t, at, r, u);
+            along.push_back(tube_at(t, at) + r * right_of + u * high);
+        }
+        std::vector<dvec3> to_it = {out, along.front()}, from_it = {along.back(), in};
+        goes_round(posts, to_it), goes_round(posts, from_it);
+        all = to_it;
+        first = all.size();
+        all.insert(all.end(), along.begin() + 1, along.end());
+        last = all.size();
+        all.insert(all.end(), from_it.begin() + 1, from_it.end());
+    } else goes_round(posts, all);
+    all.insert(all.begin(), a.at), all.push_back(b.at);                    // so `first` and `last` count from here now
     // Nobody turns on the spot: whoever has to go back flies a loop. Of many places for one more corner, before the sharp one or behind it, that is taken which leaves the gentlest bends.
     const auto bend = [](const dvec3& a, const dvec3& b, const dvec3& c) { return -glm::dot(glm::normalize(b - a), glm::normalize(c - b)); };      // -1: straight on, 1: back
     const double loop = (520.0 + 5 * static_cast<double>(length)) * chance_in(chance, 1, 1.4);
@@ -402,7 +479,7 @@ Course course_once(const std::vector<Post>& posts, uint32_t from, uint32_t dock_
         size_t before = 0;
         dvec3 corner = {};
         for (size_t at = sharp; at <= sharp + 1; ++at) {                   // the new one stands before all[at]
-            if (at == 1 || at + 1 == all.size()) continue;                 // out of a dock and into one it goes straight
+            if (at == 1 || at + 1 == all.size() || (at > first && at < last)) continue;      // out of a dock and into one it goes straight, and nobody leaves the highway for a loop
             for (int k = 0; k < 48; ++k) {
                 const double turn = k % 16 * 0.392699, up = (k / 16 - 1) * 0.35;
                 const dvec3 p = all[sharp] + dvec3(std::cos(turn), up, std::sin(turn)) * loop;
@@ -417,37 +494,39 @@ Course course_once(const std::vector<Post>& posts, uint32_t from, uint32_t dock_
         }
         if (!before) break;
         all.insert(all.begin() + static_cast<ptrdiff_t>(before), corner);
+        if (last > 0 && before <= first) ++first, ++last;
     }
     Course c;
-    for (const dvec3& p : all) {
-        if (!c.over.empty() && glm::distance(c.over.back(), p) < 0.5) continue;
-        c.far.push_back(c.over.empty() ? 0 : c.far.back() + glm::distance(c.over.back(), p));
-        c.over.push_back(p);
+    for (size_t i = 0; i < all.size(); ++i) {
+        const dvec3& p = all[i];
+        if (c.over.empty() || glm::distance(c.over.back(), p) >= 0.5) c.far.push_back(c.over.empty() ? 0 : c.far.back() + glm::distance(c.over.back(), p)), c.over.push_back(p);
+        if (last > 0 && i == first) c.fast_from = c.far.back();
+        if (last > 0 && i == last) c.fast_to = c.far.back();
     }
     return c;
 }
 }   // namespace
 
 // book-begin: course
-Course course_between(const std::vector<Post>& posts, uint32_t from, uint32_t dock_from, uint32_t to, uint32_t dock_to, float length, uint64_t& chance)
+Course course_between(const std::vector<Post>& posts, const Highway& highway, uint32_t from, uint32_t dock_from, uint32_t to, uint32_t dock_to, float length, uint64_t& chance)
 {
     // Corners that are close together can add up to a turn on the spot. Then it looks for another way, by chance, and takes the best of a few.
     Course best;
     double how = -1;
-    for (int i = 0; i < 16 && how < 0.35; ++i) {
-        Course c = course_once(posts, from, dock_from, to, dock_to, length, chance);
+    for (int i = 0; i < 20 && how < 0.42; ++i) {
+        Course c = course_once(posts, highway, from, dock_from, to, dock_to, length, chance);
         if (const double g = gentlest(c, length); g > how) how = g, best = std::move(c);
     }
     return best;
 }
 // book-end: course
 
-Life life_begin(std::vector<Post> posts, const Fleet& fleet, uint64_t seed)
+Life life_begin(std::vector<Post> posts, const Fleet& fleet, uint64_t seed, Highway highway)
 {
     constexpr double kBefore = 1500;            // seconds that it has been going on when somebody comes: then everybody is somewhere on his way
     Life life;
     life.now = life.next_tick = -kBefore;
-    life.posts = std::move(posts), life.chance = seed * 0x9E3779B97F4A7C15ull + 5;
+    life.posts = std::move(posts), life.highway = std::move(highway), life.chance = seed * 0x9E3779B97F4A7C15ull + 5;
     // Stores half full, more or less, or everybody would do the same thing first.
     for (Post& p : life.posts) for (size_t w = 0; w < kWares; ++w) p.has[w] = p.most[w] * chance_in(life.chance, 0.25, 0.75);
     std::vector<uint32_t> homes;
@@ -501,14 +580,14 @@ Flown craft_at(const Life& life, const Craft& c, double seconds)
         return {d.at, {}, glm::normalize(in * glm::angleAxis(turned * 3.14159265358979, dvec3(0, 1, 0))), 0, true};
     }
     const double all = c.course.length();
-    const Gone g = gone(n, all, seconds - c.leaves);
+    const Gone g = gone(n, c.course, seconds - c.leaves);
     const double wide = averaged(c.course, g.metres, n.length);       // a mean over some metres before and behind it
     if (wide < 0.5) {
         const dvec3 way = glm::normalize(place_on(c.course, std::min(all, g.metres + 1)) - place_on(c.course, std::max(0.0, g.metres - 1)));
         return {place_on(c.course, g.metres), way * g.speed, looks(way), static_cast<float>(g.work), false};
     }
     const dvec3 way = (place_on(c.course, g.metres + wide) - place_on(c.course, g.metres - wide)) / (2 * wide);
-    return {mean_of(c.course, g.metres - wide, g.metres + wide), way * g.speed, looks(glm::normalize(way + dvec3(0, 1e-9, 0))), static_cast<float>(g.work), false};
+    return {mean_of(c.course, g.metres - wide, g.metres + wide), way * g.speed, looks(glm::normalize(way + dvec3(0, 1e-9, 0))), static_cast<float>(g.work), false, g.metres > c.course.fast_from && g.metres < c.course.fast_to};
 }
 
 const Craft* craft_find(const Life& life, uint32_t id)

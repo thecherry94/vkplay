@@ -21,7 +21,7 @@ std::vector<Post> some_posts()
 
 void goes_round()
 {
-    Life life = life_begin(some_posts(), kFleet, 7);
+    Life life = life_begin(some_posts(), kFleet, 7, highway_around(some_posts()));
     const size_t many = life.craft.size();
     std::vector<double> least(kWares, 1e9);
     double works = 0;
@@ -48,7 +48,7 @@ void goes_round()
     for (const Post& p : life.posts) for (size_t w = 0; w < kWares; ++w) CHECK(p.has[w] >= -1e-6 && p.has[w] <= p.most[w] + 400 && p.coming[w] >= -1e-6, "stores");
 
     // In one step or in many: the same.
-    Life a = life_begin(some_posts(), kFleet, 3), b = a;
+    Life a = life_begin(some_posts(), kFleet, 3, highway_around(some_posts())), b = a;
     life_until(a, 5000);
     for (double t = 0; t <= 5000; t += 1.0 / 3) life_until(b, t);
     life_until(b, 5000);
@@ -57,12 +57,13 @@ void goes_round()
 
 void nobody_jumps()
 {
-    Life life = life_begin(some_posts(), kFleet, 11);
+    Life life = life_begin(some_posts(), kFleet, 11, highway_around(some_posts()));
     std::map<uint32_t, Flown> before;
     double far = 0, turns = 0, large = 0, closest = 1e9;
     std::vector<Station> stations = {station_at(g_system.places[0].place, kStationLooks)};
     for (const SmallStation& p : g_system.posts) stations.push_back(station_at(p.place, p.looks, p.shape, p.file));
     double deepest = 1e9;
+    int64_t carried = 0, all = 0;
     int through = 0, close = 0, looks = 0;
     constexpr double kLook = 1.0 / 30;
     for (double t = 0; t < 1500; t += kLook) {
@@ -72,20 +73,23 @@ void nobody_jumps()
             const Flown f = craft_at(life, c, t);
             const TradeNumbers& n = kTradeNumbers[static_cast<size_t>(c.trade)];
             if (const auto was = before.find(c.id); was != before.end()) {
-                far = std::max(far, glm::distance(f.at, was->second.at) / kLook / n.speed);
+                far = std::max(far, glm::distance(f.at, was->second.at) / kLook / (f.carried || was->second.carried ? kTubeSpeed : n.speed));
                 double& most = n.length > 100 ? large : turns;
                 most = std::max(most, glm::degrees(2 * std::acos(std::min(1.0, std::abs(glm::dot(f.facing, was->second.facing))))) / kLook);
             }
             before[c.id] = f;
             if (!f.docked)
                 for (const Station& s : stations) if (const double room = station_distance(s, g_system.places[0].place + f.at); room < 6) ++through, deepest = std::min(deepest, room);
-            there.push_back(f.at);
+            if (!f.carried && !(f.docked && life.posts[c.order != Craft::Order::Waits && c.leaves < c.arrives ? c.from : c.to].kind == Post::Kind::Gate)) there.push_back(f.at);      // whoever is at a gate is somewhere else
+            carried += f.carried, ++all;
         }
         if (static_cast<int>(t / kLook) % 90) continue;
         for (size_t i = 0; i < there.size(); ++i)
             for (size_t k = i + 1; k < there.size(); ++k) closest = std::min(closest, glm::distance(there[i], there[k])), close += glm::distance(there[i], there[k]) < 25, ++looks;
     }
     std::printf("nobody is faster than %.2f times his highest speed, no small one turns faster than %.0f degrees a second, no large one than %.0f; two are closer than 25 m in %.4f %% of all pairs\n", far, turns, large, 100.0 * close / looks);
+    std::printf("%.0f %% of all craft are on the highway\n", 100.0 * static_cast<double>(carried) / static_cast<double>(all));
+    CHECK(carried > all / 50, "it is used");
     CHECK(far < 1.02 && turns < 200 && large < 45, "nobody jumps");
     CHECK(through == 0, "%d times somebody was in a station, %.0f m deep", through, deepest);
     CHECK(100.0 * close / looks < 0.02, "they keep apart");
@@ -93,7 +97,7 @@ void nobody_jumps()
 
 void what_is_shot()
 {
-    Life life = life_begin(some_posts(), kFleet, 5);
+    Life life = life_begin(some_posts(), kFleet, 5, highway_around(some_posts()));
     const auto is_loaded = [](const Craft& c) { return c.order == Craft::Order::Carries && c.trade == Trade::Freighter; };
     double t = 0;
     while (t < 3000 && std::ranges::none_of(life.craft, is_loaded)) life_until(life, t += 20);
@@ -111,7 +115,7 @@ void what_is_shot()
     life_until(life, t + 600);
     CHECK(life.craft.size() == many && life.missing.empty(), "after a while another one comes: %zu of %zu, %zu are missing", life.craft.size(), many, life.missing.size());
     // All who bring ore are shot, again and again: what is made of it runs out.
-    Life poor = life_begin(some_posts(), kFleet, 5), rich = poor;
+    Life poor = life_begin(some_posts(), kFleet, 5, highway_around(some_posts())), rich = poor;
     double plates[2] = {};
     for (double t = 0; t < 4 * 3600; t += 20) {
         life_until(poor, t), life_until(rich, t);
@@ -165,6 +169,77 @@ void among_them()
     CHECK(j.traffic.near.empty() && std::ranges::none_of(j.fight.world.ships, [](const Ship& s) { return on_rails(s.kind); }) && j.traffic.life->now > before + 9, "it goes on without him");
 }
 
+// The highway: round, clear of everything, gentle; it takes somebody in who flies into it, carries him round, and lets him out through its side.
+void highway()
+{
+    const std::vector<Post> posts = some_posts();
+    const Highway h = highway_around(posts);
+    CHECK(h.there() && highway_past({}).there() == false, "there is one, and none without stations");
+    const glm::dvec3 middle = g_system.places[0].place;
+    const RockGrid things = place_things(g_system, 0, 1);
+    for (const Tube& t : h.tubes) {
+        double bends = 0, uneven = 0, room = 1e9, lane = 1e9, steep = 0;
+        for (size_t i = 0; i < t.at.size(); ++i) {
+            const double s = t.piece * static_cast<double>(i);
+            bends = std::max(bends, glm::degrees(std::acos(std::min(1.0, glm::dot(tube_ahead(t, s), tube_ahead(t, s + kTubeSpeed / 10))))) * 10);
+            uneven = std::max(uneven, std::abs(glm::distance(t.at[i], t.at[(i + 1) % t.at.size()]) / t.piece - 1)), steep = std::max(steep, std::abs(tube_ahead(t, s).y));
+            for (const Station& p : things.others) room = std::min(room, station_distance(p, middle + t.at[i]));
+            room = std::min(room, station_distance(*things.station, middle + t.at[i]));
+            for (const Rock& r : things.rocks) room = std::min(room, glm::distance(r.place, middle + t.at[i]) - 1.4 * static_cast<double>(r.size));
+            for (size_t l = 0; l < g_system.lanes.size(); ++l)
+                for (const bool back : {false, true}) {
+                    const Track k = track_of(g_system, l, back);
+                    for (const auto& [end, way] : {std::pair{k.begin, k.ahead}, {k.end, -k.ahead}}) {
+                        const glm::dvec3 off = middle + t.at[i] - end;
+                        lane = std::min(lane, glm::length(off - way * std::clamp(glm::dot(off, way), -1200.0, 60000.0)));
+                    }
+                }
+        }
+        std::printf("highway: %.1f km round, %.0f s; it turns by at most %.0f degrees a second, climbs by %.0f degrees, %.0f m from everything, %.0f m from the lanes\n", t.length() / 1000, t.length() / kTubeSpeed, bends, glm::degrees(std::asin(steep)), room, lane);
+        CHECK(t.length() > 30000 && t.length() < 90000 && bends < 40 && uneven < 0.05 && steep < 0.7, "a gentle ring");
+        CHECK(room > kTubeRadius + 60 && lane > 500, "nothing stands in it");
+    }
+    CHECK(glm::dot(tube_ahead(h.tubes[0], 0), tube_ahead(h.tubes[1], tube_near(h.tubes[1], h.tubes[0].at[0]).along)) < -0.8, "the other one goes the other way");
+
+    // A journey into it.
+    Tuning tuning;
+    CHECK(tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", tuning).empty() && hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", tuning.hulls).empty(), "numbers and shapes");
+    for (const bool brakes : {false, true}) {
+        Journey j = journey_begin(3, g_system, tuning, false, 0);
+        j.caught = 0;
+        journey_at(j, 0, place_things(g_system, 0, 1));
+        Ship& me = *world_find(j.fight.world, j.fight.player);
+        const Tube& t = j.traffic.life->highway.tubes[0];
+        glm::dvec3 right, up;
+        tube_sides(t, 5000, right, up);
+        me.facing = glm::quatLookAt(glm::normalize(tube_ahead(t, 5000) - 0.8 * right), glm::dvec3(0, 1, 0));
+        me.place = middle + tube_at(t, 5000) + right * 400.0 - tube_ahead(t, 5000) * 500.0, me.speed = 100.0 * (me.facing * glm::dvec3(0, 0, -1));
+        std::vector<Event> events;
+        double most = 0, jumps = 0, aside = 0;
+        int taken = -1, step = 0;
+        glm::dvec3 before = me.place;
+        for (; step < 120 * 70; ++step) {
+            ShipInput input;
+            input.thrust.z = 1;
+            const bool on = j.carried.tube >= 0;
+            if (on && taken < 0) taken = step;
+            if (on && step > taken + 120 * 50) { if (brakes) input.thrust.z = -1; else input.turn.y = -1; }
+            events.clear();
+            (void)journey_step(j, input, false, events);
+            const Ship* s = world_find(j.fight.world, j.fight.player);
+            CHECK(s != nullptr, "he lives");
+            if (!s) return;
+            most = std::max(most, glm::length(s->speed)), jumps = std::max(jumps, glm::distance(s->place, before) / kStep), before = s->place;
+            if (on && j.carried.tube >= 0) aside = std::max(aside, glm::length(j.carried.aside));
+            if (taken >= 0 && j.carried.tube < 0) break;
+        }
+        const Ship& s = *world_find(j.fight.world, j.fight.player);
+        std::printf("taken in after %.1f s, up to %.0f m/s, out after %.1f s with %.0f m/s; never more than %.0f m from the middle\n", taken * kStep, most, (step - taken) * kStep, glm::length(s.speed), aside);
+        CHECK(taken > 0 && most > 1300 && jumps < 1.05 * most && step - taken > 120 * 50 && step - taken < 120 * 53 && glm::length(s.speed) < 1.2 * kTubeLeaves, "in, along, and out");
+        CHECK(j.said == AmbushSays::TubeLeft && world_find(j.fight.world, j.wingman) && glm::distance(world_find(j.fight.world, j.wingman)->place, s.place) < 400, "and the wingman with him");
+    }
+}
+
 int main()
 {
     if (const std::string problem = system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
@@ -172,5 +247,6 @@ int main()
     nobody_jumps();
     what_is_shot();
     among_them();
+    highway();
     return all_checked("life");
 }
