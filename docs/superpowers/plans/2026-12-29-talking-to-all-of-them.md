@@ -52,3 +52,14 @@ First step there: look up how Elite solved it, then a short design; questions to
 The same evening: "These sub-systems are less relevant for smaller ships but in the future I want to have larger bulkier combat vehicles. Ranging from all sizes up to super-destroyer capital ship." So the design has to
 carry every size from the start: a list of subsystems per kind of ship, each with a place and a size on the hull, few on a fighter, many on a capital ship, where one flies along the hull and takes out turrets, shield
 generators and engines one after the other. Nothing in it may assume two guns, two lasers or one engine block. `mounts.*` knows three ships by hand today; larger ones should bring their mounts in a file.
+
+**How Elite does it** (looked up on 2026-12-29; https://math.edomh.nl/pages/ship-damage/, a player's page that cites Frontier and calls itself unfinished; the developer's own post could not be read): shield first. Then
+the weapon's piercing against the hardness of the hull. Then chance decides whether a shot gets through at all: about 40 % at a whole hull, about 80 % at one that is nearly gone. Modules are balls inside the ship. Outer ones
+are hit directly, inner ones only by a shot that got through, along its way and as deep as that weapon goes. What hits a module gives most of its points to it (some 85 %) and the rest to the hull. That page does not say
+what a damaged module does.
+For us: balls in the ship's own frame fit what `sim/hull.*` already has. Instead of chance by the hull alone: lasers hardly get through, the gun does, a missile hurts what lies on the outside.
+
+## Later, wished by Philipp the same evening: power
+
+"Oh and keep that one for the future, too: Just like in Elite Dangerous, I want to be able to divert power to engine, weapons, or shield with balanced being the default setting." Belongs beside the subsystems: a damaged
+generator leaves less to share out. Everybody who flies has the same rule, and pilots use it.

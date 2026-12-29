@@ -53,3 +53,9 @@ Three hundred fights between pilots, before and after: 57.3 and 61.7 percent won
 **Nobody would have seen it.** The first version worked in every test. From where the player looks, 34 metres behind his ship, a laser was 15 pixels wide on a screen of 2560x1440 and stood in the shade of a fin. It became 40 percent thicker, got two amber lamps at its back, lids that are orange inside, and a light in the bay that pulses while something moves. What a part looks like is decided where the camera stands.
 
 **Runs want equals.** Places for moving things are reserved in runs, and all meshes of a run must have the same number of materials. Barrels have one, lids two. The scene refused to open, and said why.
+
+**A hand that let go.** The measured hand of `check_hand` holds the trigger only while it is on its target. It knew nothing of the new key, so its weapons went back in after every burst. It won fewer fights than it has to, and the test said so. In the game the wish stays until F is pressed; now the measured hand keeps it as well.
+
+## Further reading
+
+- Frank Thomas, Ollie Johnston, *The Illusion of Life: Disney Animation* (1981): overlapping action, and why heavy things move a little too far.

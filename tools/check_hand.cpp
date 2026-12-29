@@ -53,6 +53,7 @@ void fly(uint64_t seed, const Tuning& tuning, const Numbers& n, Count& c)
     uint32_t target = 0;
     bool killed = false;
     double looks_again = 0;
+    bool weapons_out = false;
     for (double t = 0; t < 600 && fight.state == Fight::State::Runs; t += kPicture) {
         me = world_find(fight.world, fight.player);
         if (!me) break;
@@ -113,7 +114,8 @@ void fly(uint64_t seed, const Tuning& tuning, const Numbers& n, Count& c)
         if (away > 1500 && foe) controls.held.set(Controls::Shift);
 
         const Aimed aimed = aim_from_pointer(fight.world, *me, camera, controls.pointer, target, controls.buttons[1] && !controls.buttons[0], fight.tuning);
-        const ShipInput input = input_from(controls, aimed.aim);
+        ShipInput input = input_from(controls, aimed.aim);
+        input.armed = weapons_out |= input.armed;               // as in the game: the first trigger puts them out, and there they stay
         // Why it will miss, if it does.
         const uint32_t foe_id = foe ? foe->id : 0;
         double beside = 0, off_nose = 0;
