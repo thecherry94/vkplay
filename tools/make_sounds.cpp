@@ -236,19 +236,20 @@ int main(int argc, char** argv)
         add(out, explosion(1.4, 64, 27), 0.5);
         ok &= write(to, "drive_out", out, 0.85);
     }
-    // A burst: it swells for a third of a second, roars, and sinks away together with the speed; the tail goes on a little longer than that.
+    // A burst: a dull blow, then thrust, that sinks away together with the speed. Nothing in it has a pitch that climbs and falls: with a deep tone that did, Philipp heard a car.
     {
-        Noise n{407};
-        Filter hiss, roar;
-        double phase = 0;
+        Noise n{407}, m{408};
+        Filter deep, body, tears, air, sways;
         const auto soft_step = [](double x) { x = std::clamp(x, 0.0, 1.0); return x * x * (3 - 2 * x); };
-        Wave w = made(3.2, [&](double t) {
-            const double v = n(), swells = 0.25 * std::min(1.0, t * 60) + 0.75 * soft_step(t / 0.32), sinks = t < 0.55 ? 1.0 : std::exp(-2.1 * (t - 0.55)), lasts = swells * sinks * soft_step((3.2 - t) / 0.7);
-            const double power = t < 0.32 ? soft_step(t / 0.32) : std::exp(-1.1 * (t - 0.32));
-            phase += (36 + 62 * power) / kRate;
-            return lasts * (0.8 * soft(1.8 * std::sin(2 * kPi * phase) + 0.6 * std::sin(6 * kPi * phase)) + 1.6 * roar.step(v, 190 + 1300 * power, 0.7, false) + 0.5 * hiss.step(v, 1500 + 5200 * power, 1.3, false) * power);
+        double blow = 0;
+        Wave w = made(3.0, [&](double t) {
+            const double v = n(), u = m(), swells = 0.30 * std::min(1.0, t * 40) + 0.70 * soft_step(t / 0.28), sinks = t < 0.5 ? 1.0 : std::exp(-2.3 * (t - 0.5));
+            const double uneven = 1 + 0.25 * std::clamp(26 * sways.step(u, 17, 0.7, true), -0.8, 0.8);         // gas never burns evenly
+            blow += glide(88, 34, t / 0.12) / kRate;
+            const double rips = tears.step(v, 850, 0.6, false), crackle = std::max(0.0, rips) * std::abs(rips) * 5;      // one-sided, as the noise of a jet is
+            const double thrust = 3.4 * deep.step(u, 105, 0.7, true) + 1.5 * body.step(v, 330, 0.55, false) + crackle * std::exp(-1.0 * t) + 0.42 * air.step(u, glide(5600, 1700, t / 1.8), 0.6, false) * std::exp(-1.2 * t);
+            return (soft(1.25 * thrust * uneven) * swells * sinks + 0.42 * std::sin(2 * kPi * blow) * std::exp(-15 * t) * std::min(1.0, t * 500)) * soft_step((3.0 - t) / 0.7);
         });
-        add(w, explosion(1.0, 62, 33), 0.45);
         ok &= write(to, "kick", w, 0.95);
     }
     // Caught in fast flight: a warning, the strain while they pull, the moment when it tears, and the other one when one gets away.

@@ -64,6 +64,7 @@ the fight. The nose turns freely meanwhile.
 
 At first it was there at once and gone at once. Philipp called it clunky, and the sound cut off. The curve is soft at both ends now, the camera follows the speed and not the key, and what had been cut
 off was not the sound of the burst: the loop of the ordinary boost ran below it, and stopped.
+The next sound had a deep tone that climbed and fell with the speed, and was "a car engine now lol". Thrust has no pitch. It is noise, even and wide, that gets louder and darker.
 
 Its speed is a curve over time and not a force, so the end is as certain as the beginning, also for somebody who drifts. And since no hand is quick enough at 50 metres a step, the ship looks ahead for
 him: the fewer metres are free, the slower it may be. Before a rock it ends as an ordinary flight, with room to turn away.
