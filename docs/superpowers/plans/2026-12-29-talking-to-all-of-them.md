@@ -68,3 +68,9 @@ generator leaves less to share out. Everybody who flies has the same rule, and p
 
 "For immersion reasons as next step: Can we create a believable cockpit view in first person mode? Like in Elite Dangerous. No human pilot model visible yet. That will come after 100% though. I want a really immersive
 sci-fi cockpit." And: "holding middle mouse button or something allows you to move your head only to view around without turning. Same for 3rd person with orbit camera." So the missile is on R alone from then on.
+
+## Power and bursts
+
+Philipp, the same night, about the bursts: "Diverting power to and from the engine should have an effect on it." So when power can be diverted (engine, weapons, shield; balanced at first): more for the engines
+stores bursts sooner and makes them faster, less for them the other way round. The places for it: the share `power` that `burst_charges` is given, and `n.burst` as it leaves `weakened`. What bursts are for, in
+the same words: "a convenient travel tool to close distances that don't justify a cruise and in combat escape + combat tool (quick change of direction etc.)".

@@ -211,10 +211,11 @@ void catches_up()
     }
 }
 
-// Whoever is left five kilometres behind bursts after him, and is there again soon.
-void bursts_after()
+// Somebody has burst away: it bursts after him, and is there again soon. Whoever is only far away is flown to.
+void bursts_after(bool away)
 {
     Hunt h(ShipKind::Light, 5000);
+    if (away) h.me().charges = 2;
     int bursts = 0, steps = 0;
     for (; steps < 120 * 60 && glm::length(h.it().place - h.me().place) > 1200; ++steps) {
         h.me().hull = h.it().hull = 1;
@@ -223,7 +224,7 @@ void bursts_after()
         for (const Event& e : h.events) bursts += e.what == Event::What::Burst && e.ship == h.hunter && e.strength == 0;
     }
     std::printf("from 5 km behind: %.1f s with %d bursts\n", steps * kStep, bursts);
-    CHECK(bursts >= 1 && bursts <= 3 && steps * kStep < 16, "nobody gets away for good");
+    CHECK(away ? bursts >= 1 && bursts <= 3 && steps * kStep < 16 : bursts == 0, "nobody gets away for good");
 }
 
 // Seed 1001573: whoever was nearly gone always fled in time, and the fight had no end.
@@ -295,7 +296,7 @@ int main()
     again();
     far_out();
     catches_up();
-    bursts_after();
+    bursts_after(true), bursts_after(false);
     nothing_to_lose();
     has_time();
     between_rocks();

@@ -67,7 +67,8 @@ him: the fewer metres are free, the slower it may be. Before a rock it ends as a
 
 {{code: src/game/sim/burst.cpp#burst}}
 
-Raiders have it as well, and use it on whoever is far ahead of them. In a fight they are never that far away, so its balance has not moved: 58 of 100 won, before and after.
+Raiders have it as well, and answer a burst with a burst. At first they used it on whoever was far away. Pilots of our own won 58 of 100 fights before and after, so all seemed well. But the made-up hand of
+`check_hand`, which is as late as a person's, had 75 seconds of a fight instead of 90 and hit less: they were upon it before it could aim.
 
 ## In our code
 
