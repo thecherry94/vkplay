@@ -79,6 +79,21 @@ mouse(-5)
 key("s", True)
 wait("S: it comes to rest", lambda r: abs(r[-1]["look_x"]) < 0.2 and math.hypot(*way(r)) < 5)
 key("s", False)
+
+
+def tells(what, words):
+    end = time.monotonic() + 60
+    while time.monotonic() < end and app.poll() is None:
+        if words in (out / "vkplay.txt").read_text():
+            return print(f"  ok {what}")
+        time.sleep(0.1)
+    app.kill()
+    sys.exit(f"FAIL {what}")
+
+
+for words in ("weapons out", "weapons in"):
+    key("f", True), time.sleep(0.2), key("f", False)
+    tells(f"F: {words}", words)
 key("Escape", True)
 key("Escape", False)
 code = app.wait(30)

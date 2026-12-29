@@ -1,0 +1,20 @@
+// Weapons that come out of a ship's hull. Each part is a thing of its own (tools/space/fighter.py, raider.py: `moves`); where it is follows from one number of the rules, Ship::armed, so nothing
+// is remembered and it can turn round at any moment.
+#pragma once
+
+#include "game/sim/world.h"
+
+#include <array>
+
+struct MountPart {
+    const char* mesh = nullptr;
+    uint32_t materials = 1;             // how many it has: places for things are kept apart by that
+    glm::mat4 at = glm::mat4(1);        // in the ship's own frame
+};
+struct Mounts {
+    std::array<MountPart, 8> parts;
+    int count = 0;
+    glm::vec3 lasers[2] = {}, guns[2] = {};         // where light and shots come out
+};
+// aim: where the weapons point, seen from the ship; a laser on a mount follows it once it is up. kick: 1 when the gun has just fired, going down to 0.
+Mounts mounts_of(ShipKind kind, uint8_t side, float armed, const glm::vec3& aim, float kick = 0);

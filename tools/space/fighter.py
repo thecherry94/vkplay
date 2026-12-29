@@ -387,6 +387,89 @@ def pod_ring(z, less=0.0, sides=48):
     return out
 
 
+# The laser in the back of each engine. `src/scenes/space/mounts.cpp` knows these numbers: where lids, arms and lasers turn.
+BAY = dict(x=2.30, half=0.60, front=-0.78, rear=1.62, floor=-0.02)        # its opening, seen from above, and its bottom
+ARMS = (0.0, 0.16, 1.40)                    # what the arms turn around: an axis across the ship
+LASER = (0.0, 0.34, 0.264)                  # what a laser turns around, as it lies in its bay; its arms are 1.15 m long
+
+
+# book-begin: weapon-bay
+def weapon_bay(ship, look, fat, pockets):
+    """A bay with two lids, two arms that swing up, and a laser between their ends. The lids are things of their own on each side; both pairs of arms are one, and so is the laser, which is used twice."""
+    x, half, front, rear, floor = (BAY[k] for k in ("x", "half", "front", "rear", "floor"))
+    long, middle = rear - front, (front + rear) / 2
+    pockets.append(loft([[(x + a * (half - 0.03), y, z) for a, z in ((-1, front + 0.03), (1, front + 0.03), (1, rear - 0.03), (-1, rear - 0.03))] for y in (floor, 1.6)], "bay"))
+    inside = lambda *things, part="weapon bay": [ship.add(t, part, "frame", "half", tile=True) for t in things]
+    # ribs around the walls, pipes along them, lamps that are seen when it opens
+    for z in np.linspace(front + 0.22, rear - 0.22, 5):
+        for s in (-1, 1):
+            inside(box((x + s * (half - 0.045), 0.36, z), (0.035, 0.60, 0.06), "steel", 0.008))
+        inside(box((x, floor + 0.02, z), (2 * half - 0.08, 0.045, 0.06), "steel", 0.008))
+    for s in (-1, 1):
+        for y, r, stuff in ((0.20, 0.022, "copper"), (0.27, 0.016, "steel"), (0.33, 0.026, "rubber")):
+            inside(pipe([(x + s * (half - 0.07), y, front + 0.04), (x + s * (half - 0.07), y, rear - 0.04)], r, stuff, 8))
+        ship.add(box((x + s * (half - 0.05), 0.55, middle), (0.016, 0.022, long - 0.35), "light"), "strip lamps", "frame", "half", tile=True)
+        inside(tube(0.075, 0.09, 16, (0, 0, -0.045), "steel", 0.012))
+        moved(ship.parts[-1]["thing"], shift(x + s * 0.54, ARMS[1], ARMS[2]) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
+    # the lids, each hinged at its outer edge
+    for side, name in ((1, "right"), (-1, "left")):
+        for out, which in ((1, "outer"), (-1, "inner")):
+            thing = f"fighter_lid_{name}_{which}"
+            a, b = x + out * 0.004, x + out * half
+            lid = armour(fat, [(min(a, b), front), (max(a, b), front), (max(a, b), rear), (min(a, b), rear)], "top", low=0.4, core=CORE["pod"])
+            things = [(lid, "armour", "hull", False)]
+            for z in np.linspace(front + 0.16, rear - 0.16, 6):
+                w = look.top((a + b) / 2, z)
+                things.append((laid(box((0, 0, 0), (half - 0.07, 0.05, 0.035), "steel", 0.008), w, lift=-0.045), "lid ribs", "frame", True))
+            for z in (front + 0.35, middle, rear - 0.35):
+                w = look.top(b - out * 0.03, z)
+                things.append((laid(tube(0.022, 0.16, 10, (0, 0, -0.08), "steel", 0.004), (w[0] - w[1] * 0.03, Vector((0, 0, 1)))), "lid ribs", "frame", True))
+            hinge = look.top(b, middle)[0]
+            ship.pivots[thing] = (side * b, hinge.y, middle)
+            for t, part, sheet, tile in things:
+                ship.add(t if side > 0 else mirrored(t), part, sheet, "centre", tile=tile, skin=Smooth(fat) if part == "armour" and side > 0 else None, moves=thing)
+    # the arms: two beams beside the laser, an axle at each end, a ram between them
+    arms = "fighter_arms"
+    ship.pivots[arms] = ARMS
+    low, high = Vector((x, *ARMS[1:])), Vector((x, *LASER[1:]))
+    for s in (-1, 1):
+        off = Vector((s * 0.365, 0, 0))
+        ship.add(beam(low + off, high + off, (s, 0, 0), 0.16, 0.07, "steel", 0.7), "laser arms", "frame", "half", tile=True, moves=arms)
+        ship.add(beam(low.lerp(high, 0.18) + off, low.lerp(high, 0.82) + off, (s, 0, 0), 0.085, 0.09, "dark", 0.8), "laser arms", "frame", "half", tile=True, moves=arms)
+        for p in (low, high):
+            ship.add(moved(tube(0.10, 0.10, 18, (0, 0, -0.05), "metal", 0.012), Matrix.Translation(p + off) @ Matrix.Rotation(math.pi / 2, 4, "Y")), "laser arms", "frame", "half", tile=True, moves=arms)
+        ship.add(pipe([low + off + Vector((s * 0.060, 0.07, -0.08)), low.lerp(high, 0.5) + off + Vector((s * 0.065, 0.10, 0)), high + off + Vector((s * 0.060, 0.06, 0.08))], 0.016, "rubber", 8, 0.1), "laser arms", "frame", "half", tile=True, moves=arms)
+    for t, r in ((0.0, 0.042), (0.42, 0.030)):
+        ship.add(moved(tube(r, 0.76, 14, (0, 0, -0.38), "metal", 0.006), Matrix.Translation(low.lerp(high, t)) @ Matrix.Rotation(math.pi / 2, 4, "Y")), "laser arms", "frame", "half", tile=True, moves=arms)
+    # the laser itself, along -z
+    laser = "fighter_laser"
+    ship.pivots[laser] = (x, *LASER[1:])
+    at = Vector((x, *LASER[1:]))
+    c = lambda z, w, h, cut_=0.32: [tuple(at + Vector((a, b, z))) for a, b in ((w, -h * (1 - cut_)), (w, h * (1 - cut_)), (w * (1 - cut_), h), (-w * (1 - cut_), h), (-w, h * (1 - cut_)), (-w, -h * (1 - cut_)), (-w * (1 - cut_), -h), (w * (1 - cut_), -h))]
+    case = loft([c(-0.52, 0.18, 0.17), c(-0.46, 0.24, 0.22), c(0.10, 0.28, 0.26), c(0.72, 0.265, 0.235), c(1.02, 0.17, 0.14)], "paint")
+    skin, smooth = Skin(case), Smooth(case)
+    tools = [groove(skin.line("around", [(math.radians(a), at.z + q) for a in range(0, 360, 4)], 0.5, True, middle=(at.x, at.y)), 0.02, 0.022, True) for q in (-0.30, 0.18)]
+    vents = [skin.top(at.x, at.z + 0.46)] + [skin.side(at.y, at.z + 0.46)]
+    for k, w in enumerate(vents):
+        for s in ((1,) if k == 0 else (1, -1)):
+            m = frame(Vector((at.x + s * (w[0].x - at.x), *w[0].yz)), Vector((s * w[1].x, *w[1].yz)))
+            tools.append(moved(kit.pocket(0.26, 0.44, 0.055, 0.02, "dark"), m))
+            ship.add(moved(kit.louvres(0.26, 0.44, 9, 0.055, "steel"), m), "laser fins", "frame", "centre", tile=True, moves=laser)
+    cut(case, tools)
+    ship.add(case, "laser", "frame", "centre", skin=smooth, moves=laser)
+    tip = lathe([(0.075, -0.93), (0.10, -0.95), (0.142, -0.95), (0.160, -0.93), (0.160, -0.82), (0.128, -0.80), (0.128, -0.70), (0.160, -0.68), (0.160, -0.60), (0.128, -0.58), (0.128, -0.50), (0.075, -0.50)], 24, tuple(at),
+                ["gap", "heat", "heat", "heat", "heat", "steel", "steel", "metal", "metal", "steel", "steel", "gap"])
+    ship.add(tip, "laser tip", "frame", "centre", tile=True, limit=30, moves=laser)
+    ship.add(tube(0.10, 0.02, 20, tuple(at + Vector((0, 0, -0.90))), "visor"), "laser tip", "frame", "centre", tile=True, moves=laser)
+    for s in (-1, 1):                                                   # what cools it, and a finder beside it
+        ship.add(pipe([tuple(at + Vector(p)) for p in ((s * 0.18, 0.16, -0.44), (s * 0.18, 0.17, -0.60), (s * 0.12, 0.12, -0.74))], 0.026, "copper", 8, 0.05), "laser tip", "frame", "centre", tile=True, moves=laser)
+    ship.add(tube(0.055, 0.34, 14, tuple(at + Vector((0, -0.215, -0.70))), "dark", 0.008), "laser tip", "frame", "centre", tile=True, moves=laser)
+    for s in (-1, 1):                                                   # seen from behind: it is out
+        ship.add(box(at + Vector((s * 0.085, 0, 1.025)), (0.05, 0.17, 0.02), "light"), "laser lamps", "frame", "centre", tile=True, moves=laser)
+    ship.add(box(at + Vector((0, 0.265, -0.10)), (0.06, 0.02, 0.26), "light", 0.004), "strip lamps", "frame", "centre", tile=True, moves=laser)
+# book-end: weapon-bay
+
+
 def engine(ship):
     pod = loft([pod_ring(q) for q in np.concatenate((np.arange(-2.75, 3.0, 0.5), np.arange(3.0, 7.0, 0.95), [7.18]))])
     look, smooth = Skin(pod), Smooth(pod)
@@ -432,7 +515,7 @@ def engine(ship):
         m = frame(*w0)
         pockets.append(moved(kit.pocket(w, l, d, 0.035, "dark" if vent else "bay"), m))
         ship.add(moved(kit.louvres(w, l, vent, d, "steel") if vent else kit.bay(w - 0.01, l - 0.01, d, seed), m), "bays", "frame", "half", tile=True)
-    open_at(62, 0.35, 0.44, 0.9, 0.10, 0, 11)
+    open_at(30, 0.35, 0.30, 0.9, 0.10, 0, 11)
     open_at(118, 3.55, 0.34, 1.15, 0.13, 42)
     open_at(38, 4.65, 0.30, 0.9, 0.12, 43)
     open_at(-90, 3.2, 0.5, 1.5, 0.14, 44)
@@ -445,13 +528,10 @@ def engine(ship):
     for a, z, da, l in ((90, 2.05, 9, 0.62), (52, 3.3, 8, 0.7), (118, 0.6, 7, 0.5), (0, 2.2, 7, 0.7), (-52, 2.4, 9, 0.8)):
         pts = [(math.radians(a + p * da), z + q * l / 2) for p, q in ((-0.7, -1), (0.7, -1), (1, -0.8), (1, 0.8), (0.7, 1), (-0.7, 1), (-1, 0.8), (-1, -0.8))]
         lines.append(groove(look.line("around", pts, 0.07, True, middle=middle), 0.018, 0.022, True))
+    weapon_bay(ship, look, fat, pockets)
     cut(pod, pockets + lines)
     ship.add(pod, "pod", "hull", "auto", skin=smooth)
     # plates on top, and a lip of bare metal around the mouth
-    plate = armour(fat, [(1.88, -0.42), (2.05, -0.62), (2.62, -0.62), (2.78, -0.42), (2.78, 1.05), (2.62, 1.22), (2.05, 1.22), (1.88, 1.05)], "top", low=0.4, core=CORE["pod"])
-    where = look.around(math.radians(62), 0.35, middle=middle)
-    cut(plate, moved(kit.pocket(0.50, 0.96, 0.5, 0.035, "paint"), frame(*where)))
-    ship.add(plate, "armour", "hull", "both", skin=Smooth(fat))
     ship.add(armour(fat, [(1.95, 2.82), (2.68, 2.82), (2.80, 2.95), (2.80, 3.9), (2.45, 3.9), (2.30, 3.72), (1.95, 3.72)], "top", low=0.4, core=CORE["pod"]), "armour", "hull", "both", skin=Smooth(fat))
     drop(fat)
     lip = loft([[(2.25 + (x - 2.25) * g, -0.12 + (y + 0.12) * g, -2.62 - 0.50 * (y - 0.55) + dz) for x, y, _ in pod_ring(-2.6, 0.0, 48)] for g, dz in ((1.012, 0.10), (1.012, 0.02), (0.96, -0.035), (0.90, 0.0), (0.88, 0.10))] , "metal", caps=False)
@@ -630,21 +710,22 @@ def gun(ship, wing_skin):
     cut(house, rings + [groove(look.line("side", [(y + 0.14, -0.55), (y + 0.14, 1.6)]), 0.018, 0.02), groove(look.line("bottom", [(x, -2.5), (x, 1.6)]), 0.018, 0.02)])
     trimmed(house, "wing")
     ship.add(house, "gun house", "frame", "half", skin=smooth)
-    # the barrel: jacket with slots, a second thin pipe for gas, a brake at the end
+    # the barrel, which slides into its house: jacket with slots, a second thin pipe for gas, a brake at the end
+    slides = dict(moves="fighter_gun")
     s = "steel"
     ship.add(lathe([(0.05, -6.50), (0.062, -6.6), (0.115, -6.6), (0.13, -6.57), (0.13, -6.16), (0.112, -6.12), (0.078, -6.10), (0.078, -5.15), (0.115, -5.10), (0.122, -5.05), (0.122, -3.55), (0.15, -3.48), (0.15, -3.2), (0.05, -3.2)], 20, (x, y, 0),
-                   ["gap", "heat", "heat", "heat", "heat", "heat", s, s, s, s, s, s, s, "gap"]), "barrel", "frame", "half", limit=30)
+                   ["gap", "heat", "heat", "heat", "heat", "heat", s, s, s, s, s, s, s, "gap"]), "barrel", "frame", "half", limit=30, **slides)
     for k in range(4):
         for a in (0, 1, 2, 3, 4, 5):
             if k < 2 and a % 2 == 0:                                    # holes of the brake
                 d = Matrix.Translation((x, y, -6.47 + 0.16 * k)) @ Matrix.Rotation(math.radians(60 * a), 4, "Z")
-                ship.add(moved(box((0.127, 0, 0), (0.012, 0.07, 0.09), "gap"), d), "barrel", "frame", "half", tile=True)
+                ship.add(moved(box((0.127, 0, 0), (0.012, 0.07, 0.09), "gap"), d), "barrel", "frame", "half", tile=True, **slides)
             d = Matrix.Translation((x, y, -4.86 + 0.36 * k)) @ Matrix.Rotation(math.radians(60 * a + 30), 4, "Z")
-            ship.add(moved(box((0.119, 0, 0), (0.012, 0.045, 0.24), "gap"), d), "barrel", "frame", "half", tile=True)
-    ship.add(pipe([(x, y - 0.17, -3.0), (x, y - 0.155, -3.6), (x, y - 0.155, -5.1), (x, y - 0.10, -5.3)], 0.022, "steel", 8, 0.08), "barrel", "frame", "half", tile=True)
+            ship.add(moved(box((0.119, 0, 0), (0.012, 0.045, 0.24), "gap"), d), "barrel", "frame", "half", tile=True, **slides)
+    ship.add(pipe([(x, y - 0.17, -3.0), (x, y - 0.155, -3.6), (x, y - 0.155, -5.1), (x, y - 0.10, -5.3)], 0.022, "steel", 8, 0.08), "barrel", "frame", "half", tile=True, **slides)
     for q in (-5.0, -4.3, -3.62):
-        ship.add(lathe([(0.10, q), (0.138, q), (0.138, q + 0.05), (0.10, q + 0.05)], 20, (x, y, 0), "dark"), "barrel", "frame", "half", tile=True, limit=40)
-        ship.add(box((x, y - 0.14, q + 0.025), (0.07, 0.10, 0.045), "dark", 0.01), "barrel", "frame", "half", tile=True)
+        ship.add(lathe([(0.10, q), (0.138, q), (0.138, q + 0.05), (0.10, q + 0.05)], 20, (x, y, 0), "dark"), "barrel", "frame", "half", tile=True, limit=40, **slides)
+        ship.add(box((x, y - 0.14, q + 0.025), (0.07, 0.10, 0.045), "dark", 0.01), "barrel", "frame", "half", tile=True, **slides)
     # arms to the engine, a belt of thick hoses
     for q in (-1.05, 0.35):
         ship.add(loft([[(2.9, y + 0.10 + a, q + b) for a, b in ((-0.10, -0.16), (0.10, -0.16), (0.10, 0.16), (-0.10, 0.16))], [(3.40, y + a, q + b) for a, b in ((-0.07, -0.12), (0.07, -0.12), (0.07, 0.12), (-0.07, 0.12))]], "steel"), "arms", "frame", "half")

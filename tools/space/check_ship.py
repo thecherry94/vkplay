@@ -10,9 +10,12 @@ import struct
 import sys
 
 # What the game fixes. engine: the place and the radius of its end; muzzle: where shots begin.
-SHIPS = {"fighter": {"triangles": 120000, "primitives": 5, "bytes": 12e6, "low": (-7.21, -1.7, -9.5), "high": (7.21, 3.2, 8.61), "long": (17.8, 18.2), "engine": ((2.3, -0.1, 8.6), 0.75), "muzzle": (3.6, -0.45, -6.6)},
+SHIPS = {"fighter": {"triangles": 130000, "primitives": 5, "bytes": 13e6, "low": (-7.21, -1.7, -9.5), "high": (7.21, 3.2, 8.61), "long": (17.8, 18.2), "engine": ((2.3, -0.1, 8.6), 0.75), "muzzle": (3.6, -0.45, -6.6)},
          "skua": {"triangles": 120000, "primitives": 5, "bytes": 12e6, "low": (-6.9, -2.2, -9.5), "high": (6.9, 2.2, 8.61), "long": (17.8, 18.2), "engine": ((2.3, -0.1, 8.6), 0.75), "muzzle": (1.4, -0.45, -6.6)},
-         "marabou": {"triangles": 120000, "primitives": 5, "bytes": 12e6, "low": (-11.2, -4.45, -17.5), "high": (11.2, 4.9, 17.41), "long": (34.7, 35.1), "engine": ((7.4, -1.1, 16.6), 1.5), "muzzle": (3.2, -1.6, -15.0)}}
+         "marabou": {"triangles": 120000, "primitives": 5, "bytes": 12.5e6, "low": (-11.2, -4.45, -17.5), "high": (11.2, 4.9, 17.41), "long": (34.7, 35.1), "engine": ((7.4, -1.1, 16.6), 1.5), "muzzle": (3.2, -1.6, -15.0)}}
+# What moves on them: meshes of their own, each around a point (tools/space/yard.py), and what is closest to that point. src/scenes/space/mounts.cpp asks for them by these names.
+MOVES = {"fighter": {"fighter_gun": None, "fighter_lid_right_outer": (2.90, 0.735, 0.42), "fighter_lid_right_inner": (1.70, 0.738, 0.42), "fighter_lid_left_outer": (-2.90, 0.735, 0.42), "fighter_lid_left_inner": (-1.70, 0.738, 0.42),
+                     "fighter_arms": (0, 0.16, 1.40), "fighter_laser": (2.3, 0.34, 0.264)}, "skua": {"skua_gun": None}, "marabou": {"marabou_gun": None}}
 KIND = {5120: ("b", 1), 5121: ("B", 1), 5122: ("h", 2), 5123: ("H", 2), 5125: ("I", 4), 5126: ("f", 4)}
 WIDE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 
@@ -41,14 +44,20 @@ def faults(file, data, folder, say=lambda text: None):
     out = []
     name = file["nodes"][0].get("name")
     want = SHIPS.get(name)
-    if want is None or len(file["nodes"]) != 1 or len(file["meshes"]) != 1:
-        return [f"one object with the name of a ship is wanted, not {name}"]
-    parts = file["meshes"][0]["primitives"]
-    if len(parts) != want["primitives"]:
-        out.append(f"{len(parts)} primitives, the run of ships has places for {want['primitives']}")
+    if want is None:
+        return [f"the first object has the name of a ship, not {name}"]
+    have = {n["name"]: n for n in file["nodes"][1:]}
+    if set(have) != set(MOVES[name]):
+        out.append(f"what moves is {sorted(have)}, not {sorted(MOVES[name])}")
+    for thing, around in MOVES[name].items():
+        if thing in have and max(abs(a - b) for a, b in zip(have[thing].get("translation", (0, 0, 0)), around or (0, 0, 0))) > 0.002:
+            out.append(f"{thing} turns around {have[thing].get('translation')}, the game thinks around {around}")
+    parts = [(p, 0) for p in file["meshes"][0]["primitives"]] + [(p, 2 if n["name"].endswith("_gun") else 1) for n in file["nodes"][1:] for p in file["meshes"][n["mesh"]]["primitives"]]      # 1: it lies somewhere else in flight
+    if sum(k == 0 for _, k in parts) != want["primitives"]:
+        out.append(f"not {want['primitives']} primitives, and the run of ships has places for {want['primitives']}")
     low, high, triangles, corners = [1e9] * 3, [-1e9] * 3, 0, 0
     end, mouth = [], []
-    for p in parts:
+    for p, moves in parts:
         what = file["materials"][p["material"]]["name"]
         have = p["attributes"]
         for need in ("POSITION", "NORMAL", "TANGENT", "TEXCOORD_0"):
@@ -62,7 +71,7 @@ def faults(file, data, folder, say=lambda text: None):
             out.append(f"{what}: counts do not fit together")
             continue
         triangles, corners = triangles + len(index) // 3, corners + len(at)
-        for q in at:
+        for q in at if moves != 1 else ():
             for k in range(3):
                 low[k], high[k] = min(low[k], q[k]), max(high[k], q[k])
             if q[2] > want["engine"][0][2] - 0.10:
@@ -105,7 +114,7 @@ def faults(file, data, folder, say=lambda text: None):
     total += len(data) + len(json.dumps(file))
     if total > want["bytes"]:
         out.append(f"{total / 1e6:.1f} MB, {want['bytes'] / 1e6:.0f} are allowed")
-    say(f"{name}: {triangles} triangles, {corners} corners, {len(parts)} primitives, {len(file['images'])} pictures, {total / 1e6:.2f} MB; from {[round(x, 2) for x in low]} to {[round(x, 2) for x in high]}")
+    say(f"{name}: {triangles} triangles, {corners} corners, {len(parts)} primitives in {len(file['meshes'])} things, {len(file['images'])} pictures, {total / 1e6:.2f} MB; from {[round(x, 2) for x in low]} to {[round(x, 2) for x in high]}")
     return out
 
 
@@ -131,6 +140,8 @@ def damaged(file, data):
     yield change("a corner far away", lambda f, d: struct.pack_into("<f", d, begin(first["attributes"]["POSITION"]), 99.0))
     yield change("turned inside out", turn)
     yield change("a picture that is not there", lambda f, d: f["images"][0].update(uri="nothing.png"))
+    yield change("a barrel too few", lambda f, d: f["nodes"].pop())
+    yield change("a lid hinged elsewhere", lambda f, d: f["nodes"][-1].update(translation=[0.0, 0.5, 0.0]))
     yield change("another name", lambda f, d: f["nodes"][0].update(name="figther"))
     yield change("bytes missing", lambda f, d: d.__delitem__(slice(len(d) // 2, None)))
 

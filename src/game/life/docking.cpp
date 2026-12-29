@@ -27,6 +27,7 @@ std::string docking_asks(Journey& j, uint32_t post)
     const Post& p = j.traffic.life->posts[post];
     if (feels(j.contact.standing[p.owner]) == Feels::Hostile) return "Not here, and not today. Turn around.";
     if (fight_enemies(j.fight) > 0) return "Not with a fight at your back. Come again when it is over.";
+    if (const Ship* me = world_find(j.fight.world, j.fight.player); me && me->armed > 0) return "Not with your weapons out. Put them away and ask again.";
     Docking d{.state = Docking::State::ByHand, .post = post};
     const Place& middle = j.system.places[j.traffic.place];
     const auto hall = std::ranges::find_if(j.system.posts, [&](const SmallStation& s) { return s.near == j.traffic.place && s.kind == "harbour"; });

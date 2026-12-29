@@ -26,7 +26,7 @@ def drawings():
         body.area("top", "orange", [(s * 1.4, -1.45), (s * 3.3, -1.45), (s * 3.3, -1.36), (s * 1.4, -1.36)])
         body.area("top", "graphite", [(s * 0.0, 6.15), (s * 1.2, 6.15), (s * 1.2, 7.35), (s * 0.0, 7.35)])
         body.area("top", "bare", [(s * 0.0, 7.35), (s * 1.2, 7.35), (s * 1.2, 8.3), (s * 0.0, 8.3)])
-        for x, z, w, l in ((2.75, 0.75, 0.40, 0.10), (2.30, 6.60, 0.9, 0.06), (0.70, 7.05, 0.34, 0.06), (0.86, -2.05, 0.26, 0.06), (0.0, 6.30, 0.22, 0.05), (0.80, 1.30, 0.40, 0.05), (0.80, 3.22, 0.40, 0.05)):
+        for x, z, w, l in ((3.12, 0.75, 0.16, 0.10), (2.30, 6.60, 0.9, 0.06), (0.70, 7.05, 0.34, 0.06), (0.86, -2.05, 0.26, 0.06), (0.0, 6.30, 0.22, 0.05), (0.80, 1.30, 0.40, 0.05), (0.80, 3.22, 0.40, 0.05)):
             body.area("top", "vent", [(s * x - w / 2, z), (s * x + w / 2, z), (s * x + w / 2, z + l), (s * x - w / 2, z + l)])
         wing.area("top", "vent", [(s * 3.55, 3.38), (s * 4.29, 3.38), (s * 4.29, 3.44), (s * 3.55, 3.44)])
     for view in ("right", "left"):
@@ -59,12 +59,14 @@ def drawings():
         body.text("top", "light", "K-31", (s * 2.3, 4.64), 0.30, 0, 0.18)
         body.text("top", "ink", "NO STEP", (s * 2.30, 3.05), 0.075)
         body.text("top", "ink", "PURGE", (s * 2.30, 2.05), 0.055)
+        body.text("top", "light", "KEEP CLEAR", (s * 2.07, 0.42), 0.075, 90)
+        body.text("top", "light", "LASER", (s * 2.53, 0.42), 0.075, 90)
+        body.line("top", "orange", [(s * 1.66, -0.83), (s * 2.94, -0.83), (s * 2.94, 1.67), (s * 1.66, 1.67), (s * 1.66, -0.83)], 0.035)
         body.text("top", "ink", "NO STEP", (s * 1.18, 2.4), 0.055, 90 * s)
         body.text("top", "ink", "LINE 2 - 40 BAR", (s * 0.80, 3.62), 0.030)
         body.text("top", "ink", "COOLANT", (s * 0.80, 1.44), 0.035)
         body.text("top", "red", "HOT", (s * 2.02, 5.34), 0.10)
         body.text("top", "red", "HOT", (s * 2.62, 5.34), 0.10)
-        body.line("top", "ink", [(s * 1.92, -0.52), (s * 1.92, 1.1)], 0.02)
     # --- wings
     for s in (1, -1):
         wing.area("top", "blue", [(s * 4.52, 0.8), (s * 7.3, 3.0), (s * 7.3, 7.0), (s * 5.62, 7.0), (s * 5.62, 3.22), (s * 4.52, 2.35)])
@@ -167,6 +169,8 @@ def painted(t, baked, names, log):
     grey = t.is_part("deck", "foot").astype(np.float32)
     dark_plates = (t.is_part("armour") & (np.abs(p[:, 0]) > 1.4)) | t.is_part("gun house", "ribs' plates")
     layer["graphite"] = np.maximum(layer["graphite"], dark_plates * 0.86)
+    inner = t.is_part("armour") & (np.abs(np.abs(p[:, 0]) - 2.3) < 0.61) & (p[:, 2] < 1.7) & (n[:, 1] < -0.3)     # the lids from inside: seen from far that they are open
+    layer["orange"][inner], layer["graphite"][inner], layer["joint"][inner] = 1, 0, 0
     layer["blue"][t.is_part("wing tip")] = 0
     layer["blue"][t.is_part("pod") & (p[:, 2] > 5.16)] = 0
     # --- paint, plate by plate

@@ -5,6 +5,7 @@
 #include "scenes/space/hud.h"
 #include "game/nest.h"
 #include "scenes/space/mine_shown.h"
+#include "scenes/space/mounts.h"
 #include "scenes/space/nest_shown.h"
 #include "base/voice.h"
 #include "scenes/space/yard_shown.h"
@@ -51,7 +52,37 @@ void steering()
     c.held.set('W'), c.held.set('A'), c.held.set(Controls::Space), c.held.set('Q');
     c.buttons[1] = true;
     const ShipInput in = input_from(c, {0, 0, -1});
-    expect(in.thrust == glm::vec3(-1, 0, 1) && in.turn.z == 1 && in.assist_off && in.gun && !in.laser && !in.boost, "keys mean what the first picture says");
+    expect(in.thrust == glm::vec3(-1, 0, 1) && in.turn.z == 1 && in.assist_off && in.gun && in.armed && !in.laser && !in.boost, "keys mean what the first picture says");
+    c.buttons[1] = false;
+    expect(!input_from(c, {0, 0, -1}).armed, "without a trigger nobody asks for weapons");
+}
+
+// The weapons on their mounts: at both ends they rest where they belong, in between nothing jumps, and the lasers look where the pilot does only once they are up.
+void mounts()
+{
+    const auto corner = [](const MountPart& p) { return glm::vec3(p.at * glm::vec4(0.3f, 0.4f, -0.9f, 1)); };
+    for (const auto& [kind, side, count] : {std::tuple{ShipKind::Fighter, uint8_t{0}, 8}, {ShipKind::Light, uint8_t{1}, 1}, {ShipKind::Heavy, uint8_t{1}, 1}}) {
+        const glm::vec3 aim = glm::normalize(glm::vec3(0.3f, 0.2f, -1));
+        Mounts before = mounts_of(kind, side, 0, aim);
+        expect(before.count == count, "as many parts as there are");
+        const glm::vec3 in = before.guns[1];
+        float worst = 0;
+        for (int i = 1; i <= 132; ++i) {
+            const Mounts now = mounts_of(kind, side, static_cast<float>(i) / 132, aim);
+            for (size_t k = 0; k < static_cast<size_t>(count); ++k) worst = std::max(worst, glm::distance(corner(now.parts[k]), corner(before.parts[k])));
+            before = now;
+        }
+        std::printf("the fastest part of a ship of kind %d moves %.2f m/s\n", static_cast<int>(kind), static_cast<double>(120 * worst));
+        expect(worst < 0.12f, "nothing jumps");
+        expect(before.guns[1].z < in.z - 1.5f && std::abs(before.guns[1].x + before.guns[0].x) < 1e-5f, "the barrels come out ahead, on both sides");
+        if (count == 1) continue;
+        const Mounts stowed = mounts_of(kind, side, 0, aim), out = mounts_of(kind, side, 1, aim);
+        for (const int s : {0, 1}) {
+            const auto turns = [&](const Mounts& m) { return glm::normalize(glm::vec3(m.parts[static_cast<size_t>(6 + s)].at * glm::vec4(0, 0, -1, 0))); };
+            expect(glm::distance(turns(stowed), {0, 0, -1}) < 1e-5f && glm::distance(turns(out), aim) < 1e-5f, "a laser looks ahead in its bay, and where the pilot does when it is out");
+            expect(stowed.lasers[s].y < 0.6f && out.lasers[s].y > 1.1f, "it comes up out of the engine");
+        }
+    }
 }
 
 void following()
@@ -406,6 +437,7 @@ void desk_pointer()
 int main()
 {
     steering();
+    mounts();
     helping();
     following();
     station();

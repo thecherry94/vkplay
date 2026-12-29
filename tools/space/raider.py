@@ -207,21 +207,22 @@ def engine(ship, at, end, front, s=1.0, share="half", plates=(), seed=5, petals=
 
 
 def cannon(ship, at, muzzle, house, s=1.0):
-    """A barrel in a jacket that ends in a brake, from z = muzzle back to its house."""
+    """A barrel in a jacket that ends in a brake, from z = muzzle back to its house. It is a thing of its own, <ship>_gun: it slides out of its house."""
+    gun = dict(moves=f"{ship.name}_gun")
     x, y = at
     z = lambda q: muzzle + q * s
     st = "steel"
     profile = [(0.05, 0.10), (0.062, 0), (0.115, 0), (0.13, 0.03), (0.13, 0.44), (0.112, 0.48), (0.078, 0.50)]
     long = (house - muzzle) / s
     profile += [(0.078, 0.45 * long), (0.115, 0.45 * long + 0.05), (0.122, 0.45 * long + 0.10), (0.122, long - 0.35), (0.15, long - 0.28), (0.15, long), (0.05, long)]
-    ship.add(lathe([(r * s, z(q)) for r, q in profile], 20, (x, y, 0), ["gap", "heat", "heat", "heat", "heat", "heat", st, st, st, st, st, st, st, "gap"]), "barrel", "frame", "half", limit=30)
+    ship.add(lathe([(r * s, z(q)) for r, q in profile], 20, (x, y, 0), ["gap", "heat", "heat", "heat", "heat", "heat", st, st, st, st, st, st, st, "gap"]), "barrel", "frame", "half", limit=30, **gun)
     for k in range(2):
         for a in (30, 150, 270):
-            ship.add(moved(box((0.127 * s, 0, 0), (0.012 * s, 0.07 * s, 0.09 * s), "gap"), shift(x, y, z(0.13 + 0.16 * k)) @ Matrix.Rotation(math.radians(a), 4, "Z")), "barrel", "frame", "half", tile=True)
+            ship.add(moved(box((0.127 * s, 0, 0), (0.012 * s, 0.07 * s, 0.09 * s), "gap"), shift(x, y, z(0.13 + 0.16 * k)) @ Matrix.Rotation(math.radians(a), 4, "Z")), "barrel", "frame", "half", tile=True, **gun)
     for q in np.arange(0.5 * long + 0.1, long - 0.4, 0.34):
         for a in range(0, 360, 60):
-            ship.add(moved(box((0.12 * s, 0, 0), (0.012 * s, 0.045 * s, 0.22 * s), "gap"), shift(x, y, z(q)) @ Matrix.Rotation(math.radians(a + 30), 4, "Z")), "barrel", "frame", "half", tile=True)
-    ship.add(pipe([(x, y - 0.13 * s, z(long)), (x, y - 0.16 * s, z(0.8 * long)), (x, y - 0.155 * s, z(0.47 * long)), (x, y - 0.08 * s, z(0.42 * long))], 0.022 * s, "steel", 8), "barrel", "frame", "half", tile=True)
+            ship.add(moved(box((0.12 * s, 0, 0), (0.012 * s, 0.045 * s, 0.22 * s), "gap"), shift(x, y, z(q)) @ Matrix.Rotation(math.radians(a + 30), 4, "Z")), "barrel", "frame", "half", tile=True, **gun)
+    ship.add(pipe([(x, y - 0.13 * s, z(long)), (x, y - 0.16 * s, z(0.8 * long)), (x, y - 0.155 * s, z(0.47 * long)), (x, y - 0.08 * s, z(0.42 * long))], 0.022 * s, "steel", 8), "barrel", "frame", "half", tile=True, **gun)
 
 
 # ---------------------------------------------------------------- claws

@@ -153,6 +153,8 @@ def bake(ship, size, samples, log):
     scene.render.bake.use_clear = True
     charted = ~a["tile"] & (a["sheet"] < 2)
     solid = a["sheet"] != 2
+    real = a["at"]
+    a["at"] = real + np.outer(a["moves"], (0, 40.0, 0))[:, None]         # what moves, each far away from everything else
     others = ship.mesh(solid & ~charted, "others")
     twin = ship.with_mirror(a, a["shared"] & solid)
     mine, ship.a = ship.a, {k: v[len(a["stuff"]):] for k, v in twin.items()}
@@ -203,6 +205,7 @@ def bake(ship, size, samples, log):
         log(f"baked sheet {s}")
     for thing in [others, mirror, *things]:
         bpy.data.objects.remove(thing)
+    a["at"] = real
     return out
 
 

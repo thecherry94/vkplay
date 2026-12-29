@@ -1,6 +1,7 @@
 #include "game/life/contact.h"
 
 #include "game/journey.h"
+#include "game/sim/weapons.h"
 
 #include <algorithm>
 #include <format>
@@ -130,6 +131,53 @@ void scan(Journey& j, const ContactHand& hand, std::vector<Event>& events)
     }
 }
 // book-end: scan
+
+// ---- Weapons out ------------------------------------------------------------------------------------------
+// book-begin: drawn
+// In a fight nobody asks. Otherwise a station wants them put away before a ship comes in, the Watch wants them put away at all, and nobody likes to look into barrels.
+void weapons_seen(Journey& j)
+{
+    Contact& c = j.contact;
+    const double now = j.traffic.life->now;
+    const Ship& me = *world_find(j.fight.world, j.fight.player);
+    const bool peace = fight_enemies(j.fight) == 0 && j.raid.state != Raid::State::On && c.hunters.empty() && now - c.last_hit > 20;
+    c.drawn = peace && me.armed > 0 ? c.drawn + kStep : 0;
+    const auto passes = [&](double after) { return c.drawn >= after && c.drawn < after + kStep * 0.999; };
+    if (j.docking.state == Docking::State::ByHand) {
+        const std::string who = j.traffic.life->posts[j.docking.post].name + " Control";
+        if (passes(0.4)) says(j, who, "Weapons in, or you lose that berth.");
+        if (passes(7)) docking_ends(j), says(j, who, "The berth goes to somebody else. Come back without your weapons out.");
+        return;
+    }
+    if (now - c.ordered > 40) c.ordered_by.clear();
+    if (!c.ordered_by.empty() && c.drawn == 0) says(j, c.ordered_by, one_of(j, {"Thank you. Safe flight.", "Better. Carry on."})), c.ordered_by.clear();
+
+    const Craft* before = nullptr;                  // his barrels
+    double nearest = 700;
+    const dvec3 aim = aim_of(me);
+    for (const Ship& s : j.fight.world.ships) {
+        if (s.side != kNobodys || c.drawn == 0) continue;
+        const Craft* who = craft_of_ship(j, s.id);
+        const dvec3 off = s.place - me.place;
+        const double away = glm::length(off);
+        if (!who || away > 2500) continue;
+        if (who->owner == Owner::Watch) {
+            if (c.drawn > 1.5 && away < 1300 && now - c.ordered > 120) c.ordered = now, c.ordered_by = who->name, says(j, who->name, one_of(j, {"Fighter, weapons away. This is no place for them.", "Aster Watch. Your weapons are out, pilot. Put them away."}));
+            else if (who->name == c.ordered_by && now - c.ordered > 9) c.ordered_by.clear(), moves(j, Owner::Watch, -5), says(j, who->name, "You have been told. That goes into your file.");
+        } else if (away < nearest && glm::dot(aim, off) > 0.985 * away) nearest = away, before = who;
+    }
+    const uint32_t id = before ? before->id : 0;
+    c.stared = id && id == c.stares ? c.stared + kStep : 0, c.stares = id;
+    if (!id || c.struck.contains(id)) return;
+    const auto told = c.feared.find(id);
+    if (told == c.feared.end() || now - told->second > 300) {
+        if (c.stared > 1.2) c.feared[id] = now, says(j, before->name, one_of(j, {"Your weapons are out, and we are in front of them. Turn away.", "Point that somewhere else, pilot.", "Fighter, what do you want from us?"}));
+    } else if (c.stared > 6 && c.stared < 6 + kStep * 1.5) {
+        moves(j, before->owner, -3), says(j, before->name, one_of(j, {"He is still aiming at us. We are leaving.", "Kestrel, a fighter has his guns on us. We are running."}));
+        craft_runs(*j.traffic.life, id, world_find(j.fight.world, j.traffic.near.at(id))->speed);
+    }
+}
+// book-end: drawn
 
 // ---- Talking ---------------------------------------------------------------------------------------------
 std::string answers_craft(Journey& j, const Craft& c, int what)
@@ -322,7 +370,7 @@ void contact_step(Journey& j, ContactHand& hand, std::vector<Event>& events)
         if (j.said == AmbushSays::RaidSaved || j.said == AmbushSays::RaidLost) c.last_raid = {j.raid.name, now, j.said == AmbushSays::RaidLost};
         const std::vector<Event> happened = events;
         hits(j, happened);
-        if (j.carried.tube < 0) scan(j, hand, events);
+        if (j.carried.tube < 0) scan(j, hand, events), weapons_seen(j);
         talk(j, hand);
         // He has just come to rest: a word about how he did it.
         if (j.docking.state == Docking::State::Docked && !c.welcomed) {

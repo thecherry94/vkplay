@@ -28,6 +28,8 @@ struct HudFacts {
     bool drifting = false, boosting = false, overheated = false;
     float speed = 0, throttle = 0, shield = 0, hull = 0, heat = 0;      // m/s; the others are shares
     uint32_t missiles = 0, flares = 0;
+    float armed = 0;                        // 0: his weapons are in the hull; 1: out and locked
+    bool arming = false;                    // they are on their way out, or in
     float hurt = 0;                         // 1: something has just hit us, going down to 0
     bool missile_comes = false;
 
@@ -35,6 +37,7 @@ struct HudFacts {
         glm::vec3 place = {};
         float metres = 0, shield = 0, hull = 0, half_long = 9;
         bool ours = false, target = false, heavy = false;
+        bool armed = false;                 // his weapons are out, or coming
         const char* stands = nullptr;       // what it is, if it cannot fly: "turret"
         std::string hold;                   // what is in his hold, once one has looked
         int feels = -1;                     // what his people think of the player: 0 hostile to 4 trusted; -1: nobody asks

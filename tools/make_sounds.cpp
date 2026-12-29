@@ -147,6 +147,27 @@ int main(int argc, char** argv)
             return (std::sin(2 * kPi * phase) + 0.4 * std::sin(4 * kPi * phase)) * std::min(1.0, t * 12) * (1 - t / 0.8);
         }), 0.45);
     }
+    {   // Motors and rails: something heavy comes out of a hull. Then the blow with which it locks.
+        Noise n{91};
+        Filter f, g;
+        double phase = 0;
+        ok &= write(to, "servo", made(1.0, [&](double t) {
+            const double runs = std::min(1.0, t * 14) * std::min(1.0, (1.0 - t) * 9), v = n();
+            phase += (150 + 190 * std::min(1.0, t * 5) - 60 * std::max(0.0, t - 0.7)) / kRate;
+            const double teeth = std::sin(2 * kPi * phase) + 0.5 * std::sin(4 * kPi * phase + 0.7 * std::sin(2 * kPi * 23 * t)) + 0.35 * std::sin(10 * kPi * phase);
+            const double latch = std::exp(-t * 55) * 2.2 * g.step(v, 900, 0.9, false);      // at first a bolt lets go
+            return (soft(0.7 * teeth) * (0.75 + 0.25 * std::sin(2 * kPi * 17 * t)) + 0.9 * f.step(v, 1500, 0.8, false)) * runs + latch * std::min(1.0, t * 2000);
+        }), 0.55);
+        Filter a, b;
+        double low = 0;
+        ok &= write(to, "lock", made(0.42, [&](double t) {
+            const double v = n(), second = t > 0.055 ? std::exp(-(t - 0.055) * 42) : 0.0;
+            low += glide(150, 52, t / 0.09) / kRate;
+            double ring = 0;
+            for (const auto& [hertz, loud] : {std::pair(287.0, 0.9), std::pair(463.0, 0.6), std::pair(911.0, 0.45), std::pair(1490.0, 0.25)}) ring += loud * std::sin(2 * kPi * hertz * t) * std::exp(-t * hertz / 34);
+            return soft(2.4 * std::sin(2 * kPi * low) * std::exp(-t * 20) + 0.8 * ring + 2.2 * a.step(v, 1700, 0.8, false) * std::exp(-t * 70) + 1.8 * b.step(v, 700, 0.9, false) * second) * std::min(1.0, t * 2500) * (1 - t / 0.42);
+        }), 0.8);
+    }
     {   // Metal that is torn.
         Noise n{61};
         Filter f, g;

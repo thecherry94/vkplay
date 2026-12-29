@@ -33,6 +33,7 @@ struct Meeting {
     Journey j;
     uint32_t craft = 0;
     std::vector<Event> events;
+    bool armed = false, stares = false;         // his weapons are out; his nose is on it
 
     const Craft* who() const { return craft_find(*j.traffic.life, craft); }
     uint32_t ship() const { const auto n = j.traffic.near.find(craft); return n == j.traffic.near.end() ? 0 : n->second; }
@@ -43,10 +44,13 @@ struct Meeting {
             if (Ship* me = world_find(j.fight.world, j.fight.player); me && who()) {
                 const Flown f = craft_at(*j.traffic.life, *who(), static_cast<double>(j.fight.world.step) * kStep);
                 me->place = j.system.places[0].place + f.at + glm::dvec3(0, 400, 0), me->speed = f.speed, me->hull = 1, me->shield = 1;
+                if (stares) me->facing = glm::quatLookAt(glm::dvec3(0, -1, 0), glm::dvec3(1, 0, 0)), me->spin = {};
             }
             events.clear();
             j.hand.target = ship();
-            (void)journey_step(j, {}, false, events);
+            ShipInput in;
+            in.armed = armed;
+            (void)journey_step(j, in, false, events);
         }
     }
 };
@@ -180,6 +184,65 @@ void shot_at()
     CHECK(m->j.contact.standing[Owner::Watch] == -20 && m->j.contact.hunters.empty(), "another round: he has paid");
 }
 
+// He flies about with his weapons out, and nobody has done anything to him.
+void drawn()
+{
+    const auto said = [](const Meeting& m) { return m.j.contact.reply ? m.j.contact.reply->words : std::string(); };
+    auto m = meets(6, [](const Craft& c) { return trades(c) && c.hides == Craft::Hides::Nothing && c.order == Craft::Order::Carries; });
+    CHECK(m.has_value(), "somebody to be afraid");
+    if (!m) return;
+    Contact& c = m->j.contact;
+    const Owner owner = m->who()->owner;
+    m->j.contact.reply.reset(), m->stares = true;
+    m->step(120 * 4);
+    CHECK(said(*m).empty(), "nobody minds a nose: %s", said(*m).c_str());
+    m->armed = true;
+    m->step(120 * 4);
+    CHECK(c.feared.contains(m->craft) && !said(*m).empty() && c.standing[owner] == 0, "he says so: %s", said(*m).c_str());
+    std::printf("  a trader before the barrels: %s\n", said(*m).c_str());
+    m->step(120 * 5);
+    CHECK(c.standing[owner] <= -3 && m->who() && m->who()->order == Craft::Order::Runs, "then he runs: %.1f, %s", c.standing[owner], said(*m).c_str());
+
+    // A patrol: an order, and thanks; or an order, and an entry.
+    for (const bool obeys : {true, false}) {
+        auto w = meets(obeys ? 3 : 5, [](const Craft& c) { return c.owner == Owner::Watch; });
+        CHECK(w.has_value(), "a patrol");
+        if (!w) return;
+        w->j.contact.reply.reset(), w->armed = true;
+        const double before = w->j.contact.standing[Owner::Watch];
+        int steps = 0;
+        for (; steps < 120 * 6 && w->j.contact.ordered_by.empty(); ++steps) w->step();
+        CHECK(!w->j.contact.ordered_by.empty() && said(*w).find("away") != std::string::npos, "an order after %.1f s: %s", steps * kStep, said(*w).c_str());
+        w->armed = !obeys;
+        w->step(120 * 12);
+        std::printf("  the Watch, to somebody who %s: %s\n", obeys ? "obeys" : "does not", said(*w).c_str());
+        CHECK((w->j.contact.standing[Owner::Watch] < before) == !obeys, "%.1f before, %.1f now", before, w->j.contact.standing[Owner::Watch]);
+    }
+
+    // And no station takes him in.
+    Journey j = journey_begin(3, g_system, g_tuning, false, 0);
+    j.caught = 0, j.raid.next = 1e9;
+    journey_at(j, 0, place_things(g_system, 0, 3));
+    std::vector<Event> events;
+    ShipInput in;
+    const auto step = [&](int many) { for (int i = 0; i < many; ++i) events.clear(), (void)journey_step(j, in, false, events); };
+    const Post& p = j.traffic.life->posts[0];
+    Ship& me = *world_find(j.fight.world, j.fight.player);
+    me.place = g_system.places[0].place + p.at + glm::dvec3(p.keeps_away + 1500, 400, 900), me.speed = {}, me.throttle = 0, j.carried = {.not_again = 1e9};
+    in.armed = true, step(240);
+    j.hand.post = 0, j.hand.hails = true, step(1);
+    j.hand.answer = 1, step(1);
+    CHECK(j.docking.state == Docking::State::None && j.contact.reply->words.find("weapons out") != std::string::npos, "%s", j.contact.reply->words.c_str());
+    in.armed = false, step(240);
+    if (j.contact.choices.empty()) j.hand.hails = true, step(1);
+    j.hand.answer = 1, step(1);
+    CHECK(j.docking.state == Docking::State::ByHand, "without them he gets it: %s", j.contact.reply->words.c_str());
+    in.armed = true, step(120 * 2);
+    CHECK(j.docking.state == Docking::State::ByHand && j.contact.reply->words.find("lose that berth") != std::string::npos, "%s", j.contact.reply->words.c_str());
+    step(120 * 7);
+    CHECK(j.docking.state == Docking::State::None, "and that is what happens");
+}
+
 void talks()
 {
     auto m = meets(6, [](const Craft& c) { return trades(c) && c.hides == Craft::Hides::Nothing && c.order == Craft::Order::Carries; });
@@ -290,6 +353,6 @@ int main()
     if (const std::string problem = tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", g_tuning); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", g_tuning.hulls); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
-    standing(), holds(), talks(), shot_at(), smugglers(), lands();
+    standing(), holds(), talks(), shot_at(), drawn(), smugglers(), lands();
     return all_checked("contact");
 }

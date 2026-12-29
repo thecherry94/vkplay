@@ -16,7 +16,7 @@
 #include <vector>
 
 // Rows of StageWish::runs, in this order.
-enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kPlacesRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun, kTugsRun, kPanelsRun, kParkedRun, kSpacersRun, kNestBoatsRun, kRemainsRun, kTurretsRun, kReactorsRun, kDishesRun, kPostsRun, kHighwayRun, kWatchRun, kTrafficRun };
+enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kPlacesRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun, kTugsRun, kPanelsRun, kParkedRun, kSpacersRun, kNestBoatsRun, kRemainsRun, kTurretsRun, kReactorsRun, kDishesRun, kPostsRun, kHighwayRun, kWatchRun, kTrafficRun, kMountsRun = kTrafficRun + 11, kMounts2Run };      // from kTrafficRun on one for each kind of craft; the last: parts of weapons with one material, and with two
 std::vector<ThingsScript::Run> fight_runs();
 MeshRoom place_room();               // for the bodies of places, which arrive
 // Where the renderer puts the station, so that it is seen where the rules feel it. `turned`: cosine and sine.
@@ -108,6 +108,14 @@ private:
 
     std::map<uint32_t, Handle> watch_;          // ships of the Watch that hunt the player
     std::map<uint32_t, Handle> ships_, turrets_, reactors_, dishes_, pieces_, missiles_;
+    struct Mounted {                // the weapons of a ship that is close enough
+        std::vector<std::pair<uint32_t, Handle>> parts;         // the run, and which
+        glm::vec3 aim = {0, 0, -1}; // where its lasers look: they need a moment
+        float kick = 0, flash = 0;  // of its guns
+    };
+    std::map<uint32_t, Mounted> mounted_;
+    void mounts_show(Stage& stage, const FightView& v, uint32_t ship, const glm::mat4& at, std::vector<FreeLamp>& wanted);
+    void mounts_go(Stage& stage, uint32_t ship);
     std::vector<Handle> rocks_;
     Handle station_;                    // or whatever else stands there
     uint32_t station_run_ = kStationRun, boats_run_ = kBoatsRun;

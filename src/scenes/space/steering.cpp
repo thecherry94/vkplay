@@ -47,6 +47,7 @@ ShipInput input_from(const Controls& c, glm::vec3 aim)
     in.boost = held(Controls::Shift) > 0, in.assist_off = held(Controls::Space) > 0;
     in.laser = c.buttons[0], in.gun = c.buttons[1];
     in.missile = c.buttons[2] || held('R') > 0, in.flare = held('C') > 0;
+    in.armed = in.laser || in.gun || in.missile;            // a trigger puts them out as well
     return in;
 }
 

@@ -5,6 +5,8 @@ A ship is built once, for x >= 0, and mirrored here. `share` says how a part get
   both    each side has a texture of its own
   half    both sides use the same texture
   auto    what looks up has its own, what looks down is shared
+A part that moves (`moves`: the name of a mesh of its own, `pivots`: around what it turns) is cut, baked and seen as if the rest were not there, and the rest as if it were not: a lid does not
+darken the bay under it, and behind a barrel that slides away there is a wall.
 A part with tile=True is small: its faces take a piece of plain worn stuff from a strip of the second sheet instead of a chart.
 """
 import json
@@ -94,15 +96,18 @@ class Smooth:
 class Ship:
     def __init__(self, name):
         self.name, self.parts = name, []
+        self.moving, self.pivots = [], {}                   # names of what moves, and the point of each that becomes its origin
 
-    def add(self, thing, part, sheet="hull", share="centre", tile=False, skin=None, weight=1.0, limit=35.0):
+    def add(self, thing, part, sheet="hull", share="centre", tile=False, skin=None, weight=1.0, limit=35.0, moves=None):
+        if moves and moves not in self.moving:
+            self.moving.append(moves)
         for one in thing if isinstance(thing, (list, tuple)) else [thing]:
-            self.parts.append(dict(thing=one, part=part, sheet=sheet, share=share, tile=tile, skin=skin, weight=weight, limit=limit))
+            self.parts.append(dict(thing=one, part=part, sheet=sheet, share=share, tile=tile, skin=skin, weight=weight, limit=limit, moves=self.moving.index(moves) + 1 if moves else 0))
 
     # ------------------------------------------------------------ all triangles in one place
     def gather(self, cull=True, log=print):
         names = []
-        rows = dict(at=[], normal=[], stuff=[], part=[], tile=[], weight=[], sheet=[], share=[], vertex=[])
+        rows = dict(at=[], normal=[], stuff=[], part=[], tile=[], weight=[], sheet=[], share=[], vertex=[], moves=[])
         many = 0
         for p in self.parts:
             v, t, m = triangles_of(p["thing"])
@@ -120,6 +125,7 @@ class Ship:
             rows["sheet"].append(np.full(k, PRIMITIVES.index(p["sheet"])))
             rows["share"].append(np.full(k, ["centre", "both", "half", "auto"].index(p["share"])))
             rows["vertex"].append(t + many)
+            rows["moves"].append(np.full(k, p["moves"]))
             many += len(v)
             bpy.data.objects.remove(p["thing"])         # or it would lie in the light when we bake
         a = {k: np.concatenate(v) for k, v in rows.items()}
@@ -133,7 +139,10 @@ class Ship:
         a["sheet"][a["tile"] & (a["sheet"] == 0)] = 1
         log(f"built: {len(a['stuff'])} triangles on the right side and the middle")
         if cull:
-            seen = self.seen(a)
+            seen = np.ones(len(a["stuff"]), bool)
+            for group in range(len(self.moving) + 1):
+                own = a["moves"] == group
+                seen[own] = self.seen({k: v[own] for k, v in a.items()})
             a = {k: v[seen] for k, v in a.items()}
             log(f"can be seen: {len(a['stuff'])}")
         self.a = a
@@ -236,9 +245,13 @@ class Ship:
             accessors.append(what)
             return len(accessors) - 1
 
-        total, points = 0, 0
-        for number, name in enumerate(PRIMITIVES):
-            which = a["sheet"] == number
+        total, points, meshes = 0, 0, []
+        for group, number in ((g, n) for g in range(len(self.moving) + 1) for n in range(len(PRIMITIVES))):
+            name = PRIMITIVES[number]
+            if number == 0:
+                primitives, pivot = [], np.array(self.pivots.get(self.moving[group - 1], (0, 0, 0)) if group else (0, 0, 0), float)
+                meshes.append({"name": self.moving[group - 1] if group else self.name, "primitives": primitives})
+            which = (a["sheet"] == number) & (a["moves"] == group)
             if not which.any():
                 continue
             thing = self.mesh(which, name, a["uv"])
@@ -256,13 +269,13 @@ class Ship:
             sign = np.where(np.repeat(a["tile"][which], 3), 1, sign)
             tangent = np.where(long[:, None] > 1e-4, tangent / np.maximum(long, 1e-9)[:, None], other / np.linalg.norm(other, axis=1)[:, None])
             uv = a["uv"][which].reshape(-1, 2)
-            row = np.column_stack((np.round(a["at"][which].reshape(-1, 3), 5), np.round(normal, 3), np.round(tangent, 2), np.where(sign < 0, -1, 1), np.round(uv, 6)))
+            row = np.column_stack((np.round(a["at"][which].reshape(-1, 3) - pivot, 5), np.round(normal, 3), np.round(tangent, 2), np.where(sign < 0, -1, 1), np.round(uv, 6)))
             _, first, back = np.unique(row, axis=0, return_index=True, return_inverse=True)
             again = np.empty(len(first), int)                                           # in the order in which the triangles need them
             order = np.argsort(np.array([0]) if len(first) == 1 else first)
             again[order] = np.arange(len(first))
             first, back = first[order], again[back.reshape(-1)]
-            place = a["at"][which].reshape(-1, 3)[first].astype(np.float32)
+            place = (a["at"][which].reshape(-1, 3)[first] - pivot).astype(np.float32)
             short = lambda x: np.round(np.clip(x, -1, 1) * 32767).astype(np.int16)          # KHR_mesh_quantization: 28 bytes a corner instead of 48
             t4 = np.round(np.column_stack((tangent[first], np.where(sign[first] < 0, -1, 1))) * 127).astype(np.int8)
             n4 = short(np.column_stack((normal[first], np.zeros(len(first)))))
@@ -273,8 +286,9 @@ class Ship:
             total, points = total + k // 3, points + len(first)
             bpy.data.objects.remove(thing)
         used = sorted({x for m in materials for x in ("KHR_materials_transmission", "KHR_materials_emissive_strength") if x in m.get("extensions", {})})
-        file = {"asset": {"version": "2.0", "generator": "vkplay tools/space"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"name": self.name, "mesh": 0}],
-                "meshes": [{"name": self.name, "primitives": primitives}], "materials": materials,
+        file = {"asset": {"version": "2.0", "generator": "vkplay tools/space"}, "scene": 0, "scenes": [{"nodes": list(range(len(meshes)))}],
+                "nodes": [{"name": m["name"], "mesh": i, **({"translation": [round(float(x), 5) for x in self.pivots[m["name"]]]} if m["name"] in self.pivots else {})} for i, m in enumerate(meshes)],
+                "meshes": meshes, "materials": materials,
                 "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}],
                 "textures": [{"sampler": 0, "source": i} for i in range(len(images))], "images": [{"uri": i, "name": i.rsplit(".", 1)[0]} for i in images],
                 "buffers": [{"uri": f"{self.name}.bin", "byteLength": len(data)}], "bufferViews": views, "accessors": accessors}

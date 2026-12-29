@@ -91,6 +91,7 @@ void others(const HudFacts& f, Pen& pen)
             struct Line { std::string words; float high; ImU32 colour; UiFace face; };
             std::vector<Line> lines = {{o.name, 0.0300f, kPlain, UiFace::Bold}, {o.note, 0.0215f, kSoft, UiFace::Medium}};
             if (o.feels >= 0) lines.push_back({kFeelsWords[o.feels], 0.0225f, o.feels == 2 ? kPale : feels_colour(o.feels), UiFace::SemiBold});
+            if (o.armed) lines.push_back({"weapons out", 0.0225f, kWarn, UiFace::SemiBold});
             if (!o.hold.empty()) lines.push_back({o.hold, 0.0225f, o.caught ? kWarn : kGood, UiFace::SemiBold});
             const bool keys = f.may_hail && f.scan <= 0;
             float inner = pen.unit(keys ? 0.20f : 0.10f);
@@ -138,7 +139,9 @@ void own_ship(const HudFacts& f, Pen& pen)
     const EdgeMark aim = edge_mark(pen.view_proj, f.aim, pen.size, 0);
     const float r = pen.unit(0.016f);
     const ImU32 cross = f.overheated ? kWarn : f.helped ? kGood : kPlain;
-    for (const glm::vec2 d : {glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1)}) pen.line(aim.at + d * r * 0.45f, aim.at + d * r, cross, 1.6f);
+    // The four strokes come from outside while the weapons come out, and are not there without them.
+    if (f.armed > 0)
+        for (const glm::vec2 d : {glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1)}) pen.line(aim.at + d * r * (0.45f + 2.2f * (1 - f.armed)), aim.at + d * r * (1 + 2.2f * (1 - f.armed)), faded(cross, f.armed), 1.6f);
     pen.list.AddCircleFilled(pen.at(aim.at), pen.unit(0.0016f), cross);
     if (f.helped) pen.ring(aim.at, r * 1.15f, faded(kGood, 0.8f), 1.3f);
     if (f.hit > 0) {                                            // four short strokes from the corners: it has landed
@@ -157,6 +160,10 @@ void own_ship(const HudFacts& f, Pen& pen)
     pen.bar({left, low}, wide, f.shield, kOurs), pen.bar({right, low}, wide, f.hull, f.hull < 0.34f ? kWarn : kGood);
     const auto label = [&](float x, const std::string& words, ImU32 c, float align) { pen.text({x, over}, 0.0215f, c, words, align); };
     label(left + pen.unit(0.004f), "SHIELD", IM_COL32(169, 207, 230, 255), 0), label(right + pen.unit(0.004f), "HULL", IM_COL32(169, 207, 230, 255), 0);
+    if (f.armed > 0 || f.arming) {
+        const char* const how = f.armed >= 1 ? "WEAPONS OUT" : f.arming ? "WEAPONS" : "WEAPONS IN";
+        pen.text({middle.x, low + pen.unit(0.040f)}, 0.0200f, f.armed >= 1 ? kAmber : faded(kAmber, 0.55f), how, 0.5f, UiFace::Bold);
+    }
     label(right + wide.x, std::format("missiles {}   flares {}", f.missiles, f.flares), f.missiles ? kPlain : kSoft, 1);
     const std::string fast = how_fast(f.speed);
     const size_t gap = std::min(fast.find(' '), fast.size());
@@ -449,7 +456,7 @@ static void draw(const HudFacts& f, ImDrawList& list, glm::vec2 size)
         pen.text({middle.x, middle.y - pen.unit(0.095f)}, 0.028f, kPlain, "Enter: another round");
     } else if (f.since_begin < 20 && f.choices.empty() && !f.dock.on) {
         const float share = std::min(1.0f, 20 - f.since_begin);
-        constexpr std::pair<const char*, const char*> kKeys[] = {{"Mouse", "turn and aim"}, {"Left", "laser, against shields"}, {"Right", "gun, against hulls"}, {"R", "missile, once it is ready"}, {"C", "flare"}, {"W S", "speed"}, {"A D", "sideways"}, {"Q E", "roll"},
+        constexpr std::pair<const char*, const char*> kKeys[] = {{"Mouse", "turn and aim"}, {"Left", "laser, against shields"}, {"Right", "gun, against hulls"}, {"R", "missile, once it is ready"}, {"C", "flare"}, {"F", "weapons out, or in"}, {"W S", "speed"}, {"A D", "sideways"}, {"Q E", "roll"},
                                                                  {"Shift", "boost"}, {"Space", "hold to drift"}, {"T", "choose a ship or a station"}, {"V P F1", "view, pause, panel"}, {"J", "fast drive, on and off"}, {"G", "next goal"}, {"H", "hail, ask to dock"}, {"X", "hold to scan"}};
         if (share < 1) return;                                  // all at once: half a panel cannot be read anyway
         const size_t many = std::size(kKeys) - (f.under_way ? 0 : 4);

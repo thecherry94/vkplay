@@ -40,3 +40,15 @@ Walking about in stations. Own ships and orders for them: that is the step after
 "I would like to start working on better ship hardpoints soon. Like in Elite Dangerous where you actually have to deploy them with animation of arming and retracting, etc."
 
 First thoughts, not yet a design: a key puts the weapons out and in; hatches open, mounts swing out and lock, with a sound for each; nothing fires before they are locked. In fast flight, in a lane and in a berth they are in. It should also mean something to others: the Watch and traders react to somebody who flies up with his weapons out, stations ask him to put them away before he docks. Raiders put theirs out when they attack, so one sees it coming. What hangs on which mount can later be bought in the yard. Needs: moving parts in `tools/space/fighter.py` (hatches and mounts as things of their own), their places in the hull that shots meet, a state in `Ship` and in `Saved` for what is mounted.
+
+## After the hardpoints, wished by Philipp on 2026-12-29: subsystems
+
+"Also I want subsystems that can be individually targeted just like in Elite Dangerous. Laser weapons can't really damage them but [once] shields are down ballistics can penetrate them more easily. Things such as
+engines, life support, weapon systems themselves, power generator, etc. can all be individually damaged. Make a damage HUD for the ships for this. You can research how Elite: Dangerous solved it and come back with
+questions if needed. But hardpoints first."
+
+First step there: look up how Elite solved it, then a short design; questions to him only if some are left. The mounts of the hardpoints are the first subsystem that already has a place in the hull (`src/scenes/space/mounts.*`).
+
+The same evening: "These sub-systems are less relevant for smaller ships but in the future I want to have larger bulkier combat vehicles. Ranging from all sizes up to super-destroyer capital ship." So the design has to
+carry every size from the start: a list of subsystems per kind of ship, each with a place and a size on the hull, few on a fighter, many on a capital ship, where one flies along the hull and takes out turrets, shield
+generators and engines one after the other. Nothing in it may assume two guns, two lasers or one engine block. `mounts.*` knows three ships by hand today; larger ones should bring their mounts in a file.

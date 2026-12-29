@@ -45,6 +45,13 @@ struct Contact {
     };
     std::map<uint32_t, Struck> struck;
     double last_hit = -1e9;             // on anybody who had done nothing
+    // His weapons are out although nobody fights.
+    double drawn = 0;                   // seconds
+    double ordered = -1e9;              // when the Watch has told him to put them away,
+    std::string ordered_by;             // which of them; empty: he has done so, or it has gone into his file
+    uint32_t stares = 0;                // a craft before his barrels,
+    double stared = 0;                  // and for how long
+    std::map<uint32_t, double> feared;  // when somebody has said something about it
     // A talk.
     uint32_t talks = 0;                 // with a craft,
     int talks_post = -1;                // or with a station
