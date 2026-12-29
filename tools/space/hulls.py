@@ -1,5 +1,5 @@
 """How far any place is from a ship's hull, for the rules of the game: hits, shields, and what touches rocks. No Blender, only numpy.
-  python3 tools/space/hulls.py assets [--check]
+  python3 tools/space/hulls.py assets [--check] [only=<name>]
 reads the ships in <assets>/models/space and writes <assets>/game/hulls/<kind>.hull, and what one can fly around and into, <assets>/game/places/<file>.hull; --check only compares.
 
 A file: `hull 1`, a line with the number of cells along x, y, z, a line with their size and the lowest corner in metres, a line with the metres that 1 of the
@@ -8,6 +8,7 @@ the distance from the middle of the cell to the hull, negative inside.
 """
 import json
 import os
+import resource
 import sys
 from concurrent.futures import ProcessPoolExecutor
 
@@ -17,12 +18,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from wrecks import read
 
 SHIPS = {"fighter": ("fighter", 0.4), "light": ("skua", 0.4), "heavy": ("marabou", 0.8)}     # by the kind that tuning.txt knows: whose shape, metres of a cell
-PLACES = {"mine": ("mine.gltf", 8.0)}                       # by `file=` in system.txt. Lattices count as solid: no ship fits between their beams. No balls: nobody asks what a place touches
+PLACES = {"mine": ("mine.gltf", 8.0, 0.0), "shipyard": ("shipyard.gltf", 5.0, 1.0)}                       # by `file=` in system.txt: metres of a cell, and by how many metres it is thicker than what one sees, or a ship would slip through a thin beam between two cells. Lattices count as solid: no ship fits between their beams. No balls: nobody asks what a place touches
 FINER, AROUND, MOST_BALLS = 3, 12, 32                       # small cells in a large one while we measure; large cells around the ship: beyond them distances are only guessed, and shield and `width` together are 3.7 m; balls
 
 
-def points_of(path, apart):
-    """Points all over the surface of the first mesh in that file."""
+def points_of(path, apart, beams=False):
+    """Points all over the surface of the first mesh in that file. beams: most of it is long and thin, so each triangle gets as many across as it is wide; the other way a shipyard had 86 million of them."""
     with open(path) as f:
         file = json.load(f)
     with open(path.replace(".gltf", ".bin"), "rb") as f:
@@ -30,6 +31,17 @@ def points_of(path, apart):
     at = []
     for p in file["meshes"][0]["primitives"]:
         t = read(file, data, p["attributes"]["POSITION"])[read(file, data, p["indices"])[:, 0]].reshape(-1, 3, 3)
+        if beams:
+            ends = np.linalg.norm(t[:, [1, 2, 0]] - t, axis=2)
+            t = t[np.arange(len(t))[:, None], (ends.argmax(axis=1)[:, None] + [0, 1, 2]) % 3]          # its longest side first
+            long_ = np.maximum(ends.max(axis=1), 1e-9)
+            high = np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1) / long_
+            both = np.maximum(1, np.ceil(np.stack([long_, high], 1) / apart)).astype(int)
+            for n, m in np.unique(both, axis=0):
+                a, b = (x.reshape(-1)[None, :, None] for x in np.meshgrid(np.arange(n + 1) / n, np.arange(m + 1) / m, indexing="ij"))
+                c = t[(both == (n, m)).all(axis=1)][:, :, None]
+                at.append((((1 - a) * c[:, 0] + a * c[:, 1]) * (1 - b) + c[:, 2] * b).reshape(-1, 3))
+            continue
         many = np.maximum(1, np.ceil(np.linalg.norm(t[:, [1, 2, 0]] - t, axis=2).max(axis=1) / apart)).astype(int)
         for k in np.unique(many):
             i, j = np.meshgrid(np.arange(k + 1), np.arange(k + 1), indexing="ij")
@@ -81,14 +93,16 @@ def measured(at, cell, finer, around, most):
     fine = (np.round((np.ceil(at.max(axis=0) / cell + around) * cell - low) / cell).astype(int) + 1) * finer
     flat = np.ravel_multi_index(np.floor((at - low) / h).astype(int).T, fine)
     count = np.bincount(flat, minlength=fine.prod()).astype(float)
-    middle = np.stack([np.bincount(flat, at[:, k], fine.prod()) for k in range(3)], 1) / np.maximum(count, 1)[:, None]
+    full = np.flatnonzero(count)                                # numbers in three dimensions only where something is: for all cells of a shipyard they would take gigabytes
+    middle = np.stack([np.bincount(flat, at[:, k], fine.prod())[full] for k in range(3)], 1) / count[full][:, None]
     wall = (count > 0).reshape(fine)
+    del flat, count
     away, who = nearest(wall, most)
     close, _ = nearest(poured_in(away * h > breadth), int(breadth / h) + 3)
     inside = close * h > breadth + 0.5 * h
     some = tuple(slice(finer // 2, None, finer) for _ in range(3))
-    grid = np.stack(np.meshgrid(*[low[k] + (np.arange(fine[k]) + 0.5) * h for k in range(3)], indexing="ij"), -1)[some]
-    far = np.where(away[some] < 1e5, np.linalg.norm(grid - middle[who[some]], axis=-1), 1e3)
+    grid = np.stack(np.meshgrid(*[(low[k] + (np.arange(fine[k]) + 0.5) * h)[some[k]] for k in range(3)], indexing="ij"), -1)
+    far = np.where(away[some] < 1e5, np.linalg.norm(grid - middle[np.minimum(np.searchsorted(full, who[some]), len(full) - 1)], axis=-1), 1e3)
     return np.where(inside[some], -far, far), grid
 # book-end: measured
 
@@ -113,12 +127,13 @@ def balls_in(far, grid, unit):
     return out, 1 - left.mean()
 
 
-def build(path, cell, ship):
+def build(path, cell, ship, thicker=0.0):
     name, finer = os.path.basename(path), FINER if ship else 2
-    at = points_of(path, cell / finer / 2)
+    at = points_of(path, cell / finer / 2, thicker > 0)
     if ship:
         at = np.concatenate((at, at * (-1, 1, 1)))
     far, grid = measured(at, cell, finer, AROUND if ship else 2, 13 * finer if ship else 14)        # 14 small cells are 56 m, and no more than 51 can be stored      # alike on both sides, or a ship would be easier to hit from one of them
+    far = far - thicker
     unit = cell / 0.4
     balls, share = balls_in(far, grid, unit) if ship else ([], 0)
     step = (0.04 if ship else 0.02) * unit
@@ -129,15 +144,23 @@ def build(path, cell, ship):
     return ("\n".join(head) + "\n").encode() + stored.transpose(2, 1, 0).tobytes()
 
 
+MOST_MEMORY = 6 << 30                                       # bytes for each of the three at work: on 2026-12-29 too many of them at once froze the computer
+
+
 def one(job):
-    return build(*job)
+    resource.setrlimit(resource.RLIMIT_AS, (MOST_MEMORY, MOST_MEMORY))
+    out = build(*job)
+    print(f"  {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2 ** 20:.1f} GB at most")
+    return out
 
 
 if __name__ == "__main__":
     assets, wrong = sys.argv[1], 0
     models, game = os.path.join(assets, "models", "space"), os.path.join(assets, "game")
-    jobs = {os.path.join(game, "places", f"{file}.hull"): (os.path.join(models, model), cell, False) for file, (model, cell) in PLACES.items()}
+    jobs = {os.path.join(game, "places", f"{file}.hull"): (os.path.join(models, model), cell, False, thicker) for file, (model, cell, thicker) in PLACES.items()}
     jobs.update({os.path.join(game, "hulls", f"{kind}.hull"): (os.path.join(models, name, f"{name}.gltf"), cell, True) for kind, (name, cell) in SHIPS.items()})
+    only = [w[5:] for w in sys.argv if w.startswith("only=")]            # only=shipyard: this one alone, the others take a minute
+    jobs = {path: job for path, job in jobs.items() if not only or os.path.basename(path)[:-5] in only}
     with ProcessPoolExecutor(3) as pool:
         for path, data in zip(jobs, pool.map(one, jobs.values())):
             if "--check" not in sys.argv:

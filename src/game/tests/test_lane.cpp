@@ -10,11 +10,10 @@ namespace {
 Tuning g_tuning;
 System g_system;
 
-void ways()
+void ways(size_t lane)
 {
-    CHECK(g_system.lanes.size() == 1, "one lane so far");
     for (const bool back : {false, true}) {
-        const Track t = track_of(g_system, 0, back);
+        const Track t = track_of(g_system, lane, back);
         CHECK(lane_way(t, 0) == 0 && std::abs(lane_way(t, kLaneTakes) - t.length) < 1 && std::abs(lane_way(t, kLaneTakes / 2) - t.length / 2) < 1, "from end to end");
         double fastest = 0;
         for (double s = 0; s < kLaneTakes; s += 0.01) {
@@ -24,7 +23,7 @@ void ways()
         }
         CHECK(std::abs(lane_speed(t, 0) - kLaneEntry) < 1e-6 && std::abs(lane_speed(t, kLaneTakes) - kLaneEntry) < 1e-6, "slow at both ends");
         std::printf("%.0f km in %.0f s, at most %.0f km/s\n", t.length / 1000, kLaneTakes, fastest / 1000);
-        const Track other = track_of(g_system, 0, !back);
+        const Track other = track_of(g_system, lane, !back);
         CHECK(std::abs(glm::distance(t.begin, other.end) - kTracksApart) < 1 && t.from == other.to, "two tracks side by side");
         // Nothing lies in them, and the places are not in their way.
         for (const size_t place : {t.from, t.to}) {
@@ -33,7 +32,7 @@ void ways()
             CHECK(ray_to_rock(grid, from, to, 14000, 90) >= 14000, "something lies in the lane at place %zu", place);
         }
     }
-    const Track t = track_of(g_system, 0, false);
+    const Track t = track_of(g_system, lane, false);
     const glm::dvec3 up = glm::normalize(glm::cross(t.ahead, glm::dvec3(1, 0, 0)));
     const auto enters = [&](double aside, double from, double to) { return lane_entered(g_system, t.begin + t.ahead * from + up * aside, t.begin + t.ahead * to + up * aside).has_value(); };
     CHECK(enters(0, -1, 1) && enters(50, -1, 1) && !enters(120, -1, 1) && !enters(0, 1, -1) && !enters(0, 5, 8), "only through the first ring, and forwards");
@@ -165,7 +164,8 @@ int main()
     if (const std::string problem = tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", g_tuning); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", g_tuning.hulls); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
-    ways();
+    CHECK(!g_system.lanes.empty(), "no lanes");
+    for (size_t lane = 0; lane < g_system.lanes.size(); ++lane) ways(lane);
     for (const bool back : {false, true}) ride(Does::Rides, back), ride(Does::Leaves, back), ride(Does::Breaks, back);
     no_jumps();
     fights();

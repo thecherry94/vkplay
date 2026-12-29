@@ -95,6 +95,8 @@ Later the same evening: "The aces are fucking insane, [...] The way it should be
 ## Piece 4: lanes and traffic
 - [x] One lane, Kestrel to Pellworm: `sim/lane.*`, `lane_shown.cpp`, `gate.py`, chapter "A lane with others in it". Broken by raiders on two rides in five, with a patrol of two.
 - [x] Philipp of the first version: "The lane rings are too closely spaced together. Also the transitions are off. Kind of feel like cut off and abrupt." One ring a second now, one set of rings inside and outside, nothing jumps (`no_jumps` in `test_lane`, `tools/films/jumps.py`).
-- [ ] The shipyard, and with it the other two lanes. Others in the lane are only to be looked at: one cannot shoot them, and they do not fall out with the player when it breaks.
+- Philipp after flying the reworked one (2026-12-29): "It feels very good so far." Said of the whole flight, not of ring spacing or worlds that stand still; these stay as they are until they say otherwise.
+- [x] The shipyard Morrow, and with it the other two lanes (2026-12-29): `shipyard.py`, `yard_shown.*`, chapter "A ship that is half done". 51,000 km from Kestrel, 54,000 from the mine. Not judged by Philipp yet. Asked again on 2026-12-29 whether to keep lanes and whether planets should have orbits; Claude's advice: keep lanes, no orbits while one plays, at most other places for the planets at each start. Open.
+- [ ] Others in the lane are only to be looked at: one cannot shoot them, and they do not fall out with the player when it breaks.
 
 **Checked for `main` (2026-12-28, evening):** 1627 tests on the card at 45363ce9 (before the lane) without a failure; at 351974d5 again what the lane touches: 33 on the card, two runs of 35 and 37 on the processor (some tests in both), and the limits of all scenes at 2560x1440 (space 3.67 ms of 4.2).

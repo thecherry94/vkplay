@@ -15,9 +15,9 @@ namespace {
 float brightness(glm::vec3 light) { return glm::dot(light, glm::vec3(0.2126f, 0.7152f, 0.0722f)); }
 bool finite(glm::vec3 v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
 
-Handle refuse(FreeLamps& lamps, const std::string& why)
+Handle refuse(FreeLamps& lamps, const std::string& why, const FreeLamp& l)
 {
-    if (!std::exchange(lamps.refused, true)) log_warn("a lamp is refused: {}", why);
+    if (!std::exchange(lamps.refused, true)) log_warn("a lamp is refused: {} (at {} {} {}, radius {}, light {} {} {})", why, l.place.x, l.place.y, l.place.z, l.radius, l.light.x, l.light.y, l.light.z);
     return {};
 }
 // Its place in `lamps`, or nothing.
@@ -44,8 +44,8 @@ std::string free_lamp_problem(const FreeLamp& l)
 // book-begin: handles
 Handle lamp_add(FreeLamps& l, const FreeLamp& lamp)
 {
-    if (const std::string problem = free_lamp_problem(lamp); !problem.empty()) return refuse(l, problem);
-    if (l.lamps.size() == kMostFreeLamps) return refuse(l, "there are too many");
+    if (const std::string problem = free_lamp_problem(lamp); !problem.empty()) return refuse(l, problem, lamp);
+    if (l.lamps.size() == kMostFreeLamps) return refuse(l, "there are too many", lamp);
     uint32_t number = static_cast<uint32_t>(l.turns.size());
     if (l.unused.empty()) {
         l.turns.push_back(0);
@@ -90,7 +90,7 @@ bool lamp_change(FreeLamps& l, Handle handle, const FreeLamp& lamp)
     const uint32_t* found = place_of(l, handle);
     if (!found) return false;
     if (const std::string problem = free_lamp_problem(lamp); !problem.empty()) {
-        refuse(l, problem);
+        refuse(l, problem, lamp);
         return false;
     }
     if (l.lamps[*found] == lamp) return true;

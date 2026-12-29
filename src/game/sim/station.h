@@ -10,18 +10,20 @@
 
 #include <cstdint>
 #include <memory>
+#include <string>
 
 struct Station {
     glm::dvec3 place = {};
     glm::dmat3 stands = glm::dmat3(1);        // its own axes in the world; it turns around the third, and its bay is open towards that
     glm::dvec2 turned = {1, 0};               // cosine and sine of how far it has turned
     std::shared_ptr<const HullShape> shape;
+    std::string file = "kestrel";              // what stands there, as Place::file says
 };
 // At the rim one weighs as much as on Earth: 575 metres from the middle that takes 48 seconds for a turn.
 constexpr uint64_t kStationSteps = 5772;      // of the world, for a turn
 constexpr double kStationReach = 850;         // m: nothing of Kestrel is farther from its middle
 
-Station station_at(const glm::dvec3& place, const glm::dvec3& looks, std::shared_ptr<const HullShape> shape = nullptr);
+Station station_at(const glm::dvec3& place, const glm::dvec3& looks, std::shared_ptr<const HullShape> shape = nullptr, std::string file = "kestrel");
 // As it stands in that step of the world.
 void station_turns(Station& station, uint64_t step);
 // Cosine and sine, the same on every computer: libraries differ in the last digit.

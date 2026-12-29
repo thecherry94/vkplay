@@ -168,3 +168,4 @@
 11. [A mine out of formulas](10-a-game/11-a-mine-out-of-formulas.md)
 12. [Torn out of it](10-a-game/12-torn-out-of-it.md)
 13. [A lane with others in it](10-a-game/13-a-lane-with-others-in-it.md)
+14. [A ship that is half done](10-a-game/14-a-ship-that-is-half-done.md)

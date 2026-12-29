@@ -14,7 +14,7 @@
 #include <vector>
 
 // Rows of StageWish::runs, in this order.
-enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kMineRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun };
+enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kMineRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun, kYardRun, kTugsRun, kPanelsRun };
 std::vector<ThingsScript::Run> fight_runs();
 // Where the renderer puts the station, so that it is seen where the rules feel it. `turned`: cosine and sine.
 glm::mat4 station_matrix(const Station& station, const glm::dvec3& origin, const glm::dvec2& turned);
@@ -114,6 +114,8 @@ private:
     void lanes_show(Stage& stage, const FightView& v, const glm::vec3& ours, std::vector<FreeLamp>& wanted);     // lane_shown.cpp
     void lanes_drop(Stage& stage);
     std::vector<Handle> miners_, catchers_, chunks_;        // of the mine: its ships that cut, those that catch, and the pieces between them
+    void yard_lives(Stage& stage, const FightView& v, const glm::mat4& yard, std::vector<FreeLamp>& wanted);       // yard_shown.cpp
+    std::vector<Handle> panels_;        // of the shipyard: what its tugs carry
     std::vector<Handle> boats_;         // shuttles on their way to the station and back; they are only to be looked at
     void station_lives(Stage& stage, const FightView& v, const glm::mat4& station, std::vector<FreeLamp>& wanted);
     void mine_lives(Stage& stage, const FightView& v, const glm::mat4& mine, std::vector<FreeLamp>& wanted);       // mine_shown.cpp

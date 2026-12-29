@@ -4,6 +4,7 @@
 #include "scenes/space/fight_shown.h"
 #include "scenes/space/hud.h"
 #include "scenes/space/mine_shown.h"
+#include "scenes/space/yard_shown.h"
 #include "scenes/space/steering.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -151,6 +152,42 @@ void mine()
     expect(room > 3 && least > 20 && most < 200 && apart > 36, "the ships that cut");
 }
 
+void yard()
+{
+    System system;
+    expect(system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", system).empty() && system.places[2].shape && system.places[2].file == "shipyard", "the shipyard's shape");
+    if (!system.places[2].shape) return;
+    const Station plain = station_at({}, {0, 0, 1}, system.places[2].shape);
+    const auto away = [&](const glm::vec3& p) { return static_cast<float>(station_distance(plain, p)); };
+    for (const glm::vec3& p : kYardHands) expect(std::abs(away(p)) < 7, "the hand of a robot is at the hull");
+    for (int i = 0; i < 7; ++i)
+        for (const size_t k : {size_t{0}, size_t{1}}) expect(std::abs(away(kYardBlinks[k] + glm::vec3(0, 0, 160 * i))) < 8, "a red lamp at the end of an arch");
+    expect(std::abs(away(kYardBlinks[2])) < 14, "the lamp on the mast");
+    // The cruiser is solid in front and hollow behind: a ship 34 metres wide flies in through its stern as far as the wall, and no farther.
+    for (float z = 620; z > 0; z -= 5) expect(away({0, 0, z}) > 20, "there is no way through the ribs");
+    expect(away({0, 40, -230}) < 0 && away({62, 0, -43}) < 3 && away({0, 0, -141}) < 3, "what is done is solid, and closed towards what is not");
+
+    // Tugs are 12 metres wide and 20 long, what they carry is 24 x 15. None touches the yard or another one, none jumps, and each flies the way it looks.
+    float room = 1e9f, loaded = 1e9f, together = 1e9f, fastest = 0, bend = 0;
+    constexpr int kSteps = 9000;                    // 60 pictures a second for a whole round
+    for (int k = 0; k < kSteps; ++k) {
+        const float part = static_cast<float>(k) / kSteps;
+        const Tug now = tug_at(part), next = tug_at(part + 1.0f / kSteps);
+        const auto on_it = [&](const glm::vec3& p) { return glm::vec3(now.at * glm::vec4(p, 1)); };
+        for (const glm::vec3 corner : {glm::vec3(5.8f, 0, 10), {-5.8f, 0, 10}, {0, 4, 0}, {5, 3.6f, -8}, {-5, -3.6f, -8}}) room = std::min(room, away(on_it(corner)));
+        if (now.carries > 0.5f)
+            for (const glm::vec3 corner : {glm::vec3(12, 7.5f, -10.5f), {-12, 7.5f, -10.5f}, {12, -7.5f, -10.5f}, {-12, -7.5f, -10.5f}}) loaded = std::min(loaded, away(on_it(corner)));
+        const glm::vec3 way = glm::vec3(next.at[3]) - glm::vec3(now.at[3]);
+        fastest = std::max(fastest, glm::length(way) / (kTugRound / kSteps));
+        expect(glm::dot(glm::normalize(way), -glm::vec3(now.at[2])) > 0.97f, "a tug flies sideways");
+        bend = std::max(bend, glm::degrees(std::acos(std::min(1.0f, glm::dot(glm::vec3(now.at[2]), glm::vec3(next.at[2]))))) * 60);
+        for (int other = 1; other < kTugs; ++other) together = std::min(together, glm::distance(glm::vec3(now.at[3]), glm::vec3(tug_at(part + static_cast<float>(other) / kTugs).at[3])));
+    }
+    std::printf("tugs: %.1f m of room, %.1f with a panel, %.0f m from each other, at most %.0f m/s and %.0f degrees a second\n", static_cast<double>(room), static_cast<double>(loaded), static_cast<double>(together), static_cast<double>(fastest), static_cast<double>(bend));
+    expect(room > 2 && loaded > 1 && together > 26 && fastest < 80 && bend < 60, "the tugs' ways");
+    expect(tug_at(0).carries < 0.05f && tug_at(0.12f).carries == 1 && tug_at(0.6f).carries == 0, "they fetch, and come back with nothing");
+}
+
 void advice()
 {
     // From the start to the goal: whoever does what it says gets there.
@@ -282,6 +319,7 @@ int main()
     following();
     station();
     mine();
+    yard();
     marks();
     advice();
     explosions();

@@ -25,6 +25,13 @@ void ours()
     CHECK(s.places.size() >= 2 && s.places[0].name == "Kestrel", "one begins at Kestrel");
     for (const Place& p : s.places) CHECK(nearest_ground(s, p.place).above >= kLowestPlace, "%s is too low", p.name.c_str());
     // The first trip, and the way there is free.
+    // Three places around one planet, each with a lane to the next one, and no world in the way of any.
+    CHECK(s.lanes.size() == 3, "%zu lanes", s.lanes.size());
+    for (size_t i = 0; i < s.lanes.size(); ++i) {
+        const glm::dvec3 a = s.places[s.lanes[i].a].place, b = s.places[s.lanes[i].b].place;
+        CHECK(s.lanes[i].a == i && s.lanes[i].b == (i + 1) % s.lanes.size(), "one after the other, and round again");
+        CHECK(glm::distance(a, b) > 4.5e7 && glm::distance(a, b) < 6.2e7 && !in_the_way(s, a, b, 1.2), "lane %zu is %.0f km long", i, glm::distance(a, b) / 1000);
+    }
     const double trip = glm::distance(s.places[0].place, s.places[1].place);
     CHECK(trip > 5e7 && trip < 7e7 && !in_the_way(s, s.places[0].place, s.places[1].place, 1.2), "%.0f km from Kestrel to the mine", trip / 1000);
 }

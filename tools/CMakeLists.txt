@@ -391,4 +391,8 @@ add_test(NAME station_break_moved COMMAND check_station ${CMAKE_SOURCE_DIR}/asse
 set(mine ${CMAKE_SOURCE_DIR}/assets/models/space/mine.gltf rays=60000 hull=${CMAKE_SOURCE_DIR}/assets/game/places/mine.hull)
 add_test(NAME mine_is_what_is_felt COMMAND check_station ${mine})
 add_test(NAME mine_break_moved COMMAND check_station ${mine} catch=moved)
-set_tests_properties(station_break_moved mine_break_moved PROPERTIES WILL_FAIL ON)
+# And for the shipyard: mostly girders, which are thicker for the rules than for the eye.
+set(yard ${CMAKE_SOURCE_DIR}/assets/models/space/shipyard.gltf rays=30000 open=1 hull=${CMAKE_SOURCE_DIR}/assets/game/places/shipyard.hull)
+add_test(NAME space_yard_is_what_is_felt COMMAND check_station ${yard})
+add_test(NAME space_yard_break_moved COMMAND check_station ${yard} catch=moved)
+set_tests_properties(station_break_moved mine_break_moved space_yard_break_moved PROPERTIES WILL_FAIL ON)

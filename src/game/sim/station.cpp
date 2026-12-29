@@ -164,10 +164,10 @@ double own_distance(const dvec3& p)
 
 }   // namespace
 
-Station station_at(const glm::dvec3& place, const glm::dvec3& looks, std::shared_ptr<const HullShape> shape)
+Station station_at(const glm::dvec3& place, const glm::dvec3& looks, std::shared_ptr<const HullShape> shape, std::string file)
 {
     const dvec3 z = glm::normalize(looks), x = glm::normalize(glm::cross(dvec3(0, 1, 0), z));
-    return {.place = place, .stands = glm::dmat3(x, glm::cross(z, x), z), .shape = std::move(shape)};
+    return {.place = place, .stands = glm::dmat3(x, glm::cross(z, x), z), .shape = std::move(shape), .file = std::move(file)};
 }
 
 void station_turns(Station& station, uint64_t step)

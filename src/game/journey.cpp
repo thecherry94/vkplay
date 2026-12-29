@@ -64,8 +64,13 @@ RockGrid place_things(const System& system, size_t place, uint64_t seed)
         }
         return RockGrid(std::move(rocks));
     }
-    // Rubble that somebody has dug out: a flat swarm around the place, with room in its middle.
     std::vector<Rock> rocks;
+    if (p.file == "shipyard") {                       // where ships are built somebody keeps the space clean
+        RockGrid grid(std::move(rocks));
+        if (p.shape) grid.station = station_at(p.place, p.looks, p.shape, p.file);
+        return grid;
+    }
+    // Rubble that somebody has dug out: a flat swarm around the place, with room in its middle.
     uint64_t chance = seed * 31 + place;
     for (int tries = 0; rocks.size() < 900 && tries < 20000; ++tries) {
         Rock rock;
@@ -80,7 +85,7 @@ RockGrid place_things(const System& system, size_t place, uint64_t seed)
     }
     free_the_lanes(system, place, rocks);
     RockGrid grid(std::move(rocks));
-    if (p.shape) grid.station = station_at(p.place, p.looks, p.shape);
+    if (p.shape) grid.station = station_at(p.place, p.looks, p.shape, p.file);
     return grid;
 }
 
