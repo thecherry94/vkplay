@@ -62,6 +62,8 @@ void steering()
     expect(in.thrust == glm::vec3(-1, 0, 1) && in.turn.z == 1 && in.assist_off && in.gun && in.armed && !in.laser && !in.boost, "keys mean what the first picture says");
     c.buttons[1] = false;
     expect(!input_from(c, {0, 0, -1}).armed, "without a trigger nobody asks for weapons");
+    c.buttons[2] = true;
+    expect(!input_from(c, {0, 0, -1}).missile && !input_from(c, {0, 0, -1}).armed, "who looks around shoots nothing");
 }
 
 // The weapons on their mounts: at both ends they rest where they belong, in between nothing jumps, and the lasers look where the pilot does only once they are up.
@@ -237,6 +239,48 @@ void following()
     for (int i = 0; i < 6; ++i) chase_step(slow, ship, {1, 0, 0, 0}, true, false, 1 / 30.0f);
     for (int i = 0; i < 36; ++i) chase_step(fast, ship, {1, 0, 0, 0}, true, false, 1 / 180.0f);
     expect(glm::angle(glm::inverse(slow.facing) * fast.facing) < 1e-5 && std::abs(slow.fov_y - fast.fov_y) < 1e-3f && slow.fov_y > 62, "whatever the frame rate");
+}
+
+// Looking around: the ship's own camera stays as it is, the other one turns, and lets go it comes back.
+void looking()
+{
+    const glm::dvec3 ship = {4000, 5, -3};
+    const glm::dquat facing = glm::angleAxis(0.7, glm::normalize(glm::dvec3(0.2, 1, 0.1)));
+    for (const bool inside : {true, false}) {
+        ChaseCamera c;
+        chase_begin(c, ship, facing, inside);
+        LookAround look;
+        const ChaseCamera ahead = looked_around(c, look, ship, inside);
+        expect(ahead.place == c.place && ahead.facing == c.facing, "without a look nothing changes");
+        Controls held;
+        held.buttons[2] = true, held.looked = {-0.2f, 0.05f};
+        for (int i = 0; i < 4; ++i) look_step(look, held, inside, 0.02f);
+        const ChaseCamera seen = looked_around(c, look, ship, inside);
+        const glm::dvec3 way = glm::inverse(facing) * (seen.facing * glm::dvec3(0, 0, -1));
+        expect(way.x < -0.8 && way.y > 0.2, "to the left and up");
+        const double moved = glm::distance(seen.place, c.place);
+        if (inside) expect(moved > 0.05 && moved < 0.25, "the eyes go along with the head, and stay in the cockpit");
+        else expect(std::abs(glm::distance(seen.place, ship) - glm::distance(c.place, ship)) < 1e-6 && glm::dot(glm::normalize(ship - seen.place), seen.facing * glm::dvec3(0, 0, -1)) > 0.9, "around the ship, which stays in the picture");
+        held.looked = {-30, 30};
+        look_step(look, held, inside, 0.02f);
+        const ChaseCamera far = looked_around(c, look, ship, inside);
+        expect(std::isfinite(far.place.x) && look.turned.y < 1.5, "no farther than over the top");
+        double before = glm::length(look.turned);
+        for (int i = 0; i < 100; ++i) {
+            look_step(look, Controls{}, inside, 0.02f);
+            expect(glm::length(look.turned) <= before, "back without swinging past it"), before = glm::length(look.turned);
+        }
+        expect(look.turned == glm::dvec2(0), "to the front");
+    }
+    // The head is heavy: pushed into the seat it goes back a little, and never far.
+    ChaseCamera c;
+    chase_begin(c, ship, facing, true);
+    const glm::dvec3 rests = glm::inverse(facing) * (c.place - ship);
+    expect(glm::distance(rests, kEyes) < 1e-6, "where the pilot's eyes are");
+    c.felt = {0, 0, -60};
+    for (int i = 0; i < 60; ++i) chase_step(c, ship, facing, false, true, 0.016f);
+    const glm::dvec3 pushed = glm::inverse(facing) * (c.place - ship) - rests;
+    expect(pushed.z > 0.02 && glm::length(pushed) < 0.09, "back into the seat");
 }
 
 void station()
@@ -580,7 +624,7 @@ int main(int argc, char** argv)
     outlines();
     nothing_clips(VKPLAY_SOURCE_ASSETS "/models/space/fighter/fighter.gltf");
     helping();
-    following();
+    following(), looking();
     station();
     mine();
     yard();

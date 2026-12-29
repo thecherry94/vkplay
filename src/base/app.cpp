@@ -286,7 +286,8 @@ Controls read_controls(App& app)
     glfwGetWindowSize(window, &width, &height);
     if (width > 0 && height > 0) {
         const float half = static_cast<float>(height) * 0.5f, aspect = static_cast<float>(width) / static_cast<float>(height);
-        if (settles) app.pointer = {};
+        if (c.buttons[2] && !settles) c.looked = glm::vec2(x - app.look_x, app.look_y - y) / half;
+        if (settles || (capture && c.buttons[2])) app.pointer = {};
         else if (capture) app.pointer += glm::vec2(x - app.look_x, app.look_y - y) / half;
         else app.pointer = glm::vec2(x - width * 0.5, height * 0.5 - y) / half;
         app.pointer = glm::clamp(app.pointer, glm::vec2(-0.97f * aspect, -0.97f), glm::vec2(0.97f * aspect, 0.97f));

@@ -46,7 +46,7 @@ ShipInput input_from(const Controls& c, glm::vec3 aim)
     in.aim = within_cone(aim, kAimCone * 0.999f);
     in.boost = held(Controls::Shift) > 0, in.assist_off = held(Controls::Space) > 0;
     in.laser = c.buttons[0], in.gun = c.buttons[1];
-    in.missile = c.buttons[2] || held('R') > 0, in.flare = held('C') > 0;
+    in.missile = held('R') > 0, in.flare = held('C') > 0;
     in.armed = in.laser || in.gun || in.missile;            // a trigger puts them out as well
     return in;
 }
@@ -92,18 +92,58 @@ void chase_begin(ChaseCamera& c, const glm::dvec3& ship, const glm::dquat& facin
     chase_step(c, ship, facing, false, first_person, 0);
 }
 
+// The eyes sit in front of and above the joint that the head turns on.
+constexpr glm::dvec3 kNeck = {0, -0.11, 0.09};
+
+void look_step(LookAround& look, const Controls& c, bool first_person, float dt)
+{
+    look.held = c.buttons[2];
+    if (look.held) {
+        constexpr double kFast = 1.9;                           // radians for half the picture's height
+        look.turned += glm::dvec2(-c.looked.x, c.looked.y) * kFast;
+        look.turned.y = std::clamp(look.turned.y, first_person ? -1.05 : -1.45, first_person ? 1.25 : 1.45);
+        if (first_person) look.turned.x = std::clamp(look.turned.x, -2.55, 2.55);
+        else look.turned.x = std::remainder(look.turned.x, 2 * glm::pi<double>());        // so that it takes the shorter way back
+        return;
+    }
+    look.turned *= std::exp(-static_cast<double>(dt) / 0.11);
+    if (glm::length(look.turned) < 1e-4) look.turned = {};
+}
+
+ChaseCamera looked_around(const ChaseCamera& camera, const LookAround& look, const glm::dvec3& ship, bool first_person, const RockGrid* walls)
+{
+    ChaseCamera c = camera;
+    if (look.turned == glm::dvec2(0)) return c;
+    const glm::dquat turn = glm::angleAxis(look.turned.x, glm::dvec3(0, 1, 0)) * glm::angleAxis(look.turned.y, glm::dvec3(1, 0, 0));
+    c.facing = glm::normalize(camera.facing * turn);
+    if (first_person) {
+        c.place = camera.place + camera.facing * (kNeck - turn * kNeck);
+        return c;
+    }
+    const glm::dvec3 off = c.facing * (glm::inverse(camera.facing) * (camera.place - ship));
+    const double length = glm::length(off), free = walls ? static_cast<double>(ray_to_rock(*walls, ship, off / length, static_cast<float>(length), 1.2f)) / length : 1;
+    c.place = ship + off * std::min(1.0, free);
+    return c;
+}
+
 void chase_step(ChaseCamera& c, const glm::dvec3& ship, const glm::dquat& facing, bool boosts, bool first_person, float dt, const RockGrid* walls)
 {
     c.clock += static_cast<double>(dt);
+    if (dt > 0) {                                               // a turn throws the head to the side, a push into the seat
+        const glm::dquat by = glm::inverse(c.facing) * facing;
+        const glm::dvec3 turns = 2.0 * (by.w < 0 ? -1.0 : 1.0) * glm::dvec3(by.x, by.y, by.z) / static_cast<double>(dt);
+        const glm::dvec3 wants = first_person ? glm::clamp(-0.0011 * c.felt + 0.022 * glm::dvec3(turns.y, -turns.x, 0), glm::dvec3(-0.05, -0.035, -0.05), glm::dvec3(0.05, 0.03, 0.05)) : glm::dvec3(0);
+        c.leans += (wants - c.leans) * (1 - std::exp(-static_cast<double>(dt) / 0.16));
+    }
     const double late = first_person ? 0.0 : kLate + 1.5 * static_cast<double>(c.loose * c.loose);
     c.facing = glm::normalize(glm::slerp(c.facing, facing, late > 0 ? 1 - std::exp(-static_cast<double>(dt) / late) : 1.0));
     if (dt <= 0) c.facing = facing;
     c.wider *= std::exp(-dt / 0.45f);
-    c.fov_y += ((boosts ? 70.0f : 60.0f) + c.wider - c.fov_y) * (1 - std::exp(-dt / (c.wider > 1 ? 0.06f : 0.25f)));
+    c.fov_y += ((boosts ? 70.0f : 60.0f) + (first_person ? 4.0f : 0.0f) + c.wider - c.fov_y) * (1 - std::exp(-dt / (c.wider > 1 ? 0.06f : 0.25f)));
     c.shakes *= std::exp(-dt / 0.18f);
-    const double s = 0.35 * static_cast<double>(c.shakes), t = c.clock;
+    const double s = (first_person ? 0.022 : 0.35) * static_cast<double>(c.shakes), t = c.clock;
     const glm::dvec3 trembles = {s * std::sin(61 * t), s * std::sin(47 * t + 1), 0};
-    c.place = ship + c.facing * ((first_person ? glm::dvec3(0, 0.6, -kNose) : glm::dvec3(0, kAbove, kBehind)) + trembles);
+    c.place = ship + c.facing * ((first_person ? kEyes + c.leans : glm::dvec3(0, kAbove, kBehind)) + trembles);
     if (first_person || !walls) return;
     // Close to a wall there is no room behind the ship: then it comes closer, at once, and takes its time to go back.
     const glm::dvec3 off = c.place - ship;

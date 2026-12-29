@@ -13,6 +13,13 @@ glm::vec3 within_cone(glm::vec3 to, float degrees);
 // aim: where the weapons shall shoot, seen from the ship.
 ShipInput input_from(const Controls& controls, glm::vec3 aim);
 
+// Looking around without turning the ship: the head in first person, the camera around the ship in third. Let go of, it swings back to the front.
+struct LookAround {
+    glm::dvec2 turned = {};         // radians to the left and up
+    bool held = false;
+};
+void look_step(LookAround& look, const Controls& controls, bool first_person, float dt);
+
 struct ChaseCamera;
 // Where the weapons shoot when the pointer lies there in the picture, seen from the ship. Whoever points close to an enemy means him: a hand on a mouse is late and trembles, and a hull 500 metres away
 // is as wide as half a degree. gun: then he is not aimed at where he is but where the shot meets him, also if the pointer lies on the mark for that.
@@ -32,6 +39,12 @@ struct ChaseCamera {
     float loose = 0;                // 0 to 1: it does not keep up with a ship that spins, and one sees that ship turn over
     float wider = 0;                // degrees on top of fov_y's own, fading: a jolt
     double clock = 0;
+    glm::dvec3 leans = {};          // in first person: how far the head is from where it rests, in the ship's frame. It is heavy, so it stays behind when the ship moves
+    glm::dvec3 felt = {};           // m/s^2 that the pilot feels, in the ship's frame; said by whoever steps it
 };
 void chase_begin(ChaseCamera& camera, const glm::dvec3& ship, const glm::dquat& facing, bool first_person);
 void chase_step(ChaseCamera& camera, const glm::dvec3& ship, const glm::dquat& facing, bool boosts, bool first_person, float dt, const RockGrid* walls = nullptr);
+// The same camera with that look. The weapons go on aiming as if nobody had looked around, so they are given the camera itself.
+ChaseCamera looked_around(const ChaseCamera& camera, const LookAround& look, const glm::dvec3& ship, bool first_person, const RockGrid* walls = nullptr);
+// Where the pilot's eyes are, in the ship's frame (tools/space/cockpit.py is built around them).
+constexpr glm::dvec3 kEyes = {0, 1.13, -3.92};

@@ -547,10 +547,10 @@ static void draw(const HudFacts& f, ImDrawList& list, glm::vec2 size)
     } else if (f.since_begin < 20 && f.choices.empty() && !f.dock.on && !f.own.outline) {
         const float share = std::min(1.0f, 20 - f.since_begin);
         constexpr std::pair<const char*, const char*> kKeys[] = {{"Mouse", "turn and aim"}, {"Left", "laser, against shields"}, {"Right", "gun, against hulls"}, {"R", "missile, once it is ready"}, {"C", "flare"}, {"F", "weapons out, or in"}, {"W S", "speed"}, {"A D", "sideways"}, {"Q E", "roll"},
-                                                                 {"Shift", "boost"}, {"Space", "hold to drift"}, {"T", "choose a ship or a station"}, {"N", "next part of a ship"}, {"V P F1", "view, pause, panel"}, {"J", "cruise; hold: full drive"}, {"G", "next goal"}, {"H", "hail, ask to dock"}, {"X", "hold to scan"}};
+                                                                 {"Shift", "boost"}, {"Space", "hold to drift"}, {"T", "choose a ship or a station"}, {"N", "next part of a ship"}, {"Wheel", "hold: look around"}, {"V P F1", "view, pause, panel"}, {"J", "cruise; hold: full drive"}, {"G", "next goal"}, {"H", "hail, ask to dock"}, {"X", "hold to scan"}};
         if (share < 1) return;                                  // all at once: half a panel cannot be read anyway
         const size_t many = std::size(kKeys) - (f.under_way ? 0 : 4);
-        const glm::vec2 a = {pen.unit(0.045f), pen.unit(0.36f)};
+        const glm::vec2 a = {pen.unit(0.045f), pen.unit(0.33f)};
         pen.panel(a, a + glm::vec2(pen.unit(0.375f), pen.unit(0.028f + 0.0315f * static_cast<float>(many))), 1, 0.022f);
         for (size_t i = 0; i < many; ++i) {
             const float y = a.y + pen.unit(0.030f + 0.0315f * static_cast<float>(i));

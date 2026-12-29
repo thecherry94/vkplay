@@ -63,3 +63,8 @@ For us: balls in the ship's own frame fit what `sim/hull.*` already has. Instead
 
 "Oh and keep that one for the future, too: Just like in Elite Dangerous, I want to be able to divert power to engine, weapons, or shield with balanced being the default setting." Belongs beside the subsystems: a damaged
 generator leaves less to share out. Everybody who flies has the same rule, and pilots use it.
+
+## The cockpit, wished by Philipp the same evening, as the next step
+
+"For immersion reasons as next step: Can we create a believable cockpit view in first person mode? Like in Elite Dangerous. No human pilot model visible yet. That will come after 100% though. I want a really immersive
+sci-fi cockpit." And: "holding middle mouse button or something allows you to move your head only to view around without turning. Same for 3rd person with orbit camera." So the missile is on R alone from then on.

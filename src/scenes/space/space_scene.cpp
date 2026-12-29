@@ -126,7 +126,9 @@ private:
     World before_;                      // the world one step ago
     FightShown shown_;
     HudFacts facts_;
-    ChaseCamera camera_;
+    ChaseCamera camera_, seen_;     // behind the ship, or in its cockpit; and the same with a look around
+    LookAround look_;
+    dvec3 felt_speed_ = {};
     dvec3 origin_ = {};                 // whole metres
     bool pressed_drive_ = false;
     int hurts_ = 0;                         // for looking at damage: 1, and parts of his ship and of the target are hurt or out
@@ -482,7 +484,7 @@ void SpaceScene::things_come_and_go()
 void SpaceScene::sky(const SceneView& view)
 {
     const std::vector<Body>& bodies = journey_.system.bodies;
-    const dvec3 eye = camera_.place;
+    const dvec3 eye = seen_.place;
     const dvec3 to_sun = bodies[0].place - eye;
     const double away = glm::length(to_sun);
     SpaceBodies seen = {.to_sun = vec3(to_sun / away), .sun = kSpaceSun * static_cast<float>(std::clamp(std::pow(1.496e11 / away, 0.7), 0.35, 1.8)), .all = {}};
@@ -798,11 +800,11 @@ void SpaceScene::goals_seen(HudFacts& f) const
     for (size_t i = 0; i < journey_.system.lanes.size() && !f.fast && f.rides <= 0; ++i)
         for (const bool back : {false, true}) {
             const Track t = track_of(journey_.system, i, back);
-            const dvec3 off = t.begin - camera_.place;
+            const dvec3 off = t.begin - seen_.place;
             if (glm::length(off) < 40000) f.gates.push_back({.name = "lane to " + journey_.system.places[t.to].name, .towards = vec3(glm::normalize(off)), .metres = glm::length(off), .to_goal = d.goal == t.to});
         }
     if (journey_.node && !f.fast && f.rides <= 0) {
-        const dvec3 off = journey_.node->begin - camera_.place;
+        const dvec3 off = journey_.node->begin - seen_.place;
         f.gates.push_back({.name = "lane to " + journey_.system.places[journey_.node->to].name, .towards = vec3(glm::normalize(off)), .metres = glm::length(off), .to_goal = true, .back_in = true, .dark = fight_enemies(fight_) > 0});
     }
     const std::optional<size_t> at = me ? flies_at(*me, journey_.system) : std::nullopt;
@@ -811,7 +813,7 @@ void SpaceScene::goals_seen(HudFacts& f) const
         const auto sign = std::ranges::find(journey_.signs, i, &Sign::place);
         if (p.gone || (i >= journey_.fixed && (sign == journey_.signs.end() || sign->state == Sign::State::Done))) continue;
         if (const double room = me && p.held ? kNoDriveWithin - glm::distance(p.place, me->place) : 0; room > 0) f.beside = p.name, f.clear_in = static_cast<float>(room);
-        const dvec3 off = p.place - camera_.place;
+        const dvec3 off = p.place - seen_.place;
         const double metres = glm::length(off);
         const bool chosen = d.goal == i;
         f.goals.push_back({.name = p.name, .what = i < journey_.fixed ? p.raiders ? std::string("raiders' nest") : std::format("{} at {}", p.file == "kestrel" ? "station" : p.file, journey_.system.bodies[p.body].name) : metres > kSignKnown ? "nobody knows" : sign->kind == Sign::Kind::Wreck ? "wreck" : "distress call", .towards = vec3(off / metres), .metres = metres, .seconds = metres > 2 * kLetsGo ? static_cast<float>(f.fast ? std::log(metres / kLetsGo) / kShare : drive_time(metres)) : 0.0f, .chosen = chosen, .in_the_way = chosen && in_the_way(journey_.system, camera_.place, p.place, 1.02).has_value(),
@@ -967,13 +969,19 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         sound_shift(sounds_, view.shifted);
     }
     camera_.loose = static_cast<float>(1 - tumble_answers(journey_.ambush.tumble));
+    if (me && passed > 0) {                             // what he feels: jumps of the drive and of the lanes are no push
+        const dvec3 push = glm::inverse(last_facing_) * (me->speed - std::exchange(felt_speed_, me->speed)) / static_cast<double>(passed);
+        camera_.felt = glm::length(push) < 400 ? push : dvec3(0);
+    }
     if (std::exchange(fresh_, false)) chase_begin(camera_, last_place_, last_facing_, first_person_ && me), view.cut = true;
     else if (me) chase_step(camera_, last_place_, last_facing_, boosts, first_person_, passed, &fight_.grid);
+    look_step(look_, journey_.docking.state == Docking::State::Docked ? Controls{} : controls, first_person_, dt);
+    seen_ = looked_around(camera_, look_, last_place_, first_person_, &fight_.grid);
     if (close_ > 0 && me) {                             // from a place beside the ship that goes slowly round
         constexpr struct { dvec3 from, to; float fov; } kViews[] = {{{3.6, -3.7, -6.6}, {0, -1.15, -2.0}, 38}, {{-3.0, -3.2, -7.4}, {0, -1.25, -2.4}, 34}, {{-5.4, 4.2, -5.6}, {-1.6, 0.9, 0.2}, 36}, {{-4.6, 3.6, 7.6}, {-2.0, 0.9, 0.4}, 34}};
         const auto& [from, to, fov] = kViews[std::min(static_cast<size_t>(close_), std::size(kViews)) - 1];
         const dvec3 off = glm::angleAxis(0.05 * static_cast<double>(since_begin_) - 0.2, dvec3(0, 1, 0)) * (from - to);
-        camera_.place = last_place_ + last_facing_ * (to + off), camera_.facing = last_facing_ * glm::quatLookAt(glm::normalize(-off), dvec3(0, 1, 0)), camera_.fov_y = fov;
+        seen_.place = last_place_ + last_facing_ * (to + off), seen_.facing = last_facing_ * glm::quatLookAt(glm::normalize(-off), dvec3(0, 1, 0)), seen_.fov_y = fov;
     }
 
     const FightView shows = {.before = before_, .now = fight_.world, .station = fight_.grid.station ? &*fight_.grid.station : nullptr, .part = part, .origin = origin_, .player = fight_.player, .first_person = first_person_, .dt = passed, .shot_lasts = fight_.tuning.gun.left, .eye = camera_.place, .hulls = fight_.tuning.hulls,
@@ -984,9 +992,9 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     shown_.show(*stage_, sounds_, shows);
     camera_.shakes = std::max(camera_.shakes, std::exchange(shown_.shakes, 0.0f));
 
-    view.position = local(camera_.place);
-    view.fov_y = camera_.fov_y;
-    const glm::mat3 turned = glm::mat3_cast(glm::quat(camera_.facing));
+    view.position = local(seen_.place);
+    view.fov_y = seen_.fov_y;
+    const glm::mat3 turned = glm::mat3_cast(glm::quat(seen_.facing));
     view.view = glm::mat4(glm::transpose(turned));
     view.view[3] = glm::vec4(-(glm::transpose(turned) * view.position), 1);
     sound_ears(sounds_, view.view, paused_ ? 0.0f : loud_);
