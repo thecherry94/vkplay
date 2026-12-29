@@ -11,7 +11,8 @@
 // What a journey has to say besides its drive, for eyes and ears.
 enum class AmbushSays : uint8_t { Nothing, Hunted, Pulls, GotAway, TornOut, DroppedOut, Clear, Wreck, Call, Trap, Salvaged, Thanks, TooLate,         // signs.h
                                   LaneTakes, LaneEnds, LaneLeft, LaneBroken, TubeTakes, TubeLeft, RaidCalls, RaidPatrol, RaidSaved, RaidLost,                         // sim/lane.h
-                                  NestSees, NestMore, NestEmpty, NestDark, NestCalls, NestHelp, NestCut };      // nest.h
+                                  NestSees, NestMore, NestEmpty, NestDark, NestCalls, NestHelp, NestCut,          // nest.h
+                                  CorvetteThere, CorvetteHelp, CorvetteGone };
 
 struct Ambush {
     enum class State : uint8_t { None, Hunted, Pulls, Fight } state = State::None;

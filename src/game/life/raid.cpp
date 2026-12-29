@@ -124,6 +124,10 @@ void raid_step(Journey& j, std::vector<Event>& events)
 }
 // book-end: raid
 
+void patrol_comes(Journey& j, const dvec3& at, const dvec3& to, std::vector<Event>& events)
+{
+    for (int i = 0; i < 2; ++i) comes_in(j, ShipKind::Fighter, kOurs, j.fight.tuning.pilot.friend_skill, at + dvec3(0, 90 * i, 60 * i), to, 0, &j.raid.patrol, events);
+}
 uint32_t raider_comes(Journey& j, const dvec3& at, const dvec3& to, float skill, std::vector<Event>& events)
 {
     return comes_in(j, ShipKind::Light, kTheirs, skill, at, to, 0, nullptr, events), j.fight.world.ships.back().id;

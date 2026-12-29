@@ -180,7 +180,7 @@ float gas(float3 p, float age, float lump)
 // What gas of this heat sends out: dark red, orange, nearly white. 1 is as hot as it gets.
 float3 glow_of(float heat)
 {
-    return float3(1.0, 0.27, 0.045) * pow(heat, 2.6) + float3(0.9, 0.95, 0.65) * pow(heat, 7);
+    return float3(1.0, 0.27, 0.045) * pow(heat, 2.6) + float3(1.4, 1.25, 0.85) * pow(heat, 5.5);
 }
 // rgb: its light, a: how much of what is behind it it hides. `until`: how far one can look into it, in its radii from its middle.
 float4 burning(Corner c, float until)
@@ -201,7 +201,7 @@ float4 burning(Corner c, float until)
         if (dense <= 0) continue;
         const float stops = 1 - exp(-dense * step * 7.5);
         // It cools from the outside, and in the folds one looks at what is still hot.
-        const float heat = saturate(c.towards.z * 1.04 - 1.55 * age - 0.42 * length(p) + 1.9 * (0.60 - lump));
+        const float heat = saturate(c.towards.z * 1.10 - 1.25 * age - 0.42 * length(p) + 1.9 * (0.60 - lump));
         const float shade = exp(-2.4 * gas(p + 0.28 * frame.to_sun.xyz, age, lumps(p + 0.28 * frame.to_sun.xyz, age, own, 1)));
         const float3 soot = 0.055 * frame.sun.rgb / 3.14159 * (0.12 + 0.88 * shade);
         light += through * stops * (c.light.rgb * glow_of(heat) + soot);

@@ -95,7 +95,7 @@ void jobs()
         const std::vector<Job> a = jobs_at(v.j, i), b = jobs_at(v.j, i);
         CHECK(a.size() == b.size() && a.size() >= 2, "%zu offers", a.size());
         for (size_t k = 0; k < a.size(); ++k) {
-            CHECK(a[k].text == b[k].text && a[k].pay > 50 && a[k].until > v.life().now + 150 && a[k].to < v.life().posts.size() && (a[k].count > 0 || a[k].kind == Job::Kind::Nest || a[k].to != i), "%s", a[k].text.c_str());
+            CHECK(a[k].text == b[k].text && a[k].pay > 50 && a[k].until > v.life().now + 150 && a[k].to < v.life().posts.size() && (a[k].count > 0 || a[k].kind == Job::Kind::Nest || a[k].kind == Job::Kind::Corvette || a[k].to != i), "%s", a[k].text.c_str());
             kinds.insert(static_cast<int>(a[k].kind)), ++many;
         }
     }
@@ -106,10 +106,10 @@ void jobs()
             for (const Job& job : jobs_at(v.j, i)) {
                 const About a = job_about(v.j, job, false);
                 CHECK(a.text.size() > 120 && a.text.size() < 480 && !a.kind.empty() && !a.by.empty() && a.facts.size() == 6 && a.text.find("  ") == std::string::npos && a.text.find("..") == std::string::npos, "%s: %zu letters, %zu facts", a.title.c_str(), a.text.size(), a.facts.size());
-                CHECK(job.count > 0 || job.kind == Job::Kind::Nest || a.text.find(v.life().posts[job.to].name) != std::string::npos, "%s", a.text.c_str());
+                CHECK(job.count > 0 || job.kind == Job::Kind::Nest || job.kind == Job::Kind::Corvette || a.text.find(v.life().posts[job.to].name) != std::string::npos, "%s", a.text.c_str());
                 if (shown++ < 9) std::printf("  [%s] %s (%s)\n    %s\n", a.kind.c_str(), a.title.c_str(), a.by.c_str(), a.text.c_str());
             }
-    CHECK(kinds.size() == 4, "%zu offers of %zu kinds", many, kinds.size());
+    CHECK(kinds.size() == 5, "%zu offers of %zu kinds", many, kinds.size());
 
     // A load for somebody else: it lies in the hold, cannot be sold, and is paid where it belongs.
     uint32_t from = UINT32_MAX;

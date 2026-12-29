@@ -104,6 +104,7 @@ std::string in_short(const Journey& j, const Job& job)
     case Job::Kind::Passenger: return std::format("Passenger, {:.0f} km, {}", km, left);
     case Job::Kind::Raiders: return job.done >= job.count ? "Bounty, done" : std::format("Bounty, {} of {}, {}", job.done, job.count, left);
     case Job::Kind::Nest: return job.done ? "Bounty, done" : std::format("Bounty, dangerous, {}", left);
+    case Job::Kind::Corvette: return job.done ? "Bounty, done" : std::format("Bounty, very dangerous, {}", left);
     case Job::Kind::Smuggle: return std::format("No papers, {:.0f} km, {}", km, left);
     }
     return {};

@@ -126,6 +126,7 @@ std::vector<Job> jobs_at(const Journey& j, uint32_t post)
         all.push_back({.kind = Job::Kind::Raiders, .from = post, .to = post, .pay = 290.0 * count, .until = until(1800), .count = count, .who = "Rook Control", .text = std::format("Bounty for {} raiders", count), .why = "they are after the freighters again. Any station pays"});
         const auto nest = std::ranges::find_if(j.system.places, [](const Place& p) { return p.raiders && !p.gone; });
         if (nest != j.system.places.end()) all.push_back({.kind = Job::Kind::Nest, .from = post, .to = post, .pay = 6500, .until = until(7200), .who = "Rook Control", .text = std::format("The raiders' nest at {}", nest->name), .why = "leave nobody there who can fly. Any station pays"});
+        all.push_back({.kind = Job::Kind::Corvette, .from = post, .to = post, .pay = 9000, .until = until(5400), .who = "Rook Control", .text = "The raiders' corvette", .why = "it has been seen out there again. Any station pays"});
     }
     return all;
 }
@@ -159,12 +160,12 @@ void purse_lands(Journey& j, uint32_t post)
 {
     Life& life = *j.traffic.life;
     std::erase_if(j.purse.jobs, [&](const Job& job) {
-        const bool bounty = job.kind == Job::Kind::Raiders || job.kind == Job::Kind::Nest;
+        const bool bounty = job.kind == Job::Kind::Raiders || job.kind == Job::Kind::Nest || job.kind == Job::Kind::Corvette;
         if (bounty ? job.done < std::max(job.count, 1) : job.to != post) return false;
         // Bounties are paid at every station: the Watch has accounts everywhere.
         j.purse.credits += job.pay;
         if (job.kind == Job::Kind::Haul) life.posts[post].has[static_cast<size_t>(job.ware)] += job.tonnes;
-        if (job.kind != Job::Kind::Smuggle) standing_moves(j.contact.standing, bounty ? Owner::Watch : life.posts[post].owner, job.kind == Job::Kind::Nest ? 15 : bounty ? 5 : 2);
+        if (job.kind != Job::Kind::Smuggle) standing_moves(j.contact.standing, bounty ? Owner::Watch : life.posts[post].owner, job.kind == Job::Kind::Nest || job.kind == Job::Kind::Corvette ? 15 : bounty ? 5 : 2);
         tells(j, std::format("{:.0f} credits: {}", job.pay, job.text), true);
         return true;
     });
@@ -222,6 +223,7 @@ void purse_step(Journey& j, const std::vector<Event>& events)
             for (Job& job : p.jobs)
                 if (job.kind == Job::Kind::Raiders && job.done < job.count && ++job.done == job.count) tells(j, "The bounty is yours. Any station pays it.", true);
     if (j.said == AmbushSays::NestEmpty) for (Job& job : p.jobs) if (job.kind == Job::Kind::Nest && !job.done) job.done = 1, tells(j, "The nest is empty. Any station pays for it.", true);
+    if (j.said == AmbushSays::CorvetteGone) tells(j, "The corvette is gone. Any station pays for it.", true);
     std::erase_if(p.jobs, [&](const Job& job) {
         if (now < job.until || job.done >= std::max(job.count, 1)) return false;
         return tells(j, "Too late: " + job.text, false), true;

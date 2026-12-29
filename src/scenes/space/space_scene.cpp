@@ -49,7 +49,7 @@ public:
         // What --set may still change.
         for (const auto& [name, value] : std::initializer_list<std::pair<const char*, float>>{
                  {"renderer", 2}, {"upscaler", 3}, {"render_lines", 540}, {"space", 1}, {"sun_azimuth", kSunAzimuth}, {"sun_elevation", kSunElevation}, {"sun_strength", kSpaceSun}, {"sun_size", 0.5f},
-                 {"planet_azimuth", kPlanetAzimuth}, {"planet_elevation", kPlanetElevation}, {"planet_degrees", kPlanetDegrees}, {"star_light", 2.5f}, {"nebulae", 0.5f}, {"bloom", 0.07f}, {"bloom_width", 0.86f}, {"auto_exposure", 0}, {"exposure", 0.6f}, {"shine_spread", 1}, {"view_rays", 1}}) {
+                 {"planet_azimuth", kPlanetAzimuth}, {"planet_elevation", kPlanetElevation}, {"planet_degrees", kPlanetDegrees}, {"star_light", 2.5f}, {"nebulae", 0.1f}, {"bloom", 0.07f}, {"bloom_width", 0.86f}, {"auto_exposure", 0}, {"exposure", 0.6f}, {"shine_spread", 1}, {"view_rays", 1}}) {
             if (!stage_->set(name, value)) log_error("the renderer has no setting '{}'", name);
         }
     }
@@ -670,7 +670,9 @@ void SpaceScene::ambush_says(const FightView& view)
         case AmbushSays::LaneEnds: say(journey_.system.places[journey_.main_goal].name.c_str()), quiet(), sound_play(sounds_, "drive_out", {.own = true}, 0.45f), camera_.shakes = 0.2f; break;
         case AmbushSays::LaneLeft: say("left the lane"), quiet(), sound_play(sounds_, "drive_out", {.own = true}, 0.8f), camera_.shakes = 0.8f; break;
         case AmbushSays::RaidCalls: say("raiders on a freighter: look for the mark"), says_for_ = 5, sound_play(sounds_, "hunted", {.own = true}, 0.5f); break;
-        case AmbushSays::RaidPatrol: case AmbushSays::RaidLost: break;
+        case AmbushSays::CorvetteThere: say("the corvette: its shield covers its turrets"), says_for_ = 5, sound_play(sounds_, "hunted", {.own = true}, 0.6f); break;
+        case AmbushSays::CorvetteGone: say("the corvette is gone"), says_for_ = 6, sound_play(sounds_, "signal", {.own = true}, 0.5f, 1.2f); break;
+        case AmbushSays::RaidPatrol: case AmbushSays::RaidLost: case AmbushSays::CorvetteHelp: break;
         case AmbushSays::RaidSaved: sound_play(sounds_, "signal", {.own = true}, 0.5f, 1.2f); break;
         case AmbushSays::TubeTakes: sound_play(sounds_, "drive_goes", {.own = true}, 0.5f, 1.25f), pull_sound_ = sound_loop(sounds_, "lane", {.own = true}, 0.3f), camera_.shakes = 0.3f, camera_.wider = 12; break;
         case AmbushSays::TubeLeft: quiet(), sound_play(sounds_, "drive_out", {.own = true}, 0.45f, 1.2f), camera_.shakes = 0.3f; break;
@@ -727,7 +729,7 @@ void SpaceScene::neighbours(HudFacts& f) const
             const double left = std::fmod(tube_near(tube, p.at).along - journey_.carried.along + 2 * tube.length(), tube.length());
             n.seconds = static_cast<float>(left / (0.6 * kTubeFast));
         }
-        n.wanted = std::ranges::any_of(journey_.purse.jobs, [&](const Job& job) { return job.count == 0 && job.kind != Job::Kind::Nest && &t.life->posts[job.to] == &p; });
+        n.wanted = std::ranges::any_of(journey_.purse.jobs, [&](const Job& job) { return job.count == 0 && job.kind != Job::Kind::Nest && job.kind != Job::Kind::Corvette && &t.life->posts[job.to] == &p; });
         if (p.kind != Post::Kind::Port || on || n.wanted) f.neighbours.push_back(std::move(n));      // the large one is a goal, and marked as that
     }
     if (!on)
@@ -844,7 +846,7 @@ void SpaceScene::goals_seen(HudFacts& f) const
         const dvec3 off = p.place - seen_.place;
         const double metres = glm::length(off);
         const bool chosen = d.goal == i;
-        f.goals.push_back({.name = p.name, .what = i < journey_.fixed ? p.raiders ? std::string("raiders' nest") : std::format("{} at {}", p.file == "kestrel" ? "station" : p.file, journey_.system.bodies[p.body].name) : metres > kSignKnown ? "nobody knows" : sign->kind == Sign::Kind::Wreck ? "wreck" : "distress call", .towards = vec3(off / metres), .metres = metres, .seconds = metres > 2 * kLetsGo ? static_cast<float>(f.fast ? std::log(metres / kLetsGo) / kShare : drive_time(metres)) : 0.0f, .chosen = chosen, .in_the_way = chosen && in_the_way(journey_.system, camera_.place, p.place, 1.02).has_value(),
+        f.goals.push_back({.name = p.name, .what = i < journey_.fixed ? p.raiders ? std::string("raiders' nest") : std::format("{} at {}", p.file == "kestrel" ? "station" : p.file, journey_.system.bodies[p.body].name) : sign->kind == Sign::Kind::Corvette ? "raider corvette" : metres > kSignKnown ? "nobody knows" : sign->kind == Sign::Kind::Wreck ? "wreck" : "distress call", .towards = vec3(off / metres), .metres = metres, .seconds = metres > 2 * kLetsGo ? static_cast<float>(f.fast ? std::log(metres / kLetsGo) / kShare : drive_time(metres)) : 0.0f, .chosen = chosen, .in_the_way = chosen && in_the_way(journey_.system, camera_.place, p.place, 1.02).has_value(),
                            .signal = i >= journey_.fixed, .looked_at = at == i, .take = i >= journey_.fixed && sign->state == Sign::State::There && sign->kind == Sign::Kind::Wreck});
     }
 }
@@ -1152,7 +1154,7 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
         for (const Job& job : p.jobs) {
             if (!life) break;
             std::string how = job.count > 0 ? std::format("{} of {} shot down, ", job.done, job.count) : "";
-            if (job.kind != Job::Kind::Raiders && job.kind != Job::Kind::Nest) how += how_far(glm::distance(station_at_place(job.to), last_place_)) + ", ";
+            if (job.kind != Job::Kind::Raiders && job.kind != Job::Kind::Nest && job.kind != Job::Kind::Corvette) how += how_far(glm::distance(station_at_place(job.to), last_place_)) + ", ";
             f.jobs.push_back({job.text, std::format("{}{} left, {} credits", how, minutes(job.until - life->now), thousands(job.pay))});
         }
         for (const Purse::News& n : p.news) f.tidings.push_back({n.text, n.good});

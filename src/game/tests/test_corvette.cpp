@@ -1,6 +1,7 @@
 // Large ships: what is mounted on them, who takes the shots, how they end, and whether one can win against them.
 #include "check.h"
 #include "game/fight.h"
+#include "game/journey.h"
 #include "game/pilots/captain.h"
 #include "game/pilots/gunner.h"
 #include "game/sim/flight.h"
@@ -126,6 +127,47 @@ void a_fight()
     CHECK(rammed <= 6, " ");
 }
 
+// Somebody takes the job, flies there, and the pilot in his ship fights; he cannot die, and in the end it is paid for.
+void the_job()
+{
+    System system;
+    if (const std::string wrong = system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", system); !wrong.empty()) { CHECK(false, "%s", wrong.c_str()); return; }
+    Journey j = journey_begin(7, system, g_tuning, true, 0);
+    journey_at(j, 0, place_things(system, 0, 7));
+    j.caught = 0;
+    Job wanted;
+    std::vector<Event> events;
+    for (int i = 0; i < 10; ++i) (void)journey_step(j, {}, false, events);
+    for (uint32_t i = 0; i < j.traffic.life->posts.size(); ++i) for (const Job& job : jobs_at(j, i)) if (job.kind == Job::Kind::Corvette) wanted = job;
+    CHECK(wanted.pay > 5000 && job_taken(j, wanted).empty(), "somebody offers it");
+    (void)journey_step(j, {}, false, events);
+    const auto sign = std::ranges::find(j.signs, Sign::Kind::Corvette, &Sign::kind);
+    CHECK(sign != j.signs.end() && j.system.places[sign->place].name == "Caracara", "it is somewhere");
+    if (sign == j.signs.end()) return;
+    const glm::dvec3 at = j.system.places[sign->place].place;
+    CHECK(nearest_ground(j.system, at).above > 1e6, "not in a planet");
+    const glm::dvec3 off = at + glm::dvec3(0, 300, 5200) - world_find(j.fight.world, j.fight.player)->place;
+    for (Ship& s : j.fight.world.ships) if (!on_rails(s.kind)) s.place += off;
+    bool there = false, help = false, gone = false;
+    double t = 0;
+    for (; t < 900 && !gone; t += kStep) {
+        Ship* me = world_find(j.fight.world, j.fight.player);
+        if (!me) break;
+        me->hull = 1, me->shield = std::max(me->shield, 0.2f);
+        events.clear();
+        (void)journey_step(j, {}, false, events);
+        there |= j.said == AmbushSays::CorvetteThere, help |= j.said == AmbushSays::CorvetteHelp, gone |= j.said == AmbushSays::CorvetteGone;
+    }
+    std::printf("the job: there %d, help %d, gone %d after %.0f s\n", there, help, gone, t);
+    CHECK(there && help && gone, "all of it happens");
+    CHECK(std::ranges::any_of(j.purse.jobs, [](const Job& job) { return job.kind == Job::Kind::Corvette && job.done == 1; }), "it is done");
+    const double had = j.purse.credits;
+    purse_lands(j, 0);
+    CHECK(j.purse.credits == had + wanted.pay, "and paid");
+    (void)journey_step(j, {}, false, events);
+    CHECK(std::ranges::none_of(j.signs, [](const Sign& s) { return s.kind == Sign::Kind::Corvette && s.state != Sign::State::Done; }), "there is no second one");
+}
+
 void files_from_outside()
 {
     std::array<std::vector<HullMount>, kPartShips> out;
@@ -149,5 +191,6 @@ int main()
     who_takes_it();
     how_it_ends();
     a_fight();
+    the_job();
     return all_checked("corvettes");
 }

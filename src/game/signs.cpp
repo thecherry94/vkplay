@@ -17,6 +17,38 @@ void raider_at(Journey& j, const glm::dvec3& at, const glm::dvec3& looks_at)
     fight_joins(f, ship.id, kFliesBy[static_cast<size_t>(j.ambush.rank)], 0);
 }
 
+// As long as a price is set on it, it is somewhere.
+void corvette_waits(Journey& j)
+{
+    const bool wanted = std::ranges::any_of(j.purse.jobs, [](const Job& job) { return job.kind == Job::Kind::Corvette && !job.done; });
+    const auto sign = std::ranges::find_if(j.signs, [](const Sign& s) { return s.kind == Sign::Kind::Corvette && s.state != Sign::State::Done; });
+    if (sign != j.signs.end()) {
+        if (!wanted && sign->state == Sign::State::Far) j.system.places[sign->place].gone = true, j.signs.erase(sign);
+        return;
+    }
+    if (!wanted) return;
+    for (int tries = 0; tries < 60; ++tries) {
+        const glm::dvec3 way = chance_ball(j.chance) * glm::dvec3(1, 0.35, 1);
+        if (glm::length(way) < 0.1) continue;
+        const glm::dvec3 at = j.system.places[0].place + glm::normalize(way) * kCorvetteFar;
+        if (nearest_ground(j.system, at).above < kAbove) continue;
+        j.signs.push_back({.kind = Sign::Kind::Corvette, .place = j.system.places.size()});
+        j.system.places.push_back({.name = "Caracara", .file = "rubble", .place = at, .looks = glm::normalize(way), .held = false, .signal = true});
+        return;
+    }
+}
+
+// It is there, with those who fly around it.
+AmbushSays corvette_there(Journey& j, Sign& s, const glm::dvec3& at, const glm::dvec3& from)
+{
+    j.ambush.rank = Ambush::Rank::Veterans;
+    const glm::dvec3 across = glm::normalize(glm::cross(at - from, glm::dvec3(0, 1, 0)) + glm::dvec3(1e-6, 0, 0));
+    s.in_need = fight_capital(j.fight, ShipKind::Caracara, kTheirs, at, glm::quatLookAt(across, glm::dvec3(0, 1, 0)), 0.5f);
+    for (int i = 0; i < 3; ++i) raider_at(j, at + across * (170.0 * (i - 1)) + glm::normalize(from - at) * 220.0 + glm::dvec3(0, 60 * (i % 2), 0), from);
+    j.ambush.state = Ambush::State::Fight, j.ambush.since = 0, j.ambush.come_in = 0;
+    return AmbushSays::CorvetteThere;
+}
+
 }   // namespace
 
 // Two beside the way to the goal, one in its first half and one in its second.
@@ -24,7 +56,7 @@ void signs_new_trip(Journey& j)
 {
     // Those that one has not been to stay where they are, also for somebody who has been torn out on his way to one. Only when none is left there are new ones.
     std::erase_if(j.signs, [&](const Sign& s) { return s.state != Sign::State::Far || j.system.places[s.place].gone; });
-    if (!j.signs.empty()) return;
+    if (std::ranges::any_of(j.signs, [](const Sign& s) { return s.kind != Sign::Kind::Corvette; })) return;
     const Ship* me = world_find(j.fight.world, j.fight.player);
     if (!me || !j.drive.goal || *j.drive.goal >= j.fixed) return;
     const glm::dvec3 way = j.system.places[*j.drive.goal].place - me->place;
@@ -47,6 +79,7 @@ void signs_new_trip(Journey& j)
 // book-begin: signs
 AmbushSays signs_step(Journey& j, std::vector<Event>& events)
 {
+    corvette_waits(j);
     World& world = j.fight.world;
     const uint32_t player = j.fight.player;
     for (Sign& s : j.signs) {
@@ -59,6 +92,7 @@ AmbushSays signs_step(Journey& j, std::vector<Event>& events)
             if (away > kSignBegins || j.ambush.state != Ambush::State::None) continue;
             s.state = Sign::State::There, s.since = 0;
             if (s.kind == Sign::Kind::Wreck) return AmbushSays::Wreck;
+            if (s.kind == Sign::Kind::Corvette) return corvette_there(j, s, at, from);
             if (s.kind == Sign::Kind::Trap) {               // nothing is there but a voice from a buoy
                 j.ambush.state = Ambush::State::Fight, j.ambush.since = 0, j.ambush.come_in = 4.5;
                 return AmbushSays::Call;
@@ -80,6 +114,15 @@ AmbushSays signs_step(Journey& j, std::vector<Event>& events)
             s.state = Sign::State::Done;
             return AmbushSays::Salvaged;
         }
+        if (s.kind == Sign::Kind::Corvette) {
+            if (const Ship* it = world_find(world, s.in_need); it) {
+                if (s.since - kStep < kHelpTakes && s.since >= kHelpTakes) return patrol_comes(j, it->place + glm::normalize(from - it->place + glm::dvec3(0, 700, 0)) * 1900.0, it->place, events), AmbushSays::CorvetteHelp;
+                continue;
+            }
+            s.state = Sign::State::Done;
+            for (Job& job : j.purse.jobs) if (job.kind == Job::Kind::Corvette) job.done = 1;
+            return AmbushSays::CorvetteGone;
+        }
         if (s.kind != Sign::Kind::Call) continue;
         if (!world_find(world, s.in_need)) return s.state = Sign::State::Done, AmbushSays::TooLate;
         if (fight_enemies(j.fight) > 0) continue;
@@ -87,7 +130,6 @@ AmbushSays signs_step(Journey& j, std::vector<Event>& events)
         if (!j.wingman) j.wingman = s.in_need;              // he has nobody any more, and neither have we
         return AmbushSays::Thanks;
     }
-    (void)events;
     return AmbushSays::Nothing;
 }
 // book-end: signs

@@ -81,6 +81,9 @@ std::optional<Said> raid_says(Chatter& ch, const Journey& j)
     case AmbushSays::RaidPatrol: return Said{.who = "Rook Control", .words = one({"{0}, two of ours are with you now. Hold your course.", "Patrol on station. Hang on, {0}."}), .voice = voice_of("Rook"), .civil = true};
     case AmbushSays::RaidSaved: return Said{.who = name, .words = one({"{0} here. They're gone. Thank you.", "That was the last one. We owe you, pilot. {0} out.", "{0}. Hull is holding. Thank you, all of you."}), .voice = voice_of(name), .civil = true};
     case AmbushSays::RaidLost: return Said{.who = "Rook Control", .words = one({"We've lost {0}. All ships, keep clear.", "{0} is gone. No beacons."}), .voice = voice_of("Rook"), .civil = true};
+    case AmbushSays::CorvetteThere: return Said{.who = "Caracara", .words = one({"One ship. They sent one ship. Turrets free.", "Contact ahead. All guns, that one.", "You should have stayed at the station."}), .voice = voice_of("Caracara"), .civil = false};
+    case AmbushSays::CorvetteHelp: return Said{.who = "Rook Control", .words = one({"We see your fire. Two of ours are with you.", "Patrol here. Keep it busy, we take the turrets."}), .voice = voice_of("Rook"), .civil = true};
+    case AmbushSays::CorvetteGone: return Said{.who = "Rook Control", .words = one({"It is breaking up. Good work, pilot.", "Confirmed. The corvette is gone."}), .voice = voice_of("Rook"), .civil = true};
     default: return {};
     }
 }

@@ -28,5 +28,7 @@ void raid_step(Journey& journey, std::vector<Event>& events);
 // The player goes away: how it ends is thrown.
 void raid_left(Journey& journey);
 // One of them comes in at `at`, for whoever needs one. The Watch: no raider, but against the player as well.
+// Two fighters of the Watch, on the player's side, who stay as long as he is there.
+void patrol_comes(Journey& j, const glm::dvec3& at, const glm::dvec3& to, std::vector<Event>& events);
 uint32_t raider_comes(Journey& journey, const glm::dvec3& at, const glm::dvec3& to, float skill, std::vector<Event>& events);
 uint32_t watch_comes(Journey& journey, const glm::dvec3& at, const glm::dvec3& to, float skill, std::vector<Event>& events);

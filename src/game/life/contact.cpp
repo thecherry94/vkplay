@@ -388,7 +388,7 @@ void contact_step(Journey& j, ContactHand& hand, std::vector<Event>& events)
     std::erase_if(c.news, [&](const Contact::News& n) { return now - n.at > 6; });
     std::erase_if(c.struck, [&](const auto& s) { return now - s.second.last > 180; });
     c.enemies.clear();
-    for (const Ship& s : j.fight.world.ships) if (s.side == kTheirs) c.enemies.insert(s.id);
+    for (const Ship& s : j.fight.world.ships) if (s.side == kTheirs && !s.rides) c.enemies.insert(s.id);
 }
 
 void contact_forgives(Contact& c)

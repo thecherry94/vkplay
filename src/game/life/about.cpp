@@ -125,6 +125,11 @@ About job_about(const Journey& j, const Job& job, bool his)
         a.text = std::format("This is where they come from: a rock full of caves, far from here. {} There are turrets at the mouths and pilots inside. Their generator feeds the turrets, and their dish calls for help: break both first and the rest is easier. The job is done when nobody is left there who can fly.", job.done ? "It is done, and your money is waiting." : "The Watch has too few ships to go there itself.");
         fact("Where", job.text.substr(job.text.rfind(' ') + 1)), fact("Paid at", "any station"), fact("Danger", "high"), fact("Standing", "Aster Watch +15");
         break;
+    case Job::Kind::Corvette:
+        a.kind = "BOUNTY", a.icon = 'n', a.by = "The Aster Watch";
+        a.text = "A warship of 150 metres, taken from a yard that no longer exists. Six turrets, two shield generators, and raiders who fly with it. Its shield covers the turrets; once that is down, shoot them off one by one, or go for its engines from behind. Your drive shows where it is. Two of ours will join you when the shooting starts.";
+        fact("Where", "marked for your drive"), fact("Paid at", "any station"), fact("Danger", "very high"), fact("Standing", "Aster Watch +15");
+        break;
     case Job::Kind::Smuggle:
         a.kind = "NO PAPERS", a.icon = 's', a.by = job.who;
         a.text = std::format("{:.0f} tonnes in plain boxes, to {}. Nobody has told you what is in them, and you have not asked. Stay away from every patrol: within 750 metres they look into your hold, and then the boxes are gone, and 600 credits with them.", job.tonnes, to.name);

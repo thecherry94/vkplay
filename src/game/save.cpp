@@ -11,7 +11,7 @@
 
 namespace {
 
-constexpr const char* kJobs[] = {"haul", "passenger", "raiders", "nest", "smuggle"};
+constexpr const char* kJobs[] = {"haul", "passenger", "raiders", "nest", "smuggle", "corvette"};
 constexpr double kMostCredits = 1e9;
 constexpr size_t kLongest = 200, kMostLines = 2000;
 

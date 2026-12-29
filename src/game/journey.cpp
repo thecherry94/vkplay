@@ -400,7 +400,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
             // Rubble is forgotten, and so is a signal that has been seen to or that lies farther away than where one goes.
             Place& p = j.system.places[i];
             const auto sign = std::ranges::find(j.signs, i, &Sign::place);
-            const bool waits = sign != j.signs.end() && sign->state == Sign::State::Far && glm::distance(p.place, me->place) < 1.1 * glm::distance(j.system.places[j.main_goal].place, me->place);
+            const bool waits = sign != j.signs.end() && sign->state == Sign::State::Far && (sign->kind == Sign::Kind::Corvette || glm::distance(p.place, me->place) < 1.1 * glm::distance(j.system.places[j.main_goal].place, me->place));
             p.gone |= j.here != i && j.drive.goal != i && !waits;
         }
         j.node.reset(), raid_left(j), ambush_new_trip(j), signs_new_trip(j);

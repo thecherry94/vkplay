@@ -6,7 +6,7 @@
 struct Journey;
 
 struct Job {
-    enum class Kind : uint8_t { Haul, Passenger, Raiders, Nest, Smuggle } kind = Kind::Haul;
+    enum class Kind : uint8_t { Haul, Passenger, Raiders, Nest, Smuggle, Corvette } kind = Kind::Haul;
     uint32_t from = 0, to = 0;          // posts; to: where he has to land
     Ware ware = Ware::Food;
     double tonnes = 0;                  // that lie in his hold for it, and that he cannot sell

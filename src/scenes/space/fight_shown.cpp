@@ -244,7 +244,7 @@ void FightShown::explode(Stage& stage, const dvec3& at, const dvec3& speed, floa
     effect_add(e, {.look = Look::Flash, .place = p, .speed = u, .light = {60, 42, 26}, .size = 0.6f * size, .grows = 3 * size, .life = 0.13f});
     // One large ball of fire, and smaller ones that burst out of it.
     effect_add(e, {.look = Look::Fire, .place = p, .speed = u, .light = vec3(7.5f, 6.8f, 6.0f), .size = 0.55f * size, .grows = 1.35f * size, .life = 2.4f});
-    for (int i = 0; i < (size > 10 ? 4 : 1); ++i) {
+    for (int i = 0; i < (size > 28 ? 7 : size > 10 ? 4 : 1); ++i) {
         const vec3 way = any_way();
         effect_add(e, {.look = Look::Fire, .place = p + 0.35f * size * way, .speed = u + 0.55f * size * way, .light = vec3(7.5f, 6.8f, 6.0f), .size = 0.25f * size, .grows = 0.8f * size, .life = 1.3f + 0.7f * std::abs(way.x), .tail = 1.1f});
     }
