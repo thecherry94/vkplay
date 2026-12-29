@@ -175,14 +175,15 @@ void SpaceScene::begin()
     const uint64_t seed = static_cast<uint64_t>(seed_) + 7919 * rounds_++;
     if (coming_.valid()) coming_.wait();
     coming_ = {};
-    const size_t visits = visit_ > 11 ? 3 : visit_ > 7 ? 2 : visit_ > 4 ? 1 : 0;      // which place, if one wants to look at one: 1 the mine, 2 the shipyard, 3 the nest
-    if (arena_ || (visit_ > 0 && visits == 0)) {         // three waves in the field beside the station
+    const bool around = visit_ > 21;                   // 22 to 27 the smaller stations, 28 the highway, 29 the middle of the traffic
+    const size_t visits = around ? 0 : visit_ > 11 ? 3 : visit_ > 7 ? 2 : visit_ > 4 ? 1 : 0;      // which place, if one wants to look at one: 1 the mine, 2 the shipyard, 3 the nest
+    if (arena_ || (visit_ > 0 && visits == 0 && !around)) {         // three waves in the field beside the station
         const System system = journey_.system;
         journey_.drive = {}, journey_.wingman = 0, journey_.here = 0, journey_.ride = {};
         fight_ = fight_begin(seed, tuning_, bot_, system.places[0].place - kStation);
     } else {
         // Whoever is lost begins again where he was last.
-        const size_t at = std::min(visits > 0 ? visits : rounds_ > 1 && fight_.state == Fight::State::Lost ? journey_.last_station : static_cast<size_t>(begin_at_), journey_.system.places.size() - 1);
+        const size_t at = std::min(visits > 0 || around ? visits : rounds_ > 1 && fight_.state == Fight::State::Lost ? journey_.last_station : static_cast<size_t>(begin_at_), journey_.system.places.size() - 1);
         if (journey_.fixed > 0) journey_.system.places.resize(journey_.fixed);
         Journey fresh = journey_begin(seed, journey_.system, tuning_, false, at);
         journey_.fight = std::move(fresh.fight), journey_.drive = {}, journey_.wingman = fresh.wingman, journey_.here = {};
@@ -193,7 +194,7 @@ void SpaceScene::begin()
         if (is_here(at)) journey_at(journey_, at, place_things(journey_.system, at, seed));
         else journey_.here = {}, journey_.fight.grid = {};       // its berth is just being left: a few pictures later
     }
-    if (arena_ || (visit_ > 0 && visits == 0)) bring_places();
+    if (arena_ || (visit_ > 0 && visits == 0 && !around)) bring_places();
     says_for_ = 0;
     sound_stop(sounds_, drive_sound_), sound_stop(sounds_, radio_.sound);
     radio_ = {}, radio_.chatter.chance = seed * 31 + 5, radio_.chatter.names = seed;
@@ -219,6 +220,23 @@ void SpaceScene::begin()
                 me.place = at + glm::normalize(out) * (visit_ == 20 ? 90.0 : visit_ == 21 ? 26.0 : 62.0), me.facing = glm::quatLookAt(glm::normalize(at - me.place), dvec3(0, 1, 0));
             }
         }
+    } else if (around && journey_.traffic.life) {
+        const Life& life = *journey_.traffic.life;
+        const dvec3 middle = journey_.system.places[0].place;
+        Ship& ship = *world_find(fight_.world, fight_.player);
+        ship.speed = dvec3(0);
+        dvec3 to = middle;
+        if (const auto which = static_cast<size_t>(visit_ - 22); which < journey_.system.posts.size()) {
+            const SmallStation& p = journey_.system.posts[which];
+            const Station s = station_at(p.place, p.looks);
+            ship.place = p.place + s.stands * dvec3(330, 150, 480), to = p.place;
+        } else if (visit_ == 28 && life.highway.there()) {
+            const Tube& t = life.highway.tubes[0];
+            const double at = tube_near(t, life.posts[2].at).along - 9000;
+            ship.place = middle + tube_at(t, at - 500), to = middle + tube_at(t, at);
+        } else ship.place = middle + dvec3(1500, 900, 2300), to = middle + dvec3(300, 0, 500);
+        ship.facing = glm::quatLookAt(glm::normalize(to - ship.place), dvec3(0, 1, 0));
+        if (Ship* wing = world_find(fight_.world, journey_.wingman)) wing->place = ship.place + ship.facing * dvec3(60, 10, 40), wing->facing = ship.facing;
     } else if (visit_ > 0) {            // beside the station instead of where the fight begins: 1 before its bay, 2 at its ring, 3 in the bay
         const dvec3 looks = glm::normalize(kStationLooks), side = glm::normalize(glm::cross(dvec3(0, 1, 0), looks)), middle = fight_.middle + kStation;
         Ship& ship = *std::ranges::find(fight_.world.ships, fight_.player, &Ship::id);
@@ -522,7 +540,7 @@ void SpaceScene::tasks(HudFacts& f) const
 {
     const Nest& n = journey_.nest;
     const Ship* me = world_find(fight_.world, fight_.player);
-    if (!me || !fight_.grid.station || !n.there || (n.state != Nest::State::Alarm && n.state != Nest::State::Empty && visit_ < 12)) return;
+    if (!me || !fight_.grid.station || !n.there || (n.state != Nest::State::Alarm && n.state != Nest::State::Empty && (visit_ < 12 || visit_ > 21))) return;
     const auto marks = [&](const char* name, const dvec3& at, std::string note) { f.tasks.push_back({.name = name, .note = std::move(note), .place = local(at), .metres = glm::distance(at, me->place)}); };
     if (n.state == Nest::State::Empty) {                        // then there is only what they have taken
         if (const auto& den = journey_.system.places[*journey_.here].den) marks("stores", fight_.grid.station->place + fight_.grid.station->stands * den->stores, "");
@@ -757,7 +775,7 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
             o.name = std::format("{} {}", c->name, kTradeNumbers[static_cast<size_t>(c->trade)].name), o.note = std::format("{}   {}", kOwnerNames[static_cast<size_t>(c->owner)], craft_says(*journey_.traffic.life, *c));
         }
     }
-    f.under_way = !arena_ && visit_ == 0;
+    f.under_way = !arena_ && (visit_ == 0 || visit_ > 21);
     if (const auto& r = radio_; !r.said.words.empty()) {
         const double stays = std::max(chatter_lasts(r.said.words), r.lasts);
         f.radio = {.who = r.said.who, .words = r.said.words, .typed = std::min(1.0f, static_cast<float>(r.since / std::max(0.8 * r.lasts, 0.1))), .fades = static_cast<float>(std::clamp((stays - r.since) / 0.35, 0.0, 1.0)), .cut = r.said.cut, .voice = r.said.voice, .loud = {}};

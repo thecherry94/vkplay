@@ -44,7 +44,7 @@ struct StationLamp {
 };
 const StationLamp kStationLamps[] = {
     {"wren", {0, 40, 60}, 4, kWhite * 9000.0f},      {"wren", {0, -40, -60}, 4, kWarm * 9000.0f},    {"wren", {60, 90, 0}, 4, kWhite * 8000.0f},      {"wren", {-60, -110, 0}, 4, kGreen * 6000.0f},
-    {"dipper", {-95, 74, 0}, 12, vec3(1, 0.30f, 0.06f) * 26000.0f}, {"dipper", {0, 74, 0}, 12, vec3(1, 0.30f, 0.06f) * 26000.0f}, {"dipper", {95, 74, 0}, 12, vec3(1, 0.30f, 0.06f) * 26000.0f}, {"dipper", {0, -76, 60}, 4, kWarm * 11000.0f},
+    {"dipper", {-95, 74, 0}, 9, vec3(1, 0.30f, 0.06f) * 26000.0f}, {"dipper", {0, 74, 0}, 9, vec3(1, 0.30f, 0.06f) * 26000.0f}, {"dipper", {95, 74, 0}, 9, vec3(1, 0.30f, 0.06f) * 26000.0f}, {"dipper", {0, -76, 60}, 4, kWarm * 11000.0f},
     {"plover", {0, 60, 60}, 5, kWhite * 9000.0f},    {"plover", {128, 34, 0}, 5, kGreen * 9000.0f},  {"plover", {-128, 34, 0}, 5, kGreen * 9000.0f},  {"plover", {0, -50, -60}, 5, kWarm * 8000.0f},
     {"siskin", {43, 60, 43}, 5, kWarm * 12000.0f},   {"siskin", {-43, 60, -43}, 5, kWarm * 12000.0f}, {"siskin", {43, -60, -43}, 5, kWarm * 9000.0f},  {"siskin", {-43, -60, 43}, 5, kWarm * 9000.0f},
     {"rook", {0, 90, 40}, 4, kBlue * 10000.0f},      {"rook", {70, 50, -50}, 4, kWhite * 8000.0f},   {"rook", {-70, 50, -50}, 4, kWhite * 8000.0f},   {"rook", {0, -60, 0}, 4, kBlue * 8000.0f},
@@ -56,7 +56,7 @@ glm::mat4 along(const vec3& at, const vec3& ahead)      // looks along its own -
     const vec3 right = glm::normalize(glm::cross(ahead, std::abs(ahead.y) < 0.95f ? vec3(0, 1, 0) : vec3(1, 0, 0))), up = glm::cross(right, ahead);
     return glm::mat4(glm::vec4(right, 0), glm::vec4(up, 0), glm::vec4(-ahead, 0), glm::vec4(at, 1));
 }
-constexpr size_t kRingEach = 4;                 // pieces of a tube
+constexpr size_t kRingEach = 8;                 // pieces of a tube
 
 }   // namespace
 
@@ -69,7 +69,7 @@ void FightShown::posts_come(Stage& stage, const RockGrid& things, const dvec3& o
     for (const Tube& t : things.lives->highway.tubes)
         for (size_t i = 0; i < t.at.size(); i += kRingEach) {
             const double at = t.piece * static_cast<double>(i);
-            highway_.push_back(stage.spawn(kHighwayRun, stage.mesh("lane_ring"), glm::scale(along(vec3(things.station->place + tube_at(t, at) - origin), vec3(tube_ahead(t, at))), vec3(1.2f)), true));
+            highway_.push_back(stage.spawn(kHighwayRun, stage.mesh("tube_ring"), along(vec3(things.station->place + tube_at(t, at) - origin), vec3(tube_ahead(t, at))), true));
         }
 }
 
@@ -115,9 +115,9 @@ void FightShown::traffic_show(Stage& stage, const FightView& v, std::vector<Free
             const glm::quat facing = glm::quat(f.facing);
             const glm::mat4 is = glm::scale(glm::translate(glm::mat4(1), at) * glm::mat4_cast(facing), vec3(size));
             there.insert(c.id);
-            Handle& h = craft_[c.id];
-            if (!h) h = stage.spawn(kTrafficRun, stage.mesh(look.mesh), is, true);
-            else stage.move(kTrafficRun, h, is);
+            LaneThing& thing = craft_[c.id];
+            if (!thing.is) thing.run = kTrafficRun + static_cast<uint32_t>(c.trade), thing.is = stage.spawn(thing.run, stage.mesh(look.mesh), is, true);
+            else stage.move(thing.run, thing.is, is);
             if (glm::length(streak) > 1) effect_show(fx, {.look = Look::Beam, .place = at, .other = at + streak, .light = vec3(1.2f, 2.2f, 5.0f), .size = 2.5f});
             const float work = std::max(f.work, 0.0f), far_off = static_cast<float>(away);
             if (f.carried) effect_show(fx, {.look = Look::Beam, .place = at, .other = at + facing * vec3(0, 0, 260), .light = 0.8f * look.light, .size = 1.2f + 0.0006f * far_off});
@@ -159,7 +159,7 @@ void FightShown::traffic_show(Stage& stage, const FightView& v, std::vector<Free
                 if (away > 9000) continue;
                 const double s = t.piece * static_cast<double>(i);
                 const glm::mat4 ring = along(vec3(at - v.origin), vec3(tube_ahead(t, s)));
-                const double turn = s / 2800 - now * kTubeSpeed / 2800;
+                const double turn = s / 5600 - now * kTubeSpeed / 5600;
                 const float bright = 0.35f + 2.2f * std::exp(-4.0f * static_cast<float>(1 - (turn - std::floor(turn)))), near = static_cast<float>(1 - glm::smoothstep(5000.0, 9000.0, away));
                 const int dots = away < 3500 ? 8 : 4;
                 for (int k = 0; k < dots; ++k) {
@@ -168,17 +168,30 @@ void FightShown::traffic_show(Stage& stage, const FightView& v, std::vector<Free
                 }
                 if (away > 3500) continue;
                 uint64_t own = i * 977 + way * 31 + 5;
-                for (int k = 0; k < 3; ++k) {
+                for (int k = 0; k < 5; ++k) {
                     const double shift = chance_share(own), a = 6.2831853 * chance_share(own), r = 40 + 45 * chance_share(own), run = now * 1.6 + shift, p = s + (run - std::floor(run)) * t.piece * kRingEach;
                     dvec3 right, up;
                     tube_sides(t, p, right, up);
                     const vec3 from = vec3(middle + tube_at(t, p) + right * (r * std::cos(a)) + up * (r * std::sin(a)) - v.origin);
                     effect_show(fx, {.look = Look::Beam, .place = from, .other = from + 130.0f * vec3(tube_ahead(t, p)), .light = 0.16f * light, .size = 0.7f});
                 }
+                // Its skin: some lines that go on from ring to ring.
+                for (int k = 0; k < 6; ++k) {
+                    const double a = 1.0471976 * k + 0.3;
+                    vec3 from = {};
+                    for (int piece = 0; piece <= 4; ++piece) {
+                        const double p = s + piece * t.piece * kRingEach / 4;
+                        dvec3 right, up;
+                        tube_sides(t, p, right, up);
+                        const vec3 to = vec3(middle + tube_at(t, p) + right * (92 * std::cos(a)) + up * (92 * std::sin(a)) - v.origin);
+                        if (piece > 0) effect_show(fx, {.look = Look::Beam, .place = from, .other = to, .light = 0.07f * near * light, .size = 0.9f});
+                        from = to;
+                    }
+                }
                 if (away < 900) wanted.push_back({.place = vec3(ring * glm::vec4(0, 84, 0, 1)), .radius = 4, .light = light * 1500.0f});
             }
         }
     }
-    std::erase_if(craft_, [&](const auto& h) { return !there.contains(h.first) && (stage.remove(kTrafficRun, h.second, true), true); });
+    std::erase_if(craft_, [&](const auto& h) { return !there.contains(h.first) && (stage.remove(h.second.run, h.second.is, true), true); });
 }
 // book-end: traffic-shown

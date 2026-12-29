@@ -2,6 +2,7 @@
 
 #include "game/ambush.h"
 #include "game/sim/lane.h"
+#include "game/life/life.h"
 #include "scenes/space/mine_shown.h"
 #include "scenes/space/place_loader.h"
 #include "scenes/space/yard_shown.h"
@@ -128,8 +129,16 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = 4, .meshes = {"reactor"}},
             {.kind = Kind::Moves, .count = 4, .meshes = {"dish"}},
             {.kind = Kind::Rests, .count = 2 * 14, .meshes = {}, .parts = 32},                             // the smaller stations; the largest of them arrives in two pieces
-            {.kind = Kind::Rests, .count = 700, .meshes = {"lane_ring"}},
-            {.kind = Kind::Moves, .count = 280, .meshes = {"boat", "courier", "hauler_craft", "freighter_craft", "tanker", "digger", "liner", "cutter"}}};
+            {.kind = Kind::Rests, .count = 400, .meshes = {"tube_ring"}},
+            // One for each kind of craft (life/life.h), somewhat more than there are.
+            {.kind = Kind::Moves, .count = kFleet[0] + 16, .meshes = {"boat"}},
+            {.kind = Kind::Moves, .count = kFleet[1] + 12, .meshes = {"courier"}},
+            {.kind = Kind::Moves, .count = kFleet[2] + 12, .meshes = {"hauler_craft"}},
+            {.kind = Kind::Moves, .count = kFleet[3] + 12, .meshes = {"freighter_craft"}},
+            {.kind = Kind::Moves, .count = kFleet[4] + 10, .meshes = {"tanker"}},
+            {.kind = Kind::Moves, .count = kFleet[5] + 12, .meshes = {"digger"}},
+            {.kind = Kind::Moves, .count = kFleet[6] + 8, .meshes = {"liner"}},
+            {.kind = Kind::Moves, .count = kFleet[7] + 12, .meshes = {"cutter"}}};
 }
 
 // Three berths. The nest is the largest place, with 366,000 triangles and twice 14,000 for its lights; the stations around Kestrel have 346,000 with 507,000 vertices; how much a structure takes differs from card to card (31 bytes for a triangle on an RTX 3080, 100 on the processor), so there is room for the most.

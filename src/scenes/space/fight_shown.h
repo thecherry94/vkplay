@@ -124,7 +124,7 @@ private:
     void lanes_show(Stage& stage, const FightView& v, const glm::vec3& ours, std::vector<FreeLamp>& wanted);     // lane_shown.cpp
     void lanes_drop(Stage& stage);
     std::vector<Handle> posts_, highway_;       // the smaller stations around a large one, and the rings of its highway
-    std::map<uint32_t, Handle> craft_;          // whoever is under way there, by the numbers of life/life.h
+    std::map<uint32_t, LaneThing> craft_;          // whoever is under way there, by the numbers of life/life.h
     void posts_come(Stage& stage, const RockGrid& things, const glm::dvec3& origin);     // traffic_shown.cpp
     void posts_go(Stage& stage);
     void traffic_show(Stage& stage, const FightView& v, std::vector<FreeLamp>& wanted);

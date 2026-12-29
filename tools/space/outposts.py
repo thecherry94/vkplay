@@ -43,6 +43,8 @@ def pier(root, out, long_, room, lit="light blue"):
 
 def sign(name, at, out, cell=2.2, material="sign"):
     out = unit(out)
+    # With a board behind it: from the other side one would read it the wrong way round.
+    box("dark", np.asarray(at, float) - 0.7 * out, np.cross(Y, out), Y, out, ((6 * len(name) + 1) * cell / 2, 4.6 * cell, 0.3), 0.1)
     text_on(name, at, np.cross(Y, out), Y, out, cell, material)
 
 
@@ -365,7 +367,18 @@ for build in (wren, dipper, plover, siskin, rook, heron):
     print(f"{name}: {sum(sum(len(i) for i in m['i']) for m in stations[name].values()) // 3} triangles, {len(stations[name])} materials, {len(docks)} docks")
     texts[name] = (f"# Where ships stand at {name.capitalize()}, for src/game/life. Written by tools/space/outposts.py: change it there.\n" + "".join("dock " + " ".join(f"{x:.4g}" for x in (*at, *unit(out), room)) + "\n" for at, out, room in docks)).encode()
 craft = {}
-for name, build in (("hauler_craft", hauler), ("freighter_craft", freighter_craft), ("tanker", tanker), ("digger", digger), ("liner", liner), ("courier", courier), ("cutter", cutter)):
+def tube_ring():
+    """Of the highway: a slim hoop with a line of light inside. There are a hundred of them, and one looks through all of them."""
+    for k in range(36):
+        a, b = 2 * math.pi * k / 36, 2 * math.pi * (k + 1) / 36
+        p, q = V(94 * math.cos(a), 94 * math.sin(a), 0), V(94 * math.cos(b), 94 * math.sin(b), 0)
+        along, out = unit(q - p), unit(p + q)
+        half = np.linalg.norm(q - p) / 2 + 0.1
+        box("steel" if k % 9 else "dark", (p + q) / 2, along, Z, out, (half, 1.5 if k % 9 else 3.4, 0.7 if k % 9 else 1.8), 0.2)
+        box("light blue", (p + q) / 2 - 0.95 * out, along, Z, out, (half * 0.86, 0.25, 0.12))
+
+
+for name, build in (("tube_ring", tube_ring), ("hauler_craft", hauler), ("freighter_craft", freighter_craft), ("tanker", tanker), ("digger", digger), ("liner", liner), ("courier", courier), ("cutter", cutter)):
     build()
     craft[name] = taken()
     print(f"{name}: {sum(sum(len(i) for i in m['i']) for m in craft[name].values()) // 3} triangles, {len(craft[name])} materials")
