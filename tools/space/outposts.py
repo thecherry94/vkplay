@@ -17,7 +17,7 @@ from girders import FONT
 
 X, Y, Z = np.eye(3)
 V = lambda *p: np.array(p, float)
-materials.update({"glass green": {"emissiveFactor": [0.10, 0.42, 0.12], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 1.6}}, "pbrMetallicRoughness": {"baseColorFactor": [0.05, 0.16, 0.07, 1], "metallicFactor": 0.1, "roughnessFactor": 0.12}},
+materials.update({"glass green": {"emissiveFactor": [0.05, 0.11, 0.06], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 1.0}}, "pbrMetallicRoughness": {"baseColorFactor": [0.05, 0.16, 0.07, 1], "metallicFactor": 0.1, "roughnessFactor": 0.12}},
                   "solar": {"pbrMetallicRoughness": {"baseColorFactor": [0.02, 0.035, 0.12, 1], "metallicFactor": 0.6, "roughnessFactor": 0.22}, "normalTexture": {"index": 1}},
                   "rust": tinted((0.55, 0.27, 0.13), 1.0), "white": tinted((1.0, 1.0, 1.0), 0.9), "blue paint": tinted((0.10, 0.22, 0.62), 0.9), "molten": shine([1, 0.30, 0.05], 26), "light sodium": shine([1, 0.52, 0.16], 26)})
 FONT.update({"A": "01110 10001 10001 11111 10001 10001 10001", "D": "11110 10001 10001 10001 10001 10001 11110", "H": "10001 10001 10001 11111 10001 10001 10001", "I": "01110 00100 00100 00100 00100 00100 01110", "N": "10001 11001 10101 10011 10001 10001 10001",

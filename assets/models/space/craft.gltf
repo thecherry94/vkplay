@@ -1435,13 +1435,13 @@
   {
    "name": "craft glass green",
    "emissiveFactor": [
-    0.1,
-    0.42,
-    0.12
+    0.05,
+    0.11,
+    0.06
    ],
    "extensions": {
     "KHR_materials_emissive_strength": {
-     "emissiveStrength": 1.6
+     "emissiveStrength": 1.0
     }
    },
    "pbrMetallicRoughness": {
