@@ -13,7 +13,7 @@ constexpr double kRepairsWithin = 1500, kRepairs = 0.12;        // metres from a
 constexpr double kMendsUnderWay = 0.02, kMendsUpTo = 0.6;       // and in fast flight
 const glm::dvec3 kBeside = {-26, 5, 22};                        // where the wingman flies, seen from the player's ship
 
-void mend(Ship& ship, double share, double most) { ship.hull = std::max(ship.hull, static_cast<float>(std::min(most, static_cast<double>(ship.hull) + share * kStep))); }
+void mend(Ship& ship, double share, double most) { ship.hull = std::max(ship.hull, static_cast<float>(std::min(most, static_cast<double>(ship.hull) + share * kStep))), parts_mend(ship, static_cast<float>(share * kStep), static_cast<float>(most)); }
 
 }   // namespace
 
@@ -239,6 +239,8 @@ void goes_along(Journey& j, Ship& me, const glm::dvec3& moved, std::vector<Event
         mend(*wing, kMendsUnderWay, kMendsUpTo);
     }
     world.shots.clear(), world.missiles.clear(), world.flares.clear(), world.wrecks.clear();
+    parts_step(me, j.fight.tuning.hulls.parts[static_cast<size_t>(me.kind)], events);
+    fight_breathes(j.fight);
     ++world.step;
 }
 
@@ -288,6 +290,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     Ship* me = world_find(world, j.fight.player);
     j.said = AmbushSays::Nothing;
     if (!me) return traffic_step(j), fight_step(j.fight, player, events), DriveSays::Nothing;
+    if (me->hull <= 0) j.ride.track.reset(), j.carried.tube = -1, j.drive = {.goal = j.drive.goal}, j.docking = {};        // no air left on the way: nothing carries him any more, and the fight below does the rest
     const ShipInput input = input_cleaned(player);
     j.fight.weapons_in = weapons_held(j);
     if (j.ride.track) return ride_goes_on(j, input, pressed, events), DriveSays::Nothing;

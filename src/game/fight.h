@@ -40,6 +40,7 @@ struct Fight {
     double next_wave = 0;                // seconds until it comes, while no enemy is left
     double outside = 0;                  // seconds that the player has been too far away: a warning while it is above 0
     uint64_t chance = 1;
+    double air = kAir;                   // seconds that the player can still breathe; all of it as long as his life support works
     bool weapons_in = false;             // the player's stay in the hull, whatever his hand says: see weapons_held in journey.h
     ShipInput said;                      // what the player's ship was told in the last step
     uint32_t prey = 0;                   // somebody who only has his own business, and whom the enemies are after all the same
@@ -55,6 +56,8 @@ void fight_joins(Fight& fight, uint32_t ship, float skill, uint32_t beside);
 // One step. It also goes on after somebody has won, with whoever is left. `events` are added to.
 // Enemies that fly: turrets, a reactor or a dish may be left, and the fight is over all the same.
 int fight_enemies(const Fight& fight);
+// A step of the player's life support: also where nobody fights.
+void fight_breathes(Fight& fight);
 void fight_step(Fight& fight, const ShipInput& player, std::vector<Event>& events);
 
 // Everything that a fight needs to happen again: how it began, and what the player's hand said in each step.

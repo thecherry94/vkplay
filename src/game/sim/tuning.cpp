@@ -47,12 +47,14 @@ constexpr Other kOthers[] = {
     {"shield_after", [](Tuning& t) -> float& { return t.shield_after; }, 0, 60},
     {"laser.on_shield", [](Tuning& t) -> float& { return t.laser.on_shield; }, 0, 100},
     {"laser.on_hull", [](Tuning& t) -> float& { return t.laser.on_hull; }, 0, 100},
+    {"laser.on_parts", [](Tuning& t) -> float& { return t.laser.on_parts; }, 0, 100},
     {"laser.range", [](Tuning& t) -> float& { return t.laser.range; }, 10, 20000},
     {"laser.hot_after", [](Tuning& t) -> float& { return t.laser.hot_after; }, 0.1f, 1000},
     {"laser.cold_after", [](Tuning& t) -> float& { return t.laser.cold_after; }, 0.1f, 1000},
     {"laser.width", [](Tuning& t) -> float& { return t.laser.width; }, 0, 50},
     {"gun.on_shield", [](Tuning& t) -> float& { return t.gun.on_shield; }, 0, 100},
     {"gun.on_hull", [](Tuning& t) -> float& { return t.gun.on_hull; }, 0, 100},
+    {"gun.on_parts", [](Tuning& t) -> float& { return t.gun.on_parts; }, 0, 100},
     {"gun.speed", [](Tuning& t) -> float& { return t.gun.speed; }, 50, 10000},
     {"gun.left", [](Tuning& t) -> float& { return t.gun.left; }, 0.1f, 30},
     {"gun.every", [](Tuning& t) -> float& { return t.gun.every; }, 0.01f, 10},
@@ -62,6 +64,8 @@ constexpr Other kOthers[] = {
     {"missile.points", [](Tuning& t) -> float& { return t.missile.points; }, 0, 100000},
     {"missile.on_shield", [](Tuning& t) -> float& { return t.missile.on_shield; }, 0, 100},
     {"missile.on_hull", [](Tuning& t) -> float& { return t.missile.on_hull; }, 0, 100},
+    {"missile.on_parts", [](Tuning& t) -> float& { return t.missile.on_parts; }, 0, 100},
+    {"missile.parts_near", [](Tuning& t) -> float& { return t.missile.parts_near; }, 0.1f, 200},
     {"missile.lock", [](Tuning& t) -> float& { return t.missile.lock; }, 0, 60},
     {"missile.range", [](Tuning& t) -> float& { return t.missile.range; }, 10, 20000},
     {"missile.speed", [](Tuning& t) -> float& { return t.missile.speed; }, 50, 5000},
@@ -158,6 +162,8 @@ std::string line_read(std::string_view line, bool last, std::vector<Entry>& entr
 }
 
 }   // namespace
+
+const char* ship_word(size_t kind) { return kKinds[kind]; }
 
 std::string tuning_read(std::string_view text, Tuning& out)
 {

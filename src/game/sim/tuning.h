@@ -40,7 +40,7 @@ struct TouchNumbers {
 
 // Points count more against a shield, or more against a hull.
 struct LaserNumbers {
-    float on_shield = 0, on_hull = 0;
+    float on_shield = 0, on_hull = 0, on_parts = 0;
     float range = 0;
     float hot_after = 0;         // seconds of fire, from cold
     float cold_after = 0;        // seconds of rest, from the highest heat
@@ -48,7 +48,7 @@ struct LaserNumbers {
     bool operator==(const LaserNumbers&) const = default;
 };
 struct GunNumbers {
-    float on_shield = 0, on_hull = 0;
+    float on_shield = 0, on_hull = 0, on_parts = 0;
     float speed = 0;             // m/s, on top of the ship's
     float left = 0;              // seconds that a shot flies
     float every = 0;             // seconds from shot to shot
@@ -60,7 +60,8 @@ struct MountNumbers {            // on which weapons come out of the hull
     bool operator==(const MountNumbers&) const = default;
 };
 struct MissileNumbers {
-    float points = 0, on_shield = 0, on_hull = 0;
+    float points = 0, on_shield = 0, on_hull = 0, on_parts = 0;
+    float parts_near = 0;        // m around where it bursts: parts of a ship that close are hurt
     float lock = 0;              // seconds of aim that it needs
     float range = 0;             // of that aim
     float speed = 0;
@@ -105,6 +106,8 @@ struct FightNumbers {
     float attackers = 0;         // how many may attack the player at the same time
     bool operator==(const FightNumbers&) const = default;
 };
+
+const char* ship_word(size_t kind);       // as in tuning.txt, by ShipKind
 
 struct Tuning {
     ShipNumbers ships[kShipKinds];      // by ShipKind

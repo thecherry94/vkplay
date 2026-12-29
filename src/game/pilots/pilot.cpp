@@ -10,6 +10,7 @@
 
 namespace {
 
+constexpr float kPicksEngines = 0.75f;          // skill
 constexpr double kDrawsWithin = 2000;         // metres to an enemy: his weapons are out before he is there
 
 using glm::dvec3;
@@ -310,6 +311,10 @@ ShipInput pilot_fly(Pilot& p, const World& world, const RockGrid& rocks, const T
         Ship believed = *target;
         believed.speed = p.seen_speed;
         believed.place -= (target->speed - p.seen_speed) * late;
+        // The best of them do not shoot at a ship but at its engines, one after the other.
+        if (const ShipParts& parts = tuning.hulls.parts[static_cast<size_t>(target->kind)]; p.skill > kPicksEngines && target->shield < 0.15f)
+            for (size_t i = 0; i < parts.size(); ++i)
+                if (parts[i].kind == PartKind::Engine && target->parts[i] > 0) { believed.place += part_place(*target, parts[i]) - target->place; break; }
         const dvec3 gun_at = lead_place(me, believed, tuning.gun.speed);
         const double distance = glm::length(believed.place - me.place);
         // The laser needs no lead, the gun does: whichever does more, now.

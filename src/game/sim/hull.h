@@ -5,6 +5,8 @@
 //     const double free = way_to_hull(shape, from, way, kShieldAbove, normal);  // the share of `way` after which it touches the shield, 2: never
 #pragma once
 
+#include "game/sim/parts.h"
+
 #include <glm/glm.hpp>
 
 #include <array>
@@ -35,6 +37,7 @@ struct HullShape {
 // One for each kind of ship. The same ones as long as nobody loads others.
 struct Hulls {
     std::array<std::shared_ptr<const HullShape>, 17> of;
+    std::array<ShipParts, kPartShips> parts;             // what lies in them: parts.txt in the same folder
     bool operator==(const Hulls&) const = default;
 };
 

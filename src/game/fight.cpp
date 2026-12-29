@@ -291,6 +291,13 @@ void fight_joins(Fight& fight, uint32_t ship, float skill, uint32_t beside)
 
 int fight_enemies(const Fight& fight) { return static_cast<int>(std::ranges::count_if(fight.world.ships, [](const Ship& s) { return s.side == kTheirs && flies(s.kind); })); }
 
+void fight_breathes(Fight& fight)
+{
+    Ship* me = world_find(fight.world, fight.player);
+    if (!me || works(*me, fight.tuning.hulls.parts[static_cast<size_t>(me->kind)], PartKind::Air) > 0) return void(fight.air = kAir);
+    if ((fight.air -= kStep) <= 0) me->hull = 0, me->hurt_by = 0;
+}
+
 void fight_step(Fight& fight, const ShipInput& player, std::vector<Event>& events)
 {
     if (fight.grid.station) station_turns(*fight.grid.station, fight.world.step);
@@ -310,6 +317,7 @@ void fight_step(Fight& fight, const ShipInput& player, std::vector<Event>& event
     }
     commands[0].input.armed &= !fight.weapons_in;
     fight.said = commands[0].input;
+    fight_breathes(fight);
     const size_t ships = fight.world.ships.size();
     world_step(fight.world, fight.grid, fight.tuning, commands, events);
     if (fight.world.ships.size() != ships) {

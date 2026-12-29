@@ -52,7 +52,7 @@ ShipInput input_from(const Controls& c, glm::vec3 aim)
 }
 
 // book-begin: help
-Aimed aim_from_pointer(const World& world, const Ship& me, const ChaseCamera& camera, glm::vec2 pointer, uint32_t target, bool gun, const Tuning& tuning)
+Aimed aim_from_pointer(const World& world, const Ship& me, const ChaseCamera& camera, glm::vec2 pointer, uint32_t target, bool gun, const Tuning& tuning, int part)
 {
     const float tan_y = std::tan(glm::radians(camera.fov_y) / 2);
     const glm::dvec3 ray = camera.facing * glm::normalize(glm::dvec3(pointer * tan_y, -1));
@@ -65,8 +65,10 @@ Aimed aim_from_pointer(const World& world, const Ship& me, const ChaseCamera& ca
     double closest = glm::radians(static_cast<double>(tuning.hand.helps_none));
     glm::dvec3 goal = meant;
     Aimed out;
-    for (const Ship& other : world.ships) {
-        if (other.side == me.side || glm::distance(other.place, me.place) > reach) continue;
+    for (const Ship& ship : world.ships) {
+        if (ship.side == me.side || glm::distance(ship.place, me.place) > reach) continue;
+        Ship other = ship;
+        if (const ShipParts& parts = tuning.hulls.parts[static_cast<size_t>(ship.kind)]; ship.id == target && part >= 0 && static_cast<size_t>(part) < parts.size()) other.place = part_place(ship, parts[static_cast<size_t>(part)]);
         const glm::dvec3 at = gun ? lead_place(me, other, static_cast<double>(tuning.gun.speed)) : other.place;
         const auto beside = [&](const glm::dvec3& place) { return std::acos(std::clamp(glm::dot(ray, glm::normalize(place - camera.place)), -1.0, 1.0)); };
         if (const double angle = std::min(beside(at), beside(other.place)); angle < closest) closest = angle, goal = glm::normalize(at - me.place), out.at = other.id;

@@ -1,0 +1,33 @@
+# What ships are made of, a line for each part: whose, what, its place in metres (x to the right, y up, -z ahead), its radius, and the points that it takes. The number of a part is its line among those of its ship.
+# Words: engine generator shields laser gun weapon air sensors. At most 64 for a ship. A ship that is not named has none, and is only shot at as a whole.
+# Points: a shot of a fighter's gun costs what it hits 4.5, a laser about an eighth of what it does to a shield, a missile up to 0.7 of its points to everything near.
+
+# Our fighter: a laser on each engine, the gun in the belly (tools/space/fighter.py).
+fighter engine    -2.3 -0.1  5.0   1.0  24
+fighter engine     2.3 -0.1  5.0   1.0  24
+fighter laser     -2.3  0.5  0.3   0.7  16
+fighter laser      2.3  0.5  0.3   0.7  16
+fighter gun        0   -0.7 -1.5   0.7  16
+fighter generator  0    0.1  3.6   0.9  24
+fighter shields    0    0.2  1.2   0.7  18
+fighter air        0    0.0 -2.9   0.6  18
+fighter sensors    0   -0.3 -7.6   0.6  14
+
+# The raiders' light ship: a gun in each cheek.
+light engine      -2.3 -0.1  5.0   1.0  16
+light engine       2.3 -0.1  5.0   1.0  16
+light weapon      -1.4 -0.4 -3.0   0.8  12
+light weapon       1.4 -0.4 -3.0   0.8  12
+light generator    0    0.1  3.2   0.9  16
+light shields      0    0.1  0.6   0.8  12
+light sensors      0   -0.1 -6.2   0.7  10
+
+# Their heavy one: three engines, a gun below each jaw.
+heavy engine      -7.4 -1.1 12.5   1.9  60
+heavy engine       7.4 -1.1 12.5   1.9  60
+heavy engine       0    0.2 13.0   1.9  60
+heavy weapon      -3.2 -1.4 -8.5   1.4  45
+heavy weapon       3.2 -1.4 -8.5   1.4  45
+heavy generator    0    0.0  7.0   2.0  60
+heavy shields      0    0.2  1.0   1.7  45
+heavy sensors      0    0.2 -5.0   1.4  35

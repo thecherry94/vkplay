@@ -85,6 +85,7 @@ bool docking_step(Journey& j)
     const auto rests = [&](const dvec3& at, const glm::dquat& facing, const dvec3& speed) {
         me->place = middle + at, me->facing = facing, me->speed = speed, me->rest = {}, me->spin = {}, me->boosts = false;
         me->hull = std::max(me->hull, std::min(1.0f, me->hull + static_cast<float>(kStep) * 0.12f)), me->shield = std::min(1.0f, me->shield + static_cast<float>(kStep) * 0.2f);
+        parts_mend(*me, static_cast<float>(kStep) * 0.12f, 1);
     };
     switch (d.state) {
     case Docking::State::None: break;

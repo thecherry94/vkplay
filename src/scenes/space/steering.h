@@ -20,7 +20,7 @@ struct Aimed {
     glm::vec3 aim = {0, 0, -1};
     uint32_t at = 0;                // whom it has been drawn to; 0: nobody
 };
-Aimed aim_from_pointer(const World& world, const Ship& me, const ChaseCamera& camera, glm::vec2 pointer, uint32_t target, bool gun, const Tuning& tuning);
+Aimed aim_from_pointer(const World& world, const Ship& me, const ChaseCamera& camera, glm::vec2 pointer, uint32_t target, bool gun, const Tuning& tuning, int part = -1);      // part: of the target, the one he wants to hit
 
 // It follows the ship a little late, so that one feels turns.
 struct ChaseCamera {

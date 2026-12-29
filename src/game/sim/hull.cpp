@@ -59,6 +59,9 @@ std::string hulls_load(const std::filesystem::path& folder, Hulls& out)
         if (shape->balls.empty()) return std::string(kFiles[i]) + ": a ship without balls touches nothing";
         all.of[i] = std::move(shape);
     }
+    std::vector<uint8_t> bytes;
+    if (!read_file(folder / "parts.txt", bytes)) return "parts.txt: it cannot be read";
+    if (const std::string wrong = parts_read({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, all.parts); !wrong.empty()) return "parts.txt, " + wrong;
     out = std::move(all);
     return {};
 }

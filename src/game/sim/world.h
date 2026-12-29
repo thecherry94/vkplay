@@ -5,6 +5,8 @@
 // neighbouring numbers are 0.03 mm apart; with 32 bits they would be 16 km apart.
 #pragma once
 
+#include "game/sim/parts.h"
+
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
@@ -36,6 +38,13 @@ enum class ShipKind : uint8_t { Fighter, Heavy, Light, Turret, Reactor, Dish, Sh
 constexpr bool flies(ShipKind kind) { return kind < ShipKind::Turret; }
 constexpr bool on_rails(ShipKind kind) { return kind >= ShipKind::Shuttle; }
 
+constexpr std::array<float, kMostParts> whole_parts()
+{
+    std::array<float, kMostParts> all{};
+    for (float& p : all) p = 1;
+    return all;
+}
+
 struct Ship {
     uint32_t id = 0;                    // never given out twice
     ShipKind kind = ShipKind::Fighter;
@@ -44,6 +53,9 @@ struct Ship {
     glm::dvec3 rest = {};               // what did not fit into the last digit of `place`
     glm::dquat facing = {1, 0, 0, 0};   // looks along -Z, like the camera
     glm::vec3 spin = {};                // rad/s, in its own frame
+    std::array<float, kMostParts> parts = whole_parts();      // how whole each of its parts is (parts.h), by their numbers in the list of its kind
+    float mending = 0;                  // seconds that somebody on board has worked on one that is out
+    uint64_t mended = 0;                // which of them he has brought back already: he can do that once for each
     float throttle = 0;                 // 0..1: the speed ahead that the assist keeps
     float shield = 1, hull = 1, heat = 0; // shares
     float armed = 0;                    // 0: its weapons are in the hull; 1: out and locked. What cannot fly has nothing to put away: 1
@@ -100,6 +112,7 @@ struct Event {
     enum class What : uint8_t {
         Laser, GunShot, MissileAway, HitShield, HitHull, HitRock, ShieldDown, ShieldBack, Explosion, ShipGone, FlareOut,
         Arrival,                        // `ship` has just come, at `at`: a flash that nobody can miss
+        PartOut, PartBack,              // strength: the number of the part; `from` is its place in the ship's own frame
         WeaponsMove, WeaponsLock        // out of the hull (strength 1) or into it (0): they begin to, they have
     } what = What::Laser;
     uint32_t ship = 0, other = 0;       // whose it is; whom it met (0: nobody). HitShield, HitHull, ShieldDown: who has been hit; who did it

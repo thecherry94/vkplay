@@ -307,6 +307,7 @@ shield_after 4               # seconds without a hit until it comes back
 
 laser.on_shield 1.5
 laser.on_hull 0.6
+laser.on_parts 0.12         # what lies behind the hull: engines, weapons, a generator (assets/game/hulls/parts.txt)
 laser.range 1500
 laser.hot_after 4            # seconds of fire until it overheats; then it rests until half of the heat is gone
 laser.cold_after 4           # seconds from there to cold
@@ -314,6 +315,7 @@ laser.width 2.5              # metres by which it may miss and still hits
 
 gun.on_shield 0.6
 gun.on_hull 1.5
+gun.on_parts 1
 gun.speed 900
 gun.left 2                   # seconds that a shot flies
 gun.every 0.125
@@ -326,6 +328,8 @@ mount.in 0.9
 missile.points 90
 missile.on_shield 0.8
 missile.on_hull 1
+missile.on_parts 0.35
+missile.parts_near 4         # metres: parts that close to where it bursts are hurt, the closer the more
 missile.lock 2               # seconds of aim that it needs
 missile.range 2500           # of that aim
 missile.speed 520
