@@ -1,11 +1,14 @@
 #include "base/ui.h"
 
 #include "base/log.h"
+#include "base/platform.h"
 
 #include <GLFW/glfw3.h>
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_vulkan.h>
+#include <filesystem>
+
 #include <imgui_internal.h>   // the input queue's length, for the self-test
 
 namespace {
@@ -20,6 +23,14 @@ void check_result(VkResult result)
 
 }   // namespace
 
+namespace { ImFont* g_faces[3] = {}; }
+ImFont* ui_face(UiFace face)
+{
+    ImFont* const is = g_faces[static_cast<size_t>(face)];
+    return is ? is : ImGui::GetFont();
+}
+float ui_face_scale() { return g_faces[0] ? 1.276f : 1.12f; }
+
 bool ui_create(Gpu& gpu, GLFWwindow* window, bool with_input, Ui& out)
 {
     IMGUI_CHECKVERSION();
@@ -28,6 +39,15 @@ bool ui_create(Gpu& gpu, GLFWwindow* window, bool with_input, Ui& out)
     io.IniFilename = nullptr;   // no imgui.ini: the layout is fixed
     io.LogFilename = nullptr;
     ImGui::StyleColorsDark();
+    // Three weights of one typeface. The first font stays the default one, for the panel.
+    io.Fonts->AddFontDefault();
+    constexpr const char* kFiles[] = {"Rajdhani-Medium.ttf", "Rajdhani-SemiBold.ttf", "Rajdhani-Bold.ttf"};
+    for (size_t i = 0; i < std::size(kFiles); ++i) {
+        const std::filesystem::path file = executable_dir() / "fonts" / kFiles[i];
+        std::error_code error;
+        g_faces[i] = std::filesystem::exists(file, error) ? io.Fonts->AddFontFromFileTTF(path_text(file).c_str(), 24) : nullptr;
+        if (!g_faces[i]) log_warn("the letters of '{}' are not there: the displays use others", path_text(file));
+    }
 
     out.with_input = with_input;
     if (with_input) {

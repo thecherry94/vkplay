@@ -653,7 +653,7 @@ void SpaceScene::neighbours(HudFacts& f) const
     // Whom his voice would reach just now: always to be seen, before he presses anything.
     if (const int post = journey_.hand.post; post >= 0 && journey_.hand.station && journey_.docking.state == Docking::State::None && journey_.contact.choices.empty() && journey_.carried.tube < 0) {
         const Post& p = t.life->posts[static_cast<size_t>(post)];
-        f.station = {.on = true, .chosen = target_post_ == post, .name = p.name, .note = kFeelsWords[static_cast<size_t>(feels(journey_.contact.standing[p.owner]))], .place = local(station_at_place(static_cast<size_t>(post))), .metres = glm::distance(station_at_place(static_cast<size_t>(post)), me->place)};
+        f.station = {.on = true, .chosen = target_post_ == post, .name = p.name, .note = [&] { std::string is = post_is(p.kind); is[0] = static_cast<char>(is[0] - 32); return is; }(), .feels = static_cast<int>(feels(journey_.contact.standing[p.owner])), .place = local(station_at_place(static_cast<size_t>(post))), .metres = glm::distance(station_at_place(static_cast<size_t>(post)), me->place)};
     }
     const Highway& h = t.life->highway;
     const bool on = journey_.carried.tube >= 0 && h.there();
@@ -818,7 +818,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
             if (pressed('A') || pressed(Controls::Left)) desk.does = -1;
             if (pressed('D') || pressed(Controls::Right)) desk.does = 1;
             if (pressed(Controls::Enter)) desk.does = 2;
-            if ((moved || clicked) && at.row >= 0) desk.row = at.row;
+            if (clicked && at.row >= 0) desk.row = at.row;         // not already when it passes over one: on the way to the buttons it passes over many
             if (clicked && at.page >= 0) desk.page = at.page;
             if (clicked && at.button != 0) desk.does = at.button;
             desk.all |= controls.held.test(Controls::Shift);
@@ -827,7 +827,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         desk_clicked_ = controls.buttons[0];
         hand.hails |= controls.pressed.test('H') || (contact_ == 1 && target_ && std::exchange(contact_, 0));
         for (int i = 1; i <= 4; ++i) if (controls.pressed.test(static_cast<size_t>('0' + i))) hand.answer = i;
-        if (desk_page_ >= 0 && journey_.docking.state == Docking::State::Docked && journey_.docking.since > 1) journey_.desk_hand = {.page = desk_page_ % 10, .row = 0, .does = desk_page_ > 9 ? -1 : 0}, desk_page_ = -1;          // 12: and the first one there has been listened to
+        if (desk_page_ >= 0 && journey_.docking.state == Docking::State::Docked && journey_.docking.since > 1) journey_.desk_hand = {.page = desk_page_ % 10, .row = 0, .does = desk_page_ > 9 ? 2 : 0}, desk_page_ = -1;          // 12: and Enter is pressed there
         if (dock_ > 0 && fight_.world.step > 30 && fight_.world.step % 40 < 3) {       // for looking at it, without a hand
             const Docking::State s = journey_.docking.state;
             if (s == Docking::State::None && journey_.contact.choices.empty()) hand.post = 0, target_ = hand.target = 0, hand.hails = true;
@@ -976,7 +976,7 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
         f.others.push_back({.place = local(at), .metres = metres, .shield = s.shield, .hull = s.hull, .half_long = fight_.tuning.ships[static_cast<size_t>(s.kind)].length / 2, .ours = ours, .target = s.id == target_, .heavy = s.kind == ShipKind::Heavy, .stands = stands});
         if (const Craft* c = s.side == kNobodys ? craft_of(journey_.traffic, s.id) : nullptr) {
             HudFacts::Other& o = f.others.back();
-            o.name = std::format("{} {}", c->name, kTradeNumbers[static_cast<size_t>(c->trade)].name), o.note = std::format("{}   {}", kOwnerNames[static_cast<size_t>(c->owner)], craft_says(*journey_.traffic.life, *c));
+            o.name = std::format("{} {}", c->name, kTradeNumbers[static_cast<size_t>(c->trade)].name), o.note = std::format("{}, {}", kOwnerNames[static_cast<size_t>(c->owner)], craft_says(*journey_.traffic.life, *c));
             o.feels = c->owner == Owner::Private ? -1 : static_cast<int>(feels(journey_.contact.standing[c->owner]));
             const auto seen = journey_.contact.seen.find(c->id);
             if (seen != journey_.contact.seen.end() && (seen->second.leaves == c->leaves || seen->second.caught)) o.hold = seen->second.hold, o.caught = seen->second.caught;
@@ -996,16 +996,19 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     {
         const Purse& p = journey_.purse;
         const Life* life = journey_.traffic.life ? &*journey_.traffic.life : nullptr;
-        std::string money = std::format("{:.0f}", p.credits);
-        for (int i = static_cast<int>(money.size()) - 3; i > 0; i -= 3) money.insert(static_cast<size_t>(i), ",");
-        f.purse = money + " credits", f.hold = std::format("{:.0f} of {:.0f} t", hold_used(p), hold_room(p));
-        for (const Job& job : p.jobs) if (life) f.jobs.push_back(std::format("{}  {}{:.0f} min", job.text, job.count > 0 ? std::format("{} of {}  ", job.done, job.count) : "", std::ceil(std::max(0.0, job.until - life->now) / 60)));
+        f.purse = thousands(p.credits) + " credits", f.hold = std::format("{:.0f} / {:.0f} t", hold_used(p), hold_room(p));
+        for (const Job& job : p.jobs) {
+            if (!life) break;
+            std::string how = job.count > 0 ? std::format("{} of {} shot down, ", job.done, job.count) : "";
+            if (job.kind != Job::Kind::Raiders && job.kind != Job::Kind::Nest) how += how_far(glm::distance(station_at_place(job.to), last_place_)) + ", ";
+            f.jobs.push_back({job.text, std::format("{}{} left, {} credits", how, minutes(job.until - life->now), thousands(job.pay))});
+        }
         for (const Purse::News& n : p.news) f.tidings.push_back({n.text, n.good});
         if (journey_.docking.state == Docking::State::Docked) {
             const DeskSeen seen = desk_seen(journey_);
-            f.desk.on = true, f.desk.title = seen.title, f.desk.says = journey_.desk.says, f.desk.good = journey_.desk.good, f.desk.page = static_cast<int>(journey_.desk.page), f.desk.row = journey_.desk.row;
-            f.desk.pages.assign(std::begin(kPages), std::end(kPages)), f.desk.heads = seen.heads;
-            for (const DeskRow& row : seen.rows) f.desk.rows.push_back({row.cells, row.below, row.less, row.more});
+            f.desk.on = true, f.desk.title = seen.title, f.desk.sub = seen.sub, f.desk.says = journey_.desk.says, f.desk.good = journey_.desk.good, f.desk.page = static_cast<int>(journey_.desk.page), f.desk.row = journey_.desk.row;
+            f.desk.pages.assign(std::begin(kPages), std::end(kPages));
+            for (const DeskRow& row : seen.rows) f.desk.rows.push_back({.title = row.about.title, .sub = row.sub, .value = row.value, .icon = row.about.icon, .his = row.his, .kind = row.about.kind, .by = row.about.by, .text = row.about.text, .facts = row.about.facts, .less = row.less, .more = row.more});
         }
     }
     f.choices = journey_.contact.choices;
@@ -1023,7 +1026,17 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
         const dvec3 off = glm::inverse(me->facing) * (own - nearest);
         f.dock.beside = {static_cast<float>(off.x), static_cast<float>(off.y)};
     }
-    if (!f.choices.empty()) for (size_t i = 0; i < kOwners; ++i) if (static_cast<Owner>(i) != Owner::Private) f.standing.push_back({kOwnerNames[i], static_cast<int>(feels(journey_.contact.standing.of[i]))});
+    if (const Contact& c = journey_.contact; !f.choices.empty() && journey_.traffic.life) {       // with whom
+        const Life& life = *journey_.traffic.life;
+        const auto feel = [&](Owner o) { return o == Owner::Private ? -1 : static_cast<int>(feels(c.standing[o])); };
+        if (const Craft* who = c.talks ? craft_find(life, c.talks) : nullptr) {
+            const dvec3 at = journey_.system.places[journey_.traffic.place].place + craft_at(life, *who, life.now).at;
+            f.talk = {.who = who->name, .note = std::format("{}, {}, {}", kOwnerNames[static_cast<size_t>(who->owner)], kTradeNumbers[static_cast<size_t>(who->trade)].name, how_far(glm::distance(at, last_place_))), .feels = feel(who->owner)};
+        } else if (c.talks_post >= 0) {
+            const Post& p = life.posts[static_cast<size_t>(c.talks_post)];
+            f.talk = {.who = p.name + " Control", .note = std::format("{}{}, {}", p.kind == Post::Kind::Port ? "" : std::string(kOwnerNames[static_cast<size_t>(p.owner)]) + ", ", post_is(p.kind), how_far(glm::distance(station_at_place(static_cast<size_t>(c.talks_post)), last_place_))), .feels = feel(p.owner)};
+        }
+    }
     for (const Contact::News& n : journey_.contact.news) if (std::abs(n.by) >= 0.5) f.news.push_back({kOwnerNames[static_cast<size_t>(n.owner)], static_cast<int>(std::lround(n.by))});
     f.alive = true;
     f.helped = helped_ != 0, f.hit = hit_;

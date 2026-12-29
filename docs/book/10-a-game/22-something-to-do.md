@@ -32,7 +32,7 @@ One could land. Then one could leave again. A station that has stores, needs and
 
 **What money is for.** The yard builds in a larger hold, more missiles and better coils for the shield, each twice. Prices are such that the first of them costs three or four good trips.
 
-**The screen has no picture in it.** `desk.*` knows pages, rows and what each button does, and `hud.cpp` draws whatever rows there are. So a test can go shopping, and a new page is a list of rows. Where a row lies on the screen is asked of one function, by whoever draws it and by whoever wants to know what lies under the pointer.
+**The screen has no picture in it.** `desk.*` knows pages, rows and what each button does, and [the display](23-cockpit-glass.md) draws whatever rows there are. So a test can go shopping, and a new page is a list of rows.
 
 **Tomorrow it is still his.** Money that is gone when the window closes is no money. So a pilot is written down: whenever he has bought, landed, left or promised something, once a minute, and at the end. It is a text of a thousand bytes that one can read. Ships under way are not in it, since there are others when he comes back, but what lies in the stores is, or a shortage that he has caused would be healed by going to bed.
 
@@ -42,7 +42,7 @@ Such a file is written beside the old one first and then put into its place, and
 
 ## In our code
 
-`src/game/life/purse.*` (money, hold, prices, jobs), `desk.*` (the screen), `desk` in `src/scenes/space/hud.cpp`.
+`src/game/life/purse.*` (money, hold, prices, jobs), `desk.*` (the screen), `about.*` (the descriptions), `hud_desk` in `src/scenes/space/hud_screens.cpp`.
 
 ## Checking it
 

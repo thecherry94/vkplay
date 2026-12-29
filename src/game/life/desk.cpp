@@ -9,7 +9,6 @@
 namespace {
 
 std::string capital(std::string s) { if (!s.empty() && s[0] >= 'a' && s[0] <= 'z') s[0] = static_cast<char>(s[0] - 'a' + 'A'); return s; }
-std::string time_left(double seconds) { return seconds > 90 ? std::format("{:.0f} min", std::floor(seconds / 60)) : std::format("{:.0f} s", std::max(0.0, seconds)); }
 
 struct Offer {
     Ware ware;
@@ -94,46 +93,71 @@ std::vector<Guest> guests(const Journey& j)
 
 }   // namespace
 
+// How a job looks in the list: what kind of thing, how far, how long.
+std::string in_short(const Journey& j, const Job& job)
+{
+    const Life& life = *j.traffic.life;
+    const double km = glm::distance(life.posts[job.from].at, life.posts[job.to].at) / 1000;
+    const std::string left = minutes(job.until - life.now);
+    switch (job.kind) {
+    case Job::Kind::Haul: return std::format("Delivery, {:.0f} km, {}", km, left);
+    case Job::Kind::Passenger: return std::format("Passenger, {:.0f} km, {}", km, left);
+    case Job::Kind::Raiders: return job.done >= job.count ? "Bounty, done" : std::format("Bounty, {} of {}, {}", job.done, job.count, left);
+    case Job::Kind::Nest: return job.done ? "Bounty, done" : std::format("Bounty, dangerous, {}", left);
+    case Job::Kind::Smuggle: return std::format("No papers, {:.0f} km, {}", km, left);
+    }
+    return {};
+}
+
 DeskSeen desk_seen(const Journey& j)
 {
     DeskSeen out;
     if (j.docking.state != Docking::State::Docked || !j.traffic.life) return out;
     const Life& life = *j.traffic.life;
     const Post& p = life.posts[j.docking.post];
-    out.title = p.name;
+    const std::string owner = kOwnerNames[static_cast<size_t>(p.owner)], how = kFeelsWords[static_cast<size_t>(feels(j.contact.standing[p.owner]))];
+    out.title = p.name, out.sub = std::format("{}, {}", owner, how);
     switch (j.desk.page) {
     case Desk::Page::Market:
-        out.heads = {"", "here", "yours", "price"};
         for (const Offer& o : offers(j)) {
             const auto w = static_cast<size_t>(o.ware);
-            out.rows.push_back({.cells = {capital(kWareNames[w]), p.most[w] > 0 ? std::format("{:.0f} t", p.has[w]) : "-", std::format("{:.0f} t", j.purse.hold[w]), o.pays > 0 ? std::format("{:.0f}", o.pays) : o.gets > 0 ? std::format("{:.0f}", o.gets) : "nobody buys it"},
-                                .below = o.pays > 0 ? "they make it here" : o.gets > 0 ? "they need it" : "", .less = o.gets > 0 ? "sell" : "", .more = o.pays > 0 ? "buy" : ""});
+            out.rows.push_back({.sub = o.pays > 0 ? std::format("{:.0f} t for sale", p.has[w]) : o.gets > 0 ? std::format("wanted, {:.0f} t of {:.0f} here", p.has[w], p.most[w]) : "not traded here", .value = o.pays > 0 ? std::format("{:.0f}", o.pays) : o.gets > 0 ? std::format("{:.0f}", o.gets) : "",
+                                .about = ware_about(j, j.docking.post, o.ware), .less = o.gets > 0 ? "Sell" : "", .more = o.pays > 0 ? "Buy" : "", .his = j.purse.hold[w] >= 1});
         }
         break;
     case Desk::Page::Jobs:
-        out.heads = {"", "time", "pay"};
-        for (const Job& job : j.purse.jobs)
-            out.rows.push_back({.cells = {job.text, time_left(job.until - life.now), std::format("{:.0f}", job.pay)}, .below = job.count > 0 ? std::format("yours: {} of {}", job.done, job.count) : job.done ? "yours: done" : "yours: " + job.why, .less = "", .more = "give up"});
+        for (const Job& job : j.purse.jobs) out.rows.push_back({.sub = in_short(j, job), .value = thousands(job.pay), .about = job_about(j, job, true), .less = "Give up", .more = "", .his = true});
         for (const Job& job : jobs_at(j, j.docking.post))
-            if (std::ranges::none_of(j.purse.jobs, [&](const Job& o) { return o.text == job.text; })) out.rows.push_back({.cells = {job.text, time_left(job.until - life.now), std::format("{:.0f}", job.pay)}, .below = job.why, .less = "", .more = "take"});
+            if (std::ranges::none_of(j.purse.jobs, [&](const Job& o) { return o.text == job.text; })) out.rows.push_back({.sub = in_short(j, job), .value = thousands(job.pay), .about = job_about(j, job, false), .less = "", .more = "Accept"});
         break;
     case Desk::Page::Cantina: {
         const std::vector<Guest> all = guests(j);
         for (size_t i = 0; i < all.size(); ++i) {
             const auto heard = static_cast<size_t>(j.desk.heard[i]);
             const bool waits = all[i].offers && heard > 0;
-            out.rows.push_back({.cells = {all[i].who}, .below = heard == 0 ? all[i].what : "\"" + all[i].tells[std::min(heard, all[i].tells.size()) - 1] + "\"", .less = heard < all[i].tells.size() ? heard == 0 ? "listen" : "a drink, 10" : "", .more = waits ? std::format("agree, {:.0f}", all[i].offers->pay) : ""});
+            DeskRow row{.sub = all[i].what, .value = "", .about = {.kind = "GUEST", .title = all[i].who, .by = all[i].what, .text = heard == 0 ? "A free chair at the table, and somebody who looks up when you come closer." : "\"" + all[i].tells[std::min(heard, all[i].tells.size()) - 1] + "\"", .facts = {}, .icon = 'g'},
+                        .less = heard < all[i].tells.size() ? heard == 0 ? "Sit down" : "Buy a drink" : "", .more = waits ? "Agree" : ""};
+            if (waits) row.about.facts = job_about(j, *all[i].offers, false).facts;
+            else if (heard > 0 && heard < all[i].tells.size()) row.about.facts = {{"A drink", "10 credits"}};
+            out.rows.push_back(std::move(row));
         }
         break;
     }
     case Desk::Page::Yard:
-        out.heads = {"", "built in", "price"};
         for (const Fitting& f : kFittings) {
             const int has = j.purse.*(f.has);
-            out.rows.push_back({.cells = {f.name, std::format("{} of 2", has), has < 2 ? std::format("{:.0f}", f.price[has]) : "-"}, .below = f.does, .less = "", .more = has < 2 ? "build in" : ""});
+            const std::string effect = f.has == &Purse::holds ? std::format("{:.0f} t to {:.0f} t", hold_room(j.purse), hold_room(j.purse) + (has < 2 ? 8 : 0)) : f.has == &Purse::racks ? std::format("{} to {} missiles", 6 + 2 * has, 6 + 2 * std::min(has + 1, 2)) : std::format("{} percent", 100 + 50 * std::min(has + 1, 2));
+            out.rows.push_back({.sub = std::format("{} of 2 built in", has), .value = has < 2 ? thousands(f.price[has]) : "", .about = {.kind = "FITTING", .title = f.name, .by = p.name + " yard", .text = f.does, .facts = {{"Price", has < 2 ? thousands(f.price[has]) + " credits" : "all built in"}, {"Built in", std::format("{} of 2", has)}, {"Effect", effect}}, .icon = 'f'}, .less = "", .more = has < 2 ? "Build in" : "", .his = has > 0});
         }
         break;
-    case Desk::Page::Leave: out.rows.push_back({.cells = {"Back out there"}, .below = "hull, missiles and flares are as new", .less = "", .more = "leave"}); break;
+    case Desk::Page::Leave: {
+        const Ship* me = world_find(j.fight.world, j.fight.player);
+        DeskRow row{.sub = "your ship is ready", .value = "", .about = {.kind = "SHIP", .title = "Back out there", .by = p.name + " Control", .text = "Hull and shield are mended, missiles and flares are as many as the racks hold. The pad has turned you round: the way out is right ahead, and the berth is given up when you leave.", .facts = {}, .icon = 'l'}, .less = "", .more = "Leave"};
+        if (me) row.about.facts = {{"Missiles", std::format("{}", me->missiles)}, {"Flares", std::format("{}", me->flares)}, {"Hold", std::format("{:.0f} of {:.0f} t", hold_used(j.purse), hold_room(j.purse))}};
+        for (const Owner o : {Owner::Port, Owner::Guild, Owner::Watch}) row.about.facts.push_back({kOwnerNames[static_cast<size_t>(o)], kFeelsWords[static_cast<size_t>(feels(j.contact.standing[o]))]});
+        out.rows.push_back(std::move(row));
+        break;
+    }
     case Desk::Page::kCount: break;
     }
     return out;
@@ -154,6 +178,7 @@ bool desk_step(Journey& j, DeskHand& hand)
     const DeskRow& row = seen.rows[static_cast<size_t>(d.row)];
     const bool more = wants.does == 1 || (wants.does == 2 && !row.more.empty());
     if ((more ? row.more : row.less).empty()) return false;
+    if (wants.does == 2 && !more && d.page == Desk::Page::Jobs) return false;      // Enter, pressed once more, must not give up what he has just taken
     const auto says = [&](std::string words, bool good) { d.says = std::move(words), d.good = good; };
     switch (d.page) {
     case Desk::Page::Market: {
@@ -173,6 +198,7 @@ bool desk_step(Journey& j, DeskHand& hand)
             std::erase_if(open, [&](const Job& job) { return std::ranges::any_of(j.purse.jobs, [&](const Job& o) { return o.text == job.text; }); });
             const std::string no = job_taken(j, open[static_cast<size_t>(d.row) - mine]);
             says(no.empty() ? "It is yours. Good flight." : no, no.empty());
+            if (no.empty()) d.row = static_cast<int>(mine);
         }
         break;
     }

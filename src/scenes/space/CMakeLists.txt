@@ -1,5 +1,5 @@
 # The fight in space: the rules are src/game, the renderer is the scene "model" through its stage.h.
-target_sources(vkplay_scenes PRIVATE space_scene.cpp ambush_shown.cpp fight_shown.cpp hud.cpp lane_shown.cpp mine_shown.cpp nest_shown.cpp place_loader.cpp signs_shown.cpp shield_spot.cpp steering.cpp traffic_shown.cpp yard_shown.cpp)
+target_sources(vkplay_scenes PRIVATE space_scene.cpp ambush_shown.cpp fight_shown.cpp hud.cpp hud_screens.cpp pen.cpp lane_shown.cpp mine_shown.cpp nest_shown.cpp place_loader.cpp signs_shown.cpp shield_spot.cpp steering.cpp traffic_shown.cpp yard_shown.cpp)
 target_link_libraries(vkplay_scenes PUBLIC vkplay_game)
 
 add_executable(test_space test_space.cpp)

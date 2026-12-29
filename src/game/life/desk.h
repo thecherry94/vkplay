@@ -1,6 +1,7 @@
 // What a station shows to a pilot who has landed: pages with rows, and what each of them does. No picture is made here (scenes/space/hud.cpp), so a test can shop as well.
 #pragma once
 
+#include "game/life/about.h"
 #include "game/life/purse.h"
 
 struct Desk {
@@ -14,14 +15,15 @@ struct Desk {
 };
 constexpr const char* kPages[] = {"Market", "Jobs", "Cantina", "Yard", "Leave"};
 
+// A row of the list on the left, and all that is said about it on the right.
 struct DeskRow {
-    std::vector<std::string> cells;     // the first is its name
-    std::string below;                  // a second line
+    std::string sub, value;             // under its title, and at its end: "1,306"
+    About about;
     std::string less, more;             // what its two buttons do; empty: there is none
+    bool his = false;                   // something he has or has promised
 };
 struct DeskSeen {
-    std::string title;
-    std::vector<std::string> heads;     // over the cells
+    std::string title, sub;             // of the station
     std::vector<DeskRow> rows;
 };
 DeskSeen desk_seen(const Journey& journey);

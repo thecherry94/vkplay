@@ -163,6 +163,7 @@ set(VKPLAY_TEXTURE_CACHE "${CMAKE_SOURCE_DIR}/build/texture-cache" CACHE PATH "W
 
 include(cmake/Shaders.cmake)
 include(cmake/Dlss.cmake)
+include(cmake/Fonts.cmake)
 
 enable_testing()
 set(TEST_OUT ${CMAKE_BINARY_DIR}/test-out)

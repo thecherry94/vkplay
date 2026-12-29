@@ -34,3 +34,9 @@ Walking about in stations. Own ships and orders for them: that is the step after
 ## Marked for later
 
 - **The way back into a lane** (Philipp, 2026-12-29, after flying it: "Kind of. We can keep it like this for now but mark it as room for improvement."): the ring, its arrow and what happens when one flies in. To be asked: was it hard to see, to reach, or to understand?
+
+## Next, wished by Philipp on 2026-12-29: hardpoints
+
+"I would like to start working on better ship hardpoints soon. Like in Elite Dangerous where you actually have to deploy them with animation of arming and retracting, etc."
+
+First thoughts, not yet a design: a key puts the weapons out and in; hatches open, mounts swing out and lock, with a sound for each; nothing fires before they are locked. In fast flight, in a lane and in a berth they are in. It should also mean something to others: the Watch and traders react to somebody who flies up with his weapons out, stations ask him to put them away before he docks. Raiders put theirs out when they attack, so one sees it coming. What hangs on which mount can later be bought in the yard. Needs: moving parts in `tools/space/fighter.py` (hatches and mounts as things of their own), their places in the hull that shots meet, a state in `Ship` and in `Saved` for what is mounted.

@@ -14,6 +14,7 @@
 #include <span>
 #include <string>
 
+struct ImFont;
 struct GLFWwindow;
 
 // The panel's place in the image, in pixels (before DPI scaling, which only
@@ -40,6 +41,11 @@ struct UiStats {
 // with_input = false: no mouse or keyboard reaches the UI and nothing about
 // it depends on the machine (screenshots). The UI draws into a
 // VK_FORMAT_R8G8B8A8_UNORM view of the target (DisplayImage::view_ui).
+// The typeface of the displays in a scene (cmake/Fonts.cmake); without it the UI's own letters. Any size of it may be asked for. ui_face_scale: ImGui's size of a letter is so many times what a typesetter calls its size.
+enum class UiFace : unsigned char { Medium, SemiBold, Bold };
+ImFont* ui_face(UiFace face);
+float ui_face_scale();
+
 bool ui_create(Gpu& gpu, GLFWwindow* window, bool with_input, Ui& out);
 void ui_destroy(Gpu& gpu, Ui& ui);
 

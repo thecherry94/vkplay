@@ -37,7 +37,7 @@ struct Visit {
     DeskSeen page(Desk::Page p) { return hand({.page = static_cast<int>(p)}), desk_seen(j); }
     int row_of(const DeskSeen& s, std::string_view word)
     {
-        for (size_t i = 0; i < s.rows.size(); ++i) if (s.rows[i].cells[0].find(word) != std::string::npos) return static_cast<int>(i);
+        for (size_t i = 0; i < s.rows.size(); ++i) if (s.rows[i].about.title.find(word) != std::string::npos) return static_cast<int>(i);
         return -1;
     }
 };
@@ -60,7 +60,7 @@ void market()
     v.lands(v.post("Dipper"));
     DeskSeen m = v.page(Desk::Page::Market);
     const int plates = v.row_of(m, "Plates"), ore = v.row_of(m, "Ore");
-    CHECK(m.title == "Dipper" && plates >= 0 && ore >= 0 && m.rows[static_cast<size_t>(plates)].more == "buy" && m.rows[static_cast<size_t>(ore)].less == "sell", "a smelter sells plates and wants ore");
+    CHECK(m.title == "Dipper" && plates >= 0 && ore >= 0 && m.rows[static_cast<size_t>(plates)].more == "Buy" && m.rows[static_cast<size_t>(ore)].less == "Sell", "a smelter sells plates and wants ore");
     Post& p = v.life().posts[v.post("Dipper")];
     p.has[2] = 400;
     const double money = v.j.purse.credits;
@@ -99,6 +99,16 @@ void jobs()
             kinds.insert(static_cast<int>(a[k].kind)), ++many;
         }
     }
+    // Each has a description that names where it goes, and says what is so.
+    size_t shown = 0;
+    for (uint32_t i = 0; i < v.life().posts.size(); ++i)
+        if (v.life().posts[i].keeps_away > 0)
+            for (const Job& job : jobs_at(v.j, i)) {
+                const About a = job_about(v.j, job, false);
+                CHECK(a.text.size() > 120 && a.text.size() < 480 && !a.kind.empty() && !a.by.empty() && a.facts.size() == 6 && a.text.find("  ") == std::string::npos && a.text.find("..") == std::string::npos, "%s: %zu letters, %zu facts", a.title.c_str(), a.text.size(), a.facts.size());
+                CHECK(job.count > 0 || job.kind == Job::Kind::Nest || a.text.find(v.life().posts[job.to].name) != std::string::npos, "%s", a.text.c_str());
+                if (shown++ < 9) std::printf("  [%s] %s (%s)\n    %s\n", a.kind.c_str(), a.title.c_str(), a.by.c_str(), a.text.c_str());
+            }
     CHECK(kinds.size() == 4, "%zu offers of %zu kinds", many, kinds.size());
 
     // A load for somebody else: it lies in the hold, cannot be sold, and is paid where it belongs.
@@ -111,6 +121,8 @@ void jobs()
     const double had = v.life().posts[from].has[static_cast<size_t>(haul->ware)];
     v.hand({.page = static_cast<int>(Desk::Page::Jobs), .row = v.row_of(v.page(Desk::Page::Jobs), haul->text), .does = 1});
     CHECK(v.j.purse.jobs.size() == 1 && hold_used(v.j.purse) == haul->tonnes && v.life().posts[from].has[static_cast<size_t>(haul->ware)] < had - haul->tonnes + 1, "taken: %s", v.j.desk.says.c_str());
+    v.hand({.does = 2});
+    CHECK(v.j.purse.jobs.size() == 1 && v.j.desk.row == 0, "Enter once more gives nothing up");
     CHECK(v.row_of(v.page(Desk::Page::Market), "nothing") == -1 && v.j.purse.hold[static_cast<size_t>(haul->ware)] == 0, "it is not his");
     const double money = v.j.purse.credits;
     v.lands(haul->to);
@@ -147,15 +159,15 @@ void cantina_and_yard()
     CHECK(c.rows.size() == 3, "three guests");
     for (int i = 0; i < 3; ++i) v.hand({.row = i, .does = -1});
     c = desk_seen(v.j);
-    const std::string trip = c.rows[0].below;
+    const std::string trip = c.rows[0].about.text;
     v.hand({.row = 0, .does = -1});
-    for (const DeskRow& r : c.rows) std::printf("  %s: %s [%s] [%s]\n", r.cells[0].c_str(), r.below.c_str(), r.less.c_str(), r.more.c_str());
+    for (const DeskRow& r : c.rows) std::printf("  %s: %s [%s] [%s]\n", r.about.title.c_str(), r.about.text.c_str(), r.less.c_str(), r.more.c_str());
     CHECK(v.j.purse.credits < 1200 && trip.find("tonne") != std::string::npos, "the second round costs something");
     // What the loader says is so: that craft hides something.
-    const std::string& tip = c.rows[1].below;
+    const std::string& tip = c.rows[1].about.text;
     Visit w(3);
     w.lands(w.post("Kestrel")), (void)w.page(Desk::Page::Cantina), w.hand({.row = 1, .does = -1});
-    const std::string first = desk_seen(w.j).rows[1].below;
+    const std::string first = desk_seen(w.j).rows[1].about.text;
     if (const size_t at = first.find("look into "); at != std::string::npos) {
         const std::string name = first.substr(at + 10, first.find('.', at) - at - 10);
         const auto who = std::ranges::find(w.life().craft, name, &Craft::name);

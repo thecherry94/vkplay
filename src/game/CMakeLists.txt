@@ -11,6 +11,7 @@ add_library(vkplay_game STATIC
     chatter.cpp
     fight.cpp
     journey.cpp
+    life/about.cpp
     life/contact.cpp
     life/desk.cpp
     life/docking.cpp

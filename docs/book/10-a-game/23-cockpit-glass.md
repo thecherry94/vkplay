@@ -1,0 +1,61 @@
+# Cockpit glass
+
+{{figure: figures/10-jobs.png}}
+
+## Why
+
+The first screen of a station listed everything that could be done there, and it worked. The player who had asked for jobs did not take a single one: "I was kinda put off by the UI." Jobs were one line each. What somebody said on the radio stood right on the stars, without anything behind it. A game can be complete and still not be played, because nobody likes to read it.
+
+## The idea
+
+**Draw it before building it.** Three styles were drawn as a web page, over real pictures of the game, each with the same three moments: a station, a talk, and flight. That took an hour. The player picked one, and since then there is a picture to compare with. An argument about taste became a comparison.
+
+**A list and a sheet.** On the left stands what there is, short enough to compare: what, how far, how long, how much. On the right stands everything about the one that is chosen. A list with descriptions in it would be neither.
+
+**One colour means one thing.** Blue is glass and everything that is only there. Amber is what is chosen, what a price is, and the one button that Enter presses. If two things on a page are amber, one of them is wrong.
+
+## The details
+
+**Glass that hides.** Real glass would show the stars behind the words. Ours lets five percent through, just enough to be felt, and that needs no blur. Two of its corners are cut off, always the same two.
+
+{{code: src/scenes/space/pen.cpp#glass}}
+
+**Marks lie below glass.** Names of far stations are drawn all over the picture, in whatever order they come. A draw list has channels for that: marks go into the lower one, panels into the upper one, and nobody has to think about the order any more.
+
+**Letters.** The typeface is Rajdhani, under a free licence. The build fetches it at a fixed version and checks it, as it does with everything foreign. ImGui makes letters at any size when they are first needed, so all sizes are shares of the picture's height. What it calls the size of a letter is the height of the whole line, 1.28 times what a web page calls it. Without that number the copy never looks like the draft.
+
+{{code: src/scenes/space/pen.cpp#letters}}
+
+**Descriptions that are true.** Behind every job is a real shortage, so its description can say how much is left and what will stand still without it. The words for "is almost out of", "is running short of" and "is using up its" depend on the number that follows them.
+
+{{code: src/game/life/about.cpp#about}}
+
+**Passing over is not choosing.** On the old screen a row was chosen as soon as the pointer touched it. With a button at the foot of the sheet that is a trap: on the way to it the pointer crosses other rows. Now it lights them up, and a click chooses.
+
+**Enter, pressed twice.** Whoever takes a job sees it among his own right away, and the same button would now give it up. So Enter never does that. One has to press A, or the button that is not lit.
+
+**Where to?** A job names a station, and a station can be anywhere around the ship. When it is out of the picture, an arrow points to it.
+
+## In our code
+
+`src/scenes/space/pen.*` is the look: letters, panels, rows, keys, bars, icons. `hud_screens.cpp` holds what one stops to read (radio, talk, station), `hud.cpp` what lies over the world in flight. `cmake/Fonts.cmake` fetches the typeface.
+
+{{code: src/scenes/space/hud_screens.cpp#talk}}
+
+## Checking it
+
+One function knows where rows, pages and buttons lie, and whoever asks what is under the pointer uses the same numbers as whoever draws. `space_steering_and_marks` moves a pointer over the whole picture in steps of six pixels, at four shapes of screen: everything that is shown can be hit, never two things at once, and in a long list the chosen row and the next one can always be seen. `game_trade` reads the description of every job of every station, and asks whether it names where to go. It also presses Enter twice.
+
+The figure: `vkplay --scene space --size 1280x720 --set upscaler=3 --set quality=1 --set seed=2 --set ambush=0 --set visit=38 --set dock=2 --set page=1 --frames 1500 --screenshot jobs.png`.
+
+{{figure: figures/10-hail.png}}
+
+## What went wrong
+
+**"Running short" at 57 percent.** The first descriptions said of every station that it was running short, because that is the reason for the job. The number stood in the same sentence and said otherwise.
+
+**A button that was too small for its words.** "Buy a drink, 10" was wider than the button. Whoever measures the words can make the button wider, but then drawing and pointing disagree about where the next one lies. The price moved to the sheet, where all prices are.
+
+## Further reading
+
+- The documentation of Dear ImGui's draw lists: `imgui.h`, "Drawing API". All of this is lines, polygons and letters, no window and no widget.

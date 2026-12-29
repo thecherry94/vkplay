@@ -177,3 +177,4 @@
 20. [They know who you are](10-a-game/20-they-know-who-you-are.md)
 21. [A hall with air in it](10-a-game/21-a-hall-with-air-in-it.md)
 22. [Something to do](10-a-game/22-something-to-do.md)
+23. [Cockpit glass](10-a-game/23-cockpit-glass.md)

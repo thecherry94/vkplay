@@ -23,9 +23,9 @@ bool stands_still(const Post& p) { return p.keeps_away > 0; }
 }   // namespace
 
 const Fitting kFittings[3] = {
-    {"Larger hold", "eight tonnes more, under the wings", &Purse::holds, {2600, 6800}},
-    {"Missile racks", "two missiles more", &Purse::racks, {1900, 4800}},
-    {"Shield coils", "the shield comes back half as fast again", &Purse::coils, {3200, 8200}},
+    {"Larger hold", "Two flat containers under the wings, eight tonnes in all. The ship flies as before; they only make it a little wider.", &Purse::holds, {2600, 6800}},
+    {"Missile racks", "One more rail on each side, for two missiles more. Every station fills them when you dock, and asks nothing for it.", &Purse::racks, {1900, 4800}},
+    {"Shield coils", "Heavier coils around the generator. After a hit the shield comes back half as fast again, which is the difference between one more pass and going home.", &Purse::coils, {3200, 8200}},
 };
 
 double hold_room(const Purse& p) { return 12 + 8 * p.holds; }
@@ -114,7 +114,7 @@ std::vector<Job> jobs_at(const Journey& j, uint32_t post)
         const uint32_t to = others[chance_next(chance) % others.size()];
         const bool hurry = chance_share(chance) < 0.5;
         const std::string who = somebody(chance);
-        constexpr const char* kWhy[] = {"starts a new shift there", "has missed the ferry", "visits family", "is wanted by a doctor there", "inspects the locks", "carries papers that must not be sent"};
+        constexpr const char* kWhy[] = {"starts a new shift there", "has missed the ferry", "visits family", "has to see a doctor there", "inspects the locks", "carries papers that must not be sent"};
         all.push_back({.kind = Job::Kind::Passenger, .from = post, .to = to, .pay = std::round((hurry ? 260 : 150) + (hurry ? 34 : 20) * kilometres(to)), .until = until(hurry ? 200 : 700), .who = who, .text = std::format("{} to {}", who, life.posts[to].name), .why = std::string(kWhy[chance_next(chance) % std::size(kWhy)]) + (hurry ? ", and has no time" : "")});
     }
     if (here.owner == Owner::Watch || here.kind == Post::Kind::Port) {

@@ -30,7 +30,7 @@ So we take the line that is to be read, letter by letter. A vowel becomes anothe
 
 **The box** has all lines of the text laid out from the start, and shows more and more letters of them; so no word jumps to the next line while one reads it.
 
-{{code: src/scenes/space/hud.cpp#radio}}
+{{code: src/scenes/space/hud_screens.cpp#radio}}
 
 ## In our code
 

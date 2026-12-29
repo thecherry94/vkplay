@@ -1,4 +1,4 @@
-// What a pilot reads: thin lines over the picture, no windows. The scene fills in the facts, hud_draw only draws them.
+// What a pilot reads. The scene fills in the facts, hud_draw only draws them: hud.cpp what lies over the world in flight, hud_screens.cpp what one stops to read, pen.h how all of it looks.
 #pragma once
 
 #include <glm/glm.hpp>
@@ -114,7 +114,8 @@ struct HudFacts {
     std::vector<Task> tasks;
     struct Station {                        // the one that would hear him now
         bool on = false, chosen = false;
-        std::string name, note;             // note: what they think of him
+        std::string name, note;             // note: "Port"
+        int feels = -1;                     // as in Other
         glm::vec3 place = {};
         double metres = 0;
     } station;
@@ -126,31 +127,44 @@ struct HudFacts {
     } dock;
     struct Desk {                           // the screen of the station where he lies (game/life/desk.h)
         bool on = false;
-        std::string title, says;
+        std::string title, sub, says;
         bool good = true;
         int page = 0, row = 0;
-        std::vector<std::string> pages, heads;
+        std::vector<std::string> pages;
         struct Row {
-            std::vector<std::string> cells;
-            std::string below, less, more;
+            std::string title, sub, value;                      // in the list
+            char icon = 0;                                      // Pen::icon
+            bool his = false;
+            std::string kind, by, text;                         // beside it
+            std::vector<std::pair<std::string, std::string>> facts;
+            std::string less, more;                             // what its buttons do
         };
         std::vector<Row> rows;
     } desk;
-    std::string purse, hold;                // "1,240 credits", "3 of 12 t"
-    std::vector<std::string> jobs;          // what he has promised
+    std::string purse, hold;                // "1,240 credits", "3 / 12 t"
+    std::vector<std::pair<std::string, std::string>> jobs;      // what he has promised, and how it stands
     std::vector<std::pair<std::string, bool>> tidings;      // and what has come of it; good or not
     float scan = 0;                         // 0 to 1: how far one has looked into the target's hold
     bool may_scan = false, may_hail = false;        // the keys for it are worth telling
     std::vector<std::string> choices;       // what one can say; empty: one does not talk
-    std::vector<std::pair<std::string, int>> standing;      // while one talks: whose, and as in `feels`
+    struct Talk {                           // with whom
+        std::string who, note;              // note: whose, what and how far
+        int feels = -1;                     // as in Other
+    } talk;
     std::vector<std::pair<std::string, int>> news;          // what somebody thinks has changed by that much
     float says_share = 0;                   // 1 when it says so, fading
 };
+std::string how_far(double metres);           // "1.1 km"
 // What to do next to get to that goal, in a few words; nothing once one is there.
 std::string goal_advice(const HudFacts& facts, const HudFacts::Goal& goal);
-// What lies under the pointer (pixels) on the screen of a station; -1 and 0: nothing. button: -1 the left one of a row, 1 the right one.
+// What lies under the pointer (pixels) on the screen of a station; -1 and 0: nothing. button: of the chosen row, 1 the main one, -1 the other.
 struct DeskAt {
     int page = -1, row = -1, button = 0;
 };
 DeskAt desk_at(const HudFacts::Desk& desk, glm::vec2 size, glm::vec2 pointer);
+
+struct Pen;
+void hud_radio(const HudFacts& facts, Pen& pen);
+void hud_talk(const HudFacts& facts, Pen& pen);
+void hud_desk(const HudFacts& facts, Pen& pen);
 void hud_draw(const HudFacts& facts, ImDrawList& list, glm::vec2 size);

@@ -1,0 +1,153 @@
+#include "game/life/about.h"
+
+#include "game/journey.h"
+
+#include <algorithm>
+#include <format>
+
+namespace {
+
+using Kind = Post::Kind;
+
+// What it means there when that runs out.
+std::string without(Kind k, Ware w)
+{
+    switch (w) {
+    case Ware::Ore: return "Without ore the furnaces go cold, and heating them again takes days.";
+    case Ware::Ice: return k == Kind::Farm ? "Without ice there is no water, and the fields dry up within a week." : "Ice is what they split into fuel, and without it their tower stands still.";
+    case Ware::Plates: return k == Kind::Port ? "Every hull that is mended here needs plates, and the yard is waiting." : "Half of what stands there is held together by plates that should have been changed last year.";
+    case Ware::Fuel: return k == Kind::Smelter ? "A furnace eats fuel by the tonne, and theirs has to burn day and night." : k == Kind::Watch ? "Patrols that have no fuel stay at home, and raiders know that." : "Ships are waiting at the pumps already.";
+    case Ware::Food: return k == Kind::Habitat ? "Thousands of people live there, and nothing grows on board." : "The crews there are on dry rations already.";
+    case Ware::kCount: break;
+    case Ware::Parts: return k == Kind::Farm ? "Pumps, seals and lamps wear out faster there than anybody can mend them." : k == Kind::Power ? "Its mirrors have to follow the sun, and every one of them has motors that wear out." : "Pumps, seals, bearings: whatever turns wears out in the end.";
+    }
+    return {};
+}
+const char* is(Ware w)
+{
+    switch (w) {
+    case Ware::Ore: return "Raw rock with metal in it, as the diggers bring it. Heavy and cheap. The smelter always needs more of it.";
+    case Ware::Ice: return "Clean ice from the ring, cut into blocks. It becomes water on the farms and fuel at the depot.";
+    case Ware::Plates: return "Rolled metal for hulls and walls, straight from the smelter. The port builds parts from it and mends ships with it.";
+    case Ware::Fuel: return "Hydrogen and oxygen in sealed cells, or charged at the power station. Everything that flies or melts needs it.";
+    case Ware::Food: return "Grain, greens and algae, pressed and frozen. It keeps for months.";
+    case Ware::kCount: break;
+    case Ware::Parts: return "Pumps, bearings, valves and boards, made at the port. Dear to buy, dearer where something has just broken.";
+    }
+    return "";
+}
+std::string percent(double share) { return std::format("{:.0f} percent", 100 * share); }
+
+// All stations where that is wanted, or made, the ones that pay best first.
+std::string where(const Journey& j, uint32_t but, Ware ware, bool wanted)
+{
+    const Life& life = *j.traffic.life;
+    const auto w = static_cast<size_t>(ware);
+    std::vector<std::pair<double, std::string>> all;
+    for (uint32_t i = 0; i < life.posts.size(); ++i) {
+        const Post& p = life.posts[i];
+        if (i == but || p.keeps_away <= 0 || (wanted ? p.makes[w] >= 0 : p.makes[w] <= 0)) continue;
+        all.push_back({wanted ? -price_middle(p, ware) : price_middle(p, ware), p.name});
+    }
+    std::ranges::sort(all);
+    std::string out;
+    for (size_t i = 0; i < std::min<size_t>(all.size(), 3); ++i) out += (i ? ", " : "") + all[i].second;
+    return out.empty() ? "nobody near" : out;
+}
+
+}   // namespace
+
+const char* post_is(Post::Kind k)
+{
+    switch (k) {
+    case Kind::Port: return "port";
+    case Kind::Habitat: return "habitat";
+    case Kind::Smelter: return "smelter";
+    case Kind::Farm: return "farm";
+    case Kind::Depot: return "fuel depot";
+    case Kind::Store: return "warehouse";
+    case Kind::Watch: return "base of the Watch";
+    case Kind::Power: return "power station";
+    default: return "station";
+    }
+}
+
+std::string minutes(double seconds)
+{
+    if (seconds < 90) return std::format("{:.0f} s", std::max(0.0, seconds));
+    const int m = static_cast<int>(seconds / 60);
+    return m < 60 ? std::format("{} min", m) : m % 60 ? std::format("{} h {} min", m / 60, m % 60) : std::format("{} h", m / 60);
+}
+std::string thousands(double number)
+{
+    std::string out = std::format("{:.0f}", number);
+    for (int i = static_cast<int>(out.size()) - 3; i > (out[0] == '-' ? 1 : 0); i -= 3) out.insert(static_cast<size_t>(i), ",");
+    return out;
+}
+
+// book-begin: about
+About job_about(const Journey& j, const Job& job, bool his)
+{
+    const Life& life = *j.traffic.life;
+    const Post &from = life.posts[job.from], &to = life.posts[job.to];
+    const double km = glm::distance(from.at, to.at) / 1000, left = job.until - life.now;
+    const std::string owner = kOwnerNames[static_cast<size_t>(to.owner)];
+    About a;
+    a.title = job.text;
+    const auto fact = [&](std::string what, std::string much) { a.facts.push_back({std::move(what), std::move(much)}); };
+    fact("Pay", thousands(job.pay) + " credits"), fact("Time left", minutes(left));
+    switch (job.kind) {
+    case Job::Kind::Haul: {
+        const auto w = static_cast<size_t>(job.ware);
+        const double full = to.most[w] > 0 ? to.has[w] / to.most[w] : 0;
+        a.kind = "DELIVERY", a.icon = 'h', a.by = std::format("{} Control, for {}{}", from.name, to.owner == Owner::Port ? "" : "the ", owner);
+        a.text = std::format("{}, the {}, {} {}: {} of its stores are left. {} ", to.name, post_is(to.kind), full < 0.2 ? "is almost out of" : full < 0.45 ? "is running short of" : "is using up its", kWareNames[w], percent(full), without(to.kind, job.ware));
+        a.text += his ? std::format("The {:.0f} tonnes are in your hold and belong to them. They are unloaded as soon as you dock at {}.", job.tonnes, to.name) : std::format("Take {:.0f} tonnes from our stores to them. The load goes into your hold at once and costs you nothing; it is unloaded as soon as you dock there.", job.tonnes);
+        fact("Cargo", his ? std::format("{:.0f} t, on board", job.tonnes) : std::format("{:.0f} t, {:.0f} t free", job.tonnes, hold_room(j.purse) - hold_used(j.purse)));
+        fact("Distance", std::format("{:.0f} km", km)), fact("Danger", "low"), fact("Standing", owner + " +2");
+        break;
+    }
+    case Job::Kind::Passenger:
+        a.kind = "PASSENGER", a.icon = 'p', a.by = job.who;
+        a.text = std::format("{} {}. {}", job.who, job.why, his ? std::format("Your passenger sits behind you and leaves the ship when you dock at {}.", to.name) : std::format("There is a seat behind yours, and no ferry leaves for {}, the {}, in time. A passenger takes no room in the hold, and is paid for on arrival. If the ship is lost, so is the pay.", to.name, post_is(to.kind)));
+        fact("To", to.name), fact("Distance", std::format("{:.0f} km", km)), fact("Danger", "low"), fact("Standing", owner + " +2");
+        break;
+    case Job::Kind::Raiders: {
+        a.kind = "BOUNTY", a.icon = 'r', a.by = "The Aster Watch";
+        const auto& r = j.contact.last_raid;
+        a.text = life.now - r.at < 3600 && !r.name.empty() ? std::format("Raiders fell upon {} {} ago, and {}. ", r.name, minutes(life.now - r.at), r.lost ? "nobody came home" : "it came through with holes in it") : std::string("Raiders have been seen around the freight routes again. ");
+        a.text += std::format("The Watch pays for {} of them, wherever you meet them. It counts only those that you shoot down yourself. When freighters call for help, a mark leads you there. The money lies at every station.", job.count);
+        fact("Shot down", std::format("{} of {}", job.done, job.count)), fact("Paid at", "any station"), fact("Danger", "medium"), fact("Standing", "Aster Watch +5");
+        break;
+    }
+    case Job::Kind::Nest:
+        a.kind = "BOUNTY", a.icon = 'n', a.by = "The Aster Watch";
+        a.text = std::format("This is where they come from: a rock full of caves, far from here. {} There are turrets at the mouths and pilots inside. Their generator feeds the turrets, and their dish calls for help: break both first and the rest is easier. The job is done when nobody is left there who can fly.", job.done ? "It is done, and your money is waiting." : "The Watch has too few ships to go there itself.");
+        fact("Where", job.text.substr(job.text.rfind(' ') + 1)), fact("Paid at", "any station"), fact("Danger", "high"), fact("Standing", "Aster Watch +15");
+        break;
+    case Job::Kind::Smuggle:
+        a.kind = "NO PAPERS", a.icon = 's', a.by = job.who;
+        a.text = std::format("{:.0f} tonnes in plain boxes, to {}. Nobody has told you what is in them, and you have not asked. Stay away from every patrol: within 750 metres they look into your hold, and then the boxes are gone, and 600 credits with them.", job.tonnes, to.name);
+        fact("Cargo", std::format("{:.0f} t", job.tonnes)), fact("Distance", std::format("{:.0f} km", km)), fact("Danger", "the Watch"), fact("Standing", "none, if all goes well");
+        break;
+    }
+    return a;
+}
+
+About ware_about(const Journey& j, uint32_t post, Ware ware)
+{
+    const Post& p = j.traffic.life->posts[post];
+    const auto w = static_cast<size_t>(ware);
+    const double stood = j.contact.standing[p.owner], pays = price_he_pays(p, ware, stood), gets = price_he_gets(p, ware, stood);
+    About a;
+    a.icon = 'w', a.title = kWareNames[w], a.title[0] = static_cast<char>(a.title[0] - 'a' + 'A');
+    a.kind = pays > 0 ? "MADE HERE" : gets > 0 ? "NEEDED HERE" : "IN YOUR HOLD";
+    a.by = pays > 0 ? std::format("{} sells it", p.name) : gets > 0 ? std::format("{} buys it", p.name) : std::format("{} has no use for it", p.name);
+    a.text = is(ware);
+    if (gets > 0 && p.has[w] < 0.3 * p.most[w]) a.text += std::format(" They are down to {} here, and pay for it. {}", percent(p.has[w] / p.most[w]), without(p.kind, ware));
+    if (pays > 0 && p.has[w] < 20) a.text += " There is hardly any left just now: what is made here is on its way within minutes.";
+    a.facts = {{pays > 0 ? "They ask" : "They pay", pays > 0 ? std::format("{:.0f} a tonne", pays) : gets > 0 ? std::format("{:.0f} a tonne", gets) : "nothing"}, {"In store", p.most[w] > 0 ? std::format("{:.0f} of {:.0f} t", p.has[w], p.most[w]) : "none"}, {"In your hold", std::format("{:.0f} t", j.purse.hold[w])},
+               {"Made at", where(j, post, ware, false)}, {"Needed at", where(j, post, ware, true)}, {"Free in hold", std::format("{:.0f} of {:.0f} t", hold_room(j.purse) - hold_used(j.purse), hold_room(j.purse))}};
+    return a;
+}
+// book-end: about
