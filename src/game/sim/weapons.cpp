@@ -68,6 +68,14 @@ Met first_met(World& world, std::span<const Before> before, const Tuning& tuning
             for (const Ball& ball : ship_balls(ship, tuning)) meet(ball.place - ship.place, ball.radius + width);
         }
     }
+    // book-begin: covered
+    // A turret has no shield. As long as the ship that carries it has one, that one takes it.
+    if (first.ship && first.ship->rides)
+        if (Ship* on = world_find(world, first.ship->rides); on && on->shield > 0) {
+            first.ship = on, first.own = first.line = glm::inverse(stands(*on)) * (first.at - on->place);
+            first.way = glm::length(way) > 0 ? glm::inverse(stands(*on)) * glm::normalize(way) : glm::dvec3(0, 0, 1);
+        }
+    // book-end: covered
     return first;
 }
 
@@ -334,7 +342,7 @@ uint32_t aimed_at(const World& world, const Ship& ship)
 // book-begin: mounts
 void mounts_step(Ship& ship, bool out, const Tuning& tuning, std::vector<Event>& events)
 {
-    if (!flies(ship.kind)) return;
+    if (!flies(ship.kind) || capital(ship.kind)) return;
     const float before = ship.armed, goal = out ? 1.0f : 0.0f;
     if (before == goal) return;
     ship.armed = out ? std::min(1.0f, before + kDt / tuning.mount.out) : std::max(0.0f, before - kDt / tuning.mount.in);
@@ -355,12 +363,46 @@ void weapons_step(World& world, std::span<const Before> before, std::span<const 
 void lost_step(World& world, const Tuning& tuning, std::vector<Event>& events)
 {
     std::vector<uint32_t> gone;
+    // book-begin: breaks-up
+    // A large ship does not burst at once: for some seconds one thing in it after the other does.
+    for (Ship& ship : world.ships) {
+        if (!capital(ship.kind) || (ship.hull > 0 && ship.dying <= 0)) continue;
+        const float before = ship.dying > 0 ? ship.dying : kDiesFor;
+        ship.dying = before - kDt, ship.shield = 0, ship.hull = ship.dying > 0 ? 1e-3f : 0.0f;
+        constexpr float kEvery = 0.45f;
+        const HullShape* shape = tuning.hulls.of[static_cast<size_t>(ship.kind)].get();
+        if (ship.dying <= 0 || std::floor(before / kEvery) == std::floor(ship.dying / kEvery) || !shape || shape->balls.empty()) continue;
+        const HullBall& ball = shape->balls[chance_next(world.chance) % shape->balls.size()];
+        const glm::dvec3 off = chance_ball(world.chance), at = ship.place + stands(ship) * (glm::dvec3(ball.place) + (glm::length(off) > 0.01 ? glm::normalize(off) : glm::dvec3(0, 1, 0)) * static_cast<double>(ball.radius));
+        tell(events, Event::What::Explosion, ship.id, ship.hurt_by, at, at, {}, static_cast<float>(chance_in(world.chance, 14, 34)));
+    }
+    // Whatever was mounted on it goes with it.
+    for (Ship& ship : world.ships)
+        if (ship.rides)
+            if (const Ship* on = world_find(world, ship.rides); !on || on->hull <= 0) ship.hull = 0, ship.hurt_by = on ? on->hurt_by : 0;
+    // book-end: breaks-up
     for (const Ship& ship : world.ships) {
         if (ship.hull > 0) continue;
         gone.push_back(ship.id);
         const float length = numbers_of(tuning, ship).length;
-        tell(events, Event::What::Explosion, ship.id, ship.hurt_by, ship.place, ship.place, {}, 2 * length);
+        tell(events, Event::What::Explosion, ship.id, ship.hurt_by, ship.place, ship.place, {}, capital(ship.kind) ? 0.7f * length : 2 * length);
         tell(events, Event::What::ShipGone, ship.id, ship.hurt_by, ship.place, ship.place, {}, length);
+        // book-begin: big-pieces
+        if (capital(ship.kind)) {
+            const glm::dmat3 turned = glm::mat3_cast(stands(ship));
+            for (int i = 0; i < kBigPieces; ++i) {
+                const glm::dvec3 off = big_piece(i), any = chance_ball(world.chance);
+                Wreck w;
+                w.id = world.next_id++, w.kind = ship.kind, w.side = ship.side, w.shape = static_cast<uint32_t>(i);
+                w.place = ship.place + turned * off, w.speed = ship.speed + turned * (off * 0.16) + any * 5.0;
+                w.facing = stands(ship), w.spin = chance_ball(world.chance) * 0.22;
+                w.size = 40, w.left = static_cast<float>(chance_in(world.chance, 70, 110));
+                world.wrecks.push_back(w);
+                tell(events, Event::What::Explosion, ship.id, ship.hurt_by, w.place, w.place + any * 9.0, {}, static_cast<float>(chance_in(world.chance, 30, 52)));
+            }
+            continue;
+        }
+        // book-end: big-pieces
         const int pieces = 4 + static_cast<int>(chance_next(world.chance) % 5);
         for (int i = 0; i < pieces; ++i) {
             const glm::dvec3 off = chance_ball(world.chance);

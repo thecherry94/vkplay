@@ -17,7 +17,7 @@
 #include <vector>
 
 // Rows of StageWish::runs, in this order.
-enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kPlacesRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun, kTugsRun, kPanelsRun, kParkedRun, kSpacersRun, kNestBoatsRun, kRemainsRun, kTurretsRun, kReactorsRun, kDishesRun, kPostsRun, kHighwayRun, kWatchRun, kTrafficRun, kMountsRun = kTrafficRun + 11, kMounts2Run, kCockpitRun, kCockpitPartsRun };      // from kTrafficRun on one for each kind of craft; the last: parts of weapons with one material, and with two; the cockpit, and with four materials what moves in it and the hull around it
+enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kPlacesRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun, kTugsRun, kPanelsRun, kParkedRun, kSpacersRun, kNestBoatsRun, kRemainsRun, kTurretsRun, kReactorsRun, kDishesRun, kPostsRun, kHighwayRun, kWatchRun, kTrafficRun, kMountsRun = kTrafficRun + 11, kMounts2Run, kCockpitRun, kCockpitPartsRun, kCapitalsRun, kMountedRun, kBigPiecesRun };      // from kTrafficRun on one for each kind of craft; the last: parts of weapons with one material, and with two; the cockpit, and with four materials what moves in it and the hull around it
 std::vector<ThingsScript::Run> fight_runs();
 MeshRoom place_room();               // for the bodies of places, which arrive
 // Where the renderer puts the station, so that it is seen where the rules feel it. `turned`: cosine and sine.
@@ -102,6 +102,7 @@ private:
         glm::dvec3 at, speed;
         float in, size;
     };
+    void big_pieces_show(Stage& stage, const FightView& v, std::vector<FreeLamp>& wanted);
     void explode(Stage& stage, const glm::dvec3& at, const glm::dvec3& speed, float size, const FightView& view);
     void sparks(Stage& stage, const glm::dvec3& at, const glm::dvec3& speed, glm::vec3 light, int count, float fast, const FightView& view);
     void shield_hit(const Event& event, const Ship& ship, const FightView& view, float radius, float light);
@@ -109,7 +110,7 @@ private:
     glm::vec3 any_way();
 
     std::map<uint32_t, Handle> watch_;          // ships of the Watch that hunt the player
-    std::map<uint32_t, Handle> ships_, turrets_, reactors_, dishes_, pieces_, missiles_;
+    std::map<uint32_t, Handle> ships_, turrets_, reactors_, dishes_, pieces_, missiles_, capitals_, on_capitals_, big_pieces_;
     struct Mounted {                // the weapons of a ship that is close enough
         std::vector<std::pair<uint32_t, Handle>> parts;         // the run, and which
         glm::vec3 aim = {0, 0, -1}; // where its lasers look: they need a moment

@@ -47,6 +47,10 @@ What ours lacks, the worst first:
 - **Workshop**: the ship stands in a real hall, seen from close by, turned slowly; a list at the left, numbers at the bottom, the hall between. Lamps in lines, painted floor, signs, steam.
 - **Rocks**: large ones with folds and light edges, small ones far away melt into the ring's haze. **Clouds of planets**: whirls and streets with sharp small edges.
 
+- **Explosions**: a core so hot that it is white, then single fireballs that roll and cool to orange and dark red, black smoke before them, hundreds of thin sparks that fly far, and half a ship that turns in the middle of it. A large ship goes bit by bit.
+- **Engines**: not one glowing disc but a grid of small hot points, with a blue haze and a long streak before dark walls.
+- **Station for people**: the drum's ground is a town: parks with trees, round pools, streets, roofs, between the pads. That is what our harbour can have too, and what is in its ring.
+
 ## Design of the corvettes
 
 - 150 m long, 18 times a fighter. Raiders: `caracara` (split prow, rust and black, patched). Watch: `osprey` (white and blue, clean). Kestrel: `goshawk` (grey and orange), the one that can be bought.

@@ -17,7 +17,7 @@ import capital as c
 from capital import ACCENT, ARMOUR, COIL, DARK, FINS, LAMP, MACHINE, MARKS, RED, SECOND, SHEET, STEEL, WINDOWS, Field, Hull, Ship, mount, nozzle, stuff
 from kit import blade
 from shapes import box, frame, lathe, loft, mirrored, moved, pipe, prism, tube
-from tiled import File, Materials, write
+from tiled import File, Materials, primitives_of, write
 
 RAIDERS = stuff((0.085, 0.083, 0.082), (0.215, 0.205, 0.19), (0.33, 0.026, 0.018), (0.15, 0.145, 0.14))
 
@@ -237,27 +237,37 @@ def ball():
     return s
 
 
-def kinds(name):
-    out = Materials()
-    return out
-
-
 def livery(out, key, stuffs):
     """The materials of a people, each under a name of its own."""
     for k, what in stuffs.items():
         out.stuff((key, k), (f"{key} {what[0]}", *what[1:]), "hull", "hull")
 
 
+# The same as big_piece in src/game/sim/world.h.
+ROWS, ASIDE = (-54, -18, 17, 52), 9
+
+
+def burnt_numbers(out):
+    return {k: out.numbers[("burnt", DARK if RAIDERS[k][6] else k)] for k in RAIDERS}          # no lamp is on any more
+
+
 def finish(folder, preview):
     file, out = File(), Materials()
     livery(out, "raiders", RAIDERS)
+    livery(out, "burnt", {k: (name, tuple(0.22 * x + 0.004 for x in colour), metal, 1.0, *rest) for k, (name, colour, metal, _, *rest) in RAIDERS.items()})
     out.put(MARKS, {"name": "hull marks", "alphaMode": "MASK", "alphaCutoff": 0.5, "pbrMetallicRoughness": {"baseColorTexture": out.picture("hull/marks_base.png", "hull marks base"), "metallicFactor": 0, "roughnessFactor": 0.6}})
     out.put(WINDOWS, {"name": "hull windows", "pbrMetallicRoughness": {"baseColorFactor": [0.01, 0.012, 0.015, 1], "metallicFactor": 0, "roughnessFactor": 0.08},
                       "emissiveTexture": out.picture("hull/windows_glow.png", "hull windows glow"), "emissiveFactor": [1, 1, 1], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 4.0}}})
 
     def numbers(key):
         return {**{k: out.numbers[(key, k)] for k in RAIDERS}, MARKS: out.numbers[MARKS], WINDOWS: out.numbers[WINDOWS]}
-    file.mesh("caracara", caracara().primitives(file, numbers("raiders"), RAIDERS))
+    ship = caracara()
+    file.mesh("caracara", ship.primitives(file, numbers("raiders"), RAIDERS))
+    # Pieces take each other's place, so all of them have the same materials: a crumb of what one lacks lies inside of it.
+    some = list(RAIDERS)
+    for i, things in enumerate(ship.pieces(ROWS, ASIDE, 45)):
+        crumbs = [box((0, 0, 0), (0.05, 0.05, 0.05), k) for k in some]
+        file.mesh(f"wreck_caracara_{i}", primitives_of(file, things + crumbs, [], burnt_numbers(out), {k: RAIDERS[k] for k in some}, needs=some, limit=32))
     file.mesh("corvette_turret", ball().primitives(file, numbers("raiders"), RAIDERS))
     if preview:
         whole = list(file.nodes)

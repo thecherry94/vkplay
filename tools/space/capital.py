@@ -36,11 +36,47 @@ def stuff(armour, sheet, accent, second, coil=(1.0, 0.25, 0.05, 6.0)):
 
 class Ship:
     def __init__(self, seed):
-        self.things, self.marks, self.windows, self.chance = [], [], [], random.Random(seed)
+        self.things, self.marks, self.windows, self.cores, self.chance = [], [], [], [], random.Random(seed)
 
     def add(self, *things):
         for t in things:
             self.things.extend(t if isinstance(t, (list, tuple)) else [t])
+
+    # book-begin: big-pieces
+    def pieces(self, rows, aside, reach):
+        """What the ship breaks into: for each row along z two pieces, left and right, around their own middle (big_piece in world.h). Whatever is small enough stays whole; the core is torn."""
+        from shapes import copy
+        cuts = [-1e9, *((a + b) / 2 for a, b in zip(rows, rows[1:])), 1e9]
+        c = random.Random(77)
+        out = []
+        inner = [t for t in self.things if t not in self.core_things()]
+        where = []
+        for t in inner:
+            p = np.array([v.co for v in t.data.vertices])
+            where.append((p.mean(axis=0), np.ptp(p[:, 2])))
+        for i, z in enumerate(rows):
+            for side in (-1, 1):
+                mine = [copy(t) for t, (m, long) in zip(inner, where) if cuts[i] <= m[2] < cuts[i + 1] and (m[0] >= 0) == (side > 0) and long < reach]
+                for rings, stuff in self.cores:
+                    if abs(np.mean([p.x for p in rings[0]])) > 2 and np.mean([p.x for p in rings[0]]) * side < 0:
+                        continue
+                    some = [r for r in rings if cuts[i] - 6 <= r[0].z <= cuts[i + 1] + 6]
+                    if len(some) < 2:
+                        continue
+                    whole = abs(np.mean([p.x for p in rings[0]])) <= 2          # the one in the middle goes to both, torn along its length
+                    torn = []
+                    for k, r in enumerate(some):
+                        q = [Vector((max(p.x * side, 0.0) * side if whole else p.x, p.y, p.z)) for p in r]
+                        if k in (0, len(some) - 1):
+                            q = [p + Vector((c.uniform(-0.6, 0.6), c.uniform(-0.6, 0.6), c.uniform(-3.5, 3.5))) for p in q]
+                        torn.append(q)
+                    mine.append(loft(torn, stuff))
+                out.append([moved(t, Matrix.Translation((-aside * side, 0, -z))) for t in mine])
+        return out
+
+    def core_things(self):
+        return [t for t in self.things if t.get("core")]
+    # book-end: big-pieces
 
     def primitives(self, file, numbers, stuffs):
         out = primitives_of(file, self.things, [], numbers, stuffs, limit=32)
@@ -160,7 +196,10 @@ class Hull:
             c = sum(r, Vector()) / len(r)
             near = min((p - c).length for p in r)
             rings.append([c + (p - c) * max(0.25, 1 - (self.deep + less) / max(near, 0.01)) for p in r])
-        self.ship.add(loft(rings, stuff))
+        thing = loft(rings, stuff)
+        thing["core"] = 1
+        self.ship.add(thing)
+        self.ship.cores.append((rings, stuff))
 
     def plate(self, k, z0, z1, b0, b1, stuff=ARMOUR, out=0.0, gap=0.09, cut=0.10):
         """One plate on side k. out: how far it stands above the outline."""

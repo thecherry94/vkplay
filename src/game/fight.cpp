@@ -1,5 +1,6 @@
 #include "game/fight.h"
 
+#include "game/pilots/captain.h"
 #include "game/pilots/gunner.h"
 #include "game/sim/ways.h"
 
@@ -212,7 +213,7 @@ void turns_are_given(Fight& fight)
 
     for (Pilot* p : free) {
         const Ship* me = world_find(fight.world, p->ship);
-        if (!me || !flies(me->kind)) continue;
+        if (!me || !flies(me->kind) || capital(me->kind)) continue;      // a captain decides for himself
         if (me->side == kTheirs) {
             // Raiders who have come for a freighter: two of them stay with it, and whoever else wants something from them has to come close.
             const Ship* prey = fight.prey ? world_find(fight.world, fight.prey) : nullptr;
@@ -289,6 +290,13 @@ void fight_joins(Fight& fight, uint32_t ship, float skill, uint32_t beside)
     if (const Ship* s = world_find(fight.world, ship)) pilot_for(fight, *s, skill).whom = beside;
 }
 
+uint32_t fight_capital(Fight& fight, ShipKind kind, uint8_t side, const glm::dvec3& place, const glm::dquat& facing, float skill)
+{
+    const uint32_t id = capital_add(fight.world, fight.tuning, kind, side, place, facing), end = fight.world.next_id;
+    for (uint32_t i = id; i < end; ++i) fight_joins(fight, i, skill, 0);
+    return id;
+}
+
 int fight_enemies(const Fight& fight) { return static_cast<int>(std::ranges::count_if(fight.world.ships, [](const Ship& s) { return s.side == kTheirs && flies(s.kind); })); }
 
 void fight_breathes(Fight& fight)
@@ -311,7 +319,7 @@ void fight_step(Fight& fight, const ShipInput& player, std::vector<Event>& event
     std::vector<Command> commands = {{fight.player, player}};
     for (Pilot& pilot : fight.pilots) {
         const Ship* ship = world_find(fight.world, pilot.ship);
-        const ShipInput input = ship && !flies(ship->kind) ? gunner_aims(pilot, fight.world, fight.grid, fight.tuning) : pilot_fly(pilot, fight.world, fight.grid, fight.tuning);
+        const ShipInput input = ship && capital(ship->kind) ? captain_steers(pilot, fight.world, fight.grid, fight.tuning) : ship && !flies(ship->kind) ? gunner_aims(pilot, fight.world, fight.grid, fight.tuning) : pilot_fly(pilot, fight.world, fight.grid, fight.tuning);
         if (pilot.ship == fight.player) commands[0].input = input;
         else commands.push_back({pilot.ship, input});
     }

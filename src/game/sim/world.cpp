@@ -39,13 +39,26 @@ Ship& world_add(World& world, const Tuning& tuning, ShipKind kind, uint8_t side,
     ship.side = side;
     ship.place = place;
     ship.facing = facing;
-    ship.armed = flies(kind) ? 0.0f : 1.0f;
+    ship.armed = flies(kind) && !capital(kind) ? 0.0f : 1.0f;
     ship.missiles = static_cast<uint32_t>(tuning.ships[static_cast<size_t>(kind)].missiles);
     ship.flares = static_cast<uint32_t>(tuning.ships[static_cast<size_t>(kind)].flares);
     return world.ships.emplace_back(ship);
 }
 
-glm::quat lean_of(const Ship& ship) { return !flies(ship.kind) ? glm::quat(1, 0, 0, 0) : glm::angleAxis(std::clamp(0.32f * ship.spin.y, -0.7f, 0.7f), glm::vec3(0, 0, 1)); }
+uint32_t capital_add(World& world, const Tuning& tuning, ShipKind kind, uint8_t side, const glm::dvec3& place, const glm::dquat& facing)
+{
+    const uint32_t id = world_add(world, tuning, kind, side, place, facing).id;
+    for (const HullMount& m : tuning.hulls.mounts[static_cast<size_t>(kind)]) {
+        // It looks ahead, or away from the deck if ahead is into it.
+        const glm::dvec3 out = facing * glm::dvec3(m.out), ahead = facing * glm::dvec3(0, 0, -1), nose = std::abs(glm::dot(ahead, out)) < 0.9 ? glm::normalize(ahead - out * glm::dot(ahead, out)) : out;
+        const glm::dvec3 right = glm::normalize(std::abs(glm::dot(nose, out)) < 0.9 ? glm::cross(nose, out) : facing * glm::dvec3(1, 0, 0));
+        Ship& turret = world_add(world, tuning, ShipKind::Mounted, side, place + facing * glm::dvec3(m.place), glm::normalize(glm::quat_cast(glm::dmat3(right, glm::cross(right, nose), -nose))));
+        turret.rides = id, turret.mount = m.place, turret.out = m.out, turret.shield = 0;
+    }
+    return id;
+}
+
+glm::quat lean_of(const Ship& ship) { return !flies(ship.kind) || capital(ship.kind) ? glm::quat(1, 0, 0, 0) : glm::angleAxis(std::clamp(0.32f * ship.spin.y, -0.7f, 0.7f), glm::vec3(0, 0, 1)); }
 glm::dquat stands(const Ship& ship) { return ship.facing * glm::dquat(lean_of(ship)); }
 
 const Ship* world_find(const World& world, uint32_t id)
@@ -65,6 +78,30 @@ void power_step(Ship& ship, uint8_t asks, std::vector<Event>& events)
     events.push_back({.what = Event::What::PowerShifts, .ship = ship.id, .from = ship.place, .at = ship.place, .strength = ship.power == before ? 0.0f : static_cast<float>(asks)});
 }
 
+// book-begin: rides
+// What is mounted on a ship goes and turns with it, and looks where it likes above its deck. Its up is always the deck's, so that its barrels lie side by side.
+void riders_step(World& world, std::span<const Before> before)
+{
+    for (Ship& ship : world.ships) {
+        if (!ship.rides) continue;
+        const auto on = std::ranges::find(world.ships, ship.rides, &Ship::id);
+        if (on == world.ships.end()) continue;                                  // lost_step takes it
+        const Before& was = before[static_cast<size_t>(on - world.ships.begin())];
+        const glm::dvec3 out = on->facing * glm::dvec3(ship.out);
+        glm::dvec3 nose = on->facing * (glm::inverse(was.facing) * nose_of(ship));
+        if (const double high = glm::dot(nose, out); high < kLowest) {
+            const glm::dvec3 flat = nose - out * high;
+            nose = glm::length(flat) > 1e-6 ? glm::normalize(flat) * std::sqrt(1 - kLowest * kLowest) + out * kLowest : on->facing * glm::dvec3(0, 0, -1);
+        }
+        const glm::dvec3 across = glm::cross(nose, out), right = glm::length(across) > 0.02 ? glm::normalize(across) : glm::normalize(ship.facing * glm::dvec3(1, 0, 0) - nose * glm::dot(nose, ship.facing * glm::dvec3(1, 0, 0)));
+        ship.facing = glm::normalize(glm::quat_cast(glm::dmat3(right, glm::cross(right, nose), -nose)));
+        const glm::dvec3 arm = on->facing * ship.mount;
+        ship.place = on->place + arm, ship.rest = {};
+        ship.speed = on->speed + glm::cross(on->facing * glm::dvec3(on->spin), arm);
+    }
+}
+// book-end: rides
+
 // book-begin: step
 void world_step(World& world, const RockGrid& rocks, const Tuning& tuning, std::span<const Command> commands, std::vector<Event>& events)
 {
@@ -73,7 +110,7 @@ void world_step(World& world, const RockGrid& rocks, const Tuning& tuning, std::
     before.reserve(world.ships.size()), inputs.reserve(world.ships.size());
     for (Ship& ship : world.ships) {
         const auto said = std::find_if(commands.begin(), commands.end(), [&](const Command& c) { return c.ship == ship.id; });
-        inputs.push_back(input_cleaned(said != commands.end() ? said->input : ShipInput{}));
+        inputs.push_back(input_cleaned(said != commands.end() && ship.dying <= 0 ? said->input : ShipInput{}));
         before.push_back({ship.place, ship.facing});
         const ShipNumbers& n = tuning.ships[static_cast<size_t>(ship.kind)];
         if (flies(ship.kind)) {
@@ -85,6 +122,7 @@ void world_step(World& world, const RockGrid& rocks, const Tuning& tuning, std::
         else if (!on_rails(ship.kind)) nose_step(ship, inputs.back(), n);
     }
     touch_step(world, before, rocks, tuning, events);
+    riders_step(world, before);
     weapons_step(world, before, inputs, rocks, tuning, events);
     lost_step(world, tuning, events);
     ++world.step;

@@ -163,6 +163,7 @@ private:
     bool desk_clicked_ = false;
     int dock_ = 0, desk_page_ = -1;
     int contact_ = 0;                   // for looking at it: 1 hails whoever is there, 2 scans him
+    int capital_ = 0;                   // 1: a corvette with two raiders comes for the player, 2: one without a pilot stands before him, to be looked at; 3: and it breaks up
     float raid_soon_ = 0;               // seconds until raiders fall upon a freighter, if one does not want to wait for them
     size_t tour_ = 0;                   // which corner of the way through the nest comes next
     glm::dquat last_facing_ = {1, 0, 0, 0};
@@ -252,6 +253,15 @@ void SpaceScene::begin()
         const Ship me = *world_find(fight_.world, fight_.player);
         const auto put = [&](ShipKind kind, const dvec3& at, double turned) { world_add(fight_.world, tuning_, kind, kTheirs, me.place + me.facing * at, me.facing * glm::angleAxis(glm::radians(turned), dvec3(0, 1, 0))); };
         put(ShipKind::Light, {17, 7, -22}, -35), put(ShipKind::Light, {4, 12, -58}, 150), put(ShipKind::Heavy, {-32, 9, -55}, 215);
+    } else if (capital_ > 0) {
+        const Ship me = *world_find(fight_.world, fight_.player);
+        const dvec3 at = me.place + me.facing * (capital_ == 1 ? dvec3(500, 160, -3200) : dvec3(-20, 6, -150));
+        const uint32_t it = capital_ == 1 ? fight_capital(fight_, ShipKind::Caracara, kTheirs, at, me.facing * glm::angleAxis(2.2, dvec3(0, 1, 0)), 0.5f) : capital_add(fight_.world, tuning_, ShipKind::Caracara, kTheirs, at, me.facing * glm::angleAxis(2.3, dvec3(0, 1, 0)));
+        if (capital_ == 3) world_find(fight_.world, it)->hull = 0;
+        for (int i = 0; capital_ == 1 && i < 2; ++i) {
+            const uint32_t id = world_add(fight_.world, tuning_, ShipKind::Light, kTheirs, at + dvec3(120 * (i ? 1 : -1), 60, 40), me.facing * glm::angleAxis(3.1, dvec3(0, 1, 0))).id;
+            fight_joins(fight_, id, 0.5f, it);
+        }
     } else if (visits > 0 && fight_.grid.station) {         // 5 before the mine's pit, 6 in it, 7 at its pier; 8 before the open side of the dock, 9 in the ribs of the cruiser, 10 behind the yard, 11 over its bow; 12 before the nest's throat, 13 in it, 14 in the hall, 15 at the shaft, 16 before the back door
         constexpr dvec3 kFrom[] = {{330, -230, 820}, {105, -60, 405}, {250, 640, 420}, {760, 330, 760}, {5, 6, 430}, {-900, 260, 520}, {70, 120, -560}, {520, 80, 2050}, {56, -85, 800}, {100, 40, 170}, {700, 410, 1040}, {-1560, 160, -520}, {10, 14, 40}, {90, 55, 60}, {-150, -30, -30}, {330, 640, 1100}};
         constexpr dvec3 kTo[] = {{0, 20, 260}, {-35, -135, 325}, {0, 520, 230}, {-40, -10, 60}, {0, -2, -40}, {-380, 0, 40}, {-20, 60, -120}, {0, -20, 0}, {-25, -62, 520}, {-60, -20, -80}, {190, 100, 300}, {-750, 100, -300}, {-28, -8, -90}, {330, 110, 150}, {-232, -76, -138}, {120, 420, 500}};
@@ -361,6 +371,7 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "dock") return dock_ = static_cast<int>(value), true;                 // 1: asks for a berth at Kestrel, 2: and is taken in
     if (name == "contact") return contact_ = static_cast<int>(value), true;
     if (name == "standing") return journey_.contact.standing[Owner::Watch] = std::clamp(static_cast<double>(value), -100.0, 100.0), true;       // of the Watch; at @N, since a round begins with less anger
+    if (name == "capital") return capital_ = static_cast<int>(value), true;
     if (name == "raid") return raid_soon_ = value, true;
     if (name == "ambush") return caught_ = std::clamp(value, 0.0f, 1.0f), journey_.caught = static_cast<double>(caught_), true;
     if (name == "visit") return visit_ = static_cast<int>(value), true;
@@ -417,7 +428,7 @@ void SpaceScene::choose_target(const Controls& controls, const Ship* me)
     // Those who fly come first, then what stands close by, and the dish from anywhere.
     for (const bool flying : {true, false})
         for (const Ship& s : fight_.world.ships)
-            if (s.side == kTheirs && flies(s.kind) == flying && (flying || s.id == target_ || glm::distance(s.place, me->place) < (s.kind == ShipKind::Turret ? 900 : 6000))) enemies.push_back(s.id);
+            if (s.side == kTheirs && flies(s.kind) == flying && (flying || s.id == target_ || glm::distance(s.place, me->place) < (s.kind == ShipKind::Turret ? 900 : s.kind == ShipKind::Mounted ? 2500 : 6000))) enemies.push_back(s.id);
     // Whoever only has his own business is looked at on purpose: with him before the nose.
     if (const Ship* now = world_find(fight_.world, target_); now && now->side == kNobodys && glm::distance(now->place, me->place) > 1.1 * kRealWithin) target_ = 0;
     if (controls.pressed.test('T')) {
@@ -1105,14 +1116,14 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     for (const Ship& s : fight_.world.ships) {
         if (s.id == fight_.player) continue;
         const bool ours = s.side == kOurs;
-        const char* const stands = s.kind == ShipKind::Turret ? "turret" : s.kind == ShipKind::Reactor ? "reactor" : s.kind == ShipKind::Dish ? "dish" : nullptr;
+        const char* const stands = s.kind == ShipKind::Turret ? "turret" : s.kind == ShipKind::Reactor ? "reactor" : s.kind == ShipKind::Dish ? "dish" : s.kind == ShipKind::Mounted ? "turret" : nullptr;
         f.enemies += s.side == kTheirs && !stands;
         if (s.side == kNobodys && s.id != target_) f.passers.push_back(local(s.place));
         if (s.side == kNobodys && s.id != target_) continue;                    // there are too many of them for marks
         const Ship* old = world_find(before_, s.id);
         const dvec3 at = old ? glm::mix(old->place, s.place, waits_ / kStep) : s.place;
         const auto metres = static_cast<float>(glm::distance(at, last_place_));
-        if (s.id != target_ && (s.kind == ShipKind::Reactor || s.kind == ShipKind::Dish || metres > (s.kind == ShipKind::Turret ? 900 : 8000))) continue;       // the first two have marks of their own
+        if (s.id != target_ && (s.kind == ShipKind::Reactor || s.kind == ShipKind::Dish || metres > (s.kind == ShipKind::Turret ? 900 : s.kind == ShipKind::Mounted ? 1500 : 8000))) continue;       // the first two have marks of their own
         f.others.push_back({.place = local(at), .metres = metres, .shield = s.shield, .hull = s.hull, .half_long = fight_.tuning.ships[static_cast<size_t>(s.kind)].length / 2, .ours = ours, .target = s.id == target_, .heavy = s.kind == ShipKind::Heavy, .armed = flies(s.kind) && s.armed > 0, .stands = stands});
         if (const Craft* c = s.side == kNobodys ? craft_of(journey_.traffic, s.id) : nullptr) {
             HudFacts::Other& o = f.others.back();
@@ -1200,7 +1211,7 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     if (target && target->side == kTheirs) {
         f.theirs = body_of(*target), f.theirs.chosen = part_;
         const bool watch = std::ranges::find(journey_.contact.hunters, target->id) != journey_.contact.hunters.end();
-        f.theirs.title = watch ? "Aster Watch" : target->kind == ShipKind::Heavy ? "Marabou" : "Skua", f.theirs.note = std::format("{}, {}", watch ? "patrol" : target->kind == ShipKind::Heavy ? "heavy raider" : "raider", how_far(glm::distance(target->place, me->place)));
+        f.theirs.title = watch ? "Aster Watch" : target->kind == ShipKind::Caracara ? "Caracara" : target->kind == ShipKind::Mounted ? "Turret" : target->kind == ShipKind::Heavy ? "Marabou" : "Skua", f.theirs.note = std::format("{}, {}", watch ? "patrol" : target->kind == ShipKind::Caracara ? "raider corvette" : target->kind == ShipKind::Mounted ? "on the corvette" : target->kind == ShipKind::Heavy ? "heavy raider" : "raider", how_far(glm::distance(target->place, me->place)));
     }
     Ship meant = target ? *target : Ship{};
     if (target && part_ >= 0) {

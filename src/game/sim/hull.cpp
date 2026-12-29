@@ -1,9 +1,11 @@
 #include "game/sim/hull.h"
 
 #include "base/platform.h"
+#include "game/sim/tuning.h"
 
 #include <algorithm>
 #include <cmath>
+#include <format>
 #include <locale>
 #include <sstream>
 
@@ -52,7 +54,7 @@ std::string hull_load(const std::filesystem::path& file, HullShape& out)
 std::string hulls_load(const std::filesystem::path& folder, Hulls& out)
 {
     Hulls all;
-    constexpr const char* kFiles[] = {"fighter.hull", "heavy.hull", "light.hull", "turret.hull", "reactor.hull", "dish.hull", "shuttle.hull", "courier.hull", "hauler.hull", "freighter.hull", "tanker.hull", "digger.hull", "liner.hull", "cutter.hull", "ferry.hull", "yacht.hull", "frigate.hull"};      // by ShipKind
+    constexpr const char* kFiles[] = {"fighter.hull", "heavy.hull", "light.hull", "turret.hull", "reactor.hull", "dish.hull", "shuttle.hull", "courier.hull", "hauler.hull", "freighter.hull", "tanker.hull", "digger.hull", "liner.hull", "cutter.hull", "ferry.hull", "yacht.hull", "frigate.hull", "caracara.hull", "mounted.hull"};      // by ShipKind
     for (size_t i = 0; i < all.of.size(); ++i) {
         auto shape = std::make_shared<HullShape>();
         if (const std::string wrong = hull_load(folder / kFiles[i], *shape); !wrong.empty()) return std::string(kFiles[i]) + ": " + wrong;
@@ -62,6 +64,34 @@ std::string hulls_load(const std::filesystem::path& folder, Hulls& out)
     std::vector<uint8_t> bytes;
     if (!read_file(folder / "parts.txt", bytes)) return "parts.txt: it cannot be read";
     if (const std::string wrong = parts_read({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, all.parts); !wrong.empty()) return "parts.txt, " + wrong;
+    if (!read_file(folder / "mounts.txt", bytes)) return "mounts.txt: it cannot be read";
+    if (const std::string wrong = mounts_read({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, all.mounts); !wrong.empty()) return "mounts.txt, " + wrong;
+    out = std::move(all);
+    return {};
+}
+
+std::string mounts_read(std::string_view text, std::array<std::vector<HullMount>, kPartShips>& out)
+{
+    std::array<std::vector<HullMount>, kPartShips> all;
+    std::istringstream lines{std::string(text)};
+    std::string line;
+    for (int number = 1; std::getline(lines, line); ++number) {
+        std::istringstream words(line.substr(0, line.find('#')));
+        words.imbue(std::locale::classic());
+        std::string ship, more;
+        if (!(words >> ship)) continue;
+        const auto wrong = [&](const char* why) { return std::format("line {}: {}", number, why); };
+        HullMount m;
+        if (!(words >> m.place.x >> m.place.y >> m.place.z >> m.out.x >> m.out.y >> m.out.z) || words >> more) return wrong("a ship and six numbers");
+        size_t whose = 0;
+        while (whose < kPartShips && ship != ship_word(whose)) ++whose;
+        if (whose == kPartShips) return wrong("no ship has that name");
+        const float length = glm::length(m.out);
+        if (!(glm::length(m.place) < 5000) || !(length > 0.5f && length < 2)) return wrong("numbers that no mount has");
+        m.out /= length;
+        if (all[whose].size() == kMostMounts) return wrong("more turrets than a ship may have");
+        all[whose].push_back(m);
+    }
     out = std::move(all);
     return {};
 }

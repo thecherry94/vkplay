@@ -31,3 +31,12 @@ heavy weapon       3.2 -1.4 -8.5   1.4  45
 heavy generator    0    0.0  7.0   2.0  60
 heavy shields      0    0.2  1.0   1.7  45
 heavy sensors      0    0.2 -5.0   1.4  35
+
+# The raiders' corvette. Its turrets are ships of their own (mounts.txt); everything here lies so close below the plates that a shot gets there.
+caracara engine     9.2  0.2 60.0   5.6 260
+caracara engine    -9.2  0.2 60.0   5.6 260
+caracara shields    8.6  4.6 24.0   2.8 170
+caracara shields   -8.6  4.6 24.0   2.8 170
+caracara generator  0   -4.2 47.0   3.4 260
+caracara air        0   15.6 26.0   3.2 140
+caracara sensors    0   20.4 29.0   1.8  70

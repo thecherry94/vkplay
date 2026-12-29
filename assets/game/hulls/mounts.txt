@@ -1,0 +1,8 @@
+# Where turrets sit on large ships, a line for each: whose, its place in metres (x to the right, y up, -z ahead), and which way is away from the deck there. At most 32 for a ship.
+# The same places as MOUNTS in tools/space/corvettes.py, which builds the sockets.
+caracara    0   11.1    4.0    0  1 0
+caracara    0    9.9   46.0    0  1 0
+caracara    0   -8.9   -2.0    0 -1 0
+caracara    0   -9.2   40.0    0 -1 0
+caracara   25.2  0.6   14.0    1  0 0
+caracara  -25.2  0.6   14.0   -1  0 0

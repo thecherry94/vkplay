@@ -30,6 +30,9 @@ dvec3 square_to(const dvec3& d, double turn)
     return a * std::cos(angle) + b * std::sin(angle);
 }
 
+// How much farther away than from a fighter one has to stay from somebody: a corvette begins long before its middle.
+double bulk_of(const Ship& ship, const Tuning& tuning) { return capital(ship.kind) ? static_cast<double>(ship_reach(ship, tuning)) : 0; }
+
 // ---- Rocks ----------------------------------------------------------------------------------
 
 // How far it is in that direction until a rock comes too close. All in 32 bits: `length` itself comes back if none does, and a longer number
@@ -198,7 +201,7 @@ ShipInput pilot_fly(Pilot& p, const World& world, const RockGrid& rocks, const T
         const bool beaten = p.has_shot && me.unhurt < 0.2f && me.shield < 0.25f && me.hull > 0.35f && chance_share(p.chance) < 0.01;
         if (distance > static_cast<double>(numbers.reach)) p.until = std::max(p.until, now + 0.7 * static_cast<double>(numbers.run));      // it begins when he is there
         if (!p.has_shot) p.until = std::max(p.until, now + 2);                                    // and is not over before he has shot
-        if (now >= p.until || distance < static_cast<double>(tuning.pilot.close) + std::max(closing, 0.0) * 0.45 || beaten) breaks_off(p, world, me, rocks, tuning);
+        if (now >= p.until || distance < static_cast<double>(tuning.pilot.close) + bulk_of(*target, tuning) + std::max(closing, 0.0) * (capital(target->kind) ? 0.9 : 0.45) || beaten) breaks_off(p, world, me, rocks, tuning);
     }
     if (p.aim == Aim::BreakOff && now >= p.until) p.aim = Aim::Position, p.until = now + chance_in(p.chance, 0, 1.5);
 
@@ -213,7 +216,7 @@ ShipInput pilot_fly(Pilot& p, const World& world, const RockGrid& rocks, const T
         wanted = direction(lead_place(me, *target, tuning.gun.speed) - me.place, nose);
         // Not faster than needed to stay behind somebody, or he is past him at once.
         const double its_speed = glm::dot(target->speed, off / std::max(distance, 1.0));
-        speed = std::clamp(its_speed + (distance - 250) * 0.6, 0.4 * n.speed, static_cast<double>(n.speed));
+        speed = std::clamp(its_speed + (distance - 250 - bulk_of(*target, tuning)) * 0.6, 0.4 * n.speed, static_cast<double>(n.speed));
         hurries = distance > 0.9 * numbers.reach, way_to_go = distance;
     } else if (p.aim == Aim::Dodge) {
         wanted = p.refuge, speed = n.speed, hurries = true;
@@ -301,7 +304,7 @@ ShipInput pilot_fly(Pilot& p, const World& world, const RockGrid& rocks, const T
         const dvec3 off = me.place - other.place, passing = me.speed - other.speed;
         const double t = std::clamp(-glm::dot(off, passing) / std::max(glm::dot(passing, passing), 1.0), 0.0, 1.0);
         const dvec3 then = off + passing * t;
-        if (glm::length(then) < static_cast<double>(n.length) + 14) push += direction(then, square_to(ahead, 0.25));
+        if (!other.rides && glm::length(then) < static_cast<double>(n.length) + 14 + bulk_of(other, tuning)) push += direction(then, square_to(ahead, 0.25));
     }
     if (push != dvec3(0)) {
         const dvec3 own = glm::inverse(me.facing) * direction(push, nose);

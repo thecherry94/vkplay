@@ -36,9 +36,15 @@ constexpr float kAimCone = 24;          // degrees
 // Light: a little slower than a fighter, and weaker. Most enemies are of this kind.
 // The last three stand where they are: a turret, a reactor and a dish are ships that cannot fly, so that everything that finds, aims at and hits ships does so with them.
 // Behind them come those who only have their own business (life/life.h, in the order of Trade): somebody else says where they are in each step, and they can be hit, touched and lost.
-enum class ShipKind : uint8_t { Fighter, Heavy, Light, Turret, Reactor, Dish, Shuttle, Courier, Hauler, Freighter, Tanker, Digger, Liner, Cutter, Ferry, Yacht, Frigate };
-constexpr bool flies(ShipKind kind) { return kind < ShipKind::Turret; }
-constexpr bool on_rails(ShipKind kind) { return kind >= ShipKind::Shuttle; }
+enum class ShipKind : uint8_t { Fighter, Heavy, Light, Turret, Reactor, Dish, Shuttle, Courier, Hauler, Freighter, Tanker, Digger, Liner, Cutter, Ferry, Yacht, Frigate, Caracara, Mounted };
+// Large ships that fight: corvettes, one day more. What shoots on them are turrets, ships of their own that ride on them (Ship::rides): each aims for itself, can be chosen, hit and lost.
+constexpr bool capital(ShipKind kind) { return kind == ShipKind::Caracara; }
+constexpr bool flies(ShipKind kind) { return kind < ShipKind::Turret || capital(kind); }
+constexpr bool on_rails(ShipKind kind) { return kind >= ShipKind::Shuttle && kind <= ShipKind::Frigate; }
+constexpr double kLowest = -0.10;       // a turret looks no deeper than that: the sine of the angle over the deck it stands on
+constexpr int kBigPieces = 8;            // a large ship breaks into as many, and each begins where it was in it: two beside each other, four rows from bow to stern. The same in tools/space/corvettes.py
+constexpr glm::dvec3 big_piece(int which) { constexpr double kRows[] = {-54, -18, 17, 52}; return {which % 2 ? 9.0 : -9.0, 0, kRows[which / 2]}; }
+constexpr float kDiesFor = 6;           // seconds in which a large ship breaks up
 
 constexpr std::array<float, kMostShipParts> whole_parts()
 {
@@ -76,6 +82,10 @@ struct Ship {
     uint32_t missiles = 0, flares = 0;  // how many are left
     float unhurt = 0;                   // seconds since something has hit it
     uint32_t hurt_by = 0;               // who that was
+    uint32_t rides = 0;                 // the ship that it is mounted on, 0: none. It goes where that one goes, and is lost with it
+    glm::dvec3 mount = {};              // where on it, in that ship's own frame,
+    glm::vec3 out = {0, 1, 0};          // and which way is away from the deck there, of length 1
+    float dying = 0;                    // seconds until a large ship that has no hull left bursts; 0: it lives
     bool operator==(const Ship&) const = default;
 };
 
@@ -153,6 +163,8 @@ void world_step(World& world, const RockGrid& rocks, const Tuning& tuning, std::
 
 // Puts a ship into it, whole and with all its missiles, and gives it its number.
 Ship& world_add(World& world, const Tuning& tuning, ShipKind kind, uint8_t side, const glm::dvec3& place, const glm::dquat& facing = {1, 0, 0, 0});
+// A large ship with everything that is mounted on it (Hulls::mounts). Returns its number; the turrets have those that follow.
+uint32_t capital_add(World& world, const Tuning& tuning, ShipKind kind, uint8_t side, const glm::dvec3& place, const glm::dquat& facing);
 Ship* world_find(World& world, uint32_t id);              // nullptr: it is gone
 const Ship* world_find(const World& world, uint32_t id);
 

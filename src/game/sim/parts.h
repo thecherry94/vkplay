@@ -28,7 +28,7 @@ struct PartNumbers {
     bool operator==(const PartNumbers&) const = default;
 };
 using ShipParts = std::vector<PartNumbers>;
-constexpr size_t kMostShipParts = 64, kPartShips = 17;
+constexpr size_t kMostShipParts = 64, kPartShips = 19;
 
 // Lines of `ship part x y z radius points`. Says what is wrong, or nothing; then `out` is whole.
 std::string parts_read(std::string_view text, std::array<ShipParts, kPartShips>& out);

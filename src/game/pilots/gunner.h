@@ -4,6 +4,7 @@
 #include "game/pilots/pilot.h"
 
 constexpr double kGunnerSees = 750;         // metres
+constexpr double kMountedSees = 1500;       // on a large ship
 constexpr double kGunnerNotices = 1.1;      // seconds that he has to see somebody before he fires
 constexpr double kBurst = 0.9, kBetweenBursts = 1.9;        // seconds
 

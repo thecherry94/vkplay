@@ -104,7 +104,7 @@ void mounts()
     World w;
     for (int k = 0; k < kShipKinds; ++k) {
         const Ship& s = world_add(w, g_tuning, static_cast<ShipKind>(k), 1, {});
-        CHECK(s.armed == (flies(s.kind) ? 0.0f : 1.0f), "kind %d begins with %.1f", k, static_cast<double>(s.armed));
+        CHECK(s.armed == (flies(s.kind) && !capital(s.kind) ? 0.0f : 1.0f), "kind %d begins with %.1f", k, static_cast<double>(s.armed));
     }
 }
 

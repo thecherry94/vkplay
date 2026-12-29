@@ -17,12 +17,15 @@ ShipInput gunner_aims(Pilot& p, const World& world, const RockGrid& rocks, const
     if (now >= p.way_until) {                               // he looks around eight times a second
         p.way_until = now + 0.125;
         const Ship* seen = nullptr;
-        double least = kGunnerSees;
+        const Ship* on = world_find(world, me->rides);
+        const glm::dvec3 out = on ? on->facing * glm::dvec3(me->out) : glm::dvec3(0);
+        double least = on ? kMountedSees : kGunnerSees;
         for (const Ship& s : world.ships) {
             if (s.side == me->side || !flies(s.kind)) continue;
             const glm::dvec3 off = s.place - me->place;
             const double away = glm::length(off);
             if (away >= least || away < 1) continue;
+            if (on && glm::dot(off, out) < kLowest * away) continue;            // behind the ship that he sits on
             // From a little way before the wall it stands on, or it would only ever see that.
             const double from = std::min(6.0, 0.5 * away);
             if (ray_to_rock(rocks, me->place + off / away * from, off / away, static_cast<float>(away - from)) >= static_cast<float>(away - from)) seen = &s, least = away;

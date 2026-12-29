@@ -391,3 +391,39 @@ fight.attackers 2            # how many may attack the player at the same time
 # A pointer close to an enemy is drawn onto him, the gun's to where he will be. Degrees from the eye; the picture is 60 high.
 hand.helps_all 3             # so close: it hits, if the weapon can
 hand.helps_none 6.5          # from there on no help; both 0: none at all
+
+# Corvettes: slow, and their shield takes what three fighters do in half a minute. What shoots on them are their turrets (mounted), each of which can be lost.
+caracara.length 150
+caracara.speed 58
+caracara.boost 58
+caracara.burst 0
+caracara.full_after 9
+caracara.sideways 8
+caracara.grip 9
+caracara.turning 7
+caracara.rolling 6
+caracara.mass 80
+caracara.shield 2400
+caracara.hull 4200
+caracara.shield_back 0.008
+caracara.laser 0
+caracara.gun 0
+caracara.missiles 0
+caracara.flares 0
+mounted.length 17
+mounted.speed 0
+mounted.boost 0
+mounted.burst 0
+mounted.full_after 1
+mounted.sideways 0
+mounted.grip 1
+mounted.turning 60
+mounted.rolling 1
+mounted.mass 1000
+mounted.shield 26
+mounted.hull 110
+mounted.shield_back 0
+mounted.laser 0
+mounted.gun 4.2
+mounted.missiles 0
+mounted.flares 0

@@ -34,10 +34,19 @@ struct HullShape {
     float reach = 0;                     // metres from the middle to the farthest point of any ball; without balls, to the farthest corner
 };
 
+struct HullMount {
+    glm::vec3 place = {}, out = {0, 1, 0};
+    bool operator==(const HullMount&) const = default;
+};
+constexpr size_t kMostMounts = 32;
+// Lines of `ship x y z  x y z`: the place, and which way is out. Says what is wrong, or nothing; then `out` is whole.
+std::string mounts_read(std::string_view text, std::array<std::vector<HullMount>, kPartShips>& out);
+
 // One for each kind of ship. The same ones as long as nobody loads others.
 struct Hulls {
-    std::array<std::shared_ptr<const HullShape>, 17> of;
+    std::array<std::shared_ptr<const HullShape>, kPartShips> of;
     std::array<ShipParts, kPartShips> parts;             // what lies in them: parts.txt in the same folder
+    std::array<std::vector<HullMount>, kPartShips> mounts;       // where turrets sit on them: mounts.txt
     bool operator==(const Hulls&) const = default;
 };
 

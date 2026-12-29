@@ -53,6 +53,9 @@ Fight fight_begin(uint64_t seed, const Tuning& tuning, bool player_is_a_pilot, g
 Fight fight_in_peace(uint64_t seed, const Tuning& tuning, bool player_is_a_pilot, const glm::dvec3& place, const glm::dquat& facing);
 void fight_joins(Fight& fight, uint32_t ship, float skill, uint32_t beside);
 
+// A large ship with its captain, and somebody at each of its turrets. Returns its number.
+uint32_t fight_capital(Fight& fight, ShipKind kind, uint8_t side, const glm::dvec3& place, const glm::dquat& facing, float skill);
+
 // One step. It also goes on after somebody has won, with whoever is left. `events` are added to.
 // Enemies that fly: turrets, a reactor or a dish may be left, and the fight is over all the same.
 int fight_enemies(const Fight& fight);

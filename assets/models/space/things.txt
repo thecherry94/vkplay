@@ -13,3 +13,4 @@ place nest.gltf 0 0 0 without=nest,nest_lit,nest_dark
 place outposts.gltf 0 0 0 without=wren,dipper,plover,siskin,rook,heron
 place craft.gltf 0 0 0
 place cockpit.gltf 0 0 0
+place corvettes.gltf 0 0 0
