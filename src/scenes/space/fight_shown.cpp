@@ -18,7 +18,7 @@ using glm::vec3;
 namespace {
 
 constexpr uint32_t kMostShips = 48, kMostWreckage = 200, kMostMissiles = 64, kMostRocks = 5000;
-constexpr uint32_t kMostLamps = 40, kBoats = 6;
+constexpr uint32_t kMostLamps = 56, kBoats = 6;
 constexpr double kDustAround = 90;              // metres: half the side of the cube of dust that goes along with the eye
 
 // Light of our side and of the others.
@@ -116,7 +116,9 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = 40, .meshes = {"hauler"}},
             {.kind = Kind::Rests, .count = 4, .meshes = {"shipyard"}},
             {.kind = Kind::Moves, .count = 2 * kTugs, .meshes = {"tug"}},
-            {.kind = Kind::Moves, .count = 2 * kTugs, .meshes = {"panel"}}};
+            {.kind = Kind::Moves, .count = 2 * kTugs, .meshes = {"panel"}},
+            {.kind = Kind::Rests, .count = 4, .meshes = {"nest"}},
+            {.kind = Kind::Moves, .count = 24, .meshes = {"skua", "marabou"}}};
 }
 
 glm::mat4 station_matrix(const Station& s, const dvec3& origin, const glm::dvec2& turned)
@@ -134,7 +136,8 @@ void FightShown::goes(Stage& stage)
     for (const Handle h : catchers_) stage.remove(kCatchersRun, h, true);
     for (const Handle h : chunks_) stage.remove(kChunksRun, h, true);
     for (const Handle h : panels_) stage.remove(kPanelsRun, h, true);
-    panels_.clear(), rocks_.clear(), boats_.clear(), miners_.clear(), catchers_.clear(), chunks_.clear(), station_ = {};
+    for (const Handle h : parked_) if (h) stage.remove(kParkedRun, h, true);
+    parked_.clear(), panels_.clear(), rocks_.clear(), boats_.clear(), miners_.clear(), catchers_.clear(), chunks_.clear(), station_ = {};
 }
 
 void FightShown::comes(Stage& stage, const RockGrid& things, const dvec3& origin)
@@ -147,7 +150,7 @@ void FightShown::comes(Stage& stage, const RockGrid& things, const dvec3& origin
     if (!things.station) return;
     // What stands at a place, and what flies there.
     const std::string& file = things.station->file;
-    station_run_ = file == "mine" ? kMineRun : file == "shipyard" ? kYardRun : kStationRun, boats_run_ = file == "mine" ? kHaulersRun : file == "shipyard" ? kTugsRun : kBoatsRun;
+    station_run_ = file == "mine" ? kMineRun : file == "shipyard" ? kYardRun : file == "nest" ? kNestRun : kStationRun, boats_run_ = file == "mine" ? kHaulersRun : file == "shipyard" ? kTugsRun : kBoatsRun;
     station_ = stage.spawn(station_run_, stage.mesh(file == "kestrel" ? "station" : file), station_matrix(*things.station, origin, {1, 0}), true);
 }
 
@@ -256,7 +259,7 @@ void FightShown::happened(Stage& stage, Sounds& sounds, const std::vector<Event>
             if (e.strength > 0.02f) sound_play(sounds, "hull", own ? SoundPlace{.own = true} : here(e.at), own ? 0.8f : 0.4f, 0.85f + 0.3f * static_cast<float>(chance_share(chance_)));
             break;
         case What::HitRock:
-            if (v.station && v.station->file != "mine" && station_distance(*v.station, e.at) < 1) {      // metal: no dust, more sparks
+            if (v.station && v.station->file != "mine" && v.station->file != "nest" && station_distance(*v.station, e.at) < 1) {      // metal: no dust, more sparks
                 if (chance_share(chance_) < 0.5) sparks(stage, e.at, dvec3(e.normal) * 15.0, {16, 11, 5}, 5, 30, v);
             } else if (chance_share(chance_) < 0.35) {
                 effect_add(fx, {.look = Look::Smoke, .place = at + vec3(e.normal), .speed = 7.0f * e.normal + 3.0f * any_way(), .light = {0.30f, 0.26f, 0.22f}, .size = 1.2f, .grows = 5, .life = 1.1f, .hides = 0.6f});
@@ -409,7 +412,8 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     const vec3 eye = vec3(v.eye - v.origin);
     hurt = std::max(0.0f, hurt - 2.2f * dt);
     std::vector<FreeLamp> wanted;
-    if (v.station && station_ && v.station->file == "shipyard") yard_lives(stage, v, station_matrix(*v.station, v.origin, {1, 0}), wanted);
+    if (v.station && station_ && v.station->file == "nest") nest_lives(stage, v, station_matrix(*v.station, v.origin, {1, 0}), wanted);
+    else if (v.station && station_ && v.station->file == "shipyard") yard_lives(stage, v, station_matrix(*v.station, v.origin, {1, 0}), wanted);
     else if (v.station && station_ && v.station->file == "mine") mine_lives(stage, v, station_matrix(*v.station, v.origin, {1, 0}), wanted);
     else if (v.station && station_) {
         // `now` is the world after a step, in which the station stood as at its beginning.

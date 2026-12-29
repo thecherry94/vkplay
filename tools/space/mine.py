@@ -11,40 +11,15 @@ import sys
 import numpy as np
 
 from girders import *           # noqa: F401,F403
+from stone import PICTURES, STONES, layers
 
 seed(77)
 R, PIT, STEP = 430.0, math.radians(43), 24.0                # metres of the rock, how wide the pit opens, how high a terrace is
 X, Y, Z = np.eye(3)
-materials.update({
-    "rock": {"extras": {"stone": 1}, "normalTexture": {"index": 7}, "occlusionTexture": {"index": 8}, "pbrMetallicRoughness": {"baseColorFactor": [0.120, 0.110, 0.101, 1], "metallicFactor": 0, "roughnessFactor": 1, "baseColorTexture": {"index": 9}, "metallicRoughnessTexture": {"index": 8}}},
-    "fresh rock": {"extras": {"stone": 1}, "normalTexture": {"index": 7}, "occlusionTexture": {"index": 8}, "pbrMetallicRoughness": {"baseColorFactor": [0.135, 0.104, 0.082, 1], "metallicFactor": 0, "roughnessFactor": 1, "baseColorTexture": {"index": 9}, "metallicRoughnessTexture": {"index": 8}}},
-    "ore": {"extras": {"stone": 1}, "normalTexture": {"index": 7}, "occlusionTexture": {"index": 8}, "pbrMetallicRoughness": {"baseColorFactor": [0.125, 0.205, 0.215, 1], "metallicFactor": 0.6, "roughnessFactor": 0.45, "baseColorTexture": {"index": 9}, "metallicRoughnessTexture": {"index": 8}}},
-    "rust": {"pbrMetallicRoughness": {**hull, "baseColorFactor": [0.55, 0.27, 0.13, 1], "roughnessFactor": 1.0}, **more},
-    "machine": {"pbrMetallicRoughness": {**hull, "baseColorFactor": [0.92, 0.52, 0.08, 1], "roughnessFactor": 0.95}, **more},
-    "molten": shine([1, 0.30, 0.05], 30), "light sodium": shine([1, 0.52, 0.16], 30)})
+materials.update(STONES)
 
 
 # ---- The rock -----------------------------------------------------------------------------------------
-def lattice_noise(p, many):
-    """Smooth, between -1 and 1; `many`: another number, another noise."""
-    def value(c):
-        h = (c[..., 0] * 0x9E3779B1 ^ c[..., 1] * 0x85EBCA77 ^ c[..., 2] * 0xC2B2AE3D ^ many * 0x27D4EB2F) & 0xFFFFFFFF
-        h = ((h ^ h >> 15) * 0x2C1B3C6D) & 0xFFFFFFFF
-        return ((h ^ h >> 13) & 0xFFFFFF) / 0x800000 - 1.0
-    low = np.floor(p).astype(np.int64)
-    f = p - low
-    f = f * f * (3 - 2 * f)
-    out = 0
-    for k in range(8):
-        o = np.array([k & 1, k >> 1 & 1, k >> 2])
-        out = out + value(low + o) * np.prod(np.where(o, f, 1 - f), axis=-1)
-    return out
-
-
-def layers(p, count, many):
-    return sum(lattice_noise(p * 2.03 ** i + 7.7 * i, many + i) * 0.5 ** i for i in range(count))
-
-
 craters = []                                                # directions, how wide (as an angle), how deep in metres
 for size in [0.42, 0.33, 0.27, 0.24, 0.20, 0.18] + list(rng.uniform(0.05, 0.15, 34)):
     craters.append((unit(rng.normal(size=3) * [1, 1, 1] - [0, 0, 0.35]), size, R * size * rng.uniform(0.16, 0.26)))
@@ -500,5 +475,4 @@ for a in range(6):
     box("light white", o * 12.1 - 12 * Z, np.cross(Z, o), o, Z, (0.9, 0.3, 0.5))
 
 own = "station/textures/"
-write(sys.argv[1], "mine", {"mine": mine, "hauler": hauler, "miner": miner, "catcher": taken()}, [own + n for n in ("plate_color.jpg", "plate_normal.png", "plate_orm.jpg", "hull_color.jpg", "hull_normal.png", "hull_orm.jpg", "hull_light.png")] +
-      [f"textures/{n}" for n in ("rock_nor_gl.jpg", "rock_arm.jpg", "rock_diff.jpg")], "mine ", small=True)
+write(sys.argv[1], "mine", {"mine": mine, "hauler": hauler, "miner": miner, "catcher": taken()}, [own + n for n in ("plate_color.jpg", "plate_normal.png", "plate_orm.jpg", "hull_color.jpg", "hull_normal.png", "hull_orm.jpg", "hull_light.png")] + PICTURES, "mine ", small=True)

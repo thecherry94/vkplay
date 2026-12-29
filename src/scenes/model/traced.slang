@@ -129,9 +129,10 @@ Hit find_visible(ViewRays view, float3 ray)
 
 // book-begin: stone
 // Bare rock without a picture of its own. A rock may be two hundred metres wide or two, and no picture that is wrapped around it would be fine enough on the one and calm enough on the other. So one
-// photograph is laid on from three sides, each as far as the surface looks that way, in metres and not in shares of the rock: once with a repetition of a few metres, once of some forty. It turns
+// photograph is laid on from three sides, each as far as the surface looks that way, in metres and not in shares of the rock: once with a repetition of a few metres, once of some forty, once of three hundred. It turns
 // with the rock, and each rock has another piece of it.
-static const float STONE_FINE = 7.3, STONE_WIDE = 41.0;     // metres
+// From far away an eye sees at once that something repeats. So the one of forty metres is gone before forty of its repetitions stand side by side in the picture, and the largest one has taken over.
+static const float STONE_FINE = 7.3, STONE_WIDE = 41.0, STONE_VAST = 307.0;     // metres
 void stone_on(StoredInstance* object, uint number, Material m, inout Seen p, inout Texels t)
 {
     const float4 r0 = object.world[0], r1 = object.world[1], r2 = object.world[2];
@@ -148,30 +149,34 @@ void stone_on(StoredInstance* object, uint number, Material m, inout Seen p, ino
 
     float3 bump = 0, colour = 0;
     float2 rough = 0;                                   // occlusion, roughness
-    float wide_light = 0;
+    float wide_light = 0, vast_light = 0;
+    const float metres = max(length(p.at_x), length(p.at_y)), wide_shows = 1 - smoothstep(0.10, 0.45, metres), fine_shows = 1 - smoothstep(0.12, 0.55, metres);     // of a pixel
     const uint pictures_of[3] = {m.textures.x, m.textures.z, m.textures.y};
     [loop]
-    for (uint i = 0; i < 18; ++i) {                     // two scales, three sides, three pictures
+    for (uint i = 0; i < 27; ++i) {                     // three scales, three sides, three pictures
         const uint side = (i / 3) % 3, what = i % 3;
-        const bool wide = i >= 9;
-        if (share[side] < 0.02) continue;
-        const float per = 1 / (wide ? STONE_WIDE : STONE_FINE), much = share[side];
+        const bool wide = i >= 9, vast = i >= 18;
+        if (share[side] < 0.02 || (vast && what == 1 && size < 40)) continue;
+        const float per = 1 / (vast ? STONE_VAST : wide ? STONE_WIDE : STONE_FINE), much = share[side];
         const float2 uv = side == 0 ? at.zy : side == 1 ? at.xz : at.xy, dx = side == 0 ? x.zy : side == 1 ? x.xz : x.xy, dy = side == 0 ? y.zy : side == 1 ? y.xz : y.xy;
         const float4 read = pictures[NonUniformResourceIndex(pictures_of[what])].SampleGrad(uv * per, dx * per * finer, dy * per * finer);
         if (what == 0) {
-            if (wide) wide_light += much * dot(read.rgb, 1.0 / 3);
+            if (vast) vast_light += much * dot(read.rgb, 1.0 / 3);
+            else if (wide) wide_light += much * dot(read.rgb, 1.0 / 3);
             else colour += much * read.rgb;
         } else if (what == 1) {
             const float3 b = normal_from_map(read.xy);
-            const float2 tilt = b.xy / max(b.z, 0.2) * (wide ? 1.5 : 1.0) * much;
+            const float2 tilt = b.xy / max(b.z, 0.2) * (vast ? 1.3 : wide ? 1.5 * wide_shows : 1.0) * much;
             bump += side == 0 ? float3(0, tilt.y, tilt.x) : side == 1 ? float3(tilt.x, 0, tilt.y) : float3(tilt.x, tilt.y, 0);
-        } else rough += much * read.rg * (wide ? 0.4 : 0.6);
+        } else rough += much * read.rg * (vast ? 0.4 * (1 - wide_shows) : wide ? 0.4 * wide_shows : 0.6);
     }
     n = normalize(n + bump);
     p.normal = mul(n, back);                            // transposed: into the world again
     // The photograph gives light and dark, the material its colour; a little of the photograph's own stays.
-    const float light = dot(colour, 1.0 / 3), mean = 0.135;
-    t.base = float4(lerp(float3(light), colour, 0.45) / mean * clamp(wide_light / mean, 0.45, 1.9), 1);
+    const float mean = 0.135;
+    colour = lerp(float3(0.233, 0.146, 0.084), colour, fine_shows);          // the mean of rock_diff.jpg
+    const float light = dot(colour, 1.0 / 3);
+    t.base = float4(lerp(float3(light), colour, 0.45) / mean * clamp(lerp(1, wide_light / mean, wide_shows), 0.45, 1.9) * clamp(lerp(1, vast_light / mean, 0.7), 0.6, 1.6), 1);
     t.metal_rough = float4(1, lerp(0.72, 1, rough.y), 0, 1);
     t.occlusion = float4(rough.x);
     t.normal = float4(0.5, 0.5, 1, 1);

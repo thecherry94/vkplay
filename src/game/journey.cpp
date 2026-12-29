@@ -70,6 +70,32 @@ RockGrid place_things(const System& system, size_t place, uint64_t seed)
         if (p.shape) grid.station = station_at(p.place, p.looks, p.shape, p.file);
         return grid;
     }
+    if (p.file == "nest") {                           // in the belt: rocks of all sizes, as thick as they lie anywhere, but none before a mouth
+        const Station s = station_at(p.place, p.looks, p.shape, p.file);
+        uint64_t luck = seed * 53 + place;
+        for (int tries = 0; rocks.size() < 1500 && tries < 30000; ++tries) {
+            Rock rock;
+            rock.size = static_cast<float>(4 / (1 - 0.98 * chance_share(luck)));
+            const glm::dvec3 off = chance_ball(luck) * glm::dvec3(9000, 2600, 9000);
+            const double size = static_cast<double>(rock.size);
+            rock.shape = static_cast<uint32_t>(chance_next(luck) >> 32);
+            const glm::dvec3 any = chance_ball(luck);
+            rock.turned = glm::normalize(glm::quat(static_cast<float>(chance_share(luck)) + 0.01f, glm::vec3(any)));
+            if (glm::length(off) < 1250 + size) continue;
+            const glm::dvec3 own = glm::transpose(s.stands) * off;
+            if (std::ranges::any_of(kNestMouths, [&](const NestMouth& m) {
+                    const glm::dvec3 from = own - m.at;
+                    const double along = glm::dot(from, glm::normalize(m.out));
+                    return along > 0 && along < 3500 && glm::length(from - along * glm::normalize(m.out)) < 150 + size;
+                })) continue;
+            rock.place = p.place + off;
+            if (std::ranges::any_of(rocks, [&](const Rock& o) { return glm::distance(o.place, rock.place) < static_cast<double>(o.size + rock.size) + kRockGap; })) continue;
+            rocks.push_back(rock);
+        }
+        RockGrid grid(std::move(rocks));
+        grid.station = s;
+        return grid;
+    }
     // Rubble that somebody has dug out: a flat swarm around the place, with room in its middle.
     uint64_t chance = seed * 31 + place;
     for (int tries = 0; rocks.size() < 900 && tries < 20000; ++tries) {
@@ -93,7 +119,7 @@ Journey journey_begin(uint64_t seed, const System& system, const Tuning& tuning,
 {
     Journey j;
     j.system = system;
-    j.fixed = system.places.size(), j.last_station = at, j.chance = seed * 0x9E3779B97F4A7C15ull + 11;
+    j.fixed = system.places.size(), j.last_station = system.places[at].raiders ? 0 : at, j.chance = seed * 0x9E3779B97F4A7C15ull + 11;
     const Place& p = system.places[at];
     // Outside, a little above, and looking at it.
     const glm::dvec3 out = p.shape ? p.looks : glm::normalize(kStationLooks), from = p.place + out * 3200.0 + glm::dvec3(0, 350, 0);
@@ -110,7 +136,7 @@ void journey_at(Journey& j, std::optional<size_t> place, RockGrid things)
 {
     if (j.here && *j.here >= j.fixed && place != j.here) j.system.places[*j.here].gone = true;      // nobody comes back to that
     j.here = place;
-    if (place && j.system.places[*place].held) j.last_station = *place;
+    if (place && j.system.places[*place].held && !j.system.places[*place].raiders) j.last_station = *place;
     j.fight.grid = std::move(things);
 }
 
@@ -227,12 +253,13 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     fight_step(j.fight, tumble_step(j.ambush.tumble, *me, input), events);
     if (j.said == AmbushSays::Nothing) j.said = ambush_in_fight(j, events);
     if (j.said == AmbushSays::Nothing) j.said = signs_step(j, events);
+    if (j.said == AmbushSays::Nothing) j.said = nest_step(j, events);
     for (size_t i = so_far; i < events.size(); ++i)
         if (events[i].ship == j.fight.player && (events[i].what == Event::What::HitShield || events[i].what == Event::What::HitHull)) drive_hit(j.drive);
     me = world_find(world, j.fight.player);
     for (Ship& ship : world.ships) {
         keeps_off_the_ground(ship, j.system);
-        const bool beside = std::ranges::any_of(j.system.places, [&](const Place& p) { return p.held && glm::distance(p.place, ship.place) < kRepairsWithin; });
+        const bool beside = std::ranges::any_of(j.system.places, [&](const Place& p) { return p.held && !p.raiders && glm::distance(p.place, ship.place) < kRepairsWithin; });
         if (ship.side != kOurs || !beside || ship.unhurt < 5) continue;
         const ShipNumbers& n = j.fight.tuning.ships[static_cast<size_t>(ship.kind)];
         mend(ship, kRepairs, 1);

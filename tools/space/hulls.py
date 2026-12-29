@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from wrecks import read
 
 SHIPS = {"fighter": ("fighter", 0.4), "light": ("skua", 0.4), "heavy": ("marabou", 0.8)}     # by the kind that tuning.txt knows: whose shape, metres of a cell
-PLACES = {"mine": ("mine.gltf", 8.0, 0.0), "shipyard": ("shipyard.gltf", 5.0, 1.0)}                       # by `file=` in system.txt: metres of a cell, and by how many metres it is thicker than what one sees, or a ship would slip through a thin beam between two cells. Lattices count as solid: no ship fits between their beams. No balls: nobody asks what a place touches
+PLACES = {"mine": ("mine.gltf", 8.0, 0.0), "shipyard": ("shipyard.gltf", 5.0, 1.0), "nest": ("nest.gltf", 9.0, 0.5)}                       # by `file=` in system.txt: metres of a cell, and by how many metres it is thicker than what one sees, or a ship would slip through a thin beam between two cells. Lattices count as solid: no ship fits between their beams. No balls: nobody asks what a place touches
 FINER, AROUND, MOST_BALLS = 3, 12, 32                       # small cells in a large one while we measure; large cells around the ship: beyond them distances are only guessed, and shield and `width` together are 3.7 m; balls
 
 

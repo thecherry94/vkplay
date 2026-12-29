@@ -107,6 +107,7 @@ private:
     bool bot_ = false, first_person_ = false, show_hud_ = true, fresh_ = true, has_sound_ = false, paused_ = false, again_ = false;
     float loud_ = 0.8f, bursts_ = 0;
     int seed_ = 1, visit_ = 0;
+    size_t tour_ = 0;                   // which corner of the way through the nest comes next
     glm::dquat last_facing_ = {1, 0, 0, 0};
     dvec3 last_place_ = {};             // of the ship; when it is gone the camera stays
 };
@@ -146,7 +147,7 @@ void SpaceScene::begin()
     const uint64_t seed = static_cast<uint64_t>(seed_) + 7919 * rounds_++;
     if (coming_.valid()) coming_.wait();
     coming_ = {};
-    const size_t visits = visit_ > 7 ? 2 : visit_ > 4 ? 1 : 0;      // which place, if one wants to look at one: 1 the mine, 2 the shipyard
+    const size_t visits = visit_ > 11 ? 3 : visit_ > 7 ? 2 : visit_ > 4 ? 1 : 0;      // which place, if one wants to look at one: 1 the mine, 2 the shipyard, 3 the nest
     if (arena_ || (visit_ > 0 && visits == 0)) {         // three waves in the field beside the station
         const System system = journey_.system;
         journey_.drive = {}, journey_.wingman = 0, journey_.here = 0;
@@ -157,7 +158,7 @@ void SpaceScene::begin()
         if (journey_.fixed > 0) journey_.system.places.resize(journey_.fixed);
         Journey fresh = journey_begin(seed, journey_.system, tuning_, false, at);
         journey_.fight = std::move(fresh.fight), journey_.drive = {}, journey_.wingman = fresh.wingman, journey_.here = {};
-        journey_.fixed = fresh.fixed, journey_.signs.clear(), journey_.ambush = {}, journey_.ride = {}, journey_.chance = fresh.chance, journey_.last_station = at, journey_.caught = static_cast<double>(caught_);
+        journey_.fixed = fresh.fixed, journey_.signs.clear(), journey_.ambush = {}, journey_.ride = {}, journey_.nest = {}, tour_ = 0, journey_.chance = fresh.chance, journey_.last_station = fresh.last_station, journey_.caught = static_cast<double>(caught_);
         journey_.drive.goal = at == 0 ? 1 : 0;
         journey_at(journey_, at, place_things(journey_.system, at, seed));
     }
@@ -167,11 +168,11 @@ void SpaceScene::begin()
         const Ship me = *world_find(fight_.world, fight_.player);
         const auto put = [&](ShipKind kind, const dvec3& at, double turned) { world_add(fight_.world, tuning_, kind, kTheirs, me.place + me.facing * at, me.facing * glm::angleAxis(glm::radians(turned), dvec3(0, 1, 0))); };
         put(ShipKind::Light, {17, 7, -22}, -35), put(ShipKind::Light, {4, 12, -58}, 150), put(ShipKind::Heavy, {-32, 9, -55}, 215);
-    } else if (visits > 0 && fight_.grid.station) {         // 5 before the mine's pit, 6 in it, 7 at its pier; 8 before the open side of the dock, 9 in the ribs of the cruiser, 10 behind the yard, 11 over its bow
-        constexpr dvec3 kFrom[] = {{330, -230, 820}, {105, -60, 405}, {250, 640, 420}, {760, 330, 760}, {5, 6, 430}, {-900, 260, 520}, {70, 120, -560}};
-        constexpr dvec3 kTo[] = {{0, 20, 260}, {-35, -135, 325}, {0, 520, 230}, {-40, -10, 60}, {0, -2, -40}, {-380, 0, 40}, {-20, 60, -120}};
+    } else if (visits > 0 && fight_.grid.station) {         // 5 before the mine's pit, 6 in it, 7 at its pier; 8 before the open side of the dock, 9 in the ribs of the cruiser, 10 behind the yard, 11 over its bow; 12 before the nest's throat, 13 in it, 14 in the hall, 15 at the shaft, 16 before the back door
+        constexpr dvec3 kFrom[] = {{330, -230, 820}, {105, -60, 405}, {250, 640, 420}, {760, 330, 760}, {5, 6, 430}, {-900, 260, 520}, {70, 120, -560}, {420, 60, 1650}, {45, -68, 640}, {75, 30, 125}, {560, 330, 830}, {-1250, 130, -420}};
+        constexpr dvec3 kTo[] = {{0, 20, 260}, {-35, -135, 325}, {0, 520, 230}, {-40, -10, 60}, {0, -2, -40}, {-380, 0, 40}, {-20, 60, -120}, {0, -20, 0}, {-20, -50, 420}, {-75, -32, -75}, {150, 80, 240}, {-600, 80, -240}};
         const Station& s = *fight_.grid.station;
-        const auto which = static_cast<size_t>(std::min(visit_, 11) - 5);
+        const auto which = static_cast<size_t>(std::min(visit_, 16) - 5);
         Ship& ship = *world_find(fight_.world, fight_.player);
         ship.place = s.place + s.stands * kFrom[which], ship.speed = dvec3(0);
         ship.facing = glm::quatLookAt(glm::normalize(s.stands * (kTo[which] - kFrom[which])), s.stands[1]);
@@ -336,6 +337,19 @@ bool SpaceScene::autopilot(ShipInput& input)
         input.thrust.z = 1, input.boost = glm::length(way) > 1500 && -to.z > 0.97;
         return false;
     }
+    if (approach_how_ == 5 && fight_.grid.station && fight_.grid.station->file == "nest") {         // 5: through the raiders' caves: in by the throat, through the hall, and out to the sun
+        constexpr dvec3 kWay[] = {{62, -72, 1100}, {60, -71, 700}, {27, -62, 565}, {-22, -46, 415}, {12, -28, 270}, {70, 0, 130}, {105, 30, 70}, {120, 55, 160}, {154, 80, 244}, {288, 149, 455}, {411, 213, 650}, {900, 470, 1420}, {2600, 1400, 4000}};
+        const Station& s = *fight_.grid.station;
+        const dvec3 at = glm::transpose(s.stands) * (me->place - s.place);
+        while (tour_ + 1 < std::size(kWay) && glm::distance(at, kWay[tour_]) < (tour_ == 0 ? 260 : 38)) ++tour_;
+        const dvec3 to = glm::inverse(me->facing) * glm::normalize(s.stands * (kWay[tour_] - at));
+        input = {};
+        input.turn = {static_cast<float>(std::clamp(to.y * 2.5, -0.7, 0.7)), static_cast<float>(std::clamp(-to.x * 2.5, -0.7, 0.7)), 0};
+        if (to.z > 0) input.turn.y = to.x > 0 ? -0.7f : 0.7f;
+        const float wants = tour_ == 0 || tour_ > 10 ? 1.0f : tour_ > 4 && tour_ < 8 ? 0.22f : 0.38f;
+        input.thrust.z = me->throttle < wants - 0.02f ? 1.0f : me->throttle > wants + 0.02f ? -1.0f : 0.0f, input.boost = tour_ == 0 && glm::distance(at, kWay[0]) > 1200;
+        return false;
+    }
     if (approach_how_ == 3) {                                   // 3: to the first signal
         const auto far = std::ranges::find(journey_.signs, Sign::State::Far, &Sign::state), there = std::ranges::find(journey_.signs, Sign::State::There, &Sign::state);
         if (there != journey_.signs.end()) {
@@ -386,6 +400,9 @@ void SpaceScene::ambush_says(const FightView& view)
         case AmbushSays::Salvaged: say("missiles, flares and plates for the hull"), says_for_ = 4, sound_play(sounds_, "shield_back", {.own = true}, 0.8f); break;
         case AmbushSays::Thanks: say("\"Thank you. I owe you one.\""), says_for_ = 4, sound_play(sounds_, "signal", {.own = true}, 0.5f, 1.2f); break;
         case AmbushSays::TooLate: say("too late"); break;
+        case AmbushSays::NestSees: say("they have seen you"), sound_play(sounds_, "hunted", {.own = true}, 0.55f); break;
+        case AmbushSays::NestMore: say("more of them"), sound_play(sounds_, "hunted", {.own = true}, 0.4f); break;
+        case AmbushSays::NestEmpty: say("the nest is empty: their stores are in the hall"), says_for_ = 6; break;
         case AmbushSays::LaneTakes: sound_play(sounds_, "drive_goes", {.own = true}, 0.8f), pull_sound_ = sound_loop(sounds_, "lane", {.own = true}, 0.1f), camera_.shakes = 0.25f; break;
         case AmbushSays::LaneEnds: say(journey_.system.places[journey_.main_goal].name.c_str()), quiet(), sound_play(sounds_, "drive_out", {.own = true}, 0.45f), camera_.shakes = 0.2f; break;
         case AmbushSays::LaneLeft: say("left the lane"), quiet(), sound_play(sounds_, "drive_out", {.own = true}, 0.8f), camera_.shakes = 0.8f; break;
@@ -429,7 +446,7 @@ void SpaceScene::goals_seen(HudFacts& f) const
         const dvec3 off = p.place - camera_.place;
         const double metres = glm::length(off);
         const bool chosen = d.goal == i;
-        f.goals.push_back({.name = p.name, .what = i < journey_.fixed ? std::format("{} at {}", p.file == "kestrel" ? "station" : p.file, journey_.system.bodies[p.body].name) : metres > kSignKnown ? "nobody knows" : sign->kind == Sign::Kind::Wreck ? "wreck" : "distress call", .towards = vec3(off / metres), .metres = metres, .seconds = metres > 2 * kLetsGo ? static_cast<float>(f.fast ? std::log(metres / kLetsGo) / kShare : drive_time(metres)) : 0.0f, .chosen = chosen, .in_the_way = chosen && in_the_way(journey_.system, camera_.place, p.place, 1.02).has_value(),
+        f.goals.push_back({.name = p.name, .what = i < journey_.fixed ? p.raiders ? std::string("raiders' nest") : std::format("{} at {}", p.file == "kestrel" ? "station" : p.file, journey_.system.bodies[p.body].name) : metres > kSignKnown ? "nobody knows" : sign->kind == Sign::Kind::Wreck ? "wreck" : "distress call", .towards = vec3(off / metres), .metres = metres, .seconds = metres > 2 * kLetsGo ? static_cast<float>(f.fast ? std::log(metres / kLetsGo) / kShare : drive_time(metres)) : 0.0f, .chosen = chosen, .in_the_way = chosen && in_the_way(journey_.system, camera_.place, p.place, 1.02).has_value(),
                            .signal = i >= journey_.fixed, .looked_at = at == i, .take = i >= journey_.fixed && sign->state == Sign::State::There && sign->kind == Sign::Kind::Wreck});
     }
 }
@@ -516,7 +533,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     else if (me) chase_step(camera_, last_place_, last_facing_, boosts, first_person_, passed, &fight_.grid);
 
     const FightView shows = {.before = before_, .now = fight_.world, .station = fight_.grid.station ? &*fight_.grid.station : nullptr, .part = part, .origin = origin_, .player = fight_.player, .first_person = first_person_, .dt = passed, .shot_lasts = fight_.tuning.gun.left, .eye = camera_.place, .hulls = fight_.tuning.hulls,
-                             .fast = rides ? static_cast<float>(glm::smoothstep(0.6, 4.0, std::min(journey_.ride.since, kLaneTakes - journey_.ride.since))) : fast ? static_cast<float>(std::min(1.0, journey_.drive.on_for / 2)) : 0.0f, .loads = journey_.drive.state == Drive::State::Loads ? static_cast<float>(journey_.drive.loaded / kDriveLoads) : 0.0f, .ambush = &journey_.ambush, .signs = &journey_.signs, .places = &journey_.system.places, .system = arena_ ? nullptr : &journey_.system, .ride = &journey_.ride};
+                             .fast = rides ? static_cast<float>(glm::smoothstep(0.6, 4.0, std::min(journey_.ride.since, kLaneTakes - journey_.ride.since))) : fast ? static_cast<float>(std::min(1.0, journey_.drive.on_for / 2)) : 0.0f, .loads = journey_.drive.state == Drive::State::Loads ? static_cast<float>(journey_.drive.loaded / kDriveLoads) : 0.0f, .ambush = &journey_.ambush, .signs = &journey_.signs, .places = &journey_.system.places, .system = arena_ ? nullptr : &journey_.system, .ride = &journey_.ride, .nest = &journey_.nest};
     ambush_says(shows);
     if (stepped) shown_.happened(*stage_, sounds_, events, shows);
     shown_.show(*stage_, sounds_, shows);
@@ -592,5 +609,5 @@ std::unique_ptr<Scene> make_space_scene() { return std::make_unique<SpaceScene>(
 std::string space_settings_help()
 {
     return "  bot            0 or 1: somebody else flies the player's ship\n  seed           which rocks and whose luck\n  first_person   0 or 1: from the nose\n  hud            0 or 1\n  again          1: another round begins, with other rocks\n  bursts         seconds from one explosion before the ship to the next; 0: none\n"
-           "  arena          1: three waves of enemies beside the station; 0: under way in the system\n  begin_at       beside which place of system.txt one begins, 0: the first\n  ambush         0 to 1: on how many trips raiders come; 1: on each\n  approach       1: somebody else flies to the next place, with the fast drive; 2: and does nothing when raiders pull at him; 3: to the first signal on the way; 4: through the lanes, round and round\n  signs          0: as they come; 1 only wrecks, 2 only calls for help, 3 only traps\n  visit          1 to 4: the arena, but before the bay, at the ring, in the bay, or before three raiders without pilots; 5 to 7: at the mine, before its pit, in it, at its pier; 8 to 11: at the shipyard, before its dock, in the ribs of the cruiser, behind it, over the bow\n  loud           0 to 1; 0 from the start: no sound at all\n  and all of the scene 'model'\n";
+           "  arena          1: three waves of enemies beside the station; 0: under way in the system\n  begin_at       beside which place of system.txt one begins, 0: the first\n  ambush         0 to 1: on how many trips raiders come; 1: on each, 0: never, and the nest sleeps\n  approach       1: somebody else flies to the next place, with the fast drive; 2: and does nothing when raiders pull at him; 3: to the first signal on the way; 4: through the lanes, round and round; 5, with begin_at=3: through the raiders' caves\n  signs          0: as they come; 1 only wrecks, 2 only calls for help, 3 only traps\n  visit          1 to 4: the arena, but before the bay, at the ring, in the bay, or before three raiders without pilots; 5 to 7: at the mine, before its pit, in it, at its pier; 8 to 11: at the shipyard, before its dock, in the ribs of the cruiser, behind it, over the bow; 12 to 16: at the raiders' nest, before its throat, in it, in the hall, at the shaft, before the back door\n  loud           0 to 1; 0 from the start: no sound at all\n  and all of the scene 'model'\n";
 }

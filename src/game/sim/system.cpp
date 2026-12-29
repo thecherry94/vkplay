@@ -75,7 +75,7 @@ std::string line_read(std::string_view line, System& s)
     b.name = name, b.ground = sun ? Body::Ground::Sun : Body::Ground::Rock;
     std::string file;
     size_t of = 0;
-    bool has_of = sun, has_at = sun;
+    bool has_of = sun, has_at = sun, raiders = false;
     for (std::string_view one = word(line); !one.empty(); one = word(line)) {
         const size_t is = one.find('=');
         if (is == std::string_view::npos) return std::format("'{}' says nothing", one);
@@ -87,6 +87,7 @@ std::string line_read(std::string_view line, System& s)
             of = static_cast<size_t>(found - s.bodies.begin()), has_of = true;
         } else if (what == "at" && !sun) good = three(value, kFarthest, b.place), has_at = true;
         else if (what == "file" && place) good = plain(value), file = value;
+        else if (what == "raiders" && place) good = value == "1", raiders = true;
         else if (what == "looks" && place) good = three(value, 1, looks) && glm::length(looks) > 0.1 && std::abs(looks.y) < 0.99 * glm::length(looks);
         else if (what == "radius" && !place) good = number(value, 1, 1e7, b.radius);
         else if (what == "seed" && !place) good = number(value, 0, 1000, b.seed);
@@ -107,7 +108,7 @@ std::string line_read(std::string_view line, System& s)
     if (place) {
         if (file.empty()) return "a place needs file=";
         if (const Near near = nearest_ground(s, b.place); near.above < kLowestPlace) return std::format("it is {:.0f} km above {}, and nothing is lower than {:.0f}", near.above / 1000, s.bodies[near.body].name, kLowestPlace / 1000);
-        s.places.push_back({b.name, file, of, b.place, glm::normalize(looks)});
+        s.places.push_back({.name = b.name, .file = file, .body = of, .place = b.place, .looks = glm::normalize(looks), .raiders = raiders});
         return {};
     }
     if (!(b.radius > 0)) return "it needs radius=";

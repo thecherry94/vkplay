@@ -371,6 +371,7 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME space_station_is_what_is_written COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/space/station.py ${CMAKE_SOURCE_DIR}/assets/models/space/station --check)
     add_test(NAME space_mine_is_what_is_written COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/space/mine.py ${CMAKE_SOURCE_DIR}/assets/models/space --check)
     add_test(NAME space_shipyard_is_what_is_written COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/space/shipyard.py ${CMAKE_SOURCE_DIR}/assets/models/space --check)
+    add_test(NAME space_nest_is_what_is_written COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/space/nest.py ${CMAKE_SOURCE_DIR}/assets/models/space --check)
     add_test(NAME space_gate_is_what_is_written COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/space/gate.py ${CMAKE_SOURCE_DIR}/assets/models/space --check)
     # Their wreckage is torn out of these very ships: whoever changes one runs tools/space/wrecks.py as well.
     add_test(NAME space_wrecks_are_what_is_written COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/space/wrecks.py ${CMAKE_SOURCE_DIR}/assets/models/space --check)

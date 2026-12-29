@@ -3,7 +3,9 @@
 #include "game/sim/system.h"
 #include "scenes/space/fight_shown.h"
 #include "scenes/space/hud.h"
+#include "game/nest.h"
 #include "scenes/space/mine_shown.h"
+#include "scenes/space/nest_shown.h"
 #include "scenes/space/yard_shown.h"
 #include "scenes/space/steering.h"
 
@@ -188,6 +190,40 @@ void yard()
     expect(tug_at(0).carries < 0.05f && tug_at(0.12f).carries == 1 && tug_at(0.6f).carries == 0, "they fetch, and come back with nothing");
 }
 
+// The nest: every cave is open from end to end for a ship, lamps hang before walls and not in them, decks are under those who stand there, and stores can be reached.
+void nest()
+{
+    System system;
+    expect(system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", system).empty() && system.places[3].shape && system.places[3].raiders, "the nest's shape");
+    if (!system.places[3].shape) return;
+    const Station plain = station_at({}, {0, 0, 1}, system.places[3].shape);
+    const auto away = [&](const glm::vec3& p) { return static_cast<float>(station_distance(plain, p)); };
+    for (const glm::vec3& p : kNestThroat) expect(away(p) > -3 && away(p) < 11, "a lamp before the wall, or in a crease of it");
+    for (const glm::vec3& p : kNestGlows) expect(away(p) > 10, "a cave with crystals");
+    for (const Parked& p : kNestParks) expect(away(p.at) > 0.5f && away(p.at - glm::vec3(0, 3, 0)) < 4.5f && away(p.at + glm::vec3(0, 12, 0)) > 10, "a deck, and room above it");
+    expect(away(glm::vec3(kNestStores)) < kNestTakes && away(glm::vec3(100, -40, 60)) > 10, "room before the stores");
+    for (const NestMouth& m : kNestMouths) {
+        expect(away(glm::vec3(m.at)) > 14, "a mouth");
+        expect(ray_to_station(plain, m.at, glm::normalize(m.out), 3000, 12) >= 3000, "a way out");
+    }
+    // The sun reaches the hall, and in the bow of the freighter one would see it.
+    expect(ray_to_station(plain, glm::dvec3(kNestSun) * 120.0, glm::normalize(glm::dvec3(kNestSun)), 3000, 5) >= 3000, "the shaft is open to the sun");
+    // Somebody who flies by feeling: always where there is most room, but on towards the hall. From each mouth he gets there.
+    for (const NestMouth& m : kNestMouths) {
+        glm::dvec3 at = m.at;
+        double narrow = 1e9, went = 0;
+        const glm::dvec3 hall = {40, -20, 60};
+        glm::dvec3 way = -glm::normalize(m.out);
+        for (; went < 2500 && glm::distance(at, hall) > 110; went += 2) {
+            const glm::dvec3 room = station_normal(plain, at);
+            way = glm::normalize(way + 0.05 * glm::normalize(hall - at) + 0.25 * room * std::exp(-station_distance(plain, at) / 14));
+            at += 2.0 * way, narrow = std::min(narrow, station_distance(plain, at));
+        }
+        std::printf("a way in: %.0f m, %.1f m of room where it is narrowest\n", went, narrow);
+        expect(went < 2400 && narrow > 11, "a way into the hall");
+    }
+}
+
 void advice()
 {
     // From the start to the goal: whoever does what it says gets there.
@@ -320,6 +356,7 @@ int main()
     station();
     mine();
     yard();
+    nest();
     marks();
     advice();
     explosions();

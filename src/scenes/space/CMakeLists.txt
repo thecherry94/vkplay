@@ -1,5 +1,5 @@
 # The fight in space: the rules are src/game, the renderer is the scene "model" through its stage.h.
-target_sources(vkplay_scenes PRIVATE space_scene.cpp ambush_shown.cpp fight_shown.cpp hud.cpp lane_shown.cpp mine_shown.cpp signs_shown.cpp shield_spot.cpp steering.cpp yard_shown.cpp)
+target_sources(vkplay_scenes PRIVATE space_scene.cpp ambush_shown.cpp fight_shown.cpp hud.cpp lane_shown.cpp mine_shown.cpp nest_shown.cpp signs_shown.cpp shield_spot.cpp steering.cpp yard_shown.cpp)
 target_link_libraries(vkplay_scenes PUBLIC vkplay_game)
 
 add_executable(test_space test_space.cpp)
@@ -14,6 +14,10 @@ vkplay_run_test(space_gpu_rounds CODE 0 WITHOUT "could not come" ARGS --scene sp
 vkplay_run_test(space_gpu_mine CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set begin_at=1 --size 640x360 --set upscaler=1 --frames 60 --screenshot ${TEST_OUT}/space_mine.png)
 # The shipyard, seen from inside of what is built there.
 vkplay_run_test(space_gpu_yard CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set visit=9 --size 640x360 --set upscaler=1 --frames 60 --screenshot ${TEST_OUT}/space_yard.png)
+# In the raiders' hall, among their lamps.
+vkplay_run_test(space_gpu_nest CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set visit=14 --size 640x360 --set upscaler=1 --frames 60 --screenshot ${TEST_OUT}/space_nest.png)
+# Through its caves, in by the throat and out to the sun.
+vkplay_run_test(space_gpu_caves CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set begin_at=3 --set ambush=0 --set approach=5 --size 640x360 --set upscaler=1 --frames 2600 --screenshot ${TEST_OUT}/space_caves.png)
 # Raiders pull somebody out of fast flight who does nothing against it: the whole of it, from the start to the shots.
 vkplay_run_test(space_gpu_ambush CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set ambush=1 --set seed=2 --set approach=2 --size 640x360 --set upscaler=1 --frames 1900 --screenshot ${TEST_OUT}/space_ambush.png)
 # To a wreck beside the way.
@@ -27,4 +31,4 @@ endforeach()
 add_test(NAME space_gpu_same COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/space_one.png ${TEST_OUT}/space_two.png)
 set_tests_properties(space_gpu_one space_gpu_two PROPERTIES FIXTURES_SETUP space_twice)
 set_tests_properties(space_gpu_same PROPERTIES FIXTURES_REQUIRED space_twice)
-set_tests_properties(space_gpu_rounds space_gpu_mine space_gpu_yard space_gpu_ambush space_gpu_signal space_gpu_lane space_gpu_one space_gpu_two PROPERTIES TIMEOUT 300)
+set_tests_properties(space_gpu_rounds space_gpu_mine space_gpu_yard space_gpu_nest space_gpu_caves space_gpu_ambush space_gpu_signal space_gpu_lane space_gpu_one space_gpu_two PROPERTIES TIMEOUT 300)

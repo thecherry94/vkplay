@@ -14,6 +14,7 @@ moon   Embla    of=Goliath at=-810000,-32000,700000 radius=2400 ground=rock seed
 place  Kestrel  of=Aster   at=5417,2931,8669 file=kestrel
 place  Pellworm of=Pell    at=3091,850,-469 file=mine looks=0.80,0.10,0.45
 place  Morrow   of=Aster   at=-26000,-12000,46000 file=shipyard looks=0.90,-0.10,-0.35
+place  Shrike   of=Halden  at=-235000000,-70000000,-95000000 file=nest looks=0.5834,0,0.8122 raiders=1
 
 # Rings that take one from here to there in 25 seconds.
 lane   Kestrel Pellworm

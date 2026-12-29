@@ -29,6 +29,7 @@ struct Place {
     glm::dvec3 looks = {0, 0, 1};       // where its bay, its pit or whatever it has is open to, of length 1
     bool held = true;                   // the drive minds it: it slows down there and lets go. Not so what is only there for a while
     bool signal = false;                // a sign beside the way: the drive minds it only for whoever flies at it
+    bool raiders = false;               // it is theirs: nobody is mended there, and nobody begins there again (nest.h)
     bool gone = false;                  // it was there for a while
     std::shared_ptr<const HullShape> shape = nullptr;     // what is solid of it, if there is <file>.hull; system_load reads it
 };
@@ -46,6 +47,7 @@ constexpr double kLowestPlace = 1e6;    // metres above a ground
 //     sun    Halden  radius=696000
 //     planet Aster   of=Halden at=1000,0,-149600000 radius=6400 ground=seas air=1 ring=1
 //     place  Kestrel of=Aster at=8000,2000,-9000 file=kestrel looks=0.8,0.1,0.5
+//     place  Shrike  of=Halden at=1,2,3 file=nest raiders=1
 //     lane   Kestrel Mine
 // in kilometres, `at` counted from the middle of whatever it belongs to, and comments behind a #. Returns what is wrong and in which line, or nothing; `out` changes only if all is well.
 std::string system_read(std::string_view text, System& out);
