@@ -130,6 +130,7 @@ private:
     ChaseCamera camera_, seen_;     // behind the ship, or in its cockpit; and the same with a look around
     LookAround look_;
     CockpitState cockpit_;
+    bool keys_shown_ = false, is_new_ = false;      // the list of keys, by K; a pilot who has only just begun
     int power_said_ = 0;            // --set power: 1 to 4 press that key, 0 lets go
     float power_new_ = 0;           // seconds that the display still shows a change
     int power_to_ = 0;
@@ -208,7 +209,7 @@ bool SpaceScene::create(Gpu& gpu, const SceneInit& init)
         Saved read;
         std::string says;
         if (save_load(save_file_, read, says)) saved_ = std::move(read), log_info("goes on: {:.0f} credits, {}, from '{}'", saved_->credits, saved_->berth.empty() ? "out there" : "in a berth at " + saved_->berth, path_text(save_file_));
-        else log_info("a new pilot, who will be kept in '{}'", path_text(save_file_));
+        else is_new_ = true, log_info("a new pilot, who will be kept in '{}'", path_text(save_file_));
         if (!says.empty()) log_warn("{}", says);
     }
     has_sound_ = loud_ > 0 && sound_open(sounds_, init.assets / "sounds", init.interactive);
@@ -341,6 +342,7 @@ bool SpaceScene::set(std::string_view name, float value)
     const bool on = value != 0;
     if (name == "bot") return bot_ = on, true;
     if (name == "power") return power_said_ = static_cast<int>(std::clamp(value, 0.0f, 4.0f)), true;
+    if (name == "keys") return keys_shown_ = on, true;
     if (name == "burst") return burst_said_ = static_cast<int>(value), true;
     if (name == "weapons") return weapons_out_ = on, true;
     if (name == "seed") return seed_said_ = true, seed_ = static_cast<int>(std::clamp(value, 0.0f, 1e6f)), true;
@@ -843,6 +845,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     if (controls.pressed.test('V')) first_person_ = !first_person_, fresh_ = true;
     if (controls.pressed.test('P')) paused_ = !paused_;
     if (controls.pressed.test('J')) pressed_drive_ = true;
+    if (controls.pressed.test('K')) keys_shown_ = !keys_shown_;
     if (controls.pressed.test('F')) weapons_out_ = !weapons_out_;
     choose_part(controls.pressed.test('N'));
     if (hurts_ > 0 && world_find(fight_.world, fight_.player) && world_find(fight_.world, target_)) {
@@ -1093,6 +1096,7 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     f.outside = static_cast<float>(fight_.outside), f.outside_most = static_cast<float>(kTooLong);
     f.end = fight_.state == Fight::State::Won ? HudFacts::End::Won : fight_.state == Fight::State::Lost ? HudFacts::End::Lost : HudFacts::End::None;
     f.since_begin = since_begin_;
+    f.keys = keys_shown_ || (is_new_ && since_begin_ < 20), f.hints = keys_shown_ || (is_new_ && since_begin_ < 300);
     f.hurt = shown_.hurt;
     const Ship* target = world_find(fight_.world, target_);
     for (const Ship& s : fight_.world.ships) {
@@ -1214,6 +1218,6 @@ std::unique_ptr<Scene> make_space_scene() { return std::make_unique<SpaceScene>(
 
 std::string space_settings_help()
 {
-    return "  bot            0 or 1: somebody else flies the player's ship\n  fuel           0 to 1: how full his tank is; said later than at the start (fuel=0.3@20)\n  power          1 to 4 press that key: more for the engines, the weapons, the shield, or evenly; 0 lets go\n  burst          1 presses the key for a burst ahead, 2 to the right, 3 to the left; 0 lets go (burst=1@100 burst=0@110)\n  look, look_up  degrees to the left and up that the head is turned\n  hurts          1: parts of his ship and of the target are hurt, to look at\n  close          1 to 4: his ship from close by: the belly, the belly from ahead, an engine from ahead, an engine from behind; 0: not\n  trigger        1: the laser is held, 2: the gun\n  weapons        0 or 1: they are out, or in, as with F\n  seed           which rocks and whose luck\n  first_person   0 or 1: from the nose\n  hud            0 or 1\n  again          1: another round begins, with other rocks\n  reactor, dish  0: that of the raiders' nest bursts, from then on\n  bursts         seconds from one explosion before the ship to the next; 0: none\n"
+    return "  bot            0 or 1: somebody else flies the player's ship\n  fuel           0 to 1: how full his tank is; said later than at the start (fuel=0.3@20)\n  power          1 to 4 press that key: more for the engines, the weapons, the shield, or evenly; 0 lets go\n  keys           0 or 1: all keys are listed, as with K\n  burst          1 presses the key for a burst ahead, 2 to the right, 3 to the left; 0 lets go (burst=1@100 burst=0@110)\n  look, look_up  degrees to the left and up that the head is turned\n  hurts          1: parts of his ship and of the target are hurt, to look at\n  close          1 to 4: his ship from close by: the belly, the belly from ahead, an engine from ahead, an engine from behind; 0: not\n  trigger        1: the laser is held, 2: the gun\n  weapons        0 or 1: they are out, or in, as with F\n  seed           which rocks and whose luck\n  first_person   0 or 1: from the nose\n  hud            0 or 1\n  again          1: another round begins, with other rocks\n  reactor, dish  0: that of the raiders' nest bursts, from then on\n  bursts         seconds from one explosion before the ship to the next; 0: none\n"
            "  arena          1: three waves of enemies beside the station; 0: under way in the system\n  begin_at       beside which place of system.txt one begins, 0: the first\n  ambush         0 to 1: on how many trips raiders come; 1: on each, 0: never, and the nest sleeps\n  approach       1: somebody else flies to the next place, with the fast drive; 2: and does nothing when raiders pull at him; 3: to the first signal on the way; 4: through the lanes, round and round; 5, with begin_at=3: through the raiders' caves\n  signs          0: as they come; 1 only wrecks, 2 only calls for help, 3 only traps\n  visit          1 to 4: the arena, but before the bay, at the ring, in the bay, or before three raiders without pilots; 5 to 7: at the mine, before its pit, in it, at its pier; 8 to 11: at the shipyard, before its dock, in the ribs of the cruiser, behind it, over the bow; 12 to 21: at the raiders' nest, before its throat, in it, in the hall, at the shaft, before the back door; 17 at its bar, 18 before the trophies, 19 its reactor, 20 its dish, 21 a turret\n  loud           0 to 1; 0 from the start: no sound at all\n  and all of the scene 'model'\n";
 }

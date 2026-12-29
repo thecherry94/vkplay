@@ -52,6 +52,7 @@ struct Pen {
 
     // Marks lie below all glass, whatever is drawn first (two channels of the list, hud_draw).
     void above(bool glass) { list.ChannelsSetCurrent(glass ? 1 : 0); }
+    void shade(glm::vec2 from, glm::vec2 to);           // only dark enough that words can be read before a planet; it has no edge
     // Glass: from, to in pixels. The right upper corner and the left lower one are off.
     void panel(glm::vec2 from, glm::vec2 to, float share = 1, float cut = 0.030f, ImU32 edge = kCyan);
     void row(glm::vec2 from, glm::vec2 to, bool chosen, bool lit = false);

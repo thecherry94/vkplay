@@ -54,6 +54,12 @@ The figure: `vkplay --scene space --size 1280x720 --set upscaler=3 --set quality
 
 ## What went wrong
 
+**Large where it did not matter.** Philipp, after some days with it: "The UI is too obtrusive in places where it doesn't matter so much and too small or not highlighted enough where it really matters. Like the
+huge docking window". He was right. Whoever hailed a station lost a third of the picture to a window with a large face, the box with a station's name hung before that station, and three lines told him each
+time what he had long known. At the same time a shield with 15 of 100 left was a thin blue line at the lower edge. So everything was asked two questions: when is it read, and what happens if it is not? Talk
+became a line for each answer, and lies side by side once it has been read. Names stand beside things without a box. Hints are for new pilots, or for whoever presses K. Money goes when weapons come out.
+What decides a fight got the room: the distance of an enemy and what is left of him, numbers at shield and hull, and when one of them is low, that number in red below the crosshair, where the eyes are.
+
 **"Running short" at 57 percent.** The first descriptions said of every station that it was running short, because that is the reason for the job. The number stood in the same sentence and said otherwise.
 
 **A button that was too small for its words.** "Buy a drink, 10" was wider than the button. Whoever measures the words can make the button wider, but then drawing and pointing disagree about where the next one lies. The price moved to the sheet, where all prices are.

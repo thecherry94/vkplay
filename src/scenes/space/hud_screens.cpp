@@ -57,47 +57,57 @@ static void words(const HudFacts::Radio& r, Pen& pen, glm::vec2 at, const std::v
     }
 }
 
+// Small: it is read once, at the edge of what one looks at.
 void hud_radio(const HudFacts& f, Pen& pen)
 {
     const HudFacts::Radio& r = f.radio;
     if (r.fades <= 0 || !f.choices.empty()) return;
-    const float a = r.fades, wide = pen.unit(0.52f), pad = pen.unit(0.014f), half = pen.unit(0.038f), x = 2 * (half + pad);
-    const glm::vec2 at = {pen.unit(0.045f), pen.unit(0.120f)};
-    const std::vector<std::string> lines = pen.wrapped(r.words, 0.0255f, wide - x - pad);
-    const float high = std::max(2 * (half + pad), pen.unit(0.062f + 0.031f * static_cast<float>(lines.size())));
-    pen.panel(at, at + glm::vec2(wide, high), a, 0.022f, r.civil ? kCyan : kTheirs);
+    const float a = r.fades, wide = pen.unit(0.40f), pad = pen.unit(0.010f), half = pen.unit(0.024f), x = 2 * (half + pad);
+    const glm::vec2 at = {pen.unit(0.040f), pen.unit(0.110f)};
+    const std::vector<std::string> lines = pen.wrapped(r.words, 0.0225f, wide - x - pad);
+    const float high = std::max(2 * (half + pad), pen.unit(0.043f + 0.0265f * static_cast<float>(lines.size())));
+    pen.panel(at, at + glm::vec2(wide, high), 0.72f * a, 0.014f, r.civil ? kCyan : kTheirs);
     face(f, pen, at + half + pad, half, a);
-    pen.text(at + glm::vec2(x, pen.unit(0.026f)), 0.024f, faded(r.civil ? kCyan : kTheirs, a), r.who, 0, UiFace::Bold);
-    voice(r, pen, at + glm::vec2(wide - pen.unit(0.034f), pen.unit(0.026f)), a);
-    words(r, pen, at + glm::vec2(x, pen.unit(0.058f)), lines, 0.0255f, 0.031f, a);
+    pen.text(at + glm::vec2(x, pen.unit(0.019f)), 0.0200f, faded(r.civil ? kCyan : kTheirs, a), r.who, 0, UiFace::Bold);
+    voice(r, pen, at + glm::vec2(wide - pen.unit(0.020f), pen.unit(0.019f)), a);
+    words(r, pen, at + glm::vec2(x, pen.unit(0.044f)), lines, 0.0225f, 0.0265f, a);
 }
 // book-end: radio
 
 // book-begin: talk
 // Whom he talks to, what that one says, and what he can answer. It hangs above the bars of the own ship and grows upwards, so the answers are always at the same place for the eye.
+// What he says, and what one can answer: a line for each. Once the words have been read only the answers are left, and while one flies into a berth they lie side by side.
 void hud_talk(const HudFacts& f, Pen& pen)
 {
     if (f.choices.empty()) return;
-    constexpr float kStep = 0.052f, kLine = 0.036f, kHead = 0.128f;
     const HudFacts::Radio& r = f.radio;
-    const float wide = pen.unit(0.66f), pad = pen.unit(0.026f);
-    const std::vector<std::string> lines = r.words.empty() ? std::vector<std::string>{} : pen.wrapped(r.words, 0.030f, wide - 2 * pad);
-    const float said = 0.030f + kLine * static_cast<float>(std::max<size_t>(lines.size(), 2)), high = pen.unit(kHead + said + kStep * static_cast<float>(f.choices.size()) + 0.020f);
-    const glm::vec2 a = {pen.unit(0.045f), pen.size.y - pen.unit(0.125f) - high};
-    pen.panel(a, a + glm::vec2(wide, high));
-    const float half = pen.unit(0.046f), x = a.x + pad + 2 * half + pen.unit(0.020f), y = a.y + pen.unit(0.018f) + half;
-    face(f, pen, {a.x + pad + half, y}, half, 1);
-    pen.text({x, y - pen.unit(0.017f)}, 0.036f, kPlain, f.talk.who, 0, UiFace::Bold);
-    pen.text({x, y + pen.unit(0.020f)}, 0.0235f, kSoft, f.talk.note, 0);
-    if (f.talk.feels >= 0) pen.text({a.x + wide - pad, y + pen.unit(0.020f)}, 0.0245f, f.talk.feels == 2 ? kPale : feels_colour(f.talk.feels), kFeelsWords[f.talk.feels], 1);
-    voice(r, pen, {a.x + wide - pen.unit(0.040f), y - pen.unit(0.017f)}, r.fades);
-    pen.line({a.x, a.y + pen.unit(kHead)}, {a.x + wide, a.y + pen.unit(kHead)}, faded(kCyan, 0.25f));
-    words(r, pen, {a.x + pad, a.y + pen.unit(kHead + 0.033f)}, lines, 0.030f, kLine, 1);
+    const float pad = pen.unit(0.014f), left = pen.unit(0.040f), low = pen.size.y - pen.unit(0.130f);
+    constexpr float kHigh = 0.0225f, kStep = 0.0290f;
+    if (f.dock.on && r.fades <= 0) {                            // he has a berth and looks at it
+        float x = left + pad;
+        for (size_t i = 0; i < f.choices.size(); ++i) x += pen.unit(0.046f) + pen.width(f.choices[i], 0.0200f, UiFace::Medium);
+        pen.panel({left, low - pen.unit(0.036f)}, {x, low}, 0.55f, 0.010f);
+        x = left + pad;
+        for (size_t i = 0; i < f.choices.size(); ++i) {
+            x = pen.key({x, low - pen.unit(0.018f)}, std::format("{}", i + 1), 0.0170f) + pen.unit(0.007f);
+            pen.text({x, low - pen.unit(0.018f)}, 0.0200f, kSoft, f.choices[i], 0, UiFace::Medium), x += pen.width(f.choices[i], 0.0200f, UiFace::Medium) + pen.unit(0.018f);
+        }
+        return;
+    }
+    const float wide = pen.unit(0.430f);
+    const bool speaks = r.fades > 0 && !r.words.empty();
+    const std::vector<std::string> lines = speaks ? pen.wrapped(r.words, kHigh, wide - 2 * pad) : std::vector<std::string>{};
+    const float said = 0.0270f * static_cast<float>(lines.size()) + (speaks ? 0.008f : 0.0f), high = pen.unit(0.046f + said + kStep * static_cast<float>(f.choices.size()) + 0.010f);
+    const glm::vec2 a = {left, low - high};
+    pen.panel(a, a + glm::vec2(wide, high), 0.80f, 0.014f);
+    const float y = a.y + pen.unit(0.022f), name = pen.width(f.talk.who, 0.0250f, UiFace::Bold);
+    pen.text({a.x + pad, y}, 0.0250f, kPlain, f.talk.who, 0, UiFace::Bold);
+    if (f.talk.feels >= 0) pen.text({a.x + pad + name + pen.unit(0.014f), y}, 0.0195f, f.talk.feels == 2 ? kPale : feels_colour(f.talk.feels), kFeelsWords[f.talk.feels], 0);
+    voice(r, pen, {a.x + wide - pad, y}, r.fades);
+    words(r, pen, {a.x + pad, a.y + pen.unit(0.054f)}, lines, kHigh, 0.0270f, 1);
     for (size_t i = 0; i < f.choices.size(); ++i) {
-        const float top = a.y + pen.unit(kHead + said + kStep * static_cast<float>(i)), middle = top + pen.unit(0.5f * (kStep - 0.008f));
-        pen.row({a.x + pen.unit(0.022f), top}, {a.x + wide - pen.unit(0.022f), top + pen.unit(kStep - 0.008f)}, false, true);
-        const float end = pen.key({a.x + pen.unit(0.040f), middle}, std::format("{}", i + 1));
-        pen.text({end + pen.unit(0.012f), middle}, 0.0275f, kPlain, f.choices[i], 0, UiFace::Medium);
+        const float middle = a.y + pen.unit(0.046f + said + kStep * (static_cast<float>(i) + 0.5f)), end = pen.key({a.x + pad, middle}, std::format("{}", i + 1), 0.0175f);
+        pen.text({end + pen.unit(0.009f), middle}, kHigh, kPlain, f.choices[i], 0, UiFace::Medium);
     }
 }
 // book-end: talk

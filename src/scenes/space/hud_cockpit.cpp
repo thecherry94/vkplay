@@ -145,9 +145,11 @@ void left_screen(const HudFacts& f, Pen& outer)
     Pen& pen = s.pen;
     if (f.own_ship.outline) hud_body(f.own_ship, pen, s.at(0.01f, 0), s.at(0.62f, 1), HudFacts::BodyStyle::Bare);
     const float x = s.at(0.65f, 0).x, wide = s.at(0.30f, 0).x;
-    const ImU32 hull = f.hull < 0.34f ? kWarn : kGood;
-    number(pen, {x, pen.unit(0.10f)}, "SHIELD", std::format("{:.0f}", 100 * f.shield), f.shield < 0.05f ? kWarn : kOurs), pen.bar({x, pen.unit(0.29f)}, {wide, pen.unit(0.032f)}, f.shield, kOurs);
-    number(pen, {x, pen.unit(0.42f)}, "HULL", std::format("{:.0f}", 100 * f.hull), hull), pen.bar({x, pen.unit(0.61f)}, {wide, pen.unit(0.032f)}, f.hull, hull);
+    const bool bare = f.shield < 0.25f;
+    const ImU32 hull = f.hull < 0.34f ? kWarn : f.hull < 0.6f ? kAmber : kGood, shield = bare ? kWarn : kOurs;
+    if (bare || f.hull < 0.34f) pen.list.AddRectFilled({0, 0}, pen.at(s.size), faded(kWarn, 0.10f + 0.10f * std::sin(9 * f.since_begin)));
+    number(pen, {x, pen.unit(0.10f)}, "SHIELD", std::format("{:.0f}", 100 * f.shield), shield), pen.bar({x, pen.unit(0.29f)}, {wide, pen.unit(0.045f)}, f.shield, shield);
+    number(pen, {x, pen.unit(0.42f)}, "HULL", std::format("{:.0f}", 100 * f.hull), hull), pen.bar({x, pen.unit(0.61f)}, {wide, pen.unit(0.045f)}, f.hull, hull);
     pen.text({x, pen.unit(0.73f)}, 0.070f, f.missiles ? kPlain : kSoft, std::format("MSL  {}", f.missiles), 0), pen.text({x + wide, pen.unit(0.73f)}, 0.070f, f.flares ? kPlain : kSoft, std::format("FLR  {}", f.flares), 1);
     if (f.armed > 0 || f.arming) pen.text({x, pen.unit(0.86f)}, 0.078f, f.armed >= 1 ? kAmber : faded(kAmber, 0.55f), f.armed >= 1 ? "WEAPONS OUT" : "WEAPONS", 0, UiFace::Bold);
     else pen.text({x, pen.unit(0.86f)}, 0.070f, kDim, "WEAPONS IN", 0);
@@ -214,7 +216,7 @@ void side_screens(const HudFacts& f, Pen& outer)
 void warnings(const HudFacts& f, Pen& outer)
 {
     const bool blinks = std::fmod(f.since_begin, 0.7f) < 0.42f, bad = f.hull < 0.34f || f.air >= 0;
-    const struct { const char* name; bool on, red; } kLamps[2][4] = {{{"HULL", f.hull < 0.5f, true}, {"SHIELD", f.shield < 0.05f, false}, {"HEAT", f.heat > 0.8f || f.overheated, false}, {"MASTER CAUTION", bad && blinks, true}},
+    const struct { const char* name; bool on, red; } kLamps[2][4] = {{{"HULL", f.hull < 0.5f, true}, {"SHIELD", f.shield < 0.25f, false}, {"HEAT", f.heat > 0.8f || f.overheated, false}, {"MASTER CAUTION", bad && blinks, true}},
                                                                      {{"MISSILE", f.missile_comes && blinks, true}, {"MASS LOCK", f.clear_in > 0, false}, {"FUEL LOW", f.fuel < 0.2f, false}, {"O2 LOW", f.air >= 0 && blinks, true}}};
     for (int side = 0; side < 2; ++side) {
         const vec3 at = {side == 0 ? -0.330f : 0.330f, 0.927f, -4.655f}, n = glm::normalize(vec3(kEyes) - at), right = glm::normalize(glm::cross(vec3(0, 1, 0), n)), up = glm::cross(n, right);

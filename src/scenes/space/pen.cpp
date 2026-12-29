@@ -73,6 +73,18 @@ void Pen::banner(glm::vec2 m, float high, ImU32 c, const std::string& words, UiF
     text(m, high, c, words, 0.5f, face);
 }
 
+void Pen::shade(glm::vec2 a, glm::vec2 b)
+{
+    const float soft = std::min(unit(0.022f), 0.5f * std::min(b.x - a.x, b.y - a.y));
+    constexpr ImU32 dark = IM_COL32(5, 12, 20, 128), none = IM_COL32(5, 12, 20, 0);
+    const glm::vec2 c = a + soft, d = b - soft;
+    list.AddRectFilled(at(c), at(d), dark);
+    list.AddRectFilledMultiColor({c.x, a.y}, {d.x, c.y}, none, none, dark, dark), list.AddRectFilledMultiColor({c.x, d.y}, {d.x, b.y}, dark, dark, none, none);
+    list.AddRectFilledMultiColor({a.x, c.y}, {c.x, d.y}, none, dark, dark, none), list.AddRectFilledMultiColor({d.x, c.y}, {b.x, d.y}, dark, none, none, dark);
+    list.AddRectFilledMultiColor({a.x, a.y}, {c.x, c.y}, none, none, dark, none), list.AddRectFilledMultiColor({d.x, a.y}, {b.x, c.y}, none, none, none, dark);
+    list.AddRectFilledMultiColor({a.x, d.y}, {c.x, b.y}, none, dark, none, none), list.AddRectFilledMultiColor({d.x, d.y}, {b.x, b.y}, dark, none, none, none);
+}
+
 void Pen::corners(glm::vec2 m, float r, ImU32 c, float thick)
 {
     const float l = std::min(r * 0.45f, unit(0.052f));
@@ -153,7 +165,7 @@ void Pen::powers(glm::vec2 from, glm::vec2 size, const float (&units)[3], float 
     constexpr ImU32 kColours[] = {IM_COL32(111, 224, 168, 255), IM_COL32(255, 181, 71, 255), IM_COL32(94, 196, 255, 255)};
     const float each = size.x / 3, wide = each * 0.62f, down = unit(letters) * 1.05f, high = (size.y - down) / 4;
     for (int i = 0; i < 3; ++i) {
-        const float x = from.x + each * static_cast<float>(i) + (each - wide) / 2, strong = i + 1 == to || to == 4 ? 0.72f + 0.28f * lit : 0.72f;
+        const float x = from.x + each * static_cast<float>(i) + (each - wide) / 2, strong = i + 1 == to || to == 4 ? 0.85f + 0.15f * lit : 0.85f;
         for (int k = 0; k < 4; ++k) {
             const float y = from.y + size.y - down - high * static_cast<float>(k + 1), full = std::clamp(units[i] - static_cast<float>(k), 0.0f, 1.0f);
             list.AddRectFilled(at({x, y}), at({x + wide, y + high * 0.72f}), faded(kColours[i], 0.13f));

@@ -82,7 +82,9 @@ struct HudFacts {
     float outside = 0;                      // seconds that one has been too far away
     float outside_most = 20;
     enum class End : uint8_t { None, Won, Lost } end = End::None;
-    float since_begin = 0;                  // seconds: at first it tells the keys
+    float since_begin = 0;                  // seconds
+    bool keys = false;                      // all keys are listed
+    bool hints = false;                     // what to do next is said, for whoever is new or has asked
 
     bool under_way = false;                 // no waves: one travels
     struct Goal {

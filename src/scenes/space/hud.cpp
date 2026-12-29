@@ -70,10 +70,10 @@ void others(const HudFacts& f, Pen& pen)
         if (!mark.inside) {                                     // an arrow at the edge
             if (o.ours || (o.stands && !o.target)) continue;
             const glm::vec2 side = {-mark.towards.y, mark.towards.x};
-            const float r = pen.unit(o.target ? 0.020f : 0.014f), strong = 1 - std::clamp(o.metres / 8000, 0.0f, 0.75f);
+            const float r = pen.unit(o.target ? 0.030f : 0.018f), strong = 1 - std::clamp(o.metres / 8000, 0.0f, 0.75f);
             const glm::vec2 tip = mark.at + mark.towards * r;
             pen.list.AddTriangleFilled(pen.at(tip), pen.at(mark.at + side * r * 0.7f - mark.towards * r * 0.3f), pen.at(mark.at - side * r * 0.7f - mark.towards * r * 0.3f), faded(colour, strong));
-            if (o.target) pen.text(mark.at - mark.towards * pen.unit(0.032f), 0.017f, colour, std::format("{:.1f} km", o.metres / 1000));
+            if (o.target) pen.text(mark.at - mark.towards * pen.unit(0.040f), 0.024f, colour, std::format("{:.1f} km", o.metres / 1000), 0.5f, UiFace::Bold);
             continue;
         }
         const glm::vec4 clip = pen.view_proj * glm::vec4(o.place, 1);
@@ -88,53 +88,49 @@ void others(const HudFacts& f, Pen& pen)
             pen.text(mark.at + glm::vec2(0, std::min(r, pen.unit(0.016f)) + pen.unit(0.012f)), 0.014f, faded(colour, 0.6f), o.stands);
             continue;
         }
-        pen.corners(mark.at, r, faded(colour, o.target ? 1.0f : 0.55f), o.target ? 2.0f : 1.0f);
+        pen.corners(mark.at, o.target ? std::max(r, pen.unit(0.022f)) : r, faded(colour, o.target ? 1.0f : 0.75f), o.target ? (o.name.empty() ? 3.4f : 2.0f) : 1.4f);
         if (!o.target) continue;
-        const float wide = std::max(2 * r, pen.unit(0.06f));
-        const glm::vec2 below = mark.at + glm::vec2(-wide / 2, r + pen.unit(0.008f));
-        pen.bar(below, {wide, pen.unit(0.005f)}, o.shield, kOurs);
-        pen.bar(below + glm::vec2(0, pen.unit(0.008f)), {wide, pen.unit(0.005f)}, o.hull, kTheirs);
-        pen.text(mark.at - glm::vec2(0, r + pen.unit(0.015f)), 0.018f, colour, (o.stands ? std::string(o.stands) + "  " : o.heavy ? "heavy  " : "") + (o.metres < 1000 ? std::format("{:.0f} m", o.metres) : std::format("{:.1f} km", o.metres / 1000)));
-        if (!o.name.empty()) {
-            // A small panel beside it, on the side where there is room.
-            struct Line { std::string words; float high; ImU32 colour; UiFace face; };
-            std::vector<Line> lines = {{o.name, 0.0300f, kPlain, UiFace::Bold}, {o.note, 0.0215f, kSoft, UiFace::Medium}};
-            if (o.feels >= 0) lines.push_back({kFeelsWords[o.feels], 0.0225f, o.feels == 2 ? kPale : feels_colour(o.feels), UiFace::SemiBold});
-            if (o.armed) lines.push_back({"weapons out", 0.0225f, kWarn, UiFace::SemiBold});
-            if (!o.hold.empty()) lines.push_back({o.hold, 0.0225f, o.caught ? kWarn : kGood, UiFace::SemiBold});
+        const float half = std::max(r, pen.unit(0.022f)), wide = std::max(2 * half, pen.unit(0.085f));
+        if (o.name.empty()) {                                   // somebody to fight with: how far, and what is left of him, readable from the corner of an eye
+            const glm::vec2 below = mark.at + glm::vec2(-wide / 2, half + pen.unit(0.012f));
+            pen.bar(below, {wide, pen.unit(0.0095f)}, o.shield, kOurs), pen.bar(below + glm::vec2(0, pen.unit(0.0135f)), {wide, pen.unit(0.0095f)}, o.hull, kTheirs);
+            const float over = f.lock > 0 ? half * (1.25f + 1.5f * (1 - std::min(f.lock, 1.0f))) : half;       // above the corners that close in
+            pen.text(mark.at - glm::vec2(0, over + pen.unit(0.020f)), 0.0265f, colour, (o.stands ? std::string(o.stands) + "  " : "") + how_far(static_cast<double>(o.metres)), 0.5f, UiFace::Bold);
+        }
+        if (!o.name.empty() && f.choices.empty()) {
+            // Who that is, in two lines beside him, on the side where there is room. While one talks to him that is said already.
+            const std::string second = (o.feels >= 0 ? std::string(kFeelsWords[o.feels]) + "   " : "") + how_far(static_cast<double>(o.metres)) + (o.armed ? "   weapons out" : "");
             const bool keys = f.may_hail && f.scan <= 0;
-            float inner = pen.unit(keys ? 0.20f : 0.10f);
-            for (const Line& l : lines) inner = std::max(inner, pen.width(l.words, l.high, l.face));
-            const float pad = pen.unit(0.018f), step = pen.unit(0.028f), high = 2 * pad + step * static_cast<float>(lines.size() - 1) + pen.unit(0.012f) + (keys || f.scan > 0 ? pen.unit(0.034f) : 0);
-            glm::vec2 a = {mark.at.x + r + pen.unit(0.020f), mark.at.y - r};
-            if (a.x + inner + 2 * pad > pen.size.x - pen.unit(0.03f)) a.x = mark.at.x - r - pen.unit(0.020f) - inner - 2 * pad;
-            a.y = std::clamp(a.y, pen.unit(0.03f), pen.size.y - high - pen.unit(0.13f));
-            pen.above(true);
-            pen.panel(a, a + glm::vec2(inner + 2 * pad, high), 1, 0.018f);
-            glm::vec2 at = a + glm::vec2(pad, pad + pen.unit(0.006f));
-            for (const Line& l : lines) pen.text(at, l.high, l.colour, l.words, 0, l.face), at.y += step;
-            at.y += pen.unit(0.004f);
-            if (f.scan > 0) {                                   // a line that sweeps over it, and how long it still takes
-                const float y = mark.at.y - r + 2 * r * std::fmod(3 * f.scan, 1.0f);
-                pen.line({mark.at.x - r, y}, {mark.at.x + r, y}, faded(kGood, 0.8f), 1.6f);
-                pen.bar(at - glm::vec2(0, pen.unit(0.004f)), {inner, pen.unit(0.008f)}, f.scan, kGood);
+            float wide_ = std::max({pen.width(o.name, 0.0235f, UiFace::Bold), pen.width(o.note, 0.0185f, UiFace::Medium), pen.width(second, 0.0185f), pen.unit(0.13f)});
+            if (!o.hold.empty()) wide_ = std::max(wide_, pen.width(o.hold, 0.0200f));
+            const float x = mark.at.x + half + pen.unit(0.014f) + wide_ > pen.size.x - pen.unit(0.03f) ? mark.at.x - half - pen.unit(0.014f) - wide_ : mark.at.x + half + pen.unit(0.014f);
+            float y = std::clamp(mark.at.y - half + pen.unit(0.008f), pen.unit(0.05f), pen.size.y - pen.unit(0.24f));
+            pen.shade({x - pen.unit(0.010f), y - pen.unit(0.016f)}, {x + wide_ + pen.unit(0.010f), y + pen.unit(0.058f + (o.hold.empty() ? 0.0f : 0.024f) + (keys || f.scan > 0 ? 0.027f : 0.0f))});
+            pen.text({x, y}, 0.0235f, kPlain, o.name, 0, UiFace::Bold), y += pen.unit(0.0235f);
+            pen.text({x, y}, 0.0185f, kSoft, o.note, 0, UiFace::Medium), y += pen.unit(0.0215f);
+            pen.text({x, y}, 0.0185f, o.armed ? kWarn : o.feels < 0 || o.feels == 2 ? kPale : feels_colour(o.feels), second, 0), y += pen.unit(0.0240f);
+            if (!o.hold.empty()) pen.text({x, y}, 0.0200f, o.caught ? kWarn : kGood, o.hold, 0), y += pen.unit(0.0240f);
+            if (f.scan > 0) {                                   // a line that sweeps over him, and how long it still takes
+                const float at = mark.at.y - half + 2 * half * std::fmod(3 * f.scan, 1.0f);
+                pen.line({mark.at.x - half, at}, {mark.at.x + half, at}, faded(kGood, 0.8f), 1.6f);
+                pen.bar({x, y - pen.unit(0.004f)}, {wide_, pen.unit(0.008f)}, f.scan, kGood);
             } else if (keys) {
-                at.x = pen.key(at, "H", 0.0195f) + pen.unit(0.008f), pen.text(at, 0.0215f, kSoft, "hail", 0), at.x += pen.width("hail", 0.0215f) + pen.unit(0.016f);
-                if (f.may_scan) at.x = pen.key(at, "X", 0.0195f) + pen.unit(0.008f), pen.text(at, 0.0215f, kSoft, "hold to scan", 0);
+                float to = pen.key({x, y}, "H", 0.0165f) + pen.unit(0.006f);
+                pen.text({to, y}, 0.0185f, kSoft, "hail", 0), to += pen.width("hail", 0.0185f) + pen.unit(0.012f);
+                if (f.may_scan) to = pen.key({to, y}, "X", 0.0165f) + pen.unit(0.006f), pen.text({to, y}, 0.0185f, kSoft, "hold: scan", 0);
             }
-            pen.above(false);
         }
         if (f.lock > 0 && o.name.empty()) {                                       // it closes in
             const bool ready = f.lock >= 1;
-            pen.corners(mark.at, r * (1.25f + 1.5f * (1 - std::min(f.lock, 1.0f))), ready ? kWarn : kPlain, ready ? 2.5f : 1.5f);
-            if (ready) pen.text(mark.at + glm::vec2(0, r + pen.unit(0.038f)), 0.018f, kWarn, "MISSILE READY");
+            pen.corners(mark.at, half * (1.25f + 1.5f * (1 - std::min(f.lock, 1.0f))), ready ? kWarn : kPlain, ready ? 3.4f : 1.8f);
+            if (ready) pen.text(mark.at + glm::vec2(0, half + pen.unit(0.056f)), 0.0260f, kWarn, "MISSILE READY", 0.5f, UiFace::Bold);
         }
     }
-    if (f.has_lead) {
+    if (f.has_lead && f.armed > 0) {
         const EdgeMark lead = edge_mark(pen.view_proj, f.lead, pen.size, 0);
         if (lead.inside) {
-            pen.ring(lead.at, pen.unit(0.011f), kGood, 1.6f);
-            pen.list.AddCircleFilled(pen.at(lead.at), pen.unit(0.0022f), kGood);
+            pen.ring(lead.at, pen.unit(0.0155f), IM_COL32(4, 20, 12, 170), 5), pen.ring(lead.at, pen.unit(0.0155f), kGood, 2.6f);
+            pen.list.AddCircleFilled(pen.at(lead.at), pen.unit(0.0034f), kGood);
         }
     }
 }
@@ -143,11 +139,20 @@ void bars(const HudFacts& f, Pen& pen)
 {
     const glm::vec2 middle = pen.size * 0.5f;
     // Shield to the left, hull to the right, and between them how fast one is.
-    const glm::vec2 wide = {pen.unit(0.315f), pen.unit(0.012f)};
-    const float low = pen.size.y - pen.unit(0.060f), left = middle.x - pen.unit(0.107f) - wide.x, right = middle.x + pen.unit(0.107f), over = low - pen.unit(0.017f);
-    pen.bar({left, low}, wide, f.shield, kOurs), pen.bar({right, low}, wide, f.hull, f.hull < 0.34f ? kWarn : kGood);
-    const auto label = [&](float x, const std::string& words, ImU32 c, float align) { pen.text({x, over}, 0.0215f, c, words, align); };
-    label(left + pen.unit(0.004f), "SHIELD", IM_COL32(169, 207, 230, 255), 0), label(right + pen.unit(0.004f), "HULL", IM_COL32(169, 207, 230, 255), 0);
+    const glm::vec2 wide = {pen.unit(0.315f), pen.unit(0.0175f)};
+    const float low = pen.size.y - pen.unit(0.064f), left = middle.x - pen.unit(0.107f) - wide.x, right = middle.x + pen.unit(0.107f), over = low - pen.unit(0.019f), beats = 0.5f + 0.5f * std::sin(9 * f.since_begin);
+    // Low, they blink and say so in large numbers: that is what a fight is about.
+    const bool bare = f.shield < 0.25f, dying = f.hull < 0.34f;
+    pen.bar({left, low}, wide, f.shield, kOurs), pen.bar({right, low}, wide, f.hull, dying ? kWarn : f.hull < 0.6f ? kAmber : kGood);
+    if (bare) pen.list.AddRect(pen.at({left - pen.unit(0.006f), low - pen.unit(0.004f)}), pen.at({left + wide.x + pen.unit(0.006f), low + wide.y + pen.unit(0.004f)}), faded(kWarn, beats), 0, 0, 2.4f * pen.thin());
+    if (dying) pen.list.AddRect(pen.at({right - pen.unit(0.006f), low - pen.unit(0.004f)}), pen.at({right + wide.x + pen.unit(0.006f), low + wide.y + pen.unit(0.004f)}), faded(kWarn, beats), 0, 0, 2.4f * pen.thin());
+    const auto label = [&](float x, const std::string& words, ImU32 c, float align) { pen.text({x, over}, 0.0205f, c, words, align); };
+    const auto much = [&](float x, const char* name, float share, bool bad) {
+        const float to = x + pen.unit(0.004f) + pen.width(name, 0.0205f) + pen.unit(0.010f);
+        label(x + pen.unit(0.004f), name, IM_COL32(169, 207, 230, 255), 0);
+        if (share < 0.995f) pen.text({to, over - pen.unit(bad ? 0.004f : 0.001f)}, bad ? 0.0380f : 0.0270f, bad ? kWarn : kPlain, std::format("{:.0f}", 100 * share), 0, UiFace::Bold);
+    };
+    much(left, "SHIELD", f.shield, bare), much(right, "HULL", f.hull, dying);
     if (f.armed > 0 || f.arming) {
         const char* const how = f.armed >= 1 ? "WEAPONS OUT" : f.arming ? "WEAPONS" : "WEAPONS IN";
         pen.text({middle.x, low + pen.unit(0.040f)}, 0.0200f, f.armed >= 1 ? kAmber : faded(kAmber, 0.55f), how, 0.5f, UiFace::Bold);
@@ -176,12 +181,13 @@ void own_ship(const HudFacts& f, Pen& pen)
     if (!f.looks_around) pen.line(middle + (pointer - middle) * 0.12f, middle + (pointer - middle) * 0.9f, faded(kDim, 0.45f));
     if (!f.looks_around) pen.ring(pointer, pen.unit(0.007f), kPlain, 1.3f);
     const EdgeMark aim = edge_mark(pen.view_proj, f.aim, pen.size, 0);
-    const float r = pen.unit(0.016f);
+    const float r = pen.unit(0.020f);
     const ImU32 cross = f.overheated ? kWarn : f.helped ? kGood : kPlain;
     // The four strokes come from outside while the weapons come out, and are not there without them.
     if (f.armed > 0)
         for (const glm::vec2 d : {glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1)}) pen.line(aim.at + d * r * (0.45f + 2.2f * (1 - f.armed)), aim.at + d * r * (1 + 2.2f * (1 - f.armed)), faded(cross, f.armed), 1.6f);
-    pen.list.AddCircleFilled(pen.at(aim.at), pen.unit(0.0016f), cross);
+    pen.list.AddCircleFilled(pen.at(aim.at), pen.unit(0.0026f), cross);
+    if (f.overheated) pen.text(aim.at + glm::vec2(0, r + pen.unit(0.026f)), 0.0245f, kWarn, "LASER HOT", 0.5f, UiFace::Bold);
     if (f.helped) pen.ring(aim.at, r * 1.15f, faded(kGood, 0.8f), 1.3f);
     if (f.hit > 0) {                                            // four short strokes from the corners: it has landed
         const float in = r * (0.75f + 0.5f * f.hit), out = in + r * 0.7f;
@@ -193,13 +199,32 @@ void own_ship(const HudFacts& f, Pen& pen)
         pen.list.PathStroke(f.heat > 0.8f || f.overheated ? kWarn : kTheirs, 0, 2.5f * pen.thin());
     }
 
+    // What may end the fight is said where he looks.
+    if (f.enemies > 0 && (f.shield < 0.25f || f.hull < 0.34f)) {
+        const float beats = 0.6f + 0.4f * std::sin(9 * f.since_begin), y = middle.y + pen.unit(f.seated ? 0.072f : 0.128f);        // in the cockpit the power hangs below
+        const auto say = [&](float x, const char* what, float share, float align) {
+            const std::string much = std::format("{:.0f}", 100 * share);
+            const float name = pen.width(what, 0.0210f, UiFace::Bold), all = name + pen.unit(0.010f) + pen.width(much, 0.0400f, UiFace::Bold), from = x - all * align;
+            pen.shade({from - pen.unit(0.014f), y - pen.unit(0.026f)}, {from + all + pen.unit(0.014f), y + pen.unit(0.026f)});
+            pen.text({from, y}, 0.0210f, faded(kWarn, beats), what, 0, UiFace::Bold), pen.text({from + name + pen.unit(0.010f), y}, 0.0400f, kWarn, much, 0, UiFace::Bold);
+        };
+        const bool both = f.shield < 0.25f && f.hull < 0.34f;
+        if (f.shield < 0.25f) say(middle.x - (both ? pen.unit(0.020f) : 0.0f), "SHIELD", f.shield, both ? 1.0f : 0.5f);
+        if (f.hull < 0.34f) say(middle.x + (both ? pen.unit(0.020f) : 0.0f), "HULL", f.hull, both ? 0.0f : 0.5f);
+    }
     if (f.hurt > 0) {                                           // the edges of the picture turn red
         const ImU32 red = faded(IM_COL32(255, 40, 20, 110), f.hurt), none = IM_COL32(255, 40, 20, 0);
         const float deep = pen.unit(0.16f), x = pen.size.x, y = pen.size.y;
         pen.list.AddRectFilledMultiColor({0, 0}, {deep, y}, red, none, none, red);
         pen.list.AddRectFilledMultiColor({x - deep, 0}, {x, y}, none, red, red, none);
     }
-    if (f.missile_comes) pen.banner({middle.x, middle.y + pen.unit(0.16f)}, 0.032f, kWarn, "MISSILE!  C: flare, or turn hard with boost", UiFace::Bold);
+    if (f.missile_comes) {
+        const bool on = std::fmod(f.since_begin, 0.36f) < 0.24f;
+        pen.banner({middle.x, middle.y + pen.unit(0.185f)}, 0.050f, on ? kWarn : faded(kWarn, 0.45f), "MISSILE", UiFace::Bold);
+        pen.text({middle.x, middle.y + pen.unit(0.226f)}, 0.0230f, kPlain, "C: flare   Ctrl: burst");
+        const ImU32 red = faded(kWarn, on ? 0.55f : 0.15f);     // whoever looks at a rock sees it as well
+        for (const float x : {0.0f, pen.size.x - pen.unit(0.007f)}) pen.list.AddRectFilled({x, 0}, {x + pen.unit(0.007f), pen.size.y}, red);
+    }
 }
 
 // Raiders behind, and the pull: who wins just now, and where to hold the nose.
@@ -279,19 +304,20 @@ void dock(const HudFacts& f, Pen& pen)
     if (!d.on) return;
     if (f.desk.on || f.seated) return;
     if (d.held) return pen.banner({pen.size.x * 0.5f, pen.unit(0.050f)}, 0.0270f, kGood, d.what);
-    const float half = pen.unit(0.066f), wide = pen.unit(0.25f);
-    const glm::vec2 a = {pen.size.x - pen.unit(0.055f) - wide, pen.unit(0.067f)}, middle = a + glm::vec2(wide / 2, pen.unit(0.118f));
-    pen.panel(a, a + glm::vec2(wide, pen.unit(0.262f)), 1, 0.022f);
-    pen.spaced(a + glm::vec2(pen.unit(0.022f), pen.unit(0.026f)), 0.0205f, kAmber, "APPROACH", 0.0035f);
-    pen.corners(middle, half, faded(kCyan, 0.9f), 1.6f);
+    // Beside the ship, where he looks anyway, and without a window around it.
+    const float half = pen.unit(0.050f);
+    const glm::vec2 middle = {pen.size.x * 0.5f + pen.unit(0.40f), pen.size.y - pen.unit(0.215f)};
+    pen.shade(middle - half * 1.25f, middle + glm::vec2(half * 1.25f + pen.unit(0.190f), half * 1.25f));
+    pen.corners(middle, half, faded(kCyan, 0.9f), 1.8f);
     pen.line(middle - glm::vec2(half * 0.5f, 0), middle + glm::vec2(half * 0.5f, 0), faded(kPlain, 0.35f)), pen.line(middle - glm::vec2(0, half * 0.5f), middle + glm::vec2(0, half * 0.5f), faded(kPlain, 0.35f));
     // The mark is the line, seen from the ship: fly towards it.
     const float off = glm::length(d.beside);
     const glm::vec2 to = off > 1e-3f ? glm::vec2(-d.beside.x, d.beside.y) / off * half * 0.92f * std::min(1.0f, std::sqrt(off / 80)) : glm::vec2(0);
-    pen.ring(middle + to, pen.unit(0.008f), off < 14 ? kGood : off < 45 ? kGoal : kWarn, 2.4f);
-    const bool fast = f.speed > d.limit * 1.12f;
-    pen.text({middle.x, middle.y + half + pen.unit(0.022f)}, 0.0255f, kPlain, "berth  " + how_far(static_cast<double>(d.left)));
-    pen.text({middle.x, middle.y + half + pen.unit(0.052f)}, 0.0245f, fast ? kWarn : kGood, fast ? std::format("slower: {:.0f} m/s", d.limit) : std::format("up to {:.0f} m/s", d.limit));
+    pen.ring(middle + to, pen.unit(0.0085f), off < 14 ? kGood : off < 45 ? kGoal : kWarn, 3);
+    const float x = middle.x + half + pen.unit(0.022f);
+    pen.text({x, middle.y - pen.unit(0.030f)}, 0.0190f, kSoft, "berth", 0), pen.text({x, middle.y - pen.unit(0.004f)}, 0.0310f, kPlain, how_far(static_cast<double>(d.left)), 0, UiFace::Bold);
+    pen.text({x, middle.y + pen.unit(0.030f)}, 0.0220f, kGood, std::format("up to {:.0f} m/s", d.limit), 0);
+    if (f.speed > d.limit * 1.12f) pen.banner({pen.size.x * 0.5f, pen.size.y * 0.5f + pen.unit(0.17f)}, 0.0400f, kWarn, std::format("SLOWER   {:.0f} m/s", d.limit), UiFace::Bold);
 }
 
 // The station that hears him: corners around it as wide as it is, its name, and the key. Beside the picture an arrow, close to the middle, where he looks.
@@ -309,20 +335,16 @@ void station(const HudFacts& f, Pen& pen)
     }
     const float wide = std::clamp(static_cast<float>(150 / std::max(s.metres, 1.0)) * std::abs(pen.view_proj[1][1]) * pen.size.y * 0.5f, pen.unit(0.016f), pen.unit(0.17f));
     pen.corners(mark.at, wide, colour, s.chosen ? 2.6f : 1.8f);
-    // Beside it, where there is room.
-    const std::string note = std::format("{}, {}{}{}", s.note, how_far(s.metres), s.feels >= 0 ? ", " : "", s.feels >= 0 ? kFeelsWords[s.feels] : "");
-    const glm::vec2 size = {std::max(pen.width(s.name, 0.0330f, UiFace::Bold), std::max(pen.width(note, 0.0225f), pen.unit(0.17f))) + pen.unit(0.052f), pen.unit(0.126f)};
-    glm::vec2 a = mark.at + glm::vec2(wide + pen.unit(0.020f), -wide);
-    if (a.x + size.x > pen.size.x - pen.unit(0.03f)) a.x = mark.at.x - wide - pen.unit(0.020f) - size.x;
-    a.y = std::clamp(a.y, pen.unit(0.10f), pen.size.y - size.y - pen.unit(0.14f));
-    pen.above(true);
-    pen.panel(a, a + size, 1, 0.022f);
-    a.x += pen.unit(0.024f);
-    pen.text(a + glm::vec2(0, pen.unit(0.030f)), 0.0330f, kPlain, s.name, 0, UiFace::Bold);
-    pen.text(a + glm::vec2(0, pen.unit(0.062f)), 0.0225f, kSoft, note, 0);
-    const float x = pen.key(a + glm::vec2(0, pen.unit(0.096f)), "H", 0.0205f);
-    pen.text({x + pen.unit(0.009f), a.y + pen.unit(0.096f)}, 0.0225f, kPlain, "hail, dock", 0);
-    pen.above(false);
+    // Two lines beside it, where there is room: one wants to see the station and not a window before it.
+    const std::string note = std::format("{}{}", how_far(s.metres), s.feels >= 0 && s.feels != 2 ? std::string("   ") + kFeelsWords[s.feels] : "");
+    const float room = std::max(pen.width(s.name, 0.0270f, UiFace::Bold), pen.width(note, 0.0200f) + pen.unit(0.100f));
+    float x = mark.at.x + wide + pen.unit(0.014f);
+    if (x + room > pen.size.x - pen.unit(0.03f)) x = mark.at.x - wide - pen.unit(0.014f) - room;
+    const float y = std::clamp(mark.at.y - wide + pen.unit(0.010f), pen.unit(0.10f), pen.size.y - pen.unit(0.22f));
+    pen.shade({x - pen.unit(0.010f), y - pen.unit(0.018f)}, {x + room + pen.unit(0.010f), y + pen.unit(0.044f)});
+    pen.text({x, y}, 0.0270f, kPlain, s.name, 0, UiFace::Bold), pen.text({x, y + pen.unit(0.027f)}, 0.0200f, kSoft, note, 0);
+    const float key = pen.key({x + pen.width(note, 0.0200f) + pen.unit(0.014f), y + pen.unit(0.027f)}, "H", 0.0165f);
+    pen.text({key + pen.unit(0.006f), y + pen.unit(0.027f)}, 0.0200f, kPlain, "dock", 0);
 }
 
 void neighbours(const HudFacts& f, Pen& pen)
@@ -414,9 +436,9 @@ void ways(const HudFacts& f, Pen& pen)
     }
     for (const HudFacts::Goal& g : f.goals) {                    // where to, and what to do for it
         if (!g.chosen || (!f.tasks.empty() && f.loads <= 0)) continue;
-        pen.banner({middle.x, pen.unit(0.040f)}, 0.0290f, kGoal, std::format("{}   {}   {}{}", g.name, g.what, how_far(g.metres), f.rides > 0 ? std::format("   {:.0f} s", f.rides) : g.seconds > 0 ? std::format("   {:.0f} s", g.seconds) : ""));
-        if (std::ranges::any_of(f.gates, &HudFacts::Gate::to_goal) && f.enemies == 0 && f.loads <= 0) pen.banner({middle.x, pen.unit(0.113f)}, 0.0225f, kLane, "or through the rings of the lane: 25 s");
-        if (const std::string advice = goal_advice(f, g); !advice.empty()) pen.banner({middle.x, pen.unit(0.078f)}, 0.0260f, kPlain, advice);
+        pen.banner({middle.x, pen.unit(0.032f)}, 0.0235f, faded(kGoal, 0.9f), std::format("{}   {}{}", g.name, how_far(g.metres), f.rides > 0 ? std::format("   {:.0f} s", f.rides) : g.seconds > 0 ? std::format("   {:.0f} s", g.seconds) : ""));
+        if (f.hints && std::ranges::any_of(f.gates, &HudFacts::Gate::to_goal) && f.enemies == 0 && f.loads <= 0) pen.banner({middle.x, pen.unit(0.087f)}, 0.0195f, kLane, "or through the rings of the lane: 25 s");
+        if (const std::string advice = goal_advice(f, g); !advice.empty() && (f.hints || f.fast || f.loads > 0 || f.enemies > 0 || f.dead > 0.02f)) pen.banner({middle.x, pen.unit(0.060f)}, 0.0215f, kPlain, advice);
     }
     if (f.loads > 0) {                                          // a ring that closes
         const float from = -1.5707963f, r = pen.unit(0.055f);
@@ -436,22 +458,22 @@ namespace {
 void purse(const HudFacts& f, Pen& pen)
 {
     const float x = pen.size.x - pen.unit(0.055f);
-    if (!f.purse.empty() && !f.seated) pen.text({x, pen.size.y - pen.unit(0.077f)}, 0.0290f, kPale, f.purse, 1, UiFace::Bold), pen.text({x, pen.size.y - pen.unit(0.046f)}, 0.0225f, kSoft, "hold " + f.hold, 1);
-    if (!f.purse.empty() && f.under_way && !f.seated) {                      // the tank, beside it
+    const bool fights = f.enemies > 0 || f.armed > 0;           // then nobody counts his money
+    if (!f.purse.empty() && !f.seated && !fights) pen.text({x, pen.size.y - pen.unit(0.077f)}, 0.0215f, faded(kPale, 0.8f), f.purse, 1), pen.text({x, pen.size.y - pen.unit(0.050f)}, 0.0190f, faded(kSoft, 0.8f), "hold " + f.hold, 1);
+    if (!f.purse.empty() && f.under_way && !f.seated && (!fights || f.fuel < 0.2f)) {                      // the tank, beside it
         const float wide = pen.unit(0.115f), left = x - pen.unit(0.225f) - wide, y = pen.size.y - pen.unit(0.050f);
         const ImU32 c = f.fuel < 0.02f ? kWarn : f.fuel < 0.2f ? kAmber : kPale;
         pen.text({left, y - pen.unit(0.020f)}, 0.0205f, f.fuel < 0.2f ? c : kSoft, f.fuel < 0.02f ? "TANK EMPTY" : "FUEL", 0);
         pen.bar({left, y}, {wide, pen.unit(0.0075f)}, f.fuel, c);
     }
-    if (!f.jobs.empty() && !f.dock.on && !f.seated) {
-        float wide = pen.unit(0.30f);
-        for (const auto& [name, note] : f.jobs) wide = std::max({wide, pen.width(name, 0.0275f), pen.width(note, 0.0225f, UiFace::Medium)});
-        wide += pen.unit(0.056f);
-        const glm::vec2 a = {x - wide, pen.unit(0.067f)};
-        pen.panel(a, a + glm::vec2(wide, pen.unit(0.052f + 0.064f * static_cast<float>(f.jobs.size()))), 1, 0.026f);
-        pen.spaced(a + glm::vec2(pen.unit(0.028f), pen.unit(0.027f)), 0.0205f, kAmber, f.jobs.size() > 1 ? "ACTIVE JOBS" : "ACTIVE JOB", 0.0035f);
-        float y = a.y + pen.unit(0.060f);
-        for (const auto& [name, note] : f.jobs) pen.text({a.x + pen.unit(0.028f), y}, 0.0275f, kPlain, name, 0), pen.text({a.x + pen.unit(0.028f), y + pen.unit(0.028f)}, 0.0225f, kSoft, note, 0, UiFace::Medium), y += pen.unit(0.064f);
+    if (!f.jobs.empty() && !f.dock.on && !f.seated && !fights) {
+        float wide = pen.unit(0.10f);
+        for (const auto& [name, note] : f.jobs) wide = std::max({wide, pen.width(name, 0.0215f), pen.width(note, 0.0185f, UiFace::Medium)});
+        wide += pen.unit(0.024f);
+        const glm::vec2 a = {x - wide, pen.unit(0.040f)};
+        pen.shade(a, a + glm::vec2(wide, pen.unit(0.010f + 0.046f * static_cast<float>(f.jobs.size()))));
+        float y = a.y + pen.unit(0.018f);
+        for (const auto& [name, note] : f.jobs) pen.text({x - pen.unit(0.012f), y}, 0.0215f, kPlain, name, 1), pen.text({x - pen.unit(0.012f), y + pen.unit(0.0215f)}, 0.0185f, kSoft, note, 1, UiFace::Medium), y += pen.unit(0.046f);
     }
     float y = pen.unit(0.205f);
     for (const auto& [words, good] : f.tidings) pen.banner({pen.size.x * 0.5f, y}, 0.0265f, good ? kGood : kWarn, words), y += pen.unit(0.036f);
@@ -536,11 +558,11 @@ void bodies(const HudFacts& f, Pen& pen)
 {
     if (f.theirs.outline && !f.seated) {
         const glm::vec2 to = {pen.size.x - pen.unit(0.055f), pen.size.y - pen.unit(0.125f)};
-        hud_body(f.theirs, pen, to - glm::vec2(pen.unit(0.250f), pen.unit(0.383f)), to, HudFacts::BodyStyle::Large);
+        hud_body(f.theirs, pen, to - glm::vec2(pen.unit(0.205f), pen.unit(0.310f)), to, HudFacts::BodyStyle::Large);
     }
     if (f.own.outline && f.choices.empty() && !f.seated) {
-        const glm::vec2 from = {pen.unit(0.045f), pen.size.y - pen.unit(0.275f)};
-        hud_body(f.own, pen, from, from + glm::vec2(pen.unit(0.205f), pen.unit(0.235f)), HudFacts::BodyStyle::Small);
+        const glm::vec2 from = {pen.unit(0.040f), pen.size.y - pen.unit(0.245f)};
+        hud_body(f.own, pen, from, from + glm::vec2(pen.unit(0.170f), pen.unit(0.205f)), HudFacts::BodyStyle::Small);
     }
     if (f.part_seen) {                                          // the part itself, on the ship
         const EdgeMark m = edge_mark(pen.view_proj, f.part_at, pen.size, 0);
@@ -578,7 +600,7 @@ static void draw(const HudFacts& f, ImDrawList& list, glm::vec2 size)
             hud_talk(f, pen);
         }
         const Onto pane = hologram(f, pen, {pen.unit(0.045f), pen.unit(0.120f)}, {side + 0.02f, 0.215f}, 1);
-        hud_radio(f, pen);
+        if (!f.keys) hud_radio(f, pen);              // the list of keys hangs there
     }
     else hud_talk(f, pen), hud_radio(f, pen);
 
@@ -590,16 +612,18 @@ static void draw(const HudFacts& f, ImDrawList& list, glm::vec2 size)
         const bool won = f.end == HudFacts::End::Won;
         pen.text({middle.x, middle.y - pen.unit(0.16f)}, 0.075f, won ? kGood : kWarn, won ? "WON" : "LOST");
         pen.text({middle.x, middle.y - pen.unit(0.095f)}, 0.028f, kPlain, "Enter: another round");
-    } else if (f.since_begin < 20 && f.choices.empty() && !f.dock.on && !f.own.outline && !(f.seated && f.radio.fades > 0)) {
-        const float share = std::min(1.0f, 20 - f.since_begin);
+    } else if (!f.keys && f.since_begin < 7 && f.choices.empty() && !f.desk.on && !f.dock.on) {
+        pen.text({pen.key({pen.unit(0.040f), size.y - pen.unit(f.seated ? 0.400f : 0.155f)}, "K", 0.0175f) + pen.unit(0.008f), size.y - pen.unit(f.seated ? 0.400f : 0.155f)}, 0.0200f, faded(kSoft, std::min(1.0f, 7 - f.since_begin)), "all keys", 0);
+    } else if (f.keys && f.choices.empty() && !f.dock.on && !f.own.outline) {
+        const float share = 1;
         constexpr std::pair<const char*, const char*> kKeys[] = {{"Mouse", "turn and aim"}, {"Left", "laser, against shields"}, {"Right", "gun, against hulls"}, {"R", "missile, once it is ready"}, {"C", "flare"}, {"F", "weapons out, or in"}, {"W S", "speed"}, {"A D", "sideways"}, {"Q E", "roll"},
-                                                                 {"Shift", "boost"}, {"Ctrl", "burst; A, D, S: that way"}, {"Space", "hold to drift"}, {"1 2 3", "power: engines, weapons, shield"}, {"4", "power evenly"}, {"T", "choose a ship or a station"}, {"N", "next part of a ship"}, {"Wheel", "hold: look around"}, {"V P F1", "view, pause, panel"}, {"J", "cruise; hold: full drive"}, {"G", "next goal"}, {"H", "hail, ask to dock"}, {"X", "hold to scan"}};
+                                                                 {"Shift", "boost"}, {"Ctrl", "burst; A, D, S: that way"}, {"Space", "hold to drift"}, {"1 2 3", "power: engines, weapons, shield"}, {"4", "power evenly"}, {"T", "choose a ship or a station"}, {"N", "next part of a ship"}, {"Wheel", "hold: look around"}, {"V P F1", "view, pause, panel"}, {"K", "this list"}, {"J", "cruise; hold: full drive"}, {"G", "next goal"}, {"H", "hail, ask to dock"}, {"X", "hold to scan"}};
         if (share < 1) return;                                  // all at once: half a panel cannot be read anyway
         const size_t many = std::size(kKeys) - (f.under_way ? 0 : 4);
         const glm::vec2 a = {pen.unit(0.045f), pen.unit(0.24f)};
         std::optional<Onto> pane;
         if (f.seated) pane.emplace(pen, hologram(f, pen, a, {0.5f * size.x / size.y - 0.60f, 0.20f}, 1).place);
-        pen.panel(a, a + glm::vec2(pen.unit(0.375f), pen.unit(0.028f + 0.0315f * static_cast<float>(many))), 1, 0.022f);
+        pen.panel(a, a + glm::vec2(pen.unit(0.415f), pen.unit(0.028f + 0.0315f * static_cast<float>(many))), 1, 0.022f);
         for (size_t i = 0; i < many; ++i) {
             const float y = a.y + pen.unit(0.030f + 0.0315f * static_cast<float>(i));
             pen.key({a.x + pen.unit(0.018f), y}, kKeys[i].first, 0.0185f), pen.text({a.x + pen.unit(0.110f), y}, 0.0220f, kPlain, kKeys[i].second, 0, UiFace::Medium);
