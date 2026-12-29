@@ -67,7 +67,7 @@ void things()
     const RockGrid yard = place_things(g_system, 2, 7);
     CHECK(yard.rocks.empty() && yard.station && yard.station->shape && yard.station->file == "shipyard", "nobody leaves rocks where ships are built");
     const size_t field = place_things(g_system, 0, 1).rocks.size();
-    CHECK(field > 4900 && field < 5000, "Kestrel has the field it had, but for the lane: %zu", field);
+    CHECK(field > 4800 && field < 5000, "Kestrel has the field it had, but for the lane and the highway: %zu", field);
 }
 
 }   // namespace

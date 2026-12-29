@@ -75,6 +75,8 @@ Each planet keeps an account for each faction: ore, parts, money, ships, and wha
 
 ## After that: talking to all of them
 
+Plan: `docs/superpowers/plans/2026-12-29-talking-to-all-of-them.md`.
+
 **[P]** "After giving the some more life we can start working on player interaction with stations and other NPCs. Like hailing, comms, trading, docking, cantina, etc. etc. but no walking around stations yet that would blow up the scope for now." And: "scanning other ships for cargo (which they react to depending on your standing with the faction and status) too".
 
 - What all of it needs first is a **standing** with each owner: a number that rises with jobs done and falls with ships shot, and that everybody of that owner knows.
