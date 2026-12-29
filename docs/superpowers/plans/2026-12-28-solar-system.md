@@ -100,3 +100,5 @@ Later the same evening: "The aces are fucking insane, [...] The way it should be
 - [ ] Others in the lane are only to be looked at: one cannot shoot them, and they do not fall out with the player when it breaks.
 
 **Checked for `main` (2026-12-28, evening):** 1627 tests on the card at 45363ce9 (before the lane) without a failure; at 351974d5 again what the lane touches: 33 on the card, two runs of 35 and 37 on the processor (some tests in both), and the limits of all scenes at 2560x1440 (space 3.67 ms of 4.2).
+
+**Checked for `main` (2026-12-29):** the shipyard: 46 tests on the processor, 11 on the card, all limits (space 3.68 ms of 4.2; at the yard 3.9 to 4.8 at 2560x1440), no jump in 1520 pictures of film. Not run again: the long suite of the card, since of `src/base` only the words of one warning have changed. Open: once, in a flight of Philipp's with the program from before the yard, a lamp was refused because its place was no number; not found in 360,000 simulated steps, and the warning says now which one it was. Two pauses of 0.4 s in two flights: in the second one the card reported that it had been too hot.
