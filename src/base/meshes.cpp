@@ -53,6 +53,7 @@ std::string meshes_reserve(ModelData& data, const MeshRoom& room)
 {
     if (room.vertices == 0 || room.triangles == 0 || room.materials == 0) return "room for meshes needs vertices, triangles and materials";
     if (room.triangles > kMaxCompactTriangles || room.vertices > 3 * kMaxCompactTriangles || room.materials > 1u << 16 || room.textures > TextureTable::kCapacity || room.largest == 0) return "too much room is wanted for meshes that arrive";
+    if (room.berths == 0 || room.berths > 16) return "room for meshes has 1 to 16 berths";
     data.room = {.vertices = room.vertices, .attributes = 4 * room.vertices, .indices = 3 * room.triangles, .triangles = room.triangles, .materials = room.materials};
     return {};
 }
@@ -73,6 +74,8 @@ struct Meshes::Parts {
     struct Item {
         Handle handle;
         std::filesystem::path file;
+        std::string object;
+        uint32_t berth = 0;
         State state = State::Waits;
         bool unwanted = false;                      // unloaded, perhaps before it was there
         bool settled = false;                       // refused, and everything has been given back
@@ -82,6 +85,7 @@ struct Meshes::Parts {
         std::optional<uint32_t> first_material, first_texture;      // for all its pieces together
         std::vector<GpuImage> images;
         std::vector<VkSampler> samplers;            // of each of them
+        uint32_t wears = 0;                         // so many pictures of the scene's
         struct Piece {
             std::optional<ArrivalRoom> at;
             std::optional<uint32_t> first_structure;
@@ -119,7 +123,6 @@ struct Meshes::Parts {
     uint64_t now = 0;                               // the frame
     VkDeviceSize scratch_alignment = 256;
     GpuBuffer structures;
-    Room structure_room;                            // only frames ask for it
     Beside beside;
     std::vector<Table> tables;
     std::vector<Dying> dying;
@@ -128,14 +131,18 @@ struct Meshes::Parts {
     Handle copying;                                 // one after the other, so that all together keep to kCopiedAtOnce
 
     mutable std::mutex lock;                        // of all that follows
-    std::condition_variable wakes, rests;
+    std::condition_variable wakes, rests, frames;   // frames: another one has begun, so room may have become free
     ComingPlaces numbers{kMostMeshesThatArrive};
     std::map<uint32_t, std::unique_ptr<Item>> items;    // by number
     std::deque<uint32_t> wanted;
-    uint32_t busy = 0;
+    uint32_t busy = 0, stuck = 0;                   // threads that read; of these, so many wait for room
     bool ends = false;
     uint32_t largest = kMostTrianglesInOne;
-    Room vertices, attributes, indices, triangles, materials, textures;
+    struct Berth {
+        Room vertices, attributes, indices, triangles, materials, textures, structures;
+        bool rests() const { return vertices.rests() || attributes.rests() || indices.rests() || triangles.rests() || materials.rests() || textures.rests() || structures.rests(); }
+    };
+    std::vector<Berth> berths;
     std::vector<std::pair<SamplerDesc, VkSampler>> samplers;
     std::vector<std::thread> threads;
 
@@ -165,7 +172,7 @@ struct Meshes::Parts {
             --busy;
             item.why = std::move(why);
             item.state = item.why.empty() ? State::IsRead : State::Refused;
-            if (!item.why.empty()) log_warn("the mesh '{}' does not arrive: {}", path_text(item.file), item.why);
+            if (!item.why.empty() && !item.unwanted) log_warn("the mesh '{}' does not arrive: {}", path_text(item.file), item.why);
             rests.notify_all();
         }
     }
@@ -173,23 +180,35 @@ struct Meshes::Parts {
     std::string read(Item& item)
     {
         std::vector<Arrival> arrivals;
-        if (std::string why = arrival_read(item.file, {.bake = true, .compress = to.bc, .cache = to.cache}, arrivals, largest); !why.empty()) return why;
+        if (std::string why = arrival_read(item.file, {.bake = true, .compress = to.bc, .cache = to.cache, .known = &to.known}, arrivals, largest, item.object); !why.empty()) return why;
         item.pieces.resize(arrivals.size());
         std::vector<TextureData> pictures = std::move(arrivals.front().data.textures);
-        const auto count = static_cast<uint32_t>(pictures.size()), materials_count = static_cast<uint32_t>(arrivals.front().data.materials.size());
+        const auto materials_count = static_cast<uint32_t>(arrivals.front().data.materials.size());
+        // What the scene has already keeps its number there; only the others come along.
+        std::vector<TextureData> sizes;                             // materials ask for them
+        std::vector<uint32_t> numbers_of;                           // in the table; for those that come along at first only the how manieth they are
+        uint32_t count = 0, highest = 0;
+        for (const TextureData& t : pictures) {
+            sizes.push_back({.width = t.width, .height = t.height});
+            numbers_of.push_back(t.there != TextureData::kNotThere ? t.there : count++);
+        }
+        const std::vector<TextureData> all = std::exchange(pictures, {});
+        for (const TextureData& t : all) if (t.there == TextureData::kNotThere) pictures.push_back(t);
+        item.wears = static_cast<uint32_t>(all.size()) - count;
         for (const TextureData& t : pictures) {
             if (std::string why = texture_image_problem(t.baked); !why.empty()) return why;
             if (t.baked.format != TextureFormat::Rgba8 && !gpu.bc_textures) return "this GPU cannot read compressed textures";
         }
-        if (std::string why = take_room(item, arrivals, pictures, materials_count); !why.empty()) return why;
-        for (const TextureData& t : pictures) arrivals.front().data.textures.push_back({.width = t.width, .height = t.height});       // materials ask for their sizes
-
-        std::vector<uint32_t> numbers_of;
-        for (uint32_t i = 0; i < count; ++i) numbers_of.push_back(*item.first_texture + i);
+        if (std::string why = wait_for_room(item, arrivals, pictures, materials_count); !why.empty()) return why;
+        arrivals.front().data.textures = std::move(sizes);
+        for (size_t i = 0; i < all.size(); ++i) {
+            if (all[i].there == TextureData::kNotThere) numbers_of[i] += *item.first_texture;
+            highest = std::max(highest, numbers_of[i]);
+        }
         const std::vector<GpuMaterial> own_materials = gpu_materials(arrivals.front().data, numbers_of);
         for (size_t i = 0; i < arrivals.size(); ++i) {
             Arrival& a = arrivals[i];
-            const std::string problem = scene_data_problem(a.data, a.packed, own_materials, a.rows, count > 0 ? *item.first_texture + count : 1);
+            const std::string problem = scene_data_problem(a.data, a.packed, own_materials, a.rows, highest + 1);
             if (!problem.empty()) return problem;
             arrival_shift(a, *item.pieces[i].at);
         }
@@ -204,30 +223,53 @@ struct Meshes::Parts {
         return {};
     }
 
-    // Everything or nothing: what has been taken when it turns out that something does not fit is given back by the frame that finds it refused.
+    // Something may just be leaving its berth: then it waits, and keeps what it has read. Nobody waits for what will never come.
+    std::string wait_for_room(Item& item, const std::vector<Arrival>& arrivals, const std::vector<TextureData>& pictures, uint32_t materials_count)
+    {
+        std::unique_lock own(lock);
+        while (true) {
+            std::string why = take_room(item, arrivals, pictures, materials_count);
+            if (why.empty() || ends) return why;
+            if (item.unwanted) return "nobody wants it any more";
+            const bool leaves = berths[item.berth].rests() || std::ranges::any_of(items, [&](const auto& i) { return i.second.get() != &item && i.second->berth == item.berth && i.second->unwanted; });
+            if (!leaves) return why;
+            ++stuck, rests.notify_all();
+            frames.wait_for(own, std::chrono::milliseconds(20));
+            --stuck;
+        }
+    }
+
+    // With the lock. Everything or nothing.
     std::string take_room(Item& item, const std::vector<Arrival>& arrivals, const std::vector<TextureData>& pictures, uint32_t materials_count)
     {
-        const std::lock_guard own(lock);
-        item.first_material = materials.take(materials_count, now);
-        if (!pictures.empty()) item.first_texture = textures.take(static_cast<uint32_t>(pictures.size()), now);
-        if (!item.first_material || (!pictures.empty() && !item.first_texture)) return std::format("no room for its {} materials and {} textures", materials_count, pictures.size());
+        Berth& b = berths[item.berth];
+        const auto nothing = [&](std::string why) {
+            for (Item::Piece& piece : item.pieces) if (piece.at) b.vertices.put_back(piece.at->vertices), b.attributes.put_back(piece.at->attributes), b.indices.put_back(piece.at->indices), b.triangles.put_back(piece.at->triangles), piece.at.reset();
+            if (item.first_material) b.materials.put_back(*std::exchange(item.first_material, std::nullopt));
+            if (item.first_texture) b.textures.put_back(*std::exchange(item.first_texture, std::nullopt));
+            return why;
+        };
+        item.first_material = b.materials.take(materials_count, now);
+        if (!pictures.empty()) item.first_texture = b.textures.take(static_cast<uint32_t>(pictures.size()), now);
+        if (!item.first_material || (!pictures.empty() && !item.first_texture)) return nothing(std::format("no room for its {} materials and {} textures", materials_count, pictures.size()));
         for (size_t i = 0; i < arrivals.size(); ++i) {
             const ArrivalRoom needs = arrival_needs(arrivals[i]);
-            const auto v = vertices.take(needs.vertices, now), w = attributes.take(needs.attributes, now), n = indices.take(needs.indices, now), t = triangles.take(needs.triangles, now);
+            const auto v = b.vertices.take(needs.vertices, now), w = b.attributes.take(needs.attributes, now), n = b.indices.take(needs.indices, now), t = b.triangles.take(needs.triangles, now);
             if (!v || !w || !n || !t) {
-                if (v) vertices.give_back(*v, now);
-                if (w) attributes.give_back(*w, now);
-                if (n) indices.give_back(*n, now);
-                if (t) triangles.give_back(*t, now);
-                return std::format("no room for {} vertices and {} triangles of it", needs.vertices, needs.triangles);
+                if (v) b.vertices.put_back(*v);
+                if (w) b.attributes.put_back(*w);
+                if (n) b.indices.put_back(*n);
+                if (t) b.triangles.put_back(*t);
+                return nothing(std::format("no room for {} vertices and {} triangles of it", needs.vertices, needs.triangles));
             }
             item.pieces[i].at = {.vertices = *v, .attributes = *w, .indices = *n, .triangles = *t, .materials = *item.first_material};
         }
+        item.samplers.clear();
         for (const TextureData& texture : pictures) {
             auto known = std::ranges::find(samplers, texture.sampler, &std::pair<SamplerDesc, VkSampler>::first);
             if (known == samplers.end()) {
                 VkSampler sampler = VK_NULL_HANDLE;
-                if (!sampler_create(gpu, sampler, wrapped(texture.sampler.u), wrapped(texture.sampler.v), texture.sampler.nearest)) return "no sampler";
+                if (!sampler_create(gpu, sampler, wrapped(texture.sampler.u), wrapped(texture.sampler.v), texture.sampler.nearest)) return nothing("no sampler");
                 known = samplers.insert(samplers.end(), {texture.sampler, sampler});
             }
             item.samplers.push_back(known->second);
@@ -373,7 +415,10 @@ struct Meshes::Parts {
         Item::Piece& piece = item->pieces[number];
         VkDeviceSize size = 0;
         if (vkGetQueryPoolResults(gpu.device, piece.query, 0, 1, sizeof(size), &size, sizeof(size), VK_QUERY_RESULT_64_BIT) != VK_SUCCESS || size == 0) return refuse(handle, "nobody knows how large its structure is");
-        piece.first_structure = structure_room.take(static_cast<uint32_t>((size + kStructureUnit - 1) / kStructureUnit), now);
+        {
+            const std::lock_guard own(lock);        // a thread may be asking whether anything rests there
+            piece.first_structure = berths[item->berth].structures.take(static_cast<uint32_t>((size + kStructureUnit - 1) / kStructureUnit), now);
+        }
         if (!piece.first_structure) return refuse(handle, std::format("no room for a structure of {} KiB", size / 1024));
         if (!structure_create(gpu, structures, VkDeviceSize{*piece.first_structure} * kStructureUnit, size, piece.structure)) return refuse(handle, "its structure cannot be made");
         const size_t next = number + 1;
@@ -404,6 +449,7 @@ struct Meshes::Parts {
         for (uint32_t slot = 0; slot < kFramesInFlight && !item->images.empty(); ++slot) tables.push_back({handle, slot});
         ++facts.arrived;
         became_ready = true;
+        log_info("arrived: {}{}, {} pieces, {} pictures of its own and {} that were here", path_text(item->file.filename()), item->object.empty() ? "" : " (" + item->object + ")", item->pieces.size(), item->images.size(), item->wears);
         const std::lock_guard own(lock);
         item->state = State::Ready;
     }
@@ -447,15 +493,16 @@ struct Meshes::Parts {
     // With the lock. Its room rests by itself.
     void give_back(Item& item)
     {
+        Berth& b = berths[item.berth];
         for (Item::Piece& piece : item.pieces) {
             if (piece.at) {
-                vertices.give_back(piece.at->vertices, now), attributes.give_back(piece.at->attributes, now), indices.give_back(piece.at->indices, now), triangles.give_back(piece.at->triangles, now);
+                b.vertices.give_back(piece.at->vertices, now), b.attributes.give_back(piece.at->attributes, now), b.indices.give_back(piece.at->indices, now), b.triangles.give_back(piece.at->triangles, now);
                 piece.at.reset();
             }
-            if (piece.first_structure) structure_room.give_back(*std::exchange(piece.first_structure, std::nullopt), now);
+            if (piece.first_structure) b.structures.give_back(*std::exchange(piece.first_structure, std::nullopt), now);
         }
-        if (item.first_material) materials.give_back(*std::exchange(item.first_material, std::nullopt), now);
-        if (item.first_texture) textures.give_back(*std::exchange(item.first_texture, std::nullopt), now);
+        if (item.first_material) b.materials.give_back(*std::exchange(item.first_material, std::nullopt), now);
+        if (item.first_texture) b.textures.give_back(*std::exchange(item.first_texture, std::nullopt), now);
     }
 };
 
@@ -477,17 +524,18 @@ bool Meshes::create(Gpu& gpu, const MeshRoom& room, const Targets& to)
     const uint64_t bytes = room.structures > 0 ? room.structures : uint64_t{room.triangles} * 100;
     const auto units = static_cast<uint32_t>(std::min<uint64_t>((bytes + kStructureUnit - 1) / kStructureUnit, UINT32_MAX));
     if (!buffer_create(gpu, VkDeviceSize{units} * kStructureUnit, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, false, p.structures, kStructureUnit)) return false;
-    p.structure_room = Room(0, units);
     p.largest = room.largest;
-    p.vertices = Room(to.model.first_free.vertices, room.vertices), p.attributes = Room(to.model.first_free.attributes, 4 * room.vertices);
-    p.indices = Room(to.model.first_free.indices, 3 * room.triangles), p.triangles = Room(to.triangles.first_free, room.triangles);
-    p.materials = Room(to.model.first_free.materials, room.materials);
-    // Their numbers are taken now. Until somebody has one, nobody asks for it.
-    p.textures = Room(to.table.count, room.textures);
+    // Each berth gets its share of everything. The textures' numbers are taken now; until somebody has one, nobody asks for it.
+    const uint32_t n = room.berths;
+    const auto share = [n](uint32_t first, uint32_t count, uint32_t i) { return Room(first + count / n * i, count / n); };
+    for (uint32_t i = 0; i < n; ++i) {
+        p.berths.push_back({.vertices = share(to.model.first_free.vertices, room.vertices, i), .attributes = share(to.model.first_free.attributes, 4 * room.vertices, i), .indices = share(to.model.first_free.indices, 3 * room.triangles, i),
+                            .triangles = share(to.triangles.first_free, room.triangles, i), .materials = share(to.model.first_free.materials, room.materials, i), .textures = share(to.table.count, room.textures, i), .structures = share(0, units, i)});
+    }
     to.table.count += room.textures;
     for (uint32_t i = 0; i < kThreads; ++i) p.threads.emplace_back([&p] { p.work(); });
-    log_info("room for meshes that arrive: {} vertices, {} triangles, {} materials, {} textures, {:.1f} MiB of structures; {}", room.vertices, room.triangles, room.materials, room.textures,
-             static_cast<double>(VkDeviceSize{units} * kStructureUnit) / (1024.0 * 1024.0), gpu.beside ? "a second queue brings them" : "there is one queue only, which brings them between the pictures");
+    log_info("room for meshes that arrive: {} vertices, {} triangles, {} materials, {} textures, {:.1f} MiB of structures, {}; {}", room.vertices, room.triangles, room.materials, room.textures,
+             static_cast<double>(VkDeviceSize{units} * kStructureUnit) / (1024.0 * 1024.0), n == 1 ? "all in one" : std::format("in {} berths", n), gpu.beside ? "a second queue brings them" : "there is one queue only, which brings them between the pictures");
     return true;
 }
 
@@ -499,7 +547,7 @@ void Meshes::destroy(Gpu& gpu)
         const std::lock_guard own(p.lock);
         p.ends = true;
     }
-    p.wakes.notify_all();
+    p.wakes.notify_all(), p.frames.notify_all();
     for (std::thread& thread : p.threads) thread.join();
     beside_destroy(gpu, p.beside);
     if (p.facts.arrived + p.facts.refused > 0) log_info("{} meshes arrived, {} did not, {} have gone; no frame has worked for it longer than {:.2f} ms", p.facts.arrived, p.facts.refused, p.facts.gone, p.facts.longest_ms);
@@ -510,7 +558,7 @@ void Meshes::destroy(Gpu& gpu)
     parts_.reset();
 }
 
-Handle Meshes::load(const std::filesystem::path& file)
+Handle Meshes::load(const std::filesystem::path& file, std::string_view object, uint32_t berth)
 {
     if (!parts_) return {};
     Parts& p = *parts_;
@@ -520,7 +568,7 @@ Handle Meshes::load(const std::filesystem::path& file)
         handle = p.numbers.take(p.now);
         if (!handle) return {};
         auto item = std::make_unique<Parts::Item>();
-        item->handle = handle, item->file = file;
+        item->handle = handle, item->file = file, item->object = object, item->berth = std::min(berth, static_cast<uint32_t>(p.berths.size()) - 1);
         p.items[handle.number] = std::move(item);
         p.wanted.push_back(handle.number);
     }
@@ -601,6 +649,7 @@ bool Meshes::frame(Gpu& gpu, VkCommandBuffer cmd, uint32_t slot, uint64_t frame)
             ++it;
         }
     }
+    p.frames.notify_all();
     if (next) p.send(next);
     p.facts.longest_ms = std::max(p.facts.longest_ms, std::chrono::duration<double, std::milli>(Clock::now() - start).count());
     return p.became_ready;
@@ -611,7 +660,28 @@ void Meshes::wait_for_threads()
 {
     if (!parts_) return;
     std::unique_lock own(parts_->lock);
-    parts_->rests.wait(own, [&] { return parts_->wanted.empty() && parts_->busy == 0; });
+    parts_->rests.wait(own, [&] { return parts_->wanted.empty() && parts_->busy == parts_->stuck; });
+}
+
+bool Meshes::finish(Gpu& gpu)
+{
+    if (!parts_) return true;
+    Parts& p = *parts_;
+    while (true) {
+        if (!beside_finish(gpu, p.beside)) return false;
+        wait_for_threads();
+        Handle next;
+        {
+            const std::lock_guard own(p.lock);
+            for (auto& [number, item] : p.items) {
+                if (item->state != Parts::State::IsRead || item->unwanted) continue;
+                next = item->handle, item->state = Parts::State::OnItsWay;
+                break;
+            }
+        }
+        if (!next) return true;
+        p.send(next);
+    }
 }
 
 const Meshes::Facts& Meshes::facts() const

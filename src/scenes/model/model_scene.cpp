@@ -131,6 +131,11 @@ public:
         return found == things_.meshes().end() ? UINT32_MAX : found->second;
     }
     Handle spawn(uint32_t run, uint32_t mesh, const glm::mat4& world, bool now) override { return comings_.spawn(run, mesh, world, 1, now); }
+    Handle arrives(const std::filesystem::path& file, std::string_view object, uint32_t berth) override { return meshes_.load(file, object, berth); }
+    Arriving how_far(Handle mesh) const override { return meshes_.ready(mesh) ? Arriving::Ready : meshes_.refused(mesh).empty() ? Arriving::Comes : Arriving::Never; }
+    Handle spawn(uint32_t run, Handle mesh, const glm::mat4& world, bool now) override { return comings_.spawn(run, meshes_, mesh, world, 1, now); }
+    bool leaves(Handle mesh) override { return comings_.forget(mesh) && (meshes_.unload(mesh), true); }
+    bool finish_arriving() override { return meshes_.finish(*gpu_); }
     bool move(uint32_t run, Handle thing, const glm::mat4& world) override { return comings_.move(run, thing, world); }
     bool remove(uint32_t run, Handle thing, bool now) override { return comings_.remove(run, thing, now); }
     FreeLamps& lamps() override { return free_lamps_; }
@@ -353,9 +358,9 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     if (in_day()) opening.day = std::async(std::launch::async, day_make, day_wanted(sky_, settings_, rains()));
     if (wanted_images().enlarging.kind == UpscalerKind::RayReconstruction) opening_start_reconstruction(opening, gpu);
     if (!opening_read(opening, gpu, world, file, settings_, init.interactive)) return false;
-    if (!opening_things(opening, init.things, wish_.runs, wish_.only_patterns, settings_.share_triangles, gpu_memory(gpu).size)) return false;
+    if (!opening_things(opening, init.things, wish_.runs, wish_.room, wish_.only_patterns, settings_.share_triangles, gpu_memory(gpu).size)) return false;
     things_folder_ = init.things.parent_path();
-    patient_ = !init.interactive && settings_.stream != 2;
+    patient_ = !init.interactive && settings_.stream != 2 && !settings_.impatient.value_or(false);
     opening.tell("handing it to the graphics card");
 
     air_.flickers = flickers_of(air_.particles.lines, opening.data);
@@ -485,7 +490,7 @@ bool ModelScene::create_for_rays(Gpu& gpu)
     opening.laps.lap("triangles");
     if (!opening.things.runs.empty() || opening.data.growth) {
         if (!comings_.create(gpu, opening.data, coming_targets(), triangles_.first.buffer ? triangles.first : std::vector<uint32_t>(), ages_.things.buffer ? ages.things : std::vector<AgedThing>())) return false;
-        if (opening.things.room && !meshes_.create(gpu, *opening.things.room, {model_, triangles_, table_, settings_.compress_textures && gpu.bc_textures, opening.textures})) return false;
+        if (opening.things.room && !meshes_.create(gpu, *opening.things.room, {model_, triangles_, table_, settings_.compress_textures && gpu.bc_textures, opening.textures, stream_ ? KnownTextures() : textures_known(opening.data, model_)})) return false;
         things_.start(std::move(opening.things), std::move(opening.thing_meshes), things_folder_);
         growing_.start(opening.data, comings_, fast_by_itself_);          // which is so in a window
     }

@@ -26,6 +26,18 @@ bool parse_world(std::string_view text, std::vector<WorldPlace>& out, uint32_t& 
         WorldPlace p = {.file = std::string(next_word(rest))};
         float v[4] = {};
         size_t count = 0;
+        if (const size_t at = rest.find("without="); at != std::string_view::npos) {
+            std::string_view names = rest.substr(at + 8);
+            rest = rest.substr(0, at);
+            while (!names.empty() && (names.back() == ' ' || names.back() == '\r' || names.back() == '\t')) names.remove_suffix(1);
+            if (names.empty() || places.empty()) return false;              // the first one is the home, and whole
+            for (size_t end = 0; end != std::string_view::npos; names.remove_prefix(std::min(end + 1, names.size()))) {
+                end = names.find(',');
+                p.without.emplace_back(names.substr(0, end));
+                if (p.without.back().empty() || p.without.back().find(' ') != std::string::npos) return false;
+                if (end == std::string_view::npos) break;
+            }
+        }
         if (word != "place" || p.file.empty() || places.size() == kMostWorldPlaces || !next_numbers(rest, kFarthestPlace, v, count) || count < 3) return false;
         p.at = {v[0], v[1], v[2]};
         p.yaw = v[3];
@@ -52,7 +64,7 @@ bool world_read(const fs::path& file, const fs::path& assets, WorldFile& out)
     std::vector<WorldPlace> places;
     uint32_t line = 0;
     if (!parse_world({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, places, line)) {
-        if (line > 0) log_error("{}, line {}: expected 'place <file> x y z [yaw]', at most {} of them within {:.0f} m, the first at 0 0 0", name, line, kMostWorldPlaces, kFarthestPlace);
+        if (line > 0) log_error("{}, line {}: expected 'place <file> x y z [yaw] [without=<object>,...]', at most {} of them within {:.0f} m, the first at 0 0 0", name, line, kMostWorldPlaces, kFarthestPlace);
         else log_error("{} places nothing", name);
         return false;
     }
@@ -68,7 +80,7 @@ bool world_read(const fs::path& file, const fs::path& assets, WorldFile& out)
         const glm::mat4 at = glm::rotate(glm::translate(glm::mat4(1.0f), p.at), glm::radians(p.yaw), glm::vec3(0, 1, 0));
         const auto known = std::ranges::find(out.models, model, &WorldFile::Model::file);
         if (known != out.models.end()) known->places.push_back(at);
-        else out.models.push_back({model, {at}});
+        else out.models.push_back({model, {at}, p.without});
     }
     return true;
 }
@@ -159,7 +171,7 @@ std::string place_all(ModelData& to, const std::vector<NodeData>& nodes, const s
 }   // namespace
 
 // book-begin: join
-std::string model_join(ModelData& to, const ModelData& from, std::span<const glm::mat4> places)
+std::string model_join(ModelData& to, const ModelData& from, std::span<const glm::mat4> places, bool every_picture)
 {
     // Only what is needed: nobody who walks, and no picture that only they wear.
     std::vector<bool> placed(from.meshes.size()), worn(from.materials.size()), shown(from.textures.size());
@@ -197,6 +209,7 @@ std::string model_join(ModelData& to, const ModelData& from, std::span<const glm
         return now = static_cast<int>(there);
     };
     std::vector<uint32_t> material_now(from.materials.size(), 0);
+    for (size_t t = 0; every_picture && t < from.textures.size(); ++t) texture(static_cast<int>(t));
     for (size_t i = 0; i < from.materials.size(); ++i) {
         if (!worn[i]) continue;
         MaterialData m = from.materials[i];
@@ -254,6 +267,12 @@ bool world_load(const WorldFile& world, ModelData& out, const PictureSettings& p
     for (size_t i = 0; i < models.size(); ++i) {
         read.push_back(std::async(std::launch::async, [&, i] {
             if (!model_load(world.models[i].file, models[i], pictures, animation)) return false;
+            for (const std::string& name : world.models[i].without) {
+                if (std::erase_if(models[i].nodes, [&](const NodeData& n) { return n.name == name; }) > 0) continue;
+                log_error("'{}' has no object '{}' that could stay away", path_text(world.models[i].file), name);
+                return false;
+            }
+            if (!world.models[i].without.empty()) model_moving_last(models[i]);
             if (grows) growth_read(world.models[i].file, models[i]);
             return true;
         }));
@@ -267,7 +286,7 @@ bool world_load(const WorldFile& world, ModelData& out, const PictureSettings& p
         const std::span<const glm::mat4> places = world.models[i].places;
         std::string problem;
         if (i > 0) {
-            problem = model_join(out, models[i], places);
+            problem = model_join(out, models[i], places, !world.models[i].without.empty());
             models[i] = {};
         } else if (places.size() > 1) {                  // the home is there once already
             std::vector<uint32_t> same_meshes(out.meshes.size());

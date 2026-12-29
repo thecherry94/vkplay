@@ -27,6 +27,9 @@ struct MeshRoom {
     uint32_t vertices = 0, triangles = 0, materials = 64, textures = 64;
     uint64_t structures = 0;                // bytes; 0: 100 for each triangle, which is ample once they are compacted
     uint32_t largest = kMostTrianglesInOne; // a mesh with more triangles is cut into pieces
+    // Into so many equal rooms all of it is divided, and `load` says into which something goes. For large things of which a known number is there at a time: in one room gaps would decide. After
+    // places of 350,000 and 390,000 triangles 60,000 are left in a corner of 800,000, and the next one of 400,000 does not fit, although its room is free.
+    uint32_t berths = 1;
 };
 constexpr uint32_t kMostMeshesThatArrive = 1024;
 // Says why not; empty: done. Whoever puts the model on the card leaves the room free.
@@ -58,6 +61,7 @@ public:
         TextureTable& table;
         bool bc = true;                     // PictureSettings::compress
         std::filesystem::path cache;
+        KnownTextures known = {};           // the scene's own, as far as they stay as they are: whoever arrives with one of these pictures wears that
     };
     Meshes();
     ~Meshes();
@@ -65,7 +69,8 @@ public:
     void destroy(Gpu& gpu);                 // the card must have finished
     bool any() const { return parts_ != nullptr; }
 
-    Handle load(const std::filesystem::path& file);
+    // object: only that one of the file, by its name; empty: all of it. A mesh for whose berth something else is just leaving waits for that.
+    Handle load(const std::filesystem::path& file, std::string_view object = {}, uint32_t berth = 0);
     bool ready(Handle mesh) const;
     // Why it will never be ready; empty: it still may.
     std::string refused(Handle mesh) const;
@@ -77,6 +82,9 @@ public:
     bool frame(Gpu& gpu, VkCommandBuffer cmd, uint32_t slot, uint64_t frame);
     // For tests, whose pictures must not depend on a disk: until everything that was asked for has been read. The card's part still takes some frames.
     void wait_for_threads();
+    // Everything that was asked for is there when this returns, or refused: for whoever has to wait anyway, between two frames only. What waits for room that something else is leaving goes on
+    // waiting. False: the card is lost.
+    bool finish(Gpu& gpu);
 
     struct Facts {
         uint32_t arrived = 0, refused = 0, gone = 0;

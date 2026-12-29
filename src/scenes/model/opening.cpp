@@ -62,7 +62,7 @@ bool opening_read(Opening& opening, const Gpu& gpu, const WorldFile& world, cons
     return true;
 }
 
-bool opening_things(Opening& opening, const std::filesystem::path& script, std::span<const ThingsScript::Run> runs, bool only_patterns, ShareTriangles share, uint64_t card)
+bool opening_things(Opening& opening, const std::filesystem::path& script, std::span<const ThingsScript::Run> runs, const std::optional<MeshRoom>& room, bool only_patterns, ShareTriangles share, uint64_t card)
 {
     std::vector<uint8_t> text;
     std::string problem;
@@ -73,6 +73,7 @@ bool opening_things(Opening& opening, const std::filesystem::path& script, std::
     if (problem.empty() && !runs.empty()) {
         if (!script.empty()) problem = "this scene says itself what comes and goes";
         opening.things.runs.assign(runs.begin(), runs.end());
+        opening.things.room = room;
     }
     if (problem.empty() && !things_wishes(opening.things, opening.data, wishes, opening.thing_meshes)) return false;
     if (only_patterns) opening.data.nodes.clear();
@@ -81,6 +82,7 @@ bool opening_things(Opening& opening, const std::filesystem::path& script, std::
     if (problem.empty()) problem = comings_reserve(opening.data, wishes);
     if (problem.empty() && opening.things.room) {
         if (const std::string why = meshes_room_problem(compact_question(opening.data, share, card), opening.things.room->triangles); !why.empty()) {
+            if (room) return log_error("what this scene is made of cannot arrive: {}", why), false;
             log_warn("no mesh will arrive in this scene: {}", why);
             opening.things.room.reset();
         }

@@ -18,6 +18,7 @@ struct Drive {
     double speed = 0;                   // m/s, while it is on
     double on_for = 0;                  // seconds
     std::optional<size_t> goal;         // a place of the system
+    std::optional<size_t> awaited;      // one that is not there yet: it comes no closer than kWaitsAt
     bool operator==(const Drive&) const = default;
 };
 constexpr double kDriveLoads = 3;                       // seconds
@@ -27,6 +28,7 @@ constexpr double kPassesClose = 1.0 / 3;                // of its radius above a
 constexpr double kFliesAt = 4, kHoldsCourse = 8;        // degrees beside the nose: closer, and the drive minds a signal; closer, and it turns to the goal by itself while nobody steers
 constexpr double kLetsGo = 4000;                        // metres from a place
 constexpr double kStaysAbove = 200e3;                   // metres above a ground: there it lets go as well
+constexpr double kWaitsAt = 40e3;                       // metres from a place that is not there yet
 constexpr double kComesOutWith = 400;                   // m/s
 constexpr double kNoDriveWithin = 3000;                 // metres of a place: too close to load it
 

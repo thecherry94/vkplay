@@ -137,6 +137,13 @@ void room()
 
     // By chance, held against a list of who has which number.
     std::mt19937 random(9);
+    // What nobody has used is free at once.
+    {
+        Room p(0, 100);
+        const auto a = p.take(60, 5);
+        CHECK(a && !p.take(60, 5) && p.put_back(*a) && !p.put_back(*a) && !p.rests() && p.take(60, 5) == 0u);
+        CHECK(p.give_back(0, 5) && p.rests() && !p.take(60, 5) && p.take(60, 5 + kPlaceRests) == 0u && !p.rests());
+    }
     Room q(7, 1000);
     std::vector<uint32_t> owner(1007, 0);                       // 0: free
     std::vector<uint64_t> left(1007, 0);                        // when it was given back last

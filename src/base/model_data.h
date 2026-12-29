@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <vector>
 
@@ -30,6 +31,7 @@ struct SamplerDesc {
 };
 
 struct TextureData {
+    static constexpr uint32_t kNotThere = UINT32_MAX;
     std::vector<uint8_t> rgba;   // top row first; empty if `baked` is there
     uint32_t width = 0, height = 0;
     bool srgb = false;           // colours yes; normals, roughness and the like no
@@ -37,6 +39,7 @@ struct TextureData {
     TextureRole role;            // what the materials read from it
     TextureImage baked;          // ready for the GPU, if model_load was asked for that
     std::string cached;          // the name of its file in the cache, if there is one (texture_cache.h)
+    uint32_t there = kNotThere;  // it is on the card already, under this number of the texture table: then `baked` is empty (PictureSettings::known)
     uint8_t coarse = 0;          // `baked` begins with this level: the finer ones are fetched while one walks (texture_stream.h). width and height are those of level 0
 };
 
@@ -184,6 +187,13 @@ struct ModelData {
     std::shared_ptr<const GrowthMap> growth;            // what grows on it, if somebody has asked (growing.h); its meshes stand nowhere else
 };
 
+// Textures that are on the card and stay there, by their names in the cache.
+struct KnownTexture {
+    uint32_t number = 0, width = 0, height = 0;     // number: in the texture table
+    SamplerDesc sampler;                            // which goes with the number
+};
+using KnownTextures = std::map<std::string, KnownTexture, std::less<>>;
+
 // What becomes of the pictures.
 struct PictureSettings {
     bool bake = false;               // false: TextureData::rgba, as in the file; true: TextureData::baked
@@ -194,6 +204,7 @@ struct PictureSettings {
     bool impatient = false;
     // Not 0: of what is in the cache only the levels up to this many texels a side (TextureData::coarse), except where there are holes: rays look for those in the finest one.
     uint32_t coarse = 0;
+    const KnownTextures* known = nullptr;           // whoever needs one of these gets its number, and nothing is unpacked
 };
 constexpr uint64_t kMostUncompressed = uint64_t{1} << 30;      // bytes; it lies in the card's memory until the program ends
 

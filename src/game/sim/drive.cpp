@@ -90,8 +90,8 @@ DriveSays drive_step(Drive& drive, Ship& ship, const ShipInput& input, const Sys
     if (drive.state == Drive::State::Off) return DriveSays::Nothing;
     if (drive.state == Drive::State::Loads) {
         if ((drive.loaded += kStep) < kDriveLoads) return DriveSays::Nothing;
-        const std::optional<size_t> goal = drive.goal;
-        drive = {.state = Drive::State::On, .speed = std::max(glm::length(ship.speed), kComesOutWith), .goal = goal};
+        const std::optional<size_t> goal = drive.goal, awaited = drive.awaited;
+        drive = {.state = Drive::State::On, .speed = std::max(glm::length(ship.speed), kComesOutWith), .goal = goal, .awaited = awaited};
         return DriveSays::Goes;
     }
 
@@ -117,6 +117,7 @@ DriveSays drive_step(Drive& drive, Ship& ship, const ShipInput& input, const Sys
 
     double way = drive.charged > 0 ? free_ahead(system, ship.place, nose_of(ship)) : std::min(ground.above, to_place * leaves(glm::dot(glm::normalize(system.places[which].place - ship.place), nose_of(ship)), to_place));
     if (means) way = std::min(way, glm::distance(ship.place, system.places[*means].place));
+    if (drive.awaited) way = std::min(way, std::max(glm::distance(ship.place, system.places[*drive.awaited].place) - kWaitsAt, 0.0));
     drive.speed = std::clamp(way * (drive.charged > 0 ? kShareCharged : kShare), kComesOutWith, drive.speed * std::exp((drive.charged > 0 ? kThrown : kGrows) * kStep));
     ship.speed = nose_of(ship) * drive.speed;
     ship.throttle = 1;

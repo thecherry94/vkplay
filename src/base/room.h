@@ -14,6 +14,8 @@ public:
     Room(uint32_t first, uint32_t count);               // the numbers from `first` on
     std::optional<uint32_t> take(uint32_t count, uint64_t frame);       // the first of so many in a row: the lowest there are. Nothing: no gap is that large
     bool give_back(uint32_t first, uint64_t frame);     // all that began there. False: nothing did
+    bool put_back(uint32_t first);                      // the same for what nobody has used yet: it is free at once
+    bool rests() const { return !resting_.empty(); }    // whether something that was given back is not free yet, as far as the last `take` knows
     uint32_t left() const;                              // in all, without what rests
     uint32_t largest() const;                           // so many in a row
 

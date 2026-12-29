@@ -158,6 +158,32 @@ void keys()
 
 }   // namespace
 
+// What stands at the goal is still being brought: the drive waits at some distance, for as long as it takes, and goes on when it is there.
+void waits()
+{
+    System s;
+    CHECK(system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", s).empty(), "the system");
+    for (const double late : {0.0, 10.0, 60.0}) {
+        Ship ship = beside(s, 0, s.places[1].place);
+        Drive drive = {.goal = 1, .awaited = 1};
+        CHECK(drive_pressed(drive, ship, s) == DriveSays::Loads, "it loads");
+        double least = 1e300, waited = 0;
+        DriveSays end = DriveSays::Nothing;
+        for (int step = 0; step < 120 * 300 && end != DriveSays::Arrives; ++step) {
+            const glm::dvec3 off = s.places[1].place - ship.place;
+            const ShipInput in = input_cleaned(towards(ship, off));
+            bool flies = false;
+            end = drive_step(drive, ship, in, s, g_tuning, flies);
+            if (!flies) flight_step(ship, in, g_tuning.ships[0]);
+            if (!drive.awaited) continue;
+            least = std::min(least, glm::length(off));
+            if (glm::length(off) < 1.2 * kWaitsAt && (waited += kStep) > late) drive.awaited.reset();
+        }
+        std::printf("a place that is %.0f s late: no closer than %.1f km before it is there\n", late, least / 1000);
+        CHECK(end == DriveSays::Arrives && least > 0.35 * kWaitsAt, "it waits, and arrives");
+    }
+}
+
 int main()
 {
     if (const std::string problem = tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", g_tuning); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
@@ -166,5 +192,6 @@ int main()
     curve();
     by_chance();
     keys();
+    waits();
     return all_checked("drive");
 }

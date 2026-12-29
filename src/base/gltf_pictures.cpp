@@ -182,6 +182,12 @@ bool GltfPictures::bake(size_t number, uint32_t cores)
     std::string key;
     if (!settings.cache.empty()) {
         key = cache_key(texture, settings.compress, picture, with_normals ? &normals : nullptr);
+        if (settings.known) {
+            if (const auto there = settings.known->find(key); there != settings.known->end() && there->second.sampler == texture.sampler) {
+                texture.width = there->second.width, texture.height = there->second.height, texture.there = there->second.number, texture.cached = std::move(key);
+                return true;
+            }
+        }
         CachedPart part = {.side = role.uses & kUseMask ? 0 : settings.coarse};
         const bool found = part.side > 0 ? texture_cache_load_from(settings.cache, key, part, texture.baked) : texture_cache_load(settings.cache, key, texture.baked);
         if (found) {

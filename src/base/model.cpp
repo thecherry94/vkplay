@@ -315,6 +315,18 @@ bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& o
     return true;
 }
 
+KnownTextures textures_known(const ModelData& data, const Model& model)
+{
+    KnownTextures known;
+    const auto add = [&](const std::string& name, size_t i) {
+        const TextureData& t = data.textures[i];
+        if (!name.empty() && i < model.texture_places.size()) known.try_emplace(name, KnownTexture{model.texture_places[i].number, t.width, t.height, t.sampler});
+    };
+    for (size_t i = 0; i < data.textures.size(); ++i) add(data.textures[i].cached, i);
+    for (const UncompressedTexture& t : data.uncompressed) add(t.key, t.number);        // they are exchanged for smaller ones under the same number
+    return known;
+}
+
 void model_destroy(Gpu& gpu, Model& model)
 {
     for (GpuBuffer* buffer : {&model.vertices, &model.indices, &model.materials, &model.instances, &model.rest}) buffer_destroy(gpu, *buffer);

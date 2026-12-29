@@ -82,6 +82,13 @@ ModelData piece_of(const ModelData& mesh, std::span<const uint32_t> triangles)
 
 }   // namespace
 
+bool arrival_only(ModelData& model, std::string_view object)
+{
+    if (std::erase_if(model.nodes, [&](const NodeData& n) { return n.name != object; }); model.nodes.empty()) return false;
+    model_moving_last(model);           // numbers the instances anew
+    return true;
+}
+
 // book-begin: arrival-pieces
 std::vector<ModelData> arrival_pieces(const ModelData& model, uint32_t most)
 {
@@ -187,10 +194,11 @@ std::string arrival_from(ModelData&& model, std::vector<Arrival>& out, uint32_t 
     return {};
 }
 
-std::string arrival_read(const std::filesystem::path& file, const PictureSettings& pictures, std::vector<Arrival>& out, uint32_t most)
+std::string arrival_read(const std::filesystem::path& file, const PictureSettings& pictures, std::vector<Arrival>& out, uint32_t most, std::string_view object)
 {
     ModelData model;
     if (!model_load(file, model, pictures)) return "it cannot be read";         // the log says why
+    if (!object.empty() && !arrival_only(model, object)) return std::format("there is no object '{}' in it", object);
     return arrival_from(std::move(model), out, most);
 }
 

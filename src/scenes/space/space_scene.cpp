@@ -12,6 +12,7 @@
 #include "scenes/model/stage.h"
 #include "scenes/space/fight_shown.h"
 #include "scenes/space/hud.h"
+#include "scenes/space/place_loader.h"
 #include "scenes/space/steering.h"
 
 #include <imgui.h>
@@ -78,15 +79,20 @@ private:
     void fill_facts(const Controls& controls, const Ship* me, const SceneView& view, float dt);
     vec3 local(const dvec3& place) const { return vec3(place - origin_); }
 
-    std::unique_ptr<Stage> stage_ = make_stage({.runs = fight_runs(), .only_patterns = true, .lamps = true, .effects = true});
+    std::unique_ptr<Stage> stage_ = make_stage({.runs = fight_runs(), .only_patterns = true, .lamps = true, .room = place_room(), .effects = true});
     Sounds sounds_;
     TuningFile tuning_file_;
     Tuning tuning_;
     Journey journey_;
     Fight& fight_ = journey_.fight;     // the world as it is around the player
+    PlaceLoader loader_;                // and what is seen of it
+    PlaceDoor door_;
+    std::filesystem::path assets_;
+    void bring_places();
+    bool is_here(size_t place) const { return loader_.how_far(place_body(journey_.system.places[place])) == PlaceDoor::Far::Ready; }
     std::future<RockGrid> coming_;      // what stands at a place that one will soon see
     std::optional<size_t> coming_which_;
-    bool arena_ = false, patient_ = true, approach_ = false;
+    bool arena_ = false, patient_ = true, hurried_ = false, approach_ = false;
     int begin_at_ = 0, approach_how_ = 1;
     bool seed_said_ = false;
     float goal_for_ = 0;                // seconds in which another press of the key means: the next one
@@ -142,7 +148,12 @@ bool SpaceScene::create(Gpu& gpu, const SceneInit& init)
         log_error("'{}': {}", path_text(system), problem);
         return false;
     }
-    patient_ = !init.interactive;
+    patient_ = !init.interactive && !hurried_;
+    assets_ = init.assets;
+    door_.arrives = [this](const std::string& file, const std::string& object, uint32_t berth) { return stage_->arrives(assets_ / file, object, berth); };
+    door_.how_far = [this](Handle mesh) { const Stage::Arriving far = stage_->how_far(mesh); return far == Stage::Arriving::Ready ? PlaceDoor::Far::Ready : far == Stage::Arriving::Never ? PlaceDoor::Far::Never : PlaceDoor::Far::Comes; };
+    door_.leaves = [this](Handle mesh) { return stage_->leaves(mesh); };
+    shown_.body = [this](std::string_view object) { return journey_.here ? loader_.mesh(place_body(journey_.system.places[*journey_.here]), object) : Handle{}; };
     // Another start is another day, unless somebody wants to see the same one again.
     if (init.interactive && !seed_said_) seed_ = 1 + static_cast<int>(std::chrono::system_clock::now().time_since_epoch() / std::chrono::milliseconds(1) % 1000000), log_info("the dice: --set seed={}", seed_);
     SceneInit own = init;
@@ -161,7 +172,7 @@ void SpaceScene::begin()
     const size_t visits = visit_ > 11 ? 3 : visit_ > 7 ? 2 : visit_ > 4 ? 1 : 0;      // which place, if one wants to look at one: 1 the mine, 2 the shipyard, 3 the nest
     if (arena_ || (visit_ > 0 && visits == 0)) {         // three waves in the field beside the station
         const System system = journey_.system;
-        journey_.drive = {}, journey_.wingman = 0, journey_.here = 0;
+        journey_.drive = {}, journey_.wingman = 0, journey_.here = 0, journey_.ride = {};
         fight_ = fight_begin(seed, tuning_, bot_, system.places[0].place - kStation);
     } else {
         // Whoever is lost begins again where he was last.
@@ -171,8 +182,12 @@ void SpaceScene::begin()
         journey_.fight = std::move(fresh.fight), journey_.drive = {}, journey_.wingman = fresh.wingman, journey_.here = {};
         journey_.fixed = fresh.fixed, journey_.signs.clear(), journey_.ambush = {}, journey_.ride = {}, journey_.nest = {}, tour_ = 0, journey_.chance = fresh.chance, journey_.last_station = fresh.last_station, journey_.caught = visits == 3 ? 0.0 : static_cast<double>(caught_);
         journey_.drive.goal = at == 0 ? 1 : 0;
-        journey_at(journey_, at, place_things(journey_.system, at, seed));
+        journey_.here = at;                          // so that this one is brought first
+        bring_places();
+        if (is_here(at)) journey_at(journey_, at, place_things(journey_.system, at, seed));
+        else journey_.here = {}, journey_.fight.grid = {};       // its berth is just being left: a few pictures later
     }
+    if (arena_ || (visit_ > 0 && visits == 0)) bring_places();
     says_for_ = 0;
     sound_stop(sounds_, drive_sound_), sound_stop(sounds_, radio_.sound);
     radio_ = {}, radio_.chatter.chance = seed * 31 + 5, radio_.chatter.names = seed;
@@ -238,6 +253,8 @@ bool SpaceScene::set(std::string_view name, float value)
         if (Ship* it = world_find(fight_.world, name == "dish" ? journey_.nest.dish : journey_.nest.reactor); it && !on) it->hull = 0;
         return true;
     }
+    if (name == "impatient" && !on) hurried_ = false;
+    if (name == "impatient" && on) hurried_ = true;                 // a run without a window that waits for nothing, for measuring
     if (name == "loud") return loud_ = value >= 0 ? std::min(value, 1.0f) : 0.0f, true;
     return stage_->set(name, value);
 }
@@ -272,11 +289,32 @@ void SpaceScene::choose_target(const Controls& controls, const Ship* me)
     }
 }
 
+// The bodies of places come and go while one flies. Without a window, and when a round begins, everybody waits for them; else nobody ever does.
+void SpaceScene::bring_places()
+{
+    std::vector<PlaceBody> wanted;
+    if (arena_ || (visit_ > 0 && visit_ < 5)) wanted.push_back(place_body(journey_.system.places[0]));
+    else for (const size_t place : places_wanted(journey_)) wanted.push_back(place_body(journey_.system.places[place]));
+    loader_.step(door_, wanted);
+    if (!patient_ && rounds_ > 0 && since_begin_ > 0) return;
+    (void)stage_->finish_arriving();
+    loader_.step(door_, wanted);
+}
+
 // What stands at a place is worked out by another thread while one is still far away.
 void SpaceScene::things_come_and_go()
 {
+    bring_places();
     if (arena_ || (visit_ > 0 && visit_ < 5)) return;
     const std::optional<size_t> wants = journey_wants(journey_);
+    // Something that never comes is left out, instead of having somebody fall out before nothing.
+    for (size_t i = 0; i < journey_.fixed; ++i) {
+        Place& p = journey_.system.places[i];
+        if (p.gone || loader_.how_far(place_body(p)) != PlaceDoor::Far::Never) continue;
+        log_error("'{}' cannot be shown, so nobody can fly there", p.name);
+        p.gone = true, says_ = p.name + ": no signal", says_for_ = 5;
+    }
+    journey_.drive.awaited = journey_.drive.goal && *journey_.drive.goal < journey_.fixed && !is_here(*journey_.drive.goal) ? journey_.drive.goal : std::nullopt;
     if (wants == journey_.here) return;
     if (journey_.here) shown_.goes(*stage_), journey_at(journey_, {}, {});
     if (!wants) return;
@@ -287,8 +325,10 @@ void SpaceScene::things_come_and_go()
     }
     if (patient_) coming_.wait();
     if (coming_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    if (!is_here(*wants)) return;                           // the rules know nothing that one does not see
     // From now on the middle of the picture rests again, near the ship, in whole metres.
     journey_at(journey_, wants, coming_.get());
+    if (const Ship* me = world_find(fight_.world, fight_.player); me && *wants < journey_.fixed) log_info("{} is there, {:.0f} km away", journey_.system.places[*wants].name, glm::distance(me->place, journey_.system.places[*wants].place) / 1000);
     shown_.comes(*stage_, fight_.grid, origin_);
 }
 

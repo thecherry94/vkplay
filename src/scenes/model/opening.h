@@ -72,7 +72,7 @@ void opening_start_reconstruction(Opening& opening, Gpu& gpu);
 bool opening_read(Opening& opening, const Gpu& gpu, const WorldFile& world, const std::filesystem::path& file, const ModelSettings& settings, bool interactive);
 // Reserves the places that a script asks for, if there is one, and those for what grows. After everything else about the model is known, and before anybody uses it.
 // runs: what a program wants instead of a script. only_patterns: the objects of the file have only told their names, and go.
-bool opening_things(Opening& opening, const std::filesystem::path& script, std::span<const ThingsScript::Run> runs, bool only_patterns, ShareTriangles share, uint64_t card);
+bool opening_things(Opening& opening, const std::filesystem::path& script, std::span<const ThingsScript::Run> runs, const std::optional<MeshRoom>& room, bool only_patterns, ShareTriangles share, uint64_t card);
 // Begins all that is made from the data. flames: those that light the scene from the start. in_one_piece: triangles are wanted that way.
 void opening_begin(Opening& opening, const std::vector<LightTriangle>& flames, bool in_one_piece, const ModelSettings& settings);
 // Textures that were shown uncompressed first are compressed from now on, while frames are drawn. Takes them out of the data.

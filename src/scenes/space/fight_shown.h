@@ -9,14 +9,16 @@
 #include "scenes/space/shield_spot.h"
 
 #include <deque>
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
 #include <vector>
 
 // Rows of StageWish::runs, in this order.
-enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kMineRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun, kYardRun, kTugsRun, kPanelsRun, kNestRun, kParkedRun, kNestLightsRun, kSpacersRun, kNestBoatsRun, kRemainsRun, kTurretsRun, kReactorsRun, kDishesRun };
+enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kPlacesRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun, kTugsRun, kPanelsRun, kParkedRun, kSpacersRun, kNestBoatsRun, kRemainsRun, kTurretsRun, kReactorsRun, kDishesRun };
 std::vector<ThingsScript::Run> fight_runs();
+MeshRoom place_room();               // for the bodies of places, which arrive
 // Where the renderer puts the station, so that it is seen where the rules feel it. `turned`: cosine and sine.
 glm::mat4 station_matrix(const Station& station, const glm::dvec3& origin, const glm::dvec2& turned);
 
@@ -54,6 +56,7 @@ FreeLamp explosion_lamp(const glm::vec3& at, float size);
 
 class FightShown {
 public:
+    std::function<Handle(std::string_view object)> body;        // of the place that stands there: its meshes, which have arrived (place_loader.h)
     void begin(Stage& stage, Sounds& sounds, const Fight& fight, const glm::dvec3& origin);      // also for another round: whatever is there of the last one goes
     void comes(Stage& stage, const RockGrid& things, const glm::dvec3& origin);        // rocks and a station, at once
     void goes(Stage& stage);

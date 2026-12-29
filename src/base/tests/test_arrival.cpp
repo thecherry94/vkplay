@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <array>
+#include <filesystem>
+#include <string_view>
 #include <cstdio>
 #include <random>
 
@@ -164,8 +166,55 @@ void refusals()
 
 }   // namespace
 
+// One object out of several, by its name.
+void one_of_them(const char* file)
+{
+    ModelData whole;
+    CHECK(model_load(file, whole));
+    size_t all = 0;
+    for (const NodeData& node : whole.nodes) {
+        std::vector<Arrival> out;
+        const std::string why = arrival_read(file, {}, out, kMostTrianglesInOne, node.name);
+        CHECK(why.empty() && !out.empty());
+        size_t triangles = 0, right = 0;
+        for (const Arrival& a : out) for (const Primitive& p : a.data.primitives) triangles += p.index_count / 3;
+        const MeshRange& mesh = whole.meshes[node.mesh];
+        for (uint32_t i = 0; i < mesh.primitive_count; ++i) right += whole.primitives[mesh.first_primitive + i].index_count / 3;
+        CHECK(triangles == right && triangles > 0);
+        all += triangles;
+    }
+    std::printf("%s: %zu objects one by one, %zu triangles\n", file, whole.nodes.size(), all);
+    std::vector<Arrival> none;
+    CHECK(!arrival_read(file, {}, none, kMostTrianglesInOne, "nobody").empty());
+}
+
+// And a picture that is on the card already keeps its number.
+void known_pictures(const char* file)
+{
+    const std::filesystem::path cache = "arrival-cache";
+    std::filesystem::remove_all(cache);
+    ModelData first, second;
+    CHECK(model_load(file, first, {.bake = true, .cache = cache}) && !first.textures.empty());
+    KnownTextures known;
+    for (size_t i = 0; i < first.textures.size(); ++i)
+        if (const TextureData& t = first.textures[i]; i != 1) known[t.cached] = {.number = static_cast<uint32_t>(40 + i), .width = t.width, .height = t.height, .sampler = t.sampler};
+    CHECK(model_load(file, second, {.bake = true, .cache = cache, .known = &known}) && second.textures.size() == first.textures.size());
+    for (size_t i = 0; i < second.textures.size(); ++i) {
+        const TextureData &a = first.textures[i], &b = second.textures[i];
+        const bool there = known.contains(a.cached);
+        CHECK(a.width == b.width && a.height == b.height && (b.there != TextureData::kNotThere) == there && b.baked.bytes.empty() == there);
+    }
+    if (!known.empty()) {                       // the same picture, laid on in another way, is another entry of the table
+        known.begin()->second.sampler.nearest = !known.begin()->second.sampler.nearest;
+        ModelData third;
+        CHECK(model_load(file, third, {.bake = true, .cache = cache, .known = &known}));
+        CHECK(std::ranges::none_of(third.textures, [&](const TextureData& t) { return t.there == known.begin()->second.number; }));
+    }
+}
+
 int main(int argc, char** argv)
 {
+    if (argc > 3 && std::string_view(argv[1]) == "objects") return one_of_them(argv[2]), known_pictures(argv[3]), g_failures;
     same_triangles("a few things", few_things());
     same_triangles("a few things", few_things(), 1);
     for (int i = 1; i < argc; ++i) {

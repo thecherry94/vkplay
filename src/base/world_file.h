@@ -13,11 +13,13 @@
 #include <vector>
 
 // book-begin: world-lines
-// place <file> x y z [yaw]     in metres, and degrees to the left. <file>: a glTF file, from the folder of this one or from the assets folder
+// place <file> x y z [yaw] [without=<object>,...]     in metres, and degrees to the left. <file>: a glTF file, from the folder of this one or from the assets folder.
+// without: these objects of it stay away, but not their pictures: they arrive later, from the same file (meshes.h), and find those here.
 struct WorldPlace {
     std::string file;
     glm::vec3 at = {};
     float yaw = 0;
+    std::vector<std::string> without = {};
     bool operator==(const WorldPlace&) const = default;
 };
 constexpr size_t kMostWorldPlaces = 64;
@@ -32,6 +34,7 @@ struct WorldFile {
     struct Model {
         std::filesystem::path file;
         std::vector<glm::mat4> places;
+        std::vector<std::string> without = {};
     };
     std::vector<Model> models;               // each file once, the home first
 };
@@ -41,8 +44,8 @@ bool is_world(const std::filesystem::path& file);
 bool world_read(const std::filesystem::path& file, const std::filesystem::path& assets, WorldFile& out);
 
 // Puts another model there, at each of these places. The same picture, the same material or the same mesh is stored once, whichever files
-// they come from. Returns why that is not possible, or nothing; then `to` must not be used.
-std::string model_join(ModelData& to, const ModelData& from, std::span<const glm::mat4> places);
+// they come from. Returns why that is not possible, or nothing; then `to` must not be used. every_picture: also those that nothing of it wears.
+std::string model_join(ModelData& to, const ModelData& from, std::span<const glm::mat4> places, bool every_picture = false);
 
 // All models of a world as one, read side by side.
 // grows: with the map of what grows on one of them (growing.h).

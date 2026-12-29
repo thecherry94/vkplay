@@ -46,6 +46,16 @@ bool Room::give_back(uint32_t first, uint64_t frame)
     return true;
 }
 
+bool Room::put_back(uint32_t first)
+{
+    const auto own = taken_.find(first);
+    if (own == taken_.end()) return false;
+    const uint32_t count = own->second;
+    taken_.erase(own);
+    set_free(first, count);
+    return true;
+}
+
 uint32_t Room::left() const
 {
     uint32_t all = 0;

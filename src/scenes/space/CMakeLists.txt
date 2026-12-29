@@ -1,11 +1,15 @@
 # The fight in space: the rules are src/game, the renderer is the scene "model" through its stage.h.
-target_sources(vkplay_scenes PRIVATE space_scene.cpp ambush_shown.cpp fight_shown.cpp hud.cpp lane_shown.cpp mine_shown.cpp nest_shown.cpp signs_shown.cpp shield_spot.cpp steering.cpp yard_shown.cpp)
+target_sources(vkplay_scenes PRIVATE space_scene.cpp ambush_shown.cpp fight_shown.cpp hud.cpp lane_shown.cpp mine_shown.cpp nest_shown.cpp place_loader.cpp signs_shown.cpp shield_spot.cpp steering.cpp yard_shown.cpp)
 target_link_libraries(vkplay_scenes PUBLIC vkplay_game)
 
 add_executable(test_space test_space.cpp)
 target_link_libraries(test_space PRIVATE vkplay_scenes)
 target_compile_definitions(test_space PRIVATE VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")
 add_test(NAME space_steering_and_marks COMMAND test_space)
+add_executable(test_places test_places.cpp)
+target_link_libraries(test_places PRIVATE vkplay_scenes)
+target_compile_definitions(test_places PRIVATE VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")
+add_test(NAME space_places COMMAND test_places)
 
 # The fight itself, without a window: a pilot flies the player's ship. A second round begins while the first one runs, then a look from the nose; nothing may be left over or refused.
 vkplay_run_test(space_gpu_rounds CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set arena=1 --set bot=1 --size 640x360 --set upscaler=1 --frames 110 --set again=1@40 --set first_person=1@70 --set bursts=0.5

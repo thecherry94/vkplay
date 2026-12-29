@@ -133,3 +133,5 @@ std::string scene_data_problem(const ModelData& data, const PackedVertices& pack
 // model_destroy releases what was made.
 bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& out);
 void model_destroy(Gpu& gpu, Model& model);
+// The model's textures by their names in the cache, for whoever arrives later with the same pictures.
+KnownTextures textures_known(const ModelData& data, const Model& model);

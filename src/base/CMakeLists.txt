@@ -369,6 +369,8 @@ add_test(NAME comings COMMAND test_comings)
 
 add_executable(test_arrival tests/test_arrival.cpp)
 target_link_libraries(test_arrival PRIVATE vkplay_base)
+add_test(NAME arrival_objects COMMAND test_arrival objects ${CMAKE_SOURCE_DIR}/assets/models/yard/yard.gltf ${CMAKE_SOURCE_DIR}/assets/models/space/gate.gltf)
+set_tests_properties(arrival_objects PROPERTIES WORKING_DIRECTORY ${TEST_OUT})
 add_test(NAME arrival COMMAND test_arrival ${CMAKE_SOURCE_DIR}/assets/models/yard/yard.gltf ${CMAKE_SOURCE_DIR}/assets/models/reference/round.gltf)
 
 add_executable(test_texture_stream tests/test_texture_stream.cpp)

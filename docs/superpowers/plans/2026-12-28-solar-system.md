@@ -105,6 +105,7 @@ Later the same evening: "The aces are fucking insane, [...] The way it should be
   - A pause of about 0.4 s in some flights, not caused by heat: Philipp, "Don't focus too much on this small hiccup hitch. I didn't even notice it."
   - No two visits alike: what of the rock is used, who comes and when is thrown anew. Later: several rocks, then rocks made at run time.
 - [ ] **For step 3 (jobs):** a station's police pays for clearing out a nest that has been seen. The nest is built for that; what is missing is who asks, pays and remembers.
+- [ ] How the world goes on without the player, what lasts and what does not: [a design](../specs/2026-12-29-living-universe-design.md), Philipp's decisions of 2026-12-29 marked in it.
 - [ ] Places that are loaded while one flies there: prepared, [plan of its own](2026-12-29-places-while-flying.md).
 - [ ] The wreck of a very large ship; a lonely listening post; more of the belt.
 

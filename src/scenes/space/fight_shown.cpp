@@ -3,6 +3,7 @@
 #include "game/ambush.h"
 #include "game/sim/lane.h"
 #include "scenes/space/mine_shown.h"
+#include "scenes/space/place_loader.h"
 #include "scenes/space/yard_shown.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -21,6 +22,7 @@ namespace {
 
 constexpr uint32_t kMostShips = 48, kMostWreckage = 200, kMostMissiles = 64, kMostRocks = 5000;
 constexpr uint32_t kMostLamps = 80, kBoats = 6;
+constexpr uint32_t kPiecesOfPlace = 8;          // of at most 100,000 triangles each
 constexpr double kDustAround = 90;              // metres: half the side of the cube of dust that goes along with the eye
 
 // Light of our side and of the others.
@@ -103,12 +105,12 @@ std::vector<ThingsScript::Run> fight_runs()
         for (uint32_t i = 0; i < kPieces; ++i) pieces.push_back(piece_of(ship, i));
     // Twice as many rocks as there are: another round has others, and a place rests for three frames before somebody else gets it.
     return {{.kind = Kind::Rests, .count = 2 * kMostRocks, .meshes = rocks},
-            {.kind = Kind::Moves, .count = 4, .meshes = {"station"}},
+            {.kind = Kind::Moves, .count = 2 * kPiecesOfPlace, .meshes = {}, .parts = 32},                 // Kestrel turns; it arrives in pieces, and each takes a place
             {.kind = Kind::Moves, .count = kMostShips, .meshes = {"fighter", "skua", "marabou"}},
             {.kind = Kind::Moves, .count = kMostWreckage, .meshes = pieces},
             {.kind = Kind::Moves, .count = kMostMissiles, .meshes = {"missile"}},
             {.kind = Kind::Moves, .count = 2 * kBoats, .meshes = {"boat"}},
-            {.kind = Kind::Rests, .count = 4, .meshes = {"mine"}},
+            {.kind = Kind::Rests, .count = 4 * kPiecesOfPlace, .meshes = {}, .parts = 40},                 // the other places, and lights that go out
             {.kind = Kind::Moves, .count = 2 * kHaulers, .meshes = {"hauler"}},
             {.kind = Kind::Moves, .count = 2 * kMineTeams, .meshes = {"miner"}},
             {.kind = Kind::Moves, .count = 2 * kMineTeams, .meshes = {"catcher"}},
@@ -116,12 +118,9 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = 80, .meshes = {"lane_ring"}},
             {.kind = Kind::Moves, .count = 40, .meshes = {"boat"}},
             {.kind = Kind::Moves, .count = 40, .meshes = {"hauler"}},
-            {.kind = Kind::Rests, .count = 4, .meshes = {"shipyard"}},
             {.kind = Kind::Moves, .count = 2 * kTugs, .meshes = {"tug"}},
             {.kind = Kind::Moves, .count = 2 * kTugs, .meshes = {"panel"}},
-            {.kind = Kind::Rests, .count = 4, .meshes = {"nest"}},
             {.kind = Kind::Moves, .count = 24, .meshes = {"skua", "marabou"}},
-            {.kind = Kind::Rests, .count = 4, .meshes = {"nest_lit", "nest_dark"}},
             {.kind = Kind::Moves, .count = 24, .meshes = {"spacer"}},
             {.kind = Kind::Moves, .count = 6, .meshes = {"boat"}},
             {.kind = Kind::Rests, .count = 4, .meshes = {"reactor_dead"}},
@@ -129,6 +128,9 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = 4, .meshes = {"reactor"}},
             {.kind = Kind::Moves, .count = 4, .meshes = {"dish"}}};
 }
+
+// Two berths. The nest is the largest place, with 366,000 triangles and twice 14,000 for its lights; how much a structure takes differs from card to card (31 bytes for a triangle on an RTX 3080, 100 on the processor), so there is room for the most.
+MeshRoom place_room() { return {.vertices = 900'000, .triangles = 900'000, .materials = 160, .textures = 32, .berths = kBerths}; }
 
 glm::mat4 station_matrix(const Station& s, const dvec3& origin, const glm::dvec2& turned)
 {
@@ -149,7 +151,7 @@ void FightShown::goes(Stage& stage)
     for (const Handle h : walkers_) stage.remove(kSpacersRun, h, true);
     for (const Handle h : nest_boats_) stage.remove(kNestBoatsRun, h, true);
     if (core_dead_) stage.remove(kRemainsRun, core_dead_, true);
-    if (lights_) stage.remove(kNestLightsRun, lights_, true);
+    if (lights_) stage.remove(kPlacesRun, lights_, true);
     walkers_.clear(), nest_boats_.clear(), core_dead_ = {}, lights_ = {}, lit_.clear();
     parked_.clear(), panels_.clear(), rocks_.clear(), boats_.clear(), miners_.clear(), catchers_.clear(), chunks_.clear(), station_ = {};
 }
@@ -164,8 +166,8 @@ void FightShown::comes(Stage& stage, const RockGrid& things, const dvec3& origin
     if (!things.station) return;
     // What stands at a place, and what flies there.
     const std::string& file = things.station->file;
-    station_run_ = file == "mine" ? kMineRun : file == "shipyard" ? kYardRun : file == "nest" ? kNestRun : kStationRun, boats_run_ = file == "mine" ? kHaulersRun : file == "shipyard" ? kTugsRun : kBoatsRun;
-    station_ = stage.spawn(station_run_, stage.mesh(file == "kestrel" ? "station" : file), station_matrix(*things.station, origin, {1, 0}), true);
+    station_run_ = file == "kestrel" ? kStationRun : kPlacesRun, boats_run_ = file == "mine" ? kHaulersRun : file == "shipyard" ? kTugsRun : kBoatsRun;
+    if (const Handle mesh = body ? body(file == "kestrel" ? "station" : file) : Handle{}) station_ = stage.spawn(station_run_, mesh, station_matrix(*things.station, origin, {1, 0}), true);
 }
 
 glm::vec3 FightShown::any_way() { return vec3(chance_ball(chance_)); }
@@ -181,8 +183,9 @@ void FightShown::begin(Stage& stage, Sounds& sounds, const Fight& fight, const d
     sound_stop(sounds, boost_), sound_stop(sounds, music_);
     effects_forget(stage.effects());
     const uint64_t chance = chance_;
+    const auto kept = body;
     *this = {};
-    chance_ = chance;
+    chance_ = chance, body = kept;
 
     comes(stage, fight.grid, origin);
 }

@@ -1,11 +1,12 @@
 # What the fight in space is made of. Nothing stands where it is written here: the game puts it into the world by its name.
+# The large bodies of places arrive while one flies there (src/scenes/space/place_loader.h), from the same files; here are their pictures and the small things that fly about.
 place shapes.gltf 0 0 0
-place station/station.gltf 0 0 0
+place station/station.gltf 0 0 0 without=station
 place fighter/fighter.gltf 0 0 0
 place skua/skua.gltf 0 0 0
 place marabou/marabou.gltf 0 0 0
 place wrecks.gltf 0 0 0
-place mine.gltf 0 0 0
+place mine.gltf 0 0 0 without=mine
 place gate.gltf 0 0 0
-place shipyard.gltf 0 0 0
-place nest.gltf 0 0 0
+place shipyard.gltf 0 0 0 without=shipyard
+place nest.gltf 0 0 0 without=nest,nest_lit,nest_dark

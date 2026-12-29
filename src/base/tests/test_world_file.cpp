@@ -33,6 +33,12 @@ void check_lines()
     uint32_t line = 0;
     CHECK(parse_world("# a world\nplace town/town.gltf 0 0 0\n\nplace land.gltf 100, -2.5, 300 90  # turned\n", places, line));
     CHECK((places == std::vector<WorldPlace>{{"town/town.gltf", {0, 0, 0}, 0}, {"land.gltf", {100, -2.5f, 300}, 90}}));
+    {
+        std::vector<WorldPlace> some;
+        CHECK(parse_world("place a.gltf 0 0 0\nplace mine.gltf 1 2 3 90 without=mine,barge\r\nplace b.gltf 0 0 0 without=x # but its pictures\n", some, line));
+        CHECK((some[1] == WorldPlace{"mine.gltf", {1, 2, 3}, 90, {"mine", "barge"}}) && some[2].without == std::vector<std::string>{"x"} && some[0].without.empty());
+        for (const char* bad : {"place a.gltf 0 0 0 without=a", "place a.gltf 0 0 0\nplace b.gltf 0 0 0 without=", "place a.gltf 0 0 0\nplace b.gltf 0 0 0 without=a,", "place a.gltf 0 0 0\nplace b.gltf 0 0 0 without=a b", "place a.gltf 0 0 0\nplace b.gltf 0 0 without=a"}) CHECK(!parse_world(bad, some, line));
+    }
     const auto refused = [&](const std::string& text, uint32_t wrong) {
         std::vector<WorldPlace> before = places;
         line = 77;

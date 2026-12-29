@@ -74,7 +74,7 @@ void beside_poll(Gpu& gpu, Beside& beside, VkCommandBuffer cmd, uint64_t frame)
         if (job.fence) return vkGetFenceStatus(gpu.device, job.fence) == VK_SUCCESS;
         return !job.record && frame >= job.frame + kFramesInFlight;         // then that frame has been waited for
     };
-    bool any = false;
+    bool any = std::exchange(beside.owes, false);
     while (!beside.jobs.empty() && finished(beside.jobs.front())) {
         Beside::Job job = std::move(beside.jobs.front());
         beside.jobs.pop_front();
@@ -93,6 +93,30 @@ void beside_poll(Gpu& gpu, Beside& beside, VkCommandBuffer cmd, uint64_t frame)
     }
     // The fence says that it is written. That this queue's shaders and builds see it takes a barrier of this queue.
     if (any) memory_barrier(cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+}
+
+bool beside_finish(Gpu& gpu, Beside& beside)
+{
+    while (!beside.jobs.empty()) {
+        Beside::Job job = std::move(beside.jobs.front());
+        beside.jobs.pop_front();
+        if (job.fence) {
+            if (vkWaitForFences(gpu.device, 1, &job.fence, VK_TRUE, 10'000'000'000) != VK_SUCCESS) {
+                log_error("work beside the picture does not end");
+                beside.jobs.push_front(std::move(job));
+                return false;
+            }
+        } else if (job.record) {
+            if (!gpu_run_commands(gpu, job.record)) return false;
+        } else {
+            vkDeviceWaitIdle(gpu.device);                       // it went with a frame that is still being drawn
+        }
+        const std::function<void()> done = std::exchange(job.done, {});
+        if (job.fence) beside.idle.push_back(std::move(job));
+        if (done) done();
+        beside.owes = true;
+    }
+    return true;
 }
 
 void beside_destroy(Gpu& gpu, Beside& beside)

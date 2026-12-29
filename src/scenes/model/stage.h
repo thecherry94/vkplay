@@ -15,7 +15,9 @@
 #include "base/space_bodies.h"
 #include "scenes/model/things_script.h"
 
+#include <filesystem>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -23,6 +25,7 @@ struct StageWish {
     std::vector<ThingsScript::Run> runs;    // room for what comes and goes; meshes by the names of objects in the file of SceneInit::model
     bool only_patterns = false;             // the objects of the file say what the meshes are called and look like, and are not there themselves
     bool lamps = false;                     // some will burn soon: their shaders are made at the start
+    std::optional<MeshRoom> room = {};      // for meshes that arrive from files; `runs` with `parts` are places for them (base/meshes.h)
     bool effects = false;                   // shots, flashes, smoke, stars (base/effects.h)
 };
 
@@ -34,6 +37,13 @@ public:
     virtual Handle spawn(uint32_t run, uint32_t mesh, const glm::mat4& world, bool now = false) = 0;
     virtual bool move(uint32_t run, Handle thing, const glm::mat4& world) = 0;
     virtual bool remove(uint32_t run, Handle thing, bool now = false) = 0;
+    // A mesh that arrives while the scene runs: one object of a file, into a berth of StageWish::room. Nobody waits for it.
+    virtual Handle arrives(const std::filesystem::path& file, std::string_view object, uint32_t berth) = 0;
+    enum class Arriving : uint8_t { Comes, Ready, Never };
+    virtual Arriving how_far(Handle mesh) const = 0;
+    virtual Handle spawn(uint32_t run, Handle mesh, const glm::mat4& world, bool now = false) = 0;      // Ready only
+    virtual bool leaves(Handle mesh) = 0;   // false: something of it still stands there; ask again in a later frame. True: it is gone, and its berth will be free some frames later
+    virtual bool finish_arriving() = 0;     // waits, between two frames, until all that was asked for is Ready or Never. False: the card is lost
     virtual FreeLamps& lamps() = 0;
     virtual Effects& effects() = 0;         // only drawn if the wish has them
     // In space (setting `space`): suns' planets and moons as they stand in the next frame (base/space_bodies.h). Say it in every frame, always in the same order; without it there is the one planet of the settings.

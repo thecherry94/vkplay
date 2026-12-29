@@ -49,8 +49,8 @@ void FightShown::nest_lives(Stage& stage, Sounds& sounds, const FightView& v, co
 
     // All that the reactor feeds is one thing, and there is another one that looks the same without its light.
     if (const char* wants = v.nest->dark_for > 0.7 ? "nest_dark" : "nest_lit"; lit_ != wants) {
-        if (lights_) stage.remove(kNestLightsRun, lights_, true);
-        lights_ = stage.spawn(kNestLightsRun, stage.mesh(wants), nest, true), lit_ = wants;
+        if (lights_) stage.remove(kPlacesRun, lights_, true);
+        lights_ = stage.spawn(kPlacesRun, body(wants), nest, true), lit_ = wants;
     }
 
     // Lamps on walls, so close that each stone throws a shadow; one of them has a loose contact. In the hall a few stand for all that burns there.
