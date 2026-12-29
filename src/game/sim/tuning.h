@@ -65,6 +65,9 @@ struct MissileNumbers {
     float blast = 0;             // m: it goes off that close to whatever it follows
     float left = 0;              // seconds that it flies
     float every = 0;
+    // Those of a fighter, which only the player and his friends fly, are better than what raiders have.
+    float fighter_points = 0, fighter_turning = 0, fighter_sees = 0, fighter_blast = 0;
+    float fighter_fooled = 0;    // the share of flares that it follows; raiders' missiles follow each
     bool operator==(const MissileNumbers&) const = default;
 };
 struct FlareNumbers {

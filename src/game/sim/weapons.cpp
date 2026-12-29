@@ -135,8 +135,10 @@ void missile_turns(Missile& missile, const glm::dvec3& target, const glm::dvec3&
 
 void missiles_go_on(World& world, std::span<const Before> before, const RockGrid& rocks, const Tuning& tuning, std::vector<Event>& events)
 {
-    const MissileNumbers& n = tuning.missile;
+    MissileNumbers better = tuning.missile;
+    better.points = better.fighter_points, better.turning = better.fighter_turning, better.sees = better.fighter_sees, better.blast = better.fighter_blast;
     for (Missile& missile : world.missiles) {
+        const MissileNumbers& n = missile.fighters ? better : tuning.missile;
         // Whom does it follow, and is that one still there?
         const Ship* ship = world_find(world, missile.target);
         const auto flare = std::find_if(world.flares.begin(), world.flares.end(), [&](const Flare& f) { return f.id == missile.target; });
@@ -168,7 +170,7 @@ void missiles_go_on(World& world, std::span<const Before> before, const RockGrid
         missile.place += way * std::min(ends, 1.0);
         if (ends > 1) continue;
         missile.left = 0;
-        tell(events, Event::What::Explosion, missile.ship, met.ship ? met.ship->id : 0, missile.place, missile.place, {}, 2 * n.blast);
+        tell(events, Event::What::Explosion, missile.ship, met.ship ? met.ship->id : 0, missile.place, missile.place, {}, met.ship ? 13 : 2 * tuning.missile.blast);      // one that hits is seen and heard by everybody
     }
     std::erase_if(world.missiles, [](const Missile& m) { return m.left <= 0; });
 }
@@ -252,7 +254,7 @@ void triggers(World& world, const std::span<const ShipInput> inputs, const RockG
             --ship.missiles;
             ship.missile_wait = tuning.missile.every, ship.lock = 0;
             const double least = std::max(100.0, glm::dot(ship.speed, aim) + 50);        // away from its ship, however fast that is
-            world.missiles.push_back({world.next_id++, ship.id, ship.side, ship.lock_on, muzzle, aim * least, tuning.missile.left});
+            world.missiles.push_back({world.next_id++, ship.id, ship.side, ship.lock_on, muzzle, aim * least, tuning.missile.left, ship.kind == ShipKind::Fighter});
             tell(events, Event::What::MissileAway, ship.id, ship.lock_on, muzzle, muzzle, aim);
         }
         if (input.flare && ship.flare_wait <= 0 && ship.flares > 0) {
@@ -262,7 +264,10 @@ void triggers(World& world, const std::span<const ShipInput> inputs, const RockG
             world.flares.push_back(flare);
             tell(events, Event::What::FlareOut, ship.id, 0, flare.place, flare.place);
             for (Missile& m : world.missiles)
-                if (m.target == ship.id && glm::length(m.place - ship.place) < static_cast<double>(tuning.flare.reach)) m.target = flare.id;
+                if (m.target == ship.id && glm::length(m.place - ship.place) < static_cast<double>(tuning.flare.reach)) {
+                    uint64_t luck = flare.id * 0x9e3779b97f4a7c15ull ^ m.id;
+                    if (!m.fighters || chance_share(luck) < static_cast<double>(tuning.missile.fighter_fooled)) m.target = flare.id;
+                }
         }
     }
 }

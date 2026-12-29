@@ -313,6 +313,12 @@ missile.sees 50              # degrees from its nose
 missile.blast 3              # metres: it goes off that close
 missile.left 8
 missile.every 1
+# Those of a fighter, the player's and his friends'. "Rockets feel not impactful enough as a player": one in ten hit, half of them went for a flare.
+missile.fighter_points 165        # through a raider's shield and most of his hull
+missile.fighter_turning 34
+missile.fighter_sees 95
+missile.fighter_blast 7
+missile.fighter_fooled 0.35       # of all flares; raiders' missiles follow each
 
 flare.reach 1000             # metres: missiles that are closer follow the flare
 flare.left 3

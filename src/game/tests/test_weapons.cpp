@@ -248,15 +248,17 @@ void aims()
 
 // One missile from behind at somebody who flies on, and does something when it is that many seconds away. True: hit.
 struct Chase { bool hit = false, went_off = false; double nearest = 1e9; };
-Chase chase(double distance, const glm::dvec3& turn, double moment, bool flares, glm::dvec3 speed = {0, 0, -150}, bool back = false)
+Chase chase(double distance, const glm::dvec3& turn, double moment, bool flares, glm::dvec3 speed = {0, 0, -150}, bool back = false, ShipKind from = ShipKind::Light, uint32_t luck = 0)
 {
     Range r;
-    const uint32_t me = r.add(ShipKind::Fighter, 0, {}, {0, 0, -100}), you = r.add(ShipKind::Fighter, 1, {0, 0, -distance}, speed, back);
+    r.world.next_id += luck;
+    const uint32_t me = r.add(from, 0, {}, {0, 0, -100}), you = r.add(ShipKind::Fighter, 1, {0, 0, -distance}, speed, back);
     r.hands[me] = shooter(you, false, false, true);
     CHECK(r.until(5, [&] { return !r.world.missiles.empty(); }) > 0, "no missile");
     r.world.ships.erase(r.world.ships.begin());              // one is enough
     Chase c;
     bool turns = false;
+    if (from == ShipKind::Fighter) std::ranges::find(r.world.ships, you, &Ship::id)->flares = 1;           // as many as a raider has
     r.hands[you] = [&](const World& w, const Ship& s) {
         ShipInput in;
         if (!w.missiles.empty()) {
@@ -329,6 +331,18 @@ void missiles()
         const Chase c = chase(1200, {}, moment, true);
         CHECK(!c.hit && c.went_off, "a flare %.1f s before: hit %d, nearest %.0f m", moment, c.hit, c.nearest);
     }
+    // Those of a fighter are better ones: hardly anybody turns away from them, most flares do not help, and a raider who is hit has not much left.
+    int ours = 0, tries = 0, fooled = 0;
+    for (const double distance : {800.0, 1400.0})
+        for (const glm::dvec3 turn : {glm::dvec3(1, 0, 0), glm::dvec3(0, 1, 0), glm::dvec3(-0.7, 0.7, 0)})
+            for (const double moment : {0.5, 0.7, 0.9}) ours += chase(distance, turn, moment, false, {0, 0, -150}, false, ShipKind::Fighter).hit, ++tries;
+    for (int i = 0; i < 60; ++i) fooled += !chase(1200, {}, 1, true, {0, 0, -150}, false, ShipKind::Fighter, 10 * static_cast<uint32_t>(i)).hit;
+    std::printf("a fighter's missiles: %d of %d hit in spite of a hard turn, %d of 60 follow a flare\n", ours, tries, fooled);
+    CHECK(ours * 10 >= tries * 7 && fooled > 9 && fooled < 33, "they are better");
+    Range h;
+    const uint32_t from = h.add(ShipKind::Fighter, 0, {}, {0, 0, -100}), raider = h.add(ShipKind::Light, 1, {0, 0, -900}, {0, 0, -100});
+    h.hands[from] = shooter(raider, false, false, true);
+    CHECK(h.until(12, [&] { return h.count(Event::What::HitHull) > 0; }) > 0 && (!h.ship(raider) || (h.ship(raider)->shield <= 0 && h.ship(raider)->hull < 0.4f)), "one hit: hull %.2f", h.ship(raider) ? h.ship(raider)->hull : 0);
     // Rocks stop them.
     Range s;
     const uint32_t x = s.add(ShipKind::Fighter, 0, {}), y = s.add(ShipKind::Heavy, 1, {0, 0, -1500});
