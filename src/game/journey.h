@@ -84,4 +84,6 @@ size_t next_goal(const Journey& journey, bool again);
 bool weapons_held(const Journey& journey);
 // m/s that a drive may do there; 1e300: as much as it can.
 double speed_limit(const Journey& journey, const Ship& ship);
+// Close to where people live nobody may burst either, unless somebody shoots at him.
+bool burst_forbidden(const Journey& journey);
 DriveSays journey_step(Journey& journey, const ShipInput& player, bool pressed, std::vector<Event>& events);

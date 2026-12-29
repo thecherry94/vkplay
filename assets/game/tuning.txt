@@ -8,6 +8,7 @@
 fighter.length 18
 fighter.speed 180            # the highest without boost
 fighter.boost 400            # and with it
+fighter.burst 2000             # in a burst: for a second and a half (burst.*)
 fighter.full_after 1.5       # seconds from rest to either
 fighter.sideways 90          # the highest speed sideways and upwards
 fighter.grip 240             # m/s^2: how hard the assist bends the way to where the nose points
@@ -25,6 +26,7 @@ fighter.flares 6
 heavy.length 35
 heavy.speed 120
 heavy.boost 220
+heavy.burst 0
 heavy.full_after 3
 heavy.sideways 50
 heavy.grip 130
@@ -42,6 +44,7 @@ heavy.flares 2
 light.length 18
 light.speed 160
 light.boost 340
+light.burst 1500
 light.full_after 1.5
 light.sideways 90
 light.grip 240
@@ -60,6 +63,7 @@ light.flares 1
 turret.length 10
 turret.speed 0
 turret.boost 0
+turret.burst 0
 turret.full_after 1
 turret.sideways 0
 turret.grip 1
@@ -77,6 +81,7 @@ turret.flares 0
 reactor.length 60
 reactor.speed 0
 reactor.boost 0
+reactor.burst 0
 reactor.full_after 1
 reactor.sideways 0
 reactor.grip 1
@@ -94,6 +99,7 @@ reactor.flares 0
 dish.length 38
 dish.speed 0
 dish.boost 0
+dish.burst 0
 dish.full_after 1
 dish.sideways 0
 dish.grip 1
@@ -112,6 +118,7 @@ dish.flares 0
 shuttle.length 16
 shuttle.speed 0
 shuttle.boost 0
+shuttle.burst 0
 shuttle.full_after 1
 shuttle.sideways 0
 shuttle.grip 1
@@ -129,6 +136,7 @@ shuttle.flares 0
 courier.length 22
 courier.speed 0
 courier.boost 0
+courier.burst 0
 courier.full_after 1
 courier.sideways 0
 courier.grip 1
@@ -146,6 +154,7 @@ courier.flares 0
 hauler.length 46
 hauler.speed 0
 hauler.boost 0
+hauler.burst 0
 hauler.full_after 1
 hauler.sideways 0
 hauler.grip 1
@@ -163,6 +172,7 @@ hauler.flares 0
 freighter.length 165
 freighter.speed 0
 freighter.boost 0
+freighter.burst 0
 freighter.full_after 1
 freighter.sideways 0
 freighter.grip 1
@@ -180,6 +190,7 @@ freighter.flares 0
 tanker.length 110
 tanker.speed 0
 tanker.boost 0
+tanker.burst 0
 tanker.full_after 1
 tanker.sideways 0
 tanker.grip 1
@@ -197,6 +208,7 @@ tanker.flares 0
 digger.length 34
 digger.speed 0
 digger.boost 0
+digger.burst 0
 digger.full_after 1
 digger.sideways 0
 digger.grip 1
@@ -214,6 +226,7 @@ digger.flares 0
 liner.length 140
 liner.speed 0
 liner.boost 0
+liner.burst 0
 liner.full_after 1
 liner.sideways 0
 liner.grip 1
@@ -231,6 +244,7 @@ liner.flares 0
 cutter.length 18
 cutter.speed 0
 cutter.boost 0
+cutter.burst 0
 cutter.full_after 1
 cutter.sideways 0
 cutter.grip 1
@@ -248,6 +262,7 @@ cutter.flares 0
 ferry.length 62
 ferry.speed 0
 ferry.boost 0
+ferry.burst 0
 ferry.full_after 1
 ferry.sideways 0
 ferry.grip 1
@@ -265,6 +280,7 @@ ferry.flares 0
 yacht.length 28
 yacht.speed 0
 yacht.boost 0
+yacht.burst 0
 yacht.full_after 1
 yacht.sideways 0
 yacht.grip 1
@@ -282,6 +298,7 @@ yacht.flares 0
 frigate.length 118
 frigate.speed 0
 frigate.boost 0
+frigate.burst 0
 frigate.full_after 1
 frigate.sideways 0
 frigate.grip 1
@@ -320,6 +337,10 @@ gun.speed 900
 gun.left 2                   # seconds that a shot flies
 gun.every 0.125
 gun.width 2.5            # the same for shots; with 1.5 a hand hits a third less often than when shields were balls
+
+# ---- Bursts ----
+burst.charges 3
+burst.every 15               # seconds until another one is stored
 
 # Weapons come out of the hull before they shoot, and go in again.
 mount.out 1.1                # seconds

@@ -146,7 +146,7 @@ DeskSeen desk_seen(const Journey& j)
     case Desk::Page::Yard:
         for (const Fitting& f : kFittings) {
             const int has = j.purse.*(f.has);
-            const std::string effect = f.has == &Purse::holds ? std::format("{:.0f} t to {:.0f} t", hold_room(j.purse), hold_room(j.purse) + (has < 2 ? 8 : 0)) : f.has == &Purse::racks ? std::format("{} to {} missiles", 6 + 2 * has, 6 + 2 * std::min(has + 1, 2)) : f.has == &Purse::tanks ? std::format("{:.0f} t to {:.0f} t of fuel", tank_room(j.purse), tank_room(j.purse) + (has < 2 ? 2 : 0)) : std::format("{} percent", 100 + 50 * std::min(has + 1, 2));
+            const std::string effect = f.has == &Purse::holds ? std::format("{:.0f} t to {:.0f} t", hold_room(j.purse), hold_room(j.purse) + (has < 2 ? 8 : 0)) : f.has == &Purse::racks ? std::format("{} to {} missiles", 6 + 2 * has, 6 + 2 * std::min(has + 1, 2)) : f.has == &Purse::jets ? std::format("{:.0f} m/s to {:.0f} m/s", 2000 * burst_more({.jets = has}), 2000 * burst_more({.jets = std::min(has + 1, 2)})) : f.has == &Purse::tanks ? std::format("{:.0f} t to {:.0f} t of fuel", tank_room(j.purse), tank_room(j.purse) + (has < 2 ? 2 : 0)) : std::format("{} percent", 100 + 50 * std::min(has + 1, 2));
             out.rows.push_back({.sub = std::format("{} of 2 built in", has), .value = has < 2 ? thousands(f.price[has]) : "", .about = {.kind = "FITTING", .title = f.name, .by = p.name + " yard", .text = f.does, .facts = {{"Price", has < 2 ? thousands(f.price[has]) + " credits" : "all built in"}, {"Built in", std::format("{} of 2", has)}, {"Effect", effect}}, .icon = 'f'}, .less = "", .more = has < 2 ? "Build in" : "", .his = has > 0});
         }
         break;

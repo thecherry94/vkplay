@@ -57,6 +57,18 @@ And nobody has to brake. In a well-known game one had to begin that seven second
 
 {{code: src/game/life/purse.cpp#fuel}}
 
+**A burst.** Between 400 metres a second and the cruise there was nothing. Two kilometres are a boring way for the one and not worth the three seconds in which the other loads, and in a fight nobody
+could change his mind quickly. So a ship stores three bursts. One of them throws it ahead with 2000 metres a second, holds that for half a second and lets go: 1.8 kilometres in a second and a half. The
+yard sells nozzles for 3600 and 6000. With a hand on the keys for the sides or back it is a kick that way, slower and 700 metres long, whatever the nozzles are: enough to leave a line of fire, and not
+the fight. The nose turns freely meanwhile.
+
+Its speed is a curve over time and not a force, so the end is as certain as the beginning, also for somebody who drifts. And since no hand is quick enough at 50 metres a step, the ship looks ahead for
+him: the fewer metres are free, the slower it may be. Before a rock it ends as an ordinary flight, with room to turn away.
+
+{{code: src/game/sim/burst.cpp#burst}}
+
+Raiders have it as well, and use it on whoever is far ahead of them. In a fight they are never that far away, so its balance has not moved: 58 of 100 won, before and after.
+
 ## In our code
 
 `src/game/sim/system.*` reads the star system from `assets/game/system.txt`, `src/game/sim/drive.*` is the drive, `src/game/journey.*` puts both around a fight that may or may not happen. None of it knows a graphics card.

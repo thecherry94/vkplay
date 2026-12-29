@@ -1,5 +1,6 @@
 #include "game/sim/drive.h"
 
+#include "game/sim/burst.h"
 #include "game/sim/flight.h"
 #include "game/sim/tuning.h"
 
@@ -103,6 +104,7 @@ DriveSays drive_step(Drive& drive, Ship& ship, const ShipInput& input, const Sys
     ShipInput steers;
     steers.turn = input.turn * static_cast<float>(kTurns), steers.turn.z = input.turn.z;
     const glm::dvec3 place = ship.place, rest = ship.rest;
+    burst_ends(ship);
     flight_step(ship, steers, tuning.ships[static_cast<size_t>(ship.kind)]);
     ship.place = place, ship.rest = rest;
     // Whoever has chosen something else as his goal and flies at a signal means the signal.

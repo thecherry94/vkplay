@@ -24,7 +24,7 @@ struct ShipInput {                      // what a hand on the controls says; nev
     glm::vec3 turn = {};                // -1..1: nose up, nose left, roll left
     glm::vec3 thrust = {};              // -1..1: right, up, ahead
     glm::vec3 aim = {0, 0, -1};         // where weapons point, seen from the ship; at most kAimCone from the nose
-    bool boost = false, assist_off = false, laser = false, gun = false, missile = false, flare = false;
+    bool boost = false, burst = false, assist_off = false, laser = false, gun = false, missile = false, flare = false;
     bool armed = false;                 // he wants his weapons out. They come out of the hull, lock, and only then do triggers do anything; flares always work
     bool operator==(const ShipInput&) const = default;
 };
@@ -61,6 +61,10 @@ struct Ship {
     float armed = 0;                    // 0: its weapons are in the hull; 1: out and locked. What cannot fly has nothing to put away: 1
     bool overheated = false;            // the laser rests until half of the heat is gone
     bool boosts = false;                // for the picture and the sound
+    float burst = 0, kick = 0;          // seconds since a burst began (burst.h), 0: there is none; m/s at which it throws the ship ahead now
+    float charges = 3, burst_more = 1;  // bursts that are stored; and how many times faster than others of its kind it gets
+    glm::vec3 burst_to = {0, 0, 0};     // of length 1, a direction in the world: a kick to the side or back keeps it while the nose turns; 0: ahead, wherever the nose looks
+    bool burst_held = false;            // the key is still down: one press, one burst
     glm::vec3 aim = {0, 0, -1};         // where its weapons point, in its own frame
     uint32_t lock_on = 0;               // whom its missiles look at, and for how many seconds already
     float lock = 0;
@@ -113,6 +117,7 @@ struct Event {
         Laser, GunShot, MissileAway, HitShield, HitHull, HitRock, ShieldDown, ShieldBack, Explosion, ShipGone, FlareOut,
         Arrival,                        // `ship` has just come, at `at`: a flash that nobody can miss
         PartOut, PartBack,              // strength: the number of the part; `from` is its place in the ship's own frame
+        Burst,                          // somebody has asked for one; strength: BurstSays
         WeaponsMove, WeaponsLock        // out of the hull (strength 1) or into it (0): they begin to, they have
     } what = What::Laser;
     uint32_t ship = 0, other = 0;       // whose it is; whom it met (0: nobody). HitShield, HitHull, ShieldDown: who has been hit; who did it

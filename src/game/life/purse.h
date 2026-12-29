@@ -21,7 +21,7 @@ struct Job {
 struct Purse {
     double credits = 1200;
     Goods hold = {};                    // tonnes, his own
-    int holds = 0, racks = 0, coils = 0, tanks = 0;     // what the yard has built in: each at most twice
+    int holds = 0, racks = 0, coils = 0, tanks = 0, jets = 0;     // what the yard has built in: each at most twice
     double fuel = 4;                    // tonnes in his tank
     bool burns = false;                 // the whole drive has set in
     std::vector<Job> jobs;
@@ -71,4 +71,5 @@ struct Fitting {
     int Purse::* has;
     double price[2];
 };
-extern const Fitting kFittings[4];
+extern const Fitting kFittings[5];
+float burst_more(const Purse& purse);       // how many times faster than out of the yard his ship is in a burst

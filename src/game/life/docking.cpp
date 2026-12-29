@@ -1,5 +1,6 @@
 #include "game/life/docking.h"
 
+#include "game/sim/burst.h"
 #include "game/journey.h"
 
 #include <algorithm>
@@ -83,7 +84,7 @@ bool docking_step(Journey& j)
     const dvec3 middle = j.system.places[j.traffic.place].place, own = me->place - middle;
     d.since += kStep;
     const auto rests = [&](const dvec3& at, const glm::dquat& facing, const dvec3& speed) {
-        me->place = middle + at, me->facing = facing, me->speed = speed, me->rest = {}, me->spin = {}, me->boosts = false;
+        me->place = middle + at, me->facing = facing, me->speed = speed, me->rest = {}, me->spin = {}, me->boosts = false, burst_ends(*me);
         me->hull = std::max(me->hull, std::min(1.0f, me->hull + static_cast<float>(kStep) * 0.12f)), me->shield = std::min(1.0f, me->shield + static_cast<float>(kStep) * 0.2f);
         parts_mend(*me, static_cast<float>(kStep) * 0.12f, 1);
     };

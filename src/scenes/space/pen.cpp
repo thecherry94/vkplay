@@ -128,6 +128,25 @@ void Pen::bar(glm::vec2 a, glm::vec2 wide, float share, ImU32 c)
     list.AddQuad({a.x + lean, a.y}, {a.x + wide.x + lean, a.y}, {a.x + wide.x - lean, a.y + wide.y}, {a.x - lean, a.y + wide.y}, faded(kCyan, 0.45f), thin());
 }
 
+void Pen::charges(glm::vec2 from, float high, float have, int most, bool burning)
+{
+    const float step = high * 0.95f, half = high / 2, thick = high * 0.42f;
+    for (int i = 0; i < most; ++i) {
+        const float full = std::clamp(have - static_cast<float>(i), 0.0f, 1.0f), x = from.x + step * static_cast<float>(i);
+        // The one that is being stored grows from its tail, and is not bright before it can be used.
+        const ImU32 c = full >= 1 ? (burning ? kAmber : kCyan) : faded(kCyan, 0.55f);
+        const auto chevron = [&](float share, ImU32 colour) {
+            if (share <= 0) return;
+            const float in = half * share;
+            for (const float s : {-1.0f, 1.0f}) {
+                const glm::vec2 a = {x, from.y + half + s * half}, b = {x + half * share, a.y - s * in}, w = {thick, 0};
+                list.AddQuadFilled(at(a), at(a + w), at(b + w), at(b), colour);
+            }
+        };
+        chevron(1, faded(kCyan, 0.16f)), chevron(full, c);
+    }
+}
+
 void Pen::icon(glm::vec2 m, float r, char what, ImU32 c)
 {
     const float w = 1.7f * thin();

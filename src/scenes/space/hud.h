@@ -31,6 +31,9 @@ struct HudFacts {
     bool drifting = false, boosting = false, overheated = false;
     float speed = 0, throttle = 0, shield = 0, hull = 0, heat = 0;      // m/s; the others are shares
     uint32_t missiles = 0, flares = 0;
+    float charges = 0;                      // bursts that are stored, and how much of the next one
+    int charges_most = 0;
+    bool bursting = false;
     float armed = 0;                        // 0: his weapons are in the hull; 1: out and locked
     bool arming = false;                    // they are on their way out, or in
     float hurt = 0;                         // 1: something has just hit us, going down to 0

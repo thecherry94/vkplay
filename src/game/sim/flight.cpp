@@ -71,6 +71,16 @@ void nose_step(Ship& ship, const ShipInput& input, const ShipNumbers& n)
 // book-begin: flight
 void flight_step(Ship& ship, const ShipInput& input, const ShipNumbers& n)
 {
+    if (ship.kick > 0) {                                 // thrown (burst.h): along the nose, which hardly turns then, or aside, while it turns as always
+        const bool aside = ship.burst_to != glm::vec3(0);
+        ShipInput steers = input;
+        steers.turn *= aside ? 1.0f : 0.35f, ship.boosts = !aside || input.boost;
+        nose_step(ship, steers, n);
+        const double way = std::max<double>(ship.kick, input.boost ? n.boost : std::max(ship.throttle, 0.0f) * n.speed);
+        const glm::dvec3 wanted = aside ? glm::dvec3(ship.burst_to) * static_cast<double>(ship.kick) + nose_of(ship) * static_cast<double>(ship.throttle * n.speed) : nose_of(ship) * way;
+        ship.speed += (wanted - ship.speed) * (1 - std::exp(-kStep / 0.05));
+        return go_on(ship.place, ship.rest, ship.speed * kStep);
+    }
     nose_step(ship, input, n);                           // it follows the hand a little late, and then turns evenly
     ship.boosts = input.boost;
     const double highest = input.boost ? n.boost : n.speed;

@@ -152,14 +152,20 @@ void bars(const HudFacts& f, Pen& pen)
         const char* const how = f.armed >= 1 ? "WEAPONS OUT" : f.arming ? "WEAPONS" : "WEAPONS IN";
         pen.text({middle.x, low + pen.unit(0.040f)}, 0.0200f, f.armed >= 1 ? kAmber : faded(kAmber, 0.55f), how, 0.5f, UiFace::Bold);
     }
+    if (f.charges_most > 0) {
+        const float high = pen.unit(0.019f), long_ = high * 0.95f * static_cast<float>(f.charges_most);
+        pen.charges({left + wide.x - long_, over - high / 2}, high, f.charges, f.charges_most, f.bursting);
+        label(left + wide.x - long_ - pen.unit(0.010f), "burst", f.charges >= 1 ? kPlain : kSoft, 1);
+    }
     label(right + wide.x, std::format("missiles {}   flares {}", f.missiles, f.flares), f.missiles ? kPlain : kSoft, 1);
     const std::string fast = how_fast(f.speed);
     const size_t gap = std::min(fast.find(' '), fast.size());
     pen.text({middle.x, low - pen.unit(0.022f)}, 0.062f, IM_COL32(255, 255, 255, 255), fast.substr(0, gap), 0.5f, UiFace::Bold);
     pen.text({middle.x, low + pen.unit(0.016f)}, 0.0205f, kSoft, capitals(fast.substr(std::min(gap + 1, fast.size()))));
-    if (f.drifting) pen.text({middle.x, low - pen.unit(0.060f)}, 0.0225f, kGood, "DRIFTING", 0.5f, UiFace::Bold);
-    else if (f.fast && f.cruise) pen.text({middle.x, low - pen.unit(0.060f)}, 0.0225f, kGood, f.limit > 0 ? std::format("CRUISE   limit {:.0f} m/s", std::round(f.limit / 50) * 50) : "CRUISE", 0.5f, UiFace::Bold);
-    else if (f.boosting) pen.text({middle.x, low - pen.unit(0.060f)}, 0.0225f, kAmber, "BOOST", 0.5f, UiFace::Bold);
+    if (f.drifting) pen.text({middle.x, low - pen.unit(0.066f)}, 0.0225f, kGood, "DRIFTING", 0.5f, UiFace::Bold);
+    else if (f.bursting) pen.text({middle.x, low - pen.unit(0.066f)}, 0.0225f, kAmber, "BURST", 0.5f, UiFace::Bold);
+    else if (f.fast && f.cruise) pen.text({middle.x, low - pen.unit(0.066f)}, 0.0225f, kGood, f.limit > 0 ? std::format("CRUISE   limit {:.0f} m/s", std::round(f.limit / 50) * 50) : "CRUISE", 0.5f, UiFace::Bold);
+    else if (f.boosting) pen.text({middle.x, low - pen.unit(0.066f)}, 0.0225f, kAmber, "BOOST", 0.5f, UiFace::Bold);
 }
 
 void own_ship(const HudFacts& f, Pen& pen)
@@ -585,10 +591,10 @@ static void draw(const HudFacts& f, ImDrawList& list, glm::vec2 size)
     } else if (f.since_begin < 20 && f.choices.empty() && !f.dock.on && !f.own.outline && !(f.seated && f.radio.fades > 0)) {
         const float share = std::min(1.0f, 20 - f.since_begin);
         constexpr std::pair<const char*, const char*> kKeys[] = {{"Mouse", "turn and aim"}, {"Left", "laser, against shields"}, {"Right", "gun, against hulls"}, {"R", "missile, once it is ready"}, {"C", "flare"}, {"F", "weapons out, or in"}, {"W S", "speed"}, {"A D", "sideways"}, {"Q E", "roll"},
-                                                                 {"Shift", "boost"}, {"Space", "hold to drift"}, {"T", "choose a ship or a station"}, {"N", "next part of a ship"}, {"Wheel", "hold: look around"}, {"V P F1", "view, pause, panel"}, {"J", "cruise; hold: full drive"}, {"G", "next goal"}, {"H", "hail, ask to dock"}, {"X", "hold to scan"}};
+                                                                 {"Shift", "boost"}, {"Ctrl", "burst; A, D, S: that way"}, {"Space", "hold to drift"}, {"T", "choose a ship or a station"}, {"N", "next part of a ship"}, {"Wheel", "hold: look around"}, {"V P F1", "view, pause, panel"}, {"J", "cruise; hold: full drive"}, {"G", "next goal"}, {"H", "hail, ask to dock"}, {"X", "hold to scan"}};
         if (share < 1) return;                                  // all at once: half a panel cannot be read anyway
         const size_t many = std::size(kKeys) - (f.under_way ? 0 : 4);
-        const glm::vec2 a = {pen.unit(0.045f), pen.unit(0.33f)};
+        const glm::vec2 a = {pen.unit(0.045f), pen.unit(0.30f)};
         std::optional<Onto> pane;
         if (f.seated) pane.emplace(pen, hologram(f, pen, a, {0.5f * size.x / size.y - 0.60f, 0.20f}, 1).place);
         pen.panel(a, a + glm::vec2(pen.unit(0.375f), pen.unit(0.028f + 0.0315f * static_cast<float>(many))), 1, 0.022f);

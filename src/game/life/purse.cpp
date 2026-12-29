@@ -22,11 +22,14 @@ bool stands_still(const Post& p) { return p.keeps_away > 0; }
 
 }   // namespace
 
-const Fitting kFittings[4] = {
+float burst_more(const Purse& p) { return p.jets <= 0 ? 1.0f : p.jets == 1 ? 1.8f : 3.0f; }
+
+const Fitting kFittings[5] = {
     {"Larger hold", "Two flat containers under the wings, eight tonnes in all. The ship flies as before; they only make it a little wider.", &Purse::holds, {2600, 6800}},
     {"Missile racks", "One more rail on each side, for two missiles more. Every station fills them when you dock, and asks nothing for it.", &Purse::racks, {1900, 4800}},
     {"Shield coils", "Heavier coils around the generator. After a hit the shield comes back half as fast again, which is the difference between one more pass and going home.", &Purse::coils, {3200, 8200}},
     {"Larger tank", "Two tonnes more for the drive, behind the seat. That is two or three long trips more before you have to look for a station.", &Purse::tanks, {1500, 3900}},
+    {"Burst nozzles", "Wider throats and faster valves behind the engines. A burst throws the ship ahead harder and takes it farther; it lasts no longer, and no more of them are stored.", &Purse::jets, {2800, 9500}},
 };
 
 double hold_room(const Purse& p) { return 12 + 8 * p.holds; }

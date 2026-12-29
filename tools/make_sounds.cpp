@@ -236,6 +236,19 @@ int main(int argc, char** argv)
         add(out, explosion(1.4, 64, 27), 0.5);
         ok &= write(to, "drive_out", out, 0.85);
     }
+    // A burst: valves slam open, everything that was stored goes through the throats, and a second later it is spent.
+    {
+        Noise n{407};
+        Filter hiss, roar;
+        double phase = 0;
+        Wave w = made(1.9, [&](double t) {
+            const double v = n(), lasts = std::min(1.0, t * 90) * (t < 0.62 ? 1.0 : std::exp(-4.2 * (t - 0.62)));
+            phase += glide(96, 38, t / 1.2) / kRate;
+            return lasts * (soft(1.9 * std::sin(2 * kPi * phase) + 0.7 * std::sin(6 * kPi * phase)) * 0.8 + 1.7 * roar.step(v, glide(1500, 210, t / 1.3), 0.7, false) + 0.55 * hiss.step(v, glide(7200, 1900, t / 0.9), 1.4, false) * std::exp(-2.6 * t));
+        });
+        add(w, explosion(0.9, 74, 33), 1.0);
+        ok &= write(to, "kick", w, 0.95);
+    }
     // Caught in fast flight: a warning, the strain while they pull, the moment when it tears, and the other one when one gets away.
     {
         Noise n{133};

@@ -1,5 +1,6 @@
 #include "game/journey.h"
 
+#include "game/sim/burst.h"
 #include "game/sim/flight.h"
 #include "game/sim/ways.h"
 #include "game/sim/weapons.h"
@@ -220,6 +221,11 @@ size_t next_goal(const Journey& j, bool again)
     return at == all.end() || at + 1 == all.end() ? all[0].second : (at + 1)->second;
 }
 
+bool burst_forbidden(const Journey& j)
+{
+    const Ship* me = world_find(j.fight.world, j.fight.player);
+    return me && fight_enemies(j.fight) == 0 && speed_limit(j, *me) <= kLimitSpeed * 1.01;
+}
 bool weapons_held(const Journey& j) { return j.drive.state != Drive::State::Off || j.ride.track || j.carried.tube >= 0 || holds_ship(j.docking.state); }
 
 namespace {
@@ -229,6 +235,7 @@ void wing_hangs_on(Journey& j, Ship& me, const glm::dvec3& moved, std::vector<Ev
 {
     World& world = j.fight.world;
     me.boosts = false, me.heat = 0;
+    burst_ends(me), burst_charges(me, j.fight.tuning, 1, kStep);
     mend(me, kMendsUnderWay, kMendsUpTo);
     if (Ship* wing = world_find(world, j.wingman)) {
         const glm::dvec3 beside = me.place + me.facing * kBeside;
@@ -349,7 +356,9 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     j.said = AmbushSays::Nothing;
     if (!me) return traffic_step(j), fight_step(j.fight, player, events), DriveSays::Nothing;
     if (me->hull <= 0) j.ride.track.reset(), j.carried.tube = -1, j.drive = {.goal = j.drive.goal}, j.docking = {};        // no air left on the way: nothing carries him any more, and the fight below does the rest
-    const ShipInput input = input_cleaned(player);
+    ShipInput input = input_cleaned(player);
+    if (input.burst && !me->burst_held && burst_forbidden(j)) input.burst = false;
+    me->burst_more = burst_more(j.purse);
     j.fight.weapons_in = weapons_held(j);
     fuel_step(j);
     j.drive.limit = j.drive.state == Drive::State::On ? speed_limit(j, *me) : 1e300;

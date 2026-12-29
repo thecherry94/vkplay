@@ -349,7 +349,7 @@ bool fight_record(std::ostream& out, const Recording& r)
     std::ostringstream head;
     head.imbue(std::locale::classic());
     head.precision(17);
-    head << "vkplay-fight 2 " << r.seed << ' ' << r.middle.x << ' ' << r.middle.y << ' ' << r.middle.z << ' ' << r.inputs.size() << ' ' << numbers.size() << '\n';
+    head << "vkplay-fight 3 " << r.seed << ' ' << r.middle.x << ' ' << r.middle.y << ' ' << r.middle.z << ' ' << r.inputs.size() << ' ' << numbers.size() << '\n';
     out << head.str() << numbers;
     ShipInput last;
     for (ShipInput in : r.inputs) {
@@ -358,7 +358,7 @@ bool fight_record(std::ostream& out, const Recording& r)
         for (int which = 0; which < 3; ++which)
             for (int k = 0; k < 3; ++k) moved |= bits(in, which, k) != bits(last, which, k);
         const int buttons = in.boost | in.assist_off << 1 | in.laser << 2 | in.gun << 3 | in.missile << 4 | in.flare << 5 | moved << 6 | in.armed << 7;
-        out.put(static_cast<char>(buttons));
+        out.put(static_cast<char>(buttons)), out.put(static_cast<char>(in.burst));
         for (int which = 0; moved && which < 3; ++which)
             for (int k = 0; k < 3; ++k)
                 for (int byte = 0; byte < 4; ++byte) out.put(static_cast<char>(bits(in, which, k) >> (8 * byte) & 255));
@@ -380,7 +380,7 @@ bool fight_replay(std::istream& in, Recording& recording)
     uint64_t steps = 0, letters = 0;
     int version = 0;
     head >> word >> version >> r.seed >> r.middle.x >> r.middle.y >> r.middle.z >> steps >> letters;
-    if (!head || word != "vkplay-fight" || version != 2 || steps > kLongest || letters > 100000) return false;
+    if (!head || word != "vkplay-fight" || version != 3 || steps > kLongest || letters > 100000) return false;
     for (int k = 0; k < 3; ++k)
         if (!(std::abs(r.middle[k]) <= 1e13)) return false;
     std::string numbers(static_cast<size_t>(letters), ' ');
@@ -389,8 +389,9 @@ bool fight_replay(std::istream& in, Recording& recording)
     if (!in || !tuning_read(numbers, r.tuning).empty()) return false;
     ShipInput now;
     for (uint64_t i = 0; i < steps; ++i) {
-        const int buttons = in.get();
+        const int buttons = in.get(), burst = in.get();
         if (!in) return false;
+        now.burst = burst & 1;
         now.boost = buttons & 1, now.assist_off = buttons & 2, now.laser = buttons & 4, now.gun = buttons & 8, now.missile = buttons & 16, now.flare = buttons & 32, now.armed = buttons & 128;
         for (int which = 0; (buttons & 64) && which < 3; ++which)
             for (int k = 0; k < 3; ++k) {

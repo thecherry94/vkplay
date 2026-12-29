@@ -44,7 +44,7 @@ ShipInput input_from(const Controls& c, glm::vec3 aim)
     in.turn = glm::vec3(turn_from_pointer(c.pointer), held('Q') - held('E'));
     in.thrust = {held('D') - held('A'), held(Controls::Up) - held(Controls::Down), held('W') - held('S')};
     in.aim = within_cone(aim, kAimCone * 0.999f);
-    in.boost = held(Controls::Shift) > 0, in.assist_off = held(Controls::Space) > 0;
+    in.boost = held(Controls::Shift) > 0, in.burst = held(Controls::Ctrl) > 0, in.assist_off = held(Controls::Space) > 0;
     in.laser = c.buttons[0], in.gun = c.buttons[1];
     in.missile = held('R') > 0, in.flare = held('C') > 0;
     in.armed = in.laser || in.gun || in.missile;            // a trigger puts them out as well

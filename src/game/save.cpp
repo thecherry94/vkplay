@@ -53,9 +53,9 @@ std::string line_read(std::string_view line, Saved& s)
     double v = 0;
     if (what.empty()) return {};
     if (what == "credits") return number(word(line), 0, kMostCredits, s.credits) ? "" : wrong();
-    if (what == "holds" || what == "racks" || what == "coils" || what == "tanks") {
+    if (what == "holds" || what == "racks" || what == "coils" || what == "tanks" || what == "jets") {
         if (!number(word(line), 0, 2, v)) return wrong();
-        (what == "holds" ? s.holds : what == "racks" ? s.racks : what == "coils" ? s.coils : s.tanks) = static_cast<int>(v);
+        (what == "holds" ? s.holds : what == "racks" ? s.racks : what == "coils" ? s.coils : what == "tanks" ? s.tanks : s.jets) = static_cast<int>(v);
         return {};
     }
     if (what == "fuel") return number(word(line), 0, 1e9, s.fuel) ? "" : wrong();
@@ -112,7 +112,7 @@ Saved save_of(const Journey& j)
     Purse purse = j.purse;
     const bool lost = !world_find(j.fight.world, j.fight.player);
     if (lost) purse_lost(purse);
-    s.credits = purse.credits, s.holds = purse.holds, s.racks = purse.racks, s.coils = purse.coils, s.tanks = purse.tanks, s.fuel = purse.fuel, s.hold = purse.hold;
+    s.credits = purse.credits, s.holds = purse.holds, s.racks = purse.racks, s.coils = purse.coils, s.tanks = purse.tanks, s.jets = purse.jets, s.fuel = purse.fuel, s.hold = purse.hold;
     s.standing = j.contact.standing;
     s.place = j.here && *j.here < j.fixed ? (j.system.places[*j.here].raiders ? j.last_station : *j.here) : j.last_station;
     if (!j.traffic.life) {                      // he has not been there in this evening: what he knew of it still holds
@@ -130,7 +130,7 @@ Saved save_of(const Journey& j)
 std::string save_text(const Saved& s)
 {
     std::string out = "pilot 1\n# Written by the game. It is only a text; whoever changes it cheats nobody but himself.\n";
-    out += std::format("credits {:.2f}\nholds {}\nracks {}\ncoils {}\ntanks {}\nfuel {:.3f}\nstanding", s.credits, s.holds, s.racks, s.coils, s.tanks, s.fuel);
+    out += std::format("credits {:.2f}\nholds {}\nracks {}\ncoils {}\ntanks {}\njets {}\nfuel {:.3f}\nstanding", s.credits, s.holds, s.racks, s.coils, s.tanks, s.jets, s.fuel);
     for (const double x : s.standing.of) out += std::format(" {:.2f}", x);
     out += std::format("\nat {} {}\n", s.place, s.berth);
     for (size_t w = 0; w < kWares; ++w) if (s.hold[w] > 0) out += std::format("hold {} {:.3f}\n", kWareNames[w], s.hold[w]);
@@ -174,7 +174,7 @@ std::string save_read(std::string_view text, Saved& out)
 void save_continues(const Saved& s, Journey& j)
 {
     j.purse = {};
-    j.purse.credits = s.credits, j.purse.holds = s.holds, j.purse.racks = s.racks, j.purse.coils = s.coils, j.purse.tanks = s.tanks, j.purse.hold = s.hold, j.purse.fuel = std::min(s.fuel, tank_room(j.purse));
+    j.purse.credits = s.credits, j.purse.holds = s.holds, j.purse.racks = s.racks, j.purse.coils = s.coils, j.purse.tanks = s.tanks, j.purse.jets = s.jets, j.purse.hold = s.hold, j.purse.fuel = std::min(s.fuel, tank_room(j.purse));
     j.contact.standing = s.standing;
     j.waits = s;
     if (j.traffic.life) save_stations(s, j), j.waits.reset();

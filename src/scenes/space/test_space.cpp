@@ -63,6 +63,9 @@ void steering()
     expect(in.thrust == glm::vec3(-1, 0, 1) && in.turn.z == 1 && in.assist_off && in.gun && in.armed && !in.laser && !in.boost, "keys mean what the first picture says");
     c.buttons[1] = false;
     expect(!input_from(c, {0, 0, -1}).armed, "without a trigger nobody asks for weapons");
+    c.held.set(Controls::Ctrl);
+    expect(input_from(c, {0, 0, -1}).burst && input_from(c, {0, 0, -1}).thrust.x == -1, "a burst, to the left");
+    c.held.reset(Controls::Ctrl);
     c.buttons[2] = true;
     expect(!input_from(c, {0, 0, -1}).missile && !input_from(c, {0, 0, -1}).armed, "who looks around shoots nothing");
 }

@@ -1,5 +1,6 @@
 #include "game/life/highway.h"
 
+#include "game/sim/burst.h"
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -235,7 +236,7 @@ bool tube_step(Carried& c, const Highway& h, const dvec3& around, Ship& ship, co
     tube_sides(t, c.along, right, up);
     const dvec3 ahead = tube_ahead(t, c.along), way = ahead + 0.35 * (hand.x * right + hand.y * up);
     ship.facing = glm::normalize(glm::slerp(ship.facing, glm::quatLookAt(glm::normalize(way), glm::normalize(up + 0.5 * hand.x * right)), 1 - std::exp(-kStep / 0.22)));
-    ship.spin = {}, ship.rest = {}, ship.throttle = 1, ship.boosts = false;
+    ship.spin = {}, ship.rest = {}, ship.throttle = 1, ship.boosts = false, burst_ends(ship);
     ship.place = around + tube_at(t, c.along) + right * c.aside.x + up * c.aside.y;
     ship.speed = ahead * c.speed + right * c.sways.x + up * c.sways.y;
     const bool out = glm::length(c.aside) > kTubeRadius && c.since > 0.4;

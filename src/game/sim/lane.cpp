@@ -1,5 +1,6 @@
 #include "game/sim/lane.h"
 
+#include "game/sim/burst.h"
 #include <algorithm>
 #include <cmath>
 
@@ -124,7 +125,7 @@ bool ride_step(Ride& r, Ship& ship, const ShipInput& input)
     const glm::dvec3 nose = glm::normalize(t.ahead + 0.22 * (hand.x * right + hand.y * up));
     const glm::dquat wanted = glm::quatLookAt(nose, glm::normalize(up + 0.5 * hand.x * right));
     ship.facing = glm::normalize(glm::slerp(ship.facing, wanted, 1 - std::exp(-kStep / 0.25)));
-    ship.spin = {}, ship.rest = {}, ship.throttle = 1, ship.boosts = false;
+    ship.spin = {}, ship.rest = {}, ship.throttle = 1, ship.boosts = false, burst_ends(ship);
     ship.place = t.begin + t.ahead * ride_along(r, r.since) + right * r.aside.x + up * r.aside.y;
     ship.speed = t.ahead * (lane_speed(t, r.since) + (r.extra - (r.extra + r.lead) * r.since) * std::exp(-r.since)) + right * r.sways.x + up * r.sways.y;
     return r.since < kLaneTakes;

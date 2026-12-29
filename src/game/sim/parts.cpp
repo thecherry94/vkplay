@@ -55,6 +55,7 @@ ShipNumbers weakened(const ShipNumbers& n, const Ship& ship, const ShipParts& pa
     const float engines = std::max(works(ship, parts, PartKind::Engine), kLeastEngine), power = works(ship, parts, PartKind::Generator);
     out.speed *= engines, out.sideways *= engines, out.turning *= 0.3f + 0.7f * engines, out.rolling *= 0.3f + 0.7f * engines, out.full_after /= 0.4f + 0.6f * engines;
     out.boost = power > 0 ? n.boost * engines : out.speed;                  // without a generator there is none
+    out.burst *= power > 0 ? engines : 0.0f;
     out.shield_back *= works(ship, parts, PartKind::Shields) * (0.5f + 0.5f * power);
     out.laser *= works(ship, parts, PartKind::Laser);
     return out;

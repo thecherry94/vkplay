@@ -58,6 +58,7 @@ struct Pen {
     float key(glm::vec2 from_middle, const std::string& name, float high = 0.0215f);        // a key of the keyboard; returns where it ends, in pixels
     void button(glm::vec2 from, glm::vec2 to, const std::string& words, bool first, bool lit);
     void bar(glm::vec2 from, glm::vec2 wide, float share, ImU32 c);                       // leaning, as in flight
+    void charges(glm::vec2 from, float high, float have, int most, bool burning);         // a chevron for each burst; high: pixels
     void icon(glm::vec2 middle, float r, char what, ImU32 c);                              // h: a load, p: a person, r: raiders, n: a nest, s: something without papers, w: a ware, f: a fitting, g: a guest, l: the way out
 };
 

@@ -148,7 +148,7 @@ void again()
         Recording before = recording;
         CHECK(!fight_replay(part, before) && before.seed == 7 && before.inputs.size() == recording.inputs.size(), "cut after %zu bytes", cut);
     }
-    for (const char* text : {"", "\n", "vkplay-fight 9 1 0 0 0 0 0\n", "vkplay-fight 2 1 0 0 0 99999999999 0\n", "vkplay-fight 2 1 nan 0 0 0 0\n", "vkplay-fight 2 1 0 0 0 1 99999999999\n", "another-thing 1 1 0 0 0 0 0\n"}) {
+    for (const char* text : {"", "\n", "vkplay-fight 9 1 0 0 0 0 0\n", "vkplay-fight 3 1 0 0 0 99999999999 0\n", "vkplay-fight 3 1 nan 0 0 0 0\n", "vkplay-fight 3 1 0 0 0 1 99999999999\n", "another-thing 1 1 0 0 0 0 0\n"}) {
         std::stringstream part(text);
         CHECK(!fight_replay(part, read), "'%s'", text);
     }
@@ -209,6 +209,21 @@ void catches_up()
         CHECK(steps * kStep < 30, "a %s ship needs %.0f s", kind == ShipKind::Heavy ? "heavy" : "light", steps * kStep);
         std::printf("from 3 km behind to shooting: %.1f s\n", steps * kStep);
     }
+}
+
+// Whoever is left five kilometres behind bursts after him, and is there again soon.
+void bursts_after()
+{
+    Hunt h(ShipKind::Light, 5000);
+    int bursts = 0, steps = 0;
+    for (; steps < 120 * 60 && glm::length(h.it().place - h.me().place) > 1200; ++steps) {
+        h.me().hull = h.it().hull = 1;
+        h.events.clear();
+        fight_step(h.f, {}, h.events);
+        for (const Event& e : h.events) bursts += e.what == Event::What::Burst && e.ship == h.hunter && e.strength == 0;
+    }
+    std::printf("from 5 km behind: %.1f s with %d bursts\n", steps * kStep, bursts);
+    CHECK(bursts >= 1 && bursts <= 3 && steps * kStep < 16, "nobody gets away for good");
 }
 
 // Seed 1001573: whoever was nearly gone always fled in time, and the fight had no end.
@@ -280,6 +295,7 @@ int main()
     again();
     far_out();
     catches_up();
+    bursts_after();
     nothing_to_lose();
     has_time();
     between_rocks();

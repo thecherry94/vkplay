@@ -219,8 +219,8 @@ void cantina_and_yard()
     y.hand({.row = 0, .does = 1});
     CHECK(y.j.purse.holds == 0 && !y.j.desk.good, "too dear");
     y.j.purse.credits = 50000;
-    for (int row = 0; row < 4; ++row) for (int i = 0; i < 3; ++i) y.hand({.row = row, .does = 1});
-    CHECK(y.j.purse.holds == 2 && y.j.purse.racks == 2 && y.j.purse.coils == 2 && y.j.purse.tanks == 2 && tank_room(y.j.purse) == 8 && hold_room(y.j.purse) == 28 && world_find(y.j.fight.world, y.j.fight.player)->missiles == 10, "twice each, and no more: %u missiles", world_find(y.j.fight.world, y.j.fight.player)->missiles);
+    for (int row = 0; row < 5; ++row) for (int i = 0; i < 3; ++i) y.hand({.row = row, .does = 1});
+    CHECK(y.j.purse.holds == 2 && y.j.purse.racks == 2 && y.j.purse.coils == 2 && y.j.purse.tanks == 2 && y.j.purse.jets == 2 && burst_more(y.j.purse) == 3 && tank_room(y.j.purse) == 8 && hold_room(y.j.purse) == 28 && world_find(y.j.fight.world, y.j.fight.player)->missiles == 10, "twice each, and no more: %u missiles", world_find(y.j.fight.world, y.j.fight.player)->missiles);
     y.j.purse.hold[1] = 5, purse_lost(y.j.purse);
     CHECK(hold_used(y.j.purse) == 0 && y.j.purse.credits > 300 && y.j.purse.holds == 2, "a new ship, and nothing in it");
 }

@@ -1,5 +1,6 @@
 #include "game/sim/world.h"
 
+#include "game/sim/burst.h"
 #include "game/sim/flight.h"
 #include "game/sim/touch.h"
 #include "game/sim/tuning.h"
@@ -66,7 +67,11 @@ void world_step(World& world, const RockGrid& rocks, const Tuning& tuning, std::
         inputs.push_back(input_cleaned(said != commands.end() ? said->input : ShipInput{}));
         before.push_back({ship.place, ship.facing});
         const ShipNumbers& n = tuning.ships[static_cast<size_t>(ship.kind)];
-        if (flies(ship.kind)) flight_step(ship, inputs.back(), weakened(n, ship, tuning.hulls.parts[static_cast<size_t>(ship.kind)]));
+        if (flies(ship.kind)) {
+            const ShipNumbers now = weakened(n, ship, tuning.hulls.parts[static_cast<size_t>(ship.kind)]);
+            burst_step(ship, inputs.back(), now, world, rocks, tuning, events);
+            flight_step(ship, inputs.back(), now);
+        }
         else if (!on_rails(ship.kind)) nose_step(ship, inputs.back(), n);
     }
     touch_step(world, before, rocks, tuning, events);

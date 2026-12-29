@@ -1,5 +1,6 @@
 #include "game/pilots/pilot.h"
 
+#include "game/sim/burst.h"
 #include "game/sim/touch.h"
 #include "game/sim/tuning.h"
 #include "game/sim/ways.h"
@@ -278,6 +279,8 @@ ShipInput pilot_fly(Pilot& p, const World& world, const RockGrid& rocks, const T
     }
     const bool goes_round = p.way != dvec3(0);
     steer(in, me, goes_round ? p.way : wanted);
+    // Whoever is left far behind throws himself after him.
+    in.burst = n.burst > 0 && target && !p.inside && !goes_round && me.charges >= 1 && glm::distance(me.place, target->place) > burst_reach(me, n) + 700 && glm::dot(nose, wanted) > 0.985;
     in.boost = (p.aim == Aim::Dodge && !p.inside) || (p.way_is_long && glm::dot(nose, goes_round ? p.way : wanted) > 0.9);
     fly_at(in, me, goes_round ? std::min(speed, 0.7 * n.speed) : speed, n);
 

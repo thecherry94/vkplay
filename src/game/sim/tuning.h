@@ -15,6 +15,7 @@ struct ShipNumbers {
     float length = 0;
     float speed = 0;             // the highest one without boost; against physics, so that a fight stays where one sees it
     float boost = 0;             // the highest one with it
+    float burst = 0;             // the highest one in a burst (burst.h); 0: it cannot do that
     float full_after = 0;        // seconds from rest to either of them
     float sideways = 0;          // the highest speed sideways and upwards
     float grip = 0;              // m/s^2: how hard the assist bends the way to where the nose points
@@ -109,6 +110,10 @@ struct FightNumbers {
 
 const char* ship_word(size_t kind);       // as in tuning.txt, by ShipKind
 
+struct BurstNumbers {
+    float charges = 0, every = 0;       // how many are stored; seconds until another one is
+    bool operator==(const BurstNumbers&) const = default;
+};
 struct Tuning {
     ShipNumbers ships[kShipKinds];      // by ShipKind
     TouchNumbers touch;
@@ -116,6 +121,7 @@ struct Tuning {
     LaserNumbers laser;
     GunNumbers gun;
     MountNumbers mount;
+    BurstNumbers burst;
     MissileNumbers missile;
     FlareNumbers flare;
     PilotNumbers pilot;

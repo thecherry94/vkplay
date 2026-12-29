@@ -26,7 +26,7 @@ uint32_t post(const Journey& j, const char* name) { return static_cast<uint32_t>
 Journey rich()
 {
     Journey j = somebody(1);
-    j.purse.credits = 4321.5, j.purse.holds = 1, j.purse.racks = 2, j.purse.hold[2] = 7;
+    j.purse.credits = 4321.5, j.purse.holds = 1, j.purse.racks = 2, j.purse.jets = 1, j.purse.hold[2] = 7;
     j.contact.standing[Owner::Guild] = 33.25, j.contact.standing[Owner::Watch] = -41;
     j.traffic.life->posts[post(j, "Dipper")].has[0] = 77;
     for (const Job& job : jobs_at(j, 0)) if (job.kind == Job::Kind::Passenger || job.kind == Job::Kind::Raiders) (void)job_taken(j, job);
@@ -45,7 +45,7 @@ void comes_back()
     CHECK(save_read(text, s).empty() && s.berth == "Kestrel" && s.place == 0 && save_text(s) == text, "read and written again it is the same");
     Journey b = somebody(99);
     save_continues(s, b);
-    CHECK(b.purse.credits == 4321.5 && b.purse.holds == 1 && b.purse.racks == 2 && b.purse.hold[2] == 7 && b.contact.standing[Owner::Guild] == 33.25 && b.contact.standing[Owner::Watch] == -41, "his things");
+    CHECK(b.purse.credits == 4321.5 && b.purse.holds == 1 && b.purse.racks == 2 && b.purse.jets == 1 && b.purse.hold[2] == 7 && b.contact.standing[Owner::Guild] == 33.25 && b.contact.standing[Owner::Watch] == -41, "his things");
     CHECK(std::abs(b.traffic.life->posts[post(b, "Dipper")].has[0] - a.traffic.life->posts[post(a, "Dipper")].has[0]) < 0.01, "their stores");
     CHECK(b.purse.jobs.size() == a.purse.jobs.size() && !b.waits, "%zu promises", b.purse.jobs.size());
     for (size_t i = 0; i < std::min(b.purse.jobs.size(), a.purse.jobs.size()); ++i) {

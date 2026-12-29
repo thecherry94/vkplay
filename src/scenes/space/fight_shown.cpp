@@ -350,6 +350,17 @@ void FightShown::happened(Stage& stage, Sounds& sounds, const std::vector<Event>
             }
             break;
         case What::PartBack: break;
+        case What::Burst:
+            if (whose && e.strength == 0) {
+                const bool aside = whose->burst_to != vec3(0);
+                sound_play(sounds, "kick", own ? SoundPlace{.own = true} : here(e.at), aside ? 0.7f : 1.0f, aside ? 1.35f : 1.0f);
+                const vec3 to = aside ? whose->burst_to : vec3(nose_of(*whose));
+                if (own) shakes = std::max(shakes, aside ? 0.45f : 0.8f);
+                // What has pushed it stays behind as a ring of gas.
+                for (int i = 0; i < 10; ++i) effect_add(fx, {.look = Look::Smoke, .place = at - 7.0f * to, .speed = vec3(whose->speed) * 0.3f - 60.0f * to + 34.0f * any_way(), .light = {0.30f, 0.42f, 0.60f}, .size = 1.6f, .grows = 9, .life = 0.8f, .hides = 0.35f});
+                effect_add(fx, {.look = Look::Flash, .place = at - 9.0f * to, .speed = vec3(whose->speed), .light = {9, 17, 34}, .size = 4, .grows = 18, .life = 0.18f});
+            }
+            break;
         case What::WeaponsMove: sound_play(sounds, "servo", own ? SoundPlace{.own = true} : here(e.at), own ? 0.42f : 0.5f, e.strength > 0 ? 1.0f : 1.18f); break;
         case What::WeaponsLock:
             if (own) shakes = std::max(shakes, 0.12f);
@@ -601,7 +612,8 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
             continue;
         }
         const Engines engines = engines_of(s.kind);
-        const float work = (s.boosts ? 1.7f : 0.25f + 0.75f * s.throttle) * (1 + 0.06f * static_cast<float>(std::sin(61.0 * static_cast<double>(v.now.step) * kStep + s.id)));
+        const float thrown = s.burst_to == vec3(0) ? std::min(1.0f, s.kick / 1500) : 0.0f;       // in a burst
+        const float work = (s.boosts ? 1.7f + 2.6f * thrown : 0.25f + 0.75f * s.throttle) * (1 + 0.06f * static_cast<float>(std::sin(61.0 * static_cast<double>(v.now.step) * kStep + s.id)));
         const vec3 light = engine_light(s.side), back = p.facing * vec3(0, 0, 1);
         const glm::quat leans = p.facing * lean(v, s);
         const ShipParts& made_of = v.hulls.parts[static_cast<size_t>(s.kind)];
@@ -621,7 +633,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
             const float runs = each[i];
             if (runs <= 0 || (runs < 1 && chance_share(chance_) > 0.35 + 0.65 * static_cast<double>(runs))) continue;      // a hurt one misfires
             effect_show(fx, {.look = Look::Flame, .place = at - 0.4f * back, .other = at + back * engines.wide * (5 + 12 * work), .light = (2.0f + 3.0f * work) * light, .size = engines.wide * 1.0f});
-            effect_show(fx, {.look = Look::Dot, .place = at, .light = 0.30f * work * light, .size = engines.wide * (2.0f + 1.0f * work)});
+            effect_show(fx, {.look = Look::Dot, .place = at, .light = 0.30f * std::min(work, 1.9f) * light, .size = engines.wide * (2.0f + 1.0f * std::min(work, 1.9f))});
         }
         // What it leaves behind: a thread of light that hangs in space where it has flown, and goes out within a second or so.
         Trail& trail = trails_[s.id];
@@ -783,6 +795,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     // Without anything close by one does not feel that one flies. Specks of dust stand still in space, and those that the cube around the eye leaves behind come in again at its front.
     const Ship* me = world_find(v.now, v.player);
     const vec3 speed = me ? vec3(me->speed) : vec3(0);
+    if (me && v.fast <= 0 && me->kick > 0) lines_of_speed(fx, eye, glm::normalize(vec3(me->speed) + vec3(0, 0, 1e-3f)), 0.75f * std::min(1.0f, me->kick / 1600), (static_cast<double>(v.now.step) + v.part) * kStep, vec3(0.55f, 0.75f, 1.25f));
     if (v.fast > 0 && me) {
         lines_of_speed(fx, eye, v.ride && v.ride->track ? vec3(v.ride->track->ahead) : vec3(me->facing * dvec3(0, 0, -1)), v.fast, (static_cast<double>(v.now.step) + v.part) * kStep,
                        v.ambush && v.ambush->state == Ambush::State::Pulls ? glm::mix(vec3(2.4f, 0.55f, 0.25f), vec3(0.55f, 0.75f, 1.25f), static_cast<float>(v.ambush->pull.balance)) : vec3(0.55f, 0.75f, 1.25f));       // red as far as raiders are winning
