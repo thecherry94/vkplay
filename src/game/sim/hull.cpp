@@ -23,7 +23,7 @@ std::string hull_read(std::span<const uint8_t> bytes, HullShape& out)
     if (!head || word != "hull" || version != 1) return "it is no hull";
     const auto within = [](float x, float least, float most) { return x >= least && x <= most; };       // false for a NaN
     for (int k = 0; k < 3; ++k)
-        if (s.cells[k] < 2 || s.cells[k] > 256 || !within(s.low[k], -5000, 5000)) return "a box that no ship has";
+        if (s.cells[k] < 2 || s.cells[k] > 320 || !within(s.low[k], -5000, 5000)) return "a box that no ship has";
     if (!within(s.cell, 0.01f, 10) || !within(s.step, 0.0001f, 1) || balls > kMostHullBalls) return "cells or balls that no ship has";
     for (size_t i = 0; i < balls; ++i) {
         HullBall b;

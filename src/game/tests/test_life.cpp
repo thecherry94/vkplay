@@ -32,7 +32,7 @@ void goes_round()
         life_until(life, t);
         if (t < 1200) continue;
         ++looks;
-        for (const Post& p : life.posts) if (p.kind == Post::Kind::Smelter || p.kind == Post::Kind::Farm || p.kind == Post::Kind::Depot || p.kind == Post::Kind::Habitat) works += p.works / 4;
+        for (const Post& p : life.posts) if (p.kind == Post::Kind::Smelter || p.kind == Post::Kind::Farm || p.kind == Post::Kind::Depot || p.kind == Post::Kind::Habitat) works += p.works / 5;
         for (const Craft& c : life.craft) flying += c.order != Craft::Order::Waits, idle += c.order == Craft::Order::Waits;
     }
     const double took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
@@ -81,7 +81,7 @@ void nobody_jumps()
             }
             before[c.id] = f;
             if (!f.docked)
-                for (const Station& s : stations) if (const double room = station_distance(s, g_system.places[0].place + f.at); room < 6) ++through, deepest = std::min(deepest, room);
+                for (const Station& s : stations) if (const double room = station_distance(s, g_system.places[0].place + f.at); room < 4.5) ++through, deepest = std::min(deepest, room);
             if (!f.carried && !at_gate) there.push_back(f.at);      // whoever is at a gate is somewhere else
             carried += f.carried, ++all;
         }

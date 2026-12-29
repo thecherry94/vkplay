@@ -126,6 +126,10 @@ private:
     double ride_since_ = 0;             // seconds of it, at this picture
     void lanes_show(Stage& stage, const FightView& v, const glm::vec3& ours, std::vector<FreeLamp>& wanted);     // lane_shown.cpp
     void lanes_drop(Stage& stage);
+    std::map<uint32_t, float> ripples_;         // of the harbour's curtain: who has flown through, and seconds since
+    std::map<uint32_t, glm::vec3> ripple_at_;
+    std::map<uint32_t, float> before_mouth_;    // metres before it, in the last picture
+    void harbour_shows(Stage& stage, const FightView& v, const Station& harbour, std::vector<FreeLamp>& wanted);
     std::vector<Handle> posts_, highway_;       // the smaller stations around a large one, and the rings of its highway
     std::map<uint32_t, LaneThing> craft_;          // whoever is under way there, by the numbers of life/life.h
     void posts_come(Stage& stage, const RockGrid& things, const glm::dvec3& origin);     // traffic_shown.cpp

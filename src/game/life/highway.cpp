@@ -9,8 +9,6 @@ using glm::dvec3;
 
 namespace {
 
-constexpr double kGentle = 4400;                // metres
-
 // All of a closed curve through some places, in even steps.
 Tube evenly(const std::vector<dvec3>& through)
 {
@@ -84,24 +82,70 @@ Tube round_past(std::span<const Passed> posts, double beside, double high)
     for (const Passed& p : posts) middle += p.at / static_cast<double>(posts.size());
     std::vector<Passed> order(posts.begin(), posts.end());
     std::ranges::sort(order, {}, [&](const Passed& p) { return std::atan2(p.at.z - middle.z, p.at.x - middle.x); });
+    // Not through a point beside each: stations do not lie on a ring, and it would have a corner at every second one. How far out it goes, and how high, are waves around the middle with a few hills at
+    // most, as close to those points as such waves come.
+    constexpr size_t kWaves = 7;               // a constant, and three waves of a sine and a cosine each
+    const auto waves = [&](auto&& value) {
+        std::array<std::array<double, kWaves + 1>, kWaves> m{};
+        const auto row = [](double angle) {
+            std::array<double, kWaves> r{};
+            r[0] = 1;
+            for (size_t k = 1; k <= kWaves / 2; ++k) r[2 * k - 1] = std::cos(static_cast<double>(k) * angle), r[2 * k] = std::sin(static_cast<double>(k) * angle);
+            return r;
+        };
+        for (const Passed& p : order) {
+            const dvec3 off = p.at - middle;
+            const auto r = row(std::atan2(off.z, off.x));
+            for (size_t i = 0; i < kWaves; ++i) {
+                for (size_t j = 0; j < kWaves; ++j) m[i][j] += r[i] * r[j];
+                m[i][kWaves] += r[i] * value(p, off);
+            }
+        }
+        for (size_t i = 1; i < kWaves; ++i) m[i][i] += 0.04 * std::pow(static_cast<double>((i + 1) / 2), 4);          // the shorter a wave, the dearer
+        for (size_t i = 0; i < kWaves; ++i) m[i][i] += 1e-9;
+        for (size_t i = 0; i < kWaves; ++i)
+            for (size_t j = 0; j < kWaves; ++j) {
+                if (j == i) continue;
+                const double by = m[j][i] / m[i][i];
+                for (size_t k = i; k <= kWaves; ++k) m[j][k] -= by * m[i][k];
+            }
+        return [m, row](double angle) {
+            const auto r = row(angle);
+            double sum = 0;
+            for (size_t i = 0; i < kWaves; ++i) sum += r[i] * m[i][kWaves] / m[i][i];
+            return sum;
+        };
+    };
+    const auto far_out = waves([&](const Passed& p, const dvec3& off) { return std::hypot(off.x, off.z) + (beside < 0 ? beside - p.keeps_away : beside + p.keeps_away); });
+    const auto up = waves([&](const Passed&, const dvec3& off) { return off.y + high; });
     std::vector<dvec3> through;
-    for (const Passed& p : order) through.push_back(p.at + glm::normalize(dvec3(p.at.x - middle.x, 0.0, p.at.z - middle.z) + dvec3(1e-6, 0, 0)) * (beside < 0 ? beside - p.keeps_away : beside + p.keeps_away) + dvec3(0, high, 0));
-    Tube out = gentler(evenly(through), kGentle);
-    // On its way from one to the next it may come too close to a third: then it is bent away from that, and drawn anew.
+    for (int i = 0; i < 72; ++i) {
+        const double angle = std::numbers::pi / 36 * i, r = std::max(far_out(angle), 1500.0);
+        through.push_back(middle + dvec3(r * std::cos(angle), up(angle), r * std::sin(angle)));
+    }
+    Tube out = evenly(through);
+    // Where it comes too close to somebody a long piece of it is bent away, most in its middle: so it stays a gentle curve. A few times, since what helps one may bring it nearer to the next.
     const double room = 0.8 * std::abs(beside);
-    for (int round = 0; round < 30; ++round) {
+    constexpr double kBends = 5200;            // metres to both sides
+    for (int round = 0; round < 60; ++round) {
         bool clear = true;
         for (const Passed& p : posts) {
             const TubeNear near = tube_near(out, p.at);
-            if (near.away >= p.keeps_away + room) continue;
+            const double need = p.keeps_away + room - near.away;
+            if (need <= 0) continue;
             clear = false;
-            const dvec3 there = tube_at(out, near.along), off = near.away > 1 ? (there - p.at) / near.away : dvec3(0, 1, 0);
-            const auto closest = std::ranges::min_element(through, {}, [&](const dvec3& t) { return glm::distance(t, there); });
-            *closest += off * (p.keeps_away + room + 60 - near.away);
+            const dvec3 off = near.away > 1 ? (tube_at(out, near.along) - p.at) / near.away : dvec3(0, 1, 0);
+            const double all = out.length();
+            for (size_t i = 0; i < out.at.size(); ++i) {
+                double d = std::abs(out.piece * static_cast<double>(i) - near.along);
+                d = std::min(d, all - d);
+                if (d < kBends) out.at[i] += off * ((need + 20) * 0.5 * (1 + std::cos(std::numbers::pi * d / kBends)));
+            }
         }
         if (clear) break;
-        out = gentler(evenly(through), kGentle);
+        if (round % 6 == 5) out = gentler(out, 900);
     }
+    out = gentler(out, 500);
     return out;
 }
 

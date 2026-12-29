@@ -28,7 +28,7 @@ enum class Owner : uint8_t { Port, Miners, Guild, Watch, Private };       // who
 constexpr const char* kOwnerNames[] = {"Kestrel Port", "Pell Diggers", "Halden Guild", "Aster Watch", "private"};
 
 struct Post {
-    enum class Kind : uint8_t { Port, Habitat, Smelter, Farm, Depot, Store, Watch, Gate, Field } kind = Kind::Port;      // Gate: the ring of a lane, by which things come from elsewhere. Field: rocks in which one digs
+    enum class Kind : uint8_t { Port, Habitat, Smelter, Farm, Depot, Store, Watch, Gate, Field, Power } kind = Kind::Port;      // Gate: the ring of a lane, by which things come from elsewhere. Field: rocks in which one digs
     std::string name;
     Owner owner = Owner::Port;
     glm::dvec3 at = {};
@@ -118,7 +118,7 @@ struct Life {
 
 // How many of each kind there shall be. Lost ones are replaced after a while, by whoever they belonged to, if his post has the parts for one.
 using Fleet = std::array<uint32_t, kTrades>;
-constexpr Fleet kFleet = {56, 20, 28, 20, 13, 26, 14, 10, 24, 34, 0};     // frigates only lead groups (Beat)
+constexpr Fleet kFleet = {60, 20, 28, 20, 13, 26, 14, 10, 24, 34, 0};     // frigates only lead groups (Beat)
 // The posts around a place of a system: itself, the smaller stations near it (System::posts), where its lanes begin, and the rocks in which somebody digs. All of it counted from that place.
 // digs: docks beside rocks, from whoever has scattered them.
 std::vector<Post> posts_around(const System& system, size_t place, std::vector<Dock> digs);

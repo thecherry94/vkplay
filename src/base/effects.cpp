@@ -175,7 +175,7 @@ void effects_draw(Gpu& gpu, Effects& e, VkCommandBuffer cmd, uint32_t slot, GpuT
     std::vector<StoredPatch> nets;
     for (const EffectPatch& p : e.patches) {
         StoredPatch& s = nets.emplace_back();
-        s.light = glm::vec4(p.light, p.radius), s.more = {p.strong, p.ring, 0, 0};
+        s.light = glm::vec4(p.light, p.radius), s.more = {p.strong, p.ring, p.curtain, 0};
         for (size_t i = 0; i < p.corners.size(); ++i) s.net[i][0] = glm::vec4(p.corners[i].place - eye, p.corners[i].cell.x), s.net[i][1] = glm::vec4(p.corners[i].normal, p.corners[i].cell.y);
     }
     e.patches.clear();

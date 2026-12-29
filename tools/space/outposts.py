@@ -2,8 +2,8 @@
 
     python3 tools/space/outposts.py assets/models/space
 
-Writes outposts.gltf (wren, dipper, plover, siskin, rook, heron) and craft.gltf (hauler, freighter, tanker, digger, liner, courier, cutter, ferry, yacht), and for each station ../../game/places/<name>.docks: where ships
-stand, `dock x y z  outwards  longest`. Metres; y is up. A craft looks along -Z. Needs numpy.
+Writes outposts.gltf (wren, dipper, plover, siskin, rook, heron, swift, linnet, and harbour, Kestrel's) and craft.gltf (hauler, freighter, tanker, digger, liner, courier, cutter, ferry, yacht), and for each station ../../game/places/<name>.docks: where ships
+stand, `dock x y z  outwards  longest  [how far straight on before one may turn]`. Metres; y is up. A craft looks along -Z. Needs numpy.
 """
 import math
 import os
@@ -19,15 +19,16 @@ X, Y, Z = np.eye(3)
 V = lambda *p: np.array(p, float)
 materials.update({"glass green": {"emissiveFactor": [0.05, 0.11, 0.06], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 1.0}}, "pbrMetallicRoughness": {"baseColorFactor": [0.05, 0.16, 0.07, 1], "metallicFactor": 0.1, "roughnessFactor": 0.12}},
                   "solar": {"pbrMetallicRoughness": {"baseColorFactor": [0.02, 0.035, 0.12, 1], "metallicFactor": 0.6, "roughnessFactor": 0.22}, "normalTexture": {"index": 1}},
-                  "rust": tinted((0.55, 0.27, 0.13), 1.0), "white": tinted((1.0, 1.0, 1.0), 0.9), "blue paint": tinted((0.10, 0.22, 0.62), 0.9), "molten": shine([1, 0.30, 0.05], 26), "light sodium": shine([1, 0.52, 0.16], 26)})
-FONT.update({"C": "01110 10001 10000 10000 10000 10001 01110", "A": "01110 10001 10001 11111 10001 10001 10001", "D": "11110 10001 10001 10001 10001 10001 11110", "H": "10001 10001 10001 11111 10001 10001 10001", "I": "01110 00100 00100 00100 00100 00100 01110", "N": "10001 11001 10101 10011 10001 10001 10001",
+                  "rust": tinted((0.55, 0.27, 0.13), 1.0), "white": tinted((1.0, 1.0, 1.0), 0.9), "algae": {"emissiveFactor": [0.05, 0.62, 0.16], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 2.2}}, "pbrMetallicRoughness": {"baseColorFactor": [0.03, 0.22, 0.07, 1], "metallicFactor": 0.0, "roughnessFactor": 0.10}}, "sunlit": shine([1, 0.93, 0.78], 160),
+                  "blue paint": tinted((0.10, 0.22, 0.62), 0.9), "molten": shine([1, 0.30, 0.05], 26), "light sodium": shine([1, 0.52, 0.16], 26)})
+FONT.update({"F": "11111 10000 10000 11110 10000 10000 10000", "K": "10001 10010 10100 11000 10100 10010 10001", "C": "01110 10001 10000 10000 10000 10001 01110", "A": "01110 10001 10001 11111 10001 10001 10001", "D": "11110 10001 10001 10001 10001 10001 11110", "H": "10001 10001 10001 11111 10001 10001 10001", "I": "01110 00100 00100 00100 00100 00100 01110", "N": "10001 11001 10101 10011 10001 10001 10001",
              "O": "01110 10001 10001 10001 10001 10001 01110", "P": "11110 10001 10001 11110 10000 10000 10000", "V": "10001 10001 10001 10001 10001 01010 00100", "W": "10001 10001 10001 10101 10101 11011 10001"})
 polar = lambda a, r, y=0.0: V(r * math.cos(a), y, r * math.sin(a))
 around = lambda a: (V(math.cos(a), 0, math.sin(a)), V(-math.sin(a), 0, math.cos(a)))
 docks = []
 
 
-def pier(root, out, long_, room, lit="light blue"):
+def pier(root, out, long_, room, lit="light blue", clear=None):
     """An arm to which a ship is moored, with lights along it and a collar at its end. The ship stands before that."""
     out = unit(out)
     side = unit(np.cross(out, Y))
@@ -38,7 +39,7 @@ def pier(root, out, long_, room, lit="light blue"):
         box(lit, root + out * long_ * (k + 0.7) / 4 + 3.9 * Y, out, Y, side, (1.6, 0.25, 0.3))
     small_things(root + out * long_ * 0.4 - 3.4 * Y, -Y, out, side, long_ * 0.3, 2, 4, (1, 3))
     # Along the pier, not across it: a long ship has its nose at the collar.
-    docks.append((end + out * (12 + room / 2), out, room))
+    docks.append((end + out * (12 + room / 2), out, room) + (() if clear is None else (clear,)))
 
 
 def sign(name, at, out, cell=2.2, material="sign"):
@@ -105,6 +106,8 @@ def wren():
     for k in range(4):
         o, l = around(2 * math.pi * k / 4 + 0.4)
         pier(o * 18 + 114 * Y, o, 74, 175)
+    for s in (-1, 1):
+        solar_wing(V(s * 12, -140, 0), s * X, Z, 260, 34)
     sign("WREN", V(0, 116, 24), Z, 2.6), sign("WREN", V(0, 116, -24), -Z, 2.6)
     beacon(168 * Y), beacon(-160 * Y)
 
@@ -200,6 +203,8 @@ def siskin():
         o, l = around(2 * math.pi * (k + 0.5) / 12)
         reach = 129 / max(abs(o[0]), abs(o[2]))
         pier(o * reach + (44 if k % 2 else -44) * Y, o, 52, 130 if k % 2 else 60, "light sodium")
+    for s in (-1, 1):
+        solar_wing(V(s * 16, 96, 0), s * X, Z, 230, 32)
     sign("SISKIN", V(0, 125, 27), Z, 1.9), sign("SISKIN", V(0, 125, -27), -Z, 1.9)
     beacon(160 * Y)
 
@@ -250,8 +255,209 @@ def heron():
     for s in (-1, 1):
         for k in range(8):
             pier(V(s * 66, 2 if k % 2 else -14, -196 + 56 * k), s * X, 34, 175 if k % 3 == 1 else 60, "light blue")
+    for s in (-1, 1):
+        solar_wing(V(0, 74, s * 8), s * Z, X, 200, 30)
     sign("HERON", V(0, 33, 28), Z, 2.2), sign("HERON", V(0, 33, -28), -Z, 2.2)
     beacon(V(0, 96, 0))
+
+
+# ---- Kestrel's harbour, and what feeds and drives all of it -----------------------------------------------------------------------
+def solar_wing(root, out, along, length, wide, rows=2):
+    """Cells on both sides of a boom. root: where it begins; along: across the boom; the cells look at out x along."""
+    out, along = unit(out), unit(along)
+    face = unit(np.cross(out, along))
+    lattice(root, root + out * length, 3.4, max(4, int(length / 14)), 0.5, up=face)
+    many = max(1, int(length / 34))
+    for k in range(many):
+        for s in (-1, 1):
+            for r in range(rows):
+                c = root + out * (length * (k + 0.5) / many) + along * s * (5 + wide * (r + 0.5))
+                box("solar", c + 0.25 * face, out, along, face, (length / many * 0.47, wide * 0.47, 0.25))
+                box("steel", c - 0.35 * face, out, along, face, (length / many * 0.47, 0.5, 0.35))
+            beam(root + out * (length * (k + 0.5) / many) + along * s * 4, root + out * (length * (k + 0.5) / many) + along * s * (5 + wide * rows), 0.35)
+    box("light red", root + out * (length + 1), X, Y, Z, (0.9, 0.9, 0.9))
+
+
+def farm_drum(a, b, r, turns=3):
+    """A drum of ribs in which fields run round and round, as seen through its side. From a to b."""
+    axis = unit(b - a)
+    u = unit(np.cross(axis, Y if abs(axis[1]) < 0.9 else X))
+    w = np.cross(axis, u)
+    length = np.linalg.norm(b - a)
+    on = lambda t, s, q: a + axis * s + q * (u * math.cos(t) + w * math.sin(t))
+    tube("white", a - axis * 5, a, r * 1.04, n=36), tube("white", b, b + axis * 5, r * 1.04, n=36), tube("steel", a, b, r * 0.12, n=12)
+    for k in range(18):
+        t = 2 * math.pi * k / 18
+        beam(on(t, 0, r), on(t, length, r), 0.4, "white")
+    for k in range(1, int(length / 18)):
+        s = length * k / int(length / 18)
+        for i in range(18):
+            beam(on(2 * math.pi * i / 18, s, r), on(2 * math.pi * (i + 1) / 18, s, r), 0.35, "white")
+    # Three terraces along it, soil below and rows above, and a line of light over each.
+    for k in range(turns):
+        t = 2 * math.pi * k / turns
+        out, side = u * math.cos(t) + w * math.sin(t), -u * math.sin(t) + w * math.cos(t)
+        c = a + axis * length / 2 + out * r * 0.62
+        box("hull", c + out * 1.4, side, axis, out, (r * 0.62, length / 2 - 1, 0.8), 0.2), box("soil", c + out * 0.3, side, axis, out, (r * 0.60, length / 2 - 2, 0.5))
+        for s in np.arange(-length / 2 + 6, length / 2 - 4, 6.2):
+            for x in np.arange(-0.48, 0.49, 0.24):
+                if rng.random() < 0.92:
+                    ball(["leaf", "leaf light", "leaf"][int(rng.integers(3))], c + axis * s + side * x * r - out * rng.uniform(0.8, 1.5), rng.uniform(1.7, 2.7), 6, 0.8)
+        box("light pink", a + axis * length / 2 + out * r * 0.16, side, axis, out, (0.5, length / 2 - 3, 0.25))
+
+
+def harbour():
+    """A hall in which there is air, 190 metres wide and 420 deep, open towards +Z but for a curtain of force. Behind it a town for those who work there, farms and cells. It stands still, before the hub that turns."""
+    W, H, D = 95, 50, 420
+    # Walls: plates on the outside, decks and windows on the inside.
+    for s in (-1, 1):
+        box("dark", V(s * (W + 6), 0, D / 2 - 5), X, Y, Z, (6, H + 12, D / 2 + 5), 1.0), box("dark", V(0, s * (H + 6), D / 2 - 5), X, Y, Z, (W, 6, D / 2 + 5), 1.0)
+        for k in range(10):
+            z = 21 + 42 * k
+            for y in (-40, -14, 12, 38):
+                box("hull lit" if rng.random() < 0.6 else "hull", V(s * (W + 13), y, z), Z, Y, s * X, (20, 12, 2.2), 0.6)
+            small_things(V(s * (W + 15), rng.uniform(-30, 30), z), s * X, Z, Y, 16, 14, 5, (1, 5))
+            for x in (-72, -24, 24, 72):
+                box("hull" if (k + x) % 3 else "hull lit", V(x, s * (H + 13), z), X, Z, s * Y, (23, 20, 2.0), 0.6)
+            if k % 2:
+                small_things(V(rng.uniform(-60, 60), s * (H + 15), z), s * Y, X, Z, 30, 16, 7, (1, 7))
+            # Inside: ribs, galleries with windows, strips of light below the roof.
+            box("steel", V(s * (W - 1.5), 0, z + 21), X, Y, Z, (1.5, H, 1.6), 0.3)
+            for y in (-22, 12, 42):
+                box("hull lit", V(s * (W - 0.8), y, z), Z, Y, s * -X, (18, 6.5, 0.7), 0.2), box("steel", V(s * (W - 3.5), y - 7.2, z), X, Y, Z, (3.0, 0.4, 20))
+                beam(V(s * (W - 6.4), y - 5.8, z - 20), V(s * (W - 6.4), y - 5.8, z + 20), 0.14, "paint")
+            box("light white", V(s * 46, H - 1.4, z), X, Y, Z, (1.4, 0.4, 16)), box("steel", V(0, H - 2, z + 21), X, Y, Z, (W, 1.8, 1.4), 0.3)
+        box("light white", V(s * 88, -H + 0.6, D / 2), X, Y, Z, (0.5, 0.25, D / 2 - 6))
+    # The mouth: a frame that carries the curtain, and stripes on it.
+    for s in (-1, 1):
+        box("steel", V(s * (W + 7), 0, D + 3), X, Y, Z, (9, H + 16, 6), 2.0), box("steel", V(0, s * (H + 7), D + 3), X, Y, Z, (W + 4, 9, 6), 2.0)
+        box("light blue", V(s * (W - 1.2), 0, D + 3), X, Y, Z, (0.5, H - 2, 1.2)), box("light blue", V(0, s * (H - 1.2), D + 3), X, Y, Z, (W - 2, 0.5, 1.2))
+        for k in range(9):
+            box("paint" if k % 2 else "dark", V((k - 4) * 21, s * (H + 9), D + 9.2), X, Y, Z, (10.4, 3.6, 0.3))
+        for y in (-1, 1):
+            box("light red", V(s * (W + 13), y * (H + 13), D + 9), X, Y, Z, (1.6, 1.6, 0.8), 0.2)
+    sign("KESTREL", V(0, H + 26, D - 6), Z, 3.4), box("steel", V(0, H + 14, D - 8), X, Y, Z, (40, 3, 2), 0.4)
+    # Its floor: the pad for guests with a circle of light, ways painted on it, goods, a train of carts.
+    box("dark", V(0, -H + 1, 92), X, Y, Z, (19, 1.2, 22), 0.4)
+    for k in range(28):
+        a, b = 2 * math.pi * k / 28, 2 * math.pi * (k + 0.62) / 28
+        beam(V(15 * math.cos(a), -H + 2.4, 92 + 15 * math.sin(a)), V(15 * math.cos(b), -H + 2.4, 92 + 15 * math.sin(b)), 0.22, "light blue")
+    for z in np.arange(130, D - 8, 22):
+        for s in (-1, 1):
+            box("light blue", V(s * 13, -H + 0.5, z), X, Y, Z, (0.35, 0.2, 3.4))
+        box("paint", V(0, -H + 0.3, z), X, Y, Z, (0.7, 0.12, 5))
+    for s in (-1, 1):
+        for z in (58, 128, 206, 300):
+            containers(V(s * rng.uniform(60, 74), -H + 0.6, z), X, Y, Z, (4, int(rng.integers(2, 5)), 3), 0.85)
+        for k in range(7):
+            box("cargo yellow" if k == 0 else rng.choice(["cargo red", "cargo blue", "cargo green"]), V(s * 27, -H + 2.2, 150 + 6.2 * k), X, Y, Z, (1.5, 1.3, 2.7), 0.2)
+        for z in (108, 252, 340):                               # cranes under the roof
+            box("cargo yellow", V(s * 48, H - 5, z), X, Y, Z, (40, 1.6, 2.2), 0.4), box("cargo yellow", V(s * rng.uniform(30, 66), H - 8, z), X, Y, Z, (4, 2.4, 3.2), 0.5)
+            beam(V(s * 52, H - 10, z), V(s * 52, H - 26, z), 0.22), box("machine", V(s * 52, H - 28, z), X, Y, Z, (2.4, 1.6, 2.4), 0.4)
+    # The wall at its end: a town. Windows over windows, terraces with trees, the port's lounge.
+    box("dark", V(0, 0, -6), X, Y, Z, (W, H, 6))
+    for k in range(9):
+        for y in range(5):
+            x, up = -80 + 20 * k, -36 + 18 * y
+            deep = rng.uniform(2, 11) if abs(x) > 20 or up > 0 else 1.5
+            box("hull lit", V(x, up, deep / 2), X, Y, Z, (9.2, 8.0, deep / 2 + 1), 0.4)
+            if deep > 6 and y < 4:
+                box("soil", V(x, up + 8.4, deep / 2), X, Y, Z, (8.4, 0.4, deep / 2))
+                for q in range(3):
+                    tree = V(x - 6 + 6 * q, up + 9, deep * 0.55)
+                    beam(tree, tree + 2.4 * Y, 0.2, "soil"), ball("leaf" if q % 2 else "leaf light", tree + 3.6 * Y, rng.uniform(1.4, 2.0), 6)
+    box("light warm", V(0, -26, 3.2), X, Y, Z, (17, 4.6, 0.3)), box("steel", V(0, -20.4, 5), X, Y, Z, (19, 0.6, 4), 0.2)
+    # Berths along both sides, on three decks. The deeper, the nearer to the middle: so everybody has a way out of his own.
+    for s in (-1, 1):
+        for level, y in enumerate((-28, 4, 34)):
+            for k, (z, x) in enumerate(((362, 78), (292, 62), (222, 46), (152, 30))):
+                x += 2 * (level == 1)
+                lattice(V(s * (W - 3), y, z), V(s * (x + 7.5), y, z), 2.2, max(1, int((W - x) / 7)), 0.3, up=Y), box("steel", V(s * (x + 7.2), y, z), X, Y, Z, (0.9, 2.0, 5), 0.3)
+                box("light blue", V(s * (x + 6.4), y, z), X, Y, Z, (0.2, 0.3, 4.4))
+                docks.append((V(s * x, y, z), Z, 64, 2 * (D - z) + 120))
+    # Behind it: the block with all that drives it, and the neck that holds it before the hub.
+    box("hull", V(0, 0, -62), X, Y, Z, (88, 52, 50), 6), box("dark", V(0, 0, -118), X, Y, Z, (62, 40, 14), 4)
+    for s in (-1, 1):
+        for y in (-34, -11, 12, 35):
+            box("hull lit", V(s * 89, y, -62), Z, Y, s * X, (44, 9, 2.4), 0.6)
+        small_things(V(0, s * 52, -62), s * Y, X, Z, 74, 40, 40, (2, 12)), small_things(V(s * 91, 0, -62), s * X, Y, Z, 40, 40, 20, (1, 6))
+    tube("steel", V(0, 0, -132), V(0, 0, -212), 38, 72, n=48), tube("paint", V(0, 0, -206), V(0, 0, -212), 74, n=48)
+    for k in range(12):
+        o = V(math.cos(k * math.pi / 6), math.sin(k * math.pi / 6), 0)
+        beam(o * 58 - 128 * Z, o * 78 - 208 * Z, 1.4)
+    # Farms at its four edges, and cells far out on both sides.
+    for x in (-1, 1):
+        for y in (-1, 1):
+            a = V(x * 78, y * 104, -96)
+            farm_drum(a, a + 236 * Z, 30)
+            for z in (-70, 20, 110):
+                beam(V(x * 70, y * 58, z), V(x * 76, y * 78, z), 2.0)
+        solar_wing(V(x * 112, 0, -62), x * X, unit(0.96 * Y + 0.28 * Z), 610, 62)
+        lattice(V(x * 88, 0, -62), V(x * 114, 0, -62), 8, 4, 0.8, up=Y)
+    # The long ones moor outside.
+    for s in (-1, 1):
+        for z in (50, 215, 380):                                # nobody leaves straight up: he would have no heading
+            for y in (-36, 36):
+                pier(V(s * (W + 13), y, z), s * X, 60, 175, clear=1250)             # past the end of the wings of cells
+    beacon(V(0, H + 60, D - 20)), beacon(V(0, -H - 30, D - 20))
+
+
+def swift():
+    """Power from the sun: four hundred mirrors that look at one point, where it is as hot as on the sun itself, and wings of cells for the rest."""
+    lattice(V(0, -60, 0), V(0, 128, 0), 11, 18, 0.9, up=X), drum(V(0, 0, 0), -92, -58, 30, 24, 0.5), tube("dark", V(0, 128, 0), V(0, 134, 0), 15, n=24)
+    tube("sunlit", V(0, 134, 0), V(0, 152, 0), 9, n=24), tube("steel", V(0, 152, 0), V(0, 158, 0), 13, 5, n=24)
+    for k in range(6):
+        o, l = around(math.pi / 3 * k)
+        beam(o * 13 + 130 * Y, o * 13 + 154 * Y, 0.7), tube("machine", o * 22 - 90 * Y, o * 22 - 110 * Y, 7, n=14)
+    focus = V(0, 143, 0)
+    for ring in range(4, 14):
+        many = int(5.6 * ring)
+        for k in range(many):
+            t = 2 * math.pi * (k + 0.5 * (ring % 2)) / many
+            at = polar(t, 19.0 * ring, -44 + 0.0016 * (19.0 * ring) ** 2)
+            look = unit(unit(focus - at) + V(0.25, 0.9, 0.3))
+            side = unit(np.cross(look, V(0.1, 0, 1)))
+            box("radiator", at, side, np.cross(look, side), look, (7.6, 7.6, 0.35), 0.1), beam(at - look * 0.5, at - look * 0.5 - 7 * Y, 0.35)
+    for ring in (5, 9, 13):
+        for k in range(48):
+            a, b = polar(2 * math.pi * k / 48, 19.0 * ring, -52 + 0.0016 * (19.0 * ring) ** 2), polar(2 * math.pi * (k + 1) / 48, 19.0 * ring, -52 + 0.0016 * (19.0 * ring) ** 2)
+            beam(a, b, 0.9)
+    for k in range(12):
+        o, l = around(math.pi / 6 * k)
+        lattice(o * 20 - 58 * Y, o * 246 - 10 * Y, 4, 16, 0.5, up=Y)
+    for s in (-1, 1):
+        solar_wing(V(s * 30, -76, 0), s * X, Z, 330, 44)
+    for k in range(8):
+        o, l = around(2 * math.pi * (k + 0.5) / 8)
+        pier(o * 24 - 88 * Y, unit(o - 0.3 * Y), 74, 175 if k % 4 == 0 else 64, "light sodium")
+    sign("SWIFT", V(0, -75, 33), Z, 1.8), sign("SWIFT", V(0, -75, -33), -Z, 1.8)
+    beacon(V(0, 176, 0))
+
+
+def linnet():
+    """Everything that grows: three drums with orchards, and tubes in which green water stands in the light."""
+    spine(-120, 120, 12), drum(V(0, 0, 0), -22, 22, 30, 24, 0.6), drum(V(0, 0, 0), 84, 112, 24, 20, 0.6)
+    for k in range(3):
+        o, l = around(2 * math.pi * k / 3)
+        c = o * 118
+        farm_drum(c - l * 105 - 4 * Y, c + l * 105 - 4 * Y, 44)
+        lattice(o * 28, o * 74, 6, 6, 0.6, up=Y)
+    for k in range(3):                                          # algae: rows of tubes that glow green
+        o, l = around(2 * math.pi * k / 3 + math.pi / 3)
+        for i in range(9):
+            x = (i - 4) * 12.5
+            for y in (-62, -36):
+                tube("algae", o * 58 + l * x + y * Y, o * 176 + l * x + y * Y, 4.4, n=16), tube("steel", o * 55 + l * x + y * Y, o * 58 + l * x + y * Y, 5.2, n=16), tube("steel", o * 176 + l * x + y * Y, o * 179 + l * x + y * Y, 5.2, n=16)
+        for r in (58, 117, 176):
+            beam(o * r - l * 58 - 49 * Y, o * r + l * 58 - 49 * Y, 1.3)
+            for i in range(5):
+                beam(o * r + l * (i - 2) * 25 - 66 * Y, o * r + l * (i - 2) * 25 - 31 * Y, 0.6)
+        lattice(o * 12 - 49 * Y, o * 60 - 49 * Y, 5, 5, 0.6, up=Y), solar_wing(o * 26 + 98 * Y, o, l, 250, 36)
+    for k in range(12):
+        o, l = around(2 * math.pi * (k + 0.5) / 12)
+        pier(o * 14 + (-108 if k % 2 else -92) * Y, unit(o - 0.25 * Y), 64, 175 if k % 4 == 1 else 64)
+    sign("LINNET", V(0, 98, 27), Z, 1.9), sign("LINNET", V(0, 98, -27), -Z, 1.9)
+    beacon(146 * Y)
 
 
 # ---- The ships ----------------------------------------------------------------------------------------------------------------
@@ -406,17 +612,19 @@ def frigate():
 
 
 materials.setdefault("machine", {"pbrMetallicRoughness": {**hull, "baseColorFactor": [0.92, 0.52, 0.08, 1], "roughnessFactor": 0.95}, **more})
+materials.setdefault("light pink", shine([1, 0.42, 0.78], 14))
 materials.setdefault("light green", shine([0.18, 1, 0.35], 16))
 PLATES = [f"station/textures/{n}" for n in ("plate_color.jpg", "plate_normal.png", "plate_orm.jpg", "hull_color.jpg", "hull_normal.png", "hull_orm.jpg", "hull_light.png")]
 seed(2718)
 stations, texts = {}, {}
-for build in (wren, dipper, plover, siskin, rook, heron):
+for build in (wren, dipper, plover, siskin, rook, heron, harbour, swift, linnet):
     docks.clear()
     build()
     name = build.__name__
     stations[name] = taken()
     print(f"{name}: {sum(sum(len(i) for i in m['i']) for m in stations[name].values()) // 3} triangles, {len(stations[name])} materials, {len(docks)} docks")
-    texts[name] = (f"# Where ships stand at {name.capitalize()}, for src/game/life. Written by tools/space/outposts.py: change it there.\n" + "".join("dock " + " ".join(f"{x:.4g}" for x in (*at, *unit(out), room)) + "\n" for at, out, room in docks)).encode()
+    texts[name] = (f"# Where ships stand at {name.capitalize()}, for src/game/life. Written by tools/space/outposts.py: change it there.\n" + "".join("dock " + " ".join(f"{x:.4g}" for x in (*at, *unit(out), room, *clear)) + "\n" for at, out, room, *clear in docks)).encode()
+seed(3141)                                                    # whatever is added to the stations, the ships stay the same: their shapes have been measured
 craft = {}
 def tube_ring():
     """Of the highway: a slim hoop with a line of light inside. There are a hundred of them, and one looks through all of them."""

@@ -23,6 +23,10 @@ post   Siskin  near=Kestrel at=13.2,1.4,-7.2  file=siskin kind=depot   looks=-0.
 post   Plover  near=Kestrel at=8.2,4.2,-13.4  file=plover kind=farm    looks=-0.5,0,0.85
 post   Dipper  near=Kestrel at=-0.6,3.3,-14.8 file=dipper kind=smelter looks=0.1,0,1
 post   Heron   near=Kestrel at=-6.2,2.8,-8.2  file=heron  kind=store   looks=0.7,0,0.7
+post   Swift   near=Kestrel at=-5.0,1.4,3.5   file=swift   kind=power   looks=0.5,0,0.86
+post   Linnet  near=Kestrel at=14.0,3.2,-13.0 file=linnet  kind=farm    looks=-0.7,0,0.7
+# Kestrel's own: the hall before its hub, that stands still while the hub turns. On its axis (kStationLooks), 480 metres out; its berths are those of Kestrel.
+post   Harbour near=Kestrel at=-0.16506,0.02251,0.45016 file=harbour kind=harbour looks=-0.34388,0.04689,0.93784
 
 # Rings that take one from here to there in 25 seconds.
 lane   Kestrel Pellworm

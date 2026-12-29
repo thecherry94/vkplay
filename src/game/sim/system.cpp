@@ -75,7 +75,7 @@ std::string line_read(std::string_view line, System& s)
                 good = has_near = found != s.places.end(), p.near = good ? static_cast<size_t>(found - s.places.begin()) : 0;
             } else if (what == "at") good = has_at = three(value, 100, p.place);
             else if (what == "file") good = plain(value), p.file = value;
-            else if (what == "kind") good = value == "habitat" || value == "smelter" || value == "farm" || value == "depot" || value == "store" || value == "watch", p.kind = value;
+            else if (what == "kind") good = value == "habitat" || value == "smelter" || value == "farm" || value == "depot" || value == "store" || value == "watch" || value == "power" || value == "harbour", p.kind = value;
             else if (what == "looks") good = three(value, 1, p.looks) && glm::length(p.looks) > 0.1 && std::abs(p.looks.y) < 0.9;
             if (!good) return std::format("'{}' cannot be", one);
         }
@@ -189,12 +189,13 @@ std::string system_load(const std::filesystem::path& file, System& out)
             text.remove_prefix(std::min(end + 1, text.size()));
             line = line.substr(0, line.find('#'));
             if (word(line).empty()) continue;
-            double v[7];
+            double v[8] = {};
             bool good = true;
-            for (double& x : v) good = good && number(word(line), -5000, 5000, x);
+            for (int k = 0; k < 7; ++k) good = good && number(word(line), -5000, 5000, v[k]);
+            if (const std::string_view more = word(line); !more.empty()) good = good && number(more, 0, 5000, v[7]);
             const glm::dvec3 out(v[3], v[4], v[5]);
             if (!good || !(glm::length(out) > 0.1) || !(v[6] > 0) || post.docks.size() >= kMost) return std::format("{}.docks, line {}: a dock is x y z, a way out, and how long a ship may be", post.file, n);
-            post.docks.push_back({glm::dvec3(v[0], v[1], v[2]), glm::normalize(out), static_cast<float>(v[6])});
+            post.docks.push_back({glm::dvec3(v[0], v[1], v[2]), glm::normalize(out), static_cast<float>(v[6]), static_cast<float>(v[7])});
         }
         if (post.docks.empty()) return std::format("{}.docks names none", post.file);
     }

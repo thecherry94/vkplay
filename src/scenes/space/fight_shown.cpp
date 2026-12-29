@@ -131,7 +131,7 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = 32, .meshes = {"turret"}},
             {.kind = Kind::Moves, .count = 4, .meshes = {"reactor"}},
             {.kind = Kind::Moves, .count = 4, .meshes = {"dish"}},
-            {.kind = Kind::Rests, .count = 2 * 14, .meshes = {}, .parts = 32},                             // the smaller stations; the largest of them arrives in two pieces
+            {.kind = Kind::Rests, .count = 2 * 20, .meshes = {}, .parts = 32},                             // the smaller stations; the largest of them arrives in two pieces
             {.kind = Kind::Rests, .count = 400, .meshes = {"tube_ring"}},
             {.kind = Kind::Moves, .count = 16, .meshes = {"cutter"}},
             // One for each kind of craft (life/life.h), somewhat more than there are.
@@ -148,8 +148,8 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = 24, .meshes = {"frigate"}}};
 }
 
-// Three berths. The nest is the largest place, with 366,000 triangles and twice 14,000 for its lights; the stations around Kestrel have 346,000 with 507,000 vertices; how much a structure takes differs from card to card (31 bytes for a triangle on an RTX 3080, 100 on the processor), so there is room for the most.
-MeshRoom place_room() { return {.vertices = 1'620'000, .triangles = 1'290'000, .materials = 270, .textures = 48, .berths = kBerths}; }
+// Three berths. The nest is the largest place, with 366,000 triangles and twice 14,000 for its lights; the stations around Kestrel have 641,000 with 899,000 vertices, and 125 materials; how much a structure takes differs from card to card (31 bytes for a triangle on an RTX 3080, 100 on the processor), so there is room for the most.
+MeshRoom place_room() { return {.vertices = 2'790'000, .triangles = 2'010'000, .materials = 420, .textures = 48, .berths = kBerths}; }
 
 glm::mat4 station_matrix(const Station& s, const dvec3& origin, const glm::dvec2& turned)
 {
@@ -462,7 +462,8 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
             wanted.push_back({.place = vec3(station * glm::vec4(48 * std::cos(a), 48 * std::sin(a), i % 2 ? 160 : 212, 1)), .radius = 3, .light = vec3(1, 0.90f, 0.76f) * 2300.0f});
         }
         wanted.push_back({.place = vec3(station * glm::vec4(0, 0, -522, 1)), .radius = 6, .light = vec3(0.3f, 0.62f, 1) * 6000.0f});
-        station_lives(stage, v, station, wanted);
+        // Where there is a harbour, boats have nothing to do in the bay behind it.
+        if (!v.system || std::ranges::none_of(v.system->posts, [](const SmallStation& p) { return p.kind == "harbour"; })) station_lives(stage, v, station, wanted);
     }
     std::map<uint32_t, Pose> poses;
     for (const Ship& s : v.now.ships) poses[s.id] = pose_of(v, &World::ships, s);

@@ -308,10 +308,27 @@ float3 honeycomb(float2 p, float wide)
     const float2 in_it = dot(a, a) < dot(b, b) ? a : b, q = abs(in_it);
     return float3(p - in_it, 0.5 * wide - max(q.x, dot(q, float2(0.5, 0.8660254))));
 }
+// A curtain of force before a hall: all of its net, thin enough to be looked through, with large cells whose edges glow where slow waves run over them, and brighter towards the frame that carries it.
+float4 curtain(PatchCorner c)
+{
+    const float t = c.more.z, wide = c.light.w;
+    const float3 cell = honeycomb(c.cell, wide);
+    const float luck = chance(uint(int(round(cell.x / wide * 2))) + 7919, uint(int(round(cell.y / wide * 2)))), pixel = max(fwidth(cell.z), 1e-4);
+    const float2 p = c.cell / 60;
+    const float waves = 0.5 + 0.5 * sin(3.1 * p.x + 1.7 * p.y - 0.8 * t + 1.6 * sin(1.3 * p.y + 0.31 * t)), other = 0.5 + 0.5 * sin(-2.2 * p.x + 3.7 * p.y - 0.53 * t);
+    // Farther away its edges are thinner than a pixel: then they are drawn as wide as one, and that much fainter.
+    const float thin = 0.035 * wide, edge = (1 - smoothstep(thin, thin + 1.5 * pixel, cell.z)) * thin / (thin + 0.75 * pixel);
+    const float2 to_frame = 1 - abs(c.at);
+    const float frame_near = exp(-9 * min(to_frame.x * 1.9, to_frame.y));
+    const float shown = 0.020 + 0.035 * waves * other + edge * (0.10 + 0.75 * waves * waves * other) + 0.10 * luck * pow(0.5 + 0.5 * sin(6.28 * luck + 0.9 * t), 12) + 0.45 * frame_near;
+    const float along = clamp(1 / max(abs(dot(normalize(c.normal), normalize(c.place))), 1e-3), 1, 3);
+    return float4(c.light.rgb * shown * lerp(1, along, 0.5) * open_to(c.position.xy, dot(c.place, frame.view.ahead.xyz), 0.35, 1), 0);
+}
 // Only here does one ever see a shield: hot where it is hit, cells around that, a ring that runs outwards and is gone within an arm's length or two. Beyond the radius there is nothing.
 [shader("fragment")]
 float4 fs_patches(PatchCorner c) : SV_Target
 {
+    if (c.more.z > 0) return curtain(c);
     const float r = length(c.at);
     if (r >= 1) discard;
     const float radius = c.light.w, wide = 0.42 + 0.05 * radius;

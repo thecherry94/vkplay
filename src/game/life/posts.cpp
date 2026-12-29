@@ -31,14 +31,15 @@ Post worked(Post p)
     using enum Ware;
     using Kind = Post::Kind;
     switch (p.kind) {
-    case Kind::Port: return with(std::move(p), 0.7, {{Plates, -2300}, {Fuel, -1300}, {Food, -1100}, {Parts, 1700}});
-    case Kind::Habitat: return with(std::move(p), 0.8, {{Food, -1000}, {Parts, -170}});
+    case Kind::Port: return with(std::move(p), 0.7, {{Plates, -2300}, {Fuel, -1300}, {Food, -1700}, {Parts, 1700}});
+    case Kind::Habitat: return with(std::move(p), 0.8, {{Food, -1700}, {Parts, -170}});
     case Kind::Smelter: return with(std::move(p), 0.6, {{Ore, -5200}, {Fuel, -260}, {Plates, 3400}});
     case Kind::Farm: return with(std::move(p), 0.8, {{Ice, -800}, {Parts, -70}, {Food, 2150}});
     case Kind::Depot: return with(std::move(p), 0.8, {{Ice, -1800}, {Parts, -60}, {Fuel, 1650}});
     case Kind::Store: return with(std::move(p), 1.2, {{Plates, -300}, {Food, -120}, {Parts, 90}});
     case Kind::Watch: return with(std::move(p), 0.8, {{Fuel, -260}, {Food, -70}, {Parts, -40}});
     case Kind::Gate: return with(std::move(p), 0.6, {{Ore, 2000}, {Plates, -700}, {Food, -250}, {Parts, -500}});
+    case Kind::Power: return with(std::move(p), 0.9, {{Parts, -70}, {Food, -60}, {Fuel, 700}});       // what the sun gives goes away in cells
     case Kind::Field: break;
     }
     return p;
@@ -92,21 +93,25 @@ std::vector<Post> posts_around(const System& system, size_t place, std::vector<D
     const Place& middle = system.places[place];
     // The large station turns, and nobody could moor at its rim. So ships wait before its bay, side by side, and boats go in and out.
     const Station s = station_at(middle.place, middle.shape ? middle.looks : kStationLooks);
-    Post port = {.kind = Post::Kind::Port, .name = middle.name, .owner = Owner::Port, .at = {}, .keeps_away = 800, .docks = {}};
-    for (int i = 0; i < 46; ++i) {
+    Post port = {.kind = Post::Kind::Port, .name = middle.name, .owner = Owner::Port, .at = {}, .keeps_away = 1040, .docks = {}};
+    const auto harbour = std::ranges::find_if(system.posts, [&](const SmallStation& p) { return p.near == place && p.kind == "harbour"; });
+    if (harbour != system.posts.end()) {
+        const Station h = station_at(harbour->place, harbour->looks);
+        for (const Dock& d : harbour->docks) port.docks.push_back({harbour->place - middle.place + h.stands * d.at, h.stands * d.out, d.room, d.clear});
+    } else for (int i = 0; i < 46; ++i) {
         const double a = 2.399963 * i, r = 330 + 27 * i, z = 560 + 150 * (i % 4);
         const dvec3 out = glm::normalize(dvec3(0.55 * std::cos(a), 0.55 * std::sin(a), 1));
         port.docks.push_back({s.stands * dvec3(r * std::cos(a), r * std::sin(a), z), s.stands * out, i % 3 == 0 ? 175.0f : i % 3 == 1 ? 60.0f : 40.0f});
     }
     posts.push_back(worked(std::move(port)));
     for (const SmallStation& p : system.posts) {
-        if (p.near != place) continue;
-        const auto kind = p.kind == "habitat" ? Post::Kind::Habitat : p.kind == "smelter" ? Post::Kind::Smelter : p.kind == "farm" ? Post::Kind::Farm : p.kind == "depot" ? Post::Kind::Depot : p.kind == "store" ? Post::Kind::Store : Post::Kind::Watch;
+        if (p.near != place || p.kind == "harbour") continue;
+        const auto kind = p.kind == "habitat" ? Post::Kind::Habitat : p.kind == "smelter" ? Post::Kind::Smelter : p.kind == "farm" ? Post::Kind::Farm : p.kind == "depot" ? Post::Kind::Depot : p.kind == "power" ? Post::Kind::Power : p.kind == "store" ? Post::Kind::Store : Post::Kind::Watch;
         const Station stands = station_at(p.place, p.looks);
-        Post post = {.kind = kind, .name = p.name, .owner = kind == Post::Kind::Watch ? Owner::Watch : kind == Post::Kind::Smelter || kind == Post::Kind::Depot ? Owner::Miners : kind == Post::Kind::Habitat ? Owner::Port : Owner::Guild, .at = p.place - middle.place, .docks = {}};
+        Post post = {.kind = kind, .name = p.name, .owner = kind == Post::Kind::Watch ? Owner::Watch : kind == Post::Kind::Smelter || kind == Post::Kind::Depot || kind == Post::Kind::Power ? Owner::Miners : kind == Post::Kind::Habitat ? Owner::Port : Owner::Guild, .at = p.place - middle.place, .docks = {}};
         double reach = 0;
         for (const Dock& d : p.docks) {
-            post.docks.push_back({p.place - middle.place + stands.stands * d.at, stands.stands * d.out, d.room});
+            post.docks.push_back({p.place - middle.place + stands.stands * d.at, stands.stands * d.out, d.room, d.clear});
             reach = std::max(reach, glm::length(d.at));
         }
         post.keeps_away = reach * 1.05 + 60;

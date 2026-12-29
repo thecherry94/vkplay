@@ -51,6 +51,8 @@ const StationLamp kStationLamps[] = {
     {"plover", {0, 60, 60}, 5, kWhite * 9000.0f},    {"plover", {128, 34, 0}, 5, kGreen * 9000.0f},  {"plover", {-128, 34, 0}, 5, kGreen * 9000.0f},  {"plover", {0, -50, -60}, 5, kWarm * 8000.0f},
     {"siskin", {43, 60, 43}, 5, kWarm * 12000.0f},   {"siskin", {-43, 60, -43}, 5, kWarm * 12000.0f}, {"siskin", {43, -60, -43}, 5, kWarm * 9000.0f},  {"siskin", {-43, -60, 43}, 5, kWarm * 9000.0f},
     {"rook", {0, 90, 40}, 4, kBlue * 10000.0f},      {"rook", {70, 50, -50}, 4, kWhite * 8000.0f},   {"rook", {-70, 50, -50}, 4, kWhite * 8000.0f},   {"rook", {0, -60, 0}, 4, kBlue * 8000.0f},
+    {"swift", {0, 170, 0}, 9, kWhite * 60000.0f},    {"swift", {0, -70, 60}, 4, kWarm * 8000.0f},   {"swift", {60, -100, -40}, 4, kWarm * 8000.0f},
+    {"linnet", {0, 40, 60}, 5, vec3(0.9f, 0.75f, 0.85f) * 9000.0f}, {"linnet", {60, 40, -40}, 5, vec3(0.9f, 0.75f, 0.85f) * 9000.0f}, {"linnet", {0, -90, 60}, 5, kGreen * 8000.0f}, {"linnet", {-60, -90, -40}, 5, kGreen * 8000.0f},
     {"heron", {40, 62, -50}, 5, kWarm * 12000.0f},   {"heron", {-40, 62, 55}, 5, kWarm * 12000.0f},  {"heron", {40, 62, 135}, 5, kWarm * 9000.0f},    {"heron", {-40, 62, -190}, 5, kWarm * 9000.0f},
 };
 
@@ -62,6 +64,71 @@ glm::mat4 along(const vec3& at, const vec3& ahead)      // looks along its own -
 constexpr size_t kRingEach = 8;                 // pieces of a tube
 
 }   // namespace
+
+// The hall before Kestrel: its light, and the curtain of force before its mouth, which is 190 by 100 metres and 423 metres from the wall at its end (tools/space/outposts.py).
+// book-begin: harbour-shown
+void FightShown::harbour_shows(Stage& stage, const FightView& v, const Station& h, std::vector<FreeLamp>& wanted)
+{
+    const double away = glm::distance(h.place, v.eye);
+    if (away > 12000) return;
+    const glm::mat4 stands = station_matrix(h, v.origin, {1, 0});
+    const auto at = [&](const vec3& p) { return vec3(stands * glm::vec4(p, 1)); };
+    for (const float z : {45.0f, 135.0f, 225.0f, 315.0f, 395.0f})
+        for (const float x : {-46.0f, 46.0f}) wanted.push_back({.place = at({x, 43, z}), .radius = 4, .light = kWhite * 5200.0f});
+    wanted.push_back({.place = at({0, -12, 30}), .radius = 4, .light = kWarm * 5000.0f});
+    for (const float x : {-1.0f, 1.0f}) {
+        for (const float y : {-1.0f, 1.0f}) wanted.push_back({.place = at({x * 78, y * 104, 24}), .radius = 5, .light = vec3(0.9f, 0.75f, 0.85f) * 5200.0f});
+        wanted.push_back({.place = at({x * 130, 70, 60}), .radius = 5, .light = kWhite * 8000.0f});
+    }
+
+    constexpr float kMouth = 423, kWide = 95, kHigh = 50;
+    const float clock = static_cast<float>(std::fmod((static_cast<double>(v.now.step) + v.part) * kStep, 3600.0)) + 1;
+    const vec3 normal = vec3(stands * glm::vec4(0, 0, 1, 0)), light = {0.35f, 1.3f, 3.6f};
+    const auto net = [&](const vec3& middle, float half_x, float half_y, float radius, const vec3& glows) {
+        EffectPatch p;
+        p.radius = radius, p.light = glows;
+        for (uint32_t i = 0; i < kPatchSide * kPatchSide; ++i) {
+            const float x = middle.x + half_x * (2 * static_cast<float>(i % kPatchSide) / (kPatchSide - 1) - 1), y = middle.y + half_y * (2 * static_cast<float>(i / kPatchSide) / (kPatchSide - 1) - 1);
+            p.corners[i] = {.place = at({x, y, kMouth}), .normal = normal, .cell = {x, y}};
+        }
+        return p;
+    };
+    EffectPatch curtain = net({0, 0, 0}, kWide, kHigh, 7, light);
+    curtain.curtain = clock;
+    effect_show(stage.effects(), curtain);
+    // Whoever flies through is seen as a ring that runs away from him.
+    const auto passes = [&](uint32_t id, const dvec3& place) {
+        const dvec3 own = glm::transpose(h.stands) * (place - h.place);
+        const float z = static_cast<float>(own.z) - kMouth;
+        const auto was = before_mouth_.find(id);
+        if (was != before_mouth_.end() && (was->second < 0) != (z < 0) && std::abs(own.x) < kWide && std::abs(own.y) < kHigh) ripples_[id] = 0, ripple_at_[id] = vec3(own);
+        before_mouth_[id] = z;
+    };
+    if (away < 5000) {
+        for (const Ship& s : v.now.ships) if (flies(s.kind)) passes(s.id, s.place);
+        if (v.traffic && v.traffic->life) {
+            const Life& life = *v.traffic->life;
+            const dvec3 middle = v.system->places[v.traffic->place].place;
+            for (const Craft& c : life.craft)
+                if (life.posts[c.from].kind == Post::Kind::Port || life.posts[c.to].kind == Post::Kind::Port) passes(1000000 + c.id, middle + craft_at(life, c, (static_cast<double>(v.now.step) - 2 + v.part) * kStep).at);
+        }
+    }
+    int shown = 0;
+    for (auto& [id, since] : ripples_) {
+        since += v.dt;
+        const float part = since / 1.5f;
+        if (part >= 1 || ++shown > 10) continue;
+        EffectPatch r = net(ripple_at_[id], 38, 38, 38, light * (3.2f * (1 - part) * (1 - part)));
+        for (auto& c : r.corners) {                             // not beyond the frame
+            const vec3 own = vec3(glm::inverse(stands) * glm::vec4(c.place, 1));
+            c.place = at({std::clamp(own.x, -kWide, kWide), std::clamp(own.y, -kHigh, kHigh), kMouth + 0.3f});
+        }
+        r.ring = part;
+        effect_show(stage.effects(), r);
+    }
+    std::erase_if(ripples_, [](const auto& r) { return r.second > 1.5f; });
+}
+// book-end: harbour-shown
 
 // The smaller stations and the rings stand still: they come together with the place.
 void FightShown::posts_come(Stage& stage, const RockGrid& things, const dvec3& origin)
@@ -153,6 +220,10 @@ void FightShown::traffic_show(Stage& stage, const FightView& v, std::vector<Free
 
         for (const SmallStation& p : v.system->posts) {
             if (p.near != v.traffic->place || glm::distance(p.place, v.eye) > 9000) continue;
+            if (p.kind == "harbour") {
+                harbour_shows(stage, v, station_at(p.place, p.looks), wanted);
+                continue;
+            }
             const glm::mat4 stands = station_matrix(station_at(p.place, p.looks), v.origin, {1, 0});
             for (const StationLamp& l : kStationLamps) if (p.file == l.file) wanted.push_back({.place = vec3(stands * glm::vec4(l.at, 1)), .radius = l.radius, .light = l.light});
         }

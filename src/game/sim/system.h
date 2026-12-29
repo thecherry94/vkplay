@@ -38,10 +38,11 @@ struct Place {
 struct Dock {
     glm::dvec3 at = {}, out = {0, 0, 1};       // where a craft stands, and which way is out, of length 1
     float room = 200;                          // metres: the longest craft that fits
+    float clear = 0;                           // metres straight on before anybody may turn, as in a hall; 0: as usual
 };
 // A smaller station near a place. It comes and goes together with that; who works there is life/life.h.
 struct SmallStation {
-    std::string name, file, kind;       // kind: habitat, smelter, farm, depot, store, watch
+    std::string name, file, kind;       // kind: habitat, smelter, farm, depot, store, watch, power; harbour: a part of the large station, which has its docks
     size_t near = 0;                    // which place
     glm::dvec3 place = {}, looks = {0, 0, 1};
     std::shared_ptr<const HullShape> shape = nullptr;

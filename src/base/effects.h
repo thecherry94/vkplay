@@ -62,6 +62,7 @@ struct EffectPatch {
     glm::vec3 light = glm::vec3(1);
     float radius = 1;                           // metres
     float strong = 1;                           // of the shield, 0 to 1: the weaker, the more of its cells are dark
+    float curtain = 0;                          // above 0: no spot but a curtain that covers all of the net, and its clock in seconds; `radius` is how wide its cells are
     float ring = 0;                             // 0 to 1: how far a ring has run from the middle to the edge; 1: there is none
 };
 constexpr uint32_t kMostPatches = 32;

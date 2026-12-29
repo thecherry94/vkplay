@@ -491,7 +491,8 @@ Course course_once(const std::vector<Post>& posts, const Highway& highway, uint3
 {
     const double straight = 220 + 2.2 * static_cast<double>(length);      // metres straight out of a dock, before anybody turns
     const Dock &a = posts[from].docks[dock_from], &b = posts[to].docks[dock_to];
-    const dvec3 out = a.at + a.out * straight, in = b.at + b.out * straight;
+    // Out of a hall it has to be twice as far as to its mouth, since a bend begins half its width before the corner.
+    const dvec3 out = a.at + a.out * std::max(straight, static_cast<double>(a.clear)), in = b.at + b.out * std::max(straight, static_cast<double>(b.clear));
     // Everybody keeps to his right, and not on the same line: whoever comes back passes on the other side.
     const dvec3 way = in - out, side = glm::cross(way, dvec3(0, 1, 0)), right = glm::length(side) > 1 ? glm::normalize(side) : dvec3(1, 0, 0);
     const dvec3 aside = right * chance_in(chance, 45, 130) + dvec3(0, chance_in(chance, -70, 70), 0);

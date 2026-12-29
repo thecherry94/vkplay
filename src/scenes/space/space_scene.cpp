@@ -231,10 +231,17 @@ void SpaceScene::begin()
         Ship& ship = *world_find(fight_.world, fight_.player);
         ship.speed = dvec3(0);
         dvec3 to = middle;
-        if (const auto which = static_cast<size_t>(visit_ - 22); which < journey_.system.posts.size()) {
+        // 33 and 34 the power station and the farm, 35 the harbour from outside, 36 in its hall, 37 out of it, 38 through its mouth.
+        const auto which = static_cast<size_t>(visit_ < 28 ? visit_ - 22 : visit_ > 32 && visit_ < 36 ? visit_ - 27 : 1000);
+        if (which < journey_.system.posts.size()) {
             const SmallStation& p = journey_.system.posts[which];
             const Station s = station_at(p.place, p.looks);
-            ship.place = p.place + s.stands * dvec3(330, 150, 480), to = p.place;
+            ship.place = p.place + s.stands * (visit_ == 35 ? dvec3(420, 190, 1050) : dvec3(330, 150, 480)), to = p.place + s.stands * dvec3(0, 0, visit_ == 35 ? 230 : 0);
+        } else if (visit_ > 35 && visit_ < 39 && journey_.system.posts.size() > 8) {
+            const SmallStation& p = journey_.system.posts[8];
+            const Station s = station_at(p.place, p.looks);
+            const dvec3 from = visit_ == 36 ? dvec3(40, 14, 392) : visit_ == 37 ? dvec3(-30, 6, 60) : dvec3(6, -6, 640), at = visit_ == 36 ? dvec3(-14, -16, 60) : visit_ == 37 ? dvec3(20, 0, 420) : dvec3(0, -8, 200);
+            ship.place = p.place + s.stands * from, to = p.place + s.stands * at;
         } else if (visit_ == 28 && life.highway.there()) {
             const Tube& t = life.highway.tubes[0];
             const double at = tube_near(t, life.posts[2].at).along - 9000;
@@ -252,7 +259,7 @@ void SpaceScene::begin()
             to = journey_.node->begin;
         } else ship.place = middle + dvec3(1500, 900, 2300), to = middle + dvec3(300, 0, 500);
         ship.facing = glm::quatLookAt(glm::normalize(to - ship.place), dvec3(0, 1, 0));
-        if (Ship* wing = world_find(fight_.world, journey_.wingman)) wing->place = ship.place + ship.facing * dvec3(60, 10, 40), wing->facing = ship.facing;
+        if (Ship* wing = world_find(fight_.world, journey_.wingman)) wing->place = ship.place + ship.facing * dvec3(30, 6, 34), wing->facing = ship.facing;
     } else if (visit_ > 0) {            // beside the station instead of where the fight begins: 1 before its bay, 2 at its ring, 3 in the bay
         const dvec3 looks = glm::normalize(kStationLooks), side = glm::normalize(glm::cross(dvec3(0, 1, 0), looks)), middle = fight_.middle + kStation;
         Ship& ship = *std::ranges::find(fight_.world.ships, fight_.player, &Ship::id);
