@@ -11,10 +11,12 @@ add_library(vkplay_game STATIC
     chatter.cpp
     fight.cpp
     journey.cpp
+    life/contact.cpp
     life/highway.cpp
     life/life.cpp
     life/posts.cpp
     life/raid.cpp
+    life/standing.cpp
     life/talk.cpp
     life/traffic.cpp
     nest.cpp
@@ -38,7 +40,7 @@ target_link_libraries(vkplay_game PUBLIC glm::glm vkplay_game_words)
 
 # One test program for each file of rules. None needs a card, a window or a sound device.
 file(MAKE_DIRECTORY ${TEST_OUT}/runs/game)
-foreach(name flight tuning touch hull station system fast_drive weapons fight journey ambush lane nest ways chatter)
+foreach(name flight tuning touch hull station system fast_drive weapons fight journey ambush lane nest ways chatter contact)
     add_executable(test_${name} tests/test_${name}.cpp)
     target_link_libraries(test_${name} PRIVATE vkplay_game)
     target_compile_definitions(test_${name} PRIVATE VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")

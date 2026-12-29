@@ -75,6 +75,8 @@ private:
     void ambush_says(const FightView& view);
     void goals_seen(HudFacts& facts) const;
     void radio(const std::vector<Event>& events, float dt);
+    int station_before(const Ship* me) const;
+    void speaks(const Said& said);
     void tasks(HudFacts& facts) const;
     void neighbours(HudFacts& facts) const;
     void fill_facts(const Controls& controls, const Ship* me, const SceneView& view, float dt);
@@ -126,6 +128,8 @@ private:
     bool bot_ = false, first_person_ = false, show_hud_ = true, fresh_ = true, has_sound_ = false, paused_ = false, again_ = false;
     float loud_ = 0.8f, bursts_ = 0;
     int seed_ = 1, visit_ = 0;
+    size_t holds_seen_ = 0;
+    int contact_ = 0;                   // for looking at it: 1 hails whoever is there, 2 scans him
     float raid_soon_ = 0;               // seconds until raiders fall upon a freighter, if one does not want to wait for them
     size_t tour_ = 0;                   // which corner of the way through the nest comes next
     glm::dquat last_facing_ = {1, 0, 0, 0};
@@ -188,7 +192,7 @@ void SpaceScene::begin()
         if (journey_.fixed > 0) journey_.system.places.resize(journey_.fixed);
         Journey fresh = journey_begin(seed, journey_.system, tuning_, false, at);
         journey_.fight = std::move(fresh.fight), journey_.drive = {}, journey_.wingman = fresh.wingman, journey_.here = {};
-        journey_.fixed = fresh.fixed, journey_.signs.clear(), journey_.ambush = {}, journey_.raid = fresh.raid, journey_.node.reset(), journey_.carried = {}, journey_.traffic = {}, journey_.ride = {}, journey_.nest = {}, tour_ = 0, journey_.chance = fresh.chance, journey_.last_station = fresh.last_station, journey_.caught = visits == 3 ? 0.0 : static_cast<double>(caught_);
+        journey_.fixed = fresh.fixed, journey_.signs.clear(), journey_.ambush = {}, journey_.raid = fresh.raid, contact_forgives(journey_.contact), journey_.hand = {}, journey_.node.reset(), journey_.carried = {}, journey_.traffic = {}, journey_.ride = {}, journey_.nest = {}, tour_ = 0, journey_.chance = fresh.chance, journey_.last_station = fresh.last_station, journey_.caught = visits == 3 ? 0.0 : static_cast<double>(caught_);
         journey_.drive.goal = at == 0 ? 1 : 0;
         journey_.here = at;                          // so that this one is brought first
         bring_places();
@@ -282,6 +286,8 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "begin_at") return begin_at_ = static_cast<int>(std::clamp(value, 0.0f, 100.0f)), true;
     if (name == "approach") return approach_ = on, approach_how_ = static_cast<int>(value), true;
     if (name == "signs") return journey_.only_signs = static_cast<int>(std::clamp(value, 0.0f, 3.0f)), true;
+    if (name == "contact") return contact_ = static_cast<int>(value), true;
+    if (name == "standing") return journey_.contact.standing[Owner::Watch] = std::clamp(static_cast<double>(value), -100.0, 100.0), true;       // of the Watch; at @N, since a round begins with less anger
     if (name == "raid") return raid_soon_ = value, true;
     if (name == "ambush") return caught_ = std::clamp(value, 0.0f, 1.0f), journey_.caught = static_cast<double>(caught_), true;
     if (name == "visit") return visit_ = static_cast<int>(value), true;
@@ -605,6 +611,21 @@ void SpaceScene::neighbours(HudFacts& f) const
     }
 }
 
+// One of Life::posts within reach of a voice, closest to where he looks; -1: none.
+int SpaceScene::station_before(const Ship* me) const
+{
+    const Traffic& t = journey_.traffic;
+    if (!me || !t.life || journey_.here != t.place) return -1;
+    int best = -1;
+    double least = 0.80;
+    for (size_t i = 0; i < t.life->posts.size(); ++i) {
+        const dvec3 off = journey_.system.places[t.place].place + t.life->posts[i].at - me->place;
+        const double away = glm::length(off), beside = glm::dot(off / std::max(away, 1.0), nose_of(*me));
+        if (t.life->posts[i].keeps_away > 0 && away < 2 * kTalksWithin && beside > least) least = beside, best = static_cast<int>(i);
+    }
+    return best;
+}
+
 // What they say: words for the eyes, and a voice for the ears that is made at that moment, in a few milliseconds.
 void SpaceScene::radio(const std::vector<Event>& events, float dt)
 {
@@ -612,13 +633,29 @@ void SpaceScene::radio(const std::vector<Event>& events, float dt)
     // More than one thing may have been said in the steps of this picture; the last one stays in `said`.
     Journey& j = journey_;
     const AmbushSays now = std::exchange(j.said, ambush_said_.empty() ? AmbushSays::Nothing : ambush_said_.back());
-    const auto said = chatter_hears(radio_.chatter, j, events, static_cast<double>(dt));
+    if (const size_t seen = j.contact.seen.size(); seen != holds_seen_) {
+        if (seen > holds_seen_) sound_play(sounds_, "signal", {.own = true}, 0.35f, 1.4f);
+        holds_seen_ = seen;
+    }
+    // Whoever speaks to him himself goes before all others.
+    if (const std::optional<Reply> reply = std::exchange(j.contact.reply, {})) {
+        j.said = now;
+        const Said to_him = {.who = reply->who, .words = reply->words, .voice = static_cast<uint32_t>(std::hash<std::string>{}(reply->who)) | 1u, .civil = true};
+        radio_.chatter.talks_for = chatter_lasts(to_him.words), radio_.chatter.quiet_for = 0, radio_.chatter.weight = 3;
+        return speaks(to_him);
+    }
+    std::optional<Said> said = chatter_hears(radio_.chatter, j, events, static_cast<double>(dt));
     j.said = now;
-    if (!said) return;
+    // While he talks to somebody nobody else fills the air with his berth.
+    if (said && !(said->quiet && !j.contact.choices.empty())) speaks(*said);
+}
+
+void SpaceScene::speaks(const Said& said)
+{
     sound_stop(sounds_, radio_.sound);
-    if (said->quiet) return void((radio_.said = *said, radio_.loud.clear(), radio_.since = 0, radio_.lasts = 0));
-    std::vector<float> voice = voice_gibberish(said->words, {.which = said->voice, .cut = said->cut});
-    radio_.said = *said, radio_.loud = voice_envelope(voice, 30), radio_.since = 0, radio_.lasts = static_cast<double>(voice.size()) / kVoiceRate;
+    if (said.quiet) return void((radio_.said = said, radio_.loud.clear(), radio_.since = 0, radio_.lasts = 0));
+    std::vector<float> voice = voice_gibberish(said.words, {.which = said.voice, .cut = said.cut});
+    radio_.said = said, radio_.loud = voice_envelope(voice, 30), radio_.since = 0, radio_.lasts = static_cast<double>(voice.size()) / kVoiceRate;
     radio_.sound = sound_say(sounds_, std::move(voice), kVoiceRate, {.own = true}, 0.34f);
 }
 
@@ -670,6 +707,17 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     if (controls.pressed.test('V')) first_person_ = !first_person_, fresh_ = true;
     if (controls.pressed.test('P')) paused_ = !paused_;
     if (controls.pressed.test('J')) pressed_drive_ = true;
+    {   // Whom he talks to and looks at: the ship before him, or else the station that is nearest to his nose.
+        ContactHand& hand = journey_.hand;
+        if (const Ship* me = contact_ > 0 ? world_find(fight_.world, fight_.player) : nullptr; me && !target_) {
+            double least = kScanWithin;
+            for (const Ship& s : fight_.world.ships) if (const double away = glm::distance(s.place, me->place); s.side == kNobodys && away < least) least = away, target_ = s.id;
+        }
+        hand.target = target_, hand.scans = controls.held.test('X') || contact_ == 2;
+        hand.hails |= controls.pressed.test('H') || (contact_ == 1 && target_ && std::exchange(contact_, 0));
+        for (int i = 1; i <= 4; ++i) if (controls.pressed.test(static_cast<size_t>('0' + i))) hand.answer = i;
+        hand.post = station_before(world_find(fight_.world, fight_.player));
+    }
     if (controls.pressed.test('G')) journey_.drive.goal = next_goal(journey_, goal_for_ > 0), goal_for_ = 2.5f;
     goal_for_ = std::max(0.0f, goal_for_ - dt);
     if (controls.pressed.test(Controls::Enter) && fight_.state != Fight::State::Runs && since_begin_ > 1) begin();
@@ -802,18 +850,25 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
         if (const Craft* c = s.side == kNobodys ? craft_of(journey_.traffic, s.id) : nullptr) {
             HudFacts::Other& o = f.others.back();
             o.name = std::format("{} {}", c->name, kTradeNumbers[static_cast<size_t>(c->trade)].name), o.note = std::format("{}   {}", kOwnerNames[static_cast<size_t>(c->owner)], craft_says(*journey_.traffic.life, *c));
+            o.feels = c->owner == Owner::Private ? -1 : static_cast<int>(feels(journey_.contact.standing[c->owner]));
+            const auto seen = journey_.contact.seen.find(c->id);
+            if (seen != journey_.contact.seen.end() && (seen->second.leaves == c->leaves || seen->second.caught)) o.hold = seen->second.hold, o.caught = seen->second.caught;
+            f.may_hail = journey_.contact.choices.empty(), f.may_scan = o.hold.empty() && metres < kScanWithin, f.scan = static_cast<float>(journey_.contact.scanned / kScanTakes);
         }
     }
     f.under_way = !arena_ && (visit_ == 0 || visit_ > 21);
     if (const auto& r = radio_; !r.said.words.empty()) {
         const double stays = std::max(chatter_lasts(r.said.words), r.lasts);
-        f.radio = {.who = r.said.who, .words = r.said.words, .typed = std::min(1.0f, static_cast<float>(r.since / std::max(0.8 * r.lasts, 0.1))), .fades = static_cast<float>(std::clamp((stays - r.since) / 0.35, 0.0, 1.0)), .cut = r.said.cut, .civil = r.said.civil, .voice = r.said.voice, .loud = {}};
+        f.radio = {.who = r.said.who, .words = r.said.words, .typed = std::min(1.0f, static_cast<float>(r.since / std::max(0.8 * r.lasts, 0.1))), .fades = journey_.contact.choices.empty() ? static_cast<float>(std::clamp((stays - r.since) / 0.35, 0.0, 1.0)) : 1.0f, .cut = r.said.cut, .civil = r.said.civil, .voice = r.said.voice, .loud = {}};
         const auto at = static_cast<ptrdiff_t>(r.since * 30);
         for (ptrdiff_t i = at - 23; i <= at; ++i) f.radio.loud.push_back(i >= 0 && i < std::ssize(r.loud) ? r.loud[static_cast<size_t>(i)] : 0.0f);
     }
     if (!me) return;
     tasks(f);
     if (f.under_way) goals_seen(f), neighbours(f);
+    f.choices = journey_.contact.choices;
+    if (!f.choices.empty()) for (size_t i = 0; i < kOwners; ++i) if (static_cast<Owner>(i) != Owner::Private) f.standing.push_back({kOwnerNames[i], static_cast<int>(feels(journey_.contact.standing.of[i]))});
+    for (const Contact::News& n : journey_.contact.news) if (std::abs(n.by) >= 0.5) f.news.push_back({kOwnerNames[static_cast<size_t>(n.owner)], static_cast<int>(std::lround(n.by))});
     f.alive = true;
     f.helped = helped_ != 0, f.hit = hit_;
     f.aim = local(last_place_ + last_facing_ * dvec3(me->aim) * 700.0);

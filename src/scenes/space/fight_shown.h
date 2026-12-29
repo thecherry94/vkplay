@@ -16,7 +16,7 @@
 #include <vector>
 
 // Rows of StageWish::runs, in this order.
-enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kPlacesRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun, kTugsRun, kPanelsRun, kParkedRun, kSpacersRun, kNestBoatsRun, kRemainsRun, kTurretsRun, kReactorsRun, kDishesRun, kPostsRun, kHighwayRun, kTrafficRun };
+enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kPlacesRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun, kTugsRun, kPanelsRun, kParkedRun, kSpacersRun, kNestBoatsRun, kRemainsRun, kTurretsRun, kReactorsRun, kDishesRun, kPostsRun, kHighwayRun, kWatchRun, kTrafficRun };
 std::vector<ThingsScript::Run> fight_runs();
 MeshRoom place_room();               // for the bodies of places, which arrive
 // Where the renderer puts the station, so that it is seen where the rules feel it. `turned`: cosine and sine.
@@ -104,6 +104,7 @@ private:
     void lamps(Stage& stage, const FightView& view, std::vector<FreeLamp> wanted);
     glm::vec3 any_way();
 
+    std::map<uint32_t, Handle> watch_;          // ships of the Watch that hunt the player
     std::map<uint32_t, Handle> ships_, turrets_, reactors_, dishes_, pieces_, missiles_;
     std::vector<Handle> rocks_;
     Handle station_;                    // or whatever else stands there

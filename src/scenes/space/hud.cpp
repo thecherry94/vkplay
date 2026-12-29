@@ -119,6 +119,10 @@ std::string goal_advice(const HudFacts& f, const HudFacts::Goal& g)
 
 namespace {
 
+// As in life/standing.h.
+constexpr const char* kFeelsWords[] = {"hostile", "unfriendly", "neutral", "friendly", "trusted"};
+ImU32 feels_colour(int feels) { constexpr ImU32 k[] = {kWarn, kTheirs, kDim, kGood, kGood}; return k[std::clamp(feels, 0, 4)]; }
+
 void others(const HudFacts& f, Pen& pen)
 {
     for (const HudFacts::Other& o : f.others) {
@@ -152,7 +156,18 @@ void others(const HudFacts& f, Pen& pen)
         pen.bar(below, {wide, pen.unit(0.005f)}, o.shield, kOurs);
         pen.bar(below + glm::vec2(0, pen.unit(0.008f)), {wide, pen.unit(0.005f)}, o.hull, kTheirs);
         pen.text(mark.at - glm::vec2(0, r + pen.unit(0.015f)), 0.018f, colour, (o.stands ? std::string(o.stands) + "  " : o.heavy ? "heavy  " : "") + (o.metres < 1000 ? std::format("{:.0f} m", o.metres) : std::format("{:.1f} km", o.metres / 1000)));
-        if (!o.name.empty()) pen.text(below + glm::vec2(0, pen.unit(0.026f)), 0.019f, colour, o.name, 0), pen.text(below + glm::vec2(0, pen.unit(0.046f)), 0.016f, faded(colour, 0.8f), o.note, 0);
+        if (!o.name.empty()) {
+            glm::vec2 at = below + glm::vec2(0, pen.unit(0.026f));
+            pen.text(at, 0.019f, colour, o.name, 0), at.y += pen.unit(0.020f);
+            pen.text(at, 0.016f, faded(colour, 0.8f), o.note, 0), at.y += pen.unit(0.018f);
+            if (o.feels >= 0) pen.text(at, 0.016f, feels_colour(o.feels), kFeelsWords[o.feels], 0), at.y += pen.unit(0.018f);
+            if (!o.hold.empty()) pen.text(at, 0.016f, o.caught ? kWarn : kGood, o.hold, 0), at.y += pen.unit(0.018f);
+            if (f.scan > 0) {                                   // a line that sweeps over it, and how long it still takes
+                const float y = mark.at.y - r + 2 * r * std::fmod(3 * f.scan, 1.0f);
+                pen.line({mark.at.x - r, y}, {mark.at.x + r, y}, faded(kGood, 0.8f), 1.6f);
+                pen.bar(below + glm::vec2(0, pen.unit(0.016f)), {wide, pen.unit(0.004f)}, f.scan, kGood);
+            } else if (f.may_hail) pen.text(at, 0.015f, faded(kDim, 0.9f), f.may_scan ? "H hail   X, held: scan" : "H hail", 0);
+        }
         if (f.lock > 0 && o.name.empty()) {                                       // it closes in
             const bool ready = f.lock >= 1;
             pen.corners(mark.at, r * (1.25f + 1.5f * (1 - std::min(f.lock, 1.0f))), ready ? kWarn : kPlain, ready ? 2.5f : 1.5f);
@@ -356,6 +371,23 @@ void tasks(const HudFacts& f, Pen& pen)
 }
 // book-end: tasks
 
+// What one can say, below what one hears; and what the others think of it.
+void talk(const HudFacts& f, Pen& pen)
+{
+    float y = pen.unit(0.316f);
+    const float x = pen.unit(0.040f);
+    for (size_t i = 0; i < f.choices.size(); ++i, y += pen.unit(0.027f)) {
+        pen.text({x + pen.unit(0.010f), y}, 0.021f, kLane, std::format("{}", i + 1), 0);
+        pen.text({x + pen.unit(0.034f), y}, 0.021f, kPlain, f.choices[i], 0);
+    }
+    if (!f.choices.empty()) {
+        y += pen.unit(0.010f);
+        for (const auto& [who, feels] : f.standing) pen.text({x + pen.unit(0.010f), y}, 0.017f, faded(kPlain, 0.75f), who, 0), pen.text({x + pen.unit(0.135f), y}, 0.017f, feels == 2 ? faded(kPlain, 0.75f) : feels_colour(feels), kFeelsWords[feels], 0), y += pen.unit(0.020f);
+        y += pen.unit(0.012f);
+    }
+    for (const auto& [who, by] : f.news) pen.text({x + pen.unit(0.010f), y}, 0.020f, by < 0 ? kWarn : kGood, std::format("{}  {}{}", who, by > 0 ? "+" : "", by), 0), y += pen.unit(0.024f);
+}
+
 void neighbours(const HudFacts& f, Pen& pen)
 {
     const glm::vec2 middle = pen.size * 0.5f;
@@ -389,7 +421,7 @@ void neighbours(const HudFacts& f, Pen& pen)
 void ways(const HudFacts& f, Pen& pen)
 {
     const glm::vec2 middle = pen.size * 0.5f;
-    neighbours(f, pen);
+    neighbours(f, pen), talk(f, pen);
     const glm::vec3 eye = glm::vec3(glm::inverse(f.view)[3]);
     for (const HudFacts::Goal& g : f.goals) {
         if (!f.tasks.empty() && f.loads <= 0) break;            // here is enough to do: where one goes afterwards can wait
@@ -474,10 +506,10 @@ void hud_draw(const HudFacts& f, ImDrawList& list, glm::vec2 size)
         const bool won = f.end == HudFacts::End::Won;
         pen.text({middle.x, middle.y - pen.unit(0.16f)}, 0.075f, won ? kGood : kWarn, won ? "WON" : "LOST");
         pen.text({middle.x, middle.y - pen.unit(0.095f)}, 0.028f, kPlain, "Enter: another round");
-    } else if (f.since_begin < 20) {
+    } else if (f.since_begin < 20 && f.choices.empty()) {
         const float share = std::min(1.0f, 20 - f.since_begin);
         const char* const keys[] = {"mouse          turn and aim", "left button    laser, against shields", "right button   gun, against hulls", "R              missile, once it is ready", "C              flare", "W S            speed", "A D            sideways", "Q E            roll",
-                                    "Shift          boost", "Space, held    drift and turn freely", "T              next target", "V  P  F1       view, pause, panel", "J              fast drive, on and off", "G              next goal"};
-        for (size_t i = 0; i < std::size(keys) - (f.under_way ? 0 : 2); ++i) pen.text({pen.unit(0.04f), pen.unit(0.52f + 0.032f * static_cast<float>(i))}, 0.020f, faded(kPlain, share), keys[i], 0);
+                                    "Shift          boost", "Space, held    drift and turn freely", "T              next target", "V  P  F1       view, pause, panel", "J              fast drive, on and off", "G              next goal", "H              hail a ship or a station", "X, held        look into a hold"};
+        for (size_t i = 0; i < std::size(keys) - (f.under_way ? 0 : 4); ++i) pen.text({pen.unit(0.04f), pen.unit(0.50f + 0.030f * static_cast<float>(i))}, 0.020f, faded(kPlain, share), keys[i], 0);
     }
 }

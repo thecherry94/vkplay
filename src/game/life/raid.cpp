@@ -41,7 +41,7 @@ void is_chosen(Journey& j)
     }
     if (worth.empty()) return void(r.next = 4);
     r = {.state = Raid::State::On, .craft = worth[chance_next(j.chance) % worth.size()]};
-    r.name = craft_find(life, r.craft)->name;
+    r.name = craft_find(life, r.craft)->name, r.owner = craft_find(life, r.craft)->owner;
 }
 
 void begins(Journey& j, std::vector<Event>& events)
@@ -123,6 +123,15 @@ void raid_step(Journey& j, std::vector<Event>& events)
     }
 }
 // book-end: raid
+
+uint32_t raider_comes(Journey& j, const dvec3& at, const dvec3& to, float skill, std::vector<Event>& events)
+{
+    return comes_in(j, ShipKind::Light, kTheirs, skill, at, to, 0, nullptr, events), j.fight.world.ships.back().id;
+}
+uint32_t watch_comes(Journey& j, const dvec3& at, const dvec3& to, float skill, std::vector<Event>& events)
+{
+    return comes_in(j, ShipKind::Fighter, kTheirs, skill, at, to, 0, nullptr, events), j.fight.world.ships.back().id;
+}
 
 void raid_left(Journey& j)
 {

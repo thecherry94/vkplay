@@ -36,6 +36,9 @@ struct HudFacts {
         float metres = 0, shield = 0, hull = 0, half_long = 9;
         bool ours = false, target = false, heavy = false;
         const char* stands = nullptr;       // what it is, if it cannot fly: "turret"
+        std::string hold;                   // what is in his hold, once one has looked
+        int feels = -1;                     // what his people think of the player: 0 hostile to 4 trusted; -1: nobody asks
+        bool caught = false;                // with something that is in no paper
         std::string name, note;             // of somebody who only has his own business: who he is, whom he belongs to and what he does
     };
     std::vector<Other> others;
@@ -108,6 +111,11 @@ struct HudFacts {
         double metres = 0;
     };
     std::vector<Task> tasks;
+    float scan = 0;                         // 0 to 1: how far one has looked into the target's hold
+    bool may_scan = false, may_hail = false;        // the keys for it are worth telling
+    std::vector<std::string> choices;       // what one can say; empty: one does not talk
+    std::vector<std::pair<std::string, int>> standing;      // while one talks: whose, and as in `feels`
+    std::vector<std::pair<std::string, int>> news;          // what somebody thinks has changed by that much
     float says_share = 0;                   // 1 when it says so, fading
 };
 // What to do next to get to that goal, in a few words; nothing once one is there.

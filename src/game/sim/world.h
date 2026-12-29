@@ -72,7 +72,7 @@ struct Missile {
     uint32_t target = 0;                // a ship or a flare; 0: it has lost it and flies straight on
     glm::dvec3 place = {}, speed = {};
     float left = 0;
-    bool fighters = false;              // fired by a fighter: a better one
+    bool fighters = false;              // fired by a fighter of side 0, the player's: a better one
     bool operator==(const Missile&) const = default;
 };
 struct Flare {

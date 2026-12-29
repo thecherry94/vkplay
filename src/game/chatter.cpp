@@ -107,7 +107,7 @@ std::optional<Said> chatter_hears(Chatter& c, const Journey& j, const std::vecto
     };
     const auto raider = [&](uint32_t id) {
         const Ship* s = world_find(w, id);
-        return s && s->side == kTheirs && flies(s->kind) ? s : nullptr;
+        return s && s->side == kTheirs && flies(s->kind) && s->kind != ShipKind::Fighter ? s : nullptr;       // a fighter: the Watch, and no raider
     };
     // Somebody who is still there, rather not the one who has just spoken.
     const auto anybody = [&]() -> uint32_t {
@@ -119,7 +119,7 @@ std::optional<Said> chatter_hears(Chatter& c, const Journey& j, const std::vecto
 
     for (const Event& e : events) {
         using What = Event::What;
-        if (e.what == What::ShipGone && e.ship == j.fight.player) wants(Topic::YouDie, anybody());
+        if (e.what == What::ShipGone && e.ship == j.fight.player && (j.nest.there || anybody())) wants(Topic::YouDie, anybody());
         else if (e.what == What::ShipGone && e.strength < 40 && j.fight.player != e.ship && std::ranges::find(c.met, e.ship) != c.met.end()) wants(Topic::Dies, e.ship);     // whoever has spoken before gets last words
         else if (e.what == What::ShipGone && anybody() && e.other == j.fight.player) wants(Topic::LosesFriend, anybody());
         if (e.what == What::ShieldDown && e.ship == j.fight.player && raider(e.other)) wants(Topic::HurtsYou, e.other);
@@ -162,7 +162,7 @@ std::optional<Said> chatter_hears(Chatter& c, const Journey& j, const std::vecto
         if (p.round && p.inside) wants(Topic::Follows, p.ship);
         else if (attacks(p) && p.has_shot) wants(Topic::Attacks, p.ship);
     }
-    if (me && fight_enemies(j.fight) > 0) wants(Topic::Waits, anybody());
+    if (me && fight_enemies(j.fight) > 0) if (const uint32_t who = anybody()) wants(Topic::Waits, who);
     if (best.topic == Topic::kCount) {
         // Nobody fights: then one hears those who work here. An answer comes at once, anything else after a while.
         if (c.talks_for > 0 || fight_enemies(j.fight) > 0 || c.quiet_for < (c.asked ? 0.7 : c.next_talk)) return {};

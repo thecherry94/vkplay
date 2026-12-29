@@ -254,7 +254,7 @@ void triggers(World& world, const std::span<const ShipInput> inputs, const RockG
             --ship.missiles;
             ship.missile_wait = tuning.missile.every, ship.lock = 0;
             const double least = std::max(100.0, glm::dot(ship.speed, aim) + 50);        // away from its ship, however fast that is
-            world.missiles.push_back({world.next_id++, ship.id, ship.side, ship.lock_on, muzzle, aim * least, tuning.missile.left, ship.kind == ShipKind::Fighter});
+            world.missiles.push_back({world.next_id++, ship.id, ship.side, ship.lock_on, muzzle, aim * least, tuning.missile.left, ship.kind == ShipKind::Fighter && ship.side == 0});
             tell(events, Event::What::MissileAway, ship.id, ship.lock_on, muzzle, muzzle, aim);
         }
         if (input.flare && ship.flare_wait <= 0 && ship.flares > 0) {

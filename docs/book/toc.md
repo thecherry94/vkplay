@@ -174,3 +174,4 @@
 17. [A voice nobody understands](10-a-game/17-a-voice-nobody-understands.md)
 18. [A place that is there when you are](10-a-game/18-a-place-that-is-there-when-you-are.md)
 19. [Everybody is on his way](10-a-game/19-everybody-is-on-his-way.md)
+20. [They know who you are](10-a-game/20-they-know-who-you-are.md)

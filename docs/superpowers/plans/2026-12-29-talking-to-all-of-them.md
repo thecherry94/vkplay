@@ -6,14 +6,26 @@ It stands on `src/game/life`: every craft has an owner, an order and a load that
 
 ## In this order
 
+Done on 2026-12-29: 1 to 3 (standing, hail, scan, smugglers, the Watch). Not done of them: an order such as "drop your load", which needs a hold of one's own (6).
+
 1. **Standing.** `life/standing.*`: a number from -100 to 100 for each owner. Rises with raiders shot near their ships and with trade, falls with hits on them, and what one owner thinks reaches his friends at half. Test: a hit by mistake is forgiven, the second is not.
 2. **Hail** (one key, on the target). `life/talk.*` answers by who he is, his order and the standing. A few choices with numbers 1 to 4: where to, what do you carry, stand by, drop your load. Words are written out per kind of person, short and serious.
 3. **Scan** (hold a key, within 1.2 km, 3 s). Then the target's line shows what is in the hold. Reactions: a friend says nothing, a trader grumbles, a patrol warns and after the second time the standing falls. New: **smugglers**, a few haulers whose papers say something else than their hold. They run or shoot.
-4. **Dock.** Ask, get a free berth (`Dock`, as craft do), lights lead there, fly in slowly, the ship is held. Port, habitat and store first. The berth is taken for everybody else.
+4. **Dock.** Philipp, 2026-12-29: "hailing the station lets you dock there. Player can play a docking mini-game or request automatic docking procedure." So "Request docking" is the first choice when one hails a station. Then two ways: **by hand** (rings of light lead to the berth; the closer one keeps to the line, the angle and the speed, the better the word of the controller, and a clean landing is remembered) or **automatic** (the station takes the ship and flies it in; one looks on). Ask, get a free berth (`Dock`, as craft do), lights lead there, fly in slowly, the ship is held. Port, habitat and store first. The berth is taken for everybody else.
 5. **The station's screen.** One window over the picture, the ship in its berth behind it: *market* (the post's own stores; price by how full they are), *yard* (repair, missiles, flares), *jobs* (carry this there; hunt these raiders), *cantina* (three people, each knows something true: who waits for what, where raiders have been seen).
 6. **A hold and money** for the player: 12 tonnes, and what he sells is missing or there in the economy.
 
 Each step can be flown by itself. After 3 and after 5 Philipp plays.
+
+## Right after standing, hailing and scans: a Kestrel that deserves its name
+
+Philipp, 2026-12-29: "And next can you make Kestrel station more impressive and give it a large inside hangar with some sort of energy shield protection for inside atmosphere. The infrastructure and building variety also lacks all signs of farming and food production. Also basically no solar energy harvesting at all."
+
+- **Kestrel anew, larger**, with a hall in its hub into which one flies: berths on several decks, cranes, ships that stand there, people's windows on all sides, warm light and a little haze (there is air in it). Its mouth is closed by a **curtain of force**: seen as a thin shimmer that ripples where something passes through. Ships pass, air does not. This is where docking (step 4) lands.
+- **Food**: farm rings and terraces under glass on Kestrel itself; at least one more station that only grows (tanks of algae, orchards in drums), and Plover's halls larger and greener.
+- **Power from the sun**: wings of solar cells on Kestrel and on every station that needs power, and a power station of its own: a field of mirrors around a tower, or kilometres of cells. `Power` as a ware is not needed: they make fuel cells.
+- A new variety of buildings rather than more of the same: what a station does is to be seen from five kilometres away.
+- To be kept: the shape measured anew (`hulls.py`), rocks and routes around it, the time (space 3.9 ms, limit 4.2), one look at the picture from inside before it ships.
 
 ## Not now
 

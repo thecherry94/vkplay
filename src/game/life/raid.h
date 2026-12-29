@@ -2,6 +2,7 @@
 // him, and whoever waited for it goes without (life/life.h).
 #pragma once
 
+#include "game/life/life.h"
 #include "game/sim/world.h"
 
 #include <string>
@@ -15,6 +16,7 @@ struct Raid {
     double since = 0;
     uint32_t craft = 0, ship = 0;       // whom they are after, by the numbers of Life and of World
     std::string name;
+    Owner owner = Owner::Port;
     bool patrol_came = false;
     std::vector<uint32_t> patrol;       // ships; they leave when it is over
     double leaves = 0;
@@ -25,3 +27,6 @@ constexpr double kPatrolTakes = 22;     // seconds
 void raid_step(Journey& journey, std::vector<Event>& events);
 // The player goes away: how it ends is thrown.
 void raid_left(Journey& journey);
+// One of them comes in at `at`, for whoever needs one. The Watch: no raider, but against the player as well.
+uint32_t raider_comes(Journey& journey, const glm::dvec3& at, const glm::dvec3& to, float skill, std::vector<Event>& events);
+uint32_t watch_comes(Journey& journey, const glm::dvec3& at, const glm::dvec3& to, float skill, std::vector<Event>& events);

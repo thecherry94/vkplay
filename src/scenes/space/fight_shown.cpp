@@ -35,6 +35,9 @@ vec3 shield_light(uint8_t side) { return side == kOurs ? vec3(1.6f, 5.0f, 12.0f)
 const char* ship_mesh(ShipKind kind, uint8_t side) { return kind == ShipKind::Heavy || kind == ShipKind::Reactor ? "marabou" : side == kOurs ? "fighter" : "skua"; }
 const char* mesh_of(const Ship& s) { return s.kind == ShipKind::Turret ? "turret" : s.kind == ShipKind::Reactor ? "reactor" : s.kind == ShipKind::Dish ? "dish" : ship_mesh(s.kind, s.side); }
 
+// Raiders fly no fighters: whoever does and is against us comes from the Watch (game/life/contact.h).
+bool is_watch(const Ship& s) { return s.kind == ShipKind::Fighter && s.side == kTheirs; }
+
 // In the ship's own frame: where its engines end, and how wide they are.
 struct Engines {
     vec3 at[3];
@@ -130,6 +133,7 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = 4, .meshes = {"dish"}},
             {.kind = Kind::Rests, .count = 2 * 14, .meshes = {}, .parts = 32},                             // the smaller stations; the largest of them arrives in two pieces
             {.kind = Kind::Rests, .count = 400, .meshes = {"tube_ring"}},
+            {.kind = Kind::Moves, .count = 16, .meshes = {"cutter"}},
             // One for each kind of craft (life/life.h), somewhat more than there are.
             {.kind = Kind::Moves, .count = kFleet[0] + 16, .meshes = {"boat"}},
             {.kind = Kind::Moves, .count = kFleet[1] + 12, .meshes = {"courier"}},
@@ -192,7 +196,7 @@ glm::vec3 FightShown::any_way() { return vec3(chance_ball(chance_)); }
 void FightShown::begin(Stage& stage, Sounds& sounds, const Fight& fight, const dvec3& origin)
 {
     goes(stage), hunters_go(stage), signs_go(stage), lane_now_.clear(), lanes_drop(stage);
-    for (const auto& [run, all] : {std::pair{kShipsRun, &ships_}, {kTurretsRun, &turrets_}, {kReactorsRun, &reactors_}, {kDishesRun, &dishes_}, {kPiecesRun, &pieces_}, {kMissilesRun, &missiles_}})
+    for (const auto& [run, all] : {std::pair{kShipsRun, &ships_}, {kTurretsRun, &turrets_}, {kReactorsRun, &reactors_}, {kDishesRun, &dishes_}, {kWatchRun, &watch_}, {kPiecesRun, &pieces_}, {kMissilesRun, &missiles_}})
         for (const auto& [id, h] : *all) stage.remove(run, h, true);
     for (const Handle h : lamps_) lamp_remove(stage.lamps(), h);
     for (const auto& [id, h] : engines_) sound_stop(sounds, h);
@@ -464,11 +468,12 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     for (const Ship& s : v.now.ships) poses[s.id] = pose_of(v, &World::ships, s);
 
     follow(stage, kShipsRun, ships_, v.now.ships, mesh_of, [&](const Ship& s) -> std::optional<glm::mat4> {
-        if (!flies(s.kind) || (s.id == v.player && v.first_person)) return std::nullopt;
+        if (!flies(s.kind) || is_watch(s) || (s.id == v.player && v.first_person)) return std::nullopt;
         Pose p = poses[s.id];
         p.facing = p.facing * lean_of(s);
         return matrix(p);
     });
+    follow(stage, kWatchRun, watch_, v.now.ships, [](const Ship&) { return "cutter"; }, [&](const Ship& s) -> std::optional<glm::mat4> { return is_watch(s) ? std::optional(matrix(poses[s.id])) : std::nullopt; });
     for (const auto& [run, all, kind] : {std::tuple{kTurretsRun, &turrets_, ShipKind::Turret}, {kReactorsRun, &reactors_, ShipKind::Reactor}, {kDishesRun, &dishes_, ShipKind::Dish}})
         follow(stage, run, *all, v.now.ships, mesh_of, [&](const Ship& s) -> std::optional<glm::mat4> { return s.kind == kind ? std::optional(matrix(poses[s.id])) : std::nullopt; });
     if (const auto me = poses.find(v.player); me != poses.end()) ambush_shows(stage, v, matrix(me->second), wanted);

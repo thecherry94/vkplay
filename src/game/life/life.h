@@ -66,13 +66,16 @@ struct Craft {
     Owner owner = Owner::Port;
     std::string name;
     // The order it follows.
-    enum class Order : uint8_t { Waits, Carries, Fetches, Digs, Rounds, Brings } order = Order::Waits;       // Fetches: it flies empty to where its load is. Brings: people
+    enum class Order : uint8_t { Waits, Carries, Fetches, Digs, Rounds, Brings, Runs } order = Order::Waits;       // Fetches: it flies empty to where its load is. Brings: people. Runs: for the nearest lane, since somebody has seen what it hides
     uint32_t from = 0, to = 0;                 // posts
     uint32_t dock_from = 0, dock_to = 0;
     Ware ware = Ware::Ore;
     double tonnes = 0;                         // in its hold
     uint32_t then_to = 0;                      // Fetches: where the load is to go
     double leaves = 0, arrives = 0;            // seconds
+    enum class Hides : uint8_t { Nothing, Arms, Dust, Stolen } hides = Hides::Nothing;       // on this trip: what is not in its papers
+    double hurry = 1;                          // so many times faster than usual; it takes some seconds to get there
+    bool gone = false;                         // it does not come back
     double docked = -1e9;                      // since when it has been at the dock where it is, or was last
     Course course;
     // Or it goes its rounds in a group, and then nothing of what stands above moves it.
@@ -138,6 +141,8 @@ struct Flown {
 Flown craft_at(const Life& life, const Craft& craft, double seconds);
 // It is gone, and what it carried. Whoever has waited for that waits longer.
 void craft_lost(Life& life, uint32_t id);
+// It drops all else and runs for the nearest lane, from where it is.
+void craft_runs(Life& life, uint32_t id, const glm::dvec3& speed);
 const Craft* craft_find(const Life& life, uint32_t id);
 
 // What one reads who points at it, such as "40 t plates, Dipper to Kestrel".

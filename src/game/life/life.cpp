@@ -134,6 +134,10 @@ constexpr double kLaneSeen = 6;                // seconds
 double into_lane(double speed, double t) { return speed * t + 45 * t * t * t * t; }
 double into_lane_speed(double speed, double t) { return speed + 180 * t * t * t; }
 
+// Somebody in a hurry: his clock goes faster and faster, until it goes `hurry` times as fast.
+constexpr double kHurries = 3;                 // seconds
+double hurried(double hurry, double t) { return hurry * t - (hurry - 1) * kHurries * (1 - std::exp(-t / kHurries)); }
+
 struct Deal {
     uint32_t seller, buyer;
     Ware ware;
@@ -217,7 +221,10 @@ bool sets_out(Life& life, Craft& c, uint32_t to, Craft::Order order)
     c.from = c.to, c.dock_from = c.dock_to;
     const bool out_of_lane = is_far(life.posts[c.from]);
     if (out_of_lane) if (const auto half = static_cast<uint32_t>(life.posts[c.from].docks.size() / 2); c.dock_from < half) c.dock_from += half;
-    c.to = to, c.dock_to = *dock, c.order = order;
+    c.to = to, c.dock_to = *dock, c.order = order, c.hurry = 1;
+    // One in nine of those who are small and fast has something with him that nobody shall see.
+    const bool may = c.trade == Trade::Courier || c.trade == Trade::Hauler || c.trade == Trade::Yacht;
+    c.hides = may && chance_share(life.chance) < 0.11 ? static_cast<Craft::Hides>(1 + chance_next(life.chance) % 3) : Craft::Hides::Nothing;
     c.course = course_between(life.posts, life.highway, c.from, c.dock_from, c.to, c.dock_to, n.length, life.chance);
     c.course.from_gate = out_of_lane, c.course.to_gate = is_far(goal);
     c.leaves = life.now, c.arrives = life.now + fly_seconds(n, c.course);
@@ -318,7 +325,11 @@ void ended(Life& life, Craft& c)
     const TradeNumbers& n = kTradeNumbers[static_cast<size_t>(c.trade)];
     const auto w = static_cast<size_t>(c.ware);
     if (c.order != Order::Waits && c.leaves < c.arrives) c.docked = c.arrives;
+    if (c.gone) return craft_lost(life, c.id);
     switch (c.order) {
+    case Order::Runs:                          // through the lane, and never seen again
+        c.order = Order::Waits, c.leaves = life.now, c.arrives = life.now + kLaneSeen, c.gone = true;
+        return;
     case Order::Waits: return decides(life, c);
     case Order::Fetches:
         if (c.tonnes > 0) {                    // it is loaded, and goes on with that
@@ -646,7 +657,9 @@ Flown craft_at(const Life& life, const Craft& c, double seconds)
         return {d.at, {}, glm::normalize(in * glm::angleAxis(turned * 3.14159265358979, dvec3(0, 1, 0))), 0, true};
     }
     const double all = c.course.length();
-    const Gone g = gone(n, c.course, seconds - c.leaves);
+    const double since = seconds - c.leaves;
+    Gone g = gone(n, c.course, hurried(c.hurry, since));
+    g.speed *= c.hurry - (c.hurry - 1) * std::exp(-since / kHurries);
     const double wide = averaged(c.course, g.metres, n.length);       // a mean over some metres before and behind it
     if (wide < 0.5) {
         const dvec3 way = glm::normalize(place_on(c.course, std::min(all, g.metres + 1)) - place_on(c.course, std::max(0.0, g.metres - 1)));
@@ -654,6 +667,39 @@ Flown craft_at(const Life& life, const Craft& c, double seconds)
     }
     const dvec3 way = (place_on(c.course, g.metres + wide) - place_on(c.course, g.metres - wide)) / (2 * wide);
     return {mean_of(c.course, g.metres - wide, g.metres + wide), way * g.speed, looks(glm::normalize(way + dvec3(0, 1e-9, 0))), static_cast<float>(g.work), false, g.metres > c.course.fast_from && g.metres < c.course.fast_to};
+}
+
+void craft_runs(Life& life, uint32_t id, const dvec3& speed)
+{
+    const auto c = std::ranges::find(life.craft, id, &Craft::id);
+    if (c == life.craft.end() || c->beat >= 0) return;
+    const Flown f = craft_at(life, *c, life.now);
+    std::optional<uint32_t> gate;
+    for (uint32_t i = 0; i < life.posts.size(); ++i) if (is_far(life.posts[i]) && (!gate || glm::distance(life.posts[i].at, f.at) < glm::distance(life.posts[*gate].at, f.at))) gate = i;
+    if (!gate || f.docked || f.carried) return;
+    // What was agreed on does not come, and what waits for it lies there again.
+    if (c->tonnes > 0) {
+        const auto w = static_cast<size_t>(c->ware);
+        Post& waits = life.posts[c->order == Craft::Order::Fetches ? c->then_to : c->to];
+        waits.coming[w] = std::max(0.0, waits.coming[w] - c->tonnes);
+        if (c->order == Craft::Order::Fetches) life.posts[c->to].has[w] += c->tonnes, c->tonnes = 0;
+    }
+    const TradeNumbers& n = kTradeNumbers[static_cast<size_t>(c->trade)];
+    c->order = Craft::Order::Runs, c->from = c->to, c->to = *gate, c->dock_to = c->id % static_cast<uint32_t>(life.posts[*gate].docks.size() / 2);
+    const Dock& in = life.posts[*gate].docks[c->dock_to];
+    const dvec3 ahead = glm::length(speed) > 1 ? glm::normalize(speed) : f.facing * dvec3(0, 0, -1);
+    std::vector<dvec3> way = {f.at + ahead * 350.0, in.at + in.out * 700.0};
+    goes_round(life.posts, way);
+    way.insert(way.begin(), f.at), way.push_back(in.at);
+    Course course;
+    for (const dvec3& p : way) course.far.push_back(course.over.empty() ? 0 : course.far.back() + glm::distance(course.over.back(), p)), course.over.push_back(p);
+    course.from_gate = course.to_gate = true;       // it neither starts from rest nor stops
+    c->course = std::move(course), c->leaves = life.now, c->hurry = std::clamp(215.0 / static_cast<double>(n.speed), 1.2, 2.6);
+    // When his faster clock says that he is there.
+    const double takes = fly_seconds(n, c->course);
+    double low = 0, high = takes;
+    for (int i = 0; i < 50; ++i) (hurried(c->hurry, (low + high) / 2) < takes ? low : high) = (low + high) / 2;
+    c->arrives = life.now + high;
 }
 
 const Craft* craft_find(const Life& life, uint32_t id)
@@ -686,6 +732,7 @@ std::string craft_says(const Life& life, const Craft& c)
     case Order::Carries: return std::format("{:.0f} t {}, {} to {}", c.tonnes, kWareNames[static_cast<size_t>(c.ware)], from, to);
     case Order::Fetches: return c.tonnes > 0 ? std::format("empty, fetches {} at {}", kWareNames[static_cast<size_t>(c.ware)], to) : std::format("empty, to {}", to);
     case Order::Digs: return "empty, to the rocks";
+    case Order::Runs: return "runs for the lane";
     case Order::Rounds: return c.beat >= 0 ? std::format("on patrol, {} of {}", c.slot + 1, life.beats[static_cast<size_t>(c.beat)].ships) : std::format("on patrol, towards {}", to);
     case Order::Brings: return std::format("{}{} to {}", c.trade == Trade::Yacht ? "" : "passengers, ", from, to);
     }
