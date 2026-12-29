@@ -283,6 +283,11 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     const ShipInput input = input_cleaned(player);
     if (j.ride.track) return ride_goes_on(j, input, pressed, events), DriveSays::Nothing;
     if (j.carried.tube >= 0 && j.traffic.life && j.here == j.traffic.place) return carried_goes_on(j, input, pressed, events), DriveSays::Nothing;
+    // While a station holds the ship no hand moves it.
+    if (holds_ship(j.docking.state)) {
+        traffic_step(j), fight_step(j.fight, {}, events), (void)docking_step(j), contact_step(j, j.hand, events);
+        return DriveSays::Nothing;
+    }
     DriveSays says = pressed ? drive_pressed(j.drive, *me, j.system) : DriveSays::Nothing;
     bool flies = false;
     if (j.drive.state != Drive::State::Off)
@@ -295,7 +300,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
             const bool waits = sign != j.signs.end() && sign->state == Sign::State::Far && glm::distance(p.place, me->place) < 1.1 * glm::distance(j.system.places[j.main_goal].place, me->place);
             p.gone |= j.here != i && j.drive.goal != i && !waits;
         }
-        j.node.reset(), raid_left(j), ambush_new_trip(j), signs_new_trip(j);
+        docking_ends(j), j.node.reset(), raid_left(j), ambush_new_trip(j), signs_new_trip(j);
         me = world_find(world, j.fight.player);
     }
     if (j.drive.goal && *j.drive.goal < j.fixed) j.main_goal = *j.drive.goal;
@@ -322,7 +327,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     if (j.said == AmbushSays::Nothing) j.said = signs_step(j, events);
     if (j.said == AmbushSays::Nothing) j.said = nest_step(j, events);
     if (j.said == AmbushSays::Nothing) raid_step(j, events);
-    contact_step(j, j.hand, events);
+    (void)docking_step(j), contact_step(j, j.hand, events);
     me = world_find(world, j.fight.player);
     for (size_t i = so_far; i < events.size(); ++i)
         if (events[i].ship == j.fight.player && (events[i].what == Event::What::HitShield || events[i].what == Event::What::HitHull)) drive_hit(j.drive);

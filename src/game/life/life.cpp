@@ -205,7 +205,7 @@ std::optional<uint32_t> free_dock(const Life& life, uint32_t post, float length,
     const size_t many = is_far(life.posts[post]) ? docks.size() / 2 : docks.size();      // the other half of a gate is where one comes out (posts.cpp)
     const auto first = static_cast<uint32_t>((who * 7 + life.facts.trips) % many);
     for (uint32_t i = 0; i < many; ++i)
-        if (const auto d = static_cast<uint32_t>((first + i) % many); docks[d].room >= length && docks[d].room < 6 * length + 60 && dock_free_from(life, post, d, who) <= when) return d;
+        if (const auto d = static_cast<uint32_t>((first + i) % many); docks[d].room >= length && docks[d].room < 6 * length + 60 && static_cast<int>(d) != life.posts[post].guest && dock_free_from(life, post, d, who) <= when) return d;
     return {};
 }
 
@@ -677,7 +677,9 @@ void craft_runs(Life& life, uint32_t id, const dvec3& speed)
     const Flown f = craft_at(life, *c, life.now);
     std::optional<uint32_t> gate;
     for (uint32_t i = 0; i < life.posts.size(); ++i) if (is_far(life.posts[i]) && (!gate || glm::distance(life.posts[i].at, f.at) < glm::distance(life.posts[*gate].at, f.at))) gate = i;
-    if (!gate || f.docked || f.carried) return;
+    // From inside a hall there is only one way, and it is not the one he would take.
+    const bool in_port = std::ranges::any_of(life.posts, [&](const Post& p) { return p.kind == Post::Kind::Port && glm::distance(p.at, f.at) < p.keeps_away + 250; });
+    if (!gate || f.docked || f.carried || in_port) return;
     // What was agreed on does not come, and what waits for it lies there again.
     if (c->tonnes > 0) {
         const auto w = static_cast<size_t>(c->ware);
@@ -702,6 +704,23 @@ void craft_runs(Life& life, uint32_t id, const dvec3& speed)
     for (int i = 0; i < 50; ++i) (hurried(c->hurry, (low + high) / 2) < takes ? low : high) = (low + high) / 2;
     c->arrives = life.now + high;
 }
+
+Course course_along(const std::vector<dvec3>& over)
+{
+    Course c;
+    for (const dvec3& p : over)
+        if (c.over.empty() || glm::distance(c.over.back(), p) > 0.5) c.far.push_back(c.over.empty() ? 0 : c.far.back() + glm::distance(c.over.back(), p)), c.over.push_back(p);
+    return c;
+}
+double course_seconds(const Course& c, const TradeNumbers& n) { return fly_seconds(n, c); }
+Flown course_at(const Course& c, const TradeNumbers& n, double seconds)
+{
+    const Gone g = gone(n, c, seconds);
+    const double wide = averaged(c, g.metres, n.length);
+    const dvec3 way = wide < 0.5 ? place_on(c, std::min(c.length(), g.metres + 1)) - place_on(c, std::max(0.0, g.metres - 1)) : place_on(c, g.metres + wide) - place_on(c, g.metres - wide), ahead = glm::normalize(way + dvec3(0, 0, 1e-9));
+    return {.at = wide < 0.5 ? place_on(c, g.metres) : mean_of(c, g.metres - wide, g.metres + wide), .speed = ahead * g.speed, .facing = glm::quatLookAt(ahead, std::abs(ahead.y) < 0.98 ? dvec3(0, 1, 0) : dvec3(1, 0, 0)), .work = static_cast<float>(g.work)};
+}
+void course_goes_round(const std::vector<Post>& posts, std::vector<dvec3>& over) { goes_round(posts, over); }
 
 const Craft* craft_find(const Life& life, uint32_t id)
 {

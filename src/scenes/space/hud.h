@@ -111,6 +111,12 @@ struct HudFacts {
         double metres = 0;
     };
     std::vector<Task> tasks;
+    struct Dock {                           // he flies into a berth
+        bool on = false, held = false;      // held: the station flies, or he lies there
+        std::string what;                   // while it is held: "automatic approach"
+        float left = 0, limit = 0;          // metres to go, and m/s that are asked for
+        glm::vec2 beside = {};              // metres that he is right of the line, and above it
+    } dock;
     float scan = 0;                         // 0 to 1: how far one has looked into the target's hold
     bool may_scan = false, may_hail = false;        // the keys for it are worth telling
     std::vector<std::string> choices;       // what one can say; empty: one does not talk

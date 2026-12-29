@@ -19,7 +19,7 @@ X, Y, Z = np.eye(3)
 V = lambda *p: np.array(p, float)
 materials.update({"glass green": {"emissiveFactor": [0.05, 0.11, 0.06], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 1.0}}, "pbrMetallicRoughness": {"baseColorFactor": [0.05, 0.16, 0.07, 1], "metallicFactor": 0.1, "roughnessFactor": 0.12}},
                   "solar": {"pbrMetallicRoughness": {"baseColorFactor": [0.02, 0.035, 0.12, 1], "metallicFactor": 0.6, "roughnessFactor": 0.22}, "normalTexture": {"index": 1}},
-                  "rust": tinted((0.55, 0.27, 0.13), 1.0), "white": tinted((1.0, 1.0, 1.0), 0.9), "algae": {"emissiveFactor": [0.05, 0.62, 0.16], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 2.2}}, "pbrMetallicRoughness": {"baseColorFactor": [0.03, 0.22, 0.07, 1], "metallicFactor": 0.0, "roughnessFactor": 0.10}}, "sunlit": shine([1, 0.93, 0.78], 160),
+                  "rust": tinted((0.55, 0.27, 0.13), 1.0), "white": tinted((1.0, 1.0, 1.0), 0.9), "algae": {"emissiveFactor": [0.05, 0.62, 0.16], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 0.55}}, "pbrMetallicRoughness": {"baseColorFactor": [0.03, 0.22, 0.07, 1], "metallicFactor": 0.0, "roughnessFactor": 0.10}}, "sunlit": shine([1, 0.93, 0.78], 160),
                   "blue paint": tinted((0.10, 0.22, 0.62), 0.9), "molten": shine([1, 0.30, 0.05], 26), "light sodium": shine([1, 0.52, 0.16], 26)})
 FONT.update({"F": "11111 10000 10000 11110 10000 10000 10000", "K": "10001 10010 10100 11000 10100 10010 10001", "C": "01110 10001 10000 10000 10000 10001 01110", "A": "01110 10001 10001 11111 10001 10001 10001", "D": "11110 10001 10001 10001 10001 10001 11110", "H": "10001 10001 10001 11111 10001 10001 10001", "I": "01110 00100 00100 00100 00100 00100 01110", "N": "10001 11001 10101 10011 10001 10001 10001",
              "O": "01110 10001 10001 10001 10001 10001 01110", "P": "11110 10001 10001 11110 10000 10000 10000", "V": "10001 10001 10001 10001 10001 01010 00100", "W": "10001 10001 10001 10101 10101 11011 10001"})
@@ -298,9 +298,9 @@ def farm_drum(a, b, r, turns=3):
         t = 2 * math.pi * k / turns
         out, side = u * math.cos(t) + w * math.sin(t), -u * math.sin(t) + w * math.cos(t)
         c = a + axis * length / 2 + out * r * 0.62
-        box("hull", c + out * 1.4, side, axis, out, (r * 0.62, length / 2 - 1, 0.8), 0.2), box("soil", c + out * 0.3, side, axis, out, (r * 0.60, length / 2 - 2, 0.5))
+        box("hull", c + out * 1.4, side, axis, out, (r * 0.44, length / 2 - 1, 0.8), 0.2), box("soil", c + out * 0.3, side, axis, out, (r * 0.42, length / 2 - 2, 0.5))
         for s in np.arange(-length / 2 + 6, length / 2 - 4, 6.2):
-            for x in np.arange(-0.48, 0.49, 0.24):
+            for x in np.arange(-0.36, 0.37, 0.18):
                 if rng.random() < 0.92:
                     ball(["leaf", "leaf light", "leaf"][int(rng.integers(3))], c + axis * s + side * x * r - out * rng.uniform(0.8, 1.5), rng.uniform(1.7, 2.7), 6, 0.8)
         box("light pink", a + axis * length / 2 + out * r * 0.16, side, axis, out, (0.5, length / 2 - 3, 0.25))
@@ -456,8 +456,8 @@ def linnet():
     for k in range(12):
         o, l = around(2 * math.pi * (k + 0.5) / 12)
         pier(o * 14 + (-108 if k % 2 else -92) * Y, unit(o - 0.25 * Y), 64, 175 if k % 4 == 1 else 64)
-    sign("LINNET", V(0, 98, 27), Z, 1.9), sign("LINNET", V(0, 98, -27), -Z, 1.9)
-    beacon(146 * Y)
+    sign("LINNET", V(0, 128, 14), Z, 1.9), sign("LINNET", V(0, 128, -14), -Z, 1.9)
+    beacon(158 * Y)
 
 
 # ---- The ships ----------------------------------------------------------------------------------------------------------------

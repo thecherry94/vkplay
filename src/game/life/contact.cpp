@@ -9,6 +9,7 @@ using glm::dvec3;
 
 namespace {
 
+using Order = Craft::Order;
 constexpr const char* kHidden[] = {"", "arms", "dust", "stolen parts"};
 
 const char* one_of(Journey& j, std::initializer_list<const char*> all) { return all.begin()[chance_next(j.chance) % all.size()]; }
@@ -83,13 +84,17 @@ void hits(Journey& j, const std::vector<Event>& events)
 void flees_or_fights(Journey& j, Craft& who, const Ship& ship, std::vector<Event>& events)
 {
     const Ship me = *world_find(j.fight.world, j.fight.player);
-    const bool docked = craft_at(*j.traffic.life, who, j.traffic.life->now).docked;
+    const Order was = who.order;
     if (fight_enemies(j.fight) == 0 && chance_share(j.chance) < 0.35) {        // he has friends close by
         const dvec3 out = glm::normalize(glm::cross(ship.place - me.place, dvec3(0, 1, 0)) + dvec3(1e-3, 0.4, 0));
         for (const double side : {-1.0, 1.0}) raider_comes(j, ship.place + out * (900 * side) + dvec3(0, 120, 0), me.place, 0.45f, events);
         says(j, who.name, one_of(j, {"You should not have looked. Take him.", "Wrong hold, pilot. Boys, he has seen it.", "That stays between us. All of it."}));
-    } else says(j, who.name, docked ? one_of(j, {"That is not ours. I have no idea how it got there.", "You have seen nothing."}) : one_of(j, {"Damn it. Full burn, go, go!", "He has seen it. We are leaving.", "You will have to catch me first."}));
-    if (!docked) craft_runs(*j.traffic.life, who.id, ship.speed);
+        if (craft_at(*j.traffic.life, who, j.traffic.life->now).docked) return;
+        craft_runs(*j.traffic.life, who.id, ship.speed);
+        return;
+    }
+    craft_runs(*j.traffic.life, who.id, ship.speed);
+    says(j, who.name, who.order == was ? one_of(j, {"That is not ours. I have no idea how it got there.", "You have seen nothing."}) : one_of(j, {"Damn it. Full burn, go, go!", "He has seen it. We are leaving.", "You will have to catch me first."}));
 }
 
 // book-begin: scan
@@ -195,7 +200,38 @@ std::string answers_post(Journey& j, const Post& p, int what)
     return std::format("{}. {:.0f} tonnes are waiting for somebody.", ware, p.has[best]);
 }
 
+std::vector<std::string> post_choices(const Journey& j)
+{
+    if (j.docking.state == Docking::State::Docked) return {"Request to leave.", "What do you need?", "What do you have to sell?"};
+    if (j.docking.state != Docking::State::None) return {"Take me in, please.", "I do not need the berth any more.", "Out."};
+    return {"Request docking.", "What do you need?", "What do you have to sell?", "Nothing. Out."};
+}
+
 void hangs_up(Contact& c) { c.talks = 0, c.talks_post = -1, c.choices.clear(); }
+
+// Business with a station: a berth above all.
+void talks_post(Journey& j, int answer)
+{
+    Contact& c = j.contact;
+    const auto post = static_cast<uint32_t>(c.talks_post);
+    const Post& p = j.traffic.life->posts[post];
+    const std::string who = p.name + " Control";
+    if (j.docking.state == Docking::State::Docked) {
+        if (answer != 1) return says(j, who, answers_post(j, p, answer - 1));
+        docking_ends(j), hangs_up(c);
+        return says(j, who, one_of(j, {"You are free to go. Mind the traffic.", "Berth released. Safe flight.", "Clear to leave. Come back in one piece."}));
+    }
+    if (j.docking.state != Docking::State::None) {
+        if (answer == 1) docking_automatic(j), says(j, who, one_of(j, {"We have you. Hands off the controls, please.", "Automatic approach. Sit back, pilot."}));
+        if (answer == 2) docking_ends(j), says(j, who, "Understood. The berth goes to the next one.");
+        return hangs_up(c);
+    }
+    if (answer == 4) return hangs_up(c);
+    if (answer > 1) return says(j, who, answers_post(j, p, answer - 1));
+    if (const std::string no = docking_asks(j, post); !no.empty()) return says(j, who, no);
+    says(j, who, j.docking.dock < 0 ? "Granted. The guest pad is yours. Follow the lights, or let us take you in." : std::format("Granted. Berth {} is yours. Follow the lights, or let us take you in.", j.docking.dock + 1));
+    c.choices = post_choices(j);
+}
 
 // book-begin: talk
 void talk(Journey& j, const ContactHand& hand)
@@ -207,8 +243,10 @@ void talk(Journey& j, const ContactHand& hand)
     const Craft* who = craft_find(life, c.talks);
     const bool talked = !c.choices.empty();
     if (talked && ((c.talks && (!who || glm::distance(craft_at(life, *who, life.now).at, own) > kTalksWithin)) || (c.talks_post >= 0 && glm::distance(life.posts[static_cast<size_t>(c.talks_post)].at, own) > 2 * kTalksWithin))) hangs_up(c);
+    // Whoever lies in a berth is on the line with the station.
+    if (j.docking.state == Docking::State::Docked && c.choices.empty()) c.talks = 0, c.talks_post = static_cast<int>(j.docking.post), c.choices = post_choices(j);
     if (hand.hails) {
-        if (talked) return hangs_up(c);
+        if (talked) return j.docking.state == Docking::State::Docked ? void() : hangs_up(c);
         if (const Craft* to = craft_of(j.traffic, hand.target)) {
             c.talks = to->id;
             const Feels f = feels(c.standing[to->owner]);
@@ -221,15 +259,15 @@ void talk(Journey& j, const ContactHand& hand)
             if (const size_t at = c.reply->words.find("{}"); at != std::string::npos) c.reply->words.replace(at, 2, to->name);
         } else if (hand.post >= 0 && static_cast<size_t>(hand.post) < life.posts.size()) {
             const Post& p = life.posts[static_cast<size_t>(hand.post)];
-            c.talks_post = hand.post, c.choices = {"What do you need?", "What do you have to sell?", "Any trouble?", "Nothing. Out."};
+            c.talks_post = hand.post, c.choices = post_choices(j);
             says(j, p.name + " Control", feels(c.standing[p.owner]) == Feels::Hostile ? "Keep away from the station." : std::format("{} Control. We have you, fighter.", p.name));
         }
         return;
     }
     if (hand.answer < 1 || c.choices.empty() || static_cast<size_t>(hand.answer) > c.choices.size()) return;
+    if (!c.talks) return talks_post(j, hand.answer);
     if (static_cast<size_t>(hand.answer) == c.choices.size()) return hangs_up(c);
     if (c.talks) says(j, who->name, answers_craft(j, *who, hand.answer));
-    else says(j, life.posts[static_cast<size_t>(c.talks_post)].name + " Control", answers_post(j, life.posts[static_cast<size_t>(c.talks_post)], hand.answer));
 }
 // book-end: talk
 
@@ -286,6 +324,15 @@ void contact_step(Journey& j, ContactHand& hand, std::vector<Event>& events)
         hits(j, happened);
         if (j.carried.tube < 0) scan(j, hand, events);
         talk(j, hand);
+        // He has just come to rest: a word about how he did it.
+        if (j.docking.state == Docking::State::Docked && !c.welcomed) {
+            const double how = docking_score(j.docking);
+            const Post& p = j.traffic.life->posts[j.docking.post];
+            says(j, p.name + " Control", j.docking.all <= 1 ? std::format("Welcome to {}. Tanks and racks are being filled.", p.name) : how > 0.82 ? "Like out of the book. Welcome, pilot." : how > 0.55 ? "Down in one piece. Welcome." : "We will have to paint the pad again. Welcome all the same.");
+            if (how > 0.82 && now - c.landed > 600) moves(j, p.owner, 2);
+            c.landed = now, hangs_up(c);
+        }
+        c.welcomed = j.docking.state == Docking::State::Docked;
         hunt(j, events);
     } else hangs_up(c), c.scans = 0, c.scanned = 0, c.hunters.clear();
     hand.hails = false, hand.answer = 0;

@@ -129,6 +129,7 @@ private:
     float loud_ = 0.8f, bursts_ = 0;
     int seed_ = 1, visit_ = 0;
     size_t holds_seen_ = 0;
+    int dock_ = 0;
     int contact_ = 0;                   // for looking at it: 1 hails whoever is there, 2 scans him
     float raid_soon_ = 0;               // seconds until raiders fall upon a freighter, if one does not want to wait for them
     size_t tour_ = 0;                   // which corner of the way through the nest comes next
@@ -293,6 +294,7 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "begin_at") return begin_at_ = static_cast<int>(std::clamp(value, 0.0f, 100.0f)), true;
     if (name == "approach") return approach_ = on, approach_how_ = static_cast<int>(value), true;
     if (name == "signs") return journey_.only_signs = static_cast<int>(std::clamp(value, 0.0f, 3.0f)), true;
+    if (name == "dock") return dock_ = static_cast<int>(value), true;                 // 1: asks for a berth at Kestrel, 2: and is taken in
     if (name == "contact") return contact_ = static_cast<int>(value), true;
     if (name == "standing") return journey_.contact.standing[Owner::Watch] = std::clamp(static_cast<double>(value), -100.0, 100.0), true;       // of the Watch; at @N, since a round begins with less anger
     if (name == "raid") return raid_soon_ = value, true;
@@ -723,7 +725,13 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         hand.target = target_, hand.scans = controls.held.test('X') || contact_ == 2;
         hand.hails |= controls.pressed.test('H') || (contact_ == 1 && target_ && std::exchange(contact_, 0));
         for (int i = 1; i <= 4; ++i) if (controls.pressed.test(static_cast<size_t>('0' + i))) hand.answer = i;
-        hand.post = station_before(world_find(fight_.world, fight_.player));
+        if (dock_ > 0 && fight_.world.step > 30 && fight_.world.step % 40 < 3) {       // for looking at it, without a hand
+            const Docking::State s = journey_.docking.state;
+            if (s == Docking::State::None && journey_.contact.choices.empty()) hand.post = 0, target_ = hand.target = 0, hand.hails = true;
+            else if (s == Docking::State::None || (s == Docking::State::ByHand && dock_ > 1)) hand.answer = 1;
+            else dock_ = 0;
+        }
+        if (!hand.hails || dock_ == 0) hand.post = station_before(world_find(fight_.world, fight_.player));
     }
     if (controls.pressed.test('G')) journey_.drive.goal = next_goal(journey_, goal_for_ > 0), goal_for_ = 2.5f;
     goal_for_ = std::max(0.0f, goal_for_ - dt);
@@ -799,7 +807,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     else if (me) chase_step(camera_, last_place_, last_facing_, boosts, first_person_, passed, &fight_.grid);
 
     const FightView shows = {.before = before_, .now = fight_.world, .station = fight_.grid.station ? &*fight_.grid.station : nullptr, .part = part, .origin = origin_, .player = fight_.player, .first_person = first_person_, .dt = passed, .shot_lasts = fight_.tuning.gun.left, .eye = camera_.place, .hulls = fight_.tuning.hulls,
-                             .fast = rides ? static_cast<float>(glm::smoothstep(0.6, 4.0, std::min(journey_.ride.since, kLaneTakes - journey_.ride.since))) : fast ? static_cast<float>(std::min(1.0, journey_.drive.on_for / 2)) : 0.0f, .loads = journey_.drive.state == Drive::State::Loads ? static_cast<float>(journey_.drive.loaded / kDriveLoads) : 0.0f, .ambush = &journey_.ambush, .signs = &journey_.signs, .places = &journey_.system.places, .system = arena_ ? nullptr : &journey_.system, .ride = &journey_.ride, .nest = &journey_.nest, .den = journey_.here ? journey_.system.places[*journey_.here].den.get() : nullptr, .traffic = &journey_.traffic, .node = journey_.node ? &*journey_.node : nullptr, .node_dark = fight_enemies(fight_) > 0};
+                             .fast = rides ? static_cast<float>(glm::smoothstep(0.6, 4.0, std::min(journey_.ride.since, kLaneTakes - journey_.ride.since))) : fast ? static_cast<float>(std::min(1.0, journey_.drive.on_for / 2)) : 0.0f, .loads = journey_.drive.state == Drive::State::Loads ? static_cast<float>(journey_.drive.loaded / kDriveLoads) : 0.0f, .ambush = &journey_.ambush, .signs = &journey_.signs, .places = &journey_.system.places, .system = arena_ ? nullptr : &journey_.system, .ride = &journey_.ride, .nest = &journey_.nest, .den = journey_.here ? journey_.system.places[*journey_.here].den.get() : nullptr, .traffic = &journey_.traffic, .docking = &journey_.docking, .node = journey_.node ? &*journey_.node : nullptr, .node_dark = fight_enemies(fight_) > 0};
     radio(events, passed);
     ambush_says(shows);
     if (stepped) shown_.happened(*stage_, sounds_, events, shows);
@@ -874,6 +882,20 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     tasks(f);
     if (f.under_way) goals_seen(f), neighbours(f);
     f.choices = journey_.contact.choices;
+    if (const Docking& d = journey_.docking; d.state != Docking::State::None && journey_.traffic.life) {
+        const std::string& name = journey_.traffic.life->posts[d.post].name;
+        f.dock.on = true, f.dock.held = holds_ship(d.state), f.dock.left = static_cast<float>(d.left), f.dock.limit = d.limit;
+        f.dock.what = d.state == Docking::State::Docked ? "docked at " + name : d.state == Docking::State::Automatic ? "automatic approach to " + name : "touching down";
+        // The nearest place of the line, as the ship sees it.
+        const dvec3 own = me->place - journey_.system.places[journey_.traffic.place].place;
+        dvec3 nearest = d.way[0];
+        for (size_t i = 0; i + 2 < d.way.size(); ++i) {
+            const dvec3 a = d.way[i], way = d.way[i + 1] - a, at = a + way * std::clamp(glm::dot(own - a, way) / glm::dot(way, way), 0.0, 1.0);
+            if (glm::distance(at, own) < glm::distance(nearest, own)) nearest = at;
+        }
+        const dvec3 off = glm::inverse(me->facing) * (own - nearest);
+        f.dock.beside = {static_cast<float>(off.x), static_cast<float>(off.y)};
+    }
     if (!f.choices.empty()) for (size_t i = 0; i < kOwners; ++i) if (static_cast<Owner>(i) != Owner::Private) f.standing.push_back({kOwnerNames[i], static_cast<int>(feels(journey_.contact.standing.of[i]))});
     for (const Contact::News& n : journey_.contact.news) if (std::abs(n.by) >= 0.5) f.news.push_back({kOwnerNames[static_cast<size_t>(n.owner)], static_cast<int>(std::lround(n.by))});
     f.alive = true;

@@ -322,7 +322,9 @@ float4 curtain(PatchCorner c)
     const float frame_near = exp(-9 * min(to_frame.x * 1.9, to_frame.y));
     const float shown = 0.020 + 0.035 * waves * other + edge * (0.10 + 0.75 * waves * waves * other) + 0.10 * luck * pow(0.5 + 0.5 * sin(6.28 * luck + 0.9 * t), 12) + 0.45 * frame_near;
     const float along = clamp(1 / max(abs(dot(normalize(c.normal), normalize(c.place))), 1e-3), 1, 3);
-    return float4(c.light.rgb * shown * lerp(1, along, 0.5) * open_to(c.position.xy, dot(c.place, frame.view.ahead.xyz), 0.35, 1), 0);
+    // Whoever is about to fly through it looks through it.
+    const float close = 0.12 + 0.88 * smoothstep(6, 90, length(c.place));
+    return float4(c.light.rgb * 0.55 * close * shown * lerp(1, along, 0.5) * open_to(c.position.xy, dot(c.place, frame.view.ahead.xyz), 0.35, 1), 0);
 }
 // Only here does one ever see a shield: hot where it is hit, cells around that, a ring that runs outwards and is gone within an arm's length or two. Beyond the radius there is nothing.
 [shader("fragment")]

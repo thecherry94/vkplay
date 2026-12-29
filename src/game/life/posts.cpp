@@ -114,6 +114,7 @@ std::vector<Post> posts_around(const System& system, size_t place, std::vector<D
             post.docks.push_back({p.place - middle.place + stands.stands * d.at, stands.stands * d.out, d.room, d.clear});
             reach = std::max(reach, glm::length(d.at));
         }
+        post.guest = static_cast<int>(std::ranges::min_element(post.docks, {}, &Dock::room) - post.docks.begin());
         post.keeps_away = reach * 1.05 + 60;
         posts.push_back(worked(std::move(post)));
     }

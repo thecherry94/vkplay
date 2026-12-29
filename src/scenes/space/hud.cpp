@@ -388,10 +388,30 @@ void talk(const HudFacts& f, Pen& pen)
     for (const auto& [who, by] : f.news) pen.text({x + pen.unit(0.010f), y}, 0.020f, by < 0 ? kWarn : kGood, std::format("{}  {}{}", who, by > 0 ? "+" : "", by), 0), y += pen.unit(0.024f);
 }
 
+// How one comes in: a square with the line in its middle, how far it still is, and how fast one may be here.
+void dock(const HudFacts& f, Pen& pen)
+{
+    const HudFacts::Dock& d = f.dock;
+    if (!d.on) return;
+    const glm::vec2 middle = {pen.size.x - pen.unit(0.16f), pen.unit(0.115f)};
+    if (d.held) return pen.text({pen.size.x * 0.5f, pen.unit(0.050f)}, 0.024f, kGood, d.what);
+    const float half = pen.unit(0.055f);
+    pen.corners(middle, half, faded(kPlain, 0.8f), 1.4f);
+    pen.line(middle - glm::vec2(half * 0.5f, 0), middle + glm::vec2(half * 0.5f, 0), faded(kPlain, 0.35f)), pen.line(middle - glm::vec2(0, half * 0.5f), middle + glm::vec2(0, half * 0.5f), faded(kPlain, 0.35f));
+    // The mark is the line, seen from the ship: fly towards it.
+    const float off = glm::length(d.beside);
+    const glm::vec2 to = off > 1e-3f ? glm::vec2(-d.beside.x, d.beside.y) / off * half * 0.92f * std::min(1.0f, std::sqrt(off / 80)) : glm::vec2(0);
+    pen.ring(middle + to, pen.unit(0.008f), off < 14 ? kGood : off < 45 ? kGoal : kWarn, 2.4f);
+    const bool fast = f.speed > d.limit * 1.12f;
+    pen.text({middle.x, middle.y + half + pen.unit(0.018f)}, 0.022f, kPlain, "berth  " + how_far(static_cast<double>(d.left)));
+    pen.text({middle.x, middle.y + half + pen.unit(0.042f)}, 0.020f, fast ? kWarn : kGood, fast ? std::format("slower: {:.0f} m/s", d.limit) : std::format("up to {:.0f} m/s", d.limit));
+}
+
 void neighbours(const HudFacts& f, Pen& pen)
 {
     const glm::vec2 middle = pen.size * 0.5f;
     const HudFacts::Neighbour* next = nullptr;
+    if (f.dock.on) return;                                      // through the walls of a hall they would only be in the way
     for (const HudFacts::Neighbour& n : f.neighbours) {
         if (f.carried && !n.patrol && (!next || n.seconds < next->seconds)) next = &n;
         const EdgeMark mark = edge_mark(pen.view_proj, n.place, pen.size);
@@ -421,7 +441,8 @@ void neighbours(const HudFacts& f, Pen& pen)
 void ways(const HudFacts& f, Pen& pen)
 {
     const glm::vec2 middle = pen.size * 0.5f;
-    neighbours(f, pen), talk(f, pen);
+    neighbours(f, pen), talk(f, pen), dock(f, pen);
+    if (f.dock.on) return;                                      // where one goes afterwards can wait
     const glm::vec3 eye = glm::vec3(glm::inverse(f.view)[3]);
     for (const HudFacts::Goal& g : f.goals) {
         if (!f.tasks.empty() && f.loads <= 0) break;            // here is enough to do: where one goes afterwards can wait
@@ -506,7 +527,7 @@ void hud_draw(const HudFacts& f, ImDrawList& list, glm::vec2 size)
         const bool won = f.end == HudFacts::End::Won;
         pen.text({middle.x, middle.y - pen.unit(0.16f)}, 0.075f, won ? kGood : kWarn, won ? "WON" : "LOST");
         pen.text({middle.x, middle.y - pen.unit(0.095f)}, 0.028f, kPlain, "Enter: another round");
-    } else if (f.since_begin < 20 && f.choices.empty()) {
+    } else if (f.since_begin < 20 && f.choices.empty() && !f.dock.on) {
         const float share = std::min(1.0f, 20 - f.since_begin);
         const char* const keys[] = {"mouse          turn and aim", "left button    laser, against shields", "right button   gun, against hulls", "R              missile, once it is ready", "C              flare", "W S            speed", "A D            sideways", "Q E            roll",
                                     "Shift          boost", "Space, held    drift and turn freely", "T              next target", "V  P  F1       view, pause, panel", "J              fast drive, on and off", "G              next goal", "H              hail a ship or a station", "X, held        look into a hold"};

@@ -24,6 +24,7 @@ glm::mat4 station_matrix(const Station& station, const glm::dvec3& origin, const
 
 struct Ambush;
 struct Den;
+struct Docking;
 struct Nest;
 struct Place;
 struct Sign;
@@ -51,6 +52,7 @@ struct FightView {
     const Nest* nest = nullptr;                     // how far one is with the raiders at home,
     const Den* den = nullptr;                       // and where everything is there
     const Traffic* traffic = nullptr;               // around the large station
+    const Docking* docking = nullptr;               // the player's, at a station
     const Track* node = nullptr;                    // the ring by which one gets back into a lane out of which one has fallen; its first one
     bool node_dark = false;                         // raiders hold it
 };
@@ -129,6 +131,7 @@ private:
     std::map<uint32_t, float> ripples_;         // of the harbour's curtain: who has flown through, and seconds since
     std::map<uint32_t, glm::vec3> ripple_at_;
     std::map<uint32_t, float> before_mouth_;    // metres before it, in the last picture
+    void docking_shows(Stage& stage, const FightView& v);
     void harbour_shows(Stage& stage, const FightView& v, const Station& harbour, std::vector<FreeLamp>& wanted);
     std::vector<Handle> posts_, highway_;       // the smaller stations around a large one, and the rings of its highway
     std::map<uint32_t, LaneThing> craft_;          // whoever is under way there, by the numbers of life/life.h

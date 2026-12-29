@@ -5,6 +5,7 @@
 #include "game/ambush.h"
 #include "game/fight.h"
 #include "game/life/contact.h"
+#include "game/life/docking.h"
 #include "game/life/raid.h"
 #include "game/life/traffic.h"
 #include "game/nest.h"
@@ -28,6 +29,7 @@ struct Journey {
     Nest nest;                          // of raiders, where one is
     Carried carried;                    // by the highway around the large station
     Raid raid;                          // on one of them
+    Docking docking;                    // at a station there
     Contact contact;                    // what everybody there thinks of the player, and what they talk about
     ContactHand hand;                   // set by whoever holds the controls
     Traffic traffic;                    // of everybody else, around the large station

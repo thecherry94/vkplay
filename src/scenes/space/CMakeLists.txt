@@ -35,6 +35,8 @@ vkplay_run_test(space_gpu_highway CODE 0 WITHOUT "could not come" ARGS --scene s
 vkplay_run_test(space_gpu_raid CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set visit=29 --set raid=1 --set seed=4 --size 640x360 --set upscaler=1 --frames 3000 --screenshot ${TEST_OUT}/space_raid.png)
 # Somebody is hailed, and then the Watch comes.
 vkplay_run_test(space_gpu_contact CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set visit=31 --set seed=2 --set contact=1 --set standing=-80@150 --size 640x360 --set upscaler=1 --frames 1100 --screenshot ${TEST_OUT}/space_contact.png)
+# Through the curtain into Kestrel's hall, and down on the pad.
+vkplay_run_test(space_gpu_dock CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set ambush=0 --set visit=38 --set seed=2 --set dock=2 --size 640x360 --set upscaler=1 --frames 1100 --screenshot ${TEST_OUT}/space_dock.png)
 # Twice the same fight is the same picture: nothing depends on how long a frame took.
 foreach(name one two)
     vkplay_run_test(space_gpu_${name} CODE 0 ARGS --scene space --set arena=1 --set bot=1 --size 640x360 --set upscaler=1 --frames 400 --screenshot ${TEST_OUT}/space_${name}.png)
@@ -42,4 +44,4 @@ endforeach()
 add_test(NAME space_gpu_same COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/space_one.png ${TEST_OUT}/space_two.png)
 set_tests_properties(space_gpu_one space_gpu_two PROPERTIES FIXTURES_SETUP space_twice)
 set_tests_properties(space_gpu_same PROPERTIES FIXTURES_REQUIRED space_twice)
-set_tests_properties(space_gpu_rounds space_gpu_mine space_gpu_yard space_gpu_nest space_gpu_nest_dark space_gpu_caves space_gpu_ambush space_gpu_signal space_gpu_lane space_gpu_traffic space_gpu_highway space_gpu_raid space_gpu_contact space_gpu_one space_gpu_two PROPERTIES TIMEOUT 300)
+set_tests_properties(space_gpu_rounds space_gpu_mine space_gpu_yard space_gpu_nest space_gpu_nest_dark space_gpu_caves space_gpu_ambush space_gpu_signal space_gpu_lane space_gpu_traffic space_gpu_highway space_gpu_raid space_gpu_contact space_gpu_dock space_gpu_one space_gpu_two PROPERTIES TIMEOUT 300)

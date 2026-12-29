@@ -212,22 +212,84 @@ void talks()
         Ship& me = *world_find(m->j.fight.world, m->j.fight.player);
         me.place = m->j.system.places[0].place + p.at + glm::dvec3(0, p.keeps_away + 900, 0), me.speed = {};
         m->j.hand.post = static_cast<int>(i), m->j.hand.hails = true, m->step();
-        const std::string needs = asks(1), sells = asks(2), trouble = asks(3);
-        std::printf("  %s: needs %s sells %s trouble: %s\n", p.name.c_str(), needs.c_str(), sells.c_str(), trouble.c_str());
+        const std::string needs = asks(2), sells = asks(3);
+        if (i < 3) std::printf("  %s: needs %s sells %s\n", p.name.c_str(), needs.c_str(), sells.c_str());
         bool one = false;
         for (size_t w = 0; w < kWares; ++w) one |= p.makes[w] < 0 && needs.find(std::string(kWareNames[w]).substr(1)) != std::string::npos;
-        CHECK(one && !sells.empty() && !trouble.empty(), "%s: %s", p.name.c_str(), needs.c_str());
+        CHECK(one && !sells.empty(), "%s: %s", p.name.c_str(), needs.c_str());
         (void)asks(4);
     }
 }
 
 }   // namespace
 
+// He asks for a berth at every station and is flown in; at the port, and at another one, he does it himself as well.
+void lands()
+{
+    Journey j = journey_begin(3, g_system, g_tuning, false, 0);
+    j.caught = 0;
+    journey_at(j, 0, place_things(g_system, 0, 3));
+    const glm::dvec3 middle = g_system.places[0].place;
+    std::vector<Event> events;
+    const auto step = [&](ShipInput in = {}) { events.clear(), (void)journey_step(j, in, false, events); return world_find(j.fight.world, j.fight.player); };
+    const auto answers = [&](int what) { j.hand.answer = what, (void)step(); };
+    double worst = 0;
+    for (size_t i = 0; i < j.traffic.life->posts.size(); ++i) {
+        const Post& p = j.traffic.life->posts[i];
+        if (p.keeps_away <= 0) continue;
+        for (const bool hand : {false, true}) {
+            if (hand && p.kind != Post::Kind::Port && p.kind != Post::Kind::Habitat) continue;
+            Ship* me = world_find(j.fight.world, j.fight.player);
+            me->place = middle + p.at + glm::dvec3(p.keeps_away + 1500, 400, 900), me->speed = {}, me->hull = 0.5f, me->missiles = 1, j.carried = {.not_again = 1e9};
+            j.hand.post = static_cast<int>(i), j.hand.hails = true, (void)step();
+            answers(1);
+            CHECK(j.docking.state == Docking::State::ByHand && j.contact.reply && j.contact.reply->words.find("Granted") == 0, "%s: %s", p.name.c_str(), j.contact.reply ? j.contact.reply->words.c_str() : "nothing");
+            if (!hand) answers(1);
+            CHECK(hand || j.docking.state == Docking::State::Automatic, "it takes him in");
+            double seconds = 0, jump = 0, room = 1e9;
+            glm::dvec3 before = world_find(j.fight.world, j.fight.player)->place;
+            for (; seconds < 240 && j.docking.state != Docking::State::Docked; seconds += kStep) {
+                ShipInput in;
+                if (hand && j.docking.state == Docking::State::ByHand) {
+                    // A careful pilot: towards the next corner of the line, as fast as is asked for.
+                    me = world_find(j.fight.world, j.fight.player);
+                    static size_t next;
+                    if (seconds == 0) next = 0;
+                    const auto& way = j.docking.way;
+                    while (next + 2 < way.size() && glm::distance(me->place - middle, way[next]) < 45) ++next;
+                    const glm::dvec3 to = glm::inverse(me->facing) * glm::normalize(middle + way[next] - me->place);
+                    in.turn = {static_cast<float>(std::clamp(to.y * 3, -0.8, 0.8)), static_cast<float>(std::clamp(-to.x * 3, -0.8, 0.8)), 0};
+                    if (to.z > 0) in.turn.y = to.x > 0 ? -0.8f : 0.8f;
+                    in.thrust.z = glm::length(me->speed) < 0.8 * static_cast<double>(j.docking.limit) ? 1.0f : -1.0f;
+                }
+                me = step(in);
+                CHECK(me != nullptr, "he lives");
+                if (!me) return;
+                jump = std::max(jump, glm::distance(me->place, before) / kStep), before = me->place;
+                if (j.docking.state != Docking::State::Settles && j.docking.state != Docking::State::Docked)
+                    for (const Station& s : j.fight.grid.others) room = std::min(room, station_distance(s, me->place));
+            }
+            std::printf("  %s, %s: %.0f s, %.0f m from every wall, at most %.0f m/s, score %.2f: %s\n", p.name.c_str(), hand ? "by hand" : "taken in", seconds, room, jump, docking_score(j.docking), j.contact.reply ? j.contact.reply->words.c_str() : "");
+            worst = std::max(worst, seconds);
+            CHECK(j.docking.state == Docking::State::Docked && jump < (hand ? 420 : 150) && room > 3, "%s: he is in", p.name.c_str());
+            CHECK(world_find(j.fight.world, j.fight.player)->missiles == 6, "racks");
+            for (int k = 0; k < 120 * 10; ++k) (void)step();
+            me = world_find(j.fight.world, j.fight.player);
+            CHECK(me->hull > 0.9f && me->missiles == 6 && glm::length(me->speed) == 0 && !j.contact.choices.empty(), "mended, and he can talk: hull %.2f", me->hull);
+            CHECK(glm::dot(nose_of(*me), j.docking.out) > 0.99, "he looks out");
+            answers(1);
+            CHECK(j.docking.state == Docking::State::None && glm::length(world_find(j.fight.world, j.fight.player)->speed) > 15, "he leaves");
+            for (int k = 0; k < 120 * 3; ++k) (void)step();
+        }
+    }
+    std::printf("the longest took %.0f s\n", worst);
+}
+
 int main()
 {
     if (const std::string problem = tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", g_tuning); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", g_tuning.hulls); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
-    standing(), holds(), talks(), shot_at(), smugglers();
+    standing(), holds(), talks(), shot_at(), smugglers(), lands();
     return all_checked("contact");
 }

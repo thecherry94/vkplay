@@ -6,7 +6,7 @@ It stands on `src/game/life`: every craft has an owner, an order and a load that
 
 ## In this order
 
-Done on 2026-12-29: 1 to 3 (standing, hail, scan, smugglers, the Watch). Not done of them: an order such as "drop your load", which needs a hold of one's own (6).
+Done on 2026-12-29: 4 (docking, by hand and automatic), Kestrel's hall, farms, solar power; and 1 to 3 (standing, hail, scan, smugglers, the Watch). Not done of them: an order such as "drop your load", which needs a hold of one's own (6).
 
 1. **Standing.** `life/standing.*`: a number from -100 to 100 for each owner. Rises with raiders shot near their ships and with trade, falls with hits on them, and what one owner thinks reaches his friends at half. Test: a hit by mistake is forgiven, the second is not.
 2. **Hail** (one key, on the target). `life/talk.*` answers by who he is, his order and the standing. A few choices with numbers 1 to 4: where to, what do you carry, stand by, drop your load. Words are written out per kind of person, short and serious.

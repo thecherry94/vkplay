@@ -1,0 +1,57 @@
+# A hall with air in it
+
+{{figure: figures/10-hall.png}}
+
+## Why
+
+Kestrel was a wheel one flew past. There was a bay in its hub, 130 metres deep, and nobody had a reason to go there. The player wanted a station that impresses, with a large hall and a shield that keeps the air in, and he wanted to land.
+
+## The idea
+
+**The hall stands still.** Kestrel turns once in 48 seconds, so that people at its rim have weight. Whoever lands in something that turns has to turn with it, which is a fine exercise and no way to come home every evening. So the harbour hangs before the hub, on the same axis, and does not turn. It is a building of its own, with its own mesh and its own [measured shape](14-a-ship-that-is-half-done.md), 190 metres wide, 100 high and 420 deep.
+
+**Everybody has a way out of his own.** Twenty-four berths lie on three decks along both walls. The deeper one lies in the hall, the nearer it is to the middle. So a ship that leaves flies straight on, past those who lie farther out and closer to the wall, and never through anybody. No traffic light is needed, and nothing has to be calculated while they fly.
+
+**The curtain is light, not a thing.** Nothing in the rules knows of it: whoever flies through flies through. It is the net with which we already draw [a shield that is hit](05-effects-without-memory.md), with other numbers: cells of seven metres, slow waves that run along their edges, brighter towards the frame that carries it. From close by it fades, or one would fly through a wall of blue. And where somebody has passed, a ring runs away from him.
+
+{{code: src/scenes/space/traffic_shown.cpp#harbour-shown}}
+
+## The details
+
+**Straight on for twice as long.** Craft on their courses are drawn at the *mean* of their way over some hundred metres, so a bend begins half a width before its corner. For a berth 60 metres before the mouth that is no matter. For one 270 metres inside, a corner just outside the mouth would lead through the wall. So each berth says how far one has to go straight on: twice the way to the mouth, and a little more.
+
+**Landing by hand** follows a line of rings. A square shows the line as seen from the ship, and the speed that is asked for falls with what is left of the way. For the last 700 metres it is noted how close he keeps to both, and the controller says what he thinks of it. Within 16 metres of the pad and below 26 metres a second the station takes over: three seconds, and he stands. Then the pad turns him round.
+
+**Landing without a hand** is the same line, flown by the same arithmetic that flies all the others.
+
+{{code: src/game/life/docking.cpp#docking}}
+
+**A berth that is never given away.** Two hundred and seventy craft use about a hundred berths, and at any moment each of them is promised to somebody. The first version told the player that everything was taken, at every station, always. That was true and useless. Now one berth of each station is for guests.
+
+**What the sun and the soil are for.** Everything around Kestrel ate and burned, and nothing was grown or harvested where one could see it. Now there are drums with fields beside the hall, a farm of three large ones with tubes of algae, wings of solar cells on whoever needs them, and a power station: four hundred mirrors that look at one point on a tower. They are posts like all others, and their food and fuel are carried away.
+
+## A road without corners
+
+{{code: src/game/life/highway.cpp#highway}}
+
+Two more stations broke the highway. It had been drawn through a point beside each station and then smoothed, and with nine of them it turned by up to 80 degrees a second at some places. Moving stations around did not help, since stations do not lie on a ring. What helped was to stop passing through points at all. Now its distance from the middle and its height are each a sum of three waves, fitted as well as such waves can to where the stations are, and only where it comes too close to one is a stretch of ten kilometres bent away. It turns by at most 17 degrees a second, less than half of what it was before.
+
+## In our code
+
+`tools/space/outposts.py` builds `harbour`, `swift` and `linnet`. `src/game/life/docking.*` are the rules of landing. The curtain is `curtain` in `effects.slang`, switched on by `EffectPatch::curtain`.
+
+## Checking it
+
+`game_contact` asks for a berth at all nine stations, is taken in, and never comes closer than 12 metres to a wall. At two of them a careful pilot of a few lines flies in by hand. `game_life` follows all craft for 25 minutes and asks how far each is from every wall, the hall's included.
+
+MEASURED
+
+## What went wrong
+
+**Ships that left upwards.** Some of the outer piers pointed straight up. A craft that climbs straight up has no heading, and again some of them spun like tops, by 1,500 degrees a second. Now all piers point sideways.
+
+**A smuggler and a wall.** Whoever is caught with something runs for the nearest lane in a straight line. In the hall that line led through the wall. Near the port nobody runs any more.
+
+## Further reading
+
+- Gerard K. O'Neill, *The High Frontier* (1977): farms in drums beside a habitat, mirrors, and why the docks must not turn.

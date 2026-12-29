@@ -34,6 +34,7 @@ struct Post {
     glm::dvec3 at = {};
     double keeps_away = 0;                     // metres around `at` through which no way leads, but for its own docks
     std::vector<Dock> docks;
+    int guest = -1;                            // the one that no craft ever gets: it is for the player
     Goods has = {}, most = {}, coming = {};    // tonnes: in its stores, how much fits, and how much is on its way there
     Goods makes = {};                          // tonnes an hour; negative: it needs that. All of it or nothing: whatever is short holds the rest up
     double works = 0;                          // 0 to 1: how much of the last minutes it could work
@@ -147,5 +148,10 @@ const Craft* craft_find(const Life& life, uint32_t id);
 
 // What one reads who points at it, such as "40 t plates, Dipper to Kestrel".
 std::string craft_says(const Life& life, const Craft& craft);
+// Any way over such places, and where somebody with those numbers is on it after so many seconds: for whoever is flown but is no craft.
+Course course_along(const std::vector<glm::dvec3>& over);
+double course_seconds(const Course& course, const TradeNumbers& numbers);
+Flown course_at(const Course& course, const TradeNumbers& numbers, double seconds);
+void course_goes_round(const std::vector<Post>& posts, std::vector<glm::dvec3>& over);
 // The way between two docks. For tests, and for whoever wants to draw it.
 Course course_between(const std::vector<Post>& posts, const Highway& highway, uint32_t from, uint32_t dock_from, uint32_t to, uint32_t dock_to, float length, uint64_t& chance);

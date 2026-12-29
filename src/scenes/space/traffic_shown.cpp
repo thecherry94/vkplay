@@ -1,6 +1,7 @@
 // What of the life around a station is seen: the smaller stations with their light, the rings of the highway, and every craft that is under way, whether it is a real ship (game/life/traffic.h) or not.
 #include "scenes/space/fight_shown.h"
 
+#include "game/life/docking.h"
 #include "game/life/traffic.h"
 #include "scenes/space/place_loader.h"
 
@@ -52,7 +53,7 @@ const StationLamp kStationLamps[] = {
     {"siskin", {43, 60, 43}, 5, kWarm * 12000.0f},   {"siskin", {-43, 60, -43}, 5, kWarm * 12000.0f}, {"siskin", {43, -60, -43}, 5, kWarm * 9000.0f},  {"siskin", {-43, -60, 43}, 5, kWarm * 9000.0f},
     {"rook", {0, 90, 40}, 4, kBlue * 10000.0f},      {"rook", {70, 50, -50}, 4, kWhite * 8000.0f},   {"rook", {-70, 50, -50}, 4, kWhite * 8000.0f},   {"rook", {0, -60, 0}, 4, kBlue * 8000.0f},
     {"swift", {0, 170, 0}, 9, kWhite * 60000.0f},    {"swift", {0, -70, 60}, 4, kWarm * 8000.0f},   {"swift", {60, -100, -40}, 4, kWarm * 8000.0f},
-    {"linnet", {0, 40, 60}, 5, vec3(0.9f, 0.75f, 0.85f) * 9000.0f}, {"linnet", {60, 40, -40}, 5, vec3(0.9f, 0.75f, 0.85f) * 9000.0f}, {"linnet", {0, -90, 60}, 5, kGreen * 8000.0f}, {"linnet", {-60, -90, -40}, 5, kGreen * 8000.0f},
+    {"linnet", {0, 40, 60}, 5, vec3(0.9f, 0.75f, 0.85f) * 9000.0f}, {"linnet", {60, 40, -40}, 5, vec3(0.9f, 0.75f, 0.85f) * 9000.0f}, {"linnet", {0, -90, 60}, 5, kGreen * 1800.0f}, {"linnet", {-60, -90, -40}, 5, kWarm * 6000.0f},
     {"heron", {40, 62, -50}, 5, kWarm * 12000.0f},   {"heron", {-40, 62, 55}, 5, kWarm * 12000.0f},  {"heron", {40, 62, 135}, 5, kWarm * 9000.0f},    {"heron", {-40, 62, -190}, 5, kWarm * 9000.0f},
 };
 
@@ -64,6 +65,30 @@ glm::mat4 along(const vec3& at, const vec3& ahead)      // looks along its own -
 constexpr size_t kRingEach = 8;                 // pieces of a tube
 
 }   // namespace
+
+// The way into a berth: rings of light, through which a brighter one runs towards the pad.
+void FightShown::docking_shows(Stage& stage, const FightView& v)
+{
+    const Docking* d = v.docking;
+    if (!d || (d->state != Docking::State::ByHand && d->state != Docking::State::Automatic) || d->way.size() < 3 || !v.system) return;
+    const dvec3 middle = v.system->places[v.traffic->place].place;
+    const double now = (static_cast<double>(v.now.step) + v.part) * kStep;
+    double gone = 0;
+    for (size_t i = 0; i + 2 < d->way.size(); ++i) {
+        const dvec3 a = d->way[i], way = d->way[i + 1] - a;
+        const double length = glm::length(way);
+        for (double s = std::ceil(gone / 70) * 70 - gone; s < length; s += 70) {
+            const glm::mat4 ring = along(vec3(middle + a + way * (s / length) - v.origin), vec3(way / length));
+            const double turn = (gone + s) / 900 - now * 0.7, part = turn - std::floor(turn);
+            const float away = static_cast<float>(glm::distance(middle + a + way * (s / length), v.eye)), bright = (0.5f + 3.0f * std::exp(-5.0f * static_cast<float>(1 - part))) * glm::smoothstep(8.0f, 40.0f, away);
+            for (int k = 0; k < 8; ++k) {
+                const float t = 0.7853982f * (static_cast<float>(k) + 0.5f);
+                effect_show(stage.effects(), {.look = Look::Dot, .place = vec3(ring * glm::vec4(17 * std::cos(t), 13 * std::sin(t), 0, 1)), .light = bright * vec3(0.4f, 2.4f, 0.9f), .size = std::max(0.7f, 0.0016f * away)});
+            }
+        }
+        gone += length;
+    }
+}
 
 // The hall before Kestrel: its light, and the curtain of force before its mouth, which is 190 by 100 metres and 423 metres from the wall at its end (tools/space/outposts.py).
 // book-begin: harbour-shown
@@ -118,7 +143,7 @@ void FightShown::harbour_shows(Stage& stage, const FightView& v, const Station& 
         since += v.dt;
         const float part = since / 1.5f;
         if (part >= 1 || ++shown > 10) continue;
-        EffectPatch r = net(ripple_at_[id], 38, 38, 38, light * (3.2f * (1 - part) * (1 - part)));
+        EffectPatch r = net(ripple_at_[id], 38, 38, 38, light * (0.9f * (1 - part) * (1 - part)));
         for (auto& c : r.corners) {                             // not beyond the frame
             const vec3 own = vec3(glm::inverse(stands) * glm::vec4(c.place, 1));
             c.place = at({std::clamp(own.x, -kWide, kWide), std::clamp(own.y, -kHigh, kHigh), kMouth + 0.3f});
@@ -218,6 +243,7 @@ void FightShown::traffic_show(Stage& stage, const FightView& v, std::vector<Free
         std::ranges::sort(lamps, {}, &Near::away);
         for (size_t i = 0; i < std::min<size_t>(lamps.size(), 14); ++i) wanted.push_back(lamps[i].lamp);
 
+        docking_shows(stage, v);
         for (const SmallStation& p : v.system->posts) {
             if (p.near != v.traffic->place || glm::distance(p.place, v.eye) > 9000) continue;
             if (p.kind == "harbour") {

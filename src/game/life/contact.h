@@ -49,6 +49,8 @@ struct Contact {
     int talks_post = -1;                // or with a station
     std::vector<std::string> choices;   // what he can say; empty: nobody talks
     std::optional<Reply> reply;         // taken by whoever shows it
+    bool welcomed = false;              // in the berth where he lies
+    double landed = -1e9;
     double sorry = -1e9;                // when he last said that it was a mistake
     // What has changed, for the eyes.
     struct News {
