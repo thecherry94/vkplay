@@ -35,6 +35,18 @@ What ours lacks, the worst first:
 5. **Planets like watercolours** from close by: clouds without edges, no small scale. Rings as a white band.
    -> finer scales near the camera, shadows of clouds, grains in the ring.
 
+## What about 60 pictures of players showed (29 December, up to 3440x1440, at one pixel to one)
+
+- **Plates are few, large and drawn.** 10 to 25 m, corners cut at an angle, a lighter rim of half a metre that stands out, a sunken field inside with fine parallel lines a good metre apart. On some lies a second, smaller plate.
+  Never a patchwork by chance. A colour goes over several plates as one shape (stripes, wedges).
+- **The gap is where the machines are**: one dark band a metre wide between the plates, along the whole ship, with pipes, frames and small blue lamps.
+- **A few things come back at the same size everywhere**: round nozzles in a square dark pocket, rows of glowing vents, teeth along a rim, small hatches with a number.
+- **Space is almost black**, stars are points, a nebula is a breath of colour. The sun is hard and everything in shade is black, but for the ship's own lamps, which light its own emblem and name.
+- **Dodec, outside**: rings in rings around the way in, each a step deeper, ribs across them, white strips between, long arms with lit boxes. **Inside**: one looks along the axis of a drum; pads all around, numbered in light, each with a glowing cage while it is taken;
+  three or four white bands of light run the whole length; round tanks, containers, cranes; and **haze**, so that the far end is only lights.
+- **Workshop**: the ship stands in a real hall, seen from close by, turned slowly; a list at the left, numbers at the bottom, the hall between. Lamps in lines, painted floor, signs, steam.
+- **Rocks**: large ones with folds and light edges, small ones far away melt into the ring's haze. **Clouds of planets**: whirls and streets with sharp small edges.
+
 ## Design of the corvettes
 
 - 150 m long, 18 times a fighter. Raiders: `caracara` (split prow, rust and black, patched). Watch: `osprey` (white and blue, clean). Kestrel: `goshawk` (grey and orange), the one that can be bought.
