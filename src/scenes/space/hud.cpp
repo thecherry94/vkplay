@@ -80,8 +80,8 @@ struct Pen {
 // ---- The screen of a station: where everything lies, in shares of the picture's height ------------------------------
 struct DeskPlaces {
     float unit;
-    glm::vec2 from = {0.045f, 0.120f}, wide = {0.98f, 0.76f};
-    static constexpr float kTab = 0.150f, kTabs = 0.082f, kRows = 0.170f, kRow = 0.066f, kButton = 0.125f;
+    glm::vec2 from = {0.045f, 0.120f}, wide = {1.02f, 0.78f};
+    static constexpr float kTab = 0.150f, kTabs = 0.082f, kRows = 0.170f, kRow = 0.076f, kButton = 0.125f;
     glm::vec2 at(float x, float y) const { return (from + glm::vec2(x, y)) * unit; }
     glm::vec2 row(size_t i) const { return {0.02f, kRows + kRow * static_cast<float>(i)}; }
     float less() const { return wide.x - 2 * kButton - 0.03f; }
@@ -418,6 +418,27 @@ void dock(const HudFacts& f, Pen& pen)
     pen.text({middle.x, middle.y + half + pen.unit(0.042f)}, 0.020f, fast ? kWarn : kGood, fast ? std::format("slower: {:.0f} m/s", d.limit) : std::format("up to {:.0f} m/s", d.limit));
 }
 
+// The station that hears him: corners around it as wide as it is, its name, and the key. Beside the picture an arrow, close to the middle, where he looks.
+void station(const HudFacts& f, Pen& pen)
+{
+    const HudFacts::Station& s = f.station;
+    if (!s.on || f.enemies > 0) return;
+    const EdgeMark mark = edge_mark(pen.view_proj, s.place, pen.size);
+    const ImU32 colour = s.chosen ? kLane : faded(kLane, 0.8f);
+    if (!mark.inside) {
+        const glm::vec2 side = {-mark.towards.y, mark.towards.x}, tip = pen.size * 0.5f + mark.towards * pen.unit(0.20f);
+        for (const float d : {-1.0f, 1.0f}) pen.line(tip, tip + (d * side - mark.towards) * pen.unit(0.014f), colour, 2);
+        pen.text(tip + mark.towards * pen.unit(0.012f) + glm::vec2(mark.towards.x * pen.unit(0.055f), mark.towards.y * pen.unit(0.022f)), 0.017f, colour, s.name);
+        return;
+    }
+    const float wide = std::clamp(static_cast<float>(150 / std::max(s.metres, 1.0)) * std::abs(pen.view_proj[1][1]) * pen.size.y * 0.5f, pen.unit(0.016f), pen.unit(0.17f));
+    pen.corners(mark.at, wide, colour, s.chosen ? 2.6f : 1.8f);
+    // Below it; close by that would be on one's own ship, so then above it.
+    const glm::vec2 at = mark.at + glm::vec2(-wide, mark.at.y + wide < 0.62f * pen.size.y ? wide + pen.unit(0.018f) : -wide - pen.unit(0.040f));
+    pen.text(at, 0.021f, colour, std::format("{}   {}", s.name, how_far(s.metres)), 0);
+    pen.text(at + glm::vec2(0, pen.unit(0.022f)), 0.018f, kPlain, "H   hail, dock", 0);
+}
+
 void neighbours(const HudFacts& f, Pen& pen)
 {
     const glm::vec2 middle = pen.size * 0.5f;
@@ -452,7 +473,7 @@ void neighbours(const HudFacts& f, Pen& pen)
 void ways(const HudFacts& f, Pen& pen)
 {
     const glm::vec2 middle = pen.size * 0.5f;
-    neighbours(f, pen), talk(f, pen), dock(f, pen);
+    neighbours(f, pen), station(f, pen), talk(f, pen), dock(f, pen);
     if (f.dock.on) return;                                      // where one goes afterwards can wait
     const glm::vec3 eye = glm::vec3(glm::inverse(f.view)[3]);
     for (const HudFacts::Goal& g : f.goals) {
@@ -554,15 +575,28 @@ void desk(const HudFacts& f, Pen& pen)
         if (chosen) pen.line(at + glm::vec2(0, pen.unit(0.019f)), at + glm::vec2(pen.unit(p.kTab - 0.03f), pen.unit(0.019f)), kLane, 2);
     }
     // Numbers stand under each other, whatever their names are.
-    const auto column = [&](size_t i, size_t many) { return i == 0 ? 0.02f : p.less() - 0.02f - 0.105f * static_cast<float>(many - 1 - i); };
+    // Where no row has a left button they move into its place.
+    const bool lefts = std::ranges::any_of(d.rows, [](const HudFacts::Desk::Row& row) { return !row.less.empty(); });
+    const auto column = [&](size_t i, size_t many) { return i == 0 ? 0.02f : (lefts ? p.less() : p.more()) - 0.02f - 0.105f * static_cast<float>(many - 1 - i); };
     for (size_t i = 1; i < d.heads.size(); ++i) pen.text(p.at(column(i, d.heads.size()), 0.126f), 0.015f, faded(kPlain, 0.5f), d.heads[i], 1);
     for (size_t i = 0; i < d.rows.size(); ++i) {
         const HudFacts::Desk::Row& row = d.rows[i];
         const float y = p.row(i).y;
         const bool chosen = static_cast<int>(i) == d.row;
         if (chosen) pen.list.AddRectFilled(pen.at(p.at(0.008f, y - 0.47f * p.kRow)), pen.at(p.at(p.wide.x - 0.008f, y + 0.47f * p.kRow)), IM_COL32(60, 120, 170, 60), pen.unit(0.004f));
-        for (size_t k = 0; k < row.cells.size(); ++k) pen.text(p.at(column(k, row.cells.size()), y - (row.below.empty() ? 0 : 0.010f)), 0.021f, chosen ? kPlain : faded(kPlain, 0.85f), row.cells[k], k == 0 ? 0.0f : 1.0f);
-        if (!row.below.empty()) pen.text(p.at(0.02f, y + 0.015f), 0.016f, faded(kPlain, 0.55f), row.below, 0);
+        // What is said about it, in two lines at most, as wide as there is room beside its buttons.
+        std::vector<std::string> lines(1);
+        const float room = pen.unit((row.cells.size() > 1 ? column(1, row.cells.size()) - 0.09f : lefts ? p.less() : p.more()) - 0.04f);
+        for (size_t at = 0; at < row.below.size();) {
+            const size_t end = std::min(row.below.find(' ', at), row.below.size());
+            const std::string word = row.below.substr(at, end - at), next = lines.back().empty() ? word : lines.back() + " " + word;
+            if (!lines.back().empty() && ImGui::GetFont()->CalcTextSizeA(pen.unit(0.016f), 1e9f, 0, next.c_str()).x > room) lines.push_back(word);
+            else lines.back() = next;
+            at = end + 1;
+        }
+        const float up = row.below.empty() ? 0 : lines.size() > 1 ? 0.021f : 0.011f;
+        for (size_t k = 0; k < row.cells.size(); ++k) pen.text(p.at(column(k, row.cells.size()), y - up), 0.021f, chosen ? kPlain : faded(kPlain, 0.85f), row.cells[k], k == 0 ? 0.0f : 1.0f);
+        for (size_t k = 0; k < std::min<size_t>(lines.size(), 3); ++k) if (!lines[k].empty()) pen.text(p.at(0.02f, y - up + 0.024f + 0.018f * static_cast<float>(k)), 0.016f, faded(kPlain, 0.6f), lines[k], 0);
         for (const auto& [words, x, which] : {std::tuple{&row.less, p.less(), -1}, {&row.more, p.more(), 1}}) {
             if (words->empty()) continue;
             const glm::vec2 from = p.at(x, y - 0.021f), to = p.at(x + p.kButton, y + 0.021f);
@@ -613,7 +647,7 @@ void hud_draw(const HudFacts& f, ImDrawList& list, glm::vec2 size)
     } else if (f.since_begin < 20 && f.choices.empty() && !f.dock.on) {
         const float share = std::min(1.0f, 20 - f.since_begin);
         const char* const keys[] = {"mouse          turn and aim", "left button    laser, against shields", "right button   gun, against hulls", "R              missile, once it is ready", "C              flare", "W S            speed", "A D            sideways", "Q E            roll",
-                                    "Shift          boost", "Space, held    drift and turn freely", "T              next target", "V  P  F1       view, pause, panel", "J              fast drive, on and off", "G              next goal", "H              hail a ship or a station", "X, held        look into a hold"};
+                                    "Shift          boost", "Space, held    drift and turn freely", "T              choose a ship or a station", "V  P  F1       view, pause, panel", "J              fast drive, on and off", "G              next goal", "H              hail it, ask to dock", "X, held        look into a hold"};
         for (size_t i = 0; i < std::size(keys) - (f.under_way ? 0 : 4); ++i) pen.text({pen.unit(0.04f), pen.unit(0.50f + 0.030f * static_cast<float>(i))}, 0.020f, faded(kPlain, share), keys[i], 0);
     }
 }

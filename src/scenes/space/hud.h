@@ -112,6 +112,12 @@ struct HudFacts {
         double metres = 0;
     };
     std::vector<Task> tasks;
+    struct Station {                        // the one that would hear him now
+        bool on = false, chosen = false;
+        std::string name, note;             // note: what they think of him
+        glm::vec3 place = {};
+        double metres = 0;
+    } station;
     struct Dock {                           // he flies into a berth
         bool on = false, held = false;      // held: the station flies, or he lies there
         std::string what;                   // while it is held: "automatic approach"

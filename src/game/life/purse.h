@@ -14,7 +14,8 @@ struct Job {
     double until = 0;                   // seconds of Life: then it is worth nothing any more
     int count = 0, done = 0;            // raiders
     std::string who;                    // who asks for it, or travels
-    std::string text;                   // in a few words
+    std::string text;                   // in a few words, such as "8 t of food to Rook"
+    std::string why;
 };
 
 struct Purse {

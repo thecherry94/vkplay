@@ -19,6 +19,7 @@ struct ContactHand {
     bool scans = false;                 // held
     bool hails = false;                 // pressed: begins to talk, or ends it
     int post = -1;                      // whom he hails if there is no target: one of Life::posts
+    bool station = false;               // he means that one, whatever his target is
     int answer = 0;                     // 1 to 4
 };
 
@@ -69,7 +70,7 @@ struct Contact {
         bool lost = false;
     } last_raid;
 };
-constexpr double kScanTakes = 3, kScanWithin = 1200, kTalksWithin = 4000;
+constexpr double kScanTakes = 3, kScanWithin = 1200, kTalksWithin = 4000, kStationHears = 15000;
 
 // Once in a step, after the fight and after raid_step.
 void contact_step(Journey& journey, ContactHand& hand, std::vector<Event>& events);

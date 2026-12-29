@@ -236,11 +236,11 @@ void talk(Journey& j, const ContactHand& hand)
     const dvec3 own = me->place - j.system.places[j.traffic.place].place;
     const Craft* who = craft_find(life, c.talks);
     const bool talked = !c.choices.empty();
-    if (talked && ((c.talks && (!who || glm::distance(craft_at(life, *who, life.now).at, own) > kTalksWithin)) || (c.talks_post >= 0 && glm::distance(life.posts[static_cast<size_t>(c.talks_post)].at, own) > 2 * kTalksWithin))) hangs_up(c);
+    if (talked && ((c.talks && (!who || glm::distance(craft_at(life, *who, life.now).at, own) > kTalksWithin)) || (c.talks_post >= 0 && glm::distance(life.posts[static_cast<size_t>(c.talks_post)].at, own) > kStationHears * 1.2))) hangs_up(c);
     if (j.docking.state == Docking::State::Docked) return hangs_up(c);          // there he has the station's own screen (desk.h)
     if (hand.hails) {
         if (talked) return hangs_up(c);
-        if (const Craft* to = craft_of(j.traffic, hand.target)) {
+        if (const Craft* to = hand.station ? nullptr : craft_of(j.traffic, hand.target)) {
             c.talks = to->id;
             const Feels f = feels(c.standing[to->owner]);
             if (to->owner == Owner::Watch) c.choices = {"Anything going on?", "How do I stand with you?"};

@@ -75,7 +75,9 @@ private:
     void ambush_says(const FightView& view);
     void goals_seen(HudFacts& facts) const;
     void radio(const std::vector<Event>& events, float dt);
-    int station_before(const Ship* me) const;
+    int station_before(const Ship* me, double* beside = nullptr) const;
+    dvec3 station_at_place(size_t post) const;
+    int target_post_ = -1;              // a station that he has chosen
     void speaks(const Said& said);
     void tasks(HudFacts& facts) const;
     void neighbours(HudFacts& facts) const;
@@ -346,6 +348,11 @@ void SpaceScene::choose_target(const Controls& controls, const Ship* me)
             if (s.side == kNobodys && s.id != target_ && beside > least) least = beside, found = s.id;
         }
         const bool threatened = std::ranges::any_of(enemies, [&](uint32_t id) { return glm::distance(world_find(fight_.world, id)->place, me->place) < 3000; });
+        // Or a station that he looks at, after the ship before it.
+        double beside = 180;
+        const int chosen = std::exchange(target_post_, -1), station = station_before(me, &beside);
+        const bool ship_first = found && (chosen >= 0 || target_ == 0 || beside > 12);
+        if (!threatened && !ship_first && station >= 0 && station != chosen && beside < 12) return void((target_post_ = station, target_ = 0));
         if (found && !threatened) return void(target_ = found);
         if (enemies.empty()) target_ = 0;
     }
@@ -594,11 +601,16 @@ void SpaceScene::neighbours(HudFacts& f) const
     const Traffic& t = journey_.traffic;
     if (!me || !t.life || journey_.here != t.place || f.fast || f.rides > 0) return;
     const dvec3 middle = journey_.system.places[t.place].place;
+    // Whom his voice would reach just now: always to be seen, before he presses anything.
+    if (const int post = journey_.hand.post; post >= 0 && journey_.hand.station && journey_.docking.state == Docking::State::None && journey_.contact.choices.empty() && journey_.carried.tube < 0) {
+        const Post& p = t.life->posts[static_cast<size_t>(post)];
+        f.station = {.on = true, .chosen = target_post_ == post, .name = p.name, .note = kFeelsWords[static_cast<size_t>(feels(journey_.contact.standing[p.owner]))], .place = local(station_at_place(static_cast<size_t>(post))), .metres = glm::distance(station_at_place(static_cast<size_t>(post)), me->place)};
+    }
     const Highway& h = t.life->highway;
     const bool on = journey_.carried.tube >= 0 && h.there();
     f.carried = on;
     for (const Post& p : t.life->posts) {
-        if (p.keeps_away <= 0) continue;
+        if (p.keeps_away <= 0 || (f.station.on && f.station.name == p.name)) continue;
         const dvec3 at = middle + p.at;
         const double metres = glm::distance(at, me->place);
         if (metres > 60000) continue;
@@ -625,17 +637,35 @@ void SpaceScene::neighbours(HudFacts& f) const
     }
 }
 
-// One of Life::posts within reach of a voice, closest to where he looks; -1: none.
-int SpaceScene::station_before(const Ship* me) const
+// Where one looks for a station: Kestrel's harbour, not the middle of its wheel.
+dvec3 SpaceScene::station_at_place(size_t post) const
+{
+    const Traffic& t = journey_.traffic;
+    const Post& p = t.life->posts[post];
+    if (p.kind == Post::Kind::Port)
+        for (const SmallStation& h : journey_.system.posts) if (h.kind == "harbour" && h.near == t.place) return h.place + h.looks * 300.0;
+    return journey_.system.places[t.place].place + p.at;
+}
+
+// The station that he means: the one he has chosen; else the one closest to where he looks, and close by it need not even be before him. -1: none can hear him. beside: degrees from his nose.
+int SpaceScene::station_before(const Ship* me, double* beside) const
 {
     const Traffic& t = journey_.traffic;
     if (!me || !t.life || journey_.here != t.place) return -1;
     int best = -1;
-    double least = 0.80;
+    double least = 1e300;
     for (size_t i = 0; i < t.life->posts.size(); ++i) {
-        const dvec3 off = journey_.system.places[t.place].place + t.life->posts[i].at - me->place;
-        const double away = glm::length(off), beside = glm::dot(off / std::max(away, 1.0), nose_of(*me));
-        if (t.life->posts[i].keeps_away > 0 && away < 2 * kTalksWithin && beside > least) least = beside, best = static_cast<int>(i);
+        if (t.life->posts[i].keeps_away <= 0) continue;
+        const dvec3 off = station_at_place(i) - me->place;
+        const double away = glm::length(off), angle = glm::degrees(std::acos(std::clamp(glm::dot(off / std::max(away, 1.0), nose_of(*me)), -1.0, 1.0)));
+        // A large thing close by fills half of the view: whoever looks at its edge means it as well.
+        const double off_it = std::max(0.0, angle - glm::degrees(std::atan2(t.life->posts[i].keeps_away * 0.6, away)));
+        if (away > kStationHears || (off_it > 50 && away > 3500)) continue;
+        const double cost = static_cast<int>(i) == target_post_ ? -1 : off_it + 1.2 * away / 1000;
+        if (cost < least) {
+            least = cost, best = static_cast<int>(i);
+            if (beside) *beside = off_it;
+        }
     }
     return best;
 }
@@ -748,7 +778,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         desk_clicked_ = controls.buttons[0];
         hand.hails |= controls.pressed.test('H') || (contact_ == 1 && target_ && std::exchange(contact_, 0));
         for (int i = 1; i <= 4; ++i) if (controls.pressed.test(static_cast<size_t>('0' + i))) hand.answer = i;
-        if (desk_page_ >= 0 && journey_.docking.state == Docking::State::Docked && journey_.docking.since > 1) journey_.desk_hand.page = std::exchange(desk_page_, -1);
+        if (desk_page_ >= 0 && journey_.docking.state == Docking::State::Docked && journey_.docking.since > 1) journey_.desk_hand = {.page = desk_page_ % 10, .row = 0, .does = desk_page_ > 9 ? -1 : 0}, desk_page_ = -1;          // 12: and the first one there has been listened to
         if (dock_ > 0 && fight_.world.step > 30 && fight_.world.step % 40 < 3) {       // for looking at it, without a hand
             const Docking::State s = journey_.docking.state;
             if (s == Docking::State::None && journey_.contact.choices.empty()) hand.post = 0, target_ = hand.target = 0, hand.hails = true;
@@ -756,6 +786,14 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
             else dock_ = 0;
         }
         if (!hand.hails || dock_ == 0) hand.post = station_before(world_find(fight_.world, fight_.player));
+        // A ship that he has chosen goes first, unless he looks at a station and that ship is somewhere else, or he has chosen the station.
+        {
+            const Ship *me = world_find(fight_.world, fight_.player), *it = world_find(fight_.world, target_);
+            const bool ship = me && it && it->side == kNobodys;
+            const double turned = ship ? glm::degrees(std::acos(std::clamp(glm::dot(glm::normalize(it->place - me->place), nose_of(*me)), -1.0, 1.0))) : 180;
+            double beside = 180;
+            hand.station = hand.post >= 0 && (!ship || target_post_ >= 0 || (station_before(me, &beside) >= 0 && beside < 8 && turned > 20));
+        }
     }
     if (controls.pressed.test('G')) journey_.drive.goal = next_goal(journey_, goal_for_ > 0), goal_for_ = 2.5f;
     goal_for_ = std::max(0.0f, goal_for_ - dt);
@@ -892,7 +930,7 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
             o.feels = c->owner == Owner::Private ? -1 : static_cast<int>(feels(journey_.contact.standing[c->owner]));
             const auto seen = journey_.contact.seen.find(c->id);
             if (seen != journey_.contact.seen.end() && (seen->second.leaves == c->leaves || seen->second.caught)) o.hold = seen->second.hold, o.caught = seen->second.caught;
-            f.may_hail = journey_.contact.choices.empty(), f.may_scan = o.hold.empty() && metres < kScanWithin, f.scan = static_cast<float>(journey_.contact.scanned / kScanTakes);
+            f.may_hail = journey_.contact.choices.empty() && !journey_.hand.station, f.may_scan = o.hold.empty() && metres < kScanWithin, f.scan = static_cast<float>(journey_.contact.scanned / kScanTakes);
         }
     }
     f.under_way = !arena_ && (visit_ == 0 || visit_ > 21);

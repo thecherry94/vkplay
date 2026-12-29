@@ -79,13 +79,13 @@ std::vector<Guest> guests(const Journey& j)
     // And one whom one should not know. He asks only those whom the Watch does not love too much.
     std::vector<uint32_t> others;
     for (uint32_t i = 0; i < life.posts.size(); ++i) if (i != here && life.posts[i].keeps_away > 0 && life.posts[i].owner != Owner::Watch) others.push_back(i);
-    Guest dark{.who = name(2), .what = "sits with his back to the wall", .tells = {}, .offers = {}};
+    Guest dark{.who = name(2), .what = "back to the wall, eyes on the door", .tells = {}, .offers = {}};
     if (feels(j.contact.standing[Owner::Watch]) >= Feels::Likes || others.empty()) dark.tells = {"You drink with the Watch. Then drink with the Watch."};
     else {
         const uint32_t to = others[chance_next(chance) % others.size()];
         const double tonnes = 2 + static_cast<double>(chance_next(chance) % 3), km = glm::distance(life.posts[here].at, life.posts[to].at) / 1000;
         dark.tells = {std::format("{:.0f} tonnes, to {}. No papers, no questions. Stay 750 metres away from every patrol, and you never met me.", tonnes, life.posts[to].name)};
-        dark.offers = Job{.kind = Job::Kind::Smuggle, .from = here, .to = to, .tonnes = tonnes, .pay = std::round(520 + 260 * tonnes + 40 * km), .until = j.desk.since + 1500, .who = dark.who, .text = std::format("{:.0f} t of something to {}. Let no patrol come close.", tonnes, life.posts[to].name)};
+        dark.offers = Job{.kind = Job::Kind::Smuggle, .from = here, .to = to, .tonnes = tonnes, .pay = std::round(520 + 260 * tonnes + 40 * km), .until = j.desk.since + 1500, .who = dark.who, .text = std::format("{:.0f} t of something to {}", tonnes, life.posts[to].name), .why = "no papers. Let no patrol come closer than 750 metres"};
     }
     all.push_back(std::move(dark));
     return all;
@@ -113,9 +113,9 @@ DeskSeen desk_seen(const Journey& j)
     case Desk::Page::Jobs:
         out.heads = {"", "time", "pay"};
         for (const Job& job : j.purse.jobs)
-            out.rows.push_back({.cells = {job.text, time_left(job.until - life.now), std::format("{:.0f}", job.pay)}, .below = job.count > 0 ? std::format("yours: {} of {}", job.done, job.count) : job.done ? "yours: done" : "yours", .less = "give up", .more = ""});
+            out.rows.push_back({.cells = {job.text, time_left(job.until - life.now), std::format("{:.0f}", job.pay)}, .below = job.count > 0 ? std::format("yours: {} of {}", job.done, job.count) : job.done ? "yours: done" : "yours: " + job.why, .less = "", .more = "give up"});
         for (const Job& job : jobs_at(j, j.docking.post))
-            if (std::ranges::none_of(j.purse.jobs, [&](const Job& o) { return o.text == job.text; })) out.rows.push_back({.cells = {job.text, time_left(job.until - life.now), std::format("{:.0f}", job.pay)}, .below = job.who, .less = "", .more = "take"});
+            if (std::ranges::none_of(j.purse.jobs, [&](const Job& o) { return o.text == job.text; })) out.rows.push_back({.cells = {job.text, time_left(job.until - life.now), std::format("{:.0f}", job.pay)}, .below = job.why, .less = "", .more = "take"});
         break;
     case Desk::Page::Cantina: {
         const std::vector<Guest> all = guests(j);
@@ -181,7 +181,7 @@ bool desk_step(Journey& j, DeskHand& hand)
         int& heard = d.heard[static_cast<size_t>(d.row)];
         if (more && g.offers) {
             const std::string no = job_taken(j, *g.offers);
-            says(no.empty() ? "He nods. A cart is already on its way to your ship." : no, no.empty());
+            says(no.empty() ? "A nod. The cart is already on its way to your ship." : no, no.empty());
         } else if (heard > 0 && j.purse.credits < 10) says("You cannot even pay for a drink.", false);
         else j.purse.credits -= heard > 0 ? 10 : 0, ++heard, d.says.clear();
         break;

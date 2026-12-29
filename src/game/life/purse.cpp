@@ -107,7 +107,7 @@ std::vector<Job> jobs_at(const Journey& j, uint32_t post)
         const auto [to, ware] = *needs;
         const double tonnes = 5 + static_cast<double>(chance_next(chance) % 6);
         all.push_back({.kind = Job::Kind::Haul, .from = post, .to = to, .ware = ware, .tonnes = tonnes, .pay = std::round(tonnes * (18 + 0.35 * kWorth[static_cast<size_t>(ware)] * (1.4 - least)) + 22 * kilometres(to)), .until = until(600), .who = here.name + " Control",
-                       .text = std::format("{:.0f} t of {} to {}. They are running short.", tonnes, kWareNames[static_cast<size_t>(ware)], life.posts[to].name)});
+                       .text = std::format("{:.0f} t of {} to {}", tonnes, kWareNames[static_cast<size_t>(ware)], life.posts[to].name), .why = std::format("they are running short there: {:.0f} percent is left", 100 * least)});
     }
     // Somebody who has to be somewhere.
     for (int i = 0; i < 2; ++i) {
@@ -115,13 +115,13 @@ std::vector<Job> jobs_at(const Journey& j, uint32_t post)
         const bool hurry = chance_share(chance) < 0.5;
         const std::string who = somebody(chance);
         constexpr const char* kWhy[] = {"starts a new shift there", "has missed the ferry", "visits family", "is wanted by a doctor there", "inspects the locks", "carries papers that must not be sent"};
-        all.push_back({.kind = Job::Kind::Passenger, .from = post, .to = to, .pay = std::round((hurry ? 260 : 150) + (hurry ? 34 : 20) * kilometres(to)), .until = until(hurry ? 200 : 700), .who = who, .text = std::format("{} {}. To {}.", who, kWhy[chance_next(chance) % std::size(kWhy)], life.posts[to].name)});
+        all.push_back({.kind = Job::Kind::Passenger, .from = post, .to = to, .pay = std::round((hurry ? 260 : 150) + (hurry ? 34 : 20) * kilometres(to)), .until = until(hurry ? 200 : 700), .who = who, .text = std::format("{} to {}", who, life.posts[to].name), .why = std::string(kWhy[chance_next(chance) % std::size(kWhy)]) + (hurry ? ", and has no time" : "")});
     }
     if (here.owner == Owner::Watch || here.kind == Post::Kind::Port) {
         const int count = 3 + static_cast<int>(chance_next(chance) % 3);
-        all.push_back({.kind = Job::Kind::Raiders, .from = post, .to = post, .pay = 290.0 * count, .until = until(1800), .count = count, .who = "Rook Control", .text = std::format("Raiders are after the freighters again. A bounty for {} of them.", count)});
+        all.push_back({.kind = Job::Kind::Raiders, .from = post, .to = post, .pay = 290.0 * count, .until = until(1800), .count = count, .who = "Rook Control", .text = std::format("Bounty for {} raiders", count), .why = "they are after the freighters again. Any station pays"});
         const auto nest = std::ranges::find_if(j.system.places, [](const Place& p) { return p.raiders && !p.gone; });
-        if (nest != j.system.places.end()) all.push_back({.kind = Job::Kind::Nest, .from = post, .to = post, .pay = 6500, .until = until(7200), .who = "Rook Control", .text = std::format("The raiders' nest at {}: leave nobody there who can fly.", nest->name)});
+        if (nest != j.system.places.end()) all.push_back({.kind = Job::Kind::Nest, .from = post, .to = post, .pay = 6500, .until = until(7200), .who = "Rook Control", .text = std::format("The raiders' nest at {}", nest->name), .why = "leave nobody there who can fly. Any station pays"});
     }
     return all;
 }

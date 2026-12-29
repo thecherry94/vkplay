@@ -14,7 +14,7 @@ One could land. Then one could leave again. A station that has stores, needs and
 
 {{code: src/game/life/purse.cpp#prices}}
 
-**A job is a need with a name.** "8 t of food to Rook. They are running short." is not a text with numbers put in. The station looks which of its wares is shortest somewhere else, and asks somebody to carry it. When it has been delivered nobody asks for it any more, since it is no longer true.
+**A job is a need with a name.** "8 t of food to Rook: they are running short there" is not a text with numbers put in. The station looks which of its wares is shortest somewhere else, and asks somebody to carry it. When it has been delivered nobody asks for it any more, since it is no longer true.
 
 {{code: src/game/life/purse.cpp#jobs}}
 
@@ -40,7 +40,7 @@ One could land. Then one could leave again. A station that has stores, needs and
 
 ## Checking it
 
-`game_trade` buys plates at the smelter until his hold or his purse says no, counts what is missing there, and sells them at the port with a gain. It takes a delivery, finds that it cannot be sold, and is paid where it belongs. It counts raiders for a bounty, but not the one that somebody else has shot. It listens in the cantina and looks whether that ship really hides something, takes the job without papers, and lets a warship come close. At any moment of the simulated hours there were 24 trips worth flying, the best of them for 40 to 70 credits a tonne.
+`game_trade` buys plates at the smelter until his hold or his purse says no, counts what is missing there, and sells them at the port with a gain. It takes a delivery, finds that it cannot be sold, and is paid where it belongs. It counts raiders for a bounty, but not the one that somebody else has shot. It listens in the cantina and looks whether that ship really hides something, takes the job without papers, and lets a warship come close. At the three moments of a simulated hour that we looked at there were 24 trips worth flying, the best of them for 40 to 70 credits a tonne.
 
 ## What went wrong
 
