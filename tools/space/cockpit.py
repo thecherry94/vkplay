@@ -386,10 +386,9 @@ def sides():
         for a, b in ((-4.36, -4.04), (-4.04, -3.72), (-3.72, -3.40)):
             z = (a + b) / 2
             w, h = sill(z)
-            m = frame((s * (w - 0.046), 0.735, z), (0, 0, s), (-s * 0.06, 1, 0)) if s < 0 else frame((s * (w - 0.046), 0.735, z), (0, 0, s), (-s * 0.06, 1, 0))
             m = frame((s * (w - 0.050), 0.740, z), (0, 0, s), (0.10 * s, 1, 0))
             for k in range(3):
-                put(m, prism(rectangle(0.27, 0.058, 0.014), -0.004, 0.014, CLOTH, 0.009).copy() if False else moved(prism(rectangle(0.27, 0.058, 0.014), -0.004, 0.014, CLOTH, 0.009), Matrix.Translation((0, (k - 1) * 0.061, 0))))
+                put(m, moved(prism(rectangle(0.27, 0.058, 0.014), -0.004, 0.014, CLOTH, 0.009), Matrix.Translation((0, (k - 1) * 0.061, 0))))
         for k, (r, stuff) in enumerate(((0.011, FRAME), (0.007, ORANGE), (0.007, PAD), (0.009, STEEL))):      # what runs along it, under the edge
             line = [Vector((s * (sill(z)[0] - 0.060 - 0.004 * (k % 2)), sill(z)[1] - 0.058 - 0.019 * k, z)) for z in (-4.70, -4.36, -4.04, -3.72, -3.40, -3.16)]
             add(pipe(line, r, stuff, 8, 0.05))
