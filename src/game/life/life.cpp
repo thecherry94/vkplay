@@ -113,7 +113,13 @@ dvec3 place_on(const Course& c, double s)
 }
 
 // Half as many metres as are averaged around a place. It shrinks to nothing at both ends, where a craft has to be exactly at the dock.
-double averaged(const Course& c, double s, float length) { return std::min({kTurns * std::min(1.0, 0.68 + static_cast<double>(length) / 150), s, c.length() - s}); }
+double averaged(const Course& c, double s, float length)
+{
+    const double most = kTurns * std::min(1.0, 0.68 + static_cast<double>(length) / 150), left = c.length() - s;
+    // Whoever flees is fast from the beginning, and would feel it as a blow when it stops growing. For him it does so little by little; it stays below both distances to the ends.
+    if (c.from_gate && c.to_gate) return most * (1 - std::exp(-std::max(s, 0.0) / most)) * (1 - std::exp(-std::max(left, 0.0) / most));
+    return std::min({most, s, left});
+}
 // How hard the hardest bend of a way is: 1 is none at all, and at 0 somebody would turn on the spot. Only what is level of it counts: whoever climbs straight up has no heading, and would spin.
 double gentlest(const Course& c, float length)
 {
@@ -666,8 +672,39 @@ Flown craft_at(const Life& life, const Craft& c, double seconds)
         const dvec3 way = glm::normalize(place_on(c.course, std::min(all, g.metres + 1)) - place_on(c.course, std::max(0.0, g.metres - 1)));
         return {place_on(c.course, g.metres), way * g.speed, looks(way), static_cast<float>(g.work), false};
     }
-    const dvec3 way = (place_on(c.course, g.metres + wide) - place_on(c.course, g.metres - wide)) / (2 * wide);
-    return {mean_of(c.course, g.metres - wide, g.metres + wide), way * g.speed, looks(glm::normalize(way + dvec3(0, 1e-9, 0))), static_cast<float>(g.work), false, g.metres > c.course.fast_from && g.metres < c.course.fast_to};
+    const auto chord = [&](double metres) { return (place_on(c.course, metres + wide) - place_on(c.course, metres - wide)) / (2 * wide); };
+    const dvec3 way = chord(g.metres);
+    glm::dquat facing = looks(glm::normalize(way + dvec3(0, 1e-9, 0)));
+    // book-begin: past-the-vertical
+    // Whoever climbs steeply passes close by the vertical, and there the direction over ground turns round within no time. So a steep one takes the mean of where he will look and has looked, a second before and after.
+    const double level = std::hypot(way.x, way.z) / std::max(glm::length(way), 1e-9), steep = glm::smoothstep(0.0, 1.0, std::clamp((0.9 - level) / 0.35, 0.0, 1.0));
+    if (steep > 0) {
+        constexpr int kLooks = 9;
+        const double apart = steep * 1.3 * std::max(g.speed, 20.0) / kLooks;
+        const auto over_ground = [&](double metres) { const dvec3 d = chord(metres); return std::atan2(d.x, d.z); };
+        const double here = std::atan2(way.x, way.z);
+        double sum = 0, weights = 0;
+        for (const int side : {-1, 1}) {
+            double last = here, turned = 0;
+            for (int i = 1; i <= kLooks; ++i) {
+                const double next = over_ground(std::clamp(g.metres + side * i * apart, 0.0, all));
+                turned += std::remainder(next - last, 2 * 3.14159265358979), last = next;
+                const double weight = 1 - static_cast<double>(i) / (kLooks + 1);
+                sum += weight * turned, weights += weight;
+            }
+        }
+        facing = glm::angleAxis(sum / (weights + 1), dvec3(0, 1, 0)) * facing;
+    }
+    // book-end: past-the-vertical
+    const auto stands = [&](double when) {
+        const Gone at = gone(n, c.course, hurried(c.hurry, when - c.leaves));
+        const double half = averaged(c.course, at.metres, n.length);
+        return half < 0.5 ? place_on(c.course, at.metres) : mean_of(c.course, at.metres - half, at.metres + half);
+    };
+    // For whoever flees one asks how fast he is, and does not work it out: he begins in the middle of a way, and there the mean itself grows.
+    const double before = std::max(c.leaves, seconds - 0.004), after = std::max(std::min(c.arrives, seconds + 0.004), before + 0.004);
+    const dvec3 speed = c.order == Craft::Order::Runs ? (stands(after) - stands(before)) / (after - before) : way * g.speed;
+    return {mean_of(c.course, g.metres - wide, g.metres + wide), speed, facing, static_cast<float>(g.work), false, g.metres > c.course.fast_from && g.metres < c.course.fast_to};
 }
 
 void craft_runs(Life& life, uint32_t id, const dvec3& speed)

@@ -182,3 +182,4 @@
 25. [What a ship is made of](10-a-game/25-what-a-ship-is-made-of.md)
 26. [A place to sit](10-a-game/26-a-place-to-sit.md)
 27. [Where the power goes](10-a-game/27-where-the-power-goes.md)
+28. [A ship with others on it](10-a-game/28-a-ship-with-others-on-it.md)
