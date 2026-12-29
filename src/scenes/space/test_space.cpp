@@ -1,5 +1,6 @@
 // What a pointer says to a ship, how the camera follows, and where marks lie on the screen: all without a card.
 #include "base/camera.h"
+#include "base/model_data.h"
 #include "game/sim/system.h"
 #include "scenes/space/fight_shown.h"
 #include "scenes/space/hud.h"
@@ -13,8 +14,13 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
+#include <filesystem>
+#include <map>
 #include <set>
+#include <string>
 #include <tuple>
 #include <cstdio>
 
@@ -61,7 +67,7 @@ void steering()
 void mounts()
 {
     const auto corner = [](const MountPart& p) { return glm::vec3(p.at * glm::vec4(0.3f, 0.4f, -0.9f, 1)); };
-    for (const auto& [kind, side, count] : {std::tuple{ShipKind::Fighter, uint8_t{0}, 13}, {ShipKind::Light, uint8_t{1}, 1}, {ShipKind::Heavy, uint8_t{1}, 1}}) {
+    for (const auto& [kind, side, count] : {std::tuple{ShipKind::Fighter, uint8_t{0}, 14}, {ShipKind::Light, uint8_t{1}, 1}, {ShipKind::Heavy, uint8_t{1}, 1}}) {
         const glm::vec3 aim = glm::normalize(glm::vec3(0.3f, 0.2f, -1));
         Mounts before = mounts_of(kind, side, 0, aim);
         expect(before.count == count, "as many parts as there are");
@@ -78,8 +84,8 @@ void mounts()
             expect(before.barrels == 2 && before.guns[1].z < in.z - 1.5f && std::abs(before.guns[1].x + before.guns[0].x) < 1e-5f, "the barrels come out ahead, on both sides");
             continue;
         }
-        expect(before.barrels == 1 && before.guns[0] == before.guns[1] && in.y > -0.75f && before.guns[1].y < -1.1f && before.guns[1].z < in.z - 0.5f, "one gun comes down out of the belly, and its barrel ahead");
-        expect(mounts_of(kind, side, 1, glm::normalize(glm::vec3(0, 0.4f, -1))).guns[0].y < -1.1f, "it does not shoot into the nose");
+        expect(before.barrels == 1 && before.guns[0] == before.guns[1] && in.y > -0.85f && before.guns[1].y < -1.2f && before.guns[1].z < in.z - 0.5f, "one gun comes down out of the belly, and its barrel ahead");
+        expect(mounts_of(kind, side, 1, glm::normalize(glm::vec3(0, 0.4f, -1))).guns[0].y < -1.2f, "it does not shoot into the nose");
         const Mounts stowed = mounts_of(kind, side, 0, aim), out = mounts_of(kind, side, 1, aim);
         for (const int s : {0, 1}) {
             const auto turns = [&](const Mounts& m) { return glm::normalize(glm::vec3(m.parts[static_cast<size_t>(5 + s)].at * glm::vec4(0, 0, -1, 0))); };
@@ -87,6 +93,104 @@ void mounts()
             expect(stowed.lasers[s].y < 0.6f && out.lasers[s].y > 1.1f, "it comes up out of the engine");
         }
     }
+}
+
+// The parts of our fighter's weapons as they are in its file, in every position and with every aim: nothing goes through a lid or through the hull. Philipp saw it in a film (2026-12-29): "When the gun
+// pivots it clips through the opened hatch".
+void nothing_clips(const std::filesystem::path& file)
+{
+    ModelData ship;
+    expect(model_load(file, ship), "the fighter opens");
+    // Points all over each part, in its own frame, no farther apart than 6 cm.
+    std::map<std::string, std::vector<glm::vec3>> points;
+    std::vector<std::array<glm::vec3, 3>> hull;
+    for (const NodeData& n : ship.nodes) {
+        std::set<std::tuple<int, int, int>> have;
+        const MeshRange& mesh = ship.meshes[n.mesh];
+        for (uint32_t k = 0; k < mesh.primitive_count; ++k) {
+            const Primitive& p = ship.primitives[mesh.first_primitive + k];
+            for (uint32_t i = 0; i + 2 < p.index_count; i += 3) {
+                std::array<glm::vec3, 3> t;
+                for (uint32_t c = 0; c < 3; ++c) t[c] = ship.vertices[p.first_vertex + ship.indices[p.first_index + i + c]].position;
+                if (n.name == "fighter") { hull.push_back(t); continue; }
+                const float longest = std::max({glm::distance(t[0], t[1]), glm::distance(t[1], t[2]), glm::distance(t[2], t[0])});
+                const int many = std::max(1, static_cast<int>(std::ceil(longest / 0.06f)));
+                for (int a = 0; a <= many; ++a)
+                    for (int b = 0; a + b <= many; ++b) {
+                        const glm::vec3 q = t[0] + (static_cast<float>(a) * (t[1] - t[0]) + static_cast<float>(b) * (t[2] - t[0])) / static_cast<float>(many);
+                        if (have.insert({static_cast<int>(std::floor(q.x / 0.02f)), static_cast<int>(std::floor(q.y / 0.02f)), static_cast<int>(std::floor(q.z / 0.02f))}).second) points[n.name].push_back(q);
+                    }
+            }
+        }
+    }
+    // How far down and how far up the hull reaches at each place. A bay is open, so there one sees its end.
+    constexpr float kCell = 0.025f;
+    constexpr int kWide = 320, kLong = 520;           // x from -4 to 4, z from -9 to 4
+    std::vector<float> low(kWide * kLong, 1e9f), high(kWide * kLong, -1e9f);
+    for (const auto& t : hull) {
+        const glm::vec3 a = glm::min(t[0], glm::min(t[1], t[2])), b = glm::max(t[0], glm::max(t[1], t[2]));
+        const glm::vec2 u = {t[1].x - t[0].x, t[1].z - t[0].z}, w = {t[2].x - t[0].x, t[2].z - t[0].z};
+        const float det = u.x * w.y - u.y * w.x;
+        if (std::abs(det) < 1e-9f) continue;
+        for (int i = std::max(0, static_cast<int>((a.x + 4) / kCell)); i <= std::min(kWide - 1, static_cast<int>((b.x + 4) / kCell)); ++i)
+            for (int k = std::max(0, static_cast<int>((a.z + 9) / kCell)); k <= std::min(kLong - 1, static_cast<int>((b.z + 9) / kCell)); ++k) {
+                const glm::vec2 q = {(static_cast<float>(i) + 0.5f) * kCell - 4 - t[0].x, (static_cast<float>(k) + 0.5f) * kCell - 9 - t[0].z};
+                const float s = (q.x * w.y - q.y * w.x) / det, r = (u.x * q.y - u.y * q.x) / det;
+                if (s < 0 || r < 0 || s + r > 1) continue;
+                const float y = t[0].y + s * (t[1].y - t[0].y) + r * (t[2].y - t[0].y);
+                float &l = low[static_cast<size_t>(i * kLong + k)], &h = high[static_cast<size_t>(i * kLong + k)];
+                l = std::min(l, y), h = std::max(h, y);
+            }
+    }
+    struct Worst { float deep = 0, armed = 0; glm::vec2 turns = {}; glm::vec3 at = {}; } now;
+    std::map<std::string, Worst> into;                // the worst of each pair, in metres
+    const auto touches = [&](const std::string& what, float deep, const glm::vec3& at) { if (Worst& w = into[what]; deep > (what.find(" and the hull") != std::string::npos && (what.find("lid") != std::string::npos || what.find("hatch") != std::string::npos) ? 0.05f : 0.03f) && deep > w.deep) w = now, w.deep = deep, w.at = at; };
+    for (int step = 0; step <= 40; ++step) {
+        const float armed = static_cast<float>(step) / 40;
+        for (const glm::vec2 turns : {glm::vec2(0), glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1), glm::vec2(0.7f, 0.7f), glm::vec2(-0.7f, -0.7f)}) {
+            if (armed < 0.8f && turns != glm::vec2(0)) continue;
+            const float t = std::tan(glm::radians(kAimCone));
+            now = {0, armed, turns, {}};
+            const Mounts m = mounts_of(ShipKind::Fighter, 0, armed, glm::normalize(glm::vec3(t * turns, -1)));
+            for (int i = 0; i < m.count; ++i) {
+                const MountPart& part = m.parts[static_cast<size_t>(i)];
+                const bool below = (part.at * glm::vec4(0, 0, 0, 1)).y < -0.3f;
+                for (const glm::vec3& own : points[part.mesh]) {
+                    const glm::vec3 q = glm::vec3(part.at * glm::vec4(own, 1));
+                    const int x = static_cast<int>((q.x + 4) / kCell), z = static_cast<int>((q.z + 9) / kCell);
+                    if (x > 0 && z > 0 && x + 1 < kWide && z + 1 < kLong) {
+                        float free = below ? -1e9f : 1e9f;                // of the places around it the one with the most room
+                        for (int a = -1; a <= 1; ++a)
+                            for (int b = -1; b <= 1; ++b) {
+                                const auto at = static_cast<size_t>((x + a) * kLong + z + b);
+                                free = below ? std::max(free, low[at]) : std::min(free, high[at]);
+                            }
+                        if (std::abs(free) < 1e8f) touches(std::string(part.mesh) + " and the hull", below ? q.y - free : free - q.y, q);
+                    }
+                    for (int k = 0; k < m.count; ++k) {
+                        const MountPart& lid = m.parts[static_cast<size_t>(k)];
+                        const std::string name = lid.mesh;
+                        if (k == i || (name.find("lid") == std::string::npos && name.find("hatch") == std::string::npos)) continue;
+                        if (std::string(part.mesh).find("lid") != std::string::npos || std::string(part.mesh).find("hatch") != std::string::npos) continue;
+                        static std::map<std::string, std::pair<glm::vec3, glm::vec3>> boxes;
+                        if (!boxes.contains(name)) {
+                            glm::vec3 a(1e9f), b(-1e9f);
+                            for (const glm::vec3& c : points[name]) a = glm::min(a, c), b = glm::max(b, c);
+                            boxes[name] = {a, b};
+                        }
+                        const auto& [a, b] = boxes[name];
+                        const glm::vec3 c = glm::vec3(glm::inverse(lid.at) * glm::vec4(q, 1)), in = glm::min(c - a, b - c);
+                        touches(std::string(part.mesh) + " and " + name, std::min({in.x, in.y, in.z}), q);
+                    }
+                }
+            }
+        }
+    }
+    std::erase_if(into, [](const auto& w) { return w.second.deep <= 0; });
+    for (const auto& [what, w] : into)
+        std::printf("  %s: %.0f cm, %.2f out, aim %.1f %.1f, at %.2f %.2f %.2f\n", what.c_str(), 100.0 * static_cast<double>(w.deep), static_cast<double>(w.armed), static_cast<double>(w.turns.x), static_cast<double>(w.turns.y), static_cast<double>(w.at.x), static_cast<double>(w.at.y), static_cast<double>(w.at.z));
+    expect(into.empty(), "nothing of a weapon goes through a lid or the hull");
+    expect(points.size() == 12, "all parts are there");
 }
 
 void following()
@@ -438,10 +542,12 @@ void desk_pointer()
 
 }   // namespace
 
-int main()
+int main(int argc, char** argv)
 {
+    if (argc == 2) return nothing_clips(argv[1]), g_failures ? 1 : 0;       // test_space <fighter.gltf>: a draft
     steering();
     mounts();
+    nothing_clips(VKPLAY_SOURCE_ASSETS "/models/space/fighter/fighter.gltf");
     helping();
     following();
     station();

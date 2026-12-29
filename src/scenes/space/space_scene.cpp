@@ -864,6 +864,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         const Aimed aimed = aim_from_pointer(fight_.world, *me, camera_, controls.pointer, target_, controls.buttons[1] && !controls.buttons[0], fight_.tuning);
         input = input_from(controls, aimed.aim);
         input.laser |= trigger_ == 1, input.gun |= trigger_ == 2, input.armed |= trigger_ > 0;
+        if (trigger_ > 0 && close_ > 0) input.aim = within_cone({0.42f * std::sin(3.14159265f * since_begin_ + 3.14159265f), 0, -1}, kAimCone);      // from one side to the other, to see them turn
         weapons_out_ |= input.armed;
         if (weapons_held(journey_)) {
             if (controls.pressed.test('F')) says_ = "weapons stay in for now", says_for_ = 2.5f;

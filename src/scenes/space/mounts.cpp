@@ -2,6 +2,7 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <algorithm>
 #include <cmath>
 
 using glm::vec3;
@@ -10,16 +11,16 @@ namespace {
 
 // Out of tools/space/fighter.py: what the arms turn around, what a laser hangs on while it lies in its bay, and where the four lids are hinged.
 constexpr vec3 kArms = {0, 0.16f, 1.40f}, kLaser = {2.3f, 0.34f, 0.264f};
-constexpr float kSwing = 59, kOpens = 118;                      // degrees
+constexpr float kSwing = 72, kOpens = 118, kLaserUp = 0.22f;                      // degrees
 constexpr float kMouth = 0.96f;                                 // metres from what a laser turns around to its front
 struct Lid { const char* mesh; vec3 hinge; float way; };
 constexpr Lid kLids[] = {{"fighter_lid_right_outer", {2.90f, 0.735f, 0.42f}, -1}, {"fighter_lid_right_inner", {1.70f, 0.738f, 0.42f}, 1},
                          {"fighter_lid_left_outer", {-2.90f, 0.735f, 0.42f}, 1}, {"fighter_lid_left_inner", {-1.70f, 0.738f, 0.42f}, -1}};
 
-// The gun in the belly: its two lids, what its two pairs of arms turn around, and where they hold it while it lies there.
+// The gun in the belly: its two lids, what its two pairs of arms turn around, where these hold its sled while it lies there, and the middle of the ring on which it turns.
 constexpr Lid kHatches[] = {{"fighter_hatch_right", {0.42f, -1.119f, -1.63f}, 1}, {"fighter_hatch_left", {-0.42f, -1.119f, -1.63f}, -1}};
-constexpr vec3 kCradle[] = {{0, -0.60f, 0.25f}, {0, -0.60f, -1.55f}}, kGun = {0, -0.704f, -0.594f};
-constexpr float kLowers = 61, kHatchOpens = 125, kBarrelSlides = 1.45f, kGunMouth = 3.08f;      // degrees; metres, the last from kGun to the end of the barrel while it is in
+constexpr vec3 kCradle[] = {{0, -0.50f, 0.25f}, {0, -0.50f, -1.55f}}, kSled = {0, -0.574f, -0.597f}, kGun = {0, -0.80f, -1.497f};
+constexpr float kLowers = 75, kHatchOpens = 174, kBarrelSlides = 1.45f, kGunMouth = 2.18f, kGunUp = 0.04f, kGunDown = 0.10f;      // degrees; metres, the last from kGun to the end of the barrel while it is in
 
 // The barrels of raiders: how far they slide back into their houses, and where they end when they are out.
 struct Barrels { const char* mesh; float slides; vec3 mouth; };
@@ -58,18 +59,20 @@ Mounts mounts_of(ShipKind kind, uint8_t side, float armed, const vec3& aim, floa
     const glm::mat4 arms = turned(kArms, kSwing * between(0.22f, 0.86f, armed), {1, 0, 0});
     add("fighter_arms", 1, arms);
     const vec3 way = glm::normalize(glm::mix(vec3(0, 0, -1), aim, between(0.80f, 1.0f, armed)));
+    const vec3 looks = glm::normalize(vec3(way.x, std::min(way.y, kLaserUp), way.z));      // its rear end stays out of the engine
     for (const int s : {0, 1}) {
         const vec3 hangs = vec3(arms * glm::vec4(vec3(0, kLaser.y, kLaser.z) - kArms, 1)) + vec3(s ? kLaser.x : -kLaser.x, 0, 0);
-        add("fighter_laser", 2, glm::translate(none, hangs) * facing_to(way));
-        m.lasers[s] = hangs + kMouth * way;
+        add("fighter_laser", 2, glm::translate(none, hangs) * facing_to(looks));
+        m.lasers[s] = hangs + kMouth * looks;
     }
 
-    // In the belly: the lids, the gun comes down on its cradle, and the barrel slides out of it.
+    // In the belly: the lids fold back until they lie flat below the hull, the gun comes down on its cradle, deeper than they are, and the barrel slides out of it. So it can turn to all sides.
     for (const Lid& lid : kHatches) add(lid.mesh, 2, turned(lid.hinge, lid.way * kHatchOpens * between(0, 0.32f, armed), {0, 0, 1}));
-    const float lowers = -kLowers * between(0.20f, 0.74f, armed);
+    const float lowers = -kLowers * between(0.22f, 0.76f, armed);
     for (const vec3& hinge : kCradle) add("fighter_cradle", 1, turned(hinge, lowers, {1, 0, 0}));
-    const vec3 gun = vec3(turned(kCradle[0], lowers, {1, 0, 0}) * glm::vec4(kGun - kCradle[0], 1));
-    const vec3 points = glm::normalize(vec3(way.x, std::min(way.y, 0.05f), way.z));        // not up into the nose
+    const vec3 sled = vec3(turned(kCradle[0], lowers, {1, 0, 0}) * glm::vec4(kSled - kCradle[0], 1)), gun = sled + kGun - kSled;
+    add("fighter_sled", 1, glm::translate(none, sled));
+    const vec3 points = glm::normalize(vec3(way.x, std::clamp(way.y, -kGunDown, kGunUp), way.z));        // neither end into the hull
     const glm::mat4 stands = glm::translate(none, gun) * facing_to(points);
     const float slid = kBarrelSlides * (between(0.62f, 0.94f, armed) + over - 0.13f * kick);
     add("fighter_gun", 1, stands), add("fighter_barrel", 1, stands * glm::translate(none, vec3(0, 0, -slid)));

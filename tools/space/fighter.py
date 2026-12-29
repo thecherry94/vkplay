@@ -696,13 +696,14 @@ def fin(ship):
 
 # The gun in the belly. `src/scenes/space/mounts.cpp` knows these numbers as well.
 HATCH = dict(half=0.42, front=-3.72, rear=0.46, roof=-0.42)     # its opening, seen from below, and how deep it goes
-CRADLE = ((0.0, -0.60, 0.25), (0.0, -0.60, -1.55))              # what its two pairs of arms turn around; they are 0.85 m long
-GUN = (0.0, -0.704, -0.594)                                     # where the rear pair holds it while it lies in the bay
+CRADLE = ((0.0, -0.50, 0.25), (0.0, -0.50, -1.55))              # what its two pairs of arms turn around; they are 0.85 m long
+SLED = (0.0, -0.574, -0.597)                                    # where the rear pair holds the sled while it lies in the bay
+GUN = (0.0, -0.80, -1.497)                                      # the gun hangs on a ring in the middle of that sled, and turns there
 
 
 # book-begin: gun-bay
 def gun_bay(ship, look, fat, pockets):
-    """One gun for shells: two lids, two pairs of arms that are the same thing used twice, the gun, and a barrel that slides out of it."""
+    """One gun for shells: two lids, two pairs of arms that are the same thing used twice, a sled between them, the gun on its ring, and a barrel that slides out of it."""
     half, front, rear, roof = (HATCH[k] for k in ("half", "front", "rear", "roof"))
     long, middle = rear - front, (front + rear) / 2
     pockets.append(loft([[(a * (half - 0.02), y, z) for a, z in ((-1, front + 0.02), (1, front + 0.02), (1, rear - 0.02), (-1, rear - 0.02))] for y in (-1.7, roof)], "bay"))
@@ -722,7 +723,7 @@ def gun_bay(ship, look, fat, pockets):
         for t, part, sheet, tile in things:
             ship.add(t if side > 0 else mirrored(t), part, sheet, "centre", tile=tile, skin=Smooth(fat) if part == "armour" and side > 0 else None, moves=thing)
     # one pair of arms, modelled at the rear
-    low, high = Vector(CRADLE[0]), Vector(GUN)
+    low, high = Vector(CRADLE[0]), Vector(SLED)
     arms = "fighter_cradle"
     ship.pivots[arms] = CRADLE[0]
     for s in (-1, 1):
@@ -732,6 +733,15 @@ def gun_bay(ship, look, fat, pockets):
             ship.add(moved(tube(0.075, 0.08, 16, (0, 0, -0.04), "metal", 0.010), Matrix.Translation(q + off) @ Matrix.Rotation(math.pi / 2, 4, "Y")), "laser arms", "frame", tile=True, moves=arms)
     for q in (low, high):
         ship.add(moved(tube(0.032, 0.58, 12, (0, 0, -0.29), "metal", 0.006), Matrix.Translation(q) @ Matrix.Rotation(math.pi / 2, 4, "Y")), "laser arms", "frame", tile=True, moves=arms)
+    # the sled: two rails from one pair of arms to the other, and the ring
+    sled = "fighter_sled"
+    ship.pivots[sled] = SLED
+    (_, sy, sz), gz = SLED, GUN[2]
+    for s in (-1, 1):
+        ship.add(box((s * 0.20, sy, (sz + sz - 1.80) / 2), (0.055, 0.07, 1.96), "steel", 0.012), "laser arms", "frame", tile=True, moves=sled)
+    for z in (gz - 0.45, gz + 0.45):
+        ship.add(box((0, sy, z), (0.40, 0.055, 0.09), "dark", 0.01), "laser arms", "frame", tile=True, moves=sled)
+    ship.add(moved(tube(0.185, 0.055, 28, (0, 0, -0.0275), "metal", 0.010), Matrix.Translation((0, sy, gz)) @ Matrix.Rotation(math.pi / 2, 4, "X")), "laser arms", "frame", tile=True, limit=40, moves=sled)
     # the gun: a long case, a drum for its shells, what lets the gas out
     gun = "fighter_gun"
     ship.pivots[gun] = GUN
@@ -751,7 +761,8 @@ def gun_bay(ship, look, fat, pockets):
     ship.add(moved(tube(0.155, 0.30, 24, (0, 0, -0.15), "dark", 0.02), Matrix.Translation((0, y - 0.055, -0.55)) @ Matrix.Rotation(math.pi / 2, 4, "Y")), "gun drum", "frame", tile=True, limit=40, moves=gun)
     for s in (-1, 1):
         ship.add(moved(tube(0.10, 0.02, 18, (0, 0, 0), "metal", 0.005), Matrix.Translation((s * 0.16 - 0.01, y - 0.055, -0.55)) @ Matrix.Rotation(math.pi / 2, 4, "Y")), "gun drum", "frame", tile=True, moves=gun)
-        ship.add(pipe([(s * 0.12, y + 0.16, -0.7), (s * 0.12, y + 0.20, -0.9), (s * 0.12, y + 0.20, -2.2), (s * 0.10, y + 0.14, -2.4)], 0.018, "copper", 8, 0.06), "gun drum", "frame", tile=True, moves=gun)
+        ship.add(pipe([(s * 0.17, y + 0.06, -0.7), (s * 0.205, y + 0.10, -0.9), (s * 0.205, y + 0.10, -2.2), (s * 0.15, y + 0.06, -2.4)], 0.018, "copper", 8, 0.06), "gun drum", "frame", tile=True, moves=gun)
+    ship.add(moved(tube(0.15, 0.05, 28, (0, 0, -0.025), "steel", 0.010), Matrix.Translation((0, y + 0.195, gz)) @ Matrix.Rotation(math.pi / 2, 4, "X")), "gun drum", "frame", tile=True, limit=40, moves=gun)
     # the barrel, as it lies in the case
     barrel = "fighter_barrel"
     ship.pivots[barrel] = GUN

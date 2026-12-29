@@ -10,11 +10,11 @@ import struct
 import sys
 
 # What the game fixes. engine: the place and the radius of its end; muzzle: where shots begin, on the mesh that ends there.
-SHIPS = {"fighter": {"triangles": 130000, "primitives": 5, "bytes": 13e6, "low": (-7.21, -1.7, -9.5), "high": (7.21, 3.2, 8.61), "long": (17.8, 18.2), "engine": ((2.3, -0.1, 8.6), 0.75), "muzzle": (0, 0, -3.08)},
+SHIPS = {"fighter": {"triangles": 130000, "primitives": 5, "bytes": 13e6, "low": (-7.21, -1.7, -9.5), "high": (7.21, 3.2, 8.61), "long": (17.8, 18.2), "engine": ((2.3, -0.1, 8.6), 0.75), "muzzle": (0, 0, -2.18)},
          "skua": {"triangles": 120000, "primitives": 5, "bytes": 12e6, "low": (-6.9, -2.2, -9.5), "high": (6.9, 2.2, 8.61), "long": (17.8, 18.2), "engine": ((2.3, -0.1, 8.6), 0.75), "muzzle": (1.4, -0.45, -6.6)},
          "marabou": {"triangles": 120000, "primitives": 5, "bytes": 12.5e6, "low": (-11.2, -4.45, -17.5), "high": (11.2, 4.9, 17.41), "long": (34.7, 35.1), "engine": ((7.4, -1.1, 16.6), 1.5), "muzzle": (3.2, -1.6, -15.0)}}
 # What moves on them: meshes of their own, each around a point (tools/space/yard.py), and what is closest to that point. src/scenes/space/mounts.cpp asks for them by these names.
-MOVES = {"fighter": {"fighter_gun": (0, -0.704, -0.594), "fighter_barrel": (0, -0.704, -0.594), "fighter_cradle": (0, -0.60, 0.25), "fighter_hatch_right": (0.42, -1.119, -1.63), "fighter_hatch_left": (-0.42, -1.119, -1.63), "fighter_lid_right_outer": (2.90, 0.735, 0.42), "fighter_lid_right_inner": (1.70, 0.738, 0.42), "fighter_lid_left_outer": (-2.90, 0.735, 0.42), "fighter_lid_left_inner": (-1.70, 0.738, 0.42),
+MOVES = {"fighter": {"fighter_gun": (0, -0.80, -1.497), "fighter_barrel": (0, -0.80, -1.497), "fighter_cradle": (0, -0.50, 0.25), "fighter_sled": (0, -0.574, -0.597), "fighter_hatch_right": (0.42, -1.119, -1.63), "fighter_hatch_left": (-0.42, -1.119, -1.63), "fighter_lid_right_outer": (2.90, 0.735, 0.42), "fighter_lid_right_inner": (1.70, 0.738, 0.42), "fighter_lid_left_outer": (-2.90, 0.735, 0.42), "fighter_lid_left_inner": (-1.70, 0.738, 0.42),
                      "fighter_arms": (0, 0.16, 1.40), "fighter_laser": (2.3, 0.34, 0.264)}, "skua": {"skua_gun": None}, "marabou": {"marabou_gun": None}}
 KIND = {5120: ("b", 1), 5121: ("B", 1), 5122: ("h", 2), 5123: ("H", 2), 5125: ("I", 4), 5126: ("f", 4)}
 WIDE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
