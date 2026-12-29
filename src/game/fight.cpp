@@ -308,6 +308,7 @@ void fight_step(Fight& fight, const ShipInput& player, std::vector<Event>& event
         if (pilot.ship == fight.player) commands[0].input = input;
         else commands.push_back({pilot.ship, input});
     }
+    commands[0].input.armed &= !fight.weapons_in;
     fight.said = commands[0].input;
     const size_t ships = fight.world.ships.size();
     world_step(fight.world, fight.grid, fight.tuning, commands, events);
@@ -323,7 +324,7 @@ void fight_step(Fight& fight, const ShipInput& player, std::vector<Event>& event
 }
 
 // ---- Recordings -------------------------------------------------------------------------------
-// A line of text, the numbers of the game as in tuning.txt, and then for each step one byte: six triggers, and whether turning, thrust and aim
+// A line of text, the numbers of the game as in tuning.txt, and then for each step one byte: six triggers, whether the weapons shall be out, and whether turning, thrust and aim
 // differ from the step before. If so, all nine of their numbers follow, 32 bits each, the lowest byte first.
 
 namespace {
@@ -340,7 +341,7 @@ bool fight_record(std::ostream& out, const Recording& r)
     std::ostringstream head;
     head.imbue(std::locale::classic());
     head.precision(17);
-    head << "vkplay-fight 1 " << r.seed << ' ' << r.middle.x << ' ' << r.middle.y << ' ' << r.middle.z << ' ' << r.inputs.size() << ' ' << numbers.size() << '\n';
+    head << "vkplay-fight 2 " << r.seed << ' ' << r.middle.x << ' ' << r.middle.y << ' ' << r.middle.z << ' ' << r.inputs.size() << ' ' << numbers.size() << '\n';
     out << head.str() << numbers;
     ShipInput last;
     for (ShipInput in : r.inputs) {
@@ -348,7 +349,7 @@ bool fight_record(std::ostream& out, const Recording& r)
         bool moved = false;                                  // by bits: a NaN differs from itself, and has to come back all the same
         for (int which = 0; which < 3; ++which)
             for (int k = 0; k < 3; ++k) moved |= bits(in, which, k) != bits(last, which, k);
-        const int buttons = in.boost | in.assist_off << 1 | in.laser << 2 | in.gun << 3 | in.missile << 4 | in.flare << 5 | moved << 6;
+        const int buttons = in.boost | in.assist_off << 1 | in.laser << 2 | in.gun << 3 | in.missile << 4 | in.flare << 5 | moved << 6 | in.armed << 7;
         out.put(static_cast<char>(buttons));
         for (int which = 0; moved && which < 3; ++which)
             for (int k = 0; k < 3; ++k)
@@ -371,7 +372,7 @@ bool fight_replay(std::istream& in, Recording& recording)
     uint64_t steps = 0, letters = 0;
     int version = 0;
     head >> word >> version >> r.seed >> r.middle.x >> r.middle.y >> r.middle.z >> steps >> letters;
-    if (!head || word != "vkplay-fight" || version != 1 || steps > kLongest || letters > 100000) return false;
+    if (!head || word != "vkplay-fight" || version != 2 || steps > kLongest || letters > 100000) return false;
     for (int k = 0; k < 3; ++k)
         if (!(std::abs(r.middle[k]) <= 1e13)) return false;
     std::string numbers(static_cast<size_t>(letters), ' ');
@@ -381,8 +382,8 @@ bool fight_replay(std::istream& in, Recording& recording)
     ShipInput now;
     for (uint64_t i = 0; i < steps; ++i) {
         const int buttons = in.get();
-        if (!in || buttons > 127) return false;
-        now.boost = buttons & 1, now.assist_off = buttons & 2, now.laser = buttons & 4, now.gun = buttons & 8, now.missile = buttons & 16, now.flare = buttons & 32;
+        if (!in) return false;
+        now.boost = buttons & 1, now.assist_off = buttons & 2, now.laser = buttons & 4, now.gun = buttons & 8, now.missile = buttons & 16, now.flare = buttons & 32, now.armed = buttons & 128;
         for (int which = 0; (buttons & 64) && which < 3; ++which)
             for (int k = 0; k < 3; ++k) {
                 uint32_t bits = 0;

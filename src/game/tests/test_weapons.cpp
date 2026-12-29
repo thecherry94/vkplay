@@ -26,7 +26,7 @@ struct Range {
     uint32_t add(ShipKind kind, uint8_t side, glm::dvec3 place, glm::dvec3 speed = {}, bool looks_back = false)
     {
         Ship& s = world_add(world, g_tuning, kind, side, place, looks_back ? glm::angleAxis(glm::radians(180.0), glm::dvec3(0, 1, 0)) : glm::dquat(1, 0, 0, 0));
-        s.speed = speed;
+        s.speed = speed, s.armed = 1;
         s.throttle = std::clamp(static_cast<float>(glm::dot(speed, nose_of(s)) / static_cast<double>(numbers(kind).speed)), 0.0f, 1.0f);
         return s.id;
     }
@@ -61,10 +61,51 @@ auto shooter(uint32_t target, bool laser, bool gun, bool missile = false)
         ShipInput in;
         if (const Ship* t = world_find(w, target)) {
             in.aim = aim_at(me, gun ? lead_place(me, *t, g_tuning.gun.speed) : t->place);
-            in.laser = laser, in.gun = gun, in.missile = missile;
+            in.laser = laser, in.gun = gun, in.missile = missile, in.armed = true;
         }
         return in;
     };
+}
+
+// Out of the hull and into it: how long that takes, what shoots meanwhile, and that one may think better of it.
+void mounts()
+{
+    const auto fires = [](const Range& r, uint32_t id) { return r.count(Event::What::Laser, id) + r.count(Event::What::GunShot, id) + r.count(Event::What::MissileAway, id); };
+    Range r;
+    const uint32_t me = r.add(ShipKind::Fighter, 0, {}), you = r.add(ShipKind::Heavy, 1, {0, 0, -900});
+    world_find(r.world, me)->armed = 0;
+    bool out = false, flare = false;
+    r.hands[me] = [&](const World& w, const Ship& s) {
+        ShipInput in = shooter(you, true, true, true)(w, s);
+        in.armed = out, in.flare = flare;
+        return in;
+    };
+    r.run(5);
+    CHECK(fires(r, me) == 0 && r.ship(me)->lock == 0 && r.ship(me)->heat == 0 && r.count(Event::What::WeaponsMove, me) == 0, "with its weapons in the hull it shoots, or looks for a target");
+    flare = true, r.step(), flare = false;
+    CHECK(r.count(Event::What::FlareOut, me) == 1, "flares are no weapons");
+
+    out = true;
+    const double took = r.until(5, [&] { return fires(r, me) > 0; });
+    CHECK(std::abs(took - static_cast<double>(g_tuning.mount.out)) < 0.02, "the first shot after %.2f s", took);
+    CHECK(r.count(Event::What::WeaponsMove, me) == 1 && r.count(Event::What::WeaponsLock, me) == 1 && r.ship(me)->armed == 1, "told once: they move, they lock");
+    CHECK(r.until(20, [&] { return r.count(Event::What::MissileAway, me) > 0; }) >= 0, "a missile finds its target then");
+
+    out = false;
+    r.step();
+    r.events.clear();
+    r.run(0.5 * static_cast<double>(g_tuning.mount.in));
+    CHECK(fires(r, me) == 0 && r.ship(me)->armed > 0.3f && r.ship(me)->armed < 0.7f, "on the way in nothing fires: %.2f", static_cast<double>(r.ship(me)->armed));
+    out = true;
+    const double back = r.until(5, [&] { return fires(r, me) > 0; });
+    CHECK(back > 0.3 * static_cast<double>(g_tuning.mount.out) && back < 0.7 * static_cast<double>(g_tuning.mount.out), "half of the way back is half of the time: %.2f s", back);
+
+    // Those who stand have nothing to put away, and nobody else begins with his weapons out.
+    World w;
+    for (int k = 0; k < kShipKinds; ++k) {
+        const Ship& s = world_add(w, g_tuning, static_cast<ShipKind>(k), 1, {});
+        CHECK(s.armed == (flies(s.kind) ? 0.0f : 1.0f), "kind %d begins with %.1f", k, static_cast<double>(s.armed));
+    }
 }
 
 void laser()
@@ -143,7 +184,7 @@ void gun()
             bool fired = false;
             r.hands[me] = [&](const World& w, const Ship& s) {
                 ShipInput in = shooter(you, false, true)(w, s);
-                in.gun = !fired;
+                in.gun = !fired, in.armed = true;
                 fired = true;
                 return in;
             };
@@ -157,7 +198,7 @@ void gun()
     // A shot carries the speed of its ship.
     Range r;
     const uint32_t me = r.add(ShipKind::Fighter, 0, {}, {50, 0, -180});
-    r.hands[me] = [](const World&, const Ship&) { ShipInput in; in.gun = in.assist_off = true; return in; };
+    r.hands[me] = [](const World&, const Ship&) { ShipInput in; in.gun = in.assist_off = in.armed = true; return in; };
     r.step();
     CHECK(r.world.shots.size() == 1 && glm::length(r.world.shots[0].speed - glm::dvec3(50, 0, -1080)) < 1e-3, "its speed");
     r.run(1);
@@ -440,6 +481,7 @@ void burnt_out()
 
 int main()
 {
+    mounts();
     laser();
     heat();
     gun();

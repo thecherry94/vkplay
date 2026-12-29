@@ -2,6 +2,7 @@
 
 #include "game/sim/flight.h"
 #include "game/sim/ways.h"
+#include "game/sim/weapons.h"
 
 #include <algorithm>
 #include <cmath>
@@ -218,19 +219,23 @@ size_t next_goal(const Journey& j, bool again)
     return at == all.end() || at + 1 == all.end() ? all[0].second : (at + 1)->second;
 }
 
+bool weapons_held(const Journey& j) { return j.drive.state != Drive::State::Off || j.ride.track || j.carried.tube >= 0 || holds_ship(j.docking.state); }
+
 namespace {
 
 // Nothing else happens so fast. The wingman hangs on; shots stay behind.
-void goes_along(Journey& j, Ship& me, const glm::dvec3& moved)        // moved: in this step
+void goes_along(Journey& j, Ship& me, const glm::dvec3& moved, std::vector<Event>& events)        // moved: in this step
 {
     World& world = j.fight.world;
     me.boosts = false, me.heat = 0;
+    mounts_step(me, false, j.fight.tuning, events);
     mend(me, kMendsUnderWay, kMendsUpTo);
     if (Ship* wing = world_find(world, j.wingman)) {
         const glm::dvec3 beside = me.place + me.facing * kBeside;
         // It closes up within a second or two, and then sways a little.
         wing->place = glm::distance(wing->place, beside) > 3000 ? beside : glm::mix(wing->place + moved, beside, 0.02);
         wing->facing = glm::normalize(glm::slerp(wing->facing, me.facing, 0.04)), wing->speed = me.speed, wing->rest = {}, wing->throttle = 1;
+        mounts_step(*wing, false, j.fight.tuning, events);
         mend(*wing, kMendsUnderWay, kMendsUpTo);
     }
     world.shots.clear(), world.missiles.clear(), world.flares.clear(), world.wrecks.clear();
@@ -244,7 +249,7 @@ void ride_goes_on(Journey& j, const ShipInput& input, bool pressed, std::vector<
     Ship& me = *world_find(j.fight.world, j.fight.player);
     const glm::dvec3 before = me.place;
     const bool on = ride_step(j.ride, me, input);
-    goes_along(j, me, me.place - before);
+    goes_along(j, me, me.place - before, events);
     const bool broken = j.ride.since >= j.ride.breaks_at;
     if (on && !broken && !pressed) return;
     const glm::dvec3 ahead = j.ride.track->ahead;
@@ -270,7 +275,7 @@ void carried_goes_on(Journey& j, const ShipInput& input, bool pressed, std::vect
     ShipInput hand = input;
     if (pressed) hand.thrust.z = -1;            // the key of the drive lets go of the highway as well
     const bool on = tube_step(j.carried, j.traffic.life->highway, j.system.places[j.traffic.place].place, me, hand);
-    goes_along(j, me, me.place - before);
+    goes_along(j, me, me.place - before, events);
     if (!on) j.said = AmbushSays::TubeLeft;
 }
 
@@ -284,6 +289,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     j.said = AmbushSays::Nothing;
     if (!me) return traffic_step(j), fight_step(j.fight, player, events), DriveSays::Nothing;
     const ShipInput input = input_cleaned(player);
+    j.fight.weapons_in = weapons_held(j);
     if (j.ride.track) return ride_goes_on(j, input, pressed, events), DriveSays::Nothing;
     if (j.carried.tube >= 0 && j.traffic.life && j.here == j.traffic.place) return carried_goes_on(j, input, pressed, events), DriveSays::Nothing;
     // While a station holds the ship no hand moves it.
@@ -319,7 +325,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
 
     if (flies) {
         traffic_rests(j), me = world_find(world, j.fight.player);
-        goes_along(j, *me, me->speed * kStep);
+        goes_along(j, *me, me->speed * kStep, events);
         if (j.said == AmbushSays::Nothing) j.said = ambush_in_flight(j, events);
         return says;
     }

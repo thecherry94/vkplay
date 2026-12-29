@@ -55,6 +55,10 @@ struct GunNumbers {
     float width = 0;
     bool operator==(const GunNumbers&) const = default;
 };
+struct MountNumbers {            // on which weapons come out of the hull
+    float out = 0, in = 0;       // seconds of the whole way
+    bool operator==(const MountNumbers&) const = default;
+};
 struct MissileNumbers {
     float points = 0, on_shield = 0, on_hull = 0;
     float lock = 0;              // seconds of aim that it needs
@@ -108,6 +112,7 @@ struct Tuning {
     float shield_after = 0;             // seconds without a hit until a shield comes back
     LaserNumbers laser;
     GunNumbers gun;
+    MountNumbers mount;
     MissileNumbers missile;
     FlareNumbers flare;
     PilotNumbers pilot;

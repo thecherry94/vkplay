@@ -40,6 +40,7 @@ struct Fight {
     double next_wave = 0;                // seconds until it comes, while no enemy is left
     double outside = 0;                  // seconds that the player has been too far away: a warning while it is above 0
     uint64_t chance = 1;
+    bool weapons_in = false;             // the player's stay in the hull, whatever his hand says: see weapons_held in journey.h
     ShipInput said;                      // what the player's ship was told in the last step
     uint32_t prey = 0;                   // somebody who only has his own business, and whom the enemies are after all the same
     bool peace = false;                  // no waves, no end, and nobody is too far away

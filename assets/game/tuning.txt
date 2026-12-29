@@ -319,6 +319,10 @@ gun.left 2                   # seconds that a shot flies
 gun.every 0.125
 gun.width 2.5            # the same for shots; with 1.5 a hand hits a third less often than when shields were balls
 
+# Weapons come out of the hull before they shoot, and go in again.
+mount.out 1.1                # seconds
+mount.in 0.9
+
 missile.points 90
 missile.on_shield 0.8
 missile.on_hull 1

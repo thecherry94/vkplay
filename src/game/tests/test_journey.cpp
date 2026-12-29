@@ -45,6 +45,32 @@ void there_and_back()
     CHECK(changes >= 4 && changes <= 5, "each place comes and goes once");
 }
 
+// His weapons stay in the hull while something else moves the ship, also if his hand holds on to the wish.
+void weapons_in()
+{
+    Journey j = journey_begin(3, g_system, g_tuning, false);
+    j.caught = 0;
+    std::vector<Event> events;
+    ShipInput in;
+    in.armed = true;
+    const auto armed = [&](uint32_t id) { return world_find(j.fight.world, id)->armed; };
+    for (int i = 0; i < 240; ++i) (void)journey_step(j, in, false, events);
+    CHECK(armed(j.fight.player) == 1 && armed(j.wingman) == 0 && !weapons_held(j), "in peace the wingman keeps his in the hull");
+    j.drive.goal = 1;
+    Ship& me = *world_find(j.fight.world, j.fight.player);
+    me.place = g_system.places[0].place + glm::normalize(g_system.places[1].place - g_system.places[0].place) * 9000.0;
+    me.facing = glm::quatLookAt(glm::normalize(g_system.places[1].place - me.place), glm::dvec3(0, 1, 0));
+    events.clear();
+    CHECK(journey_step(j, in, true, events) == DriveSays::Loads && weapons_held(j), "the drive loads");
+    for (int i = 0; i < static_cast<int>(1.2f * g_tuning.mount.in / static_cast<float>(kStep)); ++i) (void)journey_step(j, in, false, events);
+    CHECK(armed(j.fight.player) == 0 && j.drive.state == Drive::State::Loads, "they go in while it does");
+    for (int i = 0; i < 120 * 8; ++i) (void)journey_step(j, in, false, events);
+    CHECK(j.drive.state == Drive::State::On && armed(j.fight.player) == 0 && weapons_held(j), "and stay there");
+    int told = 0;
+    for (const Event& e : events) told += e.what == Event::What::WeaponsLock && e.ship == j.fight.player;
+    CHECK(told == 1, "told %d times", told);
+}
+
 void repairs()
 {
     Journey j = journey_begin(3, g_system, g_tuning, false);
@@ -77,6 +103,7 @@ int main()
     if (const std::string problem = tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", g_tuning); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     there_and_back();
+    weapons_in();
     repairs();
     things();
     return all_checked("journey");

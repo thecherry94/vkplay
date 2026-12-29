@@ -23,6 +23,7 @@ struct ShipInput {                      // what a hand on the controls says; nev
     glm::vec3 thrust = {};              // -1..1: right, up, ahead
     glm::vec3 aim = {0, 0, -1};         // where weapons point, seen from the ship; at most kAimCone from the nose
     bool boost = false, assist_off = false, laser = false, gun = false, missile = false, flare = false;
+    bool armed = false;                 // he wants his weapons out. They come out of the hull, lock, and only then do triggers do anything; flares always work
     bool operator==(const ShipInput&) const = default;
 };
 // book-end: input
@@ -45,6 +46,7 @@ struct Ship {
     glm::vec3 spin = {};                // rad/s, in its own frame
     float throttle = 0;                 // 0..1: the speed ahead that the assist keeps
     float shield = 1, hull = 1, heat = 0; // shares
+    float armed = 0;                    // 0: its weapons are in the hull; 1: out and locked. What cannot fly has nothing to put away: 1
     bool overheated = false;            // the laser rests until half of the heat is gone
     bool boosts = false;                // for the picture and the sound
     glm::vec3 aim = {0, 0, -1};         // where its weapons point, in its own frame
@@ -97,7 +99,8 @@ struct Wreck {                          // a piece of a ship that is gone
 struct Event {
     enum class What : uint8_t {
         Laser, GunShot, MissileAway, HitShield, HitHull, HitRock, ShieldDown, ShieldBack, Explosion, ShipGone, FlareOut,
-        Arrival                         // `ship` has just come, at `at`: a flash that nobody can miss
+        Arrival,                        // `ship` has just come, at `at`: a flash that nobody can miss
+        WeaponsMove, WeaponsLock        // out of the hull (strength 1) or into it (0): they begin to, they have
     } what = What::Laser;
     uint32_t ship = 0, other = 0;       // whose it is; whom it met (0: nobody). HitShield, HitHull, ShieldDown: who has been hit; who did it
     glm::dvec3 from = {}, at = {};      // HitShield, HitHull and ShieldDown by a weapon: `from` is the same place as `at`, in the ship's own frame as it stands

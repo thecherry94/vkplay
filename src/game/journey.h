@@ -73,4 +73,6 @@ AmbushSays signs_step(Journey& journey, std::vector<Event>& events);
 AmbushSays nest_step(Journey& journey, std::vector<Event>& events);            // nest.cpp
 // The goal somebody means who presses the key: the place or signal closest to his nose; if that is his goal already, the one after it. again: he has just pressed it, and wants the next one.
 size_t next_goal(const Journey& journey, bool again);
+// Something else moves the ship, or will in a moment: its weapons go in and stay there.
+bool weapons_held(const Journey& journey);
 DriveSays journey_step(Journey& journey, const ShipInput& player, bool pressed, std::vector<Event>& events);

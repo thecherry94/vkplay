@@ -57,6 +57,8 @@ constexpr Other kOthers[] = {
     {"gun.left", [](Tuning& t) -> float& { return t.gun.left; }, 0.1f, 30},
     {"gun.every", [](Tuning& t) -> float& { return t.gun.every; }, 0.01f, 10},
     {"gun.width", [](Tuning& t) -> float& { return t.gun.width; }, 0, 50},
+    {"mount.out", [](Tuning& t) -> float& { return t.mount.out; }, 0.05f, 20},
+    {"mount.in", [](Tuning& t) -> float& { return t.mount.in; }, 0.05f, 20},
     {"missile.points", [](Tuning& t) -> float& { return t.missile.points; }, 0, 100000},
     {"missile.on_shield", [](Tuning& t) -> float& { return t.missile.on_shield; }, 0, 100},
     {"missile.on_hull", [](Tuning& t) -> float& { return t.missile.on_hull; }, 0, 100},

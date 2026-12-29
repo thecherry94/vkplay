@@ -133,11 +133,11 @@ void again()
     Recording odd;
     odd.seed = ~0ull, odd.tuning = g_tuning, odd.middle = {1e12, -0.1, 1.0 / 3};
     ShipInput in;
-    in.turn.x = std::numeric_limits<float>::quiet_NaN(), in.thrust.y = std::numeric_limits<float>::infinity(), in.flare = true;
+    in.turn.x = std::numeric_limits<float>::quiet_NaN(), in.thrust.y = std::numeric_limits<float>::infinity(), in.flare = in.armed = true;
     odd.inputs = {{}, in, in, {}};
     std::stringstream one, two;
     fight_record(one, odd);
-    CHECK(fight_replay(one, read) && read.inputs.size() == 4 && std::isnan(read.inputs[2].turn.x) && read.inputs[1].flare && read.inputs[3] == ShipInput{} && read.middle == odd.middle, "nonsense comes back");
+    CHECK(fight_replay(one, read) && read.inputs.size() == 4 && std::isnan(read.inputs[2].turn.x) && read.inputs[1].flare && read.inputs[1].armed && !read.inputs[0].armed && read.inputs[1].armed && !read.inputs[0].armed && read.inputs[3] == ShipInput{} && read.middle == odd.middle, "nonsense comes back");
     fight_record(two, read);
     CHECK(one.str() == two.str(), "the same bytes");
 
@@ -148,7 +148,7 @@ void again()
         Recording before = recording;
         CHECK(!fight_replay(part, before) && before.seed == 7 && before.inputs.size() == recording.inputs.size(), "cut after %zu bytes", cut);
     }
-    for (const char* text : {"", "\n", "vkplay-fight 2 1 0 0 0 0 0\n", "vkplay-fight 1 1 0 0 0 99999999999 0\n", "vkplay-fight 1 1 nan 0 0 0 0\n", "vkplay-fight 1 1 0 0 0 1 99999999999\n", "another-thing 1 1 0 0 0 0 0\n"}) {
+    for (const char* text : {"", "\n", "vkplay-fight 9 1 0 0 0 0 0\n", "vkplay-fight 2 1 0 0 0 99999999999 0\n", "vkplay-fight 2 1 nan 0 0 0 0\n", "vkplay-fight 2 1 0 0 0 1 99999999999\n", "another-thing 1 1 0 0 0 0 0\n"}) {
         std::stringstream part(text);
         CHECK(!fight_replay(part, read), "'%s'", text);
     }

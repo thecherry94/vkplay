@@ -66,10 +66,10 @@ Shot1 lasers(ShipKind kind, float shield, const glm::dvec3& from, const glm::dve
     const glm::dvec3 at = target.place;
     Ship& me = world_add(world, g_tuning, ShipKind::Fighter, 0, at + from, glm::quatLookAt(glm::normalize(to - from), std::abs(glm::normalize(to - from).y) < 0.9 ? glm::dvec3(0, 1, 0) : glm::dvec3(0, 0, 1)));
     ShipInput fire;
-    fire.laser = true;
+    fire.laser = fire.armed = true;
     const std::vector<ShipInput> inputs = {{}, fire};
     Shot1 out;
-    (void)me;
+    me.armed = 1;
     weapons_step(world, {}, inputs, {}, g_tuning, out.events);
     const Ship* now = world_find(world, id);
     out.shield = shield - now->shield, out.hull = 1 - now->hull;

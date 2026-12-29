@@ -38,6 +38,7 @@ Ship& world_add(World& world, const Tuning& tuning, ShipKind kind, uint8_t side,
     ship.side = side;
     ship.place = place;
     ship.facing = facing;
+    ship.armed = flies(kind) ? 0.0f : 1.0f;
     ship.missiles = static_cast<uint32_t>(tuning.ships[static_cast<size_t>(kind)].missiles);
     ship.flares = static_cast<uint32_t>(tuning.ships[static_cast<size_t>(kind)].flares);
     return world.ships.emplace_back(ship);

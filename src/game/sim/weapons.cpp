@@ -220,7 +220,7 @@ void laser_fires(World& world, Ship& ship, bool pressed, const RockGrid& rocks, 
 
 void missile_looks(const World& world, Ship& ship, const RockGrid& rocks, const Tuning& tuning)
 {
-    const uint32_t whom = ship.missiles > 0 ? aimed_at(world, ship) : 0;
+    const uint32_t whom = ship.missiles > 0 && ship.armed >= 1 ? aimed_at(world, ship) : 0;
     const Ship* target = world_find(world, whom);
     bool sees = false;
     if (target) {
@@ -242,9 +242,11 @@ void triggers(World& world, const std::span<const ShipInput> inputs, const RockG
         ship.aim = input.aim;
         const glm::dvec3 aim = aim_of(ship), muzzle = ship.place + aim * (0.5 * static_cast<double>(n.length));
         for (float* wait : {&ship.gun_wait, &ship.missile_wait, &ship.flare_wait}) *wait = std::max(0.0f, *wait - kDt);
+        mounts_step(ship, input.armed, tuning, events);
+        const bool locked = ship.armed >= 1;
 
-        laser_fires(world, ship, input.laser, rocks, tuning, events);
-        if (input.gun && ship.gun_wait <= 0) {
+        laser_fires(world, ship, input.laser && locked, rocks, tuning, events);
+        if (input.gun && locked && ship.gun_wait <= 0) {
             ship.gun_wait = tuning.gun.every;
             world.shots.push_back({ship.id, ship.side, muzzle, ship.speed + aim * static_cast<double>(tuning.gun.speed), n.gun, tuning.gun.left});
             tell(events, Event::What::GunShot, ship.id, 0, muzzle, muzzle, aim);
@@ -318,6 +320,18 @@ uint32_t aimed_at(const World& world, const Ship& ship)
     }
     return whom;
 }
+
+// book-begin: mounts
+void mounts_step(Ship& ship, bool out, const Tuning& tuning, std::vector<Event>& events)
+{
+    if (!flies(ship.kind)) return;
+    const float before = ship.armed, goal = out ? 1.0f : 0.0f;
+    if (before == goal) return;
+    ship.armed = out ? std::min(1.0f, before + kDt / tuning.mount.out) : std::max(0.0f, before - kDt / tuning.mount.in);
+    if (before == 1 - goal) tell(events, Event::What::WeaponsMove, ship.id, 0, ship.place, ship.place, {}, goal);
+    if (ship.armed == goal) tell(events, Event::What::WeaponsLock, ship.id, 0, ship.place, ship.place, {}, goal);
+}
+// book-end: mounts
 
 void weapons_step(World& world, std::span<const Before> before, std::span<const ShipInput> inputs, const RockGrid& rocks, const Tuning& tuning, std::vector<Event>& events)
 {

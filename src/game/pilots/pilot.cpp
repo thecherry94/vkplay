@@ -10,6 +10,8 @@
 
 namespace {
 
+constexpr double kDrawsWithin = 2000;         // metres to an enemy: his weapons are out before he is there
+
 using glm::dvec3;
 
 double seconds(const World& world) { return static_cast<double>(world.step) * kStep; }
@@ -163,6 +165,13 @@ ShipInput pilot_fly(Pilot& p, const World& world, const RockGrid& rocks, const T
     p.wobble += (p.wobble_to - p.wobble) * (kStep / 0.25);
     const double late = static_cast<double>(numbers.late) * clumsy + 0.05;
     if (target) p.seen_speed += (target->speed - p.seen_speed) * (1 - std::exp(-kStep / late));
+
+    // ---- His weapons are out as long as somebody he may shoot at is close.
+    in.armed = std::ranges::any_of(world.ships, [&](const Ship& s) {
+        const bool enemy = s.side != me.side && (!on_rails(s.kind) || s.id == p.whom);
+        const dvec3 off = s.place - me.place;
+        return enemy && glm::dot(off, off) < kDrawsWithin * kDrawsWithin;
+    });
 
     // ---- What is he up to?
     const Danger danger = danger_of(world, me);

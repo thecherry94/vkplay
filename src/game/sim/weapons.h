@@ -10,6 +10,9 @@
 // Everything that flies goes on by a step, then all triggers. Ships have moved already; `before` says from where.
 void weapons_step(World& world, std::span<const Before> before, std::span<const ShipInput> inputs, const RockGrid& rocks, const Tuning& tuning, std::vector<Event>& events);
 
+// Its weapons come out or go in, by a step. weapons_step does so for everybody; whoever moves a ship by other means does it himself.
+void mounts_step(Ship& ship, bool out, const Tuning& tuning, std::vector<Event>& events);
+
 // Takes away the ships that have no hull left, and with them every mention of them. Pieces of them fly on.
 void lost_step(World& world, const Tuning& tuning, std::vector<Event>& events);
 
