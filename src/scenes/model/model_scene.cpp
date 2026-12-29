@@ -417,7 +417,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     }
     const uint32_t places = (old_ ? 1u : 0u) | (lake_ ? 2u : 0u) | (std::ranges::any_of(data.materials, &MaterialData::stone) ? 4u : 0u) | (settings_.space ? 8u : 0u);        // kinds_of_place in model.slang
     return sky_motion_create(gpu, sky_motion_, moves()) && raster_create(gpu, table_.layout, moves(), bends(), places, raster_) && gbuffer_rays_create(gpu, table_.layout, moves(), places, gbuffer_rays_) &&
-           world_rays_create(gpu, table_.layout, data.materials, world_rays_) &&
+           world_rays_create(gpu, table_.layout, data.materials, data.room.materials, world_rays_) &&
            (!travels() || moving_shadows_create(gpu, shadows_));
 }
 

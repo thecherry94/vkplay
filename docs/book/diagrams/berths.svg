@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 226">
+<text class="small strong" x="0" y="12">one room of 800</text>
+<text class="small quiet" x="0" y="38">A and B</text>
+<rect class="line thin" x="92" y="22" width="346" height="24"/>
+<rect class="wash view" x="92" y="22" width="151.4" height="24"/>
+<rect class="line thin view" x="92" y="22" width="151.4" height="24"/>
+<text class="small strong middle view" x="167.7" y="38">A  350</text>
+<rect class="wash light" x="243.4" y="22" width="168.7" height="24"/>
+<rect class="line thin light" x="243.4" y="22" width="168.7" height="24"/>
+<text class="small strong middle light" x="327.7" y="38">B  390</text>
+<text class="small quiet" x="0" y="68">A has gone</text>
+<rect class="line thin" x="92" y="52" width="346" height="24"/>
+<rect class="wash light" x="243.4" y="52" width="168.7" height="24"/>
+<rect class="line thin light" x="243.4" y="52" width="168.7" height="24"/>
+<text class="small strong middle light" x="327.7" y="68">B  390</text>
+<text class="small middle" x="167.7" y="68">350 free</text>
+<text class="small end" x="434" y="68">60</text>
+<text class="small" x="92" y="94">410 are free, and C with 400 does not fit</text>
+<text class="small strong" x="0" y="130">two berths of 400</text>
+<text class="small quiet" x="0" y="156">A and B</text>
+<rect class="line thin" x="92" y="140" width="346" height="24"/>
+<rect class="wash view" x="92" y="140" width="151.4" height="24"/>
+<rect class="line thin view" x="92" y="140" width="151.4" height="24"/>
+<text class="small strong middle view" x="167.7" y="156">A  350</text>
+<rect class="wash light" x="265" y="140" width="168.7" height="24"/>
+<rect class="line thin light" x="265" y="140" width="168.7" height="24"/>
+<text class="small strong middle light" x="349.3" y="156">B  390</text>
+<text class="small quiet" x="0" y="186">C for A</text>
+<rect class="line thin" x="92" y="170" width="346" height="24"/>
+<rect class="wash normal" x="92" y="170" width="173" height="24"/>
+<rect class="line thin normal" x="92" y="170" width="173" height="24"/>
+<text class="small strong middle normal" x="178.5" y="186">C  400</text>
+<rect class="wash light" x="265" y="170" width="168.7" height="24"/>
+<rect class="line thin light" x="265" y="170" width="168.7" height="24"/>
+<text class="small strong middle light" x="349.3" y="186">B  390</text>
+<path class="line" d="M265 137L265 167"/>
+<path class="line" d="M265 167L265 197"/>
+<text class="small" x="92" y="214">whatever is no larger than a berth always fits</text>
+</svg>

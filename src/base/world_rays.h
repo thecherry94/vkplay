@@ -22,7 +22,8 @@ struct WorldRays {
     uint32_t asked[kFramesInFlight] = {};      // how many rays the last frame in this slot had
 };
 
-bool world_rays_create(Gpu& gpu, VkDescriptorSetLayout textures, std::span<const MaterialData> materials, WorldRays& out);
+// more: so many materials may arrive later (ModelData::room); whatever wears them is a wall.
+bool world_rays_create(Gpu& gpu, VkDescriptorSetLayout textures, std::span<const MaterialData> materials, uint32_t more, WorldRays& out);
 void world_rays_destroy(Gpu& gpu, WorldRays& rays);
 
 // What the last frame in this slot has found out, one answer per ray; empty if it was not asked. That frame must be

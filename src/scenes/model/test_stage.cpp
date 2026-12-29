@@ -6,6 +6,7 @@
 //   test_stage effects <shapes.gltf> <picture[-shift].png> [mistake]     space, a rock, a ship and one of each effect; once more after a jump
 //   test_stage bodies <shapes.gltf> <picture.png>    three bodies in the sky, one before another: each covers the pixels that it has to, and the nearer hides the farther
 //   test_stage alike <a.png> <b.png> <pixels>        at most so many may differ
+//   test_stage arrives <yard.gltf> <picture.png>     a wall from the start, and one that arrives, goes and comes again; the second picture ends in -arrived.png
 //   test_stage patterns <lane.gltf> <folder>        only the names of the file count: an empty world, then a drum in it, then a lamp beside the drum
 #include "base/app.h"
 #include "base/image_io.h"
@@ -90,6 +91,48 @@ int as_the_script(const char* model, const char* picture)
         if (r && f.time >= 0.3) expect(s.move(1, r, placed({0.4f, 1.5f, -0.4f}, 30)), "one moves");
     };
     expect(app_run(options_for(model, picture), scene) == 0, "it runs");
+    return g_failures;
+}
+
+// A wall that stands in the scene from the start, or arrives out of the same file: the same picture. Then it goes and comes again, five times, in both berths: nothing is left behind.
+int arrives(const char* model, const std::string& picture)
+{
+    for (const bool there : {true, false}) {
+        Steered scene;
+        StageWish wish = {.runs = {{.kind = Kind::Rests, .count = 6, .meshes = {"wall"}}, {.kind = Kind::Rests, .count = 6, .meshes = {}, .parts = 4}}, .only_patterns = true};
+        if (!there) wish.room = MeshRoom{.vertices = 4000, .triangles = 4000, .materials = 8, .textures = 8, .berths = 2};
+        scene.stage = make_stage(wish);
+        Handle mesh, thing;
+        int turns = 0;
+        bool goes = false;
+        scene.say = [&](Stage& s, const SceneFrame& f) {
+            const glm::mat4 at = placed({0, 0, 0}, 20);
+            if (there) {
+                if (!thing) thing = s.spawn(0, s.mesh("wall"), at, true);
+                return;
+            }
+            if (goes) {
+                if (!s.leaves(mesh)) return;            // asked again in the next frame
+                goes = false, mesh = {};
+            }
+            if (!mesh) {
+                mesh = s.arrives(model, "wall", static_cast<uint32_t>(turns % 2));
+                expect(s.how_far(mesh) != Stage::Arriving::Never, "it is on its way");
+            }
+            if (!thing) {
+                expect(s.finish_arriving(), "it is waited for");
+                if (s.how_far(mesh) != Stage::Arriving::Ready) return;
+                thing = s.spawn(1, mesh, at, true);
+                expect(bool(thing), "it stands there");
+            } else if (turns < 5 && f.index % 9 == 8) {
+                expect(s.remove(1, thing, true) && !s.leaves(mesh), "not while something of it is still in the tables");
+                thing = {}, goes = true, ++turns;
+            }
+        };
+        Options o = options_for(model, there ? picture : picture.substr(0, picture.size() - 4) + "-arrived.png");
+        o.frames = 120;
+        expect(app_run(o, scene) == 0 && thing && (there || turns == 5), "it runs");
+    }
     return g_failures;
 }
 
@@ -369,6 +412,7 @@ int main(int argc, char** argv)
     if (std::string(argv[1]) == "field") return field(argv[2], argv[3], argc > 4);
     if (std::string(argv[1]) == "alike") return argc == 5 ? alike(argv[2], argv[3], std::atoi(argv[4])) : 2;
     if (std::string(argv[1]) == "effects") return effects(argv[2], argv[3], argc > 4 ? static_cast<float>(std::atof(argv[4])) : 0.0f);
+    if (std::string(argv[1]) == "arrives") return arrives(argv[2], argv[3]);
     if (std::string(argv[1]) == "bodies") return bodies(argv[2], argv[3]);
     if (std::string(argv[1]) == "same") return same_films(argv[2], argv[3]);
     return std::string(argv[1]) == "said" ? as_the_script(argv[2], argv[3]) : only_patterns(argv[2], argv[3]);

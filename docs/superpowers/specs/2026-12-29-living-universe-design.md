@@ -10,7 +10,29 @@ What Philipp has said is marked **[P]**, everything else is a proposal of Claude
 - **[P] What one does there counts:** "Like you blow up a few mining operations at a particular planet of a faction they should feel the sting in their economy."
 - **[P] No visit like the last one:** "I want to remove *some* repetition from a repetitive gameplay curve."
 - **[P] Jobs:** a station's police wants raiders gone that have been spotted; the nest is the first such place.
+- **[P] What the game is under the hood:** "I want this game also to have these elements from X series. Where you are basically playing a space game first with a single ship but in reality it is a 4X RTS game under the hood."
+- **[P] The first step of it:** "Once the loading is in give the world more life with a fuckton of more NPCs. Especially at the Kestrel station and add a few stations in the vicinity like in the X series. That will be our first test for the loading so to say."
 - His question was whether there should be two simulations or three: the zone, the system, the galaxy.
+
+## One pilot, and an empire that he may have one day
+
+One begins with one ship and somebody else's orders. Later one owns a freighter that flies by itself, then a wing, a mine, a station, and in the end one leads something that one still can fly through. For that nobody
+needs a second game: **every ship and every station follows orders from the start, and belongs to somebody.** To own one means that its orders come from the player instead of from a faction.
+
+So nothing around Kestrel is decoration:
+
+- A **post** (station) has an owner, stores for each ware, and turns wares into others: ore into plates, ice into food and fuel, plates into parts.
+- A **craft** (ship) has an owner, a hold, and an order: carry this from there to there, dig, patrol, take people home. When it is done, it looks for the next one, as a trader does: where is much, where is little.
+- What is shot is missing: the cargo, the ship, and after a while whatever would have been made of it.
+
+Explore, expand, exploit, exterminate: the first is there (signals, hideouts), the second needs stations that one can buy or build, the third is this economy, the fourth are the raids and what factions want from each other.
+
+## The space around Kestrel: what is built first
+
+- Six posts within 20 km, each with a purpose and a look of its own: a habitat, a smelter, a farm, a fuel depot, a warehouse, the customs' base. Together with Kestrel, the mine and the rocks nearby they form one circle of wares.
+- A hundred and fifty craft or more: shuttles, haulers, large freighters, tankers, miners, couriers, liners, patrols. Whoever one points at says who he is, whose, what he carries, and where to.
+- All of them are lines of the list (one decision when something ends, a place on a way that can be calculated for any moment); those near the player are ships in the full sense, that can be hit, touched and lost.
+- Raiders come for the freighters, and patrols answer, whether or not the player does anything.
 
 ## One world, told in three degrees of detail
 

@@ -3402,7 +3402,39 @@ def beam_angles():
     return d
 
 
+def berths():
+    """Room for places that come and go: one large room, in which gaps decide, and two berths. Sizes in thousands of triangles; the same three places in both."""
+    room, sizes, left, high = 800, {"A": 350, "B": 390, "C": 400}, 92, 24
+    d = Drawing(226)
+    x = lambda t: left + t * (WIDTH - 2 - left) / room
+    colors = {"A": "view", "B": "light", "C": "normal"}
+
+    def row(y, words, there):
+        d.text(0, y + 16, words, "small quiet")
+        d.box(x(0), y, x(room) - x(0), high, "line thin")
+        for name, first in there:
+            d.box(x(first), y, x(first + sizes[name]) - x(first), high, f"wash {colors[name]}"), d.box(x(first), y, x(first + sizes[name]) - x(first), high, f"line thin {colors[name]}")
+            d.text((x(first) + x(first + sizes[name])) / 2, y + 16, f"{name}  {sizes[name]}", f"small strong middle {colors[name]}")
+
+    d.text(0, 12, "one room of 800", "small strong")
+    row(22, "A and B", [("A", 0), ("B", sizes["A"])])
+    row(52, "A has gone", [("B", sizes["A"])])
+    gaps = (sizes["A"], room - sizes["A"] - sizes["B"])
+    d.text(x(gaps[0] / 2), 68, f"{gaps[0]} free", "small middle"), d.text(x(room) - 4, 68, f"{gaps[1]}", "small end")
+    d.text(x(0), 94, f"{sum(gaps)} are free, and C with {sizes['C']} does not fit", "small")
+    d.text(0, 130, "two berths of 400", "small strong")
+    half = room / 2
+    row(140, "A and B", [("A", 0), ("B", half)])
+    row(170, "C for A", [("C", 0), ("B", half)])
+    for y in (140, 170):
+        d.line(x(half), y - 3, x(half), y + high + 3)
+    d.text(x(0), 214, "whatever is no larger than a berth always fits", "small")
+    FACTS["berths: free, and in a row"] = (sum(gaps), max(gaps))
+    return d
+
+
 DIAGRAMS = {
+    "berths": berths,
     "opening-order": opening_order,
     "program-map": program_map, "draw-call": draw_call, "frame-timeline": frame_timeline, "barrier": barrier, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
     "mipmaps": mipmaps, "microfacets": microfacets, "ggx": ggx, "hidden-facets": hidden_facets, "fresnel": fresnel,

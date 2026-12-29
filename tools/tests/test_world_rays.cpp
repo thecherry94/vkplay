@@ -40,7 +40,7 @@ int main(int argc, char** argv)
     WorldRays world;
     const uint8_t one[4] = {255, 255, 255, 255};
     bool ok = texture_table_create(gpu, table) && sampler_create(gpu, sampler) && texture_create(gpu, one, 1, 1, white) && texture_table_add(gpu, table, white.view, sampler) == 0 &&
-              model_upload(gpu, data, table, model) && accel_build(gpu, data, model, accel) && world_rays_create(gpu, table.layout, data.materials, world);
+              model_upload(gpu, data, table, model) && accel_build(gpu, data, model, accel) && world_rays_create(gpu, table.layout, data.materials, 0, world);
     const bool moves = data.moving_instances + data.swaying_instances > 0;      // here no wind blows, but what could sway stands in the lists of a moving scene
     if (ok && moves) {
         moving = moving_scene(data, model.moving, model.draws);

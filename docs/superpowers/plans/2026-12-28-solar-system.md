@@ -106,7 +106,7 @@ Later the same evening: "The aces are fucking insane, [...] The way it should be
   - No two visits alike: what of the rock is used, who comes and when is thrown anew. Later: several rocks, then rocks made at run time.
 - [ ] **For step 3 (jobs):** a station's police pays for clearing out a nest that has been seen. The nest is built for that; what is missing is who asks, pays and remembers.
 - [ ] How the world goes on without the player, what lasts and what does not: [a design](../specs/2026-12-29-living-universe-design.md), Philipp's decisions of 2026-12-29 marked in it.
-- [ ] Places that are loaded while one flies there: prepared, [plan of its own](2026-12-29-places-while-flying.md).
+- [x] Places that are loaded while one flies there: [plan of its own](2026-12-29-places-while-flying.md).
 - [ ] The wreck of a very large ship; a lonely listening post; more of the belt.
 
 **Checked for `main` (2026-12-28, evening):** 1627 tests on the card at 45363ce9 (before the lane) without a failure; at 351974d5 again what the lane touches: 33 on the card, two runs of 35 and 37 on the processor (some tests in both), and the limits of all scenes at 2560x1440 (space 3.67 ms of 4.2).

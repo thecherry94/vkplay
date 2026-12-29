@@ -22,9 +22,9 @@ constexpr VkBufferUsageFlags kUsage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BU
 
 }   // namespace
 
-bool world_rays_create(Gpu& gpu, VkDescriptorSetLayout textures, std::span<const MaterialData> materials, WorldRays& out)
+bool world_rays_create(Gpu& gpu, VkDescriptorSetLayout textures, std::span<const MaterialData> materials, uint32_t more, WorldRays& out)
 {
-    std::vector<uint32_t> soft(materials.size() / 32 + 1);
+    std::vector<uint32_t> soft((materials.size() + more) / 32 + 1);
     for (size_t i = 0; i < materials.size(); ++i) soft[i / 32] |= uint32_t{materials[i].soft} << (i % 32);
     constexpr VkDescriptorType kTypes[] = {VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR};
     bool ok = push_set_layout_create(gpu, kTypes, VK_SHADER_STAGE_COMPUTE_BIT, out.set_layout) &&

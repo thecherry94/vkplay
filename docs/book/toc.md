@@ -172,3 +172,4 @@
 15. [A rock with holes in it](10-a-game/15-a-rock-with-holes-in-it.md)
 16. [Nobody is safe in there](10-a-game/16-nobody-is-safe-in-there.md)
 17. [A voice nobody understands](10-a-game/17-a-voice-nobody-understands.md)
+18. [A place that is there when you are](10-a-game/18-a-place-that-is-there-when-you-are.md)

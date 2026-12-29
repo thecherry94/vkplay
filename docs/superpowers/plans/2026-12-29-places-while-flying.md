@@ -4,6 +4,9 @@
 > Steps use checkbox (`- [ ]`) syntax. **[M]** measured (here: read from the log of `space_gpu_nest`, release, RTX 3080, 2026-12-29 02:55, or from the book), **[C]** computed from file sizes and code, **[G]** a guess.
 > Nothing was built or run for this plan. Line numbers are those of 2026-12-29; `src/game`, `src/scenes/space` and the nest were being changed meanwhile.
 
+> **Built on 2026-12-29, tasks 1 to 7, simpler than planned.** No model file was changed and there is no `crew.gltf`: `things.txt` says `without=<object>`, and the object arrives later out of the same file. All `.hull` files are still read at the start. Not built: tasks 8 and 9 (variants, rocks at run time). The fault in `world_rays.cpp` is mended: the table has a bit for every material that may arrive, and such a thing is a wall for somebody on foot, also where it has holes.
+> Measured: Kestrel to the mine at 2560x1440, RTX 3080: median 4.31 and 4.33 ms (all resident: 4.22 and 4.25), slowest frame 9.2 and 9.0 ms (13.3 and 7.2); three lanes round and round: 9.4 ms at most. On the card 848 MiB instead of 601: it pays from the tenth place on.
+
 **Goal:** a station, a mine, a hideout is read while one flies there and let go afterwards, whatever their number, and no frame stutters. Asteroids made at run time come in by the same door.
 
 ## What is there

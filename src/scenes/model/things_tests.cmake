@@ -65,6 +65,14 @@ foreach(film still:0 jumps-shift:0 break_1010-shift:1010 break_1011-shift:1011 b
     endif()
 endforeach()
 
+# One object of a file arrives, goes and comes again: the same picture as if it had been there from the start.
+add_test(NAME stage_gpu_arriving COMMAND test_stage arrives ${CMAKE_SOURCE_DIR}/assets/models/yard/yard.gltf ${stage_films}/post.png)
+set_tests_properties(stage_gpu_arriving PROPERTIES FIXTURES_SETUP stage_arrives ENVIRONMENT "DISABLE_VULKAN_OBS_CAPTURE=1" WORKING_DIRECTORY ${CMAKE_BINARY_DIR} TIMEOUT 240)
+add_test(NAME stage_gpu_has_arrived COMMAND ${CMAKE_COMMAND} -E compare_files ${stage_films}/post.png ${stage_films}/post-arrived.png)
+add_test(NAME stage_gpu_arrived_not_nothing COMMAND ${CMAKE_COMMAND} -E compare_files ${stage_films}/post-arrived.png ${TEST_OUT}/things_rays_none.png)
+set_tests_properties(stage_gpu_has_arrived stage_gpu_arrived_not_nothing PROPERTIES FIXTURES_REQUIRED "stage_arrives;things_rays")
+set_tests_properties(stage_gpu_arrived_not_nothing PROPERTIES WILL_FAIL ON)
+
 # Space with one of each effect, before and after a jump. 1015: effects stay behind.
 foreach(film fx:0 fx-shift:0 break_1015-shift:1015)
     string(REPLACE ":" ";" film ${film})
