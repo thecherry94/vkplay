@@ -139,7 +139,7 @@ void chase_step(ChaseCamera& c, const glm::dvec3& ship, const glm::dquat& facing
     c.facing = glm::normalize(glm::slerp(c.facing, facing, late > 0 ? 1 - std::exp(-static_cast<double>(dt) / late) : 1.0));
     if (dt <= 0) c.facing = facing;
     c.wider *= std::exp(-dt / 0.45f);
-    c.fov_y += ((boosts ? 70.0f : 60.0f) + (first_person ? 4.0f : 0.0f) + c.wider - c.fov_y) * (1 - std::exp(-dt / (c.wider > 1 ? 0.06f : 0.25f)));
+    c.fov_y += ((first_person ? (boosts ? 67.0f : 64.0f) : boosts ? 70.0f : 60.0f) + (first_person ? 0.4f : 1.0f) * c.wider - c.fov_y) * (1 - std::exp(-dt / (c.wider > 1 ? 0.06f : 0.25f)));
     c.shakes *= std::exp(-dt / 0.18f);
     const double s = (first_person ? 0.022 : 0.35) * static_cast<double>(c.shakes), t = c.clock;
     const glm::dvec3 trembles = {s * std::sin(61 * t), s * std::sin(47 * t + 1), 0};

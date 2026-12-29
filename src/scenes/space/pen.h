@@ -10,6 +10,7 @@
 
 #include <glm/glm.hpp>
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -59,3 +60,16 @@ struct Pen {
     void bar(glm::vec2 from, glm::vec2 wide, float share, ImU32 c);                       // leaning, as in flight
     void icon(glm::vec2 middle, float r, char what, ImU32 c);                              // h: a load, p: a person, r: raiders, n: a nest, s: something without papers, w: a ware, f: a fitting, g: a guest, l: the way out
 };
+
+// While it lives, what is drawn with this pen lands on a surface in the world instead of on the picture: place says where a pixel of the drawing lies.
+struct Onto {
+    Pen& pen;
+    std::function<glm::vec3(glm::vec2)> place;
+    int from;
+    Onto(Pen& pen, std::function<glm::vec3(glm::vec2)> place);
+    ~Onto();
+    Onto(const Onto&) = delete;
+};
+struct HudFacts;
+// A pane that floats in the cockpit. corner: of what is going to be drawn, pixels; to: where that corner shall be, in shares of the picture's height as the eyes see it looking ahead; side: 1 left, -1 right.
+Onto hologram(const HudFacts& facts, Pen& pen, glm::vec2 corner, glm::vec2 to, float side);

@@ -100,6 +100,9 @@ void follow(Stage& stage, uint32_t run, std::map<uint32_t, Handle>& have, const 
     std::erase_if(have, [&](const auto& h) { return !there.contains(h.first) && (stage.remove(run, h.second, true), true); });
 }
 
+// A ship leans into its turns, for whoever looks at it. Somebody who sits in it leans with it, so to him it does not.
+glm::quat lean(const FightView& v, const Ship& s) { return v.first_person && s.id == v.player ? glm::quat(1, 0, 0, 0) : lean_of(s); }
+
 }   // namespace
 
 std::vector<ThingsScript::Run> fight_runs()
@@ -148,7 +151,9 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = kFleet[9] + 12, .meshes = {"yacht"}},
             {.kind = Kind::Moves, .count = 24, .meshes = {"frigate"}},
             {.kind = Kind::Moves, .count = 104, .meshes = {"fighter_gun", "fighter_barrel", "fighter_cradle", "fighter_sled", "fighter_arms", "skua_gun", "marabou_gun"}},
-            {.kind = Kind::Moves, .count = 112, .meshes = {"fighter_hatch_right", "fighter_hatch_left", "fighter_lid_right_outer", "fighter_lid_right_inner", "fighter_lid_left_outer", "fighter_lid_left_inner", "fighter_laser"}}};
+            {.kind = Kind::Moves, .count = 112, .meshes = {"fighter_hatch_right", "fighter_hatch_left", "fighter_lid_right_outer", "fighter_lid_right_inner", "fighter_lid_left_outer", "fighter_lid_left_inner", "fighter_laser"}},
+            {.kind = Kind::Moves, .count = 3, .meshes = {"cockpit"}},
+            {.kind = Kind::Moves, .count = 9, .meshes = {"cockpit_stick", "cockpit_throttle", "fighter_open"}}};
 }
 
 // Three berths. The nest is the largest place, with 366,000 triangles and twice 14,000 for its lights; the stations around Kestrel have 641,000 with 899,000 vertices, and 125 materials; how much a structure takes differs from card to card (31 bytes for a triangle on an RTX 3080, 100 on the processor), so there is room for the most.
@@ -162,6 +167,7 @@ glm::mat4 station_matrix(const Station& s, const dvec3& origin, const glm::dvec2
 
 void FightShown::goes(Stage& stage)
 {
+    cockpit_go(stage);
     for (const Handle h : rocks_) stage.remove(kRocksRun, h, true);
     if (station_) stage.remove(station_run_, station_, true);
     for (const Handle h : boats_) stage.remove(boats_run_, h, true);
@@ -470,7 +476,7 @@ void FightShown::mounts_show(Stage& stage, const FightView& v, uint32_t id, cons
 {
     const Ship& ship = *world_find(v.now, id);
     Mounted& m = mounted_[id];
-    m.aim = glm::normalize(glm::mix(m.aim, glm::inverse(lean_of(ship)) * ship.aim, 1 - std::exp(-v.dt / 0.045f)));
+    m.aim = glm::normalize(glm::mix(m.aim, glm::inverse(lean(v, ship)) * ship.aim, 1 - std::exp(-v.dt / 0.045f)));
     const Mounts mounts = mounts_of(ship.kind, ship.side, ship.armed, m.aim, m.kick);
     for (int i = 0; i < mounts.count; ++i) {
         const MountPart& part = mounts.parts[static_cast<size_t>(i)];
@@ -494,6 +500,24 @@ void FightShown::mounts_show(Stage& stage, const FightView& v, uint32_t id, cons
     m.kick = std::max(0.0f, m.kick - v.dt / 0.11f), m.flash = std::max(0.0f, m.flash - v.dt / 0.045f);
 }
 
+void FightShown::cockpit_show(Stage& stage, const FightView& v, const glm::mat4& ship, std::vector<FreeLamp>& wanted)
+{
+    const StickAndThrottle held = hands(*v.cockpit);
+    const std::tuple<uint32_t, const char*, glm::mat4> parts[] = {{kCockpitRun, "cockpit", ship}, {kCockpitPartsRun, "cockpit_stick", ship * held.stick}, {kCockpitPartsRun, "cockpit_throttle", ship * held.throttle}, {kCockpitPartsRun, "fighter_open", ship}};
+    for (size_t i = 0; i < cockpit_.size(); ++i) {
+        const auto& [run, mesh, at] = parts[i];
+        if (cockpit_[i]) stage.move(run, cockpit_[i], at);
+        else cockpit_[i] = stage.spawn(run, stage.mesh(mesh), at, true);
+    }
+    for (FreeLamp lamp : cockpit_lamps(*v.cockpit)) {
+        lamp.place = vec3(ship * glm::vec4(lamp.place, 1)), lamp.ahead = vec3(ship * glm::vec4(lamp.ahead, 0));
+        wanted.push_back(lamp);
+    }
+}
+void FightShown::cockpit_go(Stage& stage)
+{
+    for (size_t i = 0; i < cockpit_.size(); ++i) if (cockpit_[i]) stage.remove(i == 0 ? kCockpitRun : kCockpitPartsRun, cockpit_[i], true), cockpit_[i] = {};
+}
 void FightShown::mounts_go(Stage& stage, uint32_t id)
 {
     for (const auto& [run, h] : mounted_[id].parts) stage.remove(run, h, true);
@@ -530,20 +554,22 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     follow(stage, kShipsRun, ships_, v.now.ships, mesh_of, [&](const Ship& s) -> std::optional<glm::mat4> {
         if (!flies(s.kind) || is_watch(s) || (s.id == v.player && v.first_person)) return std::nullopt;
         Pose p = poses[s.id];
-        p.facing = p.facing * lean_of(s);
+        p.facing = p.facing * lean(v, s);
         return matrix(p);
     });
     for (const Ship& s : v.now.ships) {
-        if (!flies(s.kind) || is_watch(s) || (s.id == v.player && v.first_person) || glm::distance(poses[s.id].place, eye) > static_cast<float>(kMountsWithin)) continue;
+        if (!flies(s.kind) || is_watch(s) || glm::distance(poses[s.id].place, eye) > static_cast<float>(kMountsWithin)) continue;
         Pose p = poses[s.id];
-        p.facing = p.facing * lean_of(s);
+        p.facing = p.facing * lean(v, s);
         mounts_show(stage, v, s.id, matrix(p), wanted);
     }
     for (auto m = mounted_.begin(); m != mounted_.end();) {
         const uint32_t id = (m++)->first;
         const auto p = poses.find(id);
-        if (p == poses.end() || (id == v.player && v.first_person) || glm::distance(p->second.place, eye) > static_cast<float>(kMountsWithin)) mounts_go(stage, id);
+        if (p == poses.end() || glm::distance(p->second.place, eye) > static_cast<float>(kMountsWithin)) mounts_go(stage, id);
     }
+    if (const auto own = poses.find(v.player); v.first_person && v.cockpit && own != poses.end()) cockpit_show(stage, v, matrix(own->second), wanted);
+    else cockpit_go(stage);
     follow(stage, kWatchRun, watch_, v.now.ships, [](const Ship&) { return "cutter"; }, [&](const Ship& s) -> std::optional<glm::mat4> { return is_watch(s) ? std::optional(matrix(poses[s.id])) : std::nullopt; });
     for (const auto& [run, all, kind] : {std::tuple{kTurretsRun, &turrets_, ShipKind::Turret}, {kReactorsRun, &reactors_, ShipKind::Reactor}, {kDishesRun, &dishes_, ShipKind::Dish}})
         follow(stage, run, *all, v.now.ships, mesh_of, [&](const Ship& s) -> std::optional<glm::mat4> { return s.kind == kind ? std::optional(matrix(poses[s.id])) : std::nullopt; });
@@ -575,7 +601,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         const Engines engines = engines_of(s.kind);
         const float work = (s.boosts ? 1.7f : 0.25f + 0.75f * s.throttle) * (1 + 0.06f * static_cast<float>(std::sin(61.0 * static_cast<double>(v.now.step) * kStep + s.id)));
         const vec3 light = engine_light(s.side), back = p.facing * vec3(0, 0, 1);
-        const glm::quat leans = p.facing * lean_of(s);
+        const glm::quat leans = p.facing * lean(v, s);
         const ShipParts& made_of = v.hulls.parts[static_cast<size_t>(s.kind)];
         float each[3] = {1, 1, 1};                              // how well each engine runs: they are the first parts of its list, in the same order
         for (size_t i = 0; i < std::min<size_t>(3, made_of.size()); ++i) if (made_of[i].kind == PartKind::Engine) each[i] = part_works(s.parts[i]);
@@ -588,7 +614,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
             effect_add(fx, {.look = Look::Smoke, .place = vec3(at - v.origin), .speed = 0.8f * vec3(s.speed) + 3.0f * any_way(), .light = {0.10f, 0.095f, 0.09f}, .size = 0.5f + 0.3f * made_of[i].radius, .grows = 3, .life = 1.1f, .hides = 0.55f});
             if (s.parts[i] <= 0 && chance_share(chance_) < 0.22) sparks(stage, at, s.speed, {18, 11, 5}, 3, 16, v);
         }
-        for (int i = 0; i < engines.count && !(s.id == v.player && v.first_person); ++i) {
+        for (int i = 0; i < engines.count; ++i) {
             const vec3 at = p.place + leans * engines.at[i];
             const float runs = each[i];
             if (runs <= 0 || (runs < 1 && chance_share(chance_) > 0.35 + 0.65 * static_cast<double>(runs))) continue;      // a hurt one misfires
@@ -604,7 +630,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         }
         const float lasts = s.id == v.player ? 0.45f : 1.5f;
         while (!trail.at.empty() && trail_time_ - trail.at.back().when > static_cast<double>(lasts)) trail.at.pop_back();
-        if (glm::distance(p.place, eye) < 4000 && !(s.id == v.player && v.first_person)) {
+        if (glm::distance(p.place, eye) < 4000) {
             for (int i = 0; i < engines.count; ++i) {
                 vec3 from = p.place + leans * engines.at[i];
                 for (const Trail::Point& was : trail.at) {
@@ -660,7 +686,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
             for (; i < has.size(); ++i) if ((has[i].kind == PartKind::Laser || has[i].kind == PartKind::Weapon) && seen++ == which) break;
             ++which;
             if (i < has.size() && s->parts[i] <= 0) continue;
-            effect_show(fx, {.look = Look::Beam, .place = p.place + p.facing * lean_of(*s) * mouth, .other = at, .light = 9.0f * light, .size = 0.16f});
+            effect_show(fx, {.look = Look::Beam, .place = p.place + p.facing * lean(v, *s) * mouth, .other = at, .light = 9.0f * light, .size = 0.16f});
         }
         if (b.hits) effect_show(fx, {.look = Look::Flash, .place = at, .light = 9.0f * light, .size = 1.5f});
         wanted.push_back({.place = b.hits ? at + 1.5f * glm::normalize(p.place - at) : p.place + p.facing * vec3(0, 0, -9), .radius = 0.3f, .light = 160.0f * light});
@@ -679,7 +705,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         const float age = v.shot_lasts - s.left;
         if (const Ship* ship = age < kLeavesBarrel ? world_find(v.now, s.ship) : nullptr; ship && flies(ship->kind)) {
             const Pose& p = poses[s.ship];
-            const vec3 mouth = p.facing * lean_of(*ship) * mounts_of(ship->kind, ship->side, ship->armed, ship->aim).guns[barrel_of(fired_at(v.now.step, age))], begins = 0.5f * (ship->kind == ShipKind::Heavy ? 35.0f : 18.0f) * glm::normalize(vec3(s.speed - ship->speed));
+            const vec3 mouth = p.facing * lean(v, *ship) * mounts_of(ship->kind, ship->side, ship->armed, ship->aim).guns[barrel_of(fired_at(v.now.step, age))], begins = 0.5f * (ship->kind == ShipKind::Heavy ? 35.0f : 18.0f) * glm::normalize(vec3(s.speed - ship->speed));
             at += (mouth - begins) * (1 - glm::smoothstep(0.0f, kLeavesBarrel, age));
         }
         effect_show(fx, {.look = Look::Streak, .place = at, .other = at - std::clamp(v.shot_lasts - s.left - 0.012f, 0.0f, 0.022f) * vec3(s.speed), .light = s.side == kOurs ? vec3(26, 20, 8) : vec3(30, 10, 3), .size = 0.22f});
@@ -704,9 +730,9 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     for (Struck& s : struck_) {
         const auto p = poses.find(s.ship);
         const Ship* ship = world_find(v.now, s.ship);
-        if (p == poses.end() || !ship || (s.ship == v.player && v.first_person)) continue;
-        EffectPatch spot = spot_in_world(s.spot, p->second.place, p->second.facing * lean_of(*ship));
-        spot.light = s.light * s.left * s.left * (s.ship == v.player ? 0.6f : 1.0f) * shield_light(ship->side);
+        if (p == poses.end() || !ship) continue;
+        EffectPatch spot = spot_in_world(s.spot, p->second.place, p->second.facing * lean(v, *ship));
+        spot.light = s.light * s.left * s.left * (s.ship == v.player ? v.first_person ? 0.16f : 0.6f : 1.0f) * shield_light(ship->side);
         spot.strong = ship->shield, spot.ring = std::min(s.since / 0.35f, 1.0f);
         effect_show(fx, spot);
         s.since += dt;

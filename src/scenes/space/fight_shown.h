@@ -6,6 +6,7 @@
 #include "game/fight.h"
 #include "game/sim/lane.h"
 #include "scenes/model/stage.h"
+#include "scenes/space/cockpit.h"
 #include "scenes/space/shield_spot.h"
 
 #include <deque>
@@ -16,7 +17,7 @@
 #include <vector>
 
 // Rows of StageWish::runs, in this order.
-enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kPlacesRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun, kTugsRun, kPanelsRun, kParkedRun, kSpacersRun, kNestBoatsRun, kRemainsRun, kTurretsRun, kReactorsRun, kDishesRun, kPostsRun, kHighwayRun, kWatchRun, kTrafficRun, kMountsRun = kTrafficRun + 11, kMounts2Run };      // from kTrafficRun on one for each kind of craft; the last: parts of weapons with one material, and with two
+enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kPlacesRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun, kTugsRun, kPanelsRun, kParkedRun, kSpacersRun, kNestBoatsRun, kRemainsRun, kTurretsRun, kReactorsRun, kDishesRun, kPostsRun, kHighwayRun, kWatchRun, kTrafficRun, kMountsRun = kTrafficRun + 11, kMounts2Run, kCockpitRun, kCockpitPartsRun };      // from kTrafficRun on one for each kind of craft; the last: parts of weapons with one material, and with two; the cockpit, and with four materials what moves in it and the hull around it
 std::vector<ThingsScript::Run> fight_runs();
 MeshRoom place_room();               // for the bodies of places, which arrive
 // Where the renderer puts the station, so that it is seen where the rules feel it. `turned`: cosine and sine.
@@ -55,6 +56,7 @@ struct FightView {
     const Docking* docking = nullptr;               // the player's, at a station
     const Track* node = nullptr;                    // the ring by which one gets back into a lane out of which one has fallen; its first one
     bool node_dark = false;                         // raiders hold it
+    const CockpitState* cockpit = nullptr;          // in first person
 };
 
 // The light of an explosion at its brightest. size: Event::strength, twice the length of the ship that is gone.
@@ -146,6 +148,9 @@ private:
     std::map<uint32_t, LaneThing> craft_;          // whoever is under way there, by the numbers of life/life.h
     void posts_come(Stage& stage, const RockGrid& things, const glm::dvec3& origin);     // traffic_shown.cpp
     void posts_go(Stage& stage);
+    void cockpit_show(Stage& stage, const FightView& v, const glm::mat4& ship, std::vector<FreeLamp>& wanted);
+    void cockpit_go(Stage& stage);
+    std::array<Handle, 4> cockpit_ = {};             // itself, stick, throttle, the hull around it
     void traffic_show(Stage& stage, const FightView& v, std::vector<FreeLamp>& wanted);
     std::vector<Handle> miners_, catchers_, chunks_;        // of the mine: its ships that cut, those that catch, and the pieces between them
     void yard_lives(Stage& stage, const FightView& v, const glm::mat4& yard, std::vector<FreeLamp>& wanted);       // yard_shown.cpp

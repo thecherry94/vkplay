@@ -1,5 +1,5 @@
 # The fight in space: the rules are src/game, the renderer is the scene "model" through its stage.h.
-target_sources(vkplay_scenes PRIVATE space_scene.cpp ambush_shown.cpp fight_shown.cpp hud.cpp hud_screens.cpp pen.cpp lane_shown.cpp mine_shown.cpp mounts.cpp nest_shown.cpp place_loader.cpp ship_outline.cpp signs_shown.cpp shield_spot.cpp steering.cpp traffic_shown.cpp yard_shown.cpp)
+target_sources(vkplay_scenes PRIVATE space_scene.cpp ambush_shown.cpp cockpit.cpp fight_shown.cpp hud.cpp hud_cockpit.cpp hud_screens.cpp pen.cpp lane_shown.cpp mine_shown.cpp mounts.cpp nest_shown.cpp place_loader.cpp ship_outline.cpp signs_shown.cpp shield_spot.cpp steering.cpp traffic_shown.cpp yard_shown.cpp)
 target_link_libraries(vkplay_scenes PUBLIC vkplay_game)
 
 add_executable(test_space test_space.cpp)
@@ -37,6 +37,8 @@ vkplay_run_test(space_gpu_raid CODE 0 WITHOUT "could not come" ARGS --scene spac
 vkplay_run_test(space_gpu_contact CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set visit=31 --set seed=2 --set contact=1 --set standing=-80@150 --size 640x360 --set upscaler=1 --frames 1100 --screenshot ${TEST_OUT}/space_contact.png)
 # The weapons come out, and go in again, beside a station that says something about it.
 vkplay_run_test(space_gpu_weapons CODE 0 REGEX "weapons in" WITHOUT "could not come" ARGS --scene space --validate --set ambush=0 --set visit=35 --set seed=2 --set weapons=1@20 --set weapons=0@120 --size 640x360 --set upscaler=1 --frames 200 --screenshot ${TEST_OUT}/space_weapons.png)
+# In the cockpit: weapons come out, something breaks, and he looks at every side of it. Then from outside again.
+vkplay_run_test(space_gpu_cockpit CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set visit=4 --set first_person=1 --set weapons=1@10 --set trigger=1@20 --set hurts=1@30 --set look=60@40 --set look=-150@55 --set look_up=-50@60 --set look=0@70 --set look_up=0@70 --set first_person=0@100 --size 640x360 --set upscaler=1 --frames 120 --screenshot ${TEST_OUT}/space_cockpit.png)
 # Parts of both ships are hurt or out: smoke, sparks, a dead engine, the two displays, a clock for the air.
 vkplay_run_test(space_gpu_parts CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set visit=4 --set hurts=1@20 --size 640x360 --set upscaler=1 --frames 120 --screenshot ${TEST_OUT}/space_parts.png)
 # Through the curtain into Kestrel's hall, and down on the pad.

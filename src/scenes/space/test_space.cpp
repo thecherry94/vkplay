@@ -2,6 +2,7 @@
 #include "base/camera.h"
 #include "base/model_data.h"
 #include "game/sim/system.h"
+#include "scenes/space/cockpit.h"
 #include "scenes/space/fight_shown.h"
 #include "scenes/space/hud.h"
 #include "game/nest.h"
@@ -281,6 +282,65 @@ void looking()
     for (int i = 0; i < 60; ++i) chase_step(c, ship, facing, false, true, 0.016f);
     const glm::dvec3 pushed = glm::inverse(facing) * (c.place - ship) - rests;
     expect(pushed.z > 0.02 && glm::length(pushed) < 0.09, "back into the seat");
+}
+
+// The model and the program say the same about where the screens are: on each there is dark glass, right under what is drawn there, and nothing of the cockpit stands between it and the eyes.
+void cockpit()
+{
+    ModelData model;
+    expect(model_load(VKPLAY_SOURCE_ASSETS "/models/space/cockpit.gltf", model), "the cockpit opens");
+    struct Corner { glm::vec3 a, b, c; std::string stuff; };
+    std::vector<Corner> all;
+    for (const NodeData& node : model.nodes) {
+        if (node.name != "cockpit") continue;
+        const MeshRange& mesh = model.meshes[node.mesh];
+        for (uint32_t k = 0; k < mesh.primitive_count; ++k) {
+            const Primitive& p = model.primitives[mesh.first_primitive + k];
+            const auto at = [&](uint32_t c) { return model.vertices[p.first_vertex + model.indices[p.first_index + c]].position; };
+            for (uint32_t c = 0; c + 2 < p.index_count; c += 3) all.push_back({at(c), at(c + 1), at(c + 2), model.materials[p.material].name});
+        }
+    }
+    expect(all.size() > 40000, "with all its switches");
+    const glm::vec3 eyes = glm::vec3(kEyes);
+    const auto meets = [&](glm::vec3 way) {                     // how far, and what
+        std::pair<float, std::string> out = {1e9f, ""};
+        for (const Corner& t : all) {
+            const glm::vec3 u = t.b - t.a, v = t.c - t.a, h = glm::cross(way, v), s = eyes - t.a, q = glm::cross(s, u);
+            const float det = glm::dot(u, h);
+            if (std::abs(det) < 1e-12f) continue;
+            const float x = glm::dot(s, h) / det, y = glm::dot(way, q) / det, far = glm::dot(v, q) / det;
+            if (x >= 0 && y >= 0 && x + y <= 1 && far > 1e-3f && far < out.first) out = {far, t.stuff};
+        }
+        return out;
+    };
+    for (int s = 0; s < static_cast<int>(Screen::kCount); ++s) {
+        const Glass g = screen_glass(static_cast<Screen>(s));
+        for (const glm::vec2 p : {glm::vec2(0), {-0.96f, -0.94f}, {0.96f, -0.94f}, {0.96f, 0.94f}, {-0.96f, 0.94f}}) {
+            const glm::vec3 to = g.at(p) - eyes;
+            const auto [far, stuff] = meets(glm::normalize(to));
+            const bool grip = s != 0 && stuff == "cockpit pad";     // the hood may cover a corner
+            expect((stuff == "cockpit screen" && std::abs(far - glm::length(to)) < 0.004f) || grip, ("screen " + std::to_string(s) + " at " + std::to_string(p.x) + " " + std::to_string(p.y) + ": " + stuff).c_str());
+        }
+    }
+    // What lies ahead can be seen: nothing within 17 degrees to the sides, 8 down and 16 up.
+    for (float x = -0.30f; x <= 0.30f; x += 0.1f) for (float y = -0.14f; y <= 0.29f; y += 0.07f) expect(meets(glm::normalize(glm::vec3(x, y, -1))).first > 1e8f, "a free view");
+    // The hands' things move, and stay in their place.
+    CockpitState state;
+    const glm::vec3 rests = glm::vec3(hands(state).stick * glm::vec4(0, 0.2f, 0, 1));
+    state.turn = {1, 0, 0};
+    const glm::vec3 pulled = glm::vec3(hands(state).stick * glm::vec4(0, 0.2f, 0, 1));
+    expect(pulled.z > rests.z + 0.03f && glm::distance(pulled, rests) < 0.08f, "nose up: the stick comes to the pilot");
+    state.throttle = 0;
+    const float back = (hands(state).throttle * glm::vec4(0, 0.13f, 0, 1)).z;
+    state.throttle = 1;
+    expect((hands(state).throttle * glm::vec4(0, 0.13f, 0, 1)).z < back - 0.08f, "full speed: the throttle goes ahead");
+    expect(cockpit_lamps(state).size() == 4, "screens and a lamp");
+    state.power = 0;
+    expect(cockpit_lamps(state).empty(), "without power it is dark");
+    state.alarm = 1, state.clock = 0.23;
+    const std::vector<FreeLamp> red = cockpit_lamps(state);
+    expect(red.size() == 1 && red[0].light.r > 5 * red[0].light.g && red[0].light.r > 0.5f, "and red when things stand badly");
+    for (const FreeLamp& l : red) expect(free_lamp_problem(l).empty(), free_lamp_problem(l).c_str());
 }
 
 void station()
@@ -624,7 +684,7 @@ int main(int argc, char** argv)
     outlines();
     nothing_clips(VKPLAY_SOURCE_ASSETS "/models/space/fighter/fighter.gltf");
     helping();
-    following(), looking();
+    following(), looking(), cockpit();
     station();
     mine();
     yard();

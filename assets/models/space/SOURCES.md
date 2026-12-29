@@ -6,3 +6,4 @@
 - `station/`: our own. The pictures of the hull are painted by `tools/space/panels.py`, `station.gltf` and `station.bin` are built by `tools/space/station.py`; both need numpy and give the same again.
 - `wrecks.gltf`, `wrecks.bin`: pieces of the three ships, torn by `python3 tools/space/wrecks.py assets/models/space`; they use the ships' textures. Test `space_wrecks_are_what_is_written`.
 - `fighter/`, `skua/`, `marabou/`, `station/`: see the file of the same name in each of them, or `tools/space`.
+- `cockpit/`, `cockpit.gltf`, `cockpit.bin`: our own. `python3 tools/space/paint_cockpit.py assets/models/space/cockpit <fonts>` paints the materials (letters: Rajdhani, OFL), `tools/space/cockpit.py` builds the model in Blender.

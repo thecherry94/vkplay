@@ -22,6 +22,8 @@ struct HudFacts {
     glm::mat4 view = glm::mat4(1);          // of the camera
     float fov_y = 60;
     bool alive = false, first_person = false;
+    bool seated = false, looks_around = false;      // he sits in the cockpit, and most of it stands on its screens; his head is turned
+    glm::mat4 cockpit = glm::mat4(1);               // the ship's own frame in the world
     glm::vec3 aim = {};                     // a place on the line on which the weapons shoot
     bool helped = false;                    // and it lies on an enemy
     float hit = 0;                          // 1: a shot of ours has just landed, going down to 0
@@ -46,6 +48,7 @@ struct HudFacts {
         std::string name, note;             // of somebody who only has his own business: who he is, whom he belongs to and what he does
     };
     std::vector<Other> others;
+    std::vector<glm::vec3> passers;          // whoever only passes: on the radar, and nowhere else
     struct Body {                           // a ship from above, with what it is made of
         const ShipOutline* outline = nullptr;       // nullptr: it is not shown
         std::string title, note;
@@ -59,7 +62,8 @@ struct HudFacts {
         int chosen = -1;                    // the part he aims at
         int mending = -1;                   // the one that somebody on board works on,
         float mended_in = 0;                // and for how many seconds more
-    } theirs, own;
+    } theirs, own, own_ship;                        // own: only while something is wrong with it; own_ship: always, for the cockpit
+    enum class BodyStyle : uint8_t { Large, Small, Bare, Wide };        // on glass with or without its name; for a screen: without words, or with them beside it
     bool part_seen = false;                 // that part, in the world
     glm::vec3 part_at = {};
     float air = -1;                         // seconds that he can still breathe; below 0: his life support works
@@ -190,4 +194,6 @@ struct Pen;
 void hud_radio(const HudFacts& facts, Pen& pen);
 void hud_talk(const HudFacts& facts, Pen& pen);
 void hud_desk(const HudFacts& facts, Pen& pen);
+void hud_cockpit(const HudFacts& facts, Pen& pen);         // hud_cockpit.cpp: what stands on the screens in first person
+void hud_body(const HudFacts::Body& body, Pen& pen, glm::vec2 from, glm::vec2 to, HudFacts::BodyStyle style);
 void hud_draw(const HudFacts& facts, ImDrawList& list, glm::vec2 size);
