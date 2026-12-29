@@ -112,6 +112,7 @@ private:
         std::vector<std::pair<uint32_t, Handle>> parts;         // the run, and which
         glm::vec3 aim = {0, 0, -1}; // where its lasers look: they need a moment
         float kick = 0, flash = 0;  // of its guns
+        int barrel = 0;             // which of them has just fired
     };
     std::map<uint32_t, Mounted> mounted_;
     void mounts_show(Stage& stage, const FightView& v, uint32_t ship, const glm::mat4& at, std::vector<FreeLamp>& wanted);

@@ -20,7 +20,7 @@ has to press for nothing, or a fight that is lost because of a door.
 ## What one sees
 
 - Our fighter: a lid of two halves on each engine opens to the sides, a laser swings up out of its bay and points ahead; its head follows the pointer. The barrel of each gun slides out of
-  its house below the wing. The camera is behind and above, so what is on top of the engines is what one sees most.
+  its house below the wing. (Changed the same evening after Philipp's flight: one gun in a bay in the belly, since one stream of shots needs one barrel.) The camera is behind and above, so what is on top of the engines is what one sees most.
 - Raiders: the barrels that they have already slide out of their houses.
 - Beams of our lasers begin at the lasers.
 - In the display: the marks for aiming are there only with weapons out; a word says whether they are out, in, or on their way. A target whose weapons are out says so.

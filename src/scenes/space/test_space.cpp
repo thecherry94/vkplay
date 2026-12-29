@@ -61,7 +61,7 @@ void steering()
 void mounts()
 {
     const auto corner = [](const MountPart& p) { return glm::vec3(p.at * glm::vec4(0.3f, 0.4f, -0.9f, 1)); };
-    for (const auto& [kind, side, count] : {std::tuple{ShipKind::Fighter, uint8_t{0}, 8}, {ShipKind::Light, uint8_t{1}, 1}, {ShipKind::Heavy, uint8_t{1}, 1}}) {
+    for (const auto& [kind, side, count] : {std::tuple{ShipKind::Fighter, uint8_t{0}, 13}, {ShipKind::Light, uint8_t{1}, 1}, {ShipKind::Heavy, uint8_t{1}, 1}}) {
         const glm::vec3 aim = glm::normalize(glm::vec3(0.3f, 0.2f, -1));
         Mounts before = mounts_of(kind, side, 0, aim);
         expect(before.count == count, "as many parts as there are");
@@ -74,11 +74,15 @@ void mounts()
         }
         std::printf("the fastest part of a ship of kind %d moves %.2f m/s\n", static_cast<int>(kind), static_cast<double>(120 * worst));
         expect(worst < 0.12f, "nothing jumps");
-        expect(before.guns[1].z < in.z - 1.5f && std::abs(before.guns[1].x + before.guns[0].x) < 1e-5f, "the barrels come out ahead, on both sides");
-        if (count == 1) continue;
+        if (count == 1) {
+            expect(before.barrels == 2 && before.guns[1].z < in.z - 1.5f && std::abs(before.guns[1].x + before.guns[0].x) < 1e-5f, "the barrels come out ahead, on both sides");
+            continue;
+        }
+        expect(before.barrels == 1 && before.guns[0] == before.guns[1] && in.y > -0.75f && before.guns[1].y < -1.1f && before.guns[1].z < in.z - 0.5f, "one gun comes down out of the belly, and its barrel ahead");
+        expect(mounts_of(kind, side, 1, glm::normalize(glm::vec3(0, 0.4f, -1))).guns[0].y < -1.1f, "it does not shoot into the nose");
         const Mounts stowed = mounts_of(kind, side, 0, aim), out = mounts_of(kind, side, 1, aim);
         for (const int s : {0, 1}) {
-            const auto turns = [&](const Mounts& m) { return glm::normalize(glm::vec3(m.parts[static_cast<size_t>(6 + s)].at * glm::vec4(0, 0, -1, 0))); };
+            const auto turns = [&](const Mounts& m) { return glm::normalize(glm::vec3(m.parts[static_cast<size_t>(5 + s)].at * glm::vec4(0, 0, -1, 0))); };
             expect(glm::distance(turns(stowed), {0, 0, -1}) < 1e-5f && glm::distance(turns(out), aim) < 1e-5f, "a laser looks ahead in its bay, and where the pilot does when it is out");
             expect(stowed.lasers[s].y < 0.6f && out.lasers[s].y > 1.1f, "it comes up out of the engine");
         }

@@ -26,6 +26,8 @@ VIEWS = {   # where the camera is, what it looks at, how wide it sees (degrees, 
     "nose": ((3.0, 1.4, -11.5), (0, -0.2, -7.4), 40),
     "side": ((26, 1.5, -0.5), (0, 0.3, -0.5), 38),
     "deck": ((2.2, 4.6, 8.4), (0.9, 0.8, 2.6), 46),
+    "belly": ((3.4, -4.2, -6.4), (0, -1.1, -1.9), 40),
+    "belly2": ((-3.2, -3.4, 3.4), (0, -1.1, -1.8), 42),
     "hero": ((8.6, 4.6, 14.5), (0.4, 0.1, 0.4), 40),
 }
 
@@ -142,7 +144,7 @@ if __name__ == "__main__":
     wish = dict(w.split("=", 1) for w in words[2:])
     size = tuple(int(x) for x in wish.get("size", "960x540").split("x"))
     larger(float(wish.get("big", 1)))
-    scene = open_scene(words[0])
+    scene = open_scene(words[0], float(wish.get("fill", 0.8)))
     samples = int(wish.get("samples", 24))
     if "sheet" in wish:                         # four views in one picture
         from PIL import Image

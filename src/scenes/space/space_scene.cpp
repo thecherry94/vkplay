@@ -128,6 +128,7 @@ private:
     ChaseCamera camera_;
     dvec3 origin_ = {};                 // whole metres
     bool pressed_drive_ = false;
+    int close_ = 0, trigger_ = 0;           // for looking at a ship from close by, and for shooting without a hand
     bool weapons_out_ = false;              // what the player wants; the rules say when they are
     double waits_ = 0;                  // seconds that the fight is behind the clock, less than a step
     float since_begin_ = 0;
@@ -338,6 +339,8 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "raid") return raid_soon_ = value, true;
     if (name == "ambush") return caught_ = std::clamp(value, 0.0f, 1.0f), journey_.caught = static_cast<double>(caught_), true;
     if (name == "visit") return visit_ = static_cast<int>(value), true;
+    if (name == "close") return close_ = static_cast<int>(value), true;
+    if (name == "trigger") return trigger_ = static_cast<int>(value), true;
     if (name == "bursts") return bursts_ = std::max(value, 0.0f), true;
     if (name == "hud") return show_hud_ = on, true;
     if (name == "reactor" || name == "dish") {                     // 0, in the raiders' nest: it bursts
@@ -860,6 +863,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         // With both weapons at once the laser decides: it meets whoever is there now.
         const Aimed aimed = aim_from_pointer(fight_.world, *me, camera_, controls.pointer, target_, controls.buttons[1] && !controls.buttons[0], fight_.tuning);
         input = input_from(controls, aimed.aim);
+        input.laser |= trigger_ == 1, input.gun |= trigger_ == 2, input.armed |= trigger_ > 0;
         weapons_out_ |= input.armed;
         if (weapons_held(journey_)) {
             if (controls.pressed.test('F')) says_ = "weapons stay in for now", says_for_ = 2.5f;
@@ -926,6 +930,12 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     camera_.loose = static_cast<float>(1 - tumble_answers(journey_.ambush.tumble));
     if (std::exchange(fresh_, false)) chase_begin(camera_, last_place_, last_facing_, first_person_ && me), view.cut = true;
     else if (me) chase_step(camera_, last_place_, last_facing_, boosts, first_person_, passed, &fight_.grid);
+    if (close_ > 0 && me) {                             // from a place beside the ship that goes slowly round
+        constexpr struct { dvec3 from, to; float fov; } kViews[] = {{{3.6, -3.7, -6.6}, {0, -1.15, -2.0}, 38}, {{-3.0, -3.2, -7.4}, {0, -1.25, -2.4}, 34}, {{-5.4, 4.2, -5.6}, {-1.6, 0.9, 0.2}, 36}, {{-4.6, 3.6, 7.6}, {-2.0, 0.9, 0.4}, 34}};
+        const auto& [from, to, fov] = kViews[std::min(static_cast<size_t>(close_), std::size(kViews)) - 1];
+        const dvec3 off = glm::angleAxis(0.05 * static_cast<double>(since_begin_) - 0.2, dvec3(0, 1, 0)) * (from - to);
+        camera_.place = last_place_ + last_facing_ * (to + off), camera_.facing = last_facing_ * glm::quatLookAt(glm::normalize(-off), dvec3(0, 1, 0)), camera_.fov_y = fov;
+    }
 
     const FightView shows = {.before = before_, .now = fight_.world, .station = fight_.grid.station ? &*fight_.grid.station : nullptr, .part = part, .origin = origin_, .player = fight_.player, .first_person = first_person_, .dt = passed, .shot_lasts = fight_.tuning.gun.left, .eye = camera_.place, .hulls = fight_.tuning.hulls,
                              .fast = rides ? static_cast<float>(glm::smoothstep(0.6, 4.0, std::min(journey_.ride.since, kLaneTakes - journey_.ride.since))) : fast ? static_cast<float>(std::min(1.0, journey_.drive.on_for / 2)) : 0.0f, .loads = journey_.drive.state == Drive::State::Loads ? static_cast<float>(journey_.drive.loaded / kDriveLoads) : 0.0f, .ambush = &journey_.ambush, .signs = &journey_.signs, .places = &journey_.system.places, .system = arena_ ? nullptr : &journey_.system, .ride = &journey_.ride, .nest = &journey_.nest, .den = journey_.here ? journey_.system.places[*journey_.here].den.get() : nullptr, .traffic = &journey_.traffic, .docking = &journey_.docking, .node = journey_.node ? &*journey_.node : nullptr, .node_dark = fight_enemies(fight_) > 0};
@@ -1069,6 +1079,6 @@ std::unique_ptr<Scene> make_space_scene() { return std::make_unique<SpaceScene>(
 
 std::string space_settings_help()
 {
-    return "  bot            0 or 1: somebody else flies the player's ship\n  weapons        0 or 1: they are out, or in, as with F\n  seed           which rocks and whose luck\n  first_person   0 or 1: from the nose\n  hud            0 or 1\n  again          1: another round begins, with other rocks\n  reactor, dish  0: that of the raiders' nest bursts, from then on\n  bursts         seconds from one explosion before the ship to the next; 0: none\n"
+    return "  bot            0 or 1: somebody else flies the player's ship\n  close          1 to 4: his ship from close by: the belly, the belly from ahead, an engine from ahead, an engine from behind; 0: not\n  trigger        1: the laser is held, 2: the gun\n  weapons        0 or 1: they are out, or in, as with F\n  seed           which rocks and whose luck\n  first_person   0 or 1: from the nose\n  hud            0 or 1\n  again          1: another round begins, with other rocks\n  reactor, dish  0: that of the raiders' nest bursts, from then on\n  bursts         seconds from one explosion before the ship to the next; 0: none\n"
            "  arena          1: three waves of enemies beside the station; 0: under way in the system\n  begin_at       beside which place of system.txt one begins, 0: the first\n  ambush         0 to 1: on how many trips raiders come; 1: on each, 0: never, and the nest sleeps\n  approach       1: somebody else flies to the next place, with the fast drive; 2: and does nothing when raiders pull at him; 3: to the first signal on the way; 4: through the lanes, round and round; 5, with begin_at=3: through the raiders' caves\n  signs          0: as they come; 1 only wrecks, 2 only calls for help, 3 only traps\n  visit          1 to 4: the arena, but before the bay, at the ring, in the bay, or before three raiders without pilots; 5 to 7: at the mine, before its pit, in it, at its pier; 8 to 11: at the shipyard, before its dock, in the ribs of the cruiser, behind it, over the bow; 12 to 21: at the raiders' nest, before its throat, in it, in the hall, at the shaft, before the back door; 17 at its bar, 18 before the trophies, 19 its reactor, 20 its dish, 21 a turret\n  loud           0 to 1; 0 from the start: no sound at all\n  and all of the scene 'model'\n";
 }

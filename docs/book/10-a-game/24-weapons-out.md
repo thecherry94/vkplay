@@ -22,17 +22,23 @@ Until now a fight began with a shot. In a film it begins earlier: hatches open, 
 
 **Held in.** While the drive loads, in fast flight, in a lane and in a berth the weapons stay in the hull, whatever the hand says. So a flight out of a fight now has a price: three seconds without guns. And whoever is torn out of fast flight has to put them out first.
 
-**Parts that move.** Our fighter now consists of nine things in the renderer: the ship, its barrels, four lids, a pair of arms, two lasers. Each part is a mesh of its own in the ship's file, and for each picture a function says where it is. Every part has its own stretch of the one number: lids first, then the arms, the barrels last. The stretches overlap, or it would look like a list being worked through.
+**Parts that move.** Our fighter now consists of fourteen things in the renderer: the ship, six lids, five for the two lasers and their arms and the gun's cradle, the gun and its barrel. Each part is a mesh of its own in the ship's file, and for each picture a function says where it is. Every part has its own stretch of the one number: lids first, then the arms, the barrels last. The stretches overlap, or it would look like a list being worked through.
 
 {{code: src/scenes/space/mounts.cpp#mounts-of}}
 
-The barrels overshoot by 3.5 percent and come back. Nobody sees that it is 11 centimetres, but without it they seem to weigh nothing.
+A barrel overshoots by 3.5 percent and comes back. Nobody sees that it is 5 centimetres, but without it it seems to weigh nothing.
 
 **Arms that keep the laser level.** An arm turns by 59 degrees, and the laser at its end does not turn with it. In a real machine a second arm would do that. Here it is enough not to turn it. At the end each laser looks where the pilot does, a moment late.
 
 **A bay has to be there before one can open it.** The model is cut by a script, so a bay with ribs, pipes and lamps is a function more. What moves is left out when the script asks what can be seen and how much light gets where: a closed lid would make the bay under it black for ever, and behind a barrel that slides away a wall would be missing.
 
 {{code: tools/space/fighter.py#weapon-bay}}
+
+**A gun in the belly.** The gun for shells lies in a bay below the cockpit. Two pairs of arms let it down, both turned by the same angle around two axes, so that the gun stays level; they are one mesh, used twice. Then the barrel slides 1.45 metres out of its case. It follows the pilot's aim to the sides and down, but never up into the nose.
+
+{{code: tools/space/fighter.py#gun-bay}}
+
+**Where a shot begins.** For the rules a shot leaves the middle of the ship: that is simple, fair, and one aims with it. One sees it leave the barrel. The picture moves it there and takes the difference away again within a third of a second, when the shot is 300 metres off. Raiders have two barrels, and they shoot in turn. Which one it was follows from the step in which the shot was fired, so nobody has to remember it.
 
 **What others say.** Only in peace. A station gives no berth to a ship with its weapons out, and takes one back. A patrol says "weapons away" once; after nine seconds it goes into his file. Whoever looks into the barrels from close by says so, and after six seconds of it he runs.
 
@@ -52,7 +58,9 @@ Three hundred fights between pilots, before and after: 57.3 and 61.7 percent won
 
 **Nobody would have seen it.** The first version worked in every test. From where the player looks, 34 metres behind his ship, a laser was 15 pixels wide on a screen of 2560x1440 and stood in the shade of a fin. It became 40 percent thicker, got two amber lamps at its back, lids that are orange inside, and a light in the bay that pulses while something moves. What a part looks like is decided where the camera stands.
 
-**Runs want equals.** Places for moving things are reserved in runs, and all meshes of a run must have the same number of materials. Barrels have one, lids two. The scene refused to open, and said why.
+**Two barrels for one gun.** At first our fighter kept the two barrels that it had always had below its wings, and both flashed at every shot. The shots came out of the middle. The player saw it at once: "when shooting there are gun flare effects on the left and to the right of the ship despite there being only one installed", and the barrels themselves he could not see at all from behind. They had been decoration since the first model, and nobody had asked what they shoot. Now there is one gun, one flash, one light, and the shot comes out of it.
+
+**Runs want equals. Places for moving things are reserved in runs, and all meshes of a run must have the same number of materials. A barrel has one, a lid two. The scene refused to open, and said why.
 
 **A hand that let go.** The measured hand of `check_hand` holds the trigger only while it is on its target. It knew nothing of the new key, so its weapons went back in after every burst. It won fewer fights than it has to, and the test said so. In the game the wish stays until F is pressed; now the measured hand keeps it as well.
 

@@ -17,7 +17,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from wrecks import read
 
-SHIPS = {"fighter": ("fighter/fighter.gltf", 0.4, ("fighter", "fighter_gun")), "light": ("skua/skua.gltf", 0.4, ("skua", "skua_gun")), "heavy": ("marabou/marabou.gltf", 0.8, ("marabou", "marabou_gun")),     # by the kind that tuning.txt knows: whose shape, metres of a cell, which mesh of the file if it is not the first, or which of them together: ships with their barrels out
+SHIPS = {"fighter": ("fighter/fighter.gltf", 0.4, None), "light": ("skua/skua.gltf", 0.4, ("skua", "skua_gun")), "heavy": ("marabou/marabou.gltf", 0.8, ("marabou", "marabou_gun")),     # by the kind that tuning.txt knows: whose shape, metres of a cell, which mesh of the file if it is not the first, or which of them together: ships with their barrels out
          "turret": ("nest.gltf", 0.4, "turret"), "reactor": ("nest.gltf", 1.2, "reactor"), "dish": ("nest.gltf", 1.2, "dish"),
          "shuttle": ("station/station.gltf", 0.6, "boat"), "hauler": ("craft.gltf", 1.0, "hauler_craft"), "freighter": ("craft.gltf", 2.0, "freighter_craft"), "tanker": ("craft.gltf", 1.6, "tanker"), "digger": ("craft.gltf", 0.8, "digger"),
          "liner": ("craft.gltf", 1.6, "liner"), "courier": ("craft.gltf", 0.6, "courier"), "cutter": ("craft.gltf", 0.4, "cutter"), "ferry": ("craft.gltf", 1.0, "ferry"), "yacht": ("craft.gltf", 0.5, "yacht"), "frigate": ("craft.gltf", 1.6, "frigate")}

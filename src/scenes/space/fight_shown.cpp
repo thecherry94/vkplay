@@ -50,6 +50,10 @@ Engines engines_of(ShipKind kind)
     if (kind == ShipKind::Heavy) return {{{-7.4f, -1.1f, 16.6f}, {7.4f, -1.1f, 16.6f}, {0, 0.2f, 17.4f}}, 3, 1.5f};
     return {{{-2.3f, -0.1f, 8.7f}, {2.3f, -0.1f, 8.7f}, {}}, 2, 0.75f};
 }
+constexpr float kLeavesBarrel = 0.33f;           // seconds
+// Two barrels shoot in turn. Which one it is follows from the step, so that nobody has to remember it.
+int barrel_of(uint64_t step) { return static_cast<int>(step / 15 % 2); }
+uint64_t fired_at(uint64_t now, float age) { return now - static_cast<uint64_t>(std::lround(static_cast<double>(age) / kStep)); }
 constexpr double kMountsWithin = 1500;           // metres: farther away nobody sees whether a barrel is there
 
 constexpr uint32_t kPieces = 8;                 // of each ship
@@ -143,8 +147,8 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = kFleet[8] + 12, .meshes = {"ferry"}},
             {.kind = Kind::Moves, .count = kFleet[9] + 12, .meshes = {"yacht"}},
             {.kind = Kind::Moves, .count = 24, .meshes = {"frigate"}},
-            {.kind = Kind::Moves, .count = 72, .meshes = {"fighter_gun", "skua_gun", "marabou_gun", "fighter_arms"}},
-            {.kind = Kind::Moves, .count = 96, .meshes = {"fighter_lid_right_outer", "fighter_lid_right_inner", "fighter_lid_left_outer", "fighter_lid_left_inner", "fighter_laser"}}};
+            {.kind = Kind::Moves, .count = 104, .meshes = {"fighter_gun", "fighter_barrel", "fighter_cradle", "fighter_arms", "skua_gun", "marabou_gun"}},
+            {.kind = Kind::Moves, .count = 112, .meshes = {"fighter_hatch_right", "fighter_hatch_left", "fighter_lid_right_outer", "fighter_lid_right_inner", "fighter_lid_left_outer", "fighter_lid_left_inner", "fighter_laser"}}};
 }
 
 // Three berths. The nest is the largest place, with 366,000 triangles and twice 14,000 for its lights; the stations around Kestrel have 641,000 with 899,000 vertices, and 125 materials; how much a structure takes differs from card to card (31 bytes for a triangle on an RTX 3080, 100 on the processor), so there is room for the most.
@@ -277,7 +281,12 @@ void FightShown::happened(Stage& stage, Sounds& sounds, const std::vector<Event>
             }
             break;
         case What::GunShot:
-            if (const auto m = mounted_.find(e.ship); m != mounted_.end()) m->second.kick = m->second.flash = 1;
+            if (const auto m = mounted_.find(e.ship); m != mounted_.end()) {
+                m->second.kick = m->second.flash = 1;
+                float youngest = 1e9f;              // which barrel follows from when it was fired, and that from its age
+                for (const Shot& s : v.now.shots) if (const float age = v.shot_lasts - s.left; s.ship == e.ship && age < youngest) youngest = age;
+                if (youngest < 1) m->second.barrel = barrel_of(fired_at(v.now.step, youngest));
+            }
             if (whose && guns_[e.ship] <= 0) {
                 sound_play(sounds, "gun", own ? SoundPlace{.own = true} : here(e.at), own ? 0.5f : 0.45f, 0.94f + 0.12f * static_cast<float>(chance_share(chance_)));
                 guns_[e.ship] = 0.05f;
@@ -460,12 +469,17 @@ void FightShown::mounts_show(Stage& stage, const FightView& v, uint32_t id, cons
         if (k == m.parts.size()) m.parts.push_back({run, stage.spawn(run, stage.mesh(part.mesh), at * part.at, true)});
         else stage.move(run, m.parts[k].second, at * part.at);
     }
-    if (m.flash > 0) for (const vec3& mouth : mounts.guns) effect_show(stage.effects(), {.look = Look::Flash, .place = vec3(at * glm::vec4(mouth - vec3(0, 0, 0.5f), 1)), .light = m.flash * vec3(16, 9, 3.5f), .size = 1.1f});
+    if (m.flash > 0) {
+        const vec3 mouth = vec3(at * glm::vec4(mounts.guns[m.barrel] + 0.2f * mounts.shoots, 1)), ahead = vec3(at * glm::vec4(mounts.shoots, 0));
+        effect_show(stage.effects(), {.look = Look::Flash, .place = mouth, .light = m.flash * vec3(16, 9, 3.5f), .size = 0.42f});
+        effect_show(stage.effects(), {.look = Look::Flame, .place = mouth - 0.15f * ahead, .other = mouth + (0.6f + 1.6f * m.flash) * ahead, .light = m.flash * vec3(16, 9, 3.5f), .size = 0.17f});
+        wanted.push_back({.place = mouth, .radius = 0.2f, .light = m.flash * vec3(1, 0.6f, 0.25f) * 160.0f});
+    }
     // A light in each bay: it pulses while something moves there, and stays on, weaker, until all of it is closed.
     if (mounts.count > 1 && ship.armed > 0.05f) {
         const auto pulse = static_cast<float>(0.5 + 0.5 * std::sin(19 * (static_cast<double>(v.now.step) + v.part) * kStep));
         const float bright = std::min(1.0f, 5 * ship.armed) * (ship.armed < 1 ? 0.7f + 1.6f * pulse : 0.7f);
-        for (const float x : {-2.3f, 2.3f}) wanted.push_back({.place = vec3(at * glm::vec4(x, 0.75f, -0.35f, 1)), .radius = 0.12f, .light = bright * vec3(1, 0.52f, 0.16f) * 14.0f});
+        for (const vec3& bay : {vec3(-2.3f, 0.75f, -0.35f), vec3(2.3f, 0.75f, -0.35f), vec3(0, -0.98f, -2.9f)}) wanted.push_back({.place = vec3(at * glm::vec4(bay, 1)), .radius = 0.12f, .light = bright * vec3(1, 0.52f, 0.16f) * (bay.y > 0 ? 14.0f : 5.0f)});
     }
     m.kick = std::max(0.0f, m.kick - v.dt / 0.11f), m.flash = std::max(0.0f, m.flash - v.dt / 0.045f);
 }
@@ -627,7 +641,14 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
 
     // Shots have no names: each is where its speed has brought it.
     for (const Shot& s : v.now.shots) {
-        const vec3 at = vec3(s.place - s.speed * kStep * (1 - v.part) - v.origin);
+        vec3 at = vec3(s.place - s.speed * kStep * (1 - v.part) - v.origin);
+        // For the rules it comes out of the middle of a ship. One sees it leave a barrel, and within a third of a second it is where it belongs.
+        const float age = v.shot_lasts - s.left;
+        if (const Ship* ship = age < kLeavesBarrel ? world_find(v.now, s.ship) : nullptr; ship && flies(ship->kind)) {
+            const Pose& p = poses[s.ship];
+            const vec3 mouth = p.facing * lean_of(*ship) * mounts_of(ship->kind, ship->side, ship->armed, ship->aim).guns[barrel_of(fired_at(v.now.step, age))], begins = 0.5f * (ship->kind == ShipKind::Heavy ? 35.0f : 18.0f) * glm::normalize(vec3(s.speed - ship->speed));
+            at += (mouth - begins) * (1 - glm::smoothstep(0.0f, kLeavesBarrel, age));
+        }
         effect_show(fx, {.look = Look::Streak, .place = at, .other = at - std::clamp(v.shot_lasts - s.left - 0.012f, 0.0f, 0.022f) * vec3(s.speed), .light = s.side == kOurs ? vec3(26, 20, 8) : vec3(30, 10, 3), .size = 0.22f});
     }
     for (const Missile& m : v.now.missiles) {
@@ -684,7 +705,8 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     // With the sun ahead one would see one's own ship as a black hole. A weak light goes along with the eye, as in every film.
     if (const auto own = poses.find(v.player); own != poses.end() && !v.first_person) {
         const vec3 above = glm::normalize(eye - own->second.place) * 26.0f + own->second.facing * vec3(-14, 16, 0);
-        wanted.push_back({.place = own->second.place + above, .radius = 4, .light = vec3(420, 440, 480)});
+        if (glm::distance(eye, own->second.place) > 15) wanted.push_back({.place = own->second.place + above, .radius = 4, .light = vec3(420, 440, 480)});
+        else wanted.push_back({.place = eye + own->second.facing * vec3(2.5f, -1.5f, -1.5f), .radius = 1.2f, .light = vec3(105, 110, 120)});       // somebody looks at it from close by (--set close)
     }
     // The others get one, too, as long as they are close: who that is has to be seen on their dark side as well.
     for (const Ship& s : v.now.ships) {

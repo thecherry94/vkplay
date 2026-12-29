@@ -142,7 +142,7 @@ def drawings():
     return body, wing, fin
 
 
-BURNT = [((0.40, 0.10, -7.55), 0.34, 0.9), ((0.42, -0.42, -7.45), 0.34, 0.9), ((3.6, -0.45, -6.5), 0.55, 0.9), ((3.6, -0.45, -3.2), 0.5, 0.45), ((7.02, -0.7, 6.3), 0.42, 0.9), ((0.0, 0.1, 8.1), 0.9, 0.9), ((2.3, -0.1, 7.1), 2.0, 0.80)]
+BURNT = [((0.40, 0.10, -7.55), 0.34, 0.9), ((0.42, -0.42, -7.45), 0.34, 0.9), ((0.0, -0.9, -3.9), 0.5, 0.5), ((0.0, -0.7, -3.6), 0.30, 0.8), ((7.02, -0.7, 6.3), 0.42, 0.9), ((0.0, 0.1, 8.1), 0.9, 0.9), ((2.3, -0.1, 7.1), 2.0, 0.80)]
 
 
 def painted(t, baked, names, log):
@@ -170,6 +170,7 @@ def painted(t, baked, names, log):
     dark_plates = (t.is_part("armour") & (np.abs(p[:, 0]) > 1.4)) | t.is_part("gun house", "ribs' plates")
     layer["graphite"] = np.maximum(layer["graphite"], dark_plates * 0.86)
     inner = t.is_part("armour") & (np.abs(np.abs(p[:, 0]) - 2.3) < 0.61) & (p[:, 2] < 1.7) & (n[:, 1] < -0.3)     # the lids from inside: seen from far that they are open
+    inner |= t.is_part("armour") & (np.abs(p[:, 0]) < 0.43) & (p[:, 1] < -0.8) & (n[:, 1] > 0.3)
     layer["orange"][inner], layer["graphite"][inner], layer["joint"][inner] = 1, 0, 0
     layer["blue"][t.is_part("wing tip")] = 0
     layer["blue"][t.is_part("pod") & (p[:, 2] > 5.16)] = 0

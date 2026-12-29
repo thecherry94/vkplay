@@ -12,9 +12,11 @@ struct MountPart {
     glm::mat4 at = glm::mat4(1);        // in the ship's own frame
 };
 struct Mounts {
-    std::array<MountPart, 8> parts;
+    std::array<MountPart, 16> parts;
     int count = 0;
     glm::vec3 lasers[2] = {}, guns[2] = {};         // where light and shots come out
+    glm::vec3 shoots = {0, 0, -1};      // which way the guns look
+    int barrels = 0;                    // so many of the guns there are: one after the other shoots
 };
 // aim: where the weapons point, seen from the ship; a laser on a mount follows it once it is up. kick: 1 when the gun has just fired, going down to 0.
 Mounts mounts_of(ShipKind kind, uint8_t side, float armed, const glm::vec3& aim, float kick = 0);
