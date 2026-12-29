@@ -53,17 +53,27 @@ double lane_speed(const Track& t, double seconds)
 }
 // book-end: lane-way
 
+bool track_entered(const Track& t, const glm::dvec3& before, const glm::dvec3& now)
+{
+    const double was = glm::dot(before - t.begin, t.ahead), is = glm::dot(now - t.begin, t.ahead);
+    return was < 0 && is >= 0 && is - was <= 100 && glm::length(now - t.begin - is * t.ahead) < kRingRadius;
+}
+
 std::optional<Track> lane_entered(const System& s, const glm::dvec3& before, const glm::dvec3& now)
 {
     for (size_t i = 0; i < s.lanes.size(); ++i)
-        for (const bool back : {false, true}) {
-            const Track t = track_of(s, i, back);
-            const double was = glm::dot(before - t.begin, t.ahead), is = glm::dot(now - t.begin, t.ahead);
-            if (!(was < 0 && is >= 0) || is - was > 100) continue;
-            const glm::dvec3 off = now - t.begin;
-            if (glm::length(off - is * t.ahead) < kRingRadius) return t;
-        }
+        for (const bool back : {false, true})
+            if (const Track t = track_of(s, i, back); track_entered(t, before, now)) return t;
     return {};
+}
+
+std::optional<Track> lane_from_node(const Track& whole, const glm::dvec3& at)
+{
+    const double s = std::round(glm::dot(at - whole.begin, whole.ahead) / kNodeEach) * kNodeEach;
+    if (s <= 0 || s > whole.length - 200000) return {};
+    Track t = whole;
+    t.begin += t.ahead * s, t.length -= s;
+    return t;
 }
 
 Ride ride_begin(const Track& t, const Ship& ship)

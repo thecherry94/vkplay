@@ -2,7 +2,7 @@
 
     python3 tools/space/outposts.py assets/models/space
 
-Writes outposts.gltf (wren, dipper, plover, siskin, rook, heron) and craft.gltf (hauler, freighter, tanker, digger, liner, courier, cutter), and for each station ../../game/places/<name>.docks: where ships
+Writes outposts.gltf (wren, dipper, plover, siskin, rook, heron) and craft.gltf (hauler, freighter, tanker, digger, liner, courier, cutter, ferry, yacht), and for each station ../../game/places/<name>.docks: where ships
 stand, `dock x y z  outwards  longest`. Metres; y is up. A craft looks along -Z. Needs numpy.
 """
 import math
@@ -354,6 +354,34 @@ def cutter():
         tube("steel", V(4.9 * x, -1.1, -2.2), V(4.9 * x, -1.1, 1.6), 0.22, n=8), box("light blue", V(0.7 * x, 1.75, 1.2), X, Y, Z, (0.45, 0.14, 0.3))
 
 
+def ferry():
+    """62 metres: a bus. Two decks of windows, a stripe, doors in its side."""
+    box("white", V(0, 0, 0), X, Y, Z, (4.4, 3.6, 23), 1.5), cabin(V(0, 0.4, -25.4), (3.6, 2.8, 4.2), "cargo yellow")
+    for s in (-1, 1):
+        for y in (-1.1, 1.5):
+            for z in np.arange(-20.4, 21, 2.2):
+                box("light warm" if rng.random() < 0.85 else "dark", V(s * 4.42, y, z), Z, Y, X, (0.8, 0.55, 0.06))
+        box("cargo yellow", V(s * 4.44, 0.2, 0), Z, Y, X, (21.5, 0.3, 0.05))
+        for z in (-9.6, 10.2):
+            box("steel", V(s * 4.6, -1.1, z), Z, Y, X, (1.5, 1.6, 0.35), 0.2), box("light green", V(s * 4.98, 0.85, z), Z, Y, X, (1.1, 0.12, 0.05))
+        tube("dark", V(s * 6.2, -1.6, 11), V(s * 6.2, -1.6, 25), 1.9, 2.0, n=20), box("steel", V(s * 5, -1.4, 17), X, Y, Z, (1.2, 0.4, 4)), engines(V(s * 6.2, -1.6, 24.5), 1.8)
+        box("light red" if s < 0 else "light green", V(s * 8.2, -1.6, 14), X, Y, Z, (0.15, 0.2, 0.2))
+    box("hull", V(0, 3.7, 6), X, Y, Z, (2.6, 0.6, 12), 0.3), small_things(V(0, 4.2, 6), Y, X, Z, 2, 10, 9, (0.5, 1.6))
+
+
+def yacht():
+    """28 metres, long and flat, with a roof of glass: somebody's own."""
+    outline = [(-14, 0.12), (-11, 0.9), (-6, 1.65), (1, 2.0), (7, 1.8), (11, 1.35)]
+    for (z0, r0), (z1, r1) in zip(outline, outline[1:]):
+        tube("white", V(0, 0, z0), V(0, 0, z1), r0, r1, n=24, caps=False)
+    box("dark", V(0, 1.55, -3.2), X, unit(V(0, 1, -0.1)), unit(V(0, 0.1, 1)), (0.95, 0.55, 4.4), 0.45), box("light warm", V(0, 1.2, 4.4), X, Y, Z, (1.45, 0.28, 2.2), 0.1)
+    for s in (-1, 1):
+        box("white", V(s * 3.9, -0.5, 5.2), unit(V(1, -0.16 * s, 0)), Y, unit(V(0.25 * s, 0, 1)), (2.7, 0.14, 2.0), 0.06), box("blue paint", V(s * 6.4, -0.8, 7), X, Y, Z, (0.12, 0.7, 2.2), 0.05)
+        engines(V(s * 1.0, -0.1, 10.6), 0.85), box("blue paint", V(s * 1.96, 0.1, -0.5), Z, Y, X, (6.5, 0.12, 0.05))
+        box("light red" if s < 0 else "light green", V(s * 6.55, -0.8, 5.2), X, Y, Z, (0.1, 0.1, 0.1))
+    tube("dark", V(0, 0, 10.6), V(0, 0, 11), 1.35, n=24)
+
+
 materials.setdefault("machine", {"pbrMetallicRoughness": {**hull, "baseColorFactor": [0.92, 0.52, 0.08, 1], "roughnessFactor": 0.95}, **more})
 materials.setdefault("light green", shine([0.18, 1, 0.35], 16))
 PLATES = [f"station/textures/{n}" for n in ("plate_color.jpg", "plate_normal.png", "plate_orm.jpg", "hull_color.jpg", "hull_normal.png", "hull_orm.jpg", "hull_light.png")]
@@ -378,7 +406,7 @@ def tube_ring():
         box("light blue", (p + q) / 2 - 0.95 * out, along, Z, out, (half * 0.86, 0.25, 0.12))
 
 
-for name, build in (("tube_ring", tube_ring), ("hauler_craft", hauler), ("freighter_craft", freighter_craft), ("tanker", tanker), ("digger", digger), ("liner", liner), ("courier", courier), ("cutter", cutter)):
+for name, build in (("tube_ring", tube_ring), ("hauler_craft", hauler), ("freighter_craft", freighter_craft), ("tanker", tanker), ("digger", digger), ("liner", liner), ("courier", courier), ("cutter", cutter), ("ferry", ferry), ("yacht", yacht)):
     build()
     craft[name] = taken()
     print(f"{name}: {sum(sum(len(i) for i in m['i']) for m in craft[name].values()) // 3} triangles, {len(craft[name])} materials")

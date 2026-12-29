@@ -1,6 +1,7 @@
 // The fast lanes as one sees them: rings at both ends, others who come and go, and from inside rings that fly past, companions, and whoever comes the other way. All of it follows from the clock.
 #include "scenes/space/fight_shown.h"
 
+#include "game/life/traffic.h"
 #include "game/sim/lane.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -122,6 +123,7 @@ void FightShown::lanes_show(Stage& stage, const FightView& v, const vec3& ours, 
                     ring(1000 * static_cast<int>(2 * i + back) + (first ? k : kRings - 1 - k), along(at + static_cast<float>(far_in) * into, ahead), t.back ? kIn : kOut, runs(first ? k : kRings - 1 - k, true));
                 }
                 wanted.push_back({.place = at - 30.0f * into, .radius = 5, .light = (t.back ? vec3(1.3f, 0.75f, 0.3f) : vec3(0.4f, 0.75f, 1.4f)) * 5000.0f});
+                if (v.traffic && v.traffic->life && glm::distance(end, v.system->places[v.traffic->place].place) < 2 * kGateAway) continue;       // there everybody is somebody (traffic_shown.cpp)
                 // Traders: slowly up to the first ring, and gone; or out of nowhere, and slower and slower.
                 for (int k = 0; k < 3; ++k) {
                     const double turn = now / 33 + k / 3.0 + (first ? 0 : 0.17) + (back ? 0.4 : 0);
@@ -136,6 +138,16 @@ void FightShown::lanes_show(Stage& stage, const FightView& v, const vec3& ours, 
                 }
             }
         }
+    // Rings in the open, for whoever has fallen out. The first one is the way in; before raiders are gone no light runs along them.
+    if (v.node && !rides) {
+        const vec3 at = vec3(v.node->begin - v.origin), ahead = vec3(v.node->ahead);
+        for (int k = 0; k < 5; ++k) {
+            const auto far_in = static_cast<float>(ring_place(*v.node, k));
+            if (far_in > 40000) break;
+            ring(300000 + k, along(at + far_in * ahead, ahead), v.node->back ? kIn : kOut, v.node_dark ? 0.06f : runs(k, true));
+        }
+        if (!v.node_dark) wanted.push_back({.place = at - 30.0f * ahead, .radius = 5, .light = (v.node->back ? vec3(1.3f, 0.75f, 0.3f) : vec3(0.4f, 0.75f, 1.4f)) * 5000.0f});
+    }
     lanes_drop(stage);
 }
 // book-end: lanes-shown

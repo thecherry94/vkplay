@@ -13,6 +13,7 @@ using glm::dvec3;
 const TradeNumbers kTradeNumbers[kTrades] = {
     {"shuttle", 16, 125, 14, 4, 22},   {"courier", 22, 165, 18, 12, 18}, {"hauler", 46, 85, 7, 60, 34},  {"freighter", 165, 52, 2.6f, 320, 60},
     {"tanker", 110, 58, 3.2f, 240, 50}, {"miner", 34, 90, 9, 45, 28},     {"liner", 140, 66, 3.5f, 30, 55}, {"patrol", 18, 150, 20, 0, 12},
+    {"ferry", 62, 95, 8, 0, 36}, {"yacht", 28, 135, 13, 0, 40},
 };
 
 namespace {
@@ -25,6 +26,7 @@ constexpr double kAnotherCosts = 6;            // and tonnes of parts
 
 constexpr const char* kNames[] = {"Halcyon", "Marrow", "Sundown", "Old Bess", "Perdita", "Low Tide", "Ansel", "Carrow", "Dunlin", "East Wind", "Fallow", "Garnet", "Hollis", "Ironbark", "Juniper", "Kittiwake", "Lantern", "Merrow", "Northway", "Ostler",
                                   "Penrose", "Quill", "Redshank", "Saltmarsh", "Tamar", "Umber", "Vesper", "Whitby", "Yarrow", "Zephyr", "Bramble", "Cordelia", "Dovetail", "Ember", "Foxglove", "Greyling", "Harrow", "Inverness", "Jackdaw", "Kelso"};
+constexpr const char* kWings[] = {"Aster", "Bastion", "Halden", "Pell", "Corvid", "Dorn"};
 
 double fly_seconds(const TradeNumbers& n, double metres)
 {
@@ -41,12 +43,18 @@ constexpr double kTubePulls = 320;             // m/s^2: so hard the highway tak
 std::array<Piece, 7> pieces_of(const TradeNumbers& n, const Course& c)
 {
     const double all = c.length(), v = n.speed, a = n.pull;
+    // Into a lane and out of it one flies as fast as one can.
     if (c.fast_to <= c.fast_from) {
+        if (c.from_gate && c.to_gate) return {{{all, v, v}}};
+        if (c.from_gate || c.to_gate) {
+            const double end = std::min(all, v * v / (2 * a));
+            return c.from_gate ? std::array<Piece, 7>{{{all - end, v, v}, {end, v, 0}}} : std::array<Piece, 7>{{{end, 0, v}, {all - end, v, v}}};
+        }
         const double top = std::min(v, std::sqrt(all * a)), up = top * top / (2 * a);
         return {{{up, 0, top}, {all - 2 * up, top, top}, {up, top, 0}}};
     }
-    const double rest = all - c.fast_to, between = c.fast_to - c.fast_from, in = std::min(v, std::sqrt(2 * a * c.fast_from)), out = std::min(v, std::sqrt(2 * a * rest));
-    const double top = std::min(kTubeSpeed, std::sqrt(kTubePulls * between + (in * in + out * out) / 2)), up = in * in / (2 * a), down = out * out / (2 * a);
+    const double rest = all - c.fast_to, between = c.fast_to - c.fast_from, in = c.from_gate ? v : std::min(v, std::sqrt(2 * a * c.fast_from)), out = c.to_gate ? v : std::min(v, std::sqrt(2 * a * rest));
+    const double top = std::min(kTubeSpeed, std::sqrt(kTubePulls * between + (in * in + out * out) / 2)), up = c.from_gate ? 0 : in * in / (2 * a), down = c.to_gate ? 0 : out * out / (2 * a);
     const double faster = (top * top - in * in) / (2 * kTubePulls), slower = (top * top - out * out) / (2 * kTubePulls);
     return {{{up, 0, in}, {c.fast_from - up, in, in}, {faster, in, top}, {between - faster - slower, top, top}, {slower, top, out}, {rest - down, out, out}, {down, out, 0}}};
 }
@@ -120,6 +128,11 @@ double gentlest(const Course& c, float length)
 
 bool is_far(const Post& p) { return p.kind == Post::Kind::Gate; }
 
+// Behind the first ring the lane takes hold of whoever flies in: so many metres after so many seconds. Backwards, it is how somebody comes out.
+constexpr double kLaneSeen = 6;                // seconds
+double into_lane(double speed, double t) { return speed * t + 45 * t * t * t * t; }
+double into_lane_speed(double speed, double t) { return speed + 180 * t * t * t; }
+
 struct Deal {
     uint32_t seller, buyer;
     Ware ware;
@@ -184,9 +197,10 @@ double dock_wanted_at(const Life& life, uint32_t post, uint32_t dock, uint32_t b
 std::optional<uint32_t> free_dock(const Life& life, uint32_t post, float length, double when, uint32_t who)
 {
     const std::vector<Dock>& docks = life.posts[post].docks;
-    const auto first = static_cast<uint32_t>((who * 7 + life.facts.trips) % docks.size());
-    for (uint32_t i = 0; i < docks.size(); ++i)
-        if (const auto d = static_cast<uint32_t>((first + i) % docks.size()); docks[d].room >= length && docks[d].room < 6 * length + 60 && dock_free_from(life, post, d, who) <= when) return d;
+    const size_t many = is_far(life.posts[post]) ? docks.size() / 2 : docks.size();      // the other half of a gate is where one comes out (posts.cpp)
+    const auto first = static_cast<uint32_t>((who * 7 + life.facts.trips) % many);
+    for (uint32_t i = 0; i < many; ++i)
+        if (const auto d = static_cast<uint32_t>((first + i) % many); docks[d].room >= length && docks[d].room < 6 * length + 60 && dock_free_from(life, post, d, who) <= when) return d;
     return {};
 }
 
@@ -200,9 +214,14 @@ bool sets_out(Life& life, Craft& c, uint32_t to, Craft::Order order)
     const std::optional<uint32_t> dock = free_dock(life, to, n.length, guess, c.id);
     if (!dock) return false;
     c.from = c.to, c.dock_from = c.dock_to;
+    const bool out_of_lane = is_far(life.posts[c.from]);
+    if (out_of_lane) if (const auto half = static_cast<uint32_t>(life.posts[c.from].docks.size() / 2); c.dock_from < half) c.dock_from += half;
     c.to = to, c.dock_to = *dock, c.order = order;
     c.course = course_between(life.posts, life.highway, c.from, c.dock_from, c.to, c.dock_to, n.length, life.chance);
+    c.course.from_gate = out_of_lane, c.course.to_gate = is_far(goal);
     c.leaves = life.now, c.arrives = life.now + fly_seconds(n, c.course);
+    // Nobody is back from another planet at once, and he is seen some seconds before he is there.
+    if (out_of_lane) if (const double wait = std::max(c.docked + 3 * kLaneSeen - life.now, kLaneSeen + 1); wait > 0) c.leaves += wait, c.arrives += wait;
     ++life.facts.trips;
     return true;
 }
@@ -213,6 +232,8 @@ uint32_t somewhere(Life& life, const Craft& c)
     const auto worth = [&](const Post& p) {
         switch (c.trade) {
         case Trade::Shuttle: return p.kind == Post::Kind::Field || is_far(p) ? 0.0 : p.kind == Post::Kind::Habitat ? 3.0 : p.kind == Post::Kind::Port ? 3.5 : 1.0;
+        case Trade::Ferry: return p.kind == Post::Kind::Field || p.kind == Post::Kind::Depot ? 0.0 : p.kind == Post::Kind::Habitat || p.kind == Post::Kind::Port ? 3.0 : is_far(p) ? 1.6 : 0.8;
+        case Trade::Yacht: return p.kind == Post::Kind::Field || p.kind == Post::Kind::Smelter ? 0.1 : p.kind == Post::Kind::Habitat || p.kind == Post::Kind::Port ? 2.0 : is_far(p) ? 1.8 : 1.0;
         case Trade::Liner: return p.kind == Post::Kind::Habitat || is_far(p) ? 2.0 : p.kind == Post::Kind::Port ? 3.0 : 0.0;
         case Trade::Patrol: return p.kind == Post::Kind::Field ? 0.6 : p.kind == Post::Kind::Watch ? 0.7 : 1.0;
         default: return p.kind == Post::Kind::Port ? 1.0 : 0.3;
@@ -250,7 +271,7 @@ void decides(Life& life, Craft& c)
     };
     const auto goes_anywhere = [&] {
         const uint32_t to = somewhere(life, c);
-        if (to == c.to || !sets_out(life, c, to, c.trade == Trade::Patrol ? Order::Rounds : c.trade == Trade::Shuttle || c.trade == Trade::Liner ? Order::Brings : Order::Fetches)) waits(12);
+        if (to == c.to || !sets_out(life, c, to, c.trade == Trade::Patrol ? Order::Rounds : c.trade == Trade::Shuttle || c.trade == Trade::Liner || c.trade == Trade::Ferry || c.trade == Trade::Yacht ? Order::Brings : Order::Fetches)) waits(12);
         else c.tonnes = 0, c.then_to = c.to;
     };
     switch (c.trade) {
@@ -364,8 +385,22 @@ Owner owner_of(Trade t, uint64_t& chance)
 {
     if (t == Trade::Patrol) return Owner::Watch;
     if (t == Trade::Miner) return Owner::Miners;
-    if (t == Trade::Shuttle || t == Trade::Liner) return Owner::Port;
+    if (t == Trade::Yacht) return Owner::Private;
+    if (t == Trade::Shuttle || t == Trade::Liner || t == Trade::Ferry) return Owner::Port;
     return chance_share(chance) < 0.6 ? Owner::Guild : chance_share(chance) < 0.5 ? Owner::Port : Owner::Miners;
+}
+
+void joins(Life& life, int beat, uint32_t slot, double when)
+{
+    const Beat& b = life.beats[static_cast<size_t>(beat)];
+    const auto watch = std::ranges::find(life.posts, Post::Kind::Watch, &Post::kind);
+    Craft c;
+    c.id = life.next_id++, c.trade = Trade::Patrol, c.owner = b.owner, c.order = Craft::Order::Rounds;
+    // They have the name of their group, and a number.
+    c.name = std::format("{} {}-{}", kWings[static_cast<size_t>(beat) % std::size(kWings)], beat + 1, slot + 1);
+    c.from = c.to = c.then_to = watch == life.posts.end() ? 0 : static_cast<uint32_t>(watch - life.posts.begin());
+    c.dock_from = c.dock_to = UINT32_MAX, c.leaves = when, c.arrives = 1e300, c.beat = beat, c.slot = slot, c.joined = when;
+    life.craft.push_back(std::move(c));
 }
 
 void another_comes(Life& life)
@@ -382,6 +417,11 @@ void another_comes(Life& life)
             continue;
         }
         parts -= kAnotherCosts;
+        if (it->beat >= 0) {
+            joins(life, it->beat, it->slot, life.now);
+            it = life.missing.erase(it);
+            continue;
+        }
         comes(life, it->trade, it->owner, gates.empty() ? static_cast<uint32_t>(port - life.posts.begin()) : gates[chance_next(life.chance) % gates.size()]);
         it = life.missing.erase(it);
     }
@@ -469,7 +509,7 @@ Course course_once(const std::vector<Post>& posts, const Highway& highway, uint3
     all.insert(all.begin(), a.at), all.push_back(b.at);                    // so `first` and `last` count from here now
     // Nobody turns on the spot: whoever has to go back flies a loop. Of many places for one more corner, before the sharp one or behind it, that is taken which leaves the gentlest bends.
     const auto bend = [](const dvec3& a, const dvec3& b, const dvec3& c) { return -glm::dot(glm::normalize(b - a), glm::normalize(c - b)); };      // -1: straight on, 1: back
-    const double loop = (520.0 + 5 * static_cast<double>(length)) * chance_in(chance, 1, 1.4);
+    const double loop = (520.0 + 5 * static_cast<double>(length)) * chance_in(chance, 1, 1.7);
     for (int round = 0; round < 12; ++round) {
         size_t sharp = 0;
         double worst = 0.3;                    // 107 degrees
@@ -513,7 +553,7 @@ Course course_between(const std::vector<Post>& posts, const Highway& highway, ui
     // Corners that are close together can add up to a turn on the spot. Then it looks for another way, by chance, and takes the best of a few.
     Course best;
     double how = -1;
-    for (int i = 0; i < 20 && how < 0.42; ++i) {
+    for (int i = 0; i < (how < 0.36 ? 80 : 20) && how < 0.42; ++i) {
         Course c = course_once(posts, highway, from, dock_from, to, dock_to, length, chance);
         if (const double g = gentlest(c, length); g > how) how = g, best = std::move(c);
     }
@@ -521,17 +561,18 @@ Course course_between(const std::vector<Post>& posts, const Highway& highway, ui
 }
 // book-end: course
 
-Life life_begin(std::vector<Post> posts, const Fleet& fleet, uint64_t seed, Highway highway)
+Life life_begin(std::vector<Post> posts, const Fleet& fleet, uint64_t seed, Highway highway, std::vector<Beat> beats)
 {
     constexpr double kBefore = 1500;            // seconds that it has been going on when somebody comes: then everybody is somewhere on his way
     Life life;
     life.now = life.next_tick = -kBefore;
-    life.posts = std::move(posts), life.highway = std::move(highway), life.chance = seed * 0x9E3779B97F4A7C15ull + 5;
+    life.posts = std::move(posts), life.highway = std::move(highway), life.beats = std::move(beats), life.chance = seed * 0x9E3779B97F4A7C15ull + 5;
     // Stores half full, more or less, or everybody would do the same thing first.
     for (Post& p : life.posts) for (size_t w = 0; w < kWares; ++w) p.has[w] = p.most[w] * chance_in(life.chance, 0.25, 0.75);
     std::vector<uint32_t> homes;
     for (uint32_t i = 0; i < life.posts.size(); ++i) if (!life.posts[i].docks.empty() && life.posts[i].kind != Post::Kind::Field) homes.push_back(i);
     if (homes.empty()) return life;
+    for (size_t b = 0; b < life.beats.size(); ++b) for (uint32_t i = 0; i < life.beats[b].ships; ++i) joins(life, static_cast<int>(b), i, -1e6);
     // One after the other, each where a dock is free: there are more craft than docks, since most of them are always under way.
     std::vector<Trade> all;
     for (size_t t = 0; t < kTrades; ++t) all.insert(all.end(), fleet[t], static_cast<Trade>(t));
@@ -571,9 +612,32 @@ Flown craft_at(const Life& life, const Craft& c, double seconds)
         const double level = std::max(std::hypot(way.x, way.z), 1e-6);
         return glm::quatLookAt(glm::normalize(dvec3(way.x, std::clamp(way.y, -1.6 * level, 1.6 * level), way.z)), dvec3(0, 1, 0));
     };
+    if (c.beat >= 0) {
+        // In formation: each has his place beside and behind the first one, in whose frame it is counted, so that all of them turn together. Whoever is new comes from behind.
+        const Beat& b = life.beats[static_cast<size_t>(c.beat)];
+        const double along = b.ahead + b.speed * seconds, side = c.slot % 2 ? 1 : -1, row = (c.slot + 1) / 2;
+        const auto id = static_cast<double>(c.id);
+        dvec3 right, up;
+        tube_sides(b.way, along, right, up);
+        const dvec3 ahead = tube_ahead(b.way, along), turns = tube_ahead(b.way, along + 260) - tube_ahead(b.way, along - 260), leans = glm::normalize(up + 2.2 * glm::dot(turns, right) * right);
+        const double back = 34 * row + 7000 * std::exp(-std::max(0.0, seconds - c.joined) / 9);
+        const dvec3 at = tube_at(b.way, along) + right * (side * 40 * row + 1.6 * std::sin(0.31 * seconds + id)) + up * (3 * row + 1.3 * std::sin(0.43 * seconds + 2 * id)) - ahead * back;
+        return {.at = at, .speed = ahead * b.speed, .facing = glm::quatLookAt(ahead, leans), .work = 0.45f};
+    }
     const bool flies = c.order != Craft::Order::Waits && !c.course.over.empty() && c.leaves < c.arrives;
     if (!flies || seconds < c.leaves) {
-        const Dock& d = life.posts[flies ? c.from : c.to].docks[flies ? c.dock_from : c.dock_to];
+        const Post& post = life.posts[flies ? c.from : c.to];
+        const Dock& d = post.docks[flies ? c.dock_from : c.dock_to];
+        if (is_far(post)) {
+            // It has just flown in, or comes out at once. In between it is at another planet.
+            const double soon = c.leaves - seconds, since = seconds - c.docked;
+            if (flies && soon <= kLaneSeen) return {.at = d.at - d.out * into_lane(n.speed, soon), .speed = d.out * into_lane_speed(n.speed, soon), .facing = looks(d.out), .work = 0.2f, .docked = true, .in_lane = true};
+            if (since >= 0 && since <= kLaneSeen) {
+                const Dock& in = post.docks[c.dock_to < post.docks.size() / 2 && !flies ? c.dock_to : c.dock_from % (post.docks.size() / 2)];
+                return {.at = in.at - in.out * into_lane(n.speed, since), .speed = -in.out * into_lane_speed(n.speed, since), .facing = looks(-in.out), .work = 1, .docked = true, .in_lane = true};
+            }
+            return {d.at, {}, looks(d.out), 0, true};
+        }
         // It has come in with its nose ahead and goes out with its nose ahead: in between it turns round, slowly.
         const double turned = glm::smoothstep(0.15, 0.75, std::clamp((seconds - c.docked) / (0.45 * n.stays), 0.0, 1.0));         // nobody leaves before half of the usual time
         const glm::dquat in = looks(-d.out);
@@ -606,7 +670,7 @@ void craft_lost(Life& life, uint32_t id)
         waits.coming[w] = std::max(0.0, waits.coming[w] - c->tonnes);
         if (c->order == Craft::Order::Fetches) life.posts[c->to].has[w] += c->tonnes;     // it had not been fetched yet
     }
-    life.missing.push_back({c->trade, c->owner, life.now + kAnotherAfter * chance_in(life.chance, 0.7, 1.6)});
+    life.missing.push_back({c->trade, c->owner, life.now + kAnotherAfter * chance_in(life.chance, 0.7, 1.6), c->beat, c->slot});
     life.craft.erase(c);
     ++life.facts.lost;
 }
@@ -620,8 +684,8 @@ std::string craft_says(const Life& life, const Craft& c)
     case Order::Carries: return std::format("{:.0f} t {}, {} to {}", c.tonnes, kWareNames[static_cast<size_t>(c.ware)], from, to);
     case Order::Fetches: return c.tonnes > 0 ? std::format("empty, fetches {} at {}", kWareNames[static_cast<size_t>(c.ware)], to) : std::format("empty, to {}", to);
     case Order::Digs: return "empty, to the rocks";
-    case Order::Rounds: return std::format("on patrol, towards {}", to);
-    case Order::Brings: return std::format("passengers, {} to {}", from, to);
+    case Order::Rounds: return c.beat >= 0 ? std::format("on patrol, {} of {}", c.slot + 1, life.beats[static_cast<size_t>(c.beat)].ships) : std::format("on patrol, towards {}", to);
+    case Order::Brings: return std::format("{}{} to {}", c.trade == Trade::Yacht ? "" : "passengers, ", from, to);
     }
     return {};
 }

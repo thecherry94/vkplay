@@ -53,6 +53,35 @@ Highway highway_around(const std::vector<Post>& posts)
     return highway_past(passed);
 }
 
+std::vector<Beat> beats_around(const std::vector<Post>& posts)
+{
+    using Kind = Post::Kind;
+    const auto past = [&](std::initializer_list<Kind> kinds) {
+        std::vector<Passed> out;
+        for (const Post& p : posts) if (p.keeps_away > 0 && (kinds.size() == 0 || std::ranges::find(kinds, p.kind) != kinds.end())) out.push_back({p.at, p.keeps_away});
+        return out;
+    };
+    std::vector<Beat> beats;
+    const auto flies = [&](const std::vector<Passed>& by, double beside, double high, Owner owner, double speed, uint32_t ships) {
+        if (by.size() < 3) return;
+        Beat b = {.way = round_past(by, beside, high), .owner = owner, .speed = speed, .ships = ships};
+        b.ahead = 0.37 * static_cast<double>(beats.size()) * b.way.length();
+        beats.push_back(std::move(b));
+    };
+    flies(past({}), 700, 350, Owner::Watch, 130, 4);
+    flies(past({Kind::Port, Kind::Watch, Kind::Habitat}), 900, -300, Owner::Watch, 120, 4);
+    flies(past({Kind::Port, Kind::Store, Kind::Smelter, Kind::Farm}), 800, 700, Owner::Guild, 110, 3);
+    flies(past({Kind::Smelter, Kind::Depot, Kind::Farm}), 1000, -500, Owner::Miners, 105, 3);
+    flies(past({}), 1500, 900, Owner::Guild, 125, 5);
+    // And close around the large station, where everybody sees them.
+    if (const auto port = std::ranges::find(posts, Kind::Port, &Post::kind); port != posts.end()) {
+        std::vector<Passed> corners;
+        for (int i = 0; i < 4; ++i) corners.push_back({port->at + 2300.0 * dvec3(std::cos(1.5708 * i), 0.16 * std::sin(1.5708 * i + 0.6), std::sin(1.5708 * i)), 1});
+        flies(corners, 10, 0, Owner::Watch, 95, 3);
+    }
+    return beats;
+}
+
 std::vector<Post> posts_around(const System& system, size_t place, std::vector<Dock> digs)
 {
     std::vector<Post> posts;
@@ -60,7 +89,7 @@ std::vector<Post> posts_around(const System& system, size_t place, std::vector<D
     // The large station turns, and nobody could moor at its rim. So ships wait before its bay, side by side, and boats go in and out.
     const Station s = station_at(middle.place, middle.shape ? middle.looks : kStationLooks);
     Post port = {.kind = Post::Kind::Port, .name = middle.name, .owner = Owner::Port, .at = {}, .keeps_away = 800, .docks = {}};
-    for (int i = 0; i < 34; ++i) {
+    for (int i = 0; i < 46; ++i) {
         const double a = 2.399963 * i, r = 330 + 27 * i, z = 560 + 150 * (i % 4);
         const dvec3 out = glm::normalize(dvec3(0.55 * std::cos(a), 0.55 * std::sin(a), 1));
         port.docks.push_back({s.stands * dvec3(r * std::cos(a), r * std::sin(a), z), s.stands * out, i % 3 == 0 ? 175.0f : i % 3 == 1 ? 60.0f : 40.0f});
@@ -85,10 +114,15 @@ std::vector<Post> posts_around(const System& system, size_t place, std::vector<D
             const Track t = track_of(system, i, back);
             if (t.from != place) continue;
             Post gate = {.kind = Post::Kind::Gate, .name = system.places[t.to].name, .owner = Owner::Guild, .at = t.begin - middle.place, .docks = {}};
-            const dvec3 side = glm::normalize(glm::cross(t.ahead, dvec3(0, 1, 0))), up = glm::cross(side, t.ahead);
-            for (int k = 0; k < 22; ++k) {
-                const double a = 2.399963 * k, r = 11 * std::sqrt(k);
-                gate.docks.push_back({t.begin - middle.place + t.ahead * 380.0 + side * (r * std::cos(a)) + up * (r * std::sin(a)), -t.ahead, 180});
+            // The first half of its docks lie behind the first ring of the track that leads away, the others before the last one of the track that comes back.
+            const Track other = track_of(system, i, !back);
+            for (const bool comes : {false, true}) {
+                const dvec3 ahead = comes ? other.ahead : t.ahead, middle_of = (comes ? other.end - ahead * 60.0 : t.begin + ahead * 60.0) - middle.place;
+                const dvec3 side = glm::normalize(glm::cross(ahead, dvec3(0, 1, 0))), up = glm::cross(side, ahead);
+                for (int k = 0; k < 22; ++k) {
+                    const double a = 2.399963 * k, r = 11 * std::sqrt(k);
+                    gate.docks.push_back({middle_of + side * (r * std::cos(a)) + up * (r * std::sin(a)), comes ? ahead : -ahead, 180});
+                }
             }
             posts.push_back(worked(std::move(gate)));
         }

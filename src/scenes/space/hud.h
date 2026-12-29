@@ -65,6 +65,7 @@ struct HudFacts {
         glm::vec3 towards = {};
         double metres = 0;
         bool to_goal = false;
+        bool back_in = false, dark = false;     // the ring by which one gets into a lane again: an arrow shows it, too; and raiders hold it
     };
     std::vector<Gate> gates;
     struct Neighbour {                      // a smaller station

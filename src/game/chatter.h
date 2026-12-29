@@ -20,6 +20,7 @@ struct Said {
     uint32_t voice = 0;                 // any number: the same one sounds the same
     bool cut = false;                   // it ends in the middle, with whoever has said it
     bool civil = false;                 // somebody who works here, no raider
+    bool quiet = false;                 // to be read only: Philipp, 2026-12-29: "The less important messages can be displayed without the audio"
 };
 
 // What there are words for.

@@ -34,6 +34,8 @@ const Look3 kLooks[kTrades] = {
     {"digger", {{{-3.4f, -0.4f, 14.4f}, {3.4f, -0.4f, 14.4f}}}, 2, 1.3f, {1.9f, 0.9f, 0.35f}},
     {"liner", {{{-21, -1.2f, 43}, {21, -1.2f, 43}, {0, 0, 74}}}, 3, 3.4f, {0.55f, 0.8f, 1.4f}},
     {"cutter", {{{-1.9f, -0.1f, 8.4f}, {1.9f, -0.1f, 8.4f}}}, 2, 0.8f, {0.3f, 0.6f, 2.0f}},
+    {"ferry", {{{-6.2f, -1.6f, 28.4f}, {6.2f, -1.6f, 28.4f}}}, 2, 1.7f, {0.6f, 0.85f, 1.4f}},
+    {"yacht", {{{-1.0f, -0.1f, 12.4f}, {1.0f, -0.1f, 12.4f}}}, 2, 0.8f, {1.1f, 0.6f, 1.6f}},
 };
 
 struct StationLamp {
@@ -104,21 +106,16 @@ void FightShown::traffic_show(Stage& stage, const FightView& v, std::vector<Free
             const Look3& look = kLooks[static_cast<size_t>(c.trade)];
             // Into the lane and out of it: a craft that is at a gate is somewhere else.
             const bool under_way = c.order != Craft::Order::Waits && c.leaves < c.arrives;
-            if (f.docked && life.posts[under_way ? c.from : c.to].kind == Post::Kind::Gate) continue;
-            float size = 1;
-            vec3 streak = {};
-            if (under_way) {
-                const double comes = life.posts[c.from].kind == Post::Kind::Gate ? now - c.leaves : 9, goes = life.posts[c.to].kind == Post::Kind::Gate ? c.arrives - now : 9, soon = std::min(comes, goes);
-                if (soon < 1) size = std::max(0.02f, static_cast<float>(soon)), streak = vec3(f.facing * dvec3(0, 0, goes < comes ? -1 : 1)) * static_cast<float>(1 - soon) * 900.0f;
-            }
+            if (f.docked && !f.in_lane && life.posts[under_way ? c.from : c.to].kind == Post::Kind::Gate) continue;
             const vec3 at = vec3(place - v.origin);
             const glm::quat facing = glm::quat(f.facing);
-            const glm::mat4 is = glm::scale(glm::translate(glm::mat4(1), at) * glm::mat4_cast(facing), vec3(size));
+            const glm::mat4 is = glm::translate(glm::mat4(1), at) * glm::mat4_cast(facing);
             there.insert(c.id);
             LaneThing& thing = craft_[c.id];
             if (!thing.is) thing.run = kTrafficRun + static_cast<uint32_t>(c.trade), thing.is = stage.spawn(thing.run, stage.mesh(look.mesh), is, true);
             else stage.move(thing.run, thing.is, is);
-            if (glm::length(streak) > 1) effect_show(fx, {.look = Look::Beam, .place = at, .other = at + streak, .light = vec3(1.2f, 2.2f, 5.0f), .size = 2.5f});
+            // The lane has hold of it: the faster, the longer the line of light behind it.
+            if (f.in_lane) if (const auto fast = static_cast<float>(glm::length(f.speed)); fast > 250) effect_show(fx, {.look = Look::Beam, .place = at, .other = at - vec3(glm::normalize(f.speed)) * std::min(0.12f * fast, 5000.0f), .light = vec3(0.6f, 1.4f, 3.4f), .size = 2.4f + 0.0006f * static_cast<float>(away)});
             const float work = std::max(f.work, 0.0f), far_off = static_cast<float>(away);
             if (f.carried) effect_show(fx, {.look = Look::Beam, .place = at, .other = at + facing * vec3(0, 0, 260), .light = 0.8f * look.light, .size = 1.2f + 0.0006f * far_off});
             if (work > 0)

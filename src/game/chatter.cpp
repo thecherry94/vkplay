@@ -180,7 +180,7 @@ std::optional<Said> chatter_hears(Chatter& c, const Journey& j, const std::vecto
     used |= uint64_t{1} << line;
 
     Said said;
-    said.words = kWords[which][line], said.ship = best.ship, said.cut = best.topic == Topic::Dies;
+    said.words = kWords[which][line], said.ship = best.ship, said.cut = best.topic == Topic::Dies, said.quiet = most <= 0;
     if (best.ship && std::ranges::find(c.met, best.ship) == c.met.end()) c.met.push_back(best.ship);
     if (best.ship) said.who = chatter_name(static_cast<size_t>(std::ranges::find(c.met, best.ship) - c.met.begin()), c.names), said.voice = best.ship * 2654435761u;
     else {

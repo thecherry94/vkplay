@@ -6,7 +6,7 @@
 
 Around our station flew six boats that went in and out and never carried anything. The player noticed at once that the place was a stage. What he asked for was a living system: many more ships, more stations close by, and underneath a real economy, so that a freighter that is shot is missed by somebody.
 
-Two hundred ships that decide, steer and avoid each other, 120 times a second, would eat the time of a whole picture. And most of them are ten kilometres away, where they are dots.
+Hundreds of ships that decide, steer and avoid each other, 120 times a second, would eat the time of a whole picture. And most of them are ten kilometres away, where they are dots.
 
 ## The idea
 
@@ -35,6 +35,10 @@ This breaks where a chain turns back on itself. In the middle of such a corner t
 {{code: src/game/life/highway.cpp#highway}}
 
 The player is taken in when he flies into it in roughly the right direction. Then he can no longer steer his way, but he can push himself aside, as on a spring. Hold it for a second and he is out through the side.
+
+**Groups fly rounds, and decide nothing.** A patrol in formation is one closed curve and a number of metres along it. Each ship has a place beside and behind the first one, counted in *its* frame, so all of them lean into a bend together. That is cheaper than one trader, and it looks as if somebody had practised it.
+
+**A gate is a door, not a wall.** Whoever flies into the first ring of a lane is gone from the list, but not from the picture: for six more seconds he is drawn ahead of the ring, `v t + 45 t^4` metres, so that he goes away with 100 metres a second and ends with 40 kilometres. Whoever comes back is the same film run backwards, on the other track.
 
 **What is said on the radio is true.** When nobody fights, somebody near by reads out what he is doing: his name, his load, where to. The answer names the berth to which he will really fly. No sentence about a load is invented, since there is always one to be told.
 
@@ -69,6 +73,8 @@ One step of the rules beside the port, with up to 47 real ships near, takes 0.05
 **Ships that spun like tops.** The first version turned some of them by 2240 degrees a second. Sharp corners were only half of it. The other half climbed almost straight up: whoever does that has no heading, so a tiny sway to the side turned the ship half round. Now only the level part of the movement counts when a way is measured.
 
 **A spring in front of the station.** The highway first had the heavy rings of the long lanes, 400 metres apart. From outside it looked like a coil lying across the picture, and one no longer saw the station. Now a ring is a slim hoop, they stand 800 metres apart, and some thin lines of light between them say "tube" better than any amount of steel.
+
+**A berth that did not exist.** Gates got a second row of docks, for whoever comes out. A ship that began its life at a gate could be put into the second row at once, and then its number was moved by a row once more. The course to a berth behind the end of the list was as long as whatever lay in memory there, and the program measured it in steps of 40 metres, for ever.
 
 **Raiders who did not care for their prey.** In the first test they flew past the freighter and shot the player, who was only watching. The rules for giving out attackers knew two kinds of people, us and them. Whoever only has his own business was nobody's enemy, and sometimes the closest one of them was attacked by mistake.
 

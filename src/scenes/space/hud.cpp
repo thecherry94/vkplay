@@ -411,6 +411,18 @@ void ways(const HudFacts& f, Pen& pen)
     }
     for (const HudFacts::Gate& g : f.gates) {                    // three quarters of a ring
         const EdgeMark mark = edge_mark(pen.view_proj, eye + 1000.0f * g.towards, pen.size);
+        const ImU32 back_in = g.dark ? faded(kWarn, 0.8f) : kLane;
+        if (g.back_in) {
+            pen.text({middle.x, pen.unit(0.140f)}, 0.022f, back_in, g.dark ? std::format("lane {}   dark until the raiders are gone", how_far(g.metres)) : std::format("back into the lane {}", how_far(g.metres)));
+            if (!mark.inside) {
+                const glm::vec2 side = {-mark.towards.y, mark.towards.x}, on = middle + mark.towards * pen.unit(0.235f);
+                for (const float back : {0.0f, 0.014f}) {
+                    const glm::vec2 tip = on - mark.towards * pen.unit(back);
+                    for (const float s : {-1.0f, 1.0f}) pen.line(tip, tip + (s * side - mark.towards) * pen.unit(0.016f), back_in, 2.6f);
+                }
+                pen.text(on + mark.towards * pen.unit(0.012f) + glm::vec2(mark.towards.x * pen.unit(0.040f), mark.towards.y * pen.unit(0.022f)), 0.020f, back_in, "lane");
+            }
+        }
         if (!mark.inside) continue;
         const float r = std::max(pen.unit(0.014f), static_cast<float>(75 / g.metres) * std::abs(pen.view_proj[1][1]) * middle.y);
         if (r < pen.unit(0.3f)) pen.list.PathArcTo(pen.at(mark.at), r, 0.6f, 5.7f, 48), pen.list.PathStroke(g.to_goal ? kLane : kDim, 0, (g.to_goal ? 2.4f : 1.2f) * pen.thin());

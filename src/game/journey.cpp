@@ -24,7 +24,11 @@ void free_the_lanes(const System& system, size_t place, std::vector<Rock>& rocks
     for (size_t i = 0; i < system.lanes.size(); ++i)
         for (const bool back : {false, true}) {
             const Track t = track_of(system, i, back);
-            if (t.from != place && t.to != place) continue;
+            if (t.from != place && t.to != place) {             // out in the open: the lane out of which somebody has fallen
+                const glm::dvec3 middle = system.places[place].place - t.begin;
+                if (glm::length(middle - glm::dot(middle, t.ahead) * t.ahead) < 20000) std::erase_if(rocks, [&](const Rock& r) { const glm::dvec3 off = r.place - t.begin; return glm::length(off - glm::dot(off, t.ahead) * t.ahead) < kLaneFree + static_cast<double>(r.size); });
+                continue;
+            }
             std::erase_if(rocks, [&](const Rock& r) {
                 const glm::dvec3 off = r.place - (t.from == place ? t.begin : t.end);
                 const double along = glm::dot(off, t.ahead) * (t.from == place ? 1 : -1);
@@ -46,10 +50,12 @@ RockGrid place_things(const System& system, size_t place, uint64_t seed)
         // The smaller stations, room around them and between them, and rocks at which somebody digs.
         std::vector<Post> posts = posts_around(system, place, {});
         const Highway highway = highway_around(posts);
+        const std::vector<Beat> beats = beats_around(posts);
         std::erase_if(rocks, [&](const Rock& r) {
             const glm::dvec3 at = r.place - p.place;
             const auto size = static_cast<double>(r.size);
             for (const Tube& t : highway.tubes) if (highway.there() && tube_near(t, at).away < kTubeFree + size) return true;
+            for (const Beat& b : beats) if (tube_near(b.way, at).away < 130 + size) return true;
             for (size_t a = 0; a < posts.size(); ++a) {
                 if (a > 0 && glm::distance(posts[a].at, at) < 950 + size) return true;
                 for (size_t b = a + 1; b < posts.size(); ++b) {
@@ -69,7 +75,7 @@ RockGrid place_things(const System& system, size_t place, uint64_t seed)
             out = glm::normalize(glm::dvec3(out.x, 0.3 * out.y, out.z) + glm::dvec3(1e-6, 0, 0));
             digs.push_back({at + out * (static_cast<double>(r.size) + 21), out, 40});
         }
-        auto life = std::make_shared<Life>(life_begin(posts_around(system, place, std::move(digs)), kFleet, seed, highway));
+        auto life = std::make_shared<Life>(life_begin(posts_around(system, place, std::move(digs)), kFleet, seed, highway, beats));
         RockGrid grid(std::move(rocks));
         grid.station = station_at(p.place, kStationLooks);
         grid.lives = std::move(life);
@@ -92,6 +98,7 @@ RockGrid place_things(const System& system, size_t place, uint64_t seed)
             if (std::ranges::any_of(rocks, [&](const Rock& o) { return glm::distance(o.place, rock.place) < static_cast<double>(o.size + rock.size) + kRockGap; })) continue;
             rocks.push_back(rock);
         }
+        free_the_lanes(system, place, rocks);
         return RockGrid(std::move(rocks));
     }
     std::vector<Rock> rocks;
@@ -231,6 +238,8 @@ void ride_goes_on(Journey& j, const ShipInput& input, bool pressed, std::vector<
     const bool broken = j.ride.since >= j.ride.breaks_at;
     if (on && !broken && !pressed) return;
     const glm::dvec3 ahead = j.ride.track->ahead;
+    // Philipp, 2026-12-29: "Once you get ripped out of a jump lane it is basically impossible to find back." So the ring that is nearest is shown, and leads on.
+    if (broken || on) j.node = lane_from_node(track_of(j.system, j.ride.track->lane, j.ride.track->back), me.place + ahead * 3500.0);
     j.ride.track.reset();
     if (broken || on) me.speed = ahead * kLaneEntry;            // at its end it has that speed already
     me.rest = {};
@@ -279,7 +288,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
             const bool waits = sign != j.signs.end() && sign->state == Sign::State::Far && glm::distance(p.place, me->place) < 1.1 * glm::distance(j.system.places[j.main_goal].place, me->place);
             p.gone |= j.here != i && j.drive.goal != i && !waits;
         }
-        raid_left(j), ambush_new_trip(j), signs_new_trip(j);
+        j.node.reset(), raid_left(j), ambush_new_trip(j), signs_new_trip(j);
         me = world_find(world, j.fight.player);
     }
     if (j.drive.goal && *j.drive.goal < j.fixed) j.main_goal = *j.drive.goal;
@@ -321,11 +330,14 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     if (!world_find(world, j.wingman)) j.wingman = 0;
     // Into the highway, from anywhere.
     if (me && j.drive.state == Drive::State::Off && j.traffic.life && j.here == j.traffic.place && j.ambush.state == Ambush::State::None && tube_enters(j.carried, j.traffic.life->highway, j.system.places[j.traffic.place].place, *me)) raid_left(j), me = world_find(world, j.fight.player), j.said = AmbushSays::TubeTakes;
-    // Into the first ring of a lane.
+    // Whoever drifts away from one node is nearer to another one.
+    if (me && j.node && glm::distance(me->place, j.node->begin) > 1.3 * kNodeEach) j.node = lane_from_node(track_of(j.system, j.node->lane, j.node->back), me->place);
+    if (me && j.node && j.here && *j.here < j.fixed && glm::distance(me->place, j.system.places[*j.here].place) < 60000) j.node.reset();       // he is there, or back where he began
+    // Into the first ring of a lane, or back into one. While raiders hold it, it is dark.
     if (me && j.drive.state != Drive::State::On && tumble_answers(j.ambush.tumble) >= 1)
-        if (const auto track = lane_entered(j.system, before, me->place)) {
-            const bool may_break = j.caught > 0 && !j.broken_last && (j.caught >= 1 || chance_share(j.chance) < 0.4);
-            raid_left(j), ambush_new_trip(j), j.ambush.caught_at = 1e9;
+        if (const auto track = j.node && fight_enemies(j.fight) == 0 && track_entered(*j.node, before, me->place) ? j.node : lane_entered(j.system, before, me->place)) {
+            const bool may_break = !j.node && j.caught > 0 && !j.broken_last && (j.caught >= 1 || chance_share(j.chance) < 0.4);
+            j.node.reset(), raid_left(j), ambush_new_trip(j), j.ambush.caught_at = 1e9;
             me = world_find(world, j.fight.player);
             const std::optional<size_t> goal = track->to;
             j.drive = {}, j.drive.goal = goal, j.main_goal = track->to;

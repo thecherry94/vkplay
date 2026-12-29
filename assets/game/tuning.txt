@@ -245,6 +245,40 @@ cutter.gun 0
 cutter.missiles 0
 cutter.flares 0
 
+ferry.length 62
+ferry.speed 0
+ferry.boost 0
+ferry.full_after 1
+ferry.sideways 0
+ferry.grip 1
+ferry.turning 1
+ferry.rolling 1
+ferry.mass 1000
+ferry.shield 140
+ferry.hull 220
+ferry.shield_back 0.02
+ferry.laser 0
+ferry.gun 0
+ferry.missiles 0
+ferry.flares 0
+
+yacht.length 28
+yacht.speed 0
+yacht.boost 0
+yacht.full_after 1
+yacht.sideways 0
+yacht.grip 1
+yacht.turning 1
+yacht.rolling 1
+yacht.mass 1000
+yacht.shield 90
+yacht.hull 60
+yacht.shield_back 0.02
+yacht.laser 0
+yacht.gun 0
+yacht.missiles 0
+yacht.flares 0
+
 # ---- Rocks, and ships that touch each other ----
 touch.safe_speed 20          # m/s: whoever is stopped by less loses nothing
 touch.hull_per_speed 0.0016  # the share of the hull that each m/s above it costs: 0.26 at 180, 0.61 at 400

@@ -31,7 +31,7 @@ std::optional<Said> traffic_says(Chatter& ch, const Journey& j)
         ch.asked = 0;
         const Post& p = life.posts[c->to];
         constexpr const char* kYes[] = {"{0}, {1}. Berth {2} is yours.", "{0}, take berth {2}.", "Copy, {0}. Berth {2}, mind the traffic.", "{0}, {1}. Berth {2}, you're next in."};
-        return Said{.who = p.name + " Control", .words = std::vformat(kYes[chance_next(ch.chance) % std::size(kYes)], std::make_format_args(c->name, p.name, static_cast<const uint32_t&>(uint32_t{c->dock_to + 1}))), .voice = voice_of(p.name), .civil = true};
+        return Said{.who = p.name + " Control", .words = std::vformat(kYes[chance_next(ch.chance) % std::size(kYes)], std::make_format_args(c->name, p.name, static_cast<const uint32_t&>(uint32_t{c->dock_to + 1}))), .voice = voice_of(p.name), .civil = true, .quiet = true};
     }
     struct Says {
         const Craft* craft;
@@ -40,7 +40,7 @@ std::optional<Said> traffic_says(Chatter& ch, const Journey& j)
     };
     std::vector<Says> all;
     for (const Craft& c : life.craft) {
-        if (c.order == Craft::Order::Waits || c.leaves >= c.arrives || c.trade == Trade::Shuttle) continue;
+        if (c.order == Craft::Order::Waits || c.leaves >= c.arrives || c.trade == Trade::Shuttle || c.beat >= 0) continue;
         const double gone = life.now - c.leaves, left = c.arrives - life.now;
         const Post &from = life.posts[c.from], &to = life.posts[c.to];
         if (gone < 0 || glm::distance(craft_at(life, c, life.now).at, own) > 6000) continue;
@@ -49,7 +49,8 @@ std::optional<Said> traffic_says(Chatter& ch, const Journey& j)
             all.push_back({&c, true, loaded ? std::format("{} Control, {} with {}. Request a berth.", to.name, c.name, load_of(c)) : std::format("{} Control, {}, inbound. Request a berth.", to.name, c.name)});
         else if (gone < 14 && from.kind != Post::Kind::Gate && from.kind != Post::Kind::Field) {
             if (c.trade == Trade::Patrol) all.push_back({&c, false, std::format("{}, on patrol. Next stop is {}.", c.name, where(life, c))});
-            else if (c.trade == Trade::Liner) all.push_back({&c, false, std::format("{} is clear of {}. All passengers aboard.", c.name, from.name)});
+            else if (c.trade == Trade::Yacht) all.push_back({&c, false, std::format("{}, private, clear of {}. Bound for {}.", c.name, from.name, to.name)});
+            else if (c.trade == Trade::Liner || c.trade == Trade::Ferry) all.push_back({&c, false, std::format("{} is clear of {}. All passengers aboard.", c.name, from.name)});
             else if (c.trade == Trade::Miner) all.push_back({&c, false, std::format("{}, heading out to the rocks.", c.name)});
             else if (loaded) all.push_back({&c, false, std::format("{}, clear of {}. {} for {}.", c.name, from.name, load_of(c), to.name)});
             else all.push_back({&c, false, std::format("{}, clear of {}. Running empty to {}.", c.name, from.name, to.name)});
@@ -59,7 +60,7 @@ std::optional<Said> traffic_says(Chatter& ch, const Journey& j)
     if (all.empty()) return {};
     const Says& s = all[chance_next(ch.chance) % all.size()];
     if (s.asks) ch.asked = s.craft->id;
-    return Said{.who = s.craft->name, .words = s.words, .voice = voice_of(s.craft->name), .civil = true};
+    return Said{.who = s.craft->name, .words = s.words, .voice = voice_of(s.craft->name), .civil = true, .quiet = true};
 }
 // book-end: talk
 

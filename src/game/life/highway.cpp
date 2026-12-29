@@ -68,32 +68,41 @@ double round_and_round(const Tube& t, double metres)
 }   // namespace
 
 // book-begin: highway
+Tube round_past(std::span<const Passed> posts, double beside, double high)
+{
+    dvec3 middle = {};
+    for (const Passed& p : posts) middle += p.at / static_cast<double>(posts.size());
+    std::vector<Passed> order(posts.begin(), posts.end());
+    std::ranges::sort(order, {}, [&](const Passed& p) { return std::atan2(p.at.z - middle.z, p.at.x - middle.x); });
+    std::vector<dvec3> through;
+    for (const Passed& p : order) through.push_back(p.at + glm::normalize(dvec3(p.at.x - middle.x, 0.0, p.at.z - middle.z) + dvec3(1e-6, 0, 0)) * (beside < 0 ? beside - p.keeps_away : beside + p.keeps_away) + dvec3(0, high, 0));
+    Tube out = gentler(evenly(through), kGentle);
+    // On its way from one to the next it may come too close to a third: then it is bent away from that, and drawn anew.
+    const double room = 0.8 * std::abs(beside);
+    for (int round = 0; round < 30; ++round) {
+        bool clear = true;
+        for (const Passed& p : posts) {
+            const TubeNear near = tube_near(out, p.at);
+            if (near.away >= p.keeps_away + room) continue;
+            clear = false;
+            const dvec3 there = tube_at(out, near.along), off = near.away > 1 ? (there - p.at) / near.away : dvec3(0, 1, 0);
+            const auto closest = std::ranges::min_element(through, {}, [&](const dvec3& t) { return glm::distance(t, there); });
+            *closest += off * (p.keeps_away + room + 60 - near.away);
+        }
+        if (clear) break;
+        out = gentler(evenly(through), kGentle);
+    }
+    return out;
+}
+
 Highway highway_past(std::span<const Passed> posts)
 {
     if (posts.size() < 3) return {};
     dvec3 middle = {};
     for (const Passed& p : posts) middle += p.at / static_cast<double>(posts.size());
-    std::vector<Passed> order(posts.begin(), posts.end());
-    std::ranges::sort(order, {}, [&](const Passed& p) { return std::atan2(p.at.z - middle.z, p.at.x - middle.x); });
     // It passes each of them on the inside of the ring, near enough to look at it and far enough for whoever comes out of its docks.
-    std::vector<dvec3> through;
-    for (const Passed& p : order) through.push_back(p.at + glm::normalize(dvec3(middle.x - p.at.x, 0.0, middle.z - p.at.z) + dvec3(1e-6, 0, 0)) * (p.keeps_away + 900));
     Highway out;
-    out.tubes[0] = gentler(evenly(through), kGentle);
-    // On its way from one to the next it may come too close to a third: then it is bent away from that, and drawn anew.
-    for (int round = 0; round < 30; ++round) {
-        bool clear = true;
-        for (const Passed& p : posts) {
-            const TubeNear near = tube_near(out.tubes[0], p.at);
-            if (near.away >= p.keeps_away + 700) continue;
-            clear = false;
-            const dvec3 there = tube_at(out.tubes[0], near.along), off = near.away > 1 ? (there - p.at) / near.away : dvec3(0, 1, 0);
-            const auto closest = std::ranges::min_element(through, {}, [&](const dvec3& t) { return glm::distance(t, there); });
-            *closest += off * (p.keeps_away + 760 - near.away);
-        }
-        if (clear) break;
-        out.tubes[0] = gentler(evenly(through), kGentle);
-    }
+    out.tubes[0] = round_past(posts, -900, 0);
     // The other way lies beside it, on the inside.
     const Tube& one = out.tubes[0];
     std::vector<dvec3> back;
@@ -164,7 +173,7 @@ bool tube_step(Carried& c, const Highway& h, const dvec3& around, Ship& ship, co
     // The hand pushes the ship aside; let go, and it swims back to the middle. Held for more than a second it carries the ship out through the side.
     const dvec2 hand = {-static_cast<double>(input.turn.y), static_cast<double>(input.turn.x)};
     constexpr double kSpring = 1.5;
-    c.sways += (kSpring * kSpring * (hand * 190.0 - c.aside) - 2 * kSpring * c.sways) * kStep;
+    c.sways += (kSpring * kSpring * (hand * 215.0 - c.aside) - 2 * kSpring * c.sways) * kStep;
     c.aside += c.sways * kStep;
     dvec3 right, up;
     tube_sides(t, c.along, right, up);

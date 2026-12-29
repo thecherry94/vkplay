@@ -52,6 +52,8 @@ From Kestrel to the mine that makes 26,000 km/s at most.
 
 **A pilot who could not find the hole.** The program that flies for our films wanted to be on the axis before it went through the ring. Close to the ring it never was, turned away, and circled for half a minute. A person simply flies through, and the rules never asked for more.
 
+**Out in the middle of nowhere.** Raiders break the lane, one wins the fight, and then there is nothing: in the middle of a lane one flies past a ring every second at 22,800 kilometres a second, so the next one is a world away. The player said that it was "basically impossible to find back". Now a lane has a ring every six kilometres, or so we say: the one nearest to him is made when it is needed, stands a few kilometres ahead, and has a mark with an arrow. What lies behind it is an ordinary lane, only shorter, so nothing else had to be written. While raiders are near it stays dark, or it would be the easiest way to flee.
+
 ## Further reading
 
 - *Freelancer* (2003) and its trade lanes.

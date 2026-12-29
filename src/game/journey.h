@@ -23,6 +23,7 @@ struct Journey {
     size_t last_station = 0;            // where one begins again
     Ambush ambush;
     Ride ride;                          // in a lane
+    std::optional<Track> node;          // whoever has fallen out of one: what is left of it, from the nearest ring on, into which he can fly again
     Nest nest;                          // of raiders, where one is
     Carried carried;                    // by the highway around the large station
     Raid raid;                          // on one of them

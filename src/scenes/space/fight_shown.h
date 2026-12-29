@@ -51,6 +51,8 @@ struct FightView {
     const Nest* nest = nullptr;                     // how far one is with the raiders at home,
     const Den* den = nullptr;                       // and where everything is there
     const Traffic* traffic = nullptr;               // around the large station
+    const Track* node = nullptr;                    // the ring by which one gets back into a lane out of which one has fallen; its first one
+    bool node_dark = false;                         // raiders hold it
 };
 
 // The light of an explosion at its brightest. size: Event::strength, twice the length of the ship that is gone.

@@ -24,8 +24,8 @@
 #include <vector>
 
 // ---- Who there is -------------------------------------------------------------------------------------
-enum class Owner : uint8_t { Port, Miners, Guild, Watch };       // who a thing belongs to: the station itself, those who dig, those who trade, those who keep the peace
-constexpr const char* kOwnerNames[] = {"Kestrel Port", "Pell Diggers", "Halden Guild", "Aster Watch"};
+enum class Owner : uint8_t { Port, Miners, Guild, Watch, Private };       // who a thing belongs to: the station itself, those who dig, those who trade, those who keep the peace; or just somebody
+constexpr const char* kOwnerNames[] = {"Kestrel Port", "Pell Diggers", "Halden Guild", "Aster Watch", "private"};
 
 struct Post {
     enum class Kind : uint8_t { Port, Habitat, Smelter, Farm, Depot, Store, Watch, Gate, Field } kind = Kind::Port;      // Gate: the ring of a lane, by which things come from elsewhere. Field: rocks in which one digs
@@ -39,7 +39,7 @@ struct Post {
     double works = 0;                          // 0 to 1: how much of the last minutes it could work
 };
 
-enum class Trade : uint8_t { Shuttle, Courier, Hauler, Freighter, Tanker, Miner, Liner, Patrol, kCount };
+enum class Trade : uint8_t { Shuttle, Courier, Hauler, Freighter, Tanker, Miner, Liner, Patrol, Ferry, Yacht, kCount };
 constexpr size_t kTrades = static_cast<size_t>(Trade::kCount);
 struct TradeNumbers {
     const char* name;
@@ -55,6 +55,7 @@ extern const TradeNumbers kTradeNumbers[kTrades];
 struct Course {
     std::vector<glm::dvec3> over;              // all places of it, the first and the last are the docks
     std::vector<double> far;                   // metres from its beginning to each of them
+    bool from_gate = false, to_gate = false;   // of a lane: there it neither starts from rest nor stops
     double fast_from = 0, fast_to = 0;         // metres: between them it goes along the highway; both 0: it does not
     double length() const { return far.empty() ? 0 : far.back(); }
 };
@@ -74,12 +75,25 @@ struct Craft {
     double leaves = 0, arrives = 0;            // seconds
     double docked = -1e9;                      // since when it has been at the dock where it is, or was last
     Course course;
+    // Or it goes its rounds in a group, and then nothing of what stands above moves it.
+    int beat = -1;                             // of Life::beats
+    uint32_t slot = 0;                         // 0: it flies ahead
+    double joined = -1e9;
+};
+
+// A round that a group flies in formation, again and again.
+struct Beat {
+    Tube way;
+    Owner owner = Owner::Watch;
+    double speed = 120, ahead = 0;             // m/s; metres along it at the beginning
+    uint32_t ships = 3;
 };
 
 struct Life {
     std::vector<Post> posts;
     Highway highway;
     std::vector<Craft> craft;
+    std::vector<Beat> beats;
     double now = 0;                            // seconds
     uint32_t next_id = 1;
     uint64_t chance = 1;
@@ -88,6 +102,8 @@ struct Life {
         Trade trade;
         Owner owner;
         double again;                          // seconds: when another one may come
+        int beat = -1;
+        uint32_t slot = 0;
     };
     std::vector<Missing> missing;
     struct Facts {
@@ -98,13 +114,15 @@ struct Life {
 
 // How many of each kind there shall be. Lost ones are replaced after a while, by whoever they belonged to, if his post has the parts for one.
 using Fleet = std::array<uint32_t, kTrades>;
-constexpr Fleet kFleet = {52, 22, 30, 22, 14, 28, 8, 24};
+constexpr Fleet kFleet = {56, 20, 28, 20, 13, 26, 14, 10, 24, 34};
 // The posts around a place of a system: itself, the smaller stations near it (System::posts), where its lanes begin, and the rocks in which somebody digs. All of it counted from that place.
 // digs: docks beside rocks, from whoever has scattered them.
 std::vector<Post> posts_around(const System& system, size_t place, std::vector<Dock> digs);
 // The highway past all of them that stand still.
 Highway highway_around(const std::vector<Post>& posts);
-Life life_begin(std::vector<Post> posts, const Fleet& fleet, uint64_t seed, Highway highway = {});
+Life life_begin(std::vector<Post> posts, const Fleet& fleet, uint64_t seed, Highway highway = {}, std::vector<Beat> beats = {});
+// The rounds that groups fly past those posts: the Watch most of them, and each of those who own something here.
+std::vector<Beat> beats_around(const std::vector<Post>& posts);
 // Time goes on. Never back. The same for whoever asks in one step or in a thousand.
 void life_until(Life& life, double seconds);
 
@@ -114,6 +132,7 @@ struct Flown {
     float work = 0;                            // 0 to 1: how hard its engines work; below 0: it brakes
     bool docked = false;
     bool carried = false;                      // by the highway
+    bool in_lane = false;                      // in a gate, but still to be seen: it has just gone, or comes at once
 };
 Flown craft_at(const Life& life, const Craft& craft, double seconds);
 // It is gone, and what it carried. Whoever has waited for that waits longer.

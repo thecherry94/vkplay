@@ -41,6 +41,12 @@ double seen_ahead(const Ride& ride, double since, double seconds);
 // The track into whose first ring that step has taken a ship, if any.
 std::optional<Track> lane_entered(const System& system, const glm::dvec3& before, const glm::dvec3& now);
 
+// Between its ends a lane has rings as well, so many metres apart. What is left of it from the one nearest to somebody on.
+constexpr double kNodeEach = 6000;
+std::optional<Track> lane_from_node(const Track& whole, const glm::dvec3& at);        // none: he is close to its end
+// Has that step taken a ship through the first ring of a track?
+bool track_entered(const Track& track, const glm::dvec3& before, const glm::dvec3& now);
+
 // Somebody in a lane.
 struct Ride {
     std::optional<Track> track;         // none: nobody is

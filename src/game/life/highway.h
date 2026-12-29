@@ -36,6 +36,9 @@ struct Passed {
 // Empty where there are fewer than three.
 Highway highway_past(std::span<const Passed> posts);
 
+// A closed way past some places as well, for whoever goes his rounds: so many metres beside each of them on the outer side (negative: the inner one), and above it.
+Tube round_past(std::span<const Passed> posts, double beside, double high);
+
 // So many metres along it; goes round and round.
 glm::dvec3 tube_at(const Tube& tube, double metres);
 glm::dvec3 tube_ahead(const Tube& tube, double metres);         // of length 1

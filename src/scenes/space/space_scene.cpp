@@ -176,7 +176,7 @@ void SpaceScene::begin()
     const uint64_t seed = static_cast<uint64_t>(seed_) + 7919 * rounds_++;
     if (coming_.valid()) coming_.wait();
     coming_ = {};
-    const bool around = visit_ > 21;                   // 22 to 27 the smaller stations, 28 the highway, 29 the middle of the traffic
+    const bool around = visit_ > 21;                   // 22 to 27 the smaller stations, 28 the highway, 29 the middle of the traffic; more of them below
     const size_t visits = around ? 0 : visit_ > 11 ? 3 : visit_ > 7 ? 2 : visit_ > 4 ? 1 : 0;      // which place, if one wants to look at one: 1 the mine, 2 the shipyard, 3 the nest
     if (arena_ || (visit_ > 0 && visits == 0 && !around)) {         // three waves in the field beside the station
         const System system = journey_.system;
@@ -188,7 +188,7 @@ void SpaceScene::begin()
         if (journey_.fixed > 0) journey_.system.places.resize(journey_.fixed);
         Journey fresh = journey_begin(seed, journey_.system, tuning_, false, at);
         journey_.fight = std::move(fresh.fight), journey_.drive = {}, journey_.wingman = fresh.wingman, journey_.here = {};
-        journey_.fixed = fresh.fixed, journey_.signs.clear(), journey_.ambush = {}, journey_.raid = fresh.raid, journey_.carried = {}, journey_.traffic = {}, journey_.ride = {}, journey_.nest = {}, tour_ = 0, journey_.chance = fresh.chance, journey_.last_station = fresh.last_station, journey_.caught = visits == 3 ? 0.0 : static_cast<double>(caught_);
+        journey_.fixed = fresh.fixed, journey_.signs.clear(), journey_.ambush = {}, journey_.raid = fresh.raid, journey_.node.reset(), journey_.carried = {}, journey_.traffic = {}, journey_.ride = {}, journey_.nest = {}, tour_ = 0, journey_.chance = fresh.chance, journey_.last_station = fresh.last_station, journey_.caught = visits == 3 ? 0.0 : static_cast<double>(caught_);
         journey_.drive.goal = at == 0 ? 1 : 0;
         journey_.here = at;                          // so that this one is brought first
         bring_places();
@@ -235,6 +235,17 @@ void SpaceScene::begin()
             const Tube& t = life.highway.tubes[0];
             const double at = tube_near(t, life.posts[2].at).along - 9000;
             ship.place = middle + tube_at(t, at - 500), to = middle + tube_at(t, at);
+        } else if (visit_ == 30) {              // 30 before the lane to the mine, 31 behind the patrol around Kestrel, 32 out in the lane, before a ring by which one gets in again
+            const Track t = track_of(journey_.system, 0, false);
+            ship.place = t.begin - t.ahead * 520.0 + dvec3(150, 90, 0), to = t.begin + t.ahead * 900.0;
+        } else if (visit_ == 31 && !life.beats.empty()) {
+            const auto one = std::ranges::find_if(life.craft, [&](const Craft& c) { return c.beat == static_cast<int>(life.beats.size()) - 1 && c.slot == 0; });
+            const Flown f = craft_at(life, *one, life.now);
+            ship.place = middle + f.at - f.speed * 1.2 + dvec3(30, 22, 0), to = middle + f.at + f.speed, ship.speed = f.speed, ship.throttle = 0.6f;
+        } else if (visit_ == 32) {
+            const Track t = track_of(journey_.system, 0, false);
+            ship.place = t.begin + t.ahead * (0.4 * t.length) + dvec3(500, 300, 0), journey_.node = lane_from_node(t, ship.place + t.ahead * 3000.0);
+            to = journey_.node->begin;
         } else ship.place = middle + dvec3(1500, 900, 2300), to = middle + dvec3(300, 0, 500);
         ship.facing = glm::quatLookAt(glm::normalize(to - ship.place), dvec3(0, 1, 0));
         if (Ship* wing = world_find(fight_.world, journey_.wingman)) wing->place = ship.place + ship.facing * dvec3(60, 10, 40), wing->facing = ship.facing;
@@ -599,6 +610,7 @@ void SpaceScene::radio(const std::vector<Event>& events, float dt)
     j.said = now;
     if (!said) return;
     sound_stop(sounds_, radio_.sound);
+    if (said->quiet) return void((radio_.said = *said, radio_.loud.clear(), radio_.since = 0, radio_.lasts = 0));
     std::vector<float> voice = voice_gibberish(said->words, {.which = said->voice, .cut = said->cut});
     radio_.said = *said, radio_.loud = voice_envelope(voice, 30), radio_.since = 0, radio_.lasts = static_cast<double>(voice.size()) / kVoiceRate;
     radio_.sound = sound_say(sounds_, std::move(voice), kVoiceRate, {.own = true}, 0.34f);
@@ -625,6 +637,10 @@ void SpaceScene::goals_seen(HudFacts& f) const
             const dvec3 off = t.begin - camera_.place;
             if (glm::length(off) < 40000) f.gates.push_back({.name = "lane to " + journey_.system.places[t.to].name, .towards = vec3(glm::normalize(off)), .metres = glm::length(off), .to_goal = d.goal == t.to});
         }
+    if (journey_.node && !f.fast && f.rides <= 0) {
+        const dvec3 off = journey_.node->begin - camera_.place;
+        f.gates.push_back({.name = "lane to " + journey_.system.places[journey_.node->to].name, .towards = vec3(glm::normalize(off)), .metres = glm::length(off), .to_goal = true, .back_in = true, .dark = fight_enemies(fight_) > 0});
+    }
     const std::optional<size_t> at = me ? flies_at(*me, journey_.system) : std::nullopt;
     for (size_t i = 0; i < journey_.system.places.size(); ++i) {
         const Place& p = journey_.system.places[i];
@@ -722,7 +738,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     else if (me) chase_step(camera_, last_place_, last_facing_, boosts, first_person_, passed, &fight_.grid);
 
     const FightView shows = {.before = before_, .now = fight_.world, .station = fight_.grid.station ? &*fight_.grid.station : nullptr, .part = part, .origin = origin_, .player = fight_.player, .first_person = first_person_, .dt = passed, .shot_lasts = fight_.tuning.gun.left, .eye = camera_.place, .hulls = fight_.tuning.hulls,
-                             .fast = rides ? static_cast<float>(glm::smoothstep(0.6, 4.0, std::min(journey_.ride.since, kLaneTakes - journey_.ride.since))) : fast ? static_cast<float>(std::min(1.0, journey_.drive.on_for / 2)) : 0.0f, .loads = journey_.drive.state == Drive::State::Loads ? static_cast<float>(journey_.drive.loaded / kDriveLoads) : 0.0f, .ambush = &journey_.ambush, .signs = &journey_.signs, .places = &journey_.system.places, .system = arena_ ? nullptr : &journey_.system, .ride = &journey_.ride, .nest = &journey_.nest, .den = journey_.here ? journey_.system.places[*journey_.here].den.get() : nullptr, .traffic = &journey_.traffic};
+                             .fast = rides ? static_cast<float>(glm::smoothstep(0.6, 4.0, std::min(journey_.ride.since, kLaneTakes - journey_.ride.since))) : fast ? static_cast<float>(std::min(1.0, journey_.drive.on_for / 2)) : 0.0f, .loads = journey_.drive.state == Drive::State::Loads ? static_cast<float>(journey_.drive.loaded / kDriveLoads) : 0.0f, .ambush = &journey_.ambush, .signs = &journey_.signs, .places = &journey_.system.places, .system = arena_ ? nullptr : &journey_.system, .ride = &journey_.ride, .nest = &journey_.nest, .den = journey_.here ? journey_.system.places[*journey_.here].den.get() : nullptr, .traffic = &journey_.traffic, .node = journey_.node ? &*journey_.node : nullptr, .node_dark = fight_enemies(fight_) > 0};
     radio(events, passed);
     ambush_says(shows);
     if (stepped) shown_.happened(*stage_, sounds_, events, shows);
