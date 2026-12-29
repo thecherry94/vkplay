@@ -5,7 +5,12 @@
 
 namespace {
 
-uint32_t voice_of(const std::string& name) { return static_cast<uint32_t>(std::hash<std::string>{}(name)) | 1u; }
+uint32_t voice_of(const std::string& name)
+{
+    uint32_t v = 2166136261u;
+    for (const char c : name) v = (v ^ static_cast<uint8_t>(c)) * 16777619u;
+    return v | 1u;
+}
 
 std::string load_of(const Craft& c) { return std::format("{:.0f} tonnes of {}", c.tonnes, kWareNames[static_cast<size_t>(c.ware)]); }
 
@@ -26,7 +31,7 @@ std::optional<Said> traffic_says(Chatter& ch, const Journey& j)
         ch.asked = 0;
         const Post& p = life.posts[c->to];
         constexpr const char* kYes[] = {"{0}, {1}. Berth {2} is yours.", "{0}, take berth {2}.", "Copy, {0}. Berth {2}, mind the traffic.", "{0}, {1}. Berth {2}, you're next in."};
-        return Said{.who = p.name + " Control", .words = std::vformat(kYes[chance_next(ch.chance) % std::size(kYes)], std::make_format_args(c->name, p.name, static_cast<const uint32_t&>(uint32_t{c->dock_to + 1}))), .voice = voice_of(p.name)};
+        return Said{.who = p.name + " Control", .words = std::vformat(kYes[chance_next(ch.chance) % std::size(kYes)], std::make_format_args(c->name, p.name, static_cast<const uint32_t&>(uint32_t{c->dock_to + 1}))), .voice = voice_of(p.name), .civil = true};
     }
     struct Says {
         const Craft* craft;
@@ -54,7 +59,7 @@ std::optional<Said> traffic_says(Chatter& ch, const Journey& j)
     if (all.empty()) return {};
     const Says& s = all[chance_next(ch.chance) % all.size()];
     if (s.asks) ch.asked = s.craft->id;
-    return Said{.who = s.craft->name, .words = s.words, .voice = voice_of(s.craft->name)};
+    return Said{.who = s.craft->name, .words = s.words, .voice = voice_of(s.craft->name), .civil = true};
 }
 // book-end: talk
 
@@ -63,10 +68,10 @@ std::optional<Said> raid_says(Chatter& ch, const Journey& j)
     const std::string& name = j.raid.name;
     const auto one = [&](std::initializer_list<const char*> all) { return std::vformat(all.begin()[chance_next(ch.chance) % all.size()], std::make_format_args(name)); };
     switch (j.said) {
-    case AmbushSays::RaidCalls: return Said{.who = name, .words = one({"Mayday, mayday. {0}, we are under fire. Three ships.", "This is {0}. Raiders on us. Anyone close, we need help.", "Mayday. {0}. They're shooting at the engines."}), .voice = voice_of(name)};
-    case AmbushSays::RaidPatrol: return Said{.who = "Rook Control", .words = one({"{0}, two of ours are with you now. Hold your course.", "Patrol on station. Hang on, {0}."}), .voice = voice_of("Rook")};
-    case AmbushSays::RaidSaved: return Said{.who = name, .words = one({"{0} here. They're gone. Thank you.", "That was the last one. We owe you, pilot. {0} out.", "{0}. Hull is holding. Thank you, all of you."}), .voice = voice_of(name)};
-    case AmbushSays::RaidLost: return Said{.who = "Rook Control", .words = one({"We've lost {0}. All ships, keep clear.", "{0} is gone. No beacons."}), .voice = voice_of("Rook")};
+    case AmbushSays::RaidCalls: return Said{.who = name, .words = one({"Mayday, mayday. {0}, we are under fire. Three ships.", "This is {0}. Raiders on us. Anyone close, we need help.", "Mayday. {0}. They're shooting at the engines."}), .voice = voice_of(name), .civil = true};
+    case AmbushSays::RaidPatrol: return Said{.who = "Rook Control", .words = one({"{0}, two of ours are with you now. Hold your course.", "Patrol on station. Hang on, {0}."}), .voice = voice_of("Rook"), .civil = true};
+    case AmbushSays::RaidSaved: return Said{.who = name, .words = one({"{0} here. They're gone. Thank you.", "That was the last one. We owe you, pilot. {0} out.", "{0}. Hull is holding. Thank you, all of you."}), .voice = voice_of(name), .civil = true};
+    case AmbushSays::RaidLost: return Said{.who = "Rook Control", .words = one({"We've lost {0}. All ships, keep clear.", "{0} is gone. No beacons."}), .voice = voice_of("Rook"), .civil = true};
     default: return {};
     }
 }

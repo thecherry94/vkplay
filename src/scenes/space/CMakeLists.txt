@@ -29,6 +29,10 @@ vkplay_run_test(space_gpu_ambush CODE 0 WITHOUT "could not come" ARGS --scene sp
 vkplay_run_test(space_gpu_signal CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set ambush=0 --set signs=1 --set approach=3 --size 640x360 --set upscaler=1 --frames 3700 --screenshot ${TEST_OUT}/space_signal.png)
 # Through the lane.
 vkplay_run_test(space_gpu_lane CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set ambush=0 --set seed=3 --set approach=4 --size 640x360 --set upscaler=1 --frames 2700 --screenshot ${TEST_OUT}/space_lane.png)
+# Around Kestrel: the smaller stations and everybody who is under way there; along the highway; and raiders who fall upon a freighter.
+vkplay_run_test(space_gpu_traffic CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set visit=24 --size 640x360 --set upscaler=1 --frames 60 --screenshot ${TEST_OUT}/space_traffic.png)
+vkplay_run_test(space_gpu_highway CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set ambush=0 --set visit=28 --size 640x360 --set upscaler=1 --frames 1500 --screenshot ${TEST_OUT}/space_highway.png)
+vkplay_run_test(space_gpu_raid CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set visit=29 --set raid=1 --set seed=4 --size 640x360 --set upscaler=1 --frames 3000 --screenshot ${TEST_OUT}/space_raid.png)
 # Twice the same fight is the same picture: nothing depends on how long a frame took.
 foreach(name one two)
     vkplay_run_test(space_gpu_${name} CODE 0 ARGS --scene space --set arena=1 --set bot=1 --size 640x360 --set upscaler=1 --frames 400 --screenshot ${TEST_OUT}/space_${name}.png)
@@ -36,4 +40,4 @@ endforeach()
 add_test(NAME space_gpu_same COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/space_one.png ${TEST_OUT}/space_two.png)
 set_tests_properties(space_gpu_one space_gpu_two PROPERTIES FIXTURES_SETUP space_twice)
 set_tests_properties(space_gpu_same PROPERTIES FIXTURES_REQUIRED space_twice)
-set_tests_properties(space_gpu_rounds space_gpu_mine space_gpu_yard space_gpu_nest space_gpu_nest_dark space_gpu_caves space_gpu_ambush space_gpu_signal space_gpu_lane space_gpu_one space_gpu_two PROPERTIES TIMEOUT 300)
+set_tests_properties(space_gpu_rounds space_gpu_mine space_gpu_yard space_gpu_nest space_gpu_nest_dark space_gpu_caves space_gpu_ambush space_gpu_signal space_gpu_lane space_gpu_traffic space_gpu_highway space_gpu_raid space_gpu_one space_gpu_two PROPERTIES TIMEOUT 300)

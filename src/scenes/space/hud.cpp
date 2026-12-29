@@ -216,6 +216,7 @@ void radio(const HudFacts& f, Pen& pen)
 {
     const HudFacts::Radio& r = f.radio;
     if (r.fades <= 0) return;
+    const ImU32 whose = r.civil ? kLane : kTheirs;
     const float a = r.fades, line = pen.unit(0.0245f), face = pen.unit(0.078f), pad = pen.unit(0.010f), wide = pen.unit(0.50f);
     const glm::vec2 at = {pen.unit(0.040f), pen.unit(0.150f)};
     // The words in lines, all of them from the start, so that nothing jumps while they come.
@@ -230,7 +231,7 @@ void radio(const HudFacts& f, Pen& pen)
         i = end + 1;
     }
     const float high = std::max(face + 2 * pad, pen.unit(0.040f) + line * static_cast<float>(lines.size()) + pad), cut = pen.unit(0.018f);
-    const ImU32 edge = faded(kTheirs, a), back = faded(IM_COL32(10, 14, 20, 185), a);
+    const ImU32 edge = faded(whose, a), back = faded(IM_COL32(10, 14, 20, 185), a);
     // A box with one corner off, and a thick edge on the side from which it comes.
     const ImVec2 box[] = {pen.at(at), {at.x + wide - cut, at.y}, {at.x + wide, at.y + cut}, {at.x + wide, at.y + high}, {at.x, at.y + high}};
     pen.list.AddConvexPolyFilled(box, 5, back);
@@ -240,12 +241,12 @@ void radio(const HudFacts& f, Pen& pen)
     // The face: a helmet, drawn from a number, so everybody has his own. His visor flickers with his voice.
     const glm::vec2 m = at + glm::vec2(pad + face / 2, pad + face / 2);
     const float now = r.loud.empty() ? 0 : r.loud.back(), h = face / 2, shake = r.cut && r.typed >= 1 ? pen.unit(0.003f) * std::sin(90 * f.since_begin) : 0;
-    pen.list.AddRectFilled(pen.at(m - h), pen.at(m + h), faded(IM_COL32(40, 22, 14, 220), a));
+    pen.list.AddRectFilled(pen.at(m - h), pen.at(m + h), faded(r.civil ? IM_COL32(12, 28, 42, 220) : IM_COL32(40, 22, 14, 220), a));
     const uint32_t own = r.voice ^ (r.voice >> 13);
     const auto part = [&](int shift, float low, float most) { return low + (most - low) * static_cast<float>(own >> shift & 15) / 15; };
     const glm::vec2 c = m + glm::vec2(shake, h * 0.06f);
     const float round = h * part(0, 0.50f, 0.66f), tall = part(4, 0.95f, 1.25f), eye = h * part(8, 0.12f, 0.26f), slit = round * part(12, 0.62f, 0.90f);
-    const ImU32 light = faded(kTheirs, a * (0.55f + 0.45f * now));
+    const ImU32 light = faded(whose, a * (0.55f + 0.45f * now));
     pen.list.PathClear();
     for (int i = 0; i <= 24; ++i) {
         const float t = 3.14159265f * (1 + static_cast<float>(i) / 24);
@@ -262,7 +263,7 @@ void radio(const HudFacts& f, Pen& pen)
         pen.line(c + glm::vec2(x, round * 0.45f - open), c + glm::vec2(x, round * 0.45f + open), light, 1.6f);
     }
     for (float y = -h; y < h; y += pen.unit(0.0045f)) pen.line({m.x - h, m.y + y}, {m.x + h, m.y + y}, faded(IM_COL32(0, 0, 0, 90), a));          // lines of a cheap screen
-    if (const float roll = std::fmod(f.since_begin * 0.7f, 1.0f); true) pen.list.AddRectFilled({m.x - h, m.y - h + 2 * h * roll}, {m.x + h, std::min(m.y + h, m.y - h + 2 * h * roll + pen.unit(0.006f))}, faded(kTheirs, 0.14f * a));
+    if (const float roll = std::fmod(f.since_begin * 0.7f, 1.0f); true) pen.list.AddRectFilled({m.x - h, m.y - h + 2 * h * roll}, {m.x + h, std::min(m.y + h, m.y - h + 2 * h * roll + pen.unit(0.006f))}, faded(whose, 0.14f * a));
 
     const float x = at.x + face + 2 * pad;
     std::string who = r.who;

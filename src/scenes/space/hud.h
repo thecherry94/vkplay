@@ -96,6 +96,7 @@ struct HudFacts {
         float typed = 0;                    // 0 to 1: so much of it is there to be read
         float fades = 0;                    // 1, and at the end down to 0; 0: nobody talks
         bool cut = false;                   // whoever said it is gone
+        bool civil = false;                 // somebody who works here, no raider
         uint32_t voice = 0;                 // for his face
         std::vector<float> loud;            // of the last moments, the newest last, 0 to 1
     } radio;

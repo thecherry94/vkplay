@@ -785,7 +785,7 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     f.under_way = !arena_ && (visit_ == 0 || visit_ > 21);
     if (const auto& r = radio_; !r.said.words.empty()) {
         const double stays = std::max(chatter_lasts(r.said.words), r.lasts);
-        f.radio = {.who = r.said.who, .words = r.said.words, .typed = std::min(1.0f, static_cast<float>(r.since / std::max(0.8 * r.lasts, 0.1))), .fades = static_cast<float>(std::clamp((stays - r.since) / 0.35, 0.0, 1.0)), .cut = r.said.cut, .voice = r.said.voice, .loud = {}};
+        f.radio = {.who = r.said.who, .words = r.said.words, .typed = std::min(1.0f, static_cast<float>(r.since / std::max(0.8 * r.lasts, 0.1))), .fades = static_cast<float>(std::clamp((stays - r.since) / 0.35, 0.0, 1.0)), .cut = r.said.cut, .civil = r.said.civil, .voice = r.said.voice, .loud = {}};
         const auto at = static_cast<ptrdiff_t>(r.since * 30);
         for (ptrdiff_t i = at - 23; i <= at; ++i) f.radio.loud.push_back(i >= 0 && i < std::ssize(r.loud) ? r.loud[static_cast<size_t>(i)] : 0.0f);
     }

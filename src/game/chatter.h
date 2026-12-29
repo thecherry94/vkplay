@@ -19,6 +19,7 @@ struct Said {
     uint32_t ship = 0;                  // whose voice it is; 0: somebody in the nest
     uint32_t voice = 0;                 // any number: the same one sounds the same
     bool cut = false;                   // it ends in the middle, with whoever has said it
+    bool civil = false;                 // somebody who works here, no raider
 };
 
 // What there are words for.
