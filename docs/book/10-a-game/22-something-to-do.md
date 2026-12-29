@@ -34,11 +34,19 @@ One could land. Then one could leave again. A station that has stores, needs and
 
 **The screen has no picture in it.** `desk.*` knows pages, rows and what each button does, and `hud.cpp` draws whatever rows there are. So a test can go shopping, and a new page is a list of rows. Where a row lies on the screen is asked of one function, by whoever draws it and by whoever wants to know what lies under the pointer.
 
+**Tomorrow it is still his.** Money that is gone when the window closes is no money. So a pilot is written down: whenever he has bought, landed, left or promised something, once a minute, and at the end. It is a text of a thousand bytes that one can read. Ships under way are not in it, since there are others when he comes back, but what lies in the stores is, or a shortage that he has caused would be healed by going to bed.
+
+{{code: src/game/save.cpp#save}}
+
+Such a file is written beside the old one first and then put into its place, and the old one stays. A computer that stops in the middle of it leaves one of the two whole. What is read is not believed: every number has limits, the end has to be there, and no more may lie in a hold than fits into it. A damaged file is put aside and never written over.
+
 ## In our code
 
 `src/game/life/purse.*` (money, hold, prices, jobs), `desk.*` (the screen), `desk` in `src/scenes/space/hud.cpp`.
 
 ## Checking it
+
+`game_save` writes a pilot and reads him again, cuts the file off at every seventh byte, and changes three bytes of it by chance 20,000 times: about 4,000 of those can still be read, and all of these are within their limits. Two runs of the whole game, one after the other, are asked whether the second one begins in the berth where the first one stopped.
 
 `game_trade` buys plates at the smelter until his hold or his purse says no, counts what is missing there, and sells them at the port with a gain. It takes a delivery, finds that it cannot be sold, and is paid where it belongs. It counts raiders for a bounty, but not the one that somebody else has shot. It listens in the cantina and looks whether that ship really hides something, takes the job without papers, and lets a warship come close. At the three moments of a simulated hour that we looked at there were 24 trips worth flying, the best of them for 40 to 70 credits a tonne.
 
