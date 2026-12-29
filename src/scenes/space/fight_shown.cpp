@@ -33,8 +33,8 @@ vec3 laser_light(uint8_t side) { return side == kOurs ? vec3(0.25f, 1.8f, 0.75f)
 
 vec3 shield_light(uint8_t side) { return side == kOurs ? vec3(1.6f, 5.0f, 12.0f) : vec3(12.0f, 5.2f, 1.6f); }
 
-const char* ship_mesh(ShipKind kind, uint8_t side) { return kind == ShipKind::Caracara ? "caracara" : kind == ShipKind::Heavy || kind == ShipKind::Reactor ? "marabou" : side == kOurs ? "fighter" : "skua"; }
-const char* mesh_of(const Ship& s) { return s.kind == ShipKind::Mounted ? "corvette_turret" : s.kind == ShipKind::Turret ? "turret" : s.kind == ShipKind::Reactor ? "reactor" : s.kind == ShipKind::Dish ? "dish" : ship_mesh(s.kind, s.side); }
+const char* ship_mesh(ShipKind kind, uint8_t side) { return kind == ShipKind::Caracara ? "caracara" : kind == ShipKind::Goshawk ? "osprey" : kind == ShipKind::Heavy || kind == ShipKind::Reactor ? "marabou" : side == kOurs ? "fighter" : "skua"; }
+const char* mesh_of(const Ship& s) { return s.kind == ShipKind::Mounted ? s.side == kOurs ? "osprey_turret" : "corvette_turret" : s.kind == ShipKind::Turret ? "turret" : s.kind == ShipKind::Reactor ? "reactor" : s.kind == ShipKind::Dish ? "dish" : ship_mesh(s.kind, s.side); }
 
 // Raiders fly no fighters: whoever does and is against us comes from the Watch (game/life/contact.h).
 bool is_watch(const Ship& s) { return s.kind == ShipKind::Fighter && s.side == kTheirs; }
@@ -47,6 +47,7 @@ struct Engines {
 };
 Engines engines_of(ShipKind kind)
 {
+    if (kind == ShipKind::Goshawk) return {{{21.5f, 0, 69}, {-21.5f, 0, 69}, {0, 0.4f, 62}}, 3, 3.8f};
     if (capital(kind)) return {{{9.2f, 0.2f, 70}, {-9.2f, 0.2f, 70}, {}}, 2, 4.4f};
     if (kind == ShipKind::Heavy) return {{{-7.4f, -1.1f, 16.6f}, {7.4f, -1.1f, 16.6f}, {0, 0.2f, 17.4f}}, 3, 1.5f};
     return {{{-2.3f, -0.1f, 8.7f}, {2.3f, -0.1f, 8.7f}, {}}, 2, 0.75f};
@@ -112,7 +113,7 @@ std::vector<ThingsScript::Run> fight_runs()
     for (int i = 0; i < 20; ++i) rocks.push_back("rock_" + std::to_string(i));
     for (const char* ship : {"fighter", "skua", "marabou"})
         for (uint32_t i = 0; i < kPieces; ++i) pieces.push_back(piece_of(ship, i));
-    for (int i = 0; i < kBigPieces; ++i) large.push_back("wreck_caracara_" + std::to_string(i));
+    for (const char* ship : {"caracara", "goshawk"}) for (int i = 0; i < kBigPieces; ++i) large.push_back("wreck_" + std::string(ship) + "_" + std::to_string(i));
     // Twice as many rocks as there are: another round has others, and a place rests for three frames before somebody else gets it.
     return {{.kind = Kind::Rests, .count = 2 * kMostRocks, .meshes = rocks},
             {.kind = Kind::Moves, .count = 2 * kPiecesOfPlace, .meshes = {}, .parts = 32},                 // Kestrel turns; it arrives in pieces, and each takes a place
@@ -151,13 +152,13 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = kFleet[7] + 40, .meshes = {"cutter"}},
             {.kind = Kind::Moves, .count = kFleet[8] + 12, .meshes = {"ferry"}},
             {.kind = Kind::Moves, .count = kFleet[9] + 12, .meshes = {"yacht"}},
-            {.kind = Kind::Moves, .count = 24, .meshes = {"frigate"}},
+            {.kind = Kind::Moves, .count = 24, .meshes = {"osprey_armed", "goshawk_armed"}},
             {.kind = Kind::Moves, .count = 104, .meshes = {"fighter_gun", "fighter_barrel", "fighter_cradle", "fighter_sled", "fighter_arms", "skua_gun", "marabou_gun"}},
             {.kind = Kind::Moves, .count = 112, .meshes = {"fighter_hatch_right", "fighter_hatch_left", "fighter_lid_right_outer", "fighter_lid_right_inner", "fighter_lid_left_outer", "fighter_lid_left_inner", "fighter_laser"}},
             {.kind = Kind::Moves, .count = 3, .meshes = {"cockpit"}},
             {.kind = Kind::Moves, .count = 9, .meshes = {"cockpit_stick", "cockpit_throttle", "fighter_open"}},
-            {.kind = Kind::Moves, .count = 8, .meshes = {"caracara"}},
-            {.kind = Kind::Moves, .count = 64, .meshes = {"corvette_turret"}},
+            {.kind = Kind::Moves, .count = 8, .meshes = {"caracara", "osprey", "goshawk"}},
+            {.kind = Kind::Moves, .count = 64, .meshes = {"corvette_turret", "osprey_turret", "goshawk_turret"}},
             {.kind = Kind::Moves, .count = 3 * kBigPieces, .meshes = large}};
 }
 
@@ -259,7 +260,7 @@ void FightShown::explode(Stage& stage, const dvec3& at, const dvec3& speed, floa
 // What is left of a large ship: it burns where it has been torn, for a while.
 void FightShown::big_pieces_show(Stage& stage, const FightView& v, std::vector<FreeLamp>& wanted)
 {
-    follow(stage, kBigPiecesRun, big_pieces_, v.now.wrecks, [](const Wreck& w) { return "wreck_caracara_" + std::to_string(w.shape % kBigPieces); },
+    follow(stage, kBigPiecesRun, big_pieces_, v.now.wrecks, [](const Wreck& w) { return (w.kind == ShipKind::Caracara ? "wreck_caracara_" : "wreck_goshawk_") + std::to_string(w.shape % kBigPieces); },
            [&](const Wreck& w) -> std::optional<glm::mat4> { return capital(w.kind) ? std::optional(matrix(pose_of(v, &World::wrecks, w), std::clamp(w.left, 0.01f, 1.0f))) : std::nullopt; });
     for (const Wreck& w : v.now.wrecks) {
         if (!capital(w.kind) || w.left < 25) continue;

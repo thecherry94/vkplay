@@ -40,3 +40,12 @@ caracara shields   -8.6  4.6 24.0   2.8 170
 caracara generator  0   -4.2 47.0   3.4 260
 caracara air        0   15.6 26.0   3.2 140
 caracara sensors    0   20.4 29.0   1.8  70
+
+# The corvette of the Watch and of Kestrel.
+goshawk engine     21.5  0   58.0   5.0 260
+goshawk engine    -21.5  0   58.0   5.0 260
+goshawk shields     7.0  4.6 24.0   2.8 170
+goshawk shields    -7.0  4.6 24.0   2.8 170
+goshawk generator   0   -4.0 44.0   3.4 260
+goshawk air         0   13.4  0.0   3.0 140
+goshawk sensors     0   18.0  3.2   1.8  70

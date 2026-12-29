@@ -117,6 +117,12 @@ AmbushSays signs_step(Journey& j, std::vector<Event>& events)
         if (s.kind == Sign::Kind::Corvette) {
             if (const Ship* it = world_find(world, s.in_need); it) {
                 if (s.since - kStep < kHelpTakes && s.since >= kHelpTakes) return patrol_comes(j, it->place + glm::normalize(from - it->place + glm::dvec3(0, 700, 0)) * 1900.0, it->place, events), AmbushSays::CorvetteHelp;
+                if (s.since - kStep < kOspreyTakes && s.since >= kOspreyTakes && j.contact.standing[Owner::Watch] >= kOspreyLikes) {
+                    const glm::dvec3 off = glm::normalize(glm::cross(it->place - from, glm::dvec3(0, 1, 0)) + glm::dvec3(1e-6, 0, 0)), comes = it->place + off * 1700.0;
+                    j.raid.patrol.push_back(fight_capital(j.fight, ShipKind::Goshawk, kOurs, comes, glm::quatLookAt(-off, glm::dvec3(0, 1, 0)), 0.55f));
+                    events.push_back({.what = Event::What::Arrival, .ship = j.raid.patrol.back(), .from = comes, .at = comes, .normal = -off, .strength = 150});
+                    return AmbushSays::CorvetteOspreys;
+                }
                 continue;
             }
             s.state = Sign::State::Done;

@@ -83,6 +83,7 @@ std::optional<Said> raid_says(Chatter& ch, const Journey& j)
     case AmbushSays::RaidLost: return Said{.who = "Rook Control", .words = one({"We've lost {0}. All ships, keep clear.", "{0} is gone. No beacons."}), .voice = voice_of("Rook"), .civil = true};
     case AmbushSays::CorvetteThere: return Said{.who = "Caracara", .words = one({"One ship. They sent one ship. Turrets free.", "Contact ahead. All guns, that one.", "You should have stayed at the station."}), .voice = voice_of("Caracara"), .civil = false};
     case AmbushSays::CorvetteHelp: return Said{.who = "Rook Control", .words = one({"We see your fire. Two of ours are with you.", "Patrol here. Keep it busy, we take the turrets."}), .voice = voice_of("Rook"), .civil = true};
+    case AmbushSays::CorvetteOspreys: return Said{.who = "Osprey", .words = one({"Osprey, coming in on your side. Stay clear of our guns.", "This is Osprey. Hold it there, we have the range."}), .voice = voice_of("Osprey"), .civil = true};
     case AmbushSays::CorvetteGone: return Said{.who = "Rook Control", .words = one({"It is breaking up. Good work, pilot.", "Confirmed. The corvette is gone."}), .voice = voice_of("Rook"), .civil = true};
     default: return {};
     }

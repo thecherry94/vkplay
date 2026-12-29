@@ -673,6 +673,7 @@ void SpaceScene::ambush_says(const FightView& view)
         case AmbushSays::CorvetteThere: say("the corvette: its shield covers its turrets"), says_for_ = 5, sound_play(sounds_, "hunted", {.own = true}, 0.6f); break;
         case AmbushSays::CorvetteGone: say("the corvette is gone"), says_for_ = 6, sound_play(sounds_, "signal", {.own = true}, 0.5f, 1.2f); break;
         case AmbushSays::RaidPatrol: case AmbushSays::RaidLost: case AmbushSays::CorvetteHelp: break;
+        case AmbushSays::CorvetteOspreys: say("the Watch's corvette is here"), says_for_ = 5, sound_play(sounds_, "signal", {.own = true}, 0.5f, 0.8f); break;
         case AmbushSays::RaidSaved: sound_play(sounds_, "signal", {.own = true}, 0.5f, 1.2f); break;
         case AmbushSays::TubeTakes: sound_play(sounds_, "drive_goes", {.own = true}, 0.5f, 1.25f), pull_sound_ = sound_loop(sounds_, "lane", {.own = true}, 0.3f), camera_.shakes = 0.3f, camera_.wider = 12; break;
         case AmbushSays::TubeLeft: quiet(), sound_play(sounds_, "drive_out", {.own = true}, 0.45f, 1.2f), camera_.shakes = 0.3f; break;
@@ -1213,7 +1214,7 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     if (target && target->side == kTheirs) {
         f.theirs = body_of(*target), f.theirs.chosen = part_;
         const bool watch = std::ranges::find(journey_.contact.hunters, target->id) != journey_.contact.hunters.end();
-        f.theirs.title = watch ? "Aster Watch" : target->kind == ShipKind::Caracara ? "Caracara" : target->kind == ShipKind::Mounted ? "Turret" : target->kind == ShipKind::Heavy ? "Marabou" : "Skua", f.theirs.note = std::format("{}, {}", watch ? "patrol" : target->kind == ShipKind::Caracara ? "raider corvette" : target->kind == ShipKind::Mounted ? "on the corvette" : target->kind == ShipKind::Heavy ? "heavy raider" : "raider", how_far(glm::distance(target->place, me->place)));
+        f.theirs.title = watch ? "Aster Watch" : target->kind == ShipKind::Goshawk ? "Osprey" : target->kind == ShipKind::Caracara ? "Caracara" : target->kind == ShipKind::Mounted ? "Turret" : target->kind == ShipKind::Heavy ? "Marabou" : "Skua", f.theirs.note = std::format("{}, {}", watch ? "patrol" : target->kind == ShipKind::Caracara ? "raider corvette" : target->kind == ShipKind::Mounted ? "on the corvette" : target->kind == ShipKind::Heavy ? "heavy raider" : "raider", how_far(glm::distance(target->place, me->place)));
     }
     Ship meant = target ? *target : Ship{};
     if (target && part_ >= 0) {

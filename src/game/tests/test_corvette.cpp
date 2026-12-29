@@ -134,7 +134,7 @@ void the_job()
     if (const std::string wrong = system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", system); !wrong.empty()) { CHECK(false, "%s", wrong.c_str()); return; }
     Journey j = journey_begin(7, system, g_tuning, true, 0);
     journey_at(j, 0, place_things(system, 0, 7));
-    j.caught = 0;
+    j.caught = 0, j.contact.standing[Owner::Watch] = 30;
     Job wanted;
     std::vector<Event> events;
     for (int i = 0; i < 10; ++i) (void)journey_step(j, {}, false, events);
@@ -148,7 +148,7 @@ void the_job()
     CHECK(nearest_ground(j.system, at).above > 1e6, "not in a planet");
     const glm::dvec3 off = at + glm::dvec3(0, 300, 5200) - world_find(j.fight.world, j.fight.player)->place;
     for (Ship& s : j.fight.world.ships) if (!on_rails(s.kind)) s.place += off;
-    bool there = false, help = false, gone = false;
+    bool there = false, help = false, osprey = false, gone = false;
     double t = 0;
     for (; t < 900 && !gone; t += kStep) {
         Ship* me = world_find(j.fight.world, j.fight.player);
@@ -156,9 +156,9 @@ void the_job()
         me->hull = 1, me->shield = std::max(me->shield, 0.2f);
         events.clear();
         (void)journey_step(j, {}, false, events);
-        there |= j.said == AmbushSays::CorvetteThere, help |= j.said == AmbushSays::CorvetteHelp, gone |= j.said == AmbushSays::CorvetteGone;
+        there |= j.said == AmbushSays::CorvetteThere, help |= j.said == AmbushSays::CorvetteHelp, osprey |= j.said == AmbushSays::CorvetteOspreys, gone |= j.said == AmbushSays::CorvetteGone;
     }
-    std::printf("the job: there %d, help %d, gone %d after %.0f s\n", there, help, gone, t);
+    std::printf("the job: there %d, help %d, the Osprey %d, gone %d after %.0f s\n", there, help, osprey, gone, t);
     CHECK(there && help && gone, "all of it happens");
     CHECK(std::ranges::any_of(j.purse.jobs, [](const Job& job) { return job.kind == Job::Kind::Corvette && job.done == 1; }), "it is done");
     const double had = j.purse.credits;

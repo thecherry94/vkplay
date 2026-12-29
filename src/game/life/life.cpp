@@ -14,7 +14,7 @@ const TradeNumbers kTradeNumbers[kTrades] = {
     {"shuttle", 16, 125, 14, 4, 22},   {"courier", 22, 165, 18, 12, 18}, {"hauler", 46, 85, 7, 60, 34},  {"freighter", 165, 52, 2.6f, 320, 60},
     {"tanker", 110, 58, 3.2f, 240, 50}, {"miner", 34, 90, 9, 45, 28},     {"liner", 140, 66, 3.5f, 30, 55}, {"patrol", 18, 150, 20, 0, 12},
     {"ferry", 62, 95, 8, 0, 36}, {"yacht", 28, 135, 13, 0, 40},
-    {"frigate", 118, 70, 4, 0, 60},
+    {"corvette", 150, 70, 4, 0, 60},
 };
 
 namespace {

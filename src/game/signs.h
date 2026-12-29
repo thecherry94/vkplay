@@ -17,4 +17,6 @@ constexpr double kSignKnown = 1e6;      // metres: from here on one hears what i
 constexpr double kSignBegins = 6000;    // so close, and something happens
 constexpr double kCorvetteFar = 4.2e7;  // metres from Kestrel: there waits the one on whom a price has been set (Job::Kind::Corvette). Whoever flees from it finds it somewhere else
 constexpr double kHelpTakes = 45;       // seconds of fight until two of the Watch are there
+constexpr double kOspreyTakes = 95;     // until their own corvette is, for somebody whom they like so much:
+constexpr double kOspreyLikes = 20;     // standing with the Watch
 constexpr double kSalvages = 170;       // metres from the wreck

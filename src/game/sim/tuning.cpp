@@ -101,7 +101,7 @@ constexpr Other kOthers[] = {
     {"hand.helps_all", [](Tuning& t) -> float& { return t.hand.helps_all; }, 0, 30},
     {"hand.helps_none", [](Tuning& t) -> float& { return t.hand.helps_none; }, 0, 30},
 };
-constexpr const char* kKinds[kShipKinds] = {"fighter", "heavy", "light", "turret", "reactor", "dish", "shuttle", "courier", "hauler", "freighter", "tanker", "digger", "liner", "cutter", "ferry", "yacht", "frigate", "caracara", "mounted"};      // by ShipKind
+constexpr const char* kKinds[kShipKinds] = {"fighter", "heavy", "light", "turret", "reactor", "dish", "shuttle", "courier", "hauler", "freighter", "tanker", "digger", "liner", "cutter", "ferry", "yacht", "frigate", "caracara", "mounted", "goshawk"};      // by ShipKind
 
 // All names with the place where their number belongs.
 struct Entry {

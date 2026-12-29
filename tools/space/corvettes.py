@@ -1,6 +1,6 @@
 """Corvettes, about 150 m long, and the turret that they carry.
-  blender --background --factory-startup --python tools/space/corvettes.py -- assets/models/space [preview]
-writes corvettes.gltf and .bin: `caracara` (the raiders'), `corvette_turret`. preview: also corvettes_preview.gltf, the ship with its turrets on, to look at.
+  blender --background --factory-startup --python tools/space/corvettes.py -- assets/models/space [preview=<mesh>]
+writes corvettes.gltf and .bin: `caracara` (the raiders'), `osprey` (the Watch's) and `goshawk` (Kestrel's), their turrets, and what is left of them. preview: also corvettes_preview.gltf, one of them to look at.
 Nothing is baked, and it takes seconds. Where the turrets sit is said once more in assets/game/hulls/mounts.txt.
 """
 import json
@@ -16,14 +16,18 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import capital as c
 from capital import ACCENT, ARMOUR, COIL, DARK, FINS, LAMP, MACHINE, MARKS, RED, SECOND, SHEET, STEEL, WINDOWS, Field, Hull, Ship, mount, nozzle, stuff
 from kit import blade
-from shapes import box, frame, lathe, loft, mirrored, moved, pipe, prism, tube
+from shapes import box, copy, frame, lathe, loft, mirrored, moved, pipe, prism, tube
 from tiled import File, Materials, primitives_of, write
 
+WATCH = stuff((0.50, 0.52, 0.55), (0.72, 0.73, 0.74), (0.030, 0.085, 0.30), (0.10, 0.12, 0.15), (0.25, 0.6, 1.0, 6.0))
+KESTREL = stuff((0.27, 0.28, 0.285), (0.50, 0.50, 0.49), (0.62, 0.20, 0.022), (0.075, 0.08, 0.085), (1.0, 0.5, 0.14, 6.0))
 RAIDERS = stuff((0.085, 0.083, 0.082), (0.215, 0.205, 0.19), (0.33, 0.026, 0.018), (0.15, 0.145, 0.14))
 
 # Where turrets sit: place, and which way is out. The same in assets/game/hulls/mounts.txt.
 MOUNTS = {"caracara": [((0, 11.1, 4.0), (0, 1, 0)), ((0, 9.9, 46.0), (0, 1, 0)), ((0, -8.9, -2.0), (0, -1, 0)), ((0, -9.2, 40.0), (0, -1, 0)),
-                       ((25.2, 0.6, 14.0), (1, 0, 0)), ((-25.2, 0.6, 14.0), (-1, 0, 0))]}
+                       ((25.2, 0.6, 14.0), (1, 0, 0)), ((-25.2, 0.6, 14.0), (-1, 0, 0))],
+          "goshawk": [((0, 8.0, -53.0), (0, 1, 0)), ((0, 10.6, 38.0), (0, 1, 0)), ((0, -7.4, -50.0), (0, -1, 0)), ((0, -9.6, 26.0), (0, -1, 0)),
+                      ((28.0, 0, 26.0), (1, 0, 0)), ((-28.0, 0, 26.0), (-1, 0, 0))]}
 
 
 def both(ship, build):
@@ -231,6 +235,144 @@ def caracara():
     return s
 
 
+def goshawk(names, badge, number):
+    """A hammer: a broad head with the guns, a neck, a long body with the bridge far forward, and an engine on each side on two arms. For whoever keeps the peace: clean, every plate in its place."""
+    s = Ship(23)
+
+    def eight(w, top, bot, a, b):
+        return [(0, top), (w * a, top), (w, top * b), (w, bot * b), (w * a, bot), (0, bot), (-w * a, bot), (-w, bot * b), (-w, top * b), (-w * a, top)]
+    head = Hull(s, [(-76, 9.0, 2.4, -2.2, 0.72, 0.30), (-66, 14.5, 4.6, -4.2, 0.62, 0.28), (-50, 15.5, 5.6, -5.0, 0.58, 0.30), (-39, 12.0, 5.2, -4.8, 0.60, 0.34)], eight, 1.0)
+    trunk = Hull(s, [(-40, 7.2, 4.6, -4.4, 0.6, 0.4), (-28, 8.0, 5.6, -5.2, 0.6, 0.4), (-12, 11.0, 7.6, -6.6, 0.58, 0.36), (12, 12.0, 8.2, -7.2, 0.56, 0.34), (40, 11.6, 8.0, -7.0, 0.56, 0.36), (56, 8.6, 6.2, -5.6, 0.62, 0.42)], eight, 1.1)
+    head.core(), trunk.core()
+    cut_h, cut_t = [-76, -63, -39], [-39, -26, -8, 14, 34, 56]
+
+    def head_plates():
+        for k in (1, 3):
+            f = Field(head, k, -76, -63, cuts=(1.0, 0, 1.6, 0), stuff=ACCENT)
+            f.lines(1.5), f.stripe(-73, -71.6, 0.5, SHEET)
+            f = Field(head, k, -63, -39, cuts=(0, 3.0, 0, 1.4))
+            f.lines(1.5, None, -54), f.stripe(-61.5, -58.5), f.vents(-49, 0, 6, 2.2), f.port(-43.2, 0.2, 1.8), f.teeth(k == 1)
+        for k in (0, 4):
+            Field(head, k, -76, -61, cuts=(0, 0, 1.4, 1.4), wide=0.45).lines(1.5)
+            f = Field(head, k, -45.5, -39, cuts=(0, 0, 1.2, 0), wide=0.45)
+            f.lines(1.5)
+            f = Field(head, k, -61, -45.5, b0=0.42, cuts=(0.8, 0.8, 0, 0), wide=0.40)
+            f.lines(1.5), f.teeth(False)
+        for z0, z1 in ((-76, -63), (-63, -39)):
+            Field(head, 2, z0, z1, cuts=(0.4,) * 4, stuff=SECOND, wide=0.35).lines(1.2)
+        gap_things(s, head, (0, 1, 2, 3, 4), cut_h)
+        # the bow: a grating with two lamps, and tubes for missiles below them
+        s.add(box((4.4, 0.1, -76.2), (6.6, 2.6, 1.2), DARK, 0.25), box((2.6, 0.5, -76.9), (1.8, 0.7, 0.3), LAMP, 0.08))
+        for q in range(3):
+            s.add(lathe([(0.45, -77.0), (0.62, -77.0), (0.62, -75.5), (0.45, -75.5)], 14, (4.6 + 1.35 * q, -0.45, 0), STEEL))
+    both(s, head_plates)
+
+    def body_plates():
+        for k in (1, 3):
+            f = Field(trunk, k, -39, -26, cuts=(1.0, 0, 1.0, 0), wide=0.45)
+            f.lines(1.5), f.hatch(-32.5, 0, 1.4, 2.0)
+            f = Field(trunk, k, -26, -8, cuts=(0, 2.0, 0, 1.4))
+            f.lines(1.5, None, -18), f.upper(-17, -10, 0.12, 0.88, 1.2), f.port(-21.5, 0, 1.6)
+            f = Field(trunk, k, -8, 14, cuts=(1.4, 1.4, 1.4, 1.4), stuff=ACCENT)
+            f.lines(1.5), f.stripe(9.4, 12.6, 0.6, SHEET), f.stripe(6.6, 7.6, 0.6, SHEET)
+            f = Field(trunk, k, 14, 34, cuts=(1.0, 1.0, 1.0, 1.0))
+            f.lines(1.5, None, 20), f.vents(26, 0, 9, 2.4), f.teeth(k == 1)
+            f = Field(trunk, k, 34, 56, cuts=(1.0, 2.0, 2.4, 0))
+            f.lines(1.5), f.hatch(39.5, 0.2), f.hatch(43, 0.2), f.port(50, 0, 1.6)
+        for z0, z1 in ((-39, -26), (-26, -8), (-8, 14), (14, 34), (34, 56)):
+            f = Field(trunk, 2, z0, z1, cuts=(0.5,) * 4, stuff=SECOND, wide=0.35)
+            f.lines(1.2)
+        for k in (0, 4):
+            for z0, z1 in ((-39, -26), (-26, -14 if k == 0 else 2), (2, 20)) if k == 4 else ((-39, -26), (-26, -14), (18, 32)):
+                f = Field(trunk, k, z0, z1, cuts=(0, 0.9, 0.9, 0.9), wide=0.45)
+                f.lines(1.5), f.teeth(False)
+            Field(trunk, k, 44 if k == 0 else 32, 56, cuts=(0, 0, 2.0, 0), wide=0.45).lines(1.5)
+        gap_things(s, trunk, (0, 1, 2, 3, 4), cut_t)
+        # cooling fins along the back
+        for q in range(7):
+            z = 19.4 + 1.9 * q
+            s.add(loft([[(1.2, 8.2, z + t), (5.6, 8.2, z + t), (4.6, 9.7, z + 0.7 + t), (1.2, 10.0, z + 0.7 + t)] for t in (-0.08, 0.08)], FINS))
+    both(s, body_plates)
+
+    # an engine on two arms
+    def side():
+        def ring(r):
+            return [(21.5 + r * math.cos(math.pi * (k + 0.5) / 4), r * math.sin(math.pi * (k + 0.5) / 4)) for k in range(8)]
+        e = Hull(s, [(-12, 2.0), (-6, 4.4), (8, 5.6), (40, 5.8), (56, 5.6), (61, 5.0)], ring, 0.85)
+        e.core()
+        cut = [-12, 3, 22, 41, 61]
+        for k in range(8):
+            out = k in (7, 3)                               # straight out, and straight in: corners between 7 and 0
+            f = Field(e, k, -12, 3, cuts=(0, 0.9, 0, 0.9), stuff=ACCENT if k in (0, 1, 2) else ARMOUR, wide=0.35, gap=0.35)
+            f.lines(1.4)
+            if k == 7:
+                Field(e, k, 3, 20.6, cuts=(0.8,) * 4, wide=0.4, gap=0.35).lines(1.4), Field(e, k, 31.4, 41, cuts=(0.8,) * 4, wide=0.4, gap=0.35).lines(1.4)
+            else:
+                f = Field(e, k, 3, 22, cuts=(0.9, 0, 0.9, 0), wide=0.4, gap=0.35)
+                f.lines(1.4, None, 12 if k in (0, 6) else None)
+                if k in (0, 6):
+                    f.vents(17, 0, 5, 1.7), f.stripe(4.6, 7.0)
+                f = Field(e, k, 22, 41, cuts=(0, 0.9, 0, 0.9), wide=0.4, gap=0.35)
+                f.lines(1.4)
+                if k == 1:
+                    f.upper(26, 37, 0.12, 0.88, 1.0)
+            f = Field(e, k, 41, 61, cuts=(0.9, 0, 0, 0.9), wide=0.4, gap=0.35, stuff=ARMOUR if k % 2 else SECOND)
+            f.vents(51, 0, 8, 1.8) if k % 2 == 0 and not out else f.lines(1.4)
+        gap_things(s, e, range(8), cut)
+        s.add(nozzle((21.5, 0), 61.5, 71.5, 4.3, 5.3, 20))
+        for z0, z1 in ((8, 19), (40, 51)):                  # the arms: a wing with a pipe in front and behind
+            s.add(loft([[(x, y * t, z) for z, y in ((z0 + d, 0.2), (z0 + 1.2 + d, 1), (z1 - 1.2 - d, 1), (z1 - d, 0.2), (z1 - 1.2 - d, -1), (z0 + 1.2 + d, -1))] for x, t, d in ((9.5, 2.6, 0), (17.5, 1.7, 1.2))], ARMOUR))
+            s.add(box((13.3, 0, (z0 + z1) / 2), (3.0, 5.0, 4.6), SHEET, 0.4))
+            for y in (1.1, -1.1):
+                s.add(pipe([(9.0, y, z0 - 0.4), (17.6, y * 0.8, z0 + 0.9)], 0.30, STEEL, 10), pipe([(9.0, y, z1 + 0.4), (17.6, y * 0.8, z1 - 0.9)], 0.24, SECOND, 10))
+        mount(s, Vector((27.1, 0, 26)), (1, 0, 0))
+        s.add(moved(lathe([(0, -2.6), (5.0, -2.6), (4.3, 0.0), (0, 0.0)], 8, (0, 0, 0), SHEET, math.pi / 8), frame((27.0, 0, 26), (1, 0, 0))))
+        # a place for boats in the flank: a mouth with light in it
+        for y in (3.3, -3.3):
+            s.add(box((11.5, y, -1), (3.0, 0.9, 15), SHEET, 0.2))
+        for z in (-8.6, 6.6):
+            s.add(box((11.5, 0, z), (3.0, 7.2, 0.9), SHEET, 0.2))
+        s.add(box((11.2, 0, -1), (1.6, 5.6, 14.0), DARK))
+        for q in range(4):
+            s.add(box((12.15, 2.55, -6.4 + 3.6 * q), (0.25, 0.22, 2.4), LAMP))
+        s.add(moved(blade([((0, 0, 0), (0, 0, 13), (1, 0, 0), 0.6), ((0, 8, 9), (0, 8, 15), (1, 0, 0), 0.25)], ACCENT), Matrix.Translation((21.5, 5.0, 43)) @ Matrix.Rotation(math.radians(-14), 4, "Z")))
+        s.lamp((23.5, 12.9, 56), (0.24, 0.97, 0), RED, 0.35)
+    both(s, side)
+    s.add(nozzle((0, 0.4), 56.5, 64.5, 3.2, 4.0, 18))
+
+    # the bridge, forward on the body
+    step(s, -14, 17, 6.0, 5.4, 7.2, 10.4, 0.6)
+    step(s, -10, 12, 4.8, 4.0, 10.4, 13.0, 0.8, SECOND)
+    step(s, -9, 7, 6.2, 5.0, 13.1, 15.9, 0.85, SHEET)
+    n = Vector((0, 2.38, -2.8)).normalized()
+    s.window_row(Vector((0, 14.5, -7.75)) + n * 0.12, (-1, 0, 0), n, 7, 1.2, 0.95, 0.2, 0.0)
+    up = Vector((0, 1, 0))
+    for side_ in (1, -1):
+        r = (0, 0, -side_)
+        s.window_row((side_ * 5.98, 14.2, 1), r, (side_, 0.2, 0), 5, 1.15, 0.85, 0.5, 0.25)
+        s.window_row((side_ * 6.02, 8.7, 2), r, (side_, 0, 0), 10, 1.15, 0.85, 0.6, 0.35)
+        s.window_row((side_ * 4.72, 11.6, 3), r, (side_, 0.12, 0), 6, 1.0, 0.7, 0.6, 0.4)
+        p, q = trunk.at(2, -17, 0.5), trunk.normal(2, -17)
+        s.window_row((side_ * (p.x + 0.12), p.y, -17), r, (side_ * q.x, q.y, q.z), 6, 1.1, 0.8, 0.5, 0.35)
+        s.rail((side_ * 4.7, 15.9, -5.6), (side_ * 4.7, 15.9, 5), up)
+        s.lamps((side_ * 5.2, 5.75, -60), (side_ * 5.2, 5.5, -41), (0, 1, 0), 5, LAMP, 0.18)
+        out = 21.5 + 5.8 * math.cos(math.pi / 8)
+        s.sign(names[0], (side_ * (out + 0.06), 0, 12.0), r, up, 1.9)
+        s.sign(badge, (side_ * 6.03, 8.7, 12.6), r, up, 1.7)
+        s.sign(number, (side_ * (out + 0.06), 0, 36.2), r, up, 1.7)
+        s.sign("notice:RESCUE", (side_ * 6.05, 8.4, -8.2), r, up, 0.8)
+    s.rail((-4.7, 15.9, 5), (4.7, 15.9, 5), up)
+    s.add(moved(lathe([(0, 0), (0.55, 0), (0.38, 4), (0.22, 4.2), (0.12, 8), (0, 8)], 10, (0, 0, 0), STEEL), frame((0, 15.7, 3), (0, 1, 0))), box((0, 19.6, 3), (4.6, 0.18, 0.18), STEEL), box((0, 18.4, 2.5), (2.8, 1.0, 0.3), DARK, 0.08))
+    s.lamp((0, 23.6, 3), (0, 1, 0), RED, 0.35)
+    for x in (-3.2, 3.2):
+        s.add(moved(lathe([(0, 0), (0.4, 0.05), (1.3, 0.65), (1.35, 0.62), (0.4, -0.05), (0, -0.05)], 20, (0, 0, 0), SHEET), frame((x, 17.0, 5.4), (x * 0.1, 0.8, 0.6))), box((x, 16.4, 5.6), (0.35, 1.2, 0.35), STEEL))
+    for place, o in MOUNTS["goshawk"][:4]:
+        p, o = Vector(place), Vector(o)
+        s.add(moved(lathe([(0, -3.2), (5.2, -3.2), (4.3, -0.7), (0, -0.7)], 8, (0, 0, 0), SHEET, math.pi / 8), frame(p, o)))
+        mount(s, p - o * 0.9, o)
+    return s
+
+
 def ball():
     s = Ship(5)
     c.turret(s)
@@ -251,31 +393,66 @@ def burnt_numbers(out):
     return {k: out.numbers[("burnt", DARK if RAIDERS[k][6] else k)] for k in RAIDERS}          # no lamp is on any more
 
 
+def looking(place, out):
+    """Where a turret stands that looks ahead over its deck."""
+    fwd, o = (Vector((0, 0, -1)) + Vector(out) * 0.12).normalized(), Vector(out).normalized()
+    right = fwd.cross(o).normalized()
+    m = Matrix((right, right.cross(fwd), -fwd)).transposed().to_4x4()
+    m.translation = Vector(place)
+    return m
+
+
 def finish(folder, preview):
     file, out = File(), Materials()
     livery(out, "raiders", RAIDERS)
+    livery(out, "watch", WATCH), livery(out, "kestrel", KESTREL)
     livery(out, "burnt", {k: (name, tuple(0.22 * x + 0.004 for x in colour), metal, 1.0, *rest) for k, (name, colour, metal, _, *rest) in RAIDERS.items()})
     out.put(MARKS, {"name": "hull marks", "alphaMode": "MASK", "alphaCutoff": 0.5, "pbrMetallicRoughness": {"baseColorTexture": out.picture("hull/marks_base.png", "hull marks base"), "metallicFactor": 0, "roughnessFactor": 0.6}})
+    out.put("dark " + MARKS, {"name": "hull marks dark", "alphaMode": "MASK", "alphaCutoff": 0.5, "pbrMetallicRoughness": {"baseColorTexture": out.picture("hull/marks_base.png", "hull marks base"), "baseColorFactor": [0.03, 0.045, 0.09, 1], "metallicFactor": 0, "roughnessFactor": 0.5}})
     out.put(WINDOWS, {"name": "hull windows", "pbrMetallicRoughness": {"baseColorFactor": [0.01, 0.012, 0.015, 1], "metallicFactor": 0, "roughnessFactor": 0.08},
                       "emissiveTexture": out.picture("hull/windows_glow.png", "hull windows glow"), "emissiveFactor": [1, 1, 1], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 4.0}}})
 
     def numbers(key):
         return {**{k: out.numbers[(key, k)] for k in RAIDERS}, MARKS: out.numbers[MARKS], WINDOWS: out.numbers[WINDOWS]}
+    # Pieces take each other's place, so all of them have the same materials: a crumb of what one lacks lies inside of it.
+    def breaks_into(name, ship):
+        for i, things in enumerate(ship.pieces(ROWS, ASIDE, 45)):
+            crumbs = [box((0, 0, 0), (0.05, 0.05, 0.05), stuff_) for stuff_ in RAIDERS]
+            file.mesh(f"wreck_{name}_{i}", primitives_of(file, things + crumbs, [], burnt_numbers(out), RAIDERS, needs=list(RAIDERS), limit=32))
+
     ship = caracara()
     file.mesh("caracara", ship.primitives(file, numbers("raiders"), RAIDERS))
-    # Pieces take each other's place, so all of them have the same materials: a crumb of what one lacks lies inside of it.
-    some = list(RAIDERS)
-    for i, things in enumerate(ship.pieces(ROWS, ASIDE, 45)):
-        crumbs = [box((0, 0, 0), (0.05, 0.05, 0.05), k) for k in some]
-        file.mesh(f"wreck_caracara_{i}", primitives_of(file, things + crumbs, [], burnt_numbers(out), {k: RAIDERS[k] for k in some}, needs=some, limit=32))
-    file.mesh("corvette_turret", ball().primitives(file, numbers("raiders"), RAIDERS))
+    breaks_into("caracara", ship)
+    # The same ship for two owners: its marks differ, and its paint. `_armed`: with its turrets fixed, for those that only fly past (Trade::Frigate).
+    guns = ball()
+
+    def painted(primitives, key):
+        """The same shape in the paint of somebody else: only the numbers of the materials change."""
+        other = {**{out.numbers[("watch", k)]: out.numbers[(key, k)] for k in RAIDERS}, out.numbers["dark " + MARKS]: out.numbers["dark " + MARKS]}
+        return [{**p, "material": other.get(p["material"], p["material"])} for p in primitives]
+
+    def of(key):
+        return {**numbers(key), MARKS: out.numbers["dark " + MARKS]}
+    ship, theirs = goshawk(["word:OSPREY"], "wing", "word:AW-14"), goshawk(["word:GOSHAWK"], "word:KC-3", "word:KESTREL")
+    marks, ship.marks = ship.marks, []
+    whole = ship.primitives(file, of("watch"), WATCH)
+    still = Ship(5)
+    for place, o in MOUNTS["goshawk"]:
+        still.add([moved(copy(t), looking(place, o)) for t in guns.things])
+    turrets, one = still.primitives(file, of("watch"), WATCH), guns.primitives(file, of("watch"), WATCH)
+    for name, key, their in (("osprey", "watch", marks), ("goshawk", "kestrel", theirs.marks)):
+        said = primitives_of(file, [], their, of(key), WATCH, MARKS, c.words.mark)
+        file.mesh(name, painted(whole, key) + said)
+        file.mesh(name + "_armed", painted(whole, key) + said + painted(turrets, key))
+        file.mesh(name + "_turret", painted(one, key))
+    breaks_into("goshawk", ship)
+    file.mesh("corvette_turret", guns.primitives(file, numbers("raiders"), RAIDERS))
     if preview:
-        whole = list(file.nodes)
-        file.nodes = [{"name": "caracara", "mesh": 0}]
-        for place, o in MOUNTS["caracara"]:
-            fwd = Vector((0, 0, -1)) + Vector(o) * 0.25
-            q = Matrix((fwd.cross(Vector(o)).normalized(), Vector(o).normalized(), -fwd.normalized())).transposed().to_quaternion()
-            file.nodes.append({"name": "turret", "mesh": 1, "translation": list(place), "rotation": [q.x, q.y, q.z, q.w]})
+        whole, at = list(file.nodes), {m["name"]: i for i, m in enumerate(file.meshes)}
+        file.nodes = [{"name": preview, "mesh": at[preview]}]
+        for place, o in MOUNTS.get(preview, []):
+            q = looking(place, o).to_quaternion()
+            file.nodes.append({"name": "turret", "mesh": at["corvette_turret"], "translation": list(place), "rotation": [q.x, q.y, q.z, q.w]})
         write(file, out, folder, "corvettes_preview", "corvettes.py")
         file.nodes = whole
     write(file, out, folder, "corvettes", "corvettes.py")
@@ -285,4 +462,4 @@ if __name__ == "__main__":
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o)
     words_ = sys.argv[sys.argv.index("--") + 1:]
-    finish(words_[0], "preview" in words_)
+    finish(words_[0], next((w[8:] for w in words_ if w.startswith("preview=")), None))

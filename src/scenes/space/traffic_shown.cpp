@@ -37,7 +37,7 @@ const Look3 kLooks[kTrades] = {
     {"cutter", {{{-1.9f, -0.1f, 8.4f}, {1.9f, -0.1f, 8.4f}}}, 2, 0.8f, {0.3f, 0.6f, 2.0f}},
     {"ferry", {{{-6.2f, -1.6f, 28.4f}, {6.2f, -1.6f, 28.4f}}}, 2, 1.7f, {0.6f, 0.85f, 1.4f}},
     {"yacht", {{{-1.0f, -0.1f, 12.4f}, {1.0f, -0.1f, 12.4f}}}, 2, 0.8f, {1.1f, 0.6f, 1.6f}},
-    {"frigate", {{{-8.2f, 0, 54.6f}, {8.2f, 0, 54.6f}, {0, 1.6f, 53.4f}}}, 3, 3.0f, {0.3f, 0.6f, 2.0f}},
+    {"osprey_armed", {{{-21.5f, 0, 69}, {21.5f, 0, 69}, {0, 0.4f, 62}}}, 3, 3.6f, {0.3f, 0.6f, 2.0f}},
 };
 
 struct StationLamp {
@@ -205,7 +205,7 @@ void FightShown::traffic_show(Stage& stage, const FightView& v, std::vector<Free
             const glm::mat4 is = glm::translate(glm::mat4(1), at) * glm::mat4_cast(facing);
             there.insert(c.id);
             LaneThing& thing = craft_[c.id];
-            if (!thing.is) thing.run = kTrafficRun + static_cast<uint32_t>(c.trade), thing.is = stage.spawn(thing.run, stage.mesh(look.mesh), is, true);
+            if (!thing.is) thing.run = kTrafficRun + static_cast<uint32_t>(c.trade), thing.is = stage.spawn(thing.run, stage.mesh(c.trade == Trade::Frigate && c.owner == Owner::Port ? "goshawk_armed" : look.mesh), is, true);
             else stage.move(thing.run, thing.is, is);
             // The lane has hold of it: the faster, the longer the line of light behind it.
             if (f.in_lane) if (const auto fast = static_cast<float>(glm::length(f.speed)); fast > 250) effect_show(fx, {.look = Look::Beam, .place = at, .other = at - vec3(glm::normalize(f.speed)) * std::min(0.12f * fast, 5000.0f), .light = vec3(0.6f, 1.4f, 3.4f), .size = 2.4f + 0.0006f * static_cast<float>(away)});
