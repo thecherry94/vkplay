@@ -73,6 +73,8 @@ constexpr double kScanTakes = 3, kScanWithin = 1200, kTalksWithin = 4000;
 
 // Once in a step, after the fight and after raid_step.
 void contact_step(Journey& journey, ContactHand& hand, std::vector<Event>& events);
+// Out of the berth, with a word from the controller.
+void contact_leaves(Journey& journey);
 // Another round begins: he has paid for it.
 void contact_forgives(Contact& contact);
 // What is in somebody's hold, truly.

@@ -13,6 +13,7 @@
 
 #include "game/life/highway.h"
 #include "game/life/wares.h"
+#include "game/sim/world.h"
 #include "game/sim/system.h"
 
 #include <glm/glm.hpp>

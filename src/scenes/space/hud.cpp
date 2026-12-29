@@ -77,6 +77,17 @@ struct Pen {
     }
 };
 
+// ---- The screen of a station: where everything lies, in shares of the picture's height ------------------------------
+struct DeskPlaces {
+    float unit;
+    glm::vec2 from = {0.045f, 0.120f}, wide = {0.98f, 0.76f};
+    static constexpr float kTab = 0.150f, kTabs = 0.082f, kRows = 0.170f, kRow = 0.066f, kButton = 0.125f;
+    glm::vec2 at(float x, float y) const { return (from + glm::vec2(x, y)) * unit; }
+    glm::vec2 row(size_t i) const { return {0.02f, kRows + kRow * static_cast<float>(i)}; }
+    float less() const { return wide.x - 2 * kButton - 0.03f; }
+    float more() const { return wide.x - kButton - 0.02f; }
+};
+
 std::string how_far(double metres)
 {
     if (metres < 1e4) return std::format("{:.0f} m", metres);
@@ -423,8 +434,8 @@ void neighbours(const HudFacts& f, Pen& pen)
             pen.text(top - glm::vec2(0, pen.unit(0.010f)), 0.015f, faded(kOurs, 0.85f), n.name);
             continue;
         }
-        pen.corners(mark.at, r, faded(kPlain, 0.7f));
-        pen.text({mark.at.x + r + pen.unit(0.008f), mark.at.y - pen.unit(0.008f)}, 0.017f, faded(kPlain, 0.8f), n.name, 0);
+        pen.corners(mark.at, r, faded(n.wanted ? kGoal : kPlain, n.wanted ? 1.0f : 0.7f), n.wanted ? 2.0f : 1.0f);
+        pen.text({mark.at.x + r + pen.unit(0.008f), mark.at.y - pen.unit(0.008f)}, 0.017f, n.wanted ? kGoal : faded(kPlain, 0.8f), n.name, 0);
         pen.text({mark.at.x + r + pen.unit(0.008f), mark.at.y + pen.unit(0.009f)}, 0.014f, faded(kPlain, 0.6f), how_far(n.metres), 0);
     }
     if (f.carried) {
@@ -506,6 +517,77 @@ void ways(const HudFacts& f, Pen& pen)
 
 }   // namespace
 
+DeskAt desk_at(const HudFacts::Desk& d, glm::vec2 size, glm::vec2 pointer)
+{
+    DeskAt out;
+    if (!d.on || !(size.y > 0)) return out;
+    const DeskPlaces p{.unit = size.y};
+    const glm::vec2 at = pointer / size.y - p.from;
+    if (at.x < 0 || at.y < 0 || at.x > p.wide.x || at.y > p.wide.y) return out;
+    if (std::abs(at.y - p.kTabs) < 0.022f)
+        if (const int tab = static_cast<int>((at.x - 0.02f) / p.kTab); at.x >= 0.02f && tab < static_cast<int>(d.pages.size())) out.page = tab;
+    for (size_t i = 0; i < d.rows.size(); ++i) {
+        const float y = p.row(i).y;
+        if (at.y < y - 0.5f * p.kRow || at.y >= y + 0.5f * p.kRow) continue;
+        out.row = static_cast<int>(i);
+        if (!d.rows[i].less.empty() && at.x >= p.less() && at.x < p.less() + p.kButton) out.button = -1;
+        if (!d.rows[i].more.empty() && at.x >= p.more() && at.x < p.more() + p.kButton) out.button = 1;
+    }
+    return out;
+}
+
+namespace {
+void desk(const HudFacts& f, Pen& pen)
+{
+    const HudFacts::Desk& d = f.desk;
+    if (!d.on) return;
+    const DeskPlaces p{.unit = pen.size.y};
+    const glm::vec2 a = p.at(0, 0), b = p.at(p.wide.x, p.wide.y);
+    const DeskAt under = desk_at(d, pen.size, pen.size * 0.5f + glm::vec2(f.pointer.x, -f.pointer.y) * pen.size.y * 0.5f);
+    pen.list.AddRectFilled(pen.at(a), pen.at(b), IM_COL32(8, 13, 20, 214), pen.unit(0.008f)), pen.list.AddRect(pen.at(a), pen.at(b), faded(kLane, 0.5f), pen.unit(0.008f), 0, pen.thin());
+    pen.text(p.at(0.02f, 0.036f), 0.034f, kPlain, d.title, 0);
+    pen.text(p.at(p.wide.x - 0.02f, 0.028f), 0.022f, kGoal, f.purse, 1), pen.text(p.at(p.wide.x - 0.02f, 0.052f), 0.017f, faded(kPlain, 0.8f), "hold  " + f.hold, 1);
+    for (size_t i = 0; i < d.pages.size(); ++i) {
+        const glm::vec2 at = p.at(0.02f + p.kTab * static_cast<float>(i), p.kTabs);
+        const bool chosen = static_cast<int>(i) == d.page, lit = under.page == static_cast<int>(i);
+        pen.text(at, 0.021f, chosen ? kLane : faded(kPlain, lit ? 1.0f : 0.6f), std::format("{}  {}", i + 1, d.pages[i]), 0);
+        if (chosen) pen.line(at + glm::vec2(0, pen.unit(0.019f)), at + glm::vec2(pen.unit(p.kTab - 0.03f), pen.unit(0.019f)), kLane, 2);
+    }
+    // Numbers stand under each other, whatever their names are.
+    const auto column = [&](size_t i, size_t many) { return i == 0 ? 0.02f : p.less() - 0.02f - 0.105f * static_cast<float>(many - 1 - i); };
+    for (size_t i = 1; i < d.heads.size(); ++i) pen.text(p.at(column(i, d.heads.size()), 0.126f), 0.015f, faded(kPlain, 0.5f), d.heads[i], 1);
+    for (size_t i = 0; i < d.rows.size(); ++i) {
+        const HudFacts::Desk::Row& row = d.rows[i];
+        const float y = p.row(i).y;
+        const bool chosen = static_cast<int>(i) == d.row;
+        if (chosen) pen.list.AddRectFilled(pen.at(p.at(0.008f, y - 0.47f * p.kRow)), pen.at(p.at(p.wide.x - 0.008f, y + 0.47f * p.kRow)), IM_COL32(60, 120, 170, 60), pen.unit(0.004f));
+        for (size_t k = 0; k < row.cells.size(); ++k) pen.text(p.at(column(k, row.cells.size()), y - (row.below.empty() ? 0 : 0.010f)), 0.021f, chosen ? kPlain : faded(kPlain, 0.85f), row.cells[k], k == 0 ? 0.0f : 1.0f);
+        if (!row.below.empty()) pen.text(p.at(0.02f, y + 0.015f), 0.016f, faded(kPlain, 0.55f), row.below, 0);
+        for (const auto& [words, x, which] : {std::tuple{&row.less, p.less(), -1}, {&row.more, p.more(), 1}}) {
+            if (words->empty()) continue;
+            const glm::vec2 from = p.at(x, y - 0.021f), to = p.at(x + p.kButton, y + 0.021f);
+            const bool lit = under.row == static_cast<int>(i) && under.button == which;
+            pen.list.AddRectFilled(pen.at(from), pen.at(to), lit ? IM_COL32(70, 150, 200, 190) : IM_COL32(40, 70, 95, 150), pen.unit(0.004f));
+            pen.text((from + to) * 0.5f, 0.018f, kPlain, *words);
+        }
+    }
+    if (!d.says.empty()) pen.text(p.at(0.02f, p.wide.y - 0.066f), 0.020f, d.good ? kGood : kWarn, d.says, 0);
+    pen.text(p.at(0.02f, p.wide.y - 0.026f), 0.015f, faded(kPlain, 0.5f), "mouse, or W S and A D   Shift: as much as goes   1 to 5: pages", 0);
+    pen.ring(pen.size * 0.5f + glm::vec2(f.pointer.x, -f.pointer.y) * pen.size.y * 0.5f, pen.unit(0.006f), kPlain, 2);
+}
+
+// In flight: what he has, and what he has promised.
+void purse(const HudFacts& f, Pen& pen)
+{
+    float y = pen.size.y - pen.unit(0.055f);
+    const float x = pen.size.x - pen.unit(0.035f);
+    if (!f.purse.empty()) pen.text({x, y}, 0.017f, faded(kGoal, 0.9f), f.purse + "    " + f.hold, 1);
+    for (const std::string& job : f.jobs) y -= pen.unit(0.022f), pen.text({x, y}, 0.015f, faded(kPlain, 0.7f), job, 1);
+    y = pen.unit(0.205f);
+    for (const auto& [words, good] : f.tidings) pen.text({pen.size.x * 0.5f, y}, 0.022f, good ? kGood : kWarn, words), y += pen.unit(0.026f);
+}
+}   // namespace
+
 void hud_draw(const HudFacts& f, ImDrawList& list, glm::vec2 size)
 {
     if (!(size.x > 0 && size.y > 0)) return;
@@ -516,8 +598,9 @@ void hud_draw(const HudFacts& f, ImDrawList& list, glm::vec2 size)
     others(f, pen);
     if (f.under_way) ways(f, pen), caught(f, pen);
     if (f.loads <= 0) tasks(f, pen);
-    if (f.alive) own_ship(f, pen);
-    radio(f, pen);
+    if (f.alive && !f.desk.on) own_ship(f, pen), purse(f, pen);
+    desk(f, pen);
+    if (!f.desk.on) radio(f, pen);
 
     const std::string wave = f.end != HudFacts::End::None || f.under_way ? "" : f.enemies > 0 ? std::format("wave {} of {}    {} {}", f.wave, f.waves, f.enemies, f.enemies == 1 ? "enemy" : "enemies")
                              : f.wave < f.waves ? std::format("wave {} of {} in {:.0f}", f.wave + 1, f.waves, std::ceil(f.next_wave)) : "";

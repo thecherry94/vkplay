@@ -285,7 +285,10 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     if (j.carried.tube >= 0 && j.traffic.life && j.here == j.traffic.place) return carried_goes_on(j, input, pressed, events), DriveSays::Nothing;
     // While a station holds the ship no hand moves it.
     if (holds_ship(j.docking.state)) {
-        traffic_step(j), fight_step(j.fight, {}, events), (void)docking_step(j), contact_step(j, j.hand, events);
+        traffic_step(j), fight_step(j.fight, {}, events);
+        if (docking_step(j)) purse_lands(j, j.docking.post);
+        purse_step(j, events), contact_step(j, j.hand, events);
+        if (desk_step(j, j.desk_hand)) contact_leaves(j);
         return DriveSays::Nothing;
     }
     DriveSays says = pressed ? drive_pressed(j.drive, *me, j.system) : DriveSays::Nothing;
@@ -327,7 +330,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     if (j.said == AmbushSays::Nothing) j.said = signs_step(j, events);
     if (j.said == AmbushSays::Nothing) j.said = nest_step(j, events);
     if (j.said == AmbushSays::Nothing) raid_step(j, events);
-    (void)docking_step(j), contact_step(j, j.hand, events);
+    (void)docking_step(j), purse_step(j, events), contact_step(j, j.hand, events);
     me = world_find(world, j.fight.player);
     for (size_t i = so_far; i < events.size(); ++i)
         if (events[i].ship == j.fight.player && (events[i].what == Event::What::HitShield || events[i].what == Event::What::HitHull)) drive_hit(j.drive);
@@ -339,7 +342,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
         if (ship.side != kOurs || !beside || ship.unhurt < 5) continue;
         const ShipNumbers& n = j.fight.tuning.ships[static_cast<size_t>(ship.kind)];
         mend(ship, kRepairs, 1);
-        ship.missiles = static_cast<uint32_t>(n.missiles), ship.flares = static_cast<uint32_t>(n.flares);
+        ship.missiles = static_cast<uint32_t>(n.missiles) + (ship.id == j.fight.player ? 2u * static_cast<uint32_t>(j.purse.racks) : 0u), ship.flares = static_cast<uint32_t>(n.flares);
     }
     if (!world_find(world, j.wingman)) j.wingman = 0;
     // Into the highway, from anywhere.

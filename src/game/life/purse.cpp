@@ -1,0 +1,210 @@
+#include "game/life/purse.h"
+
+#include "game/journey.h"
+
+#include <algorithm>
+#include <format>
+
+using glm::dvec3;
+
+namespace {
+
+constexpr double kWorth[kWares] = {34, 28, 95, 74, 62, 240};       // credits for a tonne, by Ware, where the stores are half full
+constexpr double kOffersLast = 420;                                // seconds until a station has other jobs
+
+void tells(Journey& j, std::string text, bool good) { j.purse.news.push_back({std::move(text), good, j.traffic.life->now}); }
+
+constexpr const char* kFirst[] = {"Ines", "Tobias", "Mara", "Joren", "Selma", "Oskar", "Petra", "Anton", "Livia", "Henrik", "Dana", "Viktor", "Ruta", "Emil", "Noor", "Kasper"};
+constexpr const char* kLast[] = {"Falk", "Lindqvist", "Okoro", "Brandt", "Hale", "Novak", "Reis", "Tamm", "Aldana", "Voss", "Kerr", "Sato"};
+std::string somebody(uint64_t& chance) { return std::format("{} {}", kFirst[chance_next(chance) % std::size(kFirst)], kLast[chance_next(chance) % std::size(kLast)]); }
+
+bool stands_still(const Post& p) { return p.keeps_away > 0; }
+
+}   // namespace
+
+const Fitting kFittings[3] = {
+    {"Larger hold", "eight tonnes more, under the wings", &Purse::holds, {2600, 6800}},
+    {"Missile racks", "two missiles more", &Purse::racks, {1900, 4800}},
+    {"Shield coils", "the shield comes back half as fast again", &Purse::coils, {3200, 8200}},
+};
+
+double hold_room(const Purse& p) { return 12 + 8 * p.holds; }
+double hold_used(const Purse& p)
+{
+    double all = 0;
+    for (const double t : p.hold) all += t;
+    for (const Job& j : p.jobs) all += j.tonnes;
+    return all;
+}
+
+// book-begin: prices
+double price_middle(const Post& p, Ware ware)
+{
+    const auto w = static_cast<size_t>(ware);
+    if (p.most[w] <= 0) return 0;
+    // Whoever makes it sells below its worth even when little is left, and whoever needs it pays more even when he has some: else no way would ever be worth flying, since what is made is always on its way already.
+    const double full = std::clamp(p.has[w] / p.most[w], 0.0, 1.0);
+    return kWorth[w] * (p.makes[w] > 0 ? 1.00 - 0.45 * full : 1.70 - 0.60 * full);
+}
+double price_he_pays(const Post& p, Ware ware, double standing)
+{
+    // Only what they make themselves: nobody sells what he waits for.
+    return p.makes[static_cast<size_t>(ware)] > 0 ? price_middle(p, ware) * (1.05 - 0.0006 * std::clamp(standing, -50.0, 100.0)) : 0;
+}
+double price_he_gets(const Post& p, Ware ware, double standing) { return p.makes[static_cast<size_t>(ware)] < 0 ? price_middle(p, ware) * (0.95 + 0.0006 * std::clamp(standing, -50.0, 100.0)) : 0; }
+
+double buys(Journey& j, uint32_t post, Ware ware, double tonnes)
+{
+    Post& p = j.traffic.life->posts[post];
+    const auto w = static_cast<size_t>(ware);
+    double all = 0;
+    // Tonne by tonne: each one makes the next one dearer.
+    while (all + 1 <= tonnes + 1e-9) {
+        const double price = price_he_pays(p, ware, j.contact.standing[p.owner]);
+        if (price <= 0 || p.has[w] < 1 || j.purse.credits < price || hold_used(j.purse) + 1 > hold_room(j.purse) + 1e-9) break;
+        j.purse.credits -= price, p.has[w] -= 1, j.purse.hold[w] += 1, all += 1;
+    }
+    return all;
+}
+double sells(Journey& j, uint32_t post, Ware ware, double tonnes)
+{
+    Post& p = j.traffic.life->posts[post];
+    const auto w = static_cast<size_t>(ware);
+    double all = 0;
+    while (all + 1 <= tonnes + 1e-9) {
+        const double price = price_he_gets(p, ware, j.contact.standing[p.owner]);
+        if (price <= 0 || j.purse.hold[w] < 1 || p.has[w] + 1 > p.most[w]) break;
+        j.purse.credits += price, p.has[w] += 1, j.purse.hold[w] -= 1, all += 1;
+    }
+    if (all >= 5) standing_moves(j.contact.standing, p.owner, 0.1 * all);       // whoever brings something is welcome
+    return all;
+}
+// book-end: prices
+
+// book-begin: jobs
+std::vector<Job> jobs_at(const Journey& j, uint32_t post)
+{
+    const Life& life = *j.traffic.life;
+    const Post& here = life.posts[post];
+    const auto turn = static_cast<uint64_t>(std::max(0.0, life.now) / kOffersLast);
+    uint64_t chance = (post + 1) * 0x9E3779B97F4A7C15ull ^ (turn + 3) * 0xD1B54A32D192ED03ull;
+    std::vector<Job> all;
+    const auto kilometres = [&](uint32_t to) { return glm::distance(here.at, life.posts[to].at) / 1000; };
+    std::vector<uint32_t> others;
+    for (uint32_t i = 0; i < life.posts.size(); ++i) if (i != post && stands_still(life.posts[i])) others.push_back(i);
+    if (others.empty()) return all;
+    const auto until = [&](double seconds) { return (static_cast<double>(turn) + 1) * kOffersLast + seconds; };
+
+    // Something they have here, for whoever is shortest of it.
+    std::optional<std::pair<uint32_t, Ware>> needs;
+    double least = 0.75;
+    for (const uint32_t i : others)
+        for (size_t w = 0; w < kWares; ++w) {
+            if (here.makes[w] <= 0 || here.has[w] < 30 || life.posts[i].makes[w] >= 0) continue;
+            if (const double full = life.posts[i].has[w] / life.posts[i].most[w]; full < least) least = full, needs = {i, static_cast<Ware>(w)};
+        }
+    if (needs) {
+        const auto [to, ware] = *needs;
+        const double tonnes = 5 + static_cast<double>(chance_next(chance) % 6);
+        all.push_back({.kind = Job::Kind::Haul, .from = post, .to = to, .ware = ware, .tonnes = tonnes, .pay = std::round(tonnes * (18 + 0.35 * kWorth[static_cast<size_t>(ware)] * (1.4 - least)) + 22 * kilometres(to)), .until = until(600), .who = here.name + " Control",
+                       .text = std::format("{:.0f} t of {} to {}. They are running short.", tonnes, kWareNames[static_cast<size_t>(ware)], life.posts[to].name)});
+    }
+    // Somebody who has to be somewhere.
+    for (int i = 0; i < 2; ++i) {
+        const uint32_t to = others[chance_next(chance) % others.size()];
+        const bool hurry = chance_share(chance) < 0.5;
+        const std::string who = somebody(chance);
+        constexpr const char* kWhy[] = {"starts a new shift there", "has missed the ferry", "visits family", "is wanted by a doctor there", "inspects the locks", "carries papers that must not be sent"};
+        all.push_back({.kind = Job::Kind::Passenger, .from = post, .to = to, .pay = std::round((hurry ? 260 : 150) + (hurry ? 34 : 20) * kilometres(to)), .until = until(hurry ? 200 : 700), .who = who, .text = std::format("{} {}. To {}.", who, kWhy[chance_next(chance) % std::size(kWhy)], life.posts[to].name)});
+    }
+    if (here.owner == Owner::Watch || here.kind == Post::Kind::Port) {
+        const int count = 3 + static_cast<int>(chance_next(chance) % 3);
+        all.push_back({.kind = Job::Kind::Raiders, .from = post, .to = post, .pay = 290.0 * count, .until = until(1800), .count = count, .who = "Rook Control", .text = std::format("Raiders are after the freighters again. A bounty for {} of them.", count)});
+        const auto nest = std::ranges::find_if(j.system.places, [](const Place& p) { return p.raiders && !p.gone; });
+        if (nest != j.system.places.end()) all.push_back({.kind = Job::Kind::Nest, .from = post, .to = post, .pay = 6500, .until = until(7200), .who = "Rook Control", .text = std::format("The raiders' nest at {}: leave nobody there who can fly.", nest->name)});
+    }
+    return all;
+}
+
+std::string job_taken(Journey& j, const Job& job)
+{
+    if (j.purse.jobs.size() >= kMostJobs) return "You have four promises already.";
+    if (std::ranges::any_of(j.purse.jobs, [&](const Job& o) { return o.text == job.text; })) return "That one is yours already.";
+    if (hold_used(j.purse) + job.tonnes > hold_room(j.purse) + 1e-9) return "Your hold is too full for it.";
+    if (job.kind == Job::Kind::Haul) {
+        double& has = j.traffic.life->posts[job.from].has[static_cast<size_t>(job.ware)];
+        if (has < job.tonnes) return "Somebody was faster.";
+        has -= job.tonnes;
+    }
+    // Whoever is paid for raiders finds some.
+    if (job.kind == Job::Kind::Raiders) j.raid.next = std::min(j.raid.next, 45.0);
+    j.purse.jobs.push_back(job);
+    return {};
+}
+
+void job_dropped(Journey& j, size_t which)
+{
+    if (which >= j.purse.jobs.size()) return;
+    const Job job = j.purse.jobs[which];
+    j.purse.jobs.erase(j.purse.jobs.begin() + static_cast<ptrdiff_t>(which));
+    if (job.kind == Job::Kind::Haul) standing_moves(j.contact.standing, j.traffic.life->posts[job.from].owner, -3);
+    tells(j, "Given up: " + job.text, false);
+}
+
+void purse_lands(Journey& j, uint32_t post)
+{
+    Life& life = *j.traffic.life;
+    std::erase_if(j.purse.jobs, [&](const Job& job) {
+        const bool bounty = job.kind == Job::Kind::Raiders || job.kind == Job::Kind::Nest;
+        if (bounty ? job.done < std::max(job.count, 1) : job.to != post) return false;
+        // Bounties are paid at every station: the Watch has accounts everywhere.
+        j.purse.credits += job.pay;
+        if (job.kind == Job::Kind::Haul) life.posts[post].has[static_cast<size_t>(job.ware)] += job.tonnes;
+        if (job.kind != Job::Kind::Smuggle) standing_moves(j.contact.standing, bounty ? Owner::Watch : life.posts[post].owner, job.kind == Job::Kind::Nest ? 15 : bounty ? 5 : 2);
+        tells(j, std::format("{:.0f} credits: {}", job.pay, job.text), true);
+        return true;
+    });
+}
+// book-end: jobs
+
+void purse_step(Journey& j, const std::vector<Event>& events)
+{
+    if (!j.traffic.life) return;
+    Purse& p = j.purse;
+    const double now = j.traffic.life->now;
+    for (const Event& e : events)
+        if (e.what == Event::What::ShipGone && e.other == j.fight.player && j.contact.enemies.contains(e.ship) && std::ranges::find(j.contact.hunters, e.ship) == j.contact.hunters.end())
+            for (Job& job : p.jobs)
+                if (job.kind == Job::Kind::Raiders && job.done < job.count && ++job.done == job.count) tells(j, "The bounty is yours. Any station pays it.", true);
+    if (j.said == AmbushSays::NestEmpty) for (Job& job : p.jobs) if (job.kind == Job::Kind::Nest && !job.done) job.done = 1, tells(j, "The nest is empty. Any station pays for it.", true);
+    std::erase_if(p.jobs, [&](const Job& job) {
+        if (now < job.until || job.done >= std::max(job.count, 1)) return false;
+        return tells(j, "Too late: " + job.text, false), true;
+    });
+    std::erase_if(p.news, [&](const Purse::News& n) { return now - n.at > 7; });
+
+    Ship* me = world_find(j.fight.world, j.fight.player);
+    if (!me) return;
+    if (p.coils > 0 && me->shield > 0 && me->shield < 1 && me->unhurt > 3) me->shield = std::min(1.0f, me->shield + 0.06f * static_cast<float>(p.coils * kStep));
+    // A patrol that comes close looks into his hold, if there is something in it that no paper names.
+    const auto hot = std::ranges::find(p.jobs, Job::Kind::Smuggle, &Job::kind);
+    if (hot == p.jobs.end() || j.here != j.traffic.place || holds_ship(j.docking.state) || j.carried.tube >= 0) return void(p.watched = 0);
+    const dvec3 own = me->place - j.system.places[j.traffic.place].place;
+    const Craft* sees = nullptr;
+    for (const Craft& c : j.traffic.life->craft)
+        if (c.owner == Owner::Watch && !craft_at(*j.traffic.life, c, now).docked && glm::distance(craft_at(*j.traffic.life, c, now).at, own) < 750) sees = &c;
+    if (!sees) return void(p.watched = std::max(0.0, p.watched - kStep));
+    if (p.watched == 0) j.contact.reply = Reply{sees->name, "Fighter, hold your course. We take a look at your hold."};
+    if ((p.watched += kStep) < 5) return;
+    p.watched = 0;
+    const double fine = std::min(p.credits, 600.0);
+    p.credits -= fine, standing_moves(j.contact.standing, Owner::Watch, -14);
+    j.contact.reply = Reply{sees->name, std::format("And what is this? We keep it, and {:.0f} credits. Next time we keep the ship.", fine)};
+    p.jobs.erase(hot);
+}
+
+void purse_lost(Purse& p)
+{
+    p.hold = {}, p.jobs.clear(), p.watched = 0;
+    p.credits = std::max(300.0, 0.9 * p.credits);       // a new ship is insured, mostly
+}

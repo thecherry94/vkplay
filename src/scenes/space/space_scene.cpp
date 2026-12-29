@@ -63,7 +63,7 @@ public:
     }
     bool drives() const override { return true; }
     SceneView drive(const Controls& controls, float dt) override;
-    void hud(glm::vec2 size) override { if (show_hud_) hud_draw(facts_, *ImGui::GetBackgroundDrawList(), size); }
+    void hud(glm::vec2 size) override { hud_size_ = size; if (show_hud_) hud_draw(facts_, *ImGui::GetBackgroundDrawList(), size); }
 
 private:
     void begin();
@@ -129,7 +129,9 @@ private:
     float loud_ = 0.8f, bursts_ = 0;
     int seed_ = 1, visit_ = 0;
     size_t holds_seen_ = 0;
-    int dock_ = 0;
+    glm::vec2 hud_size_ = {1280, 720}, desk_pointer_ = {};
+    bool desk_clicked_ = false;
+    int dock_ = 0, desk_page_ = -1;
     int contact_ = 0;                   // for looking at it: 1 hails whoever is there, 2 scans him
     float raid_soon_ = 0;               // seconds until raiders fall upon a freighter, if one does not want to wait for them
     size_t tour_ = 0;                   // which corner of the way through the nest comes next
@@ -191,9 +193,10 @@ void SpaceScene::begin()
         // Whoever is lost begins again where he was last.
         const size_t at = std::min(visits > 0 || around ? visits : rounds_ > 1 && fight_.state == Fight::State::Lost ? journey_.last_station : static_cast<size_t>(begin_at_), journey_.system.places.size() - 1);
         if (journey_.fixed > 0) journey_.system.places.resize(journey_.fixed);
+        if (rounds_ > 1 && fight_.state == Fight::State::Lost) purse_lost(journey_.purse);
         Journey fresh = journey_begin(seed, journey_.system, tuning_, false, at);
         journey_.fight = std::move(fresh.fight), journey_.drive = {}, journey_.wingman = fresh.wingman, journey_.here = {};
-        journey_.fixed = fresh.fixed, journey_.signs.clear(), journey_.ambush = {}, journey_.raid = fresh.raid, contact_forgives(journey_.contact), journey_.hand = {}, journey_.node.reset(), journey_.carried = {}, journey_.traffic = {}, journey_.ride = {}, journey_.nest = {}, tour_ = 0, journey_.chance = fresh.chance, journey_.last_station = fresh.last_station, journey_.caught = visits == 3 ? 0.0 : static_cast<double>(caught_);
+        journey_.fixed = fresh.fixed, journey_.signs.clear(), journey_.ambush = {}, journey_.raid = fresh.raid, contact_forgives(journey_.contact), journey_.docking = {}, journey_.desk = {}, journey_.purse.jobs.clear(), journey_.purse.news.clear(), journey_.hand = {}, journey_.node.reset(), journey_.carried = {}, journey_.traffic = {}, journey_.ride = {}, journey_.nest = {}, tour_ = 0, journey_.chance = fresh.chance, journey_.last_station = fresh.last_station, journey_.caught = visits == 3 ? 0.0 : static_cast<double>(caught_);
         journey_.drive.goal = at == 0 ? 1 : 0;
         journey_.here = at;                          // so that this one is brought first
         bring_places();
@@ -294,6 +297,7 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "begin_at") return begin_at_ = static_cast<int>(std::clamp(value, 0.0f, 100.0f)), true;
     if (name == "approach") return approach_ = on, approach_how_ = static_cast<int>(value), true;
     if (name == "signs") return journey_.only_signs = static_cast<int>(std::clamp(value, 0.0f, 3.0f)), true;
+    if (name == "page") return desk_page_ = static_cast<int>(value), true;             // of a station's screen, for looking at it
     if (name == "dock") return dock_ = static_cast<int>(value), true;                 // 1: asks for a berth at Kestrel, 2: and is taken in
     if (name == "contact") return contact_ = static_cast<int>(value), true;
     if (name == "standing") return journey_.contact.standing[Owner::Watch] = std::clamp(static_cast<double>(value), -100.0, 100.0), true;       // of the Watch; at @N, since a round begins with less anger
@@ -604,7 +608,8 @@ void SpaceScene::neighbours(HudFacts& f) const
             const double left = std::fmod(tube_near(tube, p.at).along - journey_.carried.along + 2 * tube.length(), tube.length());
             n.seconds = static_cast<float>(left / kTubeSpeed);
         }
-        if (p.kind != Post::Kind::Port || on) f.neighbours.push_back(std::move(n));      // the large one is a goal, and marked as that
+        n.wanted = std::ranges::any_of(journey_.purse.jobs, [&](const Job& job) { return job.count == 0 && job.kind != Job::Kind::Nest && &t.life->posts[job.to] == &p; });
+        if (p.kind != Post::Kind::Port || on || n.wanted) f.neighbours.push_back(std::move(n));      // the large one is a goal, and marked as that
     }
     if (!on)
         for (const Craft& c : t.life->craft) {
@@ -723,8 +728,27 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
             for (const Ship& s : fight_.world.ships) if (const double away = glm::distance(s.place, me->place); s.side == kNobodys && away < least) least = away, target_ = s.id;
         }
         hand.target = target_, hand.scans = controls.held.test('X') || contact_ == 2;
+        // On the screen of a station: the pointer when it is moved, keys otherwise.
+        if (DeskHand& desk = journey_.desk_hand; journey_.docking.state == Docking::State::Docked) {
+            const auto pressed = [&](int key) { return controls.pressed.test(static_cast<size_t>(key)); };
+            const DeskAt at = desk_at(facts_.desk, hud_size_, hud_size_ * 0.5f + glm::vec2(controls.pointer.x, -controls.pointer.y) * hud_size_.y * 0.5f);
+            const bool moved = glm::distance(controls.pointer, desk_pointer_) > 0.004f, clicked = controls.buttons[0] && !desk_clicked_;
+            for (int i = 0; i < static_cast<int>(Desk::Page::kCount); ++i) if (pressed('1' + i)) desk.page = i;
+            if (pressed('W') || pressed(Controls::Up)) --desk.moves;
+            if (pressed('S') || pressed(Controls::Down)) ++desk.moves;
+            if (pressed('A') || pressed(Controls::Left)) desk.does = -1;
+            if (pressed('D') || pressed(Controls::Right)) desk.does = 1;
+            if (pressed(Controls::Enter)) desk.does = 2;
+            if ((moved || clicked) && at.row >= 0) desk.row = at.row;
+            if (clicked && at.page >= 0) desk.page = at.page;
+            if (clicked && at.button != 0) desk.does = at.button;
+            desk.all |= controls.held.test(Controls::Shift);
+            if (moved) desk_pointer_ = controls.pointer;
+        }
+        desk_clicked_ = controls.buttons[0];
         hand.hails |= controls.pressed.test('H') || (contact_ == 1 && target_ && std::exchange(contact_, 0));
         for (int i = 1; i <= 4; ++i) if (controls.pressed.test(static_cast<size_t>('0' + i))) hand.answer = i;
+        if (desk_page_ >= 0 && journey_.docking.state == Docking::State::Docked && journey_.docking.since > 1) journey_.desk_hand.page = std::exchange(desk_page_, -1);
         if (dock_ > 0 && fight_.world.step > 30 && fight_.world.step % 40 < 3) {       // for looking at it, without a hand
             const Docking::State s = journey_.docking.state;
             if (s == Docking::State::None && journey_.contact.choices.empty()) hand.post = 0, target_ = hand.target = 0, hand.hails = true;
@@ -881,6 +905,21 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     if (!me) return;
     tasks(f);
     if (f.under_way) goals_seen(f), neighbours(f);
+    {
+        const Purse& p = journey_.purse;
+        const Life* life = journey_.traffic.life ? &*journey_.traffic.life : nullptr;
+        std::string money = std::format("{:.0f}", p.credits);
+        for (int i = static_cast<int>(money.size()) - 3; i > 0; i -= 3) money.insert(static_cast<size_t>(i), ",");
+        f.purse = money + " credits", f.hold = std::format("{:.0f} of {:.0f} t", hold_used(p), hold_room(p));
+        for (const Job& job : p.jobs) if (life) f.jobs.push_back(std::format("{}  {}{:.0f} min", job.text, job.count > 0 ? std::format("{} of {}  ", job.done, job.count) : "", std::ceil(std::max(0.0, job.until - life->now) / 60)));
+        for (const Purse::News& n : p.news) f.tidings.push_back({n.text, n.good});
+        if (journey_.docking.state == Docking::State::Docked) {
+            const DeskSeen seen = desk_seen(journey_);
+            f.desk.on = true, f.desk.title = seen.title, f.desk.says = journey_.desk.says, f.desk.good = journey_.desk.good, f.desk.page = static_cast<int>(journey_.desk.page), f.desk.row = journey_.desk.row;
+            f.desk.pages.assign(std::begin(kPages), std::end(kPages)), f.desk.heads = seen.heads;
+            for (const DeskRow& row : seen.rows) f.desk.rows.push_back({row.cells, row.below, row.less, row.more});
+        }
+    }
     f.choices = journey_.contact.choices;
     if (const Docking& d = journey_.docking; d.state != Docking::State::None && journey_.traffic.life) {
         const std::string& name = journey_.traffic.life->posts[d.post].name;

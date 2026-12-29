@@ -76,6 +76,7 @@ struct HudFacts {
         glm::vec3 place = {};
         double metres = 0;
         float seconds = 0;                  // on the highway: until he passes it
+        bool wanted = false;                // he has promised to go there
         bool patrol = false;                // no station, but a group of ships that keeps the peace
     };
     std::vector<Neighbour> neighbours;
@@ -117,6 +118,21 @@ struct HudFacts {
         float left = 0, limit = 0;          // metres to go, and m/s that are asked for
         glm::vec2 beside = {};              // metres that he is right of the line, and above it
     } dock;
+    struct Desk {                           // the screen of the station where he lies (game/life/desk.h)
+        bool on = false;
+        std::string title, says;
+        bool good = true;
+        int page = 0, row = 0;
+        std::vector<std::string> pages, heads;
+        struct Row {
+            std::vector<std::string> cells;
+            std::string below, less, more;
+        };
+        std::vector<Row> rows;
+    } desk;
+    std::string purse, hold;                // "1,240 credits", "3 of 12 t"
+    std::vector<std::string> jobs;          // what he has promised
+    std::vector<std::pair<std::string, bool>> tidings;      // and what has come of it; good or not
     float scan = 0;                         // 0 to 1: how far one has looked into the target's hold
     bool may_scan = false, may_hail = false;        // the keys for it are worth telling
     std::vector<std::string> choices;       // what one can say; empty: one does not talk
@@ -126,4 +142,9 @@ struct HudFacts {
 };
 // What to do next to get to that goal, in a few words; nothing once one is there.
 std::string goal_advice(const HudFacts& facts, const HudFacts::Goal& goal);
+// What lies under the pointer (pixels) on the screen of a station; -1 and 0: nothing. button: -1 the left one of a row, 1 the right one.
+struct DeskAt {
+    int page = -1, row = -1, button = 0;
+};
+DeskAt desk_at(const HudFacts::Desk& desk, glm::vec2 size, glm::vec2 pointer);
 void hud_draw(const HudFacts& facts, ImDrawList& list, glm::vec2 size);

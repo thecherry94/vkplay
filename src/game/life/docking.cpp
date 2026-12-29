@@ -119,7 +119,7 @@ bool docking_step(Journey& j)
         if (d.since < kSettles) break;
         d.state = Docking::State::Docked, d.since = 0;
         const ShipNumbers& n = j.fight.tuning.ships[static_cast<size_t>(me->kind)];
-        me->missiles = static_cast<uint32_t>(n.missiles), me->flares = static_cast<uint32_t>(n.flares);
+        me->missiles = static_cast<uint32_t>(n.missiles) + 2u * static_cast<uint32_t>(j.purse.racks), me->flares = static_cast<uint32_t>(n.flares);
         return true;
     }
     case Docking::State::Docked: {

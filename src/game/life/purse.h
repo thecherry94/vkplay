@@ -1,0 +1,62 @@
+// What the player owns and what he has promised: money, a hold, things for his ship, and jobs. Everything he buys was in somebody's store, and what he sells lies there afterwards.
+#pragma once
+
+#include "game/life/life.h"
+
+struct Journey;
+
+struct Job {
+    enum class Kind : uint8_t { Haul, Passenger, Raiders, Nest, Smuggle } kind = Kind::Haul;
+    uint32_t from = 0, to = 0;          // posts; to: where he has to land
+    Ware ware = Ware::Food;
+    double tonnes = 0;                  // that lie in his hold for it, and that he cannot sell
+    double pay = 0;
+    double until = 0;                   // seconds of Life: then it is worth nothing any more
+    int count = 0, done = 0;            // raiders
+    std::string who;                    // who asks for it, or travels
+    std::string text;                   // in a few words
+};
+
+struct Purse {
+    double credits = 1200;
+    Goods hold = {};                    // tonnes, his own
+    int holds = 0, racks = 0, coils = 0;        // what the yard has built in: each at most twice
+    std::vector<Job> jobs;
+    struct News {
+        std::string text;
+        bool good;
+        double at;
+    };
+    std::vector<News> news;             // for the eyes
+    double watched = 0;                 // seconds that a patrol has been looking at him
+};
+double hold_room(const Purse& purse);       // tonnes in all
+double hold_used(const Purse& purse);       // with what he carries for others
+constexpr size_t kMostJobs = 4;
+
+// Credits for a tonne. Dear where little is left, cheap where the stores are full.
+double price_middle(const Post& post, Ware ware);
+double price_he_pays(const Post& post, Ware ware, double standing);         // 0: they do not sell it
+double price_he_gets(const Post& post, Ware ware, double standing);         // 0: they do not want it
+// So many tonnes, or as many as go. Returns how many it were.
+double buys(Journey& journey, uint32_t post, Ware ware, double tonnes);
+double sells(Journey& journey, uint32_t post, Ware ware, double tonnes);
+
+// What a station has to offer just now: the same for a while, whoever asks and however often.
+std::vector<Job> jobs_at(const Journey& journey, uint32_t post);
+// Empty: he has it. Else why not.
+std::string job_taken(Journey& journey, const Job& job);
+void job_dropped(Journey& journey, size_t which);
+// Once in a step: what has been done, what is too late, and a patrol that looks into HIS hold.
+void purse_step(Journey& journey, const std::vector<Event>& events);
+// He has landed there.
+void purse_lands(Journey& journey, uint32_t post);
+// His ship is lost: with it everything that was in it.
+void purse_lost(Purse& purse);
+
+struct Fitting {
+    const char *name, *does;
+    int Purse::* has;
+    double price[2];
+};
+extern const Fitting kFittings[3];

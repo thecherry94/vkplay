@@ -275,9 +275,9 @@ void lands()
             CHECK(world_find(j.fight.world, j.fight.player)->missiles == 6, "racks");
             for (int k = 0; k < 120 * 10; ++k) (void)step();
             me = world_find(j.fight.world, j.fight.player);
-            CHECK(me->hull > 0.9f && me->missiles == 6 && glm::length(me->speed) == 0 && !j.contact.choices.empty(), "mended, and he can talk: hull %.2f", me->hull);
+            CHECK(me->hull > 0.9f && me->missiles == 6 && glm::length(me->speed) == 0 && !desk_seen(j).rows.empty(), "mended, and the station shows what it has: hull %.2f", me->hull);
             CHECK(glm::dot(nose_of(*me), j.docking.out) > 0.99, "he looks out");
-            answers(1);
+            j.desk_hand = {.page = static_cast<int>(Desk::Page::Leave), .does = 1}, (void)step();
             CHECK(j.docking.state == Docking::State::None && glm::length(world_find(j.fight.world, j.fight.player)->speed) > 15, "he leaves");
             for (int k = 0; k < 120 * 3; ++k) (void)step();
         }

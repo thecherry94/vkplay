@@ -202,7 +202,6 @@ std::string answers_post(Journey& j, const Post& p, int what)
 
 std::vector<std::string> post_choices(const Journey& j)
 {
-    if (j.docking.state == Docking::State::Docked) return {"Request to leave.", "What do you need?", "What do you have to sell?"};
     if (j.docking.state != Docking::State::None) return {"Take me in, please.", "I do not need the berth any more.", "Out."};
     return {"Request docking.", "What do you need?", "What do you have to sell?", "Nothing. Out."};
 }
@@ -216,11 +215,6 @@ void talks_post(Journey& j, int answer)
     const auto post = static_cast<uint32_t>(c.talks_post);
     const Post& p = j.traffic.life->posts[post];
     const std::string who = p.name + " Control";
-    if (j.docking.state == Docking::State::Docked) {
-        if (answer != 1) return says(j, who, answers_post(j, p, answer - 1));
-        docking_ends(j), hangs_up(c);
-        return says(j, who, one_of(j, {"You are free to go. Mind the traffic.", "Berth released. Safe flight.", "Clear to leave. Come back in one piece."}));
-    }
     if (j.docking.state != Docking::State::None) {
         if (answer == 1) docking_automatic(j), says(j, who, one_of(j, {"We have you. Hands off the controls, please.", "Automatic approach. Sit back, pilot."}));
         if (answer == 2) docking_ends(j), says(j, who, "Understood. The berth goes to the next one.");
@@ -243,10 +237,9 @@ void talk(Journey& j, const ContactHand& hand)
     const Craft* who = craft_find(life, c.talks);
     const bool talked = !c.choices.empty();
     if (talked && ((c.talks && (!who || glm::distance(craft_at(life, *who, life.now).at, own) > kTalksWithin)) || (c.talks_post >= 0 && glm::distance(life.posts[static_cast<size_t>(c.talks_post)].at, own) > 2 * kTalksWithin))) hangs_up(c);
-    // Whoever lies in a berth is on the line with the station.
-    if (j.docking.state == Docking::State::Docked && c.choices.empty()) c.talks = 0, c.talks_post = static_cast<int>(j.docking.post), c.choices = post_choices(j);
+    if (j.docking.state == Docking::State::Docked) return hangs_up(c);          // there he has the station's own screen (desk.h)
     if (hand.hails) {
-        if (talked) return j.docking.state == Docking::State::Docked ? void() : hangs_up(c);
+        if (talked) return hangs_up(c);
         if (const Craft* to = craft_of(j.traffic, hand.target)) {
             c.talks = to->id;
             const Feels f = feels(c.standing[to->owner]);
@@ -295,6 +288,13 @@ void hunt(Journey& j, std::vector<Event>& events)
 }
 
 }   // namespace
+
+void contact_leaves(Journey& j)
+{
+    const std::string who = j.traffic.life->posts[j.docking.post].name + " Control";
+    docking_ends(j), hangs_up(j.contact);
+    says(j, who, one_of(j, {"You are free to go. Mind the traffic.", "Berth released. Safe flight.", "Clear to leave. Come back in one piece."}));
+}
 
 std::string hold_of(const Craft& c)
 {
