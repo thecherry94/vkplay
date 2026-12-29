@@ -110,6 +110,25 @@ EffectNow effect_at(const EffectBirth& b, float age)
 }
 // book-end: effect-at
 
+// book-begin: line-before-eye
+LineSeen line_before_eye(glm::vec3 from, glm::vec3 to, glm::vec3 ahead)
+{
+    const glm::vec3 along = to - from;
+    const float length = glm::length(along), beside = length > 1e-6f ? glm::length(glm::cross(along, from)) / length : glm::length(from);
+    const float least = glm::mix(2.5f, 0.2f, std::clamp((beside - 0.8f) / 0.6f, 0.0f, 1.0f)), f = glm::dot(from, ahead), t = glm::dot(to, ahead);
+    if (f < least && t > least) return {glm::mix(from, to, (least - f) / (t - f)), to};
+    if (t < least && f > least) return {from, glm::mix(to, from, (least - t) / (f - t))};
+    return {from, to};
+}
+
+std::optional<glm::vec3> line_knee(const LineSeen& line, float wide, glm::vec3 ahead)
+{
+    const float knee = wide / kThickest, f = glm::dot(line.from, ahead), t = glm::dot(line.to, ahead);
+    if (std::min(f, t) > 0.7f * knee || std::max(f, t) < 1.3f * knee) return std::nullopt;
+    return glm::mix(line.from, line.to, (knee - f) / (t - f));
+}
+// book-end: line-before-eye
+
 std::vector<EffectNow> effects_in_sight(const Effects& e, glm::vec3 eye, glm::vec3 ahead)
 {
     struct Seen {
@@ -186,7 +205,13 @@ void effects_draw(Gpu& gpu, Effects& e, VkCommandBuffer cmd, uint32_t slot, GpuT
     stored.reserve(seen.size());
     for (const EffectNow& n : seen) {
         const bool direction = n.look == Look::Glare || n.look == Look::Ghost || n.look == Look::Fire;
-        stored.push_back({glm::vec4(n.place - eye, n.size), glm::vec4(direction ? n.other : n.other - eye, static_cast<float>(n.look)), glm::vec4(n.light, n.hides)});
+        LineSeen at = {n.place - eye, direction ? n.other : n.other - eye};
+        const auto store = [&](glm::vec3 from, glm::vec3 to) { stored.push_back({glm::vec4(from, n.size), glm::vec4(to, static_cast<float>(n.look)), glm::vec4(n.light, n.hides)}); };
+        std::optional<glm::vec3> knee;
+        if (is_line(n.look)) at = line_before_eye(at.from, at.to, glm::vec3(output.ahead));
+        if (n.look == Look::Beam && stored.size() + seen.size() < 2 * kMostEffects) knee = line_knee(at, n.size, glm::vec3(output.ahead));
+        if (knee) store(at.from, *knee), store(*knee, at.to);
+        else store(at.from, at.to);
     }
     EffectsFrame frame = {.to_screen = to_screen, .view = output, .drawn = drawn,
                                 .stars = {e.stars.strength, e.stars.planet_degrees > 0 ? std::cos(glm::radians(e.stars.planet_degrees / 2)) : 2.0f, std::sin(glm::radians(e.stars.planet_degrees / 2)), 0},

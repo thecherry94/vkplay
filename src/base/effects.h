@@ -17,6 +17,7 @@
 
 #include <array>
 #include <span>
+#include <optional>
 #include <vector>
 
 enum class Look : uint8_t {
@@ -104,6 +105,15 @@ void effects_forget(Effects& effects);                              // all of th
 // ---- Pure arithmetic ------------------------------------------------------------
 // How it looks at this age, from 0 to its life.
 EffectNow effect_at(const EffectBirth& birth, float age);
+// What of a line lies before the eye, which is at 0. A line that passes beside it is seen up to the edge of the picture; one that would go through the head ends two and a half metres before it.
+struct LineSeen {
+    glm::vec3 from, to;
+};
+LineSeen line_before_eye(glm::vec3 from, glm::vec3 to, glm::vec3 ahead);
+// Close to the eye a line is never seen wider than kThickest: its radius over its distance (THICKEST in effects.slang). Up to a place it grows with the distance, from there on it is `wide`; that place, or
+// nothing if all of the line lies on one side of it. Drawn in one piece, it would be thinner than a pixel for most of its way.
+constexpr float kThickest = 0.006f;
+std::optional<glm::vec3> line_knee(const LineSeen& line, float wide, glm::vec3 ahead);
 // Everything that is to be drawn, the farthest first, since smoke hides what is behind it. Those behind the eye are left out.
 std::vector<EffectNow> effects_in_sight(const Effects& effects, glm::vec3 eye, glm::vec3 ahead);
 

@@ -78,7 +78,7 @@ private:
     struct Beam {
         uint32_t ship;
         uint8_t side;
-        glm::dvec3 at;
+        glm::dvec3 at, was;         // where it ends, after this step and after the one before: the ship is shown in between, so the beam is as well
         bool hits;
     };
     struct Struck {                 // a shield that glows where it was hit

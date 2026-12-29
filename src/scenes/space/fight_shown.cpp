@@ -272,7 +272,7 @@ void FightShown::shield_hit(const Event& e, const Ship& ship, const FightView& v
 void FightShown::happened(Stage& stage, Sounds& sounds, const std::vector<Event>& events, const FightView& v)
 {
     using What = Event::What;
-    beams_.clear();
+    const std::vector<Beam> last = std::exchange(beams_, {});
     const auto here = [&](const dvec3& at) { return SoundPlace{.at = vec3(at - v.origin)}; };
     for (const Event& e : events) {
         const Ship* whose = world_find(v.now, e.ship);
@@ -282,8 +282,10 @@ void FightShown::happened(Stage& stage, Sounds& sounds, const std::vector<Event>
         switch (e.what) {
         case What::Laser:
             if (whose) {
+                dvec3 was = e.at;
+                for (const std::vector<Beam>* const all : {&last, &std::as_const(beams_)}) for (const Beam& b : *all) if (b.ship == e.ship && b.hits == (e.other != 0)) was = b.at;
                 std::erase_if(beams_, [&](const Beam& b) { return b.ship == e.ship; });         // several steps in one picture
-                beams_.push_back({e.ship, whose->side, e.at, e.other != 0});
+                beams_.push_back({e.ship, whose->side, e.at, was, e.other != 0});
             }
             break;
         case What::GunShot:
@@ -676,7 +678,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         const Ship* s = world_find(v.now, b.ship);
         if (!s) continue;
         const Pose& p = poses[b.ship];
-        const vec3 at = vec3(b.at - v.origin), light = laser_light(b.side);
+        const vec3 at = vec3(glm::mix(b.was, b.at, v.part) - v.origin), light = laser_light(b.side);
         const auto aimed = mounted_.find(b.ship);
         const Mounts mounts = mounts_of(s->kind, s->side, s->armed, aimed != mounted_.end() ? aimed->second.aim : s->aim);
         const ShipParts& has = v.hulls.parts[static_cast<size_t>(s->kind)];
@@ -686,9 +688,10 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
             for (; i < has.size(); ++i) if ((has[i].kind == PartKind::Laser || has[i].kind == PartKind::Weapon) && seen++ == which) break;
             ++which;
             if (i < has.size() && s->parts[i] <= 0) continue;
-            effect_show(fx, {.look = Look::Beam, .place = p.place + p.facing * lean(v, *s) * mouth, .other = at, .light = 9.0f * light, .size = 0.16f});
+            effect_show(fx, {.look = Look::Beam, .place = p.place + p.facing * lean(v, *s) * mouth, .other = at, .light = 9.0f * light, .size = v.first_person && b.ship == v.player ? 0.055f : 0.16f});
         }
-        if (b.hits) effect_show(fx, {.look = Look::Flash, .place = at, .light = 9.0f * light, .size = 1.5f});
+        const float dazzles = v.first_person ? glm::smoothstep(4.0f, 40.0f, glm::distance(at, eye)) : 1.0f;      // right before the canopy it would hide the whole fight
+        if (b.hits) effect_show(fx, {.look = Look::Flash, .place = at, .light = (0.6f + 8.4f * dazzles) * light, .size = 0.5f + 1.0f * dazzles});
         wanted.push_back({.place = b.hits ? at + 1.5f * glm::normalize(p.place - at) : p.place + p.facing * vec3(0, 0, -9), .radius = 0.3f, .light = 160.0f * light});
         fires.insert(b.ship);
         Handle& hum = hums_[b.ship];

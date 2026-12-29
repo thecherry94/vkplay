@@ -114,11 +114,7 @@ Corner vs_effects(uint vertex : SV_VertexID, uint number : SV_InstanceID)
         return c;
     }
     if (look == STREAK || look == BEAM || look == FLAME) {
-        // The part of it that is before the eye.
-        float3 head = place, end = e.other.xyz;
-        const float h = dot(head, ahead), t = dot(end, ahead), least = 2.5;
-        if (h < least && t > least) head = lerp(head, end, (least - h) / (t - h));
-        else if (t < least && h > least) end = lerp(end, head, (least - t) / (h - t));
+        const float3 head = place, end = e.other.xyz;           // only what is before the eye (line_before_eye in effects.cpp)
         const float3 along = end - head;
         const float3 mid = at.y < 0 ? head : end;
         // Close to the eye a line a hand wide would fill half of the picture. Nobody wants to look through a laser: it is never seen wider than THICKEST.

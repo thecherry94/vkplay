@@ -58,6 +58,23 @@ int main()
     effects_shift(e, {1000, 0, 0});
     seen = effects_in_sight(e, {1000, 0, 0}, {0, 0, -1});
     expect(seen.size() == 3 && seen[0].place.x == 1000 && seen[1].other.x == 1000 && seen[2].place.x == 1000, "when the middle of the world moves, all of it goes along");
+
+    // A laser on a wing, seen from the cockpit: it comes in from the edge of the picture. One that would go through the eye begins a little before it.
+    const glm::vec3 ahead = {0, 0, -1}, far = {0, 0, -400};
+    for (const float side : {-1.0f, 1.0f}) {
+        const glm::vec3 wing = {2.3f * side, -0.6f, 2.8f};
+        const LineSeen line = line_before_eye(wing, far, ahead);
+        expect(-line.from.z > 0.15f && std::abs(line.from.x / line.from.z) > 4, "from the wing: it begins beside the picture");
+        expect(glm::length(glm::cross(line.from - wing, glm::normalize(far - wing))) < 1e-3f && line.to == far, "and is the same line");
+        const LineSeen aside = line_before_eye(wing, far, {side, 0, 0});
+        expect(alike(aside.from, wing), "whoever looks at the laser sees it leave the barrel");
+    }
+    const std::optional<glm::vec3> knee = line_knee(line_before_eye({2.3f, -0.6f, 2.8f}, far, ahead), 0.06f, ahead);
+    expect(knee && std::abs(knee->z + 10) < 1e-3f, "a beam gets no thicker from ten metres on");
+    expect(!line_knee({{0, 0, -60}, far}, 0.06f, ahead) && !line_knee({{0, 1, -2}, {0, 1, -5}}, 0.06f, ahead), "far or short ones stay in one piece");
+    expect(line_before_eye({0.1f, 0, 5}, far, ahead).from.z < -2.4f, "nobody looks through a laser");
+    expect(line_before_eye({0, 0.2f, -300}, {0, 0, 5}, ahead).to.z < -2.4f, "nor when it comes from ahead");
+    expect(alike(line_before_eye({1, 0, -9}, {4, 0, -90}, ahead).from, {1, 0, -9}), "what lies ahead stays as it is");
     if (g_failures == 0) std::printf("effects begin, fade and end\n");
     return g_failures ? 1 : 0;
 }

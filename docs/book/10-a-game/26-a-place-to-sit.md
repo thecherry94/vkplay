@@ -71,6 +71,13 @@ stood in front of them. Black on black does not tell what it is. A small program
 
 **One's own shield.** It glows where it is hit. From behind the ship that is a spot, but from inside it filled half of the sky. In first person it shines with a quarter of that light.
 
+**A laser out of thin air.** Philipp saw it in his first minute: "the laser spawns out of thin air". Lines were cut off two and a half metres before the eye, so that nobody looks through a beam. Behind
+the ship that never showed. In the cockpit the beam of the right wing began in the middle of the sky, a hand's breadth beside the frame. Only a line that would pass through the head is cut now, and all
+others come in from the edge of the picture. Then they fell into dashes: a line is thin close to the eye, and drawn in one piece from there to its end it stayed thinner than a pixel nearly all the way. So
+it is drawn in two pieces, with the knee where it has reached its full width.
+
+{{code: src/base/effects.cpp#line-before-eye}}
+
 ## Further reading
 
 Elite Dangerous showed that a display can hang in a cockpit and still be read in a fight. For what a real one looks like, photographs of an F-16: one frame, no struts ahead, everything else below the sill.
