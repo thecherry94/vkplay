@@ -62,4 +62,7 @@ What ours lacks, the worst first:
 
 ## What is done
 
+- 30 December: the raiders' corvette with six turrets, captain, bounty and break-up; the corvette of the Watch and of Kestrel on patrol, the Watch's comes to help; darker space, hotter explosions. The kit for large things: `tools/space/capital.py`.
+- Next: 3, Kestrel's harbour as a drum with pads all around, bands of light, haze, a town between the pads, built with that kit. With it the materials of all stations. Then planets from close by.
+
 (nothing yet)
