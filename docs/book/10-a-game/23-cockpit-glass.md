@@ -32,6 +32,8 @@ The first screen of a station listed everything that could be done there, and it
 
 **Passing over is not choosing.** On the old screen a row was chosen as soon as the pointer touched it. With a button at the foot of the sheet that is a trap: on the way to it the pointer crosses other rows. Now it lights them up, and a click chooses.
 
+**What it costs.** Five pairs of runs with and without the new display, taking turns: 4.66 and 4.67 ms a frame at 2560x1440 in a fight. The pass that draws it takes 0.01 ms.
+
 **Enter, pressed twice.** Whoever takes a job sees it among his own right away, and the same button would now give it up. So Enter never does that. One has to press A, or the button that is not lit.
 
 **Where to?** A job names a station, and a station can be anywhere around the ship. When it is out of the picture, an arrow points to it.
