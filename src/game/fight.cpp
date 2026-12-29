@@ -1,5 +1,8 @@
 #include "game/fight.h"
 
+#include "game/pilots/gunner.h"
+#include "game/sim/ways.h"
+
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -172,15 +175,16 @@ void wave_comes(Fight& fight, std::vector<Event>& events)
 }
 // book-end: wave
 
-const Ship* nearest_enemy(const World& world, const Ship& me)
+const Ship* nearest_enemy(const World& world, const Ship& me, bool leads)       // leads: he decides what is worth the way; whoever flies beside him stays with him
 {
     const Ship* nearest = nullptr;
     double least = 1e300;
     for (const Ship& other : world.ships) {
         if (other.side == me.side) continue;
-        // Whoever is in front counts as closer.
+        // Whoever is in front counts as closer. What cannot fly has time, and nobody goes far for it.
         const glm::dvec3 off = other.place - me.place;
-        const double distance = glm::length(off), cost = distance * (1.5 - 0.5 * glm::dot(off / std::max(distance, 1.0), nose_of(me)));
+        const double distance = glm::length(off), cost = distance * (1.5 - 0.5 * glm::dot(off / std::max(distance, 1.0), nose_of(me))) * (flies(other.kind) ? 1 : other.kind == ShipKind::Dish && leads ? 0.7 : 2.5);
+        if (!flies(other.kind) && distance > (other.kind == ShipKind::Dish && leads ? 4000 : 1200)) continue;
         if (cost < least) least = cost, nearest = &other;
     }
     return nearest;
@@ -208,9 +212,10 @@ void turns_are_given(Fight& fight)
 
     for (Pilot* p : free) {
         const Ship* me = world_find(fight.world, p->ship);
-        if (!me) continue;
+        if (!me || !flies(me->kind)) continue;
         if (me->side == kTheirs) {
-            if (player && attackers_of(player) < static_cast<int>(fight.tuning.fight.attackers)) {
+            const bool too_wide = me->kind == ShipKind::Heavy && player && fight.grid.station && way_inside(*fight.grid.station, world_find(fight.world, player)->place);       // for where he is
+            if (player && !too_wide && attackers_of(player) < static_cast<int>(fight.tuning.fight.attackers)) {
                 attack(*p, player, Pilot::Aim::Attack);
                 continue;
             }
@@ -229,7 +234,7 @@ void turns_are_given(Fight& fight)
             if (me->id != fight.player)
                 for (const Pilot& e : fight.pilots)
                     if (attacks(e) && e.whom == fight.player && attackers_of(e.ship) == 0 && world_find(fight.world, e.ship)) enemy = world_find(fight.world, e.ship), aim = Pilot::Aim::Help;
-            if (!enemy) enemy = nearest_enemy(fight.world, *me);
+            if (!enemy) enemy = nearest_enemy(fight.world, *me, me->id == fight.player);
             if (enemy) attack(*p, enemy->id, aim);
             else if (me->id != fight.player) p->whom = player;
         }
@@ -278,6 +283,8 @@ void fight_joins(Fight& fight, uint32_t ship, float skill, uint32_t beside)
     if (const Ship* s = world_find(fight.world, ship)) pilot_for(fight, *s, skill).whom = beside;
 }
 
+int fight_enemies(const Fight& fight) { return static_cast<int>(std::ranges::count_if(fight.world.ships, [](const Ship& s) { return s.side == kTheirs && flies(s.kind); })); }
+
 void fight_step(Fight& fight, const ShipInput& player, std::vector<Event>& events)
 {
     if (fight.grid.station) station_turns(*fight.grid.station, fight.world.step);
@@ -290,7 +297,8 @@ void fight_step(Fight& fight, const ShipInput& player, std::vector<Event>& event
 
     std::vector<Command> commands = {{fight.player, player}};
     for (Pilot& pilot : fight.pilots) {
-        const ShipInput input = pilot_fly(pilot, fight.world, fight.grid, fight.tuning);
+        const Ship* ship = world_find(fight.world, pilot.ship);
+        const ShipInput input = ship && !flies(ship->kind) ? gunner_aims(pilot, fight.world, fight.grid, fight.tuning) : pilot_fly(pilot, fight.world, fight.grid, fight.tuning);
         if (pilot.ship == fight.player) commands[0].input = input;
         else commands.push_back({pilot.ship, input});
     }

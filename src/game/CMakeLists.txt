@@ -8,11 +8,14 @@ target_link_libraries(vkplay_game_words PUBLIC vkplay_warnings)
 
 add_library(vkplay_game STATIC
     ambush.cpp
+    chatter.cpp
     fight.cpp
     journey.cpp
     nest.cpp
+    pilots/gunner.cpp
     pilots/pilot.cpp
     signs.cpp
+    sim/den.cpp
     sim/drive.cpp
     sim/flight.cpp
     sim/hull.cpp
@@ -22,13 +25,14 @@ add_library(vkplay_game STATIC
     sim/system.cpp
     sim/touch.cpp
     sim/tuning.cpp
+    sim/ways.cpp
     sim/weapons.cpp
     sim/world.cpp)
 target_link_libraries(vkplay_game PUBLIC glm::glm vkplay_game_words)
 
 # One test program for each file of rules. None needs a card, a window or a sound device.
 file(MAKE_DIRECTORY ${TEST_OUT}/runs/game)
-foreach(name flight tuning touch hull station system fast_drive weapons fight journey ambush lane nest)
+foreach(name flight tuning touch hull station system fast_drive weapons fight journey ambush lane nest ways chatter)
     add_executable(test_${name} tests/test_${name}.cpp)
     target_link_libraries(test_${name} PRIVATE vkplay_game)
     target_compile_definitions(test_${name} PRIVATE VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")

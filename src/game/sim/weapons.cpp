@@ -271,7 +271,7 @@ void shields_come_back(World& world, const Tuning& tuning, std::vector<Event>& e
 {
     for (Ship& ship : world.ships) {
         ship.unhurt = std::min(ship.unhurt + kDt, 1000.0f);
-        if (ship.unhurt < tuning.shield_after || ship.shield >= 1) continue;
+        if (ship.unhurt < tuning.shield_after || ship.shield >= 1 || !(numbers_of(tuning, ship).shield_back > 0)) continue;
         if (ship.shield <= 0) tell(events, Event::What::ShieldBack, ship.id, 0, ship.place, ship.place);
         ship.shield = std::min(1.0f, ship.shield + numbers_of(tuning, ship).shield_back * kDt);
     }

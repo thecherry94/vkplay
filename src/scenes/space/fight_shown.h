@@ -11,15 +11,17 @@
 #include <deque>
 #include <map>
 #include <set>
+#include <string>
 #include <vector>
 
 // Rows of StageWish::runs, in this order.
-enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kMineRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun, kYardRun, kTugsRun, kPanelsRun, kNestRun, kParkedRun };
+enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kMineRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun, kYardRun, kTugsRun, kPanelsRun, kNestRun, kParkedRun, kNestLightsRun, kSpacersRun, kNestBoatsRun, kRemainsRun, kTurretsRun, kReactorsRun, kDishesRun };
 std::vector<ThingsScript::Run> fight_runs();
 // Where the renderer puts the station, so that it is seen where the rules feel it. `turned`: cosine and sine.
 glm::mat4 station_matrix(const Station& station, const glm::dvec3& origin, const glm::dvec2& turned);
 
 struct Ambush;
+struct Den;
 struct Nest;
 struct Place;
 struct Sign;
@@ -43,7 +45,8 @@ struct FightView {
     const std::vector<Place>* places = nullptr;
     const System* system = nullptr;                 // for its lanes
     const Ride* ride = nullptr;
-    const Nest* nest = nullptr;                     // how far one is with the raiders at home
+    const Nest* nest = nullptr;                     // how far one is with the raiders at home,
+    const Den* den = nullptr;                       // and where everything is there
 };
 
 // The light of an explosion at its brightest. size: Event::strength, twice the length of the ship that is gone.
@@ -94,7 +97,7 @@ private:
     void lamps(Stage& stage, const FightView& view, std::vector<FreeLamp> wanted);
     glm::vec3 any_way();
 
-    std::map<uint32_t, Handle> ships_, pieces_, missiles_;
+    std::map<uint32_t, Handle> ships_, turrets_, reactors_, dishes_, pieces_, missiles_;
     std::vector<Handle> rocks_;
     Handle station_;                    // or whatever else stands there
     uint32_t station_run_ = kStationRun, boats_run_ = kBoatsRun;
@@ -117,8 +120,11 @@ private:
     void lanes_drop(Stage& stage);
     std::vector<Handle> miners_, catchers_, chunks_;        // of the mine: its ships that cut, those that catch, and the pieces between them
     void yard_lives(Stage& stage, const FightView& v, const glm::mat4& yard, std::vector<FreeLamp>& wanted);       // yard_shown.cpp
-    void nest_lives(Stage& stage, const FightView& v, const glm::mat4& nest, std::vector<FreeLamp>& wanted);       // nest_shown.cpp
-    std::vector<Handle> parked_;        // of the nest: who stands on its decks
+    void nest_lives(Stage& stage, Sounds& sounds, const FightView& v, const glm::mat4& nest, std::vector<FreeLamp>& wanted);       // nest_shown.cpp
+    std::vector<Handle> parked_, walkers_, nest_boats_;      // of the nest: who stands on its decks, and who floats about
+    Handle lights_, core_dead_, music_;
+    std::string lit_;                   // which of the two sets of lights it is
+    glm::mat4 core_was_ = glm::mat4(1); // where the reactor hangs, or has hung
     std::vector<Handle> panels_;        // of the shipyard: what its tugs carry
     std::vector<Handle> boats_;         // shuttles on their way to the station and back; they are only to be looked at
     void station_lives(Stage& stage, const FightView& v, const glm::mat4& station, std::vector<FreeLamp>& wanted);

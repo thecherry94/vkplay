@@ -1,6 +1,7 @@
 #include "game/journey.h"
 
 #include "game/sim/flight.h"
+#include "game/sim/ways.h"
 
 #include <algorithm>
 #include <cmath>
@@ -71,7 +72,8 @@ RockGrid place_things(const System& system, size_t place, uint64_t seed)
         return grid;
     }
     if (p.file == "nest") {                           // in the belt: rocks of all sizes, as thick as they lie anywhere, but none before a mouth
-        const Station s = station_at(p.place, p.looks, p.shape, p.file);
+        Station s = station_at(p.place, p.looks, p.shape, p.file);
+        s.ways = ways_of(p.shape);
         uint64_t luck = seed * 53 + place;
         for (int tries = 0; rocks.size() < 1500 && tries < 30000; ++tries) {
             Rock rock;
@@ -81,12 +83,12 @@ RockGrid place_things(const System& system, size_t place, uint64_t seed)
             rock.shape = static_cast<uint32_t>(chance_next(luck) >> 32);
             const glm::dvec3 any = chance_ball(luck);
             rock.turned = glm::normalize(glm::quat(static_cast<float>(chance_share(luck)) + 0.01f, glm::vec3(any)));
-            if (glm::length(off) < 1250 + size) continue;
+            if (glm::length(off) < 1500 + size) continue;
             const glm::dvec3 own = glm::transpose(s.stands) * off;
-            if (std::ranges::any_of(kNestMouths, [&](const NestMouth& m) {
+            if (p.den && std::ranges::any_of(p.den->mouths, [&](const Den::Spot& m) {
                     const glm::dvec3 from = own - m.at;
-                    const double along = glm::dot(from, glm::normalize(m.out));
-                    return along > 0 && along < 3500 && glm::length(from - along * glm::normalize(m.out)) < 150 + size;
+                    const double along = glm::dot(from, m.out);
+                    return along > 0 && along < 3500 && glm::length(from - along * m.out) < 150 + size;
                 })) continue;
             rock.place = p.place + off;
             if (std::ranges::any_of(rocks, [&](const Rock& o) { return glm::distance(o.place, rock.place) < static_cast<double>(o.size + rock.size) + kRockGap; })) continue;

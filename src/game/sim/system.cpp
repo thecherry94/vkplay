@@ -146,6 +146,11 @@ std::string system_load(const std::filesystem::path& file, System& out)
         auto shape = std::make_shared<HullShape>();
         if (const std::string wrong = hull_load(solid, *shape); !wrong.empty()) return std::format("{}.hull: {}", place.file, wrong);
         place.shape = std::move(shape);
+        if (!place.raiders) continue;
+        auto den = std::make_shared<Den>();
+        if (!read_file(file.parent_path() / "places" / (place.file + ".den"), bytes)) return std::format("{}.den cannot be read", place.file);
+        if (const std::string wrong = den_read({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, *den); !wrong.empty()) return std::format("{}.den: {}", place.file, wrong);
+        place.den = std::move(den);
     }
     out = std::move(read);
     return {};

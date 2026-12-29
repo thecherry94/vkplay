@@ -16,6 +16,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 struct SoundPlace {
     glm::vec3 at = {};
@@ -36,6 +37,8 @@ void sound_play(Sounds& sounds, std::string_view name, SoundPlace place, float l
 Handle sound_loop(Sounds& sounds, std::string_view name, SoundPlace place, float loud, float pitch = 1);
 bool sound_change(Sounds& sounds, Handle loop, SoundPlace place, float loud, float pitch);      // it glides there
 bool sound_stop(Sounds& sounds, Handle loop);                                                   // it fades out
+// Something that has just been made, once: a voice, `rate` samples a second. Two at a time; a third one ends the oldest. Returns what sound_stop takes.
+Handle sound_say(Sounds& sounds, std::vector<float> samples, int rate, SoundPlace place, float loud);
 void sound_shift(Sounds& sounds, glm::vec3 by);                                                 // the middle of the world has moved (Stage::shift)
 void sound_ears(Sounds& sounds, const glm::mat4& view, float loud);                             // loud: of everything
 

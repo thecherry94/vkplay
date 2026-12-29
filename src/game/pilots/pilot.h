@@ -28,6 +28,11 @@ struct Pilot {
     double way_until = 0;                // and when he looks again
     bool way_is_long = false;            // nothing is in it for a long while: he may boost
     glm::dvec3 refuge = {};              // where he goes when he breaks off
+    // Among walls: inside something one can fly into, or after somebody who is.
+    bool inside = false, his_inside = false;
+    bool round = false;                  // what he wants is behind a wall: he flies to `via` first
+    glm::dvec3 via = {};
+    double via_until = 0, via_long = 0;  // when he looks again; metres of the whole way
     int64_t behind = -1;                 // the number of the rock that he wants between him and the other
     bool operator==(const Pilot&) const = default;
 };

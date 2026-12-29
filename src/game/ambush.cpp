@@ -50,6 +50,7 @@ void ambush_new_trip(Journey& j)
     // Whoever flees leaves them behind, and whoever else is there.
     std::erase_if(j.fight.world.ships, [&](const Ship& s) { return s.id != j.fight.player && s.id != j.wingman; });
     std::erase_if(j.fight.pilots, [&](const Pilot& p) { return !world_find(j.fight.world, p.ship); });
+    j.nest = {};
     const bool caught = j.caught >= 1 || (!a.last_time && chance_share(j.chance) < j.caught);
     const double many = chance_share(j.chance);
     a = {};
@@ -123,7 +124,7 @@ AmbushSays ambush_in_fight(Journey& j, std::vector<Event>& events)
         raiders_come(j, events);
         return std::ranges::any_of(j.signs, [](const Sign& s) { return s.kind == Sign::Kind::Trap && s.state == Sign::State::There; }) ? AmbushSays::Trap : AmbushSays::Nothing;
     }
-    if (std::ranges::any_of(j.fight.world.ships, [](const Ship& s) { return s.side == kTheirs; })) return AmbushSays::Nothing;
+    if (fight_enemies(j.fight) > 0) return AmbushSays::Nothing;
     if (std::ranges::any_of(j.signs, [](const Sign& s) { return s.kind == Sign::Kind::Call && s.state == Sign::State::There; })) return AmbushSays::Nothing;     // he has something to say himself
     a.state = Ambush::State::None;
     return AmbushSays::Clear;

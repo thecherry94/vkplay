@@ -43,7 +43,7 @@ Ship& world_add(World& world, const Tuning& tuning, ShipKind kind, uint8_t side,
     return world.ships.emplace_back(ship);
 }
 
-glm::quat lean_of(const Ship& ship) { return glm::angleAxis(std::clamp(0.32f * ship.spin.y, -0.7f, 0.7f), glm::vec3(0, 0, 1)); }
+glm::quat lean_of(const Ship& ship) { return !flies(ship.kind) ? glm::quat(1, 0, 0, 0) : glm::angleAxis(std::clamp(0.32f * ship.spin.y, -0.7f, 0.7f), glm::vec3(0, 0, 1)); }
 glm::dquat stands(const Ship& ship) { return ship.facing * glm::dquat(lean_of(ship)); }
 
 const Ship* world_find(const World& world, uint32_t id)
@@ -64,7 +64,9 @@ void world_step(World& world, const RockGrid& rocks, const Tuning& tuning, std::
         const auto said = std::find_if(commands.begin(), commands.end(), [&](const Command& c) { return c.ship == ship.id; });
         inputs.push_back(input_cleaned(said != commands.end() ? said->input : ShipInput{}));
         before.push_back({ship.place, ship.facing});
-        flight_step(ship, inputs.back(), tuning.ships[static_cast<size_t>(ship.kind)]);
+        const ShipNumbers& n = tuning.ships[static_cast<size_t>(ship.kind)];
+        if (flies(ship.kind)) flight_step(ship, inputs.back(), n);
+        else nose_step(ship, inputs.back(), n);
     }
     touch_step(world, before, rocks, tuning, events);
     weapons_step(world, before, inputs, rocks, tuning, events);

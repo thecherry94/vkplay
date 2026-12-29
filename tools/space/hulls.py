@@ -17,19 +17,20 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from wrecks import read
 
-SHIPS = {"fighter": ("fighter", 0.4), "light": ("skua", 0.4), "heavy": ("marabou", 0.8)}     # by the kind that tuning.txt knows: whose shape, metres of a cell
-PLACES = {"mine": ("mine.gltf", 8.0, 0.0), "shipyard": ("shipyard.gltf", 5.0, 1.0), "nest": ("nest.gltf", 9.0, 0.5)}                       # by `file=` in system.txt: metres of a cell, and by how many metres it is thicker than what one sees, or a ship would slip through a thin beam between two cells. Lattices count as solid: no ship fits between their beams. No balls: nobody asks what a place touches
+SHIPS = {"fighter": ("fighter/fighter.gltf", 0.4, None), "light": ("skua/skua.gltf", 0.4, None), "heavy": ("marabou/marabou.gltf", 0.8, None),     # by the kind that tuning.txt knows: whose shape, metres of a cell, which mesh of the file if it is not the first
+         "turret": ("nest.gltf", 0.4, "turret"), "reactor": ("nest.gltf", 1.2, "reactor"), "dish": ("nest.gltf", 1.2, "dish")}
+PLACES = {"mine": ("mine.gltf", 8.0, 0.0), "shipyard": ("shipyard.gltf", 5.0, 1.0), "nest": ("nest.gltf", 10.0, 0.9)}                       # by `file=` in system.txt: metres of a cell, and by how many metres it is thicker than what one sees, or a ship would slip through a thin beam between two cells. Lattices count as solid: no ship fits between their beams. No balls: nobody asks what a place touches
 FINER, AROUND, MOST_BALLS = 3, 12, 32                       # small cells in a large one while we measure; large cells around the ship: beyond them distances are only guessed, and shield and `width` together are 3.7 m; balls
 
 
-def points_of(path, apart, beams=False):
-    """Points all over the surface of the first mesh in that file. beams: most of it is long and thin, so each triangle gets as many across as it is wide; the other way a shipyard had 86 million of them."""
+def points_of(path, apart, beams=False, mesh=None):
+    """Points all over the surface of the first mesh in that file, or of the one of that name. beams: most of it is long and thin, so each triangle gets as many across as it is wide; the other way a shipyard had 86 million of them."""
     with open(path) as f:
         file = json.load(f)
     with open(path.replace(".gltf", ".bin"), "rb") as f:
         data = f.read()
     at = []
-    for p in file["meshes"][0]["primitives"]:
+    for p in next(m for m in file["meshes"] if mesh in (None, m["name"]))["primitives"]:
         t = read(file, data, p["attributes"]["POSITION"])[read(file, data, p["indices"])[:, 0]].reshape(-1, 3, 3)
         if beams:
             ends = np.linalg.norm(t[:, [1, 2, 0]] - t, axis=2)
@@ -127,9 +128,9 @@ def balls_in(far, grid, unit):
     return out, 1 - left.mean()
 
 
-def build(path, cell, ship, thicker=0.0):
+def build(path, cell, ship, thicker=0.0, mesh=None):
     name, finer = os.path.basename(path), FINER if ship else 2
-    at = points_of(path, cell / finer / 2, thicker > 0)
+    at = points_of(path, cell / finer / 2, thicker > 0, mesh)
     if ship:
         at = np.concatenate((at, at * (-1, 1, 1)))
     far, grid = measured(at, cell, finer, AROUND if ship else 2, 13 * finer if ship else 14)        # 14 small cells are 56 m, and no more than 51 can be stored      # alike on both sides, or a ship would be easier to hit from one of them
@@ -158,7 +159,7 @@ if __name__ == "__main__":
     assets, wrong = sys.argv[1], 0
     models, game = os.path.join(assets, "models", "space"), os.path.join(assets, "game")
     jobs = {os.path.join(game, "places", f"{file}.hull"): (os.path.join(models, model), cell, False, thicker) for file, (model, cell, thicker) in PLACES.items()}
-    jobs.update({os.path.join(game, "hulls", f"{kind}.hull"): (os.path.join(models, name, f"{name}.gltf"), cell, True) for kind, (name, cell) in SHIPS.items()})
+    jobs.update({os.path.join(game, "hulls", f"{kind}.hull"): (os.path.join(models, path), cell, True, 0.0, mesh) for kind, (path, cell, mesh) in SHIPS.items()})
     only = [w[5:] for w in sys.argv if w.startswith("only=")]            # only=shipyard: this one alone, the others take a minute
     jobs = {path: job for path, job in jobs.items() if not only or os.path.basename(path)[:-5] in only}
     with ProcessPoolExecutor(3) as pool:

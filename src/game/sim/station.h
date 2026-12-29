@@ -12,12 +12,14 @@
 #include <memory>
 #include <string>
 
+struct Ways;                                  // ways.h
 struct Station {
     glm::dvec3 place = {};
     glm::dmat3 stands = glm::dmat3(1);        // its own axes in the world; it turns around the third, and its bay is open towards that
     glm::dvec2 turned = {1, 0};               // cosine and sine of how far it has turned
     std::shared_ptr<const HullShape> shape;
     std::string file = "kestrel";              // what stands there, as Place::file says
+    std::shared_ptr<const Ways> ways;          // through its caves and halls, for pilots; nullptr: nobody has looked for any
 };
 // At the rim one weighs as much as on Earth: 575 metres from the middle that takes 48 seconds for a turn.
 constexpr uint64_t kStationSteps = 5772;      // of the world, for a turn

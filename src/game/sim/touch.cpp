@@ -169,7 +169,8 @@ void ships_against_ships(World& world, std::span<const Before> before, const Tun
             const double reach = static_cast<double>(ship_reach(a, tuning)) + ship_reach(b, tuning) + glm::length(way);
             const glm::dvec3 off = a.place - b.place;
             if (glm::dot(off, off) > reach * reach) continue;
-            const double share_a = nb.mass / (static_cast<double>(na.mass) + nb.mass), share_b = 1 - share_a;      // the lighter one gets the larger share
+            if (!flies(a.kind) && !flies(b.kind)) continue;
+            const double share_a = !flies(b.kind) ? 1 : !flies(a.kind) ? 0 : nb.mass / (static_cast<double>(na.mass) + nb.mass), share_b = 1 - share_a;      // the lighter one gets the larger share, and what stands gets none
 
             // They meet on their way: both stay where they have met.
             const Balls ends_a = ship_balls(a, tuning), ends_b = ship_balls(b, tuning);
@@ -303,6 +304,7 @@ void touch_step(World& world, std::span<const Before> before, const RockGrid& ro
     // Rocks last: they never give way.
     ships_against_ships(world, before, tuning, events);
     for (size_t i = 0; i < world.ships.size(); ++i) {
+        if (!flies(world.ships[i].kind)) continue;             // it stands on them
         ship_against_rocks(world.ships[i], before[i], rocks, tuning, events);
         if (rocks.station) ship_against_station(world.ships[i], before[i], *rocks.station, tuning, events);
     }

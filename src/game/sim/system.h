@@ -1,6 +1,7 @@
 // A star system: a sun, planets, moons, and the places one can go to. All at their real distances, in metres from the middle of the sun; nothing of it moves.
 #pragma once
 
+#include "game/sim/den.h"
 #include "game/sim/hull.h"
 
 #include <glm/glm.hpp>
@@ -32,6 +33,7 @@ struct Place {
     bool raiders = false;               // it is theirs: nobody is mended there, and nobody begins there again (nest.h)
     bool gone = false;                  // it was there for a while
     std::shared_ptr<const HullShape> shape = nullptr;     // what is solid of it, if there is <file>.hull; system_load reads it
+    std::shared_ptr<const Den> den = nullptr;             // and <file>.den, if it is the raiders'
 };
 struct Lane {                           // a fast one, between two places: sim/lane.h
     size_t a = 0, b = 0;

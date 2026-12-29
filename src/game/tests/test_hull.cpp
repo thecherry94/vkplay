@@ -129,9 +129,17 @@ void touching()
         touch_step(world, before, RockGrid({rock}), g_tuning, events);
         CHECK((ship.place.x < -0.01) == (beside < 7), "a wing at a rock %.1f m beside the ship", beside);
     }
-    for (const auto& shape : g_tuning.hulls.of) {
-        CHECK(shape->reach > 8 && shape->reach < 21 && shape->balls.size() <= kMostHullBalls, "balls that fit");
-        for (const HullBall& b : shape->balls) CHECK(hull_distance(*shape, b.place) < 0.4 && hull_distance(*shape, b.place) + static_cast<double>(b.radius) < 1.9, "a ball that sticks out");
+    for (size_t kind = 0; kind < g_tuning.hulls.of.size(); ++kind) {
+        const auto& shape = g_tuning.hulls.of[kind];
+        const double coarse = kind < 3 ? 1 : 2.6;             // whoever stands somewhere may be a little fatter than he looks: a reactor's cage, the back of a dish
+        CHECK(shape->reach > (kind < 3 ? 8 : 3) && shape->reach < (kind < 3 ? 21 : 54) && shape->balls.size() <= kMostHullBalls, "balls that fit, reach %.1f", shape->reach);
+        double out = 0;
+        for (const HullBall& b : shape->balls) {
+            const double middle = hull_distance(*shape, b.place);
+            CHECK(middle < 0.4 * coarse, "a ball whose middle is outside, %.1f", middle);
+            out = std::max(out, middle + static_cast<double>(b.radius));
+        }
+        CHECK(out < 1.9 * coarse, "a ball that sticks out, by %.1f m", out);
     }
 }
 

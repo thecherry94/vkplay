@@ -56,6 +56,58 @@ light.gun 0.6
 light.missiles 1
 light.flares 1
 
+# What stands in a raiders' nest: ships that cannot fly. A turret fires in bursts, and only as long as the reactor runs; the reactor takes a while; the dish is thin.
+turret.length 10
+turret.speed 0
+turret.boost 0
+turret.full_after 1
+turret.sideways 0
+turret.grip 1
+turret.turning 42
+turret.rolling 1
+turret.mass 1000
+turret.shield 26
+turret.hull 34
+turret.shield_back 0
+turret.laser 0
+turret.gun 1.4
+turret.missiles 0
+turret.flares 0
+
+reactor.length 60
+reactor.speed 0
+reactor.boost 0
+reactor.full_after 1
+reactor.sideways 0
+reactor.grip 1
+reactor.turning 1
+reactor.rolling 1
+reactor.mass 1000
+reactor.shield 1
+reactor.hull 520
+reactor.shield_back 0
+reactor.laser 0
+reactor.gun 0
+reactor.missiles 0
+reactor.flares 0
+
+dish.length 38
+dish.speed 0
+dish.boost 0
+dish.full_after 1
+dish.sideways 0
+dish.grip 1
+dish.turning 1
+dish.rolling 1
+dish.mass 1000
+dish.shield 1
+dish.hull 70
+dish.shield_back 0
+dish.laser 0
+dish.gun 0
+dish.missiles 0
+dish.flares 0
+
 # ---- Rocks, and ships that touch each other ----
 touch.safe_speed 20          # m/s: whoever is stopped by less loses nothing
 touch.hull_per_speed 0.0016  # the share of the hull that each m/s above it costs: 0.26 at 180, 0.61 at 400

@@ -98,6 +98,7 @@ std::string goal_advice(const HudFacts& f, const HudFacts::Goal& g)
     if (f.caught == HudFacts::Caught::Pulls) return "keep the nose in the blue ring   J: let go on purpose";
     if (f.caught == HudFacts::Caught::Hunted) return "raiders are coming up behind you";
     if (f.dead > 0.02f) return "controls are coming back";
+    if (!f.warns.empty() && f.loads <= 0) return f.warns;
     if (f.enemies > 0 && f.loads <= 0) return std::format("{} {}   fight, or J: flee", f.enemies, f.enemies == 1 ? "raider" : "raiders");
     for (const HudFacts::Goal& other : f.goals)
         if (other.looked_at && !other.chosen && f.fast) return "the drive brakes for the signal ahead   G: make it the goal";
@@ -123,7 +124,7 @@ void others(const HudFacts& f, Pen& pen)
         const ImU32 colour = o.ours ? kOurs : kTheirs;
         const EdgeMark mark = edge_mark(pen.view_proj, o.place, pen.size);
         if (!mark.inside) {                                     // an arrow at the edge
-            if (o.ours) continue;
+            if (o.ours || (o.stands && !o.target)) continue;
             const glm::vec2 side = {-mark.towards.y, mark.towards.x};
             const float r = pen.unit(o.target ? 0.020f : 0.014f), strong = 1 - std::clamp(o.metres / 8000, 0.0f, 0.75f);
             const glm::vec2 tip = mark.at + mark.towards * r;
@@ -138,13 +139,18 @@ void others(const HudFacts& f, Pen& pen)
             pen.ring(mark.at, pen.unit(0.006f), faded(colour, 0.7f));
             continue;
         }
+        if (o.stands && !o.target) {                            // a small square, and what it is
+            pen.corners(mark.at, std::min(r, pen.unit(0.016f)), faded(colour, 0.5f));
+            pen.text(mark.at + glm::vec2(0, std::min(r, pen.unit(0.016f)) + pen.unit(0.012f)), 0.014f, faded(colour, 0.6f), o.stands);
+            continue;
+        }
         pen.corners(mark.at, r, faded(colour, o.target ? 1.0f : 0.55f), o.target ? 2.0f : 1.0f);
         if (!o.target) continue;
         const float wide = std::max(2 * r, pen.unit(0.06f));
         const glm::vec2 below = mark.at + glm::vec2(-wide / 2, r + pen.unit(0.008f));
         pen.bar(below, {wide, pen.unit(0.005f)}, o.shield, kOurs);
         pen.bar(below + glm::vec2(0, pen.unit(0.008f)), {wide, pen.unit(0.005f)}, o.hull, kTheirs);
-        pen.text(mark.at - glm::vec2(0, r + pen.unit(0.015f)), 0.018f, colour, o.metres < 1000 ? std::format("{}{:.0f} m", o.heavy ? "heavy  " : "", o.metres) : std::format("{}{:.1f} km", o.heavy ? "heavy  " : "", o.metres / 1000));
+        pen.text(mark.at - glm::vec2(0, r + pen.unit(0.015f)), 0.018f, colour, (o.stands ? std::string(o.stands) + "  " : o.heavy ? "heavy  " : "") + (o.metres < 1000 ? std::format("{:.0f} m", o.metres) : std::format("{:.1f} km", o.metres / 1000)));
         if (f.lock > 0) {                                       // it closes in
             const bool ready = f.lock >= 1;
             pen.corners(mark.at, r * (1.25f + 1.5f * (1 - std::min(f.lock, 1.0f))), ready ? kWarn : kPlain, ready ? 2.5f : 1.5f);
@@ -201,6 +207,76 @@ void own_ship(const HudFacts& f, Pen& pen)
     }
     if (f.missile_comes) pen.text({middle.x, middle.y + pen.unit(0.16f)}, 0.030f, kWarn, "MISSILE!  C: flare, or turn hard with boost");
 }
+
+// book-begin: radio
+// Somebody talks: a small screen with whoever it is, his name, his words as they come, and how loud he is. No picture of him is sent, only what a cheap camera makes of a helmet.
+void radio(const HudFacts& f, Pen& pen)
+{
+    const HudFacts::Radio& r = f.radio;
+    if (r.fades <= 0) return;
+    const float a = r.fades, line = pen.unit(0.0245f), face = pen.unit(0.078f), pad = pen.unit(0.010f), wide = pen.unit(0.50f);
+    const glm::vec2 at = {pen.unit(0.040f), pen.unit(0.150f)};
+    // The words in lines, all of them from the start, so that nothing jumps while they come.
+    ImFont* font = ImGui::GetFont();
+    const float letters = pen.unit(0.022f), room = wide - face - 3 * pad;
+    std::vector<std::string> lines(1);
+    for (size_t i = 0; i < r.words.size();) {
+        const size_t end = std::min(r.words.find(' ', i), r.words.size());
+        const std::string word = r.words.substr(i, end - i), next = lines.back().empty() ? word : lines.back() + " " + word;
+        if (!lines.back().empty() && font->CalcTextSizeA(letters, 1e9f, 0, next.c_str()).x > room) lines.push_back(word);
+        else lines.back() = next;
+        i = end + 1;
+    }
+    const float high = std::max(face + 2 * pad, pen.unit(0.040f) + line * static_cast<float>(lines.size()) + pad), cut = pen.unit(0.018f);
+    const ImU32 edge = faded(kTheirs, a), back = faded(IM_COL32(10, 14, 20, 185), a);
+    // A box with one corner off, and a thick edge on the side from which it comes.
+    const ImVec2 box[] = {pen.at(at), {at.x + wide - cut, at.y}, {at.x + wide, at.y + cut}, {at.x + wide, at.y + high}, {at.x, at.y + high}};
+    pen.list.AddConvexPolyFilled(box, 5, back);
+    pen.list.AddPolyline(box, 5, faded(edge, 0.55f), ImDrawFlags_Closed, pen.thin());
+    pen.list.AddRectFilled({at.x - pen.unit(0.004f), at.y}, {at.x, at.y + high}, edge);
+
+    // The face: a helmet, drawn from a number, so everybody has his own. His visor flickers with his voice.
+    const glm::vec2 m = at + glm::vec2(pad + face / 2, pad + face / 2);
+    const float now = r.loud.empty() ? 0 : r.loud.back(), h = face / 2, shake = r.cut && r.typed >= 1 ? pen.unit(0.003f) * std::sin(90 * f.since_begin) : 0;
+    pen.list.AddRectFilled(pen.at(m - h), pen.at(m + h), faded(IM_COL32(40, 22, 14, 220), a));
+    const uint32_t own = r.voice ^ (r.voice >> 13);
+    const auto part = [&](int shift, float low, float most) { return low + (most - low) * static_cast<float>(own >> shift & 15) / 15; };
+    const glm::vec2 c = m + glm::vec2(shake, h * 0.06f);
+    const float round = h * part(0, 0.50f, 0.66f), tall = part(4, 0.95f, 1.25f), eye = h * part(8, 0.12f, 0.26f), slit = round * part(12, 0.62f, 0.90f);
+    const ImU32 light = faded(kTheirs, a * (0.55f + 0.45f * now));
+    pen.list.PathClear();
+    for (int i = 0; i <= 24; ++i) {
+        const float t = 3.14159265f * (1 + static_cast<float>(i) / 24);
+        pen.list.PathLineTo({c.x + round * std::cos(t), c.y + round * tall * std::sin(t)});
+    }
+    pen.list.PathLineTo({c.x + round * 0.86f, c.y + round * 0.75f}), pen.list.PathLineTo({c.x - round * 0.86f, c.y + round * 0.75f});
+    pen.list.PathStroke(light, ImDrawFlags_Closed, 1.8f * pen.thin());
+    if (own >> 16 & 1) pen.list.AddRectFilled({c.x - slit, c.y - eye}, {c.x + slit, c.y + eye * 0.4f}, light, eye * 0.4f);
+    else for (const float s : {-1.0f, 1.0f}) pen.list.AddCircleFilled({c.x + s * slit * 0.55f, c.y - eye * 0.3f}, eye * 0.8f, light);
+    if (own >> 17 & 1) pen.line(c + glm::vec2(round * 0.5f, -round * tall * 0.8f), c + glm::vec2(round * 0.9f, -h * 1.0f), light, 1.5f);         // an aerial
+    if (own >> 18 & 1) pen.line(c + glm::vec2(-round * 0.7f, -round * 0.5f), c + glm::vec2(-round * 0.2f, round * 0.3f), light, 1.5f);          // a scratch
+    for (int i = 0; i < 5; ++i) {                              // a grille that moves as he talks
+        const float x = (static_cast<float>(i) - 2) * round * 0.22f, open = round * (0.06f + 0.20f * now * (1 - 0.25f * std::abs(static_cast<float>(i) - 2)));
+        pen.line(c + glm::vec2(x, round * 0.45f - open), c + glm::vec2(x, round * 0.45f + open), light, 1.6f);
+    }
+    for (float y = -h; y < h; y += pen.unit(0.0045f)) pen.line({m.x - h, m.y + y}, {m.x + h, m.y + y}, faded(IM_COL32(0, 0, 0, 90), a));          // lines of a cheap screen
+    if (const float roll = std::fmod(f.since_begin * 0.7f, 1.0f); true) pen.list.AddRectFilled({m.x - h, m.y - h + 2 * h * roll}, {m.x + h, std::min(m.y + h, m.y - h + 2 * h * roll + pen.unit(0.006f))}, faded(kTheirs, 0.14f * a));
+
+    const float x = at.x + face + 2 * pad;
+    std::string who = r.who;
+    std::ranges::transform(who, who.begin(), [](char ch) { return ch >= 'a' && ch <= 'z' ? static_cast<char>(ch - 32) : ch; });
+    pen.text({x, at.y + pad + pen.unit(0.008f)}, 0.017f, edge, who, 0);
+    for (size_t i = 0; i < r.loud.size(); ++i) {               // his voice, running to the left
+        const float right = at.x + wide - pad - cut - static_cast<float>(r.loud.size() - i) * pen.unit(0.0036f), up = pen.unit(0.001f + 0.009f * r.loud[i]);
+        pen.line({right, at.y + pad + pen.unit(0.008f) - up}, {right, at.y + pad + pen.unit(0.008f) + up}, faded(edge, 0.75f), 1.2f);
+    }
+    auto left = static_cast<size_t>(std::ceil(r.typed * static_cast<float>(r.words.size())));
+    for (size_t i = 0; i < lines.size() && left > 0; ++i) {
+        pen.text({x, at.y + pen.unit(0.040f) + line * (static_cast<float>(i) + 0.3f)}, 0.022f, faded(IM_COL32(255, 232, 205, 245), a), lines[i].substr(0, left), 0);
+        left -= std::min(left, lines[i].size() + 1);
+    }
+}
+// book-end: radio
 
 // Raiders behind, and the pull: who wins just now, and where to hold the nose.
 void caught(const HudFacts& f, Pen& pen)
@@ -307,6 +383,7 @@ void hud_draw(const HudFacts& f, ImDrawList& list, glm::vec2 size)
     others(f, pen);
     if (f.under_way) ways(f, pen), caught(f, pen);
     if (f.alive) own_ship(f, pen);
+    radio(f, pen);
 
     const std::string wave = f.end != HudFacts::End::None || f.under_way ? "" : f.enemies > 0 ? std::format("wave {} of {}    {} {}", f.wave, f.waves, f.enemies, f.enemies == 1 ? "enemy" : "enemies")
                              : f.wave < f.waves ? std::format("wave {} of {} in {:.0f}", f.wave + 1, f.waves, std::ceil(f.next_wave)) : "";

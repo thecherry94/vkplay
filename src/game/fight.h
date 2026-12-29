@@ -51,6 +51,8 @@ Fight fight_in_peace(uint64_t seed, const Tuning& tuning, bool player_is_a_pilot
 void fight_joins(Fight& fight, uint32_t ship, float skill, uint32_t beside);
 
 // One step. It also goes on after somebody has won, with whoever is left. `events` are added to.
+// Enemies that fly: turrets, a reactor or a dish may be left, and the fight is over all the same.
+int fight_enemies(const Fight& fight);
 void fight_step(Fight& fight, const ShipInput& player, std::vector<Event>& events);
 
 // Everything that a fight needs to happen again: how it began, and what the player's hand said in each step.

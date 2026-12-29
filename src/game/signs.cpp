@@ -82,7 +82,7 @@ AmbushSays signs_step(Journey& j, std::vector<Event>& events)
         }
         if (s.kind != Sign::Kind::Call) continue;
         if (!world_find(world, s.in_need)) return s.state = Sign::State::Done, AmbushSays::TooLate;
-        if (std::ranges::any_of(world.ships, [](const Ship& o) { return o.side == kTheirs; })) continue;
+        if (fight_enemies(j.fight) > 0) continue;
         s.state = Sign::State::Done, j.ambush.state = Ambush::State::None;
         if (!j.wingman) j.wingman = s.in_need;              // he has nobody any more, and neither have we
         return AmbushSays::Thanks;

@@ -35,6 +35,7 @@ struct HudFacts {
         glm::vec3 place = {};
         float metres = 0, shield = 0, hull = 0, half_long = 9;
         bool ours = false, target = false, heavy = false;
+        const char* stands = nullptr;       // what it is, if it cannot fly: "turret"
     };
     std::vector<Other> others;
     bool has_lead = false;
@@ -79,6 +80,15 @@ struct HudFacts {
     bool fast = false;
     float loads = 0, charged = 0;           // shares
     std::string says;                       // what the drive has just said
+    struct Radio {                          // somebody talks
+        std::string who, words;
+        float typed = 0;                    // 0 to 1: so much of it is there to be read
+        float fades = 0;                    // 1, and at the end down to 0; 0: nobody talks
+        bool cut = false;                   // whoever said it is gone
+        uint32_t voice = 0;                 // for his face
+        std::vector<float> loud;            // of the last moments, the newest last, 0 to 1
+    } radio;
+    std::string warns;                      // what they are up to in their nest, and what can be done about it
     float says_share = 0;                   // 1 when it says so, fading
 };
 // What to do next to get to that goal, in a few words; nothing once one is there.

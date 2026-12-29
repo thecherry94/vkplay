@@ -1,8 +1,9 @@
 // Is the station of the rules (src/game/sim/station.cpp) the one that is seen? Sends rays by chance at both.
 //
-//     check_station <station.gltf> [rays=200000] [catch=moved] [hull=<file>] [open=1]      hull: a place that has been measured, such as the mine
+//     check_station <station.gltf> [rays=200000] [catch=moved] [hull=<file>] [open=1] [only=nest]      hull: a place that has been measured, such as the mine
 //
 // open=1: a place out of thin girders, far apart, such as the shipyard. A thin ray slips past them, so there a ball as large as a part of a ship is sent as well, and that has to be stopped.
+// only=nest: of all the things in the file only the one of that name; the others stand somewhere else.
 // Says how far apart the two surfaces are. `catch=moved` shifts what is seen by ten metres: that must be noticed.
 #include "base/model_data.h"
 #include "game/sim/station.h"
@@ -22,12 +23,14 @@ int main(int argc, char** argv)
     int rays = 200000;
     double moved = 0;
     bool open = false;
+    std::string only;
     std::shared_ptr<HullShape> shape;
     for (int i = 2; i < argc; ++i) {
         const std::string word = argv[i];
         if (word.starts_with("rays=")) rays = std::clamp(std::atoi(argv[i] + 5), 1, 10'000'000);
         else if (word == "catch=moved") moved = 10;
         else if (word == "open=1") open = true;
+        else if (word.starts_with("only=")) only = word.substr(5);
         else if (word.starts_with("hull=")) {
             shape = std::make_shared<HullShape>();
             if (const std::string wrong = hull_load(word.substr(5), *shape); !wrong.empty()) return std::printf("%s: %s\n", word.c_str() + 5, wrong.c_str()), 1;
@@ -37,6 +40,12 @@ int main(int argc, char** argv)
     ModelData model;
     if (argc < 2) return std::printf("check_station <station.gltf> [rays=200000] [catch=moved]\n"), 2;
     if (!model_load(argv[1], model)) return 1;
+    if (!only.empty()) {
+        const auto node = std::ranges::find(model.nodes, only, &NodeData::name);
+        if (node == model.nodes.end()) return std::printf("there is no '%s' in it\n", only.c_str()), 1;
+        const auto first = model.instances.begin() + node->first_instance;
+        model.instances = std::vector<Instance>(first, first + model.meshes[node->mesh].primitive_count);
+    }
     const RayScene scene = ray_scene_build(model);
     const Station rules = station_at({}, {0, 0, 1}, shape);
 

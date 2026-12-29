@@ -12,6 +12,8 @@ struct ShipNumbers;
 ShipInput input_cleaned(const ShipInput& input);
 
 // Spin, facing, speed and place after one step, as if there were nothing in the way. `input` is a cleaned one.
+// Only the nose, for what stands where it is.
+void nose_step(Ship& ship, const ShipInput& input, const ShipNumbers& numbers);
 void flight_step(Ship& ship, const ShipInput& input, const ShipNumbers& numbers);
 
 // Moves a place by a way much shorter than itself, and remembers in `rest` what was rounded away.

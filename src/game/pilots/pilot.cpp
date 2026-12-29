@@ -2,6 +2,7 @@
 
 #include "game/sim/touch.h"
 #include "game/sim/tuning.h"
+#include "game/sim/ways.h"
 #include "game/sim/weapons.h"
 
 #include <algorithm>
@@ -29,16 +30,16 @@ dvec3 square_to(const dvec3& d, double turn)
 
 // How far it is in that direction until a rock comes too close. All in 32 bits: `length` itself comes back if none does, and a longer number
 // would be larger than its own rounded self every other time.
-float free_for(const Ship& me, const RockGrid& rocks, const ShipNumbers& n, const dvec3& d, float length)
+float free_for(const Ship& me, const RockGrid& rocks, const ShipNumbers& n, const dvec3& d, float length, bool inside)
 {
-    return ray_to_rock(rocks, me.place, d, length, n.length / 2 + 12);
+    return ray_to_rock(rocks, me.place, d, length, n.length / 2 + (inside ? 3.0f : 12.0f));
 }
 
 // book-begin: way
 // The direction closest to the wanted one in which nothing is in the way: that one, or else one of eight around it, further and further aside.
-dvec3 way_round(const Ship& me, const RockGrid& rocks, const ShipNumbers& n, const dvec3& wanted, float length)
+dvec3 way_round(const Ship& me, const RockGrid& rocks, const ShipNumbers& n, const dvec3& wanted, float length, bool inside)
 {
-    float farthest = free_for(me, rocks, n, wanted, length);
+    float farthest = free_for(me, rocks, n, wanted, length, inside);
     if (farthest >= length) return wanted;
     dvec3 best = wanted;
     for (const double aside : {6.0, 12.0, 25.0, 40.0, 60.0, 85.0, 120.0}) {
@@ -47,7 +48,7 @@ dvec3 way_round(const Ship& me, const RockGrid& rocks, const ShipNumbers& n, con
         double closest = -2;
         for (int k = 0; k < 8; ++k) {
             const dvec3 d = wanted * along + square_to(wanted, k / 8.0) * across;
-            const float free = free_for(me, rocks, n, d, length);
+            const float free = free_for(me, rocks, n, d, length, inside);
             if (free > farthest) farthest = free, best = d;
             // Among those that are free, the one that he flies to already.
             if (const double turn = glm::dot(d, direction(me.speed, nose_of(me))); free >= length && turn > closest) closest = turn, found = d;
@@ -109,6 +110,7 @@ void breaks_off(Pilot& p, const World& world, const Ship& me, const RockGrid& ro
     p.way_until = 0, p.behind = -1;
     // Past the other one and aside, not back the way he came: that would be a target that stands still.
     p.refuge = me.place + direction(nose_of(me) + square_to(away, chance_share(p.chance)) * 1.2 + away * 0.3, away) * 1500.0;
+    if (p.inside && rocks.station) return void(p.refuge = way_aside(*rocks.station, me.place, from ? from->place : me.place, 110, 420, p.chance));      // round some corner
     // Now and then behind a large rock: the closest one, and rather one ahead than one for which he has to turn. Not always: whoever hunts them wants to see them.
     const bool hides = chance_share(p.chance) < static_cast<double>(tuning.pilot.hides);
     thread_local std::vector<uint32_t> beside;
@@ -222,6 +224,30 @@ ShipInput pilot_fly(Pilot& p, const World& world, const RockGrid& rocks, const T
         speed = n.speed;
     }
 
+    // book-begin: among-walls
+    // ---- Among walls. Whoever he wants may be behind one: then he does not fly at him, but along the caves (sim/ways.h). The heavy ones are too wide for that.
+    const Station* caves = rocks.station && rocks.station->ways && glm::distance(me.place, rocks.station->place) < static_cast<double>(rocks.station->shape->reach) + 400 ? &*rocks.station : nullptr;
+    if (!caves || me.kind == ShipKind::Heavy) p.inside = p.his_inside = p.round = false;
+    else if (now >= p.via_until) {
+        p.via_until = now + chance_in(p.chance, 0.18, 0.28);
+        p.inside = way_inside(*caves, me.place), p.his_inside = target && way_inside(*caves, target->place);
+        p.round = false;
+        if ((p.inside || p.his_inside) && p.aim != Aim::Dodge && (target || p.aim == Aim::BreakOff)) {
+            const Way way = way_to(*caves, me.place, p.aim == Aim::BreakOff ? p.refuge : target->place, 0.5 * static_cast<double>(n.length));
+            p.round = way.found && !way.straight, p.via = way.next, p.via_long = way.length;
+        }
+    }
+    if (p.round) {
+        way_to_go = glm::length(p.via - me.place), wanted = direction(p.via - me.place, nose), speed = n.speed, hurries = false;
+        if (p.aim == Aim::Position && p.via_long < 260) speed = 0.12 * n.speed;             // not his turn: he waits round the corner
+    } else if (p.inside && p.aim == Aim::BreakOff) wanted = direction(p.refuge - me.place, nose);
+    if (p.inside) {
+        // As fast as there is room, and slower while he turns.
+        const double room = std::max(station_distance(*caves, me.place), 0.0);
+        speed = std::min(speed, (42 + 1.9 * room) * std::clamp(glm::dot(nose, wanted) * 1.2, 0.35, 1.0)), hurries = false;
+    }
+    // book-end: among-walls
+
     // ---- Not into a rock. He looks around fifteen times a second.
     const double fast = std::max(glm::length(me.speed), 60.0);
     if (now >= p.way_until) {
@@ -233,15 +259,16 @@ ShipInput pilot_fly(Pilot& p, const World& world, const RockGrid& rocks, const T
             distance = std::min(distance, glm::length(off));
             if (line < numbers.reach && ray_to_rock(rocks, me.place, direction(off, nose), line) >= line) distance = std::min(distance, fast * 1.1), least = 50;
         }
-        p.way = way_round(me, rocks, n, wanted, static_cast<float>(std::max(distance, least)));
+        if (p.inside) distance = std::min({distance, fast * 1.3, std::max(way_to_go, 30.0)}), least = 30;
+        p.way = way_round(me, rocks, n, wanted, static_cast<float>(std::max(distance, least)), p.inside);
         p.way_until = now + chance_in(p.chance, 0.05, 0.08);
         const float room = std::min(static_cast<float>(way_to_go), 1.5f * n.boost);
-        p.way_is_long = hurries && free_for(me, rocks, n, p.way, room) >= room;
+        p.way_is_long = hurries && free_for(me, rocks, n, p.way, room, p.inside) >= room;
         if (p.way == wanted) p.way = {};                  // nothing in it: he follows what he wants in every step
     }
     const bool goes_round = p.way != dvec3(0);
     steer(in, me, goes_round ? p.way : wanted);
-    in.boost = p.aim == Aim::Dodge || (p.way_is_long && glm::dot(nose, goes_round ? p.way : wanted) > 0.9);
+    in.boost = (p.aim == Aim::Dodge && !p.inside) || (p.way_is_long && glm::dot(nose, goes_round ? p.way : wanted) > 0.9);
     fly_at(in, me, goes_round ? std::min(speed, 0.7 * n.speed) : speed, n);
 
     // Whatever he is about to touch, he slides away from.
@@ -249,7 +276,7 @@ ShipInput pilot_fly(Pilot& p, const World& world, const RockGrid& rocks, const T
     uint32_t which = 0;
     const float soon = static_cast<float>(fast * 1.2);
     dvec3 push = {};
-    if (const float free = ray_to_rock(rocks, me.place, ahead, soon, n.length / 2 + 6, &which); free < soon) {
+    if (const float free = ray_to_rock(rocks, me.place, ahead, soon, n.length / 2 + (p.inside ? 2.0f : 6.0f), &which); free < soon) {
         const dvec3 off = which == kTheStation ? normal_of(rocks, which, me.place + ahead * static_cast<double>(free)) : me.place - rocks.rocks[which].place;
         push = direction(off - ahead * glm::dot(off, ahead), square_to(ahead, 0));
         in.boost = false;

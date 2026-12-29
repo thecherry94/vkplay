@@ -11,6 +11,8 @@
 #include <cmath>
 #include <optional>
 #include <string>
+#include <tuple>
+#include <utility>
 
 using glm::dvec3;
 using glm::vec3;
@@ -18,7 +20,7 @@ using glm::vec3;
 namespace {
 
 constexpr uint32_t kMostShips = 48, kMostWreckage = 200, kMostMissiles = 64, kMostRocks = 5000;
-constexpr uint32_t kMostLamps = 56, kBoats = 6;
+constexpr uint32_t kMostLamps = 80, kBoats = 6;
 constexpr double kDustAround = 90;              // metres: half the side of the cube of dust that goes along with the eye
 
 // Light of our side and of the others.
@@ -27,8 +29,8 @@ vec3 laser_light(uint8_t side) { return side == kOurs ? vec3(0.25f, 1.8f, 0.75f)
 
 vec3 shield_light(uint8_t side) { return side == kOurs ? vec3(1.6f, 5.0f, 12.0f) : vec3(12.0f, 5.2f, 1.6f); }
 
-const char* ship_mesh(ShipKind kind, uint8_t side) { return kind == ShipKind::Heavy ? "marabou" : side == kOurs ? "fighter" : "skua"; }
-const char* mesh_of(const Ship& s) { return ship_mesh(s.kind, s.side); }
+const char* ship_mesh(ShipKind kind, uint8_t side) { return kind == ShipKind::Heavy || kind == ShipKind::Reactor ? "marabou" : side == kOurs ? "fighter" : "skua"; }
+const char* mesh_of(const Ship& s) { return s.kind == ShipKind::Turret ? "turret" : s.kind == ShipKind::Reactor ? "reactor" : s.kind == ShipKind::Dish ? "dish" : ship_mesh(s.kind, s.side); }
 
 // In the ship's own frame: where its engines end, and how wide they are.
 struct Engines {
@@ -118,7 +120,14 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = 2 * kTugs, .meshes = {"tug"}},
             {.kind = Kind::Moves, .count = 2 * kTugs, .meshes = {"panel"}},
             {.kind = Kind::Rests, .count = 4, .meshes = {"nest"}},
-            {.kind = Kind::Moves, .count = 24, .meshes = {"skua", "marabou"}}};
+            {.kind = Kind::Moves, .count = 24, .meshes = {"skua", "marabou"}},
+            {.kind = Kind::Rests, .count = 4, .meshes = {"nest_lit", "nest_dark"}},
+            {.kind = Kind::Moves, .count = 24, .meshes = {"spacer"}},
+            {.kind = Kind::Moves, .count = 6, .meshes = {"boat"}},
+            {.kind = Kind::Rests, .count = 4, .meshes = {"reactor_dead"}},
+            {.kind = Kind::Moves, .count = 32, .meshes = {"turret"}},
+            {.kind = Kind::Moves, .count = 4, .meshes = {"reactor"}},
+            {.kind = Kind::Moves, .count = 4, .meshes = {"dish"}}};
 }
 
 glm::mat4 station_matrix(const Station& s, const dvec3& origin, const glm::dvec2& turned)
@@ -137,6 +146,11 @@ void FightShown::goes(Stage& stage)
     for (const Handle h : chunks_) stage.remove(kChunksRun, h, true);
     for (const Handle h : panels_) stage.remove(kPanelsRun, h, true);
     for (const Handle h : parked_) if (h) stage.remove(kParkedRun, h, true);
+    for (const Handle h : walkers_) stage.remove(kSpacersRun, h, true);
+    for (const Handle h : nest_boats_) stage.remove(kNestBoatsRun, h, true);
+    if (core_dead_) stage.remove(kRemainsRun, core_dead_, true);
+    if (lights_) stage.remove(kNestLightsRun, lights_, true);
+    walkers_.clear(), nest_boats_.clear(), core_dead_ = {}, lights_ = {}, lit_.clear();
     parked_.clear(), panels_.clear(), rocks_.clear(), boats_.clear(), miners_.clear(), catchers_.clear(), chunks_.clear(), station_ = {};
 }
 
@@ -159,14 +173,12 @@ glm::vec3 FightShown::any_way() { return vec3(chance_ball(chance_)); }
 void FightShown::begin(Stage& stage, Sounds& sounds, const Fight& fight, const dvec3& origin)
 {
     goes(stage), hunters_go(stage), signs_go(stage), lane_now_.clear(), lanes_drop(stage);
-    for (auto* const all : {&ships_, &pieces_, &missiles_}) {
-        const uint32_t run = all == &ships_ ? kShipsRun : all == &pieces_ ? kPiecesRun : kMissilesRun;
+    for (const auto& [run, all] : {std::pair{kShipsRun, &ships_}, {kTurretsRun, &turrets_}, {kReactorsRun, &reactors_}, {kDishesRun, &dishes_}, {kPiecesRun, &pieces_}, {kMissilesRun, &missiles_}})
         for (const auto& [id, h] : *all) stage.remove(run, h, true);
-    }
     for (const Handle h : lamps_) lamp_remove(stage.lamps(), h);
     for (const auto& [id, h] : engines_) sound_stop(sounds, h);
     for (const auto& [id, h] : hums_) sound_stop(sounds, h);
-    sound_stop(sounds, boost_);
+    sound_stop(sounds, boost_), sound_stop(sounds, music_);
     effects_forget(stage.effects());
     const uint64_t chance = chance_;
     *this = {};
@@ -276,10 +288,10 @@ void FightShown::happened(Stage& stage, Sounds& sounds, const std::vector<Event>
             break;
         case What::ShieldBack: if (own) sound_play(sounds, "shield_back", {.own = true}, 0.5f); break;
         case What::Explosion: {
-            explode(stage, e.at, whose ? whose->speed : dvec3(0), std::max(e.strength, 4.0f), v);
+            explode(stage, e.at, whose ? whose->speed : dvec3(0), std::clamp(e.strength, 4.0f, 70.0f), v);
             const bool large = e.strength > 10;
             sound_play(sounds, large ? "explosion" : "burst", here(e.at), large ? 1.6f : 1.0f, 0.9f + 0.2f * static_cast<float>(chance_share(chance_)));
-            if (large) for (int i = 0; i < 3; ++i) late_.push_back({e.at + 0.6 * static_cast<double>(e.strength) * dvec3(any_way()), whose ? 0.4 * whose->speed : dvec3(0), 0.15f + 0.2f * static_cast<float>(i), 0.45f * e.strength});
+            if (large) for (int i = 0; i < 3; ++i) late_.push_back({e.at + 0.6 * static_cast<double>(e.strength) * dvec3(any_way()), whose ? 0.4 * whose->speed : dvec3(0), 0.15f + 0.2f * static_cast<float>(i), std::min(0.45f * e.strength, 40.0f)});
             const float close = static_cast<float>(glm::distance(e.at, v.eye));
             shakes = std::max(shakes, std::clamp(1.2f - close / (18 * e.strength + 1), 0.0f, 1.0f));
             break;
@@ -412,7 +424,8 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     const vec3 eye = vec3(v.eye - v.origin);
     hurt = std::max(0.0f, hurt - 2.2f * dt);
     std::vector<FreeLamp> wanted;
-    if (v.station && station_ && v.station->file == "nest") nest_lives(stage, v, station_matrix(*v.station, v.origin, {1, 0}), wanted);
+    if (music_ && !(v.station && v.station->file == "nest")) sound_stop(sounds, music_), music_ = {};
+    if (v.station && station_ && v.station->file == "nest") nest_lives(stage, sounds, v, station_matrix(*v.station, v.origin, {1, 0}), wanted);
     else if (v.station && station_ && v.station->file == "shipyard") yard_lives(stage, v, station_matrix(*v.station, v.origin, {1, 0}), wanted);
     else if (v.station && station_ && v.station->file == "mine") mine_lives(stage, v, station_matrix(*v.station, v.origin, {1, 0}), wanted);
     else if (v.station && station_) {
@@ -431,11 +444,13 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     for (const Ship& s : v.now.ships) poses[s.id] = pose_of(v, &World::ships, s);
 
     follow(stage, kShipsRun, ships_, v.now.ships, mesh_of, [&](const Ship& s) -> std::optional<glm::mat4> {
-        if (s.id == v.player && v.first_person) return std::nullopt;
+        if (!flies(s.kind) || (s.id == v.player && v.first_person)) return std::nullopt;
         Pose p = poses[s.id];
         p.facing = p.facing * lean_of(s);
         return matrix(p);
     });
+    for (const auto& [run, all, kind] : {std::tuple{kTurretsRun, &turrets_, ShipKind::Turret}, {kReactorsRun, &reactors_, ShipKind::Reactor}, {kDishesRun, &dishes_, ShipKind::Dish}})
+        follow(stage, run, *all, v.now.ships, mesh_of, [&](const Ship& s) -> std::optional<glm::mat4> { return s.kind == kind ? std::optional(matrix(poses[s.id])) : std::nullopt; });
     if (const auto me = poses.find(v.player); me != poses.end()) ambush_shows(stage, v, matrix(me->second), wanted);
     else hunters_go(stage);
     signs_show(stage, v, wanted);
@@ -452,6 +467,13 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     std::set<uint32_t> humming;
     for (const Ship& s : v.now.ships) {
         const Pose& p = poses[s.id];
+        if (!flies(s.kind)) {
+            if (s.hull < 0.4f && (smoke_[s.id] -= dt) <= 0) {
+                smoke_[s.id] = 0.08f;
+                effect_add(fx, {.look = Look::Smoke, .place = p.place + 0.3f * v.hulls.of[static_cast<size_t>(s.kind)]->reach * any_way(), .speed = 5.0f * any_way(), .light = {0.12f, 0.11f, 0.10f}, .size = 1.6f, .grows = 5, .life = 1.8f, .hides = 0.6f});
+            }
+            continue;
+        }
         const Engines engines = engines_of(s.kind);
         const float work = (s.boosts ? 1.7f : 0.25f + 0.75f * s.throttle) * (1 + 0.06f * static_cast<float>(std::sin(61.0 * static_cast<double>(v.now.step) * kStep + s.id)));
         const vec3 light = engine_light(s.side), back = p.facing * vec3(0, 0, 1);
@@ -592,7 +614,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     for (const Ship& s : v.now.ships) {
         const vec3 at = poses[s.id].place;
         const float away = glm::distance(at, eye), size = s.kind == ShipKind::Heavy ? 1.9f : 1.0f, fades = std::clamp(2.5f - away / 260, 0.0f, 1.0f) * std::clamp((away - 40) / 80, 0.0f, 1.0f);      // not so close that it lights the player's ship as well
-        if (s.id == v.player || fades <= 0 || away < 1) continue;
+        if (s.id == v.player || fades <= 0 || away < 1 || !flies(s.kind)) continue;
         wanted.push_back({.place = at + size * (24.0f * (eye - at) / away + vec3(0, 16, 0)), .radius = 4, .light = fades * size * size * vec3(1300, 1300, 1350)});
     }
     lamps(stage, v, std::move(wanted));

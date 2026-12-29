@@ -271,5 +271,33 @@ int main(int argc, char** argv)
             return soft(1.6 * breaks * voice) + beep + (0.22 + 0.25 * (1 - breaks)) * hiss.step(v, 2400, 0.8, false) * std::min(1.0, (2.6 - t) * 10);
         }), 0.5);
     }
+    // A bar behind a wall: a bass that walks, a drum, and somebody who hits a tin.
+    {
+        Noise n{211};
+        Filter wall, tin, dull;
+        constexpr double beat = 60.0 / 114;
+        constexpr int steps[] = {0, 0, 3, 5, 0, 0, 7, 5, -2, -2, 1, 3, 5, 3, 0, -2, 0, 12, 3, 5, 0, 0, 7, 10, 8, 7, 5, 3, 1, 1, 0, 0};
+        double phase = 0, organ = 0;
+        ok &= write(to, "den_music", loop(beat * 16, [&](double t) {
+            const double at = t / (beat / 2), v = n();
+            const int which = static_cast<int>(at) % 32;
+            const double x = (at - std::floor(at)) * beat / 2, tone = 55 * std::exp2(steps[which] / 12.0);
+            phase += tone / kRate, organ += tone * (which / 8 % 2 ? 4.5 : 4.0) / kRate;
+            const double quarter = std::fmod(t, beat), half = std::fmod(t + beat, 2 * beat);
+            const double bass = soft(2.4 * (std::sin(2 * kPi * phase) + 0.4 * std::sin(4 * kPi * phase))) * std::min(1.0, x * 200) * std::exp(-x * 5);
+            const double drum = 1.5 * std::sin(2 * kPi * (48 * quarter + 9 * (1 - std::exp(-quarter * 30)))) * std::exp(-quarter * 11);
+            const double hit = 0.9 * tin.step(v, 1900, 3, false) * std::exp(-half * 22), chord = 0.22 * (std::sin(2 * kPi * organ) + std::sin(3 * kPi * organ)) * std::exp(-x * 9);
+            return wall.step(1.1 * bass + drum + hit + chord, 520, 0.8, true) + 0.05 * dull.step(v, 900, 0.8, false);
+        }), 0.6);
+        // A large machine stops: it runs down, and something heavy falls into its place.
+        double down = 0, hum = 0;
+        Filter f;
+        Wave off = made(2.6, [&](double t) {
+            down += glide(420, 22, t / 2.1) / kRate, hum += glide(100, 9, t / 2.3) / kRate;
+            return std::min(1.0, t * 60) * (0.7 * soft(2 * std::sin(2 * kPi * hum)) + 0.35 * std::sin(2 * kPi * down) + 0.5 * f.step(n(), glide(2600, 120, t / 1.8), 1.2, false)) * std::exp(-0.9 * t) * std::min(1.0, (2.6 - t) * 5);
+        });
+        add(off, explosion(1.5, 46, 219), 0.7, 1.35);
+        ok &= write(to, "power_down", off, 0.85);
+    }
     return ok ? 0 : 1;
 }

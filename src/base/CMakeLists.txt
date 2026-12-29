@@ -78,6 +78,7 @@ add_library(vkplay_base STATIC
     space_live.cpp
     space_sky.cpp
     sound.cpp
+    voice.cpp
     effects.cpp
     ngx.cpp
     opacity.cpp

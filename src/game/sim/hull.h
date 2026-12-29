@@ -34,14 +34,14 @@ struct HullShape {
 
 // One for each kind of ship. The same ones as long as nobody loads others.
 struct Hulls {
-    std::array<std::shared_ptr<const HullShape>, 3> of;
+    std::array<std::shared_ptr<const HullShape>, 6> of;
     bool operator==(const Hulls&) const = default;
 };
 
 // From the bytes of such a file, which comes from outside: nothing in it is believed. Returns what is wrong, or nothing; then `out` is whole.
 std::string hull_read(std::span<const uint8_t> bytes, HullShape& out);
 std::string hull_load(const std::filesystem::path& file, HullShape& out);
-// fighter.hull, heavy.hull and light.hull of a folder. What is wrong is returned; `out` changes only if all is well.
+// fighter.hull, heavy.hull and all the others of a folder, one for each ShipKind. What is wrong is returned; `out` changes only if all is well.
 std::string hulls_load(const std::filesystem::path& folder, Hulls& out);
 
 // Metres, negative inside. Beyond the measured box it is no more than the true distance.

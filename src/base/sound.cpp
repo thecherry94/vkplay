@@ -71,6 +71,8 @@ struct SoundMixer {
     std::mutex lock;                            // between the program and the thread of the device; held for microseconds
     std::map<std::string, Recorded, std::less<>> sounds;
     std::array<Voice, kMostVoices> voices;
+    std::array<Recorded, 2> said;               // sounds without a name
+    size_t said_last = 0;
     glm::mat4 view = glm::mat4(1);
     float loud = 1, louder = 1, held_back = 1;  // of everything: wanted, now; and how far the limiter holds back
     ma_device device = {};
@@ -137,7 +139,21 @@ struct SoundMixer {
             if (missed.try_emplace(std::string(name), true).second) log_warn("there is no sound '{}'", name);
             return {};
         }
-        Voice next = {.on = true, .loops = loops, .sound = &sound->second, .place = place, .loud = loudness, .pitch = std::clamp(pitch, 0.1f, 4.0f)};
+        return begin(sound->second, place, loudness, pitch, loops);
+    }
+    Handle say(std::vector<float>&& samples, float step, SoundPlace place, float loudness)
+    {
+        const std::scoped_lock hold(lock);
+        Recorded& to = said[said_last = 1 - said_last];
+        for (Voice& v : voices) if (v.sound == &to) v.on = false;
+        to.samples.swap(samples), to.step = step;           // what was there is let go by whoever has called, not while the loudspeaker waits
+        return begin(to, place, loudness, 1, false);
+    }
+
+private:
+    Handle begin(const Recorded& sound, SoundPlace place, float loudness, float pitch, bool loops)
+    {
+        Voice next = {.on = true, .loops = loops, .sound = &sound, .place = place, .loud = loudness, .pitch = std::clamp(pitch, 0.1f, 4.0f)};
         // A free one, or that of the faintest sound that ends by itself, if it is fainter than this one.
         Voice* to = nullptr;
         float least = glm::length(heard(next));
@@ -198,6 +214,11 @@ void sound_close(Sounds& sounds)
 
 void sound_play(Sounds& s, std::string_view name, SoundPlace place, float loud, float pitch) { if (s.mixer) s.mixer->begin(name, place, loud, pitch, false); }
 Handle sound_loop(Sounds& s, std::string_view name, SoundPlace place, float loud, float pitch) { return s.mixer ? s.mixer->begin(name, place, loud, pitch, true) : Handle{}; }
+
+Handle sound_say(Sounds& s, std::vector<float> samples, int rate, SoundPlace place, float loud)
+{
+    return s.mixer && samples.size() > 1 && rate > 0 ? s.mixer->say(std::move(samples), static_cast<float>(rate) / static_cast<float>(kSoundRate), place, loud) : Handle{};
+}
 
 bool sound_change(Sounds& s, Handle loop, SoundPlace place, float loud, float pitch)
 {

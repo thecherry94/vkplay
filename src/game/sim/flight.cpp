@@ -59,16 +59,19 @@ void go_on(glm::dvec3& place, glm::dvec3& rest, const glm::dvec3& way)
     // book-end: rest
 }
 
-// book-begin: flight
-void flight_step(Ship& ship, const ShipInput& input, const ShipNumbers& n)
+void nose_step(Ship& ship, const ShipInput& input, const ShipNumbers& n)
 {
-    // The nose. It follows the hand a little late, and then turns evenly.
     const glm::vec3 wanted_spin = {input.turn.x * glm::radians(n.turning), input.turn.y * glm::radians(n.turning), input.turn.z * glm::radians(n.rolling)};
     ship.spin += (wanted_spin - ship.spin) * static_cast<float>(1 - std::exp(-kStep / kSpinLag));
     if (glm::length(ship.spin) < 1e-6f) ship.spin = {};
     const glm::dvec3 turned = glm::dvec3(ship.spin) * kStep;
     if (const double angle = glm::length(turned); angle > 0) ship.facing = glm::normalize(ship.facing * glm::angleAxis(angle, turned / angle));
+}
 
+// book-begin: flight
+void flight_step(Ship& ship, const ShipInput& input, const ShipNumbers& n)
+{
+    nose_step(ship, input, n);                           // it follows the hand a little late, and then turns evenly
     ship.boosts = input.boost;
     const double highest = input.boost ? n.boost : n.speed;
     const double push = highest / n.full_after;          // the acceleration that gets it there in time

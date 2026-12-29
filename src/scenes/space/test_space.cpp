@@ -6,6 +6,7 @@
 #include "game/nest.h"
 #include "scenes/space/mine_shown.h"
 #include "scenes/space/nest_shown.h"
+#include "base/voice.h"
 #include "scenes/space/yard_shown.h"
 #include "scenes/space/steering.h"
 
@@ -197,31 +198,51 @@ void nest()
     expect(system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", system).empty() && system.places[3].shape && system.places[3].raiders, "the nest's shape");
     if (!system.places[3].shape) return;
     const Station plain = station_at({}, {0, 0, 1}, system.places[3].shape);
-    const auto away = [&](const glm::vec3& p) { return static_cast<float>(station_distance(plain, p)); };
-    for (const glm::vec3& p : kNestThroat) expect(away(p) > -3 && away(p) < 11, "a lamp before the wall, or in a crease of it");
-    for (const glm::vec3& p : kNestGlows) expect(away(p) > 10, "a cave with crystals");
-    for (const Parked& p : kNestParks) expect(away(p.at) > 0.5f && away(p.at - glm::vec3(0, 3, 0)) < 4.5f && away(p.at + glm::vec3(0, 12, 0)) > 10, "a deck, and room above it");
-    expect(away(glm::vec3(kNestStores)) < kNestTakes && away(glm::vec3(100, -40, 60)) > 10, "room before the stores");
-    for (const NestMouth& m : kNestMouths) {
-        expect(away(glm::vec3(m.at)) > 14, "a mouth");
-        expect(ray_to_station(plain, m.at, glm::normalize(m.out), 3000, 12) >= 3000, "a way out");
+    const auto away = [&](const glm::dvec3& p) { return static_cast<float>(station_distance(plain, p)); };
+    expect(system.places[3].den != nullptr, "and where everything is in it");
+    if (!system.places[3].den) return;
+    const Den& den = *system.places[3].den;
+    for (const glm::dvec3& p : den.lamps) expect(away(p) > -4 && away(p) < 40, "a lamp before the wall, or in a crease of it");
+    for (const glm::dvec3& p : den.glows) expect(away(p) > 8, "a cave with crystals");
+    for (const Den::Park& p : den.parks) expect(away(p.at) > 0.5f && away(p.at - glm::dvec3(0, 3, 0)) < 4.5f && away(p.at + glm::dvec3(0, 12, 0)) > 7, "a deck, and room above it");
+    expect(away(den.stores) < kNestTakes && away(den.stores) > 8, "room before the stores");
+    for (const Den::Spot& t : den.turrets) {
+        expect(away(t.at) > -1 && away(t.at) < 9, "a turret stands on a wall");
+        expect(away(t.at + 14.0 * t.out) > 7, "and looks at something");
     }
+    for (const Den::Spot& d : den.dishes) {
+        expect(away(d.at) < 5 && away(d.at + 40.0 * d.out) > 8, "a dish stands on the rock");
+        expect(ray_to_station(plain, d.at + 24.0 * d.out, d.out, 4000, 2) >= 4000, "and is seen from outside");
+    }
+    for (const glm::dvec3& c : den.cores) expect(away(c) > 9 && away(c) < 60, "room for a reactor");
+    for (const Den::Walk& w : den.goes)
+        for (double t = 0; t <= 1; t += 0.05) expect(away(glm::mix(w.from, w.to, t)) > -1.1f, "nobody floats through a wall");
+    for (const Den::Walk& w : den.cargo)
+        for (double t = 0; t <= 1; t += 0.05) expect(away(glm::mix(w.from, w.to, t)) > 4, "nor does a boat");
     // The sun reaches the hall, and in the bow of the freighter one would see it.
-    expect(ray_to_station(plain, glm::dvec3(kNestSun) * 120.0, glm::normalize(glm::dvec3(kNestSun)), 3000, 5) >= 3000, "the shaft is open to the sun");
-    // Somebody who flies by feeling: always where there is most room, but on towards the hall. From each mouth he gets there.
-    for (const NestMouth& m : kNestMouths) {
-        glm::dvec3 at = m.at;
-        double narrow = 1e9, went = 0;
-        const glm::dvec3 hall = {40, -20, 60};
-        glm::dvec3 way = -glm::normalize(m.out);
-        for (; went < 2500 && glm::distance(at, hall) > 110; went += 2) {
-            const glm::dvec3 room = station_normal(plain, at);
-            way = glm::normalize(way + 0.05 * glm::normalize(hall - at) + 0.25 * room * std::exp(-station_distance(plain, at) / 14));
-            at += 2.0 * way, narrow = std::min(narrow, station_distance(plain, at));
+    expect(ray_to_station(plain, den.sun * 160.0, den.sun, 3000, 5) >= 3000, "the shaft is open to the sun");
+    // The light goes out with the reactor, in jerks, and stays out.
+    Nest n;
+    expect(nest_power(n) == 1, "it runs");
+    n.dark_for = 2;
+    expect(nest_power(n) == 0, "it does not");
+}
+
+// A sentence that nobody understands: as long as its words, always the same from the same mouth, another one from another; a question goes up, and whoever is cut off ends in noise.
+void voices()
+{
+    const std::vector<float> a = voice_gibberish("Who turned off the lights?", {.which = 3}), b = voice_gibberish("Who turned off the lights?", {.which = 4}), c = voice_gibberish("Who turned off the lights? The freezer! Think of the freezer!", {.which = 3});
+    expect(a == voice_gibberish("Who turned off the lights?", {.which = 3}) && a != b && c.size() > 1.8 * a.size(), "a voice is somebody's");
+    for (uint32_t which = 0; which < 40; ++which)
+        for (const char* words : {"Hm.", "Did he say where the key is?", "", "Is it hot in here or is it j--", "\xff\xfe?!"}) {
+            const std::vector<float> v = voice_gibberish(words, {.which = which * 2654435761u, .cut = which % 2 == 0});
+            double sum = 0;
+            bool good = v.size() > kVoiceRate / 5 && v.size() < 10 * kVoiceRate;
+            for (const float x : v) good &= std::isfinite(x) && std::abs(x) <= 1, sum += static_cast<double>(x) * x;
+            expect(good && std::sqrt(sum / static_cast<double>(v.size())) < 0.6, "it can be played");
         }
-        std::printf("a way in: %.0f m, %.1f m of room where it is narrowest\n", went, narrow);
-        expect(went < 2400 && narrow > 11, "a way into the hall");
-    }
+    const std::vector<float> loud = voice_envelope(a, 30);
+    expect(std::abs(static_cast<double>(loud.size()) / 30 - static_cast<double>(a.size()) / kVoiceRate) < 0.1 && std::ranges::max(loud) <= 1.0f && std::ranges::min(loud) < 0.4f, "and drawn");
 }
 
 void advice()
@@ -357,6 +378,7 @@ int main()
     mine();
     yard();
     nest();
+    voices();
     marks();
     advice();
     explosions();

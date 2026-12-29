@@ -115,7 +115,7 @@ void followed()
     write(replaced(good, "fighter.speed 180", "fighter.speed 200"));
     CHECK(!tuning_follow(file, t) && t.ships[0].speed == 180, "it looks only once a second");
     CHECK(look() && t.ships[0].speed == 200, "now it does");
-    write(replaced(good, "fighter.speed 180", "fighter.speed 2"));
+    write(replaced(good, "fighter.speed 180", "fighter.speed 20000"));
     CHECK(!look() && t.ships[0].speed == 200, "the last good numbers stay");
     write(good.substr(0, good.size() / 2));
     CHECK(!look() && t.ships[0].speed == 200, "also when it is half written");
