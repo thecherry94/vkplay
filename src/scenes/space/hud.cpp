@@ -29,13 +29,20 @@ EdgeMark edge_mark(const glm::mat4& view_proj, glm::vec3 place, glm::vec2 size, 
 }
 // book-end: edge-mark
 
+static float nearest_enemy(const HudFacts& f)
+{
+    float least = 1e9f;
+    for (const HudFacts::Other& o : f.others) if (!o.ours && o.name.empty() && !o.stands) least = std::min(least, o.metres);
+    return least;
+}
+
 std::string goal_advice(const HudFacts& f, const HudFacts::Goal& g)
 {
     constexpr double kThere = 6000, kWorthTheDrive = 1e5;
     if (f.caught == HudFacts::Caught::Pulls) return "keep the nose in the blue ring   J: let go on purpose";
     if (f.caught == HudFacts::Caught::Hunted) return "raiders are coming up behind you";
     if (f.dead > 0.02f) return "controls are coming back";
-    if (f.enemies > 0 && f.loads <= 0) return std::format("{} {}   fight, or J: flee", f.enemies, f.enemies == 1 ? "raider" : "raiders");
+    if (f.enemies > 0 && f.loads <= 0) return std::format("{} {}   {}", f.enemies, f.enemies == 1 ? "raider" : "raiders", f.fast ? "the drive lets go when you are there" : nearest_enemy(f) > 2500 ? "tap J: cruise to them" : "fight, or J: flee");
     for (const HudFacts::Goal& other : f.goals)
         if (other.looked_at && !other.chosen && f.fast) return "the drive brakes for the signal ahead   G: make it the goal";
     for (const HudFacts::Goal& other : f.goals)
@@ -234,7 +241,7 @@ void tasks(const HudFacts& f, Pen& pen)
     std::string line;
     for (const HudFacts::Task& t : f.tasks) line += std::format("{}{} {}{}", line.empty() ? "" : "      ", t.name, how_far(t.metres), t.note.empty() ? "" : ", " + t.note);
     pen.banner({middle.x, pen.unit(0.040f)}, 0.0235f, kTask, line);
-    if (f.enemies > 0) pen.banner({middle.x, pen.unit(0.072f)}, 0.0235f, kPlain, std::format("{} {}   J: flee", f.enemies, f.enemies == 1 ? "raider" : "raiders"));
+    if (f.enemies > 0) pen.banner({middle.x, pen.unit(0.072f)}, 0.0235f, kPlain, std::format("{} {}   {}", f.enemies, f.enemies == 1 ? "raider" : "raiders", f.fast ? "the drive lets go when you are there" : nearest_enemy(f) > 2500 ? "tap J: cruise to them" : "J: flee"));
     for (const HudFacts::Task& t : f.tasks) {
         const EdgeMark mark = edge_mark(pen.view_proj, t.place, pen.size);
         if (mark.inside) {

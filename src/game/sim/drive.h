@@ -39,7 +39,7 @@ constexpr double kLetsGo = 4000;                        // metres from a place
 constexpr double kStaysAbove = 200e3;                   // metres above a ground: there it lets go as well
 constexpr double kWaitsAt = 40e3;                       // metres from a place that is not there yet
 constexpr double kComesOutWith = 400;                   // m/s
-constexpr double kNoDriveWithin = 3000;                 // metres of a place: too close to load it
+constexpr double kNoDriveWithin = 1300;                 // metres of a place: too close to load it. Its first seconds are slow, so nothing more is needed than to be clear of what stands there
 
 enum class DriveSays : uint8_t { Nothing, Loads, Stops, TooClose, Goes, Arrives, LetsGo, Ground, Charged, Whole };        // what has just happened, for eyes and ears
 

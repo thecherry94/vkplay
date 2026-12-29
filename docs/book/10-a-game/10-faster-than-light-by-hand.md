@@ -37,6 +37,14 @@ And nobody has to brake. In a well-known game one had to begin that seven second
 
 {{code: src/scenes/space/fight_shown.cpp#lines-of-speed}}
 
+**A tap, or a hold.** Between a station and somebody who calls for help lie some kilometres: too far for engines, and too near for a flight to the planets. So the drive has two uses on one key. A tap gives a cruise that never gets faster than 12 km/s. It brakes for whatever the nose points at, also for a small station or a ship under attack, and lets go there. Whoever holds the key gets the whole drive, at the start or later on, without a break. That was the player's idea.
+
+{{code: src/game/journey.cpp#tap-or-hold}}
+
+**Everything goes on.** During a cruise the world around the station keeps its steps, and so it does during the first 300 km of the whole drive: raiders fight on, a patrol comes, freighters fly. Only then is it left behind. To those who fight, the player is out of reach meanwhile.
+
+{{code: src/game/journey.cpp#passes-by}}
+
 ## In our code
 
 `src/game/sim/system.*` reads the star system from `assets/game/system.txt`, `src/game/sim/drive.*` is the drive, `src/game/journey.*` puts both around a fight that may or may not happen. None of it knows a graphics card.
@@ -50,6 +58,8 @@ And nobody has to brake. In a well-known game one had to begin that seven second
 **There already.** The first trip in the test ended after a moment, with a cheerful "arrived". One begins three kilometres from the station and looks at it, so one was flying towards a place, and close to it. Now whoever has a goal arrives only there.
 
 **A curve that lost.** At first the swing around a moon only made the share larger, from a third to nearly a half. It took 1.6 seconds longer than the straight line, since close to the moon the ship is slow, and on the way out it is held back once more. What had to go was the holding back.
+
+**All gone.** Somebody called for help near Kestrel, a few kilometres away, and the player used the fast drive to get there. "When I exited cruise mode they were all gone." Setting off had always meant a new trip, and a new trip clears away what belongs to the old one. That was right for a flight to another planet, and nobody had thought of a flight around the corner.
 
 ## Further reading
 

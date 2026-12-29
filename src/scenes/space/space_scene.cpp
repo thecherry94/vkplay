@@ -552,6 +552,17 @@ bool SpaceScene::autopilot(ShipInput& input)
         input.thrust.z = 1, input.boost = glm::length(way) > 1500 && -to.z > 0.97;
         return false;
     }
+    if (approach_how_ == 6) {                                   // 6: with a cruise to whoever is being attacked near the station
+        const Ship* prey = journey_.raid.state == Raid::State::On ? world_find(fight_.world, journey_.raid.ship) : nullptr;
+        input = {};
+        if (!prey) return false;
+        const dvec3 off = prey->place - me->place, to = glm::inverse(me->facing) * glm::normalize(off);
+        const double hard = journey_.drive.state == Drive::State::On ? 0.09 : 0.6;
+        input.turn = {static_cast<float>(std::clamp(to.y * 3, -hard, hard)), static_cast<float>(std::clamp(-to.x * 3, -hard, hard)), 0};
+        if (to.z > 0) input.turn.y = to.x > 0 ? -0.6f : 0.6f;
+        input.thrust.z = glm::length(off) > 600 ? 1.0f : -1.0f;
+        return journey_.drive.state == Drive::State::Off && glm::length(off) > 2600 && -to.z > 0.998;
+    }
     if (approach_how_ == 5 && fight_.grid.station && fight_.grid.station->file == "nest") {         // 5: through the raiders' caves: in by the throat, through the hall, and out to the sun
         constexpr dvec3 kWay[] = {{77, -90, 1375}, {75, -88, 875}, {31, -78, 700}, {-28, -56, 512}, {12, -38, 338}, {80, 0, 180}, {130, 40, 100}, {155, 72, 205}, {193, 100, 305}, {360, 186, 570}, {514, 267, 812}, {1125, 590, 1775}, {3250, 1750, 5000}};
         const Station& s = *fight_.grid.station;
@@ -896,7 +907,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         if (arena_ || (visit_ > 0 && visit_ < 12)) fight_step(fight_, input, events);
         else {
             bool pressed = std::exchange(pressed_drive_, false);
-            journey_.holds_drive = controls.held.test('J') || approach_;
+            journey_.holds_drive = controls.held.test('J') || (approach_ && approach_how_ != 6);
             if (approach_) pressed = autopilot(input);
             drive_says(journey_step(journey_, input, pressed, events));
             if (journey_.said != AmbushSays::Nothing) ambush_said_.push_back(journey_.said);

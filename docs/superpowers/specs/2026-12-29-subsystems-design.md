@@ -44,6 +44,11 @@ nobody feels, or a fighter that is helpless after the first hit.
 2. Chance alone, as many games do: simple, but aiming at a part would be a menu, not a shot.
 3. Meshes for each part: exact, and work for every ship; balls are enough to be believed.
 
+## As built (2026-12-29)
+
+Key N instead of Y, since Y and Z change places on a German keyboard. Our fighter has nine parts, the raiders' ships seven and eight. Freighters and other craft have none yet: they fly on rails, and an engine that is
+out would change nothing. A part that somebody on board has brought back is 0.35 whole. The drive's two uses (a tap, a hold) and that everything around a place goes on meanwhile were built with it.
+
 ## Later
 
 Power between engines, weapons and shield. Parts that break off. Capital ships. Buying better parts in the yard.
