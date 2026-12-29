@@ -170,3 +170,5 @@
 13. [A lane with others in it](10-a-game/13-a-lane-with-others-in-it.md)
 14. [A ship that is half done](10-a-game/14-a-ship-that-is-half-done.md)
 15. [A rock with holes in it](10-a-game/15-a-rock-with-holes-in-it.md)
+16. [Nobody is safe in there](10-a-game/16-nobody-is-safe-in-there.md)
+17. [A voice nobody understands](10-a-game/17-a-voice-nobody-understands.md)

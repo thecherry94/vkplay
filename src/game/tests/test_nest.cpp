@@ -71,6 +71,22 @@ void waves()
     }
 }
 
+// What stands in such a file comes from outside: a damaged one is refused with a sentence, and nothing changes.
+void read()
+{
+    const std::string good = "mouth 1 2 3 0 0 1\ncore 1 2 3 # here\n\nturret 1 2 3 0 2 0\ndish 0 0 9 0 1 0\npark 1 2 3 0.5 heavy\nstores 4 5 6\n";
+    Den d;
+    CHECK(den_read(good, d).empty() && d.mouths.size() == 1 && d.parks[0].heavy && d.turrets[0].out == glm::dvec3(0, 1, 0) && d.stores.z == 6, "a good one");
+    for (const char* bad : {"core 1 2", "core 1 2 nan", "core 1 2 1e9", "mouth 1 2 3 0 0 0", "park 1 2 3 0 large", "palace 1 2 3", "core 1 2 3 4", "goes 1 2 3 4 5"}) {
+        Den same = d;
+        CHECK(!den_read(good + bad, same).empty() && same.cores.size() == 1, "'%s'", bad);
+    }
+    CHECK(!den_read("mouth 1 2 3 0 0 1", d).empty() && !den_read("", d).empty(), "without a reactor or a dish it is no nest");
+    std::string many = good;
+    for (int i = 0; i < 80; ++i) many += "lamp 1 2 3\n";
+    CHECK(!den_read(many, d).empty(), "too many lamps");
+}
+
 // No two visits are alike.
 void thrown()
 {
@@ -211,6 +227,7 @@ int main()
     if (const std::string problem = tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", g_tuning); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", g_tuning.hulls); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
+    read();
     thrown();
     waves();
     switched_off();

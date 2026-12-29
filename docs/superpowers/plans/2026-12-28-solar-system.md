@@ -100,7 +100,11 @@ Later the same evening: "The aces are fucking insane, [...] The way it should be
 - [ ] Others in the lane are only to be looked at: one cannot shoot them, and they do not fall out with the player when it breaks.
 
 ## Piece 5: the other places
-- [x] The raiders' nest Shrike (2026-12-29): `stone.py`, `nest.py`, `src/game/nest.*`, `nest_shown.*`, chapter "A rock with holes in it". 196 million km from Kestrel, no lane. It is also the first of the giant asteroids with caves that Philipp had wished for. Not judged by Philipp yet.
+- [x] The raiders' nest Shrike (2026-12-29): `stone.py`, `nest.py`, `src/game/nest.*`, `nest_shown.*`, chapter "A rock with holes in it". 196 million km from Kestrel, no lane. It is also the first of the giant asteroids with caves that Philipp had wished for. Flown by Philipp the same day: "this is a good prototype base foundation for a type of mission that you could get at stations", with five wishes, all built (chapters 16 and 17):
+  - more signs of life; raiders who follow into the caves ("it robs you of immersion if you can just fly inside INTO THEIR hideout and be safe"); turrets, "not too overpowered and annoying"; a generator whose end shuts them down; a dish outside, "far easier to destroy", or they call for help; voices on the radio, "slightly funny and unserious".
+  - No two visits alike: what of the rock is used, who comes and when is thrown anew. Later: several rocks, then rocks made at run time.
+- [ ] **For step 3 (jobs):** a station's police pays for clearing out a nest that has been seen. The nest is built for that; what is missing is who asks, pays and remembers.
+- [ ] Places that are loaded while one flies there: prepared, [plan of its own](2026-12-29-places-while-flying.md).
 - [ ] The wreck of a very large ship; a lonely listening post; more of the belt.
 
 **Checked for `main` (2026-12-28, evening):** 1627 tests on the card at 45363ce9 (before the lane) without a failure; at 351974d5 again what the lane touches: 33 on the card, two runs of 35 and 37 on the processor (some tests in both), and the limits of all scenes at 2560x1440 (space 3.67 ms of 4.2).

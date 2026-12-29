@@ -16,6 +16,7 @@ vkplay_run_test(space_gpu_mine CODE 0 WITHOUT "could not come" ARGS --scene spac
 vkplay_run_test(space_gpu_yard CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set visit=9 --size 640x360 --set upscaler=1 --frames 60 --screenshot ${TEST_OUT}/space_yard.png)
 # In the raiders' hall, among their lamps.
 vkplay_run_test(space_gpu_nest CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set visit=14 --size 640x360 --set upscaler=1 --frames 60 --screenshot ${TEST_OUT}/space_nest.png)
+vkplay_run_test(space_gpu_nest_dark CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set visit=14 --set reactor=0@10 --set dish=0@20 --size 640x360 --set upscaler=1 --frames 130 --screenshot ${TEST_OUT}/space_nest_dark.png)
 # Through its caves, in by the throat and out to the sun.
 vkplay_run_test(space_gpu_caves CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set begin_at=3 --set ambush=0 --set approach=5 --size 640x360 --set upscaler=1 --frames 2600 --screenshot ${TEST_OUT}/space_caves.png)
 # Raiders pull somebody out of fast flight who does nothing against it: the whole of it, from the start to the shots.
@@ -31,4 +32,4 @@ endforeach()
 add_test(NAME space_gpu_same COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/space_one.png ${TEST_OUT}/space_two.png)
 set_tests_properties(space_gpu_one space_gpu_two PROPERTIES FIXTURES_SETUP space_twice)
 set_tests_properties(space_gpu_same PROPERTIES FIXTURES_REQUIRED space_twice)
-set_tests_properties(space_gpu_rounds space_gpu_mine space_gpu_yard space_gpu_nest space_gpu_caves space_gpu_ambush space_gpu_signal space_gpu_lane space_gpu_one space_gpu_two PROPERTIES TIMEOUT 300)
+set_tests_properties(space_gpu_rounds space_gpu_mine space_gpu_yard space_gpu_nest space_gpu_nest_dark space_gpu_caves space_gpu_ambush space_gpu_signal space_gpu_lane space_gpu_one space_gpu_two PROPERTIES TIMEOUT 300)
