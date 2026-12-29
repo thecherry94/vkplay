@@ -361,6 +361,9 @@ void FightShown::happened(Stage& stage, Sounds& sounds, const std::vector<Event>
                 effect_add(fx, {.look = Look::Flash, .place = at - 9.0f * to, .speed = vec3(whose->speed), .light = {9, 17, 34}, .size = 4, .grows = 18, .life = 0.18f});
             }
             break;
+        case What::PowerShifts:
+            if (own) sound_play(sounds, "lock", {.own = true}, e.strength > 0 ? 0.32f : 0.14f, e.strength == 4 ? 1.25f : e.strength > 0 ? 1.35f + 0.18f * e.strength : 0.7f);
+            break;
         case What::WeaponsMove: sound_play(sounds, "servo", own ? SoundPlace{.own = true} : here(e.at), own ? 0.42f : 0.5f, e.strength > 0 ? 1.0f : 1.18f); break;
         case What::WeaponsLock:
             if (own) shakes = std::max(shakes, 0.12f);

@@ -358,7 +358,7 @@ bool fight_record(std::ostream& out, const Recording& r)
         for (int which = 0; which < 3; ++which)
             for (int k = 0; k < 3; ++k) moved |= bits(in, which, k) != bits(last, which, k);
         const int buttons = in.boost | in.assist_off << 1 | in.laser << 2 | in.gun << 3 | in.missile << 4 | in.flare << 5 | moved << 6 | in.armed << 7;
-        out.put(static_cast<char>(buttons)), out.put(static_cast<char>(in.burst));
+        out.put(static_cast<char>(buttons)), out.put(static_cast<char>(in.burst | (in.power & 7) << 1));
         for (int which = 0; moved && which < 3; ++which)
             for (int k = 0; k < 3; ++k)
                 for (int byte = 0; byte < 4; ++byte) out.put(static_cast<char>(bits(in, which, k) >> (8 * byte) & 255));
@@ -391,7 +391,7 @@ bool fight_replay(std::istream& in, Recording& recording)
     for (uint64_t i = 0; i < steps; ++i) {
         const int buttons = in.get(), burst = in.get();
         if (!in) return false;
-        now.burst = burst & 1;
+        now.burst = burst & 1, now.power = static_cast<uint8_t>(burst >> 1 & 7);
         now.boost = buttons & 1, now.assist_off = buttons & 2, now.laser = buttons & 4, now.gun = buttons & 8, now.missile = buttons & 16, now.flare = buttons & 32, now.armed = buttons & 128;
         for (int which = 0; (buttons & 64) && which < 3; ++which)
             for (int k = 0; k < 3; ++k) {

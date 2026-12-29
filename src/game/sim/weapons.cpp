@@ -82,7 +82,7 @@ void hurt(const Met& met, uint32_t by, float points, const Costs& on, const glm:
     const ShipNumbers& n = numbers_of(tuning, ship);
     ship.unhurt = 0, ship.hurt_by = by;
     if (ship.shield > 0) {
-        const float takes = points * on.shield / n.shield;
+        const float takes = points * on.shield / (n.shield * power_does(ship, power::kTough));
         const float lost = std::min(takes, ship.shield);
         ship.shield -= lost;
         tell(events, Event::What::HitShield, ship.id, by, own, at, normal, lost);
@@ -208,10 +208,10 @@ void laser_fires(World& world, Ship& ship, bool pressed, const RockGrid& rocks, 
     const LaserNumbers& n = tuning.laser;
     if (ship.heat <= 0.5f) ship.overheated = false;
     if (!pressed || ship.overheated) {
-        ship.heat = std::max(0.0f, ship.heat - kDt / n.cold_after);
+        ship.heat = std::max(0.0f, ship.heat - kDt * power_does(ship, power::kCools) / n.cold_after);
         return;
     }
-    ship.heat = std::min(1.0f, ship.heat + kDt * (2 - works(ship, parts_of(tuning, ship), PartKind::Generator)) / n.hot_after);
+    ship.heat = std::min(1.0f, ship.heat + kDt * (2 - works(ship, parts_of(tuning, ship), PartKind::Generator)) / (n.hot_after * power_does(ship, power::kCools)));
     if (ship.heat >= 1) ship.overheated = true;
 
     const glm::dvec3 aim = aim_of(ship);
@@ -222,7 +222,7 @@ void laser_fires(World& world, Ship& ship, bool pressed, const RockGrid& rocks, 
     const bool hits = to_ship <= static_cast<double>(free);
     const glm::dvec3 at = hits ? met.at : ship.place + aim * static_cast<double>(free);
     tell(events, Event::What::Laser, ship.id, hits ? met.ship->id : 0, ship.place, at);
-    if (hits) hurt(met, ship.id, numbers_of(tuning, ship).laser * works(ship, parts_of(tuning, ship), PartKind::Laser) * kDt, {n.on_shield, n.on_hull, n.on_parts}, at, tuning, events);
+    if (hits) hurt(met, ship.id, numbers_of(tuning, ship).laser * works(ship, parts_of(tuning, ship), PartKind::Laser) * power_does(ship, power::kHurts) * kDt, {n.on_shield, n.on_hull, n.on_parts}, at, tuning, events);
     else if (free < n.range) tell(events, Event::What::HitRock, ship.id, 0, at, at, normal_of(rocks, rock, at), 0);
 }
 
@@ -238,7 +238,7 @@ void missile_looks(const World& world, Ship& ship, const RockGrid& rocks, const 
     }
     if (!sees) ship.lock_on = 0, ship.lock = 0;
     else if (whom != ship.lock_on) ship.lock_on = whom, ship.lock = 0;
-    else ship.lock = std::min(ship.lock + kDt, tuning.missile.lock);
+    else ship.lock = std::min(ship.lock + kDt * power_does(ship, power::kLocks), tuning.missile.lock);
 }
 
 void triggers(World& world, const std::span<const ShipInput> inputs, const RockGrid& rocks, const Tuning& tuning, std::vector<Event>& events)
@@ -256,7 +256,7 @@ void triggers(World& world, const std::span<const ShipInput> inputs, const RockG
         laser_fires(world, ship, input.laser && locked && works(ship, parts_of(tuning, ship), PartKind::Laser) > 0, rocks, tuning, events);
         if (const float gun = input.gun && locked && ship.gun_wait <= 0 ? works(ship, parts_of(tuning, ship), PartKind::Gun) : 0; gun > 0) {
             ship.gun_wait = tuning.gun.every / std::max(gun, 0.3f);           // a damaged one stutters
-            world.shots.push_back({ship.id, ship.side, muzzle, ship.speed + aim * static_cast<double>(tuning.gun.speed), n.gun, tuning.gun.left});
+            world.shots.push_back({ship.id, ship.side, muzzle, ship.speed + aim * static_cast<double>(tuning.gun.speed), n.gun * power_does(ship, power::kHurts), tuning.gun.left});
             tell(events, Event::What::GunShot, ship.id, 0, muzzle, muzzle, aim);
         }
         missile_looks(world, ship, rocks, tuning);
@@ -288,7 +288,7 @@ void shields_come_back(World& world, const Tuning& tuning, std::vector<Event>& e
         ship.unhurt = std::min(ship.unhurt + kDt, 1000.0f);
         parts_step(ship, parts_of(tuning, ship), events);
         const float back = weakened(numbers_of(tuning, ship), ship, parts_of(tuning, ship)).shield_back;
-        if (ship.unhurt < tuning.shield_after || ship.shield >= 1 || !(back > 0)) continue;
+        if (ship.unhurt < tuning.shield_after / power_does(ship, power::kSooner) || ship.shield >= 1 || !(back > 0)) continue;
         if (ship.shield <= 0) tell(events, Event::What::ShieldBack, ship.id, 0, ship.place, ship.place);
         ship.shield = std::min(1.0f, ship.shield + back * kDt);
     }

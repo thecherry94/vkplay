@@ -56,6 +56,15 @@ const Ship* world_find(const World& world, uint32_t id)
 
 Ship* world_find(World& world, uint32_t id) { return const_cast<Ship*>(world_find(std::as_const(world), id)); }
 
+void power_step(Ship& ship, uint8_t asks, std::vector<Event>& events)
+{
+    if (std::exchange(ship.power_held, asks) == asks || asks < 1 || asks > 4) return;
+    const Powers before = ship.power;
+    if (asks == 4) ship.power = {kPowerEven, kPowerEven, kPowerEven};
+    else (void)power_shift(ship.power, static_cast<Power>(asks - 1));
+    events.push_back({.what = Event::What::PowerShifts, .ship = ship.id, .from = ship.place, .at = ship.place, .strength = ship.power == before ? 0.0f : static_cast<float>(asks)});
+}
+
 // book-begin: step
 void world_step(World& world, const RockGrid& rocks, const Tuning& tuning, std::span<const Command> commands, std::vector<Event>& events)
 {
@@ -68,6 +77,7 @@ void world_step(World& world, const RockGrid& rocks, const Tuning& tuning, std::
         before.push_back({ship.place, ship.facing});
         const ShipNumbers& n = tuning.ships[static_cast<size_t>(ship.kind)];
         if (flies(ship.kind)) {
+            power_step(ship, inputs.back().power, events);
             const ShipNumbers now = weakened(n, ship, tuning.hulls.parts[static_cast<size_t>(ship.kind)]);
             burst_step(ship, inputs.back(), now, world, rocks, tuning, events);
             flight_step(ship, inputs.back(), now);

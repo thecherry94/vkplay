@@ -58,6 +58,7 @@ ShipNumbers weakened(const ShipNumbers& n, const Ship& ship, const ShipParts& pa
     out.burst *= power > 0 ? engines : 0.0f;
     out.shield_back *= works(ship, parts, PartKind::Shields) * (0.5f + 0.5f * power);
     out.laser *= works(ship, parts, PartKind::Laser);
+    powered(out, ship);
     return out;
 }
 // book-end: weakened

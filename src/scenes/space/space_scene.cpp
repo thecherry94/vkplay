@@ -130,6 +130,10 @@ private:
     ChaseCamera camera_, seen_;     // behind the ship, or in its cockpit; and the same with a look around
     LookAround look_;
     CockpitState cockpit_;
+    int power_said_ = 0;            // --set power: 1 to 4 press that key, 0 lets go
+    float power_new_ = 0;           // seconds that the display still shows a change
+    int power_to_ = 0;
+    bool digit_answers_ = false;    // the digit that is held down belongs to a talk
     int burst_said_ = 0;            // --set burst: 1 ahead, 2 to the right, 3 to the left; 0 lets go of the key
     glm::vec2 look_held_ = {};      // degrees, for looking at one thing (--set look)
     dvec3 felt_speed_ = {};
@@ -336,6 +340,7 @@ bool SpaceScene::set(std::string_view name, float value)
 {
     const bool on = value != 0;
     if (name == "bot") return bot_ = on, true;
+    if (name == "power") return power_said_ = static_cast<int>(std::clamp(value, 0.0f, 4.0f)), true;
     if (name == "burst") return burst_said_ = static_cast<int>(value), true;
     if (name == "weapons") return weapons_out_ = on, true;
     if (name == "seed") return seed_said_ = true, seed_ = static_cast<int>(std::clamp(value, 0.0f, 1e6f)), true;
@@ -902,6 +907,12 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         // With both weapons at once the laser decides: it meets whoever is there now.
         const Aimed aimed = aim_from_pointer(fight_.world, *me, camera_, controls.pointer, target_, controls.buttons[1] && !controls.buttons[0], fight_.tuning, part_);
         input = input_from(controls, aimed.aim);
+        // The digits answer whoever talks to him; otherwise they shift the power.
+        int digit = 0;
+        for (int i = 1; i <= 4; ++i) if (controls.held.test(static_cast<size_t>('0' + i))) digit = i;
+        digit_answers_ = digit != 0 && (digit_answers_ || !journey_.contact.choices.empty() || journey_.docking.state == Docking::State::Docked);     // until it is let go: an answer may end the talk
+        if (!digit_answers_) input.power = static_cast<uint8_t>(digit);
+        if (power_said_ != 0) input.power = static_cast<uint8_t>(power_said_);
         if (burst_said_ != 0) input.burst = true, input.thrust = burst_said_ == 2 ? vec3(1, 0, 0) : burst_said_ == 3 ? vec3(-1, 0, 0) : input.thrust;
         input.laser |= trigger_ == 1, input.gun |= trigger_ == 2, input.armed |= trigger_ > 0;
         if (trigger_ > 0 && close_ > 0) input.aim = within_cone({0.42f * std::sin(3.14159265f * since_begin_ + 3.14159265f), 0, -1}, kAimCone);      // from one side to the other, to see them turn
@@ -933,9 +944,10 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         const dvec3 at = last_place_ + last_facing_ * dvec3(14, 14, -230);
         events.push_back({.what = Event::What::Explosion, .from = at, .at = at, .strength = 18}), stepped = true;
     }
-    hit_ = std::max(0.0f, hit_ - passed / 0.18f);
+    hit_ = std::max(0.0f, hit_ - passed / 0.18f), power_new_ = std::max(0.0f, power_new_ - passed);
     if (controls.pressed.test(Controls::Ctrl) && !arena_ && burst_forbidden(journey_)) says_ = "no burst this close to a station", says_for_ = 2.0f;
     for (const Event& e : events) {
+        if (e.what == Event::What::PowerShifts && e.ship == fight_.player) power_new_ = 1.6f, power_to_ = static_cast<int>(e.strength);
         if (e.what == Event::What::Burst && e.ship == fight_.player) {
             const auto says = static_cast<BurstSays>(static_cast<int>(e.strength));
             if (says != BurstSays::Goes) says_ = says == BurstSays::Blocked ? "burst: something is in the way" : says == BurstSays::Empty ? "burst: nothing is stored yet" : "burst: no power", says_for_ = 2.0f;
@@ -1167,6 +1179,7 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     f.armed = me->armed, f.arming = me->armed > 0 && me->armed < 1;
     f.missiles = me->missiles, f.flares = me->flares, f.overheated = me->overheated, f.boosting = me->boosts;
     f.charges = me->charges, f.charges_most = static_cast<int>(fight_.tuning.burst.charges), f.bursting = me->burst > 0;
+    std::ranges::copy(me->power, f.power), f.power_new = std::min(1.0f, power_new_), f.power_to = power_to_;
     f.drifting = fight_.said.assist_off;
     f.missile_comes = std::ranges::any_of(fight_.world.missiles, [&](const Missile& m) { return m.target == fight_.player; });
     const ShipParts& own = fight_.tuning.hulls.parts[static_cast<size_t>(me->kind)];
@@ -1201,6 +1214,6 @@ std::unique_ptr<Scene> make_space_scene() { return std::make_unique<SpaceScene>(
 
 std::string space_settings_help()
 {
-    return "  bot            0 or 1: somebody else flies the player's ship\n  fuel           0 to 1: how full his tank is; said later than at the start (fuel=0.3@20)\n  burst          1 presses the key for a burst ahead, 2 to the right, 3 to the left; 0 lets go (burst=1@100 burst=0@110)\n  look, look_up  degrees to the left and up that the head is turned\n  hurts          1: parts of his ship and of the target are hurt, to look at\n  close          1 to 4: his ship from close by: the belly, the belly from ahead, an engine from ahead, an engine from behind; 0: not\n  trigger        1: the laser is held, 2: the gun\n  weapons        0 or 1: they are out, or in, as with F\n  seed           which rocks and whose luck\n  first_person   0 or 1: from the nose\n  hud            0 or 1\n  again          1: another round begins, with other rocks\n  reactor, dish  0: that of the raiders' nest bursts, from then on\n  bursts         seconds from one explosion before the ship to the next; 0: none\n"
+    return "  bot            0 or 1: somebody else flies the player's ship\n  fuel           0 to 1: how full his tank is; said later than at the start (fuel=0.3@20)\n  power          1 to 4 press that key: more for the engines, the weapons, the shield, or evenly; 0 lets go\n  burst          1 presses the key for a burst ahead, 2 to the right, 3 to the left; 0 lets go (burst=1@100 burst=0@110)\n  look, look_up  degrees to the left and up that the head is turned\n  hurts          1: parts of his ship and of the target are hurt, to look at\n  close          1 to 4: his ship from close by: the belly, the belly from ahead, an engine from ahead, an engine from behind; 0: not\n  trigger        1: the laser is held, 2: the gun\n  weapons        0 or 1: they are out, or in, as with F\n  seed           which rocks and whose luck\n  first_person   0 or 1: from the nose\n  hud            0 or 1\n  again          1: another round begins, with other rocks\n  reactor, dish  0: that of the raiders' nest bursts, from then on\n  bursts         seconds from one explosion before the ship to the next; 0: none\n"
            "  arena          1: three waves of enemies beside the station; 0: under way in the system\n  begin_at       beside which place of system.txt one begins, 0: the first\n  ambush         0 to 1: on how many trips raiders come; 1: on each, 0: never, and the nest sleeps\n  approach       1: somebody else flies to the next place, with the fast drive; 2: and does nothing when raiders pull at him; 3: to the first signal on the way; 4: through the lanes, round and round; 5, with begin_at=3: through the raiders' caves\n  signs          0: as they come; 1 only wrecks, 2 only calls for help, 3 only traps\n  visit          1 to 4: the arena, but before the bay, at the ring, in the bay, or before three raiders without pilots; 5 to 7: at the mine, before its pit, in it, at its pier; 8 to 11: at the shipyard, before its dock, in the ribs of the cruiser, behind it, over the bow; 12 to 21: at the raiders' nest, before its throat, in it, in the hall, at the shaft, before the back door; 17 at its bar, 18 before the trophies, 19 its reactor, 20 its dish, 21 a turret\n  loud           0 to 1; 0 from the start: no sound at all\n  and all of the scene 'model'\n";
 }

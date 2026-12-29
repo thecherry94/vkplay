@@ -77,7 +77,7 @@ double burst_reach(const Ship& ship, const ShipNumbers& n) { return static_cast<
 
 void burst_charges(Ship& ship, const Tuning& tuning, float power, double seconds)
 {
-    ship.charges = std::min(tuning.burst.charges, ship.charges + power * static_cast<float>(seconds) / tuning.burst.every);
+    ship.charges = std::min(tuning.burst.charges, ship.charges + power * power_does(ship, power::kCharges) * static_cast<float>(seconds) / tuning.burst.every);
 }
 
 void burst_ends(Ship& ship) { ship.burst = ship.kick = 0, ship.burst_to = {}; }

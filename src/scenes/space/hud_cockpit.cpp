@@ -234,10 +234,24 @@ void warnings(const HudFacts& f, Pen& outer)
     }
 }
 
+// Over the box on the hood, where one sees it without looking down: hardly there, until somebody shifts something.
+void power_hologram(const HudFacts& f, Pen& outer)
+{
+    const vec3 middle = {0, 0.9490f, -4.905f}, n = glm::normalize(vec3(kEyes) - middle), right = glm::normalize(glm::cross(vec3(0, 1, 0), n)), up = glm::cross(n, right);
+    const vec2 size = vec2(0.178f, 0.084f) * outer.unit(1) / (2 * 1.0f * std::tan(glm::radians(32.0f)));
+    const float metre = size.x / 0.178f;
+    const Onto lies(outer, [=, m = f.cockpit](vec2 p) { return vec3(m * glm::vec4(middle + (p.x - size.x / 2) / metre * right - (p.y - size.y / 2) / metre * up, 1)); });
+    Pen pen{outer.list, size, outer.view_proj};
+    const vec2 low = {size.x * 0.5f, size.y * 1.06f};
+    pen.list.AddRectFilled({0, -0.06f * size.y}, pen.at({size.x, size.y * 1.0f}), IM_COL32(4, 12, 20, 120), 0.08f * size.y);        // rings and clouds behind it are as bright
+    for (const float s : {-1.0f, 1.0f}) pen.list.AddTriangleFilled(pen.at(low), pen.at({size.x * (0.5f + 0.5f * s), size.y * 0.80f}), pen.at({size.x * 0.5f, size.y * 0.80f}), faded(kCyan, 0.05f + 0.08f * f.power_new));
+    pen.powers({size.x * 0.05f, size.y * 0.03f}, {size.x * 0.90f, size.y * 0.95f}, f.power, 0.255f, f.power_new, f.power_to);
+}
+
 }   // namespace
 
 void hud_cockpit(const HudFacts& f, Pen& pen)
 {
-    middle_screen(f, pen), left_screen(f, pen), right_screen(f, pen), side_screens(f, pen), warnings(f, pen);
+    middle_screen(f, pen), left_screen(f, pen), right_screen(f, pen), side_screens(f, pen), warnings(f, pen), power_hologram(f, pen);
     radar(f, pen);
 }

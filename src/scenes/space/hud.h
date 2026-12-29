@@ -34,6 +34,9 @@ struct HudFacts {
     float charges = 0;                      // bursts that are stored, and how much of the next one
     int charges_most = 0;
     bool bursting = false;
+    float power[3] = {2, 2, 2};             // units for engines, weapons, shield; four at most
+    float power_new = 0;                    // 1: it has just been changed, going down to 0
+    int power_to = 0;                       // where to: 1, 2, 3; 4: evenly
     float armed = 0;                        // 0: his weapons are in the hull; 1: out and locked
     bool arming = false;                    // they are on their way out, or in
     float hurt = 0;                         // 1: something has just hit us, going down to 0

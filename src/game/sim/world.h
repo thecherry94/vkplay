@@ -5,6 +5,7 @@
 // neighbouring numbers are 0.03 mm apart; with 32 bits they would be 16 km apart.
 #pragma once
 
+#include "game/sim/power.h"
 #include "game/sim/parts.h"
 
 #include <glm/glm.hpp>
@@ -26,6 +27,7 @@ struct ShipInput {                      // what a hand on the controls says; nev
     glm::vec3 aim = {0, 0, -1};         // where weapons point, seen from the ship; at most kAimCone from the nose
     bool boost = false, burst = false, assist_off = false, laser = false, gun = false, missile = false, flare = false;
     bool armed = false;                 // he wants his weapons out. They come out of the hull, lock, and only then do triggers do anything; flares always work
+    uint8_t power = 0;                  // 1, 2, 3: one unit more for the engines, the weapons, the shield; 4: evenly. Once for each time it is pressed
     bool operator==(const ShipInput&) const = default;
 };
 // book-end: input
@@ -64,6 +66,8 @@ struct Ship {
     float burst = 0, kick = 0;          // seconds since a burst began (burst.h), 0: there is none; m/s at which it throws the ship ahead now
     float charges = 3, burst_more = 1;  // bursts that are stored; and how many times faster than others of its kind it gets
     glm::vec3 burst_to = {0, 0, 0};     // of length 1, a direction in the world: a kick to the side or back keeps it while the nose turns; 0: ahead, wherever the nose looks
+    Powers power = {kPowerEven, kPowerEven, kPowerEven};        // by Power
+    uint8_t power_held = 0;             // the key for it that is still down
     bool burst_held = false;            // the key is still down: one press, one burst
     glm::vec3 aim = {0, 0, -1};         // where its weapons point, in its own frame
     uint32_t lock_on = 0;               // whom its missiles look at, and for how many seconds already
@@ -118,6 +122,7 @@ struct Event {
         Arrival,                        // `ship` has just come, at `at`: a flash that nobody can miss
         PartOut, PartBack,              // strength: the number of the part; `from` is its place in the ship's own frame
         Burst,                          // somebody has asked for one; strength: BurstSays
+        PowerShifts,                    // strength: ShipInput::power, or 0 if there was nothing left to give
         WeaponsMove, WeaponsLock        // out of the hull (strength 1) or into it (0): they begin to, they have
     } what = What::Laser;
     uint32_t ship = 0, other = 0;       // whose it is; whom it met (0: nobody). HitShield, HitHull, ShieldDown: who has been hit; who did it

@@ -181,3 +181,4 @@
 24. [Weapons out](10-a-game/24-weapons-out.md)
 25. [What a ship is made of](10-a-game/25-what-a-ship-is-made-of.md)
 26. [A place to sit](10-a-game/26-a-place-to-sit.md)
+27. [Where the power goes](10-a-game/27-where-the-power-goes.md)

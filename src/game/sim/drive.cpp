@@ -93,7 +93,7 @@ DriveSays drive_step(Drive& drive, Ship& ship, const ShipInput& input, const Sys
     flies = false;
     if (drive.state == Drive::State::Off) return DriveSays::Nothing;
     if (drive.state == Drive::State::Loads) {
-        if ((drive.loaded += kStep) < kDriveLoads) return DriveSays::Nothing;
+        if ((drive.loaded += kStep * static_cast<double>(power_does(ship, power::kLoads))) < kDriveLoads) return DriveSays::Nothing;
         const std::optional<size_t> goal = drive.goal, awaited = drive.awaited;
         drive = {.state = Drive::State::On, .cruise = drive.cruise, .speed = std::max(glm::length(ship.speed), kComesOutWith), .goal = goal, .awaited = awaited, .limit = drive.limit, .weak = drive.weak};
         return DriveSays::Goes;

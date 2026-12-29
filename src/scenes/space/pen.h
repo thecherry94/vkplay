@@ -59,6 +59,8 @@ struct Pen {
     void button(glm::vec2 from, glm::vec2 to, const std::string& words, bool first, bool lit);
     void bar(glm::vec2 from, glm::vec2 wide, float share, ImU32 c);                       // leaning, as in flight
     void charges(glm::vec2 from, float high, float have, int most, bool burning);         // a chevron for each burst; high: pixels
+    // Where the power goes: three columns with four cells each and their names below. size: of all of it, pixels; lit: 0 to 1, brighter while one changes it.
+    void powers(glm::vec2 from, glm::vec2 size, const float (&units)[3], float letters, float lit, int to);
     void icon(glm::vec2 middle, float r, char what, ImU32 c);                              // h: a load, p: a person, r: raiders, n: a nest, s: something without papers, w: a ware, f: a fitting, g: a guest, l: the way out
 };
 

@@ -147,6 +147,22 @@ void Pen::charges(glm::vec2 from, float high, float have, int most, bool burning
     }
 }
 
+void Pen::powers(glm::vec2 from, glm::vec2 size, const float (&units)[3], float letters, float lit, int to)
+{
+    constexpr const char* kNames[] = {"ENG", "WEP", "SHD"};
+    constexpr ImU32 kColours[] = {IM_COL32(111, 224, 168, 255), IM_COL32(255, 181, 71, 255), IM_COL32(94, 196, 255, 255)};
+    const float each = size.x / 3, wide = each * 0.62f, down = unit(letters) * 1.05f, high = (size.y - down) / 4;
+    for (int i = 0; i < 3; ++i) {
+        const float x = from.x + each * static_cast<float>(i) + (each - wide) / 2, strong = i + 1 == to || to == 4 ? 0.72f + 0.28f * lit : 0.72f;
+        for (int k = 0; k < 4; ++k) {
+            const float y = from.y + size.y - down - high * static_cast<float>(k + 1), full = std::clamp(units[i] - static_cast<float>(k), 0.0f, 1.0f);
+            list.AddRectFilled(at({x, y}), at({x + wide, y + high * 0.72f}), faded(kColours[i], 0.13f));
+            if (full > 0) list.AddRectFilled(at({x, y}), at({x + wide * full, y + high * 0.72f}), faded(kColours[i], strong));
+        }
+        text({x + wide / 2, from.y + size.y - unit(letters) * 0.42f}, letters, units[i] > 2.01f ? kPlain : kSoft, kNames[i]);
+    }
+}
+
 void Pen::icon(glm::vec2 m, float r, char what, ImU32 c)
 {
     const float w = 1.7f * thin();

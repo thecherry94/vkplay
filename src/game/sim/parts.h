@@ -43,7 +43,7 @@ constexpr double kPierces = 9.5;                     // metres that a shot flies
 constexpr float kMendsAfter = 40, kMendedTo = 0.35f; // seconds until somebody on board has brought back a part that is out, and how whole it is then
 constexpr double kAir = 120;                         // seconds of air without life support
 
-// What its kind can do, as far as its parts still do it.
+// What its kind can do, as far as its parts still do it, and with the power that each of them gets (power.h).
 ShipNumbers weakened(const ShipNumbers& numbers, const Ship& ship, const ShipParts& parts);
 // So many points have come through its hull. own: where, in its own frame; way: which way they fly there, of length 1; blast: metres around, 0: it is a shot.
 void parts_hit(Ship& ship, const ShipParts& parts, uint32_t by, float points, const glm::dvec3& own, const glm::dvec3& way, double blast, std::vector<Event>& events);

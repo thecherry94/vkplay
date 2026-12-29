@@ -74,3 +74,5 @@ sci-fi cockpit." And: "holding middle mouse button or something allows you to mo
 Philipp, the same night, about the bursts: "Diverting power to and from the engine should have an effect on it." So when power can be diverted (engine, weapons, shield; balanced at first): more for the engines
 stores bursts sooner and makes them faster, less for them the other way round. The places for it: the share `power` that `burst_charges` is given, and `n.burst` as it leaves `weakened`. What bursts are for, in
 the same words: "a convenient travel tool to close distances that don't justify a cruise and in combat escape + combat tool (quick change of direction etc.)".
+
+Built on 2026-12-30 or the night before it (`sim/power.*`). Raiders and the wingman keep their power even; whether good raiders should shift it (shield when they flee, weapons when they attack) is open. The sound of the burst: "still not there yet but good enough for now", to be done with the sounds that he collects.
