@@ -55,7 +55,7 @@ RockGrid place_things(const System& system, size_t place, uint64_t seed)
             const glm::dvec3 at = r.place - p.place;
             const auto size = static_cast<double>(r.size);
             for (const Tube& t : highway.tubes) if (highway.there() && tube_near(t, at).away < kTubeFree + size) return true;
-            for (const Beat& b : beats) if (tube_near(b.way, at).away < 130 + size) return true;
+            for (const Beat& b : beats) if (tube_near(b.way, at).away < 230 + size) return true;
             for (size_t a = 0; a < posts.size(); ++a) {
                 if (a > 0 && glm::distance(posts[a].at, at) < 950 + size) return true;
                 for (size_t b = a + 1; b < posts.size(); ++b) {

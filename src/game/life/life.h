@@ -39,7 +39,7 @@ struct Post {
     double works = 0;                          // 0 to 1: how much of the last minutes it could work
 };
 
-enum class Trade : uint8_t { Shuttle, Courier, Hauler, Freighter, Tanker, Miner, Liner, Patrol, Ferry, Yacht, kCount };
+enum class Trade : uint8_t { Shuttle, Courier, Hauler, Freighter, Tanker, Miner, Liner, Patrol, Ferry, Yacht, Frigate, kCount };
 constexpr size_t kTrades = static_cast<size_t>(Trade::kCount);
 struct TradeNumbers {
     const char* name;
@@ -87,6 +87,7 @@ struct Beat {
     Owner owner = Owner::Watch;
     double speed = 120, ahead = 0;             // m/s; metres along it at the beginning
     uint32_t ships = 3;
+    Trade leads = Trade::Patrol;               // what the first of them is
 };
 
 struct Life {
@@ -114,7 +115,7 @@ struct Life {
 
 // How many of each kind there shall be. Lost ones are replaced after a while, by whoever they belonged to, if his post has the parts for one.
 using Fleet = std::array<uint32_t, kTrades>;
-constexpr Fleet kFleet = {56, 20, 28, 20, 13, 26, 14, 10, 24, 34};
+constexpr Fleet kFleet = {56, 20, 28, 20, 13, 26, 14, 10, 24, 34, 0};     // frigates only lead groups (Beat)
 // The posts around a place of a system: itself, the smaller stations near it (System::posts), where its lanes begin, and the rocks in which somebody digs. All of it counted from that place.
 // digs: docks beside rocks, from whoever has scattered them.
 std::vector<Post> posts_around(const System& system, size_t place, std::vector<Dock> digs);

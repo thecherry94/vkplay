@@ -34,7 +34,7 @@ struct HullShape {
 
 // One for each kind of ship. The same ones as long as nobody loads others.
 struct Hulls {
-    std::array<std::shared_ptr<const HullShape>, 16> of;
+    std::array<std::shared_ptr<const HullShape>, 17> of;
     bool operator==(const Hulls&) const = default;
 };
 

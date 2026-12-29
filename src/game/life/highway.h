@@ -37,6 +37,7 @@ struct Passed {
 Highway highway_past(std::span<const Passed> posts);
 
 // A closed way past some places as well, for whoever goes his rounds: so many metres beside each of them on the outer side (negative: the inner one), and above it.
+Tube round_about(const glm::dvec3& middle, double radius, double tilt);         // the same as a circle; tilt: how much it climbs, as a share of the radius
 Tube round_past(std::span<const Passed> posts, double beside, double high);
 
 // So many metres along it; goes round and round.

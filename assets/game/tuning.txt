@@ -279,6 +279,23 @@ yacht.gun 0
 yacht.missiles 0
 yacht.flares 0
 
+frigate.length 118
+frigate.speed 0
+frigate.boost 0
+frigate.full_after 1
+frigate.sideways 0
+frigate.grip 1
+frigate.turning 1
+frigate.rolling 1
+frigate.mass 1000
+frigate.shield 900
+frigate.hull 1500
+frigate.shield_back 0.02
+frigate.laser 0
+frigate.gun 0
+frigate.missiles 0
+frigate.flares 0
+
 # ---- Rocks, and ships that touch each other ----
 touch.safe_speed 20          # m/s: whoever is stopped by less loses nothing
 touch.hull_per_speed 0.0016  # the share of the hull that each m/s above it costs: 0.26 at 180, 0.61 at 400

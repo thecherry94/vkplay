@@ -361,10 +361,16 @@ void neighbours(const HudFacts& f, Pen& pen)
     const glm::vec2 middle = pen.size * 0.5f;
     const HudFacts::Neighbour* next = nullptr;
     for (const HudFacts::Neighbour& n : f.neighbours) {
-        if (f.carried && (!next || n.seconds < next->seconds)) next = &n;
+        if (f.carried && !n.patrol && (!next || n.seconds < next->seconds)) next = &n;
         const EdgeMark mark = edge_mark(pen.view_proj, n.place, pen.size);
         if (!mark.inside) continue;
         const float r = pen.unit(0.006f);
+        if (n.patrol) {                                         // a small chevron over them
+            const glm::vec2 top = mark.at - glm::vec2(0, pen.unit(0.022f));
+            for (const float s : {-1.0f, 1.0f}) pen.line(top + glm::vec2(0, r), top + glm::vec2(s * 1.4f * r, 0), faded(kOurs, 0.9f), 1.6f);
+            pen.text(top - glm::vec2(0, pen.unit(0.010f)), 0.015f, faded(kOurs, 0.85f), n.name);
+            continue;
+        }
         pen.corners(mark.at, r, faded(kPlain, 0.7f));
         pen.text({mark.at.x + r + pen.unit(0.008f), mark.at.y - pen.unit(0.008f)}, 0.017f, faded(kPlain, 0.8f), n.name, 0);
         pen.text({mark.at.x + r + pen.unit(0.008f), mark.at.y + pen.unit(0.009f)}, 0.014f, faded(kPlain, 0.6f), how_far(n.metres), 0);

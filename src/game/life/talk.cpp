@@ -33,6 +33,14 @@ std::optional<Said> traffic_says(Chatter& ch, const Journey& j)
         constexpr const char* kYes[] = {"{0}, {1}. Berth {2} is yours.", "{0}, take berth {2}.", "Copy, {0}. Berth {2}, mind the traffic.", "{0}, {1}. Berth {2}, you're next in."};
         return Said{.who = p.name + " Control", .words = std::vformat(kYes[chance_next(ch.chance) % std::size(kYes)], std::make_format_args(c->name, p.name, static_cast<const uint32_t&>(uint32_t{c->dock_to + 1}))), .voice = voice_of(p.name), .civil = true, .quiet = true};
     }
+    // A patrol that passes close by sees him, too.
+    if (life.now > ch.greeted + 240)
+        for (const Craft& c : life.craft) {
+            if (c.beat < 0 || c.slot != 0 || c.owner != Owner::Watch || glm::distance(craft_at(life, c, life.now).at, own) > 1100) continue;
+            constexpr const char* kSee[] = {"Fighter, this is {0}, Aster Watch. We have you on our screens. Safe flight.", "{0}, Aster Watch, passing on your side. Keep your weapons cold.", "{0} to the fighter ahead. Lanes are open. Call if you see raiders."};
+            ch.greeted = life.now;
+            return Said{.who = c.name, .words = std::vformat(kSee[chance_next(ch.chance) % std::size(kSee)], std::make_format_args(c.name)), .voice = voice_of(c.name), .civil = true, .quiet = true};
+        }
     struct Says {
         const Craft* craft;
         bool asks;

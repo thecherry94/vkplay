@@ -18,3 +18,7 @@ Each step can be flown by itself. After 3 and after 5 Philipp plays.
 ## Not now
 
 Walking about in stations. Own ships and orders for them: that is the step after, and it uses the same orders as everybody else.
+
+## Marked for later
+
+- **The way back into a lane** (Philipp, 2026-12-29, after flying it: "Kind of. We can keep it like this for now but mark it as room for improvement."): the ring, its arrow and what happens when one flies in. To be asked: was it hard to see, to reach, or to understand?

@@ -73,6 +73,7 @@ struct HudFacts {
         glm::vec3 place = {};
         double metres = 0;
         float seconds = 0;                  // on the highway: until he passes it
+        bool patrol = false;                // no station, but a group of ships that keeps the peace
     };
     std::vector<Neighbour> neighbours;
     bool carried = false, highway = false;  // he is on the highway; there is one near enough to be shown

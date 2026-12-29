@@ -20,7 +20,7 @@ V = lambda *p: np.array(p, float)
 materials.update({"glass green": {"emissiveFactor": [0.05, 0.11, 0.06], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 1.0}}, "pbrMetallicRoughness": {"baseColorFactor": [0.05, 0.16, 0.07, 1], "metallicFactor": 0.1, "roughnessFactor": 0.12}},
                   "solar": {"pbrMetallicRoughness": {"baseColorFactor": [0.02, 0.035, 0.12, 1], "metallicFactor": 0.6, "roughnessFactor": 0.22}, "normalTexture": {"index": 1}},
                   "rust": tinted((0.55, 0.27, 0.13), 1.0), "white": tinted((1.0, 1.0, 1.0), 0.9), "blue paint": tinted((0.10, 0.22, 0.62), 0.9), "molten": shine([1, 0.30, 0.05], 26), "light sodium": shine([1, 0.52, 0.16], 26)})
-FONT.update({"A": "01110 10001 10001 11111 10001 10001 10001", "D": "11110 10001 10001 10001 10001 10001 11110", "H": "10001 10001 10001 11111 10001 10001 10001", "I": "01110 00100 00100 00100 00100 00100 01110", "N": "10001 11001 10101 10011 10001 10001 10001",
+FONT.update({"C": "01110 10001 10000 10000 10000 10001 01110", "A": "01110 10001 10001 11111 10001 10001 10001", "D": "11110 10001 10001 10001 10001 10001 11110", "H": "10001 10001 10001 11111 10001 10001 10001", "I": "01110 00100 00100 00100 00100 00100 01110", "N": "10001 11001 10101 10011 10001 10001 10001",
              "O": "01110 10001 10001 10001 10001 10001 01110", "P": "11110 10001 10001 11110 10000 10000 10000", "V": "10001 10001 10001 10001 10001 01010 00100", "W": "10001 10001 10001 10101 10101 11011 10001"})
 polar = lambda a, r, y=0.0: V(r * math.cos(a), y, r * math.sin(a))
 around = lambda a: (V(math.cos(a), 0, math.sin(a)), V(-math.sin(a), 0, math.cos(a)))
@@ -382,6 +382,29 @@ def yacht():
     tube("dark", V(0, 0, 10.6), V(0, 0, 11), 1.35, n=24)
 
 
+def frigate():
+    """118 metres, dark blue and white: the Watch means it. Slabs of armour over a long keel, two double turrets, a bridge behind them, the name on both sides."""
+    for s in (-1, 1):                                           # a bow like a wedge, out of slabs that lean
+        box("blue paint", V(s * 4.6, 0.6, -30), unit(V(1, 0, 0.17 * s)), Y, unit(V(-0.17 * s, 0, 1)), (3.2, 4.2, 26), 1.0)
+        box("white", V(s * 7.9, 1.2, -26), unit(V(1, 0, 0.17 * s)), Y, unit(V(-0.17 * s, 0, 1)), (0.35, 1.0, 20), 0.1)
+        box("blue paint", V(s * 7.4, 0, 14), X, Y, Z, (4.6, 5.4, 24), 1.4), box("dark", V(s * 11.6, -0.4, 16), X, Y, Z, (1.2, 3.4, 15), 0.5)
+        box("white", V(s * 12.1, 2.6, 6), X, Y, Z, (0.3, 0.9, 22), 0.1)
+        sign("WATCH", V(s * 12.95, -0.4, 16), s * X, 0.62)
+        for z in np.arange(-6, 34, 3.1):
+            box("light warm", V(s * 12.02, 4.1, z), Z, Y, X, (0.8, 0.32, 0.12))
+        tube("steel", V(s * 9.4, -3.6, -4), V(s * 9.4, -3.6, -17), 0.55, 0.42, n=10), box("dark", V(s * 9.4, -3.6, 0), X, Y, Z, (1.5, 1.3, 5), 0.4)
+        engines(V(s * 8.2, 0, 47), 3.4)
+        box("light red" if s < 0 else "light green", V(s * 13.0, 4.8, 28), X, Y, Z, (0.25, 0.25, 0.4))
+    box("dark", V(0, -1.6, -4), X, Y, Z, (4.4, 3.6, 50), 1.2), box("hull", V(0, 4.8, 8), X, Y, Z, (6.2, 1.8, 30), 0.8), box("hull", V(0, 0, 41), X, Y, Z, (11.5, 5.0, 7), 1.6)
+    for z, y in ((-17, 6.0), (-2, 7.8)):                        # turrets
+        tube("steel", V(0, y - 1.4, z), V(0, y, z), 3.0, n=20), box("blue paint", V(0, y + 1.1, z + 0.4), X, Y, Z, (2.7, 1.3, 3.2), 0.6)
+        for x in (-1.1, 1.1):
+            tube("steel", V(x, y + 1.2, z - 2.6), V(x, y + 1.6, z - 10.5), 0.42, 0.32, n=10)
+    box("blue paint", V(0, 9.0, 14), X, Y, Z, (4.4, 3.0, 6.5), 1.0), box("light warm", V(0, 10.4, 7.45), X, Y, Z, (3.6, 0.45, 0.12)), box("white", V(0, 12.2, 15), X, Y, Z, (3.0, 0.5, 4.2), 0.2)
+    tube("steel", V(0, 12, 17), V(0, 22, 18.5), 0.5, 0.15, n=8), box("steel", V(0, 17, 17.8), X, Y, Z, (2.8, 0.2, 0.4)), engines(V(0, 1.6, 47.5), 2.6)
+    small_things(V(0, 6.6, 28), Y, X, Z, 5, 9, 16, (0.6, 2.6)), small_things(V(0, 5.0, 41), Y, X, Z, 9, 5, 12, (0.6, 2.2)), small_things(V(0, -5.2, 0), -Y, X, Z, 3, 34, 16, (0.6, 2.4))
+
+
 materials.setdefault("machine", {"pbrMetallicRoughness": {**hull, "baseColorFactor": [0.92, 0.52, 0.08, 1], "roughnessFactor": 0.95}, **more})
 materials.setdefault("light green", shine([0.18, 1, 0.35], 16))
 PLATES = [f"station/textures/{n}" for n in ("plate_color.jpg", "plate_normal.png", "plate_orm.jpg", "hull_color.jpg", "hull_normal.png", "hull_orm.jpg", "hull_light.png")]
@@ -406,7 +429,7 @@ def tube_ring():
         box("light blue", (p + q) / 2 - 0.95 * out, along, Z, out, (half * 0.86, 0.25, 0.12))
 
 
-for name, build in (("tube_ring", tube_ring), ("hauler_craft", hauler), ("freighter_craft", freighter_craft), ("tanker", tanker), ("digger", digger), ("liner", liner), ("courier", courier), ("cutter", cutter), ("ferry", ferry), ("yacht", yacht)):
+for name, build in (("tube_ring", tube_ring), ("hauler_craft", hauler), ("freighter_craft", freighter_craft), ("tanker", tanker), ("digger", digger), ("liner", liner), ("courier", courier), ("cutter", cutter), ("ferry", ferry), ("yacht", yacht), ("frigate", frigate)):
     build()
     craft[name] = taken()
     print(f"{name}: {sum(sum(len(i) for i in m['i']) for m in craft[name].values()) // 3} triangles, {len(craft[name])} materials")

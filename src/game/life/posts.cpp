@@ -68,16 +68,20 @@ std::vector<Beat> beats_around(const std::vector<Post>& posts)
         b.ahead = 0.37 * static_cast<double>(beats.size()) * b.way.length();
         beats.push_back(std::move(b));
     };
-    flies(past({}), 700, 350, Owner::Watch, 130, 4);
+    flies(past({}), 700, 350, Owner::Watch, 130, 5);
     flies(past({Kind::Port, Kind::Watch, Kind::Habitat}), 900, -300, Owner::Watch, 120, 4);
     flies(past({Kind::Port, Kind::Store, Kind::Smelter, Kind::Farm}), 800, 700, Owner::Guild, 110, 3);
     flies(past({Kind::Smelter, Kind::Depot, Kind::Farm}), 1000, -500, Owner::Miners, 105, 3);
     flies(past({}), 1500, 900, Owner::Guild, 125, 5);
-    // And close around the large station, where everybody sees them.
-    if (const auto port = std::ranges::find(posts, Kind::Port, &Post::kind); port != posts.end()) {
-        std::vector<Passed> corners;
-        for (int i = 0; i < 4; ++i) corners.push_back({port->at + 2300.0 * dvec3(std::cos(1.5708 * i), 0.16 * std::sin(1.5708 * i + 0.6), std::sin(1.5708 * i)), 1});
-        flies(corners, 10, 0, Owner::Watch, 95, 3);
+    // And where everybody passes: close around the large station, and before each lane that leads away. "Didn't notice many police/military faction ships" (Philipp, 2026-12-29).
+    const auto circles = [&](const dvec3& at, double radius, double tilt, double speed, uint32_t ships, Trade leads) {
+        Beat b = {.way = round_about(at, radius, tilt), .owner = Owner::Watch, .speed = speed, .ships = ships, .leads = leads};
+        b.ahead = 0.37 * static_cast<double>(beats.size()) * b.way.length();
+        beats.push_back(std::move(b));
+    };
+    for (const Post& p : posts) {
+        if (p.kind == Kind::Port) circles(p.at, 1900, 0.16, 62, 5, Trade::Frigate), circles(p.at, 2700, -0.3, 105, 4, Trade::Patrol);
+        if (p.kind == Kind::Gate) circles(p.at, 1300, 0.45, 52, 3, Trade::Frigate);
     }
     return beats;
 }

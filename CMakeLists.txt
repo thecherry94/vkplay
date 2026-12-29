@@ -366,7 +366,7 @@ if(Python3_Interpreter_FOUND)
     endforeach()
     # The shapes that shots, shields and rocks meet, measured from the same files.
     # In parts that run side by side; all of them together are every shape there is (the last one leaves out those of the others).
-    set(space_shapes_craft shuttle courier hauler freighter tanker digger liner cutter ferry yacht wren dipper plover siskin rook heron)
+    set(space_shapes_craft shuttle courier hauler freighter tanker digger liner cutter ferry yacht frigate wren dipper plover siskin rook heron)
     set(space_shapes_nest nest)
     set(space_shapes_rest fighter heavy light turret reactor dish mine shipyard)
     foreach(part craft nest rest)

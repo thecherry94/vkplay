@@ -35,6 +35,7 @@ struct Chatter {
     std::vector<uint32_t> met;          // ships that have said something already, in that order
     uint32_t last = 0;                  // which ship
     uint32_t asked = 0;                 // a craft that waits for an answer (life/talk.h)
+    double greeted = -1e9;              // when a patrol has last spoken to the player, seconds of Life
     double next_talk = 12;              // seconds of silence until somebody around a station says something
     bool inside = false, was_alive = false, reactor_hurt = false;
     size_t turrets = 0;

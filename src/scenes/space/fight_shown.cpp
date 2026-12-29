@@ -140,7 +140,8 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = kFleet[6] + 8, .meshes = {"liner"}},
             {.kind = Kind::Moves, .count = kFleet[7] + 40, .meshes = {"cutter"}},
             {.kind = Kind::Moves, .count = kFleet[8] + 12, .meshes = {"ferry"}},
-            {.kind = Kind::Moves, .count = kFleet[9] + 12, .meshes = {"yacht"}}};
+            {.kind = Kind::Moves, .count = kFleet[9] + 12, .meshes = {"yacht"}},
+            {.kind = Kind::Moves, .count = 24, .meshes = {"frigate"}}};
 }
 
 // Three berths. The nest is the largest place, with 366,000 triangles and twice 14,000 for its lights; the stations around Kestrel have 346,000 with 507,000 vertices; how much a structure takes differs from card to card (31 bytes for a triangle on an RTX 3080, 100 on the processor), so there is room for the most.

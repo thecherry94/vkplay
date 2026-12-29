@@ -67,6 +67,16 @@ double round_and_round(const Tube& t, double metres)
 
 }   // namespace
 
+Tube round_about(const dvec3& middle, double radius, double tilt)
+{
+    std::vector<dvec3> through;
+    for (int i = 0; i < 16; ++i) {
+        const double a = std::numbers::pi / 8 * i;
+        through.push_back(middle + radius * dvec3(std::cos(a), tilt * std::sin(a + 0.6), std::sin(a)));
+    }
+    return evenly(through);
+}
+
 // book-begin: highway
 Tube round_past(std::span<const Passed> posts, double beside, double high)
 {

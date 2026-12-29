@@ -14,6 +14,7 @@ const TradeNumbers kTradeNumbers[kTrades] = {
     {"shuttle", 16, 125, 14, 4, 22},   {"courier", 22, 165, 18, 12, 18}, {"hauler", 46, 85, 7, 60, 34},  {"freighter", 165, 52, 2.6f, 320, 60},
     {"tanker", 110, 58, 3.2f, 240, 50}, {"miner", 34, 90, 9, 45, 28},     {"liner", 140, 66, 3.5f, 30, 55}, {"patrol", 18, 150, 20, 0, 12},
     {"ferry", 62, 95, 8, 0, 36}, {"yacht", 28, 135, 13, 0, 40},
+    {"frigate", 118, 70, 4, 0, 60},
 };
 
 namespace {
@@ -26,7 +27,7 @@ constexpr double kAnotherCosts = 6;            // and tonnes of parts
 
 constexpr const char* kNames[] = {"Halcyon", "Marrow", "Sundown", "Old Bess", "Perdita", "Low Tide", "Ansel", "Carrow", "Dunlin", "East Wind", "Fallow", "Garnet", "Hollis", "Ironbark", "Juniper", "Kittiwake", "Lantern", "Merrow", "Northway", "Ostler",
                                   "Penrose", "Quill", "Redshank", "Saltmarsh", "Tamar", "Umber", "Vesper", "Whitby", "Yarrow", "Zephyr", "Bramble", "Cordelia", "Dovetail", "Ember", "Foxglove", "Greyling", "Harrow", "Inverness", "Jackdaw", "Kelso"};
-constexpr const char* kWings[] = {"Aster", "Bastion", "Halden", "Pell", "Corvid", "Dorn"};
+constexpr const char* kWings[] = {"Aster", "Bastion", "Halden", "Pell", "Corvid", "Dorn", "Garrison", "Picket"};
 
 double fly_seconds(const TradeNumbers& n, double metres)
 {
@@ -395,7 +396,7 @@ void joins(Life& life, int beat, uint32_t slot, double when)
     const Beat& b = life.beats[static_cast<size_t>(beat)];
     const auto watch = std::ranges::find(life.posts, Post::Kind::Watch, &Post::kind);
     Craft c;
-    c.id = life.next_id++, c.trade = Trade::Patrol, c.owner = b.owner, c.order = Craft::Order::Rounds;
+    c.id = life.next_id++, c.trade = slot == 0 ? b.leads : Trade::Patrol, c.owner = b.owner, c.order = Craft::Order::Rounds;
     // They have the name of their group, and a number.
     c.name = std::format("{} {}-{}", kWings[static_cast<size_t>(beat) % std::size(kWings)], beat + 1, slot + 1);
     c.from = c.to = c.then_to = watch == life.posts.end() ? 0 : static_cast<uint32_t>(watch - life.posts.begin());
@@ -620,8 +621,9 @@ Flown craft_at(const Life& life, const Craft& c, double seconds)
         dvec3 right, up;
         tube_sides(b.way, along, right, up);
         const dvec3 ahead = tube_ahead(b.way, along), turns = tube_ahead(b.way, along + 260) - tube_ahead(b.way, along - 260), leans = glm::normalize(up + 2.2 * glm::dot(turns, right) * right);
-        const double back = 34 * row + 7000 * std::exp(-std::max(0.0, seconds - c.joined) / 9);
-        const dvec3 at = tube_at(b.way, along) + right * (side * 40 * row + 1.6 * std::sin(0.31 * seconds + id)) + up * (3 * row + 1.3 * std::sin(0.43 * seconds + 2 * id)) - ahead * back;
+        const double wide = b.leads == Trade::Frigate ? 82 : 40;
+        const double back = 0.8 * wide * row + 7000 * std::exp(-std::max(0.0, seconds - c.joined) / 9);
+        const dvec3 at = tube_at(b.way, along) + right * (side * wide * row + 1.6 * std::sin(0.31 * seconds + id)) + up * (3 * row + 1.3 * std::sin(0.43 * seconds + 2 * id)) - ahead * back;
         return {.at = at, .speed = ahead * b.speed, .facing = glm::quatLookAt(ahead, leans), .work = 0.45f};
     }
     const bool flies = c.order != Craft::Order::Waits && !c.course.over.empty() && c.leaves < c.arrives;

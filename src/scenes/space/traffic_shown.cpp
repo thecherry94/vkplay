@@ -36,6 +36,7 @@ const Look3 kLooks[kTrades] = {
     {"cutter", {{{-1.9f, -0.1f, 8.4f}, {1.9f, -0.1f, 8.4f}}}, 2, 0.8f, {0.3f, 0.6f, 2.0f}},
     {"ferry", {{{-6.2f, -1.6f, 28.4f}, {6.2f, -1.6f, 28.4f}}}, 2, 1.7f, {0.6f, 0.85f, 1.4f}},
     {"yacht", {{{-1.0f, -0.1f, 12.4f}, {1.0f, -0.1f, 12.4f}}}, 2, 0.8f, {1.1f, 0.6f, 1.6f}},
+    {"frigate", {{{-8.2f, 0, 54.6f}, {8.2f, 0, 54.6f}, {0, 1.6f, 53.4f}}}, 3, 3.0f, {0.3f, 0.6f, 2.0f}},
 };
 
 struct StationLamp {
@@ -132,6 +133,16 @@ void FightShown::traffic_show(Stage& stage, const FightView& v, std::vector<Free
                 effect_show(fx, {.look = Look::Dot, .place = vec3(is * glm::vec4(wide, 0, 0, 1)), .light = {0.1f, 1.8f, 0.4f}, .size = big});
             }
             if (std::fmod(now * 0.8 + c.id * 0.37, 1.0) < 0.07) effect_show(fx, {.look = Look::Dot, .place = vec3(is * glm::vec4(0, 0.16f * half + 1.5f, 0.3f * half, 1)), .light = vec3(9), .size = std::max(1.0f, 0.0012f * far_off)});
+            // The Watch: two blue flashes, one after the other, on both sides in turns. That is seen before anything of the ship.
+            if (c.owner == Owner::Watch) {
+                const double beat = std::fmod(now * 1.1 + 0.13 * c.id, 1.0), flash = std::fmod(beat * 8, 1.0);
+                if (std::fmod(beat, 0.5) < 0.25 && flash < 0.55) {
+                    const float side = beat < 0.5 ? -1.0f : 1.0f, large = c.trade == Trade::Frigate ? 2.2f : 1;
+                    const vec3 lamp = vec3(is * glm::vec4(side * 0.09f * half, 0.14f * half + 0.6f, 0, 1));
+                    effect_show(fx, {.look = Look::Dot, .place = lamp, .light = vec3(0.4f, 1.6f, 13), .size = large * std::max(1.6f, 0.0022f * far_off)});
+                    if (away < 900) lamps.push_back({away, lamp, {.place = lamp + vec3(facing * vec3(0, 2, 0)), .radius = 0.4f, .light = large * vec3(200, 700, 3200)}});
+                }
+            }
             if (away < 1800 && work > 0) {
                 const vec3 behind = vec3(is * glm::vec4(0, look.at[0].y, look.at[0].z + 2 * look.wide, 1));
                 lamps.push_back({away, behind, {.place = behind, .radius = look.wide, .light = 130.0f * look.wide * look.wide * work * look.light}});

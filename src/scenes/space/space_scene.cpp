@@ -239,9 +239,9 @@ void SpaceScene::begin()
             const Track t = track_of(journey_.system, 0, false);
             ship.place = t.begin - t.ahead * 520.0 + dvec3(150, 90, 0), to = t.begin + t.ahead * 900.0;
         } else if (visit_ == 31 && !life.beats.empty()) {
-            const auto one = std::ranges::find_if(life.craft, [&](const Craft& c) { return c.beat == static_cast<int>(life.beats.size()) - 1 && c.slot == 0; });
+            const auto one = std::ranges::find(life.craft, Trade::Frigate, &Craft::trade);
             const Flown f = craft_at(life, *one, life.now);
-            ship.place = middle + f.at - f.speed * 1.2 + dvec3(30, 22, 0), to = middle + f.at + f.speed, ship.speed = f.speed, ship.throttle = 0.6f;
+            ship.place = middle + f.at + f.facing * dvec3(150, 55, 210), to = middle + f.at + f.facing * dvec3(-20, 0, -40), ship.speed = f.speed;
         } else if (visit_ == 32) {
             const Track t = track_of(journey_.system, 0, false);
             ship.place = t.begin + t.ahead * (0.4 * t.length) + dvec3(500, 300, 0), journey_.node = lane_from_node(t, ship.place + t.ahead * 3000.0);
@@ -591,6 +591,12 @@ void SpaceScene::neighbours(HudFacts& f) const
         }
         if (p.kind != Post::Kind::Port || on) f.neighbours.push_back(std::move(n));      // the large one is a goal, and marked as that
     }
+    if (!on)
+        for (const Craft& c : t.life->craft) {
+            if (c.beat < 0 || c.slot != 0) continue;
+            const dvec3 at = middle + craft_at(*t.life, c, (static_cast<double>(fight_.world.step) - 2 + waits_ / kStep) * kStep).at;
+            if (const double metres = glm::distance(at, me->place); metres < 5000) f.neighbours.push_back({.name = kOwnerNames[static_cast<size_t>(c.owner)], .place = local(at), .metres = metres, .patrol = true});
+        }
     if (h.there() && !on && journey_.drive.state == Drive::State::Off) {
         TubeNear near[2] = {tube_near(h.tubes[0], me->place - middle), tube_near(h.tubes[1], me->place - middle)};
         const size_t which = near[0].away < near[1].away ? 0 : 1;

@@ -323,7 +323,7 @@ void formations_and_gates()
         }
     }
     std::printf("groups: between %.0f and %.0f m from each other; %d flew into a lane and %d out of one in 400 s\n", closest, widest, entered, left);
-    CHECK(closest > 25 && widest < 260 && entered > 5 && left > 5, "they keep together, and lanes are used");
+    CHECK(closest > 25 && widest < 360 && entered > 5 && left > 5, "they keep together, and lanes are used");
     // One of them is lost, and after a while there is another one.
     const auto one = std::ranges::find_if(life.craft, [](const Craft& c) { return c.beat == 1 && c.slot == 2; });
     craft_lost(life, one->id);
