@@ -12,6 +12,8 @@ add_library(vkplay_game STATIC
     fight.cpp
     journey.cpp
     life/life.cpp
+    life/posts.cpp
+    life/traffic.cpp
     nest.cpp
     pilots/gunner.cpp
     pilots/pilot.cpp

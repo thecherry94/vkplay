@@ -1,5 +1,6 @@
 // The space around a large station, by itself: wares go round, nobody flies through a station, nobody jumps, and what is shot is missing.
 #include "check.h"
+#include "game/journey.h"
 #include "game/life/life.h"
 #include "game/sim/world.h"
 
@@ -10,41 +11,13 @@
 
 namespace {
 
-Goods goods(std::initializer_list<std::pair<Ware, double>> some)
-{
-    Goods g = {};
-    for (const auto& [w, t] : some) g[static_cast<size_t>(w)] = t;
-    return g;
-}
-
-// Not the real place, but one like it.
+System g_system;
 std::vector<Post> some_posts()
 {
-    std::vector<Post> posts;
-    const auto post = [&](Post::Kind kind, const char* name, glm::dvec3 at, double away, int docks, Goods makes, Goods most) {
-        for (double& t : makes) t *= 7;
-        for (double& t : most) t *= 2.5;
-        Post p = {.kind = kind, .name = name, .at = at, .keeps_away = away, .most = most, .makes = makes};
-        for (int i = 0; i < docks; ++i) {
-            const double a = 6.2831853 * i / docks;
-            const glm::dvec3 out = glm::normalize(glm::dvec3(std::cos(a), 0.2 * (i % 3 - 1), std::sin(a)));
-            p.docks.push_back({at + out * (away > 0 ? away * 0.75 : 900.0), out, i % 2 ? 60.0f : 200.0f});
-        }
-        posts.push_back(p);
-    };
-    using enum Ware;
-    using Kind = Post::Kind;
-    post(Kind::Port, "Kestrel", {0, 0, 0}, 1000, 26, goods({{Plates, -240}, {Fuel, -160}, {Food, -110}, {Parts, 170}}), goods({{Plates, 400}, {Fuel, 700}, {Food, 500}, {Parts, 300}}));
-    post(Kind::Habitat, "Wren", {7000, 900, 5200}, 420, 14, goods({{Food, -150}, {Parts, -24}}), goods({{Food, 700}, {Parts, 120}}));
-    post(Kind::Smelter, "Dipper", {-8200, 1500, 9000}, 380, 14, goods({{Ore, -560}, {Fuel, -40}, {Plates, 330}}), goods({{Ore, 600}, {Fuel, 150}, {Plates, 500}}));
-    post(Kind::Farm, "Plover", {3000, 4200, -9000}, 380, 12, goods({{Ice, -120}, {Parts, -10}, {Food, 330}}), goods({{Ice, 500}, {Parts, 60}, {Food, 900}}));
-    post(Kind::Depot, "Siskin", {-9500, -2500, -6000}, 360, 12, goods({{Ice, -260}, {Parts, -8}, {Fuel, 240}}), goods({{Ice, 900}, {Parts, 60}, {Fuel, 900}}));
-    post(Kind::Watch, "Rook", {-2500, 2600, 5000}, 260, 12, goods({{Fuel, -40}, {Food, -10}, {Parts, -6}}), goods({{Fuel, 150}, {Food, 60}, {Parts, 40}}));
-    post(Kind::Gate, "Pellworm", {15000, 0, -3000}, 0, 24, goods({{Ore, 420}, {Food, -60}, {Parts, -40}}), goods({{Ore, 1500}, {Food, 400}, {Parts, 200}}));
-    post(Kind::Field, "the rocks", {-3000, -1500, 12000}, 0, 24, {}, {});
-    return posts;
+    static const RockGrid things = place_things(g_system, 0, 1);
+    std::vector<Dock> digs = things.lives->posts.back().docks;
+    return posts_around(g_system, 0, digs);
 }
-constexpr Fleet kFleet = {46, 18, 34, 14, 10, 26, 6, 20};
 
 void goes_round()
 {
@@ -87,6 +60,9 @@ void nobody_jumps()
     Life life = life_begin(some_posts(), kFleet, 11);
     std::map<uint32_t, Flown> before;
     double far = 0, turns = 0, large = 0, closest = 1e9;
+    std::vector<Station> stations = {station_at(g_system.places[0].place, kStationLooks)};
+    for (const SmallStation& p : g_system.posts) stations.push_back(station_at(p.place, p.looks, p.shape, p.file));
+    double deepest = 1e9;
     int through = 0, close = 0, looks = 0;
     constexpr double kLook = 1.0 / 30;
     for (double t = 0; t < 1500; t += kLook) {
@@ -102,7 +78,7 @@ void nobody_jumps()
             }
             before[c.id] = f;
             if (!f.docked)
-                for (const Post& p : life.posts) if (p.keeps_away > 0) through += glm::distance(f.at, p.at) < 0.66 * p.keeps_away;
+                for (const Station& s : stations) if (const double room = station_distance(s, g_system.places[0].place + f.at); room < 6) ++through, deepest = std::min(deepest, room);
             there.push_back(f.at);
         }
         if (static_cast<int>(t / kLook) % 90) continue;
@@ -111,7 +87,7 @@ void nobody_jumps()
     }
     std::printf("nobody is faster than %.2f times his highest speed, no small one turns faster than %.0f degrees a second, no large one than %.0f; two are closer than 25 m in %.4f %% of all pairs\n", far, turns, large, 100.0 * close / looks);
     CHECK(far < 1.02 && turns < 200 && large < 45, "nobody jumps");
-    CHECK(through == 0, "%d times somebody was in a station", through);
+    CHECK(through == 0, "%d times somebody was in a station, %.0f m deep", through, deepest);
     CHECK(100.0 * close / looks < 0.02, "they keep apart");
 }
 
@@ -150,10 +126,51 @@ void what_is_shot()
 
 }   // namespace
 
+// In the game: those near the player are ships, they are where the list says, and one that is shot is missing there.
+void among_them()
+{
+    Tuning tuning;
+    CHECK(tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", tuning).empty() && hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", tuning.hulls).empty(), "numbers and shapes");
+    Journey j = journey_begin(3, g_system, tuning, false, 0);
+    j.caught = 0;
+    journey_at(j, 0, place_things(g_system, 0, 3));
+    CHECK(j.traffic.life && j.fight.grid.others.size() == g_system.posts.size(), "somebody lives here");
+    Ship& me = *world_find(j.fight.world, j.fight.player);
+    me.place = g_system.places[0].place + j.traffic.life->posts[0].docks[3].at + glm::dvec3(0, 300, 0), me.speed = {};
+    std::vector<Event> events;
+    size_t most = 0;
+    int hurt = 0;
+    const auto start = std::chrono::steady_clock::now();
+    for (int step = 0; step < 120 * 60; ++step) {
+        events.clear();
+        (void)journey_step(j, {}, false, events);
+        most = std::max(most, j.traffic.near.size());
+        for (const Event& e : events) hurt += e.what == Event::What::HitHull || e.what == Event::What::HitRock;
+        CHECK(world_find(j.fight.world, j.fight.player) != nullptr, "nobody runs into somebody who stands still");
+    }
+    const double took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    std::printf("beside the port: up to %zu craft are near; %d knocks in a minute; a step takes %.3f ms\n", most, hurt, took / (120 * 60));
+    CHECK(most > 12 && took / 7200 < 0.6, "there is something going on, and it can be calculated");
+    // One of them is shot.
+    const auto [craft, ship] = *j.traffic.near.begin();
+    const size_t many = j.traffic.life->craft.size();
+    world_find(j.fight.world, ship)->hull = 0;
+    events.clear();
+    (void)journey_step(j, {}, false, events), (void)journey_step(j, {}, false, events);
+    CHECK(!craft_find(*j.traffic.life, craft) && j.traffic.life->craft.size() == many - 1 && std::ranges::any_of(events, [&](const Event& e) { return e.what == Event::What::ShipGone && e.ship == ship; }), "it is missing");
+    // Away, and back: it has gone on.
+    const double before = j.traffic.life->now;
+    journey_at(j, {}, {});
+    for (int i = 0; i < 1200; ++i) (void)journey_step(j, {}, false, events);
+    CHECK(j.traffic.near.empty() && std::ranges::none_of(j.fight.world.ships, [](const Ship& s) { return on_rails(s.kind); }) && j.traffic.life->now > before + 9, "it goes on without him");
+}
+
 int main()
 {
+    if (const std::string problem = system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     goes_round();
     nobody_jumps();
     what_is_shot();
+    among_them();
     return all_checked("life");
 }

@@ -66,7 +66,7 @@ void world_step(World& world, const RockGrid& rocks, const Tuning& tuning, std::
         before.push_back({ship.place, ship.facing});
         const ShipNumbers& n = tuning.ships[static_cast<size_t>(ship.kind)];
         if (flies(ship.kind)) flight_step(ship, inputs.back(), n);
-        else nose_step(ship, inputs.back(), n);
+        else if (!on_rails(ship.kind)) nose_step(ship, inputs.back(), n);
     }
     touch_step(world, before, rocks, tuning, events);
     weapons_step(world, before, inputs, rocks, tuning, events);

@@ -52,7 +52,7 @@ std::string hull_load(const std::filesystem::path& file, HullShape& out)
 std::string hulls_load(const std::filesystem::path& folder, Hulls& out)
 {
     Hulls all;
-    constexpr const char* kFiles[] = {"fighter.hull", "heavy.hull", "light.hull", "turret.hull", "reactor.hull", "dish.hull"};      // by ShipKind
+    constexpr const char* kFiles[] = {"fighter.hull", "heavy.hull", "light.hull", "turret.hull", "reactor.hull", "dish.hull", "shuttle.hull", "courier.hull", "hauler.hull", "freighter.hull", "tanker.hull", "digger.hull", "liner.hull", "cutter.hull"};      // by ShipKind
     for (size_t i = 0; i < all.of.size(); ++i) {
         auto shape = std::make_shared<HullShape>();
         if (const std::string wrong = hull_load(folder / kFiles[i], *shape); !wrong.empty()) return std::string(kFiles[i]) + ": " + wrong;

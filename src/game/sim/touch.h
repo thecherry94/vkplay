@@ -9,8 +9,11 @@
 #include "game/sim/world.h"
 
 #include <array>
+#include <memory>
 #include <optional>
 
+
+struct Life;
 
 struct Rock {
     glm::dvec3 place = {};
@@ -27,6 +30,8 @@ struct RockGrid {
 
     std::vector<Rock> rocks;
     std::optional<Station> station;       // no rock is close to it
+    std::vector<Station> others;          // smaller ones around it, which rest
+    std::shared_ptr<const Life> lives;    // who lives and works around it, as it is when somebody comes for the first time (life/life.h)
 
     // The numbers of all rocks that a ball of this radius touches on its way, in rising order. `out` is emptied first.
     void rocks_beside(glm::dvec3 from, glm::dvec3 to, float radius, std::vector<uint32_t>& out) const;
@@ -40,7 +45,8 @@ private:
 
 // How far a ball of this radius gets in that direction (of length 1) before it touches a rock: `length` if it touches none.
 // `which`: the number of that rock, or kTheStation.
-constexpr uint32_t kTheStation = UINT32_MAX;
+constexpr uint32_t kTheStation = UINT32_MAX;      // and kTheStation - 1 - i: others[i]
+constexpr bool is_station(uint32_t which) { return which > UINT32_MAX - 1000; }
 float ray_to_rock(const RockGrid& rocks, const glm::dvec3& from, const glm::dvec3& direction, float length, float radius = 0, uint32_t* which = nullptr);
 
 // Where its surface looks to there, for whoever has touched it.

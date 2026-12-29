@@ -18,8 +18,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from wrecks import read
 
 SHIPS = {"fighter": ("fighter/fighter.gltf", 0.4, None), "light": ("skua/skua.gltf", 0.4, None), "heavy": ("marabou/marabou.gltf", 0.8, None),     # by the kind that tuning.txt knows: whose shape, metres of a cell, which mesh of the file if it is not the first
-         "turret": ("nest.gltf", 0.4, "turret"), "reactor": ("nest.gltf", 1.2, "reactor"), "dish": ("nest.gltf", 1.2, "dish")}
-PLACES = {"mine": ("mine.gltf", 8.0, 0.0), "shipyard": ("shipyard.gltf", 5.0, 1.0), "nest": ("nest.gltf", 10.0, 0.9)}                       # by `file=` in system.txt: metres of a cell, and by how many metres it is thicker than what one sees, or a ship would slip through a thin beam between two cells. Lattices count as solid: no ship fits between their beams. No balls: nobody asks what a place touches
+         "turret": ("nest.gltf", 0.4, "turret"), "reactor": ("nest.gltf", 1.2, "reactor"), "dish": ("nest.gltf", 1.2, "dish"),
+         "shuttle": ("station/station.gltf", 0.6, "boat"), "hauler": ("craft.gltf", 1.0, "hauler_craft"), "freighter": ("craft.gltf", 2.0, "freighter_craft"), "tanker": ("craft.gltf", 1.6, "tanker"), "digger": ("craft.gltf", 0.8, "digger"),
+         "liner": ("craft.gltf", 1.6, "liner"), "courier": ("craft.gltf", 0.6, "courier"), "cutter": ("craft.gltf", 0.4, "cutter")}
+PLACES = {"mine": ("mine.gltf", 8.0, 0.0), "shipyard": ("shipyard.gltf", 5.0, 1.0), "nest": ("nest.gltf", 10.0, 0.9),
+          **{name: ("outposts.gltf", 5.0, 1.0, name) for name in ("wren", "dipper", "plover", "siskin", "rook", "heron")}}                       # by `file=` in system.txt: metres of a cell, and by how many metres it is thicker than what one sees, or a ship would slip through a thin beam between two cells. Lattices count as solid: no ship fits between their beams. No balls: nobody asks what a place touches
 FINER, AROUND, MOST_BALLS = 3, 12, 32                       # small cells in a large one while we measure; large cells around the ship: beyond them distances are only guessed, and shield and `width` together are 3.7 m; balls
 
 
@@ -158,7 +161,7 @@ def one(job):
 if __name__ == "__main__":
     assets, wrong = sys.argv[1], 0
     models, game = os.path.join(assets, "models", "space"), os.path.join(assets, "game")
-    jobs = {os.path.join(game, "places", f"{file}.hull"): (os.path.join(models, model), cell, False, thicker) for file, (model, cell, thicker) in PLACES.items()}
+    jobs = {os.path.join(game, "places", f"{file}.hull"): (os.path.join(models, model), cell, False, thicker, *mesh) for file, (model, cell, thicker, *mesh) in PLACES.items()}
     jobs.update({os.path.join(game, "hulls", f"{kind}.hull"): (os.path.join(models, path), cell, True, 0.0, mesh) for kind, (path, cell, mesh) in SHIPS.items()})
     only = [w[5:] for w in sys.argv if w.startswith("only=")]            # only=shipyard: this one alone, the others take a minute
     jobs = {path: job for path, job in jobs.items() if not only or os.path.basename(path)[:-5] in only}

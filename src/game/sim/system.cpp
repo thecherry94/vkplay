@@ -61,6 +61,30 @@ std::string line_read(std::string_view line, System& s)
         s.lanes.push_back({ends[0], ends[1]});
         return {};
     }
+    if (kind == "post") {
+        SmallStation p;
+        p.name = word(line);
+        if (!plain(p.name) || std::ranges::find(s.posts, p.name, &SmallStation::name) != s.posts.end() || std::ranges::find(s.places, p.name, &Place::name) != s.places.end()) return "a post needs a name of its own";
+        bool has_near = false, has_at = false;
+        for (std::string_view one = word(line); !one.empty(); one = word(line)) {
+            const size_t is = one.find('=');
+            const std::string_view what = one.substr(0, is), value = is == std::string_view::npos ? std::string_view() : one.substr(is + 1);
+            bool good = false;
+            if (what == "near") {
+                const auto found = std::ranges::find(s.places, value, &Place::name);
+                good = has_near = found != s.places.end(), p.near = good ? static_cast<size_t>(found - s.places.begin()) : 0;
+            } else if (what == "at") good = has_at = three(value, 100, p.place);
+            else if (what == "file") good = plain(value), p.file = value;
+            else if (what == "kind") good = value == "habitat" || value == "smelter" || value == "farm" || value == "depot" || value == "store" || value == "watch", p.kind = value;
+            else if (what == "looks") good = three(value, 1, p.looks) && glm::length(p.looks) > 0.1 && std::abs(p.looks.y) < 0.9;
+            if (!good) return std::format("'{}' cannot be", one);
+        }
+        if (!has_near || !has_at || p.file.empty() || p.kind.empty()) return "a post needs near=, at=, file= and kind=";
+        if (s.posts.size() >= kMost) return "too many of them";
+        p.place = s.places[p.near].place + 1000.0 * p.place, p.looks = glm::normalize(p.looks);
+        s.posts.push_back(std::move(p));
+        return {};
+    }
     const bool sun = kind == "sun", place = kind == "place";
     if (!sun && !place && kind != "planet" && kind != "moon") return std::format("what is '{}'?", kind);
     if (sun != s.bodies.empty()) return "the sun comes first, and there is one";
@@ -151,6 +175,28 @@ std::string system_load(const std::filesystem::path& file, System& out)
         if (!read_file(file.parent_path() / "places" / (place.file + ".den"), bytes)) return std::format("{}.den cannot be read", place.file);
         if (const std::string wrong = den_read({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, *den); !wrong.empty()) return std::format("{}.den: {}", place.file, wrong);
         place.den = std::move(den);
+    }
+    for (SmallStation& post : read.posts) {
+        const std::filesystem::path folder = file.parent_path() / "places";
+        auto shape = std::make_shared<HullShape>();
+        if (const std::string wrong = hull_load(folder / (post.file + ".hull"), *shape); !wrong.empty()) return std::format("{}.hull: {}", post.file, wrong);
+        post.shape = std::move(shape);
+        if (!read_file(folder / (post.file + ".docks"), bytes)) return std::format("{}.docks cannot be read", post.file);
+        std::string_view text(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+        for (int n = 1; !text.empty(); ++n) {
+            const size_t end = std::min(text.find('\n'), text.size());
+            std::string_view line = text.substr(0, end);
+            text.remove_prefix(std::min(end + 1, text.size()));
+            line = line.substr(0, line.find('#'));
+            if (word(line).empty()) continue;
+            double v[7];
+            bool good = true;
+            for (double& x : v) good = good && number(word(line), -5000, 5000, x);
+            const glm::dvec3 out(v[3], v[4], v[5]);
+            if (!good || !(glm::length(out) > 0.1) || !(v[6] > 0) || post.docks.size() >= kMost) return std::format("{}.docks, line {}: a dock is x y z, a way out, and how long a ship may be", post.file, n);
+            post.docks.push_back({glm::dvec3(v[0], v[1], v[2]), glm::normalize(out), static_cast<float>(v[6])});
+        }
+        if (post.docks.empty()) return std::format("{}.docks names none", post.file);
     }
     out = std::move(read);
     return {};

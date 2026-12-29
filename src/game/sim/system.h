@@ -35,6 +35,18 @@ struct Place {
     std::shared_ptr<const HullShape> shape = nullptr;     // what is solid of it, if there is <file>.hull; system_load reads it
     std::shared_ptr<const Den> den = nullptr;             // and <file>.den, if it is the raiders'
 };
+struct Dock {
+    glm::dvec3 at = {}, out = {0, 0, 1};       // where a craft stands, and which way is out, of length 1
+    float room = 200;                          // metres: the longest craft that fits
+};
+// A smaller station near a place. It comes and goes together with that; who works there is life/life.h.
+struct SmallStation {
+    std::string name, file, kind;       // kind: habitat, smelter, farm, depot, store, watch
+    size_t near = 0;                    // which place
+    glm::dvec3 place = {}, looks = {0, 0, 1};
+    std::shared_ptr<const HullShape> shape = nullptr;
+    std::vector<Dock> docks = {};       // of <file>.docks, in its own space
+};
 struct Lane {                           // a fast one, between two places: sim/lane.h
     size_t a = 0, b = 0;
 };
@@ -42,6 +54,7 @@ struct System {
     std::vector<Body> bodies;           // the first is the sun
     std::vector<Place> places;          // the first is where one begins
     std::vector<Lane> lanes;
+    std::vector<SmallStation> posts;
 };
 constexpr double kLowestPlace = 1e6;    // metres above a ground
 
@@ -51,6 +64,7 @@ constexpr double kLowestPlace = 1e6;    // metres above a ground
 //     place  Kestrel of=Aster at=8000,2000,-9000 file=kestrel looks=0.8,0.1,0.5
 //     place  Shrike  of=Halden at=1,2,3 file=nest raiders=1
 //     lane   Kestrel Mine
+//     post   Wren    near=Kestrel at=10.5,2.6,0.5 file=wren kind=habitat looks=1,0,0
 // in kilometres, `at` counted from the middle of whatever it belongs to, and comments behind a #. Returns what is wrong and in which line, or nothing; `out` changes only if all is well.
 std::string system_read(std::string_view text, System& out);
 // The same from a file, and with the shapes in the folder `places` beside it.

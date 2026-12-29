@@ -180,7 +180,7 @@ const Ship* nearest_enemy(const World& world, const Ship& me, bool leads)       
     const Ship* nearest = nullptr;
     double least = 1e300;
     for (const Ship& other : world.ships) {
-        if (other.side == me.side) continue;
+        if (other.side == me.side || other.side == kNobodys) continue;
         // Whoever is in front counts as closer. What cannot fly has time, and nobody goes far for it.
         const glm::dvec3 off = other.place - me.place;
         const double distance = glm::length(off), cost = distance * (1.5 - 0.5 * glm::dot(off / std::max(distance, 1.0), nose_of(me))) * (flies(other.kind) ? 1 : other.kind == ShipKind::Dish && leads ? 0.7 : 2.5);

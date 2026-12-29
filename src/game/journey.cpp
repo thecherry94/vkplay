@@ -43,8 +43,35 @@ RockGrid place_things(const System& system, size_t place, uint64_t seed)
         std::vector<Rock> rocks = rocks_scatter(seed);
         for (Rock& rock : rocks) rock.place += middle;
         free_the_lanes(system, place, rocks);
+        // The smaller stations, room around them and between them, and rocks at which somebody digs.
+        std::vector<Post> posts = posts_around(system, place, {});
+        std::erase_if(rocks, [&](const Rock& r) {
+            const glm::dvec3 at = r.place - p.place;
+            const auto size = static_cast<double>(r.size);
+            for (size_t a = 0; a < posts.size(); ++a) {
+                if (a > 0 && glm::distance(posts[a].at, at) < 950 + size) return true;
+                for (size_t b = a + 1; b < posts.size(); ++b) {
+                    const glm::dvec3 way = posts[b].at - posts[a].at, off = at - posts[a].at;
+                    const double t = std::clamp(glm::dot(off, way) / glm::dot(way, way), 0.0, 1.0);
+                    if (glm::distance(off, way * t) < 270 + size) return true;
+                }
+            }
+            return false;
+        });
+        std::vector<Dock> digs;
+        uint64_t luck = seed * 131 + 9;
+        for (const Rock& r : rocks) {
+            const glm::dvec3 at = r.place - p.place;
+            if (r.size < 45 || r.size > 140 || digs.size() >= 34 || glm::distance(at, glm::dvec3(-3500, 0, -8000)) > 5500) continue;
+            glm::dvec3 out = chance_ball(luck);
+            out = glm::normalize(glm::dvec3(out.x, 0.3 * out.y, out.z) + glm::dvec3(1e-6, 0, 0));
+            digs.push_back({at + out * (static_cast<double>(r.size) + 21), out, 40});
+        }
+        auto life = std::make_shared<Life>(life_begin(posts_around(system, place, std::move(digs)), kFleet, seed));
         RockGrid grid(std::move(rocks));
         grid.station = station_at(p.place, kStationLooks);
+        grid.lives = std::move(life);
+        for (const SmallStation& post : system.posts) if (post.near == place) grid.others.push_back(station_at(post.place, post.looks, post.shape, post.file));
         return grid;
     }
     if (p.file == "rubble") {
@@ -140,6 +167,7 @@ void journey_at(Journey& j, std::optional<size_t> place, RockGrid things)
     j.here = place;
     if (place && j.system.places[*place].held && !j.system.places[*place].raiders) j.last_station = *place;
     j.fight.grid = std::move(things);
+    if (place && j.fight.grid.lives && !j.traffic.life) j.traffic.life = *j.fight.grid.lives, j.traffic.place = *place;       // the first time; afterwards it has gone on without the player
 }
 
 std::optional<size_t> journey_wants(const Journey& j)
@@ -191,8 +219,10 @@ void goes_along(Journey& j, Ship& me, const glm::dvec3& moved)        // moved: 
 }
 
 // book-begin: ride
-void ride_goes_on(Journey& j, Ship& me, const ShipInput& input, bool pressed, std::vector<Event>& events)
+void ride_goes_on(Journey& j, const ShipInput& input, bool pressed, std::vector<Event>& events)
 {
+    traffic_rests(j);
+    Ship& me = *world_find(j.fight.world, j.fight.player);
     const glm::dvec3 before = me.place;
     const bool on = ride_step(j.ride, me, input);
     goes_along(j, me, me.place - before);
@@ -219,9 +249,9 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     World& world = j.fight.world;
     Ship* me = world_find(world, j.fight.player);
     j.said = AmbushSays::Nothing;
-    if (!me) return fight_step(j.fight, player, events), DriveSays::Nothing;
+    if (!me) return traffic_step(j), fight_step(j.fight, player, events), DriveSays::Nothing;
     const ShipInput input = input_cleaned(player);
-    if (j.ride.track) return ride_goes_on(j, *me, input, pressed, events), DriveSays::Nothing;
+    if (j.ride.track) return ride_goes_on(j, input, pressed, events), DriveSays::Nothing;
     DriveSays says = pressed ? drive_pressed(j.drive, *me, j.system) : DriveSays::Nothing;
     bool flies = false;
     if (j.drive.state != Drive::State::Off)
@@ -245,12 +275,15 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     }
 
     if (flies) {
-            goes_along(j, *me, me->speed * kStep);
+        traffic_rests(j), me = world_find(world, j.fight.player);
+        goes_along(j, *me, me->speed * kStep);
         if (j.said == AmbushSays::Nothing) j.said = ambush_in_flight(j, events);
         return says;
     }
 
     const size_t so_far = events.size();
+    traffic_step(j);
+    me = world_find(world, j.fight.player);             // the list of ships may have moved
     const glm::dvec3 before = me->place;
     fight_step(j.fight, tumble_step(j.ambush.tumble, *me, input), events);
     if (j.said == AmbushSays::Nothing) j.said = ambush_in_fight(j, events);
@@ -260,6 +293,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
         if (events[i].ship == j.fight.player && (events[i].what == Event::What::HitShield || events[i].what == Event::What::HitHull)) drive_hit(j.drive);
     me = world_find(world, j.fight.player);
     for (Ship& ship : world.ships) {
+        if (on_rails(ship.kind)) continue;
         keeps_off_the_ground(ship, j.system);
         const bool beside = std::ranges::any_of(j.system.places, [&](const Place& p) { return p.held && !p.raiders && glm::distance(p.place, ship.place) < kRepairsWithin; });
         if (ship.side != kOurs || !beside || ship.unhurt < 5) continue;

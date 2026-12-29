@@ -108,6 +108,143 @@ dish.gun 0
 dish.missiles 0
 dish.flares 0
 
+# Those who fly past and have their own business. How fast they are stands in src/game/life/life.cpp; here is what they stand up to.
+shuttle.length 16
+shuttle.speed 0
+shuttle.boost 0
+shuttle.full_after 1
+shuttle.sideways 0
+shuttle.grip 1
+shuttle.turning 1
+shuttle.rolling 1
+shuttle.mass 1000
+shuttle.shield 20
+shuttle.hull 40
+shuttle.shield_back 0.02
+shuttle.laser 0
+shuttle.gun 0
+shuttle.missiles 0
+shuttle.flares 0
+
+courier.length 22
+courier.speed 0
+courier.boost 0
+courier.full_after 1
+courier.sideways 0
+courier.grip 1
+courier.turning 1
+courier.rolling 1
+courier.mass 1000
+courier.shield 40
+courier.hull 45
+courier.shield_back 0.02
+courier.laser 0
+courier.gun 0
+courier.missiles 0
+courier.flares 0
+
+hauler.length 46
+hauler.speed 0
+hauler.boost 0
+hauler.full_after 1
+hauler.sideways 0
+hauler.grip 1
+hauler.turning 1
+hauler.rolling 1
+hauler.mass 1000
+hauler.shield 60
+hauler.hull 130
+hauler.shield_back 0.02
+hauler.laser 0
+hauler.gun 0
+hauler.missiles 0
+hauler.flares 0
+
+freighter.length 165
+freighter.speed 0
+freighter.boost 0
+freighter.full_after 1
+freighter.sideways 0
+freighter.grip 1
+freighter.turning 1
+freighter.rolling 1
+freighter.mass 1000
+freighter.shield 200
+freighter.hull 900
+freighter.shield_back 0.02
+freighter.laser 0
+freighter.gun 0
+freighter.missiles 0
+freighter.flares 0
+
+tanker.length 110
+tanker.speed 0
+tanker.boost 0
+tanker.full_after 1
+tanker.sideways 0
+tanker.grip 1
+tanker.turning 1
+tanker.rolling 1
+tanker.mass 1000
+tanker.shield 120
+tanker.hull 420
+tanker.shield_back 0.02
+tanker.laser 0
+tanker.gun 0
+tanker.missiles 0
+tanker.flares 0
+
+digger.length 34
+digger.speed 0
+digger.boost 0
+digger.full_after 1
+digger.sideways 0
+digger.grip 1
+digger.turning 1
+digger.rolling 1
+digger.mass 1000
+digger.shield 40
+digger.hull 160
+digger.shield_back 0.02
+digger.laser 0
+digger.gun 0
+digger.missiles 0
+digger.flares 0
+
+liner.length 140
+liner.speed 0
+liner.boost 0
+liner.full_after 1
+liner.sideways 0
+liner.grip 1
+liner.turning 1
+liner.rolling 1
+liner.mass 1000
+liner.shield 260
+liner.hull 600
+liner.shield_back 0.02
+liner.laser 0
+liner.gun 0
+liner.missiles 0
+liner.flares 0
+
+cutter.length 18
+cutter.speed 0
+cutter.boost 0
+cutter.full_after 1
+cutter.sideways 0
+cutter.grip 1
+cutter.turning 1
+cutter.rolling 1
+cutter.mass 1000
+cutter.shield 110
+cutter.hull 100
+cutter.shield_back 0.02
+cutter.laser 0
+cutter.gun 0
+cutter.missiles 0
+cutter.flares 0
+
 # ---- Rocks, and ships that touch each other ----
 touch.safe_speed 20          # m/s: whoever is stopped by less loses nothing
 touch.hull_per_speed 0.0016  # the share of the hull that each m/s above it costs: 0.26 at 180, 0.61 at 400

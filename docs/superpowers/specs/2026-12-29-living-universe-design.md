@@ -73,6 +73,20 @@ Each planet keeps an account for each faction: ore, parts, money, ships, and wha
 4. Accounts of the planets.
 5. The galaxy, when there is a second system.
 
+## After that: talking to all of them
+
+**[P]** "After giving the some more life we can start working on player interaction with stations and other NPCs. Like hailing, comms, trading, docking, cantina, etc. etc. but no walking around stations yet that would blow up the scope for now." And: "scanning other ships for cargo (which they react to depending on your standing with the faction and status) too".
+
+- What all of it needs first is a **standing** with each owner: a number that rises with jobs done and falls with ships shot, and that everybody of that owner knows.
+- **Hail:** whoever is the target answers, by who he is, what he is doing and how one stands with his people. **Scan:** some seconds close by, then one knows what is really in the hold; an honest trader grumbles, a patrol warns, a smuggler runs or shoots.
+- **Dock:** ask, be given a berth, fly in; then a screen: what is bought and sold here (the post's own stores), what there is to do, who sits in the cantina and what he has heard. No walking about.
+
+## Highways
+
+**[P]** "Something like highways to connect the smaller stations around a planet and its satellites would be nice. Like in X foundations [...] The bigger distances like between planets or moons further away should still use these portals which become super-highways".
+
+As in X4: a tube that runs past all stations as a closed ring, and one for the other way beside it. One enters and leaves it anywhere, through its side. Only small and middle-sized ships fit in; large freighters fly between the stations by themselves. Whoever leaves keeps some of the speed. The rings between planets stay as they are.
+
 ## Open
 
 - How long "a little longer" is; whether time goes on while the game is not played (proposal: no).

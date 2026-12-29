@@ -74,6 +74,20 @@ dvec3 place_on(const Course& c, double s)
     return glm::mix(c.over[i - 1], c.over[i], std::clamp((s - c.far[i - 1]) / piece, 0.0, 1.0));
 }
 
+// Half as many metres as are averaged around a place. It shrinks to nothing at both ends, where a craft has to be exactly at the dock.
+double averaged(const Course& c, double s, float length) { return std::min({kTurns * std::min(1.0, 0.68 + static_cast<double>(length) / 150), s, c.length() - s}); }
+// How hard the hardest bend of a way is: 1 is none at all, and at 0 somebody would turn on the spot. Only what is level of it counts: whoever climbs straight up has no heading, and would spin.
+double gentlest(const Course& c, float length)
+{
+    double least = 1;
+    for (double s = 40; s < c.length() - 40; s += 40) {
+        const double wide = averaged(c, s, length);
+        const dvec3 way = place_on(c, s + wide) - place_on(c, s - wide);
+        least = std::min(least, std::hypot(way.x, way.z) / (2 * wide));
+    }
+    return least;
+}
+
 bool is_far(const Post& p) { return p.kind == Post::Kind::Gate; }
 
 struct Deal {
@@ -86,8 +100,8 @@ bool carries(Trade t, Ware w)
 {
     switch (t) {
     case Trade::Courier: return w == Ware::Parts || w == Ware::Food;
-    case Trade::Hauler: return w == Ware::Ore || w == Ware::Ice || w == Ware::Plates || w == Ware::Food;
-    case Trade::Freighter: return w != Ware::Fuel;
+    case Trade::Hauler: return w != Ware::Parts && w != Ware::Ore;
+    case Trade::Freighter: return w != Ware::Fuel && w != Ware::Ice;
     case Trade::Tanker: return w == Ware::Fuel || w == Ware::Ice;
     default: return false;
     }
@@ -344,8 +358,8 @@ void another_comes(Life& life)
 
 }   // namespace
 
-// book-begin: course
-Course course_between(const std::vector<Post>& posts, uint32_t from, uint32_t dock_from, uint32_t to, uint32_t dock_to, float length, uint64_t& chance)
+namespace {
+Course course_once(const std::vector<Post>& posts, uint32_t from, uint32_t dock_from, uint32_t to, uint32_t dock_to, float length, uint64_t& chance)
 {
     const double first = 220 + 2.2 * static_cast<double>(length);      // metres straight out of a dock, before anybody turns
     const Dock &a = posts[from].docks[dock_from], &b = posts[to].docks[dock_to];
@@ -376,17 +390,33 @@ Course course_between(const std::vector<Post>& posts, uint32_t from, uint32_t do
         if (clear) break;
     }
     all.insert(all.begin(), a.at), all.push_back(b.at);
-    // Nobody turns on the spot: whoever has to go back flies a loop, level, and before the last corner instead of behind it, so that he comes in straight.
-    for (size_t i = 1; i + 1 < all.size() && all.size() < 60; ++i) {
-        const dvec3 comes = glm::normalize(all[i] - all[i - 1]), goes = glm::normalize(all[i + 1] - all[i]);
-        if (glm::dot(comes, goes) > -0.35) continue;
-        const bool last = i + 2 == all.size();
-        const dvec3 along = last ? -goes : comes, back = last ? -comes : goes;
-        dvec3 beside = back - along * glm::dot(along, back);
-        beside.y = 0;
-        if (glm::length(beside) < 0.25) beside = glm::cross(along, dvec3(0, 1, 0));
-        beside = glm::length(beside) > 1e-3 ? glm::normalize(beside) : dvec3(1, 0, 0);
-        all.insert(all.begin() + static_cast<ptrdiff_t>(last ? i : i + 1), all[i] + beside * (550.0 + 5 * static_cast<double>(length)) + along * 80.0), ++i;
+    // Nobody turns on the spot: whoever has to go back flies a loop. Of many places for one more corner, before the sharp one or behind it, that is taken which leaves the gentlest bends.
+    const auto bend = [](const dvec3& a, const dvec3& b, const dvec3& c) { return -glm::dot(glm::normalize(b - a), glm::normalize(c - b)); };      // -1: straight on, 1: back
+    const double loop = (520.0 + 5 * static_cast<double>(length)) * chance_in(chance, 1, 1.4);
+    for (int round = 0; round < 12; ++round) {
+        size_t sharp = 0;
+        double worst = 0.3;                    // 107 degrees
+        for (size_t i = 1; i + 1 < all.size(); ++i) if (const double w = bend(all[i - 1], all[i], all[i + 1]); w > worst) worst = w, sharp = i;
+        if (!sharp) break;
+        double best = 1e9;
+        size_t before = 0;
+        dvec3 corner = {};
+        for (size_t at = sharp; at <= sharp + 1; ++at) {                   // the new one stands before all[at]
+            if (at == 1 || at + 1 == all.size()) continue;                 // out of a dock and into one it goes straight
+            for (int k = 0; k < 48; ++k) {
+                const double turn = k % 16 * 0.392699, up = (k / 16 - 1) * 0.35;
+                const dvec3 p = all[sharp] + dvec3(std::cos(turn), up, std::sin(turn)) * loop;
+                double score = std::max({bend(all[at - 2], all[at - 1], p), bend(all[at - 1], p, all[at]), bend(p, all[at], all[at + 1])}) + 0.05 * std::abs(up);
+                for (const Post& o : posts) {
+                    dvec3 nearest;
+                    const double room = std::min({o.keeps_away, 0.92 * glm::distance(all[sharp], o.at)});
+                    if (room > 0 && std::min(passes(all[at - 1], p, o.at, nearest), passes(p, all[at], o.at, nearest)) < room) score += 1;
+                }
+                if (score < best) best = score, before = at, corner = p;
+            }
+        }
+        if (!before) break;
+        all.insert(all.begin() + static_cast<ptrdiff_t>(before), corner);
     }
     Course c;
     for (const dvec3& p : all) {
@@ -395,6 +425,20 @@ Course course_between(const std::vector<Post>& posts, uint32_t from, uint32_t do
         c.over.push_back(p);
     }
     return c;
+}
+}   // namespace
+
+// book-begin: course
+Course course_between(const std::vector<Post>& posts, uint32_t from, uint32_t dock_from, uint32_t to, uint32_t dock_to, float length, uint64_t& chance)
+{
+    // Corners that are close together can add up to a turn on the spot. Then it looks for another way, by chance, and takes the best of a few.
+    Course best;
+    double how = -1;
+    for (int i = 0; i < 16 && how < 0.35; ++i) {
+        Course c = course_once(posts, from, dock_from, to, dock_to, length, chance);
+        if (const double g = gentlest(c, length); g > how) how = g, best = std::move(c);
+    }
+    return best;
 }
 // book-end: course
 
@@ -458,8 +502,7 @@ Flown craft_at(const Life& life, const Craft& c, double seconds)
     }
     const double all = c.course.length();
     const Gone g = gone(n, all, seconds - c.leaves);
-    // The mean over some metres before and behind it. That shrinks to nothing at both ends, where it has to be exactly at the dock.
-    const double wide = std::min({kTurns * std::min(1.0, 0.68 + static_cast<double>(n.length) / 150), g.metres, all - g.metres});
+    const double wide = averaged(c.course, g.metres, n.length);       // a mean over some metres before and behind it
     if (wide < 0.5) {
         const dvec3 way = glm::normalize(place_on(c.course, std::min(all, g.metres + 1)) - place_on(c.course, std::max(0.0, g.metres - 1)));
         return {place_on(c.course, g.metres), way * g.speed, looks(way), static_cast<float>(g.work), false};

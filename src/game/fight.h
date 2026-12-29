@@ -23,7 +23,7 @@ std::vector<glm::dvec3> field_clumps(uint64_t seed);
 std::vector<Rock> rocks_scatter(uint64_t seed, uint32_t count = 5000);
 
 // ---- The fight --------------------------------------------------------------------
-constexpr uint8_t kOurs = 0, kTheirs = 1;                    // sides
+constexpr uint8_t kOurs = 0, kTheirs = 1, kNobodys = 2;      // sides; the last: whoever only has his own business
 constexpr int kWaves = 3;                                    // of 2, 3 and 4 enemies, the last with a heavy one
 constexpr int kFriends = 2;
 constexpr double kTooFar = 30000, kTooLong = 20;             // metres from the middle, and seconds beyond that until the fight is lost

@@ -12,6 +12,7 @@
 #pragma once
 
 #include "game/life/wares.h"
+#include "game/sim/system.h"
 
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -25,10 +26,6 @@
 enum class Owner : uint8_t { Port, Miners, Guild, Watch };       // who a thing belongs to: the station itself, those who dig, those who trade, those who keep the peace
 constexpr const char* kOwnerNames[] = {"Kestrel Port", "Pell Diggers", "Halden Guild", "Aster Watch"};
 
-struct Dock {
-    glm::dvec3 at = {}, out = {0, 0, 1};       // where a craft stands, and which way is out, of length 1
-    float room = 200;                          // metres: the longest craft that fits
-};
 struct Post {
     enum class Kind : uint8_t { Port, Habitat, Smelter, Farm, Depot, Store, Watch, Gate, Field } kind = Kind::Port;      // Gate: the ring of a lane, by which things come from elsewhere. Field: rocks in which one digs
     std::string name;
@@ -98,6 +95,10 @@ struct Life {
 
 // How many of each kind there shall be. Lost ones are replaced after a while, by whoever they belonged to, if his post has the parts for one.
 using Fleet = std::array<uint32_t, kTrades>;
+constexpr Fleet kFleet = {52, 22, 30, 22, 14, 28, 8, 24};
+// The posts around a place of a system: itself, the smaller stations near it (System::posts), where its lanes begin, and the rocks in which somebody digs. All of it counted from that place.
+// digs: docks beside rocks, from whoever has scattered them.
+std::vector<Post> posts_around(const System& system, size_t place, std::vector<Dock> digs);
 Life life_begin(std::vector<Post> posts, const Fleet& fleet, uint64_t seed);
 // Time goes on. Never back. The same for whoever asks in one step or in a thousand.
 void life_until(Life& life, double seconds);

@@ -1,0 +1,384 @@
+"""The smaller stations around Kestrel, each with a purpose that one sees from afar, and the ships that fly between them.
+
+    python3 tools/space/outposts.py assets/models/space
+
+Writes outposts.gltf (wren, dipper, plover, siskin, rook, heron) and craft.gltf (hauler, freighter, tanker, digger, liner, courier, cutter), and for each station ../../game/places/<name>.docks: where ships
+stand, `dock x y z  outwards  longest`. Metres; y is up. A craft looks along -Z. Needs numpy.
+"""
+import math
+import os
+import sys
+
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+import numpy as np
+
+from girders import *           # noqa: F401,F403
+from girders import FONT
+
+X, Y, Z = np.eye(3)
+V = lambda *p: np.array(p, float)
+materials.update({"glass green": {"emissiveFactor": [0.10, 0.42, 0.12], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 1.6}}, "pbrMetallicRoughness": {"baseColorFactor": [0.05, 0.16, 0.07, 1], "metallicFactor": 0.1, "roughnessFactor": 0.12}},
+                  "solar": {"pbrMetallicRoughness": {"baseColorFactor": [0.02, 0.035, 0.12, 1], "metallicFactor": 0.6, "roughnessFactor": 0.22}, "normalTexture": {"index": 1}},
+                  "rust": tinted((0.55, 0.27, 0.13), 1.0), "white": tinted((1.0, 1.0, 1.0), 0.9), "blue paint": tinted((0.10, 0.22, 0.62), 0.9), "molten": shine([1, 0.30, 0.05], 26), "light sodium": shine([1, 0.52, 0.16], 26)})
+FONT.update({"A": "01110 10001 10001 11111 10001 10001 10001", "D": "11110 10001 10001 10001 10001 10001 11110", "H": "10001 10001 10001 11111 10001 10001 10001", "I": "01110 00100 00100 00100 00100 00100 01110", "N": "10001 11001 10101 10011 10001 10001 10001",
+             "O": "01110 10001 10001 10001 10001 10001 01110", "P": "11110 10001 10001 11110 10000 10000 10000", "V": "10001 10001 10001 10001 10001 01010 00100", "W": "10001 10001 10001 10101 10101 11011 10001"})
+polar = lambda a, r, y=0.0: V(r * math.cos(a), y, r * math.sin(a))
+around = lambda a: (V(math.cos(a), 0, math.sin(a)), V(-math.sin(a), 0, math.cos(a)))
+docks = []
+
+
+def pier(root, out, long_, room, lit="light blue"):
+    """An arm to which a ship is moored, with lights along it and a collar at its end. The ship stands before that."""
+    out = unit(out)
+    side = unit(np.cross(out, Y))
+    end = root + out * long_
+    lattice(root, end, 3.2, max(3, int(long_ / 9)), 0.45, up=Y)
+    tube("steel", end, end + out * 5, 4.6, 3.6, n=16), tube("dark", end + out * 5, end + out * 6.5, 2.8, n=16)
+    for k in range(4):
+        box(lit, root + out * long_ * (k + 0.7) / 4 + 3.9 * Y, out, Y, side, (1.6, 0.25, 0.3))
+    small_things(root + out * long_ * 0.4 - 3.4 * Y, -Y, out, side, long_ * 0.3, 2, 4, (1, 3))
+    # Along the pier, not across it: a long ship has its nose at the collar.
+    docks.append((end + out * (12 + room / 2), out, room))
+
+
+def sign(name, at, out, cell=2.2, material="sign"):
+    out = unit(out)
+    text_on(name, at, np.cross(Y, out), Y, out, cell, material)
+
+
+def drum(at, y0, y1, r, sectors, lit=0.3, high=2.6):
+    """An upright drum with plates on it: girders.armour stands along Z."""
+    before = {m: len(p["p"]) for m, p in parts.items()}
+    armour(y0, y1, r, sectors, lit, high)
+    tube("dark", V(0, 0, y0 + 0.5), V(0, 0, y1 - 0.5), r - 0.4, n=sectors * 2)
+    turn = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], np.float32)             # z becomes y, y becomes -z
+    for m, p in parts.items():
+        for i in range(before.get(m, 0), len(p["p"])):
+            p["p"][i] = p["p"][i] @ turn.T + np.asarray(at, np.float32)
+            p["n"][i] = p["n"][i] @ turn.T
+            p["t"][i] = np.hstack([p["t"][i][:, :3] @ turn.T, p["t"][i][:, 3:]])
+
+
+def ring_of(r, tube_r, y, pieces, material="hull", lit=True, cut=0.0):
+    """A wheel out of straight pieces."""
+    for k in range(pieces):
+        a, b = 2 * math.pi * k / pieces, 2 * math.pi * (k + 1) / pieces
+        p, q = polar(a, r, y), polar(b, r, y)
+        along, out = unit(q - p), unit((p + q) / 2 - y * Y)
+        half = np.linalg.norm(q - p) / 2 + 0.6
+        box("hull lit" if lit and k % 5 else material, (p + q) / 2, along, Y, out, (half, tube_r, tube_r * 0.8), tube_r * 0.3)
+        if k % 5 == 0:
+            box("paint", (p + q) / 2, along, Y, out, (half * 0.4, tube_r * 1.06, tube_r * 0.86), 0.3)
+        if k % 3 == 0:
+            small_things((p + q) / 2 + Y * tube_r, Y, along, out, half * 0.7, tube_r * 0.4, 3, (0.8, 3))
+
+
+def spine(y0, y1, r):
+    tube("steel", y0 * Y, y1 * Y, r, n=20)
+    for y in np.arange(y0 + 6, y1 - 4, 14):
+        tube("dark", y * Y, (y + 2.2) * Y, r * 1.12, n=20)
+
+
+def beacon(at, color="light red"):
+    beam(at - 14 * Y, at, 0.35), box(color, at, X, Y, Z, (1.0, 1.0, 1.0), 0.2)
+
+
+# ---- The six ---------------------------------------------------------------------------------------------------------------
+def wren():
+    """People live here: two wheels on one axle, gardens in the lower one."""
+    spine(-150, 150, 11)
+    drum(V(0, 0, 0), -34, 34, 27, 24, 0.6), drum(V(0, 0, 0), 96, 132, 20, 18, 0.5), drum(V(0, 0, 0), -128, -100, 18, 18, 0.2)
+    for y, r, t in ((62, 150, 11), (-62, 176, 13)):
+        ring_of(r, t, y, 44)
+        for k in range(6):
+            o, l = around(2 * math.pi * (k + 0.5) / 6)
+            lattice(o * 11 + y * Y, o * (r - t * 0.7) + y * Y, 4.2, 12, 0.55, up=Y)
+            tube("hull lit", o * 24 + y * Y, o * (r - t) + y * Y, 3.0, n=10)
+    for k in range(6):
+        o, l = around(2 * math.pi * k / 6)
+        garden(o * 176 - 62 * Y + 11 * Y, Y, l, o, 26)
+    for k in range(10):
+        o, l = around(2 * math.pi * (k + 0.25) / 10)
+        pier(o * 26 + (0 if k % 2 else 14) * Y, o, 60 + 14 * (k % 3), 40 if k % 3 else 60)
+    for k in range(4):
+        o, l = around(2 * math.pi * k / 4 + 0.4)
+        pier(o * 18 + 114 * Y, o, 74, 175)
+    sign("WREN", V(0, 116, 24), Z, 2.6), sign("WREN", V(0, 116, -24), -Z, 2.6)
+    beacon(168 * Y), beacon(-160 * Y)
+
+
+def dipper():
+    """Ore becomes plates: hoppers, three furnaces that glow, slag, and what cools all of it."""
+    lattice(V(-190, 0, 0), V(190, 0, 0), 24, 18, 1.5, up=Y)
+    for x in (-95, 0, 95):
+        tube("dark", V(x, -46, 0), V(x, 30, 0), 27, 31, n=28), tube("rust", V(x, 30, 0), V(x, 42, 0), 31, 24, n=28)
+        tube("molten", V(x, 41.6, 0), V(x, 42.4, 0), 19, n=24), tube("rust", V(x, 42, 0), V(x, 62, 0), 24, 21, n=28, caps=False)
+        for k in range(8):
+            o, l = around(2 * math.pi * k / 8)
+            box("machine" if k % 2 else "steel", V(x, -8, 0) + o * 31, l, Y, o, (5, 26, 3), 0.6)
+            box("molten", V(x, 12 - 10 * (k % 3), 0) + o * 34.2, l, Y, o, (1.6, 3.4, 0.2))
+        for k in range(3):
+            tube("steel", V(x + 14 * (k - 1), 60, -8), V(x + 14 * (k - 1), 118 + 12 * k, -26), 4.2, 3.4, n=12)
+            box("light red", V(x + 14 * (k - 1), 120 + 12 * k, -26), X, Y, Z, (0.9, 0.9, 0.9))
+    for x in (-150, -48, 48, 150):                              # hoppers for ore
+        tube("rust", V(x, 34, 44), V(x, 74, 44), 20, n=18), tube("rust", V(x, 34, 44), V(x, 8, 44), 20, 6, n=18)
+        beam(V(x, 10, 40), V(x * 0.85, 26, 14), 2.6, "machine")
+    for x in (-1, 1):                                           # what cools it
+        for k in range(4):
+            box("radiator", V(x * (226 + 9 * k), -10, 0), Z, Y, X, (74, 62, 0.9), 0.1)
+        beam(V(x * 190, -10, 0), V(x * 262, -10, 0), 3.0)
+    box("hull lit", V(0, -78, 0), X, Y, Z, (64, 20, 22), 3), box("hull", V(0, -104, 0), X, Y, Z, (44, 8, 16), 2)
+    small_things(V(0, -58, 18), Y, X, Z, 50, 4, 16, (2, 7)), containers(V(-60, -128, 0), X, Y, Z, (4, 3, 6)), containers(V(60, -128, 0), X, Y, Z, (4, 3, 6))
+    box("dark", V(0, -130, 0), X, Y, Z, (118, 1.6, 26), 0.4)
+    for k in range(7):
+        pier(V(-168 + 56 * k, 40, 66), Z + 0.12 * (k - 3) * X, 46, 60 if k % 2 else 175)
+        pier(V(-168 + 56 * k, -84, -24), -Z + 0.12 * (k - 3) * X, 70, 175 if k % 3 == 0 else 60, "light sodium")
+    sign("DIPPER", V(0, -78, 23), Z, 2.4), sign("DIPPER", V(0, -78, -23), -Z, 2.4)
+    beacon(V(0, 160, 0))
+
+
+def plover():
+    """Food: long glass halls like the petals of a flower, and mirrors that turn the sun into them."""
+    spine(-90, 120, 13), drum(V(0, 0, 0), -30, 30, 30, 24, 0.5), drum(V(0, 0, 0), 84, 118, 24, 20, 0.6)
+    for k in range(8):
+        o, l = around(2 * math.pi * k / 8)
+        p = o * 128 - 6 * Y
+        box("hull", p - 9 * Y, o, Y, l, (92, 3, 17), 1), box("soil", p - 5.6 * Y, o, Y, l, (90, 0.6, 15.6), 0.2)
+        for x in np.arange(-84, 85, 7):                         # rows of green, seen through the roof
+            for z in (-10.5, -3.5, 3.5, 10.5):
+                if rng.random() < 0.9:
+                    ball("leaf" if rng.random() < 0.6 else "leaf light", p + o * x + l * z - 2.6 * Y, rng.uniform(2.0, 3.0), 6, 0.8)
+        for x in np.arange(-90, 91, 12):
+            arc = [p + o * x + l * 16.5 * math.cos(a) + Y * (13 * math.sin(a) - 5) for a in np.linspace(0, math.pi, 8)]
+            for a, b in zip(arc, arc[1:]):
+                beam(a, b, 0.42, "white")
+        for z in (-8, 0, 8):
+            box("light pink" if False else "light white", p + l * z + (12.2 - abs(z) * 0.45) * Y, o, Y, l, (90, 0.18, 0.24))
+        for z in (-16.5, 16.5):
+            beam(p - o * 90 + l * z - 5 * Y, p + o * 90 + l * z - 5 * Y, 0.5, "white")
+        box("white", p + o * 95, o, Y, l, (4, 9, 17), 1.5), box("light warm", p + o * 99.2, l, Y, o, (9, 1.0, 0.2))
+        if k % 2 == 0:                                          # a mirror over every second one
+            m = o * 150 + 70 * Y
+            box("radiator", m, l, unit(Y + 0.8 * o), unit(-0.8 * Y + o), (34, 24, 0.6), 0.2), beam(o * 13 + 60 * Y, m, 1.1), beam(p + o * 40 + 12 * Y, m, 0.6)
+    for k in range(12):
+        o, l = around(2 * math.pi * (k + 0.5) / 12)
+        pier(o * 26 + (100 if k % 2 else -58) * Y, o, 62, (175 if k % 4 == 1 else 60) if k % 2 else 40)
+    sign("PLOVER", V(0, 101, 27), Z, 1.9), sign("PLOVER", V(0, 101, -27), -Z, 1.9)
+    beacon(140 * Y)
+
+
+def siskin():
+    """Ice becomes fuel: spheres in a cage, a splitting tower, and nothing that could make a spark near them."""
+    for i in range(3):
+        for k in range(3):
+            c = V((i - 1) * 86, 0, (k - 1) * 86)
+            if i == 1 and k == 1:
+                continue
+            ball("white", c, 34, 26), tube("paint", c - 3 * Y, c + 3 * Y, 34.6, n=32)
+            for a in range(4):
+                o, l = around(math.pi / 2 * a + math.pi / 4)
+                beam(c + o * 38 - 44 * Y, c + o * 38 + 44 * Y, 1.0)
+            small_things(c + 33 * Y, Y, X, Z, 6, 6, 4, (1, 4))
+    for y in (-44, 44):
+        for i in range(4):
+            x = (i - 1.5) * 86
+            lattice(V(x, y, -129), V(x, y, 129), 3.4, 20, 0.5, up=Y), lattice(V(-129, y, x), V(129, y, x), 3.4, 20, 0.5, up=Y)
+    tube("steel", -60 * Y, 112 * Y, 15, n=24)
+    for y in np.arange(-50, 110, 16):
+        tube("dark", y * Y, (y + 3) * Y, 17.4, n=24)
+        for a in range(5):
+            o, l = around(2 * math.pi * a / 5 + y)
+            beam(o * 16 + y * Y, o * 40 + (y - 10) * Y, 0.9, "machine")
+    drum(V(0, 0, 0), 112, 138, 24, 18, 0.7)
+    for k in range(8):                                          # blocks of ice that wait
+        c = V(rng.uniform(-100, 100), -74 - rng.uniform(0, 18), rng.uniform(-100, 100))
+        box("white", c, unit(rng.normal(size=3)), Y, Z, tuple(rng.uniform(5, 12, 3)), 2.5)
+    lattice(V(-120, -66, 0), V(120, -66, 0), 5, 18, 0.6, up=Y)
+    for k in range(12):
+        o, l = around(2 * math.pi * (k + 0.5) / 12)
+        reach = 129 / max(abs(o[0]), abs(o[2]))
+        pier(o * reach + (44 if k % 2 else -44) * Y, o, 52, 130 if k % 2 else 60, "light sodium")
+    sign("SISKIN", V(0, 125, 27), Z, 1.9), sign("SISKIN", V(0, 125, -27), -Z, 1.9)
+    beacon(160 * Y)
+
+
+def rook():
+    """Those who keep the peace: low, armoured, with a tower that looks everywhere."""
+    for k in range(3):
+        o, l = around(2 * math.pi * k / 3 + math.pi / 6)
+        box("dark", o * 70, o, Y, l, (62, 13, 21), 5), box("hull lit", o * 70 + 14 * Y, o, Y, l, (50, 4, 15), 2), box("blue paint", o * 100, o, Y, l, (7, 14, 22), 3)
+        box("dark", o * 100 - 12 * Y, l, Y, o, (16, 3, 26), 1)                     # a hangar: light in it, and a floor before it
+        for z in (-1, 1):
+            tube("steel", o * 132 + l * 11 * z, o * 146 + l * 11 * z, 2.4, 1.8, n=12), ball("dark", o * 129 + l * 11 * z, 5.2, 14)
+        box("light blue", o * 127.5 - 3 * Y, l, Y, o, (12, 4.5, 0.3))
+        small_things(o * 70 + 18 * Y, Y, o, l, 40, 10, 14, (1, 6))
+    tube("dark", -26 * Y, 26 * Y, 34, n=6), tube("hull", 26 * Y, 58 * Y, 19, 13, n=6), drum(V(0, 0, 0), 58, 78, 21, 18, 0.9, 1.6)
+    tube("steel", 78 * Y, 132 * Y, 2.2, 0.7, n=10)
+    for y, r in ((92, 12), (106, 8)):
+        tube("white", y * Y, (y + 1.0) * Y, r, n=24)
+    for k in range(3):
+        o, l = around(2 * math.pi * k / 3 - math.pi / 6)
+        for n, z in enumerate((-24, 0, 24)):
+            pier(o * 32 + l * z * 0.6 + (8 - 12 * (n % 2)) * Y, o + 0.35 * (n - 1) * l, 54, 40 if n != 1 else 60, "light blue")
+        pier(o * 30 - 24 * Y, unit(o - 0.35 * Y), 60, 60, "light blue")
+    sign("ROOK", 40 * Y + 19 * Z, Z, 1.6), sign("ROOK", 40 * Y - 19 * Z, -Z, 1.6)
+    beacon(138 * Y, "light blue")
+
+
+def heron():
+    """Whatever nobody needs today: a long rack full of goods, with cranes that run along it."""
+    lattice(V(0, 0, -210), V(0, 0, 210), 9, 26, 0.9, up=Y)
+    for s in (-1, 1):
+        for k in range(7):
+            z = -180 + 60 * k
+            box("dark", V(s * 38, -8, z), X, Y, Z, (27, 1.0, 27), 0.3), beam(V(s * 8, 0, z), V(s * 40, -8, z), 1.4)
+            containers(V(s * 38, -7, z), X, Y, Z, (4, 1 + int(rng.integers(1, 5)), 10), 0.8)
+            if rng.random() < 0.7:
+                containers(V(s * 38, -9, z), X, -Y, Z, (4, 1 + int(rng.integers(1, 4)), 10), 0.8)
+        for z in (-120 + 70 * s, 95 + 40 * s):                  # a crane over the rack
+            for x in (12, 64):
+                lattice(V(s * x, -6, z), V(s * x, 46, z), 2.2, 6, 0.45, up=Z)
+            lattice(V(s * 8, 46, z), V(s * 72, 46, z), 2.6, 8, 0.5, up=Y)
+            box("cargo yellow", V(s * 40, 44, z), X, Y, Z, (5, 3, 4), 0.5), beam(V(s * 40, 42, z), V(s * 40, 24, z), 0.3), box("cargo red", V(s * 40, 21, z), X, Y, Z, (5.8, 2.2, 2.2), 0.1)
+            box("light sodium", V(s * 40, 48, z), X, Y, Z, (24, 0.3, 0.5))
+    drum(V(0, 0, 0), 14, 52, 25, 20, 0.7), tube("steel", V(0, -40, 0), V(0, 80, 0), 7, n=14)
+    for z in (-226, 226):
+        box("hull lit", V(0, 0, z), X, Y, Z, (22, 14, 15), 3), box("paint", V(0, 0, z - math.copysign(16, z)), X, Y, Z, (22.8, 14.8, 1.5), 0.5)
+        small_things(V(0, 14, z), Y, X, Z, 15, 9, 8, (1, 5))
+    for s in (-1, 1):
+        for k in range(8):
+            pier(V(s * 66, 2 if k % 2 else -14, -196 + 56 * k), s * X, 34, 175 if k % 3 == 1 else 60, "light blue")
+    sign("HERON", V(0, 33, 28), Z, 2.2), sign("HERON", V(0, 33, -28), -Z, 2.2)
+    beacon(V(0, 96, 0))
+
+
+# ---- The ships ----------------------------------------------------------------------------------------------------------------
+def engines(at, r, light="light blue"):
+    """Seen from behind a bell with light in it; at: its middle, towards +Z."""
+    at = np.asarray(at, float)
+    tube("dark", at, at + Z * r * 2.2, r * 0.78, r, n=20, caps=False), tube("steel", at + Z * r * 2.2, at, r * 0.94, r * 0.7, n=20, caps=False, inside=True)
+    tube(light, at + Z * r * 0.3, at + Z * r * 0.34, r * 0.7, n=20)
+    for k in range(3):
+        tube("steel", at + Z * r * (0.4 + 0.6 * k), at + Z * r * (0.52 + 0.6 * k), r * (0.9 + 0.045 * k), n=20)
+
+
+def cabin(at, size, paint):
+    at = np.asarray(at, float)
+    a, b, c = size
+    box("hull", at, X, Y, Z, (a, b, c), min(a, b) * 0.35), box("dark", at + V(0, b * 0.35, -c * 0.99), X, Y, Z, (a * 0.72, b * 0.24, c * 0.06), 0.1)
+    box("light warm", at + V(0, b * 0.35, -c * 1.06), X, Y, Z, (a * 0.62, b * 0.13, 0.05)), box(paint, at + V(0, b * 0.98, c * 0.2), X, Y, Z, (a * 0.55, b * 0.12, c * 0.6), 0.1)
+
+
+def hauler():
+    """46 metres: a cabin, a beam, and whatever fits under it."""
+    cabin(V(0, 0.6, -18), (3.4, 2.9, 4.4), "cargo yellow"), lattice(V(0, 1.5, -14), V(0, 1.5, 14), 1.5, 9, 0.22, up=Y)
+    for z in (-7.5, 5.5):
+        for x in (-2.6, 2.6):
+            box(rng.choice(["cargo red", "cargo blue", "cargo green", "hull"]), V(x, -1.8, z), Z, Y, X, (6.0, 2.2, 2.3), 0.12)
+    box("hull", V(0, 0.4, 17.5), X, Y, Z, (4.6, 2.6, 4.2), 0.9), box("paint", V(0, 3.0, 17.5), X, Y, Z, (2.2, 0.3, 3.2), 0.1)
+    for x in (-3.1, 3.1):
+        engines(V(x, 0.2, 20.5), 1.5)
+        box("steel", V(1.9 * x, 0.4, 15.5), X, Y, Z, (2.2, 0.25, 2.6), 0.1), box("light red" if x < 0 else "light green", V(2.6 * x, 0.4, 15), X, Y, Z, (0.18, 0.18, 0.18))
+    small_things(V(0, 3.0, 17), Y, X, Z, 2.6, 3, 5, (0.4, 1.4))
+
+
+def freighter_craft():
+    """165 metres: goods on both sides of a spine, a tower, four engines."""
+    freighter(V(0, 0, 0), -Z, Y)
+    for x in (-8, 8):
+        for y in (-4.4, 4.4):
+            tube("light blue", V(x, y, 73.4), V(x, y, 73.8), 2.6, n=20)
+    box("light red", V(-9.6, 0, -52), X, Y, Z, (0.3, 0.6, 0.6)), box("light green", V(9.6, 0, -52), X, Y, Z, (0.3, 0.6, 0.6))
+
+
+def tanker():
+    """110 metres: five balls in a row."""
+    lattice(V(0, 0, -40), V(0, 0, 38), 2.6, 14, 0.42, up=Y)
+    for k in range(5):
+        c = V(0, 0, -31 + 15.6 * k)
+        ball("white", c, 8.6, 24), tube("blue paint" if k % 2 else "paint", c - 0.9 * Z, c + 0.9 * Z, 8.75, n=30)
+        for a in range(4):
+            b = math.pi / 4 + a * math.pi / 2
+            beam(c + V(9.2 * math.cos(b), 9.2 * math.sin(b), -7.8), c + V(9.2 * math.cos(b), 9.2 * math.sin(b), 7.8), 0.3)
+    cabin(V(0, 1.5, -47), (5.6, 4.6, 6.4), "blue paint"), box("hull", V(0, 0, 45), X, Y, Z, (9.5, 6.4, 6.0), 1.6), small_things(V(0, 6.4, 45), Y, X, Z, 6, 4, 9, (0.6, 2.4))
+    for x, y in ((-5.6, -2.2), (5.6, -2.2), (0, 3)):
+        engines(V(x, y, 49.5), 2.5)
+
+
+def digger():
+    """34 metres: two arms with a cutter, and a hopper behind."""
+    cabin(V(0, 2.4, -7.5), (2.6, 2.3, 3.4), "cargo yellow")
+    box("rust", V(0, -0.4, 4), X, Y, Z, (5.0, 3.4, 7.6), 1.0), box("dark", V(0, 3.2, 4), X, Y, Z, (4.2, 0.4, 6.6), 0.1)
+    for k in range(12):
+        ball("dark", V(rng.uniform(-3.4, 3.4), 3.5, rng.uniform(-1.6, 9.6)), rng.uniform(0.7, 1.5), 6)
+    for x in (-1, 1):
+        beam(V(4.4 * x, -1, -2), V(6.6 * x, -1.6, -11), 0.7, "machine"), beam(V(6.6 * x, -1.6, -11), V(3.6 * x, -1.9, -17), 0.55, "machine")
+        tube("steel", V(3.6 * x, -1.9, -17), V(3.4 * x, -1.9, -18.6), 1.1, 0.5, n=12), box("molten", V(3.4 * x, -1.9, -18.7), X, Y, Z, (0.3, 0.3, 0.15))
+        engines(V(3.4 * x, -0.4, 11.4), 1.5, "light sodium"), box("light sodium", V(2.6 * x, 4.9, -9), X, Y, Z, (0.5, 0.3, 0.3))
+
+
+def liner():
+    """140 metres, white, with a thousand windows: people who can afford it."""
+    outline = [(-70, 1.2), (-62, 5.2), (-46, 8.6), (-10, 10.4), (34, 10.0), (56, 7.6), (66, 5.0)]
+    for (z0, r0), (z1, r1) in zip(outline, outline[1:]):
+        tube("white", V(0, 0, z0), V(0, 0, z1), r0, r1, n=28, caps=False)
+    for s in (-1, 1):
+        for y in (-2.6, 0.2, 3.0):
+            for z in np.arange(-44, 46, 2.6):
+                r = np.interp(z, [p[0] for p in outline], [p[1] for p in outline])
+                if rng.random() < 0.82:
+                    x = math.sqrt(max(r * r - y * y, 0.1))
+                    box("light warm", V(s * (x + 0.02), y, z), Z, Y, X, (0.75, 0.42, 0.08))
+        box("white", V(s * 17, -1, 30), X, Y, Z, (9, 0.6, 9), 0.3), box("blue paint", V(s * 26, -1, 31), X, Y, Z, (0.6, 1.4, 10), 0.3), engines(V(s * 21, -1.2, 36), 3.4)
+    box("glass green", V(0, 9.6, -12), X, Y, Z, (4.6, 2.0, 20), 1.2), box("blue paint", V(0, 11, 42), X, Y, Z, (0.7, 6, 9), 0.3)
+    engines(V(0, 0, 65), 4.2), tube("blue paint", V(0, 0, -47), V(0, 0, -46), 8.7, n=28), box("light white", V(0, 1.6, -66), X, Y, Z, (1.6, 0.3, 0.4))
+
+
+def courier():
+    """22 metres: almost only engine."""
+    cabin(V(0, 0.2, -6.8), (1.5, 1.2, 3.4), "cargo green")
+    box("hull", V(0, 0, 1.5), X, Y, Z, (2.0, 1.4, 5.6), 0.5), box("cargo green", V(0, 1.45, 2), X, Y, Z, (0.9, 0.12, 4.4), 0.05)
+    for x in (-1, 1):
+        box("steel", V(3.4 * x, 0.1, 4.6), X, Y, Z, (1.9, 0.16, 2.6), 0.08), tube("dark", V(4.6 * x, 0.1, 0.4), V(4.6 * x, 0.1, 7.6), 1.0, 1.15, n=16), engines(V(4.6 * x, 0.1, 7.4), 1.0)
+        box("light red" if x < 0 else "light green", V(5.8 * x, 0.1, 3), X, Y, Z, (0.12, 0.12, 0.12))
+
+
+def cutter():
+    """19 metres, dark blue and white: somebody who may stop you."""
+    box("blue paint", V(0, 0, 0), X, Y, Z, (1.7, 1.1, 6.4), 0.6), cabin(V(0, 0.5, -5.4), (1.25, 0.95, 2.8), "white"), box("white", V(0, 0.2, 0.6), X, Y, Z, (1.76, 0.24, 3.0), 0.05)
+    for x in (-1, 1):
+        q = V(1.6 * x, 0.1, 1.0)
+        box("blue paint", q + V(2.6 * x, -0.5, 1.6), unit(V(1, -0.22 * x, 0.0)), Y, Z, (2.7, 0.16, 2.2), 0.08), tube("dark", V(1.9 * x, -0.1, 0.6), V(1.9 * x, -0.1, 6.6), 0.95, 1.1, n=16), engines(V(1.9 * x, -0.1, 6.4), 0.95)
+        tube("steel", V(4.9 * x, -1.1, -2.2), V(4.9 * x, -1.1, 1.6), 0.22, n=8), box("light blue", V(0.7 * x, 1.75, 1.2), X, Y, Z, (0.45, 0.14, 0.3))
+
+
+materials.setdefault("machine", {"pbrMetallicRoughness": {**hull, "baseColorFactor": [0.92, 0.52, 0.08, 1], "roughnessFactor": 0.95}, **more})
+materials.setdefault("light green", shine([0.18, 1, 0.35], 16))
+PLATES = [f"station/textures/{n}" for n in ("plate_color.jpg", "plate_normal.png", "plate_orm.jpg", "hull_color.jpg", "hull_normal.png", "hull_orm.jpg", "hull_light.png")]
+seed(2718)
+stations, texts = {}, {}
+for build in (wren, dipper, plover, siskin, rook, heron):
+    docks.clear()
+    build()
+    name = build.__name__
+    stations[name] = taken()
+    print(f"{name}: {sum(sum(len(i) for i in m['i']) for m in stations[name].values()) // 3} triangles, {len(stations[name])} materials, {len(docks)} docks")
+    texts[name] = (f"# Where ships stand at {name.capitalize()}, for src/game/life. Written by tools/space/outposts.py: change it there.\n" + "".join("dock " + " ".join(f"{x:.4g}" for x in (*at, *unit(out), room)) + "\n" for at, out, room in docks)).encode()
+craft = {}
+for name, build in (("hauler_craft", hauler), ("freighter_craft", freighter_craft), ("tanker", tanker), ("digger", digger), ("liner", liner), ("courier", courier), ("cutter", cutter)):
+    build()
+    craft[name] = taken()
+    print(f"{name}: {sum(sum(len(i) for i in m['i']) for m in craft[name].values()) // 3} triangles, {len(craft[name])} materials")
+places = os.path.join(sys.argv[1], "..", "..", "game", "places")
+for name, text in texts.items():
+    at = os.path.join(places, f"{name}.docks")
+    if "--check" not in sys.argv:
+        with open(at, "wb") as f:
+            f.write(text)
+    elif open(at, "rb").read() != text:
+        sys.exit(f"{name}.docks: tools/space/outposts.py would write something else now")
+which = [w for w in ("outposts", "craft") if f"only={w}" in sys.argv] or ["outposts", "craft"]
+for name in which:
+    if "--check" in sys.argv and len(which) > 1:
+        sys.exit("--check one at a time: only=outposts, only=craft")
+    write(sys.argv[1], name, stations if name == "outposts" else craft, PLATES, f"{name} ", small=True)

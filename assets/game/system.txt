@@ -16,6 +16,14 @@ place  Pellworm of=Pell    at=3091,850,-469 file=mine looks=0.80,0.10,0.45
 place  Morrow   of=Aster   at=-26000,-12000,46000 file=shipyard looks=0.90,-0.10,-0.35
 place  Shrike   of=Halden  at=-235000000,-70000000,-95000000 file=nest looks=0.5834,0,0.8122 raiders=1
 
+# Smaller stations near one of them, in kilometres from it. What each needs and makes: src/game/life/posts.cpp.
+post   Rook    near=Kestrel at=5.2,1.6,4.6    file=rook   kind=watch   looks=-0.8,0,0.6
+post   Wren    near=Kestrel at=11.0,2.9,0.4   file=wren   kind=habitat looks=-1,0,0.1
+post   Siskin  near=Kestrel at=13.2,1.4,-7.2  file=siskin kind=depot   looks=-0.9,0,0.45
+post   Plover  near=Kestrel at=8.2,4.2,-13.4  file=plover kind=farm    looks=-0.5,0,0.85
+post   Dipper  near=Kestrel at=-0.6,3.3,-14.8 file=dipper kind=smelter looks=0.1,0,1
+post   Heron   near=Kestrel at=-6.2,2.8,-8.2  file=heron  kind=store   looks=0.7,0,0.7
+
 # Rings that take one from here to there in 25 seconds.
 lane   Kestrel Pellworm
 lane   Pellworm Morrow

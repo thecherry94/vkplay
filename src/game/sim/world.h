@@ -30,8 +30,10 @@ constexpr float kAimCone = 24;          // degrees
 
 // Light: a little slower than a fighter, and weaker. Most enemies are of this kind.
 // The last three stand where they are: a turret, a reactor and a dish are ships that cannot fly, so that everything that finds, aims at and hits ships does so with them.
-enum class ShipKind : uint8_t { Fighter, Heavy, Light, Turret, Reactor, Dish };
+// Behind them come those who only have their own business (life/life.h, in the order of Trade): somebody else says where they are in each step, and they can be hit, touched and lost.
+enum class ShipKind : uint8_t { Fighter, Heavy, Light, Turret, Reactor, Dish, Shuttle, Courier, Hauler, Freighter, Tanker, Digger, Liner, Cutter };
 constexpr bool flies(ShipKind kind) { return kind < ShipKind::Turret; }
+constexpr bool on_rails(ShipKind kind) { return kind >= ShipKind::Shuttle; }
 
 struct Ship {
     uint32_t id = 0;                    // never given out twice

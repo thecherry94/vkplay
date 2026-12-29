@@ -29,7 +29,7 @@ struct ShipNumbers {
     bool operator==(const ShipNumbers&) const = default;
 };
 
-constexpr int kShipKinds = 6;
+constexpr int kShipKinds = 14;
 
 struct TouchNumbers {
     float safe_speed = 0;        // m/s: a ship that is stopped by less loses nothing

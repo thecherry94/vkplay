@@ -1,0 +1,17 @@
+# Where ships stand at Heron, for src/game/life. Written by tools/space/outposts.py: change it there.
+dock -142 -14 -196 -1 -0 -0 60
+dock -199.5 2 -140 -1 -0 -0 175
+dock -142 -14 -84 -1 -0 -0 60
+dock -142 2 -28 -1 -0 -0 60
+dock -199.5 -14 28 -1 -0 -0 175
+dock -142 2 84 -1 -0 -0 60
+dock -142 -14 140 -1 -0 -0 60
+dock -199.5 2 196 -1 -0 -0 175
+dock 142 -14 -196 1 0 0 60
+dock 199.5 2 -140 1 0 0 175
+dock 142 -14 -84 1 0 0 60
+dock 142 2 -28 1 0 0 60
+dock 199.5 -14 28 1 0 0 175
+dock 142 2 84 1 0 0 60
+dock 142 -14 140 1 0 0 60
+dock 199.5 2 196 1 0 0 175

@@ -4,6 +4,7 @@
 
 #include "game/ambush.h"
 #include "game/fight.h"
+#include "game/life/traffic.h"
 #include "game/nest.h"
 #include "game/signs.h"
 #include "game/sim/drive.h"
@@ -22,6 +23,7 @@ struct Journey {
     Ambush ambush;
     Ride ride;                          // in a lane
     Nest nest;                          // of raiders, where one is
+    Traffic traffic;                    // of everybody else, around the large station
     bool broken_last = false;           // the last lane was broken: the next one is not
     double caught = 0.33;               // on how many trips; 1: on each
     size_t fixed = 0;                   // so many of system.places are in its file. Behind them come those that are there for a while: signs, and where one has fallen out of fast flight. Their numbers stay, and

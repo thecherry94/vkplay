@@ -90,11 +90,17 @@ float ray_to_rock(const RockGrid& grid, const glm::dvec3& from, const glm::dvec3
             free = static_cast<float>(t);
             if (which) *which = kTheStation;
         }
+    for (size_t i = 0; i < grid.others.size(); ++i)
+        if (const double t = ray_to_station(grid.others[i], from, direction, static_cast<double>(free), static_cast<double>(radius)); t < static_cast<double>(free)) {
+            free = static_cast<float>(t);
+            if (which) *which = kTheStation - 1 - static_cast<uint32_t>(i);
+        }
     return free;
 }
 
 glm::dvec3 normal_of(const RockGrid& grid, uint32_t which, const glm::dvec3& at)
 {
+    if (is_station(which) && which != kTheStation) return station_normal(grid.others[kTheStation - 1 - which], at);
     return which == kTheStation ? station_normal(*grid.station, at) : glm::normalize(at - grid.rocks[which].place);
 }
 
@@ -307,5 +313,6 @@ void touch_step(World& world, std::span<const Before> before, const RockGrid& ro
         if (!flies(world.ships[i].kind)) continue;             // it stands on them
         ship_against_rocks(world.ships[i], before[i], rocks, tuning, events);
         if (rocks.station) ship_against_station(world.ships[i], before[i], *rocks.station, tuning, events);
+        for (const Station& s : rocks.others) ship_against_station(world.ships[i], before[i], s, tuning, events);
     }
 }

@@ -306,7 +306,7 @@ uint32_t aimed_at(const World& world, const Ship& ship)
     double nearest = 1e9;
     uint32_t whom = 0;
     for (const Ship& other : world.ships) {
-        if (other.side == ship.side || other.id == ship.id) continue;
+        if (other.side == ship.side || other.id == ship.id || on_rails(other.kind)) continue;       // nobody aims at a freighter by mistake
         const glm::dvec3 off = other.place - ship.place;
         if (radians_between(nose, off) > glm::radians(static_cast<double>(kAimCone))) continue;
         if (const double angle = radians_between(aim, off); angle < nearest) nearest = angle, whom = other.id;
