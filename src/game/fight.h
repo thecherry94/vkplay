@@ -44,6 +44,7 @@ struct Fight {
     bool weapons_in = false;             // the player's stay in the hull, whatever his hand says: see weapons_held in journey.h
     ShipInput said;                      // what the player's ship was told in the last step
     uint32_t prey = 0;                   // somebody who only has his own business, and whom the enemies are after all the same
+    uint32_t mark = 0;                   // whom the turrets of the player's ship shall take, if they see him
     bool peace = false;                  // no waves, no end, and nobody is too far away
 };
 
@@ -55,6 +56,10 @@ void fight_joins(Fight& fight, uint32_t ship, float skill, uint32_t beside);
 
 // A large ship with its captain, and somebody at each of its turrets. Returns its number.
 uint32_t fight_capital(Fight& fight, ShipKind kind, uint8_t side, const glm::dvec3& place, const glm::dquat& facing, float skill);
+
+// The player sits in another ship from now on, whole and with everything that rides on it, where the one before was. Its number stays, so everybody who means him still does.
+void fight_boards(Fight& fight, ShipKind kind);
+void fight_mounts(Fight& fight);            // his corvette has all its turrets again, and somebody at each
 
 // One step. It also goes on after somebody has won, with whoever is left. `events` are added to.
 // Enemies that fly: turrets, a reactor or a dish may be left, and the fight is over all the same.

@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
+#include <format>
 
 using glm::dvec3;
 
@@ -15,11 +17,83 @@ namespace {
 constexpr dvec3 kHall[] = {{0, 4, 1290}, {0, -4, 570}, {0, -14, 430}, {0, -112, 250}};
 constexpr dvec3 kPad = {0, -125.5, 250};
 constexpr TradeNumbers kFliesIn = {"", 15, 130, 15, 0, 0};
+constexpr double kMoored = 500, kMooredAbove = 350;       // metres before the dock of a small station, and above it: within a quarter of an hour nobody comes closer than 140 metres there, and right before the docks tankers fly
+constexpr double kCastsOff = 7;                 // seconds
 constexpr double kSettles = 3.2, kTurnsRound = 9;       // seconds
 
 glm::dquat looking(const dvec3& way) { return glm::quatLookAt(glm::normalize(way), std::abs(glm::normalize(way).y) < 0.98 ? dvec3(0, 1, 0) : dvec3(1, 0, 0)); }
 
+// The line to a berth that the ship he flies now fits into; without points: there is none.
+Docking way_in(const Journey& j, uint32_t post)
+{
+    const Post& p = j.traffic.life->posts[post];
+    const Ship* me = world_find(j.fight.world, j.fight.player);
+    Docking d{.state = Docking::State::ByHand, .post = post, .large = me && capital(me->kind)};
+    const SmallStation* hall = harbour_of(j.system, j.traffic.place);
+    if (p.kind == Post::Kind::Port && hall) {
+        const Station h = station_at(hall->place, hall->looks);
+        const dvec3 at = hall->place - j.system.places[j.traffic.place].place;
+        if (d.large) {                                  // along the quay, and out again ahead
+            for (const double far : {1100.0, 500.0, 200.0, 0.0}) d.way.push_back(at + h.stands * (kQuayAt + dvec3(-far, 0, kQuayClear)));
+            d.way.push_back(at + h.stands * kQuayAt);
+            d.dock = Docking::kQuay, d.out = -h.stands[0];
+            return d;
+        }
+        for (const dvec3& w : kHall) d.way.push_back(at + h.stands * w);
+        d.way.push_back(at + h.stands * kPad), d.out = h.stands[2];
+        return d;
+    }
+    if (p.guest < 0) return d;
+    const Dock& dock = p.docks[static_cast<size_t>(p.guest)];
+    d.dock = p.guest, d.out = dock.out;
+    if (d.large) for (const double far : {1900.0, 1200.0, 800.0, kMoored + 25, kMoored}) d.way.push_back(dock.at + dvec3(0, kMooredAbove, 0) + dock.out * far);
+    else for (const double far : {900.0, 260.0, 60.0, 8.0, 0.0}) d.way.push_back(dock.at + dock.out * far);
+    return d;
+}
+
 }   // namespace
+
+void docking_lies(Journey& j, uint32_t post)
+{
+    Ship* me = world_find(j.fight.world, j.fight.player);
+    if (!me || !j.traffic.life) return;
+    j.docking = way_in(j, post);
+    if (j.docking.way.empty()) return void(j.docking = {});
+    j.docking.state = Docking::State::Docked, j.docking.since = 0;
+    me->place = j.system.places[j.traffic.place].place + j.docking.way.back(), me->facing = looking(-j.docking.out), me->speed = {}, me->rest = {}, me->spin = {}, me->throttle = 0, me->armed = 0;
+    riders_stow(j.fight.world, j.fight.player);
+}
+
+// book-begin: boards
+std::string docking_boards(Journey& j, bool corvette)
+{
+    Purse& p = j.purse;
+    if (p.flies == corvette) return "You are in it.";
+    if (corvette && !p.corvette) return "It is not yours.";
+    if (j.docking.state != Docking::State::Docked || j.traffic.life->posts[j.docking.post].kind != Post::Kind::Port || !harbour_of(j.system, j.traffic.place)) return "Your other ship lies at the large station.";
+    // What he carries comes along, if there is room for it.
+    p.flies = corvette;
+    if (hold_used(p) > hold_room(p) + 1e-9) return p.flies = !corvette, std::format("There is no room for {:.0f} t in it. Sell some of that first.", hold_used(p));
+    std::swap(p.fuel, p.fuel_other);
+    fight_boards(j.fight, corvette ? ShipKind::Petrel : ShipKind::Fighter);
+    Ship& me = *world_find(j.fight.world, j.fight.player);
+    me.arms = arms_of(p), me.missiles = missiles_full(j.fight.tuning, me, p.racks);
+    docking_lies(j, j.docking.post);
+    return {};
+}
+// book-end: boards
+
+const SmallStation* harbour_of(const System& system, size_t place)
+{
+    const auto found = std::ranges::find_if(system.posts, [&](const SmallStation& s) { return s.near == place && s.kind == "harbour"; });
+    return found == system.posts.end() ? nullptr : &*found;
+}
+
+const SmallStation* quay_of(const System& system, size_t place)
+{
+    const auto found = std::ranges::find_if(system.posts, [&](const SmallStation& s) { return s.near == place && s.kind == "quay"; });
+    return found == system.posts.end() ? nullptr : &*found;
+}
 
 double docking_score(const Docking& d) { return d.all > 1 ? d.good / d.all : 0; }
 
@@ -30,19 +104,8 @@ std::string docking_asks(Journey& j, uint32_t post)
     if (feels(j.contact.standing[p.owner]) == Feels::Hostile) return "Not here, and not today. Turn around.";
     if (fight_enemies(j.fight) > 0) return "Not with a fight at your back. Come again when it is over.";
     if (const Ship* me = world_find(j.fight.world, j.fight.player); me && me->armed > 0) return "Not with your weapons out. Put them away and ask again.";
-    Docking d{.state = Docking::State::ByHand, .post = post};
-    const Place& middle = j.system.places[j.traffic.place];
-    const auto hall = std::ranges::find_if(j.system.posts, [&](const SmallStation& s) { return s.near == j.traffic.place && s.kind == "harbour"; });
-    if (p.kind == Post::Kind::Port && hall != j.system.posts.end()) {
-        const Station h = station_at(hall->place, hall->looks);
-        for (const dvec3& w : kHall) d.way.push_back(hall->place - middle.place + h.stands * w);
-        d.way.push_back(hall->place - middle.place + h.stands * kPad), d.out = h.stands[2];
-    } else {
-        if (p.guest < 0) return "There is no berth for guests here.";
-        const Dock& dock = p.docks[static_cast<size_t>(p.guest)];
-        d.dock = p.guest, d.out = dock.out;
-        for (const double far : {900.0, 260.0, 60.0, 8.0, 0.0}) d.way.push_back(dock.at + dock.out * far);
-    }
+    Docking d = way_in(j, post);
+    if (d.way.empty()) return "There is no berth for guests here.";
     j.docking = std::move(d);
     return {};
 }
@@ -67,12 +130,16 @@ void docking_automatic(Journey& j)
 void docking_ends(Journey& j)
 {
     if (!j.traffic.life || j.docking.state == Docking::State::None) return;
+    if (j.docking.state == Docking::State::Docked && j.docking.dock == Docking::kQuay) return void((j.docking.state = Docking::State::CastsOff, j.docking.since = 0));       // sideways first
     if (j.docking.state == Docking::State::Docked)
         if (Ship* me = world_find(j.fight.world, j.fight.player)) {
             // A push off the pad; from there on it is his.
             const std::vector<dvec3>& way = j.docking.way;
-            const dvec3 leads = j.docking.dock < 0 ? glm::normalize(way[way.size() - 3] - way[way.size() - 2]) : j.docking.out;       // from the bottom of the hall up to its mouth
-            me->place = j.system.places[j.traffic.place].place + way[way.size() - 2], me->facing = looking(leads);
+            const dvec3 leads = j.docking.dock == Docking::kPad ? glm::normalize(way[way.size() - 3] - way[way.size() - 2]) : j.docking.out;       // from the bottom of the hall up to its mouth
+            // A large one lies in free space there, and has turned round meanwhile.
+            if (j.docking.large) me->facing = looking(j.docking.out), me->speed = j.docking.out * 20.0;
+            else me->place = j.system.places[j.traffic.place].place + way[way.size() - 2], me->facing = looking(leads);
+            if (j.docking.large) { me->throttle = 0.2f, me->rest = {}, me->spin = {}, riders_stow(j.fight.world, j.fight.player); return void(j.docking = {}); }
             me->speed = leads * 25.0, me->throttle = 0.15f, me->rest = {}, me->spin = {};
         }
     j.docking = {};
@@ -90,6 +157,7 @@ bool docking_step(Journey& j)
         me->place = middle + at, me->facing = facing, me->speed = speed, me->rest = {}, me->spin = {}, me->boosts = false, burst_ends(*me);
         me->hull = std::max(me->hull, std::min(1.0f, me->hull + static_cast<float>(kStep) * 0.12f)), me->shield = std::min(1.0f, me->shield + static_cast<float>(kStep) * 0.2f);
         parts_mend(*me, static_cast<float>(kStep) * 0.12f, 1);
+        riders_stow(j.fight.world, j.fight.player);
     };
     switch (d.state) {
     case Docking::State::None: break;
@@ -107,9 +175,9 @@ bool docking_step(Journey& j)
         const double speed = glm::length(me->speed);
         if (d.left < 700 && d.left > 25) {               // what he does before that is his own business
             d.all += kStep;
-            d.good += kStep * (0.6 * std::clamp(1.3 - d.beside / 22, 0.0, 1.0) + 0.4 * std::clamp(1 - (speed - static_cast<double>(d.limit) * 1.1) / 40, 0.0, 1.0));
+            d.good += kStep * (0.6 * std::clamp(1.3 - d.beside / (d.large ? 45 : 22), 0.0, 1.0) + 0.4 * std::clamp(1 - (speed - static_cast<double>(d.limit) * 1.1) / 40, 0.0, 1.0));
         }
-        if (glm::distance(own, d.way[d.way.size() - 2]) < 16 && speed < 26) d.state = Docking::State::Settles, d.since = 0, d.from = own, d.turned = me->facing;
+        if (glm::distance(own, d.way[d.way.size() - 2]) < (d.large ? 60 : 16) && speed < 26) d.state = Docking::State::Settles, d.since = 0, d.from = own, d.turned = me->facing;
         break;
     }
     case Docking::State::Automatic: {
@@ -120,17 +188,27 @@ bool docking_step(Journey& j)
         break;
     }
     case Docking::State::Settles: {
-        const double part = glm::smoothstep(0.0, kSettles, d.since);
+        const double part = glm::smoothstep(0.0, d.large ? 2.5 * kSettles : kSettles, d.since);
         rests(glm::mix(d.from, d.way.back(), part), glm::normalize(glm::slerp(d.turned, looking(-d.out), part)), {}), me->throttle = 0;
-        if (d.since < kSettles) break;
+        if (d.since < (d.large ? 2.5 * kSettles : kSettles)) break;
         d.state = Docking::State::Docked, d.since = 0;
         const ShipNumbers& n = j.fight.tuning.ships[static_cast<size_t>(me->kind)];
         me->missiles = missiles_full(j.fight.tuning, *me, j.purse.racks), me->flares = static_cast<uint32_t>(n.flares);
+        if (capital(me->kind)) fight_mounts(j.fight);
         return true;
+    }
+    case Docking::State::CastsOff: {
+        const double part = glm::smoothstep(0.0, kCastsOff, d.since);
+        const dvec3 clear = d.way[d.way.size() - 2], speed = (clear - d.way.back()) * (6 * d.since / kCastsOff * (1 - std::min(1.0, d.since / kCastsOff)) / kCastsOff);
+        rests(glm::mix(d.way.back(), clear, part), looking(-d.out), speed), me->throttle = 0;
+        if (d.since < kCastsOff) break;
+        me->speed = -d.out * 15.0, me->throttle = 0.2f, d = {};
+        break;
     }
     case Docking::State::Docked: {
         // The pad turns the ship round, so that it looks at the way out.
-        const double part = glm::smoothstep(1.0, kTurnsRound, d.since);
+        // At the quay it stays as it lies, and before a small station it takes a minute and a half for that.
+        const double part = !d.large ? glm::smoothstep(1.0, kTurnsRound, d.since) : d.dock == Docking::kQuay ? 0.0 : glm::smoothstep(4.0, 10 * kTurnsRound, d.since);
         const dvec3 up = glm::normalize(d.way[d.way.size() - 2] - d.way.back());
         // In the hall below it stands as it came, whichever way the pad has turned it.
         const bool below = j.workshop.state == Workshop::State::There || j.workshop.state == Workshop::State::Rises;

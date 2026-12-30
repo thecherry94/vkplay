@@ -140,7 +140,7 @@ uint32_t watch_comes(Journey& j, const dvec3& at, const dvec3& to, float skill, 
 void raid_left(Journey& j)
 {
     if (j.raid.state == Raid::State::On && j.traffic.life && chance_share(j.chance) < 0.5) craft_lost(*j.traffic.life, j.raid.craft);
-    std::erase_if(j.fight.world.ships, [&](const Ship& s) { return s.id != j.fight.player && s.id != j.wingman && !on_rails(s.kind); });
+    std::erase_if(j.fight.world.ships, [&](const Ship& s) { return s.id != j.fight.player && s.id != j.wingman && s.rides != j.fight.player && !on_rails(s.kind); });
     std::erase_if(j.fight.pilots, [&](const Pilot& p) { return !world_find(j.fight.world, p.ship); });
     if (j.raid.state != Raid::State::None) ends(j);
     j.raid.patrol.clear();

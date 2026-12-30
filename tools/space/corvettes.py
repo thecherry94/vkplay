@@ -1,6 +1,6 @@
 """Corvettes, about 150 m long, and the turret that they carry.
   blender --background --factory-startup --python tools/space/corvettes.py -- assets/models/space [preview=<mesh>]
-writes corvettes.gltf and .bin: `caracara` (the raiders'), `osprey` (the Watch's) and `goshawk` (Kestrel's), their turrets, and what is left of them. preview: also corvettes_preview.gltf, one of them to look at.
+writes corvettes.gltf and .bin: `caracara` (the raiders'), `osprey` (the Watch's), `goshawk` (Kestrel's) and `petrel` (the player's own), their turrets, and what is left of them. preview: also corvettes_preview.gltf, one of them to look at.
 Nothing is baked, and it takes seconds. Where the turrets sit is said once more in assets/game/hulls/mounts.txt.
 """
 import json
@@ -21,6 +21,7 @@ from tiled import File, Materials, primitives_of, write
 
 WATCH = stuff((0.50, 0.52, 0.55), (0.72, 0.73, 0.74), (0.030, 0.085, 0.30), (0.10, 0.12, 0.15), (0.25, 0.6, 1.0, 6.0))
 KESTREL = stuff((0.27, 0.28, 0.285), (0.50, 0.50, 0.49), (0.62, 0.20, 0.022), (0.075, 0.08, 0.085), (1.0, 0.5, 0.14, 6.0))
+PETREL = stuff((0.52, 0.51, 0.475), (0.034, 0.062, 0.145), (0.62, 0.19, 0.03), (0.10, 0.105, 0.115), (0.45, 1.0, 0.75, 5.0))       # the player's own, as his fighter is painted
 RAIDERS = stuff((0.085, 0.083, 0.082), (0.215, 0.205, 0.19), (0.33, 0.026, 0.018), (0.15, 0.145, 0.14))
 
 # Where turrets sit: place, and which way is out. The same in assets/game/hulls/mounts.txt.
@@ -405,7 +406,7 @@ def looking(place, out):
 def finish(folder, preview):
     file, out = File(), Materials()
     livery(out, "raiders", RAIDERS)
-    livery(out, "watch", WATCH), livery(out, "kestrel", KESTREL)
+    livery(out, "watch", WATCH), livery(out, "kestrel", KESTREL), livery(out, "petrel", PETREL)
     livery(out, "burnt", {k: (name, tuple(0.22 * x + 0.004 for x in colour), metal, 1.0, *rest) for k, (name, colour, metal, _, *rest) in RAIDERS.items()})
     out.put(MARKS, {"name": "hull marks", "alphaMode": "MASK", "alphaCutoff": 0.5, "pbrMetallicRoughness": {"baseColorTexture": out.picture("hull/marks_base.png", "hull marks base"), "metallicFactor": 0, "roughnessFactor": 0.6}})
     out.put("dark " + MARKS, {"name": "hull marks dark", "alphaMode": "MASK", "alphaCutoff": 0.5, "pbrMetallicRoughness": {"baseColorTexture": out.picture("hull/marks_base.png", "hull marks base"), "baseColorFactor": [0.03, 0.045, 0.09, 1], "metallicFactor": 0, "roughnessFactor": 0.5}})
@@ -433,14 +434,14 @@ def finish(folder, preview):
 
     def of(key):
         return {**numbers(key), MARKS: out.numbers["dark " + MARKS]}
-    ship, theirs = goshawk(["word:OSPREY"], "wing", "word:AW-14"), goshawk(["word:GOSHAWK"], "word:KC-3", "word:KESTREL")
+    ship, theirs, his = goshawk(["word:OSPREY"], "wing", "word:AW-14"), goshawk(["word:GOSHAWK"], "word:KC-3", "word:KESTREL"), goshawk(["word:PETREL"], "word:TK-31", "word:TK-31")
     marks, ship.marks = ship.marks, []
     whole = ship.primitives(file, of("watch"), WATCH)
     still = Ship(5)
     for place, o in MOUNTS["goshawk"]:
         still.add([moved(copy(t), looking(place, o)) for t in guns.things])
     turrets, one = still.primitives(file, of("watch"), WATCH), guns.primitives(file, of("watch"), WATCH)
-    for name, key, their in (("osprey", "watch", marks), ("goshawk", "kestrel", theirs.marks)):
+    for name, key, their in (("osprey", "watch", marks), ("goshawk", "kestrel", theirs.marks), ("petrel", "petrel", his.marks)):
         said = primitives_of(file, [], their, of(key), WATCH, MARKS, c.words.mark)
         file.mesh(name, painted(whole, key) + said)
         file.mesh(name + "_armed", painted(whole, key) + said + painted(turrets, key))

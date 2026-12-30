@@ -34,7 +34,7 @@ vec3 laser_light(uint8_t side) { return side == kOurs ? vec3(0.25f, 1.8f, 0.75f)
 
 vec3 shield_light(uint8_t side) { return side == kOurs ? vec3(1.6f, 5.0f, 12.0f) : vec3(12.0f, 5.2f, 1.6f); }
 
-const char* ship_mesh(ShipKind kind, uint8_t side) { return kind == ShipKind::Caracara ? "caracara" : kind == ShipKind::Goshawk ? "osprey" : kind == ShipKind::Heavy || kind == ShipKind::Reactor ? "marabou" : side == kOurs ? "fighter" : "skua"; }
+const char* ship_mesh(ShipKind kind, uint8_t side) { return kind == ShipKind::Caracara ? "caracara" : kind == ShipKind::Goshawk ? "osprey" : kind == ShipKind::Petrel ? "petrel" : kind == ShipKind::Heavy || kind == ShipKind::Reactor ? "marabou" : side == kOurs ? "fighter" : "skua"; }
 const char* mesh_of(const Ship& s) { return s.kind == ShipKind::Mounted ? s.side == kOurs ? "osprey_turret" : "corvette_turret" : s.kind == ShipKind::Turret ? "turret" : s.kind == ShipKind::Reactor ? "reactor" : s.kind == ShipKind::Dish ? "dish" : ship_mesh(s.kind, s.side); }
 
 // Raiders fly no fighters: whoever does and is against us comes from the Watch (game/life/contact.h).
@@ -48,7 +48,7 @@ struct Engines {
 };
 Engines engines_of(ShipKind kind)
 {
-    if (kind == ShipKind::Goshawk) return {{{21.5f, 0, 69}, {-21.5f, 0, 69}, {0, 0.4f, 62}}, 3, 3.8f};
+    if (kind == ShipKind::Goshawk || kind == ShipKind::Petrel) return {{{21.5f, 0, 69}, {-21.5f, 0, 69}, {0, 0.4f, 62}}, 3, 3.8f};
     if (capital(kind)) return {{{9.2f, 0.2f, 70}, {-9.2f, 0.2f, 70}, {}}, 2, 4.4f};
     if (kind == ShipKind::Heavy) return {{{-7.4f, -1.1f, 16.6f}, {7.4f, -1.1f, 16.6f}, {0, 0.2f, 17.4f}}, 3, 1.5f};
     return {{{-2.3f, -0.1f, 8.7f}, {2.3f, -0.1f, 8.7f}, {}}, 2, 0.75f};
@@ -178,14 +178,14 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = kFleet[7] + 40, .meshes = {"cutter"}},
             {.kind = Kind::Moves, .count = kFleet[8] + 12, .meshes = {"ferry"}},
             {.kind = Kind::Moves, .count = kFleet[9] + 12, .meshes = {"yacht"}},
-            {.kind = Kind::Moves, .count = 24, .meshes = {"osprey_armed", "goshawk_armed"}},
+            {.kind = Kind::Moves, .count = 24, .meshes = {"osprey_armed", "goshawk_armed", "petrel_armed"}},
             {.kind = Kind::Moves, .count = 104, .meshes = {"fighter_gun", "fighter_barrel", "fighter_cradle", "fighter_sled", "fighter_arms", "skua_gun", "marabou_gun"}},
             {.kind = Kind::Moves, .count = 112, .meshes = {"fighter_hatch_right", "fighter_hatch_left", "fighter_lid_right_outer", "fighter_lid_right_inner", "fighter_lid_left_outer", "fighter_lid_left_inner", "fighter_laser"}},
             {.kind = Kind::Moves, .count = 96, .meshes = {"arm_pod", "arm_pod_door", "arm_seekers", "arm_swarm", "arm_torpedo", "arm_pulse", "arm_lance", "arm_scatter", "arm_scatter_barrel", "arm_rail", "arm_rail_barrel"}},
             {.kind = Kind::Moves, .count = 3, .meshes = {"cockpit"}},
             {.kind = Kind::Moves, .count = 9, .meshes = {"cockpit_stick", "cockpit_throttle", "fighter_open"}},
-            {.kind = Kind::Moves, .count = 8, .meshes = {"caracara", "osprey", "goshawk"}},
-            {.kind = Kind::Moves, .count = 64, .meshes = {"corvette_turret", "osprey_turret", "goshawk_turret"}},
+            {.kind = Kind::Moves, .count = 8, .meshes = {"caracara", "osprey", "goshawk", "petrel"}},
+            {.kind = Kind::Moves, .count = 64, .meshes = {"corvette_turret", "osprey_turret", "goshawk_turret", "petrel_turret"}},
             {.kind = Kind::Moves, .count = 3 * kBigPieces, .meshes = large},
             {.kind = Kind::Moves, .count = 2, .meshes = {"workshop"}}};
 }
@@ -655,7 +655,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     for (auto m = mounted_.begin(); m != mounted_.end();) {
         const uint32_t id = (m++)->first;
         const auto p = poses.find(id);
-        if (p == poses.end() || glm::distance(p->second.place, eye) > static_cast<float>(kMountsWithin)) mounts_go(stage, id);
+        if (const Ship* s = world_find(v.now, id); !s || capital(s->kind) || p == poses.end() || glm::distance(p->second.place, eye) > static_cast<float>(kMountsWithin)) mounts_go(stage, id);
     }
     if (const auto own = poses.find(v.player); v.first_person && v.cockpit && own != poses.end()) cockpit_show(stage, v, matrix(own->second), wanted);
     else cockpit_go(stage);
@@ -663,7 +663,9 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     for (const auto& [run, all, kind] : {std::tuple{kTurretsRun, &turrets_, ShipKind::Turret}, {kReactorsRun, &reactors_, ShipKind::Reactor}, {kDishesRun, &dishes_, ShipKind::Dish}})
         follow(stage, run, *all, v.now.ships, mesh_of, [&](const Ship& s) -> std::optional<glm::mat4> { return s.kind == kind ? std::optional(matrix(poses[s.id])) : std::nullopt; });
     follow(stage, kCapitalsRun, capitals_, v.now.ships, mesh_of, [&](const Ship& s) -> std::optional<glm::mat4> { return capital(s.kind) ? std::optional(matrix(poses[s.id])) : std::nullopt; });
-    follow(stage, kMountedRun, on_capitals_, v.now.ships, mesh_of, [&](const Ship& s) -> std::optional<glm::mat4> { return s.kind == ShipKind::Mounted ? std::optional(matrix(poses[s.id])) : std::nullopt; });
+    const Ship* const mine = world_find(v.now, v.player);
+    const auto turret_of = [&](const Ship& s) { return mine && s.rides == v.player && mine->kind == ShipKind::Petrel ? "petrel_turret" : mesh_of(s); };
+    follow(stage, kMountedRun, on_capitals_, v.now.ships, turret_of, [&](const Ship& s) -> std::optional<glm::mat4> { return s.kind == ShipKind::Mounted ? std::optional(matrix(poses[s.id])) : std::nullopt; });
     if (const auto me = poses.find(v.player); me != poses.end()) ambush_shows(stage, v, matrix(me->second), wanted);
     else hunters_go(stage);
     signs_show(stage, v, wanted);
@@ -843,6 +845,8 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
             const Pose& p = poses[s.ship];
             at += p.facing * vec3(barrel_of(fired_at(v.now.step, age)) ? 0.95f : -0.95f, 0, 0) * (1 - glm::smoothstep(0.0f, kLeavesBarrel, age));
             if (age < 0.05f) effect_show(fx, {.look = Look::Flash, .place = p.place + p.facing * vec3(barrel_of(fired_at(v.now.step, age)) ? 0.95f : -0.95f, 0, -8.2f), .light = {30, 15, 5}, .size = 1.1f});
+        } else if (ship && capital(ship->kind)) {               // the long gun ends in its bow
+            if (age < 0.05f) effect_show(fx, {.look = Look::Flash, .place = poses[s.ship].place + poses[s.ship].facing * vec3(0, 0.2f, -78), .light = {40, 60, 110}, .size = 5});
         } else if (ship && flies(ship->kind)) {
             const Pose& p = poses[s.ship];
             const vec3 mouth = p.facing * lean(v, *ship) * mounts_of(ship->kind, ship->side, ship->armed, ship->aim, 0, ship->arms).guns[barrel_of(fired_at(v.now.step, age))], begins = 0.5f * (ship->kind == ShipKind::Heavy ? 35.0f : 18.0f) * glm::normalize(vec3(s.speed - ship->speed));

@@ -75,7 +75,7 @@ std::string line_read(std::string_view line, System& s)
                 good = has_near = found != s.places.end(), p.near = good ? static_cast<size_t>(found - s.places.begin()) : 0;
             } else if (what == "at") good = has_at = three(value, 100, p.place);
             else if (what == "file") good = plain(value), p.file = value;
-            else if (what == "kind") good = value == "habitat" || value == "smelter" || value == "farm" || value == "depot" || value == "store" || value == "watch" || value == "power" || value == "harbour", p.kind = value;
+            else if (what == "kind") good = value == "habitat" || value == "smelter" || value == "farm" || value == "depot" || value == "store" || value == "watch" || value == "power" || value == "quay" || value == "harbour", p.kind = value;
             else if (what == "looks") good = three(value, 1, p.looks) && glm::length(p.looks) > 0.1 && std::abs(p.looks.y) < 0.9;
             if (!good) return std::format("'{}' cannot be", one);
         }

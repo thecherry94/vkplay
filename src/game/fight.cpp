@@ -297,6 +297,36 @@ uint32_t fight_capital(Fight& fight, ShipKind kind, uint8_t side, const glm::dve
     return id;
 }
 
+void fight_boards(Fight& fight, ShipKind kind)
+{
+    World& world = fight.world;
+    const Ship* was = world_find(world, fight.player);
+    if (!was || was->kind == kind) return;
+    const Ship old = *was;
+    std::erase_if(world.ships, [&](const Ship& s) { return s.id == old.id || s.rides == old.id; });
+    std::erase_if(fight.pilots, [&](const Pilot& p) { return !world_find(world, p.ship); });
+    const uint32_t id = capital(kind) ? capital_add(world, fight.tuning, kind, old.side, old.place, old.facing) : world_add(world, fight.tuning, kind, old.side, old.place, old.facing).id;
+    for (Ship& s : world.ships) if (s.rides == id) s.rides = old.id;
+    Ship& me = *world_find(world, id);
+    me.id = old.id, me.speed = old.speed, me.power = old.power;
+    for (uint32_t i = id + 1; i < world.next_id; ++i) fight_joins(fight, i, kOwnGunners, 0);
+}
+
+void fight_mounts(Fight& fight)
+{
+    World& world = fight.world;
+    const Ship* me = world_find(world, fight.player);
+    if (!me || !capital(me->kind)) return;
+    for (const HullMount& m : fight.tuning.hulls.mounts[static_cast<size_t>(me->kind)]) {
+        const auto there = std::ranges::find_if(world.ships, [&](const Ship& s) { return s.rides == fight.player && s.mount == glm::dvec3(m.place); });
+        if (there != world.ships.end()) { there->hull = 1; continue; }
+        Ship& turret = world_add(world, fight.tuning, ShipKind::Mounted, kOurs, {});
+        turret.rides = fight.player, turret.mount = m.place, turret.out = m.out, turret.shield = 0;
+        fight_joins(fight, turret.id, kOwnGunners, 0);
+    }
+    riders_stow(world, fight.player);
+}
+
 int fight_enemies(const Fight& fight) { return static_cast<int>(std::ranges::count_if(fight.world.ships, [](const Ship& s) { return s.side == kTheirs && flies(s.kind); })); }
 
 void fight_breathes(Fight& fight)
@@ -316,10 +346,17 @@ void fight_step(Fight& fight, const ShipInput& player, std::vector<Event>& event
     }
     turns_are_given(fight);
 
+    // Whoever commands a corvette has no laser under his finger, but six turrets: as long as he presses, all that see whom he has chosen fire at him without a pause, and that makes the ship hot.
     std::vector<Command> commands = {{fight.player, player}};
+    GunnerOrders orders;
+    if (Ship* me = world_find(fight.world, fight.player); me && capital(me->kind)) {
+        orders = {.mark = fight.mark, .all = player.laser && me->armed >= 1 && !me->overheated, .rest = me->armed < 1};
+        commands[0].input.laser = false;
+        if (orders.all && (me->heat = std::min(1.0f, me->heat + static_cast<float>(kStep) * (1 / kAllGunsFor + 1 / fight.tuning.laser.cold_after))) >= 1) me->overheated = true;
+    }
     for (Pilot& pilot : fight.pilots) {
         const Ship* ship = world_find(fight.world, pilot.ship);
-        const ShipInput input = ship && capital(ship->kind) ? captain_steers(pilot, fight.world, fight.grid, fight.tuning) : ship && !flies(ship->kind) ? gunner_aims(pilot, fight.world, fight.grid, fight.tuning) : pilot_fly(pilot, fight.world, fight.grid, fight.tuning);
+        const ShipInput input = ship && capital(ship->kind) ? captain_steers(pilot, fight.world, fight.grid, fight.tuning) : ship && !flies(ship->kind) ? gunner_aims(pilot, fight.world, fight.grid, fight.tuning, ship->rides == fight.player ? orders : GunnerOrders{}) : pilot_fly(pilot, fight.world, fight.grid, fight.tuning);
         if (pilot.ship == fight.player) commands[0].input = input;
         else commands.push_back({pilot.ship, input});
     }

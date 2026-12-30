@@ -64,6 +64,7 @@ struct FightView {
     bool node_dark = false;                         // raiders hold it
     const CockpitState* cockpit = nullptr;          // in first person
     const Workshop* workshop = nullptr;             // work is done on his ship, in a hall
+    bool petrel_lies = false;                       // at the quay: the player's corvette, or the one that is for sale
 };
 
 // The light of an explosion at its brightest. size: Event::strength, twice the length of the ship that is gone.
@@ -133,6 +134,7 @@ private:
     void mounts_show(Stage& stage, const FightView& v, uint32_t ship, const glm::mat4& at, std::vector<FreeLamp>& wanted);
     void mounts_go(Stage& stage, uint32_t ship);
     Handle hall_;                       // of the workshop
+    Handle lies_;                       // the corvette at the quay
     void workshop_shows(Stage& stage, const FightView& v, const glm::mat4& ship, std::vector<FreeLamp>& wanted);     // workshop_shown.cpp
     std::vector<Handle> rocks_;
     Handle station_;                    // or whatever else stands there

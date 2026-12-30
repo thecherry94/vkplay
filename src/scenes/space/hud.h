@@ -33,6 +33,8 @@ struct HudFacts {
     glm::vec2 pointer = {};                 // as in Controls
     bool drifting = false, boosting = false, overheated = false;
     Arms arms;                          // what is in his hatches
+    int turrets = -1, turrets_all = 0;  // of a corvette: how many are left, and how many it had; -1: he sits in a fighter
+    float long_gun = 1;                 // how far that has loaded
     float lance = 0;                    // how far a lance has taken its power, 0 to 1
     float speed = 0, throttle = 0, shield = 0, hull = 0, heat = 0;      // m/s; the others are shares
     uint32_t missiles = 0, flares = 0;

@@ -22,8 +22,11 @@ struct Purse {
     double credits = 1200;
     Goods hold = {};                    // tonnes, his own
     int holds = 0, racks = 0, coils = 0, tanks = 0, jets = 0;     // what the yard has built in: each at most twice
-    Arms arms;                          // what is in the hatches of his ship
-    double fuel = 4;                    // tonnes in his tank
+    Arms arms;                          // what is in the hatches of his fighter
+    double fuel = 4;                    // tonnes in the tank of the ship that he flies,
+    double fuel_other = 12;             // and in that of the one that lies at the station
+    bool corvette = false, flies = false;       // it is his; and he is in it, not in the fighter
+    double owes = 0;                    // credits, for it
     bool burns = false;                 // the whole drive has set in
     std::vector<Job> jobs;
     struct News {
@@ -37,6 +40,12 @@ struct Purse {
     double corvette_from = 0;           // seconds of Life: before that nobody has seen another one
     double watched = 0;                 // seconds that a patrol has been looking at him
 };
+// The corvette of his own, the Petrel. So much of its price at once, the rest is owed: a share of whatever a job pays goes there until it is done.
+constexpr double kCorvetteCosts = 48000, kCorvetteDown = 9000, kOwesShare = 0.25, kCorvetteBack = 4000;       // the last: for bringing it back after it has been shot down
+constexpr double kCorvetteHold = 60, kCorvetteTank = 12;      // tonnes
+Arms arms_of(const Purse& purse);           // in the ship that he flies
+// He pays off so much, or as much as he has and owes. Returns how much it was.
+double owes_paid(Purse& purse, double credits);
 double hold_room(const Purse& purse);       // tonnes in all
 double hold_used(const Purse& purse);       // with what he carries for others
 constexpr size_t kMostJobs = 4;

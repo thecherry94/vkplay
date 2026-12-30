@@ -543,3 +543,22 @@ goshawk.laser 0
 goshawk.gun 0
 goshawk.missiles 0
 goshawk.flares 0
+
+# The player's own: the same hull with better engines, or nobody would travel in it. Its gun is one long rail gun in the bow (rail.*), so its points count thirteen times.
+petrel.length 150
+petrel.speed 110
+petrel.boost 210
+petrel.burst 1100
+petrel.full_after 4
+petrel.sideways 30
+petrel.grip 45
+petrel.turning 20
+petrel.rolling 26
+petrel.mass 80
+petrel.shield 700
+petrel.hull 2200
+petrel.shield_back 0.006
+petrel.laser 0
+petrel.gun 8
+petrel.missiles 10
+petrel.flares 10

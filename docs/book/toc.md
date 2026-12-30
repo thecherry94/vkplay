@@ -185,3 +185,4 @@
 28. [A ship with others on it](10-a-game/28-a-ship-with-others-on-it.md)
 29. [Another way to fly](10-a-game/29-another-way-to-fly.md)
 30. [The hall below the pad](10-a-game/30-the-hall-below-the-pad.md)
+31. [A corvette of one's own](10-a-game/31-a-corvette-of-ones-own.md)

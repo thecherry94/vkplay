@@ -31,6 +31,8 @@ Aimed aim_from_pointer(const World& world, const Ship& me, const ChaseCamera& ca
 
 // It follows the ship a little late, so that one feels turns.
 struct ChaseCamera {
+    double behind = 34, above = 8.5;    // metres, from the middle of the ship: more for a large one (camera_for)
+    glm::dvec3 eyes = {0, 1.13, -3.92}; // in first person, in the ship's frame: kEyes, or before the bridge of a large one
     double out = 1;                     // which share of its distance it has: less before a wall
     glm::dquat facing = {1, 0, 0, 0};
     glm::dvec3 place = {};
@@ -42,6 +44,7 @@ struct ChaseCamera {
     glm::dvec3 leans = {};          // in first person: how far the head is from where it rests, in the ship's frame. It is heavy, so it stays behind when the ship moves
     glm::dvec3 felt = {};           // m/s^2 that the pilot feels, in the ship's frame; said by whoever steps it
 };
+void camera_for(ChaseCamera& camera, ShipKind kind);
 void chase_begin(ChaseCamera& camera, const glm::dvec3& ship, const glm::dquat& facing, bool first_person);
 void chase_step(ChaseCamera& camera, const glm::dvec3& ship, const glm::dquat& facing, bool boosts, bool first_person, float dt, const RockGrid* walls = nullptr);
 // The same camera with that look. The weapons go on aiming as if nobody had looked around, so they are given the camera itself.

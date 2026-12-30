@@ -9,4 +9,12 @@ constexpr double kGunnerNotices = 1.1;      // seconds that he has to see somebo
 constexpr double kBurst = 0.9, kBetweenBursts = 1.9;        // seconds
 
 // As pilot_fly, for a ship that stands where it is. pilot.until: when this burst ends, or this rest; pilot.rested: since when he sees his target.
-ShipInput gunner_aims(Pilot& pilot, const World& world, const RockGrid& rocks, const Tuning& tuning);
+// What the captain has told them.
+struct GunnerOrders {
+    uint32_t mark = 0;                  // him before all others, for everybody who sees him
+    bool all = false;                   // fire without a pause
+    bool rest = false;                  // the weapons are put away: look ahead, and do nothing
+};
+constexpr float kOwnGunners = 0.55f;    // the skill of those on the player's ship
+constexpr float kAllGunsFor = 7;        // seconds, until the ship is too hot for that
+ShipInput gunner_aims(Pilot& pilot, const World& world, const RockGrid& rocks, const Tuning& tuning, const GunnerOrders& orders = {});

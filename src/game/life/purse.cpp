@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <format>
+#include <utility>
 
 using glm::dvec3;
 
@@ -22,7 +23,15 @@ bool stands_still(const Post& p) { return p.keeps_away > 0; }
 
 }   // namespace
 
-float burst_more(const Purse& p) { return p.jets <= 0 ? 1.0f : p.jets == 1 ? 1.8f : 3.0f; }
+Arms arms_of(const Purse& p) { return p.flies ? Arms{.laser = Arms::Beam, .gun = Arms::Rail, .missile = Arms::Swarm} : p.arms; }
+double owes_paid(Purse& p, double credits)
+{
+    const double pays = std::clamp(credits, 0.0, std::max(0.0, std::min(p.credits, p.owes)));
+    p.credits -= pays, p.owes -= pays;
+    if (p.owes < 0.5) p.owes = 0;
+    return pays;
+}
+float burst_more(const Purse& p) { return p.flies || p.jets <= 0 ? 1.0f : p.jets == 1 ? 1.8f : 3.0f; }
 
 const Fitting kFittings[5] = {
     {"Larger hold", "Two flat containers under the wings, eight tonnes in all. The ship flies as before; they only make it a little wider.", &Purse::holds, {2600, 6800}},
@@ -47,7 +56,7 @@ const ArmForSale kArmsForSale[3][kArmsOfEach] = {
 uint8_t& arm_in(Arms& a, size_t slot) { return slot == 0 ? a.laser : slot == 1 ? a.gun : a.missile; }
 double arm_costs(const Purse& p, size_t slot, uint8_t which) { return kArmsForSale[slot][which].price - kTakenBack * kArmsForSale[slot][arm_in(p.arms, slot)].price; }
 
-double hold_room(const Purse& p) { return 12 + 8 * p.holds; }
+double hold_room(const Purse& p) { return p.flies ? kCorvetteHold : 12 + 8 * p.holds; }
 double hold_used(const Purse& p)
 {
     double all = 0;
@@ -183,6 +192,7 @@ void purse_lands(Journey& j, uint32_t post)
         if (job.kind == Job::Kind::Haul) life.posts[post].has[static_cast<size_t>(job.ware)] += job.tonnes;
         if (job.kind != Job::Kind::Smuggle) standing_moves(j.contact.standing, bounty ? Owner::Watch : life.posts[post].owner, job.kind == Job::Kind::Nest || job.kind == Job::Kind::Corvette ? 15 : bounty ? 5 : 2);
         j.purse.paid.push_back({job.text, job.pay});
+        if (const double off = owes_paid(j.purse, kOwesShare * job.pay); off > 0) j.purse.paid.push_back({j.purse.owes > 0 ? std::format("Paid off for the Petrel, {:.0f} are left", j.purse.owes) : std::string("Paid off for the Petrel: it is all yours"), -off});
         tells(j, std::format("{:.0f} credits: {}", job.pay, job.text), true);
         return true;
     });
@@ -190,7 +200,7 @@ void purse_lands(Journey& j, uint32_t post)
 // book-end: jobs
 
 // book-begin: fuel
-double tank_room(const Purse& p) { return 4 + 2 * p.tanks; }
+double tank_room(const Purse& p) { return p.flies ? kCorvetteTank : 4 + 2 * p.tanks; }
 
 void fuel_step(Journey& j)
 {
@@ -249,7 +259,7 @@ void purse_step(Journey& j, const std::vector<Event>& events)
 
     Ship* me = world_find(j.fight.world, j.fight.player);
     if (!me) return;
-    if (p.coils > 0 && me->shield > 0 && me->shield < 1 && me->unhurt > 3) me->shield = std::min(1.0f, me->shield + 0.06f * static_cast<float>(p.coils * kStep));
+    if (!p.flies && p.coils > 0 && me->shield > 0 && me->shield < 1 && me->unhurt > 3) me->shield = std::min(1.0f, me->shield + 0.06f * static_cast<float>(p.coils * kStep));
     // A patrol that comes close looks into his hold, if there is something in it that no paper names.
     const auto hot = std::ranges::find(p.jobs, Job::Kind::Smuggle, &Job::kind);
     if (hot == p.jobs.end() || j.here != j.traffic.place || holds_ship(j.docking.state) || j.carried.tube >= 0) return void(p.watched = 0);
@@ -258,7 +268,7 @@ void purse_step(Journey& j, const std::vector<Event>& events)
     for (const Craft& c : j.traffic.life->craft)
         if (c.owner == Owner::Watch && !craft_at(*j.traffic.life, c, now).docked && glm::distance(craft_at(*j.traffic.life, c, now).at, own) < 750) sees = &c;
     if (!sees) return void(p.watched = std::max(0.0, p.watched - kStep));
-    if (p.watched == 0) j.contact.reply = Reply{sees->name, "Fighter, hold your course. We take a look at your hold."};
+    if (p.watched == 0) j.contact.reply = Reply{sees->name, "Hold your course. We take a look at your hold."};
     if ((p.watched += kStep) < 5) return;
     p.watched = 0;
     const double fine = std::min(p.credits, 600.0);
@@ -269,6 +279,7 @@ void purse_step(Journey& j, const std::vector<Event>& events)
 
 void purse_lost(Purse& p)
 {
+    if (std::exchange(p.flies, false)) p.owes += kCorvetteBack, p.fuel_other = kCorvetteTank;       // the yard drags it home; he wakes up in his fighter
     p.hold = {}, p.jobs.clear(), p.watched = 0, p.fuel = tank_room(p), p.burns = false;
     p.credits = std::max(300.0, 0.9 * p.credits);       // a new ship is insured, mostly
 }

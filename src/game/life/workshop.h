@@ -8,9 +8,9 @@
 
 struct Journey;
 
-enum class Bay : uint8_t { Laser, Gun, Missiles, Engines, Shields, Racks, Tank, Hold, kCount };
+enum class Bay : uint8_t { Laser, Gun, Missiles, Engines, Shields, Racks, Tank, Hold, Ships, kCount };
 constexpr int kBays = static_cast<int>(Bay::kCount);
-constexpr const char* kBayNames[kBays] = {"Laser", "Gun", "Missiles", "Engines", "Shield generator", "Missile racks", "Fuel tank", "Hold"};
+constexpr const char* kBayNames[kBays] = {"Laser", "Gun", "Missiles", "Engines", "Shield generator", "Missile racks", "Fuel tank", "Hold", "Ships"};
 constexpr bool is_hatch(int bay) { return bay >= 0 && bay < 3; }       // its number is that of a slot of Arms
 
 struct Workshop {
@@ -21,6 +21,7 @@ struct Workshop {
     int offer = 0;                      // the row there
     Arms shown;                         // what lies in the hatches now, for the eyes
     std::array<float, 3> out = {};      // how far each hatch has let out what is in it, as Ship::armed
+    bool boards = false;                // he goes over to his corvette as soon as it is dark
     double exchanges = 0;               // seconds that a closed hatch still needs
     std::string says;
     bool good = true;

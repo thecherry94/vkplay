@@ -92,6 +92,8 @@ std::vector<Guest> guests(const Journey& j)
 }
 // book-end: guests
 
+constexpr double kPaysOff = 5000;       // credits, each time he pays some of what he owes
+
 }   // namespace
 
 // How a job looks in the list: what kind of thing, how far, how long.
@@ -147,6 +149,17 @@ DeskSeen desk_seen(const Journey& j)
     }
     case Desk::Page::Workshop: {
         const bool here = workshop_here(j);
+        if (j.purse.flies) {
+            const bool quay = j.docking.dock == Docking::kQuay;
+            out.rows.push_back({.sub = quay ? "on the pad in the harbour" : "it lies at Kestrel", .about = {.kind = "FIGHTER", .title = quay ? "Over to your fighter" : "Your fighter is at Kestrel", .by = "Tern",
+                .text = "A boat takes you over, the crew of the Petrel gets an evening in the harbour, and what is in the hold comes along if there is room for it.", .facts = {{"Hold", std::format("{:.0f} of 60 t used", hold_used(j.purse))}, {"In the Tern", std::format("{:.0f} t", 12.0 + 8 * j.purse.holds)}}}, .more = quay ? "Go aboard" : ""});
+        }
+        if (j.purse.owes > 0) {
+            const double pays = std::min({kPaysOff, j.purse.owes, j.purse.credits});
+            out.rows.push_back({.sub = "what you owe for the Petrel", .value = thousands(j.purse.owes), .about = {.kind = "DEBT", .title = "Pay some of it back", .by = "Kestrel shipyard", .text = "A quarter of what a job pays goes there by itself. Whoever wants to be rid of it sooner pays here.", .facts = {{"You owe", thousands(j.purse.owes)}, {"You have", thousands(j.purse.credits)}}},
+                                .more = pays >= 1 ? std::format("Pay {}", thousands(pays)) : ""});
+        }
+        if (j.purse.flies) break;
         DeskRow row{.sub = here ? "a hall below your pad" : "Kestrel has one", .about = {.kind = "WORKSHOP", .title = here ? "Down to the workshop" : "No workshop here", .by = p.name + (here ? " workshop" : " Control"),
             .text = here ? "The pad goes down with your ship on it. Below there are clamps, light and people with tools. Weapons in all three hatches, engines, shields, tank and hold: you see each on your ship before you pay for it."
                          : "They mend what is broken and fill your racks, for nothing. For anything that was not in your ship before you need a hall with a lift, and the only one around here is below the pads of Kestrel."}};
@@ -157,7 +170,7 @@ DeskSeen desk_seen(const Journey& j)
     }
     case Desk::Page::Leave: {
         const Ship* me = world_find(j.fight.world, j.fight.player);
-        DeskRow row{.sub = "your ship is ready", .value = "", .about = {.kind = "SHIP", .title = "Back out there", .by = p.name + " Control", .text = "Hull and shield are mended, missiles and flares are as many as the racks hold. The pad has turned you round: the way out is right ahead, and the berth is given up when you leave.", .facts = {}, .icon = 'l'}, .less = "", .more = "Leave"};
+        DeskRow row{.sub = "your ship is ready", .value = "", .about = {.kind = "SHIP", .title = "Back out there", .by = p.name + " Control", .text = j.docking.large ? "Hull and shield are mended, all turrets are manned, the racks are full. We cast off sideways: give her a few seconds before you ask her for anything." : "Hull and shield are mended, missiles and flares are as many as the racks hold. The pad has turned you round: the way out is right ahead, and the berth is given up when you leave.", .facts = {}, .icon = 'l'}, .less = "", .more = "Leave"};
         if (me) row.about.facts = {{"Missiles", std::format("{}", me->missiles)}, {"Flares", std::format("{}", me->flares)}, {"Hold", std::format("{:.0f} of {:.0f} t", hold_used(j.purse), hold_room(j.purse))}};
         for (const Owner o : {Owner::Port, Owner::Guild, Owner::Watch}) row.about.facts.push_back({kOwnerNames[static_cast<size_t>(o)], kFeelsWords[static_cast<size_t>(feels(j.contact.standing[o]))]});
         // Filling up is one more key at most: Enter fills the tank and leaves.
@@ -227,7 +240,14 @@ bool desk_step(Journey& j, DeskHand& hand)
         else j.purse.credits -= heard > 0 ? 10 : 0, ++heard, d.says.clear();
         break;
     }
-    case Desk::Page::Workshop: j.workshop_hand.opens = true; break;
+    case Desk::Page::Workshop:
+        if (row.more == "Go down") j.workshop_hand.opens = true;
+        else if (row.more == "Go aboard") {
+            const std::string no = docking_boards(j, false);
+            if (!no.empty()) says(no, false);
+            else d.row = 0, says("Back in the Tern.", true);
+        } else if (const double paid = owes_paid(j.purse, kPaysOff); paid > 0) says(j.purse.owes > 0 ? std::format("{} paid, {} to go.", thousands(paid), thousands(j.purse.owes)) : "Paid. She is all yours.", true);
+        break;
     case Desk::Page::Leave:
         if (row.more == "Fill and go") (void)fuel_filled(j, j.docking.post);
         return true;

@@ -39,7 +39,7 @@ Ship& world_add(World& world, const Tuning& tuning, ShipKind kind, uint8_t side,
     ship.side = side;
     ship.place = place;
     ship.facing = facing;
-    ship.armed = flies(kind) && !capital(kind) ? 0.0f : 1.0f;
+    ship.armed = puts_away(kind) ? 0.0f : 1.0f;
     ship.missiles = static_cast<uint32_t>(tuning.ships[static_cast<size_t>(kind)].missiles);
     ship.flares = static_cast<uint32_t>(tuning.ships[static_cast<size_t>(kind)].flares);
     return world.ships.emplace_back(ship);
@@ -49,13 +49,24 @@ uint32_t capital_add(World& world, const Tuning& tuning, ShipKind kind, uint8_t 
 {
     const uint32_t id = world_add(world, tuning, kind, side, place, facing).id;
     for (const HullMount& m : tuning.hulls.mounts[static_cast<size_t>(kind)]) {
-        // It looks ahead, or away from the deck if ahead is into it.
-        const glm::dvec3 out = facing * glm::dvec3(m.out), ahead = facing * glm::dvec3(0, 0, -1), nose = std::abs(glm::dot(ahead, out)) < 0.9 ? glm::normalize(ahead - out * glm::dot(ahead, out)) : out;
-        const glm::dvec3 right = glm::normalize(std::abs(glm::dot(nose, out)) < 0.9 ? glm::cross(nose, out) : facing * glm::dvec3(1, 0, 0));
-        Ship& turret = world_add(world, tuning, ShipKind::Mounted, side, place + facing * glm::dvec3(m.place), glm::normalize(glm::quat_cast(glm::dmat3(right, glm::cross(right, nose), -nose))));
+        Ship& turret = world_add(world, tuning, ShipKind::Mounted, side, place);
         turret.rides = id, turret.mount = m.place, turret.out = m.out, turret.shield = 0;
     }
+    riders_stow(world, id);
     return id;
+}
+
+void riders_stow(World& world, uint32_t id)
+{
+    const Ship* on = world_find(world, id);
+    if (!on || !capital(on->kind)) return;
+    for (Ship& ship : world.ships) {
+        if (ship.rides != id) continue;
+        // It looks ahead, or away from the deck if ahead is into it.
+        const glm::dvec3 out = on->facing * glm::dvec3(ship.out), ahead = on->facing * glm::dvec3(0, 0, -1), nose = std::abs(glm::dot(ahead, out)) < 0.9 ? glm::normalize(ahead - out * glm::dot(ahead, out)) : out;
+        const glm::dvec3 right = glm::normalize(std::abs(glm::dot(nose, out)) < 0.9 ? glm::cross(nose, out) : on->facing * glm::dvec3(1, 0, 0));
+        ship.place = on->place + on->facing * ship.mount, ship.rest = {}, ship.speed = on->speed, ship.facing = glm::normalize(glm::quat_cast(glm::dmat3(right, glm::cross(right, nose), -nose)));
+    }
 }
 
 glm::quat lean_of(const Ship& ship) { return !flies(ship.kind) || capital(ship.kind) ? glm::quat(1, 0, 0, 0) : glm::angleAxis(std::clamp(0.32f * ship.spin.y, -0.7f, 0.7f), glm::vec3(0, 0, 1)); }

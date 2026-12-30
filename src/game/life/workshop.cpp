@@ -11,7 +11,8 @@
 namespace {
 
 // Which of kFittings belongs to a place that is no hatch.
-constexpr size_t kFittingOf[kBays] = {0, 0, 0, 4, 2, 1, 3, 0};
+constexpr size_t kFittingOf[kBays] = {0, 0, 0, 4, 2, 1, 3, 0, 0};
+constexpr int kShips = static_cast<int>(Bay::Ships);
 const Fitting& fitting_of(int bay) { return kFittings[kFittingOf[bay]]; }
 
 int offers_of(int bay) { return is_hatch(bay) ? kArmsOfEach : 2; }
@@ -68,7 +69,7 @@ std::string effect_of(const Purse& p, int bay, int level)
 
 }   // namespace
 
-bool workshop_here(const Journey& j) { return j.docking.state == Docking::State::Docked && j.docking.dock < 0; }
+bool workshop_here(const Journey& j) { return j.docking.state == Docking::State::Docked && j.docking.dock == Docking::kPad; }
 
 // book-begin: exchange
 void workshop_step(Journey& j, WorkshopHand& hand)
@@ -100,7 +101,9 @@ void workshop_step(Journey& j, WorkshopHand& hand)
         if (w.since >= kSinks) goes(Workshop::State::There);
         return;
     case Workshop::State::Rises:
-        if (w.since >= kSinks) goes(Workshop::State::Away);
+        if (w.since < kSinks) return;
+        if (std::exchange(w.boards, false) && docking_boards(j, true).empty()) w = {.since = 0};       // it gets light at the quay
+        else goes(Workshop::State::Away);
         return;
     case Workshop::State::There: break;
     }
@@ -109,7 +112,7 @@ void workshop_step(Journey& j, WorkshopHand& hand)
         w.inside = false, w.bay = kBays;                    // everything goes in before the lift moves
         return goes(Workshop::State::Rises);
     }
-    const auto looks_into = [&] { w.inside = true, w.offer = is_hatch(w.bay) ? arm_in(j.purse.arms, static_cast<size_t>(w.bay)) : std::min(j.purse.*(fitting_of(w.bay).has), 1); };
+    const auto looks_into = [&] { w.inside = true, w.offer = is_hatch(w.bay) ? arm_in(j.purse.arms, static_cast<size_t>(w.bay)) : w.bay == kShips ? 1 : std::min(j.purse.*(fitting_of(w.bay).has), 1); };
     if (wants.bay >= 0 && wants.bay < kBays) {
         if (w.bay == wants.bay && !w.inside) looks_into();
         else w.bay = wants.bay, w.inside = false;
@@ -134,6 +137,16 @@ void workshop_step(Journey& j, WorkshopHand& hand)
         if (p.credits < costs) return says("You cannot pay for that.", false);
         p.credits -= costs, arm_in(p.arms, slot) = which;
         says(std::format("{}: yours, and tested.", kArmsForSale[slot][which].name), true);
+    } else if (w.bay == kShips) {
+        if (w.offer == 0) return says("You are in it.", true);
+        if (!p.corvette) {
+            if (p.credits < kCorvetteDown) return says(std::format("They want {} at once.", thousands(kCorvetteDown)), false);
+            p.credits -= kCorvetteDown, p.corvette = true, p.owes = kCorvetteCosts - kCorvetteDown, p.fuel_other = kCorvetteTank;
+            return says("The Petrel is yours. She lies at the quay.", true);
+        }
+        if (hold_used(p) > kCorvetteHold) return says("Your hold is too full.", false);
+        w.boards = true, w.inside = false, w.bay = kBays;
+        return goes(Workshop::State::Rises);
     } else {
         const Fitting& f = fitting_of(w.bay);
         int& has = p.*(f.has);
@@ -173,6 +186,10 @@ WorkshopSeen workshop_seen(const Journey& j)
     const Workshop& w = j.workshop;
     const Purse& p = j.purse;
     for (int bay = 0; bay < kBays; ++bay) {
+        if (bay == kShips) {
+            seen.places.push_back({.title = kBayNames[bay], .sub = p.corvette ? "your corvette lies at the quay" : "a corvette is for sale", .value = p.owes > 0 ? "-" + thousands(p.owes) : ""});
+            continue;
+        }
         const bool hatch = is_hatch(bay);
         seen.places.push_back({.title = kBayNames[bay], .sub = hatch ? kArmsForSale[bay][arm_in(p.arms, static_cast<size_t>(bay))].name : effect_of(p, bay, p.*(fitting_of(bay).has)), .value = hatch ? "" : std::format("{} of 2", p.*(fitting_of(bay).has))});
     }
@@ -193,6 +210,22 @@ WorkshopSeen workshop_seen(const Journey& j)
             for (uint8_t which = 0; which < kArmsOfEach; ++which) most = std::max(most, measures(j.fight.tuning, w.bay, which, p)[i].much);
             seen.bars.push_back({now[i].name, then[i].value, static_cast<float>(now[i].much / most), static_cast<float>(then[i].much / most)});
         }
+        return seen;
+    }
+    if (w.bay == kShips) {
+        const bool hers = !w.inside || w.offer == 1;
+        seen.offers.push_back({.title = "Tern", .sub = "your fighter, up there on the pad", .his = true});
+        seen.offers.push_back({.title = "Petrel", .sub = p.corvette ? "yours, at the quay" : std::format("{} now, the rest from your jobs", thousands(kCorvetteDown)), .value = p.corvette ? "" : thousands(kCorvetteCosts), .his = p.corvette, .dear = !p.corvette && p.credits < kCorvetteDown});
+        seen.kind = hers ? "CORVETTE" : "FIGHTER", seen.title = hers ? "Petrel" : "Tern", seen.how = hers ? "Lay her so that all guns see him." : "You are the gun.";
+        seen.text = !hers ? "Quick, small, and at home in every harbour and every cave."
+                  : p.owes > 0 ? std::format("A hundred and fifty metres, six turrets, one long gun in the bow. You still owe {} for her; a quarter of what a job pays goes there.", thousands(p.owes))
+                               : "A hundred and fifty metres. Six turrets with people in them, who take whom you choose, and one long gun in the bow. She fits into no harbour and through no cave. A quarter of what a job pays goes off the rest of her price.";
+        if (w.inside && hers) seen.button = p.corvette ? "Go aboard" : p.credits >= kCorvetteDown ? "Buy her" : "";
+        const ShipNumbers &a = j.fight.tuning.ships[static_cast<size_t>(ShipKind::Fighter)], &b = j.fight.tuning.ships[static_cast<size_t>(ShipKind::Petrel)];
+        const auto bar = [&](const char* name, const char* unit, double tern, double petrel) { seen.bars.push_back({name, thousands(hers ? petrel : tern) + unit, static_cast<float>(std::sqrt(tern / std::max(tern, petrel))), static_cast<float>(std::sqrt((hers ? petrel : tern) / std::max(tern, petrel)))}); };
+        bar("Shield", "", static_cast<double>(a.shield), static_cast<double>(b.shield)), bar("Hull", "", static_cast<double>(a.hull), static_cast<double>(b.hull));
+        bar("Turns", "° / s", static_cast<double>(a.turning), static_cast<double>(b.turning)), bar("Speed", " m/s", static_cast<double>(a.boost), static_cast<double>(b.boost));
+        bar("Burst", " m/s", static_cast<double>(a.burst * burst_more(p)), static_cast<double>(b.burst)), bar("Hold", " t", hold_room(p), kCorvetteHold), bar("Fuel", " t", tank_room(p), kCorvetteTank);
         return seen;
     }
     const Fitting& f = fitting_of(w.bay);

@@ -37,6 +37,16 @@ void traffic_step(Journey& j)
         Ship& s = *world_find(w, t.near[c.id]);
         s.place = middle + f.at, s.speed = f.speed, s.rest = {}, s.facing = f.facing, s.throttle = std::max(f.work, 0.0f);
     }
+    // At the quay lies a corvette, unless he is out in it.
+    if (const SmallStation* quay = quay_of(j.system, t.place)) {
+        const bool lies = !j.purse.flies && !passes && glm::distance(quay->place, me->place) < 3000;
+        Ship* it = world_find(w, t.moored);
+        if (lies && !it) t.moored = world_add(w, j.fight.tuning, ShipKind::Frigate, kNobodys, quay->place).id, it = &w.ships.back();
+        if (lies) {
+            const Station s = station_at(quay->place, quay->looks);
+            it->place = quay->place, it->facing = glm::quatLookAt(s.stands[0], s.stands[1]), it->speed = {}, it->rest = {}, it->spin = {}, it->hull = 1, it->throttle = 0;
+        } else if (it) gone.push_back(t.moored), t.moored = 0;
+    }
     if (!gone.empty()) std::erase_if(w.ships, [&](const Ship& s) { return std::ranges::find(gone, s.id) != gone.end(); });
 }
 // book-end: traffic

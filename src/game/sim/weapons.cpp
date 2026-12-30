@@ -309,7 +309,7 @@ void triggers(World& world, const std::span<const ShipInput> inputs, const RockG
                 const glm::dvec3 way = many == 1 ? aim : glm::normalize(aim + 0.32 * (ship.facing * glm::dvec3(std::cos(turn), std::sin(turn), 0)));
                 // Ours come out of the pods below the wings (kPod in src/scenes/space/mounts.cpp), once left, once right.
                 const glm::dvec3 from = ship.kind == ShipKind::Fighter ? ship.place + ship.facing * glm::dvec3((ship.missiles + k) % 2 ? 3.9 : -3.9, -1.5, 0.5) : muzzle;
-                world.missiles.push_back({world.next_id++, ship.id, ship.side, ship.lock_on, from, way * least, rack.left, ship.kind == ShipKind::Fighter && ship.side == 0, ship.arms.missile});
+                world.missiles.push_back({world.next_id++, ship.id, ship.side, ship.lock_on, from, way * least, rack.left, (ship.kind == ShipKind::Fighter || ship.kind == ShipKind::Petrel) && ship.side == 0, ship.arms.missile});
             }
             tell(events, Event::What::MissileAway, ship.id, ship.lock_on, muzzle, muzzle, aim, ship.arms.missile);
         }
@@ -350,7 +350,7 @@ const MissileNumbers& missile_of(const Tuning& t, const Ship& s) { return s.arms
 uint32_t missiles_full(const Tuning& t, const Ship& s, int racks)
 {
     const MissileNumbers& n = missile_of(t, s);
-    return static_cast<uint32_t>(n.carry > 0 ? n.carry : t.ships[static_cast<size_t>(s.kind)].missiles) + static_cast<uint32_t>(n.rack) * static_cast<uint32_t>(std::max(racks, 0));
+    return static_cast<uint32_t>(n.carry > 0 && s.kind != ShipKind::Petrel ? n.carry : t.ships[static_cast<size_t>(s.kind)].missiles) + static_cast<uint32_t>(n.rack) * static_cast<uint32_t>(s.kind == ShipKind::Petrel ? 0 : std::max(racks, 0));
 }
 
 glm::dvec3 lead_place(const Ship& from, const Ship& to, double shot_speed)
@@ -391,7 +391,7 @@ uint32_t aimed_at(const World& world, const Ship& ship)
 // book-begin: mounts
 void mounts_step(Ship& ship, bool out, const Tuning& tuning, std::vector<Event>& events)
 {
-    if (!flies(ship.kind) || capital(ship.kind)) return;
+    if (!puts_away(ship.kind)) return;
     const float before = ship.armed, goal = out ? 1.0f : 0.0f;
     if (before == goal) return;
     ship.armed = out ? std::min(1.0f, before + kDt / tuning.mount.out) : std::max(0.0f, before - kDt / tuning.mount.in);

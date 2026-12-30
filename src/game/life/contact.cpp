@@ -120,7 +120,7 @@ void scan(Journey& j, const ContactHand& hand, std::vector<Event>& events)
     // Nobody likes it. How much he says depends on whom he has before him.
     const Feels f = feels(c.standing[who->owner]);
     if (who->owner == Owner::Watch) {
-        says(j, who->name, times == 1 ? one_of(j, {"Turn that scanner off, pilot. This is the Watch.", "Fighter, you are scanning a patrol. Once is a mistake."}) : "That was one time too many. It goes into your file.");
+        says(j, who->name, times == 1 ? one_of(j, {"Turn that scanner off, pilot. This is the Watch.", "Pilot, you are scanning a patrol. Once is a mistake."}) : "That was one time too many. It goes into your file.");
         if (times > 1) moves(j, Owner::Watch, -6);
     } else if (f >= Feels::Likes) says(j, who->name, one_of(j, {"Go ahead. We have nothing to hide from you.", "Look as long as you like, friend.", "All in order? Good."}));
     else {
@@ -162,7 +162,7 @@ void weapons_seen(Journey& j)
         const double away = glm::length(off);
         if (!who || away > 2500) continue;
         if (who->owner == Owner::Watch) {
-            if (c.drawn > 1.5 && away < 1300 && now - c.ordered > 120) c.ordered = now, c.ordered_by = who->name, says(j, who->name, one_of(j, {"Fighter, weapons away. This is no place for them.", "Aster Watch. Your weapons are out, pilot. Put them away."}));
+            if (c.drawn > 1.5 && away < 1300 && now - c.ordered > 120) c.ordered = now, c.ordered_by = who->name, says(j, who->name, one_of(j, {"Pilot, weapons away. This is no place for them.", "Aster Watch. Your weapons are out, pilot. Put them away."}));
             else if (who->name == c.ordered_by && now - c.ordered > 9) c.ordered_by.clear(), moves(j, Owner::Watch, -5), says(j, who->name, "You have been told. That goes into your file.");
         } else if (away < nearest && glm::dot(aim, off) > 0.985 * away) nearest = away, before = who;
     }
@@ -171,7 +171,7 @@ void weapons_seen(Journey& j)
     if (!id || c.struck.contains(id)) return;
     const auto told = c.feared.find(id);
     if (told == c.feared.end() || now - told->second > 300) {
-        if (c.stared > 1.2) c.feared[id] = now, says(j, before->name, one_of(j, {"Your weapons are out, and we are in front of them. Turn away.", "Point that somewhere else, pilot.", "Fighter, what do you want from us?"}));
+        if (c.stared > 1.2) c.feared[id] = now, says(j, before->name, one_of(j, {"Your weapons are out, and we are in front of them. Turn away.", "Point that somewhere else, pilot.", "Pilot, what do you want from us?"}));
     } else if (c.stared > 6 && c.stared < 6 + kStep * 1.5) {
         moves(j, before->owner, -3), says(j, before->name, one_of(j, {"He is still aiming at us. We are leaving.", "Kestrel, a fighter has his guns on us. We are running."}));
         craft_runs(*j.traffic.life, id, world_find(j.fight.world, j.traffic.near.at(id))->speed);
@@ -325,7 +325,7 @@ void hunt(Journey& j, std::vector<Event>& events)
     if (!c.hunters.empty() || fight_enemies(j.fight) > 0 || j.drive.state == Drive::State::On || j.carried.tube >= 0) return;
     const double before = c.hunt_in;
     c.hunt_in -= kStep;
-    if (before > 4 && c.hunt_in <= 4) says(j, "Rook Control", "Fighter, this is the Watch. Engines off and weapons cold, or we do it for you.");
+    if (before > 4 && c.hunt_in <= 4) says(j, "Rook Control", "Pilot, this is the Watch. Engines off and weapons cold, or we do it for you.");
     if (c.hunt_in > 0) return;
     const Ship me = *world_find(j.fight.world, j.fight.player);
     const auto watch = std::ranges::find(j.traffic.life->posts, Post::Kind::Watch, &Post::kind);

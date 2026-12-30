@@ -105,7 +105,7 @@ std::vector<Post> posts_around(const System& system, size_t place, std::vector<D
     }
     posts.push_back(worked(std::move(port)));
     for (const SmallStation& p : system.posts) {
-        if (p.near != place || p.kind == "harbour") continue;
+        if (p.near != place || p.kind == "harbour" || p.kind == "quay") continue;
         const auto kind = p.kind == "habitat" ? Post::Kind::Habitat : p.kind == "smelter" ? Post::Kind::Smelter : p.kind == "farm" ? Post::Kind::Farm : p.kind == "depot" ? Post::Kind::Depot : p.kind == "power" ? Post::Kind::Power : p.kind == "store" ? Post::Kind::Store : Post::Kind::Watch;
         const Station stands = station_at(p.place, p.looks);
         Post post = {.kind = kind, .name = p.name, .owner = kind == Post::Kind::Watch ? Owner::Watch : kind == Post::Kind::Smelter || kind == Post::Kind::Depot || kind == Post::Kind::Power ? Owner::Miners : kind == Post::Kind::Habitat ? Owner::Port : Owner::Guild, .at = p.place - middle.place, .docks = {}};

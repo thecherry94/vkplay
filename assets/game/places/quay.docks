@@ -1,0 +1,2 @@
+# Where ships stand at Quay, for src/game/life. Written by tools/space/outposts.py: change it there.
+dock 0 0 0 -1 0 0 160

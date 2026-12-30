@@ -54,6 +54,7 @@ const StationLamp kStationLamps[] = {
     {"rook", {0, 90, 40}, 4, kBlue * 10000.0f},      {"rook", {70, 50, -50}, 4, kWhite * 8000.0f},   {"rook", {-70, 50, -50}, 4, kWhite * 8000.0f},   {"rook", {0, -60, 0}, 4, kBlue * 8000.0f},
     {"swift", {0, 170, 0}, 9, kWhite * 60000.0f},    {"swift", {0, -70, 60}, 4, kWarm * 8000.0f},   {"swift", {60, -100, -40}, 4, kWarm * 8000.0f},
     {"linnet", {0, 40, 60}, 5, vec3(0.9f, 0.75f, 0.85f) * 9000.0f}, {"linnet", {60, 40, -40}, 5, vec3(0.9f, 0.75f, 0.85f) * 9000.0f}, {"linnet", {0, -90, 60}, 5, kGreen * 1800.0f}, {"linnet", {-60, -90, -40}, 5, kWarm * 6000.0f},
+    {"quay", {-86, 26, -51}, 1.5f, kWhite * 2600.0f}, {"quay", {-14, 26, -51}, 1.5f, kWhite * 2600.0f}, {"quay", {78, 26, -51}, 1.5f, kWhite * 2600.0f}, {"quay", {-57.4f, 31.2f, 115.0f}, 3, kWhite * 17000.0f}, {"quay", {57.4f, 31.2f, 115.0f}, 3, kWhite * 17000.0f},
     {"heron", {40, 62, -50}, 5, kWarm * 12000.0f},   {"heron", {-40, 62, 55}, 5, kWarm * 12000.0f},  {"heron", {40, 62, 135}, 5, kWarm * 9000.0f},    {"heron", {-40, 62, -190}, 5, kWarm * 9000.0f},
 };
 
@@ -209,6 +210,7 @@ void FightShown::traffic_show(Stage& stage, const FightView& v, std::vector<Free
 {
     std::set<uint32_t> there;
     Effects& fx = stage.effects();
+    bool quay_seen = false;
     if (v.traffic && v.traffic->life && v.station && v.system && v.station->file == "kestrel") {
         const Life& life = *v.traffic->life;
         const dvec3 middle = v.system->places[v.traffic->place].place;
@@ -281,6 +283,13 @@ void FightShown::traffic_show(Stage& stage, const FightView& v, std::vector<Free
                 continue;
             }
             const glm::mat4 stands = station_matrix(station_at(p.place, p.looks), v.origin, {1, 0});
+            if (p.kind == "quay") {                         // whoever lies there looks along the quay
+                const auto run = kTrafficRun + static_cast<uint32_t>(Trade::Frigate);
+                const glm::mat4 at = stands * glm::rotate(glm::mat4(1), -1.5707963f, vec3(0, 1, 0));
+                if (v.petrel_lies && !lies_) lies_ = stage.spawn(run, stage.mesh("petrel_armed"), at, true);
+                else if (v.petrel_lies) stage.move(run, lies_, at);
+                quay_seen = v.petrel_lies;
+            }
             for (const StationLamp& l : kStationLamps) if (p.file == l.file) wanted.push_back({.place = vec3(stands * glm::vec4(l.at, 1)), .radius = l.radius, .light = l.light});
         }
 
@@ -327,6 +336,7 @@ void FightShown::traffic_show(Stage& stage, const FightView& v, std::vector<Free
             }
         }
     }
+    if (lies_ && !quay_seen) stage.remove(kTrafficRun + static_cast<uint32_t>(Trade::Frigate), lies_, true), lies_ = {};
     std::erase_if(craft_, [&](const auto& h) { return !there.contains(h.first) && (stage.remove(h.second.run, h.second.is, true), true); });
 }
 // book-end: traffic-shown

@@ -38,6 +38,12 @@ void raiders_come(Journey& j, std::vector<Event>& events)
         fight_joins(fight, ship.id, kFliesBy[static_cast<size_t>(j.ambush.rank)], 0);
         if (torn) fight.pilots.back().hunts = true;
     }
+    // Whoever comes in a corvette is worth one of theirs, now and then.
+    if (j.purse.flies && chance_share(j.chance) < 0.25) {
+        const glm::dvec3 at = from + glm::normalize(way + chance_ball(j.chance) * 0.5) * 2600.0;
+        const uint32_t id = fight_capital(fight, ShipKind::Caracara, kTheirs, at, glm::quatLookAt(glm::normalize(from - at), glm::dvec3(0, 1, 0)), 0.45f);
+        events.push_back({.what = Event::What::Arrival, .ship = id, .from = at, .at = at, .normal = glm::vec3(-way), .strength = 80});
+    }
 }
 
 }   // namespace
@@ -57,7 +63,7 @@ void ambush_new_trip(Journey& j)
 {
     Ambush& a = j.ambush;
     // Whoever flees leaves them behind, and whoever else is there.
-    std::erase_if(j.fight.world.ships, [&](const Ship& s) { return s.id != j.fight.player && s.id != j.wingman; });
+    std::erase_if(j.fight.world.ships, [&](const Ship& s) { return s.id != j.fight.player && s.id != j.wingman && s.rides != j.fight.player; });
     std::erase_if(j.fight.pilots, [&](const Pilot& p) { return !world_find(j.fight.world, p.ship); });
     j.nest = {};
     const bool caught = j.caught >= 1 || (!a.last_time && chance_share(j.chance) < j.caught);
@@ -66,7 +72,7 @@ void ambush_new_trip(Journey& j)
     a.last_time = caught;
     const double rank = chance_share(j.chance);
     a.rank = rank < 0.40 ? Ambush::Rank::Novices : rank < 0.80 ? Ambush::Rank::Veterans : Ambush::Rank::Aces;
-    a.raiders = a.rank == Ambush::Rank::Aces ? 3 : many < 0.5 ? 3 : 4;
+    a.raiders = (a.rank == Ambush::Rank::Aces ? 3 : many < 0.5 ? 3 : 4) + (j.purse.flies ? 2 : 0);          // three would only be food for a corvette
     if (caught) a.caught_at = chance_in(j.chance, kNotBefore, kNotBefore + 4);
 }
 

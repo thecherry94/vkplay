@@ -14,6 +14,7 @@ namespace {
 constexpr double kRepairsWithin = 1500, kRepairs = 0.12;        // metres from a place; the share of a hull that comes back in a second there
 constexpr double kMendsUnderWay = 0.02, kMendsUpTo = 0.6;       // and in fast flight
 const glm::dvec3 kBeside = {-26, 5, 22};                        // where the wingman flies, seen from the player's ship
+glm::dvec3 beside_of(const Ship& me) { return capital(me.kind) ? glm::dvec3(-85, 16, 60) : kBeside; }
 
 void mend(Ship& ship, double share, double most) { ship.hull = std::max(ship.hull, static_cast<float>(std::min(most, static_cast<double>(ship.hull) + share * kStep))), parts_mend(ship, static_cast<float>(share * kStep), static_cast<float>(most)); }
 
@@ -173,7 +174,7 @@ Journey journey_begin(uint64_t seed, const System& system, const Tuning& tuning,
     const glm::dvec3 out = p.shape ? p.looks : glm::normalize(kStationLooks), from = p.place + out * 3200.0 + glm::dvec3(0, 350, 0);
     j.fight = fight_in_peace(seed, tuning, player_is_a_pilot, from, glm::quatLookAt(glm::normalize(p.place - from), glm::dvec3(0, 1, 0)));
     const Ship& me = *world_find(j.fight.world, j.fight.player);
-    const glm::dvec3 beside = me.place + me.facing * kBeside;
+    const glm::dvec3 beside = me.place + me.facing * beside_of(me);
     const glm::dquat facing = me.facing;
     j.wingman = world_add(j.fight.world, tuning, ShipKind::Fighter, kOurs, beside, facing).id;
     fight_joins(j.fight, j.wingman, tuning.pilot.friend_skill, j.fight.player);
@@ -238,7 +239,7 @@ void wing_hangs_on(Journey& j, Ship& me, const glm::dvec3& moved, std::vector<Ev
     burst_ends(me), burst_charges(me, j.fight.tuning, 1, kStep);
     mend(me, kMendsUnderWay, kMendsUpTo);
     if (Ship* wing = world_find(world, j.wingman)) {
-        const glm::dvec3 beside = me.place + me.facing * kBeside;
+        const glm::dvec3 beside = me.place + me.facing * beside_of(me);
         // It closes up within a second or two, and then sways a little.
         wing->place = glm::distance(wing->place, beside) > 3000 ? beside : glm::mix(wing->place + moved, beside, 0.02);
         wing->facing = glm::normalize(glm::slerp(wing->facing, me.facing, 0.04)), wing->speed = me.speed, wing->rest = {}, wing->throttle = 1;
@@ -251,6 +252,7 @@ void goes_along(Journey& j, Ship& me, const glm::dvec3& moved, std::vector<Event
 {
     World& world = j.fight.world;
     mounts_step(me, false, j.fight.tuning, events);
+    riders_stow(world, j.fight.player);
     wing_hangs_on(j, me, moved, events);
     world.shots.clear(), world.missiles.clear(), world.flares.clear(), world.wrecks.clear();
     parts_step(me, j.fight.tuning.hulls.parts[static_cast<size_t>(me.kind)], events);
@@ -271,6 +273,7 @@ void passes_by(Journey& j, const glm::dvec3& moved, std::vector<Event>& events)
     Ship* me = world_find(j.fight.world, j.fight.player);
     if (!me) return;                                    // no air
     me->place = was.place, me->rest = was.rest, me->speed = was.speed, me->facing = was.facing, me->spin = was.spin, me->throttle = was.throttle, me->hull = std::min(me->hull, was.hull);
+    riders_stow(j.fight.world, j.fight.player);
     if (Ship* w = world_find(j.fight.world, j.wingman)) w->place = beside.place, w->rest = beside.rest, w->facing = beside.facing;       // he flies along, whatever his pilot meant to do
     wing_hangs_on(j, *me, moved, events);
     if (j.said == AmbushSays::Nothing) raid_step(j, events);
@@ -358,7 +361,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     if (me->hull <= 0) j.ride.track.reset(), j.carried.tube = -1, j.drive = {.goal = j.drive.goal}, j.docking = {};        // no air left on the way: nothing carries him any more, and the fight below does the rest
     ShipInput input = input_cleaned(player);
     if (input.burst && !me->burst_held && burst_forbidden(j)) input.burst = false;
-    me->burst_more = burst_more(j.purse), me->arms = j.purse.arms;
+    me->burst_more = burst_more(j.purse), me->arms = arms_of(j.purse);
     if (in_workshop(j.workshop) && !workshop_here(j)) j.workshop = {};
     j.fight.weapons_in = weapons_held(j);
     fuel_step(j);
@@ -369,6 +372,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     // While a station holds the ship no hand moves it.
     if (holds_ship(j.docking.state)) {
         traffic_step(j), fight_step(j.fight, {}, events);
+        std::erase_if(events, [&](const Event& e) { return e.what == Event::What::HitRock && e.ship == j.fight.player; });      // the clamps that hold a large ship touch it: that is what they are for
         if (docking_step(j)) purse_lands(j, j.docking.post);
         purse_step(j, events), contact_step(j, j.hand, events);
         workshop_step(j, j.workshop_hand);
@@ -452,7 +456,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     }
     if (!world_find(world, j.wingman)) j.wingman = 0;
     // Into the highway, from anywhere.
-    if (me && j.drive.state == Drive::State::Off && j.traffic.life && j.here == j.traffic.place && j.ambush.state == Ambush::State::None && tube_enters(j.carried, j.traffic.life->highway, j.system.places[j.traffic.place].place, *me)) j.said = AmbushSays::TubeTakes;
+    if (me && j.drive.state == Drive::State::Off && j.traffic.life && j.here == j.traffic.place && j.ambush.state == Ambush::State::None && !capital(me->kind) && tube_enters(j.carried, j.traffic.life->highway, j.system.places[j.traffic.place].place, *me)) j.said = AmbushSays::TubeTakes;
     // Whoever drifts away from one node is nearer to another one.
     if (me && j.node && glm::distance(me->place, j.node->begin) > 1.3 * kNodeEach) j.node = lane_from_node(track_of(j.system, j.node->lane, j.node->back), me->place);
     if (me && j.node && j.here && *j.here < j.fixed && glm::distance(me->place, j.system.places[*j.here].place) < 60000) j.node.reset();       // he is there, or back where he began

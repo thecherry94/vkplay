@@ -116,7 +116,7 @@ void hud_workshop(const HudFacts& f, Pen& pen)
             x = from.x / p.unit + 0.003f + pen.width(what, 0.0205f, UiFace::Medium) / p.unit + 0.024f;
         };
         hint({"W", "S"}, "choose");
-        if (d.inside) hint({"Enter"}, "build it in"), hint({"A"}, "other places");
+        if (d.inside) hint({"Enter"}, d.bay == static_cast<int>(Bay::Ships) ? "take her" : "build it in"), hint({"A"}, "other places");
         else hint({"D"}, "what there is for it"), hint({"A"}, "back up");
         pen.text(p.right(kEdge, 0.063f), 0.0300f, kPale, f.purse, 1, UiFace::Bold);
         pen.ring(pointer, pen.unit(0.007f), kPlain, 2), pen.list.AddCircleFilled(pen.at(pointer), pen.unit(0.002f), kPlain);

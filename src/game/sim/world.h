@@ -36,10 +36,12 @@ constexpr float kAimCone = 24;          // degrees
 // Light: a little slower than a fighter, and weaker. Most enemies are of this kind.
 // The last three stand where they are: a turret, a reactor and a dish are ships that cannot fly, so that everything that finds, aims at and hits ships does so with them.
 // Behind them come those who only have their own business (life/life.h, in the order of Trade): somebody else says where they are in each step, and they can be hit, touched and lost.
-enum class ShipKind : uint8_t { Fighter, Heavy, Light, Turret, Reactor, Dish, Shuttle, Courier, Hauler, Freighter, Tanker, Digger, Liner, Cutter, Ferry, Yacht, Frigate, Caracara, Mounted, Goshawk };
+enum class ShipKind : uint8_t { Fighter, Heavy, Light, Turret, Reactor, Dish, Shuttle, Courier, Hauler, Freighter, Tanker, Digger, Liner, Cutter, Ferry, Yacht, Frigate, Caracara, Mounted, Goshawk, Petrel };
 // Large ships that fight: corvettes, one day more. What shoots on them are turrets, ships of their own that ride on them (Ship::rides): each aims for itself, can be chosen, hit and lost.
-constexpr bool capital(ShipKind kind) { return kind == ShipKind::Caracara || kind == ShipKind::Goshawk; }
+constexpr bool capital(ShipKind kind) { return kind == ShipKind::Caracara || kind == ShipKind::Goshawk || kind == ShipKind::Petrel; }
 constexpr bool flies(ShipKind kind) { return kind < ShipKind::Turret || capital(kind); }
+// Whose weapons lie in the hull until somebody wants them (Ship::armed). A captain has his out always; the player's own corvette, the Petrel, is like a fighter in that.
+constexpr bool puts_away(ShipKind kind) { return flies(kind) && (!capital(kind) || kind == ShipKind::Petrel); }
 constexpr bool on_rails(ShipKind kind) { return kind >= ShipKind::Shuttle && kind <= ShipKind::Frigate; }
 constexpr double kLowest = -0.10;       // a turret looks no deeper than that: the sine of the angle over the deck it stands on
 constexpr int kBigPieces = 8;            // a large ship breaks into as many, and each begins where it was in it: two beside each other, four rows from bow to stern. The same in tools/space/corvettes.py
@@ -178,6 +180,8 @@ void world_step(World& world, const RockGrid& rocks, const Tuning& tuning, std::
 // Puts a ship into it, whole and with all its missiles, and gives it its number.
 Ship& world_add(World& world, const Tuning& tuning, ShipKind kind, uint8_t side, const glm::dvec3& place, const glm::dquat& facing = {1, 0, 0, 0});
 // A large ship with everything that is mounted on it (Hulls::mounts). Returns its number; the turrets have those that follow.
+// Whatever rides on that ship is where it belongs on it, and looks ahead: for whoever moves the ship by hand, and not by a step.
+void riders_stow(World& world, uint32_t on);
 uint32_t capital_add(World& world, const Tuning& tuning, ShipKind kind, uint8_t side, const glm::dvec3& place, const glm::dquat& facing);
 Ship* world_find(World& world, uint32_t id);              // nullptr: it is gone
 const Ship* world_find(const World& world, uint32_t id);

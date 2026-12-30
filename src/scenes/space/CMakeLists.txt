@@ -51,6 +51,10 @@ vkplay_run_test(space_gpu_desk CODE 0 WITHOUT "could not come|does not arrive" A
 # Down into the workshop: a lance, a scatter gun and torpedoes are put in and out, a look at another part, and up again.
 vkplay_run_test(space_gpu_workshop CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set ambush=0 --set visit=38 --set seed=2 --set dock=2 --set shop=3 --set shop=12@1520 --set shop=23@1700 --set shop=50@1880 --set shop=100@1940
     --size 640x360 --set upscaler=1 --frames 2150 --screenshot ${TEST_OUT}/space_workshop.png)
+# A corvette of his own: in a fight with all it has, over the roof of its bridge, and taken in at the quay, from where one sees it; and the hall, from which one looks at it.
+vkplay_run_test(space_gpu_petrel CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set ambush=0 --set seed=2 --set visit=4 --set petrel=1 --set weapons=1 --set trigger=1 --set trigger=2@150 --set first_person=1@200 --size 640x360 --set upscaler=1 --frames 320 --screenshot ${TEST_OUT}/space_petrel.png)
+vkplay_run_test(space_gpu_quay CODE 0 REGEX "in a berth at Kestrel" WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set ambush=0 --set seed=2 --set visit=38 --set dock=2 --set petrel=1 --set page=3 --size 640x360 --set upscaler=1 --frames 2400 --screenshot ${TEST_OUT}/space_quay.png)
+vkplay_run_test(space_gpu_ships CODE 0 REGEX "looks at Ships" WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set ambush=0 --set seed=2 --set visit=38 --set dock=2 --set shop=82 --set shop=3@1560 --size 640x360 --set upscaler=1 --frames 1700 --screenshot ${TEST_OUT}/space_ships.png)
 # A pilot who is taken in at Kestrel, and goes on there in another run.
 set(space_saves ${CMAKE_SOURCE_DIR}/saves)
 add_test(NAME space_gpu_save_none COMMAND ${CMAKE_COMMAND} -E rm -f ${space_saves}/test.txt ${space_saves}/test.txt.before)
@@ -66,4 +70,4 @@ endforeach()
 add_test(NAME space_gpu_same COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/space_one.png ${TEST_OUT}/space_two.png)
 set_tests_properties(space_gpu_one space_gpu_two PROPERTIES FIXTURES_SETUP space_twice)
 set_tests_properties(space_gpu_same PROPERTIES FIXTURES_REQUIRED space_twice)
-set_tests_properties(space_gpu_rounds space_gpu_mine space_gpu_yard space_gpu_nest space_gpu_nest_dark space_gpu_caves space_gpu_ambush space_gpu_signal space_gpu_lane space_gpu_traffic space_gpu_highway space_gpu_raid space_gpu_contact space_gpu_weapons space_gpu_parts space_gpu_dock space_gpu_desk space_gpu_workshop space_gpu_one space_gpu_two PROPERTIES TIMEOUT 300)
+set_tests_properties(space_gpu_rounds space_gpu_mine space_gpu_yard space_gpu_nest space_gpu_nest_dark space_gpu_caves space_gpu_ambush space_gpu_signal space_gpu_lane space_gpu_traffic space_gpu_highway space_gpu_raid space_gpu_contact space_gpu_weapons space_gpu_parts space_gpu_dock space_gpu_desk space_gpu_workshop space_gpu_petrel space_gpu_quay space_gpu_ships space_gpu_one space_gpu_two PROPERTIES TIMEOUT 300)

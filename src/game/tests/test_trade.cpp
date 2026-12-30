@@ -188,7 +188,7 @@ void cantina_and_yard()
                 me.place = g_system.places[0].place + craft_at(v.life(), x, v.life().now).at + glm::dvec3(0, 300, 0), me.speed = {};
                 break;
             }
-        v.step(), warned |= v.j.contact.reply && v.j.contact.reply->words.find("hold your course") != std::string::npos;
+        v.step(), warned |= v.j.contact.reply && v.j.contact.reply->words.find("Hold your course") != std::string::npos;
     }
     CHECK(warned && v.j.purse.jobs.empty() && v.j.purse.credits < money && v.j.contact.standing[Owner::Watch] < stood - 10, "caught");
 

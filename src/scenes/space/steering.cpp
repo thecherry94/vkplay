@@ -8,7 +8,6 @@
 namespace {
 
 constexpr float kStill = 0.03f, kAll = 0.6f;        // shares of half the picture's height
-constexpr double kBehind = 34, kAbove = 8.5;        // metres
 constexpr double kLate = 0.13;                      // seconds
 constexpr double kNose = 10.5;                      // metres before the middle of the ship: nothing of it is in the picture
 
@@ -85,10 +84,16 @@ Aimed aim_from_pointer(const World& world, const Ship& me, const ChaseCamera& ca
 }
 // book-end: help
 
+void camera_for(ChaseCamera& c, ShipKind kind)
+{
+    const bool large = capital(kind);
+    c.behind = large ? 158 : 34, c.above = large ? 37 : 8.5, c.eyes = large ? glm::dvec3(0, 20.5, -11) : kEyes;       // over the roof of the bridge, or in the seat
+}
+
 void chase_begin(ChaseCamera& c, const glm::dvec3& ship, const glm::dquat& facing, bool first_person)
 {
     const double clock = c.clock;
-    c = {.facing = facing, .clock = clock};
+    c = {.behind = c.behind, .above = c.above, .eyes = c.eyes, .facing = facing, .clock = clock};
     chase_step(c, ship, facing, false, first_person, 0);
 }
 
@@ -143,7 +148,7 @@ void chase_step(ChaseCamera& c, const glm::dvec3& ship, const glm::dquat& facing
     c.shakes *= std::exp(-dt / 0.18f);
     const double s = (first_person ? 0.022 : 0.35) * static_cast<double>(c.shakes), t = c.clock;
     const glm::dvec3 trembles = {s * std::sin(61 * t), s * std::sin(47 * t + 1), 0};
-    c.place = ship + c.facing * ((first_person ? kEyes + c.leans : glm::dvec3(0, kAbove, kBehind)) + trembles);
+    c.place = ship + c.facing * ((first_person ? c.eyes + c.leans : glm::dvec3(0, c.above, c.behind)) + trembles);
     if (first_person || !walls) return;
     // Close to a wall there is no room behind the ship: then it comes closer, at once, and takes its time to go back.
     const glm::dvec3 off = c.place - ship;

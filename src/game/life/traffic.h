@@ -14,6 +14,7 @@ struct Traffic {
     std::optional<Life> life;           // since somebody came for the first time; it goes on wherever the player is
     size_t place = 0;                   // around which it lives
     std::map<uint32_t, uint32_t> near;  // craft -> ship, by their numbers
+    uint32_t moored = 0;                // the ship at the quay: the player's corvette while he is not in it, or the one that is for sale. Nobody can break it
 };
 constexpr double kRealWithin = 3200;    // metres from the player
 constexpr ShipKind ship_kind(Trade t) { return static_cast<ShipKind>(static_cast<int>(ShipKind::Shuttle) + static_cast<int>(t)); }

@@ -15,6 +15,7 @@ import numpy as np
 from girders import *           # noqa: F401,F403
 from girders import FONT
 import harbour as drums
+import quay as large
 
 X, Y, Z = np.eye(3)
 V = lambda *p: np.array(p, float)
@@ -525,9 +526,14 @@ materials.setdefault("light pink", shine([1, 0.42, 0.78], 14))
 materials.setdefault("light green", shine([0.18, 1, 0.35], 16))
 PLATES = [f"station/textures/{n}" for n in ("plate_color.jpg", "plate_normal.png", "plate_orm.jpg", "hull_color.jpg", "hull_normal.png", "hull_orm.jpg", "hull_light.png")]
 MORE = [f"station/textures/{n}" for n in ("crate_color.jpg", "crate_normal.png", "crate_orm.jpg", "turf_color.jpg", "turf_normal.png", "turf_orm.jpg")]     # only the stations have these
+def quay():
+    large.quay()
+    docks.append((V(0, 0, 0), V(-1, 0, 0), 160))        # its one ship, the player's: src/game/life/docking.cpp
+
+
 seed(2718)
 stations, texts = {}, {}
-for build in (wren, dipper, plover, siskin, rook, heron, harbour, swift, linnet):
+for build in (wren, dipper, plover, siskin, rook, heron, harbour, swift, linnet, quay):
     docks.clear()
     build()
     name = build.__name__

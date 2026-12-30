@@ -21,7 +21,9 @@ struct Journey;
 struct Saved {
     double credits = 0;
     int holds = 0, racks = 0, coils = 0, tanks = 0, jets = 0;
-    Arms arms;
+    Arms arms;                          // of the fighter
+    bool his = false, flies = false;    // the corvette: it is his, he is in it;
+    double owes = 0, fuel_other = kCorvetteTank;      // what he still has to pay for it, and what is in the tank of the ship that he is not in
     Powers power = {kPowerEven, kPowerEven, kPowerEven};        // of his ship
     double fuel = 1e9;                  // tonnes; more than fits: his tank is full, as it is for whoever comes from a time before there was any
     double corvette = 0;                // seconds until there is a price on another corvette
