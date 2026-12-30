@@ -200,6 +200,8 @@ ShipInput pilot_fly(Pilot& p, const World& world, const RockGrid& rocks, const T
             p.way_until = 0;
         }
     }
+    // Under fire and without a shield, somebody with experience blinds the guns that follow him by themselves; within a second or so.
+    if (!danger.missile && p.skill >= kThrowsFlares && me.unhurt < 0.2f && me.shield < 0.3f && me.flares > 0 && me.flare_wait <= 0 && chance_share(p.chance) < 0.01) in.flare = true;
     if (p.aim == Aim::Dodge && now >= p.until) breaks_off(p, world, me, rocks, tuning), p.until = now + 1;
     if (attacks(p) && target) {
         const dvec3 off = target->place - me.place;

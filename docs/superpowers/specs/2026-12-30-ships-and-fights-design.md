@@ -67,6 +67,8 @@ The ratio is Elite's. In simulated fights a quarter more damage took today's shi
 
 **Practice fight.** In the workshop: the ship as it is fitted just then, against raiders one chooses, for nothing.
 
+**The practice fight as a test range** (Philipp, 2026-12-30: "We can use the practice arena in the future for combat testing, too!"). Next step, with part 2: ships that he does not own, any gun in any mount, and any mix of raiders with their rank, chosen there; afterwards what was measured (time, hits, energy, who did how much). Each new ship, gun or raider is flown there first, by him and by `check_fight practice=`, before it comes into the game. As a tool of ours it is behind a setting: players still cannot borrow ships ("a practice fight", not loans).
+
 ## Part 2: the first night
 
 About twelve minutes, for new pilots; it can be skipped, and flown again from the menu of the station. It is my proposal, and the part where I most want his word.

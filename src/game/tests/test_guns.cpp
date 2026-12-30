@@ -145,6 +145,27 @@ void flares()
     CHECK(r.ship(r.me).dazzled == 0, "somebody who looks away");
 }
 
+// Raiders know that as well, if they are experienced: under fire and without a shield they throw one. Beginners do not think of it.
+void raiders_throw_them()
+{
+    for (const float skill : {0.6f, 0.92f}) {
+        int thrown = 0;
+        for (uint64_t seed = 1; seed <= 12; ++seed) {
+            Fight fight = fight_in_peace(seed, g_tuning, false, {}, {1, 0, 0, 0});
+            const uint32_t id = world_add(fight.world, g_tuning, ShipKind::Light, kTheirs, {0, 0, -600}, glm::angleAxis(3.1, glm::dvec3(0, 1, 0))).id;
+            fight_joins(fight, id, skill, 0);
+            for (int step = 0; step < 120 * 4; ++step) {
+                Ship& him = *world_find(fight.world, id);
+                him.shield = 0, him.hull = 0.6f, him.unhurt = 0;           // shot at all the time
+                std::vector<Event> events;
+                fight_step(fight, {}, events);
+            }
+            thrown += world_find(fight.world, id)->flares < static_cast<uint32_t>(g_tuning.ships[static_cast<size_t>(ShipKind::Light)].flares);
+        }
+        CHECK(skill > 0.7f ? thrown >= 10 : thrown == 0, "%d of 12 throw a flare with skill %.2f", thrown, static_cast<double>(skill));
+    }
+}
+
 void large_ones_follow_slowly()
 {
     Arms arms;
@@ -233,6 +254,6 @@ int main()
 {
     if (const std::string wrong = tuning_load(std::filesystem::path(VKPLAY_SOURCE_ASSETS) / "game/tuning.txt", g_tuning); !wrong.empty()) return std::printf("FAIL %s\n", wrong.c_str()), 1;
     if (const std::string wrong = hulls_load(std::filesystem::path(VKPLAY_SOURCE_ASSETS) / "game/hulls", g_tuning.hulls); !wrong.empty()) return std::printf("FAIL %s\n", wrong.c_str()), 1;
-    sizes(), groups(), fixed(), flares(), large_ones_follow_slowly(), store(), made(), words();
+    sizes(), groups(), fixed(), flares(), raiders_throw_them(), large_ones_follow_slowly(), store(), made(), words();
     return all_checked("guns");
 }

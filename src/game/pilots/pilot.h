@@ -42,6 +42,7 @@ struct Pilot {
 
 // How a kind of ship is flown. A Light one sits behind somebody. A Lancer comes from far away, straight and fast, shows a lamp before he shoots, flies past, and turns only far behind. Gnats come close, all at once, and
 // are back at once. A Bulwark hardly goes away: it keeps its bow towards him.
+constexpr float kThrowsFlares = 0.7f;     // of a pilot's skill: from there on he throws flares at guns too, not only at missiles
 constexpr double kLancerShows = 1.2;     // seconds of the lamp before his first shot
 constexpr double kLancerFrom = 1300;     // metres: closer than that he does not begin
 
