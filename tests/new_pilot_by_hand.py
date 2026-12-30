@@ -27,7 +27,8 @@ said = out / "vkplay.txt"
 settings = {"ambush": 0, "seed": 2, "renderer": 0, "upscaler": 0, "loud": 0}
 pilot = out / "saves" / "pilot.txt"
 pilot.parent.mkdir(exist_ok=True)
-pilot.unlink(missing_ok=True)                 # nobody has ever flown here
+for old in pilot.parent.glob("pilot.txt*"):      # nobody has ever flown here; the copy that is kept beside it counts as well
+    old.unlink()
 assets = out / "assets"
 if not assets.is_symlink():
     assets.symlink_to(pathlib.Path(__file__).resolve().parent.parent / "assets")
