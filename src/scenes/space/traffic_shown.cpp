@@ -99,11 +99,27 @@ void FightShown::harbour_shows(Stage& stage, const FightView& v, const Station& 
     if (away > 12000) return;
     const glm::mat4 stands = station_matrix(h, v.origin, {1, 0});
     const auto at = [&](const vec3& p) { return vec3(stands * glm::vec4(p, 1)); };
-    // The bands of light along its wall, the town at its end, the pad for guests; and outside.
-    for (const float z : {205.0f, 290.0f, 375.0f, 460.0f, 535.0f})
-        for (const float turn : {20.0f, 160.0f, 200.0f, 340.0f}) wanted.push_back({.place = at({118 * std::cos(glm::radians(turn)), 118 * std::sin(glm::radians(turn)), z}), .radius = 4, .light = vec3(0.80f, 0.90f, 1.0f) * 230.0f});
-    for (const float turn : {45.0f, 135.0f, 225.0f, 315.0f}) wanted.push_back({.place = at({84 * std::cos(glm::radians(turn)), 84 * std::sin(glm::radians(turn)), 101}), .radius = 5, .light = kWarm * 420.0f});
-    wanted.push_back({.place = at({0, 0, 24}), .radius = 5, .light = kWarm * 420.0f}), wanted.push_back({.place = at({0, -104, 285}), .radius = 2, .light = kWhite * 260.0f});
+    // book-begin: hall-light
+    // What one sees shining has to light what lies beside it. Everything here stands where the model has a strip or a lamp; no ray finds those by itself, for they arrived with the station.
+    const auto round = [&](float degrees, float r, float z) { return at({r * std::cos(glm::radians(degrees)), r * std::sin(glm::radians(degrees)), z}); };
+    // `air`: how much the dust around a lamp glows, and how far.
+    const auto lamp = [&](const vec3& place, float radius, const vec3& light, float air, float reach) {
+        wanted.push_back({.place = place, .radius = radius, .light = light});
+        if (away < 2500) effect_show(stage.effects(), {.look = Look::Dot, .place = place, .light = air / std::max({light.x, light.y, light.z}) * light, .size = reach});
+    };
+    for (const float turn : {20.0f, 160.0f, 200.0f, 340.0f})
+        for (int k = 0; k < 7; ++k) lamp(round(turn, 124, 200 + 54 * static_cast<float>(k)), 3, vec3(0.80f, 0.90f, 1.0f) * 170.0f, 0.022f, 34);
+    // Close over each pad a lamp of its own, so that ships stand in a pool of light and it is dark between them.
+    int number = 0;
+    for (const float z : {222.0f, 306.0f, 390.0f, 474.0f})
+        for (const float turn : {320.0f, 0.0f, 40.0f, 140.0f, 180.0f, 220.0f}) lamp(round(turn, 114, z), 0.8f, (++number % 3 ? kWarm : kWhite) * 2000.0f, 0.040f, 26);
+    lamp(round(270, 114, 250), 0.8f, kWhite * 2000.0f, 0.040f, 26);
+    for (int k = 0; k < 6; ++k) lamp(round(30 + 60 * static_cast<float>(k), 92, 101), 3, kWarm * 1000.0f, 0.024f, 40);
+    wanted.push_back({.place = at({0, 0, 30}), .radius = 8, .light = kWarm * 800.0f});
+    // The air is full of dust, and all of it is lit: that is a soft light from everywhere, which leaves no corner black.
+    for (int k = 0; k < 5; ++k) wanted.push_back({.place = at({0, 0, 130 + 92 * static_cast<float>(k)}), .radius = 10, .light = vec3(0.62f, 0.78f, 1.0f) * 330.0f});
+    // book-end: hall-light
+    // And outside.
     for (const float x : {-1.0f, 1.0f}) {
         for (const float y : {-1.0f, 1.0f}) wanted.push_back({.place = at({x * 138, y * 138, 180}), .radius = 5, .light = vec3(0.9f, 0.75f, 0.85f) * 5200.0f});
         wanted.push_back({.place = at({x * 215, 90, 300}), .radius = 5, .light = kWhite * 9000.0f}), wanted.push_back({.place = at({x * 60, 70, 600}), .radius = 4, .light = kWhite * 5000.0f});
@@ -113,7 +129,7 @@ void FightShown::harbour_shows(Stage& stage, const FightView& v, const Station& 
     if (away < 2500)
         for (int i = 0; i < 16; ++i) {
             const float turn = 2.4f * static_cast<float>(i), r = i % 4 == 0 ? 0.0f : 62.0f, z = 60 + 31 * static_cast<float>(i);
-            effect_show(stage.effects(), {.look = Look::Smoke, .place = at({r * std::cos(turn), r * std::sin(turn), z}), .light = vec3(0.0030f, 0.0038f, 0.0052f), .size = 92, .hides = 0.045f});
+            effect_show(stage.effects(), {.look = Look::Smoke, .place = at({r * std::cos(turn), r * std::sin(turn), z}), .light = vec3(0.0105f, 0.0132f, 0.0180f), .size = 92, .hides = 0.17f});
         }
     // book-end: hall-haze
     if (town_) {
@@ -123,7 +139,10 @@ void FightShown::harbour_shows(Stage& stage, const FightView& v, const Station& 
 
     constexpr float kMouth = 563, kWide = 95, kHigh = 50;
     const float clock = static_cast<float>(std::fmod((static_cast<double>(v.now.step) + v.part) * kStep, 3600.0)) + 1;
-    const vec3 normal = vec3(stands * glm::vec4(0, 0, 1, 0)), light = {0.35f, 1.3f, 3.6f};
+    // Force is only seen from a distance. Before it cleared for whoever comes close, one flew through a white flash into the hall: the mean of the picture rose to 0.79, and fell to 0.22 within one frame.
+    const dvec3 eye_in = glm::transpose(h.stands) * (v.eye - h.place);
+    const float to_curtain = static_cast<float>(glm::length(dvec3(std::max(std::abs(eye_in.x) - kWide, 0.0), std::max(std::abs(eye_in.y) - kHigh, 0.0), eye_in.z - kMouth)));
+    const vec3 normal = vec3(stands * glm::vec4(0, 0, 1, 0)), light = 0.6f * glm::smoothstep(-15.0f, 330.0f, to_curtain) * vec3(0.35f, 1.3f, 3.6f);
     const auto net = [&](const vec3& middle, float half_x, float half_y, float radius, const vec3& glows) {
         EffectPatch p;
         p.radius = radius, p.light = glows;

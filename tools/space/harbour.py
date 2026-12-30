@@ -6,8 +6,10 @@ What the rules know of it stands once more in src/game/life/docking.cpp (the gue
 from girders import *           # noqa: F401,F403
 
 # Its own paint, darker than outside: what is seen here is what a lamp lights.
-materials.update({"wall": tinted((0.21, 0.225, 0.25), 0.95), "deck": tinted((0.11, 0.115, 0.13), 0.9), "pad": tinted((0.17, 0.175, 0.19), 0.8), "grass": {"pbrMetallicRoughness": {"baseColorFactor": [0.035, 0.075, 0.018, 1], "metallicFactor": 0, "roughnessFactor": 0.95}},
+materials.update({"wall": tinted((0.21, 0.225, 0.25), 0.95), "deck": tinted((0.13, 0.135, 0.15), 0.62), "pad": tinted((0.18, 0.185, 0.20), 0.55), "grass": {"pbrMetallicRoughness": {"baseColorFactor": [0.028, 0.045, 0.018, 1], "metallicFactor": 0, "roughnessFactor": 0.95}},
                   "wall lit": {**materials["hull lit"], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 1.6}}, "pbrMetallicRoughness": {**materials["hull lit"]["pbrMetallicRoughness"], "baseColorFactor": [0.21, 0.225, 0.25, 1]}}})
+# Lines that only lead the eye: weak, or the hall looks like a drawing of itself in neon.
+materials.update({"line": shine([0.86, 0.93, 1.0], 0.30), "line blue": shine([0.30, 0.62, 1], 0.45), "band": shine([0.86, 0.93, 1.0], 3.2), "glow blue": shine([0.30, 0.62, 1], 1.4), "glow warm": shine([1, 0.66, 0.32], 1.8), "glow sodium": shine([1, 0.52, 0.16], 1.6)})
 X, Y, Z = np.eye(3)
 V = lambda *p: np.array(p, float)
 R, D = 140.0, 560.0                             # its wall, its mouth
@@ -251,7 +253,7 @@ def harbour(docks, pier, sign, beacon, farm_drum, solar_wing):
         disc("wall lit" if i % 2 == 0 else "wall", inner, outer, z)
         if i + 1 < len(steps):
             swept("wall lit", [(inner, steps[i + 1][2]), (inner, z)], 0, 2 * math.pi, 72)
-        swept("glow blue" if i % 2 else "band", [(inner + 1.0, z + 0.4), (inner + 2.0, z + 0.4)], 0, 2 * math.pi, 72)
+        swept("line blue" if i % 2 else "line", [(inner + 1.0, z + 0.4), (inner + 2.0, z + 0.4)], 0, 2 * math.pi, 72)
         for k in range(12 if i < 3 else 6):
             a = 2 * math.pi * (k + 0.5 * (i % 2)) / (12 if i < 3 else 6)
             o, l = V(math.cos(a), math.sin(a), 0), V(-math.sin(a), math.cos(a), 0)
@@ -295,7 +297,7 @@ def harbour_town():
     for z, way in ((z0, 1), (z1, -1)):          # its rims, with a rail of light
         swept("wall lit", [(R - 12, z), (R - 1, z)][::way], 0, 2 * math.pi, 72), swept("wall lit", [(R - 12, z + 2.4 * way), (R - 1, z + 2.4 * way)][::-way], 0, 2 * math.pi, 72)
         a, b = sorted((z, z + 2.4 * way))
-        swept("band", [(R - 12, a), (R - 12, b)], 0, 2 * math.pi, 72)
+        swept("line", [(R - 12, a), (R - 12, b)], 0, 2 * math.pi, 72)
     for z in (middle - 1.8, middle + 1.8):
         swept("glow warm", [(R - 2.3, z - 0.2), (R - 2.3, z + 0.2)], 0, 2 * math.pi, 72)
     for k in range(24):

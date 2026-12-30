@@ -23,7 +23,7 @@ using glm::vec3;
 namespace {
 
 constexpr uint32_t kMostShips = 48, kMostWreckage = 200, kMostMissiles = 64, kMostRocks = 5000;
-constexpr uint32_t kMostLamps = 80, kBoats = 6;
+constexpr uint32_t kMostLamps = 112, kBoats = 6;
 constexpr uint32_t kPiecesOfPlace = 8;          // of at most 100,000 triangles each
 constexpr double kDustAround = 90;              // metres: half the side of the cube of dust that goes along with the eye
 

@@ -58,6 +58,12 @@ So it was measured, as the mean brightness of the picture on the screen, from 0 
 at all. A look says whether a picture is good; it does not say that one has got used to it. Now the lamps are for being seen, not for seeing by: 0.15 to 0.24, with up to 46 percent dark, and the numbers glow. The whole game
 got half a stop less light as well.
 
+**Then light where the lamps are.** The mean was right now, and Philipp said: "Something about the lighting and ambient lighting is still off." and "When inside the station it doesn't feel right." A mean says nothing about where the light lies. The strips that one saw were more than a hundred times as bright as the
+floor beside them, since they only shone and lit nothing: the hall was a drawing of itself in neon. So the strips became two to five times weaker, those that only lead the eye ten times, and lamps stand where the strips are. One hangs 19 metres over each pad, strong and small: a ship stands in a pool of light and throws a shadow, and between
+the pads it is dark. Five large weak ones on the axis stand for the light that the dust hands on, so no corner is black.
+
+{{code: src/scenes/space/traffic_shown.cpp#hall-light}}
+
 Then there is dust in the air: sixteen large soft clouds along the axis, each hardly there.
 
 {{code: src/scenes/space/traffic_shown.cpp#hall-haze}}
@@ -90,6 +96,9 @@ All of it with the new stations takes 1,406 MiB on the card.
 **A smuggler and a wall.** Whoever is caught with something runs for the nearest lane in a straight line. In the hall that line led through the wall. Near the port nobody runs any more.
 
 **Nothing arrived.** After some boards had been added behind the numbers the harbour was gone, and with it all other stations: together they had 1,205,569 vertices, and there was room for 1,200,000. The log said so in one line. The next day it was five materials too many. Now `outposts.py` counts, and refuses to write what would not fit.
+
+**A white flash at the door.** The curtain of force was as bright from one metre as from a kilometre, and there it fills the picture. Flying in, the mean rose to 0.79 and fell to 0.22 within one frame, and whoever has just been dazzled finds any hall wrong. No picture had shown it, since nobody takes one in that second; a film of the whole way in did, as a
+curve of its mean brightness. Now the curtain clears for whoever comes close, and the largest step from frame to frame is 0.017.
 
 ## Further reading
 
