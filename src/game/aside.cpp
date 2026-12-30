@@ -11,7 +11,7 @@ const Docking& true_docking(const Journey& j) { return j.aside ? j.aside->dockin
 
 void aside_put(Journey& j)
 {
-    j.aside = std::make_shared<Aside>(j.fight, j.docking, j.workshop, j.desk, j.drive);
+    j.aside = std::make_shared<Aside>(j.fight, j.docking, j.workshop, j.desk, j.drive, j.here);
     j.docking = {}, j.workshop = {}, j.desk = {}, j.workshop_hand = {}, j.desk_hand = {}, j.hand = {}, j.drive = {};
     Fight& fight = j.fight;
     std::erase_if(fight.world.ships, [&](const Ship& s) { return s.id != fight.player; });
@@ -26,5 +26,5 @@ void aside_back(Journey& j)
     if (!kept) return;
     const Tuning tuning = j.fight.tuning;       // read again meanwhile, perhaps
     j.fight = kept->fight, j.fight.tuning = tuning;
-    j.docking = kept->docking, j.workshop = kept->workshop, j.desk = kept->desk, j.drive = kept->drive;
+    j.docking = kept->docking, j.workshop = kept->workshop, j.desk = kept->desk, j.drive = kept->drive, j.here = kept->here;
 }

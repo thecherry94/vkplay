@@ -79,6 +79,12 @@ struct FixedNumbers {            // guns that look where the nose does
     float helps = 0;             // degrees from the nose within which they still follow the hand
     bool operator==(const FixedNumbers&) const = default;
 };
+struct GreatNumbers {            // the beam of a giant (sim/great.h)
+    float warns = 0, glows = 0, burns = 0, rests = 0;          // seconds of each
+    float points = 0, large = 0, giant = 0;     // that it costs in a second: small ships, large ones, giants
+    float radius = 0, reach = 0;        // metres
+    bool operator==(const GreatNumbers&) const = default;
+};
 struct DazzleNumbers {           // a flare throws guns off that follow the pointer
     float reach = 0, lasts = 0, wide = 0;        // metres; seconds; degrees
     bool operator==(const DazzleNumbers&) const = default;
@@ -160,6 +166,7 @@ struct Tuning {
     GunNumbers gun, scatter, rail;
     SizeNumbers size;
     FixedNumbers fixed;
+    GreatNumbers great;
     DazzleNumbers dazzle;
     BowNumbers bow;
     MountNumbers mount;

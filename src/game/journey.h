@@ -18,6 +18,7 @@
 #include "game/sim/drive.h"
 #include "game/sim/lane.h"
 #include "game/sim/system.h"
+#include "game/story/night.h"
 
 #include <optional>
 
@@ -40,6 +41,7 @@ struct Journey {
     Workshop workshop;                  // and the hall below it, where work is done on his ship
     WorkshopHand workshop_hand;         // as the next
     std::shared_ptr<const Aside> aside; // the world as it really is, while he is shown another one
+    Night night;                        // long ago (story/night.h)
     Practice practice;                  // a fight for nothing, out of that hall
     DeskHand desk_hand;                 // set by whoever holds the controls
     Docking docking;                    // at a station there

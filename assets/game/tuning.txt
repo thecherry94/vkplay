@@ -774,7 +774,7 @@ meridian.grip 3
 meridian.turning 1.2
 meridian.rolling 1
 meridian.mass 1000
-meridian.shield 60000
+meridian.shield 28800
 meridian.hull 120000
 meridian.shield_back 0
 meridian.laser 0
@@ -818,7 +818,7 @@ great_mouth.turning 1
 great_mouth.rolling 1
 great_mouth.mass 1000
 great_mouth.shield 1
-great_mouth.hull 900
+great_mouth.hull 700
 great_mouth.shield_back 0
 great_mouth.laser 0
 great_mouth.gun 0
@@ -839,12 +839,23 @@ battery.turning 34
 battery.rolling 1
 battery.mass 1000
 battery.shield 90
-battery.hull 420
+battery.hull 320
 battery.shield_back 0
 battery.laser 0
-battery.gun 5.5
+battery.gun 3
 battery.store 100
 battery.store_back 1000
 battery.heat_room 1
 battery.missiles 0
 battery.flares 0
+
+# The great beam of a giant: it warns, glows, burns, and is silent for a long time. Nobody survives in it, but everybody has time to get out of its way.
+great.warns 6                # seconds each
+great.glows 3
+great.burns 4
+great.rests 45
+great.points 400             # a second: to small ships,
+great.large 3200              # to large ones,
+great.giant 7200             # and to giants
+great.radius 7               # metres
+great.reach 9000

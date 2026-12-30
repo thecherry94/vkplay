@@ -8,6 +8,7 @@
 #include "game/sim/drive.h"
 
 #include <memory>
+#include <optional>
 
 struct Journey;
 
@@ -17,6 +18,7 @@ struct Aside {
     Workshop workshop;
     Desk desk;
     Drive drive;
+    std::optional<size_t> here;         // the place whose things stand around him
 };
 // Afterwards his ship is alone in that world, at rest where it was, with weapons out. Numbers of ships go on, so that nobody here is taken for somebody there.
 void aside_put(Journey& journey);
