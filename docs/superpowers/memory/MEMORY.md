@@ -1,6 +1,6 @@
 - [Use subagents in parallel](use-subagents-in-parallel.md) — spread independent work over agents by default, but only where each adds value; about four at once here
 - [May download and install](may-download-and-install.md) — for vkplay: directly, else via browser, else ask with a link
-- [Research on the web](research-on-the-web.md) — encouraged for vkplay, but gold only: the best practices of today, newest first, nothing obsolete
+- [Research on the web](research-on-the-web.md) — encouraged for vkplay, but gold only: the best practices of today, newest first, nothing obsolete; blocked pages: read them in Philipp's Chrome, then give a list
 - [NVIDIA updater pile-up](nvidia-updater-pile-up.md) — lost GPU or "out of heap space": check memory and nvngx_update.exe first
 - [Messages to Philipp](messages-to-philipp.md) — short, plain, result first, for a phone; real questions only, at the end
 - [Why we optimise](why-we-optimise.md) — squeeze the cards Philipp has, GPUs only get dearer; after a solid base, experiments nobody has done
