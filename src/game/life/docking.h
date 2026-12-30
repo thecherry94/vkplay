@@ -34,6 +34,7 @@ const SmallStation* quay_of(const System& system, size_t place);
 // He lies there from now on, as if he had come: after another evening, or in another ship.
 void docking_lies(Journey& journey, uint32_t post);
 // He changes ships at the quay of the large station: into the corvette, or back into his fighter on the pad. Empty: done; else why not.
+std::string docking_takes(Journey& journey, size_t which);       // another one of his fighters, by its number in kOwn, in the hall below the pad. Empty: he is in it
 std::string docking_boards(Journey& journey, bool corvette);
 
 // Somebody has asked for a berth. Empty: he gets one; else why not.

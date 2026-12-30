@@ -297,6 +297,7 @@ void SpaceScene::begin()
         journey_.here = at;                          // so that this one is brought first
         bring_places();
         if (rounds_ == 1 && saved_) save_continues(*saved_, journey_);
+        if (!capital(flown_kind(journey_.purse))) fight_boards(journey_.fight, flown_kind(journey_.purse));      // whoever was lost gets the same one back
         if (is_here(at)) journey_at(journey_, at, place_things(journey_.system, at, seed));
         else journey_.here = {}, journey_.fight.grid = {};       // its berth is just being left: a few pictures later
     }

@@ -23,6 +23,24 @@ bool stands_still(const Post& p) { return p.keeps_away > 0; }
 
 }   // namespace
 
+const OwnShip kOwn[kOwnShips] = {
+    {ShipKind::Sparrow, "Sparrow", "LIGHT FIGHTER", "Quick and small. Do not stay in front of anybody.", "Your first ship. It turns faster than anything else you can buy, and it fits into every cave.",
+     "Go dark", "For 4 seconds missiles and raiders lose you. Engines and shield are off meanwhile.", 6000, 12, 8, 4},
+    {ShipKind::Harrier, "Harrier", "HEAVY FIGHTER", "Point the nose first, then shoot everything at once.", "What the Watch flies. Two larger lasers on the engines, a heavy gun below the nose, and twice the shield and hull of a Sparrow. It turns slower.",
+     "Snap turn", "The nose comes round at once while you drift on. Your shield is off for 2 seconds.", 22000, 16, 8, 5},
+};
+ShipKind flown_kind(const Purse& p) { return p.flies ? ShipKind::Petrel : kOwn[p.fighter].kind; }
+double hold_of(const Purse& p, size_t which) { return kOwn[which].hold + kOwn[which].hold_more * (which == p.fighter ? p.holds : p.parked[which].holds); }
+double tank_of(const Purse& p, size_t which) { return kOwn[which].tank + 2 * (which == p.fighter ? p.tanks : p.parked[which].tanks); }
+void fighter_takes(Purse& p, size_t which)
+{
+    if (which == p.fighter) return;
+    double& fuel = p.flies ? p.fuel_other : p.fuel;         // of the fighter, wherever he sits
+    p.parked[p.fighter] = {true, p.arms, p.holds, p.racks, p.coils, p.tanks, p.jets, fuel};
+    const Parked& to = p.parked[which];
+    p.fighter = which, p.arms = to.arms, p.holds = to.holds, p.racks = to.racks, p.coils = to.coils, p.tanks = to.tanks, p.jets = to.jets;
+    fuel = std::min(to.fuel, tank_of(p, which));
+}
 Arms arms_of(const Purse& p)
 {
     if (!p.flies) return p.arms;
@@ -68,12 +86,13 @@ uint8_t arm_in(const Arms& a, size_t slot)
 void arm_put(Arms& a, size_t slot, uint8_t which)
 {
     if (slot > 1) a.missile = which;
-    else a.guns[slot].gun = static_cast<Gun>(which + (slot == 0 ? 0 : 3));
+    else a.guns[slot].gun = static_cast<Gun>(which + (slot == 0 ? 0 : 3)), arms_pair(a);
 }
-double arm_price(const Arms& a, size_t slot) { return kArmsForSale[slot][arm_in(a, slot)].price * (slot < 2 && a.guns[slot].fixed ? kFixedCosts : 1); }
-double arm_costs(const Purse& p, size_t slot, uint8_t which, bool fixed) { return kArmsForSale[slot][which].price * (fixed && slot < 2 ? kFixedCosts : 1) - kTakenBack * arm_price(p.arms, slot); }
+static double mount_costs(const Arms& a, size_t slot, bool fixed) { return slot < 2 ? kSizeCosts[a.guns[slot].size] * (fixed ? kFixedCosts : 1) : 1; }
+double arm_price(const Arms& a, size_t slot) { return kArmsForSale[slot][arm_in(a, slot)].price * mount_costs(a, slot, slot < 2 && a.guns[slot].fixed); }
+double arm_costs(const Purse& p, size_t slot, uint8_t which, bool fixed) { return kArmsForSale[slot][which].price * mount_costs(p.arms, slot, fixed) - kTakenBack * arm_price(p.arms, slot); }
 
-double hold_room(const Purse& p) { return p.flies ? kCorvetteHold : 12 + 8 * p.holds; }
+double hold_room(const Purse& p) { return p.flies ? kCorvetteHold : hold_of(p, p.fighter); }
 double hold_used(const Purse& p)
 {
     double all = 0;
@@ -221,7 +240,7 @@ void purse_lands(Journey& j, uint32_t post)
 // book-end: jobs
 
 // book-begin: fuel
-double tank_room(const Purse& p) { return p.flies ? kCorvetteTank : 4 + 2 * p.tanks; }
+double tank_room(const Purse& p) { return p.flies ? kCorvetteTank : tank_of(p, p.fighter); }
 
 void fuel_step(Journey& j)
 {
@@ -302,5 +321,8 @@ void purse_lost(Purse& p)
 {
     if (std::exchange(p.flies, false)) p.owes += kCorvetteBack, p.fuel_other = kCorvetteTank;       // the yard drags it home; he wakes up in his fighter
     p.hold = {}, p.jobs.clear(), p.watched = 0, p.fuel = tank_room(p), p.burns = false;
-    p.credits = std::max(300.0, 0.9 * p.credits);       // a new ship is insured, mostly
+    // A new ship is insured, mostly: he pays a share of its price, or owes what he does not have.
+    const double fee = kBackShare * kOwn[p.fighter].price, pays = std::clamp(p.credits - 300, 0.0, fee);
+    p.credits = std::max(300.0, p.credits - fee);
+    if (p.fighter > 0) p.owes += fee - pays;
 }

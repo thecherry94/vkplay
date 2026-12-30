@@ -104,7 +104,7 @@ void mounts()
     }
 }
 
-// A Harrier has three mounts, and the first of them is the large gun, which is fixed. Philipp, 2026-12-30: "The lasers of the mission at night ship don't pivot at all [...] the guns stay still while
+// A Harrier has three mounts, and one of them is fixed; when the first was. Philipp, 2026-12-30: "The lasers of the mission at night ship don't pivot at all [...] the guns stay still while
 // the lasers goes into the angles".
 void lasers_of_a_harrier()
 {
@@ -114,7 +114,7 @@ void lasers_of_a_harrier()
     const glm::vec3 fixed = {0, 0, -1};
     for (const glm::vec2 turns : {glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1), glm::vec2(0.7f, 0.7f), glm::vec2(-0.7f, -0.7f)}) {
         const glm::vec3 aim = glm::normalize(glm::vec3(t * turns, -1));
-        ship.guns[0].aim = fixed, ship.guns[1].aim = ship.guns[2].aim = aim;
+        ship.guns[1].aim = fixed, ship.guns[0].aim = ship.guns[2].aim = aim;
         expect(mounts_aim(ship) == aim, "the mount that turns says where");
         const Mounts out = mounts_of(ship.kind, 0, 1, mounts_aim(ship), 0, ship.arms), stowed = mounts_of(ship.kind, 0, 0, aim, 0, ship.arms);
         int lasers = 0;
@@ -130,7 +130,7 @@ void lasers_of_a_harrier()
     expect(hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", hulls).empty(), "shapes and parts");
     const Mounts ahead = mounts_of(ship.kind, 0, 1, fixed, 0, ship.arms);
     const std::vector<GunMount>& mounts = hulls.guns[static_cast<size_t>(ship.kind)];
-    expect(mounts.size() == 3 && glm::distance(mounts[0].place, ahead.guns[0]) < 0.1f && glm::distance(mounts[1].place, ahead.lasers[1]) < 0.1f && glm::distance(mounts[2].place, ahead.lasers[0]) < 0.1f, "mounts and mouths agree");
+    expect(mounts.size() == 3 && glm::distance(mounts[1].place, ahead.guns[0]) < 0.1f && glm::distance(mounts[0].place, ahead.lasers[1]) < 0.1f && glm::distance(mounts[2].place, ahead.lasers[0]) < 0.1f, "mounts and mouths agree");
     // And a fighter whose laser is fixed while its gun turns.
     ship = {};
     ship.arms.guns[0].fixed = true, ship.guns[0].aim = fixed, ship.guns[1].aim = glm::normalize(glm::vec3(0.2f, 0, -1));
@@ -201,10 +201,9 @@ void nothing_clips(const std::filesystem::path& file, ShipKind kind = ShipKind::
     struct Worst { float deep = 0, armed = 0; glm::vec2 turns = {}; glm::vec3 at = {}; };
     using Found = std::map<std::string, Worst>;       // the worst of each pair, in metres
     // Each set of weapons on a thread of its own: they only read what stands above.
-    const auto with_all = [broad](uint8_t made) {
+    const auto with_all = [](uint8_t made) {
         Arms arms;
         for (size_t slot = 0; slot < 3; ++slot) arm_put(arms, slot, made);
-        if (broad) std::swap(arms.guns[0], arms.guns[1]);
         return arms;
     };
     const auto look = [&](uint8_t made) {

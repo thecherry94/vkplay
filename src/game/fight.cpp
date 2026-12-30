@@ -2,6 +2,7 @@
 
 #include "game/pilots/captain.h"
 #include "game/pilots/gunner.h"
+#include "game/sim/ability.h"
 #include "game/sim/ways.h"
 
 #include <algorithm>
@@ -223,6 +224,8 @@ void turns_are_given(Fight& fight)
         if (!me || !flies(me->kind) || capital(me->kind)) continue;      // a captain decides for himself
         if (me->side == kTheirs) {
             // Raiders who have come for a freighter: two of them stay with it, and whoever else wants something from them has to come close.
+            const Ship* found = world_find(fight.world, player);
+            const Ship* his = found && !hidden(*found) ? found : nullptr;         // whom they see
             const Ship* prey = fight.prey ? world_find(fight.world, fight.prey) : nullptr;
             if (prey && (attackers_of(prey->id) < 2 || !player || glm::distance(world_find(fight.world, player)->place, me->place) > 1800)) {
                 attack(*p, prey->id, Pilot::Aim::Attack);
@@ -230,7 +233,7 @@ void turns_are_given(Fight& fight)
             }
             const bool too_wide = is_heavy(me->kind) && player && fight.grid.station && way_inside(*fight.grid.station, world_find(fight.world, player)->place);       // for where he is
             // book-begin: purse
-            if (const Ship* he = world_find(fight.world, player); he && !too_wide) {
+            if (const Ship* he = his; he && !too_wide) {
                 float spent = 0;
                 int hidden = 0;
                 for (const Pilot& q : fight.pilots) {
@@ -254,7 +257,7 @@ void turns_are_given(Fight& fight)
                 if (s.side != kTheirs && s.side != kNobodys && s.id != fight.player && attackers_of(s.id) < 2)
                     if (const double distance = glm::length(s.place - me->place); distance < least) least = distance, other = &s;
             if (other) attack(*p, other->id, Pilot::Aim::Attack);
-            else p->whom = player;
+            else p->whom = his ? player : 0;
         } else {
             // A friend looks after whoever attacks the player and has nobody behind him yet; else the nearest enemy.
             const Ship* enemy = nullptr;
@@ -392,10 +395,8 @@ void fight_step(Fight& fight, const ShipInput& player, std::vector<Event>& event
     fight_breathes(fight);
     const size_t ships = fight.world.ships.size();
     world_step(fight.world, fight.grid, fight.tuning, commands, events);
-    if (fight.world.ships.size() != ships) {
-        std::erase_if(fight.pilots, [&](const Pilot& p) { return !world_find(fight.world, p.ship); });
-        for (Pilot& p : fight.pilots) pilot_forgets(p, fight.world);
-    }
+    if (fight.world.ships.size() != ships) std::erase_if(fight.pilots, [&](const Pilot& p) { return !world_find(fight.world, p.ship); });
+    if (fight.world.ships.size() != ships || std::ranges::any_of(fight.world.ships, hidden)) for (Pilot& p : fight.pilots) pilot_forgets(p, fight.world);
 
     if (fight.state != Fight::State::Runs) return;
     const Ship* me = world_find(fight.world, fight.player);
@@ -430,7 +431,7 @@ bool fight_record(std::ostream& out, const Recording& r)
         for (int which = 0; which < 3; ++which)
             for (int k = 0; k < 3; ++k) moved |= bits(in, which, k) != bits(last, which, k);
         const int buttons = in.boost | in.assist_off << 1 | in.first << 2 | in.second << 3 | in.missile << 4 | in.flare << 5 | moved << 6 | in.armed << 7;
-        out.put(static_cast<char>(buttons)), out.put(static_cast<char>(in.burst | (in.power & 7) << 1 | (in.set & 3) << 4 | in.glows << 6));
+        out.put(static_cast<char>(buttons)), out.put(static_cast<char>(in.burst | (in.power & 7) << 1 | (in.set & 3) << 4 | in.glows << 6 | in.ability << 7));
         for (int which = 0; moved && which < 3; ++which)
             for (int k = 0; k < 3; ++k)
                 for (int byte = 0; byte < 4; ++byte) out.put(static_cast<char>(bits(in, which, k) >> (8 * byte) & 255));
@@ -463,7 +464,7 @@ bool fight_replay(std::istream& in, Recording& recording)
     for (uint64_t i = 0; i < steps; ++i) {
         const int buttons = in.get(), burst = in.get();
         if (!in) return false;
-        now.burst = burst & 1, now.glows = burst & 64, now.power = static_cast<uint8_t>(burst >> 1 & 7), now.set = static_cast<uint8_t>(std::min(burst >> 4 & 3, kGunSets - 1));
+        now.burst = burst & 1, now.glows = burst & 64, now.ability = burst & 128, now.power = static_cast<uint8_t>(burst >> 1 & 7), now.set = static_cast<uint8_t>(std::min(burst >> 4 & 3, kGunSets - 1));
         now.boost = buttons & 1, now.assist_off = buttons & 2, now.first = buttons & 4, now.second = buttons & 8, now.missile = buttons & 16, now.flare = buttons & 32, now.armed = buttons & 128;
         for (int which = 0; (buttons & 64) && which < 3; ++which)
             for (int k = 0; k < 3; ++k) {

@@ -1,5 +1,6 @@
 #include "game/pilots/pilot.h"
 
+#include "game/sim/ability.h"
 #include "game/sim/burst.h"
 #include "game/sim/touch.h"
 #include "game/sim/tuning.h"
@@ -151,7 +152,9 @@ bool attacks(const Pilot& pilot) { return pilot.aim == Pilot::Aim::Attack || pil
 
 void pilot_forgets(Pilot& pilot, const World& world)
 {
-    if (pilot.whom && !world_find(world, pilot.whom)) {
+    // Whoever has gone dark is lost to everybody but his own side.
+    const Ship *whom = world_find(world, pilot.whom), *me = whom ? world_find(world, pilot.ship) : nullptr;
+    if (pilot.whom && (!whom || (me && hidden(*whom) && whom->side != me->side))) {
         pilot.whom = 0;
         if (attacks(pilot)) pilot.aim = Pilot::Aim::Position, pilot.until = 0;
     }

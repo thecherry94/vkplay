@@ -27,6 +27,7 @@ struct ShipInput {                      // what a hand on the controls says; nev
     glm::vec3 aim = {0, 0, -1};         // where weapons point, seen from the ship; at most kAimCone from the nose
     bool boost = false, burst = false, assist_off = false, first = false, second = false, missile = false, flare = false;     // first, second: the two buttons for guns; which of them fire, says GunFit::groups
     uint8_t set = 0;                    // which of the three sets of groups he has in hand
+    bool ability = false;               // what only its kind of ship can do (ability.h); once for each time it is pressed
     bool glows = false;                 // whoever is about to shoot hard shows it
     bool armed = false;                 // he wants his weapons out. They come out of the hull, lock, and only then do triggers do anything; flares always work
     uint8_t power = 0;                  // 1, 2, 3: one unit more for the engines, the weapons, the shield; 4: evenly. Once for each time it is pressed
@@ -94,13 +95,25 @@ constexpr Arms arms_with(Gun gun, Arms arms = {})
     arms.guns[shines(gun) ? 0 : 1].gun = gun;
     return arms;
 }
-// What a ship of that kind leaves its yard with. The Harrier: a large cannon that looks where the nose does, and in each wing a laser that aims for itself.
+// What a ship of that kind leaves its yard with. The mounts have the same order in all of them: what shines, what throws something, and then whatever else there is. The Harrier: on each engine a laser that aims
+// for itself, numbers 0 and 2, which are one choice for whoever fits it, and below the nose a large cannon that looks where that does.
 constexpr Arms arms_built(ShipKind kind)
 {
     Arms arms;
     if (kind != ShipKind::Harrier) return arms;
-    arms.guns[0] = {Gun::Autocannon, 2, true, kOnSecond};
-    arms.guns[1] = arms.guns[2] = {Gun::Beam, 1, false, kOnFirst};
+    arms.guns[0] = arms.guns[2] = {Gun::Beam, 1, false, kOnFirst};
+    arms.guns[1] = {Gun::Autocannon, 2, true, kOnSecond};
+    return arms;
+}
+constexpr bool paired(const Arms& arms) { return arms.guns[2].gun != Gun::None; }
+constexpr void arms_pair(Arms& arms) { if (paired(arms)) arms.guns[2] = arms.guns[0]; }        // after any change to the first
+// The same choices in another ship: its own sizes, with these guns, mounts and buttons.
+constexpr Arms arms_like(ShipKind kind, const Arms& choices)
+{
+    Arms arms = arms_built(kind);
+    for (size_t i = 0; i < 2; ++i) arms.guns[i].gun = choices.guns[i].gun, arms.guns[i].fixed = choices.guns[i].fixed, arms.guns[i].groups = choices.guns[i].groups;
+    arms.missile = choices.missile;
+    arms_pair(arms);
     return arms;
 }
 // The first gun of a kind that this ship has; None: it has none.
@@ -156,6 +169,8 @@ struct Ship {
     glm::dvec3 mount = {};              // where on it, in that ship's own frame,
     glm::vec3 out = {0, 1, 0};          // and which way is away from the deck there, of length 1
     bool led = false;                   // a station flies it: whoever else is under way there gives way to it
+    float ability = 0, ability_wait = 0, open = 0;      // seconds (ability.h): for which it still does what only its kind can, until it can do so again, and for which its shield stops nothing
+    bool ability_held = false;          // the key is still down
     bool spared = false;                // a story still needs it: hurt, but never lost
     float dying = 0;                    // seconds until a large ship that has no hull left bursts; 0: it lives
     bool operator==(const Ship&) const = default;
@@ -208,6 +223,7 @@ struct Event {
         PartOut, PartBack,              // strength: the number of the part; `from` is its place in the ship's own frame
         Burst,                          // somebody has asked for one; strength: BurstSays
         PowerShifts,                    // strength: ShipInput::power, or 0 if there was nothing left to give
+        AbilityUsed,                    // the key for it: strength 1, it begins; 0, it is not ready
         WeaponsMove, WeaponsLock        // out of the hull (strength 1) or into it (0): they begin to, they have
     } what = What::Laser;
     uint32_t ship = 0, other = 0;       // whose it is; whom it met (0: nobody). HitShield, HitHull, ShieldDown: who has been hit; who did it

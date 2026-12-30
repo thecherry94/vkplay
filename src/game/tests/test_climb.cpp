@@ -1,0 +1,162 @@
+// From the first ship to the next one: seen, tried, bought, fitted, changed for the old one and back, kept over night, flown to every station, and lost.
+#include "check.h"
+#include "game/journey.h"
+#include "game/save.h"
+#include "game/sim/ability.h"
+#include "game/sim/weapons.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace {
+
+Tuning g_tuning;
+System g_system;
+constexpr int kHarrier = 1;
+
+struct Visit {
+    Journey j;
+    std::vector<Event> events;
+    float hit = 0;                      // what has struck his ship
+    Visit(uint64_t seed = 3) : j(journey_begin(seed, g_system, g_tuning, false, 0))
+    {
+        journey_at(j, 0, place_things(g_system, 0, seed));
+        j.raid.next = 1e9, j.caught = 0, j.wingman = 0, j.fight.pilots.clear();
+        std::erase_if(j.fight.world.ships, [&](const Ship& s) { return s.id != j.fight.player; });
+        run(0.05);
+    }
+    void run(double seconds, const ShipInput& in = {})
+    {
+        for (int i = 0; i < static_cast<int>(std::lround(seconds / kStep)); ++i) {
+            events.clear(), (void)journey_step(j, in, false, events);
+            for (const Event& e : events) if (e.ship == j.fight.player && (e.what == Event::What::HitHull || e.what == Event::What::HitShield || e.what == Event::What::HitRock)) hit += e.strength + 0.001f;
+        }
+    }
+    uint32_t post(const char* name) { return static_cast<uint32_t>(std::ranges::find(j.traffic.life->posts, name, &Post::name) - j.traffic.life->posts.begin()); }
+    const Ship* me() { return world_find(j.fight.world, j.fight.player); }
+    void hand(WorkshopHand h, double then = 0.1) { j.workshop_hand = h, run(kStep + then); }
+    void hall(Bay bay)
+    {
+        if (!in_workshop(j.workshop)) docking_lies(j, post("Kestrel")), run(1), hand({.opens = true}, 6);
+        hand({.bay = static_cast<int>(bay)});
+    }
+};
+
+void bought()
+{
+    Visit v;
+    v.j.purse.credits = 21000, v.j.purse.holds = 1, v.j.purse.jets = 2;
+    arm_put(v.j.purse.arms, 0, 2);
+    v.hall(Bay::Ships);
+    WorkshopSeen seen = workshop_seen(v.j);
+    CHECK(seen.title == "Sparrow" && seen.offers[0].his && !seen.offers[kHarrier].his && seen.offers[kHarrier].dear && seen.button.empty() && seen.ability == "Go dark", "%s", seen.title.c_str());
+    v.hand({.offer = kHarrier});
+    seen = workshop_seen(v.j);
+    CHECK(seen.title == "Harrier" && seen.button.empty() && seen.needs.starts_with("You need 1,000 more"), "too poor: '%s'", seen.needs.c_str());
+    CHECK(std::ranges::all_of(seen.bars, [](const WorkshopBar& b) { return !b.says.empty() && b.better != 0; }), "each number stands against his own");
+    CHECK(seen.bars[0].better == 1 && seen.bars[1].better == 1 && seen.bars[3].better == -1, "it hits harder, stands more and turns slower");
+    v.hand({.takes = true});
+    CHECK(!owns(v.j.purse, kHarrier) && v.j.purse.credits == 21000 && !v.j.workshop.good, "nobody gets one for less");
+
+    v.j.purse.credits = 23000;
+    v.run(0.1);
+    CHECK(workshop_seen(v.j).button == "Buy for 22,000", "'%s'", workshop_seen(v.j).button.c_str());
+    v.hand({.takes = true});
+    CHECK(owns(v.j.purse, kHarrier) && v.j.purse.credits == 1000 && v.j.purse.fighter == 0 && v.me()->kind == ShipKind::Sparrow, "his, and he still sits in the old one");
+    CHECK(workshop_seen(v.j).button == "Fly this one", "'%s'", workshop_seen(v.j).button.c_str());
+    v.hand({.takes = true});
+    const Ship& me = *v.me();
+    CHECK(me.kind == ShipKind::Harrier && me.arms == arms_built(ShipKind::Harrier) && in_workshop(v.j.workshop) && workshop_here(v.j), "in it, and still in the hall");
+    CHECK(me.missiles == 4 && hold_room(v.j.purse) == 16 && tank_room(v.j.purse) == 5 && v.j.purse.fuel == 5 && v.j.purse.jets == 0, "as it left the yard: %u missiles, %.0f t", me.missiles, hold_room(v.j.purse));
+
+    // Its own weapons: the lasers are a pair, one price, one choice.
+    v.j.purse.credits = 50000;
+    v.hand({.backs = true}), v.hall(Bay::Laser);
+    v.hand({.enters = true}), v.hand({.offer = 1});
+    const double before = v.j.purse.credits, costs = arm_costs(v.j.purse, 0, 1);
+    CHECK(std::abs(costs - (1.6 * 3400 - 0.7 * 1.6 * 1200)) < 1, "larger mounts are dearer: %.0f", costs);
+    v.hand({.takes = true});
+    CHECK(v.me()->arms.guns[0].gun == Gun::Pulse && v.me()->arms.guns[2] == v.me()->arms.guns[0] && v.me()->arms.guns[0].size == 1 && std::abs(v.j.purse.credits - (before - costs)) < 0.01, "both of them");
+    v.hand({.backs = true}), v.hand({.bay = static_cast<int>(Bay::Triggers)}), v.hand({.enters = true}), v.hand({.takes = true});
+    CHECK(v.me()->arms.guns[2].groups == v.me()->arms.guns[0].groups && v.me()->arms.guns[0].groups != kOnFirst, "and on the same button");
+
+    // Over night, and then the old one again: as he left it.
+    Saved s;
+    const std::string wrong = save_read(save_text(save_of(v.j)), s);
+    CHECK(wrong.empty(), "%s", wrong.c_str());
+    Visit next;
+    save_continues(s, next.j);
+    CHECK(next.me()->kind == ShipKind::Harrier && next.j.purse.arms == v.j.purse.arms && next.j.purse.parked[0].arms == v.j.purse.parked[0].arms && next.j.purse.parked[0].jets == 2, "the same two ships the next evening");
+    next.hall(Bay::Ships), next.hand({.offer = 0}), next.hand({.takes = true});
+    CHECK(next.me()->kind == ShipKind::Sparrow && next.me()->arms.guns[0].gun == Gun::Lance && next.me()->arms.guns[2].gun == Gun::None && next.j.purse.holds == 1 && hold_room(next.j.purse) == 20 && next.j.purse.jets == 2, "his Sparrow with its lance");
+    CHECK(owns(next.j.purse, kHarrier), "the other one waits");
+    // What does not fit stays, and so does he.
+    next.j.purse.hold[0] = 18, next.hand({.offer = kHarrier}), next.hand({.takes = true});
+    CHECK(next.me()->kind == ShipKind::Sparrow && !next.j.workshop.good, "18 t do not go into 16");
+    CHECK(next.hit == 0 && v.hit == 0, "nothing has touched him");
+}
+
+// Through every harbour with the broader ship.
+void every_station()
+{
+    Visit v;
+    v.j.purse.parked[kHarrier] = {.his = true, .arms = arms_built(ShipKind::Harrier)}, fighter_takes(v.j.purse, kHarrier);
+    fight_boards(v.j.fight, ShipKind::Harrier);
+    for (uint32_t i = 0; i < v.j.traffic.life->posts.size(); ++i) {
+        const Post& p = v.j.traffic.life->posts[i];
+        if (p.keeps_away <= 0) continue;
+        const float was = v.hit;
+        docking_ends(v.j), v.run(10);
+        CHECK(v.hit == was, "out again, before %s: struck %.3f", p.name.c_str(), static_cast<double>(v.hit - was));
+        const std::string no = docking_asks(v.j, i);
+        CHECK(no.empty(), "%s: %s", p.name.c_str(), no.c_str());
+        if (!no.empty()) continue;
+        Ship& me = *world_find(v.j.fight.world, v.j.fight.player);
+        me.place = v.j.system.places[0].place + v.j.docking.way[0] + v.j.docking.out * 900.0, me.speed = {}, me.rest = {};
+        docking_automatic(v.j);
+        double took = 0;
+        for (; took < 200 && v.j.docking.state != Docking::State::Docked; took += 1) v.run(1);
+        v.run(2);
+        std::printf("  %-8s in after %3.0f s, struck %.3f\n", p.name.c_str(), took, static_cast<double>(v.hit - was));
+        CHECK(v.j.docking.state == Docking::State::Docked && v.hit == was, "%s", p.name.c_str());
+    }
+}
+
+void lost()
+{
+    Purse p;
+    p.credits = 5000, p.hold[1] = 4, p.parked[kHarrier] = {.his = true, .arms = arms_built(ShipKind::Harrier)};
+    fighter_takes(p, kHarrier), p.racks = 1;
+    purse_lost(p);
+    CHECK(p.credits == 3900 && p.owes == 0 && p.fighter == kHarrier && p.racks == 1 && p.hold[1] == 0 && p.fuel == 5, "a twentieth, the cargo, and the ship is there again: %.0f", p.credits);
+    p.credits = 700, purse_lost(p);
+    CHECK(p.credits == 300 && p.owes == 700, "what he cannot pay he owes: %.0f, %.0f", p.credits, p.owes);
+    Purse first;
+    first.credits = 400, purse_lost(first);
+    CHECK(first.credits == 300 && first.owes == 0, "nobody gets into debt for his first ship");
+}
+
+// The fight with which one tries it: in a Harrier, whoever owns none.
+void tried()
+{
+    Visit v;
+    v.hall(Bay::Practice);
+    const auto which = kTheNight + 1;
+    v.hand({.offer = which});
+    CHECK(workshop_seen(v.j).offers[static_cast<size_t>(which)].title == "Harrier", "it has a row");
+    v.hand({.takes = true}, 3);
+    CHECK(practises(v.j) && v.me()->kind == ShipKind::Harrier && v.me()->arms == arms_built(ShipKind::Harrier) && v.me()->missiles == 4 && fight_enemies(v.j.fight) == 3, "out there in one");
+    v.run(kStep, {.ability = true});
+    CHECK(uses(*v.me(), Ability::SnapTurn), "with all that it can do");
+    v.j.hand.hails = true, v.run(0.2);
+    CHECK(!practises(v.j) && v.me()->kind == ShipKind::Sparrow && !owns(v.j.purse, kHarrier) && v.j.purse.fighter == 0, "and afterwards all is as it was");
+}
+
+}   // namespace
+
+int main()
+{
+    if (const std::string no = tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", g_tuning) + hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", g_tuning.hulls) + system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !no.empty()) return std::printf("%s\n", no.c_str()), 1;
+    bought(), lost(), tried(), every_station();
+    return all_checked("the climb");
+}

@@ -16,7 +16,8 @@ constexpr int kShips = static_cast<int>(Bay::Ships), kPractice = static_cast<int
 const Fitting& fitting_of(int bay) { return kFittings[kFittingOf[bay]]; }
 
 constexpr bool is_gun(int bay) { return bay >= 0 && bay < 2; }
-int offers_of(int bay, const Purse& purse) { return is_hatch(bay) ? kArmsOfEach : bay == kTriggers ? 2 * kGunSets : bay == kPractice ? practice_many(purse) : 2; }
+int offers_of(int bay, const Purse& purse) { return is_hatch(bay) ? kArmsOfEach : bay == kTriggers ? 2 * kGunSets : bay == kPractice ? practice_many(purse) : bay == kShips ? static_cast<int>(kOwnShips) + 1 : 2; }
+constexpr int kThePetrel = static_cast<int>(kOwnShips);     // her row among the ships
 struct Choice { uint8_t which = 0; bool fixed = false; bool operator==(const Choice&) const = default; };
 Choice own_of(const Arms& a, int slot) { return {arm_in(a, static_cast<size_t>(slot)), is_gun(slot) && a.guns[static_cast<size_t>(slot)].fixed}; }
 Choice choice_of(int slot, int offer, bool by_hand) { return {static_cast<uint8_t>(offer), is_gun(slot) && by_hand}; }
@@ -24,6 +25,7 @@ void put(Arms& a, int slot, Choice c)
 {
     arm_put(a, static_cast<size_t>(slot), c.which);
     if (is_gun(slot)) a.guns[static_cast<size_t>(slot)].fixed = c.fixed;
+    arms_pair(a);
 }
 const char* fired_by(uint8_t groups, int set)
 {
@@ -42,10 +44,11 @@ struct Measure { const char* name; std::string value; double much, raw = 0; int 
 std::vector<Measure> measures(const Tuning& t, int slot, Choice choice, const Purse& purse)
 {
     Ship s;
+    s.kind = kOwn[purse.fighter].kind, s.arms = purse.arms;
     put(s.arms, slot, choice);
     const uint8_t which = choice.which;
-    const ShipNumbers& ship = t.ships[static_cast<size_t>(ShipKind::Sparrow)];
-    const double strong = is_gun(slot) ? static_cast<double>(gun_strength(t, s.arms.guns[static_cast<size_t>(slot)])) : 1, draws = choice.fixed ? static_cast<double>(t.fixed.draws) : 1;
+    const ShipNumbers& ship = t.ships[static_cast<size_t>(s.kind)];
+    const double strong = (slot == 0 && paired(s.arms) ? 2 : 1) * (is_gun(slot) ? static_cast<double>(gun_strength(t, s.arms.guns[static_cast<size_t>(slot)])) : 1), draws = choice.fixed ? static_cast<double>(t.fixed.draws) : 1;
     std::vector<Measure> out;
     if (slot == 0) {
         const LaserNumbers& n = light_of(t, s);
@@ -135,7 +138,7 @@ void workshop_step(Journey& j, WorkshopHand& hand)
     const auto looks_into = [&] {
         const bool hatch = is_hatch(w.bay);
         const Choice own = hatch ? own_of(j.purse.arms, w.bay) : Choice{};
-        w.inside = true, w.by_hand = own.fixed, w.offer = hatch ? own.which : w.bay == kShips ? 1 : w.bay == kPractice || w.bay == kTriggers ? 0 : std::min(j.purse.*(fitting_of(w.bay).has), 1);
+        w.inside = true, w.by_hand = own.fixed, w.offer = hatch ? own.which : w.bay == kShips ? static_cast<int>(j.purse.fighter) : w.bay == kPractice || w.bay == kTriggers ? 0 : std::min(j.purse.*(fitting_of(w.bay).has), 1);
     };
     // Ships and training have one list each: there nobody has to choose a place first.
     const auto goes_to = [&](int bay) {
@@ -183,7 +186,7 @@ void workshop_step(Journey& j, WorkshopHand& hand)
         const int set = w.offer / 2;
         uint8_t& groups = p.arms.guns[static_cast<size_t>(w.offer % 2)].groups;
         const int now = groups >> (2 * set) & 3, next = now == 1 ? 2 : now == 2 ? 3 : now == 3 ? 0 : 1;
-        groups = static_cast<uint8_t>((groups & ~(3 << (2 * set))) | next << (2 * set));
+        groups = static_cast<uint8_t>((groups & ~(3 << (2 * set))) | next << (2 * set)), arms_pair(p.arms);
         const bool fires = std::ranges::any_of(p.arms.guns, [&](const GunFit& g) { return g.gun != Gun::None && (g.groups >> (2 * set) & 3); });
         says(fires ? std::format("Set {}, {}: {}.", set + 1, w.offer % 2 ? "gun" : "laser", fired_by(groups, set)) : std::format("Set {} fires nothing now.", set + 1), fires);
         if (Ship* me = world_find(j.fight.world, j.fight.player)) me->arms = p.arms;
@@ -202,7 +205,19 @@ void workshop_step(Journey& j, WorkshopHand& hand)
         w.practice = w.offer, w.inside = false, w.bay = kBays;
         return goes(Workshop::State::Rises);
     } else if (w.bay == kShips) {
-        if (w.offer == 0) return says("You are in it.", true);
+        if (w.offer < kThePetrel) {
+            const auto which = static_cast<size_t>(w.offer);
+            const OwnShip& ship = kOwn[which];
+            if (which == p.fighter) return says("You are in it.", true);
+            if (!owns(p, which)) {
+                if (p.credits < ship.price) return says(std::format("You need {} more.", thousands(ship.price - p.credits)), false);
+                p.credits -= ship.price, p.parked[which] = {.his = true, .arms = arms_built(ship.kind)};
+                return says(std::format("The {} is yours.", ship.name), true);
+            }
+            if (const std::string no = docking_takes(j, which); !no.empty()) return says(no, false);
+            w.shown = p.arms, w.out = {}, w.exchanges = 0;
+            return says(std::format("You fly the {} now. The other one stays here.", ship.name), true);
+        }
         if (!p.corvette) {
             if (p.credits < kCorvetteDown) return says(std::format("They want {} at once.", thousands(kCorvetteDown)), false);
             p.credits -= kCorvetteDown, p.corvette = true, p.owes += kCorvetteCosts - kCorvetteDown, p.fuel_other = kCorvetteTank;
@@ -254,13 +269,23 @@ std::string against(double own, double then)
     return std::format("{:.0f} % {}", 100 * std::abs(times - 1), times > 1 ? "more" : "less");
 }
 
+// The names of his ships, or that there are others.
+std::string ships_of(const Purse& p)
+{
+    std::string all;
+    int many = 0;
+    for (size_t i = 0; i < kOwnShips; ++i) if (owns(p, i)) all += (many++ ? ", " : "") + std::string(kOwn[i].name);
+    if (p.corvette) all += ", Petrel", ++many;
+    return many > 1 ? all : "buy a second one";
+}
+
 WorkshopSeen workshop_seen(const Journey& j)
 {
     WorkshopSeen seen;
     const Workshop& w = j.workshop;
     const Purse& p = j.purse;
     if (room_of(w.bay) == ShopRoom::Home) {
-        seen.cards = {{"Workshop", "weapons, upgrades"}, {"Your ships", p.corvette ? "Sparrow, Petrel" : "buy a second one"}, {"Training", "free, no risk"}};
+        seen.cards = {{"Workshop", "weapons, upgrades"}, {"Your ships", ships_of(p)}, {"Training", "free, no risk"}};
         return seen;
     }
     if (room_of(w.bay) == ShopRoom::Fit)
@@ -308,27 +333,56 @@ WorkshopSeen workshop_seen(const Journey& j)
         return seen;
     }
     if (w.bay == kShips) {
-        const bool hers = !w.inside || w.offer == 1;
-        seen.offers.push_back({.title = "Sparrow", .sub = "your fighter, up there on the pad", .value = "yours", .his = true});
-        seen.offers.push_back({.title = "Petrel", .sub = p.corvette ? "yours, at the quay" : std::format("{} now, the rest from your jobs", thousands(kCorvetteDown)), .value = p.corvette ? "yours" : thousands(kCorvetteCosts), .his = p.corvette, .dear = !p.corvette && p.credits < kCorvetteDown});
-        seen.kind = hers ? "CORVETTE" : "FIGHTER", seen.title = hers ? "Petrel" : "Sparrow", seen.how = hers ? "A small warship: slow to turn, hard to kill." : "Your fighter. You fly it now.";
-        seen.text = !hers ? "Quick, small, and at home in every harbour and every cave."
-                  : p.owes > 0 ? std::format("150 metres long. Six turrets shoot at whatever you target, and you fire one long gun in the bow. You still owe {} for her; a quarter of what a job pays goes there.", thousands(p.owes))
-                               : "150 metres long. Six turrets shoot at whatever you target, and you fire one long gun in the bow. Too large for harbours and caves. A quarter of what each job pays goes off the rest of her price.";
-        if (w.inside && hers) seen.button = p.corvette ? "Go aboard" : p.credits >= kCorvetteDown ? std::format("Buy, {} now", thousands(kCorvetteDown)) : "";
-        const ShipNumbers &a = j.fight.tuning.ships[static_cast<size_t>(ShipKind::Sparrow)], &b = j.fight.tuning.ships[static_cast<size_t>(ShipKind::Petrel)];
-        const auto bar = [&](const char* name, const char* unit, double tern, double petrel) { seen.bars.push_back({name, thousands(hers ? petrel : tern) + unit, static_cast<float>(std::sqrt(tern / std::max(tern, petrel))), static_cast<float>(std::sqrt((hers ? petrel : tern) / std::max(tern, petrel)))}); };
+        const auto now = static_cast<int>(p.fighter);
+        const int looks = w.inside ? w.offer : now;
+        for (size_t i = 0; i < kOwnShips; ++i) {
+            const bool his = owns(p, i);
+            seen.offers.push_back({.title = kOwn[i].name, .sub = i == p.fighter ? "you fly it" : his ? "yours, it waits here" : kOwn[i].ability[0] ? std::format("B: {}", kOwn[i].does) : "", .value = his ? "yours" : thousands(kOwn[i].price), .his = his, .dear = !his && p.credits < kOwn[i].price, .group = i == 0 ? "FIGHTERS" : ""});
+        }
+        seen.offers.push_back({.title = "Petrel", .sub = p.corvette ? "yours, at the quay" : std::format("{} now, the rest from your jobs", thousands(kCorvetteDown)), .value = p.corvette ? "yours" : thousands(kCorvetteCosts), .his = p.corvette, .dear = !p.corvette && p.credits < kCorvetteDown, .group = "CORVETTE"});
+        const bool hers = looks == kThePetrel;
+        const OwnShip& ship = kOwn[hers ? 0 : static_cast<size_t>(looks)];
+        if (hers) {
+            seen.kind = "CORVETTE", seen.title = "Petrel", seen.how = "A small warship: slow to turn, hard to kill.";
+            seen.text = p.owes > 0 && p.corvette ? std::format("150 metres long. Six turrets shoot at whatever you target, and you fire one long gun in the bow. You still owe {} for her; a quarter of what a job pays goes there.", thousands(p.owes))
+                                                 : "150 metres long. Six turrets shoot at whatever you target, and you fire one long gun in the bow. Too large for harbours and caves. A quarter of what each job pays goes off the rest of her price.";
+            if (w.inside) seen.button = p.corvette ? "Go aboard" : p.credits >= kCorvetteDown ? std::format("Buy, {} now", thousands(kCorvetteDown)) : "";
+        } else {
+            const auto which = static_cast<size_t>(looks);
+            seen.kind = ship.what, seen.title = ship.name, seen.how = ship.how, seen.text = ship.text, seen.ability = ship.does, seen.does = ship.ability;
+            if (w.inside && looks != now) seen.button = owns(p, which) ? "Fly this one" : p.credits >= ship.price ? std::format("Buy for {}", thousands(ship.price)) : "";
+            if (w.inside && !owns(p, which) && p.credits < ship.price) seen.needs = std::format("You need {} more. You can try it in Training first.", thousands(ship.price - p.credits));
+        }
+        // Against the one that he flies.
+        const auto numbers = [&](int which) -> const ShipNumbers& { return j.fight.tuning.ships[static_cast<size_t>(which == kThePetrel ? ShipKind::Petrel : kOwn[static_cast<size_t>(which)].kind)]; };
+        const ShipNumbers &a = numbers(now), &b = numbers(looks);
+        const auto bar = [&](const char* name, const char* unit, double own, double its) {
+            const double most = std::max({own, its, 1e-9});
+            WorkshopBar one{name, thousands(its) + unit, static_cast<float>(std::sqrt(own / most)), static_cast<float>(std::sqrt(its / most))};
+            if (looks != now) one.says = against(own, its), one.better = std::abs(its / std::max(own, 1e-9) - 1) < 0.02 ? 0 : its > own ? 1 : -1;
+            seen.bars.push_back(std::move(one));
+        };
+        const auto strikes = [&](int which) {               // both weapons together, points a second
+            const auto i = static_cast<size_t>(which);
+            Purse q = p;
+            if (i != p.fighter && !owns(q, i)) q.parked[i].arms = arms_built(kOwn[i].kind);
+            fighter_takes(q, i);
+            double all = 0;
+            for (const int slot : {0, 1}) all += measures(j.fight.tuning, slot, own_of(q.arms, slot), q)[0].much;
+            return all;
+        };
+        if (!hers) bar("Damage a second", "", strikes(now), strikes(looks));
         bar("Shield", "", static_cast<double>(a.shield), static_cast<double>(b.shield)), bar("Hull", "", static_cast<double>(a.hull), static_cast<double>(b.hull));
         bar("Turns", "° / s", static_cast<double>(a.turning), static_cast<double>(b.turning)), bar("Speed", " m/s", static_cast<double>(a.boost), static_cast<double>(b.boost));
-        bar("Burst", " m/s", static_cast<double>(a.burst * burst_more(p)), static_cast<double>(b.burst)), bar("Hold", " t", hold_room(p), kCorvetteHold), bar("Fuel", " t", tank_room(p), kCorvetteTank);
+        bar("Hold", " t", hold_room(p), hers ? kCorvetteHold : hold_of(p, static_cast<size_t>(looks)));
         return seen;
     }
     if (w.bay == kPractice) {
-        constexpr int kHard[] = {1, 2, 2, 2, 4, 5, 0, 3, 4};         // of five; the night is a story
-        for (int which = 0; which < practice_many(p); ++which) seen.offers.push_back({.title = practice_foes(which).name, .sub = practice_foes(which).who, .group = which == 0 ? "FIGHTS" : which == kTheNight ? "STORY" : which == kTheNight + 1 ? "IN YOUR PETREL" : "", .level = kHard[which], .of = kHard[which] > 0 ? 5 : 0});
+        constexpr int kHard[] = {1, 2, 2, 2, 4, 5, 0, 3, 3, 4};         // of five; the night is a story
+        for (int which = 0; which < practice_many(p); ++which) seen.offers.push_back({.title = practice_foes(which).name, .sub = practice_foes(which).who, .group = which == 0 ? "FIGHTS" : which == kTheNight ? "STORY" : which == kTheNight + 1 ? "TRY ANOTHER SHIP" : which == kTheNight + 2 ? "IN YOUR PETREL" : "", .level = kHard[which], .of = kHard[which] > 0 ? 5 : 0});
         const PracticeFoes& foes = practice_foes(w.inside ? w.offer : 0);
         seen.kind = "PRACTICE", seen.title = w.inside ? foes.name : kBayNames[kPractice], seen.how = "Training fight";
-        seen.text = std::string(foes.who) + ". You fight with the ship that stands here. It costs nothing, and nothing can be lost.";
+        seen.text = std::format("{}. You fight {}. It costs nothing, and nothing can be lost.", foes.who, foes.in == ShipKind::Harrier ? "in a Harrier, whether you own one or not" : capital(foes.in) ? "with your Petrel" : "with the ship that stands here");
         if (w.inside) seen.button = "Fight";
         if (w.inside && w.offer == kTheNight) {
             seen.kind = "THE FIRST NIGHT", seen.how = "What everybody here still talks about.";
@@ -338,7 +392,7 @@ WorkshopSeen workshop_seen(const Journey& j)
             return seen;
         }
         const char* kGood[] = {"beginners", "experienced", "the best there are"};
-        const ShipNumbers& mine = j.fight.tuning.ships[static_cast<size_t>(ShipKind::Sparrow)];
+        const ShipNumbers& mine = j.fight.tuning.ships[static_cast<size_t>(foes.in != ShipKind::Fighter ? foes.in : flown_kind(p))];
         double theirs = 0;
         for (const ShipKind k : foes.ships) theirs += static_cast<double>(j.fight.tuning.ships[static_cast<size_t>(k)].shield + j.fight.tuning.ships[static_cast<size_t>(k)].hull);
         const double own = static_cast<double>(mine.shield + mine.hull), most = std::max(theirs, own);
@@ -357,11 +411,11 @@ WorkshopSeen workshop_seen(const Journey& j)
     const auto much = [&](int level) -> double {
         Purse q = p;
         q.*(f.has) = level;
-        const ShipNumbers& ship = j.fight.tuning.ships[static_cast<size_t>(ShipKind::Sparrow)];
+        const ShipNumbers& ship = j.fight.tuning.ships[static_cast<size_t>(kOwn[p.fighter].kind)];
         switch (static_cast<Bay>(w.bay)) {
         case Bay::Engines: return static_cast<double>(ship.burst) * static_cast<double>(burst_more(q));
         case Bay::Shields: return 100 * (1 + 0.5 * level);
-        case Bay::Racks: { Ship s; s.arms = p.arms; return missiles_full(j.fight.tuning, s, level); }
+        case Bay::Racks: { Ship s; s.kind = kOwn[p.fighter].kind, s.arms = p.arms; return missiles_full(j.fight.tuning, s, level); }
         case Bay::Tank: return tank_room(q);
         default: return hold_room(q);
         }

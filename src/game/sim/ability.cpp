@@ -1,0 +1,47 @@
+#include "game/sim/ability.h"
+
+#include "game/sim/tuning.h"
+
+#include <algorithm>
+
+const AbilityNumbers& ability_numbers(const Tuning& tuning, Ability ability)
+{
+    static const AbilityNumbers none;
+    return ability == Ability::Dark ? tuning.dark : ability == Ability::SnapTurn ? tuning.snap : none;
+}
+
+float ability_ready(const Ship& ship, const Tuning& tuning)
+{
+    const AbilityNumbers& n = ability_numbers(tuning, ability_of(ship.kind));
+    return n.again > 0 ? 1 - std::clamp(ship.ability_wait / n.again, 0.0f, 1.0f) : 0;
+}
+
+// book-begin: ability
+void ability_step(World& world, Ship& ship, ShipInput& input, ShipNumbers& numbers, const Tuning& tuning, std::vector<Event>& events)
+{
+    constexpr auto kDt = static_cast<float>(kStep);
+    const Ability can = ability_of(ship.kind);
+    const bool asks = input.ability && !ship.ability_held;
+    ship.ability_held = input.ability;
+    for (float* clock : {&ship.ability, &ship.ability_wait, &ship.open}) *clock = std::max(0.0f, *clock - kDt);
+    if (can == Ability::None) return;
+    const AbilityNumbers& n = ability_numbers(tuning, can);
+    if (asks) {
+        const bool goes = ship.ability_wait <= 0 && ship.hull > 0;
+        if (goes) ship.ability = n.lasts, ship.open = n.open, ship.ability_wait = n.again;
+        events.push_back({.what = Event::What::AbilityUsed, .ship = ship.id, .from = ship.place, .at = ship.place, .strength = goes ? 1.0f : 0.0f});
+    }
+    if (ship.ability <= 0) return;
+    switch (can) {
+    case Ability::Dark:
+        input.thrust = {}, input.boost = input.burst = false, input.assist_off = true, input.first = input.second = input.missile = false;
+        for (Missile& m : world.missiles) if (m.target == ship.id) m.target = 0;
+        break;
+    case Ability::SnapTurn:
+        input.assist_off = true, input.boost = false, input.thrust = {};
+        numbers.turning *= tuning.snap_turns;
+        break;
+    case Ability::None: break;
+    }
+}
+// book-end: ability

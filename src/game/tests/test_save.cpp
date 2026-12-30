@@ -68,7 +68,7 @@ void comes_back()
     Journey d = rich();
     std::erase_if(d.fight.world.ships, [&](const Ship& x) { return x.id == d.fight.player; });
     const Saved lost = save_of(d);
-    CHECK(lost.hold[2] == 0 && lost.jobs.empty() && lost.berth.empty() && std::abs(lost.credits - 0.9 * 4321.5) < 0.01 && lost.holds == 1, "lost is lost");
+    CHECK(lost.hold[2] == 0 && lost.jobs.empty() && lost.berth.empty() && std::abs(lost.credits - (4321.5 - kBackShare * kOwn[0].price)) < 0.01 && lost.holds == 1, "lost is lost");
 }
 
 // Somebody from before guns had sizes: all that he has paid for weapons comes back, once.

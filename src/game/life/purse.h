@@ -3,6 +3,8 @@
 
 #include "game/life/life.h"
 
+#include <array>
+
 struct Journey;
 
 struct Job {
@@ -18,11 +20,29 @@ struct Job {
     std::string why;
 };
 
+// The fighters that one can own. Each has weapons and upgrades of its own, and all that he does not fly lie at Kestrel.
+struct OwnShip {
+    ShipKind kind;
+    const char *name, *what, *how, *text;           // how: to fly it, in a few words
+    const char *does, *ability;                     // what the key B does: its name, and in words
+    double price, hold, hold_more, tank;            // credits; tonnes, and more with each larger hold
+};
+constexpr size_t kOwnShips = 2;
+extern const OwnShip kOwn[kOwnShips];
+struct Parked {
+    bool his = false;
+    Arms arms;
+    int holds = 0, racks = 0, coils = 0, tanks = 0, jets = 0;
+    double fuel = 1e9;                              // more than fits: full
+};
+
 struct Purse {
     double credits = 1200;
     Goods hold = {};                    // tonnes, his own
     int holds = 0, racks = 0, coils = 0, tanks = 0, jets = 0;     // what the yard has built in: each at most twice
-    Arms arms;                          // what is in the hatches of his fighter
+    Arms arms;                          // what is in the hatches of his fighter,
+    size_t fighter = 0;                 // which is this one of kOwn. What stands above and `fuel` is that ship's;
+    std::array<Parked, kOwnShips> parked;           // the others lie here meanwhile
     double fuel = 4;                    // tonnes in the tank of the ship that he flies,
     double fuel_other = 12;             // and in that of the one that lies at the station
     bool corvette = false, flies = false;       // it is his; and he is in it, not in the fighter
@@ -45,6 +65,13 @@ struct Purse {
 // The corvette of his own, the Petrel. So much of its price at once, the rest is owed: a share of whatever a job pays goes there until it is done.
 constexpr double kCorvetteCosts = 48000, kCorvetteDown = 9000, kOwesShare = 0.25, kCorvetteBack = 4000;       // the last: for bringing it back after it has been shot down
 constexpr double kCorvetteHold = 60, kCorvetteTank = 12;      // tonnes
+constexpr bool owns(const Purse& purse, size_t which) { return which == 0 || which == purse.fighter || purse.parked[which].his; }
+ShipKind flown_kind(const Purse& purse);    // what he sits in
+// He changes from one of his fighters into another. What is in the hold comes along: ask before whether it fits.
+void fighter_takes(Purse& purse, size_t which);
+double hold_of(const Purse& purse, size_t which);           // tonnes in that fighter
+double tank_of(const Purse& purse, size_t which);
+constexpr double kBackShare = 0.05;         // of its price, for a ship that was lost
 Arms arms_of(const Purse& purse);           // in the ship that he flies
 // He pays off so much, or as much as he has and owes. Returns how much it was.
 double owes_paid(Purse& purse, double credits);
@@ -93,6 +120,7 @@ struct ArmForSale {
     const char *name, *does, *how;      // how: to fly with it, in a few words
     double price;
 };
+constexpr double kSizeCosts[4] = {1, 1.6, 2.4, 3.4};          // times, by the size of the mount; a pair is one price
 extern const ArmForSale kArmsForSale[3][kArmsOfEach];
 extern const char* const kArmSlots[3];
 // Slots of a fighter: what shines (its first mount), what throws something (its second), and missiles. Which of kArmsForSale is in it, and putting another one in; its size, mount and groups stay.

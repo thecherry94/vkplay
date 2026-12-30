@@ -14,10 +14,10 @@ struct PracticeFoes {
     const char *name, *who;
     Rank rank;
     std::vector<ShipKind> ships;
-    bool corvette = false;              // he flies his own large one
+    ShipKind in = ShipKind::Fighter;    // which ship he flies there; Fighter: the one that stands in the hall
 };
 const PracticeFoes& practice_foes(int which);
-int practice_many(const Purse& purse);       // those for the corvette only if he has one
+int practice_many(const Purse& purse);       // those for the corvette only if he has one. One in each fighter that is for sale is always there: so one can try it
 
 struct Practice {
     bool on = false;                    // the world is aside for it (aside.h)

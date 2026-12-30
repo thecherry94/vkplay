@@ -75,10 +75,26 @@ std::string docking_boards(Journey& j, bool corvette)
     p.flies = corvette;
     if (hold_used(p) > hold_room(p) + 1e-9) return p.flies = !corvette, std::format("There is no room for {:.0f} t in it. Sell some of that first.", hold_used(p));
     std::swap(p.fuel, p.fuel_other);
-    fight_boards(j.fight, corvette ? ShipKind::Petrel : ShipKind::Sparrow);
+    fight_boards(j.fight, corvette ? ShipKind::Petrel : kOwn[p.fighter].kind);
     Ship& me = *world_find(j.fight.world, j.fight.player);
     me.arms = arms_of(p), me.missiles = missiles_full(j.fight.tuning, me, p.racks);
     docking_lies(j, j.docking.post);
+    return {};
+}
+std::string docking_takes(Journey& j, size_t which)
+{
+    Purse& p = j.purse;
+    if (p.flies || !workshop_here(j)) return "Your ships are in the hall below the pads of Kestrel.";
+    if (which >= kOwnShips || !owns(p, which)) return "It is not yours.";
+    if (which == p.fighter) return "You are in it.";
+    if (hold_used(p) > hold_of(p, which) + 1e-9) return std::format("There is no room for {:.0f} t in it. Sell some of that first.", hold_used(p));
+    fighter_takes(p, which);
+    fight_boards(j.fight, kOwn[which].kind);
+    Ship& me = *world_find(j.fight.world, j.fight.player);
+    me.arms = p.arms, me.missiles = missiles_full(j.fight.tuning, me, p.racks);
+    const double since = j.docking.since;
+    docking_lies(j, j.docking.post);
+    j.docking.since = since;
     return {};
 }
 // book-end: boards

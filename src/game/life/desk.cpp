@@ -160,12 +160,12 @@ DeskSeen desk_seen(const Journey& j)
         const bool here = workshop_here(j);
         if (j.purse.flies) {
             const bool quay = j.docking.dock == Docking::kQuay;
-            out.rows.push_back({.sub = quay ? "on the pad in the harbour" : "it lies at Kestrel", .about = {.kind = "FIGHTER", .title = quay ? "Over to your fighter" : "Your fighter is at Kestrel", .by = "Sparrow",
-                .text = "A boat takes you over, the crew of the Petrel gets an evening in the harbour, and what is in the hold comes along if there is room for it.", .facts = {{"Hold", std::format("{:.0f} of 60 t used", hold_used(j.purse))}, {"In the Sparrow", std::format("{:.0f} t", 12.0 + 8 * j.purse.holds)}}}, .more = quay ? "Go aboard" : ""});
+            out.rows.push_back({.sub = quay ? "on the pad in the harbour" : "it lies at Kestrel", .about = {.kind = "FIGHTER", .title = quay ? "Over to your fighter" : "Your fighter is at Kestrel", .by = kOwn[j.purse.fighter].name,
+                .text = "A boat takes you over, the crew of the Petrel gets an evening in the harbour, and what is in the hold comes along if there is room for it.", .facts = {{"Hold", std::format("{:.0f} of 60 t used", hold_used(j.purse))}, {std::format("In the {}", kOwn[j.purse.fighter].name), std::format("{:.0f} t", hold_of(j.purse, j.purse.fighter))}}}, .more = quay ? "Go aboard" : ""});
         }
         if (j.purse.owes > 0) {
             const double pays = std::min({kPaysOff, j.purse.owes, j.purse.credits});
-            out.rows.push_back({.sub = "what you owe for the Petrel", .value = thousands(j.purse.owes), .about = {.kind = "DEBT", .title = "Pay some of it back", .by = "Kestrel shipyard", .text = "A quarter of what a job pays goes there by itself. Whoever wants to be rid of it sooner pays here.", .facts = {{"You owe", thousands(j.purse.owes)}, {"You have", thousands(j.purse.credits)}}},
+            out.rows.push_back({.sub = j.purse.corvette ? "what you owe for the Petrel" : "what you owe", .value = thousands(j.purse.owes), .about = {.kind = "DEBT", .title = "Pay some of it back", .by = "Kestrel shipyard", .text = "A quarter of what a job pays goes there by itself. Whoever wants to be rid of it sooner pays here.", .facts = {{"You owe", thousands(j.purse.owes)}, {"You have", thousands(j.purse.credits)}}},
                                 .more = pays >= 1 ? std::format("Pay {}", thousands(pays)) : ""});
         }
         if (j.purse.flies) break;

@@ -2,6 +2,7 @@
 // nowhere else: a Tuning that nobody has read from a file is all zeros.
 #pragma once
 
+#include "game/sim/ability.h"
 #include "game/sim/hull.h"
 
 #include <chrono>
@@ -169,6 +170,8 @@ struct Tuning {
     FixedNumbers fixed;
     GreatNumbers great;
     DazzleNumbers dazzle;
+    AbilityNumbers dark, snap;
+    float snap_turns = 4;               // times faster than otherwise
     BowNumbers bow;
     MountNumbers mount;
     BurstNumbers burst;

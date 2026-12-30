@@ -1,0 +1,131 @@
+// What only one kind of ship can do: that it does it, what it costs, and that nobody else can.
+#include "game/fight.h"
+#include "game/sim/ability.h"
+#include "game/sim/weapons.h"
+#include "game/tests/check.h"
+#include "game/tests/numbers.h"
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+namespace {
+
+const Tuning g_tuning = committed_tuning();
+const RockGrid g_nothing;
+
+struct Alone {                          // ours, and somebody 600 metres ahead who looks at him and does nothing by himself
+    World world;
+    std::vector<Event> events;
+    explicit Alone(ShipKind kind)
+    {
+        world_add(world, g_tuning, kind, kOurs, {}).armed = 1;
+        world_add(world, g_tuning, ShipKind::Light, kTheirs, {0, 0, -600}, glm::angleAxis(3.14159265358979, glm::dvec3(0, 1, 0))).armed = 1;
+    }
+    Ship& us() { return world.ships[0]; }
+    Ship& them() { return world.ships[1]; }
+    void run(double seconds, const ShipInput& in, const ShipInput& theirs = {})
+    {
+        const Command commands[] = {{1, in}, {2, theirs}};
+        for (int i = 0; i < static_cast<int>(std::lround(seconds / kStep)); ++i) world_step(world, g_nothing, g_tuning, commands, events);
+    }
+    int count(Event::What what, float strength) const { return static_cast<int>(std::ranges::count_if(events, [&](const Event& e) { return e.what == what && e.ship == 1 && e.strength == strength; })); }
+};
+const ShipInput kPressed = {.ability = true};
+
+void dark()
+{
+    Alone a(ShipKind::Sparrow);
+    a.run(1, {.thrust = {0, 0, 1}});
+    a.world.missiles.push_back({a.world.next_id++, 2, kTheirs, 1, {160, 0, -500}, {0, 0, 200}, 9, false, Arms::Seekers});
+    const double fast = glm::length(a.us().speed);
+    CHECK(aimed_at(a.world, a.them()) == 1, "they see him");
+    a.run(kStep, kPressed);
+    CHECK(hidden(a.us()) && a.world.missiles[0].target == 0 && aimed_at(a.world, a.them()) == 0, "and now they do not, and the missile has lost him");
+    a.run(1, {.thrust = {0, 0, 1}, .boost = true, .first = true, .ability = true});
+    CHECK(std::abs(glm::length(a.us().speed) - fast) < 1e-6 && a.count(Event::What::Laser, 0) == 0, "no engines and no guns: he drifts on");
+    CHECK(a.us().shield == 1 && shield_up(a.us()) == 0, "his shield is open, but not gone");
+    a.run(3.2, {});
+    CHECK(!hidden(a.us()) && shield_up(a.us()) == 1 && aimed_at(a.world, a.them()) == 1, "after four seconds he is there again");
+    // One press, one time; and not again before its time.
+    a.run(1, kPressed);
+    CHECK(a.count(Event::What::AbilityUsed, 1) == 1 && a.count(Event::What::AbilityUsed, 0) == 1 && !hidden(a.us()), "not yet: %.2f ready", static_cast<double>(ability_ready(a.us(), g_tuning)));
+    a.run(static_cast<double>(g_tuning.dark.again), {});
+    CHECK(ability_ready(a.us(), g_tuning) == 1, "ready");
+    a.run(kStep, kPressed);
+    CHECK(hidden(a.us()), "once more");
+}
+
+void open_shield()
+{
+    // The same burst of fire, once into the shield and once while it is open.
+    float hull[2] = {}, shield[2] = {};
+    for (const int uses_it : {0, 1}) {
+        Alone a(ShipKind::Harrier);
+        a.run(kStep, {.ability = uses_it == 1});
+        a.run(0.8, {}, {.first = true, .armed = true});
+        hull[uses_it] = a.us().hull, shield[uses_it] = a.us().shield;
+    }
+    std::printf("0.8 s of a laser: shield %.2f, hull %.2f; while it is open shield %.2f, hull %.2f\n", static_cast<double>(shield[0]), static_cast<double>(hull[0]), static_cast<double>(shield[1]), static_cast<double>(hull[1]));
+    CHECK(shield[0] < 1 && hull[0] == 1, "a shield takes it");
+    CHECK(shield[1] == 1 && hull[1] < 1, "an open one does not");
+}
+
+void snap_turn()
+{
+    const auto degrees = [](const ShipInput& first, double seconds) {
+        Alone a(ShipKind::Harrier);
+        a.run(2, {.thrust = {0, 0, 1}});
+        const glm::dvec3 was = nose_of(a.us()), way = glm::normalize(a.us().speed);
+        const double fast = glm::length(a.us().speed);
+        ShipInput in = first;
+        in.turn = {0, 1, 0};
+        a.run(seconds, in);
+        CHECK(!first.ability || (glm::distance(glm::normalize(a.us().speed), way) < 1e-6 && std::abs(glm::length(a.us().speed) - fast) < 1e-6), "it drifts on as it flew");
+        return glm::degrees(std::acos(std::clamp(glm::dot(was, nose_of(a.us())), -1.0, 1.0)));
+    };
+    const double slow = degrees({}, 0.7), quick = degrees(kPressed, 0.7);
+    std::printf("in 0.7 s the nose of a Harrier turns %.0f degrees, and %.0f with its snap turn\n", slow, quick);
+    CHECK(slow < 45 && quick > 140 && quick < 190, "round it comes");
+}
+
+void nobody_else()
+{
+    for (int k = 0; k < static_cast<int>(kShipKinds); ++k) {
+        const auto kind = static_cast<ShipKind>(k);
+        if (!flies(kind) || kind == ShipKind::Sparrow || kind == ShipKind::Harrier || giant(kind)) continue;
+        Alone a(kind);
+        a.run(0.2, kPressed);
+        CHECK(a.us().ability == 0 && a.us().open == 0 && a.count(Event::What::AbilityUsed, 1) == 0, "kind %d", k);
+    }
+}
+
+// In a fight: whoever has attacked him looks for him, and nobody attacks him while he is dark.
+void raiders_lose_him()
+{
+    int before = 0, dark = 0, after = 0;
+    for (uint64_t seed = 1; seed <= 6; ++seed) {
+        Fight f = fight_begin(seed, g_tuning, false, {}, 0.5f, ShipKind::Sparrow);
+        std::erase_if(f.world.ships, [&](const Ship& s) { return s.id != f.player; }), f.pilots.clear();
+        for (int i = 0; i < 3; ++i) {
+            const Ship& s = world_add(f.world, g_tuning, ShipKind::Light, kTheirs, world_find(f.world, f.player)->place + glm::dvec3(200 * i - 200, 0, -900), glm::angleAxis(3.14159265358979, glm::dvec3(0, 1, 0)));
+            fight_joins(f, s.id, 0.6f, 0);
+        }
+        std::vector<Event> events;
+        const auto run = [&](double seconds, bool presses) { for (int i = 0; i < static_cast<int>(seconds / kStep); ++i) events.clear(), world_find(f.world, f.player)->hull = 1, fight_step(f, {.ability = presses && i == 0}, events); };
+        const auto attack = [&] { return static_cast<int>(std::ranges::count_if(f.pilots, [&](const Pilot& p) { return attacks(p) && p.whom == f.player; })); };
+        run(3, false), before += attack();
+        run(1, true), dark += attack();
+        run(9, false), after += attack();
+    }
+    std::printf("attackers in six fights: %d before, %d while he is dark, %d afterwards\n", before, dark, after);
+    CHECK(before >= 6 && dark == 0 && after >= 4, "they lose him, and find him again");
+}
+
+}   // namespace
+
+int main()
+{
+    dark(), open_shield(), snap_turn(), nobody_else(), raiders_lose_him();
+    return all_checked("what each ship can do");
+}

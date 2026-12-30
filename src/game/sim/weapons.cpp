@@ -1,5 +1,6 @@
 #include "game/sim/weapons.h"
 
+#include "game/sim/ability.h"
 #include "game/sim/tuning.h"
 
 #include <algorithm>
@@ -43,7 +44,7 @@ Met first_met(World& world, std::span<const Before> before, const Tuning& tuning
         const glm::dvec3 passed = way - its_way, off = from - (ship.place - its_way);      // seen from the ship
         // book-begin: who-is-hit
         if (const HullShape* shape = tuning.hulls.of[static_cast<size_t>(ship.kind)].get()) {
-            const double above = ship.shield > 0 ? kShieldAbove : 0;
+            const double above = shield_up(ship) > 0 ? kShieldAbove : 0;
             const double reach = static_cast<double>(shape->reach) + 2 + above + width, closest = std::clamp(-glm::dot(off, passed) / std::max(glm::dot(passed, passed), 1e-12), 0.0, 1.0);
             if (glm::length(off + passed * closest) > reach) continue;
             const glm::dmat3 turned = glm::mat3_cast(stands(ship)), back = glm::transpose(turned);
@@ -62,7 +63,7 @@ Met first_met(World& world, std::span<const Before> before, const Tuning& tuning
             if (t < first.after) first = {&ship, t, from + way * t, glm::normalize(off - ball + passed * t), glm::inverse(stands(ship)) * (off + passed * t), glm::inverse(stands(ship)) * (off + passed * t), glm::inverse(stands(ship)) * glm::normalize(passed)};
         };
         const double around = 0.55 * static_cast<double>(n.length) + width;
-        if (ship.shield > 0) {
+        if (shield_up(ship) > 0) {
             meet({}, around);
         } else if (touches_after(off, passed, around) <= 1 || glm::dot(off, off) < around * around) {
             for (const Ball& ball : ship_balls(ship, tuning)) meet(ball.place - ship.place, ball.radius + width);
@@ -71,7 +72,7 @@ Met first_met(World& world, std::span<const Before> before, const Tuning& tuning
     // book-begin: covered
     // A turret has no shield. As long as the ship that carries it has one, that one takes it.
     if (first.ship && first.ship->rides)
-        if (Ship* on = world_find(world, first.ship->rides); on && on->shield > 0) {
+        if (Ship* on = world_find(world, first.ship->rides); on && shield_up(*on) > 0) {
             first.ship = on, first.own = first.line = glm::inverse(stands(*on)) * (first.at - on->place);
             first.way = glm::length(way) > 0 ? glm::inverse(stands(*on)) * glm::normalize(way) : glm::dvec3(0, 0, 1);
         }
@@ -90,7 +91,7 @@ void hurt(const Met& met, uint32_t by, float points, const Costs& on, const glm:
     const ShipNumbers& n = numbers_of(tuning, ship);
     ship.unhurt = 0, ship.hurt_by = by;
     if (ship.kind == ShipKind::Bulwark && met.way.z > std::cos(glm::radians(static_cast<double>(tuning.bow.wide)))) points *= tuning.bow.takes;      // it came from ahead
-    if (ship.shield > 0) {
+    if (shield_up(ship) > 0) {
         const float passes = points * on.through;
         const float takes = (points - passes) * on.shield / (n.shield * ship.made * power_does(ship, power::kTough));
         const float lost = std::min(takes, ship.shield);
@@ -415,8 +416,8 @@ void triggers(World& world, const std::span<const ShipInput> inputs, const RockG
                 const double turn = 6.283185307179586 * (k + 0.5) / many;
                 const glm::dvec3 way = many == 1 ? aim : glm::normalize(aim + 0.32 * (ship.facing * glm::dvec3(std::cos(turn), std::sin(turn), 0)));
                 // Ours come out of the pods below the wings (kPod in src/scenes/space/mounts.cpp), once left, once right.
-                const glm::dvec3 from = is_fighter(ship.kind) ? ship.place + ship.facing * glm::dvec3((ship.missiles + k) % 2 ? 3.9 : -3.9, -1.5, 0.5) : muzzle;
-                world.missiles.push_back({world.next_id++, ship.id, ship.side, ship.lock_on, from, way * least, rack.left, (is_fighter(ship.kind) || ship.kind == ShipKind::Petrel) && ship.side == 0, ship.arms.missile});
+                const glm::dvec3 from = ship.kind == ShipKind::Harrier ? ship.place + ship.facing * glm::dvec3((ship.missiles + k) % 2 ? 7.6 : -7.6, -0.95, -3.0) : is_fighter(ship.kind) ? ship.place + ship.facing * glm::dvec3((ship.missiles + k) % 2 ? 3.9 : -3.9, -1.5, 0.5) : muzzle;
+                world.missiles.push_back({world.next_id++, ship.id, ship.side, ship.lock_on, from, way * least, rack.left, (is_fighter(ship.kind) || ship.kind == ShipKind::Harrier || ship.kind == ShipKind::Petrel) && ship.side == 0, ship.arms.missile});
             }
             tell(events, Event::What::MissileAway, ship.id, ship.lock_on, muzzle, muzzle, aim, ship.arms.missile);
         }
@@ -514,7 +515,7 @@ uint32_t aimed_at(const World& world, const Ship& ship)
     double nearest = 1e9;
     uint32_t whom = 0;
     for (const Ship& other : world.ships) {
-        if (other.side == ship.side || other.id == ship.id || on_rails(other.kind)) continue;       // nobody aims at a freighter by mistake
+        if (other.side == ship.side || other.id == ship.id || on_rails(other.kind) || hidden(other)) continue;       // nobody aims at a freighter by mistake
         const glm::dvec3 off = other.place - ship.place;
         if (radians_between(nose, off) > glm::radians(static_cast<double>(kAimCone))) continue;
         if (const double angle = radians_between(aim, off); angle < nearest) nearest = angle, whom = other.id;

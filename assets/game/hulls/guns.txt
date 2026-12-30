@@ -7,6 +7,6 @@ sparrow  0 0 0  S light
 sparrow  0 0 0  S shells
 petrel   0 0 0  S light
 petrel   0 0 0  S shells
-harrier  0 -3.45 -9.9   L any
 harrier  4.1  3.69 0.0  M any
+harrier  0 -3.45 -9.9   L any
 harrier -4.1  3.69 0.0  M any

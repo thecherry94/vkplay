@@ -468,6 +468,17 @@ fixed.draws 0.8              # energy and heat
 fixed.helps 1.2              # degrees from the nose in which they still follow the hand
 fixed.snaps_all 1.3          # Philipp, 2026-12-30: "a tiny snap to target window [...] very very tiny amount when your crosshair almost on target"
 fixed.snaps_none 2.8
+# What each kind of ship can do with the key B (src/game/sim/ability.h): how many seconds it lasts, how long the shield is open from its beginning, and how long until the next one.
+# A Sparrow goes dark. Four seconds are two passes of a missile, and enough to be somewhere else.
+dark.lasts 4
+dark.open 4
+dark.again 24
+# A Harrier brings its nose round, so many times faster than otherwise: half a turn in two thirds of a second.
+snap.lasts 0.75
+snap.open 2
+snap.again 12
+snap.turns 4.5
+
 dazzle.reach 1200            # metres
 dazzle.lasts 4               # seconds
 dazzle.wide 5                # degrees: nobody hits like that from farther away than a ship is long

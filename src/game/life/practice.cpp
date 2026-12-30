@@ -19,12 +19,13 @@ const PracticeFoes& practice_foes(int which)
         {"Bulwark", "Thick armour in front, none behind: get behind it. A Skua covers it", Rank::Veterans, {Bulwark, Light}},
         {"Their best", "A Lancer, a Marabou and two Skuas, flown by the best they have", Rank::Aces, {Lancer, Heavy, Light, Light}},
         {"The first night", "years ago, beside the Meridian: ten minutes, in a Harrier", Rank::Novices, {}},
-        {"Eight Skuas", "What comes for a corvette. You fly your Petrel", Rank::Veterans, {Light, Light, Light, Light, Light, Light, Light, Light}, true},
-        {"Caracara", "One corvette against another. You fly your Petrel", Rank::Veterans, {Caracara}, true},
+        {"Harrier", "Two Skuas and a Lancer, flown by experienced pilots", Rank::Veterans, {Light, Light, Lancer}, ShipKind::Harrier},
+        {"Eight Skuas", "What comes for a corvette. You fly your Petrel", Rank::Veterans, {Light, Light, Light, Light, Light, Light, Light, Light}, Petrel},
+        {"Caracara", "One corvette against another. You fly your Petrel", Rank::Veterans, {Caracara}, Petrel},
     };
     return kFoes[static_cast<size_t>(std::clamp(which, 0, static_cast<int>(kFoes.size()) - 1))];
 }
-int practice_many(const Purse& purse) { return purse.corvette ? 9 : 7; }
+int practice_many(const Purse& purse) { return purse.corvette ? 10 : 8; }
 
 bool practises(const Journey& j) { return j.practice.on; }
 
@@ -67,12 +68,16 @@ void practice_begins(Journey& j, int which)
     const PracticeFoes& foes = practice_foes(which);
     const auto rank = static_cast<size_t>(foes.rank);
     fight.purse = kPurseBy[rank];
-    if (foes.corvette) {
-        fight_boards(fight, ShipKind::Petrel);
+    // Another ship than the one that stands there: his own if he has it, else as it leaves the yard.
+    if (foes.in != ShipKind::Fighter && foes.in != flown_kind(j.purse)) {
+        fight_boards(fight, foes.in);
         Purse his = j.purse;
-        his.flies = true;
-        Ship& petrel = *world_find(fight.world, fight.player);
-        petrel.arms = arms_of(his), petrel.missiles = missiles_full(fight.tuning, petrel, his.racks);
+        his.flies = capital(foes.in);
+        const auto own = static_cast<size_t>(std::ranges::find(kOwn, foes.in, &OwnShip::kind) - std::begin(kOwn));
+        if (own < kOwnShips && !owns(his, own)) his.parked[own] = {.his = true, .arms = arms_built(foes.in)};
+        if (own < kOwnShips) fighter_takes(his, own);
+        Ship& other = *world_find(fight.world, fight.player);
+        other.arms = arms_of(his), other.missiles = missiles_full(fight.tuning, other, his.racks), other.burst_more = burst_more(his);
     }
 
     uint64_t& chance = fight.world.chance;
@@ -85,7 +90,7 @@ void practice_begins(Journey& j, int which)
         if (free_there(fight.grid, at, 300)) break;
     }
     Ship& me = *world_find(fight.world, fight.player);
-    me.place = at, me.facing = glm::quatLookAt(way, glm::dvec3(0, 1, 0)), me.speed = way * (foes.corvette ? 40.0 : 120.0), me.throttle = 0.5f, me.hull = me.shield = me.armed = 1;
+    me.place = at, me.facing = glm::quatLookAt(way, glm::dvec3(0, 1, 0)), me.speed = way * (capital(foes.in) ? 40.0 : 120.0), me.throttle = 0.5f, me.hull = me.shield = me.armed = 1;
     riders_stow(fight.world, fight.player);
     for (const ShipKind kind : foes.ships) {
         glm::dvec3 there = at;

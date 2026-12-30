@@ -70,6 +70,8 @@ struct WorkshopSeen {
     std::vector<WorkshopRow> places, offers;
     bool aims = false, by_hand = false; // there are two ways to aim this one, and which of them he looks at
     std::string title, kind, text, how, button;     // of what he looks at; button: empty if there is nothing to pay
+    std::string ability, does;          // of a ship: what the key B does there, its name and in words
+    std::string needs;                  // in place of a button that he cannot press: what is missing
     std::vector<WorkshopBar> bars;
 };
 WorkshopSeen workshop_seen(const Journey& journey);

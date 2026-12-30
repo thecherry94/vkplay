@@ -89,7 +89,7 @@ void harrier()
     Fight fight = fight_in_peace(3, g_tuning, false, {0, 0, 0}, {1, 0, 0, 0});
     fight_boards(fight, ShipKind::Harrier);
     const auto me = [&]() -> Ship& { return *world_find(fight.world, fight.player); };
-    CHECK(me().kind == ShipKind::Harrier && me().arms.guns[0].size == 2 && me().arms.guns[0].fixed && me().arms.guns[2].size == 1, "one large, two of middle size");
+    CHECK(me().kind == ShipKind::Harrier && me().arms.guns[1].size == 2 && me().arms.guns[1].fixed && me().arms.guns[0].size == 1 && me().arms.guns[2] == me().arms.guns[0], "one large, two of middle size");
     ShipInput in;
     in.turn.y = 1;
     double fastest = 0;

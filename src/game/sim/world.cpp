@@ -1,5 +1,6 @@
 #include "game/sim/world.h"
 
+#include "game/sim/ability.h"
 #include "game/sim/burst.h"
 #include "game/sim/flight.h"
 #include "game/sim/touch.h"
@@ -127,7 +128,8 @@ void world_step(World& world, const RockGrid& rocks, const Tuning& tuning, std::
         const ShipNumbers& n = tuning.ships[static_cast<size_t>(ship.kind)];
         if (flies(ship.kind)) {
             power_step(ship, inputs.back().power, events);
-            const ShipNumbers now = weakened(n, ship, tuning.hulls.parts[static_cast<size_t>(ship.kind)]);
+            ShipNumbers now = weakened(n, ship, tuning.hulls.parts[static_cast<size_t>(ship.kind)]);
+            ability_step(world, ship, inputs.back(), now, tuning, events);
             burst_step(ship, inputs.back(), now, world, rocks, tuning, events);
             flight_step(ship, inputs.back(), now);
         }
