@@ -11,6 +11,7 @@
 bool space_light_differs(const SpaceBodies& before, const SpaceBodies& now)
 {
     if (before.all.size() != now.all.size() || before.sun != now.sun || glm::dot(before.to_sun, now.to_sun) < std::cos(glm::radians(1.0f))) return true;
+    if (glm::length(before.scattered - now.scattered) > 0.06f * std::max(glm::length(before.scattered), glm::length(now.scattered))) return true;
     for (size_t i = 0; i < now.all.size(); ++i) {
         const SkyBody &a = before.all[i], &b = now.all[i];
         if (std::max(a.half, b.half) < 0.004f) continue;               // half a degree wide: too little light to matter

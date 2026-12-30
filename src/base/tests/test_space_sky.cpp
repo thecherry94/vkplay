@@ -72,6 +72,13 @@ int main()
     std::printf("a moon of two degrees gives %.6f, the calculation says %.6f\n", moon, full);
     expect(std::abs(moon / full - 1) < 0.05, "a moon that is hardly wider than a texel gives as much as it has to");
 
+    // Light that is thrown back once more: a plate in its own shadow gets it, one that faces the sun less of it, and nobody else notices.
+    SpaceBodies dusty = {.to_sun = {0, 1, 0}, .sun = 3, .all = {}, .scattered = {0.01f, 0.02f, 0.03f}};
+    expect(space_light_of(bodies_checked(dusty), std::vector<glm::vec3>(size_t{kSpaceLightWide} * kSpaceLightWide / 2, glm::vec3(0)), small), "with scattered light");
+    const glm::dvec3 shade = on_plate(small, {0, -1, 0}), lit = on_plate(small, {0, 1, 0});
+    const double pi = 3.14159265358979;             // of a + b cos over a half sphere, times the cosine: pi (a + 2/3 b)
+    expect(std::abs(shade.y / (0.02 * pi * (0.65 + 0.35 * 2 / 3)) - 1) < 0.01 && std::abs(lit.y / (0.02 * pi * (0.65 - 0.35 * 2 / 3)) - 1) < 0.01 && std::abs(shade.z / shade.x - 3) < 0.02, "scattered light, most of it into the shade");
+
     const auto edge = [&](float degrees_towards_sun) {      // a look at the planet, so far from its middle towards the side of the sun
         const glm::vec3 to = glm::normalize(sky.to_sun - glm::dot(sky.to_sun, sky.to_planet) * sky.to_planet);
         const float a = glm::radians(degrees_towards_sun);

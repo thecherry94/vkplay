@@ -230,6 +230,9 @@ bool space_light_of(const SpaceBodies& bodies, std::vector<vec3> light, Environm
 {
     constexpr uint32_t width = kSpaceLightWide, height = width / 2;
     if (light.size() != size_t{width} * height) return false;
+    if (bodies.scattered != vec3(0))
+        for (uint32_t y = 0; y < height; ++y)
+            for (uint32_t x = 0; x < width; ++x) light[size_t{y} * width + x] += bodies.scattered * (0.65f - 0.35f * glm::dot(direction_at(x + 0.5, y + 0.5, width), bodies.to_sun));
     for (const SkyBody& b : bodies.all) {
         // A body that is smaller than a texel is spread over it: so much of a texel's sixteen looks hit it.
         const float widest = std::cos(std::min(std::asin(b.half) * 1.06f + 2 * kPi / width * 1.5f, kPi));

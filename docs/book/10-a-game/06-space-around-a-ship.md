@@ -40,6 +40,10 @@ compared with one a little nearer to the sun; where that one is higher, there is
 
 A storm may be no wider than the eight cubes know that a pixel asks; one that was wider ended at a straight edge. With half the picture full of planet all this costs 0.3 ms at 2560x1440.
 
+**What everything around throws back.** Beside a sun and a planet the sum was right, and a station's side in the shade was a hole in the picture: a third of it was darker than 2 percent, where a station of Elite has 6 percent of that. Around such a place there are hulls, dust and thousands of lamps, and nobody can put each
+of them into a scene. So the picture of light from all directions gets a little more from everywhere, twice as much from away from the sun as from where it stands (`SpaceBodies::scattered`): the lit side keeps its contrast, and the other gets a shape. Nobody sees it in the sky, which eyes read elsewhere. Beyond 90 kilometres from a station an
+eighth of it is left, for out there a shadow is black.
+
 ## In our code
 
 `space=1` in the scene `model` switches it on: `SpaceSky` in `src/base/space_sky.h`, a third kind of surroundings beside day and night in `src/scenes/model/surroundings.cpp`. If the planet stands before the sun, no direct light arrives.

@@ -157,6 +157,7 @@ private:
     Fight::State told_ = Fight::State::Runs;
     bool bot_ = false, first_person_ = false, show_hud_ = true, fresh_ = true, has_sound_ = false, paused_ = false, again_ = false;
     float loud_ = 0.8f, bursts_ = 0;
+    float scattered_ = 0.13f;               // light that comes back from everything around a station (SpaceBodies::scattered)
     int seed_ = 1, visit_ = 0;
     size_t holds_seen_ = 0;
     glm::vec2 hud_size_ = {1280, 720}, desk_pointer_ = {};
@@ -389,6 +390,7 @@ bool SpaceScene::set(std::string_view name, float value)
     }
     if (name == "impatient" && !on) hurried_ = false;
     if (name == "impatient" && on) hurried_ = true;                 // a run without a window that waits for nothing, for measuring
+    if (name == "scattered") return scattered_ = value >= 0 ? std::min(value, 10.0f) : 0.0f, true;
     if (name == "loud") return loud_ = value >= 0 ? std::min(value, 1.0f) : 0.0f, true;
     return stage_->set(name, value);
 }
@@ -516,7 +518,10 @@ void SpaceScene::sky(const SceneView& view)
     const dvec3 eye = seen_.place;
     const dvec3 to_sun = bodies[0].place - eye;
     const double away = glm::length(to_sun);
-    SpaceBodies seen = {.to_sun = vec3(to_sun / away), .sun = kSpaceSun * static_cast<float>(std::clamp(std::pow(1.496e11 / away, 0.7), 0.35, 1.8)), .all = {}};
+    SpaceBodies seen = {.to_sun = vec3(to_sun / away), .sun = kSpaceSun * static_cast<float>(std::clamp(std::pow(1.496e11 / away, 0.7), 0.35, 1.8)), .all = {}, .scattered = scattered_ * vec3(0.72f, 0.93f, 1.12f)};
+    // Around a station there is always light from somewhere; far out a shadow is black.
+    if (const auto& station = fight_.grid.station) seen.scattered *= 0.12f + 0.88f * static_cast<float>(1 - glm::smoothstep(15e3, 90e3, glm::distance(station->place, eye)));
+    else seen.scattered *= 0.12f;
     Effects& effects = stage_->effects();
     effects.stars.others = {};
     size_t hides = 0;

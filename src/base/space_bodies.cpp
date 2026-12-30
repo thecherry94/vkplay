@@ -30,7 +30,7 @@ SkyBody body_seen(const glm::dvec3& from, const glm::dvec3& middle, double radiu
 
 SpaceBodies bodies_checked(const SpaceBodies& wanted)
 {
-    SpaceBodies out = {.to_sun = unit(wanted.to_sun, {0, 1, 0}), .sun = within(wanted.sun, 0, 1000), .all = {}};
+    SpaceBodies out = {.to_sun = unit(wanted.to_sun, {0, 1, 0}), .sun = within(wanted.sun, 0, 1000), .all = {}, .scattered = {within(wanted.scattered.x, 0, 100), within(wanted.scattered.y, 0, 100), within(wanted.scattered.z, 0, 100)}};
     for (SkyBody b : wanted.all) {
         b.half = within(b.half, 0, 0.999999f);
         if (b.half <= 0) continue;

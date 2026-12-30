@@ -37,6 +37,8 @@ struct SpaceBodies {
     glm::vec3 to_sun = {0, 1, 0};
     float sun = 3;                      // what arrives from it on a surface that faces it
     std::vector<SkyBody> all;
+    // What everything around throws back once more, hulls, dust, thousands of lamps: a soft light that nobody sees in the sky, most of it from away from the sun, so that a side in its own shadow has a shape. 0: none, as far out.
+    glm::vec3 scattered = glm::vec3(0);
 };
 
 // A ball seen from `from`. From its inside it looks as from just above its ground.
