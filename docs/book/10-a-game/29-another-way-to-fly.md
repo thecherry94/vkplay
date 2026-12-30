@@ -30,9 +30,9 @@ Missiles leave in salvos of one or of four.
 
 ## Checking it
 
-`game_arms`: a pulse is dark most of the time and wins over a beam in 20 seconds, not in three; a lance that is let go too soon has done nothing; of fourteen pieces all hit a fighter at 200 metres, four at 500 and none at 1,100; a torpedo takes 26 percent of a corvette and never catches somebody who flies away.
+`game_arms`: a pulse is dark most of the time and wins over a beam in 20 seconds, not in three; a lance that is let go too soon has done nothing; of fourteen pieces 14 hit a fighter at 200 metres, 3 at 500 and none at 1,100; a torpedo takes 26 percent of a corvette and never catches somebody who flies away.
 
-`check_fight fights=200 arms=2,0,0` lets a pilot of middling skill fly with a lance. With what a ship is built with he wins 56 fights of 100, with one other weapon between 57 and 69 when the numbers were tried, the scatter gun 73. That one was made weaker. He flies no differently for having another weapon, so this says only that none is useless and none wins alone.
+`check_fight fights=200 arms=2,0,0` lets a pilot of middling skill fly with a lance. With what a ship is built with he wins 56 to 58 fights of 100, with one other weapon 57 to 69, and with three of them at once 75. The scatter gun was at 73, was made weaker, got a narrower spread for another reason and stood at 80: the last look has to come after the last change. Now it is at 64. He flies no differently for having another weapon, so this says only that none is useless and none wins alone.
 
 ## What went wrong
 

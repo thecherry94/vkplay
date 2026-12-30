@@ -379,11 +379,11 @@ scatter.on_hull 1.3
 scatter.on_parts 0.8
 scatter.speed 850
 scatter.left 1.05            # 900 metres, and then nothing
-scatter.every 0.85
+scatter.every 0.95
 scatter.width 2
-scatter.strength 1.05
+scatter.strength 0.8
 scatter.pieces 14
-scatter.spread 1.3           # at 200 metres as wide as a fighter, at 700 four times that
+scatter.spread 1.6           # at 200 metres as wide as a fighter, at 700 four times that
 scatter.heat 0
 
 rail.on_shield 0.5
