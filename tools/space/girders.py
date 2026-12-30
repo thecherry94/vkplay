@@ -221,9 +221,81 @@ def letters(text):
                 x = e
 
 
-def text_on(text, middle, right, up, out, cell, material):
+# Letters as somebody would cut them out of sheet metal: strokes of one width, corners taken off. Lines through points in a field of 5 x 7; a line that begins and ends at the same place is closed.
+_L, _R, _B, _T, _M, _C = 0.6, 4.4, 0.6, 6.4, 3.5, 1.15
+_ROUND = [(_L + _C, _T), (_R - _C, _T), (_R, _T - _C), (_R, _B + _C), (_R - _C, _B), (_L + _C, _B), (_L, _B + _C), (_L, _T - _C), (_L + _C, _T)]
+_BOWL = [(_L, _T), (_R - _C, _T), (_R, _T - _C), (_R, _M - 0.2 + _C), (_R - _C, _M - 0.2), (_L, _M - 0.2), (_L, _T)]          # of B, P and R
+_EIGHT = [(_L + _C, _T), (_R - _C, _T), (_R, _T - _C), (_R, _M + 1.0), (_R - 0.8, _M), (_R, _M - 1.0), (_R, _B + _C), (_R - _C, _B), (_L + _C, _B), (_L, _B + _C), (_L, _M - 1.0), (_L + 0.8, _M), (_L, _M + 1.0), (_L, _T - _C), (_L + _C, _T)]
+_SIX = [(_R, _T - _C + 0.2), (_R, _T - _C), (_R - _C, _T), (_L + _C, _T), (_L, _T - _C), (_L, _B + _C), (_L + _C, _B), (_R - _C, _B), (_R, _B + _C), (_R, 3.9 - _C), (_R - _C, 3.9), (_L, 3.9)][1:]
+STROKES = {
+    "0": [_ROUND], "O": [_ROUND], "1": [[(2.6, 0), (2.6, 7)], [(1.0, 5.2), (2.4, 6.5)], [(1.0, _B), (4.2, _B)]], "2": [[(_L, _T - _C), (_L + _C, _T), (_R - _C, _T), (_R, _T - _C), (_R, 4.2), (_L, 1.5), (_L, _B), (5, _B)]],
+    "3": [[(_L, _T - _C), (_L + _C, _T), (_R - _C, _T), (_R, _T - _C), (_R, _M + 1.0), (_R - 0.8, _M), (_R, _M - 1.0), (_R, _B + _C), (_R - _C, _B), (_L + _C, _B), (_L, _B + _C)], [(_R - 0.8, _M), (1.8, _M)]],
+    "4": [[(3.6, 0), (3.6, 7)], [(3.35, 7), (0.75, 1.9)], [(0.12, 2.1), (4.9, 2.1)]], "5": [[(4.9, _T), (_L, _T), (_L, 3.9), (_R - _C, 3.9), (_R, 3.9 - _C), (_R, _B + _C), (_R - _C, _B), (_L + _C, _B), (_L, _B + _C)]],
+    "6": [_SIX], "7": [[(0, _T), (5, _T)], [(4.35, 6.4), (1.9, 0)]], "8": [_EIGHT, [(_L + 0.8, _M), (_R - 0.8, _M)]], "9": [[(5 - x, 7 - y) for x, y in _SIX]],
+    "A": [[(_L, 0), (_L, _T - _C), (_L + _C, _T), (_R - _C, _T), (_R, _T - _C), (_R, 0)], [(_L, 2.8), (_R, 2.8)]], "B": [_BOWL, [(_L, _B), (_R - _C, _B), (_R, _B + _C), (_R, _M - 0.2 - _C), (_R - _C, _M - 0.2), (_L, _M - 0.2), (_L, _B)]],
+    "C": [[(_R, _T - _C), (_R - _C, _T), (_L + _C, _T), (_L, _T - _C), (_L, _B + _C), (_L + _C, _B), (_R - _C, _B), (_R, _B + _C)]], "D": [[(_L, _B), (_L, _T), (_R - _C, _T), (_R, _T - _C), (_R, _B + _C), (_R - _C, _B), (_L, _B)]],
+    "E": [[(5, _T), (_L, _T), (_L, _B), (5, _B)], [(_L, _M), (4.2, _M)]], "F": [[(5, _T), (_L, _T), (_L, 0)], [(_L, _M), (4.2, _M)]],
+    "G": [[(_R, _T - _C), (_R - _C, _T), (_L + _C, _T), (_L, _T - _C), (_L, _B + _C), (_L + _C, _B), (_R - _C, _B), (_R, _B + _C), (_R, 3.2), (2.8, 3.2)]], "H": [[(_L, 0), (_L, 7)], [(_R, 0), (_R, 7)], [(_L, _M), (_R, _M)]],
+    "I": [[(2.5, 0), (2.5, 7)]], "K": [[(_L, 0), (_L, 7)], [(4.3, 7), (1.6, 3.2)], [(2.0, 3.8), (4.35, 0)]], "L": [[(_L, 7), (_L, _B), (5, _B)]], "M": [[(_L, 0), (_L, 7)], [(_R, 0), (_R, 7)], [(0.75, 7), (2.5, 2.6)], [(4.25, 7), (2.5, 2.6)]],
+    "N": [[(_L, 0), (_L, 7)], [(_R, 0), (_R, 7)], [(0.75, 7), (4.25, 0)]], "P": [_BOWL, [(_L, 0), (_L, _M)]], "R": [_BOWL, [(_L, 0), (_L, _M)], [(2.5, 3.3), (4.3, 0)]],
+    "S": [[(_R, _T - _C), (_R - _C, _T), (_L + _C, _T), (_L, _T - _C), (_L, _M + _C), (_L + _C, _M), (_R - _C, _M), (_R, _M - _C), (_R, _B + _C), (_R - _C, _B), (_L + _C, _B), (_L, _B + _C)]],
+    "T": [[(0, _T), (5, _T)], [(2.5, _T), (2.5, 0)]], "U": [[(_L, 7), (_L, _B + _C), (_L + _C, _B), (_R - _C, _B), (_R, _B + _C), (_R, 7)]], "V": [[(0.62, 7), (2.3, 0)], [(4.38, 7), (2.7, 0)]],
+    "W": [[(0.55, 7), (1.3, 0)], [(2.4, 5.2), (1.5, 0)], [(2.6, 5.2), (3.5, 0)], [(4.45, 7), (3.7, 0)]], "Y": [[(0.65, 7), (2.4, 3.0)], [(4.35, 7), (2.6, 3.0)], [(2.5, 3.4), (2.5, 0)]], " ": []}
+
+
+def strokes(text, thick=1.15):
+    """Pieces of the letters: four corners each, in cells from the middle of the text, x to the right and y up; and whether its two ends lie open. A single leaning stroke is cut level."""
+    out = []
+    for k, letter in enumerate(text):
+        at = np.array([6 * k - (6 * len(text) - 1) / 2, -3.5])
+        for line in STROKES[letter]:
+            p = np.array(line, float)
+            closed = np.allclose(p[0], p[-1])
+            d = np.diff(p, axis=0)
+            d /= np.linalg.norm(d, axis=1, keepdims=True)
+            left = np.stack([-d[:, 1], d[:, 0]], 1)
+            if len(p) == 2 and abs(d[0, 0]) > 0.03 and abs(d[0, 1]) > 0.75:
+                s = np.array([-math.copysign(thick / 2 / abs(d[0, 1]), d[0, 1]), 0.0])
+                out.append((np.array([p[0] - s, p[1] - s, p[1] + s, p[0] + s]) + at, True, True))
+                continue
+            side = []
+            for i in range(len(p)):                     # where the edges of two strokes meet; a sharp point is cut off
+                a, b = left[i - 1] if i else (left[-1] if closed else left[0]), left[i] if i < len(d) else (left[0] if closed else left[-1])
+                m = a + b
+                side.append(m / max(m @ m / 2, 0.55) * thick / 2)
+            for i in range(len(d)):
+                a, b, s, e = p[i], p[i + 1], side[i], side[i + 1]
+                out.append((np.array([a - s, b - e, b + e, a + s]) + at, not closed and i == 0, not closed and i == len(d) - 1))
+    return out
+
+
+class own_dice:
+    """What is added within rolls the dice as well, and afterwards they lie as before: so nothing else moves."""
+
+    def __enter__(self):
+        self.before = rng.bit_generator.state
+
+    def __exit__(self, *_):
+        rng.bit_generator.state = self.before
+
+
+def text_on(text, middle, right, up, out, cell, material, flat=False, sides="steel"):
+    """A word that stands on something: its face shines or is painted, its sides are metal. flat: only paint."""
+    global put
+    lay, put = put, lambda *_: None                     # the old blocks, for their dice: whatever comes later stands where it stood
     for x0, x1, row in letters(text):
         box(material, middle + right * (x0 + x1) / 2 * cell + up * row * cell, right, up, out, ((x1 - x0) / 2 * cell, cell / 2, 0.35))
+    put = lay
+    front, back = (0.03, 0) if flat else (0.35, -0.35)
+    for c, first, last in strokes(text):
+        f = [middle + right * x * cell + up * y * cell + out * front for x, y in c]
+        quad(material, *f, own=(0.3, 0.3))
+        if flat:
+            continue
+        b = [q + out * (back - front) for q in f]
+        for i, j, open_ in ((0, 1, True), (2, 3, True), (1, 2, last), (3, 0, first)):
+            if open_:
+                quad(sides, b[i], b[j], f[j], f[i], own=(0.3, 0.3))
 
 
 def ball(material, middle, radius, n=9, flat=1.0):

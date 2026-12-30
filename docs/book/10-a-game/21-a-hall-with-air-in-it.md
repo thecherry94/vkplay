@@ -76,6 +76,10 @@ with a rim, dark bands with pipes between them, small things in clumps, and room
 **Paint that has been used.** Then he said that it should be stunning, like a photograph. Looked at in its full size our metal was a drawing: each plate had a light rim, painted. A real plate shows its edge by a shadow and by what has been rubbed off. So the rims lost their outline, and wear got the shapes of photographs: paint comes off as it
 does on a scanned sheet of rust, and stains run as they do on a scanned wall of concrete, both CC0 and in this project already. Noise looks like noise, however one mixes it. The sheets bend by 3 millimetres between their bolts, which nobody sees but in what they mirror. The pictures have 4096 texels for 40 metres now. Crates got a folded sheet of their own, trees leaves instead of balls.
 
+**Signs and houses.** Whoever paints a number with a grid of 5 x 7 blocks gets a display of 1980, ten metres high. Letters are now strokes of one width with their corners taken off, as somebody would cut them from sheet metal (`STROKES` in `girders.py`): shining on the boards, with sides of steel, and as worn paint on the decks. The houses had been
+boxes with a picture of windows on them. What makes a house at this distance is what throws a shadow on it and who is at home: pillars, a ledge at each storey, fins, pipes, a balcony, a wall round the roof with things behind it, and panes in groups, since a room has one lamp for all its windows. All of that is rolled with dice of its own
+(`own_dice`): the first try took its luck from the common ones, and every crane and park of the harbour stood somewhere else.
+
 **The wheel is lived in too.** Its side towards the hub was a wall with windows painted on it. Now it is open, nine metres deep: a path, two rows of houses, trees, ribs over it, for four fifths of the way round (`street` in `station.py`). The rules still know it as closed, since there has to be
 something that keeps the air in; one is stopped where the ribs are. A lamp for each of its sectors is lit only within 900 metres.
 

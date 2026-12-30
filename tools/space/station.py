@@ -236,10 +236,11 @@ for i in range(24):                                                  # what stan
 for k in range(3):                                                   # its name, three times around the bay
     a = 2 * math.pi * k / 3 + 0.5
     swept("dark", [(108, 206), (114, 205), (114, 173), (108, 172)], a - 0.60, a + 0.60, 10)
-    for x0, x1, row in letters("KESTREL"):
-        mid, wide = a + (x0 + x1) / 2 * 3.0 / 114, (x1 - x0) / 2 * 3.0
-        p, out, along, up = frame_at(mid, 114.5, 189 + 3.0 * row)
-        box("sign", p, along, up, out, (wide, 1.5, 0.4))
+    for x0, x1, row in letters("KESTREL"):                          # its old blocks, for their dice
+        for _ in range(6):
+            rng.integers(0, 16, 2)
+    for c, _, _ in strokes("KESTREL"):
+        quad("sign", *(frame_at(a + 3.0 * x / 114, 114.9, 189 + 3.0 * y)[0] for x, y in c), own=(0.3, 0.3))
 for z in (62, 126):                                                  # stripes of paint
     swept("paint", [(107, z + 4), (108, z + 3.6), (108, z - 3.6), (107, z - 4)], 0, 2 * math.pi, 96)
 # Somebody's ship, moored between two spokes, and the way to it.

@@ -9,7 +9,7 @@ from girders import *           # noqa: F401,F403
 materials.update({"wall": tinted((0.21, 0.225, 0.25), 0.95), "deck": tinted((0.13, 0.135, 0.15), 0.62), "pad": tinted((0.18, 0.185, 0.20), 0.55), "grass": pictured(10, 5, (1, 1, 1)),
                   "wall lit": {**materials["hull lit"], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 1.6}}, "pbrMetallicRoughness": {**materials["hull lit"]["pbrMetallicRoughness"], "baseColorFactor": [0.21, 0.225, 0.25, 1]}}})
 # Lines that only lead the eye: weak, or the hall looks like a drawing of itself in neon.
-materials.update({"line": shine([0.86, 0.93, 1.0], 0.30), "line blue": shine([0.30, 0.62, 1], 0.45), "band": shine([0.86, 0.93, 1.0], 3.2), "glow blue": shine([0.30, 0.62, 1], 1.4), "glow warm": shine([1, 0.66, 0.32], 1.8), "glow sodium": shine([1, 0.52, 0.16], 1.6)})
+materials.update({"line": shine([0.86, 0.93, 1.0], 0.30), "line blue": shine([0.30, 0.62, 1], 0.45), "pane": shine([1, 0.72, 0.42], 0.75), "pane cool": shine([0.72, 0.88, 1.0], 0.55), "pane dark": {"pbrMetallicRoughness": {"baseColorFactor": [0.012, 0.014, 0.018, 1], "metallicFactor": 0, "roughnessFactor": 0.12}}, "band": shine([0.86, 0.93, 1.0], 3.2), "glow blue": shine([0.30, 0.62, 1], 1.4), "glow warm": shine([1, 0.66, 0.32], 1.8), "glow sodium": shine([1, 0.52, 0.16], 1.6)})
 materials.update({"crate red": pictured(7, 10, (0.62, 0.10, 0.06)), "crate blue": pictured(7, 10, (0.07, 0.19, 0.46)), "crate yellow": pictured(7, 10, (0.72, 0.42, 0.05)), "crate green": pictured(7, 10, (0.07, 0.27, 0.15))})
 X, Y, Z = np.eye(3)
 V = lambda *p: np.array(p, float)
@@ -61,6 +61,66 @@ def park(degrees, z, long, wide, base=0.0, trees=16):
             tree(p + up * 1.8 + round_ * a + axis * b, up, rng.uniform(4, 8.5))
 
 
+def dress(p, up, round_, axis, w, l, h, first):
+    """What makes a storey out of a box, w and l half as wide as it is: pillars, ledges, fins, pipes, a balcony, things that hang on its wall; for the lowest a door with a roof over it. Rolled with dice of their own (OWN in girders.py)."""
+    at = lambda x, y, z: p + axis * x + up * y + round_ * z
+    for a in (-1, 1):
+        for b in (-1, 1):
+            box("steel", at(a * l, h / 2, b * w), axis, up, round_, (0.32, h / 2, 0.32))
+    for y in np.arange(3.1, h - 0.8, 3.1):
+        box("wall", at(0, y, 0), axis, up, round_, (l + 0.28, 0.11, w + 0.28))
+    for b in (-1, 1):
+        for x in np.arange(-l + 1.6, l - 1.2, OWN.choice([1.7, 2.4, 3.3])):
+            box("steel", at(x, h / 2, b * (w + 0.14)), axis, up, round_, (0.07, h / 2 - 0.2, 0.16))
+        if OWN.random() < 0.55:                 # pipes, up to the roof
+            x = OWN.uniform(-0.7, 0.7) * l
+            for q in range(OWN.integers(1, 4)):
+                tube("steel", at(x + 0.42 * q, 0, b * (w + 0.36)), at(x + 0.42 * q, h + 0.5, b * (w + 0.36)), 0.15, n=6)
+        for _ in range(OWN.integers(0, 4)):     # what cools it
+            x, y = OWN.uniform(-0.8, 0.8) * l, OWN.uniform(0.25, 0.9) * h
+            box(OWN.choice(["wall", "deck", "steel"]), at(x, y, b * (w + 0.45)), axis, up, round_, (0.55, 0.38, 0.35))
+    # Windows, storey by storey. Who is in there has his lamp on, in one colour for all of his rooms; next door nobody is at home.
+    for face, half, deep, along, look in ((1, l, w, axis, round_), (-1, l, w, axis, round_), (1, w, l, round_, axis), (-1, w, l, round_, axis)):
+        out = look * face
+        right = np.cross(up, out)
+        for y in np.arange(1.55, h - 0.7, 3.1):
+            x, kind, left = -half + 0.7, "pane dark", 0
+            while x < half - 1.3:
+                if left == 0:
+                    kind, left = ("pane", "pane", "pane cool", "pane dark", "pane dark")[OWN.integers(5)], OWN.integers(1, 5)
+                wide = 1.15
+                c = p + up * y + out * (deep + 0.05) + right * (x + wide / 2)
+                a, b = right * wide / 2 * 0.86, up * 0.72
+                quad(kind, c - a - b, c + a - b, c + a + b, c - a + b)
+                x, left = x + wide + 0.12, left - 1
+    if h > 6 and OWN.random() < 0.6:            # a balcony with its rail
+        b, y, half = OWN.choice([-1, 1]), 3.1 * OWN.integers(1, max(2, int(h / 3.1))), l * OWN.uniform(0.35, 0.8)
+        box("wall", at(0, y, b * (w + 0.9)), axis, up, round_, (half, 0.12, 0.85))
+        box("steel", at(0, y + 1.15, b * (w + 1.7)), axis, up, round_, (half, 0.04, 0.04)), box("steel", at(0, y + 0.65, b * (w + 1.7)), axis, up, round_, (half, 0.03, 0.03))
+        for x in np.arange(-half, half + 0.1, half / 3):
+            box("steel", at(x, y + 0.6, b * (w + 1.7)), axis, up, round_, (0.04, 0.6, 0.04))
+    if first:
+        b = OWN.choice([-1, 1])
+        box("wall", at(0, 0.35, 0), axis, up, round_, (l + 0.55, 0.4, w + 0.55), 0.1)
+        box("deck", at(0, 3.0, b * (w + 1.2)), axis, up, round_, (2.0, 0.14, 1.2)), box("glow warm", at(0, 2.83, b * (w + 1.2)), axis, up, round_, (1.6, 0.05, 0.12)), box("deck", at(0, 1.6, b * (w + 0.12)), axis, up, round_, (1.3, 1.3, 0.12))
+        if OWN.random() < 0.3:                  # a blade of light: a bar, a shop, a line that has its office here
+            box(OWN.choice(["glow blue", "glow sodium", "glow warm", "line"]), at(OWN.choice([-1, 1]) * (l + 0.9), h * 0.62, b * w * 0.6), axis, up, round_, (0.75, h * 0.26, 0.13))
+
+
+def roof(p, up, round_, axis, w, l):
+    """A wall round its edge, a hut for the lift, ducts, fans, a tank."""
+    at = lambda x, y, z: p + axis * x + up * y + round_ * z
+    for q in (-1, 1):
+        box("wall", at(0, 0.5, q * (w - 0.1)), axis, up, round_, (l, 0.55, 0.12)), box("wall", at(q * (l - 0.1), 0.5, 0), axis, up, round_, (0.12, 0.55, w))
+    x, z = OWN.uniform(-0.4, 0.4) * l, OWN.uniform(-0.4, 0.4) * w
+    box("wall", at(x, 1.3, z), axis, up, round_, (min(1.5, 0.4 * l), 1.3, min(1.3, 0.4 * w)), 0.08)
+    for _ in range(OWN.integers(1, 4)):
+        q = at(OWN.uniform(-0.75, 0.75) * l, 0, OWN.uniform(-0.75, 0.75) * w)
+        box("steel", q + up * 0.55, axis, up, round_, (0.7, 0.5, 0.7), 0.06), tube("deck", q + up * 1.05, q + up * 1.2, 0.52, n=12)
+    a = at(-0.7 * l, 0.5, OWN.uniform(-0.6, 0.6) * w)
+    tube("steel", a, a + axis * 1.4 * l, 0.24, n=8)
+
+
 def house(p, up, round_, axis, w, l, h):
     """One storey on the other, narrower above, windows all round, something on the roof."""
     done = 0.0
@@ -68,9 +128,14 @@ def house(p, up, round_, axis, w, l, h):
         part = min(h - done, rng.uniform(5, 10))
         box("wall lit" if rng.random() < 0.85 else "wall", p + up * (done + part / 2), axis, up, round_, (l, part / 2, w), 0.35)
         box("steel", p + up * (done + part), axis, up, round_, (l + 0.35, 0.22, w + 0.35))
+        with own_dice():
+            dress(p + up * done, up, round_, axis, w, l, part, done == 0)
+        last = (w, l)
         done += part
         w, l = w * rng.uniform(0.72, 1.0), l * rng.uniform(0.72, 1.0)
     small_things(p + up * done, up, round_, axis, 0.6 * w, 0.6 * l, 3, (0.8, 3.5))
+    with own_dice():
+        roof(p + up * (done + 0.2), up, round_, axis, *last)
     if rng.random() < 0.3:
         beam(p + up * done, p + up * (done + rng.uniform(4, 9)), 0.12), box("glow red", p + up * (done + 4), axis, round_, up, (0.25, 0.25, 0.25))
 
@@ -91,8 +156,12 @@ def pad(degrees, z, number, wide=25.0, long=35.0, light="glow blue"):
     for k in range(20):
         a, b = 2 * math.pi * k / 20, 2 * math.pi * (k + 0.6) / 20
         beam(top + 11 * (math.cos(a) * round_ + math.sin(a) * axis) + 0.1 * up, top + 11 * (math.cos(b) * round_ + math.sin(b) * axis) + 0.1 * up, 0.16, light)
-    text_on(number, top + axis * 24 + 0.02 * up, round_ * -1 if np.dot(np.cross(round_, -axis), up) < 0 else round_, -axis, up, 1.5, "paint")
+    text_on(number, top + axis * 24 + 0.02 * up, round_ * -1 if np.dot(np.cross(round_, -axis), up) < 0 else round_, -axis, up, 1.5, "hull", flat=True)
     text_on(number, top + axis * (long + 1) + round_ * (wide - 9) + up * 13, np.cross(up, axis), up, axis, 1.15, "glow sodium")
+    with own_dice():
+        for q in (-1, 1):                           # the board has a frame, and a second post
+            board = top + axis * (long + 0.4) + round_ * (wide - 9) + up * 13
+            box("steel", board + up * q * 5.5, round_, up, axis, (8.6, 0.22, 0.5)), box("steel", board + round_ * q * 8.4, round_, up, axis, (0.22, 5.6, 0.5)), beam(board + round_ * q * 5 - up * 13, board + round_ * q * 5 - up * 5.4, 0.28)
     box("deck", top + axis * (long + 0.4) + round_ * (wide - 9) + up * 13, round_, up, axis, (8.2, 5.4, 0.2)), beam(top + axis * (long + 0.4) + round_ * (wide - 9), top + axis * (long + 0.4) + round_ * (wide - 9) + up * 8, 0.35)
     text_on(number, top + axis * (long - 0.2) + round_ * (wide - 9) + up * 13, -np.cross(up, axis), up, -axis, 1.15, "glow sodium")
     # Against the fire of those who leave, behind it: three leaning plates.
