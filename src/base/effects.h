@@ -32,6 +32,8 @@ enum class Look : uint8_t {
     Glare,      // what a lens makes of something very bright at `place`: a soft halo, six fine rays and a long line across. Nothing cuts it in two: it fades as a whole when the bright thing, `other.x` metres in radius,
                 // goes behind something. size: as a share of the picture's height, however far away it is
     Ghost,      // the same light once more, thrown back between the glasses of the lens: a pale disc on the line through the middle of the picture. other.y: where on it, 1 is the bright thing, -1 opposite to it
+    Rift,       // where something enormous comes out of nowhere: a storm of dark gas that turns about an axis, lit from its middle, with lightning in it, looked through step by step. other: the axis, of length 1 + its age
+                // in seconds; light: of the middle; hides: whole hundredths how dense it is, and as the rest, 0 to 0.99, how wide its middle has opened (rift_hides)
 };
 struct EffectNow {
     Look look = Look::Dot;
@@ -50,6 +52,7 @@ struct EffectBirth {
     float tail = 0;                     // Streak: so many seconds of its way. Fire: how hot it begins, 1 as a rule
     glm::vec3 along = {};               // Streak: the part of its speed that whatever it came from had as well. Its tail shows only the rest, as somebody sees it who flies along
 };
+constexpr float rift_hides(float dense, float open) { return static_cast<float>(static_cast<int>(dense * 100 + 0.5f)) + (open < 0 ? 0.0f : open > 0.99f ? 0.99f : open); }
 constexpr uint32_t kMostEffects = 4096;         // of each of the two kinds
 
 // A piece of a shield where something hits it: a net of corners that lies on whatever surface the game says, so it bends along with a ship. Nothing of it is seen beyond `radius`.

@@ -18,11 +18,12 @@ float arrival_brakes(float length);
 ArrivalLook arrival_look(float since, float length);
 
 // The black giant: space is torn, for seconds, and then it pushes out of the tear, bow first.
-constexpr float kTears = 3.6f, kPushes = 3.0f, kCloses = 1.6f;          // seconds
+constexpr float kTears = 3.6f, kPushes = 3.0f, kDrifts = 7.0f;          // seconds: the storm winds itself up, the ship comes, and what is left of it drifts apart
 struct TearLook {
-    float omen = 0;                 // 0 to 1: how far the crack is
+    float omen = 0;                 // 0 to 1: how far the storm has wound itself up
     float out = 0;                  // the share of its length that has come out; 0: nothing yet
-    float open = 0;                 // how wide the tear is
+    float open = 0;                 // how wide its middle has opened
+    float wide = 0, dense = 0, light = 0;       // metres, its radius; how much gas there is, and how bright its middle is, each 0 to 1
     bool over = false;
 };
 TearLook tear_look(float since);

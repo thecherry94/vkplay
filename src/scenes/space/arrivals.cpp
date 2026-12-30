@@ -27,12 +27,16 @@ ArrivalLook arrival_look(float since, float length)
 TearLook tear_look(float since)
 {
     TearLook t;
-    t.over = since < 0 || since > kTears + kPushes + kCloses;
+    t.over = since < 0 || since > kTears + kPushes + kDrifts;
     if (t.over) return t.out = since < 0 ? 0.0f : 1.0f, t;
     const float x = std::clamp((since - kTears) / kPushes, 0.0f, 1.0f);
     t.omen = std::min(1.0f, since / kTears);
     t.out = since < kTears ? 0.0f : std::max(0.012f, 1 - (1 - x) * (1 - x) * (1 - x));
-    t.open = since < kTears ? 0.0f : std::min(1.0f, 7 * x + 0.1f) * (1 - glm::smoothstep(kTears + kPushes, kTears + kPushes + kCloses, since));
+    const float late = std::max(since - kTears - kPushes, 0.0f) / kDrifts, grown = glm::smoothstep(0.0f, 1.0f, t.omen);
+    t.open = since < kTears ? 0.0f : glm::smoothstep(0.0f, 0.22f, x);
+    t.wide = 70 + 290 * grown + 130 * glm::smoothstep(0.0f, 0.35f, x) + 260 * late;
+    t.dense = glm::smoothstep(0.0f, 0.25f, t.omen) * (1 - glm::smoothstep(0.0f, 1.0f, late));
+    t.light = since < kTears ? 0.06f + 0.94f * t.omen * t.omen * t.omen : 1 - glm::smoothstep(0.55f, 1.35f, x + 1.6f * late);
     return t;
 }
 

@@ -204,7 +204,7 @@ void effects_draw(Gpu& gpu, Effects& e, VkCommandBuffer cmd, uint32_t slot, GpuT
     std::vector<StoredEffect> stored;
     stored.reserve(seen.size());
     for (const EffectNow& n : seen) {
-        const bool direction = n.look == Look::Glare || n.look == Look::Ghost || n.look == Look::Fire;
+        const bool direction = n.look == Look::Glare || n.look == Look::Ghost || n.look == Look::Fire || n.look == Look::Rift;
         LineSeen at = {n.place - eye, direction ? n.other : n.other - eye};
         const auto store = [&](glm::vec3 from, glm::vec3 to) { stored.push_back({glm::vec4(from, n.size), glm::vec4(to, static_cast<float>(n.look)), glm::vec4(n.light, n.hides)}); };
         std::optional<glm::vec3> knee;

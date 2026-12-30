@@ -122,7 +122,7 @@ void arrivals()
         if (length < 60) expect(ends <= kFallsOutFor + 1e-3f, "nobody shoots at a streak");
     }
     float out = 0, most = 0;
-    for (float t = 0; t < kTears + kPushes + kCloses; t += 1.0f / 120) {
+    for (float t = 0; t < kTears + kPushes + kDrifts; t += 1.0f / 120) {
         const float now = tear_look(t).out;
         expect(now >= out, "it only comes out"), most = std::max(most, now - out), out = now;
     }

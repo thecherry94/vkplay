@@ -33,7 +33,7 @@ struct EffectsFrame {
 [[vk::binding(0, 0)]] Texture2D<float> depth;
 [[vk::binding(1, 0)]] ConstantBuffer<EffectsFrame, ScalarDataLayout> frame;
 
-static const uint DOT = 0, STREAK = 1, BEAM = 2, FLASH = 3, SMOKE = 4, DISC = 5, FLAME = 6, FIRE = 7, GLARE = 8, GHOST = 9;    // Look
+static const uint DOT = 0, STREAK = 1, BEAM = 2, FLASH = 3, SMOKE = 4, DISC = 5, FLAME = 6, FIRE = 7, GLARE = 8, GHOST = 9, RIFT = 10;    // Look
 
 struct Corner {
     float4 position : SV_Position;
@@ -70,6 +70,15 @@ float open_to(float2 pixel, float ahead, float soft, float more)
     return lerp(lerp(open.x, open.y, part.x), lerp(open.z, open.w, part.x), part.y);
 }
 // book-end: soft-edges
+// The same four answers for something that is looked through step by step: how far one sees in each of them, and how much each counts.
+void open_ways(float2 pixel, out float4 until, out float4 counts)
+{
+    const float2 size = float2(frame.drawn.size.xy), at = clamp(pixel / float2(frame.view.size.xy) * size - 0.5, 0, size - 1), low = floor(at), part = at - low;
+    const int2 a = int2(low), b = min(a + 1, int2(size) - 1);
+    const float4 d = float4(depth.Load(int3(a, 0)), depth.Load(int3(b.x, a.y, 0)), depth.Load(int3(a.x, b.y, 0)), depth.Load(int3(b, 0)));
+    until = select(d > 0, frame.drawn.camera.w / max(d, 1e-12), float4(1e30));
+    counts = float4((1 - part.x) * (1 - part.y), part.x * (1 - part.y), (1 - part.x) * part.y, part.x * part.y);
+}
 
 // book-begin: glare-seen
 // How much of a round light one sees: sixteen looks at the depth, spread over its disc. Outside of the picture nobody knows; there it is as good as gone when it is far out.
@@ -135,9 +144,17 @@ Corner vs_effects(uint vertex : SV_VertexID, uint number : SV_InstanceID)
     c.position = mul(frame.to_screen, float4(place, 1));
     if (c.ahead < 0.15) c.position = float4(2, 2, 0, 1);        // not into the eye
     c.light = e.light * light;
-    if (look == FIRE) stretched = wide;
+    if (look == FIRE || look == RIFT) stretched = wide;
     c.more = float4(float(look), look == SMOKE ? 0.6 * wide : look == FLASH ? 0.3 * wide : 0.4, stretched, 0);
     return c;
+}
+
+float chance(uint a, uint b)
+{
+    uint h = a * 0x9E3779B1u ^ b * 0x85EBCA77u;
+    h = (h ^ (h >> 15)) * 0xC2B2AE3Du;
+    h = (h ^ (h >> 13)) * 0x27D4EB2Fu;
+    return float((h ^ (h >> 16)) >> 8) / 16777216.0;
 }
 
 // book-begin: fire
@@ -212,6 +229,76 @@ float4 burning(Corner c, float until)
 }
 // book-end: fire
 
+// book-begin: rift
+float layers(float3 p, int fine)
+{
+    float sum = 0, weight = 0.53;
+    float3 r = mul(LEANS, p);
+    for (int i = 0; i < fine; ++i) {
+        sum += weight * noise(r);
+        weight *= 0.5;
+        r = mul(LEANS, r) * 2.13 + float3(5.3, 1.9, 8.1);
+    }
+    return sum;
+}
+// Where a place in the storm was before it was wound up: the middle turns fastest.
+float3 unwound(float3 p, float3 axis, float t, float along)
+{
+    const float3 q = p - along * axis;
+    const float out = length(q), a = 1.5 / (out + 0.22) - 0.85 * t / (0.5 + 2.2 * out), s = sin(a), c = cos(a);
+    return (q * c + cross(axis, q) * s) * 4.0 - q / max(out, 1e-3) * 0.25 * t + axis * along * 2.8;
+}
+float storm_gas(float3 p, float3 axis, float t, float open, int fine)
+{
+    const float along = dot(p, axis), out = length(p - along * axis), hole = 0.36 * open;
+    const float lump = saturate((layers(unwound(p, axis, t, along), fine) - 0.30) * 2.5);      // sums of noise are all of middle height: this pulls them apart into wisps and gaps
+    const float thick = (0.11 + 0.30 * saturate(1 - out) + 0.08 * open) * (along > 0 ? 1.7 : 1);        // what comes out drags it along
+    const float disc = exp(-along * along / (thick * thick)) * (open > 0 ? smoothstep(0.55 * hole, 1.25 * hole, out + 0.10 * (lump - 0.4)) : 1);
+    return saturate(2.3 * (lump * disc - 0.10 - 0.62 * smoothstep(0.35, 1.0, out)));
+}
+// rgb: its light, a: how much of what is behind it it hides.
+float4 storm(Corner c)
+{
+    const float r2 = dot(c.at, c.at);
+    if (r2 >= 1) return 0;
+    float4 ways, counts;
+    open_ways(c.position.xy, ways, counts);
+    ways = (ways - c.ahead) / max(c.more.z, 1e-3);
+    const float deep = sqrt(1 - r2), to = min(deep, max(max(ways.x, ways.y), max(ways.z, ways.w)));
+    if (to <= -deep) return 0;
+    const float t = length(c.towards) - 1, dense = floor(c.light.a) / 100, open = frac(c.light.a) / 0.99;
+    const float3 axis = normalize(c.towards), right = normalize(frame.view.right.xyz), up = -normalize(frame.view.down.xyz), ahead = frame.view.ahead.xyz;
+    const uint steps = 34;
+    const float step = (to + deep) / float(steps), start = frac(52.9829189 * frac(dot(floor(c.position.xy), float2(0.06711056, 0.00583715))) + 0.61803399 * floor(t * 120));      // another place in each picture: an eye takes the mean
+    const uint beat = uint(t * 13);
+    const float strikes = chance(beat, 77) > 0.45 ? 0.35 + chance(beat, 5) : 0;
+    float3 light = 0;
+    float through = 1;
+    for (uint i = 0; i < steps && through > 0.02; ++i) {
+        const float z = -deep + (float(i) + start) * step, open_here = dot(counts, select(ways > z, float4(1), float4(0)));       // edges of what stands in it stay smooth
+        const float3 p = right * c.at.x + up * c.at.y + ahead * z;
+        const float along = dot(p, axis), out2 = dot(p, p) - along * along;
+        // The light that stands in its middle, where one looks through to wherever it comes from.
+        const float wide = 0.006 + 0.075 * open * open;
+        light += open_here * through * step * c.light.rgb * 5 * exp(-out2 / wide - along * along / 0.010);
+        const float gas = dense * storm_gas(p, axis, t, open, 4);
+        if (gas <= 0) continue;
+        const float stops = open_here * (1 - exp(-gas * step * 11));
+        // Lit from the middle, through whatever lies between; and by lightning that runs along the seams of the gas.
+        const float shade = exp(-3.4 * dense * (storm_gas(0.72 * p, axis, t, open, 3) + storm_gas(0.45 * p, axis, t, open, 2))), near = 1 / (1 + 34 * dot(p, p));
+        // One seam is a sheet, and where two of them cross there is a line: a bolt with branches.
+        const float3 q = unwound(p, axis, t, along) * 1.1 + float3(beat * 3.7, 0, beat * 1.3);
+        const float seams = (1 - abs(2 * noise(q) - 1)) * (1 - abs(2 * noise(q * 1.31 + 17.7) - 1));
+        const float bolt = strikes * (9 * pow(seams, 24) + 0.25 * pow(seams, 5));
+        const float3 cold = lerp(float3(0.30, 0.55, 1.0), float3(1), saturate(1.6 * near * shade));         // the farther it has come through gas, the bluer
+        light += through * stops * (c.light.rgb * cold * (1.25 * near * shade + bolt * (0.12 + near)) + 0.016 * frame.sun.rgb / 3.14159 * float3(0.8, 0.9, 1.1));
+        through *= 1 - stops;
+    }
+    const float edge = smoothstep(1.0, 0.82, sqrt(r2));
+    return float4(light, 1 - through) * edge;
+}
+// book-end: rift
+
 [shader("fragment")]
 float4 fs_effects(Corner c) : SV_Target
 {
@@ -227,6 +314,7 @@ float4 fs_effects(Corner c) : SV_Target
         return float4(light * (halo + rays) + light * across * float3(0.45, 0.7, 1.35), 0);
     }
     if (look == FIRE) return burning(c, (open_until(c.position.xy) - c.ahead) / max(c.more.z, 1e-3));
+    if (look == RIFT) return storm(c);
     if (look == GHOST) {
         const float r = sqrt(r2);
         return float4(light * (0.35 * smoothstep(1, 0.96, r) + 0.65 * smoothstep(0.80, 0.97, r) * smoothstep(1, 0.97, r)), 0);
@@ -259,14 +347,6 @@ float4 fs_effects(Corner c) : SV_Target
     // Whatever stands before it hides it, and where it goes into something it fades out.
     const float open = open_to(c.position.xy, c.ahead, c.more.y, look == SMOKE || look == FLASH ? 0.5 : 1);
     return look == SMOKE ? float4(light * shown, hides) * open : float4(light * shown * open, 0);
-}
-
-float chance(uint a, uint b)
-{
-    uint h = a * 0x9E3779B1u ^ b * 0x85EBCA77u;
-    h = (h ^ (h >> 15)) * 0xC2B2AE3Du;
-    h = (h ^ (h >> 13)) * 0x27D4EB2Fu;
-    return float((h ^ (h >> 16)) >> 8) / 16777216.0;
 }
 
 // ---- Where a shield is hit ------------------------------------------------------------------

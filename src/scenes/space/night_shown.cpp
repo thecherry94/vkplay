@@ -126,10 +126,11 @@ void FightShown::night_show(Stage& stage, Sounds& sounds, const FightView& v, st
                 for (const float beside : {-9.0f, 9.0f}) {
                     const vec3 nozzle = to(at_ + vec3(0, 0, beside)), way_out = glm::normalize(vec3(at[1] * glm::vec4(out, 0)));
                     const float flickers = 0.9f + 0.1f * std::sin(43 * clock + beside + z);
-                    effect_show(fx, {.look = Look::Flame, .place = nozzle, .other = nozzle + way_out * (30 + 130 * work * flickers), .light = (0.8f + 3.2f * work) * kItsLight, .size = 4.5f + 4 * work});
-                    effect_show(fx, {.look = Look::Flash, .place = nozzle, .light = 2.6f * work * kItsLight, .size = 7 + 9 * work});
+                    // Cold gas, not fire: a short cone that widens at once and is gone (Philipp: "The thruster effects are too strong [...] They shoot out like pillars").
+                    effect_show(fx, {.look = Look::Flame, .place = nozzle, .other = nozzle + way_out * (8 + 24 * work * flickers), .light = (0.12f + 0.55f * work) * kItsLight, .size = 2.0f + 2.2f * work});
+                    if (chance_share(chance_) < static_cast<double>(v.dt) * 26 * static_cast<double>(work)) effect_add(fx, {.look = Look::Smoke, .place = nozzle + 5.0f * way_out, .speed = vec3(giants[1]->speed) + (52.0f + 40.0f * work) * way_out + 9.0f * any_way(), .light = {0.30f, 0.34f, 0.40f}, .size = 3.0f, .grows = 30, .life = 0.9f, .hides = 0.11f * work});
                 }
-                wanted.push_back({.place = to(at_ + 22.0f * out), .radius = 4, .light = work * kItsLight * 26000.0f});
+                wanted.push_back({.place = to(at_ + 22.0f * out), .radius = 4, .light = work * kItsLight * 4000.0f});
             }
         const bool can = b.state != GreatBeam::State::Broken;
         const float t = static_cast<float>(b.since), loads = b.state == GreatBeam::State::Warns ? 0.45f * t / g.warns : b.state == GreatBeam::State::Glows ? 0.45f + 0.55f * t / g.glows : b.state == GreatBeam::State::Burns ? 1.0f : 0.0f;

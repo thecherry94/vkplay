@@ -68,66 +68,33 @@ void FightShown::arrivals_show(Stage& stage, Sounds& sounds, const FightView& v,
     std::erase_if(arrivals_, [&](const auto& a) { return !world_find(v.now, a.first) || arrival_look(a.second.since, a.second.length).over; });
 }
 
-// Where the giant comes: a crack that runs up and down before one's eyes, longer and brighter, and then a mouth with a burning edge out of which it pushes its bow.
+// Where the giant comes: a storm of dark gas that winds itself up about a light, for seconds. Then it breaks open, the bow pushes through, and what is left of it drifts apart. The first one was a ring of drawn lines, and Philipp
+// called it by its name: "that portal thingy at the beginning when the ship jumps in is kinda crappy and looks cheap" (2026-12-30).
 void FightShown::tear_shows(Stage& stage, Sounds& sounds, const FightView& v, const glm::mat4& it, float stern, float since, std::vector<FreeLamp>& wanted)
 {
     const TearLook t = tear_look(since);
     const float was = std::exchange(tear_was_, since);
     if (t.over) return;
     Effects& fx = stage.effects();
-    const vec3 middle = vec3(it * glm::vec4(0, 0, stern, 1)), up = glm::normalize(vec3(it[1])), right = glm::normalize(vec3(it[0])), ahead = -glm::normalize(vec3(it[2]));
-    const auto rough = [&](float x, int turn) {                 // -1 to 1, another one fifteen times a second
-        const float n = std::sin(127.1f * x + 311.7f * static_cast<float>(turn + static_cast<int>(since * 15))) * 43758.55f;
-        return 2 * (n - std::floor(n)) - 1;
-    };
-    const float wild = 0.75f + 0.25f * rough(0.3f, 7), strong = since < kTears ? t.omen * t.omen : std::max(t.open, 0.0f);
-    if (since < kTears) {
-        // The crack, and what leaps out of it to the sides.
-        const float half = 30 + 230 * t.omen * t.omen;
-        vec3 last = middle - half * up;
-        for (int i = 1; i <= 12; ++i) {
-            const float y = -1 + 2 * static_cast<float>(i) / 12, bends = (1 - y * y) * 26 * (0.4f + t.omen);
-            const vec3 next = middle + half * y * up + bends * rough(y, 1) * right + 0.5f * bends * rough(y, 2) * ahead;
-            effect_show(fx, {.look = Look::Beam, .place = last, .other = next, .light = (1 + 9 * strong) * wild * kWhite, .size = 0.8f + 3.2f * strong});
-            if (rough(y, 3) > 0.35f) effect_show(fx, {.look = Look::Beam, .place = next, .other = next + (40 + 130 * t.omen) * (rough(y, 4) * right + 0.6f * rough(y, 5) * up), .light = (0.6f + 4 * strong) * kCold, .size = 0.5f + strong});
-            last = next;
-        }
-        // Dust from all around falls into it.
-        if (chance_share(chance_) < 60 * static_cast<double>(v.dt) * static_cast<double>(t.omen)) {
-            const vec3 from = 520.0f * glm::normalize(any_way() + vec3(0, 0.001f, 0));
-            effect_add(fx, {.look = Look::Streak, .place = middle + from, .speed = -1.15f * from, .light = 2.4f * kCold, .size = 0.8f, .life = 0.8f, .tail = 0.16f});
-        }
-    } else if (t.open > 0) {
-        // Its mouth: a ragged ring that burns, as wide as the ship, and light that stands in it.
-        const vec3 wide = 150.0f * t.open * right, high = 118.0f * t.open * up;
-        const auto edge = [&](int i) { const float a = 6.2831853f * static_cast<float>(i % 36) / 36; return middle + (1 + 0.10f * rough(static_cast<float>(i % 36), 1)) * (std::cos(a) * wide + std::sin(a) * high) + 9.0f * rough(static_cast<float>(i % 36), 2) * ahead; };
-        for (int i = 0; i < 36; ++i) {
-            const vec3 a = edge(i), b = edge(i + 1);
-            effect_show(fx, {.look = Look::Beam, .place = a, .other = b, .light = 8.0f * wild * kWhite, .size = 2.6f});
-            effect_show(fx, {.look = Look::Beam, .place = a, .other = b, .light = 0.5f * kCold, .size = 13});
-            if (i % 3 == 0 && rough(static_cast<float>(i), 6) > 0) effect_show(fx, {.look = Look::Beam, .place = a, .other = a + 0.75f * (a - middle) * std::abs(rough(static_cast<float>(i), 7)) + 40.0f * rough(static_cast<float>(i), 8) * ahead, .light = 3.0f * kCold, .size = 1.2f});
-        }
-        effect_show(fx, {.look = Look::Dot, .place = middle - 20.0f * ahead, .light = 0.22f * t.open * kCold, .size = 210});
-        for (int i = 0; i < 4; ++i) wanted.push_back({.place = middle + 30.0f * ahead + (i < 2 ? (i ? 1.0f : -1.0f) * wide : (i > 2 ? 1.0f : -1.0f) * high), .radius = 8, .light = 150000.0f * t.open * wild * kWhite});
-    }
-    effect_show(fx, {.look = Look::Glare, .place = middle, .other = {12, 0, 0}, .light = (since < kTears ? 0.2f + 1.5f * strong : 1.7f * std::exp(-3.5f * (since - kTears))) * wild * kWhite, .size = 0.08f + 0.20f * strong});       // once it is open one is to see what comes
-    if (since < kTears) effect_show(fx, {.look = Look::Flash, .place = middle, .light = 3.0f * strong * wild * kCold, .size = 20 + 45 * strong});
-    wanted.push_back({.place = middle + 40.0f * ahead, .radius = 10, .light = strong * wild * 520000.0f * kCold});
-    shakes = std::max(shakes, since < kTears ? 0.05f + 0.22f * t.omen * t.omen : 0.55f * t.open);
+    const vec3 middle = vec3(it * glm::vec4(0, 0, stern - 25, 1)), up = glm::normalize(vec3(it[1])), right = glm::normalize(vec3(it[0])), ahead = -glm::normalize(vec3(it[2]));
+    const float beat = std::floor(since * 13), flash = 0.72f + 0.28f * std::sin(127.1f * beat + 3 * since);
+    const float strong = t.light * flash;
+    effect_show(fx, {.look = Look::Rift, .place = middle, .other = (1 + since) * ahead, .light = 5.0f * strong * kWhite, .size = t.wide, .hides = rift_hides(t.dense, t.open)});
+    if (since < kTears + 0.8f) effect_show(fx, {.look = Look::Glare, .place = middle, .other = {10, 0, 0}, .light = 0.9f * strong * kWhite, .size = 0.05f + 0.10f * t.omen});
+    // It lights whatever is around: her side, his wings, and in the end the hull that comes out of it.
+    wanted.push_back({.place = middle + 0.25f * t.wide * ahead, .radius = 10, .light = strong * 420000.0f * kCold});
+    if (t.open > 0) for (const float s : {-1.0f, 1.0f}) wanted.push_back({.place = middle + 60.0f * ahead + s * 125.0f * right + 30.0f * up, .radius = 8, .light = strong * 90000.0f * kWhite});
+    shakes = std::max(shakes, since < kTears ? 0.04f + 0.20f * t.omen * t.omen : 0.50f * t.light);
     if (was < 0.05f || was > since) sound_play(sounds, "great_loads", {.own = true}, 0.6f, 0.62f);
     if (was < kTears && since >= kTears) {
         // It breaks open: a wave runs out from it that one feels three kilometres away.
         sound_play(sounds, "arrival", {.own = true}, 1.0f, 0.42f), sound_play(sounds, "explosion", {.own = true}, 0.8f, 0.45f);
         shakes = 1.0f;
-        effect_add(fx, {.look = Look::Flash, .place = middle, .light = {40, 58, 90}, .size = 120, .grows = 900, .life = 0.55f});
+        effect_add(fx, {.look = Look::Flash, .place = middle, .light = {30, 42, 62}, .size = 90, .grows = 500, .life = 0.45f});
         bursts_.push_back({dvec3(middle) + v.origin, vec3(0.6f, 0.8f, 1.2f) * 2200000.0f, 0.9f, 0.9f, 10});
-        for (int i = 0; i < 72; ++i) {
-            const float a = 6.2831853f * (static_cast<float>(i) + 0.4f * any_way().x) / 72;
-            const vec3 out = std::cos(a) * right + std::sin(a) * up;
-            effect_add(fx, {.look = Look::Smoke, .place = middle + 110.0f * out, .speed = 640.0f * out + 40.0f * any_way(), .light = {0.30f, 0.40f, 0.56f}, .size = 26, .grows = 150, .life = 2.4f, .hides = 0.28f});
-            effect_add(fx, {.look = Look::Streak, .place = middle + 90.0f * out, .speed = 1500.0f * out + 300.0f * ahead + 160.0f * any_way(), .light = {7, 12, 20}, .size = 1.6f, .life = 1.3f, .tail = 0.12f});
+        for (int i = 0; i < 34; ++i) {
+            const vec3 any = glm::normalize(any_way() + vec3(0, 0.001f, 0)), out = glm::normalize(any - 0.55f * glm::dot(any, ahead) * ahead);
+            effect_add(fx, {.look = Look::Smoke, .place = middle + 160.0f * out, .speed = (240.0f + 260.0f * std::abs(any.x)) * out, .light = {0.16f, 0.21f, 0.29f}, .size = 60, .grows = 170, .life = 3.4f, .hides = 0.16f});
         }
     }
-    if (was < kTears + kPushes + kCloses - 0.12f && since >= kTears + kPushes + kCloses - 0.12f)
-        effect_add(fx, {.look = Look::Flash, .place = middle, .light = {18, 28, 46}, .size = 40, .grows = 120, .life = 0.3f}), sound_play(sounds, "torn", {.own = true}, 0.45f, 0.6f);
 }
