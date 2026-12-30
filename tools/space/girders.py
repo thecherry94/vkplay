@@ -283,7 +283,7 @@ def text_on(text, middle, right, up, out, cell, material, flat=False, sides="ste
     """A word that stands on something: its face shines or is painted, its sides are metal. flat: only paint."""
     global put
     lay, put = put, lambda *_: None                     # the old blocks, for their dice: whatever comes later stands where it stood
-    for x0, x1, row in letters(text):
+    for x0, x1, row in letters(text) if set(text) <= set(FONT) else ():
         box(material, middle + right * (x0 + x1) / 2 * cell + up * row * cell, right, up, out, ((x1 - x0) / 2 * cell, cell / 2, 0.35))
     put = lay
     front, back = (0.03, 0) if flat else (0.35, -0.35)
