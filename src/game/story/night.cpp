@@ -18,6 +18,7 @@ constexpr dvec3 kHers = {0, 0, -1};                        // the way the Meridi
 constexpr double kHerSpeed = 14;
 constexpr dvec3 kFallsOut = {-740, 290, -1350}, kStays = {-560, 215, -2050};      // the black one: where it comes to rest from, and where it is then
 constexpr dvec3 kOsprey = {-210, 20, -1010};
+constexpr float kItsParts = 0.55f;                         // how good its small guns, the mouth and the generators are for their kind: since it moves as something heavy does its guns know how fast they are, and hit
 constexpr double kStands = 6.5;                            // seconds until all of the black one is out of its tear
 // Its thrusters: how quickly it would swing to and fro about its place and its way without damping, in radians a second, the share of the damping that would let it stop without going too far, and the most they can do.
 constexpr double kSwings = 0.30, kTurnSwings = 0.42, kDamped = 0.62, kPushMost = 11, kTurnMost = 2.2, kKicksBack = 7;       // m/s^2, degrees/s^2, m/s^2
@@ -66,6 +67,7 @@ void stranger_comes(Journey& j, std::vector<Event>& events)
     n.beam = {.mouth = n.mouth};
     riders_stow(w, n.stranger);
     for (Ship& s : w.ships) if (s.id == n.stranger || s.rides == n.stranger) s.comes = 6.5f;       // until it stands before its tear
+    for (Ship& s : w.ships) if (s.rides == n.stranger) s.made = kItsParts;
     for (const Ship& s : std::vector<Ship>(w.ships)) if (s.rides == n.stranger && s.kind == ShipKind::Mounted) fight_joins(j.fight, s.id, s.mount.z < -200 ? 0.5f : 0.15f, 0);      // those on the prongs look after the mouth, the others are there for larger ones than him
     const dvec3 at = n.middle + kFallsOut;
     events.push_back({.what = Event::What::Arrival, .ship = n.stranger, .from = at, .at = at, .normal = {0, 0, 1}, .strength = 700});

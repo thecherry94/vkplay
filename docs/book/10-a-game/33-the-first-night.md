@@ -77,6 +77,8 @@ The black ship has six and a half seconds. First a crack that runs up and down, 
 
 **A test that was lucky.** A pilot of ours was to save her people in at least 60 of 100 nights, and was asked 16 times. After the new arrivals it were 9 of 16. With 64 nights each it was 36 before and 35 after them: nothing had changed but the dice.
 
+**Turrets that learnt to hit.** With its new weight the black ship also got a true speed. Before, the rules had been told a wrong one every second step, and its guns, which add the speed of their ship to that of their shots, missed by a little. Now they hit, and of 32 nights with our pilot 3 were won instead of 14. Two explanations were wrong before a list of who had hurt him showed the guns; and a worse aim did not help, so close as he is there. Its guns, its mouth and the generators are now worth 55 in 100 of their kind.
+
 **A beam that burnt black.** Its light was faded out by the time since its target broke, and went below nothing when the beam lasted longer than that: for half a second it took light away.
 
 ## Further reading

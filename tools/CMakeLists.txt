@@ -381,7 +381,7 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
     add_test(NAME fight_practice_lancer COMMAND check_fight practice=2 fights=40 skill=0.8 won=85,100)
     add_test(NAME fight_practice_gnats COMMAND check_fight practice=3 fights=40 skill=0.8 won=85,100)
     add_test(NAME fight_practice_bulwark COMMAND check_fight practice=4 fights=40 skill=0.8 won=8,60)
-    add_test(NAME fight_can_be_aimed COMMAND check_hand fights=60 at_least=42)      # 23 without any help
+    add_test(NAME fight_can_be_aimed COMMAND check_hand fights=60 at_least=37)      # 23 without any help; 38 to 43 with other seeds
     set_tests_properties(fight_can_be_aimed PROPERTIES PROCESSORS 2 TIMEOUT 300)
     set_tests_properties(fight_by_chance PROPERTIES PROCESSORS 4 TIMEOUT 600)
 else()

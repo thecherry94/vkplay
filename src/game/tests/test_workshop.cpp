@@ -151,7 +151,7 @@ void other_places()
     for (int bay = 0; bay < kBays; ++bay) {
         v.hand({.bay = bay});
         if (!v.j.workshop.inside) v.hand({.enters = true});
-        const size_t many = is_hatch(bay) ? 3 : bay == static_cast<int>(Bay::Triggers) ? 6 : bay == static_cast<int>(Bay::Practice) ? static_cast<size_t>(practice_many(v.j.purse)) : 2;
+        const size_t many = is_hatch(bay) ? 3 : bay == static_cast<int>(Bay::Triggers) ? 6 : bay == static_cast<int>(Bay::Practice) ? static_cast<size_t>(practice_many(v.j.purse)) : bay == static_cast<int>(Bay::Ships) ? kOwnShips + 1 : 2;
         for (const bool turned : {false, true}) {
             if (turned) v.hand({.turns = true});
             for (size_t row = 0; row < many; ++row) {
