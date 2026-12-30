@@ -123,6 +123,12 @@ private:
         glm::dvec3 at, speed;
         float in, size;
     };
+    struct Comes { float since = 0, length = 18; bool stands = false; glm::dvec3 way = {}, stood = {}; };       // the way it came, and where it stood then: its wake stays there
+    std::map<uint32_t, Comes> arrivals_;            // whoever falls out of fast flight just now
+    float tear_was_ = 1e9f;                         // seconds of the giant's tear, in the last picture
+    void arrives(uint32_t ship, float length);                                                                  // arrivals_shown.cpp
+    void arrivals_show(Stage& stage, Sounds& sounds, const FightView& v, std::vector<FreeLamp>& wanted);
+    void tear_shows(Stage& stage, Sounds& sounds, const FightView& v, const glm::mat4& it, float stern, float since, std::vector<FreeLamp>& wanted);
     void big_pieces_show(Stage& stage, const FightView& v, std::vector<FreeLamp>& wanted);
     void explode(Stage& stage, const glm::dvec3& at, const glm::dvec3& speed, float size, const FightView& view);
     void sparks(Stage& stage, const glm::dvec3& at, const glm::dvec3& speed, glm::vec3 light, int count, float fast, const FightView& view);

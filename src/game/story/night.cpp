@@ -16,7 +16,7 @@ namespace {
 
 constexpr dvec3 kHers = {0, 0, -1};                        // the way the Meridian goes
 constexpr double kHerSpeed = 14;
-constexpr dvec3 kFallsOut = {-1050, 330, -3000}, kStays = {-560, 215, -2050};      // the black one: where it comes to rest from, and where it is then
+constexpr dvec3 kFallsOut = {-740, 290, -1350}, kStays = {-560, 215, -2050};      // the black one: where it comes to rest from, and where it is then
 constexpr dvec3 kOsprey = {-210, 20, -1010};
 // Seconds after which a beat ends in any case.
 constexpr double kLongest[kNightBeats] = {38, 110, 20, 40, 75, 200, 200, 70, 90, 19};
@@ -40,7 +40,7 @@ void wave_comes(Journey& j, const std::vector<ShipKind>& kinds, Rank rank, const
         if (small_ones(f.world, kTheirs) + small_ones(f.world, kOurs) >= kMostSmall) return;
         const dvec3 at = from + chance_ball(f.world.chance) * 260.0, way = glm::normalize(to - at);
         Ship& s = world_add(f.world, f.tuning, kind, kTheirs, at, looks(way));
-        s.speed = way * 260.0, s.throttle = 1, s.made = kMadeBy[static_cast<size_t>(rank)];
+        s.speed = way * 260.0, s.throttle = 1, s.made = kMadeBy[static_cast<size_t>(rank)], s.comes = kFallsOutFor;
         events.push_back({.what = Event::What::Arrival, .ship = s.id, .from = at, .at = at, .normal = glm::vec3(way), .strength = 18});
         fight_joins(f, s.id, kFliesBy[static_cast<size_t>(rank)], 0);
     }
@@ -62,6 +62,7 @@ void stranger_comes(Journey& j, std::vector<Event>& events)
     n.shielders = {rides(ShipKind::Shielder, {31, 20.6, -168}), rides(ShipKind::Shielder, {-31, 20.6, -168})};
     n.beam = {.mouth = n.mouth};
     riders_stow(w, n.stranger);
+    for (Ship& s : w.ships) if (s.id == n.stranger || s.rides == n.stranger) s.comes = 6.5f;       // until it stands before its tear
     for (const Ship& s : std::vector<Ship>(w.ships)) if (s.rides == n.stranger && s.kind == ShipKind::Mounted) fight_joins(j.fight, s.id, s.mount.z < -200 ? 0.5f : 0.15f, 0);      // those on the prongs look after the mouth, the others are there for larger ones than him
     const dvec3 at = n.middle + kFallsOut;
     events.push_back({.what = Event::What::Arrival, .ship = n.stranger, .from = at, .at = at, .normal = {0, 0, 1}, .strength = 700});
@@ -73,11 +74,11 @@ void giants_move(Journey& j)
     Night& n = j.night;
     if (Ship* she = find(j, n.meridian); she && she->dying <= 0) she->place = n.middle + kHers * (kHerSpeed * n.all), she->speed = kHers * kHerSpeed, she->rest = {}, she->facing = looks(kHers), she->spin = {};
     if (Ship* it = find(j, n.stranger)) {
-        const double t = n.beat == Act::FallsOut ? n.since : 1e9, share = glm::smoothstep(0.0, 9.0, t);
+        const double t = n.beat == Act::FallsOut ? n.since : 1e9, share = glm::smoothstep(6.5, 15.5, t);       // first it falls out of fast flight, bow ahead, and that takes six seconds (scenes/space/arrivals.h)
         const dvec3 hers = kHers * (kHerSpeed * n.all), at = n.middle + hers + glm::mix(kFallsOut, kStays, share);
         const Ship* whom = find(j, n.beam.state == GreatBeam::State::Rests || n.beam.state == GreatBeam::State::Broken ? n.meridian : n.beam.whom);
         const bool still = n.beam.state == GreatBeam::State::Glows || n.beam.state == GreatBeam::State::Burns;
-        if (whom && !still && t > 5) {
+        if (whom && !still && t > 8) {
             const dquat to = looks(whom->place - at);
             const double off = 2 * std::acos(std::min(1.0, std::abs(glm::dot(it->facing, to)))), most = glm::radians(7.0) * kStep;
             it->facing = glm::normalize(off < 1e-6 ? to : glm::slerp(it->facing, to, std::min(1.0, most / off)));

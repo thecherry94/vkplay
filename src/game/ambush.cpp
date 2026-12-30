@@ -31,7 +31,7 @@ void raiders_come(Journey& j, std::vector<Event>& events)
         }
         const glm::dvec3 to = glm::normalize(from - at);
         Ship& ship = world_add(fight.world, fight.tuning, kind, kTheirs, at, glm::quatLookAt(to, std::abs(to.y) < 0.99 ? glm::dvec3(0, 1, 0) : glm::dvec3(1, 0, 0)));
-        ship.speed = to * static_cast<double>(fight.tuning.ships[static_cast<size_t>(kind)].boost), ship.throttle = 1, ship.made = kMadeBy[static_cast<size_t>(a.rank)];
+        ship.speed = to * static_cast<double>(fight.tuning.ships[static_cast<size_t>(kind)].boost), ship.throttle = 1, ship.made = kMadeBy[static_cast<size_t>(a.rank)], ship.comes = kFallsOutFor;
         if (torn) {                                         // out of the same flight, with a little of its speed left; what they had stored went into the tearing
             ship.speed = a.torn_way * chance_in(j.chance, 100, 300) + chance_ball(j.chance) * 120.0, ship.charges = 0;
             const double side = i % 2 ? 1 : -1;

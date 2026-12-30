@@ -520,7 +520,7 @@ void SpaceScene::choose_target(const Controls& controls, const Ship* me)
     // Those who fly come first, then what stands close by, and the dish from anywhere.
     for (const bool flying : {true, false})
         for (const Ship& s : fight_.world.ships)
-            if (s.side == kTheirs && flies(s.kind) == flying && (flying || s.id == target_ || glm::distance(s.place, me->place) < (s.kind == ShipKind::Turret ? 900 : s.kind == ShipKind::Mounted ? 2500 : 6000))) enemies.push_back(s.id);
+            if (s.side == kTheirs && !hidden(s) && flies(s.kind) == flying && (flying || s.id == target_ || glm::distance(s.place, me->place) < (s.kind == ShipKind::Turret ? 900 : s.kind == ShipKind::Mounted ? 2500 : 6000))) enemies.push_back(s.id);
     if (has_night(journey_.night)) {                        // of the black one only what he is to break, and that before all others
         const std::vector<uint32_t> goals = night_goals(journey_.night, fight_.world);
         std::erase_if(enemies, [&](uint32_t id) { const Ship& s = *world_find(fight_.world, id); return giant(s.kind) || s.rides != 0; });
@@ -1436,6 +1436,7 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
         const bool ours = s.side == kOurs;
         const char* const stands = s.kind == ShipKind::Turret ? "turret" : s.kind == ShipKind::Reactor ? "reactor" : s.kind == ShipKind::Dish ? "dish" : s.kind == ShipKind::Mounted ? "turret" : nullptr;
         f.enemies += s.side == kTheirs && !stands;
+        if (hidden(s)) continue;                                                // he falls out of fast flight just now
         if (s.side == kNobodys && s.id != target_) f.passers.push_back(local(s.place));
         if (s.side == kNobodys && s.id != target_) continue;                    // there are too many of them for marks
         const Ship* old = world_find(before_, s.id);

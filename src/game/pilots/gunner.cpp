@@ -1,5 +1,6 @@
 #include "game/pilots/gunner.h"
 
+#include "game/sim/ability.h"
 #include "game/sim/touch.h"
 #include "game/sim/tuning.h"
 #include "game/sim/weapons.h"
@@ -29,7 +30,7 @@ ShipInput gunner_aims(Pilot& p, const World& world, const RockGrid& rocks, const
         const glm::dvec3 out = on ? on->facing * glm::dvec3(me->out) : glm::dvec3(0);
         double least = on ? kMountedSees : kGunnerSees;
         for (const Ship& s : world.ships) {
-            if (s.side == me->side || !flies(s.kind)) continue;
+            if (s.side == me->side || !flies(s.kind) || hidden(s)) continue;
             const glm::dvec3 off = s.place - me->place;
             const double away = glm::length(off) * (s.id == orders.mark ? 0.01 : 1.0);           // whom he is told to take counts as if he were right here
             if (away >= least || glm::length(off) >= (on ? kMountedSees : kGunnerSees) || glm::length(off) < 1) continue;

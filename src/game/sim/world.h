@@ -21,6 +21,8 @@ struct Tuning;
 constexpr double kStep = 1.0 / 120;
 
 // book-begin: input
+constexpr float kFallsOutFor = 1.0f;     // seconds for a small ship: a point of light, its rush, and it stands
+
 struct ShipInput {                      // what a hand on the controls says; never what is to happen
     glm::vec3 turn = {};                // -1..1: nose up, nose left, roll left
     glm::vec3 thrust = {};              // -1..1: right, up, ahead
@@ -171,6 +173,7 @@ struct Ship {
     bool led = false;                   // a station flies it: whoever else is under way there gives way to it
     float ability = 0, ability_wait = 0, open = 0;      // seconds (ability.h): for which it still does what only its kind can, until it can do so again, and for which its shield stops nothing
     bool ability_held = false;          // the key is still down
+    float comes = 0;                    // seconds that it still needs to fall out of fast flight (scenes/space/arrivals.h): it is there, but nobody can see or choose it yet
     bool spared = false;                // a story still needs it: hurt, but never lost
     float dying = 0;                    // seconds until a large ship that has no hull left bursts; 0: it lives
     bool operator==(const Ship&) const = default;

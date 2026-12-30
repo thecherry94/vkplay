@@ -73,6 +73,7 @@ void help_comes(Journey& j, const Nest::Wave& who, std::vector<Event>& events)
     for (int i = 0; i < who.light + who.heavy; ++i) {
         const glm::dvec3 at = middle + away * 2900.0 + side * (110.0 * i - 110) + glm::dvec3(0, 40 * (i % 2), 0), to = glm::normalize(me - at);
         raider(j, i >= who.light ? ShipKind::Heavy : ShipKind::Light, at, to, 300, who.skill);
+        j.fight.world.ships.back().comes = kFallsOutFor;
         events.push_back({.what = Event::What::Arrival, .ship = j.fight.world.ships.back().id, .from = at, .at = at, .normal = glm::vec3(to), .strength = 18});
     }
 }

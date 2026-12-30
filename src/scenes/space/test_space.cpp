@@ -3,6 +3,7 @@
 #include "base/effects.h"
 #include "base/model_data.h"
 #include "game/sim/system.h"
+#include "scenes/space/arrivals.h"
 #include "scenes/space/cockpit.h"
 #include "scenes/space/fight_shown.h"
 #include "scenes/space/hud.h"
@@ -102,6 +103,32 @@ void mounts()
             expect(stowed.lasers[s].y < 0.6f && out.lasers[s].y > 1.1f, "it comes up out of the engine");
         }
     }
+}
+
+// Out of fast flight: first a light, then it comes from far behind, drawn out, and stands at its place without a jump, before the rules let anybody shoot at it.
+void arrivals()
+{
+    for (const float length : {8.0f, 18.0f, 150.0f}) {
+        const float ends = kOmen + arrival_brakes(length);
+        float back = 1e9f, longer = 1e9f, jump = 0;
+        for (float t = kOmen; t <= ends + 0.02f; t += 1.0f / 240) {
+            const ArrivalLook a = arrival_look(t, length);
+            expect(a.there && a.back <= back && a.longer <= longer && a.longer >= 1, "nearer and shorter all the time");
+            if (t > ends - 0.05f) jump = std::max(jump, back - a.back);
+            back = a.back, longer = a.longer;
+        }
+        expect(back == 0 && longer == 1 && jump < 0.05f * length, "and then it stands, without a jerk");
+        expect(!arrival_look(0.1f, length).there && arrival_look(0.3f, length).omen > 0.3f && arrival_look(ends + kWakeLasts + 0.1f, length).over, "a light first, and in the end nothing");
+        if (length < 60) expect(ends <= kFallsOutFor + 1e-3f, "nobody shoots at a streak");
+    }
+    float out = 0, most = 0;
+    for (float t = 0; t < kTears + kPushes + kCloses; t += 1.0f / 120) {
+        const float now = tear_look(t).out;
+        expect(now >= out, "it only comes out"), most = std::max(most, now - out), out = now;
+    }
+    expect(out == 1 && most < 0.03f, "all of it, bit by bit");
+    const glm::vec4 stern = tear_squeezes(0.2f, 335) * glm::vec4(3, 4, 335, 1), bow = tear_squeezes(0.2f, 335) * glm::vec4(0, 0, -365, 1);
+    expect(glm::distance(glm::vec3(stern), {3, 4, 335}) < 1e-3f && std::abs(bow.z - (335 - 140)) < 1e-2f, "its stern stays in the tear, its bow is as far out as there is ship");
 }
 
 // A Harrier has three mounts, and one of them is fixed; when the first was. Philipp, 2026-12-30: "The lasers of the mission at night ship don't pivot at all [...] the guns stay still while
@@ -812,6 +839,7 @@ int main(int argc, char** argv)
     steering();
     mounts();
     outlines();
+    arrivals();
     lasers_of_a_harrier();
     nothing_clips(VKPLAY_SOURCE_ASSETS "/models/space/fighter/fighter.gltf");
     nothing_clips(VKPLAY_SOURCE_ASSETS "/models/space/harrier.gltf", ShipKind::Harrier);

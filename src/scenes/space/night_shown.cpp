@@ -1,5 +1,6 @@
 // The first night, as it is seen (game/story/night.h): two ships of 700 metres, the beam between them, what burns, and boats that leave.
 #include "game/story/night.h"
+#include "scenes/space/arrivals.h"
 #include "scenes/space/fight_shown.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -14,6 +15,7 @@ using glm::vec3;
 namespace {
 
 constexpr vec3 kItsLight = {0.72f, 0.87f, 1.0f}, kEmber = {1.0f, 0.24f, 0.05f};       // cold white; and a dull glow while it takes its power
+constexpr float kItsStern = 335;        // metres behind its middle
 constexpr int kSpots = 9;               // on her left side, where it has cut her: they begin to burn one after the other
 constexpr vec3 kBurns[kSpots] = {{-37, 8, -60}, {-36, -6, 40}, {-35, 14, 130}, {-31, 2, -170}, {-38, -12, -10}, {-20, 34, 90}, {-34, 6, 215}, {-26, -4, -250}, {-37, 12, 70}};
 
@@ -31,22 +33,29 @@ void FightShown::night_show(Stage& stage, Sounds& sounds, const FightView& v, st
         return glm::translate(glm::mat4(1), vec3(at - v.origin)) * glm::mat4_cast(facing);
     };
     const Ship* const giants[2] = {n ? world_find(v.now, n->meridian) : nullptr, n ? world_find(v.now, n->stranger) : nullptr};
-    glm::mat4 at[2] = {glm::mat4(1), glm::mat4(1)};
+    glm::mat4 at[2] = {glm::mat4(1), glm::mat4(1)}, squeezed = glm::mat4(1);
+    float falls = 1e9f;                     // seconds since the black one has begun to come
+    bool hides = false;
     for (int i = 0; i < 2; ++i) {
         const Handle mesh = giants[i] ? body(i ? "stranger" : "meridian") : Handle{};
         if (giants[i]) at[i] = pose(*giants[i]);
-        if (!mesh) {
+        if (i == 1 && giants[1]) {                          // the black one comes out of its tear
+            falls = n->beat == Night::Beat::FallsOut ? static_cast<float>(n->since) : 1e9f;
+            tear_shows(stage, sounds, v, at[1], kItsStern, falls, wanted);
+            if (const float out = tear_look(falls).out; out < 1) squeezed = at[1] * tear_squeezes(std::max(out, 1e-3f), kItsStern) * glm::inverse(at[1]), at[1] = squeezed * at[1], hides = out <= 0;
+        }
+        if (!mesh || (i == 1 && hides)) {
             if (giants_[i]) stage.remove(kStationRun, giants_[i], true), giants_[i] = {};
         } else if (!giants_[i]) giants_[i] = stage.spawn(kStationRun, mesh, at[i], true);
         else stage.move(kStationRun, giants_[i], at[i]);
     }
     std::set<uint32_t> there;
     for (const Ship& s : v.now.ships) {
-        if (s.kind != ShipKind::GreatMouth && s.kind != ShipKind::Shielder) continue;
+        if ((s.kind != ShipKind::GreatMouth && s.kind != ShipKind::Shielder) || hides) continue;
         there.insert(s.id);
         const uint32_t run = s.kind == ShipKind::GreatMouth ? kMouthRun : kShielderRun;
         LaneThing& thing = on_giant_[s.id];
-        const glm::mat4 here = pose(s);
+        const glm::mat4 here = squeezed * pose(s);
         if (!thing.is) thing.run = run, thing.is = stage.spawn(run, stage.mesh(s.kind == ShipKind::GreatMouth ? "great_mouth" : "shielder"), here, true);
         else stage.move(run, thing.is, here);
     }
@@ -101,7 +110,7 @@ void FightShown::night_show(Stage& stage, Sounds& sounds, const FightView& v, st
     } else for (Handle& b : boats_out_) if (b) stage.remove(kBoatsRun, b, true), b = {};
 
     // book-begin: great-beam-shown
-    if (giants[1] && giants_[1]) {
+    if (giants[1] && giants_[1] && tear_look(falls).out >= 0.97f) {
         const GreatBeam& b = n->beam;
         const GreatNumbers& g = v.great;
         const auto to = [&](const vec3& p) { return vec3(at[1] * glm::vec4(p, 1)); };

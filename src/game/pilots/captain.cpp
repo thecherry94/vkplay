@@ -1,5 +1,6 @@
 #include "game/pilots/captain.h"
 
+#include "game/sim/ability.h"
 #include "game/sim/touch.h"
 #include "game/sim/tuning.h"
 
@@ -21,7 +22,7 @@ ShipInput captain_steers(Pilot& p, const World& world, const RockGrid& rocks, co
         const Ship* seen = nullptr;
         double least = kCaptainSees;
         for (const Ship& s : world.ships) {
-            if (s.side == me->side || !flies(s.kind)) continue;
+            if (s.side == me->side || !flies(s.kind) || hidden(s)) continue;
             // Another large ship counts as much closer: that is what his guns are for.
             if (const double away = glm::distance(s.place, me->place) * (capital(s.kind) ? 0.4 : 1.0); away < least) least = away, seen = &s;
         }

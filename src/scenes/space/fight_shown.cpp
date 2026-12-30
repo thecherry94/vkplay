@@ -4,6 +4,7 @@
 #include "game/ambush.h"
 #include "game/sim/lane.h"
 #include "game/life/life.h"
+#include "scenes/space/arrivals.h"
 #include "scenes/space/mine_shown.h"
 #include "scenes/space/mounts.h"
 #include "scenes/space/place_loader.h"
@@ -87,6 +88,8 @@ std::string piece_of(const std::string& ship, uint32_t which) { return "wreck_" 
 struct Pose {
     vec3 place;
     glm::quat facing;
+    float longer = 1;                                       // times, along its axis: a ship that falls out of fast flight
+    bool there = true;
 };
 template <class T>
 const T* same(const std::vector<T>& all, uint32_t id)
@@ -107,7 +110,7 @@ Pose pose_of(const FightView& v, const std::vector<T> World::* kind, const T& no
     const glm::dquat facing = old ? glm::normalize(glm::slerp(old->facing, now.facing, v.part)) : now.facing;
     return {vec3(place_of(v.before, kind, now, v.part) - v.origin), glm::quat(facing)};
 }
-glm::mat4 matrix(const Pose& p, float size = 1) { return glm::scale(glm::translate(glm::mat4(1), p.place) * glm::mat4_cast(p.facing), vec3(size)); }
+glm::mat4 matrix(const Pose& p, float size = 1) { return glm::scale(glm::translate(glm::mat4(1), p.place) * glm::mat4_cast(p.facing), size * vec3(1, 1, p.longer)); }
 
 // Things that move: those who are new come, those who are gone go, the others go on.
 template <class T, class Mesh, class World4>
@@ -463,10 +466,7 @@ void FightShown::happened(Stage& stage, Sounds& sounds, const std::vector<Event>
             if (own) shakes = std::max(shakes, 0.12f);
             sound_play(sounds, "lock", own ? SoundPlace{.own = true} : here(e.at), own ? 0.6f : 0.6f, e.strength > 0 ? 1.0f : 0.8f); break;
         case What::Arrival:
-            effect_add(fx, {.look = Look::Flash, .place = at, .light = {60, 90, 160}, .size = 30, .grows = 260, .life = 0.7f});
-            effect_add(fx, {.look = Look::Streak, .place = at, .speed = 900.0f * e.normal, .light = {20, 40, 90}, .size = 5, .life = 0.8f, .tail = 0.6f});
-            bursts_.push_back({e.at, vec3(0.4f, 0.7f, 1.3f) * 90000.0f, 0.8f, 0.8f, 8});
-            sound_play(sounds, "arrival", {.own = true}, 0.7f);
+            if (whose && !giant(whose->kind)) arrives(e.ship, v.hulls.of[static_cast<size_t>(whose->kind)] ? 2 * v.hulls.of[static_cast<size_t>(whose->kind)]->reach : e.strength);      // a giant tears its way in: tear_shows
             break;
         }
     }
@@ -673,9 +673,20 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     }
     std::map<uint32_t, Pose> poses;
     for (const Ship& s : v.now.ships) poses[s.id] = pose_of(v, &World::ships, s);
+    arrivals_show(stage, sounds, v, wanted);
+    if (v.night && v.night->on && v.night->beat == Night::Beat::FallsOut && tear_look(static_cast<float>(v.night->since)).out < 0.99f)
+        for (const Ship& s : v.now.ships) if (s.rides && s.rides == v.night->stranger) poses[s.id].there = false;       // its guns are seen when it stands
+    for (const Ship& s : v.now.ships) {                     // and whatever is mounted on it comes along
+        const auto a = arrivals_.find(s.rides ? s.rides : s.id);
+        if (a == arrivals_.end()) continue;
+        const ArrivalLook look = arrival_look(a->second.since, a->second.length);
+        Pose& p = poses[s.id];
+        p.there = look.there, p.place -= vec3(a->second.way) * (look.back + (s.rides ? 0.0f : 0.5f * (look.longer - 1) * a->second.length));
+        if (!s.rides) p.longer = look.longer;
+    }
 
     follow(stage, kShipsRun, ships_, v.now.ships, mesh_of, [&](const Ship& s) -> std::optional<glm::mat4> {
-        if (!flies(s.kind) || capital(s.kind) || is_watch(s) || s.kind == ShipKind::Harrier || (s.id == v.player && v.first_person)) return std::nullopt;
+        if (!flies(s.kind) || capital(s.kind) || is_watch(s) || s.kind == ShipKind::Harrier || !poses[s.id].there || (s.id == v.player && v.first_person)) return std::nullopt;
         Pose p = poses[s.id];
         p.facing = p.facing * lean(v, s);
         return matrix(p);
@@ -683,13 +694,13 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     // One whose engines have both gone out is another mesh, without any fire in them.
     for (const bool dead : {false, true})
         follow(stage, kHarrierRun, dead ? dead_harriers_ : harriers_, v.now.ships, [&](const Ship&) { return dead ? "harrier_dead" : "harrier"; }, [&](const Ship& s) -> std::optional<glm::mat4> {
-            if (s.kind != ShipKind::Harrier || (s.parts[0] <= 0 && s.parts[1] <= 0) != dead || (s.id == v.player && v.first_person)) return std::nullopt;
+            if (s.kind != ShipKind::Harrier || !poses[s.id].there || (s.parts[0] <= 0 && s.parts[1] <= 0) != dead || (s.id == v.player && v.first_person)) return std::nullopt;
             Pose p = poses[s.id];
             p.facing = p.facing * lean(v, s);
             return matrix(p);
         });
     for (const Ship& s : v.now.ships) {
-        if (!flies(s.kind) || capital(s.kind) || is_watch(s) || glm::distance(poses[s.id].place, eye) > static_cast<float>(kMountsWithin)) continue;
+        if (!flies(s.kind) || capital(s.kind) || is_watch(s) || !poses[s.id].there || glm::distance(poses[s.id].place, eye) > static_cast<float>(kMountsWithin)) continue;
         Pose p = poses[s.id];
         p.facing = p.facing * lean(v, s);
         mounts_show(stage, v, s.id, matrix(p), wanted);
@@ -701,14 +712,14 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     }
     if (const auto own = poses.find(v.player); v.first_person && v.cockpit && own != poses.end()) cockpit_show(stage, v, matrix(own->second), wanted);
     else cockpit_go(stage);
-    follow(stage, kWatchRun, watch_, v.now.ships, [](const Ship&) { return "cutter"; }, [&](const Ship& s) -> std::optional<glm::mat4> { return is_watch(s) ? std::optional(matrix(poses[s.id])) : std::nullopt; });
+    follow(stage, kWatchRun, watch_, v.now.ships, [](const Ship&) { return "cutter"; }, [&](const Ship& s) -> std::optional<glm::mat4> { return is_watch(s) && poses[s.id].there ? std::optional(matrix(poses[s.id])) : std::nullopt; });
     for (const auto& [run, all, kind] : {std::tuple{kTurretsRun, &turrets_, ShipKind::Turret}, {kReactorsRun, &reactors_, ShipKind::Reactor}, {kDishesRun, &dishes_, ShipKind::Dish}})
         follow(stage, run, *all, v.now.ships, mesh_of, [&](const Ship& s) -> std::optional<glm::mat4> { return s.kind == kind ? std::optional(matrix(poses[s.id])) : std::nullopt; });
-    follow(stage, kCapitalsRun, capitals_, v.now.ships, mesh_of, [&](const Ship& s) -> std::optional<glm::mat4> { return capital(s.kind) && !giant(s.kind) ? std::optional(matrix(poses[s.id])) : std::nullopt; });
+    follow(stage, kCapitalsRun, capitals_, v.now.ships, mesh_of, [&](const Ship& s) -> std::optional<glm::mat4> { return capital(s.kind) && !giant(s.kind) && poses[s.id].there ? std::optional(matrix(poses[s.id])) : std::nullopt; });
     night_show(stage, sounds, v, wanted);
     const Ship* const mine = world_find(v.now, v.player);
     const auto turret_of = [&](const Ship& s) { return mine && s.rides == v.player && mine->kind == ShipKind::Petrel ? "petrel_turret" : mesh_of(s); };
-    follow(stage, kMountedRun, on_capitals_, v.now.ships, turret_of, [&](const Ship& s) -> std::optional<glm::mat4> { return s.kind == ShipKind::Mounted ? std::optional(matrix(poses[s.id])) : std::nullopt; });
+    follow(stage, kMountedRun, on_capitals_, v.now.ships, turret_of, [&](const Ship& s) -> std::optional<glm::mat4> { return s.kind == ShipKind::Mounted && poses[s.id].there ? std::optional(matrix(poses[s.id])) : std::nullopt; });
     if (const auto me = poses.find(v.player); me != poses.end()) ambush_shows(stage, v, matrix(me->second), wanted);
     else hunters_go(stage);
     signs_show(stage, v, wanted);
@@ -730,6 +741,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     std::set<uint32_t> humming;
     for (const Ship& s : v.now.ships) {
         const Pose& p = poses[s.id];
+        if (!p.there) continue;
         if (!flies(s.kind)) {
             if (on_rails(s.kind) && s.hull > 0.4f) continue;
             if (s.hull < 0.4f && (smoke_[s.id] -= dt) <= 0) {

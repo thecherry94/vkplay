@@ -16,11 +16,12 @@ struct AbilityNumbers {
     float lasts = 0;                    // seconds
     float open = 0;                     // that the shield is open, from the beginning
     float again = 0;                    // from the beginning until the next one
+    bool operator==(const AbilityNumbers&) const = default;
 };
 const AbilityNumbers& ability_numbers(const Tuning& tuning, Ability ability);
 
 constexpr bool uses(const Ship& ship, Ability ability) { return ship.ability > 0 && ability_of(ship.kind) == ability; }
-constexpr bool hidden(const Ship& ship) { return uses(ship, Ability::Dark); }        // from everybody who is not on its side
+constexpr bool hidden(const Ship& ship) { return ship.comes > 0 || uses(ship, Ability::Dark); }        // from everybody who is not on its side
 constexpr float shield_up(const Ship& ship) { return ship.open > 0 ? 0 : ship.shield; }      // what of its shield stops anything just now
 // How much of the wait is over: 1, it can be used.
 float ability_ready(const Ship& ship, const Tuning& tuning);

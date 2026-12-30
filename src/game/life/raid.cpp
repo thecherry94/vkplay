@@ -14,7 +14,7 @@ void comes_in(Journey& j, ShipKind kind, uint8_t side, float skill, const dvec3&
 {
     const dvec3 ahead = glm::normalize(to - at);
     Ship& ship = world_add(j.fight.world, j.fight.tuning, kind, side, at, glm::quatLookAt(ahead, std::abs(ahead.y) < 0.99 ? dvec3(0, 1, 0) : dvec3(1, 0, 0)));
-    ship.speed = ahead * 120.0, ship.throttle = 1;
+    ship.speed = ahead * 120.0, ship.throttle = 1, ship.comes = kFallsOutFor;
     const uint32_t id = ship.id;
     fight_joins(j.fight, id, skill, beside);
     if (list) list->push_back(id);

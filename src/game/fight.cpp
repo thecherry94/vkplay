@@ -168,7 +168,7 @@ void wave_comes(Fight& fight, std::vector<Event>& events)
         const glm::dvec3 to = glm::normalize(from - at);
         Ship& ship = world_add(fight.world, fight.tuning, kind, kTheirs, at, looking(to));
         ship.speed = to * static_cast<double>(fight.tuning.ships[static_cast<size_t>(kind)].boost);
-        ship.throttle = 1, ship.made = fight.made;
+        ship.throttle = 1, ship.made = fight.made, ship.comes = kFallsOutFor;
         pilot_for(fight, ship, fight.tuning.pilot.enemy_skill);
         Event e;
         e.what = Event::What::Arrival, e.ship = ship.id, e.from = e.at = at, e.normal = to, e.strength = fight.tuning.ships[static_cast<size_t>(kind)].length;
@@ -182,7 +182,7 @@ const Ship* nearest_enemy(const World& world, const Ship& me, bool leads, uint32
     const Ship* nearest = nullptr;
     double least = 1e300;
     for (const Ship& other : world.ships) {
-        if (other.side == me.side || (other.side == kNobodys && (other.id != prey || me.side != kTheirs))) continue;
+        if (other.side == me.side || hidden(other) || (other.side == kNobodys && (other.id != prey || me.side != kTheirs))) continue;
         // Whoever is in front counts as closer. What cannot fly has time, and nobody goes far for it.
         const glm::dvec3 off = other.place - me.place;
         const double distance = glm::length(off), cost = distance * (1.5 - 0.5 * glm::dot(off / std::max(distance, 1.0), nose_of(me))) * (flies(other.kind) ? 1 : other.kind == ShipKind::Dish && leads ? 0.7 : 2.5);
