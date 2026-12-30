@@ -1281,12 +1281,15 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     // Where the ship is in this picture, between the last two steps, and the camera behind it.
     const dvec3 place_before = last_place_;
     me = world_find(fight_.world, fight_.player);
-    bool boosts = false;
+    bool boosts = false, tumbles = false;
     if (me) {
         const Ship* old = world_find(before_, fight_.player);
         last_place_ = old ? glm::mix(old->place, me->place, part) : me->place;
         last_facing_ = old ? glm::normalize(glm::slerp(old->facing, me->facing, part)) : me->facing;
         boosts = me->boosts;
+    } else if (const auto of_his = [&](const Wreck& w) { return w.of == fight_.player && w.leads && w.fuse > 0; }; std::ranges::any_of(fight_.world.wrecks, of_his)) {
+        const Wreck& w = *std::ranges::find_if(fight_.world.wrecks, of_his);            // he is lost: the eye stays with what is left of his ship until it bursts
+        last_place_ = w.place - w.speed * (kStep * (1 - part)), tumbles = true;
     }
     SceneView view;
     const bool carried = journey_.carried.tube >= 0;
@@ -1309,7 +1312,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     }
     if (me && std::exchange(camera_kind_, me->kind) != me->kind) camera_for(camera_, me->kind), fresh_ = true;
     if (std::exchange(fresh_, false)) chase_begin(camera_, last_place_, last_facing_, first_person_ && me), view.cut = true;
-    else if (me) chase_step(camera_, last_place_, last_facing_, boosts, first_person_, passed, &fight_.grid);
+    else if (me || tumbles) chase_step(camera_, last_place_, last_facing_, boosts, first_person_ && me, passed, &fight_.grid);
     if (look_held_ != glm::vec2(0)) look_.turned = glm::radians(glm::dvec2(look_held_));
     else look_step(look_, journey_.docking.state == Docking::State::Docked ? Controls{} : controls, first_person_, dt);
     seen_ = looked_around(camera_, look_, last_place_, first_person_, &fight_.grid);

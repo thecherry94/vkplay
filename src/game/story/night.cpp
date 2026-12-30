@@ -19,6 +19,7 @@ constexpr double kHerSpeed = 14;
 constexpr dvec3 kFallsOut = {-740, 290, -1350}, kStays = {-560, 215, -2050};      // the black one: where it comes to rest from, and where it is then
 constexpr dvec3 kOsprey = {-210, 20, -1010}, kAcross = {-1, 0, -0.22};       // she lies across its way, and shows it her side
 constexpr float kItsParts = 0.55f;                         // how good its small guns, the mouth and the generators are for their kind: since it moves as something heavy does its guns know how fast they are, and hit
+constexpr double kQuiet = 5;                              // seconds, for whoever begins with it
 constexpr double kStands = 6.5;                            // seconds until all of the black one is out of its tear
 // Its thrusters: how quickly it would swing to and fro about its place and its way without damping, in radians a second, the share of the damping that would let it stop without going too far, and the most they can do.
 constexpr double kSwings = 0.30, kTurnSwings = 0.42, kDamped = 0.62, kPushMost = 11, kTurnMost = 2.2, kKicksBack = 7;       // m/s^2, degrees/s^2, m/s^2
@@ -186,6 +187,10 @@ void night_begins(Journey& j, uint64_t seed, Act from)
         std::erase_if(f.pilots, [&](const Pilot& p) { return !world_find(f.world, p.ship); });
         if (from == Act::FallsOut) std::erase_if(f.world.ships, [&](const Ship& s) { return s.id == n.stranger || s.rides == n.stranger; }), n.stranger = 0;
         begins(j, from, none);
+        if (from == Act::FallsOut) {                       // a few quiet seconds to look around before it comes
+            n.since = -kQuiet;
+            for (Ship& s : f.world.ships) if (s.id == n.stranger || s.rides == n.stranger) s.comes += static_cast<float>(kQuiet);
+        }
     }
     giants_move(j), riders_stow(f.world, n.meridian), riders_stow(f.world, n.osprey);
 }
