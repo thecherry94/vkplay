@@ -58,7 +58,7 @@ void begins(Journey& j, std::vector<Event>& events)
     const float skill = kSkillBy[static_cast<size_t>(j.ambush.rank)];
     j.fight.purse = kPurseBy[static_cast<size_t>(j.ambush.rank)];
     const dvec3 side = glm::normalize(glm::cross(from, dvec3(0, 1, 0)));
-    const std::vector<ShipKind> gang = gang_of(j.ambush.rank, 3, j.purse.met, j.chance);
+    const std::vector<ShipKind> gang = gang_of(j.ambush.rank, 5, j.purse.met, j.chance);
     for (size_t i = 0; i < gang.size(); ++i) {
         comes_in(j, gang[i], kTheirs, skill, prey.place + from * (1200.0 + 60 * static_cast<double>(i)) + side * (70.0 * (static_cast<double>(i) - 1)), prey.place, 0, nullptr, events);
         j.fight.world.ships.back().made = kMadeBy[static_cast<size_t>(j.ambush.rank)];

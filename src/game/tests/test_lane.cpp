@@ -142,7 +142,7 @@ void fights()
         ambush_new_trip(j);
         for (Ship& s : j.fight.world.ships) s.place += glm::dvec3(3e7, 1e7, 0);
         std::vector<Event> events;
-        ambush_falls_out(j, true, events), patrol_joins(j), j.ambush.raiders = seed % 2 ? 5 : 6;
+        ambush_falls_out(j, true, events), patrol_joins(j), j.ambush.raiders = seed % 2 ? 7 : 8;
         journey_at(j, j.system.places.size() - 1, place_things(j.system, j.system.places.size() - 1, seed));
         bool over = false;
         for (int step = 0; step < 120 * 240 && !over; ++step, seconds += kStep) {

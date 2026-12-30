@@ -334,11 +334,12 @@ void lands()
             }
             std::printf("  %s, %s: %.0f s, %.0f m from every wall, at most %.0f m/s, score %.2f: %s\n", p.name.c_str(), hand ? "by hand" : "taken in", seconds, room, jump, docking_score(j.docking), j.contact.reply ? j.contact.reply->words.c_str() : "");
             worst = std::max(worst, seconds);
+            const auto full = static_cast<uint32_t>(j.fight.tuning.ships[static_cast<size_t>(ShipKind::Sparrow)].missiles);
             CHECK(j.docking.state == Docking::State::Docked && jump < (hand ? 420 : 150) && room > 3, "%s: he is in", p.name.c_str());
-            CHECK(world_find(j.fight.world, j.fight.player)->missiles == 6, "racks");
+            CHECK(world_find(j.fight.world, j.fight.player)->missiles == full, "racks");
             for (int k = 0; k < 120 * 10; ++k) (void)step();
             me = world_find(j.fight.world, j.fight.player);
-            CHECK(me->hull > 0.9f && me->missiles == 6 && glm::length(me->speed) == 0 && !desk_seen(j).rows.empty(), "mended, and the station shows what it has: hull %.2f", me->hull);
+            CHECK(me->hull > 0.9f && me->missiles == full && glm::length(me->speed) == 0 && !desk_seen(j).rows.empty(), "mended, and the station shows what it has: hull %.2f", me->hull);
             CHECK(glm::dot(nose_of(*me), j.docking.out) > 0.99, "he looks out");
             j.desk_hand = {.page = static_cast<int>(Desk::Page::Leave), .does = 1}, (void)step();
             CHECK(j.docking.state == Docking::State::None && glm::length(world_find(j.fight.world, j.fight.player)->speed) > 15, "he leaves");

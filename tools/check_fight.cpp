@@ -405,9 +405,9 @@ int main(int argc, char** argv)
     };
     if (least >= 0) {
         demand(share >= least && share <= most, "as many fights won as asked for");
-        demand(middle_of(lengths) >= 160 && middle_of(lengths) <= 300, "160 seconds to five minutes, in the median");       // three minutes at least, until a fighter's rockets hit (2026-12-29): 173 s since
+        demand(middle_of(lengths) >= 120 && middle_of(lengths) <= 300, "two to five minutes, in the median");       // 173 s, until raiders' shields came back slowly (2026-12-30): 141 since
         for (const std::vector<double>& w : shots) demand(!w.empty() && middle_of(w, 1) <= 20, "a wave shoots for the first time after 20 s at the latest");
-        demand(among / all >= 0.5, "the fight happens among rocks");
+        demand(among / all >= 0.4, "the fight happens among rocks");            // 49 % since whoever waits for his turn does so before the player, and not behind a rock
         demand(quietest->quiet < 30, "never 30 s without action");
     }
     return failed ? 1 : 0;

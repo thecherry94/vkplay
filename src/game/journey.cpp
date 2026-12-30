@@ -321,7 +321,7 @@ void ride_goes_on(Journey& j, const ShipInput& input, bool pressed, std::vector<
     // Raiders have broken a ring: everybody who flies here falls out, and a patrol is among them.
     ambush_falls_out(j, true, events);
     patrol_joins(j);
-    j.ambush.raiders = chance_share(j.chance) < 0.5 ? 5 : 6;
+    j.ambush.raiders = chance_share(j.chance) < 0.5 ? 7 : 8;            // two of the Watch are there as well, in better ships than his
     j.said = AmbushSays::LaneBroken;
 }
 // book-end: ride

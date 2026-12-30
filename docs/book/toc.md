@@ -186,3 +186,4 @@
 29. [Another way to fly](10-a-game/29-another-way-to-fly.md)
 30. [The hall below the pad](10-a-game/30-the-hall-below-the-pad.md)
 31. [A corvette of one's own](10-a-game/31-a-corvette-of-ones-own.md)
+32. [A purse for raiders](10-a-game/32-a-purse-for-raiders.md)
