@@ -76,7 +76,20 @@ key("s"), key("s")
 wait("S: the next one", "workshop: the hatch holds Rail gun")
 key("a")
 wait("A: his own again", "workshop: the hatch holds Scatter gun", 1)
-wait("S, again and again: a fight for nothing", "workshop: looks at Practice fight", also=lambda: key("s"))
+
+
+def down_to(place):
+    """S, one place at a time, until the program says that it looks at this one: he passes over others that have been there before."""
+    for _ in range(12):
+        seen = re.findall(r"workshop: looks at (.+)", said.read_text(errors="replace"))
+        if seen and seen[-1].strip() == place:
+            return print(f"  ok S, again and again: {place}", flush=True)
+        key("s")
+        wait("S: one further", "workshop: looks at ", len(seen))
+    fails(f"S does not lead to {place}")
+
+
+down_to("Practice fight")
 key("d"), key("Return")
 wait("D and Enter: out among the rocks", "practice: begins")
 key("h")
@@ -96,11 +109,11 @@ def click():
 
 
 wait("a click: a place further down", "workshop: looks at ", told("workshop: looks at "), also=click)
-wait("S, again and again: ships", "workshop: looks at Ships", also=lambda: key("s"))
+down_to("Ships")
 key("d"), key("Return")
 wait("D and Enter: the corvette is his", "The Petrel is yours")
 key("Return")
-wait("Enter: he goes aboard", "workshop: left")
+wait("Enter: he goes aboard", "workshop: left", 1)            # once he went out to practise
 key("5"), key("Return")
 wait("5, then Enter: off from the quay", "casts off")
 wait("and out", "is out of its berth")
