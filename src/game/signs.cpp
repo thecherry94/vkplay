@@ -14,7 +14,7 @@ void raider_at(Journey& j, const glm::dvec3& at, const glm::dvec3& looks_at)
     Fight& f = j.fight;
     const glm::dvec3 to = glm::normalize(looks_at - at);
     Ship& ship = world_add(f.world, f.tuning, ShipKind::Light, kTheirs, at, glm::quatLookAt(to, std::abs(to.y) < 0.99 ? glm::dvec3(0, 1, 0) : glm::dvec3(1, 0, 0)));
-    ship.speed = to * 120.0, ship.throttle = 1;
+    ship.speed = to * 120.0, ship.throttle = 1, ship.made = kMadeBy[static_cast<size_t>(j.ambush.rank)], f.purse = kPurseBy[static_cast<size_t>(j.ambush.rank)];
     fight_joins(f, ship.id, kFliesBy[static_cast<size_t>(j.ambush.rank)], 0);
 }
 
@@ -42,7 +42,7 @@ void corvette_waits(Journey& j)
 // It is there, with those who fly around it.
 AmbushSays corvette_there(Journey& j, Sign& s, const glm::dvec3& at, const glm::dvec3& from)
 {
-    j.ambush.rank = Ambush::Rank::Veterans;
+    j.ambush.rank = rank_by(danger_of_way(j), chance_share(j.chance));
     const glm::dvec3 across = glm::normalize(glm::cross(at - from, glm::dvec3(0, 1, 0)) + glm::dvec3(1e-6, 0, 0));
     s.in_need = fight_capital(j.fight, ShipKind::Caracara, kTheirs, at, glm::quatLookAt(across, glm::dvec3(0, 1, 0)), 0.5f);
     for (int i = 0; i < 3; ++i) raider_at(j, at + across * (170.0 * (i - 1)) + glm::normalize(from - at) * 220.0 + glm::dvec3(0, 60 * (i % 2), 0), from);

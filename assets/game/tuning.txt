@@ -57,8 +57,8 @@ light.grip 240
 light.turning 90
 light.rolling 150
 light.mass 1
-light.shield 68
-light.hull 60
+light.shield 85
+light.hull 80
 light.shield_back 0.05
 light.laser 8.5
 light.gun 0.6
@@ -469,8 +469,8 @@ fixed.helps 1.2              # degrees from the nose in which they still follow 
 dazzle.reach 1200            # metres
 dazzle.lasts 4               # seconds
 dazzle.wide 5                # degrees: nobody hits like that from farther away than a ship is long
-bow.takes 0.33               # a bulwark's: the share of whatever comes from ahead that counts
-bow.wide 55                  # degrees from its nose
+bow.takes 0.4               # a bulwark's: the share of whatever comes from ahead that counts
+bow.wide 50                  # degrees from its nose
 
 # ---- Bursts ----
 burst.charges 3
@@ -558,7 +558,13 @@ pilot.missile_every 15       # seconds between two missiles, on average
 
 fight.first 4                # seconds until the first wave
 fight.pause 6                # and from the last enemy of a wave to the next one
-fight.attackers 2            # how many may attack the player at the same time
+# Not heads are counted but points: a gnat 1, a light raider or a lancer 4, a heavy one or a bulwark 7. So three or four light ones attack the player at the same time, or a heavy one and a light one. The others wait their turn, and
+# are seen to do so. Somebody always may.
+fight.purse 12
+fight.behind 2               # points more for somebody whom he cannot see
+fight.unseen 1               # and so many of those at once
+fight.missiles 2             # after him at the same time
+fight.offers 1.8             # seconds of straight flight after an attack: the chance of whoever was attacked
 
 # ---- The player's hand ----
 # A pointer close to an enemy is drawn onto him, the gun's to where he will be. Degrees from the eye; the picture is 60 high.
@@ -685,8 +691,8 @@ lancer.mass 1
 lancer.shield 60
 lancer.hull 66
 lancer.shield_back 0.05
-lancer.laser 14
-lancer.gun 1.5
+lancer.laser 50
+lancer.gun 6
 lancer.store 100
 lancer.store_back 1000
 lancer.heat_room 1
@@ -694,8 +700,8 @@ lancer.missiles 0
 lancer.flares 1
 
 gnat.length 6
-gnat.speed 205
-gnat.boost 360
+gnat.speed 225
+gnat.boost 420
 gnat.burst 0
 gnat.full_after 0.8
 gnat.sideways 130
@@ -706,8 +712,8 @@ gnat.mass 0.2
 gnat.shield 6
 gnat.hull 14
 gnat.shield_back 0
-gnat.laser 3
-gnat.gun 0.25
+gnat.laser 1.5
+gnat.gun 0.12
 gnat.store 100
 gnat.store_back 1000
 gnat.heat_room 1
@@ -724,8 +730,8 @@ bulwark.grip 120
 bulwark.turning 38
 bulwark.rolling 70
 bulwark.mass 5
-bulwark.shield 230
-bulwark.hull 270
+bulwark.shield 170
+bulwark.hull 200
 bulwark.shield_back 0.04
 bulwark.laser 14
 bulwark.gun 4

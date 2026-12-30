@@ -10,6 +10,8 @@
 
 namespace {
 
+constexpr float kNestMade = 0.8f;        // their ships at home: those who hold them together live there
+
 constexpr double kFirstAfter = 5, kNextAfter = 9;           // seconds
 
 glm::dquat facing_to(const glm::dvec3& way) { return glm::quatLookAt(way, std::abs(way.y) < 0.99 ? glm::dvec3(0, 1, 0) : glm::dvec3(1, 0, 0)); }
@@ -34,7 +36,7 @@ std::vector<uint32_t> some_of(size_t many, size_t wanted, uint64_t& chance)
 void raider(Journey& j, ShipKind kind, const glm::dvec3& at, const glm::dvec3& way, double speed, float skill)
 {
     Ship& ship = world_add(j.fight.world, j.fight.tuning, kind, kTheirs, at, facing_to(way));
-    ship.speed = way * speed, ship.throttle = 1;
+    ship.speed = way * speed, ship.throttle = 1, ship.made = kNestMade, j.fight.purse = kPurseBy[1];
     fight_joins(j.fight, ship.id, skill, 0);
 }
 

@@ -84,6 +84,7 @@ void middle_screen(const HudFacts& f, Pen& outer)
     const std::string does = f.drifting ? "DRIFTING" : f.fast && f.cruise ? (f.limit > 0 ? std::format("LIMIT {:.0f}", std::round(f.limit / 50) * 50) : "CRUISE") : f.fast ? "FULL DRIVE" : f.bursting ? "BURST" : f.boosting ? "BOOST" : f.drive_out > 0 ? std::format("DRIVE OUT {:.0f}", std::ceil(f.drive_out)) : "";
     if (!does.empty()) pen.text(s.at(0.965f, 0.905f), 0.092f, f.boosting || f.bursting ? kAmber : f.drive_out > 0 ? kWarn : kGood, does, 1, UiFace::Bold);
     if (f.charges_most > 0) pen.charges(s.at(0.5f, 0) + vec2(-0.5f * 0.95f * pen.unit(0.085f) * static_cast<float>(f.charges_most), pen.unit(0.885f)), pen.unit(0.085f), f.charges, f.charges_most, f.bursting);
+    if (f.store < 0.985f) pen.bar(s.at(0.30f, 0.080f), {s.size.x * 0.40f, pen.unit(0.028f)}, f.store, f.dry || f.store < 0.2f ? kWarn : kPale);
     if (f.heat > 0.02f) pen.bar(s.at(0.30f, 0.035f), {s.size.x * 0.40f, pen.unit(0.028f)}, f.heat, f.heat > 0.8f || f.overheated ? kWarn : kTheirs);
 }
 

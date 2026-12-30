@@ -118,6 +118,14 @@ void breaks_off(Pilot& p, const World& world, const Ship& me, const RockGrid& ro
     // Past the other one and aside, not back the way he came: that would be a target that stands still.
     p.refuge = me.place + direction(nose_of(me) + square_to(away, chance_share(p.chance)) * 1.2 + away * 0.3, away) * 1500.0;
     if (p.inside && rocks.station) return void(p.refuge = way_aside(*rocks.station, me.place, from ? from->place : me.place, 110, 420, p.chance));      // round some corner
+    p.offers = from && from->side != me.side && me.side != 0 ? now + static_cast<double>(tuning.fight.offers) : 0;
+    if (me.kind == ShipKind::Lancer) {                  // straight on, and far
+        p.refuge = me.place + direction(direction(me.speed, nose_of(me)) + square_to(nose_of(me), chance_share(p.chance)) * 0.25, away) * (kLancerFrom + 700);
+        p.until = now + 9, p.offers = now + 2.5;
+        return;
+    }
+    if (me.kind == ShipKind::Gnat) return void(p.until = now + chance_in(p.chance, 0.8, 1.8));
+    if (me.kind == ShipKind::Bulwark) return void(p.until = now + chance_in(p.chance, 0.6, 1.2));
     // Now and then behind a large rock: the closest one, and rather one ahead than one for which he has to turn. Not always: whoever hunts them wants to see them.
     const bool hides = chance_share(p.chance) < static_cast<double>(tuning.pilot.hides);
     thread_local std::vector<uint32_t> beside;
@@ -198,11 +206,16 @@ ShipInput pilot_fly(Pilot& p, const World& world, const RockGrid& rocks, const T
         const double distance = glm::length(off), closing = glm::dot(me.speed - target->speed, off) / std::max(distance, 1.0);
         // Under fire without a shield he leaves, within a second or so. Not before he has shot himself, and not
         // when he has nothing left to lose: or some never shoot, and others never fall.
+        // A Lancer who has not got him before his nose by now goes out again for a new run.
+        const bool missed = me.kind == ShipKind::Lancer && distance < 0.4 * kLancerFrom && glm::dot(nose_of(me), direction(off, nose_of(me))) < 0.8;
         const bool beaten = p.has_shot && me.unhurt < 0.2f && me.shield < 0.25f && me.hull > 0.35f && chance_share(p.chance) < 0.01;
         if (distance > static_cast<double>(numbers.reach)) p.until = std::max(p.until, now + 0.7 * static_cast<double>(numbers.run));      // it begins when he is there
         if (!p.has_shot) p.until = std::max(p.until, now + 2);                                    // and is not over before he has shot
-        if (now >= p.until || distance < static_cast<double>(tuning.pilot.close) + bulk_of(*target, tuning) + std::max(closing, 0.0) * (capital(target->kind) ? 0.9 : 0.45) || beaten) breaks_off(p, world, me, rocks, tuning);
+        const double close = me.kind == ShipKind::Gnat ? 0.4 * static_cast<double>(tuning.pilot.close) : static_cast<double>(tuning.pilot.close);
+        if (me.kind == ShipKind::Bulwark && now >= p.until && p.has_shot) p.until = now + 0.5 * static_cast<double>(numbers.run);      // he stays, until somebody is too close
+        if (now >= p.until || distance < close + bulk_of(*target, tuning) + std::max(closing, 0.0) * (capital(target->kind) ? 0.9 : 0.45) || beaten || missed) breaks_off(p, world, me, rocks, tuning);
     }
+    if (!attacks(p)) p.lit = 0;
     if (p.aim == Aim::BreakOff && now >= p.until) p.aim = Aim::Position, p.until = now + chance_in(p.chance, 0, 1.5);
 
     // ---- Where to, and how fast?
@@ -214,12 +227,23 @@ ShipInput pilot_fly(Pilot& p, const World& world, const RockGrid& rocks, const T
         const dvec3 off = target->place - me.place;
         const double distance = glm::length(off);
         wanted = direction(lead_place(me, *target, static_cast<double>(shells_of(tuning, me).speed)) - me.place, nose);
+        if (me.kind == ShipKind::Lancer) {
+            // First he turns, and then he comes as fast as he can, and does not wait for anybody.
+            const bool lined_up = glm::dot(nose, wanted) > 0.97;
+            speed = lined_up ? static_cast<double>(n.speed) : 0.6 * n.speed, hurries = lined_up, way_to_go = lined_up ? 1e9 : distance;
+        } else if (me.kind == ShipKind::Bulwark) {
+            speed = std::clamp((distance - 420 - bulk_of(*target, tuning)) * 0.4, 0.0, static_cast<double>(n.speed)), way_to_go = distance;
+            hurries = distance > 1.4 * numbers.reach;
+        } else {
         // Not faster than needed to stay behind somebody, or he is past him at once.
         const double its_speed = glm::dot(target->speed, off / std::max(distance, 1.0));
-        speed = std::clamp(its_speed + (distance - 250 - bulk_of(*target, tuning)) * 0.6, 0.4 * n.speed, static_cast<double>(n.speed));
-        hurries = distance > 0.9 * numbers.reach, way_to_go = distance;
+        speed = std::clamp(its_speed + (distance - (me.kind == ShipKind::Gnat ? 120 : 250) - bulk_of(*target, tuning)) * 0.6, 0.4 * n.speed, static_cast<double>(n.speed));
+        hurries = distance > (me.kind == ShipKind::Gnat ? 450.0 : 0.9 * static_cast<double>(numbers.reach)), way_to_go = distance;
+        }
     } else if (p.aim == Aim::Dodge) {
         wanted = p.refuge, speed = n.speed, hurries = true;
+    } else if (p.aim == Aim::BreakOff && now < p.offers) {
+        wanted = direction(me.speed, nose), speed = 0.9 * n.speed, way_to_go = 600;       // straight on, his engines towards whoever he has attacked
     } else if (p.aim == Aim::BreakOff) {
         if (p.behind >= 0 && target) p.refuge = behind(rocks.rocks[static_cast<size_t>(p.behind)], n, target->place);
         const dvec3 off = p.refuge - me.place;
@@ -228,6 +252,12 @@ ShipInput pilot_fly(Pilot& p, const World& world, const RockGrid& rocks, const T
         wanted = direction(direction(off, nose) + square_to(direction(off, nose), turn - std::floor(turn)) * 0.45, nose);
         speed = std::clamp(glm::length(off), 0.3 * n.speed, static_cast<double>(n.speed));
         hurries = glm::length(off) > 500, way_to_go = glm::length(off);
+    } else if (target && target->side != me.side && me.side != 0 && glm::length(target->speed) > 40) {
+        // His turn comes soon: he gets before him, off to one side, where he is seen, and attacks from there.
+        const double turn = static_cast<double>(me.id % 5) / 5 + 0.1;
+        const dvec3 ahead = nose_of(*target), place = target->place + ahead * 950.0 + square_to(ahead, turn) * 520.0, off = place - me.place;
+        wanted = direction(off, nose), hurries = glm::length(off) > 500, way_to_go = glm::length(off);
+        speed = std::clamp(glm::dot(target->speed, wanted) + glm::length(off) * 0.5, 0.5 * n.speed, static_cast<double>(n.speed));
     } else if (target) {
         // Around him, at some distance.
         const dvec3 off = me.place - target->place;
@@ -241,7 +271,7 @@ ShipInput pilot_fly(Pilot& p, const World& world, const RockGrid& rocks, const T
     // book-begin: among-walls
     // ---- Among walls. Whoever he wants may be behind one: then he does not fly at him, but along the caves (sim/ways.h). The heavy ones are too wide for that.
     const Station* caves = rocks.station && rocks.station->ways && glm::distance(me.place, rocks.station->place) < static_cast<double>(rocks.station->shape->reach) + 400 ? &*rocks.station : nullptr;
-    if (!caves || me.kind == ShipKind::Heavy) p.inside = p.his_inside = p.round = false;
+    if (!caves || is_heavy(me.kind)) p.inside = p.his_inside = p.round = false;
     else if (now >= p.via_until) {
         p.via_until = now + chance_in(p.chance, 0.18, 0.28);
         p.inside = way_inside(*caves, me.place), p.his_inside = target && way_inside(*caves, target->place);
@@ -333,12 +363,17 @@ ShipInput pilot_fly(Pilot& p, const World& world, const RockGrid& rocks, const T
         // book-end: aim
         const bool in_front = glm::dot(nose, to) > std::cos(glm::radians(static_cast<double>(kAimCone)));
         const float line = static_cast<float>(glm::length(target->place - me.place));
-        if (in_front && distance < static_cast<double>(numbers.reach) && ray_to_rock(rocks, me.place, direction(target->place - me.place, nose), line) >= line) {
+        if (me.kind == ShipKind::Lancer) {                  // everybody sees that he is about to: his lamp goes on long before he is close enough
+            in.glows = in_front && distance < kLancerFrom + 900;
+            p.lit = in.glows ? p.lit + kStep : 0;
+        }
+        if (in_front && (me.kind != ShipKind::Lancer || p.lit >= kLancerShows) && distance < static_cast<double>(numbers.reach) && ray_to_rock(rocks, me.place, direction(target->place - me.place, nose), line) >= line) {
             in.first = !for_hull || me.heat < 0.6f;
             in.second = for_hull || distance < 0.6 * static_cast<double>(numbers.reach);
         }
         p.has_shot |= in.first || in.second;
-        in.missile = me.lock >= missile_of(tuning, me).lock && distance > 450 && chance_share(p.chance) < kStep / static_cast<double>(numbers.missile_every);
+        const auto after_him = std::ranges::count_if(world.missiles, [&](const Missile& m) { return m.target == target->id; });
+        in.missile = me.lock >= missile_of(tuning, me).lock && distance > 450 && after_him < static_cast<int>(tuning.fight.missiles) && chance_share(p.chance) < kStep / static_cast<double>(numbers.missile_every);
     }
     return in;
 }

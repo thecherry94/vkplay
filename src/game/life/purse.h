@@ -37,6 +37,7 @@ struct Purse {
     std::vector<News> news;             // for the eyes
     struct Paid { std::string text; double credits; };
     std::vector<Paid> paid;             // when he landed here: it stands over the station's screen until he leaves
+    uint8_t met = 0;                    // which kinds of raiders he knows (raiders.h)
     double corvette_from = 0;           // seconds of Life: before that nobody has seen another one
     double watched = 0;                 // seconds that a patrol has been looking at him
 };

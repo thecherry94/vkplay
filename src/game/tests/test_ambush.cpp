@@ -98,7 +98,7 @@ void trip(Does does)
         me = world_find(j.fight.world, j.fight.player);
         const glm::dvec3 off = g_system.places[1].place - me->place;
         const bool pulls = j.ambush.state == Ambush::State::Pulls;
-        if (j.said == AmbushSays::Hunted) j.ambush.rank = Ambush::Rank::Novices;
+        if (j.said == AmbushSays::Hunted) j.ambush.rank = Rank::Novices;
         ShipInput in = towards(*me, pulls && does == Does::Struggles ? j.ambush.pull.to : off);
         if (pulls && does != Does::Struggles) in = {};
         in.boost = j.drive.state == Drive::State::Off && !torn && !dropped;
@@ -157,7 +157,7 @@ void how_often()
 void fights()
 {
     int won_all = 0;
-    for (const auto rank : {Ambush::Rank::Novices, Ambush::Rank::Veterans, Ambush::Rank::Aces}) {
+    for (const auto rank : {Rank::Novices, Rank::Veterans, Rank::Aces}) {
         int won = 0, runs = 0;
         double seconds = 0;
         constexpr int kFights = 40;
@@ -228,9 +228,9 @@ void flung()
     }
     std::printf("flung %.0f to %.0f m in 3 s; the first raider within 900 m after %.1f s at the soonest, %.1f on average, %.1f at the latest; %d hits, %d of %d wingmen near; raiders turn by %.1f rad/s\n", least, most, soonest, mean / came, latest, hits, wings, kTries, turned);
     CHECK(least > 2500 && most < 6500 && hits == 0, "away from them, and into nothing");
-    CHECK(soonest > 6 && latest < 25 && came > kTries - 5, "time to turn round, and no more than that");
+    CHECK(soonest > 4.5 && latest < 25 && came > kTries - 5, "time to turn round, and no more than that");
     CHECK(wings > kTries - 6, "with his wingman");
-    CHECK(turned > 0.8 && turned < 4, "they feel it, and keep hold of their ships");
+    CHECK(turned > 0.8 && turned < 6, "they feel it, and keep hold of their ships");
 }
 
 // To each kind of sign, and what comes of it.

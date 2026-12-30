@@ -138,7 +138,11 @@ struct HandNumbers {
 struct FightNumbers {
     float first = 0;             // seconds until the first wave
     float pause = 0;             // seconds from the last enemy of a wave to the next wave
-    float attackers = 0;         // how many may attack the player at the same time
+    float purse = 0;             // points that those who attack the player at the same time may cost together (raider_costs)
+    float behind = 0;            // points more for somebody whom he cannot see,
+    float unseen = 0;            // and how many of those there may be at once
+    float missiles = 0;          // how many missiles may be after him at once
+    float offers = 0;            // seconds for which a raider flies straight on after his attack: the chance of whoever he has attacked
     bool operator==(const FightNumbers&) const = default;
 };
 

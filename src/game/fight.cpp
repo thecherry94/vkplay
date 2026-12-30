@@ -155,9 +155,9 @@ void wave_comes(Fight& fight, std::vector<Event>& events)
         if (!room(at, 60)) continue;
         if (const std::ptrdiff_t rocks = cover((from + at) * 0.5) + cover(at); rocks > most) most = rocks, middle = at;
     }
-    const int count = fight.wave + 1;
+    const int count = (fight.wave + 1) * fight.more;
     for (int i = 0; i < count; ++i) {
-        const ShipKind kind = fight.wave == kWaves && i == 0 ? ShipKind::Heavy : ShipKind::Light;
+        const ShipKind kind = !fight.kinds.empty() ? fight.kinds[static_cast<size_t>(i) % fight.kinds.size()] : fight.wave == kWaves && i == 0 ? ShipKind::Heavy : ShipKind::Light;
         glm::dvec3 at = middle;
         for (int tries = 0; tries < 200; ++tries) {
             at = middle + chance_ball(fight.chance) * (tries < 100 ? 130.0 : 400.0);
@@ -167,7 +167,7 @@ void wave_comes(Fight& fight, std::vector<Event>& events)
         const glm::dvec3 to = glm::normalize(from - at);
         Ship& ship = world_add(fight.world, fight.tuning, kind, kTheirs, at, looking(to));
         ship.speed = to * static_cast<double>(fight.tuning.ships[static_cast<size_t>(kind)].boost);
-        ship.throttle = 1;
+        ship.throttle = 1, ship.made = fight.made;
         pilot_for(fight, ship, fight.tuning.pilot.enemy_skill);
         Event e;
         e.what = Event::What::Arrival, e.ship = ship.id, e.from = e.at = at, e.normal = to, e.strength = fight.tuning.ships[static_cast<size_t>(kind)].length;
@@ -205,11 +205,18 @@ void turns_are_given(Fight& fight)
         p.until = now + static_cast<double>(fight.tuning.pilot.run) * chance_in(p.chance, 0.7, 1.3);
     };
     const uint32_t player = world_find(fight.world, fight.player) ? fight.player : 0;
-    // Those who have waited longest come first.
-    std::vector<Pilot*> free;
+    // Those who have waited longest come first; but whoever the player sees, and whoever is close, counts as if he had waited some seconds more: so they come from where he looks.
+    std::vector<std::pair<double, Pilot*>> all;
+    const Ship* he = world_find(fight.world, player);
     for (Pilot& p : fight.pilots)
-        if (p.aim == Pilot::Aim::Position && now >= p.until) free.push_back(&p);
-    std::sort(free.begin(), free.end(), [](const Pilot* a, const Pilot* b) { return a->rested != b->rested ? a->rested < b->rested : a->ship < b->ship; });
+        if (p.aim == Pilot::Aim::Position && now >= p.until) {
+            const Ship* me = world_find(fight.world, p.ship);
+            const bool his = he && me && me->side == kTheirs;
+            all.push_back({p.rested - (his && in_view(*he, me->place) ? 5 : 0) - (his && glm::distance(he->place, me->place) < 1500 ? 3 : 0), &p});
+        }
+    std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.first != b.first ? a.first < b.first : a.second->ship < b.second->ship; });
+    std::vector<Pilot*> free;
+    for (const auto& [when, p] : all) free.push_back(p);
 
     for (Pilot* p : free) {
         const Ship* me = world_find(fight.world, p->ship);
@@ -221,11 +228,25 @@ void turns_are_given(Fight& fight)
                 attack(*p, prey->id, Pilot::Aim::Attack);
                 continue;
             }
-            const bool too_wide = me->kind == ShipKind::Heavy && player && fight.grid.station && way_inside(*fight.grid.station, world_find(fight.world, player)->place);       // for where he is
-            if (player && !too_wide && attackers_of(player) < static_cast<int>(fight.tuning.fight.attackers)) {
-                attack(*p, player, Pilot::Aim::Attack);
-                continue;
+            const bool too_wide = is_heavy(me->kind) && player && fight.grid.station && way_inside(*fight.grid.station, world_find(fight.world, player)->place);       // for where he is
+            // book-begin: purse
+            if (const Ship* he = world_find(fight.world, player); he && !too_wide) {
+                float spent = 0;
+                int hidden = 0;
+                for (const Pilot& q : fight.pilots) {
+                    const Ship* other = attacks(q) && q.whom == player && q.ship != player ? world_find(fight.world, q.ship) : nullptr;
+                    if (!other || other->side != kTheirs || !flies(other->kind) || capital(other->kind)) continue;
+                    const bool seen = in_view(*he, other->place);
+                    spent += raider_costs(other->kind) + (seen ? 0 : fight.tuning.fight.behind), hidden += !seen;
+                }
+                const bool seen = in_view(*he, me->place);
+                const float costs = raider_costs(me->kind) + (seen ? 0 : fight.tuning.fight.behind), all = fight.purse > 0 ? fight.purse : fight.tuning.fight.purse;
+                if (spent == 0 || (spent + costs <= all && (seen || hidden < static_cast<int>(fight.tuning.fight.unseen)))) {
+                    attack(*p, player, Pilot::Aim::Attack);
+                    continue;
+                }
             }
+            // book-end: purse
             // The others take on the player's friends, or wait near him.
             const Ship* other = nullptr;
             double least = 1e300;
@@ -327,6 +348,12 @@ void fight_mounts(Fight& fight)
     riders_stow(world, fight.player);
 }
 
+float raider_costs(ShipKind kind) { return kind == ShipKind::Gnat ? 1.0f : is_heavy(kind) ? 7.0f : 4.0f; }
+bool in_view(const Ship& who, const glm::dvec3& place)
+{
+    const glm::dvec3 off = place - who.place;
+    return glm::dot(off, nose_of(who)) > 0.34 * glm::length(off);              // within 70 degrees of his nose
+}
 int fight_enemies(const Fight& fight) { return static_cast<int>(std::ranges::count_if(fight.world.ships, [](const Ship& s) { return s.side == kTheirs && flies(s.kind); })); }
 
 void fight_breathes(Fight& fight)
@@ -403,7 +430,7 @@ bool fight_record(std::ostream& out, const Recording& r)
         for (int which = 0; which < 3; ++which)
             for (int k = 0; k < 3; ++k) moved |= bits(in, which, k) != bits(last, which, k);
         const int buttons = in.boost | in.assist_off << 1 | in.first << 2 | in.second << 3 | in.missile << 4 | in.flare << 5 | moved << 6 | in.armed << 7;
-        out.put(static_cast<char>(buttons)), out.put(static_cast<char>(in.burst | (in.power & 7) << 1 | (in.set & 3) << 4));
+        out.put(static_cast<char>(buttons)), out.put(static_cast<char>(in.burst | (in.power & 7) << 1 | (in.set & 3) << 4 | in.glows << 6));
         for (int which = 0; moved && which < 3; ++which)
             for (int k = 0; k < 3; ++k)
                 for (int byte = 0; byte < 4; ++byte) out.put(static_cast<char>(bits(in, which, k) >> (8 * byte) & 255));
@@ -436,7 +463,7 @@ bool fight_replay(std::istream& in, Recording& recording)
     for (uint64_t i = 0; i < steps; ++i) {
         const int buttons = in.get(), burst = in.get();
         if (!in) return false;
-        now.burst = burst & 1, now.power = static_cast<uint8_t>(burst >> 1 & 7), now.set = static_cast<uint8_t>(std::min(burst >> 4 & 3, kGunSets - 1));
+        now.burst = burst & 1, now.glows = burst & 64, now.power = static_cast<uint8_t>(burst >> 1 & 7), now.set = static_cast<uint8_t>(std::min(burst >> 4 & 3, kGunSets - 1));
         now.boost = buttons & 1, now.assist_off = buttons & 2, now.first = buttons & 4, now.second = buttons & 8, now.missile = buttons & 16, now.flare = buttons & 32, now.armed = buttons & 128;
         for (int which = 0; (buttons & 64) && which < 3; ++which)
             for (int k = 0; k < 3; ++k) {

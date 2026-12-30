@@ -30,6 +30,7 @@ struct Place {
     glm::dvec3 looks = {0, 0, 1};       // where its bay, its pit or whatever it has is open to, of length 1
     bool held = true;                   // the drive minds it: it slows down there and lets go. Not so what is only there for a while
     bool signal = false;                // a sign beside the way: the drive minds it only for whoever flies at it
+    int danger = 0;                     // 0 to 2: what raiders around there are like (raiders.h)
     bool raiders = false;               // it is theirs: nobody is mended there, and nobody begins there again (nest.h)
     bool gone = false;                  // it was there for a while
     std::shared_ptr<const HullShape> shape = nullptr;     // what is solid of it, if there is <file>.hull; system_load reads it

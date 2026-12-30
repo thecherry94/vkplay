@@ -188,7 +188,25 @@ void own_ship(const HudFacts& f, Pen& pen)
         for (const glm::vec2 d : {glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1)}) pen.line(aim.at + d * r * (0.45f + 2.2f * (1 - f.armed)), aim.at + d * r * (1 + 2.2f * (1 - f.armed)), faded(cross, f.armed), 1.6f);
     pen.list.AddCircleFilled(pen.at(aim.at), pen.unit(0.0026f), cross);
     if (f.overheated) pen.text(aim.at + glm::vec2(0, r + pen.unit(0.026f)), 0.0245f, kWarn, f.turrets >= 0 ? "GUNS HOT" : "LASER HOT", 0.5f, UiFace::Bold);
+    else if (f.dry) pen.text(aim.at + glm::vec2(0, r + pen.unit(0.026f)), 0.0245f, kWarn, "NO ENERGY", 0.5f, UiFace::Bold);
+    if (f.dazzled > 0 && f.armed > 0) pen.text(aim.at - glm::vec2(0, r + pen.unit(0.026f)), 0.0245f, kWarn, "FLARE: AIM BY HAND", 0.5f, UiFace::Bold);
     if (f.helped) pen.ring(aim.at, r * 1.15f, faded(kGood, 0.8f), 1.3f);
+    if (f.fixed && f.armed >= 1) {                              // where guns shoot that look where the nose does: two brackets
+        const EdgeMark nose = edge_mark(pen.view_proj, f.nose_at, pen.size, 0);
+        const float half = pen.unit(0.0135f), foot = pen.unit(0.006f);
+        for (const float s : {-1.0f, 1.0f}) {
+            pen.line(nose.at + glm::vec2(s * half, -half), nose.at + glm::vec2(s * half, half), kPlain, 2.0f);
+            for (const float e : {-1.0f, 1.0f}) pen.line(nose.at + glm::vec2(s * half, e * half), nose.at + glm::vec2(s * (half - foot), e * half), kPlain, 2.0f);
+        }
+        pen.list.AddCircleFilled(pen.at(nose.at), pen.unit(0.0020f), kPlain);
+    }
+    if (f.set_new > 0 && f.alive) {                             // what is on the buttons now
+        const float y = middle.y + pen.unit(0.205f), fades = std::min(1.0f, f.set_new * 2);
+        const std::string left = f.guns_first.empty() ? "nothing" : f.guns_first, right = f.guns_second.empty() ? "nothing" : f.guns_second;
+        pen.text({middle.x, y}, 0.0205f, faded(kSoft, fades), std::format("SET {}", f.set + 1), 0.5f, UiFace::Bold);
+        pen.text({middle.x - pen.unit(0.020f), y + pen.unit(0.028f)}, 0.0225f, faded(kPlain, fades), left, 1), pen.text({middle.x + pen.unit(0.020f), y + pen.unit(0.028f)}, 0.0225f, faded(kPlain, fades), right, 0);
+        pen.line({middle.x, y + pen.unit(0.016f)}, {middle.x, y + pen.unit(0.040f)}, faded(kDim, fades));
+    }
     if (f.hit > 0) {                                            // four short strokes from the corners: it has landed
         const float in = r * (0.75f + 0.5f * f.hit), out = in + r * 0.7f;
         for (const glm::vec2 d : {glm::vec2(1, 1), glm::vec2(-1, 1), glm::vec2(1, -1), glm::vec2(-1, -1)}) pen.line(aim.at + d * in * 0.7071f, aim.at + d * out * 0.7071f, faded(IM_COL32(255, 255, 255, 255), f.hit), 2.2f);
@@ -206,8 +224,13 @@ void own_ship(const HudFacts& f, Pen& pen)
         pen.list.PathArcTo(pen.at(aim.at), r + pen.unit(0.006f), begins, ends, 24);
         pen.list.PathStroke(f.long_gun >= 1 ? kGood : faded(kPale, 0.8f), 0, 2.5f * pen.thin());
     }
-    if (f.heat > 0.02f) {                                       // a bow beside it
-        const float from = 2.4f, to = from + 1.5f * f.heat;
+    if (f.store < 0.985f && f.turrets < 0) {                    // energy at the left, from full above to empty below,
+        const float from = 2.4f, to = from + 1.5f;
+        pen.list.PathArcTo(pen.at(aim.at), r * 1.5f, from, to, 16), pen.list.PathStroke(faded(kSoft, 0.28f), 0, 2.5f * pen.thin());
+        pen.list.PathArcTo(pen.at(aim.at), r * 1.5f, from, from + 1.5f * std::max(f.store, 0.02f), 16), pen.list.PathStroke(f.dry || f.store < 0.2f ? kWarn : kPale, 0, 2.5f * pen.thin());
+    }
+    if (f.heat > 0.02f) {                                       // and heat at the right
+        const float to = 0.74f, from = to - 1.5f * f.heat;
         pen.list.PathArcTo(pen.at(aim.at), r * 1.5f, from, to, 16);
         pen.list.PathStroke(f.heat > 0.8f || f.overheated ? kWarn : kTheirs, 0, 2.5f * pen.thin());
     }
@@ -631,7 +654,7 @@ static void draw(const HudFacts& f, ImDrawList& list, glm::vec2 size)
     } else if (f.keys && f.choices.empty() && !f.dock.on && !f.own.outline) {
         const float share = 1;
         const bool f_large = f.turrets >= 0;
-        const std::pair<const char*, const char*> kKeys[] = {{"Mouse", "turn and aim"}, {"Left", f_large ? "all turrets at your target" : "laser, against shields"}, {"Right", f_large ? "long gun" : "gun, against hulls"}, {"R", "missile, once it is ready"}, {"C", "flare"}, {"F", "weapons out, or in"}, {"W S", "speed"}, {"A D", "sideways"}, {"Q E", "roll"},
+        const std::pair<const char*, std::string> kKeys[] = {{"Mouse", "turn and aim"}, {"Left", f_large ? "all turrets at your target" : f.guns_first.empty() ? "nothing in this set" : f.guns_first}, {"Right", f_large ? "long gun" : f.guns_second.empty() ? "nothing in this set" : f.guns_second}, {"U", "next set of guns"}, {"R", "missile, once it is ready"}, {"C", "flare"}, {"F", "weapons out, or in"}, {"W S", "speed"}, {"A D", "sideways"}, {"Q E", "roll"},
                                                                  {"Shift", "boost"}, {"Ctrl", "burst; A, D, S: that way"}, {"Space", "hold to drift"}, {"1 2 3", "power: engines, weapons, shield"}, {"4", "power evenly"}, {"T", "choose a ship or a station"}, {"N", "next part of a ship"}, {"Wheel", "hold: look around"}, {"V P F1", "view, pause, panel"}, {"K", "this list"}, {"J", "cruise; hold: full drive"}, {"G", "next goal"}, {"H", "hail, ask to dock"}, {"X", "hold to scan"}};
         if (share < 1) return;                                  // all at once: half a panel cannot be read anyway
         const size_t many = std::size(kKeys) - (f.under_way ? 0 : 4);

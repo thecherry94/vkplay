@@ -8,6 +8,8 @@ using glm::dvec3;
 
 namespace {
 
+constexpr float kSkillBy[] = {0.25f, 0.45f, 0.65f};     // of raiders who have come for a freighter: they look at that
+
 void comes_in(Journey& j, ShipKind kind, uint8_t side, float skill, const dvec3& at, const dvec3& to, uint32_t beside, std::vector<uint32_t>* list, std::vector<Event>& events)
 {
     const dvec3 ahead = glm::normalize(to - at);
@@ -52,12 +54,15 @@ void begins(Journey& j, std::vector<Event>& events)
     // From one side, together, and not out of a rock.
     dvec3 from = glm::normalize(chance_ball(j.chance) * dvec3(1, 0.4, 1) + dvec3(1e-6, 0, 0));
     for (int i = 0; i < 20 && ray_to_rock(j.fight.grid, prey.place + from * 1300.0, -from, 1000, 30) < 990; ++i) from = glm::normalize(chance_ball(j.chance) * dvec3(1, 0.4, 1) + dvec3(1e-6, 0, 0));
-    const double rank = chance_share(j.chance);
-    j.ambush.rank = rank < 0.45 ? Ambush::Rank::Novices : rank < 0.85 ? Ambush::Rank::Veterans : Ambush::Rank::Aces;
-    const float skill = rank < 0.45 ? 0.25f : rank < 0.85 ? 0.45f : 0.65f;
+    j.ambush.rank = rank_by(danger_of_way(j), chance_share(j.chance));
+    const float skill = kSkillBy[static_cast<size_t>(j.ambush.rank)];
+    j.fight.purse = kPurseBy[static_cast<size_t>(j.ambush.rank)];
     const dvec3 side = glm::normalize(glm::cross(from, dvec3(0, 1, 0)));
-    const bool heavy = chance_share(j.chance) < 0.35;
-    for (int i = 0; i < 3; ++i) comes_in(j, heavy && i == 1 ? ShipKind::Heavy : ShipKind::Light, kTheirs, skill, prey.place + from * (1200.0 + 60 * i) + side * (70.0 * (i - 1)), prey.place, 0, nullptr, events);
+    const std::vector<ShipKind> gang = gang_of(j.ambush.rank, 3, j.purse.met, j.chance);
+    for (size_t i = 0; i < gang.size(); ++i) {
+        comes_in(j, gang[i], kTheirs, skill, prey.place + from * (1200.0 + 60 * static_cast<double>(i)) + side * (70.0 * (static_cast<double>(i) - 1)), prey.place, 0, nullptr, events);
+        j.fight.world.ships.back().made = kMadeBy[static_cast<size_t>(j.ambush.rank)];
+    }
     j.said = AmbushSays::RaidCalls;
 }
 

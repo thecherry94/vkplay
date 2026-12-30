@@ -19,7 +19,10 @@ void raiders_come(Journey& j, std::vector<Event>& events)
     const bool torn = a.tumble.since < 1e8;
     const glm::dvec3 from = me->place, way = glm::length(me->speed) > 1 ? glm::normalize(me->speed) : nose_of(*me);
     a.shaken.clear(), a.shaken_for = 0;
-    for (int i = 0; i < a.raiders; ++i) {
+    const std::vector<ShipKind> gang = gang_of(a.rank, a.raiders, j.purse.met, j.chance);
+    fight.purse = kPurseBy[static_cast<size_t>(a.rank)];
+    for (int i = 0; i < static_cast<int>(gang.size()); ++i) {
+        const ShipKind kind = gang[static_cast<size_t>(i)];
         glm::dvec3 at = from;
         for (int tries = 0; tries < 200; ++tries) {
             at = torn ? a.torn_at + a.torn_way * chance_in(j.chance, -700, 100) + chance_ball(j.chance) * 550.0 : from + glm::normalize(chance_ball(j.chance) * 0.8 - way) * chance_in(j.chance, 1100, 1500);
@@ -27,8 +30,8 @@ void raiders_come(Journey& j, std::vector<Event>& events)
             if (apart && std::ranges::none_of(fight.grid.rocks, [&](const Rock& r) { return glm::distance(r.place, at) < static_cast<double>(r.size) + 40; })) break;
         }
         const glm::dvec3 to = glm::normalize(from - at);
-        Ship& ship = world_add(fight.world, fight.tuning, ShipKind::Light, kTheirs, at, glm::quatLookAt(to, std::abs(to.y) < 0.99 ? glm::dvec3(0, 1, 0) : glm::dvec3(1, 0, 0)));
-        ship.speed = to * static_cast<double>(fight.tuning.ships[static_cast<size_t>(ShipKind::Light)].boost), ship.throttle = 1;
+        Ship& ship = world_add(fight.world, fight.tuning, kind, kTheirs, at, glm::quatLookAt(to, std::abs(to.y) < 0.99 ? glm::dvec3(0, 1, 0) : glm::dvec3(1, 0, 0)));
+        ship.speed = to * static_cast<double>(fight.tuning.ships[static_cast<size_t>(kind)].boost), ship.throttle = 1, ship.made = kMadeBy[static_cast<size_t>(a.rank)];
         if (torn) {                                         // out of the same flight, with a little of its speed left; what they had stored went into the tearing
             ship.speed = a.torn_way * chance_in(j.chance, 100, 300) + chance_ball(j.chance) * 120.0, ship.charges = 0;
             const double side = i % 2 ? 1 : -1;
@@ -70,9 +73,8 @@ void ambush_new_trip(Journey& j)
     const double many = chance_share(j.chance);
     a = {};
     a.last_time = caught;
-    const double rank = chance_share(j.chance);
-    a.rank = rank < 0.40 ? Ambush::Rank::Novices : rank < 0.80 ? Ambush::Rank::Veterans : Ambush::Rank::Aces;
-    a.raiders = (a.rank == Ambush::Rank::Aces ? 3 : many < 0.5 ? 3 : 4) + (j.purse.flies ? 2 : 0);          // three would only be food for a corvette
+    a.rank = rank_by(danger_of_way(j), chance_share(j.chance));
+    a.raiders = (a.rank == Rank::Aces ? 3 : many < 0.5 ? 3 : 4) + (j.purse.flies ? 2 : 0);          // three would only be food for a corvette
     if (caught) a.caught_at = chance_in(j.chance, kNotBefore, kNotBefore + 4);
 }
 

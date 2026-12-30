@@ -161,6 +161,17 @@ private:
     std::optional<Arms> wants_arms_;    // --set arms
     int shop_ = -1;                     // --set shop
     ShipKind camera_kind_ = ShipKind::Fighter;
+    int set_ = 0, raiders_ = 0;         // which set of groups he has in hand; --set raiders
+    float set_new_ = 0;                 // seconds that its name still stands there
+    bool fixed_ = false;
+    void takes_set(int set) { set_ = (set % kGunSets + kGunSets) % kGunSets, set_new_ = 2.5f; }
+    // Whether what he fires just now has to be aimed ahead of whoever he means.
+    bool aims_ahead(const Ship& me, const Controls& c) const
+    {
+        const uint8_t pressed = static_cast<uint8_t>((c.buttons[0] ? group_bit(set_, 0) : 0) | (c.buttons[1] ? group_bit(set_, 1) : 0));
+        const auto any = [&](bool shining) { return std::ranges::any_of(me.arms.guns, [&](const GunFit& g) { return g.gun != Gun::None && (g.groups & pressed) && shines(g.gun) == shining; }); };
+        return any(false) && !any(true);
+    }
     bool at_quay_ = false, petrel_ = false;     // the camera is there; --set petrel
     double quay_clock_ = 0;
     Workshop shop_heard_;               // as it was in the last picture
@@ -245,6 +256,10 @@ void SpaceScene::begin()
         const System system = journey_.system;
         journey_.drive = {}, journey_.wingman = 0, journey_.here = 0, journey_.ride = {};
         fight_ = fight_begin(seed, tuning_, bot_, system.places[0].place - kStation);
+        if (raiders_ == 1) fight_.kinds = {ShipKind::Lancer};
+        if (raiders_ == 2) fight_.kinds = {ShipKind::Gnat}, fight_.more = 3;
+        if (raiders_ == 3) fight_.kinds = {ShipKind::Bulwark, ShipKind::Light, ShipKind::Light};
+        if (raiders_ == 4) fight_.kinds = {ShipKind::Light, ShipKind::Lancer, ShipKind::Gnat, ShipKind::Gnat, ShipKind::Bulwark};
     } else {
         // Whoever is lost begins again where he was last.
         const size_t at = std::min(visits > 0 || around ? visits : rounds_ > 1 && fight_.state == Fight::State::Lost ? journey_.last_station : rounds_ == 1 && saved_ && begin_at_ == 0 ? saved_->place : static_cast<size_t>(begin_at_), journey_.system.places.size() - 1);
@@ -267,7 +282,8 @@ void SpaceScene::begin()
     if (visit_ == 4) {                  // two raiders without a pilot stand before the ship, to be looked at from close by
         const Ship me = *world_find(fight_.world, fight_.player);
         const auto put = [&](ShipKind kind, const dvec3& at, double turned) { world_add(fight_.world, tuning_, kind, kTheirs, me.place + me.facing * at, me.facing * glm::angleAxis(glm::radians(turned), dvec3(0, 1, 0))); };
-        put(ShipKind::Light, {17, 7, -22}, -35), put(ShipKind::Light, {4, 12, -58}, 150), put(ShipKind::Heavy, {-32, 9, -55}, 215);
+        if (raiders_ > 0) put(ShipKind::Lancer, {17, 7, -22}, -35), put(ShipKind::Gnat, {4, 8, -20}, 150), put(ShipKind::Gnat, {-3, 11, -26}, 200), put(ShipKind::Bulwark, {-32, 9, -55}, 215);
+        else put(ShipKind::Light, {17, 7, -22}, -35), put(ShipKind::Light, {4, 12, -58}, 150), put(ShipKind::Heavy, {-32, 9, -55}, 215);
     } else if (capital_ > 0) {
         const Ship me = *world_find(fight_.world, fight_.player);
         const dvec3 at = me.place + me.facing * (capital_ == 1 ? dvec3(500, 160, -3200) : dvec3(-20, 6, -150));
@@ -408,9 +424,16 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "petrel") return petrel_ = on, true;            // from the start: his own corvette, and he is in it
     if (name == "arms") {                                   // 100 x laser + 10 x gun + missiles, as in Arms: 210 is lance, scatter gun, seekers
         const int n = static_cast<int>(value);
-        const Arms arms = {static_cast<uint8_t>(n / 100 % 10), static_cast<uint8_t>(n / 10 % 10), static_cast<uint8_t>(n % 10)};
-        if (!(value >= 0 && value < 300) || arms.laser >= kArmsOfEach || arms.gun >= kArmsOfEach || arms.missile >= kArmsOfEach) return false;
+        const int of[3] = {n / 100 % 10, n / 10 % 10, n % 10};
+        if (!(value >= 0 && value < 300) || std::ranges::any_of(of, [](int k) { return k >= kArmsOfEach; })) return false;
+        Arms arms;
+        for (size_t slot = 0; slot < 3; ++slot) arm_put(arms, slot, static_cast<uint8_t>(of[slot]));
         return wants_arms_ = arms, true;
+    }
+    if (name == "fixed") return fixed_ = on, true;              // together with arms: in mounts that look where the nose does
+    if (name == "set") return takes_set(static_cast<int>(value) - 1), true;       // which of the three sets of groups he has in hand, 1 to 3
+    if (name == "raiders") {                                // 1 lancers, 2 gnats, 3 a bulwark, 4 all of them: who comes in an arena, or stands there with visit=4
+        return raiders_ = std::clamp(static_cast<int>(value), 0, 4), true;
     }
     if (name == "scattered") return scattered_ = value >= 0 ? std::min(value, 10.0f) : 0.0f, true;
     if (name == "loud") return loud_ = value >= 0 ? std::min(value, 1.0f) : 0.0f, true;
@@ -925,6 +948,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     if (controls.pressed.test('J')) pressed_drive_ = true;
     if (controls.pressed.test('K')) keys_shown_ = !keys_shown_;
     if (controls.pressed.test('F')) weapons_out_ = !weapons_out_;
+    if (controls.pressed.test('U')) takes_set(set_ + 1);
     choose_part(controls.pressed.test('N'));
     if (hurts_ > 0 && world_find(fight_.world, fight_.player) && world_find(fight_.world, target_)) {
         hurts_ = 0;
@@ -999,7 +1023,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         }
     }
     if (controls.pressed.test('G')) journey_.drive.goal = next_goal(journey_, goal_for_ > 0), goal_for_ = 2.5f;
-    goal_for_ = std::max(0.0f, goal_for_ - dt);
+    goal_for_ = std::max(0.0f, goal_for_ - dt), set_new_ = std::max(0.0f, set_new_ - dt);
     if (controls.pressed.test(Controls::Enter) && fight_.state != Fight::State::Runs && since_begin_ > 1) begin();
     const float passed = paused_ ? 0.0f : std::min(dt, 0.1f);      // after a pause of the program the fight goes on where it was
     since_begin_ += passed;
@@ -1008,8 +1032,8 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     const Ship* me = world_find(fight_.world, fight_.player);
     ShipInput input;
     if (me) {
-        // With both weapons at once the laser decides: it meets whoever is there now.
-        const Aimed aimed = aim_from_pointer(fight_.world, *me, camera_, controls.pointer, target_, controls.buttons[1] && !controls.buttons[0], fight_.tuning, part_);
+        // Of all that he fires just now, whatever shines decides: it meets whoever is there now. What throws something has to aim ahead.
+        const Aimed aimed = aim_from_pointer(fight_.world, *me, camera_, controls.pointer, target_, aims_ahead(*me, controls), fight_.tuning, part_);
         input = input_from(controls, aimed.aim);
         if (point_ != 0) input.aim = within_cone({point_ * std::tan(glm::radians(camera_.fov_y / 2)), 0, -1}, kAimCone);
         // The digits answer whoever talks to him; otherwise they shift the power.
@@ -1019,7 +1043,8 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         if (!digit_answers_) input.power = static_cast<uint8_t>(digit);
         if (power_said_ != 0) input.power = static_cast<uint8_t>(power_said_);
         if (burst_said_ != 0) input.burst = true, input.thrust = burst_said_ == 2 ? vec3(1, 0, 0) : burst_said_ == 3 ? vec3(-1, 0, 0) : input.thrust;
-        input.laser |= trigger_ == 1, input.gun |= trigger_ == 2, input.armed |= trigger_ > 0;
+        input.first |= trigger_ == 1, input.second |= trigger_ == 2, input.armed |= trigger_ > 0;
+        input.set = static_cast<uint8_t>(set_);
         if (trigger_ > 0 && close_ > 0) input.aim = within_cone({0.42f * std::sin(3.14159265f * since_begin_ + 3.14159265f), 0, -1}, kAimCone);      // from one side to the other, to see them turn
         weapons_out_ |= input.armed;
         if (weapons_held(journey_)) {
@@ -1034,6 +1059,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     bool stepped = false;
     for (waits_ += static_cast<double>(passed); waits_ >= kStep; waits_ -= kStep) {
         if (wants_arms_) {
+            if (fixed_) for (GunFit& g : wants_arms_->guns) g.fixed = true;
             journey_.purse.arms = *wants_arms_, wants_arms_.reset();
             if (Ship* mine = world_find(fight_.world, fight_.player)) mine->arms = journey_.purse.arms, mine->missiles = missiles_full(fight_.tuning, *mine, journey_.purse.racks);
         }
@@ -1322,10 +1348,21 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     f.aim = local(last_place_ + last_facing_ * dvec3(me->aim) * 700.0);
     f.speed = static_cast<float>(glm::length(me->speed)), f.throttle = me->throttle, f.shield = me->shield, f.hull = me->hull, f.heat = me->heat;
     f.armed = me->armed, f.arming = me->armed > 0 && me->armed < 1;
-    f.arms = me->arms, f.lance = me->arms.laser == Arms::Lance ? std::min(1.0f, me->laser_charge / std::max(fight_.tuning.lance.charge, 0.01f)) : 0.0f;
+    f.arms = me->arms, f.lance = 0, f.set = set_, f.set_new = std::max(0.0f, set_new_), f.store = me->store, f.dry = me->dry || me->store < 0.04f, f.dazzled = me->dazzled;
+    f.fixed = f.throws = false, f.nose_at = local(last_place_ + last_facing_ * dvec3(0, 0, -700));
+    f.guns_first.clear(), f.guns_second.clear();
+    for (size_t i = 0; i < kMostGuns; ++i) {
+        const GunFit& g = me->arms.guns[i];
+        if (g.gun == Gun::None || !(g.groups >> (2 * set_) & 3)) continue;
+        if (g.gun == Gun::Lance) f.lance = std::max(f.lance, std::min(1.0f, me->guns[i].charge / std::max(fight_.tuning.lance.charge, 0.01f)));
+        f.fixed |= g.fixed, f.throws |= !shines(g.gun);
+        const char* name = kArmsForSale[shines(g.gun) ? 0 : 1][static_cast<size_t>(g.gun) % 3].name;
+        if (g.groups & group_bit(set_, 0)) f.guns_first += (f.guns_first.empty() ? "" : " + ") + std::string(name);
+        if (g.groups & group_bit(set_, 1)) f.guns_second += (f.guns_second.empty() ? "" : " + ") + std::string(name);
+    }
     if (capital(me->kind)) {
         f.turrets = static_cast<int>(std::ranges::count(fight_.world.ships, me->id, &Ship::rides)), f.turrets_all = static_cast<int>(fight_.tuning.hulls.mounts[static_cast<size_t>(me->kind)].size());
-        f.long_gun = 1 - me->gun_wait / std::max(gun_of(fight_.tuning, *me).every, 0.01f);
+        f.long_gun = 1 - me->guns[1].wait / std::max(shells_of(fight_.tuning, *me).every, 0.01f);
     }
     f.missiles = me->missiles, f.flares = me->flares, f.overheated = me->overheated, f.boosting = me->boosts;
     f.charges = me->charges, f.charges_most = static_cast<int>(fight_.tuning.burst.charges), f.bursting = me->burst > 0;
@@ -1343,7 +1380,7 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     if (target && target->side == kTheirs) {
         f.theirs = body_of(*target), f.theirs.chosen = part_;
         const bool watch = std::ranges::find(journey_.contact.hunters, target->id) != journey_.contact.hunters.end();
-        f.theirs.title = watch ? "Aster Watch" : target->kind == ShipKind::Goshawk ? "Osprey" : target->kind == ShipKind::Caracara ? "Caracara" : target->kind == ShipKind::Mounted ? "Turret" : target->kind == ShipKind::Heavy ? "Marabou" : "Skua", f.theirs.note = std::format("{}, {}", watch ? "patrol" : target->kind == ShipKind::Caracara ? "raider corvette" : target->kind == ShipKind::Mounted ? "on the corvette" : target->kind == ShipKind::Heavy ? "heavy raider" : "raider", how_far(glm::distance(target->place, me->place)));
+        f.theirs.title = watch ? "Aster Watch" : target->kind == ShipKind::Goshawk ? "Osprey" : target->kind == ShipKind::Caracara ? "Caracara" : target->kind == ShipKind::Mounted ? "Turret" : target->kind == ShipKind::Heavy ? "Marabou" : target->kind == ShipKind::Lancer ? "Lancer" : target->kind == ShipKind::Gnat ? "Gnat" : target->kind == ShipKind::Bulwark ? "Bulwark" : "Skua", f.theirs.note = std::format("{}, {}", watch ? "patrol" : target->kind == ShipKind::Caracara ? "raider corvette" : target->kind == ShipKind::Mounted ? "on the corvette" : target->kind == ShipKind::Heavy ? "heavy raider" : target->kind == ShipKind::Bulwark ? "get behind it" : target->kind == ShipKind::Lancer ? "one pass, then it turns" : target->kind == ShipKind::Gnat ? "never alone" : "raider", how_far(glm::distance(target->place, me->place)));
     }
     Ship meant = target ? *target : Ship{};
     if (target && part_ >= 0) {
@@ -1352,8 +1389,8 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
         f.part_seen = true, f.part_at = local(meant.place - target->place + (old ? glm::mix(old->place, target->place, waits_ / kStep) : target->place));
     }
     if (target && target->side != me->side) {
-        const double reach = gun_reach(gun_of(fight_.tuning, *me));
-        if (glm::distance(target->place, me->place) < reach) f.has_lead = true, f.lead = local(lead_place(*me, meant, static_cast<double>(gun_of(fight_.tuning, *me).speed))), f.lead += static_cast<float>(glm::distance(target->place, me->place)) * (glm::mat3_cast(glm::quat(camera_.facing)) * wanders);
+        const double reach = gun_reach(shells_of(fight_.tuning, *me));
+        if (f.throws && glm::distance(target->place, me->place) < reach) f.has_lead = true, f.lead = local(lead_place(*me, meant, static_cast<double>(shells_of(fight_.tuning, *me).speed))), f.lead += static_cast<float>(glm::distance(target->place, me->place)) * (glm::mat3_cast(glm::quat(camera_.facing)) * wanders);
         if (me->lock_on == target_ && me->missiles > 0) f.lock = me->lock / missile_of(fight_.tuning, *me).lock;
     }
 }

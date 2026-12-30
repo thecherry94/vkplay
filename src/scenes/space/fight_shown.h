@@ -88,10 +88,12 @@ private:
         uint8_t side;
         glm::dvec3 at, was;         // where it ends, after this step and after the one before: the ship is shown in between, so the beam is as well
         bool hits;
-        uint8_t kind = 0;           // Arms::laser
+        Gun kind = Gun::Beam;
+        uint8_t mount = 0;          // which of its guns
     };
     struct RailTrail { glm::dvec3 from, to; float left; };
     std::vector<RailTrail> rails_;                  // where bolts of a rail gun have been, for a third of a second
+    std::map<uint32_t, Handle> howls_;          // Lancers who are about to shoot
     std::map<uint32_t, Handle> loads_;          // lances that take their power, and their sound
     struct Struck {                 // a shield that glows where it was hit
         uint32_t ship;

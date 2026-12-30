@@ -392,6 +392,7 @@ void triggers(World& world, const std::span<const ShipInput> inputs, const RockG
         const glm::dvec3 aim = aim_of(ship), muzzle = ship.place + aim * (0.5 * static_cast<double>(n.length));
         for (float* wait : {&ship.missile_wait, &ship.flare_wait}) *wait = std::max(0.0f, *wait - kDt);
         mounts_step(ship, input.armed, tuning, events);
+        ship.glow = input.glows ? std::min(ship.glow + kDt, 5.0f) : std::max(0.0f, ship.glow - 3 * kDt);
         guns_aim(ship, world.step, tuning);
         guns_fire(world, ship, input, rocks, tuning, events);
         missile_looks(world, ship, rocks, tuning);

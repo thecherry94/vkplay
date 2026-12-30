@@ -16,3 +16,4 @@ place cockpit.gltf 0 0 0
 place corvettes.gltf 0 0 0
 place workshop.gltf 0 0 0
 place arms.gltf 0 0 0
+place kin.gltf 0 0 0

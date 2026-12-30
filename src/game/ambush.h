@@ -2,6 +2,7 @@
 #pragma once
 
 #include "game/fight.h"
+#include "game/raiders.h"
 #include "game/sim/drive.h"
 #include "game/sim/pull.h"
 #include "game/sim/system.h"
@@ -19,8 +20,8 @@ struct Ambush {
     double since = 0;                   // seconds in this state
     double caught_at = 1e9;             // seconds after the drive has gone; never, on most trips
     bool last_time = false;             // nobody is caught twice in a row
-    int raiders = 0;                    // how many
-    enum class Rank : uint8_t { Novices, Veterans, Aces } rank = Rank::Novices;     // how hard they pull, and how well they fly afterwards
+    int raiders = 0;                    // how many light ones they are worth: gang_of says who comes
+    Rank rank = Rank::Novices;          // how hard they pull, and how well they fly afterwards
     double come_in = 0;                 // seconds until they are there, in a Fight
     Pull pull;
     Tumble tumble;
@@ -30,8 +31,6 @@ struct Ambush {
     std::vector<Shaken> shaken;
     double shaken_for = 0;              // seconds since they came
 };
-constexpr double kPullsBy[] = {1.15, 1.45, 1.65};      // by rank: Pull::strong, give or take a twelfth
-constexpr float kFliesBy[] = {0.60f, 0.72f, 0.92f};     // and how good their pilots are
 constexpr double kHuntFor = 4.5;        // seconds from the warning to the pull
 // Torn out of fast flight, a ship keeps a rest of that speed: it is flung away from those who have done it, and has a few seconds before they are there.
 constexpr double kFlungLeast = 2600, kFlungMost = 3600, kFlungAside = 32;       // m/s, degrees beside the way

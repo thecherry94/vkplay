@@ -2,6 +2,7 @@
 // a player of middling skill win about half of them, and is there always something to do?
 //   check_fight [fights=100] [seed=1] [seeds=1] [skill=0.5] [threads=4] [won=40,60]
 //       fights: for each seed. won: how many per cent have to be won; without it nobody asks
+//       ship=sparrow made=0.6 purse=9 kinds=lancer,light: his ship, how good that of raiders is, their purse, and who they are
 //   check_fight ... trace=N          the fight of seed N, second by second, and what happened in it
 //   check_fight ships=40 [seconds=60]     how long a step takes with so many ships that fight each other
 //   check_fight ... record=<file>    writes down the fight of `seed`, for fight_replay
@@ -31,6 +32,10 @@ namespace {
 constexpr double kLongestFight = 600, kSilent = 60, kClose = 3000;        // seconds, seconds, metres
 
 Arms g_arms;                                 // what the player's ship carries
+ShipKind g_his = ShipKind::Fighter;          // and which one it is
+int g_more = 1;                              // times as many raiders in each wave
+float g_made = 1, g_purse = 0;               // of the raiders, as in Fight
+std::vector<ShipKind> g_kinds;               // raiders in place of those that a wave has: the first, the second and so on, and round again
 
 struct Report {
     uint64_t seed = 0;
@@ -50,8 +55,9 @@ struct Report {
 
 const char* name_of(Event::What what)
 {
-    constexpr const char* names[] = {"Laser", "GunShot", "MissileAway", "HitShield", "HitHull", "HitRock", "ShieldDown", "ShieldBack", "Explosion", "ShipGone", "FlareOut", "Arrival"};
-    return names[static_cast<int>(what)];
+    constexpr const char* names[] = {"Laser", "GunShot", "MissileAway", "HitShield", "HitHull", "HitRock", "ShieldDown", "ShieldBack", "Explosion", "ShipGone", "FlareOut", "Arrival", "PartOut", "PartBack", "Burst", "PowerShifts", "WeaponsMove", "WeaponsLock"};
+    const auto which = static_cast<size_t>(what);
+    return which < std::size(names) ? names[which] : "something";
 }
 const char* name_of(Pilot::Aim aim)
 {
@@ -76,7 +82,8 @@ Report one_fight(uint64_t seed, const Tuning& tuning, float skill, bool trace, R
 {
     Report r;
     r.seed = seed;
-    Fight fight = fight_begin(seed, tuning, true, {}, skill);
+    Fight fight = fight_begin(seed, tuning, true, {}, skill, g_his);
+    fight.made = g_made, fight.purse = g_purse, fight.kinds = g_kinds, fight.more = g_more;
     if (Ship* me = world_find(fight.world, fight.player)) me->arms = g_arms, me->missiles = missiles_full(tuning, *me, 0);
     if (recording) recording->seed = seed, recording->tuning = tuning;
     std::vector<Event> events;
@@ -129,9 +136,9 @@ Report one_fight(uint64_t seed, const Tuning& tuning, float skill, bool trace, R
 
         int attackers = 0;
         for (const Pilot& p : fight.pilots) attackers += attacks(p) && p.whom == fight.player;
-        if (attackers > static_cast<int>(tuning.fight.attackers)) wrong("too many attack the player", 0);
-        std::erase_if(aimed_at_player, [&](const auto& a) { return now - a.second > 0.02; });
-        if (aimed_at_player.size() > static_cast<size_t>(tuning.fight.attackers)) wrong("too many shoot at the player", 0);
+        float costs = 0;
+        for (const Pilot& p : fight.pilots) if (attacks(p) && p.whom == fight.player) if (const Ship* who = world_find(fight.world, p.ship); who && who->side == kTheirs) costs += raider_costs(who->kind);
+        if (attackers > 1 && costs > (fight.purse > 0 ? fight.purse : tuning.fight.purse) + 0.01f) wrong("more attack the player than the purse allows", 0);
         r.shot_at += attackers > 0;
 
         bool close = false;
@@ -254,7 +261,20 @@ int main(int argc, char** argv)
         else if (name == "arms") {                // as in Arms: laser, gun, missiles, each 0 to 2
             unsigned l = 0, g = 0, m = 0;
             good &= std::sscanf(value.c_str(), "%u,%u,%u", &l, &g, &m) == 3 && l < kArmsOfEach && g < kArmsOfEach && m < kArmsOfEach;
-            g_arms = {static_cast<uint8_t>(l), static_cast<uint8_t>(g), static_cast<uint8_t>(m)};
+            g_arms = arms_with(static_cast<Gun>(l), arms_with(static_cast<Gun>(3 + g), {.missile = static_cast<uint8_t>(m)}));
+        }
+        else if (name == "made") good &= number(g_made);
+        else if (name == "purse") good &= number(g_purse);
+        else if (name == "more") good &= number(g_more);
+        else if (name == "ship" || name == "kinds") {
+            for (size_t at = 0; at < value.size();) {
+                const size_t end = std::min(value.find(',', at), value.size());
+                size_t kind = 0;
+                while (kind < kShipKinds && value.substr(at, end - at) != ship_word(kind)) ++kind;
+                if (kind == kShipKinds) { good = false; break; }
+                if (name == "ship") g_his = static_cast<ShipKind>(kind); else g_kinds.push_back(static_cast<ShipKind>(kind));
+                at = end + 1;
+            }
         }
         else if (name == "record") record = value;
         else good = false;

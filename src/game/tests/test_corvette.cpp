@@ -154,7 +154,7 @@ void the_job()
     for (; t < 900 && !gone; t += kStep) {
         Ship* me = world_find(j.fight.world, j.fight.player);
         if (!me) break;
-        me->hull = 1, me->shield = std::max(me->shield, 0.2f);
+        me->hull = 1, me->shield = std::max(me->shield, 0.2f), me->made = 2;        // nobody hunts it in the ship that he begins with
         events.clear();
         (void)journey_step(j, {}, false, events);
         there |= j.said == AmbushSays::CorvetteThere, help |= j.said == AmbushSays::CorvetteHelp, osprey |= j.said == AmbushSays::CorvetteOspreys, gone |= j.said == AmbushSays::CorvetteGone;

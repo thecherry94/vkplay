@@ -34,7 +34,7 @@ constexpr float kDoorOpens = 97, kOuterOpens = 142, kRackDown = 0.42f;          
 struct Barrels { const char* mesh; float slides; vec3 mouth; };
 Barrels barrels_of(ShipKind kind)
 {
-    if (kind == ShipKind::Heavy) return {"marabou_gun", 4.0f, {3.2f, -1.6f, -15.0f}};
+    if (is_heavy(kind)) return {"marabou_gun", 4.0f, {3.2f, -1.6f, -15.0f}};
     return {"skua_gun", 2.0f, {1.4f, -0.45f, -6.6f}};
 }
 
@@ -53,10 +53,18 @@ Mounts mounts_of(ShipKind kind, uint8_t side, float armed, const vec3& aim, floa
     const auto add = [&](const char* mesh, uint32_t materials, const glm::mat4& at) { m.parts[static_cast<size_t>(m.count++)] = {mesh, materials, at}; };
     const float over = 0.035f * std::sin(3.14159265f * between(0.86f, 1.0f, armed));       // barrels stop a little too far out: one sees that they are heavy
     const glm::mat4 none(1);
-    if (kind == ShipKind::Heavy || side != 0) {
+    if (kind == ShipKind::Gnat) {                    // so small that its two guns are a part of it
+        for (const int s : {0, 1}) m.guns[s] = m.lasers[s] = vec3(s ? 0.7f : -0.7f, -0.2f, -3.0f);
+        m.barrels = 2;
+        return m;
+    }
+    const auto laser = std::min<size_t>(static_cast<size_t>(has.guns[0].gun), 2), gun_kind = std::clamp<size_t>(static_cast<size_t>(has.guns[1].gun), 3, 5) - 3;       // the numbers in the lists above
+    if (is_heavy(kind) || side != 0) {
         const Barrels b = barrels_of(kind);
         const vec3 back = {0, 0, b.slides * (1 - between(0.30f, 0.88f, armed) - over + 0.06f * kick)};
         add(b.mesh, 1, glm::translate(none, back));
+        if (kind == ShipKind::Lancer) add("lancer_more", 6, none);              // what is not on every Skua, and every Marabou
+        if (kind == ShipKind::Bulwark) add("bulwark_more", 6, none);
         for (const int s : {0, 1}) m.guns[s] = m.lasers[s] = b.mouth * vec3(s ? 1 : -1, 1, 1) + back;
         m.barrels = 2;
         return m;
@@ -67,17 +75,17 @@ Mounts mounts_of(ShipKind kind, uint8_t side, float armed, const vec3& aim, floa
     for (const Lid& lid : kLids) add(lid.mesh, 2, turned(lid.hinge, lid.way * kOpens * between(0, 0.36f, lit), {0, 0, 1}));
     const glm::mat4 arms = turned(kArms, kSwing * between(0.22f, 0.86f, lit), {1, 0, 0});
     add("fighter_arms", 1, arms);
-    const vec3 way = glm::normalize(glm::mix(vec3(0, 0, -1), aim, between(0.80f, 1.0f, lit)));
+    const vec3 way = glm::normalize(glm::mix(vec3(0, 0, -1), has.guns[0].fixed ? vec3(0, 0, -1) : aim, between(0.80f, 1.0f, lit)));
     const vec3 looks = glm::normalize(vec3(way.x, std::min(way.y, kLaserUp), way.z));      // its rear end stays out of the engine
     for (const int s : {0, 1}) {
         const vec3 hangs = vec3(arms * glm::vec4(vec3(0, kLaser.y, kLaser.z) - kArms, 1)) + vec3(s ? kLaser.x : -kLaser.x, 0, 0);
-        add(kLasers[has.laser % kArmsOfEach], has.laser ? 6 : 2, glm::translate(none, hangs) * facing_to(looks));
+        add(kLasers[laser], laser ? 6 : 2, glm::translate(none, hangs) * facing_to(looks));
         m.lasers[s] = hangs + kMouth * looks;
     }
 
     // In the belly: the lids fold back until they lie flat below the hull, the gun comes down on its cradle, deeper than they are, and the barrel slides out of it. So it can turn to all sides.
     for (const Lid& lid : kHatches) add(lid.mesh, 2, turned(lid.hinge, lid.way * kHatchOpens * between(0, 0.32f, low), {0, 0, 1}));
-    const vec3 gun_way = glm::normalize(glm::mix(vec3(0, 0, -1), aim, between(0.80f, 1.0f, low)));
+    const vec3 gun_way = glm::normalize(glm::mix(vec3(0, 0, -1), has.guns[1].fixed ? vec3(0, 0, -1) : aim, between(0.80f, 1.0f, low)));
     const float lowers = -kLowers * between(0.22f, 0.76f, low);
     for (const vec3& hinge : kCradle) add("fighter_cradle", 1, turned(hinge, lowers, {1, 0, 0}));
     const vec3 sled = vec3(turned(kCradle[0], lowers, {1, 0, 0}) * glm::vec4(kSled - kCradle[0], 1)), gun = sled + kGun - kSled;
@@ -86,8 +94,8 @@ Mounts mounts_of(ShipKind kind, uint8_t side, float armed, const vec3& aim, floa
     const glm::mat4 stands = glm::translate(none, gun) * facing_to(points);
     const float heavy = 0.035f * std::sin(3.14159265f * between(0.86f, 1.0f, low));
     const float slid = kBarrelSlides * (between(0.62f, 0.94f, low) + heavy - 0.13f * kick);
-    const uint32_t made = has.gun ? 6 : 1;
-    add(kGuns[has.gun % kArmsOfEach], made, stands), add(kGunBarrels[has.gun % kArmsOfEach], made, stands * glm::translate(none, vec3(0, 0, -slid)));
+    const uint32_t made = gun_kind ? 6 : 1;
+    add(kGuns[gun_kind], made, stands), add(kGunBarrels[gun_kind], made, stands * glm::translate(none, vec3(0, 0, -slid)));
 
     // Below the wings: a pod at each side. Its doors swing down, and then what is in it comes lower, until it has a free way ahead.
     for (const int s : {0, 1}) {

@@ -18,6 +18,8 @@ struct Pilot {
     uint32_t whom = 0;                   // 0: nobody
     double until = 0;                    // the time (steps * kStep) at which this ends at the latest
     bool has_shot = false;               // since this attack began: nobody turns back before
+    double offers = 0;                   // until then he flies straight on after an attack, as a chance for whoever he has attacked
+    double lit = 0;                      // seconds for which a Lancer has shown his lamp in this attack
     double rested = 0;                   // since when he has not attacked: whoever has waited longest is next
 
     uint64_t chance = 1;                 // his own, so that what he does depends on nobody else's luck
@@ -37,6 +39,11 @@ struct Pilot {
     int64_t behind = -1;                 // the number of the rock that he wants between him and the other
     bool operator==(const Pilot&) const = default;
 };
+
+// How a kind of ship is flown. A Light one sits behind somebody. A Lancer comes from far away, straight and fast, shows a lamp before he shoots, flies past, and turns only far behind. Gnats come close, all at once, and
+// are back at once. A Bulwark hardly goes away: it keeps its bow towards him.
+constexpr double kLancerShows = 1.2;     // seconds of the lamp before his first shot
+constexpr double kLancerFrom = 1300;     // metres: closer than that he does not begin
 
 bool attacks(const Pilot& pilot);        // Attack or Help
 

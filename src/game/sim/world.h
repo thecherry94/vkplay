@@ -27,6 +27,7 @@ struct ShipInput {                      // what a hand on the controls says; nev
     glm::vec3 aim = {0, 0, -1};         // where weapons point, seen from the ship; at most kAimCone from the nose
     bool boost = false, burst = false, assist_off = false, first = false, second = false, missile = false, flare = false;     // first, second: the two buttons for guns; which of them fire, says GunFit::groups
     uint8_t set = 0;                    // which of the three sets of groups he has in hand
+    bool glows = false;                 // whoever is about to shoot hard shows it
     bool armed = false;                 // he wants his weapons out. They come out of the hull, lock, and only then do triggers do anything; flares always work
     uint8_t power = 0;                  // 1, 2, 3: one unit more for the engines, the weapons, the shield; 4: evenly. Once for each time it is pressed
     bool operator==(const ShipInput&) const = default;
@@ -42,6 +43,7 @@ enum class ShipKind : uint8_t { Fighter, Heavy, Light, Turret, Reactor, Dish, Sh
 // Large ships that fight: corvettes, one day more. What shoots on them are turrets, ships of their own that ride on them (Ship::rides): each aims for itself, can be chosen, hit and lost.
 constexpr bool capital(ShipKind kind) { return kind == ShipKind::Caracara || kind == ShipKind::Goshawk || kind == ShipKind::Petrel; }
 constexpr bool flies(ShipKind kind) { return kind < ShipKind::Turret || capital(kind) || kind >= ShipKind::Sparrow; }
+constexpr bool is_heavy(ShipKind kind) { return kind == ShipKind::Heavy || kind == ShipKind::Bulwark; }       // too wide for caves
 constexpr bool is_fighter(ShipKind kind) { return kind == ShipKind::Fighter || kind == ShipKind::Sparrow; }      // the same hull, hatches and seat
 // Whose weapons lie in the hull until somebody wants them (Ship::armed). A captain has his out always; the player's own corvette, the Petrel, is like a fighter in that.
 constexpr bool puts_away(ShipKind kind) { return flies(kind) && (!capital(kind) || kind == ShipKind::Petrel); }
@@ -117,6 +119,7 @@ struct Ship {
     float store = 1;                    // the energy for its guns, a share of all it can hold
     bool dry = false;                   // it was empty: what shines without a pause waits until there is some again
     float dazzled = 0;                  // seconds: a flare has thrown its guns off that follow the pointer
+    float glow = 0;                     // seconds for which a lamp in its bow has been growing: it is about to shoot (ShipInput::glows)
     float made = 1;                     // how good it is for one of its kind: times the points of its shield, hull and guns
     bool boosts = false;                // for the picture and the sound
     float burst = 0, kick = 0;          // seconds since a burst began (burst.h), 0: there is none; m/s at which it throws the ship ahead now

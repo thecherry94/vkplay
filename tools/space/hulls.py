@@ -21,7 +21,8 @@ SHIPS = {"fighter": ("fighter/fighter.gltf", 0.4, None), "light": ("skua/skua.gl
          "turret": ("nest.gltf", 0.4, "turret"), "reactor": ("nest.gltf", 1.2, "reactor"), "dish": ("nest.gltf", 1.2, "dish"),
          "shuttle": ("station/station.gltf", 0.6, "boat"), "hauler": ("craft.gltf", 1.0, "hauler_craft"), "freighter": ("craft.gltf", 2.0, "freighter_craft"), "tanker": ("craft.gltf", 1.6, "tanker"), "digger": ("craft.gltf", 0.8, "digger"),
          "liner": ("craft.gltf", 1.6, "liner"), "courier": ("craft.gltf", 0.6, "courier"), "cutter": ("craft.gltf", 0.4, "cutter"), "ferry": ("craft.gltf", 1.0, "ferry"), "yacht": ("craft.gltf", 0.5, "yacht"), "frigate": ("corvettes.gltf", 2.0, "osprey"),
-         "caracara": ("corvettes.gltf", 2.0, "caracara"), "mounted": ("corvettes.gltf", 0.5, "corvette_turret"), "goshawk": ("corvettes.gltf", 2.0, "goshawk")}
+         "caracara": ("corvettes.gltf", 2.0, "caracara"), "mounted": ("corvettes.gltf", 0.5, "corvette_turret"), "goshawk": ("corvettes.gltf", 2.0, "goshawk"),
+         "lancer": ("kin.gltf", 0.4, ("lancer", "lancer_more")), "gnat": ("kin.gltf", 0.15, "gnat"), "bulwark": ("kin.gltf", 0.8, ("bulwark", "bulwark_more"))}
 PLACES = {"mine": ("mine.gltf", 8.0, 0.0), "shipyard": ("shipyard.gltf", 5.0, 1.0), "nest": ("nest.gltf", 10.0, 0.9),
           **{name: ("outposts.gltf", 5.0, 1.0, name) for name in ("wren", "dipper", "plover", "siskin", "rook", "heron", "swift", "linnet", "quay")}, "harbour": ("outposts.gltf", 5.0, 1.0, ("harbour", "harbour_solid"))}                       # by `file=` in system.txt: metres of a cell, and by how many metres it is thicker than what one sees, or a ship would slip through a thin beam between two cells. Lattices count as solid: no ship fits between their beams. No balls: nobody asks what a place touches
 FINER, AROUND, MOST_BALLS = 3, 12, 32                       # small cells in a large one while we measure; large cells around the ship: beyond them distances are only guessed, and shield and `width` together are 3.7 m; balls
@@ -31,11 +32,14 @@ def points_of(path, apart, beams=False, mesh=None):
     """Points all over the surface of the first mesh in that file, or of the one of that name. beams: most of it is long and thin, so each triangle gets as many across as it is wide; the other way a shipyard had 86 million of them."""
     with open(path) as f:
         file = json.load(f)
-    with open(path.replace(".gltf", ".bin"), "rb") as f:
-        data = f.read()
+    files = []
+    for b in file["buffers"]:                    # some ships borrow the shape of others
+        with open(os.path.join(os.path.dirname(path), b["uri"]), "rb") as f:
+            files.append(f.read())
+    data_of = lambda a: files[file["bufferViews"][file["accessors"][a]["bufferView"]].get("buffer", 0)]
     at = []
     for p in [p for m in ([m for m in file["meshes"] if m["name"] in mesh] if isinstance(mesh, tuple) else [next(m for m in file["meshes"] if mesh in (None, m["name"]))]) for p in m["primitives"]]:
-        t = read(file, data, p["attributes"]["POSITION"])[read(file, data, p["indices"])[:, 0]].reshape(-1, 3, 3)
+        t = read(file, data_of(p["attributes"]["POSITION"]), p["attributes"]["POSITION"])[read(file, data_of(p["indices"]), p["indices"])[:, 0]].reshape(-1, 3, 3)
         if beams:
             ends = np.linalg.norm(t[:, [1, 2, 0]] - t, axis=2)
             t = t[np.arange(len(t))[:, None], (ends.argmax(axis=1)[:, None] + [0, 1, 2]) % 3]          # its longest side first

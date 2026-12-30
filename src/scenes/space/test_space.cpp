@@ -62,7 +62,7 @@ void steering()
     c.held.set('W'), c.held.set('A'), c.held.set(Controls::Space), c.held.set('Q');
     c.buttons[1] = true;
     const ShipInput in = input_from(c, {0, 0, -1});
-    expect(in.thrust == glm::vec3(-1, 0, 1) && in.turn.z == 1 && in.assist_off && in.gun && in.armed && !in.laser && !in.boost, "keys mean what the first picture says");
+    expect(in.thrust == glm::vec3(-1, 0, 1) && in.turn.z == 1 && in.assist_off && in.second && in.armed && !in.first && !in.boost, "keys mean what the first picture says");
     c.buttons[1] = false;
     expect(!input_from(c, {0, 0, -1}).armed, "without a trigger nobody asks for weapons");
     c.held.set(Controls::Ctrl);
@@ -162,6 +162,11 @@ void nothing_clips(const std::filesystem::path& file)
     struct Worst { float deep = 0, armed = 0; glm::vec2 turns = {}; glm::vec3 at = {}; };
     using Found = std::map<std::string, Worst>;       // the worst of each pair, in metres
     // Each set of weapons on a thread of its own: they only read what stands above.
+    const auto with_all = [](uint8_t made) {
+        Arms arms;
+        for (size_t slot = 0; slot < 3; ++slot) arm_put(arms, slot, made);
+        return arms;
+    };
     const auto look = [&](uint8_t made) {
     Found into;
     Worst now;
@@ -172,7 +177,7 @@ void nothing_clips(const std::filesystem::path& file)
             if (armed < 0.8f && turns != glm::vec2(0)) continue;
             const float t = std::tan(glm::radians(kAimCone));
             now = {0, armed, turns, {}};
-            const Mounts m = mounts_of(ShipKind::Fighter, 0, armed, glm::normalize(glm::vec3(t * turns, -1)), 0, {made, made, made});
+            const Mounts m = mounts_of(ShipKind::Fighter, 0, armed, glm::normalize(glm::vec3(t * turns, -1)), 0, with_all(made));
             for (int i = 0; i < m.count; ++i) {
                 const MountPart& part = m.parts[static_cast<size_t>(i)];
                 const bool below = (part.at * glm::vec4(0, 0, 0, 1)).y < -0.3f;

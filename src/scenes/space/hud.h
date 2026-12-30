@@ -35,6 +35,13 @@ struct HudFacts {
     Arms arms;                          // what is in his hatches
     int turrets = -1, turrets_all = 0;  // of a corvette: how many are left, and how many it had; -1: he sits in a fighter
     float long_gun = 1;                 // how far that has loaded
+    int set = 0;                        // of his guns: which one he has in hand,
+    float set_new = 0;                  // seconds that it is still worth a word,
+    std::string guns_first, guns_second;                // what each button fires in it
+    bool fixed = false, throws = false; // something in it looks where the nose does; something throws what has to be aimed ahead
+    glm::vec3 nose_at = {};             // a place far ahead of the nose
+    float store = 1, dazzled = 0;       // energy for them; seconds that a flare still throws them off
+    bool dry = false;
     float lance = 0;                    // how far a lance has taken its power, 0 to 1
     float speed = 0, throttle = 0, shield = 0, hull = 0, heat = 0;      // m/s; the others are shares
     uint32_t missiles = 0, flares = 0;

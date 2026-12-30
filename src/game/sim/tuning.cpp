@@ -141,7 +141,11 @@ constexpr Other kOthers[] = {
     {"pilot.missile_every", [](Tuning& t) -> float& { return t.pilot.missile_every; }, 0.1f, 1000},
     {"fight.first", [](Tuning& t) -> float& { return t.fight.first; }, 0, 60},
     {"fight.pause", [](Tuning& t) -> float& { return t.fight.pause; }, 0, 60},
-    {"fight.attackers", [](Tuning& t) -> float& { return t.fight.attackers; }, 1, 20},
+    {"fight.purse", [](Tuning& t) -> float& { return t.fight.purse; }, 1, 200},
+    {"fight.behind", [](Tuning& t) -> float& { return t.fight.behind; }, 0, 50},
+    {"fight.unseen", [](Tuning& t) -> float& { return t.fight.unseen; }, 0, 50},
+    {"fight.missiles", [](Tuning& t) -> float& { return t.fight.missiles; }, 0, 50},
+    {"fight.offers", [](Tuning& t) -> float& { return t.fight.offers; }, 0, 10},
     {"hand.helps_all", [](Tuning& t) -> float& { return t.hand.helps_all; }, 0, 30},
     {"hand.helps_none", [](Tuning& t) -> float& { return t.hand.helps_none; }, 0, 30},
 };

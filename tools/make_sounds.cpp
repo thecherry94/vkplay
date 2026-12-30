@@ -156,6 +156,14 @@ int main(int argc, char** argv)
                         + 0.5 * c.step(v, 6200, 1.5, false) * std::exp(-t * 9)) * std::min(1.0, t * 2500) * (1 - t / 1.5);
         }), 0.95);
     }
+    {   // Somebody comes at one with a lamp in his bow: a howl of two horns that do not quite agree, and the air of a throat that there is not. How high it is says whoever plays it, higher and higher.
+        Noise n{341};
+        Filter f, g;
+        ok &= write(to, "howl", loop(2.0, [&](double t) {
+            const double v = n(), a = std::sin(2 * kPi * 196 * t + 0.9 * std::sin(2 * kPi * 5 * t)), b = std::sin(2 * kPi * 293 * t + 0.7 * std::sin(2 * kPi * 7 * t)), c = std::sin(2 * kPi * 98 * t);
+            return soft(1.5 * (0.8 * a + 0.55 * b + 0.5 * c + 0.35 * a * b) * (0.8 + 0.2 * std::sin(2 * kPi * 11 * t)) + 1.1 * f.step(v, 1500, 3.0, false) + 0.8 * g.step(v, 260, 1.2, true));
+        }), 0.62);
+    }
     {   // Fourteen pieces from one barrel: a door that is slammed, and what falls after it.
         Noise n{321};
         Filter a, b, c;
