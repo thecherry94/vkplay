@@ -9,7 +9,7 @@ struct Journey;
 
 enum class Rank : uint8_t { Novices, Veterans, Aces };
 constexpr double kPullsBy[] = {1.15, 1.45, 1.65};       // by rank: Pull::strong, give or take a twelfth
-constexpr float kFliesBy[] = {0.60f, 0.72f, 0.92f};     // how good their pilots are,
+constexpr float kFliesBy[] = {0.60f, 0.74f, 0.92f};     // how good their pilots are,
 constexpr float kMadeBy[] = {0.68f, 0.82f, 1.0f};       // their ships (Ship::made),
 constexpr float kPurseBy[] = {8, 12, 14};               // and how much they may do to him at the same time (Fight::purse)
 

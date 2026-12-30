@@ -3,6 +3,7 @@
 //   check_fight [fights=100] [seed=1] [seeds=1] [skill=0.5] [threads=4] [won=40,60]
 //       fights: for each seed. won: how many per cent have to be won; without it nobody asks
 //       ship=sparrow made=0.6 purse=9 kinds=lancer,light: his ship, how good that of raiders is, their purse, and who they are
+//   check_fight practice=0..5         the practice fights of the workshop: alone, with a fighter as one gets it (arms=, skill=, won= as above)
 //   check_fight ... trace=N          the fight of seed N, second by second, and what happened in it
 //   check_fight ships=40 [seconds=60]     how long a step takes with so many ships that fight each other
 //   check_fight ... record=<file>    writes down the fight of `seed`, for fight_replay
@@ -10,6 +11,7 @@
 #include "base/platform.h"
 #include "game/sim/weapons.h"
 #include "game/fight.h"
+#include "game/journey.h"
 
 #include <algorithm>
 #include <array>
@@ -233,12 +235,63 @@ int how_long_a_step_takes(int ships, double seconds, const Tuning& tuning)
     return 1;
 }
 
+// The practice fights are the fights that a player has: no friends, his own ship, one gang. Beside Kestrel, as in the game.
+int practice(int which, int fights, uint64_t seed, float skill, int threads, const Tuning& tuning, const Arms& arms, double least, double most)
+{
+    System system;
+    if (const std::string problem = system_load(std::filesystem::path(VKPLAY_SOURCE_ASSETS) / "game" / "system.txt", system); !problem.empty()) return std::printf("FAIL %s\n", problem.c_str()), 1;
+    const RockGrid grid = place_things(system, 0, seed);
+    std::atomic<int> next = 0, won = 0, endless = 0;
+    std::mutex lock;
+    std::vector<double> took, kept;
+    std::array<double, 5> at_once = {}, does = {};             // how many are after him; what he does himself (Pilot::Aim)
+    double fires = 0, dry = 0, hot = 0;                       // shares of the time
+    const auto fly = [&] {
+        for (int i = next++; i < fights; i = next++) {
+            Journey j;
+            j.system = system, j.here = 0;
+            j.fight = fight_in_peace(seed + static_cast<uint64_t>(i), tuning, false, system.places[0].place + kStart - kStation, {1, 0, 0, 0});
+            j.fight.grid = grid;
+            Ship& his = *world_find(j.fight.world, j.fight.player);
+            his.arms = arms, his.missiles = missiles_full(tuning, his, 0);
+            practice_begins(j, which);
+            fight_joins(j.fight, j.fight.player, skill, 0);
+            std::vector<Event> events;
+            std::array<double, 5> many = {}, mine = {};
+            double shoots = 0, empty = 0, heat = 0;
+            while (!(j.practice.over > 0) && j.practice.since < 600) {
+                events.clear(), practice_step(j, {}, events);
+                for (const Pilot& p : j.fight.pilots) if (p.ship == j.fight.player) ++mine[static_cast<size_t>(p.aim)];
+                if (const Ship* me = world_find(j.fight.world, j.fight.player)) shoots += j.fight.said.first || j.fight.said.second, empty += me->store < 0.05f, heat += me->overheated;
+                ++many[std::min<size_t>(4, static_cast<size_t>(std::ranges::count_if(j.fight.pilots, [&](const Pilot& p) { return p.ship != j.fight.player && attacks(p); })))];
+            }
+            const std::lock_guard hold(lock);
+            for (size_t k = 0; k < many.size(); ++k) at_once[k] += many[k], does[k] += mine[k];
+            fires += shoots, dry += empty, hot += heat;
+            if (!(j.practice.over > 0)) ++endless;
+            else took.push_back(j.practice.took), j.practice.won ? (++won, kept.push_back(j.practice.hull)) : void();
+        }
+    };
+    std::vector<std::thread> all;
+    for (int i = 0; i < threads; ++i) all.emplace_back(fly);
+    for (std::thread& t : all) t.join();
+    std::ranges::sort(took), std::ranges::sort(kept);
+    const double share = 100.0 * won / fights, steps = std::max(1.0, at_once[0] + at_once[1] + at_once[2] + at_once[3] + at_once[4]);
+    std::printf("%s: %.0f %% of %d won, median %.0f s, longest %.0f; winners keep %.0f %% of their hull; attacked by 0/1/2/3/4: %.0f/%.0f/%.0f/%.0f/%.0f %% of the time; %d without an end\n", practice_foes(which).name, share, fights,
+                took.empty() ? 0 : took[took.size() / 2], took.empty() ? 0 : took.back(), kept.empty() ? 0 : 100 * kept[kept.size() / 2], 100 * at_once[0] / steps, 100 * at_once[1] / steps, 100 * at_once[2] / steps, 100 * at_once[3] / steps, 100 * at_once[4] / steps, endless.load());
+    std::printf("    he waits %.0f, attacks %.0f, breaks off %.0f, helps %.0f, dodges %.0f %%; fires %.0f, empty %.0f, too hot %.0f %%\n", 100 * does[0] / steps, 100 * does[1] / steps, 100 * does[2] / steps, 100 * does[3] / steps, 100 * does[4] / steps, 100 * fires / steps, 100 * dry / steps, 100 * hot / steps);
+    if (share >= least && share <= most && endless == 0) return 0;
+    std::printf("FAIL %.0f to %.0f %% should be won, and all should end\n", least, most);
+    return 1;
+}
+
 }   // namespace
 
 int main(int argc, char** argv)
 {
     int fights = 100, seeds = 1, threads = 4, ships = 0, hulls = 1;         // hulls=0: as if nobody had measured the ships
     long long seed = 1, trace = -1;
+    int practises = -1;
     double skill = 0.5, seconds = 60, least = -1, most = 101;
     std::string file, record;
     bool good = true;
@@ -252,6 +305,7 @@ int main(int argc, char** argv)
         else if (name == "seeds") good &= number(seeds);
         else if (name == "threads") good &= number(threads);
         else if (name == "ships") good &= number(ships);
+        else if (name == "practice") good &= number(practises) && practises >= 0 && practises < practice_many();
         else if (name == "trace") good &= number(trace);
         else if (name == "skill") good &= number(skill);
         else if (name == "seconds") good &= number(seconds);
@@ -291,6 +345,7 @@ int main(int argc, char** argv)
     }
     if (hulls)
         if (const std::string problem = hulls_load(std::filesystem::path(VKPLAY_SOURCE_ASSETS) / "game" / "hulls", tuning.hulls); !problem.empty()) return std::printf("FAIL %s\n", problem.c_str()), 1;
+    if (practises >= 0) return practice(practises, fights, static_cast<uint64_t>(seed), static_cast<float>(skill), threads, tuning, g_arms, least, most);
     if (ships > 0) return how_long_a_step_takes(ships, seconds, tuning);
     if (trace >= 0 || !record.empty()) {
         Recording recording;

@@ -6,6 +6,7 @@ Linux only, drawn by the processor.
 import ctypes
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import time
@@ -67,14 +68,21 @@ wait("4, then Enter: down into the workshop", "workshop: down")
 wait("the ship stands", "workshop: on its supports")
 key("s")
 wait("S: the next place", "workshop: looks at Gun")
-key("d"), key("s")
+key("d"), key("s"), key("s")                # each gun is there twice: one that aims for itself, one that does not
 wait("D and S: another gun comes out", "workshop: the hatch holds Scatter gun")
 key("Return")
 wait("Enter: it is his", "workshop: says yes")
-key("s")
+key("s"), key("s")
 wait("S: the next one", "workshop: the hatch holds Rail gun")
 key("a")
 wait("A: his own again", "workshop: the hatch holds Scatter gun", 1)
+wait("S, again and again: a fight for nothing", "workshop: looks at Practice fight", also=lambda: key("s"))
+key("d"), key("Return")
+wait("D and Enter: out among the rocks", "practice: begins")
+key("h")
+wait("H: enough of that", "practice: over")
+wait("the ship stands again", "workshop: on its supports", 1)
+key("a")
 # The pointer, from the middle over the list at the left: a click on whatever place lies there.
 steps = iter(range(60))
 
@@ -100,6 +108,6 @@ key("Escape")
 code = app.wait(30)
 if "petrel 1 1 39000" not in pilot.read_text():
     sys.exit("FAIL he is not in his corvette in what is kept of him")
-if "arms 0 1 0" not in pilot.read_text():
+if not re.search(r"^guns 0 0 \d+ 1 0 \d+ 0$", pilot.read_text(), re.M):
     sys.exit("FAIL the scatter gun is not among what is kept of him")
 sys.exit(f"FAIL exit code {code}" if code else 0)

@@ -15,7 +15,7 @@ const PracticeFoes& practice_foes(int which)
         {"Three Skuas", "what waits on the way to the mine", Rank::Novices, {Light, Light, Light}},
         {"Lancer", "with a Skua: long runs, a lamp and a large gun", Rank::Novices, {Lancer, Light}},
         {"Six Gnats", "tiny, quick, never alone", Rank::Novices, {Gnat, Gnat, Gnat, Gnat, Gnat, Gnat}},
-        {"Bulwark", "with two Skuas: armour in front, nothing behind", Rank::Veterans, {Bulwark, Light, Light}},
+        {"Bulwark", "with a Skua: armour in front, nothing behind", Rank::Veterans, {Bulwark, Light}},
         {"Their best", "a Lancer, a Marabou, two Skuas, and they can fly", Rank::Aces, {Lancer, Heavy, Light, Light}},
     };
     return kFoes[static_cast<size_t>(std::clamp(which, 0, static_cast<int>(kFoes.size()) - 1))];

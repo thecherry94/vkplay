@@ -59,7 +59,7 @@ light.rolling 150
 light.mass 1
 light.shield 85
 light.hull 80
-light.shield_back 0.05
+light.shield_back 0.01
 light.laser 8.5
 light.gun 0.6
 light.store 100
@@ -469,7 +469,7 @@ fixed.helps 1.2              # degrees from the nose in which they still follow 
 dazzle.reach 1200            # metres
 dazzle.lasts 4               # seconds
 dazzle.wide 5                # degrees: nobody hits like that from farther away than a ship is long
-bow.takes 0.4               # a bulwark's: the share of whatever comes from ahead that counts
+bow.takes 0.5               # a bulwark's: the share of whatever comes from ahead that counts
 bow.wide 50                  # degrees from its nose
 
 # ---- Bursts ----
@@ -690,7 +690,7 @@ lancer.rolling 150
 lancer.mass 1
 lancer.shield 60
 lancer.hull 66
-lancer.shield_back 0.05
+lancer.shield_back 0.015
 lancer.laser 50
 lancer.gun 6
 lancer.store 100
@@ -700,13 +700,13 @@ lancer.missiles 0
 lancer.flares 1
 
 gnat.length 6
-gnat.speed 225
-gnat.boost 420
+gnat.speed 185
+gnat.boost 320
 gnat.burst 0
 gnat.full_after 0.8
-gnat.sideways 130
+gnat.sideways 90
 gnat.grip 330
-gnat.turning 135
+gnat.turning 110
 gnat.rolling 240
 gnat.mass 0.2
 gnat.shield 6
@@ -730,11 +730,11 @@ bulwark.grip 120
 bulwark.turning 38
 bulwark.rolling 70
 bulwark.mass 5
-bulwark.shield 170
-bulwark.hull 200
-bulwark.shield_back 0.04
-bulwark.laser 14
-bulwark.gun 4
+bulwark.shield 140
+bulwark.hull 180
+bulwark.shield_back 0.012
+bulwark.laser 8
+bulwark.gun 2
 bulwark.store 100
 bulwark.store_back 1000
 bulwark.heat_room 1

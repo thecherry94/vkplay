@@ -372,9 +372,15 @@ add_executable(check_hand check_hand.cpp)
 target_link_libraries(check_hand PRIVATE vkplay_scenes)
 target_compile_definitions(check_hand PRIVATE VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
-    # He shall win between 40 and 60 of 100, and over 1,200 fights it was 58.9. 300 of them stray from that by 3 on their own, so here is room for twice as much; measure more of them before the numbers are changed.
-    add_test(NAME fight_by_chance COMMAND check_fight fights=100 seeds=3 won=40,65)
+    # Three waves in the fighter that is no longer the ship one begins with: 78 of 100 since raiders share a purse. 300 fights stray from that by 3 on their own, so here is room for more; measure more of them before the numbers are changed.
+    add_test(NAME fight_by_chance COMMAND check_fight fights=100 seeds=3 won=65,90)
     add_test(NAME fight_is_cheap COMMAND check_fight ships=40 seconds=60)
+    # What somebody who flies well has before him in the first ship, alone: the easy ones are won, and none goes on for ever.
+    add_test(NAME fight_practice_easy COMMAND check_fight practice=0 fights=40 skill=0.8 won=90,100)
+    add_test(NAME fight_practice_three COMMAND check_fight practice=1 fights=40 skill=0.8 won=80,100)
+    add_test(NAME fight_practice_lancer COMMAND check_fight practice=2 fights=40 skill=0.8 won=85,100)
+    add_test(NAME fight_practice_gnats COMMAND check_fight practice=3 fights=40 skill=0.8 won=85,100)
+    add_test(NAME fight_practice_bulwark COMMAND check_fight practice=4 fights=40 skill=0.8 won=8,60)
     add_test(NAME fight_can_be_aimed COMMAND check_hand fights=60 at_least=42)      # 23 without any help
     set_tests_properties(fight_can_be_aimed PROPERTIES PROCESSORS 2 TIMEOUT 300)
     set_tests_properties(fight_by_chance PROPERTIES PROCESSORS 4 TIMEOUT 600)
