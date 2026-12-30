@@ -20,6 +20,10 @@ The first screen of a station listed everything that could be done there, and it
 
 {{code: src/scenes/space/pen.cpp#glass}}
 
+**First where, then what.** Pages stood side by side as tabs, and each new thing to do became one more row somewhere. In the end parts of a ship and training fights lay in the same list. "Like why is there not a clean separation", the player asked, and there was no answer. Now a station asks one question, *Where to?*, with five large cards. Behind each card is one kind of thing, a list and a sheet. Esc goes back one step, from everywhere, and it is always written in the same corner.
+
+{{code: src/scenes/space/hud_screens.cpp#cards}}
+
 **Marks lie below glass.** Names of far stations are drawn all over the picture, in whatever order they come. A draw list has channels for that: marks go into the lower one, panels into the upper one, and nobody has to think about the order any more.
 
 **Letters.** The typeface is Rajdhani, under a free licence. The build fetches it at a fixed version and checks it, as it does with everything foreign. ImGui makes letters at any size when they are first needed, so all sizes are shares of the picture's height. What it calls the size of a letter is the height of the whole line, 1.28 times what a web page calls it. Without that number the copy never looks like the draft.
@@ -48,7 +52,7 @@ The first screen of a station listed everything that could be done there, and it
 
 One function knows where rows, pages and buttons lie, and whoever asks what is under the pointer uses the same numbers as whoever draws. `space_steering_and_marks` moves a pointer over the whole picture in steps of six pixels, at four shapes of screen: everything that is shown can be hit, never two things at once, and in a long list the chosen row and the next one can always be seen. `game_trade` reads the description of every job of every station, and asks whether it names where to go. It also presses Enter twice.
 
-The figure: `vkplay --scene space --size 1280x720 --set upscaler=3 --set quality=1 --set seed=2 --set ambush=0 --set visit=38 --set dock=2 --set page=1 --frames 1500 --screenshot jobs.png`.
+The figure: `vkplay --scene space --size 1280x720 --set upscaler=3 --set render_lines=540 --set seed=2 --set ambush=0 --set visit=38 --set dock=2 --set page=1 --frames 1300 --screenshot jobs.png`.
 
 {{figure: figures/10-hail.png}}
 
@@ -63,6 +67,8 @@ What decides a fight got the room: the distance of an enemy and what is left of 
 **"Running short" at 57 percent.** The first descriptions said of every station that it was running short, because that is the reason for the job. The number stood in the same sentence and said otherwise.
 
 **A button that was too small for its words.** "Buy a drink, 10" was wider than the button. Whoever measures the words can make the button wider, but then drawing and pointing disagree about where the next one lies. The price moved to the sheet, where all prices are.
+
+**A key that closed the game.** Esc had always closed the window. With "Esc: back" on every screen, one press too many would have thrown the player out. So the scene is asked first whether it has a step to go back, a training fight included, and before the cards of a station it takes two presses, with a line that says so.
 
 ## Further reading
 

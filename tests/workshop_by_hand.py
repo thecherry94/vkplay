@@ -41,6 +41,12 @@ def key(name):
     xtst.XTestFakeKeyEvent(display, code, 0, 0), x11.XFlush(display), time.sleep(0.25)
 
 
+def step(*names):
+    """Key after key with time for a picture between them: on the processor there are three in a second, and two presses of the same key within one of them are one."""
+    for name in names:
+        key(name), time.sleep(0.9)
+
+
 def told(words):
     return said.read_text(errors="replace").count(words)
 
@@ -63,14 +69,17 @@ def wait(what, words, before=0, seconds=60, also=None):
 
 
 wait("a berth", "in a berth at Kestrel", 1, 90)
-key("d"), key("d"), key("d"), key("Return")
+for name in ("Trade", "Bar", "Hangar"):
+    key("d")
+    wait(f"D: before {name}", f"station: before {name}")
+key("Return")
 wait("three cards further, then Enter: down into the hangar", "workshop: down")
 wait("the ship stands", "workshop: on its supports")
 key("Return")
 wait("Enter: the first room, his weapons", "workshop: looks at Laser")
 key("s")
 wait("S: the next place", "workshop: looks at Gun")
-key("Return"), key("s")
+step("Return", "s")
 wait("Enter and S: another gun comes out", "workshop: the hatch holds Scatter gun")
 key("Return")
 wait("Enter: it is his", "workshop: says yes")
@@ -80,14 +89,14 @@ key("Escape")
 wait("Esc: back, and his own again", "workshop: the hatch holds Scatter gun", 1)
 
 
-key("Escape"), key("d"), key("d"), key("Return")
+step("Escape", "d", "d", "Return")
 wait("Esc, then the third card: training", "workshop: looks at Training")
 key("Return")
 wait("Enter: out among the rocks", "practice: begins")
 key("Escape")
 wait("Esc: enough of that, and the game goes on", "practice: over")
 wait("the ship stands again", "workshop: on its supports", 1)
-key("Escape"), key("a"), key("a"), key("Return")
+step("Escape", "a", "a", "Return")
 wait("back, and into the first room again", "workshop: looks at Laser", 1)
 # The pointer, from the middle over the list at the left: a click on whatever place lies there.
 steps = iter(range(60))
@@ -105,14 +114,14 @@ wait("a click: a place further down", "workshop: looks at ", told("workshop: loo
 for _ in range(3):                          # out of whatever the click has opened; before the cards it would go up, so not once too often
     if re.findall(r"workshop: (.+)", said.read_text(errors="replace"))[-1].startswith("asks which room"):
         break
-    key("Escape"), time.sleep(1)
-key("d"), key("Return")
+    step("Escape")
+step("d", "Return")
 wait("the second card: his ships", "workshop: looks at Your ships")
 key("Return")
 wait("Enter: the corvette is his", "The Petrel is yours")
 key("Return")
 wait("Enter: he goes aboard", "workshop: left", 1)            # once he went out to practise
-key("5"), key("Return")
+step("5", "Return")
 wait("Take off, then Enter: off from the quay", "casts off")
 wait("and out", "is out of its berth")
 key("Escape")

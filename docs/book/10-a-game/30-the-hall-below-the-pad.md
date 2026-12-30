@@ -13,6 +13,12 @@ is closed, and the other comes out.
 
 **An exchange that nobody can catch.** A hatch may hold something else only while it is closed. That is one rule, and all the rest follows from it: whoever goes through the list quickly sees the first one go in, a short pause, and the one on which he has stopped come out. There is no moment at which one thing turns into another, however fast he chooses.
 
+**Three rooms.** The hall is a workshop, a place for ships, and the way to training fights. They lay in one list of ten rows, and the player got lost in it. Now three cards ask which room, and each has only its own list.
+
+**A name with a line to its place.** A list that says *Missiles* does not say where they hang. As long as he chooses a part, the eye stands far enough away to see the whole ship, and every part has a mark there, with a line to its name if it is a weapon. A click on the mark is the same as a click in the list. When he goes into a part, the eye goes close.
+
+**More, but how much more?** Each number stands beside what it means against his own: 53 % more, in green, or 24 % less, in red. For heat and energy less is the good news, so the arrow follows the number and the colour follows what it is worth.
+
 **First seen, then paid.** What hangs there while he chooses is only shown. The ship keeps its own weapons until he pays, and whoever leaves without paying takes off with what he came with.
 
 ## The details
@@ -46,6 +52,8 @@ three of them and comes up again. `space_workshop_selftest` does it as somebody 
 **The best view had a panel before it.** The first points were chosen with an empty screen. Then the list came at the left and the numbers at the right, and the lance hung behind the numbers. A point of view is chosen with everything on the screen that will be there.
 
 **A limit that chance could trip.** `fight_by_chance` failed at 60.7 of 100 fights won, with 60 as the most, right after the missiles had moved from the nose to the pods. Over 900 fights each it was 59.1 before and 58.2 after: nothing. 300 fights stray by 3 on their own, so the test has more room now, and says so.
+
+**A mark that was hidden by a list.** From the first point of view the nearer pod lay behind the panel at the left, so the line for the missiles began at the far one, in the middle of the hull. The eye went back to 18 metres.
 
 ## Further reading
 

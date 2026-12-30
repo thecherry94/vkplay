@@ -199,6 +199,7 @@ private:
     size_t holds_seen_ = 0;
     glm::vec2 hud_size_ = {1280, 720}, desk_pointer_ = {};
     bool desk_clicked_ = false, back_ = false;
+    int card_heard_ = -2;
     double quits_ = 0;                  // seconds that are left to press it again, after he has pressed Esc at a station where nothing is behind him
     int dock_ = 0, desk_page_ = -1;
     int contact_ = 0;                   // for looking at it: 1 hails whoever is there, 2 scans him
@@ -912,6 +913,7 @@ void SpaceScene::shop_sounds()
         if (w.state == Workshop::State::Sinks) plays("kick", 0.18f, 0.55f);
     }
     if (w.state == Workshop::State::There && w.since >= kComesDown && shop_heard_.since < kComesDown) log_info("workshop: on its supports"), plays("hull", 0.22f, 0.6f);
+    if (const Desk& d = journey_.desk; journey_.docking.state == Docking::State::Docked && std::exchange(card_heard_, d.home ? d.card : -1) != (d.home ? d.card : -1)) log_info("station: {} {}", d.home ? "before" : "in", kPages[static_cast<size_t>(d.home ? kCards[d.card] : d.page)]);
     if (in_workshop(w) && w.bay != shop_heard_.bay && w.bay < kBays) log_info("workshop: looks at {}", kBayNames[w.bay]);
     if (in_workshop(w) && w.bay != shop_heard_.bay && w.bay == kBays) log_info("workshop: asks which room");
     for (size_t k = 0; k < w.out.size(); ++k) {

@@ -33,7 +33,7 @@ He also remembered FreeSpace 2, "something about the scale and battles of the sh
 
 {{code: src/scenes/space/night_shown.cpp#great-beam-shown}}
 
-**Both hulls come from the kit of the corvettes**, with plates of 40 to 60 metres in place of ten, and the Harrier as well: built four times too large, so that its seams and hatches come out in the size of a fighter's, and then made smaller.
+**Both hulls come from the kit of the corvettes**, with plates of 40 to 60 metres in place of ten, and the Harrier as well: built four times too large, so that its seams and hatches come out in the size of a fighter's, and then made smaller. Its three barrels slid straight out of their houses at first. The player compared that with something one does not want to be compared with, and missed the hatches of his old ship. Now two lids open on each engine, light goes on in the bay, and a cannon rises on its pistons; below the nose two doors swing down and the large gun is lowered.
 
 ## In our code
 
