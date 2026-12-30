@@ -409,6 +409,9 @@ if(Python3_Interpreter_FOUND)
         # All stations come, in a window as well.
         add_test(NAME space_window_arrives_on_cpu COMMAND ${XVFB_RUN} -a -s "-screen 0 800x600x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/window_arrives_in_space.py $<TARGET_FILE:vkplay> ${TEST_OUT}/runs/space_window_arrives)
         set_tests_properties(space_window_arrives_on_cpu PROPERTIES TIMEOUT 300)
+        # Into the workshop by hand, and out again.
+        add_test(NAME space_workshop_selftest COMMAND ${XVFB_RUN} -a -s "-screen 0 800x600x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/workshop_by_hand.py $<TARGET_FILE:vkplay> ${TEST_OUT}/runs/space_workshop)
+        set_tests_properties(space_workshop_selftest PROPERTIES TIMEOUT 400)
         add_test(NAME keys_selftest COMMAND ${XVFB_RUN} -a -s "-screen 0 800x600x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/press_keys.py $<TARGET_FILE:vkplay> ${CMAKE_SOURCE_DIR}/assets/models/yard/yard.gltf
             ${TEST_OUT}/runs/keys_selftest)
         set_tests_properties(keys_selftest PROPERTIES RUN_SERIAL ON TIMEOUT 300)

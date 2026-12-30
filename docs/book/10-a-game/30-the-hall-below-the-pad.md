@@ -37,13 +37,15 @@ the same hatch.
 ## Checking it
 
 `game_workshop` buys a rail gun, coils and a rack, leaves without paying, and goes through the lists as fast as a hand can, while it looks for a hatch whose content changes while it is open. `space_steering_and_marks` moves all three sets of weapons through 41 positions and seven aims, and asks for each point of a part whether it is in a lid, in a door or in the hull. `space_gpu_workshop` goes down, exchanges
-three of them and comes up again.
+three of them and comes up again. `space_workshop_selftest` does it as somebody who plays: a pilot with money in a berth, in a real window, with keys and a click; at the end the new gun has to be in the file that is kept of him.
 
 ## What went wrong
 
 **A ship that floated.** Its supports ended 30 centimetres below it, and one of them stood where the barrel of the gun comes down. From the first point of view one saw neither. The heights are now those that were measured at the ship.
 
 **The best view had a panel before it.** The first points were chosen with an empty screen. Then the list came at the left and the numbers at the right, and the lance hung behind the numbers. A point of view is chosen with everything on the screen that will be there.
+
+**A limit that chance could trip.** `fight_by_chance` failed at 60.7 of 100 fights won, with 60 as the most, right after the missiles had moved from the nose to the pods. Over 900 fights each it was 59.1 before and 58.2 after: nothing. 300 fights stray by 3 on their own, so the test has more room now, and says so.
 
 ## Further reading
 

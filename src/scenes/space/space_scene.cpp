@@ -162,6 +162,7 @@ private:
     int shop_ = -1;                     // --set shop
     Workshop shop_heard_;               // as it was in the last picture
     std::array<int, 3> shop_moves_ = {};
+    bool berthed_ = false;
     void shop_sounds();
     WorkshopEye shop_eye_;              // in the hall of the workshop
     bool in_hall_ = false;
@@ -807,19 +808,26 @@ void SpaceScene::shop_sounds()
 {
     const Workshop& w = journey_.workshop;
     const auto plays = [&](const char* name, float loud, float pitch) { sound_play(sounds_, name, {.own = true}, loud, pitch); };
+    if (const bool rests = journey_.docking.state == Docking::State::Docked; std::exchange(berthed_, rests) != rests && rests) log_info("in a berth at {}", journey_.traffic.life->posts[journey_.docking.post].name);
     if (w.state != shop_heard_.state) {
+        log_info("workshop: {}", w.state == Workshop::State::Sinks ? "down" : w.state == Workshop::State::There ? "there" : w.state == Workshop::State::Rises ? "up" : "left");
         if (w.state == Workshop::State::Sinks || w.state == Workshop::State::Rises) plays("servo", 0.5f, 0.45f);
         if (w.state == Workshop::State::Sinks) plays("kick", 0.18f, 0.55f);
     }
-    if (w.state == Workshop::State::There && w.since >= kComesDown && shop_heard_.since < kComesDown) plays("hull", 0.22f, 0.6f);          // onto its supports
+    if (w.state == Workshop::State::There && w.since >= kComesDown && shop_heard_.since < kComesDown) log_info("workshop: on its supports"), plays("hull", 0.22f, 0.6f);
+    if (in_workshop(w) && w.bay != shop_heard_.bay && w.bay < kBays) log_info("workshop: looks at {}", kBayNames[w.bay]);
     for (size_t k = 0; k < w.out.size(); ++k) {
         const float by = w.out[k] - shop_heard_.out[k];
         const int way = by > 0 ? 1 : by < 0 ? -1 : 0;
         if (way != 0 && way != shop_moves_[k]) plays("servo", 0.42f, way > 0 ? 1.0f : 1.18f);
         shop_moves_[k] = way;
     }
-    if (shop_heard_.exchanges > 0 && w.exchanges <= 0 && w.shown != shop_heard_.shown) plays("hull", 0.2f, 0.8f);
-    if (w.said > shop_heard_.said) w.good ? plays("shield_back", 0.4f, 1.2f) : plays("lock", 0.3f, 0.6f);
+    if (in_workshop(w) && in_workshop(shop_heard_) && w.shown != shop_heard_.shown) {
+        plays("hull", 0.2f, 0.8f);
+        Arms now = w.shown, before = shop_heard_.shown;
+        for (size_t k = 0; k < 3; ++k) if (arm_in(now, k) != arm_in(before, k)) log_info("workshop: the hatch holds {}", kArmsForSale[k][arm_in(now, k)].name);
+    }
+    if (w.said > shop_heard_.said) log_info("workshop: says {}, {}", w.good ? "yes" : "no", w.says), w.good ? plays("shield_back", 0.4f, 1.2f) : plays("lock", 0.3f, 0.6f);
     shop_heard_ = w;
 }
 
