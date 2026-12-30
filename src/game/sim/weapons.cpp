@@ -307,7 +307,9 @@ void triggers(World& world, const std::span<const ShipInput> inputs, const RockG
                 // Of several each leaves another way, and they come together again at the target.
                 const double turn = 6.283185307179586 * (k + 0.5) / many;
                 const glm::dvec3 way = many == 1 ? aim : glm::normalize(aim + 0.32 * (ship.facing * glm::dvec3(std::cos(turn), std::sin(turn), 0)));
-                world.missiles.push_back({world.next_id++, ship.id, ship.side, ship.lock_on, muzzle, way * least, rack.left, ship.kind == ShipKind::Fighter && ship.side == 0, ship.arms.missile});
+                // Ours come out of the pods below the wings (kPod in src/scenes/space/mounts.cpp), once left, once right.
+                const glm::dvec3 from = ship.kind == ShipKind::Fighter ? ship.place + ship.facing * glm::dvec3((ship.missiles + k) % 2 ? 3.9 : -3.9, -1.5, 0.5) : muzzle;
+                world.missiles.push_back({world.next_id++, ship.id, ship.side, ship.lock_on, from, way * least, rack.left, ship.kind == ShipKind::Fighter && ship.side == 0, ship.arms.missile});
             }
             tell(events, Event::What::MissileAway, ship.id, ship.lock_on, muzzle, muzzle, aim, ship.arms.missile);
         }

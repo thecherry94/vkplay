@@ -14,3 +14,5 @@ place outposts.gltf 0 0 0 without=wren,dipper,plover,siskin,rook,heron
 place craft.gltf 0 0 0
 place cockpit.gltf 0 0 0
 place corvettes.gltf 0 0 0
+place workshop.gltf 0 0 0
+place arms.gltf 0 0 0

@@ -1,0 +1,56 @@
+// The workshop: a hall below the pad of a large station, into which the ship is lowered. There he chooses a place on his ship, a hatch for weapons or a part that can be made better, and sees what he chooses: a weapon comes out of its hatch;
+// for another one it goes in, the hatch is closed for a moment while it is exchanged, and the other comes out. Nothing is paid before that, and whoever goes on without paying gets his own back.
+#pragma once
+
+#include "game/life/purse.h"
+
+#include <array>
+
+struct Journey;
+
+enum class Bay : uint8_t { Laser, Gun, Missiles, Engines, Shields, Racks, Tank, Hold, kCount };
+constexpr int kBays = static_cast<int>(Bay::kCount);
+constexpr const char* kBayNames[kBays] = {"Laser", "Gun", "Missiles", "Engines", "Shield generator", "Missile racks", "Fuel tank", "Hold"};
+constexpr bool is_hatch(int bay) { return bay >= 0 && bay < 3; }       // its number is that of a slot of Arms
+
+struct Workshop {
+    enum class State : uint8_t { Away, Sinks, There, Rises } state = State::Away;
+    double since = 10;                  // seconds in it
+    int bay = 0;                        // where he looks
+    bool inside = false;                // his hand is in the list of what there is for that place, not in that of the places
+    int offer = 0;                      // the row there
+    Arms shown;                         // what lies in the hatches now, for the eyes
+    std::array<float, 3> out = {};      // how far each hatch has let out what is in it, as Ship::armed
+    double exchanges = 0;               // seconds that a closed hatch still needs
+    std::string says;
+    bool good = true;
+    double said = 0;                    // seconds that these words still stand
+};
+struct WorkshopHand {                   // what the hand wants in this step
+    bool opens = false, leaves = false; // from the station's screen, and back to it
+    bool enters = false, backs = false, takes = false;      // into the list of a place, out of it, and: that one
+    int moves = 0, bay = -1, offer = -1;                    // up and down; what the pointer has chosen
+};
+constexpr double kSinks = 1.7, kComesDown = 2.6;            // seconds: through the pad; and onto the clamps
+constexpr double kFolds = 1.15, kExchanges = 0.45;          // of a weapon, one way; with the hatch closed
+
+bool workshop_here(const Journey& journey);                 // where he lies there is one
+constexpr bool in_workshop(const Workshop& w) { return w.state != Workshop::State::Away; }
+void workshop_step(Journey& journey, WorkshopHand& hand);
+// Where his ship is meanwhile, counted from where it rests on the pad, whose way up this is; and how dark it is before his eyes, 0 to 1.
+glm::dvec3 workshop_place(const Workshop& workshop, const glm::dvec3& up);
+constexpr double kBelow = 52;                               // metres from the pad to the hall
+float workshop_dark(const Workshop& workshop);
+
+// All that is said on the screen there.
+struct WorkshopBar { std::string name, value; float now = 0, then = 0; };       // shares of the best there is: what he has, and what he looks at
+struct WorkshopRow {
+    std::string title, sub, value;
+    bool his = false, dear = false;     // it is in his ship; he cannot pay for it
+};
+struct WorkshopSeen {
+    std::vector<WorkshopRow> places, offers;
+    std::string title, kind, text, how, button;     // of what he looks at; button: empty if there is nothing to pay
+    std::vector<WorkshopBar> bars;
+};
+WorkshopSeen workshop_seen(const Journey& journey);

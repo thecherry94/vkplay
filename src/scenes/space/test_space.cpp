@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <future>
 #include <filesystem>
 #include <map>
 #include <set>
@@ -75,7 +76,7 @@ void steering()
 void mounts()
 {
     const auto corner = [](const MountPart& p) { return glm::vec3(p.at * glm::vec4(0.3f, 0.4f, -0.9f, 1)); };
-    for (const auto& [kind, side, count] : {std::tuple{ShipKind::Fighter, uint8_t{0}, 14}, {ShipKind::Light, uint8_t{1}, 1}, {ShipKind::Heavy, uint8_t{1}, 1}}) {
+    for (const auto& [kind, side, count] : {std::tuple{ShipKind::Fighter, uint8_t{0}, 22}, {ShipKind::Light, uint8_t{1}, 1}, {ShipKind::Heavy, uint8_t{1}, 1}}) {
         const glm::vec3 aim = glm::normalize(glm::vec3(0.3f, 0.2f, -1));
         Mounts before = mounts_of(kind, side, 0, aim);
         expect(before.count == count, "as many parts as there are");
@@ -109,17 +110,19 @@ void nothing_clips(const std::filesystem::path& file)
 {
     ModelData ship;
     expect(model_load(file, ship), "the fighter opens");
+    ModelData arms;                                   // and what the workshop puts into its hatches
+    expect(model_load(VKPLAY_SOURCE_ASSETS "/models/space/arms.gltf", arms), "the weapons open");
     // Points all over each part, in its own frame, no farther apart than 6 cm.
     std::map<std::string, std::vector<glm::vec3>> points;
     std::vector<std::array<glm::vec3, 3>> hull;
-    for (const NodeData& n : ship.nodes) {
+    for (const ModelData* const from : {&ship, &arms}) for (const NodeData& n : from->nodes) {
         std::set<std::tuple<int, int, int>> have;
-        const MeshRange& mesh = ship.meshes[n.mesh];
+        const MeshRange& mesh = from->meshes[n.mesh];
         for (uint32_t k = 0; k < mesh.primitive_count; ++k) {
-            const Primitive& p = ship.primitives[mesh.first_primitive + k];
+            const Primitive& p = from->primitives[mesh.first_primitive + k];
             for (uint32_t i = 0; i + 2 < p.index_count; i += 3) {
                 std::array<glm::vec3, 3> t;
-                for (uint32_t c = 0; c < 3; ++c) t[c] = ship.vertices[p.first_vertex + ship.indices[p.first_index + i + c]].position;
+                for (uint32_t c = 0; c < 3; ++c) t[c] = from->vertices[p.first_vertex + from->indices[p.first_index + i + c]].position;
                 if (n.name == "fighter") { hull.push_back(t); continue; }
                 const float longest = std::max({glm::distance(t[0], t[1]), glm::distance(t[1], t[2]), glm::distance(t[2], t[0])});
                 const int many = std::max(1, static_cast<int>(std::ceil(longest / 0.06f)));
@@ -133,7 +136,7 @@ void nothing_clips(const std::filesystem::path& file)
     }
     // How far down and how far up the hull reaches at each place. A bay is open, so there one sees its end.
     constexpr float kCell = 0.025f;
-    constexpr int kWide = 320, kLong = 520;           // x from -4 to 4, z from -9 to 4
+    constexpr int kWide = 320, kLong = 520;           // x from -4 to 4, z from -9 to 4; so only the inner half of a pod
     std::vector<float> low(kWide * kLong, 1e9f), high(kWide * kLong, -1e9f);
     for (const auto& t : hull) {
         const glm::vec3 a = glm::min(t[0], glm::min(t[1], t[2])), b = glm::max(t[0], glm::max(t[1], t[2]));
@@ -150,8 +153,18 @@ void nothing_clips(const std::filesystem::path& file)
                 l = std::min(l, y), h = std::max(h, y);
             }
     }
-    struct Worst { float deep = 0, armed = 0; glm::vec2 turns = {}; glm::vec3 at = {}; } now;
-    std::map<std::string, Worst> into;                // the worst of each pair, in metres
+    std::map<std::string, std::pair<glm::vec3, glm::vec3>> boxes;
+    for (const auto& [name, all] : points) {
+        glm::vec3 a(1e9f), b(-1e9f);
+        for (const glm::vec3& c : all) a = glm::min(a, c), b = glm::max(b, c);
+        boxes[name] = {a, b};
+    }
+    struct Worst { float deep = 0, armed = 0; glm::vec2 turns = {}; glm::vec3 at = {}; };
+    using Found = std::map<std::string, Worst>;       // the worst of each pair, in metres
+    // Each set of weapons on a thread of its own: they only read what stands above.
+    const auto look = [&](uint8_t made) {
+    Found into;
+    Worst now;
     const auto touches = [&](const std::string& what, float deep, const glm::vec3& at) { if (Worst& w = into[what]; deep > (what.find(" and the hull") != std::string::npos && (what.find("lid") != std::string::npos || what.find("hatch") != std::string::npos) ? 0.05f : 0.03f) && deep > w.deep) w = now, w.deep = deep, w.at = at; };
     for (int step = 0; step <= 40; ++step) {
         const float armed = static_cast<float>(step) / 40;
@@ -159,14 +172,17 @@ void nothing_clips(const std::filesystem::path& file)
             if (armed < 0.8f && turns != glm::vec2(0)) continue;
             const float t = std::tan(glm::radians(kAimCone));
             now = {0, armed, turns, {}};
-            const Mounts m = mounts_of(ShipKind::Fighter, 0, armed, glm::normalize(glm::vec3(t * turns, -1)));
+            const Mounts m = mounts_of(ShipKind::Fighter, 0, armed, glm::normalize(glm::vec3(t * turns, -1)), 0, {made, made, made});
             for (int i = 0; i < m.count; ++i) {
                 const MountPart& part = m.parts[static_cast<size_t>(i)];
                 const bool below = (part.at * glm::vec4(0, 0, 0, 1)).y < -0.3f;
-                for (const glm::vec3& own : points[part.mesh]) {
+                const bool hangs = std::string(part.mesh).starts_with("arm_") && std::abs(part.at[3].x) > 3 && std::string(part.mesh) != "arm_pod_door";       // a pod and its rack: they reach into the wing, but not out of it above
+                for (const glm::vec3& own : points.at(part.mesh)) {
                     const glm::vec3 q = glm::vec3(part.at * glm::vec4(own, 1));
                     const int x = static_cast<int>((q.x + 4) / kCell), z = static_cast<int>((q.z + 9) / kCell);
-                    if (x > 0 && z > 0 && x + 1 < kWide && z + 1 < kLong) {
+                    if (hangs && x > 0 && z > 0 && x < kWide && z < kLong) {
+                        if (high[static_cast<size_t>(x * kLong + z)] > -1e8f) touches(std::string(part.mesh) + " and the wing above it", 0.031f + q.y - high[static_cast<size_t>(x * kLong + z)], q);
+                    } else if (x > 0 && z > 0 && x + 1 < kWide && z + 1 < kLong) {
                         float free = below ? -1e9f : 1e9f;                // of the places around it the one with the most room
                         for (int a = -1; a <= 1; ++a)
                             for (int b = -1; b <= 1; ++b) {
@@ -178,15 +194,9 @@ void nothing_clips(const std::filesystem::path& file)
                     for (int k = 0; k < m.count; ++k) {
                         const MountPart& lid = m.parts[static_cast<size_t>(k)];
                         const std::string name = lid.mesh;
-                        if (k == i || (name.find("lid") == std::string::npos && name.find("hatch") == std::string::npos)) continue;
-                        if (std::string(part.mesh).find("lid") != std::string::npos || std::string(part.mesh).find("hatch") != std::string::npos) continue;
-                        static std::map<std::string, std::pair<glm::vec3, glm::vec3>> boxes;
-                        if (!boxes.contains(name)) {
-                            glm::vec3 a(1e9f), b(-1e9f);
-                            for (const glm::vec3& c : points[name]) a = glm::min(a, c), b = glm::max(b, c);
-                            boxes[name] = {a, b};
-                        }
-                        const auto& [a, b] = boxes[name];
+                        if (k == i || (name.find("lid") == std::string::npos && name.find("hatch") == std::string::npos && name.find("door") == std::string::npos)) continue;
+                        if (std::string(part.mesh).find("lid") != std::string::npos || std::string(part.mesh).find("hatch") != std::string::npos || std::string(part.mesh).find("door") != std::string::npos || std::string(part.mesh) == "arm_pod") continue;
+                        const auto& [a, b] = boxes.at(name);
                         const glm::vec3 c = glm::vec3(glm::inverse(lid.at) * glm::vec4(q, 1)), in = glm::min(c - a, b - c);
                         touches(std::string(part.mesh) + " and " + name, std::min({in.x, in.y, in.z}), q);
                     }
@@ -195,10 +205,16 @@ void nothing_clips(const std::filesystem::path& file)
         }
     }
     std::erase_if(into, [](const auto& w) { return w.second.deep <= 0; });
+    return into;
+    };
+    std::vector<std::future<Found>> looks;
+    for (uint8_t made = 0; made < kArmsOfEach; ++made) looks.push_back(std::async(std::launch::async, look, made));
+    Found into;
+    for (std::future<Found>& f : looks) for (const auto& [what, w] : f.get()) if (Worst& worst = into[what]; w.deep > worst.deep) worst = w;
     for (const auto& [what, w] : into)
         std::printf("  %s: %.0f cm, %.2f out, aim %.1f %.1f, at %.2f %.2f %.2f\n", what.c_str(), 100.0 * static_cast<double>(w.deep), static_cast<double>(w.armed), static_cast<double>(w.turns.x), static_cast<double>(w.turns.y), static_cast<double>(w.at.x), static_cast<double>(w.at.y), static_cast<double>(w.at.z));
     expect(into.empty(), "nothing of a weapon goes through a lid or the hull");
-    expect(points.size() == 12, "all parts are there");
+    expect(points.size() == 12 + 11, "all parts are there");
 }
 
 // Ships from above, out of their measured shapes: closed lines, as wide and as long as the ship, wings included, and every part lies inside.

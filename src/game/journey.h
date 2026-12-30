@@ -6,6 +6,7 @@
 #include "game/fight.h"
 #include "game/life/contact.h"
 #include "game/life/desk.h"
+#include "game/life/workshop.h"
 #include "game/life/docking.h"
 #include "game/life/raid.h"
 #include "game/life/traffic.h"
@@ -34,6 +35,8 @@ struct Journey {
     Purse purse;                        // his money, his hold, his promises
     std::optional<Saved> waits;         // from another evening, until the stations are there that it speaks of
     Desk desk;                          // of the station where he lies
+    Workshop workshop;                  // and the hall below it, where work is done on his ship
+    WorkshopHand workshop_hand;         // as the next
     DeskHand desk_hand;                 // set by whoever holds the controls
     Docking docking;                    // at a station there
     Contact contact;                    // what everybody there thinks of the player, and what they talk about

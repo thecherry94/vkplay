@@ -4,7 +4,7 @@
 
 ## Why
 
-Money that buys nothing one feels is a score. The yard sold more room and more fuel; what one did in a fight stayed the same whoever had how much. So it sells weapons now, two for each of the three hatches that a fighter has. The easy way would have been the same laser with larger numbers, and after three of them nobody could go back. A weapon that is worth its
+Money that buys nothing one feels is a score. The yard sold more room and more fuel; what one did in a fight stayed the same whoever had how much. So there are other weapons to buy now, two for each of the three hatches that a fighter has. The easy way would have been the same laser with larger numbers, and after three of them nobody could go back. A weapon that is worth its
 price asks for something else instead.
 
 ## The idea
@@ -20,13 +20,13 @@ Missiles leave in salvos of one or of four.
 
 **What a shield does not stop.** A third of the lance goes through. So the points of a hit are divided first, the shield takes its share of the rest, and what is left of it goes on together with what it could not stop. With a share of zero it is the old calculation to the last bit, and the tests of the old weapons passed without a change.
 
-**Heat that is shared.** The rail gun takes its power where the lasers take it. Whoever has both and pulls both triggers sits in a hot ship after three bolts. That is a price without a number on the screen of the yard.
+**Heat that is shared.** The rail gun takes its power where the lasers take it. Whoever has both and pulls both triggers sits in a hot ship after three bolts. That is a price without a number on any screen.
 
 **What it costs.** The old weapon is taken back for seven tenths. A swap there and back always loses something, so nobody lives from it, and nobody is afraid to try one.
 
 ## In our code
 
-{{file: src/game/tests/test_arms.cpp}} holds each weapon to its sentence. The numbers stand in `assets/game/tuning.txt`, one block for each weapon, and are read again while one flies. What the yard says and asks is in `kArmsForSale` (`src/game/life/purse.cpp`).
+{{file: src/game/tests/test_arms.cpp}} holds each weapon to its sentence. The numbers stand in `assets/game/tuning.txt`, one block for each weapon, and are read again while one flies. What the workshop says and asks is in `kArmsForSale` (`src/game/life/purse.cpp`).
 
 ## Checking it
 

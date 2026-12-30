@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -180,11 +181,13 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = 24, .meshes = {"osprey_armed", "goshawk_armed"}},
             {.kind = Kind::Moves, .count = 104, .meshes = {"fighter_gun", "fighter_barrel", "fighter_cradle", "fighter_sled", "fighter_arms", "skua_gun", "marabou_gun"}},
             {.kind = Kind::Moves, .count = 112, .meshes = {"fighter_hatch_right", "fighter_hatch_left", "fighter_lid_right_outer", "fighter_lid_right_inner", "fighter_lid_left_outer", "fighter_lid_left_inner", "fighter_laser"}},
+            {.kind = Kind::Moves, .count = 96, .meshes = {"arm_pod", "arm_pod_door", "arm_seekers", "arm_swarm", "arm_torpedo", "arm_pulse", "arm_lance", "arm_scatter", "arm_scatter_barrel", "arm_rail", "arm_rail_barrel"}},
             {.kind = Kind::Moves, .count = 3, .meshes = {"cockpit"}},
             {.kind = Kind::Moves, .count = 9, .meshes = {"cockpit_stick", "cockpit_throttle", "fighter_open"}},
             {.kind = Kind::Moves, .count = 8, .meshes = {"caracara", "osprey", "goshawk"}},
             {.kind = Kind::Moves, .count = 64, .meshes = {"corvette_turret", "osprey_turret", "goshawk_turret"}},
-            {.kind = Kind::Moves, .count = 3 * kBigPieces, .meshes = large}};
+            {.kind = Kind::Moves, .count = 3 * kBigPieces, .meshes = large},
+            {.kind = Kind::Moves, .count = 2, .meshes = {"workshop"}}};
 }
 
 // Three berths. The nest is the largest place, with 366,000 triangles and twice 14,000 for its lights; the stations around Kestrel have 833,000 with 1,206,000 vertices (more than a third of all this, and none of them arrives); how much a structure takes differs from card to card (31 bytes for a triangle on an RTX 3080, 100 on the processor), so there is room for the most.
@@ -550,12 +553,18 @@ void FightShown::mounts_show(Stage& stage, const FightView& v, uint32_t id, cons
     const Ship& ship = *world_find(v.now, id);
     Mounted& m = mounted_[id];
     m.aim = glm::normalize(glm::mix(m.aim, glm::inverse(lean(v, ship)) * ship.aim, 1 - std::exp(-v.dt / 0.045f)));
-    const Mounts mounts = mounts_of(ship.kind, ship.side, ship.armed, m.aim, m.kick);
+    const bool shop = v.workshop && in_workshop(*v.workshop) && id == v.player;
+    const Mounts mounts = shop ? mounts_of(ship.kind, ship.side, 0, {0, 0, -1}, 0, v.workshop->shown, &v.workshop->out) : mounts_of(ship.kind, ship.side, ship.armed, m.aim, m.kick, ship.arms);
+    for (size_t k = 0; k < m.parts.size(); ++k)             // something else lies in a hatch now: it is closed, so nobody sees them come and go
+        if (k >= static_cast<size_t>(mounts.count) || std::strcmp(m.meshes[k], mounts.parts[k].mesh) != 0) {
+            for (const auto& [run, h] : m.parts) stage.remove(run, h, true);
+            m.parts.clear(), m.meshes.clear();
+        }
     for (int i = 0; i < mounts.count; ++i) {
         const MountPart& part = mounts.parts[static_cast<size_t>(i)];
         const auto k = static_cast<size_t>(i);
-        const uint32_t run = part.materials == 1 ? kMountsRun : kMounts2Run;
-        if (k == m.parts.size()) m.parts.push_back({run, stage.spawn(run, stage.mesh(part.mesh), at * part.at, true)});
+        const uint32_t run = part.materials == 1 ? kMountsRun : part.materials == 2 ? kMounts2Run : kMounts6Run;
+        if (k == m.parts.size()) m.meshes.push_back(part.mesh), m.parts.push_back({run, stage.spawn(run, stage.mesh(part.mesh), at * part.at, true)});
         else stage.move(run, m.parts[k].second, at * part.at);
     }
     if (m.flash > 0) {
@@ -565,7 +574,7 @@ void FightShown::mounts_show(Stage& stage, const FightView& v, uint32_t id, cons
         wanted.push_back({.place = mouth, .radius = 0.2f, .light = m.flash * vec3(1, 0.6f, 0.25f) * 160.0f});
     }
     // A light in each bay: it pulses while something moves there, and stays on, weaker, until all of it is closed.
-    if (mounts.count > 1 && ship.armed > 0.05f) {
+    if (mounts.count > 1 && !shop && ship.armed > 0.05f) {
         const auto pulse = static_cast<float>(0.5 + 0.5 * std::sin(19 * (static_cast<double>(v.now.step) + v.part) * kStep));
         const float bright = std::min(1.0f, 5 * ship.armed) * (ship.armed < 1 ? 0.7f + 1.6f * pulse : 0.7f);
         for (const vec3& bay : {vec3(-2.3f, 0.75f, -0.35f), vec3(2.3f, 0.75f, -0.35f), vec3(0, -0.98f, -2.9f)}) wanted.push_back({.place = vec3(at * glm::vec4(bay, 1)), .radius = 0.12f, .light = bright * vec3(1, 0.52f, 0.16f) * (bay.y > 0 ? 14.0f : 5.0f)});
@@ -660,6 +669,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     signs_show(stage, v, wanted);
     air_ = false;
     traffic_show(stage, v, wanted);
+    if (const auto own = poses.find(v.player); own != poses.end()) workshop_shows(stage, v, matrix({own->second.place, own->second.facing}), wanted);
     if (!air_) stage.air({}, 0, {0, 0, 1}, 0, 0, 0);                    // out there is none
     lanes_show(stage, v, poses.contains(v.player) ? poses[v.player].place : vec3(v.eye - v.origin), wanted);
     // The pieces of one ship have numbers that follow each other, so no two of them are the same one. At the end of its time a piece gets smaller until it is gone.
@@ -705,6 +715,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
             const vec3 at = p.place + leans * engines.at[i];
             const float runs = each[i];
             if (runs <= 0 || (runs < 1 && chance_share(chance_) > 0.35 + 0.65 * static_cast<double>(runs))) continue;      // a hurt one misfires
+            if (s.id == v.player && v.workshop && in_workshop(*v.workshop) && v.workshop->state != Workshop::State::Sinks) continue;           // nobody works beside an engine that runs
             engine_burns(fx, at, leans, engines.wide, work, light, eye, v.right, capital(s.kind), s.id == v.player ? 0.25f : 1.0f);
         }
         // What it leaves behind: a thread of light that hangs in space where it has flown, and goes out within a second or so.
@@ -767,7 +778,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         // A lance is as thick as an arm and nearly white; a pulse is thinner than a beam, and brighter while it is there.
         const float bright = b.kind == Arms::Lance ? 5.0f : b.kind == Arms::Pulse ? 1.7f : 1.0f, thick = b.kind == Arms::Lance ? 2.6f : b.kind == Arms::Pulse ? 0.8f : 1.0f;
         const auto aimed = mounted_.find(b.ship);
-        const Mounts mounts = mounts_of(s->kind, s->side, s->armed, aimed != mounted_.end() ? aimed->second.aim : s->aim);
+        const Mounts mounts = mounts_of(s->kind, s->side, s->armed, aimed != mounted_.end() ? aimed->second.aim : s->aim, 0, s->arms);
         const ShipParts& has = v.hulls.parts[static_cast<size_t>(s->kind)];
         size_t which = 0;
         for (const vec3& mouth : mounts.lasers) {
@@ -803,7 +814,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         if (p == poses.end()) continue;
         const float share = std::min(1.0f, ship.laser_charge / std::max(v.lance_charge, 0.01f));
         const auto aimed = mounted_.find(ship.id);
-        for (const vec3& mouth : mounts_of(ship.kind, ship.side, ship.armed, aimed != mounted_.end() ? aimed->second.aim : ship.aim).lasers) {
+        for (const vec3& mouth : mounts_of(ship.kind, ship.side, ship.armed, aimed != mounted_.end() ? aimed->second.aim : ship.aim, 0, ship.arms).lasers) {
             const vec3 at = p->second.place + p->second.facing * lean(v, ship) * mouth;
             effect_show(fx, {.look = Look::Dot, .place = at, .light = (2 + 22 * share * share) * laser_light(ship.side), .size = 0.12f + 0.22f * share});
             effect_show(fx, {.look = Look::Dot, .place = at, .light = 0.5f * share * laser_light(ship.side), .size = 0.8f + 1.1f * share});
@@ -834,7 +845,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
             if (age < 0.05f) effect_show(fx, {.look = Look::Flash, .place = p.place + p.facing * vec3(barrel_of(fired_at(v.now.step, age)) ? 0.95f : -0.95f, 0, -8.2f), .light = {30, 15, 5}, .size = 1.1f});
         } else if (ship && flies(ship->kind)) {
             const Pose& p = poses[s.ship];
-            const vec3 mouth = p.facing * lean(v, *ship) * mounts_of(ship->kind, ship->side, ship->armed, ship->aim).guns[barrel_of(fired_at(v.now.step, age))], begins = 0.5f * (ship->kind == ShipKind::Heavy ? 35.0f : 18.0f) * glm::normalize(vec3(s.speed - ship->speed));
+            const vec3 mouth = p.facing * lean(v, *ship) * mounts_of(ship->kind, ship->side, ship->armed, ship->aim, 0, ship->arms).guns[barrel_of(fired_at(v.now.step, age))], begins = 0.5f * (ship->kind == ShipKind::Heavy ? 35.0f : 18.0f) * glm::normalize(vec3(s.speed - ship->speed));
             at += (mouth - begins) * (1 - glm::smoothstep(0.0f, kLeavesBarrel, age));
         }
         const vec3 light = s.side == kOurs ? vec3(26, 20, 8) : vec3(30, 10, 3);

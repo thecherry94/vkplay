@@ -129,8 +129,9 @@ for s in (-1, 1):                               # a channel with cables at each 
 text_on("01", V(0, 0.03, 16.4), X, -Z, Y, 0.34, "white", flat=True), text_on("KEEP CLEAR", V(-13.0, 0.03, 12), Z, X, Y, 0.075, "stripe", flat=True)
 
 # ---- What the ship stands on: three clamps on columns that come out of the turntable --------------------------
-for x, z in ((0, -4.6), (-2.3, 3.2), (2.3, 3.2)):
-    tube("frame", V(x, 0, z), V(x, 0.5, z), 0.55, 0.48, n=28), tube("chrome", V(x, 0.5, z), V(x, 1.75, z), 0.17, n=20), box("machine", V(x, 1.86, z), X, Y, Z, (0.5, 0.10, 0.36), 0.03), box("rubber", V(x, 1.99, z), X, Y, Z, (0.46, 0.035, 0.32), 0.01)
+# Where our fighter is flat below, as high as it is there; the front one ahead of the gun, which comes down as far as z = -6.
+for x, z, top in ((0, -7.4, 2.42), (-2.3, 3.2, 2.305), (2.3, 3.2, 2.305)):
+    tube("frame", V(x, 0, z), V(x, 0.5, z), 0.55, 0.48, n=28), tube("chrome", V(x, 0.5, z), V(x, top - 0.27, z), 0.17, n=20), box("machine", V(x, top - 0.16, z), X, Y, Z, (0.5, 0.10, 0.36), 0.03), box("rubber", V(x, top - 0.03, z), X, Y, Z, (0.46, 0.035, 0.32), 0.01)
     for a in range(4):
         d = V(math.cos(a * math.pi / 2 + 0.78), 0, math.sin(a * math.pi / 2 + 0.78))
         beam(V(x, 0.1, z) + d * 0.95, V(x, 0.9, z) + d * 0.2, 0.06, "frame")

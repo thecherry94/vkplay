@@ -1,6 +1,7 @@
 // What a pilot reads. The scene fills in the facts, hud_draw only draws them: hud.cpp what lies over the world in flight, hud_screens.cpp what one stops to read, pen.h how all of it looks.
 #pragma once
 
+#include "game/life/workshop.h"
 #include "game/sim/world.h"
 
 #include <glm/glm.hpp>
@@ -163,6 +164,15 @@ struct HudFacts {
         float left = 0, limit = 0;          // metres to go, and m/s that are asked for
         glm::vec2 beside = {};              // metres that he is right of the line, and above it
     } dock;
+    // The hall below the pad (game/life/workshop.h).
+    struct Shop {
+        bool on = false, ready = false;     // ready: the ship stands, and there is something to choose
+        float dark = 0;                     // before the eyes, 0 to 1; also just after he has come up again
+        bool inside = false, good = true;
+        int bay = 0, offer = 0;
+        std::string where, says;
+        WorkshopSeen seen;
+    } shop;
     struct Desk {                           // the screen of the station where he lies (game/life/desk.h)
         bool on = false;
         std::string title, sub, says;
@@ -202,6 +212,8 @@ std::string goal_advice(const HudFacts& facts, const HudFacts::Goal& goal);
 struct DeskAt {
     int page = -1, row = -1, button = 0;
 };
+struct ShopAt { int bay = -1, offer = -1; bool back = false, takes = false; };       // what lies under a pointer there; in pixels
+ShopAt shop_at(const HudFacts::Shop& shop, glm::vec2 size, glm::vec2 pointer);
 DeskAt desk_at(const HudFacts::Desk& desk, glm::vec2 size, glm::vec2 pointer);
 
 struct Pen;

@@ -184,3 +184,4 @@
 27. [Where the power goes](10-a-game/27-where-the-power-goes.md)
 28. [A ship with others on it](10-a-game/28-a-ship-with-others-on-it.md)
 29. [Another way to fly](10-a-game/29-another-way-to-fly.md)
+30. [The hall below the pad](10-a-game/30-the-hall-below-the-pad.md)

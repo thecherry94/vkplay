@@ -359,6 +359,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     ShipInput input = input_cleaned(player);
     if (input.burst && !me->burst_held && burst_forbidden(j)) input.burst = false;
     me->burst_more = burst_more(j.purse), me->arms = j.purse.arms;
+    if (in_workshop(j.workshop) && !workshop_here(j)) j.workshop = {};
     j.fight.weapons_in = weapons_held(j);
     fuel_step(j);
     j.drive.out_for = std::max(0.0, j.drive.out_for - kStep);
@@ -370,7 +371,9 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
         traffic_step(j), fight_step(j.fight, {}, events);
         if (docking_step(j)) purse_lands(j, j.docking.post);
         purse_step(j, events), contact_step(j, j.hand, events);
-        if (desk_step(j, j.desk_hand)) contact_leaves(j);
+        workshop_step(j, j.workshop_hand);
+        if (in_workshop(j.workshop)) j.desk_hand = {};
+        else if (desk_step(j, j.desk_hand)) contact_leaves(j);
         return DriveSays::Nothing;
     }
     // book-begin: tap-or-hold

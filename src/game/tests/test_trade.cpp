@@ -213,32 +213,18 @@ void cantina_and_yard()
         CHECK(f.page(Desk::Page::Leave).rows.size() == 1, "with a full tank nobody asks");
     }
 
-    // The yard.
+    // The workshop is somewhere else (test_workshop); from here one only goes there.
     Visit y(4);
-    y.lands(y.post("Kestrel")), (void)y.page(Desk::Page::Yard);
-    y.hand({.row = 0, .does = 1});
-    CHECK(y.j.purse.holds == 0 && !y.j.desk.good, "too dear");
-    y.j.purse.credits = 50000;
-    for (int row = 0; row < 5; ++row) for (int i = 0; i < 3; ++i) y.hand({.row = row, .does = 1});
-    CHECK(y.j.purse.holds == 2 && y.j.purse.racks == 2 && y.j.purse.coils == 2 && y.j.purse.tanks == 2 && y.j.purse.jets == 2 && burst_more(y.j.purse) == 3 && tank_room(y.j.purse) == 8 && hold_room(y.j.purse) == 28 && world_find(y.j.fight.world, y.j.fight.player)->missiles == 10, "twice each, and no more: %u missiles", world_find(y.j.fight.world, y.j.fight.player)->missiles);
-    // Weapons: two rows further for each slot's second, and the old one is paid for.
-    const DeskSeen arms = y.page(Desk::Page::Arms);
-    CHECK(arms.rows.size() == 9 && arms.rows[0].his && !arms.rows[1].his && arms.rows[0].more.empty() && arms.rows[1].more == "Build in", "what is in his ship, and what is not");
-    y.j.purse.credits = 50000;
-    double before = y.j.purse.credits;
-    y.hand({.row = 2, .does = 1});
-    CHECK(y.j.purse.arms.laser == Arms::Lance && std::abs(before - y.j.purse.credits - (7800 - 0.7 * 1200)) < 1e-6, "a lance, %.0f credits", before - y.j.purse.credits);
-    y.hand({.row = 8, .does = 1});
-    CHECK(y.j.purse.arms.missile == Arms::Torpedo && world_find(y.j.fight.world, y.j.fight.player)->missiles == 4 && world_find(y.j.fight.world, y.j.fight.player)->arms == y.j.purse.arms, "two torpedoes and two racks");
-    before = y.j.purse.credits;
-    y.hand({.row = 2, .does = 1});
-    CHECK(y.j.purse.credits == before && y.j.purse.arms.laser == Arms::Lance, "he has it already");
-    y.hand({.row = 0, .does = 1});
-    CHECK(y.j.purse.arms.laser == Arms::Beam && std::abs(y.j.purse.credits - before - (0.7 * 7800 - 1200)) < 1e-6, "back to the beam, and money for the lance");
-    y.j.purse.credits = 100;
-    y.hand({.row = 5, .does = 1});
-    CHECK(y.j.purse.arms.gun == Arms::Autocannon && !y.j.desk.good, "too dear");
-    y.j.purse.credits = 5000;
+    y.lands(y.post("Dipper"));
+    CHECK(y.page(Desk::Page::Workshop).rows.size() == 1 && y.page(Desk::Page::Workshop).rows[0].more.empty(), "none at a small station");
+    y.hand({.does = 1});
+    y.step(3);
+    CHECK(!in_workshop(y.j.workshop), "and nobody goes there");
+    y.lands(y.post("Kestrel")), (void)y.page(Desk::Page::Workshop);
+    y.hand({.does = 1});
+    y.step(3);
+    CHECK(in_workshop(y.j.workshop), "down");
+    y.j.purse.credits = 5000, y.j.purse.holds = 2, y.j.purse.arms.missile = Arms::Torpedo;
     y.j.purse.hold[1] = 5, purse_lost(y.j.purse);
     CHECK(y.j.purse.arms.missile == Arms::Torpedo, "the insurance pays for them");
     CHECK(hold_used(y.j.purse) == 0 && y.j.purse.credits > 300 && y.j.purse.holds == 2, "a new ship, and nothing in it");

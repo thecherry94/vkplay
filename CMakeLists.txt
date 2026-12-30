@@ -392,6 +392,8 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME space_craft_are_what_is_written COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/space/outposts.py ${CMAKE_SOURCE_DIR}/assets/models/space --check only=craft)
     add_test(NAME space_nest_is_what_is_written COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/space/nest.py ${CMAKE_SOURCE_DIR}/assets/models/space --check)
     add_test(NAME space_gate_is_what_is_written COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/space/gate.py ${CMAKE_SOURCE_DIR}/assets/models/space --check)
+    add_test(NAME space_workshop_is_what_is_written COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/space/workshop.py ${CMAKE_SOURCE_DIR}/assets/models/space --check)
+    add_test(NAME space_arms_are_what_is_written COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/space/arms.py ${CMAKE_SOURCE_DIR}/assets/models/space --check)
     # Their wreckage is torn out of these very ships: whoever changes one runs tools/space/wrecks.py as well.
     add_test(NAME space_wrecks_are_what_is_written COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/space/wrecks.py ${CMAKE_SOURCE_DIR}/assets/models/space --check)
     # Who is in the town's streets: written by a program, and never by hand.

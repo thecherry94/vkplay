@@ -145,26 +145,16 @@ DeskSeen desk_seen(const Journey& j)
         }
         break;
     }
-    case Desk::Page::Yard:
-        for (const Fitting& f : kFittings) {
-            const int has = j.purse.*(f.has);
-            const std::string effect = f.has == &Purse::holds ? std::format("{:.0f} t to {:.0f} t", hold_room(j.purse), hold_room(j.purse) + (has < 2 ? 8 : 0)) : f.has == &Purse::racks ? std::format("{} to {} missiles", 6 + 2 * has, 6 + 2 * std::min(has + 1, 2)) : f.has == &Purse::jets ? std::format("{:.0f} m/s to {:.0f} m/s", 2000 * burst_more({.jets = has}), 2000 * burst_more({.jets = std::min(has + 1, 2)})) : f.has == &Purse::tanks ? std::format("{:.0f} t to {:.0f} t of fuel", tank_room(j.purse), tank_room(j.purse) + (has < 2 ? 2 : 0)) : std::format("{} percent", 100 + 50 * std::min(has + 1, 2));
-            out.rows.push_back({.sub = std::format("{} of 2 built in", has), .value = has < 2 ? thousands(f.price[has]) : "", .about = {.kind = "FITTING", .title = f.name, .by = p.name + " yard", .text = f.does, .facts = {{"Price", has < 2 ? thousands(f.price[has]) + " credits" : "all built in"}, {"Built in", std::format("{} of 2", has)}, {"Effect", effect}}, .icon = 'f'}, .less = "", .more = has < 2 ? "Build in" : "", .his = has > 0});
-        }
+    case Desk::Page::Workshop: {
+        const bool here = workshop_here(j);
+        DeskRow row{.sub = here ? "a hall below your pad" : "Kestrel has one", .about = {.kind = "WORKSHOP", .title = here ? "Down to the workshop" : "No workshop here", .by = p.name + (here ? " workshop" : " Control"),
+            .text = here ? "The pad goes down with your ship on it. Below there are clamps, light and people with tools. Weapons in all three hatches, engines, shields, tank and hold: you see each on your ship before you pay for it."
+                         : "They mend what is broken and fill your racks, for nothing. For anything that was not in your ship before you need a hall with a lift, and the only one around here is below the pads of Kestrel."}};
+        for (size_t slot = 0; slot < 3; ++slot) row.about.facts.push_back({kArmSlots[slot], kArmsForSale[slot][arm_in(j.purse.arms, slot)].name});
+        if (here) row.more = "Go down";
+        out.rows.push_back(std::move(row));
         break;
-    case Desk::Page::Arms:
-        for (size_t slot = 0; slot < 3; ++slot)
-            for (uint8_t which = 0; which < kArmsOfEach; ++which) {
-                const ArmForSale& arm = kArmsForSale[slot][which];
-                const bool his = arm_in(j.purse.arms, slot) == which;
-                const double costs = arm_costs(j.purse, slot, which);
-                DeskRow row{.sub = his ? std::format("{}, in your ship", kArmSlots[slot]) : kArmSlots[slot], .value = his ? "" : costs >= 0 ? thousands(costs) : "+" + thousands(-costs), .about = {.kind = "WEAPON", .title = arm.name, .by = p.name + " yard", .text = arm.does}};
-                row.about.facts = {{"Slot", kArmSlots[slot]}, {"How", arm.how}};
-                if (!his) row.about.facts.push_back({"Price", thousands(arm.price)}), row.about.facts.push_back({std::format("For your {}", kArmsForSale[slot][arm_in(j.purse.arms, slot)].name), thousands(kTakenBack * kArmsForSale[slot][arm_in(j.purse.arms, slot)].price)}), row.more = "Build in";
-                row.his = his;
-                out.rows.push_back(std::move(row));
-            }
-        break;
+    }
     case Desk::Page::Leave: {
         const Ship* me = world_find(j.fight.world, j.fight.player);
         DeskRow row{.sub = "your ship is ready", .value = "", .about = {.kind = "SHIP", .title = "Back out there", .by = p.name + " Control", .text = "Hull and shield are mended, missiles and flares are as many as the racks hold. The pad has turned you round: the way out is right ahead, and the berth is given up when you leave.", .facts = {}, .icon = 'l'}, .less = "", .more = "Leave"};
@@ -237,25 +227,7 @@ bool desk_step(Journey& j, DeskHand& hand)
         else j.purse.credits -= heard > 0 ? 10 : 0, ++heard, d.says.clear();
         break;
     }
-    case Desk::Page::Yard: {
-        const Fitting& f = kFittings[d.row];
-        int& has = j.purse.*(f.has);
-        if (j.purse.credits < f.price[has]) says("You cannot pay for that.", false);
-        else j.purse.credits -= f.price[has], ++has, says(std::string(f.name) + ": built in while you wait.", true);
-        if (Ship* me = world_find(j.fight.world, j.fight.player)) me->missiles = missiles_full(j.fight.tuning, *me, j.purse.racks);
-        break;
-    }
-    case Desk::Page::Arms: {
-        const size_t slot = static_cast<size_t>(d.row) / kArmsOfEach;
-        const auto which = static_cast<uint8_t>(static_cast<size_t>(d.row) % kArmsOfEach);
-        const double costs = arm_costs(j.purse, slot, which);
-        if (arm_in(j.purse.arms, slot) == which) return says("That one is in your ship already.", false), false;
-        if (j.purse.credits < costs) return says("You cannot pay for that.", false), false;
-        j.purse.credits -= costs, arm_in(j.purse.arms, slot) = which;
-        if (Ship* me = world_find(j.fight.world, j.fight.player)) me->arms = j.purse.arms, me->missiles = missiles_full(j.fight.tuning, *me, j.purse.racks), me->lock = 0, me->laser_charge = me->laser_on = 0;
-        says(std::format("{}: in its hatch, and tested.", kArmsForSale[slot][which].name), true);
-        break;
-    }
+    case Desk::Page::Workshop: j.workshop_hand.opens = true; break;
     case Desk::Page::Leave:
         if (row.more == "Fill and go") (void)fuel_filled(j, j.docking.post);
         return true;

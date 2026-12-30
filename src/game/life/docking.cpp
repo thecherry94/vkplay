@@ -131,7 +131,10 @@ bool docking_step(Journey& j)
     case Docking::State::Docked: {
         // The pad turns the ship round, so that it looks at the way out.
         const double part = glm::smoothstep(1.0, kTurnsRound, d.since);
-        rests(d.way.back(), glm::normalize(looking(-d.out) * glm::angleAxis(3.14159265358979 * part, dvec3(0, 1, 0))), {}), me->throttle = 0;
+        const dvec3 up = glm::normalize(d.way[d.way.size() - 2] - d.way.back());
+        // In the hall below it stands as it came, whichever way the pad has turned it.
+        const bool below = j.workshop.state == Workshop::State::There || j.workshop.state == Workshop::State::Rises;
+        rests(d.way.back() + workshop_place(j.workshop, up), below ? looking(-d.out) : glm::normalize(looking(-d.out) * glm::angleAxis(3.14159265358979 * part, dvec3(0, 1, 0))), {}), me->throttle = 0;
         break;
     }
     }

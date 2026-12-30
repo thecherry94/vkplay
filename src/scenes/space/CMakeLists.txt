@@ -1,5 +1,5 @@
 # The fight in space: the rules are src/game, the renderer is the scene "model" through its stage.h.
-target_sources(vkplay_scenes PRIVATE space_scene.cpp ambush_shown.cpp cockpit.cpp fight_shown.cpp hud.cpp hud_cockpit.cpp hud_screens.cpp pen.cpp lane_shown.cpp mine_shown.cpp mounts.cpp nest_shown.cpp place_loader.cpp ship_outline.cpp signs_shown.cpp shield_spot.cpp steering.cpp traffic_shown.cpp yard_shown.cpp)
+target_sources(vkplay_scenes PRIVATE space_scene.cpp ambush_shown.cpp cockpit.cpp fight_shown.cpp hud.cpp hud_cockpit.cpp hud_screens.cpp hud_workshop.cpp pen.cpp lane_shown.cpp mine_shown.cpp mounts.cpp nest_shown.cpp place_loader.cpp ship_outline.cpp signs_shown.cpp shield_spot.cpp steering.cpp traffic_shown.cpp workshop_shown.cpp yard_shown.cpp)
 target_link_libraries(vkplay_scenes PUBLIC vkplay_game)
 
 add_executable(test_space test_space.cpp)
@@ -37,7 +37,7 @@ vkplay_run_test(space_gpu_raid CODE 0 WITHOUT "could not come|does not arrive" A
 vkplay_run_test(space_gpu_contact CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set visit=31 --set seed=2 --set contact=1 --set standing=-80@150 --size 640x360 --set upscaler=1 --frames 1100 --screenshot ${TEST_OUT}/space_contact.png)
 # The weapons come out, and go in again, beside a station that says something about it.
 vkplay_run_test(space_gpu_weapons CODE 0 REGEX "weapons in" WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set ambush=0 --set visit=35 --set seed=2 --set weapons=1@20 --set weapons=0@120 --size 640x360 --set upscaler=1 --frames 200 --screenshot ${TEST_OUT}/space_weapons.png)
-# The weapons that a yard sells, at a corvette that stands there: a lance and seekers, then a rail gun and torpedoes, then pulses, a scatter gun and a swarm.
+# The weapons that a workshop sells, at a corvette that stands there: a lance and seekers, then a rail gun and torpedoes, then pulses, a scatter gun and a swarm.
 vkplay_run_test(space_gpu_arms CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set ambush=0 --set seed=2 --set capital=2 --set weapons=1 --set arms=200 --set trigger=1 --set arms=22@150 --set trigger=2@150 --set arms=111@300 --set trigger=1@340
     --size 640x360 --set upscaler=1 --frames 420 --screenshot ${TEST_OUT}/space_arms.png)
 # In the cockpit: weapons come out, something breaks, and he looks at every side of it. Then from outside again.
@@ -48,6 +48,9 @@ vkplay_run_test(space_gpu_parts CODE 0 WITHOUT "could not come|does not arrive" 
 vkplay_run_test(space_gpu_dock CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set ambush=0 --set visit=38 --set seed=2 --set dock=2 --size 640x360 --set upscaler=1 --frames 1100 --screenshot ${TEST_OUT}/space_dock.png)
 # In a berth: the pages of a station.
 vkplay_run_test(space_gpu_desk CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set ambush=0 --set visit=38 --set seed=2 --set dock=2 --set page=1 --size 640x360 --set upscaler=1 --frames 1300 --screenshot ${TEST_OUT}/space_desk.png)
+# Down into the workshop: a lance, a scatter gun and torpedoes are put in and out, a look at another part, and up again.
+vkplay_run_test(space_gpu_workshop CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set ambush=0 --set visit=38 --set seed=2 --set dock=2 --set shop=3 --set shop=12@1520 --set shop=23@1700 --set shop=50@1880 --set shop=100@1940
+    --size 640x360 --set upscaler=1 --frames 2150 --screenshot ${TEST_OUT}/space_workshop.png)
 # A pilot who is taken in at Kestrel, and goes on there in another run.
 set(space_saves ${CMAKE_SOURCE_DIR}/saves)
 add_test(NAME space_gpu_save_none COMMAND ${CMAKE_COMMAND} -E rm -f ${space_saves}/test.txt ${space_saves}/test.txt.before)
@@ -63,4 +66,4 @@ endforeach()
 add_test(NAME space_gpu_same COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/space_one.png ${TEST_OUT}/space_two.png)
 set_tests_properties(space_gpu_one space_gpu_two PROPERTIES FIXTURES_SETUP space_twice)
 set_tests_properties(space_gpu_same PROPERTIES FIXTURES_REQUIRED space_twice)
-set_tests_properties(space_gpu_rounds space_gpu_mine space_gpu_yard space_gpu_nest space_gpu_nest_dark space_gpu_caves space_gpu_ambush space_gpu_signal space_gpu_lane space_gpu_traffic space_gpu_highway space_gpu_raid space_gpu_contact space_gpu_weapons space_gpu_parts space_gpu_dock space_gpu_desk space_gpu_one space_gpu_two PROPERTIES TIMEOUT 300)
+set_tests_properties(space_gpu_rounds space_gpu_mine space_gpu_yard space_gpu_nest space_gpu_nest_dark space_gpu_caves space_gpu_ambush space_gpu_signal space_gpu_lane space_gpu_traffic space_gpu_highway space_gpu_raid space_gpu_contact space_gpu_weapons space_gpu_parts space_gpu_dock space_gpu_desk space_gpu_workshop space_gpu_one space_gpu_two PROPERTIES TIMEOUT 300)

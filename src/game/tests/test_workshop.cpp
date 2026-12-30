@@ -1,0 +1,160 @@
+// The hall in which work is done on his ship: hatches that are never cut short, and money that goes only when he says so.
+#include "check.h"
+#include "game/journey.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace {
+
+Tuning g_tuning;
+System g_system;
+
+struct Visit {
+    Journey j;
+    std::vector<Event> events;
+    double worst_jump = 0;              // of a hatch in one step
+    int exchanged = 0;                  // how often something else lay in a hatch than a step before,
+    bool seen_exchange = false;         // and whether one could have seen that
+    Visit() : j(journey_begin(3, g_system, g_tuning, false, 0))
+    {
+        journey_at(j, 0, place_things(g_system, 0, 3));
+        j.raid.next = 1e9, j.caught = 0, j.wingman = 0, j.fight.pilots.clear();
+        std::erase_if(j.fight.world.ships, [&](const Ship& s) { return s.id != j.fight.player; });
+        run(0.05);
+    }
+    void run(double seconds)
+    {
+        for (int i = 0; i < static_cast<int>(std::lround(seconds / kStep)); ++i) {
+            const Workshop before = j.workshop;
+            events.clear(), (void)journey_step(j, {}, false, events);
+            for (size_t s = 0; s < 3 && in_workshop(before) && in_workshop(j.workshop); ++s) {
+                worst_jump = std::max(worst_jump, static_cast<double>(std::abs(before.out[s] - j.workshop.out[s])));
+                if (arm_in(before.shown, s) != arm_in(j.workshop.shown, s)) ++exchanged, seen_exchange |= before.out[s] > 0 || j.workshop.out[s] > 0;
+            }
+        }
+    }
+    void lands(const char* name)
+    {
+        docking_ends(j), run(kStep);
+        const auto& posts = j.traffic.life->posts;
+        const std::string no = docking_asks(j, static_cast<uint32_t>(std::ranges::find(posts, name, &Post::name) - posts.begin()));
+        CHECK(no.empty(), "%s", no.c_str());
+        j.docking.state = Docking::State::Settles, j.docking.since = 10, j.docking.from = j.docking.way.back();
+        run(6);
+        CHECK(j.docking.state == Docking::State::Docked, "he is there");
+    }
+    void hand(WorkshopHand h, double then = 0) { j.workshop_hand = h, run(kStep + then); }
+    const Ship& me() { return *world_find(j.fight.world, j.fight.player); }
+    glm::dvec3 middle() { return me().place - (j.system.places[j.traffic.place].place + j.docking.way.back()); }
+};
+
+void there_and_back()
+{
+    Visit v;
+    v.lands("Dipper");
+    v.hand({.opens = true}, 1);
+    CHECK(!in_workshop(v.j.workshop), "a small station has none");
+    v.lands("Kestrel");
+    CHECK(workshop_here(v.j) && glm::length(v.middle()) < 1e-6, "he rests on the pad");
+    v.hand({.opens = true});
+    CHECK(v.j.workshop.state == Workshop::State::Sinks, "down");
+    // Smoothly, but for the moment in the dark.
+    double fastest = 0;
+    glm::dvec3 last = v.middle();
+    for (int i = 0; i < 700; ++i) {
+        v.run(kStep);
+        const double way = glm::distance(v.middle(), last);
+        if (workshop_dark(v.j.workshop) < 0.98f) fastest = std::max(fastest, way / kStep);
+        last = v.middle();
+    }
+    CHECK(v.j.workshop.state == Workshop::State::There && std::abs(glm::length(v.middle()) - kBelow) < 1e-3, "%.1f m below", glm::length(v.middle()));
+    CHECK(fastest < 9, "%.1f m/s where one sees it", fastest);
+    CHECK(workshop_dark(v.j.workshop) == 0, "light");
+    v.hand({.moves = 1}, 3), v.hand({.backs = true});
+    CHECK(v.j.workshop.state == Workshop::State::Rises, "up again");
+    v.run(kSinks + 1);
+    CHECK(!in_workshop(v.j.workshop) && glm::length(v.middle()) < 1e-6 && v.j.docking.state == Docking::State::Docked, "back on the pad, and still docked");
+    CHECK(v.j.workshop.out[1] == 0, "all is closed");
+}
+
+void exchange()
+{
+    Visit v;
+    v.lands("Kestrel");
+    v.j.purse.credits = 20000;
+    v.hand({.opens = true}, kSinks + kComesDown + 0.1);
+    v.run(kFolds + 0.1);
+    CHECK(v.j.workshop.out[0] == 1 && v.j.workshop.out[1] == 0 && v.j.workshop.out[2] == 0, "the first hatch opens, the others do not");
+    v.hand({.moves = 1}, kFolds + 0.1);
+    CHECK(v.j.workshop.bay == 1 && v.j.workshop.out[0] == 0 && v.j.workshop.out[1] == 1, "from the lasers to the gun");
+    // Into the list: his own is chosen, and nothing moves. The next: in, a moment, out.
+    v.hand({.enters = true}, 0.5);
+    CHECK(v.j.workshop.inside && v.j.workshop.offer == 0 && v.j.workshop.out[1] == 1, "his own");
+    v.hand({.moves = 1}, 0.5);
+    CHECK(v.j.workshop.out[1] < 0.7f && v.j.workshop.shown.gun == Arms::Autocannon, "it goes in first");
+    v.run(2 * kFolds + kExchanges);
+    CHECK(v.j.workshop.out[1] == 1 && v.j.workshop.shown.gun == Arms::Scatter && v.exchanged == 1, "and the other comes out");
+    CHECK(v.j.purse.arms.gun == Arms::Autocannon && v.j.purse.credits == 20000 && v.me().arms.gun == Arms::Autocannon, "it is not his yet");
+    // Quick fingers: all of them, back and forth, in the middle of it.
+    for (int i = 0; i < 40; ++i) v.hand({.moves = i % 3 == 0 ? -1 : 1}, 0.13 * (i % 7));
+    v.run(4);
+    CHECK(!v.seen_exchange && v.worst_jump < 1.01 * kStep / kFolds, "never while it can be seen; %.4f in a step at most", v.worst_jump);
+    v.hand({.offer = 2}, 4);
+    CHECK(v.j.workshop.shown.gun == Arms::Rail && v.j.workshop.out[1] == 1, "the rail gun");
+    // Away without paying: his own comes back.
+    v.hand({.backs = true}, 4);
+    CHECK(!v.j.workshop.inside && v.j.workshop.shown.gun == Arms::Autocannon && v.j.workshop.out[1] == 1 && v.j.purse.credits == 20000, "his own again");
+    // And now for money.
+    v.hand({.enters = true}), v.hand({.offer = 2}, 4), v.hand({.takes = true}, 1);
+    CHECK(v.j.purse.arms.gun == Arms::Rail && v.me().arms.gun == Arms::Rail && std::abs(v.j.purse.credits - (20000 - 8600 + 700)) < 1e-6, "%.0f credits left", v.j.purse.credits);
+    v.hand({.takes = true});
+    CHECK(std::abs(v.j.purse.credits - 12100) < 1e-6, "once");
+    CHECK(!v.seen_exchange && v.worst_jump < 1.01 * kStep / kFolds, "still never");
+}
+
+void other_places()
+{
+    Visit v;
+    v.lands("Kestrel");
+    v.j.purse.credits = 9000;
+    v.hand({.opens = true}, kSinks + kComesDown + 0.1);
+    v.hand({.bay = static_cast<int>(Bay::Shields)}, 2);
+    CHECK(v.j.workshop.out[0] == 0, "no hatch is open there");
+    v.hand({.enters = true}), v.hand({.offer = 1}), v.hand({.takes = true});
+    CHECK(v.j.purse.coils == 0 && !v.j.workshop.good, "not the second before the first");
+    v.hand({.offer = 0}), v.hand({.takes = true});
+    CHECK(v.j.purse.coils == 1 && v.j.purse.credits == 9000 - 3200, "coils");
+    v.hand({.offer = 1}), v.hand({.takes = true});
+    CHECK(v.j.purse.coils == 1 && !v.j.workshop.good, "the second is too dear");
+    v.hand({.backs = true}), v.hand({.bay = static_cast<int>(Bay::Racks)}), v.hand({.enters = true}), v.hand({.takes = true});
+    CHECK(v.j.purse.racks == 1 && v.me().missiles == static_cast<uint32_t>(g_tuning.ships[0].missiles) + 2, "%u missiles", v.me().missiles);
+    // What is said on the screen fits what is so, for every place and every row.
+    for (int bay = 0; bay < kBays; ++bay) {
+        v.hand({.backs = v.j.workshop.inside}), v.hand({.bay = bay}), v.hand({.enters = true});
+        for (int row = 0; row < 3; ++row) {
+            v.hand({.offer = row});
+            const WorkshopSeen seen = workshop_seen(v.j);
+            CHECK(seen.places.size() == kBays && seen.offers.size() == (is_hatch(bay) ? 3 : 2) && !seen.title.empty() && !seen.text.empty() && !seen.bars.empty(), "%s", kBayNames[bay]);
+            for (const WorkshopBar& b : seen.bars) CHECK(b.now >= 0 && b.now <= 1.0001f && b.then >= 0 && b.then <= 1.0001f && !b.value.empty(), "%s: %f %f", b.name.c_str(), static_cast<double>(b.now), static_cast<double>(b.then));
+            const auto at = static_cast<size_t>(v.j.workshop.offer);
+            CHECK(seen.button.empty() || (!seen.offers[at].his && !seen.offers[at].dear), "a button only where it does something");
+        }
+    }
+    // Off he flies in the middle of it all: nothing is left of the hall.
+    contact_leaves(v.j);
+    v.run(0.5);
+    CHECK(!in_workshop(v.j.workshop), "gone");
+}
+
+}   // namespace
+
+int main()
+{
+    if (const std::string problem = tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", g_tuning); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
+    if (const std::string problem = hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", g_tuning.hulls); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
+    if (const std::string problem = system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
+    there_and_back(), exchange(), other_places();
+    return all_checked("workshop");
+}

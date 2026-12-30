@@ -1,3 +1,4 @@
+#include "scenes/space/workshop_shown.h"
 #include "scenes/space/space_scene.h"
 
 #include "base/assets.h"
@@ -158,6 +159,12 @@ private:
     bool bot_ = false, first_person_ = false, show_hud_ = true, fresh_ = true, has_sound_ = false, paused_ = false, again_ = false;
     float loud_ = 0.8f, bursts_ = 0;
     std::optional<Arms> wants_arms_;    // --set arms
+    int shop_ = -1;                     // --set shop
+    Workshop shop_heard_;               // as it was in the last picture
+    std::array<int, 3> shop_moves_ = {};
+    void shop_sounds();
+    WorkshopEye shop_eye_;              // in the hall of the workshop
+    bool in_hall_ = false;
     float scattered_ = 0.13f;               // light that comes back from everything around a station (SpaceBodies::scattered)
     int seed_ = 1, visit_ = 0;
     size_t holds_seen_ = 0;
@@ -391,6 +398,7 @@ bool SpaceScene::set(std::string_view name, float value)
     }
     if (name == "impatient" && !on) hurried_ = false;
     if (name == "impatient" && on) hurried_ = true;                 // a run without a window that waits for nothing, for measuring
+    if (name == "shop") return shop_ = std::clamp(static_cast<int>(value), 0, 100), true;       // while docked at Kestrel: into the workshop, to place shop / 10, and there to row shop % 10 of what there is, from 1; 100: up again
     if (name == "arms") {                                   // 100 x laser + 10 x gun + missiles, as in Arms: 210 is lance, scatter gun, seekers
         const int n = static_cast<int>(value);
         const Arms arms = {static_cast<uint8_t>(n / 100 % 10), static_cast<uint8_t>(n / 10 % 10), static_cast<uint8_t>(n % 10)};
@@ -794,9 +802,31 @@ int SpaceScene::station_before(const Ship* me, double* beside) const
     return best;
 }
 
+// The workshop, for the ears: the lift, each hatch that begins to move, something heavy that is put into it, and a sale.
+void SpaceScene::shop_sounds()
+{
+    const Workshop& w = journey_.workshop;
+    const auto plays = [&](const char* name, float loud, float pitch) { sound_play(sounds_, name, {.own = true}, loud, pitch); };
+    if (w.state != shop_heard_.state) {
+        if (w.state == Workshop::State::Sinks || w.state == Workshop::State::Rises) plays("servo", 0.5f, 0.45f);
+        if (w.state == Workshop::State::Sinks) plays("kick", 0.18f, 0.55f);
+    }
+    if (w.state == Workshop::State::There && w.since >= kComesDown && shop_heard_.since < kComesDown) plays("hull", 0.22f, 0.6f);          // onto its supports
+    for (size_t k = 0; k < w.out.size(); ++k) {
+        const float by = w.out[k] - shop_heard_.out[k];
+        const int way = by > 0 ? 1 : by < 0 ? -1 : 0;
+        if (way != 0 && way != shop_moves_[k]) plays("servo", 0.42f, way > 0 ? 1.0f : 1.18f);
+        shop_moves_[k] = way;
+    }
+    if (shop_heard_.exchanges > 0 && w.exchanges <= 0 && w.shown != shop_heard_.shown) plays("hull", 0.2f, 0.8f);
+    if (w.said > shop_heard_.said) w.good ? plays("shield_back", 0.4f, 1.2f) : plays("lock", 0.3f, 0.6f);
+    shop_heard_ = w;
+}
+
 // What they say: words for the eyes, and a voice for the ears that is made at that moment, in a few milliseconds.
 void SpaceScene::radio(const std::vector<Event>& events, float dt)
 {
+    shop_sounds();
     radio_.since += static_cast<double>(dt);
     // More than one thing may have been said in the steps of this picture; the last one stays in `said`.
     Journey& j = journey_;
@@ -891,7 +921,29 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         }
         hand.target = target_, hand.scans = controls.held.test('X') || contact_ == 2;
         // On the screen of a station: the pointer when it is moved, keys otherwise.
-        if (DeskHand& desk = journey_.desk_hand; journey_.docking.state == Docking::State::Docked) {
+        if (shop_ >= 0 && workshop_here(journey_) && journey_.docking.since > 1) {
+            const Workshop& w = journey_.workshop;
+            WorkshopHand& does = journey_.workshop_hand;
+            if (w.state == Workshop::State::Away) does.opens = true;
+            else if (w.state == Workshop::State::There && w.since > kComesDown) {
+                const int bay = shop_ / 10, row = shop_ % 10;
+                if (shop_ == 100) does.leaves = true, shop_ = -1;
+                else if (w.bay != bay) does.bay = bay;
+                else if (row > 0 && !w.inside) does.enters = true;
+                else does.offer = row > 0 ? std::min(row, 3) - 1 : -1, does.backs = row == 0 && w.inside, shop_ = -1;
+            }
+        }
+        if (WorkshopHand& shop = journey_.workshop_hand; in_workshop(journey_.workshop)) {
+            const auto pressed = [&](int key) { return controls.pressed.test(static_cast<size_t>(key)); };
+            const ShopAt at = shop_at(facts_.shop, hud_size_, hud_size_ * 0.5f + glm::vec2(controls.pointer.x, -controls.pointer.y) * hud_size_.y * 0.5f);
+            const bool clicked = controls.buttons[0] && !desk_clicked_;
+            shop.moves += static_cast<int>(pressed('S') || pressed(Controls::Down)) - static_cast<int>(pressed('W') || pressed(Controls::Up));
+            shop.enters |= pressed('D') || pressed(Controls::Right), shop.takes |= pressed(Controls::Enter);
+            shop.backs |= pressed('A') || pressed(Controls::Left) || (clicked && at.back), shop.leaves |= pressed('H');
+            if (clicked && at.bay >= 0) shop.bay = at.bay;
+            if (clicked && at.offer >= 0) shop.offer = at.offer;
+            shop.takes |= clicked && at.takes;
+        } else if (DeskHand& desk = journey_.desk_hand; journey_.docking.state == Docking::State::Docked) {
             const auto pressed = [&](int key) { return controls.pressed.test(static_cast<size_t>(key)); };
             const DeskAt at = desk_at(facts_.desk, hud_size_, hud_size_ * 0.5f + glm::vec2(controls.pointer.x, -controls.pointer.y) * hud_size_.y * 0.5f);
             const bool moved = glm::distance(controls.pointer, desk_pointer_) > 0.004f, clicked = controls.buttons[0] && !desk_clicked_;
@@ -1044,6 +1096,14 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     if (look_held_ != glm::vec2(0)) look_.turned = glm::radians(glm::dvec2(look_held_));
     else look_step(look_, journey_.docking.state == Docking::State::Docked ? Controls{} : controls, first_person_, dt);
     seen_ = looked_around(camera_, look_, last_place_, first_person_, &fight_.grid);
+    if (const Workshop& w = journey_.workshop; me && (w.state == Workshop::State::There || w.state == Workshop::State::Rises)) {
+        if (!in_hall_) shop_eye_ = {}, view.cut = true;
+        in_hall_ = true;
+        workshop_eye_step(shop_eye_, w, passed);
+        const WorkshopLook looks = workshop_eye(shop_eye_);
+        const dvec3 stands = last_place_ - dvec3(0, kBelow + workshop_place(w, {0, 1, 0}).y, 0), from = stands + last_facing_ * dvec3(looks.from), to = stands + last_facing_ * dvec3(looks.to);      // the hall does not move with the ship
+        seen_.place = from, seen_.facing = glm::quatLookAt(glm::normalize(to - from), dvec3(0, 1, 0)), seen_.fov_y = looks.fov;
+    } else if (std::exchange(in_hall_, false)) view.cut = true;
     if (close_ > 0 && me) {                             // from a place beside the ship that goes slowly round
         constexpr struct { dvec3 from, to; float fov; } kViews[] = {{{3.6, -3.7, -6.6}, {0, -1.15, -2.0}, 38}, {{-3.0, -3.2, -7.4}, {0, -1.25, -2.4}, 34}, {{-5.4, 4.2, -5.6}, {-1.6, 0.9, 0.2}, 36}, {{-4.6, 3.6, 7.6}, {-2.0, 0.9, 0.4}, 34}};
         const auto& [from, to, fov] = kViews[std::min(static_cast<size_t>(close_), std::size(kViews)) - 1];
@@ -1059,7 +1119,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     }
 
     const FightView shows = {.before = before_, .now = fight_.world, .station = fight_.grid.station ? &*fight_.grid.station : nullptr, .part = part, .origin = origin_, .player = fight_.player, .first_person = first_person_, .dt = passed, .shot_lasts = fight_.tuning.gun.left, .scatter_lasts = fight_.tuning.scatter.left, .rail_lasts = fight_.tuning.rail.left, .lance_charge = fight_.tuning.lance.charge, .eye = seen_.place, .right = vec3(seen_.facing * dvec3(1, 0, 0)), .hulls = fight_.tuning.hulls,
-                             .fast = rides ? static_cast<float>(glm::smoothstep(0.6, 4.0, std::min(journey_.ride.since, kLaneTakes - journey_.ride.since))) : fast ? static_cast<float>(std::min(1.0, journey_.drive.on_for / 2)) * (journey_.drive.cruise ? 0.45f : 1.0f) : 0.0f, .loads = journey_.drive.state == Drive::State::Loads ? static_cast<float>(journey_.drive.loaded / kDriveLoads) : 0.0f, .ambush = &journey_.ambush, .signs = &journey_.signs, .places = &journey_.system.places, .system = arena_ ? nullptr : &journey_.system, .ride = &journey_.ride, .nest = &journey_.nest, .den = journey_.here ? journey_.system.places[*journey_.here].den.get() : nullptr, .traffic = &journey_.traffic, .docking = &journey_.docking, .node = journey_.node ? &*journey_.node : nullptr, .node_dark = fight_enemies(fight_) > 0, .cockpit = me && first_person_ ? &cockpit_ : nullptr};
+                             .fast = rides ? static_cast<float>(glm::smoothstep(0.6, 4.0, std::min(journey_.ride.since, kLaneTakes - journey_.ride.since))) : fast ? static_cast<float>(std::min(1.0, journey_.drive.on_for / 2)) * (journey_.drive.cruise ? 0.45f : 1.0f) : 0.0f, .loads = journey_.drive.state == Drive::State::Loads ? static_cast<float>(journey_.drive.loaded / kDriveLoads) : 0.0f, .ambush = &journey_.ambush, .signs = &journey_.signs, .places = &journey_.system.places, .system = arena_ ? nullptr : &journey_.system, .ride = &journey_.ride, .nest = &journey_.nest, .den = journey_.here ? journey_.system.places[*journey_.here].den.get() : nullptr, .traffic = &journey_.traffic, .docking = &journey_.docking, .node = journey_.node ? &*journey_.node : nullptr, .node_dark = fight_enemies(fight_) > 0, .cockpit = me && first_person_ ? &cockpit_ : nullptr, .workshop = &journey_.workshop};
     radio(events, passed);
     ambush_says(shows);
     if (stepped) shown_.happened(*stage_, sounds_, events, shows);
@@ -1182,6 +1242,10 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
             f.jobs.push_back({job.text, std::format("{}{} left, {} credits", how, minutes(job.until - life->now), thousands(job.pay))});
         }
         for (const Purse::News& n : p.news) f.tidings.push_back({n.text, n.good});
+        const Workshop& shop = journey_.workshop;
+        f.shop.dark = journey_.docking.state == Docking::State::Docked ? workshop_dark(shop) : 0.0f, f.shop.on = in_workshop(shop) || f.shop.dark > 0;
+        if (in_workshop(shop)) f.shop.ready = shop.state == Workshop::State::There && shop.since > kComesDown - 0.6, f.shop.inside = shop.inside, f.shop.bay = shop.bay, f.shop.offer = shop.offer, f.shop.where = journey_.traffic.life->posts[journey_.docking.post].name,
+            f.shop.says = shop.said > 0 ? shop.says : "", f.shop.good = shop.good, f.shop.seen = workshop_seen(journey_);
         if (journey_.docking.state == Docking::State::Docked) {
             const DeskSeen seen = desk_seen(journey_);
             double all = 0;

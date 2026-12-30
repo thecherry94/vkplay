@@ -5,7 +5,7 @@
 #include "game/life/purse.h"
 
 struct Desk {
-    enum class Page : uint8_t { Market, Jobs, Cantina, Yard, Arms, Leave, kCount } page = Page::Market;
+    enum class Page : uint8_t { Market, Jobs, Cantina, Workshop, Leave, kCount } page = Page::Market;
     int row = 0;
     std::string says;                   // the answer to what he did last
     bool good = true;
@@ -13,7 +13,7 @@ struct Desk {
     uint32_t post = UINT32_MAX;         // where; another one is another evening
     double since = 0;                   // seconds of Life
 };
-constexpr const char* kPages[] = {"Market", "Jobs", "Cantina", "Yard", "Weapons", "Leave"};
+constexpr const char* kPages[] = {"Market", "Jobs", "Cantina", "Workshop", "Leave"};
 
 // A row of the list on the left, and all that is said about it on the right.
 struct DeskRow {

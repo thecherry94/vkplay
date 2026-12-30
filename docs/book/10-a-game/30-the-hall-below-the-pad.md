@@ -1,0 +1,50 @@
+# The hall below the pad
+
+{{figure: figures/10-workshop.png}}
+
+## Why
+
+The new weapons stood on a page of a shop first: a name, a price, a sentence. One paid, and then the ship was different in a way that nobody had seen. What one buys for a ship belongs on the ship. So the station got a hall below its pad. The ship goes down into it, the eye flies to the hatch that one chooses, the weapon in it unfolds, and for another one it goes in, the hatch
+is closed, and the other comes out.
+
+## The idea
+
+**The same movement as in flight.** A weapon of our fighter comes out by one number, 0 in the hull and 1 out (*Weapons out*). In a fight all hatches follow the same number. In the hall each has its own, and nothing else had to be made: lids, arms, sled and barrel move as they always do, and a test that knows every part in every position knows them here as well.
+
+**An exchange that nobody can catch.** A hatch may hold something else only while it is closed. That is one rule, and all the rest follows from it: whoever goes through the list quickly sees the first one go in, a short pause, and the one on which he has stopped come out. There is no moment at which one thing turns into another, however fast he chooses.
+
+**First seen, then paid.** What hangs there while he chooses is only shown. The ship keeps its own weapons until he pays, and whoever leaves without paying takes off with what he came with.
+
+## The details
+
+{{code: src/game/life/workshop.cpp#exchange}}
+
+**The ship moves, the hall stands.** The pad goes down with the ship on it, 52 metres. The camera belongs to the hall, so the ship comes down in front of it on its three supports. Before that it is dark for a moment: a lift through a floor is nothing to look at.
+
+{{code: src/scenes/space/workshop_shown.cpp#workshop-looks}}
+
+**An eye on an arm.** For each place on the ship there is a point from which one sees it well. The eye does not go there in a straight line, or it would fly through the ship; it goes round it, in angle, distance and height, half of the rest in a third of a second.
+
+**A lamp over the shoulder.** Whatever he looks at has to be lit, and the hall alone cannot do that below a hull. So a work lamp follows the eye, and below the ship there is a second one from the other side.
+
+**A pod.** Missiles had come from nowhere. Now each wing carries a pod with two doors, out of which a rack comes down: three seekers beside each other, eight tubes, or one torpedo as thick as all of them. The missiles leave from there, once left and once right.
+
+## In our code
+
+{{file: src/game/life/workshop.h}} is the hall without a picture: where the lift is, what he looks at, what is in each hatch, and all words and bars on the screen. `src/scenes/space/hud_workshop.cpp` draws them. The hall is written by `tools/space/workshop.py`, the weapons by `tools/space/arms.py`. A weapon keeps within the box of the part whose place it takes, and so it fits through
+the same hatch.
+
+## Checking it
+
+`game_workshop` buys a rail gun, coils and a rack, leaves without paying, and goes through the lists as fast as a hand can, while it looks for a hatch whose content changes while it is open. `space_steering_and_marks` moves all three sets of weapons through 41 positions and seven aims, and asks for each point of a part whether it is in a lid, in a door or in the hull. `space_gpu_workshop` goes down, exchanges
+three of them and comes up again.
+
+## What went wrong
+
+**A ship that floated.** Its supports ended 30 centimetres below it, and one of them stood where the barrel of the gun comes down. From the first point of view one saw neither. The heights are now those that were measured at the ship.
+
+**The best view had a panel before it.** The first points were chosen with an empty screen. Then the list came at the left and the numbers at the right, and the lance hung behind the numbers. A point of view is chosen with everything on the screen that will be there.
+
+## Further reading
+
+- *Weapons out* in this part, for the hatches themselves.

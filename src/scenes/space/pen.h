@@ -75,5 +75,6 @@ struct Onto {
     Onto(const Onto&) = delete;
 };
 struct HudFacts;
+void hud_workshop(const HudFacts& facts, Pen& pen);       // hud_workshop.cpp
 // A pane that floats in the cockpit. corner: of what is going to be drawn, pixels; to: where that corner shall be, in shares of the picture's height as the eyes see it looking ahead; side: 1 left, -1 right.
 Onto hologram(const HudFacts& facts, Pen& pen, glm::vec2 corner, glm::vec2 to, float side);

@@ -590,6 +590,7 @@ static void draw(const HudFacts& f, ImDrawList& list, glm::vec2 size)
     if (f.dead > 0.02f && std::sin(47 * f.since_begin) + std::sin(29 * f.since_begin + 1) < 3.2f * f.dead - 1.2f) return;
     if (f.alive && !f.desk.on && f.seated) hud_cockpit(f, pen);
     if (f.alive && !f.desk.on && !f.seated) list.AddRectFilledMultiColor({0, size.y - pen.unit(0.14f)}, {size.x, size.y}, IM_COL32(3, 8, 14, 0), IM_COL32(3, 8, 14, 0), IM_COL32(3, 8, 14, 150), IM_COL32(3, 8, 14, 150));      // clouds and rings are as bright as the numbers
+    if (f.shop.on) return pen.above(true), hud_workshop(f, pen);
     others(f, pen);
     if (f.under_way) ways(f, pen), caught(f, pen);
     if (f.loads <= 0) tasks(f, pen);
