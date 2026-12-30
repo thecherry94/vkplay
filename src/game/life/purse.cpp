@@ -40,24 +40,24 @@ double owes_paid(Purse& p, double credits)
 float burst_more(const Purse& p) { return p.flies || p.jets <= 0 ? 1.0f : p.jets == 1 ? 1.8f : 3.0f; }
 
 const Fitting kFittings[5] = {
-    {"Larger hold", "Two flat containers under the wings, eight tonnes in all. The ship flies as before; they only make it a little wider.", &Purse::holds, {2600, 6800}},
-    {"Missile racks", "One more rail on each side, for two missiles more. Every station fills them when you dock, and asks nothing for it.", &Purse::racks, {1900, 4800}},
-    {"Shield coils", "Heavier coils around the generator. After a hit the shield comes back half as fast again, which is the difference between one more pass and going home.", &Purse::coils, {3200, 8200}},
-    {"Larger tank", "Two tonnes more for the drive, behind the seat. That is two or three long trips more before you have to look for a station.", &Purse::tanks, {1500, 3900}},
-    {"Burst nozzles", "Wider throats and faster valves behind the engines. A burst throws the ship ahead harder and takes it farther; it lasts no longer, and no more of them are stored.", &Purse::jets, {2800, 9500}},
+    {"Larger hold", "Two flat containers under the wings. Room for more goods, and the ship flies as before.", &Purse::holds, {2600, 6800}},
+    {"Missile racks", "One more rail on each side, for two more missiles. Every station fills them up for free.", &Purse::racks, {1900, 4800}},
+    {"Shield coils", "Heavier coils around the generator. After a hit your shield comes back faster.", &Purse::coils, {3200, 8200}},
+    {"Larger tank", "A second tank behind the seat. You fly two or three long trips more before you have to fill up.", &Purse::tanks, {1500, 3900}},
+    {"Burst nozzles", "Wider nozzles behind the engines. A burst throws you ahead harder, and farther.", &Purse::jets, {2800, 9500}},
 };
 
 const char* const kArmSlots[3] = {"Laser", "Gun", "Missiles"};
 const ArmForSale kArmsForSale[3][kArmsOfEach] = {
     {{"Beam laser", "It burns as long as you hold it, and it is hot after four seconds. Good against shields, weak against what lies under them.", "Stay on him.", 1200},
      {"Pulse laser", "Short pulses, four a second. It gives a quarter less than a beam, hardly gets hot and reaches 2,300 metres instead of 1,500.", "Long fights, and many at once.", 3400},
-     {"Lance", "Hold the trigger for a second, and all of it leaves in one hit. A third of that goes through any shield, and engines and turrets do not like it. Three hits, then it has to cool down.", "Aim first, then hold your breath.", 7800}},
+     {"Lance", "Hold the trigger for a second, then one huge hit. A third of it goes through any shield. After three hits it has to cool down.", "Aim first, then hold your breath.", 7800}},
     {{"Autocannon", "Eight shots a second that need a moment to get there. Steady work against a hull.", "Aim ahead of him.", 1000},
      {"Scatter gun", "Fourteen pieces with each shot. At 200 metres nearly all of them hit a fighter, at 600 a few do, and at 900 they are gone.", "Get close, closer than you like.", 3900},
-     {"Rail gun", "One bolt every two seconds, too fast to be avoided. It breaks engines, guns and turrets, a shield takes half of it, and it heats up with the laser.", "Pick a part and wait for it.", 8600}},
+     {"Rail gun", "One bolt every two seconds, too fast to dodge. It breaks engines, guns and turrets. Weak against shields, and it runs hot.", "Pick a part and wait for it.", 8600}},
     {{"Seekers", "One lock, one missile. They follow a good part of all flares.", "When he has just used his flares.", 900},
      {"Swarm", "One lock, four small ones that come from four sides. Hard to outturn, and few of them fall for a flare. Four salvos on board.", "Against the quick ones.", 4200},
-     {"Torpedoes", "Two of them, slow and heavy. Any fighter flies away from one. A corvette cannot, and it takes a quarter of all that holds it together.", "Bring it close to something large.", 9200}},
+     {"Torpedoes", "Two of them, slow and heavy. Any fighter outruns one. A corvette cannot, and one hit takes a quarter of its hull.", "Bring it close to something large.", 9200}},
 };
 uint8_t arm_in(const Arms& a, size_t slot)
 {

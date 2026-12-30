@@ -12,15 +12,15 @@ const PracticeFoes& practice_foes(int which)
 {
     using enum ShipKind;
     static const std::vector<PracticeFoes> kFoes = {
-        {"Two Skuas", "beginners, in what they could get", Rank::Novices, {Light, Light}},
-        {"Three Skuas", "what waits on the way to the mine", Rank::Novices, {Light, Light, Light}},
-        {"Lancer", "with a Skua: long runs, a lamp and a large gun", Rank::Novices, {Lancer, Light}},
-        {"Six Gnats", "tiny, quick, never alone", Rank::Novices, {Gnat, Gnat, Gnat, Gnat, Gnat, Gnat}},
-        {"Bulwark", "with a Skua: armour in front, nothing behind", Rank::Veterans, {Bulwark, Light}},
-        {"Their best", "a Lancer, a Marabou, two Skuas, and they can fly", Rank::Aces, {Lancer, Heavy, Light, Light}},
+        {"Two Skuas", "Beginners in old ships", Rank::Novices, {Light, Light}},
+        {"Three Skuas", "What waits for you on the way to the mine", Rank::Novices, {Light, Light, Light}},
+        {"Lancer", "It dives at you from far away, once, and hits hard. A Skua keeps you busy meanwhile", Rank::Novices, {Lancer, Light}},
+        {"Six Gnats", "Tiny and quick, and never alone", Rank::Novices, {Gnat, Gnat, Gnat, Gnat, Gnat, Gnat}},
+        {"Bulwark", "Thick armour in front, none behind: get behind it. A Skua covers it", Rank::Veterans, {Bulwark, Light}},
+        {"Their best", "A Lancer, a Marabou and two Skuas, flown by the best they have", Rank::Aces, {Lancer, Heavy, Light, Light}},
         {"The first night", "years ago, beside the Meridian: ten minutes, in a Harrier", Rank::Novices, {}},
-        {"Eight Skuas", "in your Petrel: what comes for a corvette", Rank::Veterans, {Light, Light, Light, Light, Light, Light, Light, Light}, true},
-        {"Caracara", "in your Petrel: one corvette against another", Rank::Veterans, {Caracara}, true},
+        {"Eight Skuas", "What comes for a corvette. You fly your Petrel", Rank::Veterans, {Light, Light, Light, Light, Light, Light, Light, Light}, true},
+        {"Caracara", "One corvette against another. You fly your Petrel", Rank::Veterans, {Caracara}, true},
     };
     return kFoes[static_cast<size_t>(std::clamp(which, 0, static_cast<int>(kFoes.size()) - 1))];
 }

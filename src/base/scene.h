@@ -120,8 +120,10 @@ public:
     virtual void pressed(char letter) { (void)letter; }
 
     // Whether it takes keys and mouse itself, as a game does. Always the same answer, also before create(). Then fly camera, walker, --camera and
-    // flights rest; Esc, F1 and F11 stay with the program.
+    // flights rest; F1 and F11 stay with the program, and so does Esc unless it means "back" just now.
     virtual bool drives() const { return false; }
+    // Esc went down. True: the scene has gone back a step, and the window stays open.
+    virtual bool goes_back() { return false; }
     // Then, once before each draw(): what somebody does, and where the scene looks from now. dt as in SceneFrame.
     virtual SceneView drive(const Controls& controls, float dt)
     {

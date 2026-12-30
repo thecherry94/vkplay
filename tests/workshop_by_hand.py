@@ -63,39 +63,32 @@ def wait(what, words, before=0, seconds=60, also=None):
 
 
 wait("a berth", "in a berth at Kestrel", 1, 90)
-key("4"), key("Return")
-wait("4, then Enter: down into the workshop", "workshop: down")
+key("d"), key("d"), key("d"), key("Return")
+wait("three cards further, then Enter: down into the hangar", "workshop: down")
 wait("the ship stands", "workshop: on its supports")
+key("Return")
+wait("Enter: the first room, his weapons", "workshop: looks at Laser")
 key("s")
 wait("S: the next place", "workshop: looks at Gun")
-key("d"), key("s"), key("s")                # each gun is there twice: one that aims for itself, one that does not
-wait("D and S: another gun comes out", "workshop: the hatch holds Scatter gun")
+key("Return"), key("s")
+wait("Enter and S: another gun comes out", "workshop: the hatch holds Scatter gun")
 key("Return")
 wait("Enter: it is his", "workshop: says yes")
-key("s"), key("s")
+key("s")
 wait("S: the next one", "workshop: the hatch holds Rail gun")
-key("a")
-wait("A: his own again", "workshop: the hatch holds Scatter gun", 1)
+key("Escape")
+wait("Esc: back, and his own again", "workshop: the hatch holds Scatter gun", 1)
 
 
-def down_to(place):
-    """S, one place at a time, until the program says that it looks at this one: he passes over others that have been there before."""
-    for _ in range(12):
-        seen = re.findall(r"workshop: looks at (.+)", said.read_text(errors="replace"))
-        if seen and seen[-1].strip() == place:
-            return print(f"  ok S, again and again: {place}", flush=True)
-        key("s")
-        wait("S: one further", "workshop: looks at ", len(seen))
-    fails(f"S does not lead to {place}")
-
-
-down_to("Practice fight")
-key("d"), key("Return")
-wait("D and Enter: out among the rocks", "practice: begins")
-key("h")
-wait("H: enough of that", "practice: over")
+key("Escape"), key("d"), key("d"), key("Return")
+wait("Esc, then the third card: training", "workshop: looks at Training")
+key("Return")
+wait("Enter: out among the rocks", "practice: begins")
+key("Escape")
+wait("Esc: enough of that, and the game goes on", "practice: over")
 wait("the ship stands again", "workshop: on its supports", 1)
-key("a")
+key("Escape"), key("a"), key("a"), key("Return")
+wait("back, and into the first room again", "workshop: looks at Laser", 1)
 # The pointer, from the middle over the list at the left: a click on whatever place lies there.
 steps = iter(range(60))
 
@@ -109,13 +102,18 @@ def click():
 
 
 wait("a click: a place further down", "workshop: looks at ", told("workshop: looks at "), also=click)
-down_to("Ships")
+for _ in range(3):                          # out of whatever the click has opened; before the cards it would go up, so not once too often
+    if re.findall(r"workshop: (.+)", said.read_text(errors="replace"))[-1].startswith("asks which room"):
+        break
+    key("Escape"), time.sleep(1)
 key("d"), key("Return")
-wait("D and Enter: the corvette is his", "The Petrel is yours")
+wait("the second card: his ships", "workshop: looks at Your ships")
+key("Return")
+wait("Enter: the corvette is his", "The Petrel is yours")
 key("Return")
 wait("Enter: he goes aboard", "workshop: left", 1)            # once he went out to practise
 key("5"), key("Return")
-wait("5, then Enter: off from the quay", "casts off")
+wait("Take off, then Enter: off from the quay", "casts off")
 wait("and out", "is out of its berth")
 key("Escape")
 code = app.wait(30)

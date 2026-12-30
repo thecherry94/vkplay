@@ -67,6 +67,7 @@ public:
         stage_->destroy(gpu);
     }
     bool drives() const override { return true; }
+    bool goes_back() override;
     SceneView drive(const Controls& controls, float dt) override;
     void hud(glm::vec2 size) override { hud_size_ = size; if (show_hud_) hud_draw(facts_, *ImGui::GetBackgroundDrawList(), size); }
 
@@ -197,7 +198,8 @@ private:
     int seed_ = 1, visit_ = 0;
     size_t holds_seen_ = 0;
     glm::vec2 hud_size_ = {1280, 720}, desk_pointer_ = {};
-    bool desk_clicked_ = false;
+    bool desk_clicked_ = false, back_ = false;
+    double quits_ = 0;                  // seconds that are left to press it again, after he has pressed Esc at a station where nothing is behind him
     int dock_ = 0, desk_page_ = -1;
     int contact_ = 0;                   // for looking at it: 1 hails whoever is there, 2 scans him
     int capital_ = 0;                   // 1: a corvette with two raiders comes for the player, 2: one without a pilot stands before him, to be looked at; 3: and it breaks up
@@ -427,7 +429,7 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "impatient" && on) hurried_ = true;                 // a run without a window that waits for nothing, for measuring
     if (name == "night") return night_said_ = std::clamp(static_cast<int>(value), 0, kNightBeats), true;       // the first night, from this beat on
     if (name == "practice") return practice_ = std::clamp(static_cast<int>(value), 0, 9), shop_ = practice_ > 0 ? 10 * static_cast<int>(Bay::Practice) + practice_ : -1, true;   // with dock=2 visit=38: out for a fight against these, 1 to 6
-    if (name == "shop") return shop_ = std::clamp(static_cast<int>(value), 0, 100), true;       // while docked at Kestrel: into the workshop, to place shop / 10, and there to row shop % 10 of what there is, from 1; 100: up again
+    if (name == "shop") return shop_ = std::clamp(static_cast<int>(value), 0, 107), true;       // while docked at Kestrel: into the workshop, to place shop / 10, and there to row shop % 10 of what there is, from 1; 100: up again; 107: only to the cards
     if (name == "petrel") return petrel_ = on, true;            // from the start: his own corvette, and he is in it
     if (name == "arms") {                                   // 100 x laser + 10 x gun + missiles, as in Arms: 210 is lance, scatter gun, seekers
         const int n = static_cast<int>(value);
@@ -911,6 +913,7 @@ void SpaceScene::shop_sounds()
     }
     if (w.state == Workshop::State::There && w.since >= kComesDown && shop_heard_.since < kComesDown) log_info("workshop: on its supports"), plays("hull", 0.22f, 0.6f);
     if (in_workshop(w) && w.bay != shop_heard_.bay && w.bay < kBays) log_info("workshop: looks at {}", kBayNames[w.bay]);
+    if (in_workshop(w) && w.bay != shop_heard_.bay && w.bay == kBays) log_info("workshop: asks which room");
     for (size_t k = 0; k < w.out.size(); ++k) {
         const float by = w.out[k] - shop_heard_.out[k];
         const int way = by > 0 ? 1 : by < 0 ? -1 : 0;
@@ -1005,8 +1008,18 @@ void SpaceScene::goals_seen(HudFacts& f) const
 }
 
 // book-begin: drive
+// Esc is the way back wherever he lies in a berth, and out of a training fight. Before the cards of the station there is nothing behind him: then it takes two of them to close the game.
+bool SpaceScene::goes_back()
+{
+    const bool docked = journey_.docking.state == Docking::State::Docked;
+    if (!practises(journey_) && !docked) return false;
+    if (docked && !in_workshop(journey_.workshop) && journey_.desk.home) return std::exchange(quits_, 4.0) <= 0;
+    return back_ = true;
+}
+
 SceneView SpaceScene::drive(const Controls& controls, float dt)
 {
+    quits_ -= static_cast<double>(dt);
     Tuning fresh = tuning_;
     if (tuning_follow(tuning_file_, fresh)) tuning_ = fresh, fight_.tuning = fresh, log_info("other numbers for the game");
     if (rounds_ == 0 || again_) begin();    // the places for things exist since the first `resize`
@@ -1036,10 +1049,11 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
             if (w.state == Workshop::State::Away) does.opens = true;
             else if (w.state == Workshop::State::There && w.since > kComesDown) {
                 const int bay = shop_ / 10, row = shop_ % 10;
-                if (shop_ == 100) does.leaves = true, shop_ = -1;
+                if (shop_ == 107) shop_ = -1;
+                else if (shop_ == 100) does.leaves = true, shop_ = -1;
                 else if (w.bay != bay) does.bay = bay;
                 else if (row > 0 && !w.inside) does.enters = true;
-                else does.offer = row > 0 ? std::min(row, 9) - 1 : -1, does.backs = row == 0 && w.inside, shop_ = -1;
+                else does.offer = row > 0 ? std::min(row, 9) - 1 : -1, does.backs = row == 0 && w.inside && room_of(bay) == ShopRoom::Fit, shop_ = -1;
             }
         }
         if (const Workshop& w = journey_.workshop; practice_ > 0 && shop_ < 0 && w.inside && w.bay == static_cast<int>(Bay::Practice) && w.offer == practice_ - 1) practice_ = 0, journey_.workshop_hand.takes = true;
@@ -1053,9 +1067,14 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
             const auto pressed = [&](int key) { return controls.pressed.test(static_cast<size_t>(key)); };
             const ShopAt at = shop_at(facts_.shop, hud_size_, hud_size_ * 0.5f + glm::vec2(controls.pointer.x, -controls.pointer.y) * hud_size_.y * 0.5f);
             const bool clicked = controls.buttons[0] && !desk_clicked_;
-            shop.moves += static_cast<int>(pressed('S') || pressed(Controls::Down)) - static_cast<int>(pressed('W') || pressed(Controls::Up));
-            shop.enters |= pressed('D') || pressed(Controls::Right), shop.takes |= pressed(Controls::Enter);
-            shop.backs |= pressed('A') || pressed(Controls::Left) || (clicked && at.back), shop.leaves |= pressed('H');
+            const bool cards = room_of(journey_.workshop.bay) == ShopRoom::Home, left = pressed('A') || pressed(Controls::Left), right = pressed('D') || pressed(Controls::Right);
+            shop.moves += static_cast<int>(pressed('S') || pressed(Controls::Down) || (cards && right)) - static_cast<int>(pressed('W') || pressed(Controls::Up) || (cards && left));
+            // Enter: into the list of this part, and there it buys.
+            const bool looks = room_of(journey_.workshop.bay) == ShopRoom::Fit && !journey_.workshop.inside;
+            shop.enters |= (!cards && right) || (looks && pressed(Controls::Enter)), shop.takes |= !looks && pressed(Controls::Enter);
+            shop.turns |= pressed('E') || (clicked && at.turns);
+            if (clicked && at.card >= 0) shop.card = at.card;
+            shop.backs |= std::exchange(back_, false) || (!cards && left) || (clicked && at.back), shop.leaves |= pressed('H');
             if (clicked && at.bay >= 0) shop.bay = at.bay;
             if (clicked && at.offer >= 0) shop.offer = at.offer;
             shop.takes |= clicked && at.takes;
@@ -1063,20 +1082,22 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
             const auto pressed = [&](int key) { return controls.pressed.test(static_cast<size_t>(key)); };
             const DeskAt at = desk_at(facts_.desk, hud_size_, hud_size_ * 0.5f + glm::vec2(controls.pointer.x, -controls.pointer.y) * hud_size_.y * 0.5f);
             const bool moved = glm::distance(controls.pointer, desk_pointer_) > 0.004f, clicked = controls.buttons[0] && !desk_clicked_;
-            for (int i = 0; i < static_cast<int>(Desk::Page::kCount); ++i) if (pressed('1' + i)) desk.page = i;
+            const bool home = journey_.desk.home, left = pressed('A') || pressed(Controls::Left), right = pressed('D') || pressed(Controls::Right);
+            for (int i = 0; i < static_cast<int>(std::size(kCards)); ++i) if (pressed('1' + i)) desk.card = i;
             if (pressed('W') || pressed(Controls::Up)) --desk.moves;
             if (pressed('S') || pressed(Controls::Down)) ++desk.moves;
-            if (pressed('A') || pressed(Controls::Left)) desk.does = -1;
-            if (pressed('D') || pressed(Controls::Right)) desk.does = 1;
+            if (home) desk.moves += static_cast<int>(right) - static_cast<int>(left);
+            else if (left || right) desk.does = right ? 1 : -1;
+            desk.backs |= std::exchange(back_, false) || (clicked && at.back);
             if (pressed(Controls::Enter)) desk.does = 2;
             if (clicked && at.row >= 0) desk.row = at.row;         // not already when it passes over one: on the way to the buttons it passes over many
-            if (clicked && at.page >= 0) desk.page = at.page;
+            if (clicked && at.card >= 0) desk.card = at.card;
             if (clicked && at.button != 0) desk.does = at.button;
             desk.all |= controls.held.test(Controls::Shift);
             if (moved) desk_pointer_ = controls.pointer;
         }
         desk_clicked_ = controls.buttons[0];
-        hand.hails |= controls.pressed.test('H') || (contact_ == 1 && target_ && std::exchange(contact_, 0));
+        hand.hails |= controls.pressed.test('H') || std::exchange(back_, false) || (contact_ == 1 && target_ && std::exchange(contact_, 0));
         for (int i = 1; i <= 4; ++i) if (controls.pressed.test(static_cast<size_t>('0' + i))) hand.answer = i;
         if (desk_page_ >= 0 && journey_.docking.state == Docking::State::Docked && journey_.docking.since > 1) journey_.desk_hand = {.page = desk_page_ % 10, .row = 0, .does = desk_page_ > 9 ? 2 : 0}, desk_page_ = -1;          // 12: and Enter is pressed there
         if (owed_ && journey_.traffic.life) owed_ = false, journey_.purse.jobs.push_back({.kind = Job::Kind::Corvette, .pay = 9000, .until = journey_.traffic.life->now + 5000, .done = 1, .who = "Rook Control", .text = "The raiders' corvette"});
@@ -1248,7 +1269,11 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     if (std::exchange(at_quay_, at_quay) != at_quay) view.cut = true;
     if (close_ > 0 && me) {                             // from a place beside the ship that goes slowly round
         constexpr struct { dvec3 from, to; float fov; } kViews[] = {{{3.6, -3.7, -6.6}, {0, -1.15, -2.0}, 38}, {{-3.0, -3.2, -7.4}, {0, -1.25, -2.4}, 34}, {{-5.4, 4.2, -5.6}, {-1.6, 0.9, 0.2}, 36}, {{-4.6, 3.6, 7.6}, {-2.0, 0.9, 0.4}, 34}};
-        const auto& [from, to, fov] = kViews[std::min(static_cast<size_t>(close_), std::size(kViews)) - 1];
+        constexpr struct { dvec3 from, to; float fov; } kOfHarrier[] = {{{7.5, -7.5, -14.5}, {0, -2.7, -4.0}, 42}, {{-6.5, -6.0, -17.0}, {0, -2.8, -4.5}, 36}, {{-9.5, 7.5, -10.0}, {-3.2, 2.8, 0.5}, 40}, {{-1.0, 8.0, 17.0}, {0, 2.4, 0.0}, 46}};
+        const size_t which = std::min(static_cast<size_t>(close_), std::size(kViews)) - 1;
+        const bool broad = me->kind == ShipKind::Harrier;
+        const dvec3 from = broad ? kOfHarrier[which].from : kViews[which].from, to = broad ? kOfHarrier[which].to : kViews[which].to;
+        const float fov = broad ? kOfHarrier[which].fov : kViews[which].fov;
         const dvec3 off = glm::angleAxis(0.05 * static_cast<double>(since_begin_) - 0.2, dvec3(0, 1, 0)) * (from - to);
         seen_.place = last_place_ + last_facing_ * (to + off), seen_.facing = last_facing_ * glm::quatLookAt(glm::normalize(-off), dvec3(0, 1, 0)), seen_.fov_y = fov;
     }
@@ -1407,15 +1432,27 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
         for (const Purse::News& n : p.news) f.tidings.push_back({n.text, n.good});
         const Workshop& shop = journey_.workshop;
         f.shop.dark = journey_.docking.state == Docking::State::Docked ? workshop_dark(shop) : 0.0f, f.shop.on = in_workshop(shop) || f.shop.dark > 0;
-        if (in_workshop(shop)) f.shop.ready = shop.state == Workshop::State::There && shop.since > kComesDown - 0.6, f.shop.inside = shop.inside, f.shop.bay = shop.bay, f.shop.offer = shop.offer, f.shop.where = journey_.traffic.life->posts[journey_.docking.post].name,
+        if (in_workshop(shop)) f.shop.ready = shop.state == Workshop::State::There && shop.since > kComesDown - 0.6, f.shop.inside = shop.inside, f.shop.card = shop.card, f.shop.bay = shop.bay, f.shop.offer = shop.offer, f.shop.where = journey_.traffic.life->posts[journey_.docking.post].name,
             f.shop.says = shop.said > 0 ? shop.says : "", f.shop.good = shop.good, f.shop.seen = workshop_seen(journey_);
+        if (in_workshop(shop) && room_of(shop.bay) == ShopRoom::Fit) {
+            const dvec3 stands = last_place_ - dvec3(0, kBelow + workshop_place(shop, {0, 1, 0}).y, 0);
+            f.shop.view_proj = camera_projection(f.fov_y, hud_size_.x / hud_size_.y) * f.view;
+            for (const ShopSlot& slot : kShopSlots) {
+                HudFacts::Shop::Mark mark{.bay = slot.bay, .many = slot.many, .name = kBayNames[slot.bay]};
+                for (int i = 0; i < slot.many; ++i) mark.place[i] = local(stands + last_facing_ * dvec3(slot.at[i]));
+                if (is_hatch(slot.bay)) mark.what = kArmsForSale[slot.bay][arm_in(journey_.purse.arms, static_cast<size_t>(slot.bay))].name;
+                f.shop.marks.push_back(std::move(mark));
+            }
+        }
         if (journey_.docking.state == Docking::State::Docked) {
             const DeskSeen seen = desk_seen(journey_);
             double all = 0;
             for (const Purse::Paid& paid : p.paid) all += paid.credits, f.paid_for += (f.paid_for.empty() ? "" : ", ") + paid.text;
             if (all > 0) f.paid = std::format("{} credits", thousands(all));
             f.desk.on = true, f.desk.title = seen.title, f.desk.sub = seen.sub, f.desk.says = journey_.desk.says, f.desk.good = journey_.desk.good, f.desk.page = static_cast<int>(journey_.desk.page), f.desk.row = journey_.desk.row;
-            f.desk.pages.assign(std::begin(kPages), std::end(kPages));
+            f.desk.home = journey_.desk.home, f.desk.card = journey_.desk.card, f.desk.name = kPages[static_cast<size_t>(journey_.desk.page)];
+            for (const auto& [name, says] : seen.cards) f.desk.cards.push_back({name, says});
+            if (quits_ > 0) f.desk.says = "Press Esc again to leave the game. Your pilot is kept.", f.desk.good = true;
             for (const DeskRow& row : seen.rows) f.desk.rows.push_back({.title = row.about.title, .sub = row.sub, .value = row.value, .icon = row.about.icon, .his = row.his, .kind = row.about.kind, .by = row.about.by, .text = row.about.text, .facts = row.about.facts, .less = row.less, .more = row.more});
         }
     }

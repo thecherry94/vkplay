@@ -112,24 +112,84 @@ void hud_talk(const HudFacts& f, Pen& pen)
 }
 // book-end: talk
 
+// ---- What all screens of a station have in common --------------------------------------------------------------------
+// book-begin: cards
+namespace {
+bool within(glm::vec2 p, glm::vec2 a, glm::vec2 b) { return p.x >= a.x && p.y >= a.y && p.x < b.x && p.y < b.y; }
+struct CardPlaces {
+    static constexpr float kEdge = 0.045f, kGap = 0.018f, kTop = 0.690f, kHigh = 0.170f, kWidest = 0.360f;
+    float unit, wide, left;
+    CardPlaces(size_t many, glm::vec2 size) : unit(size.y)
+    {
+        const float n = static_cast<float>(std::max<size_t>(many, 1)), room = size.x / unit - 2 * kEdge;
+        wide = std::min((room - (n - 1) * kGap) / n, kWidest), left = kEdge;
+    }
+    glm::vec2 from(size_t i) const { return glm::vec2(left + (wide + kGap) * static_cast<float>(i), kTop) * unit; }
+    glm::vec2 to(size_t i) const { return from(i) + glm::vec2(wide, kHigh) * unit; }
+};
+}   // namespace
+
+int card_at(size_t many, glm::vec2 size, glm::vec2 pointer)
+{
+    const CardPlaces p(many, size);
+    for (size_t i = 0; i < many; ++i) if (within(pointer, p.from(i), p.to(i))) return static_cast<int>(i);
+    return -1;
+}
+
+void hud_cards(Pen& pen, const std::vector<Card>& cards, int chosen, int under, const char* goes)
+{
+    const CardPlaces p(cards.size(), pen.size);
+    pen.shade({-pen.unit(0.05f), pen.unit(0.580f)}, {pen.size.x + pen.unit(0.05f), pen.unit(1.05f)});
+    pen.text(pen.unit(1) * glm::vec2(p.left, 0.645f), 0.0340f, kPlain, "Where to?", 0, UiFace::SemiBold);
+    for (size_t i = 0; i < cards.size(); ++i) {
+        const glm::vec2 a = p.from(i), b = p.to(i), in = pen.unit(1) * glm::vec2(0.024f, 0);
+        const bool is = static_cast<int>(i) == chosen, lit = static_cast<int>(i) == under;
+        pen.panel(a, b, 1, 0.024f, is ? kAmber : kCyan);
+        if (is || lit) {
+            pen.tint(a, b, 0.024f, is ? faded(kAmber, 0.24f) : faded(kCyan, 0.14f));
+            if (is) pen.line(a, {b.x - pen.unit(0.024f), a.y}, kAmber, 2.4f);
+        }
+        pen.text(a + in + glm::vec2(0, pen.unit(0.060f)), 0.0460f, kPlain, cards[i].name, 0, UiFace::Bold);
+        pen.text(a + in + glm::vec2(0, pen.unit(0.116f)), 0.0260f, is ? kPale : kSoft, cards[i].says, 0, UiFace::Medium);
+    }
+    hud_hints(pen, {{"A D", "choose"}, {"Enter", goes}});
+}
+// book-end: cards
+
+bool on_way_back(glm::vec2 size, glm::vec2 pointer) { return within(pointer, (kWayBack - glm::vec2(0.015f, 0.030f)) * size.y, (kWayBack + glm::vec2(0.145f, 0.030f)) * size.y); }
+float hud_way_back(Pen& pen, bool lit)
+{
+    const float end = pen.key(kWayBack * pen.size.y, "Esc", 0.0240f) + pen.unit(0.010f);
+    pen.text({end, kWayBack.y * pen.size.y}, 0.0270f, lit ? kPlain : kSoft, "back", 0, UiFace::Medium);
+    return end + pen.width("back", 0.0270f, UiFace::Medium);
+}
+void hud_hints(Pen& pen, std::initializer_list<std::pair<const char*, const char*>> keys)
+{
+    glm::vec2 at = glm::vec2(0.045f, 0.955f) * pen.size.y;
+    pen.shade({-pen.unit(0.05f), pen.unit(0.918f)}, {pen.size.x + pen.unit(0.05f), pen.unit(1.05f)});
+    for (const auto& [key, what] : keys) {
+        at.x = pen.key(at, key, 0.0225f) + pen.unit(0.009f);
+        pen.text(at, 0.0250f, kSoft, what, 0, UiFace::Medium), at.x += pen.width(what, 0.0250f, UiFace::Medium) + pen.unit(0.030f);
+    }
+}
+void hud_pointer(Pen& pen, glm::vec2 at) { pen.ring(at, pen.unit(0.007f), kPlain, 2), pen.list.AddCircleFilled(pen.at(at), pen.unit(0.002f), kPlain); }
+
 // ---- The screen of a station ----------------------------------------------------------------------------------------
 namespace {
 
 // Where everything lies, in shares of the board's unit: the height of the picture, or less where that is narrow.
 struct DeskPlaces {
-    static constexpr float kWide = 1.60f, kHigh = 0.822f, kTab = 0.120f, kTabs = 0.056f, kRows = 0.132f, kRow = 0.082f, kStep = 0.090f, kList = 0.031f, kListTo = 0.622f, kText = 0.668f, kTextTo = 1.552f, kFoot = 0.768f;
+    static constexpr float kWide = 1.60f, kHigh = 0.790f, kRows = 0.036f, kRow = 0.092f, kStep = 0.100f, kList = 0.031f, kListTo = 0.622f, kText = 0.668f, kTextTo = 1.552f, kFoot = 0.728f;
     static constexpr int kShown = 6;
     static constexpr glm::vec2 kButton = {0.170f, 0.058f};
     float unit;
     glm::vec2 from;
-    DeskPlaces(glm::vec2 size) : unit(std::min(size.y, size.x / 1.68f)), from((size - glm::vec2(kWide, kHigh) * unit) * 0.5f) {}
+    DeskPlaces(glm::vec2 size) : unit(std::min(size.y, size.x / 1.68f)), from((size.x - kWide * unit) * 0.5f, std::max(0.110f * size.y, (size.y - kHigh * unit) * 0.5f)) {}
     glm::vec2 at(float x, float y) const { return from + glm::vec2(x, y) * unit; }
-    float tab(size_t i, size_t many) const { return kTextTo - kTab * static_cast<float>(many - i); }
     // Which rows can be seen: always the chosen one, and the one after it.
     int first(const HudFacts::Desk& d) const { return std::clamp(d.row - (kShown - 2), 0, std::max(static_cast<int>(d.rows.size()) - kShown, 0)); }
 };
 std::string lower(std::string words) { if (!words.empty() && words[0] >= 'A' && words[0] <= 'Z') words[0] = static_cast<char>(words[0] + 32); return words; }
-bool within(glm::vec2 p, glm::vec2 a, glm::vec2 b) { return p.x >= a.x && p.y >= a.y && p.x < b.x && p.y < b.y; }
 
 }   // namespace
 
@@ -137,21 +197,21 @@ DeskAt desk_at(const HudFacts::Desk& d, glm::vec2 size, glm::vec2 pointer)
 {
     DeskAt out;
     if (!d.on || !(size.x > 0 && size.y > 0)) return out;
+    if (d.home) return out.card = card_at(d.cards.size(), size, pointer), out;
+    if (on_way_back(size, pointer)) return out.back = true, out;
     const DeskPlaces p(size);
     const glm::vec2 at = (pointer - p.from) / p.unit;
-    for (size_t i = 0; i < d.pages.size(); ++i)
-        if (const float x = p.tab(i, d.pages.size()); within(at, {x, p.kTabs - 0.030f}, {x + p.kTab, p.kTabs + 0.030f})) out.page = static_cast<int>(i);
     const int first = p.first(d), rows = static_cast<int>(d.rows.size());
     for (int i = first; i < std::min(rows, first + p.kShown); ++i)
         if (const float y = p.kRows + p.kStep * static_cast<float>(i - first); within(at, {p.kList, y}, {p.kListTo, y + p.kRow})) out.row = i;
     if (d.row < 0 || d.row >= rows) return out;
     // The buttons belong to the chosen row. The main one comes first.
     const HudFacts::Desk::Row& row = d.rows[static_cast<size_t>(d.row)];
-    float x = 0.062f;
+    float x = p.kTextTo - p.kButton.x;       // the main one always in the same corner
     for (const int which : {1, -1}) {
         if ((which > 0 ? row.more : row.less).empty()) continue;
         if (within(at, {x, p.kFoot - p.kButton.y / 2}, glm::vec2(x, p.kFoot - p.kButton.y / 2) + p.kButton)) out.button = which;
-        x += p.kButton.x + 0.014f;
+        x -= p.kButton.x + 0.014f;
     }
     return out;
 }
@@ -165,29 +225,30 @@ void hud_desk(const HudFacts& f, Pen& whole)
     Pen pen{whole.list, {whole.size.x, p.unit}, whole.view_proj};        // its shares are those of the board
     const glm::vec2 pointer = whole.size * 0.5f + glm::vec2(f.pointer.x, -f.pointer.y) * whole.size.y * 0.5f;
     const DeskAt under = desk_at(d, whole.size, pointer);
-    pen.panel(p.at(0, 0), p.at(p.kWide, p.kHigh), 1, 0.038f);
-
-    const std::string name = capitals(d.title);
-    pen.spaced(p.at(0.040f, p.kTabs), 0.050f, kPlain, name, 0.0045f, UiFace::Bold);
-    const float after = pen.width(name, 0.050f, UiFace::Bold) + pen.unit(0.0045f * static_cast<float>(name.size()) + 0.020f);
-    pen.text(p.at(0.040f, p.kTabs + 0.006f) + glm::vec2(after, 0), 0.0235f, kCyan, d.sub, 0);
-    for (size_t i = 0; i < d.pages.size(); ++i) {
-        const float x = p.tab(i, d.pages.size());
-        const bool chosen = static_cast<int>(i) == d.page, lit = under.page == static_cast<int>(i);
-        const glm::vec2 a = p.at(x, p.kTabs - 0.030f), b = p.at(x + p.kTab - 0.006f, p.kTabs + 0.030f);
-        if (chosen) pen.list.AddRectFilledMultiColor(pen.at(a), pen.at(b), faded(kAmber, 0), faded(kAmber, 0), faded(kAmber, 0.22f), faded(kAmber, 0.22f)), pen.line({a.x, b.y}, b, kAmber, 2.4f);
-        pen.text((a + b) * 0.5f, 0.0255f, chosen ? IM_COL32(255, 255, 255, 255) : lit ? kPlain : kLabel, capitals(d.pages[i]));
-    }
+    // The head line is the same everywhere: the way back, where one is, and what one has.
+    whole.shade({-whole.unit(0.05f), -whole.unit(0.05f)}, {whole.size.x + whole.unit(0.05f), whole.unit(0.125f)});
+    const float line = kWayBack.y * whole.size.y, title = d.home ? kWayBack.x * whole.size.y : hud_way_back(whole, under.back) + whole.unit(0.034f);
+    const std::string name = capitals(d.home ? d.title : d.name);
+    whole.spaced({title, line}, 0.050f, kPlain, name, 0.0045f, UiFace::Bold);
+    const float after = title + whole.width(name, 0.050f, UiFace::Bold) + whole.unit(0.0045f * static_cast<float>(name.size()) + 0.022f);
+    whole.text({after, line + whole.unit(0.006f)}, 0.0260f, kCyan, d.home ? d.sub : d.title, 0);
+    const float right = whole.size.x - kWayBack.x * whole.size.y;
+    whole.text({right, line - whole.unit(0.012f)}, 0.0330f, kPale, f.purse, 1, UiFace::Bold);
+    whole.text({right, line + whole.unit(0.022f)}, 0.0240f, kSoft, "hold " + f.hold, 1, UiFace::Medium);
 
     // Over it what he has just been paid. It stays until he leaves: once it was gone after seven seconds, behind this screen, and Philipp had to ask whether he had got his money.
-    if (!f.paid.empty()) {
-        const glm::vec2 a = p.at(0, -0.076f), b = p.at(p.kWide, -0.012f);
-        const float middle = (a.y + b.y) * 0.5f;
-        pen.panel(a, b, 1, 0.020f), pen.line({a.x, b.y}, b, kGood, 2.4f);
-        const float x = p.at(0.040f, 0).x;
-        pen.text({x, middle}, 0.0300f, kGood, "PAID", 0, UiFace::Bold), pen.text({x + pen.unit(0.085f), middle}, 0.0400f, kPlain, f.paid, 0, UiFace::Bold);
-        pen.text({p.at(p.kTextTo, 0).x, middle}, 0.0265f, kCyan, f.paid_for, 1);
+    if (!f.paid.empty() && d.home) {
+        const glm::vec2 a = glm::vec2(kWayBack.x, 0.150f) * whole.size.y, b = {right, 0.226f * whole.size.y};
+        const float middle = (a.y + b.y) * 0.5f, x = a.x + whole.unit(0.024f);
+        whole.panel(a, b, 1, 0.020f), whole.line({a.x, b.y}, b, kGood, 2.4f);
+        whole.text({x, middle}, 0.0300f, kGood, "PAID", 0, UiFace::Bold), whole.text({x + whole.unit(0.085f), middle}, 0.0400f, kPlain, f.paid, 0, UiFace::Bold);
+        whole.text({b.x - whole.unit(0.024f), middle}, 0.0265f, kCyan, f.paid_for, 1);
     }
+    if (d.home) {
+        if (!d.says.empty()) whole.banner({whole.size.x * 0.5f, 0.520f * whole.size.y}, 0.0300f, d.good ? kGood : kWarn, d.says);
+        return hud_cards(whole, d.cards, d.card, under.card, "go there"), hud_pointer(whole, pointer);
+    }
+    pen.panel(p.at(0, 0), p.at(p.kWide, p.kHigh), 1, 0.038f);
 
     // On the left what there is.
     const int first = p.first(d), rows = static_cast<int>(d.rows.size());
@@ -197,30 +258,30 @@ void hud_desk(const HudFacts& f, Pen& whole)
         const bool chosen = i == d.row;
         pen.row(p.at(p.kList, y), p.at(p.kListTo, y + p.kRow), chosen, under.row == i);
         pen.icon(p.at(p.kList + 0.038f, middle), pen.unit(0.020f), row.icon, chosen ? kAmber : row.his ? kGood : kCyan);
-        pen.text(p.at(p.kList + 0.075f, middle - 0.014f), 0.0285f, kPlain, row.title, 0);
-        pen.text(p.at(p.kList + 0.075f, middle + 0.018f), 0.0220f, row.his && !chosen ? kGood : kSoft, row.sub, 0, UiFace::Medium);
-        pen.text(p.at(p.kListTo - 0.022f, middle), 0.0300f, kPale, row.value, 1, UiFace::Bold);
+        pen.text(p.at(p.kList + 0.075f, middle - 0.016f), 0.0310f, kPlain, row.title, 0);
+        pen.text(p.at(p.kList + 0.075f, middle + 0.020f), 0.0250f, row.his && !chosen ? kGood : kSoft, row.sub, 0, UiFace::Medium);
+        pen.text(p.at(p.kListTo - 0.022f, middle), 0.0330f, kPale, row.value, 1, UiFace::Bold);
     }
-    const float below = p.kRows + p.kStep * p.kShown + 0.004f;
-    if (rows > first + p.kShown) pen.text(p.at(p.kList + 0.075f, below), 0.0205f, kSoft, std::format("{} more below", rows - first - p.kShown), 0);
-    if (first > 0) pen.text(p.at(p.kListTo - 0.022f, below), 0.0205f, kSoft, std::format("{} above", first), 1);
+    const float below = p.kRows + p.kStep * p.kShown + 0.010f;
+    if (rows > first + p.kShown) pen.text(p.at(p.kList + 0.075f, below), 0.0240f, kSoft, std::format("{} more below", rows - first - p.kShown), 0);
+    if (first > 0) pen.text(p.at(p.kListTo - 0.022f, below), 0.0240f, kSoft, std::format("{} above", first), 1);
 
     // On the right all about the chosen one.
-    if (d.row < 0 || d.row >= rows) pen.text(p.at(p.kText, 0.190f), 0.030f, kSoft, "There is nothing here just now.", 0, UiFace::Medium);
+    if (d.row < 0 || d.row >= rows) pen.text(p.at(p.kText, 0.090f), 0.032f, kSoft, "There is nothing here just now.", 0, UiFace::Medium);
     else {
         const HudFacts::Desk::Row& row = d.rows[static_cast<size_t>(d.row)];
-        pen.spaced(p.at(p.kText, 0.143f), 0.0225f, kAmber, row.kind, 0.0040f);
-        pen.text(p.at(p.kText, 0.182f), 0.0470f, kPlain, row.title, 0, UiFace::Bold);
-        if (row.his) pen.text(p.at(p.kTextTo, 0.143f), 0.0225f, kGood, "YOURS", 1);
-        pen.text(p.at(p.kText, 0.224f), 0.0245f, kCyan, row.by, 0);
-        float y = 0.276f;
-        for (const std::string& line : pen.wrapped(row.text, 0.0280f, pen.unit(p.kTextTo - p.kText))) pen.text(p.at(p.kText, y), 0.0280f, IM_COL32(207, 227, 240, 255), line, 0, UiFace::Medium), y += 0.0365f;
+        pen.spaced(p.at(p.kText, 0.054f), 0.0240f, kAmber, row.kind, 0.0040f);
+        pen.text(p.at(p.kText, 0.096f), 0.0470f, kPlain, row.title, 0, UiFace::Bold);
+        if (row.his) pen.text(p.at(p.kTextTo, 0.054f), 0.0240f, kGood, "YOURS", 1);
+        pen.text(p.at(p.kText, 0.140f), 0.0265f, kCyan, row.by, 0);
+        float y = 0.194f;
+        for (const std::string& line : pen.wrapped(row.text, 0.0295f, pen.unit(p.kTextTo - p.kText))) pen.text(p.at(p.kText, y), 0.0295f, IM_COL32(207, 227, 240, 255), line, 0, UiFace::Medium), y += 0.0380f;
         y += 0.004f;
         const float third = (p.kTextTo - p.kText) / 3;
         for (size_t i = 0; i < row.facts.size(); ++i) {
             const float x = p.kText + third * static_cast<float>(i % 3), top = y + 0.081f * static_cast<float>(i / 3);
             if (i % 3 == 0) pen.line(p.at(p.kText, top), p.at(p.kTextTo, top), faded(kCyan, 0.30f));
-            pen.text(p.at(x, top + 0.023f), 0.0200f, kLabel, capitals(row.facts[i].first), 0);
+            pen.text(p.at(x, top + 0.024f), 0.0235f, kLabel, row.facts[i].first, 0);
             // Three names of stations need two lines.
             const std::vector<std::string> lines = pen.wrapped(row.facts[i].second, 0.0285f, pen.unit(third - 0.012f), UiFace::SemiBold);
             const float high = lines.size() > 1 ? 0.0225f : 0.0285f;
@@ -228,31 +289,20 @@ void hud_desk(const HudFacts& f, Pen& whole)
             for (size_t k = 0; k < std::min<size_t>(fit.size(), 2); ++k) pen.text(p.at(x, top + (fit.size() > 1 ? 0.045f : 0.052f) + 0.022f * static_cast<float>(k)), high, kPlain, fit[k], 0);
         }
 
-        float x = 0.062f;
+        float x = p.kTextTo - p.kButton.x;       // the main one always in the same corner
         for (const int which : {1, -1}) {
             const std::string& says = which > 0 ? row.more : row.less;
             if (says.empty()) continue;         // lit is what one would press: not to give up a job, nor to sell what one has not
             pen.button(p.at(x, p.kFoot - p.kButton.y / 2), p.at(x + p.kButton.x, p.kFoot + p.kButton.y / 2), says, which > 0 || (row.more.empty() && d.page != 1 && (d.page != 0 || row.his)), under.button == which);
-            x += p.kButton.x + 0.014f;
+            x -= p.kButton.x + 0.014f;
         }
-        x = std::max(x + 0.012f, 0.262f);
-        const std::string all = std::format("1-{}", f.desk.pages.size());
-        const auto hint = [&](std::initializer_list<const char*> keys, const std::string& what) {
-            glm::vec2 at = p.at(x, p.kFoot);
-            for (const char* key : keys) at.x = pen.key(at, key, 0.0205f) + pen.unit(0.006f);
-            pen.text(at + glm::vec2(pen.unit(0.004f), 0), 0.0215f, kSoft, what, 0, UiFace::Medium);
-            x = (at.x - p.from.x) / p.unit + 0.004f + pen.width(what, 0.0215f, UiFace::Medium) / p.unit + 0.022f;
-        };
-        if (!row.more.empty() && !row.less.empty()) hint({"D"}, lower(row.more)), hint({"A"}, lower(row.less));
-        else if (!row.more.empty() || d.page != 1) hint({"Enter"}, lower(row.more.empty() ? row.less : row.more));
-        else hint({"A"}, "give up");
-        hint({"W", "S"}, "choose"), hint({all.c_str()}, "pages");
-        if (d.page == 0) hint({"Shift"}, "all of it");
+        const std::string more = lower(row.more), less = lower(row.less);
+        if (!row.more.empty() && !row.less.empty()) hud_hints(whole, {{"W S", "choose"}, {"D", more.c_str()}, {"A", less.c_str()}, {d.page == 0 ? "Shift" : "Enter", d.page == 0 ? "all of it" : more.c_str()}});
+        else if (!row.more.empty() || (d.page != 1 && !row.less.empty())) hud_hints(whole, {{"W S", "choose"}, {"Enter", row.more.empty() ? less.c_str() : more.c_str()}});
+        else if (!row.less.empty()) hud_hints(whole, {{"W S", "choose"}, {"A", "give up"}});
+        else hud_hints(whole, {{"W S", "choose"}});
     }
-    pen.text(p.at(p.kTextTo, p.kFoot - 0.014f), 0.0265f, kPale, f.purse, 1, UiFace::Bold);
-    pen.text(p.at(p.kTextTo, p.kFoot + 0.016f), 0.0215f, kSoft, "hold " + f.hold, 1);
-    if (!d.says.empty()) pen.text(p.at(p.kText, 0.722f), 0.0265f, d.good ? kGood : kWarn, d.says, 0);
-
-    pen.ring(pointer, pen.unit(0.007f), kPlain, 2), pen.list.AddCircleFilled(pen.at(pointer), pen.unit(0.002f), kPlain);
+    if (!d.says.empty()) pen.text(p.at(p.kTextTo, p.kFoot - 0.058f), 0.0290f, d.good ? kGood : kWarn, d.says, 1);
+    hud_pointer(whole, pointer);
 }
 // book-end: desk

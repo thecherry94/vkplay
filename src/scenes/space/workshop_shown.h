@@ -21,5 +21,9 @@ struct WorkshopLook {
     float fov;
 };
 WorkshopLook workshop_look(int bay);        // what it wants; any other number: all of the ship
+WorkshopLook workshop_wants(const Workshop& workshop);      // all of it as long as he chooses a part, and that part once he has gone into it
+// Where the parts of his ship are, in its own frame, so that a line can lead from a name to its place: "so the player knows which weapon/hardpoint slot is where" (Philipp, 2026-12-30). The second one: at the other side.
+struct ShopSlot { int bay; glm::vec3 at[2]; int many; };
+extern const ShopSlot kShopSlots[8];
 void workshop_eye_step(WorkshopEye& eye, const Workshop& workshop, float dt);
 WorkshopLook workshop_eye(const WorkshopEye& eye);

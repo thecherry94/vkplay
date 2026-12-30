@@ -704,18 +704,22 @@ void desk_pointer()
 {
     for (const glm::vec2 size : {glm::vec2(2560, 1440), glm::vec2(1280, 720), glm::vec2(1024, 768), glm::vec2(3440, 1440)}) {
         HudFacts::Desk d;
-        d.on = true, d.pages = {"a", "b", "c", "d", "e"};
+        d.on = true, d.home = true, d.cards.resize(5);
         const auto hits = [&] {
-            std::set<int> pages, rows, buttons;
+            std::set<int> cards, rows, buttons;
+            bool back = false;
             for (float y = 0; y < size.y; y += 6) for (float x = 0; x < size.x; x += 6) {
                 const DeskAt at = desk_at(d, size, {x, y});
-                pages.insert(at.page), rows.insert(at.row), buttons.insert(at.button);
-                expect((at.page >= 0) + (at.row >= 0) + (at.button != 0) <= 1, "one thing at a time");
+                cards.insert(at.card), rows.insert(at.row), buttons.insert(at.button), back |= at.back;
+                expect((at.card >= 0) + (at.row >= 0) + (at.button != 0) + at.back <= 1, "one thing at a time");
             }
-            return std::tuple(pages, rows, buttons);
+            expect(back != d.home, "a way back from everywhere but the cards");
+            return std::tuple(cards, rows, buttons);
         };
         using Ints = std::set<int>;
-        expect(hits() == std::tuple(Ints{-1, 0, 1, 2, 3, 4}, Ints{-1}, Ints{0}), "an empty list");
+        expect(hits() == std::tuple(Ints{-1, 0, 1, 2, 3, 4}, Ints{-1}, Ints{0}), "five cards, and nothing else");
+        d.home = false;
+        expect(hits() == std::tuple(Ints{-1}, Ints{-1}, Ints{0}), "an empty list");
         d.rows.resize(3), d.rows[1].more = "Buy", d.rows[2].more = "Buy", d.rows[2].less = "Sell";
         expect(std::get<1>(hits()) == Ints{-1, 0, 1, 2} && std::get<2>(hits()) == Ints{0}, "three rows, and the first has no button");
         d.row = 1;
@@ -728,6 +732,34 @@ void desk_pointer()
             expect(rows.size() == 7 && rows.contains(d.row) && (d.row == 11 || rows.contains(d.row + 1)), "a long list shows the chosen row and the next one");
         }
         expect(desk_at(d, size, {-5, 1e6f}).row == -1 && desk_at({}, size, size * 0.5f).row == -1, "nothing there");
+    }
+}
+
+// The same in the hall below the pad: every card, part, offer, way to aim and button can be hit, one at a time, on wide and narrow pictures.
+void shop_pointer()
+{
+    using Ints = std::set<int>;
+    for (const glm::vec2 size : {glm::vec2(2560, 1440), glm::vec2(1024, 768), glm::vec2(3440, 1440)}) {
+        HudFacts::Shop d;
+        d.on = d.ready = true, d.bay = kBays;
+        Ints cards, bays, offers;
+        int back = 0, takes = 0, turns = 0;
+        const auto looks = [&] {
+            cards.clear(), bays.clear(), offers.clear(), back = takes = turns = 0;
+            for (float y = 0; y < size.y; y += 6) for (float x = 0; x < size.x; x += 6) {
+                const ShopAt at = shop_at(d, size, {x, y});
+                cards.insert(at.card), bays.insert(at.bay), offers.insert(at.offer), back += at.back, takes += at.takes, turns += at.turns;
+                expect((at.card >= 0) + (at.bay >= 0) + (at.offer >= 0) + at.back + at.takes + at.turns <= 1, "one thing at a time");
+            }
+        };
+        d.seen.cards.resize(3), looks();
+        expect(cards == Ints{-1, 0, 1, 2} && bays == Ints{-1} && offers == Ints{-1} && back > 0, "three rooms and the way back");
+        d.seen.cards.clear(), d.seen.places.resize(std::size(kFitted)), d.seen.offers.resize(3), d.seen.aims = true, d.seen.button = "Buy", d.bay = 0;
+        for (size_t i = 0; i < std::size(kFitted); ++i) d.seen.places[i].bay = static_cast<int>(kFitted[i]);
+        d.seen.places[0].group = d.seen.places[3].group = d.seen.places[8].group = "A", looks();
+        expect(bays == Ints{-1, 0, 1, 2, 3, 4, 5, 6, 7, static_cast<int>(Bay::Triggers)} && offers == Ints{-1, 0, 1, 2} && turns > 0 && takes > 0 && back > 0, "all parts, all offers, the other way to aim, the button");
+        d.seen.places.clear(), d.seen.offers.resize(9), d.seen.aims = false, d.seen.button.clear(), looks();
+        expect(bays == Ints{-1} && offers.size() == 10 && turns == 0 && takes == 0, "nine fights, and no button");
     }
 }
 
@@ -751,7 +783,7 @@ int main(int argc, char** argv)
     advice();
     explosions();
     spots();
-    desk_pointer();
+    desk_pointer(), shop_pointer();
     if (g_failures == 0) std::printf("hands, eyes and marks agree\n");
     return g_failures ? 1 : 0;
 }

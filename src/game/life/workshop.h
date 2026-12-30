@@ -12,9 +12,9 @@ enum class Bay : uint8_t { Laser, Gun, Missiles, Engines, Shields, Racks, Tank, 
 constexpr int kBays = static_cast<int>(Bay::kCount);
 constexpr const char* kBayNames[kBays] = {"Laser", "Gun", "Missiles", "Engines", "Shield generator", "Missile racks", "Fuel tank", "Hold", "Your ships", "Training", "Triggers"};
 // The hall has three rooms, and one chooses between them first: "why is there not a clean separation in the UI between the parts of my ship I can upgrade and the training missions?" (Philipp, 2026-12-30).
-enum class Room : uint8_t { Home, Fit, Ships, Training };
+enum class ShopRoom : uint8_t { Home, Fit, Ships, Training };
 constexpr Bay kFitted[] = {Bay::Laser, Bay::Gun, Bay::Missiles, Bay::Engines, Bay::Shields, Bay::Racks, Bay::Tank, Bay::Hold, Bay::Triggers};        // the list of the workshop itself, in this order
-constexpr Room room_of(int bay) { return bay < 0 || bay >= kBays ? Room::Home : bay == static_cast<int>(Bay::Ships) ? Room::Ships : bay == static_cast<int>(Bay::Practice) ? Room::Training : Room::Fit; }
+constexpr ShopRoom room_of(int bay) { return bay < 0 || bay >= kBays ? ShopRoom::Home : bay == static_cast<int>(Bay::Ships) ? ShopRoom::Ships : bay == static_cast<int>(Bay::Practice) ? ShopRoom::Training : ShopRoom::Fit; }
 constexpr bool is_hatch(int bay) { return bay >= 0 && bay < 3; }       // its number is that of a slot of Arms
 
 struct Workshop {

@@ -104,6 +104,12 @@ void Pen::panel(glm::vec2 a, glm::vec2 b, float share, float cut, ImU32 edge)
     // Light that catches in its upper edge.
     list.AddRectFilledMultiColor({a.x + thin(), a.y + thin()}, {b.x - k, a.y + unit(0.030f)}, faded(edge, 0.10f * share), faded(edge, 0.03f * share), faded(edge, 0), faded(edge, 0));
 }
+void Pen::tint(glm::vec2 a, glm::vec2 b, float cut, ImU32 c)
+{
+    const float k = unit(cut);
+    const ImVec2 shape[] = {at(a), {b.x - k, a.y}, {b.x, a.y + k}, at(b), {a.x + k, b.y}, {a.x, b.y - k}};
+    list.AddConvexPolyFilled(shape, 6, c);
+}
 void Pen::row(glm::vec2 a, glm::vec2 b, bool chosen, bool lit)
 {
     const ImU32 c = chosen ? kAmber : kCyan, full = faded(c, chosen ? 0.28f : lit ? 0.16f : 0.09f), faint = faded(c, chosen ? 0.06f : lit ? 0.12f : 0.07f);

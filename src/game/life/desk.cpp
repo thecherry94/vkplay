@@ -127,7 +127,7 @@ DeskSeen desk_seen(const Journey& j)
         const double used = hold_used(j.purse), room = hold_room(j.purse);
         const auto many = [](long n, const char* one, const char* more) { return n == 0 ? std::format("no {}", more) : std::format("{} {}", n, n == 1 ? one : more); };
         out.cards = {{"Jobs", many(static_cast<long>(jobs), "offer", "offers")}, {"Trade", used < 0.5 ? "your hold is empty" : std::format("{:.0f} of {:.0f} t loaded", used, room)}, {"Bar", many(static_cast<long>(people), "guest", "guests")},
-                     {"Hangar", j.purse.flies ? "change ships" : workshop_here(j) ? "ships, training" : "no workshop here"}, {"Take off", std::format("fuel {:.0f} %", 100 * j.purse.fuel / tank_room(j.purse))}};
+                     {"Hangar", j.purse.flies ? "change ships" : workshop_here(j) ? "workshop, training" : "no workshop here"}, {"Take off", std::format("fuel {:.0f} %", 100 * j.purse.fuel / tank_room(j.purse))}};
         return out;
     }
     switch (j.desk.page) {
@@ -179,7 +179,7 @@ DeskSeen desk_seen(const Journey& j)
     }
     case Desk::Page::Leave: {
         const Ship* me = world_find(j.fight.world, j.fight.player);
-        DeskRow row{.sub = "your ship is ready", .value = "", .about = {.kind = "SHIP", .title = "Back out there", .by = p.name + " Control", .text = j.docking.large ? "Hull and shield are mended, all turrets are manned, the racks are full. We cast off sideways: give her a few seconds before you ask her for anything." : "Hull and shield are mended, missiles and flares are as many as the racks hold. The pad has turned you round: the way out is right ahead, and the berth is given up when you leave.", .facts = {}, .icon = 'l'}, .less = "", .more = "Leave"};
+        DeskRow row{.sub = "your ship is ready", .value = "", .about = {.kind = "SHIP", .title = "Take off", .by = p.name + " Control", .text = j.docking.large ? "Hull and shield are mended, all turrets are manned, the racks are full. We cast off sideways: give her a few seconds before you ask her for anything." : "Hull and shield are mended, missiles and flares are as many as the racks hold. The pad has turned you round: the way out is right ahead, and the berth is given up when you leave.", .facts = {}, .icon = 'l'}, .less = "", .more = "Take off"};
         if (me) row.about.facts = {{"Missiles", std::format("{}", me->missiles)}, {"Flares", std::format("{}", me->flares)}, {"Hold", std::format("{:.0f} of {:.0f} t", hold_used(j.purse), hold_room(j.purse))}};
         for (const Owner o : {Owner::Port, Owner::Guild, Owner::Watch}) row.about.facts.push_back({kOwnerNames[static_cast<size_t>(o)], kFeelsWords[static_cast<size_t>(feels(j.contact.standing[o]))]});
         if (j.drive.goal && *j.drive.goal < j.system.places.size()) row.about.facts.push_back({std::format("Danger on the way to {}", j.system.places[*j.drive.goal].name), kDangerWords[danger_of_way(j)]});

@@ -55,6 +55,7 @@ struct Pen {
     void shade(glm::vec2 from, glm::vec2 to);           // only dark enough that words can be read before a planet; it has no edge
     // Glass: from, to in pixels. The right upper corner and the left lower one are off.
     void panel(glm::vec2 from, glm::vec2 to, float share = 1, float cut = 0.030f, ImU32 edge = kCyan);
+    void tint(glm::vec2 from, glm::vec2 to, float cut, ImU32 colour);                     // over such a panel: that it is chosen
     void row(glm::vec2 from, glm::vec2 to, bool chosen, bool lit = false);
     float key(glm::vec2 from_middle, const std::string& name, float high = 0.0215f);        // a key of the keyboard; returns where it ends, in pixels
     void button(glm::vec2 from, glm::vec2 to, const std::string& words, bool first, bool lit);

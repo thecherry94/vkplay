@@ -54,7 +54,7 @@ vkplay_run_test(space_gpu_workshop CODE 0 WITHOUT "could not come|does not arriv
 # A corvette of his own: in a fight with all it has, over the roof of its bridge, and taken in at the quay, from where one sees it; and the hall, from which one looks at it.
 vkplay_run_test(space_gpu_petrel CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set ambush=0 --set seed=2 --set visit=4 --set petrel=1 --set weapons=1 --set trigger=1 --set trigger=2@150 --set first_person=1@200 --size 640x360 --set upscaler=1 --frames 320 --screenshot ${TEST_OUT}/space_petrel.png)
 vkplay_run_test(space_gpu_quay CODE 0 REGEX "in a berth at Kestrel" WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set ambush=0 --set seed=2 --set visit=38 --set dock=2 --set petrel=1 --set page=3 --size 640x360 --set upscaler=1 --frames 2400 --screenshot ${TEST_OUT}/space_quay.png)
-vkplay_run_test(space_gpu_ships CODE 0 REGEX "looks at Ships" WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set ambush=0 --set seed=2 --set visit=38 --set dock=2 --set shop=82 --set shop=3@1560 --size 640x360 --set upscaler=1 --frames 1700 --screenshot ${TEST_OUT}/space_ships.png)
+vkplay_run_test(space_gpu_ships CODE 0 REGEX "looks at Your ships" WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set ambush=0 --set seed=2 --set visit=38 --set dock=2 --set shop=82 --set shop=3@1560 --size 640x360 --set upscaler=1 --frames 1700 --screenshot ${TEST_OUT}/space_ships.png)
 # A pilot who is taken in at Kestrel, and goes on there in another run.
 set(space_saves ${CMAKE_SOURCE_DIR}/saves)
 add_test(NAME space_gpu_save_none COMMAND ${CMAKE_COMMAND} -E rm -f ${space_saves}/test.txt ${space_saves}/test.txt.before)

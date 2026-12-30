@@ -210,7 +210,7 @@ void cantina_and_yard()
         const Post& p = f.life().posts[f.post("Kestrel")];
         const auto w = static_cast<size_t>(Ware::Fuel);
         const double there = p.has[w], price = fuel_price(p, f.j.contact.standing[p.owner]), should = std::min(3.0, money / price);
-        CHECK(seen.rows.size() == 2 && seen.rows[0].more == "Fill and go" && seen.rows[1].more == "Leave", "two ways to leave");
+        CHECK(seen.rows.size() == 2 && seen.rows[0].more == "Fill and go" && seen.rows[1].more == "Take off", "two ways to leave");
         f.hand({.does = 2});
         CHECK(f.j.docking.state == Docking::State::None && std::abs(f.j.purse.fuel - 1 - should) < 0.01 && std::abs(f.j.purse.credits - (money - should * price)) < 0.5, "%.2f t in it, %.0f credits left", f.j.purse.fuel, f.j.purse.credits);
         CHECK(p.has[w] < there + 1 && p.has[w] > there - should - 1, "out of their store");

@@ -85,9 +85,9 @@ void exchange()
     v.lands("Kestrel");
     v.j.purse.credits = 20000;
     v.hand({.opens = true}, kSinks + kComesDown + 0.1);
-    CHECK(room_of(v.j.workshop.bay) == Room::Home && v.j.workshop.out[0] == 0, "first he is asked which room");
+    CHECK(room_of(v.j.workshop.bay) == ShopRoom::Home && v.j.workshop.out[0] == 0, "first he is asked which room");
     v.hand({.takes = true}, kFolds + 0.1);
-    CHECK(room_of(v.j.workshop.bay) == Room::Fit && v.j.workshop.out[0] == 1 && v.j.workshop.out[1] == 0 && v.j.workshop.out[2] == 0, "the first hatch opens, the others do not");
+    CHECK(room_of(v.j.workshop.bay) == ShopRoom::Fit && v.j.workshop.out[0] == 1 && v.j.workshop.out[1] == 0 && v.j.workshop.out[2] == 0, "the first hatch opens, the others do not");
     v.hand({.moves = 1}, kFolds + 0.1);
     CHECK(v.j.workshop.bay == 1 && v.j.workshop.out[0] == 0 && v.j.workshop.out[1] == 1, "from the lasers to the gun");
     // Into the list: his own is chosen, and nothing moves. The next: in, a moment, out.
@@ -158,8 +158,8 @@ void other_places()
                 v.hand({.offer = static_cast<int>(row)});
                 const WorkshopSeen seen = workshop_seen(v.j);
                 CHECK(v.j.workshop.bay == bay && v.j.workshop.offer == static_cast<int>(row) && seen.offers.size() == many && !seen.title.empty() && !seen.text.empty() && seen.cards.empty(), "%s, row %zu of %zu", kBayNames[bay], row, seen.offers.size());
-                CHECK((room_of(bay) == Room::Fit) == !seen.places.empty() && seen.aims == (bay < 2), "each room shows only its own list");
-                for (const WorkshopRow& place : seen.places) CHECK(room_of(place.bay) == Room::Fit, "'%s' is no part of a ship", place.title.c_str());
+                CHECK((room_of(bay) == ShopRoom::Fit) == !seen.places.empty() && seen.aims == (bay < 2), "each room shows only its own list");
+                for (const WorkshopRow& place : seen.places) CHECK(room_of(place.bay) == ShopRoom::Fit, "'%s' is no part of a ship", place.title.c_str());
                 for (const WorkshopBar& b : seen.bars) {
                     CHECK(b.now >= 0 && b.now <= 1.0001f && b.then >= 0 && b.then <= 1.0001f && !b.value.empty(), "%s: %f %f", b.name.c_str(), static_cast<double>(b.now), static_cast<double>(b.then));
                     CHECK(b.better == 0 || !b.says.empty(), "%s: better or worse, and by how much", b.name.c_str());
@@ -174,13 +174,13 @@ void other_places()
     for (const WorkshopBar& b : workshop_seen(v.j).bars) if (b.name == "Range") CHECK(b.better == 1 && b.says == "53 % more", "a pulse laser reaches %s", b.says.c_str());
     // The way back is the same everywhere: out of the list, out of the room, up.
     for (int card = 0; card < 3; ++card) {
-        while (room_of(v.j.workshop.bay) != Room::Home) v.hand({.backs = true});
+        while (room_of(v.j.workshop.bay) != ShopRoom::Home) v.hand({.backs = true});
         CHECK(workshop_seen(v.j).cards.size() == 3 && workshop_seen(v.j).places.empty(), "three rooms");
         v.hand({.card = card});
         CHECK(static_cast<int>(room_of(v.j.workshop.bay)) == card + 1 && v.j.workshop.inside == (card > 0), "room %d", card);
         if (card == 0) v.hand({.enters = true}), v.hand({.backs = true}), (void)0;
         v.hand({.backs = true});
-        CHECK(room_of(v.j.workshop.bay) == Room::Home && v.j.workshop.state == Workshop::State::There, "back before the rooms");
+        CHECK(room_of(v.j.workshop.bay) == ShopRoom::Home && v.j.workshop.state == Workshop::State::There, "back before the rooms");
     }
     v.hand({.backs = true});
     CHECK(v.j.workshop.state == Workshop::State::Rises, "and up");

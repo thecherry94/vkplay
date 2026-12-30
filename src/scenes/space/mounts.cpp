@@ -17,6 +17,11 @@ struct Lid { const char* mesh; vec3 hinge; float way; };
 constexpr Lid kLids[] = {{"fighter_lid_right_outer", {2.90f, 0.735f, 0.42f}, -1}, {"fighter_lid_right_inner", {1.70f, 0.738f, 0.42f}, 1},
                          {"fighter_lid_left_outer", {-2.90f, 0.735f, 0.42f}, 1}, {"fighter_lid_left_inner", {-1.70f, 0.738f, 0.42f}, -1}};
 
+// The same on a Harrier, whose lids and doors are drawn where they are when they are shut (tools/space/harrier.py, in quarters of a metre there).
+constexpr Lid kHarrierLids[] = {{"harrier_lid_right_outer", {4.90f, 2.80f, 0}, -1}, {"harrier_lid_right_inner", {3.30f, 2.80f, 0}, 1}, {"harrier_lid_left_outer", {-4.90f, 2.80f, 0}, 1}, {"harrier_lid_left_inner", {-3.30f, 2.80f, 0}, -1}};
+constexpr Lid kHarrierDoors[] = {{"harrier_door_right", {0.90f, -2.79f, 0}, 1}, {"harrier_door_left", {-0.90f, -2.79f, 0}, -1}};
+constexpr float kHarrierOpens = 118, kHarrierDrops = 140;       // degrees
+
 // The gun in the belly: its two lids, what its two pairs of arms turn around, where these hold its sled while it lies there, and the middle of the ring on which it turns.
 constexpr Lid kHatches[] = {{"fighter_hatch_right", {0.42f, -1.119f, -1.63f}, 1}, {"fighter_hatch_left", {-0.42f, -1.119f, -1.63f}, -1}};
 constexpr vec3 kCradle[] = {{0, -0.50f, 0.25f}, {0, -0.50f, -1.55f}}, kSled = {0, -0.574f, -0.597f}, kGun = {0, -0.80f, -1.497f};
@@ -58,11 +63,20 @@ Mounts mounts_of(ShipKind kind, uint8_t side, float armed, const vec3& aim, floa
         m.barrels = 2;
         return m;
     }
-    if (kind == ShipKind::Harrier) {                 // tools/space/harrier.py: three barrels that slide out of their houses
-        const vec3 back = {0, 0, 2.4f * (1 - between(0.20f, 0.88f, armed) - over + 0.10f * kick)};
-        add("harrier_guns", 1, glm::translate(none, back));
-        m.guns[0] = m.guns[1] = vec3(0, -2.15f, -13.4f) + back;
-        for (const int s : {0, 1}) m.lasers[s] = vec3(s ? 7.6f : -7.6f, -0.95f, -5.2f) + back;
+    if (kind == ShipKind::Harrier) {                 // tools/space/harrier.py: on each engine two lids and a cannon that rises, below the nose two doors and a larger gun that comes down
+        for (const Lid& lid : kHarrierLids) add(lid.mesh, 2, glm::translate(turned(lid.hinge, lid.way * kHarrierOpens * between(0, 0.38f, armed), {0, 0, 1}), -lid.hinge));
+        for (const Lid& lid : kHarrierDoors) add(lid.mesh, 2, glm::translate(turned(lid.hinge, lid.way * kHarrierDrops * between(0, 0.38f, armed), {0, 0, 1}), -lid.hinge));
+        const float out = between(0.28f, 0.90f, armed) + over;
+        const vec3 way = glm::normalize(glm::mix(vec3(0, 0, -1), has.guns[0].fixed ? vec3(0, 0, -1) : aim, between(0.85f, 1.0f, armed)));
+        const vec3 looks = glm::normalize(vec3(way.x, std::clamp(way.y, -0.04f, 0.04f), way.z)), back = {0, 0, 0.30f * kick};
+        for (const int s : {0, 1}) {
+            const vec3 at = {s ? 4.10f : -4.10f, 2.375f + 0.93f * out, 1.50f};
+            add("harrier_cannon_posts", 1, glm::translate(none, at)), add("harrier_cannon", 2, glm::translate(none, at) * facing_to(looks) * glm::translate(none, back));
+            m.lasers[s] = at + 3.88f * looks;
+        }
+        const vec3 low = {0, -2.30f - 0.98f * out, -3.50f};
+        add("harrier_gun_posts", 1, glm::translate(none, low)), add("harrier_gun", 2, glm::translate(none, low) * facing_to(looks) * glm::translate(none, back));
+        m.guns[0] = m.guns[1] = low + 5.0f * looks, m.shoots = looks;
         m.barrels = 1;
         return m;
     }

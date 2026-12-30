@@ -27,11 +27,25 @@ WorkshopLook workshop_look(int bay)
     return {{8.6f, 3.0f, -13.0f}, {0, -0.3f, -0.4f}, 48};
 }
 
+const ShopSlot kShopSlots[8] = {{static_cast<int>(Bay::Laser), {{2.3f, 0.95f, 0.0f}, {-2.3f, 0.95f, 0.0f}}, 2}, {static_cast<int>(Bay::Gun), {{0, -1.10f, -2.4f}, {}}, 1}, {static_cast<int>(Bay::Missiles), {{3.9f, -0.95f, 1.2f}, {-3.9f, -0.95f, 1.2f}}, 2},
+    {static_cast<int>(Bay::Engines), {{2.3f, 0.3f, 6.2f}, {-2.3f, 0.3f, 6.2f}}, 2}, {static_cast<int>(Bay::Shields), {{0, 1.0f, 2.4f}, {}}, 1}, {static_cast<int>(Bay::Racks), {{3.9f, -0.75f, 3.4f}, {-3.9f, -0.75f, 3.4f}}, 2},
+    {static_cast<int>(Bay::Tank), {{0, 1.05f, -0.2f}, {}}, 1}, {static_cast<int>(Bay::Hold), {{0, -0.9f, 3.0f}, {}}, 1}};
+WorkshopLook workshop_wants(const Workshop& w)
+{
+    if (room_of(w.bay) == ShopRoom::Fit && !w.inside) return {{8.6f, 1.3f, -16.0f}, {0.6f, -0.1f, -1.0f}, 58};
+    return workshop_look(w.bay);
+}
+constexpr float kAside = 0.17f;      // of the height of the picture
 void workshop_eye_step(WorkshopEye& eye, const Workshop& w, float dt)
 {
     eye.clock += static_cast<double>(dt);
     const bool lowered = w.state == Workshop::State::There && w.since > kComesDown - 0.9;
-    const WorkshopLook look = workshop_look(lowered ? w.bay : -1);
+    WorkshopLook look = lowered ? workshop_wants(w) : workshop_look(-1);
+    if (room_of(w.bay) != ShopRoom::Home && lowered) {
+        // The panel at the right is the wider one: the middle between them lies left of that of the picture, and what one buys must not be hidden.
+        const vec3 ahead = look.to - look.from, right = glm::normalize(glm::cross(ahead, vec3(0, 1, 0)));
+        look.fov *= 1.10f, look.to += right * (kAside * 2 * glm::length(ahead) * std::tan(glm::radians(look.fov / 2)));
+    }
     const float turned = std::atan2(look.from.x, -look.from.z), away = std::hypot(look.from.x, look.from.z);
     const float round = turned - eye.turned, nearer = round - 6.2831853f * std::round(round / 6.2831853f);
     // Half of the way in a third of a second, and never with a jerk: it is a heavy arm that carries the eye.
@@ -68,10 +82,10 @@ void FightShown::workshop_shows(Stage& stage, const FightView& v, const glm::mat
         for (const float z : {-11.5f, 0.0f, 11.5f}) wanted.push_back({.place = at({s * 15.9f, 4.4f, z}), .radius = 0.15f, .light = 6.0f * cool});
     }
     // A work lamp that follows the eye, from over its shoulder: whatever he looks at is lit.
-    const vec3 eye = vec3(v.eye - v.origin), looks = vec3(ship * glm::vec4(workshop_look(v.workshop->bay).to, 1));
+    const vec3 eye = vec3(v.eye - v.origin), looks = vec3(ship * glm::vec4(workshop_wants(*v.workshop).to, 1));
     const vec3 to = looks - eye, side = glm::normalize(glm::cross(to, vec3(ship * glm::vec4(0, 1, 0, 0))));
-    wanted.push_back({.place = eye + 1.9f * side + vec3(ship * glm::vec4(0, 1.3f, 0, 0)), .radius = 0.25f, .light = (workshop_look(v.workshop->bay).from.y < 0 ? 16.0f : 46.0f) * white});
-    if (looks.y < eye.y + 1.2f && workshop_look(v.workshop->bay).from.y < 0)            // under the ship it is dark. These stand close to what he looks at: from farther away as much light would make the air grey before it
+    wanted.push_back({.place = eye + 1.9f * side + vec3(ship * glm::vec4(0, 1.3f, 0, 0)), .radius = 0.25f, .light = (workshop_wants(*v.workshop).from.y < 0 ? 16.0f : 46.0f) * white});
+    if (looks.y < eye.y + 1.2f && workshop_wants(*v.workshop).from.y < 0)            // under the ship it is dark. These stand close to what he looks at: from farther away as much light would make the air grey before it
         wanted.push_back({.place = looks - 0.35f * to - 1.3f * side - vec3(ship * glm::vec4(0, 0.9f, 0, 0)), .radius = 0.12f, .light = 15.0f * white}), wanted.push_back({.place = looks + 0.25f * to + 1.6f * side - vec3(ship * glm::vec4(0, 1.0f, 0, 0)), .radius = 0.12f, .light = 11.0f * cool});
     air_ = true, stage.air(at({0, 6.5f, 0}), 21, vec3(ship * glm::vec4(0, 0, 1, 0)), 22.6f, 0.0022f, 0.4f);
 }

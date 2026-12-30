@@ -21,6 +21,7 @@ struct EdgeMark {
 // view_proj: of the camera, with y down as Vulkan has it. margin: how far the edge lies from that of the picture, as a share of its height.
 EdgeMark edge_mark(const glm::mat4& view_proj, glm::vec3 place, glm::vec2 size, float margin = 0.06f);
 
+struct Pen;
 struct HudFacts {
     glm::mat4 view = glm::mat4(1);          // of the camera
     float fov_y = 60;
@@ -191,16 +192,21 @@ struct HudFacts {
         bool on = false, ready = false;     // ready: the ship stands, and there is something to choose
         float dark = 0;                     // before the eyes, 0 to 1; also just after he has come up again
         bool inside = false, good = true;
-        int bay = 0, offer = 0;
+        int card = 0, bay = 0, offer = 0;
         std::string where, says;
         WorkshopSeen seen;
+        struct Mark { int bay = 0, many = 0; glm::vec3 place[2] = {}; std::string name, what; };       // where a part of his ship is, in the world as `view_proj` has it
+        std::vector<Mark> marks;
+        glm::mat4 view_proj = glm::mat4(1);
     } shop;
     struct Desk {                           // the screen of the station where he lies (game/life/desk.h)
         bool on = false;
         std::string title, sub, says;
         bool good = true;
-        int page = 0, row = 0;
-        std::vector<std::string> pages;
+        bool home = false;                  // only the cards
+        int card = 0, page = 0, row = 0;
+        std::vector<Card> cards;
+        std::string name;                   // of the page
         struct Row {
             std::string title, sub, value;                      // in the list
             char icon = 0;                                      // Pen::icon
@@ -232,13 +238,21 @@ std::string how_far(double metres);           // "1.1 km"
 std::string goal_advice(const HudFacts& facts, const HudFacts::Goal& goal);
 // What lies under the pointer (pixels) on the screen of a station; -1 and 0: nothing. button: of the chosen row, 1 the main one, -1 the other.
 struct DeskAt {
-    int page = -1, row = -1, button = 0;
+    int card = -1, row = -1, button = 0;
+    bool back = false;
 };
-struct ShopAt { int bay = -1, offer = -1; bool back = false, takes = false; };       // what lies under a pointer there; in pixels
+struct ShopAt { int card = -1, bay = -1, offer = -1; bool back = false, takes = false, turns = false; };       // what lies under a pointer there; in pixels
+// Large cards side by side at the foot of the picture: the few places where one can go from here. The same at a station and in the hall below.
+int card_at(size_t many, glm::vec2 size, glm::vec2 pointer);
+void hud_cards(Pen& pen, const std::vector<Card>& cards, int chosen, int under, const char* goes);
+constexpr glm::vec2 kWayBack = {0.045f, 0.058f};        // where Esc stands on every screen, in shares of the height
+bool on_way_back(glm::vec2 size, glm::vec2 pointer);
+float hud_way_back(Pen& pen, bool lit);                 // returns where it ends, in pixels
+void hud_hints(Pen& pen, std::initializer_list<std::pair<const char*, const char*>> keys);      // the line at the very foot
+void hud_pointer(Pen& pen, glm::vec2 at);
 ShopAt shop_at(const HudFacts::Shop& shop, glm::vec2 size, glm::vec2 pointer);
 DeskAt desk_at(const HudFacts::Desk& desk, glm::vec2 size, glm::vec2 pointer);
 
-struct Pen;
 void hud_radio(const HudFacts& facts, Pen& pen);
 void hud_talk(const HudFacts& facts, Pen& pen);
 void hud_desk(const HudFacts& facts, Pen& pen);

@@ -185,7 +185,7 @@ void on_key(GLFWwindow* window, int key, int, int action, int)
     if (action != GLFW_PRESS) return;
     App& app = *static_cast<App*>(glfwGetWindowUserPointer(window));
     if (const int named = key_of(key); named != 0) app.pressed.set(static_cast<size_t>(named));
-    if (key == GLFW_KEY_ESCAPE) glfwSetWindowShouldClose(window, GLFW_TRUE);
+    if (key == GLFW_KEY_ESCAPE && !app.scene.goes_back()) glfwSetWindowShouldClose(window, GLFW_TRUE);
     if (key == GLFW_KEY_F1) app.ui.visible = !app.ui.visible;
     if (key == GLFW_KEY_F11) set_fullscreen(app, glfwGetWindowMonitor(window) == nullptr);
     if (app.scene.drives()) return;
