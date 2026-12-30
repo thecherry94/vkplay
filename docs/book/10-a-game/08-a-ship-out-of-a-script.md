@@ -98,7 +98,7 @@ Whether it looks good no test can say. That took eight rounds of pictures from b
 The first ship a player gets had streaks, stains, plates of other ships and scars on every square metre, because she was old. A picture of a loved game beside ours showed what that had cost. In numbers, the fine detail was the same in both. But theirs lay in open hatches and along edges, and ours lay everywhere. The brightest
 hundredth of their hull was at 0.88, of ours at 0.52: no lamp could be seen in our paint. And the wall behind our ship was brighter than the ship.
 
-So she got paint of her own (`tools/space/paint_sparrow.py`). Few large areas in two colours, with borders that run at one slant over hull, engines and wings. Lacquer with a roughness of 0.2 instead of 0.5 to 0.9. Wear only at edges, dirt only where no cloth gets to. The grooves between plates were cut half as wide, since a line of three centimetres on
+So she got paint of her own (`tools/space/paint_sparrow.py`). Few large areas in two colours, with borders that run at one slant over hull, engines and wings. Lacquer with a roughness of 0.2 instead of 0.6 to 1. Wear only at edges, dirt only where no cloth gets to. The grooves between plates were cut half as wide, since a line of three centimetres on
 every plate looks drawn. The bake of shape and shadow is kept in a file, so that another paint takes 20 seconds instead of five minutes, and four of them could be compared in the hall.
 
 **The skin of an orange.** As soon as the armour of the large ships had to mirror a lamp, it had waves. A little noise had been added to the height of its plates, to make them less perfect, and rough paint had hidden it for weeks. It is gone. The picture of the relief shrank from 3.9 MB to 78 KB.
