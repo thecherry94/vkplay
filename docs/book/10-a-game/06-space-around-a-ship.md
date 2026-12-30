@@ -30,6 +30,16 @@ So the planet is painted into a picture of all directions, 2048 x 1024, like [th
 
 **One cheat.** A weak lamp goes along with the camera and lights one's own ship from behind. Films do the same. Without it the ship is black whenever one flies towards the sun.
 
+## Weather
+
+Clouds that are only noise look like smears of paint. Weather has three things that noise has not. **It turns**: in some cubes of a grid lies an eye, and the places around it are wound up before the noise is asked, the more
+the closer they are. **It is torn**: ridges are taken away from soft heaps, and small heaps are asked for where they are, not where the storm has wound them to, or they are drawn out into threads. **It stands high**: each place is
+compared with one a little nearer to the sun; where that one is higher, there is shade.
+
+{{code: src/base/shaders/space_eyes.slang#weather}}
+
+A storm may be no wider than the eight cubes know that a pixel asks; one that was wider ended at a straight edge. With half the picture full of planet all this costs 0.3 ms at 2560x1440.
+
 ## In our code
 
 `space=1` in the scene `model` switches it on: `SpaceSky` in `src/base/space_sky.h`, a third kind of surroundings beside day and night in `src/scenes/model/surroundings.cpp`. If the planet stands before the sun, no direct light arrives.

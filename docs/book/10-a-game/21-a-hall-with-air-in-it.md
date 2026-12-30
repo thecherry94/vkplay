@@ -38,7 +38,28 @@ Two more stations broke the highway. It had been drawn through a point beside ea
 
 ## In our code
 
-`tools/space/outposts.py` builds `harbour`, `swift` and `linnet`. `src/game/life/docking.*` are the rules of landing. The curtain is `curtain` in `effects.slang`, switched on by `EffectPatch::curtain`.
+`tools/space/outposts.py` builds the stations, with the harbour in a file of its own, {{file: tools/space/harbour.py}}. `src/game/life/docking.*` are the rules of landing. The curtain is `curtain` in `effects.slang`, switched on by `EffectPatch::curtain`.
+
+## The second hall
+
+"At the moment it is just a box with a hole inside", said Philipp, and he was right: 190 metres wide, with a floor, two walls, and the same grey mosaic on all of them. The measure was the inside of a station in Elite Dangerous.
+What makes one is not the number of parts. **One looks along the axis of a drum**, so that ground is on all sides, and one's own size becomes doubtful. So the harbour is a drum now, 280 metres across and 560 deep.
+
+**Pads on the wall.** Twenty-five of them, numbered in light. A ship rises from its pad first, into a lane of its own, and then goes straight out; its back stays away from the wall until it is far enough up
+(`Dock::lift`, `Dock::up`). The rule of the deeper berth and the inner lane is still the old one.
+
+{{code: src/game/life/life.cpp#past-the-vertical}}
+
+**A town that turns.** What the first hall had given up, weight, one sees again: at the far end a ring of houses, parks and ponds goes round once in 37 seconds. Nobody lands there, so nobody has to turn with it. Houses that
+turn cannot be measured as a field of distances; whoever flies into them meets a smooth ring that is never drawn.
+
+**Dark first.** With the lamps of the old hall everything was white. A drum throws light back from all sides. The walls got paint three times as dark and the lamps an eighth of their strength, and only then did the bands of light,
+the numbers and the windows become what one sees. Then there is dust in the air: sixteen large soft clouds along the axis, each hardly there.
+
+{{code: src/scenes/space/traffic_shown.cpp#hall-haze}}
+
+**One picture for all walls.** Every station wears the same two pictures of plates, painted by `tools/space/panels.py`. They showed a mosaic of rectangles of all sizes with orange squares in it. Now they show large drawn plates
+with a rim, dark bands with pipes between them, small things in clumps, and rooms behind the windows. Not one triangle changed, and all stations looked different.
 
 ## Checking it
 
@@ -60,6 +81,8 @@ All of it with the new stations takes 1,406 MiB on the card.
 **Ships that left upwards.** Some of the outer piers pointed straight up. A craft that climbs straight up has no heading, and again some of them spun like tops, by 1,500 degrees a second. Now all piers point sideways.
 
 **A smuggler and a wall.** Whoever is caught with something runs for the nearest lane in a straight line. In the hall that line led through the wall. Near the port nobody runs any more.
+
+**Nothing arrived.** After some boards had been added behind the numbers the harbour was gone, and with it all other stations: together they had 1,205,569 vertices, and there was room for 1,200,000. The log said so in one line.
 
 ## Further reading
 

@@ -6,7 +6,7 @@ What the rules know of it stands once more in src/game/life/docking.cpp (the gue
 from girders import *           # noqa: F401,F403
 
 # Its own paint, darker than outside: what is seen here is what a lamp lights.
-materials.update({"wall": tinted((0.30, 0.32, 0.36), 0.95), "deck": tinted((0.15, 0.16, 0.18), 0.9), "pad": tinted((0.23, 0.24, 0.26), 0.8), "grass": tinted((0.10, 0.19, 0.06), 1.0),
+materials.update({"wall": tinted((0.30, 0.32, 0.36), 0.95), "deck": tinted((0.15, 0.16, 0.18), 0.9), "pad": tinted((0.23, 0.24, 0.26), 0.8), "grass": {"pbrMetallicRoughness": {"baseColorFactor": [0.035, 0.075, 0.018, 1], "metallicFactor": 0, "roughnessFactor": 0.95}},
                   "wall lit": {**materials["hull lit"], "pbrMetallicRoughness": {**materials["hull lit"]["pbrMetallicRoughness"], "baseColorFactor": [0.30, 0.32, 0.36, 1]}}})
 X, Y, Z = np.eye(3)
 V = lambda *p: np.array(p, float)
@@ -90,6 +90,8 @@ def pad(degrees, z, number, wide=25.0, long=35.0, light="light blue"):
         beam(top + 11 * (math.cos(a) * round_ + math.sin(a) * axis) + 0.1 * up, top + 11 * (math.cos(b) * round_ + math.sin(b) * axis) + 0.1 * up, 0.16, light)
     text_on(number, top + axis * 24 + 0.02 * up, round_ * -1 if np.dot(np.cross(round_, -axis), up) < 0 else round_, -axis, up, 1.5, "paint")
     text_on(number, top + axis * (long + 1) + round_ * (wide - 9) + up * 13, np.cross(up, axis), up, axis, 1.15, "light sodium")
+    box("deck", top + axis * (long + 0.4) + round_ * (wide - 9) + up * 13, round_, up, axis, (8.2, 5.4, 0.2)), beam(top + axis * (long + 0.4) + round_ * (wide - 9), top + axis * (long + 0.4) + round_ * (wide - 9) + up * 8, 0.35)
+    text_on(number, top + axis * (long - 0.2) + round_ * (wide - 9) + up * 13, -np.cross(up, axis), up, -axis, 1.15, "light sodium")
     # Against the fire of those who leave, behind it: three leaning plates.
     for k in (-1, 0, 1):
         box("paint" if k else "wall", top - axis * (long - 1) + round_ * k * 15 + up * 3.4, round_, unit(up - 0.45 * axis), unit(axis + 0.45 * up), (6.8, 3.6, 0.35), 0.2)

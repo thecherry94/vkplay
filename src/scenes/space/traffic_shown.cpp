@@ -101,13 +101,21 @@ void FightShown::harbour_shows(Stage& stage, const FightView& v, const Station& 
     const auto at = [&](const vec3& p) { return vec3(stands * glm::vec4(p, 1)); };
     // The bands of light along its wall, the town at its end, the pad for guests; and outside.
     for (const float z : {205.0f, 290.0f, 375.0f, 460.0f, 535.0f})
-        for (const float turn : {20.0f, 160.0f, 200.0f, 340.0f}) wanted.push_back({.place = at({118 * std::cos(glm::radians(turn)), 118 * std::sin(glm::radians(turn)), z}), .radius = 4, .light = vec3(0.80f, 0.90f, 1.0f) * 1500.0f});
-    for (const float turn : {45.0f, 135.0f, 225.0f, 315.0f}) wanted.push_back({.place = at({84 * std::cos(glm::radians(turn)), 84 * std::sin(glm::radians(turn)), 101}), .radius = 5, .light = kWarm * 2300.0f});
+        for (const float turn : {20.0f, 160.0f, 200.0f, 340.0f}) wanted.push_back({.place = at({118 * std::cos(glm::radians(turn)), 118 * std::sin(glm::radians(turn)), z}), .radius = 4, .light = vec3(0.80f, 0.90f, 1.0f) * 850.0f});
+    for (const float turn : {45.0f, 135.0f, 225.0f, 315.0f}) wanted.push_back({.place = at({84 * std::cos(glm::radians(turn)), 84 * std::sin(glm::radians(turn)), 101}), .radius = 5, .light = kWarm * 1700.0f});
     wanted.push_back({.place = at({0, 0, 24}), .radius = 5, .light = kWarm * 2000.0f}), wanted.push_back({.place = at({0, -104, 285}), .radius = 2, .light = kWhite * 700.0f});
     for (const float x : {-1.0f, 1.0f}) {
         for (const float y : {-1.0f, 1.0f}) wanted.push_back({.place = at({x * 138, y * 138, 180}), .radius = 5, .light = vec3(0.9f, 0.75f, 0.85f) * 5200.0f});
         wanted.push_back({.place = at({x * 215, 90, 300}), .radius = 5, .light = kWhite * 9000.0f}), wanted.push_back({.place = at({x * 60, 70, 600}), .radius = 4, .light = kWhite * 5000.0f});
     }
+    // book-begin: hall-haze
+    // There is air in here, and dust in the air: what is far away lies behind more of it. Large soft clouds along the axis, each hardly there.
+    if (away < 2500)
+        for (int i = 0; i < 16; ++i) {
+            const float turn = 2.4f * static_cast<float>(i), r = i % 4 == 0 ? 0.0f : 62.0f, z = 60 + 31 * static_cast<float>(i);
+            effect_show(stage.effects(), {.look = Look::Smoke, .place = at({r * std::cos(turn), r * std::sin(turn), z}), .light = vec3(0.0135f, 0.0170f, 0.0225f), .size = 92, .hides = 0.045f});
+        }
+    // book-end: hall-haze
     if (town_) {
         const double turned = std::fmod((static_cast<double>(v.now.step) + v.part) * kStep * kTownTurns, 6.283185307179586);
         stage.move(kStationRun, town_, stands * glm::rotate(glm::mat4(1), static_cast<float>(turned), vec3(0, 0, 1)));
