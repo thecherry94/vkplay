@@ -180,6 +180,26 @@ void ships_against_ships(World& world, std::span<const Before> before, const Tun
             if (!flies(a.kind) && !flies(b.kind)) continue;
             const double share_a = !flies(b.kind) ? 1 : !flies(a.kind) ? 0 : nb.mass / (static_cast<double>(na.mass) + nb.mass), share_b = 1 - share_a;      // the lighter one gets the larger share, and what stands gets none
 
+            // Balls fill 700 metres badly. A giant is met by its measured hull: whoever has got into it is put back to its skin.
+            if (giant(a.kind) || giant(b.kind)) {
+                if (giant(a.kind) && giant(b.kind)) continue;
+                Ship &large = giant(a.kind) ? a : b, &small = giant(a.kind) ? b : a;
+                const HullShape* hull = tuning.hulls.of[static_cast<size_t>(large.kind)].get();
+                if (!hull) continue;
+                const glm::dquat stand = stands(large), back = glm::inverse(stand);
+                double deepest = 0;
+                glm::dvec3 normal = {}, at = {};
+                for (const Ball& p : ship_balls(small, tuning)) {
+                    glm::dvec3 slope;
+                    const double in = p.radius - hull_distance(*hull, back * (p.place - large.place), slope);
+                    if (in > deepest && glm::length(slope) > 1e-6) deepest = in, normal = stand * glm::normalize(slope), at = p.place - normal * p.radius;
+                }
+                if (deepest <= 0) continue;
+                put(small, small.place + normal * (deepest + kApart));
+                if (const double into = -glm::dot(small.speed - large.speed, normal); into > 0) hurt(small, large.id, thrown_back(small, normal, into, 1, tuning.touch), at, normal, tuning.touch, events);
+                continue;
+            }
+
             // They meet on their way: both stay where they have met.
             const Balls ends_a = ship_balls(a, tuning), ends_b = ship_balls(b, tuning);
             double first = 2;

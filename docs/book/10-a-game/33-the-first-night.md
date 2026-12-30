@@ -29,7 +29,7 @@ He also remembered FreeSpace 2, "something about the scale and battles of the sh
 
 **Nobody steers a giant.** Where it is follows from the time alone, and the black one turns its bow by seven degrees a second to whoever its beam is meant for, but never while it glows. Their turrets, the batteries and the mouth ride on them as turrets ride on a corvette.
 
-**Light that says how large it is.** The Meridian is drawn by some hundred windows and a lamp every 34 metres along two edges. The black one has no window. It was too black at first: a silhouette that hid stars, and nothing to aim at. A few weak violet lamps over its back and between the prongs made a shape of it.
+**Light that says how large it is.** The Meridian is drawn by some hundreds of windows and a lamp every 34 metres along two edges. The black one has no window. It was too black at first: a silhouette that hid stars, and nothing to aim at. A few weak violet lamps over its back and between the prongs made a shape of it.
 
 {{code: src/scenes/space/night_shown.cpp#great-beam-shown}}
 
@@ -51,6 +51,8 @@ He also remembered FreeSpace 2, "something about the scale and battles of the sh
 **The shuttle.** With one more post in the traffic, a shuttle crossed the line on which Kestrel's computer brings ships in, and killed the pilot of a test that had nothing to do with it. The first explanation, raiders by chance, was wrong and cost a run of 40 seconds; printing who had hit him took one. Now traffic gives way to whoever is being flown in.
 
 **A name with six letters.** MERIDIAN stood on a part of her side that gets narrower, and the M was inside of it. Letters belong where a hull runs straight.
+
+**Bumps that nobody sees.** Ships touch each other as up to 32 balls that fill their hulls. For a fighter that is exact to a hand's breadth; for 700 metres the balls stood out by up to 15 metres, in the very place where one is asked to fly. A giant is now met by the distances that were measured from its hull, as a station is, and a test flies down between the prongs.
 
 ## Further reading
 

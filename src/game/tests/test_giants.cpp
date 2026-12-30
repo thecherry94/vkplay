@@ -42,6 +42,29 @@ void hits()
     CHECK(hit > 100 && ship.shield > 0.99f && ship.hull == 1, "a fighter hits her %d times, and that is nothing: %.4f", hit, static_cast<double>(ship.shield));
 }
 
+// One can fly between the prongs of the black one, and is stopped by its skin and not by something invisible beside it.
+void touches()
+{
+    const auto flies = [&](const glm::dvec3& from, const glm::dvec3& way, double seconds) {
+        World world;
+        const uint32_t it = world_add(world, g_tuning, ShipKind::Stranger, kTheirs, {}).id, me = world_add(world, g_tuning, ShipKind::Harrier, kOurs, from, glm::quatLookAt(way, glm::dvec3(0, 0, 1))).id;
+        (void)it;
+        world_find(world, me)->speed = way * 60.0, world_find(world, me)->throttle = 60.0f / g_tuning.ships[static_cast<size_t>(ShipKind::Harrier)].speed;
+        double deepest = 1e9;
+        for (int i = 0; i < static_cast<int>(seconds / kStep); ++i) {
+            std::vector<Event> events;
+            world_step(world, {}, g_tuning, {}, events);
+            for (Ship& s : world.ships) if (s.id == me) s.throttle = 60.0f / g_tuning.ships[static_cast<size_t>(ShipKind::Harrier)].speed;
+            deepest = std::min(deepest, hull_distance(shape_of(ShipKind::Stranger), world_find(world, me)->place - world_find(world, it)->place));
+        }
+        return std::pair{world_find(world, me)->place, deepest};
+    };
+    const auto [through, beside] = flies({0, 200, -240}, {0, -1, 0}, 6);
+    CHECK(through.y < -120 && std::abs(through.x) < 3, "down between the prongs: he comes to %.0f %.0f %.0f", through.x, through.y, through.z);
+    const auto [stopped, close] = flies({0, 200, 120}, {0, -1, 0}, 6);
+    CHECK(stopped.y > 30 && stopped.y < 60 && close > 5 && close < 14, "onto its back: he is stopped at %.0f, his middle %.1f m from its skin", stopped.y, close);
+}
+
 void breaks()
 {
     Fight fight = fight_in_peace(3, g_tuning, false, {0, 0, 5000}, {1, 0, 0, 0});
@@ -94,6 +117,6 @@ int main()
 {
     if (const std::string wrong = tuning_load(std::filesystem::path(VKPLAY_SOURCE_ASSETS) / "game/tuning.txt", g_tuning); !wrong.empty()) return std::printf("FAIL %s\n", wrong.c_str()), 1;
     if (const std::string wrong = hulls_load(std::filesystem::path(VKPLAY_SOURCE_ASSETS) / "game/hulls", g_tuning.hulls); !wrong.empty()) return std::printf("FAIL %s\n", wrong.c_str()), 1;
-    hulls(), hits(), breaks(), harrier();
+    hulls(), hits(), touches(), breaks(), harrier();
     return all_checked("giants");
 }

@@ -131,8 +131,9 @@ void touching()
     }
     for (size_t kind = 0; kind < g_tuning.hulls.of.size(); ++kind) {
         const auto& shape = g_tuning.hulls.of[kind];
-        const double coarse = kind < 3 ? 1 : 2.6;             // whoever stands somewhere may be a little fatter than he looks: a reactor's cage, the back of a dish
-        CHECK(shape->reach > (kind < 3 ? 8 : 3) && shape->reach < (kind < 3 ? 21 : kind < 6 ? 54 : 85) && shape->balls.size() <= kMostHullBalls, "balls that fit, reach %.1f", shape->reach);
+        const bool large = giant(static_cast<ShipKind>(kind));      // these are met by their measured hull, and not by balls
+        const double coarse = large ? 9 : kind < 3 ? 1 : 2.6;             // whoever stands somewhere may be a little fatter than he looks: a reactor's cage, the back of a dish
+        CHECK(shape->reach > (kind < 3 ? 8 : 3) && shape->reach < (kind < 3 ? 21 : kind < 6 ? 54 : large ? 360 : 85) && shape->balls.size() <= kMostHullBalls, "balls that fit, reach %.1f", shape->reach);
         double out = 0;
         for (const HullBall& b : shape->balls) {
             const double middle = hull_distance(*shape, b.place);

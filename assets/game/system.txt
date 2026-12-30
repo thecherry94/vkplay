@@ -25,12 +25,12 @@ post   Dipper  near=Kestrel at=-0.6,3.3,-14.8 file=dipper kind=smelter looks=0.1
 post   Heron   near=Kestrel at=-6.2,2.8,-8.2  file=heron  kind=store   looks=0.7,0,0.7
 post   Swift   near=Kestrel at=-5.0,1.4,3.5   file=swift   kind=power   looks=0.5,0,0.86
 post   Linnet  near=Kestrel at=14.0,3.2,-13.0 file=linnet  kind=farm    looks=-0.7,0,0.7
-# Where a new pilot begins: far from everybody, off the highway, no questions.
-post   Tarn    near=Kestrel at=-17.2,-2.6,9.4 file=tarn kind=shabby looks=0.6,0,-0.8
 # Kestrel's own: the hall before its hub, that stands still while the hub turns. On its axis (kStationLooks), 480 metres out; its berths are those of Kestrel.
 post   Harbour near=Kestrel at=-0.16506,0.02251,0.45016 file=harbour kind=harbour looks=-0.34388,0.04689,0.93784
 # For ships that find no room in there, 340 metres above its axis: kQuayAt in src/game/life/docking.h, counted from the harbour.
 post   Quay    near=Kestrel at=-0.26274,0.37620,0.71654  file=quay    kind=quay    looks=-0.34388,0.04689,0.93784
+# Where a new pilot begins: far from everybody, off the highway, no questions.
+post   Tarn    near=Kestrel at=-17.2,-2.6,9.4 file=tarn kind=shabby looks=0.6,0,-0.8
 
 # Rings that take one from here to there in 25 seconds.
 lane   Kestrel Pellworm
