@@ -1,5 +1,6 @@
 #include "scenes/space/fight_shown.h"
 
+#include "game/sim/ability.h"
 #include "game/ambush.h"
 #include "game/sim/lane.h"
 #include "game/life/life.h"
@@ -446,6 +447,14 @@ void FightShown::happened(Stage& stage, Sounds& sounds, const std::vector<Event>
                 effect_add(fx, {.look = Look::Flash, .place = at - 9.0f * to, .speed = vec3(whose->speed), .light = {9, 17, 34}, .size = 4, .grows = 18, .life = 0.18f});
             }
             break;
+        case What::AbilityUsed:
+            if (const Ship* whose = world_find(v.now, e.ship); whose && e.strength > 0 && ability_of(whose->kind) == Ability::SnapTurn) {
+                if (own) shakes = std::max(shakes, 0.30f);
+                // Gas out of the nozzles at nose and tail that throws it round.
+                const glm::mat3 stands = glm::mat3_cast(glm::quat(whose->facing));
+                for (const float s : {-1.0f, 1.0f}) for (int i = 0; i < 6; ++i) effect_add(fx, {.look = Look::Smoke, .place = at + stands * vec3(s * 2.2f, 0.6f, s * 9.0f), .speed = vec3(whose->speed) + stands * vec3(s * 46.0f, 0, 0) + 9.0f * any_way(), .light = {0.34f, 0.40f, 0.50f}, .size = 0.7f, .grows = 7, .life = 0.6f, .hides = 0.30f});
+            }
+            break;
         case What::PowerShifts:
             if (own) sound_play(sounds, "lock", {.own = true}, e.strength > 0 ? 0.32f : 0.14f, e.strength == 4 ? 1.25f : e.strength > 0 ? 1.35f + 0.18f * e.strength : 0.7f);
             break;
@@ -732,7 +741,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         if (s.dying > 0 || giant(s.kind) || (capital(s.kind) && glm::distance(p.place, eye) > 12000)) continue;
         const Engines engines = engines_of(s.kind);
         const float thrown = s.burst_to == vec3(0) ? std::min(1.0f, s.kick / 1500) : 0.0f;       // in a burst
-        const float work = (s.boosts ? 1.7f + 2.6f * thrown : 0.25f + 0.75f * s.throttle) * (1 + 0.06f * static_cast<float>(std::sin(61.0 * static_cast<double>(v.now.step) * kStep + s.id)));
+        const float work = hidden(s) ? 0.0f : (s.boosts ? 1.7f + 2.6f * thrown : 0.25f + 0.75f * s.throttle) * (1 + 0.06f * static_cast<float>(std::sin(61.0 * static_cast<double>(v.now.step) * kStep + s.id)));
         const vec3 light = engine_light(s.side), back = p.facing * vec3(0, 0, 1);
         const glm::quat leans = p.facing * lean(v, s);
         const ShipParts& made_of = v.hulls.parts[static_cast<size_t>(s.kind)];

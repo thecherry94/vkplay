@@ -50,6 +50,10 @@ struct HudFacts {
     float charges = 0;                      // bursts that are stored, and how much of the next one
     int charges_most = 0;
     bool bursting = false;
+    std::string ability;                    // what the key B does in this ship; empty: nothing
+    float ability_ready = 0;                // 1: he can use it
+    int ability_in = 0;                     // seconds until then
+    bool ability_on = false, open = false;  // it goes on; and his shield stops nothing just now
     float power[3] = {2, 2, 2};             // units for engines, weapons, shield; four at most
     float power_new = 0;                    // 1: it has just been changed, going down to 0
     int power_to = 0;                       // where to: 1, 2, 3; 4: evenly

@@ -8,6 +8,7 @@
 #include "base/space_sky.h"
 #include "base/voice.h"
 #include "game/story/night_words.h"
+#include "game/sim/ability.h"
 #include "game/sim/burst.h"
 #include "game/chatter.h"
 #include "game/fight.h"
@@ -138,6 +139,7 @@ private:
     std::string says_;
     Handle drive_sound_;
     float says_for_ = 0;
+    bool went_dark_ = false;                // so that one hears when it ends
     // How many lines are drawn before the picture is enlarged: by itself, or as he wants it.
     enum class Lines : uint8_t { Automatic, Full, Sharp, Medium, Fast, kCount };
     void picks_lines(Lines lines);
@@ -1226,6 +1228,12 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     if (controls.pressed.test(Controls::Ctrl) && !arena_ && burst_forbidden(journey_)) says_ = "no burst this close to a station", says_for_ = 2.0f;
     for (const Event& e : events) {
         if (e.what == Event::What::PowerShifts && e.ship == fight_.player) power_new_ = 1.6f, power_to_ = static_cast<int>(e.strength);
+        if (e.what == Event::What::AbilityUsed && e.ship == fight_.player) {
+            const Ship* mine = world_find(fight_.world, fight_.player);
+            const bool goes = e.strength > 0, dark = mine && ability_of(mine->kind) == Ability::Dark;
+            sound_play(sounds_, goes ? dark ? "power_down" : "kick" : "lock", {.own = true}, goes ? 0.55f : 0.16f, goes ? dark ? 0.8f : 1.6f : 0.7f);
+            if (goes) log_info("after {:.1f} s: {}", since_begin_, dark ? "gone dark" : "a snap turn"), went_dark_ = dark;
+        }
         if (e.what == Event::What::Burst && e.ship == fight_.player) {
             const auto says = static_cast<BurstSays>(static_cast<int>(e.strength));
             if (says != BurstSays::Goes) says_ = says == BurstSays::Blocked ? "burst: something is in the way" : says == BurstSays::Empty ? "burst: nothing is stored yet" : "burst: no power", says_for_ = 2.0f;
@@ -1242,6 +1250,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         if (e.what == Event::What::WeaponsLock && e.ship == fight_.player) log_info("after {:.1f} s: weapons {}", since_begin_, e.strength > 0 ? "out" : "in");
         if (e.what == Event::What::ShipGone) log_info("after {:.1f} s: a ship is gone, {}", since_begin_, e.ship == fight_.player ? "the player's" : "somebody else's");
     }
+    if (const Ship* mine = world_find(fight_.world, fight_.player); went_dark_ && mine && !hidden(*mine)) went_dark_ = false, sound_play(sounds_, "shield_back", {.own = true}, 0.5f, 1.1f);
     if (fight_.state != told_) {
         told_ = fight_.state;
         if (told_ != Fight::State::Runs) log_info("{} after {:.0f} s", told_ == Fight::State::Won ? "won" : "lost", since_begin_);
@@ -1547,6 +1556,9 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     }
     f.missiles = me->missiles, f.flares = me->flares, f.overheated = me->overheated, f.boosting = me->boosts;
     f.charges = me->charges, f.charges_most = static_cast<int>(fight_.tuning.burst.charges), f.bursting = me->burst > 0;
+    const auto own_one = std::ranges::find(kOwn, me->kind, &OwnShip::kind);
+    f.ability = own_one != std::end(kOwn) && ability_of(me->kind) != Ability::None ? own_one->does : "";
+    f.ability_ready = ability_ready(*me, fight_.tuning), f.ability_in = static_cast<int>(std::ceil(me->ability_wait)), f.ability_on = me->ability > 0, f.open = me->open > 0;
     std::ranges::copy(me->power, f.power), f.power_new = std::min(1.0f, power_new_), f.power_to = power_to_;
     f.drifting = fight_.said.assist_off;
     f.missile_comes = std::ranges::any_of(fight_.world.missiles, [&](const Missile& m) { return m.target == fight_.player; });

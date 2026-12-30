@@ -3,7 +3,7 @@
 //   check_fight [fights=100] [seed=1] [seeds=1] [skill=0.5] [threads=4] [won=40,60]
 //       fights: for each seed. won: how many per cent have to be won; without it nobody asks
 //       ship=sparrow made=0.6 purse=9 kinds=lancer,light: his ship, how good that of raiders is, their purse, and who they are
-//   check_fight practice=0..5         the practice fights of the workshop: alone, with a fighter as one gets it (arms=, skill=, won= as above)
+//   check_fight practice=0..5         the practice fights of the workshop: alone, with a fighter as one gets it (arms=, skill=, won= as above); flies=1: in the next fighter that one can buy
 //   check_fight ... trace=N          the fight of seed N, second by second, and what happened in it
 //   check_fight ships=40 [seconds=60]     how long a step takes with so many ships that fight each other
 //   check_fight ... record=<file>    writes down the fight of `seed`, for fight_replay
@@ -235,6 +235,8 @@ int how_long_a_step_takes(int ships, double seconds, const Tuning& tuning)
     return 1;
 }
 
+size_t g_flies = 0;                     // which of his fighters (kOwn)
+
 // The practice fights are the fights that a player has: no friends, his own ship, one gang. Beside Kestrel, as in the game.
 int practice(int which, int fights, uint64_t seed, float skill, int threads, const Tuning& tuning, const Arms& arms, double least, double most)
 {
@@ -252,8 +254,9 @@ int practice(int which, int fights, uint64_t seed, float skill, int threads, con
             j.system = system, j.here = 0;
             j.fight = fight_in_peace(seed + static_cast<uint64_t>(i), tuning, false, system.places[0].place + kStart - kStation, {1, 0, 0, 0});
             j.fight.grid = grid;
+            if (g_flies > 0) j.purse.parked[g_flies] = {.his = true, .arms = arms_built(kOwn[g_flies].kind)}, fighter_takes(j.purse, g_flies), fight_boards(j.fight, kOwn[g_flies].kind);
             Ship& his = *world_find(j.fight.world, j.fight.player);
-            his.arms = arms, his.missiles = missiles_full(tuning, his, 0);
+            his.arms = arms_like(his.kind, arms), his.missiles = missiles_full(tuning, his, 0);
             practice_begins(j, which);
             fight_joins(j.fight, j.fight.player, skill, 0);
             std::vector<Event> events;
@@ -305,7 +308,8 @@ int main(int argc, char** argv)
         else if (name == "seeds") good &= number(seeds);
         else if (name == "threads") good &= number(threads);
         else if (name == "ships") good &= number(ships);
-        else if (name == "practice") good &= number(practises) && practises >= 0 && practises < 9 && practises != kTheNight;
+        else if (name == "practice") good &= number(practises) && practises >= 0 && practises < 10 && practises != kTheNight;
+        else if (name == "flies") good &= number(g_flies) && g_flies < kOwnShips;
         else if (name == "trace") good &= number(trace);
         else if (name == "skill") good &= number(skill);
         else if (name == "seconds") good &= number(seconds);
