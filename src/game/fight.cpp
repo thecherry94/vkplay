@@ -251,7 +251,7 @@ void turns_are_given(Fight& fight)
 
 }   // namespace
 
-Fight fight_begin(uint64_t seed, const Tuning& tuning, bool player_is_a_pilot, glm::dvec3 middle, float player_skill)
+Fight fight_begin(uint64_t seed, const Tuning& tuning, bool player_is_a_pilot, glm::dvec3 middle, float player_skill, ShipKind his)
 {
     Fight fight;
     fight.tuning = tuning;
@@ -263,7 +263,7 @@ Fight fight_begin(uint64_t seed, const Tuning& tuning, bool player_is_a_pilot, g
     fight.grid = RockGrid(std::move(rocks));
     fight.grid.station = station_at(middle + kStation, kStationLooks);
 
-    fight.player = world_add(fight.world, tuning, ShipKind::Fighter, kOurs, middle + kStart).id;
+    fight.player = world_add(fight.world, tuning, his, kOurs, middle + kStart).id;
     // The player's own luck is drawn in any case, so that a recording of a bot can be played back as if by hand.
     pilot_for(fight, *world_find(fight.world, fight.player), player_skill);
     if (!player_is_a_pilot) fight.pilots.pop_back();
@@ -280,7 +280,7 @@ Fight fight_in_peace(uint64_t seed, const Tuning& tuning, bool player_is_a_pilot
     Fight fight;
     fight.tuning = tuning, fight.middle = place, fight.peace = true;
     fight.chance = seed, fight.world.chance = seed ^ 0x5DEECE66Dull;
-    fight.player = world_add(fight.world, tuning, ShipKind::Fighter, kOurs, place, facing).id;
+    fight.player = world_add(fight.world, tuning, ShipKind::Sparrow, kOurs, place, facing).id;
     if (player_is_a_pilot) pilot_for(fight, fight.world.ships.back(), 0.5f);
     return fight;
 }
@@ -350,8 +350,8 @@ void fight_step(Fight& fight, const ShipInput& player, std::vector<Event>& event
     std::vector<Command> commands = {{fight.player, player}};
     GunnerOrders orders;
     if (Ship* me = world_find(fight.world, fight.player); me && capital(me->kind)) {
-        orders = {.mark = fight.mark, .all = player.laser && me->armed >= 1 && !me->overheated, .rest = me->armed < 1};
-        commands[0].input.laser = false;
+        orders = {.mark = fight.mark, .all = player.first && me->armed >= 1 && !me->overheated, .rest = me->armed < 1};
+        commands[0].input.first = false;
         if (orders.all && (me->heat = std::min(1.0f, me->heat + static_cast<float>(kStep) * (1 / kAllGunsFor + 1 / fight.tuning.laser.cold_after))) >= 1) me->overheated = true;
     }
     for (Pilot& pilot : fight.pilots) {
@@ -394,7 +394,7 @@ bool fight_record(std::ostream& out, const Recording& r)
     std::ostringstream head;
     head.imbue(std::locale::classic());
     head.precision(17);
-    head << "vkplay-fight 3 " << r.seed << ' ' << r.middle.x << ' ' << r.middle.y << ' ' << r.middle.z << ' ' << r.inputs.size() << ' ' << numbers.size() << '\n';
+    head << "vkplay-fight 4 " << r.seed << ' ' << r.middle.x << ' ' << r.middle.y << ' ' << r.middle.z << ' ' << r.inputs.size() << ' ' << numbers.size() << '\n';
     out << head.str() << numbers;
     ShipInput last;
     for (ShipInput in : r.inputs) {
@@ -402,8 +402,8 @@ bool fight_record(std::ostream& out, const Recording& r)
         bool moved = false;                                  // by bits: a NaN differs from itself, and has to come back all the same
         for (int which = 0; which < 3; ++which)
             for (int k = 0; k < 3; ++k) moved |= bits(in, which, k) != bits(last, which, k);
-        const int buttons = in.boost | in.assist_off << 1 | in.laser << 2 | in.gun << 3 | in.missile << 4 | in.flare << 5 | moved << 6 | in.armed << 7;
-        out.put(static_cast<char>(buttons)), out.put(static_cast<char>(in.burst | (in.power & 7) << 1));
+        const int buttons = in.boost | in.assist_off << 1 | in.first << 2 | in.second << 3 | in.missile << 4 | in.flare << 5 | moved << 6 | in.armed << 7;
+        out.put(static_cast<char>(buttons)), out.put(static_cast<char>(in.burst | (in.power & 7) << 1 | (in.set & 3) << 4));
         for (int which = 0; moved && which < 3; ++which)
             for (int k = 0; k < 3; ++k)
                 for (int byte = 0; byte < 4; ++byte) out.put(static_cast<char>(bits(in, which, k) >> (8 * byte) & 255));
@@ -425,7 +425,7 @@ bool fight_replay(std::istream& in, Recording& recording)
     uint64_t steps = 0, letters = 0;
     int version = 0;
     head >> word >> version >> r.seed >> r.middle.x >> r.middle.y >> r.middle.z >> steps >> letters;
-    if (!head || word != "vkplay-fight" || version != 3 || steps > kLongest || letters > 100000) return false;
+    if (!head || word != "vkplay-fight" || version != 4 || steps > kLongest || letters > 100000) return false;
     for (int k = 0; k < 3; ++k)
         if (!(std::abs(r.middle[k]) <= 1e13)) return false;
     std::string numbers(static_cast<size_t>(letters), ' ');
@@ -436,8 +436,8 @@ bool fight_replay(std::istream& in, Recording& recording)
     for (uint64_t i = 0; i < steps; ++i) {
         const int buttons = in.get(), burst = in.get();
         if (!in) return false;
-        now.burst = burst & 1, now.power = static_cast<uint8_t>(burst >> 1 & 7);
-        now.boost = buttons & 1, now.assist_off = buttons & 2, now.laser = buttons & 4, now.gun = buttons & 8, now.missile = buttons & 16, now.flare = buttons & 32, now.armed = buttons & 128;
+        now.burst = burst & 1, now.power = static_cast<uint8_t>(burst >> 1 & 7), now.set = static_cast<uint8_t>(std::min(burst >> 4 & 3, kGunSets - 1));
+        now.boost = buttons & 1, now.assist_off = buttons & 2, now.first = buttons & 4, now.second = buttons & 8, now.missile = buttons & 16, now.flare = buttons & 32, now.armed = buttons & 128;
         for (int which = 0; (buttons & 64) && which < 3; ++which)
             for (int k = 0; k < 3; ++k) {
                 uint32_t bits = 0;

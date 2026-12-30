@@ -48,7 +48,7 @@ struct Fight {
     bool peace = false;                  // no waves, no end, and nobody is too far away
 };
 
-Fight fight_begin(uint64_t seed, const Tuning& tuning, bool player_is_a_pilot, glm::dvec3 middle = {}, float player_skill = 0.5f);
+Fight fight_begin(uint64_t seed, const Tuning& tuning, bool player_is_a_pilot, glm::dvec3 middle = {}, float player_skill = 0.5f, ShipKind his = ShipKind::Fighter);
 
 // The player alone, nowhere in particular: no rocks, no station, no enemies. More ships are added by world_add, and flown if fight_joins is told.
 Fight fight_in_peace(uint64_t seed, const Tuning& tuning, bool player_is_a_pilot, const glm::dvec3& place, const glm::dquat& facing);

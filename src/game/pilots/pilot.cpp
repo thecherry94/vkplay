@@ -213,7 +213,7 @@ ShipInput pilot_fly(Pilot& p, const World& world, const RockGrid& rocks, const T
     if (attacks(p) && target) {
         const dvec3 off = target->place - me.place;
         const double distance = glm::length(off);
-        wanted = direction(lead_place(me, *target, static_cast<double>(gun_of(tuning, me).speed)) - me.place, nose);
+        wanted = direction(lead_place(me, *target, static_cast<double>(shells_of(tuning, me).speed)) - me.place, nose);
         // Not faster than needed to stay behind somebody, or he is past him at once.
         const double its_speed = glm::dot(target->speed, off / std::max(distance, 1.0));
         speed = std::clamp(its_speed + (distance - 250 - bulk_of(*target, tuning)) * 0.6, 0.4 * n.speed, static_cast<double>(n.speed));
@@ -322,7 +322,7 @@ ShipInput pilot_fly(Pilot& p, const World& world, const RockGrid& rocks, const T
         if (const ShipParts& parts = tuning.hulls.parts[static_cast<size_t>(target->kind)]; p.skill > kPicksEngines && target->shield < 0.15f)
             for (size_t i = 0; i < parts.size(); ++i)
                 if (parts[i].kind == PartKind::Engine && target->parts[i] > 0) { believed.place += part_place(*target, parts[i]) - target->place; break; }
-        const dvec3 gun_at = lead_place(me, believed, static_cast<double>(gun_of(tuning, me).speed));
+        const dvec3 gun_at = lead_place(me, believed, static_cast<double>(shells_of(tuning, me).speed));
         const double distance = glm::length(believed.place - me.place);
         // The laser needs no lead, the gun does: whichever does more, now.
         const bool for_hull = target->shield < 0.15f;
@@ -334,10 +334,10 @@ ShipInput pilot_fly(Pilot& p, const World& world, const RockGrid& rocks, const T
         const bool in_front = glm::dot(nose, to) > std::cos(glm::radians(static_cast<double>(kAimCone)));
         const float line = static_cast<float>(glm::length(target->place - me.place));
         if (in_front && distance < static_cast<double>(numbers.reach) && ray_to_rock(rocks, me.place, direction(target->place - me.place, nose), line) >= line) {
-            in.laser = !for_hull || me.heat < 0.6f;
-            in.gun = for_hull || distance < 0.6 * static_cast<double>(numbers.reach);
+            in.first = !for_hull || me.heat < 0.6f;
+            in.second = for_hull || distance < 0.6 * static_cast<double>(numbers.reach);
         }
-        p.has_shot |= in.laser || in.gun;
+        p.has_shot |= in.first || in.second;
         in.missile = me.lock >= missile_of(tuning, me).lock && distance > 450 && chance_share(p.chance) < kStep / static_cast<double>(numbers.missile_every);
     }
     return in;

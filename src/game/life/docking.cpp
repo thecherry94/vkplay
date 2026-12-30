@@ -75,7 +75,7 @@ std::string docking_boards(Journey& j, bool corvette)
     p.flies = corvette;
     if (hold_used(p) > hold_room(p) + 1e-9) return p.flies = !corvette, std::format("There is no room for {:.0f} t in it. Sell some of that first.", hold_used(p));
     std::swap(p.fuel, p.fuel_other);
-    fight_boards(j.fight, corvette ? ShipKind::Petrel : ShipKind::Fighter);
+    fight_boards(j.fight, corvette ? ShipKind::Petrel : ShipKind::Sparrow);
     Ship& me = *world_find(j.fight.world, j.fight.player);
     me.arms = arms_of(p), me.missiles = missiles_full(j.fight.tuning, me, p.racks);
     docking_lies(j, j.docking.post);

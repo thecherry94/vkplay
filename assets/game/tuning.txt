@@ -20,6 +20,9 @@ fighter.hull 100
 fighter.shield_back 0.12     # the share that comes back in a second
 fighter.laser 33             # points a second
 fighter.gun 4.5              # points a shot
+fighter.store 100            # energy for its guns: all it holds,
+fighter.store_back 13        # and what comes back in a second. A raider's never runs out
+fighter.heat_room 1          # how much more heat it stands than a fighter
 fighter.missiles 6
 fighter.flares 6
 
@@ -38,6 +41,9 @@ heavy.hull 260
 heavy.shield_back 0.04
 heavy.laser 14
 heavy.gun 4
+heavy.store 100
+heavy.store_back 1000
+heavy.heat_room 1
 heavy.missiles 4
 heavy.flares 2
 
@@ -56,6 +62,9 @@ light.hull 60
 light.shield_back 0.05
 light.laser 8.5
 light.gun 0.6
+light.store 100
+light.store_back 1000
+light.heat_room 1
 light.missiles 1
 light.flares 1
 
@@ -75,6 +84,9 @@ turret.hull 34
 turret.shield_back 0
 turret.laser 0
 turret.gun 1.4
+turret.store 100
+turret.store_back 1000
+turret.heat_room 1
 turret.missiles 0
 turret.flares 0
 
@@ -93,6 +105,9 @@ reactor.hull 520
 reactor.shield_back 0
 reactor.laser 0
 reactor.gun 0
+reactor.store 100
+reactor.store_back 1000
+reactor.heat_room 1
 reactor.missiles 0
 reactor.flares 0
 
@@ -111,6 +126,9 @@ dish.hull 70
 dish.shield_back 0
 dish.laser 0
 dish.gun 0
+dish.store 100
+dish.store_back 1000
+dish.heat_room 1
 dish.missiles 0
 dish.flares 0
 
@@ -130,6 +148,9 @@ shuttle.hull 40
 shuttle.shield_back 0.02
 shuttle.laser 0
 shuttle.gun 0
+shuttle.store 100
+shuttle.store_back 1000
+shuttle.heat_room 1
 shuttle.missiles 0
 shuttle.flares 0
 
@@ -148,6 +169,9 @@ courier.hull 45
 courier.shield_back 0.02
 courier.laser 0
 courier.gun 0
+courier.store 100
+courier.store_back 1000
+courier.heat_room 1
 courier.missiles 0
 courier.flares 0
 
@@ -166,6 +190,9 @@ hauler.hull 130
 hauler.shield_back 0.02
 hauler.laser 0
 hauler.gun 0
+hauler.store 100
+hauler.store_back 1000
+hauler.heat_room 1
 hauler.missiles 0
 hauler.flares 0
 
@@ -184,6 +211,9 @@ freighter.hull 1200
 freighter.shield_back 0.02
 freighter.laser 0
 freighter.gun 0
+freighter.store 100
+freighter.store_back 1000
+freighter.heat_room 1
 freighter.missiles 0
 freighter.flares 0
 
@@ -202,6 +232,9 @@ tanker.hull 620
 tanker.shield_back 0.02
 tanker.laser 0
 tanker.gun 0
+tanker.store 100
+tanker.store_back 1000
+tanker.heat_room 1
 tanker.missiles 0
 tanker.flares 0
 
@@ -220,6 +253,9 @@ digger.hull 160
 digger.shield_back 0.02
 digger.laser 0
 digger.gun 0
+digger.store 100
+digger.store_back 1000
+digger.heat_room 1
 digger.missiles 0
 digger.flares 0
 
@@ -238,6 +274,9 @@ liner.hull 600
 liner.shield_back 0.02
 liner.laser 0
 liner.gun 0
+liner.store 100
+liner.store_back 1000
+liner.heat_room 1
 liner.missiles 0
 liner.flares 0
 
@@ -256,6 +295,9 @@ cutter.hull 100
 cutter.shield_back 0.02
 cutter.laser 0
 cutter.gun 0
+cutter.store 100
+cutter.store_back 1000
+cutter.heat_room 1
 cutter.missiles 0
 cutter.flares 0
 
@@ -274,6 +316,9 @@ ferry.hull 220
 ferry.shield_back 0.02
 ferry.laser 0
 ferry.gun 0
+ferry.store 100
+ferry.store_back 1000
+ferry.heat_room 1
 ferry.missiles 0
 ferry.flares 0
 
@@ -292,6 +337,9 @@ yacht.hull 60
 yacht.shield_back 0.02
 yacht.laser 0
 yacht.gun 0
+yacht.store 100
+yacht.store_back 1000
+yacht.heat_room 1
 yacht.missiles 0
 yacht.flares 0
 
@@ -310,6 +358,9 @@ frigate.hull 1500
 frigate.shield_back 0.02
 frigate.laser 0
 frigate.gun 0
+frigate.store 100
+frigate.store_back 1000
+frigate.heat_room 1
 frigate.missiles 0
 frigate.flares 0
 
@@ -334,6 +385,7 @@ laser.charge 0               # seconds that the trigger is held before it shines
 laser.lasts 0                # seconds that it shines then; 0: as long as the trigger is held
 laser.every 0                # seconds from one such time to the next
 laser.through 0              # the share that no shield stops
+laser.energy 14              # of the store, in a second of shining; one that shines in hits: each time
 
 # From here on: weapons that the yard sells. Each asks for another way to fly.
 pulse.on_shield 1.4
@@ -348,6 +400,7 @@ pulse.charge 0
 pulse.lasts 0.07
 pulse.every 0.24
 pulse.through 0
+pulse.energy 2.6
 
 lance.on_shield 0.8
 lance.on_hull 0.9
@@ -361,6 +414,7 @@ lance.charge 0.9
 lance.lasts 0.12
 lance.every 0.5
 lance.through 0.35           # the rest a shield stops
+lance.energy 17
 
 gun.on_shield 0.6
 gun.on_hull 1.5
@@ -373,6 +427,7 @@ gun.strength 1               # times the points of its ship, each piece
 gun.pieces 1                 # that leave it at once,
 gun.spread 0                 # and by how many degrees they do so
 gun.heat 0                   # of the lasers' heat, a shot
+gun.energy 0.65              # a shot
 
 scatter.on_shield 0.8
 scatter.on_hull 1.3
@@ -385,6 +440,7 @@ scatter.strength 0.8
 scatter.pieces 14
 scatter.spread 1.6           # at 200 metres as wide as a fighter, at 700 four times that
 scatter.heat 0
+scatter.energy 8
 
 rail.on_shield 0.5
 rail.on_hull 1.5
@@ -397,6 +453,24 @@ rail.strength 13
 rail.pieces 1
 rail.spread 0
 rail.heat 0.24               # it takes its power where the lasers take it
+rail.energy 20
+
+# ---- Sizes and mounts of guns ----
+# S, M, L, H: what each step up does, times. A larger one gives more in each shot, and shoots more slowly.
+size.points 1.5              # points a second
+size.slower 1.3              # seconds between two shots
+size.energy 1.5
+size.heat 1.4
+size.follows 110             # degrees a second with which one of size M follows the pointer; each larger one half as fast, and S is there at once
+# Fixed ones look where the nose does. Those that follow the pointer aim for themselves, and a flare throws them off.
+fixed.points 1.25
+fixed.draws 0.8              # energy and heat
+fixed.helps 1.2              # degrees from the nose in which they still follow the hand
+dazzle.reach 1200            # metres
+dazzle.lasts 4               # seconds
+dazzle.wide 5                # degrees: nobody hits like that from farther away than a ship is long
+bow.takes 0.33               # a bulwark's: the share of whatever comes from ahead that counts
+bow.wide 55                  # degrees from its nose
 
 # ---- Bursts ----
 burst.charges 3
@@ -507,6 +581,9 @@ caracara.hull 4200
 caracara.shield_back 0.008
 caracara.laser 0
 caracara.gun 0
+caracara.store 100
+caracara.store_back 1000
+caracara.heat_room 1
 caracara.missiles 0
 caracara.flares 0
 mounted.length 17
@@ -524,6 +601,9 @@ mounted.hull 110
 mounted.shield_back 0
 mounted.laser 0
 mounted.gun 4.2
+mounted.store 100
+mounted.store_back 1000
+mounted.heat_room 1
 mounted.missiles 0
 mounted.flares 0
 goshawk.length 150
@@ -541,6 +621,9 @@ goshawk.hull 4200
 goshawk.shield_back 0.008
 goshawk.laser 0
 goshawk.gun 0
+goshawk.store 100
+goshawk.store_back 1000
+goshawk.heat_room 1
 goshawk.missiles 0
 goshawk.flares 0
 
@@ -560,5 +643,94 @@ petrel.hull 2200
 petrel.shield_back 0.006
 petrel.laser 0
 petrel.gun 8
+petrel.store 400
+petrel.store_back 60
+petrel.heat_room 1
 petrel.missiles 10
 petrel.flares 10
+
+# The ship that everybody begins with: a fighter that has seen too much. The same handling, half of its guns, four fifths of what it stands.
+sparrow.length 18
+sparrow.speed 180
+sparrow.boost 400
+sparrow.burst 2000
+sparrow.full_after 1.5
+sparrow.sideways 90
+sparrow.grip 240
+sparrow.turning 90
+sparrow.rolling 150
+sparrow.mass 1
+sparrow.shield 80
+sparrow.hull 80
+sparrow.shield_back 0.12
+sparrow.laser 16.5
+sparrow.gun 2.25
+sparrow.store 100
+sparrow.store_back 13
+sparrow.heat_room 1
+sparrow.missiles 2
+sparrow.flares 4
+
+# Raiders with a job each (pilots/pilot.h). A lancer comes once, fast and straight, and cannot follow. Gnats are tiny and never alone. A bulwark is a heavy one whose bow nobody gets through.
+lancer.length 18
+lancer.speed 200
+lancer.boost 460
+lancer.burst 1500
+lancer.full_after 1.2
+lancer.sideways 50
+lancer.grip 200
+lancer.turning 58
+lancer.rolling 150
+lancer.mass 1
+lancer.shield 60
+lancer.hull 66
+lancer.shield_back 0.05
+lancer.laser 14
+lancer.gun 1.5
+lancer.store 100
+lancer.store_back 1000
+lancer.heat_room 1
+lancer.missiles 0
+lancer.flares 1
+
+gnat.length 6
+gnat.speed 205
+gnat.boost 360
+gnat.burst 0
+gnat.full_after 0.8
+gnat.sideways 130
+gnat.grip 330
+gnat.turning 135
+gnat.rolling 240
+gnat.mass 0.2
+gnat.shield 6
+gnat.hull 14
+gnat.shield_back 0
+gnat.laser 3
+gnat.gun 0.25
+gnat.store 100
+gnat.store_back 1000
+gnat.heat_room 1
+gnat.missiles 0
+gnat.flares 0
+
+bulwark.length 35
+bulwark.speed 115
+bulwark.boost 210
+bulwark.burst 0
+bulwark.full_after 3
+bulwark.sideways 45
+bulwark.grip 120
+bulwark.turning 38
+bulwark.rolling 70
+bulwark.mass 5
+bulwark.shield 230
+bulwark.hull 270
+bulwark.shield_back 0.04
+bulwark.laser 14
+bulwark.gun 4
+bulwark.store 100
+bulwark.store_back 1000
+bulwark.heat_room 1
+bulwark.missiles 2
+bulwark.flares 2

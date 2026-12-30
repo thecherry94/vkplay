@@ -261,7 +261,7 @@ void repairs()
     CHECK(world_find(j.fight.world, j.fight.player)->hull == 0.2f, "nobody repairs anything three kilometres away");
     world_find(j.fight.world, j.fight.player)->place = g_system.places[0].place + glm::dvec3(0, 900, 0);
     for (int i = 0; i < 120 * 10; ++i) (void)journey_step(j, {}, false, events);
-    CHECK(world_find(j.fight.world, j.fight.player)->hull == 1 && world_find(j.fight.world, j.fight.player)->missiles == 6, "beside a station all of it comes back");
+    CHECK(world_find(j.fight.world, j.fight.player)->hull == 1 && world_find(j.fight.world, j.fight.player)->missiles == static_cast<uint32_t>(g_tuning.ships[static_cast<size_t>(ShipKind::Sparrow)].missiles), "beside a station all of it comes back");
 }
 
 void things()

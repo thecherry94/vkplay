@@ -23,7 +23,8 @@ namespace {
     {w ".charge", [](Tuning& t) -> float& { return t.of.charge; }, 0, 10}, \
     {w ".lasts", [](Tuning& t) -> float& { return t.of.lasts; }, 0, 10}, \
     {w ".every", [](Tuning& t) -> float& { return t.of.every; }, 0, 10}, \
-    {w ".through", [](Tuning& t) -> float& { return t.of.through; }, 0, 1}
+    {w ".through", [](Tuning& t) -> float& { return t.of.through; }, 0, 1}, \
+    {w ".energy", [](Tuning& t) -> float& { return t.of.energy; }, 0, 10000}
 #define GUN(w, of) \
     {w ".on_shield", [](Tuning& t) -> float& { return t.of.on_shield; }, 0, 100}, \
     {w ".on_hull", [](Tuning& t) -> float& { return t.of.on_hull; }, 0, 100}, \
@@ -35,7 +36,8 @@ namespace {
     {w ".strength", [](Tuning& t) -> float& { return t.of.strength; }, 0, 1000}, \
     {w ".pieces", [](Tuning& t) -> float& { return t.of.pieces; }, 1, 40}, \
     {w ".spread", [](Tuning& t) -> float& { return t.of.spread; }, 0, 45}, \
-    {w ".heat", [](Tuning& t) -> float& { return t.of.heat; }, 0, 1}
+    {w ".heat", [](Tuning& t) -> float& { return t.of.heat; }, 0, 1}, \
+    {w ".energy", [](Tuning& t) -> float& { return t.of.energy; }, 0, 10000}
 #define MISSILE(w, of) \
     {w ".points", [](Tuning& t) -> float& { return t.of.points; }, 0, 100000}, \
     {w ".on_shield", [](Tuning& t) -> float& { return t.of.on_shield; }, 0, 100}, \
@@ -77,6 +79,9 @@ constexpr OfShip kOfShips[] = {
     {"shield_back", &ShipNumbers::shield_back, 0, 10},
     {"laser", &ShipNumbers::laser, 0, 10000},
     {"gun", &ShipNumbers::gun, 0, 10000},
+    {"store", &ShipNumbers::store, 1, 100000},
+    {"store_back", &ShipNumbers::store_back, 0, 100000},
+    {"heat_room", &ShipNumbers::heat_room, 0.1f, 100},
     {"missiles", &ShipNumbers::missiles, 0, 100},
     {"flares", &ShipNumbers::flares, 0, 100},
 };
@@ -99,6 +104,19 @@ constexpr Other kOthers[] = {
     GUN("rail", rail),
     {"burst.charges", [](Tuning& t) -> float& { return t.burst.charges; }, 0, 20},
     {"burst.every", [](Tuning& t) -> float& { return t.burst.every; }, 0.5f, 1000},
+    {"size.points", [](Tuning& t) -> float& { return t.size.points; }, 1, 5},
+    {"size.slower", [](Tuning& t) -> float& { return t.size.slower; }, 0.2f, 5},
+    {"size.energy", [](Tuning& t) -> float& { return t.size.energy; }, 0.2f, 5},
+    {"size.heat", [](Tuning& t) -> float& { return t.size.heat; }, 0.2f, 5},
+    {"size.follows", [](Tuning& t) -> float& { return t.size.follows; }, 1, 10000},
+    {"fixed.points", [](Tuning& t) -> float& { return t.fixed.points; }, 0, 10},
+    {"fixed.draws", [](Tuning& t) -> float& { return t.fixed.draws; }, 0, 10},
+    {"fixed.helps", [](Tuning& t) -> float& { return t.fixed.helps; }, 0, 24},
+    {"dazzle.reach", [](Tuning& t) -> float& { return t.dazzle.reach; }, 0, 20000},
+    {"dazzle.lasts", [](Tuning& t) -> float& { return t.dazzle.lasts; }, 0, 60},
+    {"dazzle.wide", [](Tuning& t) -> float& { return t.dazzle.wide; }, 0, 24},
+    {"bow.takes", [](Tuning& t) -> float& { return t.bow.takes; }, 0, 1},
+    {"bow.wide", [](Tuning& t) -> float& { return t.bow.wide; }, 0, 180},
     {"mount.out", [](Tuning& t) -> float& { return t.mount.out; }, 0.05f, 20},
     {"mount.in", [](Tuning& t) -> float& { return t.mount.in; }, 0.05f, 20},
     MISSILE("missile", missile),
@@ -127,7 +145,7 @@ constexpr Other kOthers[] = {
     {"hand.helps_all", [](Tuning& t) -> float& { return t.hand.helps_all; }, 0, 30},
     {"hand.helps_none", [](Tuning& t) -> float& { return t.hand.helps_none; }, 0, 30},
 };
-constexpr const char* kKinds[kShipKinds] = {"fighter", "heavy", "light", "turret", "reactor", "dish", "shuttle", "courier", "hauler", "freighter", "tanker", "digger", "liner", "cutter", "ferry", "yacht", "frigate", "caracara", "mounted", "goshawk", "petrel"};      // by ShipKind
+constexpr const char* kKinds[kShipKinds] = {"fighter", "heavy", "light", "turret", "reactor", "dish", "shuttle", "courier", "hauler", "freighter", "tanker", "digger", "liner", "cutter", "ferry", "yacht", "frigate", "caracara", "mounted", "goshawk", "petrel", "sparrow", "lancer", "gnat", "bulwark"};      // by ShipKind
 
 // All names with the place where their number belongs.
 struct Entry {

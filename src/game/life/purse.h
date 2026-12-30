@@ -93,8 +93,11 @@ struct ArmForSale {
 };
 extern const ArmForSale kArmsForSale[3][kArmsOfEach];
 extern const char* const kArmSlots[3];
-uint8_t& arm_in(Arms& arms, size_t slot);
-inline uint8_t arm_in(const Arms& arms, size_t slot) { Arms a = arms; return arm_in(a, slot); }
+// Slots of a fighter: what shines (its first mount), what throws something (its second), and missiles. Which of kArmsForSale is in it, and putting another one in; its size, mount and groups stay.
+uint8_t arm_in(const Arms& arms, size_t slot);
+void arm_put(Arms& arms, size_t slot, uint8_t which);
+constexpr double kFixedCosts = 0.7;     // times: a mount that does not aim for itself is the simpler one
+double arm_price(const Arms& arms, size_t slot);        // of what is in it
 constexpr double kTakenBack = 0.7;      // the share of its price for the one that comes out
-double arm_costs(const Purse& purse, size_t slot, uint8_t which);          // for him, with what he gets for the old one; below 0: he is paid
+double arm_costs(const Purse& purse, size_t slot, uint8_t which, bool fixed = false);          // for him, with what he gets for the old one; below 0: he is paid
 float burst_more(const Purse& purse);       // how many times faster than out of the yard his ship is in a burst

@@ -59,7 +59,18 @@ std::string line_read(std::string_view line, Saved& s)
         return {};
     }
     if (what == "arms") {
-        for (size_t slot = 0; slot < 3; ++slot) if (number(word(line), 0, kArmsOfEach - 1, v) && v == std::floor(v)) arm_in(s.arms, slot) = static_cast<uint8_t>(v); else return wrong();
+        // From before guns had sizes: he gets back what he has paid for them, and begins with what every ship is built with.
+        for (size_t slot = 0; slot < 3; ++slot) if (number(word(line), 0, kArmsOfEach - 1, v) && v == std::floor(v)) s.paid_back += v > 0 ? kArmsForSale[slot][static_cast<size_t>(v)].price : 0; else return wrong();
+        return {};
+    }
+    if (what == "guns") {
+        for (size_t slot = 0; slot < 2; ++slot) {
+            double which = 0, fixed = 0, groups = 0;
+            if (!number(word(line), 0, kArmsOfEach - 1, which) || !number(word(line), 0, 1, fixed) || !number(word(line), 0, 63, groups) || which != std::floor(which) || groups != std::floor(groups)) return wrong();
+            arm_put(s.arms, slot, static_cast<uint8_t>(which)), s.arms.guns[slot].fixed = fixed > 0, s.arms.guns[slot].groups = static_cast<uint8_t>(groups);
+        }
+        if (!number(word(line), 0, kArmsOfEach - 1, v) || v != std::floor(v)) return wrong();
+        s.arms.missile = static_cast<uint8_t>(v);
         return {};
     }
     if (what == "petrel") {
@@ -149,7 +160,9 @@ Saved save_of(const Journey& j)
 std::string save_text(const Saved& s)
 {
     std::string out = "pilot 1\n# Written by the game. It is only a text; whoever changes it cheats nobody but himself.\n";
-    out += std::format("arms {} {} {}\n", s.arms.laser, s.arms.gun, s.arms.missile);
+    out += "guns";
+    for (size_t slot = 0; slot < 2; ++slot) out += std::format(" {} {} {}", arm_in(s.arms, slot), s.arms.guns[slot].fixed ? 1 : 0, s.arms.guns[slot].groups);
+    out += std::format(" {}\n", s.arms.missile);
     out += std::format("credits {:.2f}\nholds {}\nracks {}\ncoils {}\ntanks {}\njets {}\npower {} {} {}\nfuel {:.3f}\nstanding", s.credits, s.holds, s.racks, s.coils, s.tanks, s.jets, s.power[0], s.power[1], s.power[2], s.fuel);
     for (const double x : s.standing.of) out += std::format(" {:.2f}", x);
     out += std::format("\nat {} {}\n", s.place, s.berth);
@@ -196,7 +209,7 @@ std::string save_read(std::string_view text, Saved& out)
 void save_continues(const Saved& s, Journey& j)
 {
     j.purse = {};
-    j.purse.credits = s.credits, j.purse.holds = s.holds, j.purse.racks = s.racks, j.purse.coils = s.coils, j.purse.tanks = s.tanks, j.purse.jets = s.jets, j.purse.arms = s.arms, j.purse.hold = s.hold, j.purse.corvette = s.his, j.purse.flies = s.flies, j.purse.owes = s.owes, j.purse.fuel_other = s.fuel_other, j.purse.fuel = std::min(s.fuel, tank_room(j.purse));
+    j.purse.credits = std::min(s.credits + s.paid_back, kMostCredits), j.purse.holds = s.holds, j.purse.racks = s.racks, j.purse.coils = s.coils, j.purse.tanks = s.tanks, j.purse.jets = s.jets, j.purse.arms = s.arms, j.purse.hold = s.hold, j.purse.corvette = s.his, j.purse.flies = s.flies, j.purse.owes = s.owes, j.purse.fuel_other = s.fuel_other, j.purse.fuel = std::min(s.fuel, tank_room(j.purse));
     if (s.flies) fight_boards(j.fight, ShipKind::Petrel);
     if (Ship* me = world_find(j.fight.world, j.fight.player)) me->power = s.power;
     j.contact.standing = s.standing;

@@ -63,7 +63,7 @@ ShipInput gunner_aims(Pilot& p, const World& world, const RockGrid& rocks, const
     in.aim = glm::normalize(glm::vec3(own) + glm::vec3(p.wobble.x * misses, p.wobble.y * misses, 0));
     // has_shot: a burst is on.
     if (now >= p.until) p.has_shot = !p.has_shot, p.until = now + (p.has_shot ? kBurst : kBetweenBursts * chance_in(p.chance, 0.8, 1.3));
-    in.gun = (p.has_shot || orders.all) && angle < glm::radians(12.0);
+    in.second = (p.has_shot || orders.all) && angle < glm::radians(12.0);
     return in;
 }
 // book-end: gunner

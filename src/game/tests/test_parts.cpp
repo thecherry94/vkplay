@@ -50,7 +50,7 @@ struct Range {
         for (int i = 0; i < static_cast<int>(seconds / kStep) && world_find(world, you); ++i) {
             it().hull = std::max(it().hull, 0.9f), it().unhurt = 0;           // only its parts count here
             ShipInput in;
-            in.armed = true, in.gun = gun, in.laser = !gun, in.assist_off = true;
+            in.armed = true, in.second = gun, in.first = !gun, in.assist_off = true;
             in.aim = aim_at(*world_find(world, me), part_place(it(), parts_of(it().kind)[part]));
             world_step(world, {}, g_tuning, std::vector<Command>{{me, in}}, events);
         }
@@ -116,7 +116,7 @@ void failures()
         for (int i = 0; i < 360; ++i) {
             world_find(r.world, r.me)->mending = 0;
             ShipInput in;
-            in.armed = in.gun = in.missile = true, in.aim = aim_at(*world_find(r.world, r.me), r.it().place);
+            in.armed = in.second = in.missile = true, in.aim = aim_at(*world_find(r.world, r.me), r.it().place);
             world_step(r.world, {}, g_tuning, std::vector<Command>{{r.me, in}}, r.events);
         }
         CHECK((r.count(Event::What::GunShot) == 0) == (kind == PartKind::Gun) && (r.count(Event::What::MissileAway) == 0) == (kind == PartKind::Sensors), "%s: %d shots, %d missiles", kPartNames[static_cast<size_t>(kind)], r.count(Event::What::GunShot), r.count(Event::What::MissileAway));

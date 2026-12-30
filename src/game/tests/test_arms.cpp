@@ -53,40 +53,40 @@ constexpr ShipKind kLarge = ShipKind::Caracara;         // takes everything and 
 
 void lasers()
 {
-    const auto fires = [](uint8_t laser, double away, double seconds) {
-        Range r({.laser = laser}, away, kLarge);
-        r.input.laser = true;
+    const auto fires = [](Gun laser, double away, double seconds) {
+        Range r(arms_with(laser), away, kLarge);
+        r.input.first = true;
         r.run(seconds);
         return r;
     };
     // A pulse is a pulse: most of the time it is dark.
-    Range pulse = fires(Arms::Pulse, 900, 3), beam = fires(Arms::Beam, 900, 3);
+    Range pulse = fires(Gun::Pulse, 900, 3), beam = fires(Gun::Beam, 900, 3);
     const double lit = pulse.count(Event::What::Laser) / (3 / kStep);
     CHECK(beam.count(Event::What::Laser) == 360 && lit > 0.2 && lit < 0.4, "%s", "beam.count(Event::What::Laser) == 360 && lit > 0.2 && lit < 0.4");
     CHECK(pulse.lost(kLarge) > 0.62 * beam.lost(kLarge) && pulse.lost(kLarge) < 0.85 * beam.lost(kLarge), "%s", "pulse.lost(kLarge) > 0.62 * beam.lost(kLarge) && pulse.lost(kLarge) < 0.85 * beam.lost(kLarge)");
     CHECK(pulse.ship(pulse.me)->heat < 0.4f * beam.ship(beam.me)->heat, "%s", "pulse.ship(pulse.me)->heat < 0.4f * beam.ship(beam.me)->heat");
     // Over a long time it gives more, since the beam has to rest; and it reaches farther.
-    CHECK(fires(Arms::Pulse, 900, 20).lost(kLarge) > 1.1 * fires(Arms::Beam, 900, 20).lost(kLarge), "%s", "fires(Arms::Pulse, 900, 20).lost(kLarge) > 1.1 * fires(Arms::Beam, 900, 20).lost(kLarge)");
-    CHECK(fires(Arms::Pulse, 2100, 1).lost(kLarge) > 0 && fires(Arms::Beam, 2100, 1).lost(kLarge) == 0, "%s", "fires(Arms::Pulse, 2100, 1).lost(kLarge) > 0 && fires(Arms::Beam, 2100, 1).lost(kLarge) == 0");
+    CHECK(fires(Gun::Pulse, 900, 20).lost(kLarge) > 1.1 * fires(Gun::Beam, 900, 20).lost(kLarge), "%s", "fires(Gun::Pulse, 900, 20).lost(kLarge) > 1.1 * fires(Gun::Beam, 900, 20).lost(kLarge)");
+    CHECK(fires(Gun::Pulse, 2100, 1).lost(kLarge) > 0 && fires(Gun::Beam, 2100, 1).lost(kLarge) == 0, "%s", "fires(Gun::Pulse, 2100, 1).lost(kLarge) > 0 && fires(Gun::Beam, 2100, 1).lost(kLarge) == 0");
 
     // The lance: nothing for most of a second, then all at once, though the finger has let go.
-    Range lance({.laser = Arms::Lance}, 900, kLarge);
-    lance.input.laser = true;
+    Range lance(arms_with(Gun::Lance), 900, kLarge);
+    lance.input.first = true;
     lance.run(0.85);
     CHECK(lance.count(Event::What::Laser) == 0 && lance.lost(kLarge) == 0, "%s", "lance.count(Event::What::Laser) == 0 && lance.lost(kLarge) == 0");
     lance.run(0.07);
-    lance.input.laser = false;
+    lance.input.first = false;
     lance.run(0.4);
     CHECK(lance.count(Event::What::Laser) >= 13 && lance.count(Event::What::Laser) <= 16 && lance.lost(kLarge) > 60, "%s", "lance.count(Event::What::Laser) >= 13 && lance.count(Event::What::Laser) <= 16 && lance.lost(kLarge) > 60");
     // Who lets go too soon has to begin again.
-    Range soon({.laser = Arms::Lance}, 900, kLarge);
-    for (int k = 0; k < 6; ++k) soon.input.laser = true, soon.run(0.7), soon.input.laser = false, soon.run(0.05);
+    Range soon(arms_with(Gun::Lance), 900, kLarge);
+    for (int k = 0; k < 6; ++k) soon.input.first = true, soon.run(0.7), soon.input.first = false, soon.run(0.05);
     CHECK(soon.count(Event::What::Laser) == 0, "%s", "soon.count(Event::What::Laser) == 0");
     // It gets through a shield that is up, and nothing else does.
     CHECK(lance.ship(lance.foe)->shield > 0.9f && lance.ship(lance.foe)->hull < 1 && beam.ship(beam.foe)->hull == 1, "%s", "lance.ship(lance.foe)->shield > 0.9f && lance.ship(lance.foe)->hull < 1 && beam.ship(beam.foe)->hull == 1");
     // Three or four hits, and it is too hot.
-    Range hot({.laser = Arms::Lance}, 900, kLarge);
-    hot.input.laser = true;
+    Range hot(arms_with(Gun::Lance), 900, kLarge);
+    hot.input.first = true;
     hot.run(5.2);
     CHECK(hot.ship(hot.me)->overheated, "%s", "hot.ship(hot.me)->overheated");
 }
@@ -95,36 +95,36 @@ void guns()
 {
     Tuning lasting = g_tuning;                          // somebody as small as a fighter, but who stays until all have been counted
     lasting.ships[static_cast<size_t>(ShipKind::Light)].hull = 1e4f;
-    const auto hits = [&](uint8_t gun, double away) {
-        Range r({.gun = gun}, away);
+    const auto hits = [&](Gun gun, double away) {
+        Range r(arms_with(gun), away);
         r.tuning = &lasting;
         r.ship(r.foe)->shield = 0;
-        r.input.gun = true;
+        r.input.second = true;
         r.run(kStep);
-        r.input.gun = false;
+        r.input.second = false;
         r.run(3);
         return std::pair{r.count(Event::What::HitHull), (1 - static_cast<double>(r.ship(r.foe)->hull)) * 1e4};
     };
-    const auto [close, much] = hits(Arms::Scatter, 200);
-    const auto [middle, some] = hits(Arms::Scatter, 500);
-    const auto [distant, none] = hits(Arms::Scatter, 1100);
+    const auto [close, much] = hits(Gun::Scatter, 200);
+    const auto [middle, some] = hits(Gun::Scatter, 500);
+    const auto [distant, none] = hits(Gun::Scatter, 1100);
     std::printf("  a shot of the scatter gun: %d pieces hit at 200 m (%.0f points), %d at 500 m (%.0f), %d at 1100 m\n", close, much, middle, some, distant);
     CHECK(close >= 8 && middle >= 1 && middle <= 7 && distant == 0 && none == 0, "%s", "close >= 8 && middle >= 1 && middle <= 7 && distant == 0 && none == 0");
 
     // The rail gun: one bolt that is there at once, even with somebody who flies across.
-    Range rail({.gun = Arms::Rail}, 1500, ShipKind::Light, {160, 0, 0});
+    Range rail(arms_with(Gun::Rail), 1500, ShipKind::Light, {160, 0, 0});
     rail.ship(rail.foe)->shield = 0;
     rail.ship(rail.foe)->throttle = 1, rail.ship(rail.foe)->facing = glm::angleAxis(glm::radians(-90.0), glm::dvec3(0, 1, 0));      // that is where it flies
     Ship* me = rail.ship(rail.me);
-    rail.input.aim = aim_at(*me, lead_place(*me, *rail.ship(rail.foe), static_cast<double>(gun_of(g_tuning, *me).speed)));
-    rail.input.gun = true;
+    rail.input.aim = aim_at(*me, lead_place(*me, *rail.ship(rail.foe), static_cast<double>(shells_of(g_tuning, *me).speed)));
+    rail.input.second = true;
     rail.run(0.4, false);
     std::printf("  the rail gun: %d shots, %d hits, he flies with %.0f m/s along x\n", rail.count(Event::What::GunShot), rail.count(Event::What::HitHull), rail.ship(rail.foe) ? rail.ship(rail.foe)->speed.x : 0);
     CHECK(rail.count(Event::What::GunShot) == 1 && rail.count(Event::What::HitHull) == 1, "%s", "rail.count(Event::What::GunShot) == 1 && rail.count(Event::What::HitHull) + rail.count(Event::What::ShipGone) ");
     CHECK(rail.ship(rail.me)->heat > 0.10f, "%s", "rail.ship(rail.me)->heat > 0.10f");
     // Held down it overheats, and then it waits like a laser.
-    Range hot({.gun = Arms::Rail}, 900, kLarge);
-    hot.input.gun = true, hot.input.laser = true;
+    Range hot(arms_with(Gun::Rail), 900, kLarge);
+    hot.input.second = true, hot.input.first = true;
     hot.run(6);
     CHECK(hot.count(Event::What::GunShot) <= 3 && hot.ship(hot.me)->overheated, "%s", "hot.count(Event::What::GunShot) <= 3 && hot.ship(hot.me)->overheated");
 }
@@ -175,7 +175,7 @@ void prices()
             // There and back again costs something: nobody lives from it.
             Purse q;
             const double there = arm_costs(q, slot, which);
-            arm_in(q.arms, slot) = which;
+            arm_put(q.arms, slot, which);
             CHECK(which == 0 || (there > 0 && there + arm_costs(q, slot, 0) > 0), "%s", "which == 0 || (there > 0 && there + arm_costs(q, slot, 0) > 0)");
         }
 }

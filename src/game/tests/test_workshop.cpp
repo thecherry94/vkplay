@@ -92,25 +92,40 @@ void exchange()
     // Into the list: his own is chosen, and nothing moves. The next: in, a moment, out.
     v.hand({.enters = true}, 0.5);
     CHECK(v.j.workshop.inside && v.j.workshop.offer == 0 && v.j.workshop.out[1] == 1, "his own");
-    v.hand({.moves = 1}, 0.5);
-    CHECK(v.j.workshop.out[1] < 0.7f && v.j.workshop.shown.gun == Arms::Autocannon, "it goes in first");
+    v.hand({.moves = 1}, kFolds + 0.1);
+    CHECK(v.j.workshop.shown.guns[1].fixed == false && v.exchanged == 0, "the same gun in a fixed mount: it goes in");
+    v.hand({.offer = 0}, 2 * kFolds + 1);
+    v.hand({.offer = 2}, 0.5);
+    CHECK(v.j.workshop.out[1] < 0.7f && v.j.workshop.shown.guns[1].gun == Gun::Autocannon, "it goes in first");
     v.run(2 * kFolds + kExchanges);
-    CHECK(v.j.workshop.out[1] == 1 && v.j.workshop.shown.gun == Arms::Scatter && v.exchanged == 1, "and the other comes out");
-    CHECK(v.j.purse.arms.gun == Arms::Autocannon && v.j.purse.credits == 20000 && v.me().arms.gun == Arms::Autocannon, "it is not his yet");
+    CHECK(v.j.workshop.out[1] == 1 && v.j.workshop.shown.guns[1].gun == Gun::Scatter && v.exchanged == 1, "and the other comes out");
+    CHECK(v.j.purse.arms.guns[1].gun == Gun::Autocannon && v.j.purse.credits == 20000 && v.me().arms.guns[1].gun == Gun::Autocannon, "it is not his yet");
     // Quick fingers: all of them, back and forth, in the middle of it.
     for (int i = 0; i < 40; ++i) v.hand({.moves = i % 3 == 0 ? -1 : 1}, 0.13 * (i % 7));
     v.run(4);
     CHECK(!v.seen_exchange && v.worst_jump < 1.01 * kStep / kFolds, "never while it can be seen; %.4f in a step at most", v.worst_jump);
-    v.hand({.offer = 2}, 4);
-    CHECK(v.j.workshop.shown.gun == Arms::Rail && v.j.workshop.out[1] == 1, "the rail gun");
+    v.hand({.offer = 4}, 4);
+    CHECK(v.j.workshop.shown.guns[1].gun == Gun::Rail && v.j.workshop.out[1] == 1, "the rail gun");
     // Away without paying: his own comes back.
     v.hand({.backs = true}, 4);
-    CHECK(!v.j.workshop.inside && v.j.workshop.shown.gun == Arms::Autocannon && v.j.workshop.out[1] == 1 && v.j.purse.credits == 20000, "his own again");
+    CHECK(!v.j.workshop.inside && v.j.workshop.shown.guns[1].gun == Gun::Autocannon && v.j.workshop.out[1] == 1 && v.j.purse.credits == 20000, "his own again");
     // And now for money.
-    v.hand({.enters = true}), v.hand({.offer = 2}, 4), v.hand({.takes = true}, 1);
-    CHECK(v.j.purse.arms.gun == Arms::Rail && v.me().arms.gun == Arms::Rail && std::abs(v.j.purse.credits - (20000 - 8600 + 700)) < 1e-6, "%.0f credits left", v.j.purse.credits);
+    v.hand({.enters = true}), v.hand({.offer = 4}, 4), v.hand({.takes = true}, 1);
+    CHECK(v.j.purse.arms.guns[1].gun == Gun::Rail && v.me().arms.guns[1].gun == Gun::Rail && std::abs(v.j.purse.credits - (20000 - 8600 + 700)) < 1e-6, "%.0f credits left", v.j.purse.credits);
     v.hand({.takes = true});
     CHECK(std::abs(v.j.purse.credits - 12100) < 1e-6, "once");
+    // The same one in a fixed mount is cheaper, and he is paid back a part of the other.
+    v.hand({.offer = 5}, 4), v.hand({.takes = true}, 1);
+    CHECK(v.j.purse.arms.guns[1].fixed && v.j.purse.arms.guns[1].gun == Gun::Rail && std::abs(v.j.purse.credits - (12100 - 0.7 * 8600 + 0.7 * 8600)) < 1e-6, "%.0f credits left", v.j.purse.credits);
+    // What fires it: left, right, both, nothing, and round again, for each set by itself, and it is in his ship at once.
+    v.hand({.offer = 7});
+    const uint8_t before = v.j.purse.arms.guns[1].groups;
+    CHECK((before >> 2 & 3) == 2 && workshop_seen(v.j).offers[7].value == "right button", "%s", workshop_seen(v.j).offers[7].value.c_str());
+    for (const char* is : {"both buttons", "nothing", "left button", "right button"}) {
+        v.hand({.takes = true});
+        CHECK(workshop_seen(v.j).offers[7].value == is && v.me().arms == v.j.purse.arms && (v.j.purse.arms.guns[1].groups & ~(3 << 2)) == (before & ~(3 << 2)), "%s", is);
+    }
+    CHECK(v.j.purse.arms.guns[1].groups == before && std::abs(v.j.purse.credits - 12100) < 1e-6 && v.j.workshop.shown.guns[1].gun == Gun::Rail, "that costs nothing");
     CHECK(!v.seen_exchange && v.worst_jump < 1.01 * kStep / kFolds, "still never");
 }
 
@@ -129,14 +144,14 @@ void other_places()
     v.hand({.offer = 1}), v.hand({.takes = true});
     CHECK(v.j.purse.coils == 1 && !v.j.workshop.good, "the second is too dear");
     v.hand({.backs = true}), v.hand({.bay = static_cast<int>(Bay::Racks)}), v.hand({.enters = true}), v.hand({.takes = true});
-    CHECK(v.j.purse.racks == 1 && v.me().missiles == static_cast<uint32_t>(g_tuning.ships[0].missiles) + 2, "%u missiles", v.me().missiles);
+    CHECK(v.j.purse.racks == 1 && v.me().missiles == static_cast<uint32_t>(g_tuning.ships[static_cast<size_t>(ShipKind::Sparrow)].missiles) + 2, "%u missiles", v.me().missiles);
     // What is said on the screen fits what is so, for every place and every row.
     for (int bay = 0; bay < kBays; ++bay) {
         v.hand({.backs = v.j.workshop.inside}), v.hand({.bay = bay}), v.hand({.enters = true});
-        for (int row = 0; row < 3; ++row) {
+        for (int row = 0; row < 9; ++row) {
             v.hand({.offer = row});
             const WorkshopSeen seen = workshop_seen(v.j);
-            CHECK(seen.places.size() == kBays && seen.offers.size() == (is_hatch(bay) ? 3 : 2) && !seen.title.empty() && !seen.text.empty() && !seen.bars.empty(), "%s", kBayNames[bay]);
+            CHECK(seen.places.size() == kBays && seen.offers.size() == (bay < 2 ? 9 : is_hatch(bay) ? 3 : 2) && !seen.title.empty() && !seen.text.empty() && (!seen.bars.empty() || seen.kind == "TRIGGERS"), "%s", kBayNames[bay]);
             for (const WorkshopBar& b : seen.bars) CHECK(b.now >= 0 && b.now <= 1.0001f && b.then >= 0 && b.then <= 1.0001f && !b.value.empty(), "%s: %f %f", b.name.c_str(), static_cast<double>(b.now), static_cast<double>(b.then));
             const auto at = static_cast<size_t>(v.j.workshop.offer);
             CHECK(seen.button.empty() || (!seen.offers[at].his && !seen.offers[at].dear), "a button only where it does something");

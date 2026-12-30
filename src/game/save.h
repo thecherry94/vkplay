@@ -21,7 +21,8 @@ struct Journey;
 struct Saved {
     double credits = 0;
     int holds = 0, racks = 0, coils = 0, tanks = 0, jets = 0;
-    Arms arms;                          // of the fighter
+    Arms arms;                          // of the first ship
+    double paid_back = 0;               // credits for weapons from before guns had sizes; not written: once he is written down anew, he has them
     bool his = false, flies = false;    // the corvette: it is his, he is in it;
     double owes = 0, fuel_other = kCorvetteTank;      // what he still has to pay for it, and what is in the tank of the ship that he is not in
     Powers power = {kPowerEven, kPowerEven, kPowerEven};        // of his ship

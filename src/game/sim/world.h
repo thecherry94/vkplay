@@ -25,7 +25,8 @@ struct ShipInput {                      // what a hand on the controls says; nev
     glm::vec3 turn = {};                // -1..1: nose up, nose left, roll left
     glm::vec3 thrust = {};              // -1..1: right, up, ahead
     glm::vec3 aim = {0, 0, -1};         // where weapons point, seen from the ship; at most kAimCone from the nose
-    bool boost = false, burst = false, assist_off = false, laser = false, gun = false, missile = false, flare = false;
+    bool boost = false, burst = false, assist_off = false, first = false, second = false, missile = false, flare = false;     // first, second: the two buttons for guns; which of them fire, says GunFit::groups
+    uint8_t set = 0;                    // which of the three sets of groups he has in hand
     bool armed = false;                 // he wants his weapons out. They come out of the hull, lock, and only then do triggers do anything; flares always work
     uint8_t power = 0;                  // 1, 2, 3: one unit more for the engines, the weapons, the shield; 4: evenly. Once for each time it is pressed
     bool operator==(const ShipInput&) const = default;
@@ -36,10 +37,12 @@ constexpr float kAimCone = 24;          // degrees
 // Light: a little slower than a fighter, and weaker. Most enemies are of this kind.
 // The last three stand where they are: a turret, a reactor and a dish are ships that cannot fly, so that everything that finds, aims at and hits ships does so with them.
 // Behind them come those who only have their own business (life/life.h, in the order of Trade): somebody else says where they are in each step, and they can be hit, touched and lost.
-enum class ShipKind : uint8_t { Fighter, Heavy, Light, Turret, Reactor, Dish, Shuttle, Courier, Hauler, Freighter, Tanker, Digger, Liner, Cutter, Ferry, Yacht, Frigate, Caracara, Mounted, Goshawk, Petrel };
+enum class ShipKind : uint8_t { Fighter, Heavy, Light, Turret, Reactor, Dish, Shuttle, Courier, Hauler, Freighter, Tanker, Digger, Liner, Cutter, Ferry, Yacht, Frigate, Caracara, Mounted, Goshawk, Petrel, Sparrow, Lancer, Gnat, Bulwark };
+// Sparrow: the ship that everybody begins with, a worn fighter with poorer guns. The last three are raiders: one flies straight through, one is tiny and comes with others, one has a thick bow (pilots/pilot.h).
 // Large ships that fight: corvettes, one day more. What shoots on them are turrets, ships of their own that ride on them (Ship::rides): each aims for itself, can be chosen, hit and lost.
 constexpr bool capital(ShipKind kind) { return kind == ShipKind::Caracara || kind == ShipKind::Goshawk || kind == ShipKind::Petrel; }
-constexpr bool flies(ShipKind kind) { return kind < ShipKind::Turret || capital(kind); }
+constexpr bool flies(ShipKind kind) { return kind < ShipKind::Turret || capital(kind) || kind >= ShipKind::Sparrow; }
+constexpr bool is_fighter(ShipKind kind) { return kind == ShipKind::Fighter || kind == ShipKind::Sparrow; }      // the same hull, hatches and seat
 // Whose weapons lie in the hull until somebody wants them (Ship::armed). A captain has his out always; the player's own corvette, the Petrel, is like a fighter in that.
 constexpr bool puts_away(ShipKind kind) { return flies(kind) && (!capital(kind) || kind == ShipKind::Petrel); }
 constexpr bool on_rails(ShipKind kind) { return kind >= ShipKind::Shuttle && kind <= ShipKind::Frigate; }
@@ -55,13 +58,44 @@ constexpr std::array<float, kMostShipParts> whole_parts()
     return all;
 }
 
-// Which weapon is in each of its three hatches; 0 is what a ship is built with. What they do: laser_of, gun_of, missile_of in weapons.h.
+// ---- Guns ----
+// What a gun is, whoever carries it: the first three shine, the others throw something. What they do stands in tuning.txt (gun_numbers in weapons.h).
+enum class Gun : uint8_t { Beam, Pulse, Lance, Autocannon, Scatter, Rail, None };
+constexpr bool shines(Gun gun) { return gun <= Gun::Lance; }
+constexpr size_t kMostGuns = 6;
+constexpr int kGunSets = 3;
+constexpr uint8_t group_bit(int set, int button) { return static_cast<uint8_t>(1 << (2 * set + button)); }
+constexpr uint8_t kOnFirst = 0b010101, kOnSecond = 0b101010;           // on that button in every set
+struct GunFit {
+    Gun gun = Gun::None;
+    uint8_t size = 0;                   // 0 to 3: S, M, L, H
+    bool fixed = false;                 // it shoots where the nose looks, and harder; else it follows the pointer
+    uint8_t groups = 0;                 // the buttons that fire it, by group_bit
+    bool operator==(const GunFit&) const = default;
+};
+// What a ship carries. The first mount of a fighter are the two bays on its engines, for what shines; the second is the hatch in its belly, for the others.
 struct Arms {
-    enum : uint8_t { Beam, Pulse, Lance };
-    enum : uint8_t { Autocannon, Scatter, Rail };
     enum : uint8_t { Seekers, Swarm, Torpedo };
-    uint8_t laser = 0, gun = 0, missile = 0;
+    std::array<GunFit, kMostGuns> guns = {GunFit{Gun::Beam, 0, false, kOnFirst}, GunFit{Gun::Autocannon, 0, false, kOnSecond}};
+    uint8_t missile = Seekers;
     bool operator==(const Arms&) const = default;
+};
+// As every ship is built, but with this gun in the mount for its kind.
+constexpr Arms arms_with(Gun gun, Arms arms = {})
+{
+    arms.guns[shines(gun) ? 0 : 1].gun = gun;
+    return arms;
+}
+// The first gun of a kind that this ship has; None: it has none.
+constexpr Gun first_gun(const Arms& arms, bool shining)
+{
+    for (const GunFit& g : arms.guns) if (g.gun != Gun::None && shines(g.gun) == shining) return g.gun;
+    return Gun::None;
+}
+struct GunNow {                         // of one mount
+    float wait = 0, charge = 0, on = 0; // seconds: until the next shot, how long it has been charged, how long it still shines
+    glm::vec3 aim = {0, 0, -1};         // where it points, in the ship's own frame: large ones follow slowly
+    bool operator==(const GunNow&) const = default;
 };
 constexpr uint8_t kArmsOfEach = 3;
 
@@ -79,7 +113,11 @@ struct Ship {
     float throttle = 0;                 // 0..1: the speed ahead that the assist keeps
     float shield = 1, hull = 1, heat = 0; // shares
     float armed = 0;                    // 0: its weapons are in the hull; 1: out and locked. What cannot fly has nothing to put away: 1
-    bool overheated = false;            // the laser rests until half of the heat is gone
+    bool overheated = false;            // whatever makes heat rests until half of it is gone
+    float store = 1;                    // the energy for its guns, a share of all it can hold
+    bool dry = false;                   // it was empty: what shines without a pause waits until there is some again
+    float dazzled = 0;                  // seconds: a flare has thrown its guns off that follow the pointer
+    float made = 1;                     // how good it is for one of its kind: times the points of its shield, hull and guns
     bool boosts = false;                // for the picture and the sound
     float burst = 0, kick = 0;          // seconds since a burst began (burst.h), 0: there is none; m/s at which it throws the ship ahead now
     float charges = 3, burst_more = 1;  // bursts that are stored; and how many times faster than others of its kind it gets
@@ -91,8 +129,8 @@ struct Ship {
     uint32_t lock_on = 0;               // whom its missiles look at, and for how many seconds already
     float lock = 0;
     Arms arms;
-    float laser_charge = 0, laser_on = 0, laser_wait = 0;     // seconds: how long it has been charged, how long it still shines, until the next time (LaserNumbers::lasts)
-    float gun_wait = 0, missile_wait = 0, flare_wait = 0;     // seconds until the next one
+    std::array<GunNow, kMostGuns> guns; // by Arms::guns
+    float missile_wait = 0, flare_wait = 0;     // seconds until the next one
     uint32_t missiles = 0, flares = 0;  // how many are left
     float unhurt = 0;                   // seconds since something has hit it
     uint32_t hurt_by = 0;               // who that was
@@ -110,7 +148,8 @@ struct Shot {
     glm::dvec3 place = {}, speed = {};
     float points = 0;                   // what it costs whoever it hits
     float left = 0;                     // seconds
-    uint8_t kind = 0;                   // Arms::gun of whoever fired it
+    Gun kind = Gun::Autocannon;         // out of which it came
+    uint8_t size = 0;                   // of that gun
     bool operator==(const Shot&) const = default;
 };
 struct Missile {
@@ -155,6 +194,7 @@ struct Event {
     glm::dvec3 from = {}, at = {};      // HitShield, HitHull and ShieldDown by a weapon: `from` is the same place as `at`, in the ship's own frame as it stands
     glm::vec3 normal = {};
     float strength = 0;                 // hits: the share of shield or hull that is gone. Explosion: metres across
+    uint8_t mount = 0;                  // Laser, GunShot: which of its guns; strength: the Gun
     bool operator==(const Event&) const = default;
 };
 

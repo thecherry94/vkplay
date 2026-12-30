@@ -2,6 +2,7 @@
 
 #include "base/platform.h"
 #include "game/sim/tuning.h"
+#include "game/sim/world.h"
 
 #include <algorithm>
 #include <cmath>
@@ -54,7 +55,7 @@ std::string hull_load(const std::filesystem::path& file, HullShape& out)
 std::string hulls_load(const std::filesystem::path& folder, Hulls& out)
 {
     Hulls all;
-    constexpr const char* kFiles[] = {"fighter.hull", "heavy.hull", "light.hull", "turret.hull", "reactor.hull", "dish.hull", "shuttle.hull", "courier.hull", "hauler.hull", "freighter.hull", "tanker.hull", "digger.hull", "liner.hull", "cutter.hull", "ferry.hull", "yacht.hull", "frigate.hull", "caracara.hull", "mounted.hull", "goshawk.hull", "goshawk.hull"};      // by ShipKind; the last is the same hull in other paint
+    constexpr const char* kFiles[] = {"fighter.hull", "heavy.hull", "light.hull", "turret.hull", "reactor.hull", "dish.hull", "shuttle.hull", "courier.hull", "hauler.hull", "freighter.hull", "tanker.hull", "digger.hull", "liner.hull", "cutter.hull", "ferry.hull", "yacht.hull", "frigate.hull", "caracara.hull", "mounted.hull", "goshawk.hull", "goshawk.hull", "fighter.hull", "light.hull", "gnat.hull", "heavy.hull"};      // by ShipKind; the last is the same hull in other paint
     for (size_t i = 0; i < all.of.size(); ++i) {
         auto shape = std::make_shared<HullShape>();
         if (const std::string wrong = hull_load(folder / kFiles[i], *shape); !wrong.empty()) return std::string(kFiles[i]) + ": " + wrong;
@@ -66,6 +67,36 @@ std::string hulls_load(const std::filesystem::path& folder, Hulls& out)
     if (const std::string wrong = parts_read({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, all.parts); !wrong.empty()) return "parts.txt, " + wrong;
     if (!read_file(folder / "mounts.txt", bytes)) return "mounts.txt: it cannot be read";
     if (const std::string wrong = mounts_read({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, all.mounts); !wrong.empty()) return "mounts.txt, " + wrong;
+    if (!read_file(folder / "guns.txt", bytes)) return "guns.txt: it cannot be read";
+    if (const std::string wrong = guns_read({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, all.guns); !wrong.empty()) return "guns.txt, " + wrong;
+    out = std::move(all);
+    return {};
+}
+
+std::string guns_read(std::string_view text, std::array<std::vector<GunMount>, kPartShips>& out)
+{
+    std::array<std::vector<GunMount>, kPartShips> all;
+    std::istringstream lines{std::string(text)};
+    std::string line;
+    for (int number = 1; std::getline(lines, line); ++number) {
+        std::istringstream words(line.substr(0, line.find('#')));
+        words.imbue(std::locale::classic());
+        std::string ship, size, what, more;
+        if (!(words >> ship)) continue;
+        const auto wrong = [&](const char* why) { return std::format("line {}: {}", number, why); };
+        GunMount m;
+        if (!(words >> m.place.x >> m.place.y >> m.place.z >> size >> what) || words >> more) return wrong("a ship, three numbers, a size and what fits");
+        size_t whose = 0;
+        while (whose < kPartShips && ship != ship_word(whose)) ++whose;
+        if (whose == kPartShips) return wrong("no ship has that name");
+        const size_t which = std::string_view("SMLH").find(size);
+        if (size.size() != 1 || which == std::string_view::npos) return wrong("a size is S, M, L or H");
+        if (what != "light" && what != "shells" && what != "any") return wrong("light, shells or any");
+        if (!(glm::length(m.place) < 5000)) return wrong("no gun sits there");
+        m.size = static_cast<uint8_t>(which), m.light = what != "shells", m.shells = what != "light";
+        if (all[whose].size() == kMostGuns) return wrong("more guns than a ship may have");
+        all[whose].push_back(m);
+    }
     out = std::move(all);
     return {};
 }

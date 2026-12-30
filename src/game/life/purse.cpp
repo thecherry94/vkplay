@@ -23,7 +23,13 @@ bool stands_still(const Post& p) { return p.keeps_away > 0; }
 
 }   // namespace
 
-Arms arms_of(const Purse& p) { return p.flies ? Arms{.laser = Arms::Beam, .gun = Arms::Rail, .missile = Arms::Swarm} : p.arms; }
+Arms arms_of(const Purse& p)
+{
+    if (!p.flies) return p.arms;
+    Arms hers{.missile = Arms::Swarm};
+    hers.guns[1].gun = Gun::Rail;
+    return hers;
+}
 double owes_paid(Purse& p, double credits)
 {
     const double pays = std::clamp(credits, 0.0, std::max(0.0, std::min(p.credits, p.owes)));
@@ -53,8 +59,19 @@ const ArmForSale kArmsForSale[3][kArmsOfEach] = {
      {"Swarm", "One lock, four small ones that come from four sides. Hard to outturn, and few of them fall for a flare. Four salvos on board.", "Against the quick ones.", 4200},
      {"Torpedoes", "Two of them, slow and heavy. Any fighter flies away from one. A corvette cannot, and it takes a quarter of all that holds it together.", "Bring it close to something large.", 9200}},
 };
-uint8_t& arm_in(Arms& a, size_t slot) { return slot == 0 ? a.laser : slot == 1 ? a.gun : a.missile; }
-double arm_costs(const Purse& p, size_t slot, uint8_t which) { return kArmsForSale[slot][which].price - kTakenBack * kArmsForSale[slot][arm_in(p.arms, slot)].price; }
+uint8_t arm_in(const Arms& a, size_t slot)
+{
+    if (slot > 1) return a.missile;
+    const auto gun = static_cast<uint8_t>(a.guns[slot].gun);
+    return static_cast<uint8_t>(slot == 0 ? std::min<uint8_t>(gun, 2) : std::clamp<uint8_t>(gun, 3, 5) - 3);
+}
+void arm_put(Arms& a, size_t slot, uint8_t which)
+{
+    if (slot > 1) a.missile = which;
+    else a.guns[slot].gun = static_cast<Gun>(which + (slot == 0 ? 0 : 3));
+}
+double arm_price(const Arms& a, size_t slot) { return kArmsForSale[slot][arm_in(a, slot)].price * (slot < 2 && a.guns[slot].fixed ? kFixedCosts : 1); }
+double arm_costs(const Purse& p, size_t slot, uint8_t which, bool fixed) { return kArmsForSale[slot][which].price * (fixed && slot < 2 ? kFixedCosts : 1) - kTakenBack * arm_price(p.arms, slot); }
 
 double hold_room(const Purse& p) { return p.flies ? kCorvetteHold : 12 + 8 * p.holds; }
 double hold_used(const Purse& p)

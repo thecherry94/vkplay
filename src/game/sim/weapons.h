@@ -18,9 +18,14 @@ void mounts_step(Ship& ship, bool out, const Tuning& tuning, std::vector<Event>&
 void lost_step(World& world, const Tuning& tuning, std::vector<Event>& events);
 
 // What the weapons in its hatches can do. A weapon differs from another by how one flies with it, not by being more of the same.
-const LaserNumbers& laser_of(const Tuning& tuning, const Ship& ship);
-const GunNumbers& gun_of(const Tuning& tuning, const Ship& ship);
-const GunNumbers& gun_of(const Tuning& tuning, uint8_t kind);
+const LaserNumbers& laser_numbers(const Tuning& tuning, Gun gun);
+const GunNumbers& shell_numbers(const Tuning& tuning, Gun gun);
+// Those of the first gun of its kind that a ship has; of the ordinary one, if it has none.
+const GunNumbers& shells_of(const Tuning& tuning, const Ship& ship);
+const LaserNumbers& light_of(const Tuning& tuning, const Ship& ship);
+// How much more one of this size and mount gives than a small one that follows the pointer.
+float gun_strength(const Tuning& tuning, const GunFit& fit);
+constexpr float kStoreAgain = 0.15f;    // of the store: from there on a beam that has emptied it shines again
 const MissileNumbers& missile_of(const Tuning& tuning, const Ship& ship);
 // Salvos of missiles that it leaves a station with; racks: that the yard has built in.
 uint32_t missiles_full(const Tuning& tuning, const Ship& ship, int racks);

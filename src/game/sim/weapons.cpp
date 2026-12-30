@@ -89,9 +89,10 @@ void hurt(const Met& met, uint32_t by, float points, const Costs& on, const glm:
     const glm::vec3 normal = met.normal;
     const ShipNumbers& n = numbers_of(tuning, ship);
     ship.unhurt = 0, ship.hurt_by = by;
+    if (ship.kind == ShipKind::Bulwark && met.way.z > std::cos(glm::radians(static_cast<double>(tuning.bow.wide)))) points *= tuning.bow.takes;      // it came from ahead
     if (ship.shield > 0) {
         const float passes = points * on.through;
-        const float takes = (points - passes) * on.shield / (n.shield * power_does(ship, power::kTough));
+        const float takes = (points - passes) * on.shield / (n.shield * ship.made * power_does(ship, power::kTough));
         const float lost = std::min(takes, ship.shield);
         ship.shield -= lost;
         tell(events, Event::What::HitShield, ship.id, by, own, at, normal, lost);
@@ -103,7 +104,7 @@ void hurt(const Met& met, uint32_t by, float points, const Costs& on, const glm:
         }
         if (points <= 0) return;
     }
-    const float lost = std::min(points * on.hull / n.hull, ship.hull);
+    const float lost = std::min(points * on.hull / (n.hull * ship.made), ship.hull);
     ship.hull -= lost;
     tell(events, Event::What::HitHull, ship.id, by, own, at, normal, lost);
     parts_hit(ship, tuning.hulls.parts[static_cast<size_t>(ship.kind)], by, points * on.parts, on.near > 0 ? own : met.line, met.way, static_cast<double>(on.near), events);
@@ -115,7 +116,7 @@ void hurt(const Met& met, uint32_t by, float points, const Costs& on, const glm:
 void shots_go_on(World& world, std::span<const Before> before, const RockGrid& rocks, const Tuning& tuning, std::vector<Event>& events)
 {
     for (Shot& shot : world.shots) {
-        const GunNumbers& gun = gun_of(tuning, shot.kind);
+        const GunNumbers& gun = shell_numbers(tuning, shot.kind);
         const glm::dvec3 way = shot.speed * kStep;
         const double length = glm::length(way);
         const Met met = first_met(world, before, tuning, shot.side, shot.place, way, gun.width);
@@ -214,44 +215,157 @@ void rest_goes_on(World& world, const RockGrid& rocks)
         if (m.target && !world_find(world, m.target) && std::none_of(world.flares.begin(), world.flares.end(), [&](const Flare& f) { return f.id == m.target; })) m.target = 0;
 }
 
-// ---- Triggers ---------------------------------------------------------------------------------------
+// ---- Guns ----------------------------------------------------------------------------------------
 
-void laser_fires(World& world, Ship& ship, bool pressed, const RockGrid& rocks, const Tuning& tuning, std::vector<Event>& events)
+float by_size(float each, uint8_t size) { return std::pow(each, static_cast<float>(size)); }
+
+// book-begin: gun-aims
+// Where each gun points. One that is fixed looks where the nose does, but for a degree or so in which it still follows the hand. The others follow the pointer, large ones slowly, and a flare throws them off.
+void guns_aim(Ship& ship, uint64_t step, const Tuning& tuning)
 {
-    const LaserNumbers& n = laser_of(tuning, ship);
-    if (ship.heat <= 0.5f) ship.overheated = false;
-    ship.laser_wait = std::max(0.0f, ship.laser_wait - kDt);
-    // One that shines for a moment ends by itself, whatever the finger does.
-    const bool shines = ship.laser_on > 0;
-    if ((!pressed || ship.overheated) && !shines) {
-        ship.heat = std::max(0.0f, ship.heat - kDt * power_does(ship, power::kCools) / n.cold_after);
-        ship.laser_charge = 0;
-        return;
+    ship.dazzled = std::max(0.0f, ship.dazzled - kDt);
+    glm::vec3 wanted = ship.aim;
+    if (ship.dazzled > 0) {
+        const float t = static_cast<float>(static_cast<double>(step % 1200000) * kStep), of = static_cast<float>(ship.id % 17);
+        const glm::vec2 off = std::tan(glm::radians(tuning.dazzle.wide)) * glm::vec2(std::sin(2.3f * t + of), std::cos(1.7f * t + 2 * of));
+        const glm::vec3 side = glm::normalize(glm::cross(wanted, glm::vec3(0, 1, 0))), up = glm::cross(side, wanted);
+        wanted = glm::normalize(wanted + off.x * side + off.y * up);
     }
-    ship.heat = std::min(1.0f, ship.heat + kDt * (2 - works(ship, parts_of(tuning, ship), PartKind::Generator)) / (n.hot_after * power_does(ship, power::kCools)));
-    if (ship.heat >= 1) ship.overheated = true;
+    for (size_t i = 0; i < kMostGuns; ++i) {
+        const GunFit& fit = ship.arms.guns[i];
+        if (fit.gun == Gun::None) continue;
+        glm::vec3& aim = ship.guns[i].aim;
+        const glm::vec3 nose = {0, 0, -1};
+        const auto towards = [](const glm::vec3& from, const glm::vec3& to, float most) {
+            const float angle = static_cast<float>(radians_between(from, to));
+            return angle <= most ? to : glm::normalize(glm::angleAxis(most, glm::normalize(glm::cross(from, to))) * from);
+        };
+        if (fit.fixed) aim = towards(nose, ship.aim, glm::radians(tuning.fixed.helps));
+        else if (fit.size == 0) aim = wanted;
+        else aim = towards(aim, wanted, glm::radians(tuning.size.follows) * by_size(0.5f, static_cast<uint8_t>(fit.size - 1)) * kDt);
+    }
+}
+// book-end: gun-aims
+
+struct Muzzle { glm::dvec3 at, way; };
+// A gun in the middle of its ship shoots along its aim. One that sits elsewhere shoots at the place where that aim has come as far as whoever the ship aims at, so that all of them meet there.
+Muzzle muzzle_of(const World& world, const Ship& ship, size_t i, float ahead, const Tuning& tuning)
+{
+    const glm::dvec3 way = glm::normalize(ship.facing * glm::dvec3(ship.guns[i].aim));
+    const std::vector<GunMount>& mounts = tuning.hulls.guns[static_cast<size_t>(ship.kind)];
+    const glm::dvec3 sits = i < mounts.size() ? glm::dvec3(mounts[i].place) : glm::dvec3(0);
+    if (sits == glm::dvec3(0)) return {ship.place + way * static_cast<double>(ahead), way};
+    const Ship* target = world_find(world, aimed_at(world, ship));
+    const glm::dvec3 from = ship.place + ship.facing * sits, meet = ship.place + way * (target ? std::max(glm::distance(target->place, ship.place), 150.0) : 1000.0);
+    return {from, glm::normalize(meet - from)};
+}
+
+// book-begin: store
+// What a gun of this fit asks for: energy of the store, a share of it, or heat, a share of all that the ship stands.
+float draws(const Tuning& tuning, const GunFit& fit) { return fit.fixed ? tuning.fixed.draws : 1; }
+float energy_for(const Tuning& tuning, const Ship& ship, const GunFit& fit, float energy) { return energy * by_size(tuning.size.energy, fit.size) * draws(tuning, fit) / numbers_of(tuning, ship).store; }
+float heat_for(const Tuning& tuning, const Ship& ship, const GunFit& fit, float heat) { return heat * by_size(tuning.size.heat, fit.size) * draws(tuning, fit) / (numbers_of(tuning, ship).heat_room * power_does(ship, power::kCools)); }
+void heats(Ship& ship, float heat)
+{
+    if (heat > 0 && (ship.heat = std::min(1.0f, ship.heat + heat)) >= 1) ship.overheated = true;
+}
+// book-end: store
+
+// One mount that shines. Returns whether it is at work, and so whether the ship gets no cooler.
+bool shines_on(World& world, Ship& ship, size_t i, bool pressed, const RockGrid& rocks, const Tuning& tuning, std::vector<Event>& events)
+{
+    const GunFit& fit = ship.arms.guns[i];
+    const LaserNumbers& n = laser_numbers(tuning, fit.gun);
+    GunNow& now = ship.guns[i];
+    now.wait = std::max(0.0f, now.wait - kDt);
+    // One that shines for a moment ends by itself, whatever the finger does.
+    const bool on = now.on > 0;
+    if ((!pressed || ship.overheated) && !on) return now.charge = 0, false;
     // book-begin: laser-in-hits
     if (n.lasts > 0) {
-        if (!shines) {
-            if (ship.laser_wait > 0) return;
-            if ((ship.laser_charge += kDt) < n.charge) return;
-            ship.laser_charge = 0, ship.laser_on = n.lasts, ship.laser_wait = n.every;
-        }
-        ship.laser_on -= kDt;
+        if (!on) {
+            const float asks = energy_for(tuning, ship, fit, n.energy);
+            if (ship.store < asks) return now.charge = 0, false;
+            heats(ship, heat_for(tuning, ship, fit, kDt * (2 - works(ship, parts_of(tuning, ship), PartKind::Generator)) / n.hot_after));
+            if (now.wait > 0) return true;
+            if ((now.charge += kDt) < n.charge) return true;
+            now.charge = 0, now.on = n.lasts, now.wait = n.every * by_size(tuning.size.slower, fit.size), ship.store -= asks;
+        } else heats(ship, heat_for(tuning, ship, fit, kDt * (2 - works(ship, parts_of(tuning, ship), PartKind::Generator)) / n.hot_after));
+        now.on -= kDt;
+    } else {
+        if (ship.dry) return false;
+        heats(ship, heat_for(tuning, ship, fit, kDt * (2 - works(ship, parts_of(tuning, ship), PartKind::Generator)) / n.hot_after));
+        if ((ship.store -= energy_for(tuning, ship, fit, n.energy) * kDt) <= 0) ship.store = 0, ship.dry = true;
     }
     // book-end: laser-in-hits
 
-    const glm::dvec3 aim = aim_of(ship);
-    const Met met = first_met(world, {}, tuning, ship.side, ship.place, aim * static_cast<double>(n.range), n.width);
+    const Muzzle from = muzzle_of(world, ship, i, 0, tuning);
+    const Met met = first_met(world, {}, tuning, ship.side, from.at, from.way * static_cast<double>(n.range), n.width);
     uint32_t rock = 0;
-    const float free = ray_to_rock(rocks, ship.place, aim, n.range, 0, &rock);
+    const float free = ray_to_rock(rocks, from.at, from.way, n.range, 0, &rock);
     const double to_ship = met.ship ? met.after * n.range : 1e300;
     const bool hits = to_ship <= static_cast<double>(free);
-    const glm::dvec3 at = hits ? met.at : ship.place + aim * static_cast<double>(free);
-    tell(events, Event::What::Laser, ship.id, hits ? met.ship->id : 0, ship.place, at, {}, ship.arms.laser);
-    if (hits) hurt(met, ship.id, numbers_of(tuning, ship).laser * works(ship, parts_of(tuning, ship), PartKind::Laser) * power_does(ship, power::kHurts) * kDt * n.strength, {n.on_shield, n.on_hull, n.on_parts, 0, n.through}, at, tuning, events);
+    const glm::dvec3 at = hits ? met.at : from.at + from.way * static_cast<double>(free);
+    events.push_back({Event::What::Laser, ship.id, hits ? met.ship->id : 0, from.at, at, {}, static_cast<float>(fit.gun), static_cast<uint8_t>(i)});
+    // In hits a larger one gives all that it would have given meanwhile.
+    const float slower = n.lasts > 0 ? by_size(tuning.size.slower, fit.size) : 1;
+    const float points = numbers_of(tuning, ship).laser * ship.made * works(ship, parts_of(tuning, ship), PartKind::Laser) * power_does(ship, power::kHurts) * gun_strength(tuning, fit) * slower * kDt * n.strength;
+    if (hits) hurt(met, ship.id, points, {n.on_shield, n.on_hull, n.on_parts, 0, n.through}, at, tuning, events);
     else if (free < n.range) tell(events, Event::What::HitRock, ship.id, 0, at, at, normal_of(rocks, rock, at), 0);
+    return true;
 }
+
+// One that throws something.
+void shoots(World& world, Ship& ship, size_t i, const Tuning& tuning, std::vector<Event>& events)
+{
+    const GunFit& fit = ship.arms.guns[i];
+    const GunNumbers& n = shell_numbers(tuning, fit.gun);
+    const float whole = works(ship, parts_of(tuning, ship), PartKind::Gun), asks = energy_for(tuning, ship, fit, n.energy);
+    if (ship.guns[i].wait > 0 || !(whole > 0) || (n.heat > 0 && ship.overheated) || ship.store < asks) return;
+    const float slower = by_size(tuning.size.slower, fit.size);
+    ship.store -= asks;
+    ship.guns[i].wait = n.every * slower / std::max(whole, 0.3f);           // a damaged one stutters
+    heats(ship, heat_for(tuning, ship, fit, n.heat));
+    const Muzzle from = muzzle_of(world, ship, i, 0.5f * numbers_of(tuning, ship).length, tuning);
+    const float points = numbers_of(tuning, ship).gun * ship.made * power_does(ship, power::kHurts) * gun_strength(tuning, fit) * slower * n.strength;
+    const glm::dvec3 side = glm::normalize(glm::cross(from.way, std::abs(from.way.y) < 0.9 ? glm::dvec3(0, 1, 0) : glm::dvec3(1, 0, 0))), over = glm::cross(side, from.way);
+    for (int piece = 0; piece < static_cast<int>(n.pieces); ++piece) {
+        glm::dvec3 way = from.way;
+        if (n.spread > 0) {
+            const double turn = 6.283185307179586 * chance_share(world.chance), off = std::tan(glm::radians(static_cast<double>(n.spread))) * std::sqrt(chance_share(world.chance));
+            way = glm::normalize(way + off * (std::cos(turn) * side + std::sin(turn) * over));
+        }
+        world.shots.push_back({ship.id, ship.side, from.at, ship.speed + way * static_cast<double>(n.speed), points, n.left, fit.gun, fit.size});
+    }
+    events.push_back({Event::What::GunShot, ship.id, 0, from.at, from.at, from.way, static_cast<float>(fit.gun), static_cast<uint8_t>(i)});
+}
+
+// book-begin: guns
+void guns_fire(World& world, Ship& ship, const ShipInput& input, const RockGrid& rocks, const Tuning& tuning, std::vector<Event>& events)
+{
+    if (ship.heat <= 0.5f) ship.overheated = false;
+    if (ship.dry && ship.store >= kStoreAgain) ship.dry = false;
+    const uint8_t pressed = static_cast<uint8_t>((input.first ? group_bit(input.set, 0) : 0) | (input.second ? group_bit(input.set, 1) : 0));
+    const bool locked = ship.armed >= 1, lasers = works(ship, parts_of(tuning, ship), PartKind::Laser) > 0;
+    bool busy = false;
+    float cold_after = 0;
+    for (size_t i = 0; i < kMostGuns; ++i) {                    // first those that shine, so that whatever shoots finds their heat there
+        const GunFit& fit = ship.arms.guns[i];
+        if (fit.gun == Gun::None || !shines(fit.gun)) continue;
+        cold_after = std::max(cold_after, laser_numbers(tuning, fit.gun).cold_after);
+        busy |= shines_on(world, ship, i, (fit.groups & pressed) && locked && lasers, rocks, tuning, events);
+    }
+    if (!busy) ship.heat = std::max(0.0f, ship.heat - kDt * power_does(ship, power::kCools) / (cold_after > 0 ? cold_after : tuning.laser.cold_after));
+    for (size_t i = 0; i < kMostGuns; ++i) {
+        const GunFit& fit = ship.arms.guns[i];
+        if (fit.gun == Gun::None || shines(fit.gun)) continue;
+        ship.guns[i].wait = std::max(0.0f, ship.guns[i].wait - kDt);
+        if ((fit.groups & pressed) && locked) shoots(world, ship, i, tuning, events);
+    }
+    const ShipNumbers& n = numbers_of(tuning, ship);
+    ship.store = std::min(1.0f, ship.store + kDt * n.store_back / n.store * power_does(ship, power::kFills));
+}
+// book-end: guns
 
 void missile_looks(const World& world, Ship& ship, const RockGrid& rocks, const Tuning& tuning)
 {
@@ -276,26 +390,10 @@ void triggers(World& world, const std::span<const ShipInput> inputs, const RockG
         const ShipNumbers& n = numbers_of(tuning, ship);
         ship.aim = input.aim;
         const glm::dvec3 aim = aim_of(ship), muzzle = ship.place + aim * (0.5 * static_cast<double>(n.length));
-        for (float* wait : {&ship.gun_wait, &ship.missile_wait, &ship.flare_wait}) *wait = std::max(0.0f, *wait - kDt);
+        for (float* wait : {&ship.missile_wait, &ship.flare_wait}) *wait = std::max(0.0f, *wait - kDt);
         mounts_step(ship, input.armed, tuning, events);
-        const bool locked = ship.armed >= 1;
-
-        laser_fires(world, ship, input.laser && locked && works(ship, parts_of(tuning, ship), PartKind::Laser) > 0, rocks, tuning, events);
-        const GunNumbers& barrel = gun_of(tuning, ship);
-        if (const float gun = input.gun && locked && ship.gun_wait <= 0 && !(barrel.heat > 0 && ship.overheated) ? works(ship, parts_of(tuning, ship), PartKind::Gun) : 0; gun > 0) {
-            ship.gun_wait = barrel.every / std::max(gun, 0.3f);           // a damaged one stutters
-            if (barrel.heat > 0 && (ship.heat = std::min(1.0f, ship.heat + barrel.heat / power_does(ship, power::kCools))) >= 1) ship.overheated = true;
-            const glm::dvec3 side = glm::normalize(glm::cross(aim, std::abs(aim.y) < 0.9 ? glm::dvec3(0, 1, 0) : glm::dvec3(1, 0, 0))), over = glm::cross(side, aim);
-            for (int piece = 0; piece < static_cast<int>(barrel.pieces); ++piece) {
-                glm::dvec3 way = aim;
-                if (barrel.spread > 0) {
-                    const double turn = 6.283185307179586 * chance_share(world.chance), off = std::tan(glm::radians(static_cast<double>(barrel.spread))) * std::sqrt(chance_share(world.chance));
-                    way = glm::normalize(aim + off * (std::cos(turn) * side + std::sin(turn) * over));
-                }
-                world.shots.push_back({ship.id, ship.side, muzzle, ship.speed + way * static_cast<double>(barrel.speed), n.gun * power_does(ship, power::kHurts) * barrel.strength, barrel.left, ship.arms.gun});
-            }
-            tell(events, Event::What::GunShot, ship.id, 0, muzzle, muzzle, aim, ship.arms.gun);
-        }
+        guns_aim(ship, world.step, tuning);
+        guns_fire(world, ship, input, rocks, tuning, events);
         missile_looks(world, ship, rocks, tuning);
         const MissileNumbers& rack = missile_of(tuning, ship);
         if (input.missile && ship.missile_wait <= 0 && ship.missiles > 0 && ship.lock_on && ship.lock >= rack.lock) {
@@ -308,8 +406,8 @@ void triggers(World& world, const std::span<const ShipInput> inputs, const RockG
                 const double turn = 6.283185307179586 * (k + 0.5) / many;
                 const glm::dvec3 way = many == 1 ? aim : glm::normalize(aim + 0.32 * (ship.facing * glm::dvec3(std::cos(turn), std::sin(turn), 0)));
                 // Ours come out of the pods below the wings (kPod in src/scenes/space/mounts.cpp), once left, once right.
-                const glm::dvec3 from = ship.kind == ShipKind::Fighter ? ship.place + ship.facing * glm::dvec3((ship.missiles + k) % 2 ? 3.9 : -3.9, -1.5, 0.5) : muzzle;
-                world.missiles.push_back({world.next_id++, ship.id, ship.side, ship.lock_on, from, way * least, rack.left, (ship.kind == ShipKind::Fighter || ship.kind == ShipKind::Petrel) && ship.side == 0, ship.arms.missile});
+                const glm::dvec3 from = is_fighter(ship.kind) ? ship.place + ship.facing * glm::dvec3((ship.missiles + k) % 2 ? 3.9 : -3.9, -1.5, 0.5) : muzzle;
+                world.missiles.push_back({world.next_id++, ship.id, ship.side, ship.lock_on, from, way * least, rack.left, (is_fighter(ship.kind) || ship.kind == ShipKind::Petrel) && ship.side == 0, ship.arms.missile});
             }
             tell(events, Event::What::MissileAway, ship.id, ship.lock_on, muzzle, muzzle, aim, ship.arms.missile);
         }
@@ -319,6 +417,8 @@ void triggers(World& world, const std::span<const ShipInput> inputs, const RockG
             const Flare flare = {world.next_id++, ship.id, ship.place, ship.speed * 0.5 + ship.facing * glm::dvec3(0, -40, 0), tuning.flare.left};
             world.flares.push_back(flare);
             tell(events, Event::What::FlareOut, ship.id, 0, flare.place, flare.place);
+            for (Ship& other : world.ships)              // whoever aims at him with guns that aim for themselves
+                if (other.side != ship.side && glm::distance(other.place, ship.place) < static_cast<double>(tuning.dazzle.reach) && aimed_at(world, other) == ship.id) other.dazzled = tuning.dazzle.lasts;
             for (Missile& m : world.missiles)
                 if (m.target == ship.id && glm::length(m.place - ship.place) < static_cast<double>(tuning.flare.reach)) {
                     uint64_t luck = flare.id * 0x9e3779b97f4a7c15ull ^ m.id;
@@ -343,9 +443,11 @@ void shields_come_back(World& world, const Tuning& tuning, std::vector<Event>& e
 
 }   // namespace
 
-const LaserNumbers& laser_of(const Tuning& t, const Ship& s) { return s.arms.laser == Arms::Pulse ? t.pulse : s.arms.laser == Arms::Lance ? t.lance : t.laser; }
-const GunNumbers& gun_of(const Tuning& t, uint8_t kind) { return kind == Arms::Scatter ? t.scatter : kind == Arms::Rail ? t.rail : t.gun; }
-const GunNumbers& gun_of(const Tuning& t, const Ship& s) { return gun_of(t, s.arms.gun); }
+const LaserNumbers& laser_numbers(const Tuning& t, Gun gun) { return gun == Gun::Pulse ? t.pulse : gun == Gun::Lance ? t.lance : t.laser; }
+const GunNumbers& shell_numbers(const Tuning& t, Gun gun) { return gun == Gun::Scatter ? t.scatter : gun == Gun::Rail ? t.rail : t.gun; }
+const GunNumbers& shells_of(const Tuning& t, const Ship& s) { return shell_numbers(t, first_gun(s.arms, false)); }
+const LaserNumbers& light_of(const Tuning& t, const Ship& s) { return laser_numbers(t, first_gun(s.arms, true)); }
+float gun_strength(const Tuning& t, const GunFit& fit) { return by_size(t.size.points, fit.size) * (fit.fixed ? t.fixed.points : 1); }
 const MissileNumbers& missile_of(const Tuning& t, const Ship& s) { return s.arms.missile == Arms::Swarm ? t.swarm : s.arms.missile == Arms::Torpedo ? t.torpedo : t.missile; }
 uint32_t missiles_full(const Tuning& t, const Ship& s, int racks)
 {

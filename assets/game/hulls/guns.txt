@@ -1,0 +1,9 @@
+# Where the guns sit that a pilot fires, a line for each mount: whose, its place in metres (x to the right, y up, -z ahead), the largest size that fits, and what: light for whatever shines, shells for
+# whatever throws something, or any. The number of a mount is its line among those of its ship, and that of the gun in Arms::guns. A place of 0 0 0: as if it were in the middle of the ship.
+# A fighter: the two bays on its engines count as one mount, the hatch in its belly is the other.
+fighter  0 0 0  S light
+fighter  0 0 0  S shells
+sparrow  0 0 0  S light
+sparrow  0 0 0  S shells
+petrel   0 0 0  S light
+petrel   0 0 0  S shells

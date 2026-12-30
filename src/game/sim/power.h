@@ -24,7 +24,7 @@ struct PowerDoes {
 };
 namespace power {
 constexpr PowerDoes kSpeed = {Power::Engines, 0.82f, 1.18f}, kTurning = {Power::Engines, 0.90f, 1.10f}, kBurst = {Power::Engines, 0.70f, 1.30f}, kCharges = {Power::Engines, 0.25f, 2.0f}, kLoads = {Power::Engines, 0.70f, 1.45f};
-constexpr PowerDoes kHurts = {Power::Weapons, 0.75f, 1.30f}, kCools = {Power::Weapons, 0.50f, 1.70f}, kLocks = {Power::Weapons, 0.60f, 1.60f};
+constexpr PowerDoes kHurts = {Power::Weapons, 0.75f, 1.30f}, kCools = {Power::Weapons, 0.50f, 1.70f}, kFills = {Power::Weapons, 0.50f, 1.70f}, kLocks = {Power::Weapons, 0.60f, 1.60f};
 constexpr PowerDoes kTough = {Power::Shield, 0.75f, 1.35f}, kBack = {Power::Shield, 0.25f, 2.2f}, kSooner = {Power::Shield, 0.70f, 1.6f};
 }
 float power_does(const Ship& ship, PowerDoes what);

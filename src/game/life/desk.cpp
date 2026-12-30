@@ -151,8 +151,8 @@ DeskSeen desk_seen(const Journey& j)
         const bool here = workshop_here(j);
         if (j.purse.flies) {
             const bool quay = j.docking.dock == Docking::kQuay;
-            out.rows.push_back({.sub = quay ? "on the pad in the harbour" : "it lies at Kestrel", .about = {.kind = "FIGHTER", .title = quay ? "Over to your fighter" : "Your fighter is at Kestrel", .by = "Tern",
-                .text = "A boat takes you over, the crew of the Petrel gets an evening in the harbour, and what is in the hold comes along if there is room for it.", .facts = {{"Hold", std::format("{:.0f} of 60 t used", hold_used(j.purse))}, {"In the Tern", std::format("{:.0f} t", 12.0 + 8 * j.purse.holds)}}}, .more = quay ? "Go aboard" : ""});
+            out.rows.push_back({.sub = quay ? "on the pad in the harbour" : "it lies at Kestrel", .about = {.kind = "FIGHTER", .title = quay ? "Over to your fighter" : "Your fighter is at Kestrel", .by = "Sparrow",
+                .text = "A boat takes you over, the crew of the Petrel gets an evening in the harbour, and what is in the hold comes along if there is room for it.", .facts = {{"Hold", std::format("{:.0f} of 60 t used", hold_used(j.purse))}, {"In the Sparrow", std::format("{:.0f} t", 12.0 + 8 * j.purse.holds)}}}, .more = quay ? "Go aboard" : ""});
         }
         if (j.purse.owes > 0) {
             const double pays = std::min({kPaysOff, j.purse.owes, j.purse.credits});
@@ -245,7 +245,7 @@ bool desk_step(Journey& j, DeskHand& hand)
         else if (row.more == "Go aboard") {
             const std::string no = docking_boards(j, false);
             if (!no.empty()) says(no, false);
-            else d.row = 0, says("Back in the Tern.", true);
+            else d.row = 0, says("Back in the Sparrow.", true);
         } else if (const double paid = owes_paid(j.purse, kPaysOff); paid > 0) says(j.purse.owes > 0 ? std::format("{} paid, {} to go.", thousands(paid), thousands(j.purse.owes)) : "Paid. She is all yours.", true);
         break;
     case Desk::Page::Leave:

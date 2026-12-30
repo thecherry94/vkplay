@@ -269,7 +269,7 @@ void signs()
             case AmbushSays::Wreck: CHECK(kind() == Sign::Kind::Wreck && glm::length(way) < kSignBegins + 500, "a wreck"); break;
             case AmbushSays::Call: called = kind() == Sign::Kind::Call, ++found[static_cast<size_t>(kind())]; break;
             case AmbushSays::Trap: sprung = true, ++trapped; CHECK(kind() == Sign::Kind::Trap && std::ranges::count(j.fight.world.ships, kTheirs, &Ship::side) >= 3, "raiders"); break;
-            case AmbushSays::Salvaged: ++found[0], ++salvaged, over = true; CHECK(world_find(j.fight.world, j.fight.player)->missiles == 6, "missiles"); break;
+            case AmbushSays::Salvaged: ++found[0], ++salvaged, over = true; CHECK(world_find(j.fight.world, j.fight.player)->missiles == static_cast<uint32_t>(g_tuning.ships[static_cast<size_t>(ShipKind::Sparrow)].missiles), "missiles"); break;
             case AmbushSays::Thanks: ++helped, over = true; CHECK(j.wingman != 0, "not alone any more"); break;
             case AmbushSays::TooLate: ++late, over = true; break;
             case AmbushSays::Clear: over = sprung; break;

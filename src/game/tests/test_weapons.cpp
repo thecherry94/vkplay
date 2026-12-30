@@ -61,7 +61,7 @@ auto shooter(uint32_t target, bool laser, bool gun, bool missile = false)
         ShipInput in;
         if (const Ship* t = world_find(w, target)) {
             in.aim = aim_at(me, gun ? lead_place(me, *t, g_tuning.gun.speed) : t->place);
-            in.laser = laser, in.gun = gun, in.missile = missile, in.armed = true;
+            in.first = laser, in.second = gun, in.missile = missile, in.armed = true;
         }
         return in;
     };
@@ -184,7 +184,7 @@ void gun()
             bool fired = false;
             r.hands[me] = [&](const World& w, const Ship& s) {
                 ShipInput in = shooter(you, false, true)(w, s);
-                in.gun = !fired, in.armed = true;
+                in.second = !fired, in.armed = true;
                 fired = true;
                 return in;
             };
@@ -198,7 +198,7 @@ void gun()
     // A shot carries the speed of its ship.
     Range r;
     const uint32_t me = r.add(ShipKind::Fighter, 0, {}, {50, 0, -180});
-    r.hands[me] = [](const World&, const Ship&) { ShipInput in; in.gun = in.assist_off = in.armed = true; return in; };
+    r.hands[me] = [](const World&, const Ship&) { ShipInput in; in.second = in.assist_off = in.armed = true; return in; };
     r.step();
     CHECK(r.world.shots.size() == 1 && glm::length(r.world.shots[0].speed - glm::dvec3(50, 0, -1080)) < 1e-3, "its speed");
     r.run(1);

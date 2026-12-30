@@ -46,6 +46,7 @@ ShipInput input_cleaned(const ShipInput& input)
     if (turn > 1) out.turn.x /= turn, out.turn.y /= turn;
     if (slide > 1) out.thrust.x /= slide, out.thrust.y /= slide;
     out.aim = aim_in_cone(input.aim);
+    out.set = std::min<uint8_t>(input.set, kGunSets - 1);
     return out;
 }
 

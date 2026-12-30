@@ -61,7 +61,7 @@ void bought_and_boarded()
     v.hand({.takes = true}, 3);
     CHECK(v.j.purse.flies && v.me()->kind == ShipKind::Petrel && v.riders() == 6, "in it, with %d turrets", v.riders());
     CHECK(v.j.docking.state == Docking::State::Docked && v.j.docking.dock == Docking::kQuay && !in_workshop(v.j.workshop) && !workshop_here(v.j), "at the quay");
-    CHECK(v.me()->arms.gun == Arms::Rail && v.me()->missiles == 10 && v.me()->armed == 0 && tank_room(v.j.purse) == 12 && v.j.purse.fuel == 12, "%u missiles", v.me()->missiles);
+    CHECK(v.me()->arms.guns[1].gun == Gun::Rail && v.me()->missiles == 10 && v.me()->armed == 0 && tank_room(v.j.purse) == 12 && v.j.purse.fuel == 12, "%u missiles", v.me()->missiles);
     // Back again: only with what fits.
     v.j.desk.page = Desk::Page::Workshop, v.j.purse.hold[0] = 30;
     v.run(0.1);
@@ -69,7 +69,7 @@ void bought_and_boarded()
     CHECK(v.j.purse.flies && !v.j.desk.good, "30 t do not go into a fighter");
     v.j.purse.hold[0] = 5;
     v.j.desk_hand = {.does = 1}, v.run(0.1);
-    CHECK(!v.j.purse.flies && v.me()->kind == ShipKind::Fighter && v.riders() == 0 && workshop_here(v.j), "%s", v.j.desk.says.c_str());
+    CHECK(!v.j.purse.flies && v.me()->kind == ShipKind::Sparrow && v.riders() == 0 && workshop_here(v.j), "%s", v.j.desk.says.c_str());
     CHECK(std::ranges::none_of(v.j.fight.world.ships, [](const Ship& s) { return s.kind == ShipKind::Mounted; }), "nobody is left behind");
     v.j.desk.page = Desk::Page::Workshop, v.j.desk.row = 0;
     v.run(0.1);
@@ -163,7 +163,7 @@ void orders()
         for (int i : {0, 1}) them[i] = world_add(f.world, g_tuning, ShipKind::Heavy, kTheirs, {i ? 260 : -260, 420, -300}).id;
         f.mark = chosen >= 0 ? them[chosen] : 0;
         std::vector<Event> events;
-        for (int i = 0; i < 6 * 120; ++i) fight_step(f, {.laser = all, .armed = out}, events);
+        for (int i = 0; i < 6 * 120; ++i) fight_step(f, {.first = all, .armed = out}, events);
         std::array<float, 3> lost = {0, 0, 0};
         for (int i : {0, 1}) if (const Ship* s = world_find(f.world, them[i])) lost[static_cast<size_t>(i)] = 2 - s->shield - s->hull; else lost[static_cast<size_t>(i)] = 2;
         lost[2] = world_find(f.world, f.player)->heat;
@@ -225,7 +225,7 @@ ShipInput by_hand(Fight& f)
     in.thrust.z = std::clamp((least > 1200 ? 1.0f : 0.35f) - me->throttle, -1.0f, 1.0f);
     const double most = std::sin(glm::radians(17.0));
     in.aim = d.z < 0 && aside < most ? glm::vec3(d) : glm::vec3(0, 0, -1);
-    in.gun = glm::dot(glm::dvec3(in.aim), d) > std::cos(0.02), in.laser = true, in.missile = f.world.step % 1200 > 1100;
+    in.second = glm::dot(glm::dvec3(in.aim), d) > std::cos(0.02), in.first = true, in.missile = f.world.step % 1200 > 1100;
     return in;
 }
 

@@ -101,6 +101,6 @@ ShipInput tumble_step(Tumble& t, Ship& ship, const ShipInput& input)
     const auto share = static_cast<float>(answers);
     out.turn *= share, out.thrust *= share;
     out.assist_off = answers < 0.5 || input.assist_off;                 // it drifts on where it was thrown
-    if (answers < 0.6) out.boost = out.burst = out.laser = out.gun = out.missile = false;
+    if (answers < 0.6) out.boost = out.burst = out.first = out.second = out.missile = false;
     return out;
 }

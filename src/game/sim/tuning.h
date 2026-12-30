@@ -24,13 +24,15 @@ struct ShipNumbers {
     float mass = 0;              // only against that of others: who is pushed away when two meet
     float shield = 0, hull = 0;  // points that it takes until they are gone
     float shield_back = 0;       // the share of the shield that comes back in a second
-    float laser = 0;             // points a second
-    float gun = 0;               // points a shot
+    float laser = 0;             // points a second of a small gun that shines,
+    float gun = 0;               // and a shot of one that does not
+    float store = 0, store_back = 0;     // energy for its guns: all it holds, and what comes back in a second
+    float heat_room = 1;         // how much more heat it stands than a fighter
     float missiles = 0, flares = 0;      // how many it carries
     bool operator==(const ShipNumbers&) const = default;
 };
 
-constexpr int kShipKinds = 21;
+constexpr int kShipKinds = 25;
 
 struct TouchNumbers {
     float safe_speed = 0;        // m/s: a ship that is stopped by less loses nothing
@@ -51,6 +53,7 @@ struct LaserNumbers {
     float lasts = 0;             // seconds that it shines then; 0: as long as the trigger is held
     float every = 0;             // seconds from one such time to the next
     float through = 0;           // the share that no shield stops
+    float energy = 0;            // that it takes in a second of shining, or for each time if it shines in hits
     bool operator==(const LaserNumbers&) const = default;
 };
 struct GunNumbers {
@@ -62,8 +65,27 @@ struct GunNumbers {
     float strength = 1;          // times the points of its ship, each piece
     float pieces = 1;            // that leave it at once,
     float spread = 0;            // and by how many degrees they do so
-    float heat = 0;              // of the ship's lasers' heat, a shot
+    float heat = 0;              // of all the heat that a fighter stands, a shot
+    float energy = 0;            // a shot
     bool operator==(const GunNumbers&) const = default;
+};
+struct SizeNumbers {             // what each step from S to M, L and H does to a gun: times
+    float points = 1, slower = 1, energy = 1, heat = 1;      // points a second; seconds between shots; both others by the second
+    float follows = 0;           // degrees a second with which one of size M follows the pointer, each larger one half as fast; S is there at once
+    bool operator==(const SizeNumbers&) const = default;
+};
+struct FixedNumbers {            // guns that look where the nose does
+    float points = 1, draws = 1; // times: what a shot counts, and what it takes in energy and heat
+    float helps = 0;             // degrees from the nose within which they still follow the hand
+    bool operator==(const FixedNumbers&) const = default;
+};
+struct DazzleNumbers {           // a flare throws guns off that follow the pointer
+    float reach = 0, lasts = 0, wide = 0;        // metres; seconds; degrees
+    bool operator==(const DazzleNumbers&) const = default;
+};
+struct BowNumbers {              // of a Bulwark: what comes from ahead
+    float takes = 1, wide = 0;   // the share that counts; degrees from its nose
+    bool operator==(const BowNumbers&) const = default;
 };
 struct MountNumbers {            // on which weapons come out of the hull
     float out = 0, in = 0;       // seconds of the whole way
@@ -132,6 +154,10 @@ struct Tuning {
     float shield_after = 0;             // seconds without a hit until a shield comes back
     LaserNumbers laser, pulse, lance;   // the first of each is what everybody has, the others the yard sells (Arms in world.h)
     GunNumbers gun, scatter, rail;
+    SizeNumbers size;
+    FixedNumbers fixed;
+    DazzleNumbers dazzle;
+    BowNumbers bow;
     MountNumbers mount;
     BurstNumbers burst;
     MissileNumbers missile, swarm, torpedo;

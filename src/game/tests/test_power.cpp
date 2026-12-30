@@ -98,7 +98,7 @@ void weapons_and_shields()
     const auto until_down = [](Powers ours, Powers theirs) {
         Pair p(ours, theirs);
         ShipInput in = asks(0);
-        in.laser = true;
+        in.first = true;
         double t = 0;
         for (; t < 30 && p.world.ships.size() == 2 && p.them().shield > 0; t += kStep) p.step(in);
         return t;
@@ -111,7 +111,7 @@ void weapons_and_shields()
         Pair p(ours);
         p.them().place = {5000, 0, 0};
         ShipInput in = asks(0);
-        in.laser = true;
+        in.first = true;
         double t = 0;
         for (; t < 60 && !p.us().overheated; t += kStep) p.step(in);
         return t;

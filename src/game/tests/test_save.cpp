@@ -26,7 +26,7 @@ uint32_t post(const Journey& j, const char* name) { return static_cast<uint32_t>
 Journey rich()
 {
     Journey j = somebody(1);
-    j.purse.credits = 4321.5, j.purse.holds = 1, j.purse.racks = 2, j.purse.jets = 1, j.purse.arms = {Arms::Lance, Arms::Rail, Arms::Swarm}, world_find(j.fight.world, j.fight.player)->power = {3.5f, 0.5f, 2}, j.purse.hold[2] = 7;
+    j.purse.credits = 4321.5, j.purse.holds = 1, j.purse.racks = 2, j.purse.jets = 1, j.purse.arms = arms_with(Gun::Lance, arms_with(Gun::Rail, {.missile = Arms::Swarm})), world_find(j.fight.world, j.fight.player)->power = {3.5f, 0.5f, 2}, j.purse.hold[2] = 7;
     j.contact.standing[Owner::Guild] = 33.25, j.contact.standing[Owner::Watch] = -41;
     j.traffic.life->posts[post(j, "Dipper")].has[0] = 77;
     for (const Job& job : jobs_at(j, 0)) if (job.kind == Job::Kind::Passenger || job.kind == Job::Kind::Raiders) (void)job_taken(j, job);
@@ -45,7 +45,7 @@ void comes_back()
     CHECK(save_read(text, s).empty() && s.berth == "Kestrel" && s.place == 0 && save_text(s) == text, "read and written again it is the same");
     Journey b = somebody(99);
     save_continues(s, b);
-    CHECK(b.purse.credits == 4321.5 && b.purse.holds == 1 && b.purse.racks == 2 && b.purse.jets == 1 && b.purse.arms == Arms({Arms::Lance, Arms::Rail, Arms::Swarm}) && world_find(b.fight.world, b.fight.player)->power == Powers({3.5f, 0.5f, 2}) && b.purse.hold[2] == 7 && b.contact.standing[Owner::Guild] == 33.25 && b.contact.standing[Owner::Watch] == -41, "his things");
+    CHECK(b.purse.credits == 4321.5 && b.purse.holds == 1 && b.purse.racks == 2 && b.purse.jets == 1 && b.purse.arms == arms_with(Gun::Lance, arms_with(Gun::Rail, {.missile = Arms::Swarm})) && world_find(b.fight.world, b.fight.player)->power == Powers({3.5f, 0.5f, 2}) && b.purse.hold[2] == 7 && b.contact.standing[Owner::Guild] == 33.25 && b.contact.standing[Owner::Watch] == -41, "his things");
     CHECK(std::abs(b.traffic.life->posts[post(b, "Dipper")].has[0] - a.traffic.life->posts[post(a, "Dipper")].has[0]) < 0.01, "their stores");
     CHECK(b.purse.jobs.size() == a.purse.jobs.size() && !b.waits, "%zu promises", b.purse.jobs.size());
     for (size_t i = 0; i < std::min(b.purse.jobs.size(), a.purse.jobs.size()); ++i) {
@@ -69,6 +69,22 @@ void comes_back()
     std::erase_if(d.fight.world.ships, [&](const Ship& x) { return x.id == d.fight.player; });
     const Saved lost = save_of(d);
     CHECK(lost.hold[2] == 0 && lost.jobs.empty() && lost.berth.empty() && std::abs(lost.credits - 0.9 * 4321.5) < 0.01 && lost.holds == 1, "lost is lost");
+}
+
+// Somebody from before guns had sizes: all that he has paid for weapons comes back, once.
+void older()
+{
+    std::string text = save_text(save_of(rich()));
+    const size_t at = text.find("\nguns ") + 1;
+    text.replace(at, text.find('\n', at) - at, "arms 1 1 1");
+    Saved s;
+    CHECK(save_read(text, s).empty() && s.paid_back == 3400 + 3900 + 4200 && s.arms == Arms(), "%.0f credits", s.paid_back);
+    Journey j = somebody(7);
+    save_continues(s, j);
+    CHECK(j.purse.credits == 4321.5 + 11500 && j.purse.arms == Arms() && j.purse.holds == 1 && !j.purse.jobs.empty(), "%.1f", j.purse.credits);
+    Saved again;
+    CHECK(save_read(save_text(save_of(j)), again).empty() && again.paid_back == 0 && again.credits == j.purse.credits, "only once");
+    CHECK(!save_read(std::string(text).replace(text.find("arms 1"), 6, "arms 9"), again).empty(), "a weapon that there never was");
 }
 
 void damaged()
@@ -121,6 +137,6 @@ int main()
     if (const std::string problem = tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", g_tuning); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", g_tuning.hulls); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
-    comes_back(), damaged(), files();
+    comes_back(), older(), damaged(), files();
     return all_checked("save");
 }
