@@ -63,6 +63,8 @@ What ours lacks, the worst first:
 ## What is done
 
 - 30 December: the raiders' corvette with six turrets, captain, bounty and break-up; the corvette of the Watch and of Kestrel on patrol, the Watch's comes to help; darker space, hotter explosions. The kit for large things: `tools/space/capital.py`.
-- Next: 3, Kestrel's harbour as a drum with pads all around, bands of light, haze, a town between the pads, built with that kit. With it the materials of all stations. Then planets from close by.
+- 30 December, later: the harbour is a drum with 25 pads and a town that turns; new plates on all stations; planets with weather, rings with grooves; a payment one cannot overlook.
+- Next: the workshop (weapons to buy, seen on the ship, in a hall of its own), then a corvette of one's own. Still behind Elite in the look: the wheel of Kestrel itself and the smaller stations (their shapes, not their
+  surfaces any more), engines as grids of points, rocks, the inside of the mine and the shipyard, planets seen from very close by.
 
 (nothing yet)
