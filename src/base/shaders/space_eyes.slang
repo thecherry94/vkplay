@@ -61,18 +61,55 @@ Ground ground_at(float3 place, float footprint)
     const float high = layers(place * 2.1 + 40, 6, 11, 2.1 * footprint), dry = layers(place * 3.3 - 17, 4, 7, 3.3 * footprint);
     g.high = max(high, 0.52);
     g.sea = smoothstep(0.523, 0.517, high);
-    const float3 water = lerp(float3(0.010, 0.030, 0.068), float3(0.020, 0.080, 0.100), smoothstep(0.47, 0.52, high));
+    const float3 water = lerp(float3(0.010, 0.030, 0.068), float3(0.030, 0.125, 0.130), smoothstep(0.485, 0.522, high) * smoothstep(0.485, 0.522, high));
     float3 land = lerp(float3(0.045, 0.070, 0.028), float3(0.30, 0.20, 0.115), smoothstep(0.42, 0.60, dry));
-    land = lerp(land, float3(0.19, 0.155, 0.13), smoothstep(0.60, 0.72, high));             // bare rock,
+    // Woods, fields, dry valleys: what a country looks like from above, down to what a pixel can show.
+    const float spots = layers(place * 23 + 3, 3, 8, 23 * footprint), veins = 1 - abs(2 * layers(place * 13 - 8, 3, 7, 13 * footprint) - 1);
+    land *= 0.55 + 0.90 * spots;
+    land = lerp(land, land * float3(0.55, 0.75, 0.60), smoothstep(0.90, 0.98, veins));
+    land = lerp(land, float3(0.19, 0.155, 0.13) * (0.6 + 0.8 * spots), smoothstep(0.60, 0.70, high));             // bare rock,
     land = lerp(land, float3(0.75, 0.78, 0.82), smoothstep(0.74, 0.78, high + 0.35 * pow(abs(place.y), 4)));      // snow, and more of it towards the poles
     g.colour = lerp(land, water, g.sea);
     return g;
 }
-float cloud_at(float3 place, float footprint)
+// book-begin: weather
+// Clouds, from storms as wide as a country down to single heaps. The large ones lie where space_sky.cpp has them. n: the place on the ball, place: the same for this planet's noise. whole: with everything
+// small; without it for the shadows that they throw, which nobody looks at that closely.
+// tower: how high they stand, also where they hide everything.
+float cloud_at(float3 place, float3 n, float footprint, bool whole, out float tower)
 {
-    const float3 stirred = place + 0.22 * float3(noise(place * 4), noise(place * 4 + 50), noise(place * 4 + 90));
-    return smoothstep(0.50, 0.66, layers(stirred * float3(3.2, 7.0, 3.2), 6, 10, 5 * footprint));
+    // Storms: in some cubes of a grid lies an eye, and the air around it is wound up, the more the closer.
+    float3 q = place;
+    float storm = 0;
+    const float3 g = place * 1.7;
+    const int3 low = int3(floor(g - 0.5));
+    for (int k = 0; k < 8; ++k) {
+        const int3 c = low + int3(k & 1, k >> 1 & 1, k >> 2);
+        const float any = chance(c + 71);
+        if (any < 0.42) continue;
+        const float3 off = place - (float3(c) + 0.5 + 0.20 * (frac(any * float3(91.7, 173.3, 311.9)) - 0.5)) / 1.7, flat = off - n * dot(off, n);
+        // No wider than what these eight cubes know of, or it would end at a straight edge.
+        const float wide = 0.11 + 0.12 * frac(any * 37.7), t = 1 - length(flat) / wide;
+        if (t <= 0) continue;
+        const float turn = (frac(any * 517.1) < 0.5 ? -5.2 : 5.2) * t * t;
+        q += flat * (cos(turn) - 1) + cross(n, flat) * sin(turn);
+        storm += 0.13 * t * smoothstep(1.0, 0.90, t);          // and in its eye the sky is clear
+    }
+    q += 0.20 * (float3(noise(q * 4), noise(q * 4 + 50), noise(q * 4 + 90)) - 0.5) + 0.06 * (float3(noise(q * 14), noise(q * 14 + 50), noise(q * 14 + 90)) - 0.5);
+    const float base = layers(q * float3(3.2, 7.0, 3.2), 5, 5, 7 * footprint);
+    // What is small has formed where it is: wound up as far as the storm, it would be drawn out into threads.
+    const float3 here = lerp(place, q, 0.45), bent = here + 0.018 * (float3(noise(here * 45), noise(here * 45 + 50), noise(here * 45 + 90)) - 0.5);
+    const float heaps = layers(bent * 24, 4, whole ? 9 : 4, 24 * footprint), torn = abs(2 * layers(bent * 61 + 9, 3, whole ? 6 : 3, 61 * footprint) - 1);
+    const float cover = base + storm + 0.50 * (heaps - 0.5) - 0.16 * torn + 0.03;
+    tower = 0.45 * cover + 0.55 * heaps - 0.30 * torn;
+    const float thick = smoothstep(0.51, 0.63, cover) * (0.62 + 0.38 * smoothstep(0.58, 0.74, cover));
+    if (!whole) return thick;
+    // Veils that the wind has drawn out, and over open water fields of small heaps.
+    const float veil = 0.42 * smoothstep(0.50, 0.70, layers(q * float3(9, 30, 9) + 70, 3, 8, 28 * footprint)) * smoothstep(0.38, 0.52, base) * smoothstep(0.30, 0.62, heaps);
+    const float puffs = 0.60 * smoothstep(0.55, 0.72, layers(bent * 130, 2, 5, 130 * footprint)) * smoothstep(0.52, 0.62, heaps) * smoothstep(0.38, 0.45, base);
+    return saturate(max(thick, max(veil, puffs)));
 }
+// book-end: weather
 
 // book-begin: craters
 // Ground that has been hit for ages. In each cube of a grid lies a ball; where the ground cuts it there is a crater with a rim. Seven sizes, each a third of the one before; those that no
@@ -160,10 +197,13 @@ float air_towards(float3 p, float3 d)
 float ring_dense(float r, float footprint)
 {
     if (r < 1.35 || r > 2.35) return 0;
-    const float edge = smoothstep(1.35, 1.40, r) * smoothstep(2.35, 2.30, r);
-    const float wide = noise(float3(r * 7, 3.5, 0.5)), middle = noise(float3(r * 31, 8.5, 0.5)), fine = lerp(0.5, noise(float3(r * 140, 1.5, 0.5)), saturate(1.5 - 200 * footprint));
-    const float gap = smoothstep(0.0, 0.012, abs(r - 1.93) - 0.022);
-    return edge * gap * saturate(2.9 * (0.50 * wide + 0.33 * middle + 0.30 * fine) - 0.95);
+    const float edge = smoothstep(1.35, 1.40, r) * smoothstep(2.35, 2.33, r);
+    float sum = 0.40 * noise(float3(r * 6, 3.5, 0.5)) + 0.27 * noise(float3(r * 27, 8.5, 0.5)), often = 95, weight = 0.17;
+    for (int i = 0; i < 4; ++i) sum += weight * lerp(0.5, noise(float3(r * often, 1.5 + i, 0.5)), saturate(1.5 - 1.5 * often * footprint)), often *= 3.1, weight *= 0.72;       // down to grooves of a few kilometres
+    // Two wide gaps, and thin ones where moons have swept.
+    const float gap = smoothstep(0.0, 0.010, abs(r - 1.93) - 0.020) * smoothstep(0.0, 0.004, abs(r - 2.21) - 0.005) * smoothstep(0.0, 0.003, abs(r - 1.62) - 0.003);
+    const float dense = saturate(3.4 * sum - 1.42);
+    return edge * gap * dense * lerp(0.30, 1, smoothstep(1.42, 1.60, r));      // the inner part is a veil
 }
 // book-end: ring
 
@@ -181,8 +221,8 @@ float4 ring_seen(SpaceEyes* s, StoredBody* b, float3 eye, float3 d, float until,
     const float lit = along < 0 ? smoothstep(0.97, 1.03, beside) : 1;                     // the planet's shadow lies across it
     const float hides = 1 - exp(-2.2 * dense / max(abs(slope), 0.1));
     const float facing = dot(d, s->to_sun.xyz), same = dot(eye, b->axis.xyz) * dot(s->to_sun.xyz, b->axis.xyz) > 0 ? 1 : 0.35;
-    const float scatters = same * 0.24 + 0.5 * pow(saturate(0.5 + 0.5 * facing), 8);        // against the light its dust glows
-    const float3 colour = lerp(float3(0.62, 0.55, 0.46), float3(0.80, 0.80, 0.82), noise(float3(r * 11, 0.5, 9.5)));
+    const float scatters = same * 0.17 + 0.5 * pow(saturate(0.5 + 0.5 * facing), 8);        // against the light its dust glows
+    const float3 colour = lerp(float3(0.50, 0.40, 0.31), float3(0.78, 0.76, 0.75), smoothstep(0.25, 0.75, noise(float3(r * 9, 0.5, 9.5)))) * (0.75 + 0.5 * noise(float3(r * 61, 4.5, 2.5)));
     return float4(s->to_sun.w / PI * scatters * lit * hides * colour, 1 - hides);
 }
 
@@ -198,14 +238,18 @@ float3 seas_seen(SpaceEyes* s, StoredBody* b, float3 n, float3 d, float footprin
     const float3 a = normalize(cross(n, abs(n.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0))), c = cross(n, a);
     const float right = ground_at(normalize(n + step * a) + own - n, footprint).high, up = ground_at(normalize(n + step * c) + own - n, footprint).high;
     const float3 rough = normalize(n - 0.30 * ((right - g.high) * a + (up - g.high) * c) / step);
-    const float cloud = cloud_at(own, footprint), shade = 1 - 0.75 * cloud_at(own - n + normalize(n + 0.010 * (sun - n * dot(sun, n)) / max(dot(sun, n), 0.12)), footprint);
+    float tower, tower_up, none;
+    const float cloud = cloud_at(own, n, footprint, true, tower), shade = 1 - 0.80 * cloud_at(own - n + normalize(n + 0.007 * (sun - n * dot(sun, n)) / max(dot(sun, n), 0.12)), n, footprint, false, none);
     // Sky light from above, a mirror of the sun in the sea, and what the clouds hide of all that.
     const float3 sky = s->to_sun.w / PI * 0.10 * float3(0.35, 0.6, 1.0) * smoothstep(-0.12, 0.25, up_there);
     float3 seen = b->tint.rgb * g.colour * (sunlight * saturate(dot(rough, sun)) * shade + sky);
     const float3 h = normalize(sun - d);
     seen += g.sea * sunlight * shade * day * 1.3 * pow(saturate(dot(n, h)), 90) * (0.3 + 0.7 * pow(1 - saturate(dot(h, -d)), 5) * 8);
-    const float cloud_up = cloud_at(own - n + normalize(n + step * 1.5 * sun), footprint);
-    seen = lerp(seen, 0.68 * (sunlight * day * saturate(1 + 1.3 * (cloud - cloud_up)) + 1.3 * sky), cloud);
+    // Towers of cloud are lit on the side of the sun, and dark behind.
+    const float to_there = 0.0025 + 1.5 * footprint;
+    (void)cloud_at(own - n + normalize(n + to_there * (sun - n * dot(sun, n))), n, footprint, true, tower_up);
+    const float steep = (tower - tower_up) / to_there * 0.010;
+    seen = lerp(seen, 0.50 * (sunlight * day * clamp(1 + 1.5 * steep, 0.42, 1.45) + 1.3 * sky), cloud);
     // On its night side somebody has the lights on.
     const float towns = smoothstep(0.62, 0.80, layers(own * 9 + 5, 4, 6, 9 * footprint)) * (1 - g.sea) * (1 - 0.8 * cloud) * smoothstep(0.05, -0.12, up_there);
     return seen + towns * float3(0.10, 0.060, 0.022) * (0.4 + 1.6 * noise(own * 260));
