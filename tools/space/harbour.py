@@ -6,8 +6,10 @@ What the rules know of it stands once more in src/game/life/docking.cpp (the gue
 from girders import *           # noqa: F401,F403
 
 # Its own paint, darker than outside: what is seen here is what a lamp lights.
-materials.update({"wall": tinted((0.30, 0.32, 0.36), 0.95), "deck": tinted((0.15, 0.16, 0.18), 0.9), "pad": tinted((0.23, 0.24, 0.26), 0.8), "grass": {"pbrMetallicRoughness": {"baseColorFactor": [0.035, 0.075, 0.018, 1], "metallicFactor": 0, "roughnessFactor": 0.95}},
-                  "wall lit": {**materials["hull lit"], "pbrMetallicRoughness": {**materials["hull lit"]["pbrMetallicRoughness"], "baseColorFactor": [0.30, 0.32, 0.36, 1]}}})
+materials.update({"wall": tinted((0.21, 0.225, 0.25), 0.95), "deck": tinted((0.11, 0.115, 0.13), 0.9), "pad": tinted((0.17, 0.175, 0.19), 0.8), "grass": {"pbrMetallicRoughness": {"baseColorFactor": [0.035, 0.075, 0.018, 1], "metallicFactor": 0, "roughnessFactor": 0.95}},
+                  "wall lit": {**materials["hull lit"], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 1.6}}, "pbrMetallicRoughness": {**materials["hull lit"]["pbrMetallicRoughness"], "baseColorFactor": [0.21, 0.225, 0.25, 1]}}})
+# Lamps that one sees rather than sees by: with those of the stations outside there was no dark spot in the whole drum (mean 0.52 on the screen, where Elite has 0.20 to 0.28).
+materials.update({"band": shine([0.86, 0.93, 1.0], 7), "glow blue": shine([0.30, 0.62, 1], 7), "glow warm": shine([1, 0.66, 0.32], 7), "glow sodium": shine([1, 0.52, 0.16], 8), "glow red": shine([1, 0.12, 0.05], 10)})
 X, Y, Z = np.eye(3)
 V = lambda *p: np.array(p, float)
 R, D = 140.0, 560.0                             # its wall, its mouth
@@ -51,7 +53,7 @@ def park(degrees, z, long, wide, base=0.0, trees=16):
         box("wall", p + up * 1.95 + round_ * s * wide * 0.72, round_, axis, up, (1.1, long - 1.6, 0.1))
         for k in range(3):
             c = p + up * 2 + round_ * s * wide * 0.72 + axis * (k - 1) * long * 0.6
-            beam(c, c + up * 3.4, 0.10), box("light warm", c + up * 3.5, round_, axis, up, (0.5, 0.5, 0.16))
+            beam(c, c + up * 3.4, 0.10), box("glow warm", c + up * 3.5, round_, axis, up, (0.5, 0.5, 0.16))
     for _ in range(trees):
         a, b = rng.uniform(-0.92, 0.92) * wide, rng.uniform(-0.92, 0.92) * long
         if (a - x) ** 2 + (b - y) ** 2 > (r + 2.4) ** 2 and abs(abs(a) - 0.72 * wide) > 1.8:
@@ -69,10 +71,10 @@ def house(p, up, round_, axis, w, l, h):
         w, l = w * rng.uniform(0.72, 1.0), l * rng.uniform(0.72, 1.0)
     small_things(p + up * done, up, round_, axis, 0.6 * w, 0.6 * l, 3, (0.8, 3.5))
     if rng.random() < 0.3:
-        beam(p + up * done, p + up * (done + rng.uniform(4, 9)), 0.12), box("light red", p + up * (done + 4), axis, round_, up, (0.25, 0.25, 0.25))
+        beam(p + up * done, p + up * (done + rng.uniform(4, 9)), 0.12), box("glow red", p + up * (done + 4), axis, round_, up, (0.25, 0.25, 0.25))
 
 
-def pad(degrees, z, number, wide=25.0, long=35.0, light="light blue"):
+def pad(degrees, z, number, wide=25.0, long=35.0, light="glow blue"):
     """A place for a ship: a deck on the wall with lights, a number that stands in the air, a wall against fire, somebody who watches. Its top is 7 metres above the wall."""
     p, up, round_, axis = wall(degrees, z)
     box("deck", p + up * 3.0, round_, axis, up, (wide + 2, long + 2, 3.2), 1.4), box("pad", p + up * 6.5, round_, axis, up, (wide, long, 0.5), 0.3)
@@ -81,7 +83,7 @@ def pad(degrees, z, number, wide=25.0, long=35.0, light="light blue"):
         box(light, top + round_ * s * (wide - 1.2), round_, axis, up, (0.28, long - 3, 0.10)), box("paint", top + round_ * s * (wide - 3.4), round_, axis, up, (0.8, long - 3, 0.05))
         for k in range(5):                      # lamps on short legs along the edge
             c = top + round_ * s * (wide + 0.6) + axis * (k - 2) * long * 0.45
-            box("steel", c + up * 0.5, round_, axis, up, (0.35, 0.35, 0.8)), box("light sodium" if k % 2 else light, c + up * 1.4, round_, axis, up, (0.45, 0.45, 0.2))
+            box("steel", c + up * 0.5, round_, axis, up, (0.35, 0.35, 0.8)), box("glow sodium" if k % 2 else light, c + up * 1.4, round_, axis, up, (0.45, 0.45, 0.2))
         for t in (-1, 1):                       # a clamp at each corner
             c = top + round_ * s * wide * 0.52 + axis * t * long * 0.42
             box("cargo yellow", c + up * 0.8, round_, axis, up, (1.2, 2.2, 0.8), 0.3), beam(c + up * 1.2, c - round_ * s * 3.2 + up * 3.0, 0.35)
@@ -89,9 +91,9 @@ def pad(degrees, z, number, wide=25.0, long=35.0, light="light blue"):
         a, b = 2 * math.pi * k / 20, 2 * math.pi * (k + 0.6) / 20
         beam(top + 11 * (math.cos(a) * round_ + math.sin(a) * axis) + 0.1 * up, top + 11 * (math.cos(b) * round_ + math.sin(b) * axis) + 0.1 * up, 0.16, light)
     text_on(number, top + axis * 24 + 0.02 * up, round_ * -1 if np.dot(np.cross(round_, -axis), up) < 0 else round_, -axis, up, 1.5, "paint")
-    text_on(number, top + axis * (long + 1) + round_ * (wide - 9) + up * 13, np.cross(up, axis), up, axis, 1.15, "light sodium")
+    text_on(number, top + axis * (long + 1) + round_ * (wide - 9) + up * 13, np.cross(up, axis), up, axis, 1.15, "glow sodium")
     box("deck", top + axis * (long + 0.4) + round_ * (wide - 9) + up * 13, round_, up, axis, (8.2, 5.4, 0.2)), beam(top + axis * (long + 0.4) + round_ * (wide - 9), top + axis * (long + 0.4) + round_ * (wide - 9) + up * 8, 0.35)
-    text_on(number, top + axis * (long - 0.2) + round_ * (wide - 9) + up * 13, -np.cross(up, axis), up, -axis, 1.15, "light sodium")
+    text_on(number, top + axis * (long - 0.2) + round_ * (wide - 9) + up * 13, -np.cross(up, axis), up, -axis, 1.15, "glow sodium")
     # Against the fire of those who leave, behind it: three leaning plates.
     for k in (-1, 0, 1):
         box("paint" if k else "wall", top - axis * (long - 1) + round_ * k * 15 + up * 3.4, round_, unit(up - 0.45 * axis), unit(axis + 0.45 * up), (6.8, 3.6, 0.35), 0.2)
@@ -99,7 +101,7 @@ def pad(degrees, z, number, wide=25.0, long=35.0, light="light blue"):
     # Whoever clears ships for leaving sits beside it.
     s = 1 if degrees % 360 < 90 or degrees % 360 > 270 else -1
     c = p + round_ * s * (wide + 7) - axis * 22
-    box("wall", c + up * 5, round_, axis, up, (3.6, 6, 5.2), 0.5), box("wall lit", c + up * 12.4, axis, up, round_, (7.2, 2.6, 4.6), 0.5), box("light warm", c + up * 15.4, round_, axis, up, (2.0, 4.0, 0.15))
+    box("wall", c + up * 5, round_, axis, up, (3.6, 6, 5.2), 0.5), box("wall lit", c + up * 12.4, axis, up, round_, (7.2, 2.6, 4.6), 0.5), box("glow warm", c + up * 15.4, round_, axis, up, (2.0, 4.0, 0.15))
     containers(p + round_ * -s * (wide + 7.2) + axis * rng.uniform(-20, 12) + up * 0.5, axis, up, round_, (3, 3, 2), 0.7)
     small_things(p + round_ * s * (wide + 7), up, axis, round_, 24, 3, 6, (1, 5))
 
@@ -118,21 +120,21 @@ def depot(degrees, z, long, wide):
                 lattice(c + round_ * s * wide * 0.92 + up * 2, c + round_ * s * wide * 0.92 + up * 27, 1.3, 7, 0.28, up=axis)
             lattice(c - round_ * wide * 0.95 + up * 27, c + round_ * wide * 0.95 + up * 27, 1.6, 9, 0.32, up=axis)
             box("cargo yellow", c + up * 25 + round_ * rng.uniform(-0.5, 0.5) * wide, round_, axis, up, (3, 2.4, 1.6), 0.3)
-            box("light sodium", c + up * 25.2, round_, axis, up, (wide * 0.7, 0.25, 0.2))
+            box("glow sodium", c + up * 25.2, round_, axis, up, (wide * 0.7, 0.25, 0.2))
     elif kind == "tanks":
         for a in np.arange(-long + 8, long - 6, 15):
             for b in (-0.5, 0.5) if wide > 15 else (0,):
                 c, r = p + axis * a + round_ * b * wide, rng.uniform(4.6, 6.4)
                 h = rng.uniform(7, 15)
                 tube("white" if rng.random() < 0.6 else "rust", c + up * 1.5, c + up * h, r, n=20), ball("white", c + up * h, r, 12, 0.5), tube("paint", c + up * (h - 1.6), c + up * (h - 0.6), r + 0.12, n=20, caps=False)
-                box("light red", c + up * (h + r * 0.5 + 0.3), axis, round_, up, (0.3, 0.3, 0.3))
+                box("glow red", c + up * (h + r * 0.5 + 0.3), axis, round_, up, (0.3, 0.3, 0.3))
         for s in (-0.9, 0.0, 0.9):
             tube("steel", p + axis * -long + up * 2.6 + round_ * s * wide, p + axis * long + up * 2.6 + round_ * s * wide, 0.6, n=8)
     elif kind == "houses":
         for a in np.arange(-long + 9, long - 6, 19):
             for b in (-0.52, 0.52) if wide > 15 else (0,):
                 house(p + axis * a + round_ * b * wide + up * 1.6, up, round_, axis, rng.uniform(5, 8), rng.uniform(5.5, 8.5), rng.uniform(8, 24))
-        box("light warm", p + up * 1.95, round_, axis, up, (0.35, long - 2, 0.12))
+        box("glow warm", p + up * 1.95, round_, axis, up, (0.35, long - 2, 0.12))
     else:
         box("machine", p + up * 5, round_, axis, up, (wide * 0.7, long * 0.45, 4.5), 1), small_things(p + up * 9.5, up, axis, round_, long * 0.4, wide * 0.6, 12, (2, 8)), small_things(p + up * 1.8, up, axis, round_, long * 0.9, wide * 0.9, 16, (1, 6))
         for k in range(3):
@@ -211,11 +213,11 @@ def harbour(docks, pier, sign, beacon, farm_drum, solar_wing):
         hoop("steel", R, z, 7.5, 2.0), hoop("paint", R, z, 7.7, 0.5, 72, 0.1)
         for k in range(36):
             p, up, round_, axis = wall(10 * k + 5, z, 7.8)
-            box("light warm" if k % 3 else "light sodium", p, round_, axis, up, (0.9, 0.35, 0.14))
+            box("glow warm" if k % 3 else "glow sodium", p, round_, axis, up, (0.9, 0.35, 0.14))
     for degrees in LAMPS:
         for z in np.arange(TOWN[1] + 24, D - 14, 27):
             p, up, round_, axis = wall(degrees, z, 12)
-            box("light white", p, round_, axis, up, (1.1, 12.2, 0.5)), box("steel", p - up * 0.9, round_, axis, up, (1.7, 13.2, 0.45), 0.2)
+            box("band", p, round_, axis, up, (1.1, 12.2, 0.5)), box("steel", p - up * 0.9, round_, axis, up, (1.7, 13.2, 0.45), 0.2)
             for t in (-1, 1):
                 beam(p - up * 1.2 + axis * t * 9, p - up * 12 + axis * t * 9 + round_ * 3, 0.3), beam(p - up * 1.2 + axis * t * 9, p - up * 12 + axis * t * 9 - round_ * 3, 0.3)
 
@@ -224,16 +226,16 @@ def harbour(docks, pier, sign, beacon, farm_drum, solar_wing):
     for k, z in enumerate(ROWS[::-1]):
         for degrees in (320, 0, 40, 140, 180, 220):
             number += 1
-            pad(degrees, z, f"{number:02}", light="light blue" if number % 3 else "light sodium")
+            pad(degrees, z, f"{number:02}", light="glow blue" if number % 3 else "glow sodium")
             at, up, _, _ = wall(degrees, z, 14.5)
             lift = (47.5, 63.5, 79.5, 95.5)[k] if degrees % 180 == 0 else (72.0, 83.0, 94.0, 105.0)[k]
             docks.append((at, Z, 64, 2 * (D - z) + 120, lift, *up))
     # The guest's, below, with a wide street of lights that leads to it.
-    pad(270, 250, "01", 24, 32, "light blue")
+    pad(270, 250, "01", 24, 32, "glow blue")
     for z in np.arange(300, D - 12, 17):
         for s in (-1, 1):
             p, up, round_, axis = wall(270 + s * 6.2, z, 1.6)
-            box("light blue", p, round_, axis, up, (0.4, 3.4, 0.2))
+            box("glow blue", p, round_, axis, up, (0.4, 3.4, 0.2))
     # What lies between: below and above, where nobody lands.
     cells = [270 + a for a in (-20.5, 20.5)] + [90 + a for a in (-20.5, 0, 20.5)]
     for k, z in enumerate(ROWS):
@@ -251,14 +253,14 @@ def harbour(docks, pier, sign, beacon, farm_drum, solar_wing):
         disc("wall lit" if i % 2 == 0 else "wall", inner, outer, z)
         if i + 1 < len(steps):
             swept("wall lit", [(inner, steps[i + 1][2]), (inner, z)], 0, 2 * math.pi, 72)
-        swept("light blue" if i % 2 else "light white", [(inner + 1.0, z + 0.4), (inner + 2.0, z + 0.4)], 0, 2 * math.pi, 72)
+        swept("glow blue" if i % 2 else "band", [(inner + 1.0, z + 0.4), (inner + 2.0, z + 0.4)], 0, 2 * math.pi, 72)
         for k in range(12 if i < 3 else 6):
             a = 2 * math.pi * (k + 0.5 * (i % 2)) / (12 if i < 3 else 6)
             o, l = V(math.cos(a), math.sin(a), 0), V(-math.sin(a), math.cos(a), 0)
             box("steel", o * (outer + inner) / 2 + (z + 1.2) * Z, o, l, Z, ((outer - inner) / 2 - 0.4, 1.0, 1.8), 0.3)
             if i < 4:
                 house(o * (outer + inner) / 2 + l * 9 + z * Z, Z, l, o, 5.5, (outer - inner) * 0.33, rng.uniform(5, 12)), small_things(o * (outer + inner) / 2 - l * 8 + z * Z, Z, l, o, 5, 8, 5, (1, 6))
-    tube("glass green", V(0, 0, -19.6), V(0, 0, -17), 26, n=40), tube("light warm", V(0, 0, -17), V(0, 0, -16.4), 9, n=32), ball("glass green", V(0, 0, -17), 8, 16)
+    tube("glass green", V(0, 0, -19.6), V(0, 0, -17), 26, n=40), tube("glow warm", V(0, 0, -17), V(0, 0, -16.4), 9, n=32), ball("glass green", V(0, 0, -17), 8, 16)
     sign("KESTREL", V(0, 74, 26), Z, 1.7)
 
     # ---- Behind it: the block with all that drives it, and the neck that holds it before the hub.
@@ -295,9 +297,9 @@ def harbour_town():
     for z, way in ((z0, 1), (z1, -1)):          # its rims, with a rail of light
         swept("wall lit", [(R - 12, z), (R - 1, z)][::way], 0, 2 * math.pi, 72), swept("wall lit", [(R - 12, z + 2.4 * way), (R - 1, z + 2.4 * way)][::-way], 0, 2 * math.pi, 72)
         a, b = sorted((z, z + 2.4 * way))
-        swept("light white", [(R - 12, a), (R - 12, b)], 0, 2 * math.pi, 72)
+        swept("band", [(R - 12, a), (R - 12, b)], 0, 2 * math.pi, 72)
     for z in (middle - 1.8, middle + 1.8):
-        swept("light warm", [(R - 2.3, z - 0.2), (R - 2.3, z + 0.2)], 0, 2 * math.pi, 72)
+        swept("glow warm", [(R - 2.3, z - 0.2), (R - 2.3, z + 0.2)], 0, 2 * math.pi, 72)
     for k in range(24):
         degrees = 15 * k
         for s in (-1, 1):
@@ -312,7 +314,7 @@ def harbour_town():
                     if rng.random() < 0.86:
                         house(p + up * 0.6 + axis * a + round_ * b, up, round_, axis, rng.uniform(4, 6.4), rng.uniform(4.5, 7), rng.uniform(6, 13 + 9 * rng.random()))
         p, up, round_, axis = wall(degrees + 7.5, middle, 2.2)       # a lamp in the street
-        beam(p, p + up * 6, 0.15), box("light warm", p + up * 6.1, axis, round_, up, (2.4, 0.4, 0.15))
+        beam(p, p + up * 6, 0.15), box("glow warm", p + up * 6.1, axis, round_, up, (2.4, 0.4, 0.15))
     for k in range(0, 24, 3):                   # bridges over the street
         p, up, round_, axis = wall(15 * k + 7.5, middle, 11)
         box("steel", p, axis, round_, up, (12, 1.2, 0.35)), box("wall lit", p + up * 1.8, axis, up, round_, (10, 1.4, 1.0), 0.2)

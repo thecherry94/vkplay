@@ -53,8 +53,12 @@ What makes one is not the number of parts. **One looks along the axis of a drum*
 **A town that turns.** What the first hall had given up, weight, one sees again: at the far end a ring of houses, parks and ponds goes round once in 37 seconds. Nobody lands there, so nobody has to turn with it. Houses that
 turn cannot be measured as a field of distances; whoever flies into them meets a smooth ring that is never drawn.
 
-**Dark first.** With the lamps of the old hall everything was white. A drum throws light back from all sides. The walls got paint three times as dark and the lamps an eighth of their strength, and only then did the bands of light,
-the numbers and the windows become what one sees. Then there is dust in the air: sixteen large soft clouds along the axis, each hardly there.
+**Dark first.** A drum throws light back from all sides. With lamps an eighth as strong as at first and darker paint it looked good to its maker, and Philipp said: "The game is still far too bright. Especially inside the station."
+So it was measured, as the mean brightness of the picture on the screen, from 0 to 1. Four drums in Elite have 0.20, 0.20, 0.28 and, with parks and daylight, 0.43, and between 1 and 37 percent of them is darker than 0.1. Ours had 0.52, and no dark spot
+at all. A look says whether a picture is good; it does not say that one has got used to it. Now the lamps are for being seen, not for seeing by: 0.15 to 0.24, with up to 46 percent dark, and the numbers glow. The whole game
+got half a stop less light as well.
+
+Then there is dust in the air: sixteen large soft clouds along the axis, each hardly there.
 
 {{code: src/scenes/space/traffic_shown.cpp#hall-haze}}
 
@@ -82,7 +86,7 @@ All of it with the new stations takes 1,406 MiB on the card.
 
 **A smuggler and a wall.** Whoever is caught with something runs for the nearest lane in a straight line. In the hall that line led through the wall. Near the port nobody runs any more.
 
-**Nothing arrived.** After some boards had been added behind the numbers the harbour was gone, and with it all other stations: together they had 1,205,569 vertices, and there was room for 1,200,000. The log said so in one line.
+**Nothing arrived.** After some boards had been added behind the numbers the harbour was gone, and with it all other stations: together they had 1,205,569 vertices, and there was room for 1,200,000. The log said so in one line. The next day it was five materials too many. Now `outposts.py` counts, and refuses to write what would not fit.
 
 ## Further reading
 

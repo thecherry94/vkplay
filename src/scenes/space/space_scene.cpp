@@ -49,7 +49,7 @@ public:
         // What --set may still change.
         for (const auto& [name, value] : std::initializer_list<std::pair<const char*, float>>{
                  {"renderer", 2}, {"upscaler", 3}, {"render_lines", 540}, {"space", 1}, {"sun_azimuth", kSunAzimuth}, {"sun_elevation", kSunElevation}, {"sun_strength", kSpaceSun}, {"sun_size", 0.5f},
-                 {"planet_azimuth", kPlanetAzimuth}, {"planet_elevation", kPlanetElevation}, {"planet_degrees", kPlanetDegrees}, {"star_light", 2.5f}, {"nebulae", 0.1f}, {"bloom", 0.07f}, {"bloom_width", 0.86f}, {"auto_exposure", 0}, {"exposure", 0.6f}, {"shine_spread", 1}, {"view_rays", 1}}) {
+                 {"planet_azimuth", kPlanetAzimuth}, {"planet_elevation", kPlanetElevation}, {"planet_degrees", kPlanetDegrees}, {"star_light", 2.5f}, {"nebulae", 0.1f}, {"bloom", 0.05f}, {"bloom_width", 0.86f}, {"auto_exposure", 0}, {"exposure", 0.1f}, {"shine_spread", 1}, {"view_rays", 1}}) {
             if (!stage_->set(name, value)) log_error("the renderer has no setting '{}'", name);
         }
     }

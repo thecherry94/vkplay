@@ -563,6 +563,13 @@ for name, text in texts.items():
             f.write(text)
     elif open(at, "rb").read() != text:
         sys.exit(f"{name}.docks: tools/space/outposts.py would write something else now")
+# All of them share one of three berths (place_room in src/scenes/space/fight_shown.cpp). One vertex or material too many, and not a single one arrives: on 2026-12-30 that emptied Kestrel twice.
+ROOM = {"vertices": 4_350_000 // 3, "triangles": 2_900_000 // 3, "materials": 660 // 3}
+used = {"vertices": sum(m["count"] for o in stations.values() for m in o.values()), "triangles": sum(len(i) for o in stations.values() for m in o.values() for i in m["i"]) // 3, "materials": sum(len(o) for o in stations.values())}
+print("of its berth:", ", ".join(f"{used[k]} of {ROOM[k]} {k}" for k in ROOM))
+MOST = 40                                       # materials of one body: `parts` of kPostsRun, in the same file
+if any(len(o) > MOST for o in stations.values()) or any(used[k] > ROOM[k] for k in ROOM):
+    sys.exit("the stations do not fit into their berth: make place_room larger, here too")
 which = [w for w in ("outposts", "craft") if f"only={w}" in sys.argv] or ["outposts", "craft"]
 for name in which:
     if "--check" in sys.argv and len(which) > 1:

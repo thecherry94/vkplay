@@ -221,7 +221,7 @@ float4 ring_seen(SpaceEyes* s, StoredBody* b, float3 eye, float3 d, float until,
     const float lit = along < 0 ? smoothstep(0.97, 1.03, beside) : 1;                     // the planet's shadow lies across it
     const float hides = 1 - exp(-2.2 * dense / max(abs(slope), 0.1));
     const float facing = dot(d, s->to_sun.xyz), same = dot(eye, b->axis.xyz) * dot(s->to_sun.xyz, b->axis.xyz) > 0 ? 1 : 0.35;
-    const float scatters = same * 0.17 + 0.5 * pow(saturate(0.5 + 0.5 * facing), 8);        // against the light its dust glows
+    const float scatters = same * 0.12 + 0.5 * pow(saturate(0.5 + 0.5 * facing), 8);        // against the light its dust glows
     const float3 colour = lerp(float3(0.50, 0.40, 0.31), float3(0.78, 0.76, 0.75), smoothstep(0.25, 0.75, noise(float3(r * 9, 0.5, 9.5)))) * (0.75 + 0.5 * noise(float3(r * 61, 4.5, 2.5)));
     return float4(s->to_sun.w / PI * scatters * lit * hides * colour, 1 - hides);
 }
@@ -249,7 +249,7 @@ float3 seas_seen(SpaceEyes* s, StoredBody* b, float3 n, float3 d, float footprin
     const float to_there = 0.0025 + 1.5 * footprint;
     (void)cloud_at(own - n + normalize(n + to_there * (sun - n * dot(sun, n))), n, footprint, true, tower_up);
     const float steep = (tower - tower_up) / to_there * 0.010;
-    seen = lerp(seen, 0.50 * (sunlight * day * clamp(1 + 1.5 * steep, 0.42, 1.45) + 1.3 * sky), cloud);
+    seen = lerp(seen, 0.42 * (sunlight * day * clamp(1 + 1.5 * steep, 0.42, 1.45) + 1.3 * sky), cloud);
     // On its night side somebody has the lights on.
     const float towns = smoothstep(0.62, 0.80, layers(own * 9 + 5, 4, 6, 9 * footprint)) * (1 - g.sea) * (1 - 0.8 * cloud) * smoothstep(0.05, -0.12, up_there);
     return seen + towns * float3(0.10, 0.060, 0.022) * (0.4 + 1.6 * noise(own * 260));
