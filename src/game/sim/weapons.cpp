@@ -519,7 +519,7 @@ void lost_step(World& world, const Tuning& tuning, std::vector<Event>& events)
     // A large ship does not burst at once: for some seconds one thing in it after the other does.
     for (Ship& ship : world.ships) {
         if (!capital(ship.kind) || (ship.hull > 0 && ship.dying <= 0)) continue;
-        const float before = ship.dying > 0 ? ship.dying : kDiesFor;
+        const float before = ship.dying > 0 ? ship.dying : dies_for(ship.kind);
         ship.dying = before - kDt, ship.shield = 0, ship.hull = ship.dying > 0 ? 1e-3f : 0.0f;
         constexpr float kEvery = 0.45f;
         const HullShape* shape = tuning.hulls.of[static_cast<size_t>(ship.kind)].get();
@@ -543,7 +543,7 @@ void lost_step(World& world, const Tuning& tuning, std::vector<Event>& events)
         if (capital(ship.kind)) {
             const glm::dmat3 turned = glm::mat3_cast(stands(ship));
             for (int i = 0; i < kBigPieces; ++i) {
-                const glm::dvec3 off = big_piece(i), any = chance_ball(world.chance);
+                const glm::dvec3 off = big_piece(i, ship.kind), any = chance_ball(world.chance);
                 Wreck w;
                 w.id = world.next_id++, w.kind = ship.kind, w.side = ship.side, w.shape = static_cast<uint32_t>(i);
                 w.place = ship.place + turned * off, w.speed = ship.speed + turned * (off * 0.16) + any * 5.0;

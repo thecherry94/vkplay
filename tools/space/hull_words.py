@@ -19,6 +19,7 @@ _row(732, 90, [("notice:DANGER", 330), ("notice:VENT", 330), ("notice:RESCUE", 3
 _row(830, 260, [("skull", 260), ("wing", 700), ("word:AW-14", 520), ("word:KC-3", 440)])
 _row(1098, 90, [("word:AIRLOCK 1", 420), ("word:AIRLOCK 2", 420), ("word:BRIDGE", 330), ("word:REACTOR", 380), ("word:ENGINES", 380)])
 _row(1196, 200, [("word:PETREL", 700), ("word:TK-31", 520)])
+_row(1404, 200, [("word:MERIDIAN", 960), ("word:AW-01", 520)])
 WINDOWS_ACROSS, WINDOWS_DOWN = 8, 8
 
 

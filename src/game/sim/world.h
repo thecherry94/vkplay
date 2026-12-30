@@ -38,11 +38,13 @@ constexpr float kAimCone = 24;          // degrees
 // Light: a little slower than a fighter, and weaker. Most enemies are of this kind.
 // The last three stand where they are: a turret, a reactor and a dish are ships that cannot fly, so that everything that finds, aims at and hits ships does so with them.
 // Behind them come those who only have their own business (life/life.h, in the order of Trade): somebody else says where they are in each step, and they can be hit, touched and lost.
-enum class ShipKind : uint8_t { Fighter, Heavy, Light, Turret, Reactor, Dish, Shuttle, Courier, Hauler, Freighter, Tanker, Digger, Liner, Cutter, Ferry, Yacht, Frigate, Caracara, Mounted, Goshawk, Petrel, Sparrow, Lancer, Gnat, Bulwark };
+enum class ShipKind : uint8_t { Fighter, Heavy, Light, Turret, Reactor, Dish, Shuttle, Courier, Hauler, Freighter, Tanker, Digger, Liner, Cutter, Ferry, Yacht, Frigate, Caracara, Mounted, Goshawk, Petrel, Sparrow, Lancer, Gnat, Bulwark, Harrier, Meridian, Stranger, GreatMouth, Battery };
 // Sparrow: the ship that everybody begins with, a worn fighter with poorer guns. The last three are raiders: one flies straight through, one is tiny and comes with others, one has a thick bow (pilots/pilot.h).
 // Large ships that fight: corvettes, one day more. What shoots on them are turrets, ships of their own that ride on them (Ship::rides): each aims for itself, can be chosen, hit and lost.
-constexpr bool capital(ShipKind kind) { return kind == ShipKind::Caracara || kind == ShipKind::Goshawk || kind == ShipKind::Petrel; }
-constexpr bool flies(ShipKind kind) { return kind < ShipKind::Turret || capital(kind) || kind >= ShipKind::Sparrow; }
+// Giants, 700 metres: nobody steers them, a story does (story/night.h). GreatMouth and Battery ride on the black one: what its great beam comes from, and what guards it.
+constexpr bool giant(ShipKind kind) { return kind == ShipKind::Meridian || kind == ShipKind::Stranger; }
+constexpr bool capital(ShipKind kind) { return kind == ShipKind::Caracara || kind == ShipKind::Goshawk || kind == ShipKind::Petrel || giant(kind); }
+constexpr bool flies(ShipKind kind) { return kind < ShipKind::Turret || capital(kind) || (kind >= ShipKind::Sparrow && kind <= ShipKind::Harrier); }
 constexpr bool is_heavy(ShipKind kind) { return kind == ShipKind::Heavy || kind == ShipKind::Bulwark; }       // too wide for caves
 constexpr bool is_fighter(ShipKind kind) { return kind == ShipKind::Fighter || kind == ShipKind::Sparrow; }      // the same hull, hatches and seat
 // Whose weapons lie in the hull until somebody wants them (Ship::armed). A captain has his out always; the player's own corvette, the Petrel, is like a fighter in that.
@@ -50,8 +52,12 @@ constexpr bool puts_away(ShipKind kind) { return flies(kind) && (!capital(kind) 
 constexpr bool on_rails(ShipKind kind) { return kind >= ShipKind::Shuttle && kind <= ShipKind::Frigate; }
 constexpr double kLowest = -0.10;       // a turret looks no deeper than that: the sine of the angle over the deck it stands on
 constexpr int kBigPieces = 8;            // a large ship breaks into as many, and each begins where it was in it: two beside each other, four rows from bow to stern. The same in tools/space/corvettes.py
-constexpr glm::dvec3 big_piece(int which) { constexpr double kRows[] = {-54, -18, 17, 52}; return {which % 2 ? 9.0 : -9.0, 0, kRows[which / 2]}; }
-constexpr float kDiesFor = 6;           // seconds in which a large ship breaks up
+constexpr glm::dvec3 big_piece(int which, ShipKind kind = ShipKind::Caracara)
+{
+    constexpr double kRows[] = {-54, -18, 17, 52}, kGiantRows[] = {-262, -88, 88, 262};         // the latter in giants.py
+    return giant(kind) ? glm::dvec3(which % 2 ? 19.0 : -19.0, 0, kGiantRows[which / 2]) : glm::dvec3(which % 2 ? 9.0 : -9.0, 0, kRows[which / 2]);
+}
+constexpr float dies_for(ShipKind kind) { return giant(kind) ? 14.0f : 6.0f; }        // seconds in which a large ship breaks up
 
 constexpr std::array<float, kMostShipParts> whole_parts()
 {
@@ -86,6 +92,15 @@ struct Arms {
 constexpr Arms arms_with(Gun gun, Arms arms = {})
 {
     arms.guns[shines(gun) ? 0 : 1].gun = gun;
+    return arms;
+}
+// What a ship of that kind leaves its yard with. The Harrier: a large cannon that looks where the nose does, and in each wing a laser that aims for itself.
+constexpr Arms arms_built(ShipKind kind)
+{
+    Arms arms;
+    if (kind != ShipKind::Harrier) return arms;
+    arms.guns[0] = {Gun::Autocannon, 2, true, kOnSecond};
+    arms.guns[1] = arms.guns[2] = {Gun::Beam, 1, false, kOnFirst};
     return arms;
 }
 // The first gun of a kind that this ship has; None: it has none.

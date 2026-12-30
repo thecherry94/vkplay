@@ -83,3 +83,12 @@ bulwark generator 0.00 0.00 7.00  2.00 60
 bulwark shields   0.00 0.20 1.00  1.70 45
 bulwark sensors   0.00 0.20 -5.00  1.40 35
 gnat    engine    0 0 2.0  0.7 5
+harrier engine    -4.10 0.40 8.00  1.50 34
+harrier engine    4.10 0.40 8.00  1.50 34
+harrier gun       0.00 -2.15 -5.00  0.90 26
+harrier laser     7.60 -0.95 1.50  0.80 20
+harrier laser     -7.60 -0.95 1.50  0.80 20
+harrier generator 0.00 0.00 6.00  1.20 32
+harrier shields   0.00 0.40 1.00  0.90 24
+harrier air       0.00 0.60 -3.00  0.70 22
+harrier sensors   0.00 -0.30 -11.00  0.80 18

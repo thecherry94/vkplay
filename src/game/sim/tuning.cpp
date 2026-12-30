@@ -64,7 +64,7 @@ struct OfShip {
     float least, most;
 };
 constexpr OfShip kOfShips[] = {
-    {"length", &ShipNumbers::length, 2, 300},
+    {"length", &ShipNumbers::length, 2, 2500},
     {"speed", &ShipNumbers::speed, 0, 1000},
     {"boost", &ShipNumbers::boost, 0, 1000},
     {"burst", &ShipNumbers::burst, 0, 10000},
@@ -74,8 +74,8 @@ constexpr OfShip kOfShips[] = {
     {"turning", &ShipNumbers::turning, 1, 720},
     {"rolling", &ShipNumbers::rolling, 1, 720},
     {"mass", &ShipNumbers::mass, 0.1f, 1000},
-    {"shield", &ShipNumbers::shield, 1, 100000},
-    {"hull", &ShipNumbers::hull, 1, 100000},
+    {"shield", &ShipNumbers::shield, 1, 1000000},
+    {"hull", &ShipNumbers::hull, 1, 1000000},
     {"shield_back", &ShipNumbers::shield_back, 0, 10},
     {"laser", &ShipNumbers::laser, 0, 10000},
     {"gun", &ShipNumbers::gun, 0, 10000},
@@ -149,7 +149,7 @@ constexpr Other kOthers[] = {
     {"hand.helps_all", [](Tuning& t) -> float& { return t.hand.helps_all; }, 0, 30},
     {"hand.helps_none", [](Tuning& t) -> float& { return t.hand.helps_none; }, 0, 30},
 };
-constexpr const char* kKinds[kShipKinds] = {"fighter", "heavy", "light", "turret", "reactor", "dish", "shuttle", "courier", "hauler", "freighter", "tanker", "digger", "liner", "cutter", "ferry", "yacht", "frigate", "caracara", "mounted", "goshawk", "petrel", "sparrow", "lancer", "gnat", "bulwark"};      // by ShipKind
+constexpr const char* kKinds[kShipKinds] = {"fighter", "heavy", "light", "turret", "reactor", "dish", "shuttle", "courier", "hauler", "freighter", "tanker", "digger", "liner", "cutter", "ferry", "yacht", "frigate", "caracara", "mounted", "goshawk", "petrel", "sparrow", "lancer", "gnat", "bulwark", "harrier", "meridian", "stranger", "great_mouth", "battery"};      // by ShipKind
 
 // All names with the place where their number belongs.
 struct Entry {

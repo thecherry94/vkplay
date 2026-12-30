@@ -92,7 +92,7 @@ void how_it_ends()
     while (world_find(world, it) && lasted < 60) world_step(world, {}, g_tuning, {}, events), lasted += kStep;
     const auto bursts = std::ranges::count_if(events, [&](const Event& e) { return e.what == Event::What::Explosion && e.ship == it; });
     std::printf("it breaks up for %.2f s, with %d explosions\n", lasted, static_cast<int>(bursts));
-    CHECK(std::abs(lasted - static_cast<double>(kDiesFor)) < 0.1, " ");
+    CHECK(std::abs(lasted - static_cast<double>(dies_for(ShipKind::Caracara))) < 0.1, " ");
     CHECK(bursts > 8, " ");
     CHECK(world.ships.empty(), " ");
     CHECK(std::ranges::count_if(events, [](const Event& e) { return e.what == Event::What::ShipGone; }) == 7, " ");
