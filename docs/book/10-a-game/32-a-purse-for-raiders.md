@@ -9,7 +9,7 @@ anything one met. So before the first new ship comes, everything around it chang
 
 ## The idea
 
-**Guns are mounts.** A ship has a list of places for guns. In each lies a weapon of a size, and each is *gimballed*, so it follows the pointer by itself, or *fixed*, so it looks where the nose looks, hits a quarter harder and draws less. Whoever trusts his hand gets more out of the same hatch. Raiders shoot with the same list.
+**Guns are mounts.** A ship has a list of places for guns. In each lies a weapon of a size, and each is *gimballed*, so it follows the pointer by itself, or *fixed*, so it looks where the nose looks, hits two fifths harder and draws less. Whoever trusts his hand gets more out of the same hatch. Raiders shoot with the same list.
 
 **Three sets.** A button fires whatever has been put on it, and there are three such orders: `U` takes the next. With two guns that is a luxury. With six it is the difference between a ship and a panic.
 
@@ -59,6 +59,11 @@ a wingman, it is 100, 93 and 78 of 100 for beginners, experienced ones and the b
 **Three of them in a file for one.** The arena said that a Bulwark is won against in 24 fights of 100. Its three waves had brought three. A number is about what has been measured, not about what one has asked.
 
 **Help that needed nobody.** With weaker raiders the two fighters of the Watch won every fight in a broken lane, 100 of 100, and every freighter was saved while the player looked on. The tests ask for both ends of such a scale, too hard and too easy, and said so. The gangs there are larger now: 95 of 100, and three of twelve freighters are lost if nobody helps.
+
+**A gun that nobody wanted.** After an evening with a fixed cannon Philipp wrote: "Aiming with the non gimballed weapons is really difficult for the reward they bring." Half of that was a mistake. Whoever pressed both buttons aimed for the lasers, straight at the enemy, and the cannon beside them got no lead, so against anybody who flew across it could not hit at all. Now each fixed gun
+looks for itself: whoever is within 1.3 degrees of the place where its own shots would meet him is met, and at 2.8 degrees nothing helps any more. The brackets turn green when it is so. And it hits 1.4 times as hard, not 1.25.
+
+{{code: src/game/sim/weapons.cpp#snap}}
 
 ## Further reading
 

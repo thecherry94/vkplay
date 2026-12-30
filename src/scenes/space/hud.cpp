@@ -193,12 +193,14 @@ void own_ship(const HudFacts& f, Pen& pen)
     if (f.helped) pen.ring(aim.at, r * 1.15f, faded(kGood, 0.8f), 1.3f);
     if (f.fixed && f.armed >= 1) {                              // where guns shoot that look where the nose does: two brackets
         const EdgeMark nose = edge_mark(pen.view_proj, f.nose_at, pen.size, 0);
-        const float half = pen.unit(0.0135f), foot = pen.unit(0.006f);
+        const float half = pen.unit(f.snaps ? 0.0115f : 0.0135f), foot = pen.unit(0.006f);
+        const ImU32 tone = f.snaps ? kGood : kPlain;             // green: shoot
+        const float thick = f.snaps ? 3.2f : 2.0f;
         for (const float s : {-1.0f, 1.0f}) {
-            pen.line(nose.at + glm::vec2(s * half, -half), nose.at + glm::vec2(s * half, half), kPlain, 2.0f);
-            for (const float e : {-1.0f, 1.0f}) pen.line(nose.at + glm::vec2(s * half, e * half), nose.at + glm::vec2(s * (half - foot), e * half), kPlain, 2.0f);
+            pen.line(nose.at + glm::vec2(s * half, -half), nose.at + glm::vec2(s * half, half), tone, thick);
+            for (const float e : {-1.0f, 1.0f}) pen.line(nose.at + glm::vec2(s * half, e * half), nose.at + glm::vec2(s * (half - foot), e * half), tone, thick);
         }
-        pen.list.AddCircleFilled(pen.at(nose.at), pen.unit(0.0020f), kPlain);
+        pen.list.AddCircleFilled(pen.at(nose.at), pen.unit(0.0020f), tone);
     }
     if (f.set_new > 0 && f.alive) {                             // what is on the buttons now
         const float y = middle.y + pen.unit(0.205f), fades = std::min(1.0f, f.set_new * 2);
@@ -713,4 +715,8 @@ void hud_draw(const HudFacts& f, ImDrawList& list, glm::vec2 size)
     draw(f, list, size);
     list.ChannelsMerge();
     if (f.black > 0) list.AddRectFilled({0, 0}, {size.x, size.y}, IM_COL32(0, 0, 0, static_cast<int>(255 * std::min(f.black, 1.0f))));
+    if (!f.epilogue.empty()) {
+        Pen pen{list, size, glm::mat4(1)};
+        for (size_t i = 0; i < f.epilogue.size(); ++i) pen.text({size.x * 0.5f, size.y * (0.42f + 0.055f * static_cast<float>(i))}, i == 0 ? 0.034f : 0.026f, faded(i == 0 ? kPlain : kPale, f.epilogue[i].second), f.epilogue[i].first, 0.5f);
+    }
 }

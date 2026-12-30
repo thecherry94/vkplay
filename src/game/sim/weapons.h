@@ -25,6 +25,7 @@ const GunNumbers& shells_of(const Tuning& tuning, const Ship& ship);
 const LaserNumbers& light_of(const Tuning& tuning, const Ship& ship);
 // How much more one of this size and mount gives than a small one that follows the pointer.
 float gun_strength(const Tuning& tuning, const GunFit& fit);
+constexpr float kSparedAt = 0.15f;      // the hull that is left to whoever is spared
 constexpr float kStoreAgain = 0.15f;    // of the store: from there on a beam that has emptied it shines again
 const MissileNumbers& missile_of(const Tuning& tuning, const Ship& ship);
 // Salvos of missiles that it leaves a station with; racks: that the yard has built in.
@@ -32,6 +33,8 @@ uint32_t missiles_full(const Tuning& tuning, const Ship& ship, int racks);
 inline double gun_reach(const GunNumbers& n) { return static_cast<double>(n.speed) * static_cast<double>(n.left); }
 
 // Where `from` has to aim so that a shot of this speed meets `to`, if both go on as they do. Without such a place: where `to` is.
+// How much a fixed gun of this ship is drawn to somebody almost before the nose: 1 all the way, 0 not at all. way: there from its muzzle, of length 1.
+float fixed_snap(const World& world, const Ship& ship, size_t gun, const Tuning& tuning, glm::dvec3* way = nullptr);
 glm::dvec3 lead_place(const Ship& from, const Ship& to, double shot_speed);
 
 // The enemy that is nearest to where the ship aims, among those within kAimCone of its nose. 0: nobody.

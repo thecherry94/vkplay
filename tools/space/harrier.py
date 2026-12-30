@@ -1,6 +1,6 @@
 """The Watch's heavy fighter, 26 m: a broad hull between two large engines, a cannon below the nose and one in each wing. What a new pilot flies in the first night, and what everybody saves for afterwards.
   blender --background --factory-startup --python tools/space/harrier.py -- assets/models/space
-writes harrier.gltf and .bin: `harrier`, and `harrier_guns`, the three barrels, which slide 2.4 m back into their houses (src/scenes/space/mounts.cpp). Built four times as large with the kit of the corvettes and then made smaller, so that
+writes harrier.gltf and .bin: `harrier`, `harrier_dead` without fire in its engines, and `harrier_guns`, the three barrels, which slide 2.4 m back into their houses (src/scenes/space/mounts.cpp). Built four times as large with the kit of the corvettes and then made smaller, so that
 its plates, hatches and seams have the size that they have on a fighter. Nose along -z, the middle at the origin; muzzles at (0, -2.15, -13.4) and (+-7.6, -0.95, -5.2), engines at (+-4.1, 0.4, 14.8) with a radius of 1.4.
 """
 import math
@@ -12,7 +12,7 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import capital as c
-from capital import ACCENT, ARMOUR, COIL, DARK, FINS, LAMP, MACHINE, MARKS, RED, SECOND, SHEET, STEEL, Field, Hull, Ship, nozzle, stuff
+from capital import ACCENT, ARMOUR, COIL, DARK, FINS, FIRE, LAMP, MACHINE, MARKS, RED, SECOND, SHEET, STEEL, Field, Hull, Ship, nozzle, stuff
 from corvettes import both, gap_things, livery
 from kit import blade
 from shapes import box, frame, lathe, loft, moved, pipe
@@ -140,11 +140,15 @@ def finish(folder):
     livery(out, "harrier", WATCH)
     out.put(MARKS, {"name": "hull marks", "alphaMode": "MASK", "alphaCutoff": 0.5, "pbrMetallicRoughness": {"baseColorTexture": out.picture("hull/marks_base.png", "hull marks base"), "baseColorFactor": [0.03, 0.045, 0.09, 1], "metallicFactor": 0, "roughnessFactor": 0.6}})
     numbers = {**{k: out.numbers[("harrier", k)] for k in WATCH}, MARKS: out.numbers[MARKS]}
+    out.stuff(("dead", FIRE), ("dead fire", (0.03, 0.028, 0.026), 0, 0.9, None, 1, None), "hull", "hull")
     for name, ship in (("harrier", harrier()), ("harrier_guns", guns())):
         m = Matrix.Scale(SMALLER, 4)
         ship.things = [moved(t, m) for t in ship.things]
         ship.marks = [([m @ Vector(p) for p in corners], what) for corners, what in ship.marks]
-        file.mesh(name, ship.primitives(file, numbers, WATCH))
+        all_ = ship.primitives(file, numbers, WATCH)
+        file.mesh(name, all_)
+        if name == "harrier":                                   # the same with engines that have gone out
+            file.mesh("harrier_dead", [{**p, "material": out.numbers[("dead", FIRE)]} if p["material"] == numbers[FIRE] else p for p in all_])
     write(file, out, folder, "harrier", "harrier.py")
 
 

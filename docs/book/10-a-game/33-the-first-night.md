@@ -13,9 +13,9 @@ He also remembered FreeSpace 2, "something about the scale and battles of the sh
 
 **The great weapon is not meant for him.** The beam of the black ship costs a corvette everything and a giant a quarter. It warns for six seconds, glows for three, burns for four, and is silent for three quarters of a minute. The line is fixed when it begins to glow. Whoever dies in it has been told by the radio, by a sound, by light and by a word on the glass.
 
-**He takes away one part.** A fighter cannot fight 700 metres. But the beam has a mouth, the mouth sits between two batteries, and those are as large as something one can shoot. Whether he breaks it decides whether nine hundred people get to their boats. The ship is lost either way.
+**He takes away one part.** A fighter cannot fight 700 metres. But the beam has a mouth, a shield lies before the mouth, and two generators feed the shield: those are as large as something one can shoot, and one sees their power run to it. Whether he breaks it decides whether nine hundred people get to their boats. The ship is lost either way.
 
-**Beats, and between them an ordinary fight.** The night is a list of ten: patrol, two strays, it falls out, the first beam, the two giants, batteries, mouth, boats, the way home, black. Each ends by something that happens or by a clock, whichever comes first. So nobody can be stuck in it, whether he flies away, does nothing, or is lost in the middle. Everything else is what the game does anyway: raiders with a purse, wingmen, turrets.
+**Beats, and between them an ordinary fight.** The night is a list of ten: patrol, two strays, it falls out, the first beam, the two giants, the shield, the mouth, boats, the way home, black. Each ends by something that happens or by a clock, whichever comes first. So nobody can be stuck in it, whether he flies away, does nothing, or is lost in the middle. Everything else is what the game does anyway: raiders with a purse, wingmen, turrets.
 
 **A world set aside.** A practice fight already had to put the real world away and bring it back. The night uses the same two functions. Whoever has a pilot can remember it without risk, and whoever closes the game in the middle of it was never away.
 
@@ -27,9 +27,9 @@ He also remembered FreeSpace 2, "something about the scale and battles of the sh
 
 {{code: src/game/story/night.cpp#beats}}
 
-**Nobody steers a giant.** Where it is follows from the time alone, and the black one turns its bow by seven degrees a second to whoever its beam is meant for, but never while it glows. Their turrets, the batteries and the mouth ride on them as turrets ride on a corvette.
+**Nobody steers a giant.** Where it is follows from the time alone, and the black one turns its bow by seven degrees a second to whoever its beam is meant for, but never while it glows. Their turrets, the generators and the mouth ride on them as turrets ride on a corvette.
 
-**Light that says how large it is.** The Meridian is drawn by some hundreds of windows and a lamp every 34 metres along two edges. The black one has no window. It was too black at first: a silhouette that hid stars, and nothing to aim at. A few weak violet lamps over its back and between the prongs made a shape of it.
+**Light that says how large it is.** The Meridian is drawn by some hundreds of windows and a lamp every 34 metres along two edges. The black one has no window. It was too black at first: a silhouette that hid stars, and nothing to aim at. A few weak lamps over its back and between the prongs made a shape of it. They were violet, and Philipp did not want that; now they are a cold white, and what the beam takes before it burns glows like coal until it turns white.
 
 {{code: src/scenes/space/night_shown.cpp#great-beam-shown}}
 
@@ -45,6 +45,11 @@ He also remembered FreeSpace 2, "something about the scale and battles of the sh
 `game_great` sends a corvette, a giant and a fighter through the beam, and one fighter past it at 60 metres. `space_new_pilot_selftest` starts the game as somebody who has never flown, in a window, with real keys. In the middle of the battle a picture takes 5.2 ms at 2560x1440 on the RTX 3080, in the median.
 
 ## What went wrong
+
+**Why turrets?** At first the mouth could only be hurt when the two batteries beside it were gone. After his first night Philipp wrote: "Just don't understand why the turrets need to be destroyed for the laser mouth to become vulnerable. We should have to destroy the shield generator or something." The rule was the same, but it had no reason. Now there is a shield, and what feeds it can be seen.
+
+**He had won, and nobody told him.** In that same night her people got out, and he was shot down some seconds later. All that he could say of the end was: "Got obliterated." So nobody is blown up any more once the boats are away. His ship is shot to a cripple and drifts, whoever hunted him takes him for dead, and when it is dark one reads who got out.
+
 
 **She died of the beat before.** The Meridian was lost after the second beam, though each should have cost her a quarter. One line asked whether the time of the beat was up, and had been answered before the beat changed: so the first step of each new beat was late already, and to be late meant her end.
 

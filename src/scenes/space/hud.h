@@ -39,6 +39,7 @@ struct HudFacts {
     float set_new = 0;                  // seconds that it is still worth a word,
     std::string guns_first, guns_second;                // what each button fires in it
     bool fixed = false, throws = false; // something in it looks where the nose does; something throws what has to be aimed ahead
+    bool snaps = false;                 // a fixed gun meets somebody as he flies now
     glm::vec3 nose_at = {};             // a place far ahead of the nose
     float store = 1, dazzled = 0;       // energy for them; seconds that a flare still throws them off
     bool dry = false;
@@ -109,6 +110,7 @@ struct HudFacts {
     float skips = 0;                        // 0 to 1: how long he has held the key for that
     int in_line = 0;                        // of the great beam: 1 close to it, 2 in it
     float black = 0;                        // before his eyes
+    std::vector<std::pair<std::string, float>> epilogue;       // what he reads there, and how bright each line is
     std::string practice;                   // what stands at the top in place of all goals: this fight is for nothing
     struct Goal {
         std::string name, what;             // what: such as "mine at Pell"; of a signal what it says it is

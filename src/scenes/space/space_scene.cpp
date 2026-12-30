@@ -1334,12 +1334,17 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     f.black = black_;
     for (const uint32_t id : night_goals(journey_.night, fight_.world)) {
         const Ship& s = *world_find(fight_.world, id);
-        f.breaks.push_back({.name = s.kind == ShipKind::Battery ? "battery" : "the mouth", .place = vec3(s.place - origin_), .metres = me ? glm::distance(s.place, me->place) : 0, .hull = s.hull, .shield = s.shield});
+        f.breaks.push_back({.name = s.kind == ShipKind::Shielder ? "shield generator" : "beam emitter", .place = vec3(s.place - origin_), .metres = me ? glm::distance(s.place, me->place) : 0, .hull = s.hull, .shield = s.shield});
     }
     if (has_night(journey_.night)) {
         const Night& n = journey_.night;
         const Ship* she = world_find(fight_.world, n.meridian);
-        f.night = n.beat == Night::Beat::Batteries ? "break the two batteries beside its mouth" : n.beat == Night::Beat::Mouth ? "break its mouth" : n.beat == Night::Beat::Strays ? "two raiders" : n.beat == Night::Beat::WayHome ? "home" : " ";
+        f.night = n.beat == Night::Beat::Shields ? "break the two shield generators" : n.beat == Night::Beat::Mouth ? "its shield is down: break the beam emitter" : n.beat == Night::Beat::Strays ? "two raiders" : n.beat == Night::Beat::Boats ? n.saved ? "keep the raiders off her boats" : " " : n.beat == Night::Beat::WayHome ? n.adrift > 0 ? "engines dead" : "fly home" : " ";
+        if (n.beat == Night::Beat::Black) {
+            std::vector<std::string> lines = night_epilogue(n);
+            lines.push_back(first_night_ ? "The Watch has closed your file. The bill for picking you up is 1,500 credits." : "That was years ago.");
+            for (size_t i = 0; i < lines.size(); ++i) f.epilogue.push_back({lines[i], std::clamp(static_cast<float>(n.since - 2.8 - 3.4 * static_cast<double>(i)), 0.0f, 1.0f) * std::clamp(static_cast<float>(18.6 - n.since), 0.0f, 1.0f)});
+        }
         f.may_skip = n.all < 14, f.skips = skips_ / 1.5f;
         if (she && she->dying <= 0 && n.beat >= Night::Beat::FirstBeam && n.beat <= Night::Beat::Boats) f.ward = {.on = true, .shield = she->shield, .hull = she->hull};
         if (const double beside = me ? great_beside(n.beam, fight_.tuning, me->place) : 1e300; beside < 160) f.in_line = beside < 45 ? 2 : 1;
@@ -1447,13 +1452,14 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     f.speed = static_cast<float>(glm::length(me->speed)), f.throttle = me->throttle, f.shield = me->shield, f.hull = me->hull, f.heat = me->heat;
     f.armed = me->armed, f.arming = me->armed > 0 && me->armed < 1;
     f.arms = me->arms, f.lance = 0, f.set = set_, f.set_new = std::max(0.0f, set_new_), f.store = me->store, f.dry = me->dry || me->store < 0.04f, f.dazzled = me->dazzled;
-    f.fixed = f.throws = false, f.nose_at = local(last_place_ + last_facing_ * dvec3(0, 0, -700));
+    f.fixed = f.throws = f.snaps = false, f.nose_at = local(last_place_ + last_facing_ * dvec3(0, 0, -700));
     f.guns_first.clear(), f.guns_second.clear();
     for (size_t i = 0; i < kMostGuns; ++i) {
         const GunFit& g = me->arms.guns[i];
         if (g.gun == Gun::None || !(g.groups >> (2 * set_) & 3)) continue;
         if (g.gun == Gun::Lance) f.lance = std::max(f.lance, std::min(1.0f, me->guns[i].charge / std::max(fight_.tuning.lance.charge, 0.01f)));
         f.fixed |= g.fixed, f.throws |= !shines(g.gun);
+        f.snaps |= g.fixed && me->armed >= 1 && fixed_snap(fight_.world, *me, i, fight_.tuning) > 0.5f;
         const char* name = kArmsForSale[shines(g.gun) ? 0 : 1][static_cast<size_t>(g.gun) % 3].name;
         if (g.groups & group_bit(set_, 0)) f.guns_first += (f.guns_first.empty() ? "" : " + ") + std::string(name);
         if (g.groups & group_bit(set_, 1)) f.guns_second += (f.guns_second.empty() ? "" : " + ") + std::string(name);

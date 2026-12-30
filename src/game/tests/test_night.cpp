@@ -13,7 +13,7 @@ namespace {
 
 Tuning g_tuning;
 System g_system;
-constexpr const char* kBeats[] = {"patrol", "strays", "falls out", "first beam", "giants", "batteries", "mouth", "boats", "way home", "black"};
+constexpr const char* kBeats[] = {"patrol", "strays", "falls out", "first beam", "giants", "shields", "mouth", "boats", "way home", "black"};
 
 // Somebody who flies as he is told, no artist: to whatever he is to break, else he leaves it to `pilot`. He turns away from the beam's line.
 ShipInput hand(const Journey& j, bool& away)

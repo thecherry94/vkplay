@@ -7,7 +7,7 @@
 
 namespace {
 
-enum When : int { Always, GotOut, NotOut, OneGone, HitOnce, HitTwice, HitOften };
+enum When : int { Always, GotOut, NotOut, OneGone, HitOnce, HitTwice, HitOften, Adrift };
 constexpr const char *kShe = "Meridian", *kLead = "Harrier One", *kOsprey = "Osprey 14";
 // Beat, its second from which on it may be said, who, what, and under which condition.
 constexpr NightLine kLines[] = {
@@ -26,10 +26,10 @@ constexpr NightLine kLines[] = {
     {4, 1, kLead, "It cut her in half. It just cut her in half.", Always},
     {4, 6, kShe, "All guns on it. Fighters, keep those raiders off me.", Always},
     {4, 22, kLead, "They came with it. Watch your back, Two.", Always},
-    {5, 0.5, kShe, "That beam sits between two batteries. Harrier Two, take them out.", Always},
-    {5, 9, kLead, "Come in from the side. Never down its throat.", Always},
-    {5, 0, kLead, "One battery gone. One more.", OneGone},
-    {6, 0.5, kShe, "Both down. The mouth is open. Put everything into it.", Always},
+    {5, 0.5, kShe, "There is a shield before that beam. Harrier Two, break the two generators.", Always},
+    {5, 9, kLead, "The bright ones on its prongs. Come in from the side.", Always},
+    {5, 0, kLead, "One generator gone. The shield is flickering.", OneGone},
+    {6, 0.5, kShe, "Its shield is down. Put everything into that beam.", Always},
     {6, 12, kLead, "Between the prongs, Two. In, shoot, out.", Always},
     {-1, 0, kShe, "Our shield is gone. Damage control to all decks.", HitOnce},
     {-1, 0, kShe, "We are hit. Decks four to nine are open.", HitTwice},
@@ -43,7 +43,7 @@ constexpr NightLine kLines[] = {
     {7, 30, kLead, "Nine hundred people.", NotOut},
     {8, 1, kLead, "Go home, Two. Straight for Kestrel, and do not look back.", Always},
     {8, 11, kLead, "Three behind us, and they are fast.", Always},
-    {8, 21, kLead, "I have lost an engine. Keep going. Keep go--", Always},
+    {8, 0, kLead, "Two, your engines are out. Two? I cannot turn ba--", Adrift},
 };
 constexpr const char* kWarnings[] = {"It is charging. Get off its line.", "Another one coming. Clear its bow.", "It is glowing again. Everybody move."};
 
@@ -78,7 +78,7 @@ std::optional<Said> night_says(NightRadio& r, const Night& n, const World& world
         if (l.who == kShe && !lives) continue;
         if (l.who == kOsprey && !world_find(world, n.osprey)) continue;
         const int gone = (n.wound & 1) + (n.wound >> 1 & 1);
-        const bool now = l.when == Always ? true : l.when == GotOut ? n.saved : l.when == NotOut ? !n.saved : l.when == OneGone ? gone == 1 : n.beat < Night::Beat::Giants || n.beat > Night::Beat::Mouth || charges ? false : l.when == HitOnce ? she->shield <= 0 : l.when == HitTwice ? she->hull < 0.8f : she->hull < 0.55f;
+        const bool now = l.when == Always ? true : l.when == GotOut ? n.saved : l.when == NotOut ? !n.saved : l.when == OneGone ? gone == 1 : l.when == Adrift ? n.adrift > 0 : n.beat < Night::Beat::Giants || n.beat > Night::Beat::Mouth || charges ? false : l.when == HitOnce ? she->shield <= 0 : l.when == HitTwice ? she->hull < 0.8f : she->hull < 0.55f;
         if (!now || n.since < l.at) continue;
         if (l.beat >= 0 && l.at > 2 && n.since > l.at + 14) { r.said.insert(static_cast<int>(i)); continue; }
         r.said.insert(static_cast<int>(i));

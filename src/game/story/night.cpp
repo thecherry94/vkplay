@@ -19,7 +19,7 @@ constexpr double kHerSpeed = 14;
 constexpr dvec3 kFallsOut = {-1050, 330, -3000}, kStays = {-560, 215, -2050};      // the black one: where it comes to rest from, and where it is then
 constexpr dvec3 kOsprey = {-210, 20, -1010};
 // Seconds after which a beat ends in any case.
-constexpr double kLongest[kNightBeats] = {38, 110, 20, 40, 75, 200, 200, 70, 75, 7};
+constexpr double kLongest[kNightBeats] = {38, 110, 20, 40, 75, 200, 200, 70, 90, 19};
 
 Ship* find(Journey& j, uint32_t id) { return id ? world_find(j.fight.world, id) : nullptr; }
 bool lives(const Journey& j, uint32_t id)
@@ -55,14 +55,14 @@ void stranger_comes(Journey& j, std::vector<Event>& events)
     find(j, n.stranger)->shield = 0;                        // all it has goes into its beam
     const auto rides = [&](ShipKind kind, const dvec3& at) {
         Ship& s = world_add(w, j.fight.tuning, kind, kTheirs, {});
-        s.rides = n.stranger, s.mount = at, s.shield = kind == ShipKind::Battery ? 1.0f : 0.0f;
+        s.rides = n.stranger, s.mount = at, s.shield = 0;
         return s.id;
     };
     n.mouth = rides(ShipKind::GreatMouth, {0, 0, -104});
-    n.batteries = {rides(ShipKind::Battery, {31, 20.6, -168}), rides(ShipKind::Battery, {-31, 20.6, -168})};
+    n.shielders = {rides(ShipKind::Shielder, {31, 20.6, -168}), rides(ShipKind::Shielder, {-31, 20.6, -168})};
     n.beam = {.mouth = n.mouth};
     riders_stow(w, n.stranger);
-    for (const Ship& s : std::vector<Ship>(w.ships)) if (s.rides == n.stranger && s.kind != ShipKind::GreatMouth) fight_joins(j.fight, s.id, s.kind == ShipKind::Battery ? 0.4f : 0.15f, 0);        // its turrets are there for larger ones than him
+    for (const Ship& s : std::vector<Ship>(w.ships)) if (s.rides == n.stranger && s.kind == ShipKind::Mounted) fight_joins(j.fight, s.id, s.mount.z < -200 ? 0.5f : 0.15f, 0);      // those on the prongs look after the mouth, the others are there for larger ones than him
     const dvec3 at = n.middle + kFallsOut;
     events.push_back({.what = Event::What::Arrival, .ship = n.stranger, .from = at, .at = at, .normal = {0, 0, 1}, .strength = 700});
 }
@@ -103,7 +103,8 @@ void begins(Journey& j, Act beat, std::vector<Event>& events)
     case Act::FallsOut: stranger_comes(j, events); break;
     case Act::FirstBeam: (void)great_aims(n.beam, j.fight.world, n.osprey); break;
     case Act::Giants: n.next_wave = 1; break;
-    case Act::WayHome: n.next_wave = 4; break;
+    case Act::Boats: if (Ship* me = find(j, j.fight.player)) me->spared = true; break;
+    case Act::WayHome: n.next_wave = 9; if (Ship* me = find(j, j.fight.player)) me->spared = true; break;
     default: break;
     }
 }
@@ -113,7 +114,7 @@ void begins(Journey& j, Act beat, std::vector<Event>& events)
 std::vector<uint32_t> night_goals(const Night& n, const World& world)
 {
     std::vector<uint32_t> out;
-    if (n.beat == Act::Batteries) for (const uint32_t b : n.batteries) if (const Ship* s = world_find(world, b); s && s->hull > 0) out.push_back(b);
+    if (n.beat == Act::Shields) for (const uint32_t b : n.shielders) if (const Ship* s = world_find(world, b); s && s->hull > 0) out.push_back(b);
     if (n.beat == Act::Mouth) if (const Ship* s = world_find(world, n.mouth); s && s->hull > 0) out.push_back(n.mouth);
     return out;
 }
@@ -150,11 +151,11 @@ void night_begins(Journey& j, uint64_t seed, Act from)
         n.all = 60;
         if (from >= Act::FallsOut) stranger_comes(j, none), find(j, n.stranger)->place = n.middle + kStays, find(j, n.stranger)->facing = looks(-kStays);
         if (from > Act::FirstBeam) std::erase_if(f.world.ships, [&](const Ship& s) { return s.id == n.osprey || s.rides == n.osprey; });
-        if (from > Act::Batteries) for (const uint32_t b : n.batteries) find(j, b)->hull = 0;
+        if (from > Act::Shields) for (const uint32_t b : n.shielders) find(j, b)->hull = 0;
         if (from > Act::Mouth) find(j, n.mouth)->hull = 0, n.saved = true;
         if (Ship* me2 = find(j, f.player); me2) me2->place += kHers * (kHerSpeed * n.all);
         for (const uint32_t w : n.wing) find(j, w)->place += kHers * (kHerSpeed * n.all);
-        if (from >= Act::Batteries && from <= Act::Mouth) {                 // before its bow, a little aside
+        if (from >= Act::Shields && from <= Act::Mouth) {                 // before its bow, a little aside
             const Ship& it = *find(j, n.stranger);
             const dvec3 at = it.place + kHers * (kHerSpeed * n.all) + it.facing * dvec3(430, 190, -880);
             Ship& me3 = *find(j, f.player);
@@ -181,13 +182,13 @@ void night_step(Journey& j, const ShipInput& player, std::vector<Event>& events)
     if (n.ends) return;
     n.since += kStep, n.all += kStep;
     (void)std::exchange(j.hand, {});
-    fight_step(f, n.beat == Act::Black ? ShipInput{} : input_cleaned(player), events);
+    fight_step(f, n.beat == Act::Black || n.adrift > 0 ? ShipInput{} : input_cleaned(player), events);
     f.state = Fight::State::Runs, f.peace = true;
     great_step(n.beam, f.world, f.tuning, events);
-    // The mouth hides behind its two batteries: as long as one of them is left it cannot be hurt.
-    const int guards = static_cast<int>(lives(j, n.batteries[0])) + static_cast<int>(lives(j, n.batteries[1]));
-    if (Ship* m = find(j, n.mouth); m && guards > 0) m->hull = 1;
-    if (n.stranger) n.wound = static_cast<uint8_t>((lives(j, n.batteries[0]) ? 0 : 1) | (lives(j, n.batteries[1]) ? 0 : 2) | (lives(j, n.mouth) ? 0 : 4));
+    // A shield lies before the mouth, and two generators feed it: as long as one of them runs nothing gets through.
+    const int guards = static_cast<int>(lives(j, n.shielders[0])) + static_cast<int>(lives(j, n.shielders[1]));
+    if (Ship* m = find(j, n.mouth); m) m->shield = guards > 0 ? 1.0f : 0.0f, m->hull = guards > 0 ? 1.0f : m->hull;
+    if (n.stranger) n.wound = static_cast<uint8_t>((lives(j, n.shielders[0]) ? 0 : 1) | (lives(j, n.shielders[1]) ? 0 : 2) | (lives(j, n.mouth) ? 0 : 4));
     giants_move(j);
 
     const bool late = n.since >= kLongest[static_cast<size_t>(n.beat)], she = lives(j, n.meridian);
@@ -213,8 +214,8 @@ void night_step(Journey& j, const ShipInput& player, std::vector<Event>& events)
         if (Ship* o = find(j, n.osprey); o && late) o->hull = 0;
         if (late || (n.beam.burnt > 0 && !find(j, n.osprey))) begins(j, Act::Giants, events);
         break;
-    case Act::Giants: if (late || (n.waves > 0 && n.since > 25 && small_ones(f.world, kTheirs) == 0)) begins(j, guards > 0 ? Act::Batteries : Act::Mouth, events); break;
-    case Act::Batteries: if (guards == 0) begins(j, Act::Mouth, events); break;
+    case Act::Giants: if (late || (n.waves > 0 && n.since > 25 && small_ones(f.world, kTheirs) == 0)) begins(j, guards > 0 ? Act::Shields : Act::Mouth, events); break;
+    case Act::Shields: if (guards == 0) begins(j, Act::Mouth, events); break;
     default: break;
     }
     if (n.beat >= Act::Giants && n.beat <= Act::Mouth) {
@@ -231,11 +232,35 @@ void night_step(Journey& j, const ShipInput& player, std::vector<Event>& events)
             const Ship* me = world_find(f.world, f.player);
             wave_comes(j, {Lancer, Light, Light}, Rank::Aces, me->place - glm::normalize(me->facing * dvec3(0, 0, -1)) * 1900.0 + dvec3(0, 300, 0), events), n.next_wave = -10;
         }
-        // Nobody gets home that night.
-        if (late) if (Ship* me = world_find(f.world, f.player)) me->hull = 0;
+        // Nobody gets home that night. When his ship has had enough its engines stop, and whoever hunted him takes him for dead and leaves.
+        Ship* me = world_find(f.world, f.player);
+        if (n.adrift <= 0 && n.since > 14 && (me->hull <= kSparedAt + 0.01f || n.since > 42)) {
+            n.adrift = kStep;
+            events.push_back({.what = Event::What::Explosion, .ship = me->id, .from = me->place, .at = me->place + me->facing * dvec3(0, 0.4, 13), .strength = 9});
+            events.push_back({.what = Event::What::PartOut, .ship = me->id, .strength = 0});
+        }
+        if (n.adrift > 0) {
+            n.adrift += kStep;
+            me->hull = kSparedAt, me->shield = 0, me->throttle = 0, me->boosts = false, me->parts[0] = me->parts[1] = 0, me->spin = {0.10f, 0.06f, 0.17f};
+            me->speed *= 1 - 0.15 * kStep;
+            for (Ship& s : f.world.ships)
+                if (s.side == kTheirs && flies(s.kind) && !giant(s.kind)) s.speed = glm::normalize(s.place - me->place + dvec3(0, 300, 0)) * (260.0 + 150 * n.adrift), s.facing = looks(s.speed), s.boosts = true;
+            std::erase_if(f.pilots, [&](const Pilot& p) { const Ship* s = world_find(f.world, p.ship); return s && s->side == kTheirs && flies(s->kind); });
+            if (n.adrift > 5) std::erase_if(f.world.ships, [&](const Ship& s) { return s.side == kTheirs && flies(s.kind) && !giant(s.kind); });
+            if (n.adrift > 12) return begins(j, Act::Black, events);
+        }
     } else if (n.beat == Act::Black && late) n.ends = true;
 }
 // book-end: beats
+
+std::vector<std::string> night_epilogue(const Night& n)
+{
+    std::vector<std::string> out;
+    out.push_back(n.saved ? "912 people got out of the Meridian." : "Nobody got out of the Meridian.");
+    out.push_back(n.saved ? "They were told that a pilot had broken the beam. Nobody could tell them who." : n.wound ? "The black ship left with a scar. Nobody has seen it since." : "The black ship left as it had come. Nobody has seen it since.");
+    out.push_back("You were found four days later, adrift, with eleven minutes of air.");
+    return out;
+}
 
 int night_kept(const Night& n) { return 1 | n.wound << 1 | (n.saved ? 16 : 0); }
 

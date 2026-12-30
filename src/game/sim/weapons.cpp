@@ -259,6 +259,14 @@ Muzzle muzzle_of(const World& world, const Ship& ship, size_t i, float ahead, co
     const glm::dvec3 from = ship.place + ship.facing * sits, meet = ship.place + way * (target ? std::max(glm::distance(target->place, ship.place), 150.0) : 1000.0);
     return {from, glm::normalize(meet - from)};
 }
+// Where this gun shoots in the end. One that is fixed is drawn a little to whoever is almost before it, each gun to where its own shots would meet him: a laser at him, a shell ahead of him.
+Muzzle aimed_muzzle(const World& world, const Ship& ship, size_t i, float ahead, const Tuning& tuning)
+{
+    Muzzle m = muzzle_of(world, ship, i, ahead, tuning);
+    glm::dvec3 way;
+    if (const float share = ship.arms.guns[i].fixed ? fixed_snap(world, ship, i, tuning, &way) : 0; share > 0) m.way = glm::normalize(glm::mix(m.way, way, static_cast<double>(share)));
+    return m;
+}
 
 // book-begin: store
 // What a gun of this fit asks for: energy of the store, a share of it, or heat, a share of all that the ship stands.
@@ -299,7 +307,7 @@ bool shines_on(World& world, Ship& ship, size_t i, bool pressed, const RockGrid&
     }
     // book-end: laser-in-hits
 
-    const Muzzle from = muzzle_of(world, ship, i, 0, tuning);
+    const Muzzle from = aimed_muzzle(world, ship, i, 0, tuning);
     const Met met = first_met(world, {}, tuning, ship.side, from.at, from.way * static_cast<double>(n.range), n.width);
     uint32_t rock = 0;
     const float free = ray_to_rock(rocks, from.at, from.way, n.range, 0, &rock);
@@ -326,7 +334,7 @@ void shoots(World& world, Ship& ship, size_t i, const Tuning& tuning, std::vecto
     ship.store -= asks;
     ship.guns[i].wait = n.every * slower / std::max(whole, 0.3f);           // a damaged one stutters
     heats(ship, heat_for(tuning, ship, fit, n.heat));
-    const Muzzle from = muzzle_of(world, ship, i, 0.5f * numbers_of(tuning, ship).length, tuning);
+    const Muzzle from = aimed_muzzle(world, ship, i, 0.5f * numbers_of(tuning, ship).length, tuning);
     const float points = numbers_of(tuning, ship).gun * ship.made * power_does(ship, power::kHurts) * gun_strength(tuning, fit) * slower * n.strength;
     const glm::dvec3 side = glm::normalize(glm::cross(from.way, std::abs(from.way.y) < 0.9 ? glm::dvec3(0, 1, 0) : glm::dvec3(1, 0, 0))), over = glm::cross(side, from.way);
     for (int piece = 0; piece < static_cast<int>(n.pieces); ++piece) {
@@ -456,6 +464,29 @@ uint32_t missiles_full(const Tuning& t, const Ship& s, int racks)
     return static_cast<uint32_t>(n.carry > 0 && s.kind != ShipKind::Petrel ? n.carry : t.ships[static_cast<size_t>(s.kind)].missiles) + static_cast<uint32_t>(n.rack) * static_cast<uint32_t>(s.kind == ShipKind::Petrel ? 0 : std::max(racks, 0));
 }
 
+// book-begin: snap
+float fixed_snap(const World& world, const Ship& ship, size_t gun, const Tuning& tuning, glm::dvec3* way)
+{
+    const Gun kind = ship.arms.guns[gun].gun;
+    if (kind == Gun::None) return 0;
+    const bool light = shines(kind);
+    const double speed = light ? 0 : static_cast<double>(shell_numbers(tuning, kind).speed), reach = light ? static_cast<double>(laser_numbers(tuning, kind).range) : gun_reach(shell_numbers(tuning, kind));
+    const double all = glm::radians(static_cast<double>(tuning.fixed.snaps_all)), none = glm::radians(static_cast<double>(tuning.fixed.snaps_none));
+    const std::vector<GunMount>& mounts = tuning.hulls.guns[static_cast<size_t>(ship.kind)];
+    const glm::dvec3 from = ship.place + ship.facing * (gun < mounts.size() ? glm::dvec3(mounts[gun].place) : glm::dvec3(0)), looks = ship.facing * glm::dvec3(ship.guns[gun].aim);
+    double closest = none;
+    for (const Ship& other : world.ships) {
+        if (other.side == ship.side || on_rails(other.kind) || giant(other.kind) || glm::distance(other.place, ship.place) > reach) continue;
+        const glm::dvec3 meets = light ? other.place : lead_place(ship, other, speed);
+        if (const double off = std::min(radians_between(looks, meets - ship.place), radians_between(nose_of(ship), meets - ship.place)); off < closest) {
+            closest = off;
+            if (way) *way = glm::normalize(meets - from);
+        }
+    }
+    return closest >= none ? 0.0f : static_cast<float>(1 - glm::smoothstep(all, std::max(none, all + 1e-6), closest));
+}
+// book-end: snap
+
 glm::dvec3 lead_place(const Ship& from, const Ship& to, double shot_speed)
 {
     // book-begin: lead
@@ -515,6 +546,7 @@ void weapons_step(World& world, std::span<const Before> before, std::span<const 
 void lost_step(World& world, const Tuning& tuning, std::vector<Event>& events)
 {
     std::vector<uint32_t> gone;
+    for (Ship& ship : world.ships) if (ship.spared) ship.hull = std::max(ship.hull, kSparedAt);
     // book-begin: breaks-up
     // A large ship does not burst at once: for some seconds one thing in it after the other does.
     for (Ship& ship : world.ships) {

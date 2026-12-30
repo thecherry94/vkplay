@@ -7,26 +7,28 @@
 
 #include <array>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 struct Journey;
 
 struct Night {
-    // Patrol: beside her. Strays: two raiders. FallsOut: it is there, and does not answer. FirstBeam: it cuts the Osprey in two. Giants: they fight, raiders come. Batteries, Mouth: what he can do. Boats: her people get out,
-    // or she is lost with them. WayHome: he is hunted. Black.
-    enum class Beat : uint8_t { Patrol, Strays, FallsOut, FirstBeam, Giants, Batteries, Mouth, Boats, WayHome, Black, kCount };
+    // Patrol: beside her. Strays: two raiders. FallsOut: it is there, and does not answer. FirstBeam: it cuts the Osprey in two. Giants: they fight, raiders come. Shields, Mouth: what he can do. Boats: her people get out,
+    // or she is lost with them. WayHome: he is hunted, crippled and left for dead; nobody blows him up any more. Black: what became of all of them.
+    enum class Beat : uint8_t { Patrol, Strays, FallsOut, FirstBeam, Giants, Shields, Mouth, Boats, WayHome, Black, kCount };
     bool on = false;
     Beat beat = Beat::Patrol;
     double since = 0, all = 0;          // seconds in this beat, and in the night
     glm::dvec3 middle = {};             // where the Meridian lay at first
     uint32_t meridian = 0, stranger = 0, osprey = 0, mouth = 0;
-    std::array<uint32_t, 2> batteries = {}, wing = {};
+    std::array<uint32_t, 2> shielders = {}, wing = {};
     GreatBeam beam;
     int waves = 0;                      // of raiders that have come
     double next_wave = 0;               // seconds
     bool lost = false;                  // he has been shot down before the end
     bool saved = false;                 // her people got out
-    uint8_t wound = 0;                  // what he has broken of the black one: 1 and 2 its batteries, 4 the mouth
+    uint8_t wound = 0;                  // what he has broken of the black one: 1 and 2 the generators of its shield, 4 the mouth
+    double adrift = 0;                  // seconds since his engines have stopped for good
     bool ends = false;                  // it is black, and over
 };
 constexpr int kNightBeats = static_cast<int>(Night::Beat::kCount);
@@ -37,6 +39,8 @@ constexpr double kNightLongest = 15 * 60;
 void night_begins(Journey& journey, uint64_t seed, Night::Beat from = Night::Beat::Patrol);
 void night_step(Journey& journey, const ShipInput& player, std::vector<Event>& events);     // in place of the journey's own
 void night_leaves(Journey& journey);    // back to the world as it is
+// What one reads when it is dark, line by line.
+std::vector<std::string> night_epilogue(const Night& night);
 int night_kept(const Night& night);       // for Purse::night
 struct Saved;
 // Months later: what a new pilot has after it. A post that nobody has registered, a worn ship, and a debt to those who have picked him up.

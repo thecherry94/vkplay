@@ -19,7 +19,7 @@
 #include <vector>
 
 // Rows of StageWish::runs, in this order.
-enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kPlacesRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun, kTugsRun, kPanelsRun, kParkedRun, kSpacersRun, kNestBoatsRun, kRemainsRun, kTurretsRun, kReactorsRun, kDishesRun, kPostsRun, kHighwayRun, kWatchRun, kTrafficRun, kMountsRun = kTrafficRun + 11, kMounts2Run, kMounts6Run, kCockpitRun, kCockpitPartsRun, kCapitalsRun, kMountedRun, kBigPiecesRun, kWorkshopRun, kHarrierRun, kMouthRun, kBatteryRun };      // from kTrafficRun on one for each kind of craft; the last: parts of weapons with one material, with two and with six; the cockpit, and with four materials what moves in it and the hull around it
+enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kPlacesRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun, kTugsRun, kPanelsRun, kParkedRun, kSpacersRun, kNestBoatsRun, kRemainsRun, kTurretsRun, kReactorsRun, kDishesRun, kPostsRun, kHighwayRun, kWatchRun, kTrafficRun, kMountsRun = kTrafficRun + 11, kMounts2Run, kMounts6Run, kCockpitRun, kCockpitPartsRun, kCapitalsRun, kMountedRun, kBigPiecesRun, kWorkshopRun, kHarrierRun, kMouthRun, kShielderRun };      // from kTrafficRun on one for each kind of craft; the last: parts of weapons with one material, with two and with six; the cockpit, and with four materials what moves in it and the hull around it
 // An engine that burns: at its nozzle a few points, so hot that they are white, around them a haze, a flame behind it, and the streak that a lens draws through strong lamps. `at`: the middle of the
 // nozzle; back: which way it blows; wide: its radius; work: 0 idle, 1 all it has, more in a burst; points: not where the model has a grille of its own.
 void engine_burns(Effects& effects, const glm::vec3& at, const glm::quat& stands, float wide, float work, const glm::vec3& light, const glm::vec3& eye, const glm::vec3& right, bool points = true, float streak = 1);
@@ -131,13 +131,13 @@ private:
     glm::vec3 any_way();
 
     std::array<Handle, 2> giants_ = {};         // the Meridian, and the black one
-    std::map<uint32_t, LaneThing> on_giant_;    // its mouth and its batteries
+    std::map<uint32_t, LaneThing> on_giant_;    // its mouth and the generators of its shield
     std::array<Handle, 10> boats_out_ = {};
     std::array<float, 10> burns_ = {};          // seconds until the next puff, for each place that burns
     float great_runs_ = 0;                      // 0 to 1, round and round: how far its power has come
     GreatBeam::State great_was_ = GreatBeam::State::Rests;
     void night_show(Stage& stage, Sounds& sounds, const FightView& v, std::vector<FreeLamp>& wanted);        // night_shown.cpp
-    std::map<uint32_t, Handle> harriers_;
+    std::map<uint32_t, Handle> harriers_, dead_harriers_;
     std::map<uint32_t, Handle> watch_;          // ships of the Watch that hunt the player
     std::map<uint32_t, Handle> ships_, turrets_, reactors_, dishes_, pieces_, missiles_, capitals_, on_capitals_, big_pieces_;
     struct Mounted {                // the weapons of a ship that is close enough

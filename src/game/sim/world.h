@@ -38,10 +38,10 @@ constexpr float kAimCone = 24;          // degrees
 // Light: a little slower than a fighter, and weaker. Most enemies are of this kind.
 // The last three stand where they are: a turret, a reactor and a dish are ships that cannot fly, so that everything that finds, aims at and hits ships does so with them.
 // Behind them come those who only have their own business (life/life.h, in the order of Trade): somebody else says where they are in each step, and they can be hit, touched and lost.
-enum class ShipKind : uint8_t { Fighter, Heavy, Light, Turret, Reactor, Dish, Shuttle, Courier, Hauler, Freighter, Tanker, Digger, Liner, Cutter, Ferry, Yacht, Frigate, Caracara, Mounted, Goshawk, Petrel, Sparrow, Lancer, Gnat, Bulwark, Harrier, Meridian, Stranger, GreatMouth, Battery };
+enum class ShipKind : uint8_t { Fighter, Heavy, Light, Turret, Reactor, Dish, Shuttle, Courier, Hauler, Freighter, Tanker, Digger, Liner, Cutter, Ferry, Yacht, Frigate, Caracara, Mounted, Goshawk, Petrel, Sparrow, Lancer, Gnat, Bulwark, Harrier, Meridian, Stranger, GreatMouth, Shielder };
 // Sparrow: the ship that everybody begins with, a worn fighter with poorer guns. The last three are raiders: one flies straight through, one is tiny and comes with others, one has a thick bow (pilots/pilot.h).
 // Large ships that fight: corvettes, one day more. What shoots on them are turrets, ships of their own that ride on them (Ship::rides): each aims for itself, can be chosen, hit and lost.
-// Giants, 700 metres: nobody steers them, a story does (story/night.h). GreatMouth and Battery ride on the black one: what its great beam comes from, and what guards it.
+// Giants, 700 metres: nobody steers them, a story does (story/night.h). GreatMouth and Shielder ride on the black one: what its great beam comes from, and what guards it.
 constexpr bool giant(ShipKind kind) { return kind == ShipKind::Meridian || kind == ShipKind::Stranger; }
 constexpr bool capital(ShipKind kind) { return kind == ShipKind::Caracara || kind == ShipKind::Goshawk || kind == ShipKind::Petrel || giant(kind); }
 constexpr bool flies(ShipKind kind) { return kind < ShipKind::Turret || capital(kind) || (kind >= ShipKind::Sparrow && kind <= ShipKind::Harrier); }
@@ -156,6 +156,7 @@ struct Ship {
     glm::dvec3 mount = {};              // where on it, in that ship's own frame,
     glm::vec3 out = {0, 1, 0};          // and which way is away from the deck there, of length 1
     bool led = false;                   // a station flies it: whoever else is under way there gives way to it
+    bool spared = false;                // a story still needs it: hurt, but never lost
     float dying = 0;                    // seconds until a large ship that has no hull left bursts; 0: it lives
     bool operator==(const Ship&) const = default;
 };

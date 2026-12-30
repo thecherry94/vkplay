@@ -46,7 +46,7 @@ Left out by him, so my pick holds: first new raiders are Lancer, Gnats and Bulwa
 | | Fixed | Gimballed |
 |---|---|---|
 | aims | where the nose looks; all guns meet at the distance of the target | follows the pointer, up to 24 degrees; large ones follow more slowly |
-| damage of a shot | 125 | 100 |
+| damage of a shot | 140 (125 until he had flown with one) | 100 |
 | energy and heat of a shot | 80 | 100 |
 | help in aiming | within one degree | as today |
 | a flare close to the target | does nothing to them | throws them off for some seconds |
@@ -83,6 +83,9 @@ About twelve minutes, for new pilots; it can be skipped, and flown again from th
 Rules for it, from FreeSpace 2: great weapons are never meant for him; warning, glow, beam, long silence; he takes away one part, and everybody sees it gone; the goal turns once, clearly; the giant is first seen in pieces.
 
 **Needs**: two hulls of 700 metres built from the kit for corvettes, great beams, the Harrier with its seat, one new small post. The battle has to stay above 60 pictures a second at 2560x1440, and 100 is the goal. Who has a pilot already keeps his and finds the night in the menu.
+
+**After he had flown it** (Philipp, 2026-12-30). "It felt like a small patrol getting ambushed. Which is fine for the very first mission but not the large scale battle later on in a follow up mission. We also lack the needed ship variety for this still." So the night stays as small as it is, and the really large battle is a mission of its own: after part 4 has brought more kinds of ships, with several large ones on each side.
+Also his: a shield generator in place of the batteries, no violet, a tiny snap for fixed guns. Mine: an end that says what became of everybody.
 
 ## Part 3: the climb
 

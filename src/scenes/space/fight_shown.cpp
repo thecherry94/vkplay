@@ -209,9 +209,9 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = 64, .meshes = {"corvette_turret", "osprey_turret", "goshawk_turret", "petrel_turret"}},
             {.kind = Kind::Moves, .count = 4 * kBigPieces, .meshes = large},
             {.kind = Kind::Moves, .count = 2, .meshes = {"workshop"}},
-            {.kind = Kind::Moves, .count = 4, .meshes = {"harrier"}},
+            {.kind = Kind::Moves, .count = 4, .meshes = {"harrier", "harrier_dead"}},
             {.kind = Kind::Moves, .count = 2, .meshes = {"great_mouth"}},
-            {.kind = Kind::Moves, .count = 4, .meshes = {"battery"}}};
+            {.kind = Kind::Moves, .count = 4, .meshes = {"shielder"}}};
 }
 
 // Three berths. The nest is the largest place, with 366,000 triangles and twice 14,000 for its lights; the stations around Kestrel have 833,000 with 1,206,000 vertices (more than a third of all this, and none of them arrives); how much a structure takes differs from card to card (31 bytes for a triangle on an RTX 3080, 100 on the processor), so there is room for the most.
@@ -671,12 +671,14 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         p.facing = p.facing * lean(v, s);
         return matrix(p);
     });
-    follow(stage, kHarrierRun, harriers_, v.now.ships, mesh_of, [&](const Ship& s) -> std::optional<glm::mat4> {
-        if (s.kind != ShipKind::Harrier || (s.id == v.player && v.first_person)) return std::nullopt;
-        Pose p = poses[s.id];
-        p.facing = p.facing * lean(v, s);
-        return matrix(p);
-    });
+    // One whose engines have both gone out is another mesh, without any fire in them.
+    for (const bool dead : {false, true})
+        follow(stage, kHarrierRun, dead ? dead_harriers_ : harriers_, v.now.ships, [&](const Ship&) { return dead ? "harrier_dead" : "harrier"; }, [&](const Ship& s) -> std::optional<glm::mat4> {
+            if (s.kind != ShipKind::Harrier || (s.parts[0] <= 0 && s.parts[1] <= 0) != dead || (s.id == v.player && v.first_person)) return std::nullopt;
+            Pose p = poses[s.id];
+            p.facing = p.facing * lean(v, s);
+            return matrix(p);
+        });
     for (const Ship& s : v.now.ships) {
         if (!flies(s.kind) || capital(s.kind) || is_watch(s) || glm::distance(poses[s.id].place, eye) > static_cast<float>(kMountsWithin)) continue;
         Pose p = poses[s.id];

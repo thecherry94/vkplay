@@ -166,6 +166,38 @@ void raiders_throw_them()
     }
 }
 
+// A fixed gun meets whoever stands almost before the nose, also when he flies across and the lasers, which need no lead, are fired together with it. A little farther aside it helps nobody.
+void snaps()
+{
+    for (const double off : {1.0, 6.0}) {
+        Arms arms = only({Gun::Autocannon, 2, true, kOnFirst});
+        arms.guns[1] = {Gun::Beam, 0, false, kOnFirst};
+        Range r(arms, 700, ShipKind::Light);
+        r.input.first = true;
+        int shots = 0;
+        double worst = 0;
+        for (int i = 0; i < 360; ++i) {
+            // He flies across at 90 m/s; the nose is kept that many degrees from where a shot would meet him.
+            Ship &me = r.ship(r.me), &foe = r.ship(r.foe);
+            foe.speed = me.facing * glm::dvec3(90, 0, 0), foe.place = me.place + glm::dvec3(90 * i * kStep - 135, 0, -700), foe.hull = foe.shield = 1, me.store = 1, me.speed = {};
+            const glm::dvec3 lead = lead_place(me, foe, static_cast<double>(g_tuning.gun.speed)) - me.place;
+            me.facing = glm::quatLookAt(glm::normalize(glm::angleAxis(glm::radians(off), glm::dvec3(0, 1, 0)) * glm::normalize(lead)), glm::dvec3(0, 1, 0)), me.spin = {};
+            r.input.aim = aim_at(me, foe.place);
+            r.events.clear(), r.run(kStep);
+            for (const Event& e : r.events) shots += e.what == Event::What::GunShot;
+            if (r.count(Event::What::GunShot) > 0) {        // how close it will come to him, if both go on like this
+                const Shot& shot = r.world.shots.back();
+                const glm::dvec3 p = shot.place - r.ship(r.foe).place, v = shot.speed - r.ship(r.foe).speed;
+                worst = std::max(worst, glm::length(p - v * (glm::dot(p, v) / glm::dot(v, v))));
+            }
+        }
+        CHECK(shots > 5, "%d shots", shots);
+        CHECK(off < 3 ? worst < 5 : worst > 30, "%.0f degrees aside: the worst shell passes his middle at %.1f m", off, worst);
+        const bool snapped = fixed_snap(r.world, r.ship(r.me), 0, g_tuning) > 0;
+        CHECK(snapped == (off < 3), "%.0f degrees aside: %s", off, snapped ? "it snaps" : "it does not");
+    }
+}
+
 void large_ones_follow_slowly()
 {
     Arms arms;
@@ -254,6 +286,6 @@ int main()
 {
     if (const std::string wrong = tuning_load(std::filesystem::path(VKPLAY_SOURCE_ASSETS) / "game/tuning.txt", g_tuning); !wrong.empty()) return std::printf("FAIL %s\n", wrong.c_str()), 1;
     if (const std::string wrong = hulls_load(std::filesystem::path(VKPLAY_SOURCE_ASSETS) / "game/hulls", g_tuning.hulls); !wrong.empty()) return std::printf("FAIL %s\n", wrong.c_str()), 1;
-    sizes(), groups(), fixed(), flares(), raiders_throw_them(), large_ones_follow_slowly(), store(), made(), words();
+    sizes(), groups(), fixed(), flares(), raiders_throw_them(), snaps(), large_ones_follow_slowly(), store(), made(), words();
     return all_checked("guns");
 }

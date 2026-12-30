@@ -463,9 +463,11 @@ size.energy 1.5
 size.heat 1.4
 size.follows 110             # degrees a second with which one of size M follows the pointer; each larger one half as fast, and S is there at once
 # Fixed ones look where the nose does. Those that follow the pointer aim for themselves, and a flare throws them off.
-fixed.points 1.25
+fixed.points 1.4
 fixed.draws 0.8              # energy and heat
 fixed.helps 1.2              # degrees from the nose in which they still follow the hand
+fixed.snaps_all 1.3          # Philipp, 2026-12-30: "a tiny snap to target window [...] very very tiny amount when your crosshair almost on target"
+fixed.snaps_none 2.8
 dazzle.reach 1200            # metres
 dazzle.lasts 4               # seconds
 dazzle.wide 5                # degrees: nobody hits like that from farther away than a ship is long
@@ -806,7 +808,7 @@ stranger.heat_room 1
 stranger.missiles 0
 stranger.flares 0
 
-# What rides on the black one: the mouth of its beam, and a battery of four barrels at each side of it.
+# What rides on the black one: the mouth of its beam, and at each side of it a generator for the shield that covers the mouth.
 great_mouth.length 22
 great_mouth.speed 0
 great_mouth.boost 0
@@ -828,26 +830,26 @@ great_mouth.heat_room 1
 great_mouth.missiles 0
 great_mouth.flares 0
 
-battery.length 18
-battery.speed 0
-battery.boost 0
-battery.burst 0
-battery.full_after 1
-battery.sideways 0
-battery.grip 1
-battery.turning 34
-battery.rolling 1
-battery.mass 1000
-battery.shield 90
-battery.hull 320
-battery.shield_back 0
-battery.laser 0
-battery.gun 3
-battery.store 100
-battery.store_back 1000
-battery.heat_room 1
-battery.missiles 0
-battery.flares 0
+shielder.length 18
+shielder.speed 0
+shielder.boost 0
+shielder.burst 0
+shielder.full_after 1
+shielder.sideways 0
+shielder.grip 1
+shielder.turning 34
+shielder.rolling 1
+shielder.mass 1000
+shielder.shield 90
+shielder.hull 320
+shielder.shield_back 0
+shielder.laser 0
+shielder.gun 0
+shielder.store 100
+shielder.store_back 1000
+shielder.heat_room 1
+shielder.missiles 0
+shielder.flares 0
 
 # The great beam of a giant: it warns, glows, burns, and is silent for a long time. Nobody survives in it, but everybody has time to get out of its way.
 great.warns 6                # seconds each

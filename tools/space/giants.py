@@ -1,7 +1,7 @@
 """Two ships of 700 metres, for the night in which one of them is lost, and what is mounted on the other.
   blender --background --factory-startup --python tools/space/giants.py -- assets/models/space
 writes giants.gltf and .bin: `meridian`, the pride of the Watch, long and pale, with a belt of windows; `wreck_meridian_0` to `_7`, what is left of her; `stranger`, black, without a window or a name, two prongs with a mouth between
-them; `great_mouth` and `battery`, ships of their own that ride on it (assets/game/hulls/mounts.txt). Built like corvettes (corvettes.py, capital.py): few large plates, small lamps. Nothing is baked.
+them; `great_mouth` and `shielder`, ships of their own that ride on it (assets/game/hulls/mounts.txt). Built like corvettes (corvettes.py, capital.py): few large plates, small lamps. Nothing is baked.
 """
 import math
 import os
@@ -20,12 +20,12 @@ from kit import blade
 from shapes import box, copy, frame, lathe, loft, mirrored, moved, pipe, prism, tube
 from tiled import File, Materials, primitives_of, write
 
-STRANGER = stuff((0.016, 0.0155, 0.017), (0.040, 0.038, 0.041), (0.060, 0.012, 0.016), (0.024, 0.023, 0.026), (0.50, 0.10, 1.0, 9.0))
+STRANGER = stuff((0.016, 0.0155, 0.017), (0.040, 0.038, 0.041), (0.060, 0.012, 0.016), (0.024, 0.023, 0.026), (0.78, 0.90, 1.0, 5.0))
 MERIDIAN_MOUNTS = [((0, 24.6, -236), (0, 1, 0)), ((0, 31.2, -62), (0, 1, 0)), ((0, -21.4, -210), (0, -1, 0)), ((0, -31.0, -20), (0, -1, 0)), ((0, -30.0, 170), (0, -1, 0)), ((0, 33.2, 262), (0, 1, 0)),
                    ((39.6, 0, -96), (1, 0, 0)), ((-39.6, 0, -96), (-1, 0, 0))]
-STRANGER_MOUNTS = [((0, 38.4, 40), (0, 1, 0)), ((0, -34.4, 60), (0, -1, 0)), ((78.4, 0, 120), (1, 0, 0)), ((-78.4, 0, 120), (-1, 0, 0))]
+STRANGER_MOUNTS = [((33.5, 15.2, -236), (0, 1, 0)), ((-33.5, 15.2, -236), (0, 1, 0)), ((0, 38.4, 40), (0, 1, 0)), ((0, -34.4, 60), (0, -1, 0)), ((78.4, 0, 120), (1, 0, 0)), ((-78.4, 0, 120), (-1, 0, 0))]
 MOUTH = (0, 0, -104)
-BATTERIES = [((31, 20.6, -168), (0, 1, 0)), ((-31, 20.6, -168), (0, 1, 0))]
+SHIELDERS = [((31, 20.6, -168), (0, 1, 0)), ((-31, 20.6, -168), (0, 1, 0))]
 ROWS, ASIDE = (-262, -88, 88, 262), 19
 
 
@@ -267,7 +267,7 @@ def stranger():
     for q in range(10):
         a = 2 * math.pi * (q + 0.5) / 10
         s.add(pipe([(17 * math.cos(a), 17 * math.sin(a), -102), (24 * math.cos(a), 21 * math.sin(a), -84), (27 * math.cos(a), 22 * math.sin(a), -58)], 1.3, STEEL if q % 2 else DARK, 10, 4.0))
-    for place, o in STRANGER_MOUNTS + BATTERIES:
+    for place, o in STRANGER_MOUNTS + SHIELDERS:
         p, o = Vector(place), Vector(o)
         s.add(moved(lathe([(0, -6.0), (9.0, -6.0), (7.0, -0.8), (0, -0.8)], 6, (0, 0, 0), ARMOUR, math.pi / 6), frame(p, o)))
         mount(s, p - o * 0.9, o)
@@ -286,15 +286,21 @@ def great_mouth():
     return s
 
 
-def battery():
-    """Four barrels side by side on a low turret; away from the deck is +y, ahead is -z, as the corvettes' turrets stand."""
+def shielder():
+    """What feeds the shield before the mouth: a core that glows in a cage, on a low drum. Away from the deck is +y."""
     s = Ship(4)
-    s.add(moved(lathe([(0, -1.0), (7.2, -1.0), (6.6, 1.2), (0, 1.2)], 10, (0, 0, 0), ARMOUR), frame((0, 0, 0), (0, 1, 0))))
-    s.add(loft([[(-5.6, 1.2, z0), (5.6, 1.2, z0), (4.4, 5.4, z1), (-4.4, 5.4, z1)] for z0, z1 in ((-6.0, -3.4), (6.4, 4.6))], ARMOUR))
-    s.add(box((0, 3.2, 6.0), (6.4, 2.6, 2.0), MACHINE, 0.2), box((0, 5.6, 1.0), (3.0, 0.7, 5.0), SECOND, 0.15))
-    for x in (-3.3, -1.1, 1.1, 3.3):
-        s.add(lathe([(0.35, -17.0), (0.62, -17.0), (0.62, -13.4), (0.46, -13.2), (0.46, -8.0), (0.80, -7.8), (0.80, -4.0), (0, -4.0)], 12, (x, 3.2, 0), STEEL))
-        s.add(box((x, 3.2, -9.9), (0.3, 1.24, 2.4), COIL, 0.05))
+    up = frame((0, 0, 0), (0, 1, 0))
+    s.add(moved(lathe([(0, -1.0), (8.2, -1.0), (7.8, 1.6), (6.4, 2.4), (0, 2.4)], 12, (0, 0, 0), ARMOUR), up))
+    s.add(moved(lathe([(5.6, 2.3), (6.0, 2.3), (6.0, 3.1), (5.6, 3.1)], 36, (0, 0, 0), COIL), up))
+    ball = [(4.3 * math.sin(math.pi * q / 12), 7.4 - 4.3 * math.cos(math.pi * q / 12)) for q in range(13)]
+    s.add(moved(lathe([(max(r, 0.0), y) for r, y in ball], 28, (0, 0, 0), COIL), up))
+    for q in range(6):                                          # the cage: ribs from the drum over the core
+        a = 2 * math.pi * q / 6
+        c_, d = math.cos(a), math.sin(a)
+        s.add(pipe([(6.6 * c_, 1.8, 6.6 * d), (6.9 * c_, 7.0, 6.9 * d), (4.6 * c_, 12.2, 4.6 * d), (0.9 * c_, 13.6, 0.9 * d)], 0.62, STEEL if q % 2 else SECOND, 10, 2.4))
+    for y, r in ((4.6, 6.8), (9.6, 6.3)):
+        s.add(moved(lathe([(r - 0.3, y - 0.3), (r + 0.35, y - 0.3), (r + 0.35, y + 0.3), (r - 0.3, y + 0.3)], 36, (0, 0, 0), DARK), up))
+    s.add(moved(lathe([(0, 13.0), (1.7, 13.0), (1.2, 15.2), (0, 15.6)], 14, (0, 0, 0), ARMOUR), up))
     return s
 
 
@@ -314,7 +320,7 @@ def finish(folder):
     for i, things in enumerate(ship.pieces(ROWS, ASIDE, 130)):
         crumbs = [box((0, 0, 0), (0.05, 0.05, 0.05), one) for one in WATCH]
         file.mesh(f"wreck_meridian_{i}", primitives_of(file, things + crumbs, [], burnt, WATCH, needs=list(WATCH), limit=32))
-    for name, made in (("stranger", stranger()), ("great_mouth", great_mouth()), ("battery", battery())):
+    for name, made in (("stranger", stranger()), ("great_mouth", great_mouth()), ("shielder", shielder())):
         file.mesh(name, made.primitives(file, of("stranger"), STRANGER))
     write(file, out, folder, "giants", "giants.py")
 

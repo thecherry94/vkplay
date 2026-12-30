@@ -77,6 +77,7 @@ struct SizeNumbers {             // what each step from S to M, L and H does to 
 struct FixedNumbers {            // guns that look where the nose does
     float points = 1, draws = 1; // times: what a shot counts, and what it takes in energy and heat
     float helps = 0;             // degrees from the nose within which they still follow the hand
+    float snaps_all = 0, snaps_none = 0;         // degrees beside the place where a shot would meet somebody: up to the first it goes there, from the second on nothing helps
     bool operator==(const FixedNumbers&) const = default;
 };
 struct GreatNumbers {            // the beam of a giant (sim/great.h)
