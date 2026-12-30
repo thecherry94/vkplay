@@ -1,7 +1,8 @@
-"""The quay above the way into Kestrel's harbour, for ships that find no room in there: a girder with a deck along the ship, arms that hold it, a tube with windows for whoever goes on board, a tower with somebody in it, masts with lamps, and
+"""The quay above Kestrel's harbour, for ships that find no room in there: a girder with a deck along the ship, arms that hold it, a tube with windows for whoever goes on board, a tower with somebody in it, masts with lamps, and
 the long strut with a lift that ties all of it to the drum of the harbour. Built by outposts.py.
 
-Its own frame: the middle of the ship that lies there, which looks along +x; y is up, and +z leads away from the station. The harbour's axis lies 380 metres below and its mouth 340 metres behind (kQuayAt in src/game/life/docking.h).
+Its own frame: the middle of the ship that lies there, which looks along +x; y is up, and +z leads away from the station. The harbour's axis lies 340 metres below, and its mouth 270 metres in front (kQuayAt in src/game/life/docking.h):
+inside the ball around Kestrel that all ways of others avoid.
 The ship is that of tools/space/corvettes.py: 150 metres, its head as far as 15 metres to the side at x = 50, its body 12, its engines 31 at x = -26 to -75.
 """
 from girders import *           # noqa: F401,F403
@@ -83,15 +84,15 @@ def quay():
             box("radiator" if "radiator" in materials else "dark", p - look * 3 + side * 7 * s, side, up, look, (4.0, 0.12, 2.0)), beam(p - look * 3, p - look * 3 + side * 4 * s, 0.25)
         box("light red", p - look * 5.3, side, up, look, (0.3, 0.3, 0.3))
     # The strut down to the harbour, and a cabin that is on its way up.
-    a, b = V(-34, top - 17, DECK), V(-34, -221, -385)
-    lattice(a, b, 5.0, 34, 0.5, up=(1, 0, 0))
-    box("hull", a + V(0, 2, 0), X, Y, Z, (9, 5, 9), 1.0), box("hull", b + V(0, 0, 4), X, Y, Z, (13, 7, 13), 1.5)
+    a, b = V(-34, top - 17, DECK), V(-34, -186, -12)
+    lattice(a, b, 5.0, 16, 0.5, up=(1, 0, 0))
+    box("hull", a + V(0, 2, 0), X, Y, Z, (9, 5, 9), 1.0), box("hull", b + V(0, 0, 0), X, Y, Z, (13, 6, 13), 1.5)
     way = unit(b - a)
     n = np.cross(way, X)
     for s in (-1, 1):
         beam(a + n * 5.9 + X * 1.7 * s, b + n * 5.9 + X * 1.7 * s, 0.22, "dark")
     c = a + (b - a) * 0.31 + n * 8.6
     box("hull lit", c, X, n, way, (3.4, 2.4, 5.0), 0.7), box("light warm", c + X * 3.42, way, n, X, (4.0, 0.7, 0.05)), box("light warm", c - X * 3.42, way, n, X, (4.0, 0.7, 0.05))
-    for k in range(1, 9):
-        p = a + (b - a) * k / 9
+    for k in range(1, 5):
+        p = a + (b - a) * k / 5
         box("light red" if k % 2 else "light white", p + X * 5.8, X, n, way, (0.3, 0.3, 0.3)), box("dark", p, X, n, way, (6.0, 6.0, 0.7), 0.3)

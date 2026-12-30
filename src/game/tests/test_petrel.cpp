@@ -138,7 +138,7 @@ void the_quay_is_free()
     CHECK(post && glm::distance(post->place, v.me()->place) < 0.1 && glm::dot(station_at(post->place, post->looks).stands[0], nose_of(*v.me())) > 0.99999, "the quay is built where he lies");
     // The strut that holds it, in its own frame (tools/space/quay.py): nobody flies through it either.
     const Station s = station_at(post->place, post->looks);
-    const glm::dvec3 a = quay + s.stands * glm::dvec3(-34, -16, -58), b = quay + s.stands * glm::dvec3(-34, -221, -385);
+    const glm::dvec3 a = quay + s.stands * glm::dvec3(-34, -16, -58), b = quay + s.stands * glm::dvec3(-34, -186, -12);
     double beside = 1e9;
     for (const Craft& c : v.j.traffic.life->craft) for (double t = 0; t < 900; t += 0.5) {
         const glm::dvec3 at = craft_at(*v.j.traffic.life, c, v.j.traffic.life->now + t).at;
@@ -181,7 +181,7 @@ void in_fast_flight()
 {
     Visit v;
     v.aboard();
-    docking_ends(v.j), v.run(15, {.thrust = {0, 0, 1}});
+    docking_ends(v.j), v.run(30, {.thrust = {0, 0, 1}, .boost = true});
     v.j.holds_drive = true, v.j.drive.goal = 1;
     v.events.clear(), (void)journey_step(v.j, {}, true, v.events);
     v.run(60);

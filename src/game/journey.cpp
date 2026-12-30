@@ -61,7 +61,12 @@ RockGrid place_things(const System& system, size_t place, uint64_t seed)
             for (const Tube& t : highway.tubes) if (highway.there() && tube_near(t, at).away < kTubeFree + size) return true;
             // Room around the harbour and before its mouth.
             for (const SmallStation& h : system.posts)
-                if (h.kind == "harbour" && h.near == place) {
+                if (h.kind == "quay" && h.near == place) {       // and along the way in to the quay, and out of it
+                    const Station s = station_at(h.place, h.looks);
+                    const glm::dvec3 off = r.place - (h.place + s.stands[2] * kQuayClear);
+                    const double along = glm::dot(off, s.stands[0]);
+                    if (std::abs(along) < 3200 && glm::length(off - along * s.stands[0]) < 190 + size) return true;
+                } else if (h.kind == "harbour" && h.near == place) {
                     const glm::dvec3 off = r.place - h.place;
                     const double along = glm::dot(off, h.looks);
                     if (glm::length(off) < 1250 + size || (along > 0 && along < 3600 && glm::length(off - along * h.looks) < 330 + size)) return true;
@@ -372,7 +377,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     // While a station holds the ship no hand moves it.
     if (holds_ship(j.docking.state)) {
         traffic_step(j), fight_step(j.fight, {}, events);
-        std::erase_if(events, [&](const Event& e) { return e.what == Event::What::HitRock && e.ship == j.fight.player; });      // the clamps that hold a large ship touch it: that is what they are for
+        std::erase_if(events, [&](const Event& e) { return e.what == Event::What::HitRock && e.ship == j.fight.player && j.docking.large && j.docking.state != Docking::State::Automatic; });      // the clamps that hold a large ship touch it: that is what they are for
         if (docking_step(j)) purse_lands(j, j.docking.post);
         purse_step(j, events), contact_step(j, j.hand, events);
         workshop_step(j, j.workshop_hand);

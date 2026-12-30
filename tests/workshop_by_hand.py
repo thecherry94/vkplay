@@ -88,11 +88,18 @@ def click():
 
 
 wait("a click: a place further down", "workshop: looks at ", told("workshop: looks at "), also=click)
-key("h")
-wait("H: up again", "workshop: up")
-wait("and back in the berth", "workshop: left")
+wait("S, again and again: ships", "workshop: looks at Ships", also=lambda: key("s"))
+key("d"), key("Return")
+wait("D and Enter: the corvette is his", "The Petrel is yours")
+key("Return")
+wait("Enter: he goes aboard", "workshop: left")
+key("5"), key("Return")
+wait("5, then Enter: off from the quay", "casts off")
+wait("and out", "is out of its berth")
 key("Escape")
 code = app.wait(30)
+if "petrel 1 1 39000" not in pilot.read_text():
+    sys.exit("FAIL he is not in his corvette in what is kept of him")
 if "arms 0 1 0" not in pilot.read_text():
     sys.exit("FAIL the scatter gun is not among what is kept of him")
 sys.exit(f"FAIL exit code {code}" if code else 0)

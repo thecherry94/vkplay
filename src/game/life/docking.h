@@ -11,7 +11,7 @@ struct Docking {
     enum class State : uint8_t { None, ByHand, Automatic, Settles, Docked, CastsOff } state = State::None;
     uint32_t post = 0;                  // of Life::posts
     int dock = kPad;                    // of its docks (Post::guest), or one of the two below
-    static constexpr int kPad = -1, kQuay = -2;       // the pad in the harbour's hall; and for ships that find no room in there the quay above the way into it
+    static constexpr int kPad = -1, kQuay = -2;       // the pad in the harbour's hall; and for ships that find no room in there the quay above it
     bool large = false;                 // a ship of 150 metres: away from the quay it is moored in free space before the dock, and a boat brings him over
     std::vector<glm::dvec3> way;        // from far out to where he rests, counted from the large station
     glm::dvec3 out = {0, 0, 1};         // which way is out, there
@@ -28,7 +28,7 @@ constexpr bool holds_ship(Docking::State s) { return s == Docking::State::Automa
 
 // The quay of the large station, seen from its harbour (SmallStation, `stands`): the middle of the ship that lies there, which looks along x. The same in tools/space/quay.py.
 constexpr double kQuayClear = 48;           // metres to the side, away from the quay: there it comes in and goes out, since its engines are wider than the arms leave room for
-constexpr glm::dvec3 kQuayAt = {0, 380, 900};                              // where `post Quay` stands in system.txt
+constexpr glm::dvec3 kQuayAt = {0, 340, 300};                              // where `post Quay` stands in system.txt
 const SmallStation* harbour_of(const System& system, size_t place);        // nullptr: that station has none
 const SmallStation* quay_of(const System& system, size_t place);
 // He lies there from now on, as if he had come: after another evening, or in another ship.

@@ -81,7 +81,10 @@ void nobody_jumps()
             }
             before[c.id] = f;
             if (!f.docked)
-                for (const Station& s : stations) if (const double room = station_distance(s, g_system.places[0].place + f.at); room < 4.5) ++through, deepest = std::min(deepest, room);
+                for (const Station& s : stations) if (const double room = station_distance(s, g_system.places[0].place + f.at); room < 4.5) {
+                    if (++through < 6) { const glm::dvec3 own = glm::transpose(s.stands) * (g_system.places[0].place + f.at - s.place); std::printf("  %s (%s to %s) in %s at %.0f %.0f %.0f\n", c.name.c_str(), life.posts[c.from].name.c_str(), life.posts[c.to].name.c_str(), s.file.c_str(), own.x, own.y, own.z); }
+                    deepest = std::min(deepest, room);
+                }
             if (!f.carried && !at_gate) there.push_back(f.at);      // whoever is at a gate is somewhere else
             carried += f.carried, ++all;
         }

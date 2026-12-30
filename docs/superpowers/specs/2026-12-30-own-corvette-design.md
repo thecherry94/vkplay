@@ -14,7 +14,7 @@ The **Petrel**: the hull of the Watch's corvette in his own paint, 150 metres, s
 
 ## Where it lies
 
-It fits through the mouth of the harbour and has no room behind it. So there is a **quay**: a truss with arms, lamps and a gangway, 400 metres above the way into the harbour. It lies there whether it is his or still for sale, so one sees it whenever one flies in. At the smaller stations it is moored in free space before the dock, and a boat brings him over: the screen of the station is the same.
+It fits through the mouth of the harbour and has no room behind it. So there is a **quay**: a truss with arms, lamps and a gangway, 340 metres above the axis of the harbour. It lies there whether it is his or still for sale, so one sees it whenever one flies in. At the smaller stations it is moored in free space before the dock, and a boat brings him over: the screen of the station is the same.
 
 ## Buying, going aboard
 

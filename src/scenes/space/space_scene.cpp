@@ -166,6 +166,7 @@ private:
     Workshop shop_heard_;               // as it was in the last picture
     std::array<int, 3> shop_moves_ = {};
     bool berthed_ = false;
+    Docking::State docking_was_ = Docking::State::None;
     void shop_sounds();
     WorkshopEye shop_eye_;              // in the hall of the workshop
     bool in_hall_ = false;
@@ -813,6 +814,10 @@ void SpaceScene::shop_sounds()
 {
     const Workshop& w = journey_.workshop;
     const auto plays = [&](const char* name, float loud, float pitch) { sound_play(sounds_, name, {.own = true}, loud, pitch); };
+    if (const Docking::State was = std::exchange(docking_was_, journey_.docking.state); was != docking_was_) {
+        if (docking_was_ == Docking::State::CastsOff) plays("servo", 0.5f, 0.45f), plays("hull", 0.22f, 0.5f), log_info("the ship casts off");
+        if (docking_was_ == Docking::State::None && holds_ship(was)) log_info("the ship is out of its berth");
+    }
     if (const bool rests = journey_.docking.state == Docking::State::Docked; std::exchange(berthed_, rests) != rests && rests) log_info("in a berth at {}", journey_.traffic.life->posts[journey_.docking.post].name);
     if (w.state != shop_heard_.state) {
         log_info("workshop: {}", w.state == Workshop::State::Sinks ? "down" : w.state == Workshop::State::There ? "there" : w.state == Workshop::State::Rises ? "up" : "left");

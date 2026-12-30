@@ -19,7 +19,7 @@ the nose, so there is always a choice: the side to him, or the bow.
 
 {{code: src/game/life/docking.cpp#boards}}
 
-**A berth that it fits into.** The way into the harbour is 190 metres wide, and behind it there is no room for 150 metres to turn. So it has a quay, 380 metres above the way in, tied to the drum by a strut with a lift. It comes in 48 metres beside the quay and then goes sideways to its arms, and it leaves in the same way. At the smaller stations it is moored in free space.
+**A berth that it fits into.** The way into the harbour is 190 metres wide, and behind it there is no room for 150 metres to turn. So it has a quay, 340 metres above the axis of the drum, on a mast with a lift. It comes in 48 metres beside the quay and then goes sideways to its arms, and it leaves in the same way. At the smaller stations it is moored in free space.
 
 **Somebody lies there.** As long as he is not out in it, the corvette lies at the quay, his own or the one that is for sale. For the rules it is a ship of nobody's that cannot be broken, so one can fly round it but not through it.
 
@@ -36,6 +36,8 @@ What he owns and owes is in `Purse` (`src/game/life/purse.h`), the exchange of s
 ## What went wrong
 
 **A tanker through the living room.** The first moorings were 330 metres before each dock for guests. At the fuel depot that is where tankers fly in. The places were then measured, ten for each station in two different days: 500 metres before the dock and 350 above it nobody comes closer than 106 metres to its middle.
+
+**And another one.** The quay stood before the mouth of the harbour, where the picture was best. In twenty-five minutes one hauler flew right through the ship that lay there. Now it stands above the drum, inside the ball around Kestrel that all ways avoid.
 
 **Too good at first.** With a shield of 1,200 and a long gun of twice the strength it won against the raiders' corvette in 44 seconds without a scratch.
 
