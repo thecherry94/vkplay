@@ -101,6 +101,12 @@ struct HudFacts {
     bool hints = false;                     // what to do next is said, for whoever is new or has asked
 
     bool under_way = false;                 // no waves: one travels
+    struct Break { std::string name; glm::vec3 place = {}; double metres = 0; float hull = 1, shield = 0; };
+    std::vector<Break> breaks;              // what he is asked to break now
+    std::string night;                      // in the first night: his task, in place of all goals
+    struct Ward { bool on = false; float shield = 0, hull = 1; } ward;       // the Meridian, as long as she has to be kept
+    int in_line = 0;                        // of the great beam: 1 close to it, 2 in it
+    float black = 0;                        // before his eyes
     std::string practice;                   // what stands at the top in place of all goals: this fight is for nothing
     struct Goal {
         std::string name, what;             // what: such as "mine at Pell"; of a signal what it says it is

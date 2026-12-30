@@ -17,3 +17,5 @@ place corvettes.gltf 0 0 0
 place workshop.gltf 0 0 0
 place arms.gltf 0 0 0
 place kin.gltf 0 0 0
+place harrier.gltf 0 0 0
+place giants.gltf 0 0 0 without=meridian,stranger

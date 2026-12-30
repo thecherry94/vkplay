@@ -16,8 +16,8 @@ namespace {
 
 constexpr dvec3 kHers = {0, 0, -1};                        // the way the Meridian goes
 constexpr double kHerSpeed = 14;
-constexpr dvec3 kFallsOut = {-1500, 320, -4100}, kStays = {-1150, 260, -3300};      // the black one: where it comes to rest from, and where it is then
-constexpr dvec3 kOsprey = {-420, -60, -1500};
+constexpr dvec3 kFallsOut = {-1050, 330, -3000}, kStays = {-560, 215, -2050};      // the black one: where it comes to rest from, and where it is then
+constexpr dvec3 kOsprey = {-210, 20, -1010};
 // Seconds after which a beat ends in any case.
 constexpr double kLongest[kNightBeats] = {38, 110, 20, 40, 75, 200, 200, 70, 75, 7};
 
@@ -136,7 +136,8 @@ void night_begins(Journey& j, uint64_t seed, Act from)
     std::erase_if(f.pilots, [&](const Pilot& p) { return p.ship == n.meridian || p.ship == n.osprey; });        // nobody steers them
     fight_boards(f, ShipKind::Harrier);
     Ship& me = *world_find(f.world, f.player);
-    me.place = n.middle + dvec3(210, 46, 150), me.facing = looks(kHers), me.speed = kHers * 60.0, me.throttle = 0.35f, me.hull = me.shield = 1, me.armed = 0, me.made = 1.3f;       // fresh from the yard
+    me.place = n.middle + dvec3(330, 70, 640),               // behind and beside her: all of her lies before him
+    me.facing = looks(kHers), me.speed = kHers * 60.0, me.throttle = 0.35f, me.hull = me.shield = 1, me.armed = 0, me.made = 1.3f;       // fresh from the yard
     me.arms = arms_built(ShipKind::Harrier), me.missiles = missiles_full(f.tuning, me, 0), me.flares = static_cast<uint32_t>(f.tuning.ships[static_cast<size_t>(ShipKind::Harrier)].flares), me.burst_more = 1;
     const dvec3 my = me.place;
     for (size_t i = 0; i < n.wing.size(); ++i) {

@@ -6,6 +6,7 @@
 #include "game/life/workshop.h"
 #include "game/fight.h"
 #include "game/sim/lane.h"
+#include "game/story/night.h"
 #include "scenes/model/stage.h"
 #include "scenes/space/cockpit.h"
 #include "scenes/space/shield_spot.h"
@@ -18,7 +19,7 @@
 #include <vector>
 
 // Rows of StageWish::runs, in this order.
-enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kPlacesRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun, kTugsRun, kPanelsRun, kParkedRun, kSpacersRun, kNestBoatsRun, kRemainsRun, kTurretsRun, kReactorsRun, kDishesRun, kPostsRun, kHighwayRun, kWatchRun, kTrafficRun, kMountsRun = kTrafficRun + 11, kMounts2Run, kMounts6Run, kCockpitRun, kCockpitPartsRun, kCapitalsRun, kMountedRun, kBigPiecesRun, kWorkshopRun };      // from kTrafficRun on one for each kind of craft; the last: parts of weapons with one material, with two and with six; the cockpit, and with four materials what moves in it and the hull around it
+enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kPlacesRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun, kTugsRun, kPanelsRun, kParkedRun, kSpacersRun, kNestBoatsRun, kRemainsRun, kTurretsRun, kReactorsRun, kDishesRun, kPostsRun, kHighwayRun, kWatchRun, kTrafficRun, kMountsRun = kTrafficRun + 11, kMounts2Run, kMounts6Run, kCockpitRun, kCockpitPartsRun, kCapitalsRun, kMountedRun, kBigPiecesRun, kWorkshopRun, kHarrierRun, kMouthRun, kBatteryRun };      // from kTrafficRun on one for each kind of craft; the last: parts of weapons with one material, with two and with six; the cockpit, and with four materials what moves in it and the hull around it
 // An engine that burns: at its nozzle a few points, so hot that they are white, around them a haze, a flame behind it, and the streak that a lens draws through strong lamps. `at`: the middle of the
 // nozzle; back: which way it blows; wide: its radius; work: 0 idle, 1 all it has, more in a burst; points: not where the model has a grille of its own.
 void engine_burns(Effects& effects, const glm::vec3& at, const glm::quat& stands, float wide, float work, const glm::vec3& light, const glm::vec3& eye, const glm::vec3& right, bool points = true, float streak = 1);
@@ -64,6 +65,8 @@ struct FightView {
     bool node_dark = false;                         // raiders hold it
     const CockpitState* cockpit = nullptr;          // in first person
     const Workshop* workshop = nullptr;             // work is done on his ship, in a hall
+    const Night* night = nullptr;                   // long ago: two giants (night_shown.cpp),
+    GreatNumbers great;                             // and the numbers of a beam
     bool petrel_lies = false;                       // at the quay: the player's corvette, or the one that is for sale
 };
 
@@ -83,6 +86,10 @@ public:
     float shakes = 0;               // to be taken by whoever holds the camera
 
 private:
+    struct LaneThing {
+        uint32_t run = 0;
+        Handle is;
+    };
     struct Beam {
         uint32_t ship;
         uint8_t side;
@@ -123,6 +130,14 @@ private:
     void lamps(Stage& stage, const FightView& view, std::vector<FreeLamp> wanted);
     glm::vec3 any_way();
 
+    std::array<Handle, 2> giants_ = {};         // the Meridian, and the black one
+    std::map<uint32_t, LaneThing> on_giant_;    // its mouth and its batteries
+    std::array<Handle, 10> boats_out_ = {};
+    std::array<float, 10> burns_ = {};          // seconds until the next puff, for each place that burns
+    float great_runs_ = 0;                      // 0 to 1, round and round: how far its power has come
+    GreatBeam::State great_was_ = GreatBeam::State::Rests;
+    void night_show(Stage& stage, Sounds& sounds, const FightView& v, std::vector<FreeLamp>& wanted);        // night_shown.cpp
+    std::map<uint32_t, Handle> harriers_;
     std::map<uint32_t, Handle> watch_;          // ships of the Watch that hunt the player
     std::map<uint32_t, Handle> ships_, turrets_, reactors_, dishes_, pieces_, missiles_, capitals_, on_capitals_, big_pieces_;
     struct Mounted {                // the weapons of a ship that is close enough
@@ -148,10 +163,6 @@ private:
     std::vector<Handle> derelict_;
     void signs_show(Stage& stage, const FightView& v, std::vector<FreeLamp>& wanted);     // signs_shown.cpp
     void signs_go(Stage& stage);
-    struct LaneThing {
-        uint32_t run = 0;
-        Handle is;
-    };
     std::map<int, LaneThing> lane_things_;      // rings and ships of the lanes, by numbers of their own
     std::set<int> lane_now_;            // those of this picture
     Ride ride_;                         // the last one, and for a while after its end

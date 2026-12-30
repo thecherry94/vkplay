@@ -38,6 +38,7 @@ add_library(vkplay_game STATIC
     sim/flight.cpp
     sim/great.cpp
     story/night.cpp
+    story/night_words.cpp
     sim/hull.cpp
     sim/lane.cpp
     sim/parts.cpp

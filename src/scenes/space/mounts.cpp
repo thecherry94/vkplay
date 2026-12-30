@@ -58,6 +58,14 @@ Mounts mounts_of(ShipKind kind, uint8_t side, float armed, const vec3& aim, floa
         m.barrels = 2;
         return m;
     }
+    if (kind == ShipKind::Harrier) {                 // tools/space/harrier.py: three barrels that slide out of their houses
+        const vec3 back = {0, 0, 2.4f * (1 - between(0.20f, 0.88f, armed) - over + 0.10f * kick)};
+        add("harrier_guns", 1, glm::translate(none, back));
+        m.guns[0] = m.guns[1] = vec3(0, -2.15f, -13.4f) + back;
+        for (const int s : {0, 1}) m.lasers[s] = vec3(s ? 7.6f : -7.6f, -0.95f, -5.2f) + back;
+        m.barrels = 1;
+        return m;
+    }
     const auto laser = std::min<size_t>(static_cast<size_t>(has.guns[0].gun), 2), gun_kind = std::clamp<size_t>(static_cast<size_t>(has.guns[1].gun), 3, 5) - 3;       // the numbers in the lists above
     if (is_heavy(kind) || side != 0) {
         const Barrels b = barrels_of(kind);

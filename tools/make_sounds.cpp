@@ -164,6 +164,27 @@ int main(int argc, char** argv)
             return soft(1.5 * (0.8 * a + 0.55 * b + 0.5 * c + 0.35 * a * b) * (0.8 + 0.2 * std::sin(2 * kPi * 11 * t)) + 1.1 * f.step(v, 1500, 3.0, false) + 0.8 * g.step(v, 260, 1.2, true));
         }), 0.62);
     }
+    {   // A beam as thick as a house takes its power: nine seconds that climb out of the floor, until the teeth hum with it. And then it burns: a blow, a roar with two notes in it, and a long way down.
+        Noise n{351};
+        Filter f, g;
+        double low = 0, high = 0, beat = 0;
+        ok &= write(to, "great_loads", made(9.0, [&](double t) {
+            const double x = t / 9.0, v = n();
+            low += glide(31, 92, x) / kRate, high += glide(120, 1150, x * x) / kRate, beat += glide(1.5, 21, x) / kRate;
+            const double shakes = 0.7 + 0.3 * std::sin(2 * kPi * beat);
+            return soft((1.5 * std::sin(2 * kPi * low) + 0.8 * std::sin(2 * kPi * 2.02 * low) + 0.5 * x * std::sin(2 * kPi * high) + 1.2 * x * f.step(v, 300 + 1800 * x, 1.6, false) + 0.6 * g.step(v, 90, 1.0, true)) * shakes) * (0.08 + 0.92 * x * x) * std::min(1.0, t * 4) * std::min(1.0, (9.0 - t) * 12);
+        }), 0.75);
+        Noise m{352};
+        Filter a, b, c, d;
+        double deep = 0, one = 0, two = 0;
+        ok &= write(to, "great", made(6.0, [&](double t) {
+            const double v = m(), burns = std::min(1.0, t * 60) * (t < 4 ? 1.0 : std::exp(-(t - 4) * 2.2)), sinks = t < 4 ? 1.0 : std::exp(-(t - 4) * 0.7);
+            deep += glide(120, 27, t / 0.35) / kRate, one += 55 * sinks / kRate, two += 82.6 * sinks / kRate;
+            const double blow = 2.8 * std::sin(2 * kPi * deep) * std::exp(-t * 3.2) + 2.2 * a.step(v, 2600, 0.6, false) * std::exp(-t * 14);
+            const double roar = 1.1 * soft(2.2 * std::sin(2 * kPi * one) + 0.9 * std::sin(2 * kPi * two)) + 1.6 * b.step(v, 170, 0.8, true) + 0.55 * c.step(v, 900, 0.9, false) * (0.8 + 0.2 * std::sin(2 * kPi * 13 * t)) + 0.18 * d.step(v, 4200, 1.4, false);
+            return soft(blow + roar * burns);
+        }), 0.98);
+    }
     {   // Fourteen pieces from one barrel: a door that is slammed, and what falls after it.
         Noise n{321};
         Filter a, b, c;

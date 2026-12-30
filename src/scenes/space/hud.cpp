@@ -424,9 +424,32 @@ void said(const HudFacts& f, Pen& pen)
     if (f.says_share > 0 && !f.says.empty()) pen.banner({pen.size.x * 0.5f, pen.size.y * 0.5f - pen.unit(0.20f)}, 0.0290f, faded(kPlain, f.says_share * 2), f.says);
 }
 
+// The first night: one task, what it is about, and how she is.
+void night(const HudFacts& f, Pen& pen)
+{
+    const glm::vec2 middle = pen.size * 0.5f;
+    if (f.night.size() > 1) pen.banner({middle.x, pen.unit(0.034f)}, 0.0270f, kAmber, f.night);
+    if (f.ward.on) {
+        const float wide = pen.unit(0.20f), y = pen.unit(0.078f);
+        pen.text({middle.x - wide / 2 - pen.unit(0.012f), y}, 0.0190f, kPale, "MERIDIAN", 1);
+        if (f.ward.shield > 0) pen.bar({middle.x - wide / 2, y - pen.unit(0.0065f)}, {wide, pen.unit(0.013f)}, f.ward.shield, kOurs);
+        else pen.bar({middle.x - wide / 2, y - pen.unit(0.0065f)}, {wide, pen.unit(0.013f)}, f.ward.hull, f.ward.hull < 0.35f ? kWarn : kGood);
+    }
+    for (const HudFacts::Break& b : f.breaks) {
+        const EdgeMark mark = edge_mark(pen.view_proj, b.place, pen.size);
+        const float r = pen.unit(mark.inside ? 0.024f : 0.016f);
+        for (const glm::vec2 s : {glm::vec2(-1, -1), glm::vec2(1, -1), glm::vec2(1, 1), glm::vec2(-1, 1)})      // four corners around it
+            pen.list.AddLine(pen.at(mark.at + s * r), pen.at(mark.at + s * glm::vec2(0.45f * r, r)), kAmber, 2.4f * pen.thin()), pen.list.AddLine(pen.at(mark.at + s * r), pen.at(mark.at + s * glm::vec2(r, 0.45f * r)), kAmber, 2.4f * pen.thin());
+        pen.text({mark.at.x, mark.at.y - r - pen.unit(0.016f)}, 0.0200f, kAmber, std::format("{}   {}", b.name, how_far(b.metres)));
+        if (mark.inside) pen.bar({mark.at.x - r, mark.at.y + r + pen.unit(0.008f)}, {2 * r, pen.unit(0.008f)}, b.hull, kTheirs);
+    }
+    if (f.in_line > 0) pen.banner({middle.x, middle.y + pen.unit(0.17f)}, 0.0330f, f.in_line > 1 ? kWarn : kAmber, f.in_line > 1 ? "YOU ARE IN ITS LINE" : "close to its line");
+}
+
 void ways(const HudFacts& f, Pen& pen)
 {
     const glm::vec2 middle = pen.size * 0.5f;
+    if (!f.night.empty()) return night(f, pen), said(f, pen);
     if (!f.practice.empty()) return pen.banner({middle.x, pen.unit(0.032f)}, 0.0235f, kPlain, f.practice), said(f, pen);      // nothing else is there
     neighbours(f, pen), station(f, pen), dock(f, pen);
     if (f.dock.on) return;                                      // where one goes afterwards can wait
@@ -681,4 +704,5 @@ void hud_draw(const HudFacts& f, ImDrawList& list, glm::vec2 size)
     list.ChannelsSplit(2);
     draw(f, list, size);
     list.ChannelsMerge();
+    if (f.black > 0) list.AddRectFilled({0, 0}, {size.x, size.y}, IM_COL32(0, 0, 0, static_cast<int>(255 * std::min(f.black, 1.0f))));
 }
