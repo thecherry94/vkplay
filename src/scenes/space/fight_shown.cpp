@@ -200,8 +200,8 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = kFleet[8] + 12, .meshes = {"ferry"}},
             {.kind = Kind::Moves, .count = kFleet[9] + 12, .meshes = {"yacht"}},
             {.kind = Kind::Moves, .count = 24, .meshes = {"osprey_armed", "goshawk_armed", "petrel_armed"}},
-            {.kind = Kind::Moves, .count = 104, .meshes = {"fighter_gun", "fighter_barrel", "fighter_cradle", "fighter_sled", "fighter_arms", "skua_gun", "marabou_gun", "harrier_cannon_posts", "harrier_gun_posts"}},
-            {.kind = Kind::Moves, .count = 144, .meshes = {"harrier_lid_right_outer", "harrier_lid_right_inner", "harrier_lid_left_outer", "harrier_lid_left_inner", "harrier_door_right", "harrier_door_left", "harrier_cannon", "harrier_gun", "sparrow_lid_right_outer", "sparrow_lid_right_inner", "sparrow_lid_left_outer", "sparrow_lid_left_inner", "sparrow_hatch_right", "sparrow_hatch_left", "fighter_hatch_right", "fighter_hatch_left", "fighter_lid_right_outer", "fighter_lid_right_inner", "fighter_lid_left_outer", "fighter_lid_left_inner", "fighter_laser"}},
+            {.kind = Kind::Moves, .count = 104, .meshes = {"fighter_gun", "fighter_barrel", "fighter_cradle", "fighter_sled", "fighter_arms", "skua_gun", "marabou_gun", "harrier_gun_posts"}},
+            {.kind = Kind::Moves, .count = 144, .meshes = {"harrier_lid_right_outer", "harrier_lid_right_inner", "harrier_lid_left_outer", "harrier_lid_left_inner", "harrier_door_right", "harrier_door_left", "harrier_arms", "sparrow_lid_right_outer", "sparrow_lid_right_inner", "sparrow_lid_left_outer", "sparrow_lid_left_inner", "sparrow_hatch_right", "sparrow_hatch_left", "fighter_hatch_right", "fighter_hatch_left", "fighter_lid_right_outer", "fighter_lid_right_inner", "fighter_lid_left_outer", "fighter_lid_left_inner", "fighter_laser"}},
             {.kind = Kind::Moves, .count = 96, .meshes = {"arm_pod", "arm_pod_door", "arm_seekers", "arm_swarm", "arm_torpedo", "arm_pulse", "arm_lance", "arm_scatter", "arm_scatter_barrel", "arm_rail", "arm_rail_barrel", "lancer_more", "bulwark_more"}},
             {.kind = Kind::Moves, .count = 3, .meshes = {"cockpit"}},
             {.kind = Kind::Moves, .count = 9, .meshes = {"cockpit_stick", "cockpit_throttle", "fighter_open"}},
@@ -577,7 +577,7 @@ void FightShown::mounts_show(Stage& stage, const FightView& v, uint32_t id, cons
 {
     const Ship& ship = *world_find(v.now, id);
     Mounted& m = mounted_[id];
-    m.aim = glm::normalize(glm::mix(m.aim, glm::inverse(lean(v, ship)) * ship.guns[0].aim, 1 - std::exp(-v.dt / 0.045f)));
+    m.aim = glm::normalize(glm::mix(m.aim, glm::inverse(lean(v, ship)) * mounts_aim(ship), 1 - std::exp(-v.dt / 0.045f)));
     const bool shop = v.workshop && in_workshop(*v.workshop) && id == v.player;
     const Mounts mounts = shop ? mounts_of(ship.kind, ship.side, 0, {0, 0, -1}, 0, v.workshop->shown, &v.workshop->out) : mounts_of(ship.kind, ship.side, ship.armed, m.aim, m.kick, ship.arms);
     for (size_t k = 0; k < m.parts.size(); ++k)             // something else lies in a hatch now: it is closed, so nobody sees them come and go
@@ -602,7 +602,7 @@ void FightShown::mounts_show(Stage& stage, const FightView& v, uint32_t id, cons
     if (mounts.count > 1 && !shop && ship.armed > 0.05f) {
         const auto pulse = static_cast<float>(0.5 + 0.5 * std::sin(19 * (static_cast<double>(v.now.step) + v.part) * kStep));
         const float bright = std::min(1.0f, 5 * ship.armed) * (ship.armed < 1 ? 0.7f + 1.6f * pulse : 0.7f);
-        for (const vec3& bay : {vec3(-2.3f, 0.75f, -0.35f), vec3(2.3f, 0.75f, -0.35f), vec3(0, -0.98f, -2.9f)}) wanted.push_back({.place = vec3(at * glm::vec4(bay, 1)), .radius = 0.12f, .light = bright * vec3(1, 0.52f, 0.16f) * (bay.y > 0 ? 14.0f : 5.0f)});
+        for (const vec3& bay : mounts.bays) wanted.push_back({.place = vec3(at * glm::vec4(bay, 1)), .radius = 0.12f, .light = bright * vec3(1, 0.52f, 0.16f) * (bay.y > 0 ? 14.0f : 5.0f)});
     }
     m.kick = std::max(0.0f, m.kick - v.dt / 0.11f), m.flash = std::max(0.0f, m.flash - v.dt / 0.045f);
 }
@@ -822,6 +822,8 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
             for (; i < has.size(); ++i) if ((has[i].kind == PartKind::Laser || has[i].kind == PartKind::Weapon) && seen++ == which) break;
             ++which;
             if (i < has.size() && s->parts[i] <= 0) continue;
+            const std::vector<GunMount>& mount = v.hulls.guns[static_cast<size_t>(s->kind)];        // where each laser is a mount of its own, it makes its own beam and no other
+            if (b.mount < mount.size() && mount[b.mount].place.x * mouth.x < 0) continue;
             const vec3 from = p.place + p.facing * lean(v, *s) * mouth;
             if (v.first_person && b.ship == v.player) {
                 const vec3 turns = p.place + p.facing * beam_turns_at(mouth, glm::inverse(p.facing) * (at - p.place));

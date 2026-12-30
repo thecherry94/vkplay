@@ -33,7 +33,7 @@ He also remembered FreeSpace 2, "something about the scale and battles of the sh
 
 {{code: src/scenes/space/night_shown.cpp#great-beam-shown}}
 
-**Both hulls come from the kit of the corvettes**, with plates of 40 to 60 metres in place of ten, and the Harrier as well: built four times too large, so that its seams and hatches come out in the size of a fighter's, and then made smaller. Its three barrels slid straight out of their houses at first. The player compared that with something one does not want to be compared with, and missed the hatches of his old ship. Now two lids open on each engine, light goes on in the bay, and a cannon rises on its pistons; below the nose two doors swing down and the large gun is lowered.
+**Both hulls come from the kit of the corvettes**, with plates of 40 to 60 metres in place of ten, and the Harrier as well: built four times too large, so that its seams and hatches come out in the size of a fighter's, and then made smaller. Its three barrels slid straight out of their houses at first. The player compared that with something one does not want to be compared with, and missed the hatches of his old ship. Now two lids open on each engine, light goes on in the bay, and a laser swings up on its arms; below the nose two doors swing down, the large gun is lowered, and its barrel slides out. Laser and gun are the very models of his fighter, 1.4 and 1.7 times as large: whoever has learnt how a weapon looks and moves finds the same one here.
 
 ## In our code
 
@@ -52,6 +52,8 @@ He also remembered FreeSpace 2, "something about the scale and battles of the sh
 
 
 **She died of the beat before.** The Meridian was lost after the second beam, though each should have cost her a quarter. One line asked whether the time of the beat was up, and had been answered before the beat changed: so the first step of each new beat was late already, and to be late meant her end.
+
+**The guns that stood still.** "The lasers of the mission at night ship don't pivot at all", Philipp wrote: the beams swung to the side, and the guns that made them went on looking ahead. On a fighter the first mount is the laser, so whoever drew the weapons asked the first mount where to look. On the Harrier the first mount is the large gun, which is fixed. Now the first mount that turns is asked. The same line had a second victim that nobody had met yet: a fighter with a fixed laser would have had a gun that did not turn either. And each of the Harrier's two lasers drew its beam out of both mouths. The test that moves every weapon through every position only knew the fighter; it now does the same with the Harrier, and found arms that turned around the wrong point and doors that a turning gun would have touched by 8 cm.
 
 **The shuttle.** With one more post in the traffic, a shuttle crossed the line on which Kestrel's computer brings ships in, and killed the pilot of a test that had nothing to do with it. The first explanation, raiders by chance, was wrong and cost a run of 40 seconds; printing who had hit him took one. Now traffic gives way to whoever is being flown in.
 

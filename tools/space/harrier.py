@@ -1,9 +1,9 @@
 """The Watch's heavy fighter, 26 m: a broad hull between two large engines, a cannon below the nose and one in each wing. What a new pilot flies in the first night, and what everybody saves for afterwards.
   blender --background --factory-startup --python tools/space/harrier.py -- assets/models/space
-writes harrier.gltf and .bin: `harrier`, `harrier_dead` without fire in its engines, and what moves: on each engine a bay whose two lids open and out of which a cannon rises, below the nose a larger one
-behind two doors ("I liked them previously a little bit more where a hatch opened and they popped out of the chassis", Philipp, 2026-12-30). Where they turn and how far they go stands once more in
+writes harrier.gltf and .bin: `harrier`, `harrier_dead` without fire in its engines, and what moves: on each engine a bay whose two lids open and what a laser swings up on, below the nose what carries a gun
+behind two doors. The laser and the gun are those of fighter.gltf, 1.4 and 1.7 times as large ("I liked them previously a little bit more where a hatch opened and they popped out of the chassis", Philipp, 2026-12-30). Where they turn and how far they go stands once more in
 src/scenes/space/mounts.cpp. Built four times as large with the kit of the corvettes and then made smaller, so that
-its plates, hatches and seams have the size that they have on a fighter. Nose along -z, the middle at the origin; muzzles, when they are out, at (0, -3.28, -8.5) and (+-4.1, 3.3, -2.4), engines at (+-4.1, 0.4, 14.8) with a radius of 1.4.
+its plates, hatches and seams have the size that they have on a fighter. Nose along -z, the middle at the origin; muzzles, when they are out, at (0, -3.45, -9.9) and (+-4.1, 3.69, 0), engines at (+-4.1, 0.4, 14.8) with a radius of 1.4.
 """
 import math
 import os
@@ -140,7 +140,7 @@ def harrier():
         s.add(box((side * 2.98, -10.3, (z0 + z1) / 2), (0.14, 0.22, z1 - z0 - 4), LAMP))
         for q in range(8):
             s.add(box((side * 2.9, -9.2, z0 + 3 + q * (z1 - z0 - 6) / 7), (0.3, 2.6, 0.35), STEEL))
-        for z in (-30, -20, -10):
+        for z in (-27, -18, -9):
             s.add(box((side * 3.86, -8.4, z), (0.25, 1.8, 4.6), DARK, 0.05))
     s.add(box((0, -7.35, (z0 + z1) / 2), (6.2, 0.3, z1 - z0), DARK))
     for za, zb, low, w1 in ((z0, z0 - 8, -5.6, 0.45), (z1, z1 + 13, -7.6, 0.5)):
@@ -158,40 +158,42 @@ def lid(hinge, to, up, long):
     wide, side, middle = abs(to - x) - 0.06, math.copysign(1, to - x), (z0 + z1) / 2
     at = x + side * wide / 2
     s.add(box((at, y + 0.10 * up, middle), (wide, 0.30, z1 - z0 - 0.15), ARMOUR, 0.06))
-    s.add(box((at, y - 0.14 * up, middle), (wide - 0.5, 0.16, z1 - z0 - 0.9), ACCENT))
+    s.add(box((at, y - 0.14 * up, middle), (wide - 1.2, 0.16, z1 - z0 - 0.9), ACCENT))
     for q in range(8):
-        s.add(box((at, y - 0.27 * up, z0 + 1.6 + q * (z1 - z0 - 3.2) / 7), (wide - 0.7, 0.16, 0.45), ARMOUR))
+        s.add(box((at, y - 0.27 * up, z0 + 1.6 + q * (z1 - z0 - 3.2) / 7), (wide - 1.4, 0.16, 0.45), ARMOUR))
     s.add(box((at, y + 0.27 * up, z0 + 4.5), (wide * 0.72, 0.05, 1.1), ACCENT))
     return s
 
 
-def cannon(r, front, back, wide, high):
-    """Along its own axis, at the middle of what carries it."""
+def arms(at, to, x):
+    """What a laser swings up on, a pair at each side of the ship: two beams, a ram beside each, an axle at both ends. at, to: (y, z) of the axle it turns around, which is the middle of the mesh, and of the laser, while it lies there."""
     s = Ship(28)
-    s.add(lathe([(0.60 * r, front), (1.55 * r, front), (1.55 * r, front + 2.6), (1.15 * r, front + 3.0), (r, front + 3.4), (r, -7), (1.35 * r, -6.6), (1.35 * r, 0), (0, 0)], 24, (0, 0, 0), STEEL))
-    s.add(lathe([(0, front + 0.9), (0.60 * r, front + 0.9), (0.60 * r, front), (0, front + 0.9)], 24, (0, 0, 0), STEEL))
-    for k in range(6):
-        a = math.pi * k / 3
-        s.add(box((1.5 * r * math.cos(a), 1.5 * r * math.sin(a), front + 1.5), (0.30, 0.30, 1.7), SHEET))
-    s.add(loft([[(x * w, y * h, z) for x, y in ((-1, 0.55), (-0.62, 1), (0.62, 1), (1, 0.55), (1, -0.55), (0.62, -1), (-0.62, -1), (-1, -0.55))] for z, w, h in ((-1.5, 0.6 * wide, 0.7 * high), (0.2, wide, high), (back - 2, wide, high), (back, 0.7 * wide, 0.75 * high))], SHEET))
-    for q in range(4):
-        z = 1.6 + q * (back - 4.5) / 3
-        s.add(box((0, 0, z), (2 * wide + 0.12, 0.8 * high, 0.7), STEEL), box((0, high, z), (0.9 * wide, 0.14, 1.2), STEEL))
-    s.add(pipe([(0.75 * wide, 0.6 * high, 0.4), (0.9 * r, 0.9 * r, -1.8), (0.9 * r, 0.95 * r, -5.8)], 0.14, STEEL), pipe([(-0.75 * wide, 0.6 * high, 0.4), (-0.9 * r, 0.9 * r, -1.8), (-0.9 * r, 0.95 * r, -5.8)], 0.14, STEEL))
+    (y0, z0), (y1, z1) = at, to
+    long, up = math.hypot(y1 - y0, z1 - z0), math.atan2(y1 - y0, z0 - z1)
+    for side in (1, -1):
+        m = Matrix.Translation((side * x, 0, 0)) @ Matrix.Rotation(up, 4, "X")
+        put = lambda *things: s.add(*(moved(t, m) for t in things))
+        for q in (1, -1):
+            put(box((q * 2.06, 0, -long / 2), (0.40, 0.92, long), STEEL, 0.08), box((q * 2.06, 0.52, -long * 0.42), (0.26, 0.30, long * 0.55), DARK, 0.05))
+            put(pipe([(q * 2.20, 0.50, 0.3), (q * 2.20, 0.62, -long * 0.5), (q * 2.20, 0.4, -long)], 0.09, DARK, 8, 0.4))
+            for z in (0, -long):
+                put(moved(lathe([(0, -0.30), (0.62, -0.30), (0.62, 0.30), (0, 0.30)], 20, (0, 0, 0), STEEL), Matrix.Translation((q * 2.06, 0, z)) @ Matrix.Rotation(math.pi / 2, 4, "Y")))
+        for z, r in ((0, 0.24), (-long * 0.42, 0.17)):
+            put(moved(lathe([(0, -2.1), (r, -2.1), (r, 2.1), (0, 2.1)], 16, (0, 0, 0), STEEL), Matrix.Translation((0, 0, z)) @ Matrix.Rotation(math.pi / 2, 4, "Y")))
     return s
 
 
-def posts(at, way, wide):
-    """What carries it: two pairs of pistons that go into the hull. way: 1 upwards."""
+def posts(at, way, wide, off):
+    """What carries the gun: two pairs of pistons that go into the hull. way: 1 upwards. off: how far from its middle they begin."""
     s = Ship(29)
     for z in at:
         for x in (-wide, wide):
-            s.add(moved(lathe([(0, 0), (0.42, 0), (0.42, 2.9), (0.60, 2.9), (0.60, 6.0), (0, 6.0)], 14, (0, 0, 0), STEEL), Matrix.Translation((x, 0, z)) @ Matrix.Rotation(math.radians(-90 * way), 4, "X")))
-        s.add(box((0, 0.3 * way, z), (2 * wide + 1.0, 0.5, 0.9), STEEL, 0.05))
+            s.add(moved(lathe([(0, off), (0.42, off), (0.42, off + 2.2), (0.60, off + 2.2), (0.60, off + 5.0), (0, off + 5.0)], 14, (0, 0, 0), STEEL), Matrix.Translation((x, 0, z)) @ Matrix.Rotation(math.radians(-90 * way), 4, "X")))
+        s.add(box((0, (off + 0.1) * way, z), (2 * wide + 1.0, 0.4, 0.9), STEEL, 0.05))
     return s
 
 
-BAY, LOW = (-10.0, 22.0), (-36.0, 4.0)
+BAY, LOW = (-6.5, 8.5), (-31.0, -2.5)
 
 
 def moving():
@@ -202,10 +204,8 @@ def moving():
     yield "harrier_lid_left_inner", lid((-13.2, 11.2), -16.4, 1, r)
     yield "harrier_door_right", lid((3.6, -11.15), 0, -1, h)
     yield "harrier_door_left", lid((-3.6, -11.15), 0, -1, h)
-    yield "harrier_cannon", cannon(0.62, -15.5, 12.5, 1.5, 1.15)
-    yield "harrier_gun", cannon(0.80, -20.0, 15.0, 1.9, 1.25)
-    yield "harrier_cannon_posts", posts((0.8, 9.5), -1, 0.95)
-    yield "harrier_gun_posts", posts((1.0, 11.5), 1, 1.2)
+    yield "harrier_arms", arms((8.4, 6.4), (9.408, 0.04), 16.4)
+    yield "harrier_gun_posts", posts((-3.0, 6.0), 1, 1.2, 1.35)
 
 
 def finish(folder):
