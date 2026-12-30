@@ -61,7 +61,7 @@ void FightShown::arrivals_show(Stage& stage, Sounds& sounds, const FightView& v,
             if (i % 2) effect_add(fx, {.look = Look::Streak, .place = at + 4.0f * size * out, .speed = speed + (260.0f * out + 420.0f * way) * size, .light = {5, 9, 16}, .size = 0.35f * size, .life = 0.35f, .tail = 0.09f, .along = speed});
         }
         effect_add(fx, {.look = Look::Flash, .place = at + (0.5f * a.length) * way, .speed = speed, .light = {14, 22, 38}, .size = 6 * thick, .grows = 50 * thick, .life = 0.22f});
-        bursts_.push_back({s->place, vec3(0.4f, 0.7f, 1.3f) * 60000.0f * size, 0.5f, 0.5f, 5 * size, 0.35f});
+        bursts_.push_back({s->place, vec3(0.4f, 0.7f, 1.3f) * 60000.0f * size, 0.5f, 0.5f, std::min(5 * size, 10.0f), 0.35f});
         sound_play(sounds, "arrival", {.own = true}, away > 1500 ? 0.5f : 0.75f, a.length > 60 ? 0.7f : 1.0f);
         shakes = std::max(shakes, 0.35f * size * (1 - glm::smoothstep(200.0f, 1600.0f, away)));
     }
@@ -112,7 +112,7 @@ void FightShown::tear_shows(Stage& stage, Sounds& sounds, const FightView& v, co
     }
     effect_show(fx, {.look = Look::Glare, .place = middle, .other = {12, 0, 0}, .light = (since < kTears ? 0.2f + 1.5f * strong : 1.7f * std::exp(-3.5f * (since - kTears))) * wild * kWhite, .size = 0.08f + 0.20f * strong});       // once it is open one is to see what comes
     if (since < kTears) effect_show(fx, {.look = Look::Flash, .place = middle, .light = 3.0f * strong * wild * kCold, .size = 20 + 45 * strong});
-    wanted.push_back({.place = middle + 40.0f * ahead, .radius = 14, .light = strong * wild * 520000.0f * kCold});
+    wanted.push_back({.place = middle + 40.0f * ahead, .radius = 10, .light = strong * wild * 520000.0f * kCold});
     shakes = std::max(shakes, since < kTears ? 0.05f + 0.22f * t.omen * t.omen : 0.55f * t.open);
     if (was < 0.05f || was > since) sound_play(sounds, "great_loads", {.own = true}, 0.6f, 0.62f);
     if (was < kTears && since >= kTears) {
@@ -120,7 +120,7 @@ void FightShown::tear_shows(Stage& stage, Sounds& sounds, const FightView& v, co
         sound_play(sounds, "arrival", {.own = true}, 1.0f, 0.42f), sound_play(sounds, "explosion", {.own = true}, 0.8f, 0.45f);
         shakes = 1.0f;
         effect_add(fx, {.look = Look::Flash, .place = middle, .light = {40, 58, 90}, .size = 120, .grows = 900, .life = 0.55f});
-        bursts_.push_back({dvec3(middle) + v.origin, vec3(0.6f, 0.8f, 1.2f) * 2200000.0f, 0.9f, 0.9f, 20});
+        bursts_.push_back({dvec3(middle) + v.origin, vec3(0.6f, 0.8f, 1.2f) * 2200000.0f, 0.9f, 0.9f, 10});
         for (int i = 0; i < 72; ++i) {
             const float a = 6.2831853f * (static_cast<float>(i) + 0.4f * any_way().x) / 72;
             const vec3 out = std::cos(a) * right + std::sin(a) * up;
