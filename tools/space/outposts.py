@@ -2,7 +2,7 @@
 
     python3 tools/space/outposts.py assets/models/space
 
-Writes outposts.gltf (wren, dipper, plover, siskin, rook, heron, swift, linnet, and harbour, Kestrel's) and craft.gltf (hauler, freighter, tanker, digger, liner, courier, cutter, ferry, yacht), and for each station ../../game/places/<name>.docks: where ships
+Writes outposts.gltf (wren, dipper, plover, siskin, rook, heron, swift, linnet, tarn, and harbour, Kestrel's) and craft.gltf (hauler, freighter, tanker, digger, liner, courier, cutter, ferry, yacht), and for each station ../../game/places/<name>.docks: where ships
 stand, `dock x y z  outwards  longest  [how far straight on before one may turn]`. Metres; y is up. A craft looks along -Z. Needs numpy.
 """
 import math
@@ -526,6 +526,39 @@ materials.setdefault("light pink", shine([1, 0.42, 0.78], 14))
 materials.setdefault("light green", shine([0.18, 1, 0.35], 16))
 PLATES = [f"station/textures/{n}" for n in ("plate_color.jpg", "plate_normal.png", "plate_orm.jpg", "hull_color.jpg", "hull_normal.png", "hull_orm.jpg", "hull_light.png")]
 MORE = [f"station/textures/{n}" for n in ("crate_color.jpg", "crate_normal.png", "crate_orm.jpg", "turf_color.jpg", "turf_normal.png", "turf_orm.jpg")]     # only the stations have these
+def tarn():
+    """Where one lands who has nowhere else to go: two old hulls and a stack of containers on a mast, welded together, half of the lamps out, one wing of cells torn off."""
+    lattice(V(0, -70, 0), V(0, 62, 0), 7, 13, 0.8, up=X)
+    drum(V(0, 0, 0), -34, -8, 19, 16, 0.10), drum(V(14, 0, 6), 6, 24, 12, 12, 0.22), tube("rust", V(14, 24, 6), V(14, 27, 6), 11.4, n=20)
+    # what once was a freighter, moored for good
+    for k in range(5):
+        box(("hull", "rust", "hull", "paint", "dark")[k], V(-34 - 1.5 * (k % 2), -20, -44 + 21 * k), X, Y, Z, (9.0 - 0.6 * k, 8.0 - 0.7 * (k % 3), 9.6), 1.2)
+    box("hull lit", V(-34, -9, -44), X, Y, Z, (5.5, 3.2, 6.0), 0.8), tube("machine", V(-34, -20, 52), V(-34, -20, 64), 7.5, 9.5, n=20), tube("dark", V(-34, -20, 64), V(-34, -20, 64.5), 8.8, n=20)
+    for z in (-30, 20):
+        beam(V(-25, -20, z), V(-8, -20, z * 0.4), 1.5), beam(V(-25, -14, z), V(-6, -4, z * 0.3), 0.8)
+    for z in (-52, 6, 34):
+        box("rust", V(-24.8, -18, z), Z, Y, X, (6.0, 5.0, 0.25), 0.05)
+    # cabins out of containers, stairs between them, washing lines of cable
+    for k in range(9):
+        y, turn = 30 + 5.8 * (k // 3), 0.09 * (k * 7 % 5 - 2)
+        along = V(math.cos(turn), 0, math.sin(turn))
+        box(("cargo yellow", "rust", "cargo red", "white", "blue paint", "rust", "hull", "cargo red", "dark")[k], V(-13 + 13.5 * (k % 3), y, 3 * (k * 5 % 3)), along, Y, np.cross(along, Y), (6.1, 2.6, 2.6), 0.12)
+        if k in (0, 4, 5, 7):
+            box("light sodium", V(-13 + 13.5 * (k % 3), y + 0.4, 3 * (k * 5 % 3) + 2.75), along, Y, Z, (1.1, 0.6, 0.12))
+    for a, b in ((V(-19, 34, 5), V(20, 44, 2)), (V(-12, 47, 3), V(15, 28, 12)), (V(-34, -8, -30), V(-8, 6, -4)), (V(0, 60, 0), V(24, 26, 10))):
+        beam(a, b, 0.18)
+    # cells: one wing whole, of the other only the frame
+    solar_wing(V(8, -52, 0), X, Z, 78, 19)
+    lattice(V(-6, -52, 0), V(-70, -47, 5), 2.6, 9, 0.4, up=Y)
+    for k in (2, 5):
+        box("solar", V(-18 - 9 * k, -50 + 0.3 * k, 9 + 2 * k), unit(V(1, 0.1 * k, 0.2)), unit(V(0, 0.3, 1)), Y, (3.6, 7.0, 0.15), 0.02)
+    for k, (root, out, long_, room) in enumerate(((V(19, -20, 0), V(1, 0, 0.15), 34, 40), (V(6, -22, 18), V(0.25, 0, 1), 38, 40), (V(6, -22, -18), V(0.35, 0, -1), 44, 60))):
+        pier(root, out, long_, room, "light sodium" if k < 2 else "dark")
+    small_things(V(0, -8, 0), Y, X, Z, 15, 15, 9, (1, 5)), small_things(V(-34, -11.5, 10), Y, X, Z, 6, 26, 9, (1, 3))
+    sign("TARN", V(-9, -13, 22.6), Z, 0.95), sign("TARN", V(-9, -13, -22.6), -Z, 0.95)
+    beacon(V(0, 64, 0))
+
+
 def quay():
     large.quay()
     docks.append((V(0, 0, 0), V(-1, 0, 0), 160))        # its one ship, the player's: src/game/life/docking.cpp
@@ -533,7 +566,7 @@ def quay():
 
 seed(2718)
 stations, texts = {}, {}
-for build in (wren, dipper, plover, siskin, rook, heron, harbour, swift, linnet, quay):
+for build in (wren, dipper, plover, siskin, rook, heron, harbour, swift, linnet, quay, tarn):
     docks.clear()
     build()
     name = build.__name__

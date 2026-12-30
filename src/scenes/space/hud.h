@@ -105,6 +105,8 @@ struct HudFacts {
     std::vector<Break> breaks;              // what he is asked to break now
     std::string night;                      // in the first night: his task, in place of all goals
     struct Ward { bool on = false; float shield = 0, hull = 1; } ward;       // the Meridian, as long as she has to be kept
+    bool may_skip = false;                  // it has just begun: he is told how to leave it out
+    float skips = 0;                        // 0 to 1: how long he has held the key for that
     int in_line = 0;                        // of the great beam: 1 close to it, 2 in it
     float black = 0;                        // before his eyes
     std::string practice;                   // what stands at the top in place of all goals: this fight is for nothing

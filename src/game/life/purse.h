@@ -26,6 +26,7 @@ struct Purse {
     double fuel = 4;                    // tonnes in the tank of the ship that he flies,
     double fuel_other = 12;             // and in that of the one that lies at the station
     bool corvette = false, flies = false;       // it is his; and he is in it, not in the fighter
+    int night = 0;                      // the first night (story/night.h): 0 never flown, else 1, and 2 for each battery and the mouth that he has broken: 2, 4, 8, and 16 if her people got out
     double owes = 0;                    // credits, for it
     bool burns = false;                 // the whole drive has set in
     std::vector<Job> jobs;

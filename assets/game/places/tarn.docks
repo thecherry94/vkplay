@@ -1,0 +1,4 @@
+# Where ships stand at Tarn, for src/game/life. Written by tools/space/outposts.py: change it there.
+dock 84.27 -20 9.79 0.9889 0 0.1483 40
+dock 22.98 -22 85.91 0.2425 0 0.9701 40
+dock 34.41 -22 -99.17 0.3304 0 -0.9439 60

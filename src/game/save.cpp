@@ -75,6 +75,8 @@ std::string line_read(std::string_view line, Saved& s)
         return {};
     }
     if (what == "met") return number(word(line), 0, kMetAll, v) && v == std::floor(v) ? (s.met = static_cast<int>(v), "") : wrong();
+    if (what == "night") return number(word(line), 0, 31, v) && v == std::floor(v) ? (s.night = static_cast<int>(v), "") : wrong();
+    if (what == "owes") return number(word(line), 0, 1e6, s.owes) ? "" : wrong();
     if (what == "petrel") {
         double flies = 0;
         if (!number(word(line), 0, 1, v) || !number(word(line), 0, 1, flies) || !number(word(line), 0, 1e6, s.owes) || !number(word(line), 0, 1e3, s.fuel_other) || (flies > 0 && v < 1)) return wrong();
@@ -144,7 +146,7 @@ Saved save_of(const Journey& j)
     Purse purse = j.purse;
     const bool lost = !world_find(fight.world, fight.player);
     if (lost) purse_lost(purse);
-    s.met = purse.met, s.credits = purse.credits, s.holds = purse.holds, s.racks = purse.racks, s.coils = purse.coils, s.tanks = purse.tanks, s.jets = purse.jets, s.arms = purse.arms, s.fuel = purse.fuel, s.hold = purse.hold, s.his = purse.corvette, s.flies = purse.flies, s.owes = purse.owes, s.fuel_other = purse.fuel_other;
+    s.night = purse.night, s.met = purse.met, s.credits = purse.credits, s.holds = purse.holds, s.racks = purse.racks, s.coils = purse.coils, s.tanks = purse.tanks, s.jets = purse.jets, s.arms = purse.arms, s.fuel = purse.fuel, s.hold = purse.hold, s.his = purse.corvette, s.flies = purse.flies, s.owes = purse.owes, s.fuel_other = purse.fuel_other;
     if (const Ship* me = world_find(fight.world, fight.player)) s.power = me->power;
     s.standing = j.contact.standing;
     s.place = j.here && *j.here < j.fixed ? (j.system.places[*j.here].raiders ? j.last_station : *j.here) : j.last_station;
@@ -172,6 +174,8 @@ std::string save_text(const Saved& s)
     for (const double x : s.standing.of) out += std::format(" {:.2f}", x);
     out += std::format("\nat {} {}\n", s.place, s.berth);
     if (s.his) out += std::format("petrel 1 {} {:.2f} {:.3f}\n", s.flies ? 1 : 0, s.owes, s.fuel_other);
+    if (!s.his && s.owes > 0) out += std::format("owes {:.2f}\n", s.owes);
+    if (s.night > 0) out += std::format("night {}\n", s.night);
     if (s.met > 0) out += std::format("met {}\n", s.met);
     if (s.corvette > 0) out += std::format("corvette {:.0f}\n", s.corvette);
     for (size_t w = 0; w < kWares; ++w) if (s.hold[w] > 0) out += std::format("hold {} {:.3f}\n", kWareNames[w], s.hold[w]);
@@ -215,7 +219,7 @@ std::string save_read(std::string_view text, Saved& out)
 void save_continues(const Saved& s, Journey& j)
 {
     j.purse = {};
-    j.purse.met = static_cast<uint8_t>(s.met), j.purse.credits = std::min(s.credits + s.paid_back, kMostCredits), j.purse.holds = s.holds, j.purse.racks = s.racks, j.purse.coils = s.coils, j.purse.tanks = s.tanks, j.purse.jets = s.jets, j.purse.arms = s.arms, j.purse.hold = s.hold, j.purse.corvette = s.his, j.purse.flies = s.flies, j.purse.owes = s.owes, j.purse.fuel_other = s.fuel_other, j.purse.fuel = std::min(s.fuel, tank_room(j.purse));
+    j.purse.night = s.night, j.purse.met = static_cast<uint8_t>(s.met), j.purse.credits = std::min(s.credits + s.paid_back, kMostCredits), j.purse.holds = s.holds, j.purse.racks = s.racks, j.purse.coils = s.coils, j.purse.tanks = s.tanks, j.purse.jets = s.jets, j.purse.arms = s.arms, j.purse.hold = s.hold, j.purse.corvette = s.his, j.purse.flies = s.flies, j.purse.owes = s.owes, j.purse.fuel_other = s.fuel_other, j.purse.fuel = std::min(s.fuel, tank_room(j.purse));
     if (s.flies) fight_boards(j.fight, ShipKind::Petrel);
     if (Ship* me = world_find(j.fight.world, j.fight.player)) me->power = s.power;
     j.contact.standing = s.standing;

@@ -1,11 +1,13 @@
 // The first night, many times: with nobody at the stick the Meridian is lost with all her people; with somebody who does what he is asked they get out. It always ends, and leaves nothing behind.
 #include "check.h"
 #include "game/journey.h"
+#include "game/story/night_words.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <set>
 
 namespace {
 
@@ -110,6 +112,59 @@ void from_each_beat()
     }
 }
 
+// What is said: something in every beat, short, never twice, and never two at once.
+void words()
+{
+    std::set<std::string> all;
+    for (size_t i = 0; i < night_lines(); ++i) CHECK(std::strlen(night_line(i).words) <= 90 && all.insert(night_line(i).words).second, "'%s'", night_line(i).words);
+    Journey j = journey_begin(3, g_system, g_tuning, false, 0);
+    night_begins(j, 5);
+    NightRadio radio;
+    std::array<int, kNightBeats> said = {};
+    double talks = 0;
+    int warnings = 0;
+    std::set<std::string> heard;
+    for (int step = 0; step < 120 * 900 && !j.night.ends; ++step) {
+        std::vector<Event> events;
+        (void)journey_step(j, {}, false, events);
+        talks -= kStep;
+        if (const auto s = night_says(radio, j.night, j.fight.world, kStep)) {
+            const bool warns = j.night.beam.state == GreatBeam::State::Warns;
+            warnings += warns;
+            CHECK(warns || talks <= 0, "'%s' is said into another one", s->words.c_str());
+            CHECK(warns || heard.insert(s->words).second, "'%s' is said twice", s->words.c_str());
+            talks = chatter_lasts(s->words), ++said[static_cast<size_t>(j.night.beat)];
+        }
+    }
+    for (int b = 0; b + 1 < kNightBeats; ++b) CHECK(said[static_cast<size_t>(b)] >= (b == 6 ? 0 : 1), "nothing is said in '%s'", kBeats[b]);
+    CHECK(warnings >= j.night.beam.burnt - 1, "%d warnings for %d beams", warnings, j.night.beam.burnt);
+}
+
+// Months later: what is kept can be read again, he lies at Tarn, owes, and there is work.
+void afterwards()
+{
+    Night n;
+    n.wound = 5, n.saved = true;
+    const Saved s = career_begins(n);
+    Saved read;
+    const std::string wrong = save_read(save_text(s), read);
+    CHECK(wrong.empty() && read.owes == kFirstDebt && read.night == (1 | 5 << 1 | 16) && read.berth == "Tarn", "%s", wrong.c_str());
+    Journey j = journey_begin(3, g_system, g_tuning, false, 0);
+    save_continues(read, j);
+    journey_at(j, 0, place_things(g_system, 0, 3));
+    const auto step = [&] { std::vector<Event> events; (void)journey_step(j, {}, false, events); };
+    step();
+    const auto& posts = j.traffic.life->posts;
+    docking_lies(j, static_cast<uint32_t>(std::ranges::find(posts, read.berth, &Post::name) - posts.begin()));
+    for (int i = 0; i < 240; ++i) step();
+    CHECK(j.docking.state == Docking::State::Docked && j.traffic.life->posts[j.docking.post].name == "Tarn", "he lies at Tarn");
+    if (j.docking.state != Docking::State::Docked) return;
+    const std::vector<Job> jobs = jobs_at(j, j.docking.post);
+    const auto first = std::ranges::find(jobs, std::string("Odell"), &Job::who);
+    CHECK(first != jobs.end() && job_taken(j, *first).empty(), "somebody has work");
+    CHECK(j.purse.owes == kFirstDebt && j.purse.credits == 140 && !j.purse.corvette, "poor, and in debt");
+}
+
 }   // namespace
 
 int main(int argc, char** argv)
@@ -118,7 +173,7 @@ int main(int argc, char** argv)
     if (const std::string problem = hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", g_tuning.hulls); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     const std::string_view part = argc > 1 ? argv[1] : "";
-    if (part.empty() || part == "beats") from_each_beat();
+    if (part.empty() || part == "beats") from_each_beat(), words(), afterwards();
     if (part.empty() || part == "nobody") many(false, 0, 6);
     if (part.empty() || part == "pilot") many(true, 0.7f, 16);
     return all_checked("night");

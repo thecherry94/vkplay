@@ -37,6 +37,11 @@ constexpr double kNightLongest = 15 * 60;
 void night_begins(Journey& journey, uint64_t seed, Night::Beat from = Night::Beat::Patrol);
 void night_step(Journey& journey, const ShipInput& player, std::vector<Event>& events);     // in place of the journey's own
 void night_leaves(Journey& journey);    // back to the world as it is
+int night_kept(const Night& night);       // for Purse::night
+struct Saved;
+// Months later: what a new pilot has after it. A post that nobody has registered, a worn ship, and a debt to those who have picked him up.
+Saved career_begins(const Night& night);
+constexpr double kFirstDebt = 1500;
 constexpr bool has_night(const Night& night) { return night.on; }
 // What he is to break now, for a mark: none, one or two ships.
 std::vector<uint32_t> night_goals(const Night& night, const World& world);

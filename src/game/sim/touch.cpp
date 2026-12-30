@@ -171,6 +171,7 @@ void ships_against_ships(World& world, std::span<const Before> before, const Tun
         for (size_t k = i + 1; k < world.ships.size(); ++k) {
             Ship &a = world.ships[i], &b = world.ships[k];
             if (a.rides || b.rides) continue;                 // the ship that carries it is there already
+            if ((a.led && on_rails(b.kind)) || (b.led && on_rails(a.kind))) continue;
             const ShipNumbers &na = tuning.ships[static_cast<size_t>(a.kind)], &nb = tuning.ships[static_cast<size_t>(b.kind)];
             const glm::dvec3 way_a = a.place - before[i].place, way_b = b.place - before[k].place, way = way_a - way_b;
             const double reach = static_cast<double>(ship_reach(a, tuning)) + ship_reach(b, tuning) + glm::length(way);

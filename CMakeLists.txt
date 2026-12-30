@@ -367,7 +367,7 @@ if(Python3_Interpreter_FOUND)
     endforeach()
     # The shapes that shots, shields and rocks meet, measured from the same files.
     # In parts that run side by side; all of them together are every shape there is (the last one leaves out those of the others).
-    set(space_shapes_craft shuttle courier hauler freighter tanker digger liner cutter ferry yacht wren dipper plover siskin rook heron swift linnet harbour quay)
+    set(space_shapes_craft shuttle courier hauler freighter tanker digger liner cutter ferry yacht wren dipper plover siskin rook heron swift linnet harbour quay tarn)
     set(space_shapes_capitals frigate caracara goshawk mounted)
     set(space_shapes_nest nest)
     set(space_shapes_rest fighter heavy light lancer gnat bulwark harrier meridian stranger great_mouth battery turret reactor dish mine shipyard)
@@ -411,6 +411,8 @@ if(Python3_Interpreter_FOUND)
         add_test(NAME space_window_arrives_on_cpu COMMAND ${XVFB_RUN} -a -s "-screen 0 800x600x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/window_arrives_in_space.py $<TARGET_FILE:vkplay> ${TEST_OUT}/runs/space_window_arrives)
         set_tests_properties(space_window_arrives_on_cpu PROPERTIES TIMEOUT 300)
         # Into the workshop by hand, and out again.
+        add_test(NAME space_new_pilot_selftest COMMAND ${XVFB_RUN} -a -s "-screen 0 800x600x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/new_pilot_by_hand.py $<TARGET_FILE:vkplay> ${TEST_OUT}/runs/space_new_pilot)
+        set_tests_properties(space_new_pilot_selftest PROPERTIES TIMEOUT 400)
         add_test(NAME space_workshop_selftest COMMAND ${XVFB_RUN} -a -s "-screen 0 800x600x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/workshop_by_hand.py $<TARGET_FILE:vkplay> ${TEST_OUT}/runs/space_workshop)
         set_tests_properties(space_workshop_selftest PROPERTIES TIMEOUT 400)
         add_test(NAME keys_selftest COMMAND ${XVFB_RUN} -a -s "-screen 0 800x600x24" ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/press_keys.py $<TARGET_FILE:vkplay> ${CMAKE_SOURCE_DIR}/assets/models/yard/yard.gltf

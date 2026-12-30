@@ -111,6 +111,13 @@ void FightShown::night_show(Stage& stage, Sounds& sounds, const FightView& v, st
         const float t = static_cast<float>(b.since), loads = b.state == GreatBeam::State::Warns ? 0.45f * t / g.warns : b.state == GreatBeam::State::Glows ? 0.45f + 0.55f * t / g.glows : b.state == GreatBeam::State::Burns ? 1.0f : 0.0f;
         const vec3 mouth = to({0, 0, -112}), way = vec3(b.way);
         // Its power runs along the inner sides of the prongs to the mouth, faster and faster.
+        // Even when it rests it glows a little, or nobody would see what he flies at: along the prongs, over its back, and before each battery.
+        for (const float side : {-1.0f, 1.0f}) {
+            for (const float z : {-300.0f, -210.0f, -130.0f}) wanted.push_back({.place = to({side * 8, 3, z}), .radius = 2, .light = (can ? 1.0f : 0.25f) * kItsLight * 2600.0f});
+            wanted.push_back({.place = to({side * 31, 46, -176}), .radius = 1.5f, .light = kItsLight * 2200.0f + vec3(260)});
+            wanted.push_back({.place = to({side * 96, 26, 60}), .radius = 3, .light = kItsLight * 5200.0f});
+        }
+        for (const float z : {-20.0f, 110.0f, 240.0f}) wanted.push_back({.place = to({0, 74, z}), .radius = 3, .light = kItsLight * 4200.0f + vec3(300)});
         if (can && loads > 0)
             for (int i = 0; i < 6; ++i) {
                 const float z = -330.0f + 215.0f * glm::fract(static_cast<float>(i) / 6 + great_runs_);

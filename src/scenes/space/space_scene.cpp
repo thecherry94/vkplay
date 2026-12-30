@@ -106,8 +106,12 @@ private:
     std::filesystem::path assets_;
     void bring_places();
     PlaceBody giants() const { return {"models/space/giants.gltf", {"meridian", "stranger"}}; }
+    std::string berth_;                 // in which he wakes up
+    void wakes_up();
     void night_goes_on();               // the first night: it begins, and it ends
     int night_said_ = 0;                // --set night: with which beat it begins, 1 to 10
+    bool first_night_ = false;          // of somebody who has never flown before
+    float skips_ = 0;                   // seconds that he has held Enter
     bool night_was_ = false, comes_again_ = false;
     float black_ = 0;                   // before the eyes: 1 all of it
     NightRadio night_radio_;
@@ -246,7 +250,7 @@ bool SpaceScene::create(Gpu& gpu, const SceneInit& init)
         Saved read;
         std::string says;
         if (save_load(save_file_, read, says)) saved_ = std::move(read), log_info("goes on: {:.0f} credits, {}, from '{}'", saved_->credits, saved_->berth.empty() ? "out there" : "in a berth at " + saved_->berth, path_text(save_file_));
-        else is_new_ = true, log_info("a new pilot, who will be kept in '{}'", path_text(save_file_));
+        else is_new_ = true, first_night_ = init.interactive || night_said_ > 0, log_info("a new pilot, who will be kept in '{}'", path_text(save_file_));
         if (!says.empty()) log_warn("{}", says);
     }
     has_sound_ = loud_ > 0 && sound_open(sounds_, init.assets / "sounds", init.interactive);
@@ -364,16 +368,8 @@ void SpaceScene::begin()
         ship.speed = dvec3(0);
     }
     if (raid_soon_ > 0) journey_.raid.next = static_cast<double>(raid_soon_), journey_.caught = std::max(journey_.caught, 0.01);
-    if (rounds_ == 1 && saved_ && journey_.traffic.life && !saved_->berth.empty()) {
-        // In the berth where he fell asleep.
-        const std::vector<Post>& posts = journey_.traffic.life->posts;
-        if (const auto post = std::ranges::find(posts, saved_->berth, &Post::name); post != posts.end() && post->keeps_away > 0 && docking_asks(journey_, static_cast<uint32_t>(post - posts.begin())).empty()) {
-            Docking& d = journey_.docking;
-            d.state = Docking::State::Docked, d.since = 60;
-            Ship& ship = *world_find(fight_.world, fight_.player);
-            ship.place = journey_.system.places[journey_.traffic.place].place + d.way.back(), ship.facing = glm::quatLookAt(d.out, std::abs(d.out.y) < 0.98 ? dvec3(0, 1, 0) : dvec3(1, 0, 0)), ship.speed = {}, ship.throttle = 0;
-        }
-    }
+    berth_ = rounds_ == 1 && saved_ ? saved_->berth : "";
+    wakes_up();
     saved_.reset();
     before_ = fight_.world;
     const Ship& me = *world_find(fight_.world, fight_.player);
@@ -430,7 +426,7 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "impatient" && !on) hurried_ = false;
     if (name == "impatient" && on) hurried_ = true;                 // a run without a window that waits for nothing, for measuring
     if (name == "night") return night_said_ = std::clamp(static_cast<int>(value), 0, kNightBeats), true;       // the first night, from this beat on
-    if (name == "practice") return practice_ = std::clamp(static_cast<int>(value), 0, 8), shop_ = practice_ > 0 ? 10 * static_cast<int>(Bay::Practice) + practice_ : -1, true;   // with dock=2 visit=38: out for a fight against these, 1 to 6
+    if (name == "practice") return practice_ = std::clamp(static_cast<int>(value), 0, 9), shop_ = practice_ > 0 ? 10 * static_cast<int>(Bay::Practice) + practice_ : -1, true;   // with dock=2 visit=38: out for a fight against these, 1 to 6
     if (name == "shop") return shop_ = std::clamp(static_cast<int>(value), 0, 100), true;       // while docked at Kestrel: into the workshop, to place shop / 10, and there to row shop % 10 of what there is, from 1; 100: up again
     if (name == "petrel") return petrel_ = on, true;            // from the start: his own corvette, and he is in it
     if (name == "arms") {                                   // 100 x laser + 10 x gun + missiles, as in Arms: 210 is lance, scatter gun, seekers
@@ -471,7 +467,7 @@ void SpaceScene::ui()
 // Whenever something has changed that he would not like to do again, and once a minute.
 void SpaceScene::keeps(float passed, bool now)
 {
-    if (save_file_.empty() || rounds_ == 0) return;
+    if (save_file_.empty() || rounds_ == 0 || first_night_) return;
     const Purse& p = journey_.purse;
     const std::array<double, 6> is = {p.credits, static_cast<double>(p.jobs.size()), hold_used(p), static_cast<double>(p.holds + 3 * p.racks + 9 * p.coils), static_cast<double>(journey_.docking.state == Docking::State::Docked), static_cast<double>(world_find(fight_.world, fight_.player) != nullptr)};
     if (is != kept_) kept_ = is, keep_in_ = std::min(keep_in_, 0.7f);
@@ -587,15 +583,39 @@ void SpaceScene::night_goes_on()
         night_begins(journey_, static_cast<uint64_t>(seed_), static_cast<Night::Beat>(std::exchange(night_said_, 0) - 1));
         log_info("night: begins");
     }
+    // Whoever has never flown begins with it.
+    if (first_night_ && !n.on && since_begin_ > 0.05f) night_begins(journey_, static_cast<uint64_t>(seed_)), log_info("night: begins, for a new pilot");
     if (n.on && n.ends) {
         log_info("night: over, {}", n.saved ? "her people got out" : "nobody got out");
+        const Night was = n;
         night_leaves(journey_);
+        journey_.purse.night = night_kept(was);
+        if (std::exchange(first_night_, false)) {           // months later
+            saved_ = career_begins(was), rounds_ = 0, night_was_ = false, black_ = 1;
+            shown_.goes(*stage_);
+            begin();
+            return keeps(0, true);
+        }
     }
     if (n.on != night_was_) {
         night_was_ = n.on, night_radio_ = {}, target_ = 0, weapons_out_ = false;
         shown_.goes(*stage_), comes_again_ = !n.on, black_ = 1;
         before_ = fight_.world;
     }
+}
+
+// In the berth where he fell asleep; as soon as the stations are there.
+void SpaceScene::wakes_up()
+{
+    if (berth_.empty() || !journey_.traffic.life) return;
+    const std::vector<Post>& posts = journey_.traffic.life->posts;
+    const auto post = std::ranges::find(posts, std::exchange(berth_, {}), &Post::name);
+    if (post == posts.end() || post->keeps_away <= 0 || !docking_asks(journey_, static_cast<uint32_t>(post - posts.begin())).empty()) return;
+    Docking& d = journey_.docking;
+    d.state = Docking::State::Docked, d.since = 60;
+    Ship& ship = *world_find(fight_.world, fight_.player);
+    ship.place = journey_.system.places[journey_.traffic.place].place + d.way.back(), ship.facing = glm::quatLookAt(d.out, std::abs(d.out.y) < 0.98 ? dvec3(0, 1, 0) : dvec3(1, 0, 0)), ship.speed = {}, ship.throttle = 0;
+    before_ = fight_.world;
 }
 
 // Sun, planets and moons as they stand for whoever looks.
@@ -1110,13 +1130,16 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     }
 
     night_goes_on();
+    if (!has_night(journey_.night)) wakes_up();
+    skips_ = has_night(journey_.night) && controls.held.test(Controls::Enter) ? skips_ + passed : 0;
+    if (skips_ > 1.5f) journey_.night.ends = true, skips_ = 0;
     const bool waits_for_giants = has_night(journey_.night) && loader_.how_far(giants()) == PlaceDoor::Far::Comes;
-    if (waits_for_giants) waits_ = 0, black_ = 1;
+    if (waits_for_giants || !berth_.empty()) waits_ = 0, black_ = 1;
     else if (has_night(journey_.night) && journey_.night.beat == Night::Beat::Black) black_ = std::min(1.0f, black_ + passed / 2.5f);
     else black_ = std::max(0.0f, black_ - passed / 1.6f);
     std::vector<Event> events;
     bool stepped = false;
-    for (waits_ += waits_for_giants ? 0.0 : static_cast<double>(passed); waits_ >= kStep; waits_ -= kStep) {
+    for (waits_ += waits_for_giants || !berth_.empty() ? 0.0 : static_cast<double>(passed); waits_ >= kStep; waits_ -= kStep) {
         if (wants_arms_) {
             if (fixed_) for (GunFit& g : wants_arms_->guns) g.fixed = true;
             journey_.purse.arms = *wants_arms_, wants_arms_.reset();
@@ -1317,6 +1340,7 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
         const Night& n = journey_.night;
         const Ship* she = world_find(fight_.world, n.meridian);
         f.night = n.beat == Night::Beat::Batteries ? "break the two batteries beside its mouth" : n.beat == Night::Beat::Mouth ? "break its mouth" : n.beat == Night::Beat::Strays ? "two raiders" : n.beat == Night::Beat::WayHome ? "home" : " ";
+        f.may_skip = n.all < 14, f.skips = skips_ / 1.5f;
         if (she && she->dying <= 0 && n.beat >= Night::Beat::FirstBeam && n.beat <= Night::Beat::Boats) f.ward = {.on = true, .shield = she->shield, .hull = she->hull};
         if (const double beside = me ? great_beside(n.beam, fight_.tuning, me->place) : 1e300; beside < 160) f.in_line = beside < 45 ? 2 : 1;
     }

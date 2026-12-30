@@ -28,6 +28,7 @@ struct Saved {
     Powers power = {kPowerEven, kPowerEven, kPowerEven};        // of his ship
     double fuel = 1e9;                  // tonnes; more than fits: his tank is full, as it is for whoever comes from a time before there was any
     int met = 0;                        // Purse::met
+    int night = 0;                      // Purse::night
     double corvette = 0;                // seconds until there is a price on another corvette
     Goods hold = {};
     Standing standing;

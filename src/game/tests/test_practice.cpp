@@ -61,7 +61,7 @@ void begins_and_is_left()
 {
     Visit v;
     CHECK(in_workshop(v.j.workshop), "he is in the hall");
-    for (int which = 0; which < practice_many(v.j.purse); ++which) {
+    for (int which = 0; which < kTheNight; ++which) {
         const Kept was(v);
         const glm::dvec3 station = v.j.system.places[v.j.traffic.place].place;
         v.fights(which);
@@ -122,7 +122,7 @@ void says_all()
     Visit v;
     v.hand({.bay = static_cast<int>(Bay::Practice)}), v.hand({.enters = true});
     const WorkshopSeen seen = workshop_seen(v.j);
-    CHECK(static_cast<int>(seen.offers.size()) == practice_many(v.j.purse) && practice_many(v.j.purse) == 6 && !seen.button.empty() && !seen.text.empty(), "%zu rows", seen.offers.size());
+    CHECK(static_cast<int>(seen.offers.size()) == practice_many(v.j.purse) && practice_many(v.j.purse) == 7 && !seen.button.empty() && !seen.text.empty(), "%zu rows", seen.offers.size());
 }
 
 // Whoever owns the corvette can fly it there too, and finds his fighter on the pad afterwards.
@@ -130,8 +130,8 @@ void in_the_corvette()
 {
     Visit v;
     v.j.purse.corvette = true;
-    CHECK(practice_many(v.j.purse) == 8, "%d rows", practice_many(v.j.purse));
-    for (int which = 6; which < 8; ++which) {
+    CHECK(practice_many(v.j.purse) == 9, "%d rows", practice_many(v.j.purse));
+    for (int which = 7; which < 9; ++which) {
         const Kept was(v);
         v.fights(which);
         CHECK(practises(v.j) && v.me() && v.me()->kind == ShipKind::Petrel && v.me()->armed > 0.8f, "in the corvette");
@@ -145,6 +145,20 @@ void in_the_corvette()
     }
 }
 
+// The first night is one of them: out of the hall into it, and back.
+void the_night()
+{
+    Visit v;
+    const Kept was(v);
+    v.fights(kTheNight);
+    CHECK(has_night(v.j.night) && !practises(v.j) && is_aside(v.j) && v.me() && v.me()->kind == ShipKind::Harrier, "years ago");
+    v.run(5);
+    v.j.night.ends = true;
+    night_leaves(v.j);
+    v.run(kStep);
+    is_back(v, was);
+}
+
 }   // namespace
 
 int main()
@@ -152,6 +166,6 @@ int main()
     if (const std::string problem = tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", g_tuning); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", g_tuning.hulls); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
-    begins_and_is_left(), won_and_lost(), is_never_saved(), says_all(), in_the_corvette();
+    begins_and_is_left(), won_and_lost(), is_never_saved(), says_all(), in_the_corvette(), the_night();
     return all_checked("practice");
 }

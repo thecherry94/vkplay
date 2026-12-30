@@ -154,6 +154,10 @@ std::vector<Job> jobs_at(const Journey& j, uint32_t post)
         all.push_back({.kind = Job::Kind::Haul, .from = post, .to = to, .ware = ware, .tonnes = tonnes, .pay = std::round(tonnes * (18 + 0.35 * kWorth[static_cast<size_t>(ware)] * (1.4 - least)) + 22 * kilometres(to)), .until = until(600), .who = here.name + " Control",
                        .text = std::format("{:.0f} t of {} to {}", tonnes, kWareNames[static_cast<size_t>(ware)], life.posts[to].name), .why = std::format("they are running short there: {:.0f} percent is left", 100 * least)});
     }
+    // Somebody who has work and asks no questions.
+    if (here.kind == Post::Kind::Shabby)
+        if (const auto heron = std::ranges::find_if(life.posts, [](const Post& p) { return p.kind == Post::Kind::Store; }); heron != life.posts.end())
+            all.push_back({.kind = Job::Kind::Haul, .from = post, .to = static_cast<uint32_t>(heron - life.posts.begin()), .ware = Ware::Parts, .tonnes = 4, .pay = 640, .until = until(3600), .who = "Odell", .text = std::format("4 t of parts to {}", heron->name), .why = "there are no papers for them, and that is why it pays"});
     // Somebody who has to be somewhere.
     for (int i = 0; i < 2; ++i) {
         const uint32_t to = others[chance_next(chance) % others.size()];
@@ -209,7 +213,7 @@ void purse_lands(Journey& j, uint32_t post)
         if (job.kind == Job::Kind::Haul) life.posts[post].has[static_cast<size_t>(job.ware)] += job.tonnes;
         if (job.kind != Job::Kind::Smuggle) standing_moves(j.contact.standing, bounty ? Owner::Watch : life.posts[post].owner, job.kind == Job::Kind::Nest || job.kind == Job::Kind::Corvette ? 15 : bounty ? 5 : 2);
         j.purse.paid.push_back({job.text, job.pay});
-        if (const double off = owes_paid(j.purse, kOwesShare * job.pay); off > 0) j.purse.paid.push_back({j.purse.owes > 0 ? std::format("Paid off for the Petrel, {:.0f} are left", j.purse.owes) : std::string("Paid off for the Petrel: it is all yours"), -off});
+        if (const double off = owes_paid(j.purse, kOwesShare * job.pay); off > 0) j.purse.paid.push_back({j.purse.owes > 0 ? std::format("Paid off {}, {:.0f} are left", j.purse.corvette ? "for the Petrel" : "to those who picked you up", j.purse.owes) : std::string(j.purse.corvette ? "Paid off for the Petrel: it is all yours" : "Paid off: you owe nobody anything"), -off});
         tells(j, std::format("{:.0f} credits: {}", job.pay, job.text), true);
         return true;
     });

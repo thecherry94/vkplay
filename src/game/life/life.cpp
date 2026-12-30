@@ -171,12 +171,12 @@ std::optional<Deal> best_deal(const Life& life, const Craft& c, uint64_t& chance
     for (uint32_t s = 0; s < life.posts.size(); ++s)
         for (size_t w = 0; w < kWares; ++w) {
             const Post& from = life.posts[s];
-            if (!carries(c.trade, static_cast<Ware>(w)) || from.makes[w] <= 0) continue;
+            if (!carries(c.trade, static_cast<Ware>(w)) || from.makes[w] <= 0 || from.kind == Post::Kind::Shabby) continue;
             const double there = from.has[w] - 0.1 * from.most[w];           // nobody sells his last
             if (there < least) continue;
             for (uint32_t b = 0; b < life.posts.size(); ++b) {
                 const Post& to = life.posts[b];
-                if (b == s || to.makes[w] >= 0) continue;
+                if (b == s || to.makes[w] >= 0 || to.kind == Post::Kind::Shabby) continue;
                 const double room = to.most[w] - to.has[w] - to.coming[w], tonnes = std::min({hold, there, room});
                 if (tonnes < least) continue;
                 const double empty = 1 - (to.has[w] + to.coming[w]) / to.most[w], metres = glm::distance(life.posts[c.to].at, from.at) + glm::distance(from.at, to.at);
@@ -246,6 +246,7 @@ bool sets_out(Life& life, Craft& c, uint32_t to, Craft::Order order)
 uint32_t somewhere(Life& life, const Craft& c)
 {
     const auto worth = [&](const Post& p) {
+        if (p.kind == Post::Kind::Shabby) return 0.0;       // whoever has business there does not talk about it
         switch (c.trade) {
         case Trade::Shuttle: return p.kind == Post::Kind::Field || is_far(p) ? 0.0 : p.kind == Post::Kind::Habitat ? 3.0 : p.kind == Post::Kind::Port ? 3.5 : 1.0;
         case Trade::Ferry: return p.kind == Post::Kind::Field || p.kind == Post::Kind::Depot ? 0.0 : p.kind == Post::Kind::Habitat || p.kind == Post::Kind::Port ? 3.0 : is_far(p) ? 1.6 : 0.8;
@@ -596,7 +597,7 @@ Life life_begin(std::vector<Post> posts, const Fleet& fleet, uint64_t seed, High
     // Stores half full, more or less, or everybody would do the same thing first.
     for (Post& p : life.posts) for (size_t w = 0; w < kWares; ++w) p.has[w] = p.most[w] * chance_in(life.chance, 0.25, 0.75);
     std::vector<uint32_t> homes;
-    for (uint32_t i = 0; i < life.posts.size(); ++i) if (!life.posts[i].docks.empty() && life.posts[i].kind != Post::Kind::Field) homes.push_back(i);
+    for (uint32_t i = 0; i < life.posts.size(); ++i) if (!life.posts[i].docks.empty() && life.posts[i].kind != Post::Kind::Field && life.posts[i].kind != Post::Kind::Shabby) homes.push_back(i);
     if (homes.empty()) return life;
     for (size_t b = 0; b < life.beats.size(); ++b) for (uint32_t i = 0; i < life.beats[b].ships; ++i) joins(life, static_cast<int>(b), i, -1e6);
     // One after the other, each where a dock is free: there are more craft than docks, since most of them are always under way.

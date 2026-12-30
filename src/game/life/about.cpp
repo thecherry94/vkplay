@@ -68,6 +68,7 @@ const char* post_is(Post::Kind k)
     case Kind::Store: return "warehouse";
     case Kind::Watch: return "base of the Watch";
     case Kind::Power: return "power station";
+    case Kind::Shabby: return "post nobody has registered";
     default: return "station";
     }
 }

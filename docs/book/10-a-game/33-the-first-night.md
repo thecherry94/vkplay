@@ -1,0 +1,57 @@
+# The first night
+
+{{figure: figures/10-first-night.png}}
+
+## Why
+
+A game in which one starts with a worn ship and four tonnes of parts has to say what it is about before it lets one carry them. Philipp asked for it in his own words: "one of the first main story missions to be a big epic space battle so new players right away understand what this game is going to be about". So a new pilot begins in the middle of what he will need weeks to come back to: a good ship, a side, and two
+giants. Then he loses all of it, and wakes up at a post that nobody has registered.
+
+He also remembered FreeSpace 2, "something about the scale and battles of the ships and capital ships". What that game does with a pilot in a small fighter is written in our research, and the night follows it.
+
+## The idea
+
+**The great weapon is not meant for him.** The beam of the black ship costs a corvette everything and a giant a quarter. It warns for six seconds, glows for three, burns for four, and is silent for three quarters of a minute. The line is fixed when it begins to glow. Whoever dies in it has been told by the radio, by a sound, by light and by a word on the glass.
+
+**He takes away one part.** A fighter cannot fight 700 metres. But the beam has a mouth, the mouth sits between two batteries, and those are as large as something one can shoot. Whether he breaks it decides whether nine hundred people get to their boats. The ship is lost either way.
+
+**Beats, and between them an ordinary fight.** The night is a list of ten: patrol, two strays, it falls out, the first beam, the two giants, batteries, mouth, boats, the way home, black. Each ends by something that happens or by a clock, whichever comes first. So nobody can be stuck in it, whether he flies away, does nothing, or is lost in the middle. Everything else is what the game does anyway: raiders with a purse, wingmen, turrets.
+
+**A world set aside.** A practice fight already had to put the real world away and bring it back. The night uses the same two functions. Whoever has a pilot can remember it without risk, and whoever closes the game in the middle of it was never away.
+
+## The details
+
+{{code: src/game/sim/great.cpp#great}}
+
+**Where a beam ends.** Large ships stop it, small ones do not. Along the line a point goes forward by four fifths of the distance to the measured hull, until it is inside. A hull that somebody has built is then what one sees glow, not a ball around it.
+
+{{code: src/game/story/night.cpp#beats}}
+
+**Nobody steers a giant.** Where it is follows from the time alone, and the black one turns its bow by seven degrees a second to whoever its beam is meant for, but never while it glows. Their turrets, the batteries and the mouth ride on them as turrets ride on a corvette.
+
+**Light that says how large it is.** The Meridian is drawn by some hundred windows and a lamp every 34 metres along two edges. The black one has no window. It was too black at first: a silhouette that hid stars, and nothing to aim at. A few weak violet lamps over its back and between the prongs made a shape of it.
+
+{{code: src/scenes/space/night_shown.cpp#great-beam-shown}}
+
+**Both hulls come from the kit of the corvettes**, with plates of 40 to 60 metres in place of ten, and the Harrier as well: built four times too large, so that its seams and hatches come out in the size of a fighter's, and then made smaller.
+
+## In our code
+
+`src/game/story/night.*` has the beats, `night_words.*` what is said, `src/game/sim/great.*` the beam. {{file: src/game/aside.h}} sets a world aside. The two hulls of 700 metres are brought to the card only for the night, into the berth of a station. `career_begins` says what one has afterwards.
+
+## Checking it
+
+`game_night` flies whole nights, a third of a second each. With nobody at the stick the Meridian is lost with everybody on board in six of six. With a simple pilot who flies at what he is asked to break, her people get out in 11 of 16. No night lasts longer than nine minutes, and never more than ten small ships are there. Every line of the radio is said once at most, and none into another, but for the warning.
+`game_great` sends a corvette, a giant and a fighter through the beam, and one fighter past it at 60 metres. `space_new_pilot_selftest` starts the game as somebody who has never flown, in a window, with real keys. In the middle of the battle a picture takes 5.2 ms at 2560x1440 on the RTX 3080, in the median.
+
+## What went wrong
+
+**She died of the beat before.** The Meridian was lost after the second beam, though each should have cost her a quarter. One line asked whether the time of the beat was up, and had been answered before the beat changed: so the first step of each new beat was late already, and to be late meant her end.
+
+**The shuttle.** With one more post in the traffic, a shuttle crossed the line on which Kestrel's computer brings ships in, and killed the pilot of a test that had nothing to do with it. The first explanation, raiders by chance, was wrong and cost a run of 40 seconds; printing who had hit him took one. Now traffic gives way to whoever is being flown in.
+
+**A name with six letters.** MERIDIAN stood on a part of her side that gets narrower, and the M was inside of it. Letters belong where a hull runs straight.
+
+## Further reading
+
+- FreeSpace 2 (Volition, 1999): its missions with capital ships; what we took from them is in `docs/superpowers/research/ships/space-games/deep_2_light_and_heavy.md`.

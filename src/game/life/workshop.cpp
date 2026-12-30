@@ -177,7 +177,7 @@ void workshop_step(Journey& j, WorkshopHand& hand)
         if (w.offer == 0) return says("You are in it.", true);
         if (!p.corvette) {
             if (p.credits < kCorvetteDown) return says(std::format("They want {} at once.", thousands(kCorvetteDown)), false);
-            p.credits -= kCorvetteDown, p.corvette = true, p.owes = kCorvetteCosts - kCorvetteDown, p.fuel_other = kCorvetteTank;
+            p.credits -= kCorvetteDown, p.corvette = true, p.owes += kCorvetteCosts - kCorvetteDown, p.fuel_other = kCorvetteTank;
             return says("The Petrel is yours. She lies at the quay.", true);
         }
         if (hold_used(p) > kCorvetteHold) return says("Your hold is too full.", false);
@@ -285,6 +285,13 @@ WorkshopSeen workshop_seen(const Journey& j)
         seen.kind = "PRACTICE", seen.title = w.inside ? foes.name : kBayNames[kPractice], seen.how = "Nothing in it is real, but the way they fly.";
         seen.text = "Out among the rocks, with the ship as it stands here, against raiders of your choice. It costs nothing, nothing is lost, and no time passes.";
         if (w.inside) seen.button = "Fight";
+        if (w.inside && w.offer == kTheNight) {
+            seen.kind = "THE FIRST NIGHT", seen.how = "What everybody here still talks about.";
+            seen.text = "You were with the Watch then, on patrol beside the Meridian. It takes about ten minutes, and nothing in your present life changes by it.";
+            seen.button = "Remember it";
+            seen.bars.push_back({"Your ship", "Harrier", 0, 1});
+            return seen;
+        }
         const char* kGood[] = {"beginners", "experienced", "the best there are"};
         const ShipNumbers& mine = j.fight.tuning.ships[static_cast<size_t>(ShipKind::Sparrow)];
         double theirs = 0;

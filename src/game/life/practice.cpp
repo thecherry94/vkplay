@@ -18,12 +18,13 @@ const PracticeFoes& practice_foes(int which)
         {"Six Gnats", "tiny, quick, never alone", Rank::Novices, {Gnat, Gnat, Gnat, Gnat, Gnat, Gnat}},
         {"Bulwark", "with a Skua: armour in front, nothing behind", Rank::Veterans, {Bulwark, Light}},
         {"Their best", "a Lancer, a Marabou, two Skuas, and they can fly", Rank::Aces, {Lancer, Heavy, Light, Light}},
+        {"The first night", "years ago, beside the Meridian: ten minutes, in a Harrier", Rank::Novices, {}},
         {"Eight Skuas", "in your Petrel: what comes for a corvette", Rank::Veterans, {Light, Light, Light, Light, Light, Light, Light, Light}, true},
         {"Caracara", "in your Petrel: one corvette against another", Rank::Veterans, {Caracara}, true},
     };
     return kFoes[static_cast<size_t>(std::clamp(which, 0, static_cast<int>(kFoes.size()) - 1))];
 }
-int practice_many(const Purse& purse) { return purse.corvette ? 8 : 6; }
+int practice_many(const Purse& purse) { return purse.corvette ? 9 : 7; }
 
 bool practises(const Journey& j) { return j.practice.on; }
 
@@ -53,6 +54,12 @@ void practice_begins(Journey& j, int which)
 {
     Practice& p = j.practice;
     const uint64_t rounds = p.rounds + 1;
+    if (which == kTheNight) {                               // that is no practice, and a world of its own
+        Workshop& w = j.workshop;                           // as he finds the hall when he comes back
+        w.state = Workshop::State::There, w.since = 0, w.out = {}, w.exchanges = 0, w.practice = -1, w.bay = static_cast<int>(Bay::Practice), w.inside = true, w.offer = which;
+        p.rounds = rounds;
+        return night_begins(j, rounds * 7919 + 5);
+    }
     p = {.on = true, .which = which, .rounds = rounds};
     aside_put(j);                       // the same rocks, the same station far behind them
     Fight& fight = j.fight;

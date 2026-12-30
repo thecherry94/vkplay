@@ -28,6 +28,7 @@ struct Practice {
     double took = 0;
     float hull = 0;                     // what was left of his, then
 };
+constexpr int kTheNight = 6;            // the number of the first night among them (story/night.h)
 constexpr double kPracticeEnds = 3.5;   // seconds between the last shot and the hall
 constexpr double kPracticeFrom = 2600;  // metres between them at the beginning
 

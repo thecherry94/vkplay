@@ -376,6 +376,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     j.drive.limit = j.drive.state == Drive::State::On ? speed_limit(j, *me) : 1e300;
     if (j.ride.track) return ride_goes_on(j, input, pressed, events), DriveSays::Nothing;
     if (j.carried.tube >= 0 && j.traffic.life && j.here == j.traffic.place) return carried_goes_on(j, input, pressed, events), DriveSays::Nothing;
+    me->led = holds_ship(j.docking.state);
     // While a station holds the ship no hand moves it.
     if (holds_ship(j.docking.state)) {
         traffic_step(j), fight_step(j.fight, {}, events);
@@ -383,7 +384,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
         if (docking_step(j)) purse_lands(j, j.docking.post);
         purse_step(j, events), contact_step(j, j.hand, events);
         workshop_step(j, j.workshop_hand);
-        if (practises(j)) return DriveSays::Nothing;
+        if (is_aside(j)) return DriveSays::Nothing;
         if (in_workshop(j.workshop)) j.desk_hand = {};
         else if (desk_step(j, j.desk_hand)) contact_leaves(j);
         return DriveSays::Nothing;

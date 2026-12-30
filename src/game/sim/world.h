@@ -155,6 +155,7 @@ struct Ship {
     uint32_t rides = 0;                 // the ship that it is mounted on, 0: none. It goes where that one goes, and is lost with it
     glm::dvec3 mount = {};              // where on it, in that ship's own frame,
     glm::vec3 out = {0, 1, 0};          // and which way is away from the deck there, of length 1
+    bool led = false;                   // a station flies it: whoever else is under way there gives way to it
     float dying = 0;                    // seconds until a large ship that has no hull left bursts; 0: it lives
     bool operator==(const Ship&) const = default;
 };

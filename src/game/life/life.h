@@ -29,7 +29,7 @@ enum class Owner : uint8_t { Port, Miners, Guild, Watch, Private };       // who
 constexpr const char* kOwnerNames[] = {"Kestrel Port", "Pell Diggers", "Halden Guild", "Aster Watch", "private"};
 
 struct Post {
-    enum class Kind : uint8_t { Port, Habitat, Smelter, Farm, Depot, Store, Watch, Gate, Field, Power } kind = Kind::Port;      // Gate: the ring of a lane, by which things come from elsewhere. Field: rocks in which one digs
+    enum class Kind : uint8_t { Port, Habitat, Smelter, Farm, Depot, Store, Watch, Gate, Field, Power, Shabby } kind = Kind::Port;      // Gate: the ring of a lane, by which things come from elsewhere. Field: rocks in which one digs
     std::string name;
     Owner owner = Owner::Port;
     glm::dvec3 at = {};

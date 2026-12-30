@@ -8,3 +8,4 @@
 - `fighter/`, `skua/`, `marabou/`, `station/`: see the file of the same name in each of them, or `tools/space`.
 - `cockpit/`, `cockpit.gltf`, `cockpit.bin`: our own. `python3 tools/space/paint_cockpit.py assets/models/space/cockpit <fonts>` paints the materials (letters: Rajdhani, OFL), `tools/space/cockpit.py` builds the model in Blender.
 - `kin.gltf`, `kin.bin`, `kin/`: our own, `python3 tools/space/kin.py assets/models/space`: the Sparrow, the Lancer and the Bulwark out of the files of the fighter, the Skua and the Marabou, with other paint and more on them, and the Gnat. Test `space_kin_are_what_is_written`.
+- `giants.gltf`, `giants.bin`, `harrier.gltf`, `harrier.bin`: our own, built by `tools/space/giants.py` and `tools/space/harrier.py` in Blender, with the pictures in `hull/`.

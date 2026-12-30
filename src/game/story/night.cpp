@@ -151,9 +151,15 @@ void night_begins(Journey& j, uint64_t seed, Act from)
         if (from >= Act::FallsOut) stranger_comes(j, none), find(j, n.stranger)->place = n.middle + kStays, find(j, n.stranger)->facing = looks(-kStays);
         if (from > Act::FirstBeam) std::erase_if(f.world.ships, [&](const Ship& s) { return s.id == n.osprey || s.rides == n.osprey; });
         if (from > Act::Batteries) for (const uint32_t b : n.batteries) find(j, b)->hull = 0;
-        if (from > Act::Mouth) find(j, n.mouth)->hull = 0;
+        if (from > Act::Mouth) find(j, n.mouth)->hull = 0, n.saved = true;
         if (Ship* me2 = find(j, f.player); me2) me2->place += kHers * (kHerSpeed * n.all);
         for (const uint32_t w : n.wing) find(j, w)->place += kHers * (kHerSpeed * n.all);
+        if (from >= Act::Batteries && from <= Act::Mouth) {                 // before its bow, a little aside
+            const Ship& it = *find(j, n.stranger);
+            const dvec3 at = it.place + kHers * (kHerSpeed * n.all) + it.facing * dvec3(430, 190, -880);
+            Ship& me3 = *find(j, f.player);
+            me3.place = at, me3.facing = looks(it.place + kHers * (kHerSpeed * n.all) + it.facing * dvec3(0, 0, -120) - at), me3.speed = me3.facing * dvec3(0, 0, -60);
+        }
         std::erase_if(f.pilots, [&](const Pilot& p) { return !world_find(f.world, p.ship); });
         if (from == Act::FallsOut) std::erase_if(f.world.ships, [&](const Ship& s) { return s.id == n.stranger || s.rides == n.stranger; }), n.stranger = 0;
         begins(j, from, none);
@@ -230,3 +236,12 @@ void night_step(Journey& j, const ShipInput& player, std::vector<Event>& events)
     } else if (n.beat == Act::Black && late) n.ends = true;
 }
 // book-end: beats
+
+int night_kept(const Night& n) { return 1 | n.wound << 1 | (n.saved ? 16 : 0); }
+
+Saved career_begins(const Night& n)
+{
+    Saved s;
+    s.credits = 140, s.owes = kFirstDebt, s.berth = "Tarn", s.night = night_kept(n);
+    return s;
+}

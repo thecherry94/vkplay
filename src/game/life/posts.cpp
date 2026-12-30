@@ -40,6 +40,7 @@ Post worked(Post p)
     case Kind::Watch: return with(std::move(p), 0.8, {{Fuel, -260}, {Food, -70}, {Parts, -40}});
     case Kind::Gate: return with(std::move(p), 0.6, {{Ore, 2000}, {Plates, -700}, {Food, -250}, {Parts, -500}});
     case Kind::Power: return with(std::move(p), 0.9, {{Parts, -70}, {Food, -60}, {Fuel, 700}});       // what the sun gives goes away in cells
+    case Kind::Shabby: return with(std::move(p), 2.0, {{Food, -30}, {Fuel, -20}, {Parts, 60}});            // nobody asks where those come from
     case Kind::Field: break;
     }
     return p;
@@ -50,7 +51,7 @@ Post worked(Post p)
 Highway highway_around(const std::vector<Post>& posts)
 {
     std::vector<Passed> passed;
-    for (const Post& p : posts) if (p.keeps_away > 0) passed.push_back({p.at, p.keeps_away});
+    for (const Post& p : posts) if (p.keeps_away > 0 && p.kind != Post::Kind::Shabby) passed.push_back({p.at, p.keeps_away});
     return highway_past(passed);
 }
 
@@ -59,7 +60,7 @@ std::vector<Beat> beats_around(const std::vector<Post>& posts)
     using Kind = Post::Kind;
     const auto past = [&](std::initializer_list<Kind> kinds) {
         std::vector<Passed> out;
-        for (const Post& p : posts) if (p.keeps_away > 0 && (kinds.size() == 0 || std::ranges::find(kinds, p.kind) != kinds.end())) out.push_back({p.at, p.keeps_away});
+        for (const Post& p : posts) if (p.keeps_away > 0 && p.kind != Post::Kind::Shabby && (kinds.size() == 0 || std::ranges::find(kinds, p.kind) != kinds.end())) out.push_back({p.at, p.keeps_away});
         return out;
     };
     std::vector<Beat> beats;
@@ -106,7 +107,7 @@ std::vector<Post> posts_around(const System& system, size_t place, std::vector<D
     posts.push_back(worked(std::move(port)));
     for (const SmallStation& p : system.posts) {
         if (p.near != place || p.kind == "harbour" || p.kind == "quay") continue;
-        const auto kind = p.kind == "habitat" ? Post::Kind::Habitat : p.kind == "smelter" ? Post::Kind::Smelter : p.kind == "farm" ? Post::Kind::Farm : p.kind == "depot" ? Post::Kind::Depot : p.kind == "power" ? Post::Kind::Power : p.kind == "store" ? Post::Kind::Store : Post::Kind::Watch;
+        const auto kind = p.kind == "habitat" ? Post::Kind::Habitat : p.kind == "smelter" ? Post::Kind::Smelter : p.kind == "farm" ? Post::Kind::Farm : p.kind == "depot" ? Post::Kind::Depot : p.kind == "power" ? Post::Kind::Power : p.kind == "shabby" ? Post::Kind::Shabby : p.kind == "store" ? Post::Kind::Store : Post::Kind::Watch;
         const Station stands = station_at(p.place, p.looks);
         Post post = {.kind = kind, .name = p.name, .owner = kind == Post::Kind::Watch ? Owner::Watch : kind == Post::Kind::Smelter || kind == Post::Kind::Depot || kind == Post::Kind::Power ? Owner::Miners : kind == Post::Kind::Habitat ? Owner::Port : Owner::Guild, .at = p.place - middle.place, .docks = {}};
         double reach = 0;

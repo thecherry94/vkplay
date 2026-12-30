@@ -435,13 +435,21 @@ void night(const HudFacts& f, Pen& pen)
         if (f.ward.shield > 0) pen.bar({middle.x - wide / 2, y - pen.unit(0.0065f)}, {wide, pen.unit(0.013f)}, f.ward.shield, kOurs);
         else pen.bar({middle.x - wide / 2, y - pen.unit(0.0065f)}, {wide, pen.unit(0.013f)}, f.ward.hull, f.ward.hull < 0.35f ? kWarn : kGood);
     }
+    std::vector<glm::vec2> named;                               // from afar two of them stand so close that one name has to do
     for (const HudFacts::Break& b : f.breaks) {
         const EdgeMark mark = edge_mark(pen.view_proj, b.place, pen.size);
         const float r = pen.unit(mark.inside ? 0.024f : 0.016f);
         for (const glm::vec2 s : {glm::vec2(-1, -1), glm::vec2(1, -1), glm::vec2(1, 1), glm::vec2(-1, 1)})      // four corners around it
             pen.list.AddLine(pen.at(mark.at + s * r), pen.at(mark.at + s * glm::vec2(0.45f * r, r)), kAmber, 2.4f * pen.thin()), pen.list.AddLine(pen.at(mark.at + s * r), pen.at(mark.at + s * glm::vec2(r, 0.45f * r)), kAmber, 2.4f * pen.thin());
-        pen.text({mark.at.x, mark.at.y - r - pen.unit(0.016f)}, 0.0200f, kAmber, std::format("{}   {}", b.name, how_far(b.metres)));
+        if (std::ranges::none_of(named, [&](const glm::vec2& o) { return std::abs(o.x - mark.at.x) < pen.unit(0.20f) && std::abs(o.y - mark.at.y) < pen.unit(0.03f); }))
+            pen.text({mark.at.x, mark.at.y - r - pen.unit(0.016f)}, 0.0200f, kAmber, std::format("{}   {}", b.name, how_far(b.metres))), named.push_back(mark.at);
         if (mark.inside) pen.bar({mark.at.x - r, mark.at.y + r + pen.unit(0.008f)}, {2 * r, pen.unit(0.008f)}, b.hull, kTheirs);
+    }
+    if (f.may_skip || f.skips > 0) {
+        const glm::vec2 at = {pen.size.x - pen.unit(0.250f), pen.unit(0.055f)};
+        const float after = pen.key(at, "Enter", 0.0190f);
+        pen.text({after + pen.unit(0.008f), at.y}, 0.0190f, kSoft, "hold: skip", 0);
+        if (f.skips > 0) pen.bar({at.x, at.y + pen.unit(0.020f)}, {pen.unit(0.16f), pen.unit(0.006f)}, f.skips, kAmber);
     }
     if (f.in_line > 0) pen.banner({middle.x, middle.y + pen.unit(0.17f)}, 0.0330f, f.in_line > 1 ? kWarn : kAmber, f.in_line > 1 ? "YOU ARE IN ITS LINE" : "close to its line");
 }
