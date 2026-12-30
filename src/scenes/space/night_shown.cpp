@@ -187,7 +187,7 @@ void FightShown::night_show(Stage& stage, Sounds& sounds, const FightView& v, st
                 effect_show(fx, {.look = Look::Glare, .place = end, .light = on * 2.2f * white, .size = 0.5f});
                 wanted.push_back({.place = end - 26.0f * way, .radius = 10, .light = on * vec3(1, 0.16f, 0.09f) * 420000.0f});
                 sparks(stage, dvec3(end) + v.origin, dvec3(-40.0f * way), {30, 18, 12}, 14, 130, v);
-                effect_add(fx, {.look = Look::Fire, .place = end + 10.0f * any_way(), .speed = -45.0f * way + 30.0f * any_way(), .light = vec3(9, 6.5f, 6), .size = 12, .grows = 34, .life = 1.6f});
+                if (chance_share(chance_) < 0.35) effect_add(fx, {.look = Look::Fire, .place = end + 5.0f * any_way(), .speed = -45.0f * way + 24.0f * any_way(), .light = vec3(9, 6.0f, 4.6f), .size = 5, .grows = 15, .life = 0.7f});
             }
             const float near_ = std::min(glm::distance(eye, mouth + way * close), glm::distance(eye, end));
             shakes = std::max(shakes, 0.55f * on * (1 - glm::smoothstep(150.0f, 3200.0f, near_)));

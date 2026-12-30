@@ -58,6 +58,7 @@ void FightShown::wrecks_show(Stage& stage, const FightView& v, std::vector<FreeL
         if (e.place == vec3(0)) e.place = vec3(any.x, 0.4f * any.y, any.z);
         const float flickers = 0.7f + 0.3f * std::sin(37 * e.since + static_cast<float>(w.id));
         wanted.push_back({.place = burns + 1.2f * large * glm::normalize(eye - burns), .radius = 0.5f * large, .light = flickers * large * large * vec3(1, 0.45f, 0.14f) * 420.0f});
+        if (capital(w.kind) && e.since < 2.5f) continue;            // first one is to see the cut
         if ((e.wait -= v.dt) <= 0) {
             e.wait = 0.040f;
             effect_add(fx, {.look = Look::Smoke, .place = burns + 0.6f * large * any, .speed = 0.45f * speed + 5.0f * any_way(), .light = {0.105f, 0.095f, 0.088f}, .size = 0.6f * large, .grows = 3.2f * large, .life = 1.6f, .hides = 0.45f});
@@ -74,47 +75,68 @@ void FightShown::wrecks_show(Stage& stage, const FightView& v, std::vector<FreeL
 }
 // book-end: dark-ships
 
-// Along the line where a great beam went through: metal that is white at first, then yellow, red and dark. The line is the outline of the hull at that place, found by its measured distances.
+namespace {
+
+// The outline of a hull at one place of its length, found by its measured distances, from outside inwards.
+std::vector<vec3> outline_at(const HullShape& shape, double z)
+{
+    std::vector<vec3> rim;
+    for (int i = 0; i < 48; ++i) {
+        const double a = 6.283185307179586 * i / 48;
+        double r = 60;
+        for (int steps = 0; steps < 60 && r > 0.5; ++steps) {
+            const double far = hull_distance(shape, {r * std::cos(a), r * std::sin(a), z});
+            if (far < 0.15) break;
+            r -= std::max(0.8 * far, 0.1);
+        }
+        rim.push_back({static_cast<float>(r * std::cos(a)), static_cast<float>(r * std::sin(a)), 0});
+    }
+    return rim;
+}
+
+}   // namespace
+
+// Along the line where a great beam goes through: metal that is white at first, then yellow, red and dark. It grows round the hull while the beam burns, from the side that it comes from, and stays on both halves.
 void FightShown::cuts_show(Stage& stage, const FightView& v, std::vector<FreeLamp>& wanted)
 {
     Effects& fx = stage.effects();
+    const vec3 eye = vec3(v.eye - v.origin);
     std::set<uint32_t> there;
+    // at: takes the plane z = 0 to where the cut is. from: where the line began, in radians; share: how much of it there is; inwards: which way the half lies.
+    const auto line = [&](const std::vector<vec3>& rim, const glm::mat4& at, const vec3& glow, float heat, float from, float share, const dvec3& speed, float inwards) {
+        const float away = glm::distance(eye, vec3(at[3])), thick = std::max(0.38f, 0.00055f * away);
+        const auto many = static_cast<int>(rim.size());
+        const int first = static_cast<int>(std::lround(from / 6.2831853f * static_cast<float>(many)));
+        for (int k = -many / 2; k < many / 2; ++k) {
+            if (std::abs(static_cast<float>(k) + 0.5f) > 0.5f * share * static_cast<float>(many)) continue;
+            const auto i = static_cast<size_t>(((first + k) % many + many) % many);
+            const vec3 a = vec3(at * glm::vec4(rim[i], 1)), b = vec3(at * glm::vec4(rim[(i + 1) % rim.size()], 1));
+            const float uneven = 0.70f + 0.30f * std::sin(2.9f * static_cast<float>(i)), end = share < 1 && std::abs(static_cast<float>(k) + 0.5f) > 0.5f * share * static_cast<float>(many) - 1.5f ? 2.5f : 1.0f;
+            effect_show(fx, {.look = Look::Beam, .place = a, .other = b, .light = end * uneven * glow, .size = thick * (0.8f + 0.5f * heat)});
+            effect_show(fx, {.look = Look::Beam, .place = a, .other = b, .light = 0.09f * end * uneven * glow, .size = 6 * thick});
+            if (chance_share(chance_) < static_cast<double>(v.dt * heat) * (share < 1 ? 9 : 4)) sparks(stage, dvec3(a) + v.origin, speed, 1.6f * glow + vec3(6, 2, 0.5f), 2, 16, v);        // drops of it
+        }
+        const vec3 middle = vec3(at[3]), axis = glm::normalize(vec3(at[2]));
+        for (const float q : {-1.0f, 1.0f}) wanted.push_back({.place = middle + inwards * -4.0f * axis + 9.0f * q * glm::normalize(vec3(at[0])), .radius = 4, .light = share * heat * vec3(1, 0.32f, 0.08f) * 14000.0f});
+    };
     for (const Wreck& w : v.now.wrecks) {
         if (!(w.cut > 0) || !w.leads || !(w.fuse > 0)) continue;
         there.insert(w.group);
         std::vector<vec3>& rim = rims_[w.group];
-        const HullShape* const shape = v.hulls.of[static_cast<size_t>(w.kind)].get();
-        if (rim.empty() && shape) {
-            const double z = static_cast<double>(w.edge) + (w.arm.z - big_piece(static_cast<int>(w.shape), w.kind).z) * -1;        // in the ship's own frame
-            for (int i = 0; i < 40; ++i) {
-                const double a = 6.283185307179586 * i / 40;
-                double r = 60;
-                for (int steps = 0; steps < 60 && r > 0.5; ++steps) {        // from outside inwards
-                    const double far = hull_distance(*shape, {r * std::cos(a), r * std::sin(a), z});
-                    if (far < 0.15) break;
-                    r -= std::max(0.8 * far, 0.1);
-                }
-                rim.push_back({static_cast<float>(r * std::cos(a)), static_cast<float>(r * std::sin(a)), w.edge});
-            }
-        }
+        if (const HullShape* const shape = v.hulls.of[static_cast<size_t>(w.kind)].get(); rim.empty() && shape) rim = outline_at(*shape, static_cast<double>(w.edge) + big_piece(static_cast<int>(w.shape), w.kind).z - w.arm.z);
         if (rim.empty()) continue;
-        glm::mat4 at = wreck_matrix(v, w);
-        at = at * glm::translate(glm::mat4(1), -vec3(w.arm));         // the middle of all that hangs together
-        const vec3 side = glm::cross(vec3(at[0]), vec3(at[1]));
-        const float heat = std::exp(-w.cut / 3.2f), young = std::exp(-w.cut / 0.7f);
-        const vec3 glow = heat * heat * vec3(11, 2.6f, 0.45f) + young * vec3(16, 11, 7) + heat * vec3(1.4f, 0.10f, 0.02f);
-        vec3 middle = {};
-        for (size_t i = 0; i < rim.size(); ++i) {
-            const vec3 a = vec3(at * glm::vec4(rim[i], 1)), b = vec3(at * glm::vec4(rim[(i + 1) % rim.size()], 1));
-            middle += a / static_cast<float>(rim.size());
-            const float uneven = 0.65f + 0.35f * std::sin(2.9f * static_cast<float>(i) + 0.7f * static_cast<float>(w.group));
-            effect_show(fx, {.look = Look::Beam, .place = a, .other = b, .light = uneven * glow, .size = 0.42f + 0.25f * heat});
-            effect_show(fx, {.look = Look::Beam, .place = a, .other = b, .light = 0.05f * uneven * glow, .size = 2.6f});
-            // Drops of it fly off.
-            if (chance_share(chance_) < static_cast<double>(v.dt) * 5 * static_cast<double>(heat)) sparks(stage, dvec3(a) + v.origin, w.speed, 1.8f * glow + vec3(6, 2, 0.5f), 2, 14, v);
-        }
-        const float inwards = w.edge > 0 ? 1.0f : -1.0f;
-        wanted.push_back({.place = middle + 5.0f * inwards * glm::normalize(side), .radius = 5, .light = heat * vec3(1, 0.30f, 0.07f) * 16000.0f + young * vec3(1, 0.7f, 0.4f) * 30000.0f});
+        const float heat = std::exp(-w.cut / 3.6f), young = std::exp(-w.cut / 0.8f);
+        const vec3 glow = heat * heat * vec3(18, 4.2f, 0.7f) + young * vec3(20, 13, 8) + heat * vec3(1.8f, 0.12f, 0.02f);
+        line(rim, wreck_matrix(v, w) * glm::translate(glm::mat4(1), vec3(0, 0, w.edge) - vec3(w.arm)), glow, heat, 0, 1, w.speed, w.edge > 0 ? 1.0f : -1.0f);
     }
+    // One that is being cut just now.
+    if (v.night && v.night->on && v.night->beam.state == GreatBeam::State::Burns)
+        if (const Ship* s = world_find(v.now, v.night->beam.whom); s && capital(s->kind) && !giant(s->kind) && s->hull < 1 && s->hull > 0) {
+            there.insert(s->id);
+            std::vector<vec3>& rim = rims_[s->id];
+            if (const HullShape* const shape = v.hulls.of[static_cast<size_t>(s->kind)].get(); rim.empty() && shape) rim = outline_at(*shape, -0.5);
+            const vec3 comes = glm::inverse(glm::quat(stands(*s))) * -vec3(v.night->beam.way);
+            if (!rim.empty()) line(rim, glm::translate(glm::translate(glm::mat4(1), vec3(s->place - v.origin)) * glm::mat4_cast(glm::quat(stands(*s))), vec3(0, 0, -0.5f)), vec3(26, 12, 5), 1, std::atan2(comes.y, comes.x), std::min(1.0f, 1.08f * (1 - s->hull)), s->speed, 0);
+        }
     std::erase_if(rims_, [&](const auto& r) { return !there.contains(r.first); });
 }

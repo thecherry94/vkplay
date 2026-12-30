@@ -548,7 +548,7 @@ void lost_step(World& world, const Tuning& tuning, std::vector<Event>& events)
         ship.dying = (ship.cut ? std::min(before, 0.22f) : before) - kDt, ship.shield = 0, ship.hull = ship.dying > 0 ? 1e-3f : 0.0f;
         constexpr float kEvery = 0.45f;
         const HullShape* shape = tuning.hulls.of[static_cast<size_t>(ship.kind)].get();
-        if (ship.dying <= 0 || std::floor(before / kEvery) == std::floor(ship.dying / kEvery) || !shape || shape->balls.empty()) continue;
+        if (ship.cut || ship.dying <= 0 || std::floor(before / kEvery) == std::floor(ship.dying / kEvery) || !shape || shape->balls.empty()) continue;
         const HullBall& ball = shape->balls[chance_next(world.chance) % shape->balls.size()];
         const glm::dvec3 off = chance_ball(world.chance), at = ship.place + stands(ship) * (glm::dvec3(ball.place) + (glm::length(off) > 0.01 ? glm::normalize(off) : glm::dvec3(0, 1, 0)) * static_cast<double>(ball.radius));
         tell(events, Event::What::Explosion, ship.id, ship.hurt_by, at, at, {}, static_cast<float>(chance_in(world.chance, 14, 34)));
@@ -562,11 +562,13 @@ void lost_step(World& world, const Tuning& tuning, std::vector<Event>& events)
         if (ship.hull > 0) continue;
         gone.push_back(ship.id);
         const float length = numbers_of(tuning, ship).length;
-        if (capital(ship.kind)) tell(events, Event::What::Explosion, ship.id, ship.hurt_by, ship.place, ship.place, {}, 0.7f * length);
+        const Ship* const on = ship.rides ? world_find(world, ship.rides) : nullptr;
+        const bool cut = ship.cut || (on && on->cut);           // by a great beam: a clean cut, and nothing that hides it
+        if (capital(ship.kind) && !cut) tell(events, Event::What::Explosion, ship.id, ship.hurt_by, ship.place, ship.place, {}, 0.7f * length);
         tell(events, Event::What::ShipGone, ship.id, ship.hurt_by, ship.place, ship.place, {}, length);
         // book-begin: big-pieces
-        if (capital(ship.kind) && ship.cut) {
-            ship_cut(world, ship, events);
+        if (cut) {
+            if (ship.cut) ship_cut(world, ship, events);
             continue;
         }
         if (capital(ship.kind)) {

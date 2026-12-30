@@ -48,7 +48,7 @@ void hang_together(World& world, const Wreck& w, std::span<const dvec3> at, cons
         if (!mine(i)) continue;
         Wreck p = w;
         p.id = world.next_id++, p.shape = static_cast<uint32_t>(i), p.whole = false, p.breaks = 0, p.leads = std::exchange(leads, false), p.group = group;
-        p.place = w.place + w.facing * middle, p.arm = at[i] - middle, p.speed = speed, p.wild = glm::vec3(wild), p.fuse = fuse, p.size = size, p.left = fuse + 60, p.next = 0.1f;
+        p.place = w.place + w.facing * middle, p.arm = at[i] - middle, p.speed = speed, p.wild = glm::vec3(wild), p.fuse = fuse, p.size = size, p.left = fuse + 60, p.next = w.cut > 0 ? 1.4f : 0.1f;
         p.edge = w.edge - static_cast<float>(middle.z);
         world.wrecks.push_back(p);
     }
@@ -128,8 +128,8 @@ void ship_cut(World& world, const Ship& ship, std::vector<Event>& events)
     const dvec3 axis = w.facing * dvec3(0, 0, 1);
     const double tips = chance_in(world.chance, 0.07, 0.13), rolls = chance_in(world.chance, -0.06, 0.06);
     for (const double side : {-1.0, 1.0})
-        hang_together(world, w, at, [&](size_t i) { return (at[i].z - static_cast<double>(edge)) * side > 0; }, ship.speed + axis * (side * 5.5) + chance_ball(world.chance) * 1.5, {side * tips, -side * 0.6 * tips, rolls}, static_cast<float>(side < 0 ? chance_in(world.chance, 6.5, 8) : chance_in(world.chance, 5, 6.2)), 40);
-    bursts_at(events, w, ship.place + axis * static_cast<double>(edge), 34);
+        hang_together(world, w, at, [&](size_t i) { return (at[i].z - static_cast<double>(edge)) * side > 0; }, ship.speed + axis * (side * 9.0) + chance_ball(world.chance) * 1.2, {side * tips, -side * 0.6 * tips, rolls}, static_cast<float>(side < 0 ? chance_in(world.chance, 6.5, 8) : chance_in(world.chance, 5, 6.2)), 40);
+    bursts_at(events, w, ship.place + axis * static_cast<double>(edge), 12);
 }
 
 void wrecks_step(World& world, const RockGrid& rocks, const Tuning& tuning, std::vector<Event>& events)
@@ -155,7 +155,7 @@ void wrecks_step(World& world, const RockGrid& rocks, const Tuning& tuning, std:
             // One after the other something in it bursts, faster towards the end.
             w.next = static_cast<float>(chance_in(world.chance, 0.10, 0.34)) * (large ? 1.8f : 0.6f + 0.4f * std::min(w.fuse, 1.5f));
             const dvec3 any = chance_ball(world.chance), at = large ? dvec3(any.x * 9, any.y * 7, any.z * 34) : any * (0.36 * static_cast<double>(w.size));
-            bursts_at(events, w, w.place + w.facing * at, static_cast<float>(large ? chance_in(world.chance, 7, 20) : chance_in(world.chance, 0.07, 0.17) * static_cast<double>(w.size)));
+            bursts_at(events, w, w.place + w.facing * at, static_cast<float>(large ? chance_in(world.chance, 4, 12) : chance_in(world.chance, 0.07, 0.17) * static_cast<double>(w.size)));
         }
         if (w.fuse > 0) continue;
         if (w.leads) done.push_back(w);
