@@ -60,16 +60,21 @@ got half a stop less light as well.
 
 **Then light where the lamps are.** The mean was right now, and Philipp said: "Something about the lighting and ambient lighting is still off." and "When inside the station it doesn't feel right." A mean says nothing about where the light lies. The strips that one saw were more than a hundred times as bright as the
 floor beside them, since they only shone and lit nothing: the hall was a drawing of itself in neon. So the strips became two to five times weaker, those that only lead the eye ten times, and lamps stand where the strips are. One hangs 19 metres over each pad, strong and small: a ship stands in a pool of light and throws a shadow, and between
-the pads it is dark. Five large weak ones on the axis stand for the light that the dust hands on, so no corner is black.
+the pads it is dark.
 
 {{code: src/scenes/space/traffic_shown.cpp#hall-light}}
 
-Then there is dust in the air: sixteen large soft clouds along the axis, each hardly there.
+Then there is dust in the air. At first it was sixteen large soft clouds along the axis, each hardly there, and a glow around every lamp: painted air. Philipp, before he had seen anything else: "The interior looked weird to me like something was missing." It was the light between the things. The renderer's own fog
+now fills the drum (chapter "Light in the air"), 0.08 percent a metre: every lamp hangs in a room, ships throw shadows into the light, and the far end is hidden by 37 percent. It takes the place of the clouds and is cheaper, 6.0 instead of 6.5 ms for the whole picture. What had been put there without a thing that shines, a few
+lamps on the axis against black corners, now showed as lights that hang in nothing, and went.
 
 {{code: src/scenes/space/traffic_shown.cpp#hall-haze}}
 
 **One picture for all walls.** Every station wears the same two pictures of plates, painted by `tools/space/panels.py`. They showed a mosaic of rectangles of all sizes with orange squares in it. Now they show large drawn plates
 with a rim, dark bands with pipes between them, small things in clumps, and rooms behind the windows. Not one triangle changed, and all stations looked different.
+
+**Paint that has been used.** Then he said that it should be stunning, like a photograph. Looked at in its full size our metal was a drawing: each plate had a light rim, painted. A real plate shows its edge by a shadow and by what has been rubbed off. So the rims lost their outline, and wear got the shapes of photographs: paint comes off as it
+does on a scanned sheet of rust, and stains run as they do on a scanned wall of concrete, both CC0 and in this project already. Noise looks like noise, however one mixes it. The sheets bend by 3 millimetres between their bolts, which nobody sees but in what they mirror. The pictures have 4096 texels for 40 metres now. Crates got a folded sheet of their own, trees leaves instead of balls.
 
 **The wheel is lived in too.** Its side towards the hub was a wall with windows painted on it. Now it is open, nine metres deep: a path, two rows of houses, trees, ribs over it, for four fifths of the way round (`street` in `station.py`). The rules still know it as closed, since there has to be
 something that keeps the air in; one is stopped where the ribs are. A lamp for each of its sectors is lit only within 900 metres.

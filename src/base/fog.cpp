@@ -12,7 +12,7 @@
 
 namespace {
 
-static_assert(sizeof(FogFrame) == 2 * sizeof(ViewRays) + 96 + 40 + sizeof(PathEnvironment) + sizeof(LightListRef) && sizeof(FogFrame) % 16 == 0);
+static_assert(sizeof(FogFrame) == 2 * sizeof(ViewRays) + 128 + 40 + sizeof(PathEnvironment) + sizeof(LightListRef) && sizeof(FogFrame) % 16 == 0);
 static_assert(offsetof(FogFrame, environment) % 16 == 8);
 
 // Must match Push in shaders/fog.slang.
@@ -41,6 +41,9 @@ FogSettings fog_settings_checked(FogSettings s)
     s.lamps = std::min(s.lamps, kMaxLightCandidates);
     s.frames = std::clamp(s.frames, 1u, kMaxFogFrames);
     s.passes = std::min(s.passes, kMaxFogPasses);
+    const float axis = glm::length(glm::vec3(s.room_axis));
+    if (!(s.room.w > 0 && s.room_axis.w > 0 && axis > 1e-6f && std::isfinite(axis + s.room.x + s.room.y + s.room.z + s.room.w + s.room_axis.w))) s.room = {}, s.room_axis = {0, 0, 1, 0};
+    else s.room_axis = glm::vec4(glm::vec3(s.room_axis) / axis, s.room_axis.w);
     return s;
 }
 
@@ -109,8 +112,10 @@ FogFrame fog_frame(const FogSettings& s, const ViewRays& view, const FogPast* pr
         .previous = before,
         .moved = glm::vec4(glm::vec3(view.camera) - glm::vec3(before.camera), 0.0f),
         .light = light,
-        .medium = {s.density, 1.0f / s.height, s.forward, 0.0f},
+        .medium = {s.density, s.room.w > 0 ? 0.0f : 1.0f / s.height, s.forward, 0.0f},
         .switched = s.mistake == kBreakOldLight || s.mistake == kBreakFogNotTold ? glm::vec4(0) : s.switched,
+        .room = s.room,
+        .room_axis = s.room_axis,
         .options = {frame, memory > 1 ? 1u : 0u, memory, s.mistake},
         .vertices = scene.vertices,
         .indices = scene.indices,

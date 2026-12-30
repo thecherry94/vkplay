@@ -1,4 +1,4 @@
-"""Paints what large hulls are covered with, 40 metres of it, 2048 x 2048, and it goes on without a seam: large drawn plates with cut corners, a raised light rim and a sunken field; between them dark bands in which
+"""Paints what large hulls are covered with, 40 metres of it, 4096 x 4096, and it goes on without a seam: large drawn plates with cut corners, a raised light rim and a sunken field; between them dark bands in which
 the machines lie; small things in clumps, and calm fields beside them. Philipp's measure is a station of Elite Dangerous, and what makes one is written in docs/superpowers/plans/2026-12-30-corvettes-workshop-harbour-look.md.
 
     python3 tools/space/panels.py assets/models/space/station/textures
@@ -12,8 +12,9 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw
 
-N, METRES = 2048, 40.0
+N, METRES = 4096, 40.0
 PX = N / METRES                                 # pixels in a metre
+FINE = N / 2048                                 # lengths below that are said in pixels were chosen at 2048
 rng = np.random.default_rng(20261230)
 ROWS = (12.5, 6.5, 13.5, 7.5)                   # metres: how high the rows of plates are
 
@@ -48,6 +49,17 @@ class Sheet:
     def round(self, x, y, r):
         yy, xx = np.ogrid[:self.h, :N]
         return (xx - x * PX) ** 2 + (yy - y * PX) ** 2 < (r * PX) ** 2
+
+
+    # The same for something small: only the pixels around it are asked.
+def _round_in(self, x, y, r):
+    c = self.rect(x - r, y - r, 2 * r + 1 / PX, 2 * r + 1 / PX)
+    yy, xx = np.mgrid[c]
+    keep = (xx - x * PX) ** 2 + (yy - y * PX) ** 2 < (r * PX) ** 2
+    return yy[keep], xx[keep]
+
+
+Sheet.round_in = _round_in
 
 
 def cut_box(x, y, w, h, cuts, by=0.0):
@@ -122,12 +134,13 @@ def hatch(s, x, y, w=1.1, h=1.8):
 def drawn(s, x, y, w, h, plain):
     """One large plate. plain: windows will come onto it, so its field stays calm."""
     cuts = [rng.choice([0, 0, 0.9, 1.5]) if min(w, h) > 5 else rng.choice([0, 0.5]) for _ in range(4)]
-    rim, own = (0.42 if min(w, h) > 5 else 0.28), rng.normal(0, 0.022)
-    s.fill(s.shape(cut_box(x, y, w, h, cuts)), 0.0, 0.72 + own, 0.44 + rng.normal(0, 0.03), 0.0, 0)
-    s.fill(s.shape(cut_box(x, y, w, h, cuts, rim)), -0.10, 0.22, 0.5, 0.0)
-    field, dark = s.shape(cut_box(x, y, w, h, cuts, rim + 0.09)), rng.random() < 0.20
-    shade = (0.30 if dark else 0.53) + own
-    s.fill(field, -0.05, shade, 0.50 + rng.normal(0, 0.04), 0.0)
+    rim, own = (0.42 if min(w, h) > 5 else 0.28), rng.normal(0, 0.045)
+    dark = rng.random() < 0.24
+    shade = (0.27 if dark else 0.50) + own
+    s.fill(s.shape(cut_box(x, y, w, h, cuts)), 0.0, shade * 1.04, 0.42 + rng.normal(0, 0.06), 0.0, 0)
+    s.fill(s.shape(cut_box(x, y, w, h, cuts, rim)), -0.10, 0.30, 0.6, 0.0)
+    field = s.shape(cut_box(x, y, w, h, cuts, rim + 0.06))
+    s.fill(field, -0.05, shade, 0.46 + rng.normal(0, 0.07), 0.0)
     if rng.random() < 0.14 and w > 6:                                       # a wedge of the second colour, over the whole height
         at, wide, lean = rng.uniform(0.15, 0.6) * w, rng.uniform(1.2, 2.6), h * rng.choice([-0.5, 0.5])
         for d, q in ((0, wide), (wide + 0.5, 0.45)):
@@ -135,11 +148,18 @@ def drawn(s, x, y, w, h, plain):
     step = rng.choice([1.2, 1.6, 2.4])
     across = rng.random() < 0.75
     for q in np.arange(step, (w if across else h) - 0.3, step):             # it is made of strips
-        c = s.rect(x + q, y, 0.05, h) if across else s.rect(x, y + q, w, 0.05)
+        c = s.rect(x + q, y, 0.03, h) if across else s.rect(x, y + q, w, 0.03)
         m = np.zeros_like(field)
         m[c] = True
         m &= field
-        s.height[m], s.tone[m] = -0.10, shade * 0.62
+        s.height[m], s.tone[m] = -0.075, shade * 0.80
+    # Bolts along the rim, a hand apart in twos.
+    for q in np.arange(0.9, w - 0.8, 0.62):
+        for v in (rim * 0.5, h - rim * 0.5):
+            s.height[s.round_in(x + q, y + v, 0.045)] += 0.018
+    for q in np.arange(1.1, h - 1.0, 0.62):
+        for v in (rim * 0.5, w - rim * 0.5):
+            s.height[s.round_in(x + v, y + q, 0.045)] += 0.018
     if plain:
         return
     x, y, w, h = x + rim + 0.5, y + rim + 0.5, w - 2 * rim - 1.0, h - 2 * rim - 1.0
@@ -235,38 +255,121 @@ def smooth(a, r):
 
 def cloud(seed, scale):
     n = np.random.default_rng(seed).standard_normal((N, N)).astype(np.float32)
-    n = smooth(n, scale)
+    n = smooth(n, scale * FINE)
     return (n - n.mean()) / n.std()
 
 
+SCANS = pathlib.Path(__file__).parents[2] / "assets/models/night_alley/textures"       # CC0, from Poly Haven: SOURCES.md beside them
+
+
+def scan(name, metres, seed):
+    """How light a photographed surface is, 0 to 1 by rank, repeated every `metres` (40 divided by a whole number). Two layers of it, pushed aside and one upside down, take turns in soft patches: so no seam shows, and nobody finds the same spot twice."""
+    many = int(round(METRES / metres))
+    a = Image.open(SCANS / f"{name}_base.jpg").convert("L")
+    ranks = np.asarray(a.resize((N // many, N // many), Image.LANCZOS), np.float32)
+    ranks = np.argsort(np.argsort(ranks, axis=None)).reshape(ranks.shape).astype(np.float32) / ranks.size
+    if N % many:                                                    # stretched by less than a pixel, so that it closes at the edge of the picture
+        ranks = np.asarray(Image.fromarray(np.tile(ranks, (many, many))).resize((N, N), Image.BILINEAR), np.float32)
+    else:
+        ranks = np.tile(ranks, (many, many))
+    dice = np.random.default_rng(seed)
+    first, second = (np.roll(q, tuple(dice.integers(0, N, 2)), (0, 1)) for q in (ranks, ranks[::-1, ::-1]))
+    t = np.clip(0.5 + 1.6 * cloud(seed + 40, metres / METRES * 2048 * 0.16), 0, 1)
+    return first * (1 - t) + second * t
+
+
 def write(name, height, tone, rough, metal, warm):
-    """Relief, dirt and wear of what was laid out, as pictures."""
-    height = smooth(height, 0.8)
+    """Relief, dirt and wear of what was laid out, as pictures. What is worn has the shapes of flaking paint, what is stained those of a wall in the rain: photographs, since noise looks like noise."""
+    flakes, fine, stains, runs = scan("rust", 8, 1), scan("rust", 40 / 16, 2), scan("concrete", 40 / 4, 3), scan("concrete", 40 / 9, 4)
+    lit, wide = cloud(1, 60), cloud(2, 14)
+    height = smooth(height, 0.8 * FINE)
+    # Sheets are never flat: between what holds them they give by a few millimetres. One sees it where a lamp is mirrored.
+    height = height + 0.0035 * cloud(7, 26) + 0.0012 * cloud(8, 8)
+
+    closed = np.clip(1 - 7.0 * np.maximum(smooth(height, 9 * FINE) - height, 0) - 4.0 * np.maximum(smooth(height, 3 * FINE) - height, 0), 0.12, 1)
+    edges = np.clip((height - smooth(height, 3 * FINE)) * 26, 0, 1)
+    around = np.clip(smooth(edges, 3.5 * FINE) * 2.6, 0, 1)
+
+    # Paint has come off where things touch: at edges, and here and there in the open. First to the primer, in the middle to bare metal.
+    touched = np.clip(0.5 + 0.55 * cloud(9, 30), 0, 1)             # some edges more than others
+    gone = (0.18 + 0.72 * touched) * around + 0.13 * lit + 0.08 * wide + 0.66 * flakes + 0.32 * fine
+    primer = np.clip((gone - 1.12) * 14, 0, 1)
+    bare = np.clip((gone - 1.24) * 14, 0, 1)
+    height = height - 0.0025 * primer
+    # Dirt sits in corners, lies in stains, and runs down from edges and lids.
+    drops, down = np.maximum(edges * (cloud(5, 2.0) > 1.0), 0), np.zeros_like(height)
+    long = int(120 * FINE)
+    for i in range(1, long, 4):
+        down += np.roll(drops, i, 0) * (1 - i / long)
+    down = np.clip(smooth(down, 1.2 * FINE) * 0.42, 0, 1) * (0.35 + 0.65 * runs)
+    grime = np.clip(1.25 * (1 - closed) * (0.55 + 0.45 * runs) + 0.52 * np.clip(stains * -1.6 + 1.05 + 0.22 * lit, 0, 1) + 0.75 * down, 0, 0.92)
+
     dy, dx = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) * PX / 2, (np.roll(height, -1, 1) - np.roll(height, 1, 1)) * PX / 2
     normal = np.dstack([-dx, dy, np.ones_like(dx)])                 # y up, as glTF has it
     normal /= np.linalg.norm(normal, axis=2, keepdims=True)
-    closed = np.clip(1 - 7.0 * np.maximum(smooth(height, 9) - height, 0) - 4.0 * np.maximum(smooth(height, 3) - height, 0), 0.12, 1)
 
-    # Dirt sits in corners and runs down; edges are rubbed bright.
-    edges = np.clip((height - smooth(height, 3)) * 26, 0, 1)
-    down = np.zeros_like(height)
-    drops = np.maximum(cloud(5, 2.0) - 1.6, 0)
-    for i in range(1, 90, 3):
-        down += np.roll(drops, i, 0) * (1 - i / 90)
-    dirt = np.clip(0.30 * (1 - closed) + 0.10 * cloud(1, 60) + 0.07 * cloud(2, 14) + 0.05 * down + 0.06, 0, 0.7)
-    grain = 0.02 * cloud(3, 1.2)
-    base = tone * (1 - dirt) + 0.10 * dirt + 0.5 * grain + 0.12 * edges
-    colour = np.dstack([base * 0.95, base * 0.965, base]) * 0.62
-    paint = np.array([0.62, 0.26, 0.07])
-    kept = warm * np.clip(1.2 - 1.2 * dirt - 0.9 * edges + 0.12 * cloud(4, 5), 0, 1)
-    colour = colour * (1 - kept[..., None]) + paint * (0.55 + 0.6 * tone[..., None]) * kept[..., None]
-    colour = np.clip(colour, 0.012, 0.9)
-    rough = np.clip(rough + 0.30 * dirt - 0.20 * edges + 0.03 * cloud(6, 8), 0.14, 0.95)
-    metal = np.clip(metal * (1 - 0.8 * dirt) + 0.5 * edges, 0, 1) * (1 - 0.8 * kept)
+    mix = lambda a, b, t: a * (1 - t[..., None]) + b * t[..., None]
+    paint = np.dstack([tone * 0.95, tone * 0.965, tone]) * 0.62 * (1 + 0.10 * (runs - 0.5) + 0.05 * wide)[..., None]
+    kept = warm * np.clip(1.05 - 0.5 * grime, 0, 1)
+    paint = mix(paint, np.array([0.50, 0.19, 0.045]) * (0.62 + 0.55 * tone[..., None]), kept)
+    colour = mix(paint, np.array([0.115, 0.085, 0.070]), primer * 0.85)
+    colour = mix(colour, np.array([0.42, 0.41, 0.40]), bare)
+    colour = mix(colour, np.array([0.030, 0.026, 0.022]), 0.82 * grime)
+    colour = np.clip(colour, 0.010, 0.9)
+    # Clean paint has a shine, grease more, dust none; wiped and scratched it differs from hand to hand.
+    rough = rough - 0.10 + 0.20 * (runs - 0.5) + 0.16 * (fine - 0.5) + 0.04 * wide
+    rough = rough + (0.68 - rough) * np.clip(grime * 0.9, 0, 1)
+    rough = np.clip(rough * (1 - bare) + 0.34 * bare + 0.10 * primer * (1 - bare), 0.16, 0.95)
+    metal = np.clip(np.maximum(metal * (1 - 0.6 * grime), 0.92 * bare) * (1 - 0.5 * kept * (1 - bare)), 0, 1)
     srgb = np.where(colour <= 0.0031308, 12.92 * colour, 1.055 * np.maximum(colour, 1e-6) ** (1 / 2.4) - 0.055)
-    Image.fromarray(eight(srgb)).save(to / f"{name}_color.jpg", quality=90)
-    Image.fromarray(eight(normal * 0.5 + 0.5)).save(to / f"{name}_normal.png", optimize=True)
-    Image.fromarray(eight(np.dstack([closed, rough, metal]))).save(to / f"{name}_orm.jpg", quality=88)
+    Image.fromarray(eight(srgb)).save(to / f"{name}_color.jpg", quality=88)
+    Image.fromarray(eight(normal * 0.5 + 0.5)).save(to / f"{name}_normal.png")
+    Image.fromarray(eight(np.dstack([closed, rough, metal]))).save(to / f"{name}_orm.jpg", quality=86)
+
+
+def small_picture(name, colour, height, rough, metal, metres):
+    """1024 x 1024 of something that repeats every few metres."""
+    n = height.shape[0]
+    height = height - height.mean()
+    dy, dx = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) * n / metres / 2, (np.roll(height, -1, 1) - np.roll(height, 1, 1)) * n / metres / 2
+    normal = np.dstack([-dx, dy, np.ones_like(dx)])
+    normal /= np.linalg.norm(normal, axis=2, keepdims=True)
+    colour = np.clip(colour, 0.004, 0.95)
+    srgb = np.where(colour <= 0.0031308, 12.92 * colour, 1.055 * np.maximum(colour, 1e-6) ** (1 / 2.4) - 0.055)
+    Image.fromarray(eight(srgb)).save(to / f"{name}_color.jpg", quality=90), Image.fromarray(eight(normal * 0.5 + 0.5)).save(to / f"{name}_normal.png")
+    Image.fromarray(eight(np.dstack([np.clip(1 + 0 * rough, 0, 1), np.clip(rough, 0.2, 0.98), np.clip(metal, 0, 1)]))).save(to / f"{name}_orm.jpg", quality=88)
+
+
+def photo(name, kind="base", n=1024):
+    return np.asarray(Image.open(SCANS / f"{name}_{kind}.jpg").convert("L").resize((n, n), Image.LANCZOS), np.float32) / 255
+
+
+def crate():
+    """The side of a freight container, 4 metres of it: folded sheet, 14 folds, painted once and scratched ever since. The paint itself is white: whoever uses it gives the colour."""
+    n = 1024
+    x = np.arange(n) / n * 14 % 1
+    fold = np.clip(np.minimum(x, 1 - x) * 5 - 0.35, 0, 1)[None, :] * np.ones((n, 1))
+    rank = lambda a: (np.argsort(np.argsort(a, axis=None)).reshape(a.shape) / a.size).astype(np.float32)
+    flakes, runs, fine = rank(photo("rust")), rank(photo("concrete")), rank(np.roll(photo("rust")[::-1], 300, 1))
+    ridge = np.clip(1 - np.abs(fold - 0.93) * 9, 0, 1)
+    gone = np.clip((flakes * 0.72 + 0.20 * fine + 0.22 * ridge - 0.86) * 12, 0, 1)
+    dirt = np.clip(0.55 * (1 - runs) + 0.30 * (1 - fold) - 0.14, 0, 0.8)
+    colour = np.ones((n, n, 1)) * (0.92 - 0.25 * (1 - runs[..., None])) * np.ones(3)
+    colour = colour * (1 - gone[..., None]) + np.array([0.24, 0.15, 0.10]) * gone[..., None]
+    colour = colour * (1 - 0.72 * dirt[..., None]) + 0.06 * dirt[..., None]
+    small_picture("crate", colour, 0.045 * fold - 0.0012 * gone + 0.0008 * fine, 0.42 + 0.35 * gone + 0.30 * dirt + 0.10 * (fine - 0.5), 0.12 * (1 - gone), 4)
+
+
+def turf():
+    """Grass that is mown, 8 metres of it, seen from no closer than twenty."""
+    n = 1024
+    dice = np.random.default_rng(9)
+    f = np.fft.rfft2(dice.standard_normal((4, n, n)))
+    fy, fx = np.fft.fftfreq(n)[:, None], np.fft.rfftfreq(n)[None, :]
+    a, b, c, d = (q / q.std() for q in (np.fft.irfft2(f[k] * np.exp(-2 * (np.pi * r) ** 2 * (fx * fx + fy * fy)), s=(n, n)) for k, r in enumerate((1.1, 4, 18, 60))))
+    dry, light = np.clip(0.5 + 0.35 * c + 0.3 * d, 0, 1)[..., None], (1 + 0.32 * a + 0.16 * b)[..., None]
+    colour = (np.array([0.040, 0.070, 0.018]) * (1 - dry) + np.array([0.085, 0.090, 0.034]) * dry) * np.clip(light, 0.25, 2)
+    small_picture("turf", colour, 0.016 * a + 0.018 * b + 0.02 * c, 0.86 + 0.05 * a, 0 * a, 8)
 
 
 to = pathlib.Path(sys.argv[1])
@@ -277,3 +380,4 @@ write("plate", height, tone, rough, metal, warm)
 height, tone, rough, metal, warm, light = painted(True)
 write("hull", height, tone, rough, metal, warm)
 Image.fromarray(eight(light ** (1 / 2.2))).save(to / "hull_light.png", optimize=True)
+crate(), turf()

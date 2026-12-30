@@ -6,10 +6,11 @@ What the rules know of it stands once more in src/game/life/docking.cpp (the gue
 from girders import *           # noqa: F401,F403
 
 # Its own paint, darker than outside: what is seen here is what a lamp lights.
-materials.update({"wall": tinted((0.21, 0.225, 0.25), 0.95), "deck": tinted((0.13, 0.135, 0.15), 0.62), "pad": tinted((0.18, 0.185, 0.20), 0.55), "grass": {"pbrMetallicRoughness": {"baseColorFactor": [0.028, 0.045, 0.018, 1], "metallicFactor": 0, "roughnessFactor": 0.95}},
+materials.update({"wall": tinted((0.21, 0.225, 0.25), 0.95), "deck": tinted((0.13, 0.135, 0.15), 0.62), "pad": tinted((0.18, 0.185, 0.20), 0.55), "grass": pictured(10, 5, (1, 1, 1)),
                   "wall lit": {**materials["hull lit"], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 1.6}}, "pbrMetallicRoughness": {**materials["hull lit"]["pbrMetallicRoughness"], "baseColorFactor": [0.21, 0.225, 0.25, 1]}}})
 # Lines that only lead the eye: weak, or the hall looks like a drawing of itself in neon.
 materials.update({"line": shine([0.86, 0.93, 1.0], 0.30), "line blue": shine([0.30, 0.62, 1], 0.45), "band": shine([0.86, 0.93, 1.0], 3.2), "glow blue": shine([0.30, 0.62, 1], 1.4), "glow warm": shine([1, 0.66, 0.32], 1.8), "glow sodium": shine([1, 0.52, 0.16], 1.6)})
+materials.update({"crate red": pictured(7, 10, (0.62, 0.10, 0.06)), "crate blue": pictured(7, 10, (0.07, 0.19, 0.46)), "crate yellow": pictured(7, 10, (0.72, 0.42, 0.05)), "crate green": pictured(7, 10, (0.07, 0.27, 0.15))})
 X, Y, Z = np.eye(3)
 V = lambda *p: np.array(p, float)
 R, D = 140.0, 560.0                             # its wall, its mouth
@@ -39,7 +40,7 @@ def hoop(material, r, z, high, wide, steps=72, slope=0.6):
 def tree(p, up, h):
     beam(p, p + up * h * 0.55, 0.22, "soil")
     for _ in range(3):
-        ball("leaf" if rng.random() < 0.65 else "leaf light", p + up * h * rng.uniform(0.6, 0.95) + rng.uniform(-0.22, 0.22, 3) * h, h * rng.uniform(0.2, 0.32), 6, 0.85)
+        leaves("leaf" if rng.random() < 0.65 else "leaf light", p + up * h * rng.uniform(0.6, 0.95) + rng.uniform(-0.22, 0.22, 3) * h, h * rng.uniform(0.2, 0.32))
 
 
 def park(degrees, z, long, wide, base=0.0, trees=16):
@@ -102,7 +103,7 @@ def pad(degrees, z, number, wide=25.0, long=35.0, light="glow blue"):
     s = 1 if degrees % 360 < 90 or degrees % 360 > 270 else -1
     c = p + round_ * s * (wide + 7) - axis * 22
     box("wall", c + up * 5, round_, axis, up, (3.6, 6, 5.2), 0.5), box("wall lit", c + up * 12.4, axis, up, round_, (7.2, 2.6, 4.6), 0.5), box("glow warm", c + up * 15.4, round_, axis, up, (2.0, 4.0, 0.15))
-    containers(p + round_ * -s * (wide + 7.2) + axis * rng.uniform(-20, 12) + up * 0.5, axis, up, round_, (3, 3, 2), 0.7)
+    containers(p + round_ * -s * (wide + 7.2) + axis * rng.uniform(-20, 12) + up * 0.5, axis, up, round_, (3, 3, 2), 0.7, crates=True)
     small_things(p + round_ * s * (wide + 7), up, axis, round_, 24, 3, 6, (1, 5))
 
 
@@ -113,7 +114,7 @@ def depot(degrees, z, long, wide):
     kind = rng.choice(["goods", "tanks", "houses", "works"])
     if kind == "goods":
         for s in (-1, 1):
-            containers(p + up * 1.8 + round_ * s * wide * 0.5, axis, up, round_, (max(2, int(long / 7.5)), 4, max(1, int(wide / 6))), 0.8)
+            containers(p + up * 1.8 + round_ * s * wide * 0.5, axis, up, round_, (max(2, int(long / 7.5)), 4, max(1, int(wide / 6))), 0.8, crates=True)
         for t in (-1, 1):
             c = p + axis * t * long * 0.4
             for s in (-1, 1):

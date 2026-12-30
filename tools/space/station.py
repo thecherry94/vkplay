@@ -45,7 +45,7 @@ def street(a0, a1):
                     q, h = p + along * rng.uniform(-0.7, 0.7) * half * floor + up * rng.uniform(-2, 2), rng.uniform(2.2, 4.6)
                     tube("soil", q, q - out * h * 0.6, 0.16, 0.1, n=5, caps=False)
                     for _ in range(2):
-                        ball("leaf" if rng.random() < 0.7 else "leaf light", q - out * h * rng.uniform(0.6, 0.9) + along * rng.uniform(-0.2, 0.2) * h, h * rng.uniform(0.24, 0.36), n=7)
+                        leaves("leaf" if rng.random() < 0.7 else "leaf light", q - out * h * rng.uniform(0.6, 0.9) + along * rng.uniform(-0.2, 0.2) * h, h * rng.uniform(0.24, 0.36), 36)
             x += 2 * half + rng.uniform(0.4, 1.6) / floor
     for k in range(1, 6):                                           # ribs, with lamps on every second one
         p, out, along, up = frame_at(a0 + wide * k / 6, brim, 0)

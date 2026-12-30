@@ -102,22 +102,16 @@ void FightShown::harbour_shows(Stage& stage, const FightView& v, const Station& 
     // book-begin: hall-light
     // What one sees shining has to light what lies beside it. Everything here stands where the model has a strip or a lamp; no ray finds those by itself, for they arrived with the station.
     const auto round = [&](float degrees, float r, float z) { return at({r * std::cos(glm::radians(degrees)), r * std::sin(glm::radians(degrees)), z}); };
-    // `air`: how much the dust around a lamp glows, and how far.
-    const auto lamp = [&](const vec3& place, float radius, const vec3& light, float air, float reach) {
-        wanted.push_back({.place = place, .radius = radius, .light = light});
-        if (away < 2500) effect_show(stage.effects(), {.look = Look::Dot, .place = place, .light = air / std::max({light.x, light.y, light.z}) * light, .size = reach});
-    };
+    const auto lamp = [&](const vec3& place, float radius, const vec3& light) { wanted.push_back({.place = place, .radius = radius, .light = light}); };
     for (const float turn : {20.0f, 160.0f, 200.0f, 340.0f})
-        for (int k = 0; k < 7; ++k) lamp(round(turn, 124, 200 + 54 * static_cast<float>(k)), 3, vec3(0.80f, 0.90f, 1.0f) * 170.0f, 0.022f, 34);
+        for (int k = 0; k < 7; ++k) lamp(round(turn, 124, 200 + 54 * static_cast<float>(k)), 3, vec3(0.72f, 0.86f, 1.0f) * 330.0f);
     // Close over each pad a lamp of its own, so that ships stand in a pool of light and it is dark between them.
     int number = 0;
     for (const float z : {222.0f, 306.0f, 390.0f, 474.0f})
-        for (const float turn : {320.0f, 0.0f, 40.0f, 140.0f, 180.0f, 220.0f}) lamp(round(turn, 114, z), 0.8f, (++number % 3 ? kWarm : kWhite) * 2000.0f, 0.040f, 26);
-    lamp(round(270, 114, 250), 0.8f, kWhite * 2000.0f, 0.040f, 26);
-    for (int k = 0; k < 6; ++k) lamp(round(30 + 60 * static_cast<float>(k), 92, 101), 3, kWarm * 1000.0f, 0.024f, 40);
+        for (const float turn : {320.0f, 0.0f, 40.0f, 140.0f, 180.0f, 220.0f}) lamp(round(turn, 114, z), 0.8f, (++number % 3 ? vec3(0.80f, 0.90f, 1.0f) : vec3(1, 0.74f, 0.46f)) * 1500.0f);
+    lamp(round(270, 114, 250), 0.8f, vec3(0.80f, 0.90f, 1.0f) * 1500.0f);
+    for (int k = 0; k < 6; ++k) lamp(round(30 + 60 * static_cast<float>(k), 92, 101), 7, kWarm * 420.0f);
     wanted.push_back({.place = at({0, 0, 30}), .radius = 8, .light = kWarm * 800.0f});
-    // The air is full of dust, and all of it is lit: that is a soft light from everywhere, which leaves no corner black.
-    for (int k = 0; k < 5; ++k) wanted.push_back({.place = at({0, 0, 130 + 92 * static_cast<float>(k)}), .radius = 10, .light = vec3(0.62f, 0.78f, 1.0f) * 330.0f});
     // book-end: hall-light
     // And outside.
     for (const float x : {-1.0f, 1.0f}) {
@@ -125,12 +119,9 @@ void FightShown::harbour_shows(Stage& stage, const FightView& v, const Station& 
         wanted.push_back({.place = at({x * 215, 90, 300}), .radius = 5, .light = kWhite * 9000.0f}), wanted.push_back({.place = at({x * 60, 70, 600}), .radius = 4, .light = kWhite * 5000.0f});
     }
     // book-begin: hall-haze
-    // There is air in here, and dust in the air: what is far away lies behind more of it. Large soft clouds along the axis, each hardly there.
-    if (away < 2500)
-        for (int i = 0; i < 16; ++i) {
-            const float turn = 2.4f * static_cast<float>(i), r = i % 4 == 0 ? 0.0f : 62.0f, z = 60 + 31 * static_cast<float>(i);
-            effect_show(stage.effects(), {.look = Look::Smoke, .place = at({r * std::cos(turn), r * std::sin(turn), z}), .light = vec3(0.0105f, 0.0132f, 0.0180f), .size = 92, .hides = 0.17f});
-        }
+    // There is air in here, and dust in the air. The renderer's fog fills the drum and ends at the curtain, so each lamp has its beam, ships throw shadows into it, and what is far away lies behind more of it.
+    constexpr float kEnds = 563, kDeep = -20;
+    if (away < 6000) air_ = true, stage.air(at({0, 0, (kEnds + kDeep) / 2}), 141, vec3(stands * glm::vec4(0, 0, 1, 0)), (kEnds - kDeep) / 2, 0.0008f, 0.35f);
     // book-end: hall-haze
     if (town_) {
         const double turned = std::fmod((static_cast<double>(v.now.step) + v.part) * kStep * kTownTurns, 6.283185307179586);

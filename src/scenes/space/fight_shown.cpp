@@ -652,7 +652,9 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     if (const auto me = poses.find(v.player); me != poses.end()) ambush_shows(stage, v, matrix(me->second), wanted);
     else hunters_go(stage);
     signs_show(stage, v, wanted);
+    air_ = false;
     traffic_show(stage, v, wanted);
+    if (!air_) stage.air({}, 0, {0, 0, 1}, 0, 0, 0);                    // out there is none
     lanes_show(stage, v, poses.contains(v.player) ? poses[v.player].place : vec3(v.eye - v.origin), wanted);
     // The pieces of one ship have numbers that follow each other, so no two of them are the same one. At the end of its time a piece gets smaller until it is gone.
     follow(stage, kPiecesRun, pieces_, v.now.wrecks, [](const Wreck& w) { return piece_of(ship_mesh(w.kind, w.side), w.id); },

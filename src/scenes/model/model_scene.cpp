@@ -141,6 +141,11 @@ public:
     FreeLamps& lamps() override { return free_lamps_; }
     Effects& effects() override { return effects_; }
     void bodies(const SpaceBodies& bodies) override { surroundings_say(sky_, bodies); }
+    void air(const glm::vec3& middle, float radius, const glm::vec3& axis, float half_length, float density, float forward) override
+    {
+        settings_.fog.density = density, settings_.fog.forward = forward;
+        settings_.fog.room = glm::vec4(middle, radius), settings_.fog.room_axis = glm::vec4(axis, half_length);
+    }
     bool shift(glm::vec3 by) override
     {
         if (!wish_.only_patterns) return log_error("a world with things that stand in its file cannot be moved"), false;

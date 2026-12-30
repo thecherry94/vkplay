@@ -37,7 +37,7 @@ void find_beams(uint3 id)
         return;
     }
     Random random = random_start(pixel, fog.options.x ^ 0x2545f491u);
-    const FogLine line = {fog.view.camera.xyz, way.direction, way.length, way.opacity, fog.medium.z, medium_of()};
+    const FogLine line = {way.origin, way.direction, way.length, way.opacity, fog.medium.z, medium_of()};
     // Steps that are elsewhere in each frame are right on average, and the denoiser takes that average. Without it they stand still, and are off by a little for good.
     const float jitter = (fog.beams & 2) != 0 ? 0.5 : spread_out(pixel, fog.options.x);
     const Beam beam = beams_in_fog(fog.lights.free, line, jitter, fog.options.w, random);
@@ -113,8 +113,10 @@ void cs_beams_mix(uint3 id : SV_DispatchThreadID)
         all += weight;
     }
     if (!any(light > 0)) return;
-    // The shares of the neighbours as well: shadows in fog have no edges.
-    float seen = 0, total = 0;
+    // The shares of the neighbours as well: shadows in fog have no edges. In a hall with a hundred lamps their light, too: its steps are few for so many, and showed as a grid.
+    const bool calmer = fog.room.w > 0;
+    float3 around = 0;
+    float seen = 0, total = 0, all_around = 0;
     for (int y = -1; y <= 1; ++y) {
         for (int x = -1; x <= 1; ++x) {
             const int2 at = clamp(int2(place) + 2 * int2(x, y), 0, last);
@@ -122,8 +124,15 @@ void cs_beams_mix(uint3 id : SV_DispatchThreadID)
             const float weight = (2 - abs(x)) * (2 - abs(y)) * (alike(there.z, hidden) + 0.001) * (there.y > 0 ? 1 : 0.001);
             seen += weight * there.x;
             total += weight;
+            if (calmer) {
+                const int2 beside = clamp(int2(place) + int2(x, y), 0, last);
+                const float counts = (2 - abs(x)) * (2 - abs(y)) * (alike(seen_now[beside].z, hidden) + 0.001);
+                around += counts * beams[beside].rgb;
+                all_around += counts;
+            }
         }
     }
+    if (calmer) light = around, all = all_around;
     const float4 lit = hdr[pixel];
     hdr[pixel] = round_to_half(float4(lit.rgb + light / all * (seen / total) * hidden, lit.a));
 }

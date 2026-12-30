@@ -793,6 +793,7 @@
   },
   {
    "name": "yard leaf",
+   "doubleSided": true,
    "pbrMetallicRoughness": {
     "baseColorFactor": [
      0.045,
@@ -806,6 +807,7 @@
   },
   {
    "name": "yard leaf light",
+   "doubleSided": true,
    "pbrMetallicRoughness": {
     "baseColorFactor": [
      0.12,

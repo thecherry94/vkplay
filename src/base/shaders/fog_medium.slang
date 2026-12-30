@@ -64,6 +64,36 @@ public float distance_at(Medium m, float y, float climb, float length, float dep
 }
 // book-end: optical-depth
 
+// book-begin: room
+// A hall with air in it: a cylinder, room.w its radius, axis.w half its length. Of a line of sight it keeps what lies inside, from `from` to `to` in metres; false: nothing.
+public bool in_room(float4 room, float4 axis, float3 origin, float3 direction, inout float from, inout float to)
+{
+    const float3 off = origin - room.xyz;
+    const float at = dot(off, axis.xyz), way = dot(direction, axis.xyz);
+    // Between its two ends.
+    if (abs(way) > 1e-6) {
+        const float a = (-axis.w - at) / way, b = (axis.w - at) / way;
+        from = max(from, min(a, b));
+        to = min(to, max(a, b));
+    } else if (abs(at) > axis.w) {
+        return false;
+    }
+    // Within its wall.
+    const float3 o = off - at * axis.xyz, d = direction - way * axis.xyz;
+    const float a = dot(d, d), b = dot(o, d), c = dot(o, o) - room.w * room.w;
+    if (a > 1e-9) {
+        const float inside = b * b - a * c;
+        if (inside <= 0) return false;
+        const float root = sqrt(inside);
+        from = max(from, (-b - root) / a);
+        to = min(to, (-b + root) / a);
+    } else if (c > 0) {
+        return false;
+    }
+    return to > from;
+}
+// book-end: room
+
 // book-begin: phase
 // Henyey and Greenstein 1941: the share of light, per solid angle, that is
 // turned by an angle with this cosine. Tiny drops send most of it on almost

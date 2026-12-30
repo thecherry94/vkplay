@@ -1241,6 +1241,7 @@
   },
   {
    "name": "nest leaf light",
+   "doubleSided": true,
    "pbrMetallicRoughness": {
     "baseColorFactor": [
      0.12,
@@ -1254,6 +1255,7 @@
   },
   {
    "name": "nest leaf",
+   "doubleSided": true,
    "pbrMetallicRoughness": {
     "baseColorFactor": [
      0.045,

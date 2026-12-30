@@ -524,6 +524,7 @@ materials.setdefault("machine", {"pbrMetallicRoughness": {**hull, "baseColorFact
 materials.setdefault("light pink", shine([1, 0.42, 0.78], 14))
 materials.setdefault("light green", shine([0.18, 1, 0.35], 16))
 PLATES = [f"station/textures/{n}" for n in ("plate_color.jpg", "plate_normal.png", "plate_orm.jpg", "hull_color.jpg", "hull_normal.png", "hull_orm.jpg", "hull_light.png")]
+MORE = [f"station/textures/{n}" for n in ("crate_color.jpg", "crate_normal.png", "crate_orm.jpg", "turf_color.jpg", "turf_normal.png", "turf_orm.jpg")]     # only the stations have these
 seed(2718)
 stations, texts = {}, {}
 for build in (wren, dipper, plover, siskin, rook, heron, harbour, swift, linnet):
@@ -574,4 +575,4 @@ which = [w for w in ("outposts", "craft") if f"only={w}" in sys.argv] or ["outpo
 for name in which:
     if "--check" in sys.argv and len(which) > 1:
         sys.exit("--check one at a time: only=outposts, only=craft")
-    write(sys.argv[1], name, stations if name == "outposts" else craft, PLATES, f"{name} ", small=True)
+    write(sys.argv[1], name, stations if name == "outposts" else craft, PLATES + (MORE if name == "outposts" else []), f"{name} ", small=True)

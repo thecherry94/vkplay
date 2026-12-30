@@ -239,6 +239,31 @@ def ball(material, middle, radius, n=9, flat=1.0):
     put(material, middle + p * radius, p, along, np.stack([u.reshape(-1) / 6, v.reshape(-1) / 6], 1), tris)
 
 
+def pictured(first, often, colour):
+    """A material out of three pictures (paint, relief, and occlusion with roughness and metal) from number `first` on, `often` times where a plate has its 40 metres."""
+    t = lambda k: {"index": first + k, "extensions": {"KHR_texture_transform": {"scale": [often, often]}}}
+    return {"pbrMetallicRoughness": {"baseColorTexture": t(0), "metallicRoughnessTexture": t(2), "metallicFactor": 1, "roughnessFactor": 1, "baseColorFactor": [*colour, 1]}, "normalTexture": t(1), "occlusionTexture": t(2)}
+
+
+OWN = np.random.default_rng(77)                 # dice of their own: whoever comes after a tree stands where he stood before
+
+
+def leaves(material, middle, radius, many=70):
+    """A crown: leaves in tufts, each a small bent sheet, most of them near the outside. The material has two sides."""
+    d = OWN.normal(size=(many, 3))
+    d /= np.linalg.norm(d, axis=1, keepdims=True)
+    at = np.asarray(middle, float) + d * radius * OWN.uniform(0.55, 1.08, (many, 1))
+    n = d + OWN.normal(size=(many, 3)) * 0.55
+    n /= np.linalg.norm(n, axis=1, keepdims=True)
+    a = np.cross(n, OWN.normal(size=(many, 3)))
+    a /= np.linalg.norm(a, axis=1, keepdims=True)
+    b, size = np.cross(n, a), radius * OWN.uniform(0.16, 0.34, (many, 1))
+    # Three points around a stalk, and a tip that hangs: two triangles.
+    p = np.stack([at - a * size * 0.7, at - b * size + n * size * 0.1, at + a * size * 0.7, at + b * size * 1.1 - n * size * 0.25], 1).reshape(-1, 3)
+    k = 4 * np.arange(many)[:, None]
+    put(material, p, np.repeat(n, 4, 0), np.repeat(np.hstack([a, np.ones((many, 1))]), 4, 0), np.tile([[0, 0.5], [0.5, 0], [1, 0.5], [0.5, 1]], (many, 1)), (k + [0, 1, 2, 0, 2, 3]).reshape(-1))
+
+
 def boat(place, ahead, up, size=1.0, paint="cargo blue"):
     """A shuttle of 16 metres: cabin, body, stub wings, two engines."""
     ahead, up = unit(ahead), unit(up)
@@ -256,7 +281,7 @@ def boat(place, ahead, up, size=1.0, paint="cargo blue"):
         box(paint, at(4.3 * x, 1.2, -2.9), side, up, ahead, s(0.16, 1.2, 1.1), 0.05 * size)
 
 
-def containers(middle, x, y, z, count, room=0.86):
+def containers(middle, x, y, z, count, room=0.86, crates=False):
     """Stacked goods: `count` of them along each axis, 12 x 4.6 x 4.6 metres each, some are missing."""
     half = np.array([5.8, 2.15, 2.15])
     for i in range(count[0]):
@@ -267,6 +292,7 @@ def containers(middle, x, y, z, count, room=0.86):
                     continue
                 o = np.array([(i - (count[0] - 1) / 2) * 12.2, j * 4.6 + 2.3, (k - (count[2] - 1) / 2) * 4.9])
                 m = rng.choice(["cargo red", "cargo blue", "cargo yellow", "cargo green", "hull", "steel"], p=[0.23, 0.24, 0.18, 0.13, 0.12, 0.10])
+                m = m.replace("cargo", "crate") if crates else m
                 box(m, middle + x * o[0] + y * o[1] + z * o[2], x, y, z, tuple(half), 0.12)
 
 
@@ -357,7 +383,7 @@ materials = {
     "steel": tinted((0.62, 0.64, 0.68), 0.8), "dark": tinted((0.26, 0.27, 0.29)), "paint": tinted((1.0, 0.45, 0.13)),
     "radiator": {"pbrMetallicRoughness": {"baseColorFactor": [0.40, 0.39, 0.37, 1], "metallicFactor": 0.2, "roughnessFactor": 0.38}, "normalTexture": {"index": 1}},
     "mark": {"emissiveFactor": [1, 0.96, 0.88], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 0.5}}, "pbrMetallicRoughness": {"baseColorFactor": [0.80, 0.78, 0.72, 1], "metallicFactor": 0, "roughnessFactor": 0.55}}, "cargo red": tinted((0.95, 0.16, 0.09)), "cargo blue": tinted((0.10, 0.30, 0.85)), "cargo yellow": tinted((1.0, 0.62, 0.05)), "cargo green": tinted((0.12, 0.55, 0.25)),
-    "leaf": {"pbrMetallicRoughness": {"baseColorFactor": [0.045, 0.15, 0.03, 1], "metallicFactor": 0, "roughnessFactor": 0.8}}, "leaf light": {"pbrMetallicRoughness": {"baseColorFactor": [0.12, 0.24, 0.04, 1], "metallicFactor": 0, "roughnessFactor": 0.8}},
+    "leaf": {"doubleSided": True, "pbrMetallicRoughness": {"baseColorFactor": [0.045, 0.15, 0.03, 1], "metallicFactor": 0, "roughnessFactor": 0.8}}, "leaf light": {"doubleSided": True, "pbrMetallicRoughness": {"baseColorFactor": [0.12, 0.24, 0.04, 1], "metallicFactor": 0, "roughnessFactor": 0.8}},
     "soil": {"pbrMetallicRoughness": {"baseColorFactor": [0.07, 0.10, 0.03, 1], "metallicFactor": 0, "roughnessFactor": 0.95}}, "pond": {"pbrMetallicRoughness": {"baseColorFactor": [0.02, 0.06, 0.07, 1], "metallicFactor": 0, "roughnessFactor": 0.04}},
     "sign": shine([0.75, 0.9, 1], 9), "light warm": shine([1, 0.66, 0.32], 24),
     "light white": shine([1, 0.93, 0.80], 22), "light blue": shine([0.30, 0.62, 1], 22), "light red": shine([1, 0.12, 0.05], 26)}
@@ -412,7 +438,7 @@ def write(to, name, objects, pictures, called="station ", small=False):
             normal, tangent = accessor(n, "VEC3", 5126, 34962), accessor(t, "VEC4", 5126, 34962)
         meshes[mesh].append({"material": names.index(material), "indices": indices, "attributes": {"POSITION": place, "NORMAL": normal, "TANGENT": tangent, "TEXCOORD_0": accessor(np.concatenate(m["uv"]), "VEC2", 5126, 34962)}})
     to = pathlib.Path(to)
-    used = ["KHR_materials_emissive_strength"] + (["KHR_mesh_quantization"] if small else [])
+    used = ["KHR_materials_emissive_strength"] + (["KHR_mesh_quantization"] if small else []) + (["KHR_texture_transform"] if any("KHR_texture_transform" in json.dumps(materials[n]) for n in names) else [])
     gltf = {"asset": {"version": "2.0", "generator": f"tools/space/{name}.py"}, "extensionsUsed": used, **({"extensionsRequired": ["KHR_mesh_quantization"]} if small else {}), "scene": 0, "scenes": [{"nodes": list(range(len(objects)))}], "nodes": [{"name": n, "mesh": k} for k, n in enumerate(objects)],
             "meshes": [{"name": n, "primitives": p} for n, p in meshes.items()], "materials": [{"name": called + n, **materials[n]} for n in names],
             "textures": [{"source": i, "sampler": 0} for i in range(len(pictures))], "samplers": [{}], "images": [{"uri": n} for n in pictures],

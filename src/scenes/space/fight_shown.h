@@ -144,6 +144,7 @@ private:
     double ride_since_ = 0;             // seconds of it, at this picture
     void lanes_show(Stage& stage, const FightView& v, const glm::vec3& ours, std::vector<FreeLamp>& wanted);     // lane_shown.cpp
     void lanes_drop(Stage& stage);
+    bool air_ = false;                          // in this picture there is a hall with air in it
     std::map<uint32_t, float> ripples_;         // of the harbour's curtain: who has flown through, and seconds since
     std::map<uint32_t, glm::vec3> ripple_at_;
     std::map<uint32_t, float> before_mouth_;    // metres before it, in the last picture

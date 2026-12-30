@@ -33,6 +33,9 @@ struct FogSettings {
     // A lamp that has just been switched: xyz where it is, w: up to how many metres from it the fog
     // forgets the light of earlier frames, the more the closer. 0: none.
     glm::vec4 switched = {};
+    // A hall that has air in it while there is none outside: a cylinder, xyz its middle, w its radius; xyz its axis, of length 1, w half its length. The fog fills it evenly
+    // (`height` counts for nothing) and is nowhere else. Radius 0: it fills the world.
+    glm::vec4 room = {}, room_axis = {0, 0, 1, 0};
     uint32_t mistake = 0;       // a deliberate one, see fog.slang
 };
 constexpr uint32_t kMaxFogFrames = 64, kMaxFogPasses = 4;
@@ -76,7 +79,8 @@ struct FogFrame {
     glm::vec4 moved = {};               // xyz: camera position now minus before
     PathLight light;
     glm::vec4 medium = {};              // density at height 0, 1 / height, forward
-    glm::vec4 switched = {};            // as in FogSettings
+    glm::vec4 switched = {};            // as in FogSettings, and the next two
+    glm::vec4 room = {}, room_axis = {};
     glm::uvec4 options = {};            // number of the frame, 1 = there is a past, most frames in the mean, mistake
     VkDeviceAddress vertices = 0, indices = 0, instances = 0, materials = 0;
     uint32_t beams = 0;                 // 1: Fog::seen holds the frame before, 2: Fog::beams_apart

@@ -67,6 +67,28 @@ double hidden_wrongly(uint32_t mistake)
     return worst;
 }
 
+// Fog in a hall and none outside, looked at from in there, from beside it, through its mouth and across its rim. hides: what it hides, exact for each pixel; lit: the light of a sun in it, over the
+// whole picture, since at the rim a coarse pixel of the fog stands for four that see more of it or less.
+struct InAHall {
+    double hides = 0, lit = 0;
+};
+InAHall wrong_in_a_hall(uint32_t mistake)
+{
+    const glm::vec3 axis = glm::normalize(glm::vec3(0.4f, 0.1f, -1));
+    const FogSettings s = {.density = 0.02f, .height = 5, .forward = 0.3f, .passes = 0, .room = {3, 4, -40, 12}, .room_axis = glm::vec4(axis, 25), .mistake = mistake};
+    InAHall wrong;
+    const CameraPose poses[] = {{.position = {3, 4, -40}}, {.position = {3, 4, -40}, .yaw = 90, .pitch = 30}, {.position = {0, 2, 20}}, {.position = {60, 10, -40}, .yaw = 90}, {.position = glm::vec3(s.room) - 60.0f * axis, .yaw = -21.8f, .pitch = 5.3f}};
+    for (const CameraPose& pose : poses) {
+        World w;
+        w.distance = [](dvec3 p, dvec3 d) { return d.y < 0 ? (-12 - p.y) / d.y : 300 / std::max(-d.z, 1e-3); };
+        wrong.hides = std::max(wrong.hides, error_of(w, pose, s, 1, 1, 1.0f, [](dvec3) { return no_light; }, {16, 9}).worst);
+        w.light.to_sun = glm::vec4(glm::normalize(glm::vec3(0.3f, 0.5f, -0.8f)), 0);
+        w.light.sun_light = {3, 2, 1, 0};
+        wrong.lit = std::max(wrong.lit, error_of(w, pose, s, 3, 1, 0.0f, [&](dvec3 d) { return sun_in(w, s, d); }, {64, 36}).mean);
+    }
+    return wrong;
+}
+
 // ---- What shines ------------------------------------------------------------------
 
 // White fog in white light, in front of white things: nothing to be seen.
@@ -560,6 +582,11 @@ int main(int argc, char** argv)
     const double hides = hidden_wrongly(0), hides_130 = hidden_wrongly(130);
     expect(hides < 0.002, text("hides what it must, wrong by %.5f at most", hides));
     expect(hides_130 > 0.05, text("as dense everywhere (130): %.3f", hides_130));
+
+    const InAHall hall = wrong_in_a_hall(0), hall_137 = wrong_in_a_hall(137);
+    expect(hall.hides < 0.004, text("fog in a hall and none outside hides what it must, wrong by %.5f at most", hall.hides));
+    expect(hall.lit < 0.002, text("and is lit as it must be, wrong by %.5f in the mean", hall.lit));
+    expect(hall_137.hides > 0.3 && hall_137.lit > 0.02, text("fog that leaves its hall (137): %.3f, %.4f", hall_137.hides, hall_137.lit));
 
     for (const float forward : {0.0f, 0.6f, -0.6f}) {
         const double off = furnace(forward);

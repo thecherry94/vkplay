@@ -48,6 +48,8 @@ public:
     virtual Effects& effects() = 0;         // only drawn if the wish has them
     // In space (setting `space`): suns' planets and moons as they stand in the next frame (base/space_bodies.h). Say it in every frame, always in the same order; without it there is the one planet of the settings.
     virtual void bodies(const SpaceBodies& bodies) = 0;
+    // A hall with air in it, in which lamps have beams: a cylinder (FogSettings::room). density: share of the light lost per metre; 0: none. Say it in every frame, or it stays where it was.
+    virtual void air(const glm::vec3& middle, float radius, const glm::vec3& axis, float half_length, float density, float forward) = 0;
     // The middle of the world has moved: everything there is, lamps too, stands `by` further on. Say it once between two frames, and give the same in SceneView::shifted; then nobody sees it.
     // Whole metres keep the most digits. Only with only_patterns, since nothing else of a file can be moved; false: it cannot be done here.
     virtual bool shift(glm::vec3 by) = 0;

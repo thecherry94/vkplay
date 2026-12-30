@@ -33,6 +33,7 @@ struct FogFrame {
     float4 sun_light;           // rgb: light arriving from the sun, w: strength of the surroundings
     float4 medium;              // x: density at height 0, y: 1 / height, z: forward
     float4 switched;            // xyz: a lamp that has just been switched, w: so many metres around it forget; 0: none
+    float4 room, room_axis;     // as in base/fog.h: the hall that the fog is in; room.w 0: all of the world
     uint4 options;              // x: number of the frame, y: 1 = there is a past, z: most frames in the mean, w: deliberate mistake
     SceneRef scene;
     uint beams;                 // bits. 1: the images of beams.slang hold the frame before, 2: beams go past the denoiser, and have to be calm by themselves
@@ -64,7 +65,7 @@ struct Push {
 [[vk::binding(11, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> to;
 
 // Deliberate mistakes (--set break=N); 135 is made in fog.cpp.
-static const uint kSameAtEveryHeight = 130, kTurnedBack = 131, kHistoryNotMoved = 132, kEdgesIgnored = 133, kNoShadows = 134;
+static const uint kSameAtEveryHeight = 130, kTurnedBack = 131, kHistoryNotMoved = 132, kEdgesIgnored = 133, kNoShadows = 134, kFogLeavesRoom = 137;
 
 static const float kFarthest = 10000;       // metres of fog in front of the sky
 static const float kMost = 65000;           // nearly the largest 16-bit float
@@ -78,6 +79,7 @@ float2 in_fog(float2 place) { return (place - 0.5) / 2; }
 
 // The way through the fog to what a pixel shows.
 struct Way {
+    float3 origin;              // where the fog begins: the eye, or where the line enters the hall
     float3 direction;
     float length;
     float depth;                // optical depth
@@ -90,7 +92,14 @@ Way way_through(uint2 pixel)
     Way w;
     w.direction = ray / metres;
     w.length = stored > 0 ? min(metres * fog.view.camera.w / stored, kFarthest) : kFarthest;
-    w.depth = optical_depth(medium_of(), fog.view.camera.y, w.direction.y, w.length);
+    w.origin = fog.view.camera.xyz;
+    if (fog.room.w > 0 && fog.options.w != kFogLeavesRoom) {
+        float from = 0;
+        if (!in_room(fog.room, fog.room_axis, w.origin, w.direction, from, w.length)) from = w.length = 0;
+        w.origin += from * w.direction;
+        w.length -= from;
+    }
+    w.depth = optical_depth(medium_of(), w.origin.y, w.direction.y, w.length);
     w.opacity = opacity(w.depth);
     return w;
 }
@@ -101,7 +110,7 @@ Medium medium_of()
 }
 float3 place_at(Way w, float depth)
 {
-    return fog.view.camera.xyz + w.direction * distance_at(medium_of(), fog.view.camera.y, w.direction.y, w.length, depth, w.depth);
+    return w.origin + w.direction * distance_at(medium_of(), w.origin.y, w.direction.y, w.length, depth, w.depth);
 }
 
 // How far two pixels may share their light: fully if they look through as
@@ -118,8 +127,8 @@ float alike(float opacity_a, float opacity_b)
 // The light of one lamp, chosen together with a place of its own.
 float3 lamp_light_in(Way way, inout Random random)
 {
-    const float3 camera = fog.view.camera.xyz;
-    const float margin = min(leaving_offset(camera + way.length * way.direction, camera), 0.5 * way.length);    // not into the surface
+    const float3 camera = way.origin;
+    const float margin = min(leaving_offset(camera + way.length * way.direction, fog.view.camera.xyz), 0.5 * way.length);    // not into the surface
     const FogLine line = {camera, way.direction, way.length - margin, way.opacity, fog.medium.z, medium_of()};
     const uint mistake = fog.options.w;
     const LampInFog lamp = choose_lamp_in_fog(fog.lights, fog.scene, line, mistake, random);

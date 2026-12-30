@@ -119,12 +119,15 @@ Seen by_steps(const FogSettings& s, dvec3 from, dvec3 d, double length, const st
 {
     Seen out;
     double depth = 0;
+    if (s.room.w > 0) steps *= 8;           // where a hall ends, a step is in it or not
     // The steps get longer with distance: 10 km of haze begin with the first metre.
     const auto at = [&](double u) { return length * u * u; };
     for (int i = 0; i < steps; ++i) {
         const double a = at(double(i) / steps), b = at((i + 1.0) / steps);
         const dvec3 p = from + d * (0.5 * (a + b));
-        const double here = s.density * std::exp(-p.y / s.height) * (b - a);
+        const dvec3 off = p - dvec3(s.room), axis = dvec3(s.room_axis);
+        const bool air = !(s.room.w > 0) || (std::abs(glm::dot(off, axis)) < s.room_axis.w && glm::length(off - glm::dot(off, axis) * axis) < s.room.w);
+        const double here = !air ? 0.0 : s.density * (s.room.w > 0 ? 1.0 : std::exp(-p.y / s.height)) * (b - a);
         out.light += arriving(p) * (std::exp(-depth) * (1 - std::exp(-here)));
         depth += here;
         if (depth > 40) break;

@@ -137,6 +137,11 @@ undimmed. The reference path tracer
 does not know fog, so there is no exact picture of a whole scene to compare
 with, only the exact answers below.
 
+**Fog in one hall.** Between the stars there is no air, but in a harbour there is. So the fog can have a room: a cylinder (`FogSettings::room`). Of each line of sight only the piece inside counts, and all that follows, how much is hidden and where the light is looked for, starts where the line enters.
+Nothing else had to be told. What is hidden is exact for each pixel, so the mouth of the hall has a sharp edge although the light is found for one pixel in four.
+
+{{code: src/base/shaders/fog_medium.slang#room}}
+
 ## In our code
 
 How much fog lies on a way, and which way its light goes on:
@@ -362,6 +367,8 @@ frame followed. A review found it by reading. Now each is made only when it is a
 **1.** Nothing throws a shadow, mistake 134. The sun shines on every drop, those under the roof as well, and the passage is full of white light that has no way in. Most of what fog looks like is where it is *not* lit.
 
 **2.** exp(−σ · 1000) = 0.05 gives σ = 0.003. Ours lets 5 % through after 50 m. It is twenty times as thick as the thinnest that a weather report calls fog, and has to be: the yard is only a few steps wide, and in real fog one would not notice any over that distance.
+
+**A reference that was too coarse.** The first test of fog in a hall was wrong by 0.016. That is what one step of the reference hides: 0.6 metres at 2 percent a metre, and where the hall ends such a step is in it or not. With steps an eighth as long the error is 0.002. When a test fails, the truth is a suspect as well.
 
 ## Further reading
 
