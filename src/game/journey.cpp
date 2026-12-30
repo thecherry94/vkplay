@@ -362,6 +362,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     World& world = j.fight.world;
     Ship* me = world_find(world, j.fight.player);
     j.said = AmbushSays::Nothing;
+    if (practises(j)) return practice_step(j, player, events), DriveSays::Nothing;
     if (!me) return traffic_step(j), fight_step(j.fight, player, events), DriveSays::Nothing;
     if (me->hull <= 0) j.ride.track.reset(), j.carried.tube = -1, j.drive = {.goal = j.drive.goal}, j.docking = {};        // no air left on the way: nothing carries him any more, and the fight below does the rest
     ShipInput input = input_cleaned(player);
@@ -381,6 +382,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
         if (docking_step(j)) purse_lands(j, j.docking.post);
         purse_step(j, events), contact_step(j, j.hand, events);
         workshop_step(j, j.workshop_hand);
+        if (practises(j)) return DriveSays::Nothing;
         if (in_workshop(j.workshop)) j.desk_hand = {};
         else if (desk_step(j, j.desk_hand)) contact_leaves(j);
         return DriveSays::Nothing;

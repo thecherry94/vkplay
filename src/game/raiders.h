@@ -16,7 +16,7 @@ constexpr float kPurseBy[] = {8, 12, 14};               // and how much they may
 // 0: around Kestrel and to the mine. 2: where they live. Of the way between two places the worse one counts.
 int danger_of_way(const Journey& journey);
 Rank rank_by(int danger, double share);                 // share: 0 to 1, by chance
-constexpr const char* kDangerWords[] = {"raiders here are beginners", "raiders here know what they do", "raiders here are the best there are"};
+constexpr const char* kDangerWords[] = {"low", "medium", "high"};           // the same words as on the pages of jobs
 
 // A gang that is worth so many light raiders. Whom he has never met comes alone, the first time: `met` has a bit for each kind that he knows, and gets another one.
 std::vector<ShipKind> gang_of(Rank rank, int lights, uint8_t& met, uint64_t& chance);

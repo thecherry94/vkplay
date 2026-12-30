@@ -186,6 +186,7 @@ void right_screen(const HudFacts& f, Pen& outer)
     } else if (goal != f.goals.end()) {
         pen.spaced(s.at(0.06f, 0.10f), 0.072f, kAmber, "COURSE", 0.012f), pen.text(s.at(0.06f, 0.29f), 0.150f, kPlain, goal->name, 0, UiFace::Bold), pen.text(s.at(0.06f, 0.44f), 0.084f, kSoft, goal->what, 0);
         number(pen, s.at(0.06f, 0.60f), "DISTANCE", how_far(goal->metres), kPlain);
+        number(pen, s.at(0.66f, 0.60f), "DANGER", goal->danger_word, goal->danger > 1 ? kWarn : goal->danger > 0 ? kGoal : kPlain);
         if (goal->seconds > 0 || f.rides > 0) pen.text(s.at(0.06f, 0.87f), 0.105f, kGoal, std::format("{:.0f} s", f.rides > 0 ? f.rides : goal->seconds), 0, UiFace::Bold);
     } else {
         pen.text(s.at(0.5f, 0.5f), 0.090f, kDim, "NO TARGET");

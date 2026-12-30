@@ -101,12 +101,15 @@ struct HudFacts {
     bool hints = false;                     // what to do next is said, for whoever is new or has asked
 
     bool under_way = false;                 // no waves: one travels
+    std::string practice;                   // what stands at the top in place of all goals: this fight is for nothing
     struct Goal {
         std::string name, what;             // what: such as "mine at Pell"; of a signal what it says it is
         glm::vec3 towards = {};             // a direction, from the camera
         double metres = 0;
         float seconds = 0;                  // until one is there, if one flies there now; 0: nobody knows
         bool chosen = false, in_the_way = false;        // a planet stands before it
+        int danger = 0;                     // who comes when raiders come on the way there (danger_of_way), and in a word
+        const char* danger_word = "";
         bool signal = false, looked_at = false, take = false;              // something beside the way; the nose is on it: the drive brakes for it, and the key makes it the goal; and there is something to be had, now, in its middle
     };
     std::vector<Goal> goals;

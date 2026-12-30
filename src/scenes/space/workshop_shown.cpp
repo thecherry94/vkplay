@@ -22,7 +22,7 @@ WorkshopLook workshop_look(int bay)
     case Bay::Racks: return {{8.8f, -2.1f, -2.8f}, {3.9f, -1.0f, 1.7f}, 38};
     case Bay::Tank: return {{4.8f, 4.2f, -4.2f}, {0, 0.5f, 0.4f}, 38};
     case Bay::Hold: return {{-3.0f, -2.2f, 12.0f}, {0, -0.7f, 2.0f}, 44};
-    case Bay::kCount: break;
+    case Bay::Practice: case Bay::kCount: break;
     }
     return {{8.6f, 3.0f, -13.0f}, {0, -0.3f, -0.4f}, 48};
 }

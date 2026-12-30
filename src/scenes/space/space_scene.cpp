@@ -159,7 +159,8 @@ private:
     bool bot_ = false, first_person_ = false, show_hud_ = true, fresh_ = true, has_sound_ = false, paused_ = false, again_ = false;
     float loud_ = 0.8f, bursts_ = 0;
     std::optional<Arms> wants_arms_;    // --set arms
-    int shop_ = -1;                     // --set shop
+    int shop_ = -1, practice_ = 0;      // --set shop, --set practice
+    bool practised_ = false;            // in the last picture
     ShipKind camera_kind_ = ShipKind::Fighter;
     int set_ = 0, raiders_ = 0;         // which set of groups he has in hand; --set raiders
     float set_new_ = 0;                 // seconds that its name still stands there
@@ -420,6 +421,7 @@ bool SpaceScene::set(std::string_view name, float value)
     }
     if (name == "impatient" && !on) hurried_ = false;
     if (name == "impatient" && on) hurried_ = true;                 // a run without a window that waits for nothing, for measuring
+    if (name == "practice") return practice_ = std::clamp(static_cast<int>(value), 0, practice_many()), shop_ = practice_ > 0 ? 10 * static_cast<int>(Bay::Practice) + practice_ : -1, true;   // with dock=2 visit=38: out for a fight against these, 1 to 6
     if (name == "shop") return shop_ = std::clamp(static_cast<int>(value), 0, 100), true;       // while docked at Kestrel: into the workshop, to place shop / 10, and there to row shop % 10 of what there is, from 1; 100: up again
     if (name == "petrel") return petrel_ = on, true;            // from the start: his own corvette, and he is in it
     if (name == "arms") {                                   // 100 x laser + 10 x gun + missiles, as in Arms: 210 is lance, scatter gun, seekers
@@ -933,7 +935,7 @@ void SpaceScene::goals_seen(HudFacts& f) const
         const double metres = glm::length(off);
         const bool chosen = d.goal == i;
         f.goals.push_back({.name = p.name, .what = i < journey_.fixed ? p.raiders ? std::string("raiders' nest") : std::format("{} at {}", p.file == "kestrel" ? "station" : p.file, journey_.system.bodies[p.body].name) : sign->kind == Sign::Kind::Corvette ? "raider corvette" : metres > kSignKnown ? "nobody knows" : sign->kind == Sign::Kind::Wreck ? "wreck" : "distress call", .towards = vec3(off / metres), .metres = metres, .seconds = metres > 2 * kLetsGo ? static_cast<float>(f.fast ? std::log(metres / kLetsGo) / kShare : drive_time(metres)) : 0.0f, .chosen = chosen, .in_the_way = chosen && in_the_way(journey_.system, camera_.place, p.place, 1.02).has_value(),
-                           .signal = i >= journey_.fixed, .looked_at = at == i, .take = i >= journey_.fixed && sign->state == Sign::State::There && sign->kind == Sign::Kind::Wreck});
+                           .danger = chosen ? danger_of_way(journey_) : 0, .danger_word = kDangerWords[chosen ? danger_of_way(journey_) : 0], .signal = i >= journey_.fixed, .looked_at = at == i, .take = i >= journey_.fixed && sign->state == Sign::State::There && sign->kind == Sign::Kind::Wreck});
     }
 }
 
@@ -972,8 +974,14 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
                 if (shop_ == 100) does.leaves = true, shop_ = -1;
                 else if (w.bay != bay) does.bay = bay;
                 else if (row > 0 && !w.inside) does.enters = true;
-                else does.offer = row > 0 ? std::min(row, 3) - 1 : -1, does.backs = row == 0 && w.inside, shop_ = -1;
+                else does.offer = row > 0 ? std::min(row, 9) - 1 : -1, does.backs = row == 0 && w.inside, shop_ = -1;
             }
+        }
+        if (const Workshop& w = journey_.workshop; practice_ > 0 && shop_ < 0 && w.inside && w.bay == static_cast<int>(Bay::Practice) && w.offer == practice_ - 1) practice_ = 0, journey_.workshop_hand.takes = true;
+        if (const bool now = practises(journey_); now != std::exchange(practised_, now)) {
+            log_info("practice: {}", now ? "begins" : "over");
+            if (now && bot_) fight_joins(fight_, fight_.player, 0.8f, 0);
+            target_ = 0;
         }
         if (WorkshopHand& shop = journey_.workshop_hand; in_workshop(journey_.workshop)) {
             const auto pressed = [&](int key) { return controls.pressed.test(static_cast<size_t>(key)); };
@@ -1248,6 +1256,7 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     f.view = view.view, f.fov_y = view.fov_y;
     f.first_person = first_person_;
     f.pointer = controls.pointer;
+    f.practice = practice_says(journey_);
     f.wave = fight_.wave, f.waves = kWaves, f.next_wave = static_cast<float>(fight_.next_wave);
     f.outside = static_cast<float>(fight_.outside), f.outside_most = static_cast<float>(kTooLong);
     f.end = fight_.state == Fight::State::Won ? HudFacts::End::Won : fight_.state == Fight::State::Lost ? HudFacts::End::Lost : HudFacts::End::None;
@@ -1380,7 +1389,7 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     if (target && target->side == kTheirs) {
         f.theirs = body_of(*target), f.theirs.chosen = part_;
         const bool watch = std::ranges::find(journey_.contact.hunters, target->id) != journey_.contact.hunters.end();
-        f.theirs.title = watch ? "Aster Watch" : target->kind == ShipKind::Goshawk ? "Osprey" : target->kind == ShipKind::Caracara ? "Caracara" : target->kind == ShipKind::Mounted ? "Turret" : target->kind == ShipKind::Heavy ? "Marabou" : target->kind == ShipKind::Lancer ? "Lancer" : target->kind == ShipKind::Gnat ? "Gnat" : target->kind == ShipKind::Bulwark ? "Bulwark" : "Skua", f.theirs.note = std::format("{}, {}", watch ? "patrol" : target->kind == ShipKind::Caracara ? "raider corvette" : target->kind == ShipKind::Mounted ? "on the corvette" : target->kind == ShipKind::Heavy ? "heavy raider" : target->kind == ShipKind::Bulwark ? "get behind it" : target->kind == ShipKind::Lancer ? "one pass, then it turns" : target->kind == ShipKind::Gnat ? "never alone" : "raider", how_far(glm::distance(target->place, me->place)));
+        f.theirs.title = watch ? "Aster Watch" : target->kind == ShipKind::Goshawk ? "Osprey" : target->kind == ShipKind::Caracara ? "Caracara" : target->kind == ShipKind::Mounted ? "Turret" : target->kind == ShipKind::Heavy ? "Marabou" : target->kind == ShipKind::Lancer ? "Lancer" : target->kind == ShipKind::Gnat ? "Gnat" : target->kind == ShipKind::Bulwark ? "Bulwark" : "Skua", f.theirs.note = std::format("{}, {}", watch ? "patrol" : target->kind == ShipKind::Caracara ? "raider corvette" : target->kind == ShipKind::Mounted ? "on the corvette" : target->kind == ShipKind::Heavy ? "heavy raider" : target->kind == ShipKind::Bulwark ? "get behind it" : target->kind == ShipKind::Lancer ? "one long pass" : target->kind == ShipKind::Gnat ? "never alone" : "raider", how_far(glm::distance(target->place, me->place)));
     }
     Ship meant = target ? *target : Ship{};
     if (target && part_ >= 0) {

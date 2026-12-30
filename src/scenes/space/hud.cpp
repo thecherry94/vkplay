@@ -419,9 +419,15 @@ void neighbours(const HudFacts& f, Pen& pen)
     }
 }
 
+void said(const HudFacts& f, Pen& pen)
+{
+    if (f.says_share > 0 && !f.says.empty()) pen.banner({pen.size.x * 0.5f, pen.size.y * 0.5f - pen.unit(0.20f)}, 0.0290f, faded(kPlain, f.says_share * 2), f.says);
+}
+
 void ways(const HudFacts& f, Pen& pen)
 {
     const glm::vec2 middle = pen.size * 0.5f;
+    if (!f.practice.empty()) return pen.banner({middle.x, pen.unit(0.032f)}, 0.0235f, kPlain, f.practice), said(f, pen);      // nothing else is there
     neighbours(f, pen), station(f, pen), dock(f, pen);
     if (f.dock.on) return;                                      // where one goes afterwards can wait
     const glm::vec3 eye = glm::vec3(glm::inverse(f.view)[3]);
@@ -472,7 +478,7 @@ void ways(const HudFacts& f, Pen& pen)
     }
     for (const HudFacts::Goal& g : f.goals) {                    // where to, and what to do for it
         if (!g.chosen || (!f.tasks.empty() && f.loads <= 0)) continue;
-        pen.banner({middle.x, pen.unit(0.032f)}, 0.0235f, faded(kGoal, 0.9f), std::format("{}   {}{}", g.name, how_far(g.metres), f.rides > 0 ? std::format("   {:.0f} s", f.rides) : g.seconds > 0 ? std::format("   {:.0f} s", g.seconds) : ""));
+        pen.banner({middle.x, pen.unit(0.032f)}, 0.0235f, faded(kGoal, 0.9f), std::format("{}   {}{}{}", g.name, how_far(g.metres), f.rides > 0 ? std::format("   {:.0f} s", f.rides) : g.seconds > 0 ? std::format("   {:.0f} s", g.seconds) : "", g.danger > 0 ? std::format("   danger {}", g.danger_word) : ""));
         if (f.hints && std::ranges::any_of(f.gates, &HudFacts::Gate::to_goal) && f.enemies == 0 && f.loads <= 0) pen.banner({middle.x, pen.unit(0.087f)}, 0.0195f, kLane, "or through the rings of the lane: 25 s");
         if (const std::string advice = goal_advice(f, g); !advice.empty() && (f.hints || f.fast || f.loads > 0 || f.enemies > 0 || f.dead > 0.02f)) pen.banner({middle.x, pen.unit(0.060f)}, 0.0215f, kPlain, advice);
     }
@@ -484,7 +490,7 @@ void ways(const HudFacts& f, Pen& pen)
     }
     if (f.drive_out > 0 && !f.seated) pen.text({middle.x, pen.size.y - pen.unit(0.158f)}, 0.022f, kWarn, std::format("DRIVE OUT  {:.0f} s", std::ceil(f.drive_out)));
     if (f.charged > 0) pen.text({middle.x, pen.size.y - pen.unit(f.seated ? 0.345f : 0.145f)}, 0.022f, kGood, std::format("CHARGED  {:.0f}", std::ceil(f.charged)));
-    if (f.says_share > 0 && !f.says.empty()) pen.banner({middle.x, middle.y - pen.unit(0.20f)}, 0.0290f, faded(kPlain, f.says_share * 2), f.says);
+    said(f, pen);
 }
 
 }   // namespace

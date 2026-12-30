@@ -8,6 +8,7 @@
 #include "game/life/desk.h"
 #include "game/life/workshop.h"
 #include "game/life/docking.h"
+#include "game/life/practice.h"
 #include "game/life/raid.h"
 #include "game/life/traffic.h"
 #include "game/nest.h"
@@ -37,6 +38,7 @@ struct Journey {
     Desk desk;                          // of the station where he lies
     Workshop workshop;                  // and the hall below it, where work is done on his ship
     WorkshopHand workshop_hand;         // as the next
+    Practice practice;                  // a fight for nothing, out of that hall
     DeskHand desk_hand;                 // set by whoever holds the controls
     Docking docking;                    // at a station there
     Contact contact;                    // what everybody there thinks of the player, and what they talk about

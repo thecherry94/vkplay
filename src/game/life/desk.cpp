@@ -173,6 +173,7 @@ DeskSeen desk_seen(const Journey& j)
         DeskRow row{.sub = "your ship is ready", .value = "", .about = {.kind = "SHIP", .title = "Back out there", .by = p.name + " Control", .text = j.docking.large ? "Hull and shield are mended, all turrets are manned, the racks are full. We cast off sideways: give her a few seconds before you ask her for anything." : "Hull and shield are mended, missiles and flares are as many as the racks hold. The pad has turned you round: the way out is right ahead, and the berth is given up when you leave.", .facts = {}, .icon = 'l'}, .less = "", .more = "Leave"};
         if (me) row.about.facts = {{"Missiles", std::format("{}", me->missiles)}, {"Flares", std::format("{}", me->flares)}, {"Hold", std::format("{:.0f} of {:.0f} t", hold_used(j.purse), hold_room(j.purse))}};
         for (const Owner o : {Owner::Port, Owner::Guild, Owner::Watch}) row.about.facts.push_back({kOwnerNames[static_cast<size_t>(o)], kFeelsWords[static_cast<size_t>(feels(j.contact.standing[o]))]});
+        if (j.drive.goal && *j.drive.goal < j.system.places.size()) row.about.facts.push_back({std::format("Danger on the way to {}", j.system.places[*j.drive.goal].name), kDangerWords[danger_of_way(j)]});
         // Filling up is one more key at most: Enter fills the tank and leaves.
         const double tonnes = fuel_would_fill(j, j.docking.post), price = fuel_price(p, j.contact.standing[p.owner]);
         row.about.facts.insert(row.about.facts.begin(), {"Fuel", std::format("{:.1f} of {:.0f} t", j.purse.fuel, tank_room(j.purse))});

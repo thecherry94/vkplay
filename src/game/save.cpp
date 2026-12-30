@@ -137,12 +137,15 @@ std::string line_read(std::string_view line, Saved& s)
 // book-begin: save
 Saved save_of(const Journey& j)
 {
+    // Whoever leaves in the middle of a practice fight has never left his berth.
+    const Fight& fight = practises(j) ? j.practice.kept->fight : j.fight;
+    const Docking& docking = practises(j) ? j.practice.kept->docking : j.docking;
     Saved s;
     Purse purse = j.purse;
-    const bool lost = !world_find(j.fight.world, j.fight.player);
+    const bool lost = !world_find(fight.world, fight.player);
     if (lost) purse_lost(purse);
     s.met = purse.met, s.credits = purse.credits, s.holds = purse.holds, s.racks = purse.racks, s.coils = purse.coils, s.tanks = purse.tanks, s.jets = purse.jets, s.arms = purse.arms, s.fuel = purse.fuel, s.hold = purse.hold, s.his = purse.corvette, s.flies = purse.flies, s.owes = purse.owes, s.fuel_other = purse.fuel_other;
-    if (const Ship* me = world_find(j.fight.world, j.fight.player)) s.power = me->power;
+    if (const Ship* me = world_find(fight.world, fight.player)) s.power = me->power;
     s.standing = j.contact.standing;
     s.place = j.here && *j.here < j.fixed ? (j.system.places[*j.here].raiders ? j.last_station : *j.here) : j.last_station;
     if (!j.traffic.life) {                      // he has not been there in this evening: what he knew of it still holds
@@ -153,7 +156,7 @@ Saved save_of(const Journey& j)
     }
     const Life& life = *j.traffic.life;
     s.corvette = std::max(0.0, purse.corvette_from - life.now);
-    if (!lost && j.docking.state == Docking::State::Docked) s.berth = life.posts[j.docking.post].name;
+    if (!lost && docking.state == Docking::State::Docked) s.berth = life.posts[docking.post].name;
     for (const Post& p : life.posts) for (size_t w = 0; w < kWares; ++w) if (p.most[w] > 0) s.stores.push_back({p.name, static_cast<Ware>(w), p.has[w]});
     for (const Job& job : purse.jobs) s.jobs.push_back({job, life.posts[job.from].name, life.posts[job.to].name, std::max(0.0, job.until - life.now)});
     return s;
