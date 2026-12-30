@@ -23,6 +23,8 @@ struct Night {
     uint32_t meridian = 0, stranger = 0, osprey = 0, mouth = 0;
     std::array<uint32_t, 2> shielders = {}, wing = {};
     GreatBeam beam;
+    struct { glm::dvec3 place = {}, speed = {}, spin = {}; glm::dquat facing = {1, 0, 0, 0}; } heavy;       // how the black one moves; the fight's own rules for flying are not for something like that
+    glm::vec3 turns = {}, pushes = {};  // what the thrusters of the black one do, in its own frame, each -1 to 1: how it is turned, and which way it is pushed
     int waves = 0;                      // of raiders that have come
     double next_wave = 0;               // seconds
     bool lost = false;                  // he has been shot down before the end

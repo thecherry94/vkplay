@@ -10,6 +10,8 @@ namespace {
 
 const HullShape* shape_of(const Tuning& t, const Ship& s) { return t.hulls.of[static_cast<size_t>(s.kind)].get(); }
 
+constexpr double kShootsAt = 42000, kDepth = 60000;      // metres a second, and metres: to the eye that has no end
+
 double beside(const GreatBeam& b, const glm::dvec3& place, double length)
 {
     const double along = std::clamp(glm::dot(place - b.from, b.way), 0.0, length);
@@ -71,19 +73,23 @@ void great_step(GreatBeam& b, World& world, const Tuning& t, std::vector<Event>&
         return;
     }
     case State::Glows:
-        if (b.since >= static_cast<double>(t.great.glows)) goes(State::Burns), ++b.burnt;
+        if (b.since >= static_cast<double>(t.great.glows)) goes(State::Burns), ++b.burnt, b.through = b.length = 0;
         return;
     case State::Burns: break;
     }
-    if (b.since >= static_cast<double>(t.great.burns)) return b.length = 0, goes(State::Rests);
+    if (b.since >= static_cast<double>(t.great.burns) && (b.through <= 0 || b.through >= kShootsOn)) return b.length = b.through = 0, goes(State::Rests);
 
-    // It ends in the first large thing. Small ones do not stop it.
+    // It ends in the first large thing. Small ones do not stop it, and neither does what has just broken in it: Philipp, 2026-12-30: "it should overshoot the target destruction a little and zoom toward the infinity
+    // of space before the laser stops".
+    const double was = b.length;
     b.length = static_cast<double>(t.great.reach);
     Ship* met = nullptr;
     for (Ship& s : world.ships) {
-        if (s.id == on || s.rides || !capital(s.kind)) continue;
+        if (s.id == on || s.rides || !capital(s.kind) || s.dying > 0 || s.hull <= 0) continue;
         if (const double at = enters(b, t, s); at < b.length) b.length = at, met = &s;
     }
+    if (b.through > 0 || (was > 0 && !met && was < b.length - 1)) b.through += kStep;
+    if (b.through > 0 && !met) b.length = std::min(was + kShootsAt * kStep, kDepth);
     const auto costs = [&](Ship& s, float points) {
         const ShipNumbers& n = t.ships[static_cast<size_t>(s.kind)];
         const float left = points - s.shield * n.shield;

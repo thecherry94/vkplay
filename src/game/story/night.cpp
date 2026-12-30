@@ -18,6 +18,9 @@ constexpr dvec3 kHers = {0, 0, -1};                        // the way the Meridi
 constexpr double kHerSpeed = 14;
 constexpr dvec3 kFallsOut = {-740, 290, -1350}, kStays = {-560, 215, -2050};      // the black one: where it comes to rest from, and where it is then
 constexpr dvec3 kOsprey = {-210, 20, -1010};
+constexpr double kStands = 6.5;                            // seconds until all of the black one is out of its tear
+// Its thrusters: how quickly it would swing to and fro about its place and its way without damping, in radians a second, the share of the damping that would let it stop without going too far, and the most they can do.
+constexpr double kSwings = 0.30, kTurnSwings = 0.42, kDamped = 0.62, kPushMost = 11, kTurnMost = 2.2, kKicksBack = 7;       // m/s^2, degrees/s^2, m/s^2
 // Seconds after which a beat ends in any case.
 constexpr double kLongest[kNightBeats] = {38, 110, 20, 40, 75, 200, 200, 70, 90, 19};
 
@@ -68,23 +71,39 @@ void stranger_comes(Journey& j, std::vector<Event>& events)
     events.push_back({.what = Event::What::Arrival, .ship = n.stranger, .from = at, .at = at, .normal = {0, 0, 1}, .strength = 700});
 }
 
+dvec3 she_at(const Journey& j) { return j.night.middle + kHers * (kHerSpeed * j.night.all); }
 // Nobody steers giants: they are where their way says. The black one turns its bow to whoever its beam is meant for.
 void giants_move(Journey& j)
 {
     Night& n = j.night;
     if (Ship* she = find(j, n.meridian); she && she->dying <= 0) she->place = n.middle + kHers * (kHerSpeed * n.all), she->speed = kHers * kHerSpeed, she->rest = {}, she->facing = looks(kHers), she->spin = {};
     if (Ship* it = find(j, n.stranger)) {
-        const double t = n.beat == Act::FallsOut ? n.since : 1e9, share = glm::smoothstep(6.5, 15.5, t);       // first it falls out of fast flight, bow ahead, and that takes six seconds (scenes/space/arrivals.h)
-        const dvec3 hers = kHers * (kHerSpeed * n.all), at = n.middle + hers + glm::mix(kFallsOut, kStays, share);
-        const Ship* whom = find(j, n.beam.state == GreatBeam::State::Rests || n.beam.state == GreatBeam::State::Broken ? n.meridian : n.beam.whom);
-        const bool still = n.beam.state == GreatBeam::State::Glows || n.beam.state == GreatBeam::State::Burns;
-        if (whom && !still && t > 8) {
-            const dquat to = looks(whom->place - at);
-            const double off = 2 * std::acos(std::min(1.0, std::abs(glm::dot(it->facing, to)))), most = glm::radians(7.0) * kStep;
-            it->facing = glm::normalize(off < 1e-6 ? to : glm::slerp(it->facing, to, std::min(1.0, most / off)));
+        // book-begin: thrusters
+        // It weighs millions of tonnes and has thrusters, and one is to see both. Something on board knows where it is to be and which way it is to look, and says to the thrusters how much; they can only do so much. So it
+        // sets off slowly, begins to brake too late, goes a little too far and comes back (Philipp, 2026-12-30: "looks like it is driving on rails [...] and not PID controlled by thrusters or whatever").
+        const double t = n.beat == Act::FallsOut ? n.since : 1e9;
+        const bool comes = t < kStands;                     // it falls out of fast flight, bow ahead (scenes/space/arrivals.h)
+        const dvec3 hers = kHers * kHerSpeed, goal = n.middle + hers * n.all + (comes ? kFallsOut : kStays);
+        auto& h = n.heavy;
+        if (comes || h.place == dvec3(0)) h = {goal, hers, {}, comes ? it->facing : looks(she_at(j) - goal)}, n.turns = n.pushes = {};
+        else {
+            const Ship* whom = find(j, n.beam.state == GreatBeam::State::Rests || n.beam.state == GreatBeam::State::Broken ? n.meridian : n.beam.whom);
+            const bool holds = !whom || n.beam.state == GreatBeam::State::Glows || n.beam.state == GreatBeam::State::Burns;       // it keeps its line while it burns
+            const dvec3 looks_to = holds && glm::length(n.beam.way) > 0.5 ? n.beam.way : whom ? glm::normalize(whom->place - h.place) : h.facing * dvec3(0, 0, -1);
+            const auto most = [](const dvec3& v, double limit) { const double l = glm::length(v); return l > limit ? v * (limit / l) : v; };
+            dvec3 pushed = most((goal - h.place) * (kSwings * kSwings) - (h.speed - hers) * (2 * kDamped * kSwings), kPushMost);
+            dquat off = glm::inverse(h.facing) * looks(looks_to);
+            if (off.w < 0) off = -off;
+            const double half = std::acos(std::clamp(off.w, -1.0, 1.0)), s = std::sin(half);
+            const dvec3 lacks = s > 1e-9 ? dvec3(off.x, off.y, off.z) * (2 * half / s) : dvec3(0);
+            const dvec3 turned = most(lacks * (kTurnSwings * kTurnSwings) - h.spin * (2 * kDamped * kTurnSwings), glm::radians(kTurnMost));
+            n.pushes = glm::vec3(glm::inverse(h.facing) * pushed / kPushMost), n.turns = glm::vec3(turned / glm::radians(kTurnMost));
+            if (n.beam.state == GreatBeam::State::Burns) pushed -= n.beam.way * kKicksBack;                       // its own beam throws it back
+            h.speed += pushed * kStep, h.place += h.speed * kStep, h.spin += turned * kStep;
+            if (const double angle = glm::length(h.spin) * kStep; angle > 1e-12) h.facing = glm::normalize(h.facing * glm::angleAxis(angle, glm::normalize(h.spin)));
         }
-        it->speed = (at - it->place) / kStep, it->place = at, it->rest = {}, it->spin = {};
-        if (glm::length(it->speed) > 2000) it->speed = kHers * kHerSpeed;
+        it->place = h.place, it->speed = h.speed, it->facing = h.facing, it->spin = glm::vec3(h.spin), it->rest = {};
+        // book-end: thrusters
         for (Ship& s : j.fight.world.ships) {
             if (s.rides != it->id) continue;
             s.place = it->place + it->facing * s.mount;

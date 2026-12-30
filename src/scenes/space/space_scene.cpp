@@ -145,6 +145,7 @@ private:
     void picks_lines(Lines lines);
     Lines picks_ = Lines::kCount;           // kCount: nobody has said anything; a window then does it by itself, and everything else draws what `render_lines` says
     Sharpness sharpness_;
+    World hall_before_, hall_now_;          // the world with another ship of his in the hall
     bool cut_ = false;                      // this picture has nothing to do with the last one
     float passed_ = 0;
     World before_;                      // the world one step ago
@@ -196,6 +197,9 @@ private:
         return any(false) && !any(true);
     }
     bool at_quay_ = false, petrel_ = false;     // the camera is there; --set petrel
+    bool harrier_ = false;
+    ShipKind stood_ = ShipKind::Sparrow;        // in the hall, in the last picture
+    double credits_ = -1;                       // below 0: as he has
     double quay_clock_ = 0;
     Workshop shop_heard_;               // as it was in the last picture
     std::array<int, 3> shop_moves_ = {};
@@ -395,6 +399,8 @@ void SpaceScene::begin()
     effects.stars.strength = 1.6f;
     chase_begin(camera_, me.place, me.facing, first_person_);
     last_place_ = me.place, last_facing_ = me.facing;
+    if (credits_ >= 0) journey_.purse.credits = std::exchange(credits_, -1.0);
+    if (harrier_ && !arena_) journey_.purse.parked[1] = {.his = true, .arms = arms_built(kOwn[1].kind)}, fighter_takes(journey_.purse, 1), fight_boards(fight_, kOwn[1].kind);
     if (petrel_ && !arena_) journey_.purse.corvette = journey_.purse.flies = true, journey_.purse.fuel = kCorvetteTank, fight_boards(fight_, ShipKind::Petrel);
     waits_ = 0, since_begin_ = 0, target_ = 0;
     fresh_ = true, again_ = false;
@@ -445,6 +451,8 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "night") return night_said_ = std::clamp(static_cast<int>(value), 0, kNightBeats), true;       // the first night, from this beat on
     if (name == "practice") return practice_ = std::clamp(static_cast<int>(value), 0, 9), shop_ = practice_ > 0 ? 10 * static_cast<int>(Bay::Practice) + practice_ : -1, true;   // with dock=2 visit=38: out for a fight against these, 1 to 6
     if (name == "shop") return shop_ = std::clamp(static_cast<int>(value), 0, 107), true;       // while docked at Kestrel: into the workshop, to place shop / 10, and there to row shop % 10 of what there is, from 1; 100: up again; 107: only to the cards
+    if (name == "harrier") return harrier_ = on, true;          // likewise his Harrier
+    if (name == "credits") return credits_ = static_cast<double>(value), true;      // so many, at the beginning
     if (name == "petrel") return petrel_ = on, true;            // from the start: his own corvette, and he is in it
     if (name == "arms") {                                   // 100 x laser + 10 x gun + missiles, as in Arms: 210 is lance, scatter gun, seekers
         const int n = static_cast<int>(value);
@@ -1296,6 +1304,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     if (const Workshop& w = journey_.workshop; me && (w.state == Workshop::State::There || w.state == Workshop::State::Rises)) {
         if (!in_hall_) shop_eye_ = {}, view.cut = true;
         in_hall_ = true;
+        if (std::exchange(stood_, w.ship) != w.ship) shop_eye_.fresh = view.cut = true;       // another ship stands there
         workshop_eye_step(shop_eye_, w, passed);
         const WorkshopLook looks = workshop_eye(shop_eye_);
         const dvec3 stands = last_place_ - dvec3(0, kBelow + workshop_place(w, {0, 1, 0}).y, 0), from = stands + last_facing_ * dvec3(looks.from), to = stands + last_facing_ * dvec3(looks.to);      // the hall does not move with the ship
@@ -1303,7 +1312,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     } else if (std::exchange(in_hall_, false)) view.cut = true;
     // The quay, from the hall when he looks at ships there, and when his corvette lies at it: slowly round it, from outside.
     const SmallStation* const quay = journey_.traffic.life ? quay_of(journey_.system, journey_.traffic.place) : nullptr;
-    const bool from_hall = journey_.workshop.state == Workshop::State::There && journey_.workshop.bay == static_cast<int>(Bay::Ships) && journey_.workshop.since > kComesDown;
+    const bool from_hall = journey_.workshop.state == Workshop::State::There && journey_.workshop.bay == static_cast<int>(Bay::Ships) && journey_.workshop.offer >= static_cast<int>(kOwnShips) && journey_.workshop.since > kComesDown;
     const bool at_quay = me && quay && (from_hall || (journey_.docking.state == Docking::State::Docked && journey_.docking.dock == Docking::kQuay));
     if (at_quay) {
         if (!at_quay_) quay_clock_ = 0;
@@ -1333,7 +1342,16 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         cockpit_.alarm = std::max(std::clamp(1.5f - 2.0f * me->hull, 0.0f, 1.0f), fight_.air >= 0 ? 1.0f : 0.0f);
     }
 
-    const FightView shows = {.before = before_, .now = fight_.world, .station = fight_.grid.station ? &*fight_.grid.station : nullptr, .part = part, .origin = origin_, .player = fight_.player, .first_person = first_person_, .dt = passed, .shot_lasts = fight_.tuning.gun.left, .scatter_lasts = fight_.tuning.scatter.left, .rail_lasts = fight_.tuning.rail.left, .lance_charge = fight_.tuning.lance.charge, .eye = seen_.place, .right = vec3(seen_.facing * dvec3(1, 0, 0)), .hulls = fight_.tuning.hulls,
+    // In the hall stands whatever ship he looks at, also one that is not his yet.
+    const Workshop& hall = journey_.workshop;
+    const bool other = me && in_workshop(hall) && hall.ship != me->kind;
+    if (other)
+        for (const auto& [from, to] : {std::pair<const World*, World*>{&before_, &hall_before_}, {&fight_.world, &hall_now_}}) {
+            *to = *from;
+            const auto which = static_cast<size_t>(std::ranges::find(kOwn, hall.ship, &OwnShip::kind) - std::begin(kOwn));
+            if (Ship* it = world_find(*to, fight_.player)) it->kind = hall.ship, it->arms = owns(journey_.purse, which) ? journey_.purse.parked[which].arms : arms_built(hall.ship);
+        }
+    const FightView shows = {.before = other ? hall_before_ : before_, .now = other ? hall_now_ : fight_.world, .station = fight_.grid.station ? &*fight_.grid.station : nullptr, .part = part, .origin = origin_, .player = fight_.player, .first_person = first_person_, .dt = passed, .shot_lasts = fight_.tuning.gun.left, .scatter_lasts = fight_.tuning.scatter.left, .rail_lasts = fight_.tuning.rail.left, .lance_charge = fight_.tuning.lance.charge, .eye = seen_.place, .right = vec3(seen_.facing * dvec3(1, 0, 0)), .hulls = fight_.tuning.hulls,
                              .fast = rides ? static_cast<float>(glm::smoothstep(0.6, 4.0, std::min(journey_.ride.since, kLaneTakes - journey_.ride.since))) : fast ? static_cast<float>(std::min(1.0, journey_.drive.on_for / 2)) * (journey_.drive.cruise ? 0.45f : 1.0f) : 0.0f, .loads = journey_.drive.state == Drive::State::Loads ? static_cast<float>(journey_.drive.loaded / kDriveLoads) : 0.0f, .ambush = &journey_.ambush, .signs = &journey_.signs, .places = &journey_.system.places, .system = arena_ ? nullptr : &journey_.system, .ride = &journey_.ride, .nest = &journey_.nest, .den = journey_.here ? journey_.system.places[*journey_.here].den.get() : nullptr, .traffic = &journey_.traffic, .docking = &journey_.docking, .node = journey_.node ? &*journey_.node : nullptr, .node_dark = fight_enemies(fight_) > 0, .cockpit = me && first_person_ && !capital(me->kind) ? &cockpit_ : nullptr, .workshop = &journey_.workshop, .night = &journey_.night, .great = fight_.tuning.great, .petrel_lies = !journey_.purse.flies};
     radio(events, passed);
     ambush_says(shows);
@@ -1487,7 +1505,7 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
         if (in_workshop(shop) && room_of(shop.bay) == ShopRoom::Fit) {
             const dvec3 stands = last_place_ - dvec3(0, kBelow + workshop_place(shop, {0, 1, 0}).y, 0);
             f.shop.view_proj = camera_projection(f.fov_y, hud_size_.x / hud_size_.y) * f.view;
-            for (const ShopSlot& slot : kShopSlots) {
+            for (const ShopSlot& slot : std::span(shop_slots(journey_.workshop.ship), kShopSlotsMany)) {
                 HudFacts::Shop::Mark mark{.bay = slot.bay, .many = slot.many, .name = kBayNames[slot.bay]};
                 for (int i = 0; i < slot.many; ++i) mark.place[i] = local(stands + last_facing_ * dvec3(slot.at[i]));
                 if (is_hatch(slot.bay)) mark.what = kArmsForSale[slot.bay][arm_in(journey_.purse.arms, static_cast<size_t>(slot.bay))].name;
@@ -1597,5 +1615,5 @@ std::string space_settings_help()
 {
     return "  bot            0 or 1: somebody else flies the player's ship\n  sharpness      0: as many lines are drawn as the card has time for, as in a window (key L); 1 all of the screen, 2 960, 3 720, 4 540\n  fuel           0 to 1: how full his tank is; said later than at the start (fuel=0.3@20)\n  power          1 to 4 press that key: more for the engines, the weapons, the shield, or evenly; 0 lets go\n  point          the weapons point that far to the right, in halves of the picture's height, without turning the ship\n  keys           0 or 1: all keys are listed, as with K\n  burst          1 presses the key for a burst ahead, 2 to the right, 3 to the left; 0 lets go (burst=1@100 burst=0@110)\n  look, look_up  degrees to the left and up that the head is turned\n  hurts          1: parts of his ship and of the target are hurt, to look at\n  close          1 to 4: his ship from close by: the belly, the belly from ahead, an engine from ahead, an engine from behind; 0: not\n  trigger        1: the laser is held, 2: the gun\n  weapons        0 or 1: they are out, or in, as with F\n  seed           which rocks and whose luck\n  first_person   0 or 1: from the nose\n  hud            0 or 1\n  again          1: another round begins, with other rocks\n  reactor, dish  0: that of the raiders' nest bursts, from then on\n  bursts         seconds from one explosion before the ship to the next; 0: none\n"
            "  petrel         1: he begins in a corvette of his own\n"
-           "  night          1 to 10: the first night, from that beat on\n  arena          1: three waves of enemies beside the station; 0: under way in the system\n  begin_at       beside which place of system.txt one begins, 0: the first\n  ambush         0 to 1: on how many trips raiders come; 1: on each, 0: never, and the nest sleeps\n  approach       1: somebody else flies to the next place, with the fast drive; 2: and does nothing when raiders pull at him; 3: to the first signal on the way; 4: through the lanes, round and round; 5, with begin_at=3: through the raiders' caves\n  signs          0: as they come; 1 only wrecks, 2 only calls for help, 3 only traps\n  visit          1 to 4: the arena, but before the bay, at the ring, in the bay, or before three raiders without pilots; 5 to 7: at the mine, before its pit, in it, at its pier; 8 to 11: at the shipyard, before its dock, in the ribs of the cruiser, behind it, over the bow; 12 to 21: at the raiders' nest, before its throat, in it, in the hall, at the shaft, before the back door; 17 at its bar, 18 before the trophies, 19 its reactor, 20 its dish, 21 a turret\n  loud           0 to 1; 0 from the start: no sound at all\n  and all of the scene 'model'\n";
+           "  night          1 to 10: the first night, from that beat on\n  harrier        1: he owns one, and flies it\n  credits        so many in his purse at the beginning\n  arena          1: three waves of enemies beside the station; 0: under way in the system\n  begin_at       beside which place of system.txt one begins, 0: the first\n  ambush         0 to 1: on how many trips raiders come; 1: on each, 0: never, and the nest sleeps\n  approach       1: somebody else flies to the next place, with the fast drive; 2: and does nothing when raiders pull at him; 3: to the first signal on the way; 4: through the lanes, round and round; 5, with begin_at=3: through the raiders' caves\n  signs          0: as they come; 1 only wrecks, 2 only calls for help, 3 only traps\n  visit          1 to 4: the arena, but before the bay, at the ring, in the bay, or before three raiders without pilots; 5 to 7: at the mine, before its pit, in it, at its pier; 8 to 11: at the shipyard, before its dock, in the ribs of the cruiser, behind it, over the bow; 12 to 21: at the raiders' nest, before its throat, in it, in the hall, at the shaft, before the back door; 17 at its bar, 18 before the trophies, 19 its reactor, 20 its dish, 21 a turret\n  loud           0 to 1; 0 from the start: no sound at all\n  and all of the scene 'model'\n";
 }

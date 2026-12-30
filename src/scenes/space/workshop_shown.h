@@ -6,7 +6,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
-constexpr float kShopStands = 3.4f;         // metres from the hall's floor to the middle of the ship that stands in it (tools/space/workshop.py)
+constexpr float shop_stands(ShipKind kind) { return kind == ShipKind::Harrier ? 5.1f : 3.4f; }         // metres from the hall's floor to the middle of the ship that stands in it (tools/space/workshop.py)
 
 // It looks from `from` to `to`, both in the ship's own frame, round its long axis: so it never comes through the ship on its way from one side to the other.
 struct WorkshopEye {
@@ -20,10 +20,11 @@ struct WorkshopLook {
     glm::vec3 from, to;
     float fov;
 };
-WorkshopLook workshop_look(int bay);        // what it wants; any other number: all of the ship
+WorkshopLook workshop_look(int bay, ShipKind kind = ShipKind::Sparrow);        // what it wants; any other number: all of the ship
 WorkshopLook workshop_wants(const Workshop& workshop);      // all of it as long as he chooses a part, and that part once he has gone into it
 // Where the parts of his ship are, in its own frame, so that a line can lead from a name to its place: "so the player knows which weapon/hardpoint slot is where" (Philipp, 2026-12-30). The second one: at the other side.
 struct ShopSlot { int bay; glm::vec3 at[2]; int many; };
-extern const ShopSlot kShopSlots[8];
+const ShopSlot* shop_slots(ShipKind kind);              // kShopSlotsMany of them
+constexpr int kShopSlotsMany = 8;
 void workshop_eye_step(WorkshopEye& eye, const Workshop& workshop, float dt);
 WorkshopLook workshop_eye(const WorkshopEye& eye);

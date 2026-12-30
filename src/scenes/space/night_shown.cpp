@@ -14,7 +14,8 @@ using glm::vec3;
 
 namespace {
 
-constexpr vec3 kItsLight = {0.72f, 0.87f, 1.0f}, kEmber = {1.0f, 0.24f, 0.05f};       // cold white; and a dull glow while it takes its power
+constexpr vec3 kItsLight = {0.72f, 0.87f, 1.0f}, kEmber = {1.0f, 0.10f, 0.02f};       // of its lamps and thrusters, cold white; and a dull glow while it takes its power
+constexpr vec3 kRed = {1.0f, 0.045f, 0.030f}, kHottest = {1.0f, 0.13f, 0.085f};      // its beam (Philipp, 2026-12-30: "can we make that huge ass laser red?"), and the thread in the middle of it
 constexpr float kItsStern = 335;        // metres behind its middle
 constexpr int kSpots = 9;               // on her left side, where it has cut her: they begin to burn one after the other
 constexpr vec3 kBurns[kSpots] = {{-37, 8, -60}, {-36, -6, 40}, {-35, 14, 130}, {-31, 2, -170}, {-38, -12, -10}, {-20, 34, 90}, {-34, 6, 215}, {-26, -4, -250}, {-37, 12, 70}};
@@ -116,9 +117,23 @@ void FightShown::night_show(Stage& stage, Sounds& sounds, const FightView& v, st
         const auto to = [&](const vec3& p) { return vec3(at[1] * glm::vec4(p, 1)); };
         const glm::quat stands = glm::quat_cast(at[1]);
         for (const float side : {-1.0f, 1.0f}) engine_burns(fx, to({side * 13, 0.5f, 329}), stands, 6.0f, 0.5f, 1.4f * kItsLight, eye, v.right, false, 1.0f);
+        // Its thrusters: at bow and stern, on all four sides. Each burns as hard as it helps with what is to be done now, so one sees it begin to turn, and brake before it is there.
+        for (const float z : {-205.0f, 285.0f})
+            for (const vec3& out : {vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 1, 0), vec3(0, -1, 0)}) {
+                const vec3 at_ = vec3(out.x * 44, out.y * 34 + 4, z), arm = glm::cross(at_, -out) / 285.0f;
+                const float work = glm::clamp(1.25f * glm::dot(arm, n->turns) + 0.8f * glm::dot(-out, n->pushes), 0.0f, 1.0f) - 0.04f;
+                if (work <= 0) continue;
+                for (const float beside : {-9.0f, 9.0f}) {
+                    const vec3 nozzle = to(at_ + vec3(0, 0, beside)), way_out = glm::normalize(vec3(at[1] * glm::vec4(out, 0)));
+                    const float flickers = 0.9f + 0.1f * std::sin(43 * clock + beside + z);
+                    effect_show(fx, {.look = Look::Flame, .place = nozzle, .other = nozzle + way_out * (30 + 130 * work * flickers), .light = (0.8f + 3.2f * work) * kItsLight, .size = 4.5f + 4 * work});
+                    effect_show(fx, {.look = Look::Flash, .place = nozzle, .light = 2.6f * work * kItsLight, .size = 7 + 9 * work});
+                }
+                wanted.push_back({.place = to(at_ + 22.0f * out), .radius = 4, .light = work * kItsLight * 26000.0f});
+            }
         const bool can = b.state != GreatBeam::State::Broken;
         const float t = static_cast<float>(b.since), loads = b.state == GreatBeam::State::Warns ? 0.45f * t / g.warns : b.state == GreatBeam::State::Glows ? 0.45f + 0.55f * t / g.glows : b.state == GreatBeam::State::Burns ? 1.0f : 0.0f;
-        const vec3 mouth = to({0, 0, -112}), way = vec3(b.way), hot = glm::mix(kEmber, kItsLight, glm::smoothstep(0.55f, 1.0f, loads));        // what it takes glows like coal, and turns white before it burns
+        const vec3 mouth = to({0, 0, -112}), way = vec3(b.way), hot = glm::mix(kEmber, kRed, glm::smoothstep(0.55f, 1.0f, loads));        // what it takes glows like coal, and turns red before it burns
         // Its shield: two generators feed it, and one sees how. With one of them it flickers, without both there is nothing before the mouth.
         int feeds = 0;
         for (const uint32_t id : n->shielders) {
@@ -151,25 +166,25 @@ void FightShown::night_show(Stage& stage, Sounds& sounds, const FightView& v, st
         wanted.push_back({.place = mouth, .radius = 6, .light = (can ? 0.03f + loads * loads : 0.0f) * hot * 60000.0f});
         if (can && loads > 0) {
             const float grows = 3 + 11 * loads * loads;
-            effect_show(fx, {.look = Look::Flash, .place = mouth, .light = 6.0f * loads * glm::mix(hot, vec3(1), 0.35f * loads), .size = grows});
+            effect_show(fx, {.look = Look::Flash, .place = mouth, .light = 6.0f * loads * glm::mix(hot, kHottest, 0.6f * loads), .size = grows});
             effect_show(fx, {.look = Look::Dot, .place = mouth, .light = 0.5f * loads * hot, .size = 5 * grows});
             if (loads > 0.5f) effect_show(fx, {.look = Look::Glare, .place = mouth, .light = 1.6f * loads * hot, .size = 0.20f + 0.35f * loads});
         }
         // Before it burns one sees where: a thread, thin enough to look through.
         if (b.state == GreatBeam::State::Glows) effect_show(fx, {.look = Look::Beam, .place = mouth, .other = mouth + way * g.reach, .light = (0.25f + 0.55f * loads) * hot, .size = 0.7f});
         if (b.state == GreatBeam::State::Burns && b.length > 0) {
-            const float on = std::min(1.0f, 8 * t) * std::min(1.0f, 5 * (g.burns - t)), beats = 0.88f + 0.12f * std::sin(71 * clock);
-            const vec3 end = mouth + way * static_cast<float>(b.length), white = glm::mix(kItsLight, vec3(1), 0.72f);
-            for (const auto& [wide, bright, light] : {std::tuple{0.42f, 26.0f, white}, {0.95f, 5.0f, kItsLight}, {2.6f, 0.55f, kItsLight}, {7.0f, 0.06f, kItsLight}})
+            const float on = std::min(1.0f, 8 * t) * glm::clamp(5 * std::max(g.burns - t, b.through > 0 ? static_cast<float>(kShootsOn - b.through) : 0.0f), 0.0f, 1.0f), beats = 0.88f + 0.12f * std::sin(71 * clock);
+            const vec3 end = mouth + way * static_cast<float>(b.length), white = kHottest;
+            for (const auto& [wide, bright, light] : {std::tuple{0.34f, 15.0f, white}, {0.95f, 7.0f, kRed}, {2.6f, 0.85f, kRed}, {7.0f, 0.10f, kRed}})
                 effect_show(fx, {.look = Look::Beam, .place = mouth, .other = end, .light = on * beats * bright * light, .size = wide * g.radius});
             // Lamps along it, close to the eye: it lights whatever it passes.
             const float close = glm::clamp(glm::dot(eye - mouth, way), 0.0f, static_cast<float>(b.length));
             for (const float off : {-420.0f, -140.0f, 140.0f, 420.0f})
-                if (const float along = close + off; along > 0 && along < static_cast<float>(b.length)) wanted.push_back({.place = mouth + way * along, .radius = 9, .light = on * kItsLight * 90000.0f});
-            if (b.length < static_cast<double>(g.reach) - 1) {
+                if (const float along = close + off; along > 0 && along < static_cast<float>(b.length)) wanted.push_back({.place = mouth + way * along, .radius = 9, .light = on * kRed * 150000.0f});
+            if (b.through <= 0 && b.length < static_cast<double>(g.reach) - 1) {
                 effect_show(fx, {.look = Look::Flash, .place = end, .light = on * 11.0f * white, .size = 46});
                 effect_show(fx, {.look = Look::Glare, .place = end, .light = on * 2.2f * white, .size = 0.5f});
-                wanted.push_back({.place = end - 26.0f * way, .radius = 10, .light = on * vec3(1, 0.62f, 0.72f) * 260000.0f});
+                wanted.push_back({.place = end - 26.0f * way, .radius = 10, .light = on * vec3(1, 0.16f, 0.09f) * 420000.0f});
                 sparks(stage, dvec3(end) + v.origin, dvec3(-40.0f * way), {30, 18, 12}, 14, 130, v);
                 effect_add(fx, {.look = Look::Fire, .place = end + 10.0f * any_way(), .speed = -45.0f * way + 30.0f * any_way(), .light = vec3(9, 6.5f, 6), .size = 12, .grows = 34, .life = 1.6f});
             }

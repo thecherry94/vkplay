@@ -77,23 +77,24 @@ Mounts mounts_of(ShipKind kind, uint8_t side, float armed, const vec3& aim, floa
         return m;
     }
     if (kind == ShipKind::Harrier) {                 // tools/space/harrier.py: on each engine two lids and a laser that swings up on its arms, below the nose two doors and a gun that comes down
-        for (const Lid& lid : kHarrierLids) add(lid.mesh, 2, glm::translate(turned(lid.hinge, lid.way * kHarrierOpens * between(0, 0.38f, armed), {0, 0, 1}), -lid.hinge));
-        for (const Lid& lid : kHarrierDoors) add(lid.mesh, 2, glm::translate(turned(lid.hinge, lid.way * kHarrierDrops * between(0, 0.38f, armed), {0, 0, 1}), -lid.hinge));
-        const auto way_of = [&](const GunFit& fit) { return glm::normalize(glm::mix(vec3(0, 0, -1), fit.fixed ? vec3(0, 0, -1) : aim, between(0.80f, 1.0f, armed))); };
+        const float shine = each ? (*each)[0] : armed, throw_ = each ? (*each)[1] : armed;          // of the lasers, and of the gun
+        for (const Lid& lid : kHarrierLids) add(lid.mesh, 2, glm::translate(turned(lid.hinge, lid.way * kHarrierOpens * between(0, 0.38f, shine), {0, 0, 1}), -lid.hinge));
+        for (const Lid& lid : kHarrierDoors) add(lid.mesh, 2, glm::translate(turned(lid.hinge, lid.way * kHarrierDrops * between(0, 0.38f, throw_), {0, 0, 1}), -lid.hinge));
+        const auto way_of = [&](const GunFit& fit, float out) { return glm::normalize(glm::mix(vec3(0, 0, -1), fit.fixed ? vec3(0, 0, -1) : aim, between(0.80f, 1.0f, out))); };
         const auto shining = std::min<size_t>(static_cast<size_t>(has.guns[0].gun), 2), thrown = std::clamp<size_t>(static_cast<size_t>(has.guns[1].gun), 3, 5) - 3;
-        const glm::mat4 swings = turned(kHarrierArms * vec3(0, 1, 1), kHarrierSwing * between(0.22f, 0.86f, armed), {1, 0, 0});
+        const glm::mat4 swings = turned(kHarrierArms * vec3(0, 1, 1), kHarrierSwing * between(0.22f, 0.86f, shine), {1, 0, 0});
         add("harrier_arms", 2, swings);
-        const vec3 looks = way_of(has.guns[0]);
+        const vec3 looks = way_of(has.guns[0], shine);
         for (const int s : {0, 1}) {
             const vec3 hangs = vec3(swings * glm::vec4((kHarrierLaser - kHarrierArms) * vec3(0, 1, 1), 1)) + vec3(s ? kHarrierLaser.x : -kHarrierLaser.x, 0, 0);
             add(kLasers[shining], shining ? 6 : 2, larger(glm::translate(none, hangs) * facing_to(looks), kLasersLarger));
             m.lasers[s] = hangs + kLasersLarger * kMouth * looks;
         }
-        const vec3 low = kHarrierGun - vec3(0, kGunComesDown * between(0.24f, 0.72f, armed), 0), to = way_of(has.guns[1]);
+        const vec3 low = kHarrierGun - vec3(0, kGunComesDown * between(0.24f, 0.72f, throw_), 0), to = way_of(has.guns[1], throw_);
         const vec3 points = glm::normalize(vec3(to.x, std::clamp(to.y, -kGunDown, kGunUp), to.z));
         add("harrier_gun_posts", 1, glm::translate(none, low));
         const glm::mat4 stands = larger(glm::translate(none, low) * facing_to(points), kGunLarger);
-        const float slid = kBarrelSlides * (between(0.62f, 0.94f, armed) + over - 0.13f * kick);
+        const float slid = kBarrelSlides * (between(0.62f, 0.94f, throw_) + 0.035f * std::sin(3.14159265f * between(0.86f, 1.0f, throw_)) - 0.13f * kick);
         add(kGuns[thrown], thrown ? 6 : 1, stands), add(kGunBarrels[thrown], thrown ? 6 : 1, stands * glm::translate(none, vec3(0, 0, -slid)));
         m.guns[0] = m.guns[1] = low + kGunLarger * (kGunMouth + slid) * points, m.shoots = points;
         m.barrels = 1;

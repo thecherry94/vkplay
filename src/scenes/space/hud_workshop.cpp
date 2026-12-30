@@ -204,6 +204,12 @@ void hud_workshop(const HudFacts& f, Pen& pen)
             float y = p.own_list ? p.after : kTop + 0.092f;
             if (!p.own_list) pen.text(at(kIn, y), 0.0265f, kCyan, seen.how, 0), y += 0.050f;
             for (const std::string& line : pen.wrapped(seen.text, 0.0270f, pen.unit(kInfoWide - 2 * kIn))) pen.text(at(kIn, y), 0.0270f, IM_COL32(207, 227, 240, 255), line, 0, UiFace::Medium), y += 0.0345f;
+            if (!seen.ability.empty()) {                    // what only this ship can do
+                y += 0.014f;
+                const float x = pen.key(at(kIn, y), "B", 0.0230f) + pen.unit(0.012f);
+                pen.text({x, at(0, y).y}, 0.0285f, kAmber, seen.ability, 0, UiFace::Bold), y += 0.040f;
+                for (const std::string& line : pen.wrapped(seen.does, 0.0255f, pen.unit(kInfoWide - 2 * kIn))) pen.text(at(kIn, y), 0.0255f, IM_COL32(207, 227, 240, 255), line, 0, UiFace::Medium), y += 0.0325f;
+            }
             y += 0.012f;
             const bool compares = std::ranges::any_of(seen.bars, [](const WorkshopBar& b) { return !b.says.empty(); });
             for (const WorkshopBar& bar : seen.bars) {
@@ -219,13 +225,16 @@ void hud_workshop(const HudFacts& f, Pen& pen)
             const size_t chosen = static_cast<size_t>(std::max(d.offer, 0));
             const float foot = (p.button.from.y + p.button.to.y) / 2;
             if (!seen.button.empty()) pen.button(p.button.from, p.button.to, seen.button, true, under.takes);
-            else if (d.inside && chosen < seen.offers.size() && room != ShopRoom::Training) {
+            else if (!seen.needs.empty()) {
+                float low = p.button.from.y / p.unit - 0.004f;
+                for (const std::string& line : pen.wrapped(seen.needs, 0.0255f, pen.unit(kInfoWide - 2 * kIn))) pen.text(at(kIn, low), 0.0255f, kWarn, line, 0, UiFace::Medium), low += 0.0325f;
+            } else if (d.inside && chosen < seen.offers.size() && room != ShopRoom::Training) {
                 const WorkshopRow& row = seen.offers[chosen];
-                pen.text({p.button.to.x, foot}, 0.0270f, row.his ? kGood : kWarn, row.his ? "in your ship" : row.dear ? "you cannot pay for it yet" : "needs the step before it", 1);
+                pen.text({p.button.to.x, foot}, 0.0270f, row.his ? kGood : kWarn, row.his ? room == ShopRoom::Ships ? "you fly this one" : "in your ship" : row.dear ? "you cannot pay for it yet" : "needs the step before it", 1);
             }
             if (!d.says.empty()) {}         // the answer stands where the keys are
             else if (room == ShopRoom::Training) hud_hints(pen, {{"W S", "choose"}, {"Enter", "fight"}});
-            else if (room == ShopRoom::Ships) hud_hints(pen, {{"W S", "choose"}, {"Enter", "take her"}});
+            else if (room == ShopRoom::Ships) hud_hints(pen, {{"W S", "choose"}, {"Enter", "buy or fly"}});
             else if (!d.inside) hud_hints(pen, {{"W S", "choose a part"}, {"Enter", d.bay == static_cast<int>(Bay::Triggers) ? "change them" : "see what there is"}});
             else if (seen.aims) hud_hints(pen, {{"W S", "choose"}, {"E", "how it aims"}, {"Enter", "buy"}});
             else hud_hints(pen, {{"W S", "choose"}, {"Enter", d.bay == static_cast<int>(Bay::Triggers) ? "other button" : "buy"}});

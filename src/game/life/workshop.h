@@ -26,6 +26,7 @@ struct Workshop {
     bool inside = false;                // his hand is in the list of what there is for that place, not in that of the places
     int offer = 0;                      // the row there
     Arms shown;                         // what lies in the hatches now, for the eyes
+    ShipKind ship = ShipKind::Sparrow;  // which one stands in the hall: his own, or the one that he looks at in the list of ships
     std::array<float, 3> out = {};      // how far each hatch has let out what is in it, as Ship::armed
     bool boards = false;                // he goes over to his corvette as soon as it is dark
     int practice = -1;                  // he goes out for a fight against these as soon as it is dark (practice.h)

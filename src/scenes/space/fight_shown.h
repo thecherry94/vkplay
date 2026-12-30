@@ -156,7 +156,8 @@ private:
     std::map<uint32_t, Mounted> mounted_;
     void mounts_show(Stage& stage, const FightView& v, uint32_t ship, const glm::mat4& at, std::vector<FreeLamp>& wanted);
     void mounts_go(Stage& stage, uint32_t ship);
-    Handle hall_;                       // of the workshop
+    Handle hall_, arms_;                // of the workshop, and the robots around the ship
+    bool arms_wide_ = false;
     Handle lies_;                       // the corvette at the quay
     void workshop_shows(Stage& stage, const FightView& v, const glm::mat4& ship, std::vector<FreeLamp>& wanted);     // workshop_shown.cpp
     std::vector<Handle> rocks_;

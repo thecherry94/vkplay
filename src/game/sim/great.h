@@ -11,7 +11,9 @@ struct GreatBeam {
     glm::dvec3 from = {}, way = {0, 0, -1};     // the line, fixed when it begins to glow
     double length = 0;                  // metres that it gets now, until something large stops it
     int burnt = 0;                      // how often it has
+    double through = 0;                 // seconds since whoever has stopped it broke: from then on it shoots on into the depth, and lasts until one has seen that
 };
+constexpr double kShootsOn = 1.7;       // seconds that it lasts at least after somebody has broken in it
 // Aims at somebody; it must rest, and have a mouth.
 bool great_aims(GreatBeam& beam, const World& world, uint32_t whom);
 void great_step(GreatBeam& beam, World& world, const Tuning& tuning, std::vector<Event>& events);

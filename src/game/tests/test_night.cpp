@@ -112,6 +112,35 @@ void from_each_beat()
     }
 }
 
+// The black one has weight: it sets off slowly, is never thrown about, goes a little too far and comes back, and in the end it stands and looks where it is to.
+void it_has_weight()
+{
+    using glm::dvec3;
+    Journey j = journey_begin(3, g_system, g_tuning, false, 0);
+    night_begins(j, 5, Night::Beat::FallsOut);
+    std::vector<Event> events;
+    double past = 0, jerk = 0, turned = 0, fastest = 0;
+    dvec3 before = {}, pushed = {};
+    double left = 0;
+    for (int i = 0; i < 120 * 60; ++i) {
+        j.night.beat = Night::Beat::FallsOut, j.night.since = std::max(j.night.since, 1.0 * i * kStep);       // as if nothing else happened
+        j.night.since = std::min(j.night.since, 19.0);
+        events.clear(), (void)journey_step(j, {}, false, events);
+        const Ship *it = world_find(j.fight.world, j.night.stranger), *she = world_find(j.fight.world, j.night.meridian);
+        if (!it || !she) break;
+        const dvec3 at = it->place - she->place, speed = it->speed - she->speed;
+        if (i < 120 * 8) { before = speed, left = glm::distance(at, dvec3(-560, 215, -2050)); continue; }
+        const dvec3 now = (speed - before) / kStep;
+        if (i > 120 * 8 + 1) jerk = std::max(jerk, glm::distance(now, pushed) / kStep);
+        pushed = now, before = speed;
+        fastest = std::max(fastest, glm::length(speed)), turned = std::max(turned, static_cast<double>(glm::length(it->spin)));
+        past = std::max(past, -(at.z + 2050)), left = glm::distance(at, dvec3(-560, 215, -2050));
+        if (i == 120 * 60 - 1) CHECK(left < 3 && glm::dot(nose_of(*it), glm::normalize(she->place - it->place)) > 0.9999, "in the end it stands there: %.1f m off", left);
+    }
+    std::printf("the black one: at most %.0f m/s and %.1f degrees a second, %.0f m too far, its push changes by at most %.0f m/s^2 in a second\n", fastest, glm::degrees(turned), past, jerk);
+    CHECK(past > 8 && past < 120 && fastest > 40 && fastest < 130 && glm::degrees(turned) < 14, "heavy, and not on rails");
+}
+
 // What is said: something in every beat, short, never twice, and never two at once.
 void words()
 {
@@ -173,7 +202,7 @@ int main(int argc, char** argv)
     if (const std::string problem = hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", g_tuning.hulls); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     const std::string_view part = argc > 1 ? argv[1] : "";
-    if (part.empty() || part == "beats") from_each_beat(), words(), afterwards();
+    if (part.empty() || part == "beats") it_has_weight(), from_each_beat(), words(), afterwards();
     if (part.empty() || part == "nobody") many(false, 0, 6);
     if (part.empty() || part == "pilot") many(true, 0.7f, 16);
     return all_checked("night");

@@ -98,6 +98,7 @@ void workshop_step(Journey& j, WorkshopHand& hand)
     const WorkshopHand wants = std::exchange(hand, {});
     if (!workshop_here(j)) return void(w = {});
     w.since += kStep, w.said = std::max(0.0, w.said - kStep);
+    w.ship = kOwn[w.bay == kShips && w.inside && w.offer < kThePetrel ? static_cast<size_t>(w.offer) : j.purse.fighter].kind;
     const auto goes = [&](Workshop::State to) { w.state = to, w.since = 0; };
     const auto says = [&](std::string words, bool good) { w.says = std::move(words), w.good = good, w.said = 4; };
 

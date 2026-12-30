@@ -196,8 +196,6 @@ tube("chrome", V(4.2, H - 1.7, z + 0.6), V(4.2, H - 4.4, z + 0.6), 0.05, n=8), b
 text_on("5 T", V(-5, H - 0.85, z + 1.56), X, Y, Z, 0.07, "stripe dark", flat=True)
 
 # ---- Those who do the work --------------------------------------------------------------------------------------------
-arm(V(-9.0, 0, -4.2), V(-8.1, 5.0, -4.6), V(-6.0, 6.4, -2.6), V(-5.3, 5.8, -2.0)), arm(V(9.0, 0, -4.2), V(8.3, 4.7, -5.2), V(6.4, 6.1, -3.6), V(5.7, 5.5, -3.0))
-arm(V(-8.8, 0, 7.2), V(-8.6, 4.4, 5.8), V(-6.6, 4.9, 6.6), V(-5.9, 4.4, 6.9)), arm(V(8.8, 0, 7.2), V(9.4, 4.6, 6.4), V(7.2, 5.4, 6.0), V(6.5, 4.9, 6.1))
 for x, z, a in ((-6.5, -13.5, 0.3), (7.6, 14.0, 2.0), (-10.4, 13.2, 1.2)):                                     # carts
     r, o = V(math.cos(a), 0, math.sin(a)), V(-math.sin(a), 0, math.cos(a))
     p = V(x, 0, z)
@@ -213,4 +211,13 @@ for s in (-1, 1):                               # hoses from the walls to the sh
     for p, q in zip(way, way[1:]):
         tube("rubber", np.maximum(p, [-99, 0.08, -99]), np.maximum(q, [-99, 0.08, -99]), 0.075, n=8, caps=False)
 
-write(sys.argv[1], "workshop", {"workshop": taken()}, [f"station/textures/{n}" for n in ("plate_color.jpg", "plate_normal.png", "plate_orm.jpg", "hull_color.jpg", "hull_normal.png", "hull_orm.jpg", "hull_light.png")], "workshop ", small=True)
+hall = taken()
+# The robots are things of their own, since they stand elsewhere for a ship that is broader: round a fighter, and round a Harrier, whose wings are where the first ones reach over.
+arm(V(-9.0, 0, -4.2), V(-8.1, 5.0, -4.6), V(-6.0, 6.4, -2.6), V(-5.3, 5.8, -2.0)), arm(V(9.0, 0, -4.2), V(8.3, 4.7, -5.2), V(6.4, 6.1, -3.6), V(5.7, 5.5, -3.0))
+arm(V(-8.8, 0, 7.2), V(-8.6, 4.4, 5.8), V(-6.6, 4.9, 6.6), V(-5.9, 4.4, 6.9)), arm(V(8.8, 0, 7.2), V(9.4, 4.6, 6.4), V(7.2, 5.4, 6.0), V(6.5, 4.9, 6.1))
+arms = taken()
+arm(V(-9.8, 0, -8.6), V(-8.8, 6.1, -7.6), V(-6.8, 7.4, -5.4), V(-6.0, 6.7, -4.8)), arm(V(9.8, 0, -8.6), V(9.0, 5.8, -8.2), V(7.0, 6.9, -6.0), V(6.2, 6.2, -5.3))
+arm(V(-6.6, 0, 16.6), V(-7.6, 5.0, 16.2), V(-6.8, 6.3, 14.6), V(-6.1, 5.8, 14.1))
+arms_wide = taken()
+
+write(sys.argv[1], "workshop", {"workshop": hall, "workshop_arms": arms, "workshop_arms_wide": arms_wide}, [f"station/textures/{n}" for n in ("plate_color.jpg", "plate_normal.png", "plate_orm.jpg", "hull_color.jpg", "hull_normal.png", "hull_orm.jpg", "hull_light.png")], "workshop ", small=True)
