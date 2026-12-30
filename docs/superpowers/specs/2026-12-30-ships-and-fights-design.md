@@ -1,6 +1,6 @@
 # Ships, guns, raiders, and a first night
 
-Waits for Philipp's approval. It follows from two rounds of research (`docs/superpowers/research/ships`) and from his answers to the questionnaire of 2026-12-30.
+Approved by Philipp on 2026-12-30 ("Approve, start part 1"). It follows from two rounds of research (`docs/superpowers/research/ships`) and from his answers to the questionnaire of 2026-12-30.
 
 ## What it is for
 
@@ -49,7 +49,9 @@ Left out by him, so my pick holds: first new raiders are Lancer, Gnats and Bulwa
 | damage of a shot | 125 | 100 |
 | energy and heat of a shot | 80 | 100 |
 | help in aiming | within one degree | as today |
+| a flare close to the target | does nothing to them | throws them off for some seconds |
 
+Flares, Philipp on the same day: "Gimballed weapons automated aiming can also be disrupted using flares. Just like in ED". It holds for both sides: his flares spoil the raiders' gimballed guns, theirs spoil his.
 The ratio is Elite's. In simulated fights a quarter more damage took today's ship from 57 to 77 % won; but a computer's hand aims better than ours, so his hands decide.
 
 **Groups.** As in Elite: in the workshop each gun is given to the left or the right mouse button, in up to three sets, and a key changes the set in flight. So up to six combinations, and whoever has two guns never needs the key (U; the ability is B). Missiles keep their own button. The marks for aiming belong to the group.
