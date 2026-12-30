@@ -105,6 +105,8 @@ Rules for it, from FreeSpace 2: great weapons are never meant for him; warning, 
 
 **Money**: the first new ship costs what about five evenings bring. The game first has to write down what an evening brings; then prices are set, the Petrel's too. Upgrades and jobs fill the way there. A lost ship comes back for a twentieth of its price. All ships are kept and lie ready at Kestrel.
 
+**The workshop has to become clearer first** (Philipp, 2026-12-30: "I think the UI is still too confusing and not clear enough. Especially the workshop should be more clear UI wise. Just as a FYI for later to fix."). Before energy, weight, heat and more ships come into it: two sketches of another order, he chooses, then it is built.
+
 ## Part 4: more of all
 
 Kite, Merlin, Raven, Buzzard, Pelican; Needle, Slinger, Sower, Warden; the first rival; parts from wrecks; jobs that suit a kind of ship; battles as part of the story; 2 kilometres.
