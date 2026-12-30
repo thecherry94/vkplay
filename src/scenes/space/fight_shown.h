@@ -146,6 +146,7 @@ private:
     void docking_shows(Stage& stage, const FightView& v);
     void harbour_shows(Stage& stage, const FightView& v, const Station& harbour, std::vector<FreeLamp>& wanted);
     std::vector<Handle> posts_, highway_;       // the smaller stations around a large one, and the rings of its highway
+    Handle town_;                               // what turns in the harbour
     std::map<uint32_t, LaneThing> craft_;          // whoever is under way there, by the numbers of life/life.h
     void posts_come(Stage& stage, const RockGrid& things, const glm::dvec3& origin);     // traffic_shown.cpp
     void posts_go(Stage& stage);

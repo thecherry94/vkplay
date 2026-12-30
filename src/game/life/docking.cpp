@@ -10,9 +10,9 @@ using glm::dvec3;
 
 namespace {
 
-// In the hall of the harbour (tools/space/outposts.py): over the pad for guests, on the way there, before the mouth, and far out.
-constexpr dvec3 kHall[] = {{0, 4, 1150}, {0, -4, 430}, {0, -20, 210}, {0, -36, 92}};
-constexpr dvec3 kPad = {0, -42.5, 92};
+// In the hall of the harbour (tools/space/harbour.py): over the pad for guests, on the way there, before the mouth, and far out.
+constexpr dvec3 kHall[] = {{0, 4, 1290}, {0, -4, 570}, {0, -14, 430}, {0, -112, 250}};
+constexpr dvec3 kPad = {0, -125.5, 250};
 constexpr TradeNumbers kFliesIn = {"", 15, 130, 15, 0, 0};
 constexpr double kSettles = 3.2, kTurnsRound = 9;       // seconds
 
@@ -69,8 +69,10 @@ void docking_ends(Journey& j)
     if (j.docking.state == Docking::State::Docked)
         if (Ship* me = world_find(j.fight.world, j.fight.player)) {
             // A push off the pad; from there on it is his.
-            me->place = j.system.places[j.traffic.place].place + j.docking.way[j.docking.way.size() - 2], me->facing = looking(j.docking.out);
-            me->speed = j.docking.out * 25.0, me->throttle = 0.15f, me->rest = {}, me->spin = {};
+            const std::vector<dvec3>& way = j.docking.way;
+            const dvec3 leads = j.docking.dock < 0 ? glm::normalize(way[way.size() - 3] - way[way.size() - 2]) : j.docking.out;       // from the bottom of the hall up to its mouth
+            me->place = j.system.places[j.traffic.place].place + way[way.size() - 2], me->facing = looking(leads);
+            me->speed = leads * 25.0, me->throttle = 0.15f, me->rest = {}, me->spin = {};
         }
     j.docking = {};
 }

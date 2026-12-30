@@ -189,13 +189,18 @@ std::string system_load(const std::filesystem::path& file, System& out)
             text.remove_prefix(std::min(end + 1, text.size()));
             line = line.substr(0, line.find('#'));
             if (word(line).empty()) continue;
-            double v[8] = {};
+            double v[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0};
             bool good = true;
             for (int k = 0; k < 7; ++k) good = good && number(word(line), -5000, 5000, v[k]);
             if (const std::string_view more = word(line); !more.empty()) good = good && number(more, 0, 5000, v[7]);
+            if (const std::string_view more = word(line); !more.empty()) {                  // it stands on a wall
+                good = good && number(more, 0, 1000, v[8]);
+                for (int k = 9; k < 12; ++k) good = good && number(word(line), -1, 1, v[k]);
+                good = good && std::abs(glm::length(glm::dvec3(v[9], v[10], v[11])) - 1) < 0.01;
+            }
             const glm::dvec3 out(v[3], v[4], v[5]);
-            if (!good || !(glm::length(out) > 0.1) || !(v[6] > 0) || post.docks.size() >= kMost) return std::format("{}.docks, line {}: a dock is x y z, a way out, and how long a ship may be", post.file, n);
-            post.docks.push_back({glm::dvec3(v[0], v[1], v[2]), glm::normalize(out), static_cast<float>(v[6]), static_cast<float>(v[7])});
+            if (!good || !(glm::length(out) > 0.1) || !(v[6] > 0) || post.docks.size() >= kMost) return std::format("{}.docks, line {}: a dock is x y z, a way out, how long a ship may be, how far it goes straight on, how far it rises before, and which way that is", post.file, n);
+            post.docks.push_back({glm::dvec3(v[0], v[1], v[2]), glm::normalize(out), static_cast<float>(v[6]), static_cast<float>(v[8]), glm::normalize(glm::dvec3(v[9], v[10], v[11])), static_cast<float>(v[7])});
         }
         if (post.docks.empty()) return std::format("{}.docks names none", post.file);
     }

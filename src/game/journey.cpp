@@ -63,7 +63,7 @@ RockGrid place_things(const System& system, size_t place, uint64_t seed)
                 if (h.kind == "harbour" && h.near == place) {
                     const glm::dvec3 off = r.place - h.place;
                     const double along = glm::dot(off, h.looks);
-                    if (glm::length(off) < 1150 + size || (along > 0 && along < 3600 && glm::length(off - along * h.looks) < 330 + size)) return true;
+                    if (glm::length(off) < 1250 + size || (along > 0 && along < 3600 && glm::length(off - along * h.looks) < 330 + size)) return true;
                 }
             for (const Beat& b : beats) if (tube_near(b.way, at).away < 230 + size) return true;
             for (size_t a = 0; a < posts.size(); ++a) {

@@ -38,6 +38,8 @@ struct Place {
 struct Dock {
     glm::dvec3 at = {}, out = {0, 0, 1};       // where a craft stands, and which way is out, of length 1
     float room = 200;                          // metres: the longest craft that fits
+    float lift = 0;                            // metres that one rises from the pad first, before one goes out; 0: straight on
+    glm::dvec3 up = {0, 1, 0};                 // and which way that is, of length 1: whoever stands there has his back that way
     float clear = 0;                           // metres straight on before anybody may turn, as in a hall; 0: as usual
 };
 // A smaller station near a place. It comes and goes together with that; who works there is life/life.h.

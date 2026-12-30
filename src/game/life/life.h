@@ -59,6 +59,7 @@ struct Course {
     std::vector<double> far;                   // metres from its beginning to each of them
     bool from_gate = false, to_gate = false;   // of a lane: there it neither starts from rest nor stops
     double fast_from = 0, fast_to = 0;         // metres: between them it goes along the highway; both 0: it does not
+    double rises = 0, sinks = 0;        // metres at its beginning and end that lead up from a pad and down to one (Dock::lift)
     double length() const { return far.empty() ? 0 : far.back(); }
 };
 

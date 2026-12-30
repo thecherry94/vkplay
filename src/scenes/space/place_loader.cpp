@@ -15,7 +15,10 @@ PlaceBody place_body(const Place& place)
 PlaceBody place_around(const System& system, size_t place)
 {
     PlaceBody out;
-    for (const SmallStation& p : system.posts) if (p.near == place) out.file = "models/space/outposts.gltf", out.objects.push_back(p.file);
+    for (const SmallStation& p : system.posts) if (p.near == place) {
+        out.file = "models/space/outposts.gltf", out.objects.push_back(p.file);
+        if (p.kind == "harbour") out.objects.push_back(p.file + "_town");       // what turns in it
+    }
     return out;
 }
 

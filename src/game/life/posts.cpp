@@ -93,11 +93,11 @@ std::vector<Post> posts_around(const System& system, size_t place, std::vector<D
     const Place& middle = system.places[place];
     // The large station turns, and nobody could moor at its rim. So ships wait before its bay, side by side, and boats go in and out.
     const Station s = station_at(middle.place, middle.shape ? middle.looks : kStationLooks);
-    Post port = {.kind = Post::Kind::Port, .name = middle.name, .owner = Owner::Port, .at = {}, .keeps_away = 1040, .docks = {}};
+    Post port = {.kind = Post::Kind::Port, .name = middle.name, .owner = Owner::Port, .at = {}, .keeps_away = 1190, .docks = {}};
     const auto harbour = std::ranges::find_if(system.posts, [&](const SmallStation& p) { return p.near == place && p.kind == "harbour"; });
     if (harbour != system.posts.end()) {
         const Station h = station_at(harbour->place, harbour->looks);
-        for (const Dock& d : harbour->docks) port.docks.push_back({harbour->place - middle.place + h.stands * d.at, h.stands * d.out, d.room, d.clear});
+        for (const Dock& d : harbour->docks) port.docks.push_back({harbour->place - middle.place + h.stands * d.at, h.stands * d.out, d.room, d.lift, h.stands * d.up, d.clear});
     } else for (int i = 0; i < 46; ++i) {
         const double a = 2.399963 * i, r = 330 + 27 * i, z = 560 + 150 * (i % 4);
         const dvec3 out = glm::normalize(dvec3(0.55 * std::cos(a), 0.55 * std::sin(a), 1));

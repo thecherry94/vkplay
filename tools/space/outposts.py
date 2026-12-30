@@ -14,6 +14,7 @@ import numpy as np
 
 from girders import *           # noqa: F401,F403
 from girders import FONT
+import harbour as drums
 
 X, Y, Z = np.eye(3)
 V = lambda *p: np.array(p, float)
@@ -307,99 +308,7 @@ def farm_drum(a, b, r, turns=3):
 
 
 def harbour():
-    """A hall in which there is air, 190 metres wide and 420 deep, open towards +Z but for a curtain of force. Behind it a town for those who work there, farms and cells. It stands still, before the hub that turns."""
-    W, H, D = 95, 50, 420
-    # Walls: plates on the outside, decks and windows on the inside.
-    for s in (-1, 1):
-        box("dark", V(s * (W + 6), 0, D / 2 - 5), X, Y, Z, (6, H + 12, D / 2 + 5), 1.0), box("dark", V(0, s * (H + 6), D / 2 - 5), X, Y, Z, (W, 6, D / 2 + 5), 1.0)
-        for k in range(10):
-            z = 21 + 42 * k
-            for y in (-40, -14, 12, 38):
-                box("hull lit" if rng.random() < 0.6 else "hull", V(s * (W + 13), y, z), Z, Y, s * X, (20, 12, 2.2), 0.6)
-            small_things(V(s * (W + 15), rng.uniform(-30, 30), z), s * X, Z, Y, 16, 14, 5, (1, 5))
-            for x in (-72, -24, 24, 72):
-                box("hull" if (k + x) % 3 else "hull lit", V(x, s * (H + 13), z), X, Z, s * Y, (23, 20, 2.0), 0.6)
-            if k % 2:
-                small_things(V(rng.uniform(-60, 60), s * (H + 15), z), s * Y, X, Z, 30, 16, 7, (1, 7))
-            # Inside: ribs, galleries with windows, strips of light below the roof.
-            box("steel", V(s * (W - 1.5), 0, z + 21), X, Y, Z, (1.5, H, 1.6), 0.3)
-            for y in (-22, 12, 42):
-                box("hull lit", V(s * (W - 0.8), y, z), Z, Y, s * -X, (18, 6.5, 0.7), 0.2), box("steel", V(s * (W - 3.5), y - 7.2, z), X, Y, Z, (3.0, 0.4, 20))
-                beam(V(s * (W - 6.4), y - 5.8, z - 20), V(s * (W - 6.4), y - 5.8, z + 20), 0.14, "paint")
-            box("light white", V(s * 46, H - 1.4, z), X, Y, Z, (1.4, 0.4, 16)), box("steel", V(0, H - 2, z + 21), X, Y, Z, (W, 1.8, 1.4), 0.3)
-        box("light white", V(s * 88, -H + 0.6, D / 2), X, Y, Z, (0.5, 0.25, D / 2 - 6))
-    # The mouth: a frame that carries the curtain, and stripes on it.
-    for s in (-1, 1):
-        box("steel", V(s * (W + 7), 0, D + 3), X, Y, Z, (9, H + 16, 6), 2.0), box("steel", V(0, s * (H + 7), D + 3), X, Y, Z, (W + 4, 9, 6), 2.0)
-        box("light blue", V(s * (W - 1.2), 0, D + 3), X, Y, Z, (0.5, H - 2, 1.2)), box("light blue", V(0, s * (H - 1.2), D + 3), X, Y, Z, (W - 2, 0.5, 1.2))
-        for k in range(9):
-            box("paint" if k % 2 else "dark", V((k - 4) * 21, s * (H + 9), D + 9.2), X, Y, Z, (10.4, 3.6, 0.3))
-        for y in (-1, 1):
-            box("light red", V(s * (W + 13), y * (H + 13), D + 9), X, Y, Z, (1.6, 1.6, 0.8), 0.2)
-    sign("KESTREL", V(0, H + 26, D - 6), Z, 3.4), box("steel", V(0, H + 14, D - 8), X, Y, Z, (40, 3, 2), 0.4)
-    # Its floor: the pad for guests with a circle of light, ways painted on it, goods, a train of carts.
-    box("dark", V(0, -H + 1, 92), X, Y, Z, (19, 1.2, 22), 0.4)
-    for k in range(28):
-        a, b = 2 * math.pi * k / 28, 2 * math.pi * (k + 0.62) / 28
-        beam(V(15 * math.cos(a), -H + 2.4, 92 + 15 * math.sin(a)), V(15 * math.cos(b), -H + 2.4, 92 + 15 * math.sin(b)), 0.22, "light blue")
-    for z in np.arange(130, D - 8, 22):
-        for s in (-1, 1):
-            box("light blue", V(s * 13, -H + 0.5, z), X, Y, Z, (0.35, 0.2, 3.4))
-        box("paint", V(0, -H + 0.3, z), X, Y, Z, (0.7, 0.12, 5))
-    for s in (-1, 1):
-        for z in (58, 128, 206, 300):
-            containers(V(s * rng.uniform(60, 74), -H + 0.6, z), X, Y, Z, (4, int(rng.integers(2, 5)), 3), 0.85)
-        for k in range(7):
-            box("cargo yellow" if k == 0 else rng.choice(["cargo red", "cargo blue", "cargo green"]), V(s * 27, -H + 2.2, 150 + 6.2 * k), X, Y, Z, (1.5, 1.3, 2.7), 0.2)
-        for z in (108, 252, 340):                               # cranes under the roof
-            box("cargo yellow", V(s * 48, H - 5, z), X, Y, Z, (40, 1.6, 2.2), 0.4), box("cargo yellow", V(s * rng.uniform(30, 66), H - 8, z), X, Y, Z, (4, 2.4, 3.2), 0.5)
-            beam(V(s * 52, H - 10, z), V(s * 52, H - 26, z), 0.22), box("machine", V(s * 52, H - 28, z), X, Y, Z, (2.4, 1.6, 2.4), 0.4)
-    # The wall at its end: a town. Windows over windows, terraces with trees, the port's lounge.
-    box("dark", V(0, 0, -6), X, Y, Z, (W, H, 6))
-    for k in range(9):
-        for y in range(5):
-            x, up = -80 + 20 * k, -36 + 18 * y
-            deep = rng.uniform(2, 11) if abs(x) > 20 or up > 0 else 1.5
-            box("hull lit", V(x, up, deep / 2), X, Y, Z, (9.2, 8.0, deep / 2 + 1), 0.4)
-            if deep > 6 and y < 4:
-                box("soil", V(x, up + 8.4, deep / 2), X, Y, Z, (8.4, 0.4, deep / 2))
-                for q in range(3):
-                    tree = V(x - 6 + 6 * q, up + 9, deep * 0.55)
-                    beam(tree, tree + 2.4 * Y, 0.2, "soil"), ball("leaf" if q % 2 else "leaf light", tree + 3.6 * Y, rng.uniform(1.4, 2.0), 6)
-    box("light warm", V(0, -26, 3.2), X, Y, Z, (17, 4.6, 0.3)), box("steel", V(0, -20.4, 5), X, Y, Z, (19, 0.6, 4), 0.2)
-    # Berths along both sides, on three decks. The deeper, the nearer to the middle: so everybody has a way out of his own.
-    for s in (-1, 1):
-        for level, y in enumerate((-28, 4, 34)):
-            for k, (z, x) in enumerate(((362, 78), (292, 62), (222, 46), (152, 30))):
-                x += 2 * (level == 1)
-                lattice(V(s * (W - 3), y, z), V(s * (x + 7.5), y, z), 2.2, max(1, int((W - x) / 7)), 0.3, up=Y), box("steel", V(s * (x + 7.2), y, z), X, Y, Z, (0.9, 2.0, 5), 0.3)
-                box("light blue", V(s * (x + 6.4), y, z), X, Y, Z, (0.2, 0.3, 4.4))
-                docks.append((V(s * x, y, z), Z, 64, 2 * (D - z) + 120))
-    # Behind it: the block with all that drives it, and the neck that holds it before the hub.
-    box("hull", V(0, 0, -62), X, Y, Z, (88, 52, 50), 6), box("dark", V(0, 0, -118), X, Y, Z, (62, 40, 14), 4)
-    for s in (-1, 1):
-        for y in (-34, -11, 12, 35):
-            box("hull lit", V(s * 89, y, -62), Z, Y, s * X, (44, 9, 2.4), 0.6)
-        small_things(V(0, s * 52, -62), s * Y, X, Z, 74, 40, 40, (2, 12)), small_things(V(s * 91, 0, -62), s * X, Y, Z, 40, 40, 20, (1, 6))
-    tube("steel", V(0, 0, -132), V(0, 0, -212), 38, 72, n=48), tube("paint", V(0, 0, -206), V(0, 0, -212), 74, n=48)
-    for k in range(12):
-        o = V(math.cos(k * math.pi / 6), math.sin(k * math.pi / 6), 0)
-        beam(o * 58 - 128 * Z, o * 78 - 208 * Z, 1.4)
-    # Farms at its four edges, and cells far out on both sides.
-    for x in (-1, 1):
-        for y in (-1, 1):
-            a = V(x * 78, y * 104, -96)
-            farm_drum(a, a + 236 * Z, 30)
-            for z in (-70, 20, 110):
-                beam(V(x * 70, y * 58, z), V(x * 76, y * 78, z), 2.0)
-        solar_wing(V(x * 112, 0, -62), x * X, unit(0.96 * Y + 0.28 * Z), 610, 62)
-        lattice(V(x * 88, 0, -62), V(x * 114, 0, -62), 8, 4, 0.8, up=Y)
-    # The long ones moor outside.
-    for s in (-1, 1):
-        for z in (50, 215, 380):                                # nobody leaves straight up: he would have no heading
-            for y in (-36, 36):
-                pier(V(s * (W + 13), y, z), s * X, 60, 175, clear=1250)             # past the end of the wings of cells
-    beacon(V(0, H + 60, D - 20)), beacon(V(0, -H - 30, D - 20))
+    drums.harbour(docks, pier, sign, beacon, farm_drum, solar_wing)
 
 
 def swift():
@@ -623,6 +532,11 @@ for build in (wren, dipper, plover, siskin, rook, heron, harbour, swift, linnet)
     name = build.__name__
     stations[name] = taken()
     print(f"{name}: {sum(sum(len(i) for i in m['i']) for m in stations[name].values()) // 3} triangles, {len(stations[name])} materials, {len(docks)} docks")
+    if name == "harbour":
+        for part in (drums.harbour_town, drums.harbour_solid):
+            part()
+            stations[part.__name__] = taken()
+            print(f"{part.__name__}: {sum(sum(len(i) for i in m['i']) for m in stations[part.__name__].values()) // 3} triangles")
     texts[name] = (f"# Where ships stand at {name.capitalize()}, for src/game/life. Written by tools/space/outposts.py: change it there.\n" + "".join("dock " + " ".join(f"{x:.4g}" for x in (*at, *unit(out), room, *clear)) + "\n" for at, out, room, *clear in docks)).encode()
 seed(3141)                                                    # whatever is added to the stations, the ships stay the same: their shapes have been measured
 craft = {}

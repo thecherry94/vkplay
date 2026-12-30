@@ -124,7 +124,9 @@ double averaged(const Course& c, double s, float length)
 double gentlest(const Course& c, float length)
 {
     double least = 1;
-    for (double s = 40; s < c.length() - 40; s += 40) {
+    // What bends at a pad does not count: there everybody is slow anyway.
+    const double before = c.rises > 0 ? c.rises + 110 : 40, after = c.sinks > 0 ? c.sinks + 110 : 40;
+    for (double s = before; s < c.length() - after; s += 40) {
         if (s > c.fast_from + 800 && s < c.fast_to - 800) s = c.fast_to - 800;       // the highway itself bends gently
         const double wide = averaged(c, s, length);
         const dvec3 way = place_on(c, s + wide) - place_on(c, s - wide);
@@ -498,7 +500,9 @@ Course course_once(const std::vector<Post>& posts, const Highway& highway, uint3
     const double straight = 220 + 2.2 * static_cast<double>(length);      // metres straight out of a dock, before anybody turns
     const Dock &a = posts[from].docks[dock_from], &b = posts[to].docks[dock_to];
     // Out of a hall it has to be twice as far as to its mouth, since a bend begins half its width before the corner.
-    const dvec3 out = a.at + a.out * std::max(straight, static_cast<double>(a.clear)), in = b.at + b.out * std::max(straight, static_cast<double>(b.clear));
+    // From a pad on a wall one rises first, into a lane of one's own.
+    const dvec3 over_a = a.at + a.up * static_cast<double>(a.lift), over_b = b.at + b.up * static_cast<double>(b.lift);
+    const dvec3 out = over_a + a.out * std::max(straight, static_cast<double>(a.clear)), in = over_b + b.out * std::max(straight, static_cast<double>(b.clear));
     // Everybody keeps to his right, and not on the same line: whoever comes back passes on the other side.
     const dvec3 way = in - out, side = glm::cross(way, dvec3(0, 1, 0)), right = glm::length(side) > 1 ? glm::normalize(side) : dvec3(1, 0, 0);
     const dvec3 aside = right * chance_in(chance, 45, 130) + dvec3(0, chance_in(chance, -70, 70), 0);
@@ -525,7 +529,7 @@ Course course_once(const std::vector<Post>& posts, const Highway& highway, uint3
         last = all.size();
         all.insert(all.end(), from_it.begin() + 1, from_it.end());
     } else goes_round(posts, all);
-    all.insert(all.begin(), a.at), all.push_back(b.at);                    // so `first` and `last` count from here now
+    all.insert(all.begin(), over_a), all.push_back(over_b);                    // so `first` and `last` count from here now
     // Nobody turns on the spot: whoever has to go back flies a loop. Of many places for one more corner, before the sharp one or behind it, that is taken which leaves the gentlest bends.
     const auto bend = [](const dvec3& a, const dvec3& b, const dvec3& c) { return -glm::dot(glm::normalize(b - a), glm::normalize(c - b)); };      // -1: straight on, 1: back
     const double loop = (520.0 + 5 * static_cast<double>(length)) * chance_in(chance, 1, 1.7);
@@ -555,7 +559,10 @@ Course course_once(const std::vector<Post>& posts, const Highway& highway, uint3
         all.insert(all.begin() + static_cast<ptrdiff_t>(before), corner);
         if (last > 0 && before <= first) ++first, ++last;
     }
+    if (a.lift > 0) all.insert(all.begin(), a.at), first += last > 0, last += last > 0;
+    if (b.lift > 0) all.push_back(b.at);
     Course c;
+    c.rises = a.lift, c.sinks = b.lift;
     for (size_t i = 0; i < all.size(); ++i) {
         const dvec3& p = all[i];
         if (c.over.empty() || glm::distance(c.over.back(), p) >= 0.5) c.far.push_back(c.over.empty() ? 0 : c.far.back() + glm::distance(c.over.back(), p)), c.over.push_back(p);
@@ -660,7 +667,7 @@ Flown craft_at(const Life& life, const Craft& c, double seconds)
         }
         // It has come in with its nose ahead and goes out with its nose ahead: in between it turns round, slowly.
         const double turned = glm::smoothstep(0.15, 0.75, std::clamp((seconds - c.docked) / (0.45 * n.stays), 0.0, 1.0));         // nobody leaves before half of the usual time
-        const glm::dquat in = looks(-d.out);
+        const glm::dquat in = d.lift > 0 ? glm::quatLookAt(-d.out, d.up) : looks(-d.out);
         return {d.at, {}, glm::normalize(in * glm::angleAxis(turned * 3.14159265358979, dvec3(0, 1, 0))), 0, true};
     }
     const double all = c.course.length();
@@ -668,9 +675,24 @@ Flown craft_at(const Life& life, const Craft& c, double seconds)
     Gone g = gone(n, c.course, hurried(c.hurry, since));
     g.speed *= c.hurry - (c.hurry - 1) * std::exp(-since / kHurries);
     const double wide = averaged(c.course, g.metres, n.length);       // a mean over some metres before and behind it
+    // Over a pad on a wall it keeps the nose where the way out is, and its back away from the wall; farther out it turns upright, little by little.
+    const auto beside_pad = [&](glm::dquat& facing, uint32_t post, uint32_t dock, double metres, double nose) {
+        const Dock& d = life.posts[post].docks[dock];
+        if (!(d.lift > 0) || metres > d.lift + 260) return;
+        const double leans = 1 - glm::smoothstep(0.0, 1.0, std::clamp((metres - d.lift - 20) / 240, 0.0, 1.0));
+        // Nose and back each for themselves: between two attitudes that are nearly opposite there is no shortest way that stays the same.
+        const dvec3 ahead = glm::normalize(glm::mix(facing * dvec3(0, 0, -1), d.out * nose, leans)), back = glm::normalize(glm::mix(facing * dvec3(0, 1, 0), d.up, leans));
+        facing = glm::quatLookAt(ahead, glm::normalize(back - ahead * glm::dot(ahead, back)));
+    };
+    const auto beside_pads = [&](glm::dquat& facing) {
+        if (c.course.rises > 0) beside_pad(facing, c.from, c.dock_from, g.metres, 1);
+        if (c.course.sinks > 0) beside_pad(facing, c.to, c.dock_to, all - g.metres, -1);
+    };
     if (wide < 0.5) {
         const dvec3 way = glm::normalize(place_on(c.course, std::min(all, g.metres + 1)) - place_on(c.course, std::max(0.0, g.metres - 1)));
-        return {place_on(c.course, g.metres), way * g.speed, looks(way), static_cast<float>(g.work), false};
+        glm::dquat facing = looks(way);
+        beside_pads(facing);
+        return {place_on(c.course, g.metres), way * g.speed, facing, static_cast<float>(g.work), false};
     }
     const auto chord = [&](double metres) { return (place_on(c.course, metres + wide) - place_on(c.course, metres - wide)) / (2 * wide); };
     const dvec3 way = chord(g.metres);
@@ -696,6 +718,7 @@ Flown craft_at(const Life& life, const Craft& c, double seconds)
         facing = glm::angleAxis(sum / (weights + 1), dvec3(0, 1, 0)) * facing;
     }
     // book-end: past-the-vertical
+    beside_pads(facing);
     const auto stands = [&](double when) {
         const Gone at = gone(n, c.course, hurried(c.hurry, when - c.leaves));
         const double half = averaged(c.course, at.metres, n.length);

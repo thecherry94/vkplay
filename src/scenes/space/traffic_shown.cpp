@@ -62,6 +62,7 @@ glm::mat4 along(const vec3& at, const vec3& ahead)      // looks along its own -
     const vec3 right = glm::normalize(glm::cross(ahead, std::abs(ahead.y) < 0.95f ? vec3(0, 1, 0) : vec3(1, 0, 0))), up = glm::cross(right, ahead);
     return glm::mat4(glm::vec4(right, 0), glm::vec4(up, 0), glm::vec4(-ahead, 0), glm::vec4(at, 1));
 }
+constexpr double kTownTurns = 0.17;             // radians a second: the town in the harbour, 138 metres from its axis
 constexpr size_t kRingEach = 8;                 // pieces of a tube
 
 }   // namespace
@@ -90,7 +91,7 @@ void FightShown::docking_shows(Stage& stage, const FightView& v)
     }
 }
 
-// The hall before Kestrel: its light, and the curtain of force before its mouth, which is 190 by 100 metres and 423 metres from the wall at its end (tools/space/outposts.py).
+// The hall before Kestrel: its light, and the curtain of force before its mouth, which is 190 by 100 metres and 563 metres from the wall at its end (tools/space/harbour.py).
 // book-begin: harbour-shown
 void FightShown::harbour_shows(Stage& stage, const FightView& v, const Station& h, std::vector<FreeLamp>& wanted)
 {
@@ -98,15 +99,21 @@ void FightShown::harbour_shows(Stage& stage, const FightView& v, const Station& 
     if (away > 12000) return;
     const glm::mat4 stands = station_matrix(h, v.origin, {1, 0});
     const auto at = [&](const vec3& p) { return vec3(stands * glm::vec4(p, 1)); };
-    for (const float z : {45.0f, 135.0f, 225.0f, 315.0f, 395.0f})
-        for (const float x : {-46.0f, 46.0f}) wanted.push_back({.place = at({x, 43, z}), .radius = 4, .light = kWhite * 5200.0f});
-    wanted.push_back({.place = at({0, -12, 30}), .radius = 4, .light = kWarm * 5000.0f});
+    // The bands of light along its wall, the town at its end, the pad for guests; and outside.
+    for (const float z : {205.0f, 290.0f, 375.0f, 460.0f, 535.0f})
+        for (const float turn : {20.0f, 160.0f, 200.0f, 340.0f}) wanted.push_back({.place = at({118 * std::cos(glm::radians(turn)), 118 * std::sin(glm::radians(turn)), z}), .radius = 4, .light = vec3(0.80f, 0.90f, 1.0f) * 1500.0f});
+    for (const float turn : {45.0f, 135.0f, 225.0f, 315.0f}) wanted.push_back({.place = at({84 * std::cos(glm::radians(turn)), 84 * std::sin(glm::radians(turn)), 101}), .radius = 5, .light = kWarm * 2300.0f});
+    wanted.push_back({.place = at({0, 0, 24}), .radius = 5, .light = kWarm * 2000.0f}), wanted.push_back({.place = at({0, -104, 285}), .radius = 2, .light = kWhite * 700.0f});
     for (const float x : {-1.0f, 1.0f}) {
-        for (const float y : {-1.0f, 1.0f}) wanted.push_back({.place = at({x * 78, y * 104, 24}), .radius = 5, .light = vec3(0.9f, 0.75f, 0.85f) * 5200.0f});
-        wanted.push_back({.place = at({x * 130, 70, 60}), .radius = 5, .light = kWhite * 8000.0f});
+        for (const float y : {-1.0f, 1.0f}) wanted.push_back({.place = at({x * 138, y * 138, 180}), .radius = 5, .light = vec3(0.9f, 0.75f, 0.85f) * 5200.0f});
+        wanted.push_back({.place = at({x * 215, 90, 300}), .radius = 5, .light = kWhite * 9000.0f}), wanted.push_back({.place = at({x * 60, 70, 600}), .radius = 4, .light = kWhite * 5000.0f});
+    }
+    if (town_) {
+        const double turned = std::fmod((static_cast<double>(v.now.step) + v.part) * kStep * kTownTurns, 6.283185307179586);
+        stage.move(kStationRun, town_, stands * glm::rotate(glm::mat4(1), static_cast<float>(turned), vec3(0, 0, 1)));
     }
 
-    constexpr float kMouth = 423, kWide = 95, kHigh = 50;
+    constexpr float kMouth = 563, kWide = 95, kHigh = 50;
     const float clock = static_cast<float>(std::fmod((static_cast<double>(v.now.step) + v.part) * kStep, 3600.0)) + 1;
     const vec3 normal = vec3(stands * glm::vec4(0, 0, 1, 0)), light = {0.35f, 1.3f, 3.6f};
     const auto net = [&](const vec3& middle, float half_x, float half_y, float radius, const vec3& glows) {
@@ -160,6 +167,8 @@ void FightShown::posts_come(Stage& stage, const RockGrid& things, const dvec3& o
 {
     for (const Station& s : things.others)
         if (const Handle mesh = body ? body(s.file) : Handle{}) posts_.push_back(stage.spawn(kPostsRun, mesh, station_matrix(s, origin, {1, 0}), true));
+    for (const Station& s : things.others)
+        if (const Handle mesh = body ? body(s.file + "_town") : Handle{}; mesh && !town_) town_ = stage.spawn(kStationRun, mesh, station_matrix(s, origin, {1, 0}), true);
     if (!things.lives || !things.station) return;
     for (const Tube& t : things.lives->highway.tubes)
         for (size_t i = 0; i < t.at.size(); i += kRingEach) {
@@ -172,7 +181,8 @@ void FightShown::posts_go(Stage& stage)
 {
     for (const Handle h : posts_) stage.remove(kPostsRun, h, true);
     for (const Handle h : highway_) stage.remove(kHighwayRun, h, true);
-    posts_.clear(), highway_.clear();
+    if (town_) stage.remove(kStationRun, town_, true);
+    posts_.clear(), highway_.clear(), town_ = {};
 }
 
 // book-begin: traffic-shown

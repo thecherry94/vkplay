@@ -292,11 +292,11 @@ void SpaceScene::begin()
         if (which < journey_.system.posts.size()) {
             const SmallStation& p = journey_.system.posts[which];
             const Station s = station_at(p.place, p.looks);
-            ship.place = p.place + s.stands * (visit_ == 35 ? dvec3(420, 190, 1050) : dvec3(330, 150, 480)), to = p.place + s.stands * dvec3(0, 0, visit_ == 35 ? 230 : 0);
+            ship.place = p.place + s.stands * (visit_ == 35 ? dvec3(520, 240, 1330) : dvec3(330, 150, 480)), to = p.place + s.stands * dvec3(0, 0, visit_ == 35 ? 330 : 0);
         } else if (visit_ > 35 && visit_ < 39 && journey_.system.posts.size() > 8) {
             const SmallStation& p = journey_.system.posts[8];
             const Station s = station_at(p.place, p.looks);
-            const dvec3 from = visit_ == 36 ? dvec3(40, 14, 392) : visit_ == 37 ? dvec3(-30, 6, 60) : dvec3(6, -6, 640), at = visit_ == 36 ? dvec3(-14, -16, 60) : visit_ == 37 ? dvec3(20, 0, 420) : dvec3(0, -8, 200);
+            const dvec3 from = visit_ == 36 ? dvec3(30, 18, 540) : visit_ == 37 ? dvec3(-40, 30, 175) : dvec3(6, -6, 790), at = visit_ == 36 ? dvec3(-10, -14, 100) : visit_ == 37 ? dvec3(20, -10, 560) : dvec3(0, -8, 200);
             ship.place = p.place + s.stands * from, to = p.place + s.stands * at;
         } else if (visit_ == 28 && life.highway.there()) {
             const Tube& t = life.highway.tubes[0];

@@ -162,8 +162,8 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = 3 * kBigPieces, .meshes = large}};
 }
 
-// Three berths. The nest is the largest place, with 366,000 triangles and twice 14,000 for its lights; the stations around Kestrel have 641,000 with 899,000 vertices, and 125 materials; how much a structure takes differs from card to card (31 bytes for a triangle on an RTX 3080, 100 on the processor), so there is room for the most.
-MeshRoom place_room() { return {.vertices = 2'790'000, .triangles = 2'010'000, .materials = 420, .textures = 48, .berths = kBerths}; }
+// Three berths. The nest is the largest place, with 366,000 triangles and twice 14,000 for its lights; the stations around Kestrel have 826,000 triangles; how much a structure takes differs from card to card (31 bytes for a triangle on an RTX 3080, 100 on the processor), so there is room for the most.
+MeshRoom place_room() { return {.vertices = 3'600'000, .triangles = 2'600'000, .materials = 450, .textures = 48, .berths = kBerths}; }
 
 glm::mat4 station_matrix(const Station& s, const dvec3& origin, const glm::dvec2& turned)
 {
