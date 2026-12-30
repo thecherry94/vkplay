@@ -109,7 +109,7 @@ void wanted()
     is({3, 1}, "in rubble nothing has to be fetched");
     j.system.places[3].gone = true;
     is({1}, "what is gone is not fetched");
-    expect(place_around(system, 0).objects.size() == system.posts.size() && !system.posts.empty() && place_around(system, 1).file.empty(), "small stations stand around the first one");
+    expect(place_around(system, 0).objects.size() == system.posts.size() + 1 && !system.posts.empty() && std::ranges::count(place_around(system, 0).objects, "harbour_town") == 1 && place_around(system, 1).file.empty(), "small stations stand around the first one, and one more body turns in the harbour");
     expect(place_body(system.places[3]).objects.size() == 3 && place_body(system.places[0]).objects == std::vector<std::string>{"station"}, "a nest has lights that go out");
 }
 
