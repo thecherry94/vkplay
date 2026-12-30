@@ -341,9 +341,13 @@ def thin(line, error):
 LINES = []      # every groove that was asked for: dirt gathers there, and paint knows it
 
 
+THIN = [1.0]                                 # times as wide and as deep as they say: black lines of 3 cm all over a ship look drawn (paint_sparrow.py)
+
+
 # book-begin: groove-tool
 def groove(line, width=0.03, depth=0.035, closed=False, substance="gap"):
     """The tool that cuts a groove along a line on a surface."""
+    width, depth = width * THIN[0], depth * THIN[0]
     LINES.append(([(tuple(p), tuple(n)) for p, n in line] + ([(tuple(line[0][0]), tuple(line[0][1]))] if closed else []), width))
     if closed and (line[0][0] - line[-1][0]).length < 1e-4:
         line = line[:-1]

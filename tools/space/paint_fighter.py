@@ -371,6 +371,12 @@ def finish(ship, out, size, log):
     split_lamps(ship)
     surface.charts(ship, size, log)
     baked = surface.bake(ship, size, 16, log)
+    if os.environ.get("VKPLAY_KEEP"):                                  # what other paint on the same hull needs: paint_sparrow.py takes seconds with it
+        import pickle
+        sheets = [surface.Texels(ship, sheet, size) for sheet in (0, 1)]
+        with open(os.environ["VKPLAY_KEEP"], "wb") as f:
+            pickle.dump({"size": size, "sheets": [{**t.__dict__, "names": list(t.names)} for t in sheets], "baked": baked, "lines": shapes.LINES}, f, protocol=4)
+        log("kept")
     paints = drawings()
     log("drawn")
     surface.finish(ship, out, size, log, lambda t, sheet: painted(t, baked[sheet], paints, log), between_paints(), lights_picture(), place_lights, [0.16, 0.42, 1.0])

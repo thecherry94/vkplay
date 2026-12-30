@@ -22,7 +22,7 @@ from tiled import File, Materials, primitives_of, write
 
 SMALLER = 0.25
 GLASS = "glass"
-WATCH = {**stuff((0.46, 0.48, 0.51), (0.66, 0.67, 0.68), (0.030, 0.085, 0.30), (0.075, 0.085, 0.10), (0.25, 0.6, 1.0, 6.0)), GLASS: ("canopy", (0.010, 0.013, 0.016), 0, 0.07, None, 1, None)}
+WATCH = {**stuff((0.60, 0.615, 0.635), (0.40, 0.42, 0.45), (0.014, 0.060, 0.27), (0.055, 0.060, 0.070), (0.25, 0.6, 1.0, 6.0)), GLASS: ("canopy", (0.010, 0.013, 0.016), 0, 0.07, None, 1, None)}
 
 
 def ten(w, top, bot, a, b):
@@ -38,8 +38,9 @@ def harrier():
     def body_():
         for i, (z0, z1) in enumerate(zip(cut, cut[1:])):
             for k in (1, 3):
-                f = Field(hull, k, z0, z1, cuts=((1.4, 0, 0, 1.4) if i % 2 else (0, 1.6, 1.6, 0)), stuff=ACCENT if (i, k) in ((0, 1), (0, 3), (3, 1)) else ARMOUR, wide=0.42)
-                f.lines(1.6, None, (z0 + z1) / 2 if i % 2 else None)
+                f = Field(hull, k, z0, z1, cuts=((1.4, 0, 0, 1.4) if i % 2 else (0, 1.6, 1.6, 0)), stuff=ACCENT if i == 0 or i >= 4 and k == 1 else ARMOUR, wide=0.42)
+                if (i, k) in ((2, 1), (4, 3)):                  # ribs in a few places only: on every plate they looked like corrugated iron
+                    f.lines(1.6, None, (z0 + z1) / 2 if i % 2 else None)
                 if i == 4 and k == 1:
                     f.vents(20, 0, 5, 2.4)
                 if i in (1, 5):
@@ -48,12 +49,15 @@ def harrier():
                     f.stripe(4.6, 7.2, 0.5, SHEET)
                 if i == 2 and k == 3:
                     f.hatch(-20, 0), f.hatch(-15.5, 0)
-            Field(hull, 2, z0, z1, cuts=(0.4,) * 4, stuff=SECOND, wide=0.32).lines(1.3)
+            f = Field(hull, 2, z0, z1, cuts=(0.4,) * 4, stuff=SECOND, wide=0.32)
+            if i == 3:
+                f.lines(1.3)
             if not (i in (1, 2)):                               # there the canopy stands
                 f = Field(hull, 0, z0, z1, cuts=(0, 1.0, 1.0, 0), wide=0.4, stuff=SECOND if i == 0 else ARMOUR)
-                f.lines(1.6, None, None if i % 2 else (z0 + z1) / 2)
+                if i == 4:
+                    f.lines(1.6, None, (z0 + z1) / 2)
             if i not in (1, 2, 3):
-                Field(hull, 4, z0, z1, cuts=(0, 1.0, 1.0, 0), wide=0.4).lines(1.6)
+                Field(hull, 4, z0, z1, cuts=(0, 1.0, 1.0, 0), wide=0.4)
         gap_things(s, hull, (0, 1, 2, 3, 4), cut)
 
         # An engine, close to the hull, longer than it.
@@ -71,8 +75,8 @@ def harrier():
             if k in (3, 4):
                 continue
             for i, (z0, z1) in enumerate(zip(cute, cute[1:])):
-                f = Field(e, k, z0, z1, cuts=((0.9, 0, 0.9, 0) if (i + k) % 2 else (0, 0.9, 0, 0.9)), stuff=ACCENT if i == 0 and k in (0, 1, 2) else SECOND if (i, k) in ((2, 1), (2, 7)) else ARMOUR, wide=0.36, gap=0.32)
-                f.vents((z0 + z1) / 2, 0, 5, 1.7) if (i == 3 and k in (1, 6)) else f.lines(1.5, None, None if (i + k) % 3 else (z0 + z1) / 2)
+                f = Field(e, k, z0, z1, cuts=((0.9, 0, 0.9, 0) if (i + k) % 2 else (0, 0.9, 0, 0.9)), stuff=ACCENT if i == 0 else SECOND if i == 3 else ARMOUR, wide=0.36, gap=0.32)
+                f.vents((z0 + z1) / 2, 0, 5, 1.7) if (i == 3 and k in (1, 6)) else f.lines(1.5, None, (z0 + z1) / 2) if (i, k) in ((2, 0), (1, 6)) else None
         gap_things(s, e, (0, 1, 2, 5, 6, 7), cute)
         s.add(nozzle((16.4, 1.6), 50, 59, 4.7, 5.7, 22))
         s.add(loft([[(x, y, z) for y, z in ((-3.0, z0), (4.6, z0 + 1.0), (4.6, z1 - 1.0), (-3.0, z1))] for x, z0, z1 in ((8.0, -4, 42), (12.0, -2, 44))], DARK))
@@ -104,7 +108,7 @@ def harrier():
         s.add(box((x0, 7.7, (z0 + z1) / 2), (5.4, 0.3, z1 - z0), DARK))
         for za, zb, low, thin in ((z0, z0 - 5.0, 6.5, 0.5), (z1, z1 + 10, 6.9, 0.35)):
             ends = [[(x0 - 3.9 * w, 5.6, z), (x0 - 3.2 * w, y, z), (x0 + 3.2 * w, y, z), (x0 + 3.9 * w, 5.6, z)] for z, w, y in ((za, 1, 11.1), ((za + zb) / 2, 0.86, 9.9), (zb, thin, low))]
-            s.add(loft(ends if zb > za else ends[::-1], ARMOUR))
+            s.add(loft(ends if zb > za else ends[::-1], ACCENT if zb < za else ARMOUR))
         s.add(box((x0, 9.5, z0 - 0.02), (6.3, 3.2, 0.3), SECOND), box((x0, 9.5, z1 + 0.02), (6.3, 3.2, 0.3), SECOND))
         # Fins, leaning out.
         s.add(moved(blade([((0, 0, 0), (0, 0, 19), (1, 0, 0), 0.8), ((0, 13.5, 11), (0, 13.5, 21), (1, 0, 0), 0.35)], ARMOUR), Matrix.Translation((18.6, 7.4, 30)) @ Matrix.Rotation(math.radians(-22), 4, "Z")))

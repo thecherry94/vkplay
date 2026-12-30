@@ -16,6 +16,8 @@ constexpr float kMouth = 0.96f;                                 // metres from w
 struct Lid { const char* mesh; vec3 hinge; float way; };
 constexpr Lid kLids[] = {{"fighter_lid_right_outer", {2.90f, 0.735f, 0.42f}, -1}, {"fighter_lid_right_inner", {1.70f, 0.738f, 0.42f}, 1},
                          {"fighter_lid_left_outer", {-2.90f, 0.735f, 0.42f}, 1}, {"fighter_lid_left_inner", {-1.70f, 0.738f, 0.42f}, -1}};
+constexpr Lid kSparrowLids[] = {{"sparrow_lid_right_outer", {2.90f, 0.735f, 0.42f}, -1}, {"sparrow_lid_right_inner", {1.70f, 0.738f, 0.42f}, 1},
+                         {"sparrow_lid_left_outer", {-2.90f, 0.735f, 0.42f}, 1}, {"sparrow_lid_left_inner", {-1.70f, 0.738f, 0.42f}, -1}};
 
 // The same on a Harrier, whose lids and doors are drawn where they are when they are shut (tools/space/harrier.py, in quarters of a metre there).
 constexpr Lid kHarrierLids[] = {{"harrier_lid_right_outer", {4.90f, 2.80f, 0}, -1}, {"harrier_lid_right_inner", {3.30f, 2.80f, 0}, 1}, {"harrier_lid_left_outer", {-4.90f, 2.80f, 0}, 1}, {"harrier_lid_left_inner", {-3.30f, 2.80f, 0}, -1}};
@@ -24,6 +26,7 @@ constexpr float kHarrierOpens = 118, kHarrierDrops = 140;       // degrees
 
 // The gun in the belly: its two lids, what its two pairs of arms turn around, where these hold its sled while it lies there, and the middle of the ring on which it turns.
 constexpr Lid kHatches[] = {{"fighter_hatch_right", {0.42f, -1.119f, -1.63f}, 1}, {"fighter_hatch_left", {-0.42f, -1.119f, -1.63f}, -1}};
+constexpr Lid kSparrowHatches[] = {{"sparrow_hatch_right", {0.42f, -1.119f, -1.63f}, 1}, {"sparrow_hatch_left", {-0.42f, -1.119f, -1.63f}, -1}};
 constexpr vec3 kCradle[] = {{0, -0.50f, 0.25f}, {0, -0.50f, -1.55f}}, kSled = {0, -0.574f, -0.597f}, kGun = {0, -0.80f, -1.497f};
 constexpr float kLowers = 75, kHatchOpens = 174, kBarrelSlides = 1.45f, kGunMouth = 2.18f, kGunUp = 0.04f, kGunDown = 0.10f;      // degrees; metres, the last from kGun to the end of the barrel while it is in
 
@@ -94,7 +97,8 @@ Mounts mounts_of(ShipKind kind, uint8_t side, float armed, const vec3& aim, floa
 
     const float lit = each ? (*each)[0] : armed, low = each ? (*each)[1] : armed, let = each ? (*each)[2] : armed;
     // On the engines: first the lids, then the arms, and at the end each laser looks where the pilot does.
-    for (const Lid& lid : kLids) add(lid.mesh, 2, turned(lid.hinge, lid.way * kOpens * between(0, 0.36f, lit), {0, 0, 1}));
+    const bool sparrow = kind == ShipKind::Sparrow;     // the same hull in paint of its own
+    for (const Lid& lid : sparrow ? kSparrowLids : kLids) add(lid.mesh, 2, turned(lid.hinge, lid.way * kOpens * between(0, 0.36f, lit), {0, 0, 1}));
     const glm::mat4 arms = turned(kArms, kSwing * between(0.22f, 0.86f, lit), {1, 0, 0});
     add("fighter_arms", 1, arms);
     const vec3 way = glm::normalize(glm::mix(vec3(0, 0, -1), has.guns[0].fixed ? vec3(0, 0, -1) : aim, between(0.80f, 1.0f, lit)));
@@ -106,7 +110,7 @@ Mounts mounts_of(ShipKind kind, uint8_t side, float armed, const vec3& aim, floa
     }
 
     // In the belly: the lids fold back until they lie flat below the hull, the gun comes down on its cradle, deeper than they are, and the barrel slides out of it. So it can turn to all sides.
-    for (const Lid& lid : kHatches) add(lid.mesh, 2, turned(lid.hinge, lid.way * kHatchOpens * between(0, 0.32f, low), {0, 0, 1}));
+    for (const Lid& lid : sparrow ? kSparrowHatches : kHatches) add(lid.mesh, 2, turned(lid.hinge, lid.way * kHatchOpens * between(0, 0.32f, low), {0, 0, 1}));
     const vec3 gun_way = glm::normalize(glm::mix(vec3(0, 0, -1), has.guns[1].fixed ? vec3(0, 0, -1) : aim, between(0.80f, 1.0f, low)));
     const float lowers = -kLowers * between(0.22f, 0.76f, low);
     for (const vec3& hinge : kCradle) add("fighter_cradle", 1, turned(hinge, lowers, {1, 0, 0}));

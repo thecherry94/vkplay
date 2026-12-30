@@ -61,56 +61,6 @@ def soft_noise(size, cells, seed):
     return np.asarray(Image.fromarray(grid).resize((size, size), Image.BICUBIC), np.float32).clip(0, 1)
 
 
-def worn():
-    """The fighter's paint after twenty years and three owners: blue gone grey, white gone yellow, names and numbers painted over, one plate here and there from another ship."""
-    base, orm = picture("fighter/hull_base.png"), picture("fighter/hull_orm.png")
-    size = base.shape[0]
-    light, r, g, b = base.mean(axis=2, keepdims=True), base[..., :1], base[..., 1:2], base[..., 2:]
-    blue, orange = np.clip((b - r) * 5, 0, 1), np.clip((r - b) * 2.6 - 0.25, 0, 1)
-    out = base.copy()
-    out = out * (1 - blue) + blue * (light * np.array([0.86, 0.92, 0.80], np.float32) * 0.95 + 0.02)         # what was blue is a tired grey green
-    out = out * (1 - 0.72 * orange) + 0.72 * orange * light * np.array([1.05, 0.72, 0.42], np.float32)      # and orange a dull ochre
-    pale = np.clip((light - 0.45) * 3, 0, 1) * (1 - blue)
-    out = out * (1 - pale) + pale * out * np.array([0.93, 0.87, 0.74], np.float32)
-    number = charts(base)
-    names = {}
-    r2 = np.random.default_rng(5)
-    many = np.bincount(number.ravel())
-    for i in np.flatnonzero(many > 900):
-        if i == 0:
-            continue
-        names[i] = r2.random()
-    primer, olive, other = np.array([0.33, 0.135, 0.085], np.float32), np.array([0.24, 0.245, 0.15], np.float32), np.array([0.50, 0.40, 0.17], np.float32)
-    share = np.zeros(number.max() + 1, np.float32)
-    colour = np.zeros((number.max() + 1, 3), np.float32)
-    for i, x in names.items():
-        if x < 0.055:
-            share[i], colour[i] = 0.92, primer
-        elif x < 0.085:
-            share[i], colour[i] = 0.90, olive
-        elif x < 0.100:
-            share[i], colour[i] = 0.88, other
-    # The large pieces with letters on them: rolled over by hand, so that one still sees that there was something.
-    for x, y in ((165, 370), (275, 370), (633, 420), (890, 370), (975, 370), (1220, 1560), (870, 1250), (950, 1240)):
-        i = number[min(y, size - 1), min(x, size - 1)]
-        if i:
-            share[i], colour[i] = 0.90, np.array([0.40, 0.40, 0.36], np.float32)
-    s, c = share[number][..., None], colour[number]
-    shade = 0.55 + 0.75 * np.clip(light / 0.62, 0, 1.3)
-    out = out * (1 - s) + s * c * shade
-    # Dust and soot in clouds, and scars down to the metal.
-    cloud = (0.5 * soft_noise(size, 24, 1) + 0.3 * soft_noise(size, 70, 2) + 0.2 * soft_noise(size, 190, 3))[..., None]
-    out *= 0.62 + 0.55 * cloud
-    scars = np.clip((soft_noise(size, 260, 4) * soft_noise(size, 40, 6) - 0.52) * 14, 0, 1)[..., None] * (number > 0)[..., None]
-    out = out * (1 - 0.8 * scars) + 0.8 * scars * np.array([0.42, 0.40, 0.37], np.float32)
-    orm = orm.copy()
-    orm[..., 1:2] = np.clip(orm[..., 1:2] * 1.12 + 0.10 - 0.22 * scars + 0.10 * s, 0.2, 1)
-    orm[..., 2:] = np.clip(orm[..., 2:] * (1 - 0.7 * s) + 0.7 * scars, 0, 1)
-    ground = number == 0
-    out[ground], orm[ground] = base[ground], orm[ground]
-    return out, orm
-
-
 def striped(ship, tint, dark):
     """A raider's hull in another gang's colours."""
     base = picture(f"{ship}/hull_base.png")
@@ -379,10 +329,11 @@ def gnat():
 
 # ---------------------------------------------------------------- the file
 
+LIDS = ("lid_right_outer", "lid_right_inner", "lid_left_outer", "lid_left_inner", "hatch_right", "hatch_left")          # what opens on a fighter, in her paint
+
+
 def build():
     pictures = {}
-    base, orm = worn()
-    pictures["kin/sparrow_base.png"], pictures["kin/sparrow_orm.png"] = base, orm
     pictures["kin/lancer_base.png"] = striped("skua", (0.95, 0.62, 0.10), 0.80)
     pictures["kin/front_base.png"], pictures["kin/front_orm.png"], pictures["kin/front_normal.png"] = shot_at()
     pictures["kin/bulwark_base.png"] = striped("marabou", (0.62, 0.10, 0.06), 0.62)
@@ -428,13 +379,13 @@ def build():
         g["accessors"].append(a)
         return len(g["accessors"]) - 1
 
-    def parts_of(ship, base_uri, orm_uri):
+    def parts_of(ship, base_uri, orm_uri, which=None):
         """The primitives of a ship that there is, out of its own file, with other paint on its hull."""
         with open(os.path.join(ROOT, ship, f"{ship}.gltf")) as f:
             old = json.load(f)
         buffer = len(g["buffers"])
         g["buffers"].append({"uri": f"{ship}/{old['buffers'][0]['uri']}", "byteLength": old["buffers"][0]["byteLength"]})
-        mesh, out = old["meshes"][0], []
+        mesh, out = next(m for m in old["meshes"] if which in (None, m["name"])), []
         mats = {}
         for p in mesh["primitives"]:
             m = json.loads(json.dumps(old["materials"][p["material"]]))
@@ -445,16 +396,20 @@ def build():
             pbr = m.get("pbrMetallicRoughness", {})
             for slot in (pbr.get("baseColorTexture"), pbr.get("metallicRoughnessTexture"), m.get("normalTexture"), m.get("occlusionTexture"), m.get("emissiveTexture")):
                 fresh(slot)
-            if m["name"] == "hull":
+            if m["name"] == "hull" and ship != "fighter":
                 pbr["baseColorTexture"]["index"] = texture(base_uri)
                 if orm_uri:
                     pbr["metallicRoughnessTexture"]["index"] = m["occlusionTexture"]["index"] = texture(orm_uri)
-            if m["name"] == "frame" and ship == "fighter":
-                pbr["baseColorFactor"] = [0.72, 0.66, 0.56, 1]
+            if ship == "fighter" and m["name"] in ("hull", "frame"):           # she has paint of her own on both sheets (paint_sparrow.py)
+                mine = lambda kind: texture(f"kin/sparrow_{m['name']}_{kind}.png")
+                pbr["baseColorTexture"]["index"], m["normalTexture"]["index"] = mine("base"), mine("normal")
+                pbr["metallicRoughnessTexture"]["index"] = m["occlusionTexture"]["index"] = mine("orm")
             m["name"] = f"{os.path.basename(base_uri).split('_')[0]} {m['name']}"
             if p["material"] not in mats:
-                g["materials"].append(m)
-                mats[p["material"]] = len(g["materials"]) - 1
+                known = [i for i, o in enumerate(g["materials"]) if o["name"] == m["name"]]
+                if not known:
+                    g["materials"].append(m)
+                mats[p["material"]] = known[0] if known else len(g["materials"]) - 1
             used.update(old.get("extensionsUsed", []))
 
             def take(i):
@@ -477,7 +432,7 @@ def build():
                                        "TEXCOORD_0": accessor(np.array(uv, np.float32), "VEC2", 34962)}, "indices": accessor(np.array(idx, np.uint32), "SCALAR", 34963), "material": materials[name]})
         return out
 
-    for name, prims in (("sparrow", lambda: parts_of("fighter", "kin/sparrow_base.png", "kin/sparrow_orm.png")), ("lancer", lambda: parts_of("skua", "kin/lancer_base.png", None)), ("lancer_more", lambda: primitives(lancer(), extra)),
+    for name, prims in (("sparrow", lambda: parts_of("fighter", "sparrow_", None)), *((f"sparrow_{lid}", lambda lid=lid: parts_of("fighter", "sparrow_", None, f"fighter_{lid}")) for lid in LIDS), ("lancer", lambda: parts_of("skua", "kin/lancer_base.png", None)), ("lancer_more", lambda: primitives(lancer(), extra)),
                         ("bulwark", lambda: parts_of("marabou", "kin/bulwark_base.png", None)), ("bulwark_more", lambda: primitives(bulwark(), extra)), ("gnat", lambda: primitives(gnat(), extra))):
         g["meshes"].append({"name": name, "primitives": prims()})
         g["nodes"].append({"name": name, "mesh": len(g["meshes"]) - 1})

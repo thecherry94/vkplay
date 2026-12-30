@@ -1,6 +1,6 @@
 # A cleaner look: what separates our pictures from Elite's
 
-Philipp, 2026-12-30, with a picture of Elite's outfitting hall: "look at the graphics style in general compared to ours. It is much cleaner and realistic looking." Nothing of this is built yet; he chooses.
+Philipp, 2026-12-30, with a picture of Elite's outfitting hall: "look at the graphics style in general compared to ours. It is much cleaner and realistic looking." Step 1 was built the same evening ("You can already start with the cleaner looks of the ships"); steps 2 and 3 wait for his word.
 
 Measured on that picture and on our hall (`--set shop=107`), both at 900 lines, the same kinds of places:
 

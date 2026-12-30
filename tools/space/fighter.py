@@ -799,6 +799,7 @@ if __name__ == "__main__":
     out = words[0]
     for thing in list(bpy.data.objects):
         bpy.data.objects.remove(thing)
+    THIN[0] = float(wish.get("thin", 0.55))
     ship = build()
     ship.gather(cull="nocull" not in wish, log=log)
     ship.sides()

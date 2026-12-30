@@ -532,7 +532,7 @@ def finish(folder):
                 for k, y in x.items():
                     if k.endswith("Texture"):
                         i = ship["images"][ship["textures"][y["index"]]["source"]]
-                        y["index"] = kinds.picture("fighter/" + i["uri"], i.get("name", i["uri"]))["index"]
+                        y["index"] = kinds.picture("kin/sparrow_" + i["uri"] if i["uri"].startswith(("hull", "frame")) else "fighter/" + i["uri"], i.get("name", i["uri"]))["index"]
                     else:
                         moves(y)
         moves(m)

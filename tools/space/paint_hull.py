@@ -57,8 +57,9 @@ def surface(folder, name, height, strength, rough, base, metal=0.0, shade=None):
     save(folder, name + "_base", base if base.ndim == 3 else np.dstack((base,) * 3))
 
 
-def plating(folder, name, n, least, most, seed, rivets, relief, tones, hatches):
-    """Plates beside each other: thin seams, each a little different in tone and gloss, worn at the edges, with rows of rivets here and there and a few hatches."""
+def plating(folder, name, n, least, most, seed, rivets, relief, tones, hatches, rough):
+    """Plates beside each other: thin seams, each a hair different in tone and gloss, worn at a few edges, with rows of rivets here and there and a few hatches. Flat: until 2026-12-30 there was noise in the
+    height, and as soon as paint had to mirror a lamp all large ships had the skin of an orange."""
     chance = np.random.default_rng(seed)
     plates = []
     split((0, 0, n, n), least, most, chance, plates)
@@ -92,9 +93,9 @@ def plating(folder, name, n, least, most, seed, rivets, relief, tones, hatches):
         rows = np.arange(l)
         drips[np.ix_((y + rows) % n, np.arange(x, x + w) % n)] += (chance.uniform(0.2, 0.7) * (1 - rows / l) ** 1.5)[:, None]
     drips = soft(np.minimum(drips, 1), 2)
-    height = height - 2.6 * gap - 0.5 * chips - 0.5 * lines + 0.05 * fine
-    base = 0.80 + tone + 0.025 * broad + 0.008 * fine - 0.40 * gap - 0.10 * near - 0.16 * drips + 0.16 * chips + 0.10 * lines
-    surface(folder, name, height, 0.9, np.clip(0.46 + gloss + 0.04 * broad + 0.10 * near + 0.14 * drips - 0.10 * lines, 0.12, 1), base, np.where(chips, 0.6, 0.0), 1 - 0.7 * gap)
+    height = height - 2.6 * gap - 0.5 * chips - 0.5 * lines
+    base = 0.80 + tone + 0.012 * broad + 0.004 * fine - 0.40 * gap - 0.05 * near - 0.06 * drips + 0.16 * chips + 0.05 * lines
+    surface(folder, name, height, 0.9, np.clip(rough + 0.6 * gloss + 0.02 * broad + 0.06 * near + 0.08 * drips - 0.05 * lines, 0.12, 1), base, np.where(chips, 0.6, 0.0), 1 - 0.7 * gap)
 
 
 def machinery(folder, n=2048, seed=70):
@@ -242,7 +243,7 @@ def windows(folder):
 if __name__ == "__main__":
     out, fonts = sys.argv[1:3]
     os.makedirs(out, exist_ok=True)
-    plating(out, "armour", 2048, 300, 900, 31, 0.25, 0.5, 0.014, 0.15)         # 24 metres
-    plating(out, "sheet", 2048, 200, 620, 47, 0.40, 0.4, 0.018, 0.12)           # 12 metres
+    plating(out, "armour", 2048, 300, 900, 31, 0.25, 0.5, 0.010, 0.15, 0.27)         # 24 metres
+    plating(out, "sheet", 2048, 200, 620, 47, 0.40, 0.4, 0.013, 0.12, 0.33)           # 12 metres
     machinery(out), ribs(out), marks(out, fonts), windows(out)
     print(sum(os.path.getsize(os.path.join(out, f)) for f in os.listdir(out)) // 1024, "KiB")
