@@ -72,6 +72,7 @@ add_library(vkplay_base STATIC
     moving_shadows.cpp
     skin.cpp
     skinning.cpp
+    sharpness.cpp
     unwatched.cpp
     night_sky.cpp
     space_bodies.cpp
@@ -168,6 +169,9 @@ target_link_libraries(test_drive PRIVATE vkplay_base)
 add_test(NAME gpu_drive COMMAND test_drive ${TEST_OUT})
 set_tests_properties(gpu_drive PROPERTIES ENVIRONMENT "DISABLE_VULKAN_OBS_CAPTURE=1" WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 
+add_executable(test_sharpness tests/test_sharpness.cpp)
+target_link_libraries(test_sharpness PRIVATE vkplay_base)
+add_test(NAME sharpness COMMAND test_sharpness)
 add_executable(test_camera_path tests/test_camera_path.cpp)
 target_link_libraries(test_camera_path PRIVATE vkplay_base)
 add_test(NAME camera_path COMMAND test_camera_path)

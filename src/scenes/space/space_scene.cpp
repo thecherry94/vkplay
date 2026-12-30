@@ -4,6 +4,7 @@
 #include "base/assets.h"
 #include "base/log.h"
 #include "base/platform.h"
+#include "base/sharpness.h"
 #include "base/space_sky.h"
 #include "base/voice.h"
 #include "game/story/night_words.h"
@@ -57,7 +58,7 @@ public:
     }
     bool create(Gpu& gpu, const SceneInit& init) override;
     bool resize(Gpu& gpu, VkExtent2D extent) override { return stage_->resize(gpu, extent); }
-    bool draw(const SceneFrame& frame) override { return stage_->draw(frame); }
+    bool draw(const SceneFrame& frame) override;
     bool set(std::string_view name, float value) override;
     void ui() override;
     void destroy(Gpu& gpu) override
@@ -137,6 +138,13 @@ private:
     std::string says_;
     Handle drive_sound_;
     float says_for_ = 0;
+    // How many lines are drawn before the picture is enlarged: by itself, or as he wants it.
+    enum class Lines : uint8_t { Automatic, Full, Sharp, Medium, Fast, kCount };
+    void picks_lines(Lines lines);
+    Lines picks_ = Lines::kCount;           // kCount: nobody has said anything; a window then does it by itself, and everything else draws what `render_lines` says
+    Sharpness sharpness_;
+    bool cut_ = false;                      // this picture has nothing to do with the last one
+    float passed_ = 0;
     World before_;                      // the world one step ago
     FightShown shown_;
     HudFacts facts_;
@@ -231,6 +239,7 @@ bool SpaceScene::create(Gpu& gpu, const SceneInit& init)
         return false;
     }
     patient_ = !init.interactive && !hurried_;
+    if (init.interactive && picks_ == Lines::kCount) picks_lines(Lines::Automatic);
     assets_ = init.assets;
     door_.arrives = [this](const std::string& file, const std::string& object, uint32_t berth) { return stage_->arrives(assets_ / file, object, berth); };
     door_.how_far = [this](Handle mesh) { const Stage::Arriving far = stage_->how_far(mesh); return far == Stage::Arriving::Ready ? PlaceDoor::Far::Ready : far == Stage::Arriving::Never ? PlaceDoor::Far::Never : PlaceDoor::Far::Comes; };
@@ -392,6 +401,8 @@ bool SpaceScene::set(std::string_view name, float value)
 {
     const bool on = value != 0;
     if (name == "bot") return bot_ = on, true;
+    if (name == "sharpness") return picks_lines(static_cast<Lines>(std::clamp(value, 0.0f, static_cast<float>(Lines::Fast)))), true;
+    if (name == "render_lines" || name == "quality") picks_ = Lines::Fast;       // whoever names a size wants that one
     if (name == "power") return power_said_ = static_cast<int>(std::clamp(value, 0.0f, 4.0f)), true;
     if (name == "point") return point_ = value, true;
     if (name == "keys") return keys_shown_ = on, true;
@@ -448,6 +459,25 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "scattered") return scattered_ = value >= 0 ? std::min(value, 10.0f) : 0.0f, true;
     if (name == "loud") return loud_ = value >= 0 ? std::min(value, 1.0f) : 0.0f, true;
     return stage_->set(name, value);
+}
+
+void SpaceScene::picks_lines(Lines lines)
+{
+    constexpr float kLines[] = {0, 4320, 960, 720, 540};
+    picks_ = lines;
+    if (lines == Lines::Automatic) sharpness_ = {}, stage_->set("render_lines", static_cast<float>(sharpness_.lines));
+    else stage_->set("render_lines", kLines[static_cast<size_t>(lines)]);
+}
+
+bool SpaceScene::draw(const SceneFrame& frame)
+{
+    if (picks_ == Lines::Automatic && frame.timers) {
+        const auto whole = std::ranges::find(frame.timers->results, "frame", &PassTime::name);
+        const float ms = whole != frame.timers->results.end() ? static_cast<float>(whole->ms) : 0;
+        const uint32_t before = sharpness_.lines, now = sharpness_step(sharpness_, ms, passed_, frame.extent.height, cut_);
+        if (now != before) log_info("sharpness: {} lines instead of {}, a frame took {:.1f} ms", now, before, ms), stage_->set("render_lines", static_cast<float>(now));
+    }
+    return stage_->draw(frame);
 }
 
 void SpaceScene::ui()
@@ -1030,6 +1060,12 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     if (controls.pressed.test('J')) pressed_drive_ = true;
     if (controls.pressed.test('K')) keys_shown_ = !keys_shown_;
     if (controls.pressed.test('F')) weapons_out_ = !weapons_out_;
+    if (controls.pressed.test('L')) {       // how many lines are drawn before they are enlarged: his eyes decide, on his own screen, in the middle of a flight
+        constexpr const char* kSays[] = {"Sharpness: automatic", "Sharpness: full, slow", "Sharpness: high", "Sharpness: medium", "Sharpness: low, fastest"};
+        picks_lines(static_cast<Lines>((static_cast<size_t>(picks_) + 1) % static_cast<size_t>(Lines::kCount)));
+        says_ = kSays[static_cast<size_t>(picks_)], says_for_ = 3;
+        log_info("{}", says_);
+    }
     if (controls.pressed.test('U')) takes_set(set_ + 1);
     choose_part(controls.pressed.test('N'));
     if (hurts_ > 0 && world_find(fight_.world, fight_.player) && world_find(fight_.world, target_)) {
@@ -1316,6 +1352,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     else if (carried) camera_.wider = std::max(camera_.wider, 10 * static_cast<float>(journey_.carried.speed / kTubeFast)), camera_.shakes = std::max(camera_.shakes, 0.05f);
     else if (fast) sound_change(sounds_, drive_sound_, {.own = true}, journey_.drive.charged > 0 ? 0.6f : 0.42f, 0.7f + 0.06f * static_cast<float>(std::log10(std::max(journey_.drive.speed, 400.0) / 400)) + (journey_.drive.charged > 0 ? 0.12f : 0.0f));
     fill_facts(controls, me, view, passed);
+    cut_ = view.cut, passed_ = dt;
     return view;
 }
 // book-end: drive
@@ -1544,7 +1581,7 @@ std::unique_ptr<Scene> make_space_scene() { return std::make_unique<SpaceScene>(
 
 std::string space_settings_help()
 {
-    return "  bot            0 or 1: somebody else flies the player's ship\n  fuel           0 to 1: how full his tank is; said later than at the start (fuel=0.3@20)\n  power          1 to 4 press that key: more for the engines, the weapons, the shield, or evenly; 0 lets go\n  point          the weapons point that far to the right, in halves of the picture's height, without turning the ship\n  keys           0 or 1: all keys are listed, as with K\n  burst          1 presses the key for a burst ahead, 2 to the right, 3 to the left; 0 lets go (burst=1@100 burst=0@110)\n  look, look_up  degrees to the left and up that the head is turned\n  hurts          1: parts of his ship and of the target are hurt, to look at\n  close          1 to 4: his ship from close by: the belly, the belly from ahead, an engine from ahead, an engine from behind; 0: not\n  trigger        1: the laser is held, 2: the gun\n  weapons        0 or 1: they are out, or in, as with F\n  seed           which rocks and whose luck\n  first_person   0 or 1: from the nose\n  hud            0 or 1\n  again          1: another round begins, with other rocks\n  reactor, dish  0: that of the raiders' nest bursts, from then on\n  bursts         seconds from one explosion before the ship to the next; 0: none\n"
+    return "  bot            0 or 1: somebody else flies the player's ship\n  sharpness      0: as many lines are drawn as the card has time for, as in a window (key L); 1 all of the screen, 2 960, 3 720, 4 540\n  fuel           0 to 1: how full his tank is; said later than at the start (fuel=0.3@20)\n  power          1 to 4 press that key: more for the engines, the weapons, the shield, or evenly; 0 lets go\n  point          the weapons point that far to the right, in halves of the picture's height, without turning the ship\n  keys           0 or 1: all keys are listed, as with K\n  burst          1 presses the key for a burst ahead, 2 to the right, 3 to the left; 0 lets go (burst=1@100 burst=0@110)\n  look, look_up  degrees to the left and up that the head is turned\n  hurts          1: parts of his ship and of the target are hurt, to look at\n  close          1 to 4: his ship from close by: the belly, the belly from ahead, an engine from ahead, an engine from behind; 0: not\n  trigger        1: the laser is held, 2: the gun\n  weapons        0 or 1: they are out, or in, as with F\n  seed           which rocks and whose luck\n  first_person   0 or 1: from the nose\n  hud            0 or 1\n  again          1: another round begins, with other rocks\n  reactor, dish  0: that of the raiders' nest bursts, from then on\n  bursts         seconds from one explosion before the ship to the next; 0: none\n"
            "  petrel         1: he begins in a corvette of his own\n"
            "  night          1 to 10: the first night, from that beat on\n  arena          1: three waves of enemies beside the station; 0: under way in the system\n  begin_at       beside which place of system.txt one begins, 0: the first\n  ambush         0 to 1: on how many trips raiders come; 1: on each, 0: never, and the nest sleeps\n  approach       1: somebody else flies to the next place, with the fast drive; 2: and does nothing when raiders pull at him; 3: to the first signal on the way; 4: through the lanes, round and round; 5, with begin_at=3: through the raiders' caves\n  signs          0: as they come; 1 only wrecks, 2 only calls for help, 3 only traps\n  visit          1 to 4: the arena, but before the bay, at the ring, in the bay, or before three raiders without pilots; 5 to 7: at the mine, before its pit, in it, at its pier; 8 to 11: at the shipyard, before its dock, in the ribs of the cruiser, behind it, over the bow; 12 to 21: at the raiders' nest, before its throat, in it, in the hall, at the shaft, before the back door; 17 at its bar, 18 before the trophies, 19 its reactor, 20 its dish, 21 a turret\n  loud           0 to 1; 0 from the start: no sound at all\n  and all of the scene 'model'\n";
 }

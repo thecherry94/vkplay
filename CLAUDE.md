@@ -77,6 +77,7 @@ Philipp likes to work.
   out for a card that is too slow. Measurements of a change go on at 1 **and** 3, as `passes.py` does.
 - **540 lines are rendered, whatever the screen** (2026-12-27): `--set render_lines=540`, in `show`. At 1920x1080 that is `quality=3`, bit for bit; at 2560x1440 it is 960x540 (0.375 of the height) instead of 1280x720. In a blind test on the phone, films at
   2560x1440 of a face at 1.3 m, the lane at night and the land, from 1280x720, 960x540 and 853x480 above each other in an order of their own, Philipp "couldn't notice any real difference" but for a glint in an eye, which all three had. On a 4K screen it becomes 1280x720, the smallest of NVIDIA's modes.
+  **Not in the game in space** (2026-12-30: "like if I was someone who needed glasses but forgot them", "render the game at a higher resolution before upscaling [...] Or adaptive"): a window there draws as many lines as fit into 15 ms (`sharpness.*`; key L, `--set sharpness=0..4`; book, "As sharp as there is time for"), without a window still 540. Judge small far things on his monitor, never on a phone.
 - Licensing is no concern for now, it is a side project. (Still do not
   commit other people's models, SDKs or binaries: CMake fetches them.)
 - Work with many parallel agents, at full speed; only one program on the

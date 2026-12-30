@@ -141,6 +141,18 @@ depends on the size has to follow the *true* one: the jitter goes through 57 pla
 What else we tried, all on the same card: older versions of the network (`D` and `E` in NVIDIA's list) save 0.35 ms at most of 4.9, and leave twice as much of an old mirror image. Its sibling without a denoiser, Super Resolution, takes half the time and leaves blotches on every wall when it gets noisy light. And the network
 can be told to work on a part of the picture only: without a sky that fills the upper 40 % it takes 2.97 ms instead of 4.61, with no seam in a still picture. But the size of that part has to stay the same from frame to frame. Rows of nothing but sky are a quarter of the picture on a walk through open land, and none in a town.
 
+### As sharp as there is time for
+
+540 lines were chosen with films of a street, seen on a phone. In space, on a monitor of 2560x1440, the verdict was another: "like if I was someone who needed glasses but forgot them and I can't see so well especially at a distance". Small far things are what such a picture has least of. At 540 lines the name above a harbour 2.5 km away is a white smear, at 960 one reads it.
+
+{{figure: figures/10-sharper.png}}
+
+All lines of the screen would be best, and an RTX 3080 needs 24 ms for them outside that station, 12 for 960, 8 for 720 and 5 for 540. In a fight between rocks each of these is a third cheaper. So a window in space decides by itself. `sharpness_step` takes the time of the last 31 frames, guesses what another size would cost, and goes to the largest that stays below 15 ms:
+
+{{code: src/base/sharpness.cpp#sharpness}}
+
+The guess is simple: 2 ms do not depend on the size, the rest grows with the number of pixels. For both places that were measured it is right within half a millisecond, so nothing has to be tried out. Ray Reconstruction cannot change its size on the way; it begins anew, which is one frame of 30 ms and then four that are softer. Therefore it happens in steps and seldom: down when it has been too slow for 0.7 s, up after 5 s with room to spare, after 20 if the last step was one down, and at once when the picture changes altogether, as at a door to another room. The key L chooses by hand, and whoever names `render_lines` gets just these. Everything without a window draws 540 as before, so tests and measurements stay what they were.
+
 ## In our code
 
 What goes in:

@@ -72,6 +72,8 @@ wait("a berth", "in a berth at Kestrel", 1, 90)
 for name in ("Trade", "Bar", "Hangar"):
     key("d")
     wait(f"D: before {name}", f"station: before {name}")
+key("l")
+wait("L: another sharpness", "Sharpness: full")
 key("Return")
 wait("three cards further, then Enter: down into the hangar", "workshop: down")
 wait("the ship stands", "workshop: on its supports")
