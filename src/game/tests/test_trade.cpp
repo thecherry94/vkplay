@@ -58,6 +58,15 @@ void market()
 {
     Visit v(1);
     v.lands(v.post("Dipper"));
+    // First he is asked where he wants to go. Each card leads to its page, and from there the same way back.
+    CHECK(v.j.desk.home && desk_seen(v.j).cards.size() == std::size(kCards) && desk_seen(v.j).rows.empty(), "cards, and nothing else");
+    for (int card = 0; card < static_cast<int>(std::size(kCards)); ++card) {
+        if (kCards[card] == Desk::Page::Workshop && workshop_here(v.j)) continue;       // that is the hall below him (test_workshop)
+        v.hand({.card = card});
+        CHECK(!v.j.desk.home && v.j.desk.page == kCards[card] && !desk_seen(v.j).rows.empty() && desk_seen(v.j).cards.empty(), "card %d", card);
+        v.hand({.backs = true});
+        CHECK(v.j.desk.home && v.j.desk.card == card, "and back to it");
+    }
     DeskSeen m = v.page(Desk::Page::Market);
     const int plates = v.row_of(m, "Plates"), ore = v.row_of(m, "Ore");
     CHECK(m.title == "Dipper" && plates >= 0 && ore >= 0 && m.rows[static_cast<size_t>(plates)].more == "Buy" && m.rows[static_cast<size_t>(ore)].less == "Sell", "a smelter sells plates and wants ore");

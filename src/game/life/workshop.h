@@ -8,15 +8,21 @@
 
 struct Journey;
 
-enum class Bay : uint8_t { Laser, Gun, Missiles, Engines, Shields, Racks, Tank, Hold, Ships, Practice, kCount };
+enum class Bay : uint8_t { Laser, Gun, Missiles, Engines, Shields, Racks, Tank, Hold, Ships, Practice, Triggers, kCount };
 constexpr int kBays = static_cast<int>(Bay::kCount);
-constexpr const char* kBayNames[kBays] = {"Laser", "Gun", "Missiles", "Engines", "Shield generator", "Missile racks", "Fuel tank", "Hold", "Ships", "Practice fight"};
+constexpr const char* kBayNames[kBays] = {"Laser", "Gun", "Missiles", "Engines", "Shield generator", "Missile racks", "Fuel tank", "Hold", "Your ships", "Training", "Triggers"};
+// The hall has three rooms, and one chooses between them first: "why is there not a clean separation in the UI between the parts of my ship I can upgrade and the training missions?" (Philipp, 2026-12-30).
+enum class Room : uint8_t { Home, Fit, Ships, Training };
+constexpr Bay kFitted[] = {Bay::Laser, Bay::Gun, Bay::Missiles, Bay::Engines, Bay::Shields, Bay::Racks, Bay::Tank, Bay::Hold, Bay::Triggers};        // the list of the workshop itself, in this order
+constexpr Room room_of(int bay) { return bay < 0 || bay >= kBays ? Room::Home : bay == static_cast<int>(Bay::Ships) ? Room::Ships : bay == static_cast<int>(Bay::Practice) ? Room::Training : Room::Fit; }
 constexpr bool is_hatch(int bay) { return bay >= 0 && bay < 3; }       // its number is that of a slot of Arms
 
 struct Workshop {
     enum class State : uint8_t { Away, Sinks, There, Rises } state = State::Away;
     double since = 10;                  // seconds in it
-    int bay = 0;                        // where he looks
+    int card = 0;                       // at first: which room
+    int bay = kBays;                    // where he looks; kBays: at none of them, he is choosing a room
+    bool by_hand = false;               // the gun that he looks at, in a mount that he aims himself
     bool inside = false;                // his hand is in the list of what there is for that place, not in that of the places
     int offer = 0;                      // the row there
     Arms shown;                         // what lies in the hatches now, for the eyes
@@ -31,7 +37,8 @@ struct Workshop {
 struct WorkshopHand {                   // what the hand wants in this step
     bool opens = false, leaves = false; // from the station's screen, and back to it
     bool enters = false, backs = false, takes = false;      // into the list of a place, out of it, and: that one
-    int moves = 0, bay = -1, offer = -1;                    // up and down; what the pointer has chosen
+    bool turns = false;                 // the other way to aim
+    int moves = 0, card = -1, bay = -1, offer = -1;         // up and down; what the pointer has chosen
 };
 constexpr double kSinks = 1.7, kComesDown = 2.6;            // seconds: through the pad; and onto the clamps
 constexpr double kFolds = 1.15, kExchanges = 0.45;          // of a weapon, one way; with the hatch closed
@@ -45,13 +52,23 @@ constexpr double kBelow = 52;                               // metres from the p
 float workshop_dark(const Workshop& workshop);
 
 // All that is said on the screen there.
-struct WorkshopBar { std::string name, value; float now = 0, then = 0; };       // shares of the best there is: what he has, and what he looks at
+struct WorkshopBar {
+    std::string name, value; float now = 0, then = 0;       // shares of the best there is: what he has, and what he looks at
+    std::string says = {};              // against his own, in words: "53 % more"; empty: there is nothing to compare
+    int better = 0;                     // 1 better, -1 worse than his own
+};
+struct Card { std::string name, says; };
 struct WorkshopRow {
     std::string title, sub, value;
     bool his = false, dear = false;     // it is in his ship; he cannot pay for it
+    std::string group = {};             // over the first one of a group
+    int level = 0, of = 0;              // small blocks: how far it is, or how hard
+    int bay = -1;                       // of a place: its number
 };
 struct WorkshopSeen {
+    std::vector<Card> cards;            // the rooms, while he chooses one
     std::vector<WorkshopRow> places, offers;
+    bool aims = false, by_hand = false; // there are two ways to aim this one, and which of them he looks at
     std::string title, kind, text, how, button;     // of what he looks at; button: empty if there is nothing to pay
     std::vector<WorkshopBar> bars;
 };

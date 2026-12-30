@@ -121,6 +121,15 @@ DeskSeen desk_seen(const Journey& j)
     const Post& p = life.posts[j.docking.post];
     const std::string owner = kOwnerNames[static_cast<size_t>(p.owner)], how = kFeelsWords[static_cast<size_t>(feels(j.contact.standing[p.owner]))];
     out.title = p.name, out.sub = std::format("{}, {}", owner, how);
+    if (j.desk.home) {
+        const auto jobs = std::ranges::count_if(jobs_at(j, j.docking.post), [&](const Job& job) { return std::ranges::none_of(j.purse.jobs, [&](const Job& o) { return o.text == job.text; }); });
+        const auto people = guests(j).size();
+        const double used = hold_used(j.purse), room = hold_room(j.purse);
+        const auto many = [](long n, const char* one, const char* more) { return n == 0 ? std::format("no {}", more) : std::format("{} {}", n, n == 1 ? one : more); };
+        out.cards = {{"Jobs", many(static_cast<long>(jobs), "offer", "offers")}, {"Trade", used < 0.5 ? "your hold is empty" : std::format("{:.0f} of {:.0f} t loaded", used, room)}, {"Bar", many(static_cast<long>(people), "guest", "guests")},
+                     {"Hangar", j.purse.flies ? "change ships" : workshop_here(j) ? "ships, training" : "no workshop here"}, {"Take off", std::format("fuel {:.0f} %", 100 * j.purse.fuel / tank_room(j.purse))}};
+        return out;
+    }
     switch (j.desk.page) {
     case Desk::Page::Market:
         for (const Offer& o : offers(j)) {
@@ -198,7 +207,21 @@ bool desk_step(Journey& j, DeskHand& hand)
     const DeskHand wants = std::exchange(hand, {});
     if (j.docking.state != Docking::State::Docked || !j.traffic.life) return d.post = UINT32_MAX, false;
     if (d.post != j.docking.post) d = {.post = j.docking.post, .since = j.traffic.life->now};
-    if (wants.page >= 0 && wants.page < static_cast<int>(Desk::Page::kCount) && wants.page != static_cast<int>(d.page)) d.page = static_cast<Desk::Page>(wants.page), d.row = 0, d.says.clear();
+    const auto opens = [&](Desk::Page page) {
+        d.card = static_cast<int>(std::ranges::find(kCards, page) - std::begin(kCards));
+        if (d.home || page != d.page) d.row = 0, d.says.clear();
+        d.page = page, d.home = false;
+    };
+    if (wants.page >= 0 && wants.page < static_cast<int>(Desk::Page::kCount)) opens(static_cast<Desk::Page>(wants.page));
+    else if (d.home) {
+        constexpr int kMany = static_cast<int>(std::size(kCards));
+        d.card = wants.card >= 0 && wants.card < kMany ? wants.card : ((d.card + wants.moves) % kMany + kMany) % kMany;
+        if (wants.does == 0 && wants.card < 0) return false;
+        // The hangar is the hall below his pad: he is there at once.
+        if (kCards[d.card] == Desk::Page::Workshop && workshop_here(j) && !j.purse.flies) j.workshop_hand.opens = true;
+        else opens(kCards[d.card]);
+        return false;
+    } else if (wants.backs) return d.home = true, d.says.clear(), false;
     const DeskSeen seen = desk_seen(j);
     const int rows = static_cast<int>(seen.rows.size());
     if (wants.row >= 0 && wants.row < rows) d.row = wants.row;

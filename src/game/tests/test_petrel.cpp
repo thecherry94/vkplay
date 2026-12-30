@@ -53,9 +53,9 @@ void bought_and_boarded()
     v.hand({.opens = true}, 6);
     v.hand({.bay = static_cast<int>(Bay::Ships)}, 0.5);
     const WorkshopSeen seen = workshop_seen(v.j);
-    CHECK(seen.title == "Petrel" && seen.offers.size() == 2 && seen.bars.size() == 7 && seen.places.size() == kBays, "%s", seen.title.c_str());
+    CHECK(seen.title == "Petrel" && seen.offers.size() == 2 && seen.bars.size() == 7 && seen.places.empty(), "%s", seen.title.c_str());
     v.hand({.enters = true}, 0.1);
-    CHECK(workshop_seen(v.j).button == "Buy her", "%s", workshop_seen(v.j).button.c_str());
+    CHECK(workshop_seen(v.j).button == "Buy, 9,000 now", "%s", workshop_seen(v.j).button.c_str());
     v.hand({.takes = true}, 0.1);
     CHECK(v.j.purse.corvette && v.j.purse.credits == 2000 && v.j.purse.owes == 39000 && !v.j.purse.flies, "%.0f left, %.0f owed", v.j.purse.credits, v.j.purse.owes);
     v.hand({.takes = true}, 3);
@@ -63,7 +63,7 @@ void bought_and_boarded()
     CHECK(v.j.docking.state == Docking::State::Docked && v.j.docking.dock == Docking::kQuay && !in_workshop(v.j.workshop) && !workshop_here(v.j), "at the quay");
     CHECK(v.me()->arms.guns[1].gun == Gun::Rail && v.me()->missiles == 10 && v.me()->armed == 0 && tank_room(v.j.purse) == 12 && v.j.purse.fuel == 12, "%u missiles", v.me()->missiles);
     // Back again: only with what fits.
-    v.j.desk.page = Desk::Page::Workshop, v.j.purse.hold[0] = 30;
+    v.j.desk.home = false, v.j.desk.page = Desk::Page::Workshop, v.j.purse.hold[0] = 30;
     v.run(0.1);
     v.j.desk_hand = {.does = 1}, v.run(0.1);
     CHECK(v.j.purse.flies && !v.j.desk.good, "30 t do not go into a fighter");
@@ -71,7 +71,7 @@ void bought_and_boarded()
     v.j.desk_hand = {.does = 1}, v.run(0.1);
     CHECK(!v.j.purse.flies && v.me()->kind == ShipKind::Sparrow && v.riders() == 0 && workshop_here(v.j), "%s", v.j.desk.says.c_str());
     CHECK(std::ranges::none_of(v.j.fight.world.ships, [](const Ship& s) { return s.kind == ShipKind::Mounted; }), "nobody is left behind");
-    v.j.desk.page = Desk::Page::Workshop, v.j.desk.row = 0;
+    v.j.desk.home = false, v.j.desk.page = Desk::Page::Workshop, v.j.desk.row = 0;
     v.run(0.1);
     v.j.desk_hand = {.does = 1}, v.run(0.1);
     CHECK(v.j.purse.owes == 37000 && v.j.purse.credits == 0, "%.0f owed after he has paid", v.j.purse.owes);
