@@ -2,6 +2,7 @@
 
 #include "game/sim/ability.h"
 #include "game/sim/tuning.h"
+#include "game/sim/wrecks.h"
 
 #include <algorithm>
 #include <cmath>
@@ -198,19 +199,10 @@ void missiles_go_on(World& world, std::span<const Before> before, const RockGrid
     std::erase_if(world.missiles, [](const Missile& m) { return m.left <= 0; });
 }
 
-void rest_goes_on(World& world, const RockGrid& rocks)
+void rest_goes_on(World& world)
 {
     for (Flare& flare : world.flares) flare.place += flare.speed * kStep, flare.left -= kDt;
     std::erase_if(world.flares, [](const Flare& f) { return f.left <= 0; });
-    for (Wreck& wreck : world.wrecks) {
-        const glm::dvec3 way = wreck.speed * kStep;
-        const double length = glm::length(way);
-        if (length > 0 && ray_to_rock(rocks, wreck.place, way / length, static_cast<float>(length)) < static_cast<float>(length)) wreck.left = 0;
-        wreck.place += way, wreck.left -= kDt;
-        if (const float turn = glm::length(wreck.spin); turn > 0)
-            wreck.facing = glm::normalize(wreck.facing * glm::angleAxis(static_cast<double>(turn) * kStep, glm::dvec3(wreck.spin / turn)));
-    }
-    std::erase_if(world.wrecks, [](const Wreck& w) { return w.left <= 0; });
     // Whoever has followed a flare that has burnt out follows nobody.
     for (Missile& m : world.missiles)
         if (m.target && !world_find(world, m.target) && std::none_of(world.flares.begin(), world.flares.end(), [&](const Flare& f) { return f.id == m.target; })) m.target = 0;
@@ -539,7 +531,7 @@ void weapons_step(World& world, std::span<const Before> before, std::span<const 
 {
     shots_go_on(world, before, rocks, tuning, events);
     missiles_go_on(world, before, rocks, tuning, events);
-    rest_goes_on(world, rocks);
+    rest_goes_on(world), wrecks_step(world, rocks, tuning, events);
     triggers(world, inputs, rocks, tuning, events);
     shields_come_back(world, tuning, events);
 }
@@ -553,7 +545,7 @@ void lost_step(World& world, const Tuning& tuning, std::vector<Event>& events)
     for (Ship& ship : world.ships) {
         if (!capital(ship.kind) || (ship.hull > 0 && ship.dying <= 0)) continue;
         const float before = ship.dying > 0 ? ship.dying : dies_for(ship.kind);
-        ship.dying = before - kDt, ship.shield = 0, ship.hull = ship.dying > 0 ? 1e-3f : 0.0f;
+        ship.dying = (ship.cut ? std::min(before, 0.22f) : before) - kDt, ship.shield = 0, ship.hull = ship.dying > 0 ? 1e-3f : 0.0f;
         constexpr float kEvery = 0.45f;
         const HullShape* shape = tuning.hulls.of[static_cast<size_t>(ship.kind)].get();
         if (ship.dying <= 0 || std::floor(before / kEvery) == std::floor(ship.dying / kEvery) || !shape || shape->balls.empty()) continue;
@@ -570,9 +562,13 @@ void lost_step(World& world, const Tuning& tuning, std::vector<Event>& events)
         if (ship.hull > 0) continue;
         gone.push_back(ship.id);
         const float length = numbers_of(tuning, ship).length;
-        tell(events, Event::What::Explosion, ship.id, ship.hurt_by, ship.place, ship.place, {}, capital(ship.kind) ? 0.7f * length : 2 * length);
+        if (capital(ship.kind)) tell(events, Event::What::Explosion, ship.id, ship.hurt_by, ship.place, ship.place, {}, 0.7f * length);
         tell(events, Event::What::ShipGone, ship.id, ship.hurt_by, ship.place, ship.place, {}, length);
         // book-begin: big-pieces
+        if (capital(ship.kind) && ship.cut) {
+            ship_cut(world, ship, events);
+            continue;
+        }
         if (capital(ship.kind)) {
             const glm::dmat3 turned = glm::mat3_cast(stands(ship));
             for (int i = 0; i < kBigPieces; ++i) {
@@ -588,18 +584,7 @@ void lost_step(World& world, const Tuning& tuning, std::vector<Event>& events)
             continue;
         }
         // book-end: big-pieces
-        const int pieces = 4 + static_cast<int>(chance_next(world.chance) % 5);
-        for (int i = 0; i < pieces; ++i) {
-            const glm::dvec3 off = chance_ball(world.chance);
-            Wreck w;
-            w.id = world.next_id++;
-            w.kind = ship.kind, w.side = ship.side;
-            w.shape = static_cast<uint32_t>(chance_next(world.chance) >> 32);
-            w.place = ship.place + off * (0.3 * static_cast<double>(length)), w.speed = ship.speed + off * 30.0;
-            w.facing = ship.facing, w.spin = chance_ball(world.chance) * 3.0;
-            w.size = length * static_cast<float>(chance_in(world.chance, 0.15, 0.4)), w.left = static_cast<float>(chance_in(world.chance, 15, 40));
-            world.wrecks.push_back(w);
-        }
+        ship_ends(world, ship, tuning, events);
     }
     if (gone.empty()) return;
     // book-begin: forget

@@ -17,7 +17,7 @@ namespace {
 constexpr dvec3 kHers = {0, 0, -1};                        // the way the Meridian goes
 constexpr double kHerSpeed = 14;
 constexpr dvec3 kFallsOut = {-740, 290, -1350}, kStays = {-560, 215, -2050};      // the black one: where it comes to rest from, and where it is then
-constexpr dvec3 kOsprey = {-210, 20, -1010};
+constexpr dvec3 kOsprey = {-210, 20, -1010}, kAcross = {-1, 0, -0.22};       // she lies across its way, and shows it her side
 constexpr float kItsParts = 0.55f;                         // how good its small guns, the mouth and the generators are for their kind: since it moves as something heavy does its guns know how fast they are, and hit
 constexpr double kStands = 6.5;                            // seconds until all of the black one is out of its tear
 // Its thrusters: how quickly it would swing to and fro about its place and its way without damping, in radians a second, the share of the damping that would let it stop without going too far, and the most they can do.
@@ -112,7 +112,7 @@ void giants_move(Journey& j)
             if (s.kind == ShipKind::GreatMouth) s.facing = it->facing;
         }
     }
-    if (Ship* o = find(j, n.osprey); o && o->dying <= 0) o->place = n.middle + kHers * (kHerSpeed * n.all) + kOsprey, o->speed = kHers * kHerSpeed, o->rest = {}, o->facing = looks(dvec3(-0.35, 0, -1)), o->spin = {};
+    if (Ship* o = find(j, n.osprey); o && o->dying <= 0) o->place = n.middle + kHers * (kHerSpeed * n.all) + kOsprey, o->speed = kHers * kHerSpeed, o->rest = {}, o->facing = looks(kAcross), o->spin = {};
 }
 
 void begins(Journey& j, Act beat, std::vector<Event>& events)
@@ -155,7 +155,7 @@ void night_begins(Journey& j, uint64_t seed, Act from)
     n.middle = aster != j.system.bodies.end() ? aster->place + glm::normalize(aside + 0.22 * sun + 0.12 * dvec3(0, 1, 0)) * (static_cast<double>(aster->radius) + 5.2e6) : dvec3(0);
 
     n.meridian = fight_capital(f, ShipKind::Meridian, kOurs, n.middle, looks(kHers), 0.5f);
-    n.osprey = fight_capital(f, ShipKind::Goshawk, kOurs, n.middle + kOsprey, looks(dvec3(-0.35, 0, -1)), 0.5f);
+    n.osprey = fight_capital(f, ShipKind::Goshawk, kOurs, n.middle + kOsprey, looks(kAcross), 0.5f);
     std::erase_if(f.pilots, [&](const Pilot& p) { return p.ship == n.meridian || p.ship == n.osprey; });        // nobody steers them
     fight_boards(f, ShipKind::Harrier);
     Ship& me = *world_find(f.world, f.player);

@@ -4,6 +4,7 @@
 #include "game/ambush.h"
 #include "game/sim/lane.h"
 #include "game/life/life.h"
+#include "game/sim/wrecks.h"
 #include "scenes/space/arrivals.h"
 #include "scenes/space/mine_shown.h"
 #include "scenes/space/mounts.h"
@@ -31,26 +32,10 @@ constexpr uint32_t kPiecesOfPlace = 8;          // of at most 100,000 triangles 
 constexpr double kDustAround = 90;              // metres: half the side of the cube of dust that goes along with the eye
 
 // Light of our side and of the others.
-vec3 engine_light(uint8_t side) { return side == kOurs ? vec3(0.35f, 0.75f, 1.9f) : vec3(2.0f, 0.75f, 0.22f); }
 vec3 laser_light(uint8_t side) { return side == kOurs ? vec3(0.25f, 1.8f, 0.75f) : vec3(2.0f, 0.28f, 0.12f); }
 
 vec3 shield_light(uint8_t side) { return side == kOurs ? vec3(1.6f, 5.0f, 12.0f) : vec3(12.0f, 5.2f, 1.6f); }
 
-const char* ship_mesh(ShipKind kind, uint8_t side)
-{
-    switch (kind) {
-    case ShipKind::Caracara: return "caracara";
-    case ShipKind::Goshawk: return "osprey";
-    case ShipKind::Petrel: return "petrel";
-    case ShipKind::Heavy: case ShipKind::Reactor: return "marabou";
-    case ShipKind::Bulwark: return "bulwark";
-    case ShipKind::Lancer: return "lancer";
-    case ShipKind::Gnat: return "gnat";
-    case ShipKind::Sparrow: return "sparrow";
-    case ShipKind::Harrier: return "harrier";
-    default: return side == kOurs ? "fighter" : "skua";
-    }
-}
 // Out of what its wreckage is torn: a Sparrow and a fighter are the same hull, a Lancer is a Skua with another bow.
 const char* wreck_mesh(ShipKind kind, uint8_t side)
 {
@@ -61,21 +46,6 @@ const char* mesh_of(const Ship& s) { return s.kind == ShipKind::Mounted ? s.side
 // Raiders fly no fighters: whoever does and is against us comes from the Watch (game/life/contact.h).
 bool is_watch(const Ship& s) { return s.kind == ShipKind::Fighter && s.side == kTheirs; }
 
-// In the ship's own frame: where its engines end, and how wide they are.
-struct Engines {
-    vec3 at[3];
-    int count;
-    float wide;
-};
-Engines engines_of(ShipKind kind)
-{
-    if (kind == ShipKind::Goshawk || kind == ShipKind::Petrel) return {{{21.5f, 0, 69}, {-21.5f, 0, 69}, {0, 0.4f, 62}}, 3, 3.8f};
-    if (capital(kind)) return {{{9.2f, 0.2f, 70}, {-9.2f, 0.2f, 70}, {}}, 2, 4.4f};
-    if (kind == ShipKind::Harrier) return {{{-4.1f, 0.4f, 14.8f}, {4.1f, 0.4f, 14.8f}, {}}, 2, 1.25f};
-    if (kind == ShipKind::Gnat) return {{{0, 0, 3.0f}, {}, {}}, 1, 0.45f};
-    if (is_heavy(kind)) return {{{-7.4f, -1.1f, 16.6f}, {7.4f, -1.1f, 16.6f}, {0, 0.2f, 17.4f}}, 3, 1.5f};
-    return {{{-2.3f, -0.1f, 8.7f}, {2.3f, -0.1f, 8.7f}, {}}, 2, 0.75f};
-}
 constexpr float kLeavesBarrel = 0.33f;           // seconds
 // Two barrels shoot in turn. Which one it is follows from the step, so that nobody has to remember it.
 int barrel_of(uint64_t step) { return static_cast<int>(step / 15 % 2); }
@@ -133,6 +103,32 @@ glm::quat lean(const FightView& v, const Ship& s) { return v.first_person && s.i
 
 }   // namespace
 
+vec3 engine_light(uint8_t side) { return side == kOurs ? vec3(0.35f, 0.75f, 1.9f) : vec3(2.0f, 0.75f, 0.22f); }
+const char* ship_mesh(ShipKind kind, uint8_t side)
+{
+    switch (kind) {
+    case ShipKind::Caracara: return "caracara";
+    case ShipKind::Goshawk: return "osprey";
+    case ShipKind::Petrel: return "petrel";
+    case ShipKind::Heavy: case ShipKind::Reactor: return "marabou";
+    case ShipKind::Bulwark: return "bulwark";
+    case ShipKind::Lancer: return "lancer";
+    case ShipKind::Gnat: return "gnat";
+    case ShipKind::Sparrow: return "sparrow";
+    case ShipKind::Harrier: return "harrier";
+    default: return side == kOurs ? "fighter" : "skua";
+    }
+}
+Engines engines_of(ShipKind kind)
+{
+    if (kind == ShipKind::Goshawk || kind == ShipKind::Petrel) return {{{21.5f, 0, 69}, {-21.5f, 0, 69}, {0, 0.4f, 62}}, 3, 3.8f};
+    if (capital(kind)) return {{{9.2f, 0.2f, 70}, {-9.2f, 0.2f, 70}, {}}, 2, 4.4f};
+    if (kind == ShipKind::Harrier) return {{{-4.1f, 0.4f, 14.8f}, {4.1f, 0.4f, 14.8f}, {}}, 2, 1.25f};
+    if (kind == ShipKind::Gnat) return {{{0, 0, 3.0f}, {}, {}}, 1, 0.45f};
+    if (is_heavy(kind)) return {{{-7.4f, -1.1f, 16.6f}, {7.4f, -1.1f, 16.6f}, {0, 0.2f, 17.4f}}, 3, 1.5f};
+    return {{{-2.3f, -0.1f, 8.7f}, {2.3f, -0.1f, 8.7f}, {}}, 2, 0.75f};
+}
+
 // book-begin: engine-burns
 void engine_burns(Effects& fx, const vec3& at, const glm::quat& stands, float wide, float work, const vec3& light, const vec3& eye, const vec3& right, bool points, float streak)
 {
@@ -168,7 +164,7 @@ std::vector<ThingsScript::Run> fight_runs()
     // Twice as many rocks as there are: another round has others, and a place rests for three frames before somebody else gets it.
     return {{.kind = Kind::Rests, .count = 2 * kMostRocks, .meshes = rocks},
             {.kind = Kind::Moves, .count = 2 * kPiecesOfPlace, .meshes = {}, .parts = 32},                 // Kestrel turns; it arrives in pieces, and each takes a place
-            {.kind = Kind::Moves, .count = kMostShips, .meshes = {"fighter", "skua", "marabou", "sparrow", "lancer", "gnat", "bulwark"}},
+            {.kind = Kind::Moves, .count = kMostShips + 16, .meshes = {"fighter", "skua", "marabou", "sparrow", "lancer", "gnat", "bulwark"}},
             {.kind = Kind::Moves, .count = kMostWreckage, .meshes = pieces},
             {.kind = Kind::Moves, .count = kMostMissiles, .meshes = {"missile"}},
             {.kind = Kind::Moves, .count = 2 * kBoats, .meshes = {"boat"}},
@@ -206,14 +202,14 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = 24, .meshes = {"osprey_armed", "goshawk_armed", "petrel_armed"}},
             {.kind = Kind::Moves, .count = 104, .meshes = {"fighter_gun", "fighter_barrel", "fighter_cradle", "fighter_sled", "fighter_arms", "skua_gun", "marabou_gun", "harrier_gun_posts"}},
             {.kind = Kind::Moves, .count = 144, .meshes = {"harrier_lid_right_outer", "harrier_lid_right_inner", "harrier_lid_left_outer", "harrier_lid_left_inner", "harrier_door_right", "harrier_door_left", "harrier_arms", "sparrow_lid_right_outer", "sparrow_lid_right_inner", "sparrow_lid_left_outer", "sparrow_lid_left_inner", "sparrow_hatch_right", "sparrow_hatch_left", "fighter_hatch_right", "fighter_hatch_left", "fighter_lid_right_outer", "fighter_lid_right_inner", "fighter_lid_left_outer", "fighter_lid_left_inner", "fighter_laser"}},
-            {.kind = Kind::Moves, .count = 97, .meshes = {"workshop_arms", "workshop_arms_wide", "arm_pod", "arm_pod_door", "arm_seekers", "arm_swarm", "arm_torpedo", "arm_pulse", "arm_lance", "arm_scatter", "arm_scatter_barrel", "arm_rail", "arm_rail_barrel", "lancer_more", "bulwark_more"}},
+            {.kind = Kind::Moves, .count = 105, .meshes = {"workshop_arms", "workshop_arms_wide", "arm_pod", "arm_pod_door", "arm_seekers", "arm_swarm", "arm_torpedo", "arm_pulse", "arm_lance", "arm_scatter", "arm_scatter_barrel", "arm_rail", "arm_rail_barrel", "lancer_more", "bulwark_more"}},
             {.kind = Kind::Moves, .count = 3, .meshes = {"cockpit"}},
             {.kind = Kind::Moves, .count = 9, .meshes = {"cockpit_stick", "cockpit_throttle", "fighter_open"}},
             {.kind = Kind::Moves, .count = 8, .meshes = {"caracara", "osprey", "goshawk", "petrel"}},
             {.kind = Kind::Moves, .count = 64, .meshes = {"corvette_turret", "osprey_turret", "goshawk_turret", "petrel_turret"}},
             {.kind = Kind::Moves, .count = 4 * kBigPieces, .meshes = large},
             {.kind = Kind::Moves, .count = 2, .meshes = {"workshop"}},
-            {.kind = Kind::Moves, .count = 4, .meshes = {"harrier", "harrier_dead"}},
+            {.kind = Kind::Moves, .count = 8, .meshes = {"harrier", "harrier_dead"}},
             {.kind = Kind::Moves, .count = 2, .meshes = {"great_mouth"}},
             {.kind = Kind::Moves, .count = 4, .meshes = {"shielder"}}};
 }
@@ -270,6 +266,7 @@ void FightShown::begin(Stage& stage, Sounds& sounds, const Fight& fight, const d
     for (const auto& [run, all] : {std::pair{kShipsRun, &ships_}, {kTurretsRun, &turrets_}, {kReactorsRun, &reactors_}, {kDishesRun, &dishes_}, {kWatchRun, &watch_}, {kPiecesRun, &pieces_}, {kCapitalsRun, &capitals_}, {kMountedRun, &on_capitals_}, {kBigPiecesRun, &big_pieces_}, {kMissilesRun, &missiles_}})
         for (const auto& [id, h] : *all) stage.remove(run, h, true);
     while (!mounted_.empty()) mounts_go(stage, mounted_.begin()->first);
+    for (const auto& [id, e] : endings_) { if (e.ship) stage.remove(e.run, e.ship, true); if (e.more) stage.remove(kMounts6Run, e.more, true); }
     for (const Handle h : lamps_) lamp_remove(stage.lamps(), h);
     for (const auto& [id, h] : engines_) sound_stop(sounds, h);
     for (const auto& [id, h] : hums_) sound_stop(sounds, h);
@@ -313,14 +310,25 @@ void FightShown::explode(Stage& stage, const dvec3& at, const dvec3& speed, floa
 }
 // book-end: explode
 
+void FightShown::pops(Stage& stage, const dvec3& at, const dvec3& speed, float size, const FightView& v)
+{
+    Effects& e = stage.effects();
+    const vec3 p = vec3(at - v.origin), u = 0.92f * vec3(speed), way = glm::normalize(any_way() + vec3(0, 1e-3f, 0));
+    effect_add(e, {.look = Look::Flash, .place = p, .speed = u, .light = {46, 30, 17}, .size = 0.7f * size, .grows = 5 * size, .life = 0.10f});
+    for (int i = 0; i < 3; ++i) effect_add(e, {.look = Look::Fire, .place = p + 0.3f * size * static_cast<float>(i) * way, .speed = u + (6.0f + 5.0f * static_cast<float>(i)) * way, .light = vec3(7.5f, 6.4f, 5.2f), .size = (0.42f - 0.08f * static_cast<float>(i)) * size, .grows = 1.5f * size, .life = 0.42f + 0.1f * static_cast<float>(i)});
+    sparks(stage, at, 0.9 * speed, {30, 16, 6}, 7, 26 + 4 * size, v);
+    bursts_.push_back({at, vec3(1, 0.55f, 0.22f) * 1500.0f * size * size, 0.16f, 0.16f, std::min(0.3f * size, 6.0f), 0});
+}
+
 // What is left of a large ship: it burns where it has been torn, for a while.
 void FightShown::big_pieces_show(Stage& stage, const FightView& v, std::vector<FreeLamp>& wanted)
 {
     follow(stage, kBigPiecesRun, big_pieces_, v.now.wrecks, [](const Wreck& w) { return (w.kind == ShipKind::Caracara ? "wreck_caracara_" : giant(w.kind) ? "wreck_meridian_" : "wreck_goshawk_") + std::to_string(w.shape % kBigPieces); },
-           [&](const Wreck& w) -> std::optional<glm::mat4> { return capital(w.kind) ? std::optional(matrix(pose_of(v, &World::wrecks, w), std::clamp(w.left, 0.01f, 1.0f))) : std::nullopt; });
+           [&](const Wreck& w) -> std::optional<glm::mat4> { return capital(w.kind) ? std::optional(wreck_matrix(v, w)) : std::nullopt; });
     for (const Wreck& w : v.now.wrecks) {
         if (!capital(w.kind) || w.left < 25) continue;
-        const Pose p = pose_of(v, &World::wrecks, w);
+        const glm::mat4 stands = wreck_matrix(v, w);
+        const Pose p = {vec3(stands[3]), glm::quat_cast(stands)};
         const float burns = std::min(1.0f, (w.left - 25) / 40);
         const float large = giant(w.kind) ? 4.6f : 1.0f;
         for (const float end : {-15.0f, 15.0f}) wanted.push_back({.place = p.place + p.facing * vec3(0, 0, large * end), .radius = 2 * large, .light = burns * (0.8f + 0.2f * std::sin(23 * w.left + end)) * vec3(1, 0.42f, 0.12f) * 2600.0f * large * large});
@@ -419,7 +427,15 @@ void FightShown::happened(Stage& stage, Sounds& sounds, const std::vector<Event>
             break;
         case What::ShieldBack: if (own) sound_play(sounds, "shield_back", {.own = true}, 0.5f); break;
         case What::Explosion: {
-            explode(stage, e.at, whose ? whose->speed : dvec3(0), std::clamp(e.strength, 4.0f, 70.0f), v);
+            // Whatever bursts in a wreck flies on with it.
+            const auto in = whose || !e.other ? v.now.wrecks.end() : std::ranges::find_if(v.now.wrecks, [&](const Wreck& w) { return w.id == e.other || glm::distance(wreck_at(w), e.at) < 20; });
+            const dvec3 goes = whose ? whose->speed : in != v.now.wrecks.end() ? in->speed : dvec3(0);
+            if (in != v.now.wrecks.end() && e.strength < 0.45f * in->size) {        // something small in it: a flash, a tongue of fire, sparks. The ship is what one is to see
+                pops(stage, e.at, goes, e.strength, v);
+                sound_play(sounds, "burst", here(e.at), 0.8f, 0.8f + 0.5f * static_cast<float>(chance_share(chance_)));
+                break;
+            }
+            explode(stage, e.at, goes, std::clamp(e.strength, 4.0f, 70.0f), v);
             const bool large = e.strength > 10;
             sound_play(sounds, large ? "explosion" : "burst", here(e.at), large ? 1.6f : 1.0f, 0.9f + 0.2f * static_cast<float>(chance_share(chance_)));
             if (large) for (int i = 0; i < 3; ++i) late_.push_back({e.at + 0.6 * static_cast<double>(e.strength) * dvec3(any_way()), whose ? 0.4 * whose->speed : dvec3(0), 0.15f + 0.2f * static_cast<float>(i), std::min(0.45f * e.strength, 40.0f)});
@@ -729,8 +745,9 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     if (!air_) stage.air({}, 0, {0, 0, 1}, 0, 0, 0);                    // out there is none
     lanes_show(stage, v, poses.contains(v.player) ? poses[v.player].place : vec3(v.eye - v.origin), wanted);
     // The pieces of one ship have numbers that follow each other, so no two of them are the same one. At the end of its time a piece gets smaller until it is gone.
-    follow(stage, kPiecesRun, pieces_, v.now.wrecks, [](const Wreck& w) { return piece_of(wreck_mesh(w.kind, w.side), w.id); },
-           [&](const Wreck& w) -> std::optional<glm::mat4> { return capital(w.kind) ? std::nullopt : std::optional(matrix(pose_of(v, &World::wrecks, w), std::clamp(w.left, 0.01f, 1.0f))); });
+    follow(stage, kPiecesRun, pieces_, v.now.wrecks, [](const Wreck& w) { return piece_of(wreck_mesh(w.kind, w.side), w.shape); },
+           [&](const Wreck& w) -> std::optional<glm::mat4> { return capital(w.kind) || w.whole ? std::nullopt : std::optional(wreck_matrix(v, w)); });
+    wrecks_show(stage, v, wanted), cuts_show(stage, v, wanted);
     big_pieces_show(stage, v, wanted);
     follow(stage, kMissilesRun, missiles_, v.now.missiles, [](const Missile&) { return "missile"; }, [&](const Missile& m) -> std::optional<glm::mat4> {
         const dvec3 to = glm::normalize(m.speed + dvec3(0, 1e-9, 0));

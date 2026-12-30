@@ -69,7 +69,30 @@ std::string hulls_load(const std::filesystem::path& folder, Hulls& out)
     if (const std::string wrong = mounts_read({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, all.mounts); !wrong.empty()) return "mounts.txt, " + wrong;
     if (!read_file(folder / "guns.txt", bytes)) return "guns.txt: it cannot be read";
     if (const std::string wrong = guns_read({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, all.guns); !wrong.empty()) return "guns.txt, " + wrong;
+    if (!read_file(folder / "wrecks.txt", bytes)) return "wrecks.txt: it cannot be read";
+    if (const std::string wrong = pieces_read({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, all.pieces); !wrong.empty()) return "wrecks.txt, " + wrong;
     out = std::move(all);
+    return {};
+}
+
+std::string pieces_read(std::string_view text, std::array<std::array<glm::vec3, 8>, 3>& out)
+{
+    std::array<std::array<glm::vec3, 8>, 3> all = {};
+    std::array<size_t, 3> many = {};
+    std::istringstream lines{std::string(text)};
+    std::string line;
+    for (int number = 1; std::getline(lines, line); ++number) {
+        std::istringstream words(line.substr(0, line.find('#')));
+        words.imbue(std::locale::classic());
+        std::string hull, more;
+        if (!(words >> hull)) continue;
+        glm::vec3 at;
+        const size_t which = hull == "fighter" ? 0 : hull == "skua" ? 1 : hull == "marabou" ? 2 : 3;
+        if (which == 3 || !(words >> at.x >> at.y >> at.z) || words >> more || !(glm::length(at) < 100) || many[which] == 8) return std::format("line {}: a hull and three numbers, eight times for each", number);
+        all[which][many[which]++] = at;
+    }
+    if (many != std::array<size_t, 3>{8, 8, 8}) return "eight pieces of each hull";
+    out = all;
     return {};
 }
 

@@ -14,6 +14,7 @@
 #include "game/fight.h"
 #include "game/journey.h"
 #include "game/sim/weapons.h"
+#include "game/sim/wrecks.h"
 #include "scenes/model/stage.h"
 #include "scenes/space/fight_shown.h"
 #include "scenes/space/hud.h"
@@ -202,6 +203,7 @@ private:
     struct Evening { double credits, owes; std::chrono::steady_clock::time_point from; };
     std::optional<Evening> evening_;            // how it began, in a window
     bool harrier_ = false;
+    int ends_ = 0;
     ShipKind stood_ = ShipKind::Sparrow;        // in the hall, in the last picture
     double credits_ = -1;                       // below 0: as he has
     double quay_clock_ = 0;
@@ -442,6 +444,7 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "ambush") return caught_ = std::clamp(value, 0.0f, 1.0f), journey_.caught = static_cast<double>(caught_), true;
     if (name == "visit") return visit_ = static_cast<int>(value), true;
     if (name == "fuel") return journey_.purse.fuel = std::clamp(static_cast<double>(value), 0.0, 1.0) * tank_room(journey_.purse), true;
+    if (name == "ends") return ends_ = std::clamp(static_cast<int>(value), 0, 3), true;       // for looking at it: all raiders end, 1 at once, 2 tumbling, 3 in parts
     if (name == "hurts") return hurts_ = static_cast<int>(value), true;
     if (name == "close") return close_ = static_cast<int>(value), true;
     if (name == "trigger") return trigger_ = static_cast<int>(value), true;
@@ -1239,6 +1242,10 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     }
     hit_ = std::max(0.0f, hit_ - passed / 0.18f), power_new_ = std::max(0.0f, power_new_ - passed);
     if (controls.pressed.test(Controls::Ctrl) && !arena_ && burst_forbidden(journey_)) says_ = "no burst this close to a station", says_for_ = 2.0f;
+    if (const int how = std::exchange(ends_, 0); how > 0) {
+        for (const Ship& s : std::vector<Ship>(fight_.world.ships)) if (s.side == kTheirs && flies(s.kind) && !capital(s.kind)) ship_ends(fight_.world, s, static_cast<Ends>(how - 1), fight_.tuning, events), std::erase_if(fight_.world.ships, [&](const Ship& o) { return o.id == s.id; });
+        stepped = true;
+    }
     for (const Event& e : events) {
         if (e.what == Event::What::PowerShifts && e.ship == fight_.player) power_new_ = 1.6f, power_to_ = static_cast<int>(e.strength);
         if (e.what == Event::What::AbilityUsed && e.ship == fight_.player) {
@@ -1620,5 +1627,5 @@ std::string space_settings_help()
 {
     return "  bot            0 or 1: somebody else flies the player's ship\n  sharpness      0: as many lines are drawn as the card has time for, as in a window (key L); 1 all of the screen, 2 960, 3 720, 4 540\n  fuel           0 to 1: how full his tank is; said later than at the start (fuel=0.3@20)\n  power          1 to 4 press that key: more for the engines, the weapons, the shield, or evenly; 0 lets go\n  point          the weapons point that far to the right, in halves of the picture's height, without turning the ship\n  keys           0 or 1: all keys are listed, as with K\n  burst          1 presses the key for a burst ahead, 2 to the right, 3 to the left; 0 lets go (burst=1@100 burst=0@110)\n  look, look_up  degrees to the left and up that the head is turned\n  hurts          1: parts of his ship and of the target are hurt, to look at\n  close          1 to 4: his ship from close by: the belly, the belly from ahead, an engine from ahead, an engine from behind; 0: not\n  trigger        1: the laser is held, 2: the gun\n  weapons        0 or 1: they are out, or in, as with F\n  seed           which rocks and whose luck\n  first_person   0 or 1: from the nose\n  hud            0 or 1\n  again          1: another round begins, with other rocks\n  reactor, dish  0: that of the raiders' nest bursts, from then on\n  bursts         seconds from one explosion before the ship to the next; 0: none\n"
            "  petrel         1: he begins in a corvette of his own\n"
-           "  night          1 to 10: the first night, from that beat on\n  harrier        1: he owns one, and flies it\n  credits        so many in his purse at the beginning\n  arena          1: three waves of enemies beside the station; 0: under way in the system\n  begin_at       beside which place of system.txt one begins, 0: the first\n  ambush         0 to 1: on how many trips raiders come; 1: on each, 0: never, and the nest sleeps\n  approach       1: somebody else flies to the next place, with the fast drive; 2: and does nothing when raiders pull at him; 3: to the first signal on the way; 4: through the lanes, round and round; 5, with begin_at=3: through the raiders' caves\n  signs          0: as they come; 1 only wrecks, 2 only calls for help, 3 only traps\n  visit          1 to 4: the arena, but before the bay, at the ring, in the bay, or before three raiders without pilots; 5 to 7: at the mine, before its pit, in it, at its pier; 8 to 11: at the shipyard, before its dock, in the ribs of the cruiser, behind it, over the bow; 12 to 21: at the raiders' nest, before its throat, in it, in the hall, at the shaft, before the back door; 17 at its bar, 18 before the trophies, 19 its reactor, 20 its dish, 21 a turret\n  loud           0 to 1; 0 from the start: no sound at all\n  and all of the scene 'model'\n";
+           "  night          1 to 10: the first night, from that beat on\n  harrier        1: he owns one, and flies it\n  ends           all raiders end now: 1 at once, 2 dark and tumbling, 3 in two or three parts\n  credits        so many in his purse at the beginning\n  arena          1: three waves of enemies beside the station; 0: under way in the system\n  begin_at       beside which place of system.txt one begins, 0: the first\n  ambush         0 to 1: on how many trips raiders come; 1: on each, 0: never, and the nest sleeps\n  approach       1: somebody else flies to the next place, with the fast drive; 2: and does nothing when raiders pull at him; 3: to the first signal on the way; 4: through the lanes, round and round; 5, with begin_at=3: through the raiders' caves\n  signs          0: as they come; 1 only wrecks, 2 only calls for help, 3 only traps\n  visit          1 to 4: the arena, but before the bay, at the ring, in the bay, or before three raiders without pilots; 5 to 7: at the mine, before its pit, in it, at its pier; 8 to 11: at the shipyard, before its dock, in the ribs of the cruiser, behind it, over the bow; 12 to 21: at the raiders' nest, before its throat, in it, in the hall, at the shaft, before the back door; 17 at its bar, 18 before the trophies, 19 its reactor, 20 its dish, 21 a turret\n  loud           0 to 1; 0 from the start: no sound at all\n  and all of the scene 'model'\n";
 }

@@ -1,0 +1,26 @@
+# Where each piece of a broken ship was in it, in metres (x to the right, y up, -z ahead): put together there, the eight of them are the ship. Written by tools/space/wrecks.py; whoever flies which
+# hull is said in src/game/sim/wrecks.cpp.
+fighter   -2.259   0.048   7.052
+fighter    0.208  -0.172  -4.745
+fighter    4.678  -0.412   3.649
+fighter    1.809   1.081   4.905
+fighter    2.213  -0.011  -0.598
+fighter    2.016  -0.194   7.387
+fighter   -3.663  -0.099   3.026
+fighter   -1.444   0.092  -1.579
+skua       2.082  -0.061   7.123
+skua       0.044  -0.302  -6.968
+skua      -4.627   0.582  -1.450
+skua       4.672   0.556  -1.464
+skua      -2.136  -0.082   2.255
+skua      -2.074  -0.090   6.947
+skua       0.033   0.055  -2.809
+skua       2.190  -0.077   2.568
+marabou   -0.013   0.464  14.124
+marabou    0.019  -0.165 -11.136
+marabou    7.308  -0.808   2.545
+marabou   -7.334  -0.657   3.042
+marabou   -7.359  -1.107  12.910
+marabou   -0.195  -2.736  -0.199
+marabou    0.044   2.538  -0.015
+marabou    7.272  -1.026  12.468

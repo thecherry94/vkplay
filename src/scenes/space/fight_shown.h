@@ -22,6 +22,17 @@
 enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kPlacesRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun, kTugsRun, kPanelsRun, kParkedRun, kSpacersRun, kNestBoatsRun, kRemainsRun, kTurretsRun, kReactorsRun, kDishesRun, kPostsRun, kHighwayRun, kWatchRun, kTrafficRun, kMountsRun = kTrafficRun + 11, kMounts2Run, kMounts6Run, kCockpitRun, kCockpitPartsRun, kCapitalsRun, kMountedRun, kBigPiecesRun, kWorkshopRun, kHarrierRun, kMouthRun, kShielderRun };      // from kTrafficRun on one for each kind of craft; the last: parts of weapons with one material, with two and with six; the cockpit, and with four materials what moves in it and the hull around it
 // An engine that burns: at its nozzle a few points, so hot that they are white, around them a haze, a flame behind it, and the streak that a lens draws through strong lamps. `at`: the middle of the
 // nozzle; back: which way it blows; wide: its radius; work: 0 idle, 1 all it has, more in a burst; points: not where the model has a grille of its own.
+const char* ship_mesh(ShipKind kind, uint8_t side);
+glm::vec3 engine_light(uint8_t side);
+// In the ship's own frame: where its engines end, and how wide they are.
+struct Engines {
+    glm::vec3 at[3];
+    int count;
+    float wide;
+};
+Engines engines_of(ShipKind kind);
+struct FightView;
+glm::mat4 wreck_matrix(const FightView& view, const Wreck& wreck);       // where it is in this picture; wrecks_shown.cpp
 void engine_burns(Effects& effects, const glm::vec3& at, const glm::quat& stands, float wide, float work, const glm::vec3& light, const glm::vec3& eye, const glm::vec3& right, bool points = true, float streak = 1);
 std::vector<ThingsScript::Run> fight_runs();
 MeshRoom place_room();               // for the bodies of places, which arrive
@@ -129,8 +140,19 @@ private:
     void arrives(uint32_t ship, float length);                                                                  // arrivals_shown.cpp
     void arrivals_show(Stage& stage, Sounds& sounds, const FightView& v, std::vector<FreeLamp>& wanted);
     void tear_shows(Stage& stage, Sounds& sounds, const FightView& v, const glm::mat4& it, float stern, float since, std::vector<FreeLamp>& wanted);
+    struct Ending {                 // a wreck that still hangs together
+        float since = 0, wait = 0;
+        glm::vec3 place = {};       // where it burns, -1 to 1
+        uint32_t run = 0;
+        Handle ship, more;          // the dark ship itself, and what is not on every one of its hull
+    };
+    std::map<uint32_t, Ending> endings_;
+    std::map<uint32_t, std::vector<glm::vec3>> rims_;           // the edges of what a great beam has cut, by group
+    void wrecks_show(Stage& stage, const FightView& v, std::vector<FreeLamp>& wanted);       // wrecks_shown.cpp
+    void cuts_show(Stage& stage, const FightView& v, std::vector<FreeLamp>& wanted);
     void big_pieces_show(Stage& stage, const FightView& v, std::vector<FreeLamp>& wanted);
     void explode(Stage& stage, const glm::dvec3& at, const glm::dvec3& speed, float size, const FightView& view);
+    void pops(Stage& stage, const glm::dvec3& at, const glm::dvec3& speed, float size, const FightView& view);
     void sparks(Stage& stage, const glm::dvec3& at, const glm::dvec3& speed, glm::vec3 light, int count, float fast, const FightView& view);
     void shield_hit(const Event& event, const Ship& ship, const FightView& view, float radius, float light);
     void lamps(Stage& stage, const FightView& view, std::vector<FreeLamp> wanted);

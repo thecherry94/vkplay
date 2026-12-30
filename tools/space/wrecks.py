@@ -144,7 +144,7 @@ def build(folder):
         accessors.append(a)
         return len(accessors) - 1
 
-    total = 0
+    total, places = 0, []
     for number, (name, unit) in enumerate(SHIPS.items()):
         with open(os.path.join(folder, name, f"{name}.gltf")) as f:
             ship = json.load(f)
@@ -179,6 +179,7 @@ def build(folder):
             inside = inner_side(np.concatenate(outer), 0.06 * unit, 3, 0.004 * unit ** 2)            # 3: heat
             sheets = [outer[0], np.concatenate((outer[1], inside))]
             middle = np.concatenate([s[:, :, :3].reshape(-1, 3) for s in sheets]).mean(axis=0)
+            places.append(f"{name:<8} {middle[0]:7.3f} {middle[1]:7.3f} {middle[2]:7.3f}")
             primitives = []
             for i, s in enumerate(sheets):
                 rows = s.reshape(-1, 12).copy()
@@ -204,17 +205,20 @@ def build(folder):
     file = {"asset": {"version": "2.0", "generator": "vkplay tools/space/wrecks.py"}, "scene": 0, "scenes": [{"nodes": list(range(len(nodes)))}], "nodes": nodes, "meshes": meshes, "materials": materials,
             "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}], "textures": textures, "images": images,
             "buffers": [{"uri": "wrecks.bin", "byteLength": len(data)}], "bufferViews": views, "accessors": accessors, "extensionsUsed": ["KHR_mesh_quantization"], "extensionsRequired": ["KHR_mesh_quantization"]}
-    return (json.dumps(file, indent=1) + "\n").encode(), bytes(data), total
+    table = ("# Where each piece of a broken ship was in it, in metres (x to the right, y up, -z ahead): put together there, the eight of them are the ship. Written by tools/space/wrecks.py; whoever flies which\n"
+             "# hull is said in src/game/sim/wrecks.cpp.\n" + "\n".join(places) + "\n")
+    return (json.dumps(file, indent=1) + "\n").encode(), bytes(data), total, table.encode()
 
 
 if __name__ == "__main__":
     folder = sys.argv[1]
-    text, data, total = build(folder)
+    text, data, total, table = build(folder)
+    files = ((os.path.join(folder, "wrecks.gltf"), text), (os.path.join(folder, "wrecks.bin"), data), (os.path.join(folder, "..", "..", "game", "hulls", "wrecks.txt"), table))
     if "--check" in sys.argv:
-        same = [open(os.path.join(folder, n), "rb").read() == b for n, b in (("wrecks.gltf", text), ("wrecks.bin", data))]
+        same = [open(n, "rb").read() == b for n, b in files]
         print("as written" if all(same) else "the ships have changed: run tools/space/wrecks.py")
         sys.exit(0 if all(same) else 1)
-    for n, b in (("wrecks.gltf", text), ("wrecks.bin", data)):
-        with open(os.path.join(folder, n), "wb") as f:
+    for n, b in files:
+        with open(n, "wb") as f:
             f.write(b)
     print(f"{total} triangles, {len(data) / 1e6:.1f} MB")

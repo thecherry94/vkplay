@@ -100,6 +100,7 @@ void great_step(GreatBeam& b, World& world, const Tuning& t, std::vector<Event>&
     if (met) {
         costs(*met, static_cast<float>(kStep) * (giant(met->kind) ? t.great.giant : t.great.large));
         const glm::dvec3 at = b.from + b.way * b.length;
+        if (met->hull <= 0 && !giant(met->kind)) met->cut = true, met->cut_at = static_cast<float>((glm::inverse(stands(*met)) * (at - met->place)).z);      // two halves are left of it (wrecks.h)
         if (shows) events.push_back({.what = Event::What::HitHull, .ship = met->id, .other = on, .from = b.from, .at = at, .normal = glm::vec3(-b.way), .strength = 60});
     }
     for (Ship& s : world.ships) {

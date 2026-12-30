@@ -35,6 +35,7 @@ add_library(vkplay_game STATIC
     sim/drive.cpp
     sim/burst.cpp
     sim/ability.cpp
+    sim/wrecks.cpp
     sim/power.cpp
     sim/flight.cpp
     sim/great.cpp
@@ -55,7 +56,7 @@ target_link_libraries(vkplay_game PUBLIC glm::glm vkplay_game_words)
 
 # One test program for each file of rules. None needs a card, a window or a sound device.
 file(MAKE_DIRECTORY ${TEST_OUT}/runs/game)
-foreach(name flight ability burst power tuning touch hull station system fast_drive weapons arms guns giants great night raiders fight journey ambush lane nest ways chatter contact trade workshop practice save parts corvette petrel climb)
+foreach(name flight ability wrecks burst power tuning touch hull station system fast_drive weapons arms guns giants great night raiders fight journey ambush lane nest ways chatter contact trade workshop practice save parts corvette petrel climb)
     add_executable(test_${name} tests/test_${name}.cpp)
     target_link_libraries(test_${name} PRIVATE vkplay_game)
     target_compile_definitions(test_${name} PRIVATE VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")

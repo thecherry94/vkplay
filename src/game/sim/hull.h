@@ -57,8 +57,11 @@ struct Hulls {
     std::array<ShipParts, kPartShips> parts;             // what lies in them: parts.txt in the same folder
     std::array<std::vector<HullMount>, kPartShips> mounts;       // where turrets sit on them: mounts.txt
     std::array<std::vector<GunMount>, kPartShips> guns;          // and the guns that the pilot fires: guns.txt
+    std::array<std::array<glm::vec3, 8>, 3> pieces = {};         // where the eight pieces of each hull that breaks were in it: wrecks.txt
     bool operator==(const Hulls&) const = default;
 };
+// Lines of `fighter|skua|marabou x y z`, eight of each.
+std::string pieces_read(std::string_view text, std::array<std::array<glm::vec3, 8>, 3>& out);
 
 // From the bytes of such a file, which comes from outside: nothing in it is believed. Returns what is wrong, or nothing; then `out` is whole.
 std::string hull_read(std::span<const uint8_t> bytes, HullShape& out);

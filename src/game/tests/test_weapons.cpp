@@ -399,21 +399,17 @@ void missiles()
 
 void bursts()
 {
-    int fewest = 100, most = 0;
     for (uint64_t chance = 1; chance < 40; ++chance) {
         Range r;
         r.world.chance = chance;
         const uint32_t you = r.add(ShipKind::Light, 1, {0, 0, -400}, {0, 0, -150});
         world_find(r.world, you)->hull = 0;
         r.step();
-        CHECK(!r.ship(you) && r.count(Event::What::ShipGone, you) == 1 && r.count(Event::What::Explosion, you) == 1, "gone, told once");
-        const int pieces = static_cast<int>(r.world.wrecks.size());
-        fewest = std::min(fewest, pieces), most = std::max(most, pieces);
+        CHECK(!r.ship(you) && r.count(Event::What::ShipGone, you) == 1 && r.count(Event::What::Explosion, you) == 1, "gone, told once; how it ends is in test_wrecks");
         for (const Wreck& w : r.world.wrecks) CHECK(glm::length(w.speed - glm::dvec3(0, 0, -150)) < 40, "a piece keeps the ship's speed");
-        r.run(120);
+        r.run(130);
         CHECK(r.world.wrecks.empty(), "pieces do not fly for ever");
     }
-    CHECK(fewest >= 4 && most <= 8 && fewest < most, "%d to %d pieces", fewest, most);
 }
 
 // Every number that names somebody names somebody who is there, or nobody.

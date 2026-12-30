@@ -175,6 +175,8 @@ struct Ship {
     bool ability_held = false;          // the key is still down
     float comes = 0;                    // seconds that it still needs to fall out of fast flight (scenes/space/arrivals.h): it is there, but nobody can see or choose it yet
     bool spared = false;                // a story still needs it: hurt, but never lost
+    bool cut = false;                   // a great beam has killed it, there:
+    float cut_at = 0;                   // metres along its own z
     float dying = 0;                    // seconds until a large ship that has no hull left bursts; 0: it lives
     bool operator==(const Ship&) const = default;
 };
@@ -206,7 +208,7 @@ struct Flare {
     float left = 0;
     bool operator==(const Flare&) const = default;
 };
-struct Wreck {                          // a piece of a ship that is gone
+struct Wreck {                          // a piece of a ship that is gone, or what still hangs together of it (wrecks.h)
     uint32_t id = 0;
     ShipKind kind = ShipKind::Fighter;
     uint8_t side = 0;
@@ -215,6 +217,17 @@ struct Wreck {                          // a piece of a ship that is gone
     glm::dquat facing = {1, 0, 0, 0};
     glm::vec3 spin = {};
     float size = 0, left = 0;           // m, s
+    float fuse = 0;                     // seconds for which it still hangs together with others, or is still the whole ship; then it breaks or bursts. 0: a piece like any other
+    bool whole = false;                 // the ship itself, without light and without anybody at the stick
+    uint8_t breaks = 0;                 // into so many parts at the end of the fuse; 0: it bursts
+    bool leads = false;                 // of those that hang together this one says what happens to them
+    uint32_t group = 0;                 // they have the same number, place, way and turning,
+    glm::dvec3 arm = {};                // and each is so far away from that place, in the frame that turns
+    glm::vec3 wild = {};                // rad/s: how it will turn in a moment
+    float next = 0;                     // seconds until something small in it bursts
+    uint32_t of = 0;                    // the ship that it was
+    float cut = 0;                      // seconds since a great beam has cut it here, on the plane z = `edge` of the ship's frame; 0: it was torn
+    float edge = 0;
     bool operator==(const Wreck&) const = default;
 };
 

@@ -45,7 +45,7 @@ void burns()
         s.run(static_cast<double>(n.glows) + static_cast<double>(n.burns));
         const Ship* he = world_find(s.fight.world, s.fight.player);
         CHECK(aside < 20 ? !he : he && he->shield == 1 && he->hull == 1, "%.0f m beside it: %s", aside, he ? "alive" : "gone");
-        CHECK(s.ship(s.target).dying > 0 || s.ship(s.target).hull < 0.05f, "a corvette does not stand it: %.2f", static_cast<double>(s.ship(s.target).hull));
+        CHECK(!world_find(s.fight.world, s.target) && std::ranges::any_of(s.fight.world.wrecks, [](const Wreck& w) { return w.kind == ShipKind::Goshawk && w.cut > 0; }), "a corvette does not stand it: it is cut in two");
         CHECK(s.beam.state == GreatBeam::State::Rests && s.beam.length == 0 && s.beam.burnt == 1, "and it rests");
     }
 }
