@@ -18,7 +18,7 @@ const Fitting& fitting_of(int bay) { return kFittings[kFittingOf[bay]]; }
 // A hatch for guns: each gun as one that aims for itself and as one that does not, then a row for each set of groups, which says what fires it.
 constexpr int kGunRows = 2 * kArmsOfEach;
 constexpr bool is_gun(int bay) { return bay >= 0 && bay < 2; }
-int offers_of(int bay) { return is_gun(bay) ? kGunRows + kGunSets : is_hatch(bay) ? kArmsOfEach : bay == kPractice ? practice_many() : 2; }
+int offers_of(int bay, const Purse& purse) { return is_gun(bay) ? kGunRows + kGunSets : is_hatch(bay) ? kArmsOfEach : bay == kPractice ? practice_many(purse) : 2; }
 struct Choice { uint8_t which = 0; bool fixed = false; bool operator==(const Choice&) const = default; };
 Choice own_of(const Arms& a, int slot) { return {arm_in(a, static_cast<size_t>(slot)), is_gun(slot) && a.guns[static_cast<size_t>(slot)].fixed}; }
 Choice choice_of(int slot, int offer) { return is_gun(slot) ? Choice{static_cast<uint8_t>(offer / 2), offer % 2 == 1} : Choice{static_cast<uint8_t>(offer), false}; }
@@ -142,11 +142,11 @@ void workshop_step(Journey& j, WorkshopHand& hand)
     }
     if (wants.backs) w.inside = false;
     if (wants.moves != 0) {
-        if (w.inside) w.offer = std::clamp(w.offer + wants.moves, 0, offers_of(w.bay) - 1);
+        if (w.inside) w.offer = std::clamp(w.offer + wants.moves, 0, offers_of(w.bay, j.purse) - 1);
         else w.bay = (w.bay + wants.moves % kBays + kBays) % kBays;
     }
     if (wants.enters && !w.inside) return looks_into();
-    if (w.inside && wants.offer >= 0 && wants.offer < offers_of(w.bay)) w.offer = wants.offer;
+    if (w.inside && wants.offer >= 0 && wants.offer < offers_of(w.bay, j.purse)) w.offer = wants.offer;
     if (!wants.takes) return;
     if (!w.inside) return looks_into();
     // book-end: exchange
@@ -280,7 +280,7 @@ WorkshopSeen workshop_seen(const Journey& j)
         return seen;
     }
     if (w.bay == kPractice) {
-        for (int which = 0; which < practice_many(); ++which) seen.offers.push_back({.title = practice_foes(which).name, .sub = practice_foes(which).who});
+        for (int which = 0; which < practice_many(p); ++which) seen.offers.push_back({.title = practice_foes(which).name, .sub = practice_foes(which).who});
         const PracticeFoes& foes = practice_foes(w.inside ? w.offer : 0);
         seen.kind = "PRACTICE", seen.title = w.inside ? foes.name : kBayNames[kPractice], seen.how = "Nothing in it is real, but the way they fly.";
         seen.text = "Out among the rocks, with the ship as it stands here, against raiders of your choice. It costs nothing, nothing is lost, and no time passes.";

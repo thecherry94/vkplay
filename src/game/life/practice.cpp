@@ -1,6 +1,7 @@
 #include "game/life/practice.h"
 
 #include "game/journey.h"
+#include "game/sim/weapons.h"
 
 #include <algorithm>
 #include <cmath>
@@ -17,12 +18,14 @@ const PracticeFoes& practice_foes(int which)
         {"Six Gnats", "tiny, quick, never alone", Rank::Novices, {Gnat, Gnat, Gnat, Gnat, Gnat, Gnat}},
         {"Bulwark", "with a Skua: armour in front, nothing behind", Rank::Veterans, {Bulwark, Light}},
         {"Their best", "a Lancer, a Marabou, two Skuas, and they can fly", Rank::Aces, {Lancer, Heavy, Light, Light}},
+        {"Eight Skuas", "in your Petrel: what comes for a corvette", Rank::Veterans, {Light, Light, Light, Light, Light, Light, Light, Light}, true},
+        {"Caracara", "in your Petrel: one corvette against another", Rank::Veterans, {Caracara}, true},
     };
     return kFoes[static_cast<size_t>(std::clamp(which, 0, static_cast<int>(kFoes.size()) - 1))];
 }
-int practice_many() { return 6; }
+int practice_many(const Purse& purse) { return purse.corvette ? 8 : 6; }
 
-bool practises(const Journey& j) { return j.practice.kept != nullptr; }
+bool practises(const Journey& j) { return j.practice.on; }
 
 namespace {
 
@@ -36,11 +39,7 @@ bool free_there(const RockGrid& grid, const glm::dvec3& at, double room)
 void ends(Journey& j, std::string says, bool good)
 {
     Practice& p = j.practice;
-    const std::shared_ptr<const PracticeKept> kept = std::exchange(p.kept, nullptr);
-    const Tuning tuning = j.fight.tuning;       // read again meanwhile, perhaps
-    j.fight = kept->fight, j.fight.tuning = tuning;
-    j.docking = kept->docking, j.desk = kept->desk;
-    j.workshop = kept->workshop;
+    p.on = false, aside_back(j);
     Workshop& w = j.workshop;
     w.state = Workshop::State::There, w.since = 0, w.out = {}, w.exchanges = 0, w.practice = -1;
     w.bay = static_cast<int>(Bay::Practice), w.inside = true, w.offer = p.which;
@@ -54,20 +53,23 @@ void practice_begins(Journey& j, int which)
 {
     Practice& p = j.practice;
     const uint64_t rounds = p.rounds + 1;
-    p = {.kept = std::make_shared<PracticeKept>(j.fight, j.docking, j.workshop, j.desk), .which = which, .rounds = rounds};
-    j.docking = {}, j.workshop = {}, j.desk = {}, j.workshop_hand = {}, j.desk_hand = {}, j.hand = {};
-
-    // The same rocks, the same station far behind them; of all ships only his. Numbers go on, so that nobody here is taken for somebody there.
+    p = {.on = true, .which = which, .rounds = rounds};
+    aside_put(j);                       // the same rocks, the same station far behind them
     Fight& fight = j.fight;
-    std::erase_if(fight.world.ships, [&](const Ship& s) { return s.id != fight.player; });
-    fight.pilots.clear(), fight.world.shots.clear(), fight.world.missiles.clear(), fight.world.flares.clear(), fight.world.wrecks.clear();
     fight.world.chance ^= rounds * 0x9e3779b97f4a7c15u;
     const PracticeFoes& foes = practice_foes(which);
     const auto rank = static_cast<size_t>(foes.rank);
-    fight.peace = true, fight.purse = kPurseBy[rank], fight.prey = fight.mark = 0, fight.air = kAir, fight.weapons_in = false;
+    fight.purse = kPurseBy[rank];
+    if (foes.corvette) {
+        fight_boards(fight, ShipKind::Petrel);
+        Purse his = j.purse;
+        his.flies = true;
+        Ship& petrel = *world_find(fight.world, fight.player);
+        petrel.arms = arms_of(his), petrel.missiles = missiles_full(fight.tuning, petrel, his.racks);
+    }
 
     uint64_t& chance = fight.world.chance;
-    const glm::dvec3 middle = j.here ? j.system.places[*j.here].place : fight.world.ships[0].place;
+    const glm::dvec3 middle = j.here ? j.system.places[*j.here].place : world_find(fight.world, fight.player)->place;
     glm::dvec3 at = middle, way = {0, 0, -1};
     for (int tries = 0; tries < 400; ++tries) {
         const double turned = chance_in(chance, 0, 6.2831853), far = chance_in(chance, 6500, 9000);
@@ -75,8 +77,9 @@ void practice_begins(Journey& j, int which)
         way = glm::normalize(glm::dvec3(middle.x - at.x, 0, middle.z - at.z)), way = glm::normalize(way + 0.45 * glm::dvec3(-way.z, 0.1, way.x));      // the station stands beside whoever comes
         if (free_there(fight.grid, at, 300)) break;
     }
-    Ship& me = fight.world.ships[0];
-    me.place = at, me.facing = glm::quatLookAt(way, glm::dvec3(0, 1, 0)), me.speed = way * 120.0, me.spin = {}, me.throttle = 0.5f, me.hull = me.shield = 1;
+    Ship& me = *world_find(fight.world, fight.player);
+    me.place = at, me.facing = glm::quatLookAt(way, glm::dvec3(0, 1, 0)), me.speed = way * (foes.corvette ? 40.0 : 120.0), me.throttle = 0.5f, me.hull = me.shield = me.armed = 1;
+    riders_stow(fight.world, fight.player);
     for (const ShipKind kind : foes.ships) {
         glm::dvec3 there = at;
         for (int tries = 0; tries < 200; ++tries) {
@@ -84,6 +87,7 @@ void practice_begins(Journey& j, int which)
             if (free_there(fight.grid, there, 40) && std::ranges::all_of(fight.world.ships, [&](const Ship& s) { return glm::distance(s.place, there) > 70; })) break;
         }
         const glm::dvec3 to = glm::normalize(at - there);
+        if (capital(kind)) { (void)fight_capital(fight, kind, kTheirs, there, glm::quatLookAt(to, glm::dvec3(0, 1, 0)), kFliesBy[rank]); continue; }
         Ship& ship = world_add(fight.world, fight.tuning, kind, kTheirs, there, glm::quatLookAt(to, glm::dvec3(0, 1, 0)));
         ship.speed = to * 100.0, ship.throttle = 1, ship.made = kMadeBy[rank];
         fight_joins(fight, ship.id, kFliesBy[rank], 0);

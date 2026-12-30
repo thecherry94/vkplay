@@ -305,7 +305,7 @@ int main(int argc, char** argv)
         else if (name == "seeds") good &= number(seeds);
         else if (name == "threads") good &= number(threads);
         else if (name == "ships") good &= number(ships);
-        else if (name == "practice") good &= number(practises) && practises >= 0 && practises < practice_many();
+        else if (name == "practice") good &= number(practises) && practises >= 0 && practises < 8;
         else if (name == "trace") good &= number(trace);
         else if (name == "skill") good &= number(skill);
         else if (name == "seconds") good &= number(seconds);

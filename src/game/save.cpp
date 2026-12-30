@@ -138,8 +138,8 @@ std::string line_read(std::string_view line, Saved& s)
 Saved save_of(const Journey& j)
 {
     // Whoever leaves in the middle of a practice fight has never left his berth.
-    const Fight& fight = practises(j) ? j.practice.kept->fight : j.fight;
-    const Docking& docking = practises(j) ? j.practice.kept->docking : j.docking;
+    const Fight& fight = true_fight(j);
+    const Docking& docking = true_docking(j);
     Saved s;
     Purse purse = j.purse;
     const bool lost = !world_find(fight.world, fight.player);

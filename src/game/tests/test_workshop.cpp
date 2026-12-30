@@ -151,7 +151,7 @@ void other_places()
         for (int row = 0; row < 9; ++row) {
             v.hand({.offer = row});
             const WorkshopSeen seen = workshop_seen(v.j);
-            CHECK(seen.places.size() == kBays && static_cast<int>(seen.offers.size()) == (bay < 2 ? 9 : is_hatch(bay) ? 3 : bay == static_cast<int>(Bay::Practice) ? practice_many() : 2) && !seen.title.empty() && !seen.text.empty() && (!seen.bars.empty() || seen.kind == "TRIGGERS"), "%s", kBayNames[bay]);
+            CHECK(seen.places.size() == kBays && static_cast<int>(seen.offers.size()) == (bay < 2 ? 9 : is_hatch(bay) ? 3 : bay == static_cast<int>(Bay::Practice) ? practice_many(v.j.purse) : 2) && !seen.title.empty() && !seen.text.empty() && (!seen.bars.empty() || seen.kind == "TRIGGERS"), "%s", kBayNames[bay]);
             for (const WorkshopBar& b : seen.bars) CHECK(b.now >= 0 && b.now <= 1.0001f && b.then >= 0 && b.then <= 1.0001f && !b.value.empty(), "%s: %f %f", b.name.c_str(), static_cast<double>(b.now), static_cast<double>(b.then));
             const auto at = static_cast<size_t>(v.j.workshop.offer);
             CHECK(seen.button.empty() || (!seen.offers[at].his && !seen.offers[at].dear), "a button only where it does something");

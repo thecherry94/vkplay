@@ -7,7 +7,7 @@ target_include_directories(vkplay_game_words PUBLIC ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(vkplay_game_words PUBLIC vkplay_warnings)
 
 add_library(vkplay_game STATIC
-    ambush.cpp raiders.cpp
+    ambush.cpp raiders.cpp aside.cpp
     chatter.cpp
     fight.cpp
     journey.cpp

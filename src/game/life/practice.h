@@ -2,12 +2,9 @@
 #pragma once
 
 #include "game/fight.h"
-#include "game/life/desk.h"
-#include "game/life/docking.h"
-#include "game/life/workshop.h"
+#include "game/life/purse.h"
 #include "game/raiders.h"
 
-#include <memory>
 #include <string>
 #include <vector>
 
@@ -17,18 +14,13 @@ struct PracticeFoes {
     const char *name, *who;
     Rank rank;
     std::vector<ShipKind> ships;
+    bool corvette = false;              // he flies his own large one
 };
 const PracticeFoes& practice_foes(int which);
-int practice_many();
+int practice_many(const Purse& purse);       // those for the corvette only if he has one
 
-struct PracticeKept {                   // what the fight takes the place of
-    Fight fight;
-    Docking docking;
-    Workshop workshop;
-    Desk desk;
-};
 struct Practice {
-    std::shared_ptr<const PracticeKept> kept;       // there as long as it lasts
+    bool on = false;                    // the world is aside for it (aside.h)
     int which = 0;
     uint64_t rounds = 0;                // so that no two are the same
     double since = 0, over = 0;         // seconds; over: since it was decided

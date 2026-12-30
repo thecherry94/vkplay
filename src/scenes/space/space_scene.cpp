@@ -421,7 +421,7 @@ bool SpaceScene::set(std::string_view name, float value)
     }
     if (name == "impatient" && !on) hurried_ = false;
     if (name == "impatient" && on) hurried_ = true;                 // a run without a window that waits for nothing, for measuring
-    if (name == "practice") return practice_ = std::clamp(static_cast<int>(value), 0, practice_many()), shop_ = practice_ > 0 ? 10 * static_cast<int>(Bay::Practice) + practice_ : -1, true;   // with dock=2 visit=38: out for a fight against these, 1 to 6
+    if (name == "practice") return practice_ = std::clamp(static_cast<int>(value), 0, 8), shop_ = practice_ > 0 ? 10 * static_cast<int>(Bay::Practice) + practice_ : -1, true;   // with dock=2 visit=38: out for a fight against these, 1 to 6
     if (name == "shop") return shop_ = std::clamp(static_cast<int>(value), 0, 100), true;       // while docked at Kestrel: into the workshop, to place shop / 10, and there to row shop % 10 of what there is, from 1; 100: up again
     if (name == "petrel") return petrel_ = on, true;            // from the start: his own corvette, and he is in it
     if (name == "arms") {                                   // 100 x laser + 10 x gun + missiles, as in Arms: 210 is lance, scatter gun, seekers
@@ -982,6 +982,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
             log_info("practice: {}", now ? "begins" : "over");
             if (now && bot_) fight_joins(fight_, fight_.player, 0.8f, 0);
             target_ = 0;
+            if (now) weapons_out_ = true;                   // they shoot at once
         }
         if (WorkshopHand& shop = journey_.workshop_hand; in_workshop(journey_.workshop)) {
             const auto pressed = [&](int key) { return controls.pressed.test(static_cast<size_t>(key)); };

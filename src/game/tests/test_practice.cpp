@@ -61,7 +61,7 @@ void begins_and_is_left()
 {
     Visit v;
     CHECK(in_workshop(v.j.workshop), "he is in the hall");
-    for (int which = 0; which < practice_many(); ++which) {
+    for (int which = 0; which < practice_many(v.j.purse); ++which) {
         const Kept was(v);
         const glm::dvec3 station = v.j.system.places[v.j.traffic.place].place;
         v.fights(which);
@@ -73,7 +73,7 @@ void begins_and_is_left()
         CHECK(std::ranges::none_of(v.j.fight.grid.rocks, [&](const Rock& r) { return glm::distance(r.place, v.me()->place) < static_cast<double>(r.size) + 100; }), "no rock before his nose");
         CHECK(fight_enemies(v.j.fight) > 0 && std::ranges::all_of(v.j.fight.world.ships, [&](const Ship& s) { return s.id == v.j.fight.player || s.side == kTheirs; }), "nobody else is there");
         CHECK(std::ranges::all_of(v.j.fight.world.ships, [&](const Ship& s) { return s.side != kTheirs || glm::distance(s.place, v.me()->place) > 1200; }), "they do not begin in his neck");
-        CHECK(v.me()->arms == arms_of(v.j.purse) && v.me()->hull == 1 && v.me()->shield == 1, "his own ship, whole");
+        CHECK(v.me()->arms == arms_of(v.j.purse) && v.me()->hull == 1 && v.me()->shield == 1 && v.me()->armed > 0.8f, "his own ship, whole, with its weapons out");
         v.run(6);
         CHECK(practises(v.j), "it goes on");
         v.j.hand.hails = true, v.run(kStep);
@@ -122,7 +122,27 @@ void says_all()
     Visit v;
     v.hand({.bay = static_cast<int>(Bay::Practice)}), v.hand({.enters = true});
     const WorkshopSeen seen = workshop_seen(v.j);
-    CHECK(static_cast<int>(seen.offers.size()) == practice_many() && practice_many() >= 5 && !seen.button.empty() && !seen.text.empty(), "%zu rows", seen.offers.size());
+    CHECK(static_cast<int>(seen.offers.size()) == practice_many(v.j.purse) && practice_many(v.j.purse) == 6 && !seen.button.empty() && !seen.text.empty(), "%zu rows", seen.offers.size());
+}
+
+// Whoever owns the corvette can fly it there too, and finds his fighter on the pad afterwards.
+void in_the_corvette()
+{
+    Visit v;
+    v.j.purse.corvette = true;
+    CHECK(practice_many(v.j.purse) == 8, "%d rows", practice_many(v.j.purse));
+    for (int which = 6; which < 8; ++which) {
+        const Kept was(v);
+        v.fights(which);
+        CHECK(practises(v.j) && v.me() && v.me()->kind == ShipKind::Petrel && v.me()->armed > 0.8f, "in the corvette");
+        if (!practises(v.j) || !v.me()) return;
+        CHECK(std::ranges::count_if(v.j.fight.world.ships, [&](const Ship& s) { return s.rides == v.j.fight.player; }) == 6, "with six turrets");
+        CHECK(fight_enemies(v.j.fight) > 0, "against somebody");
+        v.run(5);
+        v.j.hand.hails = true, v.run(kStep);
+        is_back(v, was);
+        CHECK(v.me()->kind == ShipKind::Sparrow && !v.j.purse.flies, "his fighter again");
+    }
 }
 
 }   // namespace
@@ -132,6 +152,6 @@ int main()
     if (const std::string problem = tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", g_tuning); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", g_tuning.hulls); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
     if (const std::string problem = system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !problem.empty()) return std::printf("%s\n", problem.c_str()), 1;
-    begins_and_is_left(), won_and_lost(), is_never_saved(), says_all();
+    begins_and_is_left(), won_and_lost(), is_never_saved(), says_all(), in_the_corvette();
     return all_checked("practice");
 }

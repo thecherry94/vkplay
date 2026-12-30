@@ -3,6 +3,7 @@
 #pragma once
 
 #include "game/ambush.h"
+#include "game/aside.h"
 #include "game/fight.h"
 #include "game/life/contact.h"
 #include "game/life/desk.h"
@@ -38,6 +39,7 @@ struct Journey {
     Desk desk;                          // of the station where he lies
     Workshop workshop;                  // and the hall below it, where work is done on his ship
     WorkshopHand workshop_hand;         // as the next
+    std::shared_ptr<const Aside> aside; // the world as it really is, while he is shown another one
     Practice practice;                  // a fight for nothing, out of that hall
     DeskHand desk_hand;                 // set by whoever holds the controls
     Docking docking;                    // at a station there
