@@ -109,6 +109,9 @@ All of it with the new stations takes 1,406 MiB on the card.
 **A white flash at the door.** The curtain of force was as bright from one metre as from a kilometre, and there it fills the picture. Flying in, the mean rose to 0.79 and fell to 0.22 within one frame, and whoever has just been dazzled finds any hall wrong. No picture had shown it, since nobody takes one in that second; a film of the whole way in did, as a
 curve of its mean brightness. Now the curtain clears for whoever comes close, and the largest step from frame to frame is 0.017.
 
+**It worked everywhere but in the game.** "It's completely broken now", with a picture: haze, lamps and a curtain in open space, and no harbour. All tests had passed. Sharper plates had made the pictures 360 MiB instead of 240, and above 300 a window goes over to textures by distance, which no run without a window does. Then a mesh that arrives cannot share
+the pictures of the scene, each of the twelve brought its own 13, and there was room for 48. The log said so nine times, in words that no test looked for. Now a scene to which meshes come keeps its textures whole, every test of the game fails when something does not arrive, and one of them (`tests/window_arrives_in_space.py`) opens a real window on a screen that nobody sees.
+
 ## Further reading
 
 - Gerard K. O'Neill, *The High Frontier* (1977): farms in drums beside a habitat, mirrors, and why the docks must not turn.

@@ -12,39 +12,39 @@ target_compile_definitions(test_places PRIVATE VKPLAY_SOURCE_ASSETS="${CMAKE_SOU
 add_test(NAME space_places COMMAND test_places)
 
 # The fight itself, without a window: a pilot flies the player's ship. A second round begins while the first one runs, then a look from the nose; nothing may be left over or refused.
-vkplay_run_test(space_gpu_rounds CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set arena=1 --set bot=1 --size 640x360 --set upscaler=1 --frames 110 --set again=1@40 --set first_person=1@70 --set bursts=0.5
+vkplay_run_test(space_gpu_rounds CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set arena=1 --set bot=1 --size 640x360 --set upscaler=1 --frames 110 --set again=1@40 --set first_person=1@70 --set bursts=0.5
     --screenshot ${TEST_OUT}/space_rounds.png)
 # The mine and what goes on there.
-vkplay_run_test(space_gpu_mine CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set begin_at=1 --size 640x360 --set upscaler=1 --frames 60 --screenshot ${TEST_OUT}/space_mine.png)
+vkplay_run_test(space_gpu_mine CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set begin_at=1 --size 640x360 --set upscaler=1 --frames 60 --screenshot ${TEST_OUT}/space_mine.png)
 # The shipyard, seen from inside of what is built there.
-vkplay_run_test(space_gpu_yard CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set visit=9 --size 640x360 --set upscaler=1 --frames 60 --screenshot ${TEST_OUT}/space_yard.png)
+vkplay_run_test(space_gpu_yard CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set visit=9 --size 640x360 --set upscaler=1 --frames 60 --screenshot ${TEST_OUT}/space_yard.png)
 # In the raiders' hall, among their lamps.
-vkplay_run_test(space_gpu_nest CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set visit=14 --size 640x360 --set upscaler=1 --frames 60 --screenshot ${TEST_OUT}/space_nest.png)
-vkplay_run_test(space_gpu_nest_dark CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set visit=14 --set reactor=0@10 --set dish=0@20 --size 640x360 --set upscaler=1 --frames 130 --screenshot ${TEST_OUT}/space_nest_dark.png)
+vkplay_run_test(space_gpu_nest CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set visit=14 --size 640x360 --set upscaler=1 --frames 60 --screenshot ${TEST_OUT}/space_nest.png)
+vkplay_run_test(space_gpu_nest_dark CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set visit=14 --set reactor=0@10 --set dish=0@20 --size 640x360 --set upscaler=1 --frames 130 --screenshot ${TEST_OUT}/space_nest_dark.png)
 # Through its caves, in by the throat and out to the sun.
-vkplay_run_test(space_gpu_caves CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set begin_at=3 --set ambush=0 --set approach=5 --size 640x360 --set upscaler=1 --frames 2600 --screenshot ${TEST_OUT}/space_caves.png)
+vkplay_run_test(space_gpu_caves CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set begin_at=3 --set ambush=0 --set approach=5 --size 640x360 --set upscaler=1 --frames 2600 --screenshot ${TEST_OUT}/space_caves.png)
 # Raiders pull somebody out of fast flight who does nothing against it: the whole of it, from the start to the shots.
-vkplay_run_test(space_gpu_ambush CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set ambush=1 --set seed=2 --set approach=2 --size 640x360 --set upscaler=1 --frames 1900 --screenshot ${TEST_OUT}/space_ambush.png)
+vkplay_run_test(space_gpu_ambush CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set ambush=1 --set seed=2 --set approach=2 --size 640x360 --set upscaler=1 --frames 1900 --screenshot ${TEST_OUT}/space_ambush.png)
 # To a wreck beside the way.
-vkplay_run_test(space_gpu_signal CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set ambush=0 --set signs=1 --set approach=3 --size 640x360 --set upscaler=1 --frames 3700 --screenshot ${TEST_OUT}/space_signal.png)
+vkplay_run_test(space_gpu_signal CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set ambush=0 --set signs=1 --set approach=3 --size 640x360 --set upscaler=1 --frames 3700 --screenshot ${TEST_OUT}/space_signal.png)
 # Through the lane.
-vkplay_run_test(space_gpu_lane CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set ambush=0 --set seed=3 --set approach=4 --size 640x360 --set upscaler=1 --frames 2700 --screenshot ${TEST_OUT}/space_lane.png)
+vkplay_run_test(space_gpu_lane CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set ambush=0 --set seed=3 --set approach=4 --size 640x360 --set upscaler=1 --frames 2700 --screenshot ${TEST_OUT}/space_lane.png)
 # Around Kestrel: the smaller stations and everybody who is under way there; along the highway; and raiders who fall upon a freighter.
-vkplay_run_test(space_gpu_traffic CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set visit=24 --size 640x360 --set upscaler=1 --frames 60 --screenshot ${TEST_OUT}/space_traffic.png)
-vkplay_run_test(space_gpu_highway CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set ambush=0 --set visit=28 --size 640x360 --set upscaler=1 --frames 1500 --screenshot ${TEST_OUT}/space_highway.png)
-vkplay_run_test(space_gpu_raid CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set visit=29 --set raid=1 --set seed=4 --size 640x360 --set upscaler=1 --frames 3000 --screenshot ${TEST_OUT}/space_raid.png)
+vkplay_run_test(space_gpu_traffic CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set visit=24 --size 640x360 --set upscaler=1 --frames 60 --screenshot ${TEST_OUT}/space_traffic.png)
+vkplay_run_test(space_gpu_highway CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set ambush=0 --set visit=28 --size 640x360 --set upscaler=1 --frames 1500 --screenshot ${TEST_OUT}/space_highway.png)
+vkplay_run_test(space_gpu_raid CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set visit=29 --set raid=1 --set seed=4 --size 640x360 --set upscaler=1 --frames 3000 --screenshot ${TEST_OUT}/space_raid.png)
 # Somebody is hailed, and then the Watch comes.
-vkplay_run_test(space_gpu_contact CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set visit=31 --set seed=2 --set contact=1 --set standing=-80@150 --size 640x360 --set upscaler=1 --frames 1100 --screenshot ${TEST_OUT}/space_contact.png)
+vkplay_run_test(space_gpu_contact CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set visit=31 --set seed=2 --set contact=1 --set standing=-80@150 --size 640x360 --set upscaler=1 --frames 1100 --screenshot ${TEST_OUT}/space_contact.png)
 # The weapons come out, and go in again, beside a station that says something about it.
-vkplay_run_test(space_gpu_weapons CODE 0 REGEX "weapons in" WITHOUT "could not come" ARGS --scene space --validate --set ambush=0 --set visit=35 --set seed=2 --set weapons=1@20 --set weapons=0@120 --size 640x360 --set upscaler=1 --frames 200 --screenshot ${TEST_OUT}/space_weapons.png)
+vkplay_run_test(space_gpu_weapons CODE 0 REGEX "weapons in" WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set ambush=0 --set visit=35 --set seed=2 --set weapons=1@20 --set weapons=0@120 --size 640x360 --set upscaler=1 --frames 200 --screenshot ${TEST_OUT}/space_weapons.png)
 # In the cockpit: weapons come out, something breaks, and he looks at every side of it. Then from outside again.
-vkplay_run_test(space_gpu_cockpit CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set visit=4 --set first_person=1 --set weapons=1@10 --set trigger=1@20 --set hurts=1@30 --set look=60@40 --set look=-150@55 --set look_up=-50@60 --set look=0@70 --set look_up=0@70 --set burst=2@75 --set burst=0@80 --set burst=1@92 --set power=1@95 --set power=0@97 --set power=3@98 --set first_person=0@100 --size 640x360 --set upscaler=1 --frames 120 --screenshot ${TEST_OUT}/space_cockpit.png)
+vkplay_run_test(space_gpu_cockpit CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set visit=4 --set first_person=1 --set weapons=1@10 --set trigger=1@20 --set hurts=1@30 --set look=60@40 --set look=-150@55 --set look_up=-50@60 --set look=0@70 --set look_up=0@70 --set burst=2@75 --set burst=0@80 --set burst=1@92 --set power=1@95 --set power=0@97 --set power=3@98 --set first_person=0@100 --size 640x360 --set upscaler=1 --frames 120 --screenshot ${TEST_OUT}/space_cockpit.png)
 # Parts of both ships are hurt or out: smoke, sparks, a dead engine, the two displays, a clock for the air.
-vkplay_run_test(space_gpu_parts CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set visit=4 --set hurts=1@20 --size 640x360 --set upscaler=1 --frames 120 --screenshot ${TEST_OUT}/space_parts.png)
+vkplay_run_test(space_gpu_parts CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set visit=4 --set hurts=1@20 --size 640x360 --set upscaler=1 --frames 120 --screenshot ${TEST_OUT}/space_parts.png)
 # Through the curtain into Kestrel's hall, and down on the pad.
-vkplay_run_test(space_gpu_dock CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set ambush=0 --set visit=38 --set seed=2 --set dock=2 --size 640x360 --set upscaler=1 --frames 1100 --screenshot ${TEST_OUT}/space_dock.png)
+vkplay_run_test(space_gpu_dock CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set ambush=0 --set visit=38 --set seed=2 --set dock=2 --size 640x360 --set upscaler=1 --frames 1100 --screenshot ${TEST_OUT}/space_dock.png)
 # In a berth: the pages of a station.
-vkplay_run_test(space_gpu_desk CODE 0 WITHOUT "could not come" ARGS --scene space --validate --set ambush=0 --set visit=38 --set seed=2 --set dock=2 --set page=1 --size 640x360 --set upscaler=1 --frames 1300 --screenshot ${TEST_OUT}/space_desk.png)
+vkplay_run_test(space_gpu_desk CODE 0 WITHOUT "could not come|does not arrive" ARGS --scene space --validate --set ambush=0 --set visit=38 --set seed=2 --set dock=2 --set page=1 --size 640x360 --set upscaler=1 --frames 1300 --screenshot ${TEST_OUT}/space_desk.png)
 # A pilot who is taken in at Kestrel, and goes on there in another run.
 set(space_saves ${CMAKE_SOURCE_DIR}/saves)
 add_test(NAME space_gpu_save_none COMMAND ${CMAKE_COMMAND} -E rm -f ${space_saves}/test.txt ${space_saves}/test.txt.before)

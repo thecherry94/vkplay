@@ -69,7 +69,7 @@ bool opening_find(const std::filesystem::path& wanted, const std::filesystem::pa
 // NVIDIA's library reads its network from the disk. That takes as long as all the rest.
 void opening_start_reconstruction(Opening& opening, Gpu& gpu);
 // The file, the people in it, its copies. interactive: somebody waits for the first picture.
-bool opening_read(Opening& opening, const Gpu& gpu, const WorldFile& world, const std::filesystem::path& file, const ModelSettings& settings, bool interactive);
+bool opening_read(Opening& opening, const Gpu& gpu, const WorldFile& world, const std::filesystem::path& file, const ModelSettings& settings, bool interactive, bool arrivals = false);     // arrivals: meshes will come while it runs
 // Reserves the places that a script asks for, if there is one, and those for what grows. After everything else about the model is known, and before anybody uses it.
 // runs: what a program wants instead of a script. only_patterns: the objects of the file have only told their names, and go.
 bool opening_things(Opening& opening, const std::filesystem::path& script, std::span<const ThingsScript::Run> runs, const std::optional<MeshRoom>& room, bool only_patterns, ShareTriangles share, uint64_t card);

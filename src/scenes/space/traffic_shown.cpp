@@ -121,7 +121,8 @@ void FightShown::harbour_shows(Stage& stage, const FightView& v, const Station& 
     // book-begin: hall-haze
     // There is air in here, and dust in the air. The renderer's fog fills the drum and ends at the curtain, so each lamp has its beam, ships throw shadows into it, and what is far away lies behind more of it.
     constexpr float kEnds = 563, kDeep = -20;
-    if (away < 6000) air_ = true, stage.air(at({0, 0, (kEnds + kDeep) / 2}), 141, vec3(stands * glm::vec4(0, 0, 1, 0)), (kEnds - kDeep) / 2, 0.0008f, 0.35f);
+    if (away < 6000 && town_) air_ = true,                              // town_: the drum has come as well, or haze would hang in space
+        stage.air(at({0, 0, (kEnds + kDeep) / 2}), 141, vec3(stands * glm::vec4(0, 0, 1, 0)), (kEnds - kDeep) / 2, 0.0008f, 0.35f);
     // book-end: hall-haze
     if (town_) {
         const double turned = std::fmod((static_cast<double>(v.now.step) + v.part) * kStep * kTownTurns, 6.283185307179586);

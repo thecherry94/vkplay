@@ -39,10 +39,12 @@ void opening_start_reconstruction(Opening& opening, Gpu& gpu)
     });
 }
 
-bool opening_read(Opening& opening, const Gpu& gpu, const WorldFile& world, const std::filesystem::path& file, const ModelSettings& settings, bool interactive)
+bool opening_read(Opening& opening, const Gpu& gpu, const WorldFile& world, const std::filesystem::path& file, const ModelSettings& settings, bool interactive, bool arrivals)
 {
     const auto mistake = static_cast<uint32_t>(settings.mistake);
-    opening.streams = settings.stream == kStreamIfLarge ? interactive : settings.stream != 0;
+    // What arrives later shares its pictures with the scene, as long as those stay as they are on the card. By distance they do not: each mesh would bring its own, and there is no room for so many. On 2026-12-30
+    // sharper plates made it 360 MiB, a window went over to that by itself, and nine of twelve stations stayed away.
+    opening.streams = settings.stream == kStreamIfLarge ? interactive && !arrivals : settings.stream != 0;
     const PictureSettings pictures = {.bake = true, .compress = settings.compress_textures && gpu.bc_textures, .cache = opening.textures,
                                       .impatient = settings.impatient.value_or(interactive), .coarse = opening.streams ? 64u : 0u};
     std::future<PeopleRead> others;
