@@ -157,6 +157,7 @@ private:
     Fight::State told_ = Fight::State::Runs;
     bool bot_ = false, first_person_ = false, show_hud_ = true, fresh_ = true, has_sound_ = false, paused_ = false, again_ = false;
     float loud_ = 0.8f, bursts_ = 0;
+    std::optional<Arms> wants_arms_;    // --set arms
     float scattered_ = 0.13f;               // light that comes back from everything around a station (SpaceBodies::scattered)
     int seed_ = 1, visit_ = 0;
     size_t holds_seen_ = 0;
@@ -390,6 +391,12 @@ bool SpaceScene::set(std::string_view name, float value)
     }
     if (name == "impatient" && !on) hurried_ = false;
     if (name == "impatient" && on) hurried_ = true;                 // a run without a window that waits for nothing, for measuring
+    if (name == "arms") {                                   // 100 x laser + 10 x gun + missiles, as in Arms: 210 is lance, scatter gun, seekers
+        const int n = static_cast<int>(value);
+        const Arms arms = {static_cast<uint8_t>(n / 100 % 10), static_cast<uint8_t>(n / 10 % 10), static_cast<uint8_t>(n % 10)};
+        if (!(value >= 0 && value < 300) || arms.laser >= kArmsOfEach || arms.gun >= kArmsOfEach || arms.missile >= kArmsOfEach) return false;
+        return wants_arms_ = arms, true;
+    }
     if (name == "scattered") return scattered_ = value >= 0 ? std::min(value, 10.0f) : 0.0f, true;
     if (name == "loud") return loud_ = value >= 0 ? std::min(value, 1.0f) : 0.0f, true;
     return stage_->set(name, value);
@@ -956,6 +963,10 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     std::vector<Event> events;
     bool stepped = false;
     for (waits_ += static_cast<double>(passed); waits_ >= kStep; waits_ -= kStep) {
+        if (wants_arms_) {
+            journey_.purse.arms = *wants_arms_, wants_arms_.reset();
+            if (Ship* mine = world_find(fight_.world, fight_.player)) mine->arms = journey_.purse.arms, mine->missiles = missiles_full(fight_.tuning, *mine, journey_.purse.racks);
+        }
         before_ = fight_.world;
         if (arena_ || (visit_ > 0 && visit_ < 12)) fight_step(fight_, input, events);
         else {
@@ -1047,7 +1058,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         cockpit_.alarm = std::max(std::clamp(1.5f - 2.0f * me->hull, 0.0f, 1.0f), fight_.air >= 0 ? 1.0f : 0.0f);
     }
 
-    const FightView shows = {.before = before_, .now = fight_.world, .station = fight_.grid.station ? &*fight_.grid.station : nullptr, .part = part, .origin = origin_, .player = fight_.player, .first_person = first_person_, .dt = passed, .shot_lasts = fight_.tuning.gun.left, .eye = seen_.place, .right = vec3(seen_.facing * dvec3(1, 0, 0)), .hulls = fight_.tuning.hulls,
+    const FightView shows = {.before = before_, .now = fight_.world, .station = fight_.grid.station ? &*fight_.grid.station : nullptr, .part = part, .origin = origin_, .player = fight_.player, .first_person = first_person_, .dt = passed, .shot_lasts = fight_.tuning.gun.left, .scatter_lasts = fight_.tuning.scatter.left, .rail_lasts = fight_.tuning.rail.left, .lance_charge = fight_.tuning.lance.charge, .eye = seen_.place, .right = vec3(seen_.facing * dvec3(1, 0, 0)), .hulls = fight_.tuning.hulls,
                              .fast = rides ? static_cast<float>(glm::smoothstep(0.6, 4.0, std::min(journey_.ride.since, kLaneTakes - journey_.ride.since))) : fast ? static_cast<float>(std::min(1.0, journey_.drive.on_for / 2)) * (journey_.drive.cruise ? 0.45f : 1.0f) : 0.0f, .loads = journey_.drive.state == Drive::State::Loads ? static_cast<float>(journey_.drive.loaded / kDriveLoads) : 0.0f, .ambush = &journey_.ambush, .signs = &journey_.signs, .places = &journey_.system.places, .system = arena_ ? nullptr : &journey_.system, .ride = &journey_.ride, .nest = &journey_.nest, .den = journey_.here ? journey_.system.places[*journey_.here].den.get() : nullptr, .traffic = &journey_.traffic, .docking = &journey_.docking, .node = journey_.node ? &*journey_.node : nullptr, .node_dark = fight_enemies(fight_) > 0, .cockpit = me && first_person_ ? &cockpit_ : nullptr};
     radio(events, passed);
     ambush_says(shows);
@@ -1213,6 +1224,7 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     f.aim = local(last_place_ + last_facing_ * dvec3(me->aim) * 700.0);
     f.speed = static_cast<float>(glm::length(me->speed)), f.throttle = me->throttle, f.shield = me->shield, f.hull = me->hull, f.heat = me->heat;
     f.armed = me->armed, f.arming = me->armed > 0 && me->armed < 1;
+    f.arms = me->arms, f.lance = me->arms.laser == Arms::Lance ? std::min(1.0f, me->laser_charge / std::max(fight_.tuning.lance.charge, 0.01f)) : 0.0f;
     f.missiles = me->missiles, f.flares = me->flares, f.overheated = me->overheated, f.boosting = me->boosts;
     f.charges = me->charges, f.charges_most = static_cast<int>(fight_.tuning.burst.charges), f.bursting = me->burst > 0;
     std::ranges::copy(me->power, f.power), f.power_new = std::min(1.0f, power_new_), f.power_to = power_to_;
@@ -1238,9 +1250,9 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
         f.part_seen = true, f.part_at = local(meant.place - target->place + (old ? glm::mix(old->place, target->place, waits_ / kStep) : target->place));
     }
     if (target && target->side != me->side) {
-        const double reach = static_cast<double>(fight_.tuning.gun.speed * fight_.tuning.gun.left);
-        if (glm::distance(target->place, me->place) < reach) f.has_lead = true, f.lead = local(lead_place(*me, meant, static_cast<double>(fight_.tuning.gun.speed))), f.lead += static_cast<float>(glm::distance(target->place, me->place)) * (glm::mat3_cast(glm::quat(camera_.facing)) * wanders);
-        if (me->lock_on == target_ && me->missiles > 0) f.lock = me->lock / fight_.tuning.missile.lock;
+        const double reach = gun_reach(gun_of(fight_.tuning, *me));
+        if (glm::distance(target->place, me->place) < reach) f.has_lead = true, f.lead = local(lead_place(*me, meant, static_cast<double>(gun_of(fight_.tuning, *me).speed))), f.lead += static_cast<float>(glm::distance(target->place, me->place)) * (glm::mat3_cast(glm::quat(camera_.facing)) * wanders);
+        if (me->lock_on == target_ && me->missiles > 0) f.lock = me->lock / missile_of(fight_.tuning, *me).lock;
     }
 }
 

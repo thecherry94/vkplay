@@ -329,6 +329,38 @@ laser.range 1500
 laser.hot_after 4            # seconds of fire until it overheats; then it rests until half of the heat is gone
 laser.cold_after 4           # seconds from there to cold
 laser.width 2.5              # metres by which it may miss and still hits
+laser.strength 1             # times the points of its ship, while it shines
+laser.charge 0               # seconds that the trigger is held before it shines
+laser.lasts 0                # seconds that it shines then; 0: as long as the trigger is held
+laser.every 0                # seconds from one such time to the next
+laser.through 0              # the share that no shield stops
+
+# From here on: weapons that the yard sells. Each asks for another way to fly.
+pulse.on_shield 1.4
+pulse.on_hull 0.7
+pulse.on_parts 0.15
+pulse.range 2300
+pulse.hot_after 14           # it hardly gets hot,
+pulse.cold_after 5
+pulse.width 2.5
+pulse.strength 2.6           # and gives three quarters of what the beam gives
+pulse.charge 0
+pulse.lasts 0.07
+pulse.every 0.24
+pulse.through 0
+
+lance.on_shield 0.8
+lance.on_hull 0.9
+lance.on_parts 0.75
+lance.range 2000
+lance.hot_after 4.6          # three hits, and it has to rest
+lance.cold_after 5
+lance.width 2
+lance.strength 30            # about 120 points in one hit
+lance.charge 0.9
+lance.lasts 0.12
+lance.every 0.5
+lance.through 0.35           # the rest a shield stops
 
 gun.on_shield 0.6
 gun.on_hull 1.5
@@ -337,6 +369,34 @@ gun.speed 900
 gun.left 2                   # seconds that a shot flies
 gun.every 0.125
 gun.width 2.5            # the same for shots; with 1.5 a hand hits a third less often than when shields were balls
+gun.strength 1               # times the points of its ship, each piece
+gun.pieces 1                 # that leave it at once,
+gun.spread 0                 # and by how many degrees they do so
+gun.heat 0                   # of the lasers' heat, a shot
+
+scatter.on_shield 0.8
+scatter.on_hull 1.3
+scatter.on_parts 0.8
+scatter.speed 850
+scatter.left 1.05            # 900 metres, and then nothing
+scatter.every 0.85
+scatter.width 2
+scatter.strength 1.05
+scatter.pieces 14
+scatter.spread 1.3           # at 200 metres as wide as a fighter, at 700 four times that
+scatter.heat 0
+
+rail.on_shield 0.5
+rail.on_hull 1.5
+rail.on_parts 2.6            # engines, turrets, a generator
+rail.speed 6000              # there before anybody can turn
+rail.left 0.5
+rail.every 2
+rail.width 1.6
+rail.strength 13
+rail.pieces 1
+rail.spread 0
+rail.heat 0.24               # it takes its power where the lasers take it
 
 # ---- Bursts ----
 burst.charges 3
@@ -365,6 +425,45 @@ missile.fighter_turning 34
 missile.fighter_sees 95
 missile.fighter_blast 7
 missile.fighter_fooled 0.35       # of all flares; raiders' missiles follow each
+missile.salvo 1              # so many leave at once
+missile.carry 0              # salvos on board; 0: as many as the kind of ship has
+missile.rack 2               # salvos more for each rack from the yard
+
+swarm.points 52
+swarm.on_shield 0.8
+swarm.on_hull 1
+swarm.on_parts 0.35
+swarm.parts_near 3
+swarm.lock 1.2
+swarm.range 1800
+swarm.speed 640
+swarm.turning 62             # nobody outturns it,
+swarm.sees 120
+swarm.blast 5
+swarm.left 5
+swarm.every 1.2
+swarm.fighter_fooled 0.12    # and a flare takes one of eight
+swarm.salvo 4
+swarm.carry 4
+swarm.rack 1
+
+torpedo.points 1700          # a corvette has a shield of 2400 and a hull of 4200
+torpedo.on_shield 1
+torpedo.on_hull 1
+torpedo.on_parts 0.5
+torpedo.parts_near 14
+torpedo.lock 3.5
+torpedo.range 3000
+torpedo.speed 260            # a fighter flies away from it
+torpedo.turning 7
+torpedo.sees 60
+torpedo.blast 9
+torpedo.left 18
+torpedo.every 3
+torpedo.fighter_fooled 0
+torpedo.salvo 1
+torpedo.carry 2
+torpedo.rack 1
 
 flare.reach 1000             # metres: missiles that are closer follow the flare
 flare.left 3

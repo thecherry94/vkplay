@@ -44,6 +44,7 @@ struct FightView {
     bool first_person;              // then it is not seen
     float dt;                       // seconds since the last picture
     float shot_lasts;               // GunNumbers::left
+    float scatter_lasts = 1, rail_lasts = 1, lance_charge = 1;     // the same of the guns that the yard sells; LaserNumbers::charge
     glm::dvec3 eye;
     glm::vec3 right = {1, 0, 0};    // of the picture: along it runs the streak that a lens makes of a strong lamp
     const Hulls& hulls;             // the shapes of ships: a shield lies on them
@@ -84,7 +85,11 @@ private:
         uint8_t side;
         glm::dvec3 at, was;         // where it ends, after this step and after the one before: the ship is shown in between, so the beam is as well
         bool hits;
+        uint8_t kind = 0;           // Arms::laser
     };
+    struct RailTrail { glm::dvec3 from, to; float left; };
+    std::vector<RailTrail> rails_;                  // where bolts of a rail gun have been, for a third of a second
+    std::map<uint32_t, Handle> loads_;          // lances that take their power, and their sound
     struct Struck {                 // a shield that glows where it was hit
         uint32_t ship;
         EffectPatch spot;           // in the ship's own frame

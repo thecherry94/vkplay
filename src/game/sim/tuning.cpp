@@ -10,6 +10,51 @@
 
 namespace {
 
+// The same lines for each weapon of a kind.
+#define LASER(w, of) \
+    {w ".on_shield", [](Tuning& t) -> float& { return t.of.on_shield; }, 0, 100}, \
+    {w ".on_hull", [](Tuning& t) -> float& { return t.of.on_hull; }, 0, 100}, \
+    {w ".on_parts", [](Tuning& t) -> float& { return t.of.on_parts; }, 0, 100}, \
+    {w ".range", [](Tuning& t) -> float& { return t.of.range; }, 10, 20000}, \
+    {w ".hot_after", [](Tuning& t) -> float& { return t.of.hot_after; }, 0.1f, 1000}, \
+    {w ".cold_after", [](Tuning& t) -> float& { return t.of.cold_after; }, 0.1f, 1000}, \
+    {w ".width", [](Tuning& t) -> float& { return t.of.width; }, 0, 50}, \
+    {w ".strength", [](Tuning& t) -> float& { return t.of.strength; }, 0, 1000}, \
+    {w ".charge", [](Tuning& t) -> float& { return t.of.charge; }, 0, 10}, \
+    {w ".lasts", [](Tuning& t) -> float& { return t.of.lasts; }, 0, 10}, \
+    {w ".every", [](Tuning& t) -> float& { return t.of.every; }, 0, 10}, \
+    {w ".through", [](Tuning& t) -> float& { return t.of.through; }, 0, 1}
+#define GUN(w, of) \
+    {w ".on_shield", [](Tuning& t) -> float& { return t.of.on_shield; }, 0, 100}, \
+    {w ".on_hull", [](Tuning& t) -> float& { return t.of.on_hull; }, 0, 100}, \
+    {w ".on_parts", [](Tuning& t) -> float& { return t.of.on_parts; }, 0, 100}, \
+    {w ".speed", [](Tuning& t) -> float& { return t.of.speed; }, 50, 10000}, \
+    {w ".left", [](Tuning& t) -> float& { return t.of.left; }, 0.1f, 30}, \
+    {w ".every", [](Tuning& t) -> float& { return t.of.every; }, 0.01f, 10}, \
+    {w ".width", [](Tuning& t) -> float& { return t.of.width; }, 0, 50}, \
+    {w ".strength", [](Tuning& t) -> float& { return t.of.strength; }, 0, 1000}, \
+    {w ".pieces", [](Tuning& t) -> float& { return t.of.pieces; }, 1, 40}, \
+    {w ".spread", [](Tuning& t) -> float& { return t.of.spread; }, 0, 45}, \
+    {w ".heat", [](Tuning& t) -> float& { return t.of.heat; }, 0, 1}
+#define MISSILE(w, of) \
+    {w ".points", [](Tuning& t) -> float& { return t.of.points; }, 0, 100000}, \
+    {w ".on_shield", [](Tuning& t) -> float& { return t.of.on_shield; }, 0, 100}, \
+    {w ".on_hull", [](Tuning& t) -> float& { return t.of.on_hull; }, 0, 100}, \
+    {w ".on_parts", [](Tuning& t) -> float& { return t.of.on_parts; }, 0, 100}, \
+    {w ".parts_near", [](Tuning& t) -> float& { return t.of.parts_near; }, 0.1f, 200}, \
+    {w ".lock", [](Tuning& t) -> float& { return t.of.lock; }, 0, 60}, \
+    {w ".range", [](Tuning& t) -> float& { return t.of.range; }, 10, 20000}, \
+    {w ".speed", [](Tuning& t) -> float& { return t.of.speed; }, 50, 5000}, \
+    {w ".turning", [](Tuning& t) -> float& { return t.of.turning; }, 0, 720}, \
+    {w ".sees", [](Tuning& t) -> float& { return t.of.sees; }, 1, 180}, \
+    {w ".blast", [](Tuning& t) -> float& { return t.of.blast; }, 0.1f, 200}, \
+    {w ".left", [](Tuning& t) -> float& { return t.of.left; }, 0.1f, 60}, \
+    {w ".every", [](Tuning& t) -> float& { return t.of.every; }, 0.05f, 60}, \
+    {w ".fighter_fooled", [](Tuning& t) -> float& { return t.of.fighter_fooled; }, 0, 1}, \
+    {w ".salvo", [](Tuning& t) -> float& { return t.of.salvo; }, 1, 12}, \
+    {w ".carry", [](Tuning& t) -> float& { return t.of.carry; }, 0, 50}, \
+    {w ".rack", [](Tuning& t) -> float& { return t.of.rack; }, 0, 10}
+
 // book-begin: table
 struct OfShip {
     const char* name;
@@ -46,42 +91,23 @@ constexpr Other kOthers[] = {
     {"touch.hull_per_speed", [](Tuning& t) -> float& { return t.touch.hull_per_speed; }, 0, 1},
     {"touch.bounce", [](Tuning& t) -> float& { return t.touch.bounce; }, 0, 1},
     {"shield_after", [](Tuning& t) -> float& { return t.shield_after; }, 0, 60},
-    {"laser.on_shield", [](Tuning& t) -> float& { return t.laser.on_shield; }, 0, 100},
-    {"laser.on_hull", [](Tuning& t) -> float& { return t.laser.on_hull; }, 0, 100},
-    {"laser.on_parts", [](Tuning& t) -> float& { return t.laser.on_parts; }, 0, 100},
-    {"laser.range", [](Tuning& t) -> float& { return t.laser.range; }, 10, 20000},
-    {"laser.hot_after", [](Tuning& t) -> float& { return t.laser.hot_after; }, 0.1f, 1000},
-    {"laser.cold_after", [](Tuning& t) -> float& { return t.laser.cold_after; }, 0.1f, 1000},
-    {"laser.width", [](Tuning& t) -> float& { return t.laser.width; }, 0, 50},
-    {"gun.on_shield", [](Tuning& t) -> float& { return t.gun.on_shield; }, 0, 100},
-    {"gun.on_hull", [](Tuning& t) -> float& { return t.gun.on_hull; }, 0, 100},
-    {"gun.on_parts", [](Tuning& t) -> float& { return t.gun.on_parts; }, 0, 100},
-    {"gun.speed", [](Tuning& t) -> float& { return t.gun.speed; }, 50, 10000},
-    {"gun.left", [](Tuning& t) -> float& { return t.gun.left; }, 0.1f, 30},
-    {"gun.every", [](Tuning& t) -> float& { return t.gun.every; }, 0.01f, 10},
-    {"gun.width", [](Tuning& t) -> float& { return t.gun.width; }, 0, 50},
+    LASER("laser", laser),
+    LASER("pulse", pulse),
+    LASER("lance", lance),
+    GUN("gun", gun),
+    GUN("scatter", scatter),
+    GUN("rail", rail),
     {"burst.charges", [](Tuning& t) -> float& { return t.burst.charges; }, 0, 20},
     {"burst.every", [](Tuning& t) -> float& { return t.burst.every; }, 0.5f, 1000},
     {"mount.out", [](Tuning& t) -> float& { return t.mount.out; }, 0.05f, 20},
     {"mount.in", [](Tuning& t) -> float& { return t.mount.in; }, 0.05f, 20},
-    {"missile.points", [](Tuning& t) -> float& { return t.missile.points; }, 0, 100000},
-    {"missile.on_shield", [](Tuning& t) -> float& { return t.missile.on_shield; }, 0, 100},
-    {"missile.on_hull", [](Tuning& t) -> float& { return t.missile.on_hull; }, 0, 100},
-    {"missile.on_parts", [](Tuning& t) -> float& { return t.missile.on_parts; }, 0, 100},
-    {"missile.parts_near", [](Tuning& t) -> float& { return t.missile.parts_near; }, 0.1f, 200},
-    {"missile.lock", [](Tuning& t) -> float& { return t.missile.lock; }, 0, 60},
-    {"missile.range", [](Tuning& t) -> float& { return t.missile.range; }, 10, 20000},
-    {"missile.speed", [](Tuning& t) -> float& { return t.missile.speed; }, 50, 5000},
-    {"missile.turning", [](Tuning& t) -> float& { return t.missile.turning; }, 0, 720},
-    {"missile.sees", [](Tuning& t) -> float& { return t.missile.sees; }, 1, 180},
-    {"missile.blast", [](Tuning& t) -> float& { return t.missile.blast; }, 0.1f, 200},
-    {"missile.left", [](Tuning& t) -> float& { return t.missile.left; }, 0.1f, 60},
-    {"missile.every", [](Tuning& t) -> float& { return t.missile.every; }, 0.05f, 60},
+    MISSILE("missile", missile),
     {"missile.fighter_points", [](Tuning& t) -> float& { return t.missile.fighter_points; }, 0, 100000},
     {"missile.fighter_turning", [](Tuning& t) -> float& { return t.missile.fighter_turning; }, 0, 720},
     {"missile.fighter_sees", [](Tuning& t) -> float& { return t.missile.fighter_sees; }, 1, 180},
     {"missile.fighter_blast", [](Tuning& t) -> float& { return t.missile.fighter_blast; }, 0.1f, 200},
-    {"missile.fighter_fooled", [](Tuning& t) -> float& { return t.missile.fighter_fooled; }, 0, 1},
+    MISSILE("swarm", swarm),
+    MISSILE("torpedo", torpedo),
     {"flare.reach", [](Tuning& t) -> float& { return t.flare.reach; }, 0, 20000},
     {"flare.left", [](Tuning& t) -> float& { return t.flare.left; }, 0.1f, 60},
     {"flare.every", [](Tuning& t) -> float& { return t.flare.every; }, 0.05f, 60},

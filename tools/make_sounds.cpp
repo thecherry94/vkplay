@@ -127,6 +127,67 @@ int main(int argc, char** argv)
             return soft(2.4 * f.step(v, glide(700, 2300, t / 0.35) * (t < 0.35 ? 1 : std::exp(-(t - 0.35) * 0.9)), 1.2, false) + 1.6 * g.step(v, 160, 0.9, true)) * rises * std::exp(-t * 2.4) * (1 - t / 1.5);
         }), 0.85);
     }
+    {   // The pulse laser: a drop of sound that falls and is gone.
+        Noise n{301};
+        Filter f;
+        double phase = 0;
+        ok &= write(to, "pulse", made(0.17, [&](double t) {
+            phase += glide(2100, 330, t / 0.09) / kRate;
+            return soft(1.6 * std::sin(2 * kPi * phase + 0.8 * std::sin(2 * kPi * 0.5 * phase)) * std::exp(-t * 26) + 0.9 * f.step(n(), 4200, 1.1, false) * std::exp(-t * 70)) * std::min(1.0, t * 900) * (1 - t / 0.17);
+        }), 0.6);
+    }
+    {   // The lance takes its power: a second that climbs, closer and closer together. And lets go: a crack, and a room that rings after it.
+        Noise n{311};
+        Filter f;
+        double phase = 0, beat = 0;
+        ok &= write(to, "lance_loads", made(0.95, [&](double t) {
+            const double x = t / 0.95;
+            phase += glide(90, 640, x) / kRate, beat += glide(7, 46, x) / kRate;
+            const double shakes = 0.62 + 0.38 * std::sin(2 * kPi * beat);
+            return soft((1.3 * std::sin(2 * kPi * phase) + 0.7 * std::sin(2 * kPi * 2.01 * phase) + 0.8 * x * f.step(n(), 900 + 2600 * x, 2.0, false)) * shakes) * (0.12 + 0.88 * x * x) * std::min(1.0, (0.95 - t) * 60);
+        }), 0.6);
+        Noise m{312};
+        Filter a, b, c;
+        double deep = 0, ring = 0;
+        ok &= write(to, "lance", made(1.5, [&](double t) {
+            const double v = m();
+            deep += glide(190, 34, t / 0.25) / kRate, ring += glide(1500, 520, t / 0.5) / kRate;
+            return soft(3.0 * a.step(v, 3400, 0.6, false) * std::exp(-t * 34) + 2.6 * std::sin(2 * kPi * deep) * std::exp(-t * 6.5) + 0.7 * std::sin(2 * kPi * ring) * std::exp(-t * 7) + 1.2 * b.step(v, glide(1400, 180, t), 0.9, true) * std::exp(-t * 4.5)
+                        + 0.5 * c.step(v, 6200, 1.5, false) * std::exp(-t * 9)) * std::min(1.0, t * 2500) * (1 - t / 1.5);
+        }), 0.95);
+    }
+    {   // Fourteen pieces from one barrel: a door that is slammed, and what falls after it.
+        Noise n{321};
+        Filter a, b, c;
+        double phase = 0;
+        ok &= write(to, "scatter", made(0.62, [&](double t) {
+            const double v = n();
+            phase += glide(170, 40, t / 0.12) / kRate;
+            const double action = t > 0.33 && t < 0.42 ? std::exp(-(t - 0.33) * 90) : t > 0.46 ? 0.8 * std::exp(-(t - 0.46) * 100) : 0;            // the next one is loaded
+            return soft(3.2 * std::sin(2 * kPi * phase) * std::exp(-t * 13) + 3.0 * a.step(v, 1300, 0.6, false) * std::exp(-t * 30) + 1.8 * b.step(v, 380, 0.9, true) * std::exp(-t * 11) + 0.9 * c.step(v, 2700, 2.5, false) * action) * std::min(1.0, t * 1800) * (1 - t / 0.62);
+        }), 0.9);
+    }
+    {   // A bolt that is faster than its sound: a whip, metal, and the rails that hum out.
+        Noise n{331};
+        Filter a, b;
+        double phase = 0;
+        ok &= write(to, "rail", made(1.15, [&](double t) {
+            const double v = n();
+            phase += glide(5200, 260, t / 0.05) / kRate;
+            const double rails = std::sin(2 * kPi * 97 * t + 1.5 * std::sin(2 * kPi * 194 * t)) * std::exp(-t * 4.2) + 0.4 * std::sin(2 * kPi * 1164 * t) * std::exp(-t * 6);
+            return soft(2.2 * std::sin(2 * kPi * phase) * std::exp(-t * 40) + 3.4 * a.step(v, 5200, 0.6, false) * std::exp(-t * 55) + 1.5 * b.step(v, 240, 0.9, true) * std::exp(-t * 12) + 0.8 * rails) * std::min(1.0, t * 4000) * (1 - t / 1.15);
+        }), 0.92);
+    }
+    {   // Something heavy leaves: a clamp, a push, and an engine that takes its time.
+        Noise n{341};
+        Filter a, b;
+        double phase = 0;
+        ok &= write(to, "torpedo", made(2.4, [&](double t) {
+            const double v = n(), burns = std::clamp((t - 0.35) * 2.2, 0.0, 1.0);
+            phase += glide(120, 30, t / 0.2) / kRate;
+            return soft(2.6 * std::sin(2 * kPi * phase) * std::exp(-t * 12) + burns * (2.0 * b.step(v, 130, 0.9, true) + 1.3 * a.step(v, glide(260, 900, (t - 0.35) / 1.2), 1.0, false)) * std::exp(-std::max(0.0, t - 0.9) * 1.8)) * std::min(1.0, t * 900) * (1 - t / 2.4);
+        }), 0.9);
+    }
     {   // A shield takes a hit: a bell of glass and water.
         Noise n{51};
         Filter f;

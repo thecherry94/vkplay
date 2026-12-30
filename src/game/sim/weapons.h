@@ -6,6 +6,7 @@
 #pragma once
 
 #include "game/sim/touch.h"
+#include "game/sim/tuning.h"
 
 // Everything that flies goes on by a step, then all triggers. Ships have moved already; `before` says from where.
 void weapons_step(World& world, std::span<const Before> before, std::span<const ShipInput> inputs, const RockGrid& rocks, const Tuning& tuning, std::vector<Event>& events);
@@ -15,6 +16,15 @@ void mounts_step(Ship& ship, bool out, const Tuning& tuning, std::vector<Event>&
 
 // Takes away the ships that have no hull left, and with them every mention of them. Pieces of them fly on.
 void lost_step(World& world, const Tuning& tuning, std::vector<Event>& events);
+
+// What the weapons in its hatches can do. A weapon differs from another by how one flies with it, not by being more of the same.
+const LaserNumbers& laser_of(const Tuning& tuning, const Ship& ship);
+const GunNumbers& gun_of(const Tuning& tuning, const Ship& ship);
+const GunNumbers& gun_of(const Tuning& tuning, uint8_t kind);
+const MissileNumbers& missile_of(const Tuning& tuning, const Ship& ship);
+// Salvos of missiles that it leaves a station with; racks: that the yard has built in.
+uint32_t missiles_full(const Tuning& tuning, const Ship& ship, int racks);
+inline double gun_reach(const GunNumbers& n) { return static_cast<double>(n.speed) * static_cast<double>(n.left); }
 
 // Where `from` has to aim so that a shot of this speed meets `to`, if both go on as they do. Without such a place: where `to` is.
 glm::dvec3 lead_place(const Ship& from, const Ship& to, double shot_speed);

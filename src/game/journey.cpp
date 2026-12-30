@@ -358,7 +358,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
     if (me->hull <= 0) j.ride.track.reset(), j.carried.tube = -1, j.drive = {.goal = j.drive.goal}, j.docking = {};        // no air left on the way: nothing carries him any more, and the fight below does the rest
     ShipInput input = input_cleaned(player);
     if (input.burst && !me->burst_held && burst_forbidden(j)) input.burst = false;
-    me->burst_more = burst_more(j.purse);
+    me->burst_more = burst_more(j.purse), me->arms = j.purse.arms;
     j.fight.weapons_in = weapons_held(j);
     fuel_step(j);
     j.drive.out_for = std::max(0.0, j.drive.out_for - kStep);
@@ -445,7 +445,7 @@ DriveSays journey_step(Journey& j, const ShipInput& player, bool pressed, std::v
         if (ship.side != kOurs || !beside || ship.unhurt < 5) continue;
         const ShipNumbers& n = j.fight.tuning.ships[static_cast<size_t>(ship.kind)];
         mend(ship, kRepairs, 1);
-        ship.missiles = static_cast<uint32_t>(n.missiles) + (ship.id == j.fight.player ? 2u * static_cast<uint32_t>(j.purse.racks) : 0u), ship.flares = static_cast<uint32_t>(n.flares);
+        ship.missiles = missiles_full(j.fight.tuning, ship, ship.id == j.fight.player ? j.purse.racks : 0), ship.flares = static_cast<uint32_t>(n.flares);
     }
     if (!world_find(world, j.wingman)) j.wingman = 0;
     // Into the highway, from anywhere.

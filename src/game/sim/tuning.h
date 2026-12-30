@@ -46,6 +46,11 @@ struct LaserNumbers {
     float hot_after = 0;         // seconds of fire, from cold
     float cold_after = 0;        // seconds of rest, from the highest heat
     float width = 0;             // m by which it may miss and still hits
+    float strength = 1;          // times the points of its ship, while it shines
+    float charge = 0;            // seconds that the trigger is held before it shines
+    float lasts = 0;             // seconds that it shines then; 0: as long as the trigger is held
+    float every = 0;             // seconds from one such time to the next
+    float through = 0;           // the share that no shield stops
     bool operator==(const LaserNumbers&) const = default;
 };
 struct GunNumbers {
@@ -54,6 +59,10 @@ struct GunNumbers {
     float left = 0;              // seconds that a shot flies
     float every = 0;             // seconds from shot to shot
     float width = 0;
+    float strength = 1;          // times the points of its ship, each piece
+    float pieces = 1;            // that leave it at once,
+    float spread = 0;            // and by how many degrees they do so
+    float heat = 0;              // of the ship's lasers' heat, a shot
     bool operator==(const GunNumbers&) const = default;
 };
 struct MountNumbers {            // on which weapons come out of the hull
@@ -74,6 +83,9 @@ struct MissileNumbers {
     // Those of a fighter, which only the player and his friends fly, are better than what raiders have.
     float fighter_points = 0, fighter_turning = 0, fighter_sees = 0, fighter_blast = 0;
     float fighter_fooled = 0;    // the share of flares that it follows; raiders' missiles follow each
+    float salvo = 1;             // so many leave at once
+    float carry = 0;             // salvos on board; 0: as many as ShipNumbers says
+    float rack = 2;              // salvos more for each rack that the yard has built in
     bool operator==(const MissileNumbers&) const = default;
 };
 struct FlareNumbers {
@@ -118,11 +130,11 @@ struct Tuning {
     ShipNumbers ships[kShipKinds];      // by ShipKind
     TouchNumbers touch;
     float shield_after = 0;             // seconds without a hit until a shield comes back
-    LaserNumbers laser;
-    GunNumbers gun;
+    LaserNumbers laser, pulse, lance;   // the first of each is what everybody has, the others the yard sells (Arms in world.h)
+    GunNumbers gun, scatter, rail;
     MountNumbers mount;
     BurstNumbers burst;
-    MissileNumbers missile;
+    MissileNumbers missile, swarm, torpedo;
     FlareNumbers flare;
     PilotNumbers pilot;
     FightNumbers fight;

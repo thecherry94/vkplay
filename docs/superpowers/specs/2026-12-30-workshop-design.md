@@ -1,7 +1,10 @@
 # The ship workshop: weapons to buy, seen on the ship
 
 Philipp, 2026-12-29: "Weapons to buy with an immersive detailed ship workshop UI." and "Detailed complex ship workshop. You can also buy a corvette and fly it and exchange ships." On 2026-12-30: "It looks so much better now we should
-switch back to gameplay development." **Status: a proposal, waits for his yes.**
+switch back to gameplay development." **Status: "Build it" (Philipp, 2026-12-30), and later that night, which decides about the hall:**
+
+> I want a special place like in Elite: Dangerous where they do the work on your ship. You get a UI menu with the different hardpoints and subsystems you can buy and slot upgrades or whatever. Not from the normal shop. And it
+> zooms in on the hardpoint and you can see the animation of it deploying and retracting when selected and when being switched out for another weapon.
 
 ## What it is for
 
@@ -31,6 +34,14 @@ Three slots that come out of the hull (`mounts.*`, `Ship::armed`): laser, gun, m
 
 A hall of its own in Kestrel's harbour and at Morrow, the shipyard. The ship is lowered into it and stands there, the camera goes slowly round it. Three slots at the left; whoever chooses one is taken to that place on the hull, the hatch opens, the weapon comes out and moves. Below, bars against what is built in now. Nothing is
 bought before it has been seen on the ship. The smaller stations keep the plain yard.
+
+So, and nothing less:
+
+- The hall is a place, not a page: from the station's screen one goes to the workshop, the ship is taken there, the shop's list is gone from sight. The page Weapons in the shop is a stopgap and goes when the hall is there; the page Yard goes with it.
+- One menu, by places on the ship: three hardpoints (laser, gun, missiles) and the subsystems that have a place on it (engines: burst nozzles; shield generator: coils; missile bays: racks; tank; hold).
+- Choosing a place moves the camera there, smoothly, and opens it: a hardpoint folds out. Leaving it folds it in again.
+- Choosing another weapon there: the old one goes in, the hatch closes for a moment, the new one comes out. That is the same movement as in flight (`Ship::armed`), never a cut.
+- One looks at a weapon on one's own ship before paying; without paying the old one comes back.
 
 ## Approaches
 

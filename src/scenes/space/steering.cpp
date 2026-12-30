@@ -61,7 +61,7 @@ Aimed aim_from_pointer(const World& world, const Ship& me, const ChaseCamera& ca
     const glm::dvec3 meant = glm::normalize(camera.place + ray * away - me.place);
 
     // The enemy that is closest to the pointer, as the eye sees it.
-    const double reach = static_cast<double>(gun ? tuning.gun.speed * tuning.gun.left : tuning.laser.range);
+    const double reach = static_cast<double>(gun ? gun_of(tuning, me).speed * gun_of(tuning, me).left : laser_of(tuning, me).range);
     double closest = glm::radians(static_cast<double>(tuning.hand.helps_none));
     glm::dvec3 goal = meant;
     Aimed out;
@@ -69,7 +69,7 @@ Aimed aim_from_pointer(const World& world, const Ship& me, const ChaseCamera& ca
         if (ship.side == me.side || glm::distance(ship.place, me.place) > reach) continue;
         Ship other = ship;
         if (const ShipParts& parts = tuning.hulls.parts[static_cast<size_t>(ship.kind)]; ship.id == target && part >= 0 && static_cast<size_t>(part) < parts.size()) other.place = part_place(ship, parts[static_cast<size_t>(part)]);
-        const glm::dvec3 at = gun ? lead_place(me, other, static_cast<double>(tuning.gun.speed)) : other.place;
+        const glm::dvec3 at = gun ? lead_place(me, other, static_cast<double>(gun_of(tuning, me).speed)) : other.place;
         const auto beside = [&](const glm::dvec3& place) { return std::acos(std::clamp(glm::dot(ray, glm::normalize(place - camera.place)), -1.0, 1.0)); };
         if (const double angle = std::min(beside(at), beside(other.place)); angle < closest) closest = angle, goal = glm::normalize(at - me.place), out.at = other.id;
     }

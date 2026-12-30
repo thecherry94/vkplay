@@ -1,6 +1,8 @@
 // What a pilot reads. The scene fills in the facts, hud_draw only draws them: hud.cpp what lies over the world in flight, hud_screens.cpp what one stops to read, pen.h how all of it looks.
 #pragma once
 
+#include "game/sim/world.h"
+
 #include <glm/glm.hpp>
 
 #include <string>
@@ -29,6 +31,8 @@ struct HudFacts {
     float hit = 0;                          // 1: a shot of ours has just landed, going down to 0
     glm::vec2 pointer = {};                 // as in Controls
     bool drifting = false, boosting = false, overheated = false;
+    Arms arms;                          // what is in his hatches
+    float lance = 0;                    // how far a lance has taken its power, 0 to 1
     float speed = 0, throttle = 0, shield = 0, hull = 0, heat = 0;      // m/s; the others are shares
     uint32_t missiles = 0, flares = 0;
     float charges = 0;                      // bursts that are stored, and how much of the next one

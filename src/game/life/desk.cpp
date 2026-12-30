@@ -1,5 +1,6 @@
 #include "game/life/desk.h"
 
+#include "game/sim/weapons.h"
 #include "game/journey.h"
 
 #include <algorithm>
@@ -151,6 +152,19 @@ DeskSeen desk_seen(const Journey& j)
             out.rows.push_back({.sub = std::format("{} of 2 built in", has), .value = has < 2 ? thousands(f.price[has]) : "", .about = {.kind = "FITTING", .title = f.name, .by = p.name + " yard", .text = f.does, .facts = {{"Price", has < 2 ? thousands(f.price[has]) + " credits" : "all built in"}, {"Built in", std::format("{} of 2", has)}, {"Effect", effect}}, .icon = 'f'}, .less = "", .more = has < 2 ? "Build in" : "", .his = has > 0});
         }
         break;
+    case Desk::Page::Arms:
+        for (size_t slot = 0; slot < 3; ++slot)
+            for (uint8_t which = 0; which < kArmsOfEach; ++which) {
+                const ArmForSale& arm = kArmsForSale[slot][which];
+                const bool his = arm_in(j.purse.arms, slot) == which;
+                const double costs = arm_costs(j.purse, slot, which);
+                DeskRow row{.sub = his ? std::format("{}, in your ship", kArmSlots[slot]) : kArmSlots[slot], .value = his ? "" : costs >= 0 ? thousands(costs) : "+" + thousands(-costs), .about = {.kind = "WEAPON", .title = arm.name, .by = p.name + " yard", .text = arm.does}};
+                row.about.facts = {{"Slot", kArmSlots[slot]}, {"How", arm.how}};
+                if (!his) row.about.facts.push_back({"Price", thousands(arm.price)}), row.about.facts.push_back({std::format("For your {}", kArmsForSale[slot][arm_in(j.purse.arms, slot)].name), thousands(kTakenBack * kArmsForSale[slot][arm_in(j.purse.arms, slot)].price)}), row.more = "Build in";
+                row.his = his;
+                out.rows.push_back(std::move(row));
+            }
+        break;
     case Desk::Page::Leave: {
         const Ship* me = world_find(j.fight.world, j.fight.player);
         DeskRow row{.sub = "your ship is ready", .value = "", .about = {.kind = "SHIP", .title = "Back out there", .by = p.name + " Control", .text = "Hull and shield are mended, missiles and flares are as many as the racks hold. The pad has turned you round: the way out is right ahead, and the berth is given up when you leave.", .facts = {}, .icon = 'l'}, .less = "", .more = "Leave"};
@@ -228,7 +242,18 @@ bool desk_step(Journey& j, DeskHand& hand)
         int& has = j.purse.*(f.has);
         if (j.purse.credits < f.price[has]) says("You cannot pay for that.", false);
         else j.purse.credits -= f.price[has], ++has, says(std::string(f.name) + ": built in while you wait.", true);
-        if (Ship* me = world_find(j.fight.world, j.fight.player)) me->missiles = static_cast<uint32_t>(j.fight.tuning.ships[static_cast<size_t>(me->kind)].missiles) + 2u * static_cast<uint32_t>(j.purse.racks);
+        if (Ship* me = world_find(j.fight.world, j.fight.player)) me->missiles = missiles_full(j.fight.tuning, *me, j.purse.racks);
+        break;
+    }
+    case Desk::Page::Arms: {
+        const size_t slot = static_cast<size_t>(d.row) / kArmsOfEach;
+        const auto which = static_cast<uint8_t>(static_cast<size_t>(d.row) % kArmsOfEach);
+        const double costs = arm_costs(j.purse, slot, which);
+        if (arm_in(j.purse.arms, slot) == which) return says("That one is in your ship already.", false), false;
+        if (j.purse.credits < costs) return says("You cannot pay for that.", false), false;
+        j.purse.credits -= costs, arm_in(j.purse.arms, slot) = which;
+        if (Ship* me = world_find(j.fight.world, j.fight.player)) me->arms = j.purse.arms, me->missiles = missiles_full(j.fight.tuning, *me, j.purse.racks), me->lock = 0, me->laser_charge = me->laser_on = 0;
+        says(std::format("{}: in its hatch, and tested.", kArmsForSale[slot][which].name), true);
         break;
     }
     case Desk::Page::Leave:

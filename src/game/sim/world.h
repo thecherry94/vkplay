@@ -53,6 +53,16 @@ constexpr std::array<float, kMostShipParts> whole_parts()
     return all;
 }
 
+// Which weapon is in each of its three hatches; 0 is what a ship is built with. What they do: laser_of, gun_of, missile_of in weapons.h.
+struct Arms {
+    enum : uint8_t { Beam, Pulse, Lance };
+    enum : uint8_t { Autocannon, Scatter, Rail };
+    enum : uint8_t { Seekers, Swarm, Torpedo };
+    uint8_t laser = 0, gun = 0, missile = 0;
+    bool operator==(const Arms&) const = default;
+};
+constexpr uint8_t kArmsOfEach = 3;
+
 struct Ship {
     uint32_t id = 0;                    // never given out twice
     ShipKind kind = ShipKind::Fighter;
@@ -78,6 +88,8 @@ struct Ship {
     glm::vec3 aim = {0, 0, -1};         // where its weapons point, in its own frame
     uint32_t lock_on = 0;               // whom its missiles look at, and for how many seconds already
     float lock = 0;
+    Arms arms;
+    float laser_charge = 0, laser_on = 0, laser_wait = 0;     // seconds: how long it has been charged, how long it still shines, until the next time (LaserNumbers::lasts)
     float gun_wait = 0, missile_wait = 0, flare_wait = 0;     // seconds until the next one
     uint32_t missiles = 0, flares = 0;  // how many are left
     float unhurt = 0;                   // seconds since something has hit it
@@ -96,6 +108,7 @@ struct Shot {
     glm::dvec3 place = {}, speed = {};
     float points = 0;                   // what it costs whoever it hits
     float left = 0;                     // seconds
+    uint8_t kind = 0;                   // Arms::gun of whoever fired it
     bool operator==(const Shot&) const = default;
 };
 struct Missile {
@@ -105,6 +118,7 @@ struct Missile {
     glm::dvec3 place = {}, speed = {};
     float left = 0;
     bool fighters = false;              // fired by a fighter of side 0, the player's: a better one
+    uint8_t kind = 0;                   // Arms::missile of whoever fired it
     bool operator==(const Missile&) const = default;
 };
 struct Flare {

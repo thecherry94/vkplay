@@ -163,7 +163,7 @@ void bars(const HudFacts& f, Pen& pen)
         label(left + wide.x - long_ - pen.unit(0.010f), "burst", f.charges >= 1 ? kPlain : kSoft, 1);
     }
     pen.powers({left - pen.unit(0.150f), low - pen.unit(0.052f)}, {pen.unit(0.128f), pen.unit(0.066f)}, f.power, 0.0180f, f.power_new, f.power_to);
-    label(right + wide.x, std::format("missiles {}   flares {}", f.missiles, f.flares), f.missiles ? kPlain : kSoft, 1);
+    label(right + wide.x, std::format("{} {}   flares {}", f.arms.missile == Arms::Swarm ? "swarm" : f.arms.missile == Arms::Torpedo ? "torpedoes" : "missiles", f.missiles, f.flares), f.missiles ? kPlain : kSoft, 1);
     const std::string fast = how_fast(f.speed);
     const size_t gap = std::min(fast.find(' '), fast.size());
     pen.text({middle.x, low - pen.unit(0.022f)}, 0.062f, IM_COL32(255, 255, 255, 255), fast.substr(0, gap), 0.5f, UiFace::Bold);
@@ -192,6 +192,10 @@ void own_ship(const HudFacts& f, Pen& pen)
     if (f.hit > 0) {                                            // four short strokes from the corners: it has landed
         const float in = r * (0.75f + 0.5f * f.hit), out = in + r * 0.7f;
         for (const glm::vec2 d : {glm::vec2(1, 1), glm::vec2(-1, 1), glm::vec2(1, -1), glm::vec2(-1, -1)}) pen.line(aim.at + d * in * 0.7071f, aim.at + d * out * 0.7071f, faded(IM_COL32(255, 255, 255, 255), f.hit), 2.2f);
+    }
+    if (f.lance > 0) {                                          // the lance: a ring that closes, and is full when it goes
+        pen.list.PathArcTo(pen.at(aim.at), r * 1.9f, -1.5708f, -1.5708f + 6.2831853f * f.lance, 40);
+        pen.list.PathStroke(kAmber, 0, 2.5f * pen.thin());
     }
     if (f.heat > 0.02f) {                                       // a bow beside it
         const float from = 2.4f, to = from + 1.5f * f.heat;

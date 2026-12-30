@@ -236,6 +236,7 @@ void hud_desk(const HudFacts& f, Pen& whole)
             x += p.kButton.x + 0.014f;
         }
         x = std::max(x + 0.012f, 0.262f);
+        const std::string all = std::format("1-{}", f.desk.pages.size());
         const auto hint = [&](std::initializer_list<const char*> keys, const std::string& what) {
             glm::vec2 at = p.at(x, p.kFoot);
             for (const char* key : keys) at.x = pen.key(at, key, 0.0205f) + pen.unit(0.006f);
@@ -245,7 +246,7 @@ void hud_desk(const HudFacts& f, Pen& whole)
         if (!row.more.empty() && !row.less.empty()) hint({"D"}, lower(row.more)), hint({"A"}, lower(row.less));
         else if (!row.more.empty() || d.page != 1) hint({"Enter"}, lower(row.more.empty() ? row.less : row.more));
         else hint({"A"}, "give up");
-        hint({"W", "S"}, "choose"), hint({"1-5"}, "pages");
+        hint({"W", "S"}, "choose"), hint({all.c_str()}, "pages");
         if (d.page == 0) hint({"Shift"}, "all of it");
     }
     pen.text(p.at(p.kTextTo, p.kFoot - 0.014f), 0.0265f, kPale, f.purse, 1, UiFace::Bold);

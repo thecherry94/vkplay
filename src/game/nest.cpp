@@ -1,5 +1,6 @@
 #include "game/nest.h"
 
+#include "game/sim/weapons.h"
 #include "game/journey.h"
 #include "game/sim/ways.h"
 
@@ -171,7 +172,7 @@ AmbushSays nest_step(Journey& j, std::vector<Event>& events)
         const Station& s = *j.fight.grid.station;
         if (glm::distance(me->place, s.place + s.stands * nest->den->stores) > kNestTakes) return AmbushSays::Nothing;
         const ShipNumbers& full = j.fight.tuning.ships[static_cast<size_t>(me->kind)];
-        me->missiles = static_cast<uint32_t>(full.missiles), me->flares = static_cast<uint32_t>(full.flares), me->hull = 1;
+        me->missiles = missiles_full(j.fight.tuning, *me, j.purse.racks), me->flares = static_cast<uint32_t>(full.flares), me->hull = 1;
         goes_on(Nest::State::Done);
         return AmbushSays::Salvaged;
     }

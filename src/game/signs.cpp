@@ -1,5 +1,6 @@
 #include "game/journey.h"
 
+#include "game/sim/weapons.h"
 #include <algorithm>
 #include <cmath>
 
@@ -110,7 +111,7 @@ AmbushSays signs_step(Journey& j, std::vector<Event>& events)
         if (s.kind == Sign::Kind::Wreck && away < kSalvages) {
             Ship& mine = *world_find(world, player);
             const ShipNumbers& n = j.fight.tuning.ships[static_cast<size_t>(mine.kind)];
-            mine.missiles = static_cast<uint32_t>(n.missiles), mine.flares = static_cast<uint32_t>(n.flares), mine.hull = std::min(1.0f, mine.hull + 0.4f);
+            mine.missiles = missiles_full(j.fight.tuning, mine, j.purse.racks), mine.flares = static_cast<uint32_t>(n.flares), mine.hull = std::min(1.0f, mine.hull + 0.4f);
             s.state = Sign::State::Done;
             return AmbushSays::Salvaged;
         }

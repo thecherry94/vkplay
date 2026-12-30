@@ -7,6 +7,7 @@
 //   check_fight ... record=<file>    writes down the fight of `seed`, for fight_replay
 // The numbers of the game come from assets/game/tuning.txt, or from tuning=<file>.
 #include "base/platform.h"
+#include "game/sim/weapons.h"
 #include "game/fight.h"
 
 #include <algorithm>
@@ -28,6 +29,8 @@
 namespace {
 
 constexpr double kLongestFight = 600, kSilent = 60, kClose = 3000;        // seconds, seconds, metres
+
+Arms g_arms;                                 // what the player's ship carries
 
 struct Report {
     uint64_t seed = 0;
@@ -74,6 +77,7 @@ Report one_fight(uint64_t seed, const Tuning& tuning, float skill, bool trace, R
     Report r;
     r.seed = seed;
     Fight fight = fight_begin(seed, tuning, true, {}, skill);
+    if (Ship* me = world_find(fight.world, fight.player)) me->arms = g_arms, me->missiles = missiles_full(tuning, *me, 0);
     if (recording) recording->seed = seed, recording->tuning = tuning;
     std::vector<Event> events;
     std::vector<uint32_t> beside;
@@ -247,11 +251,16 @@ int main(int argc, char** argv)
         else if (name == "won") good &= std::sscanf(value.c_str(), "%lf,%lf", &least, &most) == 2;
         else if (name == "tuning") file = value;
         else if (name == "hulls") good &= number(hulls);
+        else if (name == "arms") {                // as in Arms: laser, gun, missiles, each 0 to 2
+            unsigned l = 0, g = 0, m = 0;
+            good &= std::sscanf(value.c_str(), "%u,%u,%u", &l, &g, &m) == 3 && l < kArmsOfEach && g < kArmsOfEach && m < kArmsOfEach;
+            g_arms = {static_cast<uint8_t>(l), static_cast<uint8_t>(g), static_cast<uint8_t>(m)};
+        }
         else if (name == "record") record = value;
         else good = false;
     }
     if (!good || fights < 1 || seeds < 1 || threads < 1 || skill < 0 || skill > 1) {
-        std::printf("usage: check_fight [fights=100] [seed=1] [seeds=1] [skill=0.5] [threads=4] [won=40,60] [trace=N] [ships=N seconds=60] [record=<file>] [tuning=<file>] [hulls=1]\n");
+        std::printf("usage: check_fight [fights=100] [seed=1] [seeds=1] [skill=0.5] [threads=4] [won=40,60] [trace=N] [ships=N seconds=60] [record=<file>] [tuning=<file>] [hulls=1] [arms=0,0,0]\n");
         return 2;
     }
     Tuning tuning;

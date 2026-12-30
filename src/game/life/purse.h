@@ -22,6 +22,7 @@ struct Purse {
     double credits = 1200;
     Goods hold = {};                    // tonnes, his own
     int holds = 0, racks = 0, coils = 0, tanks = 0, jets = 0;     // what the yard has built in: each at most twice
+    Arms arms;                          // what is in the hatches of his ship
     double fuel = 4;                    // tonnes in his tank
     bool burns = false;                 // the whole drive has set in
     std::vector<Job> jobs;
@@ -76,4 +77,15 @@ struct Fitting {
     double price[2];
 };
 extern const Fitting kFittings[5];
+// Weapons that a yard sells: [slot][which], slots as in Arms: laser, gun, missiles. The first of each is what every fighter is built with.
+struct ArmForSale {
+    const char *name, *does, *how;      // how: to fly with it, in a few words
+    double price;
+};
+extern const ArmForSale kArmsForSale[3][kArmsOfEach];
+extern const char* const kArmSlots[3];
+uint8_t& arm_in(Arms& arms, size_t slot);
+inline uint8_t arm_in(const Arms& arms, size_t slot) { Arms a = arms; return arm_in(a, slot); }
+constexpr double kTakenBack = 0.7;      // the share of its price for the one that comes out
+double arm_costs(const Purse& purse, size_t slot, uint8_t which);          // for him, with what he gets for the old one; below 0: he is paid
 float burst_more(const Purse& purse);       // how many times faster than out of the yard his ship is in a burst
