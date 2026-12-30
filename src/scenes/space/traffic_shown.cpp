@@ -232,7 +232,8 @@ void FightShown::traffic_show(Stage& stage, const FightView& v, std::vector<Free
             if (work > 0)
                 for (int i = 0; i < look.count; ++i) {
                     const vec3 from = vec3(is * glm::vec4(look.at[static_cast<size_t>(i)], 1));
-                    if (away < 7000) effect_show(fx, {.look = Look::Flame, .place = from, .other = from + facing * vec3(0, 0, look.wide * (4 + 11 * work)), .light = (0.8f + 2.2f * work) * look.light, .size = look.wide});
+                    if (away < 2500) engine_burns(fx, from, facing, look.wide, work, look.light, vec3(v.eye - v.origin), v.right);
+                    else if (away < 7000) effect_show(fx, {.look = Look::Flame, .place = from, .other = from + facing * vec3(0, 0, look.wide * (4 + 11 * work)), .light = (0.8f + 2.2f * work) * look.light, .size = look.wide});
                     else if (i == 0) effect_show(fx, {.look = Look::Dot, .place = at, .light = (0.5f + 0.8f * work) * look.light, .size = 0.0011f * far_off});
                 }
             // Red on the left, green on the right, and a white one that blinks: so one sees which way somebody flies.

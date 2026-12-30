@@ -18,6 +18,9 @@
 
 // Rows of StageWish::runs, in this order.
 enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kPlacesRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun, kTugsRun, kPanelsRun, kParkedRun, kSpacersRun, kNestBoatsRun, kRemainsRun, kTurretsRun, kReactorsRun, kDishesRun, kPostsRun, kHighwayRun, kWatchRun, kTrafficRun, kMountsRun = kTrafficRun + 11, kMounts2Run, kCockpitRun, kCockpitPartsRun, kCapitalsRun, kMountedRun, kBigPiecesRun };      // from kTrafficRun on one for each kind of craft; the last: parts of weapons with one material, and with two; the cockpit, and with four materials what moves in it and the hull around it
+// An engine that burns: at its nozzle a few points, so hot that they are white, around them a haze, a flame behind it, and the streak that a lens draws through strong lamps. `at`: the middle of the
+// nozzle; back: which way it blows; wide: its radius; work: 0 idle, 1 all it has, more in a burst; points: not where the model has a grille of its own.
+void engine_burns(Effects& effects, const glm::vec3& at, const glm::quat& stands, float wide, float work, const glm::vec3& light, const glm::vec3& eye, const glm::vec3& right, bool points = true, float streak = 1);
 std::vector<ThingsScript::Run> fight_runs();
 MeshRoom place_room();               // for the bodies of places, which arrive
 // Where the renderer puts the station, so that it is seen where the rules feel it. `turned`: cosine and sine.
@@ -42,6 +45,7 @@ struct FightView {
     float dt;                       // seconds since the last picture
     float shot_lasts;               // GunNumbers::left
     glm::dvec3 eye;
+    glm::vec3 right = {1, 0, 0};    // of the picture: along it runs the streak that a lens makes of a strong lamp
     const Hulls& hulls;             // the shapes of ships: a shield lies on them
     float fast = 0;                 // 0 to 1: in fast flight
     float loads = 0;                // 0 to 1: how far the drive is loaded

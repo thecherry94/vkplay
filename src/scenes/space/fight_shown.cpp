@@ -107,6 +107,31 @@ glm::quat lean(const FightView& v, const Ship& s) { return v.first_person && s.i
 
 }   // namespace
 
+// book-begin: engine-burns
+void engine_burns(Effects& fx, const vec3& at, const glm::quat& stands, float wide, float work, const vec3& light, const vec3& eye, const vec3& right, bool points, float streak)
+{
+    const float away = glm::distance(at, eye), hot = std::min(work, 1.9f);
+    const vec3 back = stands * vec3(0, 0, 1), white = glm::mix(light / std::max({light.x, light.y, light.z}), vec3(1), 0.55f);
+    if (points && away < 900) {                                 // farther away they are one point anyway
+        const float r = 0.15f * wide, strong = (4.0f + 9.0f * hot) * (1 - glm::smoothstep(500.0f, 900.0f, away));
+        effect_show(fx, {.look = Look::Dot, .place = at, .light = strong * white, .size = 1.5f * r});
+        for (int k = 0; k < 6; ++k) {
+            const float a = 1.0471976f * static_cast<float>(k);
+            effect_show(fx, {.look = Look::Dot, .place = at + stands * vec3(0.52f * wide * std::cos(a), 0.52f * wide * std::sin(a), 0), .light = strong * white, .size = r});
+        }
+    }
+    effect_show(fx, {.look = Look::Flame, .place = at - 0.4f * back, .other = at + back * wide * (4 + 11 * work), .light = (1.4f + 2.6f * work) * light, .size = 0.8f * wide});
+    effect_show(fx, {.look = Look::Flame, .place = at, .other = at + back * wide * (3 + 6 * work), .light = (0.20f + 0.40f * work) * light, .size = 1.7f * wide});
+    effect_show(fx, {.look = Look::Dot, .place = at, .light = (0.10f + 0.16f * hot) * light, .size = wide * (2.4f + 1.4f * hot)});
+    effect_show(fx, {.look = Look::Dot, .place = at, .light = (0.012f + 0.022f * hot) * light, .size = wide * (6 + 4 * hot)});
+    // The streak runs out to both sides. Who looks into the nozzle sees more of it than somebody beside the ship.
+    const float seen = streak * (0.25f + 0.75f * glm::smoothstep(-0.1f, 0.8f, glm::dot(glm::normalize(eye - at), back)));
+    if (seen > 0.02f)
+        for (const float side : {-1.0f, 1.0f})
+            effect_show(fx, {.look = Look::Streak, .place = at, .other = at + right * (side * wide * (5 + 8 * hot)), .light = seen * (0.12f + 0.26f * hot) * light, .size = std::max(0.07f * wide, 0.0009f * away)});
+}
+// book-end: engine-burns
+
 std::vector<ThingsScript::Run> fight_runs()
 {
     std::vector<std::string> rocks, pieces, large;     // of the ships: tools/space/wrecks.py
@@ -584,7 +609,14 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
         // Its hall is lit, and its reactor glows: what shines there is large, a few lamps stand for all of it.
         for (int i = 0; i < 4; ++i) {
             const float a = 1.5708f * static_cast<float>(i);
-            wanted.push_back({.place = vec3(station * glm::vec4(48 * std::cos(a), 48 * std::sin(a), i % 2 ? 160 : 212, 1)), .radius = 3, .light = vec3(1, 0.90f, 0.76f) * 2300.0f});
+            wanted.push_back({.place = vec3(station * glm::vec4(48 * std::cos(a), 48 * std::sin(a), i % 2 ? 160 : 212, 1)), .radius = 3, .light = vec3(1, 0.90f, 0.76f) * 420.0f});
+        }
+        // The street on the inner side of the ring (`street` in tools/space/station.py): a lamp in each of its sectors, for whoever is close enough to see what it lights.
+        for (int i = 0; i < 48; ++i) {
+            if (i % 8 == 7 || (i >= 33 && i <= 35)) continue;                   // a bulkhead, and where they still build
+            const float a = 6.2831853f * (static_cast<float>(i) + 0.5f) / 48;
+            const vec3 lamp = vec3(station * glm::vec4(548.5f * std::cos(a), 548.5f * std::sin(a), 0, 1));
+            if (const float close = 1 - glm::smoothstep(450.0f, 900.0f, glm::distance(lamp, vec3(v.eye - v.origin))); close > 0) wanted.push_back({.place = lamp, .radius = 0.8f, .light = close * vec3(1, 0.74f, 0.45f) * 70.0f});
         }
         wanted.push_back({.place = vec3(station * glm::vec4(0, 0, -522, 1)), .radius = 6, .light = vec3(0.3f, 0.62f, 1) * 6000.0f});
         // Where there is a harbour, boats have nothing to do in the bay behind it.
@@ -665,8 +697,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
             const vec3 at = p.place + leans * engines.at[i];
             const float runs = each[i];
             if (runs <= 0 || (runs < 1 && chance_share(chance_) > 0.35 + 0.65 * static_cast<double>(runs))) continue;      // a hurt one misfires
-            effect_show(fx, {.look = Look::Flame, .place = at - 0.4f * back, .other = at + back * engines.wide * (5 + 12 * work), .light = (2.0f + 3.0f * work) * light, .size = engines.wide * 1.0f});
-            effect_show(fx, {.look = Look::Dot, .place = at, .light = 0.30f * std::min(work, 1.9f) * light, .size = engines.wide * (2.0f + 1.0f * std::min(work, 1.9f))});
+            engine_burns(fx, at, leans, engines.wide, work, light, eye, v.right, capital(s.kind), s.id == v.player ? 0.25f : 1.0f);
         }
         // What it leaves behind: a thread of light that hangs in space where it has flown, and goes out within a second or so.
         Trail& trail = trails_[s.id];

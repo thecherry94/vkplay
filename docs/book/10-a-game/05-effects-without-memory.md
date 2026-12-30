@@ -54,6 +54,11 @@ It is made once for each hit, in the ship's own space, and goes along with the s
 
 What an explosion is made of stands in the scene, since it is a matter of taste: a flash, seven fireballs, ten clouds, 45 sparks and a lamp. {{code: src/scenes/space/fight_shown.cpp#explode}}
 
+**An engine** was one soft disc with a flame. In pictures of ships in Elite it is a grid of small points, so hot that they are white; around them a haze in the colour of the gas; and a thin line across, which the lens adds and the engine knows nothing about. So it is seven
+points, two flames, two hazes and the line in two halves, each thin and running out. The line follows the picture's own right, not the ship's, and whoever looks into the nozzle sees more of it.
+
+{{code: src/scenes/space/fight_shown.cpp#engine-burns}}
+
 ## Checking it
 
 `effects_on_cpu` asks for size, place and brightness at given moments, fills the list beyond its 4096 places, and hands in numbers that are none. `stage_gpu_effects_shift` draws one of each kind before and after a jump of the middle, which must be the same picture; if they stay behind (`break=1015`) it is not.
@@ -79,6 +84,9 @@ A whole fight between bots, 15,000 pictures of 2560x1440 on the RTX 3080, takes 
 **A sheet beside the ship.** The first net was flat and fell onto the ship from where it lay. Beyond a wing there is nothing to fall on, and 5 metres from the hull the table of distances ends and says the same everywhere, so nobody could tell which way down was. After a large hit half a net hung in space beside the engine. That is why it grows now.
 
 **Sparks like rain.** The tail of a spark was as long as its way in a twentieth of a second. From a ship at 180 m/s that is 9 metres, all in the same direction. But whoever flies along sees only what the spark does on its own, and that is what its tail shows now.
+
+**Points where there was a grille already.** The nozzles of the fighter are modelled, with a grille that glows. The seven points stood three metres behind it, in the air, and from above and behind one saw them below the nozzle. Now only ships without a grille get them. The line was one
+beam with two sharp ends, right across one's own ship, in every picture of the whole flight; there it has a quarter of its strength.
 
 ## Further reading
 

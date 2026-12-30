@@ -361,6 +361,8 @@ materials = {
     "soil": {"pbrMetallicRoughness": {"baseColorFactor": [0.07, 0.10, 0.03, 1], "metallicFactor": 0, "roughnessFactor": 0.95}}, "pond": {"pbrMetallicRoughness": {"baseColorFactor": [0.02, 0.06, 0.07, 1], "metallicFactor": 0, "roughnessFactor": 0.04}},
     "sign": shine([0.75, 0.9, 1], 9), "light warm": shine([1, 0.66, 0.32], 24),
     "light white": shine([1, 0.93, 0.80], 22), "light blue": shine([0.30, 0.62, 1], 22), "light red": shine([1, 0.12, 0.05], 26)}
+# Lamps that one sees rather than sees by: with those of the stations outside there was no dark spot in the whole drum (mean 0.52 on the screen, where Elite has 0.20 to 0.28).
+materials.update({"band": shine([0.86, 0.93, 1.0], 7), "glow blue": shine([0.30, 0.62, 1], 7), "glow warm": shine([1, 0.66, 0.32], 7), "glow sodium": shine([1, 0.52, 0.16], 8), "glow red": shine([1, 0.12, 0.05], 10)})
 
 
 def seed(number):

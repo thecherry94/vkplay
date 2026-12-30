@@ -65,6 +65,9 @@ Then there is dust in the air: sixteen large soft clouds along the axis, each ha
 **One picture for all walls.** Every station wears the same two pictures of plates, painted by `tools/space/panels.py`. They showed a mosaic of rectangles of all sizes with orange squares in it. Now they show large drawn plates
 with a rim, dark bands with pipes between them, small things in clumps, and rooms behind the windows. Not one triangle changed, and all stations looked different.
 
+**The wheel is lived in too.** Its side towards the hub was a wall with windows painted on it. Now it is open, nine metres deep: a path, two rows of houses, trees, ribs over it, for five sixths of the way round (`street` in `station.py`). The rules still know it as closed, since there has to be
+something that keeps the air in; one is stopped where the ribs are. A lamp for each of its sectors is lit only within 900 metres.
+
 ## Checking it
 
 `game_contact` asks for a berth at all nine stations, is taken in, and never comes closer than 12 metres to a wall. At two of them a careful pilot of a few lines flies in by hand. `game_life` follows all craft for 25 minutes and asks how far each is from every wall, the hall's included.

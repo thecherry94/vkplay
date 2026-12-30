@@ -8,8 +8,6 @@ from girders import *           # noqa: F401,F403
 # Its own paint, darker than outside: what is seen here is what a lamp lights.
 materials.update({"wall": tinted((0.21, 0.225, 0.25), 0.95), "deck": tinted((0.11, 0.115, 0.13), 0.9), "pad": tinted((0.17, 0.175, 0.19), 0.8), "grass": {"pbrMetallicRoughness": {"baseColorFactor": [0.035, 0.075, 0.018, 1], "metallicFactor": 0, "roughnessFactor": 0.95}},
                   "wall lit": {**materials["hull lit"], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 1.6}}, "pbrMetallicRoughness": {**materials["hull lit"]["pbrMetallicRoughness"], "baseColorFactor": [0.21, 0.225, 0.25, 1]}}})
-# Lamps that one sees rather than sees by: with those of the stations outside there was no dark spot in the whole drum (mean 0.52 on the screen, where Elite has 0.20 to 0.28).
-materials.update({"band": shine([0.86, 0.93, 1.0], 7), "glow blue": shine([0.30, 0.62, 1], 7), "glow warm": shine([1, 0.66, 0.32], 7), "glow sodium": shine([1, 0.52, 0.16], 8), "glow red": shine([1, 0.12, 0.05], 10)})
 X, Y, Z = np.eye(3)
 V = lambda *p: np.array(p, float)
 R, D = 140.0, 560.0                             # its wall, its mouth
