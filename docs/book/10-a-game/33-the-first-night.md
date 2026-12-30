@@ -35,6 +35,20 @@ He also remembered FreeSpace 2, "something about the scale and battles of the sh
 
 **Both hulls come from the kit of the corvettes**, with plates of 40 to 60 metres in place of ten, and the Harrier as well: built four times too large, so that its seams and hatches come out in the size of a fighter's, and then made smaller. Its three barrels slid straight out of their houses at first. The player compared that with something one does not want to be compared with, and missed the hatches of his old ship. Now two lids open on each engine, light goes on in the bay, and a laser swings up on its arms; below the nose two doors swing down, the large gun is lowered, and its barrel slides out. Laser and gun are the very models of his fighter, 1.4 and 1.7 times as large: whoever has learnt how a weapon looks and moves finds the same one here.
 
+**Out of fast flight.** Ships used to be there from one picture to the next, with a white flash: "At the moment they just like teleport in", Philipp wrote, "the large ship from the mission with the huge ass laser just pooped into existence". To the rules they still are there at once, but for one second nobody can see or choose them, and that second belongs to the eye. A point of light says where. Then the ship shoots in from kilometres behind its place, drawn out to a line, and brakes so hard that it stands; the light on its way stays behind and fades. Those who come together come one after the other.
+
+{{figure: figures/10-tear.png}}
+
+The black ship has six and a half seconds. First a crack that runs up and down, brighter and longer, with a sound that one feels more than hears. Then it breaks open into a ring, a wave runs out from it, and the bow comes. There is no way to cut a ship in two at a plane in this renderer, so all that is out of it is squeezed between the plane and the bow, and grows to its true length while it comes. Nobody has time to measure it.
+
+{{code: src/scenes/space/arrivals.cpp#arrival}}
+
+**Weight.** It used to go from its first place to its last along a curve in time. "It looks like it is driving on rails [...] and not PID controlled by thrusters or whatever." Now it has a place and a direction that it wants, and thrusters that can only push with eleven metres a second for each second, and turn it with two degrees. They push by how much is lacking, and against how fast it moves already, with a little less damping than it would take to arrive without going too far. So it sets off slowly, brakes too late by 56 metres and comes back, and its own beam throws it backwards. The flames at its bow and stern burn as hard as the numbers say.
+
+{{code: src/game/story/night.cpp#thrusters}}
+
+**The beam** is red, and does not end with whoever it breaks: it goes on for more than a second and a half, as far as an eye can follow.
+
 ## In our code
 
 `src/game/story/night.*` has the beats, `night_words.*` what is said, `src/game/sim/great.*` the beam. {{file: src/game/aside.h}} sets a world aside. The two hulls of 700 metres are brought to the card only for the night, into the berth of a station. `career_begins` says what one has afterwards.
@@ -60,6 +74,10 @@ He also remembered FreeSpace 2, "something about the scale and battles of the sh
 **A name with six letters.** MERIDIAN stood on a part of her side that gets narrower, and the M was inside of it. Letters belong where a hull runs straight.
 
 **Bumps that nobody sees.** Ships touch each other as up to 32 balls that fill their hulls. For a fighter that is exact to a hand's breadth; for 700 metres the balls stood out by up to 15 metres, in the very place where one is asked to fly. A giant is now met by the distances that were measured from its hull, as a station is, and a test flies down between the prongs.
+
+**A test that was lucky.** A pilot of ours was to save her people in at least 60 of 100 nights, and was asked 16 times. After the new arrivals it were 9 of 16. With 64 nights each it was 36 before and 35 after them: nothing had changed but the dice.
+
+**A beam that burnt black.** Its light was faded out by the time since its target broke, and went below nothing when the beam lasted longer than that: for half a second it took light away.
 
 ## Further reading
 

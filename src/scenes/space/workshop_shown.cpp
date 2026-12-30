@@ -51,7 +51,7 @@ const ShopSlot kHarrierSlots[kShopSlotsMany] = {{static_cast<int>(Bay::Laser), {
 const ShopSlot* shop_slots(ShipKind kind) { return kind == ShipKind::Harrier ? kHarrierSlots : kSlots; }
 WorkshopLook workshop_wants(const Workshop& w)
 {
-    if (room_of(w.bay) == ShopRoom::Fit && !w.inside) return w.ship == ShipKind::Harrier ? WorkshopLook{{12.6f, 2.4f, -17.5f}, {0.6f, 0.2f, -1.0f}, 64} : WorkshopLook{{8.6f, 1.3f, -16.0f}, {0.6f, -0.1f, -1.0f}, 58};
+    if (room_of(w.bay) == ShopRoom::Fit && !w.inside) return w.ship == ShipKind::Harrier ? WorkshopLook{{7.8f, 3.0f, -20.0f}, {2.6f, 0.2f, -1.0f}, 64} : WorkshopLook{{8.6f, 1.3f, -16.0f}, {0.6f, -0.1f, -1.0f}, 58};
     return workshop_look(w.bay, w.ship);
 }
 constexpr float kAside = 0.17f;      // of the height of the picture

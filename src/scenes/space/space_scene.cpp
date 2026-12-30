@@ -65,6 +65,8 @@ public:
     void destroy(Gpu& gpu) override
     {
         keeps(0, true);
+        // What an evening brings: prices are set by that (docs/superpowers/plans/2026-12-30-the-climb.md).
+        if (evening_) log_info("this evening: {:.0f} credits and {:.0f} owed at first, {:.0f} and {:.0f} at the end, after {:.0f} minutes", evening_->credits, evening_->owes, journey_.purse.credits, journey_.purse.owes, std::chrono::duration<double>(std::chrono::steady_clock::now() - evening_->from).count() / 60);
         sound_close(sounds_);
         stage_->destroy(gpu);
     }
@@ -197,6 +199,8 @@ private:
         return any(false) && !any(true);
     }
     bool at_quay_ = false, petrel_ = false;     // the camera is there; --set petrel
+    struct Evening { double credits, owes; std::chrono::steady_clock::time_point from; };
+    std::optional<Evening> evening_;            // how it began, in a window
     bool harrier_ = false;
     ShipKind stood_ = ShipKind::Sparrow;        // in the hall, in the last picture
     double credits_ = -1;                       // below 0: as he has
@@ -399,6 +403,7 @@ void SpaceScene::begin()
     effects.stars.strength = 1.6f;
     chase_begin(camera_, me.place, me.facing, first_person_);
     last_place_ = me.place, last_facing_ = me.facing;
+    if (rounds_ == 1 && saving_ > 0) evening_ = Evening{journey_.purse.credits, journey_.purse.owes, std::chrono::steady_clock::now()};
     if (credits_ >= 0) journey_.purse.credits = std::exchange(credits_, -1.0);
     if (harrier_ && !arena_) journey_.purse.parked[1] = {.his = true, .arms = arms_built(kOwn[1].kind)}, fighter_takes(journey_.purse, 1), fight_boards(fight_, kOwn[1].kind);
     if (petrel_ && !arena_) journey_.purse.corvette = journey_.purse.flies = true, journey_.purse.fuel = kCorvetteTank, fight_boards(fight_, ShipKind::Petrel);

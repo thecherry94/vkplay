@@ -188,3 +188,4 @@
 31. [A corvette of one's own](10-a-game/31-a-corvette-of-ones-own.md)
 32. [A purse for raiders](10-a-game/32-a-purse-for-raiders.md)
 33. [The first night](10-a-game/33-the-first-night.md)
+34. [The next ship](10-a-game/34-the-next-ship.md)
