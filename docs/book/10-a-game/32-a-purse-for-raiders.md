@@ -38,6 +38,16 @@ enemies; here it says how dangerous beginners are (8 points) and how dangerous t
 
 **A fight for nothing** is a world set aside. The fight, the berth, the hall and the station's screen are put away as they are; the same rocks get one ship and a gang; and afterwards all of it is put back. So nothing has to be undone, and nothing can be forgotten. Somebody who closes the game in the middle of it is saved in his berth.
 
+### How they end
+
+{{figure: figures/10-ends.png}}
+
+A raider without a hull used to be a ball of fire in the same step. "Can we also make the fighter ship destructions more epic and cinematic? Like in Freelancer and Elite [...] The ship shuts down first with quick small sub-explosions and stays intact for a while or breaks in two or three before exploding completely in debris?" To the rules nothing has changed: the ship is gone at once, whoever shot it is paid, nobody aims at it any more. What stays is a *wreck* that is still the whole ship. Its engines cough and go out, whatever hit it last throws it round, small things in it burst faster and faster, and after one and a half to three seconds so does all of it. One in three breaks into two or three parts before that, and one in six still bursts at once, since a fight needs that, too.
+
+The eight pieces of a hull are written down with their places in it, so they lie exactly where they were when it breaks. Parts that hang together are pieces with one common place, way and turning, and an arm to each. The blasts before the last one are small on purpose: in the first version they were so large that one saw fire tumbling, and no ship.
+
+{{code: src/game/sim/wrecks.cpp#ship-ends}}
+
 ## In our code
 
 {{file: src/game/raiders.h}} says who comes. Places and sizes of guns are in `assets/game/hulls/guns.txt`, weapons in `tuning.txt` (`size.*`, `fixed.*`, `dazzle.*`, `bow.*`, `fight.*`). The four ships are written by `tools/space/kin.py`. The Sparrow is our fighter with other paint, the Lancer and the Bulwark are the Skua and the Marabou with more on them, and `kin.gltf` names the files of those

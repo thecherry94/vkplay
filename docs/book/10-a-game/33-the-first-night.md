@@ -39,7 +39,11 @@ He also remembered FreeSpace 2, "something about the scale and battles of the sh
 
 {{figure: figures/10-tear.png}}
 
-The black ship has six and a half seconds. First a crack that runs up and down, brighter and longer, with a sound that one feels more than hears. Then it breaks open into a ring, a wave runs out from it, and the bow comes. There is no way to cut a ship in two at a plane in this renderer, so all that is out of it is squeezed between the plane and the bow, and grows to its true length while it comes. Nobody has time to measure it.
+The black ship has six and a half seconds. First dark gas winds itself up about a light, wider and brighter, with lightning in it and a sound that one feels more than hears. Then its middle breaks open and the bow comes; what is left of the cloud drifts apart behind it. The cloud is looked through step by step, like the fire of an explosion: noise that was wound up about the axis, the more the closer to the middle, lit from there through whatever lies between. A bolt is where two seams of noise cross: one of them alone is a sheet and looks like a net.
+
+{{code: src/base/shaders/effects.slang#rift}}
+
+There is no way to cut a ship in two at a plane in this renderer, so all that is out of it is squeezed between the plane and the bow, and grows to its true length while it comes. Nobody has time to measure it.
 
 {{code: src/scenes/space/arrivals.cpp#arrival}}
 
@@ -47,7 +51,7 @@ The black ship has six and a half seconds. First a crack that runs up and down, 
 
 {{code: src/game/story/night.cpp#thrusters}}
 
-**The beam** is red, and does not end with whoever it breaks: it goes on for more than a second and a half, as far as an eye can follow.
+**The beam** is red, and does not end with whoever it breaks: it goes on for more than a second and a half, as far as an eye can follow. And it cuts. While it burns on a corvette a glowing line grows round the hull, from the side that the beam comes from; then there are two halves with hot edges that drift apart, and burst some seconds later. The line is the outline of the hull at that place, found by its measured distances.
 
 ## In our code
 
@@ -78,6 +82,10 @@ The black ship has six and a half seconds. First a crack that runs up and down, 
 **A test that was lucky.** A pilot of ours was to save her people in at least 60 of 100 nights, and was asked 16 times. After the new arrivals it were 9 of 16. With 64 nights each it was 36 before and 35 after them: nothing had changed but the dice.
 
 **Turrets that learnt to hit.** With its new weight the black ship also got a true speed. Before, the rules had been told a wrong one every second step, and its guns, which add the speed of their ship to that of their shots, missed by a little. Now they hit, and of 32 nights with our pilot 3 were won instead of 14. Two explanations were wrong before a list of who had hurt him showed the guns; and a worse aim did not help, so close as he is there. Its guns, its mouth and the generators are now worth 55 in 100 of their kind.
+
+**A portal.** The first tear was a crack and then a burning ring, drawn with some dozens of jagged lines. In small pictures it looked fine. "That portal thingy at the beginning when the ship jumps in is kinda crappy and looks cheap": a line has no inside, and a ring is something that one knows from films with magicians. Its largest lamp was missing as well, since it was larger than a lamp may be, and only a line in the log said so. Thrusters were flames of 160 metres, "they shoot out like pillars"; now they are short puffs of cold gas.
+
+**A cut that nobody saw.** Five turrets that burst, the corvette's own explosion and the smoke of the beam's end all came at the very moment of the cut. All of that is gone, and the halves burst later instead.
 
 **A beam that burnt black.** Its light was faded out by the time since its target broke, and went below nothing when the beam lasted longer than that: for half a second it took light away.
 
