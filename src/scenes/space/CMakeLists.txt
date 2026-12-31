@@ -63,6 +63,7 @@ vkplay_run_test(space_gpu_shrike CODE 0 WITHOUT "is refused|could not come|does 
 vkplay_run_test(space_gpu_gyrfalcon CODE 0 WITHOUT "is refused|could not come|does not arrive|no mesh" ARGS --scene space --validate --set ambush=0 --set save=0 --set seed=2 --set visit=4 --set gyrfalcon=1 --set weapons=1 --set trigger=2@120 --set trigger=3@200 --size 640x360 --set upscaler=1 --frames 300 --screenshot ${TEST_OUT}/space_gyrfalcon.png)
 vkplay_run_test(space_gpu_ends_of_planes CODE 0 WITHOUT "is refused|could not come|does not arrive|no mesh" ARGS --scene space --validate --set ambush=0 --set save=0 --set seed=2 --set visit=4 --set raiders=5 --set ends=3@60 --size 640x360 --set upscaler=1 --frames 300 --screenshot ${TEST_OUT}/space_ends_of_planes.png)
 # Behind the glass of both sits somebody: seen from close by.
+find_package(Python3 3.9 COMPONENTS Interpreter REQUIRED)
 foreach(ship gyrfalcon shrike)
     set(view --set photo=8 --set photo_around=28 --set photo_up=26 --set photo_along=-8.5 --set photo_fov=36)
     set(seen 0.46 0.32 0.58 0.55)
