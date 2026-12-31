@@ -43,14 +43,13 @@ def helmet(at, r=0.150):
         for j in range(n):
             a = 2 * math.pi * j / n
             d = Vector((math.sin(e) * math.sin(a), math.cos(e), math.sin(e) * math.cos(a)))
-            shown = d.z < -0.30 and -0.62 < d.y < 0.42 and abs(d.x) < 0.80
+            shown = abs(j - n // 2) <= 5 and 7 <= i <= 13
             k = r * (1.035 if shown else 1.0)
             v.append((at[0] + k * d.x * 0.92, at[1] + k * d.y * (1.10 if d.y > 0 else 1.0), at[2] + k * d.z * 1.10))
     for i in range(m):
         for j in range(n):
             q = [i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j]
-            c = sum((Vector(v[x]) - Vector(at) for x in q), Vector()) / 4 / r
-            f.append(q), s.append("visor" if c.z < -0.36 and -0.50 < c.y < 0.38 and abs(c.x) < 0.66 else "helmet")
+            f.append(q), s.append("visor" if n // 2 - 5 <= j < n // 2 + 5 and 7 <= i < 13 else "helmet")
     out = [body(v, f, s)]
     out += [lathe([(0.115, -0.03), (0.128, -0.02), (0.128, 0.02), (0.115, 0.03)], 20, (0, 0, 0), "steel")]
     moved(out[-1], Matrix.Translation(Vector(at) + Vector((0, -r * 0.92, 0.01))) @ Matrix.Rotation(math.pi / 2, 4, "X"))

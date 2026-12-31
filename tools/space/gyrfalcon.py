@@ -102,6 +102,7 @@ middle.append(loft([[(x, y, z) for x, y in [(0.95, -0.42), *reversed(wall[1:]), 
 middle += [box((0, 1.10, -7.13), (0.74, 1.52, 0.06), LOWER, 0.03), box((0, 1.10, -7.17), (0.62, 1.38, 0.03), MACHINE, 0.05), box((0.24, 1.05, -7.20), (0.03, 0.26, 0.04), STEEL, 0.008)]        # a door, to the rest of the ship
 middle += [box((s_ * 0.68, y, -7.20), (0.36, h, 0.18), MACHINE if i % 2 else LOWER, 0.015) for s_ in (1, -1) for i, (y, h) in enumerate(((0.45, 0.42), (0.92, 0.34), (1.30, 0.26)))]
 middle += [box((s_ * 0.68, 1.02, -7.30), (0.20, 0.012, 0.012), "edge") for s_ in (1, -1)] + [box((0, 1.92, -7.16), (0.40, 0.025, 0.03), LAMP)]
+middle.append(box((0, 2.50, -6.98), (0.70, 0.16, 0.08), LOWER, 0.02))
 deck = lambda z: np.interp(z, [-11.45, -10.3, -9.4], [0.36, 0.74, 0.90])
 middle.append(loft([[(x * deck(z), y + h, z) for x, y in ((1, 0.0), (0.55, 0.10), (-0.55, 0.10), (-1, 0.0), (-1, -0.10), (1, -0.10))] for z, h in ((-11.42, 0.12), (-10.3, 0.46), (-9.72, 0.62))], DARK))
 middle += [box((x, 0.565 + 0.30 * (z + 10.3) , z), (0.07, 0.012, 0.34), LOWER, 0.004, Matrix.Rotation(-0.28, 4, "X")) for x in (-0.24, -0.12, 0, 0.12, 0.24) for z in (-10.55, -10.1)]
@@ -260,6 +261,12 @@ def fenced(t):
             b.normal_update()
             f = [f for f in b.faces if (f.normal.y > 0.3 if view == "top" else f.normal.y < -0.3) and min(v.co.x for v in f.verts) < x1 and max(v.co.x for v in f.verts) > x0 and min(v.co.z for v in f.verts) < z1 and max(v.co.z for v in f.verts) > z0]
             bmesh.ops.bisect_plane(b, geom=list({v for q in f for v in q.verts}) + list({e for q in f for e in q.edges}) + f, dist=1e-5, plane_co=at, plane_no=across)
+    # A stuff of their own keeps these plates apart from those around them when whatever lies in one plane is joined again (triangles_of).
+    b.normal_update()
+    f = [f for f in b.faces if f.material_index == NUMBER[SHELL]]
+    for q, own in zip(f, alone(np.array([q.calc_center_median()[:] for q in f]), np.array([q.normal[:] for q in f]))):
+        if own:
+            q.material_index = NUMBER[LINE]
     b.to_mesh(t.data)
     b.free()
 fenced(hull)
@@ -314,7 +321,7 @@ def pilots_paint(t):
     coat = plated.Coat(len(p))
     for s, paint in COLOURS.items():
         coat.put(t.is_stuff(s), (*paint, 0.15))
-    shell_, over = t.is_stuff(SHELL), plated.over
+    shell_, over = t.is_stuff(SHELL) | (hull_ & t.is_stuff(LINE)), plated.over
     coat.put(shell_, PALE)
     # Dark: its belly and the edge between, the band below its eye, the stern, and the ends of its feathers. Between the two: its back, so that one sees what lies on what.
     q = z - 0.55 * (x - 1.4)
