@@ -85,10 +85,10 @@ void FightShown::tear_shows(Stage& stage, Sounds& sounds, const FightView& v, co
     wanted.push_back({.place = middle + 0.25f * t.wide * ahead, .radius = 10, .light = strong * 420000.0f * kCold});
     if (t.open > 0) for (const float s : {-1.0f, 1.0f}) wanted.push_back({.place = middle + 60.0f * ahead + s * 125.0f * right + 30.0f * up, .radius = 8, .light = strong * 90000.0f * kWhite});
     shakes = std::max(shakes, since < kTears ? 0.04f + 0.20f * t.omen * t.omen : 0.50f * t.light);
-    if (was < 0.05f || was > since) sound_play(sounds, "great_loads", {.own = true}, 0.6f, 0.62f);
+    if (was < 0.05f || was > since) sound_play(sounds, "storm", {.own = true}, 0.9f);
     if (was < kTears && since >= kTears) {
         // It breaks open: a wave runs out from it that one feels three kilometres away.
-        sound_play(sounds, "arrival", {.own = true}, 1.0f, 0.42f), sound_play(sounds, "explosion", {.own = true}, 0.8f, 0.45f);
+        sound_play(sounds, "explosion", {.own = true}, 0.55f, 0.5f);           // the rest is in the storm's own sound, which breaks open at the same moment
         shakes = 1.0f;
         effect_add(fx, {.look = Look::Flash, .place = middle, .light = {30, 42, 62}, .size = 90, .grows = 500, .life = 0.45f});
         bursts_.push_back({dvec3(middle) + v.origin, vec3(0.6f, 0.8f, 1.2f) * 2200000.0f, 0.9f, 0.9f, 10});

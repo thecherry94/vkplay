@@ -59,6 +59,7 @@ void FightShown::wrecks_show(Stage& stage, const FightView& v, std::vector<FreeL
         const float flickers = 0.7f + 0.3f * std::sin(37 * e.since + static_cast<float>(w.id));
         wanted.push_back({.place = burns + 1.2f * large * glm::normalize(eye - burns), .radius = 0.5f * large, .light = flickers * large * large * vec3(1, 0.45f, 0.14f) * 420.0f});
         if (capital(w.kind) && e.since < 2.5f) continue;            // first one is to see the cut
+        shorts(stage, v, w, e, at, wanted);
         if ((e.wait -= v.dt) <= 0) {
             e.wait = 0.040f;
             effect_add(fx, {.look = Look::Smoke, .place = burns + 0.6f * large * any, .speed = 0.45f * speed + 5.0f * any_way(), .light = {0.105f, 0.095f, 0.088f}, .size = 0.6f * large, .grows = 3.2f * large, .life = 1.6f, .hides = 0.45f});
@@ -74,6 +75,64 @@ void FightShown::wrecks_show(Stage& stage, const FightView& v, std::vector<FreeL
     });
 }
 // book-end: dark-ships
+
+// What tells of the end before it comes. Philipp, 2026-12-31: "They could emite some more lighting from the impending destruction. Maybe some electric sparks or something. When they die in front of the dark background of space
+// you barely see it anymore." Currents that jump over the hull, and a glow out of its middle that flickers and grows until all of it bursts. Both light the ship itself: that is what one sees against black.
+void FightShown::shorts(Stage& stage, const FightView& v, const Wreck& w, Ending& e, const glm::mat4& at, std::vector<FreeLamp>& wanted)
+{
+    Effects& fx = stage.effects();
+    const vec3 eye = vec3(v.eye - v.origin), middle = vec3(at * glm::vec4(-vec3(w.arm), 1)), to_eye = eye - middle;
+    const float away = std::max(glm::length(to_eye), 1.0f), size = capital(w.kind) ? 46.0f : w.size, large = size / 18, ends = 1 - std::clamp(w.fuse / 1.3f, 0.0f, 1.0f);
+    const auto hashed = [&](float x) { return glm::fract(std::sin(x * 12.9898f + static_cast<float>(w.id) * 78.233f) * 43758.547f); };
+    // A place on its skin: from outside inwards along any way, or on one of the pieces that still hang together.
+    const HullShape* const shape = w.whole ? v.hulls.of[static_cast<size_t>(w.kind)].get() : nullptr;
+    const auto on_skin = [&](const vec3& any) {
+        if (!shape) {
+            size_t many = 0;
+            for (const Wreck& p : v.now.wrecks) many += p.group == w.group;
+            size_t which = static_cast<size_t>(hashed(any.x * 7) * static_cast<float>(many));
+            for (const Wreck& p : v.now.wrecks) if (p.group == w.group && which-- == 0) return vec3(p.arm) + 0.11f * size * any;
+            return vec3(0);
+        }
+        const dvec3 way = glm::normalize(dvec3(any) + dvec3(1e-4, 0, 0));
+        double r = 0.75 * static_cast<double>(size);
+        for (int i = 0; i < 24 && r > 0.3; ++i) { const double far = hull_distance(*shape, way * r); if (far < 0.12) break; r -= std::max(0.85 * far, 0.05); }
+        return vec3(way * r);
+    };
+    // Currents: each lives for a tenth of a second or two, and takes another way over the skin fifteen times in it.
+    for (Ending::Short& s : e.shorts) {
+        if ((s.left -= v.dt) <= 0) {
+            if ((s.waits -= v.dt) > 0) continue;
+            const vec3 a = glm::normalize(any_way() + vec3(1e-3f, 0, 0)), b = glm::normalize(a + 0.75f * any_way());
+            s = {.from = on_skin(a), .to = on_skin(b), .left = 0.07f + 0.13f * std::abs(a.x), .waits = (0.05f + 0.35f * std::abs(b.y)) * (1.15f - ends)};
+        }
+        const vec3 along = s.to - s.from, out = glm::normalize(0.5f * (s.from + s.to) + vec3(0, 1e-3f, 0));
+        const float beat = std::floor(e.since * 45), thick = std::max(0.055f * large, 0.00042f * away);
+        vec3 last = vec3(at * glm::vec4(s.from - vec3(w.arm), 1));
+        constexpr int kJoints = 6;
+        for (int i = 1; i <= kJoints; ++i) {
+            const float x = static_cast<float>(i) / kJoints, bow = 4 * x * (1 - x);
+            const vec3 off = 0.13f * glm::length(along) * bow * (vec3(hashed(beat + 3.1f * x), hashed(beat + 5.7f * x), hashed(beat + 9.3f * x)) * 2.0f - 1.0f);
+            const vec3 next = vec3(at * glm::vec4(s.from + x * along + 0.10f * size * bow * out + off - vec3(w.arm), 1));
+            effect_show(fx, {.look = Look::Beam, .place = last, .other = next, .light = vec3(14, 23, 44), .size = 1.15f * thick});
+            effect_show(fx, {.look = Look::Beam, .place = last, .other = next, .light = vec3(0.5f, 1.1f, 3.0f), .size = 6 * thick});
+            last = next;
+        }
+        const vec3 top = vec3(at * glm::vec4(s.from + 0.5f * along + (0.10f * size + 1.6f * large) * out - vec3(w.arm), 1));
+        effect_show(fx, {.look = Look::Flash, .place = last, .light = vec3(5, 9, 18), .size = std::max(0.5f * large, 0.0018f * away)});
+        wanted.push_back({.place = top, .radius = 0.35f * large, .light = (0.6f + 0.4f * hashed(beat)) * large * large * vec3(0.40f, 0.75f, 1.6f) * 2600.0f});
+        if (chance_share(chance_) < static_cast<double>(v.dt) * 16) sparks(stage, dvec3(last) + v.origin, w.speed, {10, 16, 30}, 3, 20, v);
+    }
+    // The glow: it comes through every joint, so it is drawn before the hull as well, and lamps around it light what lies next to it.
+    const float beats = 0.55f + 0.45f * hashed(std::floor(e.since * (14 + 16 * ends))), glows = (0.12f + 0.88f * ends * ends) * beats;
+    const vec3 warm = glm::mix(vec3(1, 0.34f, 0.08f), vec3(1, 0.72f, 0.42f), ends), near_ = middle + to_eye / away * (0.22f * size);
+    effect_show(fx, {.look = Look::Flash, .place = near_, .light = 3.4f * glows * warm, .size = (0.16f + 0.22f * ends) * size});
+    if (ends > 0.6f) effect_show(fx, {.look = Look::Glare, .place = near_, .other = {0.1f * size, 0, 0}, .light = 1.2f * (ends - 0.6f) * beats * warm, .size = 0.05f + 0.10f * ends});
+    const vec3 up = glm::normalize(vec3(at[1])), side = glm::normalize(vec3(at[0]));
+    for (const float s : {-1.0f, 1.0f}) wanted.push_back({.place = middle + s * (0.34f * size) * glm::normalize(up + 0.5f * side), .radius = 0.5f * large, .light = glows * large * large * warm * 2100.0f});
+    // And the weak light that every ship close by has: it must not go out with the ship.
+    if (away < 1400) wanted.push_back({.place = middle + large * (24.0f * to_eye / away + vec3(0, 16, 0)), .radius = 4, .light = std::clamp(2.5f - away / 560, 0.0f, 1.0f) * std::clamp((away - 40) / 80, 0.0f, 1.0f) * large * large * vec3(1100, 1100, 1200)});
+}
 
 namespace {
 

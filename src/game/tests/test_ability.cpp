@@ -100,6 +100,17 @@ void nobody_else()
     }
 }
 
+// Who still falls out of fast flight does not shoot, and nobody can choose him.
+void on_the_way()
+{
+    Alone a(ShipKind::Sparrow);
+    a.us().comes = 1;
+    a.run(0.9, {.first = true, .second = true, .missile = true, .armed = true});
+    CHECK(std::ranges::none_of(a.events, [](const Event& e) { return e.ship == 1 && (e.what == Event::What::Laser || e.what == Event::What::GunShot || e.what == Event::What::MissileAway); }) && aimed_at(a.world, a.them()) == 0, "not yet");
+    a.run(0.5, {.first = true, .armed = true});
+    CHECK(std::ranges::any_of(a.events, [](const Event& e) { return e.ship == 1 && e.what == Event::What::Laser; }) && aimed_at(a.world, a.them()) == 1, "now he does");
+}
+
 // In a fight: whoever has attacked him looks for him, and nobody attacks him while he is dark.
 void raiders_lose_him()
 {
@@ -126,6 +137,6 @@ void raiders_lose_him()
 
 int main()
 {
-    dark(), open_shield(), snap_turn(), nobody_else(), raiders_lose_him();
+    dark(), open_shield(), snap_turn(), nobody_else(), on_the_way(), raiders_lose_him();
     return all_checked("what each ship can do");
 }

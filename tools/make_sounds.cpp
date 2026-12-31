@@ -185,6 +185,28 @@ int main(int argc, char** argv)
             return soft(blow + roar * burns);
         }), 0.98);
     }
+    {   // The storm out of which the black ship comes: a wind so low that one feels it, thunder far away and then closer. After 3.6 seconds it breaks open, and all that follows rolls away: nothing in it climbs, since
+        // whatever climbs sounds like a weapon that loads (Philipp, 2026-12-31: "what is that weird sound shortly after it enters the scene? It sounds like a weapon charge").
+        Noise n{361}, m{362};
+        Filter wind, deep, crack, roll, air;
+        double floor = 0, blow = 0;
+        constexpr double kBreaks = 3.6;
+        constexpr struct { double at, loud; } kThunder[] = {{0.9, 0.30}, {1.75, 0.45}, {2.35, 0.55}, {2.8, 0.75}, {3.2, 0.9}, {5.1, 0.55}, {6.3, 0.40}, {7.9, 0.25}};
+        ok &= write(to, "storm", made(12.0, [&](double t) {
+            const double v = n(), w = m(), after = t - kBreaks, before = std::min(t / kBreaks, 1.0);
+            floor += (27 + 3 * std::sin(2 * kPi * 0.31 * t)) / kRate;
+            const double surges = 0.65 + 0.35 * std::sin(2 * kPi * (0.55 * t + 0.4 * std::sin(1.3 * t)));
+            const double swells = after < 0 ? 0.10 + 0.90 * before * before : std::exp(-after * 0.42);
+            double thunder = 0;
+            for (const auto& k : kThunder) if (const double s = t - k.at; s > 0) thunder += k.loud * (std::exp(-s * 2.6) * (0.7 + 0.3 * std::sin(2 * kPi * 7.3 * s + 9 * k.at)) + 0.5 * std::exp(-s * 26));
+            double breaks = 0;
+            if (after > 0) {
+                blow += glide(74, 23, after / 0.5) / kRate;
+                breaks = 1.3 * std::sin(2 * kPi * blow) * std::exp(-after * 2.2) + 1.5 * crack.step(w, 1900, 0.6, false) * std::exp(-after * 11) + 4.2 * roll.step(v, 260, 0.7, true) * std::exp(-after * 0.8);
+            }
+            return soft((0.22 * std::sin(2 * kPi * floor) + 2.6 * wind.step(v, 230, 0.8, true) * surges) * swells + 3.6 * deep.step(w, 240, 0.7, true) * thunder + 0.5 * air.step(w, 850, 0.7, false) * thunder * thunder + breaks) * std::min(1.0, t * 3) * std::min(1.0, (12.0 - t) * 0.6);
+        }), 0.95);
+    }
     {   // Fourteen pieces from one barrel: a door that is slammed, and what falls after it.
         Noise n{321};
         Filter a, b, c;

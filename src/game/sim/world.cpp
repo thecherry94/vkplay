@@ -127,6 +127,7 @@ void world_step(World& world, const RockGrid& rocks, const Tuning& tuning, std::
         before.push_back({ship.place, ship.facing});
         const ShipNumbers& n = tuning.ships[static_cast<size_t>(ship.kind)];
         ship.comes = std::max(0.0f, ship.comes - static_cast<float>(kStep));
+        if (ship.comes > 0) inputs.back().first = inputs.back().second = inputs.back().missile = inputs.back().ability = false;       // whoever cannot be seen yet does not shoot either
         if (flies(ship.kind)) {
             power_step(ship, inputs.back().power, events);
             ShipNumbers now = weakened(n, ship, tuning.hulls.parts[static_cast<size_t>(ship.kind)]);

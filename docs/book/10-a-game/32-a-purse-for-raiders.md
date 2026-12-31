@@ -48,6 +48,8 @@ The eight pieces of a hull are written down with their places in it, so they lie
 
 {{code: src/game/sim/wrecks.cpp#ship-ends}}
 
+A dark ship before a dark sky cannot be seen, and that was the next thing Philipp said: "When they die in front of the dark background of space you barely see it anymore." So the ship shows that something in it is about to give way. Currents jump over its hull, each for a tenth of a second or two, between two places that are found by following a ray inwards until the measured shape is reached. A glow in its middle flickers, and grows in the last 1.3 seconds from an eighth to all of it. Both are lamps as well, which matters more than the arcs themselves: what one recognises at 230 metres is the hull that they light. `--set visit=4 --set ends=2@60 --set apart=8` puts the three raiders that far away.
+
 ## In our code
 
 {{file: src/game/raiders.h}} says who comes. Places and sizes of guns are in `assets/game/hulls/guns.txt`, weapons in `tuning.txt` (`size.*`, `fixed.*`, `dazzle.*`, `bow.*`, `fight.*`). The four ships are written by `tools/space/kin.py`. The Sparrow is our fighter with other paint, the Lancer and the Bulwark are the Skua and the Marabou with more on them, and `kin.gltf` names the files of those

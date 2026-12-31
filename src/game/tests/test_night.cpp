@@ -128,6 +128,7 @@ void it_has_weight()
         events.clear(), (void)journey_step(j, {}, false, events);
         const Ship *it = world_find(j.fight.world, j.night.stranger), *she = world_find(j.fight.world, j.night.meridian);
         if (!it || !she) break;
+        if (j.night.since < 6.4) for (const Event& e : events) if (const Ship* by = world_find(j.fight.world, e.ship); by && by->rides == it->id) CHECK(e.what != Event::What::Laser && e.what != Event::What::GunShot, "it shoots %.1f s after its storm has begun", j.night.since);
         const dvec3 at = it->place - she->place, speed = it->speed - she->speed;
         if (i < 120 * 8) { before = speed, left = glm::distance(at, dvec3(-560, 215, -2050)); continue; }
         const dvec3 now = (speed - before) / kStep;

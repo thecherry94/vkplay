@@ -314,10 +314,10 @@ void FightShown::pops(Stage& stage, const dvec3& at, const dvec3& speed, float s
 {
     Effects& e = stage.effects();
     const vec3 p = vec3(at - v.origin), u = 0.92f * vec3(speed), way = glm::normalize(any_way() + vec3(0, 1e-3f, 0));
-    effect_add(e, {.look = Look::Flash, .place = p, .speed = u, .light = {46, 30, 17}, .size = 0.7f * size, .grows = 5 * size, .life = 0.10f});
+    effect_add(e, {.look = Look::Flash, .place = p, .speed = u, .light = {60, 40, 24}, .size = 1.1f * size, .grows = 7 * size, .life = 0.13f});
     for (int i = 0; i < 3; ++i) effect_add(e, {.look = Look::Fire, .place = p + 0.3f * size * static_cast<float>(i) * way, .speed = u + (6.0f + 5.0f * static_cast<float>(i)) * way, .light = vec3(7.5f, 6.4f, 5.2f), .size = (0.42f - 0.08f * static_cast<float>(i)) * size, .grows = 1.5f * size, .life = 0.42f + 0.1f * static_cast<float>(i)});
     sparks(stage, at, 0.9 * speed, {30, 16, 6}, 7, 26 + 4 * size, v);
-    bursts_.push_back({at, vec3(1, 0.55f, 0.22f) * 1500.0f * size * size, 0.16f, 0.16f, std::min(0.3f * size, 6.0f), 0});
+    bursts_.push_back({at, vec3(1, 0.60f, 0.28f) * 5200.0f * size * size, 0.20f, 0.20f, std::min(0.3f * size, 6.0f), 0});
 }
 
 // What is left of a large ship: it burns where it has been torn, for a while.

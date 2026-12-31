@@ -145,7 +145,10 @@ private:
         glm::vec3 place = {};       // where it burns, -1 to 1
         uint32_t run = 0;
         Handle ship, more;          // the dark ship itself, and what is not on every one of its hull
+        struct Short { glm::vec3 from = {}, to = {}; float left = 0, waits = 0.1f; };
+        std::array<Short, 3> shorts = {Short{.waits = 0.12f}, {.waits = 0.35f}, {.waits = 0.8f}};      // currents that jump over the hull
     };
+    void shorts(Stage& stage, const FightView& v, const Wreck& w, Ending& e, const glm::mat4& at, std::vector<FreeLamp>& wanted);
     std::map<uint32_t, Ending> endings_;
     std::map<uint32_t, std::vector<glm::vec3>> rims_;           // the edges of what a great beam has cut, by group
     void wrecks_show(Stage& stage, const FightView& v, std::vector<FreeLamp>& wanted);       // wrecks_shown.cpp
