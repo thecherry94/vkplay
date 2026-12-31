@@ -67,8 +67,19 @@ if pilot.exists():
     fails("he is kept before he has begun")
 time.sleep(4)
 code = x11.XKeysymToKeycode(display, x11.XStringToKeysym(b"Return"))
-xtst.XTestFakeKeyEvent(display, code, 1, 0), x11.XFlush(display)
-wait("Enter, held: that is enough of it", "night: over", 0, 60)
+pressed = 0
+
+
+def holds():
+    """Enter, for up to eight seconds; then he lets go and tries again, as anybody would. On 2026-12-31, with two other tests beside it, the only press of this key was lost, and one run in many failed."""
+    global pressed
+    if time.monotonic() - pressed > 8:
+        xtst.XTestFakeKeyEvent(display, code, 0, 0), x11.XFlush(display), time.sleep(0.3)
+        xtst.XTestFakeKeyEvent(display, code, 1, 0), x11.XFlush(display)
+        pressed = time.monotonic()
+
+
+wait("Enter, held: that is enough of it", "night: over", 0, 60, also=holds)
 xtst.XTestFakeKeyEvent(display, code, 0, 0), x11.XFlush(display)
 wait("months later, at Tarn", "in a berth at Tarn", 0, 120)
 time.sleep(3)
