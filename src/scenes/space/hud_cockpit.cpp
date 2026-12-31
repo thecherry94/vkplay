@@ -50,8 +50,8 @@ struct Sheet {
     Onto onto;
     Pen pen;
     Sheet(const HudFacts& f, Pen& outer, Screen screen, float high)
-        : size(high * glm::length(screen_glass(screen).right) / glm::length(screen_glass(screen).up), high),
-          onto(outer, [g = screen_glass(screen), m = f.cockpit, s = size](vec2 p) { return vec3(m * glm::vec4(g.at({2 * p.x / s.x - 1, 1 - 2 * p.y / s.y}), 1)); }), pen{outer.list, size, outer.view_proj}
+        : size(high * glm::length(screen_glass(*f.seat, screen).right) / glm::length(screen_glass(*f.seat, screen).up), high),
+          onto(outer, [g = screen_glass(*f.seat, screen), m = f.cockpit, s = size](vec2 p) { return vec3(m * glm::vec4(g.at({2 * p.x / s.x - 1, 1 - 2 * p.y / s.y}), 1)); }), pen{outer.list, size, outer.view_proj}
     {
         pen.list.AddRectFilledMultiColor({0, 0}, {size.x, size.y}, IM_COL32(12, 34, 52, 120), IM_COL32(12, 34, 52, 120), IM_COL32(5, 14, 22, 120), IM_COL32(5, 14, 22, 120));
     }
@@ -94,11 +94,11 @@ void middle_screen(const HudFacts& f, Pen& outer)
 // the first ring is at 500 metres, the second at two kilometres and a half, the rim at twelve.
 void radar(const HudFacts& f, Pen& pen)
 {
-    const vec3 centre = {0, 0.795f, -4.652f}, right = {1, 0, 0}, up = glm::normalize(vec3(0, 0.93f, 0.36f)), ahead = glm::cross(up, right);
-    constexpr float kWide = 0.100f;
+    const vec3 centre = vec3(f.seat->eyes) + f.seat->screens[0].at + vec3(0, 0.030f, 0.048f), right = {1, 0, 0}, up = glm::normalize(vec3(0, 0.93f, 0.36f)), ahead = glm::cross(up, right);
+    const float wide = 0.100f * f.seat->screens[0].high / 0.190f;
     const auto out = [](float metres) { return std::min(std::log2(1 + metres / 150) / std::log2(1 + 12000.0f / 150), 1.0f); };
     const auto seen = [&](vec3 p) {                             // p: right, up, ahead, in shares of the disc
-        const glm::vec4 c = pen.view_proj * f.cockpit * glm::vec4(centre + kWide * (p.x * right + p.y * up + p.z * ahead), 1);
+        const glm::vec4 c = pen.view_proj * f.cockpit * glm::vec4(centre + wide * (p.x * right + p.y * up + p.z * ahead), 1);
         return c.w < 0.05f ? vec2(-1e4f) : vec2((c.x / c.w * 0.5f + 0.5f) * pen.size.x, (c.y / c.w * 0.5f + 0.5f) * pen.size.y);
     };
     if (seen({}).x < -1e3f) return;
@@ -222,13 +222,13 @@ void warnings(const HudFacts& f, Pen& outer)
     const struct { const char* name; bool on, red; } kLamps[2][4] = {{{"HULL", f.hull < 0.5f, true}, {"SHIELD", f.shield < 0.25f, false}, {"HEAT", f.heat > 0.8f || f.overheated, false}, {"MASTER CAUTION", bad && blinks, true}},
                                                                      {{"MISSILE", f.missile_comes && blinks, true}, {"MASS LOCK", f.clear_in > 0, false}, {"FUEL LOW", f.fuel < 0.2f, false}, {"O2 LOW", f.air >= 0 && blinks, true}}};
     for (int side = 0; side < 2; ++side) {
-        const vec3 at = {side == 0 ? -0.330f : 0.330f, 0.927f, -4.655f}, n = glm::normalize(vec3(kEyes) - at), right = glm::normalize(glm::cross(vec3(0, 1, 0), n)), up = glm::cross(n, right);
-        const float dot = outer.unit(0.0165f / 0.9f / 1.25f) / 0.0165f;             // pixels for a metre there
+        const vec3 from = f.seat->warnings * vec3(side == 0 ? -1 : 1, 1, 1), at = vec3(f.seat->eyes) + from, n = glm::normalize(-from), right = glm::normalize(glm::cross(vec3(0, 1, 0), n)), up = glm::cross(n, right);
+        const float big = f.seat->warnings_wide, dot = outer.unit(0.0165f / 0.9f / 1.25f) / 0.0165f;             // pixels for a metre there
         for (int i = 0; i < 4; ++i) {
             const auto& lamp = kLamps[side][i];
             if (!lamp.on) continue;
-            const vec3 middle = at + (i % 2 == 0 ? -0.031f : 0.031f) * right + (i < 2 ? 0.0095f : -0.0095f) * up + 0.0036f * n;
-            const vec2 size = vec2(0.0575f, 0.0160f) * dot;
+            const vec3 middle = at + big * (i % 2 == 0 ? -0.031f : 0.031f) * right + big * (i < 2 ? 0.0095f : -0.0095f) * up + 0.0036f * n;
+            const vec2 size = big * vec2(0.0575f, 0.0160f) * dot;
             const Onto lies(outer, [=, m = f.cockpit](vec2 p) { return vec3(m * glm::vec4(middle + (p.x - size.x / 2) / dot * right - (p.y - size.y / 2) / dot * up, 1)); });
             Pen pen{outer.list, size, outer.view_proj};
             const ImU32 colour = lamp.red ? IM_COL32(255, 58, 34, 255) : IM_COL32(255, 176, 52, 255);
@@ -242,7 +242,7 @@ void warnings(const HudFacts& f, Pen& outer)
 // Over the box on the hood, where one sees it without looking down: hardly there, until somebody shifts something.
 void power_hologram(const HudFacts& f, Pen& outer)
 {
-    const vec3 middle = {0, 0.9490f, -4.905f}, n = glm::normalize(vec3(kEyes) - middle), right = glm::normalize(glm::cross(vec3(0, 1, 0), n)), up = glm::cross(n, right);
+    const vec3 middle = vec3(f.seat->eyes) + f.seat->hologram, n = glm::normalize(-f.seat->hologram), right = glm::normalize(glm::cross(vec3(0, 1, 0), n)), up = glm::cross(n, right);
     const vec2 size = vec2(0.178f, 0.084f) * outer.unit(1) / (2 * 1.0f * std::tan(glm::radians(32.0f)));
     const float metre = size.x / 0.178f;
     const Onto lies(outer, [=, m = f.cockpit](vec2 p) { return vec3(m * glm::vec4(middle + (p.x - size.x / 2) / metre * right - (p.y - size.y / 2) / metre * up, 1)); });
@@ -257,6 +257,7 @@ void power_hologram(const HudFacts& f, Pen& outer)
 
 void hud_cockpit(const HudFacts& f, Pen& pen)
 {
+    if (!f.seat) return;
     middle_screen(f, pen), left_screen(f, pen), right_screen(f, pen), side_screens(f, pen), warnings(f, pen), power_hologram(f, pen);
     radar(f, pen);
 }

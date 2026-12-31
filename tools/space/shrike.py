@@ -70,7 +70,7 @@ LW, LL, LD, MW, ML, MD = 1.10, 2.75, 1.05, 1.15, 3.2, 1.14
 cowl = tagged(shell([(0.4, [(5.35, 1.36), (5.55, 1.26), (5.6, 1.0), (5.5, 0.8), (3.2, 0.8), (3.1, 1.2), (3.15, 1.9), (3.3, 2.0)]), (2.0, [(5.5, 1.95), (5.85, 1.72), (5.95, 1.1), (5.7, 0.8), (3.1, 0.8), (2.95, 1.3), (3.0, 2.35), (3.2, 2.52)]), (6.6, [(5.45, 1.98), (5.80, 1.75), (5.9, 1.0), (5.6, 0.7), (3.0, 0.7), (2.85, 1.3), (2.9, 2.32), (3.1, 2.50)]), (11.6, [(5.55, 1.05), (5.9, 0.88), (6.0, 0.7), (5.9, 0.5), (2.8, 0.5), (2.7, 0.8), (2.75, 1.10), (2.95, 1.25)])], SHELL, 0.45, 0.055), "cowl")
 
 # ---- the seat: a pod in the notch above the gun, glass over it
-SKY_ROWS = [(-8.6, [(0, 0.02), (0.50, 0.01), (0.92, -0.18)]), (-7.0, [(0, 1.03), (0.70, 1.00), (1.28, 0.42)]), (-4.6, [(0, 2.12), (0.80, 2.07), (1.48, 1.35)]), (-2.4, [(0, 2.46), (0.82, 2.41), (1.44, 1.9)])]
+SKY_ROWS = [(-8.6, [(0, 0.02), (0.50, 0.01), (0.92, -0.18)]), (-7.0, [(0, 1.13), (0.70, 1.10), (1.28, 0.42)]), (-4.6, [(0, 2.30), (0.80, 2.25), (1.48, 1.35)]), (-2.4, [(0, 2.46), (0.82, 2.41), (1.44, 1.9)])]
 more, SKY = rows_through(SKY_ROWS, 0.24)
 g = cage(more, (False, False))
 painted_faces(g, GLASS)
@@ -94,14 +94,15 @@ def pane_line(k, z0, z1, many=14):
 def pane_ring(z):
     p = SKY(z)
     return [Vector((0, p[0][1], z)), Vector((*p[1][:2], z)), Vector((*p[2][:2], z))]
-right += [bar(pane_line(1, -8.58, -2.45), 0.032), bar(pane_line(2, -8.58, -2.45), 0.048, SHADE)] + [bar(pane_ring(z), 0.030) for z in (-7.15, -5.35)] + [bar(pane_ring(-8.57), 0.040, SHADE), bar(pane_ring(-3.02), 0.055, SHADE)]
-middle += cabin.cabin((0, 0.56, -4.75), 0.70, 0.9, 0.8)
-middle += bulkhead([(x * 0.97, y - 0.03) for x, y, _ in SKY(-3.12)], 0.05, -3.15, 1.20)
+right += [bar(pane_line(1, -8.58, -2.45), 0.032), bar(pane_line(2, -8.58, -2.45), 0.048, SHADE)] + [bar(pane_ring(z), 0.030) for z in (-7.65, -4.30)] + [bar(pane_ring(-8.57), 0.040, SHADE), bar(pane_ring(-3.02), 0.055, SHADE)]
+EYES = Vector((0, 1.72, -4.50))                 # above the sill, or he would see nothing of his prongs; the same in cockpit_shrike.py and cockpit.cpp
+seated = cabin.cabin(EYES - Vector((0, 0.735, -0.115)), 0.70, 0.9, 0.8)
+seated += bulkhead([(x * 0.97, y - 0.03) for x, y, _ in SKY(-3.12)], 0.05, -3.15, 1.20)
 deck = lambda z: float(np.interp(z, [-8.3, -7.0, -5.9], [0.66, 1.08, 1.24]))
-middle.append(loft([[(x * deck(z), y + h, z) for x, y in ((1, 0.0), (0.55, 0.09), (-0.55, 0.09), (-1, 0.0), (-1, -0.10), (1, -0.10))] for z, h in ((-8.28, -0.10), (-7.0, 0.36), (-6.02, 0.74))], DARK))
-middle += [box((x, 0.50 + 0.385 * (z + 6.9), z), (0.08, 0.012, 0.30), LOWER, 0.004, Matrix.Rotation(-0.37, 4, "X")) for x in (-0.42, -0.28, -0.14, 0, 0.14, 0.28, 0.42) for z in (-7.25, -6.85, -6.45)]
-middle += [box((s_ * 1.27, 0.30, -4.4), (0.012, 0.018, 2.0), "edge") for s_ in (1, -1)]
-lamps = [((0, 2.02, -3.85), (0, 0, 0), 0, (3.6, 3.1, 2.4)), ((0, 1.22, -5.75), (0, 0, 0), 0, (0.25, 0.9, 1.15))]
+seated.append(loft([[(x * deck(z), y + h, z) for x, y in ((1, 0.0), (0.55, 0.09), (-0.55, 0.09), (-1, 0.0), (-1, -0.10), (1, -0.10))] for z, h in ((-8.28, -0.10), (-7.0, 0.40), (-5.66, 1.02))], DARK))
+seated += [box((x, 0.535 + 0.46 * (z + 6.9), z), (0.08, 0.012, 0.30), LOWER, 0.004, Matrix.Rotation(-0.43, 4, "X")) for x in (-0.42, -0.28, -0.14, 0, 0.14, 0.28, 0.42) for z in (-7.25, -6.85, -6.45)]
+seated += [box((s_ * 1.27, 0.62, -4.4), (0.012, 0.018, 2.0), "edge") for s_ in (1, -1)]
+lamps = [((0, 2.20, -3.62), (0, 0, 0), 0, (3.6, 3.1, 2.4)), ((0, 1.62, -5.42), (0, 0, 0), 0, (0.25, 0.9, 1.15))]
 
 rows = [(-3.0, [(0, 2.52), (0.90, 2.50), (1.56, 1.95), (1.66, 0.9)]), (-0.6, [(0, 2.66), (1.0, 2.63), (1.78, 2.15), (2.1, 1.3)]), (1.75, [(0, 2.48), (0.95, 2.45), (1.72, 2.2), (2.1, 1.4)])]
 b = cage(rows_through(rows, 0.45)[0])
@@ -282,5 +283,5 @@ for k, (s, name) in enumerate(((1, "right"), (-1, "left"))):
     hangs[f"plate_{name}"] = Matrix.Translation((0, 0, 60 * (k + 1)))
 size = int(os.environ.get("VKPLAY_SHEET", "4096"))
 whole = [*right, *(mirrored(t) for t in right), *middle]
-finish("shrike", WHAT, whole, parts, [(LASERS, LW, LL), (MISSILES, MW, ML)], ((SHELL, SHADE, LINE, LOWER, SEAM), COLOURS, its_paint, hangs), size, twins=(right, middle, written.alone), glass=[glass], lamps=lamps,
+finish("shrike", WHAT, whole, parts, [(LASERS, LW, LL), (MISSILES, MW, ML)], ((SHELL, SHADE, LINE, LOWER, SEAM), COLOURS, its_paint, hangs), size, twins=(right, middle, written.alone), glass=[glass], lamps=lamps, inside=seated,
        solid=[whole_hull, *two([wing_, cowl, hump])])

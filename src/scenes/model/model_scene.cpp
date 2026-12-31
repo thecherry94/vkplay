@@ -454,7 +454,7 @@ void ModelScene::guess_shaders(bool flames, bool in_one_piece)
 {
     const ModelData& data = opening_->data;
     const bool moves = data.moving_instances + data.swaying_instances > 0, travels = data.travelling_instances > 0;
-    const bool lamps = flames || std::ranges::any_of(data.instances, [&](const Instance& i) { return light_glows(data.materials[data.primitives[i.primitive].material]); });
+    const bool lamps = flames || std::ranges::any_of(data.instances, [&](const Instance& i) { return !i.reserved && light_glows(data.materials[data.primitives[i.primitive].material]); });
     PathScene scene = {.triangles = in_one_piece, .first_triangles = in_one_piece, .shared_triangles = compact_will_be_placed(data, settings_.share_triangles), .deforms = !data.skins.empty() || std::ranges::any_of(data.meshes, [](const MeshRange& m) { return ::bends(m.windy); }),
                        .clear = clear_, .leaves = leaves_, .panes = panes_, .moves = moves};
     scene.rain.wet = settings_.mistake == kBreakGuessesDry ? 0.0f : settings_.wet >= 0.0f ? settings_.wet : settings_.rain;

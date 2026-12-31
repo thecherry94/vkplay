@@ -1376,7 +1376,7 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         const float follows = 1 - std::exp(-passed / 0.07f);
         cockpit_.turn += (input.turn - cockpit_.turn) * follows, cockpit_.throttle += (me->throttle - cockpit_.throttle) * follows;
         cockpit_.power = 0.15f + 0.85f * static_cast<float>(tumble_answers(journey_.ambush.tumble)), cockpit_.clock += static_cast<double>(passed);
-        cockpit_.alarm = std::max(std::clamp(1.5f - 2.0f * me->hull, 0.0f, 1.0f), fight_.air >= 0 ? 1.0f : 0.0f);
+        cockpit_.alarm = alarm_of(me->hull, fight_.air, kAir);
     }
 
     // In the hall stands whatever ship he looks at, also one that is not his yet.
@@ -1620,7 +1620,7 @@ void SpaceScene::fill_facts(const Controls& controls, const Ship* me, const Scen
     f.missile_comes = std::ranges::any_of(fight_.world.missiles, [&](const Missile& m) { return m.target == fight_.player; });
     const ShipParts& own = fight_.tuning.hulls.parts[static_cast<size_t>(me->kind)];
     if (std::any_of(me->parts.begin(), me->parts.begin() + static_cast<ptrdiff_t>(own.size()), [](float p) { return p < 0.98f; })) f.own = body_of(*me);
-    f.own_ship = body_of(*me), f.seated = first_person_ && close_ == 0 && !capital(me->kind), f.looks_around = glm::length(look_.turned) > 0.02;
+    f.own_ship = body_of(*me), f.seated = first_person_ && close_ == 0 && !capital(me->kind), f.seat = &seat_of(me->kind), f.looks_around = glm::length(look_.turned) > 0.02;
     f.cockpit = glm::translate(glm::mat4(1), local(last_place_)) * glm::mat4_cast(glm::quat(last_facing_));
     f.air = fight_.air < kAir ? static_cast<float>(fight_.air) : -1;
     // Without sensors the marks wander.

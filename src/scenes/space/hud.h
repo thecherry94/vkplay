@@ -10,6 +10,7 @@
 #include <vector>
 
 struct ImDrawList;
+struct Seat;
 struct ShipOutline;
 
 // Where the mark for a thing belongs. x and y in the units of `size`.
@@ -28,6 +29,7 @@ struct HudFacts {
     bool alive = false, first_person = false;
     bool seated = false, looks_around = false;      // he sits in the cockpit, and most of it stands on its screens; his head is turned
     glm::mat4 cockpit = glm::mat4(1);               // the ship's own frame in the world
+    const Seat* seat = nullptr;                     // where its screens are; there while he is seated
     glm::vec3 aim = {};                     // a place on the line on which the weapons shoot
     bool helped = false;                    // and it lies on an enemy
     float hit = 0;                          // 1: a shot of ours has just landed, going down to 0

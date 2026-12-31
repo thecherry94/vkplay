@@ -13,7 +13,7 @@ Follows item 6 of `2026-12-30-the-climb.md`. Philipp, 2026-12-31, on the Gyrfalc
 1. **Buzzard**: the flying tank. Hull `buzzard.py`, cockpit `cockpit_buzzard.py`: drafts are done. After he has seen them:
    - the rules: `ShipKind::Buzzard`, `tuning.txt`, parts, guns (a gun of size L on the roof, two lasers of size L, racks), hull, pieces, price, docking, a trial fight; key B throws splinters around it, which stop missiles and Gnats, for a third of its weapons' store;
    - in the scene: its mounts and jacks, engines (five mouths), glass, pilot, workshop places, ends;
-   - **cockpits as a table**: `cockpit.h` has one set of numbers (eyes, five screens, radar, warnings, the box on the hood, stick, throttle, lamps); each ship gets a row, and `hud_cockpit.cpp` asks for that of the ship one sits in. `fighter_open` stays for the Sparrow only.
+   - (done on 2026-12-31 with the Shrike and the Gyrfalcon: `Seat` in `cockpit.h`, `seat_of(kind)`; the Buzzard needs a row, `buzzard_cabin` out of `hull_kit.finish(inside=)`, and its meshes in the runs) **cockpits as a table**: `cockpit.h` has one set of numbers (eyes, five screens, radar, warnings, the box on the hood, stick, throttle, lamps); each ship gets a row, and `hud_cockpit.cpp` asks for that of the ship one sits in. `fighter_open` stays for the Sparrow only.
 2. **Shrike and Gyrfalcon**: rows of that table, and rooms of their own. Until then they borrow the Sparrow's.
 3. New bodies and rooms for Harrier, Lancer, Marabou, Bulwark, Petrel, Goshawk; the Sparrow keeps its body, which he likes, and gets its own hull around the seat checked.
 

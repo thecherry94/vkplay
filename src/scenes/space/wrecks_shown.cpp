@@ -44,6 +44,9 @@ void FightShown::wrecks_show(Stage& stage, const FightView& v, std::vector<FreeL
             const uint32_t run = watch ? kWatchRun : harrier ? kHarrierRun : bow ? kShrikeRun : falcon ? kGyrfalconRun : kShipsRun;
             if (!e.ship) e.run = run, e.ship = stage.spawn(run, stage.mesh(watch ? "cutter" : harrier ? "harrier_dead" : bow ? "shrike_dead" : falcon ? "gyrfalcon_dead" : ship_mesh(w.kind, w.side)), at, true);
             else stage.move(e.run, e.ship, at);
+            const char* const sits = bow ? "shrike_cabin" : falcon ? "gyrfalcon_cabin" : nullptr;          // somebody is still in there
+            if (sits && !e.sits) e.sits = stage.spawn(kCabinRun, stage.mesh(sits), at, true);
+            else if (sits) stage.move(kCabinRun, e.sits, at);
             const char* const more = w.kind == ShipKind::Lancer ? "lancer_more" : w.kind == ShipKind::Bulwark ? "bulwark_more" : nullptr;
             if (more && !e.more) e.more = stage.spawn(kMounts6Run, stage.mesh(more), at, true);
             else if (more) stage.move(kMounts6Run, e.more, at);
@@ -71,6 +74,7 @@ void FightShown::wrecks_show(Stage& stage, const FightView& v, std::vector<FreeL
         if (there.contains(e.first)) return false;
         if (e.second.ship) stage.remove(e.second.run, e.second.ship, true);
         if (e.second.more) stage.remove(kMounts6Run, e.second.more, true);
+        if (e.second.sits) stage.remove(kCabinRun, e.second.sits, true);
         return true;
     });
 }

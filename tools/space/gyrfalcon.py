@@ -70,7 +70,7 @@ T0, T1, T2 = (9.0, 10.2, 15.6, 16.4), (9.4, 10.6, 16.6, 17.4), (12.4, 13.0, 17.1
 fan0, fan1 = tagged(wing((0.0, 1.16, T0), (1.35, 1.08, T1), 0.12, 0.10, crease=0.016), "tail"), tagged(wing((1.35, 1.08, T1), (3.3, 0.80, T2), 0.10, 0.045, crease=0.016), "tail")
 
 # ---- where he sits: high in the head, below a brow, behind glass
-CANOPY = [(-12.0, [(0, 0.33), (0.26, 0.32), (0.52, 0.16), (0.62, -0.10)]), (-10.3, [(0, 1.40), (0.44, 1.36), (0.90, 0.92), (0.98, 0.5)]), (-8.2, [(0, 2.16), (0.52, 2.10), (1.03, 1.50), (1.10, 1.0)]), (-6.4, [(0, 2.42), (0.56, 2.40), (1.05, 1.95), (1.14, 1.3)])]
+CANOPY = [(-12.0, [(0, 0.33), (0.26, 0.32), (0.52, 0.16), (0.62, -0.10)]), (-10.3, [(0, 1.56), (0.44, 1.52), (0.92, 1.00), (0.99, 0.5)]), (-8.2, [(0, 2.40), (0.52, 2.35), (1.05, 1.64), (1.11, 1.0)]), (-6.4, [(0, 2.50), (0.56, 2.48), (1.06, 1.98), (1.14, 1.3)])]
 more, SKY = rows_through(CANOPY, 0.22)
 g = cage(more, (False, False))
 painted_faces(g, GLASS)
@@ -82,33 +82,35 @@ def pane_line(k, z0, z1, n=14):
 def pane_ring(z, half=True):
     p = SKY(z)
     return [Vector((0, p[0][1], z)), Vector((*p[1][:2], z)), Vector((*p[2][:2], z)), Vector((*p[3][:2], z))]
-right += [bar(pane_line(1, -11.95, -6.45), 0.024), bar(pane_line(2, -11.95, -6.45), 0.030), bar(pane_line(3, -11.95, -6.45), 0.05, SHADE)]
-right += [bar(pane_ring(z), 0.026) for z in (-10.35, -8.45)]
+right += [bar(pane_line(1, -7.98, -6.45), 0.026), bar(pane_line(3, -11.95, -6.45), 0.05, SHADE)]
+right.append(bar(pane_ring(-7.98), 0.030))            # ahead of his head there is no bar at all: one bubble of glass
 right.append(bar(pane_ring(-6.98), 0.055, SHADE))
 tub = [(-11.45, 0.42), (-10.3, 0.80), (-9.0, 0.95), (-7.6, 1.00), (-6.55, 1.00)]
 wide_at = [(x, z) for z, x in tub] + [(-x, z) for z, x in reversed(tub)]
 b = loft([[(x, y, z) for x, z in wide_at] for y in (-0.42, 3.2)], "bay")
 seat_hole = b
-middle += cabin.cabin((0, 0.36, -8.55), 0.66, 0.82, 0.78)
+EYES = Vector((0, 1.92, -8.30))                 # over the edge of the hull beside him; the same in cockpit_gyrfalcon.py and cockpit.cpp
+seated = cabin.cabin(EYES - Vector((0, 0.735, -0.115)), 0.66, 0.82, 0.78)
 # the wall behind him as wide as the glass, and before his desk a deck that runs out into the nose
 section = lambda z, by: [(x * by, y - 0.03) for x, y, _ in SKY(z)]
 wall = section(-7.05, 0.97)
-middle.append(loft([[(x, y, z) for x, y in [(0.95, -0.42), *reversed(wall[1:]), *[(-x, y) for x, y in wall[1:]], (-0.95, -0.42)]] for z in (-7.08, -6.98)], "bay"))
-middle += [box((0, 1.10, -7.13), (0.74, 1.52, 0.06), LOWER, 0.03), box((0, 1.10, -7.17), (0.62, 1.38, 0.03), MACHINE, 0.05), box((0.24, 1.05, -7.20), (0.03, 0.26, 0.04), STEEL, 0.008)]        # a door, to the rest of the ship
-middle += [box((s_ * 0.68, y, -7.20), (0.36, h, 0.18), MACHINE if i % 2 else LOWER, 0.015) for s_ in (1, -1) for i, (y, h) in enumerate(((0.45, 0.42), (0.92, 0.34), (1.30, 0.26)))]
-middle += [box((s_ * 0.68, 1.02, -7.30), (0.20, 0.012, 0.012), "edge") for s_ in (1, -1)] + [box((0, 1.92, -7.16), (0.40, 0.025, 0.03), LAMP)]
-middle.append(box((0, 2.50, -6.98), (0.70, 0.16, 0.08), LOWER, 0.02))
+seated.append(loft([[(x, y, z) for x, y in [(0.95, -0.42), *reversed(wall[1:]), *[(-x, y) for x, y in wall[1:]], (-0.95, -0.42)]] for z in (-7.08, -6.98)], "bay"))
+seated += [box((0, 1.10, -7.13), (0.74, 1.52, 0.06), LOWER, 0.03), box((0, 1.10, -7.17), (0.62, 1.38, 0.03), MACHINE, 0.05), box((0.24, 1.05, -7.20), (0.03, 0.26, 0.04), STEEL, 0.008)]        # a door, to the rest of the ship
+seated += [box((s_ * 0.68, y, -7.20), (0.36, h, 0.18), MACHINE if i % 2 else LOWER, 0.015) for s_ in (1, -1) for i, (y, h) in enumerate(((0.45, 0.42), (0.92, 0.34), (1.30, 0.26)))]
+seated += [box((s_ * 0.68, 1.02, -7.30), (0.20, 0.012, 0.012), "edge") for s_ in (1, -1)] + [box((0, 2.02, -7.16), (0.40, 0.025, 0.03), LAMP)]
+seated.append(box((0, 2.50, -6.98), (0.70, 0.16, 0.08), LOWER, 0.02))
 deck = lambda z: np.interp(z, [-11.45, -10.3, -9.4], [0.36, 0.74, 0.90])
-middle.append(loft([[(x * deck(z), y + h, z) for x, y in ((1, 0.0), (0.55, 0.10), (-0.55, 0.10), (-1, 0.0), (-1, -0.10), (1, -0.10))] for z, h in ((-11.42, 0.12), (-10.3, 0.46), (-9.72, 0.62))], DARK))
-middle += [box((x, 0.565 + 0.30 * (z + 10.3) , z), (0.07, 0.012, 0.34), LOWER, 0.004, Matrix.Rotation(-0.28, 4, "X")) for x in (-0.24, -0.12, 0, 0.12, 0.24) for z in (-10.55, -10.1)]
-middle += [box((s_ * 0.93, 0.02, -8.3), (0.012, 0.018, 1.9), "edge") for s_ in (1, -1)]
+seated.append(loft([[(x * deck(z), y + h, z) for x, y in ((1, 0.0), (0.55, 0.10), (-0.55, 0.10), (-1, 0.0), (-1, -0.10), (1, -0.10))] for z, h in ((-11.42, 0.12), (-10.3, 0.70), (-9.42, 1.22))], DARK))
+seated += [box((x, 0.825 + 0.55 * (z + 10.3) , z), (0.07, 0.012, 0.34), LOWER, 0.004, Matrix.Rotation(-0.50, 4, "X")) for x in (-0.24, -0.12, 0, 0.12, 0.24) for z in (-10.55, -10.1)]
+seated += [box((s_ * 0.93, 0.50, -8.3), (0.012, 0.018, 1.9), "edge") for s_ in (1, -1)]
 
 rows = [(-6.95, [(0, 2.56), (0.64, 2.54), (1.18, 2.05), (1.28, 1.3)]), (-4.6, [(0, 2.68), (0.70, 2.64), (1.32, 2.16), (1.60, 1.5)]), (0.6, [(0, 2.62), (0.64, 2.58), (1.20, 2.25), (1.62, 1.75)]), (6.4, [(0, 2.25), (0.46, 2.22), (0.92, 2.03), (1.30, 1.5)]), (9.6, [(0, 1.72), (0.30, 1.70), (0.55, 1.55), (0.62, 1.2)])]
 c = cage(rows_through(rows, 0.5)[0])
 painted_faces(c, lambda k, m, n: SHADE if k == -1 else SHELL)
 rounded_creases(c, 0.06, 8, 4)
 spine = tagged(thing(c), "spine")
-right.append(tagged(shell([(-9.9, [(0.96, 1.16), (1.06, 1.12), (1.08, 1.02), (0.94, 1.02)]), (-8.2, [(1.02, 1.80), (1.26, 1.62), (1.30, 1.46), (1.02, 1.52)]), (-6.6, [(1.06, 2.26), (1.50, 2.02), (1.54, 1.80), (1.06, 1.92)]), (-5.0, [(1.10, 2.36), (1.58, 2.06), (1.62, 1.78), (1.10, 1.9)])], SHELL, 0.3, 0.030), "brow"))
+# a ridge beside the glass, as over the eyes of a falcon: whoever sits there sees that much of his own ship wherever he looks, and over it the wings
+right.append(tagged(shell([(-10.4, [(0.95, 0.88), (1.08, 0.84), (1.12, 0.60), (0.94, 0.60)]), (-9.2, [(1.03, 1.34), (1.22, 1.27), (1.28, 0.86), (1.01, 0.90)]), (-8.2, [(1.085, 1.60), (1.34, 1.49), (1.40, 1.00), (1.05, 1.06)]), (-7.2, [(1.11, 1.73), (1.43, 1.58), (1.49, 1.14), (1.06, 1.28)]), (-6.4, [(1.13, 1.87), (1.47, 1.71), (1.53, 1.38), (1.07, 1.52)]), (-4.6, [(1.22, 2.08), (1.57, 1.90), (1.63, 1.60), (1.18, 1.78)])], SHELL, 0.3, 0.030), "brow"))
 # ---- engines, below the roof of the stern: long and slim, two mouths each
 EX, EY = 2.02, -0.10
 octagon = lambda w, h, c: chamfered(w, h, c, EX, EY)
@@ -169,7 +171,7 @@ for s, x, z, below, strong in ((on_hull, 1.26, -10.55, False, 0.9), (on_hull, 1.
     right += small_lamp(m)
     at, way = lamp_of(m)
     lamps += [(tuple(at), tuple(way), 62, tuple(strong * 8.0 * c for c in (1.0, 0.96, 0.90))), ((-at[0], at[1], at[2]), (-way[0], way[1], way[2]), 62, tuple(strong * 8.0 * c for c in (1.0, 0.96, 0.90)))]
-lamps += [((0, 2.02, -7.75), (0, 0, 0), 0, (3.4, 3.1, 2.7)), ((0, 1.00, -9.55), (0, 0, 0), 0, (0.25, 0.9, 1.15))]
+lamps += [((0, 2.24, -7.45), (0, 0, 0), 0, (3.4, 3.1, 2.7)), ((0, 1.80, -9.22), (0, 0, 0), 0, (0.25, 0.9, 1.15))]
 # small things
 right += [t for z in (-7.35, -6.5) for t in grip(on_hull.down(2.45, z), 0.30, 0.06)]
 right += lens(on_hull.down(0.85, -13.1), 0.10) + lens(on_hull.down(1.12, -12.72), 0.07)
@@ -306,5 +308,5 @@ for s_, n in ((1, "right"), (-1, "left")):
 hangs["arm_beam"] = Matrix.Translation((0, 40, 0))             # it only shares the sheet
 size = int(os.environ.get("VKPLAY_SHEET", "4096"))
 whole = [*right, *(mirrored(t) for t in right), *middle]
-finish("gyrfalcon", WHAT, whole, parts, [(LASERS, LW, LL), (GUNS, GW, GL), (MISSILES, MW, ML)], ((SHELL, SHADE, LINE, LOWER, SEAM), COLOURS, pilots_paint, hangs), size, twins=(right, middle, written.alone), glass=[glass], lamps=lamps,
+finish("gyrfalcon", WHAT, whole, parts, [(LASERS, LW, LL), (GUNS, GW, GL), (MISSILES, MW, ML)], ((SHELL, SHADE, LINE, LOWER, SEAM), COLOURS, pilots_paint, hangs), size, twins=(right, middle, written.alone), glass=[glass], lamps=lamps, inside=seated,
        solid=[solid, inner, mirrored(inner), outer, mirrored(outer), cowl, mirrored(cowl)])

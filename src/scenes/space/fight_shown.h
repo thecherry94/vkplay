@@ -19,7 +19,7 @@
 #include <vector>
 
 // Rows of StageWish::runs, in this order.
-enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kPlacesRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun, kTugsRun, kPanelsRun, kParkedRun, kSpacersRun, kNestBoatsRun, kRemainsRun, kTurretsRun, kReactorsRun, kDishesRun, kPostsRun, kHighwayRun, kWatchRun, kTrafficRun, kMountsRun = kTrafficRun + 11, kMounts2Run, kMounts3Run, kMounts6Run, kCockpitRun, kCockpitPartsRun, kCapitalsRun, kMountedRun, kBigPiecesRun, kWorkshopRun, kHarrierRun, kShrikeRun, kGyrfalconRun, kMouthRun, kShielderRun, kGlassRun };      // from kTrafficRun on one for each kind of craft; the last: parts of weapons with one material, with two and with six; the cockpit, and with four materials what moves in it and the hull around it
+enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kPlacesRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun, kTugsRun, kPanelsRun, kParkedRun, kSpacersRun, kNestBoatsRun, kRemainsRun, kTurretsRun, kReactorsRun, kDishesRun, kPostsRun, kHighwayRun, kWatchRun, kTrafficRun, kMountsRun = kTrafficRun + 11, kMounts2Run, kMounts3Run, kMounts6Run, kCockpitRun, kCockpitPartsRun, kCapitalsRun, kMountedRun, kBigPiecesRun, kWorkshopRun, kHarrierRun, kShrikeRun, kGyrfalconRun, kMouthRun, kShielderRun, kGlassRun, kCabinRun, kSeatRun };      // from kTrafficRun on one for each kind of craft; the last: parts of weapons with one material, with two and with six; the cockpit, and with four materials what moves in it and the hull around it; at the end who sits behind glass, seen from outside, and the rooms that ships have of their own
 // An engine that burns: at its nozzle a few points, so hot that they are white, around them a haze, a flame behind it, and the streak that a lens draws through strong lamps. `at`: the middle of the
 // nozzle; back: which way it blows; wide: its radius; work: 0 idle, 1 all it has, more in a burst; points: not where the model has a grille of its own.
 const char* ship_mesh(ShipKind kind, uint8_t side);
@@ -146,7 +146,7 @@ private:
         float since = 0, wait = 0;
         glm::vec3 place = {};       // where it burns, -1 to 1
         uint32_t run = 0;
-        Handle ship, more;          // the dark ship itself, and what is not on every one of its hull
+        Handle ship, more, sits;    // the dark ship itself, what is not on every one of its hull, and who sits behind its glass
         struct Short { glm::vec3 from = {}, to = {}; float left = 0, waits = 0.1f; };
         std::array<Short, 3> shorts = {Short{.waits = 0.12f}, {.waits = 0.35f}, {.waits = 0.8f}};      // currents that jump over the hull
     };
@@ -170,7 +170,7 @@ private:
     float great_runs_ = 0;                      // 0 to 1, round and round: how far its power has come
     GreatBeam::State great_was_ = GreatBeam::State::Rests;
     void night_show(Stage& stage, Sounds& sounds, const FightView& v, std::vector<FreeLamp>& wanted);        // night_shown.cpp
-    std::map<uint32_t, Handle> glass_;                      // the panes of those that one can look into
+    std::map<uint32_t, Handle> glass_, cabins_;             // the panes of those that one can look into, and who sits behind them
     std::map<uint32_t, Handle> large_ones_[3][2];           // Harriers, Shrikes and Gyrfalcons, and those whose engines have both gone out
     void bow_shows(Stage& stage, Sounds& sounds, const FightView& v, uint32_t id, const glm::mat4& at, const glm::vec3& mouth, std::vector<FreeLamp>& wanted);
     void bow_shell_shows(Stage& stage, const FightView& v, const Shot& s, const glm::vec3& at, float age, std::vector<FreeLamp>& wanted);
@@ -226,7 +226,8 @@ private:
     void posts_go(Stage& stage);
     void cockpit_show(Stage& stage, const FightView& v, const glm::mat4& ship, std::vector<FreeLamp>& wanted);
     void cockpit_go(Stage& stage);
-    std::array<Handle, 4> cockpit_ = {};             // itself, stick, throttle, the hull around it
+    std::array<Handle, 4> cockpit_ = {};             // itself, stick, throttle, the hull around it if that is a borrowed one
+    const Seat* seat_ = nullptr;                    // whose they are
     void traffic_show(Stage& stage, const FightView& v, std::vector<FreeLamp>& wanted);
     std::vector<Handle> miners_, catchers_, chunks_;        // of the mine: its ships that cut, those that catch, and the pieces between them
     void yard_lives(Stage& stage, const FightView& v, const glm::mat4& yard, std::vector<FreeLamp>& wanted);       // yard_shown.cpp

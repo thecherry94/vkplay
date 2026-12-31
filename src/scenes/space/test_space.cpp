@@ -551,15 +551,13 @@ void looking()
     expect(pushed.z > 0.02 && glm::length(pushed) < 0.09, "back into the seat");
 }
 
-// The model and the program say the same about where the screens are: on each there is dark glass, right under what is drawn there, and nothing of the cockpit stands between it and the eyes.
-void cockpit()
+// The triangles of a file's node, and the first of them that a ray meets.
+struct Corner { glm::vec3 a, b, c; std::string stuff; };
+std::vector<Corner> corners_of(const ModelData& model, const std::string& name)
 {
-    ModelData model;
-    expect(model_load(VKPLAY_SOURCE_ASSETS "/models/space/cockpit.gltf", model), "the cockpit opens");
-    struct Corner { glm::vec3 a, b, c; std::string stuff; };
     std::vector<Corner> all;
     for (const NodeData& node : model.nodes) {
-        if (node.name != "cockpit") continue;
+        if (node.name != name) continue;
         const MeshRange& mesh = model.meshes[node.mesh];
         for (uint32_t k = 0; k < mesh.primitive_count; ++k) {
             const Primitive& p = model.primitives[mesh.first_primitive + k];
@@ -567,60 +565,117 @@ void cockpit()
             for (uint32_t c = 0; c + 2 < p.index_count; c += 3) all.push_back({at(c), at(c + 1), at(c + 2), model.materials[p.material].name});
         }
     }
-    expect(all.size() > 40000, "with all its switches");
-    const glm::vec3 eyes = glm::vec3(kEyes);
-    const auto meets = [&](glm::vec3 way) {                     // how far, and what
-        std::pair<float, std::string> out = {1e9f, ""};
-        for (const Corner& t : all) {
-            const glm::vec3 u = t.b - t.a, v = t.c - t.a, h = glm::cross(way, v), s = eyes - t.a, q = glm::cross(s, u);
-            const float det = glm::dot(u, h);
-            if (std::abs(det) < 1e-12f) continue;
-            const float x = glm::dot(s, h) / det, y = glm::dot(way, q) / det, far = glm::dot(v, q) / det;
-            if (x >= 0 && y >= 0 && x + y <= 1 && far > 1e-3f && far < out.first) out = {far, t.stuff};
-        }
-        return out;
-    };
+    return all;
+}
+std::pair<float, std::string> first_met(const std::vector<Corner>& all, glm::vec3 from, glm::vec3 way)       // how far, and what
+{
+    std::pair<float, std::string> out = {1e9f, ""};
+    for (const Corner& t : all) {
+        const glm::vec3 u = t.b - t.a, v = t.c - t.a, h = glm::cross(way, v), s = from - t.a, q = glm::cross(s, u);
+        const float det = glm::dot(u, h);
+        if (std::abs(det) < 1e-12f) continue;
+        const float x = glm::dot(s, h) / det, y = glm::dot(way, q) / det, far = glm::dot(v, q) / det;
+        if (x >= 0 && y >= 0 && x + y <= 1 && far > 1e-3f && far < out.first) out = {far, t.stuff};
+    }
+    return out;
+}
+
+// The model and the program say the same about where the screens are: on each there is dark glass, right under what is drawn there, and nothing of the cockpit stands between it and the eyes.
+// book-begin: cockpit-test
+void cockpit(ShipKind kind)
+{
+    const Seat& seat = seat_of(kind);
+    const std::string whose = std::string(seat.room) + ": ";
+    ModelData model;
+    expect(model_load(std::string(VKPLAY_SOURCE_ASSETS "/models/space/") + seat.room + ".gltf", model), (whose + "opens").c_str());
+    const std::vector<Corner> all = corners_of(model, seat.room);
+    expect(all.size() > 40000, (whose + "with all its switches").c_str());
+    const glm::vec3 eyes = glm::vec3(seat.eyes);
     for (int s = 0; s < static_cast<int>(Screen::kCount); ++s) {
-        const Glass g = screen_glass(static_cast<Screen>(s));
-        for (const glm::vec2 p : {glm::vec2(0), {-0.96f, -0.94f}, {0.96f, -0.94f}, {0.96f, 0.94f}, {-0.96f, 0.94f}}) {
+        const Glass g = screen_glass(seat, static_cast<Screen>(s));
+        for (const glm::vec2 p : {glm::vec2(0.013f, 0.021f), {-0.96f, -0.94f}, {0.96f, -0.94f}, {0.96f, 0.94f}, {-0.96f, 0.94f}}) {
             const glm::vec3 to = g.at(p) - eyes;
-            const auto [far, stuff] = meets(glm::normalize(to));
+            const auto [far, stuff] = first_met(all, eyes, glm::normalize(to));
             const bool grip = s != 0 && stuff == "cockpit pad";     // the hood may cover a corner
-            expect((stuff == "cockpit screen" && std::abs(far - glm::length(to)) < 0.004f) || grip, ("screen " + std::to_string(s) + " at " + std::to_string(p.x) + " " + std::to_string(p.y) + ": " + stuff).c_str());
+            expect((stuff == "cockpit screen" && std::abs(far - glm::length(to)) < 0.004f) || grip, (whose + "screen " + std::to_string(s) + " at " + std::to_string(p.x) + " " + std::to_string(p.y) + ": " + stuff + ", " + std::to_string(far - glm::length(to)) + " m off").c_str());
         }
     }
-    // What lies ahead can be seen: nothing within 17 degrees to the sides, 8 down and 16 up.
-    for (float x = -0.30f; x <= 0.30f; x += 0.1f) for (float y = -0.14f; y <= 0.29f; y += 0.07f) expect(meets(glm::normalize(glm::vec3(x, y, -1))).first > 1e8f, "a free view");
+    // What lies ahead can be seen: nothing within 17 degrees to the sides, 8 down and 16 up; nor does the ship itself stand there.
+    std::vector<Corner> hull;
+    ModelData ship;
+    if (seat.own) {
+        const std::string name = ship_mesh(kind, 0);
+        expect(model_load(std::string(VKPLAY_SOURCE_ASSETS "/models/space/") + name + ".gltf", ship), (whose + "its ship opens").c_str());
+        hull = corners_of(ship, name);
+    }
+    for (float x = -0.30f; x <= 0.30f; x += 0.1f) for (float y = -0.14f; y <= 0.29f; y += 0.07f) {
+        const glm::vec3 way = glm::normalize(glm::vec3(x, y, -1));
+        expect(first_met(all, eyes, way).first > 1e8f && first_met(hull, eyes, way).first > 1e8f, (whose + "a free view at " + std::to_string(x) + " " + std::to_string(y)).c_str());
+    }
+    if (!seat.own) return;
+    // Whoever turns his head sees his own ship through the glass, at both sides; and no weapon that is stowed, for there is a hull around it.
+    // Philipp, 2026-12-31: "the retracted weapon hardpoints are visible through the meshes from the cockpit and the rest of the ship isn't really visible."
+    for (const float side : {-1.0f, 1.0f}) {
+        int looks = 0, sees = 0;
+        for (float yaw = 25; yaw <= 135; yaw += 5) for (float pitch = -34; pitch <= 4; pitch += 2) {
+            const float a = glm::radians(yaw), e = glm::radians(pitch);
+            const glm::vec3 way = {side * std::sin(a) * std::cos(e), std::sin(e), -std::cos(a) * std::cos(e)};
+            ++looks, sees += first_met(hull, eyes, way).first < first_met(all, eyes, way).first;
+        }
+        std::printf("%s%d of %d looks aside meet the ship itself\n", whose.c_str(), sees, looks);
+        expect(sees > looks / 10 && sees < looks * 2 / 3, (whose + "his own ship is around him, and does not wall him in").c_str());
+    }
+    const Mounts stowed = mounts_of(kind, 0, 0, {0, 0, -1});
+    int weapons = 0;
+    for (int i = 0; i < stowed.count; ++i) {
+        const MountPart& part = stowed.parts[static_cast<size_t>(i)];
+        const glm::vec3 at = glm::vec3(part.at[3]), way = at - eyes;
+        if (std::string(part.mesh).find("door") != std::string::npos || std::string(part.mesh).find("shutter") != std::string::npos || std::string(part.mesh).find("plate") != std::string::npos) continue;
+        ++weapons;
+        const float far = std::min(first_met(hull, eyes, glm::normalize(way)).first, first_met(all, eyes, glm::normalize(way)).first);
+        expect(far < glm::length(way), (whose + part.mesh + " is stowed and still to be seen").c_str());
+    }
+    expect(weapons >= 4, (whose + "it has weapons").c_str());
+}
+// book-end: cockpit-test
+
+void what_hands_hold()
+{
+    const Seat& seat = seat_of(ShipKind::Fighter);
     // The hands' things move, and stay in their place.
     CockpitState state;
-    const glm::vec3 rests = glm::vec3(hands(state).stick * glm::vec4(0, 0.2f, 0, 1));
+    const glm::vec3 rests = glm::vec3(hands(seat, state).stick * glm::vec4(0, 0.2f, 0, 1));
     state.turn = {1, 0, 0};
-    const glm::vec3 pulled = glm::vec3(hands(state).stick * glm::vec4(0, 0.2f, 0, 1));
+    const glm::vec3 pulled = glm::vec3(hands(seat, state).stick * glm::vec4(0, 0.2f, 0, 1));
     expect(pulled.z > rests.z + 0.03f && glm::distance(pulled, rests) < 0.08f, "nose up: the stick comes to the pilot");
     state.throttle = 0;
-    const float back = (hands(state).throttle * glm::vec4(0, 0.13f, 0, 1)).z;
+    const float back = (hands(seat, state).throttle * glm::vec4(0, 0.13f, 0, 1)).z;
     state.throttle = 1;
-    expect((hands(state).throttle * glm::vec4(0, 0.13f, 0, 1)).z < back - 0.08f, "full speed: the throttle goes ahead");
-    expect(cockpit_lamps(state).size() == 4, "screens and a lamp");
+    expect((hands(seat, state).throttle * glm::vec4(0, 0.13f, 0, 1)).z < back - 0.08f, "full speed: the throttle goes ahead");
+    expect(cockpit_lamps(seat, state).size() == 4, "screens and a lamp");
+    // Philipp's cockpit was red for days, since "he can still breathe" was read as "his air runs out".
+    expect(alarm_of(1, kAir, kAir) == 0 && alarm_of(1, kAir - 1, kAir) == 1 && alarm_of(0.5f, kAir, kAir) == 0.5f && alarm_of(0.2f, kAir, kAir) == 1, "no alarm while all is well");
     state.power = 0;
-    expect(cockpit_lamps(state).empty(), "without power it is dark");
+    expect(cockpit_lamps(seat, state).empty(), "without power it is dark");
     state.alarm = 1, state.clock = 0.23;
-    const std::vector<FreeLamp> red = cockpit_lamps(state);
+    const std::vector<FreeLamp> red = cockpit_lamps(seat, state);
     expect(red.size() == 1 && red[0].light.r > 5 * red[0].light.g && red[0].light.r > 0.5f, "and red when things stand badly");
     for (const FreeLamp& l : red) expect(free_lamp_problem(l).empty(), free_lamp_problem(l).c_str());
+    for (const ShipKind kind : {ShipKind::Shrike, ShipKind::Gyrfalcon}) for (const FreeLamp& l : cockpit_lamps(seat_of(kind), {.alarm = 1})) expect(free_lamp_problem(l).empty(), free_lamp_problem(l).c_str());
 }
 
 // One's own lasers from the pilot's seat, wherever he aims and however near it is: what he sees of a beam begins at the edge of the picture, or at its barrel, and never in the middle of nothing.
 // Philipp had to say it twice, since at first this was only tried straight ahead.
-void lasers_from_the_seat()
+void lasers_from_the_seat(ShipKind kind)
 {
-    const glm::vec3 eyes = glm::vec3(kEyes);
+    const Seat& seat = seat_of(kind);
+    const glm::vec3 eyes = glm::vec3(seat.eyes);
     int aims = 0, bent = 0, cut = 0;
     for (float yaw = -kAimCone; yaw <= kAimCone; yaw += 2) for (float pitch = -kAimCone; pitch <= kAimCone; pitch += 2) for (const float far : {25.0f, 150.0f, 1500.0f}) {
         const glm::vec3 aim = within_cone({std::tan(glm::radians(yaw)), std::tan(glm::radians(pitch)), -1}, kAimCone), end = far * aim;
-        const Mounts mounts = mounts_of(ShipKind::Fighter, 0, 1, aim);
+        const Mounts mounts = mounts_of(kind, 0, 1, aim);
         for (const glm::vec3& barrel : mounts.lasers) {
-            const glm::vec3 turns = beam_turns_at(barrel, end);
+            const glm::vec3 turns = beam_turns_at(seat, barrel, end);
             bent += std::abs(turns.x) == 1.6f, ++aims;
             for (const float look : {0.0f, 0.5f, -0.5f, 1.2f, -1.2f}) {
                 const glm::mat3 back = glm::transpose(glm::mat3_cast(glm::angleAxis(look, glm::vec3(0, 1, 0))));
@@ -638,8 +693,8 @@ void lasers_from_the_seat()
             }
         }
     }
-    std::printf("lasers from the seat: %d aims, %d of them pass at the side; in a straight line %d looks would see one begin in the open\n", aims, bent, cut);
-    expect(aims > 3000 && bent < aims / 2 && cut > 100, "most go straight, and this would notice if they all did");
+    std::printf("lasers from the seat (%s): %d aims, %d of them pass at the side; in a straight line %d looks would see one begin in the open\n", seat.room, aims, bent, cut);
+    if (kind == ShipKind::Fighter) expect(aims > 3000 && bent < aims / 2 && cut > 100, "most go straight, and this would notice if they all did");
 }
 
 void station()
@@ -1019,7 +1074,9 @@ int main(int argc, char** argv)
     nothing_clips(VKPLAY_SOURCE_ASSETS "/models/space/fighter/fighter.gltf");
     nothing_clips(VKPLAY_SOURCE_ASSETS "/models/space/harrier.gltf", ShipKind::Harrier);
     helping();
-    following(), looking(), cockpit(), lasers_from_the_seat();
+    following(), looking(), what_hands_hold();
+    for (const ShipKind kind : {ShipKind::Fighter, ShipKind::Shrike, ShipKind::Gyrfalcon}) lasers_from_the_seat(kind);
+    for (const ShipKind kind : {ShipKind::Sparrow, ShipKind::Shrike, ShipKind::Gyrfalcon}) cockpit(kind);
     station();
     mine();
     yard();
