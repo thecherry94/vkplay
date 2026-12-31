@@ -87,8 +87,8 @@ Aimed aim_from_pointer(const World& world, const Ship& me, const ChaseCamera& ca
 void camera_for(ChaseCamera& c, ShipKind kind)
 {
     const bool large = capital(kind);
-    const bool broad = kind == ShipKind::Harrier || kind == ShipKind::Shrike;
-    c.behind = large ? 158 : kind == ShipKind::Shrike ? 54 : broad ? 50 : 34, c.above = large ? 37 : broad ? 13 : 8.5, c.eyes = large ? glm::dvec3(0, 20.5, -11) : kEyes;       // over the roof of the bridge, or in the seat
+    const bool broad = kind == ShipKind::Harrier || kind == ShipKind::Shrike || kind == ShipKind::Gyrfalcon;
+    c.behind = large ? 158 : kind == ShipKind::Shrike ? 52 : kind == ShipKind::Gyrfalcon ? 56 : broad ? 50 : 34, c.above = large ? 37 : broad ? 13 : 8.5, c.eyes = large ? glm::dvec3(0, 20.5, -11) : kEyes;       // over the roof of the bridge, or in the seat
 }
 
 void chase_begin(ChaseCamera& c, const glm::dvec3& ship, const glm::dquat& facing, bool first_person)

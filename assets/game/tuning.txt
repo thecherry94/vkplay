@@ -462,7 +462,7 @@ bow_gun.speed 1500
 bow_gun.left 1.6
 bow_gun.every 1.7
 bow_gun.width 2.5
-bow_gun.strength 9.5
+bow_gun.strength 11
 bow_gun.pieces 1
 bow_gun.spread 0
 bow_gun.heat 0
@@ -831,19 +831,19 @@ gyrfalcon.flares 8
 
 # A heavy one with a gun that throws others about: whoever flies it aims first. It turns half as fast as a Sparrow, and nobody shoots it down quickly.
 shrike.length 28
-shrike.speed 145
+shrike.speed 150
 shrike.boost 300
 shrike.burst 1400
 shrike.full_after 2.6
 shrike.sideways 58
 shrike.grip 160
-shrike.turning 45
+shrike.turning 48
 shrike.rolling 88
 shrike.mass 4
-shrike.shield 180
-shrike.hull 210
-shrike.shield_back 0.09
-shrike.laser 13
+shrike.shield 205
+shrike.hull 235
+shrike.shield_back 0.105
+shrike.laser 15.5
 shrike.gun 2.3
 shrike.store 190
 shrike.store_back 21

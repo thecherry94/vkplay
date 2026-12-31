@@ -39,7 +39,7 @@ vec3 shield_light(uint8_t side) { return side == kOurs ? vec3(1.6f, 5.0f, 12.0f)
 // Out of what its wreckage is torn: a Sparrow and a fighter are the same hull, a Lancer is a Skua with another bow.
 const char* wreck_mesh(ShipKind kind, uint8_t side)
 {
-    return kind == ShipKind::Bulwark ? "marabou" : kind == ShipKind::Lancer || kind == ShipKind::Gnat ? "skua" : kind == ShipKind::Sparrow || kind == ShipKind::Harrier || kind == ShipKind::Shrike || kind == ShipKind::Gyrfalcon ? "fighter" : ship_mesh(kind, side);
+    return kind == ShipKind::Bulwark ? "marabou" : kind == ShipKind::Lancer || kind == ShipKind::Gnat ? "skua" : kind == ShipKind::Sparrow || kind == ShipKind::Harrier ? "fighter" : ship_mesh(kind, side);
 }
 const char* mesh_of(const Ship& s) { return s.kind == ShipKind::Mounted ? s.side == kOurs ? "osprey_turret" : "corvette_turret" : s.kind == ShipKind::Turret ? "turret" : s.kind == ShipKind::Reactor ? "reactor" : s.kind == ShipKind::Dish ? "dish" : ship_mesh(s.kind, s.side); }
 
@@ -162,7 +162,7 @@ std::vector<ThingsScript::Run> fight_runs()
 {
     std::vector<std::string> rocks, pieces, large;     // of the ships: tools/space/wrecks.py
     for (int i = 0; i < 20; ++i) rocks.push_back("rock_" + std::to_string(i));
-    for (const char* ship : {"fighter", "skua", "marabou"})
+    for (const char* ship : {"fighter", "skua", "marabou", "shrike", "gyrfalcon"})
         for (uint32_t i = 0; i < kPieces; ++i) pieces.push_back(piece_of(ship, i));
     for (const char* ship : {"caracara", "goshawk", "meridian"}) for (int i = 0; i < kBigPieces; ++i) large.push_back("wreck_" + std::string(ship) + "_" + std::to_string(i));
     // Twice as many rocks as there are: another round has others, and a place rests for three frames before somebody else gets it.
@@ -627,10 +627,13 @@ void FightShown::mounts_show(Stage& stage, Sounds& sounds, const FightView& v, u
         else stage.move(run, m.parts[k].second, at * part.at);
     }
     if (m.flash > 0) {
-        const vec3 mouth = vec3(at * glm::vec4(mounts.guns[m.barrel] + 0.2f * mounts.shoots, 1)), ahead = vec3(at * glm::vec4(mounts.shoots, 0));
+        for (const int which : {m.barrel, 1 - m.barrel}) {
+        if (which != m.barrel && ship.kind != ShipKind::Gyrfalcon) continue;            // its two guns shoot together
+        const vec3 mouth = vec3(at * glm::vec4(mounts.guns[which] + 0.2f * mounts.shoots, 1)), ahead = vec3(at * glm::vec4(mounts.shoots, 0));
         effect_show(stage.effects(), {.look = Look::Flash, .place = mouth, .light = m.flash * vec3(16, 9, 3.5f), .size = 0.42f});
         effect_show(stage.effects(), {.look = Look::Flame, .place = mouth - 0.15f * ahead, .other = mouth + (0.6f + 1.6f * m.flash) * ahead, .light = m.flash * vec3(16, 9, 3.5f), .size = 0.17f});
         wanted.push_back({.place = mouth, .radius = 0.2f, .light = m.flash * vec3(1, 0.6f, 0.25f) * 160.0f});
+        }
     }
     if (ship.kind == ShipKind::Shrike && !shop) bow_shows(stage, sounds, v, id, at, mounts.guns[0], wanted);
     // A light in each bay: it pulses while something moves there, and stays on, weaker, until all of it is closed.
@@ -802,7 +805,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
             const float runs = each[i];
             if (runs <= 0 || (runs < 1 && chance_share(chance_) > 0.35 + 0.65 * static_cast<double>(runs))) continue;      // a hurt one misfires
             if (s.id == v.player && v.workshop && in_workshop(*v.workshop) && v.workshop->state != Workshop::State::Sinks) continue;           // nobody works beside an engine that runs
-            engine_burns(fx, at, leans, engines.wide, work, light, eye, v.right, capital(s.kind), s.id == v.player ? 0.25f : 1.0f);
+            for (const float side : {-1.0f, 1.0f}) if (engines.apart > 0 || side > 0) engine_burns(fx, at + leans * vec3(side * engines.apart, 0, 0), leans, engines.wide, work, light, eye, v.right, capital(s.kind), s.id == v.player ? 0.25f : 1.0f);
         }
         // What it leaves behind: a thread of light that hangs in space where it has flown, and goes out within a second or so.
         Trail& trail = trails_[s.id];
@@ -956,7 +959,7 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
             if (age < 0.05f) effect_show(fx, {.look = Look::Flash, .place = p.place + p.facing * vec3(barrel_of(fired_at(v.now.step, age)) ? 0.95f : -0.95f, 0, -8.2f), .light = {30, 15, 5}, .size = 1.1f});
         } else if (ship && capital(ship->kind)) {               // the long gun ends in its bow
             if (age < 0.05f) effect_show(fx, {.look = Look::Flash, .place = poses[s.ship].place + poses[s.ship].facing * vec3(0, 0.2f, -78), .light = {40, 60, 110}, .size = 5});
-        } else if (ship && flies(ship->kind)) {
+        } else if (ship && flies(ship->kind) && (v.hulls.guns[static_cast<size_t>(ship->kind)].size() < 2 || v.hulls.guns[static_cast<size_t>(ship->kind)][1].place == vec3(0))) {        // whose guns have places of their own shoots out of them
             const Pose& p = poses[s.ship];
             const vec3 mouth = p.facing * lean(v, *ship) * mounts_of(ship->kind, ship->side, ship->armed, ship->aim, 0, ship->arms).guns[barrel_of(fired_at(v.now.step, age))], begins = 0.5f * (is_heavy(ship->kind) ? 35.0f : 18.0f) * glm::normalize(vec3(s.speed - ship->speed));
             at += (mouth - begins) * (1 - glm::smoothstep(0.0f, kLeavesBarrel, age));

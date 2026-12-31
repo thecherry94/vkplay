@@ -164,6 +164,115 @@ void lasers_of_a_harrier()
     expect(mounts_aim(ship) == ship.guns[1].aim, "the gun turns although the laser does not");
 }
 
+// A Shrike and a Gyrfalcon keep their weapons in holes below two doors. Every weapon that fits there, in every position between in and out and with every aim: nothing goes through a door, nothing through the wall of its hole,
+// and shut, all of it lies below the skin. Philipp, 2026-12-31: "Where would it retract to? Hardpoints have to make sense."
+void holes_clear(ShipKind kind)
+{
+    const std::string name = kind == ShipKind::Shrike ? "shrike" : "gyrfalcon", folder = VKPLAY_SOURCE_ASSETS "/models/space/";
+    std::map<std::string, std::vector<glm::vec3>> points;
+    std::map<std::string, std::pair<glm::vec3, glm::vec3>> boxes;
+    for (const std::string& file : {name + ".gltf", std::string("arms.gltf"), std::string("fighter/fighter.gltf")}) {
+        ModelData model;
+        expect(model_load(folder + file, model), "the file opens");
+        for (const NodeData& n : model.nodes) {
+            auto [low, high] = std::pair{glm::vec3(1e9f), glm::vec3(-1e9f)};
+            std::set<std::tuple<int, int, int>> have;
+            const MeshRange& mesh = model.meshes[n.mesh];
+            for (uint32_t k = 0; k < mesh.primitive_count; ++k) {
+                const Primitive& prim = model.primitives[mesh.first_primitive + k];
+                for (uint32_t i = 0; i < prim.index_count; ++i) {
+                    const glm::vec3 q = model.vertices[prim.first_vertex + model.indices[prim.first_index + i]].position;
+                    low = glm::min(low, q), high = glm::max(high, q);
+                    if (have.insert({static_cast<int>(std::floor(q.x / 0.04f)), static_cast<int>(std::floor(q.y / 0.04f)), static_cast<int>(std::floor(q.z / 0.04f))}).second) points[n.name].push_back(q);
+                }
+            }
+            boxes[n.name] = {low, high};
+        }
+    }
+    const auto is_door = [](const std::string& mesh) { return mesh.find("_door_") != std::string::npos; };
+    const auto weapon = [](const std::string& mesh) { return mesh.starts_with("arm_") || mesh.starts_with("fighter_"); };
+    struct Hole { glm::mat4 in; float wide, long_; };           // from the ship into its frame
+    std::vector<Hole> holes;
+    const Mounts shut = mounts_of(kind, 0, 0, {0, 0, -1}, 0, arms_built(kind));
+    for (int i = 0; i < shut.count; ++i) {
+        const MountPart& part = shut.parts[static_cast<size_t>(i)];
+        const std::string mesh = part.mesh;
+        if (!is_door(mesh) || !mesh.ends_with("right")) continue;
+        const float wide = -2 * boxes[mesh].first.x, deep = 2 * boxes[mesh].second.z;
+        holes.push_back({glm::inverse(glm::translate(part.at, glm::vec3(-wide / 2, 0, 0))), wide, deep});
+    }
+    expect(holes.size() == (kind == ShipKind::Shrike ? 4u : 5u), "a hole for each weapon");
+    const float t = std::tan(glm::radians(kAimCone));
+    float worst_door = 0, worst_wall = 0, highest = -9;
+    std::string which;
+    for (uint8_t made = 0; made < kArmsOfEach; ++made)
+        for (const bool fixed : {false, true})
+            for (const glm::vec2 turns : {glm::vec2(0), glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1), glm::vec2(0.7f, 0.7f), glm::vec2(-0.7f, 0.7f), glm::vec2(0.7f, -0.7f), glm::vec2(-0.7f, -0.7f)})
+                for (int step = 0; step <= 44; ++step) {
+                    if ((step < 34 || fixed) && turns != glm::vec2(0)) continue;                 // before that they all look ahead
+                    Arms arms = arms_built(kind);
+                    for (size_t slot = 0; slot < 3; ++slot) arm_put(arms, slot, made);
+                    if (!built_in(arms, 1)) arms.guns[1].fixed = fixed, arms_pair(arms);
+                    const Mounts m = mounts_of(kind, 0, static_cast<float>(step) / 44, glm::normalize(glm::vec3(t * turns, -1)), 0, arms);
+                    for (int i = 0; i < m.count; ++i) {
+                        const MountPart& w = m.parts[static_cast<size_t>(i)];
+                        if (!weapon(w.mesh)) continue;
+                        const glm::vec3 middle = glm::vec3(w.at[3]);
+                        for (int k = 0; k < m.count; ++k) {
+                            const MountPart& d = m.parts[static_cast<size_t>(k)];
+                            if (!is_door(d.mesh) || glm::distance(glm::vec3(d.at[3]), middle) > 4) continue;
+                            const glm::mat4 into = glm::inverse(d.at) * w.at;
+                            const auto& [low, high] = boxes[d.mesh];
+                            for (const glm::vec3& q : points[w.mesh]) {
+                                const glm::vec3 p = glm::vec3(into * glm::vec4(q, 1)), in = glm::min(p - low, high - p);
+                                if (const float deep = std::min({in.x, in.y, in.z}); deep > worst_door) worst_door = deep, which = std::format("{} in {} at {:.2f}, aim {:.1f} {:.1f}", w.mesh, d.mesh, static_cast<float>(step) / 44, turns.x, turns.y);
+                            }
+                        }
+                        // Its own hole is the one whose middle it is closest to.
+                        const auto hole = std::ranges::min_element(holes, {}, [&](const Hole& h) { return glm::length(glm::vec3(h.in * glm::vec4(middle, 1))); });
+                        for (const glm::vec3& q : points[w.mesh]) {
+                            const glm::vec3 p = glm::vec3(hole->in * w.at * glm::vec4(q, 1));
+                            if (step == 0) highest = std::max(highest, p.y);
+                            if (p.y < -0.03f) if (const float out = std::max(std::abs(p.x) - hole->wide / 2, std::abs(p.z) - hole->long_ / 2 - 0.02f); out > worst_wall) worst_wall = out, which = std::format("{} in the wall at {:.2f}, aim {:.1f} {:.1f}", w.mesh, static_cast<float>(step) / 44, turns.x, turns.y);
+                        }
+                    }
+                }
+    std::printf("%s: %.1f cm into a door, %.1f cm into a wall; shut, all of it lies %.0f cm below the skin; %s\n", name.c_str(), static_cast<double>(100 * worst_door), static_cast<double>(100 * worst_wall), static_cast<double>(-100 * highest), which.c_str());
+    expect(worst_door < 0.012f, "nothing goes through a door");
+    expect(worst_wall < 0.012f, "nothing goes through a wall");
+    expect(highest < -0.09f, "it lies below its doors");
+    Hulls hulls;                                       // the rules shoot from where one sees the mouths
+    expect(hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", hulls).empty(), "shapes and parts");
+    const Mounts out = mounts_of(kind, 0, 1, {0, 0, -1}, 0, arms_built(kind));
+    const std::vector<GunMount>& mounts = hulls.guns[static_cast<size_t>(kind)];
+    const auto close = [&](size_t i, const glm::vec3& mouth) {
+        if (glm::distance(mounts[i].place, mouth) >= 0.1f) std::printf("%s: mount %zu is said to be at %.2f %.2f %.2f and is at %.2f %.2f %.2f\n", name.c_str(), i, static_cast<double>(mounts[i].place.x), static_cast<double>(mounts[i].place.y), static_cast<double>(mounts[i].place.z), static_cast<double>(mouth.x), static_cast<double>(mouth.y), static_cast<double>(mouth.z));
+        return glm::distance(mounts[i].place, mouth) < 0.1f;
+    };
+    expect(close(0, out.lasers[1]) && close(2, out.lasers[0]) && close(1, out.guns[1]) && (kind == ShipKind::Shrike || close(3, out.guns[0])), "mounts and mouths agree");
+    if (kind != ShipKind::Shrike) return;
+    // Its plates shut before the gun and never through it: beside the barrel each has a round notch.
+    float through = 0;
+    for (int step = 0; step <= 60; ++step) {
+        const Mounts m = mounts_of(kind, 0, 1, {0, 0, -1}, 0, arms_built(kind), nullptr, static_cast<float>(step) / 60);
+        const MountPart *gun = nullptr, *plates[2] = {};
+        for (int i = 0; i < m.count; ++i) {
+            const MountPart& part = m.parts[static_cast<size_t>(i)];
+            if (std::string(part.mesh) == "shrike_gun") gun = &part;
+            if (std::string(part.mesh) == "shrike_plate_right") plates[0] = &part;
+            if (std::string(part.mesh) == "shrike_plate_left") plates[1] = &part;
+        }
+        for (const MountPart* plate : plates)
+            for (const glm::vec3& q : points["shrike_gun"]) {
+                const glm::vec3 p = glm::vec3(glm::inverse(plate->at) * gun->at * glm::vec4(q, 1));
+                const auto& [low, high] = boxes[plate->mesh];
+                const float in = std::min({p.x - low.x, high.x - p.x, p.z - low.z, high.z - p.z, p.y - low.y, high.y - p.y});
+                if (in > 0 && glm::distance(glm::vec2(p.z, p.y), glm::vec2(1.90f, -0.66f)) > 0.41f) through = std::max(through, in);
+            }
+    }
+    expect(through < 0.012f, "the bow shuts around the barrel");
+}
+
 // The parts of our fighter's weapons as they are in its file, in every position and with every aim: nothing goes through a lid or through the hull. Philipp saw it in a film (2026-12-29): "When the gun
 // pivots it clips through the opened hatch".
 void nothing_clips(const std::filesystem::path& file, ShipKind kind = ShipKind::Fighter)
@@ -841,6 +950,7 @@ int main(int argc, char** argv)
     outlines();
     arrivals();
     lasers_of_a_harrier();
+    holes_clear(ShipKind::Shrike), holes_clear(ShipKind::Gyrfalcon);
     nothing_clips(VKPLAY_SOURCE_ASSETS "/models/space/fighter/fighter.gltf");
     nothing_clips(VKPLAY_SOURCE_ASSETS "/models/space/harrier.gltf", ShipKind::Harrier);
     helping();

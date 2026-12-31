@@ -133,7 +133,7 @@ for s, n in ((1, "right"), (-1, "left")):
     parts[f"shutter_{n}"] = [block([(-9.20, face), (-9.13, face)], SHELL, 0.012, 0.006, SHADE)]
 arc = [(1.90 - 0.40 * math.cos(a), -0.66 + 0.40 * math.sin(a)) for a in np.linspace(-math.pi / 2, math.pi / 2, 9)]
 for s, n in ((1, "right"), (-1, "left")):                       # its hinge is the middle of the mesh, and it reaches back from there
-    line = [(0.02, -0.98), (1.90, -1.16), *arc, (1.90, 0.62), (0.02, 0.24)]
+    line = [(0.02, -0.98), (1.90, -1.16), *arc, (1.90, 0.40), (0.02, 0.02)]
     k = len(line)
-    parts[f"plate_{n}"] = [body([(s * x, y, z) for x in (0.0, -0.15) for z, y in line], [tuple(range(k)), tuple(range(2 * k - 1, k - 1, -1)), *[(i, (i + 1) % k, k + (i + 1) % k, k + i) for i in range(k)]], SHELL), box((s * -0.165, 0.20, 0.95), (0.03, 0.10, 1.5), LINE)]
+    parts[f"plate_{n}"] = [body([(s * x, y, z) for x in (0.0, -0.15) for z, y in line], [tuple(range(k)), tuple(range(2 * k - 1, k - 1, -1)), *[(i, (i + 1) % k, k + (i + 1) % k, k + i) for i in range(k)]], SHELL), box((s * -0.165, -0.02, 0.95), (0.03, 0.10, 1.5), LINE)]
 finish("shrike", WHAT, things, parts, [(LASERS, LW, LL), (MISSILES, MW, ML)])

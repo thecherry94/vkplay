@@ -27,7 +27,11 @@ struct Places {
     Places(const HudFacts::Shop& d, glm::vec2 size) : unit(size.y), right(size.x / size.y - kEdge - kInfoWide), own_list(!d.seen.places.empty())
     {
         float y = kTop + 0.014f;
-        for (const WorkshopRow& row : own_list ? d.seen.places : d.seen.offers) y += row.group.empty() ? 0 : kGroup, list.push_back(box(unit, kLeft, y, kListWide, kRow)), y += kNext;
+        const std::vector<WorkshopRow>& rows = own_list ? d.seen.places : d.seen.offers;
+        float needs = 0;
+        for (const WorkshopRow& row : rows) needs += (row.group.empty() ? 0 : kGroup) + kNext;
+        const float closer = std::min(1.0f, (0.925f - y) / std::max(needs, 0.01f));            // a long list moves together, and never out of the picture
+        for (const WorkshopRow& row : rows) y += row.group.empty() ? 0 : closer * kGroup, list.push_back(box(unit, kLeft, y, kListWide, closer * kRow)), y += closer * kNext;
         y = kTop + kOffers;
         if (own_list) for (const WorkshopRow& row : d.seen.offers) y += row.group.empty() ? 0 : kSet, offers.push_back(box(unit, right + kIn, y, kInfoWide - 2 * kIn, kOffer)), y += kOfferNext;
         if (d.seen.aims) {

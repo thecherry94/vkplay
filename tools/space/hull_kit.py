@@ -87,6 +87,37 @@ def takes(name, size, times, depth, back, wide, long_, deep, under=0.10):
         raise RuntimeError(f"{name} does not fit")
 
 
+def torn(hull, seed):
+    """The hull in eight pieces, two beside each other in four rows, cut a little askew and burnt: (things, where its middle was)."""
+    rng = np.random.default_rng(seed)
+    whole = bmesh.new()
+    for t in hull:
+        whole.from_mesh(t.data)
+    z = [v.co.z for v in whole.verts]
+    rows = np.linspace(min(z), max(z), 5)[1:-1]
+    cuts = [(Vector((0, 0, float(r))), Vector((float(rng.uniform(-0.25, 0.25)), float(rng.uniform(-0.25, 0.25)), 1)).normalized()) for r in rows]
+    middle = (Vector((0.02, 0, 0)), Vector((1, float(rng.uniform(-0.12, 0.12)), 0.05)).normalized())
+    painted = {NUMBER[s] for s in (SHELL, SHADE, LINE, SEAM)}
+    out = []
+    for row in range(4):
+        for side in (1, -1):
+            b = whole.copy()
+            planes = [(middle[0], middle[1] * side)] + ([(cuts[row - 1][0], cuts[row - 1][1])] if row else []) + ([(cuts[row][0], -cuts[row][1])] if row < 3 else [])
+            for at, keeps in planes:
+                new = bmesh.ops.bisect_plane(b, geom=[*b.verts, *b.edges, *b.faces], dist=1e-4, plane_co=at, plane_no=keeps, clear_inner=True)
+                edges = [e for e in new["geom_cut"] if isinstance(e, bmesh.types.BMEdge)]
+                made = bmesh.ops.holes_fill(b, edges=edges, sides=0)
+                for f in made["faces"]:
+                    f.material_index = NUMBER["bay"]
+            for f in b.faces:
+                f.material_index = NUMBER[SHELL if f.material_index in painted else "bay"]
+            place = sum((v.co for v in b.verts), Vector()) / len(b.verts)
+            bmesh.ops.translate(b, verts=b.verts, vec=-place)
+            out.append(([thing(b)], place))
+    whole.free()
+    return out
+
+
 def finish(name, what, hull, parts, bays):
     """hull: its things; parts: name -> things, each in its own frame. bays: (frame, how wide, how long) of the holes on its right side and in its middle: hulls.py measures the shape with all of them shut."""
     folder = sys.argv[sys.argv.index("--") + 1]
@@ -101,6 +132,12 @@ def finish(name, what, hull, parts, bays):
     file.mesh(f"{name}_dead", [{**p, "material": out.numbers["dead"]} if p["material"] == out.numbers[FIRE] else p for p in all_])
     for n, things in parts.items():
         file.mesh(f"{name}_{n}", primitives_of(file, things, [], out.numbers, what, limit=20))
+    burnt = {SHELL: ("burnt shell", tuple(0.32 * c for c in what[SHELL][1]), 0, 1.0, "lacquer", 5.0, None), "bay": ("burnt machinery", (0.050, 0.047, 0.045), 0.3, 0.95, "machinery", 3.0, None)}
+    for k, w in burnt.items():
+        out.stuff(("burnt", k), (f"{name} {w[0]}", *w[1:]), "hull", "hull")
+    for i, (things, place) in enumerate(torn(hull, len(name))):
+        file.mesh(f"wreck_{name}_{i}", primitives_of(file, things, [], {k: out.numbers[("burnt", k)] for k in burnt}, burnt, limit=20))
+        file.meshes[-1]["extras"] = {"wreck_at": [round(x, 3) for x in place]}
     shut = [moved(box((0, -0.03, 0), (w, 0.08, l), SHELL), m) for m, w, l in bays]
     file.mesh(f"{name}_covers", primitives_of(file, both(shut), [], out.numbers, what, limit=20))
     for m, w, l in bays:

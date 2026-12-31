@@ -205,6 +205,12 @@ def build(folder):
     file = {"asset": {"version": "2.0", "generator": "vkplay tools/space/wrecks.py"}, "scene": 0, "scenes": [{"nodes": list(range(len(nodes)))}], "nodes": nodes, "meshes": meshes, "materials": materials,
             "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}], "textures": textures, "images": images,
             "buffers": [{"uri": "wrecks.bin", "byteLength": len(data)}], "bufferViews": views, "accessors": accessors, "extensionsUsed": ["KHR_mesh_quantization"], "extensionsRequired": ["KHR_mesh_quantization"]}
+    # Ships out of flat planes tear themselves (hull_kit.py); where their pieces were stands beside each of them.
+    for name in ("shrike", "gyrfalcon"):
+        with open(os.path.join(folder, f"{name}.gltf")) as f:
+            for m in json.load(f)["meshes"]:
+                if m["name"].startswith("wreck_"):
+                    places.append(f"{name:<9}" + " ".join(f"{x:7.3f}" for x in m["extras"]["wreck_at"]))
     table = ("# Where each piece of a broken ship was in it, in metres (x to the right, y up, -z ahead): put together there, the eight of them are the ship. Written by tools/space/wrecks.py; whoever flies which\n"
              "# hull is said in src/game/sim/wrecks.cpp.\n" + "\n".join(places) + "\n")
     return (json.dumps(file, indent=1) + "\n").encode(), bytes(data), total, table.encode()

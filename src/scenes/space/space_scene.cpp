@@ -202,7 +202,7 @@ private:
     bool at_quay_ = false, petrel_ = false;     // the camera is there; --set petrel
     struct Evening { double credits, owes; std::chrono::steady_clock::time_point from; };
     std::optional<Evening> evening_;            // how it began, in a window
-    bool harrier_ = false, shrike_ = false;
+    bool harrier_ = false, shrike_ = false, gyrfalcon_ = false;
     int ends_ = 0;
     float apart_ = 1;
     ShipKind stood_ = ShipKind::Sparrow;        // in the hall, in the last picture
@@ -321,7 +321,8 @@ void SpaceScene::begin()
     if (visit_ == 4) {                  // two raiders without a pilot stand before the ship, to be looked at from close by
         const Ship me = *world_find(fight_.world, fight_.player);
         const auto put = [&](ShipKind kind, const dvec3& at, double turned) { world_add(fight_.world, tuning_, kind, kTheirs, me.place + me.facing * (at * static_cast<double>(apart_)), me.facing * glm::angleAxis(glm::radians(turned), dvec3(0, 1, 0))); };
-        if (raiders_ > 0) put(ShipKind::Lancer, {17, 7, -22}, -35), put(ShipKind::Gnat, {4, 8, -20}, 150), put(ShipKind::Gnat, {-3, 11, -26}, 200), put(ShipKind::Bulwark, {-32, 9, -55}, 215);
+        if (raiders_ == 5) put(ShipKind::Shrike, {-17, 6, -52}, 40), put(ShipKind::Gyrfalcon, {17, 5, -50}, -35);
+        else if (raiders_ > 0) put(ShipKind::Lancer, {17, 7, -22}, -35), put(ShipKind::Gnat, {4, 8, -20}, 150), put(ShipKind::Gnat, {-3, 11, -26}, 200), put(ShipKind::Bulwark, {-32, 9, -55}, 215);
         else put(ShipKind::Light, {17, 7, -22}, -35), put(ShipKind::Light, {4, 12, -58}, 150), put(ShipKind::Heavy, {-32, 9, -55}, 215);
     } else if (capital_ > 0) {
         const Ship me = *world_find(fight_.world, fight_.player);
@@ -409,7 +410,8 @@ void SpaceScene::begin()
     if (rounds_ == 1 && saving_ > 0) evening_ = Evening{journey_.purse.credits, journey_.purse.owes, std::chrono::steady_clock::now()};
     if (credits_ >= 0) journey_.purse.credits = std::exchange(credits_, -1.0);
     if (harrier_ && !arena_) journey_.purse.parked[1] = {.his = true, .arms = arms_built(kOwn[1].kind)}, fighter_takes(journey_.purse, 1), fight_boards(fight_, kOwn[1].kind);
-    if (shrike_ && !arena_) journey_.purse.parked[2] = {.his = true, .arms = arms_built(kOwn[2].kind)}, fighter_takes(journey_.purse, 2), fight_boards(fight_, kOwn[2].kind);
+    for (const auto& [wants, which] : {std::pair{gyrfalcon_, 2}, {shrike_, 3}})
+        if (wants && !arena_) journey_.purse.parked[static_cast<size_t>(which)] = {.his = true, .arms = arms_built(kOwn[which].kind)}, fighter_takes(journey_.purse, static_cast<size_t>(which)), fight_boards(fight_, kOwn[which].kind);
     if (petrel_ && !arena_) journey_.purse.corvette = journey_.purse.flies = true, journey_.purse.fuel = kCorvetteTank, fight_boards(fight_, ShipKind::Petrel);
     waits_ = 0, since_begin_ = 0, target_ = 0;
     fresh_ = true, again_ = false;
@@ -464,6 +466,7 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "shop") return shop_ = std::clamp(static_cast<int>(value), 0, 107), true;       // while docked at Kestrel: into the workshop, to place shop / 10, and there to row shop % 10 of what there is, from 1; 100: up again; 107: only to the cards
     if (name == "harrier") return harrier_ = on, true;          // likewise his Harrier
     if (name == "shrike") return shrike_ = on, true;
+    if (name == "gyrfalcon") return gyrfalcon_ = on, true;
     if (name == "credits") return credits_ = static_cast<double>(value), true;      // so many, at the beginning
     if (name == "petrel") return petrel_ = on, true;            // from the start: his own corvette, and he is in it
     if (name == "arms") {                                   // 100 x laser + 10 x gun + missiles, as in Arms: 210 is lance, scatter gun, seekers
@@ -477,7 +480,7 @@ bool SpaceScene::set(std::string_view name, float value)
     if (name == "fixed") return fixed_ = on, true;              // together with arms: in mounts that look where the nose does
     if (name == "set") return takes_set(static_cast<int>(value) - 1), true;       // which of the three sets of groups he has in hand, 1 to 3
     if (name == "raiders") {                                // 1 lancers, 2 gnats, 3 a bulwark, 4 all of them: who comes in an arena, or stands there with visit=4
-        return raiders_ = std::clamp(static_cast<int>(value), 0, 4), true;
+        return raiders_ = std::clamp(static_cast<int>(value), 0, 5), true;        // 5, only with visit=4: a Shrike and a Gyrfalcon, to look at
     }
     if (name == "scattered") return scattered_ = value >= 0 ? std::min(value, 10.0f) : 0.0f, true;
     if (name == "loud") return loud_ = value >= 0 ? std::min(value, 1.0f) : 0.0f, true;
@@ -1254,9 +1257,9 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
         if (e.what == Event::What::PowerShifts && e.ship == fight_.player) power_new_ = 1.6f, power_to_ = static_cast<int>(e.strength);
         if (e.what == Event::What::AbilityUsed && e.ship == fight_.player) {
             const Ship* mine = world_find(fight_.world, fight_.player);
-            const bool goes = e.strength > 0, dark = mine && ability_of(mine->kind) == Ability::Dark, plates = mine && ability_of(mine->kind) == Ability::ThickBow;
-            sound_play(sounds_, goes ? dark ? "power_down" : plates ? "plates" : "kick" : "lock", {.own = true}, goes ? 0.55f : 0.16f, goes ? dark ? 0.8f : plates ? 1.0f : 1.6f : 0.7f);
-            if (goes) log_info("after {:.1f} s: {}", since_begin_, dark ? "gone dark" : plates ? "the bow is shut" : "a snap turn"), went_dark_ = dark;
+            const bool goes = e.strength > 0, dark = mine && ability_of(mine->kind) == Ability::Dark, plates = mine && ability_of(mine->kind) == Ability::ThickBow, dives = mine && ability_of(mine->kind) == Ability::Dive;
+            sound_play(sounds_, goes ? dark ? "power_down" : plates ? "plates" : dives ? "burst" : "kick" : "lock", {.own = true}, goes ? 0.55f : 0.16f, goes ? dark ? 0.8f : plates ? 1.0f : 1.6f : 0.7f);
+            if (goes) log_info("after {:.1f} s: {}", since_begin_, dark ? "gone dark" : plates ? "the bow is shut" : dives ? "a dive" : "a snap turn"), went_dark_ = dark;
         }
         if (e.what == Event::What::Burst && e.ship == fight_.player) {
             const auto says = static_cast<BurstSays>(static_cast<int>(e.strength));
@@ -1346,12 +1349,13 @@ SceneView SpaceScene::drive(const Controls& controls, float dt)
     if (close_ > 0 && me) {                             // from a place beside the ship that goes slowly round
         constexpr struct { dvec3 from, to; float fov; } kViews[] = {{{3.6, -3.7, -6.6}, {0, -1.15, -2.0}, 38}, {{-3.0, -3.2, -7.4}, {0, -1.25, -2.4}, 34}, {{-5.4, 4.2, -5.6}, {-1.6, 0.9, 0.2}, 36}, {{-4.6, 3.6, 7.6}, {-2.0, 0.9, 0.4}, 34}};
         constexpr struct { dvec3 from, to; float fov; } kOfHarrier[] = {{{7.5, -7.5, -14.5}, {0, -2.7, -4.0}, 42}, {{-6.5, -6.0, -17.0}, {0, -2.8, -4.5}, 36}, {{-9.5, 7.5, -10.0}, {-3.2, 2.8, 0.5}, 40}, {{-1.0, 8.0, 17.0}, {0, 2.4, 0.0}, 46}};
-        constexpr struct { dvec3 from, to; float fov; } kOfShrike[] = {{{13.0, 4.0, -25.0}, {0.5, 0, -7.0}, 42}, {{3.0, 1.8, -30.0}, {0, 0, -8.0}, 34}, {{-10.5, 7.5, -10.0}, {-3.6, 2.8, 0.5}, 40}, {{-13.0, 8.5, 25.0}, {0, 0.8, 1.0}, 44}};
+        constexpr struct { dvec3 from, to; float fov; } kOfShrike[] = {{{11.5, 5.5, -19.0}, {0, 0, -5.0}, 40}, {{2.2, 1.2, -20.5}, {0, -0.3, -8.0}, 34}, {{9.0, 5.5, -10.0}, {3.6, 1.4, -4.0}, 38}, {{-13.0, 8.5, 25.0}, {0, 0.6, 1.0}, 44}};
+        constexpr struct { dvec3 from, to; float fov; } kOfGyrfalcon[] = {{{13.5, 6.0, -21.0}, {0, 0, -2.0}, 44}, {{7.0, -6.5, -14.0}, {0.8, -1.8, -2.0}, 38}, {{8.0, 6.0, -6.0}, {2.4, 1.6, 0.4}, 38}, {{-15.0, 8.0, 27.0}, {0, 0.6, 3.0}, 44}};
         const size_t which = std::min(static_cast<size_t>(close_), std::size(kViews)) - 1;
         const bool broad = me->kind == ShipKind::Harrier;
-        const bool bow = me->kind == ShipKind::Shrike;
-        const dvec3 from = bow ? kOfShrike[which].from : broad ? kOfHarrier[which].from : kViews[which].from, to = bow ? kOfShrike[which].to : broad ? kOfHarrier[which].to : kViews[which].to;
-        const float fov = bow ? kOfShrike[which].fov : broad ? kOfHarrier[which].fov : kViews[which].fov;
+        const bool bow = me->kind == ShipKind::Shrike, falcon = me->kind == ShipKind::Gyrfalcon;
+        const dvec3 from = falcon ? kOfGyrfalcon[which].from : bow ? kOfShrike[which].from : broad ? kOfHarrier[which].from : kViews[which].from, to = falcon ? kOfGyrfalcon[which].to : bow ? kOfShrike[which].to : broad ? kOfHarrier[which].to : kViews[which].to;
+        const float fov = falcon ? kOfGyrfalcon[which].fov : bow ? kOfShrike[which].fov : broad ? kOfHarrier[which].fov : kViews[which].fov;
         const dvec3 off = glm::angleAxis(0.05 * static_cast<double>(since_begin_) - 0.2, dvec3(0, 1, 0)) * (from - to);
         seen_.place = last_place_ + last_facing_ * (to + off), seen_.facing = last_facing_ * glm::quatLookAt(glm::normalize(-off), dvec3(0, 1, 0)), seen_.fov_y = fov;
     }
@@ -1636,5 +1640,5 @@ std::string space_settings_help()
 {
     return "  bot            0 or 1: somebody else flies the player's ship\n  sharpness      0: as many lines are drawn as the card has time for, as in a window (key L); 1 all of the screen, 2 960, 3 720, 4 540\n  fuel           0 to 1: how full his tank is; said later than at the start (fuel=0.3@20)\n  power          1 to 4 press that key: more for the engines, the weapons, the shield, or evenly; 0 lets go\n  point          the weapons point that far to the right, in halves of the picture's height, without turning the ship\n  keys           0 or 1: all keys are listed, as with K\n  burst          1 presses the key for a burst ahead, 2 to the right, 3 to the left; 0 lets go (burst=1@100 burst=0@110)\n  look, look_up  degrees to the left and up that the head is turned\n  hurts          1: parts of his ship and of the target are hurt, to look at\n  close          1 to 4: his ship from close by: the belly, the belly from ahead, an engine from ahead, an engine from behind; 0: not\n  trigger        1: the laser is held, 2: the gun\n  weapons        0 or 1: they are out, or in, as with F\n  seed           which rocks and whose luck\n  first_person   0 or 1: from the nose\n  hud            0 or 1\n  again          1: another round begins, with other rocks\n  reactor, dish  0: that of the raiders' nest bursts, from then on\n  bursts         seconds from one explosion before the ship to the next; 0: none\n"
            "  petrel         1: he begins in a corvette of his own\n"
-           "  night          1 to 10: the first night, from that beat on\n  harrier        1: he owns one, and flies it\n  shrike      1: likewise\n  apart          with visit=4: the three raiders stand so many times farther away\n  ends           all raiders end now: 1 at once, 2 dark and tumbling, 3 in two or three parts\n  credits        so many in his purse at the beginning\n  arena          1: three waves of enemies beside the station; 0: under way in the system\n  begin_at       beside which place of system.txt one begins, 0: the first\n  ambush         0 to 1: on how many trips raiders come; 1: on each, 0: never, and the nest sleeps\n  approach       1: somebody else flies to the next place, with the fast drive; 2: and does nothing when raiders pull at him; 3: to the first signal on the way; 4: through the lanes, round and round; 5, with begin_at=3: through the raiders' caves\n  signs          0: as they come; 1 only wrecks, 2 only calls for help, 3 only traps\n  visit          1 to 4: the arena, but before the bay, at the ring, in the bay, or before three raiders without pilots; 5 to 7: at the mine, before its pit, in it, at its pier; 8 to 11: at the shipyard, before its dock, in the ribs of the cruiser, behind it, over the bow; 12 to 21: at the raiders' nest, before its throat, in it, in the hall, at the shaft, before the back door; 17 at its bar, 18 before the trophies, 19 its reactor, 20 its dish, 21 a turret\n  loud           0 to 1; 0 from the start: no sound at all\n  and all of the scene 'model'\n";
+           "  night          1 to 10: the first night, from that beat on\n  harrier        1: he owns one, and flies it\n  shrike, gyrfalcon  1: likewise\n  apart          with visit=4: the three raiders stand so many times farther away\n  ends           all raiders end now: 1 at once, 2 dark and tumbling, 3 in two or three parts\n  credits        so many in his purse at the beginning\n  arena          1: three waves of enemies beside the station; 0: under way in the system\n  begin_at       beside which place of system.txt one begins, 0: the first\n  ambush         0 to 1: on how many trips raiders come; 1: on each, 0: never, and the nest sleeps\n  approach       1: somebody else flies to the next place, with the fast drive; 2: and does nothing when raiders pull at him; 3: to the first signal on the way; 4: through the lanes, round and round; 5, with begin_at=3: through the raiders' caves\n  signs          0: as they come; 1 only wrecks, 2 only calls for help, 3 only traps\n  visit          1 to 4: the arena, but before the bay, at the ring, in the bay, or before three raiders without pilots; 5 to 7: at the mine, before its pit, in it, at its pier; 8 to 11: at the shipyard, before its dock, in the ribs of the cruiser, behind it, over the bow; 12 to 21: at the raiders' nest, before its throat, in it, in the hall, at the shaft, before the back door; 17 at its bar, 18 before the trophies, 19 its reactor, 20 its dish, 21 a turret\n  loud           0 to 1; 0 from the start: no sound at all\n  and all of the scene 'model'\n";
 }

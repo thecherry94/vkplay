@@ -15,15 +15,28 @@ WorkshopLook workshop_look(int bay, ShipKind kind)
 {
     if (kind == ShipKind::Shrike) {
         switch (static_cast<Bay>(bay)) {
-        case Bay::Laser: return {{-11.0f, 6.9f, -8.5f}, {-4.5f, 3.1f, 0.4f}, 36};
-        case Bay::Gun: return {{-8.0f, 1.9f, -18.6f}, {-0.6f, -0.6f, -10.8f}, 44};
-        case Bay::Missiles: return {{-12.6f, -2.6f, -7.0f}, {-6.6f, -1.8f, 1.0f}, 38};
-        case Bay::Engines: return {{-9.0f, 3.6f, 18.6f}, {-2.8f, 0.3f, 10.6f}, 46};
-        case Bay::Shields: return {{7.0f, 7.6f, 9.0f}, {0, 1.8f, 2.8f}, 42};
-        case Bay::Racks: return {{12.8f, -2.4f, -5.4f}, {6.6f, -1.6f, 2.0f}, 40};
-        case Bay::Tank: return {{7.4f, 6.8f, -7.4f}, {0, 2.0f, -0.6f}, 42};
-        case Bay::Hold: return {{-5.0f, -3.0f, 17.5f}, {0, -1.8f, 3.6f}, 46};
-        default: return {{12.6f, 4.6f, -17.6f}, {0, 0.1f, -1.0f}, 56};
+        case Bay::Laser: return {{-10.8f, 5.6f, -11.0f}, {-4.0f, 1.7f, -4.3f}, 34};
+        case Bay::Gun: return {{-3.4f, 0.9f, -17.2f}, {0.0f, -0.5f, -9.6f}, 40};
+        case Bay::Missiles: return {{-10.4f, -3.5f, -9.6f}, {-4.2f, -1.6f, -4.0f}, 40};
+        case Bay::Engines: return {{-9.6f, 3.4f, 18.4f}, {-2.8f, 0.0f, 10.6f}, 46};
+        case Bay::Shields: return {{6.4f, 6.4f, 9.4f}, {0, 1.2f, 4.0f}, 42};
+        case Bay::Racks: return {{10.6f, -3.4f, -9.8f}, {4.2f, -1.6f, -3.6f}, 42};
+        case Bay::Tank: return {{7.4f, 5.6f, -6.4f}, {0, 1.8f, 0.4f}, 42};
+        case Bay::Hold: return {{-6.0f, -3.4f, 14.5f}, {0, -1.6f, 3.6f}, 46};
+        default: return {{12.6f, 4.6f, -16.6f}, {0, 0.0f, -1.0f}, 56};
+        }
+    }
+    if (kind == ShipKind::Gyrfalcon) {
+        switch (static_cast<Bay>(bay)) {
+        case Bay::Laser: return {{-9.2f, 5.8f, -5.6f}, {-2.8f, 1.8f, 0.5f}, 34};
+        case Bay::Gun: return {{-8.6f, -3.6f, -8.8f}, {-2.6f, -2.0f, -2.2f}, 40};
+        case Bay::Missiles: return {{-6.8f, -3.7f, -5.2f}, {0.0f, -2.0f, 1.8f}, 40};
+        case Bay::Engines: return {{-8.0f, 3.2f, 20.6f}, {-1.6f, 0.2f, 13.6f}, 44};
+        case Bay::Shields: return {{6.0f, 6.0f, 7.6f}, {0, 1.6f, 2.2f}, 42};
+        case Bay::Racks: return {{6.8f, -3.7f, -4.8f}, {0.0f, -2.0f, 2.2f}, 42};
+        case Bay::Tank: return {{6.6f, 5.8f, -9.0f}, {0, 2.0f, -2.6f}, 42};
+        case Bay::Hold: return {{-6.2f, -3.4f, 15.0f}, {0, -1.4f, 6.0f}, 46};
+        default: return {{13.4f, 4.8f, -17.4f}, {0, 0.0f, -0.6f}, 60};
         }
     }
     if (kind == ShipKind::Harrier) {                        // 26 metres long and 23 wide: from farther away, but still between the walls
@@ -60,14 +73,17 @@ const ShopSlot kSlots[kShopSlotsMany] = {{static_cast<int>(Bay::Laser), {{2.3f, 
 const ShopSlot kHarrierSlots[kShopSlotsMany] = {{static_cast<int>(Bay::Laser), {{4.1f, 2.95f, 0.2f}, {-4.1f, 2.95f, 0.2f}}, 2}, {static_cast<int>(Bay::Gun), {{0, -2.85f, -4.5f}, {}}, 1}, {static_cast<int>(Bay::Missiles), {{7.6f, -1.3f, -1.0f}, {-7.6f, -1.3f, -1.0f}}, 2},
     {static_cast<int>(Bay::Engines), {{4.1f, 0.6f, 13.0f}, {-4.1f, 0.6f, 13.0f}}, 2}, {static_cast<int>(Bay::Shields), {{0, 1.9f, 3.4f}, {}}, 1}, {static_cast<int>(Bay::Racks), {{7.6f, -0.9f, 5.0f}, {-7.6f, -0.9f, 5.0f}}, 2},
     {static_cast<int>(Bay::Tank), {{0, 2.6f, -0.6f}, {}}, 1}, {static_cast<int>(Bay::Hold), {{0, -1.95f, 5.0f}, {}}, 1}};
-const ShopSlot kShrikeSlots[kShopSlotsMany] = {{static_cast<int>(Bay::Laser), {{4.6f, 2.95f, 0.2f}, {-4.6f, 2.95f, 0.2f}}, 2}, {static_cast<int>(Bay::Gun), {{0, -0.4f, -11.4f}, {}}, 1}, {static_cast<int>(Bay::Missiles), {{6.6f, -1.9f, -0.8f}, {-6.6f, -1.9f, -0.8f}}, 2},
-    {static_cast<int>(Bay::Engines), {{4.4f, 0.5f, 12.6f}, {-4.4f, 0.5f, 12.6f}}, 2}, {static_cast<int>(Bay::Shields), {{0, 2.4f, 4.0f}, {}}, 1}, {static_cast<int>(Bay::Racks), {{6.6f, -1.5f, 5.0f}, {-6.6f, -1.5f, 5.0f}}, 2},
-    {static_cast<int>(Bay::Tank), {{0, 2.9f, 0.6f}, {}}, 1}, {static_cast<int>(Bay::Hold), {{0, -2.2f, 4.0f}, {}}, 1}};
+const ShopSlot kShrikeSlots[kShopSlotsMany] = {{static_cast<int>(Bay::Laser), {{4.0f, 1.6f, -4.3f}, {-4.0f, 1.6f, -4.3f}}, 2}, {static_cast<int>(Bay::Gun), {{0, -0.6f, -9.4f}, {}}, 1}, {static_cast<int>(Bay::Missiles), {{4.15f, -1.7f, -4.6f}, {-4.15f, -1.7f, -4.6f}}, 2},
+    {static_cast<int>(Bay::Engines), {{4.35f, 0.2f, 12.2f}, {-4.35f, 0.2f, 12.2f}}, 2}, {static_cast<int>(Bay::Shields), {{0, 1.3f, 5.6f}, {}}, 1}, {static_cast<int>(Bay::Racks), {{4.15f, -1.8f, -3.0f}, {-4.15f, -1.8f, -3.0f}}, 2},
+    {static_cast<int>(Bay::Tank), {{0, 2.6f, 0.2f}, {}}, 1}, {static_cast<int>(Bay::Hold), {{0, -2.0f, 3.6f}, {}}, 1}};
+const ShopSlot kGyrfalconSlots[kShopSlotsMany] = {{static_cast<int>(Bay::Laser), {{2.76f, 1.7f, 0.5f}, {-2.76f, 1.7f, 0.5f}}, 2}, {static_cast<int>(Bay::Gun), {{3.05f, -1.9f, -2.0f}, {-3.05f, -1.9f, -2.0f}}, 2}, {static_cast<int>(Bay::Missiles), {{0, -1.9f, 1.6f}, {}}, 1},
+    {static_cast<int>(Bay::Engines), {{2.0f, 0.2f, 15.2f}, {-2.0f, 0.2f, 15.2f}}, 2}, {static_cast<int>(Bay::Shields), {{0, 2.6f, 3.0f}, {}}, 1}, {static_cast<int>(Bay::Racks), {{0, -1.9f, 3.4f}, {}}, 1},
+    {static_cast<int>(Bay::Tank), {{0, 2.7f, -3.0f}, {}}, 1}, {static_cast<int>(Bay::Hold), {{0, -1.6f, 7.0f}, {}}, 1}};
 }
-const ShopSlot* shop_slots(ShipKind kind) { return kind == ShipKind::Harrier ? kHarrierSlots : kind == ShipKind::Shrike ? kShrikeSlots : kSlots; }
+const ShopSlot* shop_slots(ShipKind kind) { return kind == ShipKind::Harrier ? kHarrierSlots : kind == ShipKind::Shrike ? kShrikeSlots : kind == ShipKind::Gyrfalcon ? kGyrfalconSlots : kSlots; }
 WorkshopLook workshop_wants(const Workshop& w)
 {
-    if (room_of(w.bay) == ShopRoom::Fit && !w.inside) return w.ship == ShipKind::Harrier || w.ship == ShipKind::Shrike ? WorkshopLook{{7.8f, 3.0f, -20.0f}, {2.6f, 0.2f, -1.0f}, 64} : WorkshopLook{{8.6f, 1.3f, -16.0f}, {0.6f, -0.1f, -1.0f}, 58};
+    if (room_of(w.bay) == ShopRoom::Fit && !w.inside) return w.ship == ShipKind::Harrier || w.ship == ShipKind::Shrike || w.ship == ShipKind::Gyrfalcon ? WorkshopLook{{7.8f, 3.0f, -20.0f}, {2.6f, 0.2f, -1.0f}, 64} : WorkshopLook{{8.6f, 1.3f, -16.0f}, {0.6f, -0.1f, -1.0f}, 58};
     return workshop_look(w.bay, w.ship);
 }
 constexpr float kAside = 0.17f;      // of the height of the picture
@@ -108,7 +124,7 @@ void FightShown::workshop_shows(Stage& stage, const FightView& v, const glm::mat
     const glm::mat4 hall = glm::translate(ship, vec3(0, -shop_stands(v.workshop->ship) - still, 0));
     if (hall_) stage.move(kWorkshopRun, hall_, hall);
     else hall_ = stage.spawn(kWorkshopRun, stage.mesh("workshop"), hall, true);
-    const bool wide = v.workshop->ship == ShipKind::Harrier || v.workshop->ship == ShipKind::Shrike;
+    const bool wide = v.workshop->ship == ShipKind::Harrier || v.workshop->ship == ShipKind::Shrike || v.workshop->ship == ShipKind::Gyrfalcon;
     if (arms_ && std::exchange(arms_wide_, wide) != wide) stage.remove(kMounts6Run, arms_, true), arms_ = {};
     if (arms_) stage.move(kMounts6Run, arms_, hall);
     else arms_ = stage.spawn(kMounts6Run, stage.mesh(wide ? "workshop_arms_wide" : "workshop_arms"), hall, true), arms_wide_ = wide;
@@ -123,7 +139,7 @@ void FightShown::workshop_shows(Stage& stage, const FightView& v, const glm::mat
     // A work lamp that follows the eye, from over its shoulder: whatever he looks at is lit.
     const vec3 eye = vec3(v.eye - v.origin), looks = vec3(ship * glm::vec4(workshop_wants(*v.workshop).to, 1));
     const vec3 to = looks - eye, side = glm::normalize(glm::cross(to, vec3(ship * glm::vec4(0, 1, 0, 0))));
-    wanted.push_back({.place = eye + 1.9f * side + vec3(ship * glm::vec4(0, 1.3f, 0, 0)), .radius = 0.25f, .light = (workshop_wants(*v.workshop).from.y < 0 ? 16.0f : 46.0f) * white});
+    wanted.push_back({.place = eye + 1.9f * side + vec3(ship * glm::vec4(0, 1.3f, 0, 0)), .radius = 0.25f, .light = (workshop_wants(*v.workshop).from.y < 0 ? 16.0f : v.workshop->ship == ShipKind::Gyrfalcon ? 24.0f : 46.0f) * white});
     if (looks.y < eye.y + 1.2f && workshop_wants(*v.workshop).from.y < 0)            // under the ship it is dark. These stand close to what he looks at: from farther away as much light would make the air grey before it
         wanted.push_back({.place = looks - 0.35f * to - 1.3f * side - vec3(ship * glm::vec4(0, 0.9f, 0, 0)), .radius = 0.12f, .light = 15.0f * white}), wanted.push_back({.place = looks + 0.25f * to + 1.6f * side - vec3(ship * glm::vec4(0, 1.0f, 0, 0)), .radius = 0.12f, .light = 11.0f * cool});
     air_ = true, stage.air(at({0, 6.5f, 0}), 21, vec3(ship * glm::vec4(0, 0, 1, 0)), 22.6f, 0.0022f, 0.4f);

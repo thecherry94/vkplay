@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hull_kit import *
 
 begin()
-WHAT = stuffs((0.60, 0.60, 0.585), (0.070, 0.075, 0.083), (0.62, 0.36, 0.015), **{SEAM: ("seam", (0.21, 0.215, 0.22), 0, 1.0, "lacquer", 5.0, None)})
+WHAT = stuffs((0.50, 0.50, 0.49), (0.070, 0.075, 0.083), (0.62, 0.36, 0.015), **{SEAM: ("seam", (0.21, 0.215, 0.22), 0, 1.0, "lacquer", 5.0, None)})
 things = []
 add = things.extend
 

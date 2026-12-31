@@ -97,11 +97,13 @@ void bought()
 }
 
 // Through every harbour with the broader ship.
-void every_station()
+void every_station(size_t which)
 {
     Visit v;
-    v.j.purse.parked[kHarrier] = {.his = true, .arms = arms_built(ShipKind::Harrier)}, fighter_takes(v.j.purse, kHarrier);
-    fight_boards(v.j.fight, ShipKind::Harrier);
+    const ShipKind kind = kOwn[which].kind;
+    std::printf("%s:\n", kOwn[which].name);
+    v.j.purse.parked[which] = {.his = true, .arms = arms_built(kind)}, fighter_takes(v.j.purse, which);
+    fight_boards(v.j.fight, kind);
     for (uint32_t i = 0; i < v.j.traffic.life->posts.size(); ++i) {
         const Post& p = v.j.traffic.life->posts[i];
         if (p.keeps_away <= 0) continue;
@@ -181,6 +183,6 @@ void tried()
 int main()
 {
     if (const std::string no = tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", g_tuning) + hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", g_tuning.hulls) + system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !no.empty()) return std::printf("%s\n", no.c_str()), 1;
-    bought(), lost(), shrike(), tried(), every_station();
+    bought(), lost(), shrike(), tried(), every_station(kHarrier), every_station(kGyrfalcon), every_station(kShrike);
     return all_checked("the climb");
 }

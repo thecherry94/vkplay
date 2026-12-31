@@ -75,10 +75,11 @@ std::string hulls_load(const std::filesystem::path& folder, Hulls& out)
     return {};
 }
 
-std::string pieces_read(std::string_view text, std::array<std::array<glm::vec3, 8>, 3>& out)
+std::string pieces_read(std::string_view text, std::array<std::array<glm::vec3, 8>, 5>& out)
 {
-    std::array<std::array<glm::vec3, 8>, 3> all = {};
-    std::array<size_t, 3> many = {};
+    constexpr std::array<std::string_view, 5> kNames = {"fighter", "skua", "marabou", "shrike", "gyrfalcon"};       // by wreck_hull
+    std::array<std::array<glm::vec3, 8>, 5> all = {};
+    std::array<size_t, 5> many = {};
     std::istringstream lines{std::string(text)};
     std::string line;
     for (int number = 1; std::getline(lines, line); ++number) {
@@ -87,11 +88,11 @@ std::string pieces_read(std::string_view text, std::array<std::array<glm::vec3, 
         std::string hull, more;
         if (!(words >> hull)) continue;
         glm::vec3 at;
-        const size_t which = hull == "fighter" ? 0 : hull == "skua" ? 1 : hull == "marabou" ? 2 : 3;
-        if (which == 3 || !(words >> at.x >> at.y >> at.z) || words >> more || !(glm::length(at) < 100) || many[which] == 8) return std::format("line {}: a hull and three numbers, eight times for each", number);
+        const auto which = static_cast<size_t>(std::ranges::find(kNames, hull) - kNames.begin());
+        if (which == kNames.size() || !(words >> at.x >> at.y >> at.z) || words >> more || !(glm::length(at) < 100) || many[which] == 8) return std::format("line {}: a hull and three numbers, eight times for each", number);
         all[which][many[which]++] = at;
     }
-    if (many != std::array<size_t, 3>{8, 8, 8}) return "eight pieces of each hull";
+    if (std::ranges::any_of(many, [](size_t n) { return n != 8; })) return "eight pieces of each hull";
     out = all;
     return {};
 }

@@ -29,6 +29,7 @@ struct Engines {
     glm::vec3 at[3];
     int count;
     float wide;
+    float apart = 0;            // not 0: each of them is two, so far to both sides of that place
 };
 Engines engines_of(ShipKind kind);
 struct FightView;
