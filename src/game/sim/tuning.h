@@ -33,7 +33,8 @@ struct ShipNumbers {
     bool operator==(const ShipNumbers&) const = default;
 };
 
-constexpr int kShipKinds = 32;
+constexpr int kShipKinds = static_cast<int>(ShipKind::Shielder) + 1;
+static_assert(kPartShips == static_cast<size_t>(kShipKinds), "tables of shapes and parts have a row for each kind of ship");       // on 2026-12-31 they had two too few, and the night ended in a crash
 
 struct TouchNumbers {
     float safe_speed = 0;        // m/s: a ship that is stopped by less loses nothing

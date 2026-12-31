@@ -119,9 +119,10 @@ for _ in range(3):                          # out of whatever the click has open
     step("Escape")
 step("d", "Return")
 wait("the second card: his ships", "workshop: looks at Your ships")
-key("s"), time.sleep(0.9), key("s"), time.sleep(0.9)
+for _ in range(4):                      # Harrier, Gyrfalcon, Shrike, and the corvette
+    key("s"), time.sleep(0.9)
 key("Return")
-wait("two further, then Enter: the corvette is his", "The Petrel is yours")
+wait("four further, then Enter: the corvette is his", "The Petrel is yours")
 key("Return")
 wait("Enter: he goes aboard", "workshop: left", 1)            # once he went out to practise
 step("5", "Return")

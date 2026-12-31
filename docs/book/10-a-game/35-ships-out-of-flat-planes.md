@@ -54,6 +54,8 @@ How strong they are was measured with a pilot of our own in the training fights 
 
 {{code: src/scenes/space/test_space.cpp#open-holes}}
 
+**Two rows too few.** With two more kinds of ship there were 32, and one table of shapes and parts still had room for 30. The last two kinds are the mouth of the black ship's beam and what feeds its shield, so everything worked until the first night came to its beam, and then the game crashed. All tests of the new ships had passed; the round of all tests before an installation found it. The count follows from the list of kinds now, a table of another size does not compile, and the tests of the rules check each access.
+
 **A slope of a few degrees.** A laser that looks ahead in a hull that rises towards its cockpit stands askew in its hole, and went four centimetres into its door.
 
 ## Further reading
