@@ -69,6 +69,7 @@ void burst_step(Ship& ship, const ShipInput& input, const ShipNumbers& n, const 
 BurstSays burst_asked(const Ship& ship, const ShipNumbers& n, double free, double needs)
 {
     if (!(n.burst > 0)) return BurstSays::NoPower;
+    if (ship.steady > 0) return BurstSays::Steady;
     if (ship.charges < 1) return BurstSays::Empty;
     return free < needs ? BurstSays::Blocked : BurstSays::Goes;
 }

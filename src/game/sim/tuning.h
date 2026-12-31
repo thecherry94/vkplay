@@ -33,7 +33,7 @@ struct ShipNumbers {
     bool operator==(const ShipNumbers&) const = default;
 };
 
-constexpr int kShipKinds = 30;
+constexpr int kShipKinds = 31;
 
 struct TouchNumbers {
     float safe_speed = 0;        // m/s: a ship that is stopped by less loses nothing
@@ -68,6 +68,10 @@ struct GunNumbers {
     float spread = 0;            // and by how many degrees they do so
     float heat = 0;              // of all the heat that a fighter stands, a shot
     float energy = 0;            // a shot
+    float charge = 0;            // seconds between the trigger and the shot: the muzzle glows, and it goes off by itself
+    float steady = 0;            // seconds after a shot without a burst
+    float throws = 0;            // m/s by which a hit throws a ship of mass 1 off its way, and it turns with that
+    float kicks = 0;             // m/s by which a shot pushes a ship of mass 1 back
     bool operator==(const GunNumbers&) const = default;
 };
 struct SizeNumbers {             // what each step from S to M, L and H does to a gun: times
@@ -165,12 +169,13 @@ struct Tuning {
     TouchNumbers touch;
     float shield_after = 0;             // seconds without a hit until a shield comes back
     LaserNumbers laser, pulse, lance;   // the first of each is what everybody has, the others the yard sells (Arms in world.h)
-    GunNumbers gun, scatter, rail;
+    GunNumbers gun, scatter, rail, bow_gun;
     SizeNumbers size;
     FixedNumbers fixed;
     GreatNumbers great;
     DazzleNumbers dazzle;
-    AbilityNumbers dark, snap;
+    AbilityNumbers dark, snap, plates;
+    float plates_take = 1;              // the share of whatever comes from ahead that counts while they are shut
     float snap_turns = 4;               // times faster than otherwise
     BowNumbers bow;
     MountNumbers mount;

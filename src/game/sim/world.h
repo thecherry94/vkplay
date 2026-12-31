@@ -41,13 +41,13 @@ constexpr float kAimCone = 24;          // degrees
 // Light: a little slower than a fighter, and weaker. Most enemies are of this kind.
 // The last three stand where they are: a turret, a reactor and a dish are ships that cannot fly, so that everything that finds, aims at and hits ships does so with them.
 // Behind them come those who only have their own business (life/life.h, in the order of Trade): somebody else says where they are in each step, and they can be hit, touched and lost.
-enum class ShipKind : uint8_t { Fighter, Heavy, Light, Turret, Reactor, Dish, Shuttle, Courier, Hauler, Freighter, Tanker, Digger, Liner, Cutter, Ferry, Yacht, Frigate, Caracara, Mounted, Goshawk, Petrel, Sparrow, Lancer, Gnat, Bulwark, Harrier, Meridian, Stranger, GreatMouth, Shielder };
+enum class ShipKind : uint8_t { Fighter, Heavy, Light, Turret, Reactor, Dish, Shuttle, Courier, Hauler, Freighter, Tanker, Digger, Liner, Cutter, Ferry, Yacht, Frigate, Caracara, Mounted, Goshawk, Petrel, Sparrow, Lancer, Gnat, Bulwark, Harrier, Gyrfalcon, Meridian, Stranger, GreatMouth, Shielder };
 // Sparrow: the ship that everybody begins with, a worn fighter with poorer guns. The last three are raiders: one flies straight through, one is tiny and comes with others, one has a thick bow (pilots/pilot.h).
 // Large ships that fight: corvettes, one day more. What shoots on them are turrets, ships of their own that ride on them (Ship::rides): each aims for itself, can be chosen, hit and lost.
 // Giants, 700 metres: nobody steers them, a story does (story/night.h). GreatMouth and Shielder ride on the black one: what its great beam comes from, and what guards it.
 constexpr bool giant(ShipKind kind) { return kind == ShipKind::Meridian || kind == ShipKind::Stranger; }
 constexpr bool capital(ShipKind kind) { return kind == ShipKind::Caracara || kind == ShipKind::Goshawk || kind == ShipKind::Petrel || giant(kind); }
-constexpr bool flies(ShipKind kind) { return kind < ShipKind::Turret || capital(kind) || (kind >= ShipKind::Sparrow && kind <= ShipKind::Harrier); }
+constexpr bool flies(ShipKind kind) { return kind < ShipKind::Turret || capital(kind) || (kind >= ShipKind::Sparrow && kind <= ShipKind::Gyrfalcon); }
 constexpr bool is_heavy(ShipKind kind) { return kind == ShipKind::Heavy || kind == ShipKind::Bulwark; }       // too wide for caves
 constexpr bool is_fighter(ShipKind kind) { return kind == ShipKind::Fighter || kind == ShipKind::Sparrow; }      // the same hull, hatches and seat
 // Whose weapons lie in the hull until somebody wants them (Ship::armed). A captain has his out always; the player's own corvette, the Petrel, is like a fighter in that.
@@ -71,7 +71,8 @@ constexpr std::array<float, kMostShipParts> whole_parts()
 
 // ---- Guns ----
 // What a gun is, whoever carries it: the first three shine, the others throw something. What they do stands in tuning.txt (gun_numbers in weapons.h).
-enum class Gun : uint8_t { Beam, Pulse, Lance, Autocannon, Scatter, Rail, None };
+// The bow gun is no choice: a Gyrfalcon is built around it, and nothing else fits there.
+enum class Gun : uint8_t { Beam, Pulse, Lance, Autocannon, Scatter, Rail, Bow, None };
 constexpr bool shines(Gun gun) { return gun <= Gun::Lance; }
 constexpr size_t kMostGuns = 6;
 constexpr int kGunSets = 3;
@@ -102,18 +103,22 @@ constexpr Arms arms_with(Gun gun, Arms arms = {})
 constexpr Arms arms_built(ShipKind kind)
 {
     Arms arms;
-    if (kind != ShipKind::Harrier) return arms;
+    if (kind != ShipKind::Harrier && kind != ShipKind::Gyrfalcon) return arms;
     arms.guns[0] = arms.guns[2] = {Gun::Beam, 1, false, kOnFirst};
-    arms.guns[1] = {Gun::Autocannon, 2, true, kOnSecond};
+    arms.guns[1] = kind == ShipKind::Harrier ? GunFit{Gun::Autocannon, 2, true, kOnSecond} : GunFit{Gun::Bow, 3, true, kOnSecond};
     return arms;
 }
+constexpr bool built_in(const Arms& arms, size_t slot) { return slot == 1 && arms.guns[1].gun == Gun::Bow; }       // nobody can take that one out
 constexpr bool paired(const Arms& arms) { return arms.guns[2].gun != Gun::None; }
 constexpr void arms_pair(Arms& arms) { if (paired(arms)) arms.guns[2] = arms.guns[0]; }        // after any change to the first
 // The same choices in another ship: its own sizes, with these guns, mounts and buttons.
 constexpr Arms arms_like(ShipKind kind, const Arms& choices)
 {
     Arms arms = arms_built(kind);
-    for (size_t i = 0; i < 2; ++i) arms.guns[i].gun = choices.guns[i].gun, arms.guns[i].fixed = choices.guns[i].fixed, arms.guns[i].groups = choices.guns[i].groups;
+    for (size_t i = 0; i < 2; ++i) {
+        arms.guns[i].groups = choices.guns[i].groups;
+        if (!built_in(arms, i)) arms.guns[i].gun = choices.guns[i].gun, arms.guns[i].fixed = choices.guns[i].fixed;
+    }
     arms.missile = choices.missile;
     arms_pair(arms);
     return arms;
@@ -173,6 +178,8 @@ struct Ship {
     bool led = false;                   // a station flies it: whoever else is under way there gives way to it
     float ability = 0, ability_wait = 0, open = 0;      // seconds (ability.h): for which it still does what only its kind can, until it can do so again, and for which its shield stops nothing
     bool ability_held = false;          // the key is still down
+    float reels = 0;                    // seconds in which its nose follows the hand badly: a heavy shell has hit it
+    float steady = 0;                   // seconds for which it has to fly quietly, without a burst: a large gun loads or has just fired, or its bow is shut
     float comes = 0;                    // seconds that it still needs to fall out of fast flight (scenes/space/arrivals.h): it is there, but nobody can see or choose it yet
     bool spared = false;                // a story still needs it: hurt, but never lost
     bool cut = false;                   // a great beam has killed it, there:

@@ -92,3 +92,12 @@ harrier generator 0.00 0.00 6.00  1.20 32
 harrier shields   0.00 0.40 1.00  0.90 24
 harrier air       0.00 0.60 -3.00  0.70 22
 harrier sensors   0.00 -0.30 -11.00  0.80 18
+gyrfalcon engine    -4.40 0.40 8.60  1.60 40
+gyrfalcon engine    4.40 0.40 8.60  1.60 40
+gyrfalcon gun       0.00 -0.60 -5.00  1.10 44
+gyrfalcon laser     -4.60 2.35 0.20  0.80 22
+gyrfalcon laser     4.60 2.35 0.20  0.80 22
+gyrfalcon generator 0.00 0.10 6.40  1.30 38
+gyrfalcon shields   0.00 0.50 1.60  1.00 28
+gyrfalcon air       0.00 0.90 -2.60  0.70 24
+gyrfalcon sensors   0.00 -1.10 -6.40  0.80 20

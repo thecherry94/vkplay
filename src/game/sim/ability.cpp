@@ -7,13 +7,20 @@
 const AbilityNumbers& ability_numbers(const Tuning& tuning, Ability ability)
 {
     static const AbilityNumbers none;
-    return ability == Ability::Dark ? tuning.dark : ability == Ability::SnapTurn ? tuning.snap : none;
+    return ability == Ability::Dark ? tuning.dark : ability == Ability::SnapTurn ? tuning.snap : ability == Ability::ThickBow ? tuning.plates : none;
 }
 
 float ability_ready(const Ship& ship, const Tuning& tuning)
 {
     const AbilityNumbers& n = ability_numbers(tuning, ability_of(ship.kind));
     return n.again > 0 ? 1 - std::clamp(ship.ability_wait / n.again, 0.0f, 1.0f) : 0;
+}
+
+float bow_shut(const Ship& ship, const Tuning& tuning)
+{
+    if (!uses(ship, Ability::ThickBow)) return 0;
+    constexpr float kMoves = 0.35f;                         // seconds
+    return glm::smoothstep(0.0f, 1.0f, std::min(tuning.plates.lasts - ship.ability, ship.ability) / kMoves);
 }
 
 // book-begin: ability
@@ -40,6 +47,9 @@ void ability_step(World& world, Ship& ship, ShipInput& input, ShipNumbers& numbe
     case Ability::SnapTurn:
         input.assist_off = true, input.boost = false, input.thrust = {};
         numbers.turning *= tuning.snap_turns;
+        break;
+    case Ability::ThickBow:
+        input.boost = false, ship.steady = std::max(ship.steady, 2 * kDt);
         break;
     case Ability::None: break;
     }

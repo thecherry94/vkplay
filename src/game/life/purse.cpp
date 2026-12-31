@@ -26,8 +26,10 @@ bool stands_still(const Post& p) { return p.keeps_away > 0; }
 const OwnShip kOwn[kOwnShips] = {
     {ShipKind::Sparrow, "Sparrow", "LIGHT FIGHTER", "Quick and small. Do not stay in front of anybody.", "Your first ship. It turns faster than anything else you can buy, and it fits into every cave.",
      "Go dark", "For 4 seconds missiles and raiders lose you. Engines and shield are off meanwhile.", 6000, 12, 8, 4},
-    {ShipKind::Harrier, "Harrier", "HEAVY FIGHTER", "Point the nose first, then shoot everything at once.", "What the Watch flies. Two larger lasers on the engines, a heavy gun below the nose, and twice the shield and hull of a Sparrow. It turns slower.",
+    {ShipKind::Harrier, "Harrier", "MEDIUM FIGHTER", "Point the nose first, then shoot everything at once.", "What the Watch flies. Two larger lasers on the engines, a heavy gun below the nose, and twice the shield and hull of a Sparrow. It turns slower.",
      "Snap turn", "The nose comes round at once while you drift on. Your shield is off for 2 seconds.", 22000, 16, 8, 5},
+    {ShipKind::Gyrfalcon, "Gyrfalcon", "HEAVY FIGHTER", "Line up, press once, and hold the nose still.", "Built around one huge gun. A hit throws a fighter off its course, and a second one often ends it. It is slow and turns half as fast as a Sparrow, so let them come to you.",
+     "Armoured bow", "For 4 seconds plates close before the bow. Hits from ahead do a third. No burst and no boost meanwhile.", 36000, 20, 10, 6},
 };
 ShipKind flown_kind(const Purse& p) { return p.flies ? ShipKind::Petrel : kOwn[p.fighter].kind; }
 double hold_of(const Purse& p, size_t which) { return kOwn[which].hold + kOwn[which].hold_more * (which == p.fighter ? p.holds : p.parked[which].holds); }
@@ -77,6 +79,8 @@ const ArmForSale kArmsForSale[3][kArmsOfEach] = {
      {"Swarm", "One lock, four small ones that come from four sides. Hard to outturn, and few of them fall for a flare. Four salvos on board.", "Against the quick ones.", 4200},
      {"Torpedoes", "Two of them, slow and heavy. Any fighter outruns one. A corvette cannot, and one hit takes a quarter of its hull.", "Bring it close to something large.", 9200}},
 };
+static const ArmForSale kBowGun = {"Bow gun", "This ship is built around it, so it cannot be swapped. One shell every three seconds. It glows for a moment, goes off by itself, and throws whoever it hits off his course.", "Press once, and hold the nose still while it glows.", 0};
+const ArmForSale& arm_sold(const Arms& a, size_t slot, uint8_t which) { return built_in(a, slot) ? kBowGun : kArmsForSale[slot][which]; }
 uint8_t arm_in(const Arms& a, size_t slot)
 {
     if (slot > 1) return a.missile;
@@ -85,12 +89,13 @@ uint8_t arm_in(const Arms& a, size_t slot)
 }
 void arm_put(Arms& a, size_t slot, uint8_t which)
 {
+    if (built_in(a, slot)) return;
     if (slot > 1) a.missile = which;
     else a.guns[slot].gun = static_cast<Gun>(which + (slot == 0 ? 0 : 3)), arms_pair(a);
 }
 static double mount_costs(const Arms& a, size_t slot, bool fixed) { return slot < 2 ? kSizeCosts[a.guns[slot].size] * (fixed ? kFixedCosts : 1) : 1; }
-double arm_price(const Arms& a, size_t slot) { return kArmsForSale[slot][arm_in(a, slot)].price * mount_costs(a, slot, slot < 2 && a.guns[slot].fixed); }
-double arm_costs(const Purse& p, size_t slot, uint8_t which, bool fixed) { return kArmsForSale[slot][which].price * mount_costs(p.arms, slot, fixed) - kTakenBack * arm_price(p.arms, slot); }
+double arm_price(const Arms& a, size_t slot) { return built_in(a, slot) ? 0 : kArmsForSale[slot][arm_in(a, slot)].price * mount_costs(a, slot, slot < 2 && a.guns[slot].fixed); }
+double arm_costs(const Purse& p, size_t slot, uint8_t which, bool fixed) { return built_in(p.arms, slot) ? 0 : kArmsForSale[slot][which].price * mount_costs(p.arms, slot, fixed) - kTakenBack * arm_price(p.arms, slot); }
 
 double hold_room(const Purse& p) { return p.flies ? kCorvetteHold : hold_of(p, p.fighter); }
 double hold_used(const Purse& p)

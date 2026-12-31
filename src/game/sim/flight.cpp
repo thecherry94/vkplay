@@ -63,7 +63,8 @@ void go_on(glm::dvec3& place, glm::dvec3& rest, const glm::dvec3& way)
 void nose_step(Ship& ship, const ShipInput& input, const ShipNumbers& n)
 {
     const glm::vec3 wanted_spin = {input.turn.x * glm::radians(n.turning), input.turn.y * glm::radians(n.turning), input.turn.z * glm::radians(n.rolling)};
-    ship.spin += (wanted_spin - ship.spin) * static_cast<float>(1 - std::exp(-kStep / kSpinLag));
+    ship.reels = std::max(0.0f, ship.reels - static_cast<float>(kStep));
+    ship.spin += (wanted_spin - ship.spin) * static_cast<float>(1 - std::exp(-kStep / (ship.reels > 0 ? 0.6 : kSpinLag)));
     if (glm::length(ship.spin) < 1e-6f) ship.spin = {};
     const glm::dvec3 turned = glm::dvec3(ship.spin) * kStep;
     if (const double angle = glm::length(turned); angle > 0) ship.facing = glm::normalize(ship.facing * glm::angleAxis(angle, turned / angle));

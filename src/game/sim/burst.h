@@ -13,7 +13,7 @@ constexpr double kBurstWay = kBurstRises / 2 + kBurstHolds + kBurstFalls / 2;
 // Before something solid it brakes: from so many metres on no burst is left, and before that it is so many times slower a second.
 constexpr double kBurstStops = 260, kBurstBrakes = 3.4, kBurstNeeds = 700;
 
-enum class BurstSays : uint8_t { Goes, Empty, Blocked, NoPower };
+enum class BurstSays : uint8_t { Goes, Empty, Blocked, NoPower, Steady };
 // A kick aside gets as fast as this at most, whatever the nozzles are, and brakes later: with 700 metres it is out of a line of fire, and still in the fight.
 constexpr double kKickMost = 900, kKickQuicker = 1.4, kKickStops = 70, kKickNeeds = 200;
 

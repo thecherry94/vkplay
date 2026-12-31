@@ -27,7 +27,7 @@ struct OwnShip {
     const char *does, *ability;                     // what the key B does: its name, and in words
     double price, hold, hold_more, tank;            // credits; tonnes, and more with each larger hold
 };
-constexpr size_t kOwnShips = 2;
+constexpr size_t kOwnShips = 3;
 extern const OwnShip kOwn[kOwnShips];
 struct Parked {
     bool his = false;
@@ -122,6 +122,7 @@ struct ArmForSale {
 };
 constexpr double kSizeCosts[4] = {1, 1.6, 2.4, 3.4};          // times, by the size of the mount; a pair is one price
 extern const ArmForSale kArmsForSale[3][kArmsOfEach];
+const ArmForSale& arm_sold(const Arms& arms, size_t slot, uint8_t which);     // the same, or what is built into this ship and cannot be exchanged
 extern const char* const kArmSlots[3];
 // Slots of a fighter: what shines (its first mount), what throws something (its second), and missiles. Which of kArmsForSale is in it, and putting another one in; its size, mount and groups stay.
 uint8_t arm_in(const Arms& arms, size_t slot);

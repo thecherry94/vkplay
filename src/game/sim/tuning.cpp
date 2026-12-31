@@ -102,6 +102,11 @@ constexpr Other kOthers[] = {
     GUN("gun", gun),
     GUN("scatter", scatter),
     GUN("rail", rail),
+    GUN("bow_gun", bow_gun),
+    {"bow_gun.charge", [](Tuning& t) -> float& { return t.bow_gun.charge; }, 0, 10},
+    {"bow_gun.steady", [](Tuning& t) -> float& { return t.bow_gun.steady; }, 0, 10},
+    {"bow_gun.throws", [](Tuning& t) -> float& { return t.bow_gun.throws; }, 0, 1000},
+    {"bow_gun.kicks", [](Tuning& t) -> float& { return t.bow_gun.kicks; }, 0, 1000},
     {"burst.charges", [](Tuning& t) -> float& { return t.burst.charges; }, 0, 20},
     {"burst.every", [](Tuning& t) -> float& { return t.burst.every; }, 0.5f, 1000},
     {"size.points", [](Tuning& t) -> float& { return t.size.points; }, 1, 5},
@@ -116,7 +121,7 @@ constexpr Other kOthers[] = {
     {"fixed.helps", [](Tuning& t) -> float& { return t.fixed.helps; }, 0, 24},
     {"great.warns", [](Tuning& t) -> float& { return t.great.warns; }, 0, 60},
     {"great.glows", [](Tuning& t) -> float& { return t.great.glows; }, 0, 60},
-    {"great.burns", [](Tuning& t) -> float& { return t.great.burns; }, 0.1, 60},
+    {"great.burns", [](Tuning& t) -> float& { return t.great.burns; }, 0.1f, 60},
     {"great.rests", [](Tuning& t) -> float& { return t.great.rests; }, 0, 600},
     {"great.points", [](Tuning& t) -> float& { return t.great.points; }, 0, 100000},
     {"great.large", [](Tuning& t) -> float& { return t.great.large; }, 0, 1000000},
@@ -130,6 +135,10 @@ constexpr Other kOthers[] = {
     {"snap.open", [](Tuning& t) -> float& { return t.snap.open; }, 0, 60},
     {"snap.again", [](Tuning& t) -> float& { return t.snap.again; }, 0, 600},
     {"snap.turns", [](Tuning& t) -> float& { return t.snap_turns; }, 1, 20},
+    {"plates.lasts", [](Tuning& t) -> float& { return t.plates.lasts; }, 0, 60},
+    {"plates.open", [](Tuning& t) -> float& { return t.plates.open; }, 0, 60},
+    {"plates.again", [](Tuning& t) -> float& { return t.plates.again; }, 0, 600},
+    {"plates.take", [](Tuning& t) -> float& { return t.plates_take; }, 0, 1},
     {"dazzle.reach", [](Tuning& t) -> float& { return t.dazzle.reach; }, 0, 20000},
     {"dazzle.lasts", [](Tuning& t) -> float& { return t.dazzle.lasts; }, 0, 60},
     {"dazzle.wide", [](Tuning& t) -> float& { return t.dazzle.wide; }, 0, 24},
@@ -167,7 +176,7 @@ constexpr Other kOthers[] = {
     {"hand.helps_all", [](Tuning& t) -> float& { return t.hand.helps_all; }, 0, 30},
     {"hand.helps_none", [](Tuning& t) -> float& { return t.hand.helps_none; }, 0, 30},
 };
-constexpr const char* kKinds[kShipKinds] = {"fighter", "heavy", "light", "turret", "reactor", "dish", "shuttle", "courier", "hauler", "freighter", "tanker", "digger", "liner", "cutter", "ferry", "yacht", "frigate", "caracara", "mounted", "goshawk", "petrel", "sparrow", "lancer", "gnat", "bulwark", "harrier", "meridian", "stranger", "great_mouth", "shielder"};      // by ShipKind
+constexpr const char* kKinds[kShipKinds] = {"fighter", "heavy", "light", "turret", "reactor", "dish", "shuttle", "courier", "hauler", "freighter", "tanker", "digger", "liner", "cutter", "ferry", "yacht", "frigate", "caracara", "mounted", "goshawk", "petrel", "sparrow", "lancer", "gnat", "bulwark", "harrier", "gyrfalcon", "meridian", "stranger", "great_mouth", "shielder"};      // by ShipKind
 
 // All names with the place where their number belongs.
 struct Entry {

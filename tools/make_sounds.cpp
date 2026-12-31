@@ -207,6 +207,39 @@ int main(int argc, char** argv)
             return soft((0.22 * std::sin(2 * kPi * floor) + 2.6 * wind.step(v, 230, 0.8, true) * surges) * swells + 3.6 * deep.step(w, 240, 0.7, true) * thunder + 0.5 * air.step(w, 850, 0.7, false) * thunder * thunder + breaks) * std::min(1.0, t * 3) * std::min(1.0, (12.0 - t) * 0.6);
         }), 0.95);
     }
+    {   // The gun around which a Gyrfalcon is built: coils that fill in six tenths of a second, a blow that one feels in the seat, with a barrel that rings and comes back; and plates that shut before a bow.
+        Noise n{371};
+        Filter f, g;
+        double low = 0, high = 0;
+        ok &= write(to, "bow_loads", made(0.66, [&](double t) {
+            const double x = t / 0.66, v = n();
+            low += glide(70, 190, x) / kRate, high += glide(420, 1900, x * x) / kRate;
+            return soft((1.6 * std::sin(2 * kPi * low) + 0.55 * x * std::sin(2 * kPi * high + 1.4 * std::sin(2 * kPi * 2 * low)) + 1.3 * x * f.step(v, 700 + 2600 * x, 1.8, false) + 0.8 * g.step(v, 150, 1.0, true)) * (0.12 + 0.88 * x * x)) * std::min(1.0, t * 40) * std::min(1.0, (0.66 - t) * 60);
+        }), 0.7);
+        Noise m{372};
+        Filter crack, body, tail, slide;
+        double deep = 0;
+        ok &= write(to, "bow", made(2.4, [&](double t) {
+            const double v = m(), back = t - 0.34;
+            deep += glide(130, 34, t / 0.22) / kRate;
+            const double blow = 3.0 * std::sin(2 * kPi * deep) * std::exp(-t * 5.5) + 3.4 * crack.step(v, 2100, 0.6, false) * std::exp(-t * 34) + 3.0 * body.step(v, 420, 0.8, true) * std::exp(-t * 8);
+            const double rings = 0.30 * (std::sin(2 * kPi * 311 * t) + 0.6 * std::sin(2 * kPi * 748 * t)) * std::exp(-t * 7);
+            const double rolls = 2.0 * tail.step(v, 190, 0.7, true) * std::exp(-t * 2.0);
+            const double runs = back > 0 && back < 0.30 ? 0.5 * slide.step(v, 900 + 900 * back, 2.2, false) * std::sin(kPi * back / 0.30) : 0;       // the barrel comes out again, and locks
+            const double locks = t > 0.66 ? 0.8 * std::sin(2 * kPi * 170 * t) * std::exp(-(t - 0.66) * 55) : 0;
+            return soft(0.62 * blow + rings + rolls + runs + locks) * std::min(1.0, t * 2500) * std::min(1.0, (2.4 - t) * 3);
+        }), 0.97);
+        Noise p{373};
+        Filter hum, clang;
+        double turns = 0;
+        ok &= write(to, "plates", made(0.9, [&](double t) {
+            const double v = p(), shut = t - 0.28;
+            turns += glide(120, 210, t / 0.28) / kRate;
+            const double moves = t < 0.28 ? (0.8 * std::sin(2 * kPi * turns) + 1.1 * hum.step(v, 750, 1.6, false)) * std::sin(kPi * t / 0.28) : 0;
+            const double hits = shut > 0 ? (2.2 * std::sin(2 * kPi * 68 * shut) + 0.8 * std::sin(2 * kPi * 233 * shut) + 0.45 * std::sin(2 * kPi * 587 * shut)) * std::exp(-shut * 13) + 2.4 * clang.step(v, 1500, 0.7, false) * std::exp(-shut * 48) : 0;
+            return soft(moves + hits) * std::min(1.0, (0.9 - t) * 8);
+        }), 0.85);
+    }
     {   // Fourteen pieces from one barrel: a door that is slammed, and what falls after it.
         Noise n{321};
         Filter a, b, c;

@@ -10,3 +10,6 @@ petrel   0 0 0  S shells
 harrier  4.1  3.69 0.0  M any
 harrier  0 -3.45 -9.9   L any
 harrier -4.1  3.69 0.0  M any
+gyrfalcon  4.6  3.69 0.0   M any
+gyrfalcon  0 -0.60 -14.4 H shells
+gyrfalcon -4.6  3.69 0.0   M any

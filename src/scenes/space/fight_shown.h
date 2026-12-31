@@ -19,7 +19,7 @@
 #include <vector>
 
 // Rows of StageWish::runs, in this order.
-enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kPlacesRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun, kTugsRun, kPanelsRun, kParkedRun, kSpacersRun, kNestBoatsRun, kRemainsRun, kTurretsRun, kReactorsRun, kDishesRun, kPostsRun, kHighwayRun, kWatchRun, kTrafficRun, kMountsRun = kTrafficRun + 11, kMounts2Run, kMounts6Run, kCockpitRun, kCockpitPartsRun, kCapitalsRun, kMountedRun, kBigPiecesRun, kWorkshopRun, kHarrierRun, kMouthRun, kShielderRun };      // from kTrafficRun on one for each kind of craft; the last: parts of weapons with one material, with two and with six; the cockpit, and with four materials what moves in it and the hull around it
+enum FightRun : uint32_t { kRocksRun, kStationRun, kShipsRun, kPiecesRun, kMissilesRun, kBoatsRun, kPlacesRun, kHaulersRun, kMinersRun, kCatchersRun, kChunksRun, kRingsRun, kLaneBoatsRun, kLaneHaulersRun, kTugsRun, kPanelsRun, kParkedRun, kSpacersRun, kNestBoatsRun, kRemainsRun, kTurretsRun, kReactorsRun, kDishesRun, kPostsRun, kHighwayRun, kWatchRun, kTrafficRun, kMountsRun = kTrafficRun + 11, kMounts2Run, kMounts6Run, kCockpitRun, kCockpitPartsRun, kCapitalsRun, kMountedRun, kBigPiecesRun, kWorkshopRun, kHarrierRun, kGyrfalconRun, kMouthRun, kShielderRun };      // from kTrafficRun on one for each kind of craft; the last: parts of weapons with one material, with two and with six; the cockpit, and with four materials what moves in it and the hull around it
 // An engine that burns: at its nozzle a few points, so hot that they are white, around them a haze, a flame behind it, and the streak that a lens draws through strong lamps. `at`: the middle of the
 // nozzle; back: which way it blows; wide: its radius; work: 0 idle, 1 all it has, more in a burst; points: not where the model has a grille of its own.
 const char* ship_mesh(ShipKind kind, uint8_t side);
@@ -57,7 +57,7 @@ struct FightView {
     bool first_person;              // then it is not seen
     float dt;                       // seconds since the last picture
     float shot_lasts;               // GunNumbers::left
-    float scatter_lasts = 1, rail_lasts = 1, lance_charge = 1;     // the same of the guns that the yard sells; LaserNumbers::charge
+    float scatter_lasts = 1, rail_lasts = 1, bow_lasts = 1, bow_charge = 1, lance_charge = 1;     // the same of the guns that the yard sells; LaserNumbers::charge
     glm::dvec3 eye;
     glm::vec3 right = {1, 0, 0};    // of the picture: along it runs the streak that a lens makes of a strong lamp
     const Hulls& hulls;             // the shapes of ships: a shield lies on them
@@ -168,7 +168,11 @@ private:
     float great_runs_ = 0;                      // 0 to 1, round and round: how far its power has come
     GreatBeam::State great_was_ = GreatBeam::State::Rests;
     void night_show(Stage& stage, Sounds& sounds, const FightView& v, std::vector<FreeLamp>& wanted);        // night_shown.cpp
-    std::map<uint32_t, Handle> harriers_, dead_harriers_;
+    std::map<uint32_t, Handle> large_ones_[2][2];           // Harriers and Gyrfalcons, and those whose engines have both gone out
+    void bow_shows(Stage& stage, Sounds& sounds, const FightView& v, uint32_t id, const glm::mat4& at, const glm::vec3& mouth, std::vector<FreeLamp>& wanted);
+    void bow_shell_shows(Stage& stage, const FightView& v, const Shot& s, const glm::vec3& at, float age, std::vector<FreeLamp>& wanted);
+    std::map<uint32_t, float> bow_loads_;                   // by ship: how far its gun had loaded in the last picture
+    float bow_smoke_ = 0;
     std::map<uint32_t, Handle> watch_;          // ships of the Watch that hunt the player
     std::map<uint32_t, Handle> ships_, turrets_, reactors_, dishes_, pieces_, missiles_, capitals_, on_capitals_, big_pieces_;
     struct Mounted {                // the weapons of a ship that is close enough
@@ -176,10 +180,11 @@ private:
         std::vector<const char*> meshes;        // what each of them is: another weapon has others
         glm::vec3 aim = {0, 0, -1}; // where its lasers look: they need a moment
         float kick = 0, flash = 0;  // of its guns
+        float shut = 0;             // the plates before the bow of a Gyrfalcon
         int barrel = 0;             // which of them has just fired
     };
     std::map<uint32_t, Mounted> mounted_;
-    void mounts_show(Stage& stage, const FightView& v, uint32_t ship, const glm::mat4& at, std::vector<FreeLamp>& wanted);
+    void mounts_show(Stage& stage, Sounds& sounds, const FightView& v, uint32_t ship, const glm::mat4& at, std::vector<FreeLamp>& wanted);
     void mounts_go(Stage& stage, uint32_t ship);
     Handle hall_, arms_;                // of the workshop, and the robots around the ship
     bool arms_wide_ = false;
