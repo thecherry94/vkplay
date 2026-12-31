@@ -68,7 +68,7 @@ def plates(b, stuff, gap=0.022, high=0.030, rim="dark", raised=None):
             f.material_index = NUMBER[what]
         got = bmesh.ops.inset_individual(b, faces=faces, thickness=gap, depth=up, use_even_offset=True)
         for f in got["faces"]:
-            f.material_index = NUMBER[rim]
+            f.material_index = NUMBER["dark" if what == "metal" else rim]        # seams are darker than their plate, on the dark side too
     return b
 
 
