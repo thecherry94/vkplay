@@ -280,13 +280,13 @@ void words()
     for (const ShipKind kind : {ShipKind::Fighter, ShipKind::Sparrow}) CHECK(g_tuning.hulls.guns[static_cast<size_t>(kind)].size() == 2, "each has two mounts");
 }
 
-// The gun of a Gyrfalcon: it glows first, goes off whatever the finger does meanwhile, throws whoever it hits off his way, and nobody bursts with it.
+// The gun of a Shrike: it glows first, goes off whatever the finger does meanwhile, throws whoever it hits off his way, and nobody bursts with it.
 void bow_gun()
 {
-    const Arms arms = arms_built(ShipKind::Gyrfalcon);
+    const Arms arms = arms_built(ShipKind::Shrike);
     const GunNumbers& n = g_tuning.bow_gun;
-    CHECK(built_in(arms, 1) && paired(arms) && arms.guns[1].size == 3, "built around it");
-    Range r(arms, 500, ShipKind::Light, ShipKind::Gyrfalcon);
+    CHECK(built_in(arms, 1) && paired(arms) && arms.guns[1].size == 2, "it is a part of the ship");
+    Range r(arms, 500, ShipKind::Light, ShipKind::Shrike);
     r.input.second = true, r.run(2 * kStep), r.input.second = false;
     CHECK(r.ship(r.me).guns[1].charge > 0 && r.count(Event::What::GunShot) == 0 && r.ship(r.me).store < 1, "it glows");
     r.run(static_cast<double>(n.charge) - 4 * kStep);
@@ -304,16 +304,16 @@ void bow_gun()
     r.input.second = false, r.run(0.1), r.input.burst = true, r.input.thrust = {1, 0, 0}, r.run(0.1);        // aside: somebody is ahead
     CHECK(r.ship(r.me).steady == 0 && r.ship(r.me).burst > 0, "and later it bursts again");
     // Held, it goes on by itself; what is large does not care.
-    Range large(arms, 500, kLarge, ShipKind::Gyrfalcon);
+    Range large(arms, 500, kLarge, ShipKind::Shrike);
     large.input.second = true, large.run(10);
     const int shots = large.count(Event::What::GunShot);
     CHECK(shots >= 3 && shots <= 4 && glm::length(large.ship(large.foe).speed) < 1, "%d shots in ten seconds", shots);
     // Put away, it does not go off.
-    Range in(arms, 500, ShipKind::Light, ShipKind::Gyrfalcon);
+    Range in(arms, 500, ShipKind::Light, ShipKind::Shrike);
     in.input.second = true, in.run(0.2), in.input.armed = false, in.run(2);
     CHECK(in.count(Event::What::GunShot) == 0 && in.ship(in.me).guns[1].charge == 0, "not in the hull");
     // Whatever somebody chooses for it, the gun stays.
-    CHECK(arms_like(ShipKind::Gyrfalcon, arms_with(Gun::Rail)).guns[1].gun == Gun::Bow && !built_in(arms_like(ShipKind::Harrier, arms_with(Gun::Rail)), 1), "it cannot be exchanged");
+    CHECK(arms_like(ShipKind::Shrike, arms_with(Gun::Rail)).guns[1].gun == Gun::Bow && !built_in(arms_like(ShipKind::Harrier, arms_with(Gun::Rail)), 1), "it cannot be exchanged");
 }
 
 }   // namespace

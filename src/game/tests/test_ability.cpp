@@ -94,7 +94,7 @@ void nobody_else()
 {
     for (int k = 0; k < static_cast<int>(kShipKinds); ++k) {
         const auto kind = static_cast<ShipKind>(k);
-        if (!flies(kind) || kind == ShipKind::Sparrow || kind == ShipKind::Harrier || kind == ShipKind::Gyrfalcon || giant(kind)) continue;
+        if (!flies(kind) || kind == ShipKind::Sparrow || kind == ShipKind::Harrier || kind == ShipKind::Shrike || kind == ShipKind::Gyrfalcon || giant(kind)) continue;
         Alone a(kind);
         a.run(0.2, kPressed);
         CHECK(a.us().ability == 0 && a.us().open == 0 && a.count(Event::What::AbilityUsed, 1) == 0, "kind %d", k);
@@ -112,11 +112,11 @@ void on_the_way()
     CHECK(std::ranges::any_of(a.events, [](const Event& e) { return e.ship == 1 && e.what == Event::What::Laser; }) && aimed_at(a.world, a.them()) == 1, "now he does");
 }
 
-// A Gyrfalcon shuts its bow: the same fire from ahead does a third, from behind all of it, and meanwhile it neither boosts nor bursts.
+// A Shrike shuts its bow: the same fire from ahead does a third, from behind all of it, and meanwhile it neither boosts nor bursts.
 void thick_bow()
 {
     const auto lost = [](bool shut, bool behind) {
-        Alone a(ShipKind::Gyrfalcon);
+        Alone a(ShipKind::Shrike);
         if (behind) a.us().facing = glm::angleAxis(3.14159265358979, glm::dvec3(0, 1, 0));
         a.run(kStep, {.ability = shut});
         a.run(1.5, {}, {.first = true, .armed = true});
@@ -125,16 +125,41 @@ void thick_bow()
     const float open = lost(false, false), shut = lost(true, false), behind = lost(true, true);
     std::printf("1.5 s of a laser: %.3f of its shield, %.3f with the bow shut, %.3f then from behind\n", static_cast<double>(open), static_cast<double>(shut), static_cast<double>(behind));
     CHECK(open > 0.01f && std::abs(shut / open - g_tuning.plates_take) < 0.02f && std::abs(behind / open - 1) < 0.02f, "a third from ahead, all from behind");
-    Alone a(ShipKind::Gyrfalcon);
+    Alone a(ShipKind::Shrike);
     CHECK(bow_shut(a.us(), g_tuning) == 0, "open");
     a.run(1, {.ability = true});
     CHECK(bow_shut(a.us(), g_tuning) == 1 && shield_up(a.us()) == 1, "shut, and its shield stands");
     a.run(0.5, {.boost = true, .burst = true, .ability = true});
-    const float ahead = g_tuning.ships[static_cast<size_t>(ShipKind::Gyrfalcon)].speed;
+    const float ahead = g_tuning.ships[static_cast<size_t>(ShipKind::Shrike)].speed;
     CHECK(a.count(Event::What::Burst, static_cast<float>(BurstSays::Steady)) == 1 && a.us().burst == 0 && glm::length(a.us().speed) < static_cast<double>(ahead), "no burst, no boost");
     a.run(3, {});
     a.run(0.5, {.thrust = {1, 0, 0}, .burst = true});         // aside: somebody is ahead
     CHECK(bow_shut(a.us(), g_tuning) == 0 && a.us().burst > 0, "and afterwards it can again");
+}
+
+// A Gyrfalcon dives: far faster than it can boost, harder guns, an open shield, and it hardly turns.
+void dive()
+{
+    Alone a(ShipKind::Gyrfalcon);
+    a.them().place = {0, 0, -9000};
+    a.run(6, {.thrust = {0, 0, 1}, .boost = true});
+    const double boosts = glm::length(a.us().speed);
+    a.run(1.5, {.thrust = {0, 0, 1}, .ability = true});
+    CHECK(glm::length(a.us().speed) > 1.4 * boosts && shield_up(a.us()) == 0 && a.us().shield == 1, "%.0f m/s after %.0f", glm::length(a.us().speed), boosts);
+    a.run(0.3, {.turn = {0, 1, 0}, .ability = true});
+    const float slow = a.us().spin.y;
+    a.run(8, {});
+    CHECK(shield_up(a.us()) == 1 && glm::length(a.us().speed) < boosts, "and then it is as before");
+    a.run(0.3, {.turn = {0, 1, 0}});
+    CHECK(a.us().spin.y > 1.8f * slow, "it turns again");
+    float lost[2] = {};
+    for (const int dives : {0, 1}) {
+        Alone b(ShipKind::Gyrfalcon);
+        b.run(0.2, {.ability = dives == 1});
+        b.run(0.5, {.first = true, .ability = dives == 1, .armed = true});
+        lost[dives] = 1 - b.them().shield;
+    }
+    CHECK(lost[0] > 0 && std::abs(lost[1] / lost[0] - g_tuning.dive_hits) < 0.05f, "%.3f and %.3f", static_cast<double>(lost[0]), static_cast<double>(lost[1]));
 }
 
 // In a fight: whoever has attacked him looks for him, and nobody attacks him while he is dark.
@@ -163,6 +188,6 @@ void raiders_lose_him()
 
 int main()
 {
-    dark(), open_shield(), snap_turn(), nobody_else(), on_the_way(), thick_bow(), raiders_lose_him();
+    dark(), open_shield(), snap_turn(), nobody_else(), on_the_way(), thick_bow(), dive(), raiders_lose_him();
     return all_checked("what each ship can do");
 }

@@ -207,7 +207,7 @@ int main(int argc, char** argv)
             return soft((0.22 * std::sin(2 * kPi * floor) + 2.6 * wind.step(v, 230, 0.8, true) * surges) * swells + 3.6 * deep.step(w, 240, 0.7, true) * thunder + 0.5 * air.step(w, 850, 0.7, false) * thunder * thunder + breaks) * std::min(1.0, t * 3) * std::min(1.0, (12.0 - t) * 0.6);
         }), 0.95);
     }
-    {   // The gun around which a Gyrfalcon is built: coils that fill in six tenths of a second, a blow that one feels in the seat, with a barrel that rings and comes back; and plates that shut before a bow.
+    {   // The gun around which a Shrike is built: coils that fill in six tenths of a second, a blow that one feels in the seat, with a barrel that rings and comes back; and plates that shut before a bow.
         Noise n{371};
         Filter f, g;
         double low = 0, high = 0;

@@ -1,0 +1,113 @@
+"""What ships out of facets.py share, and what is on none of the hulls by itself: slabs, ports, grilles, the lift and the gun of a bay, and how a file is written. A hull, its engines and its seat belong to one ship alone."""
+import math
+import os
+import sys
+
+import bmesh
+import bpy
+import numpy as np
+from mathutils import Matrix, Vector
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from facets import *
+from shapes import body, box, cut, lathe, loft, mirrored, moved, pipe
+from tiled import File, Materials, primitives_of, write
+
+SHELL, LINE, LOWER, DARK, STEEL, MACHINE, FIRE, LAMP, RED, GLASS, SHADE, SEAM = "paint", "orange", "metal", "dark", "steel", "duct", "glow", "light", "red", "glass", "rubber", "seat"
+
+
+def stuffs(shell, shade, line, **more):
+    """Its materials: two paints and a line of a third; everything else is the same on all of them."""
+    all_ = {SHELL: ("shell", shell, 0, 1.0, "lacquer", 5.0, None), SHADE: ("shade", shade, 0, 1.0, "lacquer", 5.0, None), LINE: ("line", line, 0, 1.0, "lacquer", 5.0, None), LOWER: ("lower", (0.055, 0.057, 0.062), 0, 1.0, "lacquer", 4.0, None),
+            DARK: ("composite", (0.020, 0.021, 0.023), 0, 0.75, None, 1, None), STEEL: ("steel", (0.33, 0.325, 0.32), 1, 0.62, "sheet", 2.6, None), "bay": ("bay", (0.045, 0.047, 0.05), 0, 0.8, "sheet", 2.0, None),
+            FIRE: ("fire", (0.02, 0.02, 0.02), 0, 0.5, None, 1, (0.35, 0.62, 1.0, 26.0)), LAMP: ("lamp", (0.02, 0.02, 0.02), 0, 0.5, None, 1, (1.0, 0.86, 0.66, 10.0)), RED: ("red lamp", (0.02, 0, 0), 0, 0.5, None, 1, (1.0, 0.07, 0.03, 14.0)),
+            GLASS: ("canopy", (0.010, 0.013, 0.016), 0, 0.07, None, 1, None)}
+    return {**all_, **more}
+
+
+def both(new):
+    return new + [mirrored(t) for t in new]
+
+
+def slab(root, tip, thick0, thick1, split_at=(), paint=None):
+    b = bmesh.new(); st = b.faces.layers.int.new("strip")
+    ring = []
+    for (x, y, line), t in ((root, thick0), (tip, thick1)):
+        ring.append([b.verts.new((x, y + s * (t if 0 < i < len(line) - 1 else t * 0.25), z)) for s in (1, -1) for i, z in enumerate(line)])
+    n = len(root[2])
+    for s in (0, 1):
+        for i in range(n - 1):
+            f = b.faces.new([ring[0][s * n + i], ring[0][s * n + i + 1], ring[1][s * n + i + 1], ring[1][s * n + i]]); f[st] = 100 * s + i
+    for i in (0, n - 1):
+        b.faces.new([ring[0][i], ring[1][i], ring[1][n + i], ring[0][n + i]])[st] = 999
+    for r in ring:
+        b.faces.new(r[:n] + r[n:][::-1])[st] = 999
+    bmesh.ops.recalc_face_normals(b, faces=b.faces)
+    if b.calc_volume(signed=True) < 0: bmesh.ops.reverse_faces(b, faces=b.faces)
+    for q in split_at:
+        bmesh.ops.bisect_plane(b, geom=list(b.verts) + list(b.edges) + list(b.faces), dist=1e-4, plane_co=q[0], plane_no=Vector(q[1]).normalized())
+    plates(b, paint or (lambda k, m, nn: SHELL if k == 0 and m.x < 10.2 else LINE if k == 0 else LOWER), 0.016, 0.022, "seat")
+    return thing(b)
+
+def port(p, n, r=0.17):
+    m = Vector(n).to_track_quat("Z", "Y").to_matrix().to_4x4(); m.translation = Vector(p)
+    return [moved(lathe([(0.30 * r, -0.06), (0.62 * r, 0.0), (0.72 * r, 0.05), (r, 0.05), (1.12 * r, 0.0), (1.12 * r, -0.08)], 20, (0, 0, 0), STEEL), m), moved(lathe([(0, -0.05), (0.32 * r, -0.05)], 12, (0, 0, 0), DARK), m)]
+def slats(p, n, along, many, long_, step):
+    z = Vector(n).normalized(); x = Vector(along).normalized(); y = z.cross(x).normalized(); x = y.cross(z)
+    m = Matrix((x, y, z)).transposed().to_4x4(); m.translation = Vector(p)
+    return [moved(box((0, 0, 0.0), (many * step + 0.16, long_ + 0.16, 0.05), DARK, 0.01), m)] + [moved(box(((k - (many - 1) / 2) * step, 0, 0.03), (step * 0.45, long_, 0.07), STEEL, 0.01), m) for k in range(many)]
+
+
+def lift(high):
+    """What it stands on: a plate, a column with a ram at each side."""
+    return [box((0, -high + 0.03, 0.05), (0.66, 0.06, 0.70), LOWER, 0.01), lathe([(0, -0.02), (0.10, -0.02), (0.10, high * 0.5), (0.14, high * 0.5), (0.14, high - 0.05)], 16, (0, 0, 0), STEEL)]
+
+def big_gun(long_, r=0.25, house=1.9):
+    """The heavy gun: a housing, a jacket, a barrel. Its origin is the front of the housing; the muzzle is long_ ahead."""
+    out = [block([(0.0, chamfered(0.24, 0.24, 0.08)), (0.20, chamfered(0.33, 0.30, 0.11)), (house - 0.25, chamfered(0.33, 0.30, 0.11)), (house, chamfered(0.24, 0.22, 0.08))], LOWER, 0.014, 0.018)]
+    out += [lathe([(r + 0.07, 0.05), (r + 0.07, -0.42 * long_), (r + 0.02, -0.44 * long_), (r - 0.05, -0.44 * long_)], 32, (0, 0, 0), STEEL)]
+    out += [lathe([(r + 0.075, z), (r + 0.115, z - 0.03), (r + 0.115, z - 0.13), (r + 0.075, z - 0.16)], 32, (0, 0, 0), DARK) for z in np.arange(-0.16, -0.40 * long_, -0.24)]
+    out += [lathe([(r - 0.045, -0.40 * long_), (r - 0.06, -long_ + 0.55), (0.12, -long_ + 0.55), (0.12, -long_ + 1.2), (0, -long_ + 1.2)], 32, (0, 0, 0), STEEL)]
+    out += [lathe([(r - 0.055, -long_ + 0.62), (r + 0.03, -long_ + 0.56), (r + 0.03, -long_ + 0.02), (r, -long_), (0.12, -long_), (0.12, -long_ + 0.7)], 32, (0, 0, 0), STEEL)]
+    out += [box((s * (r + 0.02), 0, -long_ + z), (0.05, 0.20, 0.11), DARK, 0.01) for s in (1, -1) for z in (0.17, 0.36)]
+    out += [box((s * 0.335, 0.02, house / 2), (0.05, 0.12, house * 0.6), STEEL, 0.01) for s in (1, -1)]
+    return out
+
+
+# What lies in these holes is in arms.gltf and fighter.gltf and can be exchanged; here only how large it is, all three of each kind together, measured in those files: half its width, how far down, how far up, ahead, back.
+LASER, CANNON, RACK = (0.28, 0.27, 0.28, 0.95, 1.03), (0.22, 0.21, 0.22, 2.18, 1.65), (0.44, 0.49, 0.40, 1.50, 1.46)
+
+
+def takes(name, size, times, depth, back, wide, long_, deep, under=0.10):
+    """Whether something of this size lies in its hole: its middle so deep below the skin and so far back of the middle of the hole."""
+    w, low, up, ahead, behind = (times * x for x in size)
+    room = {"side": wide / 2 - w, "end": long_ / 2 - max(ahead - back, behind + back), "below": deep - depth - max(low, up), "under the doors": depth - max(low, up) - under}
+    print("FITS" if min(room.values()) > 0.01 else "DOES NOT FIT", name, " ".join(f"{k} {100 * v:.0f} cm" for k, v in room.items()))
+    if min(room.values()) <= 0.01:
+        raise RuntimeError(f"{name} does not fit")
+
+
+def finish(name, what, hull, parts, bays):
+    """hull: its things; parts: name -> things, each in its own frame. bays: (frame, how wide, how long) of the holes on its right side and in its middle: hulls.py measures the shape with all of them shut."""
+    folder = sys.argv[sys.argv.index("--") + 1]
+    file, out = File(), Materials()
+    for k, w in what.items():
+        out.stuff(k, (f"{name} {w[0]}", *w[1:]), "hull", "hull")
+    out.stuff("dead", ("dead fire", (0.03, 0.028, 0.026), 0, 0.9, None, 1, None), "hull", "hull")
+    for t in [*hull, *(o for p in parts.values() for o in p)]:
+        t.data.validate()
+    all_ = primitives_of(file, hull, [], out.numbers, what, limit=20)
+    file.mesh(name, all_)
+    file.mesh(f"{name}_dead", [{**p, "material": out.numbers["dead"]} if p["material"] == out.numbers[FIRE] else p for p in all_])
+    for n, things in parts.items():
+        file.mesh(f"{name}_{n}", primitives_of(file, things, [], out.numbers, what, limit=20))
+    shut = [moved(box((0, -0.03, 0), (w, 0.08, l), SHELL), m) for m, w, l in bays]
+    file.mesh(f"{name}_covers", primitives_of(file, both(shut), [], out.numbers, what, limit=20))
+    for m, w, l in bays:
+        print("BAY", " ".join(f"{x:.4f}" for x in m.translation), "|", " ".join(f"{x:.5f}" for x in m.col[1][:3]), "|", w, l)
+    write(file, out, folder, name, f"{name}.py")
+
+
+def begin():
+    for o in list(bpy.data.objects):
+        bpy.data.objects.remove(o)

@@ -39,7 +39,7 @@ vec3 shield_light(uint8_t side) { return side == kOurs ? vec3(1.6f, 5.0f, 12.0f)
 // Out of what its wreckage is torn: a Sparrow and a fighter are the same hull, a Lancer is a Skua with another bow.
 const char* wreck_mesh(ShipKind kind, uint8_t side)
 {
-    return kind == ShipKind::Bulwark ? "marabou" : kind == ShipKind::Lancer || kind == ShipKind::Gnat ? "skua" : kind == ShipKind::Sparrow || kind == ShipKind::Harrier || kind == ShipKind::Gyrfalcon ? "fighter" : ship_mesh(kind, side);
+    return kind == ShipKind::Bulwark ? "marabou" : kind == ShipKind::Lancer || kind == ShipKind::Gnat ? "skua" : kind == ShipKind::Sparrow || kind == ShipKind::Harrier || kind == ShipKind::Shrike || kind == ShipKind::Gyrfalcon ? "fighter" : ship_mesh(kind, side);
 }
 const char* mesh_of(const Ship& s) { return s.kind == ShipKind::Mounted ? s.side == kOurs ? "osprey_turret" : "corvette_turret" : s.kind == ShipKind::Turret ? "turret" : s.kind == ShipKind::Reactor ? "reactor" : s.kind == ShipKind::Dish ? "dish" : ship_mesh(s.kind, s.side); }
 
@@ -116,6 +116,7 @@ const char* ship_mesh(ShipKind kind, uint8_t side)
     case ShipKind::Gnat: return "gnat";
     case ShipKind::Sparrow: return "sparrow";
     case ShipKind::Harrier: return "harrier";
+    case ShipKind::Shrike: return "shrike";
     case ShipKind::Gyrfalcon: return "gyrfalcon";
     default: return side == kOurs ? "fighter" : "skua";
     }
@@ -125,7 +126,8 @@ Engines engines_of(ShipKind kind)
     if (kind == ShipKind::Goshawk || kind == ShipKind::Petrel) return {{{21.5f, 0, 69}, {-21.5f, 0, 69}, {0, 0.4f, 62}}, 3, 3.8f};
     if (capital(kind)) return {{{9.2f, 0.2f, 70}, {-9.2f, 0.2f, 70}, {}}, 2, 4.4f};
     if (kind == ShipKind::Harrier) return {{{-4.1f, 0.4f, 14.8f}, {4.1f, 0.4f, 14.8f}, {}}, 2, 1.25f};
-    if (kind == ShipKind::Gyrfalcon) return {{{-4.4f, 0.25f, 14.0f}, {4.4f, 0.25f, 14.0f}, {}}, 2, 1.45f};
+    if (kind == ShipKind::Shrike) return {{{-4.35f, -0.10f, 12.95f}, {4.35f, -0.10f, 12.95f}, {}}, 2, 0.50f, 0.78f};
+    if (kind == ShipKind::Gyrfalcon) return {{{-2.02f, -0.10f, 16.1f}, {2.02f, -0.10f, 16.1f}, {}}, 2, 0.52f, 0.28f};
     if (kind == ShipKind::Gnat) return {{{0, 0, 3.0f}, {}, {}}, 1, 0.45f};
     if (is_heavy(kind)) return {{{-7.4f, -1.1f, 16.6f}, {7.4f, -1.1f, 16.6f}, {0, 0.2f, 17.4f}}, 3, 1.5f};
     return {{{-2.3f, -0.1f, 8.7f}, {2.3f, -0.1f, 8.7f}, {}}, 2, 0.75f};
@@ -203,7 +205,8 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = kFleet[9] + 12, .meshes = {"yacht"}},
             {.kind = Kind::Moves, .count = 24, .meshes = {"osprey_armed", "goshawk_armed", "petrel_armed"}},
             {.kind = Kind::Moves, .count = 104, .meshes = {"fighter_gun", "fighter_barrel", "fighter_cradle", "fighter_sled", "fighter_arms", "skua_gun", "marabou_gun", "harrier_gun_posts"}},
-            {.kind = Kind::Moves, .count = 180, .meshes = {"gyrfalcon_lid_right_outer", "gyrfalcon_lid_right_inner", "gyrfalcon_lid_left_outer", "gyrfalcon_lid_left_inner", "gyrfalcon_arms", "gyrfalcon_barrel", "gyrfalcon_cheek_right", "gyrfalcon_cheek_left", "gyrfalcon_visor", "harrier_lid_right_outer", "harrier_lid_right_inner", "harrier_lid_left_outer", "harrier_lid_left_inner", "harrier_door_right", "harrier_door_left", "harrier_arms", "sparrow_lid_right_outer", "sparrow_lid_right_inner", "sparrow_lid_left_outer", "sparrow_lid_left_inner", "sparrow_hatch_right", "sparrow_hatch_left", "fighter_hatch_right", "fighter_hatch_left", "fighter_lid_right_outer", "fighter_lid_right_inner", "fighter_lid_left_outer", "fighter_lid_left_inner", "fighter_laser"}},
+            {.kind = Kind::Moves, .count = 180, .meshes = {"shrike_lift", "gyrfalcon_lift", "shrike_shutter_right", "shrike_shutter_left", "shrike_plate_right", "shrike_plate_left", "harrier_lid_right_outer", "harrier_lid_right_inner", "harrier_lid_left_outer", "harrier_lid_left_inner", "harrier_door_right", "harrier_door_left", "harrier_arms", "sparrow_lid_right_outer", "sparrow_lid_right_inner", "sparrow_lid_left_outer", "sparrow_lid_left_inner", "sparrow_hatch_right", "sparrow_hatch_left", "fighter_hatch_right", "fighter_hatch_left", "fighter_lid_right_outer", "fighter_lid_right_inner", "fighter_lid_left_outer", "fighter_lid_left_inner", "fighter_laser"}},
+            {.kind = Kind::Moves, .count = 64, .meshes = {"shrike_gun", "shrike_laser_door_right", "shrike_laser_door_left", "shrike_missile_door_right", "shrike_missile_door_left", "gyrfalcon_laser_door_right", "gyrfalcon_laser_door_left", "gyrfalcon_missile_door_right", "gyrfalcon_missile_door_left", "gyrfalcon_gun_door_right", "gyrfalcon_gun_door_left"}},
             {.kind = Kind::Moves, .count = 105, .meshes = {"workshop_arms", "workshop_arms_wide", "arm_pod", "arm_pod_door", "arm_seekers", "arm_swarm", "arm_torpedo", "arm_pulse", "arm_lance", "arm_scatter", "arm_scatter_barrel", "arm_rail", "arm_rail_barrel", "lancer_more", "bulwark_more"}},
             {.kind = Kind::Moves, .count = 3, .meshes = {"cockpit"}},
             {.kind = Kind::Moves, .count = 9, .meshes = {"cockpit_stick", "cockpit_throttle", "fighter_open"}},
@@ -212,6 +215,7 @@ std::vector<ThingsScript::Run> fight_runs()
             {.kind = Kind::Moves, .count = 4 * kBigPieces, .meshes = large},
             {.kind = Kind::Moves, .count = 2, .meshes = {"workshop"}},
             {.kind = Kind::Moves, .count = 8, .meshes = {"harrier", "harrier_dead"}},
+            {.kind = Kind::Moves, .count = 4, .meshes = {"shrike", "shrike_dead"}},
             {.kind = Kind::Moves, .count = 4, .meshes = {"gyrfalcon", "gyrfalcon_dead"}},
             {.kind = Kind::Moves, .count = 2, .meshes = {"great_mouth"}},
             {.kind = Kind::Moves, .count = 4, .meshes = {"shielder"}}};
@@ -609,7 +613,7 @@ void FightShown::mounts_show(Stage& stage, Sounds& sounds, const FightView& v, u
     m.aim = glm::normalize(glm::mix(m.aim, glm::inverse(lean(v, ship)) * mounts_aim(ship), 1 - std::exp(-v.dt / 0.045f)));
     const bool shop = v.workshop && in_workshop(*v.workshop) && id == v.player;
     m.shut = uses(ship, Ability::ThickBow) && ship.ability > 0.35f ? std::min(1.0f, m.shut + v.dt / 0.28f) : std::max(0.0f, m.shut - v.dt / 0.35f);
-    const Mounts mounts = shop ? mounts_of(ship.kind, ship.side, 0, {0, 0, -1}, 0, v.workshop->bay == static_cast<int>(Bay::Ships) ? ship.arms : v.workshop->shown, &v.workshop->out) : mounts_of(ship.kind, ship.side, ship.armed, m.aim, ship.kind == ShipKind::Gyrfalcon ? m.kick * m.kick * (3 - 2 * m.kick) : m.kick, ship.arms, nullptr, m.shut);
+    const Mounts mounts = shop ? mounts_of(ship.kind, ship.side, 0, {0, 0, -1}, 0, v.workshop->bay == static_cast<int>(Bay::Ships) ? ship.arms : v.workshop->shown, &v.workshop->out) : mounts_of(ship.kind, ship.side, ship.armed, m.aim, ship.kind == ShipKind::Shrike ? m.kick * m.kick * (3 - 2 * m.kick) : m.kick, ship.arms, nullptr, m.shut);
     for (size_t k = 0; k < m.parts.size(); ++k)             // something else lies in a hatch now: it is closed, so nobody sees them come and go
         if (k >= static_cast<size_t>(mounts.count) || std::strcmp(m.meshes[k], mounts.parts[k].mesh) != 0) {
             for (const auto& [run, h] : m.parts) stage.remove(run, h, true);
@@ -618,7 +622,7 @@ void FightShown::mounts_show(Stage& stage, Sounds& sounds, const FightView& v, u
     for (int i = 0; i < mounts.count; ++i) {
         const MountPart& part = mounts.parts[static_cast<size_t>(i)];
         const auto k = static_cast<size_t>(i);
-        const uint32_t run = part.materials == 1 ? kMountsRun : part.materials == 2 ? kMounts2Run : kMounts6Run;
+        const uint32_t run = part.materials == 1 ? kMountsRun : part.materials == 2 ? kMounts2Run : part.materials == 3 ? kMounts3Run : kMounts6Run;
         if (k == m.parts.size()) m.meshes.push_back(part.mesh), m.parts.push_back({run, stage.spawn(run, stage.mesh(part.mesh), at * part.at, true)});
         else stage.move(run, m.parts[k].second, at * part.at);
     }
@@ -628,14 +632,14 @@ void FightShown::mounts_show(Stage& stage, Sounds& sounds, const FightView& v, u
         effect_show(stage.effects(), {.look = Look::Flame, .place = mouth - 0.15f * ahead, .other = mouth + (0.6f + 1.6f * m.flash) * ahead, .light = m.flash * vec3(16, 9, 3.5f), .size = 0.17f});
         wanted.push_back({.place = mouth, .radius = 0.2f, .light = m.flash * vec3(1, 0.6f, 0.25f) * 160.0f});
     }
-    if (ship.kind == ShipKind::Gyrfalcon && !shop) bow_shows(stage, sounds, v, id, at, mounts.guns[0], wanted);
+    if (ship.kind == ShipKind::Shrike && !shop) bow_shows(stage, sounds, v, id, at, mounts.guns[0], wanted);
     // A light in each bay: it pulses while something moves there, and stays on, weaker, until all of it is closed.
     if (mounts.count > 1 && !shop && ship.armed > 0.05f) {
         const auto pulse = static_cast<float>(0.5 + 0.5 * std::sin(19 * (static_cast<double>(v.now.step) + v.part) * kStep));
         const float bright = std::min(1.0f, 5 * ship.armed) * (ship.armed < 1 ? 0.7f + 1.6f * pulse : 0.7f);
         for (const vec3& bay : mounts.bays) wanted.push_back({.place = vec3(at * glm::vec4(bay, 1)), .radius = 0.12f, .light = bright * vec3(1, 0.52f, 0.16f) * (bay.y > 0 ? 14.0f : 5.0f)});
     }
-    m.kick = std::max(0.0f, m.kick - v.dt / (ship.kind == ShipKind::Gyrfalcon ? 0.55f : 0.11f)), m.flash = std::max(0.0f, m.flash - v.dt / 0.045f);
+    m.kick = std::max(0.0f, m.kick - v.dt / (ship.kind == ShipKind::Shrike ? 0.55f : 0.11f)), m.flash = std::max(0.0f, m.flash - v.dt / 0.045f);
 }
 
 void FightShown::cockpit_show(Stage& stage, const FightView& v, const glm::mat4& ship, std::vector<FreeLamp>& wanted)
@@ -708,15 +712,17 @@ void FightShown::show(Stage& stage, Sounds& sounds, const FightView& v)
     }
 
     follow(stage, kShipsRun, ships_, v.now.ships, mesh_of, [&](const Ship& s) -> std::optional<glm::mat4> {
-        if (!flies(s.kind) || capital(s.kind) || is_watch(s) || s.kind == ShipKind::Harrier || s.kind == ShipKind::Gyrfalcon || !poses[s.id].there || (s.id == v.player && v.first_person)) return std::nullopt;
+        if (!flies(s.kind) || capital(s.kind) || is_watch(s) || s.kind == ShipKind::Harrier || s.kind == ShipKind::Shrike || s.kind == ShipKind::Gyrfalcon || !poses[s.id].there || (s.id == v.player && v.first_person)) return std::nullopt;
         Pose p = poses[s.id];
         p.facing = p.facing * lean(v, s);
         return matrix(p);
     });
     // One whose engines have both gone out is another mesh, without any fire in them.
-    for (const bool bow : {false, true}) for (const bool dead : {false, true})
-        follow(stage, bow ? kGyrfalconRun : kHarrierRun, large_ones_[bow][dead], v.now.ships, [&](const Ship&) { return bow ? dead ? "gyrfalcon_dead" : "gyrfalcon" : dead ? "harrier_dead" : "harrier"; }, [&](const Ship& s) -> std::optional<glm::mat4> {
-            if (s.kind != (bow ? ShipKind::Gyrfalcon : ShipKind::Harrier) || !poses[s.id].there || (s.parts[0] <= 0 && s.parts[1] <= 0) != dead || (s.id == v.player && v.first_person)) return std::nullopt;
+    struct Large { ShipKind kind; uint32_t run; const char *whole, *dead; };
+    constexpr Large kLarge[] = {{ShipKind::Harrier, kHarrierRun, "harrier", "harrier_dead"}, {ShipKind::Shrike, kShrikeRun, "shrike", "shrike_dead"}, {ShipKind::Gyrfalcon, kGyrfalconRun, "gyrfalcon", "gyrfalcon_dead"}};
+    for (size_t l = 0; l < std::size(kLarge); ++l) for (const bool dead : {false, true})
+        follow(stage, kLarge[l].run, large_ones_[l][dead], v.now.ships, [&](const Ship&) { return dead ? kLarge[l].dead : kLarge[l].whole; }, [&](const Ship& s) -> std::optional<glm::mat4> {
+            if (s.kind != kLarge[l].kind || !poses[s.id].there || (s.parts[0] <= 0 && s.parts[1] <= 0) != dead || (s.id == v.player && v.first_person)) return std::nullopt;
             Pose p = poses[s.id];
             p.facing = p.facing * lean(v, s);
             return matrix(p);

@@ -33,7 +33,7 @@ struct ShipNumbers {
     bool operator==(const ShipNumbers&) const = default;
 };
 
-constexpr int kShipKinds = 31;
+constexpr int kShipKinds = 32;
 
 struct TouchNumbers {
     float safe_speed = 0;        // m/s: a ship that is stopped by less loses nothing
@@ -174,7 +174,8 @@ struct Tuning {
     FixedNumbers fixed;
     GreatNumbers great;
     DazzleNumbers dazzle;
-    AbilityNumbers dark, snap, plates;
+    AbilityNumbers dark, snap, plates, dive;
+    float dive_faster = 1, dive_turns = 1, dive_hits = 1;       // times: its boost, its turning, the points of what it shoots
     float plates_take = 1;              // the share of whatever comes from ahead that counts while they are shut
     float snap_turns = 4;               // times faster than otherwise
     BowNumbers bow;

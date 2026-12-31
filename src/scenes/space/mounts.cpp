@@ -27,12 +27,15 @@ constexpr float kHarrierOpens = 118, kHarrierDrops = 174;       // degrees
 constexpr float kLasersLarger = 1.4f, kGunLarger = 1.7f, kHarrierSwing = 72, kGunComesDown = 1.17f;
 constexpr vec3 kHarrierArms = {4.10f, 2.10f, 1.60f}, kHarrierLaser = {4.10f, 2.352f, 0.01f}, kHarrierGun = {0, -2.28f, -3.75f};
 
-// A Gyrfalcon has the lasers of a Harrier, half a metre farther out. Its gun slides out of the bow, and jumps back when it fires; two plates beside it stand along the keels until they shut before it, and a shell slides over the window
-// (tools/space/gyrfalcon.py).
-constexpr float kFarther = 0.5f, kBowSlides = 2.4f, kBowJumps = 1.1f, kShellSlides = 4.4f;
-constexpr vec3 kBowGun = {0, -0.60f, -7.45f}, kCheek = {3.0f, 0, -10.5f};
-constexpr float kBowMouth = 4.55f;                              // metres from the middle of that mesh to its muzzle
-constexpr const char* kGyrfalconLids[] = {"gyrfalcon_lid_right_outer", "gyrfalcon_lid_right_inner", "gyrfalcon_lid_left_outer", "gyrfalcon_lid_left_inner"};
+// Ships out of flat planes (tools/space/facets.py) keep everything in holes below two doors: the middle of each on the skin, which way it looks out, and how wide it is. The same numbers are printed by shrike.py and gyrfalcon.py.
+struct Hole { vec3 at, out; float wide, deep; };
+constexpr float kDoorsTurn = 155, kMissileDoors = 100;          // degrees: nearly flat on the hull, so that a laser can turn over them; those of missiles hang down
+constexpr float kShrikeLasers = 1.25f, kGyrfalconLasers = 1.15f, kGyrfalconGuns = 1.05f;        // times those of a fighter
+constexpr Hole kShrikeLaser = {{4.0058f, 1.5239f, -4.3038f}, {0.26277f, 0.94889f, -0.17480f}, 1.10f, 1.05f}, kShrikeRack = {{4.15f, -1.60f, -4.10f}, {0, -0.99597f, -0.08964f}, 1.15f, 1.14f};
+constexpr Hole kGyrfalconLaser = {{2.7573f, 1.6178f, 0.5501f}, {0.30447f, 0.95252f, 0.00242f}, 1.00f, 0.92f}, kGyrfalconGun = {{3.05f, -1.86f, -1.60f}, {0, -1, 0}, 0.92f, 0.90f}, kGyrfalconRack = {{0, -1.84f, 2.40f}, {0, -1, 0}, 1.15f, 1.14f};
+// The gun of a Shrike lies below the seat, behind two shutters, and slides straight ahead; it jumps back when it fires. Two plates along the walls of the notch shut before it (key B).
+constexpr vec3 kShrikeGun = {0, -0.66f, -5.47f}, kShrikePlate = {1.93f, 0, -12.0f};
+constexpr float kShrikeSlides = 2.5f, kShrikeJumps = 0.7f, kShrikeMouth = 3.2f, kShutters = 0.40f, kPlateRests = 3.4f;
 
 // The gun in the belly: its two lids, what its two pairs of arms turn around, where these hold its sled while it lies there, and the middle of the ring on which it turns.
 constexpr Lid kHatches[] = {{"fighter_hatch_right", {0.42f, -1.119f, -1.63f}, 1}, {"fighter_hatch_left", {-0.42f, -1.119f, -1.63f}, -1}};
@@ -71,6 +74,79 @@ vec3 mounts_aim(const Ship& ship)
     return ship.guns[0].aim;
 }
 
+namespace {
+
+// The frame of a hole: its middle, y out of the hull, z back along it.
+glm::mat4 frame_of(const Hole& h, bool left)
+{
+    const vec3 mirror = {left ? -1.0f : 1.0f, 1, 1}, y = glm::normalize(h.out * mirror), z = glm::normalize(glm::cross(vec3(y.y > 0 ? 1.0f : -1.0f, 0, 0), y));
+    return glm::mat4(glm::vec4(glm::cross(y, z), 0), glm::vec4(y, 0), glm::vec4(z, 0), glm::vec4(h.at * mirror, 1));
+}
+
+// book-begin: holes
+// A Shrike and a Gyrfalcon: first the doors of each hole, then a lift brings up what lies in it, and at the end it looks where the pilot does.
+Mounts holes_of(ShipKind kind, float armed, const vec3& aim, float kick, const Arms& has, const std::array<float, 3>* each, float shut)
+{
+    Mounts m;
+    const auto add = [&](const char* mesh, uint32_t materials, const glm::mat4& at) { m.parts[static_cast<size_t>(m.count++)] = {mesh, materials, at}; };
+    const bool shrike = kind == ShipKind::Shrike;
+    const float shine = each ? (*each)[0] : armed, throw_ = each ? (*each)[1] : armed, let = each ? (*each)[2] : armed;
+    const auto doors = [&](const Hole& h, bool left, const char* right_door, const char* left_door, float turns, float out) {
+        const glm::mat4 f = frame_of(h, left);
+        for (const float side : {1.0f, -1.0f}) add(side > 0 ? right_door : left_door, 3, glm::rotate(glm::translate(f, vec3(side * h.wide / 2, 0, 0)), glm::radians(-side * turns * between(0, 0.40f, out)), vec3(0, 0, 1)));
+        return f;
+    };
+    const auto comes = [&](float out) { return between(0.34f, 0.80f, out) + 0.035f * std::sin(3.14159265f * between(0.80f, 0.96f, out)); };         // a little too far, and back: one sees that it is heavy
+    const auto way_of = [&](const GunFit& fit, float out) { return glm::normalize(glm::mix(vec3(0, 0, -1), fit.fixed ? vec3(0, 0, -1) : aim, between(0.82f, 1.0f, out))); };
+    const auto shining = std::min<size_t>(static_cast<size_t>(has.guns[0].gun), 2), thrown = std::clamp<size_t>(static_cast<size_t>(has.guns[1].gun), 3, 5) - 3;
+    const auto lifted = [&](const glm::mat4& f, const Hole& h, float high, float back) { return glm::scale(glm::translate(f, vec3(0, high, back)), vec3(0.9f, (high + h.deep - 0.02f) / 0.6f, 0.9f)); };
+
+    const Hole& laser = shrike ? kShrikeLaser : kGyrfalconLaser;
+    const float size = shrike ? kShrikeLasers : kGyrfalconLasers, rests = shrike ? 0.47f : 0.46f, high = -rests + (rests + 0.70f) * comes(shine);
+    const vec3 looks = way_of(has.guns[0], shine);
+    for (const int s : {0, 1}) {
+        const glm::mat4 f = doors(laser, s == 0, shrike ? "shrike_laser_door_right" : "gyrfalcon_laser_door_right", shrike ? "shrike_laser_door_left" : "gyrfalcon_laser_door_left", kDoorsTurn, shine);
+        const vec3 at = vec3(f * glm::vec4(0, high, -0.05f, 1));
+        add(shrike ? "shrike_lift" : "gyrfalcon_lift", 2, lifted(f, laser, high - 0.05f, 0.05f));
+        add(kLasers[shining], shining ? 6 : 2, larger(glm::translate(glm::mat4(1), at) * facing_to(looks), size));
+        m.lasers[s] = at + size * kMouth * looks;
+        m.bays[s] = vec3(f * glm::vec4(0, 0.25f, 0.5f, 1));
+    }
+    // Missiles: they come out lower than the doors reach, so that they have a free way ahead.
+    const Hole& rack = shrike ? kShrikeRack : kGyrfalconRack;
+    for (const int s : {0, 1}) {
+        if (!shrike && s == 0) continue;                    // one hole in the middle
+        const glm::mat4 f = doors(rack, s == 0, shrike ? "shrike_missile_door_right" : "gyrfalcon_missile_door_right", shrike ? "shrike_missile_door_left" : "gyrfalcon_missile_door_left", kMissileDoors, let);
+        add(kRacks[has.missile % kArmsOfEach], 6, glm::translate(glm::mat4(1), vec3(f * glm::vec4(0, -0.62f + 0.98f * comes(let), -0.02f, 1))));
+    }
+    if (shrike) {
+        const float open = between(0, 0.34f, throw_), slides = kShrikeSlides * comes(throw_);
+        add("shrike_shutter_right", 2, glm::translate(glm::mat4(1), vec3(kShutters * open, 0, 0))), add("shrike_shutter_left", 2, glm::translate(glm::mat4(1), vec3(-kShutters * open, 0, 0)));
+        const vec3 at = kShrikeGun - vec3(0, 0, slides - kShrikeJumps * kick);
+        add("shrike_gun", 3, glm::translate(glm::mat4(1), at));
+        const float turned_by = kPlateRests + (90 - kPlateRests) * shut;
+        add("shrike_plate_right", 2, turned(kShrikePlate, -turned_by, {0, 1, 0})), add("shrike_plate_left", 2, turned(kShrikePlate * vec3(-1, 1, 1), turned_by, {0, 1, 0}));
+        m.guns[0] = m.guns[1] = kShrikeGun - vec3(0, 0, slides + kShrikeMouth), m.shoots = {0, 0, -1}, m.barrels = 1;
+        m.bays[2] = {0, 0.1f, -9.9f};
+        return m;
+    }
+    const float low = -0.40f + 0.94f * comes(throw_), slid = kBarrelSlides * (between(0.66f, 0.95f, throw_) + 0.035f * std::sin(3.14159265f * between(0.88f, 1.0f, throw_)) - 0.13f * kick);
+    const vec3 to = way_of(has.guns[1], throw_), points = glm::normalize(vec3(to.x, std::clamp(to.y, -0.42f, 0.03f), to.z));          // up is the hull
+    for (const int s : {0, 1}) {
+        const glm::mat4 f = doors(kGyrfalconGun, s == 0, "gyrfalcon_gun_door_right", "gyrfalcon_gun_door_left", kDoorsTurn, throw_);
+        const vec3 at = vec3(f * glm::vec4(0, low, 0.27f, 1));
+        const glm::mat4 stands = larger(glm::translate(glm::mat4(1), at) * facing_to(points), kGyrfalconGuns);
+        add("gyrfalcon_lift", 2, lifted(f, kGyrfalconGun, low - 0.05f, 0.55f));
+        add(kGuns[thrown], thrown ? 6 : 1, stands), add(kGunBarrels[thrown], thrown ? 6 : 1, stands * glm::translate(glm::mat4(1), vec3(0, 0, -slid)));
+        m.guns[s] = at + kGyrfalconGuns * (kGunMouth + slid) * points;
+    }
+    m.shoots = points, m.barrels = 2, m.bays[2] = {0, -2.0f, 1.0f};
+    return m;
+}
+// book-end: holes
+
+}   // namespace
+
 // book-begin: mounts-of
 Mounts mounts_of(ShipKind kind, uint8_t side, float armed, const vec3& aim, float kick, const Arms& has, const std::array<float, 3>* each, float shut)
 {
@@ -83,35 +159,20 @@ Mounts mounts_of(ShipKind kind, uint8_t side, float armed, const vec3& aim, floa
         m.barrels = 2;
         return m;
     }
-    if (kind == ShipKind::Harrier || kind == ShipKind::Gyrfalcon) {                 // tools/space/harrier.py: on each engine two lids and a laser that swings up on its arms, below the nose two doors and a gun that comes down
+    if (kind == ShipKind::Shrike || kind == ShipKind::Gyrfalcon) return holes_of(kind, armed, aim, kick, has, each, shut);
+    if (kind == ShipKind::Harrier) {                 // tools/space/harrier.py: on each engine two lids and a laser that swings up on its arms, below the nose two doors and a gun that comes down
         const float shine = each ? (*each)[0] : armed, throw_ = each ? (*each)[1] : armed;          // of the lasers, and of the gun
-        const bool bow = kind == ShipKind::Gyrfalcon;
-        const vec3 farther = {bow ? kFarther : 0.0f, 0, 0};
-        for (size_t i = 0; i < std::size(kHarrierLids); ++i) {
-            const Lid& lid = kHarrierLids[i];
-            const vec3 hinge = lid.hinge + (lid.hinge.x > 0 ? farther : -farther);
-            add(bow ? kGyrfalconLids[i] : lid.mesh, 2, glm::translate(turned(hinge, lid.way * kHarrierOpens * between(0, 0.38f, shine), {0, 0, 1}), -hinge));
-        }
-        if (!bow) for (const Lid& lid : kHarrierDoors) add(lid.mesh, 2, glm::translate(turned(lid.hinge, lid.way * kHarrierDrops * between(0, 0.38f, throw_), {0, 0, 1}), -lid.hinge));
+        for (const Lid& lid : kHarrierLids) add(lid.mesh, 2, glm::translate(turned(lid.hinge, lid.way * kHarrierOpens * between(0, 0.38f, shine), {0, 0, 1}), -lid.hinge));
+        for (const Lid& lid : kHarrierDoors) add(lid.mesh, 2, glm::translate(turned(lid.hinge, lid.way * kHarrierDrops * between(0, 0.38f, throw_), {0, 0, 1}), -lid.hinge));
         const auto way_of = [&](const GunFit& fit, float out) { return glm::normalize(glm::mix(vec3(0, 0, -1), fit.fixed ? vec3(0, 0, -1) : aim, between(0.80f, 1.0f, out))); };
         const auto shining = std::min<size_t>(static_cast<size_t>(has.guns[0].gun), 2), thrown = std::clamp<size_t>(static_cast<size_t>(has.guns[1].gun), 3, 5) - 3;
         const glm::mat4 swings = turned(kHarrierArms * vec3(0, 1, 1), kHarrierSwing * between(0.22f, 0.86f, shine), {1, 0, 0});
-        add(bow ? "gyrfalcon_arms" : "harrier_arms", 2, swings);
+        add("harrier_arms", 2, swings);
         const vec3 looks = way_of(has.guns[0], shine);
         for (const int s : {0, 1}) {
-            const vec3 hangs = vec3(swings * glm::vec4((kHarrierLaser - kHarrierArms) * vec3(0, 1, 1), 1)) + (s ? 1.0f : -1.0f) * (vec3(kHarrierLaser.x, 0, 0) + farther);
+            const vec3 hangs = vec3(swings * glm::vec4((kHarrierLaser - kHarrierArms) * vec3(0, 1, 1), 1)) + vec3(s ? kHarrierLaser.x : -kHarrierLaser.x, 0, 0);
             add(kLasers[shining], shining ? 6 : 2, larger(glm::translate(none, hangs) * facing_to(looks), kLasersLarger));
             m.lasers[s] = hangs + kLasersLarger * kMouth * looks;
-        }
-        if (bow) {
-            const float slides = kBowSlides * (between(0.10f, 0.86f, throw_) + over);
-            add("gyrfalcon_barrel", 2, glm::translate(none, kBowGun - vec3(0, 0, slides - kBowJumps * kick)));
-            add("gyrfalcon_cheek_right", 2, turned(kCheek, 90 * (1 - shut), {0, 1, 0})), add("gyrfalcon_cheek_left", 2, turned(kCheek * vec3(-1, 1, 1), -90 * (1 - shut), {0, 1, 0}));
-            add("gyrfalcon_visor", 2, glm::translate(none, vec3(0, 0, -kShellSlides * shut)));
-            m.guns[0] = m.guns[1] = kBowGun - vec3(0, 0, slides + kBowMouth), m.shoots = {0, 0, -1};
-            m.barrels = 1;
-            m.bays[0] = {-4.6f, 2.62f, 0.2f}, m.bays[1] = {4.6f, 2.62f, 0.2f}, m.bays[2] = {0, 0.6f, -10.4f};
-            return m;
         }
         const vec3 low = kHarrierGun - vec3(0, kGunComesDown * between(0.24f, 0.72f, throw_), 0), to = way_of(has.guns[1], throw_);
         const vec3 points = glm::normalize(vec3(to.x, std::clamp(to.y, -kGunDown, kGunUp), to.z));

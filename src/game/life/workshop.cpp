@@ -50,7 +50,7 @@ std::vector<Measure> measures(const Tuning& t, int slot, Choice choice, const Pu
     put(s.arms, slot, choice);
     const uint8_t which = choice.which;
     const ShipNumbers& ship = t.ships[static_cast<size_t>(s.kind)];
-    const double strong = (slot == 0 && paired(s.arms) ? 2 : 1) * (is_gun(slot) ? static_cast<double>(gun_strength(t, s.arms.guns[static_cast<size_t>(slot)])) : 1), draws = choice.fixed ? static_cast<double>(t.fixed.draws) : 1;
+    const double strong = (is_gun(slot) && paired(s.arms, static_cast<size_t>(slot)) ? 2 : 1) * (is_gun(slot) ? static_cast<double>(gun_strength(t, s.arms.guns[static_cast<size_t>(slot)])) : 1), draws = choice.fixed ? static_cast<double>(t.fixed.draws) : 1;
     const double rarer = is_gun(slot) ? std::pow(static_cast<double>(t.size.slower), s.arms.guns[static_cast<size_t>(slot)].size) : 1;      // a large gun shoots less often, and so much harder
     std::vector<Measure> out;
     if (slot == 0) {
@@ -64,7 +64,7 @@ std::vector<Measure> measures(const Tuning& t, int slot, Choice choice, const Pu
     } else if (slot == 1) {
         const GunNumbers& n = shells_of(t, s);
         const double each = static_cast<double>(ship.gun * n.strength * n.pieces) * strong, second = each / static_cast<double>(n.every);
-        out = {{"Damage a second", std::format("{:.0f}", second), second}, {"In one shot", std::format("{:.0f}", rarer * each), rarer * each}, {"On shields", std::format("{:.0f} %", 100 * static_cast<double>(n.on_shield)), static_cast<double>(n.on_shield)},
+        out = {{"Damage a second", std::format("{:.0f}", second), second}, {"In one shot", std::format("{:.0f}", rarer * each / (paired(s.arms, 1) ? 2 : 1)), rarer * each}, {"On shields", std::format("{:.0f} %", 100 * static_cast<double>(n.on_shield)), static_cast<double>(n.on_shield)},
                {"On hulls", std::format("{:.0f} %", 100 * static_cast<double>(n.on_hull)), static_cast<double>(n.on_hull)}, {"On engines, turrets", std::format("{:.0f} %", 100 * static_cast<double>(n.on_parts)), static_cast<double>(n.on_parts)},
                {"Speed of a shot", thousands(n.speed) + " m/s", std::sqrt(static_cast<double>(n.speed)), static_cast<double>(n.speed)}, {"Range", thousands(gun_reach(n)) + " m", std::sqrt(gun_reach(n)), gun_reach(n)}};
     } else {
@@ -382,8 +382,8 @@ WorkshopSeen workshop_seen(const Journey& j)
         return seen;
     }
     if (w.bay == kPractice) {
-        constexpr int kHard[] = {1, 2, 2, 2, 4, 5, 0, 3, 4, 3, 4};      // of five; the night is a story
-        for (int which = 0; which < practice_many(p); ++which) seen.offers.push_back({.title = practice_foes(which).name, .sub = practice_foes(which).who, .group = which == 0 ? "FIGHTS" : which == kTheNight ? "STORY" : which == kTheNight + 1 ? "TRY ANOTHER SHIP" : which == kTheNight + 3 ? "IN YOUR PETREL" : "", .level = kHard[which], .of = kHard[which] > 0 ? 5 : 0});
+        constexpr int kHard[] = {1, 2, 2, 2, 4, 5, 0, 3, 3, 4, 3, 4};   // of five; the night is a story
+        for (int which = 0; which < practice_many(p); ++which) seen.offers.push_back({.title = practice_foes(which).name, .sub = practice_foes(which).who, .group = which == 0 ? "FIGHTS" : which == kTheNight ? "STORY" : which == kTheNight + 1 ? "TRY ANOTHER SHIP" : which == kTheNight + 4 ? "IN YOUR PETREL" : "", .level = kHard[which], .of = kHard[which] > 0 ? 5 : 0});
         const PracticeFoes& foes = practice_foes(w.inside ? w.offer : 0);
         seen.kind = "PRACTICE", seen.title = w.inside ? foes.name : kBayNames[kPractice], seen.how = "Training fight";
         seen.text = std::format("{}. You fight {}. It costs nothing, and nothing can be lost.", foes.who, capital(foes.in) ? std::string("with your Petrel") : foes.in != ShipKind::Fighter ? std::format("in a {}, whether you own one or not", foes.name) : "with the ship that stands here");

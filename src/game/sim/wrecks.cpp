@@ -77,7 +77,7 @@ void breaks(World& world, const Wreck& w, double length, const Tuning& tuning, s
 
 int wreck_hull(ShipKind kind, uint8_t side)
 {
-    return kind == ShipKind::Bulwark || kind == ShipKind::Heavy || kind == ShipKind::Reactor ? 2 : kind == ShipKind::Lancer || kind == ShipKind::Gnat ? 1 : kind == ShipKind::Sparrow || kind == ShipKind::Harrier || kind == ShipKind::Gyrfalcon ? 0 : side == 0 ? 0 : 1;
+    return kind == ShipKind::Bulwark || kind == ShipKind::Heavy || kind == ShipKind::Reactor ? 2 : kind == ShipKind::Lancer || kind == ShipKind::Gnat ? 1 : kind == ShipKind::Sparrow || kind == ShipKind::Harrier || kind == ShipKind::Shrike || kind == ShipKind::Gyrfalcon ? 0 : side == 0 ? 0 : 1;
 }
 glm::dvec3 wreck_at(const Wreck& w) { return w.place + w.facing * w.arm; }
 

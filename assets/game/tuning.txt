@@ -454,19 +454,19 @@ rail.pieces 1
 rail.spread 0
 rail.heat 0.24               # it takes its power where the lasers take it
 rail.energy 20
-# The gun around which a Gyrfalcon is built, and nobody else has: one shell every three seconds. The numbers are those of size S, as with all of them; it is an H.
+# The gun below the seat of a Shrike, and nobody else has it: one shell every three seconds. The numbers are those of size S, as with all of them; it is an L.
 bow_gun.on_shield 0.75
 bow_gun.on_hull 1.4
 bow_gun.on_parts 1.6
 bow_gun.speed 1500
 bow_gun.left 1.6
-bow_gun.every 1.35
+bow_gun.every 1.7
 bow_gun.width 2.5
-bow_gun.strength 5
+bow_gun.strength 9.5
 bow_gun.pieces 1
 bow_gun.spread 0
 bow_gun.heat 0
-bow_gun.energy 16
+bow_gun.energy 24
 bow_gun.charge 0.6           # seconds in which it glows before it goes off
 bow_gun.steady 1.5           # seconds after it without a burst
 bow_gun.throws 55            # m/s for a ship of mass 1: half a second in which a Skua hits nobody
@@ -496,11 +496,19 @@ snap.open 2
 snap.again 12
 snap.turns 4.5
 
-# A Gyrfalcon shuts the plates before its bow. No burst and no boost meanwhile, so it is for flying at somebody, never for getting away.
+# A Shrike shuts the plates before its bow. No burst and no boost meanwhile, so it is for flying at somebody, never for getting away.
 plates.lasts 4
 plates.open 0
 plates.again 16
 plates.take 0.33
+
+# A Gyrfalcon dives like the bird. The shield is open as long as it lasts, so it is over before anybody has turned round.
+dive.lasts 3
+dive.open 3
+dive.again 18
+dive.faster 1.55
+dive.turns 0.45
+dive.hits 1.5
 
 dazzle.reach 1200            # metres
 dazzle.lasts 4               # seconds
@@ -799,27 +807,49 @@ harrier.heat_room 1.6
 harrier.missiles 4
 harrier.flares 6
 
-# A heavy one built around a gun: whoever flies it aims first. It turns half as fast as a Sparrow, and nobody shoots it down quickly.
-gyrfalcon.length 28
-gyrfalcon.speed 145
-gyrfalcon.boost 300
-gyrfalcon.burst 1400
-gyrfalcon.full_after 2.6
-gyrfalcon.sideways 58
-gyrfalcon.grip 160
-gyrfalcon.turning 45
-gyrfalcon.rolling 88
-gyrfalcon.mass 4
-gyrfalcon.shield 180
-gyrfalcon.hull 210
-gyrfalcon.shield_back 0.09
+# The fast one: it comes, hits, and is gone. Two guns in its breast, little armour for its size.
+gyrfalcon.length 32
+gyrfalcon.speed 205
+gyrfalcon.boost 470
+gyrfalcon.burst 2300
+gyrfalcon.full_after 1.5
+gyrfalcon.sideways 70
+gyrfalcon.grip 230
+gyrfalcon.turning 68
+gyrfalcon.rolling 150
+gyrfalcon.mass 2.2
+gyrfalcon.shield 140
+gyrfalcon.hull 130
+gyrfalcon.shield_back 0.13
 gyrfalcon.laser 13
-gyrfalcon.gun 2.3
-gyrfalcon.store 190
+gyrfalcon.gun 1.9
+gyrfalcon.store 170
 gyrfalcon.store_back 21
-gyrfalcon.heat_room 1.7
+gyrfalcon.heat_room 1.4
 gyrfalcon.missiles 4
-gyrfalcon.flares 6
+gyrfalcon.flares 8
+
+# A heavy one with a gun that throws others about: whoever flies it aims first. It turns half as fast as a Sparrow, and nobody shoots it down quickly.
+shrike.length 28
+shrike.speed 145
+shrike.boost 300
+shrike.burst 1400
+shrike.full_after 2.6
+shrike.sideways 58
+shrike.grip 160
+shrike.turning 45
+shrike.rolling 88
+shrike.mass 4
+shrike.shield 180
+shrike.hull 210
+shrike.shield_back 0.09
+shrike.laser 13
+shrike.gun 2.3
+shrike.store 190
+shrike.store_back 21
+shrike.heat_room 1.7
+shrike.missiles 4
+shrike.flares 6
 
 # Giants. What is shot at them out of a fighter hardly counts; a story says how they fare (story/night.h).
 meridian.length 700

@@ -41,7 +41,7 @@ constexpr float kAimCone = 24;          // degrees
 // Light: a little slower than a fighter, and weaker. Most enemies are of this kind.
 // The last three stand where they are: a turret, a reactor and a dish are ships that cannot fly, so that everything that finds, aims at and hits ships does so with them.
 // Behind them come those who only have their own business (life/life.h, in the order of Trade): somebody else says where they are in each step, and they can be hit, touched and lost.
-enum class ShipKind : uint8_t { Fighter, Heavy, Light, Turret, Reactor, Dish, Shuttle, Courier, Hauler, Freighter, Tanker, Digger, Liner, Cutter, Ferry, Yacht, Frigate, Caracara, Mounted, Goshawk, Petrel, Sparrow, Lancer, Gnat, Bulwark, Harrier, Gyrfalcon, Meridian, Stranger, GreatMouth, Shielder };
+enum class ShipKind : uint8_t { Fighter, Heavy, Light, Turret, Reactor, Dish, Shuttle, Courier, Hauler, Freighter, Tanker, Digger, Liner, Cutter, Ferry, Yacht, Frigate, Caracara, Mounted, Goshawk, Petrel, Sparrow, Lancer, Gnat, Bulwark, Harrier, Shrike, Gyrfalcon, Meridian, Stranger, GreatMouth, Shielder };
 // Sparrow: the ship that everybody begins with, a worn fighter with poorer guns. The last three are raiders: one flies straight through, one is tiny and comes with others, one has a thick bow (pilots/pilot.h).
 // Large ships that fight: corvettes, one day more. What shoots on them are turrets, ships of their own that ride on them (Ship::rides): each aims for itself, can be chosen, hit and lost.
 // Giants, 700 metres: nobody steers them, a story does (story/night.h). GreatMouth and Shielder ride on the black one: what its great beam comes from, and what guards it.
@@ -71,7 +71,7 @@ constexpr std::array<float, kMostShipParts> whole_parts()
 
 // ---- Guns ----
 // What a gun is, whoever carries it: the first three shine, the others throw something. What they do stands in tuning.txt (gun_numbers in weapons.h).
-// The bow gun is no choice: a Gyrfalcon is built around it, and nothing else fits there.
+// The bow gun is no choice: a Shrike is built around it, and nothing else fits there.
 enum class Gun : uint8_t { Beam, Pulse, Lance, Autocannon, Scatter, Rail, Bow, None };
 constexpr bool shines(Gun gun) { return gun <= Gun::Lance; }
 constexpr size_t kMostGuns = 6;
@@ -103,14 +103,19 @@ constexpr Arms arms_with(Gun gun, Arms arms = {})
 constexpr Arms arms_built(ShipKind kind)
 {
     Arms arms;
-    if (kind != ShipKind::Harrier && kind != ShipKind::Gyrfalcon) return arms;
+    if (kind == ShipKind::Gyrfalcon) {          // two guns in its breast that look ahead, two small lasers on its back
+        arms.guns[0] = arms.guns[2] = {Gun::Beam, 0, false, kOnFirst};
+        arms.guns[1] = arms.guns[3] = {Gun::Autocannon, 1, true, kOnSecond};
+        return arms;
+    }
+    if (kind != ShipKind::Harrier && kind != ShipKind::Shrike) return arms;
     arms.guns[0] = arms.guns[2] = {Gun::Beam, 1, false, kOnFirst};
-    arms.guns[1] = kind == ShipKind::Harrier ? GunFit{Gun::Autocannon, 2, true, kOnSecond} : GunFit{Gun::Bow, 3, true, kOnSecond};
+    arms.guns[1] = kind == ShipKind::Harrier ? GunFit{Gun::Autocannon, 2, true, kOnSecond} : GunFit{Gun::Bow, 2, true, kOnSecond};
     return arms;
 }
 constexpr bool built_in(const Arms& arms, size_t slot) { return slot == 1 && arms.guns[1].gun == Gun::Bow; }       // nobody can take that one out
-constexpr bool paired(const Arms& arms) { return arms.guns[2].gun != Gun::None; }
-constexpr void arms_pair(Arms& arms) { if (paired(arms)) arms.guns[2] = arms.guns[0]; }        // after any change to the first
+constexpr bool paired(const Arms& arms, size_t slot = 0) { return arms.guns[slot + 2].gun != Gun::None; }      // two of them, one choice
+constexpr void arms_pair(Arms& arms) { for (const size_t slot : {size_t{0}, size_t{1}}) if (paired(arms, slot)) arms.guns[slot + 2] = arms.guns[slot]; }        // after any change to the first
 // The same choices in another ship: its own sizes, with these guns, mounts and buttons.
 constexpr Arms arms_like(ShipKind kind, const Arms& choices)
 {

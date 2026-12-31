@@ -12,7 +12,7 @@ namespace {
 
 Tuning g_tuning;
 System g_system;
-constexpr int kHarrier = 1, kGyrfalcon = 2;
+constexpr int kHarrier = 1, kGyrfalcon = 2, kShrike = 3;
 
 struct Visit {
     Journey j;
@@ -123,20 +123,27 @@ void every_station()
 }
 
 // The heavy one: its gun has a row and no price, and nothing else comes into it; its lasers can be exchanged. Saved and read again it is the same.
-void gyrfalcon()
+void shrike()
 {
     Visit v;
     v.j.purse.credits = 60000;
-    v.hall(Bay::Ships), v.hand({.offer = kGyrfalcon}), v.hand({.takes = true}), v.hand({.takes = true});
-    CHECK(v.me()->kind == ShipKind::Gyrfalcon && v.me()->arms == arms_built(ShipKind::Gyrfalcon) && std::abs(v.j.purse.credits - 24000) < 1e-6, "his, and he sits in it: %.0f", v.j.purse.credits);
+    v.hall(Bay::Ships), v.hand({.offer = kShrike}), v.hand({.takes = true}), v.hand({.takes = true});
+    CHECK(v.me()->kind == ShipKind::Shrike && v.me()->arms == arms_built(ShipKind::Shrike) && std::abs(v.j.purse.credits - 24000) < 1e-6, "his, and he sits in it: %.0f", v.j.purse.credits);
     v.hand({.backs = true}), v.hand({.bay = static_cast<int>(Bay::Gun)}), v.hand({.enters = true});
     const WorkshopSeen seen = workshop_seen(v.j);
-    CHECK(seen.offers.size() == 1 && seen.title == "Bow gun" && seen.offers[0].value == "built in" && seen.button.empty() && !seen.aims && seen.bars.size() == 7, "%zu, %s", seen.offers.size(), seen.title.c_str());
+    CHECK(seen.offers.size() == 1 && seen.title == "Heavy gun" && seen.offers[0].value == "built in" && seen.button.empty() && !seen.aims && seen.bars.size() == 7, "%zu, %s", seen.offers.size(), seen.title.c_str());
     for (const WorkshopHand& h : {WorkshopHand{.takes = true}, WorkshopHand{.turns = true}, WorkshopHand{.moves = 1}, WorkshopHand{.offer = 2}}) v.hand(h);
     v.run(4);
-    CHECK(v.me()->arms == arms_built(ShipKind::Gyrfalcon) && v.j.workshop.shown == v.j.purse.arms && v.j.workshop.out[1] == 1 && std::abs(v.j.purse.credits - 24000) < 1e-6, "and stays as it is");
+    CHECK(v.me()->arms == arms_built(ShipKind::Shrike) && v.j.workshop.shown == v.j.purse.arms && v.j.workshop.out[1] == 1 && std::abs(v.j.purse.credits - 24000) < 1e-6, "and stays as it is");
     v.hand({.bay = static_cast<int>(Bay::Laser)}), v.hand({.enters = true}), v.hand({.offer = 1}), v.hand({.takes = true});
     CHECK(v.me()->arms.guns[0].gun == Gun::Pulse && v.me()->arms.guns[2].gun == Gun::Pulse && v.me()->arms.guns[1].gun == Gun::Bow, "another pair of lasers");
+    // The fast one has two guns of each kind, and each pair is one choice.
+    Visit w;
+    w.j.purse.credits = 90000;
+    w.hall(Bay::Ships), w.hand({.offer = kGyrfalcon}), w.hand({.takes = true}), w.hand({.takes = true});
+    w.hand({.backs = true}), w.hand({.bay = static_cast<int>(Bay::Gun)}), w.hand({.enters = true}), w.hand({.offer = 1}), w.hand({.takes = true});
+    const Arms& has = w.me()->arms;
+    CHECK(w.me()->kind == ShipKind::Gyrfalcon && has.guns[1].gun == Gun::Scatter && has.guns[3] == has.guns[1] && has.guns[2] == has.guns[0] && has.guns[1].size == 1 && w.me()->missiles == 4, "two scatter guns for one price: %.0f left", w.j.purse.credits);
 }
 
 void lost()
@@ -174,6 +181,6 @@ void tried()
 int main()
 {
     if (const std::string no = tuning_load(VKPLAY_SOURCE_ASSETS "/game/tuning.txt", g_tuning) + hulls_load(VKPLAY_SOURCE_ASSETS "/game/hulls", g_tuning.hulls) + system_load(VKPLAY_SOURCE_ASSETS "/game/system.txt", g_system); !no.empty()) return std::printf("%s\n", no.c_str()), 1;
-    bought(), lost(), gyrfalcon(), tried(), every_station();
+    bought(), lost(), shrike(), tried(), every_station();
     return all_checked("the climb");
 }

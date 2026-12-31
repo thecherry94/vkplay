@@ -139,6 +139,12 @@ constexpr Other kOthers[] = {
     {"plates.open", [](Tuning& t) -> float& { return t.plates.open; }, 0, 60},
     {"plates.again", [](Tuning& t) -> float& { return t.plates.again; }, 0, 600},
     {"plates.take", [](Tuning& t) -> float& { return t.plates_take; }, 0, 1},
+    {"dive.lasts", [](Tuning& t) -> float& { return t.dive.lasts; }, 0, 60},
+    {"dive.open", [](Tuning& t) -> float& { return t.dive.open; }, 0, 60},
+    {"dive.again", [](Tuning& t) -> float& { return t.dive.again; }, 0, 600},
+    {"dive.faster", [](Tuning& t) -> float& { return t.dive_faster; }, 1, 10},
+    {"dive.turns", [](Tuning& t) -> float& { return t.dive_turns; }, 0.05f, 1},
+    {"dive.hits", [](Tuning& t) -> float& { return t.dive_hits; }, 1, 10},
     {"dazzle.reach", [](Tuning& t) -> float& { return t.dazzle.reach; }, 0, 20000},
     {"dazzle.lasts", [](Tuning& t) -> float& { return t.dazzle.lasts; }, 0, 60},
     {"dazzle.wide", [](Tuning& t) -> float& { return t.dazzle.wide; }, 0, 24},
@@ -176,7 +182,7 @@ constexpr Other kOthers[] = {
     {"hand.helps_all", [](Tuning& t) -> float& { return t.hand.helps_all; }, 0, 30},
     {"hand.helps_none", [](Tuning& t) -> float& { return t.hand.helps_none; }, 0, 30},
 };
-constexpr const char* kKinds[kShipKinds] = {"fighter", "heavy", "light", "turret", "reactor", "dish", "shuttle", "courier", "hauler", "freighter", "tanker", "digger", "liner", "cutter", "ferry", "yacht", "frigate", "caracara", "mounted", "goshawk", "petrel", "sparrow", "lancer", "gnat", "bulwark", "harrier", "gyrfalcon", "meridian", "stranger", "great_mouth", "shielder"};      // by ShipKind
+constexpr const char* kKinds[kShipKinds] = {"fighter", "heavy", "light", "turret", "reactor", "dish", "shuttle", "courier", "hauler", "freighter", "tanker", "digger", "liner", "cutter", "ferry", "yacht", "frigate", "caracara", "mounted", "goshawk", "petrel", "sparrow", "lancer", "gnat", "bulwark", "harrier", "shrike", "gyrfalcon", "meridian", "stranger", "great_mouth", "shielder"};      // by ShipKind
 
 // All names with the place where their number belongs.
 struct Entry {

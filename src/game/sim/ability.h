@@ -10,9 +10,10 @@ enum class Ability : uint8_t {
     None,
     Dark,               // it goes out: missiles and enemies lose it. No engines meanwhile: it drifts on
     SnapTurn,           // the nose comes round at once, while the ship drifts on as it flew
+    Dive,               // as a falcon does: much faster ahead, and what it shoots hits harder. It hardly turns, and its shield is open
     ThickBow            // plates close before its bow: what comes from ahead counts a third. No burst and no boost meanwhile
 };
-constexpr Ability ability_of(ShipKind kind) { return kind == ShipKind::Sparrow ? Ability::Dark : kind == ShipKind::Harrier ? Ability::SnapTurn : kind == ShipKind::Gyrfalcon ? Ability::ThickBow : Ability::None; }
+constexpr Ability ability_of(ShipKind kind) { return kind == ShipKind::Sparrow ? Ability::Dark : kind == ShipKind::Harrier ? Ability::SnapTurn : kind == ShipKind::Shrike ? Ability::ThickBow : kind == ShipKind::Gyrfalcon ? Ability::Dive : Ability::None; }
 struct AbilityNumbers {
     float lasts = 0;                    // seconds
     float open = 0;                     // that the shield is open, from the beginning

@@ -28,7 +28,9 @@ const OwnShip kOwn[kOwnShips] = {
      "Go dark", "For 4 seconds missiles and raiders lose you. Engines and shield are off meanwhile.", 6000, 12, 8, 4},
     {ShipKind::Harrier, "Harrier", "MEDIUM FIGHTER", "Point the nose first, then shoot everything at once.", "What the Watch flies. Two larger lasers on the engines, a heavy gun below the nose, and twice the shield and hull of a Sparrow. It turns slower.",
      "Snap turn", "The nose comes round at once while you drift on. Your shield is off for 2 seconds.", 22000, 16, 8, 5},
-    {ShipKind::Gyrfalcon, "Gyrfalcon", "HEAVY FIGHTER", "Line up, press once, and hold the nose still.", "Built around one huge gun. A hit throws a fighter off its course, and a second one often ends it. It is slow and turns half as fast as a Sparrow, so let them come to you.",
+    {ShipKind::Gyrfalcon, "Gyrfalcon", "FAST HUNTER", "Come from far away, hit once, and be gone.", "Faster than anything else you can buy. Two guns fold out of its chest, two small lasers out of its back. It turns like a Harrier, and it cannot take many hits.",
+     "Dive", "For 3 seconds you are much faster and your guns hit half again as hard. You hardly turn, and your shield is off.", 30000, 14, 6, 6},
+    {ShipKind::Shrike, "Shrike", "HEAVY FIGHTER", "Line up, press once, and hold the nose still.", "Two armoured prongs with the cockpit between them, and a heavy gun below it. A hit throws a fighter off its course, and a second one often ends it. Slow, and it turns half as fast as a Sparrow.",
      "Armoured bow", "For 4 seconds plates close before the bow. Hits from ahead do a third. No burst and no boost meanwhile.", 36000, 20, 10, 6},
 };
 ShipKind flown_kind(const Purse& p) { return p.flies ? ShipKind::Petrel : kOwn[p.fighter].kind; }
@@ -79,7 +81,7 @@ const ArmForSale kArmsForSale[3][kArmsOfEach] = {
      {"Swarm", "One lock, four small ones that come from four sides. Hard to outturn, and few of them fall for a flare. Four salvos on board.", "Against the quick ones.", 4200},
      {"Torpedoes", "Two of them, slow and heavy. Any fighter outruns one. A corvette cannot, and one hit takes a quarter of its hull.", "Bring it close to something large.", 9200}},
 };
-static const ArmForSale kBowGun = {"Bow gun", "This ship is built around it, so it cannot be swapped. One shell every three seconds. It glows for a moment, goes off by itself, and throws whoever it hits off his course.", "Press once, and hold the nose still while it glows.", 0};
+static const ArmForSale kBowGun = {"Heavy gun", "It lies in the hull below the cockpit and cannot be swapped. One shell every three seconds. It glows for a moment, goes off by itself, and throws whoever it hits off his course.", "Press once, and hold the nose still while it glows.", 0};
 const ArmForSale& arm_sold(const Arms& a, size_t slot, uint8_t which) { return built_in(a, slot) ? kBowGun : kArmsForSale[slot][which]; }
 uint8_t arm_in(const Arms& a, size_t slot)
 {

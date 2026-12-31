@@ -7,7 +7,7 @@
 const AbilityNumbers& ability_numbers(const Tuning& tuning, Ability ability)
 {
     static const AbilityNumbers none;
-    return ability == Ability::Dark ? tuning.dark : ability == Ability::SnapTurn ? tuning.snap : ability == Ability::ThickBow ? tuning.plates : none;
+    return ability == Ability::Dark ? tuning.dark : ability == Ability::SnapTurn ? tuning.snap : ability == Ability::ThickBow ? tuning.plates : ability == Ability::Dive ? tuning.dive : none;
 }
 
 float ability_ready(const Ship& ship, const Tuning& tuning)
@@ -47,6 +47,11 @@ void ability_step(World& world, Ship& ship, ShipInput& input, ShipNumbers& numbe
     case Ability::SnapTurn:
         input.assist_off = true, input.boost = false, input.thrust = {};
         numbers.turning *= tuning.snap_turns;
+        break;
+    case Ability::Dive:
+        input.boost = true, input.assist_off = false;
+        numbers.boost *= tuning.dive_faster, numbers.full_after *= 0.45f, numbers.grip *= 2;
+        numbers.turning *= tuning.dive_turns;                  // how hard it hits: hits_with in weapons.cpp
         break;
     case Ability::ThickBow:
         input.boost = false, ship.steady = std::max(ship.steady, 2 * kDt);

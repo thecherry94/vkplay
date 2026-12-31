@@ -1,4 +1,4 @@
-// The gun around which a Gyrfalcon is built (game/sim/weapons.h, Gun::Bow): it glows for more than half a second, and then all of that comes out at once.
+// The gun around which a Shrike is built (game/sim/weapons.h, Gun::Bow): it glows for more than half a second, and then all of that comes out at once.
 #include "game/sim/ability.h"
 #include "scenes/space/fight_shown.h"
 

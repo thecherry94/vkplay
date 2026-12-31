@@ -291,6 +291,9 @@ void heats(Ship& ship, float heat)
 }
 // book-end: store
 
+// Whatever changes the points of all that this ship shoots just now.
+float hits_with(const Ship& ship, const Tuning& tuning) { return ship.made * power_does(ship, power::kHurts) * (uses(ship, Ability::Dive) ? tuning.dive_hits : 1); }
+
 // One mount that shines. Returns whether it is at work, and so whether the ship gets no cooler.
 bool shines_on(World& world, Ship& ship, size_t i, bool pressed, const RockGrid& rocks, const Tuning& tuning, std::vector<Event>& events)
 {
@@ -329,7 +332,7 @@ bool shines_on(World& world, Ship& ship, size_t i, bool pressed, const RockGrid&
     events.push_back({Event::What::Laser, ship.id, hits ? met.ship->id : 0, from.at, at, {}, static_cast<float>(fit.gun), static_cast<uint8_t>(i)});
     // In hits a larger one gives all that it would have given meanwhile.
     const float slower = n.lasts > 0 ? by_size(tuning.size.slower, fit.size) : 1;
-    const float points = numbers_of(tuning, ship).laser * ship.made * works(ship, parts_of(tuning, ship), PartKind::Laser) * power_does(ship, power::kHurts) * gun_strength(tuning, fit) * slower * kDt * n.strength;
+    const float points = numbers_of(tuning, ship).laser * hits_with(ship, tuning) * works(ship, parts_of(tuning, ship), PartKind::Laser) * gun_strength(tuning, fit) * slower * kDt * n.strength;
     if (hits) hurt(met, ship.id, points, {n.on_shield, n.on_hull, n.on_parts, 0, n.through}, at, tuning, events);
     else if (free < n.range) tell(events, Event::What::HitRock, ship.id, 0, at, at, normal_of(rocks, rock, at), 0);
     return true;
@@ -355,7 +358,7 @@ void shoots(World& world, Ship& ship, size_t i, bool pressed, const Tuning& tuni
     now.wait = n.every * slower / std::max(whole, 0.3f);           // a damaged one stutters
     heats(ship, heat_for(tuning, ship, fit, n.heat));
     const Muzzle from = aimed_muzzle(world, ship, i, 0.5f * numbers_of(tuning, ship).length, tuning);
-    const float points = numbers_of(tuning, ship).gun * ship.made * power_does(ship, power::kHurts) * gun_strength(tuning, fit) * slower * n.strength;
+    const float points = numbers_of(tuning, ship).gun * hits_with(ship, tuning) * gun_strength(tuning, fit) * slower * n.strength;
     const glm::dvec3 side = glm::normalize(glm::cross(from.way, std::abs(from.way.y) < 0.9 ? glm::dvec3(0, 1, 0) : glm::dvec3(1, 0, 0))), over = glm::cross(side, from.way);
     for (int piece = 0; piece < static_cast<int>(n.pieces); ++piece) {
         glm::dvec3 way = from.way;
@@ -438,8 +441,8 @@ void triggers(World& world, const std::span<const ShipInput> inputs, const RockG
                 const double turn = 6.283185307179586 * (k + 0.5) / many;
                 const glm::dvec3 way = many == 1 ? aim : glm::normalize(aim + 0.32 * (ship.facing * glm::dvec3(std::cos(turn), std::sin(turn), 0)));
                 // Ours come out of the pods below the wings (kPod in src/scenes/space/mounts.cpp), once left, once right.
-                const glm::dvec3 from = ship.kind == ShipKind::Harrier ? ship.place + ship.facing * glm::dvec3((ship.missiles + k) % 2 ? 7.6 : -7.6, -0.95, -3.0) : ship.kind == ShipKind::Gyrfalcon ? ship.place + ship.facing * glm::dvec3((ship.missiles + k) % 2 ? 6.6 : -6.6, -1.9, -2.0) : is_fighter(ship.kind) ? ship.place + ship.facing * glm::dvec3((ship.missiles + k) % 2 ? 3.9 : -3.9, -1.5, 0.5) : muzzle;
-                world.missiles.push_back({world.next_id++, ship.id, ship.side, ship.lock_on, from, way * least, rack.left, (is_fighter(ship.kind) || ship.kind == ShipKind::Harrier || ship.kind == ShipKind::Gyrfalcon || ship.kind == ShipKind::Petrel) && ship.side == 0, ship.arms.missile});
+                const glm::dvec3 from = ship.kind == ShipKind::Harrier ? ship.place + ship.facing * glm::dvec3((ship.missiles + k) % 2 ? 7.6 : -7.6, -0.95, -3.0) : ship.kind == ShipKind::Shrike ? ship.place + ship.facing * glm::dvec3((ship.missiles + k) % 2 ? 4.15 : -4.15, -2.1, -5.4) : ship.kind == ShipKind::Gyrfalcon ? ship.place + ship.facing * glm::dvec3((ship.missiles + k) % 2 ? 0.3 : -0.3, -2.4, 1.0) : is_fighter(ship.kind) ? ship.place + ship.facing * glm::dvec3((ship.missiles + k) % 2 ? 3.9 : -3.9, -1.5, 0.5) : muzzle;
+                world.missiles.push_back({world.next_id++, ship.id, ship.side, ship.lock_on, from, way * least, rack.left, (is_fighter(ship.kind) || ship.kind == ShipKind::Harrier || ship.kind == ShipKind::Shrike || ship.kind == ShipKind::Gyrfalcon || ship.kind == ShipKind::Petrel) && ship.side == 0, ship.arms.missile});
             }
             tell(events, Event::What::MissileAway, ship.id, ship.lock_on, muzzle, muzzle, aim, ship.arms.missile);
         }
